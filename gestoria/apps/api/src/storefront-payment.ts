@@ -150,40 +150,44 @@ export async function startPublicPayment(db: Db, link: string, token: string, de
           inArray(paymentAttempt.status, ["open", "unknown"]),
         ),
       )
-    if (previous) {
-      if (
-        previous.status === "open" &&
-        previous.checkoutUrl &&
-        previous.amountCents === amount &&
-        previous.currency === shop!.currency &&
-        (!previous.expiresAt || previous.expiresAt > now)
-      )
-        return { url: previous.checkoutUrl }
-      throw new StoreError(
-        409,
-        "PAYMENT_PENDING",
-        "Hay un intento de pago pendiente. La tienda puede revisar su estado.",
-      )
-    }
+    // Uno solo abierto o en duda por pedido. Seguir el mismo si sirve; si venció o el pedido cambió
+    // de monto, deja de valer (como el link de antes al «Cambiar»): un pago tardío de ese llega con
+    // su intento y se anota como no coincide, nunca como pagado.
+    const sameAmount =
+      previous && previous.amountCents === amount && previous.currency === shop!.currency
+    const alive = previous && (!previous.expiresAt || previous.expiresAt > now)
+    if (previous && alive && sameAmount && previous.status === "open" && previous.checkoutUrl)
+      return { url: previous.checkoutUrl }
+    const same = alive && sameAmount && previous.provider === gateway.row.provider
+    if (previous && !same)
+      await tx
+        .update(paymentAttempt)
+        .set({ status: alive ? "cancelled" : "expired", updatedAt: now })
+        .where(eq(paymentAttempt.id, previous.id))
     // Las preferencias emitidas antes de esta vitrina siguen siendo cobrables.
     if (order.linkUrl && (!order.linkExpiresAt || order.linkExpiresAt > now)) {
       if (order.linkCents === amount) return { url: order.linkUrl }
       throw new StoreError(409, "PAYMENT_PENDING", "La tienda está revisando el pago anterior.")
     }
     const sealed = await linkTokenIn(tx, order.storeId)
-    const expiresAt = order.heldUntil ?? order.priceExpiresAt
-    const [attempt] = await tx
-      .insert(paymentAttempt)
-      .values({
-        storeId: order.storeId,
-        orderId: order.id,
-        amountCents: amount,
-        currency: shop!.currency,
-        provider: gateway.row.provider,
-        status: "unknown",
-        expiresAt,
-      })
-      .returning({ id: paymentAttempt.id })
+    // Uno en duda del mismo monto (se cortó al crearlo): se vuelve a pedir con la misma clave, y
+    // Mercado Pago devuelve el mismo, sin crear otro.
+    const retry = previous && same
+    const expiresAt = retry ? previous.expiresAt : (order.heldUntil ?? order.priceExpiresAt)
+    const [attempt] = retry
+      ? [{ id: previous.id }]
+      : await tx
+          .insert(paymentAttempt)
+          .values({
+            storeId: order.storeId,
+            orderId: order.id,
+            amountCents: amount,
+            currency: shop!.currency,
+            provider: gateway.row.provider,
+            status: "unknown",
+            expiresAt,
+          })
+          .returning({ id: paymentAttempt.id })
     return {
       id: attempt!.id,
       provider: gateway.row.provider,

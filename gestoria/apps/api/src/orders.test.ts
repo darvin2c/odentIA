@@ -9,6 +9,7 @@
 
 import { createHmac, randomBytes, randomUUID } from "node:crypto"
 import {
+  paymentAttempt,
   orderPayment,
   store,
   storeMember,
@@ -853,6 +854,55 @@ describe("el link de pago (Mercado Pago entrando a la cuenta, con un proveedor c
       "LINK_NOT_CONNECTED",
     )
     mp.revoked = false
+  })
+
+  it("«Pagar ahora» no queda trabado: vencido o con otro monto abre otro; en duda repite con la misma clave", async () => {
+    await connect("live")
+    const id = (await call("lucia", "POST", `${base}/orders`, order({ paymentMethodId: ids.link })))
+      .json.order.id
+    const path = publicPath((await call("lucia", "POST", `${base}/orders/${id}/link`)).json.url)
+    const pay = () => app.request(SERVER + path + "/payment-attempts", { method: "POST" })
+    const attempts = () =>
+      db.ownerDb.select().from(paymentAttempt).where(eq(paymentAttempt.orderId, id))
+    expect((await pay()).status).toBe(200)
+    const [first] = await attempts()
+    expect(first).toMatchObject({ status: "open", amountCents: 13900 })
+    // Venció (con lo separado): el siguiente toque abre otro y el de antes queda vencido.
+    await db.ownerDb
+      .update(paymentAttempt)
+      .set({ expiresAt: new Date(Date.now() - 60_000) })
+      .where(eq(paymentAttempt.id, first!.id))
+    expect((await pay()).status).toBe(200)
+    const afterExpiry = await attempts()
+    expect(afterExpiry.find((a) => a.id === first!.id)?.status).toBe("expired")
+    const second = afterExpiry.find((a) => a.status === "open")!
+    expect(second.id).not.toBe(first!.id)
+    // En duda (se cortó al crearlo): se vuelve a pedir con la misma clave, sin otro intento.
+    await db.ownerDb
+      .update(paymentAttempt)
+      .set({ status: "unknown", checkoutUrl: null })
+      .where(eq(paymentAttempt.id, second.id))
+    const before = mp.preferences.length
+    expect((await pay()).status).toBe(200)
+    expect(mp.preferences.at(-1)).toMatchObject({ external_reference: `attempt:${second.id}` })
+    expect(mp.preferences.length).toBe(before + 1)
+    expect((await attempts()).find((a) => a.id === second.id)?.status).toBe("open")
+    expect(await attempts()).toHaveLength(2)
+    // El pedido cambia de monto: el de antes deja de valer y se abre otro por el total nuevo.
+    await db.ownerDb
+      .update(paymentAttempt)
+      .set({ amountCents: 9900 })
+      .where(eq(paymentAttempt.id, second.id))
+    expect((await pay()).status).toBe(200)
+    const last = await attempts()
+    expect(last.find((a) => a.id === second.id)?.status).toBe("cancelled")
+    expect(last.filter((a) => a.status === "open")).toHaveLength(1)
+    // Deja la tienda como estaba: sin cuenta conectada y con lo separado libre.
+    expect((await call("rosa", "DELETE", `${base}/payment-link`)).status).toBe(204)
+    const cancelled = await call("lucia", "POST", `${base}/orders/${id}/cancel`, {
+      reason: "Prueba de intentos",
+    })
+    expect(cancelled.status).toBe(200)
   })
 
   it("al desconectar, dice cuántos links enviados dejan de confirmarse solos y los olvida", async () => {
