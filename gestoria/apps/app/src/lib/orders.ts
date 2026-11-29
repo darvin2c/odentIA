@@ -347,6 +347,8 @@ export interface OrderEvent {
 export interface OrderDetail {
   id: string
   number: string
+  /** Un pago con tarjeta (Culqi) del que no se sabe si entró; null si no hay. */
+  cardInDoubt: { attemptId: string; amountCents: number; createdAt: string } | null
   state: OrderState
   /** El paso que se ve, del servidor: el mismo de la lista, Despachos e Inicio. */
   step: OrderStep

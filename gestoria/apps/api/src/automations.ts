@@ -30,7 +30,7 @@ import {
   trySale,
   withLinkToken,
 } from "./orders.js"
-import { chargesOrders, linkStateIn, linkTokenIn } from "./payment-gateway.js"
+import { createsLinks, linkAdapterOf, linkStateIn, linkTokenIn } from "./payment-gateway.js"
 import { openAgentExchangesIn } from "./return-cases.js"
 import { openSecret } from "./secrets.js"
 import { dayIn, momentWords, storeClockIn, zoneOr } from "./time.js"
@@ -446,7 +446,7 @@ export async function collectRestIn(
       method: payment.methodName,
     }
     const state = await linkStateIn(tx, storeId)
-    if (!link?.secretsKey || !state || !chargesOrders(state)) {
+    if (!link?.secretsKey || !state || !createsLinks(state)) {
       await askRest(tx, order, currency, ask.confirmationId, amounts, null)
       return { kind: "mismo_medio" as const }
     }
@@ -467,7 +467,7 @@ export async function collectRestIn(
     const token = openSecret(link!.secretsKey!, storeId, prepared.sealed)
     // Si Mercado Pago ya no reconoce el token, la pasarela queda «sin permiso» (`withLinkToken`).
     created = await withLinkToken(link!, storeId, prepared.sealed, () =>
-      link!.adapters[prepared.provider].create(token, {
+      linkAdapterOf(link!.adapters, prepared.provider).create(token, {
         id: orderId,
         number: prepared.order.code,
         storeName: prepared.storeName,
@@ -733,7 +733,7 @@ async function remindPayBefore(
       order.linkUrl && order.linkCents === balance.dueCents && !order.linkExpiresAt
         ? order.linkUrl
         : null
-    if (current || !link?.secretsKey || !state || !chargesOrders(state)) {
+    if (current || !link?.secretsKey || !state || !createsLinks(state)) {
       await askPayBefore(tx, order, currency, today, balance.dueCents, current)
       return { kind: "listo" as const }
     }
@@ -753,7 +753,7 @@ async function remindPayBefore(
   try {
     const token = openSecret(link!.secretsKey!, storeId, prepared.sealed)
     created = await withLinkToken(link!, storeId, prepared.sealed, () =>
-      link!.adapters[prepared.provider].create(token, {
+      linkAdapterOf(link!.adapters, prepared.provider).create(token, {
         id: orderId,
         number: prepared.order.code,
         storeName: prepared.storeName,

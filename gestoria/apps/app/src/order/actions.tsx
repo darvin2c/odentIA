@@ -4,7 +4,12 @@ import { useStore } from "@tanstack/react-form"
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { Copy } from "lucide-react"
 import { z } from "zod"
-import { DeliveryStepForm, useDeliveryAction, usePaymentMethodsFor } from "../deliveries"
+import {
+  DeliveryStepForm,
+  refreshOrderViews,
+  useDeliveryAction,
+  usePaymentMethodsFor,
+} from "../deliveries"
 import { MoneyInput } from "../fields"
 import { api } from "../lib/api"
 import type { OrderAction } from "../lib/my-turn"
@@ -107,6 +112,8 @@ export function ActionPanel({
       )
     case "money_refund":
       return <RefundOrder order={order} />
+    case "settle_card":
+      return <SettleCard order={order} />
     case "invoice":
       return <Invoice order={order} />
     case "invoice_request":
@@ -818,6 +825,126 @@ function RefundOrder({ order }: { order: OrderDetail }) {
         ) : null}
         <form.AppField name="notify">
           {(field) => <field.CheckboxField label={NOTICE_LABEL} description={NOTICE_HELP} />}
+        </form.AppField>
+      </FieldGroup>
+    </ActionForm>
+  )
+}
+
+/* ------------------------------------------------------------- el pago con tarjeta en duda */
+
+const CHARGE_REF = /^chr_(test|live)_[A-Za-z0-9]+$/
+
+const settleSchema = z
+  .object({
+    outcome: z.enum(["not_charged", "charged"]),
+    chargeRef: z.string().trim(),
+    reason: z.string().trim().min(3, "Escribe lo que viste, con al menos 3 letras"),
+  })
+  .superRefine((value, ctx) => {
+    if (value.outcome === "charged" && !CHARGE_REF.test(value.chargeRef))
+      ctx.addIssue({
+        code: "custom",
+        path: ["chargeRef"],
+        message: "Escribe el número del cargo que ves en CulqiPanel (empieza con chr_)",
+      })
+  })
+
+/**
+ * «Revisé el pago con tarjeta»: Culqi no respondió si un cobro entró. La persona lo busca en
+ * CulqiPanel y dice lo que vio: «No entró» deja pagar otra vez; «Sí entró» lo anota con el número
+ * del cargo. Siempre con su motivo escrito, a su nombre.
+ */
+function SettleCard({ order }: { order: OrderDetail }) {
+  const { store } = useStoreContext()
+  const drawer = useInDrawer()
+  const queryClient = useQueryClient()
+  const doubt = order.cardInDoubt
+  const save = useMutation({
+    mutationFn: (body: { outcome: string; chargeRef?: string; reason: string }) =>
+      api<{ outcome: string }>(
+        `/api/stores/${store.id}/orders/${order.id}/payment-attempts/${doubt?.attemptId}/settle`,
+        { method: "POST", body },
+      ),
+  })
+  const form = useAppForm({
+    defaultValues: { outcome: "not_charged", chargeRef: "", reason: "" },
+    validators: { onSubmit: settleSchema },
+    onSubmit: async ({ value }) => {
+      const charged = value.outcome === "charged"
+      await save.mutateAsync({
+        outcome: value.outcome,
+        ...(charged ? { chargeRef: value.chargeRef.trim() } : {}),
+        reason: value.reason.trim(),
+      })
+      await refreshOrderViews(queryClient, store.id, [order.id])
+      toast.success(
+        charged ? "Listo: el pago quedó anotado" : "Listo: el pedido se puede pagar otra vez",
+      )
+      drawer.done()
+    },
+  })
+  const surface = useFormSurface(form)
+  const charged = useStore(form.store, (s) => s.values.outcome) === "charged"
+  if (!doubt) return <Gone text="Ese pago ya no está en duda. Cierra y vuelve a abrir el pedido." />
+  return (
+    <ActionForm
+      {...surface}
+      title="Revisé el pago con tarjeta"
+      description={`Culqi no respondió si este pago de ${money(doubt.amountCents, order.currency)} entró. Entra a CulqiPanel › Transacciones y búscalo por la hora y el monto.`}
+      submitLabel="Guardar lo que vi"
+    >
+      <FieldGroup>
+        <a
+          href="https://culqipanel.culqi.com/login"
+          target="_blank"
+          rel="noopener noreferrer"
+          className="self-start text-sm font-medium text-primary underline underline-offset-2"
+        >
+          Abrir CulqiPanel
+        </a>
+        <form.AppField name="outcome">
+          {(field) => (
+            <field.Group legend="¿Qué viste?">
+              {(control) => (
+                <RadioChips
+                  aria-label="¿Qué viste?"
+                  aria-describedby={control.describedBy}
+                  invalid={control.invalid}
+                  onBlur={control.onBlur}
+                  value={field.state.value}
+                  onChange={(outcome) => field.handleChange(outcome)}
+                  options={[
+                    { value: "not_charged", label: "No entró" },
+                    { value: "charged", label: "Sí entró" },
+                  ]}
+                />
+              )}
+            </field.Group>
+          )}
+        </form.AppField>
+        {charged ? (
+          <form.AppField name="chargeRef">
+            {(field) => (
+              <field.TextField
+                label="Número del cargo"
+                placeholder="chr_live_…"
+                maxLength={100}
+                description="Lo ves en CulqiPanel, en el detalle del cargo."
+              />
+            )}
+          </form.AppField>
+        ) : null}
+        <form.AppField name="reason">
+          {(field) => (
+            <field.TextareaField
+              label="Motivo"
+              maxLength={300}
+              rows={3}
+              placeholder="Lo vi en CulqiPanel"
+              description="Queda escrito en el pedido, con tu nombre."
+            />
+          )}
         </form.AppField>
       </FieldGroup>
     </ActionForm>
