@@ -5292,3 +5292,162 @@ export const courierPosition = pgTable(
     check("courier_position_accuracy_m_check", sql`${t.accuracyM} between 0 and 1000`),
   ],
 )
+
+/** Una línea del carrito de la vitrina: qué variante y cuántas. El precio sale de hoy. */
+export interface StorefrontCartLine {
+  variantId: string
+  quantity: number
+}
+
+/** Cómo quiere recibirlo y a quién escribirle, como lo llenó en la vitrina. */
+export interface StorefrontCartDelivery {
+  deliveryMethodId: string
+  zone: string | null
+  /** El distrito (UBIGEO del INEI), si la zona sale de él. */
+  district: string | null
+  address: string
+  /** Por agencia: cuál, a qué ciudad y quién recoge, con su documento. */
+  agency: string
+  destination: string
+  pickupName: string
+  pickupDocument: string
+  customerName: string
+  customerPhone: string
+  notes: string
+}
+
+/**
+ * El carrito de la vitrina pública (`0127_storefront_cart.sql`): sin cuenta, se reconoce solo por
+ * su clave (aquí, su huella), nunca por el teléfono. Con `conversationId`, es el de esa
+ * conversación con Sofi.
+ */
+export const storefrontCart = pgTable(
+  "storefront_cart",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    storeId: uuid("store_id").notNull(),
+    keyHash: text("key_hash").notNull(),
+    conversationId: uuid("conversation_id"),
+    lines: jsonb("lines").$type<StorefrontCartLine[]>().notNull().default([]),
+    delivery: jsonb("delivery").$type<StorefrontCartDelivery>(),
+    /** Sube con cada cambio: quien escribe sobre una versión vieja recibe un 409. */
+    version: integer("version").notNull().default(1),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    foreignKey({
+      name: "storefront_cart_store_id_fkey",
+      columns: [t.storeId],
+      foreignColumns: [store.id],
+    }).onDelete("cascade"),
+    foreignKey({
+      name: "storefront_cart_conversation_fkey",
+      columns: [t.storeId, t.conversationId],
+      foreignColumns: [conversation.storeId, conversation.id],
+    }).onDelete("cascade"),
+    unique("storefront_cart_store_id_key").on(t.storeId, t.id),
+    uniqueIndex("storefront_cart_key_uidx").on(t.keyHash),
+    index("storefront_cart_conversation_idx")
+      .on(t.storeId, t.conversationId)
+      .where(sql`conversation_id is not null`),
+    check("storefront_cart_key_check", sql`${t.keyHash} ~ '^[0-9a-f]{64}$'`),
+    check(
+      "storefront_cart_lines_check",
+      sql`case when jsonb_typeof(${t.lines}) = 'array' then jsonb_array_length(${t.lines}) <= 10 else false end`,
+    ),
+    check(
+      "storefront_cart_delivery_check",
+      sql`${t.delivery} is null or jsonb_typeof(${t.delivery}) = 'object'`,
+    ),
+    check("storefront_cart_version_check", sql`${t.version} > 0`),
+  ],
+)
+
+/**
+ * El enlace personal de la clienta a su conversación (`0128_storefront_chat.sql`): de un solo uso,
+ * y la sesión del navegador que lo canjeó. De los dos secretos se guarda solo la huella.
+ */
+export const storefrontChat = pgTable(
+  "storefront_chat",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    storeId: uuid("store_id").notNull(),
+    conversationId: uuid("conversation_id").notNull(),
+    /** El pedido por el que Sofi lo emitió. */
+    orderId: uuid("order_id").notNull(),
+    tokenHash: text("token_hash").notNull().unique("storefront_chat_token_hash_key"),
+    expiresAt: timestamp("expires_at", { withTimezone: true })
+      .notNull()
+      .default(sql`now() + interval '24 hours'`),
+    redeemedAt: timestamp("redeemed_at", { withTimezone: true }),
+    sessionHash: text("session_hash").unique("storefront_chat_session_hash_key"),
+    sessionExpiresAt: timestamp("session_expires_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    foreignKey({
+      name: "storefront_chat_conversation_fkey",
+      columns: [t.storeId, t.conversationId],
+      foreignColumns: [conversation.storeId, conversation.id],
+    }).onDelete("cascade"),
+    foreignKey({
+      name: "storefront_chat_order_fkey",
+      columns: [t.storeId, t.orderId],
+      foreignColumns: [saleOrder.storeId, saleOrder.id],
+    }).onDelete("cascade"),
+    index("storefront_chat_conversation_idx").on(t.storeId, t.conversationId),
+    check(
+      "storefront_chat_hash_check",
+      sql`${t.tokenHash} ~ '^[0-9a-f]{64}$' and (${t.sessionHash} is null or ${t.sessionHash} ~ '^[0-9a-f]{64}$')`,
+    ),
+    check(
+      "storefront_chat_redeemed_check",
+      sql`(${t.redeemedAt} is null) = (${t.sessionHash} is null) and (${t.sessionHash} is null) = (${t.sessionExpiresAt} is null)`,
+    ),
+  ],
+)
+
+/** Los pedidos que salieron de un carrito, con la versión con que se pidió cada uno. */
+export const storefrontCartOrder = pgTable(
+  "storefront_cart_order",
+  {
+    orderId: uuid("order_id").primaryKey(),
+    storeId: uuid("store_id").notNull(),
+    cartId: uuid("cart_id").notNull(),
+    cartVersion: integer("cart_version").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    foreignKey({
+      name: "storefront_cart_order_order_fkey",
+      columns: [t.storeId, t.orderId],
+      foreignColumns: [saleOrder.storeId, saleOrder.id],
+    }).onDelete("cascade"),
+    foreignKey({
+      name: "storefront_cart_order_cart_fkey",
+      columns: [t.storeId, t.cartId],
+      foreignColumns: [storefrontCart.storeId, storefrontCart.id],
+    }).onDelete("cascade"),
+    uniqueIndex("storefront_cart_order_version_uidx").on(t.cartId, t.cartVersion),
+  ],
+)
+
+/** El enlace compartible del pedido, aparte del acceso personal al chat de WhatsApp. */
+export const storefrontOrderLink = pgTable(
+  "storefront_order_link",
+  {
+    orderId: uuid("order_id").primaryKey(),
+    storeId: uuid("store_id").notNull(),
+    tokenHash: text("token_hash").notNull().unique(),
+    tokenEnc: text("token_enc").notNull(),
+  },
+  (table) => [
+    foreignKey({
+      name: "storefront_order_link_order_fkey",
+      columns: [table.storeId, table.orderId],
+      foreignColumns: [saleOrder.storeId, saleOrder.id],
+    }),
+    check("storefront_order_link_token_hash_check", sql`token_hash ~ '^[0-9a-f]{64}$'`),
+  ],
+)
