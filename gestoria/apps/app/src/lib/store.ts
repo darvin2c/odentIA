@@ -289,7 +289,7 @@ export function moneyInput(cents: number | null, currency: string): string {
   return cents % 10 ** digits === 0 ? String(value) : value.toFixed(digits)
 }
 
-/** El símbolo de la moneda, para poner junto al campo: el de `dinero.ts`, el mismo de gestorIA Reparto. */
+/** El símbolo de la moneda, para poner junto al campo. */
 export { currencySymbol } from "../../../api/src/money"
 
 /** «35 a 42» si son números seguidos; si no, separados por comas. */

@@ -1,6 +1,6 @@
 /**
- * La entrada con la cuenta única (lienzo B, tablero 9): la misma de gestorIA Reparto, en
- * `@gestoria/sign-in`, con las palabras de la tienda (las de siempre).
+ * La entrada con la cuenta única (lienzo B, tablero 9): la de `@gestoria/sign-in`, con las palabras
+ * de la tienda (las de siempre).
  */
 export {
   ForgotPasswordPage,

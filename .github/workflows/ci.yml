@@ -282,7 +282,7 @@ jobs:
   # Solo si cambia lo suyo. Las capturas de cada estado se suben siempre.
   e2e-gestoria:
     needs: [alcance, ya-probado]
-    if: ${{ !cancelled() && needs.alcance.result == 'success' && needs.ya-probado.outputs.probado != 'true' && (needs.alcance.outputs.gestoria_vps == 'true' || contains(fromJSON(needs.alcance.outputs.cloudflare), '@gestoria/app') || contains(fromJSON(needs.alcance.outputs.cloudflare), '@gestoria/reparto')) }}
+    if: ${{ !cancelled() && needs.alcance.result == 'success' && needs.ya-probado.outputs.probado != 'true' && (needs.alcance.outputs.gestoria_vps == 'true' || contains(fromJSON(needs.alcance.outputs.cloudflare), '@gestoria/app')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
@@ -294,7 +294,7 @@ jobs:
         with:
           node-version: 24
           cache: pnpm
-      - run: pnpm install --frozen-lockfile --filter @gestoria/e2e... --filter @gestoria/api... --filter @gestoria/app... --filter @gestoria/reparto...
+      - run: pnpm install --frozen-lockfile --filter @gestoria/e2e... --filter @gestoria/api... --filter @gestoria/app...
       - name: Caché de Chromium
         uses: actions/cache@v4
         with:

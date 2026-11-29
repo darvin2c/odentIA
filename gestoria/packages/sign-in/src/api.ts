@@ -1,9 +1,8 @@
 import { AccountUnavailable, accountToken } from "./account"
 
 /**
- * El cliente del servidor de gestorIA (ADR 0203), el mismo para sus dos apps: la de la tienda
- * (`apps/web`) y gestorIA Reparto (`apps/reparto`, ADR 0247). Llama con el token firmado de la cuenta
- * y dice los errores con el mensaje para la persona.
+ * El cliente del servidor de gestorIA (ADR 0203) para la app de la tienda (`apps/app`). Llama con
+ * el token firmado de la cuenta y dice los errores con el mensaje para la persona.
  */
 
 /** El servidor de gestorIA (`https://servidor.gestoria24.com`). */

@@ -1,5 +1,5 @@
 import { defineConfig } from "@playwright/test"
-import { ACCOUNT, API_PORT, REPARTO, REPARTO_PORT, WEB, WEB_PORT } from "./environment"
+import { ACCOUNT, API_PORT, WEB, WEB_PORT } from "./environment"
 
 /**
  * El recorrido de gestorIA en un navegador (ADR 0214): su servidor y su base de verdad, con una
@@ -34,15 +34,6 @@ export default defineConfig({
       command: `pnpm exec vite build --outDir ../../e2e/.web --emptyOutDir && pnpm exec vite preview --outDir ../../e2e/.web --host 127.0.0.1 --port ${WEB_PORT} --strictPort`,
       cwd: "../apps/app",
       url: WEB,
-      timeout: 240_000,
-      reuseExistingServer: false,
-      env: { VITE_API_URL: `http://127.0.0.1:${API_PORT}`, VITE_ACCOUNT_URL: ACCOUNT },
-    },
-    // gestorIA Reparto (ADR 0247): la app del repartidor, también compilada.
-    {
-      command: `pnpm exec vite build --outDir ../../e2e/.reparto --emptyOutDir && pnpm exec vite preview --outDir ../../e2e/.reparto --host 127.0.0.1 --port ${REPARTO_PORT} --strictPort`,
-      cwd: "../apps/reparto",
-      url: REPARTO,
       timeout: 240_000,
       reuseExistingServer: false,
       env: { VITE_API_URL: `http://127.0.0.1:${API_PORT}`, VITE_ACCOUNT_URL: ACCOUNT },
