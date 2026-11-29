@@ -11,7 +11,6 @@ import {
   conversationMessage,
   orderEvent,
   saleOrder,
-  store,
   storeEvent,
 } from "./index.js"
 import { MIGRATIONS_FOLDER } from "./migrate.js"
@@ -61,9 +60,10 @@ it("migra las claves y conserva cada valor, la fila, el texto libre y el orden",
   await owner
     .insert(accountCopy)
     .values({ userId: "equipo", name: "Equipo", email: "equipo@example.test" })
-  await owner
-    .insert(store)
-    .values({ id: storeId, name: "Tienda", currency: "PEN", createdBy: "equipo" })
+  // Solo las columnas de entonces: la base está antes de la migración y el esquema de hoy trae más.
+  await owner.execute(
+    sql`insert into store (id, name, currency, created_by) values (${storeId}, 'Tienda', 'PEN', 'equipo')`,
+  )
   const [chat] = await owner
     .insert(conversation)
     .values({ storeId, channel: "whatsapp", createdBy: "equipo" })
