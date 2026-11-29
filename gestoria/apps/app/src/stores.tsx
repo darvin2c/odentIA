@@ -654,6 +654,7 @@ function storeSections(store: MyStore, missed: number, argosWaiting: number): Ap
   return [
     // Inicio (tablero 5): lo que le toca a cada rol, para todo el equipo que atiende.
     ...(attends ? [{ label: "Inicio", to: `/s/${id}`, icon: House }] : []),
+    ...(attends ? [{ label: "Bandeja", to: `/s/${id}/inbox`, icon: MessageCircle }] : []),
     ...(store.permissions.includes("entregas")
       ? [
           {
