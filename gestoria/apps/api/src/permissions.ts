@@ -23,8 +23,7 @@ import type { StoreRole } from "@gestoria/db"
  * (tablero 15): todo el equipo; qué avisos le llegan sale de los demás permisos (`notices.ts`).
  * «argos.decidir» es lo que una persona decide de las campañas de Argos (lienzo «Clientas bien
  * perfiladas y Argos que hace el marketing solo», decisiones 7 y 11): sus reglas, el modo de cada
- * campaña, dar el sí a lo que espera, quitar a una clienta de un encargo y pasar el presupuesto de
- * Meta del mes: Dueño y Administrador. Verlas es «reportes.ver».
+ * campaña, dar el sí a lo que espera, quitar a una clienta de un encargo: Dueño y Administrador. Verlas es «reportes.ver».
  * «courier.deliver» es lo que hace el repartidor desde gestorIA Reparto (tablero 23 del lienzo principal;
  * ADR 0247): ver solo los pedidos que le asignaron, salir, cobrar en la puerta, entregar y dejar en
  * la agencia. No es un rol del equipo: es el lugar «Reparto», de quien es repartidor de la tienda

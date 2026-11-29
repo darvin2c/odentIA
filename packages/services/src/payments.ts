@@ -891,8 +891,17 @@ export async function updateCharge(
       ),
     )
     .limit(1)
-  if (application)
+  // Un «Saldo anterior» mal traído se corrige aunque ya se haya cobrado en parte: los cobros no
+  // se tocan, y el importe nuevo no puede quedar por debajo de lo ya cobrado (ADR 0104).
+  if (application && !current.priorSince)
     throw conflict("CHARGE_HAS_APPLICATIONS", "El concepto ya tiene cobros aplicados: no se edita")
+  if (application) {
+    if (input.description !== undefined || input.promotionId !== undefined)
+      throw conflict("CHARGE_HAS_APPLICATIONS", "De un saldo anterior con cobros solo se corrige el importe")
+    const applied = (await liveAppliedByCharge(tx, orgId, patientId))[id] ?? 0
+    if (input.amountCents !== undefined && input.amountCents < applied)
+      throw invalidField("amountCents", "El importe no puede ser menor que lo ya cobrado de este saldo")
+  }
   const patch: Partial<typeof patientCharge.$inferInsert> = {}
   if (input.amountCents !== undefined) patch.amountCents = assertPositiveCents(input.amountCents)
   if (input.description !== undefined) {
@@ -3468,6 +3477,8 @@ export interface AccountPending {
   paidCents: number
   saldoCents: number
   since: Date | null
+  /** «Saldo anterior»: desde cuándo lo debe en el sistema que la clínica dejó. */
+  priorSince?: string | null
   budgetItemId: string | null
   planItemId: string | null
   encounterProcedureId: string | null
@@ -3517,6 +3528,8 @@ export function accountBalances(rows: {
     currency: string
     amountCents: number
     voidedAt: Date | null
+    /** Lo que ya tenía a favor en el sistema anterior: está a favor, pero no se pagó aquí. */
+    priorSince?: string | null
   }>
   applications: ReadonlyArray<{ paymentId: string; amountCents: number; voidedAt: Date | null }>
   refunds: ReadonlyArray<{ paymentId: string; amountCents: number }>
@@ -3536,11 +3549,14 @@ export function accountBalances(rows: {
     const refunded = sum(rows.refunds.filter((r) => currencyOf.get(r.paymentId) === unit))
     const porCobrar = charged - applied
     const aFavor = paid - applied - refunded
+    const prior = livePayments.filter((p) => p.priorSince && p.currency === unit)
+    const priorIds = new Set(prior.map((p) => p.id))
+    const priorRefunded = sum(rows.refunds.filter((r) => priorIds.has(r.paymentId)))
     return {
       currency: unit,
       porCobrar,
-      // Neto que conserva la clínica: lo cobrado menos lo devuelto.
-      pagado: paid - refunded,
+      // Neto que conserva la clínica: lo cobrado menos lo devuelto, sin lo del sistema anterior.
+      pagado: paid - refunded - (sum(prior) - priorRefunded),
       aFavor,
       // Lo que de verdad falta: lo que debe menos lo que ya tiene a favor.
       saldo: Math.max(porCobrar - Math.max(aFavor, 0), 0),
@@ -3740,7 +3756,8 @@ export async function getAccountSummary(tx: Db, orgId: string, patientId: string
         totalCents: charge.amountCents,
         paidCents: paid,
         saldoCents: charge.amountCents - paid,
-        since: charge.createdAt,
+        since: charge.priorSince ? new Date(`${charge.priorSince}T12:00:00Z`) : charge.createdAt,
+        priorSince: charge.priorSince,
         budgetItemId: charge.budgetItemId,
         planItemId: charge.planItemId,
         encounterProcedureId: charge.encounterProcedureId,
@@ -3880,6 +3897,8 @@ export async function getAccountSummary(tx: Db, orgId: string, patientId: string
       paidAt: p.paidAt,
       status: p.voidedAt ? ("anulado" as const) : ("vigente" as const),
       voidReason: p.voidReason,
+      /** Lo que tenía a favor en el sistema anterior: desde cuándo; nulo en un pago de verdad. */
+      priorSince: p.priorSince,
       origin: "historico" as const,
     }))
   // De qué cobro viene el saldo a favor: los pagos vigentes con dinero sin aplicar ni devolver.

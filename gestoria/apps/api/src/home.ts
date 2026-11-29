@@ -192,7 +192,7 @@ export type ToDoItem =
  * Lo que viene de otras pantallas.
  * - `chats`: las conversaciones que esperan a una persona («Abrir Bandeja»); la Bandeja todavía no
  *   existe, así que no se dibuja hasta que llegue.
- * - `argos`: «N campañas esperan tu sí» y «El presupuesto de Meta llegó a su tope» («Abrir
+ * - `argos`: «N campañas esperan tu sí» («Abrir
  *   Argos»), solo para quien decide (`argos.decide`); null para los demás.
  */
 export interface WaitingElsewhere {

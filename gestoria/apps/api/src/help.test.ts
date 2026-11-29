@@ -410,21 +410,21 @@ describe("las preguntas de Argos", () => {
   const argos = HELP_GUIDE.find((group) => group.id === "argos")?.faqs ?? []
 
   it("van a su pantalla, que abre quien ve Reportes", () => {
-    expect(argos.map((faq) => faq.id)).toEqual(["argos-que-manda", "argos-cuanto-cuesta"])
+    expect(argos.map((faq) => faq.id)).toEqual(["argos-que-manda", "argos-como-salen"])
     for (const faq of argos) expect(faq.screen, faq.id).toBe("argos")
     expect(HELP_SCREENS.argos.opens).toBe("reports.view")
     expect(helpScreenOf("/argos")).toBe("argos")
   })
 
-  it("decidir es de quien tiene `argos.decide`; el costo, de quien ve Reportes", () => {
+  it("decidir es de quien tiene `argos.decide`; la guía del envío es de Reportes", () => {
     expect(argos.find((f) => f.id === "argos-que-manda")?.needs).toBe("argos.decide")
-    expect(argos.find((f) => f.id === "argos-cuanto-cuesta")?.needs).toBe("reports.view")
+    expect(argos.find((f) => f.id === "argos-como-salen")?.needs).toBe("reports.view")
     expect(whoCan("argos.decide")).toBe("Dueño y Administrador")
   })
 
-  it("lo usado del presupuesto es lo que salió más lo «Reservado»; nada dice que se envió", () => {
-    const cost = argos.find((f) => f.id === "argos-cuanto-cuesta")!
-    expect(cost.a.join(" ")).toContain("lo que ya salió más lo «Reservado»")
+  it("explica la ventana de 24 horas y los mensajes en cola", () => {
+    const sending = argos.find((f) => f.id === "argos-como-salen")!
+    expect(sending.a.join(" ")).toMatch(/24 horas.*plantilla.*en cola/)
     for (const faq of argos)
       for (const text of [faq.q, ...faq.a])
         expect(text, faq.id).not.toMatch(/se envi[óo]|\benviad[oa]s?\b/i)

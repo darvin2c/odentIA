@@ -43,7 +43,7 @@ que ya iba lleno, que no vino o un día que la tienda no reparte.
   «Por recoger» y lo que se recoge; el cambio, «Lleva una y recoge otra». Su cajón dice qué se
   recoge, por qué, lo que hace en la puerta y lo que lleva. «Pasar a…» de ese viaje mueve también
   el día del caso (`return_case.pickup_on`, su franja y su repartidor), nunca la entrega ya hecha.
-- **El pago contra entrega se ve en Despachos** (lo del ADR 0244, sin reglas nuevas): «Lleva vuelto
+- **El pago contra entrega se ve en Despachos** (lo del ADR 0248, sin reglas nuevas): «Lleva vuelto
   de S/ …» en la tarjeta y en la ruta, con cuánto sencillo sale cada repartidor; lo que no quiso o
   no pagó, «Vuelve a la tienda» con el viaje que va a su saldo y, ya recibido, «De vuelta en la
   tienda»; y «Recibí S/ … de Jhon» al pie de «Por repartidor» abre el mismo cajón de Caja, con la

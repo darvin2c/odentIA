@@ -43,7 +43,7 @@ export async function startGestoriaStub(): Promise<GestoriaStub> {
     }
     try {
       if (request.method === "GET" && url.pathname === "/__pedidos") return json(200, received)
-      if (request.method === "POST" && url.pathname === "/acuerdo/pedidos") {
+      if (request.method === "POST" && url.pathname === "/api/contract/requests") {
         const id = String(request.headers["webhook-id"] ?? "")
         if (!id || !request.headers["webhook-signature"])
           return json(401, { message: "Firma inválida" })

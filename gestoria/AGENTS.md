@@ -662,7 +662,7 @@ La app del Grupo Sallca para quien vende productos con envío por WhatsApp, Inst
   propone en «Lo que aprendió», la aprueba una persona (`product_fit_note`, `configuracion`) y Sofi la
   lee en `buscar_productos` como frase fija (`FIT_WORDS`); la base no la deja escribirla.
 
-## El pago contra entrega (lienzo de Pedidos, tablero 12; ADR 0244)
+## El pago contra entrega (lienzo de Pedidos, tablero 12; ADR 0248)
 
 - La política de pago al recibir es de cada tienda (`store_on_delivery_policy`, Configuración ›
   Cobros, `configuracion`): si lo acepta, el monto máximo, lo que pide adelantar con el link (nada, el
@@ -816,28 +816,20 @@ La app del Grupo Sallca para quien vende productos con envío por WhatsApp, Inst
   `where state = <el que leyó>` (la vuelta, `argos-view.ts`) y, si cambió, gana lo que dejó la
   persona. Sofi no mejora la oferta: en `quote` y `build_order`, el producto del encargo no baja de
   su `floorCents`, además del mínimo de la tienda.
-- Tope por clienta en todo Argos (1 por semana y 4 al mes de entrada), el horario de la tienda y el
-  presupuesto de Meta del mes. Nunca a quien no aceptó o pidió la baja (`lastConsentIn`), a quien solo
+- Tope por clienta en todo Argos (1 por semana y 4 al mes de entrada), el horario de la tienda. Nunca a quien no aceptó o pidió la baja (`lastConsentIn`), a quien solo
   escribió por Instagram o Messenger, a las perdidas, a quien espera a una persona ni a quien tiene un
   pedido en camino. El mismo producto o la misma promoción no se le ofrece en otra campaña dentro de
   14 días. El carrito es un aviso de su pedido, no una promoción: no pide el permiso de promociones
-  (sí respeta su baja, el chat con Sofi y el reclamo), no cuenta en el tope y se estima con la tarifa
-  de utilidad.
+  (sí respeta su baja, el chat con Sofi y el reclamo), no cuenta en el tope.
 - Sus conversaciones son las enlazadas a su ficha por un pedido, por su permiso (`customer_consent`)
   o por un dato (`customer_fact.message_id`), si todo lo enlazado es de su familia. LÍMITE: un chat
   suyo sin pedido, permiso ni dato no se le une (nunca por el teléfono, ADR 0223); un reclamo abierto
   ahí no se ve y no la frena.
 - Sin canal, el primer mensaje queda escrito sin enviarse (`sin_enviar`, plantilla pasadas 24 horas)
-  y el encargo «escrito» y «en cola»: nada dice «enviado». El costo estimado es la tarifa de
-  `meta_rate` vigente ese día (marketing; utilidad para el carrito; 0 dentro de las 24 horas). Sin
-  tarifa el costo no se sabe (`cost_micros` null): nunca sale sin el sí del presupuesto, y con él
-  queda null y se cuenta aparte (`unknownCost`). El sí del permiso no se salta el presupuesto
-  (`waits_for`). Lo usado del mes es lo que salió (enviado, entregado o leído) más lo reservado (lo
-  escrito en cola con plazo vigente); lo que vence sin salir libera su reserva (`campaigns-money.ts`).
-  La Ayuda, «Campañas» y «Te toca» dicen «reservado» para lo que espera salir; lo que pasa el
-  presupuesto espera el sí de `argos.decide`.
-- Al enviar de verdad (la Bandeja) se vuelve a decidir la plantilla y el costo con la hora de envío
-  (24 horas desde su último mensaje en ese momento), nunca con lo calculado al escribir.
+  y el encargo «escrito» y «en cola». Al enviar de verdad, la Bandeja revisa de nuevo las 24 horas
+  desde el último mensaje de la clienta para decidir si necesita plantilla.
+- gestorIA no muestra, calcula ni presupuesta el cobro de Meta por mensaje. Las campañas siguen
+  las reglas de la tienda y el modo de cada campaña (ADR 0240).
 - Un encargo escrito se cierra cuando vence, cuando ella pide la baja o cuando paga un pedido en esa
   conversación después del mensaje (y desde ese pago ya no le manda a Sofi). Con Sofi apagada, lo
   planeado o esperando pasa a «descartado» con su motivo (`end_reason`): la vuelta recorre también
@@ -847,7 +839,7 @@ La app del Grupo Sallca para quien vende productos con envío por WhatsApp, Inst
   dice que algo «cuenta» para él.
 - El carrito reemplaza al recordatorio de pago, recuperar y despertar al «invitar a volver», y «Lo
   que combina» al «¿Te llegó bien?» del pedido que tiene algo que combine. La pantalla de Argos es
-  `reports.view`; Ventas ve las campañas de cada clienta en su ficha, sin costos.
+  `reports.view`; Ventas ve las campañas de cada clienta en su ficha.
 
 ## El acuerdo con la administración (B7)
 

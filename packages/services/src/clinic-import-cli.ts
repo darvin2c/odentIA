@@ -36,6 +36,7 @@ import { isZip, readXlsxRows, readZipEntries, xlsxSheetNames } from "@odentia/db
 import { configureZodMessages } from "@odentia/clinical"
 import { ZodError } from "zod"
 import { clinicAppointmentMapSchema, prepareClinicAppointments } from "./clinic-appointment-prepare.js"
+import { clinicBalanceMapSchema, prepareClinicBalances } from "./clinic-balance-plan.js"
 import { WELCOME_LETTER_MAX_PAGES, welcomeLetterPdf } from "./clinic-import-letter.js"
 import { checkClinicImportPlan, type ClinicImportCheck, type ClinicImportPlan } from "./clinic-import-plan.js"
 import { PROGRESS_REPORT_MAX_PAGES, type ProgressReportInput, progressReportEmail, progressReportPdf } from "./clinic-progress-report.js"
@@ -272,6 +273,33 @@ async function main(): Promise<void> {
     )
     return
   }
+  if (command === "balances" && target) {
+    const mapPath = resolve(cwd, target)
+    const folder = dirname(mapPath)
+    const map = clinicBalanceMapSchema.parse(JSON.parse(readFileSync(mapPath, "utf-8")))
+    const sources = map.files.map((file) => {
+      const read = readTable(resolve(folder, file.path), { sheet: file.sheet, delimiter: file.delimiter })
+      const name = file.sheet ? `${basename(file.path)} › ${file.sheet}` : basename(file.path)
+      return { path: file.path, name, table: read.table, sha256: read.sha256 }
+    })
+    const { plan, notes, rows, square } = prepareClinicBalances(map, sources)
+    const planPath = resolve(folder, "balances.json")
+    writeFileSync(planPath, `${JSON.stringify(plan, null, 2)}\n`)
+    console.log(
+      JSON.stringify(
+        {
+          rows,
+          saldos: plan.balances.length,
+          cuadre: square,
+          fuera: countBy(notes.filter((note) => note.level === "omitted").map((note) => note.message)),
+          escritos: [planPath],
+        },
+        null,
+        2,
+      ),
+    )
+    return
+  }
   if (command === "prepare" && target) {
     const mapPath = resolve(cwd, target)
     const folder = dirname(mapPath)
@@ -305,7 +333,7 @@ async function main(): Promise<void> {
     return
   }
   console.error(
-    "Uso: import:peek -- <archivo.xlsx|.csv> [--sheet <hoja>] [--header <fila>]  |  import:prepare -- <mapa.json> [--today AAAA-MM-DD]  |  import:citas -- <citas.mapa.json>  |  import:carta -- <carta.json>  |  import:clinica -- <clinica.fuente.json>  |  import:informe -- <informe.json> [--plan <clinica.json>]",
+    "Uso: import:peek -- <archivo.xlsx|.csv> [--sheet <hoja>] [--header <fila>]  |  import:prepare -- <mapa.json> [--today AAAA-MM-DD]  |  import:citas -- <citas.mapa.json>  |  import:balances -- <balances.mapa.json>  |  import:carta -- <carta.json>  |  import:clinica -- <clinica.fuente.json>  |  import:informe -- <informe.json> [--plan <clinica.json>]",
   )
   process.exitCode = 2
 }

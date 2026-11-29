@@ -1757,8 +1757,9 @@ export function CollectDrawer({
                                     branchName: item.branchId === branchId && sedeName ? sedeName : "la sede",
                                   }
                                 : undefined)
-                            // Con pagos aplicados el concepto ya no se corrige: se cobra lo que falta.
-                            const editable = canWrite && item.paidCents === 0
+                            // Con pagos aplicados el concepto ya no se corrige: se cobra lo que falta. Un
+                            // «Saldo anterior» mal traído sí, sin bajar de lo ya cobrado (ADR 0104).
+                            const editable = canWrite && (item.paidCents === 0 || Boolean(item.priorSince))
                             const editing = editor?.chargeId === item.chargeId
                             const promotion = editable ? promotionFor(item) : null
                             const itemError =
@@ -1795,6 +1796,11 @@ export function CollectDrawer({
                                             ? `${formatAmountPlain(sold.unitPriceCents, debt, locale)} c/u · `
                                             : ""}
                                           {saleDeductionWords(sold.quantity, sold.branchName)}
+                                        </span>
+                                      ) : null}
+                                      {item.priorSince ? (
+                                        <span className="block text-xs text-muted-foreground">
+                                          Del sistema anterior · debe desde {item.priorSince.split("-").reverse().join("/")}
                                         </span>
                                       ) : null}
                                       {item.paidCents > 0 || (item.advancePaidCents ?? 0) > 0 ? (
@@ -2565,6 +2571,8 @@ function AmountEditor({
   onCancel: () => void
 }) {
   const root = useRef<HTMLDivElement>(null)
+  // Con algo cobrado (solo llega aquí un «Saldo anterior») se corrige el importe, no se quita.
+  const removable = item.paidCents === 0
   /** «Guardar cambio» pide importe y motivo; «Quitar concepto», solo el motivo. */
   const intent = useRef<"save" | "remove">("save")
   const [confirmRemove, setConfirmRemove] = useState(false)
@@ -2662,19 +2670,25 @@ function AmountEditor({
             Cancelar
           </Button>
           <span className="flex-1" />
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            className="text-destructive hover:text-destructive"
-            disabled={busy}
-            onClick={() => run("remove")}
-          >
-            Quitar concepto
-          </Button>
+          {removable ? (
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              className="text-destructive hover:text-destructive"
+              disabled={busy}
+              onClick={() => run("remove")}
+            >
+              Quitar concepto
+            </Button>
+          ) : null}
         </div>
       )}
-      <p className="text-xs text-muted-foreground">Queda registrado quién lo cambió, cuándo y por qué.</p>
+      <p className="text-xs text-muted-foreground">
+        {removable
+          ? "Queda registrado quién lo cambió, cuándo y por qué."
+          : "Lo ya cobrado no se toca. Queda registrado quién lo cambió, cuándo y por qué."}
+      </p>
     </div>
   )
 }

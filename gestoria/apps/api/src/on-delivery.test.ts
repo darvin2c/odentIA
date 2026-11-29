@@ -1,5 +1,5 @@
 /**
- * El pago contra entrega (lienzo de Pedidos, tablero 12; ADR 0244), contra una base real y un token
+ * El pago contra entrega (lienzo de Pedidos, tablero 12; ADR 0248), contra una base real y un token
  * firmado como el de la cuenta: la política de la tienda y la regla única «¿se puede al recibir?»
  * (zona, monto, adelanto, clienta con compras, agencia nunca) para el equipo, que puede anotarlo con
  * un aviso, y para Sofi, que no; el vuelto; pagar antes con el recordatorio de las 8 a. m.; «No se

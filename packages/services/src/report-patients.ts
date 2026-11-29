@@ -191,7 +191,7 @@ export function funnelSql(orgId: string, hull: Span, now: Date, budgetRequired =
         exists (select 1 from treatment_budget b where b.organization_id = ${orgId} and b.patient_id = k.patient_id
           and b.status in ('aceptado','parcial') and b.presented_at >= k.first_at) as accepted,
         exists (select 1 from patient_payment y where y.organization_id = ${orgId} and y.patient_id = k.patient_id
-          and y.voided_at is null and y.paid_at >= k.first_at) as paid
+          and y.voided_at is null and y.prior_since is null and y.paid_at >= k.first_at) as paid
       from cohort k
     ), talk as (
       -- Una fila por persona del tramo y por quien escribió por ella: si algo sigue abierto, lo último que llegó y la conversación más reciente.

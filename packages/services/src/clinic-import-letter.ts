@@ -232,7 +232,7 @@ export function welcomeLetterContent(raw: WelcomeLetterInput): WelcomeLetterCont
       "Las coincidencias dudosas, como dos pacientes con el mismo nombre, se confirman con usted: nunca unimos registros solo por su parecido.",
       "La carga no avisa nada a sus pacientes; sus citas reciben el recordatorio de siempre. Al finalizar, le informaremos cuántos se cargaron, cuántos ya existían y cuáles no, con su motivo.",
       `Eliminamos su correo y sus archivos de nuestro buzón al concluir la carga y, como máximo, a los ${WELCOME_LETTER_RETENTION_DAYS} días de recibirlos.`,
-      `Sus citas agendadas las cargamos la víspera de empezar a agendar en ${brandName}. Por ahora no se cargan saldos ni historia anterior.`,
+      `Sus citas agendadas y sus saldos los cargamos la víspera de empezar a agendar en ${brandName}. Por ahora no se carga historia anterior.`,
     ],
     closing: "Agradecemos su confianza y quedamos a su disposición para cualquier consulta.",
     signature: {

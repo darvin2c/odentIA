@@ -1,4 +1,4 @@
-# 0244 · En gestorIA, el pago contra entrega sigue la política de cada tienda, con el vuelto, el viaje que no se entregó y el cierre del repartidor
+# 0248 · En gestorIA, el pago contra entrega sigue la política de cada tienda, con el vuelto, el viaje que no se entregó y el cierre del repartidor
 
 Fecha: 2026-11-28 · Estado: aceptada · Lienzo de Pedidos (tablero 12; decisiones 4 a 10 y 33; puntos
 16 a 20 de «Para programar») y lienzo de Despachos (tablero 7; decisiones 3 a 6 y 22), sobre el saldo
