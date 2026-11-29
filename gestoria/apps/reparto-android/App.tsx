@@ -21,6 +21,7 @@ import { useQueue } from "./queue"
 
 type Identity = { id: string; me: CourierMe }
 const LOGOUT = "courier.pending-logout"
+const DEVICE_OWNER = "courier.session-owner"
 
 export default function App() {
   const [who, setWho] = useState<Identity | null>(null)
@@ -32,6 +33,13 @@ export default function App() {
       return
     }
     const session = await account<{ user: { id: string } } | null>("/get-session")
+    const previous = await SecureStore.getItemAsync(DEVICE_OWNER)
+    if (previous && previous !== session?.user?.id) {
+      // La sesión venció o cambió con la app cerrada. Retira los avisos y la ubicación
+      // antes de mostrar otra cuenta en este celular.
+      await signOut()
+      return
+    }
     if (!session?.user) {
       clearIdentity()
       setWho(null)
@@ -39,6 +47,7 @@ export default function App() {
       return
     }
     const me = await request<CourierMe>("/api/courier/me")
+    await SecureStore.setItemAsync(DEVICE_OWNER, session.user.id)
     setWho({ id: session.user.id, me })
     setState("home")
   }
@@ -58,6 +67,7 @@ export default function App() {
       if (!(e instanceof HttpError && e.status === 401)) throw e
     }
     clearIdentity()
+    await SecureStore.deleteItemAsync(DEVICE_OWNER)
     await SecureStore.deleteItemAsync(LOGOUT)
     setMessage("")
     setState("entry")
