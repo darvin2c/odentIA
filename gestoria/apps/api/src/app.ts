@@ -98,14 +98,11 @@ import {
 } from "./contract.js"
 import { receiveAdminRequest } from "./contract-orders.js"
 import {
-  acceptCourierInvitation,
   courierAgency,
   courierAgencyInput,
   courierCash,
   courierDelivered,
   courierDeliverInput,
-  courierInvitationShared,
-  courierInvitationView,
   courierMe,
   courierMissed,
   courierMissedInput,
@@ -119,13 +116,19 @@ import {
   courierReceiptInput,
   courierShipped,
   courierToday,
-  inviteCourier,
   leaveStore,
   markKey,
   saveCourierPhoto,
   saveCourierProfile,
   storeCourierPhoto,
 } from "./courier-app.js"
+import {
+  addPairedCourier,
+  createPairing,
+  pairingAddInput,
+  pairingPreviewInput,
+  previewPairing,
+} from "./courier-pairing.js"
 import { setDeliverySlots, slotsInput } from "./couriers.js"
 import { createGroup, groupInput, listFilters, listGroups, removeGroup } from "./customer-groups.js"
 import { correctFact, factInput } from "./customer-profile.js"
@@ -473,7 +476,7 @@ export interface AppDeps {
   webURL: string
   /**
    * gestorIA Reparto (`https://reparto.gestoria24.com`, ADR 0247): llama solo a lo del repartidor
-   * (`/api/courier/*`) y es la base del link de su invitación. Null: apagada.
+   * (`/api/courier/*`). Null: apagada.
    */
   repartoURL?: string | null
   /** El link de pago: sus proveedores, la llave de las credenciales y la dirección de este servidor. */
@@ -510,6 +513,9 @@ export interface AppDeps {
 }
 
 type Env = { Variables: { person: Person } }
+
+/** Las rutas sin cuenta que llama la web pública de gestorIA (ADR 0249). */
+const PUBLIC_PATHS = new Set(["/api/courier/app-version", "/api/courier/delivery-status"])
 
 /** «Usar esta» o «Dejar la original» de la foto sin fondo; «Juntar» de «Cargar muchos». */
 const cutoutChoice = zod.object({ usar: zod.boolean() })
@@ -723,11 +729,15 @@ export function createApp(deps: AppDeps) {
   app.use(
     "/api/*",
     cors({
-      // gestorIA Reparto llama solo a lo del repartidor.
-      origin: (origin, c) =>
-        origin === webOrigin || (origin === repartoOrigin && c.req.path.startsWith("/api/courier/"))
+      // Lo público de la web (gestoria24.com/android y /delivery) responde a cualquier origen:
+      // sin cuenta ni cookies. gestorIA Reparto llama solo a lo del repartidor.
+      origin: (origin, c) => {
+        if (PUBLIC_PATHS.has(c.req.path)) return "*"
+        return origin === webOrigin ||
+          (origin === repartoOrigin && c.req.path.startsWith("/api/courier/"))
           ? origin
-          : "",
+          : ""
+      },
       allowHeaders: ["Authorization", "Content-Type"],
       // PUT: guardar algo entero de una vez («Reglas» y el punto de despacho de Entregas).
       allowMethods: ["GET", "POST", "PUT", "PATCH", "DELETE"],
@@ -1007,23 +1017,6 @@ export function createApp(deps: AppDeps) {
     return c.json({ message: "Recibido" })
   })
 
-  // La invitación a gestorIA Reparto, antes de entrar (tablero 23): de qué tienda es y si sirve.
-  // Solo con el código del link; con tope por IP, como la vitrina.
-  const invitationsByIp = createRateLimit({ max: 30, windowMs: 60_000 })
-  app.get("/courier-invitations/:code", async (c) => {
-    if (repartoOrigin) c.header("access-control-allow-origin", repartoOrigin)
-    c.header("vary", "Origin")
-    c.header("cache-control", "no-store")
-    if (!invitationsByIp.hit(clientIp(c.req.raw.headers))) {
-      c.header("retry-after", "60")
-      return c.json(
-        errorBody(c, "TOO_MANY", "Demasiados intentos seguidos. Prueba en un minuto."),
-        429,
-      )
-    }
-    return c.json({ invitation: await courierInvitationView(deps.appDb, c.req.param("code")) })
-  })
-
   app.get("/api/courier/app-version", async (c) => {
     c.header("Cache-Control", "no-store")
     return c.json({
@@ -1041,7 +1034,7 @@ export function createApp(deps: AppDeps) {
       )
     const { key } = await bodyOf(c, zod.object({ key: zod.string().regex(/^[a-f0-9]{64}$/) }))
     c.header("Cache-Control", "no-store")
-    const status = await deliveryStatus(deps.ownerDb, key)
+    const status = await deliveryStatus(deps.ownerDb, deps.storage, key)
     return status
       ? c.json(status)
       : c.json(errorBody(c, "NOT_FOUND", "Este enlace ya no tiene una entrega en camino."), 404)
@@ -1160,9 +1153,11 @@ export function createApp(deps: AppDeps) {
     const input = await bodyOf(c, deviceInput)
     return c.json(await removeDevice(deps.appDb, c.get("person"), input))
   })
-  app.post("/api/courier/invitations/:code/accept", async (c) =>
-    c.json(await acceptCourierInvitation(deps.appDb, c.get("person"), c.req.param("code"))),
-  )
+  // «Mi QR»: el código que la tienda escanea para agregarlo, en persona.
+  app.post("/api/courier/pairing", async (c) => {
+    c.header("Cache-Control", "no-store")
+    return c.json(await createPairing(deps.appDb, c.get("person")))
+  })
   app.post("/api/courier/stores/:storeId/leave", async (c) =>
     c.json(await leaveStore(deps.appDb, deps.ownerDb, c.get("person"), c.req.param("storeId"))),
   )
@@ -1416,13 +1411,19 @@ export function createApp(deps: AppDeps) {
     const { id, courierId } = c.req.param()
     return c.json(await removeCourier(deps.appDb, c.get("person"), id, courierId))
   })
-  // «Invitar a gestorIA Reparto» (tablero 23): el link de un solo uso, que se ve solo ahora.
-  app.post("/api/stores/:id/couriers/:courierId/invitation", async (c) => {
-    const { id, courierId } = c.req.param()
+  // «Agregar repartidor», en persona: la tienda escanea o escribe el código de «Mi QR», ve quién es
+  // y lo agrega. Los dos son `team.manage` y cuentan para el tope de intentos.
+  app.post("/api/stores/:id/couriers/pairing/preview", async (c) => {
+    const input = await bodyOf(c, pairingPreviewInput)
+    c.header("Cache-Control", "no-store")
     return c.json(
-      await inviteCourier(deps.appDb, c.get("person"), id, courierId, deps.repartoURL ?? null),
-      201,
+      await previewPairing(deps.appDb, deps.storage, c.get("person"), c.req.param("id"), input),
     )
+  })
+  app.post("/api/stores/:id/couriers/pairing", async (c) => {
+    const input = await bodyOf(c, pairingAddInput)
+    const courier = await addPairedCourier(deps.appDb, c.get("person"), c.req.param("id"), input)
+    return c.json({ courier }, 201)
   })
   app.get("/api/stores/:id/couriers/:courierId/photo", async (c) => {
     const { id, courierId } = c.req.param()
@@ -1433,11 +1434,6 @@ export function createApp(deps: AppDeps) {
       "content-security-policy": "default-src 'none'; sandbox",
       "cache-control": "private, no-cache",
     })
-  })
-  app.post("/api/stores/:id/couriers/:courierId/invitation/sent", async (c) => {
-    const { id, courierId } = c.req.param()
-    await courierInvitationShared(deps.appDb, c.get("person"), id, courierId)
-    return c.body(null, 204)
   })
 
   app.patch("/api/stores/:id/team/:userId", async (c) => {

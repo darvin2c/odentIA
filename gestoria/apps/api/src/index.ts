@@ -129,7 +129,6 @@ const app = createApp({
   lockDb,
   account,
   webURL: env.GESTORIA_WEB_URL,
-  repartoURL: env.GESTORIA_REPARTO_URL || null,
   link,
   model,
   jev,

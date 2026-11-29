@@ -61,6 +61,7 @@ import {
 } from "./couriers.js"
 import { conversationCustomerIn, customerForOrderIn, shownCustomerId } from "./customers.js"
 import { dayWords, deliveryPriceOf, freeFromOf } from "./delivery.js"
+import { trackingURL } from "./delivery-status.js"
 import { type Storage, sha256Of, storedBytes } from "./files.js"
 import { orderToDoIn, type ToDoItem, toDoIn } from "./home.js"
 import { paymentReceiptKey } from "./keys.js"
@@ -3125,7 +3126,7 @@ export async function markShipped(
     })
     await notifyCustomer(tx, order, person.userId, currency, "on_the_way", {
       ...shipping,
-      url: deliveryKey ? `https://reparto.gestoria24.com/delivery#${deliveryKey}` : undefined,
+      url: deliveryKey ? trackingURL(deliveryKey) : undefined,
     })
     return orderDetailIn(tx, storeId, orderId)
   })

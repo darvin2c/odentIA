@@ -17,10 +17,11 @@ import type { StoreSeat } from "./permissions.js"
  * - Al repartidor: «<tienda> te asignó N entregas para <día>» cuando se las asignan (la asignación
  *   automática, Despachos o «No viene hoy»), y cuando le cambian el día o la franja de una o se la
  *   quitan. Agrupa por tienda y día: nunca un aviso por pedido.
- * - A la tienda: «Kevin se unió» cuando un repartidor de fuera acepta su invitación, a quien
+ * - Al repartidor que la tienda agrega con su QR: «Te agregó <tienda>».
+ * - A la tienda: «Kevin se unió» cuando otra persona agrega a un repartidor de fuera, a quien
  *   gestiona el equipo y no lo apagó (el tipo `equipo` de «Avisos al celular»).
  *
- * Qué avisar lo anota la base (`push_notice`, los disparadores de `0114`) en la misma transacción
+ * Qué avisar lo anota la base (`push_notice`, sus disparadores) en la misma transacción
  * que el cambio: nada avisa antes de guardar ni se olvida un camino. Esta vuelta lo toma UNA vez
  * (`claimed_at`, antes de enviar) y anota cómo salió (`outcome`): si corre dos veces no repite, y
  * un envío que falla o queda en duda no se reintenta (lo asignado sigue en su lista). Espera unos
@@ -34,7 +35,7 @@ const NOTICES_PER_ROUND = 500
 const HOUR = 3600
 const PARALLEL_SENDS = 8
 
-type NoticeKind = "assigned" | "changed" | "removed" | "joined"
+type NoticeKind = "assigned" | "changed" | "removed" | "joined" | "added"
 type Outcome = "sent" | "in_doubt" | "no_device" | "skipped"
 
 type NoticeRow = {
@@ -54,6 +55,8 @@ type NoticeRow = {
   stillHis: boolean | null
   orderNumber: number | null
   selfMade: boolean
+  /** Quién del equipo lo agregó con su QR; null si no se sabe. */
+  addedBy: string | null
 }
 
 /** Un envío con los avisos anotados que cubre, para anotar cómo salió cada uno. */
@@ -211,7 +214,9 @@ export async function collectCourierPushes(
           select e.actor_user_id = c.user_id from order_event e
           where e.store_id = n.store_id and e.order_id = n.order_id and e.action = 'courier'
           order by e.seq desc limit 1
-        ), false) as "selfMade"
+        ), false) as "selfMade",
+        (select p.used_by from courier_pairing p
+          where p.user_id = c.user_id and p.used_courier_id = c.id) as "addedBy"
       from push_notice n
         join store s on s.id = n.store_id
         join store_courier c on c.store_id = n.store_id and c.id = n.courier_id
@@ -233,11 +238,35 @@ export async function collectCourierPushes(
 
     const omitted = new Set<string>()
     const groups = courierGroups(
-      rows.filter((row) => row.kind !== "joined"),
+      rows.filter((row) => row.kind !== "joined" && row.kind !== "added"),
       omitted,
     )
 
-    // «Kevin se unió»: a quien gestiona el equipo de esa tienda y no lo apagó.
+    // «Te agregó <tienda>»: al repartidor que la tienda agregó con su QR, con cómo salir. Si ya no
+    // está (lo sacaron o salió antes del envío), no se avisa.
+    for (const row of rows.filter((entry) => entry.kind === "added")) {
+      if (!row.courierUserId || !row.courierActive) {
+        omitted.add(row.id)
+        continue
+      }
+      groups.push({
+        userIds: [row.courierUserId],
+        app: "courier",
+        message: {
+          title: `Te agregó ${row.storeName}`,
+          body: "Ya puedes recibir sus entregas. Si no vas a repartir para esta tienda, sal de ella en la app.",
+          tag: `agregado:${row.storeId}`,
+          href: "/",
+        },
+        topic: topicOf("t", row.storeId, null),
+        ttlSeconds: 24 * HOUR,
+        urgency: "high",
+        noticeIds: [row.id],
+      })
+    }
+
+    // «Kevin se unió»: a quien gestiona el equipo de esa tienda y no lo apagó (menos a quien acaba
+    // de agregarlo).
     for (const row of rows.filter((entry) => entry.kind === "joined")) {
       const team = await tx.execute<{
         userId: string
@@ -248,7 +277,7 @@ export async function collectCourierPushes(
           left join push_choice c on c.store_id = m.store_id and c.user_id = m.user_id
         where m.store_id = ${row.storeId}`)
       const userIds = team
-        .filter((member) => member.userId !== row.courierUserId)
+        .filter((member) => member.userId !== row.courierUserId && member.userId !== row.addedBy)
         .filter((member) => activeKinds(member.role, member.kinds).has("team"))
         .map((member) => member.userId)
       groups.push({

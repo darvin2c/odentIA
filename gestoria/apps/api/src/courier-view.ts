@@ -233,6 +233,12 @@ export interface CourierToday {
 }
 
 /** La invitación, como la ve quien abre el link (sin entrar todavía). */
+/**
+ * De la invitación por link, que ya no existe: queda solo hasta que se quite `apps/reparto`, que lo
+ * importa.
+ *
+ * @deprecated La API ya no lo responde.
+ */
 export interface CourierInvitationView {
   storeName: string
   color: string | null
@@ -256,12 +262,6 @@ export function dayTitle(day: string): string {
     timeZone: "UTC",
   }).format(new Date(`${day}T12:00:00Z`))
   return `Hoy · ${words}`
-}
-
-/** El mensaje de WhatsApp con el que la tienda invita a repartir (tablero 23). */
-export function invitationText(courierName: string, storeName: string, link: string): string {
-  const first = courierName.trim().split(/\s+/)[0] ?? courierName
-  return `Hola ${first}, ${storeName} te invita a repartir con gestorIA. Entra aquí: ${link}`
 }
 
 /** «Rocío P.»: el nombre y la inicial del apellido. */
