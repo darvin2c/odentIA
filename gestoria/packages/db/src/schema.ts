@@ -2752,6 +2752,38 @@ export const orderEvent = pgTable(
   ],
 )
 
+/** Un cobro iniciado desde el carrito. Un resultado incierto sigue ocupando el lugar del intento abierto. */
+export const PAYMENT_ATTEMPT_STATUSES = ["open", "paid", "cancelled", "expired", "unknown"] as const
+export const paymentAttempt = pgTable(
+  "payment_attempt",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    storeId: uuid("store_id").notNull(),
+    orderId: uuid("order_id").notNull(),
+    provider: text("provider").$type<PaymentLinkProvider>().notNull(),
+    providerRef: text("provider_ref"),
+    checkoutUrl: text("checkout_url"),
+    amountCents: integer("amount_cents").notNull(),
+    currency: text("currency").notNull(),
+    status: text("status").$type<(typeof PAYMENT_ATTEMPT_STATUSES)[number]>().notNull(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    foreignKey({
+      name: "payment_attempt_order_fkey",
+      columns: [table.storeId, table.orderId],
+      foreignColumns: [saleOrder.storeId, saleOrder.id],
+    }),
+    uniqueIndex("payment_attempt_active_uidx").on(table.orderId)
+      .where(sql`status in ('open', 'unknown')`),
+    uniqueIndex("payment_attempt_provider_uidx").on(table.storeId, table.provider, table.providerRef),
+    check("payment_attempt_amount_check", sql`amount_cents > 0 and currency ~ '^[A-Z]{3}$'`),
+    check("payment_attempt_status_check", inList("status", PAYMENT_ATTEMPT_STATUSES)),
+  ],
+)
+
 /** Los proveedores de link de pago que se pueden conectar (adaptadores intercambiables). */
 export const PAYMENT_LINK_PROVIDERS = ["mercadopago"] as const
 export type PaymentLinkProvider = (typeof PAYMENT_LINK_PROVIDERS)[number]

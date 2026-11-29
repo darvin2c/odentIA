@@ -757,6 +757,13 @@
       "when": 1796000000003,
       "tag": "0123_courier_removal",
       "breakpoints": true
+    },
+    {
+      "idx": 124,
+      "version": "7",
+      "when": 1796000000004,
+      "tag": "0124_payment_attempt",
+      "breakpoints": true
     }
   ]
 }
