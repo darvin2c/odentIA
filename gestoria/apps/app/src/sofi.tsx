@@ -42,6 +42,7 @@ import { MoneyInput, ToggleField } from "./fields"
 import { api } from "./lib/api"
 import { AGENT_STOP_WORDS } from "./lib/plan"
 import { anchorOf } from "./lib/product"
+import { notYoursText, sectionById, seesSection } from "./lib/settings"
 import { type AgentSettings, DAYS, type KnowledgeView, type SofiOverview, TONES } from "./lib/sofi"
 import type { CatalogItem } from "./lib/store"
 import { money, moneyInput, readMoney } from "./lib/store"
@@ -82,6 +83,24 @@ function useMarkEditing() {
 }
 
 export function SofiPage() {
+  const { store } = useStoreContext()
+  if (!seesSection(store, sectionById("sofi"))) {
+    const message = notYoursText(store, sectionById("sofi"))
+    return (
+      <>
+        <StoreHeader title="Sofi" />
+        <EmptyState icon={MessageCircle} title={message.title} description={message.description} />
+      </>
+    )
+  }
+  return (
+    <div className="flex min-w-0 flex-col gap-6">
+      <SofiContent />
+    </div>
+  )
+}
+
+function SofiContent() {
   const { store } = useStoreContext()
   const overview = useQuery({
     queryKey: SOFI_KEY(store.id),
@@ -173,7 +192,7 @@ export function SofiPage() {
           ) : null}
           <div
             className={cn(
-              "grid items-start gap-4",
+              "grid grid-cols-1 items-start gap-4",
               !testOnly && "@3xl:grid-cols-[minmax(0,1fr)_minmax(19rem,23rem)]",
             )}
           >
@@ -1360,7 +1379,7 @@ function TestAsClient() {
     <section
       id="probar-a-sofi"
       aria-labelledby="sofi-prueba"
-      className="elevated flex flex-col gap-3 rounded-xl border bg-card p-4 @3xl:sticky @3xl:top-4"
+      className="elevated flex min-w-0 flex-col gap-3 rounded-xl border bg-card p-4 @3xl:sticky @3xl:top-4"
     >
       {catalog.isError ? (
         <>

@@ -239,8 +239,8 @@ const storeChildren = [
   }),
   createRoute({
     getParentRoute: () => storeRoute,
-    path: "/settings/sofi",
-    component: inConfig(SofiPage),
+    path: "/sofi",
+    component: SofiPage,
   }),
   createRoute({
     getParentRoute: () => storeRoute,

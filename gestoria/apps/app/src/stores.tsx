@@ -36,6 +36,7 @@ import {
   KeyRound,
   MailOpen,
   Megaphone,
+  MessageCircle,
   Package,
   Plus,
   ReceiptText,
@@ -60,7 +61,7 @@ import { ApiError, api, type Me, type MyStore, type MySupportState, ROLES } from
 import { ARGOS_KEY, type ArgosView } from "./lib/argos"
 import { DraftGuard } from "./lib/draft-guard"
 import { device } from "./lib/notices"
-import { configEntryFor } from "./lib/settings"
+import { configEntryFor, sectionById, seesSection } from "./lib/settings"
 import { atTime, endedMessage, sentence, stripMessage } from "./lib/support"
 import { readUrl } from "./lib/url-params"
 import type { Team } from "./team"
@@ -648,6 +649,8 @@ function storeSections(store: MyStore, missed: number, argosWaiting: number): Ap
   const id = store.id
   // Soporte de gestorIA solo mira: sin pedidos, clientas ni conversaciones (`ventas.atender`).
   const attends = store.permissions.includes("ventas.atender")
+  const seesSofi = seesSection(store, sectionById("sofi"))
+  const seesArgos = store.permissions.includes("reportes.ver")
   return [
     // Inicio (tablero 5): lo que le toca a cada rol, para todo el equipo que atiende.
     ...(attends ? [{ label: "Inicio", to: `/s/${id}`, icon: House }] : []),
@@ -681,29 +684,41 @@ function storeSections(store: MyStore, missed: number, argosWaiting: number): Ap
         ...(store.permissions.includes("caja")
           ? [{ label: "Caja", to: `/s/${id}/cash`, icon: Banknote }]
           : []),
-        // Reportes y Argos: solo Dueño y Administrador.
+        // Reportes: solo Dueño y Administrador.
         ...(store.permissions.includes("reportes.ver")
-          ? [
-              { label: "Reportes", to: `/s/${id}/reports`, icon: ChartColumn },
-              // Argos (ADR 0240): sus campañas, lo que hará y sus reglas.
-              {
-                label: "Argos",
-                to: `/s/${id}/argos`,
-                icon: Megaphone,
-                ...(argosWaiting > 0
-                  ? {
-                      badge: argosWaiting,
-                      badgeLabel:
-                        argosWaiting === 1
-                          ? "1 encargo espera tu sí"
-                          : `${argosWaiting} encargos esperan tu sí`,
-                    }
-                  : {}),
-              },
-            ]
+          ? [{ label: "Reportes", to: `/s/${id}/reports`, icon: ChartColumn }]
           : []),
       ],
     },
+    ...(seesSofi || seesArgos
+      ? [
+          {
+            label: "Tus agentes",
+            children: [
+              ...(seesSofi ? [{ label: "Sofi", to: `/s/${id}/sofi`, icon: MessageCircle }] : []),
+              ...(seesArgos
+                ? [
+                    // Argos (ADR 0240): sus campañas, lo que hará y sus reglas.
+                    {
+                      label: "Argos",
+                      to: `/s/${id}/argos`,
+                      icon: Megaphone,
+                      ...(argosWaiting > 0
+                        ? {
+                            badge: argosWaiting,
+                            badgeLabel:
+                              argosWaiting === 1
+                                ? "1 encargo espera tu sí"
+                                : `${argosWaiting} encargos esperan tu sí`,
+                          }
+                        : {}),
+                    },
+                  ]
+                : []),
+            ],
+          },
+        ]
+      : []),
   ]
 }
 
