@@ -70,7 +70,7 @@ export interface CourierLine {
 }
 
 /** Cómo sale: lo lleva él, lo deja en una agencia. */
-export type CourierTrip = "reparto" | "agencia"
+export type CourierTrip = "route" | "agency"
 
 /** Cómo llega lo que recoge, en sus palabras («Sin uso, con su caja»): la tienda lo revisa después. */
 export const PICKUP_CONDITIONS = [

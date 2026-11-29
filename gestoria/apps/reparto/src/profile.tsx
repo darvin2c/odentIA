@@ -53,8 +53,8 @@ const schema = z.object({
 })
 
 export function ProfilePage() {
-  const search = useSearch({ strict: false }) as { primera?: string }
-  const first = search.primera === "1"
+  const search = useSearch({ strict: false }) as { first?: string }
+  const first = search.first === "1"
   const me = useQuery({ queryKey: ["yo"], queryFn: getMe })
   if (me.isPending) return <LoadingState message="Cargando tu perfil" />
   if (me.isError)

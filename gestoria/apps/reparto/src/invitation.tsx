@@ -53,7 +53,7 @@ export function InvitationPage() {
       await navigate(
         me.profile
           ? { to: "/", replace: true }
-          : { to: "/profile", search: { primera: "1" }, replace: true },
+          : { to: "/profile", search: { first: "1" }, replace: true },
       )
     },
   })

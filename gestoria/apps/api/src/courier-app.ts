@@ -1175,7 +1175,7 @@ export async function courierDayIn(
       address: row.address,
       zone: row.zone,
       notes: row.notes,
-      trip: row.type === "ParcelService" ? "agencia" : "reparto",
+      trip: row.type === "ParcelService" ? "agency" : "route",
       agency: row.agency,
       tracking: row.tracking,
       day: row.day,
@@ -1228,7 +1228,7 @@ export async function courierDayIn(
     shippedAt: shipped.at(-1)?.at.toISOString() ?? null,
     orders,
     sencilloCents: orders
-      .filter((o) => o.trip === "reparto" && o.step === "to_ship")
+      .filter((o) => o.trip === "route" && o.step === "to_ship")
       .reduce((total, o) => total + (o.changeCents ?? 0), 0),
     tomorrow: rows.filter((row) => row.day === tomorrow && SHOWN.includes(row.state)).length,
   }

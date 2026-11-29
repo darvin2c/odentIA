@@ -341,7 +341,7 @@ describe("«Hoy»: solo lo asignado, de cada tienda por separado", () => {
       step: "to_ship",
       atDoor: true,
       dueCents: 20400,
-      trip: "reparto",
+      trip: "route",
     })
     expect(rocio?.lines[0]).toMatchObject({ name: "Zapatilla urbana", variant: "38", quantity: 1 })
     expect((day.methods as Json[]).map((m) => m.kind).sort()).toEqual(["cash", "pos", "yape"])

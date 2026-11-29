@@ -26,7 +26,7 @@ function order(id: string, over: Partial<CourierOrder> = {}): CourierOrder {
     address: "Av. Los Ruiseñores 312",
     zone: "Santa Anita",
     notes: "",
-    trip: "reparto",
+    trip: "route",
     agency: null,
     tracking: null,
     day: "2026-11-27",
@@ -78,7 +78,7 @@ describe("«Hoy»", () => {
         order("1", { step: "to_ship" }),
         order("2"),
         order("3", { step: "delivered" }),
-        order("4", { trip: "agencia", step: "to_ship", agency: "Olva Courier" }),
+        order("4", { trip: "agency", step: "to_ship", agency: "Olva Courier" }),
         order("5", { step: "preparing" }),
       ]),
     )

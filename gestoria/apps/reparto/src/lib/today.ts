@@ -72,7 +72,7 @@ export const isPaid = (order: CourierOrder) => order.dueCents === 0 && order.pen
 export const isDone = (order: CourierOrder) =>
   order.step === "delivered" ||
   order.step === "picked_up" ||
-  (order.trip === "agencia" && order.step === "on_the_way")
+  (order.trip === "agency" && order.step === "on_the_way")
 
 /** No se entregó y vuelve a la tienda con él (o ya está en ella): ya no hay nada que hacer en la calle. */
 export const isBack = (order: CourierOrder) => order.step === "returning" || order.step === "at_store"
@@ -93,7 +93,7 @@ export interface DayGroups {
 }
 
 export function groupsOf(day: CourierDay): DayGroups {
-  const own = day.orders.filter((o) => o.trip === "reparto")
+  const own = day.orders.filter((o) => o.trip === "route")
   return {
     toLeave: own.filter((o) => o.step === "to_ship"),
     route: own.filter(
@@ -105,7 +105,7 @@ export function groupsOf(day: CourierDay): DayGroups {
         isBack(o),
     ),
     agency: day.orders.filter(
-      (o) => o.trip === "agencia" && (o.step === "to_ship" || o.step === "preparing" || isDone(o)),
+      (o) => o.trip === "agency" && (o.step === "to_ship" || o.step === "preparing" || isDone(o)),
     ),
     packing: own.filter((o) => o.step === "preparing").length,
   }

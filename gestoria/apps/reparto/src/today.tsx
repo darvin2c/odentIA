@@ -47,32 +47,32 @@ import { ProductImage } from "./screen"
 
 export interface HomeSearch {
   /** El filtro de arriba: una de sus tiendas. */
-  ver?: string
+  store?: string
   /**
    * La pantalla abierta: «salir» (de una tienda), «entregar», «agencia», «recoger» o «noentrego»
    * (de un pedido).
    */
-  hacer?: "salir" | "entregar" | "agencia" | "recoger" | "noentrego" | "plata"
-  pedido?: string
-  de?: string
+  action?: "leave" | "deliver" | "agency" | "pickup" | "not_delivered" | "cash"
+  order?: string
+  from?: string
 }
 
 export function homeSearch(search: Record<string, unknown>): HomeSearch {
   const text = (value: unknown) => (typeof value === "string" && value ? value : undefined)
-  const hacer = text(search.hacer)
+  const action = text(search.action)
   return {
-    ver: text(search.ver),
-    hacer:
-      hacer === "salir" ||
-      hacer === "entregar" ||
-      hacer === "agencia" ||
-      hacer === "recoger" ||
-      hacer === "noentrego" ||
-      hacer === "plata"
-        ? hacer
+    store: text(search.store),
+    action:
+      action === "leave" ||
+      action === "deliver" ||
+      action === "agency" ||
+      action === "pickup" ||
+      action === "not_delivered" ||
+      action === "cash"
+        ? action
         : undefined,
-    pedido: text(search.pedido),
-    de: text(search.de),
+    order: text(search.order),
+    from: text(search.from),
   }
 }
 
@@ -93,7 +93,7 @@ export function HomePage() {
   const cash = useQuery({
     queryKey: ["cash"],
     queryFn: getMoney,
-    refetchInterval: search.hacer === "plata" ? 10_000 : 30_000,
+    refetchInterval: search.action === "cash" ? 10_000 : 30_000,
   })
   const days = useMemo(
     () =>
@@ -104,7 +104,7 @@ export function HomePage() {
     [today.data, queue.items],
   )
   const open = (next: Partial<HomeSearch>) =>
-    void navigate({ to: "/", search: { ...(search.ver ? { ver: search.ver } : {}), ...next } })
+    void navigate({ to: "/", search: { ...(search.store ? { store: search.store } : {}), ...next } })
   const close = () => open({})
   /** Lo marcado vuelve a la lista con su resumen. */
   const finish = (marked: Done) => {
@@ -113,15 +113,15 @@ export function HomePage() {
   }
 
   const order =
-    search.pedido && search.hacer && search.hacer !== "salir" && search.hacer !== "plata"
+    search.order && search.action && search.action !== "leave" && search.action !== "cash"
       ? days
           .flatMap((day) => day.orders.map((o) => ({ day, o })))
-          .find((x) => x.o.id === search.pedido)
+          .find((x) => x.o.id === search.order)
       : undefined
   waitingStore.current =
     Boolean(
       order &&
-        search.hacer === "entregar" &&
+        search.action === "deliver" &&
         (order.o.waitingStore || order.o.link || order.o.pendingCents),
     ) || days.some((day) => day.orders.some((o) => o.waitingStore))
 
@@ -142,12 +142,12 @@ export function HomePage() {
       </Frame>
     )
 
-  const shown = search.ver ? days.filter((day) => day.store.storeId === search.ver) : days
+  const shown = search.store ? days.filter((day) => day.store.storeId === search.store) : days
   const next = done ? nextAfter(days, done.orderId) : null
-  const leaveDay = search.hacer === "salir" ? days.find((d) => d.store.storeId === search.de) : null
+  const leaveDay = search.action === "leave" ? days.find((d) => d.store.storeId === search.from) : null
   // La pantalla completa de la acción abierta, si hay una.
   const screen =
-    search.hacer === "plata" ? (
+    search.action === "cash" ? (
       <CashScreen cash={cash.data?.stores ?? []} loading={cash.isPending} onBack={close} />
     ) : leaveDay ? (
       <LeaveScreen
@@ -156,7 +156,7 @@ export function HomePage() {
         onBack={close}
         onDone={finish}
       />
-    ) : order && search.hacer === "entregar" ? (
+    ) : order && search.action === "deliver" ? (
       <DeliverScreen
         key={order.o.id}
         day={order.day}
@@ -164,18 +164,18 @@ export function HomePage() {
         waiting={order.o.waitingStore}
         onBack={close}
         onDone={finish}
-        onMissed={() => open({ hacer: "noentrego", pedido: order.o.id })}
+        onMissed={() => open({ action: "not_delivered", order: order.o.id })}
       />
-    ) : order && search.hacer === "recoger" ? (
+    ) : order && search.action === "pickup" ? (
       <PickupScreen
         key={order.o.id}
         day={order.day}
         order={order.o}
         onBack={close}
         onDone={finish}
-        onMissed={() => open({ hacer: "noentrego", pedido: order.o.id })}
+        onMissed={() => open({ action: "not_delivered", order: order.o.id })}
       />
-    ) : order && search.hacer === "noentrego" ? (
+    ) : order && search.action === "not_delivered" ? (
       <MissedScreen
         key={order.o.id}
         day={order.day}
@@ -183,7 +183,7 @@ export function HomePage() {
         onBack={close}
         onDone={finish}
       />
-    ) : order && search.hacer === "agencia" ? (
+    ) : order && search.action === "agency" ? (
       <AgencyScreen
         key={order.o.id}
         day={order.day}
@@ -206,17 +206,17 @@ export function HomePage() {
           className="flex gap-2 overflow-x-auto border-b bg-card px-3 py-2"
         >
           <FilterChip
-            active={!search.ver}
+            active={!search.store}
             label={`Todas · ${days.reduce((total, d) => total + d.orders.length, 0)}`}
             onClick={() => void navigate({ to: "/", search: {} })}
           />
           {days.map((day) => (
             <FilterChip
               key={day.store.storeId}
-              active={search.ver === day.store.storeId}
+              active={search.store === day.store.storeId}
               label={`${day.store.name} · ${day.orders.length}`}
               color={day.store.color}
-              onClick={() => void navigate({ to: "/", search: { ver: day.store.storeId } })}
+              onClick={() => void navigate({ to: "/", search: { store: day.store.storeId } })}
             />
           ))}
         </nav>
@@ -266,17 +266,17 @@ export function HomePage() {
             key={day.store.storeId}
             day={day}
             next={next}
-            onOpen={(hacer, id) =>
-              open(hacer === "salir" ? { hacer, de: id } : { hacer, pedido: id })
+            onOpen={(action, id) =>
+              open(action === "leave" ? { action, from: id } : { action, order: id })
             }
           />
         ))}
       </div>
       <MoneyBar
         stores={(cash.data?.stores ?? []).filter(
-          (one) => !search.ver || one.store.storeId === search.ver,
+          (one) => !search.store || one.store.storeId === search.store,
         )}
-        onOpen={() => open({ hacer: "plata" })}
+        onOpen={() => open({ action: "cash" })}
       />
     </Frame>
   )
@@ -393,7 +393,7 @@ function StoreDay({
 }: {
   day: CourierDay
   next: string | null
-  onOpen: (hacer: "salir" | "entregar" | "agencia" | "recoger", id: string) => void
+  onOpen: (action: "leave" | "deliver" | "agency" | "pickup", id: string) => void
 }) {
   const { toLeave, route, agency, packing } = groupsOf(day)
   const { currency } = day.store
@@ -421,7 +421,7 @@ function StoreDay({
               {toLeave.map((o) => shortName(o.customerName)).join(" · ")}
             </span>
           </span>
-          <Button className="h-11" onClick={() => onOpen("salir", day.store.storeId)}>
+          <Button className="h-11" onClick={() => onOpen("leave", day.store.storeId)}>
             Salí con {toLeave.length === 1 ? "el pedido" : `los ${toLeave.length}`}
           </Button>
         </div>
@@ -434,7 +434,7 @@ function StoreDay({
             storeId={day.store.storeId}
             currency={currency}
             next={next === order.id}
-            onOpen={() => onOpen(toPick(order) ? "recoger" : "entregar", order.id)}
+            onOpen={() => onOpen(toPick(order) ? "pickup" : "deliver", order.id)}
           />
         ))}
         {agency.map((order) => (
@@ -442,7 +442,7 @@ function StoreDay({
             key={order.id}
             order={order}
             next={next === order.id}
-            onOpen={() => onOpen("agencia", order.id)}
+            onOpen={() => onOpen("agency", order.id)}
           />
         ))}
         {packing > 0 ? (
@@ -491,7 +491,7 @@ function OrderCard({
   return (
     <li
       ref={ref}
-      data-pedido={order.id}
+      data-order={order.id}
       className={cn(
         "flex scroll-mt-16 flex-col gap-2 rounded-xl border bg-card p-3",
         done && "opacity-60",
@@ -579,7 +579,7 @@ function AgencyCard({
   const agency = order.agency ?? "la agencia"
   return (
     <li
-      data-pedido={order.id}
+      data-order={order.id}
       className={cn(
         "flex scroll-mt-16 flex-col gap-2 rounded-xl border bg-card p-3",
         done && "opacity-60",
@@ -647,5 +647,5 @@ function MoneyBar({ stores, onOpen }: { stores: CourierCash[]; onOpen: () => voi
 
 /** La primera vez que entra: a su perfil. */
 function FirstTime() {
-  return <Navigate to="/profile" search={{ primera: "1" }} replace />
+  return <Navigate to="/profile" search={{ first: "1" }} replace />
 }

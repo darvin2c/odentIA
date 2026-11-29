@@ -80,7 +80,7 @@ function CustomerBar({ order }: { order: CourierOrder }) {
             Llamar
           </a>
         ) : null}
-        {order.trip === "reparto" && order.address ? (
+        {order.trip === "route" && order.address ? (
           <a
             href={mapURL(order)}
             target="_blank"
