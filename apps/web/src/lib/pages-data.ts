@@ -803,7 +803,7 @@ export const PAGES = {
       },
       {
         q: "¿Qué pasa si se cae el internet?",
-        a: "Sigues escribiendo y lo escrito se queda en la pantalla, abierta. Con la conexión de vuelta, sigue escribiendo o pulsa «Listo» y se envía.",
+        a: "Sigues escribiendo y lo escrito se queda en la pantalla, abierta. Con la conexión de vuelta, se envía solo; si cierras o recargas antes, el navegador te avisa.",
       },
       {
         q: "¿Cómo comparo dos visitas?",

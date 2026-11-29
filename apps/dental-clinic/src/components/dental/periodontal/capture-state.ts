@@ -202,9 +202,10 @@ export function applyCaptureKey(state: CaptureState, key: CaptureKey): CaptureRe
     case "back": {
       if (state.tens) return { state: { ...state, tens: false }, changed: [], say: "Sin sumar 10" }
       if (state.minus) return { state: { ...state, minus: false }, changed: [], say: "Recesión positiva" }
-      // Borra el sitio actual si tiene valor; si no, vuelve uno y lo borra.
-      let target = state.cursor
-      if (cellValue(state.teeth, step, field) === null && !state.done) {
+      // Recién escrito algo, borra eso: en un sondaje ya escrito el cursor ya está sobre la medida
+      // siguiente. Si no, el sitio actual si tiene valor; si está vacío, vuelve uno y lo borra.
+      let target = state.last ?? state.cursor
+      if (!state.last && cellValue(state.teeth, step, field) === null && !state.done) {
         target = field > 0 ? { step: state.cursor.step, field: field - 1 } : state.cursor.step > 0 ? { step: state.cursor.step - 1, field: 5 } : state.cursor
       }
       const targetStep = state.steps[target.step]!

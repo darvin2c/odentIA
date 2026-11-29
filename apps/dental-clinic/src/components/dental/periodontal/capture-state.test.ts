@@ -110,6 +110,19 @@ describe("captura en secuencia del periodontograma", () => {
     expect(state.cursor.field).toBe(3)
   })
 
+  it("⌫ en un sondaje ya escrito borra lo recién escrito, no el sitio de adelante", () => {
+    // La 17 por fuera ya sondeada: 4 3 5 en el orden en que se escribe (distal, centro, mesial).
+    const written = jumpToTooth(press(start(), ["4", "3", "5", "0", "0", "0"]), 17)
+    const distal = press(written, ["ArrowUp", "ArrowLeft", "ArrowLeft"])
+    expect(distal.cursor.field).toBe(0)
+    // Se corrige el distal y el cursor pasa al centro, que ya tenía su medida.
+    const fixed = press(distal, ["9", "Backspace"])
+    expect(fixed.teeth[17]!.probingDepth.slice(0, 3)).toEqual([5, 3, null])
+    expect(fixed.cursor.field).toBe(0)
+    // Sin haber escrito nada, ⌫ borra el sitio donde está el cursor.
+    expect(press(distal, ["ArrowRight", "Backspace"]).teeth[17]!.probingDepth.slice(0, 3)).toEqual([5, null, 4])
+  })
+
   it("saltar pieza la deja sin medir, marcada, y sigue con la siguiente", () => {
     const state = press(start(), ["4", "x"])
     expect(state.teeth[17]).toMatchObject({ skipped: true, probingDepth: [null, null, null, null, null, null] })
