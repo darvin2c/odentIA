@@ -20,7 +20,7 @@ type Chat = {
   canReply: boolean
   lastCustomerAt: string | null
   id: string
-  channel: "whatsapp" | "instagram" | "messenger"
+  channel: "whatsapp" | "instagram" | "messenger" | "web"
   name: string | null
   handler: "sofi" | "person"
   preview: string | null
@@ -30,7 +30,12 @@ type Chat = {
   reason: string | null
   closedAt: string | null
 }
-const channels = { whatsapp: "WhatsApp", instagram: "Instagram", messenger: "Messenger" }
+const channels = {
+  whatsapp: "WhatsApp",
+  instagram: "Instagram",
+  messenger: "Messenger",
+  web: "Web",
+}
 
 const groups = ["Te esperan", "Sofi atiende", "Cerradas"] as const
 const groupOf = (chat: Chat) =>
@@ -368,7 +373,7 @@ function Inbox() {
                         minute: "2-digit",
                       })}
                       {m.author !== "customer" &&
-                        ` · ${m.delivery === "sent_externally" ? "Enviado desde el canal" : m.receipt ? receiptWords[m.receipt] : "Pendiente de envío"}`}
+                        ` · ${m.delivery === "web" ? "Respondido en la web" : m.delivery === "sent_externally" ? "Enviado desde el canal" : m.receipt ? receiptWords[m.receipt] : "Pendiente de envío"}`}
                     </small>
                   </article>
                 ))
@@ -381,8 +386,9 @@ function Inbox() {
             )}
             {!chat.closedAt && !chat.canReply && (
               <p className="p-3 text-sm">
-                Este chat conserva el historial. Para responder, abre el chat de la cuenta
-                conectada.
+                {chat.channel === "web"
+                  ? "Es del chat de la web: desde aquí no se responde. La clienta sigue por tu WhatsApp."
+                  : "Este chat conserva el historial. Para responder, abre el chat de la cuenta conectada."}
               </p>
             )}
             {!chat.closedAt && chat.canReply && outsideWindow && (

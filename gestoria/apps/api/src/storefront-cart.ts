@@ -1,0 +1,868 @@
+import { createHash, randomBytes } from "node:crypto"
+import {
+  conversation,
+  type Db,
+  paymentAttempt,
+  product,
+  type StorefrontCartDelivery,
+  type StorefrontCartLine,
+  saleOrder,
+  saleOrderLine,
+  storefrontCart,
+  storefrontCartOrder,
+  storeDeliveryMethod,
+  storeLink,
+  storePaymentMethod,
+} from "@gestoria/db"
+import { and, asc, desc, eq, gt, gte, inArray, isNotNull, isNull, or, sql } from "drizzle-orm"
+import { z } from "zod"
+import { STOREFRONT_ACTOR, withAgent } from "./agent.js"
+import { balanceIn } from "./balance.js"
+import { deliveryPriceOf } from "./delivery.js"
+import { districtNameOf } from "./geo/geo.js"
+import {
+  cancelOrderIn,
+  comboPercents,
+  createOrderIn,
+  lockOrder,
+  lockOrderNumbers,
+  orderInput,
+  quoteOrderIn,
+  storeRow,
+  todayIn,
+  variantPrices,
+} from "./orders.js"
+import { autoUnitCents } from "./pricing.js"
+import { COLLECTION_RANK } from "./settings.js"
+import { agencyOf, documentOf, pickupLine } from "./sofi/tools.js"
+import { FEW } from "./storefront.js"
+import { StoreError } from "./stores.js"
+
+/**
+ * El carrito de la vitrina pública (`/public/stores/:link/carts`): guardado en la base, sin cuenta.
+ *
+ * - Quien lo abre recibe una clave, una sola vez; la base guarda su huella. Nunca se reconoce a
+ *   nadie por el teléfono: el que escribe sirve solo para que la tienda le escriba.
+ * - La tienda sale del link; la clienta entra como `agente:vitrina`, con las reglas de la base de
+ *   esa tienda (`0127_storefront_cart.sql`).
+ * - Pedir es la operación de siempre (`createOrderIn`): su precio, su regla de pago al recibir y lo
+ *   que separa. Hay un solo pedido por pagar a la vez; mientras, el carrito no cambia. «Dejarlo»
+ *   es anularlo (`cancelOrderIn`), que libera lo separado y deja las líneas para volver a pedir.
+ *   Con un pago ya en marcha no se deja. Pagado o confirmado, el carrito queda vacío y lo
+ *   siguiente es otro pedido.
+ * - Con `conversationId` es el de esa conversación con Sofi: el pedido por pagar que ella anotó se
+ *   ve aquí y lo cambia solo ella; lo que la clienta tiene elegido le llega a Sofi como dato.
+ * - Solo lo vendible: ni costos, ni mínimos, ni el stock exacto (solo «quedan», hasta 3).
+ */
+
+const MAX_QUANTITY = 20
+const MAX_LINES = 10
+/** Cuánto frena «Ya no lo quiero» un «Pagar ahora» recién tocado. */
+const RECENT_PAYMENT_MS = 10 * 60_000
+/** Cuántos pedidos de la web por pagar puede tener una tienda a la vez. */
+export const OPEN_WEB_ORDERS = 100
+
+const version = z.int().min(1)
+const linesInput = z
+  .array(
+    z.object({
+      variantId: z.uuid("Elige el producto"),
+      quantity: z
+        .int("Escribe un número entero")
+        .min(1, "Al menos 1")
+        .max(MAX_QUANTITY, `Hasta ${MAX_QUANTITY} unidades`),
+    }),
+  )
+  .max(MAX_LINES, `Hasta ${MAX_LINES} productos por carrito`)
+  .superRefine((lines, ctx) => {
+    lines.forEach((line, i) => {
+      if (lines.findIndex((l) => l.variantId === line.variantId) !== i)
+        ctx.addIssue({
+          code: "custom",
+          path: [i, "variantId"],
+          message: "Ya está en tu carrito: cambia su cantidad",
+        })
+    })
+  })
+
+const text = (max: number) => z.string().trim().max(max, `Máximo ${max} caracteres`).default("")
+
+export const newCartInput = z.object({ lines: linesInput.default([]) })
+export const cartLinesInput = z.object({ version, lines: linesInput })
+export const cartDeliveryInput = z.object({
+  version,
+  deliveryMethodId: z.uuid("Elige cómo te llega"),
+  zone: z.string().trim().max(60).nullable().default(null),
+  district: z
+    .string()
+    .regex(/^[0-9]{6}$/, "Elige el distrito")
+    .nullable()
+    .default(null),
+  address: text(240),
+  agency: text(60),
+  destination: text(80),
+  pickupName: text(80),
+  pickupDocument: text(20),
+  customerName: z.string().trim().min(2, "Escribe tu nombre").max(120, "Máximo 120 caracteres"),
+  customerPhone: z
+    .string()
+    .trim()
+    .max(30, "Máximo 30 caracteres")
+    .regex(/^[+\d\s()-]*$/, "Escribe solo el número")
+    .refine((value) => value.replace(/\D/g, "").length >= 6, "Escribe tu celular"),
+  notes: text(500),
+})
+export const cartOrderInput = z.object({
+  version,
+  paymentMethodId: z.uuid("Elige cómo pagas"),
+  paysWithCents: z.int().min(1, "Escribe con cuánto pagas").max(100_000_000).nullish(),
+})
+export const cartAbandonInput = z.object({ orderId: z.uuid() })
+
+export interface StorefrontCartDeps {
+  /** La clave compartida con la web de las tiendas (`clientIp`). */
+  storefrontKey?: string | null
+  /** Solo para saber de qué tienda es el link. */
+  ownerDb: Db
+  appDb: Db
+  /**
+   * La dirección pública de un pedido por pagar que salió del carrito (la del pago). Corre en la
+   * transacción de la vitrina. Sin ella, el carrito no da dirección.
+   */
+  orderUrl?: (tx: Db, storeId: string, orderId: string) => Promise<string | null>
+  now?: () => Date
+}
+
+export type CartRow = typeof storefrontCart.$inferSelect
+
+const missing = () => new StoreError(404, "NOT_FOUND", "No encontramos ese carrito.")
+export const hashOf = (key: string) => createHash("sha256").update(key).digest("hex")
+const newKey = () => randomBytes(32).toString("base64url")
+
+const orderOpen = () =>
+  new StoreError(
+    409,
+    "ORDER_OPEN",
+    "Ya tienes un pedido por pagar: págalo o déjalo para cambiar tu carrito.",
+  )
+const cartChanged = () =>
+  new StoreError(409, "CART_CHANGED", "Tu carrito cambió. Míralo otra vez antes de seguir.")
+
+export async function storeOfLink(ownerDb: Db, link: string): Promise<string> {
+  const [row] = /^[a-z0-9-]{3,63}$/.test(link)
+    ? await ownerDb
+        .select({ storeId: storeLink.storeId })
+        .from(storeLink)
+        .where(and(eq(storeLink.name, link), eq(storeLink.current, true)))
+    : []
+  if (!row) throw new StoreError(404, "NOT_FOUND", "No encontramos esa tienda.")
+  return row.storeId
+}
+
+/** Corre `fn` con el carrito tomado, si es de esa tienda y la clave es la suya. */
+async function inCart<T>(
+  deps: StorefrontCartDeps,
+  link: string,
+  cartId: string,
+  key: string,
+  fn: (tx: Db, storeId: string, cart: CartRow) => Promise<T>,
+): Promise<T> {
+  const storeId = await storeOfLink(deps.ownerDb, link)
+  return withAgent(deps.appDb, STOREFRONT_ACTOR, storeId, async (tx) =>
+    fn(tx, storeId, await cartOfKeyIn(tx, storeId, cartId, key)),
+  )
+}
+
+/** El carrito de esa tienda cuya clave es esta, tomado hasta que termine la transacción. */
+export async function cartOfKeyIn(
+  tx: Db,
+  storeId: string,
+  cartId: string,
+  key: string,
+): Promise<CartRow> {
+  if (!z.uuid().safeParse(cartId).success || !/^[A-Za-z0-9_-]{43}$/.test(key)) throw missing()
+  const [cart] = await tx
+    .select()
+    .from(storefrontCart)
+    .where(
+      and(
+        eq(storefrontCart.id, cartId),
+        eq(storefrontCart.storeId, storeId),
+        eq(storefrontCart.keyHash, hashOf(key)),
+      ),
+    )
+    .for("update")
+  if (!cart) throw missing()
+  return cart
+}
+
+/* ------------------------------------------------------------------ sus pedidos */
+
+/**
+ * Los pedidos de un carrito: los que salieron de él y, con conversación, los de ese chat (el que
+ * está por pagar y los anotados desde que el carrito existe). Nunca los de prueba.
+ */
+export async function cartOrdersIn(tx: Db, storeId: string, cart: CartRow) {
+  const rows = await tx
+    .select({ order: saleOrder, cartVersion: storefrontCartOrder.cartVersion })
+    .from(saleOrder)
+    .leftJoin(
+      storefrontCartOrder,
+      and(eq(storefrontCartOrder.orderId, saleOrder.id), eq(storefrontCartOrder.cartId, cart.id)),
+    )
+    .where(
+      and(
+        eq(saleOrder.storeId, storeId),
+        eq(saleOrder.test, false),
+        or(
+          isNotNull(storefrontCartOrder.orderId),
+          cart.conversationId
+            ? and(
+                eq(saleOrder.conversationId, cart.conversationId),
+                isNull(saleOrder.exchangeOfId),
+                or(eq(saleOrder.state, "to_pay"), gte(saleOrder.createdAt, cart.createdAt)),
+              )
+            : undefined,
+        ),
+      ),
+    )
+    .orderBy(desc(saleOrder.number))
+  const pending = rows.find((r) => r.order.state === "to_pay") ?? null
+  // Lo elegido ya se pidió: salió un pedido de esta versión (o Sofi anotó uno después del último
+  // cambio) y no se anuló.
+  const consumed =
+    !pending &&
+    rows.some(
+      (r) =>
+        r.order.state !== "cancelled" &&
+        (r.cartVersion === null
+          ? r.order.createdAt > cart.updatedAt
+          : r.cartVersion === cart.version - 1),
+    )
+  return { rows, pending, consumed }
+}
+
+/** Por qué la vitrina no puede dejar un pedido; null si puede. */
+async function abandonBlockIn(
+  tx: Db,
+  order: typeof saleOrder.$inferSelect,
+  now: Date,
+): Promise<StoreError | null> {
+  if (order.createdBy !== STOREFRONT_ACTOR)
+    return new StoreError(
+      409,
+      "ORDER_FROM_STORE",
+      "Ese pedido lo anotó la tienda en el chat: pide el cambio ahí.",
+    )
+  if (order.state !== "to_pay")
+    return new StoreError(
+      409,
+      "ORDER_STATE",
+      "Ese pedido ya no se puede dejar desde aquí: escríbele a la tienda.",
+    )
+  const balance = await balanceIn(tx, order)
+  if (balance.pendingCents > 0 || balance.confirmedCents > 0)
+    return new StoreError(
+      409,
+      "PAYMENT_PENDING",
+      "Ese pedido tiene un pago en marcha: escríbele a la tienda antes de cambiarlo.",
+    )
+  // Solo frena un «Pagar ahora» de hace un momento, que quizá se está pagando. Uno viejo o vencido
+  // no traba a la clienta: si igual llegara a pagarse, entra como pagado de un pedido anulado y la
+  // tienda lo devuelve (nunca se da por pagado otro pedido).
+  const [recent] = await tx
+    .select({ id: paymentAttempt.id })
+    .from(paymentAttempt)
+    .where(
+      and(
+        eq(paymentAttempt.storeId, order.storeId),
+        eq(paymentAttempt.orderId, order.id),
+        inArray(paymentAttempt.status, ["open", "unknown"]),
+        gt(paymentAttempt.updatedAt, new Date(now.getTime() - RECENT_PAYMENT_MS)),
+        or(isNull(paymentAttempt.expiresAt), gt(paymentAttempt.expiresAt, now)),
+      ),
+    )
+    .limit(1)
+  if (recent)
+    return new StoreError(
+      409,
+      "PAYMENT_PENDING",
+      "Acabas de abrir el pago. Si no pagaste, espera unos minutos y vuelve a intentarlo.",
+    )
+  return null
+}
+
+/* ------------------------------------------------------------------------ lo que se ve */
+
+/** Cada línea con su precio de hoy y, si no se puede pedir así, por qué (sin decir de más). */
+async function checkLinesIn(
+  tx: Db,
+  storeId: string,
+  lines: StorefrontCartLine[],
+  now: Date,
+) {
+  if (lines.length === 0) return []
+  const today = await todayIn(tx, storeId, now)
+  const rows = await variantPrices(
+    tx,
+    storeId,
+    today,
+    lines.map((l) => l.variantId),
+    undefined,
+    { now },
+  )
+  const visible = new Set(
+    rows.length
+      ? (
+          await tx
+            .select({ id: product.id })
+            .from(product)
+            .where(
+              and(
+                eq(product.storeId, storeId),
+                eq(product.webVisible, true),
+                inArray(
+                  product.id,
+                  rows.map((r) => r.productId),
+                ),
+              ),
+            )
+        ).map((p) => p.id)
+      : [],
+  )
+  const shown = new Map(
+    rows
+      .filter((r) => visible.has(r.productId) && !r.removedAt && r.status !== "discontinued")
+      .map((r) => [r.id, r]),
+  )
+  const bought = new Map<string, number>()
+  for (const line of lines) {
+    const row = shown.get(line.variantId)
+    if (row) bought.set(row.productId, (bought.get(row.productId) ?? 0) + line.quantity)
+  }
+  const combo = await comboPercents(tx, [...bought.keys()])
+  return lines.map((line) => {
+    const row = shown.get(line.variantId)
+    if (!row)
+      return {
+        ...line,
+        productId: null,
+        productName: null,
+        variantName: null,
+        unitCents: null,
+        listUnitCents: null,
+        problem: { code: "unavailable", message: "Ese producto ya no está en la web de la tienda" },
+      }
+    const short = !row.sellsWithoutStock && row.stock < line.quantity
+    return {
+      ...line,
+      productId: row.productId,
+      productName: row.productName,
+      variantName: row.variantName,
+      unitCents: autoUnitCents(
+        { ...row.pricing, comboPercentOff: combo.get(row.productId) ?? null },
+        bought.get(row.productId)!,
+      ),
+      listUnitCents: row.pricing.listUnitCents,
+      problem: !short
+        ? null
+        : row.stock === 0
+          ? { code: "sold_out", message: "Está agotado" }
+          : {
+              code: "not_enough",
+              message: row.stock <= FEW ? `Quedan ${row.stock}` : "No hay tantas: elige menos",
+            },
+    }
+  })
+}
+
+/** La forma de entrega elegida, revisada contra la de hoy: su zona y lo que va como dirección. */
+async function resolveDeliveryIn(tx: Db, storeId: string, input: StorefrontCartDelivery) {
+  const fail = (field: string, message: string): never => {
+    throw new StoreError(400, "VALIDATION_ERROR", message, { [field]: message })
+  }
+  const [method] = await tx
+    .select()
+    .from(storeDeliveryMethod)
+    .where(
+      and(
+        eq(storeDeliveryMethod.id, input.deliveryMethodId),
+        eq(storeDeliveryMethod.storeId, storeId),
+        eq(storeDeliveryMethod.isActive, true),
+      ),
+    )
+  if (!method) return fail("deliveryMethodId", "Esa forma de entrega ya no está: elige otra")
+  if (method.cost === "negotiated")
+    return fail("deliveryMethodId", "Ese envío se acuerda con la tienda: elige otro o escríbele")
+  const by = zoneKindOf(method)
+  if (by === "district" && !input.district) return fail("district", "Elige tu distrito")
+  const zone = by === "zone" ? input.zone : null
+  const district = by === "district" ? input.district : null
+  const price = deliveryPriceOf(method, { zone, district, listCents: null })
+  if (!price.ok) return fail(by === "district" ? "district" : "zone", price.message)
+  let address = ""
+  if (method.type === "ParcelService") {
+    if (!input.agency) fail("agency", "Elige la agencia")
+    if (!input.destination) fail("destination", "Escribe la ciudad de destino")
+    if (!input.pickupName) fail("pickupName", "Escribe quién recoge")
+    const agency =
+      agencyOf(method, input.agency) ?? fail("agency", "Esa agencia no es de las de la tienda")
+    const document =
+      documentOf(input.pickupDocument) ??
+      fail("pickupDocument", "Escribe el DNI (8 números) o el carné de extranjería")
+    address = pickupLine(agency, input.destination, input.pickupName, document)
+  } else if (method.type !== "OnSitePickup") {
+    if (input.address.length < 5) fail("address", "Escribe tu dirección")
+    address = district ? `${input.address}, ${districtNameOf(district)}` : input.address
+  }
+  return { method, zone, district, address: address.slice(0, 300) }
+}
+
+/** Qué se elige para saber el precio del envío: el distrito, el nombre de la zona o nada. */
+function zoneKindOf(method: typeof storeDeliveryMethod.$inferSelect) {
+  if (method.cost !== "by_zone") return null
+  const byKm = method.zones.some((z) => z.maxKm != null)
+  return !byKm && method.zones.some((z) => z.districts?.length) ? "district" : "zone"
+}
+
+async function paymentMethodsIn(tx: Db, storeId: string) {
+  return (
+    await tx
+      .select({
+        id: storePaymentMethod.id,
+        name: storePaymentMethod.name,
+        kind: storePaymentMethod.kind,
+        collection: storePaymentMethod.collection,
+      })
+      .from(storePaymentMethod)
+      .where(and(eq(storePaymentMethod.storeId, storeId), eq(storePaymentMethod.isActive, true)))
+      .orderBy(asc(storePaymentMethod.createdAt))
+  ).sort((a, b) => COLLECTION_RANK[a.collection] - COLLECTION_RANK[b.collection])
+}
+
+function orderInputOf(
+  cart: CartRow,
+  resolved: Awaited<ReturnType<typeof resolveDeliveryIn>>,
+  paymentMethodId: string,
+  paysWithCents: number | null = null,
+) {
+  const delivery = cart.delivery!
+  return orderInput.parse({
+    customerName: delivery.customerName,
+    customerPhone: delivery.customerPhone,
+    channel: "other",
+    address: resolved.address,
+    notes: delivery.notes,
+    lines: cart.lines.map((l) => ({ ...l, unitCents: null, gift: false })),
+    deliveryMethodId: delivery.deliveryMethodId,
+    zone: resolved.zone,
+    district: resolved.district,
+    paymentMethodId,
+    paysWithCents,
+  })
+}
+
+async function viewIn(deps: StorefrontCartDeps, tx: Db, storeId: string, cart: CartRow) {
+  const now = deps.now?.() ?? new Date()
+  const { currency } = await storeRow(tx, storeId)
+  const { rows, pending, consumed } = await cartOrdersIn(tx, storeId, cart)
+  const chosen = consumed ? [] : cart.lines
+  // Con un pedido por pagar, lo suyo ya está separado: el stock no se vuelve a revisar contra él.
+  const lines = (await checkLinesIn(tx, storeId, chosen, now)).map((line) =>
+    pending && line.problem?.code !== "unavailable" ? { ...line, problem: null } : line,
+  )
+  const payments = await paymentMethodsIn(tx, storeId)
+  let quote: {
+    subtotalCents: number
+    deliveryCents: number
+    totalCents: number
+    freeFromCents: number | null
+  } | null = null
+  /** Lo que falta para poder pedir; null si está todo (o ya está pedido). */
+  let problem: string | null = null
+  if (!pending) {
+    const wrong = lines.find((l) => l.problem)?.problem
+    if (lines.length === 0) problem = "Tu carrito está vacío"
+    else if (wrong) problem = wrong.message
+    else if (!cart.delivery) problem = "Elige cómo te llega"
+    else if (!payments[0]) problem = "La tienda todavía no recibe pedidos por la web: escríbele"
+    else {
+      try {
+        const resolved = await resolveDeliveryIn(tx, storeId, cart.delivery)
+        const today = await todayIn(tx, storeId, now)
+        const result = await quoteOrderIn(
+          tx,
+          storeId,
+          orderInputOf(cart, resolved, payments[0].id),
+          today,
+        )
+        if (result.quote)
+          quote = {
+            subtotalCents: result.quote.subtotalCents,
+            deliveryCents: result.quote.deliveryCents,
+            totalCents: result.quote.totalCents,
+            freeFromCents: result.freeFromCents,
+          }
+        else
+          problem =
+            Object.values(result.fields ?? {})[0] ?? "Revisa tu carrito: algo cambió en la tienda"
+      } catch (error) {
+        if (!(error instanceof StoreError) || error.code !== "VALIDATION_ERROR") throw error
+        problem = error.message
+      }
+    }
+  }
+  const methods = await tx
+    .select()
+    .from(storeDeliveryMethod)
+    .where(and(eq(storeDeliveryMethod.storeId, storeId), eq(storeDeliveryMethod.isActive, true)))
+    .orderBy(asc(storeDeliveryMethod.createdAt))
+  let order = null
+  if (pending) {
+    const o = pending.order
+    const orderLines = await tx
+      .select({
+        productName: saleOrderLine.productName,
+        variantName: saleOrderLine.variantName,
+        quantity: saleOrderLine.quantity,
+        unitCents: saleOrderLine.unitCents,
+      })
+      .from(saleOrderLine)
+      .where(and(eq(saleOrderLine.storeId, storeId), eq(saleOrderLine.orderId, o.id)))
+      .orderBy(asc(saleOrderLine.position))
+    order = {
+      id: o.id,
+      code: o.code,
+      state: o.state,
+      totalCents: o.totalCents,
+      deliveryCents: o.deliveryCents,
+      advanceCents: o.advanceCents,
+      // «Pagar ahora» va solo si se pidió con el link o hay un adelanto por pagar con él.
+      paysOnline: o.paymentCollection === "link" || o.advanceCents > 0,
+      heldUntil: o.heldUntil,
+      lines: orderLines,
+      canAbandon: !(await abandonBlockIn(tx, o, now)),
+      url:
+        o.createdBy === STOREFRONT_ACTOR
+          ? ((await deps.orderUrl?.(tx, storeId, o.id)) ?? null)
+          : null,
+    }
+  }
+  return {
+    cart: {
+      id: cart.id,
+      version: cart.version,
+      state: pending ? ("ordered" as const) : ("editing" as const),
+      currency,
+      lines,
+      delivery: cart.delivery,
+      quote,
+      problem,
+      order,
+      orders: rows.map(({ order: o }) => ({
+        id: o.id,
+        code: o.code,
+        state: o.state,
+        totalCents: o.totalCents,
+        createdAt: o.createdAt,
+      })),
+    },
+    options: {
+      deliveries: methods.map((m) => ({
+        id: m.id,
+        name: m.name,
+        type: m.type,
+        details: m.details,
+        eta: m.eta,
+        openingHours: m.openingHours,
+        cost: m.cost,
+        priceCents: m.cost === "fixed" ? (m.priceCents ?? 0) : null,
+        freeFromCents: m.freeFromCents,
+        /** Lo que se acuerda en el chat no se pide desde la web. */
+        orderable: m.cost !== "negotiated",
+        zoneBy: zoneKindOf(m),
+        zones:
+          m.cost === "by_zone"
+            ? m.zones.map((z) => ({
+                name: z.name,
+                priceCents: z.priceCents,
+                districts: (z.districts ?? []).map((code) => ({
+                  code,
+                  name: districtNameOf(code),
+                })),
+              }))
+            : [],
+        agencies: m.agencies,
+      })),
+      payments,
+    },
+  }
+}
+
+/* ------------------------------------------------------------------ las operaciones */
+
+/** Solo lo que la tienda muestra en la web entra al carrito; el stock avisa, no impide elegir. */
+/**
+ * Lo que se elige tiene que estar en la web. Una talla o un color nuevos (o más de lo que ya
+ * tenía), además, tienen que alcanzar: si no hay, no se cambia (lo de antes queda como estaba).
+ */
+async function mustBeShownIn(
+  tx: Db,
+  storeId: string,
+  lines: StorefrontCartLine[],
+  now: Date,
+  before: StorefrontCartLine[] = [],
+) {
+  const checked = await checkLinesIn(tx, storeId, lines, now)
+  const had = new Map<string, number>()
+  for (const line of before) had.set(line.variantId, (had.get(line.variantId) ?? 0) + line.quantity)
+  const fields: Record<string, string> = {}
+  checked.forEach((line, i) => {
+    if (line.problem?.code === "unavailable")
+      fields[`lines.${i}.variantId`] = line.problem.message
+    else if (line.problem && line.quantity > (had.get(line.variantId) ?? 0))
+      fields[`lines.${i}.${had.has(line.variantId) ? "quantity" : "variantId"}`] =
+        line.problem.code === "sold_out" ? "Esa no hay: elige otra" : line.problem.message
+  })
+  const first = Object.values(fields)[0]
+  if (first) throw new StoreError(400, "VALIDATION_ERROR", first, fields)
+}
+
+async function saveIn(
+  tx: Db,
+  cart: CartRow,
+  change: Partial<Pick<CartRow, "lines" | "delivery">>,
+): Promise<CartRow> {
+  const [saved] = await tx
+    .update(storefrontCart)
+    .set({ ...change, version: cart.version + 1, updatedAt: sql`now()` })
+    .where(eq(storefrontCart.id, cart.id))
+    .returning()
+  return saved!
+}
+
+/** Alta sin cuenta: la clave se devuelve solo aquí. */
+export async function createCart(
+  deps: StorefrontCartDeps,
+  link: string,
+  input: z.infer<typeof newCartInput>,
+) {
+  const storeId = await storeOfLink(deps.ownerDb, link)
+  return withAgent(deps.appDb, STOREFRONT_ACTOR, storeId, async (tx) => {
+    await mustBeShownIn(tx, storeId, input.lines, deps.now?.() ?? new Date())
+    const key = newKey()
+    const [cart] = await tx
+      .insert(storefrontCart)
+      .values({ storeId, keyHash: hashOf(key), lines: input.lines })
+      .returning()
+    return { key, ...(await viewIn(deps, tx, storeId, cart!)) }
+  })
+}
+
+export async function readCart(
+  deps: StorefrontCartDeps,
+  link: string,
+  cartId: string,
+  key: string,
+) {
+  return inCart(deps, link, cartId, key, (tx, storeId, cart) => viewIn(deps, tx, storeId, cart))
+}
+
+/** Las líneas se reemplazan enteras. Lo que se pidió ya no está: lo nuevo es otro pedido. */
+export async function setCartLines(
+  deps: StorefrontCartDeps,
+  link: string,
+  cartId: string,
+  key: string,
+  input: z.infer<typeof cartLinesInput>,
+) {
+  return inCart(deps, link, cartId, key, async (tx, storeId, cart) => {
+    if ((await cartOrdersIn(tx, storeId, cart)).pending) throw orderOpen()
+    if (input.version !== cart.version) throw cartChanged()
+    await mustBeShownIn(tx, storeId, input.lines, deps.now?.() ?? new Date(), cart.lines)
+    return viewIn(deps, tx, storeId, await saveIn(tx, cart, { lines: input.lines }))
+  })
+}
+
+export async function setCartDelivery(
+  deps: StorefrontCartDeps,
+  link: string,
+  cartId: string,
+  key: string,
+  input: z.infer<typeof cartDeliveryInput>,
+) {
+  return inCart(deps, link, cartId, key, async (tx, storeId, cart) => {
+    const { pending, consumed } = await cartOrdersIn(tx, storeId, cart)
+    if (pending) throw orderOpen()
+    const { version: seen, ...delivery } = input
+    if (seen !== cart.version) throw cartChanged()
+    await resolveDeliveryIn(tx, storeId, delivery)
+    // Cambiar la entrega después de pedir no devuelve al carrito lo ya pedido.
+    const saved = await saveIn(tx, cart, { delivery, ...(consumed ? { lines: [] } : {}) })
+    return viewIn(deps, tx, storeId, saved)
+  })
+}
+
+/**
+ * Pide lo que hay en el carrito. Todo en una transacción y con el turno de la tienda tomado: lo
+ * libre se cuenta y se separa sin que otro pedido se meta entre medio. Repetir el envío de la
+ * misma versión devuelve lo que ya hay, sin armar otro.
+ */
+export async function orderCart(
+  deps: StorefrontCartDeps,
+  link: string,
+  cartId: string,
+  key: string,
+  input: z.infer<typeof cartOrderInput>,
+) {
+  return inCart(deps, link, cartId, key, async (tx, storeId, cart) => {
+    await lockOrderNumbers(tx, storeId)
+    const { rows, pending, consumed } = await cartOrdersIn(tx, storeId, cart)
+    if (rows.some((r) => r.cartVersion === input.version))
+      return { created: false, ...(await viewIn(deps, tx, storeId, cart)) }
+    if (pending) throw orderOpen()
+    if (input.version !== cart.version) throw cartChanged()
+    if (consumed || cart.lines.length === 0)
+      throw new StoreError(400, "VALIDATION_ERROR", "Tu carrito está vacío", {
+        lines: "Tu carrito está vacío",
+      })
+    if (!cart.delivery)
+      throw new StoreError(400, "VALIDATION_ERROR", "Elige cómo te llega", {
+        deliveryMethodId: "Elige cómo te llega",
+      })
+    const now = deps.now?.() ?? new Date()
+    // Cada pedido de la web separa stock: con demasiados por pagar a la vez, se frena (que nadie
+    // deje a la tienda sin nada que vender abriendo carritos).
+    const [open] = await tx
+      .select({ n: sql<number>`count(*)::int` })
+      .from(saleOrder)
+      .where(
+        and(
+          eq(saleOrder.storeId, storeId),
+          eq(saleOrder.createdBy, STOREFRONT_ACTOR),
+          eq(saleOrder.state, "to_pay"),
+          gt(saleOrder.heldUntil, now),
+        ),
+      )
+    if (open!.n >= OPEN_WEB_ORDERS)
+      throw new StoreError(
+        429,
+        "TOO_MANY",
+        "La tienda tiene muchos pedidos por pagar ahora. Escríbele para separarlo.",
+      )
+    const fields: Record<string, string> = {}
+    ;(await checkLinesIn(tx, storeId, cart.lines, now)).forEach((line, i) => {
+      if (line.problem)
+        fields[
+          `lines.${i}.${line.problem.code === "unavailable" ? "variantId" : "quantity"}`
+        ] = line.problem.message
+    })
+    const first = Object.values(fields)[0]
+    if (first) throw new StoreError(409, "CART_UNAVAILABLE", first, fields)
+    const resolved = await resolveDeliveryIn(tx, storeId, cart.delivery)
+    const order = orderInputOf(cart, resolved, input.paymentMethodId, input.paysWithCents ?? null)
+    const [previous] = await tx
+      .select({ customerId: saleOrder.customerId })
+      .from(storefrontCartOrder)
+      .innerJoin(saleOrder, eq(saleOrder.id, storefrontCartOrder.orderId))
+      .where(eq(storefrontCartOrder.cartId, cart.id))
+      .orderBy(desc(storefrontCartOrder.cartVersion))
+      .limit(1)
+    let created: Awaited<ReturnType<typeof createOrderIn>>
+    try {
+      created = await createOrderIn(tx, storeId, STOREFRONT_ACTOR, order, {
+        now,
+        conversationId: cart.conversationId,
+        cartCustomerId: previous?.customerId,
+      })
+    } catch (error) {
+      // La regla de la tienda para pagar al recibir se escribe para el equipo: aquí va en simple.
+      if (error instanceof StoreError && error.fields?.paymentMethodId) {
+        const message = "Con ese medio no se puede pagar este pedido: elige otro"
+        throw new StoreError(400, "VALIDATION_ERROR", message, { paymentMethodId: message })
+      }
+      throw error
+    }
+    await tx
+      .insert(storefrontCartOrder)
+      .values({ storeId, cartId: cart.id, orderId: created.id, cartVersion: cart.version })
+    // Las líneas se guardan: si el pedido se anula (o vence sin pago), se puede volver a pedir.
+    const saved = await saveIn(tx, cart, {})
+    return { created: true, ...(await viewIn(deps, tx, storeId, saved)) }
+  })
+}
+
+/** Deja el pedido por pagar: se anula y lo separado se libera. Dejarlo dos veces no cambia nada. */
+export async function abandonCartOrder(
+  deps: StorefrontCartDeps,
+  link: string,
+  cartId: string,
+  key: string,
+  input: z.infer<typeof cartAbandonInput>,
+) {
+  return inCart(deps, link, cartId, key, async (tx, storeId, cart) => {
+    const { rows } = await cartOrdersIn(tx, storeId, cart)
+    const found = rows.find((r) => r.order.id === input.orderId)?.order
+    if (!found) throw new StoreError(404, "NOT_FOUND", "Ese pedido no es de este carrito.")
+    if (found.state === "cancelled") return viewIn(deps, tx, storeId, cart)
+    const now = deps.now?.() ?? new Date()
+    const early = await abandonBlockIn(tx, found, now)
+    if (early) throw early
+    // Con el pedido tomado se mira otra vez: un pago pudo empezar entre medio.
+    const order = await lockOrder(tx, storeId, found.id).catch((error) => {
+      throw error instanceof StoreError && error.code === "NOT_FOUND" ? cartChanged() : error
+    })
+    // Venció y gestorIA lo anuló entre medio: ya quedó como pedía.
+    if (order.state === "cancelled") return viewIn(deps, tx, storeId, cart)
+    const blocked = await abandonBlockIn(tx, order, now)
+    if (blocked) throw blocked
+    await cancelOrderIn(tx, storeId, STOREFRONT_ACTOR, order.id, "Lo dejó desde la web", {
+      mayCancelPaid: false,
+      notify: false,
+    })
+    return viewIn(deps, tx, storeId, await saveIn(tx, cart, {}))
+  })
+}
+
+/* --------------------------------------------------------------------- con Sofi */
+
+/**
+ * Abre el carrito de una conversación, para que el servidor le mande su link a la clienta. Corre
+ * como Sofi (`withAgent`): la web no puede atar un carrito a un chat.
+ */
+export async function createConversationCartIn(tx: Db, storeId: string, conversationId: string) {
+  const [chat] = await tx
+    .select({ channel: conversation.channel })
+    .from(conversation)
+    .where(and(eq(conversation.id, conversationId), eq(conversation.storeId, storeId)))
+  if (!chat || chat.channel === "test")
+    throw new StoreError(404, "NOT_FOUND", "No encontramos esa conversación")
+  const key = newKey()
+  const [cart] = await tx
+    .insert(storefrontCart)
+    .values({ storeId, conversationId, keyHash: hashOf(key) })
+    .returning({ id: storefrontCart.id })
+  return { id: cart!.id, key }
+}
+
+/** Lo que la clienta tiene elegido en la web y todavía no pidió: dato para Sofi. */
+export async function conversationCartLinesIn(
+  tx: Db,
+  storeId: string,
+  conversationId: string,
+): Promise<StorefrontCartLine[]> {
+  const [cart] = await tx
+    .select()
+    .from(storefrontCart)
+    .where(
+      and(
+        eq(storefrontCart.storeId, storeId),
+        eq(storefrontCart.conversationId, conversationId),
+      ),
+    )
+    .orderBy(desc(storefrontCart.updatedAt))
+    .limit(1)
+  if (!cart) return []
+  const { pending, consumed } = await cartOrdersIn(tx, storeId, cart)
+  return pending || consumed ? [] : cart.lines
+}

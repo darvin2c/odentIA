@@ -240,6 +240,8 @@ export async function reviewStoreTeams(ownerDb: Db): Promise<number> {
 
 /** El canal como lo nombra el acuerdo; uno que no nombra va sin canal. */
 function usageChannel(channel: string): (typeof USAGE_CHANNELS)[number] | null {
+  // La conversación de la vitrina es el «webchat» del acuerdo.
+  if (channel === "web") return "webchat"
   return (USAGE_CHANNELS as readonly string[]).includes(channel)
     ? (channel as (typeof USAGE_CHANNELS)[number])
     : null

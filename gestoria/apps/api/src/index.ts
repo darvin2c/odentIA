@@ -123,6 +123,7 @@ setInterval(() => {
 }, 60000).unref()
 const fcm = firebaseSender(env.GESTORIA_FCM_SERVICE_ACCOUNT)
 const app = createApp({
+  storefrontKey: env.GESTORIA_STOREFRONT_KEY || null,
   firebaseEnabled: Boolean(fcm),
   appDb,
   ownerDb,

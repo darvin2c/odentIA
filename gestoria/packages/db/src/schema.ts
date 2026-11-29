@@ -163,6 +163,11 @@ export const store = pgTable(
     /** Las letras del número de pedido («CR»), de 2 a 4. Nulas: el número va solo. */
     orderPrefix: text("order_prefix"),
     /**
+     * Cuántas horas separa un pedido por pagar lo que lleva, de 1 a 72. Vale para los que se anotan
+     * desde que se cambia: cada pedido guarda su hora (`sale_order.held_until`).
+     */
+    holdHours: smallint("hold_hours").notNull().default(24),
+    /**
      * El punto de despacho (lienzo «Entregas con un mapa real», decisión 4): latitud y longitud
      * (WGS 84, seis decimales: unos 10 cm), las dos o ninguna. Con él gestorIA propone las zonas
      * por cercanía y mide los anillos de km; `ship_from` es el distrito de ese punto. Las tiendas
@@ -227,6 +232,7 @@ export const store = pgTable(
       "store_order_prefix_check",
       sql`${table.orderPrefix} is null or ${table.orderPrefix} ~ '^[A-Z]{2,4}$'`,
     ),
+    check("store_hold_hours_check", sql`${table.holdHours} between 1 and 72`),
     check(
       "store_ship_from_point_check",
       sql`(${table.shipFromLat} is null) = (${table.shipFromLng} is null) and (${table.shipFromLat} is null or (${table.shipFromLat} between -90 and 90 and ${table.shipFromLng} between -180 and 180))`,
@@ -2101,11 +2107,11 @@ export const saleOrder = pgTable(
      */
     advanceCents: integer("advance_cents").notNull().default(0),
     /**
-     * Hasta cuándo está separado lo que lleva (lienzo de Pedidos, tablero 5): 24 horas desde que se
-     * anota, o lo que vale el precio negociado si vence antes. Mientras esté por pagar (o espere
-     * que una persona confirme su captura), no se le vende a otra clienta, sin moverlo en el kardex.
-     * Al vencer sin pago, gestorIA lo anula sola. Nulo: no separa (al recibir, de prueba y los de
-     * antes).
+     * Hasta cuándo está separado lo que lleva (lienzo de Pedidos, tablero 5): las horas de su tienda
+     * (`store.hold_hours`) desde que se anota, o lo que vale el precio negociado si vence antes.
+     * Mientras esté por pagar (o espere que una persona confirme su captura), no se le vende a otra
+     * clienta, sin moverlo en el kardex. Al vencer sin pago, gestorIA lo anula sola. Nulo: no
+     * separa (al recibir, de prueba y los de antes).
      */
     heldUntil: timestamp("held_until", { withTimezone: true }),
     /**
@@ -2752,6 +2758,38 @@ export const orderEvent = pgTable(
   ],
 )
 
+/** Un cobro iniciado desde el carrito. Un resultado incierto sigue ocupando el lugar del intento abierto. */
+export const PAYMENT_ATTEMPT_STATUSES = ["open", "paid", "cancelled", "expired", "unknown"] as const
+export const paymentAttempt = pgTable(
+  "payment_attempt",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    storeId: uuid("store_id").notNull(),
+    orderId: uuid("order_id").notNull(),
+    provider: text("provider").$type<PaymentLinkProvider>().notNull(),
+    providerRef: text("provider_ref"),
+    checkoutUrl: text("checkout_url"),
+    amountCents: integer("amount_cents").notNull(),
+    currency: text("currency").notNull(),
+    status: text("status").$type<(typeof PAYMENT_ATTEMPT_STATUSES)[number]>().notNull(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    foreignKey({
+      name: "payment_attempt_order_fkey",
+      columns: [table.storeId, table.orderId],
+      foreignColumns: [saleOrder.storeId, saleOrder.id],
+    }),
+    uniqueIndex("payment_attempt_active_uidx").on(table.orderId)
+      .where(sql`status in ('open', 'unknown')`),
+    uniqueIndex("payment_attempt_provider_uidx").on(table.storeId, table.provider, table.providerRef),
+    check("payment_attempt_amount_check", sql`amount_cents > 0 and currency ~ '^[A-Z]{3}$'`),
+    check("payment_attempt_status_check", inList("status", PAYMENT_ATTEMPT_STATUSES)),
+  ],
+)
+
 /** Los proveedores de link de pago que se pueden conectar (adaptadores intercambiables). */
 export const PAYMENT_LINK_PROVIDERS = ["mercadopago"] as const
 export type PaymentLinkProvider = (typeof PAYMENT_LINK_PROVIDERS)[number]
@@ -3091,8 +3129,11 @@ export const storeAgent = pgTable(
   ],
 )
 
-/** Por dónde llega una conversación. «prueba»: la del equipo en «Probar a Sofi». */
-export const CONVERSATION_CHANNELS = ["whatsapp", "instagram", "messenger", "test"] as const
+/**
+ * Por dónde llega una conversación. «test»: la del equipo en «Probar a Sofi». «web»: la de la
+ * vitrina sin cuenta, aislada (`0129`).
+ */
+export const CONVERSATION_CHANNELS = ["whatsapp", "instagram", "messenger", "test", "web"] as const
 export type ConversationChannel = (typeof CONVERSATION_CHANNELS)[number]
 
 /** Quién atiende: Sofi, o una persona que la tomó («Atender yo») o a quien Sofi se la pasó. */
@@ -3156,11 +3197,12 @@ export type MessageAuthor = (typeof MESSAGE_AUTHORS)[number]
 
 /**
  * Cómo salió un mensaje al cliente: «prueba» (la conversación de prueba: no hay a quién
- * enviarlo) o «sin_enviar» (lo que se escribió para enviar). Nulo en lo que escribe el cliente.
+ * enviarlo), «sin_enviar» (lo que se escribió para enviar) o «web» (lo que se responde en la
+ * vitrina: se ve allí y nunca se envía por un canal). Nulo en lo que escribe el cliente.
  * Si de verdad salió por WhatsApp lo dice `whatsapp_send`, nunca esta columna (el mensaje no se
  * cambia después de escrito).
  */
-export const MESSAGE_DELIVERIES = ["test", "unsent", "sent_externally"] as const
+export const MESSAGE_DELIVERIES = ["test", "unsent", "sent_externally", "web"] as const
 export type MessageDelivery = (typeof MESSAGE_DELIVERIES)[number]
 
 /**
@@ -3705,7 +3747,14 @@ export const customerConsent = pgTable(
   },
   (table) => [
     check("customer_consent_state_check", inList("state", CONSENT_STATES)),
-    check("customer_consent_channel_check", inList("channel", CONVERSATION_CHANNELS)),
+    // Sin «web»: desde la vitrina no hay a dónde escribirle promociones.
+    check(
+      "customer_consent_channel_check",
+      inList(
+        "channel",
+        CONVERSATION_CHANNELS.filter((c) => c !== "web"),
+      ),
+    ),
     check(
       "customer_consent_quote_check",
       sql`char_length(btrim(${table.quote})) between 1 and 300`,
@@ -5252,5 +5301,172 @@ export const courierPosition = pgTable(
     check("courier_position_lat_check", sql`${t.lat} between -90 and 90`),
     check("courier_position_lng_check", sql`${t.lng} between -180 and 180`),
     check("courier_position_accuracy_m_check", sql`${t.accuracyM} between 0 and 1000`),
+  ],
+)
+
+/** Una línea del carrito de la vitrina: qué variante y cuántas. El precio sale de hoy. */
+export interface StorefrontCartLine {
+  variantId: string
+  quantity: number
+}
+
+/** Cómo quiere recibirlo y a quién escribirle, como lo llenó en la vitrina. */
+export interface StorefrontCartDelivery {
+  deliveryMethodId: string
+  zone: string | null
+  /** El distrito (UBIGEO del INEI), si la zona sale de él. */
+  district: string | null
+  address: string
+  /** Por agencia: cuál, a qué ciudad y quién recoge, con su documento. */
+  agency: string
+  destination: string
+  pickupName: string
+  pickupDocument: string
+  customerName: string
+  customerPhone: string
+  notes: string
+}
+
+/**
+ * El carrito de la vitrina pública (`0127_storefront_cart.sql`): sin cuenta, se reconoce solo por
+ * su clave (aquí, su huella), nunca por el teléfono. Con `conversationId`, es el de esa
+ * conversación con Sofi.
+ */
+export const storefrontCart = pgTable(
+  "storefront_cart",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    storeId: uuid("store_id").notNull(),
+    keyHash: text("key_hash").notNull(),
+    conversationId: uuid("conversation_id"),
+    lines: jsonb("lines").$type<StorefrontCartLine[]>().notNull().default([]),
+    delivery: jsonb("delivery").$type<StorefrontCartDelivery>(),
+    /** Sube con cada cambio: quien escribe sobre una versión vieja recibe un 409. */
+    version: integer("version").notNull().default(1),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+    /** La huella del código de «Seguir por WhatsApp»; se borra al usarlo (`0129`). */
+    followHash: text("follow_hash"),
+    followExpiresAt: timestamp("follow_expires_at", { withTimezone: true }),
+  },
+  (t) => [
+    foreignKey({
+      name: "storefront_cart_store_id_fkey",
+      columns: [t.storeId],
+      foreignColumns: [store.id],
+    }).onDelete("cascade"),
+    foreignKey({
+      name: "storefront_cart_conversation_fkey",
+      columns: [t.storeId, t.conversationId],
+      foreignColumns: [conversation.storeId, conversation.id],
+    }).onDelete("cascade"),
+    unique("storefront_cart_store_id_key").on(t.storeId, t.id),
+    uniqueIndex("storefront_cart_key_uidx").on(t.keyHash),
+    index("storefront_cart_conversation_idx")
+      .on(t.storeId, t.conversationId)
+      .where(sql`conversation_id is not null`),
+    check("storefront_cart_key_check", sql`${t.keyHash} ~ '^[0-9a-f]{64}$'`),
+    check(
+      "storefront_cart_lines_check",
+      sql`case when jsonb_typeof(${t.lines}) = 'array' then jsonb_array_length(${t.lines}) <= 10 else false end`,
+    ),
+    check(
+      "storefront_cart_delivery_check",
+      sql`${t.delivery} is null or jsonb_typeof(${t.delivery}) = 'object'`,
+    ),
+    check("storefront_cart_version_check", sql`${t.version} > 0`),
+    check(
+      "storefront_cart_follow_check",
+      sql`(${t.followHash} is null) = (${t.followExpiresAt} is null) and (${t.followHash} is null or ${t.followHash} ~ '^[0-9a-f]{64}$')`,
+    ),
+    uniqueIndex("storefront_cart_follow_uidx").on(t.followHash).where(sql`follow_hash is not null`),
+  ],
+)
+
+/**
+ * El enlace personal de la clienta a su conversación (`0128_storefront_chat.sql`): de un solo uso,
+ * y la sesión del navegador que lo canjeó. De los dos secretos se guarda solo la huella.
+ */
+export const storefrontChat = pgTable(
+  "storefront_chat",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    storeId: uuid("store_id").notNull(),
+    conversationId: uuid("conversation_id").notNull(),
+    /** El pedido por el que Sofi lo emitió. */
+    orderId: uuid("order_id").notNull(),
+    tokenHash: text("token_hash").notNull().unique("storefront_chat_token_hash_key"),
+    expiresAt: timestamp("expires_at", { withTimezone: true })
+      .notNull()
+      .default(sql`now() + interval '24 hours'`),
+    redeemedAt: timestamp("redeemed_at", { withTimezone: true }),
+    sessionHash: text("session_hash").unique("storefront_chat_session_hash_key"),
+    sessionExpiresAt: timestamp("session_expires_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    foreignKey({
+      name: "storefront_chat_conversation_fkey",
+      columns: [t.storeId, t.conversationId],
+      foreignColumns: [conversation.storeId, conversation.id],
+    }).onDelete("cascade"),
+    foreignKey({
+      name: "storefront_chat_order_fkey",
+      columns: [t.storeId, t.orderId],
+      foreignColumns: [saleOrder.storeId, saleOrder.id],
+    }).onDelete("cascade"),
+    index("storefront_chat_conversation_idx").on(t.storeId, t.conversationId),
+    check(
+      "storefront_chat_hash_check",
+      sql`${t.tokenHash} ~ '^[0-9a-f]{64}$' and (${t.sessionHash} is null or ${t.sessionHash} ~ '^[0-9a-f]{64}$')`,
+    ),
+    check(
+      "storefront_chat_redeemed_check",
+      sql`(${t.redeemedAt} is null) = (${t.sessionHash} is null) and (${t.sessionHash} is null) = (${t.sessionExpiresAt} is null)`,
+    ),
+  ],
+)
+
+/** Los pedidos que salieron de un carrito, con la versión con que se pidió cada uno. */
+export const storefrontCartOrder = pgTable(
+  "storefront_cart_order",
+  {
+    orderId: uuid("order_id").primaryKey(),
+    storeId: uuid("store_id").notNull(),
+    cartId: uuid("cart_id").notNull(),
+    cartVersion: integer("cart_version").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    foreignKey({
+      name: "storefront_cart_order_order_fkey",
+      columns: [t.storeId, t.orderId],
+      foreignColumns: [saleOrder.storeId, saleOrder.id],
+    }).onDelete("cascade"),
+    foreignKey({
+      name: "storefront_cart_order_cart_fkey",
+      columns: [t.storeId, t.cartId],
+      foreignColumns: [storefrontCart.storeId, storefrontCart.id],
+    }).onDelete("cascade"),
+    uniqueIndex("storefront_cart_order_version_uidx").on(t.cartId, t.cartVersion),
+  ],
+)
+
+/** El enlace compartible del pedido, aparte del acceso personal al chat de WhatsApp. */
+export const storefrontOrderLink = pgTable(
+  "storefront_order_link",
+  {
+    orderId: uuid("order_id").primaryKey(),
+    storeId: uuid("store_id").notNull(),
+    tokenHash: text("token_hash").notNull().unique(),
+    tokenEnc: text("token_enc").notNull(),
+  },
+  (table) => [
+    foreignKey({
+      name: "storefront_order_link_order_fkey",
+      columns: [table.storeId, table.orderId],
+      foreignColumns: [saleOrder.storeId, saleOrder.id],
+    }),
+    check("storefront_order_link_token_hash_check", sql`token_hash ~ '^[0-9a-f]{64}$'`),
   ],
 )

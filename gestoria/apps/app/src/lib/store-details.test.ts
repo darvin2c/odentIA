@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest"
-import { type DataValues, isChanged, payloadOf } from "./store-details"
+import { HOLD_HOURS_PROBLEM } from "../../../api/src/store-rules"
+import { type DataValues, isChanged, payloadOf, problemsOf } from "./store-details"
 
 const saved: DataValues = {
   name: "Calzados Rosa",
@@ -17,11 +18,19 @@ const saved: DataValues = {
   tiktok: "",
   facebook: "",
   prefix: "",
+  holdHours: "24",
 }
 
 describe("lo que se manda al guardar Datos de la tienda", () => {
   it("sin cambios no hay nada que mandar", () => {
     expect(isChanged(saved, saved)).toBe(false)
+  })
+
+  it("las horas de separado viajan como número, solo si cambian, y se revisan", () => {
+    expect(payloadOf({ ...saved, holdHours: "48" }, saved)).toEqual({ holdHours: 48 })
+    expect(problemsOf(saved).holdHours).toBeUndefined()
+    for (const holdHours of ["", "0", "73", "1.5", "dos"])
+      expect(problemsOf({ ...saved, holdHours }).holdHours, holdHours).toBe(HOLD_HOURS_PROBLEM)
   })
 
   it("de los impuestos solo lo tocado: no pisa el régimen que otra pestaña cambió", () => {

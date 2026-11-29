@@ -401,7 +401,11 @@ import { reportPeriod, storeReport } from "./sofi/reports.js"
 import { exampleSheet, MAX_SHEET_BYTES, uploadSheet } from "./spreadsheet.js"
 import { addMovement, kardex, movementInput } from "./stock.js"
 import { setStoreData, storeDataInput, storeProfile } from "./store-details.js"
-import { previewShowcase, publicShowcase } from "./storefront.js"
+import { registerStorefrontCartRoutes } from "./storefront-cart-routes.js"
+import { chatHistory, redeemChat } from "./storefront-chat.js"
+import { registerStorefrontMessageRoutes } from "./storefront-messages.js"
+import { publicOrder, startPublicPayment, storefrontOrderUrl } from "./storefront-payment.js"
+import { previewShowcase, publicCatalog, publicShowcase } from "./storefront.js"
 import {
   acceptInvitation,
   answerSupport,
@@ -510,6 +514,11 @@ export interface AppDeps {
   photosCapPerDay?: number
   /** Los topes de la vitrina pública por minuto (por IP y por tienda); las pruebas los bajan. */
   showcaseLimits?: { perIp: number; perStore: number }
+  /**
+   * La clave que comparte con la web de las tiendas (`GESTORIA_STOREFRONT_KEY`): con ella, el tope
+   * por IP es el de la clienta y no el de Cloudflare. Vacía: cuenta la IP que llega.
+   */
+  storefrontKey?: string | null
 }
 
 type Env = { Variables: { person: Person } }
@@ -883,7 +892,7 @@ export function createApp(deps: AppDeps) {
   // cuenta igual por cualquiera de las dos.
   const showcaseTooMany = (c: Context) => {
     if (
-      showcaseByIp.hit(clientIp(c.req.raw.headers)) &&
+      showcaseByIp.hit(clientIp(c.req.raw.headers, deps.storefrontKey)) &&
       showcaseByStore.hit(c.req.param("link") ?? "")
     )
       return null
@@ -893,6 +902,60 @@ export function createApp(deps: AppDeps) {
       429,
     )
   }
+  // El carrito de la vitrina (`storefront-cart.ts`): sin cuenta, con su clave.
+  registerStorefrontCartRoutes(app, { ownerDb: deps.ownerDb, appDb: deps.appDb,
+    storefrontKey: deps.storefrontKey,
+    orderUrl: (tx, storeId, orderId) => link.secretsKey ? storefrontOrderUrl(tx, storeId, orderId, link.secretsKey) : Promise.resolve(null),
+  })
+  app.use("/public/stores/:link/orders/*", async (c, next) => {
+    c.header("cache-control", "private, no-store")
+    c.header("referrer-policy", "no-referrer")
+    c.header("x-robots-tag", "noindex, nofollow")
+    const limited = showcaseTooMany(c)
+    if (limited) return limited
+    await next()
+  })
+  app.get("/public/stores/:link/orders/:token", async (c) =>
+    c.json(await publicOrder(deps.ownerDb, c.req.param("link"), c.req.param("token"))))
+  app.post("/public/stores/:link/orders/:token/payment-attempts", async (c) =>
+    c.json(await startPublicPayment(deps.ownerDb, c.req.param("link"), c.req.param("token"), link)))
+
+  // La conversación privada de la clienta (`storefront-chat.ts`): la pide el servidor de la vitrina,
+  // nunca otra web (sin CORS) ni con cookies. Canjear es solo POST; el secreto no va en la dirección.
+  app.use("/public/stores/:link/chat/*", async (c, next) => {
+    c.header("cache-control", "private, no-store")
+    c.header("referrer-policy", "no-referrer")
+    c.header("x-robots-tag", "noindex, nofollow")
+    const limited = showcaseTooMany(c)
+    if (limited) return limited
+    await next()
+  })
+  app.post("/public/stores/:link/chat/sessions", async (c) => {
+    const body = (await c.req.json().catch(() => null)) as { token?: unknown } | null
+    const token = typeof body?.token === "string" ? body.token : ""
+    return c.json(await redeemChat(deps.ownerDb, c.req.param("link"), token))
+  })
+  app.get("/public/stores/:link/chat/history", async (c) => {
+    const session = /^Bearer (\S+)$/.exec(c.req.header("authorization") ?? "")?.[1] ?? ""
+    return c.json(await chatHistory(deps.ownerDb, c.req.param("link"), session))
+  })
+  // Conversar con Sofi desde la vitrina (`storefront-messages.ts`), con la clave del carrito o con
+  // la sesión del chat privado.
+  registerStorefrontMessageRoutes(app, { ownerDb: deps.ownerDb, sofi })
+
+  // El catálogo público (la portada de `<tienda>.gestoria24.com`): solo lo que la tienda muestra en
+  // la web, con el mismo tope de la vitrina.
+  app.get("/storefront/:link", async (c) => {
+    c.header("access-control-allow-origin", "*")
+    const limited = showcaseTooMany(c)
+    if (limited) return limited
+    const catalog = await publicCatalog(deps.ownerDb, deps.storage, c.req.param("link"))
+    c.header("x-content-type-options", "nosniff")
+    if (!catalog) return c.json(errorBody(c, "NOT_FOUND", "No encontramos esa tienda"), 404)
+    c.header("cache-control", "public, max-age=300")
+    return c.json(catalog)
+  })
+
   app.get("/storefront/:link/:producto/media", async (c) => {
     c.header("access-control-allow-origin", "*")
     const limited = showcaseTooMany(c)
@@ -1957,11 +2020,11 @@ export function createApp(deps: AppDeps) {
   })
   app.get("/api/stores/:id/orders/:orderId", async (c) => {
     const { id, orderId } = c.req.param()
-    return c.json({ order: await orderDetail(deps.appDb, c.get("person"), id, orderId) })
+    return c.json({ order: await orderDetail(deps.appDb, c.get("person"), id, orderId, link.secretsKey) })
   })
   app.post("/api/stores/:id/orders/:orderId/link", async (c) => {
     const { id, orderId } = c.req.param()
-    return c.json(await createPaymentLink(deps.appDb, c.get("person"), id, orderId, link))
+    return c.json(await createPaymentLink(deps.appDb, c.get("person"), id, orderId, link, c.req.query("rotate") === "1"))
   })
   app.post("/api/stores/:id/orders/:orderId/receipt", async (c) => {
     const { id, orderId } = c.req.param()
@@ -2008,7 +2071,7 @@ export function createApp(deps: AppDeps) {
     } catch (error) {
       console.error("gestoria-api: Sofi no pudo cobrar lo que falta ahora", error)
     }
-    return c.json({ order: await orderDetail(deps.appDb, c.get("person"), id, orderId) })
+    return c.json({ order: await orderDetail(deps.appDb, c.get("person"), id, orderId, link.secretsKey) })
   })
   app.post("/api/stores/:id/orders/:orderId/payments/:paymentId/undo", async (c) => {
     const input = await bodyOf(c, undoInput)

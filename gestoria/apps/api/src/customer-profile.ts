@@ -452,7 +452,8 @@ export async function customerProfileIn(
           state: consent.state,
           quote: consent.quote,
           at: consent.at.toISOString(),
-          channel: consent.channel === "test" ? null : consent.channel,
+          // Desde la web no se anota permiso (no hay a dónde escribirle): solo los canales con chat.
+          channel: consent.channel === "test" || consent.channel === "web" ? null : consent.channel,
         }
       : { state: "not_asked", quote: null, at: null, channel: null },
     channels,
