@@ -23,8 +23,8 @@ Lo que marca tiene que ser la misma operación que Despachos: la app no repite r
   (`gestoria/packages/entrada`: la entrada, el cliente de la cuenta y el del servidor), que usan las
   dos apps, cada una con sus palabras. La sesión es la de `api.gestoria24.com`, así que quien entró
   en una app ya está dentro en la otra. La cuenta confía en `reparto.<dominio de gestorIA>` como en
-  `app.`: su origen es `https://reparto.gestoria24.com`, sin código nuevo en la cuenta ni cambios
-  en la API de las clínicas.
+  `app.`: se suma su origen a `TRUSTED_ORIGINS` de la API de las clínicas (de `https://reparto.odentia32.com`
+  sale `https://reparto.gestoria24.com`), sin código nuevo en la cuenta.
 - **La misma API** (`gestoria/apps/api`), con rutas propias en inglés bajo `/api/courier/*`, el
   único prefijo que acepta su origen (`GESTORIA_REPARTO_URL`); la invitación antes de entrar en
   `/courier-invitations/:code`, sin sesión y con tope por IP.
