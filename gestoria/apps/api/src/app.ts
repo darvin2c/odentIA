@@ -1024,7 +1024,10 @@ export function createApp(deps: AppDeps) {
 
   // Las actualizaciones por aire de Reparto (`android-updates.ts`): sin cuenta, como el APK. Lo
   // que se sirve ya viene firmado; el celular rechaza lo que no coincide con su certificado.
+  // Varios repartidores pueden salir por la misma IP (el wifi de la tienda): topes holgados, y
+  // los archivos aparte, porque una actualización baja varios seguidos.
   const updatesLimit = createRateLimit({ max: 120, windowMs: 60000 })
+  const updateFilesLimit = createRateLimit({ max: 600, windowMs: 60000 })
   app.get("/api/courier/updates", async (c) => {
     if (!updatesLimit.hit(clientIp(c.req.raw.headers)))
       return c.json(errorBody(c, "RATE_LIMIT", "Espera un momento."), 429)
@@ -1043,7 +1046,7 @@ export function createApp(deps: AppDeps) {
     return c.body(reply.body)
   })
   app.get("/api/courier/updates/assets/:hash", async (c) => {
-    if (!updatesLimit.hit(clientIp(c.req.raw.headers)))
+    if (!updateFilesLimit.hit(clientIp(c.req.raw.headers)))
       return c.json(errorBody(c, "RATE_LIMIT", "Espera un momento."), 429)
     const bytes = await updateAsset(deps.storage, c.req.param("hash"))
     if (!bytes) return c.json(errorBody(c, "NOT_FOUND", "Archivo no encontrado."), 404)

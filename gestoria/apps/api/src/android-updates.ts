@@ -54,10 +54,18 @@ export async function updateFor(
   if (!storage) return { status: 204 }
   const bytes = await storage.get(currentKey(runtime))
   if (!bytes) return { status: 204 }
-  const published = publishedSchema.parse(JSON.parse(new TextDecoder().decode(bytes)))
-  const manifest = z
-    .object({ id: z.string(), runtimeVersion: z.string() })
-    .parse(JSON.parse(published.manifest))
+  let published: Published
+  let manifest: { id: string; runtimeVersion: string }
+  try {
+    published = publishedSchema.parse(JSON.parse(new TextDecoder().decode(bytes)))
+    manifest = z
+      .object({ id: z.string(), runtimeVersion: z.string() })
+      .parse(JSON.parse(published.manifest))
+  } catch (error) {
+    // Un puntero dañado no tumba la apertura de los celulares: siguen con lo que tienen.
+    console.error("gestoria-api: la actualización por aire publicada no se puede leer", error)
+    return { status: 204 }
+  }
   // Lo publicado debe ser de esta base: una clave mal subida no manda JavaScript a otra.
   if (manifest.runtimeVersion !== runtime || manifest.id !== published.id) return { status: 204 }
   if (headers.current?.toLowerCase() === published.id) return { status: 204 }

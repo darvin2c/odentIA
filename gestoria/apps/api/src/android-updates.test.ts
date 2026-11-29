@@ -121,3 +121,9 @@ describe("actualizaciones por aire de Reparto", () => {
     ).toThrow()
   })
 })
+
+it("un puntero dañado no tumba la apertura de los celulares", async () => {
+  const bucket = memoryStorage()
+  await bucket.put(currentKey(RUNTIME), new TextEncoder().encode("{roto"), "application/json")
+  expect(await updateFor(bucket, headers)).toEqual({ status: 204 })
+})

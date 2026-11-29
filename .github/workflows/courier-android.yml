@@ -229,10 +229,6 @@ jobs:
       CI: "1"
       EXPO_PUBLIC_PREVIEW: "0"
       NODE_ENV: production
-      GESTORIA_S3_ENDPOINT: ${{ secrets.GESTORIA_S3_ENDPOINT }}
-      GESTORIA_S3_ACCESS_KEY: ${{ secrets.GESTORIA_S3_ACCESS_KEY }}
-      GESTORIA_S3_SECRET_KEY: ${{ secrets.GESTORIA_S3_SECRET_KEY }}
-      GESTORIA_S3_BUCKET: ${{ vars.GESTORIA_S3_BUCKET }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -243,7 +239,7 @@ jobs:
           node-version: 24
       - name: Instalar paquetes
         run: pnpm install --frozen-lockfile --prod=false
-      - name: Exportar el JavaScript y comprobar que la base nativa es la del APK publicado
+      - name: Exportar el JavaScript y calcular su base nativa
         id: export
         env:
           FIREBASE_RELEASE_CONFIG: ${{ secrets.ANDROID_GOOGLE_SERVICES_BASE64 }}
@@ -258,16 +254,29 @@ jobs:
           pnpm exec expo export --platform android --output-dir "$out" --max-workers 2
           pnpm exec expo config --type public --json > "$out/expoConfig.json"
           runtime=$(node node_modules/expo-updates/bin/cli.js runtimeversion:resolve --platform android | node -p "JSON.parse(require('fs').readFileSync(0, 'utf8')).runtimeVersion")
+          echo "runtime=$runtime" >> "$GITHUB_OUTPUT"
+      - name: Bajar el APK que hoy se ofrece y comparar su base nativa
+        env:
+          GESTORIA_S3_ENDPOINT: ${{ secrets.GESTORIA_S3_ENDPOINT }}
+          GESTORIA_S3_ACCESS_KEY: ${{ secrets.GESTORIA_S3_ACCESS_KEY }}
+          GESTORIA_S3_SECRET_KEY: ${{ secrets.GESTORIA_S3_SECRET_KEY }}
+          GESTORIA_S3_BUCKET: ${{ vars.GESTORIA_S3_BUCKET }}
+          RUNTIME: ${{ steps.export.outputs.runtime }}
+        run: |
+          set -euo pipefail
           (cd ../api && pnpm exec tsx src/android-updates-publish.ts latest-apk "$RUNNER_TEMP/current.apk")
           published=$(unzip -p "$RUNNER_TEMP/current.apk" assets/fingerprint 2>/dev/null || true)
-          if [[ "$published" != "$runtime" ]]; then
-            echo "::error::La base nativa cambió (APK publicado: ${published:-sin actualizaciones por aire}; main: $runtime). Publica un APK nuevo con «Preparar el APK firmado»."
+          if [[ "$published" != "$RUNTIME" ]]; then
+            echo "::error::La base nativa cambió (APK publicado: ${published:-sin actualizaciones por aire}; main: $RUNTIME). Publica un APK nuevo con «Preparar el APK firmado»."
             exit 1
           fi
-          echo "runtime=$runtime" >> "$GITHUB_OUTPUT"
       - name: Firmar con la llave del dueño y subir al bucket
         env:
           REPARTO_UPDATES_PRIVATE_KEY: ${{ secrets.REPARTO_UPDATES_PRIVATE_KEY }}
+          GESTORIA_S3_ENDPOINT: ${{ secrets.GESTORIA_S3_ENDPOINT }}
+          GESTORIA_S3_ACCESS_KEY: ${{ secrets.GESTORIA_S3_ACCESS_KEY }}
+          GESTORIA_S3_SECRET_KEY: ${{ secrets.GESTORIA_S3_SECRET_KEY }}
+          GESTORIA_S3_BUCKET: ${{ vars.GESTORIA_S3_BUCKET }}
           RUNTIME: ${{ steps.export.outputs.runtime }}
         working-directory: gestoria/apps/api
         run: |

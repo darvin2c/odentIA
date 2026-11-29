@@ -127,8 +127,11 @@ def main(apk):
     else:
         raise AssertionError(f"La actualización que no arranca no volvió a la anterior: {lines}")
     # Ya marcada como fallida, no se vuelve a intentar.
+    adb("logcat", "-c")
     reopen()
     again = version_shown()
+    time.sleep(5)
     assert again.endswith(good[:6]), f"Después de volver, abrió {again}"
+    assert CRASH not in adb("logcat", "-d", "-t", "8000"), "Volvió a intentar la actualización que no arranca"
     print(f"Android volvió sola a {good[:6]} tras la actualización {bad[:6]} que no arranca: {lines}", flush=True)
     adb("shell", "am", "force-stop", PACKAGE)
