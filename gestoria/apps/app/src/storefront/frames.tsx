@@ -3,6 +3,7 @@ import { Lock } from "lucide-react"
 import { type CSSProperties, type ReactNode, useEffect, useRef, useState } from "react"
 import { initials } from "../lib/storefront"
 import "./storefront.css"
+import { SofiOrb } from "./sofi-orb"
 
 /**
  * Lo que enmarca la vitrina (prototipo aprobado, `storefront/frames.tsx`): la marca de la tienda,
@@ -24,78 +25,17 @@ export function Logo(props: { name: string; size?: number; src?: string | null }
   )
 }
 
-/** Sofi, la figura de la vitrina: se mece despacio; con movimiento reducido, quieta. */
+/** Sofi, la figura de la vitrina: el globo con ojos, del color de la tienda. */
 export function SofiFig({ className }: { className?: string }) {
   return (
-    <svg className={cn("sofi", className)} viewBox="0 0 64 72" aria-hidden>
-      <g className="sofi-fig">
-        <path
-          d="M12 40 C5 42 3 48 5 53"
-          fill="none"
-          stroke="var(--vv-brand-deep)"
-          strokeWidth="5"
-          strokeLinecap="round"
-        />
-        <path
-          d="M52 40 C59 42 61 48 59 53"
-          fill="none"
-          stroke="var(--vv-brand-deep)"
-          strokeWidth="5"
-          strokeLinecap="round"
-        />
-        <rect x="20" y="57" width="9" height="7" rx="3.5" fill="var(--vv-brand-deep)" />
-        <rect x="35" y="57" width="9" height="7" rx="3.5" fill="var(--vv-brand-deep)" />
-        <rect x="9" y="10" width="46" height="48" rx="15" fill="var(--vv-brand)" />
-        <path
-          d="M15 21 C18 15 24 13 32 13 L44 13"
-          fill="none"
-          stroke="#fff"
-          strokeOpacity=".28"
-          strokeWidth="3"
-          strokeLinecap="round"
-        />
-        <g
-          transform="translate(14 16) scale(1.5)"
-          fill="none"
-          stroke="var(--vv-on)"
-          strokeWidth="2"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        >
-          <path d="M12 8V4H8" />
-          <rect width="16" height="12" x="4" y="8" rx="2" />
-          <path d="M2 14h2" />
-          <path d="M20 14h2" />
-          <path d="M15 13v2" />
-          <path d="M9 13v2" />
-        </g>
-        <circle cx="20" cy="45" r="2.4" fill="#fff" opacity=".22" />
-        <circle cx="44" cy="45" r="2.4" fill="#fff" opacity=".22" />
-      </g>
-      <ellipse cx="32" cy="70" rx="15" ry="2.4" fill="#000" opacity=".18" />
-    </svg>
+    <span className={cn("sofi", className)}>
+      <SofiOrb size={48} />
+    </span>
   )
 }
 
 export function SofiMini({ size = 18 }: { size?: number }) {
-  return (
-    <svg width={size} height={size} viewBox="0 0 48 48" aria-hidden>
-      <rect x="1" y="1" width="46" height="46" rx="14" fill="var(--vv-brand)" />
-      <g
-        transform="translate(6 6) scale(1.5)"
-        fill="none"
-        stroke="var(--vv-on)"
-        strokeWidth="2.2"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      >
-        <path d="M12 8V4H8" />
-        <rect width="16" height="12" x="4" y="8" rx="2" />
-        <path d="M15 13v2" />
-        <path d="M9 13v2" />
-      </g>
-    </svg>
-  )
+  return <SofiOrb size={size} />
 }
 
 /**

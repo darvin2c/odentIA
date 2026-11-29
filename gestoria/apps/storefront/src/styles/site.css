@@ -303,3 +303,40 @@ body {
   color: inherit;
   cursor: pointer;
 }
+
+/* En la computadora, Sofi vive en la cabecera; en el celular, en la barra de abajo. */
+.vv .sf-sofi-head {
+  display: none;
+}
+@media (min-width: 1024px) {
+  .vv .sf-sofi-head {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    min-height: 46px;
+    padding: 0 16px 0 9px;
+    border: 0;
+    border-radius: 14px;
+    background: color-mix(in oklab, var(--vv-brand) 10%, var(--vv-surface));
+    color: var(--vv-brand-ink);
+    text-align: left;
+    font: inherit;
+    cursor: pointer;
+    flex: none;
+  }
+  .vv .sf-sofi-head:hover {
+    background: color-mix(in oklab, var(--vv-brand) 17%, var(--vv-surface));
+  }
+  .vv .sf-sofi-head b {
+    display: block;
+    font-size: 14.5px;
+    line-height: 1.15;
+  }
+  .vv .sf-sofi-head small {
+    display: block;
+    font-size: 12.5px;
+    line-height: 1.2;
+    font-weight: 600;
+    white-space: nowrap;
+  }
+}

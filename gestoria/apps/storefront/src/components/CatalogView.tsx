@@ -181,6 +181,13 @@ export function CatalogView({ catalog, initial }: { catalog: Catalog; initial: F
             <p className="hd-sub">Pagas con {store.payments.slice(0, 3).join(", ")}</p>
           ) : null}
         </div>
+        <button type="button" className="sf-sofi-head sofi-hop" onClick={chat}>
+          <SofiMini size={36} />
+          <span>
+            <b>Sofi</b>
+            <small>Pregúntale lo que quieras</small>
+          </span>
+        </button>
         <button
           type="button"
           className="icon-btn"
@@ -350,8 +357,8 @@ export function CatalogView({ catalog, initial }: { catalog: Catalog; initial: F
               </button>
             </>
           ) : (
-            <button type="button" className="bar-mid sf-ask" onClick={chat}>
-              <SofiMini size={34} />
+            <button type="button" className="bar-mid sf-ask sofi-hop" onClick={chat}>
+              <SofiMini size={44} />
               <span className="flex flex-col">
                 <strong>¿Dudas? Pregúntale a Sofi</strong>
                 <small>Responde con lo que dice {store.name}</small>
