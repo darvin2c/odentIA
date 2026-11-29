@@ -215,7 +215,7 @@ describe("el día y la semana, con los filtros de Pedidos", () => {
     const steps = Object.values(view.steps as Record<string, number>).reduce((a, b) => a + b, 0)
     expect(steps).toBe((view.deliveries as Json[]).length)
     const rep = Object.fromEntries((view.facets.courier as Json[]).map((o) => [o.value, o.count]))
-    expect(rep).toMatchObject({ [ids.kevin]: 2, [ids.jhon]: 1, sin: 1, agencia: 0 })
+    expect(rep).toMatchObject({ [ids.kevin]: 2, [ids.jhon]: 1, none: 1 })
     expect((view.facets.courier as Json[]).find((o) => o.value === ids.kevin)?.label).toBe("Kevin")
     expect((view.facets.zone as Json[]).map((o) => o.value)).toEqual([
       "Callao",

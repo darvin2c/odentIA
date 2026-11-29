@@ -367,7 +367,7 @@ describe("Sofi lo dice solo si una persona lo aprobó", () => {
   it("sin aprobar no le llega; Ventas no decide; aprobado, lo dice tal cual y «Por qué» lo cuenta", async () => {
     await write(
       "¿Tienen el mocasín azul?",
-      ...ask((found) => expect(found).not.toHaveProperty("calce"), "Sí, cuesta S/ 149."),
+      ...ask((found) => expect(found).not.toHaveProperty("fit"), "Sí, cuesta S/ 149."),
     )
     // Lo decide quien configura a Sofi: Ventas no lo ve ni lo aprueba.
     const fit = { productId: products["Mocasín azul"], motive: "too_small" }
@@ -419,7 +419,7 @@ describe("Sofi lo dice solo si una persona lo aprobó", () => {
     const said = await write(
       "¿Tienen el mocasín azul?",
       ...ask(
-        (found) => expect(found.calce).toBe(FIT_WORDS.too_small),
+        (found) => expect(found.fit).toBe(FIT_WORDS.too_small),
         `Sí, cuesta S/ 149. ${FIT_WORDS.too_small}.`,
       ),
     )
@@ -441,7 +441,7 @@ describe("Sofi lo dice solo si una persona lo aprobó", () => {
     expect(await knows()).toMatchObject({ fits: [], fitNotes: [] })
     await write(
       "¿Y el mocasín?",
-      ...ask((found) => expect(found).not.toHaveProperty("calce"), "Cuesta S/ 149."),
+      ...ask((found) => expect(found).not.toHaveProperty("fit"), "Cuesta S/ 149."),
     )
   })
 

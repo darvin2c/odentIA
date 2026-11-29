@@ -802,6 +802,16 @@ describe("«No se entregó» con su motivo", () => {
     expect(again.json.error.code).toBe("ALREADY_BACK")
   })
 
+  it("«No pagó en la puerta» se rechaza si no había nada que cobrar ahí", async () => {
+    const made = await create({ customerName: "Olga Pinto", paymentMethodId: ids.yape })
+    await db.ownerDb.update(saleOrder).set({ state: "on_the_way" }).where(eq(saleOrder.id, made.id))
+    const missed = await call("lucia", "POST", `${base}/orders/${made.id}/not-delivered`, {
+      motive: "no_pago",
+    })
+    expect(missed.status).toBe(409)
+    expect(missed.json.error.code).toBe("NOTHING_AT_DOOR")
+  })
+
   it("si sacan a quien lo traía, Caja lo recibe en «En la tienda»", async () => {
     const made = await create({ customerName: "Rita Salas" })
     await withCourier(made.id, "Kevin")

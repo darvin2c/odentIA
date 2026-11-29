@@ -318,7 +318,7 @@ test("Daniela devuelve la suya y prefiere su dinero: «Ya lo devolví» la cierr
       notify: false,
     })
   ).case as Json
-  expect(reviewed.toDo).toMatchObject({ kind: "devolver", label: "Ya lo devolví" })
+  expect(reviewed.toDo).toMatchObject({ kind: "refund", label: "Ya lo devolví" })
 
   await page.setViewportSize(PHONE)
   await page.goto(`${BASE}/orders/${order.id}`)

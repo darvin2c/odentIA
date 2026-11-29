@@ -252,7 +252,7 @@ test("la etapa y los filtros quedan en la dirección", async ({ page }) => {
   await page.setViewportSize(DESKTOP)
   await page.goto(`${BASE}/orders`)
   await page.getByRole("tab", { name: /^Por preparar/ }).click()
-  await expect(page).toHaveURL(/view=por_preparar/)
+  await expect(page).toHaveURL(/view=to_prepare/)
   await page.getByRole("button", { name: /^Día/ }).click()
   await page.getByRole("option", { name: /^Sale hoy/ }).click()
   await expect(page).toHaveURL(/day=today/)

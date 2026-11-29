@@ -280,7 +280,8 @@ export function searchSql(o: string, q: string | undefined): SQL {
   if (!q) return sql`true`
   const like = `%${q.replace(/[%_\\]/g, "")}%`
   const digits = q.replace(/[^0-9]/g, "") || "-"
-  return sql`(lpad(${a}.number::text, 4, '0') like ${like} or ${a}.customer_name ilike ${like}
+  return sql`(lpad(${a}.number::text, 4, '0') like ${like} or ${a}.code ilike ${like}
+    or ${a}.customer_name ilike ${like}
     or regexp_replace(coalesce(${a}.customer_phone, ''), '[^0-9]', '', 'g') like ${`%${digits}%`})`
 }
 

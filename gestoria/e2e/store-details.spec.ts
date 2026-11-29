@@ -257,12 +257,12 @@ test("con la primera venta: moneda fija, IGV y letras en el pedido, y Reportes",
   await shot(page, "1440-business")
 
   await page.goto(`/s/${storeId}/orders?order=${order.id}`)
-  const sheet = surface(page, /Pedido BN-0001/)
+  const sheet = surface(page, /· BN-0001$/)
   await expect(sheet.getByText("Sin IGV")).toBeVisible()
   await expect(sheet.getByText("IGV (18 %)")).toBeVisible()
   await shot(page, "1440-order-with-tax", false)
   await page.setViewportSize(PHONE)
-  await expect(surface(page, /Pedido BN-0001/).getByText("IGV (18 %)")).toBeVisible()
+  await expect(surface(page, /· BN-0001$/).getByText("IGV (18 %)")).toBeVisible()
   await shot(page, "390-order-with-tax", false)
 
   // Entregarlo lo cobra: entra en Reportes con su IGV.

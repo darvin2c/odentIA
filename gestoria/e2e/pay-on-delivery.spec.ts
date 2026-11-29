@@ -147,7 +147,7 @@ test.afterAll(async () => {
       },
       body: JSON.stringify({ reason: "Fin del recorrido" }),
     })
-  await call("PUT", "/on-delivery-policy", { ...POLICY, failedTrip: "primera_tienda" })
+  await call("PUT", "/on-delivery-policy", { ...POLICY, failedTrip: "first_store" })
   await call("PATCH", `/payment-methods/${ids.efectivo}`, { isActive: false })
   await call("PATCH", `/delivery-methods/${ids.reparto}`, { isActive: false })
 })

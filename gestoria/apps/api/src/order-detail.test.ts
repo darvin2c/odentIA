@@ -1100,9 +1100,23 @@ describe("la lista con sus filtros", () => {
     const due = (await call("lucia", "GET", `${base}/orders?view=all&day=today`)).json
     expect((due.orders as Json[]).every((o) => o.deliverOn === today)).toBe(true)
     const cancelled = (await call("lucia", "GET", `${base}/orders?view=cancelled`)).json
-    expect(cancelled.orders.length).toBe(all.views.anulados)
+    expect(cancelled.orders.length).toBe(all.views.cancelled)
     expect((await call("lucia", "GET", `${base}/orders?view=nada`)).status).toBe(400)
     expect((await call("lucia", "GET", `${base}/orders?courier=Kevin`)).status).toBe(400)
+  })
+
+  it("buscar el número con las letras de la tienda («CR-0022») o sin ellas encuentra el mismo pedido", async () => {
+    const made = await create({ customerName: "Elvira Quiroz" })
+    await setOrder(made.id, { numberPrefix: "CR" })
+    const code = (await detail(made.id)).number as string
+    expect(code).toMatch(/^CR-[0-9]{4}$/)
+    const find = async (q: string) =>
+      (
+        (await call("lucia", "GET", `${base}/orders?view=all&q=${encodeURIComponent(q)}`)).json
+          .orders as Json[]
+      ).map((o) => o.id)
+    expect(await find(code)).toContain(made.id)
+    expect(await find(code.slice(3))).toContain(made.id)
   })
 
   it("la lista, el pedido y Despachos dicen el mismo paso (la consulta y su gemela)", async () => {

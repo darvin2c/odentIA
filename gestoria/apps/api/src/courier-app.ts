@@ -61,7 +61,6 @@ import {
   markMissed,
   markShipped,
   missedTripNoteIn,
-  pad,
   type StoreRun,
   setShipping,
   shipInput,
@@ -974,6 +973,7 @@ export async function courierDayIn(
     .select({
       id: saleOrder.id,
       number: saleOrder.number,
+      code: saleOrder.code,
       state: saleOrder.state,
       customerName: saleOrder.customerName,
       phone: saleOrder.customerPhone,
@@ -1169,7 +1169,7 @@ export async function courierDayIn(
     )
     return {
       id: row.id,
-      number: pad(row.number),
+      number: row.code,
       customerName: row.customerName,
       phone: row.phone,
       address: row.address,
@@ -1253,14 +1253,14 @@ export async function courierCashIn(
   const to = startOfDay(timeZone, addDays(today, 1)).toISOString()
   const cash = await tx.execute<{
     order_id: string
-    number: number | null
+    code: string | null
     customer_name: string | null
     amount_cents: number
     at: string
     today: boolean
     taken: boolean
   }>(sql`
-    select p.order_id, o.number, o.customer_name, p.amount_cents,
+    select p.order_id, o.code, o.customer_name, p.amount_cents,
       to_json(p.reviewed_at) #>> '{}' as at,
       (p.reviewed_at >= ${from} and p.reviewed_at < ${to}) as today,
       exists (select 1 from cash_handover_payment h where h.payment_id = p.id) as taken
@@ -1300,7 +1300,7 @@ export async function courierCashIn(
     today,
     collected: ofToday.map((row) => ({
       orderId: row.order_id,
-      number: row.number === null ? "" : pad(row.number),
+      number: row.code ?? "",
       customerName: row.customer_name ?? "",
       cents: row.amount_cents,
       at: row.at,
