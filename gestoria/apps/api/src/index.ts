@@ -19,6 +19,7 @@ import { readSecretsKey } from "./secrets.js"
 import { runArgos } from "./sofi/argos.js"
 import { jevFromEnv } from "./sofi/jev.js"
 import { modelFromEnv } from "./sofi/model.js"
+import { decolectaRegistry } from "./tax-registry.js"
 import { sendWhatsApp, type WhatsAppDeps } from "./whatsapp.js"
 
 const env = readEnv()
@@ -99,6 +100,14 @@ if (!metaApp || !whatsapp.secretsKey)
 const jev = jevFromEnv(env)
 if (!jev)
   console.warn("gestoria-api: sin GESTORIA_JEV_API_KEY Sofi no reconoce productos en fotos.")
+// La razón social y la dirección de un RUC (Datos de la tienda). Sin la clave, se escriben a mano.
+const taxRegistry = env.GESTORIA_DECOLECTA_TOKEN
+  ? decolectaRegistry(env.GESTORIA_DECOLECTA_TOKEN)
+  : null
+if (!taxRegistry)
+  console.warn(
+    "gestoria-api: sin GESTORIA_DECOLECTA_TOKEN la razón social de un RUC se escribe a mano.",
+  )
 const app = createApp({
   appDb,
   ownerDb,
@@ -114,6 +123,7 @@ const app = createApp({
   attachments,
   photosModel,
   photosCapPerDay: env.GESTORIA_FOTOS_TOPE_DIA,
+  taxRegistry,
 })
 serve({ fetch: app.fetch, port: env.GESTORIA_PORT }, (info) => {
   console.log(`gestoria-api: escuchando en el puerto ${info.port}`)
