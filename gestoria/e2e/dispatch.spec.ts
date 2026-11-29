@@ -149,6 +149,8 @@ test.beforeAll(async () => {
   ).product.id as string
   setup.variant = (await send("GET", `/products/${product}`)).product.variants[0].id
   await send("POST", `/variants/${setup.variant}/movements`, { kind: "entry", quantity: 5 })
+  // Otros recorridos (Entregas) cambian quién paga el viaje fallido: aquí, la primera vez, la tienda.
+  await send("PATCH", "/delivery/rules", { failedTrip: "first_store" })
   setup.today = (await send("GET", "/dispatch")).today
   // Botín S/ 159 + envío S/ 10 = S/ 169, en efectivo al recibir.
   const make = async (customerName: string) => {
