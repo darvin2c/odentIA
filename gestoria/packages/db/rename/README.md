@@ -320,7 +320,7 @@ La clave de «no avisar dos veces» de la bandeja pasa de `uso:<conversación>:<
 - Sin cambios: la ruta `/acuerdo/pedidos`, la tabla `admin.app_contract_request` de la administración (su `type` y `status` siguen en español, son suyos; se traducen al enviar y al recibir), y los estados y tipos de caso propios de la administración (en español, son suyos; al contestar el estado de una cuenta los traduce).
 
 
-# Diccionario de Pedidos y Despachos, cambios y devoluciones y Reparto (migraciones 0090 a 0111)
+# Diccionario de Pedidos y Despachos, cambios y devoluciones y Reparto (migraciones 0092 a 0113)
 
 Estas migraciones nunca llegaron a producción: nacen ya con los valores en inglés (no hay filas que
 mudar). `src/english-values.test.ts` comprueba que no vuelva un valor de antes.

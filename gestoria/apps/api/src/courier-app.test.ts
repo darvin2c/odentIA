@@ -700,7 +700,7 @@ describe("«Hoy»: solo lo asignado, de cada tienda por separado", () => {
     expect(state?.state).toBe("delivered")
     expect(await kevinOrder(trip)).toMatchObject({ step: "picked_up", pickup: { done: true } })
     // El hueco de antes: la historia del pedido entregado dice «Ya recogimos», con la misma operación
-    // de la tienda, sin que Kevin pueda leer ese pedido (`courier_case_original`, 0103).
+    // de la tienda, sin que Kevin pueda leer ese pedido (`courier_case_original`, 0105).
     const [original] = await db.ownerDb
       .select({ id: returnCase.orderId })
       .from(returnCase)

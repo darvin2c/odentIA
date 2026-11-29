@@ -5,7 +5,7 @@
 -- El menor permiso: no se abre `sale_order` (tendría su dirección, su teléfono y su cobro). Una sola
 -- función, del sistema, le da las seis cosas que el aviso necesita del pedido original y solo si el
 -- caso es el de un pedido que él mismo ve (asignado a él, de verdad y en su ventana). Escribir el
--- aviso en la historia ya lo permite `0105` (`return_case` y `notice`, de ese pedido).
+-- aviso en la historia ya lo permite `0107` (`return_case` y `notice`, de ese pedido).
 CREATE FUNCTION courier_case_original(p_case uuid)
   RETURNS TABLE (
     id uuid, store_id uuid, number integer, code text, total_cents integer, state text, test boolean,

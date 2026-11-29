@@ -84,14 +84,14 @@ Lo que marca tiene que ser la misma operación que Despachos: la app no repite r
   `0107_reglas_recoger_y_no_entregado.sql`.
 - Hecho en la tercera parte: cobrar en la puerta con vuelto (cuánto cobrar con `doorCentsOf`, el
   vuelto con `changeOf` y el sencillo al salir), «Mi plata hoy» (solo lectura del efectivo y de los
-  «Recibí» de Caja, `0107`) y el aviso «Ya recogimos» de «Recoger» con el menor permiso (`0106`).
+  «Recibí» de Caja, `0109`) y el aviso «Ya recogimos» de «Recoger» con el menor permiso (`0108`).
 - Hecho en la cuarta parte: los avisos al celular. Reusan lo de la tienda (ADR 0229): el servicio de
   push, las claves VAPID (`GESTORIA_VAPID_*`, las mismas) y `createDevicePush` en la app. El
   celular queda marcado con la app donde se activó (`push_device.app`: `tienda` o `reparto`), y cada
   vuelta avisa solo a las de su app. Qué avisar lo anota la base (`push_notice`, disparadores de
-  `0108`, en la misma transacción que el cambio, venga de la asignación automática, de Despachos,
+  `0110`, en la misma transacción que el cambio, venga de la asignación automática, de Despachos,
   de «No viene hoy» o de «Sacar»); la tabla es cerrada: `gestoria_app` no la lee ni la escribe
-  (`0109`). `courier-notices.ts` la toma una vez por vuelta (`claimed_at`, antes de enviar, con
+  (`0111`). `courier-notices.ts` la toma una vez por vuelta (`claimed_at`, antes de enviar, con
   `for update skip locked`), junta lo asignado en el mismo día en un solo aviso («<tienda> te asignó
   N entregas para <día>»), avisa cuando le cambian el día o la franja de una o se la quitan, y
   anota cómo salió (`outcome`: `enviado`, `duda`, `sin_celular`, `omitido`). Lo asignado y quitado

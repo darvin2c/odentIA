@@ -693,7 +693,7 @@ type CaseOriginal = Pick<
 
 /**
  * El pedido entregado del caso. En el modo repartidor la base no se lo deja leer (es otro pedido, con
- * la dirección y el cobro de otro día): solo le da, por `courier_case_original` (`0104`), lo que el
+ * la dirección y el cobro de otro día): solo le da, por `courier_case_original` (`0106`), lo que el
  * aviso «Ya recogimos» necesita, y solo si el caso es el de su viaje.
  */
 async function originalOfCaseIn(

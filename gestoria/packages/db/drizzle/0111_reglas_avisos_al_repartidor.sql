@@ -1,7 +1,7 @@
 -- Las reglas de los avisos al repartidor y a la tienda por su unión (ADR 0247, segunda parte).
 --
 -- `push_notice` nace cerrada, con RLS activada y sin reglas (como toda tabla): la aplicación
--- (`gestoria_app`) no la lee ni la escribe, ni en el modo tienda ni en el del repartidor. La escriben los disparadores de `0108` (del sistema) y la lee y
+-- (`gestoria_app`) no la lee ni la escribe, ni en el modo tienda ni en el del repartidor. La escriben los disparadores de `0110` (del sistema) y la lee y
 -- cierra el sistema con el dueño de la base. Sin permiso de nada, ningún repartidor ni persona del
 -- equipo puede leer los avisos de otro.
 ALTER TABLE push_notice ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
