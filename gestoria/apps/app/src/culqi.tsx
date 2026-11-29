@@ -436,15 +436,15 @@ function keyHints(mode: "test" | "live", publicKey: string, secretKey: string): 
     )
   if (pub.startsWith("sk_"))
     hints.push("Esa es la secreta (empieza con sk_). Aquí va la pública, la que empieza con pk_.")
-  const wrong = mode === "test" ? "_live_" : "_test_"
+  const wrong = mode === "test" ? "live" : "test"
   if (
     (pub.startsWith("pk_") || sec.startsWith("sk_")) &&
-    (pub.includes(wrong) || sec.includes(wrong))
+    (pub.includes(`_${wrong}_`) || sec.includes(`_${wrong}_`))
   )
     hints.push(
       mode === "test"
-        ? "Esas llaves son de verdad (_live_). Para probar usa las de prueba (_test_)."
-        : "Esas llaves son de prueba (_test_). Para cobrar de verdad usa las de producción (_live_).",
+        ? "Esas llaves son de verdad (dicen «live»). Para probar usa las de prueba (dicen «test»)."
+        : "Esas llaves son de prueba (dicen «test»). Para cobrar de verdad usa las de producción (dicen «live»).",
     )
   return hints
 }
@@ -559,7 +559,8 @@ function KeysDrawer({
           </div>
         ) : null}
         <p className="text-xs text-muted-foreground">
-          Prueba o de verdad se sabe por la llave: «_test_» es de prueba, «_live_» de verdad.
+          Prueba o de verdad se sabe por la llave: si dice «test» es de prueba; si dice «live», de
+          verdad.
           {real
             ? ""
             : ` En modo prueba nada se cobra de verdad: pruebas con un cobro de ${money(trialCents(currency), currency)}.`}
@@ -677,6 +678,13 @@ function TrialPanel({
           className={`rounded-lg px-3 py-2 text-sm ${flow.outcome.kind === "in_doubt" ? "bg-warning-soft" : "bg-danger-soft"}`}
         >
           {flow.outcome.message}
+        </p>
+      ) : null}
+      {flow.opened && !paid && !flow.paying && !flow.outcome && !askEmail ? (
+        <p role="status" className="rounded-lg bg-surface-muted px-3 py-2 text-sm">
+          Si la ventana de Culqi no te deja pagar, ciérrala: suele ser que la llave pública no es de
+          la misma cuenta que la secreta. Cópialas otra vez de CulqiPanel › Desarrollo › API Keys y
+          vuelve a probar.
         </p>
       ) : null}
       <p className="text-xs text-muted-foreground">
