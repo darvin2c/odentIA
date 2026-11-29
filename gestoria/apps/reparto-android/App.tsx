@@ -1,158 +1,107 @@
-import { bindNotices, disableNotices } from "./notices"
-import { nativeBuildVersion } from "expo-application"
-import * as Location from "expo-location"
-import * as Notifications from "expo-notifications"
-import { useEffect, useRef, useState } from "react"
-import {
-  Alert,
-  BackHandler,
-  Button,
-  Linking,
-  PermissionsAndroid,
-  Platform,
-  Text,
-  View,
-} from "react-native"
-import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context"
-import { WebView } from "react-native-webview"
-import {
-  clearReminder,
-  locationPermission,
-  pauseReminder,
-  startLocation,
-  stopLocation,
-} from "./location"
-import { API, installUpdate, type Release, SITE } from "./update"
+import * as SecureStore from "expo-secure-store"
+import {useCallback,useEffect,useRef,useState} from "react"
+import {ActivityIndicator,AppState,Pressable,RefreshControl,ScrollView,Text,View} from "react-native"
+import {SafeAreaProvider,SafeAreaView} from "react-native-safe-area-context"
+import type {CourierDay,CourierMe,CourierToday} from "../api/src/courier-view"
+import {account,authHeaders,clearIdentity,HttpError,request} from "./client"
+import {Action,styles} from "./controls"
+import {Entry} from "./entry"
+import {MyCode,Profile} from "./profile"
+import {DeviceTools,disableDevice} from "./device"
+import {Orders} from "./orders"
+import {useQueue} from "./queue"
 
-const internal = (url: string) => url === SITE || url.startsWith(SITE + "/")
+type Identity={id:string;me:CourierMe}
+const LOGOUT="courier.pending-logout"
 
-export default function App() {
-  const web = useRef<WebView>(null)
-  const history = useRef(false)
-  const [failed, setFailed] = useState(false)
-  const updating = useRef(false)
-  useEffect(() => {
-    const back = BackHandler.addEventListener("hardwareBackPress", () => {
-      if (!history.current) return false
-      web.current?.goBack()
-      return true
-    })
-    return () => back.remove()
-  }, [])
-  async function message(raw: string, origin: string) {
-    if (!internal(origin) || raw.length > 2048) return
-    const data = JSON.parse(raw)
-    if (data.type === "camera-permission") {
-      const result = await PermissionsAndroid.request(PermissionsAndroid.PERMISSIONS.CAMERA)
-      web.current?.postMessage(
-        JSON.stringify({ type: "camera-ready", granted: result === "granted" }),
-      )
-    }
-    if (data.type === "interrupted") {
-      const brand = Platform.OS === "android" ? Platform.constants.Brand : ""
-      if (/xiaomi|huawei|oppo|vivo|samsung/i.test(brand))
-        Alert.alert(
-          `Ubicación en tu ${brand}`,
-          "Si se cortó con la pantalla apagada, abre los ajustes de Reparto y revisa Batería. Según el modelo puede aparecer «Sin restricciones» o «Inicio automático».",
-          [
-            { text: "Cerrar" },
-            { text: "Abrir ajustes", onPress: () => void Linking.openSettings() },
-          ],
-        )
-    }
-    if (
-      data.type === "location-check" &&
-      !(await Location.hasStartedLocationUpdatesAsync("courier-location"))
-    ) {
-      web.current?.postMessage(JSON.stringify({ type: "location-missing" }))
-    }
-    if (data.type === "location-permission") {
-      web.current?.postMessage(
-        JSON.stringify({ type: "location-permission", granted: await locationPermission() }),
-      )
-    }
-    if (data.type === "location-start") {
-      await clearReminder()
-      await startLocation(data).catch(() =>
-        web.current?.postMessage(JSON.stringify({ type: "location-failed" })),
-      )
-    }
-    if (data.type === "location-stop") {
-      await stopLocation()
-      if (data.paused) await pauseReminder()
-      else await clearReminder()
-    }
-    if (data.type === "update" && !updating.current) {
-      updating.current = true
-      try {
-        const res = await fetch(API + "/api/courier/app-version")
-        if (!res.ok) throw new Error()
-        const release: Release = await res.json()
-        if (release.latest > Number(nativeBuildVersion)) await installUpdate(release)
-      } finally {
-        updating.current = false
-      }
-    }
-    if (data.type === "disable-notices") await disableNotices()
-    if (data.type === "bind-notices" && typeof data.device === "string")
-      await bindNotices(data.device)
-    if (data.type === "enable-notices" || data.type === "refresh-notices") {
-      await Notifications.setNotificationChannelAsync("deliveries", {
-        name: "Entregas",
-        importance: Notifications.AndroidImportance.DEFAULT,
-      })
-      const permission =
-        data.type === "refresh-notices"
-          ? await Notifications.getPermissionsAsync()
-          : await Notifications.requestPermissionsAsync()
-      if (!permission.granted) return
-      const token = await Notifications.getDevicePushTokenAsync()
-      web.current?.postMessage(JSON.stringify({ type: "notice-token", token: token.data }))
-    }
+export default function App(){
+  const [who,setWho]=useState<Identity|null>(null)
+  const [state,setState]=useState<"loading"|"entry"|"home"|"retry"|"logout">("loading")
+  const [message,setMessage]=useState("")
+  const boot=async()=>{
+    if(await SecureStore.getItemAsync(LOGOUT)){setState("logout");return}
+    const session=await account<{user:{id:string}}|null>("/get-session")
+    if(!session?.user){clearIdentity();setWho(null);setState("entry");return}
+    const me=await request<CourierMe>("/api/courier/me")
+    setWho({id:session.user.id,me});setState("home")
   }
-  return (
-    <SafeAreaProvider>
-      <SafeAreaView style={{ flex: 1 }}>
-        {failed ? (
-          <View>
-            <Text>No pudimos abrir Reparto. Revisa tu conexión.</Text>
-            <Button title="Volver a intentar" onPress={() => setFailed(false)} />
-          </View>
-        ) : (
-          <WebView
-            ref={web}
-            source={{ uri: SITE }}
-            originWhitelist={["*"]}
-            onNavigationStateChange={(state) => {
-              history.current = state.canGoBack
-              if (internal(state.url) && new URL(state.url).pathname === "/login") {
-                void disableNotices().catch(() => undefined)
-                void stopLocation().catch(() => undefined)
-              }
-            }}
-            onError={() => setFailed(true)}
-            allowFileAccess={false}
-            mixedContentMode="never"
-            geolocationEnabled={false}
-            setSupportMultipleWindows={false}
-            onShouldStartLoadWithRequest={({ url }) => {
-              if (internal(url)) return true
-              if (/^(https:\/\/|tel:|sms:|geo:)/.test(url))
-                void Linking.openURL(url).catch(() => undefined)
-              return false
-            }}
-            onMessage={(event) => {
-              void message(event.nativeEvent.data, event.nativeEvent.url).catch(() =>
-                Alert.alert(
-                  "Reparto",
-                  "No pudimos completar la acción. Puedes seguir repartiendo.",
-                ),
-              )
-            }}
-            applicationNameForUserAgent={`GestoriaReparto/${nativeBuildVersion ?? 1}`}
-          />
-        )}
-      </SafeAreaView>
-    </SafeAreaProvider>
-  )
+  const load=async()=>{try{await boot()}catch(e){setMessage((e as Error).message);setState("retry")}}
+  const finishLogout=useCallback(async()=>{
+    await disableDevice()
+    try{await account("/sign-out",{})}catch(e){if(!(e instanceof HttpError && e.status===401))throw e}
+    clearIdentity();await SecureStore.deleteItemAsync(LOGOUT);setMessage("");setState("entry")
+  },[])
+  useEffect(()=>{void load()},[])
+  useEffect(()=>{
+    if(state!=="logout")return
+    let busy=false
+    const retry=async()=>{if(busy)return;busy=true;try{await finishLogout()}catch(e){setMessage((e as Error).message)}finally{busy=false}}
+    void retry()
+    const timer=setInterval(()=>void retry(),10000)
+    return()=>clearInterval(timer)
+  },[state,finishLogout])
+  async function signOut(){
+    await SecureStore.setItemAsync(LOGOUT,"1");clearIdentity();setWho(null);setState("logout")
+  }
+  return <SafeAreaProvider><SafeAreaView style={{flex:1,backgroundColor:"#f8f6f3"}}>
+  {state==="home" && who?<Work key={who.id} identity={who} signOut={signOut} signedOut={()=>void signOut()}/>:
+    <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.page}>
+      <Text style={styles.heading}>gestorIA Reparto</Text>
+      {state==="entry"?<Entry onEnter={boot}/>:state==="retry"?<><Text style={styles.error}>{message}</Text><Action label="Volver a intentar" onPress={load}/></>:<><ActivityIndicator/><Text>{state==="logout"?"Cerrando sesión. Si estás sin señal, se completará al reconectar.":"Abriendo Reparto…"}</Text>{state==="logout" && message?<Text>{message}</Text>:null}</>}
+    </ScrollView>}
+  </SafeAreaView></SafeAreaProvider>
+}
+
+type Tab="Hoy"|"Mi perfil"|"Mi QR"
+function Work({identity,signOut,signedOut}:{identity:Identity;signOut:()=>Promise<void>;signedOut:()=>void}){
+  const [me,setMe]=useState(identity.me)
+  const [tab,setTab]=useState<Tab>(me.profile?"Hoy":"Mi perfil")
+  const [days,setDays]=useState<CourierDay[]>([])
+
+  const [headers,setHeaders]=useState<Record<string,string>>({})
+  const [error,setError]=useState("")
+  const [ready,setReady]=useState(false)
+  const [refreshing,setRefreshing]=useState(false)
+  const [joined,setJoined]=useState("")
+  const stores=useRef(new Set(identity.me.stores.map(s=>s.storeId)))
+  const alive=useRef(true)
+  const loading=useRef(false)
+  const refresh=useCallback(async()=>{
+    if(loading.current || !alive.current)return
+    loading.current=true
+    try{
+      const next=await request<CourierMe>("/api/courier/me")
+      if(!alive.current)return
+      const added=next.stores.filter(s=>!stores.current.has(s.storeId))
+      if(added.length){setJoined(added.map(s=>"Te agregó "+s.name).join(". "));setTab("Mi perfil")}
+      const allowed=new Set(next.stores.map(s=>s.storeId))
+      stores.current=allowed
+      setMe(next);setDays(old=>old.filter(day=>allowed.has(day.store.storeId)))
+
+      const [today,freshHeaders]=await Promise.all([request<CourierToday>("/api/courier/today"),authHeaders()])
+      if(!alive.current)return
+      setDays(today.days);setHeaders(freshHeaders);setReady(true);setError("")
+
+    }catch(e){
+      if(!alive.current)return
+      if(e instanceof HttpError && e.status===401){signedOut();return}
+      setError((e as Error).message)
+    }finally{loading.current=false;if(alive.current)setRefreshing(false)}
+  },[])
+  const {enqueue}=useQueue(identity.id,refresh)
+  useEffect(()=>{alive.current=true;void refresh()
+    const timer=setInterval(()=>{if(AppState.currentState==="active")void refresh()},10000)
+    const listener=AppState.addEventListener("change",s=>{if(s==="active")void refresh()})
+    return()=>{alive.current=false;clearInterval(timer);listener.remove()}
+  },[refresh])
+  return <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.page} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={()=>{setRefreshing(true);void refresh()}}/>}>
+    {me.profile && <View accessibilityRole="tablist" style={{flexDirection:"row",gap:6}}>{(["Hoy","Mi perfil"] as const).map(t=><Pressable key={t} accessibilityRole="tab" accessibilityState={{selected:tab===t}} onPress={()=>setTab(t)} style={{flex:1,minHeight:46,alignItems:"center",justifyContent:"center",borderBottomWidth:tab===t?3:1,borderColor:tab===t?"#a63e10":"#ccc"}}><Text style={styles.fieldLabel}>{t}</Text></Pressable>)}</View>}
+    {error?<Text style={styles.error} accessibilityRole="alert">{error}</Text>:null}
+    {joined?<Text accessibilityLiveRegion="polite">{joined}</Text>:null}
+    {tab==="Mi QR"?<MyCode onClose={()=>setTab("Mi perfil")}/>:!me.profile||tab==="Mi perfil"?<Profile me={me} save={value=>{setMe(value);void refresh()}} showQR={()=>setTab("Mi QR")} signOut={signOut}/>:<>
+      <Text style={styles.title}>Hoy</Text>
+      {!me.stores.length?<View style={styles.card}><Text>Todavía no tienes tiendas. Muestra tu código a quien administra la tienda.</Text><Action label="Mostrar mi QR" onPress={()=>setTab("Mi QR")}/></View>:ready?<Orders days={days} enqueue={enqueue} photoHeaders={headers}/>:<ActivityIndicator/>}
+    </>}
+    {me.profile && <DeviceTools days={days}/>}
+  </ScrollView>
 }
