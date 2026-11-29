@@ -133,7 +133,13 @@ it("las migraciones de la serie aplican sobre una base en el estado de main, con
     values (${storeId}, 'Zapatilla', 12900) returning id`)) as unknown as { id: string }[]
   const [variant] = (await owner.execute(sql`insert into product_variant (store_id, product_id, sku)
     values (${storeId}, ${product!.id}, 'ZAP-1') returning id`)) as unknown as { id: string }[]
-  const move = (kind: string, quantity: number, balance: number, reference: string | null, reason: string | null) =>
+  const move = (
+    kind: string,
+    quantity: number,
+    balance: number,
+    reference: string | null,
+    reason: string | null,
+  ) =>
     owner.execute(sql`insert into stock_movement
       (store_id, variant_id, kind, quantity, balance, reference, reason, actor_user_id)
       values (${storeId}, ${variant!.id}, ${kind}, ${quantity}, ${balance}, ${reference}, ${reason}, 'equipo')`)
@@ -161,9 +167,11 @@ it("las migraciones de la serie aplican sobre una base en el estado de main, con
 
   const count = async (table: string) =>
     Number(
-      ((await owner.execute(sql.raw(`select count(*)::int as n from ${table}`))) as unknown as {
-        n: number
-      }[])[0]!.n,
+      (
+        (await owner.execute(sql.raw(`select count(*)::int as n from ${table}`))) as unknown as {
+          n: number
+        }[]
+      )[0]!.n,
     )
   const tables = [
     "sale_order",
