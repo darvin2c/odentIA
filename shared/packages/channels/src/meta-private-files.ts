@@ -9,6 +9,10 @@ type Destination = {
   recipient: string
 }
 
+function fields(value: unknown): Record<string, unknown> {
+  return typeof value === "object" && value !== null ? (value as Record<string, unknown>) : {}
+}
+
 /** La subida no escribe en el chat. Solo la segunda petición puede haber entregado un mensaje. */
 export async function sendPrivateMetaFile(
   destination: Destination,
@@ -46,7 +50,7 @@ export async function sendPrivateMetaFile(
       redirect: "error",
       signal: AbortSignal.timeout(30_000),
     })
-    const data = await uploaded.json()
+    const data = fields(await uploaded.json())
     const id = whatsapp ? data.id : data.attachment_id
     if (!uploaded.ok || typeof id !== "string" || !id) throw new Error()
     mediaId = id
@@ -72,13 +76,15 @@ export async function sendPrivateMetaFile(
     redirect: "error",
     signal: AbortSignal.timeout(30_000),
   })
-  const result = await sent.json().catch(() => null)
-  if (sent.status >= 400 && sent.status < 500 && result?.error)
+  const result = fields(await sent.json().catch(() => null))
+  const error = fields(result.error)
+  if (sent.status >= 400 && sent.status < 500 && result.error)
     throw new ProviderRejectedError(
       "El canal rechazó el archivo",
-      typeof result.error.code === "number" ? result.error.code : null,
+      typeof error.code === "number" ? error.code : null,
     )
-  const id = whatsapp ? result?.messages?.[0]?.id : result?.message_id
+  const first = Array.isArray(result.messages) ? fields(result.messages[0]) : {}
+  const id = whatsapp ? first.id : result.message_id
   if (!sent.ok || typeof id !== "string" || !id)
     throw new Error("El canal no confirmó el envío del archivo")
   return { externalId: id }
