@@ -1228,7 +1228,7 @@ const BASE_TOPICS: readonly HelpTopic[] = [
       {
         id: "guarda-escribo-atencion",
         q: "¿Se guarda lo que escribo en la atención?",
-        a: "Sí, solo, mientras escribes: todo se escribe en la misma página, sin abrir nada, y arriba dice «Guardado» con la hora o «Guardando…». Si no se pudo guardar, el aviso dice por qué, con «Reintentar». Sin conexión, lo escrito se queda en la pantalla y se guarda al volver; mientras tanto no se puede firmar.",
+        a: "Sí, solo, mientras escribes: todo se escribe en la misma página, sin abrir nada, y arriba dice «Guardado» con la hora o «Guardando…». Si no se pudo guardar, el aviso dice por qué, con «Reintentar». Sin conexión, lo escrito se queda en la pantalla, se reintenta solo y se guarda al volver; mientras tanto no se puede firmar.",
         area: "clinica",
       },
       {

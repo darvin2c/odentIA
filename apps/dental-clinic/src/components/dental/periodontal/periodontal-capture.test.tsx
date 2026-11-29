@@ -5,13 +5,14 @@
  * «online» (QA del 28 nov), así que se reintenta solo; y mientras algo no esté guardado, cerrar o
  * recargar la pestaña avisa. Nada se guarda en el equipo.
  */
+import { ApiError } from "@odentia/clinic-app/lib/api"
 import { emptyPeriodontalTooth } from "@odentia/dental"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from "@tanstack/react-router"
 import { act } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
-import type { PeriodontalChart } from "../../../lib/dental/periodontal"
+import { type PeriodontalChart, toothSaveBody } from "../../../lib/dental/periodontal"
 import { PeriodontalCapture } from "./periodontal-capture"
 
 const save = vi.hoisted(() => vi.fn())
@@ -53,12 +54,8 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-it("lo que no salió se reintenta solo, sin el evento «online», y avisa al recargar mientras falte", async () => {
-  let internet = false
-  save.mockImplementation(async (_patient: string, _chart: string, toothNumber: number, body: object) => {
-    if (!internet) throw new TypeError("Failed to fetch")
-    return { data: { ...emptyPeriodontalTooth(toothNumber), ...body } }
-  })
+/** Monta el sondaje y devuelve el primer campo de la 17. */
+async function mountCapture(): Promise<Element> {
   const root = createRootRoute({ component: () => <PeriodontalCapture patientId="p1" chart={chart} open onClose={() => {}} /> })
   const router = createRouter({ routeTree: root, history: createMemoryHistory({ initialEntries: ["/"] }) })
   const host = document.body.appendChild(document.createElement("div"))
@@ -71,7 +68,16 @@ it("lo que no salió se reintenta solo, sin el evento «online», y avisa al rec
     ),
   )
   await wait(100)
-  const field = document.querySelector('[aria-label="Pieza 17, por fuera, distal, profundidad"]')!
+  return document.querySelector('[aria-label="Pieza 17, por fuera, distal, profundidad"]')!
+}
+
+it("lo que no salió se reintenta solo, sin el evento «online», y avisa al recargar mientras falte", async () => {
+  let internet = false
+  save.mockImplementation(async (_patient: string, _chart: string, toothNumber: number, body: object) => {
+    if (!internet) throw new TypeError("Failed to fetch")
+    return { data: { ...emptyPeriodontalTooth(toothNumber), ...body } }
+  })
+  const field = await mountCapture()
   expect(asksBeforeUnload()).toBe(false)
 
   await act(async () => void field.dispatchEvent(new KeyboardEvent("keydown", { key: "4", bubbles: true })))
@@ -95,4 +101,34 @@ it("lo que no salió se reintenta solo, sin el evento «online», y avisa al rec
   const sent = save.mock.calls.length
   await wait(15_000)
   expect(save.mock.calls.length).toBe(sent)
+})
+
+it("si se corta la respuesta y se sigue sondeando la misma pieza, no se toma por otra pestaña", async () => {
+  // El servidor de mentira guarda como el de verdad: solo acepta lo que parte de lo guardado o ya es eso.
+  let stored = JSON.stringify(toothSaveBody(emptyPeriodontalTooth(17)))
+  let loseResponse = true
+  save.mockImplementation(async (_patient: string, _chart: string, toothNumber: number, { base, ...sent }: { base: object }) => {
+    const next = JSON.stringify(sent)
+    if (stored !== JSON.stringify(base) && stored !== next) {
+      throw new ApiError(409, { code: "STALE_DRAFT", message: "otra pestaña la guardó" })
+    }
+    stored = next
+    if (loseResponse) {
+      loseResponse = false
+      throw new TypeError("Failed to fetch")
+    }
+    return { data: { ...emptyPeriodontalTooth(toothNumber), ...sent } }
+  })
+  const field = await mountCapture()
+  const press = (key: string) => act(async () => void field.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true })))
+
+  await press("4")
+  await wait(1000)
+  expect(says("Sin conexión: se guarda al volver")).toBe(true)
+  // La segunda cifra, antes del reintento: lo guardado ya no es la base que esta pantalla conoce.
+  await press("5")
+  await wait(12_000)
+  expect(says("otra pestaña")).toBe(false)
+  expect(says("Guardado")).toBe(true)
+  expect(JSON.parse(stored).probingDepth.filter((value: number | null) => value !== null).sort()).toEqual([4, 5])
 })

@@ -320,10 +320,12 @@ export async function dentalRecordSections(
   return [
     {
       title: "Odontograma vigente",
-      lines: [...lines, ...voided],
-      empty: "Sin hallazgos registrados.",
+      lines,
+      empty: voided.length ? "Sin hallazgos vigentes." : "Sin hallazgos registrados.",
       fhir: findings,
     },
+    // Aparte: lo anulado no es vigente (QA del 29 nov).
+    ...(voided.length ? [{ title: "Odontograma: anulado por corrección", lines: voided, empty: "", fhir: [] }] : []),
     ...(blocks.length
       ? [
           {
