@@ -2745,6 +2745,12 @@ export const patientCharge = pgTable(
      * sesión del tratamiento.
      */
     commissionSessions: smallint("commission_sessions"),
+    /**
+     * «Saldo anterior»: lo que la persona ya debía en el sistema que la clínica dejó (ADR 0104).
+     * Es desde cuándo lo debe y solo da la antigüedad: que el concepto exista lo dice `createdAt`.
+     * Nulo en todo lo que nació en odentIA.
+     */
+    priorSince: date("prior_since"),
     createdBy: text("created_by").references(() => user.id),
     ...timestamps,
     voidedAt: timestamp("voided_at", { withTimezone: true }),
@@ -2777,6 +2783,11 @@ export const patientCharge = pgTable(
       .on(table.organizationId, table.encounterProcedureId)
       .where(sql`"encounter_procedure_id" IS NOT NULL`),
     check("patient_charge_amount_check", sql`${table.amountCents} > 0`),
+    // Un saldo anterior no viene de un tratamiento, de una atención ni de una venta.
+    check(
+      "patient_charge_prior_check",
+      sql`${table.priorSince} IS NULL OR (${table.patientId} IS NOT NULL AND ${table.planItemId} IS NULL AND ${table.budgetItemId} IS NULL AND ${table.encounterProcedureId} IS NULL AND ${table.productId} IS NULL)`,
+    ),
     check(
       "patient_charge_tax_check",
       sql`(${table.taxCategory} IS NULL) = (${table.taxBps} IS NULL) AND (${table.taxCategory} IS NULL OR (${table.taxCategory} = 'S' AND ${table.taxBps} BETWEEN 1 AND 5000) OR (${table.taxCategory} IN ('E','O','Z') AND ${table.taxBps} = 0))`,
@@ -2835,6 +2846,12 @@ export const patientPayment = pgTable(
     paidAt: timestamp("paid_at", { withTimezone: true }).notNull(),
     reference: text("reference"),
     notes: text("notes"),
+    /**
+     * Lo que la persona ya tenía a favor en el sistema anterior (ADR 0104): se aplica y se
+     * devuelve como lo demás, pero no es dinero que entró aquí: sin ticket, sin caja y fuera
+     * de todo lo «cobrado». Es la fecha de ese sistema; nulo en un pago de verdad.
+     */
+    priorSince: date("prior_since"),
     createdBy: text("created_by").references(() => user.id),
     ...timestamps,
     voidedAt: timestamp("voided_at", { withTimezone: true }),
@@ -2842,6 +2859,10 @@ export const patientPayment = pgTable(
     voidReason: text("void_reason"),
   },
   (table) => [
+    check(
+      "patient_payment_prior_check",
+      sql`${table.priorSince} IS NULL OR (${table.patientId} IS NOT NULL AND ${table.ticketId} IS NULL AND ${table.paymentMethodId} IS NULL AND ${table.tenderCents} IS NULL AND ${table.taxCents} = 0)`,
+    ),
     index("patient_payment_org_patient_idx").on(table.organizationId, table.patientId),
     // Las cajas y los cobros de un ticket se leen al abrir cuenta, recibo y anulación.
     index("patient_payment_org_ticket_idx")

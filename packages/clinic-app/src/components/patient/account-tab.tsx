@@ -804,7 +804,9 @@ export function AccountTab({
       {data.historico.length > 0 ? (
         <Section title="Pagos anteriores">
           <p className="text-sm text-muted-foreground">
-            Se registraron antes de que existieran los tickets: solo se consultan.
+            {data.historico.every((row) => row.priorSince)
+              ? "Lo que tenía a favor en el sistema anterior: se usa o se devuelve como cualquier saldo a favor."
+              : "Se registraron sin ticket: solo se consultan."}
           </p>
           <ul className="mt-2 flex flex-col divide-y">
             {data.historico.map((row) => (
@@ -818,7 +820,11 @@ export function AccountTab({
                       : ""}
                   </p>
                   {/* Sin ticket no hay concepto guardado: no se inventa (ADR de pagos anteriores). */}
-                  <p className="text-sm text-muted-foreground">Sin concepto registrado: se cobró antes de los tickets.</p>
+                  <p className="text-sm text-muted-foreground">
+                    {row.priorSince
+                      ? "Del sistema anterior: no se cobró aquí ni pasó por la caja."
+                      : "Sin concepto registrado: se cobró antes de los tickets."}
+                  </p>
                 </div>
                 <span className="text-base font-semibold tabular-nums">
                   {money(row.amountCents, row.currency)}

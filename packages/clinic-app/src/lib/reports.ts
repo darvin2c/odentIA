@@ -692,6 +692,8 @@ export interface ReportFinance extends ReportHead {
     }
   }
   byTreatment: { rows: Array<{ name: string; cents: number }>; others: { count: number; cents: number } | null }
+  /** Lo usado y devuelto del saldo anterior (del sistema que la clínica dejó): no es cobrado. */
+  priorBalance?: Array<{ currency: string; usedCents: number; returnedCents: number }>
 }
 
 /**

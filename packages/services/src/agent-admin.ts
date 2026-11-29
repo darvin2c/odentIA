@@ -66,7 +66,7 @@ import { closeUnansweredOncePerDay } from "./opportunities.js"
 import { getPatientRegistrationConfig } from "./patient-registration.js"
 import { patientCreditSql } from "./payments.js"
 import { productHooks } from "./products.js"
-import { debtZoneSql } from "./report-debts.js"
+import { debtSinceSql, debtZoneSql } from "./report-debts.js"
 import { lapsedToInvite } from "./return-invites.js"
 import { currentSaasPeriod } from "./saas-actions.js"
 import { shouldSkipSaasOrg } from "./saas-billing.js"
@@ -556,7 +556,7 @@ async function overdueCollections(tx: Db, orgId: string, zone: OrgLocale, days: 
       group by app.charge_id
     ), debt as materialized (
       select p.id as patient_id, pp.display_name as name, c.currency,
-             sum(c.amount_cents - coalesce(a.applied, 0)) as due, min(c.created_at) as since
+             sum(c.amount_cents - coalesce(a.applied, 0)) as due, min(${debtSinceSql("c")}) as since
       from patient_charge c
       join patient p on p.id = c.patient_id and p.organization_id = c.organization_id join contact pp on pp.organization_id = p.organization_id and pp.id = p.person_id
       left join applied a on a.charge_id = c.id
@@ -565,8 +565,8 @@ async function overdueCollections(tx: Db, orgId: string, zone: OrgLocale, days: 
         and pp.record_locked_at is null
       group by p.id, pp.display_name, p.organization_id, c.currency
       -- Días de calendario en la zona de la clínica, como Finanzas › Deudas y Reportes.
-      having ((now() at time zone ${debtZoneSql(orgId)})::date - (min(c.created_at) at time zone ${debtZoneSql(orgId)})::date) > ${days}
-        ${fresh(scope, sql`(p.id::text || ':' || c.currency || ':' || to_char(min(c.created_at), 'YYYY-MM-DD'))`, sql`(((min(c.created_at) at time zone ${debtZoneSql(orgId)})::date + make_interval(days => ${days} + 1)) at time zone ${debtZoneSql(orgId)})`)}
+      having ((now() at time zone ${debtZoneSql(orgId)})::date - (min(${debtSinceSql("c")}) at time zone ${debtZoneSql(orgId)})::date) > ${days}
+        ${fresh(scope, sql`(p.id::text || ':' || c.currency || ':' || to_char(min(${debtSinceSql("c")}), 'YYYY-MM-DD'))`, sql`(((min(${debtSinceSql("c")}) at time zone ${debtZoneSql(orgId)})::date + make_interval(days => ${days} + 1)) at time zone ${debtZoneSql(orgId)})`)}
     ), owed as materialized (
       select d.*, ${credit} as credit from debt d
     )
@@ -593,7 +593,7 @@ async function overdueCollections(tx: Db, orgId: string, zone: OrgLocale, days: 
     })),
     title: `${people} ${plural(people, "persona debe", "personas deben")} desde hace más de ${days} días`,
     detail: total > rows.length ? `Se muestran las ${rows.length} más antiguas.` : "Ordenadas de la deuda más antigua a la más reciente.",
-    how: `Conceptos por cobrar sin anular cuyo saldo sigue pendiente, descontado lo que la persona tiene a favor, y que se anotaron hace más de ${days} días.`,
+    how: `Conceptos por cobrar sin anular cuyo saldo sigue pendiente, descontado lo que la persona tiene a favor, y que se deben hace más de ${days} días.`,
   }
 }
 
