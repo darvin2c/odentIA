@@ -547,8 +547,8 @@ const BASE_TOPICS: readonly HelpTopic[] = [
       {
         id: "cita-sistema-anterior",
         q: "¿Por qué en una cita «Salió de» dice «Tu sistema anterior»?",
-        a: "Es una cita que ya estaba agendada en el sistema que usabas antes: la trajo nuestro equipo al cargar tus datos, la víspera de empezar a agendar aquí, con el motivo que traía. Es una cita como cualquier otra: la mueves, la confirmas o la cancelas igual. Al cargarla no se le avisó nada a la persona, porque ya la tenía; le llegan los recordatorios de siempre si «Recordar la cita» está prendida y tiene por dónde llegarle.",
-        forms: ["salió de tu sistema anterior", "cita de mi sistema anterior", "citas que trajo la carga", "se cargaron mis citas", "de dónde salió esta cita", "citas del sistema que usaba antes"],
+        a: "Es una cita que ya estaba agendada en el sistema que usabas antes: la trajo nuestro equipo al cargar tus datos, el día antes de que empezaras a usar esta agenda, con el motivo que traía. Es una cita como cualquier otra: la mueves, la confirmas o la cancelas igual. Al cargarla no se le avisó nada a la persona, porque ya la tenía; le llegan los recordatorios de siempre si «Recordar la cita» está prendida y tiene por dónde llegarle.",
+        forms: ["salió de tu sistema anterior", "cita de mi sistema anterior", "citas que trajo la carga", "se cargaron mis citas", "de dónde salió esta cita", "citas del sistema que usaba antes", "cita traída", "citas traídas", "recordatorio de una cita traída", "recordatorio de las citas que se cargaron", "avisan al paciente de una cita traída"],
       },
       {
         id: "cita-sin-cerrar",
