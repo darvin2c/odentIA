@@ -7,6 +7,7 @@ import {
   customerConsent,
   type Db,
   MAX_PHOTO_BYTES,
+  messageAttachment,
   type PaymentKind,
   product,
   productVideo,
@@ -17,6 +18,7 @@ import {
   storeDeliveryMethod,
   storeEvent,
   storePaymentMethod,
+  whatsappSend,
 } from "@gestoria/db"
 import { and, asc, desc, eq, inArray, sql } from "drizzle-orm"
 import { z } from "zod"
@@ -26,6 +28,7 @@ import { saveMessagePhoto } from "../attachments.js"
 import { balancesIn, unpaidBalance } from "../balance.js"
 import { imageType } from "../catalog.js"
 import { agentStopIn } from "../contract.js"
+import { linkedChatsIn } from "../conversation-history.js"
 import { type Storage, storedBytes } from "../files.js"
 import { videoFile } from "../keys.js"
 import { APP_LINK_SECONDS, MediaOff, sofiMediaIn } from "../media.js"
@@ -438,6 +441,7 @@ async function viewIn(
   conversationId: string,
   role: StoreSeat,
   storage?: Storage | null,
+  includeHistory = false,
 ) {
   if (!z.uuid().safeParse(conversationId).success)
     throw new StoreError(404, "NOT_FOUND", "Esa conversación ya no está")
@@ -449,10 +453,50 @@ async function viewIn(
   if (conv.channel === "test" && !can(role, "settings"))
     throw new StoreError(403, "FORBIDDEN", "Tu rol en esta tienda no permite hacerlo")
   const seesCost = can(role, "reports.view")
+  const linked =
+    includeHistory && conv.channel !== "test"
+      ? await linkedChatsIn(tx, storeId, conversationId)
+      : [conversationId]
+  const sources =
+    linked.length > 1
+      ? await tx
+          .select({ id: conversation.id, channel: conversation.channel })
+          .from(conversation)
+          .where(and(eq(conversation.storeId, storeId), inArray(conversation.id, linked)))
+      : [conv]
+  const channelByChat = new Map(sources.map((row) => [row.id, row.channel]))
+  const receipts = await tx
+    .select({ id: whatsappSend.messageId, state: whatsappSend.state })
+    .from(whatsappSend)
+    .innerJoin(conversationMessage, eq(whatsappSend.messageId, conversationMessage.id))
+    .where(
+      and(eq(whatsappSend.storeId, storeId), inArray(conversationMessage.conversationId, linked)),
+    )
+  const receiptsById = new Map(receipts.map((row) => [row.id, row.state]))
+  const attachments = await tx
+    .select({
+      id: messageAttachment.messageId,
+      type: messageAttachment.contentType,
+      name: messageAttachment.filename,
+    })
+    .from(messageAttachment)
+    .innerJoin(conversationMessage, eq(conversationMessage.id, messageAttachment.messageId))
+    .where(
+      and(
+        eq(messageAttachment.storeId, storeId),
+        inArray(conversationMessage.conversationId, linked),
+      ),
+    )
+  const filesByMessage = new Map(attachments.map(({ id, ...file }) => [id, file]))
   const messages = await tx
     .select()
     .from(conversationMessage)
-    .where(eq(conversationMessage.conversationId, conversationId))
+    .where(
+      and(
+        eq(conversationMessage.storeId, storeId),
+        inArray(conversationMessage.conversationId, linked),
+      ),
+    )
     .orderBy(asc(conversationMessage.seq))
   const orders = await tx
     .select({
@@ -466,7 +510,7 @@ async function viewIn(
       test: saleOrder.test,
     })
     .from(saleOrder)
-    .where(and(eq(saleOrder.storeId, storeId), eq(saleOrder.conversationId, conversationId)))
+    .where(and(eq(saleOrder.storeId, storeId), inArray(saleOrder.conversationId, linked)))
     .orderBy(asc(saleOrder.number))
   const balances = await balancesIn(
     tx,
@@ -521,10 +565,14 @@ async function viewIn(
     messages: await Promise.all(
       messages.map(async (m) => ({
         id: m.id,
+        sourceChatId: m.conversationId,
+        channel: channelByChat.get(m.conversationId),
         author: m.author,
         text: m.text,
         createdAt: m.createdAt,
         delivery: m.delivery,
+        receipt: receiptsById.get(m.id) ?? null,
+        attachment: filesByMessage.get(m.id) ?? null,
         needsTemplate: m.needsTemplate,
         followUp: m.followUp,
         byArgos: agentName(m.actorUserId) === "Argos",
@@ -561,9 +609,10 @@ export async function conversationView(
   storeId: string,
   conversationId: string,
   storage?: Storage | null,
+  includeHistory = false,
 ) {
   return inStore(appDb, person, storeId, "sales.handle", (tx, role) =>
-    viewIn(tx, storeId, conversationId, role, storage),
+    viewIn(tx, storeId, conversationId, role, storage, includeHistory),
   )
 }
 

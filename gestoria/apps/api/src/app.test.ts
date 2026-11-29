@@ -181,6 +181,8 @@ describe("entrar con la cuenta", () => {
         },
       })
     expect((await preflight(WEB)).headers.get("access-control-allow-origin")).toBe(WEB)
+    // La app guarda con todos los métodos que usa: sin PUT, «Guardar reglas» no salía del navegador.
+    expect((await preflight(WEB)).headers.get("access-control-allow-methods")).toContain("PUT")
     expect(
       (await preflight("https://app.odentia.test")).headers.get("access-control-allow-origin"),
     ).toBeNull()

@@ -1,0 +1,262 @@
+import {
+  accountCopy,
+  conversation,
+  conversationCustomerLink,
+  conversationMessage,
+  customer,
+  type Db,
+  messageAttachment,
+  saleOrder,
+  storeEvent,
+} from "@gestoria/db"
+import { and, desc, eq, inArray, isNull, ne, sql } from "drizzle-orm"
+import { z } from "zod"
+import type { Person } from "./account.js"
+import { linkedChatsIn } from "./conversation-history.js"
+import { conversationRecordsIn } from "./customers.js"
+import { inStore, StoreError } from "./stores.js"
+
+const canReply = sql<boolean>`coalesce(public.inbox_destination(${conversation.channel},${conversation.channelAccountId}),false) and ${conversation.externalThreadId} is not null`
+export async function inbox(db: Db, person: Person, storeId: string) {
+  return inStore(db, person, storeId, "sales.handle", async (tx) => {
+    const links = tx
+      .select({
+        chatId: saleOrder.conversationId,
+        roots: sql<number>`count(distinct coalesce(${customer.mergedInto},${customer.id}))`.as(
+          "root_count",
+        ),
+        customerId: sql<string>`min(coalesce(${customer.mergedInto},${customer.id})::text)`.as(
+          "root_id",
+        ),
+      })
+      .from(saleOrder)
+      .innerJoin(customer, eq(customer.id, saleOrder.customerId))
+      .where(and(eq(saleOrder.storeId, storeId), eq(saleOrder.test, false)))
+      .groupBy(saleOrder.conversationId)
+      .as("linked_customer")
+    const chats = await tx
+      .select({
+        id: conversation.id,
+        customerId: sql<
+          string | null
+        >`case when ${links.roots}>1 then null when ${links.customerId} is not null and coalesce(${customer.mergedInto},${customer.id}) is not null and ${links.customerId}<>coalesce(${customer.mergedInto},${customer.id})::text then null else coalesce(${links.customerId},coalesce(${customer.mergedInto},${customer.id})::text) end`,
+        explicitlyLinked: sql<boolean>`${conversationCustomerLink.conversationId} is not null`,
+        channel: conversation.channel,
+        lastCustomerAt: conversation.lastCustomerAt,
+        canReply,
+        name: conversation.customerName,
+        handler: conversation.handler,
+        assignedTo: accountCopy.name,
+        assignedToMe: sql<boolean>`coalesce(${conversation.assignedUserId}=${person.userId},false)`,
+        preview: sql<
+          string | null
+        >`(select left(m.text,120) from conversation_message m where m.store_id=${storeId} and m.conversation_id=${conversation.id} order by m.seq desc limit 1)`,
+        reason: conversation.waitingReason,
+        closedAt: conversation.closedAt,
+        updatedAt: conversation.updatedAt,
+      })
+      .from(conversation)
+      .leftJoin(links, eq(links.chatId, conversation.id))
+      .leftJoin(
+        conversationCustomerLink,
+        eq(conversationCustomerLink.conversationId, conversation.id),
+      )
+      .leftJoin(accountCopy, eq(accountCopy.userId, conversation.assignedUserId))
+      .leftJoin(customer, eq(customer.id, conversationCustomerLink.customerId))
+      .where(and(eq(conversation.storeId, storeId), ne(conversation.channel, "test")))
+      .orderBy(desc(conversation.updatedAt), desc(conversation.id))
+    const [status] = await tx.execute<{ connected: boolean }>(
+      sql`select public.inbox_has_connection() as connected`,
+    )
+    return { chats, connected: status?.connected === true }
+  })
+}
+
+export const inboxAction = z.discriminatedUnion("action", [
+  z.object({ action: z.literal("link_customer"), customerId: z.uuid() }),
+  z.object({ action: z.literal("unlink_customer") }),
+  z.object({ action: z.literal("take") }),
+  z.object({ action: z.literal("close") }),
+  z.object({ action: z.literal("return") }),
+  z.object({
+    action: z.literal("reply"),
+    id: z.uuid(),
+    text: z.string().trim().min(1).max(4000),
+    template: z
+      .object({ name: z.string().regex(/^[a-z0-9_]{1,512}$/), language: z.string().max(16) })
+      .optional(),
+  }),
+])
+
+export async function attend(
+  db: Db,
+  person: Person,
+  storeId: string,
+  chatId: string,
+  action: z.infer<typeof inboxAction>,
+  file?: Pick<typeof messageAttachment.$inferInsert, "filename" | "objectKey" | "contentType"> & {
+    hash: string
+  },
+) {
+  return inStore(db, person, storeId, "sales.handle", async (tx) => {
+    if (!z.uuid().safeParse(chatId).success)
+      throw new StoreError(404, "NOT_FOUND", "Ese chat ya no está")
+    const where = and(
+      eq(conversation.storeId, storeId),
+      eq(conversation.id, chatId),
+      ne(conversation.channel, "test"),
+    )
+    const [found] = await tx
+      .select({ id: conversation.id, canReply, closedAt: conversation.closedAt })
+      .from(conversation)
+      .where(where)
+    if (!found) throw new StoreError(404, "NOT_FOUND", "Ese chat ya no está")
+    if (action.action === "unlink_customer") {
+      const linked = await linkedChatsIn(tx, storeId, chatId)
+      for (const id of linked)
+        await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`sofi:${id}`}))`)
+      const [removed] = await tx
+        .delete(conversationCustomerLink)
+        .where(
+          and(
+            eq(conversationCustomerLink.storeId, storeId),
+            eq(conversationCustomerLink.conversationId, chatId),
+          ),
+        )
+        .returning()
+      if (removed) {
+        await tx
+          .update(conversation)
+          .set({ humanTookOverAt: new Date() })
+          .where(and(eq(conversation.storeId, storeId), inArray(conversation.id, linked)))
+        await tx.insert(storeEvent).values({
+          storeId,
+          actorUserId: person.userId,
+          action: "conversation.customer_unlinked",
+          subject: chatId,
+          detail: { customerId: removed.customerId },
+        })
+      }
+      return { ok: true }
+    }
+    if (action.action === "link_customer") {
+      await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${"sofi:" + chatId}))`)
+      const [known] = await tx
+        .select({ id: customer.id, root: customer.mergedInto })
+        .from(customer)
+        .where(and(eq(customer.storeId, storeId), eq(customer.id, action.customerId)))
+      if (!known) throw new StoreError(404, "NOT_FOUND", "No encontramos esa clienta en la tienda")
+      const records = await conversationRecordsIn(tx, storeId, chatId)
+      if (records && (records.mixed || records.root !== (known.root ?? known.id)))
+        throw new StoreError(
+          409,
+          "IDENTITY_CONFLICT",
+          "Este chat tiene pedidos o una identificación de otra persona",
+        )
+      const [created] = await tx
+        .insert(conversationCustomerLink)
+        .values({
+          storeId,
+          conversationId: chatId,
+          customerId: known.id,
+          verifiedBy: person.userId,
+        })
+        .onConflictDoNothing()
+        .returning({ id: conversationCustomerLink.customerId })
+      if (created)
+        await tx.insert(storeEvent).values({
+          storeId,
+          actorUserId: person.userId,
+          action: "conversation.customer_linked",
+          subject: chatId,
+          detail: { customerId: created.id },
+        })
+      return { ok: true }
+    }
+    if (action.action === "reply" && (!found.canReply || found.closedAt))
+      throw new StoreError(
+        409,
+        "NO_DESTINATION",
+        "Este chat conserva el historial. Responde en el chat de la cuenta verificada.",
+      )
+    // El mismo candado que answer: una respuesta en curso termina antes del relevo.
+    const linked = await linkedChatsIn(tx, storeId, chatId)
+    for (const id of linked)
+      await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${"sofi:" + id}))`)
+    if (action.action === "reply") {
+      const [saved] = await tx
+        .insert(conversationMessage)
+        .values({
+          id: action.id,
+          storeId,
+          conversationId: chatId,
+          author: "person",
+          actorUserId: person.userId,
+          text: action.text,
+          detail: action.template
+            ? { templateName: action.template.name, templateLanguage: action.template.language }
+            : file
+              ? { fileHash: file.hash }
+              : {},
+          delivery: "unsent",
+        })
+        .onConflictDoNothing()
+        .returning({ id: conversationMessage.id })
+      if (!saved) {
+        const [existing] = await tx
+          .select({ id: conversationMessage.id })
+          .from(conversationMessage)
+          .where(
+            and(
+              eq(conversationMessage.storeId, storeId),
+              eq(conversationMessage.conversationId, chatId),
+              eq(conversationMessage.id, action.id),
+              eq(conversationMessage.actorUserId, person.userId),
+              eq(conversationMessage.text, action.text),
+              sql`(${conversationMessage.detail}->>'fileHash') is not distinct from ${file?.hash ?? null}::text`,
+            ),
+          )
+        if (!existing) throw new StoreError(409, "CONFLICT", "No se pudo guardar esta respuesta")
+        return { ok: true, duplicate: true }
+      }
+      if (file)
+        await tx.insert(messageAttachment).values({
+          storeId,
+          messageId: saved.id,
+          filename: file.filename,
+          objectKey: file.objectKey,
+          contentType: file.contentType,
+        })
+    }
+    const human = action.action === "reply" || action.action === "take"
+    if (linked.length > 1 && action.action !== "close") {
+      await tx
+        .update(conversation)
+        .set({
+          handler: human ? "person" : "sofi",
+          assignedUserId: human ? person.userId : null,
+          ...(human ? { humanTookOverAt: new Date() } : {}),
+          waitingReason: null,
+        })
+        .where(
+          and(
+            eq(conversation.storeId, storeId),
+            inArray(conversation.id, linked),
+            isNull(conversation.closedAt),
+          ),
+        )
+    }
+    await tx
+      .update(conversation)
+      .set({
+        handler: action.action === "return" ? "sofi" : "person",
+        assignedUserId: human ? person.userId : null,
+        ...(action.action !== "return" ? { humanTookOverAt: new Date() } : {}),
+        waitingReason: null,
+        closedAt: action.action === "close" ? new Date() : null,
+        updatedAt: new Date(),
+      })
+      .where(where)
+    return { ok: true }
+  })
+}

@@ -17,6 +17,7 @@ import { and, asc, desc, eq, gt, inArray, sql } from "drizzle-orm"
 import { SOFI_ACTOR, withAgent } from "../agent.js"
 import { balancesIn } from "../balance.js"
 import { type AgentStop, agentStopIn, countConversation } from "../contract.js"
+import { linkedChatsIn } from "../conversation-history.js"
 import { conversationCustomerOrdersIn } from "../customers.js"
 import { deliveryPriceOf } from "../delivery.js"
 import type { Storage } from "../files.js"
@@ -124,6 +125,7 @@ CÓMO TRABAJAS
 - Pides lo que falta de a poco: variante y cantidad, cómo lo recibe (forma de entrega y zona) y su nombre. Con reparto, la dirección. Por agencia (provincia), nunca la dirección de calle: la ciudad, la agencia de destino y el nombre y DNI de quien recoge.
 - El precio del envío de su compra es el de quote (o el de view_shipping con sus lines), no el de lista: nunca dices un precio y después «gratis» para el mismo envío. Si te llega free_shipping_hint, díselo una vez, con ese monto.
 - Por agencia: nombras las agencias de la tienda, lo que cuesta llevarlo a la agencia y quién paga el flete, tal como lo dicen tus herramientas. Si el flete se paga al recoger, lo dices claro y no das un monto de flete: no lo sabes.
+- Los distritos son los de la ciudad de la tienda: si nombra uno que también existe en otra ciudad («Miraflores»), es el de aquí; si view_shipping dice que es de otra ciudad, le preguntas si recibe aquí o se lo ofreces por agencia. Si manda su ubicación o un link de Google Maps, pásalo en view_shipping (location): da el distrito exacto. Donde no hay reparto («No entrego ahí»), ofreces lo que view_shipping trae en pickup y by_agency; si no trae nada, lo pasas a una persona.
 
 LA FICHA DE CADA PRODUCTO (search_products te la da: details, status, answered_questions, colors, video y can_offer)
 - Lo que dices de un producto sale de su ficha. Si la clienta pregunta algo que la ficha no dice (está en sheet_missing, o no está en details ni en answered_questions), no lo afirmas ni lo supones: usa record_question y dile «No lo tengo confirmado. Le pregunto a la tienda y te escribo». Sigues vendiendo con lo que sí sabes. Nunca prometes una hora para la respuesta.
@@ -208,6 +210,7 @@ export interface SofiDeps {
    * lo dejarían sin conexiones.
    */
   lockDb: Db
+  chatLocks?: Db
   /** Null: no hay modelo configurado y Sofi no responde. */
   model: ChatModel | null
   /**
@@ -343,6 +346,24 @@ async function load(
       .from(conversation)
       .where(and(eq(conversation.id, conversationId), eq(conversation.storeId, storeId)))
     if (!conv) return null
+    if (conv.channel !== "test" && conv.handler === "sofi") {
+      const linked = await linkedChatsIn(tx, storeId, conv.id)
+      if (linked.length > 1) {
+        const [assigned] = await tx
+          .select({ id: conversation.id })
+          .from(conversation)
+          .where(
+            and(
+              eq(conversation.storeId, storeId),
+              inArray(conversation.id, linked),
+              eq(conversation.handler, "person"),
+              sql`${conversation.closedAt} is null`,
+            ),
+          )
+          .limit(1)
+        if (assigned) conv.handler = "person"
+      }
+    }
     const [shop] = await tx
       .select({
         name: store.name,
@@ -454,7 +475,9 @@ async function load(
         d.cost === "negotiated"
           ? "se acuerda en el chat (pregunta a una persona si no lo sabes)"
           : zoned
-            ? `por zona (el distrito dice la zona: usa view_shipping): ${d.zones.map((z) => `${z.name} ${say(z.priceCents)}`).join("; ")}`
+            ? d.zones.some((z) => z.maxKm != null)
+              ? `por distancia desde la tienda (pide su ubicación y usa view_shipping con location): ${d.zones.map((z) => `${z.name} hasta ${z.maxKm} km ${say(z.priceCents)}`).join("; ")}`
+              : `por zona (el distrito dice la zona: usa view_shipping): ${d.zones.map((z) => `${z.name} ${say(z.priceCents)}`).join("; ")}`
             : price.ok && price.listCents > 0
               ? say(price.listCents)
               : "free"
@@ -677,35 +700,39 @@ export async function answer(
   /** Lo que la tienda le pide decir, sin que la clienta haya escrito (que pagó, una respuesta). */
   notice?: StoreNotice,
 ): Promise<AnswerResult> {
-  const result = await withSessionLock(deps.lockDb, `sofi:${conversationId}`, async () => {
-    let last: AnswerResult = { status: "nothing" }
-    // Lo último del cliente que ya se respondió. Si escribió mientras Sofi respondía, su mensaje
-    // quedó antes de esa respuesta: se responde otra vez (como mucho una), con lo nuevo al final.
-    let answered = -1
-    if (notice) {
-      const loaded = await load(deps.appDb, storeId, conversationId, deps.now?.() ?? new Date())
-      if (!loaded) return { status: "nothing" } as const
-      // Lo que la clienta escribió antes del aviso ya lo vio Sofi al responderlo.
-      answered = Math.max(
-        -1,
-        ...loaded.history.filter((m) => m.author === "customer").map((m) => m.seq),
-      )
-      last = await turn(deps, storeId, loaded, notice)
-      if (last.status !== "replied" || last.handoff) return last
-    }
-    for (let round = notice ? 1 : 0; round < 2; round++) {
-      const loaded = await load(deps.appDb, storeId, conversationId, deps.now?.() ?? new Date())
-      if (!loaded) return { status: "nothing" } as const
-      const fresh = loaded.history.filter((m) => m.author === "customer" && m.seq > answered)
-      if (fresh.length === 0) return last
-      if (round === 0 && loaded.history.at(-1)?.author !== "customer") return last
-      loaded.history = [...loaded.history.filter((m) => !fresh.includes(m)), ...fresh]
-      answered = Math.max(...fresh.map((m) => m.seq))
-      last = await turn(deps, storeId, loaded)
-      if (last.status !== "replied" || last.handoff) return last
-    }
-    return last
-  })
+  const result = await withSessionLock(
+    deps.chatLocks ?? deps.lockDb,
+    `sofi:${conversationId}`,
+    async () => {
+      let last: AnswerResult = { status: "nothing" }
+      // Lo último del cliente que ya se respondió. Si escribió mientras Sofi respondía, su mensaje
+      // quedó antes de esa respuesta: se responde otra vez (como mucho una), con lo nuevo al final.
+      let answered = -1
+      if (notice) {
+        const loaded = await load(deps.appDb, storeId, conversationId, deps.now?.() ?? new Date())
+        if (!loaded) return { status: "nothing" } as const
+        // Lo que la clienta escribió antes del aviso ya lo vio Sofi al responderlo.
+        answered = Math.max(
+          -1,
+          ...loaded.history.filter((m) => m.author === "customer").map((m) => m.seq),
+        )
+        last = await turn(deps, storeId, loaded, notice)
+        if (last.status !== "replied" || last.handoff) return last
+      }
+      for (let round = notice ? 1 : 0; round < 2; round++) {
+        const loaded = await load(deps.appDb, storeId, conversationId, deps.now?.() ?? new Date())
+        if (!loaded) return { status: "nothing" } as const
+        const fresh = loaded.history.filter((m) => m.author === "customer" && m.seq > answered)
+        if (fresh.length === 0) return last
+        if (round === 0 && loaded.history.at(-1)?.author !== "customer") return last
+        loaded.history = [...loaded.history.filter((m) => !fresh.includes(m)), ...fresh]
+        answered = Math.max(...fresh.map((m) => m.seq))
+        last = await turn(deps, storeId, loaded)
+        if (last.status !== "replied" || last.handoff) return last
+      }
+      return last
+    },
+  )
   return result ?? { status: "busy" }
 }
 

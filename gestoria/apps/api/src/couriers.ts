@@ -58,6 +58,29 @@ export const slotsInput = z.object({
         ),
       { message: "Esa franja ya está" },
     ),
+  /**
+   * En qué zonas del reparto vale cada franja («Franjas de entrega» de Entregas): las franjas de
+   * cada zona, por su nombre, como «600-780». Va en el mismo guardado: nada queda a medias.
+   */
+  zones: z
+    .object({
+      methodId: z.uuid(),
+      byZone: z.record(
+        z.string().max(60),
+        z.array(z.string().regex(/^\d{1,4}-\d{1,4}$/)).max(MAX_DELIVERY_SLOTS),
+      ),
+      /**
+       * Las franjas como se vieron al abrir el cajón (las de la tienda y las de cada zona, como
+       * «600-780»): si ya cambiaron en otra pestaña, no se pisan.
+       */
+      seen: z
+        .object({
+          slots: z.array(z.string()).max(MAX_DELIVERY_SLOTS),
+          byZone: z.record(z.string().max(60), z.array(z.string()).max(MAX_DELIVERY_SLOTS)),
+        })
+        .optional(),
+    })
+    .optional(),
 })
 
 const slotKey = (slot: DeliverySlot) => `${slot.start}-${slot.end}`
@@ -104,25 +127,63 @@ export async function setDeliverySlots(
   input: z.infer<typeof slotsInput>,
 ) {
   return inStore(appDb, person, storeId, "settings", async (tx) => {
+    if (input.zones?.seen) {
+      const [now] = await tx
+        .select({ slots: store.deliverySlots })
+        .from(store)
+        .where(eq(store.id, storeId))
+        .for("update")
+      const [method] = await tx
+        .select({ zones: storeDeliveryMethod.zones })
+        .from(storeDeliveryMethod)
+        .where(
+          and(
+            eq(storeDeliveryMethod.id, input.zones.methodId),
+            eq(storeDeliveryMethod.storeId, storeId),
+          ),
+        )
+      const key = (list: string[]) => [...list].sort().join("|")
+      const seen = input.zones.seen
+      const changed =
+        key((now?.slots ?? []).map(slotKey)) !== key(seen.slots) ||
+        (method?.zones ?? []).some(
+          (zone) => key((zone.slots ?? []).map(slotKey)) !== key(seen.byZone[zone.name] ?? []),
+        )
+      if (changed)
+        throw new StoreError(
+          409,
+          "STALE",
+          "Las franjas cambiaron en otra pestaña o las cambió otra persona. Recarga para ver lo último y vuelve a hacer tu cambio: el tuyo no se guardó.",
+        )
+    }
     await tx.update(store).set({ deliverySlots: input.slots }).where(eq(store.id, storeId))
-    // Una franja que se quita sale también de las zonas que la tenían (Entregas).
-    const kept = new Set(input.slots.map(slotKey))
+    // Una franja que se quita sale también de las zonas que la tenían (Entregas); las que se
+    // eligieron para cada zona, si vienen, quedan en ella.
+    const kept = new Map(input.slots.map((slot) => [slotKey(slot), slot]))
     const methods = await tx
       .select({ id: storeDeliveryMethod.id, zones: storeDeliveryMethod.zones })
       .from(storeDeliveryMethod)
       .where(eq(storeDeliveryMethod.storeId, storeId))
-    for (const method of methods)
-      if (method.zones.some((zone) => (zone.slots ?? []).some((s) => !kept.has(slotKey(s)))))
+      .for("update")
+    for (const method of methods) {
+      const chosen = input.zones?.methodId === method.id ? input.zones.byZone : null
+      const zones = method.zones.map((zone) => {
+        const pick = chosen?.[zone.name]
+        const slots = pick
+          ? sortSlots(pick.flatMap((key) => (kept.has(key) ? [kept.get(key)!] : [])))
+          : (zone.slots ?? []).filter((s) => kept.has(slotKey(s)))
+        return { ...zone, slots }
+      })
+      const same = zones.every(
+        (zone, i) =>
+          zone.slots.map(slotKey).join() === (method.zones[i]?.slots ?? []).map(slotKey).join(),
+      )
+      if (!same)
         await tx
           .update(storeDeliveryMethod)
-          .set({
-            zones: method.zones.map((zone) => ({
-              ...zone,
-              slots: (zone.slots ?? []).filter((s) => kept.has(slotKey(s))),
-            })),
-            updatedAt: new Date(),
-          })
+          .set({ zones, updatedAt: new Date() })
           .where(eq(storeDeliveryMethod.id, method.id))
+    }
     await tx.insert(storeEvent).values({
       storeId,
       actorUserId: person.userId,

@@ -403,6 +403,53 @@ describe("Sofi vende con las reglas de la tienda", () => {
     expect((await call("rosa", "GET", `${base}/sofi`)).json.modelReady).toBe(true)
   })
 
+  it("recupera tres fragmentos antiguos solo al consultar y deja fuera los otros chats", async () => {
+    const id = await newTest()
+    const other = await newTest()
+    const texts = [
+      ...Array(4).fill("Recuerdo bordado artesanal color lavanda."),
+      ...Array(32).fill("Gracias por atenderme."),
+    ]
+    await db.ownerDb
+      .insert(conversationMessage)
+      .values([
+        ...texts.map((text) => ({
+          storeId,
+          conversationId: id,
+          author: "customer" as const,
+          actorUserId: people.rosa.id,
+          text,
+        })),
+        {
+          storeId,
+          conversationId: other,
+          author: "customer",
+          actorUserId: people.rosa.id,
+          text: "Recuerdo bordado privado de otra persona.",
+        },
+      ])
+    const sent = await write(
+      id,
+      "¿Qué habíamos hablado hace tiempo?",
+      use("search_history", (r) => {
+        expect(JSON.stringify(r.messages)).not.toContain("color lavanda")
+        return { query: "bordado" }
+      }),
+      (r) => {
+        const { quotes } = lastTool(r)
+        expect(quotes).toHaveLength(3)
+        expect(
+          quotes.every(
+            (quote: { excerpt: string }) =>
+              quote.excerpt.includes("lavanda") && quote.excerpt.length <= 200,
+          ),
+        ).toBe(true)
+        return { content: "Hablamos del bordado color lavanda." }
+      },
+    )
+    expect(sent.result.status).toBe("replied")
+  })
+
   it("da el precio con lo que devuelve el catálogo, y la respuesta lleva lo que hizo", async () => {
     const id = await newTest()
     const sent = await write(

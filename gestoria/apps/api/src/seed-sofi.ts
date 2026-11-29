@@ -75,7 +75,7 @@ export async function seedDemoSofi(
 
   /** Una conversación de un canal, con sus mensajes de hace `hoursAgo` horas en adelante. */
   const talk = async (
-    channel: "whatsapp" | "instagram",
+    channel: "whatsapp" | "instagram" | "messenger",
     customerName: string,
     hoursAgo: number,
     lines: [MessageAuthor, string][],
@@ -87,6 +87,7 @@ export async function seedDemoSofi(
       .values({
         storeId,
         channel,
+        channelAccountId: "demo-" + channel,
         customerName,
         createdBy: "canal",
         createdAt: new Date(start),
@@ -126,7 +127,7 @@ export async function seedDemoSofi(
       orderInput.parse({
         channel: "whatsapp",
         deliveryMethodId: reparto,
-        zone: "Centro y Lima Moderna",
+        zone: "Cerca",
         paymentMethodId: yape,
         ...input,
       }),
@@ -274,6 +275,16 @@ export async function seedDemoSofi(
   })
 
   // Luis: un reclamo. Sofi no promete devoluciones: la pasó a una persona.
+  await talk(
+    "messenger",
+    "Mariela Rojas",
+    30,
+    [
+      ["customer", "Ya recibí el paquete, gracias."],
+      ["person", "Gracias por avisarnos, Mariela."],
+    ],
+    { handler: "person", closedAt: new Date(Date.now() - 29 * HOUR) },
+  )
   await talk(
     "whatsapp",
     "Luis Paredes",

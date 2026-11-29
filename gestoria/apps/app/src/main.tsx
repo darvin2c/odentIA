@@ -25,10 +25,11 @@ import { BulkLoadPage } from "./bulk-load"
 import { CashPage } from "./cash"
 import { CatalogPage } from "./catalog"
 import { CustomerPage, CustomersIndex, CustomersLayout } from "./customers"
-import { DeliveriesPage } from "./delivery-settings"
+import { DeliveriesPage } from "./delivery-settings/page"
 import { DispatchPage } from "./dispatch"
 import { HomePage } from "./home"
 import { IntegrationsPage } from "./integrations"
+import { InboxPage } from "./inbox"
 import { authFetch, hasSession, safeNext } from "./lib/account"
 import { ApiError, SignedOut } from "./lib/api"
 import { argosTabOf } from "./lib/argos"
@@ -166,6 +167,7 @@ const customersRoute = createRoute({
 const storeChildren = [
   // Inicio (tableros 5 y 16): lo que le toca a cada rol y los primeros pasos de una tienda nueva.
   createRoute({ getParentRoute: () => storeRoute, path: "/", component: HomePage }),
+  createRoute({ getParentRoute: () => storeRoute, path: "/inbox", component: InboxPage }),
   createRoute({
     getParentRoute: () => storeRoute,
     path: "/orders",
