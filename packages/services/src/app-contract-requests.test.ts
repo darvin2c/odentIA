@@ -184,7 +184,7 @@ describe("el envío", () => {
       [requestId, true],
       [requestId, true],
     ])
-    expect(app.calls[0]!.url).toBe("https://servidor.gestoria.test/acuerdo/pedidos")
+    expect(app.calls[0]!.url).toBe("https://servidor.gestoria.test/api/contract/requests")
     const [row] = await listAppContractRequests(ownerDb, id, ACTOR.userId)
     expect(row).toMatchObject({
       type: "soporte.entrar",

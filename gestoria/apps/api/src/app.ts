@@ -656,7 +656,7 @@ export function createApp(deps: AppDeps) {
 
   // Lo que pide la administración (ADR 0214): firmado con el secreto del acuerdo, de servidor a
   // servidor. Sin el secreto no existe.
-  app.post(APP_CONTRACT_PATHS.requests, async (c) => {
+  app.on("POST", [APP_CONTRACT_PATHS.requests, "/acuerdo/pedidos"], async (c) => {
     const body = await c.req.text()
     const result = await receiveAdminRequest(deps.ownerDb, contract, {
       headers: c.req.raw.headers,
