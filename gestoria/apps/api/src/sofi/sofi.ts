@@ -26,6 +26,7 @@ import type { LinkDeps } from "../orders.js"
 import { chargesOrders, linkStateIn } from "../payment-gateway.js"
 import { NEGOTIATED_PRICE_MS } from "../pricing.js"
 import { COLLECTION_RANK } from "../settings.js"
+import { holdUntil } from "../stock-holds.js"
 import { creditForOrderIn } from "../store-credit.js"
 import { contactLinks, type StoreContact } from "../store-rules.js"
 import { momentWords, storeClockIn } from "../time.js"
@@ -287,6 +288,8 @@ interface Loaded {
   /** Qué día es en la tienda, con su hora. */
   today: string
   timeZone: string
+  /** Las horas que separa la tienda un pedido por pagar: lo que ofrezca no promete más. */
+  holdHours: number
   /** La oferta que Sofi ya hizo en esta conversación desde su última compra. */
   offer: SofiOffer | null
   /** Cuándo compró por última vez: lo de antes (su precio, su duda) ya no abre otra oferta. */
@@ -391,6 +394,7 @@ async function load(
         socialInstagram: store.socialInstagram,
         socialTiktok: store.socialTiktok,
         socialFacebook: store.socialFacebook,
+        holdHours: store.holdHours,
       })
       .from(store)
       .where(eq(store.id, storeId))
@@ -536,7 +540,7 @@ async function load(
           balance && balance.dueCents > 0 && balance.dueCents < o.totalCents
             ? ` · falta pagar ${say(balance.dueCents)}`
             : ""
-        // Lo separado (24 horas desde que se armó) y el link vigente, por si lo pide otra vez.
+        // Lo separado (hasta su hora) y el link vigente, por si lo pide otra vez.
         const held =
           o.state === "to_pay" && o.heldUntil && o.heldUntil > now
             ? ` · separado para ella hasta ${momentWords(timeZone, o.heldUntil, now)}`
@@ -640,6 +644,7 @@ async function load(
       ),
       today,
       timeZone,
+      holdHours: shop!.holdHours,
       offer: offerOf(offered.map((m) => m.detail)),
       brief,
       boughtAt: lastBought,
@@ -886,9 +891,12 @@ async function turn(
     }
   }
   const now = deps.now?.() ?? new Date()
-  // Lo que ofrezca ahora vale hasta el plazo de su oferta anterior, o 24 horas desde ahora.
-  // Con un encargo, nunca pasa de su plazo.
-  const usual = loaded.offer?.expiresAt ?? new Date(now.getTime() + NEGOTIATED_PRICE_MS)
+  // Lo que ofrezca ahora vale hasta el plazo de su oferta anterior o, desde ahora, lo que dura el
+  // precio negociado sin pasar de lo que la tienda separa: así no promete una hora en la que el
+  // pedido ya se anuló. Con un encargo, nunca pasa de su plazo.
+  const usual =
+    loaded.offer?.expiresAt ??
+    holdUntil(now, loaded.holdHours, new Date(now.getTime() + NEGOTIATED_PRICE_MS))
   const offerDeadline =
     loaded.brief && loaded.brief.deadlineAt < usual ? loaded.brief.deadlineAt : usual
   const trace = newTrace()

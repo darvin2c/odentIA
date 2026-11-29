@@ -417,6 +417,34 @@ describe("la moneda", () => {
   })
 })
 
+describe("las horas de separado", () => {
+  const heldHours = (order: Json) =>
+    Math.round((new Date(order.heldUntil).getTime() - Date.now()) / 3_600_000)
+  const bySofi = () =>
+    withAgent(db.appDb, SOFI_ACTOR, storeId, (tx) =>
+      createOrderIn(tx, storeId, SOFI_ACTOR, orderInput.parse(order())),
+    )
+
+  it("vienen 24; se eligen de 1 a 72, sin decimales", async () => {
+    expect((await profile()).holdHours).toBe(24)
+    for (const holdHours of [0, 73, 1.5, "48", null])
+      expect((await save({ holdHours })).json.error.fields).toHaveProperty("holdHours")
+    expect((await profile()).holdHours).toBe(24)
+  })
+
+  it("el pedido del equipo y el de Sofi separan las de su tienda; los de antes no cambian", async () => {
+    const before = await note()
+    expect(heldHours(before)).toBe(24)
+    expect((await save({ holdHours: 48 })).status).toBe(200)
+    expect(heldHours(await note())).toBe(48)
+    expect(heldHours(await bySofi())).toBe(48)
+    expect((await detail(before.id)).heldUntil).toBe(before.heldUntil)
+    expect((await save({ holdHours: 2 })).status).toBe(200)
+    expect(heldHours(await bySofi())).toBe(2)
+    expect((await save({ holdHours: 24 })).status).toBe(200)
+  })
+})
+
 describe("guardar solo lo que cambió", () => {
   it("un PATCH con un solo dato no toca el nombre, el país ni la hora", async () => {
     const before = await profile()

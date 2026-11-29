@@ -146,7 +146,7 @@ import { openSecret } from "./secrets.js"
 import { campaignTitleIn } from "./sofi/assignment.js"
 import { orderCampaignIn } from "./sofi/campaigns-money.js"
 import { cancelSale, heldBy, recordReturn, recordSale } from "./stock.js"
-import { availableOf, HOLD_MS, heldIn, holdUntil } from "./stock-holds.js"
+import { availableOf, HOLD_MS, heldIn, holdHoursIn, holdUntil } from "./stock-holds.js"
 import { creditForOrderIn } from "./store-credit.js"
 import { orderTaxOf } from "./store-rules.js"
 import { inStore, StoreError } from "./stores.js"
@@ -1241,11 +1241,15 @@ export async function createOrderIn(
     .values({
       storeId,
       number,
+  // Por pagar, separa lo suyo las horas de la tienda (o lo que vale su precio negociado, si vence
+  // antes): no se le vende a otra clienta mientras tanto (también lo que Sofi armó pagado con su
+  // saldo a favor, hasta que gestorIA lo pasa). Uno de prueba no separa stock real.
+  const heldUntil =
+    state === "to_pay" && !options.test
+      ? holdUntil(now, await holdHoursIn(tx, storeId), expiresAt)
+      : null
       state,
-      // Por pagar, separa lo suyo 24 horas (o lo que vale su precio negociado): no se le vende a
-      // otra clienta mientras tanto (también lo que Sofi armó pagado con su saldo a favor, hasta que
-      // gestorIA lo pasa). Uno de prueba no separa stock real.
-      heldUntil: state === "to_pay" && !options.test ? holdUntil(now, expiresAt) : null,
+      heldUntil,
       channel: input.channel,
       conversationId: options.conversationId ?? null,
       argosBriefId: options.argosBriefId ?? null,
@@ -3607,11 +3611,11 @@ export async function changeOrderIn(
   )
     changes.push("el precio acordado vale 24 horas más")
   if (changes.length === 0) throw new StoreError(409, "NO_CHANGE", "No cambiaste nada del pedido")
-  // Otro precio acordado por 24 horas, en uno por pagar: lo separado dura lo mismo.
-  const renewed = q.negotiated ? negotiatedUntil(now) : null
-  const heldUntil =
-    renewed && order.state === "to_pay" && order.heldUntil && renewed > order.heldUntil
-      ? renewed
+  // Otro precio acordado, en uno por pagar: lo separado se renueva como al anotarlo (las horas de
+  // la tienda, sin pasar del precio) y nunca se acorta.
+  const renewed =
+    q.negotiated && order.state === "to_pay" && order.heldUntil
+      ? holdUntil(now, await holdHoursIn(tx, storeId), negotiatedUntil(now))
       : null
   // Al recibir y por pagar: lo que adelanta sale otra vez de la regla con el total nuevo. Si ya no
   // pide nada, sale como cualquiera que se paga al recibir.
@@ -3623,6 +3627,7 @@ export async function changeOrderIn(
   // El link vigente era por el total (o el adelanto) de antes, o vencía antes que lo separado: ya no
   // vale y se crea otro (el link, lo separado y el precio vencen juntos).
   const linkGone =
+  const heldUntil = renewed && order.heldUntil && renewed > order.heldUntil ? renewed : null
     order.linkUrl !== null &&
     (totalCents !== order.totalCents ||
       advanceCents !== order.advanceCents ||

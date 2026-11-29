@@ -450,7 +450,10 @@ export interface SofiToolContext {
   now: Date
   /** La oferta que ya le hizo en esta conversación; null si todavía no le ofreció nada. */
   offer: SofiOffer | null
-  /** Hasta cuándo vale lo que ofrezca ahora: el plazo de su oferta, o 24 horas desde ahora. */
+  /**
+   * Hasta cuándo vale lo que ofrezca ahora: el plazo de su oferta o, desde ahora, 24 horas sin
+   * pasar de lo que la tienda separa.
+   */
   offerDeadline: Date
   /** Dónde están las fotos y los videos (ADR 0236); sin él, elige la foto y no la firma. */
   storage?: Storage | null
@@ -1534,7 +1537,7 @@ async function createOrder(ctx: SofiToolContext, args: z.infer<typeof orderSchem
       conversationId: ctx.conversationId,
       today: ctx.today,
       test: ctx.test,
-      // Vence a la hora que le dijo al ofrecerlo (la de cotizar), no 24 horas desde ahora.
+      // Vence a la hora que le dijo al ofrecerlo (la de cotizar), sin volver a contar desde ahora.
       priceExpiresAt: ctx.offerDeadline,
       argosBriefId: ctx.briefId,
     })

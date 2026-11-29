@@ -479,11 +479,14 @@ La app del Grupo Sallca para quien vende productos con envío por WhatsApp, Inst
 - «Se lo di a…» (`packOrder`/`unpackOrder`, `entregas`) es una marca (`packed_at`, `packed_by`) con
   su línea en la historia, no un estado; se borra si cambia el día, el repartidor o lo que lleva, o
   si vuelve sin entregar. Dice con quién sale: el repartidor, la agencia o que lo recogen.
-- Un pedido por pagar separa lo suyo 24 horas, o lo que vale su precio negociado (`held_until`, el
-  mismo vencimiento de su link), sin moverlo en el kardex. Lo que se puede vender es el stock menos
-  lo separado: una sola cuenta (`stock-holds.ts`, dentro de `variantPrices`) para cotizar, armar el
-  pedido, «Para vender», los cambios y lo que Sofi ve. Uno que espera una captura sigue separando.
-  Los de prueba, los que se pagan al recibir, los cambios y los de antes no separan.
+- Un pedido por pagar separa lo suyo las horas de su tienda (`store.hold_hours`, de 1 a 72, 24 de
+  entrada; Datos de la tienda), o lo que vale su precio negociado si vence antes (`held_until`, el
+  mismo vencimiento de su link), sin moverlo en el kardex. Pedidos y el plazo de lo que ofrece Sofi
+  usan `holdUntil`; cambiarlas no mueve los pedidos hechos; tras «No coincide» son 24 horas más.
+  Lo que se puede vender es el stock menos lo separado: una sola cuenta (`stock-holds.ts`, dentro
+  de `variantPrices`) para cotizar, armar el pedido, «Para vender», los cambios y lo que Sofi ve.
+  Uno que espera una captura sigue separando. Los de prueba, los que se pagan al recibir, los
+  cambios y los de antes no separan.
 - Lo automático corre en la vuelta de la API (`automations.ts`, cada 5 minutos, un servidor a la
   vez), con el dueño de la base y siempre dentro de la tienda del pedido. Cada cosa lleva su clave
   en la historia (`order_event.auto_key`, que solo escribe el sistema; `0088`) y pasa una vez:
@@ -496,8 +499,8 @@ La app del Grupo Sallca para quien vende productos con envío por WhatsApp, Inst
   - Sofi (`SOFI_ACTOR`): recuerda el link una vez, 3 horas antes de que venza, con texto fijo; y
     cobra lo que falta cuando una persona confirma una captura que no alcanza (abajo). Sin la pasarela
     conectada y usable no recuerda un link.
-  Sofi sigue sin asignar repartidor, sin separar más de 24 horas, sin alargarlo y sin empacar: la base
-  se lo niega (`0027` y `0088`).
+  Sofi sigue sin asignar repartidor, sin separar más de las horas de su tienda, sin alargarlo y sin
+  empacar: la base se lo niega (`0027`, `0088` y `0125`).
 - «¿Cuánto llegó?» (dinero): al confirmar una captura se confirma lo que llegó, nunca más de lo
   anotado (la base no deja cambiar el monto en ningún otro paso). Si la captura confirmada (Yape,
   Plin, transferencia) no alcanza, anotada por lo que dice o confirmada por menos, y el pedido no

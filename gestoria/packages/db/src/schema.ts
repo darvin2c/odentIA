@@ -163,6 +163,11 @@ export const store = pgTable(
     /** Las letras del número de pedido («CR»), de 2 a 4. Nulas: el número va solo. */
     orderPrefix: text("order_prefix"),
     /**
+     * Cuántas horas separa un pedido por pagar lo que lleva, de 1 a 72. Vale para los que se anotan
+     * desde que se cambia: cada pedido guarda su hora (`sale_order.held_until`).
+     */
+    holdHours: smallint("hold_hours").notNull().default(24),
+    /**
      * El punto de despacho (lienzo «Entregas con un mapa real», decisión 4): latitud y longitud
      * (WGS 84, seis decimales: unos 10 cm), las dos o ninguna. Con él gestorIA propone las zonas
      * por cercanía y mide los anillos de km; `ship_from` es el distrito de ese punto. Las tiendas
@@ -227,6 +232,7 @@ export const store = pgTable(
       "store_order_prefix_check",
       sql`${table.orderPrefix} is null or ${table.orderPrefix} ~ '^[A-Z]{2,4}$'`,
     ),
+    check("store_hold_hours_check", sql`${table.holdHours} between 1 and 72`),
     check(
       "store_ship_from_point_check",
       sql`(${table.shipFromLat} is null) = (${table.shipFromLng} is null) and (${table.shipFromLat} is null or (${table.shipFromLat} between -90 and 90 and ${table.shipFromLng} between -180 and 180))`,
@@ -2101,11 +2107,11 @@ export const saleOrder = pgTable(
      */
     advanceCents: integer("advance_cents").notNull().default(0),
     /**
-     * Hasta cuándo está separado lo que lleva (lienzo de Pedidos, tablero 5): 24 horas desde que se
-     * anota, o lo que vale el precio negociado si vence antes. Mientras esté por pagar (o espere
-     * que una persona confirme su captura), no se le vende a otra clienta, sin moverlo en el kardex.
-     * Al vencer sin pago, gestorIA lo anula sola. Nulo: no separa (al recibir, de prueba y los de
-     * antes).
+     * Hasta cuándo está separado lo que lleva (lienzo de Pedidos, tablero 5): las horas de su tienda
+     * (`store.hold_hours`) desde que se anota, o lo que vale el precio negociado si vence antes.
+     * Mientras esté por pagar (o espere que una persona confirme su captura), no se le vende a otra
+     * clienta, sin moverlo en el kardex. Al vencer sin pago, gestorIA lo anula sola. Nulo: no
+     * separa (al recibir, de prueba y los de antes).
      */
     heldUntil: timestamp("held_until", { withTimezone: true }),
     /**

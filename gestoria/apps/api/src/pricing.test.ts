@@ -12,6 +12,7 @@ import {
   type QuoteLine,
   quote,
 } from "./pricing.js"
+import { holdUntil } from "./stock-holds.js"
 
 /** La zapatilla de S/ 129 con mínimo S/ 100. */
 const zapatilla = (over: Partial<QuoteLine> = {}): QuoteLine => ({
@@ -151,6 +152,20 @@ describe("hasta cuándo vale un precio negociado", () => {
 
   it("una hora prometida que ya pasó no se renueva", () => {
     expect(negotiatedUntil(now, new Date("2026-11-26T23:00:00Z"))).toBeNull()
+  })
+})
+
+describe("hasta cuándo separa un pedido por pagar", () => {
+  const now = new Date("2026-11-26T23:40:00Z")
+
+  it("las horas de la tienda, o lo que vale el precio si vence antes", () => {
+    expect(holdUntil(now, 24, null).toISOString()).toBe("2026-11-27T23:40:00.000Z")
+    expect(holdUntil(now, 48, null).toISOString()).toBe("2026-11-28T23:40:00.000Z")
+    const price = negotiatedUntil(now)
+    expect(holdUntil(now, 48, price).toISOString()).toBe("2026-11-27T23:40:00.000Z")
+    expect(holdUntil(now, 6, price).toISOString()).toBe("2026-11-27T05:40:00.000Z")
+    const promised = new Date("2026-11-27T01:00:00Z")
+    expect(holdUntil(now, 6, promised)).toEqual(promised)
   })
 })
 
