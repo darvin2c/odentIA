@@ -327,7 +327,7 @@ function PolicyForm({ screen }: { screen: PolicyScreen }) {
           <p className="text-muted-foreground">
             Sofi informa toda la política, también fuera de horario. Cada cambio o devolución lo
             deja armado según la política y una persona lo aprueba, sin que Sofi deje de contestar
-            lo demás. Quién aprueba se elige en Configuración › Sofi, en «Sofi te pasa el chat
+            lo demás. Quién aprueba se elige en Tus agentes › Sofi, en «Sofi te pasa el chat
             cuando…».
           </p>
         </section>
