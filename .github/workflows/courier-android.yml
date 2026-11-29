@@ -28,6 +28,13 @@ jobs:
       run:
         working-directory: gestoria/apps/reparto-android
     steps:
+      - name: Comprobar que se pueden abrir Reparto y su servidor
+        run: |
+          site=${EXPO_PUBLIC_PREVIEW_SITE:-https://reparto.gestoria24.com}
+          api=${EXPO_PUBLIC_PREVIEW_API:-https://servidor.gestoria24.com}
+          curl --fail --silent --show-error --max-time 20 "$site/login" | grep -qi 'gestorIA Reparto'
+          curl --fail --silent --show-error --max-time 20 "$api/health" > /dev/null
+        working-directory: .
       - uses: actions/checkout@v4
         with:
           persist-credentials: false

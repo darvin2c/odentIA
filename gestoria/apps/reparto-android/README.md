@@ -4,7 +4,7 @@
 
 Desde tu Android abre **Releases** en el repositorio público, elige **Reparto de prueba** con la versión deseada y toca el archivo `.apk` en **Assets**. Este enlace funciona sin cuenta de GitHub. Toca el archivo para instalar **Reparto de prueba**. El nombre incluye la versión del proyecto, el número de compilación y el commit. La firma se genera para cada ejecución. Para instalar otra compilación, primero desinstala la prueba anterior. El archivo de la versión queda en Releases. La copia interna de Actions se conserva 30 días.
 
-Para probar pedidos y ubicación, configura las variables del repositorio `COURIER_PREVIEW_SITE` y `COURIER_PREVIEW_API` con los orígenes HTTPS de la web y la API de pruebas antes de compilar. Con ambas vacías, el APK permite comprobar la instalación y ver su versión. El flujo no publica la descarga en la web.
+El APK abre Reparto para entrar, completar el perfil y ver los pedidos asignados. Por defecto usa reparto.gestoria24.com y servidor.gestoria24.com. Para usar una tienda de ensayo configura juntos los orígenes HTTPS en `COURIER_PREVIEW_SITE` y `COURIER_PREVIEW_API`. Antes de publicar, GitHub comprueba que la entrada a Reparto y la API responden.
 
 ## Publicar la versión para los repartidores
 
