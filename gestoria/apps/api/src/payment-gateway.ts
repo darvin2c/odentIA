@@ -184,10 +184,7 @@ async function openLinksIn(tx: Db, storeId: string, now: Date) {
         eq(saleOrder.storeId, storeId),
         inArray(saleOrder.state, [...LINK_STATES]),
         or(
-          and(
-            isNotNull(saleOrder.linkUrl),
-            or(isNull(saleOrder.linkExpiresAt), gt(saleOrder.linkExpiresAt, now)),
-          ),
+          and(isNotNull(saleOrder.linkUrl), or(isNull(saleOrder.linkExpiresAt), gt(saleOrder.linkExpiresAt, now))),
           sql`exists (select 1 from payment_attempt a where a.store_id = ${storeId} and a.order_id = ${saleOrder.id}
             and a.status in ('open','unknown') and (a.expires_at is null or a.expires_at > ${now.toISOString()}::timestamptz))`,
         ),

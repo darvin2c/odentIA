@@ -479,10 +479,7 @@ function PaymentLink({ order }: { order: OrderDetail }) {
   const queryClient = useQueryClient()
   const link = useMutation({
     mutationFn: (rotate: boolean) =>
-      api<{ url: string }>(
-        `/api/stores/${store.id}/orders/${order.id}/link${rotate ? "?rotate=1" : ""}`,
-        { method: "POST" },
-      ),
+      api<{ url: string }>(`/api/stores/${store.id}/orders/${order.id}/link${rotate ? "?rotate=1" : ""}`, { method: "POST" }),
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: ["pedido", store.id, order.id] })
     },
@@ -522,18 +519,13 @@ function PaymentLink({ order }: { order: OrderDetail }) {
         ) : null}
         {url ? (
           <>
-            <Button
-              type="button"
-              variant="outline"
-              disabled={link.isPending}
-              onClick={() => link.mutate(true)}
-            >
-              Cambiar el enlace
-            </Button>
-            <Button type="button" className="basis-40 grow-[2]" onClick={() => void copy(url)}>
-              <Copy aria-hidden />
-              Copiar el link
-            </Button>
+          <Button type="button" variant="outline" disabled={link.isPending} onClick={() => link.mutate(true)}>
+            Cambiar el enlace
+          </Button>
+          <Button type="button" className="basis-40 grow-[2]" onClick={() => void copy(url)}>
+            <Copy aria-hidden />
+            Copiar el link
+          </Button>
           </>
         ) : (
           <Button

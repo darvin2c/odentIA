@@ -309,16 +309,7 @@ export const HELP_SCREENS = {
     path: "/settings/brand",
     opens: "settings",
     purpose: "El logo, el color, la foto de portada y el nombre del link de la tienda.",
-    terms: [
-      "marca",
-      "logo",
-      "color",
-      "portada",
-      "link de la tienda",
-      "web de la tienda",
-      "mi página",
-      "gestoria24.com",
-    ],
+    terms: ["marca", "logo", "color", "portada", "link de la tienda", "web de la tienda", "mi página", "gestoria24.com"],
   },
   equipo: {
     label: "Equipo y repartidores",
