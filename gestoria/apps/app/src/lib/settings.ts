@@ -28,7 +28,7 @@ export type ConfigSectionId =
 export interface ConfigSection {
   id: ConfigSectionId
   label: string
-  /** Dentro de la tienda: `/settings…`. */
+  /** Dentro de la tienda; Sofi se abre desde «Tus agentes». */
   path: string
   needs: string
   /** Soporte lo mira (lo lee con `tienda.ver` o `equipo.ver`). */
@@ -71,11 +71,11 @@ const SECTIONS: Record<ConfigSectionId, ConfigSection> = {
     needs: "configuracion",
     support: true,
   },
-  // «Probar a Sofi» sirve al ajustarla: es de quien cambia la configuración.
+  // Fuera de los grupos de Configuración; conserva su acceso para el resumen y el buscador.
   sofi: {
     id: "sofi",
     label: "Sofi",
-    path: `${CONFIG_PATH}/sofi`,
+    path: "/sofi",
     needs: "configuracion",
     support: false,
   },
@@ -138,7 +138,7 @@ export const INTEGRATIONS_READY = true
 export const CONFIG_GROUPS: readonly ConfigGroup[] = [
   { label: "Resumen", items: [SECTIONS.falta] },
   { label: "Tu tienda", items: [SECTIONS.datos, SECTIONS.marca] },
-  { label: "Vender", items: [SECTIONS.sofi, SECTIONS.pagos, SECTIONS.entregas] },
+  { label: "Vender", items: [SECTIONS.pagos, SECTIONS.entregas] },
   { label: "Conexiones", items: INTEGRATIONS_READY ? [SECTIONS.integraciones] : [] },
   { label: "Tu equipo", items: [SECTIONS.equipo] },
   { label: "Para ti", items: [SECTIONS.avisos] },
@@ -198,7 +198,7 @@ export function notYoursText(
 
 /** A quien no configura la tienda (Ventas), por qué solo ve lo suyo. Repite la misma matriz. */
 export const ONLY_YOURS_TEXT =
-  "Aquí ves lo que cambias tú. Los datos de la tienda, Sofi, los cobros, las entregas y el equipo los cambian el Dueño y el Administrador."
+  "Aquí ves lo que cambias tú. Los datos de la tienda, los cobros, las entregas y el equipo los cambian el Dueño y el Administrador."
 
 /** El apartado de una ruta de la tienda (`/settings/brand`), o null si no es uno. */
 export function configSectionOf(path: string): ConfigSection | null {

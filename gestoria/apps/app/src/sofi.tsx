@@ -42,6 +42,7 @@ import { MoneyInput, ToggleField } from "./fields"
 import { api } from "./lib/api"
 import { AGENT_STOP_WORDS } from "./lib/plan"
 import { anchorOf } from "./lib/product"
+import { notYoursText, sectionById, seesSection } from "./lib/settings"
 import { type AgentSettings, DAYS, type KnowledgeView, type SofiOverview, TONES } from "./lib/sofi"
 import type { CatalogItem } from "./lib/store"
 import { money, moneyInput, readMoney } from "./lib/store"
@@ -82,6 +83,20 @@ function useMarkEditing() {
 }
 
 export function SofiPage() {
+  const { store } = useStoreContext()
+  if (!seesSection(store, sectionById("sofi"))) {
+    const message = notYoursText(store, sectionById("sofi"))
+    return (
+      <>
+        <StoreHeader title="Sofi" />
+        <EmptyState icon={MessageCircle} title={message.title} description={message.description} />
+      </>
+    )
+  }
+  return <SofiContent />
+}
+
+function SofiContent() {
   const { store } = useStoreContext()
   const overview = useQuery({
     queryKey: SOFI_KEY(store.id),

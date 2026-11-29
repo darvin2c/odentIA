@@ -268,7 +268,7 @@ export function stepView(
             : done
               ? "Ya le escribiste como una clienta."
               : "Escríbele como una clienta y mira cómo vende con tus precios y tu stock.",
-        action: go("Probar a Sofi", `${CONFIG_PATH}/sofi`),
+        action: go("Probar a Sofi", "/sofi"),
       }
     case "equipo":
       return {

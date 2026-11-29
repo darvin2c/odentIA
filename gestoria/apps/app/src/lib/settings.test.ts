@@ -47,7 +47,6 @@ describe("qué ve cada rol en Configuración", () => {
       "Lo que falta",
       "Datos de la tienda",
       "Tu marca",
-      "Sofi",
       "Cobros",
       "Entregas",
       "Integraciones",
@@ -101,6 +100,13 @@ describe("qué ve cada rol en Configuración", () => {
     expect(configSectionOf("/settings/payment-methods")?.label).toBe("Cobros")
     expect(configSectionOf("/settings/notifications")?.label).toBe("Avisos al celular")
     expect(configSectionOf("/settings/otro")).toBeNull()
+    expect(configSectionOf("/sofi")).toBeNull()
+    expect(configSectionOf("/settings/sofi")).toBeNull()
+    expect(
+      configGroupsFor(owner)
+        .find((g) => g.label === "Vender")
+        ?.items.map((i) => i.label),
+    ).toEqual(["Cobros", "Entregas"])
   })
 })
 
@@ -371,6 +377,19 @@ describe("el buscador de Configuración", () => {
         "Hora de la tienda › Datos de la tienda",
         "Franjas de entrega › Entregas",
       ]),
+    )
+  })
+
+  it("los enlaces a Sofi salen hacia Tus agentes, con los mismos permisos", () => {
+    expect(sectionById("sofi")).toMatchObject({
+      path: "/sofi",
+      needs: "configuracion",
+      support: false,
+    })
+    expect(searchConfig("probar a Sofi", owner, entries)[0]?.section.path).toBe("/sofi")
+    expect(searchConfig("sofi", sales, entries)).toEqual([])
+    expect(toDoItems(ROSA, STORE).selling.find((item) => item.id === "sofi")?.action.path).toBe(
+      "/sofi",
     )
   })
 

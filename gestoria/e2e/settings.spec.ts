@@ -44,6 +44,33 @@ async function as(who: Who) {
 
 test.describe.configure({ mode: "serial" })
 
+test("Sofi y Argos están en Tus agentes; la dirección vieja abre Sofi y la marca en el menú", async ({
+  page,
+}) => {
+  await as("rosa")
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto(`${BASE}/orders`)
+  const nav = page.getByRole("navigation", { name: "Principal" })
+  const agents = nav.getByText("Tus agentes", { exact: true }).locator("../..")
+  await expect(agents.getByRole("link")).toHaveText(["Sofi", /Argos/])
+  await nav.getByRole("link", { name: "Sofi", exact: true }).click()
+  await expect(page).toHaveURL(`${BASE}/sofi`)
+  await expect(nav.getByRole("link", { name: "Sofi", exact: true })).toHaveAttribute(
+    "aria-current",
+    "page",
+  )
+  await expect(nav.getByRole("link", { name: "Configuración", exact: true })).not.toHaveAttribute(
+    "aria-current",
+    "page",
+  )
+  await expect(page.getByRole("heading", { name: "Sofi", level: 1 })).toBeVisible()
+  await page.goto(`${BASE}/settings/sofi`)
+  await expect(page).toHaveURL(`${BASE}/sofi`)
+  await page.setViewportSize(PHONE)
+  await expect(page.getByRole("heading", { name: "Sofi", level: 1 })).toBeVisible()
+  await noSideScroll(page)
+})
+
 test("Configuración abre en «Lo que falta», con sus grupos y cada parte en una línea", async ({
   page,
 }) => {
@@ -51,10 +78,11 @@ test("Configuración abre en «Lo que falta», con sus grupos y cada parte en un
   await page.setViewportSize(DESKTOP)
   await page.goto(`${BASE}/orders`)
   const nav = page.getByRole("navigation", { name: "Principal" })
-  for (const name of ["Inicio", "Pedidos", "Catálogo", "Reportes"])
+  for (const name of ["Inicio", "Pedidos", "Catálogo", "Reportes", "Sofi", "Argos"])
     await expect(nav.getByRole("link", { name })).toBeVisible()
-  // Lo que se mudó a Configuración ya no está en el menú del día.
-  for (const name of ["Sofi", "Pagos y entregas", "Equipo"])
+  await expect(nav.getByText("Tus agentes", { exact: true })).toBeVisible()
+  // Lo que sigue en Configuración no está en el menú del día.
+  for (const name of ["Pagos y entregas", "Equipo"])
     await expect(nav.getByRole("link", { name, exact: true })).toHaveCount(0)
   await page.getByRole("link", { name: "Configuración" }).click()
   await expect(page).toHaveURL(/\/settings$/)
@@ -64,7 +92,6 @@ test("Configuración abre en «Lo que falta», con sus grupos y cada parte en un
     "Lo que falta",
     "Datos de la tienda",
     "Tu marca",
-    "Sofi",
     "Cobros",
     "Entregas",
     "Equipo y repartidores",
@@ -72,6 +99,7 @@ test("Configuración abre en «Lo que falta», con sus grupos y cada parte en un
     "Plan y pagos",
   ])
     await expect(sections.getByRole("link", { name, exact: true })).toBeVisible()
+  await expect(sections.getByRole("link", { name: "Sofi", exact: true })).toHaveCount(0)
   // Lo que falta, con lo guardado: o la lista con su cuenta, o una sola línea con todo listo.
   await expect(
     page
@@ -326,6 +354,10 @@ test("Ventas, al abrir Configuración, llega a sus avisos al celular", async ({ 
   await page.setViewportSize(DESKTOP)
   await page.goto(`${BASE}/orders`)
   await expect(page.getByRole("navigation", { name: "Principal" })).toBeVisible()
+  const nav = page.getByRole("navigation", { name: "Principal" })
+  await expect(nav.getByText("Tus agentes", { exact: true })).toHaveCount(0)
+  for (const name of ["Sofi", "Argos"])
+    await expect(nav.getByRole("link", { name, exact: true })).toHaveCount(0)
   // La Ayuda es el botón de la cabecera, no un enlace del menú.
   await expect(page.getByRole("button", { name: "Ayuda", exact: true })).toBeVisible()
   await expect(page.getByRole("link", { name: "Ayuda" })).toHaveCount(0)
@@ -337,10 +369,10 @@ test("Ventas, al abrir Configuración, llega a sus avisos al celular", async ({ 
   // La entrada de Configuración la lleva a lo suyo, no a una página vacía.
   await page.goto(`${BASE}/settings`)
   await expect(page).toHaveURL(/\/settings\/notifications$/)
-  await page.goto(`${BASE}/settings/sofi`)
-  await expect(page.getByText("Esto lo cambian el Dueño y el Administrador")).toBeVisible()
   // Una línea le dice por qué solo ve lo suyo, sin una tarjeta vacía.
   await expect(page.getByText(/^Aquí ves lo que cambias tú\./)).toBeVisible()
+  await page.goto(`${BASE}/sofi`)
+  await expect(page.getByText("Esto lo cambian el Dueño y el Administrador")).toBeVisible()
   await expect(page.getByRole("button", { name: /Probar|Escribir/ })).toHaveCount(0)
   await page.setViewportSize(PHONE)
   await noSideScroll(page)

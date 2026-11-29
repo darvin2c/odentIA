@@ -53,7 +53,7 @@ describe("los primeros pasos", () => {
       label: "Invitar",
       path: "/settings/team",
     })
-    expect(stepView("sofi", "falta", FACTS, STORE).action?.path).toBe("/settings/sofi")
+    expect(stepView("sofi", "falta", FACTS, STORE).action?.path).toBe("/sofi")
   })
 
   it("los chats todavía no se pueden conectar: dicen «Muy pronto» y no llevan a ningún lado", () => {
