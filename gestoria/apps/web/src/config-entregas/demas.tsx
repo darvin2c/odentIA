@@ -34,6 +34,7 @@ import {
 import { useStoreContext } from "../tiendas"
 import { PATHS, useRefresh, useSaveMethod } from "./datos"
 import { SofiWillSay, saved, ZoneChips } from "./piezas"
+import { RulesDrawer } from "./reglas"
 
 /**
  * Lo demás de Entregas (lienzo «Entregas con un mapa real», tablero 7; decisiones 16, 17 y 19):
@@ -333,6 +334,7 @@ export function OtherParts({
         </PartCard>
       </div>
 
+      {opened === "rules" ? <RulesDrawer setup={setup} fleet={fleet} onClose={close} /> : null}
       {opened === "pickup" ? <PickupDrawer method={pickup} onClose={close} /> : null}
       {opened === "agency" ? <AgencyDrawer method={agency} onClose={close} /> : null}
       {opened === "slots" ? <SlotsDrawer setup={setup} fleet={fleet} onClose={close} /> : null}

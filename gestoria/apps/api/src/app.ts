@@ -150,6 +150,7 @@ import {
   setShipFrom,
   shipFromInput,
 } from "./entregas.js"
+import { deliveryRulesSave, saveDeliveryRules } from "./entregas-reglas.js"
 import { deliveryPreview, previewInput, tryAddress, tryInput } from "./envio-vista.js"
 import {
   addCourier,
@@ -997,6 +998,11 @@ export function createApp(deps: AppDeps) {
   app.post("/api/stores/:id/delivery/proposal", async (c) => {
     const input = await bodyOf(c, proposalInput)
     return c.json(await deliveryProposal(deps.appDb, c.get("person"), c.req.param("id"), input))
+  })
+  // «Reglas»: el envío gratis, el pago al recibir por zona y el viaje fallido, en un guardado.
+  app.put("/api/stores/:id/delivery/rules", async (c) => {
+    const input = await bodyOf(c, deliveryRulesSave)
+    return c.json(await saveDeliveryRules(deps.appDb, c.get("person"), c.req.param("id"), input))
   })
   // «Así lo dice Sofi» y «Así lo dirá Sofi»: con lo guardado o con el borrador de un cajón.
   app.post("/api/stores/:id/delivery/preview", async (c) => {
