@@ -121,6 +121,7 @@ const ROSA: ConfigOverview = {
     { step: "sofi", state: "falta", skippable: true, sells: true },
     { step: "team", state: "hecho", skippable: true, sells: false },
   ],
+  fiscal: { country: "PE", taxRegime: null },
   brand: { publicName: "Calzados Rosa", brandColor: "#be185d", logo: true, link: "calzadosrosa" },
   catalog: { products: 32, withStock: 30 },
   payments: [
@@ -174,7 +175,7 @@ const ROSA: ConfigOverview = {
   },
 }
 
-const STORE = { name: "Calzados Rosa", country: "PE", timeZone: "America/Lima", currency: "PEN" }
+const STORE = { name: "Calzados Rosa", country: "PE", currency: "PEN" }
 
 /** Tortas Carmen: recién creada, con su país y su Yape. */
 const CARMEN: ConfigOverview = {
@@ -209,9 +210,10 @@ describe("lo que falta para vender", () => {
       ["entregas", "hecho"],
       ["sofi", "falta"],
     ])
-    // Tu marca y el link de pago no frenan la venta: van aparte y no son una falta.
+    // Tu marca, el RUC y el link de pago no frenan la venta: van aparte y no son una falta.
     expect(more.map((i) => [i.id, i.state])).toEqual([
       ["marca", "hecho"],
+      ["fiscal", "opcional"],
       ["link", "opcional"],
     ])
     const link = more.find((i) => i.id === "link")
@@ -283,6 +285,36 @@ describe("lo que falta para vender", () => {
   it("soporte ve el paso de Sofi, que cuenta igual (sin botón: no cambia nada)", () => {
     const supportView: ConfigOverview = { ...ROSA, sofi: null }
     expect(toDoItems(supportView, STORE).selling.map((i) => i.id)).toContain("sofi")
+  })
+})
+
+describe("el RUC, que nunca frena una venta", () => {
+  const fiscal = (country: string | null, taxRegime: ConfigOverview["fiscal"]["taxRegime"]) =>
+    toDoItems({ ...ROSA, fiscal: { country, taxRegime } }, STORE).more.find(
+      (i) => i.id === "fiscal",
+    )
+
+  it("va en «Para vender más» hasta que responde; «Todavía no tengo RUC» ya es responder", () => {
+    expect(fiscal("PE", null)).toMatchObject({ state: "opcional", action: { label: "Completar" } })
+    expect(fiscal("PE", "no_ruc")).toMatchObject({
+      state: "hecho",
+      detail: "Dijiste que todavía no tienes RUC.",
+    })
+    expect(fiscal("PE", "rus")?.detail).toBe("Con RUC, en Nuevo RUS.")
+    // Fuera de Perú gestorIA no separa impuestos: no se pregunta.
+    expect(fiscal("BO", null)).toBeUndefined()
+    expect(fiscal(null, null)).toBeUndefined()
+    // Nunca cuenta como falta.
+    expect(setupProgress(ROSA.steps)).toEqual({ done: 4, total: 5, left: 1 })
+  })
+
+  it("la línea de Datos de la tienda dice el nombre, el RUC y la moneda", () => {
+    const line = (taxRegime: ConfigOverview["fiscal"]["taxRegime"], currency = "PEN") =>
+      configLines({ ...ROSA, fiscal: { country: "PE", taxRegime } }, { ...STORE, currency }).datos
+        ?.summary
+    expect(line("no_ruc")).toBe("Calzados Rosa · Sin RUC · Soles")
+    expect(line("rmt")).toBe("Calzados Rosa · MYPE Tributario · Soles")
+    expect(line(null, "USD")).toBe("Calzados Rosa · Dólares")
   })
 })
 
@@ -362,6 +394,17 @@ describe("el buscador de Configuración", () => {
   const find = (query: string, store: Seat = owner) =>
     searchConfig(query, store, entries).map((r) => `${r.text} › ${r.section.label}`)
 
+  it("encuentra lo nuevo de Datos de la tienda con sus palabras", () => {
+    for (const word of ["ruc", "razón social"])
+      expect(find(word)[0]).toBe("RUC, razón social y dirección fiscal › Datos de la tienda")
+    for (const word of ["igv", "impuesto", "régimen"])
+      expect(find(word)).toContain("IGV y régimen › Datos de la tienda")
+    for (const word of ["moneda", "soles", "dólares"])
+      expect(find(word)).toContain("Moneda › Datos de la tienda")
+    expect(find("instagram")).toContain("WhatsApp de ventas, correo y redes › Datos de la tienda")
+    expect(find("número de pedido")[0]).toBe("Letras del número de pedido › Datos de la tienda")
+  })
+
   it("encuentra lo que hay dentro de cada parte, con las palabras de quien vende", () => {
     expect(find("yape")).toEqual(
       expect.arrayContaining([
@@ -410,8 +453,14 @@ describe("el buscador de Configuración", () => {
     expect(find("plan", admin).filter((r) => r.endsWith("Plan y pagos"))).toEqual([])
     expect(find("avisos", sales)).toEqual(["Avisos al celular › Avisos al celular"])
     expect(find("   ")).toEqual([])
-    expect(find("whatsapp")).toEqual(["WhatsApp de la tienda › Integraciones"])
-    expect(find("whatsapp", support)).toEqual([])
+    expect(find("whatsapp")).toEqual([
+      "WhatsApp de la tienda › Integraciones",
+      "WhatsApp de ventas, correo y redes › Datos de la tienda",
+    ])
+    // Soporte no ve Integraciones: solo lo de Datos de la tienda, que mira.
+    expect(find("whatsapp", support)).toEqual([
+      "WhatsApp de ventas, correo y redes › Datos de la tienda",
+    ])
   })
 })
 

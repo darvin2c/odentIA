@@ -432,7 +432,12 @@ export async function configOverview(appDb: Db, person: Person, storeId: string,
     const facts = await setupFactsIn(tx, storeId, now)
     const steps = setupSteps(facts, await skippedStepsIn(tx, storeId))
     const [shop] = await tx
-      .select({ publicName: store.publicName, brandColor: store.brandColor })
+      .select({
+        publicName: store.publicName,
+        brandColor: store.brandColor,
+        country: store.country,
+        taxRegime: store.taxRegime,
+      })
       .from(store)
       .where(eq(store.id, storeId))
     const images = await tx
@@ -516,6 +521,8 @@ export async function configOverview(appDb: Db, person: Person, storeId: string,
       : []
     return {
       steps,
+      // Cómo dijo que paga sus impuestos (Datos de la tienda): solo el régimen, nunca el RUC.
+      fiscal: { country: shop?.country ?? null, taxRegime: shop?.taxRegime ?? null },
       brand: {
         publicName: shop?.publicName ?? null,
         brandColor: shop?.brandColor ?? null,

@@ -523,15 +523,29 @@
     {
       "idx": 90,
       "version": "7",
-      "when": 1795920478175,
-      "tag": "0090_ship_from_point",
+      "when": 1795920395129,
+      "tag": "0090_store_details",
       "breakpoints": true
     },
     {
       "idx": 91,
       "version": "7",
-      "when": 1795920480824,
-      "tag": "0091_ship_from_point_rules",
+      "when": 1795920399726,
+      "tag": "0091_store_details_rules",
+      "breakpoints": true
+    },
+    {
+      "idx": 92,
+      "version": "7",
+      "when": 1795923346083,
+      "tag": "0092_ship_from_point",
+      "breakpoints": true
+    },
+    {
+      "idx": 93,
+      "version": "7",
+      "when": 1795923347584,
+      "tag": "0093_ship_from_point_rules",
       "breakpoints": true
     }
   ]
