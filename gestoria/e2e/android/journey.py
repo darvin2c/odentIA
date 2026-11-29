@@ -43,6 +43,12 @@ def wait(pattern, *, scroll=False, timeout=45):
         except (subprocess.CalledProcessError, ET.ParseError):
             time.sleep(.5)
             continue
+        if any("Quickstep isn't responding" in n.get("text", "") for n in nodes):
+            close = next((n for n in nodes if n.get("text") == "Close app"), None)
+            if close is not None:
+                press(close)
+                adb("shell", "am", "start", "-n", PACKAGE + "/.MainActivity")
+                continue
         if any(n.get("text") == "Batería durante el reparto" for n in nodes):
             later = next((n for n in nodes if n.get("text", "").lower() == "ahora no"), None)
             if later is not None:
@@ -108,7 +114,7 @@ def main():
     adb("shell", "wm", "size", "1080x2400")
     adb("shell", "wm", "density", "350")
     adb("shell", "am", "start", "-n", PACKAGE + "/.MainActivity")
-    wait("Entra a repartir")
+    wait("Entra a repartir", timeout=90)
     type_into("Correo", "kevin@reparto.test")
     type_into("Contraseña", "clave-de-prueba")
     tap("Entrar")
@@ -138,7 +144,7 @@ def main():
             adb("shell", "am", "force-stop", PACKAGE)
             send(ACCOUNT + "/__como/nadie", {})
             adb("shell", "am", "start", "-n", PACKAGE + "/.MainActivity")
-            wait("Entra a repartir")
+            wait("Entra a repartir", timeout=90)
             print("Verificados en Android: entrada, perfil, QR, alta por tienda, salida, cobro, entrega y cierre con la sesión vencida.")
             return
         time.sleep(2)
