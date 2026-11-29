@@ -43,7 +43,7 @@ def wait(pattern, *, scroll=False, timeout=45):
         except (subprocess.CalledProcessError, ET.ParseError):
             time.sleep(.5)
             continue
-        if any(n.get("text") == "Tu ubicación durante el reparto" for n in nodes):
+        if any(n.get("text") == "Batería durante el reparto" for n in nodes):
             later = next((n for n in nodes if n.get("text", "").lower() == "ahora no"), None)
             if later is not None:
                 press(later)
@@ -102,6 +102,9 @@ def main():
     for port in ("4710", "4711"):
         adb("reverse", "tcp:" + port, "tcp:" + port)
     adb("install", "-r", sys.argv[1])
+    for permission in ("ACCESS_COARSE_LOCATION", "ACCESS_FINE_LOCATION", "ACCESS_BACKGROUND_LOCATION"):
+        adb("shell", "pm", "grant", PACKAGE, "android.permission." + permission)
+    adb("emu", "geo", "fix", "-77.042", "-12.046")
     adb("shell", "wm", "size", "1080x2400")
     adb("shell", "wm", "density", "350")
     adb("shell", "am", "start", "-n", PACKAGE + "/.MainActivity")
@@ -126,11 +129,12 @@ def main():
     adb("shell", "input", "swipe", "480", "650", "480", "1900", "300")
     wait("Te agregó Calzados Rosa")
     tap("Hoy")
-    complete_order()
+    complete_order(owner)
     for _ in range(30):
         result = send(STORE + "/orders/" + order, token=owner)["order"]
         if result["state"] == "delivered":
             assert result["payments"][0]["status"] == "confirmed"
+            assert not send(STORE + "/dispatch/couriers-live", token=owner), "La tienda aún ve el viaje terminado"
             adb("shell", "am", "force-stop", PACKAGE)
             send(ACCOUNT + "/__como/nadie", {})
             adb("shell", "am", "start", "-n", PACKAGE + "/.MainActivity")
@@ -141,10 +145,21 @@ def main():
     raise AssertionError("La tienda no recibió el pago y la entrega")
 
 
-def complete_order():
+def complete_order(owner):
     tap(r"Salí con el pedido", scroll=True)
     wait(r".*Zapatilla del reparto.*")
     tap(r"Salí con .*", scroll=True)
+    # Android recibe coordenadas de ensayo. La tienda debe ver el punto que envió la app.
+    until = time.monotonic() + 150
+    while time.monotonic() < until:
+        latitude = -12.046 - (150 - (until - time.monotonic())) * 0.000015
+        adb("emu", "geo", "fix", "-77.042", f"{latitude:.6f}")
+        live = send(STORE + "/dispatch/couriers-live", token=owner)
+        if any(abs((row.get("lat") or 0) + 12.046) < .004 for row in live):
+            break
+        time.sleep(4)
+    else:
+        raise AssertionError("La tienda no recibió la ubicación de ensayo de Android")
     tap(r"Cobrar y entregar(?: .*)?", scroll=True)
     tap(r"(?:[○●] )?Efectivo(?: .*)?", scroll=True)
     type_into(r"¿Cuánto te dio\? .*", "150")

@@ -102,6 +102,7 @@ jobs:
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 35
+          target: google_apis
           arch: x86_64
           profile: pixel_5
           script: python gestoria/e2e/android/journey.py gestoria/apps/reparto-android/android/app/build/outputs/apk/release/app-release.apk
