@@ -309,7 +309,7 @@ export const HELP_SCREENS = {
     path: "/settings/brand",
     opens: "settings",
     purpose: "El logo, el color, la foto de portada y el nombre del link de la tienda.",
-    terms: ["marca", "logo", "color", "portada", "link de la tienda"],
+    terms: ["marca", "logo", "color", "portada", "link de la tienda", "web de la tienda", "mi página", "gestoria24.com"],
   },
   equipo: {
     label: "Equipo y repartidores",
@@ -1520,6 +1520,17 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
         a: [
           "En Configuración, en Tu marca: suelta tu logo en el recuadro o pégalo con Ctrl + V; si aún no tienes logo, también lo eliges con «Elegir imagen», y si ya tienes uno, lo cambias con «Cambiar». Con «Ajustar» lo recortas. Salen los colores de tu logo: toca uno, o usa «Otro color». Cualquier color vale; si no se lee bien, te lo dice y los botones usan un tono más oscuro.",
           "También pones la portada, el nombre que ve la clienta y tu link, sin tildes ni espacios: al escribirlo te dice si está libre. Al lado (en el celular, «Ver cómo queda») ves cómo lo verá tu clienta. Nada se guarda hasta «Guardar»; si sales antes, te pregunta.",
+        ],
+        needs: "settings",
+        screen: "marca",
+      },
+      {
+        id: "web-de-la-tienda",
+        q: "¿Dónde está la web de mi tienda y qué puede hacer ahí la clienta?",
+        a: [
+          "Tu tienda tiene su web en tu link seguido de «.gestoria24.com» (por ejemplo, calzadosrosa.gestoria24.com); el link lo eliges en Tu marca, y si lo cambias, el de antes lleva al nuevo. Salen los productos que tienen encendido «Se muestra en tu catálogo», con tu logo, tu color y tu portada.",
+          "Ahí la clienta mira, busca y filtra por categoría y talla, abre cada producto y lo agrega al carrito sin crear cuenta. El carrito es donde paga: pone su entrega, ve el envío de tus zonas y, si lo tienes, cuánto le falta para el envío gratis de tus Reglas de entrega. Lo que pide queda separado las horas de separado de Datos de la tienda.",
+          "Puede escribirle a Sofi desde la misma web. Cuando Sofi le manda el link de su pedido por WhatsApp, ese link abre su pedido en tu web, con sus datos tapados, para pagarlo. «Pagar ahora» usa Mercado Pago si lo tienes conectado en Integraciones; el pedido se confirma solo cuando Mercado Pago confirma el pago.",
         ],
         needs: "settings",
         screen: "marca",
