@@ -87,7 +87,7 @@ const order = (over: Json = {}) => ({
   lines: [{ variantId: ids.t38, quantity: 1 }],
   deliveryMethodId: ids.reparto,
   paymentMethodId: ids.efectivo,
-  zone: "Centro y Lima Moderna",
+  zone: "Cerca",
   deliverOn: today,
   ...over,
 })
@@ -137,9 +137,11 @@ beforeAll(async () => {
     (await call("rosa", "POST", `${base}/payment-methods`, body)).json.method.id as string
   ids.yape = await pay({ name: "Yape", typeCode: "68", collection: "proof" })
   ids.efectivo = await pay({ name: "Efectivo", typeCode: "10", collection: "on_delivery" })
-  // La plantilla de Lima: seis zonas con sus distritos y dos franjas (10–13 y 14–18 h).
-  const template = await call("rosa", "POST", `${base}/delivery/lima-template`, {
-    shipFrom: "150122",
+  // La propuesta por cercanía desde Gamarra: cuatro zonas (Cerca, Media, Lejos, Muy lejos) y dos
+  // franjas (10–13 y 14–18 h).
+  const template = await call("rosa", "POST", `${base}/delivery/proposal/confirm`, {
+    point: [-77.015, -12.0655],
+    prices: [1000, 1200, 1500, 1800],
   })
   expect(template.status, JSON.stringify(template.json)).toBe(200)
   ids.reparto = template.json.method.id
@@ -169,14 +171,14 @@ beforeAll(async () => {
   ids.kevin = await courier("Kevin")
   ids.jhon = await courier("Jhon")
   orders.a = await make({ customerName: "Lorena Díaz" }, MORNING, ids.kevin)
-  orders.b = await make({ customerName: "Pamela Quiroz", zone: "Lima Sur" }, AFTERNOON, ids.kevin)
+  orders.b = await make({ customerName: "Pamela Quiroz", zone: "Media" }, AFTERNOON, ids.kevin)
   // Por Yape y sin pagar: sale en su día con su etapa, para verlo venir.
   orders.c = await make(
-    { customerName: "Fátima Rojas", zone: "Lima Este", paymentMethodId: ids.yape },
+    { customerName: "Fátima Rojas", zone: "Lejos", paymentMethodId: ids.yape },
     null,
     null,
   )
-  orders.d = await make({ customerName: "Mónica Salas", zone: "Callao" }, MORNING, ids.jhon)
+  orders.d = await make({ customerName: "Mónica Salas", zone: "Muy lejos" }, MORNING, ids.jhon)
 }, 180_000)
 
 afterAll(async () => {
@@ -207,7 +209,7 @@ describe("el día y la semana, con los filtros de Pedidos", () => {
     // Lo que sigue solo viene del servidor: quién lo mueve y cuándo.
     expect(fatima?.next).toMatchObject({ actor: "customer" })
     expect(mine.find((d) => d.customerName === "Lorena Díaz")).toMatchObject({
-      deliveryZone: "Centro y Lima Moderna",
+      deliveryZone: "Cerca",
       courierName: "Kevin",
       slot: { label: "10–13 h" },
       item: { productName: "Zapatilla urbana", variantName: "38", more: 0 },
@@ -219,10 +221,10 @@ describe("el día y la semana, con los filtros de Pedidos", () => {
     expect(rep).toMatchObject({ [ids.kevin]: 2, [ids.jhon]: 1, none: 1 })
     expect((view.facets.courier as Json[]).find((o) => o.value === ids.kevin)?.label).toBe("Kevin")
     expect((view.facets.zone as Json[]).map((o) => o.value)).toEqual([
-      "Callao",
-      "Centro y Lima Moderna",
-      "Lima Este",
-      "Lima Sur",
+      "Cerca",
+      "Lejos",
+      "Media",
+      "Muy lejos",
     ])
     expect(view.route).toBeNull()
   })
@@ -232,10 +234,10 @@ describe("el día y la semana, con los filtros de Pedidos", () => {
     expect((view.deliveries as Json[]).map((d) => d.customerName)).toEqual(["Fátima Rojas"])
     expect(view.steps.to_pay).toBe(1)
     expect(view.steps.preparing).toBe(3)
-    const zone = await board("zone=Lima%20Sur")
+    const zone = await board("zone=Media")
     expect((zone.deliveries as Json[]).map((d) => d.customerName)).toEqual(["Pamela Quiroz"])
     // Cada opción de la zona dice cuántas verías al elegirla, con lo demás puesto.
-    expect((zone.facets.zone as Json[]).find((o) => o.value === "Callao")?.count).toBe(1)
+    expect((zone.facets.zone as Json[]).find((o) => o.value === "Muy lejos")?.count).toBe(1)
     expect((await call("lucia", "GET", `${base}/dispatch?step=otra`)).status).toBe(400)
   })
 
@@ -322,7 +324,7 @@ describe("el cupo por franja avisa, no prohíbe", () => {
       storeId,
       {
         id: randomUUID(),
-        deliveryZone: "Centro y Lima Moderna",
+        deliveryZone: "Cerca",
         deliverOn: today,
         slotStart: AFTERNOON.start,
         slotEnd: AFTERNOON.end,
@@ -547,7 +549,7 @@ describe("«Kevin no viene hoy»", () => {
     await call("rosa", "PATCH", `${base}/couriers/${ids.kevin}`, { perSlot: null })
     const order = {
       id: randomUUID(),
-      deliveryZone: "Lima Norte",
+      deliveryZone: "Lejos",
       deliverOn: today,
       slotStart: AFTERNOON.start,
       slotEnd: AFTERNOON.end,
@@ -575,7 +577,7 @@ describe("quien dejó el equipo", () => {
     expect((view.couriers as Json[]).some((c) => c.id === luis?.id)).toBe(false)
     const order = {
       id: randomUUID(),
-      deliveryZone: "Lima Norte",
+      deliveryZone: "Lejos",
       deliverOn: today,
       slotStart: AFTERNOON.start,
       slotEnd: AFTERNOON.end,
