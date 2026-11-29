@@ -1,3 +1,4 @@
+import { DeliveryStatus } from "./delivery-status"
 import "./styles.css"
 import { authFetch, hasSession, safeNext } from "@gestoria/sign-in/account"
 import { ApiError, SignedOut } from "@gestoria/sign-in/api"
@@ -168,6 +169,7 @@ const entry = (path: string, component: () => ReactNode, guard = true) =>
   })
 
 const routeTree = rootRoute.addChildren([
+  entry("/delivery", DeliveryStatus, false),
   entry("/android", AndroidPage, false),
   entry("/login", LoginPage),
   entry("/register", RegisterPage),

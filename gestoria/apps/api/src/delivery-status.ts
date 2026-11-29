@@ -1,0 +1,26 @@
+import type { Db } from "@gestoria/db"
+import { sql } from "drizzle-orm"
+import { meters } from "./courier-location.js"
+import { pointInText } from "./maps-link.js"
+
+/** La clave de esta salida nunca permite consultar otro pedido ni leer el punto. */
+export async function deliveryStatus(db:Db, key:string) {
+  const [row]=await db.execute<{name:string; zone:string; address:string; lat:number|null; lng:number|null; accuracy:number|null}>(sql`
+    select split_part(trim(c.name),' ',1) as name, o.delivery_zone as zone, o.address,
+      p.lat,p.lng,p.accuracy_m as accuracy from order_event e
+    join sale_order o on o.id=e.order_id and o.store_id=e.store_id
+    join courier_live_order l on l.order_id=o.id
+    join store_courier c on c.id=l.courier_id
+    left join courier_trip t on t.user_id=l.user_id and t.ended_at is null and t.expires_at>now() and t.paused_at is null
+    left join courier_position p on p.trip_id=t.id and p.recorded_at>=e.created_at
+      and p.recorded_at>now()-interval '3 minutes' and not p.mocked
+      and (now() at time zone l.time_zone)::time < time '23:00'
+    where e.action='shipped' and e.detail->>'deliveryKey'=${key}
+      and e.detail->>'deliveryCourier'=c.id::text and not exists (
+        select 1 from order_event newer where newer.order_id=o.id and newer.action='shipped' and newer.seq>e.seq)
+    limit 1`)
+  if (!row) return null
+  const target=pointInText(row.address)
+  const near=!!target && row.lat!==null && row.lng!==null && meters({lat:row.lat,lng:row.lng},{lat:target[1],lng:target[0]})<1000
+  return {name:row.name,near}
+}

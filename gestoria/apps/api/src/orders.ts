@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto"
+import { randomBytes, randomUUID } from "node:crypto"
 import {
   accountCopy,
   argosBrief,
@@ -1073,7 +1073,7 @@ export function noticeText(
           ? `Recibimos tu pago del pedido ${n}. ¡Gracias!`
           : `Recibimos tu pago del pedido ${n}. ¡Gracias! Te avisamos cuando salga.`,
     payment_mismatch: `No pudimos confirmar el pago de tu pedido ${n}. ¿Puedes revisarlo y enviarnos la captura otra vez?`,
-    on_the_way: `Tu pedido ${n} va en camino${extra.agency ? ` por ${extra.agency}` : ""}.${extra.tracking ? ` Número de envío: ${extra.tracking}.` : ""}`,
+    on_the_way: `Tu pedido ${n} va en camino${extra.agency ? ` por ${extra.agency}` : ""}.${extra.tracking ? ` Número de envío: ${extra.tracking}.` : ""}${extra.url ? ` Sigue tu entrega: ${extra.url}` : ""}`,
     delivered: `Tu pedido ${n} fue entregado. ¡Gracias por tu compra!`,
     cancelled: `Tu pedido ${n} fue anulado. Si es un error, escríbenos.`,
     changed: extra.dueCents
@@ -3114,11 +3114,13 @@ export async function markShipped(
     await mustSale(tx, order, person.userId)
     await setState(tx, order, "on_the_way", shipping)
     const { currency } = await storeRow(tx, storeId)
+    const deliveryKey = order.courierId && order.deliveryType !== "ParcelService" ? randomBytes(32).toString("hex") : null
     await logEvent(tx, storeId, orderId, person.userId, "shipped", {
+      ...(deliveryKey ? {deliveryKey, deliveryCourier:order.courierId} : {}),
       tracking: shipping.tracking,
       ...(shipping.agency ? { agency: shipping.agency } : {}),
     })
-    await notifyCustomer(tx, order, person.userId, currency, "on_the_way", shipping)
+    await notifyCustomer(tx, order, person.userId, currency, "on_the_way", { ...shipping, url:deliveryKey ? `https://reparto.gestoria24.com/delivery#${deliveryKey}` : undefined })
     return orderDetailIn(tx, storeId, orderId)
   })
 }

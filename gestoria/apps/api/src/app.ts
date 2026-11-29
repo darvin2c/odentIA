@@ -1,3 +1,4 @@
+import { deliveryStatus } from "./delivery-status.js"
 import { liveCouriers } from "./couriers-live.js"
 import {
   type Db,
@@ -1022,6 +1023,12 @@ export function createApp(deps: AppDeps) {
     return c.json({ ...(await androidRelease(deps.storage)), notices: Boolean(deps.firebaseEnabled) })
   })
 
+  app.post("/api/courier/delivery-status", async c => {
+    const {key}=await bodyOf(c,z.object({key:z.string().regex(/^[a-f0-9]{64}$/)}))
+    c.header("Cache-Control","no-store")
+    const status=await deliveryStatus(deps.ownerDb,key)
+    return status ? c.json(status) : c.json(errorBody(c,"NOT_FOUND","Este enlace ya no tiene una entrega en camino."),404)
+  })
   app.post("/api/courier/location", async c => {
     const key = /^Bearer ([A-Za-z0-9_-]{43})$/.exec(c.req.header("Authorization") ?? "")?.[1]
     if (!key) return c.json(errorBody(c, "TRIP_ENDED", "Este viaje ya terminó."), 403)
