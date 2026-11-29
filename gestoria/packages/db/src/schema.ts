@@ -6,7 +6,6 @@ import {
   customType,
   date,
   doublePrecision,
-  real,
   foreignKey,
   index,
   integer,
@@ -16,6 +15,7 @@ import {
   pgTable,
   pgView,
   primaryKey,
+  real,
   smallint,
   text,
   timestamp,
@@ -100,6 +100,13 @@ export const TAX_REGIMES = ["no_ruc", "rus", "rer", "rmt", "general"] as const
 export type TaxRegime = (typeof TAX_REGIMES)[number]
 
 /**
+ * Las pasarelas que se pueden conectar (adaptadores intercambiables). Mercado Pago crea su link;
+ * Culqi cobra con su ventana (Checkout Custom) y gestorIA crea el cargo desde el servidor.
+ */
+export const PAYMENT_LINK_PROVIDERS = ["mercadopago", "culqi"] as const
+export type PaymentLinkProvider = (typeof PAYMENT_LINK_PROVIDERS)[number]
+
+/**
  * Una tienda (decisión 8: una persona puede tener o atender varias y elige al entrar). Vende
  * en una sola moneda (ISO 4217): la elige al crearla y la cambia solo mientras no tenga ventas.
  */
@@ -170,6 +177,12 @@ export const store = pgTable(
      */
     shipFromLat: numeric("ship_from_lat", { precision: 8, scale: 6, mode: "number" }),
     shipFromLng: numeric("ship_from_lng", { precision: 9, scale: 6, mode: "number" }),
+    /**
+     * La pasarela con que cobra el link (lienzo de pasarelas, tableros 03 y 07): una de las
+     * conectadas (`store_payment_link`), una a la vez. Nula sin ninguna conectada. Al desconectarla,
+     * la base la deja nula y la API elige otra conectada que cobre de verdad.
+     */
+    paymentProvider: text("payment_provider").$type<PaymentLinkProvider>(),
     createdBy: text("created_by").notNull(),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
@@ -194,6 +207,7 @@ export const store = pgTable(
       sql`${table.shipFrom} is null or ${table.shipFrom} ~ '^[0-9]{6}$'`,
     ),
     check("store_failed_trip_check", inList("failed_trip", FAILED_TRIPS)),
+    check("store_payment_provider_check", inList("payment_provider", PAYMENT_LINK_PROVIDERS)),
     check("store_tax_regime_check", inList("tax_regime", TAX_REGIMES)),
     check(
       "store_tax_id_check",
@@ -2752,10 +2766,6 @@ export const orderEvent = pgTable(
   ],
 )
 
-/** Los proveedores de link de pago que se pueden conectar (adaptadores intercambiables). */
-export const PAYMENT_LINK_PROVIDERS = ["mercadopago"] as const
-export type PaymentLinkProvider = (typeof PAYMENT_LINK_PROVIDERS)[number]
-
 /**
  * El modo de la pasarela (tablero 6): «prueba» cobra con dinero de prueba (las credenciales de
  * prueba del proveedor) y solo el link de S/ 1 de la tienda; «real» cobra los pedidos.
@@ -2785,9 +2795,15 @@ export type PaymentLinkConnection = (typeof PAYMENT_LINK_CONNECTIONS)[number]
 export const storePaymentLink = pgTable(
   "store_payment_link",
   {
-    storeId: uuid("store_id").primaryKey(),
+    storeId: uuid("store_id").notNull(),
     provider: text("provider").$type<PaymentLinkProvider>().notNull(),
+    /** El token de Mercado Pago o la llave secreta de Culqi (`sk_…`), cifrados. */
     accessTokenEnc: text("access_token_enc").notNull(),
+    /**
+     * La llave pública de Culqi (`pk_…`), cifrada como las demás aunque abre su ventana en la
+     * página: no se muestra entera en la pantalla. Solo Culqi la tiene.
+     */
+    publicKeyEnc: text("public_key_enc"),
     webhookSecretEnc: text("webhook_secret_enc"),
     refreshTokenEnc: text("refresh_token_enc"),
     expiresAt: timestamp("expires_at", { withTimezone: true }),
@@ -2808,7 +2824,13 @@ export const storePaymentLink = pgTable(
     connectedAt: timestamp("connected_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (table) => [
+    // Varias pasarelas por tienda, una de cada proveedor; cuál cobra lo dice `store.payment_provider`.
+    primaryKey({ name: "store_payment_link_pkey", columns: [table.storeId, table.provider] }),
     check("store_payment_link_provider_check", inList("provider", PAYMENT_LINK_PROVIDERS)),
+    check(
+      "store_payment_link_public_key_check",
+      sql`(${table.provider} = 'culqi') = (${table.publicKeyEnc} is not null)`,
+    ),
     check("store_payment_link_mode_check", inList("mode", PAYMENT_LINK_MODES)),
     check(
       "store_payment_link_connected_with_check",
@@ -2871,8 +2893,10 @@ export const storePaymentLinkTrial = pgTable(
     storeId: uuid("store_id").notNull(),
     provider: text("provider").$type<PaymentLinkProvider>().notNull(),
     amountCents: integer("amount_cents").notNull(),
-    url: text("url").notNull(),
-    ref: text("ref").notNull(),
+    /** El link de Mercado Pago; Culqi no tiene link: se paga en su ventana desde gestorIA. */
+    url: text("url"),
+    /** La preferencia de Mercado Pago; en Culqi, nula (el cargo queda en `payment_ref`). */
+    ref: text("ref"),
     createdBy: text("created_by").notNull(),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     /** Lo que el proveedor dijo al preguntarle: cuándo entró, cuánto y con qué pago. */
@@ -2883,7 +2907,10 @@ export const storePaymentLinkTrial = pgTable(
   (table) => [
     check("store_payment_link_trial_provider_check", inList("provider", PAYMENT_LINK_PROVIDERS)),
     check("store_payment_link_trial_amount_check", sql`${table.amountCents} > 0`),
-    check("store_payment_link_trial_url_check", sql`${table.url} ~ '^https://'`),
+    check(
+      "store_payment_link_trial_url_check",
+      sql`(${table.provider} = 'culqi' and ${table.url} is null and ${table.ref} is null) or (${table.provider} <> 'culqi' and ${table.url} ~ '^https://' and ${table.ref} is not null)`,
+    ),
     foreignKey({
       name: "store_payment_link_trial_store_id_fkey",
       columns: [table.storeId],
@@ -4146,9 +4173,7 @@ export const pushNotice = pgTable(
   {
     id: uuid("id").primaryKey().defaultRandom(),
     storeId: uuid("store_id").notNull(),
-    kind: text("kind")
-      .notNull()
-      .$type<"assigned" | "changed" | "removed" | "joined" | "added">(),
+    kind: text("kind").notNull().$type<"assigned" | "changed" | "removed" | "joined" | "added">(),
     /** El repartidor a quien toca (`store_courier.id`). */
     courierId: uuid("courier_id").notNull(),
     orderId: uuid("order_id"),
