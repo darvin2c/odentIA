@@ -2,18 +2,21 @@ import { z } from "zod"
 import { API_URL } from "./auth-client"
 
 /**
- * Fundadores (issue 165): mientras dure el programa, abrir una clínica pide
- * una invitación. El enlace del correo trae `?invitacion=<token>`; aquí se
- * guarda para que sobreviva a verificar el correo (que vuelve a otra
- * pantalla) y viaja en la cabecera `x-odentia-invitation` al crear la
- * organización. El servidor decide: esto solo la lleva.
+ * Invitación interna: el equipo de ventas manda a un cliente un enlace
+ * `/register?invitacion=<token>` que, al abrir su clínica, le aplica el plan
+ * negociado. Abrir una clínica no la pide: sin ella se abre igual, con la
+ * prueba de siempre. Aquí se guarda el token para que sobreviva a verificar el
+ * correo (que vuelve a otra pantalla) y viaja en la cabecera
+ * `x-odentia-invitation` al crear la organización. El servidor decide: esto
+ * solo la lleva. La clave donde se guarda conserva el nombre de antes: cambiarla
+ * dejaría sin su plan negociado a quien esté a medio registro.
  */
 
 const KEY = "odentia.founder-invitation"
 /** La invitación vale 14 días: no tiene sentido guardarla más. */
 const KEEP_MS = 14 * 86_400_000
 
-export const FOUNDER_INVITATION_HEADER = "x-odentia-invitation"
+export const SALES_INVITATION_HEADER = "x-odentia-invitation"
 
 export function rememberInvitation(token: string): void {
   try {
@@ -62,11 +65,15 @@ const invitationSchema = z.object({
     guaranteeMonths: z.number().nullable(),
   }),
 })
-export type FounderInvitation = z.infer<typeof invitationSchema>
+export type SalesInvitation = z.infer<typeof invitationSchema>
 
 /** La invitación vigente detrás del token, o null si venció, se usó o se anuló. */
-export async function fetchInvitation(token: string): Promise<FounderInvitation | null> {
-  const res = await fetch(`${API_URL}/api/public/founders/invitation/${encodeURIComponent(token)}`)
+export async function fetchInvitation(token: string): Promise<SalesInvitation | null> {
+  const ask = (base: string) => fetch(`${API_URL}${base}/invitation/${encodeURIComponent(token)}`)
+  let res = await ask("/api/public/website")
+  // El panel se publica antes que la API (ADR 0136): mientras la de antes no tiene la dirección
+  // nueva, lo desconocido responde 401 y se le pide en la de antes. Se quita en el cambio siguiente.
+  if (res.status === 401) res = await ask("/api/public/founders")
   if (res.status === 404) return null
   if (!res.ok) throw new Error(`Error ${res.status}`)
   const body = (await res.json()) as { data?: unknown }
@@ -74,16 +81,9 @@ export async function fetchInvitation(token: string): Promise<FounderInvitation 
 }
 
 export const invitationQuery = (token: string | null) => ({
-  queryKey: ["public", "founder-invitation", token],
+  queryKey: ["public", "sales-invitation", token],
   queryFn: () => (token ? fetchInvitation(token) : Promise.resolve(null)),
   enabled: Boolean(token),
   staleTime: 60_000,
   retry: false,
 })
-
-/** «USD 100», «USD 0,50»: como en la web y los correos. */
-export function moneyText(currency: string, cents: number): string {
-  const fixed = (Math.round(cents) / 100).toFixed(2).replace(".", ",")
-  const trimmed = fixed.endsWith(",00") ? fixed.slice(0, -3) : fixed
-  return `${currency} ${trimmed.replace(/\B(?=(\d{3})+(?!\d))/g, ".")}`
-}

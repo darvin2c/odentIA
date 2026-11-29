@@ -46,10 +46,10 @@ import { listSaasProposals } from "./admin-sales.js"
 import { listProgressReports } from "./clinic-progress-report.js"
 import { createSaasPlan } from "./saas-billing.js"
 import {
-  completeFounderInvitation,
+  completeSalesInvitation,
   inviteFromWaitlist,
-  submitWaitlistRequest,
-} from "./saas-founders.js"
+} from "./saas-invitations.js"
+import { submitWaitlistRequest } from "./waitlist-test-kit.js"
 import { insertOrg, ownerDb, setupTestDb } from "./test-setup.js"
 
 /** Los clientes del ARM (ADR 0185): etapa calculada, duplicados, fusión, personas, historial y enganches. */
@@ -1522,7 +1522,7 @@ describe("enganches: la solicitud y la cuenta", () => {
     await inviteFromWaitlist(ownerDb, admin, id, { planId })
     const orgId = `arm-entra-${uniq()}`
     await insertOrg(ownerDb, orgId, orgId)
-    await completeFounderInvitation(ownerDb, id, orgId)
+    await completeSalesInvitation(ownerDb, id, orgId)
     const [req] = await ownerDb
       .select()
       .from(saasWaitlistRequest)
@@ -1755,7 +1755,7 @@ describe("lo que encontró la revisión", () => {
     await inviteFromWaitlist(ownerDb, admin, first, { planId })
     const orgA = `arm-a-${uniq()}`
     await insertOrg(ownerDb, orgA, orgA)
-    await completeFounderInvitation(ownerDb, first, orgA)
+    await completeSalesInvitation(ownerDb, first, orgA)
     const clientA = (await requestOf(first))?.clientId ?? ""
 
     const { id: second } = await submitWaitlistRequest(ownerDb, request(email, "Clínica Segunda"))
@@ -1772,7 +1772,7 @@ describe("lo que encontró la revisión", () => {
     await inviteFromWaitlist(ownerDb, admin, second, { planId })
     const orgB = `arm-b-${uniq()}`
     await insertOrg(ownerDb, orgB, orgB)
-    await completeFounderInvitation(ownerDb, second, orgB)
+    await completeSalesInvitation(ownerDb, second, orgB)
     const entered = await requestOf(second)
     expect(entered?.status).toBe("entro")
     expect(entered?.clientId).not.toBe(clientA)

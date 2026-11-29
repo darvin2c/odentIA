@@ -93,7 +93,7 @@ import {
   createAdminFactorBoundary,
 } from "./routes/admin-core.js"
 import { createAdminDemosRoute } from "./routes/admin-demos.js"
-import { createAdminFoundersRoute } from "./routes/admin-founders.js"
+import { createAdminWaitlistRoute } from "./routes/admin-waitlist.js"
 import { createAdminImportsRoute } from "./routes/admin-imports.js"
 import { createAdminInboxRoute } from "./routes/admin-inbox.js"
 import { createAdminKairosRoute } from "./routes/admin-kairos.js"
@@ -140,7 +140,7 @@ import { createPublicAppearanceRoute } from "./routes/public-appearance.js"
 import { createPublicBookingRoute } from "./routes/public-booking.js"
 import { createPublicConsumerComplaintsRoute } from "./routes/public-consumer-complaints.js"
 import { createPublicDocumentsRoute } from "./routes/public-documents.js"
-import { createPublicFoundersRoute } from "./routes/public-founders.js"
+import { createPublicWebsiteRoute, LEGACY_PUBLIC_WEBSITE_PATH } from "./routes/public-website.js"
 import {
   createPublicPatientRegistrationRoute,
   type RegistrationRemoteAddress,
@@ -766,7 +766,7 @@ export function createApp(deps: AppDeps) {
   app.route("/api/admin/consumer-complaints", createAdminConsumerComplaintsRoute(deps))
   app.route(
     "/api/admin/waitlist",
-    createAdminFoundersRoute({
+    createAdminWaitlistRoute({
       ownerDb: deps.ownerDb,
       mailer: deps.mailer,
       panelUrlOf,
@@ -867,22 +867,20 @@ export function createApp(deps: AppDeps) {
     "/api/public/sign-up",
     createPublicSignUpRoute({ ownerDb: deps.ownerDb, productOf: productOfRequest }),
   )
-  // Fundadores (issue 165): precios que publica la web, solicitudes de la lista de espera y la invitación.
-  app.route(
-    "/api/public/founders",
-    createPublicFoundersRoute({
-      ownerDb: deps.ownerDb,
-      mailer: deps.mailer,
-      remoteAddress: deps.registrationRemoteAddress,
-      replyToOf: holaOf,
-      productOf: productOfRequest,
-      // El aviso «Cliente nuevo»: a hola@ de la marca de la solicitud, con el enlace a su ficha.
-      adminURL: deps.adminURL,
-      teamEmailOf: holaOf,
-      siteUrlOf,
-      panelUrlOf,
-    }),
-  )
+  // La web: los precios que publica, la invitación de la administración y el correo de las guías (ADR 0248).
+  const publicWebsite = createPublicWebsiteRoute({
+    ownerDb: deps.ownerDb,
+    mailer: deps.mailer,
+    remoteAddress: deps.registrationRemoteAddress,
+    replyToOf: holaOf,
+    productOf: productOfRequest,
+    siteUrlOf,
+    panelUrlOf,
+  })
+  app.route("/api/public/website", publicWebsite)
+  // La dirección de antes, solo para la web y el panel ya publicados mientras sale este despliegue;
+  // se quita en el cambio siguiente. Es la misma ruta: el tope de correos vale para las dos.
+  app.route(LEGACY_PUBLIC_WEBSITE_PATH, publicWebsite)
   // Libro de Reclamaciones de odentIA.
   app.route(
     "/api/public/libro-de-reclamaciones",
