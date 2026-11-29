@@ -493,6 +493,9 @@ const account = createServer(async (request, response) => {
         message: "Invalid email or password",
       })
     current = who
+    if (request.headers.origin === ACCOUNT) {
+      response.setHeader("set-cookie", `reparto_qa=${who}; Path=/api/auth; HttpOnly; SameSite=Lax`)
+    }
     const person = PEOPLE[who]
     return json(200, {
       redirect: false,
@@ -504,7 +507,8 @@ const account = createServer(async (request, response) => {
     current = null
     return json(200, { success: true })
   }
-  if (!current) {
+  // La prueba Android comprueba que la cookie vuelve con la petición de sesión y del token.
+  if (!current || (request.headers.origin === ACCOUNT && !request.headers.cookie?.split("; ").includes(`reparto_qa=${current}`))) {
     if (url.pathname === "/api/auth/get-session") return json(200, null)
     return json(401, { message: "Sin sesión" })
   }

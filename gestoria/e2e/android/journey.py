@@ -1,0 +1,133 @@
+"""Recorrido en Android con la API y PostgreSQL de ensayo del repositorio."""
+import json
+import re
+import subprocess
+import sys
+import time
+import urllib.request
+import xml.etree.ElementTree as ET
+
+ACCOUNT = "http://127.0.0.1:4711"
+STORE = "http://127.0.0.1:4710/api/stores/4f9a3c2e-8b1d-4e6f-9a7c-2d5b8e1f3a60"
+PACKAGE = "com.gestoria24.reparto.preview"
+
+
+def adb(*args):
+    return subprocess.check_output(["adb", *args], text=True, timeout=35).strip()
+
+
+def send(url, data=None, token=None, method=None):
+    headers = {"Content-Type": "application/json"}
+    if token:
+        headers["Authorization"] = "Bearer " + token
+    req = urllib.request.Request(url, data=None if data is None else json.dumps(data).encode(),
+                                 headers=headers, method=method)
+    with urllib.request.urlopen(req, timeout=12) as res:
+        return json.loads(res.read() or b"null")
+
+
+def screen():
+    adb("shell", "uiautomator", "dump", "/sdcard/reparto-qa.xml")
+    root = ET.fromstring(adb("shell", "cat", "/sdcard/reparto-qa.xml"))
+    assert not root.findall(".//node[@class='android.webkit.WebView']"), "Apareció una pantalla web"
+    return list(root.iter("node"))
+
+
+def wait(pattern, *, scroll=False, timeout=45):
+    until = time.monotonic() + timeout
+    while time.monotonic() < until:
+        nodes = screen()
+        for node in sorted(nodes, key=lambda n: n.get("class") != "android.widget.EditText"):
+            for key in ("text", "content-desc"):
+                if re.fullmatch(pattern, node.get(key, ""), re.IGNORECASE):
+                    return node
+        if scroll:
+            adb("shell", "input", "swipe", "480", "1550", "480", "620", "350")
+        time.sleep(.4)
+    visible = [n.get("text") or n.get("content-desc") for n in nodes]
+    raise AssertionError(f"No apareció {pattern}. Pantalla: {list(filter(None, visible))}")
+
+
+def tap(pattern, **kwargs):
+    node = wait(pattern, **kwargs)
+    x, y, right, bottom = map(int, re.findall(r"\d+", node.get("bounds")))
+    adb("shell", "input", "tap", str((x + right) // 2), str((y + bottom) // 2))
+
+
+def type_into(label, value):
+    tap(label)
+    adb("shell", "input", "text", value)
+    adb("shell", "input", "keyevent", "4")
+
+
+def seed_order(token, courier):
+    def store(path, data=None):
+        return send(STORE + path, data, token)
+    method = store("/payment-methods", {"kind": "cash"})["method"]["id"]
+    delivery = store("/delivery-methods", {
+        "name": "Entrega Android", "type": "DeliveryModeOwnFleet", "cost": "fixed",
+        "priceCents": 0, "acceptsPayOnDelivery": True,
+    })["method"]["id"]
+    product = store("/products", {"name": "Zapatilla del reparto", "listPriceCents": 12900,
+                    "options": [{"name": "Talla", "values": ["38"]}]})["product"]["id"]
+    variant = store("/products/" + product)["product"]["variants"][0]["id"]
+    store("/variants/" + variant + "/movements", {"kind": "entry", "quantity": 5})
+    order = store("/orders", {"customerName": "Rocío Paredes", "customerPhone": "+51987654321",
+                  "channel": "whatsapp", "address": "Av. Los Ruiseñores 312",
+                  "lines": [{"variantId": variant, "quantity": 1}], "deliveryMethodId": delivery,
+                  "paymentMethodId": method, "deliverOn": store("/dispatch")["today"]})["order"]["id"]
+    store("/orders/" + order + "/courier", {"courier": {"courierId": courier}})
+    store("/orders/" + order + "/packed", {})
+    return order
+
+
+def main():
+    send(ACCOUNT + "/__como/rosa", {})
+    owner = send(ACCOUNT + "/api/auth/token")["token"]
+    send(ACCOUNT + "/__como/nadie", {})
+    for port in ("4710", "4711"):
+        adb("reverse", "tcp:" + port, "tcp:" + port)
+    adb("install", "-r", sys.argv[1])
+    adb("shell", "wm", "size", "1080x2400")
+    adb("shell", "wm", "density", "350")
+    adb("shell", "am", "start", "-n", PACKAGE + "/.MainActivity")
+    wait("Entra a repartir")
+    type_into("Correo", "kevin@reparto.test")
+    type_into("Contraseña", "clave-de-prueba")
+    tap("Entrar")
+    wait("Completa tu perfil de repartidor")
+    tap("Guardar perfil")
+    tap("Mostrar mi QR", scroll=True)
+    node = wait(r"(?-i:[23456789ABCDEFGHJKMNPQRSTUVWXYZ]{8})")
+    code = node.get("text") or node.get("content-desc")
+    assert send(STORE + "/couriers/pairing/preview", {"code": code}, owner)
+    send(STORE + "/couriers/pairing", {"code": code}, owner)
+    couriers = send(STORE + "/couriers", token=owner)["couriers"]
+    courier = next(c["id"] for c in couriers if c["name"] == "Kevin Rojas")
+    order = seed_order(owner, courier)
+    adb("shell", "input", "swipe", "480", "650", "480", "1900", "300")
+    wait("Te agregó Calzados Rosa")
+    tap("Hoy")
+    complete_order()
+    for _ in range(30):
+        result = send(STORE + "/orders/" + order, token=owner)["order"]
+        if result["state"] == "delivered":
+            assert result["payments"][0]["status"] == "confirmed"
+            print("Verificados en Android: entrada, perfil, QR, alta por tienda, salida, cobro y entrega.")
+            return
+        time.sleep(2)
+    raise AssertionError("La tienda no recibió el pago y la entrega")
+
+
+def complete_order():
+    tap(r"Salí con el pedido", scroll=True)
+    wait(r".*Zapatilla del reparto.*")
+    tap(r"Salí con .*", scroll=True)
+    tap(r"Cobrar y entregar(?: .*)?", scroll=True)
+    tap(r"(?:[○●] )?Efectivo(?: .*)?", scroll=True)
+    type_into(r"¿Cuánto te dio\? .*", "150")
+    tap(r"Recibí .*Entregado", scroll=True)
+
+
+if __name__ == "__main__":
+    main()
