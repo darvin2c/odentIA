@@ -269,7 +269,7 @@ function PhotoChoice({
 }
 
 function ColorEditor({ row, onClose }: { row: GridRow; onClose: () => void }) {
-  const { draft, edit, change, rubro: industry, sheet, store } = useProductSheetContext()
+  const { draft, edit, change, industry, sheet, store } = useProductSheetContext()
   const [dropper, setDropper] = useState<1 | 2 | null>(null)
   const [name, setName] = useState(row.value)
   const nameId = useId()
@@ -477,10 +477,10 @@ const chipClass =
 
 /** El chip de un color: su muestra y su nombre. Abre su editor en un popover o, en el celular, un cajón. */
 function ColorChip({ row, startOpen }: { row: GridRow; startOpen?: boolean }) {
-  const { draft, rubro } = useProductSheetContext()
+  const { draft, industry } = useProductSheetContext()
   const isMobile = useIsMobile()
   const [open, setOpen] = useState(!!startOpen)
-  const rowLabel = draft.grid?.rowName ?? rubro?.rowLabel ?? "Color"
+  const rowLabel = draft.grid?.rowName ?? industry?.rowLabel ?? "Color"
   const chip = (
     <>
       <Swatch
@@ -538,7 +538,7 @@ function ColorChip({ row, startOpen }: { row: GridRow; startOpen?: boolean }) {
 
 /** Las tallas: se escriben como se dicen («35 a 42», «S, M, L»). */
 function SizesChip({ grid }: { grid: Grid }) {
-  const { edit, change, rubro } = useProductSheetContext()
+  const { edit, change, industry } = useProductSheetContext()
   const [open, setOpen] = useState(false)
   const sizesId = useId()
   const values = grid.columnName === null ? [] : grid.columns.map((c) => c.value)
@@ -547,7 +547,7 @@ function SizesChip({ grid }: { grid: Grid }) {
   // biome-ignore lint/correctness/useExhaustiveDependencies: solo cuando cambian las tallas
   useEffect(() => setText(valuesText(values)), [joined])
   const next = readValues(text)
-  const label = grid.columnName ?? rubro?.columnLabel ?? "Talla"
+  const label = grid.columnName ?? industry?.columnLabel ?? "Talla"
   const duplicated = next.find((v, i) => next.findIndex((o) => sameText(o, v)) !== i)
   const apply = () => {
     if (!next.length || duplicated || next.join() === values.join()) return setOpen(false)
@@ -801,7 +801,7 @@ const capitalized = (text: string) => text.charAt(0).toLocaleUpperCase("es") + t
 /** Variantes: las opciones arriba y la cuadrícula abajo. */
 export function VariantsCard() {
   const ficha = useProductSheetContext()
-  const { draft, base, edit, change, rubro, store, sheet, errors, status, costs } = ficha
+  const { draft, base, edit, change, industry, store, sheet, errors, status, costs } = ficha
   const isMobile = useIsMobile()
   const [measure, setMeasure] = useState<Measure>("stock")
   const [fresh, setFresh] = useState<string | null>(null)
@@ -826,8 +826,8 @@ export function VariantsCard() {
       </Section>
     )
 
-  const rowLabel = grid.rowName ?? rubro?.rowLabel ?? "Color"
-  const columnLabel = grid.columnName ?? rubro?.columnLabel ?? "Talla"
+  const rowLabel = grid.rowName ?? industry?.rowLabel ?? "Color"
+  const columnLabel = grid.columnName ?? industry?.columnLabel ?? "Talla"
   const colorItems: SheetAxisItem[] = grid.rows.map((r) => ({
     id: r.id,
     label: grid.rowName === null ? "Stock" : r.value,

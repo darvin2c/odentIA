@@ -618,7 +618,7 @@ function Payments({ state, view }: { state: Known; view: PlanView }) {
                     "USD",
                 )}
               </span>
-              <Badge variant={receipt.status === "rechazado" ? "destructive" : "outline"}>
+              <Badge variant={receipt.status === "rejected" ? "destructive" : "outline"}>
                 {RECEIPT_WORDS[receipt.status]}
               </Badge>
             </li>

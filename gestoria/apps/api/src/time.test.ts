@@ -65,13 +65,13 @@ describe("qué día es en la tienda", () => {
 describe("los periodos de Reportes", () => {
   it("«Hoy» a las 19:30 del martes cuenta desde las 00:00 del martes en Lima", () => {
     const today = dayIn(LIMA, new Date("2026-11-26T00:30:00Z"))
-    expect(periodStart("hoy", today, LIMA).toISOString()).toBe("2026-11-25T05:00:00.000Z")
+    expect(periodStart("today", today, LIMA).toISOString()).toBe("2026-11-25T05:00:00.000Z")
   })
 
   it("la semana desde el lunes y el mes desde el día 1, a las 00:00 de la tienda", () => {
-    expect(periodStart("semana", "2026-11-25", LIMA).toISOString()).toBe("2026-11-23T05:00:00.000Z")
-    expect(periodStart("semana", "2026-11-23", LIMA).toISOString()).toBe("2026-11-23T05:00:00.000Z")
-    expect(periodStart("mes", "2026-11-25", LIMA).toISOString()).toBe("2026-11-01T05:00:00.000Z")
+    expect(periodStart("week", "2026-11-25", LIMA).toISOString()).toBe("2026-11-23T05:00:00.000Z")
+    expect(periodStart("week", "2026-11-23", LIMA).toISOString()).toBe("2026-11-23T05:00:00.000Z")
+    expect(periodStart("month", "2026-11-25", LIMA).toISOString()).toBe("2026-11-01T05:00:00.000Z")
   })
 })
 

@@ -20,7 +20,6 @@ import { noteStoreAccount, noteStoreTeam } from "./contract.js"
 import { fractionDigits } from "./money.js"
 import { lockOrderNumbers, nextNumber } from "./orders.js"
 import { can } from "./permissions.js"
-import { createRateLimit } from "./rate-limit.js"
 import { hoursWords } from "./sofi/options.js"
 import {
   cleanRuc,
@@ -34,7 +33,6 @@ import {
   TAX_COUNTRY,
 } from "./store-rules.js"
 import { inStore, isCurrency, StoreError, storeSummary } from "./stores.js"
-import { RegistryUnavailable, type TaxRegistry } from "./tax-registry.js"
 import { isTimeZone } from "./time.js"
 
 /**
@@ -304,7 +302,7 @@ export async function setStoreData(
       action: "settings.store",
       subject: "Datos de la tienda",
       detail: Object.fromEntries(
-        changed.map((key) => [key, { antes: before[key], ahora: next[key] }]),
+        changed.map((key) => [key, { before: before[key], after: next[key] }]),
       ),
     })
     // La administración cobra con el nombre y el país; el selector de las clínicas, con el nombre.
@@ -320,12 +318,7 @@ export async function setStoreData(
  * Entregas; el horario del equipo, en Sofi). Quien tiene `settings`, y soporte, que solo
  * mira y no ve lo de Sofi.
  */
-export async function storeProfile(
-  appDb: Db,
-  person: Person,
-  storeId: string,
-  options: { taxRegistry: boolean },
-) {
+export async function storeProfile(appDb: Db, person: Person, storeId: string) {
   return inStore(appDb, person, storeId, "store.view", async (tx, seat) => {
     const edits = can(seat, "settings")
     if (!edits && seat !== "support")
@@ -412,61 +405,6 @@ export async function storeProfile(
       pickups,
       /** El horario del equipo, como lo dice Sofi; null: no lo puso (o soporte, que no la mira). */
       hours: agent?.teamHours ? hoursWords(agent.teamHours) : null,
-      /** Si se puede traer la razón social de SUNAT con el RUC. */
-      taxLookup: edits && options.taxRegistry,
     }
   })
-}
-
-/**
- * Lo que se puede mirar en el padrón en una hora, porque cada consulta sale de un cupo pagado:
- * por tienda y por persona (abrir más tiendas no da más), y entre todas.
- */
-export const TAX_LOOKUPS_PER_HOUR = 15
-export const TAX_LOOKUPS_PER_HOUR_ALL = 60
-
-export function taxLookupLimit() {
-  const mine = createRateLimit({ max: TAX_LOOKUPS_PER_HOUR, windowMs: 3_600_000 })
-  const all = createRateLimit({ max: TAX_LOOKUPS_PER_HOUR_ALL, windowMs: 3_600_000 })
-  return (storeId: string, userId: string) =>
-    mine.hit(`store:${storeId}`) && mine.hit(`user:${userId}`) && all.hit("all")
-}
-
-/**
- * La razón social y la dirección con que figura un RUC, para proponerlas. No guarda nada. La pide
- * quien configura la tienda.
- */
-export async function lookupTaxId(
-  appDb: Db,
-  registry: TaxRegistry | null,
-  limit: ReturnType<typeof taxLookupLimit>,
-  person: Person,
-  storeId: string,
-  raw: string,
-) {
-  const taxId = cleanRuc(raw)
-  // El permiso se comprueba antes de gastar una consulta; la llamada va fuera de la transacción.
-  await inStore(appDb, person, storeId, "settings", async () => {})
-  if (!registry)
-    throw new StoreError(404, "NOT_AVAILABLE", "La consulta a SUNAT no está disponible")
-  const problem = rucProblem(taxId)
-  if (!taxId || problem) throw invalid("taxId", problem ?? "Escribe tu RUC")
-  if (!limit(storeId, person.userId))
-    throw new StoreError(
-      429,
-      "TOO_MANY",
-      "Ya miraste muchos RUC. Escribe tu razón social y tu dirección, o prueba en una hora.",
-    )
-  try {
-    const record = await registry.lookup(taxId)
-    return record ? { found: true as const, taxId, ...record } : { found: false as const, taxId }
-  } catch (error) {
-    if (!(error instanceof RegistryUnavailable)) throw error
-    console.warn(`gestoria-api: ${error.message}`)
-    throw new StoreError(
-      502,
-      "REGISTRY_UNAVAILABLE",
-      "No pudimos consultar SUNAT ahora. Escribe tu razón social y tu dirección.",
-    )
-  }
 }

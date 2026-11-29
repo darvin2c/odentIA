@@ -57,14 +57,14 @@ import { useStoreContext } from "./stores"
  */
 
 type Step = "elegir" | "mirando" | "propuesta"
-type Decision = "usar" | "descartar"
+type Decision = "use" | "discard"
 
 interface Picked {
   file: File
   url: string
 }
 
-const TEXT_FIELDS = ["nombre", "categoria", "descripcion"] as const
+const TEXT_FIELDS = ["name", "category", "description"] as const
 type TextField = (typeof TEXT_FIELDS)[number]
 
 function PhotoStrip({ photos, onRemove }: { photos: Picked[]; onRemove?: (i: number) => void }) {
@@ -202,9 +202,9 @@ export function AddFromPhotos({
   const [target, setTarget] = useState<{ loadId: string; itemId: string } | null>(null)
   const [proposals, setProposals] = useState<Proposal[]>([])
   const [text, setText] = useState<Record<TextField, string>>({
-    nombre: "",
-    categoria: "",
-    descripcion: "",
+    name: "",
+    category: "",
+    description: "",
   })
   const [decided, setDecided] = useState<Record<string, Decision>>({})
   const [answers, setAnswers] = useState<Record<string, string>>({})
@@ -299,14 +299,14 @@ export function AddFromPhotos({
 
   const of = (field: string) => proposals.find((p) => p.field === field)
   const colors = proposals.filter((p) => p.kind === "color")
-  const questions = proposals.filter((p) => p.kind === "pregunta")
+  const questions = proposals.filter((p) => p.kind === "question")
   // Lo que es de la ficha (los datos que se ven y las palabras) se decide aquí y se usa al crear.
-  const later = proposals.filter((p) => p.kind === "dato" || p.kind === "palabras")
+  const later = proposals.filter((p) => p.kind === "field" || p.kind === "keywords")
   const undecided = [...TEXT_FIELDS.map((f) => of(f)), ...colors, ...later].filter(
     (p): p is Proposal => !!p && !decided[p.id],
   )
   const industryOf = (id: string) => templates.find((t) => t.id === id)
-  const proposedIndustry = of("rubro")?.value as string | undefined
+  const proposedIndustry = of("industry")?.value as string | undefined
   const template = proposedIndustry ? industryOf(proposedIndustry) : undefined
 
   /** Las fotos van a una carga de un producto; la IA mira ese producto. */
@@ -328,7 +328,7 @@ export function AddFromPhotos({
       for (const [i, photo] of photos.entries()) {
         const blob = await preparePhoto(photo.file)
         const sent = await api<{ photo: { itemId: string } }>(
-          `/api/stores/${store.id}/imports/${load.id}/photos?filename=${encodeURIComponent(photo.file.name.slice(0, 200))}&product=${i === 0 ? toUrl("product", "nuevo") : itemId}`,
+          `/api/stores/${store.id}/imports/${load.id}/photos?filename=${encodeURIComponent(photo.file.name.slice(0, 200))}&product=${i === 0 ? toUrl("product", "new") : itemId}`,
           { method: "POST", raw: { type: blob.type || "image/jpeg", data: blob } },
         )
         itemId = sent.photo.itemId
@@ -343,9 +343,9 @@ export function AddFromPhotos({
         setProposals(mine)
         setNotice(data.look?.notice ?? null)
         setText({
-          nombre: stringOf(mine.find((p) => p.field === "nombre")),
-          categoria: stringOf(mine.find((p) => p.field === "categoria")),
-          descripcion: stringOf(mine.find((p) => p.field === "descripcion")),
+          name: stringOf(mine.find((p) => p.field === "name")),
+          category: stringOf(mine.find((p) => p.field === "category")),
+          description: stringOf(mine.find((p) => p.field === "description")),
         })
       } catch (problem) {
         // La IA apagada, en su tope o sin responder: se sigue a mano, nada se frena.
@@ -368,7 +368,7 @@ export function AddFromPhotos({
   const decide = (p: Proposal, d: Decision) => setDecided((now) => ({ ...now, [p.id]: d }))
   const fieldOf = (p: Proposal) => template?.fields.find((f) => f.key === keyOf(p.field))
   const labelOf = (p: Proposal) =>
-    p.kind === "palabras" ? "Cómo la buscan" : (fieldOf(p)?.label ?? p.reason)
+    p.kind === "keywords" ? "Cómo la buscan" : (fieldOf(p)?.label ?? p.reason)
   // Después de «Mirar las fotos» y de «Aplicar todos», el foco va a lo que vio la IA (las fotos,
   // sus avisos y lo propuesto), no al principio de la página: lo que lo tenía (el botón, la
   // barra) ya no está. No va a un campo: en el celular abriría el teclado sobre los avisos.
@@ -380,15 +380,15 @@ export function AddFromPhotos({
   }, [step])
   const acceptAll = () => {
     setDecided((now) =>
-      Object.fromEntries([...Object.entries(now), ...undecided.map((p) => [p.id, "usar"])]),
+      Object.fromEntries([...Object.entries(now), ...undecided.map((p) => [p.id, "use"])]),
     )
     focusFirst()
   }
 
   async function save() {
     if (!target) return
-    const name = text.nombre.trim()
-    const nameProposal = of("nombre")
+    const name = text.name.trim()
+    const nameProposal = of("name")
     if (!name) return setError("Escribe el nombre o usa el que propone la IA.")
     const cents = readMoney(price, store.currency)
     if (!cents) return setError("Pon el precio: lo pones tú, la IA nunca propone precios.")
@@ -407,24 +407,23 @@ export function AddFromPhotos({
       for (const field of TEXT_FIELDS) {
         const p = of(field)
         const value = text[field].trim()
-        const key = { nombre: "name", categoria: "category", descripcion: "description" }[field]
         if (!p) {
-          if (value) patch[key] = value
+          if (value) patch[field] = value
           continue
         }
         const choice = decided[p.id]
-        if (choice === "descartar" || (!value && field !== "nombre")) {
+        if (choice === "discard" || (!value && field !== "name")) {
           // Borrar lo propuesto a mano es descartarlo.
           await once(p.id, () => discardProposal(store.id, p.id))
-          if (value && value !== stringOf(p)) patch[key] = value
-        } else if (choice === "usar" || value !== stringOf(p) || field === "nombre")
+          if (value && value !== stringOf(p)) patch[field] = value
+        } else if (choice === "use" || value !== stringOf(p) || field === "name")
           // El nombre se necesita: guardarlo como lo propuso la IA es usarlo.
           await once(p.id, () => apply(p.id, value === stringOf(p) ? undefined : value))
         // Sin decidir: queda propuesto y pasa a la ficha (✦).
       }
       for (const p of colors) {
-        if (decided[p.id] === "usar") await once(p.id, () => apply(p.id))
-        else if (decided[p.id] === "descartar")
+        if (decided[p.id] === "use") await once(p.id, () => apply(p.id))
+        else if (decided[p.id] === "discard")
           await once(p.id, () => discardProposal(store.id, p.id))
       }
       if (sizes.trim()) patch.sizes = readSizes(sizes)
@@ -441,11 +440,11 @@ export function AddFromPhotos({
       const lost: string[] = []
       for (const p of later) {
         const choice = decided[p.id]
-        if (choice === "usar")
+        if (choice === "use")
           await apply(p.id, changed[p.id]).catch(() => {
             lost.push(labelOf(p))
           })
-        else if (choice === "descartar")
+        else if (choice === "discard")
           await discardProposal(store.id, p.id).catch(() => undefined)
       }
       // Lo que respondió de lo que la IA no ve: a la ficha, con el rubro que propuso.
@@ -481,7 +480,7 @@ export function AddFromPhotos({
 
   const capNote = cap.data && !cap.data.available ? cap.data.message : null
   const previewColors = useMemo(
-    () => colors.filter((p) => decided[p.id] !== "descartar").map((p) => p.value as ColorValue),
+    () => colors.filter((p) => decided[p.id] !== "discard").map((p) => p.value as ColorValue),
     [colors, decided],
   )
 
@@ -649,10 +648,10 @@ export function AddFromPhotos({
           <TextRow
             id={ids.name}
             label="Nombre"
-            proposal={of("nombre")}
-            decision={decided[of("nombre")?.id ?? ""]}
-            value={text.nombre}
-            onChange={(v) => setText((t) => ({ ...t, nombre: v }))}
+            proposal={of("name")}
+            decision={decided[of("name")?.id ?? ""]}
+            value={text.name}
+            onChange={(v) => setText((t) => ({ ...t, name: v }))}
             onDecide={decide}
             maxLength={120}
           />
@@ -661,10 +660,10 @@ export function AddFromPhotos({
               id={ids.category}
               label="Categoría"
               list={ids.list}
-              proposal={of("categoria")}
-              decision={decided[of("categoria")?.id ?? ""]}
-              value={text.categoria}
-              onChange={(v) => setText((t) => ({ ...t, categoria: v }))}
+              proposal={of("category")}
+              decision={decided[of("category")?.id ?? ""]}
+              value={text.category}
+              onChange={(v) => setText((t) => ({ ...t, category: v }))}
               onDecide={decide}
               maxLength={60}
             />
@@ -692,7 +691,7 @@ export function AddFromPhotos({
                 {colors.map((p) => {
                   const color = p.value as ColorValue
                   const choice = decided[p.id]
-                  if (choice === "descartar") return null
+                  if (choice === "discard") return null
                   return (
                     <li
                       key={p.id}
@@ -710,8 +709,8 @@ export function AddFromPhotos({
                         <AiSuggestionMark
                           reason={p.reason}
                           label={`el color ${color.name}`}
-                          onAccept={() => decide(p, "usar")}
-                          onDiscard={() => decide(p, "descartar")}
+                          onAccept={() => decide(p, "use")}
+                          onDiscard={() => decide(p, "discard")}
                         />
                       )}
                     </li>
@@ -745,7 +744,7 @@ export function AddFromPhotos({
           })}
 
           {later
-            .filter((p) => p.kind === "dato" && decided[p.id] !== "descartar")
+            .filter((p) => p.kind === "field" && decided[p.id] !== "discard")
             .map((p) => {
               const field = fieldOf(p)
               const value = changed[p.id] ?? String(p.value)
@@ -760,8 +759,8 @@ export function AddFromPhotos({
                       <AiSuggestionMark
                         reason={p.reason}
                         label={labelOf(p).toLowerCase()}
-                        onAccept={() => decide(p, "usar")}
-                        onDiscard={() => decide(p, "descartar")}
+                        onAccept={() => decide(p, "use")}
+                        onDiscard={() => decide(p, "discard")}
                       />
                     ) : null}
                   </div>
@@ -779,7 +778,7 @@ export function AddFromPhotos({
                         onChange={(next) => {
                           if (!next) return
                           setChanged((c) => ({ ...c, [p.id]: next }))
-                          decide(p, "usar")
+                          decide(p, "use")
                         }}
                       />
                     </div>
@@ -791,7 +790,7 @@ export function AddFromPhotos({
                       className={cn(open && aiSuggestedClass)}
                       onChange={(e) => {
                         setChanged((c) => ({ ...c, [p.id]: e.target.value }))
-                        decide(p, "usar")
+                        decide(p, "use")
                       }}
                     />
                   )}
@@ -827,17 +826,17 @@ export function AddFromPhotos({
           <TextRow
             id={ids.description}
             label="Descripción para vender"
-            proposal={of("descripcion")}
-            decision={decided[of("descripcion")?.id ?? ""]}
-            value={text.descripcion}
-            onChange={(v) => setText((t) => ({ ...t, descripcion: v }))}
+            proposal={of("description")}
+            decision={decided[of("description")?.id ?? ""]}
+            value={text.description}
+            onChange={(v) => setText((t) => ({ ...t, description: v }))}
             onDecide={decide}
             maxLength={2000}
             long
           />
 
           {later
-            .filter((p) => p.kind === "palabras" && decided[p.id] !== "descartar")
+            .filter((p) => p.kind === "keywords" && decided[p.id] !== "discard")
             .map((p) => (
               <div key={p.id} className="flex flex-col gap-2">
                 <div className="flex min-h-6 items-center gap-2">
@@ -846,8 +845,8 @@ export function AddFromPhotos({
                     <AiSuggestionMark
                       reason={p.reason}
                       label="las palabras con que la buscan"
-                      onAccept={() => decide(p, "usar")}
-                      onDiscard={() => decide(p, "descartar")}
+                      onAccept={() => decide(p, "use")}
+                      onDiscard={() => decide(p, "discard")}
                     />
                   )}
                 </div>
@@ -872,10 +871,10 @@ export function AddFromPhotos({
         <PreviewDialog
           onClose={() => setPreview(false)}
           photo={photos[0]?.url ?? null}
-          name={text.nombre}
+          name={text.name}
           priceCents={readMoney(price, store.currency)}
           colors={previewColors}
-          description={text.descripcion}
+          description={text.description}
         />
       ) : null}
     </FormDrawer>
@@ -921,9 +920,9 @@ function TextRow({
             reason={proposal.reason}
             label={label.toLowerCase()}
             fieldId={id}
-            onAccept={() => onDecide(proposal, "usar")}
+            onAccept={() => onDecide(proposal, "use")}
             onDiscard={() => {
-              onDecide(proposal, "descartar")
+              onDecide(proposal, "discard")
               onChange("")
             }}
           />

@@ -126,7 +126,7 @@ const CATALOG: SeedProduct[] = [
       [226, 223, 215],
     ],
     // La blanca, la negra (las de su muestra) y otra de la blanca.
-    photos: ["blanca1", "negra1", "blanca2"],
+    photos: ["white-1", "black-1", "white-2"],
   },
   {
     name: "Sandalia",
@@ -144,7 +144,7 @@ const CATALOG: SeedProduct[] = [
       [231, 216, 195],
     ],
     // La negra y la beige, en ese orden (las de su muestra).
-    photos: ["dorada1", "plataforma1"],
+    photos: ["gold-1", "platform-1"],
   },
   {
     name: "Botín de cuero marrón",
@@ -156,7 +156,7 @@ const CATALOG: SeedProduct[] = [
     stock: ([size]) => (size === "43" ? 0 : size === "39" ? 3 : 1),
     costCents: () => 13500,
     colors: [[180, 120, 80]],
-    photos: ["botin1", "botin2"],
+    photos: ["ankle-boot-1", "ankle-boot-2"],
   },
   {
     name: "Mocasín azul",
@@ -167,7 +167,7 @@ const CATALOG: SeedProduct[] = [
     stock: () => 1,
     costCents: () => 7900,
     colors: [[147, 197, 253]],
-    photos: ["mocasin2"],
+    photos: ["loafer-2"],
   },
 ]
 

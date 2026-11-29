@@ -107,7 +107,7 @@ export type ToDoItem =
  * Lo que viene de otras pantallas.
  * - `chats`: las conversaciones que esperan a una persona («Abrir Bandeja»); la Bandeja todavía no
  *   existe, así que no se dibuja hasta que llegue.
- * - `argos`: «N campañas esperan tu sí» y «El presupuesto de Meta llegó a su tope» («Abrir
+ * - `argos`: «N campañas esperan tu sí» («Abrir
  *   Argos»), solo para quien decide (`argos.decide`); null para los demás.
  */
 export interface WaitingElsewhere {
@@ -159,7 +159,7 @@ async function missedOrders(tx: Db, storeId: string): Promise<ToDoItem[]> {
     missed_at: string
   }>(sql`
     select o.id, o.code, o.customer_name, o.deliver_on::text as deliver_on,
-      e.detail->>'motivo' as reason, e.created_at as missed_at
+      e.detail->>'reason' as reason, e.created_at as missed_at
     from sale_order o
     join lateral (
       select detail, created_at from order_event

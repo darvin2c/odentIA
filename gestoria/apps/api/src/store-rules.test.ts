@@ -1,6 +1,6 @@
 /**
  * Las reglas de «Datos de la tienda», sin base: el dígito de control del RUC, el IGV, las letras
- * del pedido, las redes y lo que se trae del padrón.
+ * del pedido y las redes.
  */
 import { describe, expect, it } from "vitest"
 import {
@@ -14,7 +14,6 @@ import {
   suggestedPrefix,
   validRuc,
 } from "./store-rules.js"
-import { decolectaRegistry, RegistryUnavailable } from "./tax-registry.js"
 
 describe("el RUC", () => {
   it("el dígito de control vale en RUC de empresas que figuran en SUNAT", () => {
@@ -130,71 +129,5 @@ describe("las redes", () => {
       "instagram.com/p/Cx1",
     ])
       expect(socialHandle(address), address).toBeUndefined()
-  })
-})
-
-describe("el padrón del RUC", () => {
-  const answer = (status: number, body: unknown) =>
-    (async () => new Response(JSON.stringify(body), { status })) as unknown as typeof fetch
-
-  it("propone la razón social y la dirección con su distrito, y solo del RUC pedido", async () => {
-    const body = {
-      razon_social: "INVERSIONES CASA LUNA S.A.C.",
-      numero_documento: "20512345671",
-      direccion: "AV. AREQUIPA 1234",
-      distrito: "LINCE",
-      provincia: "LIMA",
-      departamento: "LIMA",
-    }
-    await expect(decolectaRegistry("t", answer(200, body)).lookup("20512345671")).resolves.toEqual({
-      legalName: "INVERSIONES CASA LUNA S.A.C.",
-      address: "AV. AREQUIPA 1234, LINCE, LIMA, LIMA",
-    })
-    await expect(
-      decolectaRegistry("t", answer(200, body)).lookup("20100047218"),
-    ).resolves.toBeNull()
-  })
-
-  it("sin dirección (pasa en personas naturales) no inventa una", async () => {
-    const body = {
-      razon_social: "QUISPE HUAMAN ROSA",
-      numero_documento: "10456789124",
-      direccion: "-",
-    }
-    await expect(decolectaRegistry("t", answer(200, body)).lookup("10456789124")).resolves.toEqual({
-      legalName: "QUISPE HUAMAN ROSA",
-      address: null,
-    })
-  })
-
-  it("lo que no figura es null; si el servicio falla, lo dice", async () => {
-    await expect(
-      decolectaRegistry("t", answer(422, { message: "ruc no valido" })).lookup("20100047218"),
-    ).resolves.toBeNull()
-    for (const status of [401, 429, 500])
-      await expect(
-        decolectaRegistry("t", answer(status, {})).lookup("20100047218"),
-      ).rejects.toBeInstanceOf(RegistryUnavailable)
-    const down = (async () => {
-      throw new TypeError("sin red")
-    }) as unknown as typeof fetch
-    await expect(decolectaRegistry("t", down).lookup("20100047218")).rejects.toBeInstanceOf(
-      RegistryUnavailable,
-    )
-  })
-
-  it("manda la clave y nada de la tienda", async () => {
-    const asked: { url: string; auth: string | null }[] = []
-    const spy = (async (url: string, init: RequestInit) => {
-      asked.push({ url, auth: new Headers(init.headers).get("authorization") })
-      return new Response(null, { status: 404 })
-    }) as unknown as typeof fetch
-    await decolectaRegistry("clave", spy).lookup("20100047218")
-    expect(asked).toEqual([
-      {
-        url: "https://api.decolecta.com/v1/sunat/ruc?numero=20100047218",
-        auth: "Bearer clave",
-      },
-    ])
   })
 })

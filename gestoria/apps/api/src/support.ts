@@ -30,13 +30,13 @@ export const SUPPORT_REQUEST_HOURS = 24
 export type SupportAccessRow = typeof storeSupportAccess.$inferSelect
 
 /** Cómo lo ve la tienda: por aceptar, adentro, terminado (venció o se quitó) o rechazado. */
-export type SupportAccessStatus = "por_aceptar" | "vigente" | "terminado" | "rechazado"
+export type SupportAccessStatus = "requested" | "active" | "ended" | "rejected"
 
 export function supportStatusOf(row: SupportAccessRow, now = new Date()): SupportAccessStatus {
-  if (row.state === "requested") return row.requestExpiresAt > now ? "por_aceptar" : "terminado"
-  if (row.state === "accepted" && row.expiresAt && row.expiresAt > now) return "vigente"
-  if (row.state === "rejected") return "rechazado"
-  return "terminado"
+  if (row.state === "requested") return row.requestExpiresAt > now ? "requested" : "ended"
+  if (row.state === "accepted" && row.expiresAt && row.expiresAt > now) return "active"
+  if (row.state === "rejected") return "rejected"
+  return "ended"
 }
 
 /**
@@ -89,7 +89,7 @@ export async function receiveSupportRequest(
     actorUserId: null,
     action: "support.requested",
     subject: data.staff.userId,
-    detail: { nombre: data.staff.name, minutos: data.minutes, motivo: data.reason },
+    detail: { name: data.staff.name, minutes: data.minutes, reason: data.reason },
   })
   return {
     status: "done",
@@ -142,7 +142,7 @@ export async function noteSupportEntry(
       actorUserId: access.staffUserId,
       action: "support.entered",
       subject: access.staffUserId,
-      detail: { nombre: access.staffName },
+      detail: { name: access.staffName },
     })
 }
 
@@ -182,7 +182,7 @@ export async function supportStoresOf(
  * Cómo terminó una entrada: se terminó el tiempo, la sacó alguien de la tienda, salió soporte, la
  * tienda dijo que no o nadie respondió a tiempo.
  */
-export type SupportEnding = "tiempo" | "quitado" | "salio" | "rechazado" | "sin_respuesta"
+export type SupportEnding = "expired" | "revoked" | "left" | "rejected" | "unanswered"
 
 /** Cómo terminó una entrada que ya no está por aceptar ni vigente, cuándo y quién (si fue alguien). */
 export function endingOf(
@@ -190,16 +190,16 @@ export function endingOf(
   now = new Date(),
 ): { reason: SupportEnding; at: Date; by: string | null } | null {
   const status = supportStatusOf(row, now)
-  if (status === "por_aceptar" || status === "vigente") return null
+  if (status === "requested" || status === "active") return null
   if (row.state === "rejected")
-    return { reason: "rechazado", at: row.answeredAt ?? row.createdAt, by: row.answeredBy }
+    return { reason: "rejected", at: row.answeredAt ?? row.createdAt, by: row.answeredBy }
   if (row.state === "removed" && row.endedAt)
     return row.endedBy === row.staffUserId
-      ? { reason: "salio", at: row.endedAt, by: null }
-      : { reason: "quitado", at: row.endedAt, by: row.endedBy }
+      ? { reason: "left", at: row.endedAt, by: null }
+      : { reason: "revoked", at: row.endedAt, by: row.endedBy }
   if (row.state === "accepted" && row.expiresAt)
-    return { reason: "tiempo", at: row.expiresAt, by: null }
-  return { reason: "sin_respuesta", at: row.requestExpiresAt, by: null }
+    return { reason: "expired", at: row.expiresAt, by: null }
+  return { reason: "unanswered", at: row.requestExpiresAt, by: null }
 }
 
 /** Los nombres de quienes respondieron o sacaron a soporte (dentro de la tienda: su equipo). */
@@ -229,11 +229,11 @@ export async function supportForTeam(tx: Db, storeId: string, seat: StoreSeat, n
     .limit(10)
   if (seat === "sales")
     return rows
-      .filter((row) => supportStatusOf(row, now) === "vigente")
+      .filter((row) => supportStatusOf(row, now) === "active")
       .map((row) => ({
         id: row.id,
         staffName: row.staffName,
-        status: "vigente" as const,
+        status: "active" as const,
         expiresAt: row.expiresAt,
         usedAt: row.usedAt,
       }))
@@ -269,10 +269,10 @@ export async function supportForTeam(tx: Db, storeId: string, seat: StoreSeat, n
 
 /** Cómo está la entrada de esta persona de soporte en una tienda, dicho por el servidor. */
 export type MySupportState =
-  | { state: "pendiente"; requestedAt: Date }
-  | { state: "falta_codigo"; until: Date }
-  | { state: "puede_mirar"; until: Date }
-  | { state: "terminado"; reason: SupportEnding; at: Date; byName: string | null }
+  | { state: "pending"; requestedAt: Date }
+  | { state: "code_required"; until: Date }
+  | { state: "can_view"; until: Date }
+  | { state: "ended"; reason: SupportEnding; at: Date; byName: string | null }
 
 /**
  * La entrada de esta persona en la tienda (la regla de la base solo le deja ver las suyas): la
@@ -291,8 +291,8 @@ export async function supportStateOf(
     known !== undefined ? known : await activeSupportOf(tx, storeId, person.userId, now)
   if (active?.expiresAt)
     return person.staffVerified
-      ? { state: "puede_mirar", until: active.expiresAt }
-      : { state: "falta_codigo", until: active.expiresAt }
+      ? { state: "can_view", until: active.expiresAt }
+      : { state: "code_required", until: active.expiresAt }
   const [last] = await tx
     .select()
     .from(storeSupportAccess)
@@ -305,24 +305,24 @@ export async function supportStateOf(
     .orderBy(desc(storeSupportAccess.createdAt))
     .limit(1)
   if (!last) return null
-  if (supportStatusOf(last, now) === "por_aceptar")
-    return { state: "pendiente", requestedAt: last.createdAt }
+  if (supportStatusOf(last, now) === "requested")
+    return { state: "pending", requestedAt: last.createdAt }
   const ending = endingOf(last, now)
   if (!ending) return null
   let byName: string | null = null
-  if (ending.reason === "quitado" && ending.by && person.staffVerified) {
+  if (ending.reason === "revoked" && ending.by && person.staffVerified) {
     await enterStore(tx, storeId)
     byName = (await namesOf(tx, [ending.by])).get(ending.by) ?? null
     await enterStore(tx, "")
   }
-  return { state: "terminado", reason: ending.reason, at: ending.at, byName }
+  return { state: "ended", reason: ending.reason, at: ending.at, byName }
 }
 
 /** El estado de la entrada como error de la tienda: así cada pedido de soporte lo dice. */
 export function supportStateError(state: MySupportState): StoreError {
-  if (state.state === "pendiente")
+  if (state.state === "pending")
     return new StoreError(403, "SUPPORT_PENDING", "La tienda todavía no responde.")
-  if (state.state === "falta_codigo")
+  if (state.state === "code_required")
     return new StoreError(
       403,
       "SUPPORT_NEEDS_ADMIN",
@@ -356,7 +356,7 @@ export async function answerSupportIn(
 ) {
   const row = await accessIn(tx, storeId, accessId)
   if (!row) throw new StoreError(404, "NOT_FOUND", "Ese pedido de soporte ya no está.")
-  if (supportStatusOf(row, now) !== "por_aceptar")
+  if (supportStatusOf(row, now) !== "requested")
     throw new StoreError(409, "ANSWERED", "Ese pedido ya se respondió o venció.")
   const expiresAt = accept ? new Date(now.getTime() + row.minutes * 60_000) : null
   await tx
@@ -373,7 +373,7 @@ export async function answerSupportIn(
     actorUserId: userId,
     action: accept ? "support.accepted" : "support.rejected",
     subject: row.staffUserId,
-    detail: { nombre: row.staffName, ...(expiresAt ? { hasta: expiresAt.toISOString() } : {}) },
+    detail: { name: row.staffName, ...(expiresAt ? { expiresAt: expiresAt.toISOString() } : {}) },
   })
 }
 
@@ -387,7 +387,7 @@ export async function endSupportIn(
 ) {
   const row = await accessIn(tx, storeId, accessId)
   if (!row) throw new StoreError(404, "NOT_FOUND", "Esa entrada de soporte ya no está.")
-  if (supportStatusOf(row, now) !== "vigente")
+  if (supportStatusOf(row, now) !== "active")
     throw new StoreError(409, "ENDED", "Esa entrada ya terminó.")
   await tx
     .update(storeSupportAccess)
@@ -398,7 +398,7 @@ export async function endSupportIn(
     actorUserId: userId,
     action: "support.removed",
     subject: row.staffUserId,
-    detail: { nombre: row.staffName },
+    detail: { name: row.staffName },
   })
 }
 
@@ -412,7 +412,7 @@ export async function leaveSupportIn(tx: Db, storeId: string, userId: string, no
   // La regla de la base deja anotar el cambio solo dentro de la tienda.
   await enterStore(tx, storeId)
   const row = await accessIn(tx, storeId, active.id)
-  if (!row || row.staffUserId !== userId || supportStatusOf(row, now) !== "vigente")
+  if (!row || row.staffUserId !== userId || supportStatusOf(row, now) !== "active")
     throw new StoreError(409, "ENDED", "Esa entrada ya terminó.")
   await tx
     .update(storeSupportAccess)
@@ -423,6 +423,6 @@ export async function leaveSupportIn(tx: Db, storeId: string, userId: string, no
     actorUserId: userId,
     action: "support.left",
     subject: userId,
-    detail: { nombre: row.staffName },
+    detail: { name: row.staffName },
   })
 }

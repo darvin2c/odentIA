@@ -242,6 +242,7 @@ const queues: QueueDef[] = [
           fetch,
           secretsKey,
           transcribe: transcribe ?? undefined,
+          lookupSocialProfiles: env.CHANNEL_SENDER_MODE !== "mock",
           agentBurstWindowSeconds: env.AGENT_BURST_WINDOW_SECONDS,
         },
         msg,

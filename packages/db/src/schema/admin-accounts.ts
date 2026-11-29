@@ -112,10 +112,10 @@ export const appContractMessage = adminSchema.table(
 )
 
 /** Lo que la administración le pide a una app (los `type` de `adminRequest` de `@odentia/contract`). */
-export const APP_CONTRACT_REQUEST_TYPES = ["cuenta.abrir", "soporte.entrar", "equipo.quitar"] as const
+export const APP_CONTRACT_REQUEST_TYPES = ["account.open", "support.enter", "team.remove"] as const
 export type AppContractRequestType = (typeof APP_CONTRACT_REQUEST_TYPES)[number]
 /** Pendiente hasta que la app responde; hecho o falló es lo que respondió (no cambia después). */
-export const APP_CONTRACT_REQUEST_STATUSES = ["pendiente", "hecho", "fallo"] as const
+export const APP_CONTRACT_REQUEST_STATUSES = ["pending", "done", "failed"] as const
 export type AppContractRequestStatus = (typeof APP_CONTRACT_REQUEST_STATUSES)[number]
 
 /**
@@ -133,14 +133,16 @@ export const appContractRequest = adminSchema.table(
     accountId: text("account_id")
       .notNull()
       .references(() => saasAccount.id, { onDelete: "cascade" }),
-    type: text("type").$type<AppContractRequestType>().notNull(),
+    legacyType: text("type").default(sql`NULL`).notNull(),
+    type: text("request_type").$type<AppContractRequestType>().notNull(),
     /** El pedido tal cual sale (su cuerpo firmado). */
     payload: jsonb("payload").$type<Record<string, unknown>>().notNull(),
     /** Quién del equipo lo pidió. */
     requestedBy: text("requested_by")
       .notNull()
       .references(() => user.id),
-    status: text("status").$type<AppContractRequestStatus>().notNull().default("pendiente"),
+    legacyStatus: text("status").notNull().default("pendiente"),
+    status: text("request_status").$type<AppContractRequestStatus>().notNull().default("pending"),
     /** Lo que dijo la app al responder (por qué falló, o qué hizo). */
     resultMessage: text("result_message"),
     attempts: integer("attempts").notNull().default(0),
@@ -156,15 +158,24 @@ export const appContractRequest = adminSchema.table(
     ),
     check(
       "app_contract_request_type_check",
+      sql`${table.legacyType} IN ('cuenta.abrir','soporte.entrar','equipo.quitar')`,
+    ),
+    check(
+      "app_contract_request_request_type_check",
       sql`${table.type} IN (${sql.raw(APP_CONTRACT_REQUEST_TYPES.map((type) => `'${type}'`).join(","))})`,
     ),
     check(
       "app_contract_request_status_check",
-      sql`${table.status} IN (${sql.raw(APP_CONTRACT_REQUEST_STATUSES.map((status) => `'${status}'`).join(","))}) AND (${table.status} = 'pendiente') = (${table.doneAt} IS NULL)`,
+      sql`${table.legacyStatus} IN ('pendiente','hecho','fallo') AND (${table.legacyStatus} = 'pendiente') = (${table.doneAt} IS NULL)`,
+    ),
+    check(
+      "app_contract_request_request_status_check",
+      sql`${table.status} IN (${sql.raw(APP_CONTRACT_REQUEST_STATUSES.map((status) => `'${status}'`).join(","))}) AND (${table.status} = 'pending') = (${table.doneAt} IS NULL)`,
     ),
     index("app_contract_request_pending_idx")
       .on(table.app, table.nextAttemptAt)
       .where(sql`status = 'pendiente'`),
+    index("app_contract_request_due_idx").on(table.app, table.nextAttemptAt).where(sql`request_status = 'pending'`),
     index("app_contract_request_account_idx").on(table.accountId, table.createdAt),
   ],
 )

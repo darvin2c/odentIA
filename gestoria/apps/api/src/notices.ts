@@ -368,25 +368,25 @@ export function orderPush(step: OrderStep, currency: string): OrderPush | null {
     case "proof":
       return {
         kind: "payments",
-        title: `${who} envió su ${text(step.detail.medio, "pago")} de ${money(step.detail.monto)}`,
+        title: `${who} envió su ${text(step.detail.methodName, "pago")} de ${money(step.detail.amountCents)}`,
         body: `Ver y confirmar · Pedido ${step.code}`,
         ttlSeconds: 6 * HOUR,
         urgency: "high",
       }
     case "payment_link":
       // Un link que no coincide espera a una persona; uno que coincide ya está pagado: solo informa.
-      if (step.detail.porRevisar)
+      if (step.detail.reviewNote)
         return {
           kind: "payments",
           title: `El pago por link de ${who} no coincide`,
-          body: `${money(step.detail.monto)} · Ver y revisar · Pedido ${step.code}`,
+          body: `${money(step.detail.amountCents)} · Ver y revisar · Pedido ${step.code}`,
           ttlSeconds: 6 * HOUR,
           urgency: "high",
         }
       return {
         kind: "money",
         title: "Entró un pago por link",
-        body: `${who}, ${money(step.detail.monto)} · Pedido ${step.code}`,
+        body: `${who}, ${money(step.detail.amountCents)} · Pedido ${step.code}`,
         ttlSeconds: 24 * HOUR,
         urgency: "normal",
       }
@@ -394,7 +394,7 @@ export function orderPush(step: OrderStep, currency: string): OrderPush | null {
       return {
         kind: "undelivered",
         title: `No se entregó el ${step.code} de ${who}`,
-        body: `${text(step.detail.motivo, "Volvió sin entregar")} · vuelve a salir el ${text(step.detail.dia, "día elegido")}`,
+        body: `${text(step.detail.reason, "Volvió sin entregar")} · vuelve a salir el ${text(step.detail.day, "día elegido")}`,
         ttlSeconds: 6 * HOUR,
         urgency: "high",
       }

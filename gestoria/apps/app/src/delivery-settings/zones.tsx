@@ -1207,7 +1207,7 @@ function DistrictDrawer({
   const changes = zone !== (before ?? "")
   const title = useId()
   const move = (from: string | null, to: string | null) =>
-    change.mutateAsync({ op: "distrito", district: code, from, to })
+    change.mutateAsync({ op: "district", district: code, from, to })
   return (
     <FormDrawer
       open
@@ -1422,8 +1422,8 @@ function ZoneDrawer({
       try {
         saved = (await change.mutateAsync(
           seen
-            ? { op: "zona", before: seen.name, seen, zone: next }
-            : { op: "zona", before: null, zone: next },
+            ? { op: "zone", before: seen.name, seen, zone: next }
+            : { op: "zone", before: null, zone: next },
         )) as { method: DeliveryMethod }
       } catch (e) {
         if (isStale(e)) await refresh()
@@ -1440,7 +1440,7 @@ function ZoneDrawer({
                 label: "Deshacer",
                 onClick: () =>
                   void change
-                    .mutateAsync({ op: "zona", before: after.name, seen: after, zone: seen })
+                    .mutateAsync({ op: "zone", before: after.name, seen: after, zone: seen })
                     .then(refresh)
                     .catch((e) => toast.error(isStale(e) ? STALE_SEEN : submitErrorMessage(e))),
               },
@@ -1453,7 +1453,7 @@ function ZoneDrawer({
   const surface = useFormSurface(form)
   const remove = useMutation({
     mutationFn: () =>
-      seen ? change.mutateAsync({ op: "quitar", name: seen.name, seen }) : Promise.resolve(null),
+      seen ? change.mutateAsync({ op: "remove", name: seen.name, seen }) : Promise.resolve(null),
     onSuccess: async () => {
       await refresh()
       toast.success(rings ? "Zona quitada" : "Zona quitada: sus distritos quedan sin entrega")

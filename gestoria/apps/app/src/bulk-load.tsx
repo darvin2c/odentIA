@@ -66,7 +66,7 @@ interface LoadPhoto {
   itemId: string | null
   position: number
   fileName: string
-  urls: { miniatura: string; vitrina: string } | null
+  urls: { thumbnail: string; storefront: string } | null
 }
 
 interface LoadItem {
@@ -234,7 +234,7 @@ function useUploadPhotos(loadId: string | null) {
         try {
           const blob = await preparePhoto(file)
           await api(
-            `/api/stores/${store.id}/imports/${id}/photos?filename=${encodeURIComponent(file.name.slice(0, 200))}&product=${toUrl("product", "nuevo")}`,
+            `/api/stores/${store.id}/imports/${id}/photos?filename=${encodeURIComponent(file.name.slice(0, 200))}&product=${toUrl("product", "new")}`,
             { method: "POST", raw: { type: blob.type || "image/jpeg", data: blob } },
           )
         } catch (error) {
@@ -651,11 +651,11 @@ function LoadView({
   const chosen = items.filter((i) => selection[i.id]).map((i) => i.id)
 
   /** «Mover a…»: a otro producto de la carga, a uno nuevo o sin producto. */
-  const moveTo = (photoId: string, target: string | null | "nuevo") =>
+  const moveTo = (photoId: string, target: string | null | "new") =>
     call.mutate({
       path: `/photos/${photoId}`,
       method: "PATCH",
-      body: target === "nuevo" ? { newItem: true } : { itemId: target },
+      body: target === "new" ? { newItem: true } : { itemId: target },
     })
   const save = (itemId: string, body: Record<string, unknown>) => {
     setErrors(({ [itemId]: _, ...rest }) => rest)
@@ -1290,7 +1290,7 @@ function PhotoStack({
   photos: LoadPhoto[]
   items: LoadItem[]
   itemId: string | null
-  onMove: (photoId: string, target: string | null | "nuevo") => void
+  onMove: (photoId: string, target: string | null | "new") => void
   onDrop?: (photoId: string) => void
   spread?: boolean
 }) {
@@ -1344,7 +1344,7 @@ function PhotoStack({
           >
             {photo.urls ? (
               <img
-                src={photo.urls.miniatura}
+                src={photo.urls.thumbnail}
                 alt=""
                 className="size-full object-cover"
                 draggable={false}
@@ -1361,7 +1361,7 @@ function PhotoStack({
                     <span className="truncate">{i.name || "Producto sin nombre"}</span>
                   </DropdownMenuItem>
                 ))}
-              <DropdownMenuItem onClick={() => onMove(photo.id, "nuevo")}>
+              <DropdownMenuItem onClick={() => onMove(photo.id, "new")}>
                 <Merge aria-hidden />
                 Un producto nuevo
               </DropdownMenuItem>

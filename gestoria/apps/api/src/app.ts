@@ -28,9 +28,7 @@ import {
   approveBrief,
   argosRulesInput,
   argosView,
-  budgetPassInput,
   campaignModeInput,
-  passBudget,
   removeFromBrief,
   setCampaignMode,
   updateArgosRules,
@@ -308,13 +306,7 @@ import type { ChatModel } from "./sofi/model.js"
 import { reportPeriod, storeReport } from "./sofi/reports.js"
 import { exampleSheet, MAX_SHEET_BYTES, uploadSheet } from "./spreadsheet.js"
 import { addMovement, kardex, movementInput } from "./stock.js"
-import {
-  lookupTaxId,
-  setStoreData,
-  storeDataInput,
-  storeProfile,
-  taxLookupLimit,
-} from "./store-details.js"
+import { setStoreData, storeDataInput, storeProfile } from "./store-details.js"
 import { previewShowcase, publicShowcase } from "./storefront.js"
 import {
   acceptInvitation,
@@ -339,7 +331,6 @@ import {
   storeSummary,
   storeTeam,
 } from "./stores.js"
-import type { TaxRegistry } from "./tax-registry.js"
 import {
   addCourier,
   courierAddInput,
@@ -400,8 +391,6 @@ export interface AppDeps {
   photosCapPerDay?: number
   /** Los topes de la vitrina pública por minuto (por IP y por tienda); las pruebas los bajan. */
   showcaseLimits?: { perIp: number; perStore: number }
-  /** El padrón del RUC (Datos de la tienda); sin él, la razón social se escribe a mano. */
-  taxRegistry?: TaxRegistry | null
 }
 
 type Env = { Variables: { person: Person } }
@@ -666,7 +655,7 @@ export function createApp(deps: AppDeps) {
 
   // Lo que pide la administración (ADR 0214): firmado con el secreto del acuerdo, de servidor a
   // servidor. Sin el secreto no existe.
-  app.post(APP_CONTRACT_PATHS.requests, async (c) => {
+  app.on("POST", [APP_CONTRACT_PATHS.requests, "/acuerdo/pedidos"], async (c) => {
     const body = await c.req.text()
     const result = await receiveAdminRequest(deps.ownerDb, contract, {
       headers: c.req.raw.headers,
@@ -857,24 +846,7 @@ export function createApp(deps: AppDeps) {
     })
   })
   app.get("/api/stores/:id/details", async (c) =>
-    c.json({
-      details: await storeProfile(deps.appDb, c.get("person"), c.req.param("id"), {
-        taxRegistry: Boolean(deps.taxRegistry),
-      }),
-    }),
-  )
-  const taxLookups = taxLookupLimit()
-  app.get("/api/stores/:id/tax-lookup", async (c) =>
-    c.json({
-      record: await lookupTaxId(
-        deps.appDb,
-        deps.taxRegistry ?? null,
-        taxLookups,
-        c.get("person"),
-        c.req.param("id"),
-        (c.req.query("taxId") ?? "").slice(0, 20),
-      ),
-    }),
+    c.json({ details: await storeProfile(deps.appDb, c.get("person"), c.req.param("id")) }),
   )
 
   // Tu marca (lienzo «gestorIA como odentIA», tablero 10).
@@ -1392,9 +1364,9 @@ export function createApp(deps: AppDeps) {
   app.get("/api/stores/:id/templates", async (c) =>
     c.json(await storeTemplates(deps.appDb, c.get("person"), c.req.param("id"))),
   )
-  app.patch("/api/stores/:id/templates/:rubro", async (c) => {
+  app.patch("/api/stores/:id/templates/:industry", async (c) => {
     const input = await bodyOf(c, industryTemplateInput)
-    const { id, rubro: industry } = c.req.param()
+    const { id, industry } = c.req.param()
     return c.json({
       template: await saveTemplate(deps.appDb, c.get("person"), id, industry, input),
     })
@@ -1483,7 +1455,7 @@ export function createApp(deps: AppDeps) {
 
   // Los pedidos (B4): armar, cobrar y entregar.
   app.get("/api/stores/:id/orders", async (c) => {
-    const filter = (namedValueOf(c, "filter", "filtro") ?? "abiertos") as OrderFilter
+    const filter = (namedValueOf(c, "filter", "filtro") ?? "open") as OrderFilter
     if (!Object.hasOwn(ORDER_FILTERS, filter))
       throw new StoreError(400, "VALIDATION_ERROR", "Ese filtro no existe")
     return c.json(await listOrders(deps.appDb, c.get("person"), c.req.param("id"), filter))
@@ -1898,19 +1870,19 @@ export function createApp(deps: AppDeps) {
       } catch {
         throw new StoreError(400, "VALIDATION_ERROR", "El mensaje no se pudo leer")
       }
-      let carrito: unknown
+      let cart: unknown
       try {
-        carrito = JSON.parse(String(form.get("carrito") ?? "[]"))
+        cart = JSON.parse(String(form.get("cart") ?? form.get("carrito") ?? "[]"))
       } catch {
-        carrito = []
+        cart = []
       }
-      const desde = form.get("desde")
+      const productId = form.get("productId") ?? form.get("desde")
       input = customerMessageInput.parse({
         text: String(form.get("text") ?? ""),
-        ...(typeof desde === "string" && desde ? { desde } : {}),
-        ...(Array.isArray(carrito) && carrito.length ? { carrito } : {}),
+        ...(typeof productId === "string" && productId ? { productId } : {}),
+        ...(Array.isArray(cart) && cart.length ? { cart } : {}),
       })
-      const file = form.get("foto")
+      const file = form.get("photo") ?? form.get("foto")
       if (file instanceof File && file.size > 0) photo = new Uint8Array(await file.arrayBuffer())
     } else input = await bodyOf(c, customerMessageInput)
     const { id, conversationId } = c.req.param()
@@ -2013,10 +1985,6 @@ export function createApp(deps: AppDeps) {
   app.post("/api/stores/:id/argos/briefs/:briefId/remove", async (c) => {
     const { id, briefId } = c.req.param()
     return c.json(await removeFromBrief(deps.appDb, c.get("person"), id, briefId))
-  })
-  app.post("/api/stores/:id/argos/budget", async (c) => {
-    const input = await bodyOf(c, budgetPassInput)
-    return c.json(await passBudget(deps.appDb, c.get("person"), c.req.param("id"), input))
   })
 
   // «Plan y pagos» (B7): lo que dice la administración de la tienda, pedirle ayuda y subirle un

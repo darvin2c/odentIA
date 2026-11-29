@@ -65,12 +65,12 @@ export async function seedDemoMedia(ownerDb: Db, storeId: string): Promise<strin
   if (has) return `${moved} archivo(s) al almacenamiento; el video ya estaba`
 
   const video = new Uint8Array(
-    await readFile(new URL("../seed/video-calzado.mp4", import.meta.url)),
+    await readFile(new URL("../seed/footwear-video.mp4", import.meta.url)),
   )
   const checked = checkVideo(video)
   if (!checked.ok) throw new Error(`semilla: el video de ejemplo no sirve (${checked.message})`)
   // El póster es la foto de la negra: lo que se ve antes de darle play.
-  const poster = await sharp(await readFile(new URL("./seed-photos/negra1.jpg", import.meta.url)))
+  const poster = await sharp(await readFile(new URL("./seed-photos/black-1.jpg", import.meta.url)))
     .resize({ width: 480, height: 480, fit: "cover" })
     .jpeg({ quality: 80 })
     .toBuffer()

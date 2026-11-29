@@ -199,7 +199,7 @@ const storeChildren = [
     path: "/argos",
     validateSearch: (s: Record<string, unknown>): { view?: string } => {
       const view = argosTabOf(readUrl("view", s.view))
-      return view === "hizo" ? {} : { view: toUrl("view", view) }
+      return view === "done" ? {} : { view: toUrl("view", view) }
     },
     component: ArgosPage,
   }),

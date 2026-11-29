@@ -319,9 +319,9 @@ export const productPatch = z
     links: z
       .array(z.object({ productId: z.uuid(), kind: z.enum(PRODUCT_RELATIONS) }))
       .max(30, "Hasta 30 productos relacionados"),
-    rubro: z.enum(PRODUCT_INDUSTRIES).nullable(),
+    industry: z.enum(PRODUCT_INDUSTRIES).nullable(),
     /** Solo los datos que cambian: `null` borra uno; «No aplica» es `{ "noAplica": true }`. */
-    rubroData: z.record(z.string(), z.unknown()),
+    industryData: z.record(z.string(), z.unknown()),
     code: codeInput.nullable(),
     status: statusInput,
     package: packageInput,
@@ -447,8 +447,8 @@ export async function catalog(appDb: Db, person: Person, storeId: string) {
         options: product.options,
         colorOption: product.colorOption,
         status: product.status,
-        rubro: product.rubro,
-        rubroData: product.rubroData,
+        industry: product.industry,
+        industryData: product.industryData,
         keywords: product.keywords,
         offerDelivery: product.offerDelivery,
         offerDiscount: product.offerDiscount,
@@ -515,7 +515,7 @@ export async function catalog(appDb: Db, person: Person, storeId: string) {
         industry,
         mergeTemplate(
           industry,
-          ownTemplates.filter((row) => row.rubro === industry),
+          ownTemplates.filter((row) => row.industry === industry),
         ),
       ]),
     )
@@ -544,9 +544,9 @@ export async function catalog(appDb: Db, person: Person, storeId: string) {
           sellsWithoutStock: sellsWithoutStock(p.status),
           colors,
           photoCount: ownPhotos.length,
-          rowLabel: p.rubro ? INDUSTRIES[p.rubro].rowLabel : "Color",
-          template: p.rubro ? (templates.get(p.rubro) ?? []) : [],
-          rubroData: p.rubroData,
+          rowLabel: p.industry ? INDUSTRIES[p.industry].rowLabel : "Color",
+          template: p.industry ? (templates.get(p.industry) ?? []) : [],
+          industryData: p.industryData,
           offersSomething: p.offerDelivery || p.offerDiscount || p.offerSecondUnit || !!p.offerGift,
           keywordCount: p.keywords.length,
           hasPackage: p.packageWeightG !== null && p.packageLengthMm !== null,
@@ -559,7 +559,7 @@ export async function catalog(appDb: Db, person: Person, storeId: string) {
           minPriceCents: p.minPriceCents,
           options: p.options,
           colorOption: p.colorOption,
-          rubro: p.rubro,
+          industry: p.industry,
           colors: colors.map(({ hasPhoto: _photo, ...color }) => color),
           state: saleStateOf(p.status, stock),
           readiness: {
@@ -620,10 +620,10 @@ export async function productRow(tx: Db, storeId: string, productId: string) {
 }
 
 /** Lo que el producto muestra: «disponible» y «agotado» salen del stock; lo demás lo pone la tienda. */
-export type SaleState = "disponible" | "agotado" | ProductStatus
+export type SaleState = "in_stock" | "out_of_stock" | ProductStatus
 
 export function saleStateOf(status: ProductStatus | null, stock: number): SaleState {
-  return status ?? (stock > 0 ? "disponible" : "agotado")
+  return status ?? (stock > 0 ? "in_stock" : "out_of_stock")
 }
 
 /** Por encargo, con cupo o en preventa se vende sin stock: el pedido espera a que entre. */
@@ -750,7 +750,7 @@ export async function detailIn(tx: Db, storeId: string, productId: string) {
     questionRows.flatMap((q) => [q.askedBy, q.answeredBy, q.savedBy]),
   )
   const colors = await colorsIn(tx, row)
-  const template = row.rubro ? await templateIn(tx, storeId, row.rubro) : []
+  const template = row.industry ? await templateIn(tx, storeId, row.industry) : []
   const lastCostCents = await lastEntryCost(tx, productId)
   const prices = variants.map((v) => v.priceCents ?? row.listPriceCents)
   const stock = variants.reduce((sum, v) => sum + v.stock, 0)
@@ -799,8 +799,8 @@ export async function detailIn(tx: Db, storeId: string, productId: string) {
     statusDays: row.statusDays,
     statusPerDay: row.statusPerDay,
     statusDate: row.statusDate,
-    rubro: row.rubro,
-    rubroData: row.rubroData,
+    industry: row.industry,
+    industryData: row.industryData,
     template,
     package: pkg,
     keywords: row.keywords,
@@ -829,9 +829,9 @@ export async function detailIn(tx: Db, storeId: string, productId: string) {
         hasPhoto: !!c.photoId || (!!c.id && photos.some((p) => p.colorId === c.id)),
       })),
       photoCount: photos.length,
-      rowLabel: row.rubro ? INDUSTRIES[row.rubro].rowLabel : "Color",
+      rowLabel: row.industry ? INDUSTRIES[row.industry].rowLabel : "Color",
       template,
-      rubroData: row.rubroData,
+      industryData: row.industryData,
       offersSomething: offers.delivery || offers.discount || offers.secondUnit || !!offers.gift,
       keywordCount: row.keywords.length,
       hasPackage: pkg.weightG !== null && pkg.lengthMm !== null,
@@ -999,7 +999,7 @@ export async function createProduct(
       action: "catalog.product",
       subject: input.name,
       detail: {
-        creado: created.id,
+        created: created.id,
         listPriceCents: input.listPriceCents,
         minPriceCents: input.minPriceCents,
       },
@@ -1120,15 +1120,15 @@ export async function updateProductIn(
       },
     )
   if (patch.options) await applyOptions(tx, storeId, current, patch.options)
-  const rubro = patch.rubro !== undefined ? patch.rubro : current.rubro
-  let industryData = current.rubroData
-  if (patch.rubroData) {
-    if (!rubro)
+  const industry = patch.industry !== undefined ? patch.industry : current.industry
+  let industryData = current.industryData
+  if (patch.industryData) {
+    if (!industry)
       throw new StoreError(400, "VALIDATION_ERROR", "Elige primero el rubro del producto", {
-        rubro: "Elige el rubro",
+        industry: "Elige el rubro",
       })
-    const template = await templateIn(tx, storeId, rubro)
-    const applied = applyIndustryData(template, industryData, patch.rubroData)
+    const template = await templateIn(tx, storeId, industry)
+    const applied = applyIndustryData(template, industryData, patch.industryData)
     if (!applied.ok)
       throw new StoreError(
         400,
@@ -1172,8 +1172,8 @@ export async function updateProductIn(
     ...(patch.description !== undefined ? { description: patch.description } : {}),
     ...(patch.options !== undefined ? { options: patch.options } : {}),
     ...(colorMoved ? { colorOption: colorIndex >= 0 ? colorIndex : null } : {}),
-    ...(patch.rubro !== undefined ? { rubro: patch.rubro } : {}),
-    ...(patch.rubroData !== undefined ? { rubroData: industryData } : {}),
+    ...(patch.industry !== undefined ? { industry: patch.industry } : {}),
+    ...(patch.industryData !== undefined ? { industryData: industryData } : {}),
     ...(patch.code !== undefined ? { code: patch.code } : {}),
     ...(patch.status !== undefined ? statusColumns(patch.status) : {}),
     ...(patch.package !== undefined
@@ -1280,7 +1280,7 @@ export async function updateProductIn(
       action: "catalog.product",
       subject: patch.name ?? current.name,
       detail: {
-        cambiado: productId,
+        changed: productId,
         listPriceCents: { from: current.listPriceCents, to: listPriceCents },
         minPriceCents: { from: current.minPriceCents, to: minPriceCents },
       },
@@ -1364,8 +1364,8 @@ export function sheetOf(detail: ProductDetail) {
     comboPercentOff: detail.comboPercentOff,
     offers: detail.offers,
     links: detail.links.map((l) => ({ productId: l.productId, kind: l.kind })),
-    rubro: detail.rubro,
-    rubroData: detail.rubroData,
+    industry: detail.industry,
+    industryData: detail.industryData,
     code: detail.code,
     status,
     package: detail.package,
@@ -1430,7 +1430,7 @@ export async function deleteProduct(appDb: Db, person: Person, storeId: string, 
       actorUserId: person.userId,
       action: "catalog.product",
       subject: current.name,
-      detail: { borrado: productId },
+      detail: { deleted: productId },
     })
   })
 }

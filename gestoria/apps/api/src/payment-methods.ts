@@ -315,7 +315,7 @@ export async function createPayment(
       actorUserId: person.userId,
       action: "settings.payment",
       subject: input.name,
-      detail: { creado: row!.id },
+      detail: { created: row!.id },
     })
     return row!
   })
@@ -353,7 +353,7 @@ export async function updatePayment(
       actorUserId: person.userId,
       action: "settings.payment",
       subject: row.name,
-      detail: { cambiado: id, ...said },
+      detail: { changed: id, ...said },
     })
     return row
   })
@@ -372,7 +372,7 @@ export async function deletePayment(appDb: Db, person: Person, storeId: string, 
       actorUserId: person.userId,
       action: "settings.payment",
       subject: row.name,
-      detail: { borrado: id },
+      detail: { deleted: id },
     })
   })
 }
@@ -450,7 +450,7 @@ async function saveQrIn(
     actorUserId: person.userId,
     action: "settings.payment",
     subject: name,
-    detail: { qr: "cambiado", metodo: id },
+    detail: { qr: "changed", methodId: id },
   })
   return { qrAt: row!.updatedAt }
 }
@@ -469,7 +469,7 @@ export async function removePaymentQr(appDb: Db, person: Person, storeId: string
       actorUserId: person.userId,
       action: "settings.payment",
       subject: method.name,
-      detail: { qr: "quitado", metodo: id },
+      detail: { qr: "removed", methodId: id },
     })
   })
 }

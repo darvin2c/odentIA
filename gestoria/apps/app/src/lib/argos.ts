@@ -1,5 +1,4 @@
 import { plural } from "./customers"
-import { fractionDigits, money } from "./store"
 
 /**
  * La pantalla de Argos (ADR 0240): lo que hizo, lo que hará, sus campañas y sus reglas. El contrato
@@ -53,10 +52,9 @@ export interface ArgosDidItem {
   sentAt: string | null
   result: BriefResult
   sale: { orderId: string; number: string; totalCents: number } | null
-  costMicros: number
 }
 
-export type PlanState = "send" | "waiting_permission" | "waiting_budget" | "paused"
+export type PlanState = "send" | "waiting_permission" | "paused"
 
 export interface ArgosPlanRecipient {
   briefId: string | null
@@ -66,7 +64,6 @@ export interface ArgosPlanRecipient {
   offer: string
   text: string
   template: string | null
-  costMicros: number | null
   state: PlanState
   writeOn: string
   deadlineAt: string
@@ -80,8 +77,6 @@ export interface ArgosPlanCampaign {
   mode: ArgosMode
   count: number
   sample: string | null
-  costMicros: number
-  unknownCost: number
   estimatedCents: number | null
   recipients: ArgosPlanRecipient[]
   out: { customerId: string; customerName: string; why: string }[]
@@ -94,8 +89,7 @@ export interface ArgosWaiting {
   customerId: string
   customerName: string
   reason: string
-  state: "waiting_permission" | "waiting_budget"
-  costMicros: number | null
+  state: "waiting_permission"
 }
 
 export interface CampaignFigures {
@@ -105,8 +99,6 @@ export interface CampaignFigures {
   conversed: number
   bought: number
   soldCents: number
-  costMicros: number
-  returnRatio: number | null
   optOuts: number
 }
 
@@ -133,23 +125,7 @@ export interface ArgosRules {
   modes: Record<ArgosAction, ArgosMode>
   weekCap: number
   monthCap: number
-  budget: {
-    month: string
-    baseCents: number
-    extraCents: number
-    totalCents: number
-    /** Lo usado: lo que salió más lo reservado. */
-    usedMicros: number
-    /** Lo que salió este mes. */
-    spentMicros: number
-    /** Lo escrito que espera salir y no venció; si vence sin salir, se libera. */
-    reservedMicros: number
-    /** Lo que salió o está reservado sin tarifa: no suma porque no se sabe. */
-    unknownCost: number
-    plannedMicros: number
-  }
   hours: { fromHour: number; untilHour: number; days: number[] }
-  rateMicros: number | null
   saved: boolean
 }
 
@@ -168,15 +144,15 @@ export interface ArgosView {
 
 /** Las pestañas, con su dirección (`?view=`): «Lo que hizo» es la de entrada. */
 export const ARGOS_TABS = [
-  { value: "hizo", label: "Lo que hizo" },
-  { value: "hara", label: "Lo que hará" },
-  { value: "campanas", label: "Campañas" },
-  { value: "reglas", label: "Reglas" },
+  { value: "done", label: "Lo que hizo" },
+  { value: "planned", label: "Lo que hará" },
+  { value: "campaigns", label: "Campañas" },
+  { value: "rules", label: "Reglas" },
 ] as const
 export type ArgosTab = (typeof ARGOS_TABS)[number]["value"]
 
 export function argosTabOf(value: unknown): ArgosTab {
-  return ARGOS_TABS.some((tab) => tab.value === value) ? (value as ArgosTab) : "hizo"
+  return ARGOS_TABS.some((tab) => tab.value === value) ? (value as ArgosTab) : "done"
 }
 
 /** Cómo sale cada campaña, con las palabras del botón. */
@@ -215,31 +191,7 @@ export const RESULT_LABELS: Record<BriefResult, { label: string; variant: BadgeV
 export const PLAN_STATE_LABELS: Record<PlanState, { label: string; variant: BadgeVariant }> = {
   send: { label: "Sale hoy", variant: "soft" },
   waiting_permission: { label: "Espera tu permiso", variant: "warning" },
-  waiting_budget: { label: "Espera tu sí: pasa el presupuesto", variant: "warning" },
   paused: { label: "En pausa", variant: "secondary" },
-}
-
-/** Los costos de Meta llegan en millonésimas de la moneda: aquí, en sus centavos (o su unidad). */
-export function microsToMinor(micros: number, currency: string): number {
-  return (micros / 1_000_000) * 10 ** fractionDigits(currency)
-}
-
-/** «S/ 1.40»; lo que no llega a un céntimo, «menos de S/ 0.01» (nunca «S/ 0» de algo que cuesta). */
-export function moneyMicros(micros: number, currency: string): string {
-  if (micros <= 0) return money(0, currency)
-  const minor = Math.round(microsToMinor(micros, currency))
-  return minor === 0 ? `menos de ${money(1, currency)}` : money(minor, currency)
-}
-
-/** Lo que cobra Meta por lo que sale, en una palabra si no cuesta. */
-export function metaCostText(micros: number, currency: string): string {
-  return micros > 0 ? moneyMicros(micros, currency) : "sin costo"
-}
-
-/** «175 a 1» por cada unidad en Meta; sin costo, lo dice. */
-export function returnText(ratio: number | null): string {
-  if (ratio === null) return "Sin costo"
-  return `${ratio.toLocaleString("es-PE", { maximumFractionDigits: ratio < 10 ? 1 : 0 })} a 1`
 }
 
 /** «10:00». */
@@ -278,15 +230,13 @@ export function scheduleText(hours: ArgosRules["hours"]): string {
   return `${days[0]?.toUpperCase()}${days.slice(1)}, de ${hourText(hours.fromHour)} a ${hourText(hours.untilHour)}`
 }
 
-/** Lo de la semana que viene en el plan de hoy: a quiénes sale, cuánto cuesta y lo que espera. */
+/** Lo de la semana que viene en el plan de hoy: a quiénes sale y lo que espera. */
 export function planTotals(plan: ArgosPlanCampaign[]) {
   let going = 0
-  let costMicros = 0
   let estimatedCents = 0
   let estimated = false
   const people = new Set<string>()
   for (const campaign of plan) {
-    costMicros += campaign.costMicros
     if (campaign.estimatedCents !== null) {
       estimatedCents += campaign.estimatedCents
       estimated = true
@@ -300,7 +250,6 @@ export function planTotals(plan: ArgosPlanCampaign[]) {
   return {
     going,
     people: people.size,
-    costMicros,
     estimatedCents: estimated ? estimatedCents : null,
   }
 }
@@ -315,7 +264,6 @@ export function campaignTotals(campaigns: ArgosCampaignStats[]) {
       conversed: sum.conversed + c.figures.conversed,
       bought: sum.bought + c.figures.bought,
       soldCents: sum.soldCents + c.figures.soldCents,
-      costMicros: sum.costMicros + c.figures.costMicros,
       optOuts: sum.optOuts + c.figures.optOuts,
     }),
     {
@@ -325,7 +273,6 @@ export function campaignTotals(campaigns: ArgosCampaignStats[]) {
       conversed: 0,
       bought: 0,
       soldCents: 0,
-      costMicros: 0,
       optOuts: 0,
     },
   )
@@ -337,35 +284,7 @@ export function percentText(part: number, whole: number): string {
   return whole > 0 ? `${Math.round((part / whole) * 100)} %` : "—"
 }
 
-/**
- * Cuánto falta para que salga lo que espera por el presupuesto (en la unidad menor de la moneda,
- * redondeado hacia arriba): lo usado, lo que ya sale hoy y lo que espera, menos el total del mes.
- * Lo que no tiene tarifa no se puede pagar con presupuesto: espera el sí.
- */
-export function budgetShortMinor(view: Pick<ArgosView, "currency" | "waiting" | "rules">): number {
-  const { budget } = view.rules
-  const waitingMicros = view.waiting
-    .filter((w) => w.state === "waiting_budget" && w.costMicros !== null)
-    .reduce((sum, w) => sum + (w.costMicros ?? 0), 0)
-  if (waitingMicros === 0) return 0
-  const needed = microsToMinor(
-    budget.usedMicros + budget.plannedMicros + waitingMicros,
-    view.currency,
-  )
-  return Math.max(1, Math.ceil(needed - budget.totalCents))
-}
-
-/** Lo que espera el sí, en una frase para el aviso de arriba. */
+/** Lo que espera el permiso de la tienda. */
 export function waitingText(waiting: ArgosWaiting[]): string {
-  const budget = waiting.filter((w) => w.state === "waiting_budget").length
-  const permission = waiting.length - budget
-  const parts = [
-    permission > 0
-      ? `${plural(permission, "encargo espera", "encargos esperan")} tu permiso`
-      : null,
-    budget > 0
-      ? `${plural(budget, "encargo pasa", "encargos pasan")} el presupuesto de Meta del mes`
-      : null,
-  ].filter(Boolean)
-  return `${parts.join(" y ")}. Argos no los encarga sin tu sí; lo demás sale solo.`
+  return `${plural(waiting.length, "encargo espera", "encargos esperan")} tu permiso.`
 }
