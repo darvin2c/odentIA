@@ -35,7 +35,7 @@ import type { Storage } from "./files.js"
 import { matchingTemplate, usableTemplate } from "./inbox-templates.js"
 import { whatsappPhotoUrl } from "./media.js"
 import { saveChannelMedia } from "./message-attachments.js"
-import { pilotFor } from "./pilot-meta.js"
+import { checkPilotVersion, pilotFor } from "./pilot-meta.js"
 import { openSecret, sealSecret } from "./secrets.js"
 import { answer, type SofiDeps } from "./sofi/sofi.js"
 import { inStore, StoreError } from "./stores.js"
@@ -431,6 +431,7 @@ export async function connectWhatsApp(
   }
   try {
     await inStore(appDb, person, storeId, "settings", async (tx) => {
+      await checkPilotVersion(tx, storeId, pilot?.version)
       await tx
         .insert(storeWhatsapp)
         .values({ storeId, ...row })

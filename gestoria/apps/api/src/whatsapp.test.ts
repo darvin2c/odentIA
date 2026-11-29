@@ -848,6 +848,12 @@ describe("lo que llega por WhatsApp", () => {
     expect((await notice(incoming, settings.appSecret, path)).status).toBe(200)
     await settle()
     expect(await saved()).toHaveLength(1)
+    expect((await call("lucia", "DELETE", base + "/meta-app")).status).toBe(403)
+    expect((await call("rosa", "DELETE", base + "/meta-app")).status).toBe(409)
+    expect((await call("rosa", "DELETE", base + "/whatsapp")).status).toBe(204)
+    expect((await call("rosa", "DELETE", base + "/meta-app")).status).toBe(204)
+    expect((await app.request(verify.toString())).ok).toBe(false)
+    expect((await connect()).status).toBe(200)
   })
 })
 

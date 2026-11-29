@@ -1,6 +1,6 @@
 import { randomBytes } from "node:crypto"
 import { type Db, socialConnection, storeMetaApp, storeWhatsapp } from "@gestoria/db"
-import { and, eq } from "drizzle-orm"
+import { and, eq, sql } from "drizzle-orm"
 import { z } from "zod"
 import type { Person } from "./account.js"
 import { openSecret, sealSecret } from "./secrets.js"
@@ -15,6 +15,51 @@ export const pilotInput = z.object({
   appSecret: z.string().trim().min(16, "Pega la clave secreta entera").max(256),
 })
 
+async function lockSettings(tx: Db, storeId: string) {
+  await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${"meta-app:" + storeId}, 0))`)
+}
+
+async function requireDisconnected(tx: Db, storeId: string) {
+  await lockSettings(tx, storeId)
+  const [line] = await tx
+    .select({ id: storeWhatsapp.storeId })
+    .from(storeWhatsapp)
+    .where(eq(storeWhatsapp.storeId, storeId))
+  const [social] = await tx
+    .select({ channel: socialConnection.channel })
+    .from(socialConnection)
+    .where(eq(socialConnection.storeId, storeId))
+    .limit(1)
+  if (line || social)
+    throw new StoreError(
+      409,
+      "CONNECTED",
+      "Desconecta los canales de la tienda antes de cambiar la aplicación",
+    )
+}
+
+export async function removePilot(db: Db, person: Person, storeId: string) {
+  return inStore(db, person, storeId, "settings", async (tx) => {
+    await requireDisconnected(tx, storeId)
+    await tx.delete(storeMetaApp).where(eq(storeMetaApp.storeId, storeId))
+  })
+}
+
+// La validación con Meta ocurre fuera de la transacción. Conserva la aplicación que se validó.
+export async function checkPilotVersion(tx: Db, storeId: string, version?: string) {
+  await lockSettings(tx, storeId)
+  const [row] = await tx
+    .select({ version: storeMetaApp.verifyTokenEnc })
+    .from(storeMetaApp)
+    .where(eq(storeMetaApp.storeId, storeId))
+  if (row?.version !== version)
+    throw new StoreError(
+      409,
+      "META_APP_CHANGED",
+      "La aplicación cambió. Vuelve a conectar el canal.",
+    )
+}
+
 export async function preparePilot(
   db: Db,
   person: Person,
@@ -25,17 +70,7 @@ export async function preparePilot(
   return inStore(db, person, storeId, "settings", async (tx) => {
     const key = deps.secretsKey
     if (!key) throw new StoreError(503, "UNAVAILABLE", "Falta configurar el cifrado de las claves")
-    const [line] = await tx
-      .select({ id: storeWhatsapp.storeId })
-      .from(storeWhatsapp)
-      .where(eq(storeWhatsapp.storeId, storeId))
-    const [social] = await tx
-      .select({ channel: socialConnection.channel })
-      .from(socialConnection)
-      .where(eq(socialConnection.storeId, storeId))
-      .limit(1)
-    if (line || social)
-      throw new StoreError(409, "CONNECTED", "Desconecta el número antes de cambiar su aplicación")
+    await requireDisconnected(tx, storeId)
     const token = randomBytes(32).toString("base64url")
     const row = {
       appId: input.appId,
@@ -66,6 +101,7 @@ export async function pilotFor(db: Db, storeId: string, deps: WhatsAppDeps) {
     },
     verifyToken: openSecret(deps.secretsKey, storeId + ":meta:verify", row.verifyTokenEnc),
     verifiedAt: row.verifiedAt,
+    version: row.verifyTokenEnc,
     markVerified: () =>
       db
         .update(storeMetaApp)

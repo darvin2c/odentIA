@@ -226,7 +226,7 @@ import {
   removePaymentQr,
   updatePayment,
 } from "./payment-methods.js"
-import { pilotFor, pilotInput, preparePilot } from "./pilot-meta.js"
+import { pilotFor, pilotInput, preparePilot, removePilot } from "./pilot-meta.js"
 import { gridInput, saveGrid, simulateInput, simulatePrice } from "./product-sheet.js"
 import {
   aiCap,
@@ -1813,6 +1813,10 @@ export function createApp(deps: AppDeps) {
     const channel = socialChannel.safeParse(c.req.param("channel"))
     if (!channel.success) return c.body(null, 404)
     await disconnectSocial(deps.appDb, c.get("person"), c.req.param("id"), channel.data)
+    return c.body(null, 204)
+  })
+  app.delete("/api/stores/:id/meta-app", async (c) => {
+    await removePilot(deps.appDb, c.get("person"), c.req.param("id"))
     return c.body(null, 204)
   })
   app.post("/api/stores/:id/meta-app", async (c) => {

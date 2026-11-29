@@ -141,11 +141,32 @@ function PilotSettings({
               <Button type="submit" disabled={busy}>
                 {state === "pending" ? "Generar otro token de verificación" : "Preparar webhook"}
               </Button>
-              {error && <p role="alert">{error}</p>}
             </form>
           )}
         </>
       )}
+      {state && (
+        <Button
+          variant="outline"
+          disabled={busy}
+          onClick={async () => {
+            setBusy(true)
+            setError("")
+            try {
+              await api(`/api/stores/${storeId}/meta-app`, { method: "DELETE" })
+              setSetup(null)
+              refresh()
+            } catch (err) {
+              setError(submitErrorMessage(err))
+            } finally {
+              setBusy(false)
+            }
+          }}
+        >
+          Quitar la aplicación piloto
+        </Button>
+      )}
+      {error && <p role="alert">{error}</p>}
     </details>
   )
 }

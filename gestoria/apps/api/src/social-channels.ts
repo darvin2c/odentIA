@@ -19,7 +19,7 @@ import type { Person } from "./account.js"
 import { outboundContext, sendContent, withDeliveryLock } from "./channel-outbox.js"
 import { recordBusinessReply } from "./conversation-history.js"
 import { saveChannelMedia } from "./message-attachments.js"
-import { pilotFor } from "./pilot-meta.js"
+import { checkPilotVersion, pilotFor } from "./pilot-meta.js"
 import { openSecret, sealSecret } from "./secrets.js"
 import { answer, type SofiDeps } from "./sofi/sofi.js"
 import { inStore, StoreError } from "./stores.js"
@@ -119,6 +119,7 @@ export async function connectSocial(
     if (account.externalId !== accountId) throw new Error()
     await subscribeAppToPage(app, page.id, input.accessToken, deps)
     await inStore(db, person, storeId, "settings", async (tx) => {
+      await checkPilotVersion(tx, storeId, pilot?.version)
       const fields = {
         accountId,
         appId: app.appId,
