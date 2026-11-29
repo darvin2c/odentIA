@@ -34,13 +34,13 @@ export function RulesDrawer({
   const { store } = useStoreContext()
   const refresh = useRefresh(store.id)
   // La versión que se vio al abrir: si cambia en otra pestaña mientras tanto, guardar no la pisa.
-  const [zoned] = useState(fleet?.cost === "por_zona" ? fleet : null)
+  const [zoned] = useState(fleet?.cost === "by_zone" ? fleet : null)
   const zoneNames = zoned?.zones.map((z) => z.name) ?? []
   const freeId = useId()
   const tripId = useId()
   const form = useAppForm({
     defaultValues: {
-      freeMode: (zoned?.freeFromCents == null ? "no" : "desde") as "no" | "desde",
+      freeMode: (zoned?.freeFromCents == null ? "none" : "from") as "none" | "from",
       freeAmount: moneyInput(
         zoned?.freeFromCents ?? (store.currency === "PEN" ? 20000 : null),
         store.currency,
@@ -52,14 +52,14 @@ export function RulesDrawer({
     validators: {
       onSubmit: z
         .object({
-          freeMode: z.enum(["no", "desde"]),
+          freeMode: z.enum(["none", "from"]),
           freeAmount: z.string(),
           freeZones: z.array(z.string()),
           failedTrip: z.custom<FailedTrip>(),
           payZones: z.array(z.string()),
         })
         .superRefine((v, ctx) => {
-          if (zoned && v.freeMode === "desde" && !readMoney(v.freeAmount, store.currency))
+          if (zoned && v.freeMode === "from" && !readMoney(v.freeAmount, store.currency))
             ctx.addIssue({
               code: "custom",
               path: ["freeAmount"],
@@ -77,7 +77,7 @@ export function RulesDrawer({
                 id: zoned.id,
                 version: zoned.updatedAt,
                 freeFromCents:
-                  value.freeMode === "desde" ? readMoney(value.freeAmount, store.currency) : null,
+                  value.freeMode === "from" ? readMoney(value.freeAmount, store.currency) : null,
                 freeZones: value.freeZones,
                 payZones: value.payZones,
               }
@@ -116,8 +116,8 @@ export function RulesDrawer({
                       aria-labelledby={freeId}
                       value={field.state.value}
                       options={[
-                        { value: "no", label: "No doy envío gratis" },
-                        { value: "desde", label: "Gratis desde un monto" },
+                        { value: "none", label: "No doy envío gratis" },
+                        { value: "from", label: "Gratis desde un monto" },
                       ]}
                       onChange={(next) => field.handleChange(next)}
                     />
@@ -127,7 +127,7 @@ export function RulesDrawer({
             </form.AppField>
             <form.Subscribe selector={(s) => s.values.freeMode}>
               {(mode) =>
-                mode === "desde" ? (
+                mode === "from" ? (
                   <>
                     <form.AppField name="freeAmount">
                       {(field) => (
@@ -213,7 +213,7 @@ export function RulesDrawer({
                 rules: {
                   failedTrip: v.failedTrip,
                   freeFromCents:
-                    v.freeMode === "desde" ? readMoney(v.freeAmount, store.currency) : null,
+                    v.freeMode === "from" ? readMoney(v.freeAmount, store.currency) : null,
                   freeZones: v.freeZones,
                   payZones: v.payZones,
                 },

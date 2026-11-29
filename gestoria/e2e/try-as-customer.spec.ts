@@ -68,12 +68,12 @@ async function prepare() {
   await json("POST", `${STORE}/payment-methods`, {
     name: "Yape de la prueba",
     typeCode: "68",
-    collection: "comprobante",
+    collection: "proof",
   })
   const mine = await json("POST", `${STORE}/delivery-methods`, {
     name: "Reparto de la prueba",
     type: "DeliveryModeOwnFleet",
-    cost: "fijo",
+    cost: "fixed",
     priceCents: 1000,
     maxDiscountCents: 1000,
   })
@@ -118,7 +118,7 @@ async function prepare() {
     )
   }
   await json("PATCH", `${STORE}/products/${id}`, {
-    rubro: "calzado",
+    rubro: "footwear",
     rubroData: { horma: "Normal", material: "Lona" },
     offers: { delivery: true, discount: false, secondUnit: false, gift: null },
     web: { visible: true, slug: "zapatilla-de-tela" },

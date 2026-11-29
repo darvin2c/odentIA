@@ -5,7 +5,7 @@ import { ACCOUNT, STORE_ID, surface, WEB, type Who } from "./environment"
 
 /**
  * La pantalla de Argos en un navegador (ADR 0240), contra su servidor y su base de verdad:
- * - El Dueño la abre desde «Gestión», ve sus cuatro pestañas («Lo que hizo», «Lo que hará»,
+ * - El Dueño la abre desde «Tus agentes», ve sus cuatro pestañas («Lo que hizo», «Lo que hará»,
  *   «Campañas» y «Reglas») y cambia el modo de una campaña con el formulario de las reglas: queda
  *   «En pausa».
  * - Ventas no tiene Argos en el menú y, si abre la dirección, la pantalla se lo dice sin mostrarla.

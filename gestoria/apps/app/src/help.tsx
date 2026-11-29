@@ -16,7 +16,7 @@ import { when } from "./lib/orders"
  */
 export function StoreHelpButton({ store }: { store: MyStore }) {
   const queryClient = useQueryClient()
-  const writes = store.permissions.includes("ayuda.pedir")
+  const writes = store.permissions.includes("help.request")
   return (
     <HelpButton
       appName="gestorIA"

@@ -2,7 +2,7 @@ import type { OrderState } from "./orders"
 import type { SaleState } from "./product"
 
 /** El tipo de un medio de pago de la tienda (`PAYMENT_KINDS` de la base). */
-export type PaymentKind = "yape" | "plin" | "transferencia" | "efectivo" | "pos" | "link" | "otro"
+export type PaymentKind = "yape" | "plin" | "transfer" | "cash" | "pos" | "link" | "other"
 
 /**
  * La página de un producto en la vitrina (`apps/api/src/storefront.ts`): solo lo vendible, como lo
@@ -47,7 +47,7 @@ export interface ShowcaseDelivery {
   id: string
   name: string
   eta: string
-  cost: "gratis" | "fijo" | "por_zona" | "se_acuerda"
+  cost: "free" | "fixed" | "by_zone" | "negotiated"
   priceCents: number | null
   zones: { name: string; priceCents: number }[]
   freeFromCents: number | null
@@ -304,9 +304,9 @@ const listOf = (items: string[]) =>
 
 /** Lo que cuesta llegar con una forma de entrega, antes de saber la zona: el menor. */
 export function deliveryFrom(d: ShowcaseDelivery): number | null {
-  if (d.cost === "gratis") return 0
-  if (d.cost === "fijo") return d.priceCents ?? 0
-  if (d.cost === "por_zona" && d.zones.length) return Math.min(...d.zones.map((z) => z.priceCents))
+  if (d.cost === "free") return 0
+  if (d.cost === "fixed") return d.priceCents ?? 0
+  if (d.cost === "by_zone" && d.zones.length) return Math.min(...d.zones.map((z) => z.priceCents))
   return null
 }
 

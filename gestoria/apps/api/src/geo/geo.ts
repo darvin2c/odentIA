@@ -127,7 +127,7 @@ export function provinceShapes(code: string): ProvinceShapes | null {
 /** El archivo de una provincia tal cual (para el navegador): las formas o el fondo propio. */
 export function provinceFile(code: string, part: "districts" | "background"): string | null {
   if (!/^\d{4}$/.test(code) || !provinceOf(code)) return null
-  const file = join(DIR, part === "districts" ? `${code}.json` : `${code}-fondo.json`)
+  const file = join(DIR, part === "districts" ? `${code}.json` : `${code}-background.json`)
   if (part === "districts" && !provinceOf(code)?.shapes) return null
   return existsSync(file) ? readFileSync(file, "utf8") : null
 }

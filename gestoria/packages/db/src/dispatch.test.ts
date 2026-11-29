@@ -38,8 +38,8 @@ const anOrder = (
   number: number,
   createdBy: string,
   over: {
-    state: "por_pagar" | "en_camino"
-    paymentCollection?: "comprobante" | "al_recibir"
+    state: "to_pay" | "on_the_way"
+    paymentCollection?: "proof" | "on_delivery"
     courierId?: string
   },
 ) => ({
@@ -52,7 +52,7 @@ const anOrder = (
   deliveryListCents: 1000,
   deliveryCents: 1000,
   paymentName: "Efectivo",
-  paymentCollection: "al_recibir" as const,
+  paymentCollection: "on_delivery" as const,
   itemsAutoCents: 19400,
   subtotalCents: 19400,
   totalCents: 20400,
@@ -67,8 +67,8 @@ const cashAtDoor = (
 ) => ({
   storeId: calzados,
   orderId,
-  kind: "al_recibir" as const,
-  status: "confirmado" as const,
+  kind: "on_delivery" as const,
+  status: "confirmed" as const,
   amountCents: 10200,
   methodName: "Efectivo",
   methodType: "10" as const,
@@ -102,14 +102,14 @@ beforeAll(async () => {
     ids.luis = couriers.find((c) => c.name === "Luis")!.id
     const [order] = await tx
       .insert(saleOrder)
-      .values(anOrder(1, rosa.userId, { state: "en_camino", courierId: ids.kevin }))
+      .values(anOrder(1, rosa.userId, { state: "on_the_way", courierId: ids.kevin }))
       .returning({ id: saleOrder.id })
     ids.order = order!.id
   })
   const [mine] = await asSofi((tx) =>
     tx
       .insert(saleOrder)
-      .values(anOrder(2, "agente:sofi", { state: "por_pagar", paymentCollection: "comprobante" }))
+      .values(anOrder(2, "agente:sofi", { state: "to_pay", paymentCollection: "proof" }))
       .returning({ id: saleOrder.id }),
   )
   ids.sofiOrder = mine!.id
@@ -125,8 +125,8 @@ describe("el repartidor, la franja y la agencia", () => {
       asSofi((tx) =>
         tx.insert(saleOrder).values(
           anOrder(3, "agente:sofi", {
-            state: "por_pagar",
-            paymentCollection: "comprobante",
+            state: "to_pay",
+            paymentCollection: "proof",
             courierId: ids.kevin,
           }),
         ),
@@ -143,7 +143,7 @@ describe("el repartidor, la franja y la agencia", () => {
     const cancelled = await asSofi((tx) =>
       tx
         .update(saleOrder)
-        .set({ state: "anulado", cancelReason: "No pagó" })
+        .set({ state: "cancelled", cancelReason: "No pagó" })
         .where(eq(saleOrder.id, ids.sofiOrder))
         .returning({ id: saleOrder.id }),
     )

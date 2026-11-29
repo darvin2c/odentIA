@@ -265,7 +265,7 @@ test("cargar muchos: fotos, juntar, el precio a varios y «Crear»", async ({ pa
   expect(media.photos).toHaveLength(2)
   // Su historial empieza con «Creó el producto», como el que se agrega solo.
   const history = await json("GET", `${STORE}/products/${made.id}/history`)
-  expect(history.events.map((e: { action: string }) => e.action)).toContain("creado")
+  expect(history.events.map((e: { action: string }) => e.action)).toContain("created")
 })
 
 test("«Descartar la carga» pregunta antes de borrar sus fotos", async ({ page }) => {

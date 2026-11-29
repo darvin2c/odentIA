@@ -45,7 +45,7 @@ export async function saveDeliveryRules(
   storeId: string,
   input: z.infer<typeof deliveryRulesSave>,
 ) {
-  return inStore(appDb, person, storeId, "configuracion", async (tx) => {
+  return inStore(appDb, person, storeId, "settings", async (tx) => {
     const detail: Record<string, unknown> = {}
     const [shop] = await tx
       .select({ failedTrip: store.failedTrip })
@@ -65,7 +65,7 @@ export async function saveDeliveryRules(
       if (!method) throw new StoreError(404, "NOT_FOUND", "Esa forma de entrega ya no está")
       const names = new Set(method.zones.map((zone) => zone.name))
       if (
-        method.cost !== "por_zona" ||
+        method.cost !== "by_zone" ||
         Date.parse(version) !== method.updatedAt.getTime() ||
         [...freeZones, ...payZones].some((name) => !names.has(name))
       )
@@ -95,7 +95,7 @@ export async function saveDeliveryRules(
       await tx.insert(storeEvent).values({
         storeId,
         actorUserId: person.userId,
-        action: "configuracion.entrega",
+        action: "settings.delivery",
         subject: "Reglas de entrega",
         detail,
       })

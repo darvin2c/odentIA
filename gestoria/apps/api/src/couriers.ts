@@ -126,7 +126,7 @@ export async function setDeliverySlots(
   storeId: string,
   input: z.infer<typeof slotsInput>,
 ) {
-  return inStore(appDb, person, storeId, "configuracion", async (tx) => {
+  return inStore(appDb, person, storeId, "settings", async (tx) => {
     if (input.zones?.seen) {
       const [now] = await tx
         .select({ slots: store.deliverySlots })
@@ -187,7 +187,7 @@ export async function setDeliverySlots(
     await tx.insert(storeEvent).values({
       storeId,
       actorUserId: person.userId,
-      action: "configuracion.entrega",
+      action: "settings.delivery",
       subject: "Franjas de entrega",
       detail: { franjas: input.slots.map(slotLabel) },
     })

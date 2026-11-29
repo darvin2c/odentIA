@@ -724,7 +724,7 @@ export function AddFromPhotos({
           {questions.map((q) => {
             const field = template?.fields.find((f) => f.key === keyOf(q.field))
             const answer = answers[q.id]
-            return field?.type === "opcion" && field.options?.length ? (
+            return field?.type === "option" && field.options?.length ? (
               <AiQuestion
                 key={q.id}
                 question={q.reason}
@@ -765,7 +765,7 @@ export function AddFromPhotos({
                       />
                     ) : null}
                   </div>
-                  {field?.type === "opcion" && field.options?.length ? (
+                  {field?.type === "option" && field.options?.length ? (
                     <div
                       className={cn(
                         "w-fit rounded-3xl border border-transparent p-0.5",

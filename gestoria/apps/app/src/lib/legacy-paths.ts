@@ -1,4 +1,4 @@
-import { toUrl, URL_VALUES, type UrlKind } from "./url-params"
+import { fromUrl, toUrl, URL_VALUES, type UrlKind } from "./url-params"
 
 /**
  * Las direcciones de antes de las páginas, en español (`/tiendas/<id>/pedidos`), siguen abriendo:
@@ -33,9 +33,8 @@ const WORDS: Record<string, string> = {
   vuelta: "callback",
 }
 
-/** Lo que estaba en el menú del día y se mudó a Configuración (`/tiendas/<id>/sofi`). */
+/** Lo que estaba en el menú del día y se mudó a Configuración. */
 const MOVED: Record<string, string> = {
-  sofi: "settings/sofi",
   "pagos-y-entregas": "settings/payment-methods",
   equipo: "settings/team",
   plan: "settings/plan",
@@ -81,7 +80,7 @@ function currentQuery(query: string): string {
       const value = pair.slice(at + 1)
       if (!Object.hasOwn(URL_VALUES, now)) return `${now}=${value}`
       const read = decoded(value)
-      const translated = toUrl(now as UrlKind, read)
+      const translated = toUrl(now as UrlKind, fromUrl(now as UrlKind, read))
       return `${now}=${translated === read ? value : encodeURIComponent(translated)}`
     })
     .join("&")
@@ -118,6 +117,15 @@ export function currentPath(href: string): string | null {
 function currentRoute(path: string, tail: string): string | null {
   const parts = path.split("/").slice(1)
   const [first] = parts
+  // Sofi salió de Configuración; también conserva los enlaces de antes, en español.
+  if (
+    (first === "s" || first === "tiendas") &&
+    parts[1] &&
+    (parts[2] === "settings" || parts[2] === "configuracion") &&
+    parts[3] === "sofi" &&
+    (parts.length === 4 || (parts.length === 5 && parts[4] === ""))
+  )
+    return `/s/${parts[1]}/sofi${tail}`
   if (!first || !FIRST.has(first)) return null
   if (first === "mercadopago") return parts[1] === "vuelta" ? `/mercadopago/callback${tail}` : null
   // El id de la tienda o de la invitación va en la segunda parte: no se traduce.

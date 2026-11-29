@@ -133,7 +133,7 @@ export function OtherParts({
   onOpen: (part: Part | null) => void
 }) {
   const { store } = useStoreContext()
-  const zones = fleet?.cost === "por_zona" ? fleet.zones : []
+  const zones = fleet?.cost === "by_zone" ? fleet.zones : []
   const freeIn = zones.filter((z) => z.freeShipping)
   const payIn = zones.filter((z) => z.payOnDelivery)
   const payBefore = zones.filter((z) => !z.payOnDelivery)
@@ -187,7 +187,7 @@ export function OtherParts({
         </PartCard>
 
         <PartCard
-          id="recojo"
+          id="pickup"
           title="Recojo en tienda"
           icon={Store}
           canEdit={canEdit}
@@ -198,9 +198,9 @@ export function OtherParts({
               <Badge variant={pickup.isActive ? "outline" : "secondary"}>
                 {!pickup.isActive
                   ? "Apagado"
-                  : pickup.cost === "gratis"
+                  : pickup.cost === "free"
                     ? "Gratis"
-                    : pickup.cost === "fijo"
+                    : pickup.cost === "fixed"
                       ? money(pickup.priceCents ?? 0, store.currency)
                       : "Encendido"}
               </Badge>
@@ -239,7 +239,7 @@ export function OtherParts({
         </PartCard>
 
         <PartCard
-          id="agencia"
+          id="agency"
           title="Envío a provincia por agencia"
           icon={Package}
           canEdit={canEdit}
@@ -262,16 +262,16 @@ export function OtherParts({
                   </span>
                 </Fact>
                 <Fact t="El flete">
-                  {agency.freight === "antes"
+                  {agency.freight === "upfront"
                     ? `Lo cobras antes: ${money(agency.freightCents ?? 0, store.currency)}`
-                    : agency.freight === "al_recoger"
+                    : agency.freight === "on_pickup"
                       ? "Lo paga la clienta al recoger"
                       : "Sin decir"}
                 </Fact>
                 <Fact t="Llevarlo">
-                  {agency.cost === "fijo"
+                  {agency.cost === "fixed"
                     ? money(agency.priceCents ?? 0, store.currency)
-                    : agency.cost === "se_acuerda"
+                    : agency.cost === "negotiated"
                       ? "Se acuerda en el chat"
                       : "Gratis"}
                 </Fact>
@@ -476,7 +476,7 @@ function PickupDrawer({
           ? { id: method.id, body: methodBody(method, change) }
           : {
               id: null,
-              body: { ...change, name: "Recojo en tienda", type: "OnSitePickup", cost: "gratis" },
+              body: { ...change, name: "Recojo en tienda", type: "OnSitePickup", cost: "free" },
             },
       )
       await refresh()
@@ -689,9 +689,9 @@ function AgencyDrawer({
         "Olva Courier",
       ],
       other: method?.agencies.filter((a) => !KNOWN_AGENCIES.includes(a)).join(", ") ?? "",
-      freight: (method?.freight ?? "al_recoger") as Freight,
+      freight: (method?.freight ?? "on_pickup") as Freight,
       freightAmount: moneyInput(method?.freightCents ?? null, store.currency),
-      carry: (method && method.cost !== "fijo" ? "free" : "charge") as "free" | "charge",
+      carry: (method && method.cost !== "fixed" ? "free" : "charge") as "free" | "charge",
       carryAmount: moneyInput(method?.priceCents ?? null, store.currency),
       eta: method?.eta ?? "De 2 a 4 días",
     },
@@ -714,7 +714,7 @@ function AgencyDrawer({
               path: ["agencies"],
               message: "Elige al menos una agencia",
             })
-          if (v.freight === "antes" && !readMoney(v.freightAmount, store.currency))
+          if (v.freight === "upfront" && !readMoney(v.freightAmount, store.currency))
             ctx.addIssue({
               code: "custom",
               path: ["freightAmount"],
@@ -739,8 +739,8 @@ function AgencyDrawer({
         agencies: [...value.agencies, ...others(value.other)],
         freight: value.freight,
         freightCents:
-          value.freight === "antes" ? readMoney(value.freightAmount, store.currency) : null,
-        cost: value.carry === "free" ? ("gratis" as const) : ("fijo" as const),
+          value.freight === "upfront" ? readMoney(value.freightAmount, store.currency) : null,
+        cost: value.carry === "free" ? ("free" as const) : ("fixed" as const),
         priceCents: value.carry === "free" ? null : readMoney(value.carryAmount, store.currency),
         zones: [],
         maxDiscountCents: null,
@@ -847,8 +847,8 @@ function AgencyDrawer({
                   aria-labelledby={freightId}
                   value={field.state.value}
                   options={[
-                    { value: "al_recoger", label: "Lo paga la clienta al recoger" },
-                    { value: "antes", label: "Lo cobro antes" },
+                    { value: "on_pickup", label: "Lo paga la clienta al recoger" },
+                    { value: "upfront", label: "Lo cobro antes" },
                   ]}
                   onChange={(next) => field.handleChange(next)}
                 />
@@ -857,7 +857,7 @@ function AgencyDrawer({
           )}
         </form.AppField>
         <form.Subscribe selector={(s) => s.values.freight}>
-          {(freight) => (freight === "antes" ? amount("freightAmount", "Flete") : null)}
+          {(freight) => (freight === "upfront" ? amount("freightAmount", "Flete") : null)}
         </form.Subscribe>
         <form.AppField name="carry">
           {(field) => (
@@ -901,8 +901,8 @@ function AgencyDrawer({
                   agencies: [...v.agencies, ...others(v.other)],
                   freight: v.freight,
                   freightCents:
-                    v.freight === "antes" ? readMoney(v.freightAmount, store.currency) : null,
-                  cost: v.carry === "free" ? "gratis" : "fijo",
+                    v.freight === "upfront" ? readMoney(v.freightAmount, store.currency) : null,
+                  cost: v.carry === "free" ? "free" : "fixed",
                   priceCents: v.carry === "free" ? null : readMoney(v.carryAmount, store.currency),
                   eta: v.eta.trim(),
                 },
@@ -941,7 +941,7 @@ function SlotsDrawer({
 }) {
   const { store } = useStoreContext()
   const refresh = useRefresh(store.id)
-  const zones = fleet?.cost === "por_zona" ? fleet.zones : []
+  const zones = fleet?.cost === "by_zone" ? fleet.zones : []
   const initial: SlotRow[] = setup.slots.map((s) => ({
     start: s.start,
     end: s.end,

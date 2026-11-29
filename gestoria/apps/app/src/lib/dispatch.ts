@@ -203,7 +203,7 @@ export function noticeText(
   const first = d.customerName.trim().split(/\s+/)[0] ?? d.customerName
   const day = d.deliverOn ? dayName(d.deliverOn, today) : null
   const due = d.balance.dueCents > 0 ? ` Al recibir pagas ${money(d.balance.dueCents)}.` : ""
-  if (d.deliveryType === "ParcelService" && d.state === "en_camino")
+  if (d.deliveryType === "ParcelService" && d.state === "on_the_way")
     return `Hola ${first}, tu pedido ${d.number} va en camino${d.agency ? ` por ${d.agency}` : ""}.${d.tracking ? ` Número de envío: ${d.tracking}.` : ""}${due}`
   if (d.deliveryType === "OnSitePickup")
     return `Hola ${first}, tu pedido ${d.number} está listo para recoger${day ? ` ${day}` : ""}${d.slot ? ` entre ${slotWords(d.slot.label)}` : ""}.${due}`

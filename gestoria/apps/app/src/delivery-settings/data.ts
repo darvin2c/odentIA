@@ -175,9 +175,9 @@ export interface Draft {
   agency?: {
     isActive: boolean
     agencies: string[]
-    freight: "al_recoger" | "antes" | null
+    freight: "on_pickup" | "upfront" | null
     freightCents: number | null
-    cost: "gratis" | "fijo" | "se_acuerda"
+    cost: "free" | "fixed" | "negotiated"
     priceCents: number | null
     eta: string
   }
@@ -253,7 +253,7 @@ export function tryAddress(
 /** El reparto por zona de la tienda (el primero), el recojo y la agencia. */
 export function partsOf(deliveries: DeliveryMethod[]) {
   const fleet =
-    deliveries.find((d) => d.type === "DeliveryModeOwnFleet" && d.cost === "por_zona") ??
+    deliveries.find((d) => d.type === "DeliveryModeOwnFleet" && d.cost === "by_zone") ??
     deliveries.find((d) => d.type === "DeliveryModeOwnFleet") ??
     null
   const pickup = deliveries.find((d) => d.type === "OnSitePickup") ?? null

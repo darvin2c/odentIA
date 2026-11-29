@@ -33,9 +33,9 @@ export type SupportAccessRow = typeof storeSupportAccess.$inferSelect
 export type SupportAccessStatus = "por_aceptar" | "vigente" | "terminado" | "rechazado"
 
 export function supportStatusOf(row: SupportAccessRow, now = new Date()): SupportAccessStatus {
-  if (row.state === "pedido") return row.requestExpiresAt > now ? "por_aceptar" : "terminado"
-  if (row.state === "aceptado" && row.expiresAt && row.expiresAt > now) return "vigente"
-  if (row.state === "rechazado") return "rechazado"
+  if (row.state === "requested") return row.requestExpiresAt > now ? "por_aceptar" : "terminado"
+  if (row.state === "accepted" && row.expiresAt && row.expiresAt > now) return "vigente"
+  if (row.state === "rejected") return "rechazado"
   return "terminado"
 }
 
@@ -46,18 +46,18 @@ export function supportStatusOf(row: SupportAccessRow, now = new Date()): Suppor
  */
 export async function receiveSupportRequest(
   tx: Db,
-  data: Extract<AdminRequest, { type: "soporte.entrar" }>["data"],
+  data: Extract<AdminRequest, { type: "support.enter" }>["data"],
   now = new Date(),
-): Promise<{ status: "hecho" | "fallo"; message: string }> {
+): Promise<{ status: "done" | "failed"; message: string }> {
   const storeId = data.account
   if (!z.uuid().safeParse(storeId).success)
-    return { status: "fallo", message: "Esa tienda no existe en gestorIA." }
+    return { status: "failed", message: "Esa tienda no existe en gestorIA." }
   // Un pedido por vez también si llegan dos a la vez: el segundo espera y ve el primero.
   await tx.execute(
     sql`select pg_advisory_xact_lock(hashtext(${`soporte:${storeId}:${data.staff.userId}`}))`,
   )
   const [shop] = await tx.select({ id: store.id }).from(store).where(eq(store.id, storeId))
-  if (!shop) return { status: "fallo", message: "Esa tienda no existe en gestorIA." }
+  if (!shop) return { status: "failed", message: "Esa tienda no existe en gestorIA." }
   const [pending] = await tx
     .select({ id: storeSupportAccess.id })
     .from(storeSupportAccess)
@@ -65,13 +65,13 @@ export async function receiveSupportRequest(
       and(
         eq(storeSupportAccess.storeId, storeId),
         eq(storeSupportAccess.staffUserId, data.staff.userId),
-        eq(storeSupportAccess.state, "pedido"),
+        eq(storeSupportAccess.state, "requested"),
         gt(storeSupportAccess.requestExpiresAt, now),
       ),
     )
   if (pending)
     return {
-      status: "fallo",
+      status: "failed",
       message:
         "Ya lo pediste y la tienda todavía no responde. Espera su respuesta o a que venza el pedido (24 horas).",
     }
@@ -87,12 +87,12 @@ export async function receiveSupportRequest(
   await tx.insert(storeEvent).values({
     storeId,
     actorUserId: null,
-    action: "soporte.pedido",
+    action: "support.requested",
     subject: data.staff.userId,
     detail: { nombre: data.staff.name, minutos: data.minutes, motivo: data.reason },
   })
   return {
-    status: "hecho",
+    status: "done",
     message: "Pedido a la tienda: su Dueño o un Administrador decide si entras.",
   }
 }
@@ -114,7 +114,7 @@ export async function activeSupportOf(
       and(
         eq(storeSupportAccess.storeId, storeId),
         eq(storeSupportAccess.staffUserId, userId),
-        eq(storeSupportAccess.state, "aceptado"),
+        eq(storeSupportAccess.state, "accepted"),
         gt(storeSupportAccess.expiresAt, now),
       ),
     )
@@ -140,7 +140,7 @@ export async function noteSupportEntry(
     await tx.insert(storeEvent).values({
       storeId,
       actorUserId: access.staffUserId,
-      action: "soporte.entro",
+      action: "support.entered",
       subject: access.staffUserId,
       detail: { nombre: access.staffName },
     })
@@ -172,7 +172,7 @@ export async function supportStoresOf(
     .where(
       and(
         eq(storeSupportAccess.staffUserId, userId),
-        eq(storeSupportAccess.state, "aceptado"),
+        eq(storeSupportAccess.state, "accepted"),
         gt(storeSupportAccess.expiresAt, now),
       ),
     )
@@ -191,13 +191,13 @@ export function endingOf(
 ): { reason: SupportEnding; at: Date; by: string | null } | null {
   const status = supportStatusOf(row, now)
   if (status === "por_aceptar" || status === "vigente") return null
-  if (row.state === "rechazado")
+  if (row.state === "rejected")
     return { reason: "rechazado", at: row.answeredAt ?? row.createdAt, by: row.answeredBy }
-  if (row.state === "quitado" && row.endedAt)
+  if (row.state === "removed" && row.endedAt)
     return row.endedBy === row.staffUserId
       ? { reason: "salio", at: row.endedAt, by: null }
       : { reason: "quitado", at: row.endedAt, by: row.endedBy }
-  if (row.state === "aceptado" && row.expiresAt)
+  if (row.state === "accepted" && row.expiresAt)
     return { reason: "tiempo", at: row.expiresAt, by: null }
   return { reason: "sin_respuesta", at: row.requestExpiresAt, by: null }
 }
@@ -343,7 +343,7 @@ async function accessIn(tx: Db, storeId: string, accessId: string) {
 }
 
 /**
- * El Dueño o un Administrador acepta o rechaza el pedido (`equipo.gestionar`, ya comprobado por
+ * El Dueño o un Administrador acepta o rechaza el pedido (`team.manage`, ya comprobado por
  * quien llama, dentro de la tienda). Aceptado, soporte entra desde ahora por los minutos pedidos.
  */
 export async function answerSupportIn(
@@ -362,7 +362,7 @@ export async function answerSupportIn(
   await tx
     .update(storeSupportAccess)
     .set({
-      state: accept ? "aceptado" : "rechazado",
+      state: accept ? "accepted" : "rejected",
       answeredAt: now,
       answeredBy: userId,
       expiresAt,
@@ -371,7 +371,7 @@ export async function answerSupportIn(
   await tx.insert(storeEvent).values({
     storeId,
     actorUserId: userId,
-    action: accept ? "soporte.aceptado" : "soporte.rechazado",
+    action: accept ? "support.accepted" : "support.rejected",
     subject: row.staffUserId,
     detail: { nombre: row.staffName, ...(expiresAt ? { hasta: expiresAt.toISOString() } : {}) },
   })
@@ -391,12 +391,12 @@ export async function endSupportIn(
     throw new StoreError(409, "ENDED", "Esa entrada ya terminó.")
   await tx
     .update(storeSupportAccess)
-    .set({ state: "quitado", endedAt: now, endedBy: userId })
+    .set({ state: "removed", endedAt: now, endedBy: userId })
     .where(eq(storeSupportAccess.id, row.id))
   await tx.insert(storeEvent).values({
     storeId,
     actorUserId: userId,
-    action: "soporte.quitado",
+    action: "support.removed",
     subject: row.staffUserId,
     detail: { nombre: row.staffName },
   })
@@ -416,12 +416,12 @@ export async function leaveSupportIn(tx: Db, storeId: string, userId: string, no
     throw new StoreError(409, "ENDED", "Esa entrada ya terminó.")
   await tx
     .update(storeSupportAccess)
-    .set({ state: "quitado", endedAt: now, endedBy: userId })
+    .set({ state: "removed", endedAt: now, endedBy: userId })
     .where(eq(storeSupportAccess.id, row.id))
   await tx.insert(storeEvent).values({
     storeId,
     actorUserId: userId,
-    action: "soporte.salio",
+    action: "support.left",
     subject: userId,
     detail: { nombre: row.staffName },
   })

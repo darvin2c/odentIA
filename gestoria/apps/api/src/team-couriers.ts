@@ -9,7 +9,7 @@ import { inStore, StoreError } from "./stores.js"
 /**
  * Los repartidores en Equipo y repartidores (lienzo «gestorIA · Configuración, de nuevo», tablero
  * 9; ADR 0235): quién reparte para la tienda, su celular y lo que la tienda le paga por entrega.
- * Es de `equipo.gestionar` (el Dueño y el Administrador): Ventas y soporte no ven lo que se le paga.
+ * Es de `team.manage` (el Dueño y el Administrador): Ventas y soporte no ven lo que se le paga.
  *
  * El repartidor es el mismo de Despachos (`store_courier`, ADR 0228): uno de fuera que la tienda
  * suma aquí o al escribir su nombre en Despachos, o una persona del equipo que ya llevó un pedido.
@@ -101,7 +101,7 @@ export async function storeCouriersIn(
 
 /** La lista de Equipo y repartidores; la moneda del pago es la de la tienda. */
 export async function storeCouriers(appDb: Db, person: Person, storeId: string) {
-  return inStore(appDb, person, storeId, "equipo.gestionar", async (tx) => ({
+  return inStore(appDb, person, storeId, "team.manage", async (tx) => ({
     couriers: await storeCouriersIn(tx, storeId),
   }))
 }
@@ -160,7 +160,7 @@ export async function addCourier(
   storeId: string,
   input: z.infer<typeof courierAddInput>,
 ) {
-  return inStore(appDb, person, storeId, "equipo.gestionar", async (tx) => {
+  return inStore(appDb, person, storeId, "team.manage", async (tx) => {
     const values = {
       phone: input.phone,
       payCents: input.payCents,
@@ -185,7 +185,7 @@ export async function addCourier(
     await tx.insert(storeEvent).values({
       storeId,
       actorUserId: person.userId,
-      action: "repartidor.agregado",
+      action: "courier.added",
       subject: input.name,
       detail: await payDetail(tx, storeId, input),
     })
@@ -224,7 +224,7 @@ export async function updateCourier(
   courierId: string,
   input: z.infer<typeof courierPatchInput>,
 ) {
-  return inStore(appDb, person, storeId, "equipo.gestionar", async (tx) => {
+  return inStore(appDb, person, storeId, "team.manage", async (tx) => {
     const row = await courierOf(tx, storeId, courierId)
     if (row.userId !== null && (input.name !== undefined || input.phone !== undefined))
       throw new StoreError(
@@ -250,7 +250,7 @@ export async function updateCourier(
     await tx.insert(storeEvent).values({
       storeId,
       actorUserId: person.userId,
-      action: "repartidor.cambiado",
+      action: "courier.changed",
       subject: row.userId ?? row.name,
       detail: {
         ...(next.name !== row.name ? { antes: row.name, ahora: next.name } : {}),
@@ -268,7 +268,7 @@ export async function updateCourier(
  * le saca de aquí: se le quita del equipo.
  */
 export async function removeCourier(appDb: Db, person: Person, storeId: string, courierId: string) {
-  return inStore(appDb, person, storeId, "equipo.gestionar", async (tx) => {
+  return inStore(appDb, person, storeId, "team.manage", async (tx) => {
     const row = await courierOf(tx, storeId, courierId)
     if (row.userId !== null)
       throw new StoreError(
@@ -281,7 +281,7 @@ export async function removeCourier(appDb: Db, person: Person, storeId: string, 
     await tx.insert(storeEvent).values({
       storeId,
       actorUserId: person.userId,
-      action: "repartidor.quitado",
+      action: "courier.removed",
       subject: row.name,
       detail: { pedidosSinRepartidor: unassigned },
     })

@@ -94,8 +94,8 @@ export async function seedDemoDispatch(tx: Db, storeId: string): Promise<void> {
   ) => {
     const order = await byName(name)
     if (!order) return
-    if (order.state === "en_camino") await assignCourier(tx, lucia, storeId, order.id, { courier })
-    else if (order.state === "por_salir")
+    if (order.state === "on_the_way") await assignCourier(tx, lucia, storeId, order.id, { courier })
+    else if (order.state === "to_ship")
       await reschedule(tx, lucia, storeId, order.id, { deliverOn: today, slot, courier })
   }
   await move("Rocío Vega", MORNING, kevin)

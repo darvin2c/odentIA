@@ -40,10 +40,8 @@ describe("Cobros en palabras", () => {
   })
 
   it("quién confirma cada forma", () => {
-    expect(whoConfirms({ kind: "yape", collection: "comprobante" })).toBe(
-      "Tú o Ventas, con la captura",
-    )
-    expect(whoConfirms({ kind: "pos", collection: "al_recibir" })).toBe(
+    expect(whoConfirms({ kind: "yape", collection: "proof" })).toBe("Tú o Ventas, con la captura")
+    expect(whoConfirms({ kind: "pos", collection: "on_delivery" })).toBe(
       "El repartidor, con la foto del voucher",
     )
   })

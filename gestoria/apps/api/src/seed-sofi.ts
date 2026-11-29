@@ -92,7 +92,7 @@ export async function seedDemoSofi(
         createdAt: new Date(start),
         updatedAt: new Date(start + lines.length * 60_000),
         lastCustomerAt: new Date(
-          start + Math.max(0, lines.map(([a]) => a).lastIndexOf("cliente")) * 60_000,
+          start + Math.max(0, lines.map(([a]) => a).lastIndexOf("customer")) * 60_000,
         ),
         ...extra,
       })
@@ -103,9 +103,9 @@ export async function seedDemoSofi(
         conversationId: row!.id,
         author,
         text,
-        delivery: author === "cliente" ? null : "sin_enviar",
+        delivery: author === "customer" ? null : "unsent",
         actorUserId:
-          author === "sofi" ? SOFI_ACTOR : author === "cliente" ? "canal" : "semilla-lucia",
+          author === "sofi" ? SOFI_ACTOR : author === "customer" ? "canal" : "semilla-lucia",
         createdAt: new Date(start + i * 60_000),
         // La respuesta con la que la pasó a una persona lleva su motivo, como la de Sofi.
         ...(author === "sofi" && i === lines.length - 1 && extra.waitingReason
@@ -144,7 +144,7 @@ export async function seedDemoSofi(
       conversationId,
       author: "sofi",
       text,
-      delivery: "sin_enviar",
+      delivery: "unsent",
       needsTemplate: true,
       followUp: kind,
       followUpRef: ref,
@@ -154,22 +154,22 @@ export async function seedDemoSofi(
 
   // Valeria: negoció (envío gratis y S/ 9 menos, del mismo margen) y mandó la captura de Yape.
   const valeria = await talk("whatsapp", "Valeria Soto", 2, [
-    ["cliente", "Hola, ¿tienen la zapatilla blanca en 38?"],
+    ["customer", "Hola, ¿tienen la zapatilla blanca en 38?"],
     [
       "sofi",
       "¡Hola! Soy Sofi, de Calzados Rosa. Sí, la Zapatilla urbana blanca en 38 cuesta S/ 129. Es de cuero sintético con planta de goma. ¿Te la envío o la recoges?",
     ],
-    ["cliente", "¿Me la dejas en 110? Es para Surco"],
+    ["customer", "¿Me la dejas en 110? Es para Surco"],
     [
       "sofi",
       "A 110 no llego, pero te regalo el envío a Surco (S/ 10) y te la dejo en S/ 120, todo incluido. ¿Te la anoto?",
     ],
-    ["cliente", "Ya, va. Av. Primavera 123, Surco. Soy Valeria Soto"],
+    ["customer", "Ya, va. Av. Primavera 123, Surco. Soy Valeria Soto"],
     [
       "sofi",
       "Listo, Valeria: 1 Zapatilla urbana blanca talla 38, reparto a Surco gratis. Total S/ 120. Puedes pagar por Yape al 987 654 321 (Rosa Quispe) y me mandas la captura.",
     ],
-    ["cliente", "Listo, te yapeé 120, operación 55667788"],
+    ["customer", "Listo, te yapeé 120, operación 55667788"],
     [
       "sofi",
       "¡Gracias, Valeria! Anoté tu pago de S/ 120: una persona del equipo lo revisa y te aviso apenas esté confirmado.",
@@ -201,7 +201,7 @@ export async function seedDemoSofi(
       .where(
         and(
           eq(conversationMessage.conversationId, valeria),
-          eq(conversationMessage.author, "cliente"),
+          eq(conversationMessage.author, "customer"),
         ),
       )
       .orderBy(desc(conversationMessage.seq))
@@ -224,17 +224,17 @@ export async function seedDemoSofi(
 
   // Jorge: armó su pedido por Instagram hace 5 horas y no pagó. Argos le pidió a Sofi recordarle.
   const jorge = await talk("instagram", "Jorge Salinas", 5, [
-    ["cliente", "Hola, ¿cuánto el botín de cuero en 40?"],
+    ["customer", "Hola, ¿cuánto el botín de cuero en 40?"],
     [
       "sofi",
       "¡Hola! Soy Sofi, de Calzados Rosa. El Botín de cuero marrón en 40 cuesta S/ 219. Es de cuero natural con forro térmico. ¿Te lo envío?",
     ],
-    ["cliente", "Sí, a Miraflores. Jorge Salinas, Calle Las Flores 140"],
+    ["customer", "Sí, a Miraflores. Jorge Salinas, Calle Las Flores 140"],
     [
       "sofi",
       "Listo, Jorge: Botín de cuero marrón 40 con reparto a Miraflores (S/ 10). Total S/ 229. ¿Lo confirmo?",
     ],
-    ["cliente", "Sí"],
+    ["customer", "Sí"],
     [
       "sofi",
       "Anotado, pedido por S/ 229. Puedes pagar por Yape al 987 654 321 y me mandas la captura.",
@@ -252,19 +252,19 @@ export async function seedDemoSofi(
   )
   await followUp(
     jorge,
-    "pago",
+    "payment",
     jorgeOrder.id,
     `Hola, Jorge. Tu pedido ${jorgeOrder.number} por S/ 229 está listo para pagar. ¿Te ayudo a terminar?`,
   )
 
   // Marta: pidió la zapatilla blanca 42, agotada. Sofi quedó en avisarle cuando vuelva.
   const marta = await talk("whatsapp", "Marta Ríos", 26, [
-    ["cliente", "Hola, ¿la zapatilla blanca en 42?"],
+    ["customer", "Hola, ¿la zapatilla blanca en 42?"],
     [
       "sofi",
       "¡Hola! Soy Sofi, de Calzados Rosa. La blanca en 42 se nos acabó. La tengo en negra en 41, a S/ 89. ¿O prefieres que te avise cuando vuelva la blanca?",
     ],
-    ["cliente", "Avísame porfa"],
+    ["customer", "Avísame porfa"],
     ["sofi", "¡Hecho! Te escribo por aquí apenas vuelva la blanca en 42."],
   ])
   await tx.insert(stockRequest).values({
@@ -279,10 +279,10 @@ export async function seedDemoSofi(
     "Luis Paredes",
     1,
     [
-      ["cliente", "Buenas, el botín que me llegó tiene la suela despegada. Quiero cambiarlo."],
+      ["customer", "Buenas, el botín que me llegó tiene la suela despegada. Quiero cambiarlo."],
       ["sofi", "Te paso con una persona del equipo, que te escribe por aquí en un momento."],
     ],
-    { handler: "persona", waitingReason: "Un reclamo: el botín llegó con la suela despegada" },
+    { handler: "person", waitingReason: "Un reclamo: el botín llegó con la suela despegada" },
   )
 }
 
@@ -302,9 +302,9 @@ export async function seedDemoSofiKnows(tx: Db, storeId: string): Promise<void> 
   await tx
     .update(storeAgent)
     .set({
-      tone: "cercana",
-      address: "tu",
-      emojis: "pocos",
+      tone: "friendly",
+      address: "informal",
+      emojis: "few",
       teamHours: { days: [1, 2, 3, 4, 5, 6], from: "09:00", to: "19:00" },
     })
     .where(eq(storeAgent.storeId, storeId))
@@ -353,7 +353,7 @@ export async function seedDemoSofiKnows(tx: Db, storeId: string): Promise<void> 
         createdAt: new Date(at),
         updatedAt: new Date(at + 60_000),
         lastCustomerAt: new Date(at),
-        handler: "persona",
+        handler: "person",
         waitingReason: "No sabe la respuesta",
       })
       .returning({ id: conversation.id })
@@ -361,7 +361,7 @@ export async function seedDemoSofiKnows(tx: Db, storeId: string): Promise<void> 
       {
         storeId,
         conversationId: row!.id,
-        author: "cliente",
+        author: "customer",
         text,
         actorUserId: "canal",
         createdAt: new Date(at),
@@ -371,7 +371,7 @@ export async function seedDemoSofiKnows(tx: Db, storeId: string): Promise<void> 
         conversationId: row!.id,
         author: "sofi",
         text: "Déjame consultarlo con el equipo. Te paso con una persona del equipo, que te escribe por aquí en un momento.",
-        delivery: "sin_enviar",
+        delivery: "unsent",
         actorUserId: SOFI_ACTOR,
         detail: { paso: "No sabe la respuesta", pregunta: question },
         createdAt: new Date(at + 60_000),

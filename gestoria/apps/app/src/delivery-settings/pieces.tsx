@@ -178,7 +178,7 @@ export function saved(text: string) {
     action: {
       label: "Ver a Sofi",
       onClick: () => {
-        const el = document.getElementById("asi-lo-dice-sofi")
+        const el = document.getElementById("sofi-says")
         el?.scrollIntoView({
           behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches
             ? "auto"

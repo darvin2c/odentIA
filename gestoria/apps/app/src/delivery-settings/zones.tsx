@@ -1305,9 +1305,9 @@ function DistrictDrawer({
 /* =================================================================== la zona */
 
 const LEAD_OPTIONS: { value: ZoneLead; label: string }[] = [
-  { value: "hoy", label: "Hoy mismo" },
-  { value: "manana", label: "Al día siguiente" },
-  { value: "dias", label: "Días fijos" },
+  { value: "today", label: "Hoy mismo" },
+  { value: "tomorrow", label: "Al día siguiente" },
+  { value: "days", label: "Días fijos" },
 ]
 const toClock = (m: number | null) =>
   m === null
@@ -1347,7 +1347,7 @@ function ZoneDrawer({
       name: zone?.name ?? `Zona ${fleet.zones.length + 1}`,
       price: moneyInput(zone?.priceCents ?? null, store.currency),
       maxKm: zone?.maxKm != null ? String(zone.maxKm) : "",
-      lead: (zone?.lead ?? "manana") as ZoneLead,
+      lead: (zone?.lead ?? "tomorrow") as ZoneLead,
       cutoff: toClock(zone?.cutoff ?? null),
       weekdays: zone?.weekdays ?? ([] as number[]),
       slots: (zone?.slots ?? []).map((s) => `${s.start}-${s.end}`),
@@ -1393,13 +1393,13 @@ function ZoneDrawer({
               path: ["maxKm"],
               message: "Escribe hasta cuántos km, como 6",
             })
-          if (v.lead === "hoy" && clockMinutes(v.cutoff) === null)
+          if (v.lead === "today" && clockMinutes(v.cutoff) === null)
             ctx.addIssue({
               code: "custom",
               path: ["cutoff"],
               message: "Elige hasta qué hora es hoy",
             })
-          if (v.lead === "dias" && v.weekdays.length === 0)
+          if (v.lead === "days" && v.weekdays.length === 0)
             ctx.addIssue({ code: "custom", path: ["weekdays"], message: "Elige qué días vas" })
         }),
     },
@@ -1409,8 +1409,8 @@ function ZoneDrawer({
         priceCents: readMoney(value.price, store.currency) ?? 0,
         districts: zone?.districts ?? [],
         lead: value.lead,
-        cutoff: value.lead === "hoy" ? clockMinutes(value.cutoff) : null,
-        weekdays: value.lead === "dias" ? value.weekdays : [],
+        cutoff: value.lead === "today" ? clockMinutes(value.cutoff) : null,
+        weekdays: value.lead === "days" ? value.weekdays : [],
         slots: setup.slots
           .filter((s) => value.slots.includes(`${s.start}-${s.end}`))
           .map((s) => ({ start: s.start, end: s.end })),
@@ -1527,7 +1527,7 @@ function ZoneDrawer({
         </form.AppField>
         <form.Subscribe selector={(s) => s.values.lead}>
           {(lead) =>
-            lead === "hoy" ? (
+            lead === "today" ? (
               <form.AppField name="cutoff">
                 {(field) => (
                   <field.Control
@@ -1552,7 +1552,7 @@ function ZoneDrawer({
                   </field.Control>
                 )}
               </form.AppField>
-            ) : lead === "dias" ? (
+            ) : lead === "days" ? (
               <form.AppField name="weekdays">
                 {(field) => (
                   <field.Group legend="Qué días vas">

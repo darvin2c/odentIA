@@ -1,11 +1,11 @@
 /**
- * Arma `geo/peru/` con lo que bajó `bajar-peru.ts`: un archivo por provincia con las formas de sus
+ * Arma `geo/peru/` con lo que bajó `download-peru.ts`: un archivo por provincia con las formas de sus
  * distritos (simplificadas, con su UBIGEO, el punto de su nombre y su capital), uno con el fondo
  * propio de su ciudad, y el índice con la lista del INEI. Comprueba que cada distrito del INEI de
  * una provincia tenga su forma y su UBIGEO: si falta uno, esa provincia no lleva formas y sus
  * tiendas arman sus zonas por distancia (anillos de km).
  *
- *   node src/geo/armar-peru.ts <carpeta de bajar-peru> <inei-2025.json> [otra-lista.csv]
+ *   node src/geo/build-peru.ts <carpeta de bajar-peru> <inei-2025.json> [otra-lista.csv]
  *
  * `inei-2025.json` es la capa «Distritos_INEI_2025» (1891 distritos, con su UBIGEO del INEI), que
  * publica el PNUD en geosmarthosting.undp.org, pedida sin formas:
@@ -37,7 +37,7 @@ interface Element {
   center?: { lat: number; lon: number }
 }
 
-/** Lo que se dibuja del fondo alrededor de la capital de cada provincia (como en `bajar-peru.ts`). */
+/** Lo que se dibuja del fondo alrededor de la capital de cada provincia (como en `download-peru.ts`). */
 const CITY_RADIUS_KM = 35
 
 const OUT = join(dirname(fileURLToPath(import.meta.url)), "../../geo/peru")
@@ -245,7 +245,7 @@ interface Feature {
 function main() {
   const [osmDir, ineiFile, secondFile] = process.argv.slice(2)
   if (!osmDir || !ineiFile)
-    throw new Error("Uso: node src/geo/armar-peru.ts <carpeta> <inei-2025.json> [otra-lista.csv]")
+    throw new Error("Uso: node src/geo/build-peru.ts <carpeta> <inei-2025.json> [otra-lista.csv]")
   const inei = readInei(ineiFile)
   const report: string[] = []
   report.push(
@@ -265,7 +265,7 @@ function main() {
 
   // Los nombres de los departamentos y las provincias, y los distritos sin UBIGEO.
   const levels = (
-    JSON.parse(readFileSync(join(osmDir, "niveles.json"), "utf8")) as { elements: Element[] }
+    JSON.parse(readFileSync(join(osmDir, "levels.json"), "utf8")) as { elements: Element[] }
   ).elements
   const nameOf = new Map<string, string>()
   const noCode: string[] = []
@@ -286,7 +286,7 @@ function main() {
   const noShape: string[] = []
   const notInei: string[] = []
   for (const file of readdirSync(osmDir)
-    .filter((f) => /^distritos-\d\d(\d\d)?\.json$/.test(f))
+    .filter((f) => /^districts-\d\d(\d\d)?\.json$/.test(f))
     .sort()) {
     const { elements } = JSON.parse(readFileSync(join(osmDir, file), "utf8")) as {
       elements: Element[]
@@ -428,7 +428,7 @@ function main() {
 
   // El fondo propio de cada ciudad: la costa, los ríos y las avenidas principales.
   for (const file of readdirSync(osmDir)
-    .filter((f) => /^fondo-\d{4}\.json$/.test(f))
+    .filter((f) => /^background-\d{4}\.json$/.test(f))
     .sort()) {
     const code = file.slice(6, 10)
     const { elements } = JSON.parse(readFileSync(join(osmDir, file), "utf8")) as {
@@ -465,7 +465,7 @@ function main() {
           })
       }
       writeFileSync(
-        join(OUT, `${province.code}-fondo.json`),
+        join(OUT, `${province.code}-background.json`),
         JSON.stringify({ type: "FeatureCollection", attribution, version, features: lines }),
       )
     }

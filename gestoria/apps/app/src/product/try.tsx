@@ -43,7 +43,7 @@ import { goTo, SofiDot } from "./parts"
  * verdad (`apps/api/src/sofi/`), con sus herramientas, el precio de `pricing.ts`, la única oferta
  * con plazo y la revisión antes de salir. No mueve stock, no cobra (el pago se simula y lo dice),
  * no se entrega, no avisa y no cuenta en Pedidos, Reportes ni Argos: no es una venta. Nunca es un
- * panel aparte de preguntas: la ficha la abre al lado y Configuración › Sofi la muestra con un
+ * panel aparte de preguntas: la ficha la abre al lado y Tus agentes › Sofi la muestra con un
  * selector de producto (`ClientTestPiece`), las dos con esta misma pieza.
  */
 
@@ -96,7 +96,7 @@ function suggestions(
 ) {
   const said = (view?.messages ?? []).filter((m) => m.author === "sofi")
   const last = said.at(-1)?.text.toLowerCase() ?? ""
-  if (cart?.state === "por_pagar") return []
+  if (cart?.state === "to_pay") return []
   if (cart?.paid) return last.includes("¿te sumo") ? ["Sí, súmalo", "No, gracias"] : []
   const color = page.product.colors.at(-1)?.value
   const size = page.product.sizes[Math.min(3, page.product.sizes.length - 1)]
@@ -210,11 +210,11 @@ function useClientTest({
 
   // En la vitrina se elige lo que tiene precio: lo que «se acuerda» se ve con Sofi en el chat.
   const delivery =
-    page?.store.deliveries.find((d) => d.id === deliveryId && d.cost !== "se_acuerda") ??
-    page?.store.deliveries.find((d) => d.cost !== "se_acuerda") ??
+    page?.store.deliveries.find((d) => d.id === deliveryId && d.cost !== "negotiated") ??
+    page?.store.deliveries.find((d) => d.cost !== "negotiated") ??
     null
   const order = cart.data ?? null
-  const openOrder = order?.state === "por_pagar" ? order : null
+  const openOrder = order?.state === "to_pay" ? order : null
   // Lo que cuesta lo elegido en la vitrina lo dice el servidor, con la misma cuenta de «Pagar
   // ahora» (precio por cantidad, promociones, revendedora, envío gratis de su zona).
   const quote = useQuery({
@@ -333,7 +333,7 @@ function useClientTest({
   const count = openOrder
     ? openOrder.lines.reduce((n, l) => n + l.quantity, 0)
     : lines.reduce((n, l) => n + l.quantity, 0)
-  const handedOff = view.data?.handler === "persona"
+  const handedOff = view.data?.handler === "person"
   const blocked = !overview.data
     ? null
     : !overview.data.modelReady
@@ -459,7 +459,7 @@ function useClientTest({
               ))}
             </ul>
           ) : null}
-          {/* «Por qué» (Configuración › Sofi, #744): solo lo anotado en su última respuesta. */}
+          {/* «Por qué» (Tus agentes › Sofi, #744): solo lo anotado en su última respuesta. */}
           {why.length || basis?.tools.length ? (
             <div className="rounded-lg border border-dashed bg-card/60 px-2.5 py-1.5 text-xs text-muted-foreground">
               {why.length ? (
@@ -675,7 +675,7 @@ export function TryPanel({ onClose }: { onClose: () => void }) {
 }
 
 /**
- * «Probar a Sofi» de Configuración › Sofi: la misma pieza, en la página, con el producto que se
+ * «Probar a Sofi» de Tus agentes › Sofi: la misma pieza, en la página, con el producto que se
  * elige. Lo que usó Sofi lleva a la ficha de ese producto.
  */
 export function ClientTestPiece({

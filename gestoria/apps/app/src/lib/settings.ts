@@ -28,10 +28,10 @@ export type ConfigSectionId =
 export interface ConfigSection {
   id: ConfigSectionId
   label: string
-  /** Dentro de la tienda: `/settings…`. */
+  /** Dentro de la tienda; Sofi se abre desde «Tus agentes». */
   path: string
   needs: string
-  /** Soporte lo mira (lo lee con `tienda.ver` o `equipo.ver`). */
+  /** Soporte lo mira (lo lee con `store.view` o `team.view`). */
   support: boolean
 }
 
@@ -54,58 +54,58 @@ const SECTIONS: Record<ConfigSectionId, ConfigSection> = {
     id: "falta",
     label: "Lo que falta",
     path: CONFIG_HOME_PATH,
-    needs: "configuracion",
+    needs: "settings",
     support: true,
   },
   datos: {
     id: "datos",
     label: "Datos de la tienda",
     path: `${CONFIG_PATH}/details`,
-    needs: "configuracion",
+    needs: "settings",
     support: true,
   },
   marca: {
     id: "marca",
     label: "Tu marca",
     path: `${CONFIG_PATH}/brand`,
-    needs: "configuracion",
+    needs: "settings",
     support: true,
   },
-  // «Probar a Sofi» sirve al ajustarla: es de quien cambia la configuración.
+  // Fuera de los grupos de Configuración; conserva su acceso para el resumen y el buscador.
   sofi: {
     id: "sofi",
     label: "Sofi",
-    path: `${CONFIG_PATH}/sofi`,
-    needs: "configuracion",
+    path: "/sofi",
+    needs: "settings",
     support: false,
   },
   pagos: {
     id: "pagos",
     label: "Cobros",
     path: `${CONFIG_PATH}/payment-methods`,
-    needs: "configuracion",
+    needs: "settings",
     support: true,
   },
   entregas: {
     id: "entregas",
     label: "Entregas",
     path: `${CONFIG_PATH}/delivery`,
-    needs: "configuracion",
+    needs: "settings",
     support: true,
   },
-  // Las conexiones con otros servicios (tablero 5): por ahora, el WhatsApp de la tienda.
+  // Las cuentas que conecta la tienda, agrupadas en chats y cobros con link.
   integraciones: {
     id: "integraciones",
     label: "Integraciones",
     path: `${CONFIG_PATH}/integrations`,
-    needs: "configuracion",
+    needs: "settings",
     support: false,
   },
   equipo: {
     id: "equipo",
     label: "Equipo y repartidores",
     path: `${CONFIG_PATH}/team`,
-    needs: "equipo.gestionar",
+    needs: "team.manage",
     support: true,
   },
   // Lo de cada persona (tablero 15): todo el equipo elige qué le llega al celular.
@@ -113,7 +113,7 @@ const SECTIONS: Record<ConfigSectionId, ConfigSection> = {
     id: "avisos",
     label: "Avisos al celular",
     path: `${CONFIG_PATH}/notifications`,
-    needs: "avisos.recibir",
+    needs: "notices.receive",
     support: false,
   },
   plan: {
@@ -138,7 +138,7 @@ export const INTEGRATIONS_READY = true
 export const CONFIG_GROUPS: readonly ConfigGroup[] = [
   { label: "Resumen", items: [SECTIONS.falta] },
   { label: "Tu tienda", items: [SECTIONS.datos, SECTIONS.marca] },
-  { label: "Vender", items: [SECTIONS.sofi, SECTIONS.pagos, SECTIONS.entregas] },
+  { label: "Vender", items: [SECTIONS.pagos, SECTIONS.entregas] },
   { label: "Conexiones", items: INTEGRATIONS_READY ? [SECTIONS.integraciones] : [] },
   { label: "Tu equipo", items: [SECTIONS.equipo] },
   { label: "Para ti", items: [SECTIONS.avisos] },
@@ -198,11 +198,17 @@ export function notYoursText(
 
 /** A quien no configura la tienda (Ventas), por qué solo ve lo suyo. Repite la misma matriz. */
 export const ONLY_YOURS_TEXT =
-  "Aquí ves lo que cambias tú. Los datos de la tienda, Sofi, los cobros, las entregas y el equipo los cambian el Dueño y el Administrador."
+  "Aquí ves lo que cambias tú. Los datos de la tienda, los cobros, las entregas y el equipo los cambian el Dueño y el Administrador."
 
 /** El apartado de una ruta de la tienda (`/settings/brand`), o null si no es uno. */
 export function configSectionOf(path: string): ConfigSection | null {
-  return CONFIG_GROUPS.flatMap((group) => group.items).find((item) => item.path === path) ?? null
+  const sectionPath =
+    path === "/settings/integrations/mercado-pago" || path === "/settings/integrations/whatsapp"
+      ? SECTIONS.integraciones.path
+      : path
+  return (
+    CONFIG_GROUPS.flatMap((group) => group.items).find((item) => item.path === sectionPath) ?? null
+  )
 }
 
 export function sectionById(id: ConfigSectionId): ConfigSection {
@@ -245,7 +251,7 @@ export interface ConfigOverview {
   /** La pasarela del link de pago: con qué, en qué modo y si sirve (sin cuenta ni llaves). */
   paymentLink: {
     provider: "mercadopago"
-    mode: "prueba" | "real"
+    mode: "test" | "live"
     state: "conectada" | "vencida" | "sin_permiso"
   } | null
   deliveries: {
@@ -342,10 +348,10 @@ export function toDoItems(
     return state === "hecho" ? "hecho" : state === "saltado" ? "saltado" : "falta"
   }
   const selling: ToDoItem[] = []
-  const country = stateOf("datos") === "hecho"
+  const country = stateOf("details") === "hecho"
   selling.push({
     id: "datos",
-    state: stateOf("datos"),
+    state: stateOf("details"),
     title: "El país y la hora de tu tienda",
     detail: country
       ? "Con su hora se cuentan «hoy», los reportes y las promociones."
@@ -353,10 +359,10 @@ export function toDoItems(
     action: { label: country ? "Ver" : "Completar", path: SECTIONS.datos.path },
   })
   const { products, withStock } = overview.catalog
-  const stocked = stateOf("catalogo") === "hecho"
+  const stocked = stateOf("catalog") === "hecho"
   selling.push({
     id: "catalogo",
-    state: stateOf("catalogo"),
+    state: stateOf("catalog"),
     title: "Tu catálogo con precios y stock",
     detail: stocked
       ? plural(withStock, "producto con stock", "productos con stock")
@@ -366,19 +372,19 @@ export function toDoItems(
     action: { label: stocked ? "Ver" : "Ir al catálogo", path: "/catalog" },
   })
   const names = overview.payments.map((p) => p.name)
-  const paid = stateOf("pagos") === "hecho"
+  const paid = stateOf("payments") === "hecho"
   selling.push({
     id: "pagos",
-    state: stateOf("pagos"),
+    state: stateOf("payments"),
     title: "Cómo te pagan",
     detail: paid && names.length > 0 ? listText(names) : "Yape, Plin, transferencia o al recibir.",
     action: { label: paid ? "Ver" : "Agregar un medio", path: SECTIONS.pagos.path },
   })
   const deliveries = overview.deliveries.map((d) => d.name)
-  const delivers = stateOf("entregas") === "hecho"
+  const delivers = stateOf("deliveries") === "hecho"
   selling.push({
     id: "entregas",
-    state: stateOf("entregas"),
+    state: stateOf("deliveries"),
     title: "Cómo entregas",
     detail:
       delivers && deliveries.length > 0
@@ -419,11 +425,9 @@ export function toDoItems(
             : "Falta el color de tu marca.",
     action: { label: logo && brandColor ? "Ver" : "Completar", path: SECTIONS.marca.path },
   })
-  const byCapture = overview.payments
-    .filter((p) => p.collection === "comprobante")
-    .map((p) => p.name)
+  const byCapture = overview.payments.filter((p) => p.collection === "proof").map((p) => p.name)
   const gateway = overview.paymentLink
-  const charging = gateway?.state === "conectada" && gateway.mode === "real"
+  const charging = gateway?.state === "conectada" && gateway.mode === "live"
   // No frena la venta: aunque esté a medias (en prueba o sin permiso) va en «Para vender más».
   more.push({
     id: "link",
@@ -435,12 +439,12 @@ export function toDoItems(
         : "El pago se confirma solo, sin revisar capturas."
       : gateway.state !== "conectada"
         ? `${PROVIDER_NAMES[gateway.provider]} ya no deja cobrar: vuelve a conectarlo.`
-        : gateway.mode === "prueba"
+        : gateway.mode === "test"
           ? `${PROVIDER_NAMES[gateway.provider]} en modo prueba: prueba con S/ 1 y pasa a cobrar de verdad.`
           : `Con ${PROVIDER_NAMES[gateway.provider]}: el pago se confirma solo.`,
     action: {
       label: charging ? "Ver" : gateway ? "Terminar" : "Conectar pasarela",
-      path: SECTIONS.pagos.path,
+      path: "/settings/integrations/mercado-pago",
     },
   })
   return { selling, more }
@@ -529,8 +533,8 @@ export function configLines(
   }
   const byCollection = (collection: PaymentCollection) =>
     overview.payments.filter((p) => p.collection === collection).map((p) => p.name)
-  const capture = byCollection("comprobante")
-  const onDelivery = byCollection("al_recibir")
+  const capture = byCollection("proof")
+  const onDelivery = byCollection("on_delivery")
   const paymentParts = [
     namesWith(capture, "con captura"),
     namesWith(onDelivery, "al recibir"),
@@ -544,8 +548,8 @@ export function configLines(
         : !overview.paymentLink
           ? "Sin pasarela"
           : overview.paymentLink.state !== "conectada"
-            ? `${PROVIDER_NAMES[overview.paymentLink.provider]}: sin permiso`
-            : overview.paymentLink.mode === "prueba"
+            ? `${PROVIDER_NAMES[overview.paymentLink.provider]}: Se cayó`
+            : overview.paymentLink.mode === "test"
               ? `${PROVIDER_NAMES[overview.paymentLink.provider]} en prueba`
               : `Con ${PROVIDER_NAMES[overview.paymentLink.provider]}`,
     // Sin pasarela se vende igual (con captura o al recibir): el punto, sin forma de cobrar o con
@@ -553,7 +557,7 @@ export function configLines(
     pending:
       overview.payments.length === 0 ||
       (overview.paymentLink !== null &&
-        (overview.paymentLink.state !== "conectada" || overview.paymentLink.mode !== "real")),
+        (overview.paymentLink.state !== "conectada" || overview.paymentLink.mode !== "live")),
   }
   const zones = overview.deliveries.reduce((sum, d) => sum + d.zones, 0)
   const districts = overview.deliveries.reduce((sum, d) => sum + (d.districts ?? 0), 0)
@@ -611,16 +615,20 @@ export function configLines(
     const number = overview.whatsapp.displayNumber
     lines.integraciones = {
       id: "integraciones",
-      summary: number ? `WhatsApp ${number}` : "WhatsApp sin conectar",
-      status: number ? "Conectado" : "Sin conectar",
+      summary: [
+        number ? `WhatsApp ${number}: Conectado` : "WhatsApp: Sin conectar",
+        overview.paymentLink
+          ? `Mercado Pago: ${overview.paymentLink.state !== "conectada" ? "Se cayó" : overview.paymentLink.mode === "test" ? "Modo prueba" : "Conectado"}`
+          : "Mercado Pago: Sin conectar",
+      ].join(" · "),
+      status: "Chats y cobros con link",
       // Sin WhatsApp se vende igual (por «Probar a Sofi» y lo que anota el equipo): sin punto.
       pending: false,
     }
   }
   if (overview.plan) {
     const { plan } = overview
-    const late =
-      plan.status === "gracia" || plan.status === "restringida" || plan.status === "pausada"
+    const late = plan.status === "grace" || plan.status === "restricted" || plan.status === "paused"
     lines.plan = {
       id: "plan",
       summary: [
@@ -658,6 +666,7 @@ export interface SearchEntry {
   /** Lo que se ve en el resultado. */
   text: string
   section: ConfigSectionId
+  path?: string
   /** Las palabras con que se encuentra, además de las de `text`. */
   terms: readonly string[]
 }
@@ -667,6 +676,7 @@ export const SEARCH_INDEX: readonly SearchEntry[] = [
   {
     text: "WhatsApp de la tienda",
     section: "integraciones",
+    path: "/settings/integrations/whatsapp",
     terms: ["whatsapp", "número", "numero", "meta", "chat", "conectar"],
   },
   { text: "Nombre de la tienda", section: "datos", terms: ["nombre", "tienda"] },
@@ -724,13 +734,15 @@ export const SEARCH_INDEX: readonly SearchEntry[] = [
   },
   {
     text: "Cobrar por link de pago",
-    section: "pagos",
+    section: "integraciones",
+    path: "/settings/integrations/mercado-pago",
     terms: ["link", "pasarela", "mercado pago", "tarjeta", "yape", "enlace"],
   },
   {
     text: "Probar Mercado Pago con S/ 1",
-    section: "pagos",
-    terms: ["prueba", "probar", "modo prueba", "cobrar de verdad", "comisión"],
+    section: "integraciones",
+    path: "/settings/integrations/mercado-pago",
+    terms: ["prueba", "probar", "modo prueba", "cobrar de verdad", "claves", "reconectar"],
   },
   {
     text: "Quién confirma un pago con captura",
@@ -916,5 +928,8 @@ export function searchConfig(
       return true
     })
     .slice(0, limit)
-    .map(({ entry }) => ({ text: entry.text, section: SECTIONS[entry.section] }))
+    .map(({ entry }) => ({
+      text: entry.text,
+      section: { ...SECTIONS[entry.section], ...(entry.path ? { path: entry.path } : {}) },
+    }))
 }

@@ -69,7 +69,7 @@ export const zoneInput = z
       .array(z.string().refine(isDistrictCode, "Ese distrito no está en la lista oficial"))
       .max(60)
       .optional(),
-    lead: z.enum(ZONE_LEADS).default("manana"),
+    lead: z.enum(ZONE_LEADS).default("tomorrow"),
     cutoff: minute.nullable().default(null),
     weekdays: z.array(weekday).max(7).default([]),
     slots: z.array(slot).max(MAX_DELIVERY_SLOTS).default([]),
@@ -84,15 +84,15 @@ export const zoneInput = z
       .default(null),
   })
   .superRefine((zone, ctx) => {
-    if (zone.lead === "hoy" && zone.cutoff === null)
+    if (zone.lead === "today" && zone.cutoff === null)
       ctx.addIssue({ code: "custom", path: ["cutoff"], message: "Elige hasta qué hora es hoy" })
-    if (zone.lead === "dias" && zone.weekdays.length === 0)
+    if (zone.lead === "days" && zone.weekdays.length === 0)
       ctx.addIssue({ code: "custom", path: ["weekdays"], message: "Elige qué días vas" })
   })
   .transform((zone) => ({
     ...zone,
-    cutoff: zone.lead === "hoy" ? zone.cutoff : null,
-    weekdays: zone.lead === "dias" ? [...new Set(zone.weekdays)].sort() : [],
+    cutoff: zone.lead === "today" ? zone.cutoff : null,
+    weekdays: zone.lead === "days" ? [...new Set(zone.weekdays)].sort() : [],
     slots: sortSlots(zone.slots),
   }))
 
@@ -209,7 +209,7 @@ export function plainZone(
     name,
     priceCents,
     districts,
-    lead: "manana",
+    lead: "tomorrow",
     cutoff: null,
     weekdays: [],
     slots: [],
@@ -255,13 +255,13 @@ export function ringZoneOf(zones: DeliveryZone[], km: number): DeliveryZone | nu
  * tienda lo cobra antes.
  */
 export function deliveryPriceOf(method: Method, choice: DeliveryChoice): DeliveryPrice {
-  const freight = method.freight === "antes" ? (method.freightCents ?? 0) : 0
+  const freight = method.freight === "upfront" ? (method.freightCents ?? 0) : 0
   switch (method.cost) {
-    case "gratis":
+    case "free":
       return { ok: true, listCents: freight, zone: null }
-    case "fijo":
+    case "fixed":
       return { ok: true, listCents: (method.priceCents ?? 0) + freight, zone: null }
-    case "por_zona": {
+    case "by_zone": {
       const byKm = method.zones.some((z) => z.maxKm != null)
       if (byKm && choice.point && choice.origin) {
         const km = kmBetween(choice.origin, choice.point)
@@ -297,13 +297,13 @@ export function deliveryPriceOf(method: Method, choice: DeliveryChoice): Deliver
 
 /** Si se puede pagar al recibir: por zona, lo de su zona; si no, lo de la forma de entrega. */
 export function payOnDeliveryOf(method: Method, zone: DeliveryZone | null): boolean {
-  if (method.cost === "por_zona" && zone) return zone.payOnDelivery ?? method.acceptsPayOnDelivery
+  if (method.cost === "by_zone" && zone) return zone.payOnDelivery ?? method.acceptsPayOnDelivery
   return method.acceptsPayOnDelivery
 }
 
 /** Desde qué compra es gratis: por zona, solo en las zonas que lo tienen. */
 export function freeFromOf(method: Method, zone: DeliveryZone | null): number | null {
-  if (method.cost === "por_zona" && zone && zone.freeShipping === false) return null
+  if (method.cost === "by_zone" && zone && zone.freeShipping === false) return null
   return method.freeFromCents
 }
 
@@ -349,8 +349,8 @@ export function weekdaysWords(days: number[]): string {
 
 /** Cuándo llega lo de una zona, como regla: «hoy si pide antes de la 1 p. m.». */
 export function leadWords(zone: Pick<DeliveryZone, "lead" | "cutoff" | "weekdays">): string {
-  if (zone.lead === "hoy") return `hoy si pide antes de la ${clockWords(zone.cutoff ?? 0)}`
-  if (zone.lead === "dias") return `los ${weekdaysWords(zone.weekdays)}`
+  if (zone.lead === "today") return `hoy si pide antes de la ${clockWords(zone.cutoff ?? 0)}`
+  if (zone.lead === "days") return `los ${weekdaysWords(zone.weekdays)}`
   return "al día siguiente"
 }
 
@@ -364,8 +364,8 @@ export function arrivalDay(
   now: Date,
 ): string {
   const today = dayIn(timeZone, now)
-  if (zone.lead === "hoy" && minutesIn(timeZone, now) < (zone.cutoff ?? 0)) return today
-  if (zone.lead === "dias" && zone.weekdays.length > 0)
+  if (zone.lead === "today" && minutesIn(timeZone, now) < (zone.cutoff ?? 0)) return today
+  if (zone.lead === "days" && zone.weekdays.length > 0)
     for (let i = 1; i <= 7; i++) {
       const day = addDays(today, i)
       if (zone.weekdays.includes(weekdayOf(day) + 1)) return day
@@ -398,7 +398,7 @@ export const PROPOSED_ZONES: readonly (Omit<DeliveryZone, "districts"> & { maxKm
     name: "Cerca",
     maxKm: 6,
     priceCents: 800,
-    lead: "hoy",
+    lead: "today",
     cutoff: 13 * 60,
     weekdays: [],
     slots: [MORNING, AFTERNOON],
@@ -409,7 +409,7 @@ export const PROPOSED_ZONES: readonly (Omit<DeliveryZone, "districts"> & { maxKm
     name: "Media",
     maxKm: 11,
     priceCents: 1200,
-    lead: "manana",
+    lead: "tomorrow",
     cutoff: null,
     weekdays: [],
     slots: [AFTERNOON],
@@ -420,7 +420,7 @@ export const PROPOSED_ZONES: readonly (Omit<DeliveryZone, "districts"> & { maxKm
     name: "Lejos",
     maxKm: 20,
     priceCents: 1500,
-    lead: "manana",
+    lead: "tomorrow",
     cutoff: null,
     weekdays: [],
     slots: [AFTERNOON],
@@ -431,7 +431,7 @@ export const PROPOSED_ZONES: readonly (Omit<DeliveryZone, "districts"> & { maxKm
     name: "Muy lejos",
     maxKm: CITY_KM,
     priceCents: 2000,
-    lead: "dias",
+    lead: "days",
     cutoff: null,
     weekdays: [2, 5],
     slots: [],
@@ -536,7 +536,7 @@ export function storeCityOf(shop: ShopPoint): CityArea | null {
 
 /** Lo que lleva la pantalla de Entregas: las formas, las franjas, las reglas, el punto y su ciudad. */
 export async function deliverySetup(appDb: Db, person: Person, storeId: string) {
-  return inStore(appDb, person, storeId, "tienda.ver", async (tx) => {
+  return inStore(appDb, person, storeId, "store.view", async (tx) => {
     const [shop] = await tx
       .select({
         currency: store.currency,
@@ -573,7 +573,7 @@ export async function deliverySetup(appDb: Db, person: Person, storeId: string) 
         : null,
       /** Los distritos de su ciudad, con la distancia de la tienda a la plaza de cada uno. */
       districts: where && area ? districtDistances(where.point, area) : [],
-      failedTrip: shop?.failedTrip ?? "primera_tienda",
+      failedTrip: shop?.failedTrip ?? "first_store",
       timeZone,
       currency: shop?.currency ?? "PEN",
       geo: { version: geoVersion(), attribution: geoAttribution() },
@@ -594,7 +594,7 @@ export async function setDeliveryRules(
   storeId: string,
   input: z.infer<typeof deliveryRulesInput>,
 ) {
-  return inStore(appDb, person, storeId, "configuracion", async (tx) => {
+  return inStore(appDb, person, storeId, "settings", async (tx) => {
     const set: { failedTrip?: FailedTrip } = {}
     if (input.failedTrip) set.failedTrip = input.failedTrip
     if (Object.keys(set).length === 0) return { ok: true }
@@ -602,7 +602,7 @@ export async function setDeliveryRules(
     await tx.insert(storeEvent).values({
       storeId,
       actorUserId: person.userId,
-      action: "configuracion.entrega",
+      action: "settings.delivery",
       subject: "Reglas de entrega",
       detail: set,
     })
@@ -624,7 +624,7 @@ export async function setShipFrom(
   storeId: string,
   input: z.infer<typeof shipFromInput>,
 ) {
-  return inStore(appDb, person, storeId, "configuracion", async (tx) => {
+  return inStore(appDb, person, storeId, "settings", async (tx) => {
     const home = districtAt(input.point)?.properties.u ?? null
     const [lng, lat] = rounded(input.point)
     await tx
@@ -634,9 +634,9 @@ export async function setShipFrom(
     await tx.insert(storeEvent).values({
       storeId,
       actorUserId: person.userId,
-      action: "configuracion.entrega",
+      action: "settings.delivery",
       subject: "Desde dónde despachas",
-      detail: { punto: [lng, lat], distrito: home },
+      detail: { point: [lng, lat], district: home },
     })
     return { home: home ? { code: home, name: districtNameOf(home) } : null }
   })
@@ -651,7 +651,7 @@ export async function deliveryProposal(
   storeId: string,
   input: z.infer<typeof proposalInput>,
 ) {
-  return inStore(appDb, person, storeId, "tienda.ver", async (tx) => {
+  return inStore(appDb, person, storeId, "store.view", async (tx) => {
     const { shop, fleet } = await fleetAndShopIn(tx, storeId)
     const proposal = proposeZones(input.point, shop?.currency ?? "PEN")
     const fitted = fitToStore(proposal.zones, fleet, shop?.slots ?? [])
@@ -678,7 +678,7 @@ async function fleetAndShopIn(tx: Db, storeId: string) {
       ),
     )
     .orderBy(asc(storeDeliveryMethod.createdAt))
-  return { shop, fleet: fleets.find((m) => m.cost === "por_zona") ?? fleets[0] ?? null }
+  return { shop, fleet: fleets.find((m) => m.cost === "by_zone") ?? fleets[0] ?? null }
 }
 
 /**
@@ -692,7 +692,7 @@ export function fitToStore(
   fleet: typeof storeDeliveryMethod.$inferSelect | null,
   slots: DeliverySlot[],
 ): { zones: ProposedZone[]; addsSlots: DeliverySlot[] } {
-  const before = fleet?.cost === "por_zona" ? fleet.zones : []
+  const before = fleet?.cost === "by_zone" ? fleet.zones : []
   const pays = before.length === 0 || before.some((z) => z.payOnDelivery)
   const free =
     before.length === 0 || fleet?.freeFromCents == null || before.every((z) => z.freeShipping)
@@ -732,7 +732,7 @@ export async function confirmProposal(
   storeId: string,
   input: z.infer<typeof confirmProposalInput>,
 ) {
-  return inStore(appDb, person, storeId, "configuracion", async (tx) => {
+  return inStore(appDb, person, storeId, "settings", async (tx) => {
     const { shop, fleet } = await fleetAndShopIn(tx, storeId)
     const proposal = proposeZones(input.point, shop?.currency ?? "PEN")
     const fitted = fitToStore(proposal.zones, fleet, shop?.slots ?? [])
@@ -756,7 +756,7 @@ export async function confirmProposal(
     const checked = await checkZonesIn(tx, storeId, fleet?.id ?? null, zones)
     // Encendido o apagado, como estaba: confirmar las zonas no enciende un reparto apagado.
     const values = {
-      cost: "por_zona" as const,
+      cost: "by_zone" as const,
       priceCents: null,
       zones: checked,
       eta: "",
@@ -777,12 +777,12 @@ export async function confirmProposal(
     await tx.insert(storeEvent).values({
       storeId,
       actorUserId: person.userId,
-      action: "configuracion.entrega",
+      action: "settings.delivery",
       subject: row!.name,
       detail: {
-        propuesta: proposal.rings ? "anillos" : "distritos",
-        desde: proposal.home?.code ?? null,
-        precios: input.prices,
+        proposal: proposal.rings ? "rings" : "districts",
+        from: proposal.home?.code ?? null,
+        prices: input.prices,
       },
     })
     return row!
@@ -793,8 +793,8 @@ export async function confirmProposal(
 
 /** Lo que dice Sofi de quién paga si la clienta no está, antes de que pague. */
 export const FAILED_TRIP_WORDS: Record<FailedTrip, string> = {
-  primera_tienda:
+  first_store:
     "Si no hay nadie para recibir, la primera vez la tienda asume el viaje; el siguiente viaje lo paga la clienta.",
-  clienta: "Si no hay nadie para recibir, cada viaje que se repite lo paga la clienta.",
-  tienda: "Si no hay nadie para recibir, la tienda asume el viaje que se repite.",
+  customer: "Si no hay nadie para recibir, cada viaje que se repite lo paga la clienta.",
+  store: "Si no hay nadie para recibir, la tienda asume el viaje que se repite.",
 }

@@ -83,7 +83,7 @@ describe("la propuesta por cercanía", () => {
     expect(proposal.outside.map((d) => d.code)).toContain("150102")
     // La última zona va en días fijos, sin pago al recibir ni envío gratis.
     expect(proposal.zones[3]).toMatchObject({
-      lead: "dias",
+      lead: "days",
       weekdays: [2, 5],
       payOnDelivery: false,
       freeShipping: false,
@@ -108,7 +108,7 @@ describe("la propuesta, sobre lo que la tienda ya decidió", () => {
   const zones = proposeZones(GAMARRA, "PEN").zones
   const fleet = (over: Partial<Parameters<typeof fitToStore>[1] & object>) =>
     ({
-      cost: "por_zona",
+      cost: "by_zone",
       freeFromCents: 15000,
       zones: [
         { ...plainZone("Centro", 1000, ["150116"]), payOnDelivery: false, freeShipping: false },
@@ -166,7 +166,7 @@ describe("el precio y el día de un envío", () => {
     name: "Reparto",
     type: "DeliveryModeOwnFleet" as const,
     details: "",
-    cost: "por_zona" as const,
+    cost: "by_zone" as const,
     priceCents: null,
     zones: [plainZone("Centro", 1000, ["150116"]), plainZone("Sin distritos", 1500)],
     eta: "",
@@ -230,10 +230,10 @@ describe("el precio y el día de un envío", () => {
     const agency = {
       ...method,
       type: "ParcelService" as const,
-      cost: "fijo" as const,
+      cost: "fixed" as const,
       priceCents: 800,
       zones: [],
-      freight: "antes" as const,
+      freight: "upfront" as const,
       freightCents: 2000,
     }
     expect(deliveryPriceOf(agency, { zone: null, listCents: null })).toMatchObject({
@@ -241,18 +241,18 @@ describe("el precio y el día de un envío", () => {
     })
     expect(
       deliveryPriceOf(
-        { ...agency, freight: "al_recoger", freightCents: null },
+        { ...agency, freight: "on_pickup", freightCents: null },
         { zone: null, listCents: null },
       ),
     ).toMatchObject({ listCents: 800 })
   })
 
   it("hoy antes de la hora de corte, en la hora de la tienda; si no, mañana; en días fijos, el próximo", () => {
-    const zone = { lead: "hoy" as const, cutoff: 13 * 60, weekdays: [] }
+    const zone = { lead: "today" as const, cutoff: 13 * 60, weekdays: [] }
     // 17:00 UTC son las 12:00 en Lima; 19:00 UTC, las 14:00. Miércoles 25 de noviembre de 2026.
     expect(arrivalDay(zone, "America/Lima", new Date("2026-11-25T17:00:00Z"))).toBe("2026-11-25")
     expect(arrivalDay(zone, "America/Lima", new Date("2026-11-25T19:00:00Z"))).toBe("2026-11-26")
-    const fixed = { lead: "dias" as const, cutoff: null, weekdays: [2, 5] }
+    const fixed = { lead: "days" as const, cutoff: null, weekdays: [2, 5] }
     expect(arrivalDay(fixed, "America/Lima", new Date("2026-11-25T17:00:00Z"))).toBe("2026-11-27")
     expect(slotWords({ start: 14 * 60, end: 18 * 60 })).toBe("entre 2 y 6 p. m.")
     expect(slotWords({ start: 10 * 60, end: 13 * 60 })).toBe("entre 10 a. m. y 1 p. m.")

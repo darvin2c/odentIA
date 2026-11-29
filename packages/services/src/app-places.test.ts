@@ -22,7 +22,7 @@ const team = (
   at: string,
   members: Array<{ userId: string; role: (typeof TEAM_ROLES)[number] }>,
   name = "Calzados Rosa",
-): AppEvent => ({ type: "equipo.cambiado", timestamp: at, data: { account, name, members } })
+): AppEvent => ({ type: "team.changed", timestamp: at, data: { account, name, members } })
 
 async function person(id: string): Promise<void> {
   await ownerDb.insert(user).values({ id, name: id, email: `${id}@tiendas.test` })
@@ -86,7 +86,7 @@ describe("los lugares de las otras apps", () => {
       .select()
       .from(appContractMessage)
       .where(and(eq(appContractMessage.app, "gestoria"), eq(appContractMessage.id, "equipo-0")))
-    expect(message).toMatchObject({ type: "equipo.cambiado", accountId: null })
+    expect(message).toMatchObject({ type: "team.changed", accountId: null })
 
     // Ya no queda nadie.
     await receiveAppEvent(

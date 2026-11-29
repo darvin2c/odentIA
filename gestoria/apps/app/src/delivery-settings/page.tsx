@@ -31,7 +31,7 @@ type Step = { kind: "point" } | { kind: "proposal"; point: LngLat; proposal: Pro
 
 export function DeliveriesPage() {
   const { store } = useStoreContext()
-  const canEdit = store.permissions.includes("configuracion")
+  const canEdit = store.permissions.includes("settings")
   const setup = useDeliverySetup(store.id)
   return (
     <>
@@ -53,7 +53,7 @@ export function DeliveriesPage() {
 
 function Deliveries({ setup, canEdit }: { setup: DeliverySetup; canEdit: boolean }) {
   const { fleet, pickup, agency, others } = partsOf(setup.deliveries)
-  const zoned = fleet?.cost === "por_zona" ? fleet : null
+  const zoned = fleet?.cost === "by_zone" ? fleet : null
   const mapped =
     zoned !== null && (byKm(zoned.zones) || zoned.zones.some((z) => z.districts.length > 0))
   const [step, setStep] = useState<Step>(null)
@@ -151,9 +151,9 @@ function Deliveries({ setup, canEdit }: { setup: DeliverySetup; canEdit: boolean
 function FlatFleet({ method }: { method: DeliveryMethod }) {
   const { store } = useStoreContext()
   const price =
-    method.cost === "fijo"
+    method.cost === "fixed"
       ? `cobra ${money(method.priceCents ?? 0, store.currency)} a cualquier distrito`
-      : method.cost === "gratis"
+      : method.cost === "free"
         ? "es gratis a cualquier distrito"
         : "se acuerda en el chat"
   return (

@@ -8,19 +8,19 @@ import { overIfConfirmed, unpaidBalance } from "./balance.js"
 describe("cuándo un pago es «Pago doble»", () => {
   it("Diana: S/ 37 después de S/ 80 de un pedido de S/ 117 no pasa del total", () => {
     const balance = { ...unpaidBalance(11700), confirmedCents: 8000, pendingCents: 3700 }
-    expect(overIfConfirmed(balance, 11700, { amountCents: 3700, status: "por_confirmar" })).toBe(0)
+    expect(overIfConfirmed(balance, 11700, { amountCents: 3700, status: "to_confirm" })).toBe(0)
   })
 
   it("el mismo total dos veces pasa del total por todo el pago", () => {
     const balance = { ...unpaidBalance(13900), confirmedCents: 13900, dueCents: 0 }
-    expect(overIfConfirmed(balance, 13900, { amountCents: 13900, status: "por_confirmar" })).toBe(
+    expect(overIfConfirmed(balance, 13900, { amountCents: 13900, status: "to_confirm" })).toBe(
       13900,
     )
   })
 
   it("solo cuenta lo que espera a una persona", () => {
     const balance = { ...unpaidBalance(13900), confirmedCents: 13900, dueCents: 0 }
-    expect(overIfConfirmed(balance, 13900, { amountCents: 13900, status: "confirmado" })).toBe(0)
+    expect(overIfConfirmed(balance, 13900, { amountCents: 13900, status: "confirmed" })).toBe(0)
   })
 
   it("sin pagos, se debe el total", () => {
@@ -41,6 +41,6 @@ describe("cuándo un pago es «Pago doble»", () => {
   it("lo devuelto ya no cuenta como pagado", () => {
     // Pagó S/ 139 dos veces y la tienda le devolvió S/ 139: otra captura sí pasaría del total.
     const balance = { ...unpaidBalance(13900), confirmedCents: 27800, refundedCents: 13900 }
-    expect(overIfConfirmed(balance, 13900, { amountCents: 100, status: "por_confirmar" })).toBe(100)
+    expect(overIfConfirmed(balance, 13900, { amountCents: 100, status: "to_confirm" })).toBe(100)
   })
 })

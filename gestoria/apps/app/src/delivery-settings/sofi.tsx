@@ -75,7 +75,7 @@ export function SofiSays({
   const byTopic = (topic: Topic) => samples.data?.samples.find((s) => s.topic === topic)?.question
   return (
     <section
-      id="asi-lo-dice-sofi"
+      id="sofi-says"
       tabIndex={-1}
       aria-labelledby={`${id}-t`}
       className="elevated flex flex-col gap-3 rounded-xl border bg-card p-4 outline-none focus-visible:ring-3 focus-visible:ring-ring/40 sm:p-5"

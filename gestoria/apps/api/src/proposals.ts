@@ -60,7 +60,7 @@ import { startOfDay, storeClockIn } from "./time.js"
  * IA mira y propone; una persona con `configuracion` usa, cambia o descarta cada propuesta, o
  * «Aplicar todos». Usar una pasa por la operación de siempre de la ficha (`updateProductIn`,
  * `saveGridIn`, `updatePhotoIn`) o de la carga (`applyItem`, `joinPhotosIn`), con su historial:
- * la IA nunca escribe en la ficha. Verlas es `catalogo.ver` (las de una carga, `configuracion`,
+ * la IA nunca escribe en la ficha. Verlas es `catalog.view` (las de una carga, `configuracion`,
  * como la carga).
  *
  * Mirar sale del saldo del plan, con un tope de fotos por día y tienda (`capPerDay`): al llegar,
@@ -106,7 +106,7 @@ export async function capIn(tx: Db, storeId: string, ai: PhotoAi, now = new Date
   const [row] = (await tx.execute<{ used: number }>(sql`
     select coalesce(sum(photos), 0)::int as used from ai_look
     where store_id = ${storeId} and requested_at >= ${startOfDay(timeZone, today).toISOString()}
-      and (state <> 'fallo' or output_tokens > 0)`)) as unknown as [{ used: number }]
+      and (state <> 'failed' or output_tokens > 0)`)) as unknown as [{ used: number }]
   const used = row.used
   const stop = await agentStopIn(tx, storeId)
   const reason: CapReason | null = !ai.model
@@ -132,7 +132,7 @@ export type CapState = Awaited<ReturnType<typeof capIn>>
 
 /** El estado del tope para la pantalla (quien ve el catálogo). */
 export async function aiCap(appDb: Db, person: Person, storeId: string, ai: PhotoAi) {
-  return inStore(appDb, person, storeId, "catalogo.ver", (tx) => capIn(tx, storeId, ai))
+  return inStore(appDb, person, storeId, "catalog.view", (tx) => capIn(tx, storeId, ai))
 }
 
 /** Toma el tope de la tienda (uno a la vez) y devuelve cuántas fotos puede mirar ahora. */
@@ -218,8 +218,8 @@ async function beginLookIn(
 async function supersedeIn(tx: Db, person: Person, where: ReturnType<typeof and>) {
   await tx
     .update(aiProposal)
-    .set({ state: "descartada", decidedBy: person.userId, decidedAt: sql`now()` })
-    .where(and(eq(aiProposal.state, "propuesta"), where))
+    .set({ state: "discarded", decidedBy: person.userId, decidedAt: sql`now()` })
+    .where(and(eq(aiProposal.state, "proposed"), where))
 }
 
 /** Guarda el resultado de mirar: las propuestas y lo que usó, o el motivo si falló. */
@@ -238,7 +238,7 @@ async function finishLookIn(
 /** Lo que miró sale del saldo del plan: se le avisa a la administración en la misma transacción. */
 async function chargeLookIn(tx: Db, storeId: string, lookId: string) {
   const [look] = await tx.select().from(aiLook).where(eq(aiLook.id, lookId))
-  if (look && look.state !== "mirando") await countPhotoLook(tx, storeId, look)
+  if (look && look.state !== "looking") await countPhotoLook(tx, storeId, look)
 }
 
 async function closeLookIn(
@@ -263,7 +263,7 @@ async function closeLookIn(
   const fail = (message: string) =>
     tx
       .update(aiLook)
-      .set({ state: "fallo", failure: message.slice(0, 300), ...done })
+      .set({ state: "failed", failure: message.slice(0, 300), ...done })
       .where(and(eq(aiLook.id, lookId), eq(aiLook.storeId, storeId)))
   if ("error" in result) return fail(result.error)
   // Mientras miraba, el producto de la carga pudo juntarse o quitarse, o la carga cerrarse.
@@ -272,7 +272,7 @@ async function closeLookIn(
       .select({ state: bulkLoad.state })
       .from(bulkLoad)
       .where(and(eq(bulkLoad.id, target.loadId), eq(bulkLoad.storeId, storeId)))
-    if (load?.state !== "abierta") return fail("La carga ya se creó o se descartó")
+    if (load?.state !== "open") return fail("La carga ya se creó o se descartó")
     if (target.itemId) {
       const [item] = await tx
         .select({ id: bulkLoadItem.id })
@@ -304,7 +304,7 @@ async function closeLookIn(
     )
   await tx
     .update(aiLook)
-    .set({ state: "lista", notice: result.notice?.slice(0, 300) ?? null, ...done })
+    .set({ state: "done", notice: result.notice?.slice(0, 300) ?? null, ...done })
     .where(and(eq(aiLook.id, lookId), eq(aiLook.storeId, storeId)))
 }
 
@@ -346,7 +346,7 @@ export async function proposeForProduct(
   ai: PhotoAi,
 ) {
   uuidOr404(productId, "Ese producto ya no está")
-  const begun = await inStore(appDb, person, storeId, "configuracion", async (tx) => {
+  const begun = await inStore(appDb, person, storeId, "settings", async (tx) => {
     const row = await productRow(tx, storeId, productId)
     const photos = await tx
       .select({
@@ -359,7 +359,7 @@ export async function proposeForProduct(
       .where(eq(productPhoto.productId, productId))
       .orderBy(asc(productPhoto.position), asc(productPhoto.createdAt))
       .limit(MAX_LOOK_PHOTOS)
-    const look = await beginLookIn(tx, person, storeId, ai, "producto", { productId }, photos)
+    const look = await beginLookIn(tx, person, storeId, ai, "product", { productId }, photos)
     const detail = await detailIn(tx, storeId, productId)
     return {
       ...look,
@@ -383,7 +383,7 @@ export async function proposeForProduct(
       current: begun.current,
     }),
   )
-  await inStore(appDb, person, storeId, "configuracion", (tx) =>
+  await inStore(appDb, person, storeId, "settings", (tx) =>
     finishLookIn(tx, person, storeId, begun.lookId, { productId }, result),
   )
   failed(result)
@@ -414,21 +414,13 @@ export async function proposeForLoadItem(
   itemId: string,
   ai: PhotoAi,
 ) {
-  const begun = await inStore(appDb, person, storeId, "configuracion", async (tx) => {
+  const begun = await inStore(appDb, person, storeId, "settings", async (tx) => {
     await openLoadRow(tx, person, storeId, loadId)
     const item = await itemRow(tx, loadId, itemId)
     const photos = (await loadPhotoKeys(tx, loadId, itemId))
       .slice(0, MAX_LOOK_PHOTOS)
       .map((p) => ({ ...p, content: null }))
-    const look = await beginLookIn(
-      tx,
-      person,
-      storeId,
-      ai,
-      "carga_producto",
-      { loadId, itemId },
-      photos,
-    )
+    const look = await beginLookIn(tx, person, storeId, ai, "bulk_item", { loadId, itemId }, photos)
     return {
       ...look,
       templates: await templatesIn(tx, storeId),
@@ -448,7 +440,7 @@ export async function proposeForLoadItem(
       current: begun.current,
     }),
   )
-  await inStore(appDb, person, storeId, "configuracion", (tx) =>
+  await inStore(appDb, person, storeId, "settings", (tx) =>
     finishLookIn(tx, person, storeId, begun.lookId, { loadId, itemId }, result),
   )
   failed(result)
@@ -466,7 +458,7 @@ export async function proposeGroups(
   loadId: string,
   ai: PhotoAi,
 ) {
-  const begun = await inStore(appDb, person, storeId, "configuracion", async (tx) => {
+  const begun = await inStore(appDb, person, storeId, "settings", async (tx) => {
     await openLoadRow(tx, person, storeId, loadId)
     const photos = await loadPhotoKeys(tx, loadId, null)
     const named = await tx
@@ -483,12 +475,12 @@ export async function proposeGroups(
       .map((p) => ({ ...p, content: null }))
     if (loose.length < 2)
       throw new StoreError(409, "NOTHING_TO_GROUP", "No hay fotos sueltas para juntar")
-    return beginLookIn(tx, person, storeId, ai, "carga", { loadId }, loose)
+    return beginLookIn(tx, person, storeId, ai, "bulk_load", { loadId }, loose)
   })
   const result = await runLook(async () =>
     groupLoosePhotos(ai.model!, await readPhotos(ai.storage, begun.photos, "thumbnail")),
   )
-  await inStore(appDb, person, storeId, "configuracion", (tx) =>
+  await inStore(appDb, person, storeId, "settings", (tx) =>
     finishLookIn(tx, person, storeId, begun.lookId, { loadId }, result),
   )
   failed(result)
@@ -511,8 +503,8 @@ export async function improveText(
   input: z.infer<typeof rewriteInput>,
   ai: PhotoAi,
 ) {
-  const begun = await inStore(appDb, person, storeId, "configuracion", async (tx) => {
-    const look = await beginLookIn(tx, person, storeId, ai, "texto", {}, [
+  const begun = await inStore(appDb, person, storeId, "settings", async (tx) => {
+    const look = await beginLookIn(tx, person, storeId, ai, "text", {}, [
       { ref: "texto", objectKey: null, content: null, contentType: "text/plain" },
     ])
     return { ...look, templates: await templatesIn(tx, storeId) }
@@ -523,12 +515,12 @@ export async function improveText(
   } catch (error) {
     out = failureOf(error)
   }
-  await inStore(appDb, person, storeId, "configuracion", async (tx) => {
+  await inStore(appDb, person, storeId, "settings", async (tx) => {
     const usage = out.usage
     await tx
       .update(aiLook)
       .set({
-        state: "error" in out ? "fallo" : "lista",
+        state: "error" in out ? "failed" : "done",
         failure: "error" in out ? out.error : null,
         inputTokens: usage?.input ?? null,
         cachedTokens: usage?.cached ?? null,
@@ -600,10 +592,10 @@ async function lastLookIn(tx: Db, where: ReturnType<typeof and>) {
     .orderBy(desc(aiLook.requestedAt))
     .limit(1)
   if (!row) return null
-  const stale = row.state === "mirando" && Date.now() - row.requestedAt.getTime() > STALE_MS
+  const stale = row.state === "looking" && Date.now() - row.requestedAt.getTime() > STALE_MS
   return {
     id: row.id,
-    state: stale ? ("fallo" as const) : row.state,
+    state: stale ? ("failed" as const) : row.state,
     failure: stale ? "La IA no terminó de mirar. Prueba otra vez." : row.failure,
     notice: row.notice,
     photos: row.photos,
@@ -620,7 +612,7 @@ export async function productProposals(
   ai: PhotoAi,
 ) {
   uuidOr404(productId, "Ese producto ya no está")
-  return inStore(appDb, person, storeId, "catalogo.ver", async (tx, role) => {
+  return inStore(appDb, person, storeId, "catalog.view", async (tx, role) => {
     const row = await productRow(tx, storeId, productId)
     const rows = await tx
       .select()
@@ -630,12 +622,12 @@ export async function productProposals(
       .limit(100)
     const views = await viewsOf(tx, rows, row.rubroData)
     return {
-      proposals: views.filter((v) => v.state === "propuesta"),
-      decided: views.filter((v) => v.state !== "propuesta").slice(0, 30),
+      proposals: views.filter((v) => v.state === "proposed"),
+      decided: views.filter((v) => v.state !== "proposed").slice(0, 30),
       look: await lastLookIn(tx, eq(aiLook.productId, productId)),
       cap: await capIn(tx, storeId, ai),
       /** Ventas y soporte ven lo propuesto; usarlo es de quien cambia el catálogo. */
-      canDecide: can(role, "configuracion"),
+      canDecide: can(role, "settings"),
     }
   })
 }
@@ -649,7 +641,7 @@ export async function loadProposals(
   ai: PhotoAi,
 ) {
   uuidOr404(loadId, "Esa carga ya no está")
-  return inStore(appDb, person, storeId, "configuracion", async (tx) => {
+  return inStore(appDb, person, storeId, "settings", async (tx) => {
     const items = await tx
       .select({ id: bulkLoadItem.id })
       .from(bulkLoadItem)
@@ -672,7 +664,7 @@ export async function loadProposals(
       .limit(1000)
     const views = await viewsOf(tx, rows)
     return {
-      proposals: views.filter((v) => v.state === "propuesta"),
+      proposals: views.filter((v) => v.state === "proposed"),
       look: await lastLookIn(tx, eq(aiLook.loadId, loadId)),
       cap: await capIn(tx, storeId, ai),
     }
@@ -709,11 +701,11 @@ async function proposalRow(tx: Db, storeId: string, proposalId: string) {
   const decided = new StoreError(409, "ALREADY_DECIDED", "Esa propuesta ya se usó o se descartó")
   const [row] = await tx.select().from(aiProposal).where(where)
   if (!row) throw new StoreError(404, "NOT_FOUND", "Esa propuesta ya no está")
-  if (row.state !== "propuesta") throw decided
+  if (row.state !== "proposed") throw decided
   // Una a la vez: la regla de la base solo deja tomar una que espera; si otra persona la decidió
   // recién, no vuelve ninguna.
   const [locked] = await tx.select().from(aiProposal).where(where).for("update")
-  if (locked?.state !== "propuesta") throw decided
+  if (locked?.state !== "proposed") throw decided
   return locked
 }
 
@@ -721,14 +713,14 @@ async function decideIn(
   tx: Db,
   person: Person,
   row: ProposalRow,
-  state: Exclude<AiProposalState, "propuesta">,
+  state: Exclude<AiProposalState, "proposed">,
   applied: unknown = null,
 ) {
   await tx
     .update(aiProposal)
     .set({
       state,
-      appliedValue: state === "cambiada" ? applied : null,
+      appliedValue: state === "changed" ? applied : null,
       decidedBy: person.userId,
       decidedAt: sql`now()`,
     })
@@ -896,7 +888,7 @@ async function useOnProductIn(
           and(
             eq(aiProposal.lookId, row.lookId),
             eq(aiProposal.field, "rubro"),
-            eq(aiProposal.state, "propuesta"),
+            eq(aiProposal.state, "proposed"),
             eq(aiProposal.productId, productId),
           ),
         )
@@ -906,7 +898,7 @@ async function useOnProductIn(
           rubro: "Elige el rubro",
         })
       rubro = z.enum(PRODUCT_INDUSTRIES).parse(proposed.value)
-      await decideIn(tx, person, proposed, "usada")
+      await decideIn(tx, person, proposed, "used")
       // El rubro sí es lo que propuso la IA: va en su propia línea del historial.
       if (reason !== FROM_AI)
         await updateProductIn(tx, person, storeId, productId, patchOf({ rubro }), FROM_AI)
@@ -988,7 +980,7 @@ export async function useProposal(
   proposalId: string,
   input: z.infer<typeof useInput>,
 ) {
-  return inStore(appDb, person, storeId, "configuracion", async (tx, role) => {
+  return inStore(appDb, person, storeId, "settings", async (tx, role) => {
     const row = await proposalRow(tx, storeId, proposalId)
     const changed =
       input.value !== undefined && JSON.stringify(input.value) !== JSON.stringify(row.value)
@@ -998,7 +990,7 @@ export async function useProposal(
     const result = row.productId
       ? forRole(await useOnProductIn(tx, person, storeId, row, value, reason), role)
       : await useOnLoadIn(tx, person, storeId, row, value)
-    await decideIn(tx, person, row, changed ? "cambiada" : "usada", value)
+    await decideIn(tx, person, row, changed ? "changed" : "used", value)
     return { result }
   })
 }
@@ -1010,10 +1002,10 @@ export async function discardProposal(
   storeId: string,
   proposalId: string,
 ) {
-  return inStore(appDb, person, storeId, "configuracion", async (tx) => {
+  return inStore(appDb, person, storeId, "settings", async (tx) => {
     const row = await proposalRow(tx, storeId, proposalId)
-    await decideIn(tx, person, row, "descartada")
-    return { id: row.id, state: "descartada" as const }
+    await decideIn(tx, person, row, "discarded")
+    return { id: row.id, state: "discarded" as const }
   })
 }
 
@@ -1032,7 +1024,7 @@ export async function applyAll(
   storeId: string,
   target: { productId: string } | { loadId: string; itemId: string },
 ) {
-  return inStore(appDb, person, storeId, "configuracion", async (tx, role) => {
+  return inStore(appDb, person, storeId, "settings", async (tx, role) => {
     const where =
       "productId" in target
         ? (uuidOr404(target.productId, "Ese producto ya no está"),
@@ -1043,7 +1035,7 @@ export async function applyAll(
       await tx
         .select()
         .from(aiProposal)
-        .where(and(eq(aiProposal.storeId, storeId), eq(aiProposal.state, "propuesta"), where))
+        .where(and(eq(aiProposal.storeId, storeId), eq(aiProposal.state, "proposed"), where))
     )
       .filter((r) => !r.field.startsWith("pregunta:") && r.field !== "juntar")
       .filter((r) => r.productId || ITEM_FIELDS.has(r.field))
@@ -1073,10 +1065,10 @@ export async function applyAll(
             .from(aiProposal)
             .where(eq(aiProposal.id, row.id))
             .for("update")
-          if (fresh?.state !== "propuesta") return
+          if (fresh?.state !== "proposed") return
           if (row.productId) await useOnProductIn(sp, person, storeId, fresh, fresh.value, FROM_AI)
           else await useOnLoadIn(sp, person, storeId, fresh, fresh.value)
-          await decideIn(sp, person, fresh, "usada")
+          await decideIn(sp, person, fresh, "used")
           applied++
         })
       } catch (error) {
@@ -1118,7 +1110,7 @@ export async function carryProposalsIn(
       and(
         eq(aiProposal.storeId, storeId),
         eq(aiProposal.itemId, itemId),
-        eq(aiProposal.state, "propuesta"),
+        eq(aiProposal.state, "proposed"),
       ),
     )
   for (const one of open) {
@@ -1147,14 +1139,14 @@ export async function carryProposalsIn(
         eq(aiProposal.storeId, storeId),
         eq(aiProposal.itemId, itemId),
         eq(aiProposal.field, "color"),
-        inArray(aiProposal.state, ["usada", "cambiada"]),
+        inArray(aiProposal.state, ["used", "changed"]),
       ),
     )
     .orderBy(asc(aiProposal.decidedAt))
   // Un color se usó dos veces (se pidió otra vez): vale lo último que se decidió.
   const byName = new Map<string, z.infer<typeof colorValue>>()
   for (const one of decided) {
-    const color = colorValue.safeParse(one.state === "cambiada" ? one.applied : one.value)
+    const color = colorValue.safeParse(one.state === "changed" ? one.applied : one.value)
     if (color.success) byName.set(color.data.name.toLocaleLowerCase("es"), color.data)
   }
   const used = [...byName.values()]

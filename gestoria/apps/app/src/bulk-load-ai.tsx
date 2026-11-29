@@ -151,7 +151,7 @@ export function LoadIaPanel({
       later: proposals.filter((p) => p.itemId === item.id && p.waitsForProduct),
     }))
     .filter((x) => x.list.length || x.later.length)
-  if (!groups.length && !byItem.length && !(cap && !cap.available) && look?.state !== "fallo")
+  if (!groups.length && !byItem.length && !(cap && !cap.available) && look?.state !== "failed")
     return null
   const busy = ia.decide.isPending || ia.all.isPending
   return (
@@ -161,7 +161,7 @@ export function LoadIaPanel({
           {cap.message}
         </PageNotice>
       ) : null}
-      {look?.state === "fallo" && look.failure ? (
+      {look?.state === "failed" && look.failure ? (
         <PageNotice tone="aviso" label="La IA no pudo mirar">
           {look.failure} Puedes seguir a mano.
         </PageNotice>

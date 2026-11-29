@@ -267,7 +267,7 @@ describe("las fotos en el almacenamiento", () => {
     )
     expect(proposed.status).toBe(201)
     let seen = (await call("lucia", "GET", `${base}/products/${zapatilla}/media`)).json.photos[0]
-    expect(seen.cutout).toBe("propuesta")
+    expect(seen.cutout).toBe("proposed")
     expect(seen.urls.vitrina).not.toMatch(/cutouts/)
     expect(seen.urls.sinFondo.vitrina).toMatch(/cutouts\/[0-9a-f-]{36}\/storefront/)
     const [{ cutoutId }] = (await db.ownerDb
@@ -281,7 +281,7 @@ describe("las fotos en el almacenamiento", () => {
         .status,
     ).toBe(200)
     seen = (await call("lucia", "GET", `${base}/products/${zapatilla}/media`)).json.photos[0]
-    expect(seen.cutout).toBe("usada")
+    expect(seen.cutout).toBe("used")
     expect(seen.urls.vitrina).toMatch(new RegExp(`${cutoutId}/storefront`))
     expect(seen.urls.original).toMatch(new RegExp(`${first}/original`))
     // El WhatsApp de la sin fondo va sobre blanco, en JPEG.
@@ -583,7 +583,7 @@ describe("cargar muchos", () => {
     // La carga dice quién la abrió, en la lista y en la carga: Mario sabe que es la de Rosa.
     expect(detail.load).toMatchObject({ createdBy: "u-rosa", createdByName: "Rosa Quispe" })
     const listed = (await call("mario", "GET", `${base}/imports`)).json.loads
-    expect(listed[0]).toMatchObject({ id: loadId, state: "abierta", createdByName: "Rosa Quispe" })
+    expect(listed[0]).toMatchObject({ id: loadId, state: "open", createdByName: "Rosa Quispe" })
     // «Juntar»: las dos fotos son de la misma zapatilla.
     const joined = await call(
       "rosa",
@@ -627,7 +627,7 @@ describe("cargar muchos", () => {
     const detail = (await call("rosa", "GET", loadBase())).json
     const sandalia = detail.items.find((i: { name: string }) => i.name === "Sandalia trenzada")
     expect(sandalia).toMatchObject({
-      state: "listo",
+      state: "ready",
       colors: ["camel"],
       sizes: ["36", "38"],
       listPriceCents: 8900,
@@ -667,7 +667,7 @@ describe("cargar muchos", () => {
     })
     const bulk = await call("rosa", "PATCH", `${loadBase()}/products`, {
       ids: [plataforma.id],
-      set: { listPriceCents: 12900, sizes: ["35", "36"], stock: 2, state: "listo" },
+      set: { listPriceCents: 12900, sizes: ["35", "36"], stock: 2, state: "ready" },
     })
     expect(bulk.json).toEqual({ updated: 1 })
     detail = (await call("rosa", "GET", loadBase())).json
@@ -705,7 +705,7 @@ describe("cargar muchos", () => {
     // Su historial empieza como el de cualquier producto: «Creó el producto», a nombre de Mario.
     const history = (await call("rosa", "GET", `${base}/products/${made!.id}/history`)).json
     expect(history.events).toEqual([
-      expect.objectContaining({ action: "creado", actorName: "Mario Huamán", reason: null }),
+      expect.objectContaining({ action: "created", actorName: "Mario Huamán", reason: null }),
     ])
     // La misma carpeta: nada se copió ni se anotó para borrar.
     expect(folders).toEqual(expect.arrayContaining(photos.map((p) => p.objectKey)))
@@ -751,7 +751,7 @@ describe("cargar muchos", () => {
     ])
     await emptyMediaTrash(db.ownerDb, buckets)
     const list = (await call("rosa", "GET", `${base}/imports`)).json.loads
-    expect(list.map((l: { state: string }) => l.state).sort()).toEqual(["creada", "descartada"])
+    expect(list.map((l: { state: string }) => l.state).sort()).toEqual(["created", "discarded"])
     // Sofi no ve las cargas.
     const seen = await withAgent(db.appDb, SOFI_ACTOR, storeId, (tx) =>
       tx.select().from(bulkLoadPhoto),
@@ -768,7 +768,7 @@ describe("cargar muchos", () => {
     const listed = (await call("mario", "GET", `${base}/imports`)).json.loads
     const row = listed.find((l: { id: string }) => l.id === shared)
     expect(row).toMatchObject({
-      state: "abierta",
+      state: "open",
       createdBy: "u-rosa",
       createdByName: "Rosa Quispe",
     })
@@ -851,7 +851,7 @@ describe("cargar muchos", () => {
     await call("mario", "GET", `${base}/imports/${old}`)
     expect((await discardStaleLoads(db.ownerDb)).discarded).toBe(1)
     const [gone] = await db.ownerDb.select().from(bulkLoad).where(eq(bulkLoad.id, old))
-    expect(gone).toMatchObject({ state: "descartada", finishedBy: BULK_LOAD_STALE_ACTOR })
+    expect(gone).toMatchObject({ state: "discarded", finishedBy: BULK_LOAD_STALE_ACTOR })
     // Las fotos no se borran de golpe: la base anota su carpeta y el servidor la vacía después.
     expect((await db.ownerDb.select().from(mediaTrash)).map((t) => t.objectKey)).toEqual([
       `stores/${storeId}/imports/${old}/photos/${up.json.photo.id}`,
@@ -861,7 +861,7 @@ describe("cargar muchos", () => {
     ).toEqual([])
     // La de 29 días sigue abierta, y quien vuelve a la vencida sabe qué pasó.
     const [kept] = await db.ownerDb.select().from(bulkLoad).where(eq(bulkLoad.id, fresh))
-    expect(kept!.state).toBe("abierta")
+    expect(kept!.state).toBe("open")
     const late = await call(
       "rosa",
       "POST",

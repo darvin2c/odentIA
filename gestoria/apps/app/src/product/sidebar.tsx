@@ -48,11 +48,11 @@ import { Count, todayIn } from "./price"
 export const STATE_TONES: Record<SaleState, "success" | "outline" | "warning"> = {
   disponible: "success",
   agotado: "outline",
-  encargo: "warning",
-  cupo: "warning",
-  preventa: "warning",
-  liquidacion: "warning",
-  no_se_vende: "outline",
+  made_to_order: "warning",
+  limited_capacity: "warning",
+  presale: "warning",
+  clearance: "warning",
+  discontinued: "outline",
 }
 
 /** El estado que se ve: el que pone la tienda o, si no, el que sale del stock. */
@@ -82,11 +82,11 @@ export function StateBadge({ state, className }: { state: SaleState; className?:
 
 const STATUS_CHOICES = [
   "stock",
-  "encargo",
-  "cupo",
-  "preventa",
-  "liquidacion",
-  "no_se_vende",
+  "made_to_order",
+  "limited_capacity",
+  "presale",
+  "clearance",
+  "discontinued",
 ] as const
 
 export function StatusCard({ stock }: { stock: number }) {
@@ -95,16 +95,16 @@ export function StatusCard({ stock }: { stock: number }) {
   const status = draft.status
   const fromStock = stock > 0 ? "disponible" : "agotado"
   const phrase = STATES[state].sofi
-    .replace("{dias}", status?.kind === "encargo" ? String(status.days) : "…")
-    .replace("{cupo}", status?.kind === "cupo" ? String(status.perDay) : "…")
-    .replace("{fecha}", status?.kind === "preventa" ? status.date : "…")
+    .replace("{dias}", status?.kind === "made_to_order" ? String(status.days) : "…")
+    .replace("{cupo}", status?.kind === "limited_capacity" ? String(status.perDay) : "…")
+    .replace("{fecha}", status?.kind === "presale" ? status.date : "…")
   const labels: Record<(typeof STATUS_CHOICES)[number], string> = {
     stock: `${STATES[fromStock].label} (según el stock)`,
-    encargo: STATES.encargo.label,
-    cupo: STATES.cupo.label,
-    preventa: STATES.preventa.label,
-    liquidacion: STATES.liquidacion.label,
-    no_se_vende: STATES.no_se_vende.label,
+    made_to_order: STATES.made_to_order.label,
+    limited_capacity: STATES.limited_capacity.label,
+    presale: STATES.presale.label,
+    clearance: STATES.clearance.label,
+    discontinued: STATES.discontinued.label,
   }
   const inTwoWeeks = new Date(Date.now() + 14 * 86_400_000).toISOString().slice(0, 10)
   return (
@@ -117,13 +117,13 @@ export function StatusCard({ stock }: { stock: number }) {
           change(`Estado: ${labels[(v ?? "stock") as keyof typeof labels].toLowerCase()}`, (d) => {
             const kind = v ?? "stock"
             d.status =
-              kind === "encargo"
+              kind === "made_to_order"
                 ? { kind, days: 3 }
-                : kind === "cupo"
+                : kind === "limited_capacity"
                   ? { kind, perDay: 5 }
-                  : kind === "preventa"
+                  : kind === "presale"
                     ? { kind, date: inTwoWeeks }
-                    : kind === "liquidacion" || kind === "no_se_vende"
+                    : kind === "clearance" || kind === "discontinued"
                       ? { kind }
                       : null
           })
@@ -154,21 +154,21 @@ export function StatusCard({ stock }: { stock: number }) {
           })}
         </SelectContent>
       </Select>
-      {status?.kind === "encargo" || status?.kind === "cupo" ? (
+      {status?.kind === "made_to_order" || status?.kind === "limited_capacity" ? (
         <div className="entra flex items-center justify-between gap-3 text-sm">
-          {status.kind === "encargo" ? "Días para conseguirlo" : "Cuántos por día"}
+          {status.kind === "made_to_order" ? "Días para conseguirlo" : "Cuántos por día"}
           <Count
-            label={status.kind === "encargo" ? "Días para conseguirlo" : "Cuántos por día"}
+            label={status.kind === "made_to_order" ? "Días para conseguirlo" : "Cuántos por día"}
             className="w-20"
-            value={status.kind === "encargo" ? status.days : status.perDay}
+            value={status.kind === "made_to_order" ? status.days : status.perDay}
             disabled={!edit}
             onChange={(n) =>
               n !== null &&
               change(
                 "Cambiaste el estado",
                 (d) => {
-                  if (d.status?.kind === "encargo") d.status.days = Math.min(365, n)
-                  if (d.status?.kind === "cupo") d.status.perDay = Math.min(1000, n)
+                  if (d.status?.kind === "made_to_order") d.status.days = Math.min(365, n)
+                  if (d.status?.kind === "limited_capacity") d.status.perDay = Math.min(1000, n)
                 },
                 { group: "estado" },
               )
@@ -176,7 +176,7 @@ export function StatusCard({ stock }: { stock: number }) {
           />
         </div>
       ) : null}
-      {status?.kind === "preventa" ? (
+      {status?.kind === "presale" ? (
         <div className="entra flex items-center justify-between gap-3 text-sm">
           <span id="llega-el">Llega el</span>
           <DatePickerButton
@@ -187,7 +187,7 @@ export function StatusCard({ stock }: { stock: number }) {
             onChange={(date) =>
               date &&
               change("Cambiaste el día que llega", (d) => {
-                if (d.status?.kind === "preventa") d.status.date = date
+                if (d.status?.kind === "presale") d.status.date = date
               })
             }
           />
@@ -212,7 +212,7 @@ export function WebCard({ coverId }: { coverId: string | null }) {
   const brand = useQuery({
     queryKey: ["marca", store.id],
     queryFn: () => api<{ brand: { link: string | null } }>(`/api/stores/${store.id}/brand`),
-    // También Ventas: copia el enlace para mandarlo (el servidor se lo da con `tienda.ver`).
+    // También Ventas: copia el enlace para mandarlo (el servidor se lo da con `store.view`).
     retry: false,
   })
   const link = brand.data?.brand.link
@@ -613,7 +613,7 @@ export function CrossSellCard() {
     const sale = others.find((o) => o.id === id)?.saleFromCents ?? null
     return sale !== null && ownSale !== null && sale < ownSale
   }
-  const linked = (kind: "combina" | "parecido") =>
+  const linked = (kind: "matches" | "similar") =>
     draft.links
       .filter((l) => l.kind === kind)
       .map(
@@ -632,7 +632,7 @@ export function CrossSellCard() {
       : `${money(from, store.currency)} a ${money(to, store.currency)}`
   const row = (
     o: { id: string; name: string; photoId: string | null; fromCents: number; toCents: number },
-    kind: "combina" | "parecido",
+    kind: "matches" | "similar",
   ) => (
     <li key={`${kind}${o.id}`} className="flex items-center gap-3">
       <Photo storeId={store.id} photoId={o.photoId} alt="" className="size-10" />
@@ -640,7 +640,7 @@ export function CrossSellCard() {
         <span className="truncate text-sm font-medium">{o.name}</span>
         <span className="text-xs text-muted-foreground">
           {o.fromCents ? `${fmt(o.fromCents, o.toCents)} · ` : ""}
-          {kind === "combina"
+          {kind === "matches"
             ? draft.comboPercentOff
               ? `−${draft.comboPercentOff} % si lo lleva junto`
               : "Sofi lo ofrece junto"
@@ -665,11 +665,11 @@ export function CrossSellCard() {
       ) : null}
     </li>
   )
-  const add = (kind: "combina" | "parecido") => {
+  const add = (kind: "matches" | "similar") => {
     const free = others.filter(
       (o) =>
         !draft.links.some((l) => l.productId === o.id && l.kind === kind) &&
-        (kind === "combina" || cheaperThanThis(o.id)),
+        (kind === "matches" || cheaperThanThis(o.id)),
     )
     if (!edit || !free.length) return null
     return (
@@ -686,7 +686,7 @@ export function CrossSellCard() {
         <SelectTrigger
           size="sm"
           className="h-8 w-fit border-dashed"
-          aria-label={kind === "combina" ? "Agregar algo que combina" : "Agregar algo más barato"}
+          aria-label={kind === "matches" ? "Agregar algo que combina" : "Agregar algo más barato"}
         >
           <Plus className="size-3.5" aria-hidden />
           <SelectValue placeholder="Agregar" />
@@ -701,8 +701,8 @@ export function CrossSellCard() {
       </Select>
     )
   }
-  const combos = linked("combina")
-  const cheaper = linked("parecido")
+  const combos = linked("matches")
+  const cheaper = linked("similar")
   if (!others.length && !draft.links.length)
     return (
       <Section id="cruzada" title="Venta cruzada" side summary="Sin otros productos">
@@ -722,7 +722,7 @@ export function CrossSellCard() {
       <div className="flex flex-col gap-2">
         <span className="text-xs font-medium text-muted-foreground">Combina con</span>
         {combos.length ? (
-          <ul className="flex flex-col gap-2">{combos.map((o) => row(o, "combina"))}</ul>
+          <ul className="flex flex-col gap-2">{combos.map((o) => row(o, "matches"))}</ul>
         ) : null}
         {combos.length ? (
           <div className="flex items-center justify-between gap-2 text-sm">
@@ -747,14 +747,14 @@ export function CrossSellCard() {
             </span>
           </div>
         ) : null}
-        {add("combina")}
+        {add("matches")}
       </div>
       <div className="flex flex-col gap-2 border-t pt-3">
         <span className="text-xs font-medium text-muted-foreground">Algo más barato</span>
         {cheaper.length ? (
-          <ul className="flex flex-col gap-2">{cheaper.map((o) => row(o, "parecido"))}</ul>
+          <ul className="flex flex-col gap-2">{cheaper.map((o) => row(o, "similar"))}</ul>
         ) : null}
-        {add("parecido")}
+        {add("similar")}
       </div>
     </Section>
   )
@@ -774,8 +774,8 @@ export function eventLine(event: HistoryEvent, words: EventWords): string {
   const capital = (parts: string[]) =>
     parts.length ? `${parts[0]![0]!.toUpperCase()}${parts.join(", ").slice(1)}` : ""
   const money = (v: unknown) => (typeof v === "number" ? words.money(v) : "sin mínimo")
-  if (event.action === "creado") return "Creó el producto"
-  if (event.action === "cuadricula") {
+  if (event.action === "created") return "Creó el producto"
+  if (event.action === "grid") {
     const parts: string[] = []
     // Los colores primero, con su nombre: qué color se sumó, se quitó o cambió.
     for (const c of event.changes) {
@@ -798,7 +798,7 @@ export function eventLine(event: HistoryEvent, words: EventWords): string {
     }
     return capital(parts) || "Cambió las variantes"
   }
-  if (event.action === "pregunta") return "Guardó una respuesta en la ficha"
+  if (event.action === "question") return "Guardó una respuesta en la ficha"
   // El precio y el mínimo, con el antes y el después; lo demás, por su nombre.
   const parts: string[] = []
   for (const c of event.changes)

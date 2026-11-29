@@ -1,10 +1,10 @@
 /**
  * Baja de OpenStreetMap (Overpass) los distritos del Perú con su UBIGEO y lo que dibuja el fondo
  * propio del mapa (la costa, los ríos y las avenidas principales). No corre en el servidor ni en
- * las pruebas: se corre a mano cuando se quieren datos nuevos, y después `armar-peru.ts` arma los
+ * las pruebas: se corre a mano cuando se quieren datos nuevos, y después `build-peru.ts` arma los
  * archivos de `geo/peru/`.
  *
- *   pnpm --filter @gestoria/api exec tsx src/geo/bajar-peru.ts <carpeta fuera del repositorio>
+ *   pnpm --filter @gestoria/api exec tsx src/geo/download-peru.ts <carpeta fuera del repositorio>
  *
  * Pocas consultas y sin apuro (la regla de uso de Overpass): una con los nombres de todo el país,
  * una por departamento con las formas de sus distritos y una chica por provincia con el fondo de su
@@ -19,7 +19,7 @@ const SERVERS = (
   "https://overpass-api.de/api/interpreter,https://overpass.kumi.systems/api/interpreter"
 ).split(",")
 const PAUSE_MS = 8_000
-/** Lo que se dibuja del fondo alrededor de la capital de cada provincia (lo usa también `armar-peru.ts`). */
+/** Lo que se dibuja del fondo alrededor de la capital de cada provincia (lo usa también `build-peru.ts`). */
 const CITY_RADIUS_KM = 35
 
 const PERU = 'area["ISO3166-1"="PE"][admin_level=2]->.pe;'
@@ -100,7 +100,7 @@ function capitalsOf(file: string): { code: string; capital: [number, number] }[]
 
 async function main() {
   const dir = process.argv[2]
-  if (!dir) throw new Error("Uso: node src/geo/bajar-peru.ts <carpeta> [departamentos primero]")
+  if (!dir) throw new Error("Uso: node src/geo/download-peru.ts <carpeta> [departamentos primero]")
   mkdirSync(dir, { recursive: true })
   const pause = async (did: boolean) => {
     if (did) await new Promise((resolve) => setTimeout(resolve, PAUSE_MS))
@@ -110,7 +110,7 @@ async function main() {
   await pause(
     await save(
       dir,
-      "niveles.json",
+      "levels.json",
       `[out:json][timeout:300];${PERU}rel(area.pe)[boundary=administrative][admin_level~"^(4|6|8)$"];out tags center;`,
     ),
   )
@@ -124,7 +124,7 @@ async function main() {
   const districtsQuery = (prefix: string) =>
     `[out:json][timeout:600][maxsize:1073741824];rel[boundary=administrative][admin_level=8]["pe:ubigeo"~"^${prefix}"];out geom;`
   const provincesOf = (dep: string) => {
-    const { elements } = JSON.parse(readFileSync(join(dir, "niveles.json"), "utf8")) as {
+    const { elements } = JSON.parse(readFileSync(join(dir, "levels.json"), "utf8")) as {
       elements: Element[]
     }
     return [
@@ -136,17 +136,17 @@ async function main() {
     ].sort()
   }
   const files = (dep: string) =>
-    existsSync(join(dir, `distritos-${dep}.json`))
-      ? [`distritos-${dep}.json`]
-      : provincesOf(dep).map((code) => `distritos-${code}.json`)
+    existsSync(join(dir, `districts-${dep}.json`))
+      ? [`districts-${dep}.json`]
+      : provincesOf(dep).map((code) => `districts-${code}.json`)
   for (const dep of deps) {
     if (files(dep).every((f) => existsSync(join(dir, f)))) continue
     try {
-      await pause(await save(dir, `distritos-${dep}.json`, districtsQuery(dep), 3))
+      await pause(await save(dir, `districts-${dep}.json`, districtsQuery(dep), 3))
     } catch {
       console.log(`  ${dep}: por provincias`)
       for (const code of provincesOf(dep))
-        await pause(await save(dir, `distritos-${code}.json`, districtsQuery(code)))
+        await pause(await save(dir, `districts-${code}.json`, districtsQuery(code)))
     }
   }
   // El fondo, una consulta chica por provincia: las avenidas y la costa en toda la ciudad; los
@@ -158,7 +158,7 @@ async function main() {
       await pause(
         await save(
           dir,
-          `fondo-${code}.json`,
+          `background-${code}.json`,
           `[out:json][timeout:180];(way[highway~"^(trunk|primary)$"](${city});way[natural=coastline](${city});way[waterway=river][name](${centre}););out geom;`,
         ),
       )
@@ -166,4 +166,4 @@ async function main() {
   console.log("Listo")
 }
 
-if (process.argv[1]?.endsWith("bajar-peru.ts")) await main()
+if (process.argv[1]?.endsWith("download-peru.ts")) await main()

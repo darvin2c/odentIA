@@ -66,14 +66,14 @@ export function hoursWords(hours: OpeningHours): string {
 export const READY_WORDS: Record<ReadyIn, string> = {
   "1h": "en 1 hora",
   "2h": "en 2 horas",
-  dia_siguiente: "al día siguiente",
+  next_day: "al día siguiente",
 }
 
 /** Cuándo llega una zona, como lo dice Sofi: con la hora de corte si es «hoy». */
 function whenWords(zone: DeliveryZone): string {
-  if (zone.lead === "hoy")
+  if (zone.lead === "today")
     return `hoy mismo si pides antes de la ${clockWords(zone.cutoff ?? 0)}; si no, al día siguiente`
-  if (zone.lead === "dias") return `los ${weekdaysWords(zone.weekdays)}`
+  if (zone.lead === "days") return `los ${weekdaysWords(zone.weekdays)}`
   return "al día siguiente"
 }
 
@@ -82,17 +82,17 @@ const slotsWords = (slots: DeliverySlot[]) =>
 
 /** Lo que dice Sofi de quién paga si la clienta no está, a ella. */
 const FAILED_TRIP_SAID: Record<FailedTrip, string> = {
-  primera_tienda:
+  first_store:
     "Si no hay nadie para recibir, la primera vez la tienda asume el viaje. Si hay que volver otra vez, ese viaje lo pagas tú.",
-  clienta: "Si no hay nadie para recibir, cada viaje que se repite lo pagas tú.",
-  tienda: "Si no hay nadie para recibir, la tienda asume el viaje que se repite.",
+  customer: "Si no hay nadie para recibir, cada viaje que se repite lo pagas tú.",
+  store: "Si no hay nadie para recibir, la tienda asume el viaje que se repite.",
 }
 
 /** La regla como la eligió la tienda (Configuración). */
 const FAILED_TRIP_RULE: Record<FailedTrip, string> = {
-  primera_tienda: "La primera vez lo asumo yo; el siguiente viaje lo paga ella",
-  clienta: "Cada viaje lo paga ella",
-  tienda: "Lo asumo siempre",
+  first_store: "La primera vez lo asumo yo; el siguiente viaje lo paga ella",
+  customer: "Cada viaje lo paga ella",
+  store: "Lo asumo siempre",
 }
 
 const PERSON = "Eso lo confirmo con una persona de la tienda y te escribimos por aquí."
@@ -203,15 +203,15 @@ function pickupLine(m: Method): string {
 }
 
 function agencyCarry(m: Method, money: (c: number) => string): string {
-  if (m.cost === "se_acuerda") return "lo que cuesta llevarlo a la agencia se acuerda por aquí"
-  const carry = m.cost === "fijo" ? (m.priceCents ?? 0) : 0
+  if (m.cost === "negotiated") return "lo que cuesta llevarlo a la agencia se acuerda por aquí"
+  const carry = m.cost === "fixed" ? (m.priceCents ?? 0) : 0
   return carry ? `llevarlo a la agencia cuesta ${money(carry)}` : "llevarlo a la agencia es gratis"
 }
 
 function agencyFreight(m: Method, money: (c: number) => string): string {
-  if (m.freight === "antes")
+  if (m.freight === "upfront")
     return `el flete (${money(m.freightCents ?? 0)}) lo cobramos antes y va en el total`
-  if (m.freight === "al_recoger")
+  if (m.freight === "on_pickup")
     return "el flete lo pagas tú en la agencia al recoger; no sé cuánto cobra la agencia, así que no te doy un monto"
   return "lo del flete te lo confirma una persona"
 }
@@ -223,15 +223,15 @@ function agencyLine(m: Method, where: string | null, money: (c: number) => strin
 
 function agencyWhy(m: Method, money: (c: number) => string): string {
   const carry =
-    m.cost === "fijo" && m.priceCents
+    m.cost === "fixed" && m.priceCents
       ? money(m.priceCents)
-      : m.cost === "se_acuerda"
+      : m.cost === "negotiated"
         ? "se acuerda"
-        : "gratis"
+        : "free"
   const freight =
-    m.freight === "antes"
+    m.freight === "upfront"
       ? `cobrado antes (${money(m.freightCents ?? 0)})`
-      : m.freight === "al_recoger"
+      : m.freight === "on_pickup"
         ? "pagado al recoger"
         : "sin decir"
   return `Lo dice porque en Envío por agencia pusiste ${m.agencies.length ? listWords(m.agencies) : "sin agencias"}, llevarlo ${carry}, flete ${freight}${m.eta ? ` y «${m.eta}»` : ""}.`
@@ -328,7 +328,7 @@ export function answerOf(config: DeliveryConfig, question: string, currency: str
       ],
     )
   if (!facts) {
-    const fleet = fleets.find((m) => m.cost === "por_zona")
+    const fleet = fleets.find((m) => m.cost === "by_zone")
     if (topic === "free" && fleet?.freeFromCents)
       return answer(
         `El envío es gratis desde ${money(fleet.freeFromCents)} de compra, según tu distrito. Dime el tuyo y lo que llevas, y te digo cuánto te falta.`,
@@ -485,7 +485,7 @@ export interface Sample {
  */
 export function samplesOf(config: DeliveryConfig, currency: string): Sample[] {
   const fleet = config.methods.find(
-    (m) => m.isActive && m.type === "DeliveryModeOwnFleet" && m.cost === "por_zona",
+    (m) => m.isActive && m.type === "DeliveryModeOwnFleet" && m.cost === "by_zone",
   )
   const byKm = fleet?.zones.some((z) => z.maxKm != null) ?? false
   const zones = byKm ? [] : (fleet?.zones ?? [])
@@ -567,9 +567,9 @@ export const deliveryDraft = z
       .object({
         isActive: z.boolean(),
         agencies: z.array(z.string().max(40)).max(10),
-        freight: z.enum(["al_recoger", "antes"]).nullable(),
+        freight: z.enum(["on_pickup", "upfront"]).nullable(),
         freightCents: cents.nullable(),
-        cost: z.enum(["gratis", "fijo", "se_acuerda"]),
+        cost: z.enum(["free", "fixed", "negotiated"]),
         priceCents: cents.nullable(),
         eta: z.string().max(120),
       })
@@ -593,7 +593,7 @@ function virtual(type: Method["type"], name: string, storeId: string): Method {
     name,
     type,
     details: "",
-    cost: "gratis",
+    cost: "free",
     priceCents: null,
     zones: [],
     eta: "",
@@ -619,7 +619,7 @@ export function withDraft(
 ): DeliveryConfig {
   if (!draft) return config
   let methods = config.methods.map((m) => ({ ...m, zones: m.zones.map((z) => ({ ...z })) }))
-  const fleet = methods.find((m) => m.type === "DeliveryModeOwnFleet" && m.cost === "por_zona")
+  const fleet = methods.find((m) => m.type === "DeliveryModeOwnFleet" && m.cost === "by_zone")
   let failedTrip = config.failedTrip
   let slots = config.slots
   if (draft.rules) {
@@ -646,8 +646,8 @@ export function withDraft(
     const next = {
       ...(agency ?? virtual("ParcelService", "Envío a provincia", storeId)),
       ...draft.agency,
-      freightCents: draft.agency.freight === "antes" ? draft.agency.freightCents : null,
-      priceCents: draft.agency.cost === "fijo" ? draft.agency.priceCents : null,
+      freightCents: draft.agency.freight === "upfront" ? draft.agency.freightCents : null,
+      priceCents: draft.agency.cost === "fixed" ? draft.agency.priceCents : null,
     }
     methods = agency ? methods.map((m) => (m === agency ? next : m)) : [...methods, next]
   }
@@ -682,7 +682,7 @@ export async function deliveryPreview(
   input: z.infer<typeof previewInput>,
   now = new Date(),
 ) {
-  return inStore(appDb, person, storeId, "tienda.ver", async (tx) => {
+  return inStore(appDb, person, storeId, "store.view", async (tx) => {
     const saved = await deliveryConfigIn(tx, storeId, now)
     const config = withDraft(saved, input.draft, storeId)
     const currency = await currencyIn(tx, storeId)
@@ -732,7 +732,7 @@ export async function tryAddress(
   now = new Date(),
   fetcher: typeof fetch = fetch,
 ) {
-  await inStore(appDb, person, storeId, "tienda.ver", async () => null)
+  await inStore(appDb, person, storeId, "store.view", async () => null)
   let point: LngLat | null = input.point && isPoint(input.point) ? input.point : null
   let opened = false
   if (!point && input.text) {
@@ -744,7 +744,7 @@ export async function tryAddress(
   if (!point)
     return { ok: false as const, message: "Pega el link de Google Maps que te mandó la clienta." }
   const found = point
-  return inStore(appDb, person, storeId, "tienda.ver", async (tx) => {
+  return inStore(appDb, person, storeId, "store.view", async (tx) => {
     const config = await deliveryConfigIn(tx, storeId, now)
     const currency = await currencyIn(tx, storeId)
     const place: Place = input.district ? { district: input.district } : { point: found }

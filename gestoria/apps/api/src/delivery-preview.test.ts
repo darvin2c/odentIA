@@ -19,7 +19,7 @@ function method(over: Partial<Method>): Method {
     name: "Reparto",
     type: "DeliveryModeOwnFleet",
     details: "",
-    cost: "gratis",
+    cost: "free",
     priceCents: null,
     zones: [],
     eta: "",
@@ -44,7 +44,7 @@ const zones = proposeZones(GAMARRA, "PEN").zones.map(({ maxKm: _, ...zone }) => 
 }))
 const fleet = method({
   name: "Reparto en Lima",
-  cost: "por_zona",
+  cost: "by_zone",
   zones,
   freeFromCents: 20000,
   acceptsPayOnDelivery: true,
@@ -60,10 +60,10 @@ const pickup = method({
 const agency = method({
   name: "Envío a provincia",
   type: "ParcelService",
-  cost: "fijo",
+  cost: "fixed",
   priceCents: 800,
   agencies: ["Shalom", "Olva Courier"],
-  freight: "al_recoger",
+  freight: "on_pickup",
   eta: "De 2 a 4 días",
 })
 
@@ -73,7 +73,7 @@ const config: DeliveryConfig = {
     { start: 600, end: 780 },
     { start: 840, end: 1080 },
   ],
-  failedTrip: "primera_tienda",
+  failedTrip: "first_store",
   origin: GAMARRA,
   city: cityArea(GAMARRA),
   timeZone: "America/Lima",
@@ -106,7 +106,7 @@ describe("«Así lo dice Sofi»", () => {
   })
 
   it("una tienda sin punto ni zonas con distritos se lee en Lima, como antes", () => {
-    const flat = method({ cost: "fijo", priceCents: 1000, acceptsPayOnDelivery: true })
+    const flat = method({ cost: "fixed", priceCents: 1000, acceptsPayOnDelivery: true })
     const old = { ...config, origin: null, city: limaCity(), methods: [flat] }
     const facts = placeFacts(old, { words: "Lince" })
     expect(facts.where.kind).toBe("local")
@@ -182,7 +182,7 @@ describe("«Así lo dice Sofi»", () => {
       config,
       {
         rules: {
-          failedTrip: "clienta",
+          failedTrip: "customer",
           freeFromCents: 12000,
           freeZones: zones.map((z) => z.name),
           payZones: [],
@@ -221,7 +221,7 @@ describe("«Así lo dice Sofi»", () => {
       ...config,
       methods: [
         method({
-          cost: "por_zona",
+          cost: "by_zone",
           zones: zones.map((z, i) => ({ ...z, districts: [], maxKm: [6, 11, 20, 30][i]! })),
         }),
       ],

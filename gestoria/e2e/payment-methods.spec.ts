@@ -23,6 +23,7 @@ import { KEYS_REAL, KEYS_TEST, PAY_ORIGIN } from "./mercadopago-test"
 const SHOTS = resolve(process.env.CAPTURAS ?? "capturas")
 const DESKTOP = { width: 1440, height: 900 }
 const PHONE = { width: 390, height: 844 }
+const INTEGRATION = `/s/${STORE_ID}/settings/integrations/mercado-pago`
 const PAYMENT_METHODS = `/s/${STORE_ID}/settings/payment-methods`
 
 async function shot(page: Page, name: string) {
@@ -55,8 +56,11 @@ test("Yape con su QR y la transferencia con su CCI revisado", async ({ page }) =
   await page.setViewportSize(DESKTOP)
   await page.goto(PAYMENT_METHODS)
   await expect(page.getByRole("heading", { name: "Cobros", level: 1 })).toBeVisible()
-  await expect(page.getByRole("heading", { name: "Con link: «Pagar ahora»" })).toBeVisible()
-  await expect(page.getByText("Lo confirma la pasarela, sola")).toBeVisible()
+  await expect(page.getByText("Link de pago: Mercado Pago · Sin conectar")).toBeVisible()
+  await expect(page.getByRole("link", { name: "Ver Mercado Pago" })).toHaveAttribute(
+    "href",
+    INTEGRATION,
+  )
   await expect(page.getByText("Los confirma una persona")).toBeVisible()
   await expect(page.getByRole("heading", { name: "Quién confirma cada pago" })).toBeVisible()
   await shot(page, "cobros-vacio-1440")
@@ -142,17 +146,16 @@ test("Mercado Pago entrando a la cuenta: modo prueba con S/ 1, cobrar de verdad 
     await route.fulfill({ response: await route.fetch({ url }) })
   })
   await page.setViewportSize(DESKTOP)
-  await page.goto(PAYMENT_METHODS)
+  await page.goto(INTEGRATION)
   await page.getByRole("button", { name: "Conectar con Mercado Pago" }).click()
   // La página de Mercado Pago (de mentira): Rosa da el permiso y vuelve a gestorIA.
   await expect(
     page.getByRole("heading", { name: "gestorIA quiere cobrar en tu nombre" }),
   ).toBeVisible()
   await page.getByRole("link", { name: "Permitir" }).click()
-  await expect(page).toHaveURL(/\/settings\/payment-methods\?mp=test$/)
+  await expect(page).toHaveURL(/\/settings\/integrations\/mercado-pago\?mp=test$/)
   await expect(page.getByText("Modo prueba", { exact: true })).toBeVisible()
   await expect(page.getByText(/Cuenta rosa\.quispe@… · Yape y tarjeta en el link/)).toBeVisible()
-  await expect(page.getByText(/Por cada S\/\s100 recibes S\/\s94[.,]70 al instante/)).toBeVisible()
 
   // El link de S/ 1 se abre aparte; se paga con la tarjeta de prueba y queda pagado solo.
   await page.getByRole("button", { name: /Probar con S\/\s1/ }).click()
@@ -181,8 +184,11 @@ test("Mercado Pago entrando a la cuenta: modo prueba con S/ 1, cobrar de verdad 
   await page.getByRole("button", { name: "Cobrar de verdad" }).click()
   await page.getByRole("link", { name: "Permitir" }).click()
   await expect(page).toHaveURL(/\?mp=live$/)
-  await expect(page.getByText("Cobrando de verdad")).toBeVisible()
-  await expect(page.getByText(/Sofi ofrece el link primero/)).toBeVisible()
+  await expect(page.getByText("Conectado", { exact: true })).toBeVisible()
+  await page.goto(PAYMENT_METHODS)
+  await expect(page.getByText("Sofi ofrece el link de pago")).toBeVisible()
+  await expect(page.getByText(/Por cada S\/\s100 recibes S\/\s94[.,]70 al instante/)).toBeVisible()
+  await page.getByRole("link", { name: "Ver Mercado Pago" }).click()
   await shot(page, "cobros-real-1440")
 
   await page.getByRole("button", { name: "Desconectar Mercado Pago" }).click()
@@ -220,7 +226,7 @@ test("Mercado Pago con tus claves: sin la aplicación de gestorIA, probar, prueb
     await route.fulfill({ response, json: { ...body, accountDoor: false } })
   })
   await page.setViewportSize(DESKTOP)
-  await page.goto(PAYMENT_METHODS)
+  await page.goto(INTEGRATION)
   await expect(page.getByRole("button", { name: "Conectar con mis claves" })).toBeVisible()
   await expect(page.getByRole("button", { name: "Conectar con Mercado Pago" })).toHaveCount(0)
   await expect(page.getByText(/te guiamos paso a paso/)).toBeVisible()
@@ -273,9 +279,12 @@ test("Mercado Pago con tus claves: sin la aplicación de gestorIA, probar, prueb
   await production.fill(KEYS_REAL)
   await real.getByRole("button", { name: "Cobrar de verdad" }).click()
   await expect(real).toBeHidden()
-  await expect(page.getByText("Cobrando de verdad")).toBeVisible()
+  await expect(page.getByText("Conectado", { exact: true })).toBeVisible()
   await expect(page.getByText(/Conectada con tus claves · Cuenta rosa\.quispe@…/)).toBeVisible()
-  await expect(page.getByText(/Sofi ofrece el link primero/)).toBeVisible()
+  await page.goto(PAYMENT_METHODS)
+  await expect(page.getByText("Sofi ofrece el link de pago")).toBeVisible()
+  await expect(page.getByText(/Por cada S\/\s100 recibes S\/\s94[.,]70 al instante/)).toBeVisible()
+  await page.getByRole("link", { name: "Ver Mercado Pago" }).click()
   await shot(page, "mp-claves-conectada-real-1440")
   await page.setViewportSize(PHONE)
   await noSideScroll(page)

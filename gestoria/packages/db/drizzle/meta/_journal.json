@@ -516,15 +516,22 @@
     {
       "idx": 89,
       "version": "7",
-      "when": 1795910946204,
-      "tag": "0089_el_punto_de_despacho",
+      "when": 1795914559381,
+      "tag": "0089_datos_en_ingles",
       "breakpoints": true
     },
     {
       "idx": 90,
       "version": "7",
-      "when": 1795910947728,
-      "tag": "0090_reglas_el_punto_de_despacho",
+      "when": 1795920478175,
+      "tag": "0090_ship_from_point",
+      "breakpoints": true
+    },
+    {
+      "idx": 91,
+      "version": "7",
+      "when": 1795920480824,
+      "tag": "0091_ship_from_point_rules",
       "breakpoints": true
     }
   ]

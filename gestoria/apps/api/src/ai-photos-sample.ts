@@ -12,7 +12,7 @@ import type { ChatModel, ChatRequest, ContentPart, ModelReply } from "./sofi/mod
  * recibe un nombre de muestra. Nunca cuenta como medición ni corre en producción.
  */
 
-type Industry = "calzado" | "ropa" | "cosmetica" | "tecnologia" | "hogar"
+type Industry = "footwear" | "clothing" | "cosmetics" | "technology" | "home"
 
 interface Kind {
   nombre: string
@@ -31,7 +31,7 @@ const KINDS: Record<string, Kind> = {
   lona: {
     nombre: "Zapatilla de lona",
     categoria: "Zapatillas",
-    rubro: "calzado",
+    rubro: "footwear",
     descripcion: "Zapatilla de lona de caña baja, con planta y pasadores blancos.",
     palabras: ["zapatilla de lona", "zapatilla negra", "tenis"],
     leido: ["CARIUMA"],
@@ -40,7 +40,7 @@ const KINDS: Record<string, Kind> = {
   superga: {
     nombre: "Zapatilla de lona Superga",
     categoria: "Zapatillas",
-    rubro: "calzado",
+    rubro: "footwear",
     descripcion: "Zapatilla de lona de caña baja, con planta de goma y pasadores del mismo color.",
     palabras: ["zapatilla blanca", "zapatilla de lona", "superga"],
     leido: ["SUPERGA"],
@@ -49,7 +49,7 @@ const KINDS: Record<string, Kind> = {
   supergaNegra: {
     nombre: "Zapatilla Superga negra",
     categoria: "Zapatillas",
-    rubro: "calzado",
+    rubro: "footwear",
     descripcion: "Zapatilla de caña baja, toda negra, con pasadores.",
     palabras: ["zapatilla negra", "superga"],
     leido: ["SUPERGA"],
@@ -57,35 +57,35 @@ const KINDS: Record<string, Kind> = {
   botinLazo: {
     nombre: "Botín con lazo",
     categoria: "Botines",
-    rubro: "calzado",
+    rubro: "footwear",
     descripcion: "Botín de caña media con taco ancho y un lazo al costado con un dije.",
     palabras: ["botín", "botín con taco", "botita"],
   },
   botinPasador: {
     nombre: "Botín con pasadores y plataforma",
     categoria: "Botines",
-    rubro: "calzado",
+    rubro: "footwear",
     descripcion: "Botín de taco alto con plataforma y pasadores al frente.",
     palabras: ["botín", "botín con pasador", "botín de taco"],
   },
   dorada: {
     nombre: "Sandalia de tiras cruzadas",
     categoria: "Sandalias",
-    rubro: "calzado",
+    rubro: "footwear",
     descripcion: "Sandalia de taco corrido con tiras que se cruzan y se atan al tobillo.",
     palabras: ["sandalia dorada", "sandalia de tiras"],
   },
   plataforma: {
     nombre: "Sandalia de plataforma",
     categoria: "Sandalias",
-    rubro: "calzado",
+    rubro: "footwear",
     descripcion: "Sandalia de taco corrido con tiras delgadas anudadas al frente.",
     palabras: ["sandalia blanca", "sandalia de plataforma", "sandalia alta"],
   },
   bailarina: {
     nombre: "Bailarina con punta negra",
     categoria: "Bailarinas",
-    rubro: "calzado",
+    rubro: "footwear",
     descripcion: "Bailarina de punta redonda, sin taco, con la punta negra y un detalle rojo.",
     palabras: ["bailarina", "balerina", "flats"],
     leido: ["Bluniq", "Made in Spain"],
@@ -93,7 +93,7 @@ const KINDS: Record<string, Kind> = {
   bailarinaPerforada: {
     nombre: "Bailarina perforada",
     categoria: "Bailarinas",
-    rubro: "calzado",
+    rubro: "footwear",
     descripcion: "Bailarina de punta redonda con perforaciones al frente.",
     palabras: ["bailarina blanca", "balerina"],
     leido: ["Salamander"],
@@ -101,35 +101,35 @@ const KINDS: Record<string, Kind> = {
   mocasinBorla: {
     nombre: "Mocasín con borlas",
     categoria: "Mocasines",
-    rubro: "calzado",
+    rubro: "footwear",
     descripcion: "Mocasín de punta redonda con borlas en el empeine.",
     palabras: ["mocasín", "mocasín marrón"],
   },
   mocasinNegro: {
     nombre: "Mocasín negro",
     categoria: "Mocasines",
-    rubro: "calzado",
+    rubro: "footwear",
     descripcion: "Mocasín sin pasadores, con costura a la vista en el empeine.",
     palabras: ["mocasín", "zapato negro", "zapato sin pasadores"],
   },
   lluvia: {
     nombre: "Botas de lluvia con lunares",
     categoria: "Botas",
-    rubro: "calzado",
+    rubro: "footwear",
     descripcion: "Botas de lluvia de caña alta, fucsia con lunares blancos.",
     palabras: ["botas de lluvia", "botas de agua", "botas con lunares"],
   },
   polo: {
     nombre: "Polo con cuello",
     categoria: "Polos",
-    rubro: "ropa",
+    rubro: "clothing",
     descripcion: "Polo de manga corta con cuello y botones al frente.",
     palabras: ["polo con cuello", "polera"],
   },
   poloNegro: {
     nombre: "Polo con cuello",
     categoria: "Polos",
-    rubro: "ropa",
+    rubro: "clothing",
     descripcion: "Polo de manga corta con cuello y un logo en el pecho.",
     palabras: ["polo con cuello", "polo negro"],
     leido: ["EEPISAT"],
@@ -137,7 +137,7 @@ const KINDS: Record<string, Kind> = {
   vestido: {
     nombre: "Vestido de tiras estampado",
     categoria: "Vestidos",
-    rubro: "ropa",
+    rubro: "clothing",
     descripcion: "Vestido corto de tiras, con falda amplia y estampado de colores.",
     palabras: ["vestido corto", "vestido estampado"],
     datos: [{ clave: "largo", valor: "Corto", de: "foto" }],
@@ -145,7 +145,7 @@ const KINDS: Record<string, Kind> = {
   jean: {
     nombre: "Jean celeste",
     categoria: "Jeans",
-    rubro: "ropa",
+    rubro: "clothing",
     descripcion: "Jean celeste de bota recta, con la basta doblada.",
     palabras: ["jean", "pantalón jean", "jean celeste"],
     datos: [{ clave: "tela", valor: "Jean", de: "foto" }],
@@ -153,7 +153,7 @@ const KINDS: Record<string, Kind> = {
   varias: {
     nombre: "Prendas",
     categoria: "Ropa",
-    rubro: "ropa",
+    rubro: "clothing",
     descripcion: "",
     palabras: [],
     aviso: "La foto muestra varias prendas: sube una foto por producto.",
@@ -161,14 +161,14 @@ const KINDS: Record<string, Kind> = {
   labial: {
     nombre: "Labial en barra",
     categoria: "Labiales",
-    rubro: "cosmetica",
+    rubro: "cosmetics",
     descripcion: "Labial en barra con tubo de dos tonos.",
     palabras: ["labial", "lápiz labial", "pintalabios"],
   },
   labialMac: {
     nombre: "Labial MAC",
     categoria: "Labiales",
-    rubro: "cosmetica",
+    rubro: "cosmetics",
     descripcion: "Labial en barra con tubo plateado y negro.",
     palabras: ["labial", "labial rojo", "mac"],
     leido: ["MAC"],
@@ -176,7 +176,7 @@ const KINDS: Record<string, Kind> = {
   labialDior: {
     nombre: "Labial Dior con estuche",
     categoria: "Labiales",
-    rubro: "cosmetica",
+    rubro: "cosmetics",
     descripcion: "Labial en barra con tubo dorado y tapa azul transparente.",
     palabras: ["labial", "dior"],
     leido: ["Dior"],
@@ -184,14 +184,14 @@ const KINDS: Record<string, Kind> = {
   audifonos: {
     nombre: "Audífonos de diadema",
     categoria: "Audio",
-    rubro: "tecnologia",
+    rubro: "technology",
     descripcion: "Audífonos de diadema con almohadillas grandes.",
     palabras: ["audífonos", "audífonos de diadema", "headphones"],
   },
   audifonosWireless: {
     nombre: "Audífonos de diadema",
     categoria: "Audio",
-    rubro: "tecnologia",
+    rubro: "technology",
     descripcion: "Audífonos de diadema, negros.",
     palabras: ["audífonos", "audífonos de diadema"],
     leido: ["WIRELESS STEREO HEADSET"],
@@ -199,7 +199,7 @@ const KINDS: Record<string, Kind> = {
   audifonosBase: {
     nombre: "Audífonos con base",
     categoria: "Audio",
-    rubro: "tecnologia",
+    rubro: "technology",
     descripcion: "Audífonos de diadema sobre su base, con dos botones en la base.",
     palabras: ["audífonos", "audífonos con base"],
     datos: [{ clave: "incluye", valor: "Base", de: "foto" }],
@@ -207,35 +207,35 @@ const KINDS: Record<string, Kind> = {
   funda: {
     nombre: "Funda tipo libro",
     categoria: "Fundas",
-    rubro: "tecnologia",
+    rubro: "technology",
     descripcion: "Funda tipo libro para celular, con tapa que se abre al costado.",
     palabras: ["funda", "case", "funda libro"],
   },
   cojin: {
     nombre: "Cojín estampado",
     categoria: "Cojines",
-    rubro: "hogar",
+    rubro: "home",
     descripcion: "Cojín cuadrado con estampado de flores.",
     palabras: ["cojín", "almohadón", "cojín azul"],
   },
   lampara: {
     nombre: "Pantalla de lámpara con flecos",
     categoria: "Iluminación",
-    rubro: "hogar",
+    rubro: "home",
     descripcion: "Pantalla de lámpara plisada, con galón y flecos.",
     palabras: ["lámpara", "pantalla de lámpara"],
   },
   taza: {
     nombre: "Taza blanca",
     categoria: "Tazas",
-    rubro: "hogar",
+    rubro: "home",
     descripcion: "Taza blanca de borde redondo.",
     palabras: ["taza", "taza blanca", "taza para café"],
   },
   manta: {
     nombre: "Manta tejida",
     categoria: "Mantas",
-    rubro: "hogar",
+    rubro: "home",
     descripcion: "Manta tejida a crochet con rombos y un borde de color.",
     palabras: ["manta", "colcha", "manta tejida"],
   },

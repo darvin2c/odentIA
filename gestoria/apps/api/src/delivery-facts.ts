@@ -82,7 +82,7 @@ export async function deliveryConfigIn(
   return {
     methods,
     slots: await storeSlotsIn(tx, storeId),
-    failedTrip: shop?.failedTrip ?? "primera_tienda",
+    failedTrip: shop?.failedTrip ?? "first_store",
     origin,
     city: origin ? cityArea(origin) : (cityOfZones(methods) ?? limaCity()),
     timeZone,
@@ -227,8 +227,7 @@ export interface PlaceFacts {
   failedTrip: FailedTrip
 }
 
-const zoned = (m: Method) =>
-  m.isActive && m.type === "DeliveryModeOwnFleet" && m.cost === "por_zona"
+const zoned = (m: Method) => m.isActive && m.type === "DeliveryModeOwnFleet" && m.cost === "by_zone"
 
 /**
  * Lo que la tienda tiene para ese lugar, con lo configurado ahora: el reparto que llega (precio,
@@ -268,12 +267,12 @@ export function placeFacts(config: DeliveryConfig, place: Place): PlaceFacts {
     }
   const anywhere = atHome
     ? active
-        .filter((m) => m.type === "DeliveryModeOwnFleet" && m.cost !== "por_zona")
+        .filter((m) => m.type === "DeliveryModeOwnFleet" && m.cost !== "by_zone")
         .map((method) => {
           const price = deliveryPriceOf(method, { zone: null, listCents: null })
           return {
             method,
-            listCents: method.cost === "se_acuerda" || !price.ok ? null : price.listCents,
+            listCents: method.cost === "negotiated" || !price.ok ? null : price.listCents,
             payOnDelivery: method.acceptsPayOnDelivery,
           }
         })

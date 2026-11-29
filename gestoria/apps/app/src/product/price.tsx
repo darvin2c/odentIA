@@ -40,7 +40,7 @@ import { FieldProblem, Fold, PriceAlertNote, Section, useTyped } from "./parts"
 
 /**
  * Precio y ofertas de Sofi (prototipo `ficha/precio-card.tsx`): el precio, el mínimo, el costo y
- * el margen en vivo (solo con `costos.ver`), lo que Sofi puede ofrecer, el precio por cantidad,
+ * el margen en vivo (solo con `costs.view`), lo que Sofi puede ofrecer, el precio por cantidad,
  * por mayor y las promociones con fecha de todo el producto, de un color o de una talla, y el
  * simulador. Lo que cobraría Sofi lo calcula el servidor (`POST /simular`, la misma cuenta de los
  * pedidos): aquí no se rehace.
@@ -246,7 +246,7 @@ function MarginBar({ numbers, stale }: { numbers: MarginNumbers; stale: boolean 
               </span>
             ) : !negotiates ? (
               <span className="text-muted-foreground">
-                {base.status?.kind === "liquidacion"
+                {base.status?.kind === "clearance"
                   ? "En liquidación el precio es el final."
                   : base.minPriceCents === null
                     ? "Sin mínimo, Sofi no negocia."
@@ -549,7 +549,7 @@ function Simulator() {
       api<{ deliveries: DeliveryMethod[] }>(`/api/stores/${store.id}/payments-and-delivery`),
   })
   const deliveries = (lists.data?.deliveries ?? []).filter(
-    (d) => d.isActive && d.cost !== "se_acuerda",
+    (d) => d.isActive && d.cost !== "negotiated",
   )
   const method = deliveries.find((d) => d.id === delivery)
   const variant = sheet.variants.find(
@@ -561,7 +561,7 @@ function Simulator() {
     ...(variant ? { variantId: variant.id } : {}),
     quantity,
     ...(method ? { deliveryMethodId: method.id } : {}),
-    ...(method?.cost === "por_zona" ? { zone: zone || method.zones[0]?.name || null } : {}),
+    ...(method?.cost === "by_zone" ? { zone: zone || method.zones[0]?.name || null } : {}),
   }
   const sim = useQuery({
     queryKey: ["simular", store.id, sheet.id, sheet.updatedAt, body],
@@ -618,7 +618,7 @@ function Simulator() {
             </SelectContent>
           </Select>
         </div>
-        {method?.cost === "por_zona" && method.zones.length ? (
+        {method?.cost === "by_zone" && method.zones.length ? (
           <div className="flex min-w-36 flex-col gap-1.5 text-sm font-medium">
             Zona
             <Select
@@ -771,7 +771,7 @@ export function PriceCard() {
   const cost = costs ? sheet.lastCostCents : null
   const rowLabel = draft.grid?.rowName ?? rubro?.rowLabel ?? "Color"
   const columnLabel = draft.grid?.columnName ?? rubro?.columnLabel ?? "Talla"
-  const settled = draft.status?.kind === "liquidacion"
+  const settled = draft.status?.kind === "clearance"
   // Lo que la tienda pone bajo el mínimo o bajo el costo vale: solo se avisa en su fila.
   const floors = floorsOf(draft, sheet, costs)
   // La barra del margen: la cuenta del servidor con una unidad, al día con lo guardado.

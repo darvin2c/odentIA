@@ -43,25 +43,25 @@ function ownStyle(background: LineCollection | null): StyleSpecification {
     version: 8,
     glyphs: glyphs(),
     sources: {
-      fondo: {
+      background: {
         type: "geojson",
         data: (background ?? { type: "FeatureCollection", features: [] }) as never,
         attribution: "© OpenStreetMap",
       },
     },
     layers: [
-      { id: "fondo-color", type: "background", paint: { "background-color": "#f5f4f0" } },
+      { id: "base-color", type: "background", paint: { "background-color": "#f5f4f0" } },
       {
-        id: "fondo-rios",
+        id: "base-rivers",
         type: "line",
-        source: "fondo",
+        source: "background",
         filter: ["==", ["get", "k"], "rio"],
         paint: { "line-color": "#a9cbe4", "line-width": 1.6 },
       },
       {
-        id: "fondo-vias",
+        id: "base-roads",
         type: "line",
-        source: "fondo",
+        source: "background",
         filter: ["==", ["get", "k"], "via"],
         layout: { "line-cap": "round", "line-join": "round" },
         paint: {
@@ -79,9 +79,9 @@ function ownStyle(background: LineCollection | null): StyleSpecification {
         },
       },
       {
-        id: "fondo-costa",
+        id: "base-coast",
         type: "line",
-        source: "fondo",
+        source: "background",
         filter: ["==", ["get", "k"], "costa"],
         paint: { "line-color": "#7fb0d6", "line-width": 2 },
       },
@@ -229,14 +229,14 @@ export default function DeliveryMap(p: MapProps) {
         q.onPin([e.lngLat.lng, e.lngLat.lat])
         return
       }
-      if (!q.onDistrict || !m.getLayer("gz-relleno")) return
+      if (!q.onDistrict || !m.getLayer("gz-fill")) return
       const r = 6
       const f = m.queryRenderedFeatures(
         [
           [e.point.x - r, e.point.y - r],
           [e.point.x + r, e.point.y + r],
         ],
-        { layers: ["gz-relleno"] },
+        { layers: ["gz-fill"] },
       )[0]
       const code = f?.properties?.u as string | undefined
       if (code) {
@@ -244,10 +244,10 @@ export default function DeliveryMap(p: MapProps) {
         q.onDistrict(code)
       }
     })
-    m.on("mousemove", "gz-relleno", () => {
+    m.on("mousemove", "gz-fill", () => {
       if (last.current.onDistrict || last.current.onPin) m.getCanvas().style.cursor = "pointer"
     })
-    m.on("mouseleave", "gz-relleno", () => {
+    m.on("mouseleave", "gz-fill", () => {
       m.getCanvas().style.cursor = ""
     })
     return () => {
@@ -263,8 +263,8 @@ export default function DeliveryMap(p: MapProps) {
   // Los distritos con su zona, la selección y el foco.
   useEffect(() => {
     const m = map.current
-    if (!m || !version || !m.getSource("gz-distritos")) return
-    ;(m.getSource("gz-distritos") as GeoJSONSource).setData({
+    if (!m || !version || !m.getSource("gz-districts")) return
+    ;(m.getSource("gz-districts") as GeoJSONSource).setData({
       type: "FeatureCollection",
       features: p.districts.features.map((f) => {
         const z = p.colors[f.properties.u]
@@ -274,12 +274,12 @@ export default function DeliveryMap(p: MapProps) {
         }
       }),
     } as never)
-    ;(m.getSource("gz-etiquetas") as GeoJSONSource | undefined)?.setData(
+    ;(m.getSource("gz-labels") as GeoJSONSource | undefined)?.setData(
       labelsOf(p.districts) as never,
     )
-    m.setFilter("gz-elegido", ["==", ["get", "u"], p.selected ?? ""])
-    m.setFilter("gz-foco", ["==", ["get", "u"], focus ?? ""])
-    m.setPaintProperty("gz-relleno", "fill-opacity", [
+    m.setFilter("gz-selected", ["==", ["get", "u"], p.selected ?? ""])
+    m.setFilter("gz-focus", ["==", ["get", "u"], focus ?? ""])
+    m.setPaintProperty("gz-fill", "fill-opacity", [
       "case",
       [">=", ["coalesce", ["get", "z"], -2], 0],
       own ? 0.85 : 0.6,
@@ -292,9 +292,9 @@ export default function DeliveryMap(p: MapProps) {
   // Los anillos (sin distritos).
   useEffect(() => {
     const m = map.current
-    if (!m || !version || !m.getSource("gz-anillos")) return
+    if (!m || !version || !m.getSource("gz-rings")) return
     const list = p.rings && p.pin ? [...p.rings].sort((a, b) => b.km - a.km) : []
-    ;(m.getSource("gz-anillos") as GeoJSONSource).setData({
+    ;(m.getSource("gz-rings") as GeoJSONSource).setData({
       type: "FeatureCollection",
       features: list.map((a) => ({
         type: "Feature",
@@ -302,7 +302,7 @@ export default function DeliveryMap(p: MapProps) {
         geometry: { type: "Polygon", coordinates: [circle(p.pin!, a.km)] },
       })),
     } as never)
-    ;(m.getSource("gz-anillos-nombres") as GeoJSONSource).setData({
+    ;(m.getSource("gz-ring-names") as GeoJSONSource).setData({
       type: "FeatureCollection",
       features: list.map((a) => ({
         type: "Feature",
@@ -310,7 +310,7 @@ export default function DeliveryMap(p: MapProps) {
         geometry: { type: "Point", coordinates: [p.pin![0], p.pin![1] + a.km / 110.57] },
       })),
     } as never)
-    for (const id of ["gz-relleno", "gz-rayas"])
+    for (const id of ["gz-fill", "gz-stripes"])
       m.setLayoutProperty(id, "visibility", list.length ? "none" : "visible")
   }, [version, p.rings, p.pin])
 
@@ -504,19 +504,19 @@ function labelsOf(districts: DistrictCollection) {
 /** Las capas de gestorIA sobre el fondo que haya (se vuelven a poner si cambia el fondo). */
 function addLayers(m: MapLibre, districts: DistrictCollection) {
   // En el fondo propio, los ríos, las avenidas y la costa van encima de los colores: orientan.
-  const firstLabel = m.getLayer("fondo-rios")
-    ? "fondo-rios"
+  const firstLabel = m.getLayer("base-rivers")
+    ? "base-rivers"
     : m.getStyle().layers.find((l) => l.type === "symbol")?.id
-  if (!m.hasImage("gz-rayas")) m.addImage("gz-rayas", stripes())
-  m.addSource("gz-distritos", {
+  if (!m.hasImage("gz-stripes")) m.addImage("gz-stripes", stripes())
+  m.addSource("gz-districts", {
     type: "geojson",
     data: districts as never,
     attribution:
       '<a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">Distritos © OpenStreetMap</a>',
   })
-  m.addSource("gz-etiquetas", { type: "geojson", data: labelsOf(districts) as never })
-  m.addSource("gz-anillos", { type: "geojson", data: empty })
-  m.addSource("gz-anillos-nombres", { type: "geojson", data: empty })
+  m.addSource("gz-labels", { type: "geojson", data: labelsOf(districts) as never })
+  m.addSource("gz-rings", { type: "geojson", data: empty })
+  m.addSource("gz-ring-names", { type: "geojson", data: empty })
   // De la séptima zona en adelante, el último color, como en la leyenda (`zoneTone`).
   const color = [
     "match",
@@ -526,9 +526,9 @@ function addLayers(m: MapLibre, districts: DistrictCollection) {
   ] as never
   m.addLayer(
     {
-      id: "gz-relleno",
+      id: "gz-fill",
       type: "fill",
-      source: "gz-distritos",
+      source: "gz-districts",
       paint: {
         "fill-color": color,
         "fill-opacity": 0.08,
@@ -540,30 +540,30 @@ function addLayers(m: MapLibre, districts: DistrictCollection) {
   )
   m.addLayer(
     {
-      id: "gz-rayas",
+      id: "gz-stripes",
       type: "fill",
-      source: "gz-distritos",
+      source: "gz-districts",
       filter: ["==", ["coalesce", ["get", "z"], -2], -1],
-      paint: { "fill-pattern": "gz-rayas" },
+      paint: { "fill-pattern": "gz-stripes" },
     },
     firstLabel,
   )
   m.addLayer({
-    id: "gz-anillos",
+    id: "gz-rings",
     type: "fill",
-    source: "gz-anillos",
+    source: "gz-rings",
     paint: { "fill-color": color, "fill-opacity": 0.5 },
   })
   m.addLayer({
-    id: "gz-anillos-borde",
+    id: "gz-rings-borde",
     type: "line",
-    source: "gz-anillos",
+    source: "gz-rings",
     paint: { "line-color": "#1e3a8a", "line-width": 1.2, "line-dasharray": [2, 2] },
   })
   m.addLayer({
-    id: "gz-borde",
+    id: "gz-outline",
     type: "line",
-    source: "gz-distritos",
+    source: "gz-districts",
     paint: {
       "line-color": ["case", [">=", ["coalesce", ["get", "z"], -2], 0], "#ffffff", "#7c8696"],
       "line-width": ["interpolate", ["linear"], ["zoom"], 9, 0.6, 13, 1.6],
@@ -571,23 +571,23 @@ function addLayers(m: MapLibre, districts: DistrictCollection) {
     },
   })
   m.addLayer({
-    id: "gz-elegido",
+    id: "gz-selected",
     type: "line",
-    source: "gz-distritos",
+    source: "gz-districts",
     filter: ["==", ["get", "u"], ""],
     paint: { "line-color": "#0f172a", "line-width": 3.5 },
   })
   m.addLayer({
-    id: "gz-foco",
+    id: "gz-focus",
     type: "line",
-    source: "gz-distritos",
+    source: "gz-districts",
     filter: ["==", ["get", "u"], ""],
     paint: { "line-color": "#c2410c", "line-width": 3, "line-dasharray": [1.5, 1] },
   })
   m.addLayer({
-    id: "gz-nombres",
+    id: "gz-names",
     type: "symbol",
-    source: "gz-etiquetas",
+    source: "gz-labels",
     layout: {
       "text-field": ["get", "n"],
       "text-font": ["Noto Sans Bold"],
@@ -602,9 +602,9 @@ function addLayers(m: MapLibre, districts: DistrictCollection) {
     },
   })
   m.addLayer({
-    id: "gz-anillos-nombres",
+    id: "gz-ring-names",
     type: "symbol",
-    source: "gz-anillos-nombres",
+    source: "gz-ring-names",
     layout: {
       "text-field": ["get", "t"],
       "text-font": ["Noto Sans Bold"],
