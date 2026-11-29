@@ -7,7 +7,7 @@ import { readSecretsKey, sealSecret } from "./secrets.js"
 /**
  * Cobros de Calzados Rosa (lienzo «gestorIA · Configuración, de nuevo», tablero 6): el QR de su
  * Yape y de su Plin y, si el servidor tiene la llave de las credenciales, su Mercado Pago conectado
- * en modo prueba (con un token de mentira: crear el link de S/ 1 dirá que Mercado Pago no lo
+ * en modo prueba, visible en Integraciones › Mercado Pago y en Cobros (con un token de mentira: crear el link de S/ 1 dirá que Mercado Pago no lo
  * reconoce). Solo para desarrollo y demostraciones, como el resto de `seed.ts`.
  */
 

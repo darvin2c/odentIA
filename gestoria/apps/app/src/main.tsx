@@ -35,8 +35,9 @@ import { argosTabOf } from "./lib/argos"
 import { customerSearch } from "./lib/customers"
 import { currentPath } from "./lib/legacy-paths"
 import { startInstalledApp } from "./lib/notices"
-import { FILTERS, type OrderFilter } from "./lib/orders"
+import { FILTERS } from "./lib/orders"
 import { readUrl, toUrl } from "./lib/url-params"
+import { MercadoPagoPage } from "./mercado-pago"
 import { MercadoPagoReturnPage } from "./mercadopago-callback"
 import { DeviceNoticesPage } from "./notices"
 import { OrdersPage } from "./orders"
@@ -55,6 +56,7 @@ import {
 import { SofiPage } from "./sofi"
 import { InvitationPage, NewStorePage, StoreLayout, StoresPage } from "./stores"
 import { TeamPage } from "./team"
+import { WhatsAppPage } from "./whatsapp"
 
 // El tema que eligió la persona en «Apariencia» (el mismo de las clínicas), o el de su equipo.
 // Dentro de la tienda lo lleva el menú de la persona; aquí vale también para la entrada.
@@ -257,6 +259,16 @@ const storeChildren = [
   }),
   createRoute({
     getParentRoute: () => storeRoute,
+    path: "/settings/integrations/whatsapp",
+    component: inConfig(WhatsAppPage),
+  }),
+  createRoute({
+    getParentRoute: () => storeRoute,
+    path: "/settings/integrations/mercado-pago",
+    component: inConfig(MercadoPagoPage),
+  }),
+  createRoute({
+    getParentRoute: () => storeRoute,
     path: "/settings/notifications",
     component: inConfig(DeviceNoticesPage),
   }),
@@ -327,7 +339,7 @@ const routeTree = rootRoute.addChildren([
       component: NewStorePage,
     }),
     storeRoute.addChildren(storeChildren),
-    // La vuelta de Mercado Pago al conectar la pasarela (Cobros): su dirección es fija.
+    // La vuelta de Mercado Pago al conectar la pasarela (Integraciones): su dirección es fija.
     createRoute({
       getParentRoute: () => signedIn,
       path: "/mercadopago/callback",

@@ -293,7 +293,7 @@ export const HELP_SCREENS = {
     path: "/settings/payment-methods",
     opens: "configuracion",
     purpose:
-      "Los medios de pago que ofrece Sofi (Yape, Plin, transferencias) y la conexión con Mercado Pago para los links de pago.",
+      "Los medios de pago que ofrece Sofi (Yape, Plin, transferencias) y cómo ofrece el link de pago, con su estado y un enlace a Integraciones.",
     terms: [
       "cobros",
       "medios de pago",
@@ -317,8 +317,39 @@ export const HELP_SCREENS = {
     path: "/settings/integrations",
     opens: "configuracion",
     purpose:
-      "El WhatsApp de la tienda: conectar su número para que lo que escriben las clientas llegue a gestorIA y Sofi responda por WhatsApp.",
-    terms: ["integraciones", "WhatsApp", "número", "conectar", "Meta", "chats"],
+      "Las cuentas de la tienda en un solo lugar: Chats (WhatsApp; Instagram y Messenger pronto) y Cobros con link (Mercado Pago; Culqi, Izipay y Niubiz pronto). Cada conexión disponible tiene su página para ver y cambiar sus datos.",
+    terms: [
+      "integraciones",
+      "WhatsApp",
+      "número",
+      "conectar",
+      "chats",
+      "Mercado Pago",
+      "claves",
+      "prueba",
+      "reconectar",
+      "Instagram",
+      "Messenger",
+      "Culqi",
+      "Izipay",
+      "Niubiz",
+    ],
+  },
+  mercadoPago: {
+    label: "Mercado Pago",
+    path: "/settings/integrations/mercado-pago",
+    opens: "configuracion",
+    purpose:
+      "Conectar la cuenta de Mercado Pago, con permiso o claves, probar, cobrar de verdad, reconectar o desconectar. Cobros conserva los medios de pago, la comisión y si Sofi ofrece el link.",
+    terms: ["Mercado Pago", "claves", "prueba", "real", "reconectar", "desconectar"],
+  },
+  whatsapp: {
+    label: "WhatsApp",
+    path: "/settings/integrations/whatsapp",
+    opens: "configuracion",
+    purpose:
+      "Conectar, cambiar los datos y desconectar el número de WhatsApp de la tienda; ver sus mensajes de los últimos 7 días.",
+    terms: ["WhatsApp", "número", "conectar", "desconectar"],
   },
   avisos: {
     label: "Avisos al celular",
@@ -515,7 +546,7 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
         q: "¿Cómo le mando un link de pago?",
         a: [
           "En el pedido por pagar, «Crear link de pago» y después «Copiar el link», para pegarlo en la conversación. Cuando paga, el pedido pasa a pagado solo.",
-          "Si no aparece el botón, falta conectar Mercado Pago en Configuración, en Cobros, o venció el precio acordado.",
+          "Si no aparece el botón, falta conectar Mercado Pago en Configuración, en Integraciones, o venció el precio acordado.",
         ],
         needs: "ventas.atender",
         screen: "pedidos",
@@ -1107,27 +1138,37 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
         screen: "entregas",
       },
       {
+        id: "integraciones",
+        q: "¿Dónde veo las cuentas conectadas de mi tienda?",
+        a: [
+          "En Configuración, en Integraciones. Chats reúne WhatsApp; Instagram y Messenger dicen Pronto y todavía no se conectan. Cobros con link reúne Mercado Pago; Culqi, Izipay y Niubiz dicen Pronto. Abre una conexión para ver sus datos y vuelve con la miga Integraciones.",
+          "El estado viene de la conexión: Sin conectar, Conectado, Modo prueba o Se cayó. Si no se pudo consultar, reintenta: eso no significa que se haya caído. Las agencias siguen en Entregas y Despachos.",
+        ],
+        needs: "configuracion",
+        screen: "integraciones",
+      },
+      {
         id: "mercado-pago",
         q: "¿Cómo conecto Mercado Pago?",
         a: [
-          "En Configuración, en Cobros. Si ves «Conectar con Mercado Pago», entras con la cuenta de la tienda y das permiso, sin copiar ninguna clave. Si prefieres usar tus propias claves, toca «¿Prefieres usar tus propias claves?»; si ese botón no está, es «Conectar con mis claves». De las dos formas, el dinero de cada link llega directo a tu cuenta.",
+          "En Configuración, en Integraciones, abre Mercado Pago dentro de Cobros con link. Si ves «Conectar con Mercado Pago», entras con la cuenta de la tienda y das permiso, sin copiar ninguna clave. Si prefieres usar tus propias claves, toca «¿Prefieres usar tus propias claves?»; si ese botón no está, es «Conectar con mis claves». De las dos formas, el dinero de cada link llega directo a tu cuenta.",
           "Con tus claves: en tu panel de Mercado Pago Developers abres «Tus integraciones», eliges tu aplicación (si no tienes, la creas con el nombre de tu tienda), en «Credenciales» eliges «Prueba» y copias el «Access Token», no la «Public Key». Lo pegas en gestorIA, tocas «Probar» para ver de qué cuenta es y después «Conectar en modo prueba». Se guarda cifrado y no se vuelve a mostrar; no configuras nada más en tu panel.",
           "Empieza en modo prueba: «Probar con S/ 1» crea un link que pagas con la tarjeta de prueba de Mercado Pago, y ves cómo queda pagado solo. En modo prueba ningún pedido se cobra por link. Cuando te guste, «Cobrar de verdad»: entrando a tu cuenta, vuelve a pedir el permiso; con tus claves, pide el «Access Token» de «Producción» (el de prueba no sirve ahí).",
-          "Si Mercado Pago deja de reconocer la conexión (quitaste el permiso, cambiaste tus claves o borraste tu aplicación), Cobros dice «Sin permiso» y los pedidos se cobran a tu número o al recibir: toca «Volver a conectar». Si lo desconectas, los links ya enviados dejan de confirmarse solos: esos pagos los revisas tú.",
+          "Si Mercado Pago deja de reconocer la conexión (quitaste el permiso, cambiaste tus claves o borraste tu aplicación), la página de Mercado Pago dice «Se cayó» y los pedidos se cobran a tu número o al recibir: toca «Volver a conectar». Si lo desconectas, los links ya enviados dejan de confirmarse solos: esos pagos los revisas tú.",
         ],
         needs: "configuracion",
-        screen: "pagos",
+        screen: "mercadoPago",
       },
       {
         id: "whatsapp",
         q: "¿Cómo conecto el WhatsApp de mi tienda?",
         a: [
-          "En Configuración, en Integraciones, «Conectar mi WhatsApp». Copias tres datos de «WhatsApp › Configuración de la API» en la aplicación gestorIA de Meta: el identificador del número, el de la cuenta de WhatsApp Business y la clave de acceso. gestorIA los revisa con Meta antes de guardarlos y la clave no se vuelve a mostrar. La clave de prueba de Meta vence en un día: después, «Cambiar los datos» y pegas otra.",
+          "En Configuración, en Integraciones, abre WhatsApp y toca «Conectar mi WhatsApp». Copias tres datos de «WhatsApp › Configuración de la API» en la aplicación gestorIA de Meta: el identificador del número, el de la cuenta de WhatsApp Business y la clave de acceso. gestorIA los revisa con Meta antes de guardarlos y la clave no se vuelve a mostrar. La clave de prueba de Meta vence en un día: después, «Cambiar los datos» y pegas otra.",
           "Conectado, lo que te escriben llega a gestorIA y, si Sofi está encendida, ella responde desde tu número; si está apagada, la conversación espera a una persona. Las fotos que mandan se guardan con su mensaje. Sofi solo puede escribir dentro de las 24 horas del último mensaje de la clienta: después WhatsApp pide una plantilla aprobada, que gestorIA todavía no envía, y en Integraciones ves cuántos mensajes no salieron por eso.",
           "«Desconectar» deja de recibir y de responder por WhatsApp; las conversaciones que ya llegaron se quedan y tu número no cambia en Meta.",
         ],
         needs: "configuracion",
-        screen: "integraciones",
+        screen: "whatsapp",
       },
       {
         id: "avisos-al-celular",

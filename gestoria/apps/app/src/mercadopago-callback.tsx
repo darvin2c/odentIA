@@ -24,7 +24,7 @@ export function MercadoPagoReturnPage() {
       }),
     onSuccess: ({ storeId, mode }) =>
       void navigate({
-        href: `/s/${storeId}/settings/payment-methods?mp=${toUrl("mp", mode)}`,
+        href: `/s/${storeId}/settings/integrations/mercado-pago?mp=${toUrl("mp", mode)}`,
         replace: true,
       }),
   })
@@ -34,7 +34,7 @@ export function MercadoPagoReturnPage() {
     sent.current = true
     finish.mutate()
   }, [finish, params.code, params.state])
-  const back = storeOfState ? `/s/${storeOfState}/settings/payment-methods` : "/"
+  const back = storeOfState ? `/s/${storeOfState}/settings/integrations/mercado-pago` : "/"
 
   return (
     <main className="mx-auto flex min-h-dvh max-w-md flex-col justify-center gap-4 p-6">
@@ -45,15 +45,15 @@ export function MercadoPagoReturnPage() {
             message={
               params.error === "access_denied"
                 ? "No diste el permiso en Mercado Pago. Puedes volver a intentarlo cuando quieras."
-                : "Mercado Pago no devolvió el permiso. Vuelve a Cobros e inténtalo otra vez."
+                : "Mercado Pago no devolvió el permiso. Vuelve a Integraciones e inténtalo otra vez."
             }
           />
-          <Button render={<a href={back} />}>Volver a Cobros</Button>
+          <Button render={<a href={back} />}>Volver a Integraciones</Button>
         </>
       ) : finish.isError ? (
         <>
           <ErrorState title="No se conectó Mercado Pago" error={finish.error} />
-          <Button render={<a href={back} />}>Volver a Cobros</Button>
+          <Button render={<a href={back} />}>Volver a Integraciones</Button>
         </>
       ) : (
         <LoadingState message="Conectando tu Mercado Pago…" />

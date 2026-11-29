@@ -93,7 +93,7 @@ const SECTIONS: Record<ConfigSectionId, ConfigSection> = {
     needs: "configuracion",
     support: true,
   },
-  // Las conexiones con otros servicios (tablero 5): por ahora, el WhatsApp de la tienda.
+  // Las cuentas que conecta la tienda, agrupadas en chats y cobros con link.
   integraciones: {
     id: "integraciones",
     label: "Integraciones",
@@ -202,7 +202,13 @@ export const ONLY_YOURS_TEXT =
 
 /** El apartado de una ruta de la tienda (`/settings/brand`), o null si no es uno. */
 export function configSectionOf(path: string): ConfigSection | null {
-  return CONFIG_GROUPS.flatMap((group) => group.items).find((item) => item.path === path) ?? null
+  const sectionPath =
+    path === "/settings/integrations/mercado-pago" || path === "/settings/integrations/whatsapp"
+      ? SECTIONS.integraciones.path
+      : path
+  return (
+    CONFIG_GROUPS.flatMap((group) => group.items).find((item) => item.path === sectionPath) ?? null
+  )
 }
 
 export function sectionById(id: ConfigSectionId): ConfigSection {
@@ -436,7 +442,7 @@ export function toDoItems(
           : `Con ${PROVIDER_NAMES[gateway.provider]}: el pago se confirma solo.`,
     action: {
       label: charging ? "Ver" : gateway ? "Terminar" : "Conectar pasarela",
-      path: SECTIONS.pagos.path,
+      path: "/settings/integrations/mercado-pago",
     },
   })
   return { selling, more }
@@ -540,7 +546,7 @@ export function configLines(
         : !overview.paymentLink
           ? "Sin pasarela"
           : overview.paymentLink.state !== "conectada"
-            ? `${PROVIDER_NAMES[overview.paymentLink.provider]}: sin permiso`
+            ? `${PROVIDER_NAMES[overview.paymentLink.provider]}: Se cayó`
             : overview.paymentLink.mode === "prueba"
               ? `${PROVIDER_NAMES[overview.paymentLink.provider]} en prueba`
               : `Con ${PROVIDER_NAMES[overview.paymentLink.provider]}`,
@@ -598,8 +604,13 @@ export function configLines(
     const number = overview.whatsapp.displayNumber
     lines.integraciones = {
       id: "integraciones",
-      summary: number ? `WhatsApp ${number}` : "WhatsApp sin conectar",
-      status: number ? "Conectado" : "Sin conectar",
+      summary: [
+        number ? `WhatsApp ${number}: Conectado` : "WhatsApp: Sin conectar",
+        overview.paymentLink
+          ? `Mercado Pago: ${overview.paymentLink.state !== "conectada" ? "Se cayó" : overview.paymentLink.mode === "prueba" ? "Modo prueba" : "Conectado"}`
+          : "Mercado Pago: Sin conectar",
+      ].join(" · "),
+      status: "Chats y cobros con link",
       // Sin WhatsApp se vende igual (por «Probar a Sofi» y lo que anota el equipo): sin punto.
       pending: false,
     }
@@ -645,6 +656,7 @@ export interface SearchEntry {
   /** Lo que se ve en el resultado. */
   text: string
   section: ConfigSectionId
+  path?: string
   /** Las palabras con que se encuentra, además de las de `text`. */
   terms: readonly string[]
 }
@@ -654,6 +666,7 @@ export const SEARCH_INDEX: readonly SearchEntry[] = [
   {
     text: "WhatsApp de la tienda",
     section: "integraciones",
+    path: "/settings/integrations/whatsapp",
     terms: ["whatsapp", "número", "numero", "meta", "chat", "conectar"],
   },
   { text: "Nombre de la tienda", section: "datos", terms: ["nombre", "tienda"] },
@@ -711,13 +724,15 @@ export const SEARCH_INDEX: readonly SearchEntry[] = [
   },
   {
     text: "Cobrar por link de pago",
-    section: "pagos",
+    section: "integraciones",
+    path: "/settings/integrations/mercado-pago",
     terms: ["link", "pasarela", "mercado pago", "tarjeta", "yape", "enlace"],
   },
   {
     text: "Probar Mercado Pago con S/ 1",
-    section: "pagos",
-    terms: ["prueba", "probar", "modo prueba", "cobrar de verdad", "comisión"],
+    section: "integraciones",
+    path: "/settings/integrations/mercado-pago",
+    terms: ["prueba", "probar", "modo prueba", "cobrar de verdad", "claves", "reconectar"],
   },
   {
     text: "Quién confirma un pago con captura",
@@ -893,5 +908,8 @@ export function searchConfig(
       return true
     })
     .slice(0, limit)
-    .map(({ entry }) => ({ text: entry.text, section: SECTIONS[entry.section] }))
+    .map(({ entry }) => ({
+      text: entry.text,
+      section: { ...SECTIONS[entry.section], ...(entry.path ? { path: entry.path } : {}) },
+    }))
 }
