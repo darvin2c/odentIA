@@ -234,6 +234,13 @@ body {
   }
 }
 
+@media (min-width: 1024px) {
+  /* En la computadora, Sofi y el carrito están en la cabecera. */
+  .vv.sf-home .bar {
+    display: none;
+  }
+}
+
 /* el producto: la forma del celular hasta 1023 px y la de la computadora desde ahí */
 .sf-web {
   display: none;

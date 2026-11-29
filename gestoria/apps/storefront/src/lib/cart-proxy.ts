@@ -45,7 +45,7 @@ const unavailable = () =>
 
 type Context = Pick<APIContext, "request" | "url" | "cookies">
 
-function save(context: Context, { id, key }: CartKey) {
+export function save(context: Context, { id, key }: CartKey) {
   context.cookies.set(CART_COOKIE, `${id}.${key}`, { ...COOKIE_OPTIONS, maxAge: MAX_AGE })
 }
 

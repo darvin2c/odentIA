@@ -1,5 +1,6 @@
 ---
 import { CartCheckout } from "../components/cart/CartCheckout"
+import { SofiPanel } from "../components/SofiPanel"
 import { CatalogView } from "../components/CatalogView"
 import Unavailable from "../components/Unavailable.astro"
 import Base from "../layouts/Base.astro"
@@ -48,6 +49,7 @@ const image = catalog
     >
       <CatalogView client:load catalog={catalog} initial={filters} />
       <CartCheckout client:load store={catalog.store} />
+      <SofiPanel client:load store={catalog.store} />
     </Base>
   ) : result.status === "missing" ? (
     <Unavailable

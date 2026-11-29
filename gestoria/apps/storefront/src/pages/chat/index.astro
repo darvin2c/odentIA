@@ -4,6 +4,7 @@
  * entera en el celular. Muestra lo hablado por WhatsApp y sigue allá, con el código de su pedido.
  * No se guarda en cachés, no se indexa y no usa nada de las páginas públicas.
  */
+import ChatComposer from "../../components/ChatComposer.astro"
 import { API_ORIGIN } from "../../lib/origin"
 import { CHAT_COOKIE, CHAT_COOKIE_OPTIONS, CHAT_SECRET } from "../../lib/private-chat"
 import { storeOf } from "../../lib/store"
@@ -80,7 +81,7 @@ const color = history?.shop.color?.match(/^#[a-f\d]{6}$/i)?.[0]
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="robots" content="noindex, nofollow" />
-    <title>{history ? `Sofi · ${history.shop.name}` : "Tu conversación"}</title>
+    <title>{history ? `Sofi · ${history.shop.name}` : "Chat con Sofi"}</title>
   </head>
   <body style={color ? `--brand:${color}` : undefined}>
     <main>
@@ -100,27 +101,38 @@ const color = history?.shop.color?.match(/^#[a-f\d]{6}$/i)?.[0]
         <button>Abrir mi conversación</button>
       </form>
 
+      <ol id="messages" tabindex="0" aria-label="Tu conversación" hidden={!history}>
+        {history?.messages.map((m) => (
+          <li class={m.author === "customer" ? "mine" : undefined}>
+            <p>{m.text}</p>
+            <small>
+              {m.author === "customer" ? "Tú" : m.author === "sofi" ? "Sofi" : history!.shop.name}
+              {" · "}
+              <time datetime={m.at}>{when!.format(new Date(m.at))}</time>
+            </small>
+          </li>
+        ))}
+      </ol>
       {
-        history ? (
-          <ol id="messages" tabindex="0" aria-label="Tu conversación">
-            {history.messages.map((m) => (
-              <li class={m.author === "customer" ? "mine" : undefined}>
-                <p>{m.text}</p>
-                <small>
-                  {m.author === "customer" ? "Tú" : m.author === "sofi" ? "Sofi" : history!.shop.name}
-                  {" · "}
-                  <time datetime={m.at}>{when!.format(new Date(m.at))}</time>
-                </small>
-              </li>
-            ))}
-          </ol>
-        ) : (
+        !history && (
           <div id="locked" class="empty">
             <p>
-              Tu conversación es privada. Ábrela con el enlace personal que te llegó por WhatsApp.
+              Escríbele a Sofi y te responde aquí. Si te llegó un enlace personal por WhatsApp,
+              ábrelo para ver esa conversación.
             </p>
             <noscript>Para abrir tu enlace, activa JavaScript en tu navegador.</noscript>
           </div>
+        )
+      }
+
+      {/* Si no se pudo cargar su conversación privada, no se abre otra aparte. */}
+      {
+        link && Astro.response.status !== 503 && (
+          <ChatComposer
+            mode={history ? "private" : "web"}
+            timeZone={history?.shop.timeZone}
+            shopName={history?.shop.name}
+          />
         )
       }
 

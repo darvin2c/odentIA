@@ -1,6 +1,7 @@
 ---
 import { firstChoice, type Showcase } from "@gestoria/app/storefront/lib"
 import { CartCheckout } from "../components/cart/CartCheckout"
+import { SofiPanel } from "../components/SofiPanel"
 import { ProductView } from "../components/ProductView"
 import Unavailable from "../components/Unavailable.astro"
 import Base from "../layouts/Base.astro"
@@ -58,6 +59,7 @@ const image = page?.media.photos.length ? `${origin}/photo/${slug}` : null
         initial={choiceOf(page, Astro.url.searchParams, first)}
       />
       <CartCheckout client:load store={page.store} />
+      <SofiPanel client:load store={page.store} />
     </Base>
   ) : result.status === "missing" ? (
     <Unavailable

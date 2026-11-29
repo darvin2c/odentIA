@@ -1,0 +1,255 @@
+---
+/*
+ * Escribirle a Sofi en `/chat`: sin cuenta (`web`, con el carrito) o en la conversación privada
+ * (`private`). Pinta en la lista `#messages` de la página. Un mensaje conserva su id hasta que el
+ * servidor lo recibe: reintentar no lo duplica y el borrador no se pierde.
+ */
+interface Props {
+  mode: "web" | "private"
+  timeZone?: string
+  shopName?: string
+}
+const { mode, timeZone, shopName } = Astro.props
+---
+
+<div id="composer" data-mode={mode} data-time-zone={timeZone} data-shop={shopName} hidden>
+  <p id="composer-status" role="status"></p>
+  <button type="button" id="composer-retry" class="link" hidden>Pedir la respuesta otra vez</button>
+  <form>
+    <label for="composer-text">Escribe tu mensaje</label>
+    <div>
+      <textarea id="composer-text" rows="2" maxlength="1000" required></textarea>
+      <button type="submit">Enviar</button>
+    </div>
+  </form>
+  {
+    mode === "web" && (
+      <button type="button" id="composer-whatsapp" class="link" hidden>
+        Seguir por WhatsApp
+      </button>
+    )
+  }
+</div>
+<noscript>Para escribirle a la tienda desde aquí, activa JavaScript en tu navegador.</noscript>
+
+<script>
+  interface Message {
+    author: "customer" | "sofi" | "person"
+    text: string
+    at: string
+  }
+  interface View {
+    status: "ready" | "pending" | "person"
+    whatsapp?: boolean
+    messages: Message[]
+  }
+  interface Draft {
+    id: string
+    text: string
+  }
+
+  const box = document.querySelector<HTMLElement>("#composer")
+  const list = document.querySelector<HTMLOListElement>("#messages")
+  if (box && list) {
+    const web = box.dataset.mode === "web"
+    const url = web ? "/api/chat" : "/api/chat/private"
+    const key = `gestoria_chat_${box.dataset.mode}`
+    const find = <T extends HTMLElement>(id: string) => box.querySelector<T>(`#${id}`)
+    const form = box.querySelector("form")!
+    const input = find<HTMLTextAreaElement>("composer-text")!
+    const send = form.querySelector("button")!
+    const status = find("composer-status")!
+    const retry = find<HTMLButtonElement>("composer-retry")!
+    const follow = find<HTMLButtonElement>("composer-whatsapp")
+    const when = new Intl.DateTimeFormat("es-PE", {
+      timeZone: box.dataset.timeZone,
+      day: "numeric",
+      month: "short",
+      hour: "numeric",
+      minute: "2-digit",
+    })
+    const product = new URLSearchParams(location.search).get("product")
+    const productId = product && /^[0-9a-f-]{36}$/i.test(product) ? product : null
+    /** El mensaje que el servidor ya recibió y todavía no tiene respuesta. */
+    let waiting: Draft | null = null
+    let busy = false
+
+    const stored = (): Draft | null => {
+      try {
+        return JSON.parse(sessionStorage.getItem(key) ?? "null")
+      } catch {
+        return null
+      }
+    }
+    const keep = (draft: Draft | null) => {
+      if (draft) sessionStorage.setItem(key, JSON.stringify(draft))
+      else sessionStorage.removeItem(key)
+    }
+
+    // Los estilos de la lista son de la página: lo nuevo lleva su misma marca.
+    const marks = [...list.attributes].filter((a) => a.name.startsWith("data-astro-cid"))
+    const element = (tag: string) => {
+      const node = document.createElement(tag)
+      for (const mark of marks) node.setAttribute(mark.name, mark.value)
+      return node
+    }
+    /** El texto tal cual; solo las direcciones https se vuelven enlaces. */
+    const paragraph = (text: string) => {
+      const node = element("p")
+      for (const part of text.split(/(https:\/\/[^\s<>"]*[^\s<>".,;:!?)»])/)) {
+        if (!part.startsWith("https://")) node.append(part)
+        else {
+          const link = element("a") as HTMLAnchorElement
+          link.href = part
+          link.textContent = part
+          link.target = "_blank"
+          link.rel = "noopener noreferrer"
+          link.style.color = "inherit"
+          node.append(link)
+        }
+      }
+      return node
+    }
+
+    const render = (view: View) => {
+      if (view.messages.length > 0) {
+        list.replaceChildren(
+          ...view.messages.map((m) => {
+            const item = element("li")
+            if (m.author === "customer") item.className = "mine"
+            const by = element("small")
+            const name =
+              m.author === "customer"
+                ? "Tú"
+                : m.author === "sofi"
+                  ? "Sofi"
+                  : (box.dataset.shop ?? "La tienda")
+            by.textContent = `${name} · ${when.format(new Date(m.at))}`
+            item.append(paragraph(m.text), by)
+            return item
+          }),
+        )
+        list.hidden = false
+        document.querySelector("#locked")?.setAttribute("hidden", "")
+        list.scrollTop = list.scrollHeight
+      }
+      if (follow) follow.hidden = !view.whatsapp
+    }
+
+    const say = (view: View) => {
+      status.textContent =
+        view.status === "person"
+          ? web
+            ? "Una persona de la tienda tiene que ver esto y por aquí no puede responderte: sigue por WhatsApp."
+            : "Una persona de la tienda sigue esto: te responde por WhatsApp."
+          : view.status === "pending"
+            ? "Tu mensaje llegó. Sofi todavía no responde."
+            : ""
+    }
+
+    const post = async (path: string, body: unknown) => {
+      const response = await fetch(path, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      })
+      const data = await response.json()
+      if (!response.ok) throw new Error(data?.error?.message ?? "No se pudo enviar.")
+      return data
+    }
+
+    /** Envía (o vuelve a pedir la respuesta de) un mensaje con su mismo id. */
+    const deliver = async (draft: Draft, tries = 0) => {
+      busy = true
+      send.disabled = true
+      retry.hidden = true
+      status.textContent = "Enviando… Sofi puede tardar un momento."
+      try {
+        const view: View = await post(url, { ...draft, productId })
+        // Lo que escribió mientras tanto se conserva.
+        if (input.value.trim() === draft.text) input.value = ""
+        if (stored()?.id === draft.id) keep(null)
+        render(view)
+        say(view)
+        waiting = view.status === "pending" ? draft : null
+        if (waiting && tries < 5) {
+          setTimeout(() => void deliver(draft, tries + 1), 5_000)
+          return
+        }
+        retry.hidden = !waiting
+      } catch (error) {
+        // Solo lo que dijo el servidor; un corte de red no dice si llegó.
+        status.textContent =
+          error instanceof Error && error.name === "Error"
+            ? `${error.message} Tu mensaje sigue aquí.`
+            : "No pudimos confirmar el envío. Tu mensaje sigue aquí: vuelve a tocar Enviar."
+        retry.hidden = !waiting
+      }
+      busy = false
+      send.disabled = false
+    }
+
+    input.addEventListener("input", () => {
+      const text = input.value.trim()
+      const draft = stored()
+      // El mismo texto conserva su id; si cambia, es otro mensaje.
+      if (draft?.text !== text) keep(text ? { id: crypto.randomUUID(), text } : null)
+    })
+    input.addEventListener("keydown", (event) => {
+      if (event.key !== "Enter" || event.shiftKey || event.isComposing) return
+      event.preventDefault()
+      form.requestSubmit()
+    })
+    form.addEventListener("submit", (event) => {
+      event.preventDefault()
+      const text = input.value.trim()
+      if (!text || busy) return
+      const draft = stored()
+      const message = draft?.text === text ? draft : { id: crypto.randomUUID(), text }
+      keep(message)
+      void deliver(message)
+    })
+    retry.addEventListener("click", () => {
+      if (waiting && !busy) void deliver(waiting, 5)
+    })
+    follow?.addEventListener("click", async () => {
+      follow.disabled = true
+      try {
+        const { url: whatsapp } = await post("/api/chat/whatsapp", {})
+        location.assign(whatsapp)
+      } catch {
+        status.textContent = "No pudimos abrir WhatsApp. Vuelve a intentarlo."
+      }
+      follow.disabled = false
+    })
+
+    input.value = stored()?.text ?? ""
+    box.hidden = false
+    if (web)
+      fetch(url)
+        .then(async (response) => {
+          const data = await response.json()
+          if (follow && data?.error?.code === "CHAT_ELSEWHERE") follow.hidden = false
+          if (!response.ok) throw new Error(data?.error?.message)
+          render(data)
+          say(data)
+        })
+        .catch((error: unknown) => {
+          status.textContent =
+            (error instanceof Error && error.message) || "No pudimos cargar tu conversación."
+        })
+  }
+</script>
+
+<style>
+  #composer { border-top: 1px solid #ddd; background: white; padding: .5rem 1rem .75rem }
+  #composer[hidden], #composer button[hidden] { display: none }
+  p { margin: 0 0 .35rem; color: #555; font-size: .9rem }
+  p:empty { display: none }
+  label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%) }
+  form div { display: flex; align-items: flex-end; gap: .5rem }
+  textarea { flex: 1; min-width: 0; resize: none; border: 1px solid #bbb; border-radius: 1rem; padding: .6rem .85rem; font: inherit }
+  button { min-height: 3rem; border: 0; border-radius: 2rem; padding: .75rem 1.25rem; background: var(--ink); color: white; font: inherit; font-weight: 700; cursor: pointer }
+  button:disabled { opacity: .6; cursor: default }
+  button.link { display: block; width: 100%; min-height: 2.75rem; padding: .5rem; background: none; color: var(--ink) }
+</style>
