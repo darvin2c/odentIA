@@ -249,7 +249,7 @@ describe("el envío", () => {
     expect(app.calls.map((call) => call.type)).toEqual(["team.remove"])
     // Ni cuando ya le toca al segundo: espera al primero.
     await deliverAppContractRequests(ownerDb, [SENDER], { fetch: app.fetch, now: soon(61_000) })
-    expect(app.calls.map((call) => call.type)).toEqual(["team.remove", "equipo.quitar"])
+    expect(app.calls.map((call) => call.type)).toEqual(["team.remove", "team.remove"])
     await deliverAppContractRequests(ownerDb, [SENDER], { fetch: app.fetch, now: soon(61_000) })
     expect(app.calls.map((call) => call.type)).toEqual([
       "team.remove",
