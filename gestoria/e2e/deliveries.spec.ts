@@ -122,7 +122,7 @@ test("Rosa pone su punto, confirma las zonas que propone gestorIA y las ajusta",
   await expect(zones).toContainText("S/ 13")
 
   // «Reglas»: el envío gratis, con lo que dirá Sofi antes de guardar.
-  await page.getByRole("button", { name: /Editar: Reglas/ }).click()
+  await page.getByRole("button", { name: /Editar ?: Reglas/ }).click()
   const rules = surface(page, "Reglas")
   await rules.getByRole("radio", { name: "Gratis desde un monto" }).click()
   await rules.getByLabel("Desde una compra de").fill("150")
