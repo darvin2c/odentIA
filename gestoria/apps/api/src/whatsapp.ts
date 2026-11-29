@@ -553,7 +553,11 @@ export async function receiveWhatsApp(
       if (!saved) continue
       await ownerDb
         .update(conversation)
-        .set({ lastCustomerAt: sql`now()`, updatedAt: sql`now()` })
+        .set({
+          // Un aviso atrasado no vuelve a abrir la ventana ni adelanta el reloj de la tienda.
+          lastCustomerAt: sql`greatest(${conversation.lastCustomerAt}, least(${message.sentAt}::timestamptz, now()))`,
+          updatedAt: sql`now()`,
+        })
         .where(eq(conversation.id, conversationId))
       if (content.mediaId)
         pending.photos.push({
@@ -761,7 +765,6 @@ export async function sendWhatsApp(
 ): Promise<{ sent: number; late: number; failed: number; unsure: number }> {
   const run = { sent: 0, late: 0, failed: 0, unsure: 0 }
   if (!deps.app || !deps.secretsKey) return run
-  const now = deps.now?.() ?? new Date()
   const lines = new Map<string, Awaited<ReturnType<typeof lineOf>>>()
   for (const message of await unsentIn(ownerDb, only)) {
     const [claimed] = await ownerDb
@@ -784,7 +787,8 @@ export async function sendWhatsApp(
         })
         .where(eq(whatsappSend.messageId, message.id))
     const last = message.lastCustomerAt
-    if (!last || now.getTime() - last.getTime() > SERVICE_WINDOW_MS) {
+    const now = deps.now?.() ?? new Date()
+    if (!last || now.getTime() - last.getTime() >= SERVICE_WINDOW_MS) {
       await finish("fuera_de_plazo")
       run.late++
       continue

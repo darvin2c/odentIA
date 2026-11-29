@@ -372,6 +372,20 @@ describe("lo que llega por WhatsApp", () => {
     expect(buckets.store.files.size).toBe(0)
   })
 
+  it("un aviso atrasado conserva la hora del último mensaje de la clienta", async () => {
+    const before = await theConversation()
+    const stamp = Math.floor((Date.now() - 26 * 3_600_000) / 1000)
+    replies.push("Gracias por escribirnos.")
+    await notice({
+      id: "wamid.atrasado",
+      timestamp: String(stamp),
+      type: "text",
+      text: { body: "Hola" },
+    })
+    await settle()
+    expect((await theConversation()).lastCustomerAt).toEqual(before.lastCustomerAt)
+  })
+
   it("pasadas 24 horas de su último mensaje no sale, y lo dice", async () => {
     const conv = await theConversation()
     const old = new Date(Date.now() - 25 * 3_600_000)
