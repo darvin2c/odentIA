@@ -173,7 +173,7 @@ const policy = (over: Json = {}) =>
 const withCourier = (id: string, name: string) =>
   call("lucia", "POST", `${base}/orders/${id}/courier`, { courier: { name } })
 const shipped = (id: string) => call("lucia", "POST", `${base}/orders/${id}/shipped`, {})
-const aviso = (o: Json, kind: string) =>
+const aviso = (o: Json, tipo: string) =>
   (o.events as Json[]).filter((e) => e.action === "notice" && e.detail.kind === tipo)
 
 const sofi = (over: Partial<SofiToolContext> = {}): SofiToolContext => ({
