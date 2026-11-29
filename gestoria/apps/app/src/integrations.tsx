@@ -1,11 +1,23 @@
-import { Button } from "@odentia/ui"
-import { ErrorState, LoadingState } from "@odentia/ui-patterns"
-import { useQuery } from "@tanstack/react-query"
+import { Badge, Button, toast } from "@odentia/ui"
+import { ErrorState, FormDrawer, LoadingState, submitErrorMessage } from "@odentia/ui-patterns"
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { Link } from "@tanstack/react-router"
 import { type ReactNode, useState } from "react"
 import { api } from "./lib/api"
-import { type IntegrationState, integrationAction, paymentLinkState } from "./lib/integrations"
+import {
+  GATEWAY_NAMES,
+  GATEWAY_RELATED_KEYS,
+  GATEWAYS_KEY,
+  type GatewayProvider,
+  type GatewayRow,
+  type GatewaysStatus,
+  gatewayState,
+  type IntegrationState,
+  integrationAction,
+} from "./lib/integrations"
 import type { LinkStatus } from "./lib/payment-methods"
+import { money } from "./lib/store"
+import { trialCents } from "./mercado-pago"
 import { StoreHeader, useStoreContext } from "./stores"
 import type { WhatsAppStatus } from "./whatsapp"
 
@@ -14,10 +26,6 @@ export function IntegrationsPage() {
   const whatsapp = useQuery({
     queryKey: ["whatsapp", store.id],
     queryFn: () => api<WhatsAppStatus>(`/api/stores/${store.id}/whatsapp`),
-  })
-  const payment = useQuery({
-    queryKey: ["link-de-pago", store.id],
-    queryFn: () => api<LinkStatus>(`/api/stores/${store.id}/payment-link`),
   })
   return (
     <>
@@ -63,40 +71,234 @@ export function IntegrationsPage() {
         </li>
         <SocialRows storeId={store.id} />
       </IntegrationGroup>
-      <IntegrationGroup title="Cobros con link">
+      <GatewayGroups
+        storeId={store.id}
+        currency={store.currency}
+        canEdit={store.permissions.includes("settings")}
+      />
+    </>
+  )
+}
+
+const GATEWAY_PATHS: Record<
+  GatewayProvider,
+  "/s/$storeId/settings/integrations/mercado-pago" | "/s/$storeId/settings/integrations/culqi"
+> = {
+  mercadopago: "/s/$storeId/settings/integrations/mercado-pago",
+  culqi: "/s/$storeId/settings/integrations/culqi",
+}
+
+/** Las pasarelas que todavía no se pueden conectar, con el porqué. */
+const SOON_GATEWAYS = [
+  { name: "Izipay", reason: "Falta probarla con una cuenta de prueba de Izipay." },
+  { name: "Niubiz", reason: "Falta probarla con una cuenta de prueba de Niubiz." },
+]
+
+/**
+ * «Cobras el link con» (la pasarela en uso, sola) y «Otras pasarelas» (cada una una vez). Con
+ * cuál se cobra se elige aquí; cada pasarela se conecta en su página.
+ */
+function GatewayGroups({
+  storeId,
+  currency,
+  canEdit,
+}: {
+  storeId: string
+  currency: string
+  canEdit: boolean
+}) {
+  const gateways = useQuery({
+    queryKey: GATEWAYS_KEY(storeId),
+    queryFn: () => api<GatewaysStatus>(`/api/stores/${storeId}/payment-gateways`),
+  })
+  // Solo para saber si se puede conectar (el servidor puede tener la pasarela apagada).
+  const mercadoPago = useQuery({
+    queryKey: ["link-de-pago", storeId],
+    queryFn: () => api<LinkStatus>(`/api/stores/${storeId}/payment-link`),
+  })
+  const culqi = useQuery({
+    queryKey: ["culqi", storeId],
+    queryFn: () => api<{ available: boolean }>(`/api/stores/${storeId}/payment-gateways/culqi`),
+  })
+  const [using, setUsing] = useState<GatewayProvider | null>(null)
+  if (gateways.isPending || gateways.isError)
+    return (
+      <IntegrationGroup title="Cobras el link con">
         <li className="border-t px-4 py-3">
-          {payment.isPending ? (
-            <LoadingState message="Consultando Mercado Pago…" />
-          ) : payment.isError ? (
+          {gateways.isPending ? (
+            <LoadingState message="Consultando tus pasarelas…" />
+          ) : (
             <ErrorState
               className="[&_button]:min-h-11"
-              error={payment.error}
-              onRetry={() => void payment.refetch()}
-            />
-          ) : (
-            <IntegrationRow
-              name="Mercado Pago"
-              state={paymentLinkState(payment.data)}
-              detail={
-                payment.data.connection?.account
-                  ? `Cuenta ${payment.data.connection.account}`
-                  : payment.data.available
-                    ? "Cobra con tu cuenta de Mercado Pago."
-                    : "La conexión todavía no está disponible."
-              }
-              path="/s/$storeId/settings/integrations/mercado-pago"
-              storeId={store.id}
-              available={payment.data.available || Boolean(payment.data.connection)}
+              error={gateways.error}
+              onRetry={() => void gateways.refetch()}
             />
           )}
         </li>
-        {["Culqi", "Izipay", "Niubiz"].map((name) => (
+      </IntegrationGroup>
+    )
+
+  const { inUse, gateways: connected } = gateways.data
+  const availability: Record<GatewayProvider, boolean> = {
+    mercadopago: Boolean(mercadoPago.data?.available),
+    culqi: Boolean(culqi.data?.available),
+  }
+  const rowOf = (provider: GatewayProvider) => {
+    const gateway = connected.find((item) => item.provider === provider)
+    return (
+      <GatewayRowItem
+        provider={provider}
+        gateway={gateway}
+        storeId={storeId}
+        currency={currency}
+        available={availability[provider] || Boolean(gateway)}
+        canUse={canEdit}
+        onUse={() => setUsing(provider)}
+      />
+    )
+  }
+  const others = (Object.keys(GATEWAY_NAMES) as GatewayProvider[]).filter(
+    (provider) => provider !== inUse,
+  )
+  return (
+    <>
+      <IntegrationGroup title="Cobras el link con">
+        {inUse ? (
+          <li className="border-t px-4 py-3">{rowOf(inUse)}</li>
+        ) : (
+          <li className="border-t px-4 py-3 text-sm text-muted-foreground">
+            Todavía no cobras con link. Conecta una pasarela abajo.
+          </li>
+        )}
+      </IntegrationGroup>
+      <IntegrationGroup title="Otras pasarelas">
+        {others.map((provider) => (
+          <li key={provider} className="border-t px-4 py-3">
+            {rowOf(provider)}
+          </li>
+        ))}
+        {SOON_GATEWAYS.map(({ name, reason }) => (
           <li key={name} className="border-t px-4 py-3">
-            <IntegrationRow name={name} state="Pronto" />
+            <IntegrationRow name={name} state="Pronto" detail={reason} />
           </li>
         ))}
       </IntegrationGroup>
+      {using ? (
+        <UseGatewayDrawer storeId={storeId} provider={using} onClose={() => setUsing(null)} />
+      ) : null}
     </>
+  )
+}
+
+function GatewayRowItem({
+  provider,
+  gateway,
+  storeId,
+  currency,
+  available,
+  canUse,
+  onUse,
+}: {
+  provider: GatewayProvider
+  gateway: GatewayRow | undefined
+  storeId: string
+  currency: string
+  available: boolean
+  canUse: boolean
+  onUse: () => void
+}) {
+  const state = gatewayState(gateway)
+  let detail: string
+  if (!gateway) {
+    if (!available) detail = "La conexión todavía no está disponible."
+    else
+      detail =
+        provider === "culqi" ? "Tarjeta · Yape: pronto" : "Cobra con tu cuenta de Mercado Pago."
+  } else if (state === "Falta un paso") {
+    detail = `Modo prueba · falta probar con ${money(trialCents(currency), currency)}`
+  } else {
+    detail = [
+      gateway.account ? `Cuenta ${gateway.account}` : `Llave terminada en ••${gateway.hint}`,
+      provider === "culqi" ? "Tarjeta · Yape: pronto" : null,
+    ]
+      .filter(Boolean)
+      .join(" · ")
+  }
+  const usable = canUse && gateway?.state === "conectada" && gateway.mode === "live"
+  return (
+    <IntegrationRow
+      name={GATEWAY_NAMES[provider]}
+      state={state}
+      detail={detail}
+      path={GATEWAY_PATHS[provider]}
+      storeId={storeId}
+      available={available}
+      inUse={gateway?.inUse}
+      onUse={usable && !gateway?.inUse ? onUse : undefined}
+    />
+  )
+}
+
+/** «Usar esta»: confirma con qué pasarela se cobran los links nuevos y deja deshacerlo. */
+function UseGatewayDrawer({
+  storeId,
+  provider,
+  onClose,
+}: {
+  storeId: string
+  provider: GatewayProvider
+  onClose: () => void
+}) {
+  const queryClient = useQueryClient()
+  const name = GATEWAY_NAMES[provider]
+  const refresh = () =>
+    Promise.all(
+      GATEWAY_RELATED_KEYS(storeId).map((queryKey) => queryClient.invalidateQueries({ queryKey })),
+    )
+  const choose = useMutation({
+    mutationFn: (next: GatewayProvider) =>
+      api<{ inUse: GatewayProvider | null; before: GatewayProvider | null }>(
+        `/api/stores/${storeId}/payment-gateways/in-use`,
+        { method: "PUT", body: { provider: next } },
+      ),
+  })
+  return (
+    <FormDrawer
+      className="[&_input]:min-h-11 [&_button]:min-h-11 [&_button]:min-w-11"
+      open
+      dock={false}
+      title={`¿Cobrar el link con ${name}?`}
+      onClose={onClose}
+      submitLabel={`Cobrar con ${name}`}
+      isSubmitting={choose.isPending}
+      error={choose.isError ? submitErrorMessage(choose.error) : null}
+      onSubmit={(event) => {
+        event.preventDefault()
+        choose.mutate(provider, {
+          onSuccess: async ({ before }) => {
+            await refresh()
+            toast.success(`Tus links cobran con ${name}`, {
+              action: before
+                ? {
+                    label: "Deshacer",
+                    onClick: () =>
+                      choose.mutate(before, {
+                        onSuccess: () => void refresh(),
+                        onError: (error) => toast.error(submitErrorMessage(error)),
+                      }),
+                  }
+                : undefined,
+            })
+            onClose()
+          },
+        })
+      }}
+    >
+      <p className="text-sm">
+        Desde ahora, los links nuevos cobran con {name}. Los que ya enviaste se siguen pagando con
+        la pasarela con que se crearon.
+      </p>
+    </FormDrawer>
   )
 }
 
@@ -238,6 +440,8 @@ export function IntegrationRow({
   path,
   storeId,
   available = true,
+  inUse = false,
+  onUse,
 }: {
   name: string
   state: IntegrationState
@@ -245,14 +449,22 @@ export function IntegrationRow({
   path?:
     | "/s/$storeId/settings/integrations/whatsapp"
     | "/s/$storeId/settings/integrations/mercado-pago"
+    | "/s/$storeId/settings/integrations/culqi"
   storeId?: string
   available?: boolean
+  /** La pasarela con que se cobran los links nuevos. */
+  inUse?: boolean
+  /** «Usar esta»: solo en una pasarela conectada de verdad que todavía no cobra. */
+  onUse?: () => void
 }) {
   const action = available ? integrationAction(state) : "Ver"
   return (
     <div className="flex items-center justify-between gap-3">
       <div className="min-w-0">
-        <h3 className="text-sm font-semibold">{name}</h3>
+        <h3 className="flex flex-wrap items-center gap-2 text-sm font-semibold">
+          {name}
+          {inUse ? <Badge variant="soft">En uso</Badge> : null}
+        </h3>
         <p
           className={`text-sm ${state === "Se cayó" ? "text-destructive" : "text-muted-foreground"}`}
         >
@@ -261,14 +473,25 @@ export function IntegrationRow({
         {detail ? <p className="text-sm text-muted-foreground">{detail}</p> : null}
       </div>
       {path && storeId && state !== "Pronto" ? (
-        <Button
-          className="min-h-11 min-w-11 shrink-0"
-          variant="outline"
-          aria-label={`${action} ${name}`}
-          render={<Link to={path} params={{ storeId }} />}
-        >
-          {action}
-        </Button>
+        <div className="flex shrink-0 flex-wrap justify-end gap-2">
+          {onUse ? (
+            <Button
+              className="min-h-11 min-w-11"
+              aria-label={`Usar ${name} para cobrar el link`}
+              onClick={onUse}
+            >
+              Usar esta
+            </Button>
+          ) : null}
+          <Button
+            className="min-h-11 min-w-11"
+            variant="outline"
+            aria-label={`${action} ${name}`}
+            render={<Link to={path} params={{ storeId }} />}
+          >
+            {action}
+          </Button>
+        </div>
       ) : null}
     </div>
   )
