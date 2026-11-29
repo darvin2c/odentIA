@@ -7,9 +7,10 @@ import {
   guideSheetsFor,
   markWebContactSent,
   moneyText,
-  readFounderInvitation,
+  readSalesInvitation,
   ServiceError,
   submitWebContact,
+  WAITLIST_ANSWER_DAYS,
   WEB_CONTACTS_PER_HOUR,
   webContactEmail,
   webContactInputSchema,
@@ -21,6 +22,8 @@ import { rateKeyOf } from "../lib/rate-key.js"
 import { validationError } from "./helpers.js"
 import type { RegistrationRemoteAddress } from "./public-patient-registration.js"
 
+/** La dirección de antes: solo la usan la web y el panel publicados antes de este cambio. Se quita en el siguiente. */
+export const LEGACY_PUBLIC_WEBSITE_PATH = "/api/public/founders"
 const WINDOW_MS = 10 * 60 * 1000
 const MAX_BUCKETS = 10000
 /** Lo que la web vuelve a pedir: un cambio de precio en la administración se ve en menos de un minuto (decisión 14). */
@@ -29,9 +32,8 @@ const PRICING_MAX_AGE_S = 30
 const MAX_CONTACTS = 3
 
 /**
- * Lo público de la web, terminal: nunca sigue hacia `requireSession`. La dirección
- * `/api/public/founders` queda como estaba porque la web ya publicada la usa; el
- * programa Fundadores terminó y el alta es libre (ADR 0247).
+ * Lo público de la web, en `/api/public/website`, terminal: nunca sigue hacia `requireSession`.
+ * El alta es libre (ADR 0247).
  *
  * - `GET /pricing`: los planes con «Mostrar en la web»; lo lee la web de
  *   marketing al servir cada página.
@@ -40,7 +42,7 @@ const MAX_CONTACTS = 3
  *   404 sin decir por qué.
  * - `POST /contact`: el correo con las plantillas de una guía.
  */
-export function createPublicFoundersRoute(deps: {
+export function createPublicWebsiteRoute(deps: {
   ownerDb: Db
   mailer: Mailer
   remoteAddress?: RegistrationRemoteAddress | undefined
@@ -81,13 +83,17 @@ export function createPublicFoundersRoute(deps: {
     // API por la red interna; sin decirlo, la del dominio de la petición.
     const asked = c.req.query("product")
     const product = isClinicalProduct(asked) ? asked : (deps.productOf?.(c) ?? "dental")
-    return c.json(await deps.ownerDb.transaction((tx) => getPublicPricing(tx, product)))
+    const pricing = await deps.ownerDb.transaction((tx) => getPublicPricing(tx, product))
+    if (!c.req.path.startsWith(LEGACY_PUBLIC_WEBSITE_PATH)) return c.json(pricing)
+    // La web de antes: sin `signupMode` entendería «solo con invitación» y llevaría a un formulario
+    // que ya no existe; y escribe el plazo de respuesta en páginas que aún pueden abrirse.
+    return c.json({ ...pricing, founders: null, signupMode: "abierta", terms: { ...pricing.terms, waitlistAnswerDays: WAITLIST_ANSWER_DAYS } })
   })
 
   app.get("/invitation/:token", async (c) => {
     c.header("Cache-Control", "no-store")
     c.header("Referrer-Policy", "no-referrer")
-    const found = await deps.ownerDb.transaction((tx) => readFounderInvitation(tx, c.req.param("token")))
+    const found = await deps.ownerDb.transaction((tx) => readSalesInvitation(tx, c.req.param("token")))
     if (!found) return c.json(errorBody(c, "INVITATION_INVALID", "Esa invitación ya no sirve"), 404)
     return c.json(found)
   })

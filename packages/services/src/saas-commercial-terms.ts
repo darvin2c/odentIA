@@ -31,7 +31,6 @@ export interface SaasCommercialTerms {
   trialDays: number
   warnPercent: number
   alarmPercent: number
-  waitlistAnswerDays: number
   commissionMonths: number
   discountNoticeDays: number
   guaranteeNoticeDays: number
@@ -56,7 +55,6 @@ export const SAAS_TERMS_INITIAL: Readonly<SaasCommercialTerms> = Object.freeze({
   trialDays: 30,
   warnPercent: 75,
   alarmPercent: 90,
-  waitlistAnswerDays: 2,
   commissionMonths: 12,
   discountNoticeDays: 15,
   guaranteeNoticeDays: 30,
@@ -87,7 +85,6 @@ export const SAAS_TERM_WORDS: Record<SaasTermKey, (n: number) => string> = {
   trialDays: days,
   warnPercent: percent,
   alarmPercent: percent,
-  waitlistAnswerDays: businessDays,
   commissionMonths: months,
   discountNoticeDays: days,
   guaranteeNoticeDays: days,
@@ -307,18 +304,8 @@ const GROUPS: GroupSpec[] = [
   },
   {
     key: "invitaciones",
-    title: "Invitaciones y vendedores",
+    title: "Vendedores",
     fields: [
-      {
-        key: "waitlistAnswerDays",
-        name: "Responder una solicitud de invitación",
-        label: "Responder una solicitud de invitación en",
-        unit: "días hábiles",
-        min: 1,
-        max: 10,
-        hint: "Entre 1 y 10 días hábiles.",
-        since: "Para las solicitudes que lleguen desde ahora.",
-      },
       {
         key: "commissionMonths",
         name: "Meses de comisión del vendedor",
@@ -331,7 +318,6 @@ const GROUPS: GroupSpec[] = [
       },
     ],
     sentences: (x) => [
-      [t("Una solicitud de invitación se responde en "), v(businessDays(x.waitlistAnswerDays)), t(".")],
       [t("El vendedor cobra comisión durante los primeros "), v(months(x.commissionMonths)), t(" de la clínica.")],
     ],
   },

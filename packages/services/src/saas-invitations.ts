@@ -43,11 +43,16 @@ import { defaultPlanOf } from "./saas-plan-product.js"
 
 const DAY = 86_400_000
 /** La invitación vale 14 días (decisión 8); reenviarla da otros 14. */
-export const FOUNDER_INVITATION_DAYS = 14
+export const SALES_INVITATION_DAYS = 14
+/**
+ * Días hábiles para responder una solicitud que quedó de antes del alta libre (ADR 0247). Ya no
+ * llegan solicitudes de la web, así que dejó de ser una condición comercial que se cambia.
+ */
+export const WAITLIST_ANSWER_DAYS = 2
 
 export type { SaasWaitlistStatus }
 export { SAAS_WAITLIST_PROFESSIONALS, SAAS_WAITLIST_STATUSES, SAAS_WAITLIST_TOOLS }
-export { founderInvitationEmail, moneyText, webContactEmail } from "./saas-emails.js"
+export { salesInvitationEmail, moneyText, webContactEmail } from "./saas-emails.js"
 
 /* ---------- La página de la web de donde viene algo ---------- */
 
@@ -256,7 +261,7 @@ export interface WaitlistRow {
  * (`moveClinicToSpecialPlan`): no deja pasarla otra vez. El nombre de la acción queda como
  * estaba para que la auditoría vieja se siga leyendo igual.
  */
-export const FOUNDERS_ENTERED_ACTION = "saas.founders_entered"
+export const SPECIAL_PLAN_ENTERED_ACTION = "saas.founders_entered"
 
 /**
  * Las solicitudes como filas de la lista, con su etapa y lo que le toca al
@@ -309,7 +314,7 @@ function toWaitlistRow(
   now: Date,
 ): WaitlistRow {
   const { row } = found
-  const answerBy = row.status === "por_revisar" ? addBusinessDays(row.createdAt, timeline.at(row.createdAt).waitlistAnswerDays) : null
+  const answerBy = row.status === "por_revisar" ? addBusinessDays(row.createdAt, WAITLIST_ANSWER_DAYS) : null
   // Descartar cierra el seguimiento: su última fecha ya no cuenta.
   const nextFollowUpOn = row.status === "descartada" ? null : found.lastFollowUpOn
   return {
@@ -591,7 +596,7 @@ export async function waitlistHomeRows(tx: Db, actor: AdminActor, now = new Date
     const readable = found.entryId !== null && (readsAll || !found.entryAdminOnly)
     const due = readable && row.status !== "descartada" && found.entryOn !== null && found.entryOn <= today
     if (!toAnswer && !invitation && !due) continue
-    const answerBy = toAnswer ? addBusinessDays(row.createdAt, timeline.at(row.createdAt).waitlistAnswerDays) : null
+    const answerBy = toAnswer ? addBusinessDays(row.createdAt, WAITLIST_ANSWER_DAYS) : null
     const answer = waitlistAnswer({ status: row.status, answerBy, lastContactAt: null, nextFollowUpOn: null }, now)
     const followUp: WaitlistHomeFollowUp | null =
       due && found.entryOn && found.entryBody !== null && found.entryAt
@@ -655,7 +660,7 @@ export function invitationTokenHash(token: string): string {
   return createHash("sha256").update(token, "utf8").digest("hex")
 }
 
-export interface FounderInvitationIssued {
+export interface SalesInvitationIssued {
   token: string
   expiresAt: Date
   request: WaitlistRow
@@ -672,7 +677,7 @@ export async function inviteFromWaitlist(
   id: string,
   input: { planId?: string } = {},
   now = new Date(),
-): Promise<FounderInvitationIssued> {
+): Promise<SalesInvitationIssued> {
   const row = await lockRequest(tx, id)
   if (row.status === "entro") throw new ServiceError("WAITLIST_ENTERED", 409, "Esa clínica ya entró")
   if (row.status === "descartada") throw new ServiceError("WAITLIST_DISCARDED", 409, "Esa solicitud está descartada")
@@ -693,7 +698,7 @@ export async function inviteFromWaitlist(
     throw validation(`${plan.name} es de ${isClinicalProduct(plan.product) ? productWords(plan.product).name : "otra app"}: esta solicitud es de ${productWords(requestProduct).name}`)
   }
   const token = randomBytes(32).toString("base64url")
-  const expiresAt = new Date(now.getTime() + FOUNDER_INVITATION_DAYS * DAY)
+  const expiresAt = new Date(now.getTime() + SALES_INVITATION_DAYS * DAY)
   await tx
     .update(saasWaitlistRequest)
     .set({
@@ -721,7 +726,7 @@ export async function markInvitationSent(tx: Db, id: string): Promise<void> {
 /* ---------- La invitación del lado de quien entra ---------- */
 
 /** Lo que dice el plan por invitación, en cifras: lo leen la web, el correo y el registro. */
-export interface FounderOffer {
+export interface SalesInvitationOffer {
   planName: string
   currency: string
   priceCents: number
@@ -738,7 +743,7 @@ export interface PublicInvitation {
   email: string
   clinicName: string
   expiresAt: Date
-  offer: FounderOffer
+  offer: SalesInvitationOffer
 }
 
 /** El porcentaje que una acción cuesta menos que en el plan de lista (el mismo en las tres, o el menor si difieren). */
@@ -757,7 +762,7 @@ function discountAgainst(plan: typeof saasPlan.$inferSelect, list: typeof saasPl
   return lowest > 0 ? lowest : null
 }
 
-export async function founderOffer(tx: Db, plan: typeof saasPlan.$inferSelect): Promise<FounderOffer> {
+export async function salesInvitationOffer(tx: Db, plan: typeof saasPlan.$inferSelect): Promise<SalesInvitationOffer> {
   // Se compara con el plan de lista de su mismo producto (ADR 0093).
   const product: ClinicalProduct = isClinicalProduct(plan.product) ? plan.product : "dental"
   const [list] = await tx.select().from(saasPlan).where(defaultPlanOf(product)).limit(1)
@@ -773,7 +778,7 @@ export async function founderOffer(tx: Db, plan: typeof saasPlan.$inferSelect): 
 }
 
 /** La invitación vigente detrás de un enlace; null si no existe, venció, se usó o se anuló. */
-export async function readFounderInvitation(tx: Db, token: string, now = new Date()): Promise<PublicInvitation | null> {
+export async function readSalesInvitation(tx: Db, token: string, now = new Date()): Promise<PublicInvitation | null> {
   if (!token || token.length > 200) return null
   const [found] = await tx
     .select({ row: saasWaitlistRequest, plan: saasPlan })
@@ -794,7 +799,7 @@ export async function readFounderInvitation(tx: Db, token: string, now = new Dat
     email: found.row.email,
     clinicName: found.row.clinicName,
     expiresAt: found.row.inviteExpiresAt,
-    offer: await founderOffer(tx, found.plan),
+    offer: await salesInvitationOffer(tx, found.plan),
   }
 }
 
@@ -806,7 +811,7 @@ const CLAIM_TTL_MS = 10 * 60 * 1000
  * invitado, con la invitación vigente y sin otra reserva en curso. Devuelve
  * el id de la solicitud; el guard la libera si la creación falla.
  */
-export async function claimFounderInvitation(tx: Db, token: string, userEmail: string, now = new Date()): Promise<string> {
+export async function claimSalesInvitation(tx: Db, token: string, userEmail: string, now = new Date()): Promise<string> {
   const [row] = await tx
     .select()
     .from(saasWaitlistRequest)
@@ -826,7 +831,7 @@ export async function claimFounderInvitation(tx: Db, token: string, userEmail: s
   return row.id
 }
 
-export async function releaseFounderInvitation(tx: Db, requestId: string): Promise<void> {
+export async function releaseSalesInvitation(tx: Db, requestId: string): Promise<void> {
   await tx
     .update(saasWaitlistRequest)
     .set({ claimedAt: null, updatedAt: new Date() })
@@ -839,7 +844,7 @@ export async function releaseFounderInvitation(tx: Db, requestId: string): Promi
  * condiciones garantizadas por sus meses. La invitación no sirve más. Su
  * cliente del ARM queda con la cuenta y su venta cerrada como «entró».
  */
-export async function completeFounderInvitation(tx: Db, requestId: string, orgId: string, now = new Date()): Promise<void> {
+export async function completeSalesInvitation(tx: Db, requestId: string, orgId: string, now = new Date()): Promise<void> {
   const [row] = await tx.select().from(saasWaitlistRequest).where(eq(saasWaitlistRequest.id, requestId)).limit(1).for("update")
   if (!row || row.status !== "invitada" || !row.planId) throw new ServiceError("INVITATION_INVALID", 409, "La invitación ya no estaba vigente")
   const [plan] = await tx.select().from(saasPlan).where(eq(saasPlan.id, row.planId)).limit(1)
@@ -985,7 +990,7 @@ async function specialPlanRefusal(tx: Db, orgId: string): Promise<ServiceError |
   const [moved] = await tx
     .select({ id: adminAudit.id })
     .from(adminAudit)
-    .where(and(eq(adminAudit.organizationId, orgId), eq(adminAudit.action, FOUNDERS_ENTERED_ACTION)))
+    .where(and(eq(adminAudit.organizationId, orgId), eq(adminAudit.action, SPECIAL_PLAN_ENTERED_ACTION)))
     .limit(1)
   if (sub.guaranteedUntil || (current && current.guaranteeMonths !== null) || entered || moved)
     return new ServiceError("SPECIAL_PLAN_ALREADY", 409, "Esta clínica ya tiene o tuvo condiciones garantizadas")
@@ -1060,7 +1065,7 @@ export async function moveClinicToSpecialPlan(
       .where(eq(saasSubscription.organizationId, orgId))
   }
   await writeAdminAudit(tx, actor, {
-    action: FOUNDERS_ENTERED_ACTION,
+    action: SPECIAL_PLAN_ENTERED_ACTION,
     organizationId: orgId,
     metadata: { planId: plan.id, ...(before?.discountBps ? { discountBps: before.discountBps } : {}) },
   })
@@ -1086,7 +1091,7 @@ function addMonths(date: Date, months: number): Date {
  * siguiente de su último día (decisión 4). Lo ya contado no cambia: las
  * acciones congelan su precio al contarse. Devuelve las clínicas movidas.
  */
-export async function endFounderGuarantees(tx: Db, now = new Date()): Promise<string[]> {
+export async function endPlanGuarantees(tx: Db, now = new Date()): Promise<string[]> {
   // Cada clínica pasa al plan de lista de su producto (ADR 0093).
   const lists = new Map<ClinicalProduct, string | null>()
   const listOf = async (product: ClinicalProduct) => {
@@ -1226,9 +1231,6 @@ export interface PublicPlanPrices {
 export interface PublicPricing {
   /** El plan de lista (el por defecto), si se muestra en la web. */
   list: PublicPlanPrices | null
-  /** Solo para la web de antes durante el despliegue: siempre nulo y «abierta» (ADR 0247). */
-  founders?: null
-  signupMode?: "abierta"
   /** Las condiciones comerciales que la web promete (ADR 0074): la web no las escribe a mano. */
   terms: PublicSaasTerms
 }
@@ -1289,11 +1291,6 @@ export async function getPublicPricing(tx: Db, product: ClinicalProduct = "denta
   const list = plans.find((plan) => plan.isDefault) ?? null
   return {
     list: list ? publicPlan(list) : null,
-    // Para la web de antes mientras se publica la nueva (la API y la web salen por separado): sin
-    // `signupMode`, la de antes entendería «solo con invitación» y llevaría a un formulario que ya
-    // no existe. Se quitan en el cambio que borra la política de alta (ADR 0247).
-    founders: null,
-    signupMode: "abierta",
     terms: await publicSaasTerms(tx),
   }
 }

@@ -49,7 +49,7 @@ import {
   upsertSaasSeller,
 } from "./saas-billing.js"
 import { SAAS_TERMS_INITIAL } from "./saas-commercial-terms.js"
-import { FOUNDER_INVITATION_DAYS, invitationTokenHash } from "./saas-founders.js"
+import { SALES_INVITATION_DAYS, invitationTokenHash } from "./saas-invitations.js"
 import { SEED_STAFF_ADMIN_ID, SEED_STAFF_SUPPORT_ID } from "./seed-admin-core.js"
 import type { Storage } from "./storage.js"
 
@@ -137,7 +137,7 @@ const ACTION_PLAN = {
  * de regalo, todo con 50 % menos y 12 meses garantizados; sin negociación
  * encima. No sale en la web: lo asigna la administración.
  */
-const FOUNDERS_PLAN = {
+const SPECIAL_PLAN = {
   code: "fundadores-ficticio",
   name: "Fundadores (ficticio)",
   description: "Ejemplo ficticio del plan por invitación; no contratar.",
@@ -164,8 +164,8 @@ const MEDICAL_ACTION_PLAN = {
   name: "Plan latidIA (ficticio)",
   product: "medical",
 } as const
-const MEDICAL_FOUNDERS_PLAN = {
-  ...FOUNDERS_PLAN,
+const MEDICAL_SPECIAL_PLAN = {
+  ...SPECIAL_PLAN,
   code: "fundadores-latidia-ficticio",
   name: "Fundadores latidIA (ficticio)",
   product: "medical",
@@ -181,8 +181,8 @@ const OPTICAL_ACTION_PLAN = {
   name: "Plan vistIA (ficticio)",
   product: "optical",
 } as const
-const OPTICAL_FOUNDERS_PLAN = {
-  ...FOUNDERS_PLAN,
+const OPTICAL_SPECIAL_PLAN = {
+  ...SPECIAL_PLAN,
   code: "fundadores-vistia-ficticio",
   name: "Fundadores vistIA (ficticio)",
   product: "optical",
@@ -191,11 +191,11 @@ const OPTICAL_FOUNDERS_PLAN = {
 /** Los planes de lista y especiales de cada producto. */
 const PRODUCT_PLANS = [
   ACTION_PLAN,
-  FOUNDERS_PLAN,
+  SPECIAL_PLAN,
   MEDICAL_ACTION_PLAN,
-  MEDICAL_FOUNDERS_PLAN,
+  MEDICAL_SPECIAL_PLAN,
   OPTICAL_ACTION_PLAN,
-  OPTICAL_FOUNDERS_PLAN,
+  OPTICAL_SPECIAL_PLAN,
 ] as const
 
 /** Catálogo ficticio (no pisa lo editado: solo inserta lo ausente). */
@@ -204,7 +204,7 @@ export async function seedSaasBilling(db: Db): Promise<{ plans: number; methods:
     await db.insert(saasPlan).values(plan).onConflictDoNothing({ target: saasPlan.code })
   }
   // Una base de antes de los tipos (ADR 0085): pone sus precios solo si siguen siendo los de la semilla.
-  for (const plan of [ACTION_PLAN, FOUNDERS_PLAN]) {
+  for (const plan of [ACTION_PLAN, SPECIAL_PLAN]) {
     const before = PRE_TIER_PRICES[plan.code]
     if (!before) continue
     await db
@@ -254,7 +254,7 @@ export async function seedSaasBilling(db: Db): Promise<{ plans: number; methods:
           eq(saasPlan.trialMaxCreditCents, 13000),
         ),
         and(
-          inArray(saasPlan.code, [FOUNDERS_PLAN.code, MEDICAL_FOUNDERS_PLAN.code, OPTICAL_FOUNDERS_PLAN.code]),
+          inArray(saasPlan.code, [SPECIAL_PLAN.code, MEDICAL_SPECIAL_PLAN.code, OPTICAL_SPECIAL_PLAN.code]),
           eq(saasPlan.trialDays, 90),
           eq(saasPlan.trialMaxDays, 90),
         ),
@@ -512,7 +512,7 @@ export async function seedSaasBillingDemo(
       notes: "Demo (ficticia)",
     })
   }
-  await seedFoundersDemo(db, now)
+  await seedInvitationsDemo(db, now)
   await seedAppAccountDemo(db, now)
   return { orgs: ["seed-saas-prueba", "seed-saas-deuda", "seed-saas-cobrada"] }
 }
@@ -624,7 +624,7 @@ async function seedAppAccountDemo(db: Db, now: Date): Promise<void> {
  * Enlace de invitación de la semilla: abre `/register?invitacion=fundadores-demo`
  * en el panel con el correo `fundadora-demo@example.test`. Solo desarrollo.
  */
-export const DEMO_FOUNDER_TOKEN = "fundadores-demo"
+export const DEMO_INVITATION_TOKEN = "fundadores-demo"
 /** El enlace de la invitación que ya venció: no abre nada; da la etapa «Invitación vencida». */
 const DEMO_EXPIRED_TOKEN = "fundadores-demo-vencida"
 
@@ -671,14 +671,14 @@ const DEMO_WAITLIST: readonly DemoRequest[] = [
   { email: "andes-demo@example.test", firstName: "Luis", lastName: "Mamani (ficticio)", clinicName: "Dental Andes (ficticia)", countryCode: "PE", city: "Cusco", professionals: "4-9", currentTool: "otro_software", phone: "+51912345678", status: "por_revisar", ageDays: 2 },
   { email: "odontovida-demo@example.test", firstName: "Carla", lastName: "Ruiz (ficticia)", clinicName: "OdontoVida (ficticia)", countryCode: "EC", city: "Quito", professionals: "1", currentTool: "nada", phone: "+593991234567", status: "por_revisar", ageDays: 5 },
   // Vence dentro de 3 días: Inicio la muestra, y el cajón ofrece «Reenviar por correo…».
-  { email: "fundadora-demo@example.test", firstName: "Rosa", lastName: "Díaz (ficticia)", clinicName: "Clínica Norte Fundadora (ficticia)", countryCode: "MX", city: "Monterrey", professionals: "2-3", currentTool: "cuaderno_excel", phone: "+528112345678", status: "invitada", ageDays: 12, invite: { token: DEMO_FOUNDER_TOKEN, expiresInHours: 3 * 24 - 1 } },
+  { email: "fundadora-demo@example.test", firstName: "Rosa", lastName: "Díaz (ficticia)", clinicName: "Clínica Norte Fundadora (ficticia)", countryCode: "MX", city: "Monterrey", professionals: "2-3", currentTool: "cuaderno_excel", phone: "+528112345678", status: "invitada", ageDays: 12, invite: { token: DEMO_INVITATION_TOKEN, expiresInHours: 3 * 24 - 1 } },
   { email: "piura-demo@example.test", firstName: "Jorge", lastName: "Paredes (ficticio)", clinicName: "Dental Piura (ficticia)", countryCode: "PE", city: "Piura", professionals: "2-3", currentTool: "cuaderno_excel", phone: "+51934567890", status: "invitada", ageDays: 20, invite: { token: DEMO_EXPIRED_TOKEN, expiresInHours: -4 * 24 } },
   // Una de latidIA: se invita con Fundadores latidIA y gasta sus propios lugares (ADR 0093).
   { email: "latido-demo@example.test", firstName: "Elena", lastName: "Torres (ficticia)", clinicName: "Consultorio Latido (ficticio)", countryCode: "PE", city: "Lima", professionals: "1", currentTool: "cuaderno_excel", phone: "+51923456789", status: "por_revisar", ageDays: 3, product: "medical" },
   { email: "descartada-demo@example.test", firstName: "Pedro", lastName: "Salas (ficticio)", clinicName: "Proveedor Dental (ficticio)", countryCode: "CO", city: "Bogotá", professionals: "10+", currentTool: "otro_software", phone: "+573001234567", status: "descartada", ageDays: 8, discardReason: "Vende insumos dentales, no es una clínica (ficticio)." },
   // Cora, la dueña de Clínica Norte (`dental/seed-demo.ts`), entró con su invitación y sigue en
   // prueba: la etapa «Entró». Esa demo borra y recrea la clínica; aquí se vuelve a unir.
-  { email: "cora@odentia.dev", firstName: "Cora", lastName: "Vega", clinicName: "Clínica Norte", countryCode: "PE", city: "Lima", professionals: "2-3", currentTool: "cuaderno_excel", phone: "+51956789012", status: "entro", ageDays: 5, entered: { organizationId: "seed-org-clinica-norte", planCode: FOUNDERS_PLAN.code } },
+  { email: "cora@odentia.dev", firstName: "Cora", lastName: "Vega", clinicName: "Clínica Norte", countryCode: "PE", city: "Lima", professionals: "2-3", currentTool: "cuaderno_excel", phone: "+51956789012", status: "entro", ageDays: 5, entered: { organizationId: "seed-org-clinica-norte", planCode: SPECIAL_PLAN.code } },
   // Entró con el plan de lista y ya tiene un pago confirmado: la etapa «Paga».
   { email: "cobrada-demo@example.test", firstName: "Marta", lastName: "Quiroz (ficticia)", clinicName: "Demo Cobrada (ficticia)", countryCode: "PE", city: "Lima", professionals: "4-9", currentTool: "otro_software", phone: "+51945678901", status: "entro", ageDays: 6, entered: { organizationId: "seed-saas-cobrada", planCode: ACTION_PLAN.code } },
 ]
@@ -709,7 +709,7 @@ function requestDates(row: DemoRequest, now: Date, enteredAt: Date | null) {
       createdAt: new Date(enteredAt.getTime() - row.ageDays * DAY),
       updatedAt: enteredAt,
       invitedAt,
-      inviteExpiresAt: new Date(invitedAt.getTime() + FOUNDER_INVITATION_DAYS * DAY),
+      inviteExpiresAt: new Date(invitedAt.getTime() + SALES_INVITATION_DAYS * DAY),
       enteredAt,
     }
   }
@@ -719,7 +719,7 @@ function requestDates(row: DemoRequest, now: Date, enteredAt: Date | null) {
   return {
     createdAt,
     updatedAt: createdAt,
-    invitedAt: new Date(inviteExpiresAt.getTime() - FOUNDER_INVITATION_DAYS * DAY),
+    invitedAt: new Date(inviteExpiresAt.getTime() - SALES_INVITATION_DAYS * DAY),
     inviteExpiresAt,
   }
 }
@@ -734,14 +734,14 @@ function requestDates(row: DemoRequest, now: Date, enteredAt: Date | null) {
  * sembrado vuelve a tener fechas de hoy mientras siga como lo dejó la semilla.
  * No envía correos.
  */
-export async function seedFoundersDemo(db: Db, now = new Date()): Promise<void> {
+export async function seedInvitationsDemo(db: Db, now = new Date()): Promise<void> {
   const plans = await db
     .select({ id: saasPlan.id, code: saasPlan.code })
     .from(saasPlan)
-    .where(inArray(saasPlan.code, [FOUNDERS_PLAN.code, ACTION_PLAN.code]))
+    .where(inArray(saasPlan.code, [SPECIAL_PLAN.code, ACTION_PLAN.code]))
   const planOf = (code: string) => plans.find((plan) => plan.code === code)?.id
-  const foundersPlanId = planOf(FOUNDERS_PLAN.code)
-  if (!foundersPlanId) return
+  const specialPlanId = planOf(SPECIAL_PLAN.code)
+  if (!specialPlanId) return
   const orgs = await db
     .select({ id: organization.id, createdAt: organization.createdAt })
     .from(organization)
@@ -749,7 +749,7 @@ export async function seedFoundersDemo(db: Db, now = new Date()): Promise<void> 
   for (const row of DEMO_WAITLIST) {
     const { ageDays: _ageDays, invite, entered, discardReason, status, sourcePage, ...data } = row
     const org = entered ? orgs.find((item) => item.id === entered.organizationId) : undefined
-    const planId = entered ? planOf(entered.planCode) : invite ? foundersPlanId : undefined
+    const planId = entered ? planOf(entered.planCode) : invite ? specialPlanId : undefined
     // Sin su clínica (la semilla corrió sin la demo de la clínica) no entró a ninguna.
     if (entered && (!org || !planId)) continue
     const tokenHash = invite ? invitationTokenHash(invite.token) : undefined

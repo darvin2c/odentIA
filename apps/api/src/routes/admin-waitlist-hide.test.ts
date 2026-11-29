@@ -3,7 +3,7 @@ import type { Mailer } from "@odentia/mail"
 import type { Context, Next } from "hono"
 import { Hono } from "hono"
 import { expect, it } from "vitest"
-import { createAdminFoundersRoute } from "./admin-founders.js"
+import { createAdminWaitlistRoute } from "./admin-waitlist.js"
 
 /**
  * «Ocultar a soporte» es de la administración: soporte recibe 403 con el
@@ -18,7 +18,7 @@ it("soporte no oculta una entrada: 403 con el motivo de ocultar", async () => {
     c.set("adminActor", { userId: "staff-1", role: "support" })
     await next()
   })
-  app.route("/api/admin/waitlist", createAdminFoundersRoute({ ownerDb, mailer: {} as Mailer, panelUrlOf: () => "https://app.example.test" }))
+  app.route("/api/admin/waitlist", createAdminWaitlistRoute({ ownerDb, mailer: {} as Mailer, panelUrlOf: () => "https://app.example.test" }))
   const res = await app.request("/api/admin/waitlist/follow-ups/54077c6a-4fa9-42e6-af22-3131017730d6/hide", {
     method: "POST",
     headers: { "content-type": "application/json" },
@@ -43,7 +43,7 @@ it("ya no hay lista, política de alta ni nota vieja", async () => {
     c.set("adminActor", { userId: "staff-1", role: "admin" })
     await next()
   })
-  app.route("/api/admin/waitlist", createAdminFoundersRoute({ ownerDb, mailer: {} as Mailer, panelUrlOf: () => "https://app.example.test" }))
+  app.route("/api/admin/waitlist", createAdminWaitlistRoute({ ownerDb, mailer: {} as Mailer, panelUrlOf: () => "https://app.example.test" }))
   const json = { "content-type": "application/json" }
   expect((await app.request("/api/admin/waitlist")).status).toBe(404)
   expect((await app.request("/api/admin/waitlist/signup-mode", { method: "PUT", headers: json, body: JSON.stringify({ mode: "abierta" }) })).status).toBe(404)

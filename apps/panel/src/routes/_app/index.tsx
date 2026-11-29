@@ -13,7 +13,7 @@ import { StaffEntry } from "../../components/staff-entry"
 import { apiFetch } from "../../lib/api"
 import { authClient, authFetch } from "../../lib/auth-client"
 import { authError } from "../../lib/auth-error"
-import { storedInvitation } from "../../lib/founders"
+import { storedInvitation } from "../../lib/invitation"
 import { domainOf, storeUrl, tenantUrl } from "../../lib/host"
 import { panelWords } from "../../lib/brand"
 
@@ -161,8 +161,8 @@ function OrgsPage() {
   const invitations = useQuery(accountInvitationsQuery)
   const staff = useQuery(adminAccessQuery)
   // La invitación interna (el plan negociado con ventas) que trajo el enlace, si quedó guardada al crear la cuenta.
-  const [founderToken, setFounderToken] = useState<string | null>(null)
-  useEffect(() => setFounderToken(storedInvitation()), [])
+  const [salesToken, setSalesToken] = useState<string | null>(null)
+  useEffect(() => setSalesToken(storedInvitation()), [])
   const [ultimaGuardada, setUltima] = useState<{ organizationId: string; at: number | null } | null>(null)
   useEffect(() => setUltima(ultimaClinica(session.userId)), [session.userId])
   const ultima = ultimaGuardada?.organizationId ?? null
@@ -252,8 +252,8 @@ function OrgsPage() {
     if (places.isPending || tiendas.length > 0) return
     if (!puertasListas) return
     autoAlta.current = true
-    void navigate({ to: "/onboarding", search: { continue: undefined, invitacion: founderToken ?? undefined } })
-  }, [search.cambiar, bloquearAuto, organizations.isSuccess, todas.length, invitations.isSuccess, invitations.data, staff.isSuccess, staff.data, places.isPending, tiendas.length, puertasListas, navigate, founderToken])
+    void navigate({ to: "/onboarding", search: { continue: undefined, invitacion: salesToken ?? undefined } })
+  }, [search.cambiar, bloquearAuto, organizations.isSuccess, todas.length, invitations.isSuccess, invitations.data, staff.isSuccess, staff.data, places.isPending, tiendas.length, puertasListas, navigate, salesToken])
 
   const pendientes = invitations.data ?? []
   return (
@@ -291,8 +291,8 @@ function OrgsPage() {
         </section>
       )}
       <footer className="flex flex-col items-center gap-3 border-t pt-6">
-        {founderToken ? (
-          <Button render={<Link to="/onboarding" search={{ continue: undefined, invitacion: founderToken }} />}>Abrir mi clínica</Button>
+        {salesToken ? (
+          <Button render={<Link to="/onboarding" search={{ continue: undefined, invitacion: salesToken }} />}>Abrir mi clínica</Button>
         ) : (
           // Sin clínicas, crear la suya es lo que sigue: el botón principal.
           <Button variant={todas.length > 0 || pendientes.length > 0 || organizations.isPending ? "outline" : "default"} render={<Link to="/onboarding" search={{ continue: undefined }} />}><Plus className="size-4" aria-hidden />{todas.length > 0 ? "Crear otra clínica" : "Crear mi clínica"}</Button>

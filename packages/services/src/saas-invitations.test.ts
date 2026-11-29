@@ -18,12 +18,12 @@ import { chooseSaasPlan, createSaasPlan, getPublicTrialOffer, listClinicPlans, s
 import { SAAS_TERMS_INITIAL } from "./saas-commercial-terms.js"
 import {
   addWaitlistFollowUp,
-  claimFounderInvitation,
+  claimSalesInvitation,
   clearExpiredDiscounts,
-  completeFounderInvitation,
+  completeSalesInvitation,
   countWaitlistToReview,
   discardWaitlistRequest,
-  endFounderGuarantees,
+  endPlanGuarantees,
   followUpChoices,
   getPublicPricing,
   getSpecialPlanMove,
@@ -32,22 +32,22 @@ import {
   inviteFromWaitlist,
   listExpiringTerms,
   moveClinicToSpecialPlan,
-  readFounderInvitation,
-  releaseFounderInvitation,
+  readSalesInvitation,
+  releaseSalesInvitation,
   waitlistHomeRows,
   waitlistStage,
-} from "./saas-founders.js"
+} from "./saas-invitations.js"
 import { decideSaasNegotiation, getOrganizationBillingTerms, getSaasAlerts, setSaasDiscount } from "./saas-terms.js"
 import { insertOrg, ownerDb, setupTestDb } from "./test-setup.js"
 import { submitWaitlistRequest } from "./waitlist-test-kit.js"
 
 /** Las solicitudes que quedaron, los planes especiales (ADR 0247) y el precio negociado con vencimiento (issue 168). */
 setupTestDb()
-const admin = { userId: "founders-admin", role: "admin" as const }
-const support = { userId: "founders-support", role: "support" as const }
+const admin = { userId: "invitations-admin", role: "admin" as const }
+const support = { userId: "invitations-support", role: "support" as const }
 const DAY = 86_400_000
 let listPlanId: string
-let foundersPlanId: string
+let specialPlanId: string
 
 function request(email: string) {
   return {
@@ -64,7 +64,7 @@ function request(email: string) {
 }
 
 async function clinic(over: Partial<typeof saasSubscription.$inferInsert> = {}) {
-  const orgId = `founders-${randomUUID().slice(0, 8)}`
+  const orgId = `invitations-${randomUUID().slice(0, 8)}`
   await insertOrg(ownerDb, orgId, orgId)
   if (Object.keys(over).length) await ownerDb.update(saasSubscription).set(over).where(eq(saasSubscription.organizationId, orgId))
   return orgId
@@ -72,12 +72,12 @@ async function clinic(over: Partial<typeof saasSubscription.$inferInsert> = {}) 
 
 beforeAll(async () => {
   await ownerDb.insert(user).values([
-    { id: admin.userId, name: "Administración", email: "admin@founders.test" },
-    { id: support.userId, name: "Soporte", email: "support@founders.test" },
+    { id: admin.userId, name: "Administración", email: "admin@invitations.test" },
+    { id: support.userId, name: "Soporte", email: "support@invitations.test" },
   ])
   await ownerDb.update(saasPlan).set({ isDefault: false })
   const list = await createSaasPlan(ownerDb, admin.userId, {
-    code: "founders-lista",
+    code: "invitations-lista",
     name: "Plan odentIA",
     currency: "USD",
     priceCents: 2900,
@@ -92,8 +92,8 @@ beforeAll(async () => {
     showOnWeb: true,
   })
   listPlanId = list.id
-  const founders = await createSaasPlan(ownerDb, admin.userId, {
-    code: "founders-fundadores",
+  const special = await createSaasPlan(ownerDb, admin.userId, {
+    code: "invitations-fundadores",
     name: "Fundadores",
     currency: "USD",
     priceCents: 0,
@@ -109,13 +109,13 @@ beforeAll(async () => {
     trialMaxDays: 90,
     guaranteeMonths: 12,
   })
-  foundersPlanId = founders.id
+  specialPlanId = special.id
   // Otros planes especiales de odentIA (de la semilla o de otra prueba) no deben colarse en lo que se ofrece.
   await ownerDb
     .update(saasPlan)
     .set({ isActive: false })
     .where(and(eq(saasPlan.product, "dental"), eq(saasPlan.showOnWeb, false), eq(saasPlan.isDefault, false), eq(saasPlan.isActive, true)))
-  await ownerDb.update(saasPlan).set({ isActive: true }).where(eq(saasPlan.id, foundersPlanId))
+  await ownerDb.update(saasPlan).set({ isActive: true }).where(eq(saasPlan.id, specialPlanId))
 })
 
 describe("las solicitudes que quedaron", () => {
@@ -138,11 +138,11 @@ describe("la invitación que manda el equipo", () => {
     const resent = await inviteFromWaitlist(ownerDb, admin, a.id)
     expect(resent.token).not.toBe(first.token)
     // El enlace anterior deja de servir al reenviar.
-    expect(await readFounderInvitation(ownerDb, first.token)).toBeNull()
-    expect(await readFounderInvitation(ownerDb, resent.token)).toMatchObject({ offer: { planName: "Plan odentIA", discountPercent: null } })
+    expect(await readSalesInvitation(ownerDb, first.token)).toBeNull()
+    expect(await readSalesInvitation(ownerDb, resent.token)).toMatchObject({ offer: { planName: "Plan odentIA", discountPercent: null } })
     // Con el plan especial, tantas como se quiera.
-    expect((await inviteFromWaitlist(ownerDb, admin, b.id, { planId: foundersPlanId })).request.planId).toBe(foundersPlanId)
-    expect((await inviteFromWaitlist(ownerDb, admin, c.id, { planId: foundersPlanId })).request.planId).toBe(foundersPlanId)
+    expect((await inviteFromWaitlist(ownerDb, admin, b.id, { planId: specialPlanId })).request.planId).toBe(specialPlanId)
+    expect((await inviteFromWaitlist(ownerDb, admin, c.id, { planId: specialPlanId })).request.planId).toBe(specialPlanId)
   })
 
   it("sin plan de lista en su producto no invita", async () => {
@@ -152,40 +152,40 @@ describe("la invitación que manda el equipo", () => {
 
   it("la invitación abre una sola clínica, solo con su correo, con el plan y la prueba del plan", async () => {
     const { id } = await submitWaitlistRequest(ownerDb, request("abre@sonrisa.test"))
-    const { token } = await inviteFromWaitlist(ownerDb, admin, id, { planId: foundersPlanId })
+    const { token } = await inviteFromWaitlist(ownerDb, admin, id, { planId: specialPlanId })
 
-    const offer = await readFounderInvitation(ownerDb, token)
+    const offer = await readSalesInvitation(ownerDb, token)
     expect(offer).toMatchObject({ email: "abre@sonrisa.test", offer: { planName: "Fundadores", priceCents: 0, trialCreditCents: 10_000, discountPercent: 40, guaranteeMonths: 12 } })
 
-    await expect(claimFounderInvitation(ownerDb, token, "otra@persona.test")).rejects.toMatchObject({ code: "INVITATION_OTHER_EMAIL" })
-    const claimed = await claimFounderInvitation(ownerDb, token, "Abre@Sonrisa.test")
-    await expect(claimFounderInvitation(ownerDb, token, "abre@sonrisa.test")).rejects.toMatchObject({ code: "INVITATION_IN_USE" })
+    await expect(claimSalesInvitation(ownerDb, token, "otra@persona.test")).rejects.toMatchObject({ code: "INVITATION_OTHER_EMAIL" })
+    const claimed = await claimSalesInvitation(ownerDb, token, "Abre@Sonrisa.test")
+    await expect(claimSalesInvitation(ownerDb, token, "abre@sonrisa.test")).rejects.toMatchObject({ code: "INVITATION_IN_USE" })
     // Si la creación falla, la invitación se libera y vuelve a servir.
-    await releaseFounderInvitation(ownerDb, claimed)
-    const again = await claimFounderInvitation(ownerDb, token, "abre@sonrisa.test")
+    await releaseSalesInvitation(ownerDb, claimed)
+    const again = await claimSalesInvitation(ownerDb, token, "abre@sonrisa.test")
 
     const orgId = await clinic()
     const now = new Date()
-    await completeFounderInvitation(ownerDb, again, orgId, now)
+    await completeSalesInvitation(ownerDb, again, orgId, now)
     const [sub] = await ownerDb.select().from(saasSubscription).where(eq(saasSubscription.organizationId, orgId))
-    expect(sub?.planId).toBe(foundersPlanId)
+    expect(sub?.planId).toBe(specialPlanId)
     expect(sub?.status).toBe("prueba")
     expect(Math.round(((sub?.trialEndsAt?.getTime() ?? 0) - now.getTime()) / DAY)).toBe(90)
     expect(sub?.guaranteedUntil?.getUTCFullYear()).toBe(now.getUTCFullYear() + 1)
     const [row] = await ownerDb.select().from(saasWaitlistRequest).where(eq(saasWaitlistRequest.id, id))
     expect(row).toMatchObject({ status: "entro", organizationId: orgId, tokenHash: null })
-    expect(await readFounderInvitation(ownerDb, token)).toBeNull()
-    await expect(claimFounderInvitation(ownerDb, token, "abre@sonrisa.test")).rejects.toMatchObject({ code: "INVITATION_INVALID" })
+    expect(await readSalesInvitation(ownerDb, token)).toBeNull()
+    await expect(claimSalesInvitation(ownerDb, token, "abre@sonrisa.test")).rejects.toMatchObject({ code: "INVITATION_INVALID" })
     // Mientras valgan sus precios garantizados, la clínica no deja el plan especial por error.
-    await expect(chooseSaasPlan(ownerDb, orgId, admin.userId, "founders-lista")).rejects.toMatchObject({ code: "SAAS_FOUNDER_GUARANTEED" })
+    await expect(chooseSaasPlan(ownerDb, orgId, admin.userId, "invitations-lista")).rejects.toMatchObject({ code: "SAAS_PLAN_GUARANTEED" })
   })
 
   it("invitada sin propuesta y con el plan de lista, entra como cualquiera: en prueba y sin plan elegido", async () => {
     const { id } = await submitWaitlistRequest(ownerDb, request("lista@sonrisa.test"))
     const { token } = await inviteFromWaitlist(ownerDb, admin, id)
-    const claimed = await claimFounderInvitation(ownerDb, token, "lista@sonrisa.test")
+    const claimed = await claimSalesInvitation(ownerDb, token, "lista@sonrisa.test")
     const orgId = await clinic()
-    await completeFounderInvitation(ownerDb, claimed, orgId)
+    await completeSalesInvitation(ownerDb, claimed, orgId)
     const [sub] = await ownerDb.select().from(saasSubscription).where(eq(saasSubscription.organizationId, orgId))
     // Al terminar la prueba elige su plan: la cuota no se le cobra sola.
     expect(sub).toMatchObject({ status: "prueba", planId: null, guaranteedUntil: null })
@@ -196,18 +196,18 @@ describe("la invitación que manda el equipo", () => {
   it("una invitación vencida no sirve", async () => {
     const { id } = await submitWaitlistRequest(ownerDb, request("vencida@sonrisa.test"))
     const { token } = await inviteFromWaitlist(ownerDb, admin, id, {}, new Date(Date.now() - 15 * DAY))
-    expect(await readFounderInvitation(ownerDb, token)).toBeNull()
-    await expect(claimFounderInvitation(ownerDb, token, "vencida@sonrisa.test")).rejects.toMatchObject({ code: "INVITATION_INVALID" })
+    expect(await readSalesInvitation(ownerDb, token)).toBeNull()
+    await expect(claimSalesInvitation(ownerDb, token, "vencida@sonrisa.test")).rejects.toMatchObject({ code: "INVITATION_INVALID" })
   })
 
   it("una clínica no elige un plan especial por su cuenta: lo asigna la administración", async () => {
     const orgId = await clinic()
-    await expect(chooseSaasPlan(ownerDb, orgId, admin.userId, "founders-fundadores")).rejects.toMatchObject({ code: "SAAS_PLAN_NOT_OFFERED" })
+    await expect(chooseSaasPlan(ownerDb, orgId, admin.userId, "invitations-fundadores")).rejects.toMatchObject({ code: "SAAS_PLAN_NOT_OFFERED" })
   })
 
   it("al terminar las condiciones garantizadas pasa al plan de lista", async () => {
-    const orgId = await clinic({ planId: foundersPlanId, guaranteedUntil: new Date(Date.now() - 60_000) })
-    const moved = await endFounderGuarantees(ownerDb)
+    const orgId = await clinic({ planId: specialPlanId, guaranteedUntil: new Date(Date.now() - 60_000) })
+    const moved = await endPlanGuarantees(ownerDb)
     expect(moved).toContain(orgId)
     const [sub] = await ownerDb.select().from(saasSubscription).where(eq(saasSubscription.organizationId, orgId))
     expect(sub).toMatchObject({ planId: listPlanId, guaranteedUntil: null })
@@ -222,16 +222,16 @@ describe("pasar a un plan especial desde la administración", () => {
     const move = await getSpecialPlanMove(ownerDb, orgId, now)
     expect(move).toMatchObject({ listPlanName: "Plan odentIA" })
     // Solo los planes especiales de su producto: ni el de lista ni los de otra app.
-    expect(move?.plans.map((plan) => plan.id)).toEqual([foundersPlanId])
+    expect(move?.plans.map((plan) => plan.id)).toEqual([specialPlanId])
     expect(move?.plans[0]).toMatchObject({ name: "Fundadores", guaranteeMonths: 12, trialDays: 90, trialCreditCents: 10_000 })
     expect(move?.plans[0]?.guaranteedUntil?.getUTCFullYear()).toBe(now.getUTCFullYear() + 1)
 
-    const entered = await moveClinicToSpecialPlan(ownerDb, admin, orgId, foundersPlanId, now)
+    const entered = await moveClinicToSpecialPlan(ownerDb, admin, orgId, specialPlanId, now)
     expect(entered.planName).toBe("Fundadores")
     expect(entered.guaranteedUntil?.getUTCFullYear()).toBe(now.getUTCFullYear() + 1)
     const [sub] = await ownerDb.select().from(saasSubscription).where(eq(saasSubscription.organizationId, orgId))
     expect(sub).toMatchObject({
-      planId: foundersPlanId,
+      planId: specialPlanId,
       status: "prueba",
       trialStartedAt: now,
       guaranteedUntil: entered.guaranteedUntil,
@@ -243,7 +243,7 @@ describe("pasar a un plan especial desde la administración", () => {
       .select({ metadata: adminAudit.metadata })
       .from(adminAudit)
       .where(and(eq(adminAudit.organizationId, orgId), eq(adminAudit.action, "saas.founders_entered")))
-    expect(audit?.metadata).toEqual({ planId: foundersPlanId, discountBps: 1000 })
+    expect(audit?.metadata).toEqual({ planId: specialPlanId, discountBps: 1000 })
     // La ficha dice a qué plan pasa, desde cuándo y a qué precios: los del plan de lista.
     const [list] = await ownerDb.select().from(saasPlan).where(eq(saasPlan.id, listPlanId))
     expect((await getOrganizationBillingTerms(ownerDb, orgId, now))?.next).toEqual({
@@ -256,14 +256,14 @@ describe("pasar a un plan especial desde la administración", () => {
     })
     // Ya tiene precios garantizados: no se ofrece ni pasa otra vez.
     expect(await getSpecialPlanMove(ownerDb, orgId)).toBeNull()
-    await expect(moveClinicToSpecialPlan(ownerDb, admin, orgId, foundersPlanId)).rejects.toMatchObject({ code: "SPECIAL_PLAN_ALREADY" })
+    await expect(moveClinicToSpecialPlan(ownerDb, admin, orgId, specialPlanId)).rejects.toMatchObject({ code: "SPECIAL_PLAN_ALREADY" })
 
     // Terminados sus meses vuelve al plan de lista y, aunque siguiera en prueba, no vuelve a pasar.
     await ownerDb.update(saasSubscription).set({ guaranteedUntil: new Date(Date.now() - 60_000) }).where(eq(saasSubscription.organizationId, orgId))
-    expect(await endFounderGuarantees(ownerDb)).toContain(orgId)
+    expect(await endPlanGuarantees(ownerDb)).toContain(orgId)
     expect((await getOrganizationBillingTerms(ownerDb, orgId))?.next).toBeNull()
     await ownerDb.update(saasSubscription).set({ status: "prueba" }).where(eq(saasSubscription.organizationId, orgId))
-    await expect(moveClinicToSpecialPlan(ownerDb, admin, orgId, foundersPlanId)).rejects.toMatchObject({ code: "SPECIAL_PLAN_ALREADY" })
+    await expect(moveClinicToSpecialPlan(ownerDb, admin, orgId, specialPlanId)).rejects.toMatchObject({ code: "SPECIAL_PLAN_ALREADY" })
   })
 
   it("con sus condiciones vigentes pero ya en el plan de lista, la ficha no anuncia otro plan", async () => {
@@ -275,28 +275,28 @@ describe("pasar a un plan especial desde la administración", () => {
 
   it("no pasa una demo, una clínica que ya paga ni una con precios garantizados, y solo Administración la pasa", async () => {
     const orgId = await clinic()
-    await expect(moveClinicToSpecialPlan(ownerDb, support, orgId, foundersPlanId)).rejects.toMatchObject({ code: "FORBIDDEN" })
+    await expect(moveClinicToSpecialPlan(ownerDb, support, orgId, specialPlanId)).rejects.toMatchObject({ code: "FORBIDDEN" })
 
     const demo = await clinic({ isDemo: true })
     expect(await getSpecialPlanMove(ownerDb, demo)).toBeNull()
-    await expect(moveClinicToSpecialPlan(ownerDb, admin, demo, foundersPlanId)).rejects.toMatchObject({ code: "SPECIAL_PLAN_DEMO" })
+    await expect(moveClinicToSpecialPlan(ownerDb, admin, demo, specialPlanId)).rejects.toMatchObject({ code: "SPECIAL_PLAN_DEMO" })
     const paying = await clinic({ planId: listPlanId, status: "activa" })
     expect(await getSpecialPlanMove(ownerDb, paying)).toBeNull()
-    await expect(moveClinicToSpecialPlan(ownerDb, admin, paying, foundersPlanId)).rejects.toMatchObject({ code: "SPECIAL_PLAN_NOT_IN_TRIAL" })
+    await expect(moveClinicToSpecialPlan(ownerDb, admin, paying, specialPlanId)).rejects.toMatchObject({ code: "SPECIAL_PLAN_NOT_IN_TRIAL" })
     const guaranteed = await clinic({ guaranteedUntil: new Date(Date.now() + 30 * DAY) })
     expect(await getSpecialPlanMove(ownerDb, guaranteed)).toBeNull()
-    await expect(moveClinicToSpecialPlan(ownerDb, admin, guaranteed, foundersPlanId)).rejects.toMatchObject({ code: "SPECIAL_PLAN_ALREADY" })
+    await expect(moveClinicToSpecialPlan(ownerDb, admin, guaranteed, specialPlanId)).rejects.toMatchObject({ code: "SPECIAL_PLAN_ALREADY" })
     // Nada de lo rechazado cambió de plan.
     for (const id of [orgId, demo, paying, guaranteed]) {
       const [sub] = await ownerDb.select({ planId: saasSubscription.planId }).from(saasSubscription).where(eq(saasSubscription.organizationId, id))
-      expect(sub?.planId).not.toBe(foundersPlanId)
+      expect(sub?.planId).not.toBe(specialPlanId)
     }
   })
 
   it("no pasa a un plan que sale en la web, al de lista ni a uno que no existe: lo dice en el campo del plan", async () => {
     const orgId = await clinic()
     const shown = await createSaasPlan(ownerDb, admin.userId, {
-      code: "founders-visible",
+      code: "invitations-visible",
       name: "Visible",
       currency: "USD",
       priceCents: 1900,
@@ -313,34 +313,32 @@ describe("pasar a un plan especial desde la administración", () => {
     for (const planId of [undefined, "no-es-un-id"]) {
       await expect(moveClinicToSpecialPlan(ownerDb, admin, orgId, planId)).rejects.toMatchObject({ fields: { planId: "Elige el plan" } })
     }
-    expect((await getSpecialPlanMove(ownerDb, orgId))?.plans.map((plan) => plan.id)).toEqual([foundersPlanId])
+    expect((await getSpecialPlanMove(ownerDb, orgId))?.plans.map((plan) => plan.id)).toEqual([specialPlanId])
     await ownerDb.update(saasPlan).set({ isActive: false }).where(eq(saasPlan.id, shown.id))
     const [sub] = await ownerDb.select({ planId: saasSubscription.planId }).from(saasSubscription).where(eq(saasSubscription.organizationId, orgId))
-    expect(sub?.planId).not.toBe(foundersPlanId)
+    expect(sub?.planId).not.toBe(specialPlanId)
   })
 
   it("sin planes especiales en su producto no se ofrece nada, ni pasa a uno de otro producto", async () => {
     const orgId = await clinic()
     await ownerDb.update(orgProfile).set({ product: "optical" }).where(eq(orgProfile.organizationId, orgId))
     expect(await getSpecialPlanMove(ownerDb, orgId)).toBeNull()
-    await expect(moveClinicToSpecialPlan(ownerDb, admin, orgId, foundersPlanId)).rejects.toMatchObject({ fields: { planId: expect.any(String) } })
+    await expect(moveClinicToSpecialPlan(ownerDb, admin, orgId, specialPlanId)).rejects.toMatchObject({ fields: { planId: expect.any(String) } })
   })
 })
 
 describe("lo que publica la web", () => {
   it("solo el plan de lista y las condiciones: ni planes especiales, ni lugares, ni plazo de la lista de espera", async () => {
     const pricing = await getPublicPricing(ownerDb)
-    // `founders` y `signupMode` solo para la web de antes durante el despliegue: nulo y «abierta».
-    expect(Object.keys(pricing).sort()).toEqual(["founders", "list", "signupMode", "terms"])
-    expect(pricing).toMatchObject({ founders: null, signupMode: "abierta" })
-    expect(pricing.list?.code).toBe("founders-lista")
+    expect(Object.keys(pricing).sort()).toEqual(["list", "terms"])
+    expect(pricing.list?.code).toBe("invitations-lista")
     expect(pricing.terms).not.toHaveProperty("waitlistAnswerDays")
     const text = JSON.stringify(pricing)
-    for (const word of ["seatLimit", "founders-fundadores"]) expect(text).not.toContain(word)
+    for (const word of ["seatLimit", "invitations-fundadores"]) expect(text).not.toContain(word)
     // Mostrar en la web un plan especial no lo vuelve el de lista.
-    await ownerDb.update(saasPlan).set({ showOnWeb: true }).where(eq(saasPlan.id, foundersPlanId))
-    expect((await getPublicPricing(ownerDb)).list?.code).toBe("founders-lista")
-    await ownerDb.update(saasPlan).set({ showOnWeb: false }).where(eq(saasPlan.id, foundersPlanId))
+    await ownerDb.update(saasPlan).set({ showOnWeb: true }).where(eq(saasPlan.id, specialPlanId))
+    expect((await getPublicPricing(ownerDb)).list?.code).toBe("invitations-lista")
+    await ownerDb.update(saasPlan).set({ showOnWeb: false }).where(eq(saasPlan.id, specialPlanId))
     // Sin plan de lista publicado, la web no tiene precio que mostrar.
     expect((await getPublicPricing(ownerDb, "optical")).list).toBeNull()
   })
@@ -391,7 +389,7 @@ describe("precio negociado con vencimiento", () => {
 
 describe("una lista de precios por producto (ADR 0093)", () => {
   let medicalListId: string
-  let medicalFoundersId: string
+  let medicalSpecialId: string
   async function consultorio(over: Partial<typeof saasSubscription.$inferInsert> = {}) {
     const orgId = await clinic(over)
     await ownerDb.update(orgProfile).set({ product: "medical" }).where(eq(orgProfile.organizationId, orgId))
@@ -401,7 +399,7 @@ describe("una lista de precios por producto (ADR 0093)", () => {
   beforeAll(async () => {
     // latidIA empieza con una copia de la lista de odentIA; la prueba distinta deja ver de cuál sale.
     const list = await createSaasPlan(ownerDb, admin.userId, {
-      code: "founders-lista-latidia",
+      code: "invitations-lista-latidia",
       name: "Plan latidIA",
       product: "medical",
       currency: "USD",
@@ -418,8 +416,8 @@ describe("una lista de precios por producto (ADR 0093)", () => {
       showOnWeb: true,
     })
     medicalListId = list.id
-    const founders = await createSaasPlan(ownerDb, admin.userId, {
-      code: "founders-fundadores-latidia",
+    const special = await createSaasPlan(ownerDb, admin.userId, {
+      code: "invitations-fundadores-latidia",
       name: "Fundadores latidIA",
       product: "medical",
       currency: "USD",
@@ -436,14 +434,14 @@ describe("una lista de precios por producto (ADR 0093)", () => {
       trialMaxDays: 90,
       guaranteeMonths: 12,
     })
-    medicalFoundersId = founders.id
+    medicalSpecialId = special.id
   })
 
   it("cada producto tiene su plan por defecto: marcar el de latidIA no desmarca el de odentIA", async () => {
     const defaults = await ownerDb.select({ code: saasPlan.code, product: saasPlan.product }).from(saasPlan).where(eq(saasPlan.isDefault, true))
     expect(defaults).toEqual(expect.arrayContaining([
-      { code: "founders-lista", product: "dental" },
-      { code: "founders-lista-latidia", product: "medical" },
+      { code: "invitations-lista", product: "dental" },
+      { code: "invitations-lista-latidia", product: "medical" },
     ]))
     expect(defaults).toHaveLength(2)
     // El producto se elige al crear y no cambia.
@@ -452,9 +450,9 @@ describe("una lista de precios por producto (ADR 0093)", () => {
 
   it("cada web publica su propio plan de lista y su prueba", async () => {
     const medical = await getPublicPricing(ownerDb, "medical")
-    expect(medical.list?.code).toBe("founders-lista-latidia")
+    expect(medical.list?.code).toBe("invitations-lista-latidia")
     const dental = await getPublicPricing(ownerDb, "dental")
-    expect(dental.list?.code).toBe("founders-lista")
+    expect(dental.list?.code).toBe("invitations-lista")
     expect((await getPublicTrialOffer(ownerDb, "medical"))?.days).toBe(45)
     expect((await getPublicTrialOffer(ownerDb, "dental"))?.days).toBe(30)
   })
@@ -463,23 +461,23 @@ describe("una lista de precios por producto (ADR 0093)", () => {
     const a = await submitWaitlistRequest(ownerDb, request("lugar-a@latido.test"), "medical")
     const b = await submitWaitlistRequest(ownerDb, request("lugar-b@latido.test"), "medical")
     // Con un plan de odentIA no se invita a una solicitud de latidIA.
-    await expect(inviteFromWaitlist(ownerDb, admin, a.id, { planId: foundersPlanId })).rejects.toMatchObject({ code: "VALIDATION" })
+    await expect(inviteFromWaitlist(ownerDb, admin, a.id, { planId: specialPlanId })).rejects.toMatchObject({ code: "VALIDATION" })
     expect((await inviteFromWaitlist(ownerDb, admin, a.id)).request.planId).toBe(medicalListId)
-    const special = await inviteFromWaitlist(ownerDb, admin, b.id, { planId: medicalFoundersId })
-    expect(special.request.planId).toBe(medicalFoundersId)
+    const special = await inviteFromWaitlist(ownerDb, admin, b.id, { planId: medicalSpecialId })
+    expect(special.request.planId).toBe(medicalSpecialId)
     // Su descuento se compara con el plan de lista de latidIA.
-    expect((await readFounderInvitation(ownerDb, special.token))?.offer.discountPercent).toBe(50)
+    expect((await readSalesInvitation(ownerDb, special.token))?.offer.discountPercent).toBe(50)
   })
 
   it("un consultorio de latidIA en prueba ve y pasa solo a los planes especiales de latidIA", async () => {
     const orgId = await consultorio()
     const move = await getSpecialPlanMove(ownerDb, orgId)
-    expect(move?.plans.map((plan) => plan.id)).toEqual([medicalFoundersId])
+    expect(move?.plans.map((plan) => plan.id)).toEqual([medicalSpecialId])
     expect(move?.listPlanName).toBe("Plan latidIA")
-    await expect(moveClinicToSpecialPlan(ownerDb, admin, orgId, foundersPlanId)).rejects.toMatchObject({ fields: { planId: expect.any(String) } })
-    await moveClinicToSpecialPlan(ownerDb, admin, orgId, medicalFoundersId)
+    await expect(moveClinicToSpecialPlan(ownerDb, admin, orgId, specialPlanId)).rejects.toMatchObject({ fields: { planId: expect.any(String) } })
+    await moveClinicToSpecialPlan(ownerDb, admin, orgId, medicalSpecialId)
     const [sub] = await ownerDb.select({ planId: saasSubscription.planId }).from(saasSubscription).where(eq(saasSubscription.organizationId, orgId))
-    expect(sub?.planId).toBe(medicalFoundersId)
+    expect(sub?.planId).toBe(medicalSpecialId)
   })
 
   it("un consultorio de latidIA prueba, ve y elige solo los planes de latidIA", async () => {
@@ -487,21 +485,21 @@ describe("una lista de precios por producto (ADR 0093)", () => {
     // El disparador abre la prueba con la de odentIA (aún no sabe el producto); el alta la corrige.
     const sub = await startSaasTrial(ownerDb, orgId, { product: "medical" })
     expect(Math.round(((sub.trialEndsAt?.getTime() ?? 0) - (sub.trialStartedAt?.getTime() ?? 0)) / DAY)).toBe(45)
-    expect((await listClinicPlans(ownerDb, orgId)).map((plan) => plan.code)).toEqual(["founders-lista-latidia"])
-    await expect(chooseSaasPlan(ownerDb, orgId, admin.userId, "founders-lista")).rejects.toMatchObject({ code: "SAAS_PLAN_NOT_OFFERED" })
-    await chooseSaasPlan(ownerDb, orgId, admin.userId, "founders-lista-latidia")
+    expect((await listClinicPlans(ownerDb, orgId)).map((plan) => plan.code)).toEqual(["invitations-lista-latidia"])
+    await expect(chooseSaasPlan(ownerDb, orgId, admin.userId, "invitations-lista")).rejects.toMatchObject({ code: "SAAS_PLAN_NOT_OFFERED" })
+    await chooseSaasPlan(ownerDb, orgId, admin.userId, "invitations-lista-latidia")
     // Y una clínica dental no entra con un plan de latidIA.
-    const dentalOrg = `founders-${randomUUID().slice(0, 8)}`
+    const dentalOrg = `invitations-${randomUUID().slice(0, 8)}`
     await insertOrg(ownerDb, dentalOrg, dentalOrg)
-    await expect(startSaasTrial(ownerDb, dentalOrg, { planCode: "founders-lista-latidia" })).rejects.toMatchObject({ code: "VALIDATION" })
+    await expect(startSaasTrial(ownerDb, dentalOrg, { planCode: "invitations-lista-latidia" })).rejects.toMatchObject({ code: "VALIDATION" })
   })
 
   it("al terminar Fundadores latidIA pasa al Plan latidIA", async () => {
-    const orgId = await consultorio({ planId: medicalFoundersId, guaranteedUntil: new Date(Date.now() + 30 * DAY) })
+    const orgId = await consultorio({ planId: medicalSpecialId, guaranteedUntil: new Date(Date.now() + 30 * DAY) })
     // La ficha anuncia el plan de lista de su producto, no el de odentIA.
     expect((await getOrganizationBillingTerms(ownerDb, orgId))?.next?.name).toBe("Plan latidIA")
     await ownerDb.update(saasSubscription).set({ guaranteedUntil: new Date(Date.now() - 60_000) }).where(eq(saasSubscription.organizationId, orgId))
-    expect(await endFounderGuarantees(ownerDb)).toContain(orgId)
+    expect(await endPlanGuarantees(ownerDb)).toContain(orgId)
     const [sub] = await ownerDb.select().from(saasSubscription).where(eq(saasSubscription.organizationId, orgId))
     expect(sub).toMatchObject({ planId: medicalListId, guaranteedUntil: null })
   })
@@ -523,7 +521,7 @@ describe("el seguimiento de un prospecto", () => {
   const entered = async (email: string, organizationId: string | null) => {
     const [row] = await ownerDb
       .insert(saasWaitlistRequest)
-      .values({ ...request(email), phone: "+51987654321", countryCode: "PE", status: "entro", planId: foundersPlanId, enteredAt: WED, organizationId })
+      .values({ ...request(email), phone: "+51987654321", countryCode: "PE", status: "entro", planId: specialPlanId, enteredAt: WED, organizationId })
       .returning({ id: saasWaitlistRequest.id })
     return row!.id
   }

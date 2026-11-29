@@ -4,7 +4,7 @@ import type { Auth } from "@odentia/auth"
 import { createAppDb, createOwnerDb, type Db } from "@odentia/db"
 import { saasClient, saasClientContact, saasWebContact } from "@odentia/db/schema/admin-arm"
 import { user } from "@odentia/db/schema/auth"
-import { saasPlan, saasSignupPolicy, saasSubscription, saasWaitlistRequest } from "@odentia/db/schema/saas-billing"
+import { saasPlan, saasSubscription, saasWaitlistRequest } from "@odentia/db/schema/saas-billing"
 import type { MailMessage } from "@odentia/mail"
 import { createSaasPlan, inviteFromWaitlist, type Storage, secretsKeyFromEnv, WEB_CONTACTS_PER_HOUR } from "@odentia/services"
 import { eq, like, sql } from "drizzle-orm"
@@ -13,7 +13,7 @@ import type { Hono } from "hono"
 import { GenericContainer, type StartedTestContainer, Wait } from "testcontainers"
 import { afterAll, beforeAll, describe, expect, it } from "vitest"
 import { createApp } from "../app.js"
-import { createPublicFoundersRoute } from "./public-founders.js"
+import { createPublicWebsiteRoute } from "./public-website.js"
 
 /**
  * Lo público de la web contra la app real (`createApp`): los precios que publica, la
@@ -24,12 +24,12 @@ import { createPublicFoundersRoute } from "./public-founders.js"
 
 const IMAGE = "dentalagent-postgres:18.6"
 const KEY = secretsKeyFromEnv("ee".repeat(32))
-const ADMIN = { userId: "founders-api-admin", role: "admin" as const }
+const ADMIN = { userId: "invitations-api-admin", role: "admin" as const }
 
 let container: StartedTestContainer
 let ownerDb: Db
 let appDb: Db
-let foundersPlanId: string
+let specialPlanId: string
 
 /** Sesión fija y un `handler` de Better Auth que crea la organización como lo haría él. */
 function authFor(email: string | null, created: { calls: number }): Auth {
@@ -107,7 +107,7 @@ beforeAll(async () => {
   ownerDb = createOwnerDb(`postgres://dentalagent:dentalagent@${host}:${port}/dentalagent`)
   await migrate(ownerDb, { migrationsFolder: "../../packages/db/drizzle" })
   appDb = createAppDb(`postgres://dentalagent_app:dentalagent_app@${host}:${port}/dentalagent`)
-  await ownerDb.insert(user).values({ id: ADMIN.userId, name: "Administración", email: "admin@founders-api.test" })
+  await ownerDb.insert(user).values({ id: ADMIN.userId, name: "Administración", email: "admin@invitations-api.test" })
   await createSaasPlan(ownerDb, ADMIN.userId, {
     code: "api-lista",
     name: "Plan odentIA",
@@ -122,7 +122,7 @@ beforeAll(async () => {
     isDefault: true,
     showOnWeb: true,
   })
-  const founders = await createSaasPlan(ownerDb, ADMIN.userId, {
+  const special = await createSaasPlan(ownerDb, ADMIN.userId, {
     code: "api-fundadores",
     name: "Fundadores",
     currency: "USD",
@@ -138,9 +138,10 @@ beforeAll(async () => {
     trialMaxDays: 90,
     guaranteeMonths: 12,
   })
-  foundersPlanId = founders.id
+  specialPlanId = special.id
   // La política vieja de alta, como la dejaba la base antes del alta libre: el guard ya no la lee.
-  await ownerDb.update(saasSignupPolicy).set({ mode: "invitacion", medicalMode: "invitacion", opticalMode: "invitacion" })
+  // La tabla sigue en la base hasta el cambio que la borra; el código ya no la declara.
+  await ownerDb.execute(sql`update admin.saas_signup_policy set mode = 'invitacion', medical_mode = 'invitacion', optical_mode = 'invitacion'`)
 }, 180_000)
 
 afterAll(async () => {
@@ -148,7 +149,7 @@ afterAll(async () => {
 })
 
 it("la web ya no recibe solicitudes para la lista de espera", async () => {
-  const res = await buildApp(authFor(null, { calls: 0 })).request("/api/public/founders/waitlist", {
+  const res = await buildApp(authFor(null, { calls: 0 })).request("/api/public/website/waitlist", {
     method: "POST",
     headers: { "content-type": "application/json", origin: "https://www.odentia.localhost" },
     body: JSON.stringify(request("ana@sonrisa.test")),
@@ -159,15 +160,22 @@ it("la web ya no recibe solicitudes para la lista de espera", async () => {
 })
 
 it("los precios publicados: solo el plan de lista y las condiciones, nunca un plan especial ni lugares", async () => {
-  const res = await buildApp(authFor(null, { calls: 0 })).request("/api/public/founders/pricing")
+  const res = await buildApp(authFor(null, { calls: 0 })).request("/api/public/website/pricing")
   expect(res.status).toBe(200)
-  const body = (await res.json()) as { list: { code: string }; terms: Record<string, unknown>; founders: unknown; signupMode: unknown }
-  // `founders` y `signupMode` quedan solo para la web de antes durante el despliegue: nulo y «abierta».
-  expect(Object.keys(body).sort()).toEqual(["founders", "list", "signupMode", "terms"])
-  expect(body).toMatchObject({ founders: null, signupMode: "abierta" })
+  const body = (await res.json()) as { list: { code: string }; terms: Record<string, unknown> }
+  expect(Object.keys(body).sort()).toEqual(["list", "terms"])
   expect(body.list.code).toBe("api-lista")
   expect(body.terms).not.toHaveProperty("waitlistAnswerDays")
   expect(JSON.stringify(body)).not.toMatch(/seat|fundadores/i)
+})
+
+it("la web y el panel ya publicados siguen respondidos en la dirección de antes", async () => {
+  const app = buildApp(authFor(null, { calls: 0 }))
+  const body = (await (await app.request("/api/public/founders/pricing")).json()) as { terms: Record<string, unknown>; list: { code: string } }
+  // Lo que la web de antes necesita para no creer que se entra por invitación.
+  expect(body).toMatchObject({ founders: null, signupMode: "abierta", terms: { waitlistAnswerDays: 2 } })
+  expect(body.list.code).toBe("api-lista")
+  expect((await app.request("/api/public/founders/invitation/otro")).status).toBe(404)
 })
 
 it("sin invitación se abre la clínica con la prueba del plan de lista, aunque la política vieja diga «solo con invitación»", async () => {
@@ -178,7 +186,7 @@ it("sin invitación se abre la clínica con la prueba del plan de lista, aunque 
   // Nace en prueba y nunca con el plan especial: ese llega solo con la invitación.
   const [sub] = await ownerDb.select().from(saasSubscription).where(eq(saasSubscription.organizationId, "org-libre"))
   expect(sub?.status).toBe("prueba")
-  expect(sub?.planId).not.toBe(foundersPlanId)
+  expect(sub?.planId).not.toBe(specialPlanId)
 })
 
 it("con la invitación de la administración, solo quien fue invitado abre una clínica, una vez y con su plan", async () => {
@@ -187,11 +195,11 @@ it("con la invitación de la administración, solo quien fue invitado abre una c
     .insert(saasWaitlistRequest)
     .values({ ...request("rosa@norte.test"), professionals: "1", currentTool: "nada", phone: "+51911111111" })
     .returning({ id: saasWaitlistRequest.id })
-  const { token } = await inviteFromWaitlist(ownerDb, ADMIN, row!.id, { planId: foundersPlanId })
+  const { token } = await inviteFromWaitlist(ownerDb, ADMIN, row!.id, { planId: specialPlanId })
 
-  const invitation = await buildApp(authFor(null, created)).request(`/api/public/founders/invitation/${token}`)
+  const invitation = await buildApp(authFor(null, created)).request(`/api/public/website/invitation/${token}`)
   expect(invitation.status).toBe(200)
-  const missing = await buildApp(authFor(null, created)).request("/api/public/founders/invitation/otro")
+  const missing = await buildApp(authFor(null, created)).request("/api/public/website/invitation/otro")
   expect(missing.status).toBe(404)
 
   // Con la invitación de otra persona, no.
@@ -204,7 +212,7 @@ it("con la invitación de la administración, solo quien fue invitado abre una c
   expect(ok.status).toBe(200)
   expect(created.calls).toBe(1)
   const [sub] = await ownerDb.select().from(saasSubscription).where(eq(saasSubscription.organizationId, "org-norte"))
-  expect(sub?.planId).toBe(foundersPlanId)
+  expect(sub?.planId).toBe(specialPlanId)
   const [after] = await ownerDb.select().from(saasWaitlistRequest).where(eq(saasWaitlistRequest.id, row!.id))
   expect(after).toMatchObject({ status: "entro", organizationId: "org-norte" })
 
@@ -233,11 +241,11 @@ it("cada producto tiene su lista: latidIA por su dominio y se abre sin invitaci�
   })
   const app = buildApp(authFor(null, { calls: 0 }))
   // La web la pide con `?product=` por la red interna; sin decirlo, la del dominio.
-  const asked = (await (await app.request("/api/public/founders/pricing?product=medical")).json()) as { list: { code: string } }
+  const asked = (await (await app.request("/api/public/website/pricing?product=medical")).json()) as { list: { code: string } }
   expect(asked.list.code).toBe("api-lista-latidia")
-  const byDomain = (await (await app.request("https://api.latidia.localhost/api/public/founders/pricing")).json()) as { list: { code: string } }
+  const byDomain = (await (await app.request("https://api.latidia.localhost/api/public/website/pricing")).json()) as { list: { code: string } }
   expect(byDomain.list.code).toBe("api-lista-latidia")
-  expect(((await (await app.request("/api/public/founders/pricing")).json()) as { list: { code: string } }).list.code).toBe("api-lista")
+  expect(((await (await app.request("/api/public/website/pricing")).json()) as { list: { code: string } }).list.code).toBe("api-lista")
 
   // Sin invitación, aunque la política vieja de latidIA diga «solo con invitación».
   const created = { calls: 0 }
@@ -261,7 +269,7 @@ describe("las guías de la web (ADR 0216)", () => {
     const mailer = recordingMailer()
     const app = buildApp(authFor(null, { calls: 0 }), mailer)
     const body = { email: "QA.Milagros@example.com", page: GUIDE, sheets: ["odontograma", "odontograma-ninos"] }
-    const res = await post(app, "/api/public/founders/contact", body)
+    const res = await post(app, "/api/public/website/contact", body)
     expect(res.status).toBe(201)
     expect(await res.json()).toEqual({ ok: true, sent: true })
     expect(mailer.sent).toHaveLength(1)
@@ -281,7 +289,7 @@ describe("las guías de la web (ADR 0216)", () => {
     expect(mail.html).toContain(`https://www.odentia.localhost${GUIDE}`)
     // Lo que promete el aviso («te mostramos cómo»): la demo de la guía, sin cuenta.
     expect(mail.html).toContain(`https://www.odentia.localhost${GUIDE}#pruebalo`)
-    const again = await post(app, "/api/public/founders/contact", body)
+    const again = await post(app, "/api/public/website/contact", body)
     expect(again.status).toBe(200)
     expect(await again.json()).toEqual({ ok: true, sent: false, reason: "reciente" })
     expect(mailer.sent).toHaveLength(1)
@@ -290,14 +298,14 @@ describe("las guías de la web (ADR 0216)", () => {
   it("solo JSON y solo páginas de las guías; quien llena el campo trampa no guarda nada", async () => {
     const mailer = recordingMailer()
     const app = buildApp(authFor(null, { calls: 0 }), mailer)
-    const form = await app.request("/api/public/founders/contact", {
+    const form = await app.request("/api/public/website/contact", {
       method: "POST",
       headers: { "content-type": "application/x-www-form-urlencoded" },
       body: "email=qa.form%40example.com",
     })
     expect(form.status).toBe(415)
-    expect((await post(app, "/api/public/founders/contact", { email: "qa.precios@example.com", page: "/precios", sheets: ["odontograma"] })).status).toBe(400)
-    const trap = await post(app, "/api/public/founders/contact", {
+    expect((await post(app, "/api/public/website/contact", { email: "qa.precios@example.com", page: "/precios", sheets: ["odontograma"] })).status).toBe(400)
+    const trap = await post(app, "/api/public/website/contact", {
       email: "qa.trampa@example.com",
       page: GUIDE,
       sheets: ["odontograma"],
@@ -318,10 +326,10 @@ describe("las guías de la web (ADR 0216)", () => {
       },
     } as unknown as ReturnType<typeof recordingMailer>)
     const body = { email: "qa.dudoso@example.com", page: GUIDE, sheets: ["presupuesto"] }
-    const res = await post(app, "/api/public/founders/contact", body)
+    const res = await post(app, "/api/public/website/contact", body)
     expect(res.status).toBe(502)
     expect(await res.json()).toMatchObject({ error: { code: "MAIL_UNCONFIRMED" } })
-    const again = await post(app, "/api/public/founders/contact", body)
+    const again = await post(app, "/api/public/website/contact", body)
     expect(await again.json()).toEqual({ ok: true, sent: false, reason: "reciente" })
     expect(calls).toBe(1)
   })
@@ -342,7 +350,7 @@ describe("las guías de la web (ADR 0216)", () => {
     })
     const mailer = recordingMailer()
     const app = buildApp(authFor(null, { calls: 0 }), mailer)
-    const res = await post(app, "/api/public/founders/contact", { email: "qa.cuenta@example.com", page: GUIDE, sheets: ["odontograma"] })
+    const res = await post(app, "/api/public/website/contact", { email: "qa.cuenta@example.com", page: GUIDE, sheets: ["odontograma"] })
     expect(res.status).toBe(201)
     const html = mailer.sent[0]?.html ?? ""
     expect(html).toContain("Entrar a odentIA")
@@ -356,7 +364,7 @@ describe("las guías de la web (ADR 0216)", () => {
     try {
       const mailer = recordingMailer()
       const app = buildApp(authFor(null, { calls: 0 }), mailer)
-      const res = await post(app, "/api/public/founders/contact", { email: "qa.sinplan@example.com", page: GUIDE, sheets: ["odontograma"] })
+      const res = await post(app, "/api/public/website/contact", { email: "qa.sinplan@example.com", page: GUIDE, sheets: ["odontograma"] })
       expect(res.status).toBe(201)
       const mail = mailer.sent[0]!
       for (const word of ["Empieza gratis", "/register", "de regalo"]) {
@@ -370,7 +378,7 @@ describe("las guías de la web (ADR 0216)", () => {
 
   it("cuenta por red de IPv6: cambiar de dirección dentro de la misma red no pasa el tope", async () => {
     let n = 0
-    const route = createPublicFoundersRoute({ ownerDb, mailer: recordingMailer(), remoteAddress: () => `2001:db8:77:1::${(n++).toString(16)}` })
+    const route = createPublicWebsiteRoute({ ownerDb, mailer: recordingMailer(), remoteAddress: () => `2001:db8:77:1::${(n++).toString(16)}` })
     const send = () => route.request("/contact", { method: "POST", headers: { "content-type": "application/json" }, body: "{}" })
     for (let i = 0; i < 3; i++) expect((await send()).status).toBe(400)
     expect((await send()).status).toBe(429)
@@ -391,7 +399,7 @@ describe("las guías de la web (ADR 0216)", () => {
     try {
       const mailer = recordingMailer()
       const app = buildApp(authFor(null, { calls: 0 }), mailer)
-      const res = await post(app, "/api/public/founders/contact", { email: "qa.tope.otro@example.com", page: GUIDE, sheets: ["odontograma"] })
+      const res = await post(app, "/api/public/website/contact", { email: "qa.tope.otro@example.com", page: GUIDE, sheets: ["odontograma"] })
       expect(res.status).toBe(429)
       expect(mailer.sent).toHaveLength(0)
     } finally {
@@ -401,7 +409,7 @@ describe("las guías de la web (ADR 0216)", () => {
 
   it("latidIA y vistIA no tienen guías: el aviso responde 404 en su dominio", async () => {
     const app = buildApp(authFor(null, { calls: 0 }))
-    const res = await app.request("https://api.latidia.localhost/api/public/founders/contact", {
+    const res = await app.request("https://api.latidia.localhost/api/public/website/contact", {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ email: "qa.latidia@example.com", page: GUIDE, sheets: ["odontograma"] }),

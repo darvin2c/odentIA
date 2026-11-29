@@ -290,7 +290,7 @@ export function webContactEmail(input: {
  * plan negociado, lo que recibe en cifras de ese plan y hasta cuándo vale el enlace. Ya no
  * hace falta para entrar (ADR 0247): es como llega lo que se negoció.
  */
-export function founderInvitationEmail(input: {
+export function salesInvitationEmail(input: {
   firstName: string
   clinicName: string
   email: string

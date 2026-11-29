@@ -77,13 +77,14 @@ import {
 import { invalidField, notFound, ServiceError } from "./errors.js"
 import { kairosHandlesSql } from "./kairos-sells.js"
 import { limaDate } from "./peru-business-days.js"
-import { businessDaysWords, currentSaasTerms } from "./saas-commercial-terms.js"
+import { businessDaysWords } from "./saas-commercial-terms.js"
 import {
   type ExpiringTermRow,
   listExpiringTerms,
   type WaitlistHomeRow,
+  WAITLIST_ANSWER_DAYS,
   waitlistHomeRows,
-} from "./saas-founders.js"
+} from "./saas-invitations.js"
 import { SAAS_TRIAL_WARN_DAYS } from "./saas-terms.js"
 
 /**
@@ -4839,7 +4840,6 @@ export async function todayForStaff(
   const support = await supportHomeRows(tx, actor, now)
   const owners = await ownersPendingRows(tx, now)
   const expiring = admin ? await listExpiringTerms(tx, now) : []
-  const { waitlistAnswerDays } = await currentSaasTerms(tx, now)
 
   const requestIds = prospects.map((row) => row.id)
   const requestClients = new Map(
@@ -4881,7 +4881,7 @@ export async function todayForStaff(
 
   return {
     today,
-    answerWithin: businessDaysWords(waitlistAnswerDays),
+    answerWithin: businessDaysWords(WAITLIST_ANSWER_DAYS),
     kairosReady,
     tasks,
     cooling,

@@ -1,7 +1,7 @@
 // Las plantillas de una guía y el aviso al descargar (lienzo, tablero 3; acta de la mesa del 24 nov):
 // el PDF baja sin pedir nada. Recién al tocarlo aparece, debajo, «Se está descargando · ¿No bajó?
 // Ábrelo aquí» y el correo opcional: le llegan las plantillas adjuntas y cómo empezar en odentIA
-// (`POST /api/public/founders/contact`, ADR 0216). Los estados van en la misma caja, del alto del más
+// (`POST /api/public/website/contact`, ADR 0216). Los estados van en la misma caja, del alto del más
 // alto, y un segundo PDF no vuelve a pedir el correo. Si no se sabe si el correo salió no invita a
 // reintentarlo: el servidor no lo manda dos veces.
 import { type FormEvent, useEffect, useRef, useState } from "react"

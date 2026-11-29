@@ -53,7 +53,7 @@ import {
 } from "./admin-sales.js"
 import { limaDate } from "./peru-business-days.js"
 import { createSaasPlan, updateSaasPlan } from "./saas-billing.js"
-import { completeFounderInvitation } from "./saas-founders.js"
+import { completeSalesInvitation } from "./saas-invitations.js"
 import { submitWaitlistRequest } from "./waitlist-test-kit.js"
 import { insertOrg, ownerDb, setupTestDb } from "./test-setup.js"
 
@@ -1098,7 +1098,7 @@ describe("invitar", () => {
     const orgId = `sales-${randomUUID().slice(0, 8)}`
     await insertOrg(ownerDb, orgId, orgId)
     // Entrar con la invitación aplica las condiciones de la propuesta en la misma transacción.
-    await completeFounderInvitation(ownerDb, invited.requestId, orgId, now)
+    await completeSalesInvitation(ownerDb, invited.requestId, orgId, now)
     const [sub] = await ownerDb
       .select()
       .from(saasSubscription)

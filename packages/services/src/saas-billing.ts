@@ -54,7 +54,7 @@ import {
   saasSettlementEmail,
   saasTrialEndedEmail,
 } from "./saas-emails.js"
-import { clearExpiredDiscounts, endFounderGuarantees } from "./saas-founders.js"
+import { clearExpiredDiscounts, endPlanGuarantees } from "./saas-invitations.js"
 import { recordStorageUsage, storageDayOf } from "./saas-included.js"
 import { addMonth, closeSaasPeriods, overdueChargeOrgs } from "./saas-invoicing.js"
 
@@ -1158,7 +1158,7 @@ export async function chooseSaasPlan(
   // Quien tiene condiciones garantizadas no las deja por error: mientras valgan, el plan no se cambia desde el panel.
   if (current?.guaranteedUntil && current.guaranteedUntil > now && current.planId !== plan.id) {
     throw new ServiceError(
-      "SAAS_FOUNDER_GUARANTEED",
+      "SAAS_PLAN_GUARANTEED",
       409,
       "Tus precios garantizados siguen vigentes: si quieres cambiar de plan, escríbenos desde Soporte",
     )
@@ -3148,7 +3148,7 @@ export async function tickSaasBilling(
   // plan especial que terminaron: a precio de lista desde el día siguiente. Los
   // avisos de antes ya salieron en el paso 1 (`precio_especial`, `condiciones`).
   await clearExpiredDiscounts(tx, now)
-  for (const orgId of await endFounderGuarantees(tx, now)) await notifyOrg(tx, orgId, "saas.subscription.updated")
+  for (const orgId of await endPlanGuarantees(tx, now)) await notifyOrg(tx, orgId, "saas.subscription.updated")
 
   // 1c. Llegó un cargo (ADR 0065): se avisa por correo el día que llega, con
   // el día en que vence (los días para pagar que regían al emitirlo). Una vez

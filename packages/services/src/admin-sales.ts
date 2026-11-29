@@ -122,7 +122,7 @@ import { type DocumentClinic, DocumentKit, dayWords, SIZE, sheetFormat } from ".
 import { invalidField, notFound, ServiceError, validation } from "./errors.js"
 import { limaDate } from "./peru-business-days.js"
 import { moneyText } from "./saas-emails.js"
-import { discardWaitlistRequest, inviteFromWaitlist } from "./saas-founders.js"
+import { discardWaitlistRequest, inviteFromWaitlist } from "./saas-invitations.js"
 import {
   type NegotiationOutcome,
   setSaasBillingCycle,
@@ -1511,7 +1511,7 @@ export async function applyProposalTerms(
 /**
  * Al entrar por invitación: si la invitación de esa solicitud se hizo con una
  * propuesta aceptada (`inviteClient`), aplica sus condiciones. La llama
- * `completeFounderInvitation`, después de dejar la suscripción en el plan de
+ * `completeSalesInvitation`, después de dejar la suscripción en el plan de
  * la invitación y en su misma transacción. Sin propuesta, no hace nada.
  */
 export async function applyInvitedProposal(

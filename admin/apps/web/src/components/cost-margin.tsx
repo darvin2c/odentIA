@@ -38,7 +38,7 @@ export interface ClinicCostMargin {
   currency: string
   planName: string | null
   /** Con condiciones garantizadas (un plan especial con meses): no se le cobra el uso. */
-  founder: boolean
+  guaranteed: boolean
   /** Una demo para presentar: no se cobra. */
   demo?: boolean
   chargedCents: number
@@ -179,7 +179,7 @@ export function CostMarginOverviewSection({ product = "todos" }: { product?: Pro
         <Stat
           label="Clínicas activas"
           value={String(data.clinics.length)}
-          detail={`${data.founders} con condiciones garantizadas · ${data.clinics.length - data.founders} ${data.clinics.length - data.founders === 1 ? "normal" : "normales"}`}
+          detail={`${data.guaranteedCount} con condiciones garantizadas · ${data.clinics.length - data.guaranteedCount} ${data.clinics.length - data.guaranteedCount === 1 ? "normal" : "normales"}`}
         />
         <Stat label="Cobrado, sin impuestos" value={money(data.chargedCents)} />
         <Stat

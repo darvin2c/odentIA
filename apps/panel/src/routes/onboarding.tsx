@@ -33,7 +33,7 @@ import { authClient } from "../lib/auth-client"
 import { type AuthClientError, authError, authFailureOf, authFormMessage } from "../lib/auth-error"
 import { panelWords } from "../lib/brand"
 import { addressAlternatives, addressFromName, CLINIC_ADDRESS_PATTERN } from "../lib/clinic-address"
-import { FOUNDER_INVITATION_HEADER, forgetInvitation, rememberInvitation, storedInvitation } from "../lib/founders"
+import { SALES_INVITATION_HEADER, forgetInvitation, rememberInvitation, storedInvitation } from "../lib/invitation"
 import { requireTermsAccepted, requireVerifiedSession } from "../lib/guards"
 import { BASE_DOMAIN, tenantUrl } from "../lib/host"
 import { SIGNUP_CLINIC_STEPS } from "../lib/signup-steps"
@@ -205,7 +205,7 @@ function OnboardingPage() {
   const queryClient = useQueryClient()
   const { continue: continueOrgId, invitacion } = useSearch({ from: "/onboarding" })
   // La invitación interna llega en la dirección (correo de verificación, Google) o quedó guardada al crear la cuenta.
-  const [founderToken, setFounderToken] = useState(() => invitacion ?? (typeof window === "undefined" ? null : storedInvitation()))
+  const [salesToken, setSalesToken] = useState(() => invitacion ?? (typeof window === "undefined" ? null : storedInvitation()))
   useEffect(() => {
     if (invitacion) rememberInvitation(invitacion)
   }, [invitacion])
@@ -281,7 +281,7 @@ function OnboardingPage() {
       } else if (!skipOrg) {
         const { data: org, error: orgError } = await authClient.organization.create(
           { name: value.orgName, slug: value.slug },
-          founderToken ? { headers: { [FOUNDER_INVITATION_HEADER]: founderToken } } : undefined,
+          salesToken ? { headers: { [SALES_INVITATION_HEADER]: salesToken } } : undefined,
         )
         if (orgError) {
           const { code, message } = authFailureOf(orgError)
@@ -289,7 +289,7 @@ function OnboardingPage() {
             // La invitación guardada en este navegador es de otro correo. Ya no hace falta para
             // entrar: se olvida y se abre igual; quien la recibió la usa con el enlace de su correo.
             forgetInvitation()
-            setFounderToken(null)
+            setSalesToken(null)
             throw new ApiError(403, {
               message: `${message} Si no es la tuya, puedes abrir tu ${panelWords.place.one} igual: toca «Crear organización» otra vez.`,
             })
@@ -298,7 +298,7 @@ function OnboardingPage() {
             // El enlace venció, se usó o se anuló: se olvida y la clínica se abre igual,
             // con la prueba de siempre, al volver a tocar el botón. Lo escrito se queda.
             forgetInvitation()
-            setFounderToken(null)
+            setSalesToken(null)
             throw new ApiError(403, {
               message: `El enlace de tu invitación ya no sirve: venció, se usó o se anuló. Puedes abrir tu ${panelWords.place.one} igual: toca «Crear organización» otra vez.`,
             })

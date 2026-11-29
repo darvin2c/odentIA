@@ -47,7 +47,7 @@ export function salesWhatsAppHref(phone: string | undefined, name: string): stri
 }
 export const salesWhatsApp = salesWhatsAppHref(import.meta.env.VITE_SALES_WHATSAPP, WORDS.name)
 /** El correo que se deja en el aviso de una guía (ADR 0216): la ruta pública de la API, en api.<dominio>. */
-export const guideContactApiUrl = `https://api.${domain}${port}/api/public/founders/contact`
+export const guideContactApiUrl = `https://api.${domain}${port}/api/public/website/contact`
 
 /**
  * La llamada a la acción de toda la web. El alta es libre: con plan publicado, «Empieza gratis» lleva

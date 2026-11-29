@@ -814,7 +814,7 @@ export interface OrganizationBillingTerms {
   guaranteedUntil: Date | null
   /**
    * El plan que rige cuando terminan sus condiciones garantizadas: el de lista de su producto,
-   * el mismo que pone `endFounderGuarantees` al llegar `startsAt`. null si nada cambia solo.
+   * el mismo que pone `endPlanGuarantees` al llegar `startsAt`. null si nada cambia solo.
    */
   next: {
     name: string

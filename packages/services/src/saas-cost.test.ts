@@ -228,7 +228,7 @@ describe("costo y margen de una clínica", () => {
     expect(cost.commissionCents).toBe(290)
     expect(cost.sellerName).toBe("Carla Núñez")
     expect(cost.marginPct).toBe(Math.round((1 - cost.costMicros / 29_000_000) * 100))
-    expect(cost).toMatchObject({ alarm: false, idle: false, founder: false })
+    expect(cost).toMatchObject({ alarm: false, idle: false, guaranteed: false })
   })
 
   it("las preguntas que pasan de las incluidas cuestan en la fila de los paquetes", async () => {
@@ -282,7 +282,7 @@ describe("todas las clínicas", () => {
       [ORG, true, false],
       [FOUNDER, false, true],
     ])
-    expect(overview).toMatchObject({ founders: 1, chargedCents: 2900 })
+    expect(overview).toMatchObject({ guaranteedCount: 1, chargedCents: 2900 })
   })
 
   it("la Ayuda de cada app va aparte, en el mes de Lima, como lo que regalamos, y suma en lo que nos costó", async () => {

@@ -27,9 +27,9 @@ import {
   archiveSaasPlan,
   assertSaasAllowed,
   chooseSaasPlan,
-  claimFounderInvitation,
-  completeFounderInvitation,
-  releaseFounderInvitation,
+  claimSalesInvitation,
+  completeSalesInvitation,
+  releaseSalesInvitation,
   claimSaasNoticeMail,
   completeSaasNoticeMail,
   confirmSaasPayment,
@@ -1704,7 +1704,7 @@ export async function readSaasSubscription(db: Db, orgId: string) {
  * tocan: este middleware no los mira.
  */
 /** Cabecera con que el panel manda la invitación de la administración al abrir la clínica. */
-export const FOUNDER_INVITATION_HEADER = "x-odentia-invitation"
+export const SALES_INVITATION_HEADER = "x-odentia-invitation"
 
 export interface SaasPreAuthDeps {
   auth: Auth
@@ -1740,27 +1740,27 @@ export function createSaasPreAuthGuard(deps: SaasPreAuthDeps) {
     // crear la cuenta, y los entornos sin planes también abren clínicas en prueba.
     const session = await deps.auth.api.getSession({ headers: c.req.raw.headers })
     if (!session) return next()
-    const token = c.req.header(FOUNDER_INVITATION_HEADER)?.trim() || null
+    const token = c.req.header(SALES_INVITATION_HEADER)?.trim() || null
     const product = deps.productOf?.(c) ?? "dental"
     let claimed: string | null = null
     if (token) {
-      claimed = await deps.ownerDb.transaction((tx) => claimFounderInvitation(tx, token, session.user.email))
+      claimed = await deps.ownerDb.transaction((tx) => claimSalesInvitation(tx, token, session.user.email))
     }
     try {
       await next()
     } catch (error) {
-      if (claimed) await deps.ownerDb.transaction((tx) => releaseFounderInvitation(tx, claimed)).catch(() => undefined)
+      if (claimed) await deps.ownerDb.transaction((tx) => releaseSalesInvitation(tx, claimed)).catch(() => undefined)
       throw error
     }
     const status = c.res.status
     const createdId = status >= 200 && status < 300 ? await readCreatedOrgId(c.res.clone()) : null
     if (!createdId) {
-      if (claimed) await deps.ownerDb.transaction((tx) => releaseFounderInvitation(tx, claimed)).catch(() => undefined)
+      if (claimed) await deps.ownerDb.transaction((tx) => releaseSalesInvitation(tx, claimed)).catch(() => undefined)
       if (status >= 200 && status < 300) console.error(`saas-billing: create sin id legible; la prueba se asegura al abrir billing`)
       return
     }
     try {
-      if (claimed) await deps.ownerDb.transaction((tx) => completeFounderInvitation(tx, claimed, createdId))
+      if (claimed) await deps.ownerDb.transaction((tx) => completeSalesInvitation(tx, claimed, createdId))
       else await startSaasTrial(deps.ownerDb, createdId, { product })
     } catch (e) {
       console.error(`saas-billing: no se pudo iniciar la prueba de ${createdId}`, e)

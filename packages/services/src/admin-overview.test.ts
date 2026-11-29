@@ -6,7 +6,7 @@ import type { AdminActor } from "./admin-core.js"
 import { getBackofficeOverview, getBackofficeToday } from "./admin-overview.js"
 import { openSupportCaseFromHelp } from "./admin-support.js"
 import { createSaasPlan } from "./saas-billing.js"
-import { addWaitlistFollowUp, followUpChoices, inviteFromWaitlist } from "./saas-founders.js"
+import { addWaitlistFollowUp, followUpChoices, inviteFromWaitlist } from "./saas-invitations.js"
 import { submitWaitlistRequest } from "./waitlist-test-kit.js"
 import { insertOrg, ownerDb, setupTestDb } from "./test-setup.js"
 

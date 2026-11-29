@@ -6,14 +6,15 @@ import { consumerComplaintSummary } from "./consumer-complaints.js"
 import { addressSearchesToday } from "./address-suggestions.js"
 import { backupHealth, backupProblemWords } from "./platform-backups.js"
 import { getSaasAdminAttention } from "./saas-billing.js"
-import { businessDaysWords, currentSaasTerms } from "./saas-commercial-terms.js"
+import { businessDaysWords } from "./saas-commercial-terms.js"
 import {
   countWaitlistToReview,
   type ExpiringTermRow,
   listExpiringTerms,
   type WaitlistHomeRow,
+  WAITLIST_ANSWER_DAYS,
   waitlistHomeRows,
-} from "./saas-founders.js"
+} from "./saas-invitations.js"
 
 export interface AdminAttentionItem {
   key: string
@@ -48,13 +49,12 @@ export async function getBackofficeOverview(
   const organizations = await getOrganizationPendingCounts(tx, actor)
   const complaints = await consumerComplaintSummary(tx, actor)
   const waitlist = await countWaitlistToReview(tx, now)
-  const { waitlistAnswerDays } = await currentSaasTerms(tx, now)
   const items: AdminAttentionItem[] = [
     {
       key: "waitlist",
       label: "Prospectos por responder",
       count: waitlist,
-      description: `Sin respuesta todavía o con la invitación por vencer: se responde en ${businessDaysWords(waitlistAnswerDays)}`,
+      description: `Sin respuesta todavía o con la invitación por vencer: se responde en ${businessDaysWords(WAITLIST_ANSWER_DAYS)}`,
       path: "/waitlist",
     },
     {
@@ -173,6 +173,5 @@ export async function getBackofficeToday(tx: Db, actor: AdminActor, now = new Da
   const prospects = await waitlistHomeRows(tx, actor, now)
   const support = await supportHomeRows(tx, actor, now)
   const owners = await ownersPendingRows(tx, now)
-  const { waitlistAnswerDays } = await currentSaasTerms(tx, now)
-  return { prospects, support, owners, answerWithin: businessDaysWords(waitlistAnswerDays) }
+  return { prospects, support, owners, answerWithin: businessDaysWords(WAITLIST_ANSWER_DAYS) }
 }

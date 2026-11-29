@@ -5,9 +5,9 @@ import {
   type AdminActor,
   addWaitlistFollowUp,
   discardWaitlistRequest,
-  FOUNDER_INVITATION_DAYS,
-  founderInvitationEmail,
-  founderOffer,
+  SALES_INVITATION_DAYS,
+  salesInvitationEmail,
+  salesInvitationOffer,
   getWaitlistRequest,
   hideWaitlistFollowUp,
   inviteFromWaitlist,
@@ -22,7 +22,7 @@ import { z } from "zod"
 import { adminContextOf } from "../lib/admin-context.js"
 import { runService, validationError } from "./helpers.js"
 
-export interface AdminFoundersDeps {
+export interface AdminWaitlistDeps {
   /** Las solicitudes son de la plataforma: solo owner (migración 0028). */
   ownerDb: Db
   mailer: Mailer
@@ -64,7 +64,7 @@ function dayText(date: Date): string {
  * con `send`, lo envía por correo después de confirmar la transacción: si el
  * correo falla, la invitación sigue vigente y la pantalla lo dice.
  */
-export function createAdminFoundersRoute(deps: AdminFoundersDeps) {
+export function createAdminWaitlistRoute(deps: AdminWaitlistDeps) {
   const app = new Hono()
   const invitationUrl = (token: string, product: ClinicalProduct) =>
     `${deps.panelUrlOf(product).replace(/\/+$/, "")}/register?invitacion=${encodeURIComponent(token)}`
@@ -119,7 +119,7 @@ export function createAdminFoundersRoute(deps: AdminFoundersDeps) {
         const result = await inviteFromWaitlist(tx, actor, c.req.param("id"), { planId: parsed.data.planId })
         const [plan] = await tx.select().from(saasPlan).where(eq(saasPlan.id, result.request.planId ?? "")).limit(1)
         if (!plan) throw new ServiceError("NOT_FOUND", 404, "Plan no encontrado")
-        return { ...result, offer: await founderOffer(tx, plan) }
+        return { ...result, offer: await salesInvitationOffer(tx, plan) }
       })
       const url = invitationUrl(issued.token, issued.request.product)
       let emailSent = false
@@ -127,7 +127,7 @@ export function createAdminFoundersRoute(deps: AdminFoundersDeps) {
         try {
           await deps.mailer.send({
             to: issued.request.email,
-            ...founderInvitationEmail({
+            ...salesInvitationEmail({
               firstName: issued.request.firstName,
               clinicName: issued.request.clinicName,
               email: issued.request.email,
@@ -144,7 +144,7 @@ export function createAdminFoundersRoute(deps: AdminFoundersDeps) {
           console.error(`Fundadores: no salió la invitación de la solicitud ${issued.request.id}`)
         }
       }
-      return { url, expiresAt: issued.expiresAt, emailSent, validDays: FOUNDER_INVITATION_DAYS }
+      return { url, expiresAt: issued.expiresAt, emailSent, validDays: SALES_INVITATION_DAYS }
     })
   })
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 import { kairosSalesFactsOf } from "./kairos-sales-facts.js"
-import type { PublicPlanPrices, PublicPricing } from "./saas-founders.js"
+import type { PublicPlanPrices, PublicPricing } from "./saas-invitations.js"
 
 /** Lo que Kairós lee de los precios: con su moneda, el alta libre y cómo cobra Clío (sin base). */
 

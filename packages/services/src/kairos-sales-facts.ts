@@ -13,7 +13,7 @@
 import { type ClinicalProduct, isClinicalProduct } from "@odentia/clinical"
 import type { Db } from "@odentia/db"
 import { productDomainOf, publicLinksConfigured } from "./public-links.js"
-import { getPublicPricing, type PublicPlanPrices, type PublicPricing } from "./saas-founders.js"
+import { getPublicPricing, type PublicPlanPrices, type PublicPricing } from "./saas-invitations.js"
 
 /** Lo que Kairós sabe de un producto para vender. */
 export interface KairosSalesFacts {

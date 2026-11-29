@@ -140,12 +140,14 @@ let cached: { at: number; value: Pricing } | null = null
 let inflight: Promise<Pricing> | null = null
 
 async function fetchPricing(): Promise<Pricing> {
-  // La lista de este producto (ADR 0093): la red interna no lleva el dominio, así que se dice. La
-  // ruta conserva su nombre de antes; solo se lee el plan de lista y las condiciones (una API que
-  // aún mande otros campos no cambia lo que se muestra).
-  const res = await fetch(`${apiBase()}/api/public/founders/pricing?product=${PRODUCT}`, {
-    signal: AbortSignal.timeout(3000),
-  })
+  // La lista de este producto (ADR 0093): la red interna no lleva el dominio, así que se dice. Solo
+  // se lee el plan de lista y las condiciones: una API que aún mande otros campos no cambia nada.
+  const ask = (path: string) => fetch(`${apiBase()}${path}?product=${PRODUCT}`, { signal: AbortSignal.timeout(3000) })
+  let res = await ask("/api/public/website/pricing")
+  // La web se publica antes que la API (ADR 0136): mientras la API de antes no tiene la dirección
+  // nueva, se le pide en la de antes (allí lo desconocido responde 401 o 404). Se quita en el
+  // cambio siguiente.
+  if (res.status === 401 || res.status === 404) res = await ask("/api/public/founders/pricing")
   if (!res.ok) throw new Error(`precios: la API respondió ${res.status}`)
   const body = (await res.json()) as { list: ApiPlan | null; terms?: Terms }
   // Sin condiciones la respuesta no sirve: la web no las inventa (se sigue con lo último leído).

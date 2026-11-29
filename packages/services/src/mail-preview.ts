@@ -27,7 +27,7 @@ import {
 } from "@odentia/mail"
 import { type ConsumerComplaintSheet, consumerComplaintEmails, consumerComplaintResponseEmails } from "./consumer-complaints.js"
 import {
-  founderInvitationEmail,
+  salesInvitationEmail,
   saasAlertEmail,
   saasBillingUrl,
   saasChargeIssuedEmail,
@@ -149,7 +149,7 @@ const MAILS: Record<string, MailTemplate> = {
   "22-reclamos-hoja-nueva": received.notice,
   "23-respuesta-a-tu-hoja": answered.response,
   "24-reclamos-respuesta-enviada": answered.copy,
-  "26-tu-cuenta-esta-lista": founderInvitationEmail({
+  "26-tu-cuenta-esta-lista": salesInvitationEmail({
     firstName: "Ana",
     clinicName: "Clínica Sonrisa",
     email: "ana@clinicasonrisa.pe",

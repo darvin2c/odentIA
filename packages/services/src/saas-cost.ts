@@ -62,7 +62,7 @@ export const SAAS_AI_ALARM_SHARE_BPS = 2000
 /** …o de este monto al mes. Nunca corta nada: es para revisar un error o un abuso. */
 export const SAAS_AI_ALARM_MICROS = 30_000_000
 /** Una clínica con condiciones garantizadas sin encender ningún agente en estos días: conviene escribirle. */
-export const SAAS_FOUNDER_IDLE_DAYS = 60
+export const SAAS_GUARANTEED_IDLE_DAYS = 60
 
 export type CostGroup = "sofi" | "clio" | "argos" | "regalo" | "no_ia"
 
@@ -95,7 +95,7 @@ export interface ClinicCostMargin {
   period: { start: Date; end: Date; credit: "prueba" | "mes" }
   currency: string
   planName: string | null
-  founder: boolean
+  guaranteed: boolean
   /** Una demo para presentar (ADR 0096): nunca se cobra. */
   demo: boolean
   chargedCents: number
@@ -109,7 +109,7 @@ export interface ClinicCostMargin {
   /** La IA sobre lo cobrado, en puntos básicos; null si no se cobró nada. */
   aiShareBps: number | null
   alarm: boolean
-  /** Con condiciones garantizadas y sin encender ningún agente en `SAAS_FOUNDER_IDLE_DAYS`. */
+  /** Con condiciones garantizadas y sin encender ningún agente en `SAAS_GUARANTEED_IDLE_DAYS`. */
   idle: boolean
   sellerName: string | null
   /** Llamadas sin costo conocido (modelo sin precio o uso no reportado): no están en el total. */
@@ -512,14 +512,14 @@ export async function getClinicCostMargin(
   const commissionCents = commissionable ? Math.floor((chargedCents * (sub?.sellerRateBps ?? 0)) / 10_000) : 0
   const aiShareBps = chargedMicros > 0 ? Math.round((aiMicros / chargedMicros) * 10_000) : null
   // Con condiciones garantizadas (un plan especial, como el de Fundadores).
-  const founder = plan?.guaranteeMonths !== null && plan?.guaranteeMonths !== undefined
+  const guaranteedPlan = plan?.guaranteeMonths !== null && plan?.guaranteeMonths !== undefined
   return {
     organizationId: orgId,
     organizationName: sub?.name ?? orgId,
     period: { start: period.start, end: period.end, credit: period.credit },
     currency: plan?.currency ?? "USD",
     planName: plan?.name ?? null,
-    founder: founder || sub?.guaranteedUntil != null,
+    guaranteed: guaranteedPlan || sub?.guaranteedUntil != null,
     demo: sub?.isDemo ?? false,
     chargedCents,
     aiMicros,
@@ -534,7 +534,7 @@ export async function getClinicCostMargin(
       aiMicros > SAAS_AI_ALARM_MICROS ||
       (aiShareBps !== null && aiShareBps > SAAS_AI_ALARM_SHARE_BPS),
     idle:
-      (founder || sub?.guaranteedUntil != null) &&
+      (guaranteedPlan || sub?.guaranteedUntil != null) &&
       (await idleSince(tx, orgId, sub?.activatedAt ?? null, now)),
     sellerName: sub?.sellerName ?? null,
     unpricedCalls: usage
@@ -582,7 +582,7 @@ async function informBlocksShadow(
 }
 
 /**
- * Activa hace más de `SAAS_FOUNDER_IDLE_DAYS` días y sin ningún gasto de IA de
+ * Activa hace más de `SAAS_GUARANTEED_IDLE_DAYS` días y sin ningún gasto de IA de
  * sus agentes en ese tiempo. Preguntarle a la Ayuda no es usar los agentes
  * (ADR 0146): no cuenta.
  */
@@ -592,7 +592,7 @@ async function idleSince(
   activatedAt: Date | null,
   now: Date,
 ): Promise<boolean> {
-  const since = new Date(now.getTime() - SAAS_FOUNDER_IDLE_DAYS * 86_400_000)
+  const since = new Date(now.getTime() - SAAS_GUARANTEED_IDLE_DAYS * 86_400_000)
   if (!activatedAt || activatedAt > since) return false
   const [used] = await tx
     .select({ id: aiUsage.id })
@@ -622,7 +622,7 @@ export interface CostMarginOverview {
   clinics: ClinicCostMargin[]
   /** La Ayuda de cada app que es otro sistema, con uso en el mes: su costo entra en los totales. */
   apps: AppHelpCost[]
-  founders: number
+  guaranteedCount: number
   chargedCents: number
   costMicros: number
   aiMicros: number
@@ -706,7 +706,7 @@ export async function getCostMarginOverview(tx: Db, now = new Date()): Promise<C
         (a.marginPct ?? -1) - (b.marginPct ?? -1),
     ),
     apps,
-    founders: clinics.filter((item) => item.founder).length,
+    guaranteedCount: clinics.filter((item) => item.guaranteed).length,
     chargedCents: charged,
     costMicros: cost,
     aiMicros: clinics.reduce((sum, item) => sum + item.aiMicros, 0) + appMicros,

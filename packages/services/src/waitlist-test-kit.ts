@@ -9,8 +9,7 @@ import { z } from "zod"
 import { clientForWaitlistRequest } from "./admin-clients.js"
 import { ServiceError, validation } from "./errors.js"
 import { guideSheetsFor } from "./products.js"
-import { saasTermsAt } from "./saas-commercial-terms.js"
-import { webPageOf } from "./saas-founders.js"
+import { WAITLIST_ANSWER_DAYS, webPageOf } from "./saas-invitations.js"
 
 const text = (min: number, max: number, what: string) =>
   z
@@ -61,7 +60,7 @@ export interface WaitlistSubmitResult {
   clientId: string | null
   /** Ya había una solicitud viva con ese correo: no se duplica ni se vuelve a escribir. */
   existing: boolean
-  /** Días hábiles que se prometen para responderla: los que regían cuando llegó. */
+  /** Días hábiles que se prometían para responderla. */
   answerDays: number
 }
 
@@ -87,7 +86,7 @@ export async function submitWaitlistRequest(
     .from(saasWaitlistRequest)
     .where(and(eq(saasWaitlistRequest.email, data.email), inArray(saasWaitlistRequest.status, ["por_revisar", "invitada"])))
     .limit(1)
-  if (alive) return { id: alive.id, clientId: alive.clientId, existing: true, answerDays: (await saasTermsAt(tx, alive.createdAt)).waitlistAnswerDays }
+  if (alive) return { id: alive.id, clientId: alive.clientId, existing: true, answerDays: WAITLIST_ANSWER_DAYS }
   // Solo una guía que existe: la administración la muestra como enlace (ADR 0216).
   const page = webPageOf(options.sourcePage)
   const sourcePage = page && guideSheetsFor(product)?.pages.includes(page) ? page : null
@@ -97,6 +96,6 @@ export async function submitWaitlistRequest(
     .values({ ...data, product, clientId, source: "web", sourcePage })
     .returning({ id: saasWaitlistRequest.id, createdAt: saasWaitlistRequest.createdAt })
   if (!row) throw new ServiceError("INTERNAL", 409, "No se pudo guardar la solicitud")
-  return { id: row.id, clientId, existing: false, answerDays: (await saasTermsAt(tx, row.createdAt)).waitlistAnswerDays }
+  return { id: row.id, clientId, existing: false, answerDays: WAITLIST_ANSWER_DAYS }
 }
 

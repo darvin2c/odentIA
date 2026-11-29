@@ -1,7 +1,7 @@
 import { configureMailLinks, resetMailLinks } from "@odentia/mail"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import {
-  founderInvitationEmail,
+  salesInvitationEmail,
   saasAlertEmail,
   saasBillingUrl,
   saasOverdueEmail,
@@ -146,7 +146,7 @@ describe("la invitación que manda el equipo", () => {
   }
 
   it("dice la cuenta lista con el plan negociado, sus cifras y hasta cuándo vale, sin Fundadores ni lista de espera", () => {
-    const mail = founderInvitationEmail({
+    const mail = salesInvitationEmail({
       ...base,
       offer: { planName: "Especial", currency: "USD", priceCents: 0, trialCreditCents: 10_000, discountPercent: 50, guaranteeMonths: 12 },
       replyTo: "hola@odentia32.com",
@@ -165,7 +165,7 @@ describe("la invitación que manda el equipo", () => {
   })
 
   it("sin plan, descuento ni meses no los inventa; sin respuesta, se pide otro enlace a quien lo mandó", () => {
-    const mail = founderInvitationEmail({
+    const mail = salesInvitationEmail({
       ...base,
       offer: { currency: "USD", priceCents: 2900, trialCreditCents: 5_000, discountPercent: null, guaranteeMonths: null },
       brand: "latidia",

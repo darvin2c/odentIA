@@ -135,8 +135,6 @@ export const saasPlan = adminSchema.table(
     isDefault: boolean("is_default").notNull().default(false),
     /** La web lo publica (decisión 14 de Fundadores); un plan nuevo nace sin publicar. */
     showOnWeb: boolean("show_on_web").notNull().default(false),
-    /** Plan por invitación (Fundadores): clínicas como máximo, contando invitaciones vigentes; null = sin tope. */
-    seatLimit: integer("seat_limit"),
     /** Meses que se mantienen las condiciones desde que la clínica entra; después pasa al plan por defecto. */
     guaranteeMonths: integer("guarantee_months"),
     ...timestamps,
@@ -149,8 +147,8 @@ export const saasPlan = adminSchema.table(
       sql`${table.product} IN ('dental','medical','optical',${sql.raw(SAAS_ACCOUNT_EXTERNAL_APPS.map((app) => `'${app}'`).join(","))})`,
     ),
     check(
-      "saas_plan_founders_check",
-      sql`(${table.seatLimit} IS NULL OR ${table.seatLimit} > 0) AND (${table.guaranteeMonths} IS NULL OR ${table.guaranteeMonths} BETWEEN 1 AND 120)`,
+      "saas_plan_guarantee_check",
+      sql`${table.guaranteeMonths} IS NULL OR ${table.guaranteeMonths} BETWEEN 1 AND 120`,
     ),
     check(
       "saas_plan_action_check",
@@ -816,34 +814,6 @@ export const saasActionReview = pgTable(
 
 /* ---------- Fundadores: alta por invitación y lista de espera (issue 165) ---------- */
 
-export const SAAS_SIGNUP_MODES = ["invitacion", "abierta"] as const
-export type SaasSignupMode = (typeof SAAS_SIGNUP_MODES)[number]
-
-/**
- * Cómo se abren clínicas nuevas: «solo con invitación» o «abierta», una por
- * producto (ADR 0093): `mode` es el de odentIA, `medical_mode` el de latidIA y
- * `optical_mode` el de vistIA.
- * Una sola fila (`id = 1`) que escribe la administración; la lee el guard de
- * `organization/create`. Global, sin `organization_id`: solo `ownerDb`.
- */
-export const saasSignupPolicy = adminSchema.table(
-  "saas_signup_policy",
-  {
-    id: integer("id").primaryKey().default(1),
-    mode: text("mode").notNull().default("invitacion"),
-    medicalMode: text("medical_mode").notNull().default("invitacion"),
-    opticalMode: text("optical_mode").notNull().default("invitacion"),
-    updatedBy: text("updated_by").references(() => user.id),
-    ...timestamps,
-  },
-  (table) => [
-    check("saas_signup_policy_singleton_check", sql`${table.id} = 1`),
-    check("saas_signup_policy_mode_check", sql`${table.mode} IN ('invitacion','abierta')`),
-    check("saas_signup_policy_medical_mode_check", sql`${table.medicalMode} IN ('invitacion','abierta')`),
-    check("saas_signup_policy_optical_mode_check", sql`${table.opticalMode} IN ('invitacion','abierta')`),
-  ],
-)
-
 /**
  * Condiciones comerciales (issue 167, ADR 0074): las reglas que acompañan al
  * precio y valen para todas las clínicas. Cada cambio es una versión nueva que
@@ -877,8 +847,6 @@ export const saasCommercialTerms = adminSchema.table(
     trialDays: integer("trial_days").notNull(),
     warnPercent: integer("warn_percent").notNull(),
     alarmPercent: integer("alarm_percent").notNull(),
-    /** Días hábiles para responder una solicitud de invitación. */
-    waitlistAnswerDays: integer("waitlist_answer_days").notNull(),
     commissionMonths: integer("commission_months").notNull(),
     /** Días antes del fin de un precio especial en que se avisa a la clínica y a la administración. */
     discountNoticeDays: integer("discount_notice_days").notNull(),
@@ -906,7 +874,6 @@ export const saasCommercialTerms = adminSchema.table(
         AND ${table.warnPercent} BETWEEN 50 AND 99
         AND ${table.alarmPercent} BETWEEN 50 AND 99
         AND ${table.warnPercent} < ${table.alarmPercent}
-        AND ${table.waitlistAnswerDays} BETWEEN 1 AND 10
         AND ${table.commissionMonths} BETWEEN 1 AND 36
         AND ${table.discountNoticeDays} BETWEEN 1 AND 30
         AND ${table.guaranteeNoticeDays} BETWEEN 1 AND 60`,

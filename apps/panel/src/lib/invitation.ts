@@ -8,15 +8,15 @@ import { API_URL } from "./auth-client"
  * prueba de siempre. Aquí se guarda el token para que sobreviva a verificar el
  * correo (que vuelve a otra pantalla) y viaja en la cabecera
  * `x-odentia-invitation` al crear la organización. El servidor decide: esto
- * solo la lleva. (La clave y la ruta conservan el nombre del programa que la
- * creó para no perder los enlaces ya enviados.)
+ * solo la lleva. La clave donde se guarda conserva el nombre de antes: cambiarla
+ * dejaría sin su plan negociado a quien esté a medio registro.
  */
 
 const KEY = "odentia.founder-invitation"
 /** La invitación vale 14 días: no tiene sentido guardarla más. */
 const KEEP_MS = 14 * 86_400_000
 
-export const FOUNDER_INVITATION_HEADER = "x-odentia-invitation"
+export const SALES_INVITATION_HEADER = "x-odentia-invitation"
 
 export function rememberInvitation(token: string): void {
   try {
@@ -65,11 +65,11 @@ const invitationSchema = z.object({
     guaranteeMonths: z.number().nullable(),
   }),
 })
-export type FounderInvitation = z.infer<typeof invitationSchema>
+export type SalesInvitation = z.infer<typeof invitationSchema>
 
 /** La invitación vigente detrás del token, o null si venció, se usó o se anuló. */
-export async function fetchInvitation(token: string): Promise<FounderInvitation | null> {
-  const res = await fetch(`${API_URL}/api/public/founders/invitation/${encodeURIComponent(token)}`)
+export async function fetchInvitation(token: string): Promise<SalesInvitation | null> {
+  const res = await fetch(`${API_URL}/api/public/website/invitation/${encodeURIComponent(token)}`)
   if (res.status === 404) return null
   if (!res.ok) throw new Error(`Error ${res.status}`)
   const body = (await res.json()) as { data?: unknown }
@@ -77,7 +77,7 @@ export async function fetchInvitation(token: string): Promise<FounderInvitation 
 }
 
 export const invitationQuery = (token: string | null) => ({
-  queryKey: ["public", "founder-invitation", token],
+  queryKey: ["public", "sales-invitation", token],
   queryFn: () => (token ? fetchInvitation(token) : Promise.resolve(null)),
   enabled: Boolean(token),
   staleTime: 60_000,

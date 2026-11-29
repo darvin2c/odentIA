@@ -19,7 +19,7 @@ import { API_URL, authClient } from "../lib/auth-client"
 import { authError, authFailureOf, authFormMessage } from "../lib/auth-error"
 import { AuthAlert, AuthLegal } from "../lib/auth-screens"
 import { creditText } from "../lib/credit"
-import { forgetInvitation, invitationQuery, rememberInvitation } from "../lib/founders"
+import { forgetInvitation, invitationQuery, rememberInvitation } from "../lib/invitation"
 import { GoogleAuthButton } from "../lib/google-auth"
 import { webUrl } from "../lib/host"
 
@@ -78,27 +78,27 @@ function RegisterPage() {
   const navigate = useNavigate()
   const { email: initialEmail, invitationId, invitacion } = useSearch({ from: "/register" })
   const info = useQuery(signUpInfoQuery)
-  const founderToken = invitacion ?? null
+  const salesToken = invitacion ?? null
   useEffect(() => {
-    if (founderToken) rememberInvitation(founderToken)
-  }, [founderToken])
-  const founderQuery = useQuery(invitationQuery(founderToken))
-  const founder = founderQuery.data ?? null
+    if (salesToken) rememberInvitation(salesToken)
+  }, [salesToken])
+  const salesQuery = useQuery(invitationQuery(salesToken))
+  const salesInvite = salesQuery.data ?? null
   // Un enlace que ya no sirve no frena: se olvida y la clínica se abre igual, con la prueba de siempre.
-  const staleInvitation = Boolean(founderToken) && founderQuery.data === null
+  const staleInvitation = Boolean(salesToken) && salesQuery.data === null
   useEffect(() => {
     if (staleInvitation) forgetInvitation()
   }, [staleInvitation])
   const offer = info.data?.offer ?? null
   // La invitación interna trae su propia prueba; sin ella, la oferta pública del servidor.
-  const trial = founder
-    ? { currency: founder.offer.currency, creditCents: founder.offer.trialCreditCents, days: founder.offer.trialDays }
+  const trial = salesInvite
+    ? { currency: salesInvite.offer.currency, creditCents: salesInvite.offer.trialCreditCents, days: salesInvite.offer.trialDays }
     : offer
   const credit = trial && trial.creditCents > 0 ? creditText(trial.currency, trial.creditCents) : null
   // Quien entra invitado a un equipo no abre una clínica: no recibe el crédito.
   // Lo que sigue a la prueba, con las cifras del plan de lista: «USD 29 al mes, que vuelven como crédito».
   const afterTrial =
-    !invitationId && !founder && offer?.priceCents
+    !invitationId && !salesInvite && offer?.priceCents
       ? offer.monthCreditCents === offer.priceCents
         ? `${creditText(offer.currency, offer.priceCents)} al mes, que vuelven como crédito`
         : `${creditText(offer.currency, offer.priceCents)} al mes`
@@ -110,8 +110,8 @@ function RegisterPage() {
   // solo a abrir la clínica (y con una invitación pendiente la muestra antes).
   const nextPath = invitationId
     ? `/accept-invitation/${encodeURIComponent(invitationId)}`
-    : founderToken && !staleInvitation
-      ? `/onboarding?invitacion=${encodeURIComponent(founderToken)}`
+    : salesToken && !staleInvitation
+      ? `/onboarding?invitacion=${encodeURIComponent(salesToken)}`
       : "/"
   const [work, setWork] = useState<DayEvent | null>(null)
   // Documentos que cambiaron o no cargaron: el aviso junto al botón ofrece recargar.
@@ -167,17 +167,17 @@ function RegisterPage() {
 
   // La invitación trae su correo: se escribe solo y no se cambia (vale para ese correo).
   useEffect(() => {
-    if (founder && !form.getFieldValue("email")) form.setFieldValue("email", founder.email)
-  }, [founder, form])
+    if (salesInvite && !form.getFieldValue("email")) form.setFieldValue("email", salesInvite.email)
+  }, [salesInvite, form])
 
   const trialChip = trial && trial.days > 0 ? (credit ? `${trial.days} días con ${credit} de regalo para tus agentes` : `${trial.days} días de prueba`) : null
   // Quien entra invitado al equipo de una clínica no abre la suya: ni prueba ni regalo que prometerle.
   const trust = invitationId
     ? []
-    : ["Sin tarjeta", ...(founder ? [founder.offer.planName] : []), ...(trialChip ? [trialChip] : [])]
+    : ["Sin tarjeta", ...(salesInvite ? [salesInvite.offer.planName] : []), ...(trialChip ? [trialChip] : [])]
   const headline = "Crea tu cuenta."
   const accent = invitationId ? "Y entra a tu equipo." : "Tu clínica empieza hoy."
-  const tag = invitationId ? "Invitación de tu equipo" : founder ? "Tu invitación" : "Prueba gratis"
+  const tag = invitationId ? "Invitación de tu equipo" : salesInvite ? "Tu invitación" : "Prueba gratis"
 
   return (
     <AuthSplit
@@ -238,8 +238,8 @@ function RegisterPage() {
                 type="email"
                 inputMode="email"
                 autoComplete="email"
-                readOnly={Boolean(founder)}
-                description={founder ? "Es el correo de tu invitación." : undefined}
+                readOnly={Boolean(salesInvite)}
+                description={salesInvite ? "Es el correo de tu invitación." : undefined}
               />
             )}
           </form.AppField>
@@ -324,8 +324,8 @@ function RegisterPage() {
             )}
           </form.Subscribe>
           {invitationId ? null : <p className="text-center text-xs text-muted-foreground">
-            {founder
-              ? `Sin tarjeta. Tu clínica abre con ${founder.offer.planName}.`
+            {salesInvite
+              ? `Sin tarjeta. Tu clínica abre con ${salesInvite.offer.planName}.`
               : `Sin tarjeta. Al terminar la prueba eliges tu plan${afterTrial ? ` (${afterTrial})` : ""} y pagas con tu comprobante.`}
           </p>}
         </FieldGroup>
