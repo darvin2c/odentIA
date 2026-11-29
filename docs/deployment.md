@@ -60,13 +60,35 @@ Docker Compose 2.24 o posterior permite el archivo de entorno opcional del stack
 cp infra/prod/.env.example infra/prod/.env
 # Rellenar infra/prod/.env antes de continuar.
 docker compose --env-file infra/prod/.env -f compose.prod.yaml config --quiet
-docker compose --env-file infra/prod/.env -f compose.prod.yaml up -d --build
+flock /run/lock/odentia-docker-deploy.lock \
+  docker compose --env-file infra/prod/.env -f compose.prod.yaml up -d --build
 ```
 
 Las rutas se resuelven desde la raíz, donde vive `compose.prod.yaml`. No copiar el
 archivo a otro directorio sin conservar el árbol del repositorio. El túnel forma
 parte del stack: fuera de OpenShip basta su clave, sin proxy HTTPS propio ni
 puertos abiertos.
+
+## Limpieza diaria de imágenes
+
+Unir el PR deja la limpieza preparada en el repositorio. La activación es manual y la hace
+el administrador del VPS. Las unidades para instalar a mano están en `docs/operations/`.
+
+La limpieza intenta tomar `/run/lock/odentia-docker-deploy.lock` a diario a las 04:30 UTC.
+Si el candado está ocupado, se salta ese día. Solo ejecuta `docker image prune -f`. Quita imágenes
+sin etiqueta que ningún contenedor usa. Conserva las imágenes etiquetadas y los volúmenes.
+
+Antes de activarla, el administrador debe hacer que todos los despliegues de ese Docker, incluidos
+OpenShip y los manuales, usen el mismo candado en el VPS desde antes de construir o descargar
+imágenes hasta terminar el despliegue. El candado solo coordina procesos que lo usan. Si OpenShip
+no puede usarlo durante todo el despliegue, la limpieza queda desactivada.
+
+Para un despliegue manual, usa el comando con candado de [Ejecución sin OpenShip](#ejecución-sin-openship).
+
+Una vez comprobado el candado en todos los despliegues, copia el servicio y el temporizador
+a `/etc/systemd/system/`. Crea el archivo vacío `/etc/odentia/deploy-lock-ready` y ejecuta
+`systemctl daemon-reload` y `systemctl enable --now docker-image-prune.timer`. La primera
+limpieza será a las siguientes 04:30 UTC con el servidor encendido y el candado libre.
 
 ## Entrada por Cloudflare Tunnel
 

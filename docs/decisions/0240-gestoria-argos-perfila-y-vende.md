@@ -34,16 +34,12 @@ Escribirle primero por WhatsApp cuesta (Meta cobra cada promoción entregada) y 
   dentro del margen y de las promociones de la tienda (nunca bajo el mínimo de `precio.ts`), el
   plazo y lo que Sofi no debe hacer. Sofi escribe el primer mensaje fijo de la campaña y desde que
   ella responde conversa y vende con el encargo; la clienta no ve a Argos.
-- **Salen solas, dentro de un tope y de un presupuesto.** Tope por clienta en todo Argos (1 por
-  semana y 4 al mes de entrada; si entra en dos, gana la primera; los avisos de sus pedidos no
-  cuentan), el horario de la tienda y el presupuesto de Meta del mes (S/ 30 de entrada). «Pedirme
-  permiso» y «Pausar» son por campaña. Lo que pasa el presupuesto espera el sí del Dueño o del
-  Administrador; lo que no cuesta sigue saliendo.
-- **El costo es el de Meta ese día.** Cada mensaje fuera de las 24 horas de su último mensaje sale
-  con plantilla de marketing y se estima con la tarifa vigente de `meta_rate` (Perú, S/ 0,2339 desde
-  el 1 de octubre de 2026); dentro de las 24 horas, 0. Sin tarifa para el país o la moneda, el costo
-  no se sabe y no sale sin el sí. Mientras WhatsApp no esté conectado, el mensaje queda escrito y en
-  cola, sin enviarse, y nada dice «enviado».
+- **Las campañas siguen las reglas de la tienda.** Rigen el tope por clienta y el horario.
+  «Pedirme permiso» y «Pausar» se eligen por campaña. Fuera de las 24 horas desde el último
+  mensaje de la clienta, hace falta una plantilla. Con WhatsApp desconectado, el mensaje queda en cola.
+- **El cobro de Meta queda fuera de gestorIA.** Por decisión del dueño, la app deja de estimarlo,
+  mostrarlo y usarlo como presupuesto. La vuelta vuelve a evaluar los encargos que esperaban por
+  presupuesto con las reglas actuales. Se conservan las tablas y columnas existentes en este cambio.
 - **La venta de una campaña es solo para medir.** Un pedido de esa clienta pagado (saldo único)
   dentro de los 7 días desde que se envió el mensaje, con su encargo (o el más reciente, si Sofi no
   lo anotó). Da las cifras de «Campañas» y de Reportes; el 1 % de gestorIA se cobra de toda venta
@@ -60,7 +56,7 @@ Escribirle primero por WhatsApp cuesta (Meta cobra cada promoción entregada) y 
 - **Que el modelo elija la campaña o escriba el primer mensaje**: no se puede explicar ni probar,
   y su costo no es fijo. El modelo de Sofi solo conversa después, con el encargo.
 - **Pedir el sí de una persona para cada campaña**: es el CRM que se quiere dejar atrás. Se pide
-  solo para lo que pasa el presupuesto o si la tienda lo elige en una campaña.
+  si la tienda lo elige en una campaña.
 - **Cobrar el 1 % solo de las ventas de campaña**: el dueño decidió cobrarlo de toda venta
   completada; la atribución queda solo para medir.
 
@@ -72,8 +68,6 @@ Escribirle primero por WhatsApp cuesta (Meta cobra cada promoción entregada) y 
 - Revisar si el modelo inventa más de lo que la comprobación de la cita detecta (el banco de Argos lo
   mide).
 
-- Escribirle primero cuesta: cada promoción entregada la cobra Meta a la tienda. El tope y el
-  presupuesto lo acotan, y «Campañas» muestra lo vendido frente a lo que costó.
 - Hasta que WhatsApp esté conectado, «Campañas» cuenta 0 recibidos: lo escrito va aparte, en cola.
 
 ## Referencias

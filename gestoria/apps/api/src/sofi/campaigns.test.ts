@@ -1,6 +1,6 @@
 /**
  * El banco de Argos «elegir bien la campaña»: el plan de las campañas como función pura, sin base,
- * con casos de nombre claro. Cada exclusión, la prioridad, el tope, el permiso, el presupuesto, el
+ * con casos de nombre claro. Cada exclusión, la prioridad, el tope, el permiso, el
  * horario y que ninguna oferta baje del mínimo ni ningún texto nombre a Argos.
  */
 import type { ArgosAction } from "@gestoria/db"
@@ -17,7 +17,6 @@ import {
   type PlanInput,
   planCampaigns,
 } from "./campaigns.js"
-import { messageCostMicros } from "./campaigns-money.js"
 
 const TZ = "America/Lima"
 /** Viernes 27 de noviembre de 2026, 15:00 en Lima (20:00 UTC). */
@@ -26,9 +25,6 @@ const TODAY = "2026-11-27"
 const DAY = 86_400_000
 const HOUR = 3_600_000
 const ago = (ms: number) => new Date(NOW.getTime() - ms)
-const RATE = 233_900
-/** La tarifa de utilidad (el carrito, un aviso de su pedido). */
-const UTILITY = 99_800
 
 /** Un día del calendario, `n` días antes de hoy. */
 const dayAgo = (n: number) =>
@@ -233,8 +229,6 @@ const rules = (over: Partial<CampaignRules> = {}): CampaignRules => ({
   modes: allAutonomous(),
   weekCap: 1,
   monthCap: 4,
-  budgetMicros: 3000 * 10_000,
-  usedMicros: 0,
   fromHour: 10,
   untilHour: 19,
   days: [1, 2, 3, 4, 5, 6],
@@ -253,8 +247,6 @@ function plan(customers: CampaignCustomer[], over: Partial<PlanInput> = {}) {
     products: [zapatilla, limpiador, plataforma, botas],
     rules: rules(),
     history: history(),
-    rateMicros: RATE,
-    utilityRateMicros: UTILITY,
     ...over,
   })
 }
@@ -570,13 +562,13 @@ describe("la prioridad y el tope", () => {
     expect(to(plan([{ ...cartAndNew(), consent: "unsubscribed" }]), "cart")).toHaveLength(0)
     // Ni con un reclamo abierto.
     expect(to(plan([{ ...cartAndNew(), waitingPerson: true }]), "cart")).toHaveLength(0)
-    // Se estima con la tarifa de utilidad; 0 dentro de las 24 horas.
-    expect(to(p, "cart")[0]).toMatchObject({ costMicros: UTILITY, template: "sofi_carrito" })
+    // Fuera de las 24 horas, lleva la plantilla de aviso del carrito.
+    expect(to(p, "cart")[0]).toMatchObject({ template: "sofi_carrito" })
     const recent = {
       ...cartAndNew(),
       whatsapp: { conversationId: "conv-ana", lastCustomerAt: ago(2 * HOUR) },
     }
-    expect(to(plan([recent]), "cart")[0]).toMatchObject({ costMicros: 0, template: null })
+    expect(to(plan([recent]), "cart")[0]).toMatchObject({ template: null })
   })
 
   it("el mismo producto o la misma promoción no se le ofrece en otra campaña dentro de 14 días", () => {
@@ -631,7 +623,7 @@ describe("la prioridad y el tope", () => {
   })
 })
 
-describe("el permiso y el presupuesto", () => {
+describe("el permiso", () => {
   it("«Pedirme permiso» la deja esperando; con el sí de una persona sale", () => {
     const c = dormant()
     const modes = { ...allAutonomous(), wake_up: "permission" as const }
@@ -639,89 +631,28 @@ describe("el permiso y el presupuesto", () => {
       "waiting_permission",
     )
     const held = new Map([
-      [
-        briefKey(c.id, "wake_up", "p-plataforma"),
-        { state: "planned" as const, permitted: true, budgetOk: false },
-      ],
+      [briefKey(c.id, "wake_up", "p-plataforma"), { state: "planned" as const, permitted: true }],
     ])
     expect(
       to(plan([c], { rules: rules({ modes }), history: history({ held }) }), "wake_up")[0]?.state,
     ).toBe("send")
   })
 
-  it("lo que pasa el presupuesto espera el sí; lo gratis de las 24 horas sale igual", () => {
-    const paid = dormant()
-    const gratis = {
-      ...dormant(),
-      id: "c-gratis",
-      name: "Rocío Vega",
-      whatsapp: { conversationId: "conv-r", lastCustomerAt: ago(2 * HOUR) },
-    }
-    const p = plan([paid, gratis], {
-      rules: rules({ budgetMicros: 3000 * 10_000, usedMicros: 3000 * 10_000 - 100_000 }),
-    })
-    const byId = Object.fromEntries(to(p, "wake_up").map((r) => [r.customerId, r]))
-    expect(byId["c-dormida"]).toMatchObject({
-      state: "waiting_budget",
-      costMicros: RATE,
-      template: "sofi_despertar",
-    })
-    expect(byId["c-gratis"]).toMatchObject({ state: "send", costMicros: 0, template: null })
-  })
-
-  it("sin tarifa de Meta para su país el costo no se sabe: no sale sin el sí", () => {
-    const [r] = to(plan([dormant()], { rateMicros: null }), "wake_up")
-    expect(r).toMatchObject({ state: "waiting_budget", costMicros: null })
-  })
-
-  it("el sí del permiso no se salta el presupuesto; el del presupuesto sí, aun sin tarifa", () => {
-    const c = dormant()
-    const key = briefKey(c.id, "wake_up", "p-plataforma")
-    const modes = { ...allAutonomous(), wake_up: "permission" as const }
-    const full = rules({ modes, budgetMicros: 3000 * 10_000, usedMicros: 3000 * 10_000 })
-    const permitted = new Map([
-      [key, { state: "planned" as const, permitted: true, budgetOk: false }],
-    ])
-    // Con el sí del permiso y el presupuesto lleno: espera el sí del presupuesto.
-    expect(
-      to(plan([c], { rules: full, history: history({ held: permitted }) }), "wake_up")[0]?.state,
-    ).toBe("waiting_budget")
-    // Sin tarifa, tampoco sale con el sí del permiso.
-    expect(
-      to(
-        plan([c], {
-          rules: rules({ modes }),
-          history: history({ held: permitted }),
-          rateMicros: null,
-        }),
-        "wake_up",
-      )[0]?.state,
-    ).toBe("waiting_budget")
-    // Esperando el presupuesto con el permiso ya dado: no vuelve a pedir el permiso.
-    const waiting = new Map([
-      [key, { state: "waiting_budget" as const, permitted: true, budgetOk: false }],
-    ])
-    expect(
-      to(plan([c], { rules: full, history: history({ held: waiting }) }), "wake_up")[0]?.state,
-    ).toBe("waiting_budget")
-    // El sí del presupuesto: sale, también sin tarifa (y su costo queda sin saberse).
-    const budgetOk = new Map([
-      [key, { state: "planned" as const, permitted: true, budgetOk: true }],
-    ])
-    expect(
-      to(plan([c], { rules: full, history: history({ held: budgetOk }) }), "wake_up")[0]?.state,
-    ).toBe("send")
-    expect(
-      to(plan([c], { history: history({ held: budgetOk }), rateMicros: null }), "wake_up")[0],
-    ).toMatchObject({ state: "send", costMicros: null })
-  })
-
-  it("el costo: 0 dentro de las 24 horas, la tarifa después", () => {
-    expect(messageCostMicros(ago(23 * HOUR), NOW, RATE)).toBe(0)
-    expect(messageCostMicros(ago(25 * HOUR), NOW, RATE)).toBe(RATE)
-    expect(messageCostMicros(null, NOW, RATE)).toBe(RATE)
-    expect(messageCostMicros(null, NOW, null)).toBeNull()
-  })
+  it.each([
+    [23, false],
+    [24, false],
+    [25, true],
+    [null, true],
+  ] as const)(
+    "usa plantilla según las horas desde el último mensaje (%s)",
+    (hours, needsTemplate) => {
+      const c = dormant()
+      c.whatsapp!.lastCustomerAt = hours === null ? null : ago(hours * HOUR)
+      const [recipient] = to(plan([c]), "wake_up")
+      expect(recipient?.state).toBe("send")
+      expect(recipient?.template !== null).toBe(needsTemplate)
+    },
+  )
 })
 
 describe("lo que dice y lo que ofrece", () => {

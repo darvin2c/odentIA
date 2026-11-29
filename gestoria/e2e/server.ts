@@ -64,6 +64,7 @@ const WEB = `http://127.0.0.1:${WEB_PORT}`
 const SECRET = `whsec_${Buffer.alloc(32, 3).toString("base64")}`
 
 const db = await startTestDb()
+if (process.env.E2E_DEMO === "1") console.log("gestoria-e2e: postgres", db.container.getId())
 // Los archivos (ADR 0236 y 0246): un RustFS propio, el mismo S3 de desarrollo, con los dos buckets
 // (el de la tienda y el de las clientas), que se borra al terminar. Los enlaces firmados apuntan a
 // su puerto en 127.0.0.1: el navegador los abre.
@@ -72,6 +73,7 @@ const rustfs = await new GenericContainer("docker.io/rustfs/rustfs:1.0.1")
   .withExposedPorts(9000)
   .withWaitStrategy(Wait.forHttp("/health", 9000).forStatusCode(200))
   .start()
+if (process.env.E2E_DEMO === "1") console.log("gestoria-e2e: rustfs", rustfs.getId())
 const buckets = createS3Buckets({
   endpoint: `http://127.0.0.1:${rustfs.getMappedPort(9000)}`,
   region: "us-east-1",
