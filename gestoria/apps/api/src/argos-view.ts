@@ -15,7 +15,6 @@ import { and, desc, eq, inArray, sql } from "drizzle-orm"
 import { z } from "zod"
 import type { Person } from "./account.js"
 import { measureCatalogIn, ownConversationsIn } from "./customer-profile.js"
-import { pad } from "./orders.js"
 import { can, type StoreSeat } from "./permissions.js"
 import { argosBoard } from "./sofi/argos.js"
 import { campaignTitle, campaignTitleIn } from "./sofi/assignment.js"
@@ -320,7 +319,7 @@ export async function argosViewIn(
       sentAt: o.sentAt?.toISOString() ?? null,
       result: o.result,
       sale: o.sale
-        ? { orderId: o.sale.orderId, number: pad(o.sale.number), totalCents: o.sale.totalCents }
+        ? { orderId: o.sale.orderId, number: o.sale.code, totalCents: o.sale.totalCents }
         : null,
       costMicros: o.costMicros,
     }))
@@ -342,7 +341,7 @@ export async function argosViewIn(
         writtenAt: o.writtenAt?.toISOString() ?? null,
         sentAt: o.sentAt?.toISOString() ?? null,
         result: o.result,
-        orderNumber: o.sale ? pad(o.sale.number) : null,
+        orderNumber: o.sale?.code ?? null,
         soldCents: o.sale?.totalCents ?? 0,
       })),
     }
@@ -690,7 +689,7 @@ export async function customerCampaignsIn(
       at: (o.sentAt ?? o.writtenAt ?? o.createdAt).toISOString(),
       sendState: o.sendState,
       result: o.result,
-      orderNumber: o.sale ? pad(o.sale.number) : null,
+      orderNumber: o.sale?.code ?? null,
     })),
     week: { written, cap: settings.weekCap },
     costToday,

@@ -204,7 +204,7 @@ test("la hora de la tienda se cambia en Datos de la tienda", async ({ page }) =>
   await expect(zone).toHaveText(/Lima/)
   await zone.click()
   await page.getByRole("option", { name: /^Bogota/ }).click()
-  await expect(page.getByText("Aún no se guarda")).toBeVisible()
+  await expect(page.getByText("Tienes cambios sin guardar")).toBeVisible()
   await page.getByRole("button", { name: "Guardar" }).click()
   await expect(page.getByText("Datos de la tienda guardados")).toBeVisible()
   await expect(zone).toHaveText(/Bogota/)
@@ -216,7 +216,7 @@ test("la hora de la tienda se cambia en Datos de la tienda", async ({ page }) =>
   await page.getByRole("button", { name: "Guardar" }).focus()
   await page.keyboard.press("Enter")
   await expect(zone).toHaveText(/Lima/)
-  await expect(page.getByText("Aún no se guarda")).toHaveCount(0)
+  await expect(page.getByText("Tienes cambios sin guardar")).toHaveCount(0)
 })
 
 test("Tu marca: se suelta o se pega el logo, sus colores se eligen con un toque y se guarda todo de una vez", async ({
