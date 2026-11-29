@@ -2,21 +2,11 @@ name: APK de prueba de Reparto
 
 on:
   workflow_dispatch:
-  push:
-    branches: [darvin2c/gestoria-reparto-app]
-    paths:
-      - gestoria/apps/reparto-android/**
-      - pnpm-lock.yaml
-      - .github/workflows/courier-android.yml
-
 permissions:
   contents: read
 
 jobs:
   apk:
-    outputs:
-      filename: ${{ steps.verify.outputs.filename }}
-      version: ${{ steps.verify.outputs.version }}
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     env:
@@ -28,13 +18,6 @@ jobs:
       run:
         working-directory: gestoria/apps/reparto-android
     steps:
-      - name: Comprobar que se pueden abrir Reparto y su servidor
-        run: |
-          site=${EXPO_PUBLIC_PREVIEW_SITE:-https://reparto.gestoria24.com}
-          api=${EXPO_PUBLIC_PREVIEW_API:-https://servidor.gestoria24.com}
-          curl --fail --silent --show-error --max-time 20 "$site/login" | grep -qi 'gestorIA Reparto'
-          curl --fail --silent --show-error --max-time 20 "$api/health" > /dev/null
-        working-directory: .
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
@@ -79,30 +62,3 @@ jobs:
           echo "filename=$file" >> "$GITHUB_OUTPUT"
           echo "version=$version" >> "$GITHUB_OUTPUT"
           (cd "$RUNNER_TEMP" && sha256sum "$file") >> "$GITHUB_STEP_SUMMARY"
-      - name: Guardar el APK para instalarlo en el celular
-        uses: actions/upload-artifact@v7
-        with:
-          path: ${{ steps.verify.outputs.file }}
-          archive: false
-          retention-days: 30
-          if-no-files-found: error
-
-  publish-preview:
-    needs: apk
-    runs-on: ubuntu-24.04
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/download-artifact@v8
-        with:
-          name: ${{ needs.apk.outputs.filename }}
-          skip-decompress: true
-      - name: Publicar el APK de prueba con descarga sin cuenta
-        env:
-          GH_TOKEN: ${{ github.token }}
-          FILE: ${{ needs.apk.outputs.filename }}
-          VERSION: ${{ needs.apk.outputs.version }}
-        run: |
-          gh release create "courier-android-$VERSION" "$FILE" --repo "$GITHUB_REPOSITORY" \
-            --target "$GITHUB_SHA" --prerelease --latest=false --title "Reparto de prueba $VERSION" \
-            --notes "APK de ensayo para Android. Firma de prueba. Commit $GITHUB_SHA."
