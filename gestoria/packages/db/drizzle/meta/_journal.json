@@ -750,6 +750,13 @@
       "when": 1796000000002,
       "tag": "0122_courier_pairing",
       "breakpoints": true
+    },
+    {
+      "idx": 123,
+      "version": "7",
+      "when": 1796000000003,
+      "tag": "0123_courier_removal",
+      "breakpoints": true
     }
   ]
 }

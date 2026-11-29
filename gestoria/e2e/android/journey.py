@@ -131,7 +131,11 @@ def main():
         result = send(STORE + "/orders/" + order, token=owner)["order"]
         if result["state"] == "delivered":
             assert result["payments"][0]["status"] == "confirmed"
-            print("Verificados en Android: entrada, perfil, QR, alta por tienda, salida, cobro y entrega.")
+            adb("shell", "am", "force-stop", PACKAGE)
+            send(ACCOUNT + "/__como/nadie", {})
+            adb("shell", "am", "start", "-n", PACKAGE + "/.MainActivity")
+            wait("Entra a repartir")
+            print("Verificados en Android: entrada, perfil, QR, alta por tienda, salida, cobro, entrega y cierre con la sesión vencida.")
             return
         time.sleep(2)
     raise AssertionError("La tienda no recibió el pago y la entrega")
