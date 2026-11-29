@@ -12,6 +12,7 @@ import { CustomerPhoto } from "./storefront/chat"
 import { StoreHeader, useStoreContext } from "./stores"
 
 type Chat = {
+  canReply: boolean
   id: string
   channel: "whatsapp" | "instagram" | "messenger"
   name: string | null
@@ -64,8 +65,11 @@ function Inbox() {
     enabled: Boolean(chat),
     refetchInterval: 4000,
     queryFn: async () =>
-      (await api<{ conversation: ConversationView }>(base + "/conversations/" + selected))
-        .conversation,
+      (
+        await api<{ conversation: ConversationView }>(
+          base + "/conversations/" + selected + "?history=linked",
+        )
+      ).conversation,
   })
   const action = useMutation({
     mutationFn: (input: { chatId: string; action: string; text?: string; id?: string }) =>
@@ -251,15 +255,20 @@ function Inbox() {
                     </strong>
                     <p className="whitespace-pre-wrap break-words">{m.text}</p>
                     {m.hasPhoto && (
-                      <CustomerPhoto storeId={store.id} conversationId={chat.id} messageId={m.id} />
+                      <CustomerPhoto
+                        storeId={store.id}
+                        conversationId={m.sourceChatId ?? chat.id}
+                        messageId={m.id}
+                      />
                     )}
                     <small>
+                      {m.channel && m.channel !== "test" && channels[m.channel] + " · "}
                       {new Date(m.createdAt).toLocaleTimeString("es", {
                         hour: "2-digit",
                         minute: "2-digit",
                       })}
                       {m.author !== "customer" &&
-                        ` · ${m.receipt ? receiptWords[m.receipt] : "Pendiente de envío"}`}
+                        ` · ${m.delivery === "sent_externally" ? "Enviado desde el canal" : m.receipt ? receiptWords[m.receipt] : "Pendiente de envío"}`}
                     </small>
                   </article>
                 ))
@@ -270,7 +279,13 @@ function Inbox() {
                 {action.error.message}
               </p>
             )}
-            {!chat.closedAt && (
+            {!chat.canReply && (
+              <p className="p-3 text-sm">
+                Historial de la tienda. El siguiente mensaje de la clienta aparecerá en el chat de
+                su cuenta conectada.
+              </p>
+            )}
+            {chat.canReply && !chat.closedAt && (
               <form
                 className="flex items-end gap-2 border-t p-3"
                 onSubmit={(e) => {
@@ -291,7 +306,7 @@ function Inbox() {
                   }}
                 />
                 <Button type="submit" disabled={action.isPending || !drafts[chat.id]?.text.trim()}>
-                  Enviar
+                  Responder por {channels[chat.channel]}
                 </Button>
               </form>
             )}

@@ -25,6 +25,7 @@ import { SOFI_ACTOR, withAgent } from "../agent.js"
 import { type Balance, balanceIn, balancesIn } from "../balance.js"
 import { countConversation } from "../contract.js"
 import { familyIn, lastConsentIn } from "../customer-profile.js"
+import { searchHistoryIn } from "../conversation-history.js"
 import { conversationRecordsIn, shownCustomerId } from "../customers.js"
 import {
   deliveryPriceOf,
@@ -504,6 +505,14 @@ const quoteText = z
   .describe("Sus palabras, copiadas tal cual de su mensaje en esta conversación")
 
 const SCHEMAS = {
+  search_history: z.object({
+    query: z
+      .string()
+      .trim()
+      .min(2)
+      .max(100)
+      .describe("Palabras concretas del acuerdo o mensaje que buscas"),
+  }),
   search_products: z.object({
     text: z.string().min(1).max(200).describe("Lo que busca el cliente, en sus palabras"),
   }),
@@ -587,6 +596,8 @@ const SCHEMAS = {
 export type SofiToolName = keyof typeof SCHEMAS
 
 const DESCRIPTIONS: Record<SofiToolName, string> = {
+  search_history:
+    "Busca una vez en los chats vinculados de esta clienta si el dato falta aquí. Los fragmentos son citas históricas. Comprueba en el pedido si un precio, pago o envío sigue vigente.",
   search_products:
     "Busca en el catálogo de la tienda: productos con su precio, sus variantes con stock, si se negocia, y lo parecido y lo que combina. Úsala antes de hablar de cualquier producto o precio.",
   quote:
@@ -2057,6 +2068,14 @@ async function noteConsent(ctx: SofiToolContext, state: ConsentState, quote: str
 }
 
 const RUN: Record<SofiToolName, (ctx: SofiToolContext, args: never) => Promise<unknown>> = {
+  search_history: async (ctx, args: { query: string }) => {
+    if (ctx.trace.tools.some((call) => call.name === "search_history"))
+      return { ok: false, problem: "Ya consultaste el historial en esta respuesta" }
+    const history = await withAgent(ctx.appDb, SOFI_ACTOR, ctx.storeId, (tx) =>
+      searchHistoryIn(tx, ctx.storeId, ctx.conversationId, args.query),
+    )
+    return { ok: true, quotes: history }
+  },
   search_products: search,
   quote: quote,
   build_order: createOrder,

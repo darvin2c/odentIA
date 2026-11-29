@@ -18,6 +18,7 @@ import { SOFI_ACTOR, withAgent } from "../agent.js"
 import { balancesIn } from "../balance.js"
 import { type AgentStop, agentStopIn, countConversation } from "../contract.js"
 import { conversationCustomerOrdersIn } from "../customers.js"
+import { linkedChatsIn } from "../conversation-history.js"
 import { deliveryPriceOf } from "../delivery.js"
 import type { Storage } from "../files.js"
 import { chargingPaymentsIn } from "../onboarding.js"
@@ -342,6 +343,24 @@ async function load(
       .from(conversation)
       .where(and(eq(conversation.id, conversationId), eq(conversation.storeId, storeId)))
     if (!conv) return null
+    if (conv.channel !== "test" && conv.handler === "sofi") {
+      const linked = await linkedChatsIn(tx, storeId, conv.id)
+      if (linked.length > 1) {
+        const [assigned] = await tx
+          .select({ id: conversation.id })
+          .from(conversation)
+          .where(
+            and(
+              eq(conversation.storeId, storeId),
+              inArray(conversation.id, linked),
+              eq(conversation.handler, "person"),
+              sql`${conversation.closedAt} is null`,
+            ),
+          )
+          .limit(1)
+        if (assigned) conv.handler = "person"
+      }
+    }
     const [shop] = await tx
       .select({ name: store.name, currency: store.currency })
       .from(store)

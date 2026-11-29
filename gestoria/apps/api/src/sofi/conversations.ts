@@ -21,6 +21,7 @@ import {
 import { and, asc, desc, eq, inArray, sql } from "drizzle-orm"
 import { z } from "zod"
 import type { Person } from "../account.js"
+import { linkedChatsIn } from "../conversation-history.js"
 import { agentName, SOFI_ACTOR } from "../agent.js"
 import { saveMessagePhoto } from "../attachments.js"
 import { balancesIn, unpaidBalance } from "../balance.js"
@@ -436,6 +437,7 @@ async function viewIn(
   conversationId: string,
   role: StoreSeat,
   storage?: Storage | null,
+  includeHistory = false,
 ) {
   if (!z.uuid().safeParse(conversationId).success)
     throw new StoreError(404, "NOT_FOUND", "Esa conversación ya no está")
@@ -447,21 +449,35 @@ async function viewIn(
   if (conv.channel === "test" && !can(role, "settings"))
     throw new StoreError(403, "FORBIDDEN", "Tu rol en esta tienda no permite hacerlo")
   const seesCost = can(role, "reports.view")
+  const linked =
+    includeHistory && conv.channel !== "test"
+      ? await linkedChatsIn(tx, storeId, conversationId)
+      : [conversationId]
+  const sources =
+    linked.length > 1
+      ? await tx
+          .select({ id: conversation.id, channel: conversation.channel })
+          .from(conversation)
+          .where(and(eq(conversation.storeId, storeId), inArray(conversation.id, linked)))
+      : [conv]
+  const channelByChat = new Map(sources.map((row) => [row.id, row.channel]))
   const receipts = await tx
     .select({ id: whatsappSend.messageId, state: whatsappSend.state })
     .from(whatsappSend)
     .innerJoin(conversationMessage, eq(whatsappSend.messageId, conversationMessage.id))
     .where(
-      and(
-        eq(whatsappSend.storeId, storeId),
-        eq(conversationMessage.conversationId, conversationId),
-      ),
+      and(eq(whatsappSend.storeId, storeId), inArray(conversationMessage.conversationId, linked)),
     )
   const receiptsById = new Map(receipts.map((row) => [row.id, row.state]))
   const messages = await tx
     .select()
     .from(conversationMessage)
-    .where(eq(conversationMessage.conversationId, conversationId))
+    .where(
+      and(
+        eq(conversationMessage.storeId, storeId),
+        inArray(conversationMessage.conversationId, linked),
+      ),
+    )
     .orderBy(asc(conversationMessage.seq))
   const orders = await tx
     .select({
@@ -473,7 +489,7 @@ async function viewIn(
       test: saleOrder.test,
     })
     .from(saleOrder)
-    .where(and(eq(saleOrder.storeId, storeId), eq(saleOrder.conversationId, conversationId)))
+    .where(and(eq(saleOrder.storeId, storeId), inArray(saleOrder.conversationId, linked)))
     .orderBy(asc(saleOrder.number))
   const balances = await balancesIn(
     tx,
@@ -528,6 +544,8 @@ async function viewIn(
     messages: await Promise.all(
       messages.map(async (m) => ({
         id: m.id,
+        sourceChatId: m.conversationId,
+        channel: channelByChat.get(m.conversationId),
         author: m.author,
         text: m.text,
         createdAt: m.createdAt,
@@ -570,9 +588,10 @@ export async function conversationView(
   storeId: string,
   conversationId: string,
   storage?: Storage | null,
+  includeHistory = false,
 ) {
   return inStore(appDb, person, storeId, "sales.handle", (tx, role) =>
-    viewIn(tx, storeId, conversationId, role, storage),
+    viewIn(tx, storeId, conversationId, role, storage, includeHistory),
   )
 }
 

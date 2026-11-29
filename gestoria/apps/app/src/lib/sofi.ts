@@ -87,11 +87,13 @@ export const DAYS = [
 ] as const
 
 export interface ConversationMessage {
+  sourceChatId?: string
+  channel?: "whatsapp" | "instagram" | "messenger" | "test"
   id: string
   author: "customer" | "sofi" | "person"
   text: string
   createdAt: string
-  delivery: "test" | "unsent" | null
+  delivery: "test" | "unsent" | "sent_externally" | null
   receipt?:
     | "sending"
     | "sent"

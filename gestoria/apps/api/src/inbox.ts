@@ -5,9 +5,10 @@ import {
   type Db,
   storeWhatsapp,
 } from "@gestoria/db"
-import { and, desc, eq, ne, sql } from "drizzle-orm"
+import { and, desc, eq, inArray, isNull, ne, sql } from "drizzle-orm"
 import { z } from "zod"
 import type { Person } from "./account.js"
+import { linkedChatsIn } from "./conversation-history.js"
 import { inStore, StoreError } from "./stores.js"
 
 export async function inbox(db: Db, person: Person, storeId: string) {
@@ -16,6 +17,7 @@ export async function inbox(db: Db, person: Person, storeId: string) {
       .select({
         id: conversation.id,
         channel: conversation.channel,
+        canReply: sql<boolean>`${conversation.channelAccountId} is not null`,
         name: conversation.customerName,
         handler: conversation.handler,
         assignedTo: accountCopy.name,
@@ -57,10 +59,21 @@ export async function attend(
       eq(conversation.id, chatId),
       ne(conversation.channel, "test"),
     )
-    const [found] = await tx.select({ id: conversation.id }).from(conversation).where(where)
+    const [found] = await tx
+      .select({ id: conversation.id, accountId: conversation.channelAccountId })
+      .from(conversation)
+      .where(where)
     if (!found) throw new StoreError(404, "NOT_FOUND", "Ese chat ya no está")
+    if (action.action === "reply" && !found.accountId)
+      throw new StoreError(
+        409,
+        "NO_DESTINATION",
+        "Este chat conserva el historial. Responde en el chat de la cuenta verificada.",
+      )
     // El mismo candado que answer: una respuesta en curso termina antes del relevo.
-    await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${"sofi:" + chatId}))`)
+    const linked = await linkedChatsIn(tx, storeId, chatId)
+    for (const id of linked)
+      await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${"sofi:" + id}))`)
     if (action.action === "reply") {
       const [saved] = await tx
         .insert(conversationMessage)
@@ -93,11 +106,29 @@ export async function attend(
       }
     }
     const human = action.action === "reply" || action.action === "take"
+    if (linked.length > 1 && action.action !== "close") {
+      await tx
+        .update(conversation)
+        .set({
+          handler: human ? "person" : "sofi",
+          assignedUserId: human ? person.userId : null,
+          ...(human ? { humanTookOverAt: new Date() } : {}),
+          waitingReason: null,
+        })
+        .where(
+          and(
+            eq(conversation.storeId, storeId),
+            inArray(conversation.id, linked),
+            isNull(conversation.closedAt),
+          ),
+        )
+    }
     await tx
       .update(conversation)
       .set({
         handler: action.action === "return" ? "sofi" : "person",
         assignedUserId: human ? person.userId : null,
+        ...(action.action !== "return" ? { humanTookOverAt: new Date() } : {}),
         waitingReason: null,
         closedAt: action.action === "close" ? new Date() : null,
         updatedAt: new Date(),
