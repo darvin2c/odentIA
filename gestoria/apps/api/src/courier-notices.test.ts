@@ -170,6 +170,15 @@ beforeAll(async () => {
     .returning({ id: storeCourier.id, name: storeCourier.name })
   couriers.kevin = made.find((courier) => courier.name === "Kevin R.")!.id
   couriers.jhon = made.find((courier) => courier.name === "Jhon V.")!.id
+  // «Mi QR» pide su perfil de repartidor.
+  for (const who of ["kevin", "pedro"] as const) {
+    const saved = await call(who, "PATCH", "/api/courier/profile", {
+      name: people[who].name,
+      vehicle: "",
+      plate: "",
+    })
+    expect(saved.status).toBe(200)
+  }
 })
 
 afterAll(async () => {

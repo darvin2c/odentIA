@@ -206,6 +206,15 @@ beforeAll(async () => {
   couriers.kevin = await add("Kevin", "+51911222333")
   couriers.jhon = await add("Jhon", "+51911222444")
   couriers.luis = await add("Luis", "+51911222555")
+  // «Mi QR» pide su perfil de repartidor.
+  for (const who of ["kevin", "jhon", "pedro"] as const) {
+    const saved = await call(who, "PATCH", "/api/courier/profile", {
+      name: people[who].name,
+      vehicle: "",
+      plate: "",
+    })
+    expect(saved.status).toBe(200)
+  }
 }, 120_000)
 
 afterAll(async () => {

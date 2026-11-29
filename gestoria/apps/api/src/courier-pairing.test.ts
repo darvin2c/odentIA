@@ -117,6 +117,15 @@ beforeAll(async () => {
     { storeId, userId: "u-lucia", role: "sales", addedBy: "u-rosa" },
     { storeId: hojaId, userId: "u-ana", role: "owner" },
   ])
+  // Quien muestra su QR ya guardó su perfil. Ana no: con ella se prueba que se pide.
+  for (const who of ["kevin", "jhon", "pedro", "lucia"] as const) {
+    const saved = await call(who, "PATCH", "/api/courier/profile", {
+      name: people[who].name,
+      vehicle: "",
+      plate: "",
+    })
+    expect(saved.status).toBe(200)
+  }
 }, 120_000)
 
 // Cada prueba parte sin intentos anotados: el tope se prueba aparte.
@@ -145,6 +154,15 @@ describe("«Mi QR»", () => {
     expect(row?.codeHash).toMatch(/^[0-9a-f]{64}$/)
     expect(JSON.stringify(row)).not.toContain(made.json.code)
     expect((await call(null, "POST", "/api/courier/pairing")).status).toBe(401)
+  })
+
+  it("sin su perfil de repartidor no hay código, y no se guarda nada", async () => {
+    const refused = await call("ana", "POST", "/api/courier/pairing")
+    expect(refused.status).toBe(409)
+    expect(refused.json.error.code).toBe("PROFILE_REQUIRED")
+    expect(
+      await db.ownerDb.select().from(courierPairing).where(eq(courierPairing.userId, "u-ana")),
+    ).toEqual([])
   })
 
   it("pedir otro deja sin servir el anterior; uno vencido tampoco sirve", async () => {

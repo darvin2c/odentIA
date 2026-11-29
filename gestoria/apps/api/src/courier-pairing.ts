@@ -67,10 +67,23 @@ const invalid = () =>
     "Ese código no sirve: venció, ya se usó o está mal escrito. Pídele que muestre uno nuevo.",
   )
 
-/** «Mi QR»: un código nuevo para la cuenta que pide; el anterior deja de servir. */
+/**
+ * «Mi QR»: un código nuevo para la cuenta que pide; el anterior deja de servir. Pide su perfil de
+ * repartidor guardado: con él la tienda sabe a quién agrega.
+ */
 export async function createPairing(appDb: Db, person: Person): Promise<CourierPairingCode> {
   const value = Array.from({ length: 8 }, () => ALPHABET[randomInt(ALPHABET.length)]).join("")
   return withPerson(appDb, person, async (tx) => {
+    const [profile] = await tx
+      .select({ userId: courierProfile.userId })
+      .from(courierProfile)
+      .where(eq(courierProfile.userId, person.userId))
+    if (!profile)
+      throw new StoreError(
+        409,
+        "PROFILE_REQUIRED",
+        "Completa tu perfil de repartidor antes de mostrar tu QR.",
+      )
     const fresh = {
       codeHash: codeHash(value),
       createdAt: sql`now()`,
