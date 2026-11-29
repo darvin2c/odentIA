@@ -214,10 +214,15 @@ export function readAmount(
   separator: "." | ",",
   currency: string,
 ): { cents: number | null } | { error: string } {
-  let text = raw.trim().replace(/^[^\d\-(]+/, "")
+  const unreadable = { error: `El importe «${raw.trim()}» no se puede leer con seguridad` }
   if (!raw.trim() || raw.trim() === "-") return { cents: null }
-  const negative = /^\(.*\)$|^-|-$/.test(text)
-  text = text.replace(/[()\s-]/g, "")
+  // Solo se quita la moneda escrita delante o detrás; lo demás que sobre deja la fila fuera.
+  const money = /^(?:S\/\.?|US\$|\$|€|[A-Z]{3})\s*|\s*(?:S\/|US\$|\$|€|[A-Z]{3})$/g
+  let text = raw.trim().replace(money, "").trim()
+  // El signo va por fuera: «-200», «200-», «(200)» o «-S/ 200».
+  const signed = /^-\s*(.+)$|^(.+?)\s*-$|^\((.+)\)$/.exec(text)
+  const negative = signed !== null
+  if (signed) text = (signed[1] ?? signed[2] ?? signed[3] ?? "").replace(money, "").trim()
   const thousands = separator === "." ? "," : "."
   const [whole = "", fraction = "", extra] = text.split(separator)
   const digits = decimals(currency)
@@ -228,7 +233,7 @@ export function readAmount(
     !/^\d*$/.test(fraction) ||
     fraction.length > digits
   )
-    return { error: `El importe «${raw.trim()}» no se puede leer con seguridad` }
+    return unreadable
   const cents = Number(`${whole.split(thousands).join("").replace(/[' ]/g, "")}${fraction.padEnd(digits, "0")}`)
   if (!Number.isSafeInteger(cents)) return { error: `El importe «${raw.trim()}» no se puede leer` }
   return { cents: cents === 0 ? null : negative ? -cents : cents }

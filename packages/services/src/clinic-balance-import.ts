@@ -325,6 +325,15 @@ export async function runClinicBalanceImport(
     if (!present.has(key))
       say({ key }, "decide", "Se cargó antes y ya no está en el archivo: revisa su cuenta")
 
+  // Todos o ninguno: si una fila no puede entrar, no entra ninguna (la transacción se deshace) y
+  // el plan aprobado se corrige, para que lo cargado sea lo que cuadró.
+  if (options.mode === "cargar" && totals.errores > 0) {
+    const first = rows.find((row) => row.status === "error")
+    throw validation(
+      `${totals.errores} ${totals.errores === 1 ? "saldo no puede entrar" : "saldos no pueden entrar"} y no se cargó ninguno. ${first?.key}: ${first?.message}. Revísalo con el ensayo`,
+    )
+  }
+
   if (options.mode === "cargar" && totals.nuevas + totals.cambian > 0)
     await writeAdminAudit(tx, staffActor, {
       action: "org.data_import",

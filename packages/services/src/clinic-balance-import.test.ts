@@ -101,6 +101,10 @@ describe("la carga de saldos del día de corte", () => {
     expect(readAmount("-200", ".", "PEN")).toEqual({ cents: -20000 })
     expect(readAmount("", ".", "PEN")).toEqual({ cents: null })
     expect(readAmount("1,25", ".", "PEN")).toMatchObject({ error: expect.any(String) })
+    expect(readAmount(".50", ".", "PEN")).toMatchObject({ error: expect.any(String) })
+    expect(readAmount("100-50", ".", "PEN")).toMatchObject({ error: expect.any(String) })
+    expect(readAmount("(200)", ".", "PEN")).toEqual({ cents: -20000 })
+    expect(readAmount("-S/ 200", ".", "PEN")).toEqual({ cents: -20000 })
   })
 
   it("enseña el descuadre, no repite y deja corregir lo ya cobrado en parte sin tocar el cobro", async () => {

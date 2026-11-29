@@ -210,7 +210,7 @@ Entra el **neto** por persona, moneda y sede: lo que debe o lo que tiene a favor
 1. `pnpm --filter @odentia/services import:saldos -- <saldos.mapa.json>` escribe `saldos.json` y muestra el cuadre.
 2. `saldos-ensayo <slug> saldos.json` con `import:produccion`: no guarda nada.
 3. El plan para la clínica dice, por moneda y sin sumar monedas: lo que entra, lo que queda fuera con su motivo, el total del sistema anterior, y cuántas personas salen desde el primer día en «más de 30 días» y en el cobro pendiente. La clínica lo aprueba.
-4. `saldos-cargar <slug> saldos.json`: entran todos o ninguno. No envía mensajes.
+4. `saldos-cargar <slug> saldos.json`: entran todos o ninguno; con una fila que no pueda entrar no carga nada. No envía mensajes.
 
 ```json
 {
