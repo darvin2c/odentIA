@@ -1020,7 +1020,7 @@ export function createApp(deps: AppDeps) {
     })
   })
   // Los avisos de gestorIA Reparto: el mismo servicio y las mismas claves de la tienda, con su celular
-  // (`push_device.app = 'reparto'`) y solo de su persona. Qué le llega sale de lo que le asignan.
+  // (`push_device.app = 'courier'`) y solo de su persona. Qué le llega sale de lo que le asignan.
   app.get("/api/courier/push/key", (c) => c.json({ publicKey: deps.vapidPublicKey || null }))
   app.post("/api/courier/push/device", async (c) => {
     if (!deps.vapidPublicKey)

@@ -975,8 +975,8 @@ describe("la tienda de ejemplo", () => {
     }
     expect(home.toDo).toEqual(
       expect.arrayContaining([
-        expect.objectContaining({ kind: "empacar", customer: "Jorge Paredes" }),
-        expect.objectContaining({ kind: "misma" }),
+        expect.objectContaining({ kind: "pack", customer: "Jorge Paredes" }),
+        expect.objectContaining({ kind: "same" }),
       ]),
     )
     expect(home.setup).toBeNull()

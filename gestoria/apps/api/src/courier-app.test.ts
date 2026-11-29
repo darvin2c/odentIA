@@ -450,7 +450,7 @@ describe("«Hoy»: solo lo asignado, de cada tienda por separado", () => {
     // En «Te toca» de quien confirma: Kevin está en la puerta.
     const home = (await call("lucia", "GET", `${base}/home`)).json
     const line = (home.toDo as Json[]).find((item) => item.orderId === mine.b)
-    expect(line).toMatchObject({ kind: "pago", atDoor: "Kevin", amountCents: 20400 })
+    expect(line).toMatchObject({ kind: "payment", atDoor: "Kevin", amountCents: 20400 })
     const waiting = await call("kevin", "POST", `${courierBase}/orders/${mine.b}/delivered`, {
       key: randomUUID(),
       payments: [],
@@ -740,7 +740,7 @@ describe("«Hoy»: solo lo asignado, de cada tienda por separado", () => {
       .from(orderEvent)
       .where(and(eq(orderEvent.orderId, away), eq(orderEvent.action, "not_delivered")))
     expect(event?.actor).toBe("u-kevin")
-    expect(event?.detail).toMatchObject({ clave: "no_estaba", motivo: "No estaba: Tocó dos veces" })
+    expect(event?.detail).toMatchObject({ key: "no_estaba", motivo: "No estaba: Tocó dos veces" })
     // Ya no está en su lista de hoy.
     expect(await kevinOrder(away)).toBeUndefined()
   })

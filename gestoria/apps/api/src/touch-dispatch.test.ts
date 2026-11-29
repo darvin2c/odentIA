@@ -185,7 +185,7 @@ afterAll(async () => {
 describe("el día y la semana, con los filtros de Pedidos", () => {
   it("cada entrega con el paso y el cobro de la lista de Pedidos", async () => {
     const view = await board()
-    expect(view.view).toBe("dia")
+    expect(view.view).toBe("day")
     expect(view.days).toHaveLength(21)
     const mine = (view.deliveries as Json[]).filter((d) =>
       Object.values(orders).includes(d.id as string),
@@ -230,7 +230,7 @@ describe("el día y la semana, con los filtros de Pedidos", () => {
     const view = await board("step=to_pay")
     expect((view.deliveries as Json[]).map((d) => d.customerName)).toEqual(["Fátima Rojas"])
     expect(view.steps.to_pay).toBe(1)
-    expect(view.steps.preparando).toBe(3)
+    expect(view.steps.preparing).toBe(3)
     const zone = await board("zone=Lima%20Sur")
     expect((zone.deliveries as Json[]).map((d) => d.customerName)).toEqual(["Pamela Quiroz"])
     // Cada opción de la zona dice cuántas verías al elegirla, con lo demás puesto.
@@ -256,7 +256,7 @@ describe("el día y la semana, con los filtros de Pedidos", () => {
   it("la semana: de lunes a domingo, cada entrega con su día", async () => {
     await make({ customerName: "Rosario Inga", deliverOn: tomorrow }, AFTERNOON, ids.jhon)
     const week = await board(`view=week&day=${today}`)
-    expect(week.view).toBe("semana")
+    expect(week.view).toBe("week")
     expect(addDays(week.from, 6)).toBe(week.to)
     expect(week.from <= today && today <= week.to).toBe(true)
     const rosario = (week.deliveries as Json[]).find((d) => d.customerName === "Rosario Inga")
@@ -405,10 +405,10 @@ describe("el feriado", () => {
     const view = await board(`day=${holiday}`, "rosa")
     const row = (view.deliveries as Json[]).find((d) => d.id === carolina)
     expect(row?.holiday).toBe("Inmaculada Concepción")
-    expect(row?.toDo).toMatchObject({ kind: "feriado", deliverOn: holiday, openDay: after })
+    expect(row?.toDo).toMatchObject({ kind: "holiday", deliverOn: holiday, openDay: after })
     expect(view.days.find((d: Json) => d.day === holiday)?.holiday).toBe("Inmaculada Concepción")
     const detail = await call("rosa", "GET", `${base}/orders/${carolina}`)
-    expect(detail.json.order.toDo).toMatchObject({ kind: "feriado", openDay: after })
+    expect(detail.json.order.toDo).toMatchObject({ kind: "holiday", openDay: after })
     // «Lo que falta» no promete que gestorIA lo prepara ese día: lo pasa una persona.
     expect((detail.json.order.missing as Json[]).find((m) => m.step === "preparing")).toMatchObject(
       { actor: "person", text: expect.stringContaining("feriado") },
@@ -416,7 +416,7 @@ describe("el feriado", () => {
     // Quitarlo: vuelve a repartir y deja de tocar.
     await call("rosa", "DELETE", `${base}/delivery/holidays/${holiday}`)
     const back = await call("rosa", "GET", `${base}/orders/${carolina}`)
-    expect(back.json.order.toDo?.kind ?? null).not.toBe("feriado")
+    expect(back.json.order.toDo?.kind ?? null).not.toBe("holiday")
     await call("rosa", "POST", `${base}/delivery/holidays`, {
       day: holiday,
       name: "Inmaculada Concepción",

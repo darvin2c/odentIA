@@ -199,10 +199,10 @@ const sofi = (over: Partial<SofiToolContext> = {}): SofiToolContext => ({
   ...over,
 })
 const quoteArgs = (over: Json = {}) => ({
-  lineas: [{ variant_id: ids.t38, cantidad: 1 }],
-  entrega_id: ids.reparto,
-  distrito: "Miraflores",
-  pago_id: ids.efectivo,
+  lines: [{ variant_id: ids.t38, quantity: 1 }],
+  delivery_id: ids.reparto,
+  district: "Miraflores",
+  payment_id: ids.efectivo,
   ...over,
 })
 
@@ -520,33 +520,33 @@ describe("anotar al recibir fuera de la regla", () => {
 
   it("Sofi dice la regla y deja el link (zona y monto); si se puede, pregunta con cuánto paga", async () => {
     const zone = JSON.parse(
-      await runTool(sofi(), "cotizar", JSON.stringify(quoteArgs({ distrito: "Carabayllo" }))),
+      await runTool(sofi(), "quote", JSON.stringify(quoteArgs({ district: "Carabayllo" }))),
     )
     expect(zone).toMatchObject({
       ok: false,
-      problemas: ["En Carabayllo la tienda no acepta pago al recibir."],
+      problems: ["En Carabayllo la tienda no acepta pago al recibir."],
     })
-    expect(zone.dile).toContain("en Carabayllo la tienda no cobra al recibir")
-    expect(zone.dile).toContain("link")
+    expect(zone.say).toContain("en Carabayllo la tienda no cobra al recibir")
+    expect(zone.say).toContain("link")
     const big = JSON.parse(
       await runTool(
         sofi(),
-        "cotizar",
-        JSON.stringify(quoteArgs({ lineas: [{ variant_id: ids.t38, cantidad: 4 }] })),
+        "quote",
+        JSON.stringify(quoteArgs({ lines: [{ variant_id: ids.t38, quantity: 4 }] })),
       ),
     )
     expect(big.ok).toBe(false)
-    expect(big.dile).toMatch(/hasta S\/\s400/)
+    expect(big.say).toMatch(/hasta S\/\s400/)
     const run = sofi()
-    const fine = JSON.parse(await runTool(run, "cotizar", JSON.stringify(quoteArgs())))
+    const fine = JSON.parse(await runTool(run, "quote", JSON.stringify(quoteArgs())))
     expect(fine.ok).toBe(true)
-    expect(fine.pago_al_recibir.dile).toContain("¿Con cuánto vas a pagar")
+    expect(fine.pay_on_delivery.say).toContain("¿Con cuánto vas a pagar")
     // Arma el pedido con con cuánto paga: el vuelto queda en el pedido.
     const made = JSON.parse(
       await runTool(
         sofi({ shownQuotes: new Set(run.trace.quotes.keys()) }),
         "build_order",
-        JSON.stringify({ ...quoteArgs(), nombre: "Rocío Vega", paga_con: 200 }),
+        JSON.stringify({ ...quoteArgs(), name: "Rocío Vega", pays_with: 200 }),
       ),
     )
     expect(made).toMatchObject({ ok: true })
@@ -554,7 +554,7 @@ describe("anotar al recibir fuera de la regla", () => {
     const [row] = await db.ownerDb
       .select()
       .from(saleOrder)
-      .where(eq(saleOrder.number, Number(made.pedido)))
+      .where(eq(saleOrder.number, Number(made.order)))
     expect(row).toMatchObject({ paysWithCents: 20000, state: "to_ship" })
   })
 
@@ -640,7 +640,7 @@ describe("el adelanto y el vuelto", () => {
       `${base}/orders`,
       order({ paymentMethodId: ids.pos, paysWithCents: 20000 }),
     )
-    expect(pos.json.error.fields.paysWithCents).toContain("cash")
+    expect(pos.json.error.fields.paysWithCents).toContain("efectivo")
     // Lo dice después: se anota, con su línea en la historia.
     const later = await create({ customerName: "Rocío Vega" })
     const noted = await call("lucia", "POST", `${base}/orders/${later.id}/pays-with`, {
@@ -713,7 +713,7 @@ describe("pagar antes", () => {
     expect(ask.detail.enviado).toBe(false)
     // Otra vuelta no lo repite.
     await remindPayBeforeIn(db.ownerDb, linkDeps, storeId, ZONE, at8)
-    expect(aviso(await detail(made.id), "antes")).toHaveLength(1)
+    expect(aviso(await detail(made.id), "before_delivery")).toHaveLength(1)
     // Paga con el link: ya no debe nada y quien entrega no cobra en la puerta.
     const ref = provider.created.findLast((o) => o.id === made.id)!
     expect(ref).toMatchObject({
@@ -758,7 +758,7 @@ describe("pagar antes", () => {
     const before = provider.created.length
     await remindPayBeforeIn(db.ownerDb, linkDeps, storeId, ZONE, now)
     expect(provider.created.slice(before).some((o) => o.id === made.id)).toBe(false)
-    const [ask] = aviso(await detail(made.id), "antes")
+    const [ask] = aviso(await detail(made.id), "before_delivery")
     expect(ask.detail.texto).toMatch(/Son S\/\s139 al recibir\.$/)
   })
 })
@@ -781,7 +781,7 @@ describe("«No se entregó» con su motivo", () => {
     const event = (o.events as Json[]).find((e) => e.action === "not_delivered")!
     expect(event.detail).toMatchObject({
       motivo: "No quiso recibirlo",
-      clave: "no_quiso",
+      key: "no_quiso",
       vuelve: true,
       said: "Ya no lo necesito",
     })
@@ -792,7 +792,7 @@ describe("«No se entregó» con su motivo", () => {
     expect(board.deliveries.find((d: Json) => d.id === made.id)?.step).toBe("returning")
     const toDo = (await call("lucia", "GET", `${base}/home`)).json.toDo as Json[]
     expect(toDo.some((t) => t.kind === "no_entregado" && t.orderId === made.id)).toBe(true)
-    expect(toDo.some((t) => t.kind === "empacar" && t.orderId === made.id)).toBe(false)
+    expect(toDo.some((t) => t.kind === "pack" && t.orderId === made.id)).toBe(false)
     expect(o.missing[0]).toMatchObject({ actor: "courier", name: "Jhon" })
     // Marcarlo otra vez (un doble toque, o para corregir el motivo) no se puede: ya vuelve.
     const again = await call("lucia", "POST", `${base}/orders/${made.id}/not-delivered`, {
@@ -999,7 +999,7 @@ describe("dinero: el cargo del viaje que no se entregó", () => {
     })
     expect(o.balance).toMatchObject({ chargesCents: 0, dueCents: 13900 })
     expect(o.events.findLast((e: Json) => e.action === "charge_waived").detail).toMatchObject({
-      cargo: 1000,
+      charge: 1000,
       motivo: "La dirección la anotamos mal",
     })
     // Una vez: perdonado, ya no se perdona otra vez.

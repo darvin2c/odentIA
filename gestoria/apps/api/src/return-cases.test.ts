@@ -331,7 +331,7 @@ describe("el cambio de Andrea, con recojo en el mismo viaje", () => {
     expect(delivering.status).toBe(200)
     expect((await orderOf(exchange.id)).step).toBe("picked_up")
     const received = await caseOf(kase.id)
-    expect(received).toMatchObject({ state: "received", toDo: { kind: "on_review" } })
+    expect(received).toMatchObject({ state: "received", toDo: { kind: "review" } })
     // Todavía no entra al stock: eso lo decide la revisión.
     expect((await stockOf(ids.z37)).stock).toBe(before37)
 

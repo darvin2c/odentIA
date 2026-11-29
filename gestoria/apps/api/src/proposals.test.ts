@@ -349,7 +349,7 @@ describe("la IA mira las fotos de un producto y propone", () => {
       description: "Zapatilla negra de lona, con pasadores blancos.",
     })
     const left = (await call("rosa", "GET", `${base}/products/${zapatilla}/ai`)).json.proposals
-    expect(left.every((p: { kind: string }) => p.kind === "pregunta")).toBe(true)
+    expect(left.every((p: { kind: string }) => p.kind === "question")).toBe(true)
     // La pregunta por el material ya no está: el dato ya tiene valor.
     expect(left.map((p: { field: string }) => p.field)).not.toContain("pregunta:material")
   })

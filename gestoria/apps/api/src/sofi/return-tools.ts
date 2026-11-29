@@ -62,7 +62,7 @@ export const RETURN_SCHEMAS = {
     reason: z
       .enum(RETURN_MOTIVES)
       .describe(
-        "chica, grande, falla (vino fallado), no_quiere, otro_modelo o color, según lo que dijo",
+        "too_small, too_big, fault (vino fallado), unwanted, other_model o color, según lo que dijo",
       ),
     quote,
     returns: z.array(caseLine).min(1).max(10).describe("Lo que devuelve, de lo que llevó"),
@@ -84,7 +84,7 @@ export const RETURN_SCHEMAS = {
       .enum(NOT_EXCHANGED)
       .optional()
       .describe(
-        "Solo si ella lo dijo: abierto (la cosmética está abierta o usada), interior, medida o sello (lo abrió sin falla)",
+        "Solo si ella lo dijo: opened (la cosmética está abierta o usada), underwear, custom_made o broken_seal (lo abrió sin falla)",
       ),
     day: z
       .string()

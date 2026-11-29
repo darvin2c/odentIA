@@ -258,7 +258,7 @@ export async function collectCourierPushes(
           title: `${row.courierName} se unió`,
           body: `Ya reparte para ${row.storeName}. Ver Equipo y repartidores`,
           tag: `equipo:${row.storeId}`,
-          href: "/settings/team",
+          href: `/s/${row.storeId}/settings/team`,
         },
         topic: `r-u-${row.id.replace(/-/g, "").slice(0, 20)}`,
         ttlSeconds: 24 * HOUR,
@@ -277,7 +277,7 @@ export async function collectCourierPushes(
           p256dh: string
           auth: string
         }>(sql`select d.id, d.user_id as "userId", d.app, d.endpoint, d.p256dh, d.auth
-          from push_device d join account_copy a on a.user_id = d.user_id and a.state = 'activa'
+          from push_device d join account_copy a on a.user_id = d.user_id and a.state = 'active'
           where d.user_id in (${sql.join(
             wanted.map((id) => sql`${id}`),
             sql`, `,
@@ -377,7 +377,7 @@ async function welcomeDevices(ownerDb: Db, now: Date): Promise<PushDelivery[]> {
       p256dh: string
       auth: string
     }>(sql`select d.id, d.endpoint, d.p256dh, d.auth
-      from push_device d join account_copy a on a.user_id = d.user_id and a.state = 'activa'
+      from push_device d join account_copy a on a.user_id = d.user_id and a.state = 'active'
       where d.app = 'courier' and d.welcomed_at is null
       order by d.created_at for update of d skip locked`)
     if (fresh.length === 0) return []

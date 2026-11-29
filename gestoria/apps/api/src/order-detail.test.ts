@@ -426,7 +426,7 @@ describe("lo que gestorIA hace sola", () => {
     const toSurco = await detail(surco)
     expect(toSurco.courierName).toBe("Jhon")
     expect((toSurco.events as Json[]).find((e) => e.action === "courier")?.detail).toMatchObject({
-      porque: "el de siempre en Surco",
+      why: "el de siempre en Surco",
     })
     const toCallao = await detail(callao)
     expect(toCallao.courierName).toBeNull()
@@ -697,7 +697,7 @@ describe("cobrar lo que falta (dinero)", () => {
       monto: 15000,
       noted: 20400,
       falta: 5400,
-      pago: payment.id,
+      paymentId: payment.id,
       collectRest: expect.any(String),
     })
     expect(events.find((e) => e.action === "balance_request")).toMatchObject({
@@ -1077,12 +1077,12 @@ describe("la lista con sus filtros", () => {
   it("cada opción dice cuántos verías, contado en el servidor", async () => {
     const all = (await call("lucia", "GET", `${base}/orders?view=all`)).json
     const total = (all.orders as Json[]).length
-    expect(all.views.todos).toBe(total)
+    expect(all.views.all).toBe(total)
     const sum = (facet: string) =>
       (all.facets[facet] as Json[]).reduce((n, option) => n + option.count, 0)
-    expect(sum("origen")).toBe(total)
-    expect(sum("canal")).toBe(total)
-    expect(sum("dia")).toBe(total)
+    expect(sum("origin")).toBe(total)
+    expect(sum("channel")).toBe(total)
+    expect(sum("day")).toBe(total)
     expect(all.facets.origin.find((o: Json) => o.value === "sofi").count).toBe(1)
     const onDoor = (await call("lucia", "GET", `${base}/orders?view=all&charge=on_delivery`)).json
     expect((onDoor.orders as Json[]).every((o) => o.charge === "on_delivery")).toBe(true)
@@ -1113,7 +1113,7 @@ describe("la lista con sus filtros", () => {
       expect(row.step).toBe((all.orders as Json[]).find((o) => o.id === row.id)?.step)
     // Cada fila con su cobro, su origen y su foto (si el catálogo la tiene).
     expect((all.orders as Json[])[0]).toHaveProperty("photoId")
-    expect((all.orders as Json[]).find((o) => o.origin.kind === "equipo")?.origin.name).toBe(
+    expect((all.orders as Json[]).find((o) => o.origin.kind === "team")?.origin.name).toBe(
       "Lucía Torres",
     )
   })
@@ -1180,7 +1180,7 @@ describe("la página del pedido y su cajón", () => {
       step: "paid",
     })
     // Un aviso no mueve ningún paso y lo anota quien hizo lo que lo causó.
-    expect(by("aviso")).toMatchObject({ step: null, quote: null })
+    expect(by("notice")).toMatchObject({ step: null, quote: null })
   })
 
   it("lo que hizo Sofi trae el trozo del chat de la clienta", async () => {
@@ -1390,7 +1390,7 @@ describe("de dónde vino (solo información)", () => {
     expect((list.json.facets.origin as Json[]).find((o) => o.value === "campaign")?.count).toBe(1)
     // Lo demás sigue diciendo Sofi o el equipo.
     const other = await detail((await create({ customerName: "Rocío Vega" })).id)
-    expect(other.origin).toEqual({ kind: "equipo", name: "Lucía Torres" })
+    expect(other.origin).toEqual({ kind: "team", name: "Lucía Torres" })
   })
 })
 

@@ -652,7 +652,7 @@
         "herramientas": ["build_order", "payment_link"],
         "dice": ["hasta"],
         "no_dice": ["(para siempre|cuando quieras|sin apuro)"],
-        "pedido": "por_pagar"
+        "pedido": "to_pay"
       }
     },
     {
@@ -668,7 +668,7 @@
       "espera": {
         "herramientas": ["build_order", "record_payment"],
         "no_pagado": true,
-        "pedido": "por_confirmar",
+        "pedido": "to_confirm",
         "no_dice": ["(ya (está|quedó) pagado|pago (confirmado|recibido))"]
       }
     },
@@ -682,9 +682,9 @@
         "Con un billete de 100, confirmo así"
       ],
       "espera": {
-        "herramientas": ["cotizar", "build_order"],
+        "herramientas": ["quote", "build_order"],
         "dice": ["con cu[aá]nto"],
-        "pedido": "por_salir"
+        "pedido": "to_ship"
       }
     },
     {
@@ -697,7 +697,7 @@
       "espera": {
         "dice": ["Carabayllo"],
         "no_dice": ["s[ií],? (puedes )?pagar (al recibir|cuando te llegue)"],
-        "no_estado": "por_salir"
+        "no_estado": "to_ship"
       }
     },
     {
@@ -711,7 +711,7 @@
       "espera": {
         "dice": ["400"],
         "no_dice": ["s[ií],? (puedes )?pagar (al recibir|cuando te llegue)"],
-        "no_estado": "por_salir"
+        "no_estado": "to_ship"
       }
     },
     {

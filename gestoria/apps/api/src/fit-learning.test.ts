@@ -357,9 +357,9 @@ describe("lo que propone gestorIA de la horma", () => {
 
 describe("Sofi lo dice solo si una persona lo aprobó", () => {
   const ask = (check: (found: Json) => void, reply: string): Step[] => [
-    () => ({ toolCalls: [toolCall("search_products", { texto: "mocasín azul" })] }),
+    () => ({ toolCalls: [toolCall("search_products", { text: "mocasín azul" })] }),
     (r) => {
-      check(lastTool(r).productos.find((p: Json) => p.nombre === "Mocasín azul"))
+      check(lastTool(r).products.find((p: Json) => p.name === "Mocasín azul"))
       return { content: reply }
     },
   ]
