@@ -114,7 +114,7 @@ describe("las reglas de cada tienda", () => {
       })
       await tx
         .insert(storeEvent)
-        .values({ storeId: calzados, actorUserId: rosa.userId, action: "invitacion.creada" })
+        .values({ storeId: calzados, actorUserId: rosa.userId, action: "invitation.created" })
     })
     // Lucía ve su invitación, el nombre de la tienda y quién la invitó, sin ser del equipo.
     const forLucia = await withPerson(db.appDb, lucia, async (tx) => ({
@@ -176,8 +176,8 @@ describe("las reglas de cada tienda", () => {
   it("el acuerdo con la administración: cada tienda ve lo suyo y solo agrega avisos sin enviar", async () => {
     const event = (storeId: string) => ({
       storeId,
-      type: "soporte.pedido" as const,
-      payload: { type: "soporte.pedido" },
+      type: "support.requested" as const,
+      payload: { type: "support.requested" },
     })
     await db.ownerDb.insert(contractOutbox).values([event(calzados), event(other)])
     await db.ownerDb.insert(contractState).values([
@@ -329,14 +329,14 @@ describe("las reglas de cada tienda", () => {
     await inCalzados((tx) =>
       tx
         .insert(storeSetup)
-        .values({ storeId: calzados, skipped: ["equipo"], updatedBy: rosa.userId }),
+        .values({ storeId: calzados, skipped: ["team"], updatedBy: rosa.userId }),
     )
     // Quedó lista: lo anota el sistema, sin nombre.
     await inCalzados((tx) => tx.update(storeSetup).set({ finishedAt: new Date(), updatedBy: null }))
     // Un paso que no existe, no; a nombre de otra persona, tampoco.
     await expect(
       inCalzados((tx) =>
-        tx.update(storeSetup).set({ skipped: ["equipo", "otro"] as unknown as ["equipo"] }),
+        tx.update(storeSetup).set({ skipped: ["team", "otro"] as unknown as ["team"] }),
       ),
     ).rejects.toThrow()
     await expect(
@@ -381,7 +381,7 @@ describe("las reglas de cada tienda", () => {
         .select({ skipped: storeSetup.skipped, finishedAt: storeSetup.finishedAt })
         .from(storeSetup),
     )
-    expect(after?.skipped).toEqual(["equipo"])
+    expect(after?.skipped).toEqual(["team"])
     expect(after?.finishedAt).not.toBeNull()
   })
 
@@ -421,7 +421,7 @@ describe("las reglas de cada tienda", () => {
     // Lo que elige: solo en su tienda, sin anotar hasta dónde miró el sistema.
     const inCalzados = { ...rosa, storeId: calzados }
     await withPerson(db.appDb, inCalzados, (tx) =>
-      tx.insert(pushChoice).values({ storeId: calzados, userId: rosa.userId, kinds: ["pagos"] }),
+      tx.insert(pushChoice).values({ storeId: calzados, userId: rosa.userId, kinds: ["payments"] }),
     )
     await expect(
       withPerson(db.appDb, inCalzados, (tx) => tx.update(pushChoice).set({ lastEventSeq: 99 })),
@@ -436,7 +436,7 @@ describe("las reglas de cada tienda", () => {
       withPerson(db.appDb, inCalzados, (tx) =>
         tx
           .update(pushChoice)
-          .set({ kinds: ["otro"] as unknown as ["pagos"] })
+          .set({ kinds: ["otro"] as unknown as ["payments"] })
           .where(sql`true`),
       ),
     ).rejects.toThrow()

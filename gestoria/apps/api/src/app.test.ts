@@ -152,7 +152,7 @@ describe("entrar con la cuenta", () => {
     expect(copy).toMatchObject({
       name: "Rosa Quispe",
       email: "rosa@calzados.test",
-      state: "activa",
+      state: "active",
     })
   })
 
@@ -399,13 +399,13 @@ describe("Inicio y los primeros pasos (tableros 5 y 16)", () => {
     expect(rosa.json.waiting).toEqual({ chats: [], argos: null })
     // Sin país, sin catálogo, sin medios ni entregas; el equipo ya está (Mario y Lucía).
     expect(steps(rosa.json)).toEqual({
-      datos: "falta",
-      catalogo: "falta",
-      pagos: "falta",
-      entregas: "falta",
+      details: "falta",
+      catalog: "falta",
+      payments: "falta",
+      deliveries: "falta",
       chats: "pronto",
       sofi: "falta",
-      equipo: "hecho",
+      team: "hecho",
     })
 
     const lucia = await call("lucia", "GET", `/api/stores/${storeId}/home`)
@@ -423,12 +423,12 @@ describe("Inicio y los primeros pasos (tableros 5 y 16)", () => {
     const skip = (who: Who, step: string) =>
       call(who, "POST", `/api/stores/${storeId}/onboarding/skip`, { step })
     expect((await skip("lucia", "sofi")).status).toBe(403)
-    expect((await skip("rosa", "pagos")).status).toBe(400)
+    expect((await skip("rosa", "payments")).status).toBe(400)
     expect((await skip("rosa", "otro")).status).toBe(400)
     expect((await skip("mario", "sofi")).status).toBe(200)
     expect((await skip("rosa", "sofi")).status).toBe(200)
     const home = await call("rosa", "GET", `/api/stores/${storeId}/home`)
-    expect(steps(home.json)).toMatchObject({ sofi: "saltado", pagos: "falta" })
+    expect(steps(home.json)).toMatchObject({ sofi: "saltado", payments: "falta" })
     const [saved] = await db.ownerDb.execute<{ skipped: string[]; updated_by: string }>(
       sql`select skipped, updated_by from store_setup where store_id = ${storeId}`,
     )
@@ -471,7 +471,7 @@ describe("Configuración: lo que falta para vender", () => {
     })
     expect(link.status).toBe(201)
     const payments = (list: { step: string; state: string }[]) =>
-      list.find((s) => s.step === "pagos")?.state
+      list.find((s) => s.step === "payments")?.state
     expect(payments((await call("rosa", "GET", `${base}/settings/summary`)).json.steps)).toBe(
       "falta",
     )
@@ -537,7 +537,7 @@ describe("Configuración: Datos de la tienda y Tu marca (tablero 10)", () => {
     const saved = await call("rosa", "PATCH", `/api/stores/${storeId}/details`, data)
     expect(saved.json.store).toMatchObject({ country: "PE", timeZone: "America/Lima" })
     const events = await db.ownerDb.select().from(storeEvent).where(eq(storeEvent.storeId, storeId))
-    expect(events.map((e) => e.action)).toContain("configuracion.tienda")
+    expect(events.map((e) => e.action)).toContain("settings.store")
   })
 
   it("el color se guarda como se escribe en la base y el nombre del link rechaza los reservados", async () => {
@@ -621,7 +621,7 @@ describe("Configuración: Datos de la tienda y Tu marca (tablero 10)", () => {
     expect(removed.json.brand.logo).toBeNull()
     expect(removed.json.brand.cover).not.toBeNull()
     const events = await db.ownerDb.select().from(storeEvent).where(eq(storeEvent.storeId, storeId))
-    expect(events.filter((e) => e.action === "configuracion.marca").map((e) => e.detail)).toEqual(
+    expect(events.filter((e) => e.action === "settings.brand").map((e) => e.detail)).toEqual(
       expect.arrayContaining([
         expect.objectContaining({ logo: "cambiado", cover: "cambiado" }),
         { logo: "quitado" },
@@ -667,13 +667,13 @@ describe("la copia de las cuentas", () => {
       .select()
       .from(accountCopy)
       .where(eq(accountCopy.userId, "u-lucia"))
-    expect(copy?.state).toBe("cerrada")
+    expect(copy?.state).toBe("closed")
     const team = await call("rosa", "GET", `/api/stores/${storeId}/team`)
     expect(team.json.members.map((m: { userId: string }) => m.userId)).not.toContain("u-lucia")
     const closures = await db.ownerDb
       .select()
       .from(storeEvent)
-      .where(eq(storeEvent.action, "cuenta.cerrada"))
+      .where(eq(storeEvent.action, "account.closed"))
     expect(closures).toHaveLength(1)
     // Con un token de antes del cierre, no entra.
     const before = await tokenFor("u-lucia", "lucia@calzados.test", "Lucía", {
@@ -718,7 +718,7 @@ describe("la copia de las cuentas", () => {
       .select()
       .from(accountCopy)
       .where(eq(accountCopy.userId, "u-mario"))
-    expect(copy).toMatchObject({ state: "bloqueada", name: "Mario H." })
+    expect(copy).toMatchObject({ state: "blocked", name: "Mario H." })
     // Bloqueado no se le saca del equipo, pero no entra.
     expect(
       await db.ownerDb.select().from(storeMember).where(eq(storeMember.userId, "u-mario")),
@@ -781,8 +781,8 @@ describe("la copia de las cuentas", () => {
     const copies = await db.ownerDb.select().from(accountCopy)
     const byId = Object.fromEntries(copies.map((c) => [c.userId, c]))
     expect(byId["u-rosa"]?.name).toBe("Rosa Q. de Torres")
-    expect(byId["u-mario"]?.state).toBe("bloqueada")
-    expect(byId["u-ajena"]?.state).toBe("activa")
+    expect(byId["u-mario"]?.state).toBe("blocked")
+    expect(byId["u-ajena"]?.state).toBe("active")
     // En el mismo día no vuelve a preguntar.
     asked = []
     expect((await reviewAccountCopies(db.ownerDb, config())).reviewed).toBe(0)
@@ -963,7 +963,7 @@ describe("la tienda de ejemplo", () => {
     }
     expect(overview.paymentLink).toBeNull()
     // El cobro de la semilla espera su pago: el plan lleva su punto.
-    expect(overview.plan).toMatchObject({ name: "Tienda", status: "activa", toPay: true })
+    expect(overview.plan).toMatchObject({ name: "Tienda", status: "active", toPay: true })
     // Y tres preguntas que Sofi no supo, por responder en «Lo que aprendió».
     expect(overview.sofi).toEqual({ enabled: true, tried: true, toAnswer: 3 })
     expect(overview.team.supportAsks).toBe(1)

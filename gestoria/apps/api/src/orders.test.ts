@@ -2026,12 +2026,12 @@ describe("el envío por distrito (lienzo «gestorIA · Configuración, de nuevo�
 
   it("quién paga el viaje fallido lo cambia quien configura", async () => {
     const denied = await call("lucia", "PATCH", `${base}/delivery/rules`, {
-      failedTrip: "clienta",
+      failedTrip: "customer",
     })
     expect(denied.status).toBe(403)
-    const done = await call("rosa", "PATCH", `${base}/delivery/rules`, { failedTrip: "clienta" })
+    const done = await call("rosa", "PATCH", `${base}/delivery/rules`, { failedTrip: "customer" })
     expect(done.status).toBe(200)
-    expect((await call("lucia", "GET", `${base}/delivery`)).json.failedTrip).toBe("clienta")
+    expect((await call("lucia", "GET", `${base}/delivery`)).json.failedTrip).toBe("customer")
   })
 })
 

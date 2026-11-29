@@ -535,7 +535,7 @@ export async function saveTemplate(
     await tx.insert(storeEvent).values({
       storeId,
       actorUserId: person.userId,
-      action: "catalogo.plantilla",
+      action: "catalog.template",
       subject: INDUSTRIES[id].label,
       detail: { datos: rows.filter((r) => !r.hidden).map((r) => r.key) },
     })

@@ -408,7 +408,7 @@ export async function deliverySetup(appDb: Db, person: Person, storeId: string) 
       deliveries: deliveries.map(({ storeId: _, ...m }) => m),
       slots: (await storeSlotsIn(tx, storeId)).map((s) => ({ ...s, label: slotLabel(s) })),
       shipFrom: shop?.shipFrom ?? null,
-      failedTrip: shop?.failedTrip ?? "primera_tienda",
+      failedTrip: shop?.failedTrip ?? "first_store",
       timeZone,
       /** La plantilla de Lima va en soles: solo se ofrece a una tienda que vende en soles. */
       template: shop?.currency === "PEN",
@@ -440,7 +440,7 @@ export async function setDeliveryRules(
     await tx.insert(storeEvent).values({
       storeId,
       actorUserId: person.userId,
-      action: "configuracion.entrega",
+      action: "settings.delivery",
       subject: "Reglas de entrega",
       detail: set,
     })
@@ -520,7 +520,7 @@ export async function applyLimaTemplate(
     await tx.insert(storeEvent).values({
       storeId,
       actorUserId: person.userId,
-      action: "configuracion.entrega",
+      action: "settings.delivery",
       subject: row!.name,
       detail: { plantilla: "lima", desde: input.shipFrom },
     })
@@ -556,13 +556,13 @@ export async function deliveryToDistrictIn(tx: Db, storeId: string, code: string
   const anywhere = methods.filter(
     (method) => method.type === "DeliveryModeOwnFleet" && method.cost !== "by_zone",
   )
-  return { found, anywhere, failedTrip: shop?.failedTrip ?? "primera_tienda", timeZone, today }
+  return { found, anywhere, failedTrip: shop?.failedTrip ?? "first_store", timeZone, today }
 }
 
 /** Lo que dice Sofi de quién paga si la clienta no está, antes de que pague. */
 export const FAILED_TRIP_WORDS: Record<FailedTrip, string> = {
-  primera_tienda:
+  first_store:
     "Si no hay nadie para recibir, la primera vez la tienda asume el viaje; el siguiente viaje lo paga la clienta.",
-  clienta: "Si no hay nadie para recibir, cada viaje que se repite lo paga la clienta.",
-  tienda: "Si no hay nadie para recibir, la tienda asume el viaje que se repite.",
+  customer: "Si no hay nadie para recibir, cada viaje que se repite lo paga la clienta.",
+  store: "Si no hay nadie para recibir, la tienda asume el viaje que se repite.",
 }

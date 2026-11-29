@@ -109,7 +109,14 @@ export function argosWaitingText(line: Extract<ArgosLine, { kind: "argos_si" }>)
 /** «Lo que hará» de la pantalla de Argos, donde se da el sí. */
 export const ARGOS_PLAN_SEARCH = { view: "planned" } as const
 
-export type SetupStep = "datos" | "catalogo" | "pagos" | "entregas" | "chats" | "sofi" | "equipo"
+export type SetupStep =
+  | "details"
+  | "catalog"
+  | "payments"
+  | "deliveries"
+  | "chats"
+  | "sofi"
+  | "team"
 export type SetupStepState = "hecho" | "falta" | "saltado" | "pronto"
 
 export interface SetupFacts {
@@ -216,7 +223,7 @@ export function stepView(
   const done = state === "hecho"
   const go = (label: string, path: string) => ({ label: done ? "Revisar" : label, path })
   switch (step) {
-    case "datos":
+    case "details":
       return {
         title: "Datos de la tienda",
         detail: facts.country
@@ -224,7 +231,7 @@ export function stepView(
           : "El país de tu tienda y su hora, con la que se cuenta «hoy».",
         action: go("Completar", `${CONFIG_PATH}/details`),
       }
-    case "catalogo":
+    case "catalog":
       return {
         title: "Tu catálogo",
         detail: done
@@ -232,7 +239,7 @@ export function stepView(
           : "Tus productos con su stock: Sofi vende lo que tienes. También se suben de una vez con «Subir una hoja».",
         action: go("Agregar productos", "/catalog"),
       }
-    case "pagos":
+    case "payments":
       return {
         title: "Medios de pago",
         detail: done
@@ -240,7 +247,7 @@ export function stepView(
           : "Cómo te pagan: Yape, Plin, transferencia o al recibir.",
         action: go("Agregar un medio", `${CONFIG_PATH}/payment-methods`),
       }
-    case "entregas":
+    case "deliveries":
       return {
         title: "Entregas y zonas",
         detail: done
@@ -270,7 +277,7 @@ export function stepView(
               : "Escríbele como una clienta y mira cómo vende con tus precios y tu stock.",
         action: go("Probar a Sofi", `${CONFIG_PATH}/sofi`),
       }
-    case "equipo":
+    case "team":
       return {
         title: "Invitar al equipo",
         detail:

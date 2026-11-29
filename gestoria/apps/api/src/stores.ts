@@ -263,7 +263,7 @@ export async function openStoreIn(
   await tx.insert(storeEvent).values({
     storeId: input.id,
     actorUserId: input.actorUserId,
-    action: "tienda.creada",
+    action: "store.created",
     ...(input.actorUserId ? {} : { subject: input.ownerId }),
     detail: input.detail,
   })
@@ -376,7 +376,7 @@ export async function setStoreTimeZone(
     await tx.insert(storeEvent).values({
       storeId,
       actorUserId: person.userId,
-      action: "configuracion.tienda",
+      action: "settings.store",
       subject: "Hora de la tienda",
       detail: { antes: before.timeZone, ahora: input.timeZone },
     })
@@ -543,7 +543,7 @@ export async function inviteToStore(
       await tx.insert(storeEvent).values({
         storeId,
         actorUserId: person.userId,
-        action: "invitacion.anulada",
+        action: "invitation.canceled",
         subject: replaced.email,
         detail: { por: "corregir" },
       })
@@ -597,7 +597,7 @@ export async function inviteToStore(
     await tx.insert(storeEvent).values({
       storeId,
       actorUserId: person.userId,
-      action: "invitacion.creada",
+      action: "invitation.created",
       subject: input.email,
       detail: {
         role: input.role,
@@ -651,7 +651,7 @@ export async function noteInvitationShared(
     await tx.insert(storeEvent).values({
       storeId,
       actorUserId: person.userId,
-      action: "invitacion.enviada",
+      action: "invitation.sent",
       subject: row.email,
       detail: { por: "whatsapp" },
     })
@@ -690,7 +690,7 @@ export async function revokeInvitation(
     await tx.insert(storeEvent).values({
       storeId,
       actorUserId: person.userId,
-      action: "invitacion.anulada",
+      action: "invitation.canceled",
       subject: row.email,
     })
   })
@@ -769,7 +769,7 @@ export async function acceptInvitation(
     await tx.insert(storeEvent).values({
       storeId: invitation.storeId,
       actorUserId: person.userId,
-      action: "invitacion.aceptada",
+      action: "invitation.accepted",
       subject: person.email,
       detail: { role: member?.role ?? invitation.role },
     })
@@ -830,7 +830,7 @@ export async function changeRole(
     await tx.insert(storeEvent).values({
       storeId,
       actorUserId: person.userId,
-      action: "equipo.rol",
+      action: "team.role",
       subject: userId,
       detail: { from: target.role, to: role },
     })
@@ -865,7 +865,7 @@ export async function removeMemberIn(
   await tx.insert(storeEvent).values({
     storeId,
     actorUserId,
-    action: "equipo.quitado",
+    action: "team.removed",
     subject: userId,
     detail: { role: target.role, ...detail },
   })

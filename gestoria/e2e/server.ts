@@ -93,7 +93,7 @@ function stateOf(account: string): AccountState {
     account,
     found: account === STORE_ID,
     at,
-    access: { allowed: true, status: "activa", reason: null, readOnlyAt: null, trialEndsAt: null },
+    access: { allowed: true, status: "active", reason: null, readOnlyAt: null, trialEndsAt: null },
     agents: { trialExhausted: false, capReached: false },
     budget: {
       currency: "USD",
@@ -219,14 +219,14 @@ async function ask(request: AdminRequest) {
     body,
   })
   const result = (await response.json()) as { status?: string; message?: string }
-  if (result.status !== "hecho")
+  if (result.status !== "done")
     throw new Error(`El pedido ${request.type} no se hizo: ${JSON.stringify(result)}`)
 }
 
 const rosa = PEOPLE.rosa
 const now = () => new Date().toISOString()
 await ask({
-  type: "cuenta.abrir",
+  type: "account.open",
   timestamp: now(),
   data: {
     account: STORE_ID,
@@ -247,7 +247,7 @@ await db.ownerDb
 /** El pedido de soporte por aceptar: Ana quiere mirar la tienda 30 minutos. */
 const askSupport = () =>
   ask({
-    type: "soporte.entrar",
+    type: "support.enter",
     timestamp: now(),
     data: {
       account: STORE_ID,

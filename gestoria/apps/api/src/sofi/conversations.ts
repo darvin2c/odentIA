@@ -262,7 +262,7 @@ export async function setAgentEnabled(
     await tx.insert(storeEvent).values({
       storeId,
       actorUserId: person.userId,
-      action: "configuracion.sofi",
+      action: "settings.sofi",
       subject: "Sofi",
       detail: { encendida: input.enabled },
     })

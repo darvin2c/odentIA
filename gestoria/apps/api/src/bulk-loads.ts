@@ -823,7 +823,7 @@ export async function createFromLoad(appDb: Db, person: Person, storeId: string,
     await tx.insert(storeEvent).values({
       storeId,
       actorUserId: person.userId,
-      action: "catalogo.carga",
+      action: "catalog.bulk_load",
       detail: {
         carga: loadId,
         productos: planned.length,

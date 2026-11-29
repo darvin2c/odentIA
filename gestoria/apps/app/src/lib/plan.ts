@@ -40,13 +40,13 @@ export const RECEIPT_WORDS: Record<PlanView["pendingReceipts"][number]["status"]
 type Status = NonNullable<AccountState["access"]>["status"]
 
 export const STATUS_WORDS: Record<Status, string> = {
-  prueba: "En prueba",
-  activa: "Activa",
-  gracia: "Pago pendiente",
-  restringida: "Restringida",
-  pausada: "En pausa",
-  cancelada: "Cancelada",
-  sin_suscripcion: "Sin plan",
+  trial: "En prueba",
+  active: "Activa",
+  grace: "Pago pendiente",
+  restricted: "Restringida",
+  paused: "En pausa",
+  canceled: "Cancelada",
+  no_subscription: "Sin plan",
 }
 
 /** Por qué Sofi no atiende tus conversaciones. */

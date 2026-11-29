@@ -39,6 +39,16 @@ import { api } from "../../lib/api"
 import { gestoriaStoreUrl } from "../../lib/host"
 import { requireAdminRole } from "../../lib/session"
 
+const WIRE_STATUS: Record<string, string> = {
+  trial: "prueba",
+  active: "activa",
+  grace: "gracia",
+  restricted: "restringida",
+  paused: "pausada",
+  canceled: "cancelada",
+  no_subscription: "sin_suscripcion",
+}
+
 export const Route = createFileRoute("/_app/accounts/$accountId")({
   beforeLoad: requireAdminRole,
   component: AccountPage,
@@ -192,7 +202,11 @@ function AccountPage() {
   const { account, subscription, state, requests, canRequest } = detail.data
   const name = account.name ?? account.externalRef
   const ownPlans = (plans.data ?? []).filter((plan) => plan.app === account.app && plan.isActive)
-  const status = state.access?.status ?? "sin_suscripcion"
+  // El acuerdo dice el estado en inglés; la administración lo muestra con sus palabras.
+  const status =
+    WIRE_STATUS[state.access?.status ?? "no_subscription"] ??
+    state.access?.status ??
+    "sin_suscripcion"
   const budget = state.budget
 
   return (

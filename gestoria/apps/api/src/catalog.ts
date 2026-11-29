@@ -996,7 +996,7 @@ export async function createProduct(
     await tx.insert(storeEvent).values({
       storeId,
       actorUserId: person.userId,
-      action: "catalogo.producto",
+      action: "catalog.product",
       subject: input.name,
       detail: {
         creado: created.id,
@@ -1277,7 +1277,7 @@ export async function updateProductIn(
     await tx.insert(storeEvent).values({
       storeId,
       actorUserId: person.userId,
-      action: "catalogo.producto",
+      action: "catalog.product",
       subject: patch.name ?? current.name,
       detail: {
         cambiado: productId,
@@ -1428,7 +1428,7 @@ export async function deleteProduct(appDb: Db, person: Person, storeId: string, 
     await tx.insert(storeEvent).values({
       storeId,
       actorUserId: person.userId,
-      action: "catalogo.producto",
+      action: "catalog.product",
       subject: current.name,
       detail: { borrado: productId },
     })

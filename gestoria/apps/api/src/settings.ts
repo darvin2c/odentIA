@@ -232,7 +232,7 @@ export async function createDelivery(
     await tx.insert(storeEvent).values({
       storeId,
       actorUserId: person.userId,
-      action: "configuracion.entrega",
+      action: "settings.delivery",
       subject: input.name,
       detail: { creado: row!.id },
     })
@@ -266,7 +266,7 @@ export async function updateDelivery(
     await tx.insert(storeEvent).values({
       storeId,
       actorUserId: person.userId,
-      action: "configuracion.entrega",
+      action: "settings.delivery",
       subject: row.name,
       detail: { cambiado: id, ...patch },
     })
@@ -386,7 +386,7 @@ export async function changeZone(
     await tx.insert(storeEvent).values({
       storeId,
       actorUserId: person.userId,
-      action: "configuracion.entrega",
+      action: "settings.delivery",
       subject: method.name,
       detail: { cambiado: id, ...detail },
     })
@@ -405,7 +405,7 @@ export async function deleteDelivery(appDb: Db, person: Person, storeId: string,
     await tx.insert(storeEvent).values({
       storeId,
       actorUserId: person.userId,
-      action: "configuracion.entrega",
+      action: "settings.delivery",
       subject: row.name,
       detail: { borrado: id },
     })

@@ -1000,7 +1000,7 @@ async function turn(
     // Atendió con el modelo: se le cuenta a la administración, en la misma transacción que la
     // respuesta (la de prueba nunca). Si falló, no se cobra.
     if (failure === null)
-      await countConversation(tx, storeId, conv, "atendida", deps.now?.() ?? new Date())
+      await countConversation(tx, storeId, conv, "attended", deps.now?.() ?? new Date())
     return saved!.id
   })
   return { status: "replied", messageId, handoff: Boolean(handoff) }

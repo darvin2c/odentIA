@@ -243,7 +243,7 @@ beforeAll(async () => {
     staffName: "Ana de Soporte",
     minutes: 30,
     reason: "Revisar Argos",
-    state: "aceptado",
+    state: "accepted",
     requestExpiresAt: new Date(at.getTime() + HOUR),
     answeredAt: at,
     answeredBy: "u-rosa",

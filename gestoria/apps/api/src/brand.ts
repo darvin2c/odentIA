@@ -65,7 +65,7 @@ export async function setStoreData(
     await tx.insert(storeEvent).values({
       storeId,
       actorUserId: person.userId,
-      action: "configuracion.tienda",
+      action: "settings.store",
       subject: "Datos de la tienda",
       detail: Object.fromEntries(
         changed.map((key) => [key, { antes: before[key], ahora: input[key] }]),
@@ -322,7 +322,7 @@ async function brandSaveIn(
       await tx.insert(storeEvent).values({
         storeId,
         actorUserId: person.userId,
-        action: "configuracion.marca",
+        action: "settings.brand",
         subject: "Tu marca",
         detail: changes,
       })

@@ -295,7 +295,7 @@ beforeAll(async () => {
     staffName: people.soporte.name,
     minutes: 30,
     reason: "Revisar la configuración",
-    state: "aceptado",
+    state: "accepted",
     requestExpiresAt: new Date(now + 86_400_000),
     answeredAt: new Date(now),
     answeredBy: "u-rosa",
@@ -1291,7 +1291,7 @@ describe("lo que pone el dueño y lo que ve cada rol", () => {
     const said = await db.ownerDb
       .select()
       .from(storeEvent)
-      .where(and(eq(storeEvent.storeId, storeId), eq(storeEvent.action, "configuracion.sofi")))
+      .where(and(eq(storeEvent.storeId, storeId), eq(storeEvent.action, "settings.sofi")))
     expect(said.map((e) => e.detail)).toEqual([{ encendida: true }])
   })
 

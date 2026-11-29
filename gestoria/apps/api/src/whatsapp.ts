@@ -397,7 +397,7 @@ export async function connectWhatsApp(
       await tx.insert(storeEvent).values({
         storeId,
         actorUserId: person.userId,
-        action: "configuracion.whatsapp",
+        action: "settings.whatsapp",
         subject: displayNumber,
         detail: { conectado: displayNumber },
       })
@@ -434,7 +434,7 @@ export async function disconnectWhatsApp(appDb: Db, person: Person, storeId: str
     await tx.insert(storeEvent).values({
       storeId,
       actorUserId: person.userId,
-      action: "configuracion.whatsapp",
+      action: "settings.whatsapp",
       subject: row.displayNumber,
       detail: { desconectado: row.displayNumber },
     })
