@@ -215,12 +215,18 @@ function DataForm({
     },
   })
   const surface = useFormSurface(form, { fieldMap: SERVER_FIELDS })
-  // Cada campo dice lo suyo al guardar, también cuando otro ya está mal: así salen todos a la vez.
+  // Cada campo revisa lo suyo: al guardar salen todos a la vez, aunque otro ya esté mal. Va al
+  // escribir y no solo al guardar: así el aviso no se borra al salir del campo si sigue mal (la
+  // pantalla saltaría bajo el dedo) y se va en cuanto se corrige.
   const check = (name: keyof DataValues) => ({
-    onSubmit: () => problemsOf(form.state.values)[name],
+    onChange: () => problemsOf(form.state.values)[name],
   })
   const values = useStore(form.store, (state) => state.values)
-  const tried = useStore(form.store, (state) => state.submissionAttempts > 0)
+  /** El campo de la moneda ya dice lo que pasa (se salió de él o se quiso guardar). */
+  const currencySaid = useStore(form.store, (state) => {
+    const meta = state.fieldMeta.currency
+    return Boolean(meta?.errors.length && (meta.isBlurred || state.submissionAttempts > 0))
+  })
   /** A una moneda con otros decimales no se pasa con cifras puestas: ni se pide confirmarlo. */
   const otherDecimals = (to: string) =>
     profile.hasAmounts && fractionDigits(to) !== fractionDigits(saved.currency)
@@ -329,11 +335,7 @@ function DataForm({
                 <>
                   <form.AppField
                     name="taxId"
-                    validators={{
-                      // Uno solo al escribir: uno aparte al salir dejaría el aviso ya corregido.
-                      onChange: ({ value }) => rucProblem(value),
-                      ...check("taxId"),
-                    }}
+                    validators={check("taxId")}
                     listeners={{
                       // La razón social y la dirección son de un RUC: con otro, no se arrastran.
                       onChange: ({ value }) => {
@@ -514,7 +516,7 @@ function DataForm({
               <form.AppField
                 name="currency"
                 validators={{
-                  onSubmit: ({ value }) =>
+                  onChange: ({ value }) =>
                     otherDecimals(value)
                       ? `Con precios o envíos ya puestos no se puede pasar a ${currencyName(value)}: usa otra cantidad de decimales y tus cifras cambiarían.`
                       : undefined,
@@ -536,7 +538,7 @@ function DataForm({
                   />
                 )}
               </form.AppField>
-              {values.currency !== saved.currency && !(decimalsProblem && tried) ? (
+              {values.currency !== saved.currency && !(decimalsProblem && currencySaid) ? (
                 <p
                   role="status"
                   className={cn(
