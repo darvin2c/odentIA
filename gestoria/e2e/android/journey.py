@@ -1,4 +1,5 @@
 """Recorrido en Android con la API y PostgreSQL de ensayo del repositorio."""
+from pathlib import Path
 import json
 import re
 import subprocess
@@ -113,6 +114,10 @@ def main():
     tap("Mostrar mi QR", scroll=True)
     node = wait(r"(?-i:[23456789ABCDEFGHJKMNPQRSTUVWXYZ]{8})")
     code = node.get("text") or node.get("content-desc")
+    picture = subprocess.check_output(["adb", "exec-out", "screencap", "-p"], timeout=15)
+    scanned = subprocess.check_output(["node", str(Path(__file__).with_name("read-qr.mjs"))],
+                                      input=picture, timeout=25).decode()
+    assert scanned == code, "El QR mostrado y el código escrito no coinciden"
     assert send(STORE + "/couriers/pairing/preview", {"code": code}, owner)
     send(STORE + "/couriers/pairing", {"code": code}, owner)
     couriers = send(STORE + "/couriers", token=owner)["couriers"]

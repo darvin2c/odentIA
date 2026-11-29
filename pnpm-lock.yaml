@@ -1268,6 +1268,9 @@ importers:
       jose:
         specifier: 6.2.12
         version: 6.2.12
+      jsqr:
+        specifier: 1.4.0
+        version: 1.4.0
       sharp:
         specifier: 0.34.4
         version: 0.34.4
