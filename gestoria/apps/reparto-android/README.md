@@ -2,7 +2,7 @@
 
 ## Instalar una versión de prueba desde GitHub
 
-En GitHub abre **Actions → APK de prueba de Reparto**, elige la ejecución verde y descarga el archivo `.apk` de sus artefactos desde tu Android. Toca el archivo para instalar **Reparto de prueba**. El nombre incluye la versión del proyecto, el número de compilación y el commit. La firma se genera para cada ejecución. Para instalar otra compilación, primero desinstala la prueba anterior. El APK se conserva 30 días.
+Desde tu Android abre **Releases** en el repositorio público, elige **Reparto de prueba** con la versión deseada y toca el archivo `.apk` en **Assets**. Este enlace funciona sin cuenta de GitHub. Toca el archivo para instalar **Reparto de prueba**. El nombre incluye la versión del proyecto, el número de compilación y el commit. La firma se genera para cada ejecución. Para instalar otra compilación, primero desinstala la prueba anterior. El archivo de la versión queda en Releases. La copia interna de Actions se conserva 30 días.
 
 Para probar pedidos y ubicación, configura las variables del repositorio `COURIER_PREVIEW_SITE` y `COURIER_PREVIEW_API` con los orígenes HTTPS de la web y la API de pruebas antes de compilar. Con ambas vacías, el APK permite comprobar la instalación y ver su versión. El flujo no publica la descarga en la web.
 

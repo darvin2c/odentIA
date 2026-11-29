@@ -14,6 +14,9 @@ permissions:
 
 jobs:
   apk:
+    outputs:
+      filename: ${{ steps.verify.outputs.filename }}
+      version: ${{ steps.verify.outputs.version }}
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     env:
@@ -66,6 +69,8 @@ jobs:
           file="gestoria-reparto-$version.apk"
           cp "$apk" "$RUNNER_TEMP/$file"
           echo "file=$RUNNER_TEMP/$file" >> "$GITHUB_OUTPUT"
+          echo "filename=$file" >> "$GITHUB_OUTPUT"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
           (cd "$RUNNER_TEMP" && sha256sum "$file") >> "$GITHUB_STEP_SUMMARY"
       - name: Guardar el APK para instalarlo en el celular
         uses: actions/upload-artifact@v7
@@ -74,3 +79,23 @@ jobs:
           archive: false
           retention-days: 30
           if-no-files-found: error
+
+  publish-preview:
+    needs: apk
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: ${{ needs.apk.outputs.filename }}
+          skip-decompress: true
+      - name: Publicar el APK de prueba con descarga sin cuenta
+        env:
+          GH_TOKEN: ${{ github.token }}
+          FILE: ${{ needs.apk.outputs.filename }}
+          VERSION: ${{ needs.apk.outputs.version }}
+        run: |
+          gh release create "courier-android-$VERSION" "$FILE" --repo "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" --prerelease --latest=false --title "Reparto de prueba $VERSION" \
+            --notes "APK de ensayo para Android. Firma de prueba. Commit $GITHUB_SHA."
