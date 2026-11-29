@@ -4,16 +4,16 @@ import { Check, QrCode } from "lucide-react"
 import QRCode from "qrcode"
 import { type ReactNode, useEffect, useState } from "react"
 import { parseMoney } from "../../api/src/money"
-import { useQueue } from "./cola"
 import type { CourierDay, CourierOrder, DoorMethod } from "./lib/api"
-import { chargeText, currencySymbol, firstName, isPaid, money, shortName } from "./lib/hoy"
-import { Confirm, PhotoTaker, ProductImage, Products, Screen } from "./pantalla"
+import { chargeText, currencySymbol, firstName, isPaid, money, shortName } from "./lib/today"
+import { useQueue } from "./queue"
+import { Confirm, PhotoTaker, ProductImage, Products, Screen } from "./screen"
 
 /**
  * Las acciones del repartidor, cada una en su pantalla completa (lienzo de Pedidos, tablero 08):
  * «Salí», «Cobrar y entregar» (o «Entregado»), «Dejar en la agencia», «Recoger» y «No se entregó».
  * Cada una deja lo marcado en
- * la cola (`cola.tsx`), que lo envía a la MISMA operación de Despachos; la regla la pone el servidor
+ * la cola (`queue.tsx`), que lo envía a la MISMA operación de Despachos; la regla la pone el servidor
  * («Entregado» sin pago confirmado no pasa), y la pantalla solo no ofrece lo que no se puede.
  */
 

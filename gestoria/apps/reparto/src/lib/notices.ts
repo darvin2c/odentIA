@@ -1,4 +1,4 @@
-import { api } from "@gestoria/entrada/api"
+import { api } from "@gestoria/sign-in/api"
 import { createDevicePush } from "@odentia/ui-patterns"
 
 /**

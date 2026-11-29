@@ -1,4 +1,4 @@
-import { ApiError } from "@gestoria/entrada/api"
+import { ApiError } from "@gestoria/sign-in/api"
 import { Field, FieldContent, FieldDescription, FieldLabel } from "@odentia/ui"
 import { Switch } from "@odentia/ui/components/switch"
 import {
@@ -10,7 +10,7 @@ import {
 } from "@odentia/ui-patterns"
 import { BellRing, Share } from "lucide-react"
 import { useCallback, useEffect, useState } from "react"
-import { device } from "./lib/avisos"
+import { device } from "./lib/notices"
 
 /** Cómo está este celular. */
 type DeviceState =
@@ -28,7 +28,7 @@ type DeviceState =
  * con el mismo. Sin las claves del servidor no se ofrecen: la tarjeta no sale. Vale para todas tus
  * tiendas, solo en este celular.
  */
-export function AvisosCard() {
+export function NoticesCard() {
   const [available, setAvailable] = useState(false)
   const [state, setState] = useState<DeviceState>("cargando")
   const [busy, setBusy] = useState(false)

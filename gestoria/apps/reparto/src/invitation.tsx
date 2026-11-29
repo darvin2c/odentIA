@@ -1,4 +1,4 @@
-import { authClient, hasSession } from "@gestoria/entrada/cuenta"
+import { authClient, hasSession } from "@gestoria/sign-in/account"
 import { Button, buttonVariants, cn, toast } from "@odentia/ui"
 import { Brand, ErrorState, LoadingState } from "@odentia/ui-patterns"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"

@@ -1,4 +1,4 @@
-import { ApiError, SignedOut } from "@gestoria/entrada/api"
+import { ApiError, SignedOut } from "@gestoria/sign-in/api"
 
 /**
  * La cola de gestorIA Reparto (tablero 23: «funciona con poca señal»). Lo que el repartidor marca

@@ -3,8 +3,8 @@ import { useQuery } from "@tanstack/react-query"
 import { ArrowLeft, Camera, Check, Lock, Navigation, Package, Phone, RotateCcw } from "lucide-react"
 import { type ReactNode, useEffect, useRef, useState } from "react"
 import { type CourierOrder, imageURL, productPhotoPath } from "./lib/api"
-import { PhotoError, shrinkPhoto } from "./lib/fotos"
-import { firstName, mapURL, telURL } from "./lib/hoy"
+import { PhotoError, shrinkPhoto } from "./lib/photos"
+import { firstName, mapURL, telURL } from "./lib/today"
 
 /**
  * Las piezas de cada acción del repartidor (lienzo de Pedidos, tablero 08; decisión 2): cada acción

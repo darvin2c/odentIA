@@ -1,9 +1,9 @@
 import { Button } from "@odentia/ui"
 import { LoadingState } from "@odentia/ui-patterns"
 import { Check } from "lucide-react"
-import type { CourierPlata } from "./lib/api"
-import { clockText, firstName, money } from "./lib/hoy"
-import { Screen } from "./pantalla"
+import type { CourierCash } from "./lib/api"
+import { clockText, firstName, money } from "./lib/today"
+import { Screen } from "./screen"
 
 /**
  * «Mi plata hoy» (lienzo de Pedidos, tablero 08; ADR 0247): el efectivo que cobró en la puerta, pedido
@@ -11,20 +11,20 @@ import { Screen } from "./pantalla"
  * las cuenta el servidor con las definiciones de Caja (el mismo «Recibí»): aquí solo se muestran, y
  * esta pantalla no recibe nada ni cambia cómo lo recibe la tienda.
  */
-export function PlataScreen({
-  plata,
+export function CashScreen({
+  cash,
   loading,
   onBack,
 }: {
-  plata: CourierPlata[]
+  cash: CourierCash[]
   loading: boolean
   onBack: () => void
 }) {
   // Con varias tiendas, la que hoy no tiene nada (ni cobrado ni por entregar) no ocupa lugar.
-  const busy = plata.filter(
+  const busy = cash.filter(
     (one) => one.collected.length > 0 || one.toHandOverCents > 0 || one.handovers.length > 0,
   )
-  const shown = busy.length > 0 ? busy : plata.slice(0, 1)
+  const shown = busy.length > 0 ? busy : cash.slice(0, 1)
   return (
     <Screen
       title="Mi plata hoy"
@@ -36,50 +36,50 @@ export function PlataScreen({
       }
     >
       {loading ? <LoadingState message="Contando tu plata" /> : null}
-      {!loading && plata.length === 0 ? (
+      {!loading && cash.length === 0 ? (
         <p className="rounded-xl bg-muted p-3 text-[15px]">
           Todavía no repartes para ninguna tienda.
         </p>
       ) : null}
       {shown.map((one) => (
-        <StorePlata key={one.store.storeId} plata={one} named={plata.length > 1} />
+        <StoreCash key={one.store.storeId} cash={one} named={cash.length > 1} />
       ))}
     </Screen>
   )
 }
 
-function StorePlata({ plata, named }: { plata: CourierPlata; named: boolean }) {
-  const { currency } = plata.store
-  const empty = plata.collected.length === 0 && plata.toHandOverCents === 0
+function StoreCash({ cash, named }: { cash: CourierCash; named: boolean }) {
+  const { currency } = cash.store
+  const empty = cash.collected.length === 0 && cash.toHandOverCents === 0
   return (
     <section
       className="flex flex-col gap-3"
-      aria-label={named ? `Mi plata en ${plata.store.name}` : "Mi plata hoy"}
+      aria-label={named ? `Mi plata en ${cash.store.name}` : "Mi plata hoy"}
     >
       {named ? (
         <span className="flex items-center gap-2 text-sm font-semibold">
           <span
             className="size-3 rounded-full bg-primary"
-            style={plata.store.color ? { background: plata.store.color } : undefined}
+            style={cash.store.color ? { background: cash.store.color } : undefined}
             aria-hidden
           />
-          {plata.store.name}
+          {cash.store.name}
         </span>
       ) : null}
       <div className="rounded-xl border bg-card p-4 text-center">
         <span className="text-sm text-muted-foreground">Te falta entregar a la tienda</span>
         <b className="block font-heading text-5xl tabular-nums">
-          {money(plata.toHandOverCents, currency)}
+          {money(cash.toHandOverCents, currency)}
         </b>
-        {plata.toHandOverCents === 0 && !empty ? (
+        {cash.toHandOverCents === 0 && !empty ? (
           <span className="mt-1 flex items-center justify-center gap-1 text-sm font-medium text-success">
             <Check className="size-4" aria-hidden />
             Ya entregaste todo
           </span>
         ) : null}
-        {plata.earlierCents > 0 ? (
+        {cash.earlierCents > 0 ? (
           <span className="mt-1 block text-sm text-muted-foreground">
-            Incluye {money(plata.earlierCents, currency)} de otros días.
+            Incluye {money(cash.earlierCents, currency)} de otros días.
           </span>
         ) : null}
       </div>
@@ -87,15 +87,15 @@ function StorePlata({ plata, named }: { plata: CourierPlata; named: boolean }) {
       <div className="flex flex-col gap-2">
         <span className="flex items-baseline justify-between text-sm font-bold">
           Cobraste en efectivo hoy
-          <span className="tabular-nums">{money(plata.collectedCents, currency)}</span>
+          <span className="tabular-nums">{money(cash.collectedCents, currency)}</span>
         </span>
-        {plata.collected.length === 0 ? (
+        {cash.collected.length === 0 ? (
           <p className="rounded-xl border border-dashed p-3 text-sm text-muted-foreground">
             Hoy todavía no cobraste en efectivo.
           </p>
         ) : (
           <ul className="flex flex-col gap-2">
-            {plata.collected.map((one) => (
+            {cash.collected.map((one) => (
               <li
                 key={`${one.orderId}-${one.at}`}
                 className="flex min-h-11 items-center gap-3 rounded-xl border bg-card p-3"
@@ -119,15 +119,15 @@ function StorePlata({ plata, named }: { plata: CourierPlata; named: boolean }) {
       <div className="flex flex-col gap-2">
         <span className="flex items-baseline justify-between text-sm font-bold">
           Ya entregaste hoy
-          <span className="tabular-nums">{money(plata.receivedCents, currency)}</span>
+          <span className="tabular-nums">{money(cash.receivedCents, currency)}</span>
         </span>
-        {plata.handovers.length === 0 ? (
+        {cash.handovers.length === 0 ? (
           <p className="rounded-xl border border-dashed p-3 text-sm text-muted-foreground">
             La tienda todavía no te ha recibido nada hoy.
           </p>
         ) : (
           <ul className="flex flex-col gap-2">
-            {plata.handovers.map((one) => (
+            {cash.handovers.map((one) => (
               <li key={one.id} className="flex flex-col gap-0.5 rounded-xl border bg-card p-3">
                 <span className="flex items-baseline justify-between">
                   <b className="text-[15px]">La tienda recibió · {clockText(one.at)}</b>
@@ -148,10 +148,10 @@ function StorePlata({ plata, named }: { plata: CourierPlata; named: boolean }) {
         )}
       </div>
 
-      {plata.posCents + plata.walletCents > 0 ? (
+      {cash.posCents + cash.walletCents > 0 ? (
         <p className="rounded-xl bg-muted p-3 text-sm">
-          Con POS cobraste {money(plata.posCents, currency)} y con Yape o Plin{" "}
-          {money(plata.walletCents, currency)}: eso va directo a la cuenta de la tienda, no lo
+          Con POS cobraste {money(cash.posCents, currency)} y con Yape o Plin{" "}
+          {money(cash.walletCents, currency)}: eso va directo a la cuenta de la tienda, no lo
           entregas.
         </p>
       ) : null}

@@ -1,6 +1,6 @@
 import "./styles.css"
-import { ApiError, SignedOut } from "@gestoria/entrada/api"
-import { authFetch, hasSession, safeNext } from "@gestoria/entrada/cuenta"
+import { authFetch, hasSession, safeNext } from "@gestoria/sign-in/account"
+import { ApiError, SignedOut } from "@gestoria/sign-in/api"
 import {
   EntryWordsProvider,
   ForgotPasswordPage,
@@ -8,7 +8,7 @@ import {
   RegisterPage,
   TwoFactorPage,
   VerifyEmailSentPage,
-} from "@gestoria/entrada/entrada"
+} from "@gestoria/sign-in/sign-in"
 import { BrandProvider, Toaster } from "@odentia/ui"
 import {
   AccessLinkPasswordGate,
@@ -30,16 +30,16 @@ import {
 } from "@tanstack/react-router"
 import { type ReactNode, StrictMode } from "react"
 import { createRoot } from "react-dom/client"
-import { QueueProvider } from "./cola"
-import { HomePage, homeSearch } from "./hoy"
-import { InvitationPage } from "./invitacion"
+import { InvitationPage } from "./invitation"
 import { getMe } from "./lib/api"
-import { ProfilePage } from "./perfil"
+import { ProfilePage } from "./profile"
+import { QueueProvider } from "./queue"
+import { HomePage, homeSearch } from "./today"
 
 /**
  * gestorIA Reparto (tablero 23 del lienzo principal; ADR 0247): la app del repartidor, en
  * `reparto.gestoria24.com`. Entra con la cuenta única (la misma entrada de la app de la tienda,
- * `@gestoria/entrada`) y habla con el mismo servidor, solo con lo del repartidor. En el celular
+ * `@gestoria/sign-in`) y habla con el mismo servidor, solo con lo del repartidor. En el celular
  * cubre toda la pantalla; en una ventana ancha se ve centrada, como un celular.
  */
 

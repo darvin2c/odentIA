@@ -1,9 +1,9 @@
-import { ApiError, SignedOut } from "@gestoria/entrada/api"
+import { ApiError, SignedOut } from "@gestoria/sign-in/api"
 import { describe, expect, it } from "vitest"
-import { flush, MAX_SERVER_TRIES, memoryQueue, outcomeOf, type Pending, UNDO_MS } from "./cola"
+import { flush, MAX_SERVER_TRIES, memoryQueue, outcomeOf, type Pending, UNDO_MS } from "./queue"
 
 /**
- * La cola de gestorIA Reparto (`cola.ts`): lo marcado se envía en orden, con su clave; sin señal
+ * La cola de gestorIA Reparto (`queue.ts`): lo marcado se envía en orden, con su clave; sin señal
  * espera (y lo que sigue también); lo que el servidor rechaza no se reintenta; mientras se puede
  * deshacer, no sale.
  */

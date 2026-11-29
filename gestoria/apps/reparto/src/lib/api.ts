@@ -1,11 +1,11 @@
-import { API_URL, ApiError, api } from "@gestoria/entrada/api"
+import { API_URL, ApiError, api } from "@gestoria/sign-in/api"
 import type {
+  CourierCashToday,
   CourierDone,
   CourierInvitationView,
   CourierMe,
-  CourierPlataToday,
   CourierToday,
-} from "../../../api/src/reparto-vista"
+} from "../../../api/src/courier-view"
 
 /**
  * Lo que gestorIA Reparto le pide al servidor de gestorIA: solo lo del repartidor
@@ -13,6 +13,7 @@ import type {
  */
 
 export type {
+  CourierCash,
   CourierDay,
   CourierDone,
   CourierHandover,
@@ -20,17 +21,16 @@ export type {
   CourierMe,
   CourierOrder,
   CourierPickup,
-  CourierPlata,
   CourierStore,
   DoorMethod,
-} from "../../../api/src/reparto-vista"
+} from "../../../api/src/courier-view"
 
-export { MISSED_CHOICES, PICKUP_CONDITIONS } from "../../../api/src/reparto-vista"
+export { MISSED_CHOICES, PICKUP_CONDITIONS } from "../../../api/src/courier-view"
 
 export const getMe = () => api<CourierMe>("/api/courier/me")
 export const getToday = () => api<CourierToday>("/api/courier/today")
 /** «Mi plata hoy»: las cifras las cuenta el servidor. */
-export const getMoney = () => api<CourierPlataToday>("/api/courier/money")
+export const getMoney = () => api<CourierCashToday>("/api/courier/money")
 
 /** La invitación antes de entrar: de qué tienda es y si sirve. No lleva sesión. */
 export async function getInvitation(code: string): Promise<CourierInvitationView> {

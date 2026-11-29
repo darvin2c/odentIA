@@ -1,4 +1,4 @@
-import { authClient, forgetToken } from "@gestoria/entrada/cuenta"
+import { authClient, forgetToken } from "@gestoria/sign-in/account"
 import { Button, FieldGroup, toast } from "@odentia/ui"
 import {
   ConfirmDialog,
@@ -19,7 +19,6 @@ import { Link, useNavigate, useSearch } from "@tanstack/react-router"
 import { ArrowLeft, Camera, Download, LogOut, Share } from "lucide-react"
 import { useRef, useState, useSyncExternalStore } from "react"
 import { z } from "zod"
-import { AvisosCard } from "./avisos"
 import {
   type CourierMe,
   type CourierStore,
@@ -30,9 +29,10 @@ import {
   saveProfile,
   saveProfilePhoto,
 } from "./lib/api"
-import { device } from "./lib/avisos"
-import { shrinkPhoto } from "./lib/fotos"
-import { money } from "./lib/hoy"
+import { device } from "./lib/notices"
+import { shrinkPhoto } from "./lib/photos"
+import { money } from "./lib/today"
+import { NoticesCard } from "./notices"
 
 /**
  * Su perfil en gestorIA Reparto (tablero 23): una vez, para todas sus tiendas. Su foto, su nombre y
@@ -75,7 +75,7 @@ export function ProfilePage() {
       <div className="flex flex-col gap-4 p-4">
         <ProfileForm me={me.data} first={first} />
         <InstallCard />
-        <AvisosCard />
+        <NoticesCard />
         <MyStores stores={me.data.stores} />
         {first ? null : <SignOut />}
       </div>

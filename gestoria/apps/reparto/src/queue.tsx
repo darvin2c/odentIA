@@ -19,10 +19,10 @@ import {
   type Pending,
   type QueueStore,
   UNDO_MS,
-} from "./lib/cola"
+} from "./lib/queue"
 
 /**
- * La cola de lo marcado, para toda la app (`lib/cola.ts`): lo guarda en el celular, lo envía a los
+ * La cola de lo marcado, para toda la app (`lib/queue.ts`): lo guarda en el celular, lo envía a los
  * pocos segundos (mientras, «Deshacer») y, sin señal, al volver. Al salir, «Hoy» se pide otra vez.
  */
 interface Queue {
@@ -86,7 +86,7 @@ export function QueueProvider({ who, children }: { who: string; children: ReactN
       setOffline(result.waiting && (await store.all()).some((item) => item.tries > 0))
       if (result.sent.length > 0 || result.rejected.length > 0)
         await queryClient.invalidateQueries({ queryKey: ["hoy"] })
-      await queryClient.invalidateQueries({ queryKey: ["plata"] })
+      await queryClient.invalidateQueries({ queryKey: ["cash"] })
     } finally {
       running.current = false
       await refresh()

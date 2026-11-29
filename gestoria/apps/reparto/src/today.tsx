@@ -4,18 +4,18 @@ import { useQuery } from "@tanstack/react-query"
 import { Link, Navigate, useNavigate, useSearch } from "@tanstack/react-router"
 import { Banknote, Check, CloudOff, MapPin, Package, Phone, Store, Undo2 } from "lucide-react"
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react"
-import { AgencyScreen, DeliverScreen, type Done, LeaveScreen } from "./acciones"
-import { useQueue } from "./cola"
+import { AgencyScreen, DeliverScreen, type Done, LeaveScreen } from "./actions"
+import { CashScreen } from "./cash"
 import {
+  type CourierCash,
   type CourierDay,
   type CourierOrder,
-  type CourierPlata,
   getMe,
   getMoney,
   getToday,
   imageURL,
 } from "./lib/api"
-import { UNDO_MS } from "./lib/cola"
+import { UNDO_MS } from "./lib/queue"
 import {
   chargeText,
   clockText,
@@ -32,10 +32,10 @@ import {
   telURL,
   toPick,
   withPending,
-} from "./lib/hoy"
-import { ProductImage } from "./pantalla"
-import { PlataScreen } from "./plata"
-import { MissedScreen, PickupScreen } from "./recoger"
+} from "./lib/today"
+import { MissedScreen, PickupScreen } from "./pickup"
+import { useQueue } from "./queue"
+import { ProductImage } from "./screen"
 
 /**
  * «Hoy» de gestorIA Reparto (tablero 23 del lienzo principal; lienzo de Pedidos, tablero 08): lo de
@@ -90,8 +90,8 @@ export function HomePage() {
     refetchInterval: () => (waitingStore.current ? 4000 : 30_000),
   })
   // «Mi plata hoy»: lo cuenta el servidor; se mira seguido mientras la pantalla está abierta.
-  const plata = useQuery({
-    queryKey: ["plata"],
+  const cash = useQuery({
+    queryKey: ["cash"],
     queryFn: getMoney,
     refetchInterval: search.hacer === "plata" ? 10_000 : 30_000,
   })
@@ -148,7 +148,7 @@ export function HomePage() {
   // La pantalla completa de la acción abierta, si hay una.
   const screen =
     search.hacer === "plata" ? (
-      <PlataScreen plata={plata.data?.stores ?? []} loading={plata.isPending} onBack={close} />
+      <CashScreen cash={cash.data?.stores ?? []} loading={cash.isPending} onBack={close} />
     ) : leaveDay ? (
       <LeaveScreen
         day={leaveDay}
@@ -273,7 +273,7 @@ export function HomePage() {
         ))}
       </div>
       <MoneyBar
-        stores={(plata.data?.stores ?? []).filter(
+        stores={(cash.data?.stores ?? []).filter(
           (one) => !search.ver || one.store.storeId === search.ver,
         )}
         onOpen={() => open({ hacer: "plata" })}
@@ -617,7 +617,7 @@ function AgencyCard({
  * Abajo, lo que le falta entregar a la tienda (lo dice el servidor, el mismo efectivo que recibe
  * Caja); al tocarlo abre «Mi plata hoy». Sin efectivo cobrado ni por entregar, no ocupa lugar.
  */
-function MoneyBar({ stores, onOpen }: { stores: CourierPlata[]; onOpen: () => void }) {
+function MoneyBar({ stores, onOpen }: { stores: CourierCash[]; onOpen: () => void }) {
   const active = stores.filter((one) => one.collectedCents + one.toHandOverCents > 0)
   if (active.length === 0) return null
   const currency = active[0]!.store.currency

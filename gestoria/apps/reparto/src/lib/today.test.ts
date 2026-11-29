@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import type { CourierDay, CourierOrder } from "../../../api/src/reparto-vista"
+import type { CourierDay, CourierOrder } from "../../../api/src/courier-view"
 import {
   chargeText,
   groupsOf,
@@ -10,7 +10,7 @@ import {
   pendingOf,
   toPick,
   withPending,
-} from "./hoy"
+} from "./today"
 
 /**
  * «Hoy» de gestorIA Reparto (`hoy.ts`): lo que manda el servidor se agrupa en el orden en que

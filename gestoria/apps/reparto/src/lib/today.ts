@@ -2,9 +2,9 @@ import { formatMoney } from "../../../api/src/money"
 
 export { currencySymbol } from "../../../api/src/money"
 
-import type { CourierDay, CourierOrder } from "../../../api/src/reparto-vista"
+import type { CourierDay, CourierOrder } from "../../../api/src/courier-view"
 
-export { dayTitle, shortName } from "../../../api/src/reparto-vista"
+export { dayTitle, shortName } from "../../../api/src/courier-view"
 
 /**
  * Cómo se ordena y se dice «Hoy» (lienzo de Pedidos, tablero 08): todo sale de lo que manda el

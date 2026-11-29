@@ -1,16 +1,16 @@
 import { Button, Field, FieldDescription, FieldLabel, Input } from "@odentia/ui"
 import { RadioChips } from "@odentia/ui-patterns"
 import { useState } from "react"
-import type { Done } from "./acciones"
-import { useQueue } from "./cola"
+import type { Done } from "./actions"
 import { type CourierDay, type CourierOrder, MISSED_CHOICES, PICKUP_CONDITIONS } from "./lib/api"
-import { firstName, money } from "./lib/hoy"
-import { Confirm, PhotoTaker, ProductImage, Products, Screen } from "./pantalla"
+import { firstName, money } from "./lib/today"
+import { useQueue } from "./queue"
+import { Confirm, PhotoTaker, ProductImage, Products, Screen } from "./screen"
 
 /**
  * «Recoger» y «No se entregó» del repartidor (lienzo de Despachos, tablero de Reparto), cada una en
  * su pantalla completa como las demás acciones (`acciones.tsx`). Cada una deja lo marcado en la cola
- * (`cola.tsx`), que lo envía a la MISMA operación de Despachos; la regla la pone el servidor.
+ * (`queue.tsx`), que lo envía a la MISMA operación de Despachos; la regla la pone el servidor.
  */
 
 /* ------------------------------------------------------------------------ «Recoger» */
