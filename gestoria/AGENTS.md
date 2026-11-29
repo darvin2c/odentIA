@@ -84,6 +84,11 @@ La app del Grupo Sallca para quien vende productos con envío por WhatsApp, Inst
   `apps/web/src/scripts/delivery-tracking.ts` (con `lib/courier.ts` y sus estilos): el link del
   pedido la monta, no la repite. Esa página va con `noindex`, fuera del mapa del sitio y sin dar
   su dirección a otros.
+- Lo que es solo JavaScript le llega por aire (ADR 0250, `android-updates.ts`): `expo-updates` con
+  nuestro servidor, firmado con la llave del entorno `android-distribution` y solo para la base
+  nativa (huella) del APK publicado. `/api/courier/updates` y `/api/courier/updates/assets/:hash` no
+  piden cuenta y leen solo `releases/android/updates/`; sirven los bytes firmados tal cual. Un
+  cambio nativo (módulo, permiso, plugin) sigue siendo un APK nuevo con «Actualizar».
 - `/api/courier/app-version` y `/api/courier/delivery-status` no piden cuenta y responden a
   cualquier origen, sin cookies (`PUBLIC_PATHS` de `app.ts`); una ruta nueva no entra ahí sola.
 - El lugar «Reparto» (`courier` en `permissions.ts`) no es un rol del equipo: es quien es repartidor

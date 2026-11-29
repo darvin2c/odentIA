@@ -19,6 +19,7 @@
  */
 
 import { createECDH, randomBytes, randomUUID } from "node:crypto"
+import { writeFileSync } from "node:fs"
 import { createServer } from "node:http"
 import {
   accountCopy,
@@ -78,6 +79,10 @@ const rustfs = await new GenericContainer("docker.io/rustfs/rustfs:1.0.1")
   .withWaitStrategy(Wait.forHttp("/health", 9000).forStatusCode(200))
   .start()
 if (process.env.E2E_DEMO === "1") console.log("gestoria-e2e: rustfs", rustfs.getId())
+// El ensayo de Android publica sus actualizaciones por aire con el mismo script de producción:
+// necesita la dirección de este bucket.
+if (process.env.E2E_S3_ENDPOINT_FILE)
+  writeFileSync(process.env.E2E_S3_ENDPOINT_FILE, `http://127.0.0.1:${rustfs.getMappedPort(9000)}`)
 const buckets = createS3Buckets({
   endpoint: `http://127.0.0.1:${rustfs.getMappedPort(9000)}`,
   region: "us-east-1",
