@@ -10,7 +10,7 @@ const read = (path: string) => new Uint8Array(readFileSync(new URL(path, import.
 
 describe("el video para WhatsApp", () => {
   it("acepta H.264 Main sin cuadros B, con AAC y el índice al principio", () => {
-    const checked = checkVideo(read("../semilla/video-calzado.mp4"))
+    const checked = checkVideo(read("../seed/video-calzado.mp4"))
     expect(checked).toEqual({
       ok: true,
       facts: { durationMs: expect.any(Number), width: 480, height: 480, audio: true },
@@ -30,7 +30,7 @@ describe("el video para WhatsApp", () => {
   })
 
   it("no lee fuera del archivo con uno cortado o inventado", () => {
-    const good = read("../semilla/video-calzado.mp4")
+    const good = read("../seed/video-calzado.mp4")
     expect(checkVideo(good.subarray(0, 2000)).ok).toBe(false)
     expect(checkVideo(new TextEncoder().encode("<html>no es un video</html>")).ok).toBe(false)
     // Una caja que dice medir más que el archivo.

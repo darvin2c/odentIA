@@ -108,7 +108,7 @@ Conoce el código de este repositorio y es la única voz que lo lee a fondo para
 
 **Cuenta:** propietario y las que haga falta para los permisos. **Ancho:** 1440 y 390 px.
 
-1. **El mapa del área:** ruta o componente → servicio → tablas → permiso (`packages/auth/src/permissions.ts`; en gestorIA, `gestoria/apps/api/src/permisos.ts`). En la web, la página, sus textos en `apps/web/src/lib/` y lo que llama a la API. Lee el `AGENTS.md` del área y el código que corre en la demo.
+1. **El mapa del área:** ruta o componente → servicio → tablas → permiso (`packages/auth/src/permissions.ts`; en gestorIA, `gestoria/apps/api/src/permissions.ts`). En la web, la página, sus textos en `apps/web/src/lib/` y lo que llama a la API. Lee el `AGENTS.md` del área y el código que corre en la demo.
 2. **Cada operación de negocio:** ¿qué valida y qué deja pasar? ¿Es una sola transacción, y qué queda si se corta? ¿Repetirla duplica algo, y un efecto externo (mensaje, cobro, PDF) se puede repetir sin querer? ¿Es la misma operación para recepción, portal y agente, o hay una copia de la regla?
 3. **Lo que promete la pantalla contra el servidor:** cada botón visible, ¿el servidor lo permite a ese rol? Cada botón escondido, ¿lo rechaza igual? Cada texto de estado, ¿coincide con lo guardado?
 4. **Los datos delicados:** dinero (redondeo, moneda, que sume igual en todas partes), fechas (zona de la clínica, cambio de día, la fecha que dice la persona frente a la que guarda el sistema), datos clínicos (nada se pisa sin rastro) y aislamiento entre clínicas, solo en local.
@@ -135,7 +135,7 @@ Desconfía: comprueba si la pantalla dice la verdad y si cada cosa vale lo que c
 4. **El rastro:** el dinero, las firmas, los datos clínicos y las anulaciones dejan quién y cuándo, y se puede ver.
 5. **El valor:** lo que no tiene una tarea que lo use, lo que repite otra cosa y lo que está porque otros CRM lo tienen, lo propone para quitar.
 6. **Las reglas del producto:** persona única, una misma operación para recepción, portal y agente, avisos que no traban el trabajo, y aprobación, confirmación y ejecución como estados distintos.
-7. **La Ayuda dice la verdad.** Es su dueño: por cada tarea del área le pregunta cómo se hace, con cada rol, y compara con la pantalla. ¿Conoce la función y la nombra como hoy? ¿Sus pasos llevan a terminar? ¿Le promete a ese rol algo que no puede, o le niega algo que puede? ¿Explica algo que se quitó? Sin el modelo real, anota «no se pudo ver» y revisa solo el texto de la guía (`packages/services/src/help-guide.ts` y el `help.ts` de cada producto; en gestorIA, `gestoria/apps/api/src/ayuda.ts`). Lo que le falta, con el texto listo.
+7. **La Ayuda dice la verdad.** Es su dueño: por cada tarea del área le pregunta cómo se hace, con cada rol, y compara con la pantalla. ¿Conoce la función y la nombra como hoy? ¿Sus pasos llevan a terminar? ¿Le promete a ese rol algo que no puede, o le niega algo que puede? ¿Explica algo que se quitó? Sin el modelo real, anota «no se pudo ver» y revisa solo el texto de la guía (`packages/services/src/help-guide.ts` y el `help.ts` de cada producto; en gestorIA, `gestoria/apps/api/src/help.ts`). Lo que le falta, con el texto listo.
 
 Antes de entregar, además: ¿volvió algo que se quitó? ¿Entrega el valor prometido? ¿Entró algo sin motivo? Puede concluir «no hacerlo» o «hacer solo esta parte».
 

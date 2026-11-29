@@ -24,8 +24,8 @@ import { createLocalJWKSet, exportJWK, generateKeyPair, type JWK, SignJWT } from
 import sharp from "sharp"
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest"
 import { createApp } from "./app.js"
-import { memoryBuckets } from "./archivos.js"
-import type { ChatModel } from "./sofi/modelo.js"
+import { memoryBuckets } from "./files.js"
+import type { ChatModel } from "./sofi/model.js"
 import { photoToKeep, sendWhatsApp, type WhatsAppDeps } from "./whatsapp.js"
 
 const ACCOUNT = "https://api.gestoria.test"

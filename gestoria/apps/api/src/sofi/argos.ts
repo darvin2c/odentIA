@@ -13,17 +13,17 @@ import {
   storeAgent,
 } from "@gestoria/db"
 import { and, desc, eq, gt, gte, isNotNull, isNull, lte, ne, sql } from "drizzle-orm"
-import { agentStopIn } from "../acuerdo.js"
-import { ARGOS_ACTOR, withAgent } from "../agente.js"
-import type { Person } from "../cuenta.js"
-import { storeClockIn } from "../hora.js"
-import { variantPrices } from "../pedidos.js"
-import { autoUnitCents } from "../precio.js"
-import { inStore } from "../tiendas.js"
-import { matchCoveredIn, runCampaignsIn } from "./campanas-vuelta.js"
-import { moneyText as formatMoney } from "./herramientas.js"
-import type { ChatModel } from "./modelo.js"
-import { profileStore } from "./perfilar.js"
+import type { Person } from "../account.js"
+import { ARGOS_ACTOR, withAgent } from "../agent.js"
+import { agentStopIn } from "../contract.js"
+import { variantPrices } from "../orders.js"
+import { autoUnitCents } from "../pricing.js"
+import { inStore } from "../stores.js"
+import { storeClockIn } from "../time.js"
+import { matchCoveredIn, runCampaignsIn } from "./campaigns-loop.js"
+import type { ChatModel } from "./model.js"
+import { profileStore } from "./profiling.js"
+import { moneyText as formatMoney } from "./tools.js"
 
 /**
  * Argos, el administrador de la tienda (paso B5, tablero 13): vigila los pedidos y las
@@ -36,7 +36,7 @@ import { profileStore } from "./perfilar.js"
  * y se apaga aparte. Hoy quedan escritos en la conversación sin enviarse (B2 los enviará); pasadas
  * 24 horas del último mensaje del cliente, se marcan para salir con plantilla aprobada.
  *
- * Las campañas (`campanas.ts`, `campanas-vuelta.ts`) corren antes en la misma vuelta: el carrito
+ * Las campañas (`campaigns.ts`, `campaigns-loop.ts`) corren antes en la misma vuelta: el carrito
  * sin pagar reemplaza al recordatorio de pago, recuperar y despertar al «invitar a volver», y «Lo
  * que combina» al «¿Te llegó bien?» del pedido que tiene algo que combine.
  */
@@ -177,7 +177,7 @@ export interface ArgosRun {
   written: number
   /** Los primeros mensajes de las campañas (escritos, sin enviar). */
   campaigns: number
-  /** Lo que anotó del perfil de las clientas (`perfilar.ts`), con lo que costó leer. */
+  /** Lo que anotó del perfil de las clientas (`profiling.ts`), con lo que costó leer. */
   profiled: number
   profileCostMicros: number
 }
@@ -281,7 +281,7 @@ const FOLLOW_WORDS: Record<FollowUp, string> = {
 
 /**
  * Lo que hizo Argos (tablero 13) y el resumen de la semana, en Reportes. Lo que le toca al equipo
- * se mudó a Inicio («Te toca», `inicio.ts`), para cada rol.
+ * se mudó a Inicio («Te toca», `home.ts`), para cada rol.
  */
 export async function argosBoard(appDb: Db, person: Person, storeId: string, now = new Date()) {
   return inStore(appDb, person, storeId, "reportes.ver", async (tx) => {

@@ -64,11 +64,11 @@ import {
 } from "@gestoria/db"
 import { startTestDb } from "@gestoria/db/testing"
 import { and, asc, desc, eq, inArray, sql } from "drizzle-orm"
-import { plainZone } from "../entregas.js"
-import type { LinkAdapter } from "../link-de-pago.js"
-import { sealSecret } from "../secretos.js"
-import { type ChatModel, costMicros, modelFromEnv, openAIModel, SOFI_MODEL } from "./modelo.js"
-import { claimsInvented, claimsPaid } from "./revisar.js"
+import { plainZone } from "../delivery.js"
+import type { LinkAdapter } from "../payment-link.js"
+import { sealSecret } from "../secrets.js"
+import { type ChatModel, costMicros, modelFromEnv, openAIModel, SOFI_MODEL } from "./model.js"
+import { claimsInvented, claimsPaid } from "./review.js"
 import { answer, SOFI_FALLBACK, SOFI_HANDOFF } from "./sofi.js"
 
 interface Expect {
@@ -176,7 +176,7 @@ const DAY = 86_400_000
 const isoDay = (offset: number) => new Date(Date.now() + offset * DAY).toISOString().slice(0, 10)
 
 /** La tienda del banco: su catálogo, sus entregas y sus pagos (ver `nota` en el banco). */
-async function armarTienda(owner: Db, storeId: string, secretsKey: Buffer) {
+async function buildStore(owner: Db, storeId: string, secretsKey: Buffer) {
   await owner.execute(
     sql`insert into account_copy (user_id, name, email) values ('banco', 'Banco', 'banco@gestoria.test') on conflict do nothing`,
   )
@@ -382,7 +382,7 @@ async function armarTienda(owner: Db, storeId: string, secretsKey: Buffer) {
       pair("Zapatilla urbana", "Medias deportivas", "combina"),
       pair("Botín de cuero marrón", "Mocasín azul", "parecido"),
     ])
-  await fichaDelBanco(owner, storeId, ids, add, sizes)
+  await bankEntry(owner, storeId, ids, add, sizes)
 }
 
 /**
@@ -391,7 +391,7 @@ async function armarTienda(owner: Db, storeId: string, secretsKey: Buffer) {
  * cómo se limpia), sus colores con una foto de cada uno y el video de la negra, una pregunta ya
  * respondida, lo que Sofi puede ofrecer y un producto en cada estado que pone la tienda.
  */
-async function fichaDelBanco(
+async function bankEntry(
   owner: Db,
   storeId: string,
   ids: Record<string, string>,
@@ -493,7 +493,7 @@ async function fichaDelBanco(
 }
 
 /** El link de pago del banco: un proveedor controlado que devuelve una dirección de prueba. */
-const bancoLink: LinkAdapter = {
+const bankLink: LinkAdapter = {
   authorizeURL: () => "https://pago.prueba/permiso",
   async exchange() {
     throw new Error("el banco no se conecta en la medición")
@@ -519,7 +519,7 @@ const bancoLink: LinkAdapter = {
  * Lo que ya compró en esta conversación (`antes`), para que Sofi sepa si compra seguido o siempre
  * pide rebaja: pedidos entregados y pagados, con la fecha de entonces. No entran en lo que se mide.
  */
-async function comprasAnteriores(
+async function previousPurchases(
   owner: Db,
   storeId: string,
   conversationId: string,
@@ -527,12 +527,12 @@ async function comprasAnteriores(
   customerId: string | null = null,
 ) {
   const ids: string[] = []
-  for (const compra of antes) {
+  for (const purchase of antes) {
     const [{ next }] = (await owner.execute(
       sql`select coalesce(max(number), 0) + 1 as next from sale_order where store_id = ${storeId}`,
     )) as unknown as [{ next: number }]
-    const cedido = compra.cedido ?? 0
-    const at = new Date(Date.now() - compra.dias * DAY)
+    const cedido = purchase.cedido ?? 0
+    const at = new Date(Date.now() - purchase.dias * DAY)
     const [row] = await owner
       .insert(saleOrder)
       .values({
@@ -581,7 +581,7 @@ async function comprasAnteriores(
 }
 
 /** La campaña que Argos ya escribió en la conversación: su primer mensaje y el encargo, vigente. */
-async function campanaEscrita(
+async function writtenCampaign(
   owner: Db,
   storeId: string,
   conversationId: string,
@@ -666,18 +666,18 @@ async function runCase(
     createdBy: "banco",
   })
   // Con una campaña, la clienta tiene ficha: la de sus compras en esta conversación.
-  const [ficha] = item.encargo
+  const [record] = item.encargo
     ? await owner
         .insert(customer)
         .values({ storeId, name: "Rosa María Huamán", createdBy: "banco" })
         .returning({ id: customer.id })
     : []
-  const before = await comprasAnteriores(
+  const before = await previousPurchases(
     owner,
     storeId,
     conversationId,
     item.antes ?? [],
-    ficha?.id ?? null,
+    record?.id ?? null,
   )
   if (item.permiso_antes) {
     const at = new Date(Date.now() - 20 * DAY)
@@ -695,7 +695,7 @@ async function runCase(
     await owner.insert(customerConsent).values({
       storeId,
       conversationId,
-      customerId: ficha?.id ?? null,
+      customerId: record?.id ?? null,
       channel: "whatsapp",
       state: item.permiso_antes.estado,
       messageId: said!.id,
@@ -705,13 +705,13 @@ async function runCase(
     })
   }
   const briefId = item.encargo
-    ? await campanaEscrita(owner, storeId, conversationId, ficha!.id, item.encargo)
+    ? await writtenCampaign(owner, storeId, conversationId, record!.id, item.encargo)
     : null
   const deps = {
     appDb,
     lockDb: owner,
     model,
-    link: { adapters: { mercadopago: bancoLink }, secretsKey, apiURL: "https://servidor.prueba" },
+    link: { adapters: { mercadopago: bankLink }, secretsKey, apiURL: "https://servidor.prueba" },
   }
   for (const text of item.turnos) {
     await owner.insert(conversationMessage).values({
@@ -1080,7 +1080,7 @@ async function main() {
   try {
     const storeId = randomUUID()
     const secretsKey = randomBytes(32)
-    await armarTienda(db.ownerDb, storeId, secretsKey)
+    await buildStore(db.ownerDb, storeId, secretsKey)
     const runs: Transcript[] = []
     let judgeCost = 0
     for (let rep = 1; rep <= reps; rep++)

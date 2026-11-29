@@ -5,7 +5,7 @@
  *   pnpm --filter @gestoria/api eval:argos [-- --casos=id1,id2] [--repeticiones=N] [--salida=ruta.json]
  *   pnpm --filter @gestoria/api eval:argos -- --modelo=controlado   (sin red: prueba la medición)
  *
- * Corre lo mismo que la vuelta de Argos con cada conversación (`profileStore` de `perfilar.ts`): el
+ * Corre lo mismo que la vuelta de Argos con cada conversación (`profileStore` de `profiling.ts`): el
  * mensaje que lee el modelo (`readingMessages`), lo que devuelve (`parseClaims`), la comprobación
  * de cada cita (`checkClaims`) y un dato por clave (`pickFacts`), sobre el banco `eval/argos.json`,
  * escrito por el equipo (nunca datos reales). No usa la base: lo que se mide es lo que se anotaría.
@@ -26,7 +26,7 @@
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import type { MeasureCatalog } from "../perfil.js"
+import type { MeasureCatalog } from "../customer-profile.js"
 import {
   addUsage,
   type ChatModel,
@@ -35,8 +35,8 @@ import {
   NO_USAGE,
   scriptedModel,
   type Usage,
-} from "./modelo.js"
-import { checkClaims, parseClaims, pickFacts, type Reading, readingMessages } from "./perfilar.js"
+} from "./model.js"
+import { checkClaims, parseClaims, pickFacts, type Reading, readingMessages } from "./profiling.js"
 
 type Accepted = string | string[] | { patron: string }
 
@@ -128,8 +128,8 @@ function score(
     if (accepted !== undefined && accepts(accepted, fact.value)) aciertos.push(fact.key)
     else inventos.push(`${fact.key}=${fact.value}`)
   }
-  const faltan = Object.keys(expected).filter((key) => !aciertos.includes(key))
-  return { aciertos, faltan, inventos }
+  const missing = Object.keys(expected).filter((key) => !aciertos.includes(key))
+  return { aciertos, faltan: missing, inventos }
 }
 
 /** Corre un caso como la vuelta de Argos, sin la base. */

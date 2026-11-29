@@ -291,7 +291,7 @@ up_gestoria() {
   fi
   local E2E="$REPO/gestoria/e2e"
   [ -d "$E2E/node_modules" ] || falla "faltan las dependencias: pnpm install en la raíz"
-  grep -q "E2E_DEMO" "$E2E/servidor.ts" || falla "el arnés de esta copia no trae la demo de Calzados Rosa (E2E_DEMO)"
+  grep -q "E2E_DEMO" "$E2E/server.ts" || falla "el arnés de esta copia no trae la demo de Calzados Rosa (E2E_DEMO)"
   local dh=${DOCKER_HOST:-}
   if [ -z "$dh" ] && curl -fsS --max-time 3 http://127.0.0.1:23751/_ping >/dev/null 2>&1; then dh=tcp://127.0.0.1:23751; fi
   [ -n "$dh" ] || falla "los e2e de gestorIA necesitan DOCKER_HOST hacia Podman (docs/development.md, pruebas en Windows)"
@@ -305,7 +305,7 @@ up_gestoria() {
   local b=$LUGAR
   puertos "$b"
   # Una copia sin GESTORIA_E2E_PUERTO tiene el arnés fijo en 4710–4713: solo si están libres.
-  if ! grep -q "GESTORIA_E2E_PUERTO" "$E2E/entorno.ts"; then
+  if ! grep -q "GESTORIA_E2E_PUERTO" "$E2E/environment.ts"; then
     local p
     for p in 4710 4711 4712 4713; do
       [ -z "$(pids_en "$p")" ] || { rm -rf "$LUGARES/$b"; falla "el arnés de esta copia usa 4710–4713 fijos y otra sesión tiene el $p"; }
@@ -323,7 +323,7 @@ up_gestoria() {
     cd "$E2E" || exit 1
     E2E_DEMO=1 GESTORIA_E2E_PUERTO=$G DOCKER_HOST=$dh TESTCONTAINERS_DOCKER_SOCKET_OVERRIDE=/run/podman/podman.sock \
       TESTCONTAINERS_RYUK_DISABLED=true MSYS2_ENV_CONV_EXCL=TESTCONTAINERS_DOCKER_SOCKET_OVERRIDE \
-      exec node --import tsx servidor.ts
+      exec node --import tsx server.ts
   ) > "$R/arnes.log" 2>&1 &
   local arnes=$! t
   echo "$G" > "$R/arnes-puerto"
@@ -352,7 +352,7 @@ up_gestoria() {
 
   # Lucía atiende la tienda de ejemplo como Ventas, y los productos con sus ids (los genera la semilla).
   local tienda
-  tienda=$(grep -oE 'DEMO_STORE_ID = "[0-9a-f-]+"' "$REPO/gestoria/apps/api/src/semilla.ts" | grep -oE '[0-9a-f-]{36}')
+  tienda=$(grep -oE 'DEMO_STORE_ID = "[0-9a-f-]+"' "$REPO/gestoria/apps/api/src/seed.ts" | grep -oE '[0-9a-f-]{36}')
   $PR exec "$pg" psql -U postgres -d gestoria -qtAc \
     "insert into store_member (store_id, user_id, role, added_by) values ('$tienda', 'e2e-lucia', 'sales', 'e2e-rosa') on conflict do nothing" \
     >/dev/null 2>&1 || falla "no pude sumar a Lucía a la tienda de ejemplo"
@@ -363,12 +363,12 @@ up_gestoria() {
   echo "armando la web (dos veces: Rosa y Lucía)…"
   local w persona puertos_persona
   for persona in rosa:$GCROSA lucia:$GCLUCIA; do
-    (cd "$REPO/gestoria/apps/web" && VITE_API_URL="http://127.0.0.1:$GAPI" VITE_ACCOUNT_URL="http://127.0.0.1:${persona#*:}" \
+    (cd "$REPO/gestoria/apps/app" && VITE_API_URL="http://127.0.0.1:$GAPI" VITE_ACCOUNT_URL="http://127.0.0.1:${persona#*:}" \
       npx vite build --outDir "$(cygpath -m "$R/web-${persona%%:*}")" --emptyOutDir) > "$R/web-${persona%%:*}.log" 2>&1 \
       || falla "no se armó la web de ${persona%%:*} ($R/web-${persona%%:*}.log)"
   done
   for w in rosa:$GROSA lucia:$GLUCIA; do
-    (cd "$REPO/gestoria/apps/web" && exec npx vite preview --outDir "$(cygpath -m "$R/web-${w%%:*}")" --host 127.0.0.1 --port "${w#*:}" --strictPort) \
+    (cd "$REPO/gestoria/apps/app" && exec npx vite preview --outDir "$(cygpath -m "$R/web-${w%%:*}")" --host 127.0.0.1 --port "${w#*:}" --strictPort) \
       > "$R/preview-${w%%:*}.log" 2>&1 &
   done
   node "$TOOLS/personas.mjs" "$G" "$((G + 1))" "$((G + 2))" "$GAPI" "rosa:$GROSA:$GCROSA" "lucia:$GLUCIA:$GCLUCIA" > "$R/personas.log" 2>&1 &

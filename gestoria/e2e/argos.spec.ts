@@ -1,7 +1,7 @@
 import { mkdirSync } from "node:fs"
 import { resolve } from "node:path"
 import { expect, type Page, test } from "@playwright/test"
-import { ACCOUNT, STORE_ID, surface, WEB, type Who } from "./entorno"
+import { ACCOUNT, STORE_ID, surface, WEB, type Who } from "./environment"
 
 /**
  * La pantalla de Argos en un navegador (ADR 0240), contra su servidor y su base de verdad:
@@ -78,8 +78,8 @@ test("el Dueño ve las cuatro pestañas de Argos y pausa una campaña", async ({
   await shot(page, "argos-reglas")
 
   await page.setViewportSize(PHONE)
-  for (const vista of ["", "?view=planned", "?view=campaigns", "?view=rules"]) {
-    await page.goto(`${ARGOS}${vista}`)
+  for (const view of ["", "?view=planned", "?view=campaigns", "?view=rules"]) {
+    await page.goto(`${ARGOS}${view}`)
     await expect(page.getByRole("tablist", { name: "Qué ver de Argos" })).toBeVisible()
     await noSideScroll(page)
   }
