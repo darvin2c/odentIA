@@ -97,4 +97,4 @@ function WithInput() {
   )
 }
 
-export const ConCampo: Story = { render: () => <WithInput /> }
+export const WithField: Story = { name: "Con campo", render: () => <WithInput /> }
