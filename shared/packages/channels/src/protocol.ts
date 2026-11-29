@@ -413,6 +413,10 @@ export interface ChannelAdapter {
     msg: OutboundMessage,
     deps: ChannelAdapterDeps,
   ): Promise<{ externalId: string }>
+  /** Envía bytes privados desde el servidor cuando el proveedor acepta subir archivos. */
+  sendFile?(
+    config: Record<string, unknown>, to: string, file: File, deps: ChannelAdapterDeps,
+  ): Promise<{externalId:string}>
   fetchMedia?(
     config: Record<string, unknown>,
     mediaExternalId: string,

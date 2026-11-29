@@ -21,6 +21,7 @@
 // Sin credenciales reales no hay llamada externa: validateConnection y
 // sendMessage exigen token/ids y fallan con error explícito.
 import { createHmac, timingSafeEqual } from "node:crypto"
+import {sendPrivateMetaFile} from "./meta-private-files.js"
 import type {
   ChannelAdapter,
   ChannelAdapterDeps,
@@ -436,6 +437,10 @@ async function downloadMedia(
 }
 
 export const messengerAdapter: ChannelAdapter = {
+  async sendFile(config,to,file,deps) {
+    const cfg=messengerConfig(config)
+    return sendPrivateMetaFile({channel:"messenger",host:"graph.facebook.com",account:cfg.pageId,token:cfg.pageAccessToken,recipient:stripPrefix(to,"msgr")},file,deps)
+  },
   provider: "messenger",
   capabilities: { templates: false, media: true, interactive: false, readReceipts: true, edit: false },
 
@@ -500,6 +505,10 @@ export const messengerAdapter: ChannelAdapter = {
 
 
 export const instagramAdapter: ChannelAdapter = {
+  async sendFile(config,to,file,deps) {
+    const cfg=instagramConfig(config)
+    return sendPrivateMetaFile({channel:"instagram",host:cfg.via==="facebook"?"graph.facebook.com":"graph.instagram.com",account:cfg.via==="facebook"?cfg.pageId!:cfg.instagramId,token:cfg.accessToken,recipient:stripPrefix(to,"ig")},file,deps)
+  },
   provider: "instagram",
   capabilities: { templates: false, media: true, interactive: false, readReceipts: true, edit: false },
 
