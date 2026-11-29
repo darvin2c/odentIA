@@ -102,22 +102,23 @@ export function overdueDebtSql(orgId: string, moments: Date[], days: number, bra
       select o.idx, p.patient_id, p.currency, p.id, p.amount_cents
       from owed o join m on m.idx = o.idx
       join patient_payment p on p.organization_id = ${orgId} and p.patient_id = o.patient_id and p.currency = o.currency and ${liveAt("p", "paid_at")}
-    ), payment_used as materialized (
-      select op.idx, op.id, sum(a.amount_cents) as amount
-      from owed_payment op join m on m.idx = op.idx
-      join patient_payment_application a on a.organization_id = ${orgId} and a.payment_id = op.id and ${liveAt("a", "created_at")}
-      group by op.idx, op.id
-    ), payment_refunded as materialized (
-      select op.idx, op.id, sum(r.amount_cents) as amount
-      from owed_payment op join m on m.idx = op.idx
-      join patient_payment_refund r on r.organization_id = ${orgId} and r.payment_id = op.id and r.refunded_at < m.at_moment
-      group by op.idx, op.id
     ), credit as materialized (
-      select op.idx, op.patient_id, op.currency, sum(op.amount_cents - coalesce(u.amount, 0) - coalesce(rf.amount, 0)) as credit
-      from owed_payment op
-      left join payment_used u on u.idx = op.idx and u.id = op.id
-      left join payment_refunded rf on rf.idx = op.idx and rf.id = op.id
-      group by op.idx, op.patient_id, op.currency
+      -- Lo que tenían a favor: sus pagos, menos lo ya usado y lo devuelto. Se suma,
+      -- no se cruza: unir los pagos con lo usado de cada uno compara a cada pago
+      -- con todos (41 segundos en el Resumen con dos años de cobros).
+      select x.idx, x.patient_id, x.currency, sum(x.cents) as credit
+      from (
+        select idx, patient_id, currency, amount_cents::bigint as cents from owed_payment
+        union all
+        select op.idx, op.patient_id, op.currency, -a.amount_cents::bigint
+        from owed_payment op join m on m.idx = op.idx
+        join patient_payment_application a on a.organization_id = ${orgId} and a.payment_id = op.id and ${liveAt("a", "created_at")}
+        union all
+        select op.idx, op.patient_id, op.currency, -r.amount_cents::bigint
+        from owed_payment op join m on m.idx = op.idx
+        join patient_payment_refund r on r.organization_id = ${orgId} and r.payment_id = op.id and r.refunded_at < m.at_moment
+      ) x
+      group by x.idx, x.patient_id, x.currency
     ), overdue as materialized (
       -- Deuda y saldo a favor se juntan sumando, no cruzando: la base estima mal
       -- cuántas filas son y un cruce compararía a cada deudor con todos.
