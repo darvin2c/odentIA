@@ -105,7 +105,8 @@ jobs:
       - name: Levantar el servidor y la base de ensayo del recorrido
         working-directory: gestoria/e2e
         run: |
-          E2E_ANDROID_TRACE=1 E2E_S3_ENDPOINT_FILE="$RUNNER_TEMP/s3-endpoint" node --import tsx server.ts > "$RUNNER_TEMP/reparto-server.log" 2>&1 &
+          mkdir -p "$RUNNER_TEMP/updates"
+          E2E_ANDROID_TRACE=1 E2E_UPDATES_DIR="$RUNNER_TEMP/updates" node --import tsx server.ts > "$RUNNER_TEMP/reparto-server.log" 2>&1 &
           for attempt in {1..150}; do
             if curl -fsS http://127.0.0.1:4710/health >/dev/null 2>&1; then exit 0; fi
             sleep 2
@@ -117,7 +118,7 @@ jobs:
       - name: Recorrer la entrega y las actualizaciones por aire en Android
         uses: reactivecircus/android-emulator-runner@v2
         env:
-          E2E_S3_ENDPOINT_FILE: ${{ runner.temp }}/s3-endpoint
+          E2E_UPDATES_DIR: ${{ runner.temp }}/updates
           UPDATES_TEST_KEY: ${{ runner.temp }}/updates-test-key.pem
         with:
           api-level: 35
@@ -212,8 +213,9 @@ jobs:
           retention-days: 3
           if-no-files-found: error
 
-  # Las actualizaciones por aire (README): el JavaScript de main, firmado con la llave del dueño,
-  # solo para la base nativa del APK que hoy se descarga. Antes pasa el recorrido del emulador.
+  # Las actualizaciones por aire (README; ADR 0250): el JavaScript de main, firmado con la llave
+  # del dueño, solo para la base nativa del APK que hoy se descarga, en la publicación
+  # `reparto-updates` de este repositorio. Antes pasa el recorrido del emulador.
   update:
     if: github.event_name == 'workflow_dispatch' && inputs.publish_update && github.ref == 'refs/heads/main'
     needs: apk
@@ -221,7 +223,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     permissions:
-      contents: read
+      contents: write
     defaults:
       run:
         working-directory: gestoria/apps/reparto-android
@@ -255,29 +257,36 @@ jobs:
           pnpm exec expo config --type public --json > "$out/expoConfig.json"
           runtime=$(node node_modules/expo-updates/bin/cli.js runtimeversion:resolve --platform android | node -p "JSON.parse(require('fs').readFileSync(0, 'utf8')).runtimeVersion")
           echo "runtime=$runtime" >> "$GITHUB_OUTPUT"
-      - name: Bajar el APK que hoy se ofrece y comparar su base nativa
+      - name: Comparar con la base del APK que hoy se descarga
         env:
-          GESTORIA_S3_ENDPOINT: ${{ secrets.GESTORIA_S3_ENDPOINT }}
-          GESTORIA_S3_ACCESS_KEY: ${{ secrets.GESTORIA_S3_ACCESS_KEY }}
-          GESTORIA_S3_SECRET_KEY: ${{ secrets.GESTORIA_S3_SECRET_KEY }}
-          GESTORIA_S3_BUCKET: ${{ vars.GESTORIA_S3_BUCKET }}
           RUNTIME: ${{ steps.export.outputs.runtime }}
         run: |
           set -euo pipefail
-          (cd ../api && pnpm exec tsx src/android-updates-publish.ts latest-apk "$RUNNER_TEMP/current.apk")
+          # Lo mismo que baja un repartidor en gestoria24.com/android: público, sin llave.
+          url=$(curl -fsS https://servidor.gestoria24.com/api/courier/app-version | node -p "JSON.parse(require('fs').readFileSync(0, 'utf8')).url || ''")
+          if [[ -z "$url" ]]; then echo "::error::Todavía no hay un APK publicado."; exit 1; fi
+          curl -fsSL "$url" -o "$RUNNER_TEMP/current.apk"
           published=$(unzip -p "$RUNNER_TEMP/current.apk" assets/fingerprint 2>/dev/null || true)
           if [[ "$published" != "$RUNTIME" ]]; then
             echo "::error::La base nativa cambió (APK publicado: ${published:-sin actualizaciones por aire}; main: $RUNTIME). Publica un APK nuevo con «Preparar el APK firmado»."
             exit 1
           fi
-      - name: Firmar con la llave del dueño y subir al bucket
+      - name: Firmar con la llave del dueño
         env:
           REPARTO_UPDATES_PRIVATE_KEY: ${{ secrets.REPARTO_UPDATES_PRIVATE_KEY }}
-          GESTORIA_S3_ENDPOINT: ${{ secrets.GESTORIA_S3_ENDPOINT }}
-          GESTORIA_S3_ACCESS_KEY: ${{ secrets.GESTORIA_S3_ACCESS_KEY }}
-          GESTORIA_S3_SECRET_KEY: ${{ secrets.GESTORIA_S3_SECRET_KEY }}
-          GESTORIA_S3_BUCKET: ${{ vars.GESTORIA_S3_BUCKET }}
           RUNTIME: ${{ steps.export.outputs.runtime }}
         working-directory: gestoria/apps/api
         run: |
-          pnpm exec tsx src/android-updates-publish.ts publish "$RUNNER_TEMP/update" "$RUNTIME" ../reparto-android/updates-certificate.pem | tee -a "$GITHUB_STEP_SUMMARY"
+          pnpm exec tsx src/android-updates-publish.ts "$RUNNER_TEMP/update" "$RUNTIME" ../reparto-android/updates-certificate.pem "$RUNNER_TEMP/release" "https://github.com/$GITHUB_REPOSITORY/releases/download/reparto-updates" | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Subir a la publicación del repositorio
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tag=reparto-updates
+          if ! gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release create "$tag" --repo "$GITHUB_REPOSITORY" --target main --prerelease --latest=false               --title "Reparto: actualizaciones por aire"               --notes "Archivos firmados que baja gestorIA Reparto. Los sube el flujo «APK de prueba de Reparto»; no se tocan a mano."
+          fi
+          # Primero los archivos y al final el puntero: nadie ve un manifiesto sin sus archivos.
+          gh release upload "$tag" --repo "$GITHUB_REPOSITORY" --clobber "$RUNNER_TEMP"/release/files/*
+          gh release upload "$tag" --repo "$GITHUB_REPOSITORY" --clobber "$RUNNER_TEMP"/release/runtime-*.json

@@ -1,3 +1,4 @@
+import { RELEASE_FILES, urlSource } from "./android-updates.js"
 import { cleanTrips } from "./courier-location.js"
 import { createAppDb, createOwnerDb, withSessionLock } from "@gestoria/db"
 import { serve } from "@hono/node-server"
@@ -124,6 +125,8 @@ setInterval(() => {
 const fcm = firebaseSender(env.GESTORIA_FCM_SERVICE_ACCOUNT)
 const app = createApp({
   firebaseEnabled: Boolean(fcm),
+  // La publicación pública del repositorio (ADR 0250): no lleva llave ni variable.
+  updates: urlSource(RELEASE_FILES),
   appDb,
   ownerDb,
   lockDb,

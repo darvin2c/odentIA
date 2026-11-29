@@ -24,7 +24,7 @@ Estos pasos los hace el dueño con **soporte@gestoria24.com**.
 
 Lo que es solo JavaScript (pantallas, textos, lógica) llega solo: la app lo baja al abrirse y lo usa la próxima vez que se abre, nunca a media entrega. El repartidor no toca nada. Lo nativo (permisos, módulos, plugins) sigue con un APK nuevo y «Actualizar».
 
-Cómo funciona: la API de gestorIA sirve la última actualización de cada base nativa desde `releases/android/updates/` del bucket privado. La base se identifica por la huella de lo nativo (`runtimeVersion`, sin el número de versión), y un celular solo recibe JavaScript publicado para su misma huella. Cada actualización va firmada: el APK trae `updates-certificate.pem` y rechaza lo que no esté firmado con su llave. Si una actualización no arranca, la app vuelve sola a la anterior.
+Cómo funciona: cada actualización va firmada con tu llave y se guarda en la publicación **reparto-updates** del repositorio en GitHub. Cuando el repartidor abre la app, la API le dice si hay algo nuevo y el celular lo baja de GitHub. El APK trae `updates-certificate.pem` y rechaza lo que no esté firmado con tu llave. Solo recibe JavaScript hecho para su misma base nativa (la huella de lo nativo, `runtimeVersion`, sin el número de versión). Si una actualización no arranca, la app vuelve sola a la anterior. Si GitHub no responde, abre con lo que tiene.
 
 ### Preparar una vez
 
@@ -32,13 +32,14 @@ Cómo funciona: la API de gestorIA sirve la última actualización de cada base 
    ```sh
    openssl req -x509 -newkey rsa:2048 -nodes -sha256 -days 10950 -keyout updates-private-key.pem -out updates-certificate.pem -subj "/CN=gestorIA Reparto actualizaciones/O=SALLCA GROUP E.I.R.L." -addext "keyUsage=critical,digitalSignature" -addext "extendedKeyUsage=critical,codeSigning" -addext "basicConstraints=critical,CA:FALSE"
    ```
-2. En el entorno `android-distribution` guarda como secretos `GESTORIA_S3_ENDPOINT`, `GESTORIA_S3_ACCESS_KEY` y `GESTORIA_S3_SECRET_KEY`: un token de R2 propio para esto, con lectura y escritura solo en el bucket `gestoria`. Si el bucket tiene otro nombre, ponlo en la variable `GESTORIA_S3_BUCKET`.
-3. Los APK desde la versión 2 traen las actualizaciones por aire. La versión 1 no: se pasa a la 2 una vez con «Actualizar».
+2. Los APK desde la versión 2 traen las actualizaciones por aire. La versión 1 no: se pasa a la 2 una vez con «Actualizar».
+
+No hay que guardar nada más: GitHub sube a su propio repositorio.
 
 ### Publicar una actualización
 
 1. Une el cambio a `main` y espera su despliegue.
-2. En Actions abre **APK de prueba de Reparto**, elige `main` y marca **Publicar por aire el JavaScript de main**. Corre el recorrido del emulador y, al aprobar el entorno, exporta, firma y sube.
+2. En Actions abre **APK de prueba de Reparto**, elige `main` y marca **Publicar por aire el JavaScript de main**. Corre el recorrido del emulador y, al aprobar el entorno, exporta, firma y sube a **reparto-updates**. Esa publicación no se toca a mano.
 3. Si la huella nativa de `main` no es la del APK que hoy se ofrece en `/android`, se detiene sin subir nada y dice que hace falta un APK nuevo. Publica primero ese APK (pasos de arriba) y después la actualización.
 4. «Mi perfil» y la pantalla de entrada dicen al pie «Versión 2 · actualizada el 29 nov. · a1b2c3»: así se sabe qué corre cada celular.
 

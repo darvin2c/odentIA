@@ -1,4 +1,4 @@
-"""Ensayo de las actualizaciones por aire en el emulador, con el script de publicar de producción.
+"""Ensayo de las actualizaciones por aire en el emulador, con el script de firmar de producción.
 
 1. La base nativa que calcula la publicación es la misma que trae el APK.
 2. Una actualización firmada se baja sola y corre al volver a abrir la app.
@@ -65,14 +65,11 @@ def export(name, *, bytecode=True):
 
 
 def publish(dist, runtime):
-    endpoint = Path(os.environ["E2E_S3_ENDPOINT_FILE"]).read_text().strip()
-    output = run("pnpm", "exec", "tsx", "src/android-updates-publish.ts", "publish", str(dist), runtime,
-                 str(APP / os.environ["UPDATES_TEST_CERTIFICATE"]), cwd=API, env={
-                     "GESTORIA_S3_ENDPOINT": endpoint, "GESTORIA_S3_REGION": "us-east-1",
-                     "GESTORIA_S3_ACCESS_KEY": "gestoria", "GESTORIA_S3_SECRET_KEY": "gestoria-e2e",
-                     "GESTORIA_S3_BUCKET": "gestoria-e2e",
+    """Arma y firma con el script de producción, en la carpeta que lee la API de ensayo."""
+    output = run("pnpm", "exec", "tsx", "src/android-updates-publish.ts", str(dist), runtime,
+                 str(APP / os.environ["UPDATES_TEST_CERTIFICATE"]), os.environ["E2E_UPDATES_DIR"],
+                 "http://127.0.0.1:4712", cwd=API, env={
                      "REPARTO_UPDATES_PRIVATE_KEY": Path(os.environ["UPDATES_TEST_KEY"]).read_text(),
-                     "REPARTO_UPDATES_ORIGIN": "http://127.0.0.1:4710",
                  })
     return re.search(r"Actualización ([0-9a-f-]{36})", output).group(1)
 
@@ -95,6 +92,7 @@ def main(apk):
     resolved = json.loads(run("node", "node_modules/expo-updates/bin/cli.js", "runtimeversion:resolve",
                               "--platform", "android", cwd=APP))["runtimeVersion"]
     assert resolved == embedded, f"La base del APK ({embedded}) y la de publicar ({resolved}) no coinciden"
+    adb("reverse", "tcp:4712", "tcp:4712")
     reopen()
     first = version_shown()
     assert first.startswith("Versión ") and "actualizada" not in first, first
