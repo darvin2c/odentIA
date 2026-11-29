@@ -3858,6 +3858,7 @@ export const storeSetup = pgTable(
  * - `sofi_pedido`: un pedido que armó Sofi.
  * - `dinero`: lo de dinero de toda la tienda (un pago por link que entró).
  * - `preguntas`: lo que Sofi no supo de un producto y una clienta espera (va a «Te toca»).
+ * - `equipo`: un repartidor de fuera aceptó la invitación («Kevin se unió»).
  */
 export const PUSH_KINDS = [
   "pagos",
@@ -3866,6 +3867,7 @@ export const PUSH_KINDS = [
   "sofi_pedido",
   "dinero",
   "preguntas",
+  "equipo",
 ] as const
 export type PushKind = (typeof PUSH_KINDS)[number]
 
@@ -3884,12 +3886,18 @@ export const pushDevice = pgTable(
     /** Las claves del navegador para cifrar cada aviso (RFC 8291), en base64url. */
     p256dh: text("p256dh").notNull(),
     auth: text("auth").notNull(),
+    /**
+     * La app donde se activó: la de la tienda o gestorIA Reparto (otro origen, otro service worker).
+     * Cada aviso sale solo a las de su app: lo del repartidor no abre rutas de la tienda.
+     */
+    app: text("app").notNull().default("tienda").$type<"tienda" | "reparto">(),
     /** Cuándo salió «Listo» a este celular, para que se vea que funciona. Lo anota el sistema. */
     welcomedAt: timestamp("welcomed_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (table) => [
     unique("push_device_endpoint_key").on(table.endpoint),
+    check("push_device_app_check", sql`${table.app} in ('tienda', 'reparto')`),
     check(
       "push_device_keys_check",
       sql`char_length(${table.endpoint}) between 10 and 1000 and char_length(${table.p256dh}) between 1 and 200 and char_length(${table.auth}) between 1 and 100`,
@@ -3900,6 +3908,51 @@ export const pushDevice = pgTable(
       foreignColumns: [accountCopy.userId],
     }).onDelete("cascade"),
     index("push_device_user_idx").on(table.userId, table.createdAt),
+  ],
+)
+
+/**
+ * Lo que toca avisar y todavía no se avisa (ADR 0247, segunda parte), anotado por la base cuando
+ * pasa: a un repartidor le asignan, le cambian o le quitan una entrega (`asignada`, `cambiada`,
+ * `quitada`), o un repartidor de fuera acepta su invitación (`unio`, para el equipo). Lo escriben
+ * los disparadores y lo lee y cierra el sistema (el dueño de la base): la aplicación no la toca.
+ * El sistema la toma una vez (`claimed_at`, antes de enviar) y anota cómo salió (`outcome`): un
+ * envío que falla o queda en duda no se repite.
+ */
+export const pushNotice = pgTable(
+  "push_notice",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    storeId: uuid("store_id").notNull(),
+    kind: text("kind").notNull().$type<"asignada" | "cambiada" | "quitada" | "unio">(),
+    /** El repartidor a quien toca (`store_courier.id`). */
+    courierId: uuid("courier_id").notNull(),
+    orderId: uuid("order_id"),
+    /** El día de la entrega, en la hora de la tienda. */
+    day: date("day"),
+    /** Una clave única por lo que se avisa una sola vez (`unio:<repartidor>`). */
+    key: text("key"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    claimedAt: timestamp("claimed_at", { withTimezone: true }),
+    /** `enviado`, `duda` (el servicio falló), `sin_celular` (nadie con la app activada) u `omitido`. */
+    outcome: text("outcome").$type<"enviado" | "duda" | "sin_celular" | "omitido">(),
+  },
+  (table) => [
+    check(
+      "push_notice_kind_check",
+      sql`${table.kind} in ('asignada', 'cambiada', 'quitada', 'unio')`,
+    ),
+    check(
+      "push_notice_outcome_check",
+      sql`${table.outcome} is null or ${table.outcome} in ('enviado', 'duda', 'sin_celular', 'omitido')`,
+    ),
+    uniqueIndex("push_notice_key_uidx").on(table.key).where(sql`${table.key} is not null`),
+    index("push_notice_pending_idx").on(table.createdAt).where(sql`${table.claimedAt} is null`),
+    foreignKey({
+      name: "push_notice_courier_fkey",
+      columns: [table.storeId, table.courierId],
+      foreignColumns: [storeCourier.storeId, storeCourier.id],
+    }).onDelete("cascade"),
   ],
 )
 

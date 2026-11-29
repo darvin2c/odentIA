@@ -624,6 +624,20 @@
       "when": 1795919017745,
       "tag": "0104_reglas_mi_plata_hoy",
       "breakpoints": true
+    },
+    {
+      "idx": 105,
+      "version": "7",
+      "when": 1795922617745,
+      "tag": "0105_avisos_al_repartidor",
+      "breakpoints": true
+    },
+    {
+      "idx": 106,
+      "version": "7",
+      "when": 1795926217745,
+      "tag": "0106_reglas_avisos_al_repartidor",
+      "breakpoints": true
     }
   ]
 }

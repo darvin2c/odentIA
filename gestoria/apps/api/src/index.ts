@@ -6,8 +6,9 @@ import { createApp } from "./app.js"
 import { createS3Storage } from "./archivos.js"
 import { runOrderRound } from "./automatico.js"
 import { runPushRound, webPushSender } from "./avisos.js"
-import { discardStaleLoads } from "./cargas.js"
+import { runCourierPushRound } from "./avisos-reparto.js"
 import { checkReceipts, receiptReaderOf } from "./captura.js"
+import { discardStaleLoads } from "./cargas.js"
 import { runNightlyProfiles } from "./clientas-grupos.js"
 import { reviewAccountCopies } from "./cuenta.js"
 import { readEnv } from "./env.js"
@@ -287,7 +288,20 @@ if (env.GESTORIA_VAPID_PUBLIC_KEY && env.GESTORIA_VAPID_PRIVATE_KEY && env.GESTO
       console.error("gestoria-api: los avisos al celular fallaron", error)
     }
   }
+  // Los de gestorIA Reparto (a quien le asignan una entrega y «Kevin se unió»), en su propia vuelta.
+  const courierPushRound = async () => {
+    try {
+      const run = await withSessionLock(ownerDb, "gestoria_avisos_reparto", () =>
+        runCourierPushRound(ownerDb, sender),
+      )
+      if (run?.uncertain)
+        console.warn(`gestoria-api: ${run.uncertain} aviso(s) de Reparto quedaron en duda`)
+    } catch (error) {
+      console.error("gestoria-api: los avisos de Reparto fallaron", error)
+    }
+  }
   setInterval(() => void pushRound(), 20_000).unref()
+  setInterval(() => void courierPushRound(), 20_000).unref()
 } else console.warn("gestoria-api: sin las claves VAPID, los avisos al celular no se envían.")
 
 // «Cargar muchos»: cada hora, en un solo servidor a la vez, las cargas abiertas que nadie tocó en

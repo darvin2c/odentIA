@@ -953,6 +953,26 @@ export function createApp(deps: AppDeps) {
       "cache-control": "private, no-cache",
     })
   })
+  // Los avisos de gestorIA Reparto: el mismo servicio y las mismas claves de la tienda, con su celular
+  // (`push_device.app = 'reparto'`) y solo de su persona. Qué le llega sale de lo que le asignan.
+  app.get("/api/courier/push/key", (c) => c.json({ publicKey: deps.vapidPublicKey || null }))
+  app.post("/api/courier/push/device", async (c) => {
+    if (!deps.vapidPublicKey)
+      return c.json(
+        errorBody(c, "UNAVAILABLE", "Los avisos al celular todavía no están disponibles"),
+        503,
+      )
+    const input = await bodyOf(c, subscribeInput)
+    return c.json(await saveDevice(deps.appDb, deps.ownerDb, c.get("person"), input, "reparto"))
+  })
+  app.post("/api/courier/push/device/status", async (c) => {
+    const input = await bodyOf(c, deviceInput)
+    return c.json(await deviceState(deps.appDb, c.get("person"), input))
+  })
+  app.delete("/api/courier/push/device", async (c) => {
+    const input = await bodyOf(c, deviceInput)
+    return c.json(await removeDevice(deps.appDb, c.get("person"), input))
+  })
   app.post("/api/courier/invitations/:code/accept", async (c) =>
     c.json(await acceptCourierInvitation(deps.appDb, c.get("person"), c.req.param("code"))),
   )

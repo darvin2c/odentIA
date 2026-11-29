@@ -28,7 +28,7 @@ const step = (over: Partial<OrderStep>): OrderStep => ({
 })
 
 describe("a cada rol lo suyo", () => {
-  it("Ventas recibe lo que resuelve; el Dueño y el Administrador, además lo de dinero", () => {
+  it("Ventas recibe lo que resuelve; el Dueño y el Administrador, además lo de dinero y los repartidores que se unen", () => {
     expect(kindsFor("sales")).toEqual([
       "pagos",
       "chats",
@@ -43,6 +43,8 @@ describe("a cada rol lo suyo", () => {
       "sofi_pedido",
       "dinero",
       "preguntas",
+      // «Kevin se unió»: solo quien gestiona el equipo.
+      "equipo",
     ])
     expect(kindsFor("owner")).toEqual(kindsFor("admin"))
     // Soporte de gestorIA no es del equipo: no recibe nada.

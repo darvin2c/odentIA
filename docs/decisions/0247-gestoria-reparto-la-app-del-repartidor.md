@@ -85,11 +85,39 @@ Lo que marca tiene que ser la misma operación que Despachos: la app no repite r
 - Hecho en la tercera parte: cobrar en la puerta con vuelto (cuánto cobrar con `doorCentsOf`, el
   vuelto con `changeOf` y el sencillo al salir), «Mi plata hoy» (solo lectura del efectivo y de los
   «Recibí» de Caja, `0104`) y el aviso «Ya recogimos» de «Recoger» con el menor permiso (`0103`).
-- Pendientes de la segunda parte: los avisos al celular del repartidor y de la tienda
-  («Kevin se unió», «Hoja Viva te asignó 3 entregas»). Mudar al bucket las fotos de los pagos es un
-  cambio aparte, para toda la app.
+- Hecho en la cuarta parte: los avisos al celular. Reusan lo de la tienda (ADR 0229): el servicio de
+  push, las claves VAPID (`GESTORIA_VAPID_*`, las mismas) y `createDevicePush` en la app. El
+  celular queda marcado con la app donde se activó (`push_device.app`: `tienda` o `reparto`), y cada
+  vuelta avisa solo a las de su app. Qué avisar lo anota la base (`push_notice`, disparadores de
+  `0105`, en la misma transacción que el cambio, venga de la asignación automática, de Despachos,
+  de «No viene hoy» o de «Sacar»); la tabla es cerrada: `gestoria_app` no la lee ni la escribe
+  (`0106`). `avisos-reparto.ts` la toma una vez por vuelta (`claimed_at`, antes de enviar, con
+  `for update skip locked`), junta lo asignado en el mismo día en un solo aviso («<tienda> te asignó
+  N entregas para <día>»), avisa cuando le cambian el día o la franja de una o se la quitan, y
+  anota cómo salió (`outcome`: `enviado`, `duda`, `sin_celular`, `omitido`). Lo asignado y quitado
+  antes de avisar no avisa nada; un envío que falla queda en `duda`, no se reintenta y no toca la
+  asignación. Espera 20 segundos desde el cambio para juntar lo que la tienda asigna de a uno. «Kevin
+  se unió» va a quien gestiona el equipo por su celular de la tienda, con el tipo `equipo` de
+  «Avisos al celular» (se puede apagar). El repartidor los prende y apaga con un interruptor en su
+  perfil; sin claves VAPID no se ofrece y no falla. El aviso no lleva la dirección ni el nombre de
+  la clienta. Las rutas son `/api/courier/push/{key,device,device/status}`. Copiado dentro de
+  gestorIA (no se importa de las clínicas): la lista de servicios de push ya estaba en `avisos.ts`.
+- Pendiente: mudar al bucket las fotos de los pagos es un cambio aparte, para toda la app.
 - «Continuar con Google» sale solo con la cuenta configurada para el dominio de gestorIA
   (`VITE_GOOGLE_LOGIN`).
+
+## Al desplegar
+
+- Las claves VAPID de gestorIA (`GESTORIA_VAPID_PUBLIC_KEY`, `GESTORIA_VAPID_PRIVATE_KEY`,
+  `GESTORIA_VAPID_SUBJECT`) ya son las de la tienda; no hay variables nuevas. Con las tres puestas
+  en la API de producción, los avisos de Reparto se ofrecen solos; sin ellas, la app no los ofrece.
+  No se cambian una vez en uso (los celulares activados con otras claves dejan de recibir).
+- Las migraciones `0105_avisos_al_repartidor` y `0106_reglas_avisos_al_repartidor` corren con el
+  despliegue de la API. Los celulares de la tienda ya activados quedan como `tienda`.
+- Hay que publicar también el Worker `gestoria-reparto` (su `public/sw.js` ya trae el aviso) y que el
+  repartidor active el interruptor una vez en su celular: el navegador pide el permiso la primera vez.
+- Real sin probar: el envío a un celular de verdad (Android e iPhone) no se probó; las pruebas usan
+  un emisor de prueba.
 
 ## Referencias
 

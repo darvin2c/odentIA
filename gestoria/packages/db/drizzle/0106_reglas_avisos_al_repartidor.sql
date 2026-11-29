@@ -1,0 +1,10 @@
+-- Las reglas de los avisos al repartidor y a la tienda por su unión (ADR 0247, segunda parte).
+--
+-- `push_notice` nace cerrada: la aplicación (`gestoria_app`) no la lee ni la escribe, ni en el modo
+-- tienda ni en el del repartidor. La escriben los disparadores de `0105` (del sistema) y la lee y
+-- cierra el sistema con el dueño de la base. Sin permiso de nada, ningún repartidor ni persona del
+-- equipo puede leer los avisos de otro.
+REVOKE ALL ON TABLE push_notice FROM PUBLIC;--> statement-breakpoint
+REVOKE ALL ON TABLE push_notice FROM gestoria_app;--> statement-breakpoint
+REVOKE ALL ON FUNCTION push_notice_order() FROM PUBLIC;--> statement-breakpoint
+REVOKE ALL ON FUNCTION push_notice_joined() FROM PUBLIC;

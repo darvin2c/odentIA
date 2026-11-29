@@ -19,6 +19,7 @@ import { Link, useNavigate, useSearch } from "@tanstack/react-router"
 import { ArrowLeft, Camera, Download, LogOut, Share } from "lucide-react"
 import { useRef, useState, useSyncExternalStore } from "react"
 import { z } from "zod"
+import { AvisosCard } from "./avisos"
 import {
   type CourierMe,
   type CourierStore,
@@ -29,6 +30,7 @@ import {
   saveProfile,
   saveProfilePhoto,
 } from "./lib/api"
+import { device } from "./lib/avisos"
 import { shrinkPhoto } from "./lib/fotos"
 import { money } from "./lib/hoy"
 
@@ -73,6 +75,7 @@ export function ProfilePage() {
       <div className="flex flex-col gap-4 p-4">
         <ProfileForm me={me.data} first={first} />
         <InstallCard />
+        <AvisosCard />
         <MyStores stores={me.data.stores} />
         {first ? null : <SignOut />}
       </div>
@@ -329,6 +332,8 @@ function SignOut() {
       variant="ghost"
       className="h-11 self-start"
       onClick={async () => {
+        // Este celular deja de recibir los avisos de quien sale.
+        await device.forgetOnSignOut().catch(() => undefined)
         await authClient.signOut().catch(() => undefined)
         forgetToken()
         queryClient.clear()

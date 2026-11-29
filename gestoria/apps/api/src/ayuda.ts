@@ -1437,7 +1437,7 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
         q: "¿Cómo me entero de un pago o de una entrega aunque gestorIA esté cerrada?",
         a: [
           "Instala gestorIA en tu celular y activa los avisos: en Inicio, la tarjeta «Recibe los avisos en este celular» te guía, o en Configuración, en Avisos al celular, «Activar en este celular». No cuesta nada. En iPhone, primero agrégala a la pantalla de inicio desde Safari y ábrela desde ese ícono.",
-          "Te llega lo que tu rol puede resolver: los pagos por confirmar, los chats que esperan a una persona, lo que Sofi no supo de un producto, lo que no se entregó y, si lo eliges, los pedidos que armó Sofi; a quien ve Reportes, también lo de dinero. Cada aviso abre lo que toca resolver, y el siguiente del mismo tipo reemplaza al anterior.",
+          "Te llega lo que tu rol puede resolver: los pagos por confirmar, los chats que esperan a una persona, lo que Sofi no supo de un producto, lo que no se entregó, cuando un repartidor acepta tu invitación (si gestionas el equipo) y, si lo eliges, los pedidos que armó Sofi; a quien ve Reportes, también lo de dinero. Cada aviso abre lo que toca resolver, y el siguiente del mismo tipo reemplaza al anterior.",
           "En Avisos al celular eliges qué te llega, y vale en todos tus celulares. «Apagar en este celular» los apaga solo en ese celular; al cerrar sesión también se apagan en él.",
         ],
         needs: "avisos.recibir",
@@ -1473,6 +1473,16 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
           "En Configuración, en Equipo y repartidores: al sumarlo con «Agregar repartidor», o después con «Invitar a gestorIA Reparto» en su fila. Se arma su link, que sirve una vez, es de tu tienda y vence en 7 días, y «Enviar por WhatsApp» abre el WhatsApp de tu celular con el mensaje. Lo envías tú: gestorIA no sabe si le llegó. Hacer otro link anula el anterior.",
           "Él abre el link, entra con su cuenta (la misma de todas las apps, o la crea ahí) y acepta. En la lista ves que usa gestorIA Reparto, con su foto y su moto. Si lo abrió otra persona, no ve nada hasta que le asignes algo: tócalo y «Sacar».",
           "En su app ve solo lo que le asignas, de hoy y de mañana, y cada tienda por separado: ninguna sabe para qué otras reparte. Marca cuando sale, cobra en la puerta (con el link de la clienta, en efectivo, con el POS y la foto del voucher, o con un Yape o Plin al número de tu tienda, que confirmas en «Te toca» mientras él espera en la puerta) y entrega: sin pago confirmado no puede entregar. Es lo mismo que marcar en Despachos, a su nombre.",
+        ],
+        needs: "equipo.gestionar",
+        screen: "equipo",
+      },
+      {
+        id: "reparto-avisos",
+        q: "¿Cómo prendo o apago los avisos?",
+        a: [
+          "El repartidor, en gestorIA Reparto: tu perfil (el ícono de su cara en su lista), la sección Avisos en este celular y su interruptor. La primera vez el celular pregunta si permite los avisos: dice que sí. Con ese mismo interruptor los apaga, y al salir de su cuenta también se apagan en ese celular. En iPhone, primero agrega la app a la pantalla de inicio.",
+          "Le avisa cuando le asignas entregas (el aviso dice cuántas y para qué día, y junta las de un mismo día en uno solo), le cambias una o se la quitas. A ti, en tu celular, te avisa con su nombre cuando acepta tu invitación: lo prendes o apagas en Configuración, en Avisos al celular, en Repartidores que se unen. Si algún aviso no sale, la entrega queda igual en su lista.",
         ],
         needs: "equipo.gestionar",
         screen: "equipo",

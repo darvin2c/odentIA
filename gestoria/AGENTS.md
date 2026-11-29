@@ -75,6 +75,9 @@ La app del Grupo Sallca para quien vende productos con envío por WhatsApp, Inst
   tienda (`0100_reglas_gestoria_reparto.sql`). Toda tabla nueva con reglas suma su regla restrictiva
   del modo repartidor (lo prueba `packages/db/src/reparto.test.ts`). Ninguna tienda ve para qué
   otras reparte.
+- Sus avisos al celular son los de la tienda (ADR 0229) con su app propia (`push_device.app`): qué
+  avisar lo anota la base (`push_notice`, disparadores; cerrada a `gestoria_app`) y
+  `avisos-reparto.ts` lo envía una vez por vuelta, agrupado y sin tocar la asignación si falla.
 - Lo que marca es la operación de siempre de `pedidos.ts` con su transacción (`courierRun`, un
   `StoreRun`): «Salí» (`markShipped`), «Cobrar y entregar» o «Entregado» (`markDelivered`, que no
   entrega sin pago confirmado), el Yape o Plin a la tienda en la puerta (`addReceipt`, por
