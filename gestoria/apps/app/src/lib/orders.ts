@@ -14,13 +14,13 @@ export type OrderState =
   | "cancelled"
 export type OrderChannel = "whatsapp" | "instagram" | "messenger" | "other"
 export type OrderFilter =
-  | "abiertos"
+  | "open"
   | "to_confirm"
   | "to_pay"
-  | "para_entregar"
-  | "hoy"
-  | "entregados"
-  | "anulados"
+  | "to_deliver"
+  | "today"
+  | "delivered"
+  | "cancelled"
 
 /**
  * El saldo de un pedido, como lo calcula el servidor en un solo lugar: lo cobrado, lo que espera a
@@ -112,7 +112,7 @@ export interface OrderPayment {
 }
 
 /** Lo que se ve distinto en la captura, frente a lo anotado. */
-export type CheckDifference = "no_es_pago" | "monto" | "titular" | "fecha"
+export type CheckDifference = "not_payment" | "amount" | "holder" | "date"
 
 export type ReceiptCheck =
   | { state: "revisando" }
@@ -120,7 +120,7 @@ export type ReceiptCheck =
   | { state: "read"; differences: CheckDifference[]; checked: CheckField[] }
 
 /** Lo que se pudo comparar; lo demás no se leyó (o el medio no tiene titular). */
-export type CheckField = "monto" | "titular" | "fecha"
+export type CheckField = "amount" | "holder" | "date"
 
 export interface RepeatedReceipt {
   orderId: string
@@ -130,6 +130,7 @@ export interface RepeatedReceipt {
 }
 
 export interface OrderEvent {
+  deliveryStatus?: keyof typeof import("./message-delivery").receiptWords | null
   id: string
   action:
     | "created"
@@ -348,7 +349,7 @@ export function nextDay(date: string): string {
 export function missedReason(order: Pick<OrderDetail, "state" | "events">): string | null {
   if (order.state !== "to_ship") return null
   const last = order.events.findLast((e) => e.action === "shipped" || e.action === "not_delivered")
-  return last?.action === "not_delivered" ? String(last.detail.motivo ?? "") : null
+  return last?.action === "not_delivered" ? String(last.detail.reason ?? "") : null
 }
 
 /** Cuántas veces ya volvió sin entregar (cada «No se entregó» de su historia). */
@@ -463,13 +464,13 @@ export const CHANNELS: Record<OrderChannel, string> = {
 }
 
 export const FILTERS: { value: OrderFilter; label: string }[] = [
-  { value: "abiertos", label: "Abiertos" },
-  { value: "hoy", label: "Para entregar hoy" },
+  { value: "open", label: "Abiertos" },
+  { value: "today", label: "Para entregar hoy" },
   { value: "to_confirm", label: "Pago por confirmar" },
   { value: "to_pay", label: "Por pagar" },
-  { value: "para_entregar", label: "Para entregar" },
-  { value: "entregados", label: "Entregados" },
-  { value: "anulados", label: "Anulados" },
+  { value: "to_deliver", label: "Para entregar" },
+  { value: "delivered", label: "Entregados" },
+  { value: "cancelled", label: "Anulados" },
 ]
 
 /**

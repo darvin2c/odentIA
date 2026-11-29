@@ -59,7 +59,7 @@ function dayText(date: Date): string {
 
 /**
  * Las solicitudes del ARM en la administración (`/api/admin/waitlist`), tras el
- * guard de admin. Ya no llegan de la web (ADR 0247): quedan las que ya estaban y
+ * guard de admin. Ya no llegan de la web (ADR 0248): quedan las que ya estaban y
  * las que crea el equipo al invitar a un cliente desde su venta. Invitar devuelve el enlace (para copiarlo a WhatsApp) y,
  * con `send`, lo envía por correo después de confirmar la transacción: si el
  * correo falla, la invitación sigue vigente y la pantalla lo dice.

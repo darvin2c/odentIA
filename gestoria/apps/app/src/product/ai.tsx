@@ -147,8 +147,8 @@ export function IaBar() {
   // Un dato que ya tiene valor no se cambia con «Aplicar todos»: se ve solo si se borra.
   const usable = ia.proposals.filter(
     (p) =>
-      p.kind !== "pregunta" &&
-      !(p.kind === "dato" && draft.rubroData[keyOf(p.field)] !== undefined),
+      p.kind !== "question" &&
+      !(p.kind === "field" && draft.industryData[keyOf(p.field)] !== undefined),
   )
   const questions = ia.proposals.length - usable.length
   return (
@@ -201,7 +201,7 @@ export function TextProposal({ field, block = false }: { field: string; block?: 
 /** El rubro propuesto, junto a los rubros. */
 export function IndustryProposal({ labelOf }: { labelOf: (id: string) => string }) {
   const ia = useProductSheetAi()
-  const proposal = ia.of("rubro")
+  const proposal = ia.of("industry")
   if (!proposal || typeof proposal.value !== "string") return null
   return (
     <AiSuggestion
@@ -218,8 +218,8 @@ export function IndustryProposal({ labelOf }: { labelOf: (id: string) => string 
 /** Un dato del rubro que la IA vio, o la pregunta en amarillo si no se ve. */
 export function DataProposal({ field }: { field: TemplateField }) {
   const ia = useProductSheetAi()
-  const seen = ia.of(`dato:${field.key}`)
-  const asked = ia.of(`pregunta:${field.key}`)
+  const seen = ia.of(`field:${field.key}`)
+  const asked = ia.of(`question:${field.key}`)
   if (seen)
     return (
       <AiSuggestion
@@ -251,7 +251,7 @@ export function DataProposal({ field }: { field: TemplateField }) {
 /** Las palabras con que la buscan: una pastilla por palabra; al decidir todas, queda decidido. */
 export function KeywordProposals({ onAdd }: { onAdd: (word: string) => void }) {
   const ia = useProductSheetAi()
-  const proposal = ia.of("palabras")
+  const proposal = ia.of("keywords")
   const [decided, setDecided] = useState<Record<string, boolean>>({})
   if (!proposal || !Array.isArray(proposal.value)) return null
   const words = (proposal.value as string[]).filter((w) => !(w in decided))

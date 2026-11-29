@@ -33,7 +33,7 @@ const MAX_CONTACTS = 3
 
 /**
  * Lo público de la web, en `/api/public/website`, terminal: nunca sigue hacia `requireSession`.
- * El alta es libre (ADR 0247).
+ * El alta es libre (ADR 0248).
  *
  * - `GET /pricing`: los planes con «Mostrar en la web»; lo lee la web de
  *   marketing al servir cada página.

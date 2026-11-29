@@ -168,7 +168,7 @@ los Workers `latidia-panel` y `latidia-clinicas`, armados con `VITE_BASE_DOMAIN=
 
 La web de `latidia72.com` es la misma `apps/web` con ese build (el Worker `latidia-web`):
 solo inicio, precios y las páginas legales
-(`apps/web/src/lib/product-pages.json`); lo demás responde 404. El botón lleva al registro de `app.latidia72.com` (ADR 0247).
+(`apps/web/src/lib/product-pages.json`); lo demás responde 404. El botón lleva al registro de `app.latidia72.com` (ADR 0248).
 
 ### gestorIA y la cuenta (apagado)
 

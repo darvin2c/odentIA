@@ -242,7 +242,7 @@ function OrgsPage() {
   }, [search.cambiar, bloquearAuto, unicaLista, invitations.isSuccess, invitations.data, staff.isSuccess, staff.data, places.isPending, tiendas.length, puertasListas, session.userId])
 
   // Sin clínicas, sin invitaciones pendientes ni tiendas, se sigue directo a abrir la clínica (el
-  // alta es libre, ADR 0247): «Elige tu clínica» vacío no tiene nada que elegir.
+  // alta es libre, ADR 0248): «Elige tu clínica» vacío no tiene nada que elegir.
   const autoAlta = useRef(false)
   useEffect(() => {
     if (autoAlta.current || search.cambiar === 1 || bloquearAuto) return

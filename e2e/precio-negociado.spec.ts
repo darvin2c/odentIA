@@ -12,7 +12,7 @@ import { gotoHydrated } from "./hydration"
 /**
  * Precio negociado con vencimiento (issue 168), de punta a punta: en Hoy se ve el
  * precio negociado que vence pronto y lleva a su ficha, la clínica ve su aviso y
- * Cobros y planes muestra el plan especial con sus meses garantizados (ADR 0247).
+ * Cobros y planes muestra el plan especial con sus meses garantizados (ADR 0248).
  */
 
 const DAY = 86_400_000
@@ -97,7 +97,7 @@ test("precio negociado: vence, se marca en Hoy, se renueva en su ficha y se avis
   await expect(page.getByRole("button", { name: "Ver mi plan" }).or(page.getByRole("link", { name: "Ver mi plan" }))).toBeVisible()
   await shot("aviso-a-la-clinica")
 
-  // Cobros y planes: ya no hay interruptor de alta (ADR 0247); el plan especial dice que no sale en la web.
+  // Cobros y planes: ya no hay interruptor de alta (ADR 0248); el plan especial dice que no sale en la web.
   await gotoHydrated(page, hostUrl("admin", "/billing"))
   await expect(page.getByRole("heading", { name: "Cobros y planes", level: 1 })).toBeVisible()
   await expect(page.locator("#alta")).toHaveCount(0)

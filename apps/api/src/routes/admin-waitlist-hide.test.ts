@@ -29,7 +29,7 @@ it("soporte no oculta una entrada: 403 con el motivo de ocultar", async () => {
 })
 
 /**
- * El alta es libre (ADR 0247): la lista de espera, la política de alta y la nota vieja ya no
+ * El alta es libre (ADR 0248): la lista de espera, la política de alta y la nota vieja ya no
  * tienen ruta. Quedan el cajón de cada solicitud, su seguimiento, descartar e invitar.
  */
 it("ya no hay lista, política de alta ni nota vieja", async () => {

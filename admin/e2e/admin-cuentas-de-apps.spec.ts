@@ -135,9 +135,9 @@ test("la administración le pide a gestorIA y ve cómo quedó cada pedido", asyn
   await fixtureDb.insert(appContractRequest).values({
     app: "gestoria",
     accountId,
-    type: "soporte.entrar",
+    type: "support.enter",
     payload: {
-      type: "soporte.entrar",
+      type: "support.enter",
       data: { staff: { name: "Equipo" }, minutes: 15, reason: "Revisar el catálogo" },
     },
     requestedBy: user.id,

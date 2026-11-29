@@ -27,15 +27,15 @@ describe("las palabras de soporte mirando una tienda (ADR 0219)", () => {
   })
 
   it("«El acceso terminó» dice el motivo, nunca «te quitaron del equipo»", () => {
-    const ended = (reason: "tiempo" | "quitado" | "salio" | "rechazado" | "sin_respuesta") =>
-      endedMessage({ state: "terminado", reason, at: iso(at(10, 50)), byName: "Luis Mamani" }, now)
-    expect(ended("tiempo")).toBe("A las 10:50 a. m.: se terminó el tiempo.")
-    expect(ended("quitado")).toBe("A las 10:50 a. m.: Luis Mamani terminó tu acceso.")
-    expect(ended("salio")).toBe("A las 10:50 a. m.: saliste.")
-    expect(ended("rechazado")).toBe("A las 10:50 a. m.: la tienda dijo que no.")
-    expect(ended("sin_respuesta")).toBe("A las 10:50 a. m.: la tienda no respondió a tiempo.")
+    const ended = (reason: "expired" | "revoked" | "left" | "rejected" | "unanswered") =>
+      endedMessage({ state: "ended", reason, at: iso(at(10, 50)), byName: "Luis Mamani" }, now)
+    expect(ended("expired")).toBe("A las 10:50 a. m.: se terminó el tiempo.")
+    expect(ended("revoked")).toBe("A las 10:50 a. m.: Luis Mamani terminó tu acceso.")
+    expect(ended("left")).toBe("A las 10:50 a. m.: saliste.")
+    expect(ended("rejected")).toBe("A las 10:50 a. m.: la tienda dijo que no.")
+    expect(ended("unanswered")).toBe("A las 10:50 a. m.: la tienda no respondió a tiempo.")
     expect(
-      endedMessage({ state: "terminado", reason: "quitado", at: iso(now), byName: null }, now),
+      endedMessage({ state: "ended", reason: "revoked", at: iso(now), byName: null }, now),
     ).toBe("A las 10:50 a. m.: alguien de la tienda terminó tu acceso.")
   })
 
@@ -45,7 +45,7 @@ describe("las palabras de soporte mirando una tienda (ADR 0219)", () => {
       staffName: "Ana Torres",
       minutes: 30,
       reason: "revisar las fotos",
-      status: "vigente",
+      status: "active",
       requestedAt: iso(at(10, 30)),
       answeredAt: iso(at(10, 40)),
       answeredBy: "lucia",
@@ -63,31 +63,31 @@ describe("las palabras de soporte mirando una tienda (ADR 0219)", () => {
       detail: "Para: revisar las fotos. Lo aceptaste tú.",
     })
     const ended = (ending: SupportAccess["ending"], usedAt: string | null = base.usedAt) =>
-      supportLine({ ...base, status: "terminado", usedAt, ending }, "rosa", now).title
+      supportLine({ ...base, status: "ended", usedAt, ending }, "rosa", now).title
     expect(
-      ended({ reason: "quitado", at: iso(at(10, 50)), by: "luis", byName: "Luis Mamani" }),
+      ended({ reason: "revoked", at: iso(at(10, 50)), by: "luis", byName: "Luis Mamani" }),
     ).toMatch(
       /^Ana Torres miró tu tienda el \d{1,2} [a-z]{3} a las 10:42 a\. m\. · Luis Mamani terminó el acceso a las 10:50 a\. m\.$/,
     )
-    expect(ended({ reason: "quitado", at: iso(at(10, 50)), by: "rosa", byName: "Rosa" })).toMatch(
+    expect(ended({ reason: "revoked", at: iso(at(10, 50)), by: "rosa", byName: "Rosa" })).toMatch(
       /· terminaste el acceso a las 10:50 a\. m\.$/,
     )
-    expect(ended({ reason: "tiempo", at: iso(at(11, 10)), by: null, byName: null })).toMatch(
+    expect(ended({ reason: "expired", at: iso(at(11, 10)), by: null, byName: null })).toMatch(
       /· se terminó el tiempo a las 11:10 a\. m\.$/,
     )
-    expect(ended({ reason: "salio", at: iso(at(10, 55)), by: null, byName: null })).toMatch(
+    expect(ended({ reason: "left", at: iso(at(10, 55)), by: null, byName: null })).toMatch(
       /· salió a las 10:55 a\. m\.$/,
     )
-    expect(ended({ reason: "tiempo", at: iso(at(11, 10)), by: null, byName: null }, null)).toMatch(
+    expect(ended({ reason: "expired", at: iso(at(11, 10)), by: null, byName: null }, null)).toMatch(
       /^Ana Torres podía mirar tu tienda hasta el .+ a las 11:10 a\. m\. · no entró$/,
     )
     expect(
       supportLine(
         {
           ...base,
-          status: "rechazado",
+          status: "rejected",
           usedAt: null,
-          ending: { reason: "rechazado", at: iso(now), by: "rosa", byName: "Rosa" },
+          ending: { reason: "rejected", at: iso(now), by: "rosa", byName: "Rosa" },
         },
         "rosa",
         now,
@@ -102,7 +102,7 @@ describe("las palabras de soporte mirando una tienda (ADR 0219)", () => {
         {
           id: "a1",
           staffName: "Ana Torres",
-          status: "vigente",
+          status: "active",
           expiresAt: iso(at(11, 10)),
           usedAt: iso(at(10, 42)),
         },

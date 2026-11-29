@@ -173,7 +173,7 @@ function PlanContent() {
         body: JSON.stringify({ orgId: organizationId, planCode }),
       }),
     onSuccess: () => {
-      // Dice qué se eligió y desde cuándo rige: en prueba, el mes empieza al terminarla (ADR 0247).
+      // Dice qué se eligió y desde cuándo rige: en prueba, el mes empieza al terminarla (ADR 0248).
       const ends = subscription.data?.status === "prueba" && subscription.data.trialEndsAt ? new Date(subscription.data.trialEndsAt) : null
       setPlanMessage(
         ends && ends.getTime() > Date.now()

@@ -25,16 +25,16 @@ export interface PlanView {
     chargeId: string
     amountCents: number
     createdAt: string
-    status: "por_enviar" | "enviado" | "rechazado"
+    status: "queued" | "sent" | "rejected"
     /** Por qué no se aceptó, con las palabras de la administración. */
     reason: string | null
   }[]
 }
 
 export const RECEIPT_WORDS: Record<PlanView["pendingReceipts"][number]["status"], string> = {
-  por_enviar: "Comprobante por enviar",
-  enviado: "Comprobante enviado",
-  rechazado: "Comprobante no aceptado",
+  queued: "Comprobante por enviar",
+  sent: "Comprobante enviado",
+  rejected: "Comprobante no aceptado",
 }
 
 type Status = NonNullable<AccountState["access"]>["status"]

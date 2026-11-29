@@ -128,7 +128,7 @@ export async function seedDemoDispatch(tx: Db, storeId: string): Promise<void> {
     address: "Calle Schell 310, Miraflores",
     lines: [{ variantId: z40, quantity: 1 }],
     deliveryMethodId: reparto,
-    zone: "Centro y Lima Moderna",
+    zone: "Cerca",
     paymentMethodId: cash,
   })
   await reschedule(tx, lucia, storeId, andres.id, {

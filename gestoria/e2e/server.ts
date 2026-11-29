@@ -22,6 +22,7 @@ import {
   agentGap,
   conversation,
   conversationMessage,
+  socialConnection,
   storeMember,
   storeSupportAccess,
 } from "@gestoria/db"
@@ -352,6 +353,51 @@ const account = createServer(async (request, response) => {
     return json(200, { como: actAs })
   }
   if (request.method === "GET" && url.pathname === "/__cuenta") return json(200, { asked })
+  // Cuenta efímera y sin proveedor para recorrer el borrador y el envío desde el navegador.
+  if (url.pathname === "/__inbox" && request.method === "POST") {
+    const accountId = "inbox-test-page"
+    await db.ownerDb
+      .insert(socialConnection)
+      .values({
+        storeId: STORE_ID,
+        channel: "messenger",
+        accountId,
+        appId: "inbox-test",
+        displayName: "Tienda simulada",
+        accessTokenEnc: "sin-credencial",
+        connectedBy: rosa.id,
+      })
+    const [chat] = await db.ownerDb
+      .insert(conversation)
+      .values({
+        storeId: STORE_ID,
+        channel: "messenger",
+        channelAccountId: accountId,
+        externalThreadId: "msgr:123",
+        handler: "person",
+        waitingReason: "Pidió hablar con una persona",
+        lastCustomerAt: new Date(),
+        createdBy: rosa.id,
+        customerName: "Elena de la Bandeja",
+      })
+      .returning()
+    await db.ownerDb
+      .insert(conversationMessage)
+      .values({
+        storeId: STORE_ID,
+        conversationId: chat!.id,
+        author: "customer",
+        actorUserId: "channel:messenger",
+        text: "¿Hay sandalias en mi talla?",
+      })
+    return json(200, { conversationId: chat!.id })
+  }
+  if (url.pathname === "/__inbox" && request.method === "DELETE") {
+    await db.ownerDb
+      .delete(socialConnection)
+      .where(eq(socialConnection.accountId, "inbox-test-page"))
+    return json(200, { ok: true })
+  }
   // Una clienta escribe en un chat de verdad, desde un producto, y Sofi le responde (si está
   // encendida): lo que llegará por el canal.
   if (request.method === "POST" && url.pathname === "/__clienta") {
@@ -371,7 +417,7 @@ const account = createServer(async (request, response) => {
       author: "customer",
       text: body.text ?? "Hola",
       actorUserId: rosa.id,
-      detail: body.productId ? { desde: body.productId } : {},
+      detail: body.productId ? { productId: body.productId } : {},
     })
     const result = await answer(sofiDeps, STORE_ID, chat!.id)
     return json(200, { conversationId: chat!.id, status: result.status })

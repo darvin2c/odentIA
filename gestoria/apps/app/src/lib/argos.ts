@@ -144,15 +144,15 @@ export interface ArgosView {
 
 /** Las pestañas, con su dirección (`?view=`): «Lo que hizo» es la de entrada. */
 export const ARGOS_TABS = [
-  { value: "hizo", label: "Lo que hizo" },
-  { value: "hara", label: "Lo que hará" },
-  { value: "campanas", label: "Campañas" },
-  { value: "reglas", label: "Reglas" },
+  { value: "done", label: "Lo que hizo" },
+  { value: "planned", label: "Lo que hará" },
+  { value: "campaigns", label: "Campañas" },
+  { value: "rules", label: "Reglas" },
 ] as const
 export type ArgosTab = (typeof ARGOS_TABS)[number]["value"]
 
 export function argosTabOf(value: unknown): ArgosTab {
-  return ARGOS_TABS.some((tab) => tab.value === value) ? (value as ArgosTab) : "hizo"
+  return ARGOS_TABS.some((tab) => tab.value === value) ? (value as ArgosTab) : "done"
 }
 
 /** Cómo sale cada campaña, con las palabras del botón. */

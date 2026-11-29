@@ -226,7 +226,7 @@ export function Sheets(props: SheetsProps) {
             const priced = quotedLine(line.variantId)
             return (
               <div key={line.variantId} className="it">
-                {photo ? <img src={photo.miniatura} alt="" /> : <span />}
+                {photo ? <img src={photo.thumbnail} alt="" /> : <span />}
                 <div>
                   <p style={{ fontWeight: 700 }}>{page.product.name}</p>
                   <p className="muted">

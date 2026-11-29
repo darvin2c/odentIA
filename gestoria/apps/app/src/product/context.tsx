@@ -15,7 +15,7 @@ export interface Ficha {
   /** Ve lo que costó (`costs.view`): a Ventas ni se le dibuja. */
   costs: boolean
   /** La plantilla del rubro del producto (o la de calzado para nombrar filas y columnas). */
-  rubro: IndustryTemplate | null
+  industry: IndustryTemplate | null
   change: ProductSheetStore["change"]
   status: SaveStatus
   /** El motivo para bajar el stock (ADR 0206): con él se guarda la cuadrícula. */

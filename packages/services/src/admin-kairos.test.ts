@@ -827,7 +827,7 @@ beforeAll(async () => {
 
 describe("el alta libre une la clínica al cliente que ya estaba en la venta", () => {
   it("con el correo de quien la abrió, sin duplicar el cliente", async () => {
-    // El cliente estaba en la venta, sin cuenta, con el correo de su contacto (ADR 0247).
+    // El cliente estaba en la venta, sin cuenta, con el correo de su contacto (ADR 0248).
     const clientId = await client("libre", "Clínica Libre (ficticia)", { email: "libre-duena@kairos.test" })
     await insertOrg(ownerDb, "kz-libre", "kz-libre")
     await ownerDb.insert(user).values({ id: "kz-libre-duena", name: "Dueña Libre", email: "Libre-Duena@kairos.test" })

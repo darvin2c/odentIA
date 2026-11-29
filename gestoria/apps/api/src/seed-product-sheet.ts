@@ -41,7 +41,7 @@ function ean13(body12: string): string {
 
 export async function seedDemoSheet(tx: Db, storeId: string): Promise<void> {
   const products = await tx
-    .select({ id: product.id, name: product.name, rubro: product.rubro })
+    .select({ id: product.id, name: product.name, industry: product.industry })
     .from(product)
     .where(eq(product.storeId, storeId))
   const idOf = (name: string) => {
@@ -49,7 +49,7 @@ export async function seedDemoSheet(tx: Db, storeId: string): Promise<void> {
     if (!found) throw new Error(`semilla: falta ${name}`)
     return found.id
   }
-  if (products.length === 0 || products.some((p) => p.rubro !== null)) return
+  if (products.length === 0 || products.some((p) => p.industry !== null)) return
   const zapatilla = idOf("Zapatilla urbana")
   const sandalia = idOf("Sandalia")
   const botin = idOf("Botín de cuero marrón")
@@ -59,7 +59,7 @@ export async function seedDemoSheet(tx: Db, storeId: string): Promise<void> {
   await tx.insert(storeTemplateField).values([
     ...INDUSTRIES.footwear.fields.map((field, position) => ({
       storeId,
-      rubro: "footwear" as const,
+      industry: "footwear" as const,
       key: field.key,
       position,
       needed: field.needed,
@@ -68,7 +68,7 @@ export async function seedDemoSheet(tx: Db, storeId: string): Promise<void> {
     })),
     {
       storeId,
-      rubro: "footwear" as const,
+      industry: "footwear" as const,
       key: "alto_suela",
       position: INDUSTRIES.footwear.fields.length,
       needed: false,
@@ -83,8 +83,8 @@ export async function seedDemoSheet(tx: Db, storeId: string): Promise<void> {
   const update = (id: string, values: Partial<typeof product.$inferInsert>) =>
     tx.update(product).set(values).where(eq(product.id, id))
   await update(zapatilla, {
-    rubro: "footwear",
-    rubroData: {
+    industry: "footwear",
+    industryData: {
       horma: "Normal",
       ancho: "Una talla más",
       material: "Sintético",
@@ -114,8 +114,8 @@ export async function seedDemoSheet(tx: Db, storeId: string): Promise<void> {
     offerGift: "Medias tobilleras",
   })
   await update(sandalia, {
-    rubro: "footwear",
-    rubroData: { horma: "Normal", material: "Sintético", limpia: "Con un paño húmedo." },
+    industry: "footwear",
+    industryData: { horma: "Normal", material: "Sintético", limpia: "Con un paño húmedo." },
     code: "SAN-TAC",
     colorOption: 0,
     keywords: ["sandalia de taco bajo"],
@@ -124,8 +124,8 @@ export async function seedDemoSheet(tx: Db, storeId: string): Promise<void> {
   })
   // En liquidación: su precio es el final.
   await update(botin, {
-    rubro: "footwear",
-    rubroData: { horma: "Chico", ancho: "Una talla más", material: "Cuero" },
+    industry: "footwear",
+    industryData: { horma: "Chico", ancho: "Una talla más", material: "Cuero" },
     code: "BOT-MAR",
     status: "clearance",
     webSlug: "botin-de-cuero-marron",
@@ -133,8 +133,8 @@ export async function seedDemoSheet(tx: Db, storeId: string): Promise<void> {
   })
   // Agotado, pero se consigue por encargo: Sofi lo vende sin stock.
   await update(mocasin, {
-    rubro: "footwear",
-    rubroData: { material: "Gamuza" },
+    industry: "footwear",
+    industryData: { material: "Gamuza" },
     status: "made_to_order",
     statusDays: 7,
     webVisible: false,
@@ -362,7 +362,7 @@ async function seedTestChat(tx: Db, storeId: string, zapatilla: string) {
       author: "customer",
       text: "¿Tienes la negra en 38?",
       actorUserId: OWNER,
-      detail: { desde: zapatilla },
+      detail: { productId: zapatilla },
       createdAt: at(12),
     },
     {
@@ -379,9 +379,9 @@ async function seedTestChat(tx: Db, storeId: string, zapatilla: string) {
         ],
         ...(look?.photoId
           ? {
-              medios: [
+              media: [
                 {
-                  kind: "foto",
+                  kind: "photo",
                   id: look.photoId,
                   productId: zapatilla,
                   product: "Zapatilla urbana",
@@ -391,11 +391,11 @@ async function seedTestChat(tx: Db, storeId: string, zapatilla: string) {
               ],
             }
           : {}),
-        usados: [
+        used: [
           { label: `Stock negra 38: ${negra.stock}`, target: "stock" },
           { label: "Foto de «negra»", target: "fotos" },
         ],
-        modelo: "fake",
+        model: "fake",
       },
       createdAt: at(12),
     },
@@ -405,7 +405,7 @@ async function seedTestChat(tx: Db, storeId: string, zapatilla: string) {
       author: "customer",
       text: "¿Tiene plantilla de memoria?",
       actorUserId: OWNER,
-      detail: { desde: zapatilla },
+      detail: { productId: zapatilla },
       createdAt: at(10),
     },
     {
@@ -420,9 +420,9 @@ async function seedTestChat(tx: Db, storeId: string, zapatilla: string) {
           { name: "search_products", ok: true },
           { name: "record_question", ok: true },
         ],
-        no_supo: [{ productId: zapatilla, question: "¿Tiene plantilla de memoria?" }],
-        usados: [],
-        modelo: "fake",
+        unansweredQuestions: [{ productId: zapatilla, question: "¿Tiene plantilla de memoria?" }],
+        used: [],
+        model: "fake",
       },
       createdAt: at(10),
     },

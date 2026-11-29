@@ -194,7 +194,7 @@ export function kairosSalesFactsOf(product: string, pricing: PublicPricing): Kai
     prices.push(`Plan ${list.name} (precio de lista): ${fee}${trial}.`)
     prices.push(...planPrices(list, line, money).map((text) => `${list.name}: ${text}`))
   }
-  // El alta es libre (ADR 0247): sin plan publicado, el producto todavía no abre cuentas por la web.
+  // El alta es libre (ADR 0248): sin plan publicado, el producto todavía no abre cuentas por la web.
   prices.push(
     list
       ? `Se empieza gratis: se crea la cuenta y se abre ${line.yourPlace} al momento y sin tarjeta. El programa Fundadores ya terminó: no hay invitación, cupos ni precio de Fundadores; hoy se empieza gratis y después rige el plan de lista.`

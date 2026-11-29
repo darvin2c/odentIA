@@ -69,6 +69,7 @@ export async function withSessionLock<T>(
   db: Db,
   key: string,
   fn: () => Promise<T>,
+  sharedKey?: string,
 ): Promise<T | null> {
   const client = (db as unknown as { $client: Sql }).$client
   const reserved = await client.reserve()
@@ -78,7 +79,17 @@ export async function withSessionLock<T>(
     >`select pg_try_advisory_lock(hashtext(${key})) as ok`
     if (!lock?.ok) return null
     try {
-      return await fn()
+      if (!sharedKey) return await fn()
+      // Otros chats pueden enviar. La desconexión y el cambio de cuenta esperan al envío en curso.
+      const [shared] = await reserved<
+        { ok: boolean }[]
+      >`select pg_try_advisory_lock_shared(hashtext(${sharedKey})) as ok`
+      if (!shared?.ok) return null
+      try {
+        return await fn()
+      } finally {
+        await reserved`select pg_advisory_unlock_shared(hashtext(${sharedKey}))`
+      }
     } finally {
       await reserved`select pg_advisory_unlock(hashtext(${key}))`
     }

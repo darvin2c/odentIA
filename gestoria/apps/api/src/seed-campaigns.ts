@@ -377,7 +377,7 @@ async function seedWeek(tx: Db, storeId: string, now: Date) {
         needsTemplate: true,
         followUp: s.action,
         followUpRef: briefId,
-        detail: { encargo: "argos", campana: s.action },
+        detail: { brief: "argos", campaign: s.action },
         actorUserId: ARGOS_ACTOR,
         createdAt: sentAt,
       })

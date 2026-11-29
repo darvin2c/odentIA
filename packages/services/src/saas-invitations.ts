@@ -33,7 +33,7 @@ import { defaultPlanOf } from "./saas-plan-product.js"
 
 /**
  * Las solicitudes y la invitación del ARM, los planes especiales y los precios públicos.
- * El alta es libre (ADR 0247): cualquiera abre su clínica en la prueba del plan de lista.
+ * El alta es libre (ADR 0248): cualquiera abre su clínica en la prueba del plan de lista.
  * La invitación ya no hace falta para entrar: es como la administración le manda a un
  * cliente lo que negoció, que se aplica al abrir su clínica. El programa Fundadores
  * terminó; su plan sigue como un plan especial, oculto de la web.
@@ -45,7 +45,7 @@ const DAY = 86_400_000
 /** La invitación vale 14 días (decisión 8); reenviarla da otros 14. */
 export const SALES_INVITATION_DAYS = 14
 /**
- * Días hábiles para responder una solicitud que quedó de antes del alta libre (ADR 0247). Ya no
+ * Días hábiles para responder una solicitud que quedó de antes del alta libre (ADR 0248). Ya no
  * llegan solicitudes de la web, así que dejó de ser una condición comercial que se cambia.
  */
 export const WAITLIST_ANSWER_DAYS = 2
@@ -850,7 +850,7 @@ export async function completeSalesInvitation(tx: Db, requestId: string, orgId: 
   const [plan] = await tx.select().from(saasPlan).where(eq(saasPlan.id, row.planId)).limit(1)
   if (!plan) throw notFound("Plan")
   // El disparador de la base dejó la suscripción con la prueba del plan por defecto; aquí toma la del
-  // plan invitado. Invitada sin propuesta y con el plan de lista, entra como cualquiera (ADR 0247):
+  // plan invitado. Invitada sin propuesta y con el plan de lista, entra como cualquiera (ADR 0248):
   // su prueba sin plan elegido, para que al terminarla elija su plan y no se le cobre sola la cuota.
   const product: ClinicalProduct = isClinicalProduct(plan.product) ? plan.product : "dental"
   if (plan.isDefault && !(await invitedProposalOf(tx, requestId))) await startSaasTrial(tx, orgId, { product }, now)

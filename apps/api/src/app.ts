@@ -867,7 +867,7 @@ export function createApp(deps: AppDeps) {
     "/api/public/sign-up",
     createPublicSignUpRoute({ ownerDb: deps.ownerDb, productOf: productOfRequest }),
   )
-  // La web: los precios que publica, la invitación de la administración y el correo de las guías (ADR 0247).
+  // La web: los precios que publica, la invitación de la administración y el correo de las guías (ADR 0248).
   const publicWebsite = createPublicWebsiteRoute({
     ownerDb: deps.ownerDb,
     mailer: deps.mailer,

@@ -1167,8 +1167,15 @@
     {
       "idx": 166,
       "version": "7",
-      "when": 1795930868986,
-      "tag": "0166_termina_fundadores",
+      "when": 1795924833980,
+      "tag": "0166_columnas_del_acuerdo",
+      "breakpoints": true
+    },
+    {
+      "idx": 167,
+      "version": "7",
+      "when": 1795959295870,
+      "tag": "0167_termina_fundadores",
       "breakpoints": true
     }
   ]

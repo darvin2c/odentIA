@@ -302,7 +302,7 @@ export async function setStoreData(
       action: "settings.store",
       subject: "Datos de la tienda",
       detail: Object.fromEntries(
-        changed.map((key) => [key, { antes: before[key], ahora: next[key] }]),
+        changed.map((key) => [key, { before: before[key], after: next[key] }]),
       ),
     })
     // La administración cobra con el nombre y el país; el selector de las clínicas, con el nombre.

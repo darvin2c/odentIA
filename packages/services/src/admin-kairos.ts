@@ -2079,7 +2079,7 @@ class Pass {
 }
 
 /**
- * (11) Cuenta sin cliente: la liga al cliente de su solicitud o, con el alta libre (ADR 0247), al
+ * (11) Cuenta sin cliente: la liga al cliente de su solicitud o, con el alta libre (ADR 0248), al
  * cliente que ya estaba en la venta con el correo de quien la abrió; si no hay, crea uno (las demos
  * nunca son clientes). Así quien se registra solo no queda como un cliente duplicado.
  */

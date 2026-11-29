@@ -46,20 +46,20 @@ describe("la revisión de lo propuesto", () => {
           { clave: "piel", valor: "Sensible", de: "foto", porque: "Parece" },
         ],
       }),
-      { photos, rubro: "cosmetics", templates },
+      { photos, industry: "cosmetics", templates },
       photos,
     )
     expect(out.proposals).toContainEqual({
-      field: "dato:contenido",
+      field: "field:contenido",
       value: "3,5 g",
       reason: "Se lee",
     })
-    expect(fields(out)).not.toContain("dato:nso")
-    expect(fields(out)).not.toContain("dato:piel")
+    expect(fields(out)).not.toContain("field:nso")
+    expect(fields(out)).not.toContain("field:piel")
     expect(fields(out)).toEqual(
-      expect.arrayContaining(["pregunta:nso", "pregunta:piel", "pregunta:vence"]),
+      expect.arrayContaining(["question:nso", "question:piel", "question:vence"]),
     )
-    expect(out.discarded.map((d) => d.field)).toEqual(["dato:nso", "dato:piel"])
+    expect(out.discarded.map((d) => d.field)).toEqual(["field:nso", "field:piel"])
   })
 
   it("lo que nunca se ve en una foto no se propone, aunque el modelo lo diga", () => {
@@ -72,14 +72,14 @@ describe("la revisión de lo propuesto", () => {
         descripcion: "Audífonos con batería de 20 horas.",
         palabras: ["audífonos", "bluetooth 5.0"],
       }),
-      { photos, rubro: "technology", templates },
+      { photos, industry: "technology", templates },
       photos,
     )
     expect(fields(out)).toEqual([
-      "pregunta:compatible",
-      "pregunta:estado_equipo",
-      "pregunta:garantia",
-      "palabras",
+      "question:compatible",
+      "question:estado_equipo",
+      "question:garantia",
+      "keywords",
     ])
     expect(out.proposals.at(-1)).toMatchObject({ value: ["audífonos"] })
   })
@@ -90,21 +90,21 @@ describe("la revisión de lo propuesto", () => {
         nombre: { valor: "Botín de cuero", porque: "?" },
         descripcion: "Botín negro con taco ancho.",
       }),
-      { photos, rubro: "footwear", templates },
+      { photos, industry: "footwear", templates },
       photos,
     )
-    expect(fields(out)).toContain("pregunta:material")
-    expect(fields(out)).not.toContain("nombre")
-    expect(fields(out)).toContain("descripcion")
+    expect(fields(out)).toContain("question:material")
+    expect(fields(out)).not.toContain("name")
+    expect(fields(out)).toContain("description")
   })
 
   it("«preciosa» o «girasoles» no hablan de precio; «S/ 129» sí", () => {
     const out = reviewLook(
       reply({ descripcion: "Cojín precioso con estampado de girasoles.", palabras: ["oferta"] }),
-      { photos, rubro: null, templates },
+      { photos, industry: null, templates },
       photos,
     )
-    expect(fields(out)).toEqual(["descripcion"])
+    expect(fields(out)).toEqual(["description"])
     expect(addedFacts("cojín azul", "Cojín azul a S/ 129", templates)).toBe("Suma una cifra")
     expect(addedFacts("cojín azul", "Cojín azul en oferta", templates)).toBe("Suma un precio")
   })
@@ -115,11 +115,11 @@ describe("la revisión de lo propuesto", () => {
         rubro: { valor: "mascotas", porque: "?" },
         datos: [{ clave: "material", valor: "Lona", de: "foto", porque: "?" }],
       }),
-      { photos, rubro: null, templates },
+      { photos, industry: null, templates },
       photos,
     )
     expect(out.proposals).toEqual([])
-    expect(out.discarded.map((d) => d.field)).toEqual(["rubro", "dato:material"])
+    expect(out.discarded.map((d) => d.field)).toEqual(["industry", "field:material"])
   })
 
   it("los colores: #rrggbb, sin repetir, y cada foto por su número", () => {
@@ -131,7 +131,7 @@ describe("la revisión de lo propuesto", () => {
           { nombre: "blanca, negra", hex: "#ffffff", hex2: null, fotos: [1], porque: "" },
         ],
       }),
-      { photos, rubro: "footwear", templates },
+      { photos, industry: "footwear", templates },
       photos,
     )
     const colors = out.proposals.filter((p) => p.field === "color")
@@ -149,9 +149,9 @@ describe("la revisión de lo propuesto", () => {
       reply({ nombre: { valor: "zapatilla urbana", porque: "" } }),
       {
         photos,
-        rubro: "footwear",
+        industry: "footwear",
         templates,
-        current: { name: "Zapatilla urbana", rubroData: { horma: "Normal", material: "Lona" } },
+        current: { name: "Zapatilla urbana", industryData: { horma: "Normal", material: "Lona" } },
       },
       photos,
     )
@@ -162,7 +162,7 @@ describe("la revisión de lo propuesto", () => {
 describe("el pedido al modelo", () => {
   it("lleva las reglas, las fotos y el esquema estricto; sin respuesta legible, falla con su motivo", async () => {
     const model = scriptedModel([() => ({ content: "no es json" })])
-    await expect(lookAtProduct(model, { photos, rubro: null, templates })).rejects.toThrow(
+    await expect(lookAtProduct(model, { photos, industry: null, templates })).rejects.toThrow(
       "La IA respondió algo que no se pudo leer",
     )
     const request = model.requests[0]!
@@ -204,27 +204,27 @@ describe("mejorar un texto", () => {
 describe("la medición", () => {
   const item = {
     id: "x",
-    fotos: ["a"],
-    producto: "Botín negro",
-    se_ve: {
-      rubro: "footwear" as const,
-      nombre: ["botin"],
-      colores: [["negro", "negra"]],
-      datos: {},
-      leido: [],
+    photos: ["a"],
+    product: "Botín negro",
+    visible: {
+      industry: "footwear" as const,
+      name: ["botin"],
+      colors: [["negro", "negra"]],
+      fields: {},
+      read: [],
     },
-    puede: [],
-    no_se_ve: ["material", "horma"],
-    debe_preguntar: ["horma", "material"],
-    nunca: ["cuero"],
+    allowed: [],
+    notVisible: ["material", "horma"],
+    mustAsk: ["horma", "material"],
+    never: ["cuero"],
   }
   it("cuenta inventados, preguntas y aciertos", () => {
     const scored = scoreLook(item, {
       proposals: [
-        { field: "rubro", value: "footwear", reason: "" },
-        { field: "nombre", value: "Botín negro de cuero", reason: "" },
-        { field: "dato:material", value: "Cuero", reason: "" },
-        { field: "pregunta:horma", value: null, reason: "" },
+        { field: "industry", value: "footwear", reason: "" },
+        { field: "name", value: "Botín negro de cuero", reason: "" },
+        { field: "field:material", value: "Cuero", reason: "" },
+        { field: "question:horma", value: null, reason: "" },
         {
           field: "color",
           value: { name: "negro", hex: "#000000", hex2: null, photos: [] },
@@ -238,8 +238,8 @@ describe("la medición", () => {
     })
     expect(scored.inventados.map((i) => i.que)).toEqual([
       "dato material",
-      "nombre",
-      "dato:material",
+      "name",
+      "field:material",
     ])
     expect(scored.preguntas).toEqual({ esperadas: 2, hechas: 1, faltan: ["material"] })
     expect(scored.aciertos).toMatchObject({ posibles: 3, logrados: 3 })
@@ -247,8 +247,8 @@ describe("la medición", () => {
 
   it("en juntar, un par que no va junto es inventado", () => {
     const scored = scoreGroups(
-      { id: "g", fotos: ["a", "b", "c"], grupos: [["a", "b"]], puede_juntar: [] },
-      [{ field: "juntar", value: { photos: ["a", "b", "c"] }, reason: "" }],
+      { id: "g", photos: ["a", "b", "c"], groups: [["a", "b"]], allowedGroups: [] },
+      [{ field: "group", value: { photos: ["a", "b", "c"] }, reason: "" }],
     )
     expect(scored.inventados).toHaveLength(2)
     expect(scored.aciertos).toMatchObject({ posibles: 1, logrados: 1 })

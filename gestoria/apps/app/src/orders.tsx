@@ -58,6 +58,7 @@ import {
   purchasesText,
 } from "./lib/customers"
 import { HOME_KEY } from "./lib/home"
+import { receiptWords } from "./lib/message-delivery"
 import {
   CHANNELS,
   type ChangePreview,
@@ -125,7 +126,7 @@ export function OrdersPage() {
   // filtro.
   const search = useSearch({ strict: false }) as { order?: string; filter?: string }
   const wanted = search.filter ? (fromUrl("filter", search.filter) as OrderFilter) : undefined
-  const [filter, setFilter] = useState<OrderFilter>(wanted ?? "abiertos")
+  const [filter, setFilter] = useState<OrderFilter>(wanted ?? "open")
   const [open, setOpen] = useState<string | null>(search.order ?? null)
   useEffect(() => {
     if (search.order) setOpen(search.order)
@@ -163,23 +164,23 @@ export function OrdersPage() {
         options={FILTERS.map((f) => ({
           ...f,
           count:
-            counts && !["entregados", "anulados"].includes(f.value) ? counts[f.value] : undefined,
+            counts && !["delivered", "cancelled"].includes(f.value) ? counts[f.value] : undefined,
         }))}
       />
       {list.isPending ? <p className="text-sm text-muted-foreground">Cargando pedidos…</p> : null}
       {list.isError ? <ErrorState error={list.error} onRetry={() => void list.refetch()} /> : null}
       {list.data && orders.length === 0 ? (
         <EmptyState
-          icon={filter === "hoy" ? Truck : ReceiptText}
+          icon={filter === "today" ? Truck : ReceiptText}
           title={
-            filter === "hoy"
+            filter === "today"
               ? "Nada para entregar hoy"
               : filter === "to_confirm"
                 ? "No hay pagos por confirmar"
                 : "No hay pedidos aquí"
           }
           description={
-            filter === "abiertos"
+            filter === "open"
               ? "Los pedidos que arma Sofi en la conversación aparecerán aquí. Mientras tanto, anota la venta que te llega por otro lado."
               : "Cambia de filtro para ver los demás."
           }
@@ -732,7 +733,7 @@ const PAYMENT_KINDS: Record<OrderPayment["kind"], string> = {
   on_delivery: "Al recibir",
 }
 
-function PaymentItem({ order, payment }: { order: OrderDetail; payment: OrderPayment }) {
+export function PaymentItem({ order, payment }: { order: OrderDetail; payment: OrderPayment }) {
   const { store } = useStoreContext()
   const cur = order.currency
   const canConfirm = store.permissions.includes("payments.confirm")
@@ -1483,12 +1484,12 @@ const EVENT_TEXT: Record<Exclude<OrderDetail["events"][number]["action"], "notic
 
 /** Lo que decía la lectura de la captura cuando se confirmó (la constancia en la historia). */
 const CHECK_WORDS: Record<string, string> = {
-  no_es_pago: "no parecía un pago",
-  monto: "el monto",
-  titular: "el titular",
-  fecha: "la fecha",
+  not_payment: "no parecía un pago",
+  amount: "el monto",
+  holder: "el titular",
+  date: "la fecha",
   unreadable: "no se pudo revisar",
-  repetida: "ya anotada en otro pedido",
+  duplicate: "ya anotada en otro pedido",
 }
 
 function History({ order }: { order: OrderDetail }) {
@@ -1500,55 +1501,55 @@ function History({ order }: { order: OrderDetail }) {
           return (
             <li key={event.id} className="flex flex-col gap-0.5 text-sm">
               <span className="text-xs text-muted-foreground">
-                {d.porUsted
+                {d.sentByYou
                   ? `Aviso a la clienta · ${when(event.createdAt)} · enviado por usted desde su WhatsApp, por ${event.actorName ?? "alguien del equipo"}`
-                  : d.abierto
+                  : d.opened
                     ? `Aviso al cliente · ${when(event.createdAt)} · se abrió en el WhatsApp del celular para enviarlo`
-                    : `Aviso al cliente · ${when(event.createdAt)} · sin enviar: WhatsApp todavía no está conectado`}
+                    : `Aviso al cliente · ${when(event.createdAt)} · ${event.deliveryStatus ? receiptWords[event.deliveryStatus] : "Sin enviar"}`}
               </span>
               <span className="w-fit max-w-full rounded-lg bg-surface-muted px-3 py-1.5 break-words">
-                {String(d.texto ?? "")}
+                {String(d.text ?? "")}
               </span>
             </li>
           )
-        const changes = event.detail.cambios
+        const changes = event.detail.changes
         const list = (value: unknown) =>
           Array.isArray(value) && value.length ? value.join(", ") : null
         const extra = [
           Array.isArray(changes) ? changes.join(" · ") : null,
-          typeof d.cambioDe === "string" ? `cambio del ${d.cambioDe}` : null,
-          typeof d.pedido === "string" ? `pedido ${d.pedido}` : null,
-          list(event.detail.vuelve) ? `vuelve ${list(event.detail.vuelve)}` : null,
-          list(event.detail.sale) ? `sale ${list(event.detail.sale)}` : null,
-          list(event.detail.volvio) ? `volvió ${list(event.detail.volvio)}` : null,
-          typeof d.motivo === "string" ? `«${d.motivo}»` : null,
-          typeof d.dia === "string"
+          typeof d.exchangeOf === "string" ? `cambio del ${d.exchangeOf}` : null,
+          typeof d.order === "string" ? `pedido ${d.order}` : null,
+          list(event.detail.incoming) ? `vuelve ${list(event.detail.incoming)}` : null,
+          list(event.detail.outgoing) ? `sale ${list(event.detail.outgoing)}` : null,
+          list(event.detail.returned) ? `volvió ${list(event.detail.returned)}` : null,
+          typeof d.reason === "string" ? `«${d.reason}»` : null,
+          typeof d.day === "string"
             ? event.action === "not_delivered"
-              ? `sale el ${d.dia}`
-              : d.dia
+              ? `sale el ${d.day}`
+              : d.day
             : null,
-          d.completado ? "al marcar «Entregado»" : null,
-          d.linkAnterior ? "el link de pago de antes ya no vale" : null,
-          typeof d.antes === "number" ? `antes ${money(d.antes, order.currency)}` : null,
-          typeof d.monto === "number" ? money(d.monto, order.currency) : null,
-          typeof d.medio === "string" ? d.medio : null,
-          typeof d.cobrado === "number" ? `cobró ${money(d.cobrado, order.currency)}` : null,
-          typeof d.falta === "number" ? `faltan ${money(d.falta, order.currency)}` : null,
-          typeof d.porDevolver === "number"
-            ? `falta devolver ${money(d.porDevolver, order.currency)}`
+          d.completed ? "al marcar «Entregado»" : null,
+          d.previousLink ? "el link de pago de antes ya no vale" : null,
+          typeof d.before === "number" ? `antes ${money(d.before, order.currency)}` : null,
+          typeof d.amountCents === "number" ? money(d.amountCents, order.currency) : null,
+          typeof d.methodName === "string" ? d.methodName : null,
+          typeof d.collectedCents === "number" ? `cobró ${money(d.collectedCents, order.currency)}` : null,
+          typeof d.dueCents === "number" ? `faltan ${money(d.dueCents, order.currency)}` : null,
+          typeof d.refundDueCents === "number"
+            ? `falta devolver ${money(d.refundDueCents, order.currency)}`
             : null,
-          typeof d.agencia === "string" ? `por ${d.agencia}` : null,
-          typeof d.envio === "string" ? `envío ${d.envio}` : null,
-          typeof d.franja === "string" ? d.franja : null,
-          typeof d.repartidor === "string" ? `lo lleva ${d.repartidor}` : null,
-          typeof d.porRevisar === "string" ? d.porRevisar : null,
-          d.faltaStock ? "no alcanzaba el stock" : null,
-          list(event.detail.avisoCaptura)
-            ? `con el aviso de la captura a la vista (${(event.detail.avisoCaptura as string[])
+          typeof d.agency === "string" ? `por ${d.agency}` : null,
+          typeof d.tracking === "string" ? `envío ${d.tracking}` : null,
+          typeof d.slot === "string" ? d.slot : null,
+          typeof d.courier === "string" ? `lo lleva ${d.courier}` : null,
+          typeof d.reviewNote === "string" ? d.reviewNote : null,
+          d.stockPending ? "no alcanzaba el stock" : null,
+          list(event.detail.proofWarnings)
+            ? `con el aviso de la captura a la vista (${(event.detail.proofWarnings as string[])
                 .map((w) => CHECK_WORDS[w] ?? w)
                 .join(", ")})`
             : null,
-          typeof d.stockDevuelto === "number" ? "el stock volvió" : null,
+          typeof d.returnedStock === "number" ? "el stock volvió" : null,
         ].filter(Boolean)
         return (
           <li key={event.id} className="text-sm">

@@ -119,7 +119,7 @@ test("Kairós vende: horario y sala en Equipo, el interruptor, responde y agenda
   const tag = randomUUID().slice(0, 6)
   const room = `https://meet.example.test/sala-${tag}`
   // El plan de lista de odentIA, publicado en la web: Kairós da sus precios tal como vienen (desde el
-  // alta libre, ADR 0247, solo el de lista). Si otro caso ya lo creó, se usa ese.
+  // alta libre, ADR 0248, solo el de lista). Si otro caso ya lo creó, se usa ese.
   const listPlan = async () =>
     (
       await fixtureDb

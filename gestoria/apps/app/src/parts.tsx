@@ -268,18 +268,18 @@ export function ReceiptImage({
 }
 
 const DIFFERENCE_TEXT: Record<CheckDifference, (payment: OrderPayment, cur: string) => string> = {
-  no_es_pago: () => "no parece la constancia de un pago hecho",
-  monto: (p, cur) => `el monto no parece ser ${money(p.amountCents, cur)}, lo anotado`,
-  titular: (p) => `no parece ir al titular de tu medio ${p.methodName}`,
-  fecha: () => "la fecha no parece de este pedido",
+  not_payment: () => "no parece la constancia de un pago hecho",
+  amount: (p, cur) => `el monto no parece ser ${money(p.amountCents, cur)}, lo anotado`,
+  holder: (p) => `no parece ir al titular de tu medio ${p.methodName}`,
+  date: () => "la fecha no parece de este pedido",
 }
 
 const FIELD_WORD: Record<CheckField, string> = {
-  monto: "el monto",
-  titular: "el nombre",
-  fecha: "la fecha",
+  amount: "el monto",
+  holder: "el nombre",
+  date: "la fecha",
 }
-const FIELDS: CheckField[] = ["monto", "titular", "fecha"]
+const FIELDS: CheckField[] = ["amount", "holder", "date"]
 
 /** «el monto, el nombre y la fecha», o «el monto ni la fecha» con `ni`. */
 function wordsOf(fields: CheckField[], last: "y" | "ni") {

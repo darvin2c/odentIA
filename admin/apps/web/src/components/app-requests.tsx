@@ -24,8 +24,18 @@ import type { AdminPlan } from "./plan-drawer"
 
 export const appRequestSchema = z.object({
   id: z.string(),
-  type: z.enum(["cuenta.abrir", "soporte.entrar", "equipo.quitar"]),
-  status: z.enum(["pendiente", "hecho", "fallo"]),
+  type: z.enum(["account.open", "support.enter", "team.remove", "cuenta.abrir", "soporte.entrar", "equipo.quitar"]).transform((value) => {
+    if (value === "cuenta.abrir") return "account.open"
+    if (value === "soporte.entrar") return "support.enter"
+    if (value === "equipo.quitar") return "team.remove"
+    return value
+  }),
+  status: z.enum(["pending", "done", "failed", "pendiente", "hecho", "fallo"]).transform((value) => {
+    if (value === "pendiente") return "pending"
+    if (value === "hecho") return "done"
+    if (value === "fallo") return "failed"
+    return value
+  }),
   message: z.string().nullable(),
   requestedBy: z.string().nullable(),
   mine: z.boolean().default(false),
@@ -36,14 +46,14 @@ export const appRequestSchema = z.object({
 export type AppRequest = z.infer<typeof appRequestSchema>
 
 const REQUEST_NAMES: Record<AppRequest["type"], string> = {
-  "cuenta.abrir": "Abrir la cuenta",
-  "soporte.entrar": "Dejar entrar a soporte",
-  "equipo.quitar": "Quitar a una persona",
+  "account.open": "Abrir la cuenta",
+  "support.enter": "Dejar entrar a soporte",
+  "team.remove": "Quitar a una persona",
 }
 const STATUS_NAMES: Record<AppRequest["status"], string> = {
-  pendiente: "Pendiente",
-  hecho: "Hecho",
-  fallo: "Falló",
+  pending: "Pendiente",
+  done: "Hecho",
+  failed: "Falló",
 }
 
 /**
@@ -51,7 +61,7 @@ const STATUS_NAMES: Record<AppRequest["status"], string> = {
  * administración no se entera de cuándo acepta la tienda (ADR 0219); lo dice gestorIA al abrirla.
  */
 function statusName(request: AppRequest): string {
-  if (request.type === "soporte.entrar" && request.status === "hecho") return "Pedido a la tienda"
+  if (request.type === "support.enter" && request.status === "done") return "Pedido a la tienda"
   return STATUS_NAMES[request.status]
 }
 
@@ -77,9 +87,9 @@ export function AppRequestList({
             <span className="font-medium">{REQUEST_NAMES[request.type]}</span>
             <Badge
               variant={
-                request.status === "fallo"
+                request.status === "failed"
                   ? "destructive"
-                  : request.status === "hecho"
+                  : request.status === "done"
                     ? "secondary"
                     : "outline"
               }
@@ -93,9 +103,9 @@ export function AppRequestList({
           {request.detail ? <p className="text-muted-foreground">{request.detail}</p> : null}
           {request.message ? (
             <p
-              className={request.status === "fallo" ? "text-destructive" : "text-muted-foreground"}
+              className={request.status === "failed" ? "text-destructive" : "text-muted-foreground"}
             >
-              {request.status === "pendiente"
+              {request.status === "pending"
                 ? `Todavía no llega: ${request.message}`
                 : request.message}
             </p>
@@ -141,12 +151,14 @@ export function AppRequestDrawer({
   accountId,
   app,
   kind,
+  legacy,
   onClose,
   onSaved,
 }: {
   accountId: string
   app: string
-  kind: "soporte.entrar" | "equipo.quitar"
+  legacy: boolean
+  kind: "support.enter" | "team.remove"
   onClose: () => void
   onSaved: () => void
 }) {
@@ -157,15 +169,15 @@ export function AppRequestDrawer({
         body: JSON.stringify(body),
       }),
   })
-  const support = kind === "soporte.entrar"
+  const support = kind === "support.enter"
   const form = useAppForm({
     defaultValues: { minutes: "30", reason: "", email: "" },
     validators: { onSubmit: requestSchema(support) },
     onSubmit: async ({ value }) => {
       await send.mutateAsync(
         support
-          ? { type: kind, minutes: Number(value.minutes), reason: value.reason.trim() }
-          : { type: kind, email: value.email.trim(), reason: value.reason.trim() },
+          ? { type: legacy ? "soporte.entrar" : kind, minutes: Number(value.minutes), reason: value.reason.trim() }
+          : { type: legacy ? "equipo.quitar" : kind, email: value.email.trim(), reason: value.reason.trim() },
       )
       onSaved()
       onClose()

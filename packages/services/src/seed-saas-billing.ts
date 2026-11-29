@@ -133,7 +133,7 @@ const ACTION_PLAN = {
 } as const
 
 /**
- * El plan especial de Fundadores (ADR 0085 y 0247): sin cuota, la misma prueba
+ * El plan especial de Fundadores (ADR 0085 y 0248): sin cuota, la misma prueba
  * de regalo, todo con 50 % menos y 12 meses garantizados; sin negociación
  * encima. No sale en la web: lo asigna la administración.
  */
@@ -582,7 +582,7 @@ async function seedAppAccountDemo(db: Db, now: Date): Promise<void> {
       {
         app: "gestoria",
         accountId: account.id,
-        type: "soporte.entrar",
+        type: "support.enter",
         payload: {
           type: "support.enter",
           timestamp: ago(5).toISOString(),
@@ -594,7 +594,7 @@ async function seedAppAccountDemo(db: Db, now: Date): Promise<void> {
           },
         },
         requestedBy: SEED_STAFF_ADMIN_ID,
-        status: "hecho",
+        status: "done",
         resultMessage: "Pedido a la tienda: su Dueño o un Administrador decide si entras.",
         attempts: 1,
         doneAt: ago(5),
@@ -603,14 +603,14 @@ async function seedAppAccountDemo(db: Db, now: Date): Promise<void> {
       {
         app: "gestoria",
         accountId: account.id,
-        type: "equipo.quitar",
+        type: "team.remove",
         payload: {
           type: "team.remove",
           timestamp: ago(2).toISOString(),
           data: { account: "tienda-demo", userId: DEMO_ACTOR, reason: "Lo pidió por correo (ficticio)" },
         },
         requestedBy: SEED_STAFF_ADMIN_ID,
-        status: "fallo",
+        status: "failed",
         resultMessage: "Es el único Dueño de la tienda: antes, la tienda tiene que tener otro Dueño.",
         attempts: 1,
         doneAt: ago(2),

@@ -108,12 +108,18 @@ import {
   updateCustomer,
 } from "./customers.js"
 import {
-  applyLimaTemplate,
+  confirmProposal,
+  confirmProposalInput,
+  deliveryProposal,
   deliveryRulesInput,
   deliverySetup,
+  proposalInput,
   setDeliveryRules,
-  templateInput,
+  setShipFrom,
+  shipFromInput,
 } from "./delivery.js"
+import { deliveryPreview, previewInput, tryAddress, tryInput } from "./delivery-preview.js"
+import { deliveryRulesSave, saveDeliveryRules } from "./delivery-rules.js"
 import { dayQuery, dispatchBoard, dispatchCount } from "./dispatch.js"
 import {
   createExchange,
@@ -123,7 +129,10 @@ import {
   refundInput,
 } from "./exchanges.js"
 import type { Storage } from "./files.js"
+import { peruDistricts, provinceFile } from "./geo/geo.js"
 import { storeHome } from "./home.js"
+import { attend, inbox, inboxAction } from "./inbox.js"
+import { replyWithFile } from "./inbox-files.js"
 import {
   templateInput as industryTemplateInput,
   saveTemplate,
@@ -143,6 +152,7 @@ import {
   videoInput,
   videoPatch,
 } from "./media.js"
+import { readAttachment } from "./message-attachments.js"
 import {
   choicesInput,
   deviceInput,
@@ -221,6 +231,7 @@ import {
   removePaymentQr,
   updatePayment,
 } from "./payment-methods.js"
+import { pilotFor, pilotInput, preparePilot, removePilot } from "./pilot-meta.js"
 import { gridInput, saveGrid, simulateInput, simulatePrice } from "./product-sheet.js"
 import {
   aiCap,
@@ -263,6 +274,15 @@ import {
   updateDelivery,
   zoneChange,
 } from "./settings.js"
+import {
+  afterSocial,
+  connectSocial,
+  disconnectSocial,
+  receiveSocial,
+  socialChannel,
+  socialInput,
+  socialStatus,
+} from "./social-channels.js"
 import {
   agentSettings,
   agentSettingsInput,
@@ -338,6 +358,7 @@ import {
   afterWhatsApp,
   connectWhatsApp,
   disconnectWhatsApp,
+  inboxTemplates,
   productPhotoByLink,
   receiveWhatsApp,
   type WhatsAppDeps,
@@ -514,6 +535,7 @@ export function createApp(deps: AppDeps) {
   const sofi = {
     appDb: deps.appDb,
     lockDb: deps.ownerDb,
+    chatLocks: whatsapp.chatLocks,
     model,
     link,
     storage: deps.storage ?? null,
@@ -550,7 +572,8 @@ export function createApp(deps: AppDeps) {
     cors({
       origin: (origin) => (origin === webOrigin ? origin : ""),
       allowHeaders: ["Authorization", "Content-Type"],
-      allowMethods: ["GET", "POST", "PATCH", "DELETE"],
+      // PUT: guardar algo entero de una vez («Reglas» y el punto de despacho de Entregas).
+      allowMethods: ["GET", "POST", "PUT", "PATCH", "DELETE"],
       maxAge: 7200,
     }),
   )
@@ -617,6 +640,11 @@ export function createApp(deps: AppDeps) {
     "El archivo pesa demasiado: hasta 1,5 MB.",
   )
   app.use("*", (c, next) => {
+    if (
+      c.req.method === "POST" &&
+      /^\/api\/stores\/[^/]+\/inbox\/[^/]+\/attachments\/[^/]+$/.test(c.req.path)
+    )
+      return mediaPhoto(c, next)
     if (c.req.method === "POST" && MEDIA_PHOTO_UPLOAD.test(c.req.path)) return mediaPhoto(c, next)
     if (c.req.method === "POST" && VIDEO_UPLOAD.test(c.req.path)) return video(c, next)
     if (c.req.method === "POST" && BRAND_SAVE.test(c.req.path)) return brandSave(c, next)
@@ -778,13 +806,36 @@ export function createApp(deps: AppDeps) {
       "x-content-type-options": "nosniff",
     })
   })
-  app.post("/webhooks/whatsapp", async (c) => {
+  app.get("/webhooks/meta/:storeId", async (c) => {
+    const pilot = await pilotFor(deps.ownerDb, c.req.param("storeId"), whatsapp)
+    const challenge = pilot && whatsappChallenge(new URL(c.req.url).searchParams, pilot)
+    if (!challenge || !pilot) return c.body(null, 403)
+    await pilot.markVerified()
+    return c.text(challenge)
+  })
+  app.post("/webhooks/:channel{whatsapp|meta}/:storeId?", async (c) => {
+    const perStore = c.req.param("channel") === "meta"
+    const storeId = c.req.param("storeId")
+    if (perStore !== Boolean(storeId)) return c.body(null, 404)
+    const connection = storeId ? await pilotFor(deps.ownerDb, storeId, whatsapp) : whatsapp
+    if (!connection) return c.body(null, 401)
     const rawBody = await c.req.text()
     const headers: Record<string, string> = {}
     c.req.raw.headers.forEach((value, name) => {
       headers[name] = value
     })
-    const { status, pending } = await receiveWhatsApp(deps.ownerDb, whatsapp, { headers, rawBody })
+    const social = await receiveSocial(deps.ownerDb, connection, rawBody, headers)
+    if (!social.verified) return c.body(null, 401)
+    if (social.pending.length) {
+      const work = afterSocial(deps.ownerDb, connection, sofi, social.pending).catch(() =>
+        console.error("gestoria-api: no se pudo atender el chat de Meta"),
+      )
+      whatsapp.track?.(work)
+    }
+    const { status, pending } = await receiveWhatsApp(deps.ownerDb, connection, {
+      headers,
+      rawBody,
+    })
     if (status !== 200)
       return c.json(errorBody(c, "UNAUTHORIZED", "Aviso sin firma válida"), status)
     if (pending.conversations.length > 0 || pending.photos.length > 0) {
@@ -1061,11 +1112,48 @@ export function createApp(deps: AppDeps) {
     const input = await bodyOf(c, deliveryRulesInput)
     return c.json(await setDeliveryRules(deps.appDb, c.get("person"), c.req.param("id"), input))
   })
-  app.post("/api/stores/:id/delivery/lima-template", async (c) => {
-    const input = await bodyOf(c, templateInput)
-    const method = await applyLimaTemplate(deps.appDb, c.get("person"), c.req.param("id"), input)
+  // Entregas con el mapa (lienzo «Entregas con un mapa real»): el punto de despacho y la
+  // propuesta de zonas por cercanía. Las rutas nuevas van en inglés.
+  app.put("/api/stores/:id/delivery/ship-from", async (c) => {
+    const input = await bodyOf(c, shipFromInput)
+    return c.json(await setShipFrom(deps.appDb, c.get("person"), c.req.param("id"), input))
+  })
+  app.post("/api/stores/:id/delivery/proposal", async (c) => {
+    const input = await bodyOf(c, proposalInput)
+    return c.json(await deliveryProposal(deps.appDb, c.get("person"), c.req.param("id"), input))
+  })
+  // «Reglas»: el envío gratis, el pago al recibir por zona y el viaje fallido, en un guardado.
+  app.put("/api/stores/:id/delivery/rules", async (c) => {
+    const input = await bodyOf(c, deliveryRulesSave)
+    return c.json(await saveDeliveryRules(deps.appDb, c.get("person"), c.req.param("id"), input))
+  })
+  // «Así lo dice Sofi» y «Así lo dirá Sofi»: con lo guardado o con el borrador de un cajón.
+  app.post("/api/stores/:id/delivery/preview", async (c) => {
+    const input = await bodyOf(c, previewInput)
+    return c.json(await deliveryPreview(deps.appDb, c.get("person"), c.req.param("id"), input))
+  })
+  // «Probar una dirección»: el link de Google Maps (los cortos se abren aquí) o un punto.
+  app.post("/api/stores/:id/delivery/try", async (c) => {
+    const input = await bodyOf(c, tryInput)
+    return c.json(await tryAddress(deps.appDb, c.get("person"), c.req.param("id"), input))
+  })
+  app.post("/api/stores/:id/delivery/proposal/confirm", async (c) => {
+    const input = await bodyOf(c, confirmProposalInput)
+    const method = await confirmProposal(deps.appDb, c.get("person"), c.req.param("id"), input)
     return c.json({ method })
   })
+  // Los distritos de una provincia y el fondo propio del mapa (OpenStreetMap, ODbL): iguales para
+  // todas las tiendas; la versión va en la dirección, así se guardan en la caché del navegador.
+  app.get("/api/geo/provinces/:code/:part{districts|background}", (c) => {
+    const { code, part } = c.req.param()
+    const body = provinceFile(code, part === "districts" ? "districts" : "background")
+    if (!body) return c.json(errorBody(c, "NOT_FOUND", "Esa provincia no tiene ese mapa"), 404)
+    return c.body(body, 200, {
+      "content-type": "application/json; charset=utf-8",
+      "cache-control": "private, max-age=86400",
+    })
+  })
+  app.get("/api/geo/districts", (c) => c.json(peruDistricts()))
 
   // El catálogo (B3): productos, variantes, fotos, stock y la hoja.
   app.patch("/api/stores/:id/time-slots", async (c) => {
@@ -1319,9 +1407,9 @@ export function createApp(deps: AppDeps) {
   app.get("/api/stores/:id/templates", async (c) =>
     c.json(await storeTemplates(deps.appDb, c.get("person"), c.req.param("id"))),
   )
-  app.patch("/api/stores/:id/templates/:rubro", async (c) => {
+  app.patch("/api/stores/:id/templates/:industry", async (c) => {
     const input = await bodyOf(c, industryTemplateInput)
-    const { id, rubro: industry } = c.req.param()
+    const { id, industry } = c.req.param()
     return c.json({
       template: await saveTemplate(deps.appDb, c.get("person"), id, industry, input),
     })
@@ -1410,7 +1498,7 @@ export function createApp(deps: AppDeps) {
 
   // Los pedidos (B4): armar, cobrar y entregar.
   app.get("/api/stores/:id/orders", async (c) => {
-    const filter = (namedValueOf(c, "filter", "filtro") ?? "abiertos") as OrderFilter
+    const filter = (namedValueOf(c, "filter", "filtro") ?? "open") as OrderFilter
     if (!Object.hasOwn(ORDER_FILTERS, filter))
       throw new StoreError(400, "VALIDATION_ERROR", "Ese filtro no existe")
     return c.json(await listOrders(deps.appDb, c.get("person"), c.req.param("id"), filter))
@@ -1720,6 +1808,41 @@ export function createApp(deps: AppDeps) {
   app.get("/api/stores/:id/whatsapp", async (c) =>
     c.json(await whatsappStatus(deps.appDb, c.get("person"), c.req.param("id"), whatsapp)),
   )
+  app.get("/api/stores/:id/social-channels", async (c) =>
+    c.json(await socialStatus(deps.appDb, c.get("person"), c.req.param("id"), whatsapp)),
+  )
+  app.post("/api/stores/:id/social-channels/:channel", async (c) => {
+    const channel = socialChannel.safeParse(c.req.param("channel"))
+    if (!channel.success) return c.body(null, 404)
+    return c.json(
+      await connectSocial(
+        deps.appDb,
+        deps.ownerDb,
+        c.get("person"),
+        c.req.param("id"),
+        channel.data,
+        await bodyOf(c, socialInput),
+        whatsapp,
+      ),
+    )
+  })
+  app.delete("/api/stores/:id/social-channels/:channel", async (c) => {
+    const channel = socialChannel.safeParse(c.req.param("channel"))
+    if (!channel.success) return c.body(null, 404)
+    await disconnectSocial(deps.appDb, c.get("person"), c.req.param("id"), channel.data)
+    return c.body(null, 204)
+  })
+  app.delete("/api/stores/:id/meta-app", async (c) => {
+    await removePilot(deps.appDb, c.get("person"), c.req.param("id"))
+    return c.body(null, 204)
+  })
+  app.post("/api/stores/:id/meta-app", async (c) => {
+    const input = await bodyOf(c, pilotInput)
+    c.header("Cache-Control", "no-store")
+    return c.json(
+      await preparePilot(deps.appDb, c.get("person"), c.req.param("id"), input, whatsapp),
+    )
+  })
   app.post("/api/stores/:id/whatsapp", async (c) => {
     const input = await bodyOf(c, whatsappConnectInput)
     return c.json(
@@ -1783,6 +1906,39 @@ export function createApp(deps: AppDeps) {
   app.post("/api/stores/:id/sofi/tests", async (c) =>
     c.json(await newTestConversation(deps.appDb, c.get("person"), c.req.param("id")), 201),
   )
+  app.get("/api/stores/:id/inbox", async (c) =>
+    c.json(await inbox(deps.appDb, c.get("person"), c.req.param("id"))),
+  )
+  app.get("/api/stores/:id/inbox/:chatId/templates", async (c) => {
+    const { id, chatId } = c.req.param()
+    return c.json(
+      await inboxTemplates(deps.appDb, deps.ownerDb, c.get("person"), id, chatId, whatsapp),
+    )
+  })
+  app.post("/api/stores/:id/inbox/:chatId", async (c) => {
+    const { id, chatId } = c.req.param()
+    const action = await bodyOf(c, inboxAction)
+    return c.json(await attend(deps.appDb, c.get("person"), id, chatId, action))
+  })
+  app.post("/api/stores/:id/inbox/:chatId/attachments/:messageId", async (c) => {
+    const { id, chatId, messageId } = c.req.param()
+    if (!zod.uuid().safeParse(chatId).success || !zod.uuid().safeParse(messageId).success)
+      return c.body(null, 404)
+    const file = (await c.req.formData().catch(() => null))?.get("file")
+    if (!(file instanceof File))
+      throw new StoreError(400, "INVALID_FILE", "Elige un archivo para enviar")
+    return c.json(
+      await replyWithFile(
+        deps.appDb,
+        c.get("person"),
+        id,
+        chatId,
+        messageId,
+        file,
+        deps.attachments,
+      ),
+    )
+  })
   app.get("/api/stores/:id/conversations/:conversationId", async (c) => {
     const { id, conversationId } = c.req.param()
     return c.json({
@@ -1792,7 +1948,29 @@ export function createApp(deps: AppDeps) {
         id,
         conversationId,
         deps.storage,
+        c.req.query("history") === "linked",
       ),
+    })
+  })
+  app.get("/api/stores/:id/conversations/:chatId/attachments/:messageId", async (c) => {
+    const { id, chatId, messageId } = c.req.param()
+    if (!zod.uuid().safeParse(chatId).success || !zod.uuid().safeParse(messageId).success)
+      return c.body(null, 404)
+    const file = await readAttachment(
+      deps.appDb,
+      deps.attachments,
+      c.get("person"),
+      id,
+      chatId,
+      messageId,
+    )
+    return new Response(new Uint8Array(file.bytes), {
+      headers: {
+        "content-type": file.type,
+        "cache-control": "private, no-store",
+        "x-content-type-options": "nosniff",
+        "content-disposition": `attachment; filename*=UTF-8''${encodeURIComponent(file.filename)}`,
+      },
     })
   })
   const testsBy = new Map<string, { since: number; count: number }>()
@@ -1825,19 +2003,19 @@ export function createApp(deps: AppDeps) {
       } catch {
         throw new StoreError(400, "VALIDATION_ERROR", "El mensaje no se pudo leer")
       }
-      let carrito: unknown
+      let cart: unknown
       try {
-        carrito = JSON.parse(String(form.get("carrito") ?? "[]"))
+        cart = JSON.parse(String(form.get("cart") ?? form.get("carrito") ?? "[]"))
       } catch {
-        carrito = []
+        cart = []
       }
-      const desde = form.get("desde")
+      const productId = form.get("productId") ?? form.get("desde")
       input = customerMessageInput.parse({
         text: String(form.get("text") ?? ""),
-        ...(typeof desde === "string" && desde ? { desde } : {}),
-        ...(Array.isArray(carrito) && carrito.length ? { carrito } : {}),
+        ...(typeof productId === "string" && productId ? { productId } : {}),
+        ...(Array.isArray(cart) && cart.length ? { cart } : {}),
       })
-      const file = form.get("foto")
+      const file = form.get("photo") ?? form.get("foto")
       if (file instanceof File && file.size > 0) photo = new Uint8Array(await file.arrayBuffer())
     } else input = await bodyOf(c, customerMessageInput)
     const { id, conversationId } = c.req.param()

@@ -1,5 +1,5 @@
 {
-  "id": "0cb46534-8570-4e8a-84d0-3b7ad710ceaa",
+  "id": "8d14dc38-b939-41bd-ba43-4af69478aca7",
   "prevId": "75ebe25c-a427-4982-adbd-bec8de70df7d",
   "version": "7",
   "dialect": "postgresql",
@@ -236,6 +236,13 @@
           "name": "type",
           "type": "text",
           "primaryKey": false,
+          "notNull": true,
+          "default": "NULL"
+        },
+        "request_type": {
+          "name": "request_type",
+          "type": "text",
+          "primaryKey": false,
           "notNull": true
         },
         "payload": {
@@ -256,6 +263,13 @@
           "primaryKey": false,
           "notNull": true,
           "default": "'pendiente'"
+        },
+        "request_status": {
+          "name": "request_status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'pending'"
         },
         "result_message": {
           "name": "result_message",
@@ -316,6 +330,28 @@
           ],
           "isUnique": false,
           "where": "status = 'pendiente'",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "app_contract_request_due_idx": {
+          "name": "app_contract_request_due_idx",
+          "columns": [
+            {
+              "expression": "app",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "next_attempt_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "request_status = 'pending'",
           "concurrently": false,
           "method": "btree",
           "with": {}
@@ -384,9 +420,17 @@
           "name": "app_contract_request_type_check",
           "value": "\"admin\".\"app_contract_request\".\"type\" IN ('cuenta.abrir','soporte.entrar','equipo.quitar')"
         },
+        "app_contract_request_request_type_check": {
+          "name": "app_contract_request_request_type_check",
+          "value": "\"admin\".\"app_contract_request\".\"request_type\" IN ('account.open','support.enter','team.remove')"
+        },
         "app_contract_request_status_check": {
           "name": "app_contract_request_status_check",
           "value": "\"admin\".\"app_contract_request\".\"status\" IN ('pendiente','hecho','fallo') AND (\"admin\".\"app_contract_request\".\"status\" = 'pendiente') = (\"admin\".\"app_contract_request\".\"done_at\" IS NULL)"
+        },
+        "app_contract_request_request_status_check": {
+          "name": "app_contract_request_request_status_check",
+          "value": "\"admin\".\"app_contract_request\".\"request_status\" IN ('pending','done','failed') AND (\"admin\".\"app_contract_request\".\"request_status\" = 'pending') = (\"admin\".\"app_contract_request\".\"done_at\" IS NULL)"
         }
       },
       "isRLSEnabled": false
@@ -47536,6 +47580,12 @@
           "primaryKey": false,
           "notNull": true
         },
+        "waitlist_answer_days": {
+          "name": "waitlist_answer_days",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
         "commission_months": {
           "name": "commission_months",
           "type": "integer",
@@ -47605,7 +47655,7 @@
       "checkConstraints": {
         "saas_commercial_terms_limits_check": {
           "name": "saas_commercial_terms_limits_check",
-          "value": "\"admin\".\"saas_commercial_terms\".\"conversation_window_hours\" BETWEEN 1 AND 72\n        AND \"admin\".\"saas_commercial_terms\".\"recovery_window_days\" BETWEEN 1 AND 30\n        AND \"admin\".\"saas_commercial_terms\".\"review_auto_percent\" BETWEEN 0 AND 30\n        AND \"admin\".\"saas_commercial_terms\".\"review_answer_days\" BETWEEN 1 AND 10\n        AND \"admin\".\"saas_commercial_terms\".\"review_read_days\" BETWEEN 1 AND 30\n        AND \"admin\".\"saas_commercial_terms\".\"payment_days\" BETWEEN 1 AND 30\n        AND \"admin\".\"saas_commercial_terms\".\"grace_days\" BETWEEN 1 AND 30\n        AND \"admin\".\"saas_commercial_terms\".\"proof_extension_days\" BETWEEN 0 AND 10\n        AND \"admin\".\"saas_commercial_terms\".\"proof_extension_max\" BETWEEN 0 AND 3\n        AND \"admin\".\"saas_commercial_terms\".\"half_cycle_days\" BETWEEN 7 AND 21\n        AND \"admin\".\"saas_commercial_terms\".\"trial_days\" BETWEEN 7 AND 90\n        AND \"admin\".\"saas_commercial_terms\".\"warn_percent\" BETWEEN 50 AND 99\n        AND \"admin\".\"saas_commercial_terms\".\"alarm_percent\" BETWEEN 50 AND 99\n        AND \"admin\".\"saas_commercial_terms\".\"warn_percent\" < \"admin\".\"saas_commercial_terms\".\"alarm_percent\"\n        AND \"admin\".\"saas_commercial_terms\".\"commission_months\" BETWEEN 1 AND 36\n        AND \"admin\".\"saas_commercial_terms\".\"discount_notice_days\" BETWEEN 1 AND 30\n        AND \"admin\".\"saas_commercial_terms\".\"guarantee_notice_days\" BETWEEN 1 AND 60"
+          "value": "\"admin\".\"saas_commercial_terms\".\"conversation_window_hours\" BETWEEN 1 AND 72\n        AND \"admin\".\"saas_commercial_terms\".\"recovery_window_days\" BETWEEN 1 AND 30\n        AND \"admin\".\"saas_commercial_terms\".\"review_auto_percent\" BETWEEN 0 AND 30\n        AND \"admin\".\"saas_commercial_terms\".\"review_answer_days\" BETWEEN 1 AND 10\n        AND \"admin\".\"saas_commercial_terms\".\"review_read_days\" BETWEEN 1 AND 30\n        AND \"admin\".\"saas_commercial_terms\".\"payment_days\" BETWEEN 1 AND 30\n        AND \"admin\".\"saas_commercial_terms\".\"grace_days\" BETWEEN 1 AND 30\n        AND \"admin\".\"saas_commercial_terms\".\"proof_extension_days\" BETWEEN 0 AND 10\n        AND \"admin\".\"saas_commercial_terms\".\"proof_extension_max\" BETWEEN 0 AND 3\n        AND \"admin\".\"saas_commercial_terms\".\"half_cycle_days\" BETWEEN 7 AND 21\n        AND \"admin\".\"saas_commercial_terms\".\"trial_days\" BETWEEN 7 AND 90\n        AND \"admin\".\"saas_commercial_terms\".\"warn_percent\" BETWEEN 50 AND 99\n        AND \"admin\".\"saas_commercial_terms\".\"alarm_percent\" BETWEEN 50 AND 99\n        AND \"admin\".\"saas_commercial_terms\".\"warn_percent\" < \"admin\".\"saas_commercial_terms\".\"alarm_percent\"\n        AND \"admin\".\"saas_commercial_terms\".\"waitlist_answer_days\" BETWEEN 1 AND 10\n        AND \"admin\".\"saas_commercial_terms\".\"commission_months\" BETWEEN 1 AND 36\n        AND \"admin\".\"saas_commercial_terms\".\"discount_notice_days\" BETWEEN 1 AND 30\n        AND \"admin\".\"saas_commercial_terms\".\"guarantee_notice_days\" BETWEEN 1 AND 60"
         },
         "saas_commercial_terms_reason_check": {
           "name": "saas_commercial_terms_reason_check",
@@ -49405,6 +49455,12 @@
           "notNull": true,
           "default": false
         },
+        "seat_limit": {
+          "name": "seat_limit",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
         "guarantee_months": {
           "name": "guarantee_months",
           "type": "integer",
@@ -49482,9 +49538,9 @@
           "name": "saas_plan_product_check",
           "value": "\"admin\".\"saas_plan\".\"product\" IN ('dental','medical','optical','gestoria')"
         },
-        "saas_plan_guarantee_check": {
-          "name": "saas_plan_guarantee_check",
-          "value": "\"admin\".\"saas_plan\".\"guarantee_months\" IS NULL OR \"admin\".\"saas_plan\".\"guarantee_months\" BETWEEN 1 AND 120"
+        "saas_plan_founders_check": {
+          "name": "saas_plan_founders_check",
+          "value": "(\"admin\".\"saas_plan\".\"seat_limit\" IS NULL OR \"admin\".\"saas_plan\".\"seat_limit\" > 0) AND (\"admin\".\"saas_plan\".\"guarantee_months\" IS NULL OR \"admin\".\"saas_plan\".\"guarantee_months\" BETWEEN 1 AND 120)"
         },
         "saas_plan_action_check": {
           "name": "saas_plan_action_check",
@@ -49803,6 +49859,99 @@
         "saas_seller_commission_status_check": {
           "name": "saas_seller_commission_status_check",
           "value": "\"admin\".\"saas_seller_commission\".\"status\" IN ('pendiente','liquidada','ajustada')"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "admin.saas_signup_policy": {
+      "name": "saas_signup_policy",
+      "schema": "admin",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "integer",
+          "primaryKey": true,
+          "notNull": true,
+          "default": 1
+        },
+        "mode": {
+          "name": "mode",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'invitacion'"
+        },
+        "medical_mode": {
+          "name": "medical_mode",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'invitacion'"
+        },
+        "optical_mode": {
+          "name": "optical_mode",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'invitacion'"
+        },
+        "updated_by": {
+          "name": "updated_by",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "saas_signup_policy_updated_by_user_id_fk": {
+          "name": "saas_signup_policy_updated_by_user_id_fk",
+          "tableFrom": "saas_signup_policy",
+          "tableTo": "user",
+          "schemaTo": "auth",
+          "columnsFrom": [
+            "updated_by"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "saas_signup_policy_singleton_check": {
+          "name": "saas_signup_policy_singleton_check",
+          "value": "\"admin\".\"saas_signup_policy\".\"id\" = 1"
+        },
+        "saas_signup_policy_mode_check": {
+          "name": "saas_signup_policy_mode_check",
+          "value": "\"admin\".\"saas_signup_policy\".\"mode\" IN ('invitacion','abierta')"
+        },
+        "saas_signup_policy_medical_mode_check": {
+          "name": "saas_signup_policy_medical_mode_check",
+          "value": "\"admin\".\"saas_signup_policy\".\"medical_mode\" IN ('invitacion','abierta')"
+        },
+        "saas_signup_policy_optical_mode_check": {
+          "name": "saas_signup_policy_optical_mode_check",
+          "value": "\"admin\".\"saas_signup_policy\".\"optical_mode\" IN ('invitacion','abierta')"
         }
       },
       "isRLSEnabled": false

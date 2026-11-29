@@ -368,9 +368,16 @@ export function createSaasBillingRoute(deps: SaasBillingAdminDeps) {
         getAppAccountDetail(deps.ownerDb, accountId),
         listAppContractRequests(deps.ownerDb, accountId, actor.userId),
       ])
+      // Una pestaña abierta antes del despliegue aún valida los valores de la lista en español.
+      const current = c.req.query("requestFormat") === "2"
       return {
         ...detail,
-        requests,
+        requestFormat: current ? 2 : 1,
+        requests: current ? requests : requests.map((request) => ({
+          ...request,
+          type: ({ "account.open": "cuenta.abrir", "support.enter": "soporte.entrar", "team.remove": "equipo.quitar" } as const)[request.type],
+          status: ({ pending: "pendiente", done: "hecho", failed: "fallo" } as const)[request.status],
+        })),
         // ¿Se le puede pedir algo a su app? Sin su dirección y su secreto, los botones lo dicen.
         canRequest: senders.some((sender) => sender.app === detail.account.app),
       }
@@ -393,7 +400,7 @@ export function createSaasBillingRoute(deps: SaasBillingAdminDeps) {
   const requestInput = z.discriminatedUnion("type", [
     z
       .object({
-        type: z.literal("soporte.entrar"),
+        type: z.literal(["support.enter", "soporte.entrar"]),
         minutes: z
           .number()
           .int()
@@ -404,7 +411,7 @@ export function createSaasBillingRoute(deps: SaasBillingAdminDeps) {
       .strict(),
     z
       .object({
-        type: z.literal("equipo.quitar"),
+        type: z.literal(["team.remove", "equipo.quitar"]),
         email: z.string().trim().toLowerCase().email("Escribe el correo de su cuenta").max(254),
         reason,
       })
@@ -418,14 +425,15 @@ export function createSaasBillingRoute(deps: SaasBillingAdminDeps) {
     if (!parsed.success) return validationError(c, parsed.error.issues)
     const accountId = c.req.param("accountId")
     const input = parsed.data
+    const support = "minutes" in input
     const response = await runStaffWrite(
       c,
       201,
       actor,
-      { action: `saas.account_request.${input.type}`, organizationId: accountId },
+      { action: `saas.account_request.${support ? "support.enter" : "team.remove"}`, organizationId: accountId },
       async (tx) => ({
         id:
-          input.type === "soporte.entrar"
+          support
             ? await requestAppSupportAccess(tx, senders, actor, accountId, input)
             : await requestAppPersonRemoval(tx, senders, actor, accountId, input),
       }),
@@ -1734,7 +1742,7 @@ export function createSaasPreAuthGuard(deps: SaasPreAuthDeps) {
       return next()
     }
     if (tail !== "create") return next()
-    // El alta es libre (ADR 0247): cualquiera abre su clínica. Con la invitación de la
+    // El alta es libre (ADR 0248): cualquiera abre su clínica. Con la invitación de la
     // administración, entra con el plan que se negoció; sin ella, con la prueba del de lista.
     // Un producto sin plan publicado (vistIA todavía) no se frena aquí: su web no invita a
     // crear la cuenta, y los entornos sin planes también abren clínicas en prueba.

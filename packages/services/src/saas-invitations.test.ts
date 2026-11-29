@@ -41,7 +41,7 @@ import { decideSaasNegotiation, getOrganizationBillingTerms, getSaasAlerts, setS
 import { insertOrg, ownerDb, setupTestDb } from "./test-setup.js"
 import { submitWaitlistRequest } from "./waitlist-test-kit.js"
 
-/** Las solicitudes que quedaron, los planes especiales (ADR 0247) y el precio negociado con vencimiento (issue 168). */
+/** Las solicitudes que quedaron, los planes especiales (ADR 0248) y el precio negociado con vencimiento (issue 168). */
 setupTestDb()
 const admin = { userId: "invitations-admin", role: "admin" as const }
 const support = { userId: "invitations-support", role: "support" as const }

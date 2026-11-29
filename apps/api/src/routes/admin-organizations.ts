@@ -510,7 +510,7 @@ export function createAdminOrganizationsRoute(deps: AdminOrganizationsDeps) {
   })
 
   // O2: cobro y consumo de la clínica (ADR 0031). Precio y prueba son de la administración: soporte no ve importes (ADR 0094).
-  // Con «Cambiar a un plan especial» mientras la clínica sigue en prueba (ADR 0192 y 0247).
+  // Con «Cambiar a un plan especial» mientras la clínica sigue en prueba (ADR 0192 y 0248).
   app.get("/:id/billing", async (c) => {
     const actor = adminContextOf(c)
     const denied = forbidUnlessManager(c, actor)

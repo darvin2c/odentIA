@@ -27,14 +27,14 @@ import { StoreHeader, useStoreContext } from "./stores"
 
 type Period = StoreReport["period"]
 const PERIODS: { value: Period; label: string }[] = [
-  { value: "mes", label: "Este mes" },
-  { value: "semana", label: "Esta semana" },
-  { value: "hoy", label: "Hoy" },
+  { value: "month", label: "Este mes" },
+  { value: "week", label: "Esta semana" },
+  { value: "today", label: "Hoy" },
 ]
 
 export function ReportsPage() {
   const { store } = useStoreContext()
-  const [period, setPeriod] = useState<Period>("mes")
+  const [period, setPeriod] = useState<Period>("month")
   // Los periodos los cuenta el servidor con la hora de la tienda.
   const report = useQuery({
     queryKey: ["reportes", store.id, period],
