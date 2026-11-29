@@ -59,6 +59,9 @@ export interface Showcase {
     color: string | null
     currency: string
     link: string | null
+    /** El logo y la portada de «Tu marca», con enlaces que vencen; null si no puso. */
+    logo?: string | null
+    cover?: string | null
     /** Cómo escribirle o encontrarla; vacío si la tienda no puso nada. */
     contact: { id: string; label: string; href: string }[]
     deliveries: ShowcaseDelivery[]

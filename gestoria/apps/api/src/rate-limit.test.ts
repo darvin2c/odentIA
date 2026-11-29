@@ -10,12 +10,14 @@ describe("el tope de pedidos", () => {
     expect(limit.hit("a", 1100)).toBe(true)
   })
 
-  it("no crece sin fin: lleno de claves, empieza de cero", () => {
+  it("no crece sin fin: lleno de claves, olvida la más vieja y no las demás", () => {
     const limit = createRateLimit({ max: 1, windowMs: 60_000, maxKeys: 2 })
     limit.hit("a", 0)
     limit.hit("b", 0)
     expect(limit.hit("a", 1)).toBe(false)
+    // Llenarla con claves inventadas no le borra el tope a quien ya lo gastó.
     expect(limit.hit("c", 1)).toBe(true)
+    expect(limit.hit("b", 2)).toBe(false)
     expect(limit.hit("a", 2)).toBe(true)
   })
 
@@ -25,5 +27,16 @@ describe("el tope de pedidos", () => {
       "198.51.100.4",
     )
     expect(clientIp(new Headers())).toBe("local")
+  })
+
+  it("la IP que manda la web de las tiendas vale solo con su clave", () => {
+    const key = "k".repeat(40)
+    const from = (extra: Record<string, string>) =>
+      new Headers({ "cf-connecting-ip": "104.28.0.1", "x-storefront-ip": "203.0.113.7", ...extra })
+    expect(clientIp(from({ "x-storefront-key": key }), key)).toBe("web:203.0.113.7")
+    expect(clientIp(from({ "x-storefront-key": "otra" }), key)).toBe("104.28.0.1")
+    expect(clientIp(from({}), key)).toBe("104.28.0.1")
+    // Sin clave configurada, nadie puede elegir su IP.
+    expect(clientIp(from({ "x-storefront-key": key }), null)).toBe("104.28.0.1")
   })
 })

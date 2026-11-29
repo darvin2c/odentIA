@@ -1,5 +1,6 @@
-import { type Db, stockMovement } from "@gestoria/db"
-import { type SQL, sql } from "drizzle-orm"
+import { type Db, stockMovement, store } from "@gestoria/db"
+import { eq, type SQL, sql } from "drizzle-orm"
+import { DEFAULT_HOLD_HOURS } from "./store-rules.js"
 
 /**
  * Separar lo que lleva un pedido por pagar (lienzo de Pedidos, tablero 5; ADR 0241). El stock baja
@@ -11,26 +12,44 @@ import { type SQL, sql } from "drizzle-orm"
  * - Separa un pedido por pagar hasta su vencimiento, y uno que espera que una persona confirme su
  *   captura mientras espera (no vence: el dinero puede estar en camino).
  * - Al vencer sin pago, la vuelta de gestorIA lo anula sola (`automations.ts`): lo separado se libera.
- * - Los pedidos de «Probar a Sofi», los que se pagan al recibir y los de antes no separan.
+ * - Uno que se paga al recibir separa desde que se confirma hasta que sale (su stock baja al salir).
+ * - Los pedidos de «Probar a Sofi», los cambios y los de antes no separan.
  */
 
-/** Cuánto separa un pedido por pagar. */
-export const HOLD_MS = 24 * 3_600_000
+/** El día más para otra captura tras «No coincide»: es del pago y no sigue lo que elige la tienda. */
+export const HOLD_MS = DEFAULT_HOLD_HOURS * 3_600_000
 
-/**
- * Hasta cuándo separa un pedido que se anota ahora: 24 horas, o lo que vale su precio negociado si
- * vence antes (la clienta oyó esa hora). Así el link, lo separado y el precio vencen juntos.
- */
-export function holdUntil(now: Date, priceExpiresAt: Date | null): Date {
-  const day = new Date(now.getTime() + HOLD_MS)
-  return priceExpiresAt && priceExpiresAt < day ? priceExpiresAt : day
+/** Las horas que separa la tienda un pedido por pagar (Datos de la tienda). */
+export async function holdHoursIn(tx: Db, storeId: string): Promise<number> {
+  const [row] = await tx.select({ hours: store.holdHours }).from(store).where(eq(store.id, storeId))
+  return row?.hours ?? DEFAULT_HOLD_HOURS
 }
 
-/** Si un pedido (`o`, el alias de `sale_order`) separa lo que lleva en ese momento. */
+/**
+ * Hasta cuándo separa un pedido que se anota ahora: las horas de su tienda (`holdHoursIn`), o lo
+ * que vale su precio negociado si vence antes (la clienta oyó esa hora). La usan el pedido del
+ * equipo, el de Sofi y el plazo de lo que ella ofrece.
+ */
+export function holdUntil(now: Date, hours: number, priceExpiresAt: Date | null): Date {
+  const limit = new Date(now.getTime() + hours * 3_600_000)
+  return priceExpiresAt && priceExpiresAt < limit ? priceExpiresAt : limit
+}
+
+/**
+ * Si un pedido (`o`, el alias de `sale_order`) separa lo que lleva en ese momento: el por pagar hasta
+ * que vence, el que espera su captura, y el que se paga al recibir desde que se confirma hasta que
+ * sale (lienzo de pasarelas, decisión 26): su stock baja al salir, y mientras tanto no se le vende a
+ * otra. Uno al recibir que ya vendió lo suyo (o un cambio) no separa: ya está fuera del stock.
+ */
 export function holdsSql(o: string, now: Date): SQL {
   const a = sql.raw(o)
-  return sql`(${a}.test = false and ${a}.held_until is not null and (
-    ${a}.state = 'to_confirm' or (${a}.state = 'to_pay' and ${a}.held_until > ${now.toISOString()}::timestamptz)))`
+  return sql`(${a}.test = false and ((${a}.held_until is not null and (
+    ${a}.state = 'to_confirm' or (${a}.state = 'to_pay' and ${a}.held_until > ${now.toISOString()}::timestamptz)))
+    or (${a}.state = 'to_ship' and ${a}.payment_collection = 'on_delivery'
+      and ${a}.exchange_of_id is null and not exists (
+        select 1 from stock_movement m where m.store_id = ${a}.store_id and m.kind = 'sale'
+          and (m.reference = 'Pedido ' || (case when ${a}.number < 10000 then lpad(${a}.number::text, 4, '0') else ${a}.number::text end)
+            or m.reference like 'Pedido ' || (case when ${a}.number < 10000 then lpad(${a}.number::text, 4, '0') else ${a}.number::text end) || ' · %')))))`
 }
 
 /** Lo separado ahora de cada variante de la tienda, por los pedidos que separan (o solo esas). */

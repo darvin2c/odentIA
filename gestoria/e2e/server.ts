@@ -179,6 +179,8 @@ const mercadoPago = fakeMercadoPago({
     await app.request(url.toString(), { method: "POST", body: "{}" })
   },
 })
+/** La llave de las credenciales; la demo la usa también para conectar sus pasarelas de prueba. */
+const SECRETS_KEY = randomBytes(32)
 // El ensayo de Android (`android/updates.py`) deja sus actualizaciones por aire en una carpeta,
 // como la publicación de GitHub: la API lee de ahí el puntero y el celular baja los archivos de
 // un servidor de archivos en el puerto 4712.
@@ -210,8 +212,19 @@ const app = createApp({
   account: { url: ACCOUNT, eventsSecret: "", keys: createLocalJWKSet({ keys: [jwk] }) },
   webURL: WEB,
   link: {
-    adapters: { mercadopago: mercadoPago.adapter },
-    secretsKey: randomBytes(32),
+    adapters: {
+      mercadopago: mercadoPago.adapter,
+      // Culqi controlado, sin la red: reconoce cualquier llave secreta bien escrita y no cobra
+      // nada (su ventana real no abre con las llaves de la demo).
+      culqi: {
+        check: async () => "ok",
+        charge: async () => ({
+          kind: "declined",
+          message: "Prueba de gestorIA: aquí no se cobra.",
+        }),
+      },
+    },
+    secretsKey: SECRETS_KEY,
     apiURL: `http://127.0.0.1:${API_PORT}`,
     app: {
       clientId: "app-e2e",
@@ -329,6 +342,8 @@ await db.ownerDb.insert(agentGap).values({
 if (process.env.E2E_DEMO === "1") {
   const { DEMO_STORE_ID, seedDemoStore } = await import("../apps/api/src/seed.js")
   const { seedDemoMedia } = await import("../apps/api/src/seed-media.js")
+  // La semilla conecta Mercado Pago y Culqi en modo prueba con la llave de este servidor.
+  process.env.GESTORIA_SECRETS_KEY = SECRETS_KEY.toString("base64")
   await seedDemoStore(db.ownerDb, undefined, buckets)
   await db.ownerDb.insert(storeMember).values([
     { storeId: DEMO_STORE_ID, userId: rosa.id, role: "owner", addedBy: "semilla-rosa" },

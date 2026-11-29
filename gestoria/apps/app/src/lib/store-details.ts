@@ -1,6 +1,8 @@
 import {
   type AnyTaxRegime,
   cleanRuc,
+  HOLD_HOURS_PROBLEM,
+  invoiceProblem,
   isRucRegime,
   ORDER_PREFIX_PATTERN,
   ORDER_PREFIX_PROBLEM,
@@ -11,6 +13,7 @@ import {
   SOCIALS,
   socialHandle,
   TAX_COUNTRY,
+  validHoldHours,
 } from "../../../api/src/store-rules"
 
 /**
@@ -30,6 +33,10 @@ export interface StoreProfile {
     taxId: string | null
     legalName: string | null
     fiscalAddress: string | null
+    /** «Doy factura»: la clienta ve «¿Necesitas factura?» al pagar. */
+    issuesInvoices: boolean
+    /** Por qué no se puede dar factura ahora (sin RUC o en Nuevo RUS); null si se puede. */
+    invoiceBlock: string | null
   }
   contact: {
     whatsapp: string | null
@@ -39,6 +46,8 @@ export interface StoreProfile {
     facebook: string | null
   }
   orderPrefix: string | null
+  /** Las horas que separa un pedido por pagar. */
+  holdHours: number
   suggestedPrefix: string | null
   nextNumber: number
   sales: number
@@ -65,12 +74,14 @@ export interface DataValues {
   legalName: string
   fiscalAddress: string
   regime: RucRegime | null
+  issuesInvoices: boolean
   whatsapp: string | null
   email: string
   instagram: string
   tiktok: string
   facebook: string
   prefix: string
+  holdHours: string
 }
 
 const at = (handle: string | null) => (handle ? `@${handle}` : "")
@@ -87,16 +98,27 @@ export function valuesOf(profile: StoreProfile): DataValues {
     legalName: tax.legalName ?? "",
     fiscalAddress: tax.fiscalAddress ?? "",
     regime: isRucRegime(tax.regime) ? tax.regime : null,
+    issuesInvoices: tax.issuesInvoices,
     whatsapp: contact.whatsapp,
     email: contact.email ?? "",
     instagram: at(contact.instagram),
     tiktok: at(contact.tiktok),
     facebook: at(contact.facebook),
     prefix: profile.orderPrefix ?? "",
+    holdHours: String(profile.holdHours),
   }
 }
 
 /** Los impuestos tal como se guardarían. */
+/**
+ * Por qué no se puede encender «Doy factura» con lo que dice ahora el formulario (sin RUC, en Nuevo
+ * RUS): la misma regla del servidor. Undefined: se puede.
+ */
+export function invoiceBlockOf(values: DataValues): string | undefined {
+  const tax = taxOf(values)
+  return invoiceProblem(tax.taxRegime, tax.taxId)
+}
+
 function taxOf(values: DataValues) {
   const ruc = values.hasRuc === "yes"
   return {
@@ -120,6 +142,8 @@ function fieldsOf(values: DataValues) {
     socialTiktok: socialHandle(values.tiktok) ?? (values.tiktok.trim() || null),
     socialFacebook: socialHandle(values.facebook) ?? (values.facebook.trim() || null),
     orderPrefix: values.prefix.trim().toUpperCase() || null,
+    // Vacío o mal escrito no llega a enviarse: lo frena `problemsOf`.
+    holdHours: Number(values.holdHours.trim()),
   }
 }
 
@@ -129,11 +153,12 @@ function fieldsOf(values: DataValues) {
  * razón social y su dirección, aunque digan lo mismo que las de antes.
  */
 export function payloadOf(values: DataValues, saved: DataValues) {
-  const payload: Record<string, string | null> = {}
+  const payload: Record<string, string | number | boolean | null> = {}
   const now = fieldsOf(values)
   const before = fieldsOf(saved)
+  // `Object.is`: unas horas mal escritas (NaN) en los dos lados no son un cambio.
   for (const key of Object.keys(now) as (keyof typeof now)[])
-    if (now[key] !== before[key]) payload[key] = now[key]
+    if (!Object.is(now[key], before[key])) payload[key] = now[key]
   if (values.country !== TAX_COUNTRY) return payload
   const tax = taxOf(values)
   const old = taxOf(saved)
@@ -141,6 +166,9 @@ export function payloadOf(values: DataValues, saved: DataValues) {
     if (tax[key] !== old[key]) payload[key] = tax[key]
   if (payload.taxId)
     Object.assign(payload, { legalName: tax.legalName, fiscalAddress: tax.fiscalAddress })
+  // Sin poder dar factura no se manda encendido: el servidor la apaga en el mismo cambio.
+  const issues = values.issuesInvoices && !invoiceBlockOf(values)
+  if (issues !== saved.issuesInvoices) payload.issuesInvoices = issues
   return payload
 }
 
@@ -170,6 +198,7 @@ export function problemsOf(values: DataValues): Partial<Record<keyof DataValues,
     if (socialHandle(values[social]) === undefined) problems[social] = SOCIAL_PROBLEM
   const prefix = values.prefix.trim().toUpperCase()
   if (prefix && !ORDER_PREFIX_PATTERN.test(prefix)) problems.prefix = ORDER_PREFIX_PROBLEM
+  if (!validHoldHours(Number(values.holdHours.trim()))) problems.holdHours = HOLD_HOURS_PROBLEM
   return problems
 }
 
@@ -185,4 +214,5 @@ export const SERVER_FIELDS: Record<string, keyof DataValues> = {
   socialTiktok: "tiktok",
   socialFacebook: "facebook",
   orderPrefix: "prefix",
+  holdHours: "holdHours",
 }

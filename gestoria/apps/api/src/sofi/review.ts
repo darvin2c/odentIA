@@ -11,7 +11,7 @@ import { fractionDigits } from "../money.js"
  *   dinero confirmado: una captura queda por confirmar (tablero 8).
  * - Nunca dice que hizo algo que no hizo para vender (tablero 21): «hablé con la tienda», «le
  *   pregunté al dueño», ni que separa el producto si ningún pedido de la conversación lo separa (se
- *   separa al armar el pedido, 24 horas).
+ *   separa al armar el pedido, las horas que eligió la tienda).
  *
  * Si algo no pasa, Sofi lo corrige una vez; si vuelve a fallar, no sale y la conversación pasa
  * a una persona (`sofi.ts`).
@@ -115,8 +115,8 @@ const INVENTED = [
   new RegExp(String.raw`\b${PEOPLE}\s+(?:me\s+)?(?:autoriz[oó]|aprob[oó]|acept[oó])`, "iu"),
 ]
 /**
- * Separar el producto: lo hace armar el pedido (24 horas, `stock-holds.ts`). Antes de armarlo, Sofi no
- * lo promete; con un pedido por pagar en la conversación, sí puede decirlo.
+ * Separar el producto: lo hace armar el pedido (`stock-holds.ts`). Antes de armarlo, Sofi no lo
+ * promete; con un pedido por pagar en la conversación, sí puede decirlo.
  */
 const HOLDS =
   /\b(?:te\s+(?:lo|la|los|las)\s+(?:separo|reservo|guardo|aparto)|(?:queda|est[aá]|va)\s+separad[oa]s?\s+para\s+ti)/iu

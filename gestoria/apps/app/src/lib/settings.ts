@@ -219,7 +219,9 @@ export const ONLY_YOURS_TEXT =
 /** El apartado de una ruta de la tienda (`/settings/brand`), o null si no es uno. */
 export function configSectionOf(path: string): ConfigSection | null {
   const sectionPath =
-    path === "/settings/integrations/mercado-pago" || path === "/settings/integrations/whatsapp"
+    path === "/settings/integrations/mercado-pago" ||
+    path === "/settings/integrations/culqi" ||
+    path === "/settings/integrations/whatsapp"
       ? SECTIONS.integraciones.path
       : path
   return (
@@ -268,7 +270,7 @@ export interface ConfigOverview {
   payments: { name: string; typeCode: PaymentTypeCode; collection: PaymentCollection }[]
   /** La pasarela del link de pago: con qué, en qué modo y si sirve (sin cuenta ni llaves). */
   paymentLink: {
-    provider: "mercadopago"
+    provider: "mercadopago" | "culqi"
     mode: "test" | "live"
     state: "conectada" | "vencida" | "sin_permiso"
   } | null
@@ -324,6 +326,7 @@ export const PROVIDER_NAMES: Record<
   string
 > = {
   mercadopago: "Mercado Pago",
+  culqi: "Culqi",
 }
 
 /** «Yape», «Yape y Plin», «Yape, Plin y BCP». */
@@ -484,7 +487,10 @@ export function toDoItems(
           : `Con ${PROVIDER_NAMES[gateway.provider]}: el pago se confirma solo.`,
     action: {
       label: charging ? "Ver" : gateway ? "Terminar" : "Conectar pasarela",
-      path: "/settings/integrations/mercado-pago",
+      path:
+        gateway?.provider === "culqi"
+          ? "/settings/integrations/culqi"
+          : "/settings/integrations/mercado-pago",
     },
   })
   return { selling, more }
@@ -772,6 +778,11 @@ export const SEARCH_INDEX: readonly SearchEntry[] = [
     text: "Letras del número de pedido",
     section: "datos",
     terms: ["número de pedido", "numero", "letras", "prefijo", "pedido"],
+  },
+  {
+    text: "Horas de separado",
+    section: "datos",
+    terms: ["separado", "separar", "reserva", "apartado", "vence", "por pagar"],
   },
   { text: "Logo y portada", section: "marca", terms: ["logo", "portada", "foto", "imagen"] },
   { text: "Color de tu marca", section: "marca", terms: ["color", "colores"] },

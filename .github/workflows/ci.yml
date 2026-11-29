@@ -497,7 +497,7 @@ jobs:
           node-version: 24
           cache: pnpm
       - if: env.OMITIR != 'true'
-        run: pnpm install --frozen-lockfile --filter @odentia/web... --filter @odentia/panel... --filter @odentia/admin... --filter @odentia/dental-clinic... --filter @odentia/medical-clinic... --filter @odentia/optical-clinic... --filter @gestoria/app... --filter @gestoria/web...
+        run: pnpm install --frozen-lockfile --filter @odentia/web... --filter @odentia/panel... --filter @odentia/admin... --filter @odentia/dental-clinic... --filter @odentia/medical-clinic... --filter @odentia/optical-clinic... --filter @gestoria/app... --filter @gestoria/web... --filter @gestoria/storefront...
       # Cada web es un build con su dominio y su producto; las dos usan la misma carpeta, así que
       # se publica una antes de armar la otra. La clave de Cloudflare solo llega al paso que publica.
       # `SALES_WHATSAPP` (variable del repositorio, E.164) es el WhatsApp de ventas del Grupo Sallca:
@@ -718,6 +718,21 @@ jobs:
       - name: Publicar la web de gestorIA
         if: env.OMITIR != 'true' && env.PUBLICAR == 'true' && contains(fromJSON(needs.alcance.outputs.cloudflare), '@gestoria/web')
         working-directory: gestoria/apps/web
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+        run: pnpm exec wrangler deploy
+
+      # La web de cada tienda (`<tienda>.gestoria24.com`, `gestoria-storefront`): Astro con servidor
+      # en su propio Worker. El comodín `*.gestoria24.com` y la clave GESTORIA_STOREFRONT_KEY se
+      # ponen a mano en Cloudflare (docs/deployment.md); sin el comodín, nadie llega a él.
+      - name: Armar la web de las tiendas de gestorIA
+        if: env.OMITIR != 'true' && contains(fromJSON(needs.alcance.outputs.cloudflare), '@gestoria/storefront')
+        working-directory: gestoria/apps/storefront
+        run: pnpm build && pnpm exec wrangler deploy --dry-run
+      - name: Publicar la web de las tiendas de gestorIA
+        if: env.OMITIR != 'true' && env.PUBLICAR == 'true' && contains(fromJSON(needs.alcance.outputs.cloudflare), '@gestoria/storefront')
+        working-directory: gestoria/apps/storefront
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}

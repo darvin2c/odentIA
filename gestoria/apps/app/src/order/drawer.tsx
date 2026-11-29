@@ -38,7 +38,17 @@ import { money } from "../lib/store"
 import { useStoreContext } from "../stores"
 import { ActionPanel } from "./actions"
 import { DoorBlock, PickupBlock } from "./door"
-import { Balance, Cart, Customer, Delivery, Origin, Steps, TestOrderBody } from "./parts"
+import { InvoiceBlock } from "./invoice"
+import {
+  Balance,
+  Cart,
+  Customer,
+  Delivery,
+  Origin,
+  Steps,
+  showBalance,
+  TestOrderBody,
+} from "./parts"
 import { CaseBlocks, CaseFollowOf, useFollowCase } from "./return-case"
 import { TopicPanel, useTopic } from "./topic"
 
@@ -370,6 +380,12 @@ export function correctionsOf(order: OrderDetail, can: (permission: string) => b
       order.balance.dueCents > 0 &&
       can("sales.handle"),
   )
+  // La factura de la clienta (lienzo de pasarelas, tablero 14): pedirla si la tienda la da y, con la
+  // pendiente, corregirla o volver a boleta.
+  const invoicing = !order.test && order.state !== "cancelled" && can("sales.handle")
+  add("invoice_request", "Pide factura", invoicing && order.issuesInvoices && !order.invoice)
+  add("invoice_request", "Corregir la factura", invoicing && order.invoice?.status === "pending")
+  add("invoice_drop", "Volver a boleta", invoicing && order.invoice?.status === "pending")
   // Un pedido con dinero devuelto ya no se anula; uno con un pago, solo quien confirma pagos.
   add(
     "cancel",
@@ -377,6 +393,12 @@ export function correctionsOf(order: OrderDetail, can: (permission: string) => b
     !["delivered", "cancelled"].includes(order.state) &&
       order.refunds.length === 0 &&
       (!order.moneyIn || can("payments.confirm")),
+  )
+  // Culqi no dijo si el pago con tarjeta entró: quien confirma pagos dice lo que vio en CulqiPanel.
+  add(
+    "settle_card",
+    "Revisé el pago con tarjeta",
+    order.cardInDoubt !== null && can("payments.confirm"),
   )
   return out
 }
@@ -807,7 +829,7 @@ function OrderSide({ order }: { order: OrderDetail }) {
       <Steps order={order} compact />
       <CaseBlocks order={order} />
       <Cart order={order} />
-      {order.state !== "cancelled" ? (
+      {showBalance(order) ? (
         <Balance
           order={order}
           onUndo={(payment) => drawer.go("undo", { payment })}
@@ -815,6 +837,7 @@ function OrderSide({ order }: { order: OrderDetail }) {
           onRefund={() => drawer.go("money_refund")}
         />
       ) : null}
+      <InvoiceBlock order={order} onIssue={() => drawer.go("invoice")} />
       <Delivery order={order} />
       <Customer order={order} />
       <Origin order={order} />

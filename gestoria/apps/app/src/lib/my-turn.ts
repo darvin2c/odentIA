@@ -36,11 +36,19 @@ export type OrderAction =
   | "refund"
   /** «Anotar la devolución»: el dinero que sobra de un pedido sin caso (un pago doble). */
   | "money_refund"
+  /** La factura de la clienta: copiar sus datos, subir el PDF o corregirla. */
+  | "invoice"
+  /** «Pide factura» (el ⋯): anotar los datos de la factura que pidió. */
+  | "invoice_request"
+  /** «Volver a boleta»: se quita la factura anotada (el ⋯). */
+  | "invoice_drop"
   /** Un reclamo (`?topic=`): su historia y «Cerrar el tema». */
   | "topic"
   /** El pago contra entrega: con cuánto paga (el vuelto) y perdonar el cargo del viaje. */
   | "pays_with"
   | "waive"
+  /** «Revisé el pago con tarjeta»: lo que se vio en CulqiPanel de un cobro en duda (el ⋯). */
+  | "settle_card"
 
 export const ORDER_ACTIONS: readonly OrderAction[] = [
   "confirm",
@@ -64,9 +72,13 @@ export const ORDER_ACTIONS: readonly OrderAction[] = [
   "review",
   "refund",
   "money_refund",
+  "invoice",
+  "invoice_request",
+  "invoice_drop",
   "topic",
   "pays_with",
   "waive",
+  "settle_card",
 ]
 
 export interface Task {
@@ -93,14 +105,18 @@ export function taskOf(item: CardToDo, money: (cents: number) => string, today: 
       // Si la captura dice justo lo que falta, no se repiten las cifras (como el prototipo); si
       // no, se dicen las dos para mirarlas antes de abrir.
       const exact = item.amountCents === item.totalCents - item.confirmedCents
+      // Lo que espera hace más de 30 minutos se dice primero: nadie lo revisó todavía.
+      const late = item.late && !item.atDoor ? "Espera hace más de 30 minutos. " : ""
       return {
-        text: item.byLink
-          ? `${who} pagó ${money(item.amountCents)} por el link y no coincide con el pedido: revísalo.`
-          : item.atDoor
-            ? `${first(item.atDoor)} está en la puerta de ${who}: confirma el ${item.method} de ${money(item.amountCents)}.`
-            : exact
-              ? `Confirma el ${item.method} de ${who}${item.confirmedCents > 0 ? " por lo que faltaba" : ""}: mira tu app y confirma lo que llegó.`
-              : `Confirma el ${item.method} de ${who}: la captura dice ${money(item.amountCents)} y el pedido es ${money(item.totalCents)}${item.confirmedCents > 0 ? `; ya pagó ${money(item.confirmedCents)}` : ""}.`,
+        text:
+          late +
+          (item.byLink
+            ? `${who} pagó ${money(item.amountCents)} por el link y no coincide con el pedido: revísalo.`
+            : item.atDoor
+              ? `${first(item.atDoor)} está en la puerta de ${who}: confirma el ${item.method} de ${money(item.amountCents)}.`
+              : exact
+                ? `Confirma el ${item.method} de ${who}${item.confirmedCents > 0 ? " por lo que faltaba" : ""}: mira tu app y confirma lo que llegó.`
+                : `Confirma el ${item.method} de ${who}: la captura dice ${money(item.amountCents)} y el pedido es ${money(item.totalCents)}${item.confirmedCents > 0 ? `; ya pagó ${money(item.confirmedCents)}` : ""}.`),
         button: "Ver y confirmar",
         action: "confirm",
       }
@@ -139,6 +155,20 @@ export function taskOf(item: CardToDo, money: (cents: number) => string, today: 
         text: `Quedó en un feriado (${item.holiday}): pásalo a otro día. El primero que repartes es ${day(item.openDay)}.`,
         button: "Pasar a otro día",
         action: "reschedule",
+      }
+    case "refund_due":
+      return {
+        text: item.cancelled
+          ? `Se anuló con ${money(item.cents)} pagado: devuélveselo a ${first(item.customer)} y anota con qué.`
+          : `${first(item.customer)} pagó ${money(item.cents)} de más: devuélveselo y anota con qué.`,
+        button: "Anotar la devolución",
+        action: "money_refund",
+      }
+    case "invoice":
+      return {
+        text: "Falta facturar: copia sus datos, factura en tu sistema y sube el PDF.",
+        button: "Facturar",
+        action: "invoice",
       }
     case "stock":
       return {

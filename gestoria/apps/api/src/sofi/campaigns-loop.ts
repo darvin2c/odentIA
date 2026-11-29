@@ -181,7 +181,7 @@ async function ownConversationsByRoot(tx: Db, storeId: string) {
     from linked l
     join customer c on c.id = l.customer_id
     join conversation v on v.id = l.id
-    where v.store_id = ${storeId} and v.channel <> 'test'
+    where v.store_id = ${storeId} and v.channel not in ('test', 'web')
     group by v.id, v.channel, v.handler, v.last_customer_at
     having count(distinct coalesce(c.merged_into, c.id)) = 1`)
   return Map.groupBy(

@@ -1,0 +1,57 @@
+---
+import { scriptJson } from "../lib/seo"
+import "../styles/site.css"
+
+interface Props {
+  title: string
+  description?: string
+  /** La dirección propia de la página, sin filtros ni lo elegido. */
+  canonical?: string
+  image?: string | null
+  type?: "website" | "product"
+  siteName?: string
+  color?: string | null
+  icon?: string | null
+  noindex?: boolean
+  jsonLd?: unknown
+}
+
+const {
+  title,
+  description,
+  canonical,
+  image,
+  type = "website",
+  siteName,
+  color,
+  icon,
+  noindex,
+  jsonLd,
+} = Astro.props
+---
+
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>{title}</title>
+    {description && <meta name="description" content={description} />}
+    {noindex && <meta name="robots" content="noindex" />}
+    {canonical && <link rel="canonical" href={canonical} />}
+    {color && <meta name="theme-color" content={color} />}
+    {icon && <link rel="icon" href={icon} />}
+    <meta property="og:type" content={type} />
+    <meta property="og:locale" content="es_PE" />
+    <meta property="og:title" content={title} />
+    {description && <meta property="og:description" content={description} />}
+    {canonical && <meta property="og:url" content={canonical} />}
+    {siteName && <meta property="og:site_name" content={siteName} />}
+    {image && <meta property="og:image" content={image} />}
+    <meta name="twitter:card" content={image ? "summary_large_image" : "summary"} />
+    {jsonLd && <script type="application/ld+json" is:inline set:html={scriptJson(jsonLd)} />}
+  </head>
+  <body>
+    <slot />
+  </body>
+</html>

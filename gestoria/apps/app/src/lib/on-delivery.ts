@@ -7,12 +7,18 @@
 import type { DeliveryType } from "./store"
 import type { FailedTrip } from "./zones"
 
-export type OnDeliveryAdvance = "none" | "shipping" | "half"
+export type OnDeliveryAdvance = "none" | "shipping" | "half" | "percent"
+
+/** Qué pasa con el adelanto si no lo recibe o no paga (la regla de la tienda). */
+export type OnDeliveryAdvanceOnFailure = "cover_trip" | "keep" | "refund_all"
 
 export interface OnDeliveryPolicy {
   enabled: boolean
   maxCents: number | null
   advance: OnDeliveryAdvance
+  /** Con «Un porcentaje»: de 1 a 99; null en lo demás. */
+  advancePercent: number | null
+  advanceOnFailure: OnDeliveryAdvanceOnFailure
   onlyReturning: boolean
 }
 
@@ -55,6 +61,17 @@ export const ADVANCE_OPTIONS: readonly { value: OnDeliveryAdvance; label: string
   { value: "none", label: "Nada: todo en la puerta" },
   { value: "shipping", label: "El envío, con su link" },
   { value: "half", label: "La mitad, con su link" },
+  { value: "percent", label: "Un porcentaje" },
+]
+
+/** Lo que pasa con el adelanto si no lo recibe o no paga; la primera es la de siempre. */
+export const ADVANCE_ON_FAILURE_OPTIONS: readonly {
+  value: OnDeliveryAdvanceOnFailure
+  label: string
+}[] = [
+  { value: "cover_trip", label: "Cubre el viaje y le devuelves el resto" },
+  { value: "keep", label: "Te lo quedas" },
+  { value: "refund_all", label: "Se lo devuelves todo" },
 ]
 
 /** Los montos máximos que se eligen, en la unidad de la moneda («Hasta S/ 400»); 0: sin tope. */

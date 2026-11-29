@@ -73,6 +73,8 @@ async function dueIn(tx: Db, storeId: string, now: Date) {
   const open = and(
     eq(conversation.storeId, storeId),
     ne(conversation.channel, "test"),
+    // En la web no hay a dónde escribirle primero.
+    ne(conversation.channel, "web"),
     eq(conversation.handler, "sofi"),
   )
   const orderConv = () =>

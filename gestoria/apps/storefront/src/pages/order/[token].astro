@@ -1,0 +1,190 @@
+---
+import { API_ORIGIN, withVisitor } from "../../lib/origin"
+import { storeOf } from "../../lib/store"
+
+export const prerender = false
+interface Summary {
+  shop: { name: string; currency: string; color: string | null }
+  code: string
+  state: string
+  name: string
+  lines: { name: string; variant: string; quantity: number; unitCents: number }[]
+  totalCents: number
+  deliveryCents: number
+  delivery: { name: string; zone: string | null; on: string | null }
+  heldUntil: string | null
+  paid: boolean
+  dueCents: number
+  /** Lo que cobra «Pagar ahora»: el total o, si paga al recibir con adelanto, solo el adelanto. */
+  payNowCents: number
+}
+const link = storeOf(Astro.url.hostname, import.meta.env.DEV)
+const token = Astro.params.token ?? ""
+const endpoint = link && /^[A-Za-z0-9_-]{22}$/.test(token) ? new URL(`/public/stores/${link}/orders/${token}`, API_ORIGIN) : null
+const headers = Astro.response.headers
+headers.set("Cache-Control", "private, no-store")
+// «same-origin» y no «no-referrer»: con ese, el navegador manda `Origin: null` en el formulario de
+// pago y se rechazaría. Hacia afuera la dirección sigue sin salir.
+headers.set("Referrer-Policy", "same-origin")
+headers.set("X-Robots-Tag", "noindex, nofollow")
+headers.set("Content-Security-Policy", "frame-ancestors 'none'; form-action 'self' https:")
+let summary: Summary | null = null
+let message = ""
+/** Culqi no tiene link: la página abre su ventana con estos datos (tablero 05). */
+interface CulqiCheckout { attemptId: string; publicKey: string; amountCents: number; currency: string; title: string }
+let culqi: CulqiCheckout | null = null
+try {
+  if (!endpoint) Astro.response.status = 404
+  else if (Astro.request.method === "POST" && Astro.request.headers.get("origin") !== Astro.url.origin) {
+    Astro.response.status = 403
+    message = "Abre el pedido desde el enlace de tu tienda."
+  } else {
+    if (Astro.request.method === "POST") {
+      // En Workers solo existen «follow» y «manual»: no se sigue ninguna redirección.
+      const attempt = await withVisitor(fetch, Astro.request)(`${endpoint}/payment-attempts`, { method: "POST", redirect: "manual" })
+      const data = await attempt.json() as { url?: string; checkout?: CulqiCheckout & { provider: string }; error?: { message: string } }
+      if (attempt.ok && data.url && new URL(data.url).protocol === "https:") {
+        return new Response(null, { status: 303, headers: { Location: data.url, "Cache-Control": "no-store", "Referrer-Policy": "no-referrer" } })
+      }
+      if (attempt.ok && data.checkout?.provider === "culqi" && /^pk_(test|live)_[A-Za-z0-9]+$/.test(data.checkout.publicKey)) {
+        const { attemptId, publicKey, amountCents, currency, title } = data.checkout
+        culqi = { attemptId, publicKey, amountCents, currency, title }
+      } else {
+        message = data.error?.message ?? "No pudimos abrir el pago. Revisa el estado de tu pedido."
+        Astro.response.status = attempt.ok ? 502 : attempt.status
+      }
+    }
+    const response = await withVisitor(fetch, Astro.request)(endpoint, { redirect: "manual" })
+    if (response.ok) summary = await response.json() as Summary
+    else Astro.response.status = response.status
+  }
+} catch {
+  Astro.response.status = 503
+  message = "No pudimos consultar tu pedido. Vuelve a abrir este enlace en un momento."
+}
+const money = (cents: number) => new Intl.NumberFormat("es-PE", { style: "currency", currency: summary!.shop.currency }).format(cents / 100)
+const expired = summary?.heldUntil && Date.parse(summary.heldUntil) <= Date.now()
+// Cómo va: el mismo link lo dice una vez confirmado (pagado o para pagar al recibir).
+const STEPS = ["Confirmado", "Preparando", "En camino", "Entregado"]
+const STEP_OF: Record<string, number> = { to_ship: 1, on_the_way: 2, delivered: 3 }
+const reached = summary ? (STEP_OF[summary.state] ?? (summary.paid ? 1 : -1)) : -1
+const stepClass = (i: number) =>
+  i < reached || summary?.state === "delivered" ? "hecho" : i === reached ? "ahora" : ""
+const day = summary?.delivery.on
+  ? new Intl.DateTimeFormat("es-PE", { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" }).format(new Date(`${summary.delivery.on}T12:00:00Z`))
+  : null
+const status = summary?.state === "cancelled" ? "Pedido anulado" : summary?.paid ? "Pago confirmado" : summary?.state === "to_confirm" ? "Pago en revisión" : expired && summary?.state === "to_pay" ? "El separado venció" : "Tu pedido"
+---
+<!doctype html>
+<html lang="es">
+<head><meta charset="utf-8"/><meta name="viewport" content="width=device-width"/><title>{summary ? `${status} · ${summary.shop.name}` : "Pedido"}</title></head>
+<body style={summary?.shop.color?.match(/^#[a-f\d]{6}$/i) ? `--brand:${summary.shop.color}` : undefined}>
+<main>
+  {summary ? <>
+    <header><a href="/">{summary.shop.name}</a><span>Pedido {summary.code}</span></header>
+    <h1>{status}</h1>
+    {summary.name && <p>{summary.name}, este es el detalle de tu compra.</p>}
+    <p class="llega">{[summary.delivery.name, summary.delivery.zone, day].filter(Boolean).join(" · ")}</p>
+    {reached >= 1 && summary.state !== "cancelled" && <ol class="pasos" aria-label="Cómo va tu pedido">{STEPS.map((step, i) => <li class={stepClass(i)}>{step}</li>)}</ol>}
+    <div class="columns">
+      <section aria-label="Productos">{summary.lines.map(line => <article><div><strong>{line.name}</strong><p>{line.variant} · Cantidad {line.quantity}</p></div><b>{money(line.unitCents * line.quantity)}</b></article>)}</section>
+      <section class="total" aria-label="Resumen del pedido"><p>Envío <b>{summary.deliveryCents ? money(summary.deliveryCents) : "Gratis"}</b></p><h2>Total <span>{money(summary.totalCents)}</span></h2>
+        {summary.payNowCents < summary.totalCents && !summary.paid && <p>Adelanto que pagas ahora <b>{money(summary.payNowCents)}</b></p>}
+        {summary.payNowCents < summary.totalCents && !summary.paid && <p>Al recibir <b>{money(summary.totalCents - summary.payNowCents)}</b></p>}
+        {summary.state === "to_pay" && !expired && !summary.paid && <form method="post"><button>Pagar ahora · {money(summary.payNowCents)}</button></form>}
+      </section>
+    </div></> : <h1>{Astro.response.status === 404 ? "No encontramos ese pedido" : "No pudimos abrir tu pedido"}</h1>}
+  {message && <p role="alert">{message}</p>}
+  {culqi && <div class="culqi">
+    <p id="culqi-status" role="status" aria-live="polite">Abriendo el pago con tarjeta de Culqi…</p>
+    <form id="culqi-email" hidden>
+      <label for="culqi-email-input">Tu correo, para el comprobante de Culqi</label>
+      <input id="culqi-email-input" type="email" autocomplete="email" required />
+      <button>Pagar</button>
+    </form>
+    <button id="culqi-again" type="button" hidden>Probar con otra tarjeta</button>
+  </div>}
+</main>
+{culqi && <script is:inline define:vars={{ culqi, payUrl: `/api/order/${token}/culqi` }}>
+  // La ventana de Culqi (Checkout Custom, solo tarjeta): entrega el código de la tarjeta y gestorIA
+  // cobra desde su servidor. Un solo envío a la vez; si no se sabe si entró, no se reintenta.
+  const status = document.getElementById("culqi-status")
+  const emailForm = document.getElementById("culqi-email")
+  const emailInput = document.getElementById("culqi-email-input")
+  const again = document.getElementById("culqi-again")
+  const say = (text) => { status.textContent = text }
+  let sending = false
+  let checkout = null
+  let sourceId = ""
+  const charge = async (email) => {
+    if (sending) return
+    sending = true
+    emailForm.hidden = true
+    again.hidden = true
+    say("Cobrando… no cierres esta página.")
+    try {
+      const response = await fetch(payUrl, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ attemptId: culqi.attemptId, sourceId, email }),
+      })
+      const data = await response.json().catch(() => ({}))
+      if (data.kind === "paid") {
+        say("¡Listo! Tu pago entró.")
+        // Sin volver a enviar «Pagar ahora»: se abre la página del pedido.
+        location.assign(location.pathname)
+        return
+      }
+      say(data.message || data.error?.message || "No pudimos cobrar. Revisa el estado de tu pedido.")
+      // Rechazada o un dato mal escrito: se puede probar otra vez. En duda: no.
+      if (data.kind === "declined" || response.status === 400) again.hidden = false
+    } catch {
+      say("No sabemos si tu pago entró. La tienda lo está revisando y te escribe.")
+    } finally {
+      sending = false
+    }
+  }
+  emailForm.addEventListener("submit", (event) => {
+    event.preventDefault()
+    if (emailInput.value.trim()) void charge(emailInput.value.trim())
+  })
+  again.addEventListener("click", () => { again.hidden = true; checkout?.open() })
+  const script = document.createElement("script")
+  script.src = "https://js.culqi.com/checkout-js"
+  script.onerror = () => say("No se pudo abrir el pago con tarjeta. Revisa tu conexión y vuelve a tocar «Pagar ahora».")
+  script.onload = () => {
+    if (!window.CulqiCheckout) return say("No se pudo abrir el pago con tarjeta. Vuelve a tocar «Pagar ahora».")
+    checkout = new window.CulqiCheckout(culqi.publicKey, {
+      settings: { title: culqi.title, currency: culqi.currency, amount: culqi.amountCents },
+      options: { lang: "auto", paymentMethods: { tarjeta: true, yape: false, billetera: false, bancaMovil: false, agente: false, cuotealo: false } },
+    })
+    checkout.culqi = () => {
+      if (checkout.token) {
+        sourceId = checkout.token.id
+        checkout.close()
+        const email = (checkout.token.email || "").trim()
+        if (email) return void charge(email)
+        // Culqi no dio el correo: se pide aquí, sin ventanas del navegador.
+        emailForm.hidden = false
+        say("Falta tu correo para terminar el pago.")
+        emailInput.focus()
+      } else if (checkout.error) {
+        say(checkout.error.user_message || "Culqi no pudo leer la tarjeta. Prueba otra vez.")
+        again.hidden = false
+      }
+    }
+    checkout.open()
+    say("Paga en la ventana de Culqi.")
+  }
+  document.head.appendChild(script)
+</script>}
+</body></html>
+<style>
+  *{box-sizing:border-box}body{margin:0;color:#202020;background:#faf9f7;font:1rem/1.5 system-ui,sans-serif}main{max-width:66rem;margin:auto;padding:clamp(1rem,4vw,4rem)}
+  header,article,.total p,.total h2{display:flex;justify-content:space-between;align-items:baseline;gap:1rem}header{padding:1rem 0;border-bottom:1px solid #ddd}header a{font-weight:700;color:inherit}h1{font-size:clamp(2rem,6vw,3.8rem);line-height:1.1;margin-bottom:.4rem}
+  article{padding:1.4rem 0;border-bottom:1px solid #ddd}article p{margin:.25rem 0;color:#555}.columns{display:grid;gap:2rem;margin-top:2rem}.total{padding:1.4rem;background:white;border-radius:1rem;align-self:start}.total p{margin-top:0}.total h2{font-size:1.3rem}
+  button{width:100%;font:inherit;font-weight:700;background:color-mix(in srgb,var(--brand,#97374d) 65%,#171717);color:white;border:0;border-radius:2rem;padding:.85rem;cursor:pointer}
+  .llega{color:#555;margin:.2rem 0 0}.pasos{display:flex;flex-wrap:wrap;gap:.5rem 1.2rem;list-style:none;padding:0;margin:1.2rem 0 0}.pasos li{display:flex;align-items:center;gap:.45rem;color:#888}.pasos li::before{content:"";width:.8rem;height:.8rem;border-radius:50%;border:2px solid #ccc}.pasos li.hecho{color:#202020}.pasos li.hecho::before{background:#16a34a;border-color:#16a34a}.pasos li.ahora{color:#202020;font-weight:700}.pasos li.ahora::before{border:3px solid var(--brand,#97374d)}
+  .culqi{display:grid;gap:.6rem;margin-top:1rem;max-width:26rem}.culqi form{display:grid;gap:.5rem}.culqi input{font:inherit;padding:.75rem;border:1px solid #ccc;border-radius:.6rem;min-height:2.75rem}
+  @media(min-width:48rem){.columns{grid-template-columns:1.6fr 1fr}}
+</style>

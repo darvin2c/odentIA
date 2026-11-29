@@ -109,7 +109,7 @@ for (const scheme of ["light", "dark"] as const) {
 
     await panel.getByRole("button", { name: "Empezar de nuevo" }).click()
     await panel.getByRole("button", { name: "Vitrina" }).click()
-    await expect(panel.getByRole("button", { name: "Lo quiero" })).toBeVisible()
+    await expect(panel.getByRole("button", { name: "Agregar al carrito" }).first()).toBeVisible()
     await shot(page, `d9-vitrina-globo-1440-${tag}`)
     await panel.getByRole("radio", { name: "negra" }).click()
     await panel.getByRole("button", { name: /^Talla 35/ }).click()
@@ -145,7 +145,7 @@ for (const scheme of ["light", "dark"] as const) {
     await expect(panel.getByText(/está a S\//).last()).toBeVisible({ timeout: 30_000 })
     await shot(page, `m1-chat-390-${tag}`)
     await panel.getByRole("button", { name: "Vitrina" }).click()
-    await expect(panel.getByRole("button", { name: "Lo quiero" })).toBeVisible()
+    await expect(panel.getByRole("button", { name: "Agregar al carrito" }).first()).toBeVisible()
     await shot(page, `m2-vitrina-390-${tag}`)
     await page.keyboard.press("Escape")
     await page

@@ -150,10 +150,12 @@ const create = async (over: Json = {}, who: Who = "lucia") => {
 }
 const detail = async (id: string, who: Who = "lucia") =>
   (await call(who, "GET", `${base}/orders/${id}`)).json.order as Json
+/** Cada captura con su número de operación: el mismo sería una captura repetida (pide otro sí). */
+let operation = 482113
 const receipt = async (id: string, amountCents: number) => {
   const form = new FormData()
   form.set("amountCents", String(amountCents))
-  form.set("operation", "0482113")
+  form.set("operation", String(operation++).padStart(7, "0"))
   const response = await app.request(`${SERVER}${base}/orders/${id}/receipt`, {
     method: "POST",
     headers: { origin: WEB, authorization: `Bearer ${await tokenFor("lucia")}` },
@@ -223,9 +225,10 @@ beforeAll(async () => {
     .product.variants as Json[]
   ids.t38 = variants.find((v) => v.optionValues[0] === "38")?.id
   ids.t39 = variants.find((v) => v.optionValues[0] === "39")?.id
+  // Lo que se paga al recibir también separa lo suyo hasta salir: alcanza para todas las pruebas.
   await call("rosa", "POST", `${base}/variants/${ids.t38}/movements`, {
     kind: "entry",
-    quantity: 40,
+    quantity: 80,
   })
   await call("rosa", "POST", `${base}/variants/${ids.t39}/movements`, {
     kind: "entry",

@@ -2771,9 +2771,14 @@ export async function refundCase(
         "NOT_BY_GATEWAY",
         "Esta compra no se pagó por la pasarela: devuélvelo desde tu app y toca «Ya lo devolví».",
       )
-    const state = await linkStateIn(tx, storeId)
+    const state = await linkStateIn(
+      tx,
+      storeId,
+      new Date(),
+      payment.provider as PaymentLinkProvider,
+    )
     const provider = payment.provider as PaymentLinkProvider
-    const adapter = link.adapters[provider]
+    const adapter = provider === "mercadopago" ? link.adapters.mercadopago : undefined
     if (!state?.usable || !link.secretsKey || !adapter?.refund)
       throw new StoreError(
         409,
@@ -2815,7 +2820,7 @@ export async function refundCase(
       refund: adapter.refund.bind(adapter),
       paymentRef: payment.providerRef,
       methodName: payment.methodName,
-      sealed: await linkTokenIn(tx, storeId),
+      sealed: await linkTokenIn(tx, storeId, provider),
     }
   })
   let result: LinkRefund

@@ -124,6 +124,17 @@ export const paymentReceiptKey = (
   id: string,
 ) => `${orderOwnerFolder(storeId, owner)}/payments/${paymentId}/receipt/${id}`
 
+/**
+ * La factura que la tienda le manda a la clienta (lienzo de pasarelas, tablero 14): el PDF que
+ * subió, en la carpeta de la clienta del pedido (lleva sus datos). Una clave por archivo.
+ */
+export const orderInvoiceKey = (
+  storeId: string,
+  owner: PaymentOwner,
+  orderId: string,
+  id: string,
+) => `${orderOwnerFolder(storeId, owner)}/invoices/${orderId}/${id}`
+
 /** La foto que deja el repartidor de un pedido (hoy, el comprobante de la agencia). */
 export const orderPhotoFolder = (storeId: string, owner: PaymentOwner, photoId: string) =>
   `${orderOwnerFolder(storeId, owner)}/delivery-photos/${photoId}`

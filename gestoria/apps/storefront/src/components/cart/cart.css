@@ -1,0 +1,202 @@
+/*
+ * La hoja del carrito en la web pública. Usa las piezas de la vitrina (`.vv`: `.it`, `.stepper`,
+ * `.ship`, `.freebar`, `.sum`, `.hold`); aquí va solo lo de una hoja sobre la página entera: abajo
+ * en el celular y al costado en la computadora.
+ */
+dialog.vv.sf-cart {
+  position: fixed;
+  inset: auto 0 0 0;
+  width: 100%;
+  max-width: 560px;
+  max-height: 92dvh;
+  margin: 0 auto;
+  padding: 0;
+  border: 0;
+  border-radius: 26px 26px 0 0;
+  overflow: hidden;
+  background: var(--vv-surface);
+  color: var(--vv-ink);
+}
+dialog.vv.sf-cart[open] {
+  display: flex;
+  flex-direction: column;
+}
+dialog.vv.sf-cart::backdrop {
+  background: rgba(20, 20, 20, 0.46);
+}
+@media (min-width: 700px) {
+  dialog.vv.sf-cart {
+    inset: 0 0 0 auto;
+    width: 440px;
+    height: 100dvh;
+    max-height: 100dvh;
+    margin: 0;
+    border-radius: 22px 0 0 22px;
+  }
+}
+.vv .sf-cart-box {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  flex: 1;
+}
+.vv .sf-cart-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 16px;
+  box-shadow: 0 1px 0 var(--vv-line);
+}
+.vv .sf-cart-head h2 {
+  flex: 1;
+  font-weight: 800;
+  font-size: 22px;
+}
+.vv .sf-cart-body {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 14px 16px calc(20px + env(safe-area-inset-bottom));
+}
+.vv .sf-cart-body > * {
+  flex: none;
+}
+.vv .sf-lines {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.vv .sf-line {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  overflow-wrap: anywhere;
+}
+.vv .sf-line .price {
+  flex-wrap: wrap;
+  gap: 2px 6px;
+}
+.vv .sf-line .price b {
+  font-size: 17px;
+}
+.vv .sf-line-name {
+  font-weight: 700;
+}
+.vv .sf-line-empty {
+  display: grid;
+  place-items: center;
+  width: 64px;
+  height: 64px;
+  border-radius: 12px;
+  background: var(--vv-chip);
+}
+.vv .sf-line-acts {
+  display: flex;
+  gap: 18px;
+}
+.vv .stepper button {
+  width: 44px;
+  height: 44px;
+}
+.vv .stepper button[aria-disabled="true"],
+.vv .btn[aria-disabled="true"],
+.vv .sf-text[aria-disabled="true"] {
+  opacity: 0.55;
+  cursor: default;
+}
+.vv .sf-qty {
+  min-width: 22px;
+  text-align: center;
+  font-weight: 700;
+}
+.vv .sf-text {
+  display: inline-flex;
+  align-items: center;
+  align-self: flex-start;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--vv-ink);
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.vv .sf-free {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-weight: 600;
+  font-size: 14px;
+}
+.vv .sf-form {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.vv .sf-form fieldset {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.vv .sf-form legend {
+  margin-bottom: 8px;
+  padding: 0;
+  font-family: var(--vv-display);
+  font-weight: 700;
+  font-size: 18px;
+}
+.vv .ship span b,
+.vv .ship span small {
+  display: block;
+}
+.vv label.ship:focus-within {
+  outline: 3px solid var(--vv-brand-ink);
+  outline-offset: 2px;
+}
+.vv label.ship:has(input:disabled) {
+  opacity: 0.6;
+  cursor: default;
+}
+.vv .sf-field {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  font-weight: 600;
+  font-size: 14px;
+}
+.vv .sf-field :is(input, select, textarea) {
+  width: 100%;
+  min-height: 48px;
+  padding: 10px 12px;
+  border: 1px solid var(--vv-line);
+  border-radius: 12px;
+  background: var(--vv-surface);
+  color: var(--vv-ink);
+  font: inherit;
+  /* Con menos de 16 px, el celular acerca la pantalla al escribir. */
+  font-size: 16px;
+  font-weight: 500;
+}
+.vv .sf-field [aria-invalid="true"] {
+  border-color: var(--vv-low);
+}
+.vv .sf-pay .btn {
+  width: 100%;
+}
+.vv .sf-cart-body a.btn {
+  text-decoration: none;
+}
+.vv a.btn:not(.line) {
+  color: var(--vv-on);
+}

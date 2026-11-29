@@ -294,6 +294,26 @@ mientras no se encienda. Para encenderlo, en este orden:
    `gestoria-reparto` con su registro en Cloudflare, `https://reparto.odentia32.com` de
    `TRUSTED_ORIGINS` de la API de las clínicas, `GESTORIA_REPARTO_URL` del servidor de gestorIA y
    la variable `GESTORIA_GOOGLE_LOGIN` del repositorio si solo se usaba para ella.
+8. **La web de cada tienda** (`<tienda>.gestoria24.com`, `gestoria/apps/storefront`): Astro con
+   servidor en su propio Worker, `gestoria-storefront`, que el CI publica cuando cambia. Una vez, a
+   mano en Cloudflare:
+   1. Una clave al azar de 32 caracteres o más (`openssl rand -base64 33`), la misma en los dos
+      lados: en el `.env` del servidor de gestorIA como `GESTORIA_STOREFRONT_KEY` (y reiniciarlo), y
+      en el Worker con `pnpm exec wrangler secret put GESTORIA_STOREFRONT_KEY` desde
+      `gestoria/apps/storefront` (o *Workers › gestoria-storefront › Settings › Variables and
+      Secrets › Add › Secret*). Sin ella, la API cuenta a todas las clientas como una sola IP.
+   2. DNS de `gestoria24.com`: un registro `*` proxied (AAAA `100::`). Los nombres fijos (`app`,
+      `api`, `servidor`, `www` y la raíz) siguen con los suyos: el comodín no los pisa.
+   3. En *Workers Routes* de la zona, primero las rutas sin Worker (*Worker: None*) para cada nombre
+      que no es de una tienda: `servidor.gestoria24.com/*` (la API, por el túnel),
+      `api.gestoria24.com/*` (la cuenta), `app.gestoria24.com/*` y `www.gestoria24.com/*`. Hacen
+      falta también para `app` y `www`: sin ellas, el comodín se los lleva aunque sean dominios
+      propios de un Worker (comprobado el 29 nov). Después, `*.gestoria24.com/*` al Worker
+      `gestoria-storefront`. Esos nombres están reservados: ninguna tienda puede tomarlos
+      (`RESERVED_LINK_NAMES` de `brand.ts`). Un nombre nuevo fuera del comodín lleva su ruta sin
+      Worker antes de publicarlo.
+   4. Comprobar: `https://<link de una tienda>.gestoria24.com/` muestra su catálogo; un nombre que no
+      existe responde «No encontramos esta tienda» (404).
 
 La entrada de gestorIA a la cuenta sigue respondiendo 404 hasta que sus correos tengan su marca
 (cambio aparte en `shared/packages/mail`).

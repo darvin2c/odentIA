@@ -16,10 +16,13 @@ import { useStore } from "@tanstack/react-form"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { Link } from "@tanstack/react-router"
 import { CircleAlert, Info, Lock, Sparkles } from "lucide-react"
-import { type ReactNode, type RefObject, useId, useRef, useState } from "react"
+import { type ReactNode, type RefObject, useEffect, useId, useRef, useState } from "react"
 import {
   cleanRuc,
+  hoursLabel,
   IGV_PERCENT,
+  MAX_HOLD_HOURS,
+  MIN_HOLD_HOURS,
   orderCode,
   REGIMES,
   RUC_REGIMES,
@@ -30,12 +33,14 @@ import {
   TAX_COUNTRY,
   validRuc,
 } from "../../api/src/store-rules"
+import { ToggleField } from "./fields"
 import { api, type MyStore } from "./lib/api"
 import { DraftGuard } from "./lib/draft-guard"
 import { shortCurrency } from "./lib/settings"
 import { currencySymbol, fractionDigits, money } from "./lib/store"
 import {
   type DataValues,
+  invoiceBlockOf,
   isChanged,
   payloadOf,
   problemsOf,
@@ -221,6 +226,13 @@ function DataForm({
     onChange: () => problemsOf(form.state.values)[name],
   })
   const values = useStore(form.store, (state) => state.values)
+  /** Por qué no se puede dar factura con lo que dice ahora el formulario (no solo lo guardado). */
+  const invoiceBlock = invoiceBlockOf(values)
+  // Sin RUC o en Nuevo RUS se apaga en el formulario, como lo apaga el servidor al guardar.
+  useEffect(() => {
+    if (invoiceBlock && form.getFieldValue("issuesInvoices"))
+      form.setFieldValue("issuesInvoices", false)
+  }, [invoiceBlock, form])
   /** El campo de la moneda ya dice lo que pasa (se salió de él o se quiso guardar). */
   const currencySaid = useStore(form.store, (state) => {
     const meta = state.fieldMeta.currency
@@ -470,6 +482,22 @@ function DataForm({
                       : "Escribe tu RUC y elige tu régimen"
                 }
               />
+
+              <form.AppField name="issuesInvoices">
+                {() => (
+                  <ToggleField
+                    label="Doy factura"
+                    disabled={invoiceBlock !== undefined}
+                    description={
+                      <>
+                        Tu clienta verá «¿Necesitas factura?» al pagar. Los pedidos que la pidan
+                        salen como «Falta facturar».
+                        {invoiceBlock ? <span className="mt-1 block">{invoiceBlock}</span> : null}
+                      </>
+                    }
+                  />
+                )}
+              </form.AppField>
             </>
           )}
         </FormSection>
@@ -702,8 +730,20 @@ function DataForm({
               en el cobro, en el despacho y en lo que ve tu clienta.
             </span>
           </p>
+          <form.AppField name="holdHours" validators={check("holdHours")}>
+            {(field) => (
+              <field.TextField
+                label="Horas de separado"
+                id={`${id}-holdHours`}
+                inputMode="numeric"
+                maxLength={2}
+                description={`De ${MIN_HOLD_HOURS} a ${MAX_HOLD_HOURS}. Es lo que un pedido por pagar le guarda a tu clienta lo que lleva; si no paga, se anula solo. Vale para los pedidos nuevos.`}
+              />
+            )}
+          </form.AppField>
           <Row label="Cuánto dura un precio negociado" value="24 horas">
-            Cuando Sofi acuerda un precio con tu clienta, vale 24 horas. Por ahora no se cambia.
+            Cuando Sofi acuerda un precio con tu clienta, vale 24 horas, o tus horas de separado si
+            son menos. Por ahora no se cambia.
           </Row>
         </FormSection>
 
@@ -900,6 +940,7 @@ function ReadOnlyData({ profile }: { profile: StoreProfile }) {
         {tax.taxId ? <Row label="RUC" value={tax.taxId} /> : null}
         {tax.legalName ? <Row label="Razón social" value={tax.legalName} /> : null}
         {tax.fiscalAddress ? <Row label="Dirección fiscal" value={tax.fiscalAddress} /> : null}
+        <Row label="Doy factura" value={tax.issuesInvoices ? "Sí" : "No"} />
       </FormSection>
       <FormSection title="Moneda" className="gap-5 sm:gap-5">
         <Row label="Moneda de la tienda" value={currencyName(profile.currency)}>
@@ -923,6 +964,7 @@ function ReadOnlyData({ profile }: { profile: StoreProfile }) {
       </FormSection>
       <FormSection title="Pedidos" className="gap-5 sm:gap-5">
         <Row label="Próximo pedido" value={orderCode(profile.orderPrefix, profile.nextNumber)} />
+        <Row label="Horas de separado" value={hoursLabel(profile.holdHours)} />
       </FormSection>
     </div>
   )

@@ -1339,7 +1339,7 @@ function ClientPreview({
                 className="mt-auto rounded-full py-2.5 text-center text-sm font-semibold"
                 style={{ backgroundColor: light.fill, color: light.fillForeground }}
               >
-                Lo quiero
+                Agregar al carrito
               </span>
             </div>
           </div>

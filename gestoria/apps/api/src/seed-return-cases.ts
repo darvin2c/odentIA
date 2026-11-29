@@ -180,7 +180,11 @@ export async function seedDemoReturns(
         lucia,
         storeId,
         order.id,
-        { amountCents: order.totalCents, operation: `00${900_000 + Number(order.number)}` },
+        // El número del pedido lleva sus letras («CR-0028»): la operación, solo con sus cifras.
+        {
+          amountCents: order.totalCents,
+          operation: `00${900_000 + Number(order.number.replace(/\D/g, ""))}`,
+        },
         null,
       )
       await reviewPayment(tx, rosa, storeId, order.id, detail.payments.at(-1)!.id, {

@@ -285,7 +285,7 @@ export const HELP_SCREENS = {
     path: "/settings/details",
     opens: "settings",
     purpose:
-      "El nombre, el país y la hora de la tienda, su RUC y su régimen de impuestos, su moneda, cómo la encuentran sus clientas y las letras del número de pedido.",
+      "El nombre, el país y la hora de la tienda, su RUC y su régimen de impuestos, su moneda, cómo la encuentran sus clientas, las letras del número de pedido y las horas que separa un pedido por pagar.",
     terms: [
       "datos de la tienda",
       "nombre",
@@ -301,6 +301,7 @@ export const HELP_SCREENS = {
       "whatsapp de la tienda",
       "redes",
       "número de pedido",
+      "horas de separado",
     ],
   },
   marca: {
@@ -308,7 +309,16 @@ export const HELP_SCREENS = {
     path: "/settings/brand",
     opens: "settings",
     purpose: "El logo, el color, la foto de portada y el nombre del link de la tienda.",
-    terms: ["marca", "logo", "color", "portada", "link de la tienda"],
+    terms: [
+      "marca",
+      "logo",
+      "color",
+      "portada",
+      "link de la tienda",
+      "web de la tienda",
+      "mi página",
+      "gestoria24.com",
+    ],
   },
   equipo: {
     label: "Equipo y repartidores",
@@ -406,7 +416,7 @@ export const HELP_SCREENS = {
     path: "/settings/integrations",
     opens: "settings",
     purpose:
-      "Las cuentas de la tienda en un solo lugar: Chats (WhatsApp, Instagram y Messenger) y Cobros con link (Mercado Pago; Culqi, Izipay y Niubiz pronto). Cada conexión disponible tiene su página para ver y cambiar sus datos.",
+      "Las cuentas de la tienda en un solo lugar: Chats (WhatsApp, Instagram y Messenger) y las pasarelas: arriba «Cobras el link con», la que cobra, y abajo «Otras pasarelas» (Mercado Pago, Culqi; Izipay y Niubiz pronto), con «Usar esta» para cambiar. Cada conexión disponible tiene su página para ver y cambiar sus datos.",
     terms: [
       "integraciones",
       "WhatsApp",
@@ -422,7 +432,17 @@ export const HELP_SCREENS = {
       "Culqi",
       "Izipay",
       "Niubiz",
+      "usar esta",
+      "pasarela",
     ],
+  },
+  culqi: {
+    label: "Culqi",
+    path: "/settings/integrations/culqi",
+    opens: "settings",
+    purpose:
+      "Conectar Culqi con sus dos llaves (la pública y la secreta), probar con S/ 1 en su ventana, cobrar de verdad, volver a conectar o desconectar.",
+    terms: ["Culqi", "llave pública", "llave secreta", "pk_", "sk_", "prueba", "desconectar"],
   },
   mercadoPago: {
     label: "Mercado Pago",
@@ -615,7 +635,7 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
         a: [
           "En el menú, en Tus agentes, en Sofi, cada parte tiene su «Cambiar». En «Cómo habla» eliges su tono viendo un ejemplo de cada uno (cercana, amable y formal o directa), si trata de tú o de usted, los emojis y cómo se presenta. En «Qué ofrece» marcas lo que puede ofrecer para cerrar: envío gratis, un descuento, un regalo o una rebaja si lleva dos.",
           "En «Cuándo te pasa el chat» eliges si te lo pasa cuando la clienta está molesta o cuando el pedido pasa de un monto, quién aprueba un cambio o una devolución, y el horario de tu equipo: fuera de él, Sofi dice cuándo le responden y tú decides si sigue vendiendo. Con «Pausar» deja de atender y tus chats esperan a una persona; en pausa, ese botón dice «Encender» y la vuelve a poner a atender. Guardar un cambio no la enciende ni la pausa. Si otra persona cambió a Sofi mientras tenías un «Cambiar» abierto, al guardar te lo dice: ciérralo y vuelve a abrirlo para ver lo nuevo.",
-          "Lo que no se elige: ofrece una sola vez, a cambio de pagar en 24 horas, nunca baja del mínimo de cada producto y con pago al recibir no hay oferta.",
+          "Lo que no se elige: ofrece una sola vez, a cambio de pagar en 24 horas (o en las horas de separado de tu tienda, si son menos), nunca baja del mínimo de cada producto y con pago al recibir no hay oferta.",
         ],
         needs: "settings",
         screen: "sofi",
@@ -666,7 +686,8 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
         q: "¿Qué hace gestorIA sola con los pedidos?",
         a: [
           "El día de la entrega, desde las 8 a. m., pasa a «Preparando» lo que sale ese día y, si va en tu reparto y no tiene repartidor, le pone al de siempre: el único que tienes o el que más llevó a esa zona. Si no encuentra a nadie, te lo deja en «Te toca».",
-          "Si un pedido por pagar no se paga en 24 horas, libera lo separado y lo anula sola, con su motivo; no lo hace si espera que alguien confirme su captura. Sofi le recuerda el link a la clienta una vez, 3 horas antes de que venza.",
+          "Si un pedido por pagar no se paga antes de que venza lo separado (24 horas, salvo que la tienda elija otras), libera lo separado y lo anula sola, con su motivo; no lo hace si espera que alguien confirme su captura. Sofi le recuerda el link a la clienta una vez, 3 horas antes de que venza.",
+          "Si una captura espera 30 minutos sin que nadie la revise, se lo recuerda a quien confirma pagos con un aviso al celular y «Te toca» la destaca. Nunca la confirma ni anula el pedido sola.",
           "Todo queda en «El seguimiento» de la página del pedido, con quién lo hizo: gestorIA, Sofi, la pasarela o la persona. Los avisos a la clienta quedan escritos ahí y todavía no se envían.",
         ],
         needs: "sales.handle",
@@ -676,8 +697,9 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
         id: "separado",
         q: "¿El producto queda separado mientras la clienta paga?",
         a: [
-          "Sí: un pedido por pagar le separa lo que lleva 24 horas (o hasta que vence el precio acordado, si es antes). Mientras tanto no se le vende a otra clienta, ni desde Pedidos ni por Sofi, y el stock del Catálogo no cambia: baja recién al confirmar el pago.",
-          "Si vence sin pago, lo separado vuelve a venderse y el pedido se anula solo. Uno que se paga al recibir no separa: su stock baja al salir.",
+          "Sí: un pedido por pagar le separa lo que lleva las horas que eligió la tienda, 24 de entrada (o hasta que vence el precio acordado, si es antes). Mientras tanto no se le vende a otra clienta, ni desde Pedidos ni por Sofi, y el stock del Catálogo no cambia: baja recién al confirmar el pago.",
+          "Si vence sin pago, lo separado vuelve a venderse y el pedido se anula solo. Si su captura «No coincide», tiene al menos 24 horas más para mandar otra. Uno que se paga al recibir separa lo suyo desde que se anota hasta que sale, y su stock baja al salir.",
+          "Cambiar el pedido no alarga lo separado: sigue la hora de cuando se anotó. Y si la talla o el color nuevo no está libre, no se cambia: el pedido sigue como estaba.",
         ],
         needs: "sales.handle",
         screen: "pedidos",
@@ -752,7 +774,7 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
         id: "pago-en-la-puerta",
         q: "¿Cómo se cobra un pedido que paga al recibir?",
         a: [
-          "En el pedido, «En la puerta» dice lo que cobra quien lo lleva y, si la clienta dijo con cuánto paga en efectivo, el vuelto que lleva («Lleva vuelto de»). Si lo dice después, «Anotar con cuánto paga». Si tu regla pide adelantar el envío o la mitad, eso lo paga antes con su link y sale cuando entra.",
+          "En el pedido, «En la puerta» dice lo que cobra quien lo lleva y, si la clienta dijo con cuánto paga en efectivo, el vuelto que lleva («Lleva vuelto de»). Si lo dice después, «Anotar con cuánto paga». Si tu regla pide adelantar el envío, la mitad o un porcentaje, eso lo paga antes con su link o su captura y sale cuando entra. Por agencia no hay pago al recibir y no se marca «Enviado» sin el total pagado.",
           "El día de la entrega, desde las 8 a. m., Sofi le recuerda el monto y, si tu link está conectado, le ofrece pagar ya (sin enviar mientras WhatsApp no esté conectado: queda escrito en el pedido). Si paga antes, el pedido dice «Era al recibir y pagó antes con su link.» y ya no se cobra en la puerta.",
         ],
         needs: "sales.handle",
@@ -784,9 +806,39 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
         a: [
           "Al anotar una captura con su imagen, gestorIA la lee y te avisa si algo no cuadra con lo anotado: el monto, que vaya al titular de tu medio de pago, la fecha, o que no parezca un pago hecho. Si no se ve nada distinto, también lo dice.",
           "Es un aviso, no una confirmación: gestorIA no mira la cuenta de la tienda, y una captura se puede falsificar. El pago se confirma solo cuando está en la cuenta. Si se lee mal o no se puede leer, dice «No se pudo revisar la captura: mírala tú».",
-          "Si la misma imagen o el mismo número de operación ya se anotaron en otro pedido, también se avisa, con el número de ese pedido.",
+          "Si la misma imagen o el mismo número de operación ya se anotaron en otro pedido, también se avisa, con el número de ese pedido, y confirmarla pide un segundo sí: «Sí llegó, confirmar de nuevo», solo si el pago está en tu cuenta.",
+          "Una captura en PDF no se lee: dice «No se pudo revisar la captura: mírala tú».",
         ],
         needs: "payments.confirm",
+        screen: "pedidos",
+      },
+      {
+        id: "anular-pagado",
+        q: "Anulé un pedido que ya estaba pagado, ¿qué pasa con el dinero?",
+        a: [
+          "Al tocar «Anular el pedido», el cajón dice cuánto pagó y cuánto falta devolver. Si ya se lo devolviste, elige «Ya se lo devolví» y con qué (Yape, Plin, transferencia o la pasarela, desde su panel): queda anotado. Si no, «Se lo devuelvo después»: queda en «Te toca» con «Anotar la devolución» hasta que lo anotes. gestorIA no mueve el dinero: lo devuelves tú.",
+          "Si era al recibir con adelanto y no lo quiso o no pagó, tu regla del adelanto (Configuración, Cobros) dice cuánto te quedas; esta vez puedes «Devolverle todo esta vez». Con «Que Sofi le avise», a la clienta le queda el aviso con lo devuelto. Reportes resta lo devuelto de lo cobrado.",
+        ],
+        needs: "payments.confirm",
+        screen: "pedidos",
+      },
+      {
+        id: "pago-de-mas",
+        q: "La clienta pagó dos veces o de más, ¿qué hago?",
+        a: [
+          "El pago se confirma igual (el dinero llegó) y lo que sobra sale en «Te toca» con «Anotar la devolución». Devuélveselo desde tu app y anótalo ahí, con el medio. gestorIA nunca lo deja como saldo a favor de la clienta sin que tú lo decidas.",
+        ],
+        needs: "payments.confirm",
+        screen: "pedidos",
+      },
+      {
+        id: "factura-pedido",
+        q: "La clienta pide factura, ¿cómo se la doy?",
+        a: [
+          "Primero, en Configuración, en Datos de la tienda, en «Impuestos», enciende «Doy factura» (necesita tu RUC y un régimen que factura; en Nuevo RUS no se emiten facturas). Si no, todo es boleta y la clienta no llena nada.",
+          "En el pedido, en el menú ⋯, «Pide factura»: su RUC (se revisa al escribirlo), la razón social, la dirección fiscal y el correo. Si ya pidió factura antes en tu tienda, lo que dejes vacío se llena con eso. Pagado, el pedido sale en «Te toca» como «Falta facturar»: copia sus datos, factura en tu sistema y toca «Subir factura (PDF)», o «Ya facturé, sin PDF». Antes de facturar puedes «Corregir la factura» o «Volver a boleta».",
+        ],
+        needs: "sales.handle",
         screen: "pedidos",
       },
       {
@@ -803,7 +855,8 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
         id: "anotar-captura",
         q: "El cliente me mandó la captura, ¿dónde la anoto?",
         a: [
-          "En el pedido, en el menú ⋯, «Anotar una captura»: el monto que se ve, el número de operación y la imagen, si la tienes. Queda por confirmar hasta que alguien revise la cuenta de la tienda.",
+          "En el pedido, en el menú ⋯, «Anotar una captura»: el monto que se ve, el número de operación y la imagen o el PDF, si lo tienes. Queda por confirmar hasta que alguien revise la cuenta de la tienda.",
+          "La clienta también puede subirla en la página de su pedido: llega al mismo sitio, por confirmar. Un pago así solo lo confirma una persona.",
         ],
         needs: "sales.handle",
         screen: "pedidos",
@@ -1504,11 +1557,32 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
         screen: "datos",
       },
       {
+        id: "hold-hours",
+        q: "¿Cómo cambio las horas de separado de un pedido por pagar?",
+        a: [
+          "En Datos de la tienda, en «Pedidos», escribe en «Horas de separado» un número de 1 a 72 y toca «Guardar». Vienen 24. Es el tiempo que un pedido por pagar guarda lo que lleva, igual si lo anotas tú o si lo arma Sofi; si no se paga, se anula solo.",
+          "Vale para los pedidos nuevos: los que ya tienes conservan su hora. Un precio negociado dura como mucho 24 horas; con más horas de separado, el pedido con ese precio separa hasta que el precio vence.",
+        ],
+        needs: "settings",
+        screen: "datos",
+      },
+      {
         id: "tu-marca",
         q: "¿Cómo pongo mi logo y el color de mi marca?",
         a: [
           "En Configuración, en Tu marca: suelta tu logo en el recuadro o pégalo con Ctrl + V; si aún no tienes logo, también lo eliges con «Elegir imagen», y si ya tienes uno, lo cambias con «Cambiar». Con «Ajustar» lo recortas. Salen los colores de tu logo: toca uno, o usa «Otro color». Cualquier color vale; si no se lee bien, te lo dice y los botones usan un tono más oscuro.",
           "También pones la portada, el nombre que ve la clienta y tu link, sin tildes ni espacios: al escribirlo te dice si está libre. Al lado (en el celular, «Ver cómo queda») ves cómo lo verá tu clienta. Nada se guarda hasta «Guardar»; si sales antes, te pregunta.",
+        ],
+        needs: "settings",
+        screen: "marca",
+      },
+      {
+        id: "web-de-la-tienda",
+        q: "¿Dónde está la web de mi tienda y qué puede hacer ahí la clienta?",
+        a: [
+          "Tu tienda tiene su web en tu link seguido de «.gestoria24.com» (por ejemplo, calzadosrosa.gestoria24.com); el link lo eliges en Tu marca, y si lo cambias, el de antes lleva al nuevo. Salen los productos que tienen encendido «Se muestra en tu catálogo», con tu logo, tu color y tu portada.",
+          "Ahí la clienta mira, busca y filtra por categoría y talla, abre cada producto y lo agrega al carrito sin crear cuenta. El carrito es donde paga: pone su entrega, ve el envío de tus zonas y, si lo tienes, cuánto le falta para el envío gratis de tus Reglas de entrega. Lo que pide queda separado las horas de separado de Datos de la tienda.",
+          "Puede escribirle a Sofi desde la misma web. Cuando Sofi le manda el link de su pedido por WhatsApp, ese link abre su pedido en tu web, con sus datos tapados, para pagarlo. «Pagar ahora» usa Mercado Pago si lo tienes conectado en Integraciones; el pedido se confirma solo cuando Mercado Pago confirma el pago.",
         ],
         needs: "settings",
         screen: "marca",
@@ -1527,7 +1601,7 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
         id: "pago-al-recibir",
         q: "¿Cómo decido dónde y hasta cuánto se paga al recibir?",
         a: [
-          "En Configuración, en Cobros, en «El pago al recibir»: si lo aceptas, el monto máximo de un pedido, si pides adelantar el envío o la mitad con su link y si es solo para clientas con compras anteriores. En «En qué zonas» marcas las zonas de Entregas donde se cobra al recibir (son las mismas: lo que marques se ve también allá); por agencia, nunca. Y quién paga el viaje si no lo recibe o no paga.",
+          "En Configuración, en Cobros, en «El pago al recibir»: si lo aceptas, el monto máximo de un pedido, si pides adelantar el envío, la mitad o «Un porcentaje» y si es solo para clientas con compras anteriores. Con adelanto, eliges qué pasa con él si no lo recibe o no paga: «Cubre el viaje y le devuelves el resto» (lo que viene), «Te lo quedas» o «Se lo devuelves todo». En «En qué zonas» marcas las zonas de Entregas donde se cobra al recibir (son las mismas: lo que marques se ve también allá); por agencia, nunca. Y quién paga el viaje si no lo recibe o no paga.",
           "A la derecha, «Así lo dice Sofi con esta política» muestra lo que les diría a cuatro clientas mientras cambias algo. Sofi lo ofrece o no según tu política y, si no se puede, dice tu regla y deja tu link o tu Yape. Tu equipo puede anotarlo igual, salvo por agencia: al anotarlo ve la regla y decide. Nada cambia hasta «Guardar la política».",
           "Si el viaje lo paga la clienta, cuando no lo recibe o no paga queda como un cargo en lo que debe ese pedido: se cobra si lo quiere otro día y, si se anula, no se cobra. No cuenta como venta en Reportes. Quien confirma pagos puede perdonarlo en el pedido, con su motivo.",
         ],
@@ -1559,11 +1633,33 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
         id: "integraciones",
         q: "¿Dónde veo las cuentas conectadas de mi tienda?",
         a: [
-          "En Configuración, en Integraciones. En Chats puedes conectar WhatsApp, Instagram y Messenger. Para Instagram, usa la página vinculada a la cuenta profesional. Cobros con link reúne Mercado Pago; Culqi, Izipay y Niubiz dicen Pronto. El dueño o un administrador puede comprobar la conexión de cada cuenta.",
-          "El estado viene de la conexión: Sin conectar, Conectado, Modo prueba o Se cayó. Si no se pudo consultar, reintenta: eso no significa que se haya caído. Las agencias siguen en Entregas y Despachos.",
+          "En Configuración, en Integraciones. En Chats puedes conectar WhatsApp, Instagram y Messenger. Para Instagram, usa la página vinculada a la cuenta profesional. Las pasarelas van en dos grupos: «Cobras el link con», la que cobra, y «Otras pasarelas», con Mercado Pago y Culqi; Izipay y Niubiz dicen Pronto y por qué. El dueño o un administrador puede comprobar la conexión de cada cuenta.",
+          "El estado viene de la conexión: Sin conectar, Falta un paso (falta el pago de prueba), Modo prueba, Conectado o Se cayó. Si no se pudo consultar, reintenta: eso no significa que se haya caído. Las agencias siguen en Entregas y Despachos.",
         ],
         needs: "settings",
         screen: "integraciones",
+      },
+      {
+        id: "pasarela-en-uso",
+        q: "¿Con cuál pasarela se cobra el link si tengo dos?",
+        a: [
+          "Con una a la vez. La primera que conectas se usa sola. Si conectas otra, en Integraciones aparece en «Otras pasarelas» con «Usar esta»: al tocarla te pide confirmar y, si te equivocaste, el aviso trae «Deshacer». Solo se puede usar una que ya cobra de verdad (no en modo prueba).",
+          "Si desconectas la que cobra, o deja de funcionar («Se cayó»), cobra la otra que tengas conectada. Si no hay otra, los pedidos se cobran a tu número o al recibir.",
+          "Con Culqi, el link que manda Sofi es la página del pedido de tu web: al tocar «Pagar ahora», la clienta paga con tarjeta en la ventana de Culqi y queda pagado solo. Por eso Culqi cobra solo si tu tienda tiene su link en Tu marca; si no, los pedidos se cobran a tu número o al recibir. Lo que falta de un pago en partes se pide por el mismo medio.",
+        ],
+        needs: "settings",
+        screen: "integraciones",
+      },
+      {
+        id: "culqi",
+        q: "¿Cómo conecto Culqi?",
+        a: [
+          "En Configuración, en Integraciones, toca «Conectar» en Culqi. En CulqiPanel abre Desarrollo › API Keys y copia dos llaves: la pública (empieza con pk_) y la secreta (toca «Ver» y copia la que empieza con sk_). Las pegas en gestorIA y tocas «Probar y guardar»: gestorIA pregunta a Culqi si la llave secreta sirve y las guarda cifradas. Nunca se vuelven a mostrar enteras.",
+          "Prueba o de verdad lo dicen las llaves: las que llevan «test» son de prueba y las que llevan «live», de verdad. Empieza en modo prueba: «Probar con S/ 1» abre la ventana de Culqi, pagas con su tarjeta de prueba y ves cómo queda pagado solo, sin cobrar dinero de verdad. Cuando te guste, «Cobrar de verdad» y pegas las llaves de producción.",
+          "Por ahora Culqi cobra con tarjeta; Yape con Culqi llega después. Si Culqi no responde si un pago entró, no se cobra otra vez: el pedido lo dice en su seguimiento y lo revisas en CulqiPanel. Si queda en duda, en el pedido, en el menú ⋯, toca «Revisé el pago con tarjeta» y di lo que viste en CulqiPanel: si no entró, la clienta puede volver a pagar; si entró, escribe el número del cargo y queda anotado. Lo que cobra Culqi lo ves en su página de tarifas: gestorIA no lo calcula. Si Culqi deja de reconocer tu llave (por ejemplo, la renovaste), la fila dice «Se cayó»: toca «Volver a conectar».",
+        ],
+        needs: "settings",
+        screen: "culqi",
       },
       {
         id: "mercado-pago",

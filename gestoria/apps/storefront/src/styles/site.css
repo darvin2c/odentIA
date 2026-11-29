@@ -1,0 +1,349 @@
+/*
+ * La web pública de la tienda. El estilo de la vitrina (`.vv`) es el de la app; aquí solo va lo
+ * que es de la página entera: la portada y cómo se acomoda el producto según el ancho.
+ */
+@import "tailwindcss";
+@source "../../../app/src/storefront";
+@source "../components";
+
+body {
+  margin: 0;
+  background: #f6f6f6;
+}
+/* la portada */
+.vv.sf-home {
+  min-height: 100dvh;
+}
+.vv .sf-main {
+  max-width: 1200px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding-top: 14px;
+  padding-bottom: 120px;
+}
+.vv h1.hd-name {
+  margin: 0;
+}
+.vv .hd-name a {
+  text-decoration: none;
+}
+.vv .sf-cover {
+  width: 100%;
+  aspect-ratio: 3 / 1;
+  max-height: 320px;
+  object-fit: cover;
+  border-radius: 20px;
+}
+.vv .sf-search {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 14px;
+  border-radius: 16px;
+  background: var(--vv-surface);
+  box-shadow: 0 0 0 1px var(--vv-line) inset;
+}
+.vv .sf-search:focus-within {
+  box-shadow: 0 0 0 2px var(--vv-brand-ink) inset;
+}
+.vv .sf-search input {
+  flex: 1;
+  min-width: 0;
+  min-height: 50px;
+  border: 0;
+  background: none;
+  outline: none;
+  font: inherit;
+  font-size: 16px;
+}
+.vv .col,
+.vv .qchip {
+  text-decoration: none;
+}
+.vv .col.bare {
+  padding-left: 14px;
+}
+.vv .col.on {
+  border-color: var(--vv-brand);
+  background: var(--vv-brand-soft);
+  color: var(--vv-brand-ink);
+}
+.vv .sf-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.vv .sf-chips .qchip {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+}
+.vv .qchip.on {
+  background: var(--vv-brand);
+  border-color: var(--vv-brand);
+  color: var(--vv-on);
+}
+.vv .sf-sizes {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.vv .sf-sizes .opt-l {
+  margin: 0 4px 0 0;
+}
+.vv .sf-sizes .sz {
+  display: inline-grid;
+  place-items: center;
+  min-width: 46px;
+  padding: 0 10px;
+  text-decoration: none;
+}
+.vv .sf-sizes .sz.on {
+  background: var(--vv-ink);
+  color: var(--vv-surface);
+}
+.vv .sf-count {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 44px;
+}
+.vv .sf-clear {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.vv .sf-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: stretch;
+  gap: 18px 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+@media (min-width: 700px) {
+  .vv .sf-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 24px 18px;
+  }
+}
+@media (min-width: 1024px) {
+  .vv .sf-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+.vv .sf-card {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  height: 100%;
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+.vv .sf-photo {
+  position: relative;
+  display: grid;
+  place-items: center;
+  aspect-ratio: 1;
+  overflow: hidden;
+  border-radius: 18px;
+  background: var(--vv-surface);
+}
+.vv .sf-photo img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.vv .sf-name {
+  font-weight: 600;
+  line-height: 1.25;
+}
+.vv .sf-card .price {
+  flex-wrap: wrap;
+  gap: 2px 8px;
+}
+.vv .sf-card .price b {
+  font-size: 19px;
+}
+.vv .sf-card .price small {
+  font-family: var(--vv-body);
+  font-size: 12.5px;
+  font-weight: 600;
+}
+.vv .sf-out {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--vv-low);
+}
+.vv .sf-tones {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.vv .sf-tones i {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.18) inset;
+}
+.vv .sf-empty {
+  align-items: center;
+  text-align: center;
+  padding-block: 40px;
+}
+.vv .sf-main h2 {
+  margin: 0;
+  font-family: var(--vv-display);
+  font-weight: 700;
+  font-size: 18px;
+}
+.vv .sf-foot {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding-top: 24px;
+  border-top: 1px solid var(--vv-line);
+}
+.vv.sf-home .bar {
+  position: fixed;
+  padding-bottom: env(safe-area-inset-bottom);
+}
+.vv .sf-ask {
+  flex-direction: row;
+  align-items: center;
+  gap: 10px;
+}
+@media (min-width: 700px) {
+  .vv.sf-home .bar {
+    left: auto;
+    right: 20px;
+    bottom: 20px;
+    width: 400px;
+    border-radius: 22px;
+    box-shadow:
+      0 0 0 1px var(--vv-line),
+      0 18px 40px -20px rgba(0, 0, 0, 0.4);
+  }
+}
+
+@media (min-width: 1024px) {
+  /* En la computadora, Sofi y el carrito están en la cabecera. */
+  .vv.sf-home .bar {
+    display: none;
+  }
+}
+
+/* el producto: la forma del celular hasta 1023 px y la de la computadora desde ahí */
+.sf-web {
+  display: none;
+}
+.sf-phone .vv {
+  max-width: 560px;
+  min-height: 100dvh;
+  margin: 0 auto;
+}
+.sf-phone .vv .bar {
+  max-width: 560px;
+  margin-inline: auto;
+}
+@media (min-width: 1024px) {
+  .sf-phone {
+    display: none;
+  }
+  .sf-web {
+    display: block;
+    min-height: 100dvh;
+    background: #fff;
+  }
+  .sf-web .vvw {
+    max-width: 1280px;
+    margin: 0 auto;
+  }
+}
+
+/* lo que no se pudo hacer: se dice encima de la barra */
+.sf-notice {
+  position: fixed;
+  left: 12px;
+  right: 12px;
+  bottom: calc(86px + env(safe-area-inset-bottom));
+  z-index: 40;
+  display: flex;
+  justify-content: center;
+  pointer-events: none;
+}
+.sf-notice > div {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  max-width: 520px;
+  padding: 12px 8px 12px 16px;
+  border-radius: 16px;
+  background: #191919;
+  color: #fff;
+  font-size: 14.5px;
+  pointer-events: auto;
+}
+.sf-notice p {
+  margin: 4px 0;
+}
+.sf-notice a {
+  font-weight: 700;
+  text-decoration: underline;
+}
+.sf-notice button {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  flex: none;
+  border: 0;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+}
+
+/* En la computadora, Sofi vive en la cabecera; en el celular, en la barra de abajo. */
+.vv .sf-sofi-head {
+  display: none;
+}
+@media (min-width: 1024px) {
+  .vv .sf-sofi-head {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    min-height: 46px;
+    padding: 0 16px 0 9px;
+    border: 0;
+    border-radius: 14px;
+    background: color-mix(in oklab, var(--vv-brand) 10%, var(--vv-surface));
+    color: var(--vv-brand-ink);
+    text-align: left;
+    font: inherit;
+    cursor: pointer;
+    flex: none;
+  }
+  .vv .sf-sofi-head:hover {
+    background: color-mix(in oklab, var(--vv-brand) 17%, var(--vv-surface));
+  }
+  .vv .sf-sofi-head b {
+    display: block;
+    font-size: 14.5px;
+    line-height: 1.15;
+  }
+  .vv .sf-sofi-head small {
+    display: block;
+    font-size: 12.5px;
+    line-height: 1.2;
+    font-weight: 600;
+    white-space: nowrap;
+  }
+}

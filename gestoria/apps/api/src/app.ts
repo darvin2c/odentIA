@@ -1,5 +1,3 @@
-import { deliveryStatus } from "./delivery-status.js"
-import { liveCouriers } from "./couriers-live.js"
 import {
   type Db,
   MAX_MEDIA_PHOTO_BYTES,
@@ -27,6 +25,8 @@ import {
   receiveAccountEvent,
   syncAccountCopy,
 } from "./account.js"
+import { androidRelease } from "./android-release.js"
+import { type UpdateSource, updateFor } from "./android-updates.js"
 import {
   approveBrief,
   argosRulesInput,
@@ -123,6 +123,13 @@ import {
   storeCourierPhoto,
 } from "./courier-app.js"
 import {
+  changeTrip,
+  locationInput,
+  recordLocation,
+  tripInput,
+  tripState,
+} from "./courier-location.js"
+import {
   addPairedCourier,
   createPairing,
   pairingAddInput,
@@ -130,6 +137,16 @@ import {
   previewPairing,
 } from "./courier-pairing.js"
 import { setDeliverySlots, slotsInput } from "./couriers.js"
+import { liveCouriers } from "./couriers-live.js"
+import {
+  chargeCulqiTrial,
+  connectCulqi,
+  culqiChargeInput,
+  culqiKeysInput,
+  culqiStatus,
+  startCulqiTrial,
+  tryCulqiKeys,
+} from "./culqi-gateway.js"
 import { createGroup, groupInput, listFilters, listGroups, removeGroup } from "./customer-groups.js"
 import { correctFact, factInput } from "./customer-profile.js"
 import {
@@ -159,6 +176,7 @@ import {
 } from "./delivery.js"
 import { deliveryPreview, previewInput, tryAddress, tryInput } from "./delivery-preview.js"
 import { deliveryRulesSave, saveDeliveryRules } from "./delivery-rules.js"
+import { deliveryStatus } from "./delivery-status.js"
 import {
   absenceInput,
   absencePlan,
@@ -172,6 +190,12 @@ import {
 } from "./dispatch.js"
 import { recordRefund, refundInput } from "./exchanges.js"
 import type { Storage } from "./files.js"
+import {
+  NATIVE_DEVICE_TRIES,
+  NATIVE_DEVICE_WINDOW_MS,
+  nativeDevice,
+  nativeDeviceInput,
+} from "./firebase.js"
 import { decideFit, fitInput, stopFit } from "./fit-learning.js"
 import { peruDistricts, provinceFile } from "./geo/geo.js"
 import { storeHome } from "./home.js"
@@ -182,6 +206,7 @@ import {
   saveTemplate,
   storeTemplates,
 } from "./industries.js"
+import { invoiceInput, invoicePdf, issueInvoice, saveInvoice } from "./invoices.js"
 import {
   addPhoto,
   addVideo,
@@ -219,6 +244,8 @@ import {
   assignCourier,
   cancelInput,
   cancelOrder,
+  cancelPreview,
+  cancelPreviewInput,
   changeInput,
   changeOrder,
   correctInput,
@@ -263,6 +290,7 @@ import {
   waiveCharge,
   waiveInput,
 } from "./orders.js"
+import { addPageProof, pageProofsIn } from "./page-payments.js"
 import {
   connectInput,
   connectWithKeys,
@@ -271,11 +299,14 @@ import {
   finishConnect,
   finishInput,
   keysInput,
+  paymentGateways,
   paymentLinkStatus,
   receiveConnectNotice,
   revokeLinkIn,
   startConnect,
   tryKeys,
+  useGateway,
+  useGatewayInput,
 } from "./payment-gateway.js"
 import { defaultLinkAdapters } from "./payment-link.js"
 import {
@@ -401,7 +432,20 @@ import { reportPeriod, storeReport } from "./sofi/reports.js"
 import { exampleSheet, MAX_SHEET_BYTES, uploadSheet } from "./spreadsheet.js"
 import { addMovement, kardex, movementInput } from "./stock.js"
 import { setStoreData, storeDataInput, storeProfile } from "./store-details.js"
-import { previewShowcase, publicShowcase } from "./storefront.js"
+import { previewShowcase, publicCatalog, publicShowcase } from "./storefront.js"
+import { registerStorefrontCartRoutes } from "./storefront-cart-routes.js"
+import { chatHistory, redeemChat } from "./storefront-chat.js"
+import { registerStorefrontMessageRoutes } from "./storefront-messages.js"
+import {
+  chargePublicCulqi,
+  culqiPayInput,
+  publicOrder,
+  publicOrderRef,
+  settleCulqiAttempt,
+  settleInput,
+  startPublicPayment,
+  storefrontOrderUrl,
+} from "./storefront-payment.js"
 import {
   acceptInvitation,
   answerSupport,
@@ -448,22 +492,6 @@ import {
   whatsappConnectInput,
   whatsappStatus,
 } from "./whatsapp.js"
-
-import {
-  changeTrip,
-  locationInput,
-  recordLocation,
-  tripInput,
-  tripState,
-} from "./courier-location.js"
-import {
-  NATIVE_DEVICE_TRIES,
-  NATIVE_DEVICE_WINDOW_MS,
-  nativeDevice,
-  nativeDeviceInput,
-} from "./firebase.js"
-import { androidRelease } from "./android-release.js"
-import { type UpdateSource, updateFor } from "./android-updates.js"
 
 export interface AppDeps {
   /** El rol de la aplicación: todo pedido de una persona, dentro de las reglas de su tienda. */
@@ -516,6 +544,19 @@ export interface AppDeps {
   updates?: UpdateSource | null
   /** Los topes de la vitrina pública por minuto (por IP y por tienda); las pruebas los bajan. */
   showcaseLimits?: { perIp: number; perStore: number }
+  /**
+   * De qué tienda y pedido es el enlace de la página del pedido (null si no existe). Sin él, el de
+   * la vitrina (`publicOrderRef`); las pruebas ponen el suyo.
+   */
+  publicOrders?: (
+    link: string,
+    token: string,
+  ) => Promise<{ storeId: string; orderId: string } | null>
+  /**
+   * La clave que comparte con la web de las tiendas (`GESTORIA_STOREFRONT_KEY`): con ella, el tope
+   * por IP es el de la clienta y no el de Cloudflare. Vacía: cuenta la IP que llega.
+   */
+  storefrontKey?: string | null
 }
 
 type Env = { Variables: { person: Person } }
@@ -547,6 +588,10 @@ const CASE_PHOTO_UPLOAD = /^\/api\/stores\/[^/]+\/returns\/[^/]+\/photos$/
 const MAX_LINK_NOTICES = 120
 const LINK_NOTICE_WINDOW_MS = 60_000
 const RECEIPT_UPLOAD = /^\/api\/stores\/[^/]+\/orders\/[^/]+\/(receipt|delivered)$/
+/** El PDF de la factura que sube la tienda: hasta 2 MB. */
+const INVOICE_UPLOAD = /^\/api\/stores\/[^/]+\/orders\/[^/]+\/invoice\/issue$/
+/** La captura que sube la clienta en la página de su pedido: el tope de una captura. */
+const PAGE_PROOF_UPLOAD = /^\/public\/stores\/[^/]+\/orders\/[^/]+\/proofs$/
 /** El comprobante del plan (una foto o un PDF) va a la administración: su propio tope. */
 const PLAN_RECEIPT_UPLOAD = /^\/api\/stores\/[^/]+\/plan\/receipt$/
 /** gestorIA Reparto: el voucher del POS y la captura del Yape van con el pago (su tope). */
@@ -804,6 +849,7 @@ export function createApp(deps: AppDeps) {
     MAX_PHOTO_BYTES + 16 * 1024,
     "La captura pesa demasiado. Prueba con otra más chica.",
   )
+  const invoiceUpload = limit(2 * 1024 * 1024 + 16 * 1024, "El PDF pesa demasiado: hasta 2 MB.")
   const planReceipt = limit(
     CONTRACT_MAX_RECEIPT_BYTES + 16 * 1024,
     "El archivo pesa demasiado: hasta 1,5 MB.",
@@ -821,6 +867,8 @@ export function createApp(deps: AppDeps) {
     if (c.req.method === "POST" && QR_UPLOAD.test(c.req.path)) return photo(c, next)
     if (c.req.method === "POST" && CASE_PHOTO_UPLOAD.test(c.req.path)) return photo(c, next)
     if (c.req.method === "POST" && RECEIPT_UPLOAD.test(c.req.path)) return receipt(c, next)
+    if (c.req.method === "POST" && PAGE_PROOF_UPLOAD.test(c.req.path)) return receipt(c, next)
+    if (c.req.method === "POST" && INVOICE_UPLOAD.test(c.req.path)) return invoiceUpload(c, next)
     if (c.req.method === "POST" && PLAN_RECEIPT_UPLOAD.test(c.req.path)) return planReceipt(c, next)
     if (c.req.method === "POST" && COURIER_PAYMENT_UPLOAD.test(c.req.path)) return receipt(c, next)
     if (c.req.method === "POST" && COURIER_MEDIA_UPLOAD.test(c.req.path)) return mediaPhoto(c, next)
@@ -880,6 +928,8 @@ export function createApp(deps: AppDeps) {
   // que se ve en la web, con enlaces que vencen en una hora. Sin cuenta: es lo público de la tienda.
   // Cualquiera la llama y cada pedido firma enlaces: un tope por quien pide y otro por tienda,
   // holgados para una clienta que mira el catálogo.
+  /** Las capturas que se suben desde la página del pedido, por IP y por minuto. */
+  const pageProofsByIp = createRateLimit({ max: 10, windowMs: 60_000 })
   const showcaseByIp = createRateLimit({ max: deps.showcaseLimits?.perIp ?? 60, windowMs: 60_000 })
   const showcaseByStore = createRateLimit({
     max: deps.showcaseLimits?.perStore ?? 1_200,
@@ -889,7 +939,7 @@ export function createApp(deps: AppDeps) {
   // cuenta igual por cualquiera de las dos.
   const showcaseTooMany = (c: Context) => {
     if (
-      showcaseByIp.hit(clientIp(c.req.raw.headers)) &&
+      showcaseByIp.hit(clientIp(c.req.raw.headers, deps.storefrontKey)) &&
       showcaseByStore.hit(c.req.param("link") ?? "")
     )
       return null
@@ -899,6 +949,73 @@ export function createApp(deps: AppDeps) {
       429,
     )
   }
+  // El carrito de la vitrina (`storefront-cart.ts`): sin cuenta, con su clave.
+  registerStorefrontCartRoutes(app, {
+    ownerDb: deps.ownerDb,
+    appDb: deps.appDb,
+    storefrontKey: deps.storefrontKey,
+    orderUrl: (tx, storeId, orderId) =>
+      link.secretsKey
+        ? storefrontOrderUrl(tx, storeId, orderId, link.secretsKey)
+        : Promise.resolve(null),
+  })
+  app.use("/public/stores/:link/orders/*", async (c, next) => {
+    c.header("cache-control", "private, no-store")
+    c.header("referrer-policy", "no-referrer")
+    c.header("x-robots-tag", "noindex, nofollow")
+    const limited = showcaseTooMany(c)
+    if (limited) return limited
+    await next()
+  })
+  app.get("/public/stores/:link/orders/:token", async (c) =>
+    c.json(await publicOrder(deps.ownerDb, c.req.param("link"), c.req.param("token"))),
+  )
+  app.post("/public/stores/:link/orders/:token/payment-attempts", async (c) =>
+    c.json(await startPublicPayment(deps.ownerDb, c.req.param("link"), c.req.param("token"), link)),
+  )
+  // Culqi (tablero 05): la página manda el código de la tarjeta de su ventana y gestorIA cobra.
+  app.post("/public/stores/:link/orders/:token/payment-attempts/:attemptId/culqi", async (c) => {
+    const input = await bodyOf(c, culqiPayInput)
+    const { link: name, token, attemptId } = c.req.param()
+    return c.json(await chargePublicCulqi(deps.ownerDb, name, token, attemptId, input, link))
+  })
+
+  // La conversación privada de la clienta (`storefront-chat.ts`): la pide el servidor de la vitrina,
+  // nunca otra web (sin CORS) ni con cookies. Canjear es solo POST; el secreto no va en la dirección.
+  app.use("/public/stores/:link/chat/*", async (c, next) => {
+    c.header("cache-control", "private, no-store")
+    c.header("referrer-policy", "no-referrer")
+    c.header("x-robots-tag", "noindex, nofollow")
+    const limited = showcaseTooMany(c)
+    if (limited) return limited
+    await next()
+  })
+  app.post("/public/stores/:link/chat/sessions", async (c) => {
+    const body = (await c.req.json().catch(() => null)) as { token?: unknown } | null
+    const token = typeof body?.token === "string" ? body.token : ""
+    return c.json(await redeemChat(deps.ownerDb, c.req.param("link"), token))
+  })
+  app.get("/public/stores/:link/chat/history", async (c) => {
+    const session = /^Bearer (\S+)$/.exec(c.req.header("authorization") ?? "")?.[1] ?? ""
+    return c.json(await chatHistory(deps.ownerDb, c.req.param("link"), session))
+  })
+  // Conversar con Sofi desde la vitrina (`storefront-messages.ts`), con la clave del carrito o con
+  // la sesión del chat privado.
+  registerStorefrontMessageRoutes(app, { ownerDb: deps.ownerDb, sofi })
+
+  // El catálogo público (la portada de `<tienda>.gestoria24.com`): solo lo que la tienda muestra en
+  // la web, con el mismo tope de la vitrina.
+  app.get("/storefront/:link", async (c) => {
+    c.header("access-control-allow-origin", "*")
+    const limited = showcaseTooMany(c)
+    if (limited) return limited
+    const catalog = await publicCatalog(deps.ownerDb, deps.storage, c.req.param("link"))
+    c.header("x-content-type-options", "nosniff")
+    if (!catalog) return c.json(errorBody(c, "NOT_FOUND", "No encontramos esa tienda"), 404)
+    c.header("cache-control", "public, max-age=300")
+    return c.json(catalog)
+  })
+
   app.get("/storefront/:link/:producto/media", async (c) => {
     c.header("access-control-allow-origin", "*")
     const limited = showcaseTooMany(c)
@@ -915,6 +1032,48 @@ export function createApp(deps: AppDeps) {
     // Menos que lo que valen los enlaces: lo guardado nunca trae uno vencido.
     c.header("cache-control", "public, max-age=300")
     return c.json(media)
+  })
+
+  // La captura que sube la clienta en la página de su pedido (lienzo de pasarelas, decisión 29): una
+  // foto o el PDF del banco, al mismo sitio que la que manda por WhatsApp. Sin cuenta: el enlace del
+  // pedido es la llave, y uno que no existe da 404 sin decir más. Con su tope por IP.
+  app.post("/public/stores/:link/orders/:token/proofs", async (c) => {
+    if (!pageProofsByIp.hit(clientIp(c.req.raw.headers))) {
+      c.header("retry-after", "60")
+      return c.json(
+        errorBody(c, "TOO_MANY", "Demasiados intentos seguidos. Prueba en un minuto."),
+        429,
+      )
+    }
+    const { link: storeLink, token } = c.req.param()
+    const found = deps.publicOrders
+      ? await deps.publicOrders(storeLink, token)
+      : await publicOrderRef(deps.ownerDb, storeLink, token)
+    if (!found) return c.json(errorBody(c, "NOT_FOUND", "Ese pedido no está"), 404)
+    let form: FormData
+    try {
+      form = await c.req.formData()
+    } catch {
+      throw new StoreError(400, "VALIDATION_ERROR", "La captura no se pudo leer")
+    }
+    const file = form.get("proof") ?? form.get("captura")
+    const methodId = String(form.get("methodId") ?? "")
+    const bytes =
+      file instanceof File && file.size > 0
+        ? new Uint8Array(await file.arrayBuffer())
+        : new Uint8Array()
+    const saved = await addPageProof(
+      deps.ownerDb,
+      deps.attachments,
+      found.storeId,
+      found.orderId,
+      { methodId: zod.uuid().safeParse(methodId).success ? methodId : null },
+      bytes,
+    )
+    const proofs = await deps.ownerDb.transaction((raw) =>
+      pageProofsIn(raw as unknown as Db, found.storeId, found.orderId),
+    )
+    return c.json({ amountCents: saved.amountCents, proofs })
   })
 
   // La página pública de un producto (`<tienda>.gestoria24.com/<producto>`): solo lo vendible de un
@@ -1985,11 +2144,22 @@ export function createApp(deps: AppDeps) {
   })
   app.get("/api/stores/:id/orders/:orderId", async (c) => {
     const { id, orderId } = c.req.param()
-    return c.json({ order: await orderDetail(deps.appDb, c.get("person"), id, orderId) })
+    return c.json({
+      order: await orderDetail(deps.appDb, c.get("person"), id, orderId, link.secretsKey),
+    })
   })
   app.post("/api/stores/:id/orders/:orderId/link", async (c) => {
     const { id, orderId } = c.req.param()
-    return c.json(await createPaymentLink(deps.appDb, c.get("person"), id, orderId, link))
+    return c.json(
+      await createPaymentLink(
+        deps.appDb,
+        c.get("person"),
+        id,
+        orderId,
+        link,
+        c.req.query("rotate") === "1",
+      ),
+    )
   })
   app.post("/api/stores/:id/orders/:orderId/receipt", async (c) => {
     const { id, orderId } = c.req.param()
@@ -1999,7 +2169,8 @@ export function createApp(deps: AppDeps) {
     } catch {
       throw new StoreError(400, "VALIDATION_ERROR", "El comprobante no se pudo leer")
     }
-    const file = form.get("captura")
+    // La pantalla la manda como «proof»; «captura» es el nombre de antes.
+    const file = form.get("proof") ?? form.get("captura")
     const input = receiptInput.parse({
       amountCents: Number(form.get("amountCents")),
       operation: String(form.get("operation") ?? ""),
@@ -2036,7 +2207,9 @@ export function createApp(deps: AppDeps) {
     } catch (error) {
       console.error("gestoria-api: Sofi no pudo cobrar lo que falta ahora", error)
     }
-    return c.json({ order: await orderDetail(deps.appDb, c.get("person"), id, orderId) })
+    return c.json({
+      order: await orderDetail(deps.appDb, c.get("person"), id, orderId, link.secretsKey),
+    })
   })
   app.post("/api/stores/:id/orders/:orderId/payments/:paymentId/undo", async (c) => {
     const input = await bodyOf(c, undoInput)
@@ -2308,6 +2481,57 @@ export function createApp(deps: AppDeps) {
     const { id, orderId } = c.req.param()
     return c.json({ order: await noteSentByYou(deps.appDb, c.get("person"), id, orderId, input) })
   })
+  // La factura de la clienta (lienzo de pasarelas, tablero 14): anotarla o volver a boleta, emitirla
+  // (con su PDF o sin él) y ver el PDF. Quien atiende el pedido.
+  app.put("/api/stores/:id/orders/:orderId/invoice", async (c) => {
+    const input = await bodyOf(c, invoiceInput)
+    const { id, orderId } = c.req.param()
+    return c.json({ order: await saveInvoice(deps.appDb, c.get("person"), id, orderId, input) })
+  })
+  app.delete("/api/stores/:id/orders/:orderId/invoice", async (c) => {
+    const { id, orderId } = c.req.param()
+    return c.json({ order: await saveInvoice(deps.appDb, c.get("person"), id, orderId, null) })
+  })
+  app.post("/api/stores/:id/orders/:orderId/invoice/issue", async (c) => {
+    const { id, orderId } = c.req.param()
+    let form: FormData
+    try {
+      form = await c.req.formData()
+    } catch {
+      throw new StoreError(400, "VALIDATION_ERROR", "La factura no se pudo leer")
+    }
+    const file = form.get("pdf")
+    const pdf =
+      file instanceof File && file.size > 0 ? new Uint8Array(await file.arrayBuffer()) : null
+    const notify = String(form.get("notify") ?? "true") !== "false"
+    const order = await issueInvoice(
+      deps.appDb,
+      deps.attachments,
+      c.get("person"),
+      id,
+      orderId,
+      pdf,
+      { notify },
+    )
+    return c.json({ order })
+  })
+  app.get("/api/stores/:id/orders/:orderId/invoice/pdf", async (c) => {
+    const { id, orderId } = c.req.param()
+    const bytes = await invoicePdf(deps.appDb, deps.attachments, c.get("person"), id, orderId)
+    return c.body(new Uint8Array(bytes), 200, {
+      "content-type": "application/pdf",
+      "content-disposition": "inline",
+      "x-content-type-options": "nosniff",
+      "cache-control": "private, max-age=3600",
+    })
+  })
+
+  // «Anular» con lo pagado: lo que se queda la tienda, lo que se devuelve y el aviso, sin guardar.
+  app.post("/api/stores/:id/orders/:orderId/cancel/preview", async (c) => {
+    const input = await bodyOf(c, cancelPreviewInput)
+    const { id, orderId } = c.req.param()
+    return c.json(await cancelPreview(deps.appDb, c.get("person"), id, orderId, input))
+  })
   app.post("/api/stores/:id/orders/:orderId/cancel", async (c) => {
     const input = await bodyOf(c, cancelInput)
     const { id, orderId } = c.req.param()
@@ -2449,6 +2673,57 @@ export function createApp(deps: AppDeps) {
     await disconnectPaymentLink(deps.appDb, c.get("person"), c.req.param("id"))
     return c.body(null, 204)
   })
+
+  // Las pasarelas de la tienda (lienzo de pasarelas, tableros 03 y 07): cuál cobra el link y
+  // «Usar esta», una a la vez.
+  app.get("/api/stores/:id/payment-gateways", async (c) =>
+    c.json(await paymentGateways(deps.appDb, c.get("person"), c.req.param("id"))),
+  )
+  app.put("/api/stores/:id/payment-gateways/in-use", async (c) => {
+    const input = await bodyOf(c, useGatewayInput)
+    return c.json(await useGateway(deps.appDb, c.get("person"), c.req.param("id"), input))
+  })
+  // «Revisé el pago con tarjeta» (dinero): lo que vio quien confirma pagos de un cobro en duda.
+  app.post("/api/stores/:id/orders/:orderId/payment-attempts/:attemptId/settle", async (c) => {
+    const input = await bodyOf(c, settleInput)
+    const { id, orderId, attemptId } = c.req.param()
+    return c.json(
+      await settleCulqiAttempt(
+        deps.appDb,
+        deps.ownerDb,
+        c.get("person"),
+        id,
+        orderId,
+        attemptId,
+        input,
+      ),
+    )
+  })
+  // Culqi (tablero 05): sus dos llaves, revisadas al guardar, y el pago de prueba en su ventana.
+  app.get("/api/stores/:id/payment-gateways/culqi", async (c) =>
+    c.json(await culqiStatus(deps.appDb, c.get("person"), c.req.param("id"), link)),
+  )
+  app.post("/api/stores/:id/payment-gateways/culqi/keys/test", async (c) => {
+    const input = await bodyOf(c, culqiKeysInput)
+    return c.json(await tryCulqiKeys(deps.appDb, c.get("person"), c.req.param("id"), input, link))
+  })
+  app.post("/api/stores/:id/payment-gateways/culqi/keys", async (c) => {
+    const input = await bodyOf(c, culqiKeysInput)
+    return c.json(await connectCulqi(deps.appDb, c.get("person"), c.req.param("id"), input, link))
+  })
+  app.post("/api/stores/:id/payment-gateways/culqi/trial", async (c) =>
+    c.json(await startCulqiTrial(deps.appDb, c.get("person"), c.req.param("id"), link)),
+  )
+  app.post("/api/stores/:id/payment-gateways/culqi/trial/:trialId/charge", async (c) => {
+    const input = await bodyOf(c, culqiChargeInput)
+    const { id, trialId } = c.req.param()
+    return c.json(
+      await chargeCulqiTrial(deps.appDb, deps.ownerDb, c.get("person"), id, trialId, input, link),
+    )
+  })
+  app.delete("/api/stores/:id/payment-gateways/culqi", async (c) =>
+    c.json(await disconnectPaymentLink(deps.appDb, c.get("person"), c.req.param("id"), "culqi")),
+  )
 
   // El WhatsApp de la tienda (Integraciones): se conecta con sus datos de Meta; la clave no vuelve.
   app.get("/api/stores/:id/whatsapp", async (c) =>

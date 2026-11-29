@@ -1,5 +1,4 @@
 import { RELEASE_FILES, urlSource } from "./android-updates.js"
-import { cleanTrips } from "./courier-location.js"
 import { createAppDb, createOwnerDb, withSessionLock } from "@gestoria/db"
 import { serve } from "@hono/node-server"
 import { configureMetaGraphVersion } from "@odentia/channels"
@@ -15,11 +14,12 @@ import {
   syncCampaignReceipts,
 } from "./channel-outbox.js"
 import { deliverOutbox, purgeOutbox, refreshStates, reviewStoreTeams } from "./contract.js"
-import { firebaseSender } from "./firebase.js"
+import { cleanTrips } from "./courier-location.js"
 import { runCourierPushRound } from "./courier-notices.js"
 import { runNightlyProfiles } from "./customer-groups.js"
 import { readEnv } from "./env.js"
 import { bucketsFromEnv } from "./files.js"
+import { firebaseSender } from "./firebase.js"
 import { emptyMediaTrash } from "./media.js"
 import { runPushRound, webPushSender } from "./notices.js"
 import { checkKeyLinks, renewPaymentLinks } from "./payment-gateway.js"
@@ -124,6 +124,7 @@ setInterval(() => {
 }, 60000).unref()
 const fcm = firebaseSender(env.GESTORIA_FCM_SERVICE_ACCOUNT)
 const app = createApp({
+  storefrontKey: env.GESTORIA_STOREFRONT_KEY || null,
   firebaseEnabled: Boolean(fcm),
   // La publicación pública del repositorio (ADR 0250): no lleva llave ni variable.
   updates: urlSource(RELEASE_FILES),
