@@ -522,7 +522,7 @@ export async function applyLimaTemplate(
       actorUserId: person.userId,
       action: "settings.delivery",
       subject: row!.name,
-      detail: { plantilla: "lima", desde: input.shipFrom },
+      detail: { template: "lima", shipFrom: input.shipFrom },
     })
     return row!
   })

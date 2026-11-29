@@ -141,7 +141,7 @@ test("la ficha: subir, ordenar, la foto de cada color y el video", async ({ page
   await card.locator('input[type="file"]:not([capture])').setInputFiles({
     name: "puesta.mp4",
     mimeType: "video/mp4",
-    buffer: readFileSync(resolve("../apps/api/seed/video-calzado.mp4")),
+    buffer: readFileSync(resolve("../apps/api/seed/footwear-video.mp4")),
   })
   const video = card.getByRole("listitem", { name: /^Video de 0:0\d/ })
   await expect(page.getByText("Agregaste el video")).toBeVisible({ timeout: 60_000 })

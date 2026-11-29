@@ -41,17 +41,17 @@ export interface PhotoIn {
 }
 
 export type ProposalDraft =
-  | { field: "nombre" | "categoria" | "descripcion"; value: string; reason: string }
-  | { field: "rubro"; value: ProductIndustry; reason: string }
-  | { field: "palabras"; value: string[]; reason: string }
+  | { field: "name" | "category" | "description"; value: string; reason: string }
+  | { field: "industry"; value: ProductIndustry; reason: string }
+  | { field: "keywords"; value: string[]; reason: string }
   | {
       field: "color"
       value: { name: string; hex: string; hex2: string | null; photos: string[] }
       reason: string
     }
-  | { field: `dato:${string}`; value: IndustryValue; reason: string }
-  | { field: `pregunta:${string}`; value: null; reason: string }
-  | { field: "juntar"; value: { photos: string[] }; reason: string }
+  | { field: `field:${string}`; value: IndustryValue; reason: string }
+  | { field: `question:${string}`; value: null; reason: string }
+  | { field: "group"; value: { photos: string[] }; reason: string }
 
 export interface LookResult {
   proposals: ProposalDraft[]
@@ -324,7 +324,7 @@ function parseJson<T>(schema: z.ZodType<T>, reply: { content: string | null; usa
 export interface LookInput {
   photos: PhotoIn[]
   /** El rubro del producto; nulo: la IA lo propone de los de la tienda. */
-  rubro: ProductIndustry | null
+  industry: ProductIndustry | null
   /** La plantilla de cada rubro como la tiene la tienda (`templateIn`). */
   templates: Record<ProductIndustry, TemplateField[]>
   /** Lo que el producto ya tiene: no se propone lo mismo ni se pregunta lo que ya respondió. */
@@ -332,7 +332,7 @@ export interface LookInput {
     name?: string
     category?: string | null
     description?: string
-    rubroData?: Record<string, IndustryValue>
+    industryData?: Record<string, IndustryValue>
     colors?: { value: string; hex: string | null }[]
     keywords?: string[]
   }
@@ -356,10 +356,10 @@ const colorName = z
 export async function lookAtProduct(model: ChatModel, input: LookInput): Promise<LookResult> {
   const photos = input.photos.slice(0, MAX_LOOK_PHOTOS)
   if (photos.length === 0) throw new LookError("Sube al menos una foto para que la IA la mire")
-  const industries = input.rubro ? [input.rubro] : [...PRODUCT_INDUSTRIES]
+  const industries = input.industry ? [input.industry] : [...PRODUCT_INDUSTRIES]
   const lines = industries.map((r) => industryLines(r, input.templates[r])).join("\n")
-  const intro = input.rubro
-    ? `El rubro del producto es ${input.rubro}: no propongas otro (rubro = null).\n${lines}`
+  const intro = input.industry
+    ? `El rubro del producto es ${input.industry}: no propongas otro (rubro = null).\n${lines}`
     : `Elige el rubro del producto entre estos:\n${lines}`
   const reply = await model.complete({
     messages: [
@@ -399,17 +399,17 @@ export function reviewLook(
   const reason = (text: string, fallback: string) => text.trim().slice(0, 300) || fallback
 
   // El rubro: el del producto, o el propuesto si es uno de los de la lista.
-  let industry = input.rubro
-  if (!input.rubro && json.rubro) {
+  let industry = input.industry
+  if (!input.industry && json.rubro) {
     const id = PRODUCT_INDUSTRIES.find((r) => r === json.rubro!.valor)
     if (id) {
       industry = id
       proposals.push({
-        field: "rubro",
+        field: "industry",
         value: id,
         reason: reason(json.rubro.porque, "Por la foto"),
       })
-    } else drop("rubro", "No es un rubro de la lista", json.rubro.valor)
+    } else drop("industry", "No es un rubro de la lista", json.rubro.valor)
   }
   const template = industry ? input.templates[industry] : []
 
@@ -431,7 +431,7 @@ export function reviewLook(
   const dataReason: Record<string, string> = {}
   for (const item of json.datos) {
     const field = template.find((f) => f.key === item.clave)
-    const key = `dato:${item.clave}`
+    const key = `field:${item.clave}`
     if (!field) {
       drop(key, "No es un dato de la plantilla", item.valor)
       continue
@@ -457,24 +457,24 @@ export function reviewLook(
       continue
     }
     const value = checked.data[field.key]!
-    const now = current.rubroData?.[field.key]
+    const now = current.industryData?.[field.key]
     if (now !== undefined && JSON.stringify(now) === JSON.stringify(value)) continue
     data[field.key] = value
     dataReason[field.key] = reason(item.porque, "Se ve en la foto")
   }
   for (const [k, value] of Object.entries(data))
-    proposals.push({ field: `dato:${k}`, value, reason: dataReason[k]! })
+    proposals.push({ field: `field:${k}`, value, reason: dataReason[k]! })
 
   // Lo que se pregunta: lo que la tienda necesita o tiene su pregunta, sin valor ni propuesta.
   const asked = template.filter(
     (f) =>
       !(f.key in data) &&
       (f.needed || f.ask) &&
-      (current.rubroData?.[f.key] === undefined || current.rubroData[f.key] === null),
+      (current.industryData?.[f.key] === undefined || current.industryData[f.key] === null),
   )
   for (const f of asked)
     proposals.push({
-      field: `pregunta:${f.key}`,
+      field: `question:${f.key}`,
       value: null,
       reason: f.ask ?? `¿${f.label}? No se ve en las fotos.`,
     })
@@ -482,8 +482,8 @@ export function reviewLook(
 
   // El nombre y la categoría.
   for (const [field, raw, max, now] of [
-    ["nombre", json.nombre, 120, current.name],
-    ["categoria", json.categoria, 60, current.category],
+    ["name", json.nombre, 120, current.name],
+    ["category", json.categoria, 60, current.category],
   ] as const) {
     if (!raw) continue
     const value = raw.valor.trim().replace(/\s+/g, " ")
@@ -540,12 +540,12 @@ export function reviewLook(
   ]
   const goodWords = keywords.filter((w) => {
     const problem = textProblem(w, askedOptions)
-    if (problem) drop("palabras", problem, w)
+    if (problem) drop("keywords", problem, w)
     return !problem
   })
   if (goodWords.length > 0)
     proposals.push({
-      field: "palabras",
+      field: "keywords",
       value: goodWords.slice(0, 8),
       reason: "Lo que se ve en las fotos",
     })
@@ -554,9 +554,9 @@ export function reviewLook(
   if (json.descripcion?.trim()) {
     const text = json.descripcion.trim().replace(/\s+/g, " ").slice(0, 600)
     const problem = textProblem(text, askedOptions)
-    if (problem) drop("descripcion", problem, text)
+    if (problem) drop("description", problem, text)
     else if (!current.description || !sameText(current.description, text))
-      proposals.push({ field: "descripcion", value: text, reason: "Con lo que se ve en las fotos" })
+      proposals.push({ field: "description", value: text, reason: "Con lo que se ve en las fotos" })
   }
 
   return {
@@ -632,12 +632,12 @@ export async function groupLoosePhotos(
       (n) => Number.isInteger(n) && n >= 1 && n <= list.length && !used.has(n),
     )
     if (own.length < 2) {
-      discarded.push({ field: "juntar", why: "Un grupo tiene menos de dos fotos", value: group })
+      discarded.push({ field: "group", why: "Un grupo tiene menos de dos fotos", value: group })
       continue
     }
     for (const n of own) used.add(n)
     proposals.push({
-      field: "juntar",
+      field: "group",
       value: { photos: own.map((n) => list[n - 1]!.ref) },
       reason: group.porque.trim().slice(0, 300) || "Parecen el mismo producto",
     })
@@ -789,7 +789,7 @@ function basicFakeModel(): ChatModel {
                 leido: [],
                 nombre: { valor: "Producto de muestra", porque: "Modelo de desarrollo" },
                 categoria: null,
-                rubro: null,
+                industry: null,
                 colores: [],
                 datos: [],
                 palabras: [],

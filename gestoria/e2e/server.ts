@@ -371,7 +371,7 @@ const account = createServer(async (request, response) => {
       author: "customer",
       text: body.text ?? "Hola",
       actorUserId: rosa.id,
-      detail: body.productId ? { desde: body.productId } : {},
+      detail: body.productId ? { productId: body.productId } : {},
     })
     const result = await answer(sofiDeps, STORE_ID, chat!.id)
     return json(200, { conversationId: chat!.id, status: result.status })

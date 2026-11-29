@@ -234,7 +234,7 @@ export async function createDelivery(
       actorUserId: person.userId,
       action: "settings.delivery",
       subject: input.name,
-      detail: { creado: row!.id },
+      detail: { created: row!.id },
     })
     return row!
   })
@@ -268,7 +268,7 @@ export async function updateDelivery(
       actorUserId: person.userId,
       action: "settings.delivery",
       subject: row.name,
-      detail: { cambiado: id, ...patch },
+      detail: { changed: id, ...patch },
     })
     return row
   })
@@ -281,7 +281,7 @@ export async function updateDelivery(
  */
 export const zoneChange = z.discriminatedUnion("op", [
   z.object({
-    op: z.literal("distrito"),
+    op: z.literal("district"),
     district: z.string().regex(/^[0-9]{6}$/, "Elige el distrito"),
     /** La zona en la que se veía el distrito; null: sin entrega. */
     from: z.string().nullable(),
@@ -289,14 +289,14 @@ export const zoneChange = z.discriminatedUnion("op", [
     to: z.string().nullable(),
   }),
   z.object({
-    op: z.literal("zona"),
+    op: z.literal("zone"),
     /** El nombre que tenía la zona; null: una nueva. */
     before: z.string().nullable(),
     /** La zona como se veía al abrirla (con `before`). */
     seen: z.unknown().optional(),
     zone: zoneInput,
   }),
-  z.object({ op: z.literal("quitar"), name: z.string(), seen: z.unknown() }),
+  z.object({ op: z.literal("remove"), name: z.string(), seen: z.unknown() }),
 ])
 
 /** Lo que cuenta para saber si una zona cambió: todo, con los distritos en orden. */
@@ -336,7 +336,7 @@ export async function changeZone(
       name === null ? -1 : current.findIndex((z) => z.name === name)
     let zones: ZoneSent[]
     let detail: Record<string, unknown>
-    if (change.op === "distrito") {
+    if (change.op === "district") {
       const now = current.find((z) => z.districts?.includes(change.district))?.name ?? null
       if (now !== change.from || (change.to !== null && indexOf(change.to) < 0))
         throw staleProblem()
@@ -347,8 +347,8 @@ export async function changeZone(
           ...(z.name === change.to ? [change.district] : []),
         ],
       }))
-      detail = { distrito: change.district, de: change.from, a: change.to }
-    } else if (change.op === "zona") {
+      detail = { district: change.district, from: change.from, to: change.to }
+    } else if (change.op === "zone") {
       const at = indexOf(change.before)
       if (change.before !== null && (at < 0 || zoneKey(current[at]) !== zoneKey(change.seen)))
         throw staleProblem()
@@ -364,14 +364,14 @@ export async function changeZone(
         districts: (z.districts ?? []).filter((d) => !mine.has(d)),
       }))
       zones = at < 0 ? [...rest, next] : rest.map((z, i) => (i === at ? next : z))
-      detail = { zona: next.name, ...(change.before ? { antes: change.before } : {}) }
+      detail = { zone: next.name, ...(change.before ? { before: change.before } : {}) }
     } else {
       const at = indexOf(change.name)
       if (at < 0 || zoneKey(current[at]) !== zoneKey(change.seen)) throw staleProblem()
       if (current.length === 1)
         throw new StoreError(409, "LAST_ZONE", "Es la única zona: cámbiala en vez de quitarla")
       zones = current.filter((_, i) => i !== at)
-      detail = { quitada: change.name }
+      detail = { removed: change.name }
     }
     const checked = await checkZonesIn(tx, storeId, id, zones)
     const [row] = await tx
@@ -388,7 +388,7 @@ export async function changeZone(
       actorUserId: person.userId,
       action: "settings.delivery",
       subject: method.name,
-      detail: { cambiado: id, ...detail },
+      detail: { changed: id, ...detail },
     })
     return row!
   })
@@ -407,7 +407,7 @@ export async function deleteDelivery(appDb: Db, person: Person, storeId: string,
       actorUserId: person.userId,
       action: "settings.delivery",
       subject: row.name,
-      detail: { borrado: id },
+      detail: { deleted: id },
     })
   })
 }
@@ -486,7 +486,7 @@ export async function configOverview(appDb: Db, person: Person, storeId: string,
     const couriers = await couriersIn(tx, storeId)
     // El pedido de soporte para mirar se responde en Equipo: ahí queda su punto.
     const supportAsks = (await supportForTeam(tx, storeId, seat, now)).filter(
-      (row) => row.status === "por_aceptar",
+      (row) => row.status === "requested",
     ).length
     const seesSofi = can(seat, "settings")
     const [agent] = seesSofi

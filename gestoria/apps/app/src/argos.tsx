@@ -155,7 +155,7 @@ function Argos() {
     void navigate({
       to: "/s/$id/argos",
       params: { id: store.id },
-      search: next === "hizo" ? {} : { view: toUrl("view", next) },
+      search: next === "done" ? {} : { view: toUrl("view", next) },
     })
   const argos = useQuery({
     queryKey: ARGOS_KEY(store.id),
@@ -181,8 +181,8 @@ function Argos() {
           tone="alarma"
           label="Espera tu sí"
           action={
-            tab === "hara" ? undefined : (
-              <Button size="sm" onClick={() => go("hara")}>
+            tab === "planned" ? undefined : (
+              <Button size="sm" onClick={() => go("planned")}>
                 Ver lo que espera
               </Button>
             )
@@ -196,7 +196,7 @@ function Argos() {
         value={tab}
         onValueChange={go}
         options={ARGOS_TABS.map((option) =>
-          option.value === "hara" && going ? { ...option, count: going } : option,
+          option.value === "planned" && going ? { ...option, count: going } : option,
         )}
       />
       {argos.isPending ? <ArgosSkeleton /> : null}
@@ -204,11 +204,11 @@ function Argos() {
         <ErrorState error={argos.error} onRetry={() => void argos.refetch()} />
       ) : null}
       {view ? (
-        tab === "hizo" ? (
+        tab === "done" ? (
           <DidTab view={view} onTab={go} />
-        ) : tab === "hara" ? (
+        ) : tab === "planned" ? (
           <PlanTab view={view} />
-        ) : tab === "campanas" ? (
+        ) : tab === "campaigns" ? (
           <CampaignsTab view={view} />
         ) : (
           <RulesTab view={view} />
@@ -365,14 +365,14 @@ function DidTab({ view, onTab }: { view: ArgosView; onTab: (tab: ArgosTab) => vo
           title="Argos todavía no le encargó nada a Sofi"
           description="Cada día revisa a tus clientas y, a las que les toca una campaña, le encarga a Sofi que les escriba. Lo que tiene para hoy está en «Lo que hará»."
           actionLabel="Ver lo que hará"
-          onAction={() => onTab("hara")}
+          onAction={() => onTab("planned")}
         />
       ) : (
         <Card
           title="Lo que le encargó a Sofi"
           subtitle="Las últimas dos semanas, lo más nuevo arriba."
           action={
-            <Button variant="outline" size="sm" onClick={() => onTab("campanas")}>
+            <Button variant="outline" size="sm" onClick={() => onTab("campaigns")}>
               Ver las campañas
             </Button>
           }

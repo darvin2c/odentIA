@@ -11,15 +11,15 @@ import type { Sheet } from "./product"
  */
 
 export type ProposalKind =
-  | "nombre"
-  | "categoria"
-  | "rubro"
-  | "descripcion"
-  | "palabras"
+  | "name"
+  | "category"
+  | "industry"
+  | "description"
+  | "keywords"
   | "color"
-  | "juntar"
-  | "dato"
-  | "pregunta"
+  | "group"
+  | "field"
+  | "question"
 
 export interface ColorValue {
   name: string
@@ -30,7 +30,7 @@ export interface ColorValue {
 
 export interface Proposal {
   id: string
-  /** `nombre`, `dato:material`, `pregunta:horma`… */
+  /** `nombre`, `field:material`, `question:horma`… */
   field: string
   kind: ProposalKind
   value: unknown
@@ -91,7 +91,7 @@ export const LOAD_PROPOSALS_KEY = (storeId: string, loadId: string) => [
   loadId,
 ]
 
-/** La clave del dato de `dato:material` o `pregunta:material`. */
+/** La clave del dato de `field:material` o `question:material`. */
 export const keyOf = (field: string) => field.slice(field.indexOf(":") + 1)
 
 export function useProductProposals(storeId: string, productId: string) {

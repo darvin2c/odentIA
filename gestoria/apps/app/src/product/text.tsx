@@ -52,11 +52,11 @@ export function TextCard() {
           onChange={(e) => {
             setName(e.target.value)
             if (e.target.value.trim())
-              change("Cambiaste el nombre", (d) => (d.name = e.target.value), { group: "nombre" })
+              change("Cambiaste el nombre", (d) => (d.name = e.target.value), { group: "name" })
           }}
         />
         <FieldProblem message={empty ? "Escribe el nombre del producto" : errors.name} />
-        <TextProposal field="nombre" />
+        <TextProposal field="name" />
       </div>
       <div className="flex flex-col gap-1.5">
         <div className="flex min-h-8 flex-wrap items-center gap-x-1 gap-y-1">
@@ -112,7 +112,7 @@ export function TextCard() {
             onDiscard={() => setBetter(null)}
           />
         ) : (
-          <TextProposal field="descripcion" block />
+          <TextProposal field="description" block />
         )}
       </div>
     </Section>

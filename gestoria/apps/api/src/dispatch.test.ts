@@ -237,7 +237,7 @@ describe("Despachos", () => {
     })
     expect(later.json.order).toMatchObject({ agency: "Shalom", tracking: "77812" })
     const notice = (out.json.order.events as Json[]).filter((e) => e.action === "notice").at(-1)
-    expect(String(notice?.detail.texto)).toContain("va en camino por Shalom")
+    expect(String(notice?.detail.text)).toContain("va en camino por Shalom")
     const notParcel = await call("lucia", "POST", `${base}/orders/${jorge}/shipping`, {
       agency: "Olva",
     })
@@ -250,7 +250,7 @@ describe("Despachos", () => {
     })
     const event = (sent.json.order.events as Json[]).at(-1)
     expect(event).toMatchObject({ action: "notice" })
-    expect(event?.detail).toMatchObject({ porUsted: true, enviado: false })
+    expect(event?.detail).toMatchObject({ sentByYou: true, sent: false })
   })
 
   it("sin pago confirmado no se entrega: una captura por confirmar frena «Entregado»", async () => {

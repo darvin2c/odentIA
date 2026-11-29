@@ -154,14 +154,14 @@ describe("la plantilla de cada rubro (decisión 1)", () => {
   it("trae los cinco rubros del prototipo; la tienda la ajusta y Ventas solo la ve", async () => {
     const seen = await call("lucia", "GET", `${base}/templates`)
     expect(seen.status).toBe(200)
-    expect(seen.json.rubros.map((r: { id: string }) => r.id)).toEqual([
+    expect(seen.json.industries.map((r: { id: string }) => r.id)).toEqual([
       "footwear",
       "clothing",
       "cosmetics",
       "technology",
       "home",
     ])
-    const tecnologia = seen.json.rubros.find((r: { id: string }) => r.id === "technology")
+    const tecnologia = seen.json.industries.find((r: { id: string }) => r.id === "technology")
     expect(tecnologia.fields.find((f: { key: string }) => f.key === "garantia")).toMatchObject({
       type: "option",
       needed: true,
@@ -198,22 +198,22 @@ describe("los datos del rubro y qué tan lista está para Sofi (decisión 2)", (
   it("se guardan contra la plantilla, con «No aplica»; lo que no está en ella no entra", async () => {
     id = await newProduct("Zapatilla de lona")
     const bad = await call("rosa", "PATCH", `${base}/products/${id}`, {
-      rubro: "footwear",
-      rubroData: { material: "Plástico" },
+      industry: "footwear",
+      industryData: { material: "Plástico" },
     })
     expect(bad.status).toBe(400)
-    expect(bad.json.error.fields["rubroData.material"]).toBeTruthy()
+    expect(bad.json.error.fields["industryData.material"]).toBeTruthy()
     expect(
       (
         await call("rosa", "PATCH", `${base}/products/${id}`, {
-          rubro: "footwear",
-          rubroData: { ancho: "Una talla más" },
+          industry: "footwear",
+          industryData: { ancho: "Una talla más" },
         })
       ).status,
     ).toBe(400)
     const ok = await call("rosa", "PATCH", `${base}/products/${id}`, {
-      rubro: "footwear",
-      rubroData: {
+      industry: "footwear",
+      industryData: {
         material: "lona",
         horma: "Normal",
         plantilla: { "38": 24 },
@@ -226,7 +226,7 @@ describe("los datos del rubro y qué tan lista está para Sofi (decisión 2)", (
     })
     expect(ok.status).toBe(200)
     const p = ok.json.product
-    expect(p.rubroData).toEqual({
+    expect(p.industryData).toEqual({
       material: "Lona",
       horma: "Normal",
       plantilla: { "38": 24 },
@@ -240,7 +240,7 @@ describe("los datos del rubro y qué tan lista está para Sofi (decisión 2)", (
         .filter((i: { ok: boolean; needed: boolean }) => i.needed && !i.ok)
         .map((i: { id: string }) => i.id),
     ).toEqual(["stock", "fotos"])
-    expect(p.state).toBe("agotado")
+    expect(p.state).toBe("out_of_stock")
   })
 
   it("el código del producto y su nombre en el link no se repiten en la tienda", async () => {
@@ -277,7 +277,7 @@ describe("los datos del rubro y qué tan lista está para Sofi (decisión 2)", (
         .status,
     ).toBe(400)
     const back = await call("rosa", "PATCH", `${base}/products/${id}`, { status: null })
-    expect(back.json.product.state).toBe("agotado")
+    expect(back.json.product.state).toBe("out_of_stock")
   })
 })
 
@@ -332,7 +332,7 @@ describe("la cuadrícula de tallas y colores (decisión 6)", () => {
         { value: "blanca", hex: "#f2f0ea", hex2: null },
         { value: "negra", hex: "#1f1f1f", hex2: null },
       ],
-      state: "disponible",
+      state: "in_stock",
       stock: 7,
       soldOut: 1,
       variantCount: 4,

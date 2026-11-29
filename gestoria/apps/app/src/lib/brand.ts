@@ -39,11 +39,11 @@ export interface BrandView {
 /** Lo que el servidor dice del nombre del link mientras se escribe (`checkLinkName`). */
 export type LinkCheck =
   // Cada estado aparte: así TypeScript sabe que solo «ocupado» trae sugerencia.
-  | { name: string; state: "libre" }
-  | { name: string; state: "tuyo" }
-  | { name: string; state: "vigente" }
-  | { name: string; state: "no-vale"; message: string }
-  | { name: string; state: "ocupado"; message: string; suggestion: string | null }
+  | { name: string; state: "available" }
+  | { name: string; state: "owned" }
+  | { name: string; state: "current" }
+  | { name: string; state: "invalid"; message: string }
+  | { name: string; state: "taken"; message: string; suggestion: string | null }
 
 /** Desde aquí un logo se ve nítido en el catálogo; más chico, se avisa y se deja seguir. */
 export const MIN_LOGO_SIDE = 512

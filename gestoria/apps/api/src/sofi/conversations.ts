@@ -91,10 +91,12 @@ export const customerMessageInput = z.object({
   // Con una foto, el texto puede ir vacío («¿tienen esto?» es la foto).
   text: z.string().trim().max(1000, "Máximo 1000 caracteres").default(""),
   /** El producto desde el que escribe («Probar como clienta» de la ficha, o su link). */
-  desde: z.uuid().optional(),
+  productId: z.uuid().optional(),
   /** Lo que tiene en el carrito de la vitrina, que es el mismo del chat. */
+  cart: z.array(cartLine).max(10).optional(),
+  desde: z.uuid().optional(),
   carrito: z.array(cartLine).max(10).optional(),
-})
+}).transform(({ text, productId, cart, desde, carrito }) => ({ text, productId: productId ?? desde, cart: cart ?? carrito }))
 
 /** Lo que dice el mensaje de una foto sin texto, como en WhatsApp. */
 export const PHOTO_ONLY_TEXT = "(Mandó una foto)"
@@ -265,7 +267,7 @@ export async function setAgentEnabled(
       actorUserId: person.userId,
       action: "settings.sofi",
       subject: "Sofi",
-      detail: { encendida: input.enabled },
+      detail: { enabled: input.enabled },
     })
     return input
   })
@@ -304,10 +306,10 @@ const TOOL_WORDS: Record<string, string> = {
 
 /** Por qué no ofreció nada aunque lo intentó (`bargainProblem`), en palabras de la tienda. */
 const HELD_WORDS: Record<Withheld, string> = {
-  sin_precio:
+  no_price:
     "No ofreció nada: antes le tocaba decir el precio completo y lo que tiene el producto.",
-  sin_duda: "No ofreció nada: la clienta no dudó ni pidió rebaja después de oír el precio.",
-  mitad:
+  no_objection: "No ofreció nada: la clienta no dudó ni pidió rebaja después de oír el precio.",
+  half_margin:
     "Quiso ceder más de la mitad de lo que hay sobre tu mínimo en su primera oferta, y no la dejó.",
 }
 
@@ -322,29 +324,29 @@ const strings = (value: unknown) =>
  */
 export function whyOf(detail: Record<string, unknown>): string[] {
   const why: string[] = []
-  if (typeof detail.estilo === "string") why.push(`Habló ${detail.estilo}, como elegiste.`)
-  const read = strings(detail.sabe)
+  if (typeof detail.style === "string") why.push(`Habló ${detail.style}, como elegiste.`)
+  const read = strings(detail.read)
   if (read.length) why.push(`Usó de «Lo que sabe»: ${read.map((q) => `«${q}»`).join(", ")}.`)
-  const offered = strings(detail.ofrecio).filter((k): k is OfferKind => k in OFFER_NAMES)
+  const offered = strings(detail.offered).filter((k): k is OfferKind => k in OFFER_NAMES)
   if (offered.length)
     why.push(
       `Ofreció de tu lista: ${offered.map((k) => OFFER_NAMES[k]).join(" y ")}, sin bajar de tu mínimo.`,
     )
-  if (typeof detail.objecion === "string")
-    why.push(`Ofreció porque la clienta dijo «${detail.objecion}», después de oír el precio.`)
-  if (detail.primera === true)
+  if (typeof detail.objection === "string")
+    why.push(`Ofreció porque la clienta dijo «${detail.objection}», después de oír el precio.`)
+  if (detail.firstOffer === true)
     why.push("Era su primera oferta: cedió como mucho la mitad de lo que hay sobre tu mínimo.")
-  if (typeof detail.sin_oferta === "string" && detail.sin_oferta in HELD_WORDS)
-    why.push(HELD_WORDS[detail.sin_oferta as Withheld])
-  const refused = strings(detail.no_dejo).filter((k): k is OfferKind => k in OFFER_NAMES)
+  if (typeof detail.withheld === "string" && detail.withheld in HELD_WORDS)
+    why.push(HELD_WORDS[detail.withheld as Withheld])
+  const refused = strings(detail.refused).filter((k): k is OfferKind => k in OFFER_NAMES)
   if (refused.length)
     why.push(
       `Intentó ofrecer ${refused.map((k) => OFFER_NAMES[k]).join(" y ")} y tu regla no lo dejó.`,
     )
-  if (typeof detail.pregunta === "string")
-    why.push(`No sabía «${detail.pregunta}»: no lo inventó y te lo pasó.`)
-  if (typeof detail.fuera_de_horario === "string")
-    why.push(`Tu equipo no estaba: dijo que le escriben ${detail.fuera_de_horario}.`)
+  if (typeof detail.question === "string")
+    why.push(`No sabía «${detail.question}»: no lo inventó y te lo pasó.`)
+  if (typeof detail.outsideHours === "string")
+    why.push(`Tu equipo no estaba: dijo que le escriben ${detail.outsideHours}.`)
   return why
 }
 
@@ -360,9 +362,9 @@ function basisOf(detail: Record<string, unknown>, seesCost: boolean) {
     : []
   return {
     tools,
-    stopped: Array.isArray(detail.frenado) ? (detail.frenado as string[][]).flat() : [],
-    handoff: typeof detail.paso === "string" ? detail.paso : null,
-    ...(seesCost ? { costMicros: typeof detail.costo === "number" ? detail.costo : null } : {}),
+    stopped: Array.isArray(detail.stopped) ? (detail.stopped as string[][]).flat() : [],
+    handoff: typeof detail.handoff === "string" ? detail.handoff : null,
+    ...(seesCost ? { costMicros: typeof detail.costMicros === "number" ? detail.costMicros : null } : {}),
     why: whyOf(detail),
   }
 }
@@ -373,7 +375,7 @@ async function mediaOf(
   storage: Storage | null | undefined,
   detail: Record<string, unknown>,
 ) {
-  const sent = Array.isArray(detail.medios) ? (detail.medios as SentMedia[]) : []
+  const sent = Array.isArray(detail.media) ? (detail.media as SentMedia[]) : []
   if (sent.length === 0) return []
   const videos = sent.some((m) => m.kind === "video")
     ? await tx
@@ -416,11 +418,11 @@ async function mediaOf(
 
 /** Lo que se ve del uso de Sofi en una respuesta: lo que usó de la ficha y lo que no supo. */
 function usageOf(detail: Record<string, unknown>) {
-  const used = Array.isArray(detail.usados)
-    ? (detail.usados as { label: string; target: string }[])
+  const used = Array.isArray(detail.used)
+    ? (detail.used as { label: string; target: string }[])
     : []
-  const missed = Array.isArray(detail.no_supo)
-    ? (detail.no_supo as { productId: string; question: string }[])
+  const missed = Array.isArray(detail.unansweredQuestions)
+    ? (detail.unansweredQuestions as { productId: string; question: string }[])
     : []
   return { used, missed }
 }
@@ -505,7 +507,7 @@ async function viewIn(
       : [],
   )
   const cost = messages.reduce(
-    (sum, m) => sum + (typeof m.detail.costo === "number" ? m.detail.costo : 0),
+    (sum, m) => sum + (typeof m.detail.costMicros === "number" ? m.detail.costMicros : 0),
     0,
   )
   return {
@@ -532,12 +534,12 @@ async function viewIn(
               basis: basisOf(m.detail, seesCost),
               media: await mediaOf(tx, storage, m.detail),
               /** Los pedidos que anotó con esta respuesta: van como tarjeta («Ver y pagar»). */
-              orders: Array.isArray(m.detail.pedidos) ? (m.detail.pedidos as string[]) : [],
+              orders: Array.isArray(m.detail.orders) ? (m.detail.orders as string[]) : [],
               ...usageOf(m.detail),
-              notice: m.detail.aviso === true,
+              notice: m.detail.notice === true,
             }
           : {}),
-        ...(m.author === "customer" && Array.isArray(m.detail.carrito) ? { fromCart: true } : {}),
+        ...(m.author === "customer" && Array.isArray(m.detail.cart) ? { fromCart: true } : {}),
       })),
     ),
     orders: orders.map((o) => ({
@@ -605,8 +607,8 @@ export async function writeAsCustomer(
         actorUserId: person.userId,
         // Desde qué producto escribe y su carrito de la vitrina: datos que Sofi lee, nunca órdenes.
         detail: {
-          ...(input.desde ? { desde: input.desde } : {}),
-          ...(input.carrito?.length ? { carrito: input.carrito } : {}),
+          ...(input.productId ? { productId: input.productId } : {}),
+          ...(input.cart?.length ? { cart: input.cart } : {}),
         },
       })
       .returning({ id: conversationMessage.id })

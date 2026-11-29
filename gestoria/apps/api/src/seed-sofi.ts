@@ -109,7 +109,7 @@ export async function seedDemoSofi(
         createdAt: new Date(start + i * 60_000),
         // La respuesta con la que la pasó a una persona lleva su motivo, como la de Sofi.
         ...(author === "sofi" && i === lines.length - 1 && extra.waitingReason
-          ? { detail: { paso: extra.waitingReason } }
+          ? { detail: { handoff: extra.waitingReason } }
           : {}),
       })
     return row!.id
@@ -148,7 +148,7 @@ export async function seedDemoSofi(
       needsTemplate: true,
       followUp: kind,
       followUpRef: ref,
-      detail: { encargo: "argos" },
+      detail: { brief: "argos" },
       actorUserId: ARGOS_ACTOR,
     })
 
@@ -373,7 +373,7 @@ export async function seedDemoSofiKnows(tx: Db, storeId: string): Promise<void> 
         text: "Déjame consultarlo con el equipo. Te paso con una persona del equipo, que te escribe por aquí en un momento.",
         delivery: "unsent",
         actorUserId: SOFI_ACTOR,
-        detail: { paso: "No sabe la respuesta", pregunta: question },
+        detail: { handoff: "No sabe la respuesta", question: question },
         createdAt: new Date(at + 60_000),
       },
     ])

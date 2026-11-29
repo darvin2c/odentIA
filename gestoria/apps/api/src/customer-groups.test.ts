@@ -438,10 +438,10 @@ describe("el grupo calculado", () => {
     const jimena = (await call("lucia", "GET", `${base}/customers/${records.jimena}`)).json.customer
     expect(jimena.computed.segment).toBe("no_purchases")
     const kinds = (jimena.computed.wanted as Json[]).map((w) => [w.kind, w.text])
-    expect(kinds).toContainEqual(["agotado", "Botín · 43"])
-    expect(kinds.find(([kind]) => kind === "cotizo")?.[1]).toMatch(/^Botín · 40 · S\/\s150$/)
+    expect(kinds).toContainEqual(["out_of_stock", "Botín · 43"])
+    expect(kinds.find(([kind]) => kind === "quoted")?.[1]).toMatch(/^Botín · 40 · S\/\s150$/)
     // Su pedido sin pagar es de hace dos días: ya no es un carrito.
-    expect(kinds.some(([kind]) => kind === "carrito")).toBe(false)
+    expect(kinds.some(([kind]) => kind === "cart")).toBe(false)
     // Lo último que quiso fue lo que le cotizó Sofi.
     expect(jimena.whoLine).toBe("preguntó por botín · 40")
     // Cada compra dice si salió con rebaja o en liquidación.
@@ -480,7 +480,7 @@ describe("el grupo calculado", () => {
     expect(kept?.segment).toBe("at_risk")
     const andrea = (await call("lucia", "GET", `${base}/customers/${records.andrea}`)).json.customer
     expect(andrea.computed.wanted).toEqual([
-      expect.objectContaining({ kind: "carrito", orderNumber: cart.number }),
+      expect.objectContaining({ kind: "cart", orderNumber: cart.number }),
     ])
   })
 })

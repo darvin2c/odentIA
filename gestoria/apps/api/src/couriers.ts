@@ -128,7 +128,7 @@ export async function setDeliverySlots(
       actorUserId: person.userId,
       action: "settings.delivery",
       subject: "Franjas de entrega",
-      detail: { franjas: input.slots.map(slotLabel) },
+      detail: { slots: input.slots.map(slotLabel) },
     })
     return { slots: input.slots }
   })

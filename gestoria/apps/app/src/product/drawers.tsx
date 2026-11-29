@@ -362,8 +362,8 @@ export function SearchDialog({
   onClose: () => void
 }) {
   const { sheet, draft } = useProductSheetContext()
-  const industry = templates.find((t) => t.id === draft.rubro)
-  const fields = draft.rubro === sheet.rubro ? sheet.template : (industry?.fields ?? [])
+  const industry = templates.find((t) => t.id === draft.industry)
+  const fields = draft.industry === sheet.industry ? sheet.template : (industry?.fields ?? [])
   const groups: [string, [string, string][]][] = [
     [
       "Producto",

@@ -23,7 +23,7 @@ export interface TestDb {
   stop: () => Promise<void>
 }
 
-export async function startTestDb(): Promise<TestDb> {
+export async function startTestDb(migrationsFolder = MIGRATIONS_FOLDER): Promise<TestDb> {
   const container = await new GenericContainer(IMAGE)
     .withExposedPorts(5432)
     // La base de las clínicas de mentira: el script le quita el permiso de conectarse a gestorIA.
@@ -47,7 +47,7 @@ export async function startTestDb(): Promise<TestDb> {
   const at = `${container.getHost()}:${container.getMappedPort(5432)}/gestoria`
   const ownerUrl = `postgres://gestoria:${OWNER_PASSWORD}@${at}`
   const ownerDb = createOwnerDb(ownerUrl, { max: 3 })
-  await migrate(ownerDb, { migrationsFolder: MIGRATIONS_FOLDER })
+  await migrate(ownerDb, { migrationsFolder })
   const appDb = createAppDb(`postgres://gestoria_app:${TEST_APP_PASSWORD}@${at}`, { max: 3 })
   return {
     container,
