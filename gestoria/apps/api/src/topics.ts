@@ -131,8 +131,8 @@ export async function closeTopic(
     if (topic.orderId)
       await logEvent(tx, storeId, topic.orderId, person.userId, "return_case", {
         step: "topic_closed",
-        tema: topic.reason,
-        resuelto: input.resolution,
+        topic: topic.reason,
+        resolution: input.resolution,
       })
     return topicDetailIn(tx, storeId, closed)
   })

@@ -95,7 +95,13 @@ const BASE: ReturnPolicy = {
 /** La recomendada por rubro (la tabla del tablero 11): el punto de partida que la tienda ajusta. */
 export const RECOMMENDED: Record<ReturnRubro, ReturnPolicy> = {
   footwear: BASE,
-  clothing: { ...BASE, rubro: "clothing", withTag: true, withBox: false, notExchanged: ["underwear"] },
+  clothing: {
+    ...BASE,
+    rubro: "clothing",
+    withTag: true,
+    withBox: false,
+    notExchanged: ["underwear"],
+  },
   cosmetics: {
     ...BASE,
     rubro: "cosmetics",
@@ -222,14 +228,14 @@ export interface CaseFacts {
 }
 
 export type OutsideCode =
-  | "plazo"
-  | "sin_cambios"
-  | "sin_devoluciones"
-  | "solo_falla"
-  | "no_se_cambia"
-  | "oferta_solo_cambio"
-  | "oferta_no"
-  | "como"
+  | "past_deadline"
+  | "no_exchanges"
+  | "no_refunds"
+  | "fault_only"
+  | "not_exchangeable"
+  | "sale_exchange_only"
+  | "no_on_sale"
+  | "way_not_allowed"
 
 export interface PolicyCheck {
   inside: boolean
@@ -262,12 +268,12 @@ export interface PolicyCheck {
   creditMonths: number | null
 }
 
-export type NoStockOffer = "otra" | "store_credit" | "return"
+export type NoStockOffer = "other" | "store_credit" | "return"
 
 const NO_STOCK_ORDER: Record<ReturnPolicy["noStock"], NoStockOffer[]> = {
-  other_credit_refund: ["otra", "store_credit", "return"],
-  credit_other_refund: ["store_credit", "otra", "return"],
-  other_refund_credit: ["otra", "return", "store_credit"],
+  other_credit_refund: ["other", "store_credit", "return"],
+  credit_other_refund: ["store_credit", "other", "return"],
+  other_refund_credit: ["other", "return", "store_credit"],
 }
 
 const WAY_ALLOWED: Record<ReturnWay, keyof ReturnPolicy> = {
@@ -309,10 +315,12 @@ export function checkPolicy(policy: ReturnPolicy, facts: CaseFacts): PolicyCheck
   // Sin ficha no hay dónde guardar el saldo a favor: el dinero vuelve por su medio.
   const canCredit = facts.hasCustomer
   // Lo que prefiere ella solo cuenta si la política la deja elegir; si no, manda la política.
-  const chosen = policy.money === "customer_choice" ? (facts.wants ?? policy.offerFirst) : policy.money
+  const chosen =
+    policy.money === "customer_choice" ? (facts.wants ?? policy.offerFirst) : policy.money
   const money: PolicyCheck["money"] =
     moneyCents > 0 ? (chosen === "store_credit" && !canCredit ? "original_method" : chosen) : null
-  const moneyChoice = moneyCents > 0 && policy.money === "customer_choice" && !facts.wants && canCredit
+  const moneyChoice =
+    moneyCents > 0 && policy.money === "customer_choice" && !facts.wants && canCredit
   const moneyWhen =
     policy.refundWhen === "fault_photo" && !(fault && facts.photo) ? "on_review" : policy.refundWhen
   return {
@@ -344,28 +352,28 @@ function outsideOf(
   limitDays: number,
 ): PolicyCheck["outside"] {
   if (!policy[WAY_ALLOWED[facts.way]] as boolean)
-    return { code: "como", text: WAY_REFUSED[facts.way] }
+    return { code: "way_not_allowed", text: WAY_REFUSED[facts.way] }
   if (facts.days > limitDays)
     return {
-      code: "plazo",
+      code: "past_deadline",
       text: `${fault ? "Pasó la garantía" : "Pasó el plazo"}: ${facts.days} días de ${limitDays}`,
     }
   if (fault) return null
   if (facts.kind === "exchange" && !policy.exchanges)
-    return { code: "sin_cambios", text: "La tienda no hace cambios, salvo por falla" }
+    return { code: "no_exchanges", text: "La tienda no hace cambios, salvo por falla" }
   if (facts.kind === "return" && policy.refunds === "fault")
-    return { code: "solo_falla", text: "La tienda devuelve dinero solo por falla" }
+    return { code: "fault_only", text: "La tienda devuelve dinero solo por falla" }
   if (facts.kind === "return" && policy.refunds === "no")
-    return { code: "sin_devoluciones", text: "La tienda no devuelve dinero, salvo por falla" }
+    return { code: "no_refunds", text: "La tienda no devuelve dinero, salvo por falla" }
   if (facts.notChangeable && policy.notExchanged.includes(facts.notChangeable))
     return {
-      code: "no_se_cambia",
+      code: "not_exchangeable",
       text: `${NOT_EXCHANGED_NAMES[facts.notChangeable]}: no se cambia`,
     }
   if (facts.onSale && policy.onSale === "no")
-    return { code: "oferta_no", text: "Lo de oferta no se cambia" }
+    return { code: "no_on_sale", text: "Lo de oferta no se cambia" }
   if (facts.onSale && policy.onSale === "exchange_only" && facts.kind === "return")
-    return { code: "oferta_solo_cambio", text: "Lo de oferta solo se cambia" }
+    return { code: "sale_exchange_only", text: "Lo de oferta solo se cambia" }
   return null
 }
 
@@ -397,7 +405,7 @@ export interface WordsContext {
 }
 
 const NO_STOCK_WORDS: Record<NoStockOffer, string> = {
-  otra: "otra talla u otro color",
+  other: "otra talla u otro color",
   store_credit: "saldo a favor para tu próxima compra",
   return: "la devolución de tu dinero",
 }
@@ -430,7 +438,7 @@ export function sofiWords(policy: ReturnPolicy, check: PolicyCheck, ctx: WordsCo
   const money = (cents: number) => formatMoney(cents, ctx.currency)
   if (check.outside) {
     const why =
-      check.outside.code === "plazo"
+      check.outside.code === "past_deadline"
         ? `${check.fault ? "la garantía es" : "los cambios y devoluciones son"} hasta ${check.limitDays} días después de la entrega, y ya pasaron ${check.days}`
         : lowerFirst(check.outside.text)
     return `Te entiendo, ${n}. En ${ctx.storeName} ${why}. Si quieres, le paso tu caso a una persona del equipo para que lo vea.`

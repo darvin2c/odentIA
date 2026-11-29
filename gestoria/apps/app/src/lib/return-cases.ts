@@ -11,13 +11,7 @@ import type { NotExchanged } from "./return-policy"
  */
 
 export type CaseKind = "exchange" | "return"
-export type CaseState =
-  | "requested"
-  | "approved"
-  | "rejected"
-  | "received"
-  | "reviewed"
-  | "closed"
+export type CaseState = "requested" | "approved" | "rejected" | "received" | "reviewed" | "closed"
 export type CaseMotive = "too_small" | "too_big" | "fault" | "unwanted" | "other_model" | "color"
 export type CaseWay = "pickup" | "store" | "agency"
 export type CaseOutcome = "sellable" | "damaged" | "warranty"
@@ -45,7 +39,7 @@ export interface CaseCheck {
   moneyChoice: boolean
   moneyWhen: "on_review" | "on_pickup" | "fault_photo"
   /** Lo que pidió no está: lo que Sofi ofrece, en el orden de la política. */
-  noStock: ("otra" | "store_credit" | "return")[] | null
+  noStock: ("other" | "store_credit" | "return")[] | null
   creditMonths: number | null
 }
 
@@ -230,7 +224,7 @@ export const OUTCOME_OPTIONS = (Object.keys(OUTCOMES) as CaseOutcome[]).map((val
 )
 
 const NO_STOCK_WORDS: Record<NonNullable<CaseCheck["noStock"]>[number], string> = {
-  otra: "otra talla o color",
+  other: "otra talla o color",
   store_credit: "saldo a favor",
   return: "la devolución",
 }
@@ -447,7 +441,8 @@ export function requestBody(values: {
     way: values.way,
     agency: agency ? values.agency.trim() || null : null,
     agencyCity: agency ? values.agencyCity.trim() || null : null,
-    wants: values.wants === "original_method" || values.wants === "store_credit" ? values.wants : null,
+    wants:
+      values.wants === "original_method" || values.wants === "store_credit" ? values.wants : null,
     pickupOn: values.way === "pickup" && values.pickupOn ? values.pickupOn : null,
   }
 }
@@ -463,7 +458,7 @@ export function caseEventText(detail: Record<string, unknown>): string {
     case "requested":
       return refund ? "Pidió una devolución" : "Pidió un cambio"
     case "approved":
-      return detail.sola ? `Aprobó ${the} sola, dentro de tu política` : `Aprobó ${the}`
+      return detail.alone ? `Aprobó ${the} sola, dentro de tu política` : `Aprobó ${the}`
     case "rejected":
       return `No hizo ${the}`
     case "awaiting_approval":
@@ -491,7 +486,7 @@ export function caseEventText(detail: Record<string, unknown>): string {
     case "refund_in_doubt":
       return "No se sabe si la pasarela devolvió el dinero"
     case "topic_closed":
-      return `Cerró el reclamo${typeof detail.tema === "string" ? `: ${detail.tema}` : ""}${typeof detail.resuelto === "string" ? ` — ${detail.resuelto}` : ""}`
+      return `Cerró el reclamo${typeof detail.topic === "string" ? `: ${detail.topic}` : ""}${typeof detail.resolution === "string" ? ` — ${detail.resolution}` : ""}`
     default:
       return refund ? "La devolución" : "El cambio"
   }

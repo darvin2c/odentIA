@@ -483,7 +483,7 @@ describe("anotar al recibir fuera de la regla", () => {
     expect(made.onDeliveryWarning).toBe("En Carabayllo la tienda no acepta pago al recibir.")
     expect(made.state).toBe("to_ship")
     const seen = await detail(made.id)
-    expect(seen.events.find((e: Json) => e.action === "created").detail.alRecibirFueraDeRegla).toBe(
+    expect(seen.events.find((e: Json) => e.action === "created").detail.onDeliveryOutsideRule).toBe(
       "En Carabayllo la tienda no acepta pago al recibir.",
     )
     // Por agencia, nunca: tampoco el equipo lo anota así (gestorIA no puede seguir ese cobro).
@@ -670,8 +670,8 @@ describe("el adelanto y el vuelto", () => {
     expect(done.json.order.events.find((e: Json) => e.action === "delivered").detail).toMatchObject(
       {
         cobrado: 13900,
-        pagoCon: 30000,
-        vuelto: 16100,
+        paidWith: 30000,
+        change: 16100,
       },
     )
   })
@@ -783,7 +783,7 @@ describe("«No se entregó» con su motivo", () => {
       motivo: "No quiso recibirlo",
       clave: "no_quiso",
       vuelve: true,
-      dijo: "Ya no lo necesito",
+      said: "Ya no lo necesito",
     })
     expect(aviso(o, "not_delivered")[0].detail.texto).toContain("¿Lo quieres otro día?")
     // Ya no sale: Despachos no lo cuenta y gestorIA no lo prepara. El aviso de Sofi quedó escrito
@@ -948,7 +948,7 @@ describe("dinero: el cargo del viaje que no se entregó", () => {
     expect(twice.json.order.charges).toHaveLength(1)
     expect(
       twice.json.order.events.findLast((e: Json) => e.action === "not_delivered").detail,
-    ).toMatchObject({ repite: true })
+    ).toMatchObject({ repeated: true })
   })
 
   it("«No se entregó» dice antes de guardar el aviso y el cargo que dejaría, sin guardar nada", async () => {

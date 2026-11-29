@@ -345,7 +345,7 @@ describe("«Se lo di a…»", () => {
     expect(moved.json.order).toMatchObject({ step: "to_pay", packedAt: null })
     expect(
       (moved.json.order.events as Json[]).findLast((e) => e.action === "rescheduled")?.detail,
-    ).toMatchObject({ desempacado: true })
+    ).toMatchObject({ unpacked: true })
     await call("lucia", "POST", `${base}/orders/${kevinOrder}/reschedule`, { deliverOn: today })
     await call("lucia", "POST", `${base}/orders/${kevinOrder}/packed`)
     await call("lucia", "POST", `${base}/orders/${kevinOrder}/shipped`, {})
@@ -394,7 +394,7 @@ describe("lo que gestorIA hace sola", () => {
     expect(events.find((e) => e.action === "preparing")).toMatchObject({ actorName: "gestorIA" })
     expect(events.find((e) => e.action === "courier")).toMatchObject({
       actorName: "gestorIA",
-      detail: { repartidor: "Kevin", porque: "es el único repartidor de la tienda", solo: true },
+      detail: { repartidor: "Kevin", why: "es el único repartidor de la tienda", auto: true },
     })
     expect((seen.path as Json[]).find((s) => s.step === "preparando")?.done).toMatchObject({
       actor: "gestoria",
@@ -550,7 +550,7 @@ describe("separar 24 horas", () => {
     expect((gone.events as Json[]).at(-1)).toMatchObject({
       action: "cancelled",
       actorName: "gestorIA",
-      detail: { solo: true },
+      detail: { auto: true },
     })
     expect((await detail(waiting)).step).toBe("to_confirm")
     expect(await cancelExpiredIn(db.ownerDb, storeId, later)).toBe(0)
@@ -695,10 +695,10 @@ describe("cobrar lo que falta (dinero)", () => {
     const events = o.events as Json[]
     expect(events.find((e) => e.action === "payment_confirmed")?.detail).toMatchObject({
       monto: 15000,
-      anotado: 20400,
+      noted: 20400,
       falta: 5400,
       pago: payment.id,
-      cobrarResto: expect.any(String),
+      collectRest: expect.any(String),
     })
     expect(events.find((e) => e.action === "balance_request")).toMatchObject({
       actorName: "Sofi",
@@ -739,7 +739,7 @@ describe("cobrar lo que falta (dinero)", () => {
     expect(o).toMatchObject({ state: "to_ship", step: "to_pay", stockPending: false })
     const events = o.events as Json[]
     const done = events.find((e) => e.action === "payment_confirmed")?.detail
-    expect(done).toMatchObject({ monto: 14000, falta: 6400, cobrarResto: expect.any(String) })
+    expect(done).toMatchObject({ monto: 14000, falta: 6400, collectRest: expect.any(String) })
     expect(done).not.toHaveProperty("anotado")
     const asks = events.filter((e) => e.action === "notice" && e.detail.tipo === "rest")
     expect(asks).toHaveLength(1)
@@ -756,7 +756,7 @@ describe("cobrar lo que falta (dinero)", () => {
       decision: "confirmar",
     })
     const events = done.json.order.events as Json[]
-    expect(events.find((e) => e.action === "payment_confirmed")?.detail.cobrarResto).toBeUndefined()
+    expect(events.find((e) => e.action === "payment_confirmed")?.detail.collectRest).toBeUndefined()
     expect(events.some((e) => e.action === "balance_request")).toBe(false)
   })
 
@@ -839,7 +839,7 @@ describe("cobrar lo que falta (dinero)", () => {
     expect(ask?.detail.texto).toContain(o.linkUrl)
     expect((o.events as Json[]).find((e) => e.action === "link")).toMatchObject({
       actorName: "Sofi",
-      detail: { monto: 5400, resto: true },
+      detail: { monto: 5400, rest: true },
     })
     // Otra vuelta no crea otro link.
     expect(await collectPendingRests(db.ownerDb, linkDeps, new Date())).toBe(0)
@@ -915,7 +915,7 @@ describe("cobrar lo que falta (dinero)", () => {
       orderId: carla,
       actorUserId: null,
       action: "payment_confirmed",
-      detail: { pago: payment.id, cobrarResto: randomUUID() },
+      detail: { paymentId: payment.id, collectRest: randomUUID() },
       createdAt: new Date(Date.now() - 3 * 86_400_000),
     })
     provider.fail = true
@@ -1232,7 +1232,7 @@ describe("la página del pedido y su cajón", () => {
     expect(after.balance).toMatchObject({ confirmedCents: 7400, dueCents: 13000 })
     expect((await avisos(id)).length).toBe(before)
     const confirmed = (after.events as Json[]).find((e) => e.action === "payment_confirmed")!
-    expect(confirmed.detail.cobrarResto).toBeUndefined()
+    expect(confirmed.detail.collectRest).toBeUndefined()
   })
 
   it("muestra antes el texto del aviso: lo que llegó, lo que falta y quién lo cobra", async () => {

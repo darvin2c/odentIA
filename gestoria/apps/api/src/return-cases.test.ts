@@ -87,8 +87,7 @@ const fakeAdapter: LinkAdapter = {
     gateway.refunds.push({ paymentRef, ...input })
     if (gateway.answer === "se_corta") throw new Error("se cortó la conexión con el proveedor")
     if (gateway.answer === "in_doubt") return { kind: "in_doubt", message: "Tardó demasiado." }
-    if (gateway.answer === "rejected")
-      return { kind: "rejected", message: "No alcanza el saldo." }
+    if (gateway.answer === "rejected") return { kind: "rejected", message: "No alcanza el saldo." }
     // Con la misma clave, el proveedor da la misma devolución.
     return { kind: "done", ref: `dev-${input.idempotencyKey.slice(-6)}` }
   },
@@ -191,7 +190,9 @@ beforeAll(async () => {
   await db.ownerDb
     .insert(store)
     .values({ id: otherStore, name: "Hoja Viva", currency: "PEN", createdBy: "u-ana" })
-  await db.ownerDb.insert(storeMember).values({ storeId: otherStore, userId: "u-ana", role: "owner" })
+  await db.ownerDb
+    .insert(storeMember)
+    .values({ storeId: otherStore, userId: "u-ana", role: "owner" })
   await db.ownerDb.insert(storeMember).values([
     { storeId, userId: "u-rosa", role: "owner" },
     { storeId, userId: "u-lucia", role: "sales", addedBy: "u-rosa" },
@@ -427,7 +428,10 @@ describe("fuera de la política", () => {
         takes: [{ variantId: ids.z37, quantity: 1 }],
       })
     ).json.case as Json
-    expect(kase.check.outside).toEqual({ code: "plazo", text: "Pasó el plazo: 12 días de 7" })
+    expect(kase.check.outside).toEqual({
+      code: "past_deadline",
+      text: "Pasó el plazo: 12 días de 7",
+    })
     expect(kase.stage).toBe("Fuera de tu política")
     // No se aprueba sin excepción; lo pidió una persona, así que le toca decidirlo (lo de Sofi espera
     // a que la clienta insista).
@@ -543,11 +547,7 @@ describe("las fotos del caso, en el bucket de las clientas (ADR 0246)", () => {
     expect(columns.map((c) => c.column_name)).not.toContain("photo")
 
     // Quien atiende la baja desde el servidor, sin enlace firmado.
-    const down = await photoRequest(
-      "lucia",
-      "GET",
-      `${base}/returns/${caseId}/photos/${saved!.id}`,
-    )
+    const down = await photoRequest("lucia", "GET", `${base}/returns/${caseId}/photos/${saved!.id}`)
     expect(down.status).toBe(200)
     expect(down.response.headers.get("content-type")).toBe("image/png")
     expect(Buffer.from(await down.response.arrayBuffer())).toEqual(PNG)
@@ -558,8 +558,13 @@ describe("las fotos del caso, en el bucket de las clientas (ADR 0246)", () => {
     const outsider = await photoRequest("ana", "GET", path)
     expect(outsider.status).toBeGreaterThanOrEqual(400)
     expect(outsider.status).toBeLessThan(500)
-    expect((await photoRequest("ana", "POST", path.replace(/\/photos\/.*/, "/photos"), PNG)).status).toBeGreaterThanOrEqual(400)
-    expect((await photoRequest("lucia", "GET", `${base}/returns/${caseId}/photos/${randomUUID()}`)).status).toBe(404)
+    expect(
+      (await photoRequest("ana", "POST", path.replace(/\/photos\/.*/, "/photos"), PNG)).status,
+    ).toBeGreaterThanOrEqual(400)
+    expect(
+      (await photoRequest("lucia", "GET", `${base}/returns/${caseId}/photos/${randomUUID()}`))
+        .status,
+    ).toBe(404)
 
     // La base no deja guardar la clave de otra tienda, de otro caso ni de cualquier carpeta.
     const lucia = { userId: people.lucia.id, email: people.lucia.email, storeId }
@@ -587,11 +592,19 @@ describe("las fotos del caso, en el bucket de las clientas (ADR 0246)", () => {
     // La foto de un caso no se baja por el de otro.
     const other = await ask(
       (await delivered([{ variantId: ids.z38, quantity: 1 }], { customerName: "Ruth Gil" })).id,
-      { returns: [{ variantId: ids.z38, quantity: 1 }], takes: [{ variantId: ids.z39, quantity: 1 }] },
+      {
+        returns: [{ variantId: ids.z38, quantity: 1 }],
+        takes: [{ variantId: ids.z39, quantity: 1 }],
+      },
     )
     expect(
-      (await photoRequest("lucia", "GET", `${base}/returns/${other.json.case.id}/photos/${saved!.id}`))
-        .status,
+      (
+        await photoRequest(
+          "lucia",
+          "GET",
+          `${base}/returns/${other.json.case.id}/photos/${saved!.id}`,
+        )
+      ).status,
     ).toBe(404)
 
     // Al borrar el caso, la base anota la foto para borrarla del bucket (`media_trash`).
@@ -792,7 +805,8 @@ describe("devolver el dinero (dinero)", () => {
     // El dinero vuelve después de recibir y revisar, nunca antes.
     await call("lucia", "POST", `${base}/returns/${kase.id}/approve`, {})
     expect(
-      (await call("lucia", "POST", `${base}/returns/${kase.id}/refund`, { via: "original_method" })).status,
+      (await call("lucia", "POST", `${base}/returns/${kase.id}/refund`, { via: "original_method" }))
+        .status,
     ).toBe(409)
     await call("lucia", "POST", `${base}/returns/${kase.id}/received`, {})
     await call("lucia", "POST", `${base}/returns/${kase.id}/review`, {
@@ -815,7 +829,8 @@ describe("devolver el dinero (dinero)", () => {
       before + 12900,
     )
     expect(
-      (await call("lucia", "POST", `${base}/returns/${kase.id}/refund`, { via: "original_method" })).status,
+      (await call("lucia", "POST", `${base}/returns/${kase.id}/refund`, { via: "original_method" }))
+        .status,
     ).toBe(409)
   })
 
@@ -953,7 +968,8 @@ describe("devolver el dinero (dinero)", () => {
     ).toBe(409)
     // Mientras está en duda, no se devuelve también a mano.
     expect(
-      (await call("lucia", "POST", `${base}/returns/${renata}/refund`, { via: "original_method" })).status,
+      (await call("lucia", "POST", `${base}/returns/${renata}/refund`, { via: "original_method" }))
+        .status,
     ).toBe(409)
     // La persona la vuelve a pedir: la misma clave, así el proveedor no devuelve dos veces.
     gateway.answer = "done"

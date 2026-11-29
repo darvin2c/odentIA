@@ -112,7 +112,7 @@ describe("el caso, como lo dice el cajón", () => {
       check: andrea.check && {
         ...andrea.check,
         inside: false,
-        outside: { code: "plazo", text: "Pasó el plazo: 12 días de 7" },
+        outside: { code: "past_deadline", text: "Pasó el plazo: 12 días de 7" },
       },
     }
     expect(caseRows(outside, money, today, LIMA)[1]).toEqual([
@@ -180,15 +180,15 @@ describe("el caso, como lo dice el cajón", () => {
 
   it("la historia nombra cada paso del caso", () => {
     expect(caseEventText({ step: "requested", kind: "exchange" })).toBe("Pidió un cambio")
-    expect(caseEventText({ step: "approved", kind: "return", sola: true })).toBe(
+    expect(caseEventText({ step: "approved", kind: "return", alone: true })).toBe(
       "Aprobó la devolución sola, dentro de tu política",
     )
     expect(caseEventText({ step: "reviewed", kind: "exchange" })).toBe("Revisó lo que volvió")
     expect(
       caseEventText({
         step: "topic_closed",
-        tema: "La caja llegó aplastada",
-        resuelto: "Le mandamos una caja nueva",
+        topic: "La caja llegó aplastada",
+        resolution: "Le mandamos una caja nueva",
       }),
     ).toBe("Cerró el reclamo: La caja llegó aplastada — Le mandamos una caja nueva")
   })

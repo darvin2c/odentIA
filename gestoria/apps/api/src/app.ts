@@ -987,9 +987,7 @@ export function createApp(deps: AppDeps) {
     c.json(await courierToday(deps.appDb, c.get("person"))),
   )
   // «Mi plata hoy»: sus cobros en efectivo, lo que falta entregar y lo ya entregado, de cada tienda.
-  app.get("/api/courier/money", async (c) =>
-    c.json(await courierCash(deps.appDb, c.get("person"))),
-  )
+  app.get("/api/courier/money", async (c) => c.json(await courierCash(deps.appDb, c.get("person"))))
   app.patch("/api/courier/profile", async (c) => {
     const input = await bodyOf(c, courierProfileInput)
     await saveCourierProfile(deps.appDb, c.get("person"), input)
@@ -1825,7 +1823,10 @@ export function createApp(deps: AppDeps) {
     // Si quedó algo por cobrar, Sofi se lo cobra ya (su link o el mismo medio), fuera de la
     // transacción de la persona: una vez por confirmación. Si falla, la vuelta lo intenta.
     const asked = order.events.some(
-      (e) => e.action === "payment_confirmed" && e.detail.pago === paymentId && e.detail.cobrarResto,
+      (e) =>
+        e.action === "payment_confirmed" &&
+        e.detail.paymentId === paymentId &&
+        e.detail.collectRest,
     )
     if (!asked) return c.json({ order })
     try {

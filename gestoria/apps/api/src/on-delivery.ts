@@ -657,7 +657,7 @@ export async function saveOnDelivery(
       actorUserId: person.userId,
       action: "settings.payment",
       subject: "Pago al recibir",
-      detail: { ...policy, viaje: input.failedTrip },
+      detail: { ...policy, failedTrip: input.failedTrip },
     })
     return screenOf(
       tx,

@@ -335,7 +335,7 @@ export async function updateCourier(
       detail: {
         ...(next.name !== row.name ? { antes: row.name, ahora: next.name } : {}),
         ...(next.phone !== row.phone ? { celular: "changed" } : {}),
-        ...(next.perSlot !== row.perSlot ? { cupoPorFranja: next.perSlot } : {}),
+        ...(next.perSlot !== row.perSlot ? { perSlot: next.perSlot } : {}),
         ...(await payDetail(tx, storeId, next)),
       },
     })

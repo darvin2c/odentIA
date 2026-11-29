@@ -775,7 +775,7 @@ describe("«Hoy»: solo lo asignado, de cada tienda por separado", () => {
       // La tienda lo ve en su pedido, con lo que dijo la clienta y a nombre de Kevin.
       const detail = (await call("lucia", "GET", `${base}/orders/${back}`)).json.order
       const missed = (detail.events as Json[]).find((e) => e.action === "not_delivered")
-      expect(missed?.detail).toMatchObject({ clave: "no_pago", dijo: "No tenía efectivo" })
+      expect(missed?.detail).toMatchObject({ key: "no_pago", said: "No tenía efectivo" })
     } finally {
       await db.ownerDb.update(store).set({ failedTrip: "first_store" }).where(eq(store.id, storeId))
     }

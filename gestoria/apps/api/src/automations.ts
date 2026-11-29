@@ -215,7 +215,7 @@ export async function prepareDueIn(
         `preparing:${order.deliverOn ?? "no-day"}`,
         {
           ...(order.deliverOn ? { dia: dayText(order.deliverOn) } : {}),
-          ...(needs && !courier ? { sinRepartidor: true } : {}),
+          ...(needs && !courier ? { noCourier: true } : {}),
         },
       )
       if (!noted) return false
@@ -226,8 +226,8 @@ export async function prepareDueIn(
         .where(eq(saleOrder.id, id))
       await logEvent(tx, storeId, id, GESTORIA_ACTOR, "courier", {
         repartidor: courier.name,
-        porque: courier.why,
-        solo: true,
+        why: courier.why,
+        auto: true,
       })
       done.assigned++
       return true
@@ -481,7 +481,7 @@ export async function collectRestIn(
     await logEvent(tx, storeId, orderId, SOFI_ACTOR, "link", {
       proveedor: prepared.provider,
       monto: prepared.amounts.dueCents,
-      resto: true,
+      rest: true,
     })
     return "link"
   })
@@ -510,11 +510,11 @@ export async function collectPendingRests(
   }>(sql`
     select last.store_id, last.order_id, last.payment_id, last.confirmation_id
     from (
-      select distinct on (e.order_id) e.store_id, e.order_id, e.detail->>'pago' as payment_id,
-        e.detail->>'cobrarResto' as confirmation_id, e.created_at
+      select distinct on (e.order_id) e.store_id, e.order_id, e.detail->>'paymentId' as payment_id,
+        e.detail->>'collectRest' as confirmation_id, e.created_at
       from sale_order o join order_event e on e.order_id = o.id
       where o.state in ('to_ship', 'on_the_way')
-        and e.action = 'payment_confirmed' and e.detail ? 'cobrarResto' and e.detail ? 'pago'
+        and e.action = 'payment_confirmed' and e.detail ? 'collectRest' and e.detail ? 'paymentId'
         ${only ? sql`and e.store_id = ${only.storeId} and e.order_id = ${only.orderId}` : sql``}
       order by e.order_id, e.created_at desc, e.seq desc
     ) last
@@ -822,7 +822,7 @@ export async function settleCreditPaidIn(ownerDb: Db, now: Date): Promise<number
         .where(eq(saleOrder.id, id))
       const stockOk = await trySale(tx, { ...order, state: "to_ship" }, GESTORIA_ACTOR)
       await logEvent(tx, storeId, id, GESTORIA_ACTOR, "payment_confirmed", {
-        saldoAFavor: order.creditCents,
+        storeCredit: order.creditCents,
         ...(stockOk ? {} : { faltaStock: true }),
       })
       return true

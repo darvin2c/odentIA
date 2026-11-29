@@ -251,7 +251,7 @@ describe("Sofi y los cambios", () => {
   it("sin stock ofrece en el orden de la política", async () => {
     const order = await delivered("38")
     const reply = await ask(ctx(), order.number, "38", "39")
-    expect(reply.sin_stock_ofrece_en_orden).toEqual(["otra", "store_credit", "return"])
+    expect(reply.sin_stock_ofrece_en_orden).toEqual(["other", "store_credit", "return"])
     expect(reply.dile).toContain(
       "Te puedo ofrecer, en este orden: otra talla u otro color, saldo a favor para tu próxima compra, la devolución de tu dinero.",
     )

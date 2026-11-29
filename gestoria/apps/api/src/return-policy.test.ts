@@ -66,8 +66,12 @@ describe("lo que prefiere la clienta", () => {
       hasCustomer: true,
       wants: "original_method" as const,
     }
-    expect(checkPolicy({ ...RECOMMENDED.footwear, money: "store_credit" }, facts).money).toBe("store_credit")
-    expect(checkPolicy({ ...RECOMMENDED.footwear, money: "customer_choice" }, facts).money).toBe("original_method")
+    expect(checkPolicy({ ...RECOMMENDED.footwear, money: "store_credit" }, facts).money).toBe(
+      "store_credit",
+    )
+    expect(checkPolicy({ ...RECOMMENDED.footwear, money: "customer_choice" }, facts).money).toBe(
+      "original_method",
+    )
   })
 })
 
@@ -145,7 +149,7 @@ describe("la evaluación", () => {
   it("Jimena, fuera de plazo: 12 días de 7; con 15 días, dentro", () => {
     const jimena = { ...andrea, days: 12 }
     expect(checkPolicy(calzado, jimena).outside).toEqual({
-      code: "plazo",
+      code: "past_deadline",
       text: "Pasó el plazo: 12 días de 7",
     })
     expect(checkPolicy({ ...calzado, exchangeDays: 15 }, jimena).inside).toBe(true)
@@ -159,7 +163,7 @@ describe("la evaluación", () => {
 
   it("lo de oferta solo se cambia: la devolución queda fuera", () => {
     const daniela: CaseFacts = { ...andrea, kind: "return", takesCents: 0, onSale: true }
-    expect(checkPolicy(calzado, daniela).outside?.code).toBe("oferta_solo_cambio")
+    expect(checkPolicy(calzado, daniela).outside?.code).toBe("sale_exchange_only")
     expect(checkPolicy(calzado, { ...daniela, kind: "exchange", takesCents: 12900 }).inside).toBe(
       true,
     )
@@ -167,7 +171,7 @@ describe("la evaluación", () => {
 
   it("lo que la tienda no cambia queda fuera, salvo que vino con falla", () => {
     const crema: CaseFacts = { ...andrea, notChangeable: "opened" }
-    expect(checkPolicy(RECOMMENDED.cosmetics, crema).outside?.code).toBe("no_se_cambia")
+    expect(checkPolicy(RECOMMENDED.cosmetics, crema).outside?.code).toBe("not_exchangeable")
     expect(checkPolicy(RECOMMENDED.cosmetics, { ...crema, motive: "fault" }).inside).toBe(true)
   })
 
@@ -181,7 +185,9 @@ describe("la evaluación", () => {
       dueCents: 0,
     })
     // Si eligió su dinero, o la política devuelve por el medio, vuelve por el medio.
-    expect(checkPolicy(calzado, { ...sandra, wants: "original_method" }).money).toBe("original_method")
+    expect(checkPolicy(calzado, { ...sandra, wants: "original_method" }).money).toBe(
+      "original_method",
+    )
     expect(checkPolicy({ ...calzado, money: "original_method" }, sandra)).toMatchObject({
       money: "original_method",
       moneyChoice: false,
@@ -219,10 +225,10 @@ describe("la evaluación", () => {
 
   it("sin stock, lo que ofrece va en el orden de la política", () => {
     const kiara = { ...andrea, short: ["Sandalia beige 36"] }
-    expect(checkPolicy(calzado, kiara).noStock).toEqual(["otra", "store_credit", "return"])
+    expect(checkPolicy(calzado, kiara).noStock).toEqual(["other", "store_credit", "return"])
     expect(checkPolicy({ ...calzado, noStock: "credit_other_refund" }, kiara).noStock).toEqual([
       "store_credit",
-      "otra",
+      "other",
       "return",
     ])
   })
@@ -230,7 +236,7 @@ describe("la evaluación", () => {
   it("la forma de volver que la tienda no acepta queda fuera", () => {
     expect(
       checkPolicy({ ...calzado, byAgency: false }, { ...andrea, way: "agency" }).outside?.code,
-    ).toBe("como")
+    ).toBe("way_not_allowed")
   })
 
   it("con la falla clara y su foto, el dinero vuelve al aprobar solo si la política lo dice", () => {
@@ -279,7 +285,13 @@ describe("lo que dice Sofi", () => {
     expect(before.find((e) => e.id === "envio")?.sofi).toContain("El envío lo pone la tienda.")
     expect(before.find((e) => e.id === "dinero")?.sofi).toContain("Te puedo dejar S/ 30 a favor")
     const after = policyExamples(
-      { ...calzado, exchangeDays: 15, money: "original_method", returnShipping: "customer", freeExchanges: 0 },
+      {
+        ...calzado,
+        exchangeDays: 15,
+        money: "original_method",
+        returnShipping: "customer",
+        freeExchanges: 0,
+      },
       "Calzados Rosa",
       "PEN",
     )

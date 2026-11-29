@@ -575,11 +575,11 @@ export function lastMissOf(order: Pick<OrderDetail, "events" | "charges">) {
     .findLast((e) => e.action === "notice" && e.detail.tipo === "not_delivered")
   // El cargo es del viaje: si este «No se entregó» lo repite (el mismo viaje), es el de la primera vez.
   const trip = order.events.findLast(
-    (e) => e.action === "not_delivered" && e.detail.repite !== true,
+    (e) => e.action === "not_delivered" && e.detail.repeated !== true,
   )
   return {
     reason: typeof d.motivo === "string" ? d.motivo : "",
-    said: typeof d.dijo === "string" ? d.dijo : null,
+    said: typeof d.said === "string" ? d.said : null,
     charge: order.charges.find((c) => c.eventId === (trip ?? event).id),
     notice: notice ? (notice.detail.enviado === true ? "enviado" : "escrito") : null,
   }

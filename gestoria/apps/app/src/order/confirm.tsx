@@ -261,7 +261,9 @@ function Confirm({
       const { balance, events } = saved.order
       const asked = events.some(
         (e) =>
-          e.action === "payment_confirmed" && e.detail.pago === payment.id && e.detail.cobrarResto,
+          e.action === "payment_confirmed" &&
+          e.detail.paymentId === payment.id &&
+          e.detail.collectRest,
       )
       toast.success(
         balance.dueCents > 0

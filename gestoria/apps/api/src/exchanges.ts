@@ -712,7 +712,7 @@ export async function recordRefundIn(
       monto: input.amountCents,
       medio: method.name,
       moneda: currency,
-      ...(gateway ? { pasarela: gateway.provider } : {}),
+      ...(gateway ? { gateway: gateway.provider } : {}),
       ...(left > 0 ? { porDevolver: left } : {}),
     })
   return { left, id: row!.id, amountCents: row!.amountCents, methodName: method.name }
@@ -781,7 +781,7 @@ export async function settleRefundIn(
     monto: row.amountCents,
     medio: row.methodName,
     moneda: currency,
-    ...(row.provider ? { pasarela: row.provider } : {}),
+    ...(row.provider ? { gateway: row.provider } : {}),
   })
 }
 

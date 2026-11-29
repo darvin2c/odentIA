@@ -115,7 +115,7 @@ export async function cashToReceiveIn(
     reason: string | null
   }>(sql`
     select o.id, o.courier_id, o.number, o.customer_name,
-      (select e.detail->>'clave' from order_event e where e.order_id = o.id
+      (select e.detail->>'key' from order_event e where e.order_id = o.id
         and e.action = 'not_delivered' order by e.seq desc limit 1) as reason
     from sale_order o
     where o.store_id = ${storeId} and o.test = false and ${backSql("o")} = 'vuelve'

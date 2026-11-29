@@ -1027,7 +1027,7 @@ async function turn(
       : {}),
     ...(trace.refused.length ? { no_dejo: trace.refused } : {}),
     // Lo que pasó a una persona como un tema, sin callarse (un cambio, una devolución, un reclamo).
-    ...(trace.topic ? { tema: trace.topic } : {}),
+    ...(trace.topic ? { topic: trace.topic } : {}),
     // Por qué ofreció (la duda de la clienta, y si era su primera oferta) o por qué no ofreció nada.
     ...(offered !== null && bargain.objection
       ? { objecion: bargain.objection, ...(loaded.offer ? {} : { primera: true }) }

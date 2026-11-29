@@ -355,9 +355,9 @@ async function paymentsToConfirm(tx: Db, storeId: string, orderId?: string): Pro
       totalCents: saleOrder.totalCents,
       confirmedCents: orderBalance.confirmedCents,
       // La captura que subió el repartidor en la puerta (gestorIA Reparto): lo dice su línea.
-      courier: sql<string | null>`(select e.detail->>'enLaPuerta' from order_event e
+      courier: sql<string | null>`(select e.detail->>'atDoor' from order_event e
         where e.order_id = ${saleOrder.id} and e.action = 'proof'
-          and e.detail->>'pago' = ${orderPayment.id}::text limit 1)`,
+          and e.detail->>'paymentId' = ${orderPayment.id}::text limit 1)`,
     })
     .from(orderPayment)
     .innerJoin(saleOrder, eq(saleOrder.id, orderPayment.orderId))

@@ -357,6 +357,6 @@ export async function seedDemoOnDelivery(tx: Db, storeId: string): Promise<void>
     orderId: brenda.id,
     actorUserId: null,
     action: "payment_link",
-    detail: { monto: brenda.totalCents, proveedor: "mercadopago", resto: true },
+    detail: { monto: brenda.totalCents, proveedor: "mercadopago", rest: true },
   })
 }

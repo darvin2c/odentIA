@@ -1150,7 +1150,7 @@ describe("el pago en partes (Diana, tablero 7)", () => {
     expect((await stockOf(ids.t38)).stock).toBe(stock)
     // El aviso dice cuánto falta; Sofi no se lo cobra: se cobra en la puerta.
     const confirmed = (ok.json.order.events as Json[]).find((e) => e.action === "payment_confirmed")
-    expect(confirmed?.detail.cobrarResto).toBeUndefined()
+    expect(confirmed?.detail.collectRest).toBeUndefined()
     const notice = (ok.json.order.events as Json[]).filter((e) => e.action === "notice").at(-1)
     expect(String(notice?.detail.texto)).toMatch(/Falta pagar S\/\s37/)
     expect((ok.json.order.events as Json[]).some((e) => e.action === "balance_request")).toBe(false)

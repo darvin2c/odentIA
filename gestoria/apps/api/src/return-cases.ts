@@ -899,7 +899,7 @@ export async function requestCaseIn(
     kase = row!
     await logStep(tx, kase, actor, "requested", {
       motivo: MOTIVE_NAMES[input.motive],
-      ...(input.said ? { cita: input.said } : {}),
+      ...(input.said ? { quote: input.said } : {}),
     })
   }
   return kase
@@ -1468,7 +1468,7 @@ export async function approveCaseIn(
     now,
   )
   await logStep(tx, kase, actor, "approved", {
-    ...(exception ? { excepcion: exception } : {}),
+    ...(exception ? { exception: exception } : {}),
     pedido: exchange.number,
   })
   await tellCustomer(
@@ -1624,7 +1624,7 @@ export async function agentApproveIn(tx: Db, storeId: string, caseId: string, no
       updatedAt: new Date(),
     })
     .where(eq(returnCase.id, kase.id))
-  await logStep(tx, kase, SOFI_ACTOR, "approved", { sola: true })
+  await logStep(tx, kase, SOFI_ACTOR, "approved", { alone: true })
   return true
 }
 
@@ -1762,10 +1762,7 @@ export async function receiveCaseIn(
   const exchange = await lockOrder(tx, storeId, kase.exchangeOrderId)
   await arrivedIn(tx, kase, exchange, actor, input.note, input.tracking, input.notify)
   // El viaje de una devolución (no lleva nada) es el recojo: con lo recibido, queda entregado.
-  if (
-    kase.kind === "return" &&
-    (exchange.state === "to_ship" || exchange.state === "on_the_way")
-  ) {
+  if (kase.kind === "return" && (exchange.state === "to_ship" || exchange.state === "on_the_way")) {
     await tx
       .update(saleOrder)
       .set({ state: "delivered", packedAt: null, packedBy: null, updatedAt: new Date() })
@@ -1805,7 +1802,7 @@ export async function arrivedIn(
     })
     .where(eq(returnCase.id, kase.id))
   const original = await originalOfCaseIn(tx, kase)
-  await logStep(tx, kase, actor, "received", note ? { como: note } : {})
+  await logStep(tx, kase, actor, "received", note ? { how: note } : {})
   if (original) {
     await tellCustomer(tx, original, actor, (n) => receivedNotice(n, kase), notify)
   }
@@ -1949,9 +1946,9 @@ export async function reviewCaseIn(
     .set({ state: "reviewed", reviewedBy: actor, reviewedAt: sql`now()`, updatedAt: new Date() })
     .where(eq(returnCase.id, kase.id))
   await logStep(tx, kase, actor, "reviewed", {
-    revision: back.map((b) => ({
-      que: itemName(b.productName, b.variantName, b.quantity),
-      como: OUTCOME_WORDS[byVariant.get(b.variantId)!.outcome],
+    review: back.map((b) => ({
+      item: itemName(b.productName, b.variantName, b.quantity),
+      how: OUTCOME_WORDS[byVariant.get(b.variantId)!.outcome],
       ...(byVariant.get(b.variantId)!.note ? { motivo: byVariant.get(b.variantId)!.note } : {}),
     })),
   })
@@ -2659,7 +2656,7 @@ async function refundedIn(
   await logStep(tx, kase, actor, "money_refunded", {
     monto: cents,
     original_method: via.method,
-    ...(via.gateway ? { pasarela: true } : {}),
+    ...(via.gateway ? { gateway: true } : {}),
   })
   await tellCustomer(
     tx,

@@ -189,8 +189,8 @@ test("Lorena: con cuánto paga deja el vuelto y «Entregado» trae «Recibí» l
   const done = (await call("GET", `/orders/${orders.lorena.id}`)).order
   expect(done.state).toBe("delivered")
   expect((done.events as Json[]).findLast((e) => e.action === "delivered")?.detail).toMatchObject({
-    pagoCon: 30000,
-    vuelto: 7100,
+    paidWith: 30000,
+    change: 7100,
   })
 })
 

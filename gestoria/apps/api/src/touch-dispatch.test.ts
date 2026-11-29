@@ -524,7 +524,7 @@ describe("«Kevin no viene hoy»", () => {
     const lorena = await call("rosa", "GET", `${base}/orders/${orders.a}`)
     expect(lorena.json.order.deliverOn).toBe(plan.nextDay)
     const events = lorena.json.order.events as Json[]
-    expect(events.findLast((e) => e.action === "rescheduled")?.detail.porque).toBe(
+    expect(events.findLast((e) => e.action === "rescheduled")?.detail.why).toBe(
       "Kevin no viene hoy",
     )
     expect(events.some((e) => e.action === "notice" && e.detail.tipo === "rescheduled")).toBe(true)

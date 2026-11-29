@@ -849,33 +849,33 @@ function eventText(event: OrderEvent, currency: string): string {
     list(event.detail.sale) ? `sale ${list(event.detail.sale)}` : null,
     list(event.detail.volvio) ? `volvió ${list(event.detail.volvio)}` : null,
     typeof d.motivo === "string" ? `«${d.motivo}»` : null,
-    typeof d.dijo === "string" ? `dijo «${d.dijo}»` : null,
+    typeof d.said === "string" ? `dijo «${d.said}»` : null,
     d.vuelve === true ? "vuelve a la tienda" : null,
-    typeof d.cita === "string" ? `«${d.cita}»` : null,
-    typeof d.como === "string" ? `llegó: ${d.como}` : null,
+    typeof d.quote === "string" ? `«${d.quote}»` : null,
+    typeof d.how === "string" ? `llegó: ${d.how}` : null,
     typeof d.dia === "string"
       ? event.action === "not_delivered"
         ? `sale el ${d.dia}`
         : d.dia
       : null,
     d.completado ? "al marcar «Entregado»" : null,
-    typeof d.porque === "string" ? d.porque : null,
-    d.sinRepartidor ? "no encontró repartidor libre: lo elige una persona" : null,
-    d.desempacado ? "ya no está empacado" : null,
-    d.solo ? "lo hizo sola" : null,
-    d.resto ? "por lo que falta" : null,
+    typeof d.why === "string" ? d.why : null,
+    d.noCourier ? "no encontró repartidor libre: lo elige una persona" : null,
+    d.unpacked ? "ya no está empacado" : null,
+    d.auto ? "lo hizo sola" : null,
+    d.rest ? "por lo que falta" : null,
     d.linkAnterior ? "el link de pago de antes ya no vale" : null,
     typeof d.antes === "number" ? `antes ${m(d.antes)}` : null,
     typeof d.monto === "number" ? m(d.monto) : null,
     event.action === "pays_with" && d.monto === null ? "ya no lo dijo" : null,
-    typeof d.pagaCon === "number" ? `pagó con ${m(d.pagaCon)}` : null,
-    typeof d.vuelto === "number" ? `vuelto ${m(d.vuelto)}` : null,
-    typeof d.cargo === "number"
+    typeof d.paysWith === "number" ? `pagó con ${m(d.paysWith)}` : null,
+    typeof d.change === "number" ? `vuelto ${m(d.change)}` : null,
+    typeof d.charge === "number"
       ? event.action === "charge_waived"
-        ? m(d.cargo)
-        : `el viaje (${m(d.cargo)}) va a su saldo`
+        ? m(d.charge)
+        : `el viaje (${m(d.charge)}) va a su saldo`
       : null,
-    typeof d.anotado === "number" ? `de ${m(d.anotado)} anotados` : null,
+    typeof d.noted === "number" ? `de ${m(d.noted)} anotados` : null,
     typeof d.medio === "string" ? d.medio : null,
     typeof d.cobrado === "number" ? `cobró ${m(d.cobrado)}` : null,
     typeof d.falta === "number" ? `faltan ${m(d.falta)}` : null,
@@ -921,8 +921,8 @@ function noticeState(event: OrderEvent): string {
 function receiptOf(order: OrderDetail, event: OrderEvent) {
   if (event.action !== "proof") return null
   // La captura lleva el id de su pago; las de antes, se buscan por la hora.
-  if (typeof event.detail.pago === "string")
-    return order.payments.find((p) => p.id === event.detail.pago && p.hasPhoto) ?? null
+  if (typeof event.detail.paymentId === "string")
+    return order.payments.find((p) => p.id === event.detail.paymentId && p.hasPhoto) ?? null
   const at = Date.parse(event.createdAt)
   return (
     order.payments.find((p) => p.hasPhoto && Math.abs(Date.parse(p.createdAt) - at) < 60_000) ??
