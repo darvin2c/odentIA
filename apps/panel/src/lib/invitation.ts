@@ -69,7 +69,11 @@ export type SalesInvitation = z.infer<typeof invitationSchema>
 
 /** La invitación vigente detrás del token, o null si venció, se usó o se anuló. */
 export async function fetchInvitation(token: string): Promise<SalesInvitation | null> {
-  const res = await fetch(`${API_URL}/api/public/website/invitation/${encodeURIComponent(token)}`)
+  const ask = (base: string) => fetch(`${API_URL}${base}/invitation/${encodeURIComponent(token)}`)
+  let res = await ask("/api/public/website")
+  // El panel se publica antes que la API (ADR 0136): mientras la de antes no tiene la dirección
+  // nueva, lo desconocido responde 401 y se le pide en la de antes. Se quita en el cambio siguiente.
+  if (res.status === 401) res = await ask("/api/public/founders")
   if (res.status === 404) return null
   if (!res.ok) throw new Error(`Error ${res.status}`)
   const body = (await res.json()) as { data?: unknown }

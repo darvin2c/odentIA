@@ -27,7 +27,7 @@ Para abrir una clínica había que pedir una invitación y esperar 2 días hábi
 - Cada clínica nueva recibe su regalo de prueba sin que nadie la revise. Por ahora no hay tope por persona; las clínicas nuevas se ven en Hoy de la administración.
 - La migración `0166` apaga «Mostrar en la web» en los planes que tenían lugares, deja abierta el alta de odentIA y latidIA para que la API anterior no pida invitación, pone un valor por defecto a `waitlist_answer_days` y suelta las reglas que nombraban esas columnas. No borra nada: `migrate` corre antes de levantar la API y la anterior aún las lee.
 - Drizzle ya no declara `saas_signup_policy`, `saas_plan.seat_limit` ni `saas_commercial_terms.waitlist_answer_days`, así que `generate` no va a proponer borrarlas: hace falta una migración escrita a mano.
-- Pendiente, en un cambio aparte cuando este ya esté en producción: esa migración y quitar el puente del despliegue (`/api/public/founders/*` con `founders`, `signupMode` y `waitlistAnswerDays`, y el segundo intento de la web en `lib/pricing.ts`). Queda por decidir el buzón `fundadores@`, que sigue recibiendo. Las solicitudes (`saas_waitlist_request`) se quedan: son las del ARM.
+- Pendiente, en un cambio aparte cuando este ya esté en producción: esa migración y quitar el puente del despliegue (`/api/public/founders/*` con `founders`, `signupMode` y `waitlistAnswerDays`, y los segundos intentos de la web (`lib/pricing.ts`) y del panel (`lib/invitation.ts`)). Queda por decidir el buzón `fundadores@`, que sigue recibiendo. Las solicitudes (`saas_waitlist_request`) se quedan: son las del ARM.
 
 ## Referencias
 
