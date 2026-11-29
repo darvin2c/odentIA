@@ -1,7 +1,11 @@
 import { API, ACCOUNT } from "./update"
 
 export class HttpError extends Error {
-  constructor(readonly status: number, message: string, readonly code?: string) {
+  constructor(
+    readonly status: number,
+    message: string,
+    readonly code?: string,
+  ) {
     super(message)
   }
 }
@@ -29,24 +33,33 @@ async function read<T>(response: Response): Promise<T> {
     const messages: Record<string, string> = {
       INVALID_EMAIL_OR_PASSWORD: "El correo o la contraseña no coinciden.",
       EMAIL_NOT_VERIFIED: "Confirma tu correo antes de entrar.",
-      USER_ALREADY_EXISTS_USE_ANOTHER_EMAIL: "Ya tienes cuenta con este correo. Entra o recupera tu contraseña.",
+      USER_ALREADY_EXISTS_USE_ANOTHER_EMAIL:
+        "Ya tienes cuenta con este correo. Entra o recupera tu contraseña.",
       PASSWORD_TOO_SHORT: "Elige una contraseña más larga.",
       INVALID_TWO_FACTOR_CODE: "El código no coincide.",
       PASSWORD_COMPROMISED: "Elige otra contraseña.",
     }
-    throw new HttpError(response.status, messages[code] ?? data?.error?.message ?? "No pudimos completar la operación. Revisa los datos e inténtalo otra vez.", code)
+    throw new HttpError(
+      response.status,
+      messages[code] ??
+        data?.error?.message ??
+        "No pudimos completar la operación. Revisa los datos e inténtalo otra vez.",
+      code,
+    )
   }
   return data as T
 }
 
 /** Android conserva la cookie HttpOnly de la cuenta. Solo el token firmado viaja a gestorIA. */
 export async function account<T>(path: string, data?: object): Promise<T> {
-  return read<T>(await send(ACCOUNT + "/api/auth" + path, {
-    method: data ? "POST" : "GET",
-    credentials: "include",
-    headers: { Origin: ACCOUNT, ...(data && { "Content-Type": "application/json" }) },
-    ...(data && { body: JSON.stringify(data) }),
-  }))
+  return read<T>(
+    await send(ACCOUNT + "/api/auth" + path, {
+      method: data ? "POST" : "GET",
+      credentials: "include",
+      headers: { Origin: ACCOUNT, ...(data && { "Content-Type": "application/json" }) },
+      ...(data && { body: JSON.stringify(data) }),
+    }),
+  )
 }
 
 /** La persona copia el enlace de su propio correo. La app consulta exclusivamente a la cuenta. */
@@ -57,12 +70,15 @@ export async function verifyMailLink(value: string, recovery: boolean) {
     const url = new URL(value.trim())
     if (url.origin === ACCOUNT && url.pathname === path) token = url.searchParams.get("token")
   } catch {}
-  if (!token || token.length > 4096) throw new Error("Copia el enlace completo del último correo de gestorIA.")
-  const res = await send(ACCOUNT + path + "?token=" + encodeURIComponent(token), { credentials: "include" })
+  if (!token || token.length > 4096)
+    throw new Error("Copia el enlace completo del último correo de gestorIA.")
+  const res = await send(ACCOUNT + path + "?token=" + encodeURIComponent(token), {
+    credentials: "include",
+  })
   if (res.url && new URL(res.url).pathname === "/two-factor") return "factor"
   const session = await account<{ user?: { id: string } } | null>("/get-session")
   if (!session?.user) throw new Error("El enlace venció o ya se usó. Pide otro correo.")
-  if (recovery && !(await account<{pending:boolean}>("/access-link/status")).pending)
+  if (recovery && !(await account<{ pending: boolean }>("/access-link/status")).pending)
     throw new Error("Pide otro enlace para elegir tu contraseña.")
   clearIdentity()
   return recovery ? "password" : "verified"
@@ -85,7 +101,8 @@ export async function request<T>(path: string, init: RequestInit = {}): Promise<
     if (owner !== generation) throw new HttpError(401, "La cuenta ha cambiado.")
     const headers = new Headers(init.headers)
     headers.set("Authorization", (await authHeaders(refresh)).Authorization)
-    if (typeof init.body === "string" && !headers.has("Content-Type")) headers.set("Content-Type", "application/json")
+    if (typeof init.body === "string" && !headers.has("Content-Type"))
+      headers.set("Content-Type", "application/json")
     const res = await send(API + path, { ...init, headers, credentials: "omit" })
     if (owner !== generation) throw new HttpError(401, "La cuenta ha cambiado.")
     if (res.status !== 401 || refresh) return read<T>(res)

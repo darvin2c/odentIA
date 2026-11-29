@@ -2,7 +2,11 @@ import type { ExpoConfig } from "expo/config"
 import { version } from "./package.json"
 
 const preview = process.env.EXPO_PUBLIC_PREVIEW === "1"
-const build = preview ? Number(process.env.GITHUB_RUN_NUMBER) : 1
+const build = Number(
+  (preview ? process.env.GITHUB_RUN_NUMBER : process.env.ANDROID_VERSION_CODE) ?? 1,
+)
+if (!Number.isSafeInteger(build) || build < 1 || build > 2100000000)
+  throw new Error("Elige un número de versión de Android entre 1 y 2100000000.")
 const play = process.env.EXPO_PUBLIC_DISTRIBUTION === "play"
 if (preview) {
   const account = process.env.EXPO_PUBLIC_PREVIEW_ACCOUNT
@@ -12,7 +16,8 @@ if (preview) {
     if (!address) continue
     const url = new URL(address)
     if (
-      (url.protocol !== "https:" && !(url.protocol === "http:" && url.hostname === "127.0.0.1" && process.env.CI === "1")) ||
+      (url.protocol !== "https:" &&
+        !(url.protocol === "http:" && url.hostname === "127.0.0.1" && process.env.CI === "1")) ||
       url.origin !== address ||
       url.hostname.endsWith(".") ||
       ["api.gestoria24.com", "servidor.gestoria24.com"].includes(url.hostname)
@@ -30,6 +35,7 @@ const config: ExpoConfig = {
   android: {
     package: preview ? "com.gestoria24.reparto.preview" : "com.gestoria24.reparto",
     versionCode: build,
+    allowBackup: false,
     googleServicesFile: process.env.GOOGLE_SERVICES_JSON,
     permissions: play ? ["CAMERA"] : ["CAMERA", "REQUEST_INSTALL_PACKAGES"],
     blockedPermissions: play ? ["android.permission.REQUEST_INSTALL_PACKAGES"] : [],
