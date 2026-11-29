@@ -92,6 +92,15 @@ export interface ConversationMessage {
   text: string
   createdAt: string
   delivery: "prueba" | "sin_enviar" | null
+  receipt?:
+    | "enviando"
+    | "enviado"
+    | "rechazado"
+    | "en_duda"
+    | "fuera_de_plazo"
+    | "delivered"
+    | "read"
+    | null
   needsTemplate: boolean
   /** El seguimiento o la campaña por la que Sofi lo escribió (`FOLLOW_UPS`). */
   followUp: "pago" | "gracias" | "volvio" | "volver" | CampaignAction | null

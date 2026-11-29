@@ -289,6 +289,7 @@ import {
 } from "./sofi/conversations.js"
 import type { JevClient } from "./sofi/jev.js"
 import { attend, inbox, inboxAction } from "./inbox.js"
+import { pilotFor, pilotInput, preparePilot } from "./pilot-meta.js"
 import {
   addAnswer,
   answerGap,
@@ -770,13 +771,28 @@ export function createApp(deps: AppDeps) {
       "x-content-type-options": "nosniff",
     })
   })
-  app.post("/webhooks/whatsapp", async (c) => {
+  app.get("/webhooks/meta/:storeId", async (c) => {
+    const pilot = await pilotFor(deps.ownerDb, c.req.param("storeId"), whatsapp)
+    const challenge = pilot && whatsappChallenge(new URL(c.req.url).searchParams, pilot)
+    if (!challenge || !pilot) return c.body(null, 403)
+    await pilot.markVerified()
+    return c.text(challenge)
+  })
+  app.post("/webhooks/:channel{whatsapp|meta}/:storeId?", async (c) => {
+    const perStore = c.req.param("channel") === "meta"
+    const storeId = c.req.param("storeId")
+    if (perStore !== Boolean(storeId)) return c.body(null, 404)
+    const connection = storeId ? await pilotFor(deps.ownerDb, storeId, whatsapp) : whatsapp
+    if (!connection) return c.body(null, 401)
     const rawBody = await c.req.text()
     const headers: Record<string, string> = {}
     c.req.raw.headers.forEach((value, name) => {
       headers[name] = value
     })
-    const { status, pending } = await receiveWhatsApp(deps.ownerDb, whatsapp, { headers, rawBody })
+    const { status, pending } = await receiveWhatsApp(deps.ownerDb, connection, {
+      headers,
+      rawBody,
+    })
     if (status !== 200)
       return c.json(errorBody(c, "UNAUTHORIZED", "Aviso sin firma válida"), status)
     if (pending.conversations.length > 0 || pending.photos.length > 0) {
@@ -1707,6 +1723,13 @@ export function createApp(deps: AppDeps) {
   app.get("/api/stores/:id/whatsapp", async (c) =>
     c.json(await whatsappStatus(deps.appDb, c.get("person"), c.req.param("id"), whatsapp)),
   )
+  app.post("/api/stores/:id/meta-app", async (c) => {
+    const input = await bodyOf(c, pilotInput)
+    c.header("Cache-Control", "no-store")
+    return c.json(
+      await preparePilot(deps.appDb, c.get("person"), c.req.param("id"), input, whatsapp),
+    )
+  })
   app.post("/api/stores/:id/whatsapp", async (c) => {
     const input = await bodyOf(c, whatsappConnectInput)
     return c.json(

@@ -82,6 +82,7 @@ const metaApp =
 // Una sola versión del Graph para el adaptador común y para conectar el número.
 configureMetaGraphVersion(env.GESTORIA_META_GRAPH_VERSION)
 const whatsapp: WhatsAppDeps = {
+  graphVersion: env.GESTORIA_META_GRAPH_VERSION,
   app: metaApp,
   verifyToken: env.GESTORIA_META_VERIFY_TOKEN,
   secretsKey: readSecretsKey(env.GESTORIA_SECRETS_KEY),

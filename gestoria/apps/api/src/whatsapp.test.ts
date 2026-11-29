@@ -155,7 +155,7 @@ async function call(who: Who, method: string, path: string, body?: unknown) {
 }
 
 /** Un aviso de Meta con un mensaje de la clienta, firmado como lo firma Meta (o no). */
-function notice(message: Json, sign = APP_SECRET) {
+function notice(message: Json, sign = APP_SECRET, webhookPath = "/webhooks/whatsapp") {
   const body = JSON.stringify({
     object: "whatsapp_business_account",
     entry: [
@@ -178,7 +178,7 @@ function notice(message: Json, sign = APP_SECRET) {
     ],
   })
   const signature = `sha256=${createHmac("sha256", sign).update(body, "utf8").digest("hex")}`
-  return app.request(`${SERVER}/webhooks/whatsapp`, {
+  return app.request(`${SERVER}${webhookPath}`, {
     method: "POST",
     headers: { "content-type": "application/json", "x-hub-signature-256": signature },
     body,
@@ -548,6 +548,30 @@ describe("lo que llega por WhatsApp", () => {
     await notice({ id: "wamid.sin-tienda", type: "text", text: { body: "hola" } })
     await settle()
     expect(await db.ownerDb.select().from(conversationMessage)).toHaveLength(before)
+  })
+
+  it("la tienda piloto verifica su webhook antes de conectar y solo admite su firma", async () => {
+    const settings = {appId:APP_ID,appSecret:"app-simulada-de-la-tienda-piloto"}
+    expect((await call("lucia","POST",base+"/meta-app",settings)).status).toBe(403)
+    const setup=await call("rosa","POST",base+"/meta-app",settings)
+    expect(setup.status).toBe(200)
+    const path=setup.json.webhookPath
+    expect(path).toBe("/webhooks/meta/"+storeId)
+    expect((await connect()).status).toBe(409)
+    const verify=new URL(path,SERVER)
+    verify.search=new URLSearchParams({"hub.mode":"subscribe","hub.challenge":"8181","hub.verify_token":setup.json.verifyToken}).toString()
+    expect(await (await app.request(verify.toString())).text()).toBe("8181")
+    expect((await connect()).status).toBe(200)
+    const incoming={id:"wamid.piloto",type:"text",text:{body:"¿Tienen la talla 36?"}}
+    expect((await notice(incoming,APP_SECRET,path)).status).toBe(401)
+    await notice(incoming)
+    await settle()
+    const saved=()=>db.ownerDb.select().from(conversationMessage).where(eq(conversationMessage.externalId,incoming.id))
+    expect(await saved()).toHaveLength(0)
+    replies.push("Hola, te ayudo con la talla.")
+    expect((await notice(incoming,settings.appSecret,path)).status).toBe(200)
+    await settle()
+    expect(await saved()).toHaveLength(1)
   })
 })
 

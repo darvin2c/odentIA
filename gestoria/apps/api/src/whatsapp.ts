@@ -6,6 +6,7 @@ import {
   MAX_PHOTO_BYTES,
   productPhoto,
   storeEvent,
+  storeMetaApp,
   storeWhatsapp,
   whatsappSend,
 } from "@gestoria/db"
@@ -31,6 +32,7 @@ import { imageType } from "./catalog.js"
 import type { Storage } from "./files.js"
 import { whatsappPhotoUrl } from "./media.js"
 import { openSecret, sealSecret } from "./secrets.js"
+import { pilotFor } from "./pilot-meta.js"
 import { answer, type SofiDeps } from "./sofi/sofi.js"
 import { inStore, StoreError } from "./stores.js"
 
@@ -53,6 +55,8 @@ import { inStore, StoreError } from "./stores.js"
 
 /** La aplicación de gestorIA en Meta y lo que hace falta para hablar con ella. */
 export interface WhatsAppDeps {
+  storeId?: string
+  graphVersion?: string
   /** Su id, su clave secreta (firma los avisos) y la versión del Graph (`v25.0`). Null: apagado. */
   app: { appId: string; appSecret: string; graphVersion: string } | null
   /** Lo que Meta repite al suscribir la dirección de los avisos. */
@@ -245,7 +249,18 @@ export async function whatsappStatus(
       })
       .from(storeWhatsapp)
       .where(eq(storeWhatsapp.storeId, storeId))
-    if (!row) return { available: available(deps), connected: null }
+    if (!row) {
+      const [pilot] = await tx
+        .select({ verifiedAt: storeMetaApp.verifiedAt })
+        .from(storeMetaApp)
+        .where(eq(storeMetaApp.storeId, storeId))
+      return {
+        available: pilot ? Boolean(pilot.verifiedAt && deps.secretsKey) : available(deps),
+        pilotAvailable: Boolean(deps.secretsKey),
+        pilot: pilot ? (pilot.verifiedAt ? "verified" : "pending") : null,
+        connected: null,
+      }
+    }
     // Lo de los últimos 7 días, para saber que llega y que sale.
     const since = new Date((deps.now?.() ?? new Date()).getTime() - 7 * 24 * 3_600_000)
     const [received] = await tx
@@ -276,7 +291,7 @@ export async function whatsappStatus(
       week: {
         received: received?.n ?? 0,
         lastReceivedAt: received?.last ? new Date(received.last).toISOString() : null,
-        sent: of("enviado"),
+        sent: of("enviado", "delivered", "read"),
         late: of("fuera_de_plazo"),
         failed: of("rechazado"),
         unsure: of("en_duda", "enviando"),
@@ -317,7 +332,14 @@ export async function connectWhatsApp(
 ) {
   // Primero el permiso: quien no conecta no usa esto para preguntarle a Meta por claves.
   await inStore(appDb, person, storeId, "configuracion", async () => {})
-  const app = deps.app
+  const pilot = await pilotFor(ownerDb, storeId, deps)
+  if (pilot && !pilot.verifiedAt)
+    throw new StoreError(
+      409,
+      "WEBHOOK_PENDING",
+      "Verifica primero la dirección de los avisos en Meta",
+    )
+  const app = pilot?.app ?? deps.app
   const key = deps.secretsKey
   if (!app || !key) throw unavailable()
   const now = deps.now?.() ?? new Date()
@@ -524,6 +546,15 @@ export async function receiveWhatsApp(
     // Un número que ninguna tienda tiene conectado: no se guarda nada de él.
     if (!line) continue
     const { storeId } = line
+    if (deps.storeId) {
+      if (deps.storeId !== storeId) continue
+    } else {
+      const [pilot] = await ownerDb
+        .select({ id: storeMetaApp.storeId })
+        .from(storeMetaApp)
+        .where(eq(storeMetaApp.storeId, storeId))
+      if (pilot) continue
+    }
     for (const message of delivery.messages) {
       // Lo que escribió el equipo desde el celular o lo que llega con el historial no es de la clienta.
       if (message.fromBusinessApp || message.history) continue
@@ -572,8 +603,22 @@ export async function receiveWhatsApp(
         pending.conversations.push({ storeId, conversationId })
     }
     // Meta dice que no pudo entregar algo que salió: queda rechazado, con lo que dijo.
-    const failed = delivery.statuses.filter((s) => s.status === "failed")
-    for (const status of failed)
+    for (const status of delivery.statuses) {
+      if (status.status !== "failed") {
+        const previous =
+          status.status === "read" ? (["enviado", "delivered"] as const) : (["enviado"] as const)
+        await ownerDb
+          .update(whatsappSend)
+          .set({ state: status.status, updatedAt: sql`now()` })
+          .where(
+            and(
+              eq(whatsappSend.storeId, storeId),
+              eq(whatsappSend.externalId, status.externalMessageId),
+              inArray(whatsappSend.state, [...previous]),
+            ),
+          )
+        continue
+      }
       await ownerDb
         .update(whatsappSend)
         .set({
@@ -589,8 +634,10 @@ export async function receiveWhatsApp(
           and(
             eq(whatsappSend.storeId, storeId),
             eq(whatsappSend.externalId, status.externalMessageId),
+            inArray(whatsappSend.state, ["enviado", "en_duda"]),
           ),
         )
+    }
   }
   return { status: 200, pending }
 }
@@ -766,7 +813,7 @@ export async function sendWhatsApp(
   only: { storeId: string; conversationId: string } | null = null,
 ): Promise<{ sent: number; late: number; failed: number; unsure: number }> {
   const run = { sent: 0, late: 0, failed: 0, unsure: 0 }
-  if (!deps.app || !deps.secretsKey) return run
+  if (!deps.secretsKey) return run
   const lines = new Map<string, Awaited<ReturnType<typeof lineOf>>>()
   for (const message of await unsentIn(ownerDb, only)) {
     const [claimed] = await ownerDb

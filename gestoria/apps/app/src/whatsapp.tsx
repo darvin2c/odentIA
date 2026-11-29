@@ -12,7 +12,7 @@ import { MessageCircle } from "lucide-react"
 import { type ReactNode, useState } from "react"
 import { z } from "zod"
 import { IntegrationsCrumb } from "./integrations-crumb"
-import { api } from "./lib/api"
+import { api, API_URL } from "./lib/api"
 import { when } from "./lib/orders"
 import { StoreHeader, useStoreContext } from "./stores"
 
@@ -24,6 +24,8 @@ import { StoreHeader, useStoreContext } from "./stores"
  */
 
 export interface WhatsAppStatus {
+  pilotAvailable?: boolean
+  pilot?: "pending" | "verified" | null
   available: boolean
   connected: {
     displayNumber: string
@@ -43,6 +45,110 @@ export interface WhatsAppStatus {
 
 const KEY = (storeId: string) => ["whatsapp", storeId]
 
+function PilotSettings({
+  storeId,
+  state,
+  refresh,
+}: {
+  storeId: string
+  state?: WhatsAppStatus["pilot"]
+  refresh: () => void
+}) {
+  const [setup, setSetup] = useState<{ webhookPath: string; verifyToken: string } | null>(null)
+  const [error, setError] = useState("")
+  const [busy, setBusy] = useState(false)
+  return (
+    <details className="rounded-xl border bg-card p-4">
+      <summary className="cursor-pointer font-semibold">Aplicación de Meta de la tienda</summary>
+      {state === "verified" ? (
+        <p className="mt-2">Meta verificó la dirección. Ya puedes conectar el número.</p>
+      ) : (
+        <>
+          <p className="my-2 text-sm">
+            Para la prueba piloto, usa la aplicación de Meta de esta tienda. Guarda sus datos y
+            verifica la dirección antes de conectar el número.
+          </p>
+          {setup ? (
+            <div className="space-y-2">
+              <p>En Meta, copia estos datos en la configuración del webhook.</p>
+              <label className="block">
+                Dirección
+                <input
+                  className="block w-full rounded border p-2"
+                  readOnly
+                  value={new URL(setup.webhookPath, API_URL || location.origin).href}
+                />
+              </label>
+              <label className="block">
+                Token de verificación
+                <input
+                  className="block w-full rounded border p-2"
+                  readOnly
+                  type="password"
+                  value={setup.verifyToken}
+                />
+              </label>
+              <Button onClick={refresh}>Comprobar verificación</Button>
+            </div>
+          ) : (
+            <form
+              className="grid max-w-md gap-3"
+              onSubmit={async (e) => {
+                e.preventDefault()
+                const form = e.currentTarget
+                const fields = new FormData(form)
+                setBusy(true)
+                setError("")
+                try {
+                  const result = await api<{ webhookPath: string; verifyToken: string }>(
+                    `/api/stores/${storeId}/meta-app`,
+                    {
+                      method: "POST",
+                      body: { appId: fields.get("appId"), appSecret: fields.get("appSecret") },
+                    },
+                  )
+                  form.reset()
+                  setSetup(result)
+                  refresh()
+                } catch (err) {
+                  setError(submitErrorMessage(err))
+                } finally {
+                  setBusy(false)
+                }
+              }}
+            >
+              <label>
+                Identificador de la aplicación
+                <input
+                  className="block w-full rounded border p-2"
+                  required
+                  name="appId"
+                  inputMode="numeric"
+                  autoComplete="off"
+                />
+              </label>
+              <label>
+                Clave secreta de la aplicación
+                <input
+                  className="block w-full rounded border p-2"
+                  required
+                  name="appSecret"
+                  type="password"
+                  autoComplete="new-password"
+                />
+              </label>
+              <Button type="submit" disabled={busy}>
+                {state === "pending" ? "Generar otro token de verificación" : "Preparar webhook"}
+              </Button>
+              {error && <p role="alert">{error}</p>}
+            </form>
+          )}
+        </>
+      )}
+    </details>
+  )
+}
+
 export function WhatsAppPage() {
   const { store } = useStoreContext()
   const status = useQuery({
@@ -57,6 +163,14 @@ export function WhatsAppPage() {
     <>
       <IntegrationsCrumb name="WhatsApp" />
       <StoreHeader title="WhatsApp" />
+      {data?.pilotAvailable && !connected && (
+        <PilotSettings
+          key={store.id}
+          storeId={store.id}
+          state={data.pilot}
+          refresh={() => void status.refetch()}
+        />
+      )}
       <section
         aria-labelledby="integraciones-whatsapp"
         className="elevated overflow-hidden rounded-xl border bg-card"

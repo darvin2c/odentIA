@@ -519,6 +519,20 @@
       "when": 1795918754454,
       "tag": "0089_inbox_assignment",
       "breakpoints": true
+    },
+    {
+      "idx": 90,
+      "version": "7",
+      "when": 1795919173634,
+      "tag": "0090_inbox_receipts",
+      "breakpoints": true
+    },
+    {
+      "idx": 91,
+      "version": "7",
+      "when": 1795919286263,
+      "tag": "0091_pilot_meta_app",
+      "breakpoints": true
     }
   ]
 }

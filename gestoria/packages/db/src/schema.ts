@@ -2979,6 +2979,17 @@ export const conversationPhotoLook = pgTable(
  * sabe el número, el nombre que muestra Meta y los últimos caracteres de la clave. Un número es
  * de una sola tienda (los avisos de Meta llegan por él).
  */
+export const storeMetaApp = pgTable("store_meta_app", {
+  storeId: uuid("store_id")
+    .primaryKey()
+    .references(() => store.id, { onDelete: "cascade" }),
+  appId: text("app_id").notNull(),
+  appSecretEnc: text("app_secret_enc").notNull(),
+  verifyTokenEnc: text("verify_token_enc").notNull(),
+  verifiedAt: timestamp("verified_at", { withTimezone: true }),
+  updatedBy: text("updated_by").notNull(),
+})
+
 export const storeWhatsapp = pgTable(
   "store_whatsapp",
   {
@@ -3024,6 +3035,8 @@ export const WHATSAPP_SEND_STATES = [
   "rechazado",
   "en_duda",
   "fuera_de_plazo",
+  "delivered",
+  "read",
 ] as const
 export type WhatsappSendState = (typeof WHATSAPP_SEND_STATES)[number]
 

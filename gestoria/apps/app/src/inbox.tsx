@@ -21,6 +21,15 @@ type Chat = {
   closedAt: string | null
 }
 const channels = { whatsapp: "WhatsApp", instagram: "Instagram", messenger: "Messenger" }
+const receiptWords = {
+  enviando: "Envío sin confirmar",
+  enviado: "Enviado",
+  rechazado: "No se entregó",
+  en_duda: "En duda · comprueba el chat antes de volver a escribir",
+  fuera_de_plazo: "No salió · pasaron las 24 horas",
+  delivered: "Entregado",
+  read: "Leído",
+}
 const groups = ["Te esperan", "Sofi atiende", "Cerradas"] as const
 const groupOf = (chat: Chat) =>
   chat.closedAt ? "Cerradas" : chat.handler === "sofi" ? "Sofi atiende" : "Te esperan"
@@ -249,6 +258,8 @@ function Inbox() {
                         hour: "2-digit",
                         minute: "2-digit",
                       })}
+                      {m.author !== "cliente" &&
+                        ` · ${m.receipt ? receiptWords[m.receipt] : "Pendiente de envío"}`}
                     </small>
                   </article>
                 ))

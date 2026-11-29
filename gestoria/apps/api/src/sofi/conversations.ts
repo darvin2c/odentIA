@@ -3,6 +3,7 @@ import {
   argosActionSetting,
   conversation,
   conversationMessage,
+  whatsappSend,
   conversationPhoto,
   customerConsent,
   type Db,
@@ -446,6 +447,17 @@ async function viewIn(
   if (conv.channel === "prueba" && !can(role, "configuracion"))
     throw new StoreError(403, "FORBIDDEN", "Tu rol en esta tienda no permite hacerlo")
   const seesCost = can(role, "reportes.ver")
+  const receipts = await tx
+    .select({ id: whatsappSend.messageId, state: whatsappSend.state })
+    .from(whatsappSend)
+    .innerJoin(conversationMessage, eq(whatsappSend.messageId, conversationMessage.id))
+    .where(
+      and(
+        eq(whatsappSend.storeId, storeId),
+        eq(conversationMessage.conversationId, conversationId),
+      ),
+    )
+  const receiptsById = new Map(receipts.map((row) => [row.id, row.state]))
   const messages = await tx
     .select()
     .from(conversationMessage)
@@ -520,6 +532,7 @@ async function viewIn(
         text: m.text,
         createdAt: m.createdAt,
         delivery: m.delivery,
+        receipt: receiptsById.get(m.id) ?? null,
         needsTemplate: m.needsTemplate,
         followUp: m.followUp,
         byArgos: agentName(m.actorUserId) === "Argos",

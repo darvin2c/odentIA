@@ -20,6 +20,14 @@ import { can, ROLE_NAMES, type StorePermission, type StoreSeat } from "./permiss
  * abrirla y, para Ariadna, para qué sirve y con qué palabras la busca la gente.
  */
 export const HELP_SCREENS = {
+  inbox: {
+    label: "Bandeja",
+    path: "/inbox",
+    opens: "ventas.atender",
+    purpose:
+      "Leer y contestar los chats de la tienda, ver quién atiende y revisar el pedido junto a la conversación.",
+    terms: ["bandeja", "chats", "atender yo", "devolver a sofi"],
+  },
   inicio: {
     label: "Inicio",
     path: "/",
@@ -403,6 +411,22 @@ export interface HelpGroup {
 }
 
 export const HELP_GUIDE: readonly HelpGroup[] = [
+  {
+    id: "inbox",
+    title: "Bandeja",
+    faqs: [
+      {
+        id: "attend-chat",
+        q: "¿Cómo atiendo un chat sin que Sofi responda a la vez?",
+        a: [
+          "En Bandeja, abre el chat y elige «Atender yo». Si escribes una respuesta, el chat también queda a tu cargo. «Devolver a Sofi» le deja atender los siguientes mensajes. Al cambiar de chat, el texto que estabas escribiendo queda como borrador.",
+          "En el celular, abre «Clienta y pedido» para revisar la captura y confirmar el pago o marcar «No coincide». Si un envío figura en duda, revisa el chat en el canal antes de escribir de nuevo.",
+        ],
+        needs: "ventas.atender",
+        screen: "inbox",
+      },
+    ],
+  },
   {
     id: "inicio",
     title: "Inicio",
