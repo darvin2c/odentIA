@@ -11,7 +11,6 @@ import { formatMoney } from "../money.js"
 import { floorUnitCents } from "../pricing.js"
 import { addDays, dayIn, startOfDay, weekdayOf } from "../time.js"
 import { campaignTitle } from "./assignment.js"
-import { messageCostMicros } from "./campaigns-money.js"
 
 /**
  * Las campañas de Argos (lienzo «Clientas bien perfiladas y Argos que hace el marketing solo»,
@@ -30,9 +29,7 @@ import { messageCostMicros } from "./campaigns-money.js"
  *   reclamo abierto) o tiene un pedido en camino.
  * - El mismo producto o la misma promoción no se le ofrece en otra campaña dentro de 14 días.
  * - «Pausar» no la planea; «Pedirme permiso» la deja esperando el sí. El sí del permiso no se salta
- *   el presupuesto: lo que cobra Meta y lo pasa espera otro sí; lo gratis (ella escribió en las
- *   últimas 24 horas) sale igual. Sin tarifa conocida, el costo no se sabe y nunca sale sin el sí
- *   del presupuesto.
+ *   el permiso que pide la tienda.
  * - Lo que se ofrece sale del precio de hoy y del mínimo de la tienda (`pricing.ts`): nunca más
  *   bajo. Ningún texto para ella nombra a Argos: el mensaje es de Sofi.
  */
@@ -158,9 +155,6 @@ export interface CampaignRules {
   modes: Record<ArgosAction, ArgosActionMode>
   weekCap: number
   monthCap: number
-  /** El presupuesto del mes y lo ya usado, en millonésimas de la moneda. */
-  budgetMicros: number
-  usedMicros: number
   fromHour: number
   untilHour: number
   /** 1 = lunes … 7 = domingo. */
@@ -172,11 +166,6 @@ export interface HeldBrief {
   state: "planned" | "waiting_permission" | "waiting_budget"
   /** Una persona le dio el sí (a lo que fuera): ya no espera el permiso que pidió la tienda. */
   permitted: boolean
-  /**
-   * Ese sí fue el del presupuesto (esperaba por el presupuesto cuando lo dio): sale aunque lo pase
-   * o aunque su costo no se sepa. El del permiso solo no se salta el presupuesto.
-   */
-  budgetOk: boolean
 }
 
 /** Lo que ya se le ofreció a una clienta en los últimos 14 días: no se repite en otra campaña. */
@@ -213,16 +202,12 @@ export interface PlanInput {
   products: CampaignProduct[]
   rules: CampaignRules
   history: CampaignHistory
-  /** La tarifa de marketing de Meta de hoy para el país y la moneda de la tienda; null sin tarifa. */
-  rateMicros: number | null
-  /** La de utilidad (el carrito, un aviso de su pedido); null sin tarifa. */
-  utilityRateMicros: number | null
 }
 
 /* ----------------------------------------------------------------- lo que sale */
 
-/** Sale sola; espera el sí que pidió la tienda; espera el sí por el presupuesto; en pausa. */
-export type PlanState = "send" | "waiting_permission" | "waiting_budget" | "paused"
+/** Sale sola; espera el sí que pidió la tienda; en pausa. */
+export type PlanState = "send" | "waiting_permission" | "paused"
 
 export interface PlanRecipient {
   key: string
@@ -240,8 +225,6 @@ export interface PlanRecipient {
   text: string
   /** La plantilla de Meta si sale pasadas 24 horas de su último mensaje; null si no hace falta. */
   template: string | null
-  /** Lo que cobraría Meta (0 dentro de las 24 horas); null si no se sabe. */
-  costMicros: number | null
   state: PlanState
   /** El día en que se escribe (el cumpleaños, ese día). */
   writeOn: string
@@ -271,8 +254,6 @@ export interface CampaignPlan {
   /** Si ahora está dentro del horario de la tienda para escribir. */
   inHours: boolean
   campaigns: PlanCampaign[]
-  /** Lo del mes: el presupuesto, lo usado y lo que suma lo que sale en este plan. */
-  budget: { totalMicros: number; usedMicros: number; plannedMicros: number }
 }
 
 /* ------------------------------------------------------------------ utilidades */
@@ -759,7 +740,7 @@ export function offeredOf(offer: ArgosOffer): {
 /**
  * El plan de hoy. Cada clienta, en el orden de `ARGOS_ACTIONS`: la primera campaña que le toca
  * gana; después, el tope (el carrito no cuenta), lo que quitó una persona, lo ya ofrecido en 14
- * días, el permiso y el presupuesto.
+ * días, el permiso.
  */
 export function planCampaigns(input: PlanInput): CampaignPlan {
   const money = (cents: number) => plain(formatMoney(cents, input.currency))
@@ -771,7 +752,7 @@ export function planCampaigns(input: PlanInput): CampaignPlan {
   const byId = new Map(input.products.map((p) => [p.id, p]))
   const { rules, history } = input
   const inHours = inStoreHours(rules, input.timeZone, input.now)
-  // Lo que más compró primero: si el presupuesto no alcanza, que alcance para ellas.
+  // Lo que más compró primero.
   const customers = [...input.customers].sort(
     (a, b) => b.computed.totalCents - a.computed.totalCents || a.name.localeCompare(b.name, "es"),
   )
@@ -789,7 +770,6 @@ export function planCampaigns(input: PlanInput): CampaignPlan {
       { products: new Set(o.products), promotions: new Set(o.promotions) },
     ]),
   )
-  let planned = 0
   const campaigns: PlanCampaign[] = []
   for (const action of ARGOS_ACTIONS) {
     const mode = rules.modes[action] ?? "auto"
@@ -854,22 +834,11 @@ export function planCampaigns(input: PlanInput): CampaignPlan {
         continue
       }
       const conversation = c.whatsapp!
-      const cost = messageCostMicros(
-        conversation.lastCustomerAt,
-        input.now,
-        notice ? input.utilityRateMicros : input.rateMicros,
-      )
       const held = history.held.get(key)
       let state: PlanState = "send"
       if (mode === "paused") state = "paused"
-      // El sí del presupuesto (y con él, el del permiso): sale.
-      else if (held?.budgetOk) state = "send"
       else if (mode === "permission" && !held?.permitted) state = "waiting_permission"
-      // El sí del permiso no se salta el presupuesto; sin tarifa, el costo no se sabe.
-      else if (cost === null) state = "waiting_budget"
-      else if (cost > 0 && rules.usedMicros + planned + cost > rules.budgetMicros)
-        state = "waiting_budget"
-      // En pausa no ocupa su tope, el presupuesto ni lo ofrecido; el carrito no ocupa el tope.
+      // El carrito no ocupa el tope.
       if (state !== "paused") {
         if (!notice) {
           week.set(c.id, (week.get(c.id) ?? 0) + 1)
@@ -884,7 +853,6 @@ export function planCampaigns(input: PlanInput): CampaignPlan {
         if (what.promotionId) list.promotions.add(what.promotionId)
         offered.set(c.id, list)
       }
-      if (state === "send") planned += cost ?? 0
       campaign.to.push({
         key,
         customerId: c.id,
@@ -897,8 +865,9 @@ export function planCampaigns(input: PlanInput): CampaignPlan {
         deadlineAt: entry.deadlineAt,
         dont: [...entry.dont, ...ALWAYS_DONT].slice(0, 8),
         text: entry.text,
-        template: cost !== 0 ? CAMPAIGN_TEMPLATES[action] : null,
-        costMicros: cost,
+        template: needsCampaignTemplate(conversation.lastCustomerAt, input.now)
+          ? CAMPAIGN_TEMPLATES[action]
+          : null,
         state,
         writeOn: entry.writeOn,
         avgCents: c.computed.avgCents,
@@ -909,21 +878,18 @@ export function planCampaigns(input: PlanInput): CampaignPlan {
     weekOf: mondayOf(input.today),
     inHours,
     campaigns,
-    budget: {
-      totalMicros: rules.budgetMicros,
-      usedMicros: rules.usedMicros,
-      plannedMicros: planned,
-    },
   }
 }
 
+/** Fuera de las 24 horas de su último mensaje se usa una plantilla. */
+function needsCampaignTemplate(lastCustomerAt: Date | null, now: Date): boolean {
+  return lastCustomerAt === null || now.getTime() - lastCustomerAt.getTime() > DAY_MS
+}
+
 /** Las reglas por defecto (sin fila en `argos_settings`): las de la decisión del dueño. */
-export const DEFAULT_RULES: Omit<CampaignRules, "budgetMicros" | "usedMicros" | "modes"> & {
-  metaBudgetCents: number
-} = {
+export const DEFAULT_RULES: Omit<CampaignRules, "modes"> = {
   weekCap: 1,
   monthCap: 4,
-  metaBudgetCents: 3000,
   fromHour: 10,
   untilHour: 19,
   days: [1, 2, 3, 4, 5, 6],

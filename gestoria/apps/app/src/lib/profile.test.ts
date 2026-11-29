@@ -11,7 +11,6 @@ import {
   consentBadge,
   consentNoteText,
   consentOrigin,
-  costTodayText,
   currentState,
   factOrigin,
   respondsText,
@@ -218,19 +217,6 @@ describe("sus campañas", () => {
   it("esta semana frente al tope de la tienda", () => {
     expect(weekText({ written: 1, cap: 1 })).toBe("1 de 1 mensaje (el tope de la tienda)")
     expect(weekText({ written: 0, cap: 2 })).toBe("0 de 2 mensajes (el tope de la tienda)")
-  })
-
-  it("lo que cobraría Meta: nada dentro de las 24 horas, la tarifa con plantilla fuera", () => {
-    expect(costTodayText({ costMicros: 230_000, withinDay: false }, "PEN", true)).toBe(
-      `${money(23, "PEN")}, con plantilla`,
-    )
-    expect(costTodayText({ costMicros: 0, withinDay: true }, "PEN", true)).toBe(
-      "Nada: escribió hace menos de 24 horas",
-    )
-    expect(costTodayText({ costMicros: null, withinDay: false }, "PEN", true)).toMatch(/tarifa/)
-    expect(costTodayText({ costMicros: 230_000, withinDay: false }, "PEN", false)).toBe(
-      "No se le escribe",
-    )
   })
 
   it("cómo responde a Sofi cuenta solo lo que le llegó", () => {

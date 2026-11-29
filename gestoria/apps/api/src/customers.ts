@@ -821,7 +821,7 @@ export async function customerDetail(
        * Lo que Argos le encargó a Sofi y cómo terminó, y «Esta semana: N de tope» (sin costos ni
        * presupuesto; lo que costaría escribirle hoy, solo con `reports.view`).
        */
-      campaigns: await customerCampaignsIn(tx, storeId, ids, seat),
+      campaigns: await customerCampaignsIn(tx, storeId, ids),
       /** Quién es, en una línea (sin su grupo, que va como insignia). */
       whoLine: whoLine({
         purchases: live?.purchases ?? [],

@@ -23,8 +23,7 @@ import type { StoreRole } from "@gestoria/db"
  * (tablero 15): todo el equipo; qué avisos le llegan sale de los demás permisos (`notices.ts`).
  * «argos.decidir» es lo que una persona decide de las campañas de Argos (lienzo «Clientas bien
  * perfiladas y Argos que hace el marketing solo», decisiones 7 y 11): sus reglas, el modo de cada
- * campaña, dar el sí a lo que espera, quitar a una clienta de un encargo y pasar el presupuesto de
- * Meta del mes: Dueño y Administrador. Verlas es «reportes.ver».
+ * campaña, dar el sí a lo que espera, quitar a una clienta de un encargo: Dueño y Administrador. Verlas es «reportes.ver».
  * Soporte no es del equipo: no.
  */
 export const STORE_PERMISSIONS = [
