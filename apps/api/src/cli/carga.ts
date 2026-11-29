@@ -15,6 +15,9 @@
  *                                           guardar: cuáles entran, esperan o no caben, y a cuántos
  *                                           pacientes les llegará el recordatorio y por dónde.
  *   citas-cargar <slug> <citas.json>        La carga de las citas entera, por tandas, sin avisos.
+ *   saldos-ensayo <slug> <saldos.json>      Lo que haría la carga de los saldos, sin guardar, y si
+ *                                           cuadran con el total del sistema anterior.
+ *   saldos-cargar <slug> <saldos.json>      La carga de los saldos: entran todos o ninguno.
  *   informe-ver <slug> <informe.json>       A quién va, el asunto, las hojas y si ese número ya salió.
  *   informe-enviar <slug> <informe.json>    El informe por el correo de producción, una sola vez, con su PDF guardado.
  *   informe-registrar <slug> <informe.json> --enviado-el <ISO>
@@ -38,6 +41,7 @@ import { createMailer } from "@odentia/mail"
 import {
   type AdminActor,
   clinicAppointmentPlanSchema,
+  clinicBalancePlanSchema,
   clinicImportPlanSchema,
   clinicSetupPlanSchema,
   createStorage,
@@ -173,6 +177,10 @@ async function main() {
       return load.previewAppointments(org.id, actor, clinicAppointmentPlanSchema.parse(read()))
     case "citas-cargar":
       return load.applyAppointments(org.id, actor, clinicAppointmentPlanSchema.parse(read()))
+    case "saldos-ensayo":
+      return load.previewBalances(org.id, actor, clinicBalancePlanSchema.parse(read()))
+    case "saldos-cargar":
+      return load.applyBalances(org.id, actor, clinicBalancePlanSchema.parse(read()))
     case "informe-ver": {
       const { pdf, ...shown } = await load.previewReport(
         org.id,

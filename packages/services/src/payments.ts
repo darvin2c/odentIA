@@ -891,8 +891,17 @@ export async function updateCharge(
       ),
     )
     .limit(1)
-  if (application)
+  // Un «Saldo anterior» mal traído se corrige aunque ya se haya cobrado en parte: los cobros no
+  // se tocan, y el importe nuevo no puede quedar por debajo de lo ya cobrado (ADR 0104).
+  if (application && !current.priorSince)
     throw conflict("CHARGE_HAS_APPLICATIONS", "El concepto ya tiene cobros aplicados: no se edita")
+  if (application) {
+    if (input.description !== undefined || input.promotionId !== undefined)
+      throw conflict("CHARGE_HAS_APPLICATIONS", "De un saldo anterior con cobros solo se corrige el importe")
+    const applied = (await liveAppliedByCharge(tx, orgId, patientId))[id] ?? 0
+    if (input.amountCents !== undefined && input.amountCents < applied)
+      throw invalidField("amountCents", "El importe no puede ser menor que lo ya cobrado de este saldo")
+  }
   const patch: Partial<typeof patientCharge.$inferInsert> = {}
   if (input.amountCents !== undefined) patch.amountCents = assertPositiveCents(input.amountCents)
   if (input.description !== undefined) {

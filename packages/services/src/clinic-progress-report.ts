@@ -688,7 +688,7 @@ export async function progressReportsOf(tx: Db, orgIds: string[]): Promise<Map<s
 export interface ClinicLoadRecord {
   /** La primera fila de la auditoría de esa carga (la tanda 0 de los pacientes o las citas): no cambia al seguir. */
   id: string
-  kind: "configuracion" | "pacientes" | "citas"
+  kind: "configuracion" | "pacientes" | "citas" | "saldos"
   at: string
   by: string | null
   /** Quién la hizo (la tanda más nueva): a esa persona le toca lo que siga de esa carga. */
@@ -713,6 +713,13 @@ function loadSummary(kind: ClinicLoadRecord["kind"], totals: Record<string, numb
           n("espera") && `${n("espera")} espera${n("espera") === 1 ? "" : "n"} a que acepten su invitación`,
           n("error") && `${n("error")} no ${n("error") === 1 ? "entró" : "entraron"}`,
         ]
+      : kind === "saldos"
+        ? [
+            n("nuevas") && plural(n("nuevas"), "saldo cargado", "saldos cargados"),
+            n("cambian") && plural(n("cambian"), "saldo reemplazado", "saldos reemplazados"),
+            n("decide") && `${n("decide")} para decidir`,
+            n("errores") && `${n("errores")} no ${n("errores") === 1 ? "entró" : "entraron"}`,
+          ]
       : kind === "citas"
         ? [
             n("nuevas") && plural(n("nuevas"), "cita creada", "citas creadas"),
@@ -749,11 +756,11 @@ export async function listClinicLoads(tx: Db, orgId: string): Promise<ClinicLoad
   const loads: Array<{ id: string; kind: ClinicLoadRecord["kind"]; at: string; by: string | null; byUserId: string | null; plan: unknown; open: boolean; totals: Record<string, number> }> = []
   for (const row of rows) {
     const meta = row.metadata ?? {}
-    const kind: ClinicLoadRecord["kind"] = row.action === "org.setup_import" ? "configuracion" : meta.kind === "citas" ? "citas" : "pacientes"
+    const kind: ClinicLoadRecord["kind"] = row.action === "org.setup_import" ? "configuracion" : meta.kind === "citas" ? "citas" : meta.kind === "saldos" ? "saldos" : "pacientes"
     const numbers = Object.fromEntries(Object.entries(meta).filter(([, value]) => typeof value === "number")) as Record<string, number>
     const { from, to: _to, total: _total, invitations: _invitations, ...totals } = numbers
     // Pacientes y citas van por tandas: las de un mismo plan son una carga.
-    const batched = kind !== "configuracion"
+    const batched = kind === "pacientes" || kind === "citas"
     const first = batched && from === 0
     const last = loads.at(-1)
     if (batched && last?.kind === kind && last.open && last.plan === meta.planSha256) {

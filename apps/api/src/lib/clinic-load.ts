@@ -18,6 +18,8 @@ import {
   CLINIC_APPOINTMENT_BATCH,
   type ClinicAppointmentPlan,
   type ClinicAppointmentRunResult,
+  type ClinicBalancePlan,
+  type ClinicBalanceRunResult,
   CLINIC_IMPORT_BATCH,
   CLINIC_LOGO_MIME_EXT,
   type ClinicImportPlan,
@@ -47,6 +49,7 @@ import {
   reserveProgressReport,
   reserveProgressReportResend,
   runClinicAppointmentImport,
+  runClinicBalanceImport,
   runClinicSetup,
   ServiceError,
   type Storage,
@@ -277,6 +280,35 @@ export function createClinicLoad(deps: ClinicLoadDeps) {
     }
     if (!result) throw new Error("El ensayo de citas no devolvió nada")
     return result
+  }
+
+  /** El ensayo de los saldos: la carga en una transacción que se deshace. */
+  const previewBalances = async (
+    orgId: string,
+    actor: AdminActor,
+    plan: ClinicBalancePlan,
+  ): Promise<ClinicBalanceRunResult> => {
+    requireLoadAdmin(actor)
+    let result: ClinicBalanceRunResult | null = null
+    const rollback = new Error("ensayo de saldos")
+    try {
+      await withOrgContext(deps.ownerDb, orgId, async (tx: Db) => {
+        result = await runClinicBalanceImport(tx, orgId, actor, plan, { mode: "ensayo" })
+        throw rollback
+      })
+    } catch (error) {
+      if (error !== rollback) throw error
+    }
+    if (!result) throw new Error("El ensayo de saldos no devolvió nada")
+    return result
+  }
+
+  /** La carga de saldos, en una sola transacción: entran todos o ninguno. */
+  const applyBalances = async (orgId: string, actor: AdminActor, plan: ClinicBalancePlan) => {
+    requireLoadAdmin(actor)
+    return withOrgContext(deps.ownerDb, orgId, (tx: Db) =>
+      runClinicBalanceImport(tx, orgId, actor, plan, { mode: "cargar" }),
+    )
   }
 
   /** La carga de citas entera, por tandas: cada tanda es su transacción y se puede seguir sin duplicar. */
@@ -630,6 +662,8 @@ export function createClinicLoad(deps: ClinicLoadDeps) {
     applyPatients,
     previewAppointments,
     applyAppointments,
+    previewBalances,
+    applyBalances,
     previewReport,
     sendReport,
     registerReport,

@@ -1,5 +1,5 @@
 {
-  "id": "45e48a6b-9ee3-4b4f-b371-e85f74c44562",
+  "id": "75ebe25c-a427-4982-adbd-bec8de70df7d",
   "prevId": "e6bb4562-d471-48fc-b16a-73c4d2ec3455",
   "version": "7",
   "dialect": "postgresql",
@@ -6279,11 +6279,11 @@
         },
         "clinic_import_row_kind_check": {
           "name": "clinic_import_row_kind_check",
-          "value": "\"admin\".\"clinic_import_row\".\"kind\" IN ('paciente','cita')"
+          "value": "\"admin\".\"clinic_import_row\".\"kind\" IN ('paciente','cita','saldo')"
         },
         "clinic_import_row_kind_refs_check": {
           "name": "clinic_import_row_kind_refs_check",
-          "value": "(\"admin\".\"clinic_import_row\".\"kind\" = 'paciente' AND \"admin\".\"clinic_import_row\".\"contact_id\" IS NOT NULL) OR (\"admin\".\"clinic_import_row\".\"kind\" = 'cita' AND \"admin\".\"clinic_import_row\".\"patient_id\" IS NOT NULL AND \"admin\".\"clinic_import_row\".\"record_id\" IS NOT NULL)"
+          "value": "(\"admin\".\"clinic_import_row\".\"kind\" = 'paciente' AND \"admin\".\"clinic_import_row\".\"contact_id\" IS NOT NULL) OR (\"admin\".\"clinic_import_row\".\"kind\" IN ('cita','saldo') AND \"admin\".\"clinic_import_row\".\"patient_id\" IS NOT NULL AND \"admin\".\"clinic_import_row\".\"record_id\" IS NOT NULL)"
         }
       },
       "isRLSEnabled": false
