@@ -313,8 +313,8 @@ test("Kevin cobra en efectivo con vuelto, anota «No se entregó» y recoge una 
     `/orders/${kiara.id}/returns`,
     {
       kind: "return",
-      motive: "chica",
-      way: "recojo",
+      motive: "too_small",
+      way: "pickup",
       wants: "saldo",
       takes: [],
       said: "Me quedó chica",

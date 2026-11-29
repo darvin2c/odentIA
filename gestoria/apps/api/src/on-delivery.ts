@@ -278,9 +278,7 @@ export async function onDeliveryWaysIn(tx: Db, storeId: string): Promise<OnDeliv
     door: listOf(door),
     cash: methods.some((m) => m.collection === "on_delivery" && m.typeCode === "10"),
     link: chargesOrders(await linkStateIn(tx, storeId)),
-    captures: [
-      ...new Set(methods.filter((m) => m.collection === "proof").map((m) => m.name)),
-    ],
+    captures: [...new Set(methods.filter((m) => m.collection === "proof").map((m) => m.name))],
   }
 }
 
@@ -558,7 +556,7 @@ export async function onDeliveryScreen(appDb: Db, person: Person, storeId: strin
       storeId,
       policy,
       saved,
-      shop?.failedTrip ?? "primera_tienda",
+      shop?.failedTrip ?? "first_store",
       await onDeliveryPlacesIn(tx, storeId),
     )
   })

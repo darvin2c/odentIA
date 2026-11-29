@@ -162,8 +162,7 @@ const receipt = async (id: string, amountCents: number) => {
   expect(response.status).toBe(200)
   return ((await response.json()) as Json).order as Json
 }
-const pendingPayment = (o: Json) =>
-  (o.payments as Json[]).find((p) => p.status === "to_confirm")!
+const pendingPayment = (o: Json) => (o.payments as Json[]).find((p) => p.status === "to_confirm")!
 const home = async (who: Who = "lucia") =>
   (await call(who, "GET", `${base}/home`)).json.toDo as Json[]
 /** Lo que el tiempo hace en la base: se mueve a mano, como si hubiera pasado. */
@@ -335,7 +334,7 @@ describe("«Se lo di a…»", () => {
     expect((await call("lucia", "POST", `${base}/orders/${kevinOrder}/packed`)).status).toBe(409)
     const undone = await call("lucia", "POST", `${base}/orders/${kevinOrder}/packed/undo`)
     expect(undone.json.order).toMatchObject({ step: "preparando", packedAt: null })
-    expect((undone.json.order.events as Json[]).at(-1)?.action).toBe("empaque_deshecho")
+    expect((undone.json.order.events as Json[]).at(-1)?.action).toBe("packing_undone")
   })
 
   it("pasarlo a otro día o volver sin entregar lo saca de «Por salir»", async () => {
@@ -426,9 +425,9 @@ describe("lo que gestorIA hace sola", () => {
     await prepareDueIn(db.ownerDb, storeId, ZONE, at8)
     const toSurco = await detail(surco)
     expect(toSurco.courierName).toBe("Jhon")
-    expect((toSurco.events as Json[]).find((e) => e.action === "courier")?.detail).toMatchObject(
-      { porque: "el de siempre en Surco" },
-    )
+    expect((toSurco.events as Json[]).find((e) => e.action === "courier")?.detail).toMatchObject({
+      porque: "el de siempre en Surco",
+    })
     const toCallao = await detail(callao)
     expect(toCallao.courierName).toBeNull()
     expect(toCallao.toDo).toMatchObject({ kind: "repartidor", orderId: callao })
@@ -543,7 +542,11 @@ describe("separar 24 horas", () => {
     expect(await cancelExpiredIn(db.ownerDb, storeId, later)).toBe(1)
     expect((await detail(late)).state).toBe("to_confirm")
     const gone = await detail(held)
-    expect(gone).toMatchObject({ state: "cancelled", step: "cancelled", cancelReason: EXPIRED_REASON })
+    expect(gone).toMatchObject({
+      state: "cancelled",
+      step: "cancelled",
+      cancelReason: EXPIRED_REASON,
+    })
     expect((gone.events as Json[]).at(-1)).toMatchObject({
       action: "cancelled",
       actorName: "gestorIA",
@@ -876,7 +879,7 @@ describe("cobrar lo que falta (dinero)", () => {
     })
     provider.fail = false
     await db.ownerDb.execute(
-      sql`delete from order_event where order_id = ${carla} and auto_key like 'aviso_resto:%'`,
+      sql`delete from order_event where order_id = ${carla} and auto_key like 'rest_notice:%'`,
     )
     expect(await finishUnfinishedRests(db.ownerDb, new Date())).toBe(0)
     const later = new Date(Date.now() + 15 * 60_000)
@@ -954,9 +957,9 @@ describe("cobrar lo que falta (dinero)", () => {
       `${base}/orders/${diana}/payments/${payment.id}/review`,
       { decision: "confirmar" },
     )
-    expect((confirmed.json.order.events as Json[]).some((e) => e.action === "balance_request")).toBe(
-      false,
-    )
+    expect(
+      (confirmed.json.order.events as Json[]).some((e) => e.action === "balance_request"),
+    ).toBe(false)
     // El adelanto no lo deja «Pagado»: lo que falta se cobra al entregar.
     expect(confirmed.json.order.step).toBe("to_pay")
     const paidStep = (confirmed.json.order.path as Json[]).find((s) => s.step === "pagado")
@@ -1002,9 +1005,7 @@ describe("nunca «Pagado» con algo por cobrar (dinero, Pamela)", () => {
     const restCapture = pendingPayment(await receipt(pamela.id, 2700))
     expect((await detail(pamela.id)).step).toBe("to_confirm")
     const waiting = await call("lucia", "GET", `${base}/orders?vista=todos`)
-    expect((waiting.json.orders as Json[]).find((r) => r.id === pamela.id)?.step).toBe(
-      "to_confirm",
-    )
+    expect((waiting.json.orders as Json[]).find((r) => r.id === pamela.id)?.step).toBe("to_confirm")
     // Completo: «Pagado», hecho por quien confirmó el resto.
     await call("lucia", "POST", `${base}/orders/${pamela.id}/payments/${restCapture.id}/review`, {
       decision: "confirmar",
@@ -1137,7 +1138,7 @@ describe("las reglas de la base", () => {
           orderId: id,
           actorUserId: "u-rosa",
           action: "preparing",
-          autoKey: `preparando:${today}`,
+          autoKey: `preparing:${today}`,
         })
       }),
     ).rejects.toThrow()

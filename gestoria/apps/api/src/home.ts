@@ -413,7 +413,7 @@ async function missedOrders(tx: Db, storeId: string, orderId?: string): Promise<
     where o.store_id = ${storeId} and o.test = false and ${missedSql("o")}
       and not (${backSql("o")} is not null and exists (
         select 1 from order_event a
-        where a.order_id = o.id and a.action = 'aviso' and a.detail->>'tipo' = 'not_delivered'
+        where a.order_id = o.id and a.action = 'notice' and a.detail->>'tipo' = 'not_delivered'
           and a.detail->>'enviado' = 'true' and a.seq > e.seq))
       ${orderId ? sql`and o.id = ${orderId}` : sql``}
     order by o.deliver_on nulls first, o.number`)

@@ -217,7 +217,7 @@ function Returns({ report, period }: { report: StoreReport["returns"]; period: P
                 <p className="text-sm text-muted-foreground">
                   {p.motives.map((m) => `${m.name}: ${m.units}`).join(" · ")}
                 </p>
-                {p.fit?.state === "aprobada" ? (
+                {p.fit?.state === "approved" ? (
                   <p className="text-sm">Sofi ya dice al ofrecerlo: «{p.fit.words}».</p>
                 ) : p.fit?.state === "propuesta" ? (
                   <p className="text-sm">

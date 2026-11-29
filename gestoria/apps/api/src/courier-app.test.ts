@@ -619,8 +619,8 @@ describe("«Hoy»: solo lo asignado, de cada tienda por separado", () => {
     expect(delivered.status).toBe(200)
     const asked = await call("lucia", "POST", `${base}/orders/${made.id}/returns`, {
       kind: "return",
-      motive: "chica",
-      way: "recojo",
+      motive: "too_small",
+      way: "pickup",
       wants: "saldo",
       takes: [],
       said: "Me quedó chica",
@@ -667,7 +667,7 @@ describe("«Hoy»: solo lo asignado, de cada tienda por separado", () => {
     expect((await send("kevin", url, { key, condition: "roto" }, "recojo", PNG)).status).toBe(400)
     const kase = async () =>
       (await call("lucia", "GET", `${base}/returns/${caseId}`)).json.case as Json
-    expect((await kase()).state).toBe("aprobado")
+    expect((await kase()).state).toBe("approved")
     const picked = await send("kevin", url, { key, condition: "con_uso" }, "recojo", PNG)
     expect(picked.json).toEqual({ ok: true, already: false })
     // La cola que lo manda otra vez no lo repite.
@@ -675,7 +675,7 @@ describe("«Hoy»: solo lo asignado, de cada tienda por separado", () => {
     expect(again.json).toEqual({ ok: true, already: true })
     // La tienda lo ve como cuando lo marca ella: «Revisar», con cómo llegó, a nombre de Kevin.
     const after = await kase()
-    expect(after.state).toBe("recibido")
+    expect(after.state).toBe("received")
     expect(JSON.stringify(after)).toContain("Con uso")
     const [received] = await db.ownerDb
       .select({ by: returnCase.receivedBy })
@@ -683,7 +683,7 @@ describe("«Hoy»: solo lo asignado, de cada tienda por separado", () => {
       .where(eq(returnCase.id, caseId))
     expect(received?.by).toBe("u-kevin")
     const photos = await db.ownerDb.execute<{ photo_key: string }>(
-      sql`select photo_key from return_case_photo where case_id = ${caseId} and kind = 'recojo'`,
+      sql`select photo_key from return_case_photo where case_id = ${caseId} and kind = 'pickup'`,
     )
     expect(photos).toHaveLength(1)
     // La foto del recojo es de la clienta: en su bucket, en la carpeta de su caso, y una sola vez
@@ -771,16 +771,13 @@ describe("«Hoy»: solo lo asignado, de cada tienda por separado", () => {
         })
         .from(orderCharge)
         .where(eq(orderCharge.orderId, back))
-      expect(charge).toEqual({ cents: 1000, by: "u-kevin", kind: "viaje" })
+      expect(charge).toEqual({ cents: 1000, by: "u-kevin", kind: "trip" })
       // La tienda lo ve en su pedido, con lo que dijo la clienta y a nombre de Kevin.
       const detail = (await call("lucia", "GET", `${base}/orders/${back}`)).json.order
       const missed = (detail.events as Json[]).find((e) => e.action === "not_delivered")
       expect(missed?.detail).toMatchObject({ clave: "no_pago", dijo: "No tenía efectivo" })
     } finally {
-      await db.ownerDb
-        .update(store)
-        .set({ failedTrip: "first_store" })
-        .where(eq(store.id, storeId))
+      await db.ownerDb.update(store).set({ failedTrip: "first_store" }).where(eq(store.id, storeId))
     }
   })
 

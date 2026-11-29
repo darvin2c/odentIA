@@ -121,7 +121,7 @@ export function backSql(o: string): SQL {
   return sql`(case when ${a}.state = 'to_ship' then (
     select case when e.detail->>'vuelve' = 'true' then
       case when exists (select 1 from order_event t where t.order_id = ${a}.id
-        and t.action = 'en_tienda' and t.seq > e.seq) then 'en_tienda' else 'vuelve' end end
+        and t.action = 'back_at_store' and t.seq > e.seq) then 'en_tienda' else 'vuelve' end end
     from order_event e
     where e.order_id = ${a}.id and e.action in ('shipped', 'not_delivered', 'rescheduled')
     order by e.seq desc limit 1) end)`
@@ -147,7 +147,7 @@ export function backOf(
  */
 export function preparedKeySql(o: string): SQL {
   const a = sql.raw(o)
-  return sql`('preparando:' || coalesce(${a}.deliver_on::text, 'sin-dia'))`
+  return sql`('preparing:' || coalesce(${a}.deliver_on::text, 'no-day'))`
 }
 
 /**
@@ -175,9 +175,9 @@ export function returnStageSql(o: string): SQL {
   const a = sql.raw(o)
   // Solo un pedido de cambio o devolución tiene caso: los demás no pagan la consulta.
   return sql`(case when ${a}.exchange_of_id is not null then (select case
-      when c.state = 'recibido' and (${a}.state = 'delivered' or c.kind = 'return')
+      when c.state = 'received' and (${a}.state = 'delivered' or c.kind = 'return')
         and ${a}.state <> 'cancelled' then 'recogido'
-      when c.state = 'aprobado' and c.kind = 'return'
+      when c.state = 'approved' and c.kind = 'return'
         and ${a}.state in ('to_ship', 'on_the_way') then 'por_recoger'
     end
     from return_case c where c.exchange_order_id = ${a}.id) end)`
@@ -193,13 +193,13 @@ export function returnStageOf(
   orderState: OrderState,
 ): StepFacts["returnStage"] {
   if (
-    kase?.state === "recibido" &&
+    kase?.state === "received" &&
     orderState !== "cancelled" &&
     (orderState === "delivered" || kase.kind === "return")
   )
     return "recogido"
   if (
-    kase?.state === "aprobado" &&
+    kase?.state === "approved" &&
     kase.kind === "return" &&
     (orderState === "to_ship" || orderState === "on_the_way")
   )
@@ -503,8 +503,7 @@ export function stepOfEvent(event: PathInput["events"][number]): PathStep | null
  */
 export function pathStepsOf(input: PathInput): PathStep[] {
   return PATH.filter((step) => {
-    if (step === "to_confirm")
-      return input.hadReceipt || input.paymentCollection === "proof"
+    if (step === "to_confirm") return input.hadReceipt || input.paymentCollection === "proof"
     if (step === "pagado") return !(input.paymentCollection === "on_delivery" && !input.anyPayment)
     if (step === "on_the_way") return input.deliveryType !== "OnSitePickup"
     return true

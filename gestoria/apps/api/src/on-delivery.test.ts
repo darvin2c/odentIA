@@ -164,9 +164,9 @@ const policy = (over: Json = {}) =>
   call("rosa", "PUT", `${base}/on-delivery-policy`, {
     enabled: true,
     maxCents: null,
-    advance: "nada",
+    advance: "none",
     onlyReturning: false,
-    failedTrip: "primera_tienda",
+    failedTrip: "first_store",
     places: [],
     ...over,
   })
@@ -399,8 +399,8 @@ describe("la política en Configuración › Cobros", () => {
     expect(screen.status).toBe(200)
     expect(screen.json).toMatchObject({
       saved: false,
-      policy: { enabled: true, maxCents: null, advance: "nada", onlyReturning: false },
-      failedTrip: "primera_tienda",
+      policy: { enabled: true, maxCents: null, advance: "none", onlyReturning: false },
+      failedTrip: "first_store",
       door: "en efectivo o con tarjeta",
     })
     const zones = (screen.json.places as Json[]).filter((p) => p.methodId === ids.reparto)
@@ -423,9 +423,9 @@ describe("la política en Configuración › Cobros", () => {
     const off = await call("rosa", "POST", `${base}/on-delivery-policy/preview`, {
       enabled: false,
       maxCents: null,
-      advance: "nada",
+      advance: "none",
       onlyReturning: false,
-      failedTrip: "primera_tienda",
+      failedTrip: "first_store",
       places: [],
     })
     expect((off.json.examples as Json[]).every((e) => !e.ok)).toBe(true)
@@ -436,14 +436,14 @@ describe("la política en Configuración › Cobros", () => {
   it("guardar deja la política, quién paga el viaje y la marca de cada zona, la misma de Entregas", async () => {
     const saved = await policy({
       maxCents: 40000,
-      failedTrip: "clienta",
+      failedTrip: "customer",
       places: [
         { methodId: ids.reparto, zone: "Lima Moderna", accepts: true },
         { methodId: ids.reparto, zone: "Lejanos", accepts: true },
       ],
     })
     expect(saved.status).toBe(200)
-    expect(saved.json).toMatchObject({ saved: true, failedTrip: "clienta" })
+    expect(saved.json).toMatchObject({ saved: true, failedTrip: "customer" })
     expect(saved.json.examples[2]).toMatchObject({ ok: false })
     expect(saved.json.examples[2].rule).toMatch(/^Al recibir, hasta S\/\s400\.$/)
     // Entregas ve lo mismo: es la misma zona.
@@ -457,7 +457,7 @@ describe("la política en Configuración › Cobros", () => {
     // Vuelve Lejanos a «no» para lo que sigue.
     await policy({
       maxCents: 40000,
-      failedTrip: "clienta",
+      failedTrip: "customer",
       places: [{ methodId: ids.reparto, zone: "Lejanos", accepts: false }],
     })
   })
@@ -559,7 +559,7 @@ describe("anotar al recibir fuera de la regla", () => {
   })
 
   it("solo para clientas con compras: la nueva no, la que ya compró sí", async () => {
-    await policy({ maxCents: 40000, failedTrip: "clienta", onlyReturning: true })
+    await policy({ maxCents: 40000, failedTrip: "customer", onlyReturning: true })
     const fresh = await create({ customerName: "Clienta Nueva" })
     expect(fresh.onDeliveryWarning).toBe("Al recibir, solo para clientas que ya compraron.")
     // Lorena ya recibió un pedido: para ella sí.
@@ -567,7 +567,7 @@ describe("anotar al recibir fuera de la regla", () => {
     await db.ownerDb.update(saleOrder).set({ state: "delivered" }).where(eq(saleOrder.id, first.id))
     const again = await create({ customerId: first.customerId, customerName: "" })
     expect(again.onDeliveryWarning).toBeNull()
-    await policy({ maxCents: 40000, failedTrip: "clienta" })
+    await policy({ maxCents: 40000, failedTrip: "customer" })
   })
 })
 
@@ -575,7 +575,7 @@ describe("anotar al recibir fuera de la regla", () => {
 
 describe("el adelanto y el vuelto", () => {
   it("con adelanto del envío espera su pago por link antes de salir; pagado, el resto en la puerta", async () => {
-    await policy({ maxCents: 40000, failedTrip: "clienta", advance: "envio" })
+    await policy({ maxCents: 40000, failedTrip: "customer", advance: "envio" })
     const made = await create({ customerName: "Brenda Soto" })
     expect(made).toMatchObject({ state: "to_pay", advanceCents: 1000 })
     // «Lo que falta» dice lo que adelanta; el resto, en la puerta.
@@ -608,7 +608,7 @@ describe("el adelanto y el vuelto", () => {
     expect(paid.state).toBe("to_ship")
     expect(paid.balance).toMatchObject({ confirmedCents: 1000, dueCents: 12900 })
     // Con la mitad, «Cambiar» la cantidad vuelve a calcular lo que adelanta y su link ya no vale.
-    await policy({ maxCents: 40000, failedTrip: "clienta", advance: "mitad" })
+    await policy({ maxCents: 40000, failedTrip: "customer", advance: "half" })
     const half = await create({ customerName: "Brenda Mitad" })
     expect(half.advanceCents).toBe(7000)
     await call("lucia", "POST", `${base}/orders/${half.id}/link`)
@@ -620,7 +620,7 @@ describe("el adelanto y el vuelto", () => {
       deliverOn: today,
     })
     expect(changed.json.order).toMatchObject({ advanceCents: 13400, linkUrl: null })
-    await policy({ maxCents: 40000, failedTrip: "clienta" })
+    await policy({ maxCents: 40000, failedTrip: "customer" })
   })
 
   it("con cuánto paga: el vuelto en el pedido, la lista y Despachos; se anota y se revisa", async () => {
@@ -647,7 +647,7 @@ describe("el adelanto y el vuelto", () => {
       paysWithCents: 20000,
     })
     expect(noted.json.order.change).toEqual({ paysWithCents: 20000, changeCents: 6100 })
-    expect(noted.json.order.events.at(-1)).toMatchObject({ action: "paga_con" })
+    expect(noted.json.order.events.at(-1)).toMatchObject({ action: "pays_with" })
   })
 
   it("«Recibí S/ 300 · Entregado»: lo cobrado es lo que faltaba y el vuelto queda en la historia", async () => {
@@ -751,7 +751,7 @@ describe("pagar antes", () => {
       orderId: made.id,
       actorUserId: SOFI_ACTOR,
       action: "payment_reminder",
-      autoKey: `antes:${today}`,
+      autoKey: `before_delivery:${today}`,
       detail: { monto: made.totalCents },
       createdAt: new Date(now.getTime() - 20 * 60_000),
     })
@@ -883,7 +883,7 @@ describe("dinero: el cargo del viaje que no se entregó", () => {
     const o = missed.json.order
     expect(o.totalCents).toBe(13900)
     expect(o.charges).toHaveLength(1)
-    expect(o.charges[0]).toMatchObject({ kind: "viaje", amountCents: 1000 })
+    expect(o.charges[0]).toMatchObject({ kind: "trip", amountCents: 1000 })
     expect(o.balance).toMatchObject({ chargesCents: 1000, dueCents: 14900 })
     expect(aviso(o, "not_delivered")[0].detail.texto).toMatch(/El viaje de hoy \(S\/\s10\)/)
     // Lo quiere en la tarde: «Pasar a…» hoy la saca de «vuelve» y se cobra todo en la puerta.
@@ -1016,7 +1016,7 @@ describe("dinero: el cargo del viaje que no se entregó", () => {
   })
 
   it("la primera vez lo asume la tienda; si lo asume siempre, no hay cargo; si se anula, no se cobra", async () => {
-    await policy({ maxCents: 40000, failedTrip: "primera_tienda" })
+    await policy({ maxCents: 40000, failedTrip: "first_store" })
     const made = await create({ customerName: "Ana" })
     await withCourier(made.id, "Kevin")
     await shipped(made.id)
@@ -1038,14 +1038,14 @@ describe("dinero: el cargo del viaje que no se entregó", () => {
     const gone = await detail(made.id)
     expect(gone.charges).toHaveLength(1)
     expect(gone.balance).toMatchObject({ chargesCents: 0, dueCents: 0, overCents: 0 })
-    await policy({ maxCents: 40000, failedTrip: "tienda" })
+    await policy({ maxCents: 40000, failedTrip: "store" })
     const store = await create({ customerName: "Ana" })
     await shipped(store.id)
     const none = await call("lucia", "POST", `${base}/orders/${store.id}/not-delivered`, {
       motive: "no_pago",
     })
     expect(none.json.order.charges).toHaveLength(0)
-    await policy({ maxCents: 40000, failedTrip: "clienta" })
+    await policy({ maxCents: 40000, failedTrip: "customer" })
   })
 })
 

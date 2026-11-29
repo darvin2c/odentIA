@@ -7,7 +7,7 @@
 import type { DeliveryType } from "./store"
 import type { FailedTrip } from "./zones"
 
-export type OnDeliveryAdvance = "nada" | "envio" | "mitad"
+export type OnDeliveryAdvance = "none" | "shipping" | "half"
 
 export interface OnDeliveryPolicy {
   enabled: boolean
@@ -52,9 +52,9 @@ export interface OnDeliveryBody extends OnDeliveryPolicy {
 }
 
 export const ADVANCE_OPTIONS: readonly { value: OnDeliveryAdvance; label: string }[] = [
-  { value: "nada", label: "Nada: todo en la puerta" },
-  { value: "envio", label: "El envío, con su link" },
-  { value: "mitad", label: "La mitad, con su link" },
+  { value: "none", label: "Nada: todo en la puerta" },
+  { value: "shipping", label: "El envío, con su link" },
+  { value: "half", label: "La mitad, con su link" },
 ]
 
 /** Los montos máximos que se eligen, en la unidad de la moneda («Hasta S/ 400»); 0: sin tope. */

@@ -34,8 +34,8 @@ const NOTICES_PER_ROUND = 500
 const HOUR = 3600
 const PARALLEL_SENDS = 8
 
-type NoticeKind = "asignada" | "cambiada" | "quitada" | "unio"
-type Outcome = "enviado" | "duda" | "sin_celular" | "omitido"
+type NoticeKind = "assigned" | "changed" | "removed" | "joined"
+type Outcome = "sent" | "in_doubt" | "no_device" | "skipped"
 
 type NoticeRow = {
   id: string
@@ -62,7 +62,7 @@ type Delivery = PushDelivery & { notices: string[] }
 /** Un aviso por armar, con los avisos anotados que cubre. */
 interface Group {
   userIds: string[]
-  app: "tienda" | "reparto"
+  app: "store" | "courier"
   message: Omit<PushMessage, "icon">
   topic: string
   ttlSeconds: number
@@ -95,10 +95,10 @@ export function netKind(kinds: NoticeKind[]): NoticeKind | null {
   const first = kinds[0]
   const last = kinds.at(-1)
   if (!first || !last) return null
-  if (first === "asignada" && last === "quitada") return null
-  if (first === "quitada" && last === "asignada") return null
+  if (first === "assigned" && last === "removed") return null
+  if (first === "removed" && last === "assigned") return null
   // Le asignaron y después le cambiaron el día: para él es una asignación nueva.
-  if (last === "cambiada" && kinds.includes("asignada")) return "asignada"
+  if (last === "changed" && kinds.includes("assigned")) return "assigned"
   return last
 }
 
@@ -119,8 +119,8 @@ function courierGroups(rows: NoticeRow[], omitted: Set<string>) {
       continue
     }
     // Lo que ya no es suyo o ya salió no se avisa como asignado; lo que hizo él mismo, tampoco.
-    const stale = kind === "quitada" ? last.stillHis === true : last.stillHis === false
-    if (stale || (kind !== "quitada" && last.selfMade)) {
+    const stale = kind === "removed" ? last.stillHis === true : last.stillHis === false
+    if (stale || (kind !== "removed" && last.selfMade)) {
       for (const id of ids) omitted.add(id)
       continue
     }
@@ -129,7 +129,7 @@ function courierGroups(rows: NoticeRow[], omitted: Set<string>) {
   const bucket = Map.groupBy(
     [...net.values()],
     ({ row, kind }) =>
-      `${row.courierId}/${kind === "quitada" ? "quitada" : kind}/${kind === "quitada" ? "" : row.day}`,
+      `${row.courierId}/${kind === "removed" ? "removed" : kind}/${kind === "removed" ? "" : row.day}`,
   )
   for (const items of bucket.values()) {
     const first = items[0]
@@ -141,10 +141,10 @@ function courierGroups(rows: NoticeRow[], omitted: Set<string>) {
     const isToday = (row.day ?? row.today) === row.today
     const one = n === 1 && items[0]?.row.orderNumber
     const number = one ? ` · Pedido ${String(items[0]?.row.orderNumber).padStart(4, "0")}` : ""
-    if (kind === "asignada")
+    if (kind === "assigned")
       groups.push({
         userIds: [row.courierUserId as string],
-        app: "reparto",
+        app: "courier",
         message: {
           title: `${row.storeName} te asignó ${plural(n, "entrega", "entregas")} para ${when}`,
           body: `Mira tu lista${number}`,
@@ -156,10 +156,10 @@ function courierGroups(rows: NoticeRow[], omitted: Set<string>) {
         urgency: isToday ? "high" : "normal",
         noticeIds,
       })
-    else if (kind === "cambiada")
+    else if (kind === "changed")
       groups.push({
         userIds: [row.courierUserId as string],
-        app: "reparto",
+        app: "courier",
         message: {
           title: `${row.storeName} cambió ${n === 1 ? "una entrega tuya" : `${n} entregas tuyas`} para ${when}`,
           body: `Revisa tu lista${number}`,
@@ -174,7 +174,7 @@ function courierGroups(rows: NoticeRow[], omitted: Set<string>) {
     else
       groups.push({
         userIds: [row.courierUserId as string],
-        app: "reparto",
+        app: "courier",
         message: {
           title: `${row.storeName} te quitó ${plural(n, "entrega", "entregas")}`,
           body: `${n === 1 ? "Ya no la llevas tú" : "Ya no las llevas tú"}${number}`,
@@ -209,7 +209,7 @@ export async function collectCourierPushes(
         end as "stillHis",
         coalesce((
           select e.actor_user_id = c.user_id from order_event e
-          where e.store_id = n.store_id and e.order_id = n.order_id and e.action = 'repartidor'
+          where e.store_id = n.store_id and e.order_id = n.order_id and e.action = 'courier'
           order by e.seq desc limit 1
         ), false) as "selfMade"
       from push_notice n
@@ -233,12 +233,12 @@ export async function collectCourierPushes(
 
     const omitted = new Set<string>()
     const groups = courierGroups(
-      rows.filter((row) => row.kind !== "unio"),
+      rows.filter((row) => row.kind !== "joined"),
       omitted,
     )
 
     // «Kevin se unió»: a quien gestiona el equipo de esa tienda y no lo apagó.
-    for (const row of rows.filter((entry) => entry.kind === "unio")) {
+    for (const row of rows.filter((entry) => entry.kind === "joined")) {
       const team = await tx.execute<{
         userId: string
         role: StoreSeat
@@ -253,7 +253,7 @@ export async function collectCourierPushes(
         .map((member) => member.userId)
       groups.push({
         userIds,
-        app: "tienda",
+        app: "store",
         message: {
           title: `${row.courierName} se unió`,
           body: `Ya reparte para ${row.storeName}. Ver Equipo y repartidores`,
@@ -272,7 +272,7 @@ export async function collectCourierPushes(
       ? await tx.execute<{
           id: string
           userId: string
-          app: "tienda" | "reparto"
+          app: "store" | "courier"
           endpoint: string
           p256dh: string
           auth: string
@@ -303,9 +303,9 @@ export async function collectCourierPushes(
           notices: group.noticeIds,
         })
       }
-      for (const id of group.noticeIds) if (delivered === 0) outcomes.set(id, "sin_celular")
+      for (const id of group.noticeIds) if (delivered === 0) outcomes.set(id, "no_device")
     }
-    for (const id of omitted) outcomes.set(id, "omitido")
+    for (const id of omitted) outcomes.set(id, "skipped")
     return { deliveries, outcomes }
   })
 }
@@ -356,11 +356,11 @@ export async function runCourierPushRound(ownerDb: Db, sender: PushSender, now: 
       state !== "pendiente"
         ? state
         : sentFor.has(id)
-          ? "enviado"
+          ? "sent"
           : failedFor.has(id)
-            ? "duda"
+            ? "in_doubt"
             : // El celular ya no existía (404 o 410): no llegó a nadie.
-              "sin_celular"
+              "no_device"
     byOutcome.set(outcome, [...(byOutcome.get(outcome) ?? []), id])
   }
   for (const [outcome, ids] of byOutcome) await mark(ownerDb, ids, outcome)
@@ -378,7 +378,7 @@ async function welcomeDevices(ownerDb: Db, now: Date): Promise<PushDelivery[]> {
       auth: string
     }>(sql`select d.id, d.endpoint, d.p256dh, d.auth
       from push_device d join account_copy a on a.user_id = d.user_id and a.state = 'activa'
-      where d.app = 'reparto' and d.welcomed_at is null
+      where d.app = 'courier' and d.welcomed_at is null
       order by d.created_at for update of d skip locked`)
     if (fresh.length === 0) return []
     await tx

@@ -213,7 +213,7 @@ export interface OrderCharge {
   id: string
   /** El «No se entregó» que lo dejó. */
   eventId: string
-  kind: "viaje"
+  kind: "trip"
   amountCents: number
   createdAt: string
   createdByName: string | null
@@ -574,7 +574,9 @@ export function lastMissOf(order: Pick<OrderDetail, "events" | "charges">) {
     .slice(at + 1)
     .findLast((e) => e.action === "notice" && e.detail.tipo === "not_delivered")
   // El cargo es del viaje: si este «No se entregó» lo repite (el mismo viaje), es el de la primera vez.
-  const trip = order.events.findLast((e) => e.action === "not_delivered" && e.detail.repite !== true)
+  const trip = order.events.findLast(
+    (e) => e.action === "not_delivered" && e.detail.repite !== true,
+  )
   return {
     reason: typeof d.motivo === "string" ? d.motivo : "",
     said: typeof d.dijo === "string" ? d.dijo : null,

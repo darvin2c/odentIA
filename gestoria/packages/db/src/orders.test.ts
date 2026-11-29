@@ -564,7 +564,7 @@ describe("los cambios y devoluciones (tablero 17)", () => {
       .select({ outcome: saleOrderReturn.outcome, by: saleOrderReturn.reviewedBy })
       .from(saleOrderReturn)
       .where(eq(saleOrderReturn.orderId, exchangeId))
-    expect(reviewed).toEqual({ outcome: "vender", by: rosa.userId })
+    expect(reviewed).toEqual({ outcome: "sellable", by: rosa.userId })
     expect(await inMario((tx) => tx.select().from(saleOrderReturn))).toEqual([])
   })
 })

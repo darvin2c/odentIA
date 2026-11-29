@@ -39,7 +39,7 @@ const today = dayIn("America/Lima")
 const tomorrow = addDays(today, 1)
 const keys = { p256dh: `B${"r".repeat(86)}`, auth: "s".repeat(22) }
 /** Cada persona tiene un celular por app: el de la tienda y el de gestorIA Reparto. */
-const endpointOf = (who: Who, from: "tienda" | "reparto") =>
+const endpointOf = (who: Who, from: "store" | "courier") =>
   `https://fcm.googleapis.com/fcm/send/${who}-${from}`
 const couriers = { kevin: "", jhon: "" }
 
@@ -88,7 +88,7 @@ function fakeSender(fail = false) {
 
 /** Pasada la espera con que se juntan los cambios: lo anotado ya se puede avisar. */
 const later = () => new Date(Date.now() + SETTLE_MS + 60_000)
-const titlesFor = (sent: PushDelivery[], who: Who, from: "tienda" | "reparto") =>
+const titlesFor = (sent: PushDelivery[], who: Who, from: "store" | "courier") =>
   sent
     .filter((delivery) => delivery.endpoint === endpointOf(who, from))
     .map((delivery) => delivery.message.title)
@@ -181,7 +181,7 @@ describe("activar los avisos en la app de Reparto", () => {
       expect(
         (
           await call(who, "POST", "/api/courier/push/device", {
-            endpoint: endpointOf(who, "reparto"),
+            endpoint: endpointOf(who, "courier"),
             keys,
           })
         ).status,
@@ -191,28 +191,28 @@ describe("activar los avisos en la app de Reparto", () => {
       expect(
         (
           await call(who, "POST", "/api/push/device", {
-            endpoint: endpointOf(who, "tienda"),
+            endpoint: endpointOf(who, "store"),
             keys,
           })
         ).status,
       ).toBe(200)
     const apps = await db.ownerDb.execute(sql`select endpoint, app from push_device order by 1`)
     expect(Object.fromEntries(apps.map((row) => [row.endpoint, row.app]))).toMatchObject({
-      [endpointOf("kevin", "reparto")]: "reparto",
-      [endpointOf("kevin", "tienda")]: "tienda",
+      [endpointOf("kevin", "courier")]: "courier",
+      [endpointOf("kevin", "store")]: "store",
     })
     // Jhon no apaga el celular de Kevin con su dirección.
     expect(
       (
         await call("jhon", "DELETE", "/api/courier/push/device", {
-          endpoint: endpointOf("kevin", "reparto"),
+          endpoint: endpointOf("kevin", "courier"),
         })
       ).json,
     ).toEqual({ active: false })
     expect(
       (
         await call("kevin", "POST", "/api/courier/push/device/status", {
-          endpoint: endpointOf("kevin", "reparto"),
+          endpoint: endpointOf("kevin", "courier"),
         })
       ).json,
     ).toEqual({ active: true })
@@ -238,7 +238,7 @@ describe("activar los avisos en la app de Reparto", () => {
     const device = await bare.request(`${SERVER}/api/courier/push/device`, {
       method: "POST",
       headers,
-      body: JSON.stringify({ endpoint: endpointOf("kevin", "reparto"), keys }),
+      body: JSON.stringify({ endpoint: endpointOf("kevin", "courier"), keys }),
     })
     expect(device.status).toBe(503)
   })
@@ -254,12 +254,12 @@ describe("a la tienda: «Kevin se unió»", () => {
     const { sender, sent } = fakeSender()
     await runCourierPushRound(db.ownerDb, sender, later())
     // Rosa (Dueña) lo recibe en su celular de la tienda; Lucía (Ventas) no gestiona el equipo.
-    expect(titlesFor(sent, "rosa", "tienda")).toEqual(["Kevin R. se unió"])
-    expect(titlesFor(sent, "lucia", "tienda")).toEqual([])
-    expect(titlesFor(sent, "kevin", "tienda")).toEqual([])
+    expect(titlesFor(sent, "rosa", "store")).toEqual(["Kevin R. se unió"])
+    expect(titlesFor(sent, "lucia", "store")).toEqual([])
+    expect(titlesFor(sent, "kevin", "store")).toEqual([])
     const again = fakeSender()
     await runCourierPushRound(db.ownerDb, again.sender, later())
-    expect(titlesFor(again.sent, "rosa", "tienda")).toEqual([])
+    expect(titlesFor(again.sent, "rosa", "store")).toEqual([])
   })
 
   it("quien lo apagó en «Avisos al celular» no lo recibe", async () => {
@@ -274,7 +274,7 @@ describe("a la tienda: «Kevin se unió»", () => {
       .where(eq(storeCourier.id, other!.id))
     const { sender, sent } = fakeSender()
     await runCourierPushRound(db.ownerDb, sender, later())
-    expect(titlesFor(sent, "rosa", "tienda")).toEqual([])
+    expect(titlesFor(sent, "rosa", "store")).toEqual([])
   })
 })
 
@@ -291,16 +291,16 @@ describe("al repartidor: lo que le asignan, le cambian o le quitan", () => {
     const { sender, sent } = fakeSender()
     // Recién anotado todavía se espera: lo que la tienda asigna de a uno sale junto.
     await runCourierPushRound(db.ownerDb, sender, new Date(Date.now() - 60_000))
-    expect(titlesFor(sent, "kevin", "reparto")).toEqual([])
+    expect(titlesFor(sent, "kevin", "courier")).toEqual([])
     await runCourierPushRound(db.ownerDb, sender, later())
-    expect(titlesFor(sent, "kevin", "reparto")).toEqual([
+    expect(titlesFor(sent, "kevin", "courier")).toEqual([
       "Calzados Rosa te asignó 3 entregas para mañana",
     ])
     // A Jhon, a la app de la tienda de Kevin y al equipo no les llega.
-    expect(titlesFor(sent, "jhon", "reparto")).toEqual([])
-    expect(titlesFor(sent, "kevin", "tienda")).toEqual([])
-    expect(titlesFor(sent, "rosa", "tienda")).toEqual([])
-    const message = sent.find((d) => d.endpoint === endpointOf("kevin", "reparto"))?.message
+    expect(titlesFor(sent, "jhon", "courier")).toEqual([])
+    expect(titlesFor(sent, "kevin", "store")).toEqual([])
+    expect(titlesFor(sent, "rosa", "store")).toEqual([])
+    const message = sent.find((d) => d.endpoint === endpointOf("kevin", "courier"))?.message
     expect(message?.href).toBe("/")
     // No lleva la dirección ni el nombre de la clienta.
     expect(JSON.stringify(message)).not.toContain("Carla")
@@ -322,11 +322,11 @@ describe("al repartidor: lo que le asignan, le cambian o le quitan", () => {
     await give(second!, couriers.kevin, { deliverOn: addDays(today, 2) })
     const { sender, sent } = fakeSender()
     await runCourierPushRound(db.ownerDb, sender, later())
-    expect(titlesFor(sent, "kevin", "reparto")).toEqual([
+    expect(titlesFor(sent, "kevin", "courier")).toEqual([
       `Calzados Rosa cambió una entrega tuya para ${whenText(addDays(today, 2), today)}`,
       "Calzados Rosa te quitó 1 entrega",
     ])
-    expect(titlesFor(sent, "jhon", "reparto")).toEqual([
+    expect(titlesFor(sent, "jhon", "courier")).toEqual([
       "Calzados Rosa te asignó 1 entrega para mañana",
     ])
   })
@@ -346,7 +346,7 @@ describe("al repartidor: lo que le asignan, le cambian o le quitan", () => {
     const failing = fakeSender(true)
     const run = await runCourierPushRound(db.ownerDb, failing.sender, later())
     expect(run.uncertain).toBeGreaterThan(0)
-    expect((await outcomes()).some((row) => row.outcome === "duda")).toBe(true)
+    expect((await outcomes()).some((row) => row.outcome === "in_doubt")).toBe(true)
     // La asignación sigue.
     const [row] = await db.ownerDb
       .select({ courierId: saleOrder.courierId })
@@ -360,14 +360,14 @@ describe("al repartidor: lo que le asignan, le cambian o le quitan", () => {
 
   it("quien apagó sus avisos no recibe nada y queda anotado", async () => {
     await call("jhon", "DELETE", "/api/courier/push/device", {
-      endpoint: endpointOf("jhon", "reparto"),
+      endpoint: endpointOf("jhon", "courier"),
     })
     const id = await newOrder(couriers.jhon, today)
     expect(id).toBeTruthy()
     const { sender, sent } = fakeSender()
     await runCourierPushRound(db.ownerDb, sender, later())
     expect(sent.filter((d) => d.message.title !== "Listo")).toEqual([])
-    expect((await outcomes()).some((row) => row.outcome === "sin_celular")).toBe(true)
+    expect((await outcomes()).some((row) => row.outcome === "no_device")).toBe(true)
   })
 
   it("la aplicación no lee ni escribe lo anotado: ningún repartidor ve lo de otro", async () => {
@@ -378,11 +378,11 @@ describe("al repartidor: lo que le asignan, le cambian o le quitan", () => {
 
 describe("lo que se avisa de verdad", () => {
   it("lo asignado y quitado antes de avisar, o al revés, no cambia nada", () => {
-    expect(netKind(["asignada", "quitada"])).toBeNull()
-    expect(netKind(["quitada", "asignada"])).toBeNull()
-    expect(netKind(["asignada", "cambiada"])).toBe("asignada")
-    expect(netKind(["cambiada", "cambiada"])).toBe("cambiada")
-    expect(netKind(["quitada"])).toBe("quitada")
+    expect(netKind(["assigned", "removed"])).toBeNull()
+    expect(netKind(["removed", "assigned"])).toBeNull()
+    expect(netKind(["assigned", "changed"])).toBe("assigned")
+    expect(netKind(["changed", "changed"])).toBe("changed")
+    expect(netKind(["removed"])).toBe("removed")
   })
 
   it("dice hoy, mañana o el día", () => {

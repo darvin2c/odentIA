@@ -938,18 +938,18 @@ describe("la tienda de ejemplo", () => {
       .innerJoin(saleOrder, eq(saleOrder.id, returnCase.orderId))
     expect(cases.map((c) => [c.name, c.state, c.insists]).sort()).toEqual(
       [
-        ["Andrea Castillo", "solicitado", false],
-        ["Carolina Díaz", "cerrado", false],
-        ["Daniela Ríos", "revisado", false],
-        ["Fernanda Campos", "cerrado", false],
-        ["Gabriela Ruiz", "recibido", false],
-        ["Jimena Prado", "solicitado", true],
-        ["Kiara Soto", "aprobado", false],
-        ["Melissa Vargas", "cerrado", false],
-        ["Milagros Rojas", "cerrado", false],
-        ["Patricia Gómez", "solicitado", false],
-        ["Renata Flores", "revisado", false],
-        ["Sandra Paz", "solicitado", false],
+        ["Andrea Castillo", "requested", false],
+        ["Carolina Díaz", "closed", false],
+        ["Daniela Ríos", "reviewed", false],
+        ["Fernanda Campos", "closed", false],
+        ["Gabriela Ruiz", "received", false],
+        ["Jimena Prado", "requested", true],
+        ["Kiara Soto", "approved", false],
+        ["Melissa Vargas", "closed", false],
+        ["Milagros Rojas", "closed", false],
+        ["Patricia Gómez", "requested", false],
+        ["Renata Flores", "reviewed", false],
+        ["Sandra Paz", "requested", false],
       ].sort(),
     )
 

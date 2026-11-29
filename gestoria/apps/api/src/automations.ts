@@ -187,7 +187,7 @@ export async function prepareDueIn(
   if (now < prepareAt(timeZone, today)) return done
   // Un feriado la tienda no reparte: lo que quedó ese día lo pasa una persona («Te toca»).
   if ((await holidaysIn(ownerDb, storeId, today, today)).has(today)) return done
-  // Sin día sale apenas esté: se prepara una vez (su clave es `preparando:sin-dia`).
+  // Sin día sale apenas esté: se prepara una vez (su clave es `preparing:no-day`).
   const due = (await ownerDb.execute<{ id: string }>(sql`
     select o.id from sale_order o
     where o.store_id = ${storeId} and o.test = false and o.state = 'to_ship'
@@ -212,7 +212,7 @@ export async function prepareDueIn(
         id,
         GESTORIA_ACTOR,
         "preparing",
-        `preparando:${order.deliverOn ?? "sin-dia"}`,
+        `preparing:${order.deliverOn ?? "no-day"}`,
         {
           ...(order.deliverOn ? { dia: dayText(order.deliverOn) } : {}),
           ...(needs && !courier ? { sinRepartidor: true } : {}),
@@ -301,7 +301,7 @@ export async function remindLinksIn(
       and coalesce((select max(e.created_at) from order_event e
         where e.order_id = o.id and e.action = 'link'), o.created_at) <= ${fresh.toISOString()}::timestamptz
       and not exists (select 1 from order_event e where e.order_id = o.id
-        and e.auto_key = 'recordatorio:' || o.link_ref)
+        and e.auto_key = 'reminder:' || o.link_ref)
     order by o.number`)) as { id: string }[]
   return eachOrder(
     ownerDb,
@@ -318,7 +318,7 @@ export async function remindLinksIn(
         linkCents: order.linkCents,
         name: firstName(order.customerName),
         until: momentWords(timeZone, order.linkExpiresAt, now),
-        autoKey: `recordatorio:${order.linkRef}`,
+        autoKey: `reminder:${order.linkRef}`,
       })
       return sent !== null
     },
@@ -340,7 +340,7 @@ export interface RestAsk {
 /** Si quedó a medias (la API se cortó con el proveedor), se termina pasado este tiempo. */
 const UNFINISHED_MS = 10 * 60_000
 
-/** El aviso de Sofi con lo que falta: una vez por confirmación (`aviso_resto:<confirmación>`). */
+/** El aviso de Sofi con lo que falta: una vez por confirmación (`rest_notice:<confirmación>`). */
 async function askRest(
   tx: Db,
   order: OrderRow,
@@ -353,7 +353,7 @@ async function askRest(
     paidCents: amounts.paidCents,
     dueCents: amounts.dueCents,
     ...(url ? { url } : { method: amounts.method }),
-    autoKey: `aviso_resto:${confirmationId}`,
+    autoKey: `rest_notice:${confirmationId}`,
   })
 }
 
@@ -363,8 +363,8 @@ async function askRest(
  * pedido no se paga al recibir y todavía debe. Con la pasarela cobrando de verdad, Sofi le deja a la clienta su link por
  * el resto; si no, se lo pide por el mismo medio. Queda en el saldo y en el seguimiento.
  *
- * Una vez por confirmación: la clave `cobro_resto:<confirmación>` se anota antes de llamar al
- * proveedor, en su propia transacción, y el aviso lleva la suya (`aviso_resto:<confirmación>`).
+ * Una vez por confirmación: la clave `balance_request:<confirmación>` se anota antes de llamar al
+ * proveedor, en su propia transacción, y el aviso lleva la suya (`rest_notice:<confirmación>`).
  * Crear el link va fuera de la transacción; si el proveedor falla o no se sabe si lo creó, no se
  * reintenta a ciegas: Sofi le pide el resto por el mismo medio. Si la API se corta entre medio, la
  * vuelta lo termina así (`finishUnfinishedRests`).
@@ -397,7 +397,7 @@ export async function collectRestIn(
       orderId,
       SOFI_ACTOR,
       "balance_request",
-      `cobro_resto:${ask.confirmationId}`,
+      `balance_request:${ask.confirmationId}`,
       { monto: balance.dueCents, medio: payment.methodName },
     )
     if (!claimed) return null
@@ -519,7 +519,7 @@ export async function collectPendingRests(
       order by e.order_id, e.created_at desc, e.seq desc
     ) last
     where not exists (select 1 from order_event c where c.order_id = last.order_id
-      and c.auto_key = 'cobro_resto:' || last.confirmation_id)
+      and c.auto_key = 'balance_request:' || last.confirmation_id)
     order by last.created_at`)) as {
     store_id: string
     order_id: string
@@ -560,13 +560,13 @@ export async function finishUnfinishedRests(ownerDb: Db, now: Date): Promise<num
     order_id: string
     confirmation_id: string
   }>(sql`
-    select c.store_id, c.order_id, substr(c.auto_key, length('cobro_resto:') + 1) as confirmation_id
+    select c.store_id, c.order_id, substr(c.auto_key, length('balance_request:') + 1) as confirmation_id
     from sale_order o join order_event c on c.order_id = o.id
     where o.state in ('to_ship', 'on_the_way')
-      and c.action = 'cobro_resto' and c.auto_key like 'cobro_resto:%'
+      and c.action = 'balance_request' and c.auto_key like 'balance_request:%'
       and c.created_at <= ${before.toISOString()}::timestamptz
       and not exists (select 1 from order_event a where a.order_id = c.order_id
-        and a.auto_key = 'aviso_resto:' || substr(c.auto_key, length('cobro_resto:') + 1))`)) as {
+        and a.auto_key = 'rest_notice:' || substr(c.auto_key, length('balance_request:') + 1))`)) as {
     store_id: string
     order_id: string
     confirmation_id: string
@@ -584,7 +584,7 @@ export async function finishUnfinishedRests(ownerDb: Db, now: Date): Promise<num
           return false
         const [claim] = (await tx.execute<{ medio: string | null }>(sql`
         select detail->>'medio' as medio from order_event
-        where order_id = ${id} and auto_key = ${`cobro_resto:${row.confirmation_id}`}`)) as {
+        where order_id = ${id} and auto_key = ${`balance_request:${row.confirmation_id}`}`)) as {
           medio: string | null
         }[]
         const { currency } = await storeRow(tx, row.store_id)
@@ -613,7 +613,7 @@ export async function finishUnfinishedRests(ownerDb: Db, now: Date): Promise<num
  * tienda, Sofi le recuerda a la clienta que paga al recibir (o a la que debe algo que se cobra en la
  * puerta, como el viaje de otro día) cuánto es, con su vuelto si dijo con cuánto paga, y le ofrece
  * su link para pagar ya y no esperar el vuelto. Una vez por día de entrega: la clave
- * `antes:<día>` se anota antes de llamar al proveedor, y el aviso lleva la suya (`aviso_antes:<día>`).
+ * `antes:<día>` se anota antes de llamar al proveedor, y el aviso lleva la suya (`before_notice:<día>`).
  * Si la API se corta entre medio, pasados 10 minutos el aviso sale sin link (no se sabe si se creó).
  * Si paga con ese link, ya no debe nada y quien entrega no cobra en la puerta (el link es por lo que
  * falta, como el de `collectRestIn`).
@@ -631,7 +631,7 @@ export async function remindPayBeforeIn(
 ): Promise<number> {
   const today = dayIn(timeZone, now)
   if (now < prepareAt(timeZone, today)) return 0
-  const key = `aviso_antes:${today}`
+  const key = `before_notice:${today}`
   const due = (await ownerDb.execute<{ id: string }>(sql`
     select o.id from sale_order o join order_balance b on b.order_id = o.id
     where o.store_id = ${storeId} and o.test = false and o.state = 'to_ship'
@@ -671,7 +671,7 @@ async function remindPayBefore(
       orderId,
       SOFI_ACTOR,
       "payment_reminder",
-      `antes:${today}`,
+      `before_delivery:${today}`,
       {
         monto: balance.dueCents,
       },
@@ -682,7 +682,9 @@ async function remindPayBefore(
       const [claim] = await tx
         .select({ at: orderEvent.createdAt })
         .from(orderEvent)
-        .where(and(eq(orderEvent.orderId, orderId), eq(orderEvent.autoKey, `antes:${today}`)))
+        .where(
+          and(eq(orderEvent.orderId, orderId), eq(orderEvent.autoKey, `before_delivery:${today}`)),
+        )
       if (!claim || claim.at.getTime() > now.getTime() - UNFINISHED_MS) return null
       await askPayBefore(tx, order, currency, today, balance.dueCents, null)
       return { kind: "listo" as const }
@@ -788,7 +790,7 @@ function askPayBefore(
   const text = `Hola ${firstName(order.customerName)}, hoy llega tu pedido ${pad(order.number)}${slot}. Son ${money(dueCents)} al recibir${back}.${url ? ` Si prefieres, paga ya con tu link y así no esperas el vuelto: ${url}` : ""}`
   return notifyCustomer(tx, order, SOFI_ACTOR, currency, "before_delivery", {
     text,
-    autoKey: `aviso_antes:${today}`,
+    autoKey: `before_notice:${today}`,
   })
 }
 

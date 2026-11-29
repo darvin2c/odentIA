@@ -448,7 +448,7 @@ async function withReturnedIn<T extends { id: string }, U>(
     ? await tx.execute<{ handover: string; id: string; number: number; customer_name: string }>(sql`
       select e.detail->>'recibio' as handover, o.id, o.number, o.customer_name
       from order_event e join sale_order o on o.id = e.order_id
-      where e.store_id = ${storeId} and e.action = 'en_tienda'
+      where e.store_id = ${storeId} and e.action = 'back_at_store'
         and e.detail->>'recibio' in (${sql.join(
           rows.map((row) => sql`${row.id}`),
           sql`, `,

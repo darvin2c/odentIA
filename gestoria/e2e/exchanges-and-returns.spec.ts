@@ -240,7 +240,7 @@ test("Andrea pide un cambio en el cajón, se aprueba, llega a la tienda y se rev
   await page.keyboard.press("Escape")
   await expect(drawer).toHaveCount(0)
   const approved = await caseOf(order.id)
-  expect(approved.state).toBe("aprobado")
+  expect(approved.state).toBe("approved")
   if (approved.exchange?.id) made.push(approved.exchange.id)
 
   // Lo trae a la tienda: quien lo recibe toca «Ya llegó». Todavía no entra al stock.
@@ -255,7 +255,7 @@ test("Andrea pide un cambio en el cajón, se aprueba, llega a la tienda y se rev
   await drawer.getByRole("button", { name: "Ya llegó" }).click()
   await expect(drawer).toHaveCount(0)
   await expect(page.getByText("Anotado: ya está en la tienda. Falta revisarlo.")).toBeVisible()
-  expect((await caseOf(order.id)).state).toBe("recibido")
+  expect((await caseOf(order.id)).state).toBe("received")
 
   // Revisar: «Dañado» pide su motivo y no vuelve al stock (entra y sale en el kardex).
   const before = (await call("GET", `/variants/${setup.t38}/kardex`)).stock as number
@@ -276,10 +276,10 @@ test("Andrea pide un cambio en el cajón, se aprueba, llega a la tienda y se rev
   await expect(page.getByText("Revisión guardada.")).toBeVisible()
   const kardex = await call("GET", `/variants/${setup.t38}/kardex`)
   expect(kardex.stock).toBe(before)
-  expect(kardex.movements as Json[]).toContainEqual(expect.objectContaining({ kind: "danado" }))
+  expect(kardex.movements as Json[]).toContainEqual(expect.objectContaining({ kind: "damaged" }))
   expect(JSON.stringify(kardex.movements)).toContain("Suela despegada en el talón")
   const reviewed = await caseOf(order.id)
-  expect(reviewed.returns[0]).toMatchObject({ outcome: "danado" })
+  expect(reviewed.returns[0]).toMatchObject({ outcome: "damaged" })
 
   // En el teléfono, el caso en la página: sus pasos y la revisión, sin desborde.
   await page.setViewportSize(PHONE)
@@ -300,11 +300,11 @@ test("Daniela devuelve la suya y prefiere su dinero: «Ya lo devolví» la cierr
   const asked = (
     await call("POST", `/orders/${order.id}/returns`, {
       kind: "return",
-      motive: "no_quiere",
+      motive: "unwanted",
       said: "ya no la quiero, ¿me devuelven mi plata?",
       returns: [{ variantId: setup.t38, quantity: 1 }],
       takes: [],
-      way: "tienda",
+      way: "store",
       wants: "medio",
     })
   ).case as Json
@@ -314,7 +314,7 @@ test("Daniela devuelve la suya y prefiere su dinero: «Ya lo devolví» la cierr
   await call("POST", `/returns/${asked.id}/received`, { notify: false })
   const reviewed = (
     await call("POST", `/returns/${asked.id}/review`, {
-      lines: [{ variantId: setup.t38, outcome: "vender" }],
+      lines: [{ variantId: setup.t38, outcome: "sellable" }],
       notify: false,
     })
   ).case as Json
@@ -344,10 +344,10 @@ test("Daniela devuelve la suya y prefiere su dinero: «Ya lo devolví» la cierr
   await page.keyboard.press("Escape")
   await expect(drawer).toHaveCount(0)
   const done = (await call("GET", `/returns/${asked.id}`)).case as Json
-  expect(done.state).toBe("cerrado")
+  expect(done.state).toBe("closed")
   const refund = (await call("GET", `/orders/${done.exchange.id}`)).order as Json
   expect(refund.refunds).toContainEqual(
-    expect.objectContaining({ amountCents: 12900, status: "hecha" }),
+    expect.objectContaining({ amountCents: 12900, status: "done" }),
   )
 
   await page.setViewportSize(DESKTOP)

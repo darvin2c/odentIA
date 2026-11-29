@@ -631,7 +631,7 @@ export async function recordRefund(
     // así queda su aviso y el caso se cierra.
     const [ofCase] = await tx.execute<{ id: string }>(sql`
       select c.id from return_case c
-      where c.exchange_order_id = ${orderId} and c.state not in ('cerrado', 'rechazado')`)
+      where c.exchange_order_id = ${orderId} and c.state not in ('closed', 'rejected')`)
     if (ofCase)
       throw new StoreError(
         409,

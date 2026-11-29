@@ -34,13 +34,13 @@ describe("devolver un pago con Mercado Pago", () => {
 
   it("en proceso queda en duda: todavía puede no salir", async () => {
     const { adapter } = provider(() => json(201, { id: 77002, status: "in_process" }))
-    expect((await adapter.refund!("token", "pay-1", ask)).kind).toBe("en_duda")
+    expect((await adapter.refund!("token", "pay-1", ask)).kind).toBe("in_doubt")
   })
 
   it("rechazada si el proveedor dice que no", async () => {
     expect(
       (await provider(() => json(400, { message: "bad" })).adapter.refund!("t", "p", ask)).kind,
-    ).toBe("rechazada")
+    ).toBe("rejected")
     expect(
       (
         await provider(() => json(201, { id: 1, status: "rejected" })).adapter.refund!(
@@ -49,16 +49,16 @@ describe("devolver un pago con Mercado Pago", () => {
           ask,
         )
       ).kind,
-    ).toBe("rechazada")
+    ).toBe("rejected")
   })
 
   it("en duda si se cortó, tardó o respondió con un error suyo: no se sabe si la hizo", async () => {
     const cut = provider(() => {
       throw new TypeError("fetch failed")
     })
-    expect((await cut.adapter.refund!("t", "p", ask)).kind).toBe("en_duda")
+    expect((await cut.adapter.refund!("t", "p", ask)).kind).toBe("in_doubt")
     expect((await provider(() => json(502, {})).adapter.refund!("t", "p", ask)).kind).toBe(
-      "en_duda",
+      "in_doubt",
     )
     // Una sola llamada: el adaptador no reintenta.
     expect(cut.calls).toHaveLength(1)

@@ -54,7 +54,7 @@ export interface SofiOverview {
 }
 
 /** De la talla: lo que «Lo que aprende gestorIA» cuenta para la horma de un producto. */
-export type FitMotive = "chica" | "grande"
+export type FitMotive = "too_small" | "too_big"
 
 /** «Lo que sabe» y «Lo que aprendió». */
 export interface KnowledgeView {
@@ -227,7 +227,7 @@ export interface StoreReport {
       returned: number
       percent: number | null
       motives: { motive: string; name: string; units: number }[]
-      fit: { state: "propuesta" | "aprobada"; words: string } | null
+      fit: { state: "propuesta" | "approved"; words: string } | null
     }[]
   }
   agent: {
