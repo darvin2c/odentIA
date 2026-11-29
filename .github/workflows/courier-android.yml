@@ -83,7 +83,26 @@ jobs:
         working-directory: gestoria/apps/reparto-android/android
         env:
           NODE_ENV: production
-        run: bash gradlew :app:assembleRelease -PreactNativeArchitectures=x86_64 --no-daemon --max-workers=2
+        timeout-minutes: 25
+        # Con expo-updates, Gradle a veces termina el APK y no cierra. Si el APK ya está y Gradle sigue
+        # dos minutos después, se muestra qué procesos lo retienen y se sigue: el APK se comprueba
+        # entero en el paso siguiente.
+        run: |
+          apk=app/build/outputs/apk/release/app-release.apk
+          bash gradlew :app:assembleRelease -PreactNativeArchitectures=x86_64 --no-daemon --max-workers=2 &
+          gradle=$!
+          while kill -0 "$gradle" 2>/dev/null; do
+            if [[ -f "$apk" && -z "${seen:-}" ]]; then seen=$(date +%s); fi
+            if [[ -n "${seen:-}" ]] && (( $(date +%s) - seen > 120 )); then
+              echo "::warning::Gradle no cerró tras armar el APK; procesos que quedaron:"
+              ps -eo pid,ppid,etime,args --forest | grep -v "ps -eo" | cut -c1-220
+              pkill -P "$gradle" || true
+              kill "$gradle" || true
+              exit 0
+            fi
+            sleep 5
+          done
+          wait "$gradle"
       - name: Comprobar firma, versión y contenido del APK
         id: verify
         run: |
