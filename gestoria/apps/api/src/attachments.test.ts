@@ -191,8 +191,14 @@ describe("la vitrina pública firma solo del bucket de la tienda", () => {
       links.push(...linksIn(await response.json()))
     }
     expect(links.length).toBeGreaterThan(0)
+    // Las fotos de los productos y, desde la web de la tienda, su logo y su portada.
     for (const link of links)
-      expect(link.startsWith(`memoria://gestoria/stores/${DEMO_STORE_ID}/products/`)).toBe(true)
+      expect(
+        [`products/`, `brand/`].some((part) =>
+          link.startsWith(`memoria://gestoria/stores/${DEMO_STORE_ID}/${part}`),
+        ),
+      ).toBe(true)
+    expect(links.some((l) => l.includes(`/stores/${DEMO_STORE_ID}/products/`))).toBe(true)
     // Ni la original ni nada de una clienta.
     expect(links.some((l) => l.includes("/original?"))).toBe(false)
     expect(attachmentSigns).toEqual([])

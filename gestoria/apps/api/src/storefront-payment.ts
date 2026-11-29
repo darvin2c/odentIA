@@ -25,6 +25,11 @@ async function orderLinkParts(tx: Db, storeId: string, orderId: string) {
   return link
 }
 
+/** Si la tienda tiene web (su link vigente de Tu marca). */
+export async function hasStoreLinkIn(tx: Db, storeId: string) {
+  return Boolean(await orderLinkParts(tx, storeId, "00000000-0000-0000-0000-000000000000"))
+}
+
 const orderUrl = (name: string, token: string) => `https://${name}.gestoria24.com/order/${token}`
 const contextOf = (storeId: string, orderId: string) => `storefront:${storeId}:${orderId}`
 

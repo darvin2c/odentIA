@@ -150,7 +150,7 @@ import { cancelSale, heldBy, recordReturn, recordSale } from "./stock.js"
 import { availableOf, HOLD_MS, heldIn, holdHoursIn, holdUntil } from "./stock-holds.js"
 import { creditForOrderIn } from "./store-credit.js"
 import { orderTaxOf } from "./store-rules.js"
-import { existingOrderUrl, storefrontOrderUrl } from "./storefront-payment.js"
+import { existingOrderUrl, hasStoreLinkIn, storefrontOrderUrl } from "./storefront-payment.js"
 import { inStore, StoreError } from "./stores.js"
 import { sameText } from "./text.js"
 import { dayIn, storeClockIn } from "./time.js"
@@ -4561,14 +4561,14 @@ export const teamRun =
  */
 export async function createPaymentLinkWith(
   run: StoreRun,
-  _actorUserId: string,
+  actorUserId: string,
   storeId: string,
   orderId: string,
   deps: LinkDeps,
   rotate = false,
 ) {
   uuidOr404(orderId)
-  return run(async (tx) => {
+  const prepared = await run(async (tx) => {
     const order = await lockOrder(tx, storeId, orderId)
     if (order.state !== "to_pay") throw stateError(order)
     if (order.test)
@@ -4610,8 +4610,77 @@ export async function createPaymentLinkWith(
         "LINK_TEST_MODE",
         "Mercado Pago está en modo prueba: este pedido se cobra con captura o al recibir hasta que pases a «Cobrar de verdad» en Integraciones › Mercado Pago.",
       )
-    const url = await storefrontOrderUrl(tx, storeId, orderId, deps.secretsKey, rotate)
-    return { url }
+    const { name, currency } = await storeRow(tx, storeId)
+    const amountCents = advanceDue(order)
+    // Con la web de la tienda, el link es la página del pedido: la preferencia de Mercado Pago se
+    // crea recién al tocar «Pagar ahora» (`storefront-payment.ts`). Pedirlo otra vez devuelve el
+    // mismo, sin volver a avisar; uno nuevo (o cambiado) se anota y se le avisa a la clienta.
+    if (await hasStoreLinkIn(tx, storeId)) {
+      const before = rotate ? null : await existingOrderUrl(tx, storeId, orderId, deps.secretsKey)
+      if (before) return { url: before }
+      const url = await storefrontOrderUrl(tx, storeId, orderId, deps.secretsKey, rotate)
+      await logEvent(tx, storeId, orderId, actorUserId, "link", {
+        provider: link.row.provider,
+        ...(rotate ? { rotated: true } : {}),
+      })
+      await notifyCustomer(tx, order, actorUserId, currency, "link", { url, linkCents: amountCents })
+      return { url }
+    }
+    // Sin web (la tienda no eligió su link en Tu marca): el link de Mercado Pago, como siempre.
+    if (order.linkUrl && (!order.linkExpiresAt || order.linkExpiresAt.getTime() > now))
+      return { url: order.linkUrl }
+    const sealed = await linkTokenIn(tx, storeId)
+    return {
+      order,
+      connection: link.row,
+      name,
+      currency,
+      amountCents,
+      sealed,
+      token: openSecret(deps.secretsKey, storeId, sealed),
+    }
+  })
+  if ("url" in prepared) return { url: prepared.url }
+  const { order, connection, name, currency, amountCents, sealed, token } = prepared
+  // El link vence con lo separado (y con el precio negociado, que vence a la misma hora o antes).
+  const expiresAt = order.heldUntil ?? order.priceExpiresAt
+  // Al recibir con adelanto (tablero 12): el link es por lo que se adelanta; el resto, en la puerta.
+  const link = await withLinkToken(deps, storeId, sealed, () =>
+    deps.adapters[connection.provider].create(token, {
+      id: order.id,
+      number: order.code,
+      storeName: name,
+      totalCents: amountCents,
+      currency,
+      expiresAt,
+      notificationURL: linkNotificationURL(deps, storeId),
+      ...(amountCents !== order.totalCents
+        ? { title: `Pedido ${order.code} · ${name} · lo que adelantas` }
+        : {}),
+    }),
+  )
+  return run(async (tx) => {
+    const current = await lockOrder(tx, storeId, orderId)
+    if (current.state !== "to_pay") throw stateError(current)
+    // Otro lo creó entre medio (el mismo, porque el proveedor no repite, u otro): vale el que ya está.
+    if (current.linkUrl && (!current.linkExpiresAt || current.linkExpiresAt.getTime() > Date.now()))
+      return { url: current.linkUrl }
+    await tx
+      .update(saleOrder)
+      .set({
+        linkUrl: link.url,
+        linkRef: link.ref,
+        linkExpiresAt: expiresAt,
+        linkCents: amountCents,
+        updatedAt: new Date(),
+      })
+      .where(eq(saleOrder.id, orderId))
+    await logEvent(tx, storeId, orderId, actorUserId, "link", { provider: connection.provider })
+    await notifyCustomer(tx, current, actorUserId, currency, "link", {
+      url: link.url,
+      linkCents: amountCents,
+    })
+    return { url: link.url }
   })
 }
 
