@@ -1,5 +1,5 @@
 import { storeToday } from "./orders"
-import { fractionDigits, money } from "./store"
+import { money } from "./store"
 
 /**
  * El perfil de la clienta (ADR 0240): lo que Argos sabe de ella, cada dato con su fuente, y
@@ -321,8 +321,7 @@ export function threadOf<M extends { id: string; author: string; createdAt: stri
 /**
  * Lo que Argos le encargó a Sofi para ella y cómo terminó (ADR 0240, «Argos hace el marketing
  * solo»), como lo dice `customerDetail.campaigns` (`CustomerCampaigns` de
- * `apps/api/src/argos-view.ts`). Quien atiende lo ve sin costos ni presupuesto; lo que costaría
- * escribirle hoy llega solo para quien ve Reportes. Hoy no hay canal: nada se dice «enviado».
+ * `apps/api/src/argos-view.ts`). Quien atiende ve los encargos y el tope semanal.
  */
 export type CampaignAction =
   | "cart"
@@ -369,8 +368,6 @@ export interface CustomerCampaigns {
   items: CampaignItem[]
   /** «Esta semana: N de tope». */
   week: { written: number; cap: number }
-  /** Lo que cobraría Meta por escribirle hoy: solo para quien ve Reportes; null si no. */
-  costToday: { costMicros: number | null; withinDay: boolean } | null
   /** Por qué esta semana no le toca ninguna, si el servidor lo dice. */
   none?: string | null
 }
@@ -449,22 +446,6 @@ export function resultBadge(
 /** «1 de 1 mensaje (el tope de la tienda)». */
 export function weekText(week: CustomerCampaigns["week"]): string {
   return `${week.written} de ${week.cap} ${week.cap === 1 ? "mensaje" : "mensajes"} (el tope de la tienda)`
-}
-
-/**
- * «Si le escribe hoy, Meta cobra»: nada dentro de las 24 horas de su último mensaje; si no, la
- * tarifa de marketing con plantilla. Sin permiso o sin WhatsApp, no se le escribe.
- */
-export function costTodayText(
-  cost: NonNullable<CustomerCampaigns["costToday"]>,
-  currency: string,
-  canWrite: boolean,
-): string {
-  if (!canWrite) return "No se le escribe"
-  if (cost.withinDay) return "Nada: escribió hace menos de 24 horas"
-  if (cost.costMicros === null) return "No se sabe: falta la tarifa de Meta de su país"
-  const cents = Math.round(cost.costMicros / 10 ** (6 - fractionDigits(currency)))
-  return `${money(cents, currency)}, con plantilla`
 }
 
 const SENT: CampaignResult[] = ["bought", "replied", "no_reply", "unsubscribed"]

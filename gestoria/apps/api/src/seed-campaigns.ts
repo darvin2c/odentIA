@@ -45,7 +45,6 @@ import { addDays, dayIn, startOfDay } from "./time.js"
 
 const HOUR = 3_600_000
 const DAY = 24 * HOUR
-const RATE = 233_900
 const TZ = "America/Lima"
 
 export async function seedDemoCampaigns(ownerDb: Db, storeId: string, now = new Date()) {
@@ -447,7 +446,6 @@ async function seedWeek(tx: Db, storeId: string, now: Date) {
       state: s.optOut ? "closed" : "written",
       messageId: message!.id,
       template: CAMPAIGN_TEMPLATES[s.action],
-      costMicros: RATE,
       // Lo diría el aviso del canal; hoy lo pone la semilla (ver arriba).
       sendState: s.replies?.length ? "read" : "delivered",
       sentAt,

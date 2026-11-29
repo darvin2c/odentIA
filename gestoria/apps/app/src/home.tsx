@@ -524,8 +524,7 @@ function AnswerQuestion({
 }
 
 /**
- * Lo de Argos que espera a quien decide: cuántas campañas esperan el sí y si el presupuesto de Meta
- * llegó a su tope. Su botón abre «Lo que hará», donde se decide.
+ * Lo de Argos que espera a quien decide: cuántas campañas esperan el sí. Su botón abre «Lo que hará», donde se decide.
  */
 function ArgosToDoLine({ line }: { line: ArgosLine }) {
   const { store } = useStoreContext()
@@ -533,11 +532,7 @@ function ArgosToDoLine({ line }: { line: ArgosLine }) {
     <li className="flex flex-col gap-2 px-4 py-3 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
       <div className="flex min-w-0 flex-col gap-1">
         <Badge variant="outline">Argos</Badge>
-        <p className="text-sm">
-          {line.kind === "argos_si"
-            ? argosWaitingText(line)
-            : `El presupuesto de Meta del mes llegó a su tope (${money(line.totalCents, store.currency)}). Lo que pase espera tu sí.`}
-        </p>
+        <p className="text-sm">{argosWaitingText(line)}</p>
       </div>
       <div className="shrink-0 self-start sm:self-center">
         <Button size="sm" render={<Link to={`/s/${store.id}/argos`} search={ARGOS_PLAN_SEARCH} />}>

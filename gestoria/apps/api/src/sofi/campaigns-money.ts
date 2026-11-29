@@ -1,32 +1,8 @@
-import {
-  type ArgosAction,
-  type ArgosBriefState,
-  type ArgosSendState,
-  type Db,
-  type MetaCategory,
-  metaRate,
-} from "@gestoria/db"
-import { and, desc, eq, lte, sql } from "drizzle-orm"
-import { fractionDigits } from "../money.js"
-import { startOfDay } from "../time.js"
+import type { ArgosAction, ArgosBriefState, ArgosSendState, Db } from "@gestoria/db"
+import { sql } from "drizzle-orm"
 
 /**
- * El dinero de las campañas de Argos (lienzo «Clientas bien perfiladas y Argos que hace el marketing
- * solo», decisiones 9, 11 y 13): lo que cobraría Meta por cada mensaje, el presupuesto del mes y la
- * venta de cada campaña. Todo son cuentas fijas.
- *
- * - El costo de un mensaje: 0 si ella escribió en las últimas 24 horas (sale como respuesta, sin
- *   plantilla); si no, la tarifa de Meta (`meta_rate`) del país y la moneda de la tienda vigente ese
- *   día, en millonésimas de la moneda: la de marketing para las promociones y la de utilidad para
- *   el carrito (un aviso de su pedido). Sin tarifa, el costo no se sabe (null): no sale sin el sí
- *   del presupuesto y, si sale, queda null, con la nota de que no había tarifa.
- * - El presupuesto del mes, en la hora de la tienda: lo usado es lo que salió este mes (`send_state`
- *   enviado, entregado o leído) más lo reservado (lo escrito en cola cuyo plazo no venció). Lo que
- *   vence sin salir libera su reserva. Lo que lo pasa espera el sí. `budget_extra_cents` (lo que una
- *   persona dejó pasar en `budget_month`) lo amplía solo ese mes.
- * - Lo calculado al escribir es una estimación: al enviar de verdad (la Bandeja) se vuelve a decidir
- *   la plantilla y el costo con la hora de envío (`campaigns-loop.ts`).
- * - La venta de una campaña: un pedido de esa clienta (su familia de fichas), pagado según el saldo
+ * La venta de una campaña: un pedido de esa clienta (su familia de fichas), pagado según el saldo
  *   único (`order_balance`) dentro de los 7 días desde `sent_at` del encargo. El pedido que Sofi
  *   armó con el encargo lo lleva (`sale_order.argos_brief_id`); uno sin encargo de esa clienta que
  *   se paga dentro de los 7 días de un encargo enviado también cuenta, con el más reciente. Es SOLO
@@ -35,135 +11,10 @@ import { startOfDay } from "../time.js"
  *   vendido por una campaña. Lo escrito y en cola va aparte.
  */
 
-const HOUR_MS = 3_600_000
-/** Pasadas 24 horas de su último mensaje, Meta solo deja salir una plantilla aprobada (y la cobra). */
-export const SERVICE_WINDOW_MS = 24 * HOUR_MS
 /** Lo que se le atribuye a una campaña: lo pagado en los 7 días después del mensaje. */
 export const ATTRIBUTION_DAYS = 7
 /** «Campañas» mira las últimas 4 semanas. */
 export const STATS_DAYS = 28
-
-/* ------------------------------------------------------------------ el costo */
-
-/** Cuántas millonésimas tiene la unidad menor de la moneda (un céntimo de sol son 10 000). */
-export function microsPerMinor(currency: string): number {
-  return 10 ** Math.max(0, 6 - fractionDigits(currency))
-}
-
-export const minorToMicros = (cents: number, currency: string) => cents * microsPerMinor(currency)
-
-/** De millonésimas a la unidad menor, redondeado hacia arriba: lo que se muestra nunca es menos. */
-export const microsToMinor = (micros: number, currency: string) =>
-  Math.ceil(micros / microsPerMinor(currency))
-
-/**
- * Lo que cobraría Meta por un mensaje ahora: 0 si ella escribió en las últimas 24 horas; si no, la
- * tarifa; null si no hay tarifa (no se sabe).
- */
-export function messageCostMicros(
-  lastCustomerAt: Date | null,
-  now: Date,
-  rateMicros: number | null,
-): number | null {
-  if (lastCustomerAt && now.getTime() - lastCustomerAt.getTime() <= SERVICE_WINDOW_MS) return 0
-  return rateMicros
-}
-
-/** La tarifa de Meta vigente ese día para el país, la moneda y la categoría; null sin tarifa. */
-export async function metaRateIn(
-  tx: Db,
-  country: string | null,
-  currency: string,
-  today: string,
-  category: MetaCategory,
-): Promise<number | null> {
-  if (!country) return null
-  const [row] = await tx
-    .select({ rateMicros: metaRate.rateMicros })
-    .from(metaRate)
-    .where(
-      and(
-        eq(metaRate.country, country),
-        eq(metaRate.currency, currency),
-        eq(metaRate.category, category),
-        lte(metaRate.validFrom, today),
-      ),
-    )
-    .orderBy(desc(metaRate.validFrom))
-    .limit(1)
-  return row ? Number(row.rateMicros) : null
-}
-
-/** La tarifa de marketing (las promociones) vigente ese día; null sin tarifa. */
-export const marketingRateIn = (tx: Db, country: string | null, currency: string, today: string) =>
-  metaRateIn(tx, country, currency, today, "marketing")
-
-/** La tarifa de utilidad (el carrito, un aviso de su pedido) vigente ese día; null sin tarifa. */
-export const utilityRateIn = (tx: Db, country: string | null, currency: string, today: string) =>
-  metaRateIn(tx, country, currency, today, "utility")
-
-/* -------------------------------------------------------------- el presupuesto */
-
-/** El primer día del mes de `day`: «2026-11-01». */
-export const monthOf = (day: string) => `${day.slice(0, 7)}-01`
-
-/** El presupuesto de este mes en céntimos: el de la tienda, más lo que se dejó pasar este mes. */
-export function monthBudgetCents(
-  settings: { metaBudgetCents: number; budgetExtraCents: number; budgetMonth: string | null },
-  today: string,
-): number {
-  const extra = settings.budgetMonth === monthOf(today) ? settings.budgetExtraCents : 0
-  return settings.metaBudgetCents + extra
-}
-
-/** Lo que salió (lo cobra Meta) y lo que espera salir (reservado), en el presupuesto del mes. */
-export interface MonthUse {
-  /** Lo que salió este mes: enviado, entregado o leído. Hoy, sin canal, 0. */
-  spentMicros: number
-  /** Lo escrito en cola cuyo plazo no venció: lo que costaría si sale. */
-  reservedMicros: number
-  /** Lo que salió o está reservado sin tarifa: su costo no se sabe y no suma. */
-  unknownCost: number
-}
-
-/**
- * Lo usado del presupuesto este mes: lo que salió desde el 1 del mes, en su hora, más lo reservado
- * (escrito en cola y con plazo vigente, de cualquier mes: sale ahora). Lo que venció sin salir ya
- * no reserva nada.
- */
-export async function monthUseIn(
-  tx: Db,
-  storeId: string,
-  clock: { timeZone: string; today: string },
-  now: Date,
-): Promise<MonthUse> {
-  const from = startOfDay(clock.timeZone, monthOf(clock.today))
-  const [row] = await tx.execute<{
-    spent: string | number | null
-    reserved: string | number | null
-    unknown: string | number | null
-  }>(sql`
-    with counted as (
-      select b.cost_micros, (b.send_state in ('sent', 'delivered', 'read')) as went
-      from argos_brief b
-      where b.store_id = ${storeId}
-        and ((b.send_state in ('sent', 'delivered', 'read')
-            and b.sent_at >= ${from.toISOString()})
-          or (b.state = 'written' and b.send_state = 'queued' and b.sent_at is null
-            and b.deadline_at > ${now.toISOString()}))
-    )
-    select coalesce(sum(cost_micros) filter (where went), 0) as spent,
-      coalesce(sum(cost_micros) filter (where not went), 0) as reserved,
-      count(*) filter (where cost_micros is null) as unknown
-    from counted`)
-  return {
-    spentMicros: Number(row?.spent ?? 0),
-    reservedMicros: Number(row?.reserved ?? 0),
-    unknownCost: Number(row?.unknown ?? 0),
-  }
-}
-
-/* -------------------------------------------------------------- la atribución */
 
 export interface CampaignSale {
   orderId: string
@@ -272,8 +123,6 @@ export interface BriefOutcome {
   writtenAt: Date | null
   deadlineAt: Date
   createdAt: Date
-  /** Null: no había tarifa, el costo no se sabe. */
-  costMicros: number | null
   /** Por qué terminó (descartado o cerrado), si lo dice. */
   endReason: string | null
   decidedBy: string | null
@@ -311,7 +160,6 @@ export async function briefOutcomesIn(
     written_at: Date | string | null
     deadline_at: Date | string
     created_at: Date | string
-    cost_micros: number | string | null
     end_reason: string | null
     decided_by: string | null
     replies: number | string | null
@@ -319,7 +167,7 @@ export async function briefOutcomesIn(
   }>(sql`
     select b.id, b.customer_id, c.name as customer_name, b.conversation_id, b.action, b.ref,
       b.reason, b.state, b.send_state, b.sent_at, m.created_at as written_at, b.deadline_at,
-      b.created_at, b.cost_micros, b.end_reason, b.decided_by,
+      b.created_at, b.end_reason, b.decided_by,
       case when b.sent_at is null then null else (
         select count(*) from conversation_message x
         where x.store_id = b.store_id and x.conversation_id = b.conversation_id
@@ -377,7 +225,6 @@ export async function briefOutcomesIn(
       writtenAt: r.written_at ? new Date(r.written_at) : null,
       deadlineAt: new Date(r.deadline_at),
       createdAt: new Date(r.created_at),
-      costMicros: r.cost_micros === null ? null : Number(r.cost_micros),
       endReason: r.end_reason,
       decidedBy: r.decided_by,
       replies,
@@ -401,18 +248,12 @@ export interface CampaignFigures {
   /** Clientas que compraron. */
   bought: number
   soldCents: number
-  /** Lo que cobra Meta por lo enviado, en millonésimas (sin lo que no tenía tarifa). */
-  costMicros: number
-  /** Lo enviado sin tarifa: su costo no se sabe y no suma. */
-  unknownCost: number
-  /** Vendido / costo; null sin costo. */
-  returnRatio: number | null
   /** Pidieron la baja dentro de los 7 días del mensaje. */
   optOuts: number
 }
 
 /** Las cifras de un grupo de encargos (los de una campaña en las últimas 4 semanas). */
-export function figuresOf(outcomes: BriefOutcome[], currency: string): CampaignFigures {
+export function figuresOf(outcomes: BriefOutcome[]): CampaignFigures {
   const sent = outcomes.filter((o) => o.sentAt)
   const buyers = new Set<string>()
   const orders = new Map<string, number>()
@@ -422,7 +263,6 @@ export function figuresOf(outcomes: BriefOutcome[], currency: string): CampaignF
       orders.set(o.sale.orderId, o.sale.totalCents)
     }
   const soldCents = [...orders.values()].reduce((sum, cents) => sum + cents, 0)
-  const costMicros = sent.reduce((sum, o) => sum + (o.costMicros ?? 0), 0)
   return {
     received: sent.length,
     queued: outcomes.filter((o) => o.state === "written" && !o.sentAt).length,
@@ -430,12 +270,6 @@ export function figuresOf(outcomes: BriefOutcome[], currency: string): CampaignF
     conversed: sent.filter((o) => (o.replies ?? 0) >= 2).length,
     bought: buyers.size,
     soldCents,
-    costMicros,
-    unknownCost: sent.filter((o) => o.costMicros === null).length,
-    returnRatio:
-      costMicros > 0
-        ? Math.round((minorToMicros(soldCents, currency) / costMicros) * 10) / 10
-        : null,
     optOuts: sent.filter((o) => o.optedOut).length,
   }
 }
