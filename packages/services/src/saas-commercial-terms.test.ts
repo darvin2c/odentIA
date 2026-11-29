@@ -41,7 +41,7 @@ it("parte de los valores que estaban en el código, en una versión que no se re
     "Revisión de cobros",
     "Pagos",
     "Prueba y avisos del presupuesto",
-    "Invitaciones y vendedores",
+    "Vendedores",
     "Avisos antes de que termine algo",
   ])
   // Las frases llevan la cifra resaltada, con su unidad.

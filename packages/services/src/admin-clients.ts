@@ -80,7 +80,7 @@ import {
 } from "./errors.js"
 import { limaDate } from "./peru-business-days.js"
 import { moneyText } from "./saas-emails.js"
-import { type WaitlistStage, waitlistStage } from "./saas-founders.js"
+import { type WaitlistStage, waitlistStage } from "./saas-invitations.js"
 import { listSaasPlanChanges } from "./saas-terms.js"
 
 /**

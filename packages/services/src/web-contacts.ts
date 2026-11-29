@@ -17,7 +17,7 @@ import { z } from "zod"
 import { clientForWebContact } from "./admin-clients.js"
 import { invalidField, ServiceError } from "./errors.js"
 import { guideSheetsFor } from "./products.js"
-import { webPageOf } from "./saas-founders.js"
+import { webPageOf } from "./saas-invitations.js"
 
 const DAY_MS = 24 * 60 * 60 * 1000
 const HOUR_MS = 60 * 60 * 1000
