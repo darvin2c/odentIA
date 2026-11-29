@@ -1,11 +1,19 @@
 import { type Db, orderEvent, orderPayment, saleOrder } from "@gestoria/db"
 import { and, eq, sql } from "drizzle-orm"
 import { GESTORIA_ACTOR, SOFI_ACTOR } from "./agent.js"
-import { changeOf } from "./al-recibir.js"
 import { balanceIn } from "./balance.js"
+import { holidaysIn, placesIn } from "./courier-availability.js"
 import { slotWords } from "./delivery.js"
-import { holidaysIn, placesIn } from "./libres.js"
 import { formatMoney } from "./money.js"
+import { changeOf } from "./on-delivery.js"
+import {
+  backSql,
+  FRESH_LINK_MS,
+  firstName,
+  prepareAt,
+  preparedKeySql,
+  REMIND_BEFORE_MS,
+} from "./order-steps.js"
 import {
   cancelOrderIn,
   dayText,
@@ -21,18 +29,10 @@ import {
   trySale,
   withLinkToken,
 } from "./orders.js"
-import {
-  backSql,
-  FRESH_LINK_MS,
-  firstName,
-  prepareAt,
-  preparedKeySql,
-  REMIND_BEFORE_MS,
-} from "./pasos.js"
 import { chargesOrders, linkStateIn, linkTokenIn } from "./payment-gateway.js"
+import { openAgentExchangesIn } from "./return-cases.js"
 import { openSecret } from "./secrets.js"
 import { dayIn, momentWords, storeClockIn, zoneOr } from "./time.js"
-import { openAgentExchangesIn } from "./vueltas.js"
 
 /**
  * Lo que un pedido hace solo (lienzo de Pedidos, tableros 5 y 14; ADR 0241). gestorIA no tiene
@@ -174,7 +174,7 @@ export async function usualCourierIn(
  * El día de la entrega, desde las 8 a. m. de la tienda: cada pedido que sale ese día (o ya debía
  * salir) y nadie empacó anota «Preparando» una vez por día de entrega y, si va en reparto propio
  * sin repartidor, gestorIA le asigna al de siempre. El paso ya se ve desde que llegó su día
- * (`pasos.ts`); esto deja dicho quién lo movió y con quién sale.
+ * (`order-steps.ts`); esto deja dicho quién lo movió y con quién sale.
  */
 export async function prepareDueIn(
   ownerDb: Db,
@@ -882,7 +882,7 @@ export async function runOrderRound(
   run.collected = await collectPendingRests(ownerDb, link, now)
   run.collected += await finishUnfinishedRests(ownerDb, now)
   // Los cambios que Sofi aprobó sola (con la casilla de Configuración › Sofi desmarcada): gestorIA
-  // arma su pedido, una vez por caso (`vueltas.ts`).
+  // arma su pedido, una vez por caso (`return-cases.ts`).
   run.exchanges = await openAgentExchangesIn(ownerDb, now)
   // Lo que Sofi armó y pagó entero el saldo a favor de la clienta.
   run.collected += await settleCreditPaidIn(ownerDb, now)

@@ -458,7 +458,7 @@ export async function collectPushes(ownerDb: Db, now: Date = new Date()): Promis
     }>(sql`select d.id, d.user_id as "userId", d.endpoint, d.p256dh, d.auth,
         d.welcomed_at::text as "welcomedAt"
       from push_device d join account_copy a on a.user_id = d.user_id and a.state = 'activa'
-      -- Los de gestorIA Reparto los avisa avisos-reparto.ts: sus rutas no son las de la tienda.
+      -- Los de gestorIA Reparto los avisa courier-notices .ts: sus rutas no son las de la tienda.
       where d.app = 'tienda'
       order by d.created_at for update of d skip locked`)
     if (devices.length === 0) return []

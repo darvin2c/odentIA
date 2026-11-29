@@ -12,7 +12,6 @@ import { and, asc, eq, inArray, isNull, notInArray, sql } from "drizzle-orm"
 import { z } from "zod"
 import { SOFI_ACTOR, withAgent } from "../agent.js"
 import { lineName, pad } from "../orders.js"
-import { DONE_WORDS, PERSON_WORDS, policyLines } from "../politica.js"
 import {
   type AgentExchange,
   agentApproveIn,
@@ -20,17 +19,18 @@ import {
   openAgentExchangeIn,
   requestCaseIn,
   returnPolicyIn,
-} from "../vueltas.js"
-import { ToolProblem } from "./problema.js"
+} from "../return-cases.js"
+import { DONE_WORDS, PERSON_WORDS, policyLines } from "../return-policy.js"
+import { ToolProblem } from "./tool-problem.js"
 // Solo el tipo: herramientas.ts importa este archivo, y un ciclo de módulos dejaría sus esquemas sin
 // cargar al arrancar.
 import type { SofiToolContext } from "./tools.js"
 
 /**
  * Sofi y los cambios, las devoluciones y los reclamos (lienzo de Pedidos, decisiones 16, 17, 22 y
- * 26). Informa la política de la tienda con sus frases fijas (`politica.ts`), también fuera de
+ * 26). Informa la política de la tienda con sus frases fijas (`return-policy.ts`), también fuera de
  * horario; el pedido concreto de cambio o devolución lo deja armado según la política (el caso de
- * `vueltas.ts`) y un reclamo lo anota como un tema. Los dos los tiene una persona, pero la
+ * `return-cases.ts`) y un reclamo lo anota como un tema. Los dos los tiene una persona, pero la
  * conversación sigue con Sofi: no la pasa entera, como «Derivar por camino» de las clínicas (ADR
  * 0050). Si la clienta pregunta por lo que tiene la persona, Sofi le dice cómo va y lo suma al tema.
  *

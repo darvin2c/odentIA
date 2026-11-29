@@ -11,7 +11,7 @@ import {
 import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm"
 import { z } from "zod"
 import type { Person } from "./account.js"
-import { MOTIVE_NAMES } from "./politica.js"
+import { MOTIVE_NAMES } from "./return-policy.js"
 import { inStore, StoreError } from "./stores.js"
 
 /**

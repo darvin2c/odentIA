@@ -15,7 +15,7 @@ import {
   type ReturnPolicy,
   sofiWords,
   type WordsContext,
-} from "./politica.js"
+} from "./return-policy.js"
 
 const calzado = RECOMMENDED.calzado
 

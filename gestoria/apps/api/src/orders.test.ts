@@ -296,7 +296,7 @@ afterAll(async () => {
 })
 
 /**
- * Lo de un pedido por pagar queda separado 24 horas (`separar.ts`): los de las pruebas de antes, que
+ * Lo de un pedido por pagar queda separado 24 horas (`stock-holds.ts`): los de las pruebas de antes, que
  * quedan por pagar, se llevan su zapatilla. Cada grupo que necesita una entra las suyas.
  */
 const moreT38 = (quantity = 10) =>

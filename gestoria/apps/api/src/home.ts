@@ -13,20 +13,20 @@ import { and, asc, count, eq, isNull, ne, sql } from "drizzle-orm"
 import type { Person } from "./account.js"
 import { type ArgosToDo, argosToDoIn } from "./argos-view.js"
 import { cashToReceiveIn } from "./cash.js"
+import { holidaysIn, openDayFrom } from "./courier-availability.js"
 import { slotLabel } from "./couriers.js"
 import { similarIn } from "./customers.js"
 import { dueOn } from "./dispatch.js"
-import { holidaysIn, openDayFrom } from "./libres.js"
 import { setupIn } from "./onboarding.js"
+import { backSql, missedSql, preparedKeySql, stepSql } from "./order-steps.js"
 import { pad, paidWithoutStockIn, slotOf } from "./orders.js"
-import { backSql, missedSql, preparedKeySql, stepSql } from "./pasos.js"
 import { can, type StoreSeat } from "./permissions.js"
 import { type QuestionLine, questionLinesIn } from "./questions.js"
+import { type ReturnToDo, returnToDoIn } from "./return-cases.js"
 import { collectedSinceIn, pendingNowIn } from "./sofi/reports.js"
 import { inStore } from "./stores.js"
-import { type TopicToDo, topicsToDoIn } from "./temas.js"
 import { addDays, startOfDay, storeClockIn } from "./time.js"
-import { type ReturnToDo, returnToDoIn } from "./vueltas.js"
+import { type TopicToDo, topicsToDoIn } from "./topics.js"
 
 /**
  * Inicio (lienzo «gestorIA como odentIA», tablero 5; ADR 0227): abro y sé qué me toca. Lo ve todo
@@ -182,10 +182,10 @@ export type ToDoItem =
     }
   /**
    * Un cambio o una devolución que le toca a quien mira (aprobar, decidir, «Ya llegó», revisar,
-   * devolver el dinero; `returnToDoIn` de `vueltas.ts`): se hace en el cajón del pedido entregado.
+   * devolver el dinero; `returnToDoIn` de `return-cases.ts`): se hace en el cajón del pedido entregado.
    */
   | ReturnToDo
-  /** Un reclamo que Sofi pasó como un tema: se ve y se cierra en su cajón (`temas.ts`). */
+  /** Un reclamo que Sofi pasó como un tema: se ve y se cierra en su cajón (`topics.ts`). */
   | TopicToDo
 
 /**

@@ -25,16 +25,33 @@ import {
 import { and, asc, eq, gte, inArray, isNull, sql } from "drizzle-orm"
 import { z } from "zod"
 import type { Person } from "./account.js"
-import { changeOf, doorCentsOf } from "./al-recibir.js"
 import { paymentOwnerOf } from "./attachments.js"
 import { balancesIn } from "./balance.js"
 import { CASH } from "./cash.js"
 import { imageType } from "./catalog.js"
+import type {
+  CourierCash,
+  CourierCashToday,
+  CourierDay,
+  CourierDone,
+  CourierInvitationView,
+  CourierLine,
+  CourierMe,
+  CourierMissed,
+  CourierOrder,
+  CourierPickup,
+  CourierStep,
+  CourierStore,
+  DoorKind,
+} from "./courier-view.js"
+import { invitationText, PICKUP_CONDITIONS } from "./courier-view.js"
 import { slotWords } from "./delivery.js"
 import type { Storage } from "./files.js"
 import { COPY_TYPE } from "./images.js"
 import { courierPhotoFolder, orderPhotoFolder, photoFile } from "./keys.js"
 import { copyKey, MediaOff, storePhoto } from "./media.js"
+import { changeOf, doorCentsOf } from "./on-delivery.js"
+import { stepSql } from "./order-steps.js"
 import {
   addReceipt,
   firstPhotosIn,
@@ -51,33 +68,16 @@ import {
   unassignCourierIn,
   uuidOr404,
 } from "./orders.js"
-import { stepSql } from "./pasos.js"
 import { linkStateIn } from "./payment-gateway.js"
-import type {
-  CourierDay,
-  CourierDone,
-  CourierInvitationView,
-  CourierLine,
-  CourierMe,
-  CourierMissed,
-  CourierOrder,
-  CourierPickup,
-  CourierPlata,
-  CourierPlataToday,
-  CourierStep,
-  CourierStore,
-  DoorKind,
-} from "./reparto-vista.js"
-import { invitationText, PICKUP_CONDITIONS } from "./reparto-vista.js"
-import { INVITATION_DAYS, inStore, StoreError } from "./stores.js"
-import { addDays, startOfDay, storeClockIn } from "./time.js"
 import {
   addCasePhotoIn,
   caseOfExchangeIn,
   caseReceiveInput,
   dropUploaded,
   receiveCaseIn,
-} from "./vueltas.js"
+} from "./return-cases.js"
+import { INVITATION_DAYS, inStore, StoreError } from "./stores.js"
+import { addDays, startOfDay, storeClockIn } from "./time.js"
 import { uniqueViolation } from "./whatsapp.js"
 
 /**
@@ -631,7 +631,7 @@ export const courierPickupInput = z.object({
 
 /**
  * «Recoger»: el recojo de un cambio o una devolución, con la foto de cómo está y cómo está. Es la
- * misma operación con que Despachos marca «Llegó lo que vuelve» (`receiveCaseIn`, `vueltas.ts`): queda
+ * misma operación con que Despachos marca «Llegó lo que vuelve» (`receiveCaseIn`, `return-cases.ts`): queda
  * la hora en que volvió y el caso pasa a «Revisar» en la tienda; el repartidor no decide nada más. En
  * la devolución (un viaje solo para recoger) el pedido queda entregado; en el cambio sigue su entrega.
  */
@@ -1241,12 +1241,12 @@ export async function courierDayIn(
  * (`cash_handover`) que lo cubrió, el mismo de `receiveCash`. Reparto no cambia cómo lo recibe la
  * tienda. La base le deja leer solo lo suyo (`0106_reglas_mi_plata_hoy.sql`).
  */
-export async function courierPlataIn(
+export async function courierCashIn(
   tx: Db,
   person: Person,
   courierStore: CourierStore,
   now = new Date(),
-): Promise<CourierPlata> {
+): Promise<CourierCash> {
   const storeId = courierStore.storeId
   const { timeZone, today } = await storeClockIn(tx, storeId, now)
   const from = startOfDay(timeZone, today).toISOString()
@@ -1323,16 +1323,16 @@ export async function courierPlataIn(
 }
 
 /** «Mi plata hoy» con todas sus tiendas, cada una en su modo, por separado. */
-export async function courierPlata(
+export async function courierCash(
   appDb: Db,
   person: Person,
   now = new Date(),
-): Promise<CourierPlataToday> {
+): Promise<CourierCashToday> {
   const stores = await withPerson(appDb, person, (tx) => myStoresIn(tx, person))
-  const out: CourierPlata[] = []
+  const out: CourierCash[] = []
   for (const one of stores)
     out.push(
-      await asCourier(appDb, person, one.storeId, (tx) => courierPlataIn(tx, person, one, now)),
+      await asCourier(appDb, person, one.storeId, (tx) => courierCashIn(tx, person, one, now)),
     )
   return { stores: out }
 }

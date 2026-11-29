@@ -37,15 +37,9 @@ import { and, asc, count, eq, gte, inArray, isNull, lte, ne, type SQL, sql } fro
 import { z } from "zod"
 import type { Person } from "./account.js"
 import { agentName, isAgent, SOFI_ACTOR } from "./agent.js"
-import {
-  changeOf,
-  doorCentsOf,
-  type OnDeliveryCheck,
-  onDeliveryBlocks,
-  onDeliveryCheckIn,
-} from "./al-recibir.js"
 import { paymentOwnerOf } from "./attachments.js"
 import { balanceIn, balancesIn, overIfConfirmed, unpaidBalance } from "./balance.js"
+import { imageType, sellsWithoutStock, wholesaleOf } from "./catalog.js"
 import {
   addTripChargeIn,
   chargesOfIn,
@@ -53,8 +47,8 @@ import {
   tripChargeOf,
   tripNoteIn,
   waiveChargeIn,
-} from "./cargos.js"
-import { imageType, sellsWithoutStock, wholesaleOf } from "./catalog.js"
+} from "./charges.js"
+import { holidaysIn } from "./courier-availability.js"
 import {
   checkSlotIn,
   courierChoice,
@@ -69,9 +63,15 @@ import { dayWords, deliveryPriceOf, freeFromOf } from "./delivery.js"
 import { type Storage, sha256Of, storedBytes } from "./files.js"
 import { orderToDoIn, type ToDoItem, toDoIn } from "./home.js"
 import { paymentReceiptKey } from "./keys.js"
-import { holidaysIn } from "./libres.js"
 import { MediaOff } from "./media.js"
 import { formatMoney } from "./money.js"
+import {
+  changeOf,
+  doorCentsOf,
+  type OnDeliveryCheck,
+  onDeliveryBlocks,
+  onDeliveryCheckIn,
+} from "./on-delivery.js"
 import {
   backOf,
   CHARGE_OPTIONS,
@@ -96,7 +96,7 @@ import {
   stepSql,
   viewSql,
   whoOf,
-} from "./pasos.js"
+} from "./order-steps.js"
 import {
   chargesOrders,
   linkStateIn,
@@ -118,22 +118,22 @@ import {
   type SofiOffers,
 } from "./pricing.js"
 import { receiptChecksIn } from "./receipt-check.js"
-import { creditForOrderIn } from "./saldo-a-favor.js"
-import { openSecret } from "./secrets.js"
-import { availableOf, HOLD_MS, heldIn, holdUntil } from "./separar.js"
-import { campaignTitleIn } from "./sofi/assignment.js"
-import { orderCampaignIn } from "./sofi/campaigns-money.js"
-import { cancelSale, heldBy, recordReturn, recordSale } from "./stock.js"
-import { inStore, StoreError } from "./stores.js"
-import { sameText } from "./text.js"
-import { dayIn, storeClockIn } from "./time.js"
 import {
   arrivedIn,
   cancelCaseOfExchangeIn,
   caseOfExchangeIn,
   casesOfOrderIn,
   rowCasesIn,
-} from "./vueltas.js"
+} from "./return-cases.js"
+import { openSecret } from "./secrets.js"
+import { campaignTitleIn } from "./sofi/assignment.js"
+import { orderCampaignIn } from "./sofi/campaigns-money.js"
+import { cancelSale, heldBy, recordReturn, recordSale } from "./stock.js"
+import { availableOf, HOLD_MS, heldIn, holdUntil } from "./stock-holds.js"
+import { creditForOrderIn } from "./store-credit.js"
+import { inStore, StoreError } from "./stores.js"
+import { sameText } from "./text.js"
+import { dayIn, storeClockIn } from "./time.js"
 
 /**
  * Los pedidos de una tienda (paso B4 del lienzo B, tableros 2, 5 y 14): armarlos, cobrarlos y
@@ -511,7 +511,7 @@ interface Priced {
  * se venden.
  *
  * `stock` es lo que se puede vender: el del kardex menos lo separado por los pedidos por pagar
- * (`separar.ts`); `onHand` es el del kardex y `held`, lo separado.
+ * (`stock-holds.ts`); `onHand` es el del kardex y `held`, lo separado.
  */
 export async function variantPrices(
   tx: Db,
@@ -964,7 +964,7 @@ type Notice =
   // Lo que Sofi escribe sola (ADR 0241): el recordatorio del link y el cobro de lo que falta.
   | "recordatorio"
   | "resto"
-  // Cada paso de un cambio o una devolución con la política (`vueltas.ts`), con su texto.
+  // Cada paso de un cambio o una devolución con la política (`return-cases.ts`), con su texto.
   | "vuelta"
   // «No se entregó» (el pago contra entrega): el día nuevo, o si lo quiere otro día; con su texto.
   | "no_entregado"
@@ -1366,7 +1366,7 @@ export async function createOrder(
 /**
  * Lo que se pide a la lista de pedidos (lienzo de Pedidos, decisiones 3, 11 y 32): la etapa
  * (`vista`) y los filtros Día, Canal, Origen, Repartidor y Cobro, con la misma definición que usa
- * Despachos (`pasos.ts`), y lo que se busca. `filtro` es el de la lista de antes: se sigue aceptando.
+ * Despachos (`order-steps.ts`), y lo que se busca. `filtro` es el de la lista de antes: se sigue aceptando.
  */
 export const orderListQuery = z.object({
   filtro: z.enum(Object.keys(ORDER_FILTERS) as [OrderFilter, ...OrderFilter[]]).optional(),
@@ -1649,7 +1649,7 @@ export async function listOrders(
         return {
           ...row,
           number: pad(row.number),
-          /** El paso que se ve (`pasos.ts`): el mismo del pedido, Despachos e Inicio. */
+          /** El paso que se ve (`order-steps.ts`): el mismo del pedido, Despachos e Inicio. */
           step: fact.step,
           /** El cobro, del saldo único: «al_recibir», «pagado» o «falta»; null si se anuló. */
           charge: fact.cobro,
@@ -1906,10 +1906,10 @@ export async function orderDetailIn(
     ? ((await courierNamesIn(tx, storeId)).get(order.courierId) ?? null)
     : null
   const quotes = await chatQuotesIn(tx, order.conversationId, events)
-  // El paso que se ve (`pasos.ts`), con la hora de la tienda, y quién y cuándo de cada uno.
+  // El paso que se ve (`order-steps.ts`), con la hora de la tienda, y quién y cuándo de cada uno.
   const { timeZone, today } = await storeClockIn(tx, storeId)
   const last = events.findLast((e) => e.action === "salio" || e.action === "no_entregado")
-  // El caso de un cambio o una devolución (`vueltas.ts`): sus casos, y lo que dice su recojo.
+  // El caso de un cambio o una devolución (`return-cases.ts`): sus casos, y lo que dice su recojo.
   const cases = await casesOfOrderIn(tx, storeId, order.id)
   const own = order.exchangeOfId ? cases.find((c) => c.exchange) : undefined
   const step = stepOf(
@@ -1980,7 +1980,7 @@ export async function orderDetailIn(
         }
       : null,
     /**
-     * El paso que se ve (`pasos.ts`): el mismo de la lista, Despachos e Inicio. La pantalla no lo
+     * El paso que se ve (`order-steps.ts`): el mismo de la lista, Despachos e Inicio. La pantalla no lo
      * calcula.
      */
     step,
@@ -2172,7 +2172,7 @@ export async function namesOf(tx: Db, ids: (string | null)[]): Promise<Map<strin
 /**
  * De dónde vino un pedido (decisión 32): lo armó Sofi o lo anotó alguien del equipo, con su nombre.
  * Es solo información: el 1 % no lo mira. El catálogo y la campaña de Argos se suman aquí cuando
- * existan, con su marca en el pedido (como `originSql` de `pasos.ts`).
+ * existan, con su marca en el pedido (como `originSql` de `order-steps.ts`).
  */
 export type OrderOrigin =
   | { kind: "campana"; title: string; reason: string }
@@ -2674,7 +2674,7 @@ async function reviewPaymentIn(
     // Una captura (Yape, Plin, transferencia) confirmada que no alcanza para el pedido, anotada
     // por lo que dice o confirmada por menos, en un pedido que no se paga al recibir: Sofi le
     // cobra a la clienta lo que falta (decisión 25), con su link o por el mismo medio, fuera de
-    // esta transacción (`automatico.ts`), una vez por esta confirmación. Su aviso dice lo que
+    // esta transacción (`automations.ts`), una vez por esta confirmación. Su aviso dice lo que
     // llegó y lo que falta: no se escribe otro aquí. El pago en partes con el resto en la puerta
     // es un pedido que se paga al recibir: lo que falta se cobra al entregar, no lo dispara.
     // Sin «Que Sofi le avise», a la clienta no le llega nada: lo que falta queda en el saldo.
@@ -3116,7 +3116,7 @@ async function takeBack(
   actor: string,
 ): Promise<{ names: string[]; pickupOnly: boolean }> {
   if (!order.exchangeOfId) return { names: [], pickupOnly: false }
-  // Con la política de la tienda (`vueltas.ts`): en el mismo viaje, el repartidor recogió lo que
+  // Con la política de la tienda (`return-cases.ts`): en el mismo viaje, el repartidor recogió lo que
   // vuelve. Entra al stock cuando una persona lo revisa, no al llegar.
   const kase = await caseOfExchangeIn(tx, order.id)
   // El viaje de una devolución solo recoge: el caso ya le avisó a la clienta.

@@ -29,8 +29,8 @@ import { type Storage, storedBytes } from "../files.js"
 import { videoFile } from "../keys.js"
 import { APP_LINK_SECONDS, MediaOff, sofiMediaIn } from "../media.js"
 import { formatMoney } from "../money.js"
+import { type OrderStep, stepSql } from "../order-steps.js"
 import { createOrderIn, orderInput, pad, payTestOrderIn, quoteOrderIn } from "../orders.js"
-import { type OrderStep, stepSql } from "../pasos.js"
 import { can, type StoreSeat } from "../permissions.js"
 import { COLLECTION_RANK } from "../settings.js"
 import { inStore, StoreError } from "../stores.js"
@@ -463,7 +463,7 @@ async function viewIn(
       id: saleOrder.id,
       number: saleOrder.number,
       state: saleOrder.state,
-      /** El paso que se ve (`pasos.ts`): el mismo de Pedidos. */
+      /** El paso que se ve (`order-steps.ts`): el mismo de Pedidos. */
       step: sql<OrderStep>`${stepSql("sale_order", today)}`,
       paymentCollection: saleOrder.paymentCollection,
       totalCents: saleOrder.totalCents,

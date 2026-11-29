@@ -23,16 +23,16 @@ import { accountState } from "@odentia/contract"
 import { and, asc, count, countDistinct, eq, gt, isNull } from "drizzle-orm"
 import { z } from "zod"
 import type { Person } from "./account.js"
-import { fitProposalsIn } from "./aprende.js"
 import { couriersIn, slotLabel, storeSlotsIn } from "./couriers.js"
 import { checkZonesIn, type ZoneSent, zoneInput, zonesProblem } from "./delivery.js"
+import { fitProposalsIn } from "./fit-learning.js"
 import { chargingPaymentsIn, setupFactsIn, setupSteps, skippedStepsIn } from "./onboarding.js"
 import { linkStateIn } from "./payment-gateway.js"
 import { BANKS, MAX_METHODS, patchOf, paymentMethodsIn } from "./payment-methods.js"
 import { can } from "./permissions.js"
+import { returnPolicyIn } from "./return-cases.js"
 import { inStore, StoreError } from "./stores.js"
 import { supportForTeam } from "./support.js"
-import { returnPolicyIn } from "./vueltas.js"
 
 /**
  * Los medios de pago y las formas de entrega de una tienda (paso B3, tablero 6): un nombre

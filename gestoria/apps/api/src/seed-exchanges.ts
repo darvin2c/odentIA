@@ -23,7 +23,7 @@ import { storeClockIn } from "./time.js"
  *   vuelta, la zapatilla volvió al stock como «devolución» y Rosa anotó lo que le devolvió por Yape.
  *
  * Se agrega una vez: si la tienda ya tiene un cambio, no los toca. Los cambios con la política de la
- * tienda (el de Andrea Castillo, entre otros) están en `semilla-vueltas.ts`.
+ * tienda (el de Andrea Castillo, entre otros) están en `seed-return-cases.ts`.
  */
 
 const rosa: Person = {

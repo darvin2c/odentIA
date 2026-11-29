@@ -18,7 +18,7 @@ import { createLocalJWKSet, exportJWK, generateKeyPair, type JWK, SignJWT } from
 import { afterAll, beforeAll, describe, expect, it } from "vitest"
 import { SOFI_ACTOR, withAgent } from "./agent.js"
 import { createApp } from "./app.js"
-import { usualCourierIn } from "./automatico.js"
+import { usualCourierIn } from "./automations.js"
 import { arrivalDay, deliveryToDistrictIn } from "./delivery.js"
 import { addDays, dayIn } from "./time.js"
 

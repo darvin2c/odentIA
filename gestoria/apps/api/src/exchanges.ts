@@ -464,7 +464,7 @@ export async function createExchangeIn(
   input: ExchangeInput,
   now = new Date(),
   /**
-   * Del caso de la política (`vueltas.ts`): el caso le avisa a la clienta con sus palabras, así que
+   * Del caso de la política (`return-cases.ts`): el caso le avisa a la clienta con sus palabras, así que
    * el pedido no deja el suyo.
    */
   options: { fromCase?: boolean } = {},

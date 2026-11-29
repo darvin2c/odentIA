@@ -18,6 +18,7 @@ import {
 import { and, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm"
 import type { Person } from "./account.js"
 import { receiveCash } from "./cash.js"
+import { courierRun } from "./courier-app.js"
 import {
   assignCourier,
   markDelivered,
@@ -26,7 +27,6 @@ import {
   nextNumber,
   packOrder,
 } from "./orders.js"
-import { courierRun } from "./reparto.js"
 import { storeClockIn } from "./time.js"
 
 /**
@@ -39,12 +39,12 @@ import { storeClockIn } from "./time.js"
  * con sus dos tiendas. Jhon Vega, otro de fuera, ya usa la app sin entregas todavía. Son cuentas de
  * ejemplo, nunca reales. Va después de Despachos y del pedido por dentro; se agrega una vez.
  *
- * Después de los cambios y devoluciones (`seedDemoRepartoCalle`), lo de «Recoger» y «No se
- * entregó»: Kiara Soto es su recojo de hoy (`semilla-vueltas.ts`: una devolución que Kevin recoge:
+ * Después de los cambios y devoluciones (`seedDemoCourierStreet`), lo de «Recoger» y «No se
+ * entregó»: Kiara Soto es su recojo de hoy (`seed-return-cases.ts`: una devolución que Kevin recoge:
  * «Por recoger»), y Valeria Núñez, un pedido al recibir que no pagó en la puerta: lo anotó Kevin
  * con la misma operación de su app y vuelve a la tienda con él.
  *
- * Y «Mi plata hoy» (`seedDemoRepartoPlata`): Carmen Rivas pagó S/ 119 con un billete de S/ 200 (dio
+ * Y «Mi plata hoy» (`seedDemoCourierCash`): Carmen Rivas pagó S/ 119 con un billete de S/ 200 (dio
  * vuelto de S/ 81) y Pamela Lazo S/ 169 justos, los dos en efectivo, con la misma operación de su
  * app; Rosa ya recibió lo de Pamela, así que hoy Kevin tiene cobros, uno entregado y otro por
  * entregar.
@@ -74,7 +74,7 @@ const lucia: Person = {
 export const DEMO_HOJA_ID = "6a1d6b52-6f73-4a5c-9b3a-5c0a1d0e2403"
 const ANA = { userId: "semilla-ana", name: "Ana Flores", email: "ana@hojaviva.demo" }
 
-export async function seedDemoReparto(tx: Db, storeId: string): Promise<void> {
+export async function seedDemoCourier(tx: Db, storeId: string): Promise<void> {
   const [linked] = await tx
     .select({ id: storeCourier.id })
     .from(storeCourier)
@@ -281,7 +281,7 @@ async function seedHojaViva(tx: Db) {
  * no pagó en la puerta y el pedido vuelve a la tienda con él («Vuelve a la tienda» en su lista). El
  * recojo de hoy es el de Kiara Soto, de los casos de cambios y devoluciones. Se agrega una vez.
  */
-export async function seedDemoRepartoCalle(tx: Db, storeId: string): Promise<void> {
+export async function seedDemoCourierStreet(tx: Db, storeId: string): Promise<void> {
   const [already] = await tx
     .select({ id: saleOrder.id })
     .from(saleOrder)
@@ -348,7 +348,7 @@ export async function seedDemoRepartoCalle(tx: Db, storeId: string): Promise<voi
     floorUnitCents: 12900,
     unitCents: 12900,
   })
-  // Kiara Soto (`semilla-vueltas.ts`): su recojo de hoy a la tarde lo hace Kevin, el de su app (la
+  // Kiara Soto (`seed-return-cases.ts`): su recojo de hoy a la tarde lo hace Kevin, el de su app (la
   // semilla de las vueltas busca otro «Kevin» y lo deja sin repartidor).
   const trips = await tx
     .update(saleOrder)
@@ -385,7 +385,7 @@ export async function seedDemoRepartoCalle(tx: Db, storeId: string): Promise<voi
  * Carmen Rivas pagó con un billete de S/ 200 (le dio vuelto) y Pamela Lazo, justo. Rosa ya recibió lo
  * de Pamela con «Recibí»: lo de Carmen sigue por entregar. Se agrega una vez.
  */
-export async function seedDemoRepartoPlata(tx: Db, storeId: string): Promise<void> {
+export async function seedDemoCourierCash(tx: Db, storeId: string): Promise<void> {
   const [already] = await tx
     .select({ id: saleOrder.id })
     .from(saleOrder)

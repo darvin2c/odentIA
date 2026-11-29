@@ -115,7 +115,7 @@ const INVENTED = [
   new RegExp(String.raw`\b${PEOPLE}\s+(?:me\s+)?(?:autoriz[oó]|aprob[oó]|acept[oó])`, "iu"),
 ]
 /**
- * Separar el producto: lo hace armar el pedido (24 horas, `separar.ts`). Antes de armarlo, Sofi no
+ * Separar el producto: lo hace armar el pedido (24 horas, `stock-holds.ts`). Antes de armarlo, Sofi no
  * lo promete; con un pedido por pagar en la conversación, sí puede decirlo.
  */
 const HOLDS =

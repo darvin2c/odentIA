@@ -13,12 +13,9 @@ import {
 import { and, asc, eq, inArray, type SQL, sql } from "drizzle-orm"
 import { z } from "zod"
 import type { Person } from "./account.js"
-import { changeOf, doorCentsOf } from "./al-recibir.js"
-import { usualCourierIn } from "./automatico.js"
+import { usualCourierIn } from "./automations.js"
 import { balancesIn, unpaidBalance } from "./balance.js"
 import { cashToReceiveIn } from "./cash.js"
-import { courierNamesIn, slotLabel, storeSlotsIn } from "./couriers.js"
-import { type ToDoItem, toDoIn } from "./home.js"
 import {
   absentIn,
   activeCouriersIn,
@@ -28,18 +25,10 @@ import {
   placesIn,
   type SlotRange,
   slotKey,
-} from "./libres.js"
-import {
-  dayText,
-  firstPhotosIn,
-  lineName,
-  NOT_SHIPPED,
-  noticeText,
-  pad,
-  rescheduleIn,
-  slotOf,
-  storeRow,
-} from "./orders.js"
+} from "./courier-availability.js"
+import { courierNamesIn, slotLabel, storeSlotsIn } from "./couriers.js"
+import { type ToDoItem, toDoIn } from "./home.js"
+import { changeOf, doorCentsOf } from "./on-delivery.js"
 import {
   backSql,
   CHARGE_OPTIONS,
@@ -54,7 +43,18 @@ import {
   searchSql,
   stepSql,
   zoneSql,
-} from "./pasos.js"
+} from "./order-steps.js"
+import {
+  dayText,
+  firstPhotosIn,
+  lineName,
+  NOT_SHIPPED,
+  noticeText,
+  pad,
+  rescheduleIn,
+  slotOf,
+  storeRow,
+} from "./orders.js"
 import { can } from "./permissions.js"
 import { inStore, StoreError } from "./stores.js"
 import { addDays, storeClockIn, weekdayOf } from "./time.js"
@@ -69,11 +69,11 @@ import { addDays, storeClockIn, weekdayOf } from "./time.js"
  *   nada que todavía no salió se pierde de vista. Lo que espera su pago sale en su día, con su
  *   etapa, para verlo venir.
  * - La etapa es el paso de Pedidos (`stepSql`) y los filtros (Repartidor, Cobro y Zona, y la etapa
- *   como tira) son las mismas definiciones de `pasos.ts`, contadas aquí con lo demás puesto.
+ *   como tira) son las mismas definiciones de `order-steps.ts`, contadas aquí con lo demás puesto.
  * - Lo que toca a quien mira es «Te toca» (`toDoIn`, de Inicio); lo que sigue solo, «Lo que falta»
  *   del pedido (`missingOf`). La pantalla no lo calcula.
  * - «Cobrar» es el saldo único del pedido (`order_balance`). Los pedidos de prueba no salen.
- * - El feriado, el cupo de cada repartidor y quién no viene salen de `libres.ts`, los mismos que
+ * - El feriado, el cupo de cada repartidor y quién no viene salen de `courier-availability.ts`, los mismos que
  *   mira la asignación sola de gestorIA.
  */
 
@@ -414,7 +414,7 @@ export async function dispatchBoard(
         day: row.board_day,
         number: pad(row.number),
         state: row.state,
-        /** El paso que se ve (`pasos.ts`): el mismo de Pedidos. */
+        /** El paso que se ve (`order-steps.ts`): el mismo de Pedidos. */
         step: row.step,
         customerName: row.customer_name,
         deliveryName: row.delivery_name,

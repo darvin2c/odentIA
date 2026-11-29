@@ -26,13 +26,6 @@ import {
   syncAccountCopy,
 } from "./account.js"
 import {
-  onDeliveryInput,
-  onDeliveryScreen,
-  previewOnDelivery,
-  saveOnDelivery,
-} from "./al-recibir.js"
-import { decideFit, fitInput, stopFit } from "./aprende.js"
-import {
   approveBrief,
   argosRulesInput,
   argosView,
@@ -43,7 +36,7 @@ import {
   setCampaignMode,
   updateArgosRules,
 } from "./argos-view.js"
-import { collectPendingRests } from "./automatico.js"
+import { collectPendingRests } from "./automations.js"
 import {
   brandInput,
   checkLinkName,
@@ -106,6 +99,35 @@ import {
   supportInput,
 } from "./contract.js"
 import { receiveAdminRequest } from "./contract-orders.js"
+import {
+  acceptCourierInvitation,
+  courierAgency,
+  courierAgencyInput,
+  courierCash,
+  courierDelivered,
+  courierDeliverInput,
+  courierInvitationShared,
+  courierInvitationView,
+  courierMe,
+  courierMissed,
+  courierMissedInput,
+  courierPhoto,
+  courierPhotoOf,
+  courierPickedUp,
+  courierPickupInput,
+  courierProductPhoto,
+  courierProfileInput,
+  courierReceipt,
+  courierReceiptInput,
+  courierShipped,
+  courierToday,
+  inviteCourier,
+  leaveStore,
+  markKey,
+  saveCourierPhoto,
+  saveCourierProfile,
+  storeCourierPhoto,
+} from "./courier-app.js"
 import { setDeliverySlots, slotsInput } from "./couriers.js"
 import { createGroup, groupInput, listFilters, listGroups, removeGroup } from "./customer-groups.js"
 import { correctFact, factInput } from "./customer-profile.js"
@@ -143,6 +165,7 @@ import {
 } from "./dispatch.js"
 import { recordRefund, refundInput } from "./exchanges.js"
 import type { Storage } from "./files.js"
+import { decideFit, fitInput, stopFit } from "./fit-learning.js"
 import { storeHome } from "./home.js"
 import {
   templateInput as industryTemplateInput,
@@ -173,6 +196,12 @@ import {
   storeChoices,
   subscribeInput,
 } from "./notices.js"
+import {
+  onDeliveryInput,
+  onDeliveryScreen,
+  previewOnDelivery,
+  saveOnDelivery,
+} from "./on-delivery.js"
 import { skipInput, skipStep } from "./onboarding.js"
 import {
   addReceipt,
@@ -248,7 +277,6 @@ import {
   removePaymentQr,
   updatePayment,
 } from "./payment-methods.js"
-import { policyInput } from "./politica.js"
 import { gridInput, saveGrid, simulateInput, simulatePrice } from "./product-sheet.js"
 import {
   aiCap,
@@ -281,34 +309,29 @@ import {
 import { clientIp, createRateLimit } from "./rate-limit.js"
 import { receiptReaderOf } from "./receipt-check.js"
 import {
-  acceptCourierInvitation,
-  courierAgency,
-  courierAgencyInput,
-  courierDelivered,
-  courierDeliverInput,
-  courierInvitationShared,
-  courierInvitationView,
-  courierMe,
-  courierMissed,
-  courierMissedInput,
-  courierPhoto,
-  courierPhotoOf,
-  courierPickedUp,
-  courierPickupInput,
-  courierPlata,
-  courierProductPhoto,
-  courierProfileInput,
-  courierReceipt,
-  courierReceiptInput,
-  courierShipped,
-  courierToday,
-  inviteCourier,
-  leaveStore,
-  markKey,
-  saveCourierPhoto,
-  saveCourierProfile,
-  storeCourierPhoto,
-} from "./reparto.js"
+  addCasePhoto,
+  approveCase,
+  caseApproveInput,
+  caseDecideInput,
+  caseDetail,
+  caseInput,
+  caseNotice,
+  caseNoticeInput,
+  casePhoto,
+  caseReceiveInput,
+  caseRefundInput,
+  caseReviewInput,
+  decideCase,
+  previewCase,
+  previewReturnPolicy,
+  receiveCase,
+  refundCase,
+  requestCase,
+  returnPolicyScreen,
+  reviewCase,
+  saveReturnPolicy,
+} from "./return-cases.js"
+import { policyInput } from "./return-policy.js"
 import {
   changeZone,
   configOverview,
@@ -388,32 +411,9 @@ import {
   storeCouriers,
   updateCourier,
 } from "./team-couriers.js"
-import { closeTopic, topicCloseInput, topicDetail } from "./temas.js"
 import { timeZoneInput } from "./time.js"
+import { closeTopic, topicCloseInput, topicDetail } from "./topics.js"
 import { fromUrl, type UrlKind } from "./url-params.js"
-import {
-  addCasePhoto,
-  approveCase,
-  caseApproveInput,
-  caseDecideInput,
-  caseDetail,
-  caseInput,
-  caseNotice,
-  caseNoticeInput,
-  casePhoto,
-  caseReceiveInput,
-  caseRefundInput,
-  caseReviewInput,
-  decideCase,
-  previewCase,
-  previewReturnPolicy,
-  receiveCase,
-  refundCase,
-  requestCase,
-  returnPolicyScreen,
-  reviewCase,
-  saveReturnPolicy,
-} from "./vueltas.js"
 import {
   afterWhatsApp,
   connectWhatsApp,
@@ -976,7 +976,7 @@ export function createApp(deps: AppDeps) {
   )
   // «Mi plata hoy»: sus cobros en efectivo, lo que falta entregar y lo ya entregado, de cada tienda.
   app.get("/api/courier/money", async (c) =>
-    c.json(await courierPlata(deps.appDb, c.get("person"))),
+    c.json(await courierCash(deps.appDb, c.get("person"))),
   )
   app.patch("/api/courier/profile", async (c) => {
     const input = await bodyOf(c, courierProfileInput)
@@ -1951,7 +1951,7 @@ export function createApp(deps: AppDeps) {
     return c.json({ order: await reschedule(deps.appDb, c.get("person"), id, orderId, input) })
   })
   // Cambios y devoluciones con la política de la tienda (lienzo de Pedidos, tableros 10 y 11): el
-  // caso, enlazado al entregado, con cada paso y su permiso (`vueltas.ts`).
+  // caso, enlazado al entregado, con cada paso y su permiso (`return-cases.ts`).
   app.post("/api/stores/:id/orders/:orderId/returns", async (c) => {
     const input = await bodyOf(c, caseInput)
     const { id, orderId } = c.req.param()
@@ -1967,7 +1967,7 @@ export function createApp(deps: AppDeps) {
     const { id, caseId } = c.req.param()
     return c.json(await caseNotice(deps.appDb, c.get("person"), id, caseId, input))
   })
-  // Los reclamos que Sofi pasa como un tema: se ven y los cierra una persona (`temas.ts`).
+  // Los reclamos que Sofi pasa como un tema: se ven y los cierra una persona (`topics.ts`).
   app.get("/api/stores/:id/topics/:topicId", async (c) => {
     const { id, topicId } = c.req.param()
     return c.json({ topic: await topicDetail(deps.appDb, c.get("person"), id, topicId) })

@@ -14,8 +14,9 @@ import { and, eq } from "drizzle-orm"
 import type { z } from "zod"
 import type { Person } from "./account.js"
 import { SOFI_ACTOR } from "./agent.js"
-import { cancelExpiredIn, collectPendingRests, prepareDueIn, remindLinksIn } from "./automatico.js"
+import { cancelExpiredIn, collectPendingRests, prepareDueIn, remindLinksIn } from "./automations.js"
 import type { Buckets } from "./files.js"
+import { prepareAt } from "./order-steps.js"
 import {
   addReceipt,
   addReceiptIn,
@@ -24,7 +25,6 @@ import {
   packOrder,
   reviewPayment,
 } from "./orders.js"
-import { prepareAt } from "./pasos.js"
 import { addDays, storeClockIn } from "./time.js"
 
 /**
@@ -189,7 +189,7 @@ export async function seedDemoOrderInside(
     files
       ? {
           files: files.attachments,
-          bytes: new Uint8Array(readFileSync(new URL("./semilla-captura.png", import.meta.url))),
+          bytes: new Uint8Array(readFileSync(new URL("./seed-receipt.png", import.meta.url))),
           type: "image/png",
         }
       : null,

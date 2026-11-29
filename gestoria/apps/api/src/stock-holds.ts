@@ -10,7 +10,7 @@ import { type SQL, sql } from "drizzle-orm"
  *
  * - Separa un pedido por pagar hasta su vencimiento, y uno que espera que una persona confirme su
  *   captura mientras espera (no vence: el dinero puede estar en camino).
- * - Al vencer sin pago, la vuelta de gestorIA lo anula sola (`automatico.ts`): lo separado se libera.
+ * - Al vencer sin pago, la vuelta de gestorIA lo anula sola (`automations.ts`): lo separado se libera.
  * - Los pedidos de «Probar a Sofi», los que se pagan al recibir y los de antes no separan.
  */
 

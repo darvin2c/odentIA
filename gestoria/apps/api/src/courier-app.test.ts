@@ -27,8 +27,8 @@ import { and, eq, sql } from "drizzle-orm"
 import { createLocalJWKSet, exportJWK, generateKeyPair, type JWK, SignJWT } from "jose"
 import { afterAll, beforeAll, describe, expect, it } from "vitest"
 import { createApp } from "./app.js"
+import { asCourier, courierCash } from "./courier-app.js"
 import { memoryBuckets } from "./files.js"
-import { asCourier, courierPlata } from "./reparto.js"
 import { addDays, dayIn } from "./time.js"
 
 const ACCOUNT = "https://api.gestoria.test"
@@ -949,7 +949,7 @@ describe("«Mi plata hoy»: lo que cobró en efectivo y lo que falta entregar", 
   it("lo de otros días que nadie recibió sigue por entregar, aunque el pedido ya no esté en su lista", async () => {
     // Mañana (en la hora de la tienda): lo cobrado hoy es de otro día y sigue sin recibirse.
     const tomorrow = new Date(Date.now() + 36 * 3_600_000)
-    const next = (await courierPlata(db.appDb, pedro, tomorrow)).stores[0]!
+    const next = (await courierCash(db.appDb, pedro, tomorrow)).stores[0]!
     expect(next).toMatchObject({
       collected: [],
       collectedCents: 0,

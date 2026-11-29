@@ -14,9 +14,9 @@ import {
 import { and, asc, eq, gte, sql } from "drizzle-orm"
 import { z } from "zod"
 import type { Person } from "./account.js"
+import { holidaysIn, openDayFrom } from "./courier-availability.js"
 import { slotLabel, sortSlots, storeSlotsIn } from "./couriers.js"
 import { DISTRICT_BY_CODE, DISTRICTS, type District, isDistrict } from "./districts.js"
-import { holidaysIn, openDayFrom } from "./libres.js"
 import { inStore, StoreError } from "./stores.js"
 import { addDays, dayIn, storeClockIn, weekdayOf } from "./time.js"
 
@@ -646,7 +646,7 @@ export async function deliveryToDistrictIn(tx: Db, storeId: string, code: string
 
 /**
  * Lo que dice Sofi de quién paga el viaje si nadie lo recibe, no lo quiere recibir o no paga en la
- * puerta, antes de que pague. Si lo paga la clienta, queda en lo que paga (`cargos.ts`).
+ * puerta, antes de que pague. Si lo paga la clienta, queda en lo que paga (`charges.ts`).
  */
 export const FAILED_TRIP_WORDS: Record<FailedTrip, string> = {
   primera_tienda:

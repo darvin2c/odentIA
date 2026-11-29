@@ -8,7 +8,7 @@ import { inArray } from "drizzle-orm"
  *
  * - Lo pagado es lo confirmado menos lo que la tienda devolvió (tablero 17).
  * - Los cargos son lo que se debe además del total y no es venta: el viaje que no se entregó
- *   (`cargos.ts`). Un pedido anulado no los cobra.
+ *   (`charges.ts`). Un pedido anulado no los cobra.
  * - Falta cobrar = total + cargos − pagado − por confirmar (nunca menos de 0; 0 si se anuló).
  * - «Pagado»: no falta cobrar y todo lo que entró está confirmado.
  * - Lo pagado que pasa del total y sus cargos sobra: un pago doble, o lo que se devuelve de un

@@ -14,7 +14,7 @@ import {
 } from "@gestoria/db"
 import { z } from "zod"
 import { formatMoney, fractionDigits } from "./money.js"
-import { firstName } from "./pasos.js"
+import { firstName } from "./order-steps.js"
 
 /**
  * La política de cambios y devoluciones de cada tienda (lienzo de Pedidos, tableros 10 y 11;
@@ -25,7 +25,7 @@ import { firstName } from "./pasos.js"
  * de Sofi (`sofi/opciones.ts`). La pantalla «Así lo dice Sofi» muestra estas mismas frases.
  *
  * Lo que no es de la política: revisar lo que volvió y devolver el dinero siempre lo hace una
- * persona, y lo que vuelve con falla no vuelve al stock (`vueltas.ts`).
+ * persona, y lo que vuelve con falla no vuelve al stock (`return-cases.ts`).
  */
 
 export interface ReturnPolicy {

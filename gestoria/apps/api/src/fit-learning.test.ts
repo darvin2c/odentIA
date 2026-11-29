@@ -24,7 +24,7 @@ import { createLocalJWKSet, exportJWK, generateKeyPair, type JWK, SignJWT } from
 import { afterAll, beforeAll, describe, expect, it } from "vitest"
 import { SOFI_ACTOR, withAgent } from "./agent.js"
 import { createApp } from "./app.js"
-import { FIT_WORDS, reachesFit } from "./aprende.js"
+import { FIT_WORDS, reachesFit } from "./fit-learning.js"
 import type { ChatModel, ChatRequest, ModelReply } from "./sofi/model.js"
 import { toolCall } from "./sofi/model.js"
 

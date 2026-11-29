@@ -24,11 +24,10 @@ import { chargingPaymentsIn } from "../onboarding.js"
 import { type LinkDeps, pad } from "../orders.js"
 import { chargesOrders, linkStateIn } from "../payment-gateway.js"
 import { NEGOTIATED_PRICE_MS } from "../pricing.js"
-import { creditForOrderIn } from "../saldo-a-favor.js"
 import { COLLECTION_RANK } from "../settings.js"
+import { creditForOrderIn } from "../store-credit.js"
 import { momentWords, storeClockIn } from "../time.js"
 import { type OpenBrief, openBriefIn } from "./assignment.js"
-import { topicsFactsIn } from "./cambios.js"
 import { answersForAgent } from "./knowledge.js"
 import {
   addUsage,
@@ -51,6 +50,7 @@ import {
   teamNow,
 } from "./options.js"
 import { lookAtPhotos, type PhotoDeps, photoNotesIn } from "./photos.js"
+import { topicsFactsIn } from "./return-tools.js"
 import { amountsIn, checkReply, percentsIn } from "./review.js"
 import {
   bargainOf,
@@ -974,7 +974,7 @@ async function turn(
   const spoken = text ? amountsIn(text, loaded.currency) : []
   const cost = deps.model ? costMicros(deps.model.name, usage) : null
   const offered = text && !trace.handoff ? offeredIn(trace, spoken) : null
-  // La horma aprobada que de verdad dijo, tal cual (`aprende.ts`).
+  // La horma aprobada que de verdad dijo, tal cual (`fit-learning.ts`).
   const fitSaid = text
     ? [
         ...new Set(

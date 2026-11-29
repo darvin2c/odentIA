@@ -22,15 +22,6 @@ import {
 import { and, asc, desc, eq, inArray, isNotNull, isNull, or, sql } from "drizzle-orm"
 import { z } from "zod"
 import { SOFI_ACTOR, withAgent } from "../agent.js"
-import {
-  type OnDeliveryCheck,
-  type OnDeliveryFacts,
-  type OnDeliveryPolicy,
-  onDeliveryPolicyIn,
-  onDeliveryWaysIn,
-  onDeliveryWords,
-} from "../al-recibir.js"
-import { fitWordsIn } from "../aprende.js"
 import { type Balance, balanceIn, balancesIn } from "../balance.js"
 import { countConversation } from "../contract.js"
 import { familyIn, lastConsentIn } from "../customer-profile.js"
@@ -46,8 +37,17 @@ import {
 } from "../delivery.js"
 import { districtFromWords, districtName } from "../districts.js"
 import type { Storage } from "../files.js"
+import { fitWordsIn } from "../fit-learning.js"
 import { sofiMediaIn } from "../media.js"
 import { fractionDigits, formatMoney as intlMoney } from "../money.js"
+import {
+  type OnDeliveryCheck,
+  type OnDeliveryFacts,
+  type OnDeliveryPolicy,
+  onDeliveryPolicyIn,
+  onDeliveryWaysIn,
+  onDeliveryWords,
+} from "../on-delivery.js"
 import { chargingPaymentsIn } from "../onboarding.js"
 import {
   addReceiptIn,
@@ -66,20 +66,10 @@ import { chargesOrders, linkStateIn } from "../payment-gateway.js"
 import { LINK_REVOKED } from "../payment-link.js"
 import { autoUnitCents, floorOf, type Quote } from "../pricing.js"
 import { addQuestionIn } from "../questions.js"
-import { availableOf, heldIn } from "../separar.js"
 import { COLLECTION_RANK } from "../settings.js"
+import { availableOf, heldIn } from "../stock-holds.js"
 import { StoreError } from "../stores.js"
 import { momentWords } from "../time.js"
-import {
-  addToTopic,
-  deliveredLinesIn,
-  noteComplaint,
-  orderOf,
-  RETURN_DESCRIPTIONS,
-  RETURN_SCHEMAS,
-  readPolicy,
-  requestReturn,
-} from "./cambios.js"
 import { noteGapIn } from "./knowledge.js"
 import type { ToolDef } from "./model.js"
 import {
@@ -90,9 +80,19 @@ import {
   offerNotAllowed,
 } from "./options.js"
 import { lastReceiptPhotoIn } from "./photos.js"
-import { ToolProblem } from "./problema.js"
 import { type SofiProductFacts, sofiFactsIn } from "./product-sheet.js"
+import {
+  addToTopic,
+  deliveredLinesIn,
+  noteComplaint,
+  orderOf,
+  RETURN_DESCRIPTIONS,
+  RETURN_SCHEMAS,
+  readPolicy,
+  requestReturn,
+} from "./return-tools.js"
 import { amountsIn, percentsIn } from "./review.js"
+import { ToolProblem } from "./tool-problem.js"
 
 /**
  * Las herramientas de Sofi (paso B5, tablero 8). Cada una llama a la misma operación de negocio
@@ -146,7 +146,7 @@ export interface TurnTrace {
   optOut: string | null
   /** Lo que pasó a una persona como un tema (un cambio, una devolución, un reclamo), sin callarse. */
   topic: string | null
-  /** La horma aprobada de lo que buscó (`aprende.ts`): si la dijo, lo dice «Por qué». */
+  /** La horma aprobada de lo que buscó (`fit-learning.ts`): si la dijo, lo dice «Por qué». */
   fits: { name: string; words: string }[]
   /** Las fotos y el video que manda con su respuesta (`mandar_foto`). */
   media: SentMedia[]
@@ -2044,7 +2044,7 @@ async function deliveryTo(ctx: SofiToolContext, args: z.infer<typeof SCHEMAS.ver
 /* ------------------------------------------------------------- el pago al recibir */
 
 /**
- * Lo que dice Sofi del pago al recibir con la regla de la tienda (`al-recibir.ts`): la regla y su
+ * Lo que dice Sofi del pago al recibir con la regla de la tienda (`on-delivery.ts`): la regla y su
  * frase fija («dile»). Los importes de la frase quedan anotados para `checkReply`.
  */
 async function doorWords(

@@ -29,7 +29,6 @@ import {
   reviewPayment,
   trySale,
 } from "./orders.js"
-import { addDays, storeClockIn } from "./time.js"
 import {
   addCasePhotoIn,
   approveCaseIn,
@@ -37,7 +36,8 @@ import {
   receiveCaseIn,
   requestCaseIn,
   reviewCaseIn,
-} from "./vueltas.js"
+} from "./return-cases.js"
+import { addDays, storeClockIn } from "./time.js"
 
 /**
  * Los cambios y devoluciones con la política de la tienda (lienzo de Pedidos, tableros 10 y 11),
@@ -218,7 +218,7 @@ export async function seedDemoReturns(
   const approve = (caseId: string, pickupOn: string | null = null) =>
     approveCaseIn(tx, storeId, rosa.userId, caseId, { pickupOn })
 
-  // Andrea Castillo: ya tiene su sandalia beige 37 entregada (`semilla-clientes.ts`).
+  // Andrea Castillo: ya tiene su sandalia beige 37 entregada (`seed-customers.ts`).
   const [andrea] = await tx
     .select({ id: saleOrder.id })
     .from(saleOrder)

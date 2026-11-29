@@ -4,7 +4,7 @@
  * recibe hechos de aquí (ADR 0247).
  */
 
-/** El paso que ve todo gestorIA (`pasos.ts`): el mismo nombre en Pedidos, Despachos y la app. */
+/** El paso que ve todo gestorIA (`order-steps.ts`): el mismo nombre en Pedidos, Despachos y la app. */
 export type CourierStep =
   | "por_pagar"
   | "por_confirmar"
@@ -82,7 +82,7 @@ export type PickupCondition = (typeof PICKUP_CONDITIONS)[number]["value"]
 
 /**
  * Un recojo (el cambio o la devolución de una clienta): lo que recoge, con su foto y su talla, y, si
- * es un cambio, lo que deja (`lines` del pedido). Sale del caso (`vueltas.ts`), no de otro dato.
+ * es un cambio, lo que deja (`lines` del pedido). Sale del caso (`return-cases.ts`), no de otro dato.
  */
 export interface CourierPickup {
   kind: "cambio" | "devolucion"
@@ -204,7 +204,7 @@ export interface CourierHandover {
  * `cashToReceiveIn`): el efectivo que cobró en la puerta, lo que le falta entregar a la tienda y lo
  * que la tienda ya le recibió. Reparto solo lo muestra.
  */
-export interface CourierPlata {
+export interface CourierCash {
   store: CourierStore
   /** Hoy en la hora de la tienda (ISO). */
   today: string
@@ -224,8 +224,8 @@ export interface CourierPlata {
   walletCents: number
 }
 
-export interface CourierPlataToday {
-  stores: CourierPlata[]
+export interface CourierCashToday {
+  stores: CourierCash[]
 }
 
 export interface CourierToday {

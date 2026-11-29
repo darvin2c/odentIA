@@ -176,7 +176,7 @@ export async function seedDemoConfiguration(tx: Db, storeId: string): Promise<vo
     .where(eq(storePaymentMethod.storeId, storeId))
     .limit(1)
   if (!anyPayment)
-    // Cobros (tablero 6): Yape y Plin con su celular y su titular (el QR lo suma semilla-cobros.ts),
+    // Cobros (tablero 6): Yape y Plin con su celular y su titular (el QR lo suma seed-payment-methods.ts),
     // la transferencia con su banco, su cuenta y un CCI con sus dígitos de control, y lo de al
     // recibir con su nota. Lo que envía Sofi lo arma el servidor igual que aquí.
     await tx.insert(storePaymentMethod).values([

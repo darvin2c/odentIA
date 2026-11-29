@@ -27,6 +27,8 @@ import { eq, sql } from "drizzle-orm"
 import { createLocalJWKSet, exportJWK, generateKeyPair, type JWK, SignJWT } from "jose"
 import { afterAll, beforeAll, describe, expect, it } from "vitest"
 import { SOFI_ACTOR, withAgent } from "./agent.js"
+import { createApp } from "./app.js"
+import { remindPayBeforeIn } from "./automations.js"
 import {
   advanceOf,
   changeOf,
@@ -34,11 +36,9 @@ import {
   DEFAULT_ON_DELIVERY,
   type OnDeliveryFacts,
   onDeliveryWords,
-} from "./al-recibir.js"
-import { createApp } from "./app.js"
-import { remindPayBeforeIn } from "./automatico.js"
+} from "./on-delivery.js"
+import { prepareAt } from "./order-steps.js"
 import { createOrderIn, type LinkDeps, orderInput, receiveLinkNotice } from "./orders.js"
-import { prepareAt } from "./pasos.js"
 import type { LinkAdapter, LinkOrder, LinkPayment } from "./payment-link.js"
 import { sealSecret } from "./secrets.js"
 import { DEFAULT_CHOICES } from "./sofi/options.js"

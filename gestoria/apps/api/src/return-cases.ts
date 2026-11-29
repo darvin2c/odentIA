@@ -60,6 +60,7 @@ import type { Storage } from "./files.js"
 import { returnCasePhotoKey } from "./keys.js"
 import { MediaOff } from "./media.js"
 import { formatMoney } from "./money.js"
+import { firstName } from "./order-steps.js"
 import {
   dayText,
   firstPhotosIn,
@@ -77,7 +78,6 @@ import {
   uuidOr404,
   withLinkToken,
 } from "./orders.js"
-import { firstName } from "./pasos.js"
 import { linkStateIn, linkTokenIn } from "./payment-gateway.js"
 import { LINK_REVOKED, type LinkRefund } from "./payment-link.js"
 import { can, type StoreSeat } from "./permissions.js"
@@ -97,11 +97,11 @@ import {
   RUBRO_NAMES,
   sofiWords,
   type WordsContext,
-} from "./politica.js"
-import { creditExpiry, creditWords, leaveCreditIn } from "./saldo-a-favor.js"
+} from "./return-policy.js"
 import { openSecret } from "./secrets.js"
 import { DEFAULT_CHOICES } from "./sofi/options.js"
 import { recordReturn } from "./stock.js"
+import { creditExpiry, creditWords, leaveCreditIn } from "./store-credit.js"
 import { inStore, StoreError } from "./stores.js"
 import { dayIn, storeClockIn } from "./time.js"
 
@@ -118,7 +118,7 @@ import { dayIn, storeClockIn } from "./time.js"
  * no) y cerrado (el cambio enviado, el dinero devuelto o el saldo a favor). Cada paso guarda quién y
  * cuándo, y la historia del pedido entregado lo cuenta (`order_event`, «vuelta»).
  *
- * La política se evalúa en un solo lugar (`checkPolicy` de `politica.ts`) para Sofi, «Te toca» y la
+ * La política se evalúa en un solo lugar (`checkPolicy` de `return-policy.ts`) para Sofi, «Te toca» y la
  * página. Mientras está solicitado, el caso se evalúa con la política de hoy (si la tienda la cambia,
  * se rearma solo); al aprobarlo, queda lo acordado (`terms`).
  */

@@ -3,7 +3,7 @@ import { and, asc, count, desc, eq, isNull, max, sql } from "drizzle-orm"
 import { z } from "zod"
 import type { Person } from "../account.js"
 import { SOFI_ACTOR } from "../agent.js"
-import { fitNotesIn, fitProposalsIn } from "../aprende.js"
+import { fitNotesIn, fitProposalsIn } from "../fit-learning.js"
 import { inStore, StoreError } from "../stores.js"
 
 /**
@@ -16,7 +16,7 @@ import { inStore, StoreError } from "../stores.js"
  * - «Lo que aprendió» son las preguntas que Sofi no supo responder en una conversación de verdad
  *   (`agent_gap`), anotadas al pasar el chat a una persona. Solo propone: la tienda la responde
  *   (va a «Lo que sabe») o la quita. Nada se agrega solo.
- * - También lo que aprende gestorIA de lo que vuelve (`aprende.ts`): la horma de un producto que
+ * - También lo que aprende gestorIA de lo que vuelve (`fit-learning.ts`): la horma de un producto que
  *   vuelve seguido por la talla. Aprobada, queda en «Lo que sabe», en sus productos.
  */
 

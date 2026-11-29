@@ -12,7 +12,7 @@ import { eq, sql } from "drizzle-orm"
 import { createLocalJWKSet, exportJWK, generateKeyPair, type JWK, SignJWT } from "jose"
 import { afterAll, beforeAll, describe, expect, it } from "vitest"
 import { createApp } from "./app.js"
-import { netKind, runCourierPushRound, SETTLE_MS, whenText } from "./avisos-reparto.js"
+import { netKind, runCourierPushRound, SETTLE_MS, whenText } from "./courier-notices.js"
 import type { PushDelivery, PushSender } from "./notices.js"
 import { addDays, dayIn } from "./time.js"
 

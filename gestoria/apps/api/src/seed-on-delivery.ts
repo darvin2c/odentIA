@@ -17,13 +17,14 @@ import { and, eq } from "drizzle-orm"
 import type { z } from "zod"
 import type { Person } from "./account.js"
 import { SOFI_ACTOR } from "./agent.js"
+import { remindPayBeforeIn } from "./automations.js"
 import {
   checkOnDelivery,
   DEFAULT_ON_DELIVERY,
   onDeliveryWaysIn,
   onDeliveryWords,
-} from "./al-recibir.js"
-import { remindPayBeforeIn } from "./automatico.js"
+} from "./on-delivery.js"
+import { prepareAt } from "./order-steps.js"
 import {
   assignCourier,
   createOrderIn,
@@ -33,7 +34,6 @@ import {
   orderInput,
   reschedule,
 } from "./orders.js"
-import { prepareAt } from "./pasos.js"
 import { storeClockIn } from "./time.js"
 
 /**

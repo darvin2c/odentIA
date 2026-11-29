@@ -26,7 +26,7 @@ import { addDays, momentWords, startOfDay } from "./time.js"
  * - «En camino», «Entregado» y «Anulado»: los de la base.
  * - «No se entregó» (una salida del camino): volvió sin entregar, no salió otra vez y su nuevo día
  *   todavía no llega; ese día vuelve a «Preparando».
- * - «Por recoger» y «Recogido» (cambios y devoluciones con la política, `vueltas.ts`): salen del
+ * - «Por recoger» y «Recogido» (cambios y devoluciones con la política, `return-cases.ts`): salen del
  *   caso. El viaje de una devolución (no lleva nada) está «Por recoger» hasta que vuelve; el pedido de
  *   un cambio o una devolución que ya volvió está «Recogido» hasta que una persona lo revisa.
  *   Despachos suma así los recojos como paradas del día, con su día, su repartidor y su franja.
@@ -514,7 +514,7 @@ export function pathStepsOf(input: PathInput): PathStep[] {
 /** El paso del camino en que está: una salida se ve en el paso al que volvió. */
 function placeOf(input: PathInput, path: PathStep[]): number {
   if (input.step === "anulado") return -1
-  // El recojo de una devolución no sigue el camino de una entrega: se ve en su caso (`vueltas.ts`).
+  // El recojo de una devolución no sigue el camino de una entrega: se ve en su caso (`return-cases.ts`).
   if (input.step === "por_recoger") return path.indexOf("preparando")
   if (input.step === "recogido") return path.length - 1
   // Lo que no quiso recibir o no pagó salió y volvió: se ve en «En camino», hasta donde llegó (como
@@ -541,7 +541,7 @@ function placeOf(input: PathInput, path: PathStep[]): number {
  */
 export function missingOf(input: PathInput): StepNext[] {
   const { step } = input
-  // Lo que falta de un recojo lo dice su caso (`vueltas.ts`).
+  // Lo que falta de un recojo lo dice su caso (`return-cases.ts`).
   if (step === "anulado" || step === "entregado" || step === "por_recoger" || step === "recogido")
     return []
   const n = firstName(input.customerName)
