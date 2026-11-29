@@ -463,6 +463,7 @@ import {
   nativeDeviceInput,
 } from "./firebase.js"
 import { androidRelease } from "./android-release.js"
+import { updateAsset, updateFor } from "./android-updates.js"
 
 export interface AppDeps {
   /** El rol de la aplicación: todo pedido de una persona, dentro de las reglas de su tienda. */
@@ -1019,6 +1020,37 @@ export function createApp(deps: AppDeps) {
       ...(await androidRelease(deps.storage)),
       notices: Boolean(deps.firebaseEnabled),
     })
+  })
+
+  // Las actualizaciones por aire de Reparto (`android-updates.ts`): sin cuenta, como el APK. Lo
+  // que se sirve ya viene firmado; el celular rechaza lo que no coincide con su certificado.
+  const updatesLimit = createRateLimit({ max: 120, windowMs: 60000 })
+  app.get("/api/courier/updates", async (c) => {
+    if (!updatesLimit.hit(clientIp(c.req.raw.headers)))
+      return c.json(errorBody(c, "RATE_LIMIT", "Espera un momento."), 429)
+    const reply = await updateFor(deps.storage, {
+      protocol: c.req.header("expo-protocol-version"),
+      platform: c.req.header("expo-platform"),
+      runtime: c.req.header("expo-runtime-version"),
+      current: c.req.header("expo-current-update-id"),
+    })
+    c.header("expo-protocol-version", "1")
+    c.header("expo-sfv-version", "0")
+    c.header("Cache-Control", "private, max-age=0")
+    if (reply.status === 400) return c.json(errorBody(c, "VALIDATION_ERROR", reply.message), 400)
+    if (reply.status === 204) return c.body(null, 204)
+    c.header("Content-Type", `multipart/mixed; boundary=${reply.boundary}`)
+    return c.body(reply.body)
+  })
+  app.get("/api/courier/updates/assets/:hash", async (c) => {
+    if (!updatesLimit.hit(clientIp(c.req.raw.headers)))
+      return c.json(errorBody(c, "RATE_LIMIT", "Espera un momento."), 429)
+    const bytes = await updateAsset(deps.storage, c.req.param("hash"))
+    if (!bytes) return c.json(errorBody(c, "NOT_FOUND", "Archivo no encontrado."), 404)
+    // Su nombre es su huella: nunca cambia de contenido.
+    c.header("Cache-Control", "public, max-age=31536000, immutable")
+    c.header("Content-Type", "application/octet-stream")
+    return c.body(new Uint8Array(bytes))
   })
 
   const statusLimit = createRateLimit({ max: 60, windowMs: 60000 })
