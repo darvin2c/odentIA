@@ -973,8 +973,23 @@ La app del Grupo Sallca para quien vende productos con envío por WhatsApp, Inst
   previsualizarlo no lo gasta. Queda en una cookie `__Host-`, `httpOnly` y `Secure`, por 7 días; la
   base guarda solo las huellas y la aplicación solo puede emitir.
 - La página `/chat` (privada, sin caché) muestra lo que escribió la clienta y lo que de verdad le
-  llegó, nunca lo «sin enviar» ni el detalle de Sofi. No se escribe desde la web: se sigue en
-  WhatsApp con el código de su pedido.
+  llegó, nunca lo «sin enviar» ni el detalle de Sofi (`publicMessages`). Con la sesión se escribe en
+  esa misma conversación; sin ella, en el chat web del carrito.
+
+## Conversar con Sofi desde la vitrina (`apps/api/src/storefront-messages.ts`)
+
+- Es la tubería de siempre (`answer`). Sin cuenta, la clave del carrito abre una conversación `web`
+  aislada: no se une a otra por teléfono ni por número de pedido, no la leen `search_history` ni
+  Argos, y un carrito de un chat de otro canal no la abre.
+- Lo respondido en la web queda `delivery = 'web'`: el envío toma solo `unsent`. Lo escrito en la web
+  (`canal:web`) no toca `last_customer_at`. Si hay algo de WhatsApp sin responder, la respuesta sale
+  por WhatsApp (`answersOnWeb`).
+- Cada envío lleva el id del navegador (repetirlo no duplica y vuelve a pedir la respuesta que
+  faltó), con tope por minuto, por tienda y 60 al día por conversación. Se entrega solo texto: sin
+  fotos, avisos de stock ni permisos de promociones; el equipo no responde un chat web.
+- «Seguir por WhatsApp» lleva un código al azar del carrito (24 horas, una vez, solo su huella). Al
+  llegar por WhatsApp pasa lo elegido como dato de ese mensaje; no une las conversaciones ni le
+  muestra a la web nada de WhatsApp.
 
 ## La web pública (B8)
 

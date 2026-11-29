@@ -20,6 +20,12 @@ export const STOREFRONT_ACTOR = "agente:vitrina"
 export type AgentActor = typeof SOFI_ACTOR | typeof ARGOS_ACTOR | typeof STOREFRONT_ACTOR
 
 /**
+ * Quien escribe desde la vitrina (`storefront-messages.ts`). Es un canal, como «canal:whatsapp»:
+ * lo anota el sistema, y lo que se le responde se ve en la web, nunca sale por otro canal.
+ */
+export const WEB_CHANNEL_ACTOR = "canal:web"
+
+/**
  * gestorIA cuando hace algo sola en un pedido (lienzo de Pedidos, tablero 14; ADR 0241): pasarlo a
  * «Preparando» el día de la entrega, asignar al repartidor de siempre o anular lo que venció sin
  * pago. No es un agente ni una cuenta: lo escribe el sistema, con el dueño de la base, y en la

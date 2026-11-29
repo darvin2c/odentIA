@@ -440,6 +440,8 @@ export interface SofiToolContext {
   conversationId: string
   /** La conversación de prueba: sus pedidos son de prueba. */
   test: boolean
+  /** Esta respuesta se lee en la vitrina (`answersOnWeb`). */
+  web?: boolean
   channel: OrderChannel
   currency: string
   today: string
@@ -1635,7 +1637,7 @@ async function paymentLink(ctx: SofiToolContext, args: z.infer<typeof SCHEMAS.pa
     }
     // Aparte del link del pedido, que se puede compartir: el suyo para ver esta conversación en la
     // web. Si no se puede emitir, el cobro sigue igual.
-    const personal = ctx.test
+    const personal = ctx.test || ctx.web
       ? null
       : await withAgent(ctx.appDb, SOFI_ACTOR, ctx.storeId, (tx) =>
           personalChatUrlIn(tx, ctx.storeId, ctx.conversationId, order.id),
@@ -2278,6 +2280,11 @@ async function noteConsent(ctx: SofiToolContext, state: ConsentState, quote: str
       .from(conversation)
       .where(and(eq(conversation.id, ctx.conversationId), eq(conversation.storeId, ctx.storeId)))
     if (!conv) throw new ToolProblem("La conversación no existe", "DATOS")
+    if (conv.channel === "web")
+      throw new ToolProblem(
+        "En la web no se anotan permisos de promociones: no hay a dónde escribirle. No le preguntes",
+        "WEB",
+      )
     if (quote.replace(/\s/g, "").length < MIN_QUOTE_CHARS)
       throw new ToolProblem(
         "Esa cita es muy corta: no se anotó. Copia sus palabras tal cual de lo que acaba de escribir",
@@ -2388,6 +2395,12 @@ const RUN: Record<SofiToolName, (ctx: SofiToolContext, args: never) => Promise<u
  * agotado, un pedido que ya cambió) vuelve como respuesta para el modelo, no como error: así
  * Sofi lo dice y sigue. Un error inesperado sube.
  */
+const NOT_ON_WEB: Partial<Record<SofiToolName, string>> = {
+  send_photo: "En la web no se mandan fotos ni videos: dile que los ve en la página del producto",
+  notify_when_back:
+    "En la web no hay a dónde avisarle: dile que toque «Seguir por WhatsApp» y lo pida ahí",
+}
+
 export async function runTool(
   ctx: SofiToolContext,
   name: string,
@@ -2404,6 +2417,12 @@ export async function runTool(
   } catch {
     ctx.trace.tools.push({ name, ok: false, code: "DATOS" })
     return JSON.stringify({ ok: false, problem: "Los datos no se entendieron: revisa los campos" })
+  }
+  // Desde la web no sale nada más que el texto, ni hay a dónde avisarle después.
+  const notOnWeb = ctx.web ? NOT_ON_WEB[tool] : undefined
+  if (notOnWeb) {
+    ctx.trace.tools.push({ name, ok: false, code: "WEB" })
+    return JSON.stringify({ ok: false, problem: notOnWeb })
   }
   try {
     const result = (await RUN[tool](ctx, args as never)) as { ok?: boolean }

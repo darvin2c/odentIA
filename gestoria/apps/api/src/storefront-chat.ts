@@ -85,10 +85,34 @@ export async function redeemChat(ownerDb: Db, link: string, token: string) {
 }
 
 /**
- * La conversación de una sesión vigente: solo lo que la clienta escribió y lo que de verdad le
- * llegó (nunca un borrador sin enviar, el detalle de Sofi, quién del equipo escribió ni las fotos).
+ * Lo público de una conversación: solo lo que la clienta escribió y lo que de verdad le llegó (por
+ * su canal o en la web); nunca un borrador sin enviar, el detalle de Sofi, quién del equipo escribió
+ * ni las fotos.
  */
-export async function chatHistory(ownerDb: Db, link: string, session: string) {
+export async function publicMessages(ownerDb: Db, storeId: string, conversationId: string) {
+  const messages = await ownerDb.execute<{
+    author: "customer" | "sofi" | "person"
+    text: string
+    at: string
+  }>(sql`
+    select m.author, m.text,
+      to_char(m.created_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') as at
+    from conversation_message m
+    left join whatsapp_send w on w.store_id = m.store_id and w.message_id = m.id
+    where m.store_id = ${storeId} and m.conversation_id = ${conversationId}
+      and (m.author = 'customer' or m.delivery in ('sent_externally', 'web')
+        or w.state in ('sent', 'delivered', 'read'))
+    order by m.seq desc limit ${HISTORY_LIMIT}
+  `)
+  return [...messages].reverse().map((m) => ({
+    author: m.author,
+    text: m.text.replace(PERSONAL_LINK, "(tu enlace personal)"),
+    at: m.at,
+  }))
+}
+
+/** La conversación de una sesión vigente de este navegador, con lo que se muestra de la tienda. */
+export async function sessionChat(ownerDb: Db, link: string, session: string) {
   const closed = () =>
     new StoreError(401, "CHAT_SESSION_ENDED", "Tu acceso a la conversación terminó.")
   if (!SECRET.test(session)) throw closed()
@@ -115,28 +139,15 @@ export async function chatHistory(ownerDb: Db, link: string, session: string) {
     where c.session_hash = ${hashOf(session)} and c.session_expires_at > now() and l.name = ${link}
   `)
   if (!found) throw closed()
-  const messages = await ownerDb.execute<{
-    author: "customer" | "sofi" | "person"
-    text: string
-    at: string
-  }>(sql`
-    select m.author, m.text,
-      to_char(m.created_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') as at
-    from conversation_message m
-    left join whatsapp_send w on w.store_id = m.store_id and w.message_id = m.id
-    where m.store_id = ${found.store_id} and m.conversation_id = ${found.conversation_id}
-      and (m.author = 'customer' or m.delivery = 'sent_externally'
-        or w.state in ('sent', 'delivered', 'read'))
-    order by m.seq desc limit ${HISTORY_LIMIT}
-  `)
+  return found
+}
+
+export async function chatHistory(ownerDb: Db, link: string, session: string) {
+  const found = await sessionChat(ownerDb, link, session)
   return {
     shop: { name: found.name, color: found.color, timeZone: found.time_zone },
     whatsapp: found.whatsapp,
     code: found.code,
-    messages: [...messages].reverse().map((m) => ({
-      author: m.author,
-      text: m.text.replace(PERSONAL_LINK, "(tu enlace personal)"),
-      at: m.at,
-    })),
+    messages: await publicMessages(ownerDb, found.store_id, found.conversation_id),
   }
 }

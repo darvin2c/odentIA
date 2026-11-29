@@ -3129,8 +3129,11 @@ export const storeAgent = pgTable(
   ],
 )
 
-/** Por dónde llega una conversación. «prueba»: la del equipo en «Probar a Sofi». */
-export const CONVERSATION_CHANNELS = ["whatsapp", "instagram", "messenger", "test"] as const
+/**
+ * Por dónde llega una conversación. «test»: la del equipo en «Probar a Sofi». «web»: la de la
+ * vitrina sin cuenta, aislada (`0129`).
+ */
+export const CONVERSATION_CHANNELS = ["whatsapp", "instagram", "messenger", "test", "web"] as const
 export type ConversationChannel = (typeof CONVERSATION_CHANNELS)[number]
 
 /** Quién atiende: Sofi, o una persona que la tomó («Atender yo») o a quien Sofi se la pasó. */
@@ -3194,11 +3197,12 @@ export type MessageAuthor = (typeof MESSAGE_AUTHORS)[number]
 
 /**
  * Cómo salió un mensaje al cliente: «prueba» (la conversación de prueba: no hay a quién
- * enviarlo) o «sin_enviar» (lo que se escribió para enviar). Nulo en lo que escribe el cliente.
+ * enviarlo), «sin_enviar» (lo que se escribió para enviar) o «web» (lo que se responde en la
+ * vitrina: se ve allí y nunca se envía por un canal). Nulo en lo que escribe el cliente.
  * Si de verdad salió por WhatsApp lo dice `whatsapp_send`, nunca esta columna (el mensaje no se
  * cambia después de escrito).
  */
-export const MESSAGE_DELIVERIES = ["test", "unsent", "sent_externally"] as const
+export const MESSAGE_DELIVERIES = ["test", "unsent", "sent_externally", "web"] as const
 export type MessageDelivery = (typeof MESSAGE_DELIVERIES)[number]
 
 /**
@@ -3743,7 +3747,14 @@ export const customerConsent = pgTable(
   },
   (table) => [
     check("customer_consent_state_check", inList("state", CONSENT_STATES)),
-    check("customer_consent_channel_check", inList("channel", CONVERSATION_CHANNELS)),
+    // Sin «web»: desde la vitrina no hay a dónde escribirle promociones.
+    check(
+      "customer_consent_channel_check",
+      inList(
+        "channel",
+        CONVERSATION_CHANNELS.filter((c) => c !== "web"),
+      ),
+    ),
     check(
       "customer_consent_quote_check",
       sql`char_length(btrim(${table.quote})) between 1 and 300`,
@@ -5334,6 +5345,9 @@ export const storefrontCart = pgTable(
     version: integer("version").notNull().default(1),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+    /** La huella del código de «Seguir por WhatsApp»; se borra al usarlo (`0129`). */
+    followHash: text("follow_hash"),
+    followExpiresAt: timestamp("follow_expires_at", { withTimezone: true }),
   },
   (t) => [
     foreignKey({
@@ -5361,6 +5375,11 @@ export const storefrontCart = pgTable(
       sql`${t.delivery} is null or jsonb_typeof(${t.delivery}) = 'object'`,
     ),
     check("storefront_cart_version_check", sql`${t.version} > 0`),
+    check(
+      "storefront_cart_follow_check",
+      sql`(${t.followHash} is null) = (${t.followExpiresAt} is null) and (${t.followHash} is null or ${t.followHash} ~ '^[0-9a-f]{64}$')`,
+    ),
+    uniqueIndex("storefront_cart_follow_uidx").on(t.followHash).where(sql`follow_hash is not null`),
   ],
 )
 

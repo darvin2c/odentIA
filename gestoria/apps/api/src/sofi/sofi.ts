@@ -14,7 +14,7 @@ import {
   withSessionLock,
 } from "@gestoria/db"
 import { and, asc, desc, eq, gt, inArray, sql } from "drizzle-orm"
-import { SOFI_ACTOR, withAgent } from "../agent.js"
+import { SOFI_ACTOR, WEB_CHANNEL_ACTOR, withAgent } from "../agent.js"
 import { balancesIn } from "../balance.js"
 import { type AgentStop, agentStopIn, countConversation } from "../contract.js"
 import { linkedChatsIn } from "../conversation-history.js"
@@ -112,6 +112,26 @@ export const handoffLater = (back: string) =>
 const handoffText = (back: string | null) => (back ? handoffLater(back) : SOFI_HANDOFF)
 const fallbackText = (back: string | null) =>
   back ? `Déjame revisarlo con el equipo y te escribo por aquí ${endWith(back)}` : SOFI_FALLBACK
+
+/** En la web nadie del equipo responde: ni el aviso fijo promete escribir por ahí. */
+export const SOFI_WEB_HANDOFF =
+  "Esto lo tiene que ver una persona de la tienda y por aquí no puede responderte: sigue por WhatsApp."
+const webHandoffText = (back: string | null) =>
+  back ? `${SOFI_WEB_HANDOFF} El equipo vuelve ${endWith(back)}` : SOFI_WEB_HANDOFF
+
+/** Lo que cambia cuando la respuesta se lee en la vitrina. */
+const WEB_NOTE =
+  "ESTA RESPUESTA SE LEE EN LA WEB DE LA TIENDA, no en WhatsApp. Aquí no mandas fotos ni videos (las ve en la página del producto), no puedes avisarle después ni escribirle, y no prometes hacerlo. No pidas la captura por aquí: para mandarla, o para que la atienda una persona, que toque «Seguir por WhatsApp»."
+
+/**
+ * Se responde en la web si la conversación es de la web o si todo lo que se responde ahora se
+ * escribió ahí. Con algo escrito por su canal entre eso, o en un aviso de la tienda (no responde a
+ * nada), la respuesta sale por su canal.
+ */
+export function answersOnWeb(channel: string, unanswered: { actorUserId: string }[]): boolean {
+  if (channel === "web") return true
+  return unanswered.length > 0 && unanswered.every((m) => m.actorUserId === WEB_CHANNEL_ACTOR)
+}
 
 /** Cuántas veces llama al modelo en un turno como mucho, y cuánto espera en total. */
 export const SOFI_MAX_STEPS = 8
@@ -440,7 +460,11 @@ async function load(
       : []
     const arrival = await arrivalIn(tx, storeId, conversationId, history)
     // Lo que compró la clienta: su ficha (ADR 0223) con todos sus chats, no solo este.
-    const story = await conversationCustomerOrdersIn(tx, storeId, conversationId)
+    // La de la web está aislada: solo lo suyo, sin lo de otros chats de una ficha.
+    const story =
+      conv.channel === "web"
+        ? orders
+        : await conversationCustomerOrdersIn(tx, storeId, conversationId)
     const consent = await consentIn(tx, storeId, conversationId)
     const currency = shop!.currency
     const { today, timeZone } = await storeClockIn(tx, storeId, now)
@@ -484,7 +508,9 @@ async function load(
     const topics = await topicsFactsIn(tx, storeId, conversationId)
     // Su saldo a favor (dinero): Sofi se lo recuerda al venderle; se descuenta solo al armar el pedido.
     const fichas =
-      conv.channel === "test" ? null : await conversationRecordsIn(tx, storeId, conversationId)
+      conv.channel === "test" || conv.channel === "web"
+        ? null
+        : await conversationRecordsIn(tx, storeId, conversationId)
     const credit =
       fichas && !fichas.mixed
         ? ((await creditForOrderIn(tx, storeId, fichas.root, now))?.leftCents ?? 0)
@@ -683,6 +709,13 @@ async function arrivalIn(
     : []
   const cart = sent.length ? sent : await conversationCartLinesIn(tx, storeId, conversationId)
   const lines: string[] = []
+  // Vino de la web con un pedido ya anotado (`claimWebCartIn`): no está en esta conversación.
+  const webOrder = cartMessage?.detail.webOrder
+  if (typeof webOrder === "string")
+    lines.push(
+      "",
+      `DESDE LA WEB TIENE EL PEDIDO ${webOrder} POR PAGAR: no armes otro igual. Si quiere cambiarlo o no sabes cómo va, pásalo a una persona.`,
+    )
   if (from) {
     const [found] = await tx
       .select({ id: product.id, name: product.name })
@@ -782,7 +815,7 @@ export async function answer(
           -1,
           ...loaded.history.filter((m) => m.author === "customer").map((m) => m.seq),
         )
-        last = await turn(deps, storeId, loaded, notice)
+        last = await turn(deps, storeId, loaded, [], notice)
         if (last.status !== "replied" || last.handoff) return last
       }
       for (let round = notice ? 1 : 0; round < 2; round++) {
@@ -791,9 +824,16 @@ export async function answer(
         const fresh = loaded.history.filter((m) => m.author === "customer" && m.seq > answered)
         if (fresh.length === 0) return last
         if (round === 0 && loaded.history.at(-1)?.author !== "customer") return last
+        // Lo que se responde ahora, antes de reordenar: de ahí sale si se lee en la web.
+        const unanswered =
+          round === 0
+            ? loaded.history.slice(
+                loaded.history.findLastIndex((m) => m.author !== "customer") + 1,
+              )
+            : fresh
         loaded.history = [...loaded.history.filter((m) => !fresh.includes(m)), ...fresh]
         answered = Math.max(...fresh.map((m) => m.seq))
-        last = await turn(deps, storeId, loaded)
+        last = await turn(deps, storeId, loaded, unanswered)
         if (last.status !== "replied" || last.handoff) return last
       }
       return last
@@ -819,7 +859,7 @@ async function waitForPerson(
   conversationId: string,
   reason: string,
   /** Un aviso fijo para la clienta (fuera del horario: cuándo le responden). */
-  notice?: { text: string; detail: Record<string, unknown> },
+  notice?: { text: string; detail: Record<string, unknown>; web: boolean },
 ): Promise<void> {
   await withAgent(deps.appDb, SOFI_ACTOR, storeId, async (tx) => {
     const taken = await tx
@@ -840,7 +880,7 @@ async function waitForPerson(
         conversationId,
         author: "sofi",
         text: notice.text,
-        delivery: "unsent",
+        delivery: notice.web ? "web" : "unsent",
         detail: { handoff: reason, ...notice.detail },
         actorUserId: SOFI_ACTOR,
       })
@@ -851,11 +891,15 @@ async function turn(
   deps: SofiDeps,
   storeId: string,
   loaded: Loaded,
+  /** Los mensajes de la clienta que responde este turno; ninguno en un aviso de la tienda. */
+  unanswered: Loaded["history"],
   notice?: StoreNotice,
 ): Promise<AnswerResult> {
   const { conv } = loaded
   if (conv.handler === "person") return { status: "person" }
   const test = conv.channel === "test"
+  const web = answersOnWeb(conv.channel, unanswered)
+  const handoffFor = web ? webHandoffText : handoffText
   // Apagada, las conversaciones esperan a una persona; la de prueba sirve para probarla antes.
   if (!test && !loaded.agent?.enabled) {
     // Un aviso de la tienda con Sofi apagada no le cambia la conversación a nadie: no escribe.
@@ -873,8 +917,9 @@ async function turn(
   // responden (un aviso fijo, sin modelo) y espera a una persona. La de prueba sigue, para probarla.
   if (!test && !loaded.team.open && !loaded.choices.afterHoursSells) {
     await waitForPerson(deps, storeId, conv.id, "Fuera del horario del equipo", {
-      text: handoffText(loaded.team.back),
+      text: handoffFor(loaded.team.back),
       detail: loaded.team.back ? { outsideHours: loaded.team.back } : {},
+      web,
     })
     return { status: "outside_hours" }
   }
@@ -925,6 +970,7 @@ async function turn(
       storeId,
       conversationId: conv.id,
       test,
+      web,
       channel: channelOf(conv.channel),
       currency: loaded.currency,
       today: loaded.today,
@@ -960,6 +1006,7 @@ async function turn(
     const messages: ChatMessage[] = [
       { role: "system", content: SOFI_RULES },
       { role: "system", content: loaded.facts },
+      ...(web ? [{ role: "system" as const, content: WEB_NOTE }] : []),
       // La nota de cada foto va después de su mensaje, como de la tienda: nunca de la clienta.
       ...loaded.history.flatMap((m): ChatMessage[] => {
         const note = loaded.photoNotes.get(m.id)
@@ -1038,7 +1085,9 @@ async function turn(
   // Al pasar a una persona, el aviso fijo: no promete nada que no pase.
   const handoff = trace.handoff ?? (failure ? `Sofi no pudo responder: ${failure}` : null)
   const later = loaded.team.open ? null : loaded.team.back
-  const reply = trace.handoff ? handoffText(later) : (text ?? fallbackText(later))
+  const reply = trace.handoff
+    ? handoffFor(later)
+    : (text ?? (web ? webHandoffText(later) : fallbackText(later)))
   // Los importes de la respuesta, una vez: de ahí salen lo que mostró y lo que ofreció.
   const spoken = text ? amountsIn(text, loaded.currency) : []
   const cost = deps.model ? costMicros(deps.model.name, usage) : null
@@ -1127,7 +1176,7 @@ async function turn(
         conversationId: conv.id,
         author: "sofi",
         text: reply,
-        delivery: test ? "test" : "unsent",
+        delivery: test ? "test" : web ? "web" : "unsent",
         detail,
         actorUserId: SOFI_ACTOR,
       })

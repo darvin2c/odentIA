@@ -403,6 +403,7 @@ import { addMovement, kardex, movementInput } from "./stock.js"
 import { setStoreData, storeDataInput, storeProfile } from "./store-details.js"
 import { registerStorefrontCartRoutes } from "./storefront-cart-routes.js"
 import { chatHistory, redeemChat } from "./storefront-chat.js"
+import { registerStorefrontMessageRoutes } from "./storefront-messages.js"
 import { publicOrder, startPublicPayment, storefrontOrderUrl } from "./storefront-payment.js"
 import { previewShowcase, publicCatalog, publicShowcase } from "./storefront.js"
 import {
@@ -932,6 +933,9 @@ export function createApp(deps: AppDeps) {
     const session = /^Bearer (\S+)$/.exec(c.req.header("authorization") ?? "")?.[1] ?? ""
     return c.json(await chatHistory(deps.ownerDb, c.req.param("link"), session))
   })
+  // Conversar con Sofi desde la vitrina (`storefront-messages.ts`), con la clave del carrito o con
+  // la sesión del chat privado.
+  registerStorefrontMessageRoutes(app, { ownerDb: deps.ownerDb, sofi })
 
   // El catálogo público (la portada de `<tienda>.gestoria24.com`): solo lo que la tienda muestra en
   // la web, con el mismo tope de la vitrina.

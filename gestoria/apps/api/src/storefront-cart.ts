@@ -127,10 +127,10 @@ export interface StorefrontCartDeps {
   now?: () => Date
 }
 
-type CartRow = typeof storefrontCart.$inferSelect
+export type CartRow = typeof storefrontCart.$inferSelect
 
 const missing = () => new StoreError(404, "NOT_FOUND", "No encontramos ese carrito.")
-const hashOf = (key: string) => createHash("sha256").update(key).digest("hex")
+export const hashOf = (key: string) => createHash("sha256").update(key).digest("hex")
 const newKey = () => randomBytes(32).toString("base64url")
 
 const orderOpen = () =>
@@ -142,7 +142,7 @@ const orderOpen = () =>
 const cartChanged = () =>
   new StoreError(409, "CART_CHANGED", "Tu carrito cambió. Míralo otra vez antes de seguir.")
 
-async function storeOfLink(ownerDb: Db, link: string): Promise<string> {
+export async function storeOfLink(ownerDb: Db, link: string): Promise<string> {
   const [row] = /^[a-z0-9-]{3,63}$/.test(link)
     ? await ownerDb
         .select({ storeId: storeLink.storeId })
@@ -162,22 +162,32 @@ async function inCart<T>(
   fn: (tx: Db, storeId: string, cart: CartRow) => Promise<T>,
 ): Promise<T> {
   const storeId = await storeOfLink(deps.ownerDb, link)
+  return withAgent(deps.appDb, STOREFRONT_ACTOR, storeId, async (tx) =>
+    fn(tx, storeId, await cartOfKeyIn(tx, storeId, cartId, key)),
+  )
+}
+
+/** El carrito de esa tienda cuya clave es esta, tomado hasta que termine la transacción. */
+export async function cartOfKeyIn(
+  tx: Db,
+  storeId: string,
+  cartId: string,
+  key: string,
+): Promise<CartRow> {
   if (!z.uuid().safeParse(cartId).success || !/^[A-Za-z0-9_-]{43}$/.test(key)) throw missing()
-  return withAgent(deps.appDb, STOREFRONT_ACTOR, storeId, async (tx) => {
-    const [cart] = await tx
-      .select()
-      .from(storefrontCart)
-      .where(
-        and(
-          eq(storefrontCart.id, cartId),
-          eq(storefrontCart.storeId, storeId),
-          eq(storefrontCart.keyHash, hashOf(key)),
-        ),
-      )
-      .for("update")
-    if (!cart) throw missing()
-    return fn(tx, storeId, cart)
-  })
+  const [cart] = await tx
+    .select()
+    .from(storefrontCart)
+    .where(
+      and(
+        eq(storefrontCart.id, cartId),
+        eq(storefrontCart.storeId, storeId),
+        eq(storefrontCart.keyHash, hashOf(key)),
+      ),
+    )
+    .for("update")
+  if (!cart) throw missing()
+  return cart
 }
 
 /* ------------------------------------------------------------------ sus pedidos */
@@ -186,7 +196,7 @@ async function inCart<T>(
  * Los pedidos de un carrito: los que salieron de él y, con conversación, los de ese chat (el que
  * está por pagar y los anotados desde que el carrito existe). Nunca los de prueba.
  */
-async function cartOrdersIn(tx: Db, storeId: string, cart: CartRow) {
+export async function cartOrdersIn(tx: Db, storeId: string, cart: CartRow) {
   const rows = await tx
     .select({ order: saleOrder, cartVersion: storefrontCartOrder.cartVersion })
     .from(saleOrder)
