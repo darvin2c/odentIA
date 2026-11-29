@@ -22,6 +22,9 @@ type Chat = {
   channel: "whatsapp" | "instagram" | "messenger"
   name: string | null
   handler: "sofi" | "person"
+  preview: string | null
+  updatedAt: string
+  assignedToMe: boolean
   assignedTo: string | null
   reason: string | null
   closedAt: string | null
@@ -162,40 +165,43 @@ function Inbox() {
   return (
     <>
       <StoreHeader title="Bandeja" />
-      <div className="grid overflow-hidden rounded-xl border bg-card lg:grid-cols-[17rem_minmax(0,1fr)_18rem]">
+      <fieldset
+        className={`mb-3 flex w-fit flex-wrap gap-1 rounded-full bg-muted p-1 ${chat ? "hidden lg:flex" : ""}`}
+        aria-label="Filtrar chats"
+      >
+        {groups.map((g) => (
+          <Button
+            className="min-h-11"
+            key={g}
+            size="sm"
+            variant={group === g ? "default" : "ghost"}
+            aria-pressed={group === g}
+            onClick={() => setGroup(g)}
+          >
+            {g}
+          </Button>
+        ))}
+      </fieldset>
+      {intro && (
+        <section
+          className={`mb-3 flex flex-wrap items-center gap-3 rounded-xl border bg-card p-3 text-sm ${chat ? "hidden lg:flex" : ""}`}
+        >
+          <h2 className="font-semibold">Te presentamos a Sofi</h2>
+          <p>Responde preguntas y anota pedidos. Tu equipo confirma los pagos.</p>
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={() => {
+              localStorage.setItem(introKey, "seen")
+              showIntro(false)
+            }}
+          >
+            Entendido
+          </Button>
+        </section>
+      )}
+      <div className="grid overflow-hidden rounded-xl border bg-card lg:grid-cols-[minmax(15rem,23%)_minmax(0,1fr)_minmax(16rem,24%)] [&_button]:min-h-11">
         <aside className={`min-w-0 lg:block lg:border-r ${chat ? "hidden" : ""}`}>
-          <fieldset className="flex flex-wrap gap-1 p-3" aria-label="Filtrar chats">
-            {groups.map((g) => (
-              <Button
-                key={g}
-                size="sm"
-                variant={group === g ? "default" : "ghost"}
-                aria-pressed={group === g}
-                onClick={() => setGroup(g)}
-              >
-                {g}
-              </Button>
-            ))}
-          </fieldset>
-          {intro && (
-            <section className="m-3 rounded-lg bg-muted p-3 text-sm">
-              <h2 className="font-semibold">Te presentamos a Sofi</h2>
-              <p>
-                Responde preguntas y anota pedidos dentro del precio que elegiste. Tu equipo
-                confirma los pagos.
-              </p>
-              <Button
-                size="sm"
-                variant="outline"
-                onClick={() => {
-                  localStorage.setItem(introKey, "seen")
-                  showIntro(false)
-                }}
-              >
-                Entendido
-              </Button>
-            </section>
-          )}
           {list.isPending ? (
             <LoadingState message="Cargando chats" />
           ) : list.isError ? (
@@ -220,6 +226,11 @@ function Inbox() {
                     <span className="block text-sm">
                       {channels[row.channel]} · {row.reason ?? row.assignedTo ?? groupOf(row)}
                     </span>
+                    {!drafts[row.id]?.text && row.preview && (
+                      <span className="block truncate text-sm text-muted-foreground">
+                        {row.preview}
+                      </span>
+                    )}
                     {drafts[row.id]?.text && (
                       <span className="block truncate text-sm">
                         Borrador · {drafts[row.id]?.text}
@@ -282,11 +293,11 @@ function Inbox() {
                 onClick={() =>
                   action.mutate({
                     chatId: chat.id,
-                    action: chat.handler === "sofi" || chat.closedAt ? "take" : "return",
+                    action: !chat.assignedToMe || chat.closedAt ? "take" : "return",
                   })
                 }
               >
-                {chat.handler === "sofi" || chat.closedAt ? "Atender yo" : "Devolver a Sofi"}
+                {!chat.assignedToMe || chat.closedAt ? "Atender yo" : "Devolver a Sofi"}
               </Button>
               {!chat.closedAt && (
                 <Button

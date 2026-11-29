@@ -47,6 +47,10 @@ export async function inbox(db: Db, person: Person, storeId: string) {
         name: conversation.customerName,
         handler: conversation.handler,
         assignedTo: accountCopy.name,
+        assignedToMe: sql<boolean>`coalesce(${conversation.assignedUserId}=${person.userId},false)`,
+        preview: sql<
+          string | null
+        >`(select left(m.text,120) from conversation_message m where m.store_id=${storeId} and m.conversation_id=${conversation.id} order by m.seq desc limit 1)`,
         reason: conversation.waitingReason,
         closedAt: conversation.closedAt,
         updatedAt: conversation.updatedAt,
@@ -216,15 +220,13 @@ export async function attend(
         return { ok: true, duplicate: true }
       }
       if (file)
-        await tx
-          .insert(messageAttachment)
-          .values({
-            storeId,
-            messageId: saved.id,
-            filename: file.filename,
-            objectKey: file.objectKey,
-            contentType: file.contentType,
-          })
+        await tx.insert(messageAttachment).values({
+          storeId,
+          messageId: saved.id,
+          filename: file.filename,
+          objectKey: file.objectKey,
+          contentType: file.contentType,
+        })
     }
     const human = action.action === "reply" || action.action === "take"
     if (linked.length > 1 && action.action !== "close") {
