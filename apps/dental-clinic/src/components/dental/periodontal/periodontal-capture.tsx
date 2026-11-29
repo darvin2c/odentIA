@@ -326,6 +326,10 @@ export function PeriodontalCapture({
 
   // No se cierra con piezas sin guardar: se perderían. Se dice y se ofrece cerrar igual.
   const [unsavedOnClose, setUnsavedOnClose] = useState(false)
+  // Si después se guardó todo, el aviso de cerrar ya no vale ni vuelve solo con un fallo posterior.
+  useEffect(() => {
+    if (saver.state === "saved") setUnsavedOnClose(false)
+  }, [saver.state])
   const close = async () => {
     setClosing(true)
     const ok = await saver.flush()
