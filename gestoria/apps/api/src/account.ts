@@ -112,9 +112,9 @@ export async function syncAccountCopy(
   const [copy] = await ownerDb.select().from(accountCopy).where(eq(accountCopy.userId, who.sub))
   if (!copy) throw new AccountError("UNAUTHORIZED", "Tu sesión venció. Vuelve a entrar.")
   const issuedAt = who.iat * 1000
-  const reopened = copy.state !== "activa" && issuedAt > copy.stateChangedAt.getTime()
-  if (copy.state !== "activa" && !reopened)
-    throw copy.state === "cerrada"
+  const reopened = copy.state !== "active" && issuedAt > copy.stateChangedAt.getTime()
+  if (copy.state !== "active" && !reopened)
+    throw copy.state === "closed"
       ? new AccountError("ACCOUNT_CLOSED", "Esta cuenta está cerrada.")
       : new AccountError(
           "ACCOUNT_BLOCKED",
@@ -129,7 +129,7 @@ export async function syncAccountCopy(
         ...values,
         seenAt: now,
         ...(changed || reopened ? { updatedAt: now } : {}),
-        ...(reopened ? { state: "activa" as const, stateChangedAt: now } : {}),
+        ...(reopened ? { state: "active" as const, stateChangedAt: now } : {}),
       })
       // Si el estado cambió entre medio (un aviso o la revisión lo bloqueó), no se pisa. Se
       // compara en milisegundos: la base guarda microsegundos y la fecha leída no los trae, y
@@ -198,7 +198,7 @@ async function applyReview(tx: Db, account: ReviewedAccount, now: Date): Promise
     return
   }
   const [copy] = await tx.select().from(accountCopy).where(eq(accountCopy.userId, account.userId))
-  if (!copy || copy.state === "cerrada") {
+  if (!copy || copy.state === "closed") {
     if (copy)
       await tx
         .update(accountCopy)
@@ -206,7 +206,7 @@ async function applyReview(tx: Db, account: ReviewedAccount, now: Date): Promise
         .where(eq(accountCopy.userId, account.userId))
     return
   }
-  const state: AccountCopyState = account.blocked ? "bloqueada" : "activa"
+  const state: AccountCopyState = account.blocked ? "blocked" : "active"
   await tx
     .update(accountCopy)
     .set({
@@ -229,8 +229,8 @@ async function applyReview(tx: Db, account: ReviewedAccount, now: Date): Promise
 async function closeCopy(tx: Db, userId: string, now: Date): Promise<void> {
   await tx
     .update(accountCopy)
-    .set({ state: "cerrada", stateChangedAt: now, updatedAt: now })
-    .where(and(eq(accountCopy.userId, userId), ne(accountCopy.state, "cerrada")))
+    .set({ state: "closed", stateChangedAt: now, updatedAt: now })
+    .where(and(eq(accountCopy.userId, userId), ne(accountCopy.state, "closed")))
   await tx
     .update(storeInvitation)
     .set({ revokedAt: now, revokedBy: userId })
@@ -250,7 +250,7 @@ async function closeCopy(tx: Db, userId: string, now: Date): Promise<void> {
     await tx.insert(storeEvent).values({
       storeId: m.storeId,
       actorUserId: null,
-      action: "cuenta.cerrada",
+      action: "account.closed",
       subject: userId,
       detail: { role: m.role },
     })
@@ -289,7 +289,7 @@ async function closeCopy(tx: Db, userId: string, now: Date): Promise<void> {
     await tx.insert(storeEvent).values({
       storeId: m.storeId,
       actorUserId: null,
-      action: "equipo.rol",
+      action: "team.role",
       subject: admin.userId,
       detail: { from: "admin", to: "owner", motivo: "El único Dueño cerró su cuenta" },
     })
@@ -412,7 +412,7 @@ async function reviewDue(ownerDb: Db, config: AccountConfig, now: Date): Promise
         .from(accountCopy)
         .where(
           and(
-            ne(accountCopy.state, "cerrada"),
+            ne(accountCopy.state, "closed"),
             or(isNull(accountCopy.reviewedAt), lt(accountCopy.reviewedAt, due)),
           ),
         )

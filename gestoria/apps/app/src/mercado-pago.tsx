@@ -32,7 +32,7 @@ export function MercadoPagoPage() {
       <LinkCard
         storeId={store.id}
         currency={store.currency}
-        canEdit={store.permissions.includes("configuracion")}
+        canEdit={store.permissions.includes("settings")}
       />
     </>
   )
@@ -65,7 +65,7 @@ function LinkCard({
     },
   })
   const connect = useMutation({
-    mutationFn: (mode: "prueba" | "real") =>
+    mutationFn: (mode: "test" | "live") =>
       api<{ url: string }>(`/api/stores/${storeId}/payment-link/connect`, {
         method: "POST",
         body: { mode },
@@ -97,13 +97,13 @@ function LinkCard({
   }
   const [removing, setRemoving] = useState(false)
   // El cajón de las claves: para conectar en prueba o para «Cobrar de verdad».
-  const [keys, setKeys] = useState<"prueba" | "real" | null>(null)
+  const [keys, setKeys] = useState<"test" | "live" | null>(null)
   const data = status.data
   const connection = data?.connection ?? null
   // Entrar a la cuenta necesita la aplicación de gestorIA en Mercado Pago; si no está, o si la
   // tienda se conectó con sus claves, todo sigue por las claves.
-  const byKeys = !data?.accountDoor || connection?.via === "claves"
-  const reconnect = (mode: "prueba" | "real") => (byKeys ? setKeys(mode) : connect.mutate(mode))
+  const byKeys = !data?.accountDoor || connection?.via === "keys"
+  const reconnect = (mode: "test" | "live") => (byKeys ? setKeys(mode) : connect.mutate(mode))
 
   let body: ReactNode
   if (status.isPending) body = <LoadingState message="Mirando cómo está tu Mercado Pago…" />
@@ -140,7 +140,7 @@ function LinkCard({
               <Button
                 className="min-h-11 bg-[#00b1ea] text-white hover:bg-[#009fd3]"
                 disabled={connect.isPending}
-                onClick={() => reconnect("prueba")}
+                onClick={() => reconnect("test")}
               >
                 {byKeys ? <KeyRound aria-hidden /> : null}
                 {byKeys
@@ -162,7 +162,7 @@ function LinkCard({
               <button
                 type="button"
                 className="min-h-11 w-fit text-sm text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
-                onClick={() => setKeys("prueba")}
+                onClick={() => setKeys("test")}
               >
                 ¿Prefieres usar tus propias claves?
               </button>
@@ -180,7 +180,7 @@ function LinkCard({
       </div>
     )
   else {
-    const test = connection.mode === "prueba"
+    const test = connection.mode === "test"
     const broken = connection.state !== "conectada"
     body = (
       <div className="flex flex-col gap-4">
@@ -198,7 +198,7 @@ function LinkCard({
             </span>
             <span className="text-sm text-muted-foreground">
               {[
-                connection.via === "claves"
+                connection.via === "keys"
                   ? "Conectada con tus claves"
                   : "Conectada entrando a tu cuenta",
                 connection.account ? `Cuenta ${connection.account}` : null,
@@ -234,7 +234,7 @@ function LinkCard({
                   <Button
                     className="min-h-11"
                     disabled={connect.isPending}
-                    onClick={() => reconnect("real")}
+                    onClick={() => reconnect("live")}
                   >
                     Cobrar de verdad
                   </Button>
@@ -247,7 +247,7 @@ function LinkCard({
           <p role="status" className="rounded-lg bg-danger-soft px-3 py-2 text-sm">
             {connection.state === "vencida"
               ? "Mercado Pago ya no deja usar la conexión: venció su permiso. Vuelve a conectar para seguir cobrando con link; mientras tanto, los pedidos se cobran a tu número o al recibir."
-              : connection.via === "claves"
+              : connection.via === "keys"
                 ? "Mercado Pago ya no reconoce tus claves: pudiste cambiarlas o borrar tu aplicación en su panel. Toca «Volver a conectar» y pega el Access Token de nuevo; mientras tanto, cobra a tu número o al recibir."
                 : "Quitaste el permiso de gestorIA en Mercado Pago. Los links ya no se confirman solos: vuelve a conectar o cobra a tu número."}
           </p>
@@ -321,11 +321,11 @@ function KeysDrawer({
 }: {
   storeId: string
   currency: string
-  mode: "prueba" | "real"
+  mode: "test" | "live"
   onClose: () => void
 }) {
   const queryClient = useQueryClient()
-  const real = mode === "real"
+  const real = mode === "live"
   // «Probar» y conectar mandan lo mismo; solo cambia si se guarda.
   const sendKeys = (path: string) => (accessToken: string) =>
     api<{ account: string | null }>(`/api/stores/${storeId}/payment-link/${path}`, {

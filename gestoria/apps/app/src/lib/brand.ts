@@ -56,7 +56,7 @@ export const COVER_TYPES = ["image/png", "image/jpeg", "image/webp"]
 const MAX_PICK_BYTES = 20 * 1024 * 1024
 
 /** Qué tiene mal un archivo para ser el logo o la portada, dicho a la persona; null si vale. */
-export function pickProblem(file: { type: string; size: number }, kind: "logo" | "portada") {
+export function pickProblem(file: { type: string; size: number }, kind: "logo" | "cover") {
   const types = kind === "logo" ? LOGO_TYPES : COVER_TYPES
   if (!types.includes(file.type))
     return kind === "logo"

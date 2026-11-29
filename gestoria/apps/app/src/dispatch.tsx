@@ -243,11 +243,11 @@ function Section({
 /** Lo primero que toca con esa entrega, en un toque. */
 function primaryStep(d: Delivery): { step: DeliveryStep; label: string } | null {
   const due = d.balance.dueCents
-  if (d.state === "entregado") return null
+  if (d.state === "delivered") return null
   if (d.missed && !d.missed.resolved) return { step: "pasar", label: "Pasar a…" }
-  if (d.state === "por_salir" && d.deliveryType !== "OnSitePickup")
-    return { step: "salio", label: "Salió" }
-  return { step: "entregado", label: due > 0 ? `Cobrar y entregar` : "Entregado" }
+  if (d.state === "to_ship" && d.deliveryType !== "OnSitePickup")
+    return { step: "shipped", label: "Salió" }
+  return { step: "delivered", label: due > 0 ? `Cobrar y entregar` : "Entregado" }
 }
 
 function DeliveryRow({ delivery: d, today }: { delivery: Delivery; today: string }) {
@@ -256,7 +256,7 @@ function DeliveryRow({ delivery: d, today }: { delivery: Delivery; today: string
   const [step, setStep] = useState<DeliveryStep | null>(null)
   const charge = chargeOf(d.balance)
   const primary = primaryStep(d)
-  const open = d.state === "por_salir" || d.state === "en_camino"
+  const open = d.state === "to_ship" || d.state === "on_the_way"
   const pickup = d.deliveryType === "OnSitePickup"
   const parcel = d.deliveryType === "ParcelService"
   const cur = store.currency
@@ -284,7 +284,7 @@ function DeliveryRow({ delivery: d, today }: { delivery: Delivery; today: string
               <span>N.º {d.tracking}</span>
             )
           ) : null}
-          {parcel && d.state === "en_camino" && !d.tracking ? <span>sin n.º de envío</span> : null}
+          {parcel && d.state === "on_the_way" && !d.tracking ? <span>sin n.º de envío</span> : null}
           {!pickup ? <span>{d.courierName ?? "Sin repartidor"}</span> : null}
           {d.late && d.deliverOn ? (
             <Badge variant="warning">Salía {dayName(d.deliverOn, today)}</Badge>
@@ -300,9 +300,9 @@ function DeliveryRow({ delivery: d, today }: { delivery: Delivery; today: string
         ) : null}
       </div>
       <div className="flex flex-wrap items-center gap-2">
-        {d.state === "entregado" ? (
+        {d.state === "delivered" ? (
           <Badge variant="success">Entregado</Badge>
-        ) : d.state === "en_camino" ? (
+        ) : d.state === "on_the_way" ? (
           <Badge variant="soft">En camino</Badge>
         ) : null}
         {charge.tone === "charge" ? (
@@ -317,7 +317,7 @@ function DeliveryRow({ delivery: d, today }: { delivery: Delivery; today: string
         )}
         {primary ? (
           <Button size="sm" onClick={() => setStep(primary.step)}>
-            {primary.step === "salio" ? (
+            {primary.step === "shipped" ? (
               <Truck aria-hidden />
             ) : primary.step === "pasar" ? (
               <CalendarClock aria-hidden />
@@ -343,11 +343,11 @@ function DeliveryRow({ delivery: d, today }: { delivery: Delivery; today: string
             }
           />
           <DropdownMenuContent align="end" className="min-w-52">
-            {d.state === "por_salir" && !pickup ? (
-              <DropdownMenuItem onClick={() => setStep("salio")}>Salió</DropdownMenuItem>
+            {d.state === "to_ship" && !pickup ? (
+              <DropdownMenuItem onClick={() => setStep("shipped")}>Salió</DropdownMenuItem>
             ) : null}
             {open ? (
-              <DropdownMenuItem onClick={() => setStep("entregado")}>
+              <DropdownMenuItem onClick={() => setStep("delivered")}>
                 {d.balance.dueCents > 0 ? "Cobrar y entregar" : "Entregado"}
               </DropdownMenuItem>
             ) : null}
@@ -356,7 +356,7 @@ function DeliveryRow({ delivery: d, today }: { delivery: Delivery; today: string
                 No se entregó
               </DropdownMenuItem>
             ) : null}
-            {d.state === "por_salir" ? (
+            {d.state === "to_ship" ? (
               <DropdownMenuItem onClick={() => setStep("pasar")}>Pasar a…</DropdownMenuItem>
             ) : null}
             {open && !pickup ? (

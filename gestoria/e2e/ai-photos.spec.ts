@@ -119,7 +119,7 @@ test("«Agregar desde fotos»: la IA propone, el precio lo pone la persona y se 
   // Lo usado y lo respondido, en la ficha; el color con su hex y sus fotos.
   expect(sheet.product).toMatchObject({
     category: "Zapatillas",
-    rubro: "calzado",
+    rubro: "footwear",
     rubroData: { horma: "Normal", material: "Lona" },
   })
   expect(sheet.product.colors).toMatchObject([{ value: "negra", hex: "#1f1f1f" }])
@@ -132,7 +132,7 @@ test("«Agregar desde fotos»: la IA propone, el precio lo pone la persona y se 
     ),
   )
   expect(answered).toMatchObject({ reason: null })
-  expect(events.map((e: { action: string }) => e.action)).toContain("creado")
+  expect(events.map((e: { action: string }) => e.action)).toContain("created")
 })
 
 test("en la ficha, «Completar» vuelve a mirar y pregunta lo que falta", async ({ page }) => {

@@ -67,7 +67,7 @@ beforeAll(async () => {
     productId = p!.id
     const [c] = await tx
       .insert(conversation)
-      .values({ storeId: calzados, channel: "prueba", createdBy: rosa.userId })
+      .values({ storeId: calzados, channel: "test", createdBy: rosa.userId })
       .returning({ id: conversation.id })
     conversationId = c!.id
   })
@@ -83,10 +83,10 @@ describe("la ficha del producto en la base", () => {
       tx
         .update(product)
         .set({
-          rubro: "calzado",
+          rubro: "footwear",
           rubroData: { horma: "Normal", nso: { noAplica: true } },
           code: "ZAP-LONA",
-          status: "encargo",
+          status: "made_to_order",
           statusDays: 5,
           packageWeightG: 900,
           packageLengthMm: 320,
@@ -99,7 +99,7 @@ describe("la ficha del producto en la base", () => {
     )
     // Por encargo sin días, un rubro que no existe, medidas a medias o un link con espacios: no.
     for (const bad of [
-      { status: "encargo" as const, statusDays: null },
+      { status: "made_to_order" as const, statusDays: null },
       { status: null, statusDays: 3 },
       { rubro: "zapatos" as never },
       { packageLengthMm: 100, packageWidthMm: null },
@@ -150,7 +150,7 @@ describe("la ficha del producto en la base", () => {
     await inRosa(async (tx) => {
       await tx.insert(storeTemplateField).values({
         storeId: calzados,
-        rubro: "calzado",
+        rubro: "footwear",
         key: "horma",
         position: 0,
         needed: true,
@@ -158,7 +158,7 @@ describe("la ficha del producto en la base", () => {
       })
       await tx
         .insert(productEvent)
-        .values({ storeId: calzados, productId, actorUserId: rosa.userId, action: "cambiado" })
+        .values({ storeId: calzados, productId, actorUserId: rosa.userId, action: "changed" })
     })
     await inMario(async (tx) => {
       expect(await tx.select().from(productColor)).toEqual([])
@@ -179,7 +179,7 @@ describe("la ficha del producto en la base", () => {
       inRosa((tx) =>
         tx
           .insert(productEvent)
-          .values({ storeId: calzados, productId, actorUserId: "u-otra", action: "cambiado" }),
+          .values({ storeId: calzados, productId, actorUserId: "u-otra", action: "changed" }),
       ),
     ).rejects.toThrow()
     await expect(
@@ -289,7 +289,7 @@ describe("Sofi y la ficha", () => {
       asSofi((tx) =>
         tx.insert(storeTemplateField).values({
           storeId: calzados,
-          rubro: "calzado",
+          rubro: "footwear",
           key: "material",
           position: 1,
           needed: false,
@@ -301,14 +301,14 @@ describe("Sofi y la ficha", () => {
       asSofi((tx) =>
         tx
           .insert(productEvent)
-          .values({ storeId: calzados, productId, actorUserId: "agente:sofi", action: "cambiado" }),
+          .values({ storeId: calzados, productId, actorUserId: "agente:sofi", action: "changed" }),
       ),
     ).rejects.toThrow()
     // Ni los datos nuevos del producto.
     const touched = await asSofi((tx) =>
       tx
         .update(product)
-        .set({ status: "liquidacion", statusDays: null })
+        .set({ status: "clearance", statusDays: null })
         .where(eq(product.id, productId))
         .returning({ id: product.id }),
     )

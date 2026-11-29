@@ -45,13 +45,13 @@ export async function seedDemoNewStore(tx: Db): Promise<void> {
   await tx.insert(storeEvent).values({
     storeId: DEMO_NEW_STORE_ID,
     actorUserId: DEMO_NEW_STORE_OWNER,
-    action: "tienda.creada",
+    action: "store.created",
   })
   await tx.insert(storePaymentMethod).values({
     storeId: DEMO_NEW_STORE_ID,
     name: "Yape",
     typeCode: "68",
-    collection: "comprobante",
+    collection: "proof",
     details: "912 345 678 · Carmen Huanca",
   })
 }

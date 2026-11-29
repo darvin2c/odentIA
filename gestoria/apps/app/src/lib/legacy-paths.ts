@@ -1,4 +1,4 @@
-import { toUrl, URL_VALUES, type UrlKind } from "./url-params"
+import { fromUrl, toUrl, URL_VALUES, type UrlKind } from "./url-params"
 
 /**
  * Las direcciones de antes de las páginas, en español (`/tiendas/<id>/pedidos`), siguen abriendo:
@@ -80,7 +80,7 @@ function currentQuery(query: string): string {
       const value = pair.slice(at + 1)
       if (!Object.hasOwn(URL_VALUES, now)) return `${now}=${value}`
       const read = decoded(value)
-      const translated = toUrl(now as UrlKind, read)
+      const translated = toUrl(now as UrlKind, fromUrl(now as UrlKind, read))
       return `${now}=${translated === read ? value : encodeURIComponent(translated)}`
     })
     .join("&")

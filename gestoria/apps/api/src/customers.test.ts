@@ -112,14 +112,14 @@ beforeAll(async () => {
     await call("rosa", "POST", `${base}/payment-methods`, {
       name: "Yape",
       typeCode: "68",
-      collection: "comprobante",
+      collection: "proof",
     })
   ).json.method.id
   ids.reparto = (
     await call("rosa", "POST", `${base}/delivery-methods`, {
       name: "Agencia Shalom",
       type: "ParcelService",
-      cost: "fijo",
+      cost: "fixed",
       priceCents: 1000,
     })
   ).json.method.id
@@ -134,7 +134,7 @@ beforeAll(async () => {
   ids.t39 = variants.find((v) => v.optionValues[0] === "39")!.id
   for (const variantId of [ids.t38, ids.t39])
     await call("rosa", "POST", `${base}/variants/${variantId}/movements`, {
-      kind: "entrada",
+      kind: "entry",
       quantity: 20,
     })
 }, 120_000)
@@ -259,7 +259,7 @@ describe("¿Es la misma clienta?", () => {
     expect(detail.country).toBe("PE")
     expect(detail.history).toMatchObject([
       {
-        action: "unida",
+        action: "merged",
         actorName: "Lucía Torres",
         self: false,
         with: { id: otherMariela },
@@ -288,7 +288,7 @@ describe("¿Es la misma clienta?", () => {
     const alone = await record(otherMariela)
     expect(alone).toMatchObject({ id: otherMariela, purchases: 1, members: [] })
     expect(alone.history[0]).toMatchObject({
-      action: "separada",
+      action: "split",
       self: true,
       with: { id: mariela },
     })
@@ -309,7 +309,7 @@ describe("¿Es la misma clienta?", () => {
     expect(distinct.status).toBe(204)
     expect((await call("lucia", "GET", `${base}/customers/similar`)).json.pairs).toEqual([])
     expect((await record(homonima)).history[0]).toMatchObject({
-      action: "distintas",
+      action: "distinct",
       with: { id: mariela },
     })
   })

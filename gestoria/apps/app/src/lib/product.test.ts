@@ -91,7 +91,7 @@ function sheet(overrides: Partial<Sheet> = {}): Sheet {
     statusDays: null,
     statusPerDay: null,
     statusDate: null,
-    rubro: "calzado",
+    rubro: "footwear",
     rubroData: { horma: "Normal" },
     template: [],
     package: { weightG: null, lengthMm: null, widthMm: null, heightMm: null },
@@ -295,7 +295,7 @@ describe("el aviso de un precio bajo el mínimo o el costo, mientras se escribe"
     expect(priceAlert(6500, floorsOf(draft, withCost, false))?.kind).toBe("minimo")
     expect(priceAlert(10000, floorsOf(draft, withCost, true))).toBeNull()
     // En liquidación no hay mínimo.
-    const settled = { ...draft, status: { kind: "liquidacion" } } as Draft
+    const settled = { ...draft, status: { kind: "clearance" } } as Draft
     expect(priceAlert(9000, floorsOf(settled, withCost, false))).toBeNull()
     const text = alertText({ kind: "minimo", belowCents: 1100, minPriceCents: 10000 }, "PEN")
     expect(text.replace(/\s/g, " ")).toBe(

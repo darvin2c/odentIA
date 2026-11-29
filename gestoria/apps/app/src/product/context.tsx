@@ -12,7 +12,7 @@ export interface Ficha {
   errors: Record<string, string>
   /** Cambia la ficha (`configuracion`): Dueño y Administrador. */
   edit: boolean
-  /** Ve lo que costó (`costos.ver`): a Ventas ni se le dibuja. */
+  /** Ve lo que costó (`costs.view`): a Ventas ni se le dibuja. */
   costs: boolean
   /** La plantilla del rubro del producto (o la de calzado para nombrar filas y columnas). */
   rubro: IndustryTemplate | null

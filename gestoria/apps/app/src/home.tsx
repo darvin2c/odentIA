@@ -430,7 +430,7 @@ function AnswerQuestion({
 }) {
   const { store } = useStoreContext()
   const queryClient = useQueryClient()
-  const editor = store.permissions.includes("configuracion")
+  const editor = store.permissions.includes("settings")
   const proposal = item.proposed
   const answer = useMutation({
     mutationFn: (body: { answer: string; save: boolean; tell: boolean }) =>

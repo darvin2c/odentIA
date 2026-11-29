@@ -142,13 +142,16 @@ export const codeInput = z
 const statusInput = z
   .discriminatedUnion("kind", [
     z.object({
-      kind: z.literal("encargo"),
+      kind: z.literal("made_to_order"),
       days: z.number().int().min(1, "Al menos 1 día").max(365),
     }),
-    z.object({ kind: z.literal("cupo"), perDay: z.number().int().min(1, "Al menos 1").max(1000) }),
-    z.object({ kind: z.literal("preventa"), date: z.iso.date("Elige el día que llega") }),
-    z.object({ kind: z.literal("liquidacion") }),
-    z.object({ kind: z.literal("no_se_vende") }),
+    z.object({
+      kind: z.literal("limited_capacity"),
+      perDay: z.number().int().min(1, "Al menos 1").max(1000),
+    }),
+    z.object({ kind: z.literal("presale"), date: z.iso.date("Elige el día que llega") }),
+    z.object({ kind: z.literal("clearance") }),
+    z.object({ kind: z.literal("discontinued") }),
   ])
   .nullable()
 
@@ -433,7 +436,7 @@ export async function takenSkus(tx: Db, storeId: string): Promise<Set<string>> {
  * lista está para Sofi (`readinessOf`, la misma cuenta de la ficha).
  */
 export async function catalog(appDb: Db, person: Person, storeId: string) {
-  return inStore(appDb, person, storeId, "catalogo.ver", async (tx) => {
+  return inStore(appDb, person, storeId, "catalog.view", async (tx) => {
     const products = await tx
       .select({
         id: product.id,
@@ -624,7 +627,11 @@ export function saleStateOf(status: ProductStatus | null, stock: number): SaleSt
 }
 
 /** Por encargo, con cupo o en preventa se vende sin stock: el pedido espera a que entre. */
-export const SELLS_WITHOUT_STOCK: readonly ProductStatus[] = ["encargo", "cupo", "preventa"]
+export const SELLS_WITHOUT_STOCK: readonly ProductStatus[] = [
+  "made_to_order",
+  "limited_capacity",
+  "presale",
+]
 
 export const sellsWithoutStock = (status: ProductStatus | null) =>
   status !== null && SELLS_WITHOUT_STOCK.includes(status)
@@ -725,7 +732,7 @@ export async function detailIn(tx: Db, storeId: string, productId: string) {
     .select({
       ...getTableColumns(productQuestion),
       // Las de «Probar a Sofi»: quedan en la ficha, pero no van a «Te toca».
-      test: sql<boolean>`coalesce(${conversation.channel} = 'prueba', false)`,
+      test: sql<boolean>`coalesce(${conversation.channel} = 'test', false)`,
     })
     .from(productQuestion)
     .leftJoin(
@@ -844,11 +851,11 @@ export function forRole<T extends { lastCostCents: number | null; costWarning: u
   detail: T,
   role: StoreSeat,
 ): T {
-  return can(role, "costos.ver") ? detail : { ...detail, lastCostCents: null, costWarning: null }
+  return can(role, "costs.view") ? detail : { ...detail, lastCostCents: null, costWarning: null }
 }
 
 export async function productDetail(appDb: Db, person: Person, storeId: string, productId: string) {
-  return inStore(appDb, person, storeId, "catalogo.ver", async (tx, role) =>
+  return inStore(appDb, person, storeId, "catalog.view", async (tx, role) =>
     forRole(await detailIn(tx, storeId, productId), role),
   )
 }
@@ -884,7 +891,7 @@ export async function productHistory(
   storeId: string,
   productId: string,
 ) {
-  return inStore(appDb, person, storeId, "catalogo.ver", async (tx, role) => {
+  return inStore(appDb, person, storeId, "catalog.view", async (tx, role) => {
     const current = await productRow(tx, storeId, productId)
     const rows = await tx
       .select()
@@ -897,7 +904,7 @@ export async function productHistory(
       rows.map((r) => r.actorUserId),
     )
     // Lo que costó solo lo ve quien puede ver costos.
-    const costs = can(role, "costos.ver")
+    const costs = can(role, "costs.view")
     const events = rows.map((r) => ({
       id: r.id,
       action: r.action as string,
@@ -908,10 +915,10 @@ export async function productHistory(
     }))
     // «Creó el producto» va siempre al final: uno que se creó sin anotarlo (antes, o desde otra
     // pantalla) lo dice con su fecha, sin el nombre que no se sabe.
-    if (rows.length < 200 && !rows.some((r) => r.action === "creado"))
+    if (rows.length < 200 && !rows.some((r) => r.action === "created"))
       events.push({
         id: `creado-${productId}`,
-        action: "creado",
+        action: "created",
         actorName: null,
         changes: [],
         reason: null,
@@ -978,7 +985,7 @@ export async function createProduct(
   storeId: string,
   input: z.infer<typeof productInput>,
 ) {
-  return inStore(appDb, person, storeId, "configuracion", async (tx) => {
+  return inStore(appDb, person, storeId, "settings", async (tx) => {
     const [{ value }] = (await tx
       .select({ value: sql<number>`count(*)::int` })
       .from(product)
@@ -989,7 +996,7 @@ export async function createProduct(
     await tx.insert(storeEvent).values({
       storeId,
       actorUserId: person.userId,
-      action: "catalogo.producto",
+      action: "catalog.product",
       subject: input.name,
       detail: {
         creado: created.id,
@@ -997,7 +1004,7 @@ export async function createProduct(
         minPriceCents: input.minPriceCents,
       },
     })
-    await logProductEvent(tx, storeId, created.id, person.userId, "creado", [])
+    await logProductEvent(tx, storeId, created.id, person.userId, "created", [])
     return { id: created.id }
   })
 }
@@ -1080,7 +1087,7 @@ export async function updateProduct(
   productId: string,
   patch: z.infer<typeof productPatch>,
 ) {
-  return inStore(appDb, person, storeId, "configuracion", (tx) =>
+  return inStore(appDb, person, storeId, "settings", (tx) =>
     updateProductIn(tx, person, storeId, productId, patch),
   )
 }
@@ -1270,7 +1277,7 @@ export async function updateProductIn(
     await tx.insert(storeEvent).values({
       storeId,
       actorUserId: person.userId,
-      action: "catalogo.producto",
+      action: "catalog.product",
       subject: patch.name ?? current.name,
       detail: {
         cambiado: productId,
@@ -1286,7 +1293,7 @@ export async function updateProductIn(
     Object.fromEntries(touched.map((key) => [key, sheet[key]])),
   )
   if (diff.length > 0)
-    await logProductEvent(tx, storeId, productId, person.userId, "cambiado", diff, reason)
+    await logProductEvent(tx, storeId, productId, person.userId, "changed", diff, reason)
   return after
 }
 
@@ -1323,9 +1330,9 @@ async function followOptions(
 function statusColumns(status: z.infer<typeof statusInput>) {
   return {
     status: status?.kind ?? null,
-    statusDays: status?.kind === "encargo" ? status.days : null,
-    statusPerDay: status?.kind === "cupo" ? status.perDay : null,
-    statusDate: status?.kind === "preventa" ? status.date : null,
+    statusDays: status?.kind === "made_to_order" ? status.days : null,
+    statusPerDay: status?.kind === "limited_capacity" ? status.perDay : null,
+    statusDate: status?.kind === "presale" ? status.date : null,
   }
 }
 
@@ -1335,12 +1342,12 @@ function statusColumns(status: z.infer<typeof statusInput>) {
  */
 export function sheetOf(detail: ProductDetail) {
   const status =
-    detail.status === "encargo"
-      ? { kind: "encargo" as const, days: detail.statusDays }
-      : detail.status === "cupo"
-        ? { kind: "cupo" as const, perDay: detail.statusPerDay }
-        : detail.status === "preventa"
-          ? { kind: "preventa" as const, date: detail.statusDate }
+    detail.status === "made_to_order"
+      ? { kind: "made_to_order" as const, days: detail.statusDays }
+      : detail.status === "limited_capacity"
+        ? { kind: "limited_capacity" as const, perDay: detail.statusPerDay }
+        : detail.status === "presale"
+          ? { kind: "presale" as const, date: detail.statusDate }
           : detail.status
             ? { kind: detail.status }
             : null
@@ -1403,7 +1410,7 @@ export async function dropGoneColors(tx: Db, productId: string) {
 
 /** Borra un producto que nunca movió stock (un error al crearlo). Con kardex, no se borra. */
 export async function deleteProduct(appDb: Db, person: Person, storeId: string, productId: string) {
-  return inStore(appDb, person, storeId, "configuracion", async (tx) => {
+  return inStore(appDb, person, storeId, "settings", async (tx) => {
     const current = await productRow(tx, storeId, productId)
     const [moved] = await tx
       .select({ id: stockMovement.id })
@@ -1421,7 +1428,7 @@ export async function deleteProduct(appDb: Db, person: Person, storeId: string, 
     await tx.insert(storeEvent).values({
       storeId,
       actorUserId: person.userId,
-      action: "catalogo.producto",
+      action: "catalog.product",
       subject: current.name,
       detail: { borrado: productId },
     })
@@ -1453,7 +1460,7 @@ export async function updateVariant(
   variantId: string,
   patch: z.infer<typeof variantPatch>,
 ) {
-  return inStore(appDb, person, storeId, "configuracion", async (tx) => {
+  return inStore(appDb, person, storeId, "settings", async (tx) => {
     const variant = await variantRow(tx, storeId, variantId)
     if (patch.photoId) {
       const [photo] = await tx
@@ -1480,7 +1487,7 @@ export async function updateVariant(
       patch,
     )
     if (diff.length > 0)
-      await logProductEvent(tx, storeId, variant.productId, person.userId, "cambiado", [
+      await logProductEvent(tx, storeId, variant.productId, person.userId, "changed", [
         { field: "variant", from: variant.optionValues, to: variant.optionValues },
         ...diff,
       ])
@@ -1490,7 +1497,7 @@ export async function updateVariant(
 
 /** Quita una combinación que no se vende. Con stock, no: antes se ajusta a 0. */
 export async function removeVariant(appDb: Db, person: Person, storeId: string, variantId: string) {
-  return inStore(appDb, person, storeId, "configuracion", async (tx) => {
+  return inStore(appDb, person, storeId, "settings", async (tx) => {
     const variant = await variantRow(tx, storeId, variantId)
     if (variant.stock > 0)
       throw new StoreError(
@@ -1506,7 +1513,7 @@ export async function removeVariant(appDb: Db, person: Person, storeId: string, 
       .where(
         and(
           eq(saleOrderLine.variantId, variantId),
-          notInArray(saleOrder.state, ["entregado", "anulado"]),
+          notInArray(saleOrder.state, ["delivered", "cancelled"]),
         ),
       )
       .limit(1)
@@ -1544,7 +1551,7 @@ export async function removeVariant(appDb: Db, person: Person, storeId: string, 
       .set({ options, updatedAt: now })
       .where(eq(product.id, variant.productId))
     await dropGoneColors(tx, variant.productId)
-    await logProductEvent(tx, storeId, variant.productId, person.userId, "cambiado", [
+    await logProductEvent(tx, storeId, variant.productId, person.userId, "changed", [
       { field: "variant", from: variant.optionValues, to: null },
     ])
     return detailIn(tx, storeId, variant.productId)
@@ -1588,7 +1595,7 @@ export async function updatePhoto(
   patch: z.infer<typeof photoPatch>,
 ) {
   uuidOr404(photoId, "Esa foto ya no está")
-  return inStore(appDb, person, storeId, "configuracion", (tx) =>
+  return inStore(appDb, person, storeId, "settings", (tx) =>
     updatePhotoIn(tx, person, storeId, photoId, patch),
   )
 }
@@ -1672,7 +1679,7 @@ export async function updatePhotoIn(
       storeId,
       photo.productId,
       person.userId,
-      "foto",
+      "photo",
       [{ field: "photo", from: photoId, to: photoId }, ...changes],
       reason,
     )

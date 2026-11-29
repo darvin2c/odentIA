@@ -71,6 +71,17 @@ export function appContractSendersFromEnv(env: {
   return { senders, problems }
 }
 
+/**
+ * El tipo y el estado que guarda la administración en su tabla (en español: es suyo) según lo que
+ * dice el acuerdo (en inglés). Lo que viaja por el acuerdo va en inglés.
+ */
+const REQUEST_TYPE_OF_CONTRACT = {
+  "account.open": "cuenta.abrir",
+  "support.enter": "soporte.entrar",
+  "team.remove": "equipo.quitar",
+} as const
+const STATUS_OF_RESULT = { done: "hecho", failed: "fallo" } as const
+
 /** Anota un pedido, comprobado contra el acuerdo: lo que sale es lo que la app lee. */
 async function enqueue(
   tx: Db,
@@ -85,7 +96,7 @@ async function enqueue(
     id,
     app,
     accountId,
-    type: payload.type,
+    type: REQUEST_TYPE_OF_CONTRACT[payload.type],
     payload,
     requestedBy: actor.userId,
   })
@@ -134,7 +145,7 @@ export async function requestAppSupportAccess(
     .limit(1)
   if (!staff) throw new ServiceError("FORBIDDEN", 403, "Tu cuenta no está completa")
   return enqueue(tx, account.app, account.id, actor, {
-    type: "soporte.entrar",
+    type: "support.enter",
     timestamp: now.toISOString(),
     data: {
       account: account.externalRef,
@@ -158,7 +169,7 @@ export async function requestAppPersonRemoval(
   requireSender(senders, account.app)
   const person = await personByEmail(tx, input.email, "email")
   return enqueue(tx, account.app, account.id, actor, {
-    type: "equipo.quitar",
+    type: "team.remove",
     timestamp: now.toISOString(),
     data: { account: account.externalRef, userId: person.userId, reason: input.reason },
   })
@@ -167,7 +178,7 @@ export async function requestAppPersonRemoval(
 /**
  * Abre la cuenta de un cliente en una app con su plan: de este lado, la cuenta con su plan
  * (su prueba empieza hoy); y le pide a la app que la abra con el mismo id, a nombre de su dueño.
- * Cuando la app la abre, avisa `cuenta.abierta` y esta cuenta solo se pone al día.
+ * Cuando la app la abre, avisa `account.opened` y esta cuenta solo se pone al día.
  */
 export async function openAppAccountForClient(
   tx: Db,
@@ -201,7 +212,7 @@ export async function openAppAccountForClient(
   })
   await assignAppAccountPlan(tx, accountId, actor.userId, input.planCode, now)
   const requestId = await enqueue(tx, input.app, accountId, actor, {
-    type: "cuenta.abrir",
+    type: "account.open",
     timestamp: now.toISOString(),
     data: {
       account: ref,
@@ -373,7 +384,7 @@ export async function deliverAppContractRequests(
           if (parsed.success) answer = parsed.data
           else error = "La app respondió algo que no es del acuerdo"
         } else if (response.status === 400) {
-          answer = { status: "fallo", message: "La app no lo aceptó: no es un pedido del acuerdo." }
+          answer = { status: "failed", message: "La app no lo aceptó: no es un pedido del acuerdo." }
         } else error = `La app respondió ${response.status}`
       } catch (cause) {
         error =
@@ -387,7 +398,7 @@ export async function deliverAppContractRequests(
         .set(
           answer
             ? {
-                status: answer.status,
+                status: STATUS_OF_RESULT[answer.status],
                 resultMessage: answer.message?.slice(0, 500) ?? null,
                 doneAt: new Date(),
                 lastError: null,

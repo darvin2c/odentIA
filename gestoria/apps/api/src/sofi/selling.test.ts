@@ -16,15 +16,15 @@ const negotiated = (marginUsedCents: number) => ({ negotiated: true, marginUsedC
 
 describe("la oferta de Sofi", () => {
   it("sin negociar no hay nada que frenar, ni con pago al recibir", () => {
-    expect(offerProblem(null, now, { negotiated: false, marginUsedCents: 0 }, "al_recibir")).toBe(
+    expect(offerProblem(null, now, { negotiated: false, marginUsedCents: 0 }, "on_delivery")).toBe(
       null,
     )
   })
 
   it("la primera oferta se puede hacer con link o captura, pero no con pago al recibir", () => {
     expect(offerProblem(null, now, negotiated(1000), "link")).toBeNull()
-    expect(offerProblem(null, now, negotiated(1000), "comprobante")).toBeNull()
-    expect(offerProblem(null, now, negotiated(1000), "al_recibir")).toContain("pago al recibir")
+    expect(offerProblem(null, now, negotiated(1000), "proof")).toBeNull()
+    expect(offerProblem(null, now, negotiated(1000), "on_delivery")).toContain("pago al recibir")
   })
 
   it("una sola vez: si insiste, la misma o una que ceda menos, nunca más", () => {
@@ -65,20 +65,20 @@ describe("lo que sabe de la clienta", () => {
 
   it("primera compra: lo que no se pagó o se anuló no cuenta", () => {
     expect(customerStory([], now, false)).toContain("Primera compra")
-    expect(customerStory([order("por_pagar", 0), order("anulado", 3)], now, false)).toContain(
+    expect(customerStory([order("to_pay", 0), order("cancelled", 3)], now, false)).toContain(
       "Primera compra",
     )
   })
 
   it("compra seguido: dos compras en los últimos tres meses", () => {
-    const story = customerStory([order("entregado", 35), order("entregado", 5)], now, false)
+    const story = customerStory([order("delivered", 35), order("delivered", 5)], now, false)
     expect(story).toContain("Ya compró 2 veces; la última, hace 5 días.")
     expect(story).toContain("Compra seguido.")
   })
 
   it("siempre pide rebaja: en todas sus compras se le cedió algo", () => {
     const story = customerStory(
-      [order("entregado", 200, 900), order("entregado", 100, 500)],
+      [order("delivered", 200, 900), order("delivered", 100, 500)],
       now,
       false,
     )
@@ -87,8 +87,8 @@ describe("lo que sabe de la clienta", () => {
   })
 
   it("lo de prueba no cuenta en una conversación de verdad", () => {
-    expect(customerStory([order("entregado", 2, 0, true)], now, false)).toContain("Primera compra")
-    expect(customerStory([order("entregado", 2, 0, true)], now, true)).toContain("una vez")
+    expect(customerStory([order("delivered", 2, 0, true)], now, false)).toContain("Primera compra")
+    expect(customerStory([order("delivered", 2, 0, true)], now, true)).toContain("una vez")
   })
 })
 
@@ -138,14 +138,14 @@ describe("lo que le ofreció en un turno", () => {
 describe("lo que lee de la ficha", () => {
   it("cada dato del rubro en palabras, con su unidad", () => {
     expect(
-      valueText({ key: "horma", label: "Cómo calza", type: "opcion", needed: true }, "Normal"),
+      valueText({ key: "horma", label: "Cómo calza", type: "option", needed: true }, "Normal"),
     ).toBe("Normal")
     expect(
       valueText(
         {
           key: "plantilla",
           label: "Largo de la plantilla",
-          type: "por_talla",
+          type: "by_size",
           unit: "cm",
           needed: false,
         },
@@ -157,7 +157,7 @@ describe("lo que lee de la ficha", () => {
         {
           key: "medidas",
           label: "Medidas",
-          type: "tabla",
+          type: "table",
           columns: ["Pecho", "Largo"],
           unit: "cm",
           needed: true,
@@ -166,9 +166,9 @@ describe("lo que lee de la ficha", () => {
       ),
     ).toBe("M: Pecho 50 cm")
     expect(
-      valueText({ key: "x", label: "X", type: "texto", needed: false }, { noAplica: true }),
+      valueText({ key: "x", label: "X", type: "text", needed: false }, { noAplica: true }),
     ).toBe("No aplica")
-    expect(valueText({ key: "x", label: "X", type: "texto", needed: false }, undefined)).toBeNull()
+    expect(valueText({ key: "x", label: "X", type: "text", needed: false }, undefined)).toBeNull()
     expect(dateWords("2026-12-05")).toBe("5 de diciembre")
     expect(dateWords("2028-06")).toBe("junio de 2028")
   })
@@ -176,16 +176,16 @@ describe("lo que lee de la ficha", () => {
   it("cada estado con lo que dice Sofi; disponible no dice nada", () => {
     const row = { status: null, statusDays: null, statusPerDay: null, statusDate: null }
     expect(statusWords(row)).toBeNull()
-    expect(statusWords({ ...row, status: "encargo", statusDays: 5 })).toContain(
+    expect(statusWords({ ...row, status: "made_to_order", statusDays: 5 })).toContain(
       "te la consigo en 5 días",
     )
-    expect(statusWords({ ...row, status: "cupo", statusPerDay: 3 })).toContain(
+    expect(statusWords({ ...row, status: "limited_capacity", statusPerDay: 3 })).toContain(
       "No confirmes que hay cupo",
     )
-    expect(statusWords({ ...row, status: "preventa", statusDate: "2026-12-05" })).toContain(
+    expect(statusWords({ ...row, status: "presale", statusDate: "2026-12-05" })).toContain(
       "Llega el 5 de diciembre",
     )
-    expect(statusWords({ ...row, status: "liquidacion" })).toContain("precio final")
+    expect(statusWords({ ...row, status: "clearance" })).toContain("precio final")
   })
 
   it("qué usó: lo que leyó y está en lo que escribió", () => {
