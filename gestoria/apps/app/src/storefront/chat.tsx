@@ -44,7 +44,7 @@ export interface ChatPhoneProps {
 }
 
 /** La foto que mandó la clienta con su mensaje (la de la prueba). */
-function CustomerPhoto({
+export function CustomerPhoto({
   storeId,
   conversationId,
   messageId,

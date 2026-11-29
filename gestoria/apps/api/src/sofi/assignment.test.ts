@@ -28,6 +28,7 @@ import { startTestDb, type TestDb } from "@gestoria/db/testing"
 import { eq, sql } from "drizzle-orm"
 import { afterAll, beforeAll, describe, expect, it } from "vitest"
 import { ARGOS_ACTOR, SOFI_ACTOR, withAgent } from "../agent.js"
+import { outboundContext } from "../channel-outbox.js"
 import type { LinkAdapter } from "../payment-link.js"
 import {
   briefLineIn,
@@ -441,6 +442,16 @@ describe("Sofi con el encargo", () => {
       withAgent(db.appDb, SOFI_ACTOR, storeId, (tx) =>
         openBriefIn(tx, storeId, conversationId, new Date()),
       )
+    const [message] = await db.ownerDb
+      .select({ id: argosBrief.messageId })
+      .from(argosBrief)
+      .where(eq(argosBrief.id, briefId))
+    await db.ownerDb
+      .update(conversationMessage)
+      .set({ followUp: "win_back", followUpRef: briefId })
+      .where(eq(conversationMessage.id, message!.id!))
+    const dispatch = async () => outboundContext(db.ownerDb, storeId, message!.id!)
+    expect(await dispatch()).toMatchObject({ blocked: null, templateName: "sofi_recuperar" })
     // Por pagar todavía: el encargo sigue.
     expect((await open())?.id).toBe(briefId)
     await db.ownerDb.insert(orderPayment).values({
@@ -456,6 +467,7 @@ describe("Sofi con el encargo", () => {
       reviewedAt: new Date(),
     })
     expect(await open()).toBeNull()
+    expect((await dispatch())?.blocked).toContain("ya pagó")
     await write(conversationId, "¿y tienen botines?", (r) => {
       expect(facts(r)).not.toContain("ENCARGO DE LA CAMPAÑA")
       return { content: "Déjame ver qué tenemos." }

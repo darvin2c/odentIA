@@ -6,6 +6,11 @@ import { photosModelFromEnv } from "./ai-photos.js"
 import { createApp } from "./app.js"
 import { moveStoredFiles } from "./bucket-move.js"
 import { discardStaleLoads } from "./bulk-loads.js"
+import {
+  queueOrderNotices,
+  reviewInterruptedIntake,
+  syncCampaignReceipts,
+} from "./channel-outbox.js"
 import { deliverOutbox, purgeOutbox, refreshStates, reviewStoreTeams } from "./contract.js"
 import { runNightlyProfiles } from "./customer-groups.js"
 import { readEnv } from "./env.js"
@@ -16,6 +21,7 @@ import { checkKeyLinks, renewPaymentLinks } from "./payment-gateway.js"
 import { defaultLinkAdapters } from "./payment-link.js"
 import { checkReceipts, receiptReaderOf } from "./receipt-check.js"
 import { readSecretsKey } from "./secrets.js"
+import { sendSocial } from "./social-channels.js"
 import { runArgos } from "./sofi/argos.js"
 import { jevFromEnv } from "./sofi/jev.js"
 import { modelFromEnv } from "./sofi/model.js"
@@ -23,6 +29,9 @@ import { sendWhatsApp, type WhatsAppDeps } from "./whatsapp.js"
 
 const env = readEnv()
 const ownerDb = createOwnerDb(env.GESTORIA_DATABASE_URL)
+// Los candados de trabajo y de chat nunca ocupan las conexiones que ejecutan los envíos.
+const workerLocks = createOwnerDb(env.GESTORIA_DATABASE_URL, { max: 2 })
+const chatLocks = createOwnerDb(env.GESTORIA_DATABASE_URL, { max: 4 })
 const appDb = createAppDb(env.GESTORIA_APP_DATABASE_URL)
 const account = { url: env.GESTORIA_ACCOUNT_URL, eventsSecret: env.GESTORIA_ACCOUNT_EVENTS_SECRET }
 
@@ -82,6 +91,8 @@ const metaApp =
 // Una sola versión del Graph para el adaptador común y para conectar el número.
 configureMetaGraphVersion(env.GESTORIA_META_GRAPH_VERSION)
 const whatsapp: WhatsAppDeps = {
+  chatLocks,
+  graphVersion: env.GESTORIA_META_GRAPH_VERSION,
   app: metaApp,
   verifyToken: env.GESTORIA_META_VERIFY_TOKEN,
   secretsKey: readSecretsKey(env.GESTORIA_SECRETS_KEY),
@@ -146,7 +157,7 @@ setInterval(() => void review(), HOUR).unref()
 async function renewLinks() {
   try {
     // Si renovar falla, las claves se revisan igual: cada parte por su lado.
-    const run = await withSessionLock(ownerDb, "gestoria_pasarela", async () => ({
+    const run = await withSessionLock(workerLocks, "gestoria_pasarela", async () => ({
       ...(await renewPaymentLinks(ownerDb, link).catch((error: unknown) => {
         console.error("gestoria-api: la renovación de las pasarelas falló", error)
         return { renewed: 0, failed: 0 }
@@ -169,7 +180,7 @@ setInterval(() => void renewLinks(), HOUR).unref()
 async function argos() {
   try {
     // Con el mismo modelo de Sofi, solo para leer lo que dijo cada clienta (`sofi/profiling.ts`).
-    const run = await withSessionLock(ownerDb, "argos", () =>
+    const run = await withSessionLock(workerLocks, "argos", () =>
       runArgos(ownerDb, appDb, new Date(), model),
     )
     if (run?.written)
@@ -191,7 +202,7 @@ setInterval(() => void argos(), 15 * 60_000).unref()
 // base, en un solo servidor a la vez (candado de la base).
 async function nightlyProfiles() {
   try {
-    const run = await withSessionLock(ownerDb, "gestoria_grupos_de_clientas", () =>
+    const run = await withSessionLock(workerLocks, "gestoria_grupos_de_clientas", () =>
       runNightlyProfiles(ownerDb, new Date()),
     )
     if (run?.stores)
@@ -213,7 +224,7 @@ setInterval(() => void nightlyProfiles(), HOUR).unref()
 let nextPurge = 0
 async function agreement() {
   try {
-    const run = await withSessionLock(ownerDb, "gestoria_acuerdo", async () => {
+    const run = await withSessionLock(workerLocks, "gestoria_acuerdo", async () => {
       const delivered = await deliverOutbox(ownerDb, contract)
       await refreshStates(ownerDb, contract)
       // Una vez por hora (la primera, al arrancar): lo que ya salió hace más de una semana se borra
@@ -249,7 +260,7 @@ if (env.GESTORIA_VAPID_PUBLIC_KEY && env.GESTORIA_VAPID_PRIVATE_KEY && env.GESTO
   })
   const pushRound = async () => {
     try {
-      const run = await withSessionLock(ownerDb, "gestoria_avisos", () =>
+      const run = await withSessionLock(workerLocks, "gestoria_avisos", () =>
         runPushRound(ownerDb, sender),
       )
       if (run?.uncertain)
@@ -265,7 +276,7 @@ if (env.GESTORIA_VAPID_PUBLIC_KEY && env.GESTORIA_VAPID_PRIVATE_KEY && env.GESTO
 // 30 días se descartan solas; sus fotos van a `media_trash` y las borra la vuelta de abajo.
 async function staleLoads() {
   try {
-    const run = await withSessionLock(ownerDb, "gestoria_cargas_vencidas", () =>
+    const run = await withSessionLock(workerLocks, "gestoria_cargas_vencidas", () =>
       discardStaleLoads(ownerDb),
     )
     if (run?.discarded)
@@ -283,7 +294,7 @@ setInterval(() => void staleLoads(), HOUR).unref()
 const receiptReader = model && model.name !== "fake" ? receiptReaderOf(model) : null
 async function receipts() {
   try {
-    const run = await withSessionLock(ownerDb, "gestoria_capturas", () =>
+    const run = await withSessionLock(workerLocks, "gestoria_capturas", () =>
       checkReceipts(ownerDb, receiptReader, { files: attachments }),
     )
     if (run?.failed) console.warn(`gestoria-api: ${run.failed} captura(s) no se pudieron leer`)
@@ -296,12 +307,17 @@ setInterval(() => void receipts(), 30_000).unref()
 // WhatsApp (B2): cada 30 segundos, en un solo servidor a la vez, sale lo que quedó por enviar
 // (lo de después de un aviso sale enseguida; esto recoge lo que quedó, como lo que escribió una
 // persona). Lo que no se sabe si salió nunca se vuelve a enviar.
-if (metaApp && whatsapp.secretsKey) {
+if (whatsapp.secretsKey) {
   const whatsappRound = async () => {
     try {
-      const run = await withSessionLock(ownerDb, "gestoria_whatsapp", () =>
-        sendWhatsApp(ownerDb, whatsapp),
-      )
+      const run = await withSessionLock(workerLocks, "gestoria_whatsapp", async () => {
+        await reviewInterruptedIntake(ownerDb)
+        await queueOrderNotices(ownerDb)
+        await sendSocial(ownerDb, whatsapp)
+        const result = await sendWhatsApp(ownerDb, whatsapp)
+        await syncCampaignReceipts(ownerDb)
+        return result
+      })
       if (run?.unsure)
         console.warn(`gestoria-api: ${run.unsure} mensaje(s) de WhatsApp quedaron en duda`)
     } catch (error) {
@@ -317,7 +333,7 @@ if (metaApp && whatsapp.secretsKey) {
 if (buckets) {
   const media = async () => {
     try {
-      const run = await withSessionLock(ownerDb, "gestoria_medios", async () => {
+      const run = await withSessionLock(workerLocks, "gestoria_medios", async () => {
         const moved = await moveStoredFiles(ownerDb, buckets)
         const trash = await emptyMediaTrash(ownerDb, buckets)
         return { moved, trash }

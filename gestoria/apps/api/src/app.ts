@@ -124,6 +124,8 @@ import {
 } from "./exchanges.js"
 import type { Storage } from "./files.js"
 import { storeHome } from "./home.js"
+import { attend, inbox, inboxAction } from "./inbox.js"
+import { replyWithFile } from "./inbox-files.js"
 import {
   templateInput as industryTemplateInput,
   saveTemplate,
@@ -143,6 +145,7 @@ import {
   videoInput,
   videoPatch,
 } from "./media.js"
+import { readAttachment } from "./message-attachments.js"
 import {
   choicesInput,
   deviceInput,
@@ -221,6 +224,7 @@ import {
   removePaymentQr,
   updatePayment,
 } from "./payment-methods.js"
+import { pilotFor, pilotInput, preparePilot, removePilot } from "./pilot-meta.js"
 import { gridInput, saveGrid, simulateInput, simulatePrice } from "./product-sheet.js"
 import {
   aiCap,
@@ -263,6 +267,15 @@ import {
   updateDelivery,
   zoneChange,
 } from "./settings.js"
+import {
+  afterSocial,
+  connectSocial,
+  disconnectSocial,
+  receiveSocial,
+  socialChannel,
+  socialInput,
+  socialStatus,
+} from "./social-channels.js"
 import {
   agentSettings,
   agentSettingsInput,
@@ -338,6 +351,7 @@ import {
   afterWhatsApp,
   connectWhatsApp,
   disconnectWhatsApp,
+  inboxTemplates,
   productPhotoByLink,
   receiveWhatsApp,
   type WhatsAppDeps,
@@ -514,6 +528,7 @@ export function createApp(deps: AppDeps) {
   const sofi = {
     appDb: deps.appDb,
     lockDb: deps.ownerDb,
+    chatLocks: whatsapp.chatLocks,
     model,
     link,
     storage: deps.storage ?? null,
@@ -617,6 +632,11 @@ export function createApp(deps: AppDeps) {
     "El archivo pesa demasiado: hasta 1,5 MB.",
   )
   app.use("*", (c, next) => {
+    if (
+      c.req.method === "POST" &&
+      /^\/api\/stores\/[^/]+\/inbox\/[^/]+\/attachments\/[^/]+$/.test(c.req.path)
+    )
+      return mediaPhoto(c, next)
     if (c.req.method === "POST" && MEDIA_PHOTO_UPLOAD.test(c.req.path)) return mediaPhoto(c, next)
     if (c.req.method === "POST" && VIDEO_UPLOAD.test(c.req.path)) return video(c, next)
     if (c.req.method === "POST" && BRAND_SAVE.test(c.req.path)) return brandSave(c, next)
@@ -778,13 +798,36 @@ export function createApp(deps: AppDeps) {
       "x-content-type-options": "nosniff",
     })
   })
-  app.post("/webhooks/whatsapp", async (c) => {
+  app.get("/webhooks/meta/:storeId", async (c) => {
+    const pilot = await pilotFor(deps.ownerDb, c.req.param("storeId"), whatsapp)
+    const challenge = pilot && whatsappChallenge(new URL(c.req.url).searchParams, pilot)
+    if (!challenge || !pilot) return c.body(null, 403)
+    await pilot.markVerified()
+    return c.text(challenge)
+  })
+  app.post("/webhooks/:channel{whatsapp|meta}/:storeId?", async (c) => {
+    const perStore = c.req.param("channel") === "meta"
+    const storeId = c.req.param("storeId")
+    if (perStore !== Boolean(storeId)) return c.body(null, 404)
+    const connection = storeId ? await pilotFor(deps.ownerDb, storeId, whatsapp) : whatsapp
+    if (!connection) return c.body(null, 401)
     const rawBody = await c.req.text()
     const headers: Record<string, string> = {}
     c.req.raw.headers.forEach((value, name) => {
       headers[name] = value
     })
-    const { status, pending } = await receiveWhatsApp(deps.ownerDb, whatsapp, { headers, rawBody })
+    const social = await receiveSocial(deps.ownerDb, connection, rawBody, headers)
+    if (!social.verified) return c.body(null, 401)
+    if (social.pending.length) {
+      const work = afterSocial(deps.ownerDb, connection, sofi, social.pending).catch(() =>
+        console.error("gestoria-api: no se pudo atender el chat de Meta"),
+      )
+      whatsapp.track?.(work)
+    }
+    const { status, pending } = await receiveWhatsApp(deps.ownerDb, connection, {
+      headers,
+      rawBody,
+    })
     if (status !== 200)
       return c.json(errorBody(c, "UNAUTHORIZED", "Aviso sin firma válida"), status)
     if (pending.conversations.length > 0 || pending.photos.length > 0) {
@@ -1720,6 +1763,41 @@ export function createApp(deps: AppDeps) {
   app.get("/api/stores/:id/whatsapp", async (c) =>
     c.json(await whatsappStatus(deps.appDb, c.get("person"), c.req.param("id"), whatsapp)),
   )
+  app.get("/api/stores/:id/social-channels", async (c) =>
+    c.json(await socialStatus(deps.appDb, c.get("person"), c.req.param("id"), whatsapp)),
+  )
+  app.post("/api/stores/:id/social-channels/:channel", async (c) => {
+    const channel = socialChannel.safeParse(c.req.param("channel"))
+    if (!channel.success) return c.body(null, 404)
+    return c.json(
+      await connectSocial(
+        deps.appDb,
+        deps.ownerDb,
+        c.get("person"),
+        c.req.param("id"),
+        channel.data,
+        await bodyOf(c, socialInput),
+        whatsapp,
+      ),
+    )
+  })
+  app.delete("/api/stores/:id/social-channels/:channel", async (c) => {
+    const channel = socialChannel.safeParse(c.req.param("channel"))
+    if (!channel.success) return c.body(null, 404)
+    await disconnectSocial(deps.appDb, c.get("person"), c.req.param("id"), channel.data)
+    return c.body(null, 204)
+  })
+  app.delete("/api/stores/:id/meta-app", async (c) => {
+    await removePilot(deps.appDb, c.get("person"), c.req.param("id"))
+    return c.body(null, 204)
+  })
+  app.post("/api/stores/:id/meta-app", async (c) => {
+    const input = await bodyOf(c, pilotInput)
+    c.header("Cache-Control", "no-store")
+    return c.json(
+      await preparePilot(deps.appDb, c.get("person"), c.req.param("id"), input, whatsapp),
+    )
+  })
   app.post("/api/stores/:id/whatsapp", async (c) => {
     const input = await bodyOf(c, whatsappConnectInput)
     return c.json(
@@ -1783,6 +1861,39 @@ export function createApp(deps: AppDeps) {
   app.post("/api/stores/:id/sofi/tests", async (c) =>
     c.json(await newTestConversation(deps.appDb, c.get("person"), c.req.param("id")), 201),
   )
+  app.get("/api/stores/:id/inbox", async (c) =>
+    c.json(await inbox(deps.appDb, c.get("person"), c.req.param("id"))),
+  )
+  app.get("/api/stores/:id/inbox/:chatId/templates", async (c) => {
+    const { id, chatId } = c.req.param()
+    return c.json(
+      await inboxTemplates(deps.appDb, deps.ownerDb, c.get("person"), id, chatId, whatsapp),
+    )
+  })
+  app.post("/api/stores/:id/inbox/:chatId", async (c) => {
+    const { id, chatId } = c.req.param()
+    const action = await bodyOf(c, inboxAction)
+    return c.json(await attend(deps.appDb, c.get("person"), id, chatId, action))
+  })
+  app.post("/api/stores/:id/inbox/:chatId/attachments/:messageId", async (c) => {
+    const { id, chatId, messageId } = c.req.param()
+    if (!zod.uuid().safeParse(chatId).success || !zod.uuid().safeParse(messageId).success)
+      return c.body(null, 404)
+    const file = (await c.req.formData().catch(() => null))?.get("file")
+    if (!(file instanceof File))
+      throw new StoreError(400, "INVALID_FILE", "Elige un archivo para enviar")
+    return c.json(
+      await replyWithFile(
+        deps.appDb,
+        c.get("person"),
+        id,
+        chatId,
+        messageId,
+        file,
+        deps.attachments,
+      ),
+    )
+  })
   app.get("/api/stores/:id/conversations/:conversationId", async (c) => {
     const { id, conversationId } = c.req.param()
     return c.json({
@@ -1792,7 +1903,29 @@ export function createApp(deps: AppDeps) {
         id,
         conversationId,
         deps.storage,
+        c.req.query("history") === "linked",
       ),
+    })
+  })
+  app.get("/api/stores/:id/conversations/:chatId/attachments/:messageId", async (c) => {
+    const { id, chatId, messageId } = c.req.param()
+    if (!zod.uuid().safeParse(chatId).success || !zod.uuid().safeParse(messageId).success)
+      return c.body(null, 404)
+    const file = await readAttachment(
+      deps.appDb,
+      deps.attachments,
+      c.get("person"),
+      id,
+      chatId,
+      messageId,
+    )
+    return new Response(new Uint8Array(file.bytes), {
+      headers: {
+        "content-type": file.type,
+        "cache-control": "private, no-store",
+        "x-content-type-options": "nosniff",
+        "content-disposition": `attachment; filename*=UTF-8''${encodeURIComponent(file.filename)}`,
+      },
     })
   })
   const testsBy = new Map<string, { since: number; count: number }>()
