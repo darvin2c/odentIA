@@ -28,9 +28,7 @@ import {
   approveBrief,
   argosRulesInput,
   argosView,
-  budgetPassInput,
   campaignModeInput,
-  passBudget,
   removeFromBrief,
   setCampaignMode,
   updateArgosRules,
@@ -1968,10 +1966,6 @@ export function createApp(deps: AppDeps) {
   app.post("/api/stores/:id/argos/briefs/:briefId/remove", async (c) => {
     const { id, briefId } = c.req.param()
     return c.json(await removeFromBrief(deps.appDb, c.get("person"), id, briefId))
-  })
-  app.post("/api/stores/:id/argos/budget", async (c) => {
-    const input = await bodyOf(c, budgetPassInput)
-    return c.json(await passBudget(deps.appDb, c.get("person"), c.req.param("id"), input))
   })
 
   // «Plan y pagos» (B7): lo que dice la administración de la tienda, pedirle ayuda y subirle un

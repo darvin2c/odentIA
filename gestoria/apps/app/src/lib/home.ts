@@ -74,17 +74,14 @@ export type ToDoItem =
 
 /**
  * Lo de Argos en «Te toca», solo para quien decide (`ArgosToDo` de `apps/api/src/argos-view.ts`):
- * las campañas que esperan el sí y el presupuesto de Meta que llegó a su tope. null para los demás:
+ * las campañas que esperan el sí. null para los demás:
  * Ventas no ve nada de Argos ni de costos.
  */
 export interface ArgosToDo {
   waiting: { campaigns: number; briefs: number } | null
-  budgetFull: { usedMicros: number; totalCents: number } | null
 }
 
-export type ArgosLine =
-  | { kind: "argos_si"; campaigns: number; briefs: number }
-  | { kind: "argos_tope"; totalCents: number }
+export type ArgosLine = { kind: "argos_si"; campaigns: number; briefs: number }
 
 /** Las líneas de Argos en «Te toca», en su orden: lo que espera el sí y, luego, el tope. */
 export function argosLines(argos: ArgosToDo | null | undefined): ArgosLine[] {
@@ -96,7 +93,6 @@ export function argosLines(argos: ArgosToDo | null | undefined): ArgosLine[] {
       campaigns: argos.waiting.campaigns,
       briefs: argos.waiting.briefs,
     })
-  if (argos.budgetFull) lines.push({ kind: "argos_tope", totalCents: argos.budgetFull.totalCents })
   return lines
 }
 

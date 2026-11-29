@@ -317,8 +317,7 @@ up_gestoria() {
   cat /proc/$$/winpid > "$R/pid" 2>/dev/null || echo $$ > "$R/pid"
   echo "lugar $b: arnés $G, API $GAPI, Rosa $GROSA, Lucía $GLUCIA"
 
-  # El arnés. Ryuk no corre en Podman: down borra los contenedores que deja.
-  $PR ps -aq --no-trunc 2>/dev/null | sort > "$R/contenedores-antes"
+  # El arnés anota sus contenedores para que down borre solo los suyos.
   (
     cd "$E2E" || exit 1
     E2E_DEMO=1 GESTORIA_E2E_PUERTO=$G DOCKER_HOST=$dh TESTCONTAINERS_DOCKER_SOCKET_OVERRIDE=/run/podman/podman.sock \
@@ -334,21 +333,9 @@ up_gestoria() {
   done
   grep -q "gestoria-e2e: listo" "$R/arnes.log" || falla "el arnés no estuvo listo en 6 min ($R/arnes.log)"
 
-  # Sus contenedores: los nuevos desde que arrancó. La base es la que tiene abierta el arnés.
-  local nuevos pg="" pid puerto id
-  nuevos=$($PR ps -aq --no-trunc 2>/dev/null | sort | comm -13 "$R/contenedores-antes" -)
-  pid=$(pids_en "$G" | head -1)
-  for puerto in $(netstat -ano 2>/dev/null | tr -d '\r' | awk -v p="$pid" '$5 == p && $4 == "ESTABLISHED" {print $3}' | sed 's/.*://' | sort -u); do
-    for id in $nuevos; do
-      $PR port "$id" 2>/dev/null | grep -qE ":$puerto$" && pg=$id
-    done
-  done
-  [ -n "$pg" ] || falla "no encontré la base del arnés entre sus contenedores nuevos"
-  # El almacenamiento: el RustFS nuevo que nació con la base (si hay uno solo).
-  local rustfs
-  rustfs=$(for id in $nuevos; do $PR inspect -f '{{.Id}} {{.ImageName}}' "$id" 2>/dev/null; done | awk '$2 ~ /rustfs/ {print $1}')
-  echo "$pg" > "$R/contenedores"
-  [ "$(echo "$rustfs" | grep -c .)" = 1 ] && echo "$rustfs" >> "$R/contenedores"
+  local pg
+  pg=$(gestoria_container_ids postgres)
+  [ -n "$pg" ] || falla "el arnés no indicó su base ($R/arnes.log)"
 
   # Lucía atiende la tienda de ejemplo como Ventas, y los productos con sus ids (los genera la semilla).
   local tienda
@@ -410,6 +397,11 @@ esperar() {
   return 1
 }
 
+gestoria_container_ids() {
+  local service=$1
+  sed -nE "s/^gestoria-e2e: $service ([a-f0-9]{64})\r?$/\1/p" "$R/arnes.log" 2>/dev/null
+}
+
 down() {
   [ -f "$R/lugar" ] || { echo "la ronda no tiene entorno"; return 0; }
   local b p pid
@@ -423,14 +415,16 @@ down() {
   for p in $PROXY $API $WEB $PANEL $DENTAL $GESTORIA $arnes_puertos; do
     for pid in $(pids_en "$p"); do [ "$pid" != 0 ] && taskkill //T //F //PID "$pid" >/dev/null 2>&1; done
   done
-  $P rm -f -v "qa$b-pg" "qa$b-s3" "qa$b-mail" >/dev/null 2>&1
-  $P volume rm "qa$b-pgdata" "qa$b-s3data" >/dev/null 2>&1
-  $P network rm "qa$b-net" >/dev/null 2>&1
-  # Los contenedores del arnés de gestorIA: solo los que anotó up.
-  if [ -s "$R/contenedores" ]; then
-    local dh=${DOCKER_HOST:-tcp://127.0.0.1:23751}
-    $P --url "$dh" rm -f -v $(cat "$R/contenedores") >/dev/null 2>&1
-    rm -f "$R/contenedores" "$R/contenedores-antes"
+  if [ "$(cat "$R/sistemas" 2>/dev/null)" = gestoria ]; then
+    local dh=${DOCKER_HOST:-tcp://127.0.0.1:23751} service id
+    for service in postgres rustfs; do
+      id=$(gestoria_container_ids "$service")
+      [ -n "$id" ] && $P --url "$dh" rm -f -v "$id" >/dev/null 2>&1
+    done
+  else
+    $P rm -f -v "qa$b-pg" "qa$b-s3" "qa$b-mail" >/dev/null 2>&1
+    $P volume rm "qa$b-pgdata" "qa$b-s3data" >/dev/null 2>&1
+    $P network rm "qa$b-net" >/dev/null 2>&1
   fi
   if [ -f "$R/arboles-limpios" ]; then
     # Vite los vuelve a escribir aunque queden iguales: git los ve cambiados igual.
