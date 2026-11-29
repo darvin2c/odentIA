@@ -199,15 +199,18 @@ async function buildStore(owner: Db, storeId: string, secretsKey: Buffer) {
     })),
   )
   await owner.insert(storePaymentMethod).values([
-    { storeId, name: "Tarjeta con link", typeCode: "48", collection: "link" },
+    { storeId, name: "Tarjeta con link", kind: "link", typeCode: "48", collection: "link" },
     {
       storeId,
       name: "Yape",
+      kind: "yape",
+      phone: "+51987654321",
+      holder: "Rosa Quispe",
       typeCode: "68",
       collection: "proof",
       details: "987 654 321 · Rosa Quispe",
     },
-    { storeId, name: "Efectivo al recibir", typeCode: "10", collection: "on_delivery" },
+    { storeId, name: "Efectivo al recibir", kind: "cash", typeCode: "10", collection: "on_delivery" },
   ])
   await owner.insert(storePaymentLink).values({
     storeId,
@@ -275,7 +278,7 @@ async function buildStore(owner: Db, storeId: string, secretsKey: Buffer) {
           storeId,
           productId: p!.id,
           optionValues: v.values,
-          sku: `${name.slice(0, 3).toUpperCase()}-${v.values.join("-")}`.replace(
+          sku: `${Object.keys(ids).length}-${v.values.join("-")}`.replace(
             /[^A-Za-z0-9-]/g,
             "",
           ),
