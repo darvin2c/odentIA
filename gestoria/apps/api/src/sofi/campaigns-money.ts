@@ -246,15 +246,15 @@ export async function campaignSalesIn(
  * no hay canal), cerrado sin enviarse, planeado, esperando el sí o descartado.
  */
 export type BriefResult =
-  | "compro"
-  | "respondio"
-  | "sin_respuesta"
-  | "baja"
-  | "en_cola"
-  | "sin_enviar"
-  | "planeado"
-  | "espera"
-  | "descartado"
+  | "bought"
+  | "replied"
+  | "no_reply"
+  | "unsubscribed"
+  | "queued"
+  | "unsent"
+  | "planned"
+  | "waiting"
+  | "discarded"
 
 export interface BriefOutcome {
   id: string
@@ -354,14 +354,14 @@ export async function briefOutcomesIn(
     const replies = r.replies === null ? null : Number(r.replies)
     const sale = saleOf.get(r.id) ?? null
     let result: BriefResult
-    if (r.state === "discarded") result = "descartado"
-    else if (r.state === "planned") result = "planeado"
-    else if (r.state === "waiting_permission" || r.state === "waiting_budget") result = "espera"
-    else if (!sentAt) result = r.state === "closed" ? "sin_enviar" : "en_cola"
-    else if (sale) result = "compro"
-    else if (r.opted_out) result = "baja"
-    else if ((replies ?? 0) > 0) result = "respondio"
-    else result = "sin_respuesta"
+    if (r.state === "discarded") result = "discarded"
+    else if (r.state === "planned") result = "planned"
+    else if (r.state === "waiting_permission" || r.state === "waiting_budget") result = "waiting"
+    else if (!sentAt) result = r.state === "closed" ? "unsent" : "queued"
+    else if (sale) result = "bought"
+    else if (r.opted_out) result = "unsubscribed"
+    else if ((replies ?? 0) > 0) result = "replied"
+    else result = "no_reply"
     return {
       id: r.id,
       customerId: r.customer_id,

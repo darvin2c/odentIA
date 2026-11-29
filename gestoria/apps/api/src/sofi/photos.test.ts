@@ -69,7 +69,7 @@ describe("lo que se le dice de cada producto y la nota a Sofi", () => {
   })
   it("la arma el código: el producto del catálogo, ninguno, un pago o que no se pudo", () => {
     expect(noteOf({ kind: "product", productId: "p-1", productName: "Botín" })).toContain(
-      "«Botín» (producto_id p-1)",
+      "«Botín» (product_id p-1)",
     )
     expect(noteOf({ kind: "product", productId: "p-1", productName: null })).toContain(
       "no se pudo mirar",
@@ -82,7 +82,7 @@ describe("lo que se le dice de cada producto y la nota a Sofi", () => {
       expect(noteOf({ kind, productId: "p-1", productName: "Botín" })).not.toMatch(
         /no lo tienes|no lo tengo/,
       )
-    expect(noteOf({ kind: "payment", productId: null, productName: null })).toContain("con_la_foto")
+    expect(noteOf({ kind: "payment", productId: null, productName: null })).toContain("with_photo")
     expect(noteOf(null)).toContain("no se pudo mirar")
   })
 })

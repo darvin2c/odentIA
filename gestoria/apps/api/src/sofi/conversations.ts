@@ -1046,7 +1046,7 @@ export async function tellAnswer(
     const result = await answer(sofi, storeId, conversationId, {
       text: `La tienda respondió lo que preguntó la clienta de «${name}»: «${answerText}». Díselo con tus palabras, sin agregar nada que no diga la respuesta, y sigue con la venta.`,
     })
-    if (result.status === "respondio") count += 1
+    if (result.status === "replied") count += 1
   }
   return { told: count }
 }

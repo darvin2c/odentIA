@@ -118,7 +118,7 @@ describe("las palabras de la pantalla", () => {
 
   it("nada dice «enviado»: lo escrito sin canal queda en cola", () => {
     for (const { label } of Object.values(RESULT_LABELS)) expect(label).not.toMatch(/enviad/i)
-    expect(RESULT_LABELS.en_cola.label).toContain("en cola")
+    expect(RESULT_LABELS.queued.label).toContain("en cola")
   })
 
   it("el horario con sus días, del lunes al domingo", () => {

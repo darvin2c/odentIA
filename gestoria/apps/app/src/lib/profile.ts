@@ -337,15 +337,15 @@ export type CampaignAction =
 
 /** Cómo terminó un encargo (`BriefResult` de `campaigns-money.ts`). */
 export type CampaignResult =
-  | "compro"
-  | "respondio"
-  | "sin_respuesta"
-  | "baja"
-  | "en_cola"
-  | "sin_enviar"
-  | "planeado"
-  | "espera"
-  | "descartado"
+  | "bought"
+  | "replied"
+  | "no_reply"
+  | "unsubscribed"
+  | "queued"
+  | "unsent"
+  | "planned"
+  | "waiting"
+  | "discarded"
 
 export type CampaignSendState = "queued" | "sent" | "delivered" | "read" | "failed"
 
@@ -386,14 +386,14 @@ export interface BriefLine {
   dont?: string[]
 }
 
-const CURRENT: CampaignResult[] = ["planeado", "espera", "en_cola"]
+const CURRENT: CampaignResult[] = ["planned", "waiting", "queued"]
 
 /** Lo que sigue abierto (lo que hará, lo que espera el sí, lo escrito sin canal) y lo ya hecho. */
 export function campaignsSplit(items: CampaignItem[]): {
   current: CampaignItem[]
   done: CampaignItem[]
 } {
-  const shown = items.filter((item) => item.result !== "descartado")
+  const shown = items.filter((item) => item.result !== "discarded")
   return {
     current: shown.filter((item) => CURRENT.includes(item.result)),
     done: shown.filter((item) => !CURRENT.includes(item.result)),
@@ -410,9 +410,9 @@ export function currentState(
   item: Pick<CampaignItem, "result" | "sendState">,
   canDecide: boolean,
 ): { label: string; variant: CampaignTone } {
-  if (item.result === "espera")
+  if (item.result === "waiting")
     return { label: canDecide ? "Espera tu sí" : "Espera el sí del dueño", variant: "warning" }
-  if (item.result === "en_cola")
+  if (item.result === "queued")
     return item.sendState === "failed"
       ? { label: "No salió: el canal no lo aceptó", variant: "destructive" }
       : { label: "Escrito: sale cuando se conecte WhatsApp", variant: "warning" }
@@ -425,7 +425,7 @@ export function resultBadge(
   currency: string,
 ): { label: string; variant: CampaignTone } {
   switch (item.result) {
-    case "compro":
+    case "bought":
       return {
         label:
           typeof item.saleCents === "number"
@@ -433,13 +433,13 @@ export function resultBadge(
             : "Compró",
         variant: "success",
       }
-    case "respondio":
+    case "replied":
       return { label: "Respondió", variant: "secondary" }
-    case "baja":
+    case "unsubscribed":
       return { label: "Pidió que no le escriban", variant: "destructive" }
-    case "sin_enviar":
+    case "unsent":
       return { label: "Cerró sin enviarse", variant: "outline" }
-    case "sin_respuesta":
+    case "no_reply":
       return { label: "Sin respuesta", variant: "outline" }
     default:
       return currentState({ result: item.result, sendState: null }, false)
@@ -467,17 +467,17 @@ export function costTodayText(
   return `${money(cents, currency)}, con plantilla`
 }
 
-const SENT: CampaignResult[] = ["compro", "respondio", "sin_respuesta", "baja"]
+const SENT: CampaignResult[] = ["bought", "replied", "no_reply", "unsubscribed"]
 
 /** «Cómo responde a Sofi», con las campañas que sí le llegaron; null sin ninguna campaña. */
 export function respondsText(items: CampaignItem[]): { value: string; hint: string } | null {
-  const shown = items.filter((item) => item.result !== "descartado")
+  const shown = items.filter((item) => item.result !== "discarded")
   if (shown.length === 0) return null
   const sent = shown.filter((item) => SENT.includes(item.result))
   if (sent.length === 0)
     return { value: "Aún no le escribió", hint: "ninguna campaña le llegó todavía" }
-  const replied = sent.filter((item) => item.result !== "sin_respuesta").length
-  const bought = sent.filter((item) => item.result === "compro").length
+  const replied = sent.filter((item) => item.result !== "no_reply").length
+  const bought = sent.filter((item) => item.result === "bought").length
   return {
     value: `Respondió ${replied} de ${sent.length}`,
     hint: bought

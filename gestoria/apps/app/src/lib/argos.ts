@@ -29,15 +29,15 @@ export type ArgosMode = (typeof ARGOS_MODES)[number]
 export type ArgosSendState = "queued" | "sent" | "delivered" | "read" | "failed"
 
 export type BriefResult =
-  | "compro"
-  | "respondio"
-  | "sin_respuesta"
-  | "baja"
-  | "en_cola"
-  | "sin_enviar"
-  | "planeado"
-  | "espera"
-  | "descartado"
+  | "bought"
+  | "replied"
+  | "no_reply"
+  | "unsubscribed"
+  | "queued"
+  | "unsent"
+  | "planned"
+  | "waiting"
+  | "discarded"
 
 export interface ArgosDidItem {
   briefId: string
@@ -200,15 +200,15 @@ type BadgeVariant = "success" | "warning" | "destructive" | "secondary" | "outli
 
 /** Cómo terminó un encargo. Lo que no salió nunca se dice «enviado». */
 export const RESULT_LABELS: Record<BriefResult, { label: string; variant: BadgeVariant }> = {
-  compro: { label: "Compró", variant: "success" },
-  respondio: { label: "Respondió", variant: "secondary" },
-  sin_respuesta: { label: "Sin respuesta", variant: "outline" },
-  baja: { label: "Pidió la baja", variant: "destructive" },
-  en_cola: { label: "Escrito, en cola", variant: "outline" },
-  sin_enviar: { label: "No salió", variant: "outline" },
-  planeado: { label: "Sofi le escribe pronto", variant: "soft" },
-  espera: { label: "Espera tu sí", variant: "warning" },
-  descartado: { label: "La quitaste", variant: "outline" },
+  bought: { label: "Compró", variant: "success" },
+  replied: { label: "Respondió", variant: "secondary" },
+  no_reply: { label: "Sin respuesta", variant: "outline" },
+  unsubscribed: { label: "Pidió la baja", variant: "destructive" },
+  queued: { label: "Escrito, en cola", variant: "outline" },
+  unsent: { label: "No salió", variant: "outline" },
+  planned: { label: "Sofi le escribe pronto", variant: "soft" },
+  waiting: { label: "Espera tu sí", variant: "warning" },
+  discarded: { label: "La quitaste", variant: "outline" },
 }
 
 /** Dónde está una clienta del plan de hoy. */

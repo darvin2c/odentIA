@@ -216,7 +216,7 @@ async function write(conversationId: string, text: string, ...script: Step[]) {
     .values({ storeId, conversationId, author: "customer", text, actorUserId: "banco" })
   const result = await answer(deps(), storeId, conversationId)
   expect(steps).toHaveLength(0)
-  expect(result.status).toBe("respondio")
+  expect(result.status).toBe("replied")
   const [reply] = await db.ownerDb
     .select()
     .from(conversationMessage)
@@ -340,9 +340,9 @@ describe("Sofi con el encargo", () => {
     expect(reply.text).toContain("S/ 159")
 
     const args = {
-      lineas: [{ variante_id: ids.t37, cantidad: 1, precio_unitario: 154 }],
-      entrega_id: ids.recojo,
-      pago_id: ids.yape,
+      lines: [{ variant_id: ids.t37, quantity: 1, unit_price: 154 }],
+      delivery_id: ids.recojo,
+      payment_id: ids.yape,
     }
     await write(
       conversationId,
@@ -356,7 +356,7 @@ describe("Sofi con el encargo", () => {
     await write(
       conversationId,
       "ya, anótala",
-      () => ({ toolCalls: [toolCall("build_order", { ...args, nombre: "Rocío Salas" })] }),
+      () => ({ toolCalls: [toolCall("build_order", { ...args, name: "Rocío Salas" })] }),
       () => ({ content: "Listo, Rocío: S/ 154. Yapea al 987 654 321 y mándame la captura." }),
     )
     const orders = await db.ownerDb
@@ -375,9 +375,9 @@ describe("Sofi con el encargo", () => {
     const { conversationId } = await campaign()
     // S/ 145 pasa el mínimo de la tienda (S/ 140), pero no lo más bajo del encargo (S/ 149).
     const below = {
-      lineas: [{ variante_id: ids.t37, cantidad: 1, precio_unitario: 145 }],
-      entrega_id: ids.recojo,
-      pago_id: ids.yape,
+      lines: [{ variant_id: ids.t37, quantity: 1, unit_price: 145 }],
+      delivery_id: ids.recojo,
+      payment_id: ids.yape,
     }
     let said = ""
     await write(
@@ -395,7 +395,7 @@ describe("Sofi con el encargo", () => {
       conversationId,
       "anótala así",
       () => ({
-        toolCalls: [toolCall("build_order", { ...below, nombre: "Rocío Salas" })],
+        toolCalls: [toolCall("build_order", { ...below, name: "Rocío Salas" })],
       }),
       (r) => {
         said = JSON.stringify(r.messages.at(-1))
@@ -477,9 +477,9 @@ describe("Sofi con el encargo", () => {
       })
 
     const args = {
-      lineas: [{ variante_id: ids.t37, cantidad: 1 }],
-      entrega_id: ids.recojo,
-      pago_id: ids.yape,
+      lines: [{ variant_id: ids.t37, quantity: 1 }],
+      delivery_id: ids.recojo,
+      payment_id: ids.yape,
     }
     await write(
       expired.conversationId,
@@ -490,7 +490,7 @@ describe("Sofi con el encargo", () => {
     await write(
       expired.conversationId,
       "sí",
-      () => ({ toolCalls: [toolCall("build_order", { ...args, nombre: "Rocío Salas" })] }),
+      () => ({ toolCalls: [toolCall("build_order", { ...args, name: "Rocío Salas" })] }),
       () => ({ content: "Listo: S/ 159. Yapea al 987 654 321 y mándame la captura." }),
     )
     const [made] = await db.ownerDb

@@ -410,7 +410,7 @@ function DidTab({ view, onTab }: { view: ArgosView; onTab: (tab: ArgosTab) => vo
                       </span>
                     ) : null}
                     <Badge variant={result.variant} className="ml-auto">
-                      {item.result === "compro" && item.sale
+                      {item.result === "bought" && item.sale
                         ? `Compró ${money(item.sale.totalCents, cur)}`
                         : result.label}
                     </Badge>
@@ -460,8 +460,14 @@ function useBriefDecision() {
   const { store } = useStoreContext()
   const refresh = useArgosRefresh()
   return useMutation({
-    mutationFn: ({ briefId, what }: { briefId: string; what: "si" | "quitar"; text: string }) =>
-      api(`/api/stores/${store.id}/argos/briefs/${briefId}/${what}`, { method: "POST" }),
+    mutationFn: ({
+      briefId,
+      what,
+    }: {
+      briefId: string
+      what: "approve" | "remove"
+      text: string
+    }) => api(`/api/stores/${store.id}/argos/briefs/${briefId}/${what}`, { method: "POST" }),
     onSuccess: async (_, { text }) => {
       await refresh()
       toast.success(text)
@@ -609,12 +615,12 @@ function WaitingCard({ view, onPass }: { view: ArgosView; onPass: () => void }) 
                 <span className="flex flex-wrap gap-2">
                   <SubmitButton
                     size="sm"
-                    pending={busy && decide.variables?.what === "si"}
+                    pending={busy && decide.variables?.what === "approve"}
                     disabled={decide.isPending}
                     onClick={() =>
                       decide.mutate({
                         briefId: w.briefId,
-                        what: "si",
+                        what: "approve",
                         text: `Listo: Sofi le escribe a ${firstName(w.customerName)} en la próxima vuelta, dentro del horario.`,
                       })
                     }
@@ -624,12 +630,12 @@ function WaitingCard({ view, onPass }: { view: ArgosView; onPass: () => void }) 
                   <SubmitButton
                     size="sm"
                     variant="outline"
-                    pending={busy && decide.variables?.what === "quitar"}
+                    pending={busy && decide.variables?.what === "remove"}
                     disabled={decide.isPending}
                     onClick={() =>
                       decide.mutate({
                         briefId: w.briefId,
-                        what: "quitar",
+                        what: "remove",
                         text: `Quitaste a ${firstName(w.customerName)} de «${w.title}»: no vuelve por lo mismo.`,
                       })
                     }
@@ -907,12 +913,12 @@ function RecipientItem({
           {waits ? (
             <SubmitButton
               size="sm"
-              pending={busy && decide.variables?.what === "si"}
+              pending={busy && decide.variables?.what === "approve"}
               disabled={decide.isPending}
               onClick={() =>
                 decide.mutate({
                   briefId: r.briefId ?? "",
-                  what: "si",
+                  what: "approve",
                   text: `Listo: Sofi le escribe a ${firstName(r.customerName)} en la próxima vuelta, dentro del horario.`,
                 })
               }
@@ -923,12 +929,12 @@ function RecipientItem({
           <SubmitButton
             size="sm"
             variant="outline"
-            pending={busy && decide.variables?.what === "quitar"}
+            pending={busy && decide.variables?.what === "remove"}
             disabled={decide.isPending}
             onClick={() =>
               decide.mutate({
                 briefId: r.briefId ?? "",
-                what: "quitar",
+                what: "remove",
                 text: `Quitaste a ${firstName(r.customerName)} de «${c.title}»: no vuelve por lo mismo.`,
               })
             }
@@ -1034,7 +1040,7 @@ function CampaignsTab({ view }: { view: ArgosView }) {
   const columns = useMemo<ColumnDef<ArgosCampaignStats>[]>(
     () => [
       {
-        id: "campana",
+        id: "campaign",
         header: "Campaña",
         meta: { view: { role: "title" } },
         cell: ({ row }) => (
@@ -1052,7 +1058,7 @@ function CampaignsTab({ view }: { view: ArgosView }) {
         ),
       },
       {
-        id: "recibieron",
+        id: "received",
         header: "Recibieron",
         meta: { view: { tableOnly: true } },
         cell: ({ row }) => {
@@ -1070,19 +1076,19 @@ function CampaignsTab({ view }: { view: ArgosView }) {
         },
       },
       {
-        id: "respondieron",
+        id: "replied",
         header: "Respondieron",
         meta: { view: { tableOnly: true } },
         cell: ({ row }) => <span className="tabular-nums">{row.original.figures.responded}</span>,
       },
       {
-        id: "conversaron",
+        id: "conversed",
         header: "Conversaron con Sofi",
         meta: { view: { tableOnly: true } },
         cell: ({ row }) => <span className="tabular-nums">{row.original.figures.conversed}</span>,
       },
       {
-        id: "compraron",
+        id: "bought",
         header: "Compraron",
         meta: { view: { primary: true } },
         cell: ({ row }) => (
@@ -1092,7 +1098,7 @@ function CampaignsTab({ view }: { view: ArgosView }) {
         ),
       },
       {
-        id: "vendido",
+        id: "sold",
         header: "Vendió",
         meta: { view: { primary: true } },
         cell: ({ row }) => (
@@ -1125,7 +1131,7 @@ function CampaignsTab({ view }: { view: ArgosView }) {
         ),
       },
       {
-        id: "retorno",
+        id: "return",
         header: "Retorno",
         meta: { view: { tableOnly: true } },
         cell: ({ row }) => (
@@ -1135,7 +1141,7 @@ function CampaignsTab({ view }: { view: ArgosView }) {
         ),
       },
       {
-        id: "bajas",
+        id: "unsubscribes",
         header: "Bajas",
         meta: { view: { tableOnly: true } },
         cell: ({ row }) => (
@@ -1277,7 +1283,7 @@ function CampaignDrawer({
                         </span>
                       ) : null}
                       <Badge variant={result.variant} className="ml-auto">
-                        {d.result === "compro" && d.soldCents > 0
+                        {d.result === "bought" && d.soldCents > 0
                           ? `Compró ${money(d.soldCents, cur)}`
                           : result.label}
                       </Badge>

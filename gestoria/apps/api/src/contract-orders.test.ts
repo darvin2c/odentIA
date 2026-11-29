@@ -618,13 +618,13 @@ describe("Sofi no atiende", () => {
       return conv!.id
     }
     const off = await talk()
-    expect((await answer(deps, storeId, off)).status).toBe("apagada")
+    expect((await answer(deps, storeId, off)).status).toBe("off")
     await db.ownerDb
       .insert(storeAgent)
       .values({ storeId, enabled: true, updatedBy: people.rosa.id })
     await saveState(db.ownerDb, storeId, pausedState(storeId), new Date())
     const paused = await talk()
-    expect((await answer(deps, storeId, paused)).status).toBe("detenida")
+    expect((await answer(deps, storeId, paused)).status).toBe("stopped")
     const rows = await db.ownerDb
       .select()
       .from(conversation)

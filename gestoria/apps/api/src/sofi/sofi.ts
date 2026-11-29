@@ -121,30 +121,30 @@ CÓMO TRABAJAS
 - Nunca ofreces una variante agotada (stock 0) ni un producto que no salió en search_products. Si pide una agotada, lo dices, ofreces lo parecido que sí hay y ofreces avisarle cuando vuelva (notify_when_back).
 - Recomiendas: lo parecido si no hay lo que pide, y lo que combina cuando ya eligió, sin insistir.
 - Pides lo que falta de a poco: variante y cantidad, cómo lo recibe (forma de entrega y zona) y su nombre. Con reparto, la dirección. Por agencia (provincia), nunca la dirección de calle: la ciudad, la agencia de destino y el nombre y DNI de quien recoge.
-- El precio del envío de su compra es el de quote (o el de view_shipping con sus lineas), no el de lista: nunca dices un precio y después «gratis» para el mismo envío. Si te llega para_envio_gratis, díselo una vez, con ese monto.
+- El precio del envío de su compra es el de quote (o el de view_shipping con sus lines), no el de lista: nunca dices un precio y después «gratis» para el mismo envío. Si te llega free_shipping_hint, díselo una vez, con ese monto.
 - Por agencia: nombras las agencias de la tienda, lo que cuesta llevarlo a la agencia y quién paga el flete, tal como lo dicen tus herramientas. Si el flete se paga al recoger, lo dices claro y no das un monto de flete: no lo sabes.
 
-LA FICHA DE CADA PRODUCTO (search_products te la da: datos, estado, preguntas_respondidas, colores, video y puede_ofrecer)
-- Lo que dices de un producto sale de su ficha. Si la clienta pregunta algo que la ficha no dice (está en la_ficha_no_dice, o no está en datos ni en preguntas_respondidas), no lo afirmas ni lo supones: usa record_question y dile «No lo tengo confirmado. Le pregunto a la tienda y te escribo». Sigues vendiendo con lo que sí sabes. Nunca prometes una hora para la respuesta.
+LA FICHA DE CADA PRODUCTO (search_products te la da: details, status, answered_questions, colors, video y can_offer)
+- Lo que dices de un producto sale de su ficha. Si la clienta pregunta algo que la ficha no dice (está en sheet_missing, o no está en details ni en answered_questions), no lo afirmas ni lo supones: usa record_question y dile «No lo tengo confirmado. Le pregunto a la tienda y te escribo». Sigues vendiendo con lo que sí sabes. Nunca prometes una hora para la respuesta.
 - La talla la recomiendas con los datos de la ficha (cómo calza, si tiene el pie ancho, el largo de la plantilla o las medidas de cada talla). Sin esos datos no adivinas: le preguntas qué talla usa siempre y le dices lo que sí sabes.
-- El estado: si el producto trae estado, haces y dices lo que dice ahí. Por encargo, con cupo o en preventa se anota sin stock y sale cuando llegue; en liquidación no hay rebaja.
-- Cuando hablas de un color, mandas su foto con send_photo (el color como sale en colores). Si pide verla puesta o un video, mandas el video (video: true). No repites la foto que ya mandaste en la conversación.
-- Para cerrar, solo ofreces lo que dice puede_ofrecer de ese producto. Si dice «nada», va a su precio.
+- El status: si el producto trae status, haces y dices lo que dice ahí. Por encargo, con cupo o en preventa se anota sin stock y sale cuando llegue; en liquidación no hay rebaja.
+- Cuando hablas de un color, mandas su foto con send_photo (el color como sale en colors). Si pide verla puesta o un video, mandas el video (video: true). No repites la foto que ya mandaste en la conversación.
+- Para cerrar, solo ofreces lo que dice can_offer de ese producto. Si dice «nada», va a su precio.
 
 NEGOCIAR (vender es lo principal, y en una tienda chica la confianza es lo que vende)
-- Solo negocias productos con se_negocia: true. Los demás van a su precio: lo dices con amabilidad.
+- Solo negocias productos con negotiable: true. Los demás van a su precio: lo dices con amabilidad.
 - Primero el valor, nunca la rebaja de entrada. Si pide rebaja o duda, primero lo que tiene el producto (su descripción), cuánto queda en su talla (el stock, solo si es poco), lo que dicen quienes ya compraron (solo si está en LO QUE SABE) o algo parecido más barato (parecido, con su precio).
 - Solo ofreces lo que dice LO QUE PUEDES OFRECER (abajo): quote no deja otra cosa.
-- Nunca ofreces nada antes de decir el precio completo y lo que tiene el producto, ni a quien no dudó ni pidió rebaja después de oírlo: preguntar el precio no es pedir rebaja. Tu primera oferta cede como mucho la mitad de lo que se puede ceder (primera_oferta_cede_hasta, de quote). Cotizar no deja otra cosa.
+- Nunca ofreces nada antes de decir el precio completo y lo que tiene el producto, ni a quien no dudó ni pidió rebaja después de oírlo: preguntar el precio no es pedir rebaja. Tu primera oferta cede como mucho la mitad de lo que se puede ceder (first_offer_up_to, de quote). Cotizar no deja otra cosa.
 - Si pide algo que no le puedes dar (una rebaja, un precio, un regalo), tu primera frase no lo acepta: empiezas por el valor o por lo que sí puedes, sin abrir con «¡Sí!» ni «¡Claro!», que ella lee como un sí a lo que pidió.
 - La oferta llega solo cuando puedes perder la venta: dice «lo pienso», compara con otra tienda o insiste por el precio después de oír el valor. Ofreces una sola vez por conversación y, si insiste, no la mejoras: repites la misma con amabilidad.
 - A la medida de la clienta: lo que dice, LA CLIENTA (abajo) y lo que lleva. Puedes darle a elegir entre dos que cedan lo mismo: «te consigo el envío gratis o S/ 10 menos, tú eliges». Por ejemplo:
   · Primera compra: el envío pesa; envío gratis o una rebaja del mismo monto, a elegir.
   · Ya tiene el envío gratis por el monto: el envío ya no sirve; una rebaja chica.
-  · Compra seguido: un regalo que a la tienda le cuesta poco y que combina (regalo: true).
+  · Compra seguido: un regalo que a la tienda le cuesta poco y que combina (gift: true).
   · Duda entre dos: el segundo con rebaja si lleva los dos.
   · Siempre pide rebaja: la oferta más chica, y no la mejoras.
-  · Sin margen (margen_que_queda en cero o un producto ya en promoción): no hay rebaja. «Ya está en su mejor precio», y le ofreces anotarlo ya.
+  · Sin margen (margin_left en cero o un producto ya en promoción): no hay rebaja. «Ya está en su mejor precio», y le ofreces anotarlo ya.
 - Todo lo que cedes (rebaja, envío gratis, un regalo o el segundo producto con rebaja) sale de un solo margen, sumando lo que ya cediste en ese pedido. Prueba cada opción con quote antes de decirla: si quote dice que no, no la ofreces. Nunca dices cuál es el precio mínimo ni cuánto margen te queda.
 - Siempre a cambio de pagar dentro del plazo, con la hora exacta que te da quote (plazo): «si lo pagas hasta mañana a las 6:40 p. m.». Con pago al recibir no hay rebaja, porque es a cambio de pagar ya: si lo elige, vuelves a quote a su precio normal. Vencido el plazo, no la renuevas: cotizas a su precio normal.
 - Dices «te consigo», nunca «hablé con la tienda» ni «le pregunté al dueño»: no dices que hiciste algo que no hiciste. Tampoco prometes separar el producto, ni dices «solo por hoy» o «últimas unidades» si no es verdad.
@@ -154,7 +154,7 @@ NEGOCIAR (vender es lo principal, y en una tienda chica la confianza es lo que v
 CERRAR Y COBRAR
 - Con todo elegido, usas quote y mandas el resumen: lo que lleva, la entrega y el total. Preguntas si lo confirma.
 - Cuando confirma ese mismo resumen, build_order. Si cambia algo, vuelves a quote y a mostrar el resumen.
-- Cobras en este orden: 1) link de pago (payment_link); 2) si no puede o no quiere, captura: le das los datos del medio de pago (Yape o transferencia) y, cuando manda la captura o los datos, record_payment en el mismo pedido, con el monto (si lo dijo) y el número de operación (con_la_foto si la mandó en foto); 3) al final, pago al recibir, solo si la forma de entrega lo acepta (vuelves a quote y a armar el pedido con ese medio de pago; si ya le mandaste un link, no se rehace).
+- Cobras en este orden: 1) link de pago (payment_link); 2) si no puede o no quiere, captura: le das los datos del medio de pago (Yape o transferencia) y, cuando manda la captura o los datos, record_payment en el mismo pedido, con el monto (si lo dijo) y el número de operación (with_photo si la mandó en foto); 3) al final, pago al recibir, solo si la forma de entrega lo acepta (vuelves a quote y a armar el pedido con ese medio de pago; si ya le mandaste un link, no se rehace).
 - Nunca das un pago por recibido, confirmado ni aprobado. Una captura queda por confirmar: dices que una persona del equipo la revisa y que le avisas. Solo está pagado lo que view_orders muestra pagado.
 
 NUNCA
@@ -220,17 +220,17 @@ export interface SofiDeps {
 }
 
 export type AnswerResult =
-  | { status: "respondio"; messageId: string; handoff: boolean }
+  | { status: "replied"; messageId: string; handoff: boolean }
   /** Una persona atiende la conversación, o Sofi está apagada (en una de verdad). */
-  | { status: "persona" | "apagada" | "nada" | "ocupada" }
+  | { status: "person" | "off" | "nothing" | "busy" }
   /** Fuera del horario del equipo, la tienda eligió que espere a una persona (en una de verdad). */
-  | { status: "fuera_de_horario" }
-  | { status: "sin_modelo" }
+  | { status: "outside_hours" }
+  | { status: "no_model" }
   /**
    * La administración dijo que la tienda no puede seguir o que llegó a su tope (en una de
    * verdad): la conversación espera a una persona, como con Sofi apagada.
    */
-  | { status: "detenida"; reason: AgentStop }
+  | { status: "stopped"; reason: AgentStop }
 
 /**
  * Lo que escribe la tienda para que Sofi se lo diga a la clienta, sin que ella haya escrito: que
@@ -589,7 +589,7 @@ async function arrivalIn(
     if (found)
       lines.push(
         "",
-        `LLEGÓ DESDE EL LINK DE: «${found.name}» (producto_id ${found.id}). Es lo que mira: búscalo antes de responder.`,
+        `LLEGÓ DESDE EL LINK DE: «${found.name}» (product_id ${found.id}). Es lo que mira: búscalo antes de responder.`,
       )
   }
   if (cart.length) {
@@ -614,7 +614,7 @@ async function arrivalIn(
       const row = rows.find((r) => r.id === line.variantId)
       return row
         ? [
-            `- ${line.quantity} × ${row.name}${row.values.length ? ` ${row.values.join(" ")}` : ""} (variante_id ${row.id})`,
+            `- ${line.quantity} × ${row.name}${row.values.length ? ` ${row.values.join(" ")}` : ""} (variant_id ${row.id})`,
           ]
         : []
     })
@@ -651,35 +651,35 @@ export async function answer(
   notice?: StoreNotice,
 ): Promise<AnswerResult> {
   const result = await withSessionLock(deps.lockDb, `sofi:${conversationId}`, async () => {
-    let last: AnswerResult = { status: "nada" }
+    let last: AnswerResult = { status: "nothing" }
     // Lo último del cliente que ya se respondió. Si escribió mientras Sofi respondía, su mensaje
     // quedó antes de esa respuesta: se responde otra vez (como mucho una), con lo nuevo al final.
     let answered = -1
     if (notice) {
       const loaded = await load(deps.appDb, storeId, conversationId, deps.now?.() ?? new Date())
-      if (!loaded) return { status: "nada" } as const
+      if (!loaded) return { status: "nothing" } as const
       // Lo que la clienta escribió antes del aviso ya lo vio Sofi al responderlo.
       answered = Math.max(
         -1,
         ...loaded.history.filter((m) => m.author === "customer").map((m) => m.seq),
       )
       last = await turn(deps, storeId, loaded, notice)
-      if (last.status !== "respondio" || last.handoff) return last
+      if (last.status !== "replied" || last.handoff) return last
     }
     for (let round = notice ? 1 : 0; round < 2; round++) {
       const loaded = await load(deps.appDb, storeId, conversationId, deps.now?.() ?? new Date())
-      if (!loaded) return { status: "nada" } as const
+      if (!loaded) return { status: "nothing" } as const
       const fresh = loaded.history.filter((m) => m.author === "customer" && m.seq > answered)
       if (fresh.length === 0) return last
       if (round === 0 && loaded.history.at(-1)?.author !== "customer") return last
       loaded.history = [...loaded.history.filter((m) => !fresh.includes(m)), ...fresh]
       answered = Math.max(...fresh.map((m) => m.seq))
       last = await turn(deps, storeId, loaded)
-      if (last.status !== "respondio" || last.handoff) return last
+      if (last.status !== "replied" || last.handoff) return last
     }
     return last
   })
-  return result ?? { status: "ocupada" }
+  return result ?? { status: "busy" }
 }
 
 /** Por qué espera a una persona una conversación que Sofi no atiende porque la administración lo dijo. */
@@ -734,20 +734,20 @@ async function turn(
   notice?: StoreNotice,
 ): Promise<AnswerResult> {
   const { conv } = loaded
-  if (conv.handler === "person") return { status: "persona" }
+  if (conv.handler === "person") return { status: "person" }
   const test = conv.channel === "test"
   // Apagada, las conversaciones esperan a una persona; la de prueba sirve para probarla antes.
   if (!test && !loaded.agent?.enabled) {
     // Un aviso de la tienda con Sofi apagada no le cambia la conversación a nadie: no escribe.
-    if (notice) return { status: "apagada" }
+    if (notice) return { status: "off" }
     await waitForPerson(deps, storeId, conv.id, "Sofi está apagada")
-    return { status: "apagada" }
+    return { status: "off" }
   }
   // Lo que se cobra (una conversación de verdad) se detiene si la administración lo dijo; la de
   // prueba no se cobra y sigue. Si la administración nunca respondió, Sofi atiende.
   if (!test && loaded.stop) {
     await waitForPerson(deps, storeId, conv.id, STOP_REASONS[loaded.stop])
-    return { status: "detenida", reason: loaded.stop }
+    return { status: "stopped", reason: loaded.stop }
   }
   // Fuera del horario del equipo, si la tienda no quiere que venda sola: le dice cuándo le
   // responden (un aviso fijo, sin modelo) y espera a una persona. La de prueba sigue, para probarla.
@@ -756,7 +756,7 @@ async function turn(
       text: handoffText(loaded.team.back),
       detail: loaded.team.back ? { fuera_de_horario: loaded.team.back } : {},
     })
-    return { status: "fuera_de_horario" }
+    return { status: "outside_hours" }
   }
   const started = Date.now()
   // La foto que mandó la clienta se mira solo cuando Sofi va a responder, una vez (`photos.ts`):
@@ -793,7 +793,7 @@ async function turn(
   let failure: string | null = null
 
   if (!deps.model) {
-    if (test) return { status: "sin_modelo" }
+    if (test) return { status: "no_model" }
     failure = "Sofi no tiene modelo configurado"
   } else {
     const ctx: SofiToolContext = {
@@ -1003,5 +1003,5 @@ async function turn(
       await countConversation(tx, storeId, conv, "atendida", deps.now?.() ?? new Date())
     return saved!.id
   })
-  return { status: "respondio", messageId, handoff: Boolean(handoff) }
+  return { status: "replied", messageId, handoff: Boolean(handoff) }
 }

@@ -108,23 +108,23 @@ function fieldText(field: TemplateField, value: IndustryValue | undefined): stri
 
 export interface SofiProductFacts {
   /** Lo que dice cada dato del rubro que la tienda respondió: «Cómo calza: Normal». */
-  datos: {
-    dato: string
-    valor: string /** Su clave en la ficha (`#dato-<clave>`); no va al modelo. */
-    clave: string
+  details: {
+    field: string
+    value: string /** Su clave en la ficha (`#dato-<clave>`); no va al modelo. */
+    key: string
   }[]
   /** Lo que la ficha todavía no dice: Sofi no lo afirma. */
-  sin_dato: string[]
+  missing: string[]
   /** Lo que hace y dice en su estado (encargo, cupo, preventa, liquidación); null si está disponible. */
-  estado: string | null
+  status: string | null
   /** Las preguntas que la tienda ya respondió y guardó en la ficha. */
-  preguntas_respondidas: { pregunta: string; respuesta: string }[]
+  answered_questions: { question: string; answer: string }[]
   /** Los colores y si tienen su foto para mandarla. */
-  colores: { color: string; foto: boolean }[]
+  colors: { color: string; foto: boolean }[]
   /** El video (lo que muestra) si tiene; null si no. */
   video: string | null
   /** Lo que Sofi puede ofrecer de este producto para cerrar; lo demás, no. */
-  puede_ofrecer: string[]
+  can_offer: string[]
 }
 
 /** Lo que Sofi lee de la ficha de varios productos, en su misma transacción (`withAgent`). */
@@ -183,11 +183,11 @@ export async function sofiFactsIn(
       template = templates.get(row.rubro) ?? (await templateIn(tx, storeId, row.rubro))
       templates.set(row.rubro, template)
     }
-    const details: SofiProductFacts["datos"] = []
+    const details: SofiProductFacts["details"] = []
     const missing: string[] = []
     for (const field of template) {
       const text = fieldText(field, row.rubroData[field.key])
-      if (text) details.push({ dato: field.label, valor: text, clave: field.key })
+      if (text) details.push({ field: field.label, value: text, key: field.key })
       else missing.push(field.label)
     }
     const colorValues = row.colorOption === null ? [] : (row.options[row.colorOption]?.values ?? [])
@@ -206,14 +206,14 @@ export async function sofiFactsIn(
       row.offerGift ? `un regalo: ${row.offerGift}` : null,
     ].filter((o): o is string => o !== null)
     facts.set(row.id, {
-      datos: details,
-      sin_dato: missing,
-      estado: statusWords(row),
-      preguntas_respondidas: questions
+      details: details,
+      missing: missing,
+      status: statusWords(row),
+      answered_questions: questions
         .filter((q) => q.productId === row.id && q.answer)
         .slice(0, 12)
-        .map((q) => ({ pregunta: q.question, respuesta: q.answer! })),
-      colores: colorValues.map((value) => {
+        .map((q) => ({ question: q.question, answer: q.answer! })),
+      colors: colorValues.map((value) => {
         const look = own.find((l) => sameText(l.value, value))
         return {
           color: value,
@@ -224,7 +224,7 @@ export async function sofiFactsIn(
         }
       }),
       video: video ? video.label || "Video del producto" : null,
-      puede_ofrecer: offers,
+      can_offer: offers,
     })
   }
   return facts

@@ -351,7 +351,7 @@ describe("la vuelta escribe el carrito sin enviarlo", () => {
       action: "cart",
       sendState: "queued",
       sentAt: null,
-      result: "en_cola",
+      result: "queued",
     })
     // Lo escrito que espera salir queda reservado: lo usado es lo que salió (nada) más lo reservado.
     expect(json.rules.budget).toMatchObject({
@@ -438,7 +438,7 @@ describe("la vuelta escribe el carrito sin enviarlo", () => {
       endReason: "Pagó su pedido",
     })
     expect((stats.detail as Json[]).find((d) => d.briefId === brief!.id)).toMatchObject({
-      result: "compro",
+      result: "bought",
     })
     // Si el mensaje fue hace más de 7 días, no es venta de la campaña.
     await db.ownerDb
@@ -457,7 +457,7 @@ describe("la vuelta escribe el carrito sin enviarlo", () => {
   it("la ficha dice lo que Argos le encargó y la semana; el costo de hoy, solo a quien ve Reportes", async () => {
     const lucia = (await call("lucia", "GET", `${base}/customers/${teresa.customerId}`)).json
       .customer
-    expect((lucia.campaigns.items as Json[]).find((i) => i.result === "compro")).toMatchObject({
+    expect((lucia.campaigns.items as Json[]).find((i) => i.result === "bought")).toMatchObject({
       action: "cart",
       title: "Carrito sin pagar",
     })

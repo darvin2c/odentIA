@@ -182,37 +182,37 @@ describe("sus campañas", () => {
 
   it("lo abierto va como encargo; lo escrito y cerrado, con su resultado; lo quitado no se ve", () => {
     const split = campaignsSplit([
-      item("planeado"),
-      item("espera"),
-      item("en_cola"),
-      item("compro"),
-      item("sin_enviar"),
-      item("descartado"),
+      item("planned"),
+      item("waiting"),
+      item("queued"),
+      item("bought"),
+      item("unsent"),
+      item("discarded"),
     ])
-    expect(split.current.map((i) => i.result)).toEqual(["planeado", "espera", "en_cola"])
-    expect(split.done.map((i) => i.result)).toEqual(["compro", "sin_enviar"])
+    expect(split.current.map((i) => i.result)).toEqual(["planned", "waiting", "queued"])
+    expect(split.done.map((i) => i.result)).toEqual(["bought", "unsent"])
   })
 
   it("nunca dice «enviado» sin canal, y el sí lo pide a quien decide", () => {
-    expect(currentState(item("en_cola", { sendState: "queued" }), true).label).toBe(
+    expect(currentState(item("queued", { sendState: "queued" }), true).label).toBe(
       "Escrito: sale cuando se conecte WhatsApp",
     )
-    expect(currentState(item("espera"), true).label).toBe("Espera tu sí")
-    expect(currentState(item("espera"), false).label).toBe("Espera el sí del dueño")
-    for (const result of ["planeado", "espera", "en_cola"] as const)
+    expect(currentState(item("waiting"), true).label).toBe("Espera tu sí")
+    expect(currentState(item("waiting"), false).label).toBe("Espera el sí del dueño")
+    for (const result of ["planned", "waiting", "queued"] as const)
       expect(currentState(item(result), false).label).not.toMatch(/enviad/i)
   })
 
   it("cómo terminó: lo que compró, si respondió o pidió que no le escriban", () => {
-    expect(resultBadge(item("compro", { saleCents: 12900 }), "PEN").label).toBe(
+    expect(resultBadge(item("bought", { saleCents: 12900 }), "PEN").label).toBe(
       `Compró ${money(12900, "PEN")}`,
     )
-    expect(resultBadge(item("compro"), "PEN").label).toBe("Compró")
-    expect(resultBadge(item("baja"), "PEN")).toEqual({
+    expect(resultBadge(item("bought"), "PEN").label).toBe("Compró")
+    expect(resultBadge(item("unsubscribed"), "PEN")).toEqual({
       label: "Pidió que no le escriban",
       variant: "destructive",
     })
-    expect(resultBadge(item("sin_respuesta"), "PEN").label).toBe("Sin respuesta")
+    expect(resultBadge(item("no_reply"), "PEN").label).toBe("Sin respuesta")
   })
 
   it("esta semana frente al tope de la tienda", () => {
@@ -235,11 +235,11 @@ describe("sus campañas", () => {
 
   it("cómo responde a Sofi cuenta solo lo que le llegó", () => {
     expect(respondsText([])).toBeNull()
-    expect(respondsText([item("en_cola")])).toEqual({
+    expect(respondsText([item("queued")])).toEqual({
       value: "Aún no le escribió",
       hint: "ninguna campaña le llegó todavía",
     })
-    expect(respondsText([item("compro"), item("respondio"), item("sin_respuesta")])).toEqual({
+    expect(respondsText([item("bought"), item("replied"), item("no_reply")])).toEqual({
       value: "Respondió 2 de 3",
       hint: "compró 1 vez",
     })

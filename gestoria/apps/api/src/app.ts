@@ -458,6 +458,18 @@ const CUSTOMER_VALUES: Partial<Record<keyof typeof CUSTOMER_QUERY, UrlKind>> = {
   sort: "sort",
 }
 
+/** Las campañas de Argos con el nombre de antes, en español: valen un despliegue más en la ruta. */
+const LEGACY_ACTIONS: Record<string, string> = {
+  carrito: "cart",
+  combina: "pairs_with",
+  recompra: "repurchase",
+  cumpleanos: "birthday",
+  recuperar: "win_back",
+  despertar: "wake_up",
+  nuevo: "new",
+  liquidacion: "clearance",
+}
+
 async function bodyOf<T>(c: Context, schema: z.ZodType<T>): Promise<T> {
   let raw: unknown
   try {
@@ -1909,7 +1921,15 @@ export function createApp(deps: AppDeps) {
   app.patch("/api/stores/:id/argos/campaigns/:action", async (c) => {
     const input = await bodyOf(c, campaignModeInput)
     const { id, action } = c.req.param()
-    return c.json(await setCampaignMode(deps.appDb, c.get("person"), id, action, input))
+    return c.json(
+      await setCampaignMode(
+        deps.appDb,
+        c.get("person"),
+        id,
+        LEGACY_ACTIONS[action] ?? action,
+        input,
+      ),
+    )
   })
   app.post("/api/stores/:id/argos/briefs/:briefId/approve", async (c) => {
     const { id, briefId } = c.req.param()

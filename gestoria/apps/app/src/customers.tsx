@@ -243,7 +243,7 @@ export function CustomersIndex() {
   const columns = useMemo<ColumnDef<CustomerSummary>[]>(
     () => [
       {
-        id: "clienta",
+        id: "customer",
         header: "Clienta",
         meta: { view: { role: "title" } },
         cell: ({ row }) => {
@@ -272,7 +272,7 @@ export function CustomersIndex() {
         },
       },
       {
-        id: "grupo",
+        id: "segment",
         header: "Grupo",
         meta: { view: { primary: true } },
         cell: ({ row }) =>
@@ -283,7 +283,7 @@ export function CustomersIndex() {
           ),
       },
       {
-        id: "medida",
+        id: "measure",
         header: measureLabel,
         meta: { view: { tableOnly: true } },
         cell: ({ row }) =>
@@ -294,7 +294,7 @@ export function CustomersIndex() {
           ),
       },
       {
-        id: "distrito",
+        id: "district",
         header: "Distrito",
         meta: { view: { tableOnly: true } },
         cell: ({ row }) => {
@@ -308,7 +308,7 @@ export function CustomersIndex() {
         },
       },
       {
-        id: "compras",
+        id: "purchases",
         header: "Compras",
         meta: { view: { tableOnly: true } },
         cell: ({ row }) => {
@@ -327,7 +327,7 @@ export function CustomersIndex() {
         },
       },
       {
-        id: "ultima",
+        id: "last_purchase",
         header: "Última compra",
         meta: { view: { primary: true } },
         cell: ({ row }) => {
@@ -344,7 +344,7 @@ export function CustomersIndex() {
         },
       },
       {
-        id: "promociones",
+        id: "promotions",
         header: "Promociones",
         meta: { view: { tableOnly: true } },
         cell: ({ row }) => {
@@ -882,7 +882,7 @@ function CustomerCard({ customer }: { customer: CustomerDetail }) {
   // «Venta de la campaña «…»» en sus compras: el pedido que salió de una campaña.
   const soldBy = new Map(
     (campaigns?.items ?? [])
-      .filter((item) => item.result === "compro" && item.orderNumber)
+      .filter((item) => item.result === "bought" && item.orderNumber)
       .map((item) => [item.orderNumber as string, item]),
   )
   const chosen = { id: customer.id, name: customer.name, phone: customer.phones[0] ?? null }

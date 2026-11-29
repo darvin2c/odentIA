@@ -155,14 +155,14 @@ export interface ConversationView {
 }
 
 export type AnswerStatus =
-  | "respondio"
-  | "persona"
-  | "apagada"
-  | "nada"
-  | "ocupada"
-  | "sin_modelo"
-  | "detenida"
-  | "fuera_de_horario"
+  | "replied"
+  | "person"
+  | "off"
+  | "nothing"
+  | "busy"
+  | "no_model"
+  | "stopped"
+  | "outside_hours"
 
 export interface StoreReport {
   period: "hoy" | "semana" | "mes"

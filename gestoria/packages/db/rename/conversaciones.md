@@ -41,13 +41,38 @@ read_knowledge, mandar_foto → send_photo, anotar_pregunta → record_question,
 record_consent, anotar_baja → record_unsubscribe. El argumento `respuesta` de `record_consent`
 pasa de si/no a yes/no. Las descripciones y el prompt siguen en español.
 
+## Claves de argumentos y resultados de las herramientas
+
+Solo viajan entre el modelo y el servidor: no se guardan en `detail` (allí va solo `tools[].name` y
+`ok`), así que el SQL no las toca. Argumentos: variante_id → variant_id, cantidad → quantity,
+precio_unitario → unit_price, regalo → gift, lineas → lines, entrega_id → delivery_id, distrito →
+district, zona → zone, costo_envio → shipping_cost, envio_cobrado → shipping_charged, pago_id →
+payment_id, nombre → name, telefono → phone, direccion → address, notas → notes, agencia → agency,
+destino → destination, recoge_nombre → pickup_name, recoge_dni → pickup_id, texto → text, pedido →
+order, monto → amount, operacion → operation, con_la_foto → with_photo, motivo → reason, pregunta →
+question, preguntas → questions, producto_id → product_id, cita → quote. Resultados: precio → price,
+nota → note, ojo → warning, problema → problem, estado → status, pedidos → orders, productos →
+products, variantes → variants, opciones → options, plazo → deadline, por_agencia → by_agency,
+puede_ofrecer → can_offer, preguntas_respondidas → answered_questions, y el resto por el mismo
+criterio (ver `tools.ts`). Las claves de lo que se guarda en `detail` aparte de las herramientas
+(`oferta`, `frenado`, `carrito`, `medios`) siguen en español: pendiente.
+
+## Otros valores en inglés (no se guardan)
+
+- Resultado de cada encargo (`BriefResult`): compro → bought, respondio → replied, sin_respuesta →
+  no_reply, baja → unsubscribed, en_cola → queued, sin_enviar → unsent, planeado → planned, espera →
+  waiting, descartado → discarded.
+- Estado de la respuesta de Sofi: respondio → replied, persona → person, apagada → off, nada →
+  nothing, ocupada → busy, sin_modelo → no_model, detenida → stopped, fuera_de_horario →
+  outside_hours.
+- Decisión de Argos en la web: si/quitar → approve/remove (las rutas ya eran `approve` y `remove`).
+- Ids de columna de Clientes y de Argos en la web.
+- `PATCH /argos/campaigns/:action` acepta también el nombre viejo (carrito, combina…) por un
+  despliegue.
+
 ## Sin cambio a propósito
 
 - Las plantillas de Meta (`sofi_carrito`, `sofi_combina`…): son nombres aprobados por Meta.
-- Los resultados derivados que no se guardan (`BriefResult`: compro, sin_enviar, en_cola, espera…)
-  y el estado de la respuesta de Sofi (`persona`, `apagada`…): son de la pantalla, no de la base.
-- Los argumentos y resultados de las herramientas (`variante_id`, `cantidad`, `lineas`…) siguen en
-  español: pendiente, ver el reporte.
 
 ## Las reglas que se vuelven a crear en el SQL
 

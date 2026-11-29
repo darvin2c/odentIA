@@ -264,11 +264,11 @@ export function noteOf(
   look: { kind: PhotoLookKind; productId: string | null; productName: string | null } | null,
 ): string {
   if (look?.kind === "product" && look.productId && look.productName)
-    return `${TAG} La clienta mandó una foto que se parece a «${look.productName}» (producto_id ${look.productId}). Búscalo con search_products, muéstraselo con su precio y su foto (send_photo) y pregúntale si es ese. No armes un pedido por la foto: ella confirma el producto, la talla y el color. Si dice que no es, no insistas: pregúntale cuál busca o pásalo a una persona del equipo. No le digas que no lo hay: Jev solo compara con una parte del catálogo.`
+    return `${TAG} La clienta mandó una foto que se parece a «${look.productName}» (product_id ${look.productId}). Búscalo con search_products, muéstraselo con su precio y su foto (send_photo) y pregúntale si es ese. No armes un pedido por la foto: ella confirma el producto, la talla y el color. Si dice que no es, no insistas: pregúntale cuál busca o pásalo a una persona del equipo. No le digas que no lo hay: Jev solo compara con una parte del catálogo.`
   if (look?.kind === "none")
     return `${TAG} La clienta mandó una foto que no se reconoció en el catálogo. No le digas que no lo hay: pregúntale qué producto busca (el nombre, el color, la talla) y búscalo con search_products, o pásalo a una persona del equipo. Si le ofreces algo parecido, dilo como otra cosa, con su precio, nunca como si fuera lo mismo.`
   if (look?.kind === "payment")
-    return `${TAG} La clienta mandó una foto que parece la captura de un pago. Si tiene un pedido por pagar en esta conversación, anótala con record_payment y con_la_foto: true. Si no dijo el monto, no lo pongas: se anota lo que falta cobrar. Una persona del equipo la revisa.`
+    return `${TAG} La clienta mandó una foto que parece la captura de un pago. Si tiene un pedido por pagar en esta conversación, anótala con record_payment y with_photo: true. Si no dijo el monto, no lo pongas: se anota lo que falta cobrar. Una persona del equipo la revisa.`
   return `${TAG} La clienta mandó una foto que no se pudo mirar. Pregúntale qué producto busca o qué quiere con la foto.`
 }
 

@@ -107,7 +107,7 @@ async function write(conversationId: string, text: string, ...script: Step[]) {
     .values({ storeId, conversationId, author: "customer", text, actorUserId: "banco" })
   const result = await answer(deps(), storeId, conversationId)
   expect(steps).toHaveLength(0)
-  expect(result.status).toBe("respondio")
+  expect(result.status).toBe("replied")
   const [reply] = await db.ownerDb
     .select()
     .from(conversationMessage)
@@ -187,7 +187,7 @@ describe("la baja", () => {
     const reply = await write(id, "Hola, ya no me mandes estas cosas porfa", (r) => {
       expect(facts(r)).toContain("Promociones: no le preguntaste todavía.")
       return {
-        toolCalls: [toolCall("record_unsubscribe", { cita: "ya no me mandes estas cosas porfa" })],
+        toolCalls: [toolCall("record_unsubscribe", { quote: "ya no me mandes estas cosas porfa" })],
       }
     })
     expect(reply.text).toBe(optOutReply("Ana"))
@@ -210,7 +210,7 @@ describe("la baja", () => {
     // Ya en baja: lo lee, y si lo repite no suma otra fila.
     const again = await write(id, "Ya no me mandes nada de promociones", (r) => {
       expect(facts(r)).toContain("Promociones: pidió la baja.")
-      return { toolCalls: [toolCall("record_unsubscribe", { cita: "no me mandes nada" })] }
+      return { toolCalls: [toolCall("record_unsubscribe", { quote: "no me mandes nada" })] }
     })
     expect(again.text).toBe(optOutReply("Ana"))
     expect(await consents(id)).toHaveLength(1)
@@ -221,11 +221,11 @@ describe("la baja", () => {
     const reply = await write(
       id,
       "Ahora no tengo plata",
-      use("record_unsubscribe", { cita: "no quiero promociones" }),
+      use("record_unsubscribe", { quote: "no quiero promociones" }),
       (r) => {
         const result = lastTool(r)
         expect(result.ok).toBe(false)
-        expect(result.problema).toContain("no se anotó")
+        expect(result.problem).toContain("no se anotó")
         return { content: "No te preocupes, aquí estoy cuando quieras." }
       },
     )
@@ -249,7 +249,7 @@ describe("la baja", () => {
     await write(
       id,
       "Ok",
-      use("record_consent", { respuesta: "si", cita: "avise cuando llegue algo nuevo" }),
+      use("record_consent", { answer: "si", quote: "avise cuando llegue algo nuevo" }),
       say("Cuéntame, ¿qué buscas?"),
     )
     expect(await consents(id)).toHaveLength(0)
@@ -289,9 +289,9 @@ describe("el permiso", () => {
     await write(
       id,
       "Sí, avísame porfa",
-      use("record_consent", { respuesta: "si", cita: "Sí, avísame" }),
+      use("record_consent", { answer: "si", quote: "Sí, avísame" }),
       (r) => {
-        expect(lastTool(r)).toMatchObject({ ok: true, anotado: true })
+        expect(lastTool(r)).toMatchObject({ ok: true, recorded: true })
         return { content: "¡Listo! Te aviso por aquí." }
       },
     )
@@ -300,17 +300,17 @@ describe("el permiso", () => {
       "Sí, avísame nomás",
       (r) => {
         expect(facts(r)).toContain("Promociones: aceptó.")
-        return { toolCalls: [toolCall("record_consent", { respuesta: "si", cita: "avísame" })] }
+        return { toolCalls: [toolCall("record_consent", { answer: "si", quote: "avísame" })] }
       },
       (r) => {
-        expect(lastTool(r)).toMatchObject({ ok: true, anotado: false })
+        expect(lastTool(r)).toMatchObject({ ok: true, recorded: false })
         return { content: "Ya lo tengo anotado." }
       },
     )
     await write(
       id,
       "Mejor no, gracias",
-      use("record_consent", { respuesta: "no", cita: "Mejor no" }),
+      use("record_consent", { answer: "no", quote: "Mejor no" }),
       say("Está bien, no te escribo."),
     )
     expect((await consents(id)).map((c) => [c.state, c.quote])).toEqual([
@@ -324,10 +324,10 @@ describe("el permiso", () => {
     await write(
       id,
       "No quiero promociones",
-      use("record_unsubscribe", { cita: "No quiero promociones" }),
+      use("record_unsubscribe", { quote: "No quiero promociones" }),
     )
     // Con lo que dijo antes de la baja, no.
-    await write(id, "Ok", use("record_consent", { respuesta: "si", cita: "promociones" }), (r) => {
+    await write(id, "Ok", use("record_consent", { answer: "si", quote: "promociones" }), (r) => {
       // «promociones» está en «No quiero promociones», anterior a la baja.
       expect(lastTool(r).ok).toBe(false)
       return { content: "Entendido." }
@@ -335,7 +335,7 @@ describe("el permiso", () => {
     await write(
       id,
       "Ahora sí, quiero promociones",
-      use("record_consent", { respuesta: "si", cita: "quiero promociones" }),
+      use("record_consent", { answer: "si", quote: "quiero promociones" }),
       say("¡Listo! Te aviso por aquí."),
     )
     expect((await consents(id)).map((c) => c.state)).toEqual(["baja", "si"])
@@ -351,7 +351,7 @@ describe("el permiso", () => {
     await write(
       first,
       "Sí, avísame",
-      use("record_consent", { respuesta: "si", cita: "Sí, avísame" }),
+      use("record_consent", { answer: "si", quote: "Sí, avísame" }),
       say("¡Listo!"),
     )
     expect((await consents(first))[0]?.customerId).toBe(ana!.id)
@@ -371,7 +371,7 @@ describe("la cita es lo que acaba de decir", () => {
     const reply = await write(
       id,
       "Ok gracias",
-      use("record_consent", { respuesta: "si", cita: "quiero promociones" }),
+      use("record_consent", { answer: "si", quote: "quiero promociones" }),
       (r) => {
         expect(lastTool(r)).toMatchObject({ ok: false })
         return { content: "De nada." }
@@ -385,12 +385,12 @@ describe("la cita es lo que acaba de decir", () => {
 
   it("una cita de menos de dos caracteres sin espacios no se anota", async () => {
     const id = await newConversation()
-    await write(id, "Sí", use("record_consent", { respuesta: "si", cita: "S" }), (r) => {
+    await write(id, "Sí", use("record_consent", { answer: "si", quote: "S" }), (r) => {
       expect(lastTool(r)).toMatchObject({ ok: false })
       return { content: "¿Me confirmas?" }
     })
     expect(await consents(id)).toHaveLength(0)
-    await write(id, "Sí", use("record_consent", { respuesta: "si", cita: "Sí" }), say("¡Listo!"))
+    await write(id, "Sí", use("record_consent", { answer: "si", quote: "Sí" }), say("¡Listo!"))
     expect(await consents(id)).toHaveLength(1)
   })
 })
@@ -410,7 +410,7 @@ describe("la ficha donde se anota", () => {
     await write(
       id,
       "Sí, avísame",
-      use("record_consent", { respuesta: "si", cita: "Sí, avísame" }),
+      use("record_consent", { answer: "si", quote: "Sí, avísame" }),
       say("¡Listo!"),
     )
     expect((await consents(id))[0]?.customerId).toBe(newer!.id)
@@ -431,7 +431,7 @@ describe("la ficha donde se anota", () => {
     await write(
       id,
       "Sí, avísame",
-      use("record_consent", { respuesta: "si", cita: "Sí, avísame" }),
+      use("record_consent", { answer: "si", quote: "Sí, avísame" }),
       say("¡Listo!"),
     )
     expect((await consents(id))[0]).toMatchObject({ state: "yes", customerId: null })

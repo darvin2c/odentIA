@@ -279,7 +279,7 @@ const sofi = await answer(
   STORE_ID,
   conv!.id,
 )
-if (sofi.status !== "apagada") throw new Error(`Sofi debía estar apagada: ${sofi.status}`)
+if (sofi.status !== "off") throw new Error(`Sofi debía estar apagada: ${sofi.status}`)
 // Lo que Sofi no supo responder en ese chat, como lo anota al pasarlo a una persona (ADR 0234).
 await db.ownerDb.insert(agentGap).values({
   storeId: STORE_ID,
