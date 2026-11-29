@@ -92,7 +92,7 @@ de vuelta.
 
 ## Referencias
 
-`gestoria/packages/db/drizzle/0093_el_pago_al_recibir.sql` a `0098_reglas_perdonar_el_cargo.sql`;
+`gestoria/packages/db/drizzle/0094_el_pago_al_recibir.sql` a `0099_reglas_perdonar_el_cargo.sql`;
 `gestoria/apps/api/src/on-delivery.ts`, `charges.ts`, `cash.ts`, `order-steps.ts` (`backSql`), `orders.ts`
 (`markMissed`, `setPaysWith`), `automations.ts` (`remindPayBeforeIn`), `sofi/tools.ts`;
 `gestoria/apps/app/src/on-delivery.tsx`, `order/door.tsx`, `cash.tsx` (`ReceiveCashDrawer`).

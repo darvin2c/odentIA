@@ -87,7 +87,7 @@ La app del Grupo Sallca para quien vende productos con envío por WhatsApp, Inst
   `linked_at`, o una persona del equipo). El servidor entra a una tienda por vez en su modo
   (`asCourier`: `app.store_id` y `app.courier_id`) y la base le deja ver solo los pedidos asignados
   a él de hoy y mañana (y lo que sigue en la calle), lo que cuelga de ellos, y nada más de la
-  tienda (`0102_reglas_gestoria_reparto.sql`). Toda tabla nueva con reglas suma su regla restrictiva
+  tienda (`0103_reglas_gestoria_reparto.sql`). Toda tabla nueva con reglas suma su regla restrictiva
   del modo repartidor (lo prueba `packages/db/src/reparto.test.ts`). Ninguna tienda ve para qué
   otras reparte.
 - Sus avisos al celular son los de la tienda (ADR 0229) con su app propia (`push_device.app`): qué
@@ -121,15 +121,15 @@ La app del Grupo Sallca para quien vende productos con envío por WhatsApp, Inst
   foto de cómo está y cómo está; la tienda lo revisa después. «No se entregó» (`markMissed`, con los
   motivos de Despachos): «No estaba» vuelve a salir mañana, «No quiso» y «No pagó» vuelven a la
   tienda con él, y la pantalla dice el cargo del viaje que pone la regla de Cobros. Las reglas de la
-  base para las dos son `0104_reglas_recoger_y_no_entregado.sql`.
+  base para las dos son `0105_reglas_recoger_y_no_entregado.sql`.
 - El vuelto (`doorCentsOf` y `changeOf`, la misma cuenta del pedido): la pantalla de cobro dice cuánto
   cobrar y parte de con cuánto dijo la clienta que paga; «Salí» avisa el sencillo que conviene llevar
   (`sencilloCents`). Por agencia no se cobra al recibir. «Recoger» le cuenta a la clienta que ya
-  recogimos con `courier_case_original` (`0103`), que da solo seis datos del pedido original.
+  recogimos con `courier_case_original` (`0104`), que da solo seis datos del pedido original.
 - «Mi plata hoy» (`GET /api/courier/money`, `courierPlataIn`): su efectivo cobrado hoy pedido por
   pedido, lo que le falta entregar (el mismo efectivo de Caja, `CASH`) y lo que la tienda le recibió
   (`cash_handover`). Reparto solo lo muestra; recibir sigue siendo de Caja. Sus reglas de lectura son
-  `0106_reglas_mi_plata_hoy.sql`.
+  `0107_reglas_mi_plata_hoy.sql`.
 - Todavía no: los avisos al celular (del repartidor y «Kevin se unió» a la tienda).
 
 ## La configuración de la tienda (B3)
@@ -555,7 +555,7 @@ La app del Grupo Sallca para quien vende productos con envío por WhatsApp, Inst
   (`arrivalDay`); lo que quedó en un feriado va a «Te toca» con el día siguiente ya propuesto.
 - «No viene hoy» (`absencePlanIn`/`markAbsent`): gestorIA propone sin mover nada y una persona
   confirma «Hacerlo así»; el servidor rechaza todo si algo cambió desde que se vio, o si algo cae
-  en un feriado. Sofi no escribe feriados ni ausencias (`0098`).
+  en un feriado. Sofi no escribe feriados ni ausencias (`0099`).
 - Los recojos son paradas (`pickupsIn`): el viaje de un cambio o una devolución sale en su día con
   lo que recoge; «Pasar a…» de ese viaje mueve también el día del caso (`rescheduleIn`).
 - El vuelto, lo que cobra en la puerta y el cierre de cada repartidor son los de Pedidos y Caja
@@ -673,12 +673,12 @@ La app del Grupo Sallca para quien vende productos con envío por WhatsApp, Inst
   deja otro. El saldo único lo suma (falta cobrar = total + cargos − pagado − por
   confirmar) y en un anulado no se cobra. No es venta: no va al total (el 1 %) y Reportes lo resta de
   lo vendido (`tripChargesCollectedIn`); Caja lo cuenta como dinero cobrado. Sofi no deja cargos
-  (`0094`).
+  (`0095`).
 - «Perdonar el cargo» (dinero): quien confirma pagos (`pagos.confirmar`) deja de cobrar un cargo con su
   motivo escrito, siempre (`waiveCharge`, `…/charges/:chargeId/waive`). No se borra nada: el cargo
   queda y su anulación también (`order_charge_waiver`, una por cargo, con su `cargo_perdonado` en la
   historia); el saldo único y Reportes dejan de sumarlo. Sofi no perdona ni lo perdonado se borra
-  (`0096`).
+  (`0097`).
 - En pantalla, todo en el cajón común (`order/door.tsx`): «En la puerta» con lo que cobra, con
   cuánto paga y el vuelto, y «Anotar con cuánto paga»; «Era al recibir y pagó antes»; «No se entregó»
   con lo que pasó, lo que dijo y el viaje; los cargos en el saldo con «Perdonar el cargo». «Entregado»

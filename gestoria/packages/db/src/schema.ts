@@ -2109,7 +2109,7 @@ export const saleOrder = pgTable(
     }),
     index("sale_order_exchange_idx").on(table.exchangeOfId),
     // El saldo a favor que usa es de la misma tienda: su llave (`sale_order_credit_fkey`) va en
-    // `0092_reglas_cambios_y_devoluciones.sql`, porque aquí se referirían una a la otra.
+    // `0093_reglas_cambios_y_devoluciones.sql`, porque aquí se referirían una a la otra.
     index("sale_order_credit_idx").on(table.creditId).where(sql`credit_id is not null`),
   ],
 )
@@ -2529,7 +2529,7 @@ export const cashHandoverPayment = pgTable(
  * corre con los permisos de quien la lee (`security_invoker`): cada tienda ve solo lo suyo, con
  * las reglas de sus tablas. Se crea a mano en `0016_el_saldo_y_el_pago_en_partes.sql` y suma lo
  * devuelto en `0032_el_dinero_devuelto.sql`; los cargos (el viaje que no se entregó), en
- * `0095_el_cargo_del_viaje_y_el_cierre.sql` (sin los perdonados desde `0097_perdonar_el_cargo.sql`):
+ * `0096_el_cargo_del_viaje_y_el_cierre.sql` (sin los perdonados desde `0098_perdonar_el_cargo.sql`):
  * falta cobrar = total + cargos − pagado − por confirmar.
  */
 export const orderBalance = pgView("order_balance", {
@@ -4763,7 +4763,7 @@ export type FitOutcome = (typeof FIT_OUTCOMES)[number]
  * queda grande» y lo propone en «Lo que aprendió»; la propuesta no se guarda, se calcula
  * (`apps/api/src/fit-learning.ts`). Aquí queda quién la aprobó o la descartó y cuándo, con lo que se
  * contó entonces. Aprobada, Sofi dice la frase fija del servidor al ofrecer ese producto, hasta que
- * alguien la quita. Sofi solo la lee (`0092_reglas_cambios_y_devoluciones.sql`).
+ * alguien la quita. Sofi solo la lee (`0093_reglas_cambios_y_devoluciones.sql`).
  */
 export const productFitNote = pgTable(
   "product_fit_note",

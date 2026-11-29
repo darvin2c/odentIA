@@ -75,12 +75,12 @@ stock al llegar, también lo dañado, y el dinero devuelto solo se anotaba a man
 - Las acciones van en el cajón común del pedido; «Te toca» trae los casos y los reclamos.
 - Las fotos de la clienta llegan con WhatsApp (B2); hoy una persona puede subirlas. La del recojo la
   tomará el repartidor en gestorIA Reparto. Ninguna se guarda en la base: van al bucket de las
-  clientas, en la carpeta de la clienta del pedido (ADR 0246, `0109` y `0110`), y las baja el
+  clientas, en la carpeta de la clienta del pedido (ADR 0246, `0110` y `0111`), y las baja el
   servidor a quien atiende.
 - No se probó con Mercado Pago real ni con una tienda, un repartidor o una clienta reales.
 
 ## Referencias
 
-`gestoria/packages/db/drizzle/0091_cambios_y_devoluciones.sql` y `0092_reglas_cambios_y_devoluciones.sql`;
+`gestoria/packages/db/drizzle/0092_cambios_y_devoluciones.sql` y `0093_reglas_cambios_y_devoluciones.sql`;
 `gestoria/apps/api/src/return-policy.ts`, `return-cases.ts`, `topics.ts`, `store-credit.ts`, `sofi/return-tools.ts`,
 `payment-link.ts` (`refund`), `order-steps.ts` (`returnStageSql`); `gestoria/apps/app/src/return-policy.tsx`.

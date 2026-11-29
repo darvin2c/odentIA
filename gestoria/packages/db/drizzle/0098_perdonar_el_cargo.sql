@@ -19,7 +19,7 @@ ALTER TABLE "order_charge_waiver" ADD CONSTRAINT "order_charge_waiver_order_fkey
 ALTER TABLE "order_charge_waiver" ADD CONSTRAINT "order_charge_waiver_event_fkey" FOREIGN KEY ("event_id") REFERENCES "public"."order_event"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 CREATE UNIQUE INDEX "order_charge_waiver_event_uidx" ON "order_charge_waiver" USING btree ("event_id");--> statement-breakpoint
 ALTER TABLE "order_event" ADD CONSTRAINT "order_event_action_check" CHECK (action IN ('created','link','proof','payment_confirmed','payment_mismatch','payment_link','shipped','delivered','cancelled','notice','changed','not_delivered','rescheduled','payment_undone','courier','shipping','exchange','money_refunded','preparing','packed','packing_undone','balance_request','return_case','pays_with','back_at_store','payment_reminder','charge_waived','payment_corrected'));--> statement-breakpoint
--- El saldo único sin los cargos perdonados: lo demás, como en `0095_el_cargo_del_viaje_y_el_cierre.sql`.
+-- El saldo único sin los cargos perdonados: lo demás, como en `0096_el_cargo_del_viaje_y_el_cierre.sql`.
 CREATE OR REPLACE VIEW "order_balance" WITH (security_invoker = true) AS
 SELECT
   s.order_id,

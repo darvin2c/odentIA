@@ -319,3 +319,32 @@ La clave de «no avisar dos veces» de la bandeja pasa de `uso:<conversación>:<
 - Pedidos de la administración: la app (`adminRequest`) acepta los tipos de antes, y la administración (`adminRequestResult`) acepta `hecho` / `fallo`. gestorIA contesta `done` / `failed`; lo ya guardado en `contract_request_receipt` se lee igual.
 - Sin cambios: la ruta `/acuerdo/pedidos`, la tabla `admin.app_contract_request` de la administración (su `type` y `status` siguen en español, son suyos; se traducen al enviar y al recibir), y los estados y tipos de caso propios de la administración (en español, son suyos; al contestar el estado de una cuenta los traduce).
 
+
+# Diccionario de Pedidos y Despachos, cambios y devoluciones y Reparto (migraciones 0090 a 0111)
+
+Estas migraciones nunca llegaron a producción: nacen ya con los valores en inglés (no hay filas que
+mudar). `src/english-values.test.ts` comprueba que no vuelva un valor de antes.
+
+| Dónde | Antes → ahora |
+| --- | --- |
+| `stock_movement.kind` | danado → damaged, garantia → warranty |
+| `sale_order_return.outcome` | vender → sellable, danado → damaged, garantia → warranty |
+| `order_refund.status` | en_curso → in_progress, hecha → done, rechazada → rejected |
+| `order_event.action` | preparando → preparing, empacado → packed, empaque_deshecho → packing_undone, cobro_resto → balance_request, vuelta → return_case, paga_con → pays_with, en_tienda → back_at_store, cobro_antes → payment_reminder, cargo_perdonado → charge_waived |
+| `order_event.auto_key` (prefijos) | preparando → preparing (sin-dia → no-day), recordatorio → reminder, aviso_resto → rest_notice, cobro_resto → balance_request, antes → before_delivery, aviso_antes → before_notice |
+| `store_event.action` | repartidor.invitado → courier.invited, repartidor.unido → courier.joined, repartidor.dejo → courier.left |
+| `push_choice.kinds` | equipo → team |
+| `push_device.app` | tienda → store, reparto → courier |
+| `push_notice.kind` / `outcome` | asignada → assigned, cambiada → changed, quitada → removed, unio → joined / enviado → sent, duda → in_doubt, sin_celular → no_device, omitido → skipped |
+| `courier_action.kind` | salio → shipped, entregado → delivered, captura → proof, agencia → agency, recogido → picked_up, no_entregado → not_delivered |
+| `return_case` | kind: cambio → exchange, devolucion → return; motive: chica → too_small, grande → too_big, falla → fault, no_quiere → unwanted, otro_modelo → other_model; way: recojo → pickup, tienda → store, agencia → agency; state: solicitado → requested, aprobado → approved, rechazado → rejected, recibido → received, revisado → reviewed, cerrado → closed; wants: medio → original_method, saldo → store_credit; refund_attempt: enviando → sending, en_duda → in_doubt, rechazada → rejected |
+| `return_case_photo.kind` | falla → fault, recojo → pickup |
+| `store_return_policy` | rubro como `product.rubro`; refunds: si → yes, falla → fault; on_sale: solo_cambio → exchange_only; money y offer_first: medio → original_method, saldo → store_credit, elige → customer_choice; return_shipping: tienda → store, clienta → customer, falla → fault; refund_when: revisar → on_review, recoger → on_pickup, falla_foto → fault_photo; no_stock: otra_saldo_dev → other_credit_refund, saldo_otra_dev → credit_other_refund, otra_dev_saldo → other_refund_credit; not_exchanged: abierto → opened, interior → underwear, medida → custom_made, sello → broken_seal |
+| `return_case.terms` (jsonb) | outside.code: plazo → past_deadline, sin_cambios → no_exchanges, sin_devoluciones → no_refunds, solo_falla → fault_only, no_se_cambia → not_exchangeable, oferta_no → no_on_sale, oferta_solo_cambio → sale_exchange_only, como → way_not_allowed; noStock: otra → other |
+| `product_fit_note` | motive: chica → too_small, grande → too_big; outcome: aprobada → approved, descartada → discarded |
+| `store_on_delivery_policy.advance` | nada → none, envio → shipping, mitad → half |
+| `order_charge.kind` / `order_photo.kind` | viaje → trip / agencia → agency |
+| aviso (`order_event.detail.tipo`) | resumen → summary, cambiado → changed, cambio → exchange, vuelta → return_case, recordatorio → reminder, resto → rest, antes → before_delivery, reprogramado → rescheduled, no_entregado → not_delivered |
+| `order_event.detail` (claves nuevas) | paso → step, caso → caseId, pago → paymentId, cobrarResto → collectRest, enLaPuerta → atDoor, anotado → noted, clave → key, dijo → said, repite → repeated, cargo → charge, sinRepartidor → noCourier, porque → why, solo → auto, resto → rest, saldoAFavor → storeCredit, adelanto → advance, pagaCon → paysWith, pagoCon → paidWith, vuelto → change, alRecibirFueraDeRegla → onDeliveryOutsideRule, desempacado → unpacked, pasarela → gateway, cita → quote, excepcion → exception, sola → alone, como → how, revision → review, que → item, tema → topic, resuelto → resolution, cupoPorFranja → perSlot |
+| Permiso de la API | reparto → courier.deliver |
+| Herramientas de Sofi | ver_politica → view_policy, pedir_cambio → request_return, anotar_reclamo → record_complaint, sumar_al_tema → add_to_topic |

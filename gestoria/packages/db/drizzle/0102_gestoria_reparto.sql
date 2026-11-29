@@ -1,7 +1,7 @@
 -- gestorIA Reparto (tablero 23 del lienzo principal; ADR 0247): la app del repartidor, con la misma
 -- cuenta, la misma API y esta misma base. Sin estados nuevos en el pedido: el repartidor mueve sus
 -- pedidos con las mismas operaciones que Despachos (`pedidos.ts`). Las reglas, en
--- `0102_reglas_gestoria_reparto.sql`.
+-- `0103_reglas_gestoria_reparto.sql`.
 --
 -- 1. Su perfil (`courier_profile`): uno por persona, para todas sus tiendas.
 -- 2. La invitación de un solo uso (`courier_invitation`): solo la huella del código.
