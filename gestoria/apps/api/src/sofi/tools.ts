@@ -45,6 +45,7 @@ import { pointFromLink } from "../maps-link.js"
 import { sofiMediaIn } from "../media.js"
 import { fractionDigits, formatMoney as intlMoney } from "../money.js"
 import {
+  advanceWords,
   type OnDeliveryCheck,
   type OnDeliveryFacts,
   type OnDeliveryPolicy,
@@ -2180,11 +2181,7 @@ function doorRule(policy: OnDeliveryPolicy, accepts: boolean, money: (cents: num
   if (!accepts) return "no: en esa zona la tienda no cobra al recibir; paga antes"
   const rules = [
     policy.maxCents !== null ? `pedidos de hasta ${money(policy.maxCents)}` : null,
-    policy.advance === "shipping"
-      ? "adelantando el envío con su link"
-      : policy.advance === "half"
-        ? "adelantando la mitad con su link"
-        : null,
+    policy.advance === "none" ? null : `adelantando ${advanceWords(policy)} con su link`,
     policy.onlyReturning ? "solo si ya compró antes" : null,
   ].filter((r): r is string => r !== null)
   return rules.length ? `sí: ${rules.join(", ")} (cotizar lo dice con su pedido)` : "sí"

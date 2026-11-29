@@ -218,6 +218,8 @@ import {
   addReceipt,
   assignCourier,
   cancelInput,
+  cancelPreview,
+  cancelPreviewInput,
   cancelOrder,
   changeInput,
   changeOrder,
@@ -2279,6 +2281,12 @@ export function createApp(deps: AppDeps) {
     const input = await bodyOf(c, sentByYouInput)
     const { id, orderId } = c.req.param()
     return c.json({ order: await noteSentByYou(deps.appDb, c.get("person"), id, orderId, input) })
+  })
+  // «Anular» con lo pagado: lo que se queda la tienda, lo que se devuelve y el aviso, sin guardar.
+  app.post("/api/stores/:id/orders/:orderId/cancel/preview", async (c) => {
+    const input = await bodyOf(c, cancelPreviewInput)
+    const { id, orderId } = c.req.param()
+    return c.json(await cancelPreview(deps.appDb, c.get("person"), id, orderId, input))
   })
   app.post("/api/stores/:id/orders/:orderId/cancel", async (c) => {
     const input = await bodyOf(c, cancelInput)

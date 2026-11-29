@@ -77,6 +77,7 @@ import {
 import { conversationCustomerIn, customerForOrderIn, shownCustomerId } from "./customers.js"
 import { dayWords, deliveryPriceOf, freeFromOf } from "./delivery.js"
 import { trackingURL } from "./delivery-status.js"
+import { recordRefundIn } from "./exchanges.js"
 import { type Storage, sha256Of, storedBytes } from "./files.js"
 import { orderToDoIn, type ToDoItem, toDoIn } from "./home.js"
 import { paymentReceiptKey } from "./keys.js"
@@ -84,10 +85,13 @@ import { MediaOff } from "./media.js"
 import { formatMoney } from "./money.js"
 import {
   changeOf,
+  DEFAULT_ON_DELIVERY,
   doorCentsOf,
+  keptOnCancelOf,
   type OnDeliveryCheck,
   onDeliveryBlocks,
   onDeliveryCheckIn,
+  onDeliveryPolicyIn,
 } from "./on-delivery.js"
 import {
   backOf,
@@ -388,7 +392,26 @@ export const deliverInput = z.object({
     .default([]),
 })
 
-export const cancelInput = z.object({ reason })
+/**
+ * Anular, con su motivo escrito. Con lo pagado (dinero; lienzo de pasarelas, tablero 16), gestorIA
+ * pregunta cómo se devuelve: `refund` con el medio con que la persona ya lo devolvió (Yape,
+ * transferencia o la pasarela, desde su panel), o nada si lo devuelve después («Te toca» se lo
+ * recuerda). `refundAll` devuelve también lo que la regla del adelanto deja a la tienda.
+ */
+export const cancelInput = z.object({
+  reason,
+  refundAll: z.boolean().default(false),
+  refund: z
+    .object({
+      methodId: z
+        .union([z.uuid("Elige con qué lo devolviste"), z.literal("")])
+        .nullish()
+        .transform((value) => value || null),
+    })
+    .nullish()
+    .transform((value) => value ?? null),
+  notify: z.boolean().default(true),
+})
 
 /**
  * «Cambiar» un pedido: sus productos (talla, color, cantidad, otro producto), su forma de entrega,
@@ -988,6 +1011,8 @@ type Notice =
   | "not_delivered"
   // El día de la entrega, lo que paga al recibir y su link para pagar antes; con su texto.
   | "before_delivery"
+  // Lo que la tienda devolvió de un pedido anulado o de lo que sobraba (un pago doble); con su texto.
+  | "refunded"
 
 /**
  * Un aviso al cliente. Queda en la historia del pedido con lo que diría; hoy no sale (B2 lo
@@ -1091,7 +1116,7 @@ export function noticeText(
     payment_mismatch: `No pudimos confirmar el pago de tu pedido ${n}. ¿Puedes revisarlo y enviarnos la captura otra vez?`,
     on_the_way: `Tu pedido ${n} va en camino${extra.agency ? ` por ${extra.agency}` : ""}.${extra.tracking ? ` Número de envío: ${extra.tracking}.` : ""}${extra.url ? ` Sigue tu entrega: ${extra.url}` : ""}`,
     delivered: `Tu pedido ${n} fue entregado. ¡Gracias por tu compra!`,
-    cancelled: `Tu pedido ${n} fue anulado. Si es un error, escríbenos.`,
+    cancelled: extra.text ?? `Tu pedido ${n} fue anulado. Si es un error, escríbenos.`,
     changed: extra.dueCents
       ? `Cambiamos tu pedido ${n}. Nuevo total: ${total}. Falta pagar ${formatMoney(extra.dueCents, currency)}.`
       : `Cambiamos tu pedido ${n}. Nuevo total: ${total}.`,
@@ -1105,6 +1130,7 @@ export function noticeText(
     rest: extra.url
       ? `Recibimos ${formatMoney(extra.paidCents ?? 0, currency)} de tu pedido ${n}. Te falta pagar ${formatMoney(extra.dueCents ?? 0, currency)}: lo pagas aquí: ${extra.url}`
       : `Recibimos ${formatMoney(extra.paidCents ?? 0, currency)} de tu pedido ${n}. Te falta pagar ${formatMoney(extra.dueCents ?? 0, currency)}: puedes pagarlo por ${extra.method ?? "el mismo medio"} y enviarnos la captura.`,
+    refunded: extra.text ?? "",
     rescheduled: `Tu pedido ${n} ahora sale el ${(extra.day ?? "día que acordamos").replace(/\.$/, "")}${extra.slot ? `, ${extra.slot}` : ""}. Si no te queda bien, escríbenos.`,
   }
   return text[kind]
@@ -4353,20 +4379,122 @@ export async function noteSentByYou(
 }
 
 /**
+ * Lo que pasa con lo pagado si se anula ahora (dinero; lienzo de pasarelas, tablero 16): lo pagado
+ * que queda (confirmado menos devuelto y en curso), lo que la tienda se queda por la regla del
+ * adelanto (`keptOnCancelOf`: solo si volvió porque no lo quiso o no pagó) y lo que falta devolver.
+ * La misma cuenta para lo que muestra «Anular» antes de confirmar y para lo que se guarda.
+ */
+export async function cancelPlanIn(tx: Db, order: OrderRow, refundAll = false) {
+  const balance = await balanceIn(tx, order)
+  const paidCents = Math.max(
+    0,
+    balance.confirmedCents - balance.refundedCents - balance.refundingCents,
+  )
+  const failed =
+    order.paymentCollection === "on_delivery" &&
+    order.advanceCents > 0 &&
+    backOf(order.state, await tripEventsIn(tx, order.id)) !== null
+  const { policy } = failed
+    ? await onDeliveryPolicyIn(tx, order.storeId)
+    : { policy: DEFAULT_ON_DELIVERY }
+  const tripCents = failed
+    ? (await chargesOfIn(tx, order.id))
+        .filter((charge) => !charge.waived)
+        .reduce((sum, charge) => sum + charge.amountCents, 0)
+    : 0
+  const args = {
+    rule: policy.advanceOnFailure,
+    failed,
+    paidCents,
+    advanceCents: order.advanceCents,
+    tripCents,
+  }
+  const keptCents = keptOnCancelOf({ ...args, refundAll })
+  return {
+    paidCents,
+    /** Lo que se queda la tienda por su regla (0 con «Devolverle todo»). */
+    keptCents,
+    /** Lo que se quedaría por la regla, aunque esta vez se devuelva todo: para ofrecerlo. */
+    ruleKeptCents: keptOnCancelOf(args),
+    refundCents: paidCents - keptCents,
+    rule: failed ? policy.advanceOnFailure : null,
+    /** Lo que la pasarela está devolviendo: no se anota también a mano. */
+    refundingCents: balance.refundingCents,
+  }
+}
+
+/** Lo que agrega el aviso a la clienta sobre lo devuelto al anular (o lo que se le devolverá). */
+function cancelRefundText(
+  plan: { keptCents: number; refundCents: number },
+  refunded: { methodName: string } | null,
+  currency: string,
+): string {
+  const money = (cents: number) => formatMoney(cents, currency)
+  const kept =
+    plan.keptCents > 0
+      ? ` De tu adelanto, la tienda se queda ${money(plan.keptCents)} según sus condiciones de entrega.`
+      : ""
+  if (plan.refundCents <= 0) return kept
+  return refunded
+    ? ` Te devolvimos ${money(plan.refundCents)} por ${refunded.methodName}.${kept}`
+    : ` Te devolveremos ${money(plan.refundCents)}; te avisamos cuando salga.${kept}`
+}
+
+export const cancelPreviewInput = z.object({
+  refundAll: z.boolean().default(false),
+  /** El medio con que lo devolvería ahora, para el texto del aviso. */
+  methodName: z.string().trim().max(80).nullish(),
+})
+
+/** «Anular»: lo que pasaría con lo pagado, antes de confirmar (`cancelPlanIn`). */
+export async function cancelPreview(
+  appDb: Db,
+  person: Person,
+  storeId: string,
+  orderId: string,
+  input: { refundAll?: boolean; methodName?: string | null },
+) {
+  uuidOr404(orderId)
+  return inStore(appDb, person, storeId, "sales.handle", async (tx) => {
+    const order = await lockOrder(tx, storeId, orderId)
+    const plan = await cancelPlanIn(tx, order, input.refundAll ?? false)
+    const { currency } = await storeRow(tx, storeId)
+    const base = noticeText(order, currency, "cancelled")
+    return {
+      ...plan,
+      /** Lo que diría el aviso a la clienta: devuelto ya con ese medio, o que se le devolverá. */
+      notice:
+        plan.paidCents > 0
+          ? base +
+            cancelRefundText(
+              plan,
+              input.methodName ? { methodName: input.methodName } : null,
+              currency,
+            )
+          : base,
+    }
+  })
+}
+
+/**
  * Anular, con motivo escrito: el stock que salió vuelve con su movimiento. Un pedido pagado lo
  * anula quien puede confirmar pagos; uno entregado ya no se anula (los cambios y devoluciones
- * los ve una persona, fuera de B4).
+ * los ve una persona, fuera de B4). Con lo pagado, se anota cómo se devolvió, o que falta.
  */
 export async function cancelOrder(
   appDb: Db,
   person: Person,
   storeId: string,
   orderId: string,
-  input: z.infer<typeof cancelInput>,
+  input: z.input<typeof cancelInput>,
 ) {
+  const parsed = cancelInput.parse(input)
   return inStore(appDb, person, storeId, "sales.handle", async (tx, role) => {
-    await cancelOrderIn(tx, storeId, person.userId, orderId, input.reason, {
+    await cancelOrderIn(tx, storeId, person.userId, orderId, parsed.reason, {
       mayCancelPaid: can(role, "payments.confirm"),
+      refundAll: parsed.refundAll,
+      refund: parsed.refund,
+      notify: parsed.notify,
     })
     return orderDetailIn(tx, storeId, orderId)
   })
@@ -4383,17 +4511,27 @@ export async function cancelOrderIn(
   orderId: string,
   reason: string,
   /** `auto`: lo anula gestorIA sola (lo separado venció sin pago), y su historia lo dice. */
-  options: { mayCancelPaid: boolean; notify?: boolean; auto?: boolean },
+  options: {
+    mayCancelPaid: boolean
+    notify?: boolean
+    auto?: boolean
+    refundAll?: boolean
+    /** Ya lo devolvió, con este medio de la tienda (null: el del pedido). */
+    refund?: { methodId: string | null } | null
+  },
 ) {
   const order = await lockOrder(tx, storeId, orderId)
   if (order.state === "delivered" || order.state === "cancelled") throw stateError(order)
   const paid = await moneyReceived(tx, orderId)
-  // Lo devuelto ya salió de la caja: el pedido queda con su historia, sin anularse.
-  const [refunded] = await tx
-    .select({ id: orderRefund.id })
-    .from(orderRefund)
-    .where(and(eq(orderRefund.orderId, orderId), ne(orderRefund.status, "rejected")))
-    .limit(1)
+  // Lo devuelto de un cambio ya salió de la caja con su caso: el pedido del cambio queda con su
+  // historia, sin anularse.
+  const [refunded] = order.exchangeOfId
+    ? await tx
+        .select({ id: orderRefund.id })
+        .from(orderRefund)
+        .where(and(eq(orderRefund.orderId, orderId), ne(orderRefund.status, "rejected")))
+        .limit(1)
+    : []
   if (refunded)
     throw new StoreError(
       409,
@@ -4406,21 +4544,44 @@ export async function cancelOrderIn(
       "FORBIDDEN",
       "Un pedido que ya tiene un pago lo anula quien confirma pagos",
     )
+  const plan = await cancelPlanIn(tx, order, options.refundAll ?? false)
   if (order.exchangeOfId) await cancelCaseOfExchangeIn(tx, order, actorUserId, reason)
   // Una prueba nunca movió stock, y su número es de la numeración de prueba: «Pedido 0005» en el
   // kardex es el de una venta, que no se toca.
   const returned = order.test
     ? 0
     : await cancelSale(tx, storeId, actorUserId, stockReference(order))
-  await setState(tx, order, "cancelled", { cancelReason: reason })
+  await setState(tx, order, "cancelled", {
+    cancelReason: reason,
+    ...(plan.keptCents > 0 ? { keptCents: plan.keptCents } : {}),
+  })
   const { currency } = await storeRow(tx, storeId)
   await logEvent(tx, storeId, orderId, actorUserId, "cancelled", {
     reason: reason,
     ...(options.auto ? { auto: true } : {}),
     ...(paid ? { paid: true } : {}),
     ...(returned > 0 ? { returnedStock: returned } : {}),
+    ...(plan.keptCents > 0 ? { keptCents: plan.keptCents, keptRule: plan.rule } : {}),
+    ...(plan.refundCents > 0 ? { refundDueCents: plan.refundCents } : {}),
   })
-  if (options.notify ?? true) await notifyCustomer(tx, order, actorUserId, currency, "cancelled")
+  // Ya lo devolvió (desde su app o el panel de la pasarela): queda anotado con su medio. Lo que la
+  // pasarela está devolviendo no se anota también a mano.
+  const done =
+    options.refund && plan.refundCents > 0 && plan.refundingCents === 0 && !order.test
+      ? await recordRefundIn(tx, storeId, actorUserId, orderId, {
+          amountCents: plan.refundCents,
+          methodId: options.refund.methodId,
+        })
+      : null
+  if (options.notify ?? true)
+    await notifyCustomer(tx, order, actorUserId, currency, "cancelled", {
+      ...(plan.paidCents > 0
+        ? {
+            text:
+              noticeText(order, currency, "cancelled") + cancelRefundText(plan, done, currency),
+          }
+        : {}),
+    })
 }
 
 /**
