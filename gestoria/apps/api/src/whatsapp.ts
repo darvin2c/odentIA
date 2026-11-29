@@ -25,21 +25,21 @@ import {
 import { and, asc, count, eq, gte, inArray, isNull, sql } from "drizzle-orm"
 import sharp from "sharp"
 import { z } from "zod"
-import { saveMessagePhoto } from "./adjuntos.js"
-import type { Storage } from "./archivos.js"
-import { imageType } from "./catalogo.js"
-import type { Person } from "./cuenta.js"
-import { whatsappPhotoUrl } from "./medios.js"
-import { openSecret, sealSecret } from "./secretos.js"
+import type { Person } from "./account.js"
+import { saveMessagePhoto } from "./attachments.js"
+import { imageType } from "./catalog.js"
+import type { Storage } from "./files.js"
+import { whatsappPhotoUrl } from "./media.js"
+import { openSecret, sealSecret } from "./secrets.js"
 import { answer, type SofiDeps } from "./sofi/sofi.js"
-import { inStore, StoreError } from "./tiendas.js"
+import { inStore, StoreError } from "./stores.js"
 
 /**
  * El WhatsApp de la tienda (B2): su número en la Cloud API de Meta, con la aplicación de gestorIA.
  *
  * - La tienda conecta su número con sus datos de Meta (el identificador del número, el de la
  *   cuenta y una clave de acceso de la aplicación de gestorIA). Se revisan con Meta antes de
- *   guardar y la clave se guarda cifrada (`secretos.ts`): nunca vuelve al navegador.
+ *   guardar y la clave se guarda cifrada (`secrets.ts`): nunca vuelve al navegador.
  * - Los avisos de Meta llegan a una sola dirección (`/webhooks/whatsapp`), firmados con la clave
  *   secreta de la aplicación: sin firma buena no se lee nada. Cada mensaje entra a la conversación
  *   de esa persona una sola vez (el id del mensaje de Meta).

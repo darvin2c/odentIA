@@ -1,9 +1,9 @@
 import { defineConfig } from "@playwright/test"
-import { ACCOUNT, API_PORT, WEB, WEB_PORT } from "./entorno"
+import { ACCOUNT, API_PORT, WEB, WEB_PORT } from "./environment"
 
 /**
  * El recorrido de gestorIA en un navegador (ADR 0214): su servidor y su base de verdad, con una
- * cuenta y una administración de mentira (`servidor.ts`), y su app compilada como en producción
+ * cuenta y una administración de mentira (`server.ts`), y su app compilada como en producción
  * (`vite build` + `vite preview`). Un solo trabajador: los recorridos cambian quién entra.
  */
 export default defineConfig({
@@ -24,7 +24,7 @@ export default defineConfig({
   projects: [{ name: "chromium", use: { browserName: "chromium" } }],
   webServer: [
     {
-      command: "node --import tsx servidor.ts",
+      command: "node --import tsx server.ts",
       url: `http://127.0.0.1:${API_PORT}/health`,
       timeout: 240_000,
       stdout: "pipe",
@@ -32,7 +32,7 @@ export default defineConfig({
     },
     {
       command: `pnpm exec vite build --outDir ../../e2e/.web --emptyOutDir && pnpm exec vite preview --outDir ../../e2e/.web --host 127.0.0.1 --port ${WEB_PORT} --strictPort`,
-      cwd: "../apps/web",
+      cwd: "../apps/app",
       url: WEB,
       timeout: 240_000,
       reuseExistingServer: false,

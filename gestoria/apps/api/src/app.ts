@@ -16,23 +16,14 @@ import type { JWTVerifyGetKey } from "jose"
 import sharp from "sharp"
 import { ZodError, type z, z as zod } from "zod"
 import {
-  askAriadna,
-  askForHelp,
-  askSupport,
-  type ContractConfig,
-  helpAskInput,
-  helpCases,
-  helpFeedbackInput,
-  helpRequestInput,
-  helpScreen,
-  planReceiptInput,
-  planView,
-  sendHelpFeedback,
-  sendReceipt,
-  supportInput,
-} from "./acuerdo.js"
-import { receiveAdminRequest } from "./acuerdo-pedidos.js"
-import type { Storage } from "./archivos.js"
+  type AccountConfig,
+  AccountError,
+  accountKeys,
+  type Person,
+  readAccountToken,
+  receiveAccountEvent,
+  syncAccountCopy,
+} from "./account.js"
 import {
   approveBrief,
   argosRulesInput,
@@ -43,26 +34,18 @@ import {
   removeFromBrief,
   setCampaignMode,
   updateArgosRules,
-} from "./argos-vista.js"
+} from "./argos-view.js"
 import {
-  choicesInput,
-  deviceInput,
-  deviceState,
-  removeDevice,
-  saveChoices,
-  saveDevice,
-  storeChoices,
-  subscribeInput,
-} from "./avisos.js"
-import { cashBox, cashDay, receiveCash, receiveInput } from "./caja.js"
-import {
-  createExchange,
-  exchangeInput,
-  previewExchange,
-  recordRefund,
-  refundInput,
-} from "./cambios.js"
-import { receiptReaderOf } from "./captura.js"
+  brandInput,
+  checkLinkName,
+  type ImageChange,
+  imageKindOf,
+  saveStoreBrand,
+  setStoreData,
+  storeBrand,
+  storeDataInput,
+  storeImageContent,
+} from "./brand.js"
 import {
   addLoadPhoto,
   createFromLoad,
@@ -79,7 +62,8 @@ import {
   storeLoads,
   updateLoadItem,
   updateLoadItems,
-} from "./cargas.js"
+} from "./bulk-loads.js"
+import { cashBox, cashDay, receiveCash, receiveInput } from "./cash.js"
 import {
   catalog,
   createProduct,
@@ -95,8 +79,27 @@ import {
   updateProduct,
   updateVariant,
   variantPatch,
-} from "./catalogo.js"
-import { createGroup, groupInput, listFilters, listGroups, removeGroup } from "./clientas-grupos.js"
+} from "./catalog.js"
+import {
+  askAriadna,
+  askForHelp,
+  askSupport,
+  type ContractConfig,
+  helpAskInput,
+  helpCases,
+  helpFeedbackInput,
+  helpRequestInput,
+  helpScreen,
+  planReceiptInput,
+  planView,
+  sendHelpFeedback,
+  sendReceipt,
+  supportInput,
+} from "./contract.js"
+import { receiveAdminRequest } from "./contract-orders.js"
+import { setDeliverySlots, slotsInput } from "./couriers.js"
+import { createGroup, groupInput, listFilters, listGroups, removeGroup } from "./customer-groups.js"
+import { correctFact, factInput } from "./customer-profile.js"
 import {
   customerDetail,
   customerPatch,
@@ -107,39 +110,7 @@ import {
   separateCustomer,
   similarCustomers,
   updateCustomer,
-} from "./clientes.js"
-import {
-  createPayment,
-  deletePayment,
-  paymentInput,
-  paymentPatch,
-  paymentQrContent,
-  putPaymentQr,
-  removePaymentQr,
-  updatePayment,
-} from "./cobros.js"
-import {
-  changeZone,
-  configOverview,
-  createDelivery,
-  deleteDelivery,
-  deliveryInput,
-  deliveryPatch,
-  paymentsAndDeliveries,
-  updateDelivery,
-  zoneChange,
-} from "./configuracion.js"
-import {
-  type AccountConfig,
-  AccountError,
-  accountKeys,
-  type Person,
-  readAccountToken,
-  receiveAccountEvent,
-  syncAccountCopy,
-} from "./cuenta.js"
-import { dayQuery, dispatchBoard, dispatchCount } from "./despachos.js"
-import { fromUrl, type UrlKind } from "./direccion.js"
+} from "./customers.js"
 import {
   confirmProposal,
   confirmProposalInput,
@@ -150,35 +121,25 @@ import {
   setDeliveryRules,
   setShipFrom,
   shipFromInput,
-} from "./entregas.js"
-import { deliveryRulesSave, saveDeliveryRules } from "./entregas-reglas.js"
-import { deliveryPreview, previewInput, tryAddress, tryInput } from "./envio-vista.js"
+} from "./delivery.js"
+import { deliveryPreview, previewInput, tryAddress, tryInput } from "./delivery-preview.js"
+import { deliveryRulesSave, saveDeliveryRules } from "./delivery-rules.js"
+import { dayQuery, dispatchBoard, dispatchCount } from "./dispatch.js"
 import {
-  addCourier,
-  courierAddInput,
-  courierPatchInput,
-  removeCourier,
-  storeCouriers,
-  updateCourier,
-} from "./equipo-repartidores.js"
-import { gridInput, saveGrid, simulateInput, simulatePrice } from "./ficha.js"
+  createExchange,
+  exchangeInput,
+  previewExchange,
+  recordRefund,
+  refundInput,
+} from "./exchanges.js"
+import type { Storage } from "./files.js"
 import { peruDistricts, provinceFile } from "./geo/geo.js"
-import { exampleSheet, MAX_SHEET_BYTES, uploadSheet } from "./hoja.js"
-import { timeZoneInput } from "./hora.js"
-import { storeHome } from "./inicio.js"
-import { clientIp, createRateLimit } from "./limite.js"
-import { defaultLinkAdapters } from "./link-de-pago.js"
+import { storeHome } from "./home.js"
 import {
-  brandInput,
-  checkLinkName,
-  type ImageChange,
-  imageKindOf,
-  saveStoreBrand,
-  setStoreData,
-  storeBrand,
-  storeDataInput,
-  storeImageContent,
-} from "./marca.js"
+  templateInput as industryTemplateInput,
+  saveTemplate,
+  storeTemplates,
+} from "./industries.js"
 import {
   addPhoto,
   addVideo,
@@ -192,21 +153,18 @@ import {
   updateVideo,
   videoInput,
   videoPatch,
-} from "./medios.js"
+} from "./media.js"
 import {
-  connectInput,
-  connectWithKeys,
-  createTrialLink,
-  disconnectPaymentLink,
-  finishConnect,
-  finishInput,
-  keysInput,
-  paymentLinkStatus,
-  receiveConnectNotice,
-  revokeLinkIn,
-  startConnect,
-  tryKeys,
-} from "./pasarela.js"
+  choicesInput,
+  deviceInput,
+  deviceState,
+  removeDevice,
+  saveChoices,
+  saveDevice,
+  storeChoices,
+  subscribeInput,
+} from "./notices.js"
+import { skipInput, skipStep } from "./onboarding.js"
 import {
   addReceipt,
   assignCourier,
@@ -248,21 +206,33 @@ import {
   shippingInput,
   undoInput,
   undoPayment,
-} from "./pedidos.js"
-import { correctFact, factInput } from "./perfil.js"
+} from "./orders.js"
 import {
-  addSavedQuestion,
-  answerQuestion,
-  answerQuestions,
-  groupAnswerInput,
-  openQuestions,
-  answerInput as questionAnswerInput,
-  savedQuestionInput,
-  saveInput,
-  saveQuestion,
-  unsaveQuestion,
-} from "./preguntas.js"
-import { skipInput, skipStep } from "./primeros-pasos.js"
+  connectInput,
+  connectWithKeys,
+  createTrialLink,
+  disconnectPaymentLink,
+  finishConnect,
+  finishInput,
+  keysInput,
+  paymentLinkStatus,
+  receiveConnectNotice,
+  revokeLinkIn,
+  startConnect,
+  tryKeys,
+} from "./payment-gateway.js"
+import { defaultLinkAdapters } from "./payment-link.js"
+import {
+  createPayment,
+  deletePayment,
+  paymentInput,
+  paymentPatch,
+  paymentQrContent,
+  putPaymentQr,
+  removePaymentQr,
+  updatePayment,
+} from "./payment-methods.js"
+import { gridInput, saveGrid, simulateInput, simulatePrice } from "./product-sheet.js"
 import {
   aiCap,
   applyAll,
@@ -278,9 +248,32 @@ import {
   rewriteInput,
   useInput,
   useProposal,
-} from "./propuestas.js"
-import { setDeliverySlots, slotsInput } from "./repartidores.js"
-import { templateInput as rubroTemplateInput, saveTemplate, storeTemplates } from "./rubros.js"
+} from "./proposals.js"
+import {
+  addSavedQuestion,
+  answerQuestion,
+  answerQuestions,
+  groupAnswerInput,
+  openQuestions,
+  answerInput as questionAnswerInput,
+  savedQuestionInput,
+  saveInput,
+  saveQuestion,
+  unsaveQuestion,
+} from "./questions.js"
+import { clientIp, createRateLimit } from "./rate-limit.js"
+import { receiptReaderOf } from "./receipt-check.js"
+import {
+  changeZone,
+  configOverview,
+  createDelivery,
+  deleteDelivery,
+  deliveryInput,
+  deliveryPatch,
+  paymentsAndDeliveries,
+  updateDelivery,
+  zoneChange,
+} from "./settings.js"
 import {
   agentSettings,
   agentSettingsInput,
@@ -300,10 +293,8 @@ import {
   testOrderInput,
   testPayInput,
   writeAsCustomer,
-} from "./sofi/conversaciones.js"
+} from "./sofi/conversations.js"
 import type { JevClient } from "./sofi/jev.js"
-import type { ChatModel } from "./sofi/modelo.js"
-import { reportPeriod, storeReport } from "./sofi/reportes.js"
 import {
   addAnswer,
   answerGap,
@@ -314,8 +305,12 @@ import {
   gapDismissInput,
   knowledgeView,
   removeAnswer,
-} from "./sofi/saber.js"
+} from "./sofi/knowledge.js"
+import type { ChatModel } from "./sofi/model.js"
+import { reportPeriod, storeReport } from "./sofi/reports.js"
+import { exampleSheet, MAX_SHEET_BYTES, uploadSheet } from "./spreadsheet.js"
 import { addMovement, kardex, movementInput } from "./stock.js"
+import { previewShowcase, publicShowcase } from "./storefront.js"
 import {
   acceptInvitation,
   answerSupport,
@@ -338,8 +333,17 @@ import {
   setStoreTimeZone,
   storeSummary,
   storeTeam,
-} from "./tiendas.js"
-import { previewShowcase, publicShowcase } from "./vitrina.js"
+} from "./stores.js"
+import {
+  addCourier,
+  courierAddInput,
+  courierPatchInput,
+  removeCourier,
+  storeCouriers,
+  updateCourier,
+} from "./team-couriers.js"
+import { timeZoneInput } from "./time.js"
+import { fromUrl, type UrlKind } from "./url-params.js"
 import {
   afterWhatsApp,
   connectWhatsApp,
@@ -503,7 +507,7 @@ export function createApp(deps: AppDeps) {
   const contract: ContractConfig = deps.contract ?? { url: deps.account.url, secret: "" }
   // Sofi (B5): la misma tubería para una conversación de verdad (también por WhatsApp), la prueba
   // y sus avisos. La foto de la clienta la miran el lector de capturas (el mismo modelo) y Jev
-  // (`sofi/fotos.ts`).
+  // (`sofi/photos.ts`).
   const model = deps.model ?? null
   const sofi = {
     appDb: deps.appDb,
@@ -544,7 +548,8 @@ export function createApp(deps: AppDeps) {
     cors({
       origin: (origin) => (origin === webOrigin ? origin : ""),
       allowHeaders: ["Authorization", "Content-Type"],
-      allowMethods: ["GET", "POST", "PATCH", "DELETE"],
+      // PUT: guardar algo entero de una vez («Reglas» y el punto de despacho de Entregas).
+      allowMethods: ["GET", "POST", "PUT", "PATCH", "DELETE"],
       maxAge: 7200,
     }),
   )
@@ -1346,9 +1351,11 @@ export function createApp(deps: AppDeps) {
     c.json(await storeTemplates(deps.appDb, c.get("person"), c.req.param("id"))),
   )
   app.patch("/api/stores/:id/templates/:rubro", async (c) => {
-    const input = await bodyOf(c, rubroTemplateInput)
-    const { id, rubro } = c.req.param()
-    return c.json({ template: await saveTemplate(deps.appDb, c.get("person"), id, rubro, input) })
+    const input = await bodyOf(c, industryTemplateInput)
+    const { id, rubro: industry } = c.req.param()
+    return c.json({
+      template: await saveTemplate(deps.appDb, c.get("person"), id, industry, input),
+    })
   })
   app.get("/api/stores/:id/products/:productId/history", async (c) => {
     const { id, productId } = c.req.param()
@@ -1939,7 +1946,7 @@ export function createApp(deps: AppDeps) {
   app.get("/api/stores/:id/argos", async (c) =>
     c.json(await argosView(deps.appDb, c.get("person"), c.req.param("id"))),
   )
-  // Lo que decide una persona de las campañas de Argos (`argos.decidir`, `argos-vista.ts`).
+  // Lo que decide una persona de las campañas de Argos (`argos.decidir`, `argos-view.ts`).
   app.patch("/api/stores/:id/argos/rules", async (c) => {
     const input = await bodyOf(c, argosRulesInput)
     return c.json(await updateArgosRules(deps.appDb, c.get("person"), c.req.param("id"), input))

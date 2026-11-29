@@ -31,7 +31,7 @@ import {
  * migración de reglas (`drizzle/0001_reglas.sql`); toda tabla nueva nace cerrada a ese rol.
  */
 
-/** Los roles de una tienda (decisión 7 del lienzo B). Qué puede cada uno: `permisos.ts` de la API. */
+/** Los roles de una tienda (decisión 7 del lienzo B). Qué puede cada uno: `permissions.ts` de la API. */
 export const STORE_ROLES = ["owner", "admin", "sales"] as const
 export type StoreRole = (typeof STORE_ROLES)[number]
 
@@ -624,11 +624,11 @@ export const MAX_PRODUCT_OPTIONS = 3
 
 /**
  * Los rubros de la ficha del producto (lienzo «La ficha del producto», tablero 10; decisión 1):
- * cada uno con su plantilla fija en `apps/api/src/rubros.ts`, que cada tienda ajusta en
+ * cada uno con su plantilla fija en `apps/api/src/industries.ts`, que cada tienda ajusta en
  * `store_template_field`.
  */
-export const PRODUCT_RUBROS = ["calzado", "ropa", "cosmetica", "tecnologia", "hogar"] as const
-export type ProductRubro = (typeof PRODUCT_RUBROS)[number]
+export const PRODUCT_INDUSTRIES = ["calzado", "ropa", "cosmetica", "tecnologia", "hogar"] as const
+export type ProductIndustry = (typeof PRODUCT_INDUSTRIES)[number]
 
 /**
  * Lo que la tienda dice del producto (decisión 8). «Disponible» y «agotado» no se guardan: salen
@@ -649,7 +649,7 @@ export type ProductStatus = (typeof PRODUCT_STATUSES)[number]
  * plantilla), uno por cada talla (`{ "38": 24 }`), una tabla por talla (`{ "M": [50, 68] }`, en
  * el orden de sus columnas), una fecha ISO 8601 (`2028-06` o `2028-06-15`) o «No aplica».
  */
-export type RubroValue =
+export type IndustryValue =
   | string
   | number
   | Record<string, number>
@@ -682,9 +682,9 @@ export const product = pgTable(
      */
     colorOption: smallint("color_option"),
     /** El rubro de su plantilla; nulo: sin datos del rubro. */
-    rubro: text("rubro").$type<ProductRubro>(),
-    /** Los datos del rubro, por la clave de cada dato de la plantilla (`RubroValue`). */
-    rubroData: jsonb("rubro_data").$type<Record<string, RubroValue>>().notNull().default({}),
+    rubro: text("rubro").$type<ProductIndustry>(),
+    /** Los datos del rubro, por la clave de cada dato de la plantilla (`IndustryValue`). */
+    rubroData: jsonb("rubro_data").$type<Record<string, IndustryValue>>().notNull().default({}),
     /** El código del producto («ZAP-LONA»), único en la tienda; cada variante tiene el suyo (SKU). */
     code: text("code"),
     status: text("status").$type<ProductStatus>(),
@@ -750,7 +750,10 @@ export const product = pgTable(
       "product_color_option_check",
       sql`${table.colorOption} is null or ${table.colorOption} between 0 and 2`,
     ),
-    check("product_rubro_check", sql`${table.rubro} is null or ${inList("rubro", PRODUCT_RUBROS)}`),
+    check(
+      "product_rubro_check",
+      sql`${table.rubro} is null or ${inList("rubro", PRODUCT_INDUSTRIES)}`,
+    ),
     check("product_rubro_data_check", sql`jsonb_typeof(${table.rubroData}) = 'object'`),
     check(
       "product_code_check",
@@ -1601,7 +1604,7 @@ export type TemplateFieldType = (typeof TEMPLATE_FIELD_TYPES)[number]
 
 /**
  * Lo que la tienda ajustó de la plantilla de un rubro (decisión 1). La plantilla fija vive en el
- * código (`apps/api/src/rubros.ts`); sin filas, la tienda usa esa. Con filas, la plantilla de la
+ * código (`apps/api/src/industries.ts`); sin filas, la tienda usa esa. Con filas, la plantilla de la
  * tienda es esta lista, en su orden: un dato fijo guarda solo si Sofi lo necesita, su lugar y si se
  * quitó (`hidden`), y su nombre, tipo y valores siguen saliendo del código; uno propio de la tienda
  * guarda también su nombre, su tipo y sus valores.
@@ -1610,7 +1613,7 @@ export const storeTemplateField = pgTable(
   "store_template_field",
   {
     storeId: uuid("store_id").notNull(),
-    rubro: text("rubro").$type<ProductRubro>().notNull(),
+    rubro: text("rubro").$type<ProductIndustry>().notNull(),
     key: text("key").notNull(),
     position: smallint("position").notNull(),
     needed: boolean("needed").notNull(),
@@ -1629,7 +1632,7 @@ export const storeTemplateField = pgTable(
       name: "store_template_field_pkey",
       columns: [table.storeId, table.rubro, table.key],
     }),
-    check("store_template_field_rubro_check", inList("rubro", PRODUCT_RUBROS)),
+    check("store_template_field_rubro_check", inList("rubro", PRODUCT_INDUSTRIES)),
     check("store_template_field_key_check", sql`${table.key} ~ '^[a-z][a-z0-9_]{0,39}$'`),
     check(
       "store_template_field_own_check",
@@ -2445,7 +2448,7 @@ export type PaymentLinkConnection = (typeof PAYMENT_LINK_CONNECTIONS)[number]
 
 /**
  * La cuenta del proveedor del link de pago de la tienda, con sus credenciales cifradas
- * (`secretos.ts` de la API). Nunca vuelven al navegador: la pantalla solo sabe si está conectada,
+ * (`secrets.ts` de la API). Nunca vuelven al navegador: la pantalla solo sabe si está conectada,
  * en qué modo y con qué cuenta (su correo a medias).
  *
  * Se conecta entrando a la cuenta del proveedor (OAuth): el token dura lo que dice el proveedor
@@ -2952,7 +2955,7 @@ export const conversationPhoto = pgTable(
 
 /**
  * Lo que se vio en la foto de la clienta («¿Tienen esto?», mesa «Imágenes en gestorIA»): una sola
- * fuente dice si es la captura de un pago (el lector de capturas, `captura.ts`); si no, Jev elige
+ * fuente dice si es la captura de un pago (el lector de capturas, `receipt-check.ts`); si no, Jev elige
  * el producto de la tienda que más se parece, o ninguno. Una por foto, solo se agrega y la escribe
  * el sistema. Con esto el código arma la nota a Sofi: nunca un texto que venga de la foto.
  */
@@ -2989,7 +2992,7 @@ export const conversationPhotoLook = pgTable(
 
 /**
  * El WhatsApp de la tienda (B2): su número en la Cloud API de Meta, con la aplicación de gestorIA.
- * La clave de acceso va cifrada (`secretos.ts` de la API) y nunca vuelve al navegador: la pantalla
+ * La clave de acceso va cifrada (`secrets.ts` de la API) y nunca vuelve al navegador: la pantalla
  * sabe el número, el nombre que muestra Meta y los últimos caracteres de la clave. Un número es
  * de una sola tienda (los avisos de Meta llegan por él).
  */
@@ -3342,7 +3345,7 @@ export const argosReading = pgTable(
 /**
  * El grupo de cada clienta (nueva, frecuente, VIP, en riesgo, dormida, perdida o sin compras) y lo
  * que se filtra en Clientes. Son cuentas fijas sobre sus compras, nunca del modelo
- * (`apps/api/src/clientas-perfil.ts`).
+ * (`apps/api/src/customer-metrics.ts`).
  */
 export const CUSTOMER_SEGMENTS = [
   "vip",
@@ -3566,7 +3569,7 @@ export type SupportAccessState = (typeof SUPPORT_ACCESS_STATES)[number]
 /**
  * La entrada de soporte a una tienda (ADR 0214): la pide la administración por el acuerdo, a nombre
  * de una persona del equipo de gestorIA, por un rato y para algo. Entra solo si el Dueño o un
- * Administrador la acepta, solo a mirar (`permisos.ts`) y hasta que vence o la quitan. Su id en
+ * Administrador la acepta, solo a mirar (`permissions.ts`) y hasta que vence o la quitan. Su id en
  * la cuenta única es el de su token: entra con su propia cuenta. Lo que pasa queda en
  * `store_event`.
  */
@@ -3657,7 +3660,7 @@ export const storeSetup = pgTable(
 
 /**
  * Los avisos al celular (lienzo «gestorIA como odentIA», tablero 15): de qué avisa gestorIA con la
- * app cerrada. Cada uno lo recibe quien puede resolverlo (`permisos.ts` de la API) y abre la
+ * app cerrada. Cada uno lo recibe quien puede resolverlo (`permissions.ts` de la API) y abre la
  * pantalla que lo resuelve.
  *
  * - `pagos`: un pago por confirmar (una captura, o un link que no coincide).

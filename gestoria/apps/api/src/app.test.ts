@@ -18,11 +18,11 @@ import { startTestDb, type TestDb } from "@gestoria/db/testing"
 import { eq, inArray, isNotNull, sql } from "drizzle-orm"
 import { createLocalJWKSet, exportJWK, generateKeyPair, type JWK, SignJWT } from "jose"
 import { afterAll, beforeAll, describe, expect, it } from "vitest"
+import { type AccountConfig, reviewAccountCopies } from "./account.js"
 import { createApp } from "./app.js"
-import { memoryBuckets } from "./archivos.js"
-import { type AccountConfig, reviewAccountCopies } from "./cuenta.js"
-import { signMessage } from "./firma.js"
-import { DEMO_STORE_ID, seedDemoStore } from "./semilla.js"
+import { memoryBuckets } from "./files.js"
+import { DEMO_STORE_ID, seedDemoStore } from "./seed.js"
+import { signMessage } from "./signature.js"
 
 /** Los dos buckets en memoria (ADR 0246): el de la tienda y el de las clientas. */
 const testBuckets = memoryBuckets()
@@ -181,6 +181,8 @@ describe("entrar con la cuenta", () => {
         },
       })
     expect((await preflight(WEB)).headers.get("access-control-allow-origin")).toBe(WEB)
+    // La app guarda con todos los métodos que usa: sin PUT, «Guardar reglas» no salía del navegador.
+    expect((await preflight(WEB)).headers.get("access-control-allow-methods")).toContain("PUT")
     expect(
       (await preflight("https://app.odentia.test")).headers.get("access-control-allow-origin"),
     ).toBeNull()
@@ -470,10 +472,12 @@ describe("Configuración: lo que falta para vender", () => {
       collection: "link",
     })
     expect(link.status).toBe(201)
-    const pagos = (list: { step: string; state: string }[]) =>
+    const payments = (list: { step: string; state: string }[]) =>
       list.find((s) => s.step === "pagos")?.state
-    expect(pagos((await call("rosa", "GET", `${base}/settings/summary`)).json.steps)).toBe("falta")
-    expect(pagos((await call("rosa", "GET", `${base}/home`)).json.setup.steps)).toBe("falta")
+    expect(payments((await call("rosa", "GET", `${base}/settings/summary`)).json.steps)).toBe(
+      "falta",
+    )
+    expect(payments((await call("rosa", "GET", `${base}/home`)).json.setup.steps)).toBe("falta")
     expect(
       (await call("rosa", "DELETE", `${base}/payment-methods/${link.json.method.id}`)).status,
     ).toBe(204)
@@ -872,16 +876,16 @@ describe("la tienda de ejemplo", () => {
     expect(body.invitations).toHaveLength(2)
     const rosaInvitation = body.invitations.find((i) => i.storeName === "Calzados Rosa")
     // Clientes (entrega 4): dos Mariela Ríos por mirar, y Andrea Castillo ya unida por una persona.
-    const fichas = await db.ownerDb
+    const records = await db.ownerDb
       .select({ name: customer.name, mergedInto: customer.mergedInto })
       .from(customer)
       .where(inArray(customer.name, ["Mariela Ríos", "Andrea Castillo"]))
-    expect(fichas.filter((f) => f.name === "Mariela Ríos").map((f) => f.mergedInto)).toEqual([
+    expect(records.filter((f) => f.name === "Mariela Ríos").map((f) => f.mergedInto)).toEqual([
       null,
       null,
     ])
     expect(
-      fichas
+      records
         .filter((f) => f.name === "Andrea Castillo")
         .map((f) => Boolean(f.mergedInto))
         .sort(),

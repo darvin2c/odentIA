@@ -1,0 +1,28 @@
+---
+// Preguntas (web v5): las del Inicio y las que suma esta página, con sus datos para los buscadores.
+import Accordion from "../components/Accordion.astro"
+import PageHero from "../components/PageHero.astro"
+import Base from "../layouts/Base.astro"
+import { faqLd, MORE_QUESTIONS, QUESTIONS } from "../lib/content"
+
+const todas = [...QUESTIONS, ...MORE_QUESTIONS]
+---
+<Base
+  title="Preguntas frecuentes sobre gestorIA y Sofi"
+  description="Respuestas sobre Sofi, el precio mínimo, los pagos, las entregas, el equipo y el precio de gestorIA, para tiendas que venden por WhatsApp, Instagram y Messenger."
+  ld={[faqLd(todas)]}
+>
+  <PageHero
+    etiqueta="Preguntas"
+    titulo="Lo que preguntan"
+    acento="las tiendas."
+    bajada="Antes de empezar, en pocas palabras. Si tu pregunta no está, escríbenos y te responde una persona."
+    humor="curiosa"
+    segundo={{ href: "/contacto", label: "Escríbenos" }}
+  />
+  <section class="p-bloques" aria-label="Preguntas y respuestas">
+    <div class="marco">
+      <div class="p-faq p-faq--sola"><Accordion preguntas={todas} /></div>
+    </div>
+  </section>
+</Base>
