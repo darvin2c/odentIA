@@ -29,15 +29,15 @@ import { DeliveriesPage } from "./delivery-settings"
 import { DispatchPage } from "./dispatch"
 import { HomePage } from "./home"
 import { IntegrationsPage } from "./integrations"
-import { MercadoPagoPage } from "./mercado-pago"
 import { authFetch, hasSession, safeNext } from "./lib/account"
 import { ApiError, SignedOut } from "./lib/api"
 import { argosTabOf } from "./lib/argos"
 import { customerSearch } from "./lib/customers"
 import { currentPath } from "./lib/legacy-paths"
 import { startInstalledApp } from "./lib/notices"
-import { FILTERS, type OrderFilter } from "./lib/orders"
+import { FILTERS } from "./lib/orders"
 import { readUrl, toUrl } from "./lib/url-params"
+import { MercadoPagoPage } from "./mercado-pago"
 import { MercadoPagoReturnPage } from "./mercadopago-callback"
 import { DeviceNoticesPage } from "./notices"
 import { OrdersPage } from "./orders"
@@ -56,6 +56,7 @@ import {
 import { SofiPage } from "./sofi"
 import { InvitationPage, NewStorePage, StoreLayout, StoresPage } from "./stores"
 import { TeamPage } from "./team"
+import { WhatsAppPage } from "./whatsapp"
 
 // El tema que eligió la persona en «Apariencia» (el mismo de las clínicas), o el de su equipo.
 // Dentro de la tienda lo lleva el menú de la persona; aquí vale también para la entrada.
@@ -255,6 +256,11 @@ const storeChildren = [
     getParentRoute: () => storeRoute,
     path: "/settings/integrations",
     component: inConfig(IntegrationsPage),
+  }),
+  createRoute({
+    getParentRoute: () => storeRoute,
+    path: "/settings/integrations/whatsapp",
+    component: inConfig(WhatsAppPage),
   }),
   createRoute({
     getParentRoute: () => storeRoute,

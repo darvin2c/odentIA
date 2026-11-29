@@ -207,7 +207,7 @@ describe("lo que falta para vender", () => {
     const link = more.find((i) => i.id === "link")
     expect(link?.action).toEqual({
       label: "Conectar pasarela",
-      path: "/settings/payment-methods",
+      path: "/settings/integrations/mercado-pago",
     })
     expect(link?.detail).toContain("Yape y Plin")
     // Los chats todavía dicen «Muy pronto»: Sofi no vende sola, y el título no lo promete.
@@ -357,7 +357,7 @@ describe("el buscador de Configuración", () => {
       expect.arrayContaining([
         "Yape › Cobros",
         "Yape, Plin y transferencias › Cobros",
-        "Cobrar por link de pago › Cobros",
+        "Cobrar por link de pago › Integraciones",
         "Pago al recibir por forma de entrega › Entregas",
       ]),
     )
@@ -389,4 +389,27 @@ describe("el buscador de Configuración", () => {
     expect(find("whatsapp")).toEqual(["WhatsApp de la tienda › Integraciones"])
     expect(find("whatsapp", support)).toEqual([])
   })
+})
+
+it("el buscador abre la conexión de Mercado Pago y mantiene el permiso", () => {
+  const matches = searchConfig("mercado pago", owner, SEARCH_INDEX)
+  expect(matches.length).toBeGreaterThan(0)
+  for (const match of matches)
+    expect(match.section.path).toBe("/settings/integrations/mercado-pago")
+  expect(searchConfig("mercado pago", sales, SEARCH_INDEX)).toEqual([])
+  expect(configSectionOf("/settings/integrations/mercado-pago")?.needs).toBe("configuracion")
+})
+
+it("Integraciones distingue WhatsApp conectado de Mercado Pago caído", () => {
+  const lines = configLines(
+    {
+      ...ROSA,
+      whatsapp: { displayNumber: "+447700900850" },
+      paymentLink: { provider: "mercadopago", mode: "real", state: "sin_permiso" },
+    },
+    STORE,
+  )
+  expect(lines.integraciones?.summary).toContain("WhatsApp +447700900850: Conectado")
+  expect(lines.integraciones?.summary).toContain("Mercado Pago: Se cayó")
+  expect(lines.integraciones?.status).not.toBe("Conectado")
 })
