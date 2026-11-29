@@ -17,8 +17,8 @@ import { and, asc, desc, eq, gt, inArray, sql } from "drizzle-orm"
 import { SOFI_ACTOR, withAgent } from "../agent.js"
 import { balancesIn } from "../balance.js"
 import { type AgentStop, agentStopIn, countConversation } from "../contract.js"
-import { conversationCustomerOrdersIn } from "../customers.js"
 import { linkedChatsIn } from "../conversation-history.js"
+import { conversationCustomerOrdersIn } from "../customers.js"
 import { deliveryPriceOf } from "../delivery.js"
 import type { Storage } from "../files.js"
 import { chargingPaymentsIn } from "../onboarding.js"
@@ -208,6 +208,7 @@ export interface SofiDeps {
    * lo dejarían sin conexiones.
    */
   lockDb: Db
+  chatLocks?: Db
   /** Null: no hay modelo configurado y Sofi no responde. */
   model: ChatModel | null
   /**
@@ -669,35 +670,39 @@ export async function answer(
   /** Lo que la tienda le pide decir, sin que la clienta haya escrito (que pagó, una respuesta). */
   notice?: StoreNotice,
 ): Promise<AnswerResult> {
-  const result = await withSessionLock(deps.lockDb, `sofi:${conversationId}`, async () => {
-    let last: AnswerResult = { status: "nothing" }
-    // Lo último del cliente que ya se respondió. Si escribió mientras Sofi respondía, su mensaje
-    // quedó antes de esa respuesta: se responde otra vez (como mucho una), con lo nuevo al final.
-    let answered = -1
-    if (notice) {
-      const loaded = await load(deps.appDb, storeId, conversationId, deps.now?.() ?? new Date())
-      if (!loaded) return { status: "nothing" } as const
-      // Lo que la clienta escribió antes del aviso ya lo vio Sofi al responderlo.
-      answered = Math.max(
-        -1,
-        ...loaded.history.filter((m) => m.author === "customer").map((m) => m.seq),
-      )
-      last = await turn(deps, storeId, loaded, notice)
-      if (last.status !== "replied" || last.handoff) return last
-    }
-    for (let round = notice ? 1 : 0; round < 2; round++) {
-      const loaded = await load(deps.appDb, storeId, conversationId, deps.now?.() ?? new Date())
-      if (!loaded) return { status: "nothing" } as const
-      const fresh = loaded.history.filter((m) => m.author === "customer" && m.seq > answered)
-      if (fresh.length === 0) return last
-      if (round === 0 && loaded.history.at(-1)?.author !== "customer") return last
-      loaded.history = [...loaded.history.filter((m) => !fresh.includes(m)), ...fresh]
-      answered = Math.max(...fresh.map((m) => m.seq))
-      last = await turn(deps, storeId, loaded)
-      if (last.status !== "replied" || last.handoff) return last
-    }
-    return last
-  })
+  const result = await withSessionLock(
+    deps.chatLocks ?? deps.lockDb,
+    `sofi:${conversationId}`,
+    async () => {
+      let last: AnswerResult = { status: "nothing" }
+      // Lo último del cliente que ya se respondió. Si escribió mientras Sofi respondía, su mensaje
+      // quedó antes de esa respuesta: se responde otra vez (como mucho una), con lo nuevo al final.
+      let answered = -1
+      if (notice) {
+        const loaded = await load(deps.appDb, storeId, conversationId, deps.now?.() ?? new Date())
+        if (!loaded) return { status: "nothing" } as const
+        // Lo que la clienta escribió antes del aviso ya lo vio Sofi al responderlo.
+        answered = Math.max(
+          -1,
+          ...loaded.history.filter((m) => m.author === "customer").map((m) => m.seq),
+        )
+        last = await turn(deps, storeId, loaded, notice)
+        if (last.status !== "replied" || last.handoff) return last
+      }
+      for (let round = notice ? 1 : 0; round < 2; round++) {
+        const loaded = await load(deps.appDb, storeId, conversationId, deps.now?.() ?? new Date())
+        if (!loaded) return { status: "nothing" } as const
+        const fresh = loaded.history.filter((m) => m.author === "customer" && m.seq > answered)
+        if (fresh.length === 0) return last
+        if (round === 0 && loaded.history.at(-1)?.author !== "customer") return last
+        loaded.history = [...loaded.history.filter((m) => !fresh.includes(m)), ...fresh]
+        answered = Math.max(...fresh.map((m) => m.seq))
+        last = await turn(deps, storeId, loaded)
+        if (last.status !== "replied" || last.handoff) return last
+      }
+      return last
+    },
+  )
   return result ?? { status: "busy" }
 }
 

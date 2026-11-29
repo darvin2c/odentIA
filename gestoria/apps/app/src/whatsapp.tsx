@@ -12,7 +12,7 @@ import { MessageCircle } from "lucide-react"
 import { type ReactNode, useState } from "react"
 import { z } from "zod"
 import { IntegrationsCrumb } from "./integrations-crumb"
-import { api, API_URL } from "./lib/api"
+import { API_URL, api } from "./lib/api"
 import { when } from "./lib/orders"
 import { StoreHeader, useStoreContext } from "./stores"
 
@@ -24,6 +24,7 @@ import { StoreHeader, useStoreContext } from "./stores"
  */
 
 export interface WhatsAppStatus {
+  revoked?: boolean
   pilotAvailable?: boolean
   pilot?: "pending" | "verified" | null
   available: boolean
@@ -196,7 +197,7 @@ export function WhatsAppPage() {
             connected ? (
               <Badge variant="success">Conectado</Badge>
             ) : (
-              <Badge variant="outline">Sin conectar</Badge>
+              <Badge variant="outline">{data.revoked ? "Se cayó" : "Sin conectar"}</Badge>
             )
           ) : null}
         </div>

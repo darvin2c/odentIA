@@ -329,7 +329,7 @@ export async function sendSocial(db: Db, deps: WhatsAppDeps) {
     .orderBy(asc(conversationMessage.seq))
     .limit(50)
   for (const m of pending) {
-    await withDeliveryLock(db, m.chatId, async () => {
+    await withDeliveryLock(deps.chatLocks ?? db, m.chatId, async () => {
       const channel = socialChannel.parse(m.line.channel)
       const [claim] = await db
         .insert(whatsappSend)

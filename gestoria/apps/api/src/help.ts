@@ -416,6 +416,16 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
     title: "Bandeja",
     faqs: [
       {
+        id: "customer-history",
+        q: "¿Cómo reconoce Sofi a la clienta si escribe por otro canal?",
+        a: [
+          "Abre «Clienta y pedido». Si ya comprobaste quién te escribe, usa «Vincular con su ficha». Los chats de esa ficha quedan juntos y puedes elegir por qué canal responder. Sofi consulta fragmentos del historial cuando los necesita.",
+          "Al conectar un canal, los mensajes escritos antes de la conexión quedan en el historial. Para un aviso nuevo se revisan la cuenta, el permiso que corresponda y la ventana del canal al enviarlo.",
+        ],
+        needs: "sales.handle",
+        screen: "inbox",
+      },
+      {
         id: "attend-chat",
         q: "¿Cómo atiendo un chat sin que Sofi responda a la vez?",
         a: [
@@ -1188,7 +1198,7 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
         q: "¿Cómo conecto el WhatsApp de mi tienda?",
         a: [
           "En Configuración, en Integraciones, abre WhatsApp y toca «Conectar mi WhatsApp». Copias tres datos de «WhatsApp › Configuración de la API» en la aplicación gestorIA de Meta: el identificador del número, el de la cuenta de WhatsApp Business y la clave de acceso. gestorIA los revisa con Meta antes de guardarlos y la clave no se vuelve a mostrar. La clave de prueba de Meta vence en un día: después, «Cambiar los datos» y pegas otra.",
-          "Conectado, lo que te escriben llega a gestorIA y, si Sofi está encendida, ella responde desde tu número; si está apagada, la conversación espera a una persona. Las fotos que mandan se guardan con su mensaje. Sofi solo puede escribir dentro de las 24 horas del último mensaje de la clienta: después WhatsApp pide una plantilla aprobada, que gestorIA todavía no envía, y en Integraciones ves cuántos mensajes no salieron por eso.",
+          "Conectado, lo que te escriben llega a gestorIA y, si Sofi está encendida, ella responde desde tu número; si está apagada, la conversación espera a una persona. Las fotos que mandan se guardan con su mensaje. Sofi solo puede escribir dentro de las 24 horas del último mensaje de la clienta: después WhatsApp pide una plantilla aprobada, que puedes elegir en la Bandeja. Ahí ves si el mensaje salió, quedó en duda o espera una plantilla.",
           "«Desconectar» deja de recibir y de responder por WhatsApp; las conversaciones que ya llegaron se quedan y tu número no cambia en Meta.",
         ],
         needs: "settings",

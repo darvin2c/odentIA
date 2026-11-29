@@ -14,6 +14,7 @@ import { CustomerPhoto } from "./storefront/chat"
 import { StoreHeader, useStoreContext } from "./stores"
 
 type Chat = {
+  explicitlyLinked: boolean
   customerId: string | null
   canReply: boolean
   id: string
@@ -100,6 +101,16 @@ function Inbox() {
     chat && thread.data ? (
       <>
         <h3 className="font-semibold">{chat.name ?? "Clienta"}</h3>
+        {chat.explicitlyLinked && (
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={action.isPending}
+            onClick={() => action.mutate({ chatId: chat.id, action: "unlink_customer" })}
+          >
+            Quitar vínculo manual
+          </Button>
+        )}
         {chat.customerId ? (
           <a className="text-sm underline" href={`/s/${store.id}/customers/${chat.customerId}`}>
             Ver ficha de la clienta
@@ -129,7 +140,7 @@ function Inbox() {
       <StoreHeader title="Bandeja" />
       <div className="grid overflow-hidden rounded-xl border bg-card lg:grid-cols-[17rem_minmax(0,1fr)_18rem]">
         <aside className={`min-w-0 lg:block lg:border-r ${chat ? "hidden" : ""}`}>
-          <div role="group" className="flex flex-wrap gap-1 p-3" aria-label="Filtrar chats">
+          <fieldset className="flex flex-wrap gap-1 p-3" aria-label="Filtrar chats">
             {groups.map((g) => (
               <Button
                 key={g}
@@ -141,7 +152,7 @@ function Inbox() {
                 {g}
               </Button>
             ))}
-          </div>
+          </fieldset>
           {intro && (
             <section className="m-3 rounded-lg bg-muted p-3 text-sm">
               <h2 className="font-semibold">Te presentamos a Sofi</h2>
@@ -272,10 +283,9 @@ function Inbox() {
                 Clienta y pedido
               </Button>
             </header>
-            <div
+            <section
               className="flex h-[48dvh] flex-col gap-3 overflow-y-auto bg-muted/40 p-4"
               aria-label="Mensajes"
-              role="region"
             >
               {thread.isPending ? (
                 <LoadingState message="Cargando conversación" />
@@ -326,7 +336,7 @@ function Inbox() {
                   </article>
                 ))
               )}
-            </div>
+            </section>
             {action.error && (
               <p role="alert" className="p-3">
                 {action.error.message}

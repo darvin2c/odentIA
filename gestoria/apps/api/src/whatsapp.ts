@@ -59,6 +59,7 @@ import { inStore, StoreError } from "./stores.js"
 
 /** La aplicación de gestorIA en Meta y lo que hace falta para hablar con ella. */
 export interface WhatsAppDeps {
+  chatLocks?: Db
   storeId?: string
   graphVersion?: string
   /** Su id, su clave secreta (firma los avisos) y la versión del Graph (`v25.0`). Null: apagado. */
@@ -299,7 +300,7 @@ export async function whatsappStatus(
     const of = (...states: string[]) =>
       sends.filter((s) => states.includes(s.state)).reduce((sum, s) => sum + s.n, 0)
     return {
-      available: available(deps),
+      available: true,
       connected: {
         displayNumber: row.displayNumber,
         verifiedName: row.verifiedName,
@@ -855,7 +856,7 @@ export async function sendWhatsApp(
   if (!deps.secretsKey) return run
   const mediaKey = deps.secretsKey
   for (const message of await unsentIn(ownerDb, only)) {
-    await withDeliveryLock(ownerDb, message.chatId, async () => {
+    await withDeliveryLock(deps.chatLocks ?? ownerDb, message.chatId, async () => {
       const [claimed] = await ownerDb
         .insert(whatsappSend)
         .values({ messageId: message.id, storeId: message.storeId, state: "sending" })

@@ -6,7 +6,7 @@ import {
   customer,
   type Db,
   saleOrder,
-  storeWhatsapp,
+  storeEvent,
 } from "@gestoria/db"
 import { and, desc, eq, inArray, isNull, ne, sql } from "drizzle-orm"
 import { z } from "zod"
@@ -20,6 +20,9 @@ export async function inbox(db: Db, person: Person, storeId: string) {
     const links = tx
       .select({
         chatId: saleOrder.conversationId,
+        roots: sql<number>`count(distinct coalesce(${customer.mergedInto},${customer.id}))`.as(
+          "root_count",
+        ),
         customerId: sql<string>`min(coalesce(${customer.mergedInto},${customer.id})::text)`.as(
           "root_id",
         ),
@@ -28,14 +31,14 @@ export async function inbox(db: Db, person: Person, storeId: string) {
       .innerJoin(customer, eq(customer.id, saleOrder.customerId))
       .where(and(eq(saleOrder.storeId, storeId), eq(saleOrder.test, false)))
       .groupBy(saleOrder.conversationId)
-      .having(sql`count(distinct coalesce(${customer.mergedInto},${customer.id}))=1`)
       .as("linked_customer")
     const chats = await tx
       .select({
         id: conversation.id,
         customerId: sql<
           string | null
-        >`coalesce(${links.customerId},${conversationCustomerLink.customerId}::text)`,
+        >`case when ${links.roots}>1 then null when ${links.customerId} is not null and coalesce(${customer.mergedInto},${customer.id}) is not null and ${links.customerId}<>coalesce(${customer.mergedInto},${customer.id})::text then null else coalesce(${links.customerId},coalesce(${customer.mergedInto},${customer.id})::text) end`,
+        explicitlyLinked: sql<boolean>`${conversationCustomerLink.conversationId} is not null`,
         channel: conversation.channel,
         canReply: sql<boolean>`${conversation.channelAccountId} is not null`,
         name: conversation.customerName,
@@ -52,18 +55,19 @@ export async function inbox(db: Db, person: Person, storeId: string) {
         eq(conversationCustomerLink.conversationId, conversation.id),
       )
       .leftJoin(accountCopy, eq(accountCopy.userId, conversation.assignedUserId))
+      .leftJoin(customer, eq(customer.id, conversationCustomerLink.customerId))
       .where(and(eq(conversation.storeId, storeId), ne(conversation.channel, "test")))
       .orderBy(desc(conversation.updatedAt), desc(conversation.id))
-    const [line] = await tx
-      .select({ id: storeWhatsapp.storeId })
-      .from(storeWhatsapp)
-      .where(eq(storeWhatsapp.storeId, storeId))
-    return { chats, connected: Boolean(line) }
+    const [status] = await tx.execute<{ connected: boolean }>(
+      sql`select public.inbox_has_connection() as connected`,
+    )
+    return { chats, connected: status?.connected === true }
   })
 }
 
 export const inboxAction = z.discriminatedUnion("action", [
   z.object({ action: z.literal("link_customer"), customerId: z.uuid() }),
+  z.object({ action: z.literal("unlink_customer") }),
   z.object({ action: z.literal("take") }),
   z.object({ action: z.literal("close") }),
   z.object({ action: z.literal("return") }),
@@ -97,6 +101,36 @@ export async function attend(
       .from(conversation)
       .where(where)
     if (!found) throw new StoreError(404, "NOT_FOUND", "Ese chat ya no está")
+    if (action.action === "unlink_customer") {
+      const linked = await linkedChatsIn(tx, storeId, chatId)
+      for (const id of linked)
+        await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`sofi:${id}`}))`)
+      const [removed] = await tx
+        .delete(conversationCustomerLink)
+        .where(
+          and(
+            eq(conversationCustomerLink.storeId, storeId),
+            eq(conversationCustomerLink.conversationId, chatId),
+          ),
+        )
+        .returning()
+      if (removed) {
+        await tx
+          .update(conversation)
+          .set({ humanTookOverAt: new Date() })
+          .where(and(eq(conversation.storeId, storeId), inArray(conversation.id, linked)))
+        await tx
+          .insert(storeEvent)
+          .values({
+            storeId,
+            actorUserId: person.userId,
+            action: "conversation.customer_unlinked",
+            subject: chatId,
+            detail: { customerId: removed.customerId },
+          })
+      }
+      return { ok: true }
+    }
     if (action.action === "link_customer") {
       await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${"sofi:" + chatId}))`)
       const [known] = await tx
@@ -111,7 +145,7 @@ export async function attend(
           "IDENTITY_CONFLICT",
           "Este chat tiene pedidos o una identificación de otra persona",
         )
-      await tx
+      const [created] = await tx
         .insert(conversationCustomerLink)
         .values({
           storeId,
@@ -120,6 +154,17 @@ export async function attend(
           verifiedBy: person.userId,
         })
         .onConflictDoNothing()
+        .returning({ id: conversationCustomerLink.customerId })
+      if (created)
+        await tx
+          .insert(storeEvent)
+          .values({
+            storeId,
+            actorUserId: person.userId,
+            action: "conversation.customer_linked",
+            subject: chatId,
+            detail: { customerId: created.id },
+          })
       return { ok: true }
     }
     if (action.action === "reply" && !found.accountId)

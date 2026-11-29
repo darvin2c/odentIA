@@ -530,6 +530,7 @@ export function createApp(deps: AppDeps) {
   const sofi = {
     appDb: deps.appDb,
     lockDb: deps.ownerDb,
+    chatLocks: whatsapp.chatLocks,
     model,
     link,
     storage: deps.storage ?? null,

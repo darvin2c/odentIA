@@ -38,16 +38,26 @@ export function IntegrationsPage() {
           ) : (
             <IntegrationRow
               name="WhatsApp"
-              state={whatsapp.data.connected ? "Conectado" : "Sin conectar"}
+              state={
+                whatsapp.data.connected
+                  ? "Conectado"
+                  : whatsapp.data.revoked
+                    ? "Se cayó"
+                    : "Sin conectar"
+              }
               detail={
                 whatsapp.data.connected?.displayNumber ??
-                (whatsapp.data.available
-                  ? "Recibe mensajes y responde desde tu número."
-                  : "La conexión todavía no está disponible.")
+                (whatsapp.data.pilotAvailable && !whatsapp.data.available
+                  ? "Puedes usar la aplicación de Meta de tu tienda."
+                  : whatsapp.data.available
+                    ? "Recibe mensajes y responde desde tu número."
+                    : "La conexión todavía no está disponible.")
               }
               path="/s/$storeId/settings/integrations/whatsapp"
               storeId={store.id}
-              available={whatsapp.data.available || Boolean(whatsapp.data.connected)}
+              available={Boolean(
+                whatsapp.data.available || whatsapp.data.pilotAvailable || whatsapp.data.connected,
+              )}
             />
           )}
         </li>

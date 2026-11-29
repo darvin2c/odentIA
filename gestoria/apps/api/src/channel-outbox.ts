@@ -14,7 +14,7 @@ export async function queueOrderNotices(db: Db) {
   await db.execute(sql`
     insert into conversation_message (id, store_id, conversation_id, author, text, delivery, actor_user_id, detail, created_at)
     select e.id,e.store_id,c.id,'person',left(e.detail->>'texto',4000),'unsent','system:orders',
-      jsonb_build_object('orderNotice',e.detail->>'tipo','orderId',o.id),e.created_at
+      jsonb_build_object('orderNotice',case e.detail->>'tipo' when 'resumen' then 'summary' when 'cambio' then 'exchange' when 'cambiado' then 'changed' else e.detail->>'tipo' end,'orderId',o.id),e.created_at
     from order_event e join sale_order o on o.id=e.order_id and o.store_id=e.store_id
       join conversation c on c.id=o.conversation_id and c.store_id=o.store_id
       left join store_whatsapp w on c.channel='whatsapp' and w.store_id=c.store_id and w.phone_number_id=c.channel_account_id
