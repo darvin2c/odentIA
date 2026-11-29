@@ -22,6 +22,7 @@ import {
   updateRecurringExpense,
 } from "./expense-recurring.js"
 import { getMonthlyCommissions, voidExpense } from "./finance.js"
+import { currentMonthIn } from "./report-periods.js"
 import { ownerDb, setupTestDb } from "./test-setup.js"
 
 setupTestDb()
@@ -291,9 +292,8 @@ it("un gasto pagado es el pago de su mes o del anterior, no de uno posterior a s
 it("dejar de repetir no borra lo vencido sin pagar, y lo recién anotado sin pagar se va entero (G3)", async () => {
   const f = await clinicalFixture()
   const branchId = await seedBranch()
-  const now = new Date()
-  const before = lastMonthOf(now)
-  const current = { year: now.getUTCFullYear(), month: now.getUTCMonth() + 1 }
+  const current = currentMonthIn("America/Lima")
+  const before = lastMonthOf(new Date(Date.UTC(current.year, current.month - 1, 1)))
   const currentKey = `${current.year}-${String(current.month).padStart(2, "0")}`
   // El alquiler del mes pasado se pagó; el de este mes, no.
   const rent = await f.run((tx) =>
@@ -325,7 +325,8 @@ it("dejar de repetir no borra lo vencido sin pagar, y lo recién anotado sin pag
       amountCents: 9000,
       currency: "PEN",
       fromCash: false,
-      repeat: { everyMonths: 1, day: 28, month: currentKey, paid: false },
+      // El 31 se ajusta al último día del mes y todavía no venció al anotar el gasto.
+      repeat: { everyMonths: 1, day: 31, month: currentKey, paid: false },
     }),
   )
   const gone = await f.run((tx) => endRecurringExpense(tx, "org_a", f.actor, noted.recurring.id))

@@ -312,13 +312,7 @@ import type { ChatModel } from "./sofi/model.js"
 import { reportPeriod, storeReport } from "./sofi/reports.js"
 import { exampleSheet, MAX_SHEET_BYTES, uploadSheet } from "./spreadsheet.js"
 import { addMovement, kardex, movementInput } from "./stock.js"
-import {
-  lookupTaxId,
-  setStoreData,
-  storeDataInput,
-  storeProfile,
-  taxLookupLimit,
-} from "./store-details.js"
+import { setStoreData, storeDataInput, storeProfile } from "./store-details.js"
 import { previewShowcase, publicShowcase } from "./storefront.js"
 import {
   acceptInvitation,
@@ -343,7 +337,6 @@ import {
   storeSummary,
   storeTeam,
 } from "./stores.js"
-import type { TaxRegistry } from "./tax-registry.js"
 import {
   addCourier,
   courierAddInput,
@@ -405,8 +398,6 @@ export interface AppDeps {
   photosCapPerDay?: number
   /** Los topes de la vitrina pública por minuto (por IP y por tienda); las pruebas los bajan. */
   showcaseLimits?: { perIp: number; perStore: number }
-  /** El padrón del RUC (Datos de la tienda); sin él, la razón social se escribe a mano. */
-  taxRegistry?: TaxRegistry | null
 }
 
 type Env = { Variables: { person: Person } }
@@ -890,24 +881,7 @@ export function createApp(deps: AppDeps) {
     })
   })
   app.get("/api/stores/:id/details", async (c) =>
-    c.json({
-      details: await storeProfile(deps.appDb, c.get("person"), c.req.param("id"), {
-        taxRegistry: Boolean(deps.taxRegistry),
-      }),
-    }),
-  )
-  const taxLookups = taxLookupLimit()
-  app.get("/api/stores/:id/tax-lookup", async (c) =>
-    c.json({
-      record: await lookupTaxId(
-        deps.appDb,
-        deps.taxRegistry ?? null,
-        taxLookups,
-        c.get("person"),
-        c.req.param("id"),
-        (c.req.query("taxId") ?? "").slice(0, 20),
-      ),
-    }),
+    c.json({ details: await storeProfile(deps.appDb, c.get("person"), c.req.param("id")) }),
   )
 
   // Tu marca (lienzo «gestorIA como odentIA», tablero 10).

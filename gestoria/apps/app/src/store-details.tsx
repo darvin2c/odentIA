@@ -15,8 +15,8 @@ import {
 import { useStore } from "@tanstack/react-form"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { Link } from "@tanstack/react-router"
-import { Check, CircleAlert, Info, LoaderCircle, Lock, Sparkles } from "lucide-react"
-import { type ReactNode, type RefObject, useEffect, useId, useRef, useState } from "react"
+import { CircleAlert, Info, Lock, Sparkles } from "lucide-react"
+import { type ReactNode, type RefObject, useId, useRef, useState } from "react"
 import {
   cleanRuc,
   IGV_PERCENT,
@@ -41,7 +41,6 @@ import {
   problemsOf,
   SERVER_FIELDS,
   type StoreProfile,
-  type TaxRecordView,
   valuesOf,
 } from "./lib/store-details"
 import { FormSection, UnsavedBar } from "./parts"
@@ -385,41 +384,30 @@ function DataForm({
                   </form.AppField>
                   {validRuc(values.taxId) ? (
                     <>
-                      <TaxRecordFields
-                        key={cleanRuc(values.taxId)}
-                        store={store}
-                        ruc={cleanRuc(values.taxId)}
-                        lookup={profile.taxLookup && cleanRuc(values.taxId) !== saved.taxId}
-                        legalName={values.legalName}
-                        address={values.fiscalAddress}
-                        onFound={(legalName, address) => {
-                          form.setFieldValue("legalName", legalName)
-                          if (address !== null) form.setFieldValue("fiscalAddress", address)
-                        }}
-                        fields={
-                          <>
-                            <form.AppField name="legalName">
-                              {(field) => (
-                                <field.TextField
-                                  label="Razón social (opcional)"
-                                  id={`${id}-legal-name`}
-                                  maxLength={160}
-                                />
-                              )}
-                            </form.AppField>
-                            <form.AppField name="fiscalAddress">
-                              {(field) => (
-                                <field.TextField
-                                  label="Dirección fiscal (opcional)"
-                                  id={`${id}-fiscal-address`}
-                                  maxLength={250}
-                                  description="No sale en tu tienda ni se la mostramos a tus clientas. La ven quienes configuran la tienda y soporte, si lo dejas entrar."
-                                />
-                              )}
-                            </form.AppField>
-                          </>
-                        }
-                      />
+                      <Badge variant="soft" className="-mt-2 w-fit">
+                        {rucKind(values.taxId) === "person"
+                          ? "Persona natural (RUC 10)"
+                          : "Empresa (RUC 20)"}
+                      </Badge>
+                      <form.AppField name="legalName">
+                        {(field) => (
+                          <field.TextField
+                            label="Razón social (opcional)"
+                            id={`${id}-legal-name`}
+                            maxLength={160}
+                          />
+                        )}
+                      </form.AppField>
+                      <form.AppField name="fiscalAddress">
+                        {(field) => (
+                          <field.TextField
+                            label="Dirección fiscal (opcional)"
+                            id={`${id}-fiscal-address`}
+                            maxLength={250}
+                            description="No sale en tu tienda ni se la mostramos a tus clientas. La ven quienes configuran la tienda y soporte, si lo dejas entrar."
+                          />
+                        )}
+                      </form.AppField>
                       <form.AppField name="regime" validators={check("regime")}>
                         {(field) => (
                           <div className="flex flex-col gap-2">
@@ -736,98 +724,6 @@ function DataForm({
         onClose={() => asking?.answer(false)}
         onConfirm={() => asking?.answer(true)}
       />
-    </>
-  )
-}
-
-/**
- * La razón social y la dirección de un RUC bien escrito. Con la consulta a SUNAT, se proponen: la
- * razón social se llena y la dirección también si es empresa; la de una persona natural (RUC 10)
- * solo se usa si la dueña la confirma. Sin la consulta, o si no está, se escriben a mano.
- */
-function TaxRecordFields({
-  store,
-  ruc,
-  lookup,
-  legalName,
-  address,
-  onFound,
-  fields,
-}: {
-  store: MyStore
-  ruc: string
-  lookup: boolean
-  legalName: string
-  address: string
-  onFound: (legalName: string, address: string | null) => void
-  fields: ReactNode
-}) {
-  const record = useQuery({
-    queryKey: ["ruc", store.id, ruc],
-    queryFn: () =>
-      api<{ record: TaxRecordView }>(
-        `/api/stores/${store.id}/tax-lookup?taxId=${encodeURIComponent(ruc)}`,
-      ).then((r) => r.record),
-    enabled: lookup,
-    staleTime: Number.POSITIVE_INFINITY,
-    retry: false,
-  })
-  const kind = rucKind(ruc)
-  const found = lookup && record.data?.found ? record.data : null
-  // Se propone una sola vez, y nunca sobre lo que ya está escrito.
-  const proposed = useRef(false)
-  useEffect(() => {
-    if (!found || proposed.current) return
-    proposed.current = true
-    if (!legalName) onFound(found.legalName, kind === "business" && !address ? found.address : null)
-  }, [found, kind, legalName, address, onFound])
-  return (
-    <>
-      <div aria-live="polite" className="-mt-2 flex flex-wrap items-center gap-2 text-sm">
-        <Badge variant="soft">
-          {kind === "person" ? "Persona natural (RUC 10)" : "Empresa (RUC 20)"}
-        </Badge>
-        {lookup && record.isFetching ? (
-          <span className="flex items-center gap-2 text-muted-foreground">
-            <LoaderCircle aria-hidden className="size-4 animate-spin" />
-            Buscando en SUNAT…
-          </span>
-        ) : null}
-        {found ? (
-          <Badge variant="success">
-            <Check aria-hidden /> Encontrado en SUNAT
-          </Badge>
-        ) : null}
-        {lookup && record.data && !record.data.found ? (
-          <span className="text-muted-foreground">
-            No lo encontré en SUNAT. Escribe tu razón social y tu dirección fiscal.
-          </span>
-        ) : null}
-        {lookup && record.isError ? (
-          <span className="text-muted-foreground">{record.error.message}</span>
-        ) : null}
-      </div>
-      {lookup && record.isFetching ? null : (
-        <>
-          {fields}
-          {found?.address && address !== found.address ? (
-            <div className="-mt-3 flex flex-col items-start gap-2 rounded-lg bg-muted/60 p-3 text-sm">
-              <span>
-                En SUNAT figura: <b>{found.address}</b>.
-                {kind === "person" ? " Úsala solo si es tu dirección fiscal." : ""}
-              </span>
-              <Button
-                type="button"
-                variant="outline"
-                className="min-h-11"
-                onClick={() => onFound(legalName || found.legalName, found.address)}
-              >
-                Usar esta dirección
-              </Button>
-            </div>
-          ) : null}
-        </>
-      )}
     </>
   )
 }

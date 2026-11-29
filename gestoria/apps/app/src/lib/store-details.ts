@@ -52,13 +52,7 @@ export interface StoreProfile {
   pickups: { name: string; details: string; openingHours: unknown[] }[]
   /** El horario del equipo en palabras; null si no lo puso. */
   hours: string | null
-  taxLookup: boolean
 }
-
-/** Lo que propone la consulta del RUC. */
-export type TaxRecordView =
-  | { found: true; taxId: string; legalName: string; address: string | null }
-  | { found: false; taxId: string }
 
 export interface DataValues {
   name: string
