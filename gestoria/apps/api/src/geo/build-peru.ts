@@ -430,7 +430,7 @@ function main() {
   for (const file of readdirSync(osmDir)
     .filter((f) => /^background-\d{4}\.json$/.test(f))
     .sort()) {
-    const code = file.slice(6, 10)
+    const code = file.match(/\d{4}/)![0]
     const { elements } = JSON.parse(readFileSync(join(osmDir, file), "utf8")) as {
       elements: Element[]
     }
@@ -449,18 +449,18 @@ function main() {
         if (e.type !== "way" || !e.geometry) continue
         const pts: Pt[] = e.geometry.map((g) => [g.lon, g.lat])
         if (!pts.some(inBox)) continue
-        const kind = e.tags?.natural === "coastline" ? "costa" : e.tags?.waterway ? "rio" : "via"
+        const kind = e.tags?.natural === "coastline" ? "coast" : e.tags?.waterway ? "river" : "road"
         const length = pts.reduce(
           (sum, p, i) => (i ? sum + Math.hypot(p[0] - pts[i - 1]![0], p[1] - pts[i - 1]![1]) : 0),
           0,
         )
-        if (kind === "via" && (e.tags?.highway === "primary" ? length < 0.012 : length < 0.004))
+        if (kind === "road" && (e.tags?.highway === "primary" ? length < 0.012 : length < 0.004))
           continue
-        const simple = simplify(pts, kind === "via" ? 0.0009 : 0.0004)
+        const simple = simplify(pts, kind === "road" ? 0.0009 : 0.0004)
         if (simple.length >= 2)
           lines.push({
             type: "Feature",
-            properties: { k: kind, h: kind === "via" ? (e.tags?.highway ?? null) : null },
+            properties: { k: kind, h: kind === "road" ? (e.tags?.highway ?? null) : null },
             geometry: { type: "LineString", coordinates: round(simple, 4) },
           })
       }
