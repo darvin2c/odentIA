@@ -79,12 +79,29 @@ def press(node):
     adb("shell", "input", "tap", str((x + right) // 2), str((y + bottom) // 2))
 
 
-def type_into(label, value):
-    press(wait(label, widget="android.widget.EditText", scroll=True))
-    adb("shell", "input", "text", value)
-    # Con teclado físico Android no abre el teclado de pantalla. Atrás cerraría el cobro.
-    if "mInputShown=true" in adb("shell", "dumpsys", "input_method"):
-        adb("shell", "input", "keyevent", "KEYCODE_BACK")
+def type_into(label, value, *, scroll_first=False):
+    # Un campo recién dibujado puede asomar por el borde encima del pie fijo del cobro.
+    if scroll_first:
+        adb("shell", "input", "swipe", "480", "1350", "480", "420", "420")
+    for _ in range(4):
+        field = wait(label, widget="android.widget.EditText", scroll=True)
+        press(field)
+        time.sleep(.4)
+        focused = next((n for n in screen() if n.get("class") == "android.widget.EditText"
+                        and re.fullmatch(label, n.get("content-desc", ""), re.IGNORECASE)
+                        and n.get("focused") == "true"), None)
+        if focused is None:
+            adb("shell", "input", "swipe", "480", "1350", "480", "420", "350")
+            continue
+        adb("shell", "input", "text", value)
+        if focused.get("password") != "true":
+            entered = wait(label, widget="android.widget.EditText")
+            if entered.get("text") != value:
+                raise AssertionError(f"El campo {label} no recibió el texto de ensayo")
+        if "mInputShown=true" in adb("shell", "dumpsys", "input_method"):
+            adb("shell", "input", "keyevent", "KEYCODE_BACK")
+        return
+    raise AssertionError(f"Android no enfocó el campo {label}")
 
 
 def seed_order(token, courier):
@@ -183,7 +200,7 @@ def complete_order(owner):
         raise AssertionError("La tienda no recibió la ubicación de ensayo de Android")
     tap(r"Cobrar y entregar(?: .*)?", scroll=True)
     tap(r"(?:[○●] )?Efectivo(?: .*)?", scroll=True)
-    type_into(r"¿Cuánto te dio\? .*", "150")
+    type_into(r"¿Cuánto te dio\? .*", "150", scroll_first=True)
     wait(r"Dale de vuelto .*21(?:[,.]00)?", scroll=True)
     tap(r"Recibí .*Entregado", button=True)
     wait(r"Listo: entregaste el pedido de .*", scroll=True)
