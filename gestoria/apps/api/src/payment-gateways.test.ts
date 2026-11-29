@@ -1,0 +1,324 @@
+/**
+ * Las pasarelas de la tienda en Integraciones (lienzo de pasarelas, tableros 03, 05, 07 y 09), con
+ * una base real y Culqi y Mercado Pago controlados: conectar Culqi con sus dos llaves (revisadas al
+ * guardar), el pago de prueba cobrado con la llave secreta, «Usar esta», desconectar y «Se cayó»
+ * (cobra la otra), los permisos y el aislamiento entre tiendas. No prueba que Culqi responda así:
+ * no hay cuenta de prueba de Culqi; lo que falta probar lo dice el PR.
+ */
+import { randomBytes, randomUUID } from "node:crypto"
+import { store, storeMember, storePaymentLink } from "@gestoria/db"
+import { startTestDb, type TestDb } from "@gestoria/db/testing"
+import { eq } from "drizzle-orm"
+import { createLocalJWKSet, exportJWK, generateKeyPair, type JWK, SignJWT } from "jose"
+import { afterAll, beforeAll, describe, expect, it } from "vitest"
+import { createApp } from "./app.js"
+import { memoryBuckets } from "./files.js"
+import type { LinkDeps } from "./orders.js"
+import type { CulqiAdapter, CulqiChargeInput } from "./payment-culqi.js"
+import { checkKeyLinks } from "./payment-gateway.js"
+import { mercadoPago } from "./payment-link.js"
+import { openSecret } from "./secrets.js"
+
+const ACCOUNT = "https://api.gestoria.test"
+const WEB = "https://app.gestoria.test"
+const SERVER = "https://servidor.gestoria.test"
+const KEY = randomBytes(32)
+const PK_TEST = "pk_test_91e6abcd1234"
+const SK_TEST = "sk_test_77aa99bb5678"
+const PK_LIVE = "pk_live_5511ccdd9988"
+const SK_LIVE = "sk_live_3344eeff0011"
+const MP_KEYS = "APP_USR-6666666666-445566-clavedeproduccion-0077"
+
+/** Culqi de mentira: las llaves secretas que reconoce y los cargos que se le pidieron. */
+const culqi = {
+  known: new Set([SK_TEST, SK_LIVE]),
+  charges: [] as { secretKey: string; input: CulqiChargeInput }[],
+  answer: "paid" as "paid" | "declined" | "in_doubt",
+}
+const fakeCulqi: CulqiAdapter = {
+  async check(secretKey) {
+    return culqi.known.has(secretKey) ? "ok" : "sin_permiso"
+  },
+  async charge(secretKey, input) {
+    culqi.charges.push({ secretKey, input })
+    if (culqi.answer === "declined") return { kind: "declined", message: "Tarjeta rechazada." }
+    if (culqi.answer === "in_doubt") return { kind: "in_doubt", message: "No respondió." }
+    return {
+      kind: "paid",
+      ref: `chr_test_${culqi.charges.length}`,
+      amountCents: input.amountCents,
+      currency: input.currency,
+    }
+  },
+}
+/** Mercado Pago de mentira: solo reconoce el token de producción de la tienda. */
+const fakeMercadoPago: typeof fetch = async (input, init) => {
+  const url = new URL(String(input))
+  const auth = new Headers(init?.headers).get("authorization")
+  if (url.pathname === "/users/me" && auth === `Bearer ${MP_KEYS}`)
+    return Response.json({ id: 4242, email: "rosa.quispe@gmail.com" })
+  return new Response("{}", { status: 401 })
+}
+
+let db: TestDb
+let privateKey: Awaited<ReturnType<typeof generateKeyPair>>["privateKey"]
+let app: ReturnType<typeof createApp>
+let linkDeps: LinkDeps
+
+const people = {
+  rosa: { id: "u-rosa", email: "rosa@calzados.test", name: "Rosa Quispe" },
+  lucia: { id: "u-lucia", email: "lucia@calzados.test", name: "Lucía Torres" },
+  ajena: { id: "u-ajena", email: "ajena@otra.test", name: "Ajena" },
+}
+type Who = keyof typeof people
+const storeId = randomUUID()
+const otherStore = randomUUID()
+const base = `/api/stores/${storeId}`
+
+async function tokenFor(who: Who) {
+  const p = people[who]
+  const iat = Math.floor(Date.now() / 1000)
+  return new SignJWT({ email: p.email, emailVerified: true, name: p.name, image: null })
+    .setProtectedHeader({ alg: "EdDSA", kid: "k1" })
+    .setSubject(p.id)
+    .setIssuer(ACCOUNT)
+    .setAudience("gestoria")
+    .setIssuedAt(iat)
+    .setExpirationTime(iat + 900)
+    .sign(privateKey)
+}
+
+// biome-ignore lint/suspicious/noExplicitAny: las pruebas leen respuestas JSON de forma libre
+type Json = Record<string, any>
+
+async function call(who: Who, method: string, path: string, body?: unknown) {
+  const response = await app.request(`${SERVER}${path}`, {
+    method,
+    headers: {
+      origin: WEB,
+      authorization: `Bearer ${await tokenFor(who)}`,
+      ...(body === undefined ? {} : { "content-type": "application/json" }),
+    },
+    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+  })
+  const text = await response.text()
+  const json = (response.headers.get("content-type") ?? "").includes("json") && text
+  return { status: response.status, json: (json ? JSON.parse(text) : {}) as Json }
+}
+
+const culqiKeys = (who: Who, mode: "test" | "live", publicKey: string, secretKey: string) =>
+  call(who, "POST", `${base}/payment-gateways/culqi/keys`, { mode, publicKey, secretKey })
+const gateways = async () => (await call("rosa", "GET", `${base}/payment-gateways`)).json
+
+beforeAll(async () => {
+  db = await startTestDb()
+  linkDeps = {
+    adapters: { mercadopago: mercadoPago(fakeMercadoPago), culqi: fakeCulqi },
+    secretsKey: KEY,
+    apiURL: SERVER,
+    app: null,
+  }
+  const pair = await generateKeyPair("EdDSA", { crv: "Ed25519" })
+  privateKey = pair.privateKey
+  const jwk: JWK = { ...(await exportJWK(pair.publicKey)), alg: "EdDSA", kid: "k1" }
+  app = createApp({
+    appDb: db.appDb,
+    ownerDb: db.ownerDb,
+    account: { url: ACCOUNT, eventsSecret: "", keys: createLocalJWKSet({ keys: [jwk] }) },
+    webURL: WEB,
+    link: linkDeps,
+    attachments: memoryBuckets().attachments,
+  })
+  for (const who of Object.keys(people) as Who[]) await call(who, "GET", "/api/me")
+  await db.ownerDb.insert(store).values([
+    { id: storeId, name: "Calzados Rosa", currency: "PEN", createdBy: "u-rosa" },
+    { id: otherStore, name: "Otra tienda", currency: "PEN", createdBy: "u-ajena" },
+  ])
+  await db.ownerDb.insert(storeMember).values([
+    { storeId, userId: "u-rosa", role: "owner" },
+    { storeId, userId: "u-lucia", role: "sales", addedBy: "u-rosa" },
+    { storeId: otherStore, userId: "u-ajena", role: "owner" },
+  ])
+}, 120_000)
+
+afterAll(async () => {
+  await db?.stop()
+})
+
+describe("conectar Culqi con sus dos llaves", () => {
+  it("solo quien configura; Ventas lo ve pero no lo conecta", async () => {
+    expect((await culqiKeys("lucia", "test", PK_TEST, SK_TEST)).status).toBe(403)
+    expect((await call("lucia", "GET", `${base}/payment-gateways/culqi`)).status).toBe(200)
+  })
+
+  it("otra tienda no ve ni conecta la de esta (ni sabe que existe)", async () => {
+    expect((await call("ajena", "GET", `${base}/payment-gateways/culqi`)).status).toBe(404)
+    expect((await culqiKeys("ajena", "test", PK_TEST, SK_TEST)).status).toBe(404)
+  })
+
+  it("la pública pegada dos veces se corrige en su campo, sin preguntar a Culqi", async () => {
+    const wrong = await culqiKeys("rosa", "test", PK_TEST, PK_TEST)
+    expect(wrong.status).toBe(400)
+    expect(wrong.json.error.fields.secretKey).toMatch(/otra vez la pública/)
+  })
+
+  it("una llave secreta que Culqi no reconoce no se guarda", async () => {
+    const unknown = await culqiKeys("rosa", "test", PK_TEST, "sk_test_noexiste1234")
+    expect(unknown.status).toBe(400)
+    expect(unknown.json.error.fields.secretKey).toMatch(/no reconoce/)
+    expect((await gateways()).gateways).toHaveLength(0)
+  })
+
+  it("con las llaves de prueba queda en modo prueba, cifrada, y se usa sola", async () => {
+    const saved = await culqiKeys("rosa", "test", PK_TEST, SK_TEST)
+    expect(saved.status).toBe(200)
+    const list = await gateways()
+    expect(list.inUse).toBe("culqi")
+    expect(list.gateways[0]).toMatchObject({
+      provider: "culqi",
+      mode: "test",
+      hint: "5678",
+      inUse: true,
+      trialPaid: false,
+    })
+    // Nunca vuelven las llaves: ni en la lista ni en su estado.
+    const status = await call("rosa", "GET", `${base}/payment-gateways/culqi`)
+    expect(JSON.stringify(status.json)).not.toContain(SK_TEST)
+    expect(JSON.stringify(list)).not.toContain(PK_TEST)
+    const [row] = await db.ownerDb
+      .select()
+      .from(storePaymentLink)
+      .where(eq(storePaymentLink.storeId, storeId))
+    expect(row!.accessTokenEnc).not.toContain(SK_TEST)
+    expect(openSecret(KEY, storeId, row!.accessTokenEnc)).toBe(SK_TEST)
+    expect(openSecret(KEY, storeId, row!.publicKeyEnc!)).toBe(PK_TEST)
+  })
+})
+
+describe("el pago de prueba en la ventana de Culqi", () => {
+  it("da la llave pública para abrir la ventana, por S/ 1", async () => {
+    const started = await call("rosa", "POST", `${base}/payment-gateways/culqi/trial`)
+    expect(started.status).toBe(200)
+    expect(started.json).toMatchObject({ publicKey: PK_TEST, currency: "PEN" })
+    expect(started.json.trial.amountCents).toBe(100)
+    // Un doble toque no crea otro.
+    const again = await call("rosa", "POST", `${base}/payment-gateways/culqi/trial`)
+    expect(again.json.trial.id).toBe(started.json.trial.id)
+  })
+
+  it("rechazada no queda pagada; en duda tampoco, y no se cobra otra vez solo", async () => {
+    const { trial } = (await call("rosa", "POST", `${base}/payment-gateways/culqi/trial`)).json
+    const charge = (sourceId: string) =>
+      call("rosa", "POST", `${base}/payment-gateways/culqi/trial/${trial.id}/charge`, {
+        sourceId,
+        email: "rosa@calzados.test",
+      })
+    culqi.answer = "declined"
+    expect((await charge("tkn_test_uno")).json.kind).toBe("declined")
+    culqi.answer = "in_doubt"
+    const before = culqi.charges.length
+    expect((await charge("tkn_test_dos")).json).toMatchObject({ kind: "in_doubt" })
+    expect(culqi.charges.length).toBe(before + 1)
+    expect((await gateways()).gateways[0].trialPaid).toBe(false)
+  })
+
+  it("entró: se cobra con la llave secreta y queda pagado solo", async () => {
+    culqi.answer = "paid"
+    const { trial } = (await call("rosa", "POST", `${base}/payment-gateways/culqi/trial`)).json
+    const paid = await call(
+      "rosa",
+      "POST",
+      `${base}/payment-gateways/culqi/trial/${trial.id}/charge`,
+      { sourceId: "tkn_test_tres", email: "rosa@calzados.test" },
+    )
+    expect(paid.json.kind).toBe("paid")
+    expect(paid.json.trial.paidCents).toBe(100)
+    const last = culqi.charges.at(-1)!
+    expect(last.secretKey).toBe(SK_TEST)
+    expect(last.input).toMatchObject({ amountCents: 100, currency: "PEN" })
+    expect(last.input.metadata.gestoria_trial).toBe(trial.id)
+    expect((await gateways()).gateways[0].trialPaid).toBe(true)
+  })
+
+  it("Ventas no cobra la prueba; otra tienda tampoco", async () => {
+    expect((await call("lucia", "POST", `${base}/payment-gateways/culqi/trial`)).status).toBe(403)
+    expect((await call("ajena", "POST", `${base}/payment-gateways/culqi/trial`)).status).toBe(404)
+  })
+})
+
+describe("cobrar de verdad y elegir con cuál", () => {
+  it("en modo prueba no se elige para cobrar", async () => {
+    const used = await call("rosa", "PUT", `${base}/payment-gateways/in-use`, {
+      provider: "culqi",
+    })
+    expect(used.status).toBe(409)
+    expect(used.json.error.code).toBe("LINK_TEST_MODE")
+  })
+
+  it("con las llaves de producción cobra de verdad; las de prueba no sirven ahí", async () => {
+    expect((await culqiKeys("rosa", "live", PK_TEST, SK_TEST)).status).toBe(400)
+    expect((await culqiKeys("rosa", "live", PK_LIVE, SK_LIVE)).status).toBe(200)
+    expect((await gateways()).gateways[0]).toMatchObject({ mode: "live", inUse: true })
+    // El pago de prueba es solo con las de prueba.
+    expect((await call("rosa", "POST", `${base}/payment-gateways/culqi/trial`)).status).toBe(409)
+  })
+
+  it("con dos conectadas, «Usar esta» cambia y dice cuál era (para «Deshacer»)", async () => {
+    const mp = await call("rosa", "POST", `${base}/payment-link/keys`, {
+      mode: "live",
+      accessToken: MP_KEYS,
+    })
+    expect(mp.status).toBe(200)
+    // Conectar otra no le quita el uso a la que cobraba.
+    expect((await gateways()).inUse).toBe("culqi")
+    expect(
+      (await call("lucia", "PUT", `${base}/payment-gateways/in-use`, { provider: "mercadopago" }))
+        .status,
+    ).toBe(403)
+    const used = await call("rosa", "PUT", `${base}/payment-gateways/in-use`, {
+      provider: "mercadopago",
+    })
+    expect(used.json).toEqual({ inUse: "mercadopago", before: "culqi" })
+    expect((await call("rosa", "GET", `${base}/payment-link`)).json.connection.inUse).toBe(true)
+    const undo = await call("rosa", "PUT", `${base}/payment-gateways/in-use`, {
+      provider: used.json.before,
+    })
+    expect(undo.json.inUse).toBe("culqi")
+  })
+
+  it("otra tienda no cambia con cuál cobra esta", async () => {
+    expect(
+      (await call("ajena", "PUT", `${base}/payment-gateways/in-use`, { provider: "mercadopago" }))
+        .status,
+    ).toBe(404)
+    expect((await gateways()).inUse).toBe("culqi")
+  })
+})
+
+describe("cuando una se cae o se desconecta, cobra la otra", () => {
+  it("Culqi deja de reconocer la llave: «Se cayó» y cobra Mercado Pago", async () => {
+    culqi.known.delete(SK_LIVE)
+    const done = await checkKeyLinks(db.ownerDb, linkDeps, new Date(Date.now() + 2 * 86_400_000))
+    expect(done.revoked).toBeGreaterThanOrEqual(1)
+    const list = await gateways()
+    expect(list.inUse).toBe("mercadopago")
+    expect(list.gateways.find((g: Json) => g.provider === "culqi").state).toBe("sin_permiso")
+  })
+
+  it("al desconectar la que cobra, la base la suelta y cobra la otra", async () => {
+    culqi.known.add(SK_LIVE)
+    expect((await culqiKeys("rosa", "live", PK_LIVE, SK_LIVE)).status).toBe(200)
+    await call("rosa", "PUT", `${base}/payment-gateways/in-use`, { provider: "culqi" })
+    expect((await call("lucia", "DELETE", `${base}/payment-gateways/culqi`)).status).toBe(403)
+    const gone = await call("rosa", "DELETE", `${base}/payment-gateways/culqi`)
+    expect(gone.json.inUse).toBe("mercadopago")
+    const list = await gateways()
+    expect(list.inUse).toBe("mercadopago")
+    expect(list.gateways.map((g: Json) => g.provider)).toEqual(["mercadopago"])
+  })
+
+  it("sin ninguna, no cobra ninguna", async () => {
+    expect((await call("rosa", "DELETE", `${base}/payment-link`)).status).toBe(204)
+    expect((await gateways()).inUse).toBeNull()
+  })
+})
