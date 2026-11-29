@@ -413,7 +413,7 @@ La app del Grupo Sallca para quien vende productos con envío por WhatsApp, Inst
   (`revokeLinkIn`). En modo prueba (`store_payment_link.mode`) solo se paga el link de S/ 1 de la
   tienda: ningún pedido se cobra por link, Sofi no lo ofrece (`chargesOrders`) y un pago de prueba
   nunca paga un pedido. El aviso `mp-connect` se comprueba con el proveedor antes de creerlo.
-- Los avisos al cliente quedan en la historia del pedido (`order_event`, `aviso`) sin enviarse
+- Los avisos al cliente quedan en la historia del pedido (`order_event`, `notice`) sin enviarse
   hasta B2. Ninguna pantalla dice que se enviaron.
 
 ## El pedido por dentro (lienzo de Pedidos, tableros 5, 6 y 14; ADR 0241)
@@ -613,9 +613,9 @@ La app del Grupo Sallca para quien vende productos con envío por WhatsApp, Inst
   `credit_cents`, como lo que vuelve de un cambio). La base no deja usar más de lo que queda, uno
   vencido ni de otra clienta (`sale_order_credit_check`). Sale en su ficha y en Caja, aparte: Reportes
   y Caja cuentan solo dinero. Lo que Sofi armó y pagó entero el saldo lo pasa gestorIA a «por salir».
-- Sofi (`apps/api/src/sofi/exchanges.ts`): `ver_politica` la informa con frases fijas, también fuera de
-  horario; `pedir_cambio` deja el caso armado de un pedido entregado de su conversación; un reclamo es
-  un tema (`anotar_reclamo`, `conversation_topic`); `sumar_al_tema` suma lo que pregunta. Ninguno pasa
+- Sofi (`apps/api/src/sofi/exchanges.ts`): `view_policy` la informa con frases fijas, también fuera de
+  horario; `request_return` deja el caso armado de un pedido entregado de su conversación; un reclamo es
+  un tema (`record_complaint`, `conversation_topic`); `add_to_topic` suma lo que pregunta. Ninguno pasa
   la conversación (como «Derivar por camino», ADR 0050 de las clínicas). La casilla de Configuración ›
   Sofi (`store_agent.handoff_returns`): marcada (como viene), una persona aprueba; desmarcada, Sofi
   aprueba sola lo que está dentro, es un cambio con stock y cuesta lo mismo (`agentMayApprove`), y
@@ -656,7 +656,7 @@ La app del Grupo Sallca para quien vende productos con envío por WhatsApp, Inst
   (`onDeliveryWarning`, en «Anotar pedido» y «Cambiar») y lo deja anotar, salvo por agencia.
   Con adelanto, el pedido al recibir empieza por pagar y su link es por lo que adelanta.
 - Con cuánto paga en efectivo se guarda en el pedido (`pays_with_cents`: Sofi lo pregunta con
-  `paga_con`, el equipo con `…/paga-con`); el vuelto sale del saldo único (`changeOf`), nunca se guarda
+  `pays_with`, el equipo con `…/paga-con`); el vuelto sale del saldo único (`changeOf`), nunca se guarda
   ni lo calcula la pantalla. «Entregado» acepta con cuánto le pagó y deja el vuelto en la historia.
 - Desde las 8 a. m. del día de la entrega, Sofi le recuerda lo que paga en la puerta con un link por lo
   que falta (`remindPayBeforeIn`, una vez por día, la clave antes del proveedor, sin reintentar). Si
@@ -676,7 +676,7 @@ La app del Grupo Sallca para quien vende productos con envío por WhatsApp, Inst
   (`0095`).
 - «Perdonar el cargo» (dinero): quien confirma pagos (`pagos.confirmar`) deja de cobrar un cargo con su
   motivo escrito, siempre (`waiveCharge`, `…/charges/:chargeId/waive`). No se borra nada: el cargo
-  queda y su anulación también (`order_charge_waiver`, una por cargo, con su `cargo_perdonado` en la
+  queda y su anulación también (`order_charge_waiver`, una por cargo, con su `charge_waived` en la
   historia); el saldo único y Reportes dejan de sumarlo. Sofi no perdona ni lo perdonado se borra
   (`0097`).
 - En pantalla, todo en el cajón común (`order/door.tsx`): «En la puerta» con lo que cobra, con

@@ -317,7 +317,7 @@ export interface OrderEvent {
     | "packed"
     | "packing_undone"
     | "balance_request"
-    /** Un paso de un cambio o una devolución con la política (`detail.paso`). */
+    /** Un paso de un cambio o una devolución con la política (`detail.step`). */
     | "return_case"
     | "pays_with"
     | "back_at_store"
