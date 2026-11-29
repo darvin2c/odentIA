@@ -191,7 +191,10 @@ test("lo que la tienda le asigna le llega, y lo que él marca se ve en el pedido
     page.getByRole("heading", { name: `Pedido ${setup.number} · Rocío Paredes`, level: 1 }),
   ).toBeVisible()
   await expect(
-    page.getByRole("region", { name: "El seguimiento" }).getByText(/Kevin Rojas/).first(),
+    page
+      .getByRole("region", { name: "El seguimiento" })
+      .getByText(/Kevin Rojas/)
+      .first(),
   ).toBeVisible()
   await shot(page, "reparto-pedido-entregado")
 })
@@ -202,7 +205,13 @@ test("al sacarlo, Kevin deja de ver lo de la tienda", async ({ page }) => {
   const couriers = page.getByRole("region", { name: "Repartidores" })
   await couriers.getByRole("button", { name: "Cambiar a Kevin Rojas" }).click()
   await surface(page, "Kevin Rojas").getByRole("button", { name: "Sacar" }).click()
+  const removed = page.waitForResponse(
+    (res) =>
+      res.url().endsWith(`${STORE}/couriers/${setup.courier}`) &&
+      res.request().method() === "DELETE",
+  )
   await page.getByRole("alertdialog").getByRole("button", { name: "Sacar" }).click()
+  expect((await removed).status()).toBe(200)
   await expect(couriers.getByRole("listitem").filter({ hasText: "Kevin Rojas" })).toHaveCount(0)
   expect((await send("kevin", "GET", "/api/courier/me")).stores).toEqual([])
   expect((await send("kevin", "GET", "/api/courier/today")).days).toEqual([])
