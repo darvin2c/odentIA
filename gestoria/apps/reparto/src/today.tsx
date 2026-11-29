@@ -104,7 +104,10 @@ export function HomePage() {
     [today.data, queue.items],
   )
   const open = (next: Partial<HomeSearch>) =>
-    void navigate({ to: "/", search: { ...(search.store ? { store: search.store } : {}), ...next } })
+    void navigate({
+      to: "/",
+      search: { ...(search.store ? { store: search.store } : {}), ...next },
+    })
   const close = () => open({})
   /** Lo marcado vuelve a la lista con su resumen. */
   const finish = (marked: Done) => {
@@ -144,7 +147,8 @@ export function HomePage() {
 
   const shown = search.store ? days.filter((day) => day.store.storeId === search.store) : days
   const next = done ? nextAfter(days, done.orderId) : null
-  const leaveDay = search.action === "leave" ? days.find((d) => d.store.storeId === search.from) : null
+  const leaveDay =
+    search.action === "leave" ? days.find((d) => d.store.storeId === search.from) : null
   // La pantalla completa de la acción abierta, si hay una.
   const screen =
     search.action === "cash" ? (

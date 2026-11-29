@@ -482,7 +482,8 @@ export async function dispatchBoard(
     })
 
     // «La ruta de Kevin»: con un repartidor elegido, mirando un día.
-    const courierId = query.courier && z.uuid().safeParse(query.courier).success ? query.courier : null
+    const courierId =
+      query.courier && z.uuid().safeParse(query.courier).success ? query.courier : null
     // Lo que todavía sale: sin lo entregado, lo que ya salió otra vez ni lo que vuelve a la tienda.
     const goingOut = deliveries.filter(
       (d) =>

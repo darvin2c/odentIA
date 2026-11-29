@@ -753,7 +753,8 @@ export function Origin({ order }: { order: OrderDetail }) {
   const { origin } = order
   const channel = CHANNELS[order.channel].replace(/ \(.*\)$/, "")
   // Solo información (el 1 % no lo mira): la campaña de Argos con su motivo, Sofi o el equipo.
-  const Icon = origin.kind === "campaign" ? Megaphone : origin.kind === "sofi" ? Sparkles : UserRound
+  const Icon =
+    origin.kind === "campaign" ? Megaphone : origin.kind === "sofi" ? Sparkles : UserRound
   const head =
     origin.kind === "campaign"
       ? `Campaña «${origin.title}»`

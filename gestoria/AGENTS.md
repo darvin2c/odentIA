@@ -509,7 +509,7 @@ La app del Grupo Sallca para quien vende productos con envío por WhatsApp, Inst
   size="split"` con `DetailSplit`, cajón encima (`dock={false}`) salvo en «El día» de Despachos, donde va
   en la columna lateral. Se abre desde cualquier pantalla
   de la tienda con `useOrderDrawer().open(id, acción?)`, que lo deja en la dirección
-  (`?order=…&hacer=…&pago=…`, `orderDrawerSearch`): «Atrás» lo cierra, al cerrarlo se vuelve a lo
+  (`?order=…&action=…&payment=…`, `orderDrawerSearch`): «Atrás» lo cierra, al cerrarlo se vuelve a lo
   que había debajo e ir a otra pantalla lo cierra. Pedidos, la página, Inicio y Despachos no tienen
   otra forma de hacer lo mismo.
 - Ningún botón actúa en un toque: todos abren el cajón y ahí se confirma. Cada acción es la

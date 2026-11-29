@@ -987,9 +987,7 @@ export async function caseDetailIn(
     said: kase.said,
     notChangeable: kase.notChangeable,
     order: { id: original.id, number: original.code },
-    exchange: exchange
-      ? { id: exchange.id, number: exchange.code, state: exchange.state }
-      : null,
+    exchange: exchange ? { id: exchange.id, number: exchange.code, state: exchange.state } : null,
     customer: { id: original.customerId, name: original.customerName },
     conversationId: kase.conversationId,
     ...lines,

@@ -75,7 +75,8 @@ export const isDone = (order: CourierOrder) =>
   (order.trip === "agency" && order.step === "on_the_way")
 
 /** No se entregó y vuelve a la tienda con él (o ya está en ella): ya no hay nada que hacer en la calle. */
-export const isBack = (order: CourierOrder) => order.step === "returning" || order.step === "at_store"
+export const isBack = (order: CourierOrder) =>
+  order.step === "returning" || order.step === "at_store"
 
 /** Lo que recoge todavía (un cambio o una devolución): su botón es «Recoger». */
 export const toPick = (order: CourierOrder) => Boolean(order.pickup && !order.pickup.done)

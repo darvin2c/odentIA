@@ -2831,7 +2831,9 @@ export async function noticePreview(
   // Ver cómo quedaría una revisión es de quien revisa pagos; pasar a otro día o «No se entregó», de
   // quien entrega.
   const needs =
-    input.type === "reschedule" || input.type === "not_delivered" ? "deliveries" : "payments.confirm"
+    input.type === "reschedule" || input.type === "not_delivered"
+      ? "deliveries"
+      : "payments.confirm"
   return inStore(appDb, person, storeId, needs, async (tx) => {
     const [order] = await tx
       .select()

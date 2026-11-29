@@ -925,7 +925,7 @@ function PendingPayments({ target }: { target: DeliveryTarget }) {
               type="button"
               variant="outline"
               className="self-start"
-              onClick={() => drawer.go("confirm", { payment: payment.id, then: "delivered" })}
+              onClick={() => drawer.go("confirm", { payment: payment.id, next: "delivered" })}
               aria-describedby={
                 payment.check || payment.repeated.length ? `${checkId}-${payment.id}` : undefined
               }

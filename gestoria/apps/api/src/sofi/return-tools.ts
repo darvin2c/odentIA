@@ -334,7 +334,10 @@ export async function addToTopic(
         .update(table)
         .set({ askedMessageIds: sql`array_append(${table.askedMessageIds}, ${message}::uuid)` })
         .where(
-          and(eq(table.id, args.topic), sql`not (${message}::uuid = any(${table.askedMessageIds}))`),
+          and(
+            eq(table.id, args.topic),
+            sql`not (${message}::uuid = any(${table.askedMessageIds}))`,
+          ),
         )
     return {
       ok: true,

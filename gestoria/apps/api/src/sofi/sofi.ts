@@ -22,11 +22,11 @@ import { deliveryPriceOf } from "../delivery.js"
 import type { Storage } from "../files.js"
 import { chargingPaymentsIn } from "../onboarding.js"
 import type { LinkDeps } from "../orders.js"
-import { contactLinks, type StoreContact } from "../store-rules.js"
 import { chargesOrders, linkStateIn } from "../payment-gateway.js"
 import { NEGOTIATED_PRICE_MS } from "../pricing.js"
 import { COLLECTION_RANK } from "../settings.js"
 import { creditForOrderIn } from "../store-credit.js"
+import { contactLinks, type StoreContact } from "../store-rules.js"
 import { momentWords, storeClockIn } from "../time.js"
 import { type OpenBrief, openBriefIn } from "./assignment.js"
 import { answersForAgent } from "./knowledge.js"
@@ -508,22 +508,25 @@ async function load(
     const orderLines = orders
       .filter((o) => o.currency === currency)
       .map((o) => {
-      const balance = balances.get(o.id)
-      const part =
-        balance && balance.dueCents > 0 && balance.dueCents < o.totalCents
-          ? ` · falta pagar ${say(balance.dueCents)}`
-          : ""
-      // Lo separado (24 horas desde que se armó) y el link vigente, por si lo pide otra vez.
-      const held =
-        o.state === "to_pay" && o.heldUntil && o.heldUntil > now
-          ? ` · separado para ella hasta ${momentWords(timeZone, o.heldUntil, now)}`
-          : ""
-      const link =
-        o.linkUrl && (!o.linkExpiresAt || o.linkExpiresAt > now) && balance && balance.dueCents > 0
-          ? ` · su link${o.linkCents && o.linkCents < o.totalCents ? " por lo que falta" : ""}: ${o.linkUrl}`
-          : ""
-      return `- ${o.code} · ${stateWords(o, balance)} · ${say(o.totalCents)}${part} · ${o.paymentName}${held}${link}`
-    })
+        const balance = balances.get(o.id)
+        const part =
+          balance && balance.dueCents > 0 && balance.dueCents < o.totalCents
+            ? ` · falta pagar ${say(balance.dueCents)}`
+            : ""
+        // Lo separado (24 horas desde que se armó) y el link vigente, por si lo pide otra vez.
+        const held =
+          o.state === "to_pay" && o.heldUntil && o.heldUntil > now
+            ? ` · separado para ella hasta ${momentWords(timeZone, o.heldUntil, now)}`
+            : ""
+        const link =
+          o.linkUrl &&
+          (!o.linkExpiresAt || o.linkExpiresAt > now) &&
+          balance &&
+          balance.dueCents > 0
+            ? ` · su link${o.linkCents && o.linkCents < o.totalCents ? " por lo que falta" : ""}: ${o.linkUrl}`
+            : ""
+        return `- ${o.code} · ${stateWords(o, balance)} · ${say(o.totalCents)}${part} · ${o.paymentName}${held}${link}`
+      })
     const facts = [
       `LA TIENDA: ${shop!.name}. Moneda: ${currency}. Hoy: ${today}.`,
       `Te presentas como «${display}».`,

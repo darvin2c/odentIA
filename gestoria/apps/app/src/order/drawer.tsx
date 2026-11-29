@@ -65,7 +65,7 @@ const KEYS = [
   "order",
   "action",
   "payment",
-  "then",
+  "next",
   "case",
   "topic",
   "charge",
@@ -77,7 +77,7 @@ export interface OrderDrawerSearch {
   action?: OrderAction
   payment?: string
   /** Lo que se vuelve a abrir al terminar (confirmar un pago desde «Entregado»). */
-  then?: OrderAction
+  next?: OrderAction
   /** El cambio o la devolución de la acción (aprobar, decidir, «Ya llegó», revisar, devolver). */
   case?: string
   /** El reclamo. */
@@ -138,8 +138,8 @@ export function orderDrawerSearch(search: Record<string, unknown>): OrderDrawerS
       ? { action: action as OrderAction }
       : {}),
     ...(text(search.payment) ? { payment: text(search.payment) } : {}),
-    ...(ORDER_ACTIONS.includes(text(search.then) as OrderAction)
-      ? { then: text(search.then) as OrderAction }
+    ...(ORDER_ACTIONS.includes(text(search.next) as OrderAction)
+      ? { next: text(search.next) as OrderAction }
       : {}),
     ...(text(search.case) ? { case: text(search.case) } : {}),
     ...(text(search.topic) ? { topic: text(search.topic) } : {}),
@@ -151,7 +151,7 @@ export function orderDrawerSearch(search: Record<string, unknown>): OrderDrawerS
 
 type Extra = Pick<
   OrderDrawerSearch,
-  "payment" | "then" | "case" | "topic" | "charge" | "destination"
+  "payment" | "next" | "case" | "topic" | "charge" | "destination"
 >
 
 /** Lo que una línea de «Te toca» abre además de su pedido: su pago, su caso o su reclamo. */
@@ -293,7 +293,7 @@ export function OrderDrawerHost() {
       caseId={search.case}
       topicId={search.topic}
       chargeId={search.charge}
-      then={search.then}
+      then={search.next}
       destination={parseDestination(search.destination)}
       beside={docked}
       onClose={drawer.close}

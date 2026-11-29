@@ -393,10 +393,7 @@ function Mismatch({
   })
   const surface = useFormSurface(form, { fieldMap: { reason: "other" } })
   const values = useStore(form.store, (s) => s.values)
-  const preview = useNoticePreview(
-    { order: order.id },
-    { type: "mismatch", paymentId: payment.id },
-  )
+  const preview = useNoticePreview({ order: order.id }, { type: "mismatch", paymentId: payment.id })
   return (
     <ActionForm
       {...surface}

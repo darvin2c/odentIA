@@ -410,9 +410,9 @@ describe("el feriado", () => {
     const detail = await call("rosa", "GET", `${base}/orders/${carolina}`)
     expect(detail.json.order.toDo).toMatchObject({ kind: "feriado", openDay: after })
     // «Lo que falta» no promete que gestorIA lo prepara ese día: lo pasa una persona.
-    expect(
-      (detail.json.order.missing as Json[]).find((m) => m.step === "preparing"),
-    ).toMatchObject({ actor: "person", text: expect.stringContaining("feriado") })
+    expect((detail.json.order.missing as Json[]).find((m) => m.step === "preparing")).toMatchObject(
+      { actor: "person", text: expect.stringContaining("feriado") },
+    )
     // Quitarlo: vuelve a repartir y deja de tocar.
     await call("rosa", "DELETE", `${base}/delivery/holidays/${holiday}`)
     const back = await call("rosa", "GET", `${base}/orders/${carolina}`)
