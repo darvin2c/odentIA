@@ -2826,6 +2826,28 @@ export const FOLLOW_UPS = [
 ] as const
 export type FollowUp = (typeof FOLLOW_UPS)[number]
 
+export const conversationCustomerLink = pgTable(
+  "conversation_customer_link",
+  {
+    conversationId: uuid("conversation_id").primaryKey(),
+    storeId: uuid("store_id").notNull(),
+    customerId: uuid("customer_id").notNull(),
+    verifiedBy: text("verified_by").notNull(),
+    verifiedAt: timestamp("verified_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    foreignKey({
+      columns: [table.storeId, table.conversationId],
+      foreignColumns: [conversation.storeId, conversation.id],
+    }).onDelete("cascade"),
+    foreignKey({
+      columns: [table.storeId, table.customerId],
+      foreignColumns: [customer.storeId, customer.id],
+    }).onDelete("cascade"),
+    index("conversation_customer_link_customer_idx").on(table.storeId, table.customerId),
+  ],
+)
+
 export const conversationMessage = pgTable(
   "conversation_message",
   {
@@ -2897,6 +2919,23 @@ export const conversationMessage = pgTable(
  * canal. Está en el bucket de las clientas (`object_key`, ADR 0246), en la carpeta de su clienta (o
  * de la conversación, si todavía no tiene ficha); `data` es lo de antes, que se muda solo.
  */
+export const messageAttachment = pgTable(
+  "message_attachment",
+  {
+    messageId: uuid("message_id").primaryKey(),
+    storeId: uuid("store_id").notNull(),
+    objectKey: text("object_key").notNull(),
+    contentType: text("content_type").notNull(),
+    filename: text("filename").notNull(),
+  },
+  (table) => [
+    foreignKey({
+      columns: [table.storeId, table.messageId],
+      foreignColumns: [conversationMessage.storeId, conversationMessage.id],
+    }).onDelete("cascade"),
+  ],
+)
+
 export const conversationPhoto = pgTable(
   "conversation_photo",
   {
@@ -3045,6 +3084,7 @@ export const storeWhatsapp = pgTable(
  * «enviando» que quedó así es «en duda». Lo escribe solo el sistema.
  */
 export const WHATSAPP_SEND_STATES = [
+  "waiting_template",
   "sending",
   "sent",
   "rejected",

@@ -540,6 +540,27 @@
       "when": 1795921261867,
       "tag": "0092_inbox_human_handoff",
       "breakpoints": true
+    },
+    {
+      "idx": 93,
+      "version": "7",
+      "when": 1795921415963,
+      "tag": "0093_private_message_attachments",
+      "breakpoints": true
+    },
+    {
+      "idx": 94,
+      "version": "7",
+      "when": 1795921731647,
+      "tag": "0094_waiting_template",
+      "breakpoints": true
+    },
+    {
+      "idx": 95,
+      "version": "7",
+      "when": 1795922169205,
+      "tag": "0095_verified_customer_links",
+      "breakpoints": true
     }
   ]
 }
