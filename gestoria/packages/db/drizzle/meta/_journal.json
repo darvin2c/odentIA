@@ -512,6 +512,13 @@
       "when": 1795905848459,
       "tag": "0088_reglas_archivos_en_dos_buckets",
       "breakpoints": true
+    },
+    {
+      "idx": 89,
+      "version": "7",
+      "when": 1795914559381,
+      "tag": "0089_datos_en_ingles",
+      "breakpoints": true
     }
   ]
 }
