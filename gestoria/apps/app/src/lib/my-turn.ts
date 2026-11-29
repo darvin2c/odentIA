@@ -96,13 +96,15 @@ export function taskOf(item: CardToDo, money: (cents: number) => string, today: 
       // Lo que espera hace más de 30 minutos se dice primero: nadie lo revisó todavía.
       const late = item.late && !item.atDoor ? "Espera hace más de 30 minutos. " : ""
       return {
-        text: late + (item.byLink
-          ? `${who} pagó ${money(item.amountCents)} por el link y no coincide con el pedido: revísalo.`
-          : item.atDoor
-            ? `${first(item.atDoor)} está en la puerta de ${who}: confirma el ${item.method} de ${money(item.amountCents)}.`
-            : exact
-              ? `Confirma el ${item.method} de ${who}${item.confirmedCents > 0 ? " por lo que faltaba" : ""}: mira tu app y confirma lo que llegó.`
-              : `Confirma el ${item.method} de ${who}: la captura dice ${money(item.amountCents)} y el pedido es ${money(item.totalCents)}${item.confirmedCents > 0 ? `; ya pagó ${money(item.confirmedCents)}` : ""}.`),
+        text:
+          late +
+          (item.byLink
+            ? `${who} pagó ${money(item.amountCents)} por el link y no coincide con el pedido: revísalo.`
+            : item.atDoor
+              ? `${first(item.atDoor)} está en la puerta de ${who}: confirma el ${item.method} de ${money(item.amountCents)}.`
+              : exact
+                ? `Confirma el ${item.method} de ${who}${item.confirmedCents > 0 ? " por lo que faltaba" : ""}: mira tu app y confirma lo que llegó.`
+                : `Confirma el ${item.method} de ${who}: la captura dice ${money(item.amountCents)} y el pedido es ${money(item.totalCents)}${item.confirmedCents > 0 ? `; ya pagó ${money(item.confirmedCents)}` : ""}.`),
         button: "Ver y confirmar",
         action: "confirm",
       }

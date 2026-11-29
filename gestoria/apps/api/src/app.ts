@@ -1,5 +1,3 @@
-import { deliveryStatus } from "./delivery-status.js"
-import { liveCouriers } from "./couriers-live.js"
 import {
   type Db,
   MAX_MEDIA_PHOTO_BYTES,
@@ -27,6 +25,7 @@ import {
   receiveAccountEvent,
   syncAccountCopy,
 } from "./account.js"
+import { androidRelease } from "./android-release.js"
 import {
   approveBrief,
   argosRulesInput,
@@ -123,6 +122,13 @@ import {
   storeCourierPhoto,
 } from "./courier-app.js"
 import {
+  changeTrip,
+  locationInput,
+  recordLocation,
+  tripInput,
+  tripState,
+} from "./courier-location.js"
+import {
   addPairedCourier,
   createPairing,
   pairingAddInput,
@@ -130,6 +136,7 @@ import {
   previewPairing,
 } from "./courier-pairing.js"
 import { setDeliverySlots, slotsInput } from "./couriers.js"
+import { liveCouriers } from "./couriers-live.js"
 import { createGroup, groupInput, listFilters, listGroups, removeGroup } from "./customer-groups.js"
 import { correctFact, factInput } from "./customer-profile.js"
 import {
@@ -159,6 +166,7 @@ import {
 } from "./delivery.js"
 import { deliveryPreview, previewInput, tryAddress, tryInput } from "./delivery-preview.js"
 import { deliveryRulesSave, saveDeliveryRules } from "./delivery-rules.js"
+import { deliveryStatus } from "./delivery-status.js"
 import {
   absenceInput,
   absencePlan,
@@ -172,6 +180,12 @@ import {
 } from "./dispatch.js"
 import { recordRefund, refundInput } from "./exchanges.js"
 import type { Storage } from "./files.js"
+import {
+  NATIVE_DEVICE_TRIES,
+  NATIVE_DEVICE_WINDOW_MS,
+  nativeDevice,
+  nativeDeviceInput,
+} from "./firebase.js"
 import { decideFit, fitInput, stopFit } from "./fit-learning.js"
 import { peruDistricts, provinceFile } from "./geo/geo.js"
 import { storeHome } from "./home.js"
@@ -182,6 +196,7 @@ import {
   saveTemplate,
   storeTemplates,
 } from "./industries.js"
+import { invoiceInput, invoicePdf, issueInvoice, saveInvoice } from "./invoices.js"
 import {
   addPhoto,
   addVideo,
@@ -218,9 +233,9 @@ import {
   addReceipt,
   assignCourier,
   cancelInput,
+  cancelOrder,
   cancelPreview,
   cancelPreviewInput,
-  cancelOrder,
   changeInput,
   changeOrder,
   correctInput,
@@ -265,6 +280,7 @@ import {
   waiveCharge,
   waiveInput,
 } from "./orders.js"
+import { addPageProof, pageProofsIn } from "./page-payments.js"
 import {
   connectInput,
   connectWithKeys,
@@ -451,22 +467,6 @@ import {
   whatsappStatus,
 } from "./whatsapp.js"
 
-import {
-  changeTrip,
-  locationInput,
-  recordLocation,
-  tripInput,
-  tripState,
-} from "./courier-location.js"
-import {
-  NATIVE_DEVICE_TRIES,
-  NATIVE_DEVICE_WINDOW_MS,
-  nativeDevice,
-  nativeDeviceInput,
-} from "./firebase.js"
-import { androidRelease } from "./android-release.js"
-import { addPageProof, pageProofsIn } from "./page-payments.js"
-
 export interface AppDeps {
   /** El rol de la aplicación: todo pedido de una persona, dentro de las reglas de su tienda. */
   appDb: Db
@@ -550,6 +550,8 @@ const CASE_PHOTO_UPLOAD = /^\/api\/stores\/[^/]+\/returns\/[^/]+\/photos$/
 const MAX_LINK_NOTICES = 120
 const LINK_NOTICE_WINDOW_MS = 60_000
 const RECEIPT_UPLOAD = /^\/api\/stores\/[^/]+\/orders\/[^/]+\/(receipt|delivered)$/
+/** El PDF de la factura que sube la tienda: hasta 2 MB. */
+const INVOICE_UPLOAD = /^\/api\/stores\/[^/]+\/orders\/[^/]+\/invoice\/issue$/
 /** La captura que sube la clienta en la página de su pedido: el tope de una captura. */
 const PAGE_PROOF_UPLOAD = /^\/public\/orders\/[^/]+\/proofs$/
 /** El comprobante del plan (una foto o un PDF) va a la administración: su propio tope. */
@@ -809,6 +811,7 @@ export function createApp(deps: AppDeps) {
     MAX_PHOTO_BYTES + 16 * 1024,
     "La captura pesa demasiado. Prueba con otra más chica.",
   )
+  const invoiceUpload = limit(2 * 1024 * 1024 + 16 * 1024, "El PDF pesa demasiado: hasta 2 MB.")
   const planReceipt = limit(
     CONTRACT_MAX_RECEIPT_BYTES + 16 * 1024,
     "El archivo pesa demasiado: hasta 1,5 MB.",
@@ -827,6 +830,7 @@ export function createApp(deps: AppDeps) {
     if (c.req.method === "POST" && CASE_PHOTO_UPLOAD.test(c.req.path)) return photo(c, next)
     if (c.req.method === "POST" && RECEIPT_UPLOAD.test(c.req.path)) return receipt(c, next)
     if (c.req.method === "POST" && PAGE_PROOF_UPLOAD.test(c.req.path)) return receipt(c, next)
+    if (c.req.method === "POST" && INVOICE_UPLOAD.test(c.req.path)) return invoiceUpload(c, next)
     if (c.req.method === "POST" && PLAN_RECEIPT_UPLOAD.test(c.req.path)) return planReceipt(c, next)
     if (c.req.method === "POST" && COURIER_PAYMENT_UPLOAD.test(c.req.path)) return receipt(c, next)
     if (c.req.method === "POST" && COURIER_MEDIA_UPLOAD.test(c.req.path)) return mediaPhoto(c, next)
@@ -932,7 +936,10 @@ export function createApp(deps: AppDeps) {
     c.header("referrer-policy", "no-referrer")
     if (!pageProofsByIp.hit(clientIp(c.req.raw.headers))) {
       c.header("retry-after", "60")
-      return c.json(errorBody(c, "TOO_MANY", "Demasiados intentos seguidos. Prueba en un minuto."), 429)
+      return c.json(
+        errorBody(c, "TOO_MANY", "Demasiados intentos seguidos. Prueba en un minuto."),
+        429,
+      )
     }
     const found = deps.publicOrders ? await deps.publicOrders(c.req.param("token")) : null
     if (!found) return c.json(errorBody(c, "NOT_FOUND", "Ese pedido no está"), 404)
@@ -945,7 +952,9 @@ export function createApp(deps: AppDeps) {
     const file = form.get("captura")
     const methodId = String(form.get("methodId") ?? "")
     const bytes =
-      file instanceof File && file.size > 0 ? new Uint8Array(await file.arrayBuffer()) : new Uint8Array()
+      file instanceof File && file.size > 0
+        ? new Uint8Array(await file.arrayBuffer())
+        : new Uint8Array()
     const saved = await addPageProof(
       deps.ownerDb,
       deps.attachments,
@@ -2329,6 +2338,51 @@ export function createApp(deps: AppDeps) {
     const { id, orderId } = c.req.param()
     return c.json({ order: await noteSentByYou(deps.appDb, c.get("person"), id, orderId, input) })
   })
+  // La factura de la clienta (lienzo de pasarelas, tablero 14): anotarla o volver a boleta, emitirla
+  // (con su PDF o sin él) y ver el PDF. Quien atiende el pedido.
+  app.put("/api/stores/:id/orders/:orderId/invoice", async (c) => {
+    const input = await bodyOf(c, invoiceInput)
+    const { id, orderId } = c.req.param()
+    return c.json({ order: await saveInvoice(deps.appDb, c.get("person"), id, orderId, input) })
+  })
+  app.delete("/api/stores/:id/orders/:orderId/invoice", async (c) => {
+    const { id, orderId } = c.req.param()
+    return c.json({ order: await saveInvoice(deps.appDb, c.get("person"), id, orderId, null) })
+  })
+  app.post("/api/stores/:id/orders/:orderId/invoice/issue", async (c) => {
+    const { id, orderId } = c.req.param()
+    let form: FormData
+    try {
+      form = await c.req.formData()
+    } catch {
+      throw new StoreError(400, "VALIDATION_ERROR", "La factura no se pudo leer")
+    }
+    const file = form.get("pdf")
+    const pdf =
+      file instanceof File && file.size > 0 ? new Uint8Array(await file.arrayBuffer()) : null
+    const notify = String(form.get("notify") ?? "true") !== "false"
+    const order = await issueInvoice(
+      deps.appDb,
+      deps.attachments,
+      c.get("person"),
+      id,
+      orderId,
+      pdf,
+      { notify },
+    )
+    return c.json({ order })
+  })
+  app.get("/api/stores/:id/orders/:orderId/invoice/pdf", async (c) => {
+    const { id, orderId } = c.req.param()
+    const bytes = await invoicePdf(deps.appDb, deps.attachments, c.get("person"), id, orderId)
+    return c.body(new Uint8Array(bytes), 200, {
+      "content-type": "application/pdf",
+      "content-disposition": "inline",
+      "x-content-type-options": "nosniff",
+      "cache-control": "private, max-age=3600",
+    })
+  })
+
   // «Anular» con lo pagado: lo que se queda la tienda, lo que se devuelve y el aviso, sin guardar.
   app.post("/api/stores/:id/orders/:orderId/cancel/preview", async (c) => {
     const input = await bodyOf(c, cancelPreviewInput)

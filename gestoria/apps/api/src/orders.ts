@@ -5,7 +5,6 @@ import {
   conversationMessage,
   type Db,
   type DeliveryZone,
-  MAX_PHOTO_BYTES,
   ORDER_CHANNELS,
   ORDER_STATES,
   type OrderEventAction,
@@ -17,13 +16,13 @@ import {
   type PaymentCollection,
   type PaymentTypeCode,
   type PhotoType,
-  type ReceiptType,
   product,
   productLink,
   productPhoto,
   productPromotion,
   productQuantityPrice,
   productVariant,
+  type ReceiptType,
   returnCase,
   saleOrder,
   saleOrderLine,
@@ -55,7 +54,7 @@ import type { Person } from "./account.js"
 import { agentName, isAgent, SOFI_ACTOR } from "./agent.js"
 import { paymentOwnerOf } from "./attachments.js"
 import { balanceIn, balancesIn, overIfConfirmed, unpaidBalance } from "./balance.js"
-import { imageType, sellsWithoutStock, wholesaleOf } from "./catalog.js"
+import { sellsWithoutStock, wholesaleOf } from "./catalog.js"
 import {
   addTripChargeIn,
   chargesOfIn,
@@ -81,9 +80,9 @@ import { trackingURL } from "./delivery-status.js"
 import { recordRefundIn } from "./exchanges.js"
 import { type Storage, sha256Of, storedBytes } from "./files.js"
 import { orderToDoIn, type ToDoItem, toDoIn } from "./home.js"
+import { invoiceViewIn, issuesInvoicesIn } from "./invoices.js"
 import { paymentReceiptKey } from "./keys.js"
 import { MediaOff } from "./media.js"
-import { receiptFileOf } from "./page-payments.js"
 import { formatMoney } from "./money.js"
 import {
   changeOf,
@@ -120,6 +119,7 @@ import {
   viewSql,
   whoOf,
 } from "./order-steps.js"
+import { receiptFileOf } from "./page-payments.js"
 import {
   chargesOrders,
   linkStateIn,
@@ -1030,6 +1030,8 @@ type Notice =
   | "before_delivery"
   // Lo que la tienda devolvió de un pedido anulado o de lo que sobraba (un pago doble); con su texto.
   | "refunded"
+  // La factura que la tienda subió para la clienta; con su texto.
+  | "invoice"
 
 /**
  * Un aviso al cliente. Queda en la historia del pedido con lo que diría; hoy no sale (B2 lo
@@ -1148,6 +1150,7 @@ export function noticeText(
       ? `Recibimos ${formatMoney(extra.paidCents ?? 0, currency)} de tu pedido ${n}. Te falta pagar ${formatMoney(extra.dueCents ?? 0, currency)}: lo pagas aquí: ${extra.url}`
       : `Recibimos ${formatMoney(extra.paidCents ?? 0, currency)} de tu pedido ${n}. Te falta pagar ${formatMoney(extra.dueCents ?? 0, currency)}: puedes pagarlo por ${extra.method ?? "el mismo medio"} y enviarnos la captura.`,
     refunded: extra.text ?? "",
+    invoice: extra.text ?? `Te enviamos la factura de tu pedido ${n}.`,
     rescheduled: `Tu pedido ${n} ahora sale el ${(extra.day ?? "día que acordamos").replace(/\.$/, "")}${extra.slot ? `, ${extra.slot}` : ""}. Si no te queda bien, escríbenos.`,
   }
   return text[kind]
@@ -2131,6 +2134,11 @@ export async function orderDetailIn(
     returnable,
     /** Lo que la tienda devolvió de lo que sobra («Devuelto · Plin − S/ 129»). */
     refunds,
+    /** Lo que la tienda se queda de lo pagado al anular (su regla del adelanto). */
+    keptCents: order.keptCents,
+    /** La factura que pidió (entera, para copiarla) y si la tienda da factura; null: boleta. */
+    invoice: await invoiceViewIn(tx, order.id),
+    issuesInvoices: await issuesInvoicesIn(tx, storeId),
     /** Sus cambios y devoluciones con la política (o el caso del que salió este pedido). */
     cases: cases.map(({ exchange: _, ...c }) => c),
     /** Lo armó Sofi en la conversación. */
@@ -3686,7 +3694,8 @@ export async function changeOrderIn(
   const holding = !order.test && (await holdsNowIn(tx, order, now))
   if (holding) {
     const mine = new Map<string, number>()
-    for (const line of before) mine.set(line.variantId, (mine.get(line.variantId) ?? 0) + line.quantity)
+    for (const line of before)
+      mine.set(line.variantId, (mine.get(line.variantId) ?? 0) + line.quantity)
     for (const line of input.lines) {
       const v = variants.get(line.variantId)!
       if (v.sellsWithoutStock) continue
@@ -4637,8 +4646,7 @@ export async function cancelOrderIn(
     await notifyCustomer(tx, order, actorUserId, currency, "cancelled", {
       ...(plan.paidCents > 0
         ? {
-            text:
-              noticeText(order, currency, "cancelled") + cancelRefundText(plan, done, currency),
+            text: noticeText(order, currency, "cancelled") + cancelRefundText(plan, done, currency),
           }
         : {}),
     })

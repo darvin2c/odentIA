@@ -557,7 +557,13 @@ export const onDeliveryInput = z.object({
   maxCents: z.number().int().min(1, "Elige un monto").max(100_000_000).nullable(),
   advance: z.enum(ON_DELIVERY_ADVANCES),
   /** Con «Un porcentaje»: de 1 a 99. */
-  advancePercent: z.number().int().min(1, "De 1 a 99 %").max(99, "De 1 a 99 %").nullable().default(null),
+  advancePercent: z
+    .number()
+    .int()
+    .min(1, "De 1 a 99 %")
+    .max(99, "De 1 a 99 %")
+    .nullable()
+    .default(null),
   advanceOnFailure: z.enum(ADVANCE_ON_FAILURE).default("cover_trip"),
   onlyReturning: z.boolean(),
   failedTrip: z.enum(FAILED_TRIPS),

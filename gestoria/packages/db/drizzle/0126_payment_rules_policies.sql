@@ -41,7 +41,7 @@ BEGIN
 END
 $$;--> statement-breakpoint
 
-GRANT SELECT, INSERT ON TABLE order_invoice TO gestoria_app;--> statement-breakpoint
+GRANT SELECT, INSERT, DELETE ON TABLE order_invoice TO gestoria_app;--> statement-breakpoint
 GRANT UPDATE (customer_id, tax_id, legal_name, tax_address, email, status, pdf_key, issued_by, issued_at, updated_at) ON TABLE order_invoice TO gestoria_app;--> statement-breakpoint
 ALTER TABLE order_invoice ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE POLICY order_invoice_read ON order_invoice FOR SELECT TO gestoria_app
@@ -51,6 +51,9 @@ CREATE POLICY order_invoice_create ON order_invoice FOR INSERT TO gestoria_app
 CREATE POLICY order_invoice_change ON order_invoice FOR UPDATE TO gestoria_app
   USING (store_id = app_store_id())
   WITH CHECK (store_id = app_store_id() AND (issued_by IS NULL OR issued_by = app_user_id()));--> statement-breakpoint
+-- Volver a boleta: solo lo que todavía no se emitió.
+CREATE POLICY order_invoice_remove ON order_invoice FOR DELETE TO gestoria_app
+  USING (store_id = app_store_id() AND status = 'pending');--> statement-breakpoint
 CREATE POLICY order_invoice_agent ON order_invoice AS RESTRICTIVE FOR ALL TO gestoria_app
   USING (NOT app_is_agent()) WITH CHECK (NOT app_is_agent());--> statement-breakpoint
 CREATE POLICY order_invoice_courier ON order_invoice AS RESTRICTIVE FOR ALL TO gestoria_app

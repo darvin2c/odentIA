@@ -17,6 +17,7 @@ import { holidaysIn, openDayFrom } from "./courier-availability.js"
 import { slotLabel } from "./couriers.js"
 import { similarIn } from "./customers.js"
 import { dueOn } from "./dispatch.js"
+import { invoicesDueIn } from "./invoices.js"
 import { setupIn } from "./onboarding.js"
 import { backSql, missedSql, preparedKeySql, stepSql } from "./order-steps.js"
 import { paidWithoutStockIn, slotOf } from "./orders.js"
@@ -85,6 +86,18 @@ export type ToDoItem =
    * o lo pagado de un pedido anulado que la tienda no se queda. «Anotar la devolución» abre el
    * pedido; gestorIA nunca lo deja como saldo a favor sin que una persona lo decida.
    */
+  /**
+   * «Falta facturar» (lienzo de pasarelas, tablero 14): pagado, pidió factura y nadie la emitió.
+   * «Facturar» abre el pedido con sus datos para copiar y subir el PDF.
+   */
+  | {
+      kind: "invoice"
+      when: "today"
+      orderId: string
+      number: string
+      customer: string
+      totalCents: number
+    }
   | {
       kind: "refund_due"
       when: "today"
@@ -564,6 +577,7 @@ export async function toDoIn(
     )
   }
   if (can(seat, "payments.confirm")) items.push(...(await refundsDueIn(tx, storeId)))
+  if (can(seat, "sales.handle")) items.push(...(await invoicesDueIn(tx, storeId)))
   if (can(seat, "deliveries")) {
     // Lo que quedó en un feriado se pasa a otro día: es su única línea (no se empaca ese día).
     const holidays = await onHolidays(tx, storeId, today)
@@ -638,6 +652,10 @@ export async function orderToDoIn(
     if (prepare) return prepare
     const [missed] = await missedOrders(tx, storeId, orderId)
     if (missed) return missed
+  }
+  if (can(role, "sales.handle")) {
+    const [invoice] = await invoicesDueIn(tx, storeId, orderId)
+    if (invoice) return invoice
   }
   if (stockShort && can(role, "sales.handle")) {
     const short = (await paidWithoutStockIn(tx, storeId)).find((o) => o.orderId === orderId)

@@ -113,6 +113,8 @@ export const storeDataInput = z.object({
     .optional(),
   legalName: optionalText(160).optional(),
   fiscalAddress: optionalText(250).optional(),
+  /** «Doy factura» (Impuestos): solo con RUC y en RER, MYPE Tributario o General. */
+  issuesInvoices: z.boolean().optional(),
   contactWhatsapp: shaped(
     (value) => (/^\+[1-9]\d{6,14}$/.test(value) ? value : undefined),
     "Escribe tu WhatsApp con su código de país, como +51 912 345 678",
@@ -142,6 +144,7 @@ const DATA_COLUMNS = {
   taxId: store.taxId,
   legalName: store.legalName,
   fiscalAddress: store.fiscalAddress,
+  issuesInvoices: store.issuesInvoices,
   contactWhatsapp: store.contactWhatsapp,
   contactEmail: store.contactEmail,
   socialInstagram: store.socialInstagram,
@@ -151,6 +154,19 @@ const DATA_COLUMNS = {
 }
 
 const TAX_KEYS = ["taxRegime", "taxId", "legalName", "fiscalAddress"] as const
+
+/** Los regímenes que dan factura: en Nuevo RUS solo boleta, y sin RUC, nada (decisión 41). */
+export const INVOICE_REGIMES = ["rer", "rmt", "general"] as const
+
+/** Por qué no se puede encender «Doy factura» con estos impuestos; undefined si se puede. */
+export function invoiceProblem(regime: string | null, taxId: string | null): string | undefined {
+  if (!taxId || !regime || regime === "no_ruc") return "Para dar factura necesitas RUC."
+  if (regime === "rus")
+    return "En Nuevo RUS no se emiten facturas; puedes dar boleta. Si cambiaste de régimen, márcalo arriba."
+  if (!(INVOICE_REGIMES as readonly string[]).includes(regime))
+    return "Elige tu régimen para dar factura."
+  return undefined
+}
 
 function invalid(field: string, message: string): StoreError {
   return new StoreError(400, "VALIDATION_ERROR", message, { [field]: message })
@@ -277,6 +293,13 @@ export async function setStoreData(
         ? taxAfter(before, input, input.country === undefined ? before.country : input.country)
         : {}),
     } as typeof before
+    // «Doy factura» va con el RUC y el régimen que quedan: no se enciende sin ellos, y si la tienda
+    // pasa a Nuevo RUS o se queda sin RUC se apaga en el mismo cambio.
+    const invoiceBlock = invoiceProblem(next.taxRegime, next.taxId)
+    if (invoiceBlock) {
+      if (input.issuesInvoices === true) throw invalid("issuesInvoices", invoiceBlock)
+      next.issuesInvoices = false
+    }
     if (next.currency !== before.currency) {
       if ((await salesIn(tx, storeId)) > 0)
         throw new StoreError(409, "CURRENCY_LOCKED", CURRENCY_LOCKED, { currency: CURRENCY_LOCKED })
@@ -384,6 +407,9 @@ export async function storeProfile(appDb: Db, person: Person, storeId: string) {
         taxId: data.taxId,
         legalName: data.legalName,
         fiscalAddress: data.fiscalAddress,
+        /** «Doy factura»; y por qué no se puede encender ahora (sin RUC o en Nuevo RUS). */
+        issuesInvoices: data.issuesInvoices,
+        invoiceBlock: invoiceProblem(data.taxRegime, data.taxId) ?? null,
       },
       contact: {
         whatsapp: data.contactWhatsapp,
