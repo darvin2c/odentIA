@@ -960,7 +960,12 @@ function MissedDialog({ target, onClose }: { target: DeliveryTarget; onClose: ()
   const n = firstName(target.customerName)
   // Por agencia, lo que no se recoge vuelve con la agencia: solo «No estaba».
   const parcel = target.deliveryType === "ParcelService"
-  const motives = MISSED_MOTIVES.filter((m) => !parcel || m.value === "no_estaba")
+  // «No pagó en la puerta» solo si había algo que cobrar ahí.
+  const motives = MISSED_MOTIVES.filter(
+    (m) =>
+      (!parcel || m.value === "no_estaba") &&
+      (m.value !== "no_pago" || target.balance.dueCents > 0),
+  )
   const reasonOf = (value: { choice: string; other: string }) =>
     value.choice === "otro" ? value.other.trim() : value.choice
   const form = useAppForm({

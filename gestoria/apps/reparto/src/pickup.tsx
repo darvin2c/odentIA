@@ -218,7 +218,12 @@ export function MissedScreen({
           aria-labelledby={`que-paso-${order.id}`}
           className="flex-col"
           value={motive}
-          options={MISSED_CHOICES.map((c) => ({ value: c.value, label: c.label }))}
+          options={MISSED_CHOICES.filter((c) => c.value !== "no_pago" || order.doorCents > 0).map(
+            (c) => ({
+              value: c.value,
+              label: c.label,
+            }),
+          )}
           onChange={setMotive}
         />
       </div>

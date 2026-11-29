@@ -3818,6 +3818,16 @@ export async function markMissed(
         "BY_AGENCY",
         "Por agencia, lo que no se recoge vuelve con la agencia: anota «No estaba» con su día, o anula el pedido.",
       )
+    // «No pagó en la puerta» solo si había algo que cobrar ahí: al recibir y con saldo.
+    if (
+      motive === "no_pago" &&
+      (order.paymentCollection !== "on_delivery" || (await balanceIn(tx, order)).dueCents <= 0)
+    )
+      throw new StoreError(
+        409,
+        "NOTHING_AT_DOOR",
+        `El pedido ${order.code} no tenía nada que cobrar en la puerta: elige «No estaba» o «No quiso recibirlo».`,
+      )
     if (!back) await dayFromToday(tx, storeId, input.deliverOn!)
     const { repeat, today, tripCents, shownCents } = await missedTripIn(tx, storeId, order, trail)
     const move = back ? { set: {}, detail: {} } : await movedTo(tx, order, person.userId, input)
