@@ -1,3 +1,4 @@
+import { clearReminder, locationPermission, pauseReminder, startLocation, stopLocation } from "./location"
 import { nativeBuildVersion } from "expo-application"
 import * as Notifications from "expo-notifications"
 import { useEffect, useRef, useState } from "react"
@@ -24,6 +25,15 @@ export default function App() {
   async function message(raw: string, origin: string) {
     if (!internal(origin) || raw.length > 2048) return
     const data = JSON.parse(raw)
+    if (data.type === "location-permission") {
+      web.current?.postMessage(JSON.stringify({type:"location-permission", granted: await locationPermission()}))
+    }
+    if (data.type === "location-start") { await clearReminder(); await startLocation(data).catch(() => web.current?.postMessage(JSON.stringify({type:"location-failed"}))) }
+    if (data.type === "location-stop") {
+      await stopLocation()
+      if (data.paused) await pauseReminder()
+      else await clearReminder()
+    }
     if (data.type === "update" && !updating.current) {
       updating.current = true
       try {

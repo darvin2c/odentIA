@@ -444,6 +444,7 @@ import {
   whatsappStatus,
 } from "./whatsapp.js"
 
+import { changeTrip, locationInput, recordLocation, tripInput } from "./courier-location.js"
 import { nativeDevice, nativeDeviceInput } from "./firebase.js"
 import { androidRelease } from "./android-release.js"
 
@@ -1020,6 +1021,14 @@ export function createApp(deps: AppDeps) {
     return c.json({ ...(await androidRelease(deps.storage)), notices: Boolean(deps.firebaseEnabled) })
   })
 
+  app.post("/api/courier/location", async c => {
+    const key = /^Bearer ([A-Za-z0-9_-]{43})$/.exec(c.req.header("Authorization") ?? "")?.[1]
+    if (!key) return c.json(errorBody(c, "TRIP_ENDED", "Este viaje ya terminó."), 403)
+    const point = await bodyOf(c, locationInput)
+    await recordLocation(deps.ownerDb, key, point)
+    return c.body(null, 204)
+  })
+
   // Todo lo de /api pide el token de la cuenta y una copia activa.
   app.use("/api/*", async (c, next) => {
     if (c.req.method === "OPTIONS") return next()
@@ -1039,6 +1048,15 @@ export function createApp(deps: AppDeps) {
 
   // gestorIA Reparto (ADR 0247): lo del repartidor, con todas sus tiendas. Cada tienda por
   // separado, en su modo (la base le da solo lo suyo); lo que marca es la operación de Despachos.
+  app.post("/api/courier/trip", async c => {
+    const input = await bodyOf(c, tripInput)
+    if (input.action === "start" || input.action === "resume") {
+      if (input.version < (await androidRelease(deps.storage)).minimum)
+        return c.json(errorBody(c, "UPDATE_REQUIRED", "Actualiza la app para compartir tu ubicación."), 409)
+    }
+    c.header("Cache-Control", "no-store")
+    return c.json(await changeTrip(deps.ownerDb, c.get("person").userId, input))
+  })
   app.post("/api/courier/native-device", async c => {
     if (!deps.firebaseEnabled) return c.json({active: false})
     const {token} = await bodyOf(c, nativeDeviceInput)

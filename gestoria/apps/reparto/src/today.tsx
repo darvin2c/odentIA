@@ -1,3 +1,4 @@
+import { TripBanner } from "./trip"
 import { AndroidTools } from "./android-tools"
 import { Badge, Button, buttonVariants, cn } from "@odentia/ui"
 import { EmptyState, ErrorState, LoadingState, PersonAvatar } from "@odentia/ui-patterns"
@@ -327,6 +328,7 @@ function Frame({
           </Link>
         </header>
         <AndroidTools />
+        <TripBanner days={days} />
         {children}
       </div>
       {screen}

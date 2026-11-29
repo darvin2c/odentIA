@@ -1,3 +1,4 @@
+import { stopTrip } from "./trip"
 import { forgetNativeNotices } from "./android-tools"
 import { authClient, forgetToken } from "@gestoria/sign-in/account"
 import { Button, FieldGroup, toast } from "@odentia/ui"
@@ -334,7 +335,8 @@ function SignOut() {
       className="h-11 self-start"
       onClick={async () => {
         // Este celular deja de recibir los avisos de quien sale.
-        await forgetNativeNotices()
+        await stopTrip().catch(() => undefined)
+          await forgetNativeNotices()
           await device.forgetOnSignOut().catch(() => undefined)
         await authClient.signOut().catch(() => undefined)
         forgetToken()

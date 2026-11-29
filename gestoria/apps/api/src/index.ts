@@ -1,3 +1,4 @@
+import { cleanTrips } from "./courier-location.js"
 import { createAppDb, createOwnerDb, withSessionLock } from "@gestoria/db"
 import { serve } from "@hono/node-server"
 import { configureMetaGraphVersion } from "@odentia/channels"
@@ -115,6 +116,7 @@ if (!metaApp || !whatsapp.secretsKey)
 const jev = jevFromEnv(env)
 if (!jev)
   console.warn("gestoria-api: sin GESTORIA_JEV_API_KEY Sofi no reconoce productos en fotos.")
+setInterval(() => { void cleanTrips(ownerDb).catch(() => console.error("No se pudieron cerrar los viajes terminados.")) }, 60000).unref()
 const fcm = firebaseSender(env.GESTORIA_FCM_SERVICE_ACCOUNT)
 const app = createApp({
   firebaseEnabled: Boolean(fcm),
