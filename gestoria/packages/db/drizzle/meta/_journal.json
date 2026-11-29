@@ -561,6 +561,20 @@
       "when": 1795922169205,
       "tag": "0095_verified_customer_links",
       "breakpoints": true
+    },
+    {
+      "idx": 96,
+      "version": "7",
+      "when": 1795922410073,
+      "tag": "0096_inbox_connection_status",
+      "breakpoints": true
+    },
+    {
+      "idx": 97,
+      "version": "7",
+      "when": 1795922549687,
+      "tag": "0097_customer_link_events",
+      "breakpoints": true
     }
   ]
 }

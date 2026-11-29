@@ -300,6 +300,8 @@ export const STORE_EVENT_ACTIONS = [
   "courier.removed",
   // El WhatsApp de la tienda: se conectó o se desconectó su número (B2).
   "settings.whatsapp",
+  "conversation.customer_linked",
+  "conversation.customer_unlinked",
 ] as const
 export type StoreEventAction = (typeof STORE_EVENT_ACTIONS)[number]
 
