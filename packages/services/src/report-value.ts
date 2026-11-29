@@ -87,7 +87,8 @@ export function paymentValueSql(part: SQL, alias = "p"): SQL {
 /**
  * Lo cobrado de un tramo, fila por fila y con signo: los cobros que siguen en pie al
  * cerrarlo, menos las anulaciones del tramo de cobros anteriores y las devoluciones
- * del tramo. `cents` y `tax` en lo que cancela; `entered`, lo que de verdad entró o
+ * del tramo. Lo que se tenía a favor en el sistema anterior (`prior_since`) no entró aquí: ni él
+ * ni su devolución cuentan. `cents` y `tax` en lo que cancela; `entered`, lo que de verdad entró o
  * salió, en `entered_currency`. Se valora con `paymentValueSql(parte, alias)`.
  */
 export function paymentFlowSql(orgId: string, start: SQL, end: SQL, branchId?: string): SQL {
@@ -95,16 +96,16 @@ export function paymentFlowSql(orgId: string, start: SQL, end: SQL, branchId?: s
   const payment = sql`coalesce(p.tender_currency, p.currency)::text as entered_currency, p.method_name as method, p.method_type_code = '10' as cash, p.amount_cents, p.business_cents, p.currency::text as currency`
   return sql`
     select p.amount_cents::bigint as cents, p.tax_cents::bigint as tax, coalesce(p.tender_cents, p.amount_cents)::numeric as entered, ${payment} from patient_payment p
-    where p.organization_id = ${orgId} and p.paid_at >= ${start} and p.paid_at < ${end}
+    where p.organization_id = ${orgId} and p.prior_since is null and p.paid_at >= ${start} and p.paid_at < ${end}
       and (p.voided_at is null or p.voided_at >= ${end}) ${branch}
     union all
     select -p.amount_cents::bigint, -p.tax_cents::bigint, -coalesce(p.tender_cents, p.amount_cents)::numeric, ${payment} from patient_payment p
-    where p.organization_id = ${orgId} and p.paid_at < ${start}
+    where p.organization_id = ${orgId} and p.prior_since is null and p.paid_at < ${start}
       and p.voided_at >= ${start} and p.voided_at < ${end} ${branch}
     union all
     select -r.amount_cents::bigint, -r.tax_cents::bigint, -coalesce(r.tender_cents, r.amount_cents)::numeric, ${payment} from patient_payment_refund r
     join patient_payment p on p.organization_id = r.organization_id and p.id = r.payment_id
-    where r.organization_id = ${orgId} and r.refunded_at >= ${start} and r.refunded_at < ${end} ${branch}`
+    where r.organization_id = ${orgId} and p.prior_since is null and r.refunded_at >= ${start} and r.refunded_at < ${end} ${branch}`
 }
 
 /** Un importe que aún no se cobra ni se paga, al cambio de hoy. Pide `op` en la consulta. */

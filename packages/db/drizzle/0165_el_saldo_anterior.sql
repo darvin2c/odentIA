@@ -1,0 +1,4 @@
+ALTER TABLE "patient_charge" ADD COLUMN "prior_since" date;--> statement-breakpoint
+ALTER TABLE "patient_payment" ADD COLUMN "prior_since" date;--> statement-breakpoint
+ALTER TABLE "patient_charge" ADD CONSTRAINT "patient_charge_prior_check" CHECK ("patient_charge"."prior_since" IS NULL OR ("patient_charge"."patient_id" IS NOT NULL AND "patient_charge"."plan_item_id" IS NULL AND "patient_charge"."budget_item_id" IS NULL AND "patient_charge"."encounter_procedure_id" IS NULL AND "patient_charge"."product_id" IS NULL));--> statement-breakpoint
+ALTER TABLE "patient_payment" ADD CONSTRAINT "patient_payment_prior_check" CHECK ("patient_payment"."prior_since" IS NULL OR ("patient_payment"."patient_id" IS NOT NULL AND "patient_payment"."ticket_id" IS NULL AND "patient_payment"."payment_method_id" IS NULL AND "patient_payment"."tender_cents" IS NULL AND "patient_payment"."tax_cents" = 0));

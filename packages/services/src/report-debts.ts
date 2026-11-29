@@ -41,6 +41,15 @@ export function debtDaysSql(since: SQL, moment: SQL, zone: SQL): SQL {
   return sql`((${moment} at time zone ${zone})::date - (${since} at time zone ${zone})::date)`
 }
 
+/**
+ * Desde cuándo se debe un concepto: lo anotado aquí, desde que se anotó; un «Saldo anterior»,
+ * desde la fecha del sistema anterior (al mediodía, para que la zona no le cambie el día). Solo
+ * da la antigüedad: si el concepto existía en un momento lo sigue diciendo `created_at`.
+ */
+export function debtSinceSql(alias: string): SQL {
+  return sql.raw(`coalesce((${alias}.prior_since + time '12:00') at time zone 'UTC', ${alias}.created_at)`)
+}
+
 /** Existía en ese momento y todavía no estaba anulado. */
 function liveAt(alias: "a" | "c" | "p", column: "created_at" | "paid_at"): SQL {
   return sql.raw(`${alias}.${column} < m.at_moment and (${alias}.voided_at is null or ${alias}.voided_at >= m.at_moment)`)
@@ -78,7 +87,7 @@ export function overdueDebtSql(orgId: string, moments: Date[], days: number, bra
       group by m.idx, x.patient_id, x.currency
       having sum(x.cents) > 0
     ), owed as materialized (
-      select b.idx, c.patient_id, c.currency, sum(c.amount_cents - coalesce(ap.applied, 0)) as owed, min(c.created_at) as since
+      select b.idx, c.patient_id, c.currency, sum(c.amount_cents - coalesce(ap.applied, 0)) as owed, min(${debtSinceSql("c")}) as since
       from balance b join m on m.idx = b.idx
       join patient_charge c on c.organization_id = ${orgId} and c.patient_id = b.patient_id and c.currency = b.currency
         and ${liveAt("c", "created_at")} ${branch}

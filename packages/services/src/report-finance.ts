@@ -630,9 +630,9 @@ export async function newPatientValue(tx: Db, orgId: string, end: Date, options:
     ), paid as (
       select c.patient_id,
         coalesce((select sum(${paymentValueSql(sql`p.amount_cents`)}) from patient_payment p where p.organization_id = ${orgId} and p.patient_id = c.patient_id
-          and p.voided_at is null and p.paid_at >= c.starts_at and p.paid_at < c.starts_at + interval '6 months'), 0)
+          and p.voided_at is null and p.prior_since is null and p.paid_at >= c.starts_at and p.paid_at < c.starts_at + interval '6 months'), 0)
         - coalesce((select sum(${paymentValueSql(sql`r.amount_cents`)}) from patient_payment_refund r join patient_payment p on p.organization_id = r.organization_id and p.id = r.payment_id
-          where r.organization_id = ${orgId} and r.patient_id = c.patient_id
+          where r.organization_id = ${orgId} and r.patient_id = c.patient_id and p.prior_since is null
             and r.refunded_at >= c.starts_at and r.refunded_at < c.starts_at + interval '6 months'), 0) as cents
       from cohort c cross join ${orgMoneySql(orgId)}
     )
@@ -739,7 +739,7 @@ export async function collectedByTreatment(tx: Db, orgId: string, span: Span, op
         and a.created_at >= ${at(span.start)} and a.created_at < ${at(span.end)}
         and (a.voided_at is null or a.voided_at >= ${at(span.end)} or a.return_id is not null)
         and (c.voided_at is null or c.voided_at >= ${at(span.end)} or a.return_id is not null)
-        and (p.voided_at is null or p.voided_at >= ${at(span.end)}) ${branch}
+        and (p.voided_at is null or p.voided_at >= ${at(span.end)}) and p.prior_since is null ${branch}
       union all
       select coalesce(sc.name, c.description),
         -${paymentValueSql(sql`(a.amount_cents - coalesce((select sum(n.amount_cents) from patient_payment_application n
@@ -753,7 +753,7 @@ export async function collectedByTreatment(tx: Db, orgId: string, span: Span, op
       cross join ${orgMoneySql(orgId)}
       where a.organization_id = ${orgId} and a.return_id is not null
         and a.voided_at >= ${at(span.start)} and a.voided_at < ${at(span.end)}
-        and (p.voided_at is null or p.voided_at >= ${at(span.end)}) ${branch}
+        and (p.voided_at is null or p.voided_at >= ${at(span.end)}) and p.prior_since is null ${branch}
     )
     select name, round(sum(cents))::text as cents from x group by 1 order by sum(cents) desc`)
   const all = rows.map((row) => ({ name: row.name, cents: safeCents(row.cents) })).filter((row) => row.cents > 0)
@@ -1266,9 +1266,9 @@ export async function getReportPromotions(tx: Db, orgId: string, query: ReportQu
   /** Lo que pagó la persona desde `from` hasta hoy, con el valor de cada pago, menos lo devuelto de esos mismos pagos: la misma cuenta por promoción y en el total. */
   const collectedSince = (patient: SQL, from: SQL): SQL => sql`
     coalesce((select sum(${paymentValueSql(sql`x.amount_cents`, "x")}) from patient_payment x where x.organization_id = ${orgId} and x.patient_id = ${patient}
-      and x.voided_at is null and x.paid_at >= ${from} and x.paid_at < ${at(now)}), 0)
+      and x.voided_at is null and x.prior_since is null and x.paid_at >= ${from} and x.paid_at < ${at(now)}), 0)
     - coalesce((select sum(${paymentValueSql(sql`r.amount_cents`, "x")}) from patient_payment_refund r join patient_payment x on x.organization_id = r.organization_id and x.id = r.payment_id
-      where r.organization_id = ${orgId} and r.patient_id = ${patient} and x.voided_at is null
+      where r.organization_id = ${orgId} and r.patient_id = ${patient} and x.voided_at is null and x.prior_since is null
         and x.paid_at >= ${from} and r.refunded_at < ${at(now)}), 0)`
   const rows = await tx.execute<{
     promotionId: string

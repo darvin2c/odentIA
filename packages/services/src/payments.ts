@@ -3517,6 +3517,8 @@ export function accountBalances(rows: {
     currency: string
     amountCents: number
     voidedAt: Date | null
+    /** Lo que ya tenía a favor en el sistema anterior: está a favor, pero no se pagó aquí. */
+    priorSince?: string | null
   }>
   applications: ReadonlyArray<{ paymentId: string; amountCents: number; voidedAt: Date | null }>
   refunds: ReadonlyArray<{ paymentId: string; amountCents: number }>
@@ -3536,11 +3538,14 @@ export function accountBalances(rows: {
     const refunded = sum(rows.refunds.filter((r) => currencyOf.get(r.paymentId) === unit))
     const porCobrar = charged - applied
     const aFavor = paid - applied - refunded
+    const prior = livePayments.filter((p) => p.priorSince && p.currency === unit)
+    const priorIds = new Set(prior.map((p) => p.id))
+    const priorRefunded = sum(rows.refunds.filter((r) => priorIds.has(r.paymentId)))
     return {
       currency: unit,
       porCobrar,
-      // Neto que conserva la clínica: lo cobrado menos lo devuelto.
-      pagado: paid - refunded,
+      // Neto que conserva la clínica: lo cobrado menos lo devuelto, sin lo del sistema anterior.
+      pagado: paid - refunded - (sum(prior) - priorRefunded),
       aFavor,
       // Lo que de verdad falta: lo que debe menos lo que ya tiene a favor.
       saldo: Math.max(porCobrar - Math.max(aFavor, 0), 0),
@@ -3740,7 +3745,7 @@ export async function getAccountSummary(tx: Db, orgId: string, patientId: string
         totalCents: charge.amountCents,
         paidCents: paid,
         saldoCents: charge.amountCents - paid,
-        since: charge.createdAt,
+        since: charge.priorSince ? new Date(`${charge.priorSince}T12:00:00Z`) : charge.createdAt,
         budgetItemId: charge.budgetItemId,
         planItemId: charge.planItemId,
         encounterProcedureId: charge.encounterProcedureId,
