@@ -192,12 +192,12 @@ describe("la IA mira las fotos de un producto y propone", () => {
       asked.json.proposals.map((p: { field: string; value: unknown }) => [p.field, p.value]),
     )
     expect(byField).toMatchObject({
-      nombre: "Zapatilla de lona",
-      categoria: "Zapatillas",
+      name: "Zapatilla de lona",
+      category: "Zapatillas",
       "field:material": "Lona",
       color: { name: "negra", hex: "#1f1f1f", hex2: null, photos: fotos },
-      palabras: ["zapatilla", "lona", "negra"],
-      descripcion: "Zapatilla negra de lona, con pasadores blancos.",
+      keywords: ["zapatilla", "lona", "negra"],
+      description: "Zapatilla negra de lona, con pasadores blancos.",
       "question:horma": null,
     })
     // Lo que no se ve no se propone: ni cómo calza, ni un dato que no está en la plantilla.

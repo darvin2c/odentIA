@@ -202,7 +202,7 @@ describe("los datos del rubro y qué tan lista está para Sofi (decisión 2)", (
       industryData: { material: "Plástico" },
     })
     expect(bad.status).toBe(400)
-    expect(bad.json.error.fields["rubroData.material"]).toBeTruthy()
+    expect(bad.json.error.fields["industryData.material"]).toBeTruthy()
     expect(
       (
         await call("rosa", "PATCH", `${base}/products/${id}`, {

@@ -2218,7 +2218,7 @@ describe("la captura revisada (mesa «Imágenes en gestorIA»)", () => {
     }
     const old = await annotate(13900)
     await checkReceipts(db.ownerDb, reader, { files: buckets.attachments })
-    expect((await detail(old.id)).payments[0].check.differences).toEqual(["fecha"])
+    expect((await detail(old.id)).payments[0].check.differences).toEqual(["date"])
   })
 
   it("C10: la misma captura o el mismo número de operación en otro pedido lo dicen los dos", async () => {

@@ -54,8 +54,8 @@ describe("la revisión de lo propuesto", () => {
       value: "3,5 g",
       reason: "Se lee",
     })
-    expect(fields(out)).not.toContain("dato:nso")
-    expect(fields(out)).not.toContain("dato:piel")
+    expect(fields(out)).not.toContain("field:nso")
+    expect(fields(out)).not.toContain("field:piel")
     expect(fields(out)).toEqual(
       expect.arrayContaining(["question:nso", "question:piel", "question:vence"]),
     )
@@ -93,9 +93,9 @@ describe("la revisión de lo propuesto", () => {
       { photos, industry: "footwear", templates },
       photos,
     )
-    expect(fields(out)).toContain("pregunta:material")
-    expect(fields(out)).not.toContain("nombre")
-    expect(fields(out)).toContain("descripcion")
+    expect(fields(out)).toContain("question:material")
+    expect(fields(out)).not.toContain("name")
+    expect(fields(out)).toContain("description")
   })
 
   it("«preciosa» o «girasoles» no hablan de precio; «S/ 129» sí", () => {

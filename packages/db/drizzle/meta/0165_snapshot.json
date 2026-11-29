@@ -1,5 +1,5 @@
 {
-  "id": "f75c43c9-be1f-4527-a310-21a023dc7455",
+  "id": "75ebe25c-a427-4982-adbd-bec8de70df7d",
   "prevId": "e6bb4562-d471-48fc-b16a-73c4d2ec3455",
   "version": "7",
   "dialect": "postgresql",
@@ -236,13 +236,6 @@
           "name": "type",
           "type": "text",
           "primaryKey": false,
-          "notNull": true,
-          "default": "NULL"
-        },
-        "request_type": {
-          "name": "request_type",
-          "type": "text",
-          "primaryKey": false,
           "notNull": true
         },
         "payload": {
@@ -263,13 +256,6 @@
           "primaryKey": false,
           "notNull": true,
           "default": "'pendiente'"
-        },
-        "request_status": {
-          "name": "request_status",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'pending'"
         },
         "result_message": {
           "name": "result_message",
@@ -330,28 +316,6 @@
           ],
           "isUnique": false,
           "where": "status = 'pendiente'",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "app_contract_request_due_idx": {
-          "name": "app_contract_request_due_idx",
-          "columns": [
-            {
-              "expression": "app",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "next_attempt_at",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "where": "request_status = 'pending'",
           "concurrently": false,
           "method": "btree",
           "with": {}
@@ -420,17 +384,9 @@
           "name": "app_contract_request_type_check",
           "value": "\"admin\".\"app_contract_request\".\"type\" IN ('cuenta.abrir','soporte.entrar','equipo.quitar')"
         },
-        "app_contract_request_request_type_check": {
-          "name": "app_contract_request_request_type_check",
-          "value": "\"admin\".\"app_contract_request\".\"request_type\" IN ('account.open','support.enter','team.remove')"
-        },
         "app_contract_request_status_check": {
           "name": "app_contract_request_status_check",
           "value": "\"admin\".\"app_contract_request\".\"status\" IN ('pendiente','hecho','fallo') AND (\"admin\".\"app_contract_request\".\"status\" = 'pendiente') = (\"admin\".\"app_contract_request\".\"done_at\" IS NULL)"
-        },
-        "app_contract_request_request_status_check": {
-          "name": "app_contract_request_request_status_check",
-          "value": "\"admin\".\"app_contract_request\".\"request_status\" IN ('pending','done','failed') AND (\"admin\".\"app_contract_request\".\"request_status\" = 'pending') = (\"admin\".\"app_contract_request\".\"done_at\" IS NULL)"
         }
       },
       "isRLSEnabled": false
@@ -6323,11 +6279,11 @@
         },
         "clinic_import_row_kind_check": {
           "name": "clinic_import_row_kind_check",
-          "value": "\"admin\".\"clinic_import_row\".\"kind\" IN ('paciente','cita')"
+          "value": "\"admin\".\"clinic_import_row\".\"kind\" IN ('paciente','cita','balance')"
         },
         "clinic_import_row_kind_refs_check": {
           "name": "clinic_import_row_kind_refs_check",
-          "value": "(\"admin\".\"clinic_import_row\".\"kind\" = 'paciente' AND \"admin\".\"clinic_import_row\".\"contact_id\" IS NOT NULL) OR (\"admin\".\"clinic_import_row\".\"kind\" = 'cita' AND \"admin\".\"clinic_import_row\".\"patient_id\" IS NOT NULL AND \"admin\".\"clinic_import_row\".\"record_id\" IS NOT NULL)"
+          "value": "(\"admin\".\"clinic_import_row\".\"kind\" = 'paciente' AND \"admin\".\"clinic_import_row\".\"contact_id\" IS NOT NULL) OR (\"admin\".\"clinic_import_row\".\"kind\" IN ('cita','balance') AND \"admin\".\"clinic_import_row\".\"patient_id\" IS NOT NULL AND \"admin\".\"clinic_import_row\".\"record_id\" IS NOT NULL)"
         }
       },
       "isRLSEnabled": false
@@ -22530,6 +22486,12 @@
           "primaryKey": false,
           "notNull": false
         },
+        "prior_since": {
+          "name": "prior_since",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": false
+        },
         "created_by": {
           "name": "created_by",
           "type": "text",
@@ -22864,6 +22826,10 @@
         "patient_charge_amount_check": {
           "name": "patient_charge_amount_check",
           "value": "\"patient_charge\".\"amount_cents\" > 0"
+        },
+        "patient_charge_prior_check": {
+          "name": "patient_charge_prior_check",
+          "value": "\"patient_charge\".\"prior_since\" IS NULL OR (\"patient_charge\".\"patient_id\" IS NOT NULL AND \"patient_charge\".\"plan_item_id\" IS NULL AND \"patient_charge\".\"budget_item_id\" IS NULL AND \"patient_charge\".\"encounter_procedure_id\" IS NULL AND \"patient_charge\".\"product_id\" IS NULL)"
         },
         "patient_charge_tax_check": {
           "name": "patient_charge_tax_check",
@@ -25112,6 +25078,12 @@
           "primaryKey": false,
           "notNull": false
         },
+        "prior_since": {
+          "name": "prior_since",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": false
+        },
         "created_by": {
           "name": "created_by",
           "type": "text",
@@ -25295,6 +25267,10 @@
       "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {
+        "patient_payment_prior_check": {
+          "name": "patient_payment_prior_check",
+          "value": "\"patient_payment\".\"prior_since\" IS NULL OR (\"patient_payment\".\"patient_id\" IS NOT NULL AND \"patient_payment\".\"ticket_id\" IS NULL AND \"patient_payment\".\"payment_method_id\" IS NULL AND \"patient_payment\".\"tender_cents\" IS NULL AND \"patient_payment\".\"tax_cents\" = 0)"
+        },
         "patient_payment_amount_check": {
           "name": "patient_payment_amount_check",
           "value": "\"patient_payment\".\"amount_cents\" > 0"
