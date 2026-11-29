@@ -18,3 +18,5 @@ WITH CHECK (store_id=public.app_store_id() AND NOT public.app_is_agent()
     AND m.author='person' AND m.actor_user_id=public.app_user_id() AND m.delivery='unsent')
   AND EXISTS (SELECT 1 FROM public.store_member WHERE store_id=public.app_store_id()
     AND user_id=public.app_user_id() AND role IN ('owner','admin','sales')));
+--> statement-breakpoint
+GRANT DELETE ON public.store_meta_app TO gestoria_app;
