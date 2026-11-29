@@ -71,7 +71,13 @@ import type {
 import { invitationText, PICKUP_CONDITIONS } from "./reparto-vista.js"
 import { INVITATION_DAYS, inStore, StoreError } from "./stores.js"
 import { addDays, startOfDay, storeClockIn } from "./time.js"
-import { addCasePhotoIn, caseOfExchangeIn, caseReceiveInput, receiveCaseIn } from "./vueltas.js"
+import {
+  addCasePhotoIn,
+  caseOfExchangeIn,
+  caseReceiveInput,
+  dropUploaded,
+  receiveCaseIn,
+} from "./vueltas.js"
 import { uniqueViolation } from "./whatsapp.js"
 
 /**
@@ -636,29 +642,46 @@ export async function courierPickedUp(
   orderId: string,
   input: z.infer<typeof courierPickupInput>,
   photo: { photo: Uint8Array; type: PhotoType },
+  files: Storage | null | undefined,
 ) {
   uuidOr404(orderId)
   const words = PICKUP_CONDITIONS.find((c) => c.value === input.condition)?.label ?? input.condition
-  return marked(() =>
-    courierRun(appDb, person, storeId, { key: input.key, orderId, kind: "recogido" })(
-      async (tx) => {
-        const kase = await caseOfExchangeIn(tx, orderId)
-        if (!kase || kase.way !== "recojo")
-          throw new StoreError(409, "NOT_PICKUP", "Este pedido no tiene nada que recoger")
-        await addCasePhotoIn(tx, storeId, person.userId, kase.id, "recojo", {
-          bytes: photo.photo,
-          type: photo.type,
-        })
-        await receiveCaseIn(
-          tx,
-          storeId,
-          person.userId,
-          kase.id,
-          caseReceiveInput.parse({ note: words }),
-        )
-      },
-    ),
-  )
+  const uploaded: string[] = []
+  try {
+    const done = await marked(() =>
+      courierRun(appDb, person, storeId, { key: input.key, orderId, kind: "recogido" })(
+        async (tx) => {
+          const kase = await caseOfExchangeIn(tx, orderId)
+          if (!kase || kase.way !== "recojo")
+            throw new StoreError(409, "NOT_PICKUP", "Este pedido no tiene nada que recoger")
+          await addCasePhotoIn(
+            tx,
+            files,
+            storeId,
+            person.userId,
+            kase.id,
+            "recojo",
+            { bytes: photo.photo, type: photo.type },
+            uploaded,
+          )
+          await receiveCaseIn(
+            tx,
+            storeId,
+            person.userId,
+            kase.id,
+            caseReceiveInput.parse({ note: words }),
+          )
+        },
+      ),
+    )
+    // Ya estaba hecho con esa clave: la foto de este envío no quedó en ningún caso.
+    if (done.already) await dropUploaded(files, uploaded)
+    return done
+  } catch (error) {
+    // La foto no quedó en ningún caso: no queda sin dueño en el bucket.
+    await dropUploaded(files, uploaded)
+    throw error
+  }
 }
 
 export const courierMissedInput = z.object({

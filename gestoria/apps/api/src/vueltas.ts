@@ -2,6 +2,7 @@ import {
   type CaseLine,
   customerCredit,
   type Db,
+  MAX_PHOTO_BYTES,
   NOT_EXCHANGED,
   orderEvent,
   orderPayment,
@@ -41,6 +42,7 @@ import {
 import { z } from "zod"
 import type { Person } from "./account.js"
 import { agentName, GESTORIA_ACTOR, SOFI_ACTOR } from "./agent.js"
+import { paymentOwnerOf } from "./attachments.js"
 import { balanceIn, balancesIn } from "./balance.js"
 import { courierNamesIn, slotLabel } from "./couriers.js"
 import { daysBetween } from "./customer-metrics.js"
@@ -54,6 +56,9 @@ import {
   refundMethodIn,
   settleRefundIn,
 } from "./exchanges.js"
+import type { Storage } from "./files.js"
+import { returnCasePhotoKey } from "./keys.js"
+import { MediaOff } from "./media.js"
 import { formatMoney } from "./money.js"
 import {
   dayText,
@@ -2050,38 +2055,88 @@ export function caseStateError(kase: Pick<CaseRow, "state" | "kind">): StoreErro
 
 /* ------------------------------------------------------------------------ las fotos */
 
-/** Una foto del caso (la falla o el recojo), mirada por su contenido como las capturas. */
+/**
+ * De quién es la foto de un caso: la clienta del pedido entregado. El repartidor no ve ese pedido
+ * (la base solo le deja el de su cambio, que lleva la misma ficha): en su modo se toma de este.
+ */
+async function photoOwnerIn(
+  tx: Db,
+  storeId: string,
+  kase: Pick<CaseRow, "orderId" | "exchangeOrderId">,
+) {
+  for (const orderId of [kase.orderId, kase.exchangeOrderId]) {
+    if (!orderId) continue
+    const [row] = await tx
+      .select({
+        id: saleOrder.id,
+        customerId: saleOrder.customerId,
+        conversationId: saleOrder.conversationId,
+        test: saleOrder.test,
+      })
+      .from(saleOrder)
+      .where(and(eq(saleOrder.id, orderId), eq(saleOrder.storeId, storeId)))
+    if (row) return paymentOwnerOf(row)
+  }
+  throw new StoreError(404, "NOT_FOUND", "Ese pedido ya no está")
+}
+
+/**
+ * Una foto del caso (la falla o el recojo), mirada por su contenido como las capturas. Es de la
+ * clienta: va al bucket de las clientas (ADR 0246), en la carpeta de la clienta del pedido, y la
+ * fila guarda solo su clave. Lo subido se anota en `uploaded`: si la operación entera no termina,
+ * quien la llama lo borra (la foto no queda sin dueño en el bucket).
+ */
 export async function addCasePhotoIn(
   tx: Db,
+  files: Storage | null | undefined,
   storeId: string,
   actor: string,
   caseId: string,
   kind: ReturnPhotoKind,
   photo: { bytes: Uint8Array; type: PhotoType },
+  uploaded: string[] = [],
 ) {
   const kase = await caseIn(tx, storeId, caseId, true)
   if (kase.state === "cerrado" || kase.state === "rechazado") throw caseStateError(kase)
   if (!PHOTO_TYPES.includes(photo.type))
     throw new StoreError(400, "VALIDATION_ERROR", "La foto tiene que ser JPEG, PNG o WebP")
-  const [row] = await tx
-    .insert(returnCasePhoto)
-    .values({
-      storeId,
-      caseId,
-      kind,
-      photoType: photo.type,
-      photo: Buffer.from(photo.bytes),
-      createdBy: actor,
-    })
-    .returning({ id: returnCasePhoto.id })
+  if (photo.bytes.length > MAX_PHOTO_BYTES)
+    throw new StoreError(400, "PHOTO_TOO_LARGE", "La foto pesa demasiado. Prueba con otra.")
+  if (!files) throw new MediaOff()
+  const id = crypto.randomUUID()
+  const key = returnCasePhotoKey(storeId, await photoOwnerIn(tx, storeId, kase), caseId, id)
+  await files.put(key, photo.bytes, photo.type)
+  uploaded.push(key)
+  await tx.insert(returnCasePhoto).values({
+    id,
+    storeId,
+    caseId,
+    kind,
+    photoType: photo.type,
+    photoKey: key,
+    createdBy: actor,
+  })
   await logStep(tx, kase, actor, "foto", { foto: kind })
-  return row!.id
+  return id
 }
 
-export async function casePhotoIn(tx: Db, storeId: string, caseId: string, photoId: string) {
+/** Borra lo que una operación que no terminó dejó subido; nunca tapa el error de la operación. */
+export async function dropUploaded(files: Storage | null | undefined, uploaded: string[]) {
+  if (!files) return
+  for (const key of uploaded) await files.remove(key).catch(() => undefined)
+}
+
+/** La foto de un caso: su tipo y su contenido, desde el bucket de las clientas. */
+export async function casePhotoIn(
+  tx: Db,
+  files: Storage | null | undefined,
+  storeId: string,
+  caseId: string,
+  photoId: string,
+) {
   uuidOr404(photoId)
   const [row] = await tx
-    .select({ type: returnCasePhoto.photoType, photo: returnCasePhoto.photo })
+    .select({ type: returnCasePhoto.photoType, key: returnCasePhoto.photoKey })
     .from(returnCasePhoto)
     .where(
       and(
@@ -2090,8 +2145,9 @@ export async function casePhotoIn(tx: Db, storeId: string, caseId: string, photo
         eq(returnCasePhoto.storeId, storeId),
       ),
     )
-  if (!row) throw new StoreError(404, "NOT_FOUND", "Esa foto ya no está")
-  return row
+  const bytes = row && files ? await files.get(row.key) : null
+  if (!row || !bytes) throw new StoreError(404, "NOT_FOUND", "Esa foto ya no está")
+  return { type: row.type, photo: bytes }
 }
 
 /* ------------------------------------------------------------------- las listas */
@@ -2495,17 +2551,24 @@ export async function addCasePhoto(
   caseId: string,
   kind: ReturnPhotoKind,
   photo: { bytes: Uint8Array; type: PhotoType },
+  files: Storage | null | undefined,
 ) {
-  return inStore(
-    appDb,
-    person,
-    storeId,
-    kind === "recojo" ? "entregas" : "ventas.atender",
-    async (tx, seat) => {
-      await addCasePhotoIn(tx, storeId, person.userId, caseId, kind, photo)
-      return caseDetailIn(tx, storeId, caseId, seat)
-    },
-  )
+  const uploaded: string[] = []
+  try {
+    return await inStore(
+      appDb,
+      person,
+      storeId,
+      kind === "recojo" ? "entregas" : "ventas.atender",
+      async (tx, seat) => {
+        await addCasePhotoIn(tx, files, storeId, person.userId, caseId, kind, photo, uploaded)
+        return caseDetailIn(tx, storeId, caseId, seat)
+      },
+    )
+  } catch (error) {
+    await dropUploaded(files, uploaded)
+    throw error
+  }
 }
 
 export async function casePhoto(
@@ -2514,9 +2577,10 @@ export async function casePhoto(
   storeId: string,
   caseId: string,
   photoId: string,
+  files: Storage | null | undefined,
 ) {
   return inStore(appDb, person, storeId, "ventas.atender", (tx) =>
-    casePhotoIn(tx, storeId, caseId, photoId),
+    casePhotoIn(tx, files, storeId, caseId, photoId),
   )
 }
 

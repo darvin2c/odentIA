@@ -1099,6 +1099,7 @@ export function createApp(deps: AppDeps) {
         orderId,
         input,
         courierPhoto(photo, MAX_PHOTO_BYTES),
+        deps.attachments,
       ),
     )
   })
@@ -2016,12 +2017,27 @@ export function createApp(deps: AppDeps) {
     if (!type)
       throw new StoreError(400, "VALIDATION_ERROR", "La foto tiene que ser JPEG, PNG o WebP")
     return c.json({
-      case: await addCasePhoto(deps.appDb, c.get("person"), id, caseId, kind, { bytes, type }),
+      case: await addCasePhoto(
+        deps.appDb,
+        c.get("person"),
+        id,
+        caseId,
+        kind,
+        { bytes, type },
+        deps.attachments,
+      ),
     })
   })
   app.get("/api/stores/:id/returns/:caseId/photos/:photoId", async (c) => {
     const { id, caseId, photoId } = c.req.param()
-    const image = await casePhoto(deps.appDb, c.get("person"), id, caseId, photoId)
+    const image = await casePhoto(
+      deps.appDb,
+      c.get("person"),
+      id,
+      caseId,
+      photoId,
+      deps.attachments,
+    )
     return c.body(new Uint8Array(image.photo), 200, {
       "content-type": image.type,
       "x-content-type-options": "nosniff",

@@ -19,6 +19,7 @@ import { and, eq, isNotNull, ne } from "drizzle-orm"
 import type { z } from "zod"
 import type { Person } from "./account.js"
 import { SOFI_ACTOR } from "./agent.js"
+import type { Buckets } from "./files.js"
 import {
   addReceipt,
   createOrderIn,
@@ -78,7 +79,11 @@ const lucia: Person = {
 
 const DAY_MS = 86_400_000
 
-export async function seedDemoReturns(tx: Db, storeId: string): Promise<void> {
+export async function seedDemoReturns(
+  tx: Db,
+  storeId: string,
+  files: Buckets | null = null,
+): Promise<void> {
   const [already] = await tx
     .select({ id: returnCase.id })
     .from(returnCase)
@@ -298,13 +303,23 @@ export async function seedDemoReturns(tx: Db, storeId: string): Promise<void> {
     takes: [{ variantId: await variant("Zapatilla urbana", "negra 40"), quantity: 1 }],
   })
   // Una foto de la demo que todavía está en la base (las pasa al almacenamiento `seedDemoMedia`).
+  // Las del caso van al bucket de las clientas (ADR 0246): sin buckets, el caso queda sin fotos.
   const [stored] = await tx
     .select({ type: productPhoto.contentType, bytes: productPhoto.content })
     .from(productPhoto)
     .where(and(eq(productPhoto.storeId, storeId), isNotNull(productPhoto.content)))
     .limit(1)
   const photo = stored?.bytes ? { bytes: new Uint8Array(stored.bytes), type: stored.type } : null
-  if (photo) await addCasePhotoIn(tx, storeId, SOFI_ACTOR, gabrielaCase.id, "falla", photo)
+  if (photo && files)
+    await addCasePhotoIn(
+      tx,
+      files.attachments,
+      storeId,
+      SOFI_ACTOR,
+      gabrielaCase.id,
+      "falla",
+      photo,
+    )
   const gabrielaExchange = await approve(gabrielaCase.id, today)
   await markDelivered(tx, lucia, storeId, gabrielaExchange.exchangeId!, {
     collectedCents: null,
@@ -312,7 +327,16 @@ export async function seedDemoReturns(tx: Db, storeId: string): Promise<void> {
     payments: [],
   })
   // La foto del recojo: la que tomó quien la recogió, para revisarla.
-  if (photo) await addCasePhotoIn(tx, storeId, lucia.userId, gabrielaCase.id, "recojo", photo)
+  if (photo && files)
+    await addCasePhotoIn(
+      tx,
+      files.attachments,
+      storeId,
+      lucia.userId,
+      gabrielaCase.id,
+      "recojo",
+      photo,
+    )
 
   // Renata: devolución total desde Arequipa, por Shalom; pagó por la pasarela.
   const renata = await delivered(

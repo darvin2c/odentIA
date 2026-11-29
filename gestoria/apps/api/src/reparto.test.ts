@@ -27,7 +27,7 @@ import { and, eq, sql } from "drizzle-orm"
 import { createLocalJWKSet, exportJWK, generateKeyPair, type JWK, SignJWT } from "jose"
 import { afterAll, beforeAll, describe, expect, it } from "vitest"
 import { createApp } from "./app.js"
-import { memoryStorage } from "./files.js"
+import { memoryBuckets } from "./files.js"
 import { asCourier, courierPlata } from "./reparto.js"
 import { addDays, dayIn } from "./time.js"
 
@@ -39,7 +39,7 @@ const SERVER = "https://servidor.gestoria.test"
 let db: TestDb
 let privateKey: Awaited<ReturnType<typeof generateKeyPair>>["privateKey"]
 let app: ReturnType<typeof createApp>
-const storage = memoryStorage()
+const buckets = memoryBuckets()
 
 const people = {
   rosa: { id: "u-rosa", email: "rosa@calzados.test", name: "Rosa Quispe" },
@@ -151,7 +151,8 @@ beforeAll(async () => {
     account: { url: ACCOUNT, eventsSecret: "", keys: createLocalJWKSet({ keys: [jwk] }) },
     webURL: WEB,
     repartoURL: REPARTO,
-    storage,
+    storage: buckets.store,
+    attachments: buckets.attachments,
   })
   for (const who of Object.keys(people) as Who[]) await call(who, "GET", "/api/me")
   await db.ownerDb.insert(store).values([
@@ -603,7 +604,7 @@ describe("«Hoy»: solo lo asignado, de cada tienda por separado", () => {
       .from(orderPhoto)
       .where(eq(orderPhoto.orderId, sofia.id))
     expect(photos).toHaveLength(1)
-    expect(storage.files.has(`${photos[0]!.key}/original`)).toBe(true)
+    expect(buckets.attachments.files.has(`${photos[0]!.key}/original`)).toBe(true)
   })
 
   /** Una devolución con recojo hoy, aprobada y asignada a Kevin: su viaje solo recoge. */
@@ -681,10 +682,17 @@ describe("«Hoy»: solo lo asignado, de cada tienda por separado", () => {
       .from(returnCase)
       .where(eq(returnCase.id, caseId))
     expect(received?.by).toBe("u-kevin")
-    const photos = await db.ownerDb.execute<{ n: number }>(
-      sql`select count(*)::int as n from return_case_photo where case_id = ${caseId} and kind = 'recojo'`,
+    const photos = await db.ownerDb.execute<{ photo_key: string }>(
+      sql`select photo_key from return_case_photo where case_id = ${caseId} and kind = 'recojo'`,
     )
-    expect(photos[0]?.n).toBe(1)
+    expect(photos).toHaveLength(1)
+    // La foto del recojo es de la clienta: en su bucket, en la carpeta de su caso, y una sola vez
+    // aunque la cola la reenvíe.
+    expect(photos[0]!.photo_key).toContain(`/returns/${caseId}/photos/`)
+    expect(buckets.attachments.files.has(photos[0]!.photo_key)).toBe(true)
+    expect(
+      [...buckets.attachments.files.keys()].filter((k) => k.includes(`/returns/${caseId}/`)),
+    ).toHaveLength(1)
     const [state] = await db.ownerDb
       .select({ state: saleOrder.state })
       .from(saleOrder)

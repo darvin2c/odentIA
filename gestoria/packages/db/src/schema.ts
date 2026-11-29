@@ -4508,8 +4508,10 @@ export const RETURN_PHOTO_KINDS = ["falla", "recojo"] as const
 export type ReturnPhotoKind = (typeof RETURN_PHOTO_KINDS)[number]
 
 /**
- * Las fotos de un caso, guardadas por su contenido como las capturas de pago: la de la falla que
- * manda la clienta y la del recojo, que toma el repartidor en gestorIA Reparto. Solo se agregan.
+ * Las fotos de un caso: la de la falla que manda la clienta y la del recojo, que toma el repartidor
+ * en gestorIA Reparto. Son de la clienta: van al bucket de las clientas (ADR 0246), en la carpeta
+ * de la clienta del pedido (`photo_key`); la base no guarda los bytes. Solo se agregan; al borrar
+ * el caso, el pedido, la clienta o la tienda, la base anota la clave para borrarla (`media_trash`).
  */
 export const returnCasePhoto = pgTable(
   "return_case_photo",
@@ -4519,14 +4521,14 @@ export const returnCasePhoto = pgTable(
     caseId: uuid("case_id").notNull(),
     kind: text("kind").$type<ReturnPhotoKind>().notNull(),
     photoType: text("photo_type").$type<PhotoType>().notNull(),
-    photo: bytea("photo").notNull(),
+    photoKey: text("photo_key").notNull(),
     createdBy: text("created_by").notNull(),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (table) => [
     check(
       "return_case_photo_check",
-      sql`${inList("kind", RETURN_PHOTO_KINDS)} and ${inList("photo_type", PHOTO_TYPES)} and octet_length(${table.photo}) between 1 and ${sql.raw(String(MAX_PHOTO_BYTES))}`,
+      sql`${inList("kind", RETURN_PHOTO_KINDS)} and ${inList("photo_type", PHOTO_TYPES)} and ${table.photoKey} ~ '^[a-z0-9/-]{1,200}$'`,
     ),
     foreignKey({
       name: "return_case_photo_case_fkey",

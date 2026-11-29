@@ -146,7 +146,7 @@ export async function seedDemoStore(
     await seedDemoTeam(tx as unknown as Db, DEMO_STORE_ID)
     await seedDemoOrderInside(tx as unknown as Db, DEMO_STORE_ID, files)
     await seedDemoReparto(tx as unknown as Db, DEMO_STORE_ID)
-    await seedDemoReturns(tx as unknown as Db, DEMO_STORE_ID)
+    await seedDemoReturns(tx as unknown as Db, DEMO_STORE_ID, files)
     await seedDemoRepartoCalle(tx as unknown as Db, DEMO_STORE_ID)
     await seedDemoRepartoPlata(tx as unknown as Db, DEMO_STORE_ID)
     await seedDemoOnDelivery(tx as unknown as Db, DEMO_STORE_ID)

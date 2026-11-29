@@ -18,6 +18,7 @@ import {
   orderPayment,
   productVariant,
   returnCase,
+  returnCasePhoto,
   saleOrder,
   saleOrderLine,
   stockMovement,
@@ -26,6 +27,7 @@ import {
   storeDeliveryMethod,
   storeMember,
   storePaymentLink,
+  withPerson,
 } from "@gestoria/db"
 import { startTestDb, type TestDb } from "@gestoria/db/testing"
 import { and, eq, sql } from "drizzle-orm"
@@ -33,6 +35,7 @@ import { createLocalJWKSet, exportJWK, generateKeyPair, type JWK, SignJWT } from
 import { afterAll, beforeAll, describe, expect, it } from "vitest"
 import { SOFI_ACTOR, withAgent } from "./agent.js"
 import { createApp } from "./app.js"
+import { memoryBuckets } from "./files.js"
 import type { LinkDeps } from "./orders.js"
 import type { LinkAdapter } from "./payment-link.js"
 import { sealSecret } from "./secrets.js"
@@ -51,10 +54,13 @@ const SERVER = "https://servidor.gestoria.test"
 let db: TestDb
 let privateKey: Awaited<ReturnType<typeof generateKeyPair>>["privateKey"]
 let app: ReturnType<typeof createApp>
+const buckets = memoryBuckets()
 
 const people = {
   rosa: { id: "u-rosa", email: "rosa@calzados.test", name: "Rosa Quispe" },
   lucia: { id: "u-lucia", email: "lucia@calzados.test", name: "Lucía Torres" },
+  /** De otra tienda: no es del equipo de Calzados Rosa. */
+  ana: { id: "u-ana", email: "ana@hoja.test", name: "Ana Vega" },
 }
 type Who = keyof typeof people
 const storeId = randomUUID()
@@ -174,11 +180,18 @@ beforeAll(async () => {
     account: { url: ACCOUNT, eventsSecret: "", keys: createLocalJWKSet({ keys: [jwk] }) },
     webURL: WEB,
     link: linkDeps,
+    storage: buckets.store,
+    attachments: buckets.attachments,
   })
   for (const who of Object.keys(people) as Who[]) await call(who, "GET", "/api/yo")
   await db.ownerDb
     .insert(store)
     .values({ id: storeId, name: "Calzados Rosa", currency: "PEN", createdBy: "u-rosa" })
+  const otherStore = randomUUID()
+  await db.ownerDb
+    .insert(store)
+    .values({ id: otherStore, name: "Hoja Viva", currency: "PEN", createdBy: "u-ana" })
+  await db.ownerDb.insert(storeMember).values({ storeId: otherStore, userId: "u-ana", role: "owner" })
   await db.ownerDb.insert(storeMember).values([
     { storeId, userId: "u-rosa", role: "owner" },
     { storeId, userId: "u-lucia", role: "sales", addedBy: "u-rosa" },
@@ -470,6 +483,148 @@ describe("fuera de la política", () => {
         (e) => e.action === "aviso" && String(e.detail.texto).includes("esta vez no podemos"),
       ),
     ).toBe(true)
+  })
+})
+
+/** Una foto de verdad, de 1 × 1: el servidor mira sus primeros bytes. */
+const PNG = Buffer.from(
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==",
+  "base64",
+)
+
+describe("las fotos del caso, en el bucket de las clientas (ADR 0246)", () => {
+  const photoRequest = async (who: Who | null, method: string, path: string, body?: Buffer) => {
+    const response = await app.request(`${SERVER}${path}`, {
+      method,
+      headers: {
+        origin: WEB,
+        ...(who ? { authorization: `Bearer ${await tokenFor(who)}` } : {}),
+        ...(body ? { "content-type": "image/png" } : {}),
+      },
+      ...(body ? { body: new Uint8Array(body) } : {}),
+    })
+    return { status: response.status, response }
+  }
+
+  it("la foto va al bucket de las clientas, en la carpeta de la clienta; la base guarda solo su clave", async () => {
+    const original = await delivered([{ variantId: ids.z37, quantity: 1 }], {
+      customerName: "Elena Paz",
+      customerPhone: "+51 912 345 777",
+    })
+    const asked = await ask(original.id, {
+      returns: [{ variantId: ids.z37, quantity: 1 }],
+      takes: [{ variantId: ids.z38, quantity: 1 }],
+    })
+    expect(asked.status).toBe(201)
+    const caseId = asked.json.case.id as string
+    const [row] = await db.ownerDb
+      .select({ customerId: saleOrder.customerId })
+      .from(saleOrder)
+      .where(eq(saleOrder.id, original.id))
+    expect(row?.customerId).toBeTruthy()
+
+    const before = buckets.store.files.size
+    const sent = await photoRequest("lucia", "POST", `${base}/returns/${caseId}/photos`, PNG)
+    expect(sent.status).toBe(200)
+
+    const [saved] = await db.ownerDb
+      .select({ id: returnCasePhoto.id, key: returnCasePhoto.photoKey })
+      .from(returnCasePhoto)
+      .where(eq(returnCasePhoto.caseId, caseId))
+    expect(saved?.key).toBe(
+      `stores/${storeId}/customers/${row!.customerId}/returns/${caseId}/photos/${saved!.id}`,
+    )
+    // En el bucket de las clientas y en ninguna otra parte: ni en el de la tienda ni en la base.
+    expect(buckets.attachments.files.get(saved!.key)?.bytes).toEqual(new Uint8Array(PNG))
+    expect(buckets.store.files.size).toBe(before)
+    const columns = await db.ownerDb.execute<{ column_name: string }>(
+      sql`select column_name from information_schema.columns where table_name = 'return_case_photo'`,
+    )
+    expect(columns.map((c) => c.column_name)).not.toContain("photo")
+
+    // Quien atiende la baja desde el servidor, sin enlace firmado.
+    const down = await photoRequest(
+      "lucia",
+      "GET",
+      `${base}/returns/${caseId}/photos/${saved!.id}`,
+    )
+    expect(down.status).toBe(200)
+    expect(down.response.headers.get("content-type")).toBe("image/png")
+    expect(Buffer.from(await down.response.arrayBuffer())).toEqual(PNG)
+
+    // Quien no ve el caso no baja la foto: sin cuenta, de otra tienda ni con otra foto.
+    const path = `${base}/returns/${caseId}/photos/${saved!.id}`
+    expect((await photoRequest(null, "GET", path)).status).toBe(401)
+    const outsider = await photoRequest("ana", "GET", path)
+    expect(outsider.status).toBeGreaterThanOrEqual(400)
+    expect(outsider.status).toBeLessThan(500)
+    expect((await photoRequest("ana", "POST", path.replace(/\/photos\/.*/, "/photos"), PNG)).status).toBeGreaterThanOrEqual(400)
+    expect((await photoRequest("lucia", "GET", `${base}/returns/${caseId}/photos/${randomUUID()}`)).status).toBe(404)
+
+    // La base no deja guardar la clave de otra tienda, de otro caso ni de cualquier carpeta.
+    const lucia = { userId: people.lucia.id, email: people.lucia.email, storeId }
+    const insert = (photoKey: string) =>
+      withPerson(db.appDb, lucia, (tx) =>
+        tx.insert(returnCasePhoto).values({
+          storeId,
+          caseId,
+          kind: "falla",
+          photoType: "image/png",
+          photoKey,
+          createdBy: lucia.userId,
+        }),
+      )
+    const folder = `stores/${storeId}/customers/${row!.customerId}`
+    for (const bad of [
+      `stores/${randomUUID()}/customers/${row!.customerId}/returns/${caseId}/photos/${randomUUID()}`,
+      `${folder}/returns/${randomUUID()}/photos/${randomUUID()}`,
+      `${folder}/payments/${randomUUID()}/receipt/${randomUUID()}`,
+      `stores/${storeId}/brand/logo/${randomUUID()}`,
+    ])
+      await expect(insert(bad)).rejects.toThrow()
+    await insert(`${folder}/returns/${caseId}/photos/${randomUUID()}`)
+
+    // La foto de un caso no se baja por el de otro.
+    const other = await ask(
+      (await delivered([{ variantId: ids.z38, quantity: 1 }], { customerName: "Ruth Gil" })).id,
+      { returns: [{ variantId: ids.z38, quantity: 1 }], takes: [{ variantId: ids.z39, quantity: 1 }] },
+    )
+    expect(
+      (await photoRequest("lucia", "GET", `${base}/returns/${other.json.case.id}/photos/${saved!.id}`))
+        .status,
+    ).toBe(404)
+
+    // Al borrar el caso, la base anota la foto para borrarla del bucket (`media_trash`).
+    await db.ownerDb.delete(returnCase).where(eq(returnCase.id, caseId))
+    const trash = await db.ownerDb.execute<{ object_key: string }>(
+      sql`select object_key from media_trash where object_key = ${saved!.key}`,
+    )
+    expect(trash).toHaveLength(1)
+  })
+
+  it("un archivo que no es foto no entra ni deja nada en el bucket", async () => {
+    const original = await delivered([{ variantId: ids.z37, quantity: 1 }], {
+      customerName: "Mirta Lazo",
+    })
+    const asked = await ask(original.id, {
+      returns: [{ variantId: ids.z37, quantity: 1 }],
+      takes: [{ variantId: ids.z38, quantity: 1 }],
+    })
+    const caseId = asked.json.case.id as string
+    const files = buckets.attachments.files.size
+    const notPhoto = await photoRequest(
+      "lucia",
+      "POST",
+      `${base}/returns/${caseId}/photos`,
+      Buffer.from("no soy una foto"),
+    )
+    expect(notPhoto.status).toBe(400)
+    expect(buckets.attachments.files.size).toBe(files)
+    const none = await db.ownerDb
+      .select({ id: returnCasePhoto.id })
+      .from(returnCasePhoto)
+      .where(eq(returnCasePhoto.caseId, caseId))
+    expect(none).toHaveLength(0)
   })
 })
 

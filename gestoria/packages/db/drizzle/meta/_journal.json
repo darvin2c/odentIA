@@ -652,6 +652,20 @@
       "when": 1795926217745,
       "tag": "0108_reglas_avisos_al_repartidor",
       "breakpoints": true
+    },
+    {
+      "idx": 109,
+      "version": "7",
+      "when": 1795929817745,
+      "tag": "0109_fotos_del_caso_en_el_bucket",
+      "breakpoints": true
+    },
+    {
+      "idx": 110,
+      "version": "7",
+      "when": 1795933417745,
+      "tag": "0110_reglas_fotos_del_caso_en_el_bucket",
+      "breakpoints": true
     }
   ]
 }
