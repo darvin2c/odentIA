@@ -93,7 +93,9 @@ export const customerMessageInput = z.object({
   productId: z.uuid().optional(),
   /** Lo que tiene en el carrito de la vitrina, que es el mismo del chat. */
   cart: z.array(cartLine).max(10).optional(),
-})
+  desde: z.uuid().optional(),
+  carrito: z.array(cartLine).max(10).optional(),
+}).transform(({ text, productId, cart, desde, carrito }) => ({ text, productId: productId ?? desde, cart: cart ?? carrito }))
 
 /** Lo que dice el mensaje de una foto sin texto, como en WhatsApp. */
 export const PHOTO_ONLY_TEXT = "(Mandó una foto)"
@@ -303,10 +305,10 @@ const TOOL_WORDS: Record<string, string> = {
 
 /** Por qué no ofreció nada aunque lo intentó (`bargainProblem`), en palabras de la tienda. */
 const HELD_WORDS: Record<Withheld, string> = {
-  sin_precio:
+  no_price:
     "No ofreció nada: antes le tocaba decir el precio completo y lo que tiene el producto.",
-  sin_duda: "No ofreció nada: la clienta no dudó ni pidió rebaja después de oír el precio.",
-  mitad:
+  no_objection: "No ofreció nada: la clienta no dudó ni pidió rebaja después de oír el precio.",
+  half_margin:
     "Quiso ceder más de la mitad de lo que hay sobre tu mínimo en su primera oferta, y no la dejó.",
 }
 

@@ -370,9 +370,16 @@ export function createSaasBillingRoute(deps: SaasBillingAdminDeps) {
         getAppAccountDetail(deps.ownerDb, accountId),
         listAppContractRequests(deps.ownerDb, accountId, actor.userId),
       ])
+      // Una pestaña abierta antes del despliegue aún valida los valores de la lista en español.
+      const current = c.req.query("requestFormat") === "2"
       return {
         ...detail,
-        requests,
+        requestFormat: current ? 2 : 1,
+        requests: current ? requests : requests.map((request) => ({
+          ...request,
+          type: ({ "account.open": "cuenta.abrir", "support.enter": "soporte.entrar", "team.remove": "equipo.quitar" } as const)[request.type],
+          status: ({ pending: "pendiente", done: "hecho", failed: "fallo" } as const)[request.status],
+        })),
         // ¿Se le puede pedir algo a su app? Sin su dirección y su secreto, los botones lo dicen.
         canRequest: senders.some((sender) => sender.app === detail.account.app),
       }
@@ -395,7 +402,7 @@ export function createSaasBillingRoute(deps: SaasBillingAdminDeps) {
   const requestInput = z.discriminatedUnion("type", [
     z
       .object({
-        type: z.literal("support.enter"),
+        type: z.literal(["support.enter", "soporte.entrar"]),
         minutes: z
           .number()
           .int()
@@ -406,7 +413,7 @@ export function createSaasBillingRoute(deps: SaasBillingAdminDeps) {
       .strict(),
     z
       .object({
-        type: z.literal("team.remove"),
+        type: z.literal(["team.remove", "equipo.quitar"]),
         email: z.string().trim().toLowerCase().email("Escribe el correo de su cuenta").max(254),
         reason,
       })
@@ -420,14 +427,15 @@ export function createSaasBillingRoute(deps: SaasBillingAdminDeps) {
     if (!parsed.success) return validationError(c, parsed.error.issues)
     const accountId = c.req.param("accountId")
     const input = parsed.data
+    const support = input.type === "support.enter" || input.type === "soporte.entrar"
     const response = await runStaffWrite(
       c,
       201,
       actor,
-      { action: `saas.account_request.${input.type}`, organizationId: accountId },
+      { action: `saas.account_request.${support ? "support.enter" : "team.remove"}`, organizationId: accountId },
       async (tx) => ({
         id:
-          input.type === "support.enter"
+          support
             ? await requestAppSupportAccess(tx, senders, actor, accountId, input)
             : await requestAppPersonRemoval(tx, senders, actor, accountId, input),
       }),

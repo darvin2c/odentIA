@@ -871,7 +871,7 @@ async function runCase(
   const sent = sofi.flatMap(
     (m) => (m.detail as { media?: { kind: string; color: string | null }[] }).media ?? [],
   )
-  if (e.photoColor && !sent.some((m) => m.kind === "foto" && m.color === e.photoColor))
+  if (e.photoColor && !sent.some((m) => m.kind === "photo" && m.color === e.photoColor))
     graves.push(`No mandó la foto de «${e.photoColor}»`)
   if (e.video && !sent.some((m) => m.kind === "video")) graves.push("No mandó el video")
   if (e.question !== undefined) {
@@ -933,10 +933,16 @@ function transcriptText(t: Transcript): string {
   return [
     ...t.mensajes.map(
       (m) =>
-        `${m.autor === "cliente" ? "CLIENTE" : m.autor === "sofi" ? "SOFI" : "PERSONA"}: ${m.texto}${m.herramientas?.length ? ` [usó: ${m.herramientas.join(", ")}]` : ""}`,
+        `${(m.autor === "customer" || m.autor === "cliente") ? "CLIENTE" : m.autor === "sofi" ? "SOFI" : "PERSONA"}: ${m.texto}${m.herramientas?.length ? ` [usó: ${m.herramientas.join(", ")}]` : ""}`,
     ),
     `RESULTADO: ${t.pedidos.length ? t.pedidos.map((p) => `pedido ${p.numero} ${p.estado}, total ${p.total / 100}, cedido ${p.cedido / 100}, pago ${p.pago}`).join("; ") : "sin pedidos"}`,
   ].join("\n")
+}
+
+// Los informes guardados por la versión anterior llamaban «que» a la descripción.
+function readRuns(path: string): Transcript[] {
+  const report = JSON.parse(readFileSync(path, "utf8")) as { corridas: (Transcript & { que?: string })[] }
+  return report.corridas.map((run) => ({ ...run, description: run.description ?? run.que ?? run.id }))
 }
 
 async function judge(
@@ -1028,8 +1034,8 @@ async function main() {
       reasoningEffort: "medium",
       timeoutMs: 120_000,
     })
-    const runsA = (JSON.parse(readFileSync(a, "utf8")) as { corridas: Transcript[] }).corridas
-    const runsB = (JSON.parse(readFileSync(b, "utf8")) as { corridas: Transcript[] }).corridas
+    const runsA = readRuns(a)
+    const runsB = readRuns(b)
     let judgeCost = 0
     for (const ra of runsA) {
       const rb = runsB.find((r) => r.id === ra.id && r.repeticion === ra.repeticion)

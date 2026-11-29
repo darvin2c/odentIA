@@ -322,7 +322,7 @@ describe("las fotos en el almacenamiento", () => {
     const media = await withAgent(db.appDb, SOFI_ACTOR, storeId, (tx) =>
       sofiMediaIn(tx, storage, storeId, zapatilla, "Negra"),
     )
-    expect(media.photo).toMatchObject({ kind: "foto", id: first, mimeType: "image/jpeg" })
+    expect(media.photo).toMatchObject({ kind: "photo", id: first, mimeType: "image/jpeg" })
     expect(media.photo!.url).toMatch(/\/whatsapp\?expires=3600$/)
     // Sofi no borra fotos: para ella no hay ninguna que borrar.
     const gone = await withAgent(db.appDb, SOFI_ACTOR, storeId, (tx) =>

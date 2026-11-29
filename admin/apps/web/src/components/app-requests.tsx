@@ -24,8 +24,18 @@ import type { AdminPlan } from "./plan-drawer"
 
 export const appRequestSchema = z.object({
   id: z.string(),
-  type: z.enum(["account.open", "support.enter", "team.remove"]),
-  status: z.enum(["pending", "done", "failed"]),
+  type: z.enum(["account.open", "support.enter", "team.remove", "cuenta.abrir", "soporte.entrar", "equipo.quitar"]).transform((value) => {
+    if (value === "cuenta.abrir") return "account.open"
+    if (value === "soporte.entrar") return "support.enter"
+    if (value === "equipo.quitar") return "team.remove"
+    return value
+  }),
+  status: z.enum(["pending", "done", "failed", "pendiente", "hecho", "fallo"]).transform((value) => {
+    if (value === "pendiente") return "pending"
+    if (value === "hecho") return "done"
+    if (value === "fallo") return "failed"
+    return value
+  }),
   message: z.string().nullable(),
   requestedBy: z.string().nullable(),
   mine: z.boolean().default(false),
@@ -141,11 +151,13 @@ export function AppRequestDrawer({
   accountId,
   app,
   kind,
+  legacy,
   onClose,
   onSaved,
 }: {
   accountId: string
   app: string
+  legacy: boolean
   kind: "support.enter" | "team.remove"
   onClose: () => void
   onSaved: () => void
@@ -164,8 +176,8 @@ export function AppRequestDrawer({
     onSubmit: async ({ value }) => {
       await send.mutateAsync(
         support
-          ? { type: kind, minutes: Number(value.minutes), reason: value.reason.trim() }
-          : { type: kind, email: value.email.trim(), reason: value.reason.trim() },
+          ? { type: legacy ? "soporte.entrar" : kind, minutes: Number(value.minutes), reason: value.reason.trim() }
+          : { type: legacy ? "equipo.quitar" : kind, email: value.email.trim(), reason: value.reason.trim() },
       )
       onSaved()
       onClose()

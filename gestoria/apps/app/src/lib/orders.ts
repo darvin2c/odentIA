@@ -110,7 +110,7 @@ export interface OrderPayment {
 }
 
 /** Lo que se ve distinto en la captura, frente a lo anotado. */
-export type CheckDifference = "no_es_pago" | "monto" | "titular" | "fecha"
+export type CheckDifference = "not_payment" | "amount" | "holder" | "date"
 
 export type ReceiptCheck =
   | { state: "revisando" }
@@ -118,7 +118,7 @@ export type ReceiptCheck =
   | { state: "read"; differences: CheckDifference[]; checked: CheckField[] }
 
 /** Lo que se pudo comparar; lo demás no se leyó (o el medio no tiene titular). */
-export type CheckField = "monto" | "titular" | "fecha"
+export type CheckField = "amount" | "holder" | "date"
 
 export interface RepeatedReceipt {
   orderId: string

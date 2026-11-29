@@ -620,10 +620,10 @@ export async function productRow(tx: Db, storeId: string, productId: string) {
 }
 
 /** Lo que el producto muestra: «disponible» y «agotado» salen del stock; lo demás lo pone la tienda. */
-export type SaleState = "disponible" | "agotado" | ProductStatus
+export type SaleState = "in_stock" | "out_of_stock" | ProductStatus
 
 export function saleStateOf(status: ProductStatus | null, stock: number): SaleState {
-  return status ?? (stock > 0 ? "disponible" : "agotado")
+  return status ?? (stock > 0 ? "in_stock" : "out_of_stock")
 }
 
 /** Por encargo, con cupo o en preventa se vende sin stock: el pedido espera a que entre. */

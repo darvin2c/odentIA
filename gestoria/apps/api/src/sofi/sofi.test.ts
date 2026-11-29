@@ -1600,7 +1600,7 @@ describe("Sofi con la ficha del producto (lienzo «La ficha del producto», PR 6
     )
     const message = lastSofi(sent)
     expect(message.media).toEqual([
-      expect.objectContaining({ kind: "foto", id: lona.fotoNegra, color: "negra" }),
+      expect.objectContaining({ kind: "photo", id: lona.fotoNegra, color: "negra" }),
     ])
     expect(message.used).toContainEqual({ label: "Stock negra 38: 2", target: "stock" })
     expect(message.used).toContainEqual({ label: "Foto de «negra»", target: "fotos" })
@@ -1777,8 +1777,8 @@ describe("Sofi con la ficha del producto (lienzo «La ficha del producto», PR 6
     )
     const first = await call("rosa", "POST", `${base}/conversations/${id}/customer`, {
       text: "Quiero pagar lo de mi carrito",
-      desde: lona.id,
-      carrito: [{ variantId: lona.negra38, quantity: 1 }],
+      productId: lona.id,
+      cart: [{ variantId: lona.negra38, quantity: 1 }],
     })
     expect(first.status).toBe(200)
     await write(
@@ -2088,7 +2088,7 @@ describe("Sofi con la ficha del producto (lienzo «La ficha del producto», PR 6
       "offerGift",
       "Medias tobilleras",
       "lastCostCents",
-      'stock"',
+      '"stock":',
       "¿Viene en caja de regalo?",
       "barcode",
       "u-rosa",
@@ -2412,7 +2412,7 @@ describe("«¿Tienen esto?»: la foto de la clienta (mesa «Imágenes en gestorI
       },
     )
     const reply = lastSofi(sent)
-    expect(reply.media).toEqual([expect.objectContaining({ kind: "foto", id: photoId })])
+    expect(reply.media).toEqual([expect.objectContaining({ kind: "photo", id: photoId })])
     expect(sent.conversation.orders).toEqual([])
     // Jev eligió entre los productos de la tienda (también los agotados) y «ninguno», nunca de otra.
     const options = Object.values(jevSeen.at(-1)!)

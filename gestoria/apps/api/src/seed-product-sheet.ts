@@ -381,7 +381,7 @@ async function seedTestChat(tx: Db, storeId: string, zapatilla: string) {
           ? {
               media: [
                 {
-                  kind: "foto",
+                  kind: "photo",
                   id: look.photoId,
                   productId: zapatilla,
                   product: "Zapatilla urbana",

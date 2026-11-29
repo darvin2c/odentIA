@@ -6,6 +6,9 @@ DECLARE
   result jsonb := original;
   pair record;
 BEGIN
+  IF jsonb_typeof(original) <> 'object' THEN
+    RETURN original;
+  END IF;
   FOR pair IN SELECT * FROM jsonb_each_text(names) LOOP
     IF original ? pair.key THEN
       IF original ? pair.value AND original->pair.value IS DISTINCT FROM original->pair.key THEN
@@ -68,3 +71,63 @@ WHERE (detail->>'por') IN ('corregir', 'administracion');
 UPDATE store_event SET detail = pg_temp.rename_detail_keys(detail,
   '{"motivo":"reason", "antes":"before", "ahora":"after", "carga":"loadId", "productos":"products", "variantes":"variants", "fotos":"photos", "creado":"created", "cambiado":"changed", "borrado":"deleted", "por":"source", "franjas":"slots", "plantilla":"template", "desde":"shipFrom", "datos":"fields", "conectado":"connected", "modo":"mode", "con":"connectedWith", "sinPermiso":"permissionDenied", "desconectado":"disconnected", "metodo":"methodId", "encendida":"enabled", "nombre":"name", "minutos":"minutes", "hasta":"expiresAt", "celular":"phone", "pedidosSinRepartidor":"unassignedOrders", "pagoPorEntrega":"deliveryPay", "viajeFallidoSePaga":"failedTripPaid"}')
 WHERE (detail) ?| ARRAY['motivo', 'antes', 'ahora', 'carga', 'productos', 'variantes', 'fotos', 'creado', 'cambiado', 'borrado', 'por', 'franjas', 'plantilla', 'desde', 'datos', 'conectado', 'modo', 'con', 'sinPermiso', 'desconectado', 'metodo', 'encendida', 'nombre', 'minutos', 'hasta', 'celular', 'pedidosSinRepartidor', 'pagoPorEntrega', 'viajeFallidoSePaga'];
+--> statement-breakpoint
+UPDATE store_event SET detail = jsonb_set(detail, '{phone}', '"changed"')
+WHERE action = 'courier.changed' AND detail->>'phone' = 'cambiado';
+--> statement-breakpoint
+-- Conserva el orden de los medios enviados y todos los campos de cada elemento.
+UPDATE conversation_message AS message
+SET detail = jsonb_set(detail, '{media}', (
+  SELECT jsonb_agg(CASE WHEN item->>'kind' = 'foto'
+    THEN jsonb_set(item, '{kind}', '"photo"') ELSE item END ORDER BY position)
+  FROM jsonb_array_elements(message.detail->'media') WITH ORDINALITY AS media(item, position)
+))
+WHERE detail @> '{"media":[{"kind":"foto"}]}';
+--> statement-breakpoint
+UPDATE order_event SET detail = jsonb_set(detail, '{kind}', '{"pago_confirmado":"payment_confirmed","pago_no_coincide":"payment_mismatch","en_camino":"on_the_way","entregado":"delivered","anulado":"cancelled"}'::jsonb -> (detail->>'kind'))
+WHERE '{"pago_confirmado":"payment_confirmed","pago_no_coincide":"payment_mismatch","en_camino":"on_the_way","entregado":"delivered","anulado":"cancelled"}'::jsonb ? (detail->>'kind');
+--> statement-breakpoint
+UPDATE order_event SET detail = jsonb_set(detail, '{state}', '{"por_pagar":"to_pay","por_confirmar":"to_confirm","por_salir":"to_ship","en_camino":"on_the_way","entregado":"delivered","anulado":"cancelled"}'::jsonb -> (detail->>'state'))
+WHERE '{"por_pagar":"to_pay","por_confirmar":"to_confirm","por_salir":"to_ship","en_camino":"on_the_way","entregado":"delivered","anulado":"cancelled"}'::jsonb ? (detail->>'state');
+--> statement-breakpoint
+UPDATE order_event SET detail = jsonb_set(detail, '{channel}', '{"otro":"other"}'::jsonb -> (detail->>'channel'))
+WHERE '{"otro":"other"}'::jsonb ? (detail->>'channel');
+--> statement-breakpoint
+UPDATE conversation_message SET detail = jsonb_set(detail, '{campaign}', '{"carrito":"cart","combina":"pairs_with","recompra":"repurchase","cumpleanos":"birthday","recuperar":"win_back","despertar":"wake_up","nuevo":"new","liquidacion":"clearance"}'::jsonb -> (detail->>'campaign'))
+WHERE '{"carrito":"cart","combina":"pairs_with","recompra":"repurchase","cumpleanos":"birthday","recuperar":"win_back","despertar":"wake_up","nuevo":"new","liquidacion":"clearance"}'::jsonb ? (detail->>'campaign');
+--> statement-breakpoint
+UPDATE conversation_message SET detail = jsonb_set(detail, '{withheld}', '{"sin_precio":"no_price","sin_duda":"no_objection","mitad":"half_margin"}'::jsonb -> (detail->>'withheld'))
+WHERE '{"sin_precio":"no_price","sin_duda":"no_objection","mitad":"half_margin"}'::jsonb ? (detail->>'withheld');
+--> statement-breakpoint
+UPDATE order_event SET detail = jsonb_set(detail, '{proofWarnings}', (
+  SELECT jsonb_agg(COALESCE('{"no_es_pago":"not_payment","monto":"amount","titular":"holder","fecha":"date","repetida":"duplicate","no_se_pudo":"unreadable"}'::jsonb -> (item #>> '{}'), item) ORDER BY position)
+  FROM jsonb_array_elements(detail->'proofWarnings') WITH ORDINALITY AS items(item, position)
+))
+WHERE jsonb_typeof(detail->'proofWarnings') = 'array' AND (detail->'proofWarnings') ?| ARRAY['no_es_pago', 'monto', 'titular', 'fecha', 'repetida', 'no_se_pudo'];
+--> statement-breakpoint
+UPDATE conversation_message SET detail = jsonb_set(detail, '{offered}', (
+  SELECT jsonb_agg(COALESCE('{"envio":"delivery","descuento":"discount","regalo":"gift","segundo":"quantity_discount"}'::jsonb -> (item #>> '{}'), item) ORDER BY position)
+  FROM jsonb_array_elements(detail->'offered') WITH ORDINALITY AS items(item, position)
+))
+WHERE jsonb_typeof(detail->'offered') = 'array' AND (detail->'offered') ?| ARRAY['envio', 'descuento', 'regalo', 'segundo'];
+--> statement-breakpoint
+UPDATE conversation_message SET detail = jsonb_set(detail, '{refused}', (
+  SELECT jsonb_agg(COALESCE('{"envio":"delivery","descuento":"discount","regalo":"gift","segundo":"quantity_discount"}'::jsonb -> (item #>> '{}'), item) ORDER BY position)
+  FROM jsonb_array_elements(detail->'refused') WITH ORDINALITY AS items(item, position)
+))
+WHERE jsonb_typeof(detail->'refused') = 'array' AND (detail->'refused') ?| ARRAY['envio', 'descuento', 'regalo', 'segundo'];
+--> statement-breakpoint
+UPDATE store_event SET detail = pg_temp.rename_detail_keys(detail, '{"distrito":"district","de":"from","a":"to","zona":"zone","quitada":"removed","antes":"before"}'::jsonb)
+WHERE action = 'settings.delivery' AND detail ?| ARRAY['distrito', 'de', 'a', 'zona', 'antes', 'quitada'];
+--> statement-breakpoint
+UPDATE store_event SET detail = jsonb_set(detail, '{name}',
+  pg_temp.rename_detail_keys(detail->'name', '{"antes":"before","ahora":"after"}'))
+WHERE action = 'settings.store' AND (detail->'name') ?| ARRAY['antes','ahora'];
+--> statement-breakpoint
+UPDATE store_event SET detail = jsonb_set(detail, '{country}',
+  pg_temp.rename_detail_keys(detail->'country', '{"antes":"before","ahora":"after"}'))
+WHERE action = 'settings.store' AND (detail->'country') ?| ARRAY['antes','ahora'];
+--> statement-breakpoint
+UPDATE store_event SET detail = jsonb_set(detail, '{timeZone}',
+  pg_temp.rename_detail_keys(detail->'timeZone', '{"antes":"before","ahora":"after"}'))
+WHERE action = 'settings.store' AND (detail->'timeZone') ?| ARRAY['antes','ahora'];

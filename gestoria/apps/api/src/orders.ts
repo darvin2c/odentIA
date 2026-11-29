@@ -1743,7 +1743,7 @@ export async function reviewPayment(
       const warned = [
         ...(seen?.check?.state === "read" ? seen.check.differences : []),
         ...(seen?.check?.state === "unreadable" ? ["unreadable"] : []),
-        ...(seen?.repeated.length ? ["repetida"] : []),
+        ...(seen?.repeated.length ? ["duplicate"] : []),
       ]
       // Un pago en partes no es un pago doble: solo lo es si lo confirmado pasa del total. Ese, o
       // uno sobre un pedido anulado, se confirma igual (el dinero llegó) y queda escrito que hay

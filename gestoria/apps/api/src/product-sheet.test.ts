@@ -240,7 +240,7 @@ describe("los datos del rubro y qué tan lista está para Sofi (decisión 2)", (
         .filter((i: { ok: boolean; needed: boolean }) => i.needed && !i.ok)
         .map((i: { id: string }) => i.id),
     ).toEqual(["stock", "fotos"])
-    expect(p.state).toBe("agotado")
+    expect(p.state).toBe("out_of_stock")
   })
 
   it("el código del producto y su nombre en el link no se repiten en la tienda", async () => {
@@ -277,7 +277,7 @@ describe("los datos del rubro y qué tan lista está para Sofi (decisión 2)", (
         .status,
     ).toBe(400)
     const back = await call("rosa", "PATCH", `${base}/products/${id}`, { status: null })
-    expect(back.json.product.state).toBe("agotado")
+    expect(back.json.product.state).toBe("out_of_stock")
   })
 })
 
@@ -332,7 +332,7 @@ describe("la cuadrícula de tallas y colores (decisión 6)", () => {
         { value: "blanca", hex: "#f2f0ea", hex2: null },
         { value: "negra", hex: "#1f1f1f", hex2: null },
       ],
-      state: "disponible",
+      state: "in_stock",
       stock: 7,
       soldOut: 1,
       variantCount: 4,

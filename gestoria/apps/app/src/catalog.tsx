@@ -124,7 +124,7 @@ export function CatalogPage() {
               </span>
             ) : null}
             {/* En el celular no hay columna de estado: lo que no es «Disponible» se dice aquí. */}
-            {row.original.state !== "disponible" && row.original.state !== "agotado" ? (
+            {row.original.state !== "in_stock" && row.original.state !== "out_of_stock" ? (
               <StateBadge state={row.original.state} className="mt-1 self-start md:hidden" />
             ) : null}
           </span>

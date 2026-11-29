@@ -126,7 +126,7 @@ function Bubble({
             playsInline
             aria-label={m.label ?? `Video de ${m.product}`}
           />
-        ) : m.kind === "foto" ? (
+        ) : m.kind === "photo" ? (
           <Photo
             key={m.id}
             storeId={storeId}

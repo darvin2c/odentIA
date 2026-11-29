@@ -126,10 +126,10 @@ export function toHolderOf(holder: string | null, recipient: string | null): boo
 }
 
 /** Lo que se ve distinto en la captura, frente a lo anotado. */
-export type CheckDifference = "no_es_pago" | "monto" | "titular" | "fecha"
+export type CheckDifference = "not_payment" | "amount" | "holder" | "date"
 
 /** Lo que se pudo comparar: lo que no se leyó (o el medio sin titular) no se da por revisado. */
-export type CheckField = "monto" | "titular" | "fecha"
+export type CheckField = "amount" | "holder" | "date"
 
 export function checkedOf(check: {
   amountCents: number | null
@@ -137,9 +137,9 @@ export function checkedOf(check: {
   toHolder: boolean | null
 }): CheckField[] {
   return [
-    ...(check.amountCents !== null ? (["monto"] as const) : []),
-    ...(check.toHolder !== null ? (["titular"] as const) : []),
-    ...(check.paidOn !== null ? (["fecha"] as const) : []),
+    ...(check.amountCents !== null ? (["amount"] as const) : []),
+    ...(check.toHolder !== null ? (["holder"] as const) : []),
+    ...(check.paidOn !== null ? (["date"] as const) : []),
   ]
 }
 
@@ -159,15 +159,15 @@ export function differencesOf(
   payment: { amountCents: number; orderDay: string; notedDay: string },
 ): CheckDifference[] {
   const out: CheckDifference[] = []
-  if (check.isPayment === false) out.push("no_es_pago")
-  if (check.amountCents !== null && check.amountCents !== payment.amountCents) out.push("monto")
-  if (check.toHolder === false) out.push("titular")
+  if (check.isPayment === false) out.push("not_payment")
+  if (check.amountCents !== null && check.amountCents !== payment.amountCents) out.push("amount")
+  if (check.toHolder === false) out.push("holder")
   if (
     check.paidOn !== null &&
     (check.paidOn < addDays(payment.orderDay, -DAYS_BEFORE_ORDER) ||
       check.paidOn > payment.notedDay)
   )
-    out.push("fecha")
+    out.push("date")
   return out
 }
 

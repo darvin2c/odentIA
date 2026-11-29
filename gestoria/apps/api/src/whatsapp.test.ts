@@ -463,7 +463,7 @@ describe("lo que llega por WhatsApp", () => {
       text: "¿Es esta? La Zapatilla blanca, S/ 129.",
       delivery: "unsent",
       actorUserId: "agente:sofi",
-      detail: { media: [{ kind: "foto", id: photo!.id, productId: made.json.product.id }] },
+      detail: { media: [{ kind: "photo", id: photo!.id, productId: made.json.product.id }] },
     })
     const before = asked.length
     await sendWhatsApp(db.ownerDb, { ...deps, apiURL: SERVER })

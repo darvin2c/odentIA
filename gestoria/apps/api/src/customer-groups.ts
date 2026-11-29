@@ -670,7 +670,7 @@ export async function priceNotesIn(
 /* --------------------------------------------------- lo que quiso y no compró */
 
 export interface Wanted {
-  kind: "agotado" | "cotizo" | "carrito"
+  kind: "out_of_stock" | "quoted" | "cart"
   text: string
   /** Lo que quiso, sin el precio («Botín · 43»): con esto dice la ficha por qué preguntó. */
   item: string
@@ -726,7 +726,7 @@ export async function wantedIn(
       group by p.name, v.option_values`)
     for (const row of asked)
       out.push({
-        kind: "agotado",
+        kind: "out_of_stock",
         text: variantText(row.product_name, row.option_values),
         item: variantText(row.product_name, row.option_values),
         at: new Date(row.created_at).toISOString(),
@@ -781,7 +781,7 @@ export async function wantedIn(
         .filter(Boolean)
       if (items.length === 0) continue
       out.push({
-        kind: "cotizo",
+        kind: "quoted",
         text: `${items.join(", ")} · ${formatMoney(q.total, currency)}`,
         item: items.join(", "),
         at: q.at.toISOString(),
@@ -832,7 +832,7 @@ export async function wantedIn(
         )
         .join(", ")
       out.push({
-        kind: "carrito",
+        kind: "cart",
         text: `${text} · ${formatMoney(cart.totalCents, currency)}`,
         item: text,
         at: cart.createdAt.toISOString(),

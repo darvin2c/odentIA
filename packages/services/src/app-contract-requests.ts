@@ -335,7 +335,11 @@ export async function deliverAppContractRequests(
     // eslint-disable-next-line no-await-in-loop
     const due = await ownerDb.transaction(async (tx) => {
       const rows = await tx
-        .select()
+        .select({
+          id: appContractRequest.id,
+          payload: appContractRequest.payload,
+          attempts: appContractRequest.attempts,
+        })
         .from(appContractRequest)
         .where(
           and(

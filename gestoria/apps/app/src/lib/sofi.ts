@@ -110,7 +110,7 @@ export interface ConversationMessage {
   }
   /** Las fotos y el video que mandó Sofi con su respuesta (la foto se ve con `/fotos/:id`). */
   media?: {
-    kind: "foto" | "video"
+    kind: "photo" | "video"
     id: string
     product: string
     color: string | null

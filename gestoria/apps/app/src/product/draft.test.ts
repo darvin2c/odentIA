@@ -35,7 +35,7 @@ function sheet(stock: { "35": number; "36": number }): Sheet {
     comboPercentOff: null,
     offers: { delivery: false, discount: false, secondUnit: false, gift: null },
     links: [],
-    state: "disponible",
+    state: "in_stock",
     status: null,
     statusDays: null,
     statusPerDay: null,

@@ -2108,7 +2108,7 @@ describe("la captura revisada (mesa «Imágenes en gestorIA»)", () => {
     expect(payment.check).toEqual({
       state: "read",
       differences: [],
-      checked: ["monto", "titular", "fecha"],
+      checked: ["amount", "holder", "date"],
     })
     // Lo leído no sale: ni el monto, ni la fecha, ni a quién.
     expect(JSON.stringify(payment.check)).not.toContain("13900")
@@ -2129,9 +2129,9 @@ describe("la captura revisada (mesa «Imágenes en gestorIA»)", () => {
     await checkReceipts(db.ownerDb, reader, { files: buckets.attachments })
     expect((await detail(id)).payments[0].check).toEqual({
       state: "read",
-      differences: ["monto"],
+      differences: ["amount"],
       // Sin nombre leído, el nombre no se da por revisado.
-      checked: ["monto", "fecha"],
+      checked: ["amount", "date"],
     })
     const notices = ((await detail(id)).events as Json[]).filter(
       (e) => e.action === "notice",
@@ -2151,7 +2151,7 @@ describe("la captura revisada (mesa «Imágenes en gestorIA»)", () => {
       status: "to_confirm",
       amountCents: 13900,
       operation: "33019842",
-      check: { state: "read", differences: [], checked: ["monto", "fecha"] },
+      check: { state: "read", differences: [], checked: ["amount", "date"] },
     })
     const events = fixed.json.order.events as Json[]
     expect(events.find((e) => e.action === "payment_corrected")?.detail).toMatchObject({
@@ -2176,14 +2176,14 @@ describe("la captura revisada (mesa «Imágenes en gestorIA»)", () => {
     await checkReceipts(db.ownerDb, reader, { files: buckets.attachments })
     expect((await detail(id)).payments[0].check).toEqual({
       state: "read",
-      differences: ["no_es_pago", "titular"],
-      checked: ["titular"],
+      differences: ["not_payment", "holder"],
+      checked: ["holder"],
     })
     const ok = await call("rosa", "POST", `${base}/orders/${id}/payments/${paymentId}/review`, {
       decision: "confirmar",
     })
     const event = (ok.json.order.events as Json[]).find((e) => e.action === "payment_confirmed")!
-    expect(event.detail.proofWarnings).toEqual(["no_es_pago", "titular"])
+    expect(event.detail.proofWarnings).toEqual(["not_payment", "holder"])
   })
 
   it("C8: si el modelo falla se reintenta y después queda «no se pudo revisar»; sin modelo, de una", async () => {

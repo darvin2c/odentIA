@@ -254,7 +254,7 @@ export async function updateCourier(
       subject: row.userId ?? row.name,
       detail: {
         ...(next.name !== row.name ? { before: row.name, after: next.name } : {}),
-        ...(next.phone !== row.phone ? { phone: "cambiado" } : {}),
+        ...(next.phone !== row.phone ? { phone: "changed" } : {}),
         ...(await payDetail(tx, storeId, next)),
       },
     })

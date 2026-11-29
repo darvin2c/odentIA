@@ -620,7 +620,7 @@ export async function productMedia(
 
 /** Lo que Sofi manda por WhatsApp de un producto: la copia de WhatsApp y su enlace. */
 export interface SofiMedia {
-  kind: "foto" | "video"
+  kind: "photo" | "video"
   id: string
   /** Para WhatsApp: `image/jpeg` o `video/mp4`, dentro de sus límites (5 MB y 16 MB). */
   mimeType: string
@@ -689,7 +689,7 @@ export async function sofiMediaIn(
   return {
     photo: chosen
       ? {
-          kind: "foto",
+          kind: "photo",
           id: chosen.id,
           mimeType: COPY_TYPE.whatsapp,
           url: storage

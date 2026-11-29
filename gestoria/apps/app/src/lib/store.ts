@@ -132,8 +132,8 @@ export interface CatalogItem {
   rubro: "footwear" | "clothing" | "cosmetics" | "technology" | "home" | null
   colors: { value: string; hex: string | null; hex2: string | null }[]
   state:
-    | "disponible"
-    | "agotado"
+    | "in_stock"
+    | "out_of_stock"
     | "made_to_order"
     | "limited_capacity"
     | "presale"

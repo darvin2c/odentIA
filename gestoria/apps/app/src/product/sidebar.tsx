@@ -46,8 +46,8 @@ import { Count, todayIn } from "./price"
  */
 
 export const STATE_TONES: Record<SaleState, "success" | "outline" | "warning"> = {
-  disponible: "success",
-  agotado: "outline",
+  in_stock: "success",
+  out_of_stock: "outline",
   made_to_order: "warning",
   limited_capacity: "warning",
   presale: "warning",
@@ -57,7 +57,7 @@ export const STATE_TONES: Record<SaleState, "success" | "outline" | "warning"> =
 
 /** El estado que se ve: el que pone la tienda o, si no, el que sale del stock. */
 export function stateOf(status: StatusDraft, stock: number): SaleState {
-  return status?.kind ?? (stock > 0 ? "disponible" : "agotado")
+  return status?.kind ?? (stock > 0 ? "in_stock" : "out_of_stock")
 }
 
 export function StateBadge({ state, className }: { state: SaleState; className?: string }) {
@@ -93,7 +93,7 @@ export function StatusCard({ stock }: { stock: number }) {
   const { draft, edit, change, store, errors } = useProductSheetContext()
   const state = stateOf(draft.status, stock)
   const status = draft.status
-  const fromStock = stock > 0 ? "disponible" : "agotado"
+  const fromStock = stock > 0 ? "in_stock" : "out_of_stock"
   const phrase = STATES[state].sofi
     .replace("{dias}", status?.kind === "made_to_order" ? String(status.days) : "…")
     .replace("{cupo}", status?.kind === "limited_capacity" ? String(status.perDay) : "…")

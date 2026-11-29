@@ -73,13 +73,13 @@ function Gallery({ page, choice }: { page: Showcase; choice: Choice }) {
   const slides = [
     ...photos
       .slice(0, 1)
-      .map((p) => ({ kind: "foto" as const, id: p.id, src: p.vitrina, poster: "" })),
+      .map((p) => ({ kind: "photo" as const, id: p.id, src: p.vitrina, poster: "" })),
     ...videos
       .slice(0, 1)
       .map((v) => ({ kind: "video" as const, id: v.id, src: v.video, poster: v.poster })),
     ...photos
       .slice(1)
-      .map((p) => ({ kind: "foto" as const, id: p.id, src: p.vitrina, poster: "" })),
+      .map((p) => ({ kind: "photo" as const, id: p.id, src: p.vitrina, poster: "" })),
   ]
   const [index, setIndex] = useState(0)
   const track = useRef<HTMLDivElement>(null)

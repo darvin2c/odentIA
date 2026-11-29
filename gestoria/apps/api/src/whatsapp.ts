@@ -133,7 +133,7 @@ function photosOf(detail: Record<string, unknown>): string[] {
   const list = Array.isArray(detail.media) ? detail.media : []
   return list.flatMap((item) => {
     const media = item as { kind?: unknown; id?: unknown } | null
-    return media && media.kind === "foto" && typeof media.id === "string" ? [media.id] : []
+    return media && media.kind === "photo" && typeof media.id === "string" ? [media.id] : []
   })
 }
 

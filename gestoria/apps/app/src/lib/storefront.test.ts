@@ -56,7 +56,7 @@ function page(over: Partial<Showcase["product"]> = {}): Showcase {
       description: "",
       slug: "zapatilla-de-lona",
       visible: true,
-      state: "disponible",
+      state: "in_stock",
       stateText: null,
       rowLabel: "Color",
       columnLabel: "Talla",

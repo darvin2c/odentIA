@@ -134,13 +134,13 @@ export const styleWords = (c: Pick<AgentChoices, "tone" | "address" | "emojis">)
 
 /* ---------------------------------------------------------------- qué ofrece */
 
-export type OfferKind = "envio" | "descuento" | "regalo" | "segundo"
+export type OfferKind = "delivery" | "discount" | "gift" | "quantity_discount"
 
 export const OFFER_NAMES: Record<OfferKind, string> = {
-  envio: "envío gratis o más barato",
-  descuento: "un descuento",
-  regalo: "un regalo",
-  segundo: "una rebaja por llevar dos o más",
+  delivery: "envío gratis o más barato",
+  discount: "un descuento",
+  gift: "un regalo",
+  quantity_discount: "una rebaja por llevar dos o más",
 }
 
 /**
@@ -161,12 +161,12 @@ export function offerKindsOf(
   choices: Pick<AgentChoices, "offerDiscount">,
 ): OfferKind[] {
   const kinds: OfferKind[] = []
-  if (!q.deliveryFreeByPolicy && q.deliveryCents < q.deliveryListCents) kinds.push("envio")
+  if (!q.deliveryFreeByPolicy && q.deliveryCents < q.deliveryListCents) kinds.push("delivery")
   if (q.discountCents > 0) {
     const units = q.lines.filter((l) => !l.gift).reduce((n, l) => n + l.quantity, 0)
-    kinds.push(!choices.offerDiscount && units >= 2 ? "segundo" : "descuento")
+    kinds.push(!choices.offerDiscount && units >= 2 ? "quantity_discount" : "discount")
   }
-  if (q.giftCents > 0) kinds.push("regalo")
+  if (q.giftCents > 0) kinds.push("gift")
   return kinds
 }
 
@@ -192,10 +192,10 @@ export function notAllowedWords(kind: OfferKind, choices: AgentChoices): string 
 export function allowedOffers(c: AgentChoices): OfferKind[] {
   return (
     [
-      ["envio", c.offerShipping],
-      ["descuento", c.offerDiscount],
-      ["regalo", c.offerGift],
-      ["segundo", c.offerSecond && !c.offerDiscount],
+      ["delivery", c.offerShipping],
+      ["discount", c.offerDiscount],
+      ["gift", c.offerGift],
+      ["quantity_discount", c.offerSecond && !c.offerDiscount],
     ] as const
   )
     .filter(([, on]) => on)

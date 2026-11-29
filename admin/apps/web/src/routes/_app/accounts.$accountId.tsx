@@ -108,6 +108,7 @@ const detailSchema = z.object({
     ),
   }),
   requests: z.array(appRequestSchema),
+  requestFormat: z.number().optional(),
   canRequest: z.boolean(),
 })
 
@@ -147,7 +148,7 @@ function AccountPage() {
   const detail = useQuery({
     queryKey: ["admin", "billing", "account", accountId],
     queryFn: async () =>
-      detailSchema.parse(await api<unknown>(`/api/admin/billing/accounts/${accountId}`)),
+      detailSchema.parse(await api<unknown>(`/api/admin/billing/accounts/${accountId}?requestFormat=2`)),
   })
   const plans = useQuery({
     queryKey: ["admin", "billing", "plans"],
@@ -473,6 +474,7 @@ function AccountPage() {
           accountId={account.id}
           app={account.app}
           kind={asking}
+          legacy={detail.data.requestFormat !== 2}
           onClose={() => setAsking(null)}
           onSaved={() => {
             toast.success("Pedido: sale a su app ahora.")

@@ -86,7 +86,7 @@ function sheet(overrides: Partial<Sheet> = {}): Sheet {
     comboPercentOff: null,
     offers: { delivery: true, discount: true, secondUnit: false, gift: null },
     links: [],
-    state: "disponible",
+    state: "in_stock",
     status: null,
     statusDays: null,
     statusPerDay: null,

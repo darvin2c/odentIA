@@ -14,7 +14,7 @@ export type ProductStatus =
   | "presale"
   | "clearance"
   | "discontinued"
-export type SaleState = "disponible" | "agotado" | ProductStatus
+export type SaleState = "in_stock" | "out_of_stock" | ProductStatus
 export type TemplateFieldType = "option" | "number" | "text" | "by_size" | "table" | "date"
 export type IndustryValue =
   | string
@@ -732,8 +732,8 @@ export function anchorOf(itemId: string): string {
 
 /** Los estados como los ve la persona y lo que dice Sofi en cada uno (decisión 8). */
 export const STATES: Record<SaleState, { label: string; sofi: string }> = {
-  disponible: { label: "Disponible", sofi: "Ofrece y vende con el stock de cada variante." },
-  agotado: { label: "Agotado", sofi: "«Se acabó. ¿Te aviso cuando vuelva?»" },
+  in_stock: { label: "Disponible", sofi: "Ofrece y vende con el stock de cada variante." },
+  out_of_stock: { label: "Agotado", sofi: "«Se acabó. ¿Te aviso cuando vuelva?»" },
   made_to_order: {
     label: "Por encargo",
     sofi: "«No la tengo ahora: te la consigo en {dias} días.»",

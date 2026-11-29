@@ -1825,17 +1825,17 @@ export function createApp(deps: AppDeps) {
       }
       let cart: unknown
       try {
-        cart = JSON.parse(String(form.get("cart") ?? "[]"))
+        cart = JSON.parse(String(form.get("cart") ?? form.get("carrito") ?? "[]"))
       } catch {
         cart = []
       }
-      const productId = form.get("productId")
+      const productId = form.get("productId") ?? form.get("desde")
       input = customerMessageInput.parse({
         text: String(form.get("text") ?? ""),
         ...(typeof productId === "string" && productId ? { productId } : {}),
         ...(Array.isArray(cart) && cart.length ? { cart } : {}),
       })
-      const file = form.get("photo")
+      const file = form.get("photo") ?? form.get("foto")
       if (file instanceof File && file.size > 0) photo = new Uint8Array(await file.arrayBuffer())
     } else input = await bodyOf(c, customerMessageInput)
     const { id, conversationId } = c.req.param()

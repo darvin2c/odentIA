@@ -1465,12 +1465,12 @@ const EVENT_TEXT: Record<Exclude<OrderDetail["events"][number]["action"], "notic
 
 /** Lo que decía la lectura de la captura cuando se confirmó (la constancia en la historia). */
 const CHECK_WORDS: Record<string, string> = {
-  no_es_pago: "no parecía un pago",
-  monto: "el monto",
-  titular: "el titular",
-  fecha: "la fecha",
+  not_payment: "no parecía un pago",
+  amount: "el monto",
+  holder: "el titular",
+  date: "la fecha",
   unreadable: "no se pudo revisar",
-  repetida: "ya anotada en otro pedido",
+  duplicate: "ya anotada en otro pedido",
 }
 
 function History({ order }: { order: OrderDetail }) {
