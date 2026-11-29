@@ -20,3 +20,6 @@ WITH CHECK (store_id=public.app_store_id() AND NOT public.app_is_agent()
     AND user_id=public.app_user_id() AND role IN ('owner','admin','sales')));
 --> statement-breakpoint
 GRANT DELETE ON public.store_meta_app TO gestoria_app;
+--> statement-breakpoint
+CREATE INDEX inbox_inbound_review_idx ON conversation_message(created_at)
+WHERE detail ? 'inboundReview' AND author='customer';

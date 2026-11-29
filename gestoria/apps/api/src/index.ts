@@ -6,7 +6,11 @@ import { photosModelFromEnv } from "./ai-photos.js"
 import { createApp } from "./app.js"
 import { moveStoredFiles } from "./bucket-move.js"
 import { discardStaleLoads } from "./bulk-loads.js"
-import { queueOrderNotices, syncCampaignReceipts } from "./channel-outbox.js"
+import {
+  queueOrderNotices,
+  reviewInterruptedIntake,
+  syncCampaignReceipts,
+} from "./channel-outbox.js"
 import { deliverOutbox, purgeOutbox, refreshStates, reviewStoreTeams } from "./contract.js"
 import { runNightlyProfiles } from "./customer-groups.js"
 import { readEnv } from "./env.js"
@@ -317,6 +321,7 @@ if (whatsapp.secretsKey) {
   const whatsappRound = async () => {
     try {
       const run = await withSessionLock(workerLocks, "gestoria_whatsapp", async () => {
+        await reviewInterruptedIntake(ownerDb)
         await queueOrderNotices(ownerDb)
         await sendSocial(ownerDb, whatsapp)
         const result = await sendWhatsApp(ownerDb, whatsapp)

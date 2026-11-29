@@ -248,9 +248,12 @@ export async function receiveSocial(
             author: "customer",
             text: text.slice(0, 4000),
             externalId: m.externalMessageId,
-            ...(content.type === "media" && content.mimeType.startsWith("image/")
-              ? { detail: { photo: true } }
-              : {}),
+            detail: {
+              inboundReview: content.type === "media" ? "attachment" : "message",
+              ...(content.type === "media" && content.mimeType.startsWith("image/")
+                ? { photo: true }
+                : {}),
+            },
             actorUserId: "channel:" + channel,
           })
           .onConflictDoNothing()

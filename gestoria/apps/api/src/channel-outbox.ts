@@ -19,6 +19,35 @@ import type { Storage } from "./files.js"
 import { CAMPAIGN_TEMPLATES, campaignConsentReason } from "./sofi/campaigns.js"
 import { paidAfterBriefSql } from "./sofi/campaigns-money.js"
 
+/** Si el servidor cae después del webhook, la tienda ve el chat pendiente. Nunca repite una respuesta. */
+export async function reviewInterruptedIntake(db: Db) {
+  await db.execute(sql`
+    with pending as materialized (
+      select m.id,m.store_id,m.conversation_id,m.seq,m.created_at,
+        m.detail->>'inboundReview'='attachment'
+          and not exists(select 1 from message_attachment a where a.store_id=m.store_id and a.message_id=m.id)
+          and not exists(select 1 from conversation_photo p where p.store_id=m.store_id and p.message_id=m.id) as missing_file
+      from conversation_message m
+      where m.detail ? 'inboundReview' and m.author='customer'
+        and m.created_at < now()-interval '5 minutes'
+      order by m.created_at limit 100
+    ), checked as materialized (
+      select * from pending where pg_try_advisory_xact_lock(hashtext('sofi:' || conversation_id))
+    ), waiting as (
+      update conversation c set handler='person', assigned_user_id=null, updated_at=now(),
+        waiting_reason=case when m.missing_file then 'No se pudo guardar el archivo de la clienta'
+          else 'El mensaje de la clienta quedó sin respuesta' end
+      from checked m where c.id=m.conversation_id and c.store_id=m.store_id
+        and c.handler='sofi' and c.closed_at is null
+        and (c.human_took_over_at is null or c.human_took_over_at < m.created_at)
+        and (m.missing_file or not exists(select 1 from conversation_message later
+          where later.store_id=m.store_id and later.conversation_id=c.id and later.seq>m.seq))
+    )
+    update conversation_message m set detail=m.detail-'inboundReview'
+      from checked where m.id=checked.id and m.store_id=checked.store_id
+  `)
+}
+
 /** Un aviso conserva su id y su hora original. Conectar o reconectar nunca libera la cola anterior. */
 export async function queueOrderNotices(db: Db) {
   await db.execute(sql`

@@ -29,7 +29,7 @@ import { createLocalJWKSet, exportJWK, generateKeyPair, type JWK, SignJWT } from
 import sharp from "sharp"
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest"
 import { createApp } from "./app.js"
-import { type FileAdapter, queueOrderNotices } from "./channel-outbox.js"
+import { type FileAdapter, queueOrderNotices, reviewInterruptedIntake } from "./channel-outbox.js"
 import { memoryBuckets } from "./files.js"
 import type { ChatModel } from "./sofi/model.js"
 import { photoToKeep, sendWhatsApp, type WhatsAppDeps } from "./whatsapp.js"
@@ -812,6 +812,30 @@ describe("lo que llega por WhatsApp", () => {
     expect(messages.filter((m) => m.id === newNotice!.id)).toHaveLength(1)
     expect(messages.some((m) => m.id === old!.id || m.id === manual!.id)).toBe(false)
     expect(await sendWhatsApp(db.ownerDb, deps)).toMatchObject({ sent: 1 })
+  })
+
+  it("un aviso guardado antes de un corte queda para el equipo sin otro envío", async () => {
+    const chat = await theConversation()
+    await db.ownerDb.insert(conversationMessage).values({
+      storeId,
+      conversationId: chat.id,
+      author: "customer",
+      text: "¿Llegó mi archivo?",
+      actorUserId: "channel:whatsapp",
+      detail: { inboundReview: "attachment" },
+      createdAt: new Date(Date.now() - 600_000),
+    })
+    await db.ownerDb
+      .update(conversation)
+      .set({ handler: "sofi", humanTookOverAt: null })
+      .where(eq(conversation.id, chat.id))
+    await reviewInterruptedIntake(db.ownerDb)
+    await reviewInterruptedIntake(db.ownerDb)
+    expect(await theConversation()).toMatchObject({
+      handler: "person",
+      waitingReason: "No se pudo guardar el archivo de la clienta",
+    })
+    expect(asked).toHaveLength(0)
   })
 
   it("un número que ninguna tienda conectó no guarda nada", async () => {
