@@ -125,7 +125,7 @@ export function OrdersPage() {
   // filtro.
   const search = useSearch({ strict: false }) as { order?: string; filter?: string }
   const wanted = search.filter ? (fromUrl("filter", search.filter) as OrderFilter) : undefined
-  const [filter, setFilter] = useState<OrderFilter>(wanted ?? "abiertos")
+  const [filter, setFilter] = useState<OrderFilter>(wanted ?? "open")
   const [open, setOpen] = useState<string | null>(search.order ?? null)
   useEffect(() => {
     if (search.order) setOpen(search.order)
@@ -163,23 +163,23 @@ export function OrdersPage() {
         options={FILTERS.map((f) => ({
           ...f,
           count:
-            counts && !["entregados", "anulados"].includes(f.value) ? counts[f.value] : undefined,
+            counts && !["delivered", "cancelled"].includes(f.value) ? counts[f.value] : undefined,
         }))}
       />
       {list.isPending ? <p className="text-sm text-muted-foreground">Cargando pedidos…</p> : null}
       {list.isError ? <ErrorState error={list.error} onRetry={() => void list.refetch()} /> : null}
       {list.data && orders.length === 0 ? (
         <EmptyState
-          icon={filter === "hoy" ? Truck : ReceiptText}
+          icon={filter === "today" ? Truck : ReceiptText}
           title={
-            filter === "hoy"
+            filter === "today"
               ? "Nada para entregar hoy"
               : filter === "to_confirm"
                 ? "No hay pagos por confirmar"
                 : "No hay pedidos aquí"
           }
           description={
-            filter === "abiertos"
+            filter === "open"
               ? "Los pedidos que arma Sofi en la conversación aparecerán aquí. Mientras tanto, anota la venta que te llega por otro lado."
               : "Cambia de filtro para ver los demás."
           }

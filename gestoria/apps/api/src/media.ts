@@ -515,10 +515,10 @@ export interface MediaPhoto {
    * que todavía no se pasó al almacenamiento: se ve con `/fotos/:id`.
    */
   urls: {
-    miniatura: string
-    vitrina: string
+    thumbnail: string
+    storefront: string
     original: string
-    sinFondo: { miniatura: string; vitrina: string } | null
+    cutout: { thumbnail: string; storefront: string } | null
   } | null
 }
 
@@ -576,13 +576,13 @@ export async function productMedia(
       const urls =
         key && storage
           ? {
-              miniatura: (await sign(copyKey(key, "thumbnail", p)))!,
-              vitrina: (await sign(copyKey(key, "storefront", p)))!,
+              thumbnail: (await sign(copyKey(key, "thumbnail", p)))!,
+              storefront: (await sign(copyKey(key, "storefront", p)))!,
               original: (await sign(photoFile(key, "original")))!,
-              sinFondo: p.cutoutId
+              cutout: p.cutoutId
                 ? {
-                    miniatura: (await sign(photoFile(cutoutFolder(key, p.cutoutId), "thumbnail")))!,
-                    vitrina: (await sign(photoFile(cutoutFolder(key, p.cutoutId), "storefront")))!,
+                    thumbnail: (await sign(photoFile(cutoutFolder(key, p.cutoutId), "thumbnail")))!,
+                    storefront: (await sign(photoFile(cutoutFolder(key, p.cutoutId), "storefront")))!,
                   }
                 : null,
             }
@@ -786,8 +786,8 @@ export async function shownMediaIn(
           color: colorName(p.colorId),
           width: p.width,
           height: p.height,
-          miniatura: await sign(copyKey(p.objectKey!, "thumbnail", p)),
-          vitrina: await sign(copyKey(p.objectKey!, "storefront", p)),
+          thumbnail: await sign(copyKey(p.objectKey!, "thumbnail", p)),
+          storefront: await sign(copyKey(p.objectKey!, "storefront", p)),
         })),
     ),
     videos: await Promise.all(

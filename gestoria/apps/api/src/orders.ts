@@ -172,13 +172,13 @@ const NOT_SHIPPED: OrderState[] = ["to_pay", "to_confirm", "to_ship"]
  * a una persona, también el segundo pago de uno que ya sale (el pago en partes).
  */
 export const ORDER_FILTERS = {
-  abiertos: OPEN,
+  open: OPEN,
   to_confirm: [...ORDER_STATES],
   to_pay: ["to_pay"],
-  para_entregar: TO_DELIVER,
-  hoy: TO_DELIVER,
-  entregados: ["delivered"],
-  anulados: ["cancelled"],
+  to_deliver: TO_DELIVER,
+  today: TO_DELIVER,
+  delivered: ["delivered"],
+  cancelled: ["cancelled"],
 } satisfies Record<string, OrderState[]>
 export type OrderFilter = keyof typeof ORDER_FILTERS
 
@@ -1021,7 +1021,7 @@ export async function listOrders(
     const where = and(
       real,
       inArray(saleOrder.state, ORDER_FILTERS[filter]),
-      filter === "hoy" ? dueToday : undefined,
+      filter === "today" ? dueToday : undefined,
       filter === "to_confirm" ? toConfirm : undefined,
     )
     const rows = await tx
@@ -1049,7 +1049,7 @@ export async function listOrders(
       .from(saleOrder)
       .where(where)
       .orderBy(
-        ...(filter === "hoy" || filter === "para_entregar"
+        ...(filter === "today" || filter === "to_deliver"
           ? [asc(saleOrder.deliverOn), asc(saleOrder.number)]
           : [desc(saleOrder.createdAt)]),
       )
@@ -1112,13 +1112,13 @@ export async function listOrders(
         }
       }),
       counts: {
-        abiertos: total(OPEN),
+        open: total(OPEN),
         to_confirm: toConfirm_?.n ?? 0,
         to_pay: total(["to_pay"]),
-        para_entregar: total(TO_DELIVER),
-        hoy: today_?.n ?? 0,
-        entregados: total(["delivered"]),
-        anulados: total(["cancelled"]),
+        to_deliver: total(TO_DELIVER),
+        today: today_?.n ?? 0,
+        delivered: total(["delivered"]),
+        cancelled: total(["cancelled"]),
       } satisfies Record<OrderFilter, number>,
     }
   })

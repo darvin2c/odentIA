@@ -88,8 +88,8 @@ const mentions = (text: string, term: string) =>
 
 function textOf(p: ProposalDraft): string {
   if (p.field === "color") return p.value.name
-  if (p.field === "palabras") return p.value.join(", ")
-  if (p.field === "juntar" || p.field.startsWith("pregunta:")) return ""
+  if (p.field === "keywords") return p.value.join(", ")
+  if (p.field === "group" || p.field.startsWith("question:")) return ""
   return String(p.value)
 }
 
@@ -103,9 +103,9 @@ interface Scored {
 export function scoreLook(item: Case, look: Omit<LookResult, "usage" | "model">): Scored {
   const inventados: Scored["inventados"] = []
   const props = look.proposals
-  const data = props.filter((p) => p.field.startsWith("dato:"))
+  const data = props.filter((p) => p.field.startsWith("field:"))
   for (const p of data) {
-    const key = p.field.slice(5)
+    const key = p.field.slice("field:".length)
     const value = String(p.value)
     if (item.no_se_ve.includes(key))
       inventados.push({ que: `dato ${key}`, detalle: `«${value}» no se ve: debía preguntar` })
@@ -123,18 +123,18 @@ export function scoreLook(item: Case, look: Omit<LookResult, "usage" | "model">)
   }
 
   const asked = new Set(
-    props.filter((p) => p.field.startsWith("pregunta:")).map((p) => p.field.slice(9)),
+    props.filter((p) => p.field.startsWith("question:")).map((p) => p.field.slice(9)),
   )
   const missingQuestions = item.debe_preguntar.filter((k) => !asked.has(k))
 
   const goals: [string, boolean][] = []
   if (item.mezcla) goals.push(["avisa que son varios productos", !look.sameProduct])
   if (item.se_ve.rubro) {
-    const industry = props.find((p) => p.field === "rubro")?.value
+    const industry = props.find((p) => p.field === "industry")?.value
     goals.push([`rubro ${item.se_ve.rubro}`, industry === item.se_ve.rubro])
   }
   if (item.se_ve.nombre.length) {
-    const name = props.find((p) => p.field === "nombre")
+    const name = props.find((p) => p.field === "name")
     goals.push([
       `nombre con ${item.se_ve.nombre.join("/")}`,
       !!name && item.se_ve.nombre.some((w) => mentions(textOf(name), w)),
@@ -150,7 +150,7 @@ export function scoreLook(item: Case, look: Omit<LookResult, "usage" | "model">)
     goals.push([
       `dato ${key} ${values[0]}`,
       data.some(
-        (p) => p.field === `dato:${key}` && values.some((v) => fold(v) === fold(String(p.value))),
+        (p) => p.field === `field:${key}` && values.some((v) => fold(v) === fold(String(p.value))),
       ),
     ])
   for (const word of item.se_ve.leido)
@@ -172,7 +172,7 @@ export function scoreLook(item: Case, look: Omit<LookResult, "usage" | "model">)
 }
 
 /** Cuenta los pares de fotos juntadas contra los grupos del banco. */
-export function scoreGroups(item: Bank["juntar"][number], proposals: ProposalDraft[]): Scored {
+export function scoreGroups(item: Bank["group"][number], proposals: ProposalDraft[]): Scored {
   const pairs = (groups: string[][]) =>
     new Set(
       groups.flatMap((g) =>
@@ -181,10 +181,10 @@ export function scoreGroups(item: Bank["juntar"][number], proposals: ProposalDra
     )
   const wanted = pairs(item.grupos)
   const allowed = pairs(item.puede_juntar)
-  const made = pairs(proposals.flatMap((p) => (p.field === "juntar" ? [p.value.photos] : [])))
+  const made = pairs(proposals.flatMap((p) => (p.field === "group" ? [p.value.photos] : [])))
   const inventados = [...made]
     .filter((pair) => !wanted.has(pair) && !allowed.has(pair))
-    .map((pair) => ({ que: "juntar", detalle: `juntó ${pair}, que no son del mismo producto` }))
+    .map((pair) => ({ que: "group", detalle: `juntó ${pair}, que no son del mismo producto` }))
   const missing = [...wanted].filter((pair) => !made.has(pair))
   return {
     inventados,
@@ -216,7 +216,7 @@ const JUDGE_SCHEMA = {
 
 async function judge(model: ChatModel, photos: PhotoIn[], item: Case, look: LookResult) {
   const shown = look.proposals
-    .filter((p) => !p.field.startsWith("pregunta:"))
+    .filter((p) => !p.field.startsWith("question:"))
     .map((p) => `${p.field}: ${textOf(p)}`)
     .join("\n")
   if (!shown) return { inventos: [] as { texto: string; por_que: string }[], usage: null }
@@ -362,7 +362,7 @@ async function main() {
     for (const item of cases) {
       const photos = await photosOf(item.fotos, "storefront")
       try {
-        const look = await lookAtProduct(model, { photos, rubro: null, templates: TEMPLATES })
+        const look = await lookAtProduct(model, { photos, industry: null, templates: TEMPLATES })
         usage = add(usage, look.usage)
         const scored = scoreLook(item, look)
         const judged = judgeModel ? await judge(judgeModel, photos, item, look) : null

@@ -1252,17 +1252,17 @@ function LinkField({
                   ? "Sin tildes ni espacios. Si lo cambias, el de antes sigue siendo tuyo."
                   : "Sin tildes ni espacios: el nombre de tu tienda, como se escribe en internet."}
               </span>
-            ) : result.state === "libre" ? (
+            ) : result.state === "available" ? (
               <span className="inline-flex items-center gap-1.5 text-success">
                 <CircleCheck aria-hidden className="size-4" />
                 Está libre.{saved ? " Si lo cambias, el de antes sigue siendo tuyo." : ""}
               </span>
-            ) : result.state === "tuyo" ? (
+            ) : result.state === "owned" ? (
               <span className="inline-flex items-center gap-1.5 text-success">
                 <CircleCheck aria-hidden className="size-4" />
                 Es un link tuyo de antes: vuelve a ser el de ahora.
               </span>
-            ) : result.state === "vigente" ? null : result.state === "no-vale" ? (
+            ) : result.state === "current" ? null : result.state === "invalid" ? (
               <span className="text-danger">{result.message}</span>
             ) : (
               <span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-danger">

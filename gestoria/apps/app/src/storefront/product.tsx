@@ -73,13 +73,13 @@ function Gallery({ page, choice }: { page: Showcase; choice: Choice }) {
   const slides = [
     ...photos
       .slice(0, 1)
-      .map((p) => ({ kind: "photo" as const, id: p.id, src: p.vitrina, poster: "" })),
+      .map((p) => ({ kind: "photo" as const, id: p.id, src: p.storefront, poster: "" })),
     ...videos
       .slice(0, 1)
       .map((v) => ({ kind: "video" as const, id: v.id, src: v.video, poster: v.poster })),
     ...photos
       .slice(1)
-      .map((p) => ({ kind: "photo" as const, id: p.id, src: p.vitrina, poster: "" })),
+      .map((p) => ({ kind: "photo" as const, id: p.id, src: p.storefront, poster: "" })),
   ]
   const [index, setIndex] = useState(0)
   const track = useRef<HTMLDivElement>(null)
@@ -531,9 +531,9 @@ export function ProductWeb({ page, choice, onChoose, onWant, cart }: ProductPage
   const thumbs = [
     ...photos
       .slice(0, 1)
-      .map((p) => ({ id: p.id, thumb: p.miniatura, big: p.vitrina, video: false })),
+      .map((p) => ({ id: p.id, thumb: p.thumbnail, big: p.storefront, video: false })),
     ...videos.slice(0, 1).map((v) => ({ id: v.id, thumb: v.poster, big: v.video, video: true })),
-    ...photos.slice(1).map((p) => ({ id: p.id, thumb: p.miniatura, big: p.vitrina, video: false })),
+    ...photos.slice(1).map((p) => ({ id: p.id, thumb: p.thumbnail, big: p.storefront, video: false })),
   ]
   const [selected, setSelected] = useState(0)
   // biome-ignore lint/correctness/useExhaustiveDependencies: al cambiar de color vuelve a la primera

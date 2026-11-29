@@ -151,7 +151,7 @@ beforeAll(async () => {
     options: [{ name: "Talla", values: ["38", "39"] }],
   })
   zapatilla = created.json.product.id
-  await call("rosa", "PATCH", `${base}/products/${zapatilla}`, { rubro: "footwear" })
+  await call("rosa", "PATCH", `${base}/products/${zapatilla}`, { industry: "footwear" })
   fotos = []
   for (const color of [[30, 30, 30] as const, [40, 40, 40] as const]) {
     const up = await call("rosa", "POST", `${base}/products/${zapatilla}/photos`, undefined, {
@@ -194,18 +194,18 @@ describe("la IA mira las fotos de un producto y propone", () => {
     expect(byField).toMatchObject({
       nombre: "Zapatilla de lona",
       categoria: "Zapatillas",
-      "dato:material": "Lona",
+      "field:material": "Lona",
       color: { name: "negra", hex: "#1f1f1f", hex2: null, photos: fotos },
       palabras: ["zapatilla", "lona", "negra"],
       descripcion: "Zapatilla negra de lona, con pasadores blancos.",
-      "pregunta:horma": null,
+      "question:horma": null,
     })
     // Lo que no se ve no se propone: ni cómo calza, ni un dato que no está en la plantilla.
-    expect(byField).not.toHaveProperty("dato:horma")
-    expect(byField).not.toHaveProperty("dato:talla")
+    expect(byField).not.toHaveProperty("field:horma")
+    expect(byField).not.toHaveProperty("field:talla")
     expect(byField).not.toHaveProperty("precio")
     const question = asked.json.proposals.find(
-      (p: { field: string }) => p.field === "pregunta:horma",
+      (p: { field: string }) => p.field === "question:horma",
     )
     expect(question.reason).toBe("¿Cómo calza? No se ve en las fotos.")
     // El costo y lo que miró quedan anotados.
@@ -235,7 +235,7 @@ describe("la IA mira las fotos de un producto y propone", () => {
     })
     // Nada cambió en la ficha.
     const detail = (await call("rosa", "GET", `${base}/products/${zapatilla}`)).json.product
-    expect(detail).toMatchObject({ name: "Zapatilla", rubroData: {}, keywords: [] })
+    expect(detail).toMatchObject({ name: "Zapatilla", industryData: {}, keywords: [] })
   })
 
   const lastEvent = async () =>
@@ -254,7 +254,7 @@ describe("la IA mira las fotos de un producto y propone", () => {
     ) as { id: string; value: unknown }
 
   it("usar pasa por la ficha, queda en su historial y a nombre de quien la usó", async () => {
-    const name = await proposalOf("nombre")
+    const name = await proposalOf("name")
     expect((await call("lucia", "POST", `${base}/ai/proposals/${name.id}/use`, {})).status).toBe(
       403,
     )
@@ -278,7 +278,7 @@ describe("la IA mira las fotos de un producto y propone", () => {
   })
 
   it("«Cambiar» guarda lo que eligió la persona, con la regla de la plantilla", async () => {
-    const material = await proposalOf("dato:material")
+    const material = await proposalOf("field:material")
     const bad = await call("rosa", "POST", `${base}/ai/proposals/${material.id}/use`, {
       value: "Plástico",
     })
@@ -287,7 +287,7 @@ describe("la IA mira las fotos de un producto y propone", () => {
       value: "Sintético",
     })
     expect(changed.status).toBe(200)
-    expect(changed.json.result.rubroData).toMatchObject({ material: "Sintético" })
+    expect(changed.json.result.industryData).toMatchObject({ material: "Sintético" })
     const [row] = await db.ownerDb.select().from(aiProposal).where(eq(aiProposal.id, material.id))
     expect(row).toMatchObject({ state: "changed", appliedValue: "Sintético" })
     // Lo que eligió ella es suyo: el historial no lo anota como «Propuesta de la IA».
@@ -315,7 +315,7 @@ describe("la IA mira las fotos de un producto y propone", () => {
   })
 
   it("una pregunta se responde al usarla; descartar no cambia nada", async () => {
-    const pregunta = await proposalOf("pregunta:horma")
+    const pregunta = await proposalOf("question:horma")
     expect((await call("rosa", "POST", `${base}/ai/proposals/${pregunta.id}/use`, {})).status).toBe(
       400,
     )
@@ -326,14 +326,14 @@ describe("la IA mira las fotos de un producto y propone", () => {
     const answered = await call("rosa", "POST", `${base}/ai/proposals/${pregunta.id}/use`, {
       value: "Chico",
     })
-    expect(answered.json.result.rubroData).toMatchObject({ horma: "Chico" })
+    expect(answered.json.result.industryData).toMatchObject({ horma: "Chico" })
     // La respuesta es de quien respondió: no queda como «Propuesta de la IA».
     expect(await lastEvent()).toMatchObject({
       action: "changed",
       actorUserId: "u-rosa",
       reason: null,
     })
-    const words = await proposalOf("palabras")
+    const words = await proposalOf("keywords")
     const dropped = await call("rosa", "POST", `${base}/ai/proposals/${words.id}/discard`)
     expect(dropped.json).toEqual({ id: words.id, state: "discarded" })
     const detail = (await call("rosa", "GET", `${base}/products/${zapatilla}`)).json.product
@@ -349,9 +349,9 @@ describe("la IA mira las fotos de un producto y propone", () => {
       description: "Zapatilla negra de lona, con pasadores blancos.",
     })
     const left = (await call("rosa", "GET", `${base}/products/${zapatilla}/ai`)).json.proposals
-    expect(left.every((p: { kind: string }) => p.kind === "pregunta")).toBe(true)
+    expect(left.every((p: { kind: string }) => p.kind === "question")).toBe(true)
     // La pregunta por el material ya no está: el dato ya tiene valor.
-    expect(left.map((p: { field: string }) => p.field)).not.toContain("pregunta:material")
+    expect(left.map((p: { field: string }) => p.field)).not.toContain("question:material")
   })
 
   it("descarta lo inventado: cifras que no se leen, cualidades, precio y materiales que se preguntan", async () => {
@@ -367,9 +367,9 @@ describe("la IA mira las fotos de un producto y propone", () => {
     const asked = await call("rosa", "POST", `${base}/products/${zapatilla}/ai`)
     expect(asked.status).toBe(200)
     const fields = asked.json.proposals.map((p: { field: string }) => p.field)
-    expect(fields).not.toContain("nombre")
-    expect(fields).not.toContain("descripcion")
-    expect(fields).not.toContain("palabras")
+    expect(fields).not.toContain("name")
+    expect(fields).not.toContain("description")
+    expect(fields).not.toContain("keywords")
     expect(fields).not.toContain("color")
   })
 
@@ -426,9 +426,9 @@ describe("la IA mira las fotos de un producto y propone", () => {
     const all = await call("rosa", "POST", `${base}/products/${zapatilla}/ai/apply-all`)
     expect(all.json).toMatchObject({
       applied: 0,
-      skipped: [{ field: "dato:material", message: expect.stringMatching(/ya tiene un valor/) }],
+      skipped: [{ field: "field:material", message: expect.stringMatching(/ya tiene un valor/) }],
     })
-    expect(all.json.product.rubroData).toMatchObject({ material: "Sintético" })
+    expect(all.json.product.industryData).toMatchObject({ material: "Sintético" })
   })
 
   it("al llegar al tope del día la persona lo sabe y sigue a mano", async () => {
@@ -503,7 +503,7 @@ describe("«Cargar muchos» con la IA", () => {
     expect(asked.status).toBe(200)
     expect(asked.json.proposals).toHaveLength(1)
     const merge = asked.json.proposals[0]
-    expect(merge).toMatchObject({ field: "juntar", value: { photos: [a.id, b.id] } })
+    expect(merge).toMatchObject({ field: "group", value: { photos: [a.id, b.id] } })
     const used = await call("rosa", "POST", `${base}/ai/proposals/${merge.id}/use`, {})
     expect(used.status).toBe(200)
     const detail = (await call("rosa", "GET", `${base}/imports/${loadId}`)).json
@@ -530,10 +530,10 @@ describe("«Cargar muchos» con la IA", () => {
     expect(asked.status).toBe(200)
     const mine = asked.json.proposals.filter((p: { itemId: string }) => p.itemId === item.id)
     const of = (field: string) => mine.find((p: { field: string }) => p.field === field)
-    expect(of("rubro")).toMatchObject({ value: "footwear", waitsForProduct: true })
-    expect(of("nombre")).toMatchObject({ waitsForProduct: false })
+    expect(of("industry")).toMatchObject({ value: "footwear", waitsForProduct: true })
+    expect(of("name")).toMatchObject({ waitsForProduct: false })
     // Lo que es de la ficha no se usa en la carga.
-    const early = await call("rosa", "POST", `${base}/ai/proposals/${of("rubro").id}/use`, {})
+    const early = await call("rosa", "POST", `${base}/ai/proposals/${of("industry").id}/use`, {})
     expect(early.status).toBe(409)
     const all = await call(
       "rosa",
@@ -564,12 +564,12 @@ describe("«Cargar muchos» con la IA", () => {
     const carried = (await call("rosa", "GET", `${base}/products/${productId}/ai`)).json
     const fields = carried.proposals.map((p: { field: string }) => p.field).sort()
     expect(fields).toEqual(
-      expect.arrayContaining(["dato:material", "palabras", "pregunta:horma", "rubro"]),
+      expect.arrayContaining(["field:material", "keywords", "question:horma", "industry"]),
     )
     // El rubro y su dato se usan juntos.
-    const material = carried.proposals.find((p: { field: string }) => p.field === "dato:material")
+    const material = carried.proposals.find((p: { field: string }) => p.field === "field:material")
     const used = await call("rosa", "POST", `${base}/ai/proposals/${material.id}/use`, {})
-    expect(used.json.result).toMatchObject({ rubro: "footwear", rubroData: { material: "Lona" } })
+    expect(used.json.result).toMatchObject({ industry: "footwear", industryData: { material: "Lona" } })
     const [look] = await db.ownerDb
       .select()
       .from(productColor)
@@ -598,7 +598,7 @@ describe("las reglas de la base", () => {
           storeId,
           lookId: look!.id,
           productId: zapatilla,
-          field: "nombre",
+          field: "name",
           value: "Otro",
           reason: "x",
           createdBy: SOFI_ACTOR,

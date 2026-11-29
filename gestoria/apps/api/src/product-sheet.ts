@@ -458,20 +458,20 @@ export async function saveGridIn(
   }
 
   // El producto: sus opciones, cuál es el color y las tallas de sus datos del rubro con su nombre nuevo.
-  const sizeKeys = current.rubro
-    ? (await templateIn(tx, storeId, current.rubro))
+  const sizeKeys = current.industry
+    ? (await templateIn(tx, storeId, current.industry))
         .filter((f) => f.type === "by_size" || f.type === "table")
         .map((f) => f.key)
     : []
   const industryData = grid.columns
-    ? renameSizeKeys(current.rubroData, sizeKeys, (old) => renamed(grid.columns!.values, old))
-    : current.rubroData
+    ? renameSizeKeys(current.industryData, sizeKeys, (old) => renamed(grid.columns!.values, old))
+    : current.industryData
   await tx
     .update(product)
     .set({
       options: next,
       colorOption: grid.rows ? 0 : null,
-      rubroData: industryData,
+      industryData: industryData,
       updatedAt: now,
     })
     .where(eq(product.id, productId))

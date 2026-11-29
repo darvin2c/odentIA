@@ -83,8 +83,8 @@ describe("la ficha del producto en la base", () => {
       tx
         .update(product)
         .set({
-          rubro: "footwear",
-          rubroData: { horma: "Normal", nso: { noAplica: true } },
+          industry: "footwear",
+          industryData: { horma: "Normal", nso: { noAplica: true } },
           code: "ZAP-LONA",
           status: "made_to_order",
           statusDays: 5,
@@ -101,7 +101,7 @@ describe("la ficha del producto en la base", () => {
     for (const bad of [
       { status: "made_to_order" as const, statusDays: null },
       { status: null, statusDays: 3 },
-      { rubro: "zapatos" as never },
+      { industry: "zapatos" as never },
       { packageLengthMm: 100, packageWidthMm: null },
       { webSlug: "con espacios" },
       { code: "con espacio" },
@@ -150,7 +150,7 @@ describe("la ficha del producto en la base", () => {
     await inRosa(async (tx) => {
       await tx.insert(storeTemplateField).values({
         storeId: calzados,
-        rubro: "footwear",
+        industry: "footwear",
         key: "horma",
         position: 0,
         needed: true,
@@ -289,7 +289,7 @@ describe("Sofi y la ficha", () => {
       asSofi((tx) =>
         tx.insert(storeTemplateField).values({
           storeId: calzados,
-          rubro: "footwear",
+          industry: "footwear",
           key: "material",
           position: 1,
           needed: false,

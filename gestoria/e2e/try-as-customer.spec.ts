@@ -118,8 +118,8 @@ async function prepare() {
     )
   }
   await json("PATCH", `${STORE}/products/${id}`, {
-    rubro: "footwear",
-    rubroData: { horma: "Normal", material: "Lona" },
+    industry: "footwear",
+    industryData: { horma: "Normal", material: "Lona" },
     offers: { delivery: true, discount: false, secondUnit: false, gift: null },
     web: { visible: true, slug: "zapatilla-de-tela" },
   })

@@ -145,7 +145,7 @@ export async function showcaseIn(
     }
   })
   const stock = variants.reduce((n, v) => n + v.stock, 0)
-  const template = row.rubro ? await templateIn(db, storeId, row.rubro) : []
+  const template = row.industry ? await templateIn(db, storeId, row.industry) : []
   const answers = await db
     .select({ question: productQuestion.question, answer: productQuestion.answer })
     .from(productQuestion)
@@ -221,7 +221,7 @@ export async function showcaseIn(
       .where(and(eq(storePaymentMethod.storeId, storeId), eq(storePaymentMethod.isActive, true)))
       .orderBy(asc(storePaymentMethod.createdAt))
   ).sort((a, b) => COLLECTION_RANK[a.collection] - COLLECTION_RANK[b.collection])
-  const industry = row.rubro ? INDUSTRIES[row.rubro] : null
+  const industry = row.industry ? INDUSTRIES[row.industry] : null
   const state: SaleState = saleStateOf(row.status, stock)
   return {
     store: {
@@ -261,7 +261,7 @@ export async function showcaseIn(
       variants: shown,
       answers: answers.map((a) => ({ question: a.question, answer: a.answer! })),
       facts: template
-        .map((field) => ({ label: field.label, value: valueText(field, row.rubroData[field.key]) }))
+        .map((field) => ({ label: field.label, value: valueText(field, row.industryData[field.key]) }))
         .filter((f): f is { label: string; value: string } => !!f.value && f.value !== "No aplica")
         .slice(0, 6),
       combina: await Promise.all(

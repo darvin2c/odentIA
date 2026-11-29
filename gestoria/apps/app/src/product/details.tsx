@@ -169,7 +169,7 @@ function MonthText({
 function Field({ field }: { field: TemplateField }) {
   const { draft, edit, change, errors } = useProductSheetContext()
   const id = useId()
-  const value = draft.rubroData[field.key]
+  const value = draft.industryData[field.key]
   const empty = isEmpty(value)
   const notApplicable = isNotApplicable(value)
   const sizes =
@@ -178,12 +178,12 @@ function Field({ field }: { field: TemplateField }) {
     change(
       `${field.label}: ${typeof next === "string" ? next || "vacío" : next === null ? "vacío" : "cambió"}`,
       (d) => {
-        if (next === null) delete d.rubroData[field.key]
-        else d.rubroData[field.key] = next
+        if (next === null) delete d.industryData[field.key]
+        else d.industryData[field.key] = next
       },
       { group },
     )
-  const error = errors[`rubroData.${field.key}`]
+  const error = errors[`industryData.${field.key}`]
 
   let control: React.ReactNode = null
   if (notApplicable)
@@ -799,16 +799,16 @@ export function DataCard({ templates }: { templates: IndustryTemplate[] }) {
   const arrowed = useRef(false)
   const choose = (v: ProductIndustry) => {
     setPick(null)
-    if (v === draft.rubro) return
+    if (v === draft.industry) return
     change(`Rubro: ${templates.find((t) => t.id === v)?.label ?? v}`, (d) => {
       // Lo del rubro de antes queda guardado sin mostrarse: si vuelve, vuelve con sus datos.
-      d.rubro = v
+      d.industry = v
     })
   }
-  const industry = templates.find((t) => t.id === draft.rubro) ?? null
+  const industry = templates.find((t) => t.id === draft.industry) ?? null
   // Lo que se ve es la plantilla de la tienda de ese rubro; si recién se eligió, la de la tienda.
-  const fields = draft.rubro === sheet.rubro ? sheet.template : (industry?.fields ?? [])
-  const filled = fields.filter((f) => !isEmpty(draft.rubroData[f.key])).length
+  const fields = draft.industry === sheet.industry ? sheet.template : (industry?.fields ?? [])
+  const filled = fields.filter((f) => !isEmpty(draft.industryData[f.key])).length
   const answered = sheet.questions.filter((q) => q.savedAt).length
   return (
     <Section
@@ -854,12 +854,12 @@ export function DataCard({ templates }: { templates: IndustryTemplate[] }) {
         <RadioChips
           aria-labelledby="rubro-l"
           aria-describedby={pick ? "rubro-elige" : undefined}
-          value={pick ?? draft.rubro}
+          value={pick ?? draft.industry}
           disabled={!edit}
           options={templates.map((t) => ({ value: t.id, label: t.label }))}
           onChange={(v) => {
             if (!v) return
-            if (arrowed.current) setPick(v === draft.rubro ? null : (v as ProductIndustry))
+            if (arrowed.current) setPick(v === draft.industry ? null : (v as ProductIndustry))
             else choose(v as ProductIndustry)
           }}
         />
@@ -869,7 +869,7 @@ export function DataCard({ templates }: { templates: IndustryTemplate[] }) {
           </p>
         ) : null}
         <IndustryProposal labelOf={(id) => templates.find((t) => t.id === id)?.label ?? id} />
-        {!draft.rubro ? (
+        {!draft.industry ? (
           <p className="text-sm text-muted-foreground">
             Con el rubro, la ficha pide lo que sus clientas preguntan (cómo calza, la tela, el
             contenido…), y Sofi lo usa al responder.

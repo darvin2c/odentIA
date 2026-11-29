@@ -165,7 +165,7 @@ export type AnswerStatus =
   | "outside_hours"
 
 export interface StoreReport {
-  period: "hoy" | "semana" | "mes"
+  period: "today" | "week" | "month"
   /** Lo cobrado menos lo que la tienda devolvió (`refundedCents`, ya restado). */
   sold: { cents: number; orders: number; ticketCents: number; refundedCents: number }
   /** Lo que espera a una persona y lo que falta cobrar (total − confirmado − por confirmar). */

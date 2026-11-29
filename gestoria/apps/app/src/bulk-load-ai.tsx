@@ -25,7 +25,7 @@ import { useStoreContext } from "./stores"
 
 interface Photo {
   id: string
-  urls: { miniatura: string } | null
+  urls: { thumbnail: string } | null
 }
 
 /** Lo que queda escrito cuando «Juntar con IA» no encuentra qué juntar: un resultado, no un error. */
@@ -142,7 +142,7 @@ export function LoadIaPanel({
   const proposals = query.data?.proposals ?? []
   const cap = query.data?.cap
   const look = query.data?.look
-  const thumb = (id: string) => photos.find((p) => p.id === id)?.urls?.miniatura
+  const thumb = (id: string) => photos.find((p) => p.id === id)?.urls?.thumbnail
   const groups = proposals.filter((p) => p.kind === "juntar")
   const byItem = items
     .map((item) => ({
@@ -200,7 +200,7 @@ export function LoadIaPanel({
           <div className="flex flex-wrap items-center gap-2">
             {item.photos[0]?.urls ? (
               <img
-                src={item.photos[0].urls.miniatura}
+                src={item.photos[0].urls.thumbnail}
                 alt=""
                 className="size-8 rounded-md object-cover"
               />

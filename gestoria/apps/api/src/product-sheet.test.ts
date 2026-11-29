@@ -198,22 +198,22 @@ describe("los datos del rubro y qué tan lista está para Sofi (decisión 2)", (
   it("se guardan contra la plantilla, con «No aplica»; lo que no está en ella no entra", async () => {
     id = await newProduct("Zapatilla de lona")
     const bad = await call("rosa", "PATCH", `${base}/products/${id}`, {
-      rubro: "footwear",
-      rubroData: { material: "Plástico" },
+      industry: "footwear",
+      industryData: { material: "Plástico" },
     })
     expect(bad.status).toBe(400)
     expect(bad.json.error.fields["rubroData.material"]).toBeTruthy()
     expect(
       (
         await call("rosa", "PATCH", `${base}/products/${id}`, {
-          rubro: "footwear",
-          rubroData: { ancho: "Una talla más" },
+          industry: "footwear",
+          industryData: { ancho: "Una talla más" },
         })
       ).status,
     ).toBe(400)
     const ok = await call("rosa", "PATCH", `${base}/products/${id}`, {
-      rubro: "footwear",
-      rubroData: {
+      industry: "footwear",
+      industryData: {
         material: "lona",
         horma: "Normal",
         plantilla: { "38": 24 },
@@ -226,7 +226,7 @@ describe("los datos del rubro y qué tan lista está para Sofi (decisión 2)", (
     })
     expect(ok.status).toBe(200)
     const p = ok.json.product
-    expect(p.rubroData).toEqual({
+    expect(p.industryData).toEqual({
       material: "Lona",
       horma: "Normal",
       plantilla: { "38": 24 },

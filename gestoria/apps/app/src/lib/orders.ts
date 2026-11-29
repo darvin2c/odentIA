@@ -14,13 +14,13 @@ export type OrderState =
   | "cancelled"
 export type OrderChannel = "whatsapp" | "instagram" | "messenger" | "other"
 export type OrderFilter =
-  | "abiertos"
+  | "open"
   | "to_confirm"
   | "to_pay"
-  | "para_entregar"
-  | "hoy"
-  | "entregados"
-  | "anulados"
+  | "to_deliver"
+  | "today"
+  | "delivered"
+  | "cancelled"
 
 /**
  * El saldo de un pedido, como lo calcula el servidor en un solo lugar: lo cobrado, lo que espera a
@@ -457,13 +457,13 @@ export const CHANNELS: Record<OrderChannel, string> = {
 }
 
 export const FILTERS: { value: OrderFilter; label: string }[] = [
-  { value: "abiertos", label: "Abiertos" },
-  { value: "hoy", label: "Para entregar hoy" },
+  { value: "open", label: "Abiertos" },
+  { value: "today", label: "Para entregar hoy" },
   { value: "to_confirm", label: "Pago por confirmar" },
   { value: "to_pay", label: "Por pagar" },
-  { value: "para_entregar", label: "Para entregar" },
-  { value: "entregados", label: "Entregados" },
-  { value: "anulados", label: "Anulados" },
+  { value: "to_deliver", label: "Para entregar" },
+  { value: "delivered", label: "Entregados" },
+  { value: "cancelled", label: "Anulados" },
 ]
 
 /**

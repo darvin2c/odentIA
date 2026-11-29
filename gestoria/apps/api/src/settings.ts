@@ -281,7 +281,7 @@ export async function updateDelivery(
  */
 export const zoneChange = z.discriminatedUnion("op", [
   z.object({
-    op: z.literal("distrito"),
+    op: z.literal("district"),
     district: z.string().regex(/^[0-9]{6}$/, "Elige el distrito"),
     /** La zona en la que se veía el distrito; null: sin entrega. */
     from: z.string().nullable(),
@@ -289,14 +289,14 @@ export const zoneChange = z.discriminatedUnion("op", [
     to: z.string().nullable(),
   }),
   z.object({
-    op: z.literal("zona"),
+    op: z.literal("zone"),
     /** El nombre que tenía la zona; null: una nueva. */
     before: z.string().nullable(),
     /** La zona como se veía al abrirla (con `before`). */
     seen: z.unknown().optional(),
     zone: zoneInput,
   }),
-  z.object({ op: z.literal("quitar"), name: z.string(), seen: z.unknown() }),
+  z.object({ op: z.literal("remove"), name: z.string(), seen: z.unknown() }),
 ])
 
 /** Lo que cuenta para saber si una zona cambió: todo, con los distritos en orden. */
@@ -336,7 +336,7 @@ export async function changeZone(
       name === null ? -1 : current.findIndex((z) => z.name === name)
     let zones: ZoneSent[]
     let detail: Record<string, unknown>
-    if (change.op === "distrito") {
+    if (change.op === "district") {
       const now = current.find((z) => z.districts?.includes(change.district))?.name ?? null
       if (now !== change.from || (change.to !== null && indexOf(change.to) < 0))
         throw staleProblem()
@@ -348,7 +348,7 @@ export async function changeZone(
         ],
       }))
       detail = { district: change.district, from: change.from, to: change.to }
-    } else if (change.op === "zona") {
+    } else if (change.op === "zone") {
       const at = indexOf(change.before)
       if (change.before !== null && (at < 0 || zoneKey(current[at]) !== zoneKey(change.seen)))
         throw staleProblem()

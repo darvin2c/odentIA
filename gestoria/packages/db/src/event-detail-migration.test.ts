@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto"
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import { eq } from "drizzle-orm"
+import { eq, sql } from "drizzle-orm"
 import { migrate } from "drizzle-orm/postgres-js/migrator"
 import { afterAll, expect, it } from "vitest"
 import {
@@ -259,6 +259,24 @@ it("migra las claves y conserva cada valor, la fila, el texto libre y el orden",
     })
     .returning()
 
+  // La ficha y las propuestas que siguen abiertas se escriben con las columnas de la versión anterior.
+  const productId = randomUUID()
+  const lookId = randomUUID()
+  await owner.execute(sql`insert into product (id, store_id, name, list_price_cents, rubro, rubro_data)
+    values (${productId}, ${storeId}, 'Zapato', 1350, 'footwear', '{"dato_propio":"negra"}')`)
+  await owner.execute(sql`insert into store_template_field (store_id, rubro, key, needed, position, updated_by)
+    values (${storeId}, 'footwear', 'material', true, 1, 'equipo')`)
+  await owner.execute(sql`insert into ai_look (id, store_id, product_id, kind, photos, model, requested_by)
+    values (${lookId}, ${storeId}, ${productId}, 'product', 1, 'prueba', 'equipo')`)
+  const fields = [
+    ["nombre", "name"], ["categoria", "category"], ["rubro", "industry"], ["descripcion", "description"],
+    ["palabras", "keywords"], ["juntar", "group"], ["color", "color"],
+    ["dato:material", "field:material"], ["pregunta:material", "question:material"],
+  ]
+  for (const [old] of fields) await owner.execute(sql`insert into ai_proposal
+    (store_id, product_id, look_id, field, value, reason, created_by)
+    values (${storeId}, ${productId}, ${lookId}, ${old}, '{"texto":"tal cual"}', 'Motivo de la tienda', 'equipo')`)
+
   // Una clave ya traducida con otro valor revierte también los cambios de las tablas anteriores.
   await owner
     .update(storeEvent)
@@ -272,6 +290,17 @@ it("migra las claves y conserva cada valor, la fila, el texto libre y el orden",
   ).toEqual(saved)
   await owner.update(storeEvent).set({ detail: shop.old }).where(eq(storeEvent.id, line!.id))
   await migrate(owner, { migrationsFolder: MIGRATIONS_FOLDER })
+  expect(await owner.execute(sql`select field, value from ai_proposal order by field`)).toEqual(
+    fields.map(([, field]) => field).sort().map((field) => ({ field, value: { texto: "tal cual" } })),
+  )
+  expect(await owner.execute(sql`select industry, industry_data from product where id = ${productId}`)).toEqual([
+    { industry: "footwear", industry_data: { dato_propio: "negra" } },
+  ])
+  expect(await owner.execute(sql`select industry, rubro from store_template_field`)).toEqual([{ industry: "footwear", rubro: "footwear" }])
+  await owner.execute(sql`update product set industry = 'home' where id = ${productId}`)
+  expect(await owner.execute(sql`select rubro from product where id = ${productId}`)).toEqual([{ rubro: "home" }])
+  await owner.execute(sql`update product set rubro = null, rubro_data = '{}' where id = ${productId}`)
+  expect(await owner.execute(sql`select industry, industry_data from product where id = ${productId}`)).toEqual([{ industry: null, industry_data: {} }])
   expect(await owner.select().from(conversationMessage)).toEqual([
     { ...saved, detail: message.expected },
   ])

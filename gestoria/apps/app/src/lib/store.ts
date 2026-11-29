@@ -129,7 +129,7 @@ export interface CatalogItem {
   options: ProductOption[]
   /** Cuál de las opciones es el color (sus filas en la cuadrícula); null si no tiene. */
   colorOption: number | null
-  rubro: "footwear" | "clothing" | "cosmetics" | "technology" | "home" | null
+  industry: "footwear" | "clothing" | "cosmetics" | "technology" | "home" | null
   colors: { value: string; hex: string | null; hex2: string | null }[]
   state:
     | "in_stock"

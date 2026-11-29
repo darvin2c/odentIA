@@ -132,8 +132,8 @@ describe("las palabras de la pantalla", () => {
   })
 
   it("una pestaña que no existe abre «Lo que hizo»", () => {
-    expect(argosTabOf("reglas")).toBe("reglas")
-    expect(argosTabOf("otra")).toBe("hizo")
-    expect(argosTabOf(undefined)).toBe("hizo")
+    expect(argosTabOf("rules")).toBe("rules")
+    expect(argosTabOf("otra")).toBe("done")
+    expect(argosTabOf(undefined)).toBe("done")
   })
 })

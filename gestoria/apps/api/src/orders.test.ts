@@ -1245,7 +1245,7 @@ describe("la lista y quién puede", () => {
     const list = await call("lucia", "GET", `${base}/orders?filter=today&today=1999-01-01`)
     expect(list.json.today).toBe(today)
     expect(list.json.orders.length).toBeGreaterThan(0)
-    expect(list.json.counts.hoy).toBe(list.json.orders.length)
+    expect(list.json.counts.today).toBe(list.json.orders.length)
     expect(list.json.orders.every((o: Json) => ["to_ship", "on_the_way"].includes(o.state))).toBe(
       true,
     )
@@ -1950,7 +1950,7 @@ describe("el envío por distrito (lienzo «gestorIA · Configuración, de nuevo�
     expect(zoneOf(seen, "150140")).toBe("Centro y Lima Moderna")
     // La B saca Surco.
     const b = await call("rosa", "PATCH", `${path}/zones`, {
-      op: "distrito",
+      op: "district",
       district: "150140",
       from: "Centro y Lima Moderna",
       to: null,
@@ -1958,7 +1958,7 @@ describe("el envío por distrito (lienzo «gestorIA · Configuración, de nuevo�
     expect(b.status).toBe(200)
     // La A, sin recargar, saca Cieneguilla: Surco sigue fuera.
     const a = await call("rosa", "PATCH", `${path}/zones`, {
-      op: "distrito",
+      op: "district",
       district: "150109",
       from: zoneOf(seen, "150109"),
       to: null,
@@ -1969,7 +1969,7 @@ describe("el envío por distrito (lienzo «gestorIA · Configuración, de nuevo�
     expect(zoneOf(after, "150109")).toBeNull()
     // La A vuelve a poner Surco en la zona 1 como si siguiera ahí: se rechaza, no se adivina.
     const stale = await call("rosa", "PATCH", `${path}/zones`, {
-      op: "distrito",
+      op: "district",
       district: "150140",
       from: "Centro y Lima Moderna",
       to: "Lima Sur",
@@ -1980,14 +1980,14 @@ describe("el envío por distrito (lienzo «gestorIA · Configuración, de nuevo�
     // Editar una zona con lo visto viejo (la B cambió su precio): 409, y nada cambia.
     const center = (seen.zones as Json[])[0]!
     const priced = await call("rosa", "PATCH", `${path}/zones`, {
-      op: "zona",
+      op: "zone",
       before: "Lima Este",
       seen: (after.zones as Json[])[1],
       zone: { ...(after.zones as Json[])[1], priceCents: 1300 },
     })
     expect(priced.status).toBe(200)
     const old = await call("rosa", "PATCH", `${path}/zones`, {
-      op: "zona",
+      op: "zone",
       before: "Centro y Lima Moderna",
       seen: center,
       zone: { ...center, priceCents: 900 },
@@ -2007,7 +2007,7 @@ describe("el envío por distrito (lienzo «gestorIA · Configuración, de nuevo�
     expect((await call("rosa", "PATCH", path, { isActive: true })).status).toBe(200)
     // Ventas no cambia zonas.
     const denied = await call("lucia", "PATCH", `${path}/zones`, {
-      op: "distrito",
+      op: "district",
       district: "150140",
       from: null,
       to: "Centro y Lima Moderna",
@@ -2019,7 +2019,7 @@ describe("el envío por distrito (lienzo «gestorIA · Configuración, de nuevo�
       ["150109", zoneOf(seen, "150109")],
     ] as const)
       expect(
-        (await call("rosa", "PATCH", `${path}/zones`, { op: "distrito", district, from: null, to }))
+        (await call("rosa", "PATCH", `${path}/zones`, { op: "district", district, from: null, to }))
           .status,
       ).toBe(200)
   })

@@ -93,8 +93,8 @@ function page(over: Partial<Showcase["product"]> = {}): Showcase {
     },
     media: {
       photos: [
-        { id: "f1", color: "blanca", width: 1, height: 1, miniatura: "b-m", vitrina: "b-v" },
-        { id: "f2", color: "negra", width: 1, height: 1, miniatura: "n-m", vitrina: "n-v" },
+        { id: "f1", color: "blanca", width: 1, height: 1, thumbnail: "b-m", storefront: "b-v" },
+        { id: "f2", color: "negra", width: 1, height: 1, thumbnail: "n-m", storefront: "n-v" },
       ],
       videos: [],
       expiresAt: null,

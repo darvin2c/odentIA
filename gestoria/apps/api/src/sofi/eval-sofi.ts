@@ -412,9 +412,9 @@ async function bankEntry(
   await owner
     .update(product)
     .set({
-      rubro: "footwear",
+      industry: "footwear",
       colorOption: 0,
-      rubroData: {
+      industryData: {
         horma: "Normal",
         ancho: "Una talla más",
         material: "Sintético",

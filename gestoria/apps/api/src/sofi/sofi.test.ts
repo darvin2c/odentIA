@@ -1449,8 +1449,8 @@ describe("Sofi con la ficha del producto (lienzo «La ficha del producto», PR 6
     expect(created.status).toBe(201)
     lona.id = created.json.product.id
     const patched = await call("rosa", "PATCH", `${base}/products/${lona.id}`, {
-      rubro: "footwear",
-      rubroData: { horma: "Normal", material: "Lona" },
+      industry: "footwear",
+      industryData: { horma: "Normal", material: "Lona" },
       web: { visible: true, slug: "zapatilla-de-lona" },
       offers: { delivery: true, discount: false, secondUnit: false, gift: "Medias tobilleras" },
     })
@@ -1941,7 +1941,7 @@ describe("Sofi con la ficha del producto (lienzo «La ficha del producto», PR 6
     expect((after.orders as Json[]).map((o) => o.id)).not.toContain(orderId)
     expect((after.orders as Json[]).some((o) => o.test)).toBe(false)
     expect(after.counts).toEqual(before.counts)
-    for (const filter of ["para_entregar", "hoy", "to_pay", "entregados"]) {
+    for (const filter of ["to_deliver", "today", "to_pay", "delivered"]) {
       const rows = (await call("lucia", "GET", `${base}/orders?filter=${filter}`)).json.orders
       expect((rows as Json[]).some((o) => o.test)).toBe(false)
     }

@@ -526,6 +526,13 @@
       "when": 1795920397470,
       "tag": "0090_detalles_en_ingles",
       "breakpoints": true
+    },
+    {
+      "idx": 91,
+      "version": "7",
+      "when": 1795922095156,
+      "tag": "0091_campos_del_catalogo",
+      "breakpoints": true
     }
   ]
 }

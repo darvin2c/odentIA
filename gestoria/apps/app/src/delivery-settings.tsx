@@ -400,7 +400,7 @@ function FleetZones({
     try {
       // Solo ese distrito, sobre lo guardado ahora: lo que cambió otra pestaña no se pisa.
       await change.mutateAsync({
-        op: "distrito",
+        op: "district",
         district: code,
         from: from === undefined ? null : (fleet.zones[from]?.name ?? null),
         to: to === null ? null : (fleet.zones[to]?.name ?? null),
@@ -706,8 +706,8 @@ function ZoneForm({
       // Solo esta zona: el servidor saca sus distritos de las demás, sobre lo guardado ahora.
       await change.mutateAsync(
         seen
-          ? { op: "zona", before: seen.name, seen, zone: next }
-          : { op: "zona", before: null, zone: next },
+          ? { op: "zone", before: seen.name, seen, zone: next }
+          : { op: "zone", before: null, zone: next },
       )
       await refresh()
       toast.success(index === null ? "Zona agregada" : "Zona guardada")
@@ -717,7 +717,7 @@ function ZoneForm({
   const surface = useFormSurface(form)
   const remove = useMutation({
     mutationFn: () =>
-      seen ? change.mutateAsync({ op: "quitar", name: seen.name, seen }) : Promise.resolve(null),
+      seen ? change.mutateAsync({ op: "remove", name: seen.name, seen }) : Promise.resolve(null),
     onSuccess: async () => {
       await refresh()
       toast.success("Zona quitada: sus distritos quedan sin entrega")
@@ -1058,7 +1058,7 @@ function Rules({
     const zone = { ...seen, payOnDelivery: !seen.payOnDelivery }
     try {
       // Solo esa zona, sobre lo guardado ahora.
-      await zoneChange.mutateAsync({ op: "zona", before: seen.name, seen, zone })
+      await zoneChange.mutateAsync({ op: "zone", before: seen.name, seen, zone })
       await refresh()
       toast.success(
         zone.payOnDelivery

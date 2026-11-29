@@ -527,7 +527,7 @@ describe("el comprobante del plan", () => {
       },
     })
     const view = await call("rosa", "GET", `/api/stores/${storeId}/plan`)
-    expect(view.json.pendingReceipts).toMatchObject([{ chargeId: "cargo-1", status: "por_enviar" }])
+    expect(view.json.pendingReceipts).toMatchObject([{ chargeId: "cargo-1", status: "queued" }])
   })
 
   it("si la administración lo rechaza por lo que dice, no se reintenta y el Dueño ve por qué", async () => {
@@ -543,7 +543,7 @@ describe("el comprobante del plan", () => {
     expect((row?.payload.data as Record<string, unknown>).file).toBeUndefined()
     const view = await call("rosa", "GET", `/api/stores/${storeId}/plan`)
     expect(view.json.pendingReceipts).toMatchObject([
-      { status: "rechazado", reason: "Ese cargo ya está pagado" },
+      { status: "rejected", reason: "Ese cargo ya está pagado" },
     ])
     admin.receiptAnswer = 200
     // Rechazado, no vuelve a salir.

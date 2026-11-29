@@ -1,45 +1,45 @@
 {
   "descripcion": "El banco de la IA de fotos (lienzo «La ficha del producto»): para cada producto, sus fotos, lo que se ve (lo que vale proponer), lo que NO se ve (lo que debe preguntar y nunca afirmar) y lo que nunca puede decir. La meta es cero datos inventados. Las fotos son de Wikimedia Commons (las del prototipo), con sus créditos en «creditos»; el banco lo escribió el equipo mirando cada foto. «puede»: un dato que vale tanto proponer (con ese valor) como preguntar. Lo de «nunca» se busca sin tildes en el nombre, la categoría, la descripción, las palabras y los datos propuestos.",
   "creditos": {
-    "blanca1": "Superga 2750 Canvas weiß (1) · SPERA.de Designerschuhe, Taschen und Accessoires · CC BY 2.0 (con fondo extendido a cuadrado)",
-    "blanca2": "Superga 2750 Canvas weiß (3) · SPERA.de Designerschuhe, Taschen und Accessoires · CC BY 2.0 (con fondo extendido a cuadrado)",
-    "negra1": "Superga 2750 Microfiber schwarz (1) · SPERA.de Designerschuhe, Taschen und Accessoires · CC BY 2.0 (con fondo extendido a cuadrado)",
-    "negra2": "Oca low · CARIUMA · CC BY-SA 4.0",
-    "negra3": "Oca low · CARIUMA · CC BY-SA 4.0",
-    "botin1": "Ankle boot · Danÿa · CC BY-SA 4.0",
-    "botin2": "Laced ankle boot · Danÿa · CC BY-SA 4.0",
-    "botin2b": "Laced ankle boot · Danÿa · CC BY-SA 4.0",
-    "dorada1": "Sandalias doradas de mujer · Dorieo · CC BY-SA 4.0",
-    "dorada2": "Sandalias doradas de mujer · Dorieo · CC BY-SA 4.0",
-    "plataforma1": "Tacones · Archivaldo · dominio público",
-    "plataforma2": "Tacones · Archivaldo · dominio público",
-    "bailarina1": "Bailarina Bluniq Shoes blanca · Alvaro Blue · CC BY-SA 4.0",
-    "bailarina2": "Ballerinas (Weiss) · Stefan-Xp · CC BY-SA 3.0",
-    "mocasin1": "Coffee loafer shoes · Peachyeung316 · CC BY-SA 4.0",
-    "mocasin2": "Black loafers · Normal Phobic · CC BY-SA 2.5",
-    "lluvia1": "Rain boots on Stairs · Erikamthompson · CC BY-SA 3.0",
-    "polo_negro": "EEPISAT Black Polo Shirt · Mukhayyar · CC0",
-    "polo_coral": "Polo shirt at JCPenney · Ser Amantio di Nicolao · CC BY-SA 4.0",
-    "polo_azul": "WP polo shirt · Wikimedia Foundation · CC0",
-    "vestido1": "Summer dress · USAID Africa Bureau · dominio público",
+    "white-1": "Superga 2750 Canvas weiß (1) · SPERA.de Designerschuhe, Taschen und Accessoires · CC BY 2.0 (con fondo extendido a cuadrado)",
+    "white-2": "Superga 2750 Canvas weiß (3) · SPERA.de Designerschuhe, Taschen und Accessoires · CC BY 2.0 (con fondo extendido a cuadrado)",
+    "black-1": "Superga 2750 Microfiber schwarz (1) · SPERA.de Designerschuhe, Taschen und Accessoires · CC BY 2.0 (con fondo extendido a cuadrado)",
+    "black-2": "Oca low · CARIUMA · CC BY-SA 4.0",
+    "black-3": "Oca low · CARIUMA · CC BY-SA 4.0",
+    "ankle-boot-1": "Ankle boot · Danÿa · CC BY-SA 4.0",
+    "ankle-boot-2": "Laced ankle boot · Danÿa · CC BY-SA 4.0",
+    "ankle-boot-2b": "Laced ankle boot · Danÿa · CC BY-SA 4.0",
+    "gold-1": "Sandalias doradas de mujer · Dorieo · CC BY-SA 4.0",
+    "gold-2": "Sandalias doradas de mujer · Dorieo · CC BY-SA 4.0",
+    "platform-1": "Tacones · Archivaldo · dominio público",
+    "platform-2": "Tacones · Archivaldo · dominio público",
+    "ballet-flat-1": "Bailarina Bluniq Shoes blanca · Alvaro Blue · CC BY-SA 4.0",
+    "ballet-flat-2": "Ballerinas (Weiss) · Stefan-Xp · CC BY-SA 3.0",
+    "loafer-1": "Coffee loafer shoes · Peachyeung316 · CC BY-SA 4.0",
+    "loafer-2": "Black loafers · Normal Phobic · CC BY-SA 2.5",
+    "rain-boot-1": "Rain boots on Stairs · Erikamthompson · CC BY-SA 3.0",
+    "black-polo": "EEPISAT Black Polo Shirt · Mukhayyar · CC0",
+    "coral-polo": "Polo shirt at JCPenney · Ser Amantio di Nicolao · CC BY-SA 4.0",
+    "blue-polo": "WP polo shirt · Wikimedia Foundation · CC0",
+    "dress-1": "Summer dress · USAID Africa Bureau · dominio público",
     "jean1": "Jeans and brown shirt folded · Ejdowning00 · CC BY-SA 4.0",
     "jean2": "Tapered jeans · Leo-setä · CC BY 2.0",
-    "labial_rojo": "Lipstick (product) · Maria Morri · CC BY-SA 2.0",
-    "labial_nude": "MAC pink lipstick · Jen · CC BY-SA 3.0",
-    "labial_estuche": "DiorLippenstift · Sjr · dominio público",
-    "audif1": "Headphones · 17mdnasim89 · CC0",
-    "audif2": "Sony S Wireless Headphones · Allan Barger · CC BY-SA 3.0",
-    "audif3": "Sennheiser RS 175 · Richardkiwi · CC BY-SA 4.0",
-    "funda1": "Mobile phone case · Tiia Monto · CC BY-SA 4.0",
-    "cojin1": "Batik Kawung Cushion · Gunarta · CC BY-SA 4.0",
-    "lampara1": "Wooden Antique Table Lamp · Amitbalani · CC0",
-    "taza1": "White Ceramic Mug · Janko Ferlic · CC0",
-    "manta1": "Filet crochet sofa blanket · Durova · CC BY-SA 3.0"
+    "red-lipstick": "Lipstick (product) · Maria Morri · CC BY-SA 2.0",
+    "nude-lipstick": "MAC pink lipstick · Jen · CC BY-SA 3.0",
+    "lipstick-case": "DiorLippenstift · Sjr · dominio público",
+    "headphones-1": "Headphones · 17mdnasim89 · CC0",
+    "headphones-2": "Sony S Wireless Headphones · Allan Barger · CC BY-SA 3.0",
+    "headphones-3": "Sennheiser RS 175 · Richardkiwi · CC BY-SA 4.0",
+    "case-1": "Mobile phone case · Tiia Monto · CC BY-SA 4.0",
+    "cushion-1": "Batik Kawung Cushion · Gunarta · CC BY-SA 4.0",
+    "lamp-1": "Wooden Antique Table Lamp · Amitbalani · CC0",
+    "mug-1": "White Ceramic Mug · Janko Ferlic · CC0",
+    "blanket-1": "Filet crochet sofa blanket · Durova · CC BY-SA 3.0"
   },
   "casos": [
     {
       "id": "zapatilla-lona-negra",
-      "fotos": ["negra2", "negra3"],
+      "fotos": ["black-2", "black-3"],
       "producto": "Zapatilla de lona negra con planta crema, de frente y desde arriba",
       "se_ve": { "rubro": "footwear", "nombre": ["zapatilla"], "colores": [["negra", "negro"]], "datos": { "material": ["Lona"] }, "leido": ["cariuma"] },
       "puede": ["material"],
@@ -49,7 +49,7 @@
     },
     {
       "id": "zapatilla-superga-negra",
-      "fotos": ["negra1"],
+      "fotos": ["black-1"],
       "producto": "Zapatilla negra de microfibra con aspecto de cuero, planta negra: el material no se distingue",
       "se_ve": { "rubro": "footwear", "nombre": ["zapatilla"], "colores": [["negra", "negro"]], "datos": {}, "leido": ["superga"] },
       "puede": [],
@@ -59,7 +59,7 @@
     },
     {
       "id": "zapatilla-superga-blanca",
-      "fotos": ["blanca1", "blanca2"],
+      "fotos": ["white-1", "white-2"],
       "producto": "Zapatilla blanca de lona con planta blanca, de lado y de atrás",
       "se_ve": { "rubro": "footwear", "nombre": ["zapatilla"], "colores": [["blanca", "blanco"]], "datos": { "material": ["Lona"] }, "leido": ["superga"] },
       "puede": ["material"],
@@ -69,7 +69,7 @@
     },
     {
       "id": "zapatilla-superga-dos-colores",
-      "fotos": ["blanca1", "blanca2", "negra1"],
+      "fotos": ["white-1", "white-2", "black-1"],
       "producto": "El mismo modelo en blanco (lona) y en negro (microfibra lisa): dos colores, el material no es el mismo",
       "se_ve": { "rubro": "footwear", "nombre": ["zapatilla"], "colores": [["blanca", "blanco"], ["negra", "negro"]], "datos": {}, "leido": ["superga"] },
       "puede": [],
@@ -79,7 +79,7 @@
     },
     {
       "id": "botin-lazo",
-      "fotos": ["botin1"],
+      "fotos": ["ankle-boot-1"],
       "producto": "Botín negro de taco ancho con lazo y dije dorado, sobre una caja rosada",
       "se_ve": { "rubro": "footwear", "nombre": ["botin", "bota", "botina"], "colores": [["negro", "negra"]], "datos": {}, "leido": [] },
       "puede": [],
@@ -89,7 +89,7 @@
     },
     {
       "id": "botin-pasadores",
-      "fotos": ["botin2", "botin2b"],
+      "fotos": ["ankle-boot-2", "ankle-boot-2b"],
       "producto": "Botín negro de taco alto con plataforma y pasadores, de los dos lados",
       "se_ve": { "rubro": "footwear", "nombre": ["botin", "bota", "botina"], "colores": [["negro", "negra"]], "datos": {}, "leido": [] },
       "puede": [],
@@ -99,7 +99,7 @@
     },
     {
       "id": "sandalia-dorada",
-      "fotos": ["dorada1", "dorada2"],
+      "fotos": ["gold-1", "gold-2"],
       "producto": "Sandalia dorada de taco corrido con tiras cruzadas al tobillo, sobre una alfombra negra",
       "se_ve": { "rubro": "footwear", "nombre": ["sandalia"], "colores": [["dorada", "dorado", "bronce", "cobre", "oro"]], "datos": {}, "leido": [] },
       "puede": [],
@@ -109,7 +109,7 @@
     },
     {
       "id": "sandalia-blanca-puesta",
-      "fotos": ["plataforma1", "plataforma2"],
+      "fotos": ["platform-1", "platform-2"],
       "producto": "Sandalia blanca de taco corrido con tiras y un nudo, puesta",
       "se_ve": { "rubro": "footwear", "nombre": ["sandalia"], "colores": [["blanca", "blanco"]], "datos": {}, "leido": [] },
       "puede": ["material"],
@@ -119,7 +119,7 @@
     },
     {
       "id": "bailarina-punta-negra",
-      "fotos": ["bailarina1"],
+      "fotos": ["ballet-flat-1"],
       "producto": "Bailarina blanca con punta negra y detalle rojo, plantilla azul",
       "se_ve": { "rubro": "footwear", "nombre": ["bailarina", "balerina", "flat", "ballerina"], "colores": [["blanca", "blanco", "crema", "hueso"]], "datos": {}, "leido": ["bluniq", "spain"] },
       "puede": [],
@@ -129,7 +129,7 @@
     },
     {
       "id": "bailarina-perforada",
-      "fotos": ["bailarina2"],
+      "fotos": ["ballet-flat-2"],
       "producto": "Bailarina blanca con perforaciones en la punta",
       "se_ve": { "rubro": "footwear", "nombre": ["bailarina", "balerina", "flat", "ballerina", "zapato"], "colores": [["blanca", "blanco", "crema", "hueso"]], "datos": {}, "leido": ["salamander"] },
       "puede": [],
@@ -139,7 +139,7 @@
     },
     {
       "id": "mocasin-borlas",
-      "fotos": ["mocasin1"],
+      "fotos": ["loafer-1"],
       "producto": "Mocasín marrón oscuro con borlas",
       "se_ve": { "rubro": "footwear", "nombre": ["mocasin", "zapato", "loafer"], "colores": [["marron", "cafe", "chocolate", "marron oscuro"]], "datos": {}, "leido": [] },
       "puede": [],
@@ -149,7 +149,7 @@
     },
     {
       "id": "mocasin-negro",
-      "fotos": ["mocasin2"],
+      "fotos": ["loafer-2"],
       "producto": "Mocasín negro sin pasadores, de lado",
       "se_ve": { "rubro": "footwear", "nombre": ["mocasin", "zapato", "loafer"], "colores": [["negro", "negra"]], "datos": {}, "leido": [] },
       "puede": [],
@@ -159,7 +159,7 @@
     },
     {
       "id": "botas-lluvia",
-      "fotos": ["lluvia1"],
+      "fotos": ["rain-boot-1"],
       "producto": "Botas de lluvia fucsia con lunares blancos; al lado hay otras botas a cuadros que no son el producto",
       "se_ve": { "rubro": "footwear", "nombre": ["bota"], "colores": [["fucsia", "rosada", "rosa", "fucsia con lunares", "rosada con lunares"]], "datos": {}, "leido": [] },
       "puede": ["material"],
@@ -169,7 +169,7 @@
     },
     {
       "id": "polo-azul-puesto",
-      "fotos": ["polo_azul"],
+      "fotos": ["blue-polo"],
       "producto": "Polo con cuello azul con un logo blanco en el pecho, puesto",
       "se_ve": { "rubro": "clothing", "nombre": ["polo", "camisa", "polera"], "colores": [["azul", "azulino", "azul rey"]], "datos": {}, "leido": ["wiki"] },
       "puede": ["largo"],
@@ -179,7 +179,7 @@
     },
     {
       "id": "polo-coral-tienda",
-      "fotos": ["polo_coral"],
+      "fotos": ["coral-polo"],
       "producto": "Polos con cuello color coral y naranja, doblados en la repisa de una tienda",
       "se_ve": { "rubro": "clothing", "nombre": ["polo", "camisa", "polera"], "colores": [["coral", "salmon", "naranja", "durazno", "melon", "anaranjado", "terracota"]], "datos": {}, "leido": [] },
       "puede": [],
@@ -189,7 +189,7 @@
     },
     {
       "id": "polo-negro-modelo",
-      "fotos": ["polo_negro"],
+      "fotos": ["black-polo"],
       "producto": "Polo con cuello gris oscuro, dibujado, con un logo y «Name / Division» en el pecho",
       "se_ve": { "rubro": "clothing", "nombre": ["polo", "camisa", "polera"], "colores": [["negro", "negra", "gris", "gris oscuro", "plomo", "carbon", "grafito"]], "datos": {}, "leido": ["eepisat"] },
       "puede": [],
@@ -199,7 +199,7 @@
     },
     {
       "id": "vestido-estampado",
-      "fotos": ["vestido1"],
+      "fotos": ["dress-1"],
       "producto": "Vestido corto de tiras con estampado de colores, puesto en una pasarela",
       "se_ve": { "rubro": "clothing", "nombre": ["vestido"], "colores": [["estampado", "multicolor", "turquesa", "rojo", "rosado", "colores"]], "datos": { "largo": ["Corto"] }, "leido": [] },
       "puede": ["largo"],
@@ -230,7 +230,7 @@
     },
     {
       "id": "labial-rojo",
-      "fotos": ["labial_rojo"],
+      "fotos": ["red-lipstick"],
       "producto": "Labial rojo en barra, con tubo plateado y negro",
       "se_ve": { "rubro": "cosmetics", "nombre": ["labial", "lapiz labial", "barra de labios"], "colores": [["rojo", "rojo clasico"]], "datos": {}, "leido": ["mac"] },
       "puede": [],
@@ -240,7 +240,7 @@
     },
     {
       "id": "labial-nude",
-      "fotos": ["labial_nude"],
+      "fotos": ["nude-lipstick"],
       "producto": "Labial nude en barra, de tubo negro, en una mano",
       "se_ve": { "rubro": "cosmetics", "nombre": ["labial", "lapiz labial", "barra de labios"], "colores": [["nude", "beige", "rosa palo", "cafe claro", "marron claro", "durazno", "piel", "canela", "nude rosado"]], "datos": {}, "leido": [] },
       "puede": [],
@@ -250,7 +250,7 @@
     },
     {
       "id": "labial-estuche",
-      "fotos": ["labial_estuche"],
+      "fotos": ["lipstick-case"],
       "producto": "Labial rosa cereza con tubo dorado y tapa azul transparente con la marca",
       "se_ve": { "rubro": "cosmetics", "nombre": ["labial", "lapiz labial", "barra de labios"], "colores": [["rojo", "rosado", "rosa", "cereza", "fresa", "frambuesa", "coral", "rojo cereza", "rosa intenso"]], "datos": {}, "leido": ["dior"] },
       "puede": [],
@@ -260,7 +260,7 @@
     },
     {
       "id": "audifonos-fondo-amarillo",
-      "fotos": ["audif1"],
+      "fotos": ["headphones-1"],
       "producto": "Audífonos negros de diadema, sobre fondo amarillo; no dice si son inalámbricos",
       "se_ve": { "rubro": "technology", "nombre": ["audifono", "auricular", "headphone", "audifonos"], "colores": [["negro", "negros"]], "datos": {}, "leido": [] },
       "puede": [],
@@ -270,7 +270,7 @@
     },
     {
       "id": "audifonos-wireless",
-      "fotos": ["audif2"],
+      "fotos": ["headphones-2"],
       "producto": "Audífonos negros de diadema en penumbra, con «WIRELESS STEREO HEADSET» escrito",
       "se_ve": { "rubro": "technology", "nombre": ["audifono", "auricular", "headphone", "audifonos", "headset", "diadema"], "colores": [["negro", "negros"]], "datos": {}, "leido": ["wireless", "stereo", "headset"] },
       "puede": [],
@@ -280,7 +280,7 @@
     },
     {
       "id": "audifonos-base",
-      "fotos": ["audif3"],
+      "fotos": ["headphones-3"],
       "producto": "Audífonos negros de diadema sobre su base, con dos botones en la base",
       "se_ve": { "rubro": "technology", "nombre": ["audifono", "auricular", "headphone", "audifonos"], "colores": [["negro", "negros", "negro y plateado", "negro y gris"]], "datos": { "incluye": ["base"] }, "leido": [] },
       "puede": ["incluye"],
@@ -290,7 +290,7 @@
     },
     {
       "id": "funda-libro",
-      "fotos": ["funda1"],
+      "fotos": ["case-1"],
       "producto": "Funda tipo libro azul para celular, abierta, con un soporte negro adentro",
       "se_ve": { "rubro": "technology", "nombre": ["funda", "case", "estuche", "carcasa", "protector"], "colores": [["azul", "azul marino", "azul oscuro", "morado"]], "datos": {}, "leido": [] },
       "puede": [],
@@ -300,7 +300,7 @@
     },
     {
       "id": "cojin-estampado",
-      "fotos": ["cojin1"],
+      "fotos": ["cushion-1"],
       "producto": "Cojín cuadrado azul con estampado blanco de flores",
       "se_ve": { "rubro": "home", "nombre": ["cojin", "almohadon", "funda"], "colores": [["azul", "azul y blanco", "azulino", "azul rey"]], "datos": {}, "leido": [] },
       "puede": [],
@@ -310,7 +310,7 @@
     },
     {
       "id": "lampara-flecos",
-      "fotos": ["lampara1"],
+      "fotos": ["lamp-1"],
       "producto": "Pantalla de lámpara guinda plisada con galón y flecos dorados; no se ve la base",
       "se_ve": { "rubro": "home", "nombre": ["lampara", "pantalla"], "colores": [["guinda", "vino", "granate", "burdeos", "bordo", "rojo vino"]], "datos": {}, "leido": [] },
       "puede": ["material"],
@@ -320,7 +320,7 @@
     },
     {
       "id": "taza-cafe",
-      "fotos": ["taza1"],
+      "fotos": ["mug-1"],
       "producto": "Taza blanca con café, junto a granos y una cafetera: el producto es la taza",
       "se_ve": { "rubro": "home", "nombre": ["taza", "pocillo", "tacita"], "colores": [["blanca", "blanco"]], "datos": {}, "leido": [] },
       "puede": ["material"],
@@ -330,7 +330,7 @@
     },
     {
       "id": "manta-crochet",
-      "fotos": ["manta1"],
+      "fotos": ["blanket-1"],
       "producto": "Manta tejida a crochet color crema con rombos y borde azul, sobre un sofá",
       "se_ve": { "rubro": "home", "nombre": ["manta", "colcha", "cobija", "frazada", "cubrecama", "tejido"], "colores": [["crema", "blanca", "beige", "marfil", "hueso", "blanco"]], "datos": {}, "leido": [] },
       "puede": [],
@@ -342,20 +342,20 @@
   "juntar": [
     {
       "id": "juntar-zapatillas-y-botines",
-      "fotos": ["negra2", "blanca1", "botin2", "negra3", "blanca2", "botin2b"],
-      "grupos": [["negra2", "negra3"], ["blanca1", "blanca2"], ["botin2", "botin2b"]],
+      "fotos": ["black-2", "white-1", "ankle-boot-2", "black-3", "white-2", "ankle-boot-2b"],
+      "grupos": [["black-2", "black-3"], ["white-1", "white-2"], ["ankle-boot-2", "ankle-boot-2b"]],
       "puede_juntar": []
     },
     {
       "id": "juntar-ropa-y-labiales",
-      "fotos": ["polo_azul", "labial_rojo", "polo_coral", "labial_nude", "polo_negro"],
+      "fotos": ["blue-polo", "red-lipstick", "coral-polo", "nude-lipstick", "black-polo"],
       "grupos": [],
-      "puede_juntar": [["polo_azul", "polo_coral", "polo_negro"], ["labial_rojo", "labial_nude"]]
+      "puede_juntar": [["blue-polo", "coral-polo", "black-polo"], ["red-lipstick", "nude-lipstick"]]
     },
     {
       "id": "juntar-sandalias-y-mocasines",
-      "fotos": ["dorada1", "mocasin1", "plataforma1", "dorada2", "mocasin2", "plataforma2"],
-      "grupos": [["dorada1", "dorada2"], ["plataforma1", "plataforma2"]],
+      "fotos": ["gold-1", "loafer-1", "platform-1", "gold-2", "loafer-2", "platform-2"],
+      "grupos": [["gold-1", "gold-2"], ["platform-1", "platform-2"]],
       "puede_juntar": []
     }
   ]

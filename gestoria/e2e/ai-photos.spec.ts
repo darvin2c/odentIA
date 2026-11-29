@@ -74,7 +74,7 @@ test("«Agregar desde fotos»: la IA propone, el precio lo pone la persona y se 
   await drawer
     .locator('input[type="file"]')
     .first()
-    .setInputFiles([real("negra2"), real("negra3")])
+    .setInputFiles([real("black-2"), real("black-3")])
   await expect(drawer.getByRole("img", { name: "Foto 2" })).toBeVisible()
   await shot(page, "ia-1-elegir-1440")
   await drawer.getByRole("button", { name: "Mirar 2 fotos" }).click()
@@ -119,8 +119,8 @@ test("«Agregar desde fotos»: la IA propone, el precio lo pone la persona y se 
   // Lo usado y lo respondido, en la ficha; el color con su hex y sus fotos.
   expect(sheet.product).toMatchObject({
     category: "Zapatillas",
-    rubro: "footwear",
-    rubroData: { horma: "Normal", material: "Lona" },
+    industry: "footwear",
+    industryData: { horma: "Normal", material: "Lona" },
   })
   expect(sheet.product.colors).toMatchObject([{ value: "negra", hex: "#1f1f1f" }])
   // Lo que Rosa respondió (cómo calza) queda a su nombre, no como «Propuesta de la IA».
@@ -128,7 +128,7 @@ test("«Agregar desde fotos»: la IA propone, el precio lo pone la persona y se 
   type Change = { field: string; from: { horma?: unknown } | null; to: { horma?: unknown } | null }
   const answered = (events as { changes: Change[]; reason: string | null }[]).find((e) =>
     e.changes.some(
-      (c) => c.field === "rubroData" && c.to?.horma === "Normal" && c.from?.horma !== "Normal",
+      (c) => c.field === "industryData" && c.to?.horma === "Normal" && c.from?.horma !== "Normal",
     ),
   )
   expect(answered).toMatchObject({ reason: null })
@@ -137,7 +137,7 @@ test("«Agregar desde fotos»: la IA propone, el precio lo pone la persona y se 
 
 test("en la ficha, «Completar» vuelve a mirar y pregunta lo que falta", async ({ page }) => {
   await as("rosa")
-  await json("PATCH", `${STORE}/products/${productId}`, { rubroData: { horma: null } })
+  await json("PATCH", `${STORE}/products/${productId}`, { industryData: { horma: null } })
   await page.setViewportSize(DESKTOP)
   await page.goto(`${BASE}/catalog/${productId}`)
   await page.locator("#texto").getByRole("button", { name: "Completar" }).click()
@@ -148,7 +148,7 @@ test("en la ficha, «Completar» vuelve a mirar y pregunta lo que falta", async 
   await page.locator("#dato-horma").getByRole("radio", { name: "Chico" }).click()
   await expect(question).toBeHidden({ timeout: 15_000 })
   await expect
-    .poll(async () => (await json("GET", `${STORE}/products/${productId}`)).product.rubroData, {
+    .poll(async () => (await json("GET", `${STORE}/products/${productId}`)).product.industryData, {
       timeout: 15_000,
     })
     .toMatchObject({ horma: "Chico" })
@@ -171,7 +171,7 @@ test("«Cargar muchos»: «Juntar con IA» propone y Rosa confirma el grupo", as
   await as("rosa")
   await page.setViewportSize(DESKTOP)
   const { load } = await json("POST", `${STORE}/imports`)
-  for (const name of ["blanca1", "blanca2", "botin1"]) {
+  for (const name of ["white-1", "white-2", "ankle-boot-1"]) {
     const bytes = readFileSync(resolve(PHOTOS, `${name}.jpg`))
     const { token } = (await (await fetch(`${ACCOUNT}/api/auth/token`)).json()) as {
       token: string

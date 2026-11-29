@@ -705,10 +705,10 @@ async function pendingReceipts(tx: Db, storeId: string, stateAt: Date | null = n
       amountCents: Number(row.amountCents ?? 0),
       createdAt: row.createdAt,
       status: row.rejectedAt
-        ? ("rechazado" as const)
+        ? ("rejected" as const)
         : row.sentAt
-          ? ("enviado" as const)
-          : ("por_enviar" as const),
+          ? ("sent" as const)
+          : ("queued" as const),
       /** Por qué la administración no lo aceptó, con sus palabras (solo si lo rechazó). */
       reason: row.rejectedAt ? row.lastError : null,
     }

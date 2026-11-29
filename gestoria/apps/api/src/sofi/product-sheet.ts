@@ -179,14 +179,14 @@ export async function sofiFactsIn(
   const templates = new Map<string, TemplateField[]>()
   for (const row of rows) {
     let template: TemplateField[] = []
-    if (row.rubro) {
-      template = templates.get(row.rubro) ?? (await templateIn(tx, storeId, row.rubro))
-      templates.set(row.rubro, template)
+    if (row.industry) {
+      template = templates.get(row.industry) ?? (await templateIn(tx, storeId, row.industry))
+      templates.set(row.industry, template)
     }
     const details: SofiProductFacts["details"] = []
     const missing: string[] = []
     for (const field of template) {
-      const text = fieldText(field, row.rubroData[field.key])
+      const text = fieldText(field, row.industryData[field.key])
       if (text) details.push({ field: field.label, value: text, key: field.key })
       else missing.push(field.label)
     }

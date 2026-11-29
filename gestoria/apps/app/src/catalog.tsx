@@ -65,7 +65,7 @@ function priceSpan(item: { fromCents: number; toCents: number }, currency: strin
 }
 
 /** Cómo se cuentan las unidades de cada rubro (de la plantilla); sin rubro, «unidades». */
-function unitsOf(templates: IndustryTemplate[] | undefined, industry: CatalogItem["rubro"]) {
+function unitsOf(templates: IndustryTemplate[] | undefined, industry: CatalogItem["industry"]) {
   const found = templates?.find((t) => t.id === industry)
   return { unit: found?.unit ?? "unidades", unitOne: found?.unitOne ?? "unidad" }
 }
@@ -178,7 +178,7 @@ export function CatalogPage() {
         meta: { view: { primary: true } },
         cell: ({ row }) => {
           const item = row.original
-          const { unit, unitOne } = unitsOf(templates.data?.rubros, item.rubro)
+          const { unit, unitOne } = unitsOf(templates.data?.rubros, item.industry)
           // Por encargo, con cupo o en preventa se vende sin stock: no se dice «Agotado».
           const sellsAnyway = ["made_to_order", "limited_capacity", "presale"].includes(item.state)
           return item.stock === 0 ? (

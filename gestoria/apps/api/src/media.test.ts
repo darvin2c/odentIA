@@ -209,7 +209,7 @@ describe("las fotos en el almacenamiento", () => {
     expect(seen.status).toBe(200)
     expect(seen.json.photos.map((p: { id: string }) => p.id)).toEqual([first, second])
     expect(seen.json.photos[1]).toMatchObject({ colorId: black, cutout: null, colorMain: false })
-    expect(seen.json.photos[0].urls.vitrina).toMatch(/\/storefront\?expires=600$/)
+    expect(seen.json.photos[0].urls.storefront).toMatch(/\/storefront\?expires=600$/)
     expect(Date.parse(seen.json.expiresAt)).toBeGreaterThan(Date.now())
     const denied = await call(
       "lucia",
@@ -268,8 +268,8 @@ describe("las fotos en el almacenamiento", () => {
     expect(proposed.status).toBe(201)
     let seen = (await call("lucia", "GET", `${base}/products/${zapatilla}/media`)).json.photos[0]
     expect(seen.cutout).toBe("proposed")
-    expect(seen.urls.vitrina).not.toMatch(/cutouts/)
-    expect(seen.urls.sinFondo.vitrina).toMatch(/cutouts\/[0-9a-f-]{36}\/storefront/)
+    expect(seen.urls.storefront).not.toMatch(/cutouts/)
+    expect(seen.urls.cutout.storefront).toMatch(/cutouts\/[0-9a-f-]{36}\/storefront/)
     const [{ cutoutId }] = (await db.ownerDb
       .select({ cutoutId: productPhoto.cutoutId })
       .from(productPhoto)
@@ -282,7 +282,7 @@ describe("las fotos en el almacenamiento", () => {
     ).toBe(200)
     seen = (await call("lucia", "GET", `${base}/products/${zapatilla}/media`)).json.photos[0]
     expect(seen.cutout).toBe("used")
-    expect(seen.urls.vitrina).toMatch(new RegExp(`${cutoutId}/storefront`))
+    expect(seen.urls.storefront).toMatch(new RegExp(`${cutoutId}/storefront`))
     expect(seen.urls.original).toMatch(new RegExp(`${first}/original`))
     // El WhatsApp de la sin fondo va sobre blanco, en JPEG.
     const key = `${cutoutAt}/whatsapp`
@@ -423,7 +423,7 @@ describe("el video corto", () => {
   let videoId = ""
 
   it("se sube listo para WhatsApp, con su póster; uno por producto y por color", async () => {
-    const body = form(read("../seed/video-calzado.mp4"), {
+    const body = form(read("../seed/footwear-video.mp4"), {
       colorId: black,
       label: "Puesta, caminando",
     })
@@ -434,7 +434,7 @@ describe("el video corto", () => {
     expect(up.status).toBe(201)
     videoId = up.json.video.id
     expect(up.json.video.durationMs).toBeGreaterThan(5000)
-    const again = form(read("../seed/video-calzado.mp4"), { colorId: black })
+    const again = form(read("../seed/footwear-video.mp4"), { colorId: black })
     again.set("poster", new File([new Uint8Array(await jpeg(20, 20, 20, 480))], "poster.jpg"))
     const taken = await call("rosa", "POST", `${base}/products/${zapatilla}/videos`, undefined, {
       data: again,
@@ -461,7 +461,7 @@ describe("el video corto", () => {
     expect(bad.status).toBe(400)
     expect(bad.json.error.code).toBe("VIDEO_TYPE")
     const noPoster = await call("rosa", "POST", `${base}/products/${zapatilla}/videos`, undefined, {
-      data: form(read("../seed/video-calzado.mp4")),
+      data: form(read("../seed/footwear-video.mp4")),
     })
     expect(noPoster.status).toBe(400)
   })
@@ -483,7 +483,7 @@ describe("el video corto", () => {
     expect(shown.json.videos[0]).toMatchObject({ color: "negra", label: "Puesta, caminando" })
     // La vitrina nunca da la original de una foto (el video sí: es el que se ve).
     expect(JSON.stringify(shown.json)).not.toMatch(/photos\/[0-9a-f-]+\/original/)
-    expect(shown.json.photos[0].vitrina).toMatch(/expires=3600/)
+    expect(shown.json.photos[0].storefront).toMatch(/expires=3600/)
   })
 
   it("la vitrina tiene un tope por quien pide y por tienda; la visita normal no lo toca", async () => {
@@ -600,7 +600,7 @@ describe("cargar muchos", () => {
       "IMG_1.jpg",
       "IMG_2.jpg",
     ])
-    expect(detail.items[0].photos[0].urls.miniatura).toMatch(/thumbnail/)
+    expect(detail.items[0].photos[0].urls.thumbnail).toMatch(/thumbnail/)
     // «Mover a…» un producto nuevo y de vuelta: el que quedó vacío se quita solo.
     const moved = await call("rosa", "PATCH", `${loadBase()}/photos/${b.json.photo.id}`, {
       newItem: true,

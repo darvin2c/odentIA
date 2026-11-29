@@ -363,11 +363,11 @@ export function ChatSample({ page }: { page: Showcase }) {
               <SofiMini size={16} />
               Sofi
             </p>
-            {photo ? <img className="media" src={photo.vitrina} alt="" /> : null}
+            {photo ? <img className="media" src={photo.storefront} alt="" /> : null}
             <span>{said}</span>
             {url ? (
               <span className="lp">
-                {photo ? <img src={photo.miniatura} alt="" /> : <span />}
+                {photo ? <img src={photo.thumbnail} alt="" /> : <span />}
                 <span>
                   <b>{product.name}</b>
                   {variant ? (

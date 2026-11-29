@@ -427,7 +427,7 @@ export function createSaasBillingRoute(deps: SaasBillingAdminDeps) {
     if (!parsed.success) return validationError(c, parsed.error.issues)
     const accountId = c.req.param("accountId")
     const input = parsed.data
-    const support = input.type === "support.enter" || input.type === "soporte.entrar"
+    const support = "minutes" in input
     const response = await runStaffWrite(
       c,
       201,

@@ -1317,9 +1317,9 @@ export function createApp(deps: AppDeps) {
   app.get("/api/stores/:id/templates", async (c) =>
     c.json(await storeTemplates(deps.appDb, c.get("person"), c.req.param("id"))),
   )
-  app.patch("/api/stores/:id/templates/:rubro", async (c) => {
+  app.patch("/api/stores/:id/templates/:industry", async (c) => {
     const input = await bodyOf(c, industryTemplateInput)
-    const { id, rubro: industry } = c.req.param()
+    const { id, industry } = c.req.param()
     return c.json({
       template: await saveTemplate(deps.appDb, c.get("person"), id, industry, input),
     })
@@ -1408,7 +1408,7 @@ export function createApp(deps: AppDeps) {
 
   // Los pedidos (B4): armar, cobrar y entregar.
   app.get("/api/stores/:id/orders", async (c) => {
-    const filter = (namedValueOf(c, "filter", "filtro") ?? "abiertos") as OrderFilter
+    const filter = (namedValueOf(c, "filter", "filtro") ?? "open") as OrderFilter
     if (!Object.hasOwn(ORDER_FILTERS, filter))
       throw new StoreError(400, "VALIDATION_ERROR", "Ese filtro no existe")
     return c.json(await listOrders(deps.appDb, c.get("person"), c.req.param("id"), filter))

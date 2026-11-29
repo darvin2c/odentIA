@@ -18,16 +18,16 @@ import { addDays, startOfDay, storeClockIn, weekdayOf } from "../time.js"
  * el mismo que ve el pedido.
  */
 
-export const REPORT_PERIODS = ["hoy", "semana", "mes"] as const
+export const REPORT_PERIODS = ["today", "week", "month"] as const
 export type ReportPeriod = (typeof REPORT_PERIODS)[number]
-export const reportPeriod = z.enum(REPORT_PERIODS).default("mes")
+export const reportPeriod = z.enum(REPORT_PERIODS).default("month")
 
 const DAY = 86_400_000
 
 /** Desde cuándo cuenta el periodo: hoy, desde el lunes o desde el día 1, a las 00:00 de la tienda. */
 export function periodStart(period: ReportPeriod, today: string, timeZone: string): Date {
-  if (period === "hoy") return startOfDay(timeZone, today)
-  if (period === "mes") return startOfDay(timeZone, `${today.slice(0, 8)}01`)
+  if (period === "today") return startOfDay(timeZone, today)
+  if (period === "month") return startOfDay(timeZone, `${today.slice(0, 8)}01`)
   return startOfDay(timeZone, addDays(today, -weekdayOf(today)))
 }
 

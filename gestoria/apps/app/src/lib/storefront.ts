@@ -30,8 +30,8 @@ export interface ShowcasePhoto {
   color: string | null
   width: number | null
   height: number | null
-  miniatura: string
-  vitrina: string
+  thumbnail: string
+  storefront: string
 }
 
 export interface ShowcaseVideo {

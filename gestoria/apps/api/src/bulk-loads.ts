@@ -221,8 +221,8 @@ export async function loadDetail(
     height: p.height,
     urls: storage
       ? {
-          miniatura: await storage.signedUrl(photoFile(p.objectKey, "thumbnail"), APP_LINK_SECONDS),
-          vitrina: await storage.signedUrl(photoFile(p.objectKey, "storefront"), APP_LINK_SECONDS),
+          thumbnail: await storage.signedUrl(photoFile(p.objectKey, "thumbnail"), APP_LINK_SECONDS),
+          storefront: await storage.signedUrl(photoFile(p.objectKey, "storefront"), APP_LINK_SECONDS),
         }
       : null,
   })
@@ -293,9 +293,9 @@ export async function addLoadPhoto(
         `Hasta ${MAX_BULK_PHOTOS} fotos por carga: crea estas y abre otra`,
       )
     let itemId: string | null = null
-    if (options.item && options.item !== "nuevo" && options.item !== "suelta")
+    if (options.item && options.item !== "new" && options.item !== "loose")
       itemId = (await itemRow(tx, loadId, options.item)).id
-    else if (options.item !== "suelta") itemId = (await newItem(tx, storeId, loadId)).id
+    else if (options.item !== "loose") itemId = (await newItem(tx, storeId, loadId)).id
     const id = crypto.randomUUID()
     const folder = importPhotoFolder(storeId, loadId, id)
     const stored = await storePhoto(storage, folder, bytes)

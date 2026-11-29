@@ -874,7 +874,7 @@ export function StoreHeader(props: PageHeaderProps) {
   const { store } = useStoreContext()
   const { search } = useLocation()
   // Abierto desde los primeros pasos de Inicio (`?from=home`; el de antes, `?desde=inicio`, lo cambia `lib/legacy-paths.ts`): un toque para volver a la lista.
-  const fromHome = readUrl("from", (search as Record<string, unknown>).from) === "inicio"
+  const fromHome = readUrl("from", (search as Record<string, unknown>).from) === "home"
   return (
     <>
       {fromHome ? (

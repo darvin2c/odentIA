@@ -373,7 +373,7 @@ function ProductSheet({
   const [previewing, setPreviewing] = useState(false)
   const [asking, setAsking] = useState(false)
   const pending = fichaStore.pendingCount()
-  const industry = templates.find((t) => t.id === draft.rubro) ?? null
+  const industry = templates.find((t) => t.id === draft.industry) ?? null
   const unit = industry?.unit ?? "unidades"
   const unitOne = industry?.unitOne ?? "unidad"
   const costs = store.permissions.includes("costs.view")
@@ -512,7 +512,7 @@ function ProductSheet({
     errors,
     edit,
     costs,
-    rubro: industry,
+    industry: industry,
     change: fichaStore.change.bind(fichaStore),
     status,
     setReason: (reason) => fichaStore.setReason(reason),
