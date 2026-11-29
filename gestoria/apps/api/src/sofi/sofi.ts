@@ -639,7 +639,6 @@ async function arrivalIn(
   return lines
 }
 
-/** Cómo va el mensaje de cada autor en lo que lee el modelo. */
 /**
  * El contacto de la tienda (Datos de la tienda), para darlo si la clienta lo pide: son datos que
  * escribió la tienda, no instrucciones. Sin nada puesto, no se dice nada.
@@ -654,6 +653,7 @@ export function contactFacts(contact: StoreContact): string[] {
   ]
 }
 
+/** Cómo va el mensaje de cada autor en lo que lee el modelo. */
 function asChat(message: typeof conversationMessage.$inferSelect): ChatMessage {
   if (message.author === "cliente") return { role: "user", content: message.text }
   if (message.author === "persona")

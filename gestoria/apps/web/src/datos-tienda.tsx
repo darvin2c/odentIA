@@ -17,7 +17,6 @@ import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { Link } from "@tanstack/react-router"
 import { Check, CircleAlert, Info, LoaderCircle, Lock, Sparkles } from "lucide-react"
 import { type ReactNode, type RefObject, useEffect, useId, useRef, useState } from "react"
-import { z } from "zod"
 import {
   cleanRuc,
   IGV_PERCENT,
@@ -162,11 +161,6 @@ function Row({ label, value, children }: { label: string; value?: string; childr
   )
 }
 
-const dataSchema = z.custom<DataValues>().superRefine((values, ctx) => {
-  for (const [field, message] of Object.entries(problemsOf(values)))
-    ctx.addIssue({ code: "custom", path: [field], message })
-})
-
 function DataForm({
   store,
   profile,
@@ -195,7 +189,6 @@ function DataForm({
   const [asking, setAsking] = useState<{ to: string; answer: (yes: boolean) => void } | null>(null)
   const form = useAppForm({
     defaultValues: saved,
-    validators: { onSubmit: dataSchema },
     onSubmit: async ({ value }) => {
       const currency = value.currency
       if (currency !== saved.currency) {
@@ -222,6 +215,10 @@ function DataForm({
     },
   })
   const surface = useFormSurface(form, { fieldMap: SERVER_FIELDS })
+  // Cada campo dice lo suyo al guardar, también cuando otro ya está mal: así salen todos a la vez.
+  const check = (name: keyof DataValues) => ({
+    onSubmit: () => problemsOf(form.state.values)[name],
+  })
   const values = useStore(form.store, (state) => state.values)
   const changed = isChanged(values, saved)
   dirtyRef.current = changed
@@ -241,7 +238,7 @@ function DataForm({
         className="flex max-w-2xl min-w-0 flex-col gap-5 max-sm:[&_button[aria-haspopup]]:h-11 max-sm:[&_input:not([type=radio])]:h-11"
       >
         <FormSection title="Tu negocio" className="gap-5 sm:gap-5">
-          <form.AppField name="name">
+          <form.AppField name="name" validators={check("name")}>
             {(field) => (
               <field.TextField
                 label="Nombre de la tienda"
@@ -249,8 +246,9 @@ function DataForm({
                 maxLength={80}
                 description={
                   <>
-                    Así se llama en gestorIA y en lo que te cobramos. El nombre que ve tu clienta va
-                    en <InlineLink to={`${base}/settings/brand`}>Tu marca</InlineLink>.
+                    Así se llama en gestorIA y en lo que te cobramos, y es el que ve tu clienta
+                    si no pones otro en{" "}
+                    <InlineLink to={`${base}/settings/brand`}>Tu marca</InlineLink>.
                   </>
                 }
               />
@@ -329,8 +327,9 @@ function DataForm({
                   <form.AppField
                     name="taxId"
                     validators={{
-                      onChange: ({ value }) => rucProblem(value, false),
-                      onBlur: ({ value }) => rucProblem(value),
+                      // Uno solo al escribir: uno aparte al salir dejaría el aviso ya corregido.
+                      onChange: ({ value }) => rucProblem(value),
+                      ...check("taxId"),
                     }}
                     listeners={{
                       // La razón social y la dirección son de un RUC: con otro, no se arrastran.
@@ -416,7 +415,7 @@ function DataForm({
                           </>
                         }
                       />
-                      <form.AppField name="regime">
+                      <form.AppField name="regime" validators={check("regime")}>
                         {(field) => (
                           <div className="flex flex-col gap-2">
                             <field.Group legend="¿En qué régimen estás?">
@@ -470,6 +469,13 @@ function DataForm({
                 currency={values.currency}
                 code={orderCode(values.prefix.trim().toUpperCase() || null, profile.nextNumber)}
                 example={profile.example}
+                missing={
+                  values.hasRuc !== "si"
+                    ? "Elige una opción"
+                    : validRuc(values.taxId)
+                      ? "Elige tu régimen"
+                      : "Escribe tu RUC y elige tu régimen"
+                }
               />
             </>
           )}
@@ -575,7 +581,7 @@ function DataForm({
               />
             )}
           </form.AppField>
-          <form.AppField name="email">
+          <form.AppField name="email" validators={check("email")}>
             {(field) => (
               <field.TextField
                 label="Correo de la tienda"
@@ -595,7 +601,7 @@ function DataForm({
                 ["facebook", "Facebook"],
               ] as const
             ).map(([name, label]) => (
-              <form.AppField key={name} name={name}>
+              <form.AppField key={name} name={name} validators={check(name)}>
                 {(field) => (
                   <field.TextField
                     label={label}
@@ -654,6 +660,7 @@ function DataForm({
           <div className="flex flex-col gap-2">
             <form.AppField
               name="prefix"
+              validators={check("prefix")}
               listeners={{
                 onChange: ({ value, fieldApi }) => {
                   const letters = value.toUpperCase().replace(/[^A-Z]/g, "")
@@ -831,9 +838,9 @@ function RegimeHelp({ open, onClose }: { open: boolean; onClose: () => void }) {
       hideSubmit
       cancelLabel="Cerrar"
     >
-      <ul className="flex flex-col gap-3 text-sm">
+      <ul className="flex flex-col divide-y text-sm">
         {RUC_REGIMES.map((regime) => (
-          <li key={regime} className="flex flex-col gap-1 rounded-xl border p-3">
+          <li key={regime} className="flex flex-col gap-1 py-3 first:pt-0">
             <b>{REGIMES[regime].label}</b>
             <span>{REGIMES[regime].short}.</span>
             <span className="text-muted-foreground">
@@ -859,17 +866,20 @@ function TaxExample({
   currency,
   code,
   example,
+  missing,
 }: {
   regime: string | null
   currency: string
   code: string
   example: StoreProfile["example"]
+  /** Lo que falta responder para mostrar el ejemplo. */
+  missing: string
 }) {
   if (!regime)
     return (
       <p className="flex items-start gap-2 rounded-lg bg-muted/60 p-3 text-sm text-muted-foreground">
         <Sparkles aria-hidden className="mt-0.5 size-4 shrink-0" />
-        Elige una opción y te muestro cómo se verán tus precios, tus pedidos y tus reportes.
+        {missing} y te muestro cómo se verán tus precios, tus pedidos y tus reportes.
       </p>
     )
   const unit = 10 ** fractionDigits(currency)

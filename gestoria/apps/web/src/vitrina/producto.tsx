@@ -1,4 +1,5 @@
 import { cn } from "@odentia/ui"
+import { internationalText } from "@odentia/ui-patterns"
 import { Clock, Play, ShoppingBag, Truck } from "lucide-react"
 import { type ReactNode, useEffect, useRef, useState } from "react"
 import { money } from "../lib/tienda"
@@ -346,7 +347,9 @@ function Contact({ store }: { store: Showcase["store"] }) {
       {store.contact.map((link) => (
         <li key={link.id}>
           <a href={link.href} target="_blank" rel="noopener noreferrer">
-            {link.label}
+            {link.id === "whatsapp"
+              ? `WhatsApp ${internationalText(link.label.replace("WhatsApp ", ""))}`
+              : link.label}
           </a>
         </li>
       ))}

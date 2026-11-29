@@ -131,7 +131,8 @@ function fieldsOf(values: DataValues) {
 
 /**
  * Lo que se manda al guardar: solo lo que cambió respecto de lo que se abrió, para no pisar lo que
- * otra persona cambió mientras tanto. Los impuestos van juntos y solo en Perú.
+ * otra persona cambió mientras tanto. Los impuestos van solo en Perú, y con un RUC nuevo van su
+ * razón social y su dirección, aunque digan lo mismo que las de antes.
  */
 export function payloadOf(values: DataValues, saved: DataValues) {
   const payload: Record<string, string | null> = {}
@@ -139,9 +140,13 @@ export function payloadOf(values: DataValues, saved: DataValues) {
   const before = fieldsOf(saved)
   for (const key of Object.keys(now) as (keyof typeof now)[])
     if (now[key] !== before[key]) payload[key] = now[key]
+  if (values.country !== TAX_COUNTRY) return payload
   const tax = taxOf(values)
-  if (values.country === TAX_COUNTRY && JSON.stringify(tax) !== JSON.stringify(taxOf(saved)))
-    Object.assign(payload, tax)
+  const old = taxOf(saved)
+  for (const key of Object.keys(tax) as (keyof typeof tax)[])
+    if (tax[key] !== old[key]) payload[key] = tax[key]
+  if (payload.taxId)
+    Object.assign(payload, { legalName: tax.legalName, fiscalAddress: tax.fiscalAddress })
   return payload
 }
 

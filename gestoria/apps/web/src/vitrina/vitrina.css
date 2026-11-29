@@ -1209,6 +1209,8 @@
   min-height: 44px;
   color: var(--vv-ink);
   overflow-wrap: anywhere;
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }
 
 .vvw .foot .contact {
