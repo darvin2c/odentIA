@@ -610,6 +610,13 @@
       "when": 1795911817745,
       "tag": "0102_reglas_recoger_y_no_entregado",
       "breakpoints": true
+    },
+    {
+      "idx": 103,
+      "version": "7",
+      "when": 1795915417745,
+      "tag": "0103_aviso_del_recojo",
+      "breakpoints": true
     }
   ]
 }

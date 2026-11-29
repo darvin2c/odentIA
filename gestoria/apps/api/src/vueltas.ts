@@ -681,6 +681,46 @@ export function agentMayApprove(kind: CaseRow["kind"], check: PolicyCheck, short
   )
 }
 
+/** Lo que el aviso a la clienta necesita del pedido entregado del caso. */
+type CaseOriginal = Pick<
+  OrderRow,
+  "id" | "storeId" | "number" | "totalCents" | "state" | "test" | "customerName"
+>
+
+/**
+ * El pedido entregado del caso. En el modo repartidor la base no se lo deja leer (es otro pedido, con
+ * la dirección y el cobro de otro día): solo le da, por `courier_case_original` (`0103`), lo que el
+ * aviso «Ya recogimos» necesita, y solo si el caso es el de su viaje.
+ */
+async function originalOfCaseIn(
+  tx: Db,
+  kase: Pick<CaseRow, "id" | "orderId">,
+): Promise<CaseOriginal | undefined> {
+  const [original] = await tx.select().from(saleOrder).where(eq(saleOrder.id, kase.orderId))
+  if (original) return original
+  const rows = await tx.execute<{
+    id: string
+    store_id: string
+    number: number
+    total_cents: number
+    state: OrderRow["state"]
+    test: boolean
+    customer_name: string
+  }>(sql`select * from courier_case_original(${kase.id}::uuid)`)
+  const row = [...rows][0]
+  return row
+    ? {
+        id: row.id,
+        storeId: row.store_id,
+        number: row.number,
+        totalCents: row.total_cents,
+        state: row.state,
+        test: row.test,
+        customerName: row.customer_name,
+      }
+    : undefined
+}
+
 /** Lo que el caso le cuenta al pedido entregado: cada paso, con quién lo dio. */
 async function logStep(
   tx: Db,
@@ -703,7 +743,7 @@ async function logStep(
  */
 async function tellCustomer(
   tx: Db,
-  original: OrderRow,
+  original: CaseOriginal,
   actor: string,
   text: (n: string, currency: string) => string,
   /** «Que Sofi le avise» (marcada por omisión): sin marcar, a la clienta no le queda nada. */
@@ -1759,7 +1799,7 @@ export async function arrivedIn(
       updatedAt: new Date(),
     })
     .where(eq(returnCase.id, kase.id))
-  const [original] = await tx.select().from(saleOrder).where(eq(saleOrder.id, kase.orderId))
+  const original = await originalOfCaseIn(tx, kase)
   await logStep(tx, kase, actor, "recibido", note ? { como: note } : {})
   if (original) {
     await tellCustomer(tx, original, actor, (n) => receivedNotice(n, kase), notify)

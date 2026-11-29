@@ -29,6 +29,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest"
 import { createApp } from "./app.js"
 import { memoryStorage } from "./archivos.js"
 import { addDays, dayIn } from "./hora.js"
+import { asCourier } from "./reparto.js"
 
 const ACCOUNT = "https://api.gestoria.test"
 const WEB = "https://app.gestoria.test"
@@ -49,6 +50,7 @@ const people = {
   pedro: { id: "u-pedro", email: "pedro@otro.test", name: "Pedro Soto" },
 }
 type Who = keyof typeof people
+const kevinPerson = { userId: people.kevin.id, email: people.kevin.email, name: people.kevin.name }
 const storeId = randomUUID()
 const hojaId = randomUUID()
 const base = `/api/stores/${storeId}`
@@ -643,6 +645,25 @@ describe("«Hoy»: solo lo asignado, de cada tienda por separado", () => {
       .where(eq(saleOrder.id, trip))
     expect(state?.state).toBe("entregado")
     expect(await kevinOrder(trip)).toMatchObject({ step: "recogido", pickup: { done: true } })
+    // El hueco de antes: la historia del pedido entregado dice «Ya recogimos», con la misma operación
+    // de la tienda, sin que Kevin pueda leer ese pedido (`courier_case_original`, 0103).
+    const [original] = await db.ownerDb
+      .select({ id: returnCase.orderId })
+      .from(returnCase)
+      .where(eq(returnCase.id, caseId))
+    const notices = await db.ownerDb
+      .select({ text: sql<string>`${orderEvent.detail}->>'texto'`, by: orderEvent.actorUserId })
+      .from(orderEvent)
+      .where(and(eq(orderEvent.orderId, original!.id), eq(orderEvent.action, "aviso")))
+    const recogimos = notices.filter((n) => n.text.startsWith("Ya recogimos lo que vuelve, Kiara."))
+    expect(recogimos).toHaveLength(1)
+    expect(recogimos[0]?.by).toBe("u-kevin")
+    const closed = await asCourier(db.appDb, kevinPerson, storeId, (tx) =>
+      tx.execute<{ n: number }>(
+        sql`select count(*)::int as n from sale_order where id = ${original!.id}`,
+      ),
+    )
+    expect(closed[0]?.n).toBe(0)
   })
 
   it("«No se entregó»: «No estaba» vuelve a salir mañana; solo con sus motivos y solo de lo suyo", async () => {
