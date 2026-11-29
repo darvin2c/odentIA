@@ -74,10 +74,7 @@ La app del Grupo Sallca para quien vende productos con envío por WhatsApp, Inst
 
 - Es la app del repartidor y es nativa de Android: `apps/reparto-android`
   (`@gestoria/reparto-android`, React Native con Expo), sin WebView ni pantallas web. Una sola app
-  para todas sus tiendas. No tiene web ni dominio propio: `reparto.gestoria24.com` no existe y nada
-  apunta ahí. La carpeta `apps/reparto` queda solo como referencia hasta que la app cubra todo: no se
-  publica ni se le suma nada.
-- La misma cuenta (ADR 0201), con correo y contraseña, y la misma API (`/api/courier/*`).
+  para todas sus tiendas. Usa la misma API (`/api/courier/*`).
 - La descarga es `gestoria24.com/android` (`apps/web`), pública y sin cuenta: ofrece el archivo solo
   si el servidor encuentra en el bucket el manifiesto y su APK (`android-release.ts`). El CI no
   publica ningún APK.

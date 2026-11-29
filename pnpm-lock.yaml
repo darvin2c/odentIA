@@ -760,7 +760,7 @@ importers:
     devDependencies:
       '@astrojs/check':
         specifier: 0.9.10
-        version: 0.9.10(@emnapi/runtime@1.11.3)(prettier@3.9.6)(typescript@5.9.3)
+        version: 0.9.10(@emnapi/runtime@1.11.1)(prettier@3.9.6)(typescript@5.9.3)
       '@astrojs/cloudflare':
         specifier: 14.3.4
         version: 14.3.4(@types/node@24.19.2)(astro@7.3.5(@types/node@24.19.2)(jiti@2.7.0)(terser@5.51.4)(tsx@4.23.13)(yaml@2.9.1))(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(tsx@4.23.13)(wrangler@4.148.0(@types/node@24.19.2))(yaml@2.9.1)
@@ -1047,73 +1047,6 @@ importers:
         specifier: 4.148.0
         version: 4.148.0(@types/node@24.19.2)
 
-  gestoria/apps/reparto:
-    dependencies:
-      '@gestoria/sign-in':
-        specifier: workspace:*
-        version: link:../../packages/sign-in
-      '@odentia/ui':
-        specifier: workspace:*
-        version: link:../../../shared/packages/ui
-      '@odentia/ui-patterns':
-        specifier: workspace:*
-        version: link:../../../shared/packages/ui-patterns
-      '@tailwindcss/vite':
-        specifier: 4.3.3
-        version: 4.3.3(vite@8.3.0(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(tsx@4.23.13)(yaml@2.9.1))
-      '@tanstack/react-query':
-        specifier: 5.102.8
-        version: 5.102.8(react@19.3.0)
-      '@tanstack/react-router':
-        specifier: ^1.170.41
-        version: 1.170.41(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
-      lucide-react:
-        specifier: ^0.468.0
-        version: 0.468.0(react@19.3.0)
-      qrcode:
-        specifier: 1.5.4
-        version: 1.5.4
-      react:
-        specifier: ^19.2.8
-        version: 19.3.0
-      react-dom:
-        specifier: ^19.2.8
-        version: 19.3.0(react@19.3.0)
-      tailwindcss:
-        specifier: 4.3.3
-        version: 4.3.3
-      tw-animate-css:
-        specifier: 1.4.0
-        version: 1.4.0
-      vite:
-        specifier: 8.3.0
-        version: 8.3.0(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(tsx@4.23.13)(yaml@2.9.1)
-      zod:
-        specifier: 4.6.2
-        version: 4.6.2
-    devDependencies:
-      '@types/qrcode':
-        specifier: 1.5.6
-        version: 1.5.6
-      '@types/react':
-        specifier: ^19.2.18
-        version: 19.3.0
-      '@types/react-dom':
-        specifier: ^19.2.5
-        version: 19.3.0(@types/react@19.3.0)
-      '@vitejs/plugin-react':
-        specifier: 6.1.1
-        version: 6.1.1(babel-plugin-react-compiler@1.0.0)(vite@8.3.0(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(tsx@4.23.13)(yaml@2.9.1))
-      typescript:
-        specifier: 7.0.2
-        version: 7.0.2
-      vitest:
-        specifier: ^3.2.7
-        version: 3.2.7(@types/debug@4.1.13)(@types/node@24.19.2)(jiti@2.7.0)(jsdom@30.0.1(@noble/hashes@2.4.0))(lightningcss@1.33.0)(terser@5.51.4)(tsx@4.23.13)(yaml@2.9.1)
-      wrangler:
-        specifier: 4.148.0
-        version: 4.148.0(@types/node@24.19.2)
-
   gestoria/apps/reparto-android:
     dependencies:
       '@noble/hashes':
@@ -1210,7 +1143,7 @@ importers:
     devDependencies:
       '@astrojs/check':
         specifier: 0.9.10
-        version: 0.9.10(@emnapi/runtime@1.11.1)(prettier@3.9.6)(typescript@5.9.3)
+        version: 0.9.10(@emnapi/runtime@1.11.3)(prettier@3.9.6)(typescript@5.9.3)
       '@odentia/ui':
         specifier: workspace:*
         version: link:../../../shared/packages/ui

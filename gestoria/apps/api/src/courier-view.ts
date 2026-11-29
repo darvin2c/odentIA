@@ -1,7 +1,7 @@
 /**
- * Lo que la API le da a gestorIA Reparto (`apps/reparto`), sin nada del servidor: la app lo importa
- * tal cual (como la web importa `precio-aviso.ts`). La app no calcula cobros, pasos ni reglas: los
- * recibe hechos de aquí (ADR 0247).
+ * Lo que la API le da a gestorIA Reparto (`apps/reparto-android`), sin nada del servidor: la app lo
+ * importa tal cual (como la web importa `price-alert.ts`). La app no calcula cobros, pasos ni reglas:
+ * los recibe hechos de aquí (ADR 0247).
  */
 
 /** El paso que ve todo gestorIA (`order-steps.ts`): el mismo nombre en Pedidos, Despachos y la app. */
@@ -230,22 +230,6 @@ export interface CourierCashToday {
 
 export interface CourierToday {
   days: CourierDay[]
-}
-
-/** La invitación, como la ve quien abre el link (sin entrar todavía). */
-/**
- * De la invitación por link, que ya no existe: queda solo hasta que se quite `apps/reparto`, que lo
- * importa.
- *
- * @deprecated La API ya no lo responde.
- */
-export interface CourierInvitationView {
-  storeName: string
-  color: string | null
-  /** Cómo lo llama la tienda. */
-  courierName: string
-  state: "abierta" | "usada" | "vencida" | "anulada"
-  expiresAt: string
 }
 
 /** «Mi QR»: lo que la app del repartidor muestra para que la tienda lo agregue. */
