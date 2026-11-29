@@ -1,4 +1,4 @@
-import { nativeDevice } from "./firebase.js"
+import { NATIVE_DEVICE_TRIES, nativeDevice } from "./firebase.js"
 /**
  * Los avisos de gestorIA Reparto (ADR 0247, segunda parte) contra una base real y un token firmado
  * como el de la cuenta: «<tienda> te asignó N entregas para <día>» en un solo aviso, lo que le
@@ -14,12 +14,11 @@ import { createLocalJWKSet, exportJWK, generateKeyPair, type JWK, SignJWT } from
 import { afterAll, beforeAll, describe, expect, it } from "vitest"
 import { createApp } from "./app.js"
 import { netKind, runCourierPushRound, SETTLE_MS, whenText } from "./courier-notices.js"
-import type { PushDelivery, PushSender } from "./notices.js"
+import { DEVICES_PER_PERSON, type PushDelivery, type PushSender } from "./notices.js"
 import { addDays, dayIn } from "./time.js"
 
 const ACCOUNT = "https://api.gestoria.test"
 const WEB = "https://app.gestoria.test"
-const REPARTO = "https://reparto.gestoria.test"
 const SERVER = "https://servidor.gestoria.test"
 
 let db: TestDb
@@ -66,7 +65,8 @@ async function call(who: Who, method: string, path: string, body?: unknown) {
   const response = await app.request(`${SERVER}${path}`, {
     method,
     headers: {
-      origin: path.startsWith("/api/courier") ? REPARTO : WEB,
+      // La app del repartidor es de Android: llama sin origen.
+      ...(path.startsWith("/api/courier") ? {} : { origin: WEB }),
       authorization: `Bearer ${await tokenFor(who)}`,
       ...(body === undefined ? {} : { "content-type": "application/json" }),
     },
@@ -148,7 +148,6 @@ beforeAll(async () => {
     ownerDb: db.ownerDb,
     account: { url: ACCOUNT, eventsSecret: "", keys: createLocalJWKSet({ keys: [publicJwk] }) },
     webURL: WEB,
-    repartoURL: REPARTO,
     vapidPublicKey: "BPublicaDePrueba",
   })
   for (const who of Object.keys(people) as Who[]) await call(who, "GET", "/api/me")
@@ -199,7 +198,7 @@ describe("activar los avisos en la app de Reparto", () => {
           })
         ).status,
       ).toBe(200)
-    // Kevin también tiene la app de la tienda en el mismo celular (otra dirección, otro origen).
+    // Kevin también tiene la app de la tienda en el mismo celular (otro aviso, otra dirección).
     for (const who of ["kevin", "rosa", "lucia"] as const)
       expect(
         (
@@ -237,10 +236,8 @@ describe("activar los avisos en la app de Reparto", () => {
       ownerDb: db.ownerDb,
       account: { url: ACCOUNT, eventsSecret: "", keys: createLocalJWKSet({ keys: [publicJwk] }) },
       webURL: WEB,
-      repartoURL: REPARTO,
     })
     const headers = {
-      origin: REPARTO,
       authorization: `Bearer ${await tokenFor("kevin")}`,
       "content-type": "application/json",
     }
@@ -416,4 +413,61 @@ it("al cambiar de cuenta, la instalación Android cambia de destinatario",async(
   await nativeDevice(db.appDb,person("kevin"),token,true)
   const rows=await db.ownerDb.execute(sql`select user_id,id from push_device where fcm_token=${token}`)
   expect(Array.from(rows)).toEqual([{user_id:people.jhon.id,id:next}])
+})
+
+const mario = { userId: people.mario.id, email: people.mario.email, name: people.mario.name }
+const tokensOf = async (userId: string) =>
+  Array.from(
+    await db.ownerDb.execute(sql`select fcm_token from push_device where user_id=${userId}`),
+  ).map((row) => row.fcm_token)
+
+describe("el tope de celulares Android", () => {
+  const token = (n: number) => `token-fcm-inventado-${String(n).padStart(3, "0")}`
+
+  it("con más que el tope se olvidan los más antiguos; el que se vuelve a anotar se queda", async () => {
+    for (let n = 0; n < DEVICES_PER_PERSON; n++)
+      await nativeDevice(db.ownerDb, mario, token(n), false)
+    // El primero se usa otra vez: ahora el más antiguo es el segundo.
+    await nativeDevice(db.ownerDb, mario, token(0), false)
+    await nativeDevice(db.ownerDb, mario, token(DEVICES_PER_PERSON), false)
+    const kept = await tokensOf(mario.userId)
+    expect(kept).toHaveLength(DEVICES_PER_PERSON)
+    expect(kept).toContain(token(0))
+    expect(kept).toContain(token(DEVICES_PER_PERSON))
+    expect(kept).not.toContain(token(1))
+  })
+
+  it("muchas altas a la vez no pasan el tope", async () => {
+    await Promise.all(
+      Array.from({ length: DEVICES_PER_PERSON + 5 }, (_, n) =>
+        nativeDevice(db.ownerDb, mario, token(100 + n), false),
+      ),
+    )
+    expect(await tokensOf(mario.userId)).toHaveLength(DEVICES_PER_PERSON)
+  })
+
+  it("las altas tienen tope de intentos; darse de baja, no", async () => {
+    const android = createApp({
+      appDb: db.appDb,
+      ownerDb: db.ownerDb,
+      account: { url: ACCOUNT, eventsSecret: "", keys: createLocalJWKSet({ keys: [publicJwk] }) },
+      webURL: WEB,
+      firebaseEnabled: true,
+    })
+    const device = async (method: "POST" | "DELETE") =>
+      (
+        await android.request(`${SERVER}/api/courier/native-device`, {
+          method,
+          headers: {
+            authorization: `Bearer ${await tokenFor("pedro")}`,
+            "content-type": "application/json",
+          },
+          body: JSON.stringify({ token: token(200) }),
+        })
+      ).status
+    for (let n = 0; n < NATIVE_DEVICE_TRIES; n++) expect(await device("POST")).toBe(200)
+    expect(await device("POST")).toBe(429)
+    expect(await device("DELETE")).toBe(200)
+    expect(await tokensOf(people.pedro.id)).not.toContain(token(200))
+  })
 })

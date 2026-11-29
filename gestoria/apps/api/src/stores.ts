@@ -6,6 +6,7 @@ import {
   STORE_ROLES,
   type StoreRole,
   store,
+  storeCourier,
   storeEvent,
   storeInvitation,
   storeMember,
@@ -14,8 +15,10 @@ import {
 import { and, asc, count, desc, eq, gt, isNull } from "drizzle-orm"
 import { z } from "zod"
 import type { Person } from "./account.js"
+import { GESTORIA_ACTOR } from "./agent.js"
 import { e164, personName } from "./contact.js"
 import { noteStoreAccount, noteStoreTeam } from "./contract.js"
+import { unassignCourierIn } from "./courier-unassign.js"
 import {
   can,
   canAssign,
@@ -845,7 +848,9 @@ export async function changeRole(
 
 /**
  * Quita a alguien del equipo sin dejar la tienda sin Dueño (`LAST_OWNER`), lo anota y, si era
- * Dueño, se lo avisa a la administración. La usan el equipo y la administración (ADR 0214).
+ * Dueño, se lo avisa a la administración. Deja también de repartir para la tienda, aunque antes lo
+ * hubieran agregado con su QR, y lo que no salió con esa persona queda «sin repartidor». La usan
+ * el equipo y la administración (ADR 0214).
  */
 export async function removeMemberIn(
   tx: Db,
@@ -861,6 +866,14 @@ export async function removeMemberIn(
     .where(and(eq(storeMember.storeId, storeId), eq(storeMember.role, "owner")))
     .for("update")
   const target = await targetMember(tx, storeId, userId)
+  // Primero su repartidor: tomar la fila frena que se le asigne algo mientras sale.
+  const [courier] = await tx
+    .update(storeCourier)
+    .set({ isActive: false })
+    .where(and(eq(storeCourier.storeId, storeId), eq(storeCourier.userId, userId)))
+    .returning({ id: storeCourier.id })
+  // Desde la administración no hay persona: en la historia del pedido lo hace gestorIA.
+  if (courier) await unassignCourierIn(tx, storeId, courier.id, actorUserId ?? GESTORIA_ACTOR)
   await tx
     .delete(storeMember)
     .where(and(eq(storeMember.storeId, storeId), eq(storeMember.userId, userId)))

@@ -456,7 +456,12 @@ import {
   tripInput,
   tripState,
 } from "./courier-location.js"
-import { nativeDevice, nativeDeviceInput } from "./firebase.js"
+import {
+  NATIVE_DEVICE_TRIES,
+  NATIVE_DEVICE_WINDOW_MS,
+  nativeDevice,
+  nativeDeviceInput,
+} from "./firebase.js"
 import { androidRelease } from "./android-release.js"
 
 export interface AppDeps {
@@ -474,11 +479,6 @@ export interface AppDeps {
   account: AccountConfig
   /** La dirección de la app (`https://app.gestoria24.com`): el único origen que la llama y la base de los enlaces. */
   webURL: string
-  /**
-   * gestorIA Reparto (`https://reparto.gestoria24.com`, ADR 0247): llama solo a lo del repartidor
-   * (`/api/courier/*`). Null: apagada.
-   */
-  repartoURL?: string | null
   /** El link de pago: sus proveedores, la llave de las credenciales y la dirección de este servidor. */
   link?: LinkDeps
   /** El modelo de Sofi (B5); null o sin él, Sofi no responde y la pantalla lo dice. */
@@ -672,7 +672,6 @@ async function courierForm(
 export function createApp(deps: AppDeps) {
   const keys: JWTVerifyGetKey = accountKeys(deps.account)
   const webOrigin = new URL(deps.webURL).origin
-  const repartoOrigin = deps.repartoURL ? new URL(deps.repartoURL).origin : null
   const link: LinkDeps = {
     ...(deps.link ?? { adapters: defaultLinkAdapters(), secretsKey: null, apiURL: deps.webURL }),
     // Si Mercado Pago ya no reconoce el token al usarlo (y lo confirma), lo anota el sistema.
@@ -730,13 +729,10 @@ export function createApp(deps: AppDeps) {
     "/api/*",
     cors({
       // Lo público de la web (gestoria24.com/android y /delivery) responde a cualquier origen:
-      // sin cuenta ni cookies. gestorIA Reparto llama solo a lo del repartidor.
+      // sin cuenta ni cookies. La app del repartidor es de Android: no pasa por CORS.
       origin: (origin, c) => {
         if (PUBLIC_PATHS.has(c.req.path)) return "*"
-        return origin === webOrigin ||
-          (origin === repartoOrigin && c.req.path.startsWith("/api/courier/"))
-          ? origin
-          : ""
+        return origin === webOrigin ? origin : ""
       },
       allowHeaders: ["Authorization", "Content-Type"],
       // PUT: guardar algo entero de una vez («Reglas» y el punto de despacho de Entregas).
@@ -1083,7 +1079,8 @@ export function createApp(deps: AppDeps) {
   })
   app.post("/api/courier/trip", async (c) => {
     const input = await bodyOf(c, tripInput)
-    if (input.action === "start" || input.action === "resume") {
+    // Los tres entregan un token: una versión antigua no lo recibe.
+    if (["start", "resume", "refresh"].includes(input.action)) {
       if (input.version < (await androidRelease(deps.storage)).minimum)
         return c.json(
           errorBody(c, "UPDATE_REQUIRED", "Actualiza la app para compartir tu ubicación."),
@@ -1093,8 +1090,18 @@ export function createApp(deps: AppDeps) {
     c.header("Cache-Control", "no-store")
     return c.json(await changeTrip(deps.ownerDb, c.get("person").userId, input))
   })
+  // Las altas tienen tope por cuenta; darse de baja, nunca.
+  const nativeDeviceTries = createRateLimit({
+    max: NATIVE_DEVICE_TRIES,
+    windowMs: NATIVE_DEVICE_WINDOW_MS,
+  })
   app.post("/api/courier/native-device", async (c) => {
     if (!deps.firebaseEnabled) return c.json({ active: false })
+    if (!nativeDeviceTries.hit(c.get("person").userId))
+      return c.json(
+        errorBody(c, "RATE_LIMIT", "Espera unos minutos antes de volver a activar los avisos."),
+        429,
+      )
     const { token } = await bodyOf(c, nativeDeviceInput)
     const device = await nativeDevice(deps.ownerDb, c.get("person"), token, false)
     return c.json({ active: Boolean(device), device })

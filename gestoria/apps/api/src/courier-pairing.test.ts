@@ -2,17 +2,24 @@
  * «Agregar repartidor» en persona, contra una base real y un token firmado como el de la cuenta:
  * el código de «Mi QR» vence, sirve una vez y se reemplaza; mirar y agregar son de quien gestiona
  * el equipo; los intentos tienen tope, también los rechazados; queda en un registro nuevo, en el que
- * la tienda ya tenía o en el de antes; y al sacarlo deja de ver todo.
+ * la tienda ya tenía o en el de antes; y al sacarlo deja de ver todo, y la tienda lo suyo. Salir
+ * del equipo también quita lo que se agregó con el QR.
  */
 import { randomUUID } from "node:crypto"
 import {
+  accountCopy,
   courierPairing,
   courierPairingAttempt,
+  courierProfile,
+  type Db,
+  orderEvent,
   pushNotice,
+  saleOrder,
   store,
   storeCourier,
   storeEvent,
   storeMember,
+  withPerson,
 } from "@gestoria/db"
 import { startTestDb, type TestDb } from "@gestoria/db/testing"
 import { and, eq, sql } from "drizzle-orm"
@@ -20,6 +27,8 @@ import { createLocalJWKSet, exportJWK, generateKeyPair, type JWK, SignJWT } from
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest"
 import { createApp } from "./app.js"
 import { PAIRING_TRIES_BY_PERSON } from "./courier-pairing.js"
+import { memoryBuckets } from "./files.js"
+import { removeMemberIn } from "./stores.js"
 
 const ACCOUNT = "https://api.gestoria.test"
 const WEB = "https://app.gestoria.test"
@@ -37,11 +46,18 @@ const people = {
   kevin: { id: "u-kevin", email: "kevin@reparto.test", name: "Kevin Rojas" },
   jhon: { id: "u-jhon", email: "jhon@reparto.test", name: "Jhon Vega" },
   pedro: { id: "u-pedro", email: "pedro@reparto.test", name: "Pedro Soto" },
+  nora: { id: "u-nora", email: "nora@reparto.test", name: "Nora Díaz" },
 }
 type Who = keyof typeof people
 const storeId = randomUUID()
 const hojaId = randomUUID()
 const base = `/api/stores/${storeId}`
+
+/** Una foto de verdad, de 1 × 1: el servidor mira sus primeros bytes y la arma con sharp. */
+const PNG = Buffer.from(
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==",
+  "base64",
+)
 
 async function tokenFor(who: Who) {
   const p = people[who]
@@ -105,6 +121,7 @@ beforeAll(async () => {
     ownerDb: db.ownerDb,
     account: { url: ACCOUNT, eventsSecret: "", keys: createLocalJWKSet({ keys: [jwk] }) },
     webURL: WEB,
+    storage: memoryBuckets().store,
   })
   for (const who of Object.keys(people) as Who[]) await call(who, "GET", "/api/me")
   await db.ownerDb.insert(store).values([
@@ -118,7 +135,7 @@ beforeAll(async () => {
     { storeId: hojaId, userId: "u-ana", role: "owner" },
   ])
   // Quien muestra su QR ya guardó su perfil. Ana no: con ella se prueba que se pide.
-  for (const who of ["kevin", "jhon", "pedro", "lucia"] as const) {
+  for (const who of ["kevin", "jhon", "pedro", "lucia", "nora"] as const) {
     const saved = await call(who, "PATCH", "/api/courier/profile", {
       name: people[who].name,
       vehicle: "",
@@ -287,6 +304,146 @@ describe("mirar y agregar", () => {
     const both = await Promise.all([add("rosa", code), add("ana", code, undefined, hojaId)])
     expect(both.map((one) => one.status).sort()).toEqual([201, 404])
     expect(await storesOf("pedro")).toHaveLength(1)
+  })
+})
+
+/** Nora sube (o cambia) la foto de su perfil. */
+async function uploadPhoto() {
+  const response = await app.request(`${SERVER}/api/courier/profile/photo`, {
+    method: "POST",
+    headers: {
+      authorization: `Bearer ${await tokenFor("nora")}`,
+      "content-type": "image/png",
+    },
+    body: PNG,
+  })
+  expect(response.status).toBe(200)
+}
+
+/** Cómo responde la foto de un repartidor a la tienda. */
+const photoStatus = async (courierId: string) =>
+  (
+    await app.request(`${SERVER}${base}/couriers/${courierId}/photo`, {
+      headers: { origin: WEB, authorization: `Bearer ${await tokenFor("rosa")}` },
+    })
+  ).status
+
+/** Lo que la base le deja leer a la tienda de Nora: su cuenta y su perfil. */
+const shopSees = () =>
+  withPerson(db.appDb, { userId: "u-rosa", email: people.rosa.email, storeId }, async (tx) => ({
+    account: (await tx.select().from(accountCopy).where(eq(accountCopy.userId, "u-nora"))).length,
+    profile: (await tx.select().from(courierProfile).where(eq(courierProfile.userId, "u-nora")))
+      .length,
+  }))
+
+let saleNumber = 0
+async function orderWith(courierId: string, state: "to_pay" | "on_the_way") {
+  saleNumber += 1
+  const [row] = await db.ownerDb
+    .insert(saleOrder)
+    .values({
+      storeId,
+      number: saleNumber,
+      state,
+      channel: "whatsapp",
+      customerName: "Carla Mendoza",
+      deliveryName: "Reparto",
+      deliveryType: "DeliveryModeOwnFleet",
+      deliveryListCents: 0,
+      deliveryCents: 0,
+      paymentName: "Yape",
+      paymentCollection: "proof",
+      itemsAutoCents: 8500,
+      subtotalCents: 8500,
+      totalCents: 8500,
+      courierId,
+      createdBy: "u-rosa",
+    })
+    .returning({ id: saleOrder.id })
+  return row!.id
+}
+
+const courierOfOrder = async (orderId: string) =>
+  (
+    await db.ownerDb
+      .select({ courierId: saleOrder.courierId })
+      .from(saleOrder)
+      .where(eq(saleOrder.id, orderId))
+  )[0]?.courierId
+
+const unassignedBy = async (orderId: string) =>
+  (
+    await db.ownerDb
+      .select({ actor: orderEvent.actorUserId })
+      .from(orderEvent)
+      .where(and(eq(orderEvent.orderId, orderId), eq(orderEvent.action, "courier")))
+  ).map((event) => event.actor)
+
+/** Entra al equipo como cualquiera: con su invitación. */
+async function joinTeam() {
+  const made = await call("rosa", "POST", `${base}/invitations`, {
+    email: people.nora.email,
+    role: "sales",
+  })
+  expect(made.status).toBe(201)
+  const accepted = await call("nora", "POST", `/api/invitations/${made.json.invitation.id}/accept`)
+  expect(accepted.status).toBe(200)
+}
+
+describe("quitarlo le quita a la tienda lo suyo, y a él lo de la tienda", () => {
+  it("la tienda deja de ver su foto, su perfil y su cuenta, también una foto nueva", async () => {
+    await uploadPhoto()
+    const added = await add("rosa", await codeOf("nora"))
+    expect(added.status).toBe(201)
+    const id = added.json.courier.id as string
+    expect(await photoStatus(id)).toBe(200)
+    expect(await shopSees()).toEqual({ account: 1, profile: 1 })
+    const shipped = await orderWith(id, "on_the_way")
+    await db.ownerDb
+      .insert(orderEvent)
+      .values({ storeId, orderId: shipped, actorUserId: "u-nora", action: "shipped" })
+    await call("rosa", "DELETE", `${base}/couriers/${id}`)
+    await uploadPhoto()
+    expect(await photoStatus(id)).toBe(404)
+    expect(await shopSees()).toEqual({ account: 0, profile: 0 })
+    // Lo que hizo sigue con el nombre con que repartió.
+    const detail = await call("rosa", "GET", `${base}/orders/${shipped}`)
+    expect(
+      (detail.json.order.events as Json[]).find((event) => event.action === "shipped"),
+    ).toMatchObject({ actorName: "Nora Díaz" })
+  })
+
+  it("salir del equipo quita también lo agregado con su QR, y volver la deja como del equipo", async () => {
+    const added = await add("rosa", await codeOf("nora"))
+    expect(added.status).toBe(201)
+    const id = added.json.courier.id as string
+    await joinTeam()
+    const waiting = await orderWith(id, "to_pay")
+    const carried = await orderWith(id, "on_the_way")
+    expect((await call("rosa", "DELETE", `${base}/team/u-nora`)).status).toBe(204)
+    expect(await storesOf("nora")).toEqual([])
+    expect((await call("nora", "GET", "/api/courier/today")).json.days).toEqual([])
+    expect(await photoStatus(id)).toBe(404)
+    expect(await shopSees()).toEqual({ account: 0, profile: 0 })
+    expect(await courierOfOrder(waiting)).toBeNull()
+    expect(await unassignedBy(waiting)).toEqual(["u-rosa"])
+    // Lo que ya va en camino sigue a su nombre.
+    expect(await courierOfOrder(carried)).toBe(id)
+
+    await joinTeam()
+    expect(await storesOf("nora")).toEqual(["Calzados Rosa"])
+    const [row] = await db.ownerDb.select().from(storeCourier).where(eq(storeCourier.id, id))
+    expect(row).toMatchObject({ isActive: true, linkedAt: null })
+    expect(await photoStatus(id)).toBe(200)
+
+    // Desde la administración (sin persona) es lo mismo, y en la historia lo hace gestorIA.
+    const next = await orderWith(id, "to_pay")
+    await db.ownerDb.transaction((tx) =>
+      removeMemberIn(tx as unknown as Db, storeId, "u-nora", null),
+    )
+    expect(await storesOf("nora")).toEqual([])
+    expect(await courierOfOrder(next)).toBeNull()
+    expect(await unassignedBy(next)).toEqual(["sistema:gestoria"])
   })
 })
 

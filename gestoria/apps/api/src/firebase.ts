@@ -4,7 +4,11 @@ import { sql } from "drizzle-orm"
 import { importPKCS8, SignJWT } from "jose"
 import { z } from "zod"
 import type { Person } from "./account.js"
-import type { PushDelivery } from "./notices.js"
+import { DEVICES_PER_PERSON, type PushDelivery } from "./notices.js"
+
+/** Las altas de un celular Android que una cuenta puede pedir en la ventana: la app pide una al abrir. */
+export const NATIVE_DEVICE_TRIES = 30
+export const NATIVE_DEVICE_WINDOW_MS = 10 * 60_000
 
 export const nativeDeviceInput = z.object({
   token: z
@@ -17,15 +21,27 @@ export const nativeDeviceInput = z.object({
 export async function nativeDevice(db: Db, person: Person, token: string, remove: boolean) {
   const endpoint = "fcm:" + createHash("sha256").update(token).digest("hex")
   if (!remove) {
-    const [device] = await db.execute<{
-      id: string
-    }>(sql`insert into push_device(user_id, app, endpoint, auth, p256dh, fcm_token)
-      values (${person.userId}, 'reparto_android', ${endpoint}, '', '', ${token})
-      on conflict(endpoint) do update set user_id=excluded.user_id,
-      id=case when push_device.user_id=excluded.user_id then push_device.id else gen_random_uuid() end,
-      welcomed_at=case when push_device.user_id=excluded.user_id then push_device.welcomed_at else null end
-      where push_device.app='reparto_android' returning id`)
-    return device?.id
+    return db.transaction(async (raw) => {
+      const tx = raw as unknown as Db
+      // De una en una por persona: dos altas a la vez no pasan el tope.
+      await tx.execute(
+        sql`select pg_advisory_xact_lock(hashtextextended(${`push-device:${person.userId}`}, 0))`,
+      )
+      // `created_at` es la última vez que se anotó: el celular en uso no es el que se olvida.
+      const [device] = await tx.execute<{
+        id: string
+      }>(sql`insert into push_device(user_id, app, endpoint, auth, p256dh, fcm_token, created_at)
+        values (${person.userId}, 'reparto_android', ${endpoint}, '', '', ${token}, clock_timestamp())
+        on conflict(endpoint) do update set user_id=excluded.user_id, created_at=excluded.created_at,
+        id=case when push_device.user_id=excluded.user_id then push_device.id else gen_random_uuid() end,
+        welcomed_at=case when push_device.user_id=excluded.user_id then push_device.welcomed_at else null end
+        where push_device.app='reparto_android' returning id`)
+      // El mismo tope de los avisos web: con más, se olvidan los más antiguos de esa persona.
+      await tx.execute(sql`delete from push_device where user_id = ${person.userId} and id not in (
+        select id from push_device where user_id = ${person.userId}
+        order by created_at desc, id desc limit ${DEVICES_PER_PERSON})`)
+      return device?.id
+    })
   }
   await withPerson(db, person, async (tx) => {
     await tx.execute(

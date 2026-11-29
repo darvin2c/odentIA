@@ -79,7 +79,7 @@ import { uniqueViolation } from "./whatsapp.js"
 
 /**
  * gestorIA Reparto (tablero 23 del lienzo principal; lienzo de Pedidos, tablero 08; ADR 0247): la
- * app del repartidor, en `reparto.gestoria24.com`, con la misma cuenta, esta API y la misma base.
+ * app del repartidor, la de Android (ADR 0249), con la misma cuenta, esta API y la misma base.
  *
  * - Una sola app para todas sus tiendas. Entra a cada tienda por separado, en el modo repartidor
  *   (`asCourier`): la base le deja ver solo los pedidos que le asignaron, de hoy y de mañana, y nada
@@ -684,7 +684,8 @@ export async function courierPhotoOf(
 
 /**
  * La foto de un repartidor de la tienda (la de su perfil de gestorIA Reparto), para el equipo: con
- * ella lo reconoce en Equipo y repartidores.
+ * ella lo reconoce en Equipo y repartidores. Solo de quien reparte hoy (del equipo, o enlazado y
+ * activo): a quien la tienda sacó ya no se le ve, tampoco una foto que suba después.
  */
 export async function storeCourierPhoto(
   appDb: Db,
@@ -698,7 +699,20 @@ export async function storeCourierPhoto(
     const [row] = await tx
       .select({ userId: storeCourier.userId })
       .from(storeCourier)
-      .where(and(eq(storeCourier.storeId, storeId), eq(storeCourier.id, courierId)))
+      .leftJoin(
+        storeMember,
+        and(
+          eq(storeMember.storeId, storeCourier.storeId),
+          eq(storeMember.userId, storeCourier.userId),
+        ),
+      )
+      .where(
+        and(
+          eq(storeCourier.storeId, storeId),
+          eq(storeCourier.id, courierId),
+          sql`((${storeCourier.isActive} and ${storeCourier.linkedAt} is not null) or ${storeMember.userId} is not null)`,
+        ),
+      )
     return row?.userId ? courierPhotoOf(tx, storage, row.userId) : null
   })
   if (!photo) throw new StoreError(404, "NOT_FOUND", "No tiene foto")
