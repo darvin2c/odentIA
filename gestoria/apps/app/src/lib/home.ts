@@ -27,6 +27,18 @@ export type ToDoItem =
       confirmedCents: number
       /** El repartidor que la mandó desde la puerta (gestorIA Reparto); null si no. */
       atDoor?: string | null
+      /** Espera hace más de 30 minutos: se destaca (nunca se anula sola). */
+      late?: boolean
+    }
+  /** Lo pagado que falta devolver: un pago doble o de más, o lo de un pedido anulado. */
+  | {
+      kind: "refund_due"
+      when: "today"
+      orderId: string
+      number: string
+      customer: string
+      cents: number
+      cancelled: boolean
     }
   | {
       kind: "not_delivered"

@@ -150,7 +150,7 @@ import { openSecret } from "./secrets.js"
 import { campaignTitleIn } from "./sofi/assignment.js"
 import { orderCampaignIn } from "./sofi/campaigns-money.js"
 import { cancelSale, heldBy, recordReturn, recordSale } from "./stock.js"
-import { availableOf, HOLD_MS, heldIn, holdUntil } from "./stock-holds.js"
+import { availableOf, HOLD_MS, heldIn, holdsSql, holdUntil } from "./stock-holds.js"
 import { creditForOrderIn } from "./store-credit.js"
 import { orderTaxOf } from "./store-rules.js"
 import { inStore, StoreError } from "./stores.js"
@@ -536,7 +536,15 @@ interface Priced {
   quote: Quote
   variants: Map<
     string,
-    { productId: string; productName: string; variantName: string; sku: string }
+    {
+      productId: string
+      productName: string
+      variantName: string
+      sku: string
+      /** Lo que se puede vender ahora: el stock menos lo separado (también por este pedido). */
+      stock: number
+      sellsWithoutStock: boolean
+    }
   >
   delivery: typeof storeDeliveryMethod.$inferSelect
   /** La zona del envío, si es por zona. */
@@ -860,6 +868,8 @@ async function priceOrder(
             productName: row.productName,
             variantName: row.variantName,
             sku: row.sku,
+            stock: row.stock,
+            sellsWithoutStock: row.sellsWithoutStock,
           },
         ]),
       ),
@@ -2438,6 +2448,14 @@ export async function trySale(tx: Db, order: OrderRow, actor: string): Promise<b
   }
 }
 
+/** Si el pedido separa ahora lo que lleva (la misma regla de `stock-holds.ts`). */
+async function holdsNowIn(tx: Db, order: Pick<OrderRow, "id">, now: Date): Promise<boolean> {
+  const [row] = await tx.execute<{ holds: boolean }>(
+    sql`select ${holdsSql("o", now)} as holds from sale_order o where o.id = ${order.id}`,
+  )
+  return Boolean(row?.holds)
+}
+
 /** Al salir (o entregar sin salir), el stock tiene que alcanzar: lo que no hay no sale. */
 async function mustSale(tx: Db, order: OrderRow, actor: string) {
   if (order.test) return
@@ -3171,6 +3189,21 @@ export async function markShipped(
     notForTest(order)
     if (order.state !== "to_ship") throw stateError(order)
     const shipping = shippingOf(order, input)
+    // Por agencia no se cobra al recibir (lienzo de pasarelas, decisión 32): sin el total pagado y
+    // confirmado no sale. Nada se entrega sin el total pagado.
+    if (order.deliveryType === "ParcelService") {
+      const balance = await balanceIn(tx, order)
+      if (!balance.paid) {
+        const { currency } = await storeRow(tx, storeId)
+        throw new StoreError(
+          409,
+          "NOT_PAID",
+          balance.dueCents > 0
+            ? `Por agencia no se envía sin el total pagado: falta ${formatMoney(balance.dueCents, currency)}.`
+            : "Por agencia no se envía sin el total pagado: confirma antes el pago que espera.",
+        )
+      }
+    }
     await mustSale(tx, order, person.userId)
     await setState(tx, order, "on_the_way", shipping)
     const { currency } = await storeRow(tx, storeId)
@@ -3633,12 +3666,28 @@ export async function changeOrderIn(
   )
     changes.push("el precio acordado vale 24 horas más")
   if (changes.length === 0) throw new StoreError(409, "NO_CHANGE", "No cambiaste nada del pedido")
-  // Otro precio acordado por 24 horas, en uno por pagar: lo separado dura lo mismo.
-  const renewed = q.negotiated ? negotiatedUntil(now) : null
-  const heldUntil =
-    renewed && order.state === "to_pay" && order.heldUntil && renewed > order.heldUntil
-      ? renewed
-      : null
+  // Lo separado no se alarga al cambiar (lienzo de pasarelas, decisión 26): el reloj sigue el de
+  // cuando se anotó, aunque el precio acordado se renueve. Y lo nuevo tiene que estar libre: si no
+  // hay la talla o el color nuevo (lo separado por otros pedidos no cuenta como libre), no se cambia.
+  const holding = !order.test && (await holdsNowIn(tx, order, now))
+  if (holding) {
+    const mine = new Map<string, number>()
+    for (const line of before) mine.set(line.variantId, (mine.get(line.variantId) ?? 0) + line.quantity)
+    for (const line of input.lines) {
+      const v = variants.get(line.variantId)!
+      if (v.sellsWithoutStock) continue
+      const free = v.stock + (mine.get(line.variantId) ?? 0)
+      if (line.quantity > free)
+        throw new StoreError(
+          409,
+          "NOT_ENOUGH_STOCK",
+          free === 0
+            ? `No hay ${v.productName} ${v.variantName}: el pedido sigue como estaba.`
+            : `De ${v.productName} ${v.variantName} quedan ${free} libres: el pedido sigue como estaba.`,
+          { [`lines.${input.lines.indexOf(line)}.quantity`]: `Quedan ${free} libres` },
+        )
+    }
+  }
   // Al recibir y por pagar: lo que adelanta sale otra vez de la regla con el total nuevo. Si ya no
   // pide nada, sale como cualquiera que se paga al recibir.
   const advanceCents =
@@ -3646,13 +3695,11 @@ export async function changeOrderIn(
       ? onDelivery.advanceCents
       : order.advanceCents
   const noAdvance = order.advanceCents > 0 && advanceCents === 0
-  // El link vigente era por el total (o el adelanto) de antes, o vencía antes que lo separado: ya no
-  // vale y se crea otro (el link, lo separado y el precio vencen juntos).
+  // El link vigente era por el total (o el adelanto) de antes: ya no vale y se crea otro. Lo separado
+  // no cambia, y el link sigue venciendo con él.
   const linkGone =
     order.linkUrl !== null &&
-    (totalCents !== order.totalCents ||
-      advanceCents !== order.advanceCents ||
-      (heldUntil !== null && (order.linkExpiresAt === null || order.linkExpiresAt < heldUntil)))
+    (totalCents !== order.totalCents || advanceCents !== order.advanceCents)
   await tx
     .update(saleOrder)
     .set({
@@ -3677,7 +3724,6 @@ export async function changeOrderIn(
       priceExpiresAt: q.negotiated ? negotiatedUntil(now) : null,
       deliverOn: input.deliverOn,
       ...(linkGone ? { linkUrl: null, linkRef: null, linkExpiresAt: null, linkCents: null } : {}),
-      ...(heldUntil ? { heldUntil } : {}),
       ...(advanceCents !== order.advanceCents ? { advanceCents } : {}),
       ...(noAdvance ? { state: "to_ship" as const, heldUntil: null } : {}),
       ...unpackOf(order).set,

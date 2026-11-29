@@ -11,7 +11,8 @@ import { type SQL, sql } from "drizzle-orm"
  * - Separa un pedido por pagar hasta su vencimiento, y uno que espera que una persona confirme su
  *   captura mientras espera (no vence: el dinero puede estar en camino).
  * - Al vencer sin pago, la vuelta de gestorIA lo anula sola (`automations.ts`): lo separado se libera.
- * - Los pedidos de «Probar a Sofi», los que se pagan al recibir y los de antes no separan.
+ * - Uno que se paga al recibir separa desde que se confirma hasta que sale (su stock baja al salir).
+ * - Los pedidos de «Probar a Sofi», los cambios y los de antes no separan.
  */
 
 /** Cuánto separa un pedido por pagar. */
@@ -26,11 +27,21 @@ export function holdUntil(now: Date, priceExpiresAt: Date | null): Date {
   return priceExpiresAt && priceExpiresAt < day ? priceExpiresAt : day
 }
 
-/** Si un pedido (`o`, el alias de `sale_order`) separa lo que lleva en ese momento. */
+/**
+ * Si un pedido (`o`, el alias de `sale_order`) separa lo que lleva en ese momento: el por pagar hasta
+ * que vence, el que espera su captura, y el que se paga al recibir desde que se confirma hasta que
+ * sale (lienzo de pasarelas, decisión 26): su stock baja al salir, y mientras tanto no se le vende a
+ * otra. Uno al recibir que ya vendió lo suyo (o un cambio) no separa: ya está fuera del stock.
+ */
 export function holdsSql(o: string, now: Date): SQL {
   const a = sql.raw(o)
-  return sql`(${a}.test = false and ${a}.held_until is not null and (
-    ${a}.state = 'to_confirm' or (${a}.state = 'to_pay' and ${a}.held_until > ${now.toISOString()}::timestamptz)))`
+  return sql`(${a}.test = false and ((${a}.held_until is not null and (
+    ${a}.state = 'to_confirm' or (${a}.state = 'to_pay' and ${a}.held_until > ${now.toISOString()}::timestamptz)))
+    or (${a}.state = 'to_ship' and ${a}.payment_collection = 'on_delivery'
+      and ${a}.exchange_of_id is null and not exists (
+        select 1 from stock_movement m where m.store_id = ${a}.store_id and m.kind = 'sale'
+          and (m.reference = 'Pedido ' || lpad(${a}.number::text, 4, '0')
+            or m.reference like 'Pedido ' || lpad(${a}.number::text, 4, '0') || ' · %')))))`
 }
 
 /** Lo separado ahora de cada variante de la tienda, por los pedidos que separan (o solo esas). */

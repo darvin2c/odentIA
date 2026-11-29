@@ -93,14 +93,16 @@ export function taskOf(item: CardToDo, money: (cents: number) => string, today: 
       // Si la captura dice justo lo que falta, no se repiten las cifras (como el prototipo); si
       // no, se dicen las dos para mirarlas antes de abrir.
       const exact = item.amountCents === item.totalCents - item.confirmedCents
+      // Lo que espera hace más de 30 minutos se dice primero: nadie lo revisó todavía.
+      const late = item.late && !item.atDoor ? "Espera hace más de 30 minutos. " : ""
       return {
-        text: item.byLink
+        text: late + (item.byLink
           ? `${who} pagó ${money(item.amountCents)} por el link y no coincide con el pedido: revísalo.`
           : item.atDoor
             ? `${first(item.atDoor)} está en la puerta de ${who}: confirma el ${item.method} de ${money(item.amountCents)}.`
             : exact
               ? `Confirma el ${item.method} de ${who}${item.confirmedCents > 0 ? " por lo que faltaba" : ""}: mira tu app y confirma lo que llegó.`
-              : `Confirma el ${item.method} de ${who}: la captura dice ${money(item.amountCents)} y el pedido es ${money(item.totalCents)}${item.confirmedCents > 0 ? `; ya pagó ${money(item.confirmedCents)}` : ""}.`,
+              : `Confirma el ${item.method} de ${who}: la captura dice ${money(item.amountCents)} y el pedido es ${money(item.totalCents)}${item.confirmedCents > 0 ? `; ya pagó ${money(item.confirmedCents)}` : ""}.`),
         button: "Ver y confirmar",
         action: "confirm",
       }
@@ -139,6 +141,14 @@ export function taskOf(item: CardToDo, money: (cents: number) => string, today: 
         text: `Quedó en un feriado (${item.holiday}): pásalo a otro día. El primero que repartes es ${day(item.openDay)}.`,
         button: "Pasar a otro día",
         action: "reschedule",
+      }
+    case "refund_due":
+      return {
+        text: item.cancelled
+          ? `Se anuló con ${money(item.cents)} pagado: devuélveselo a ${first(item.customer)} y anota con qué.`
+          : `${first(item.customer)} pagó ${money(item.cents)} de más: devuélveselo y anota con qué.`,
+        button: "Anotar la devolución",
+        action: "money_refund",
       }
     case "stock":
       return {

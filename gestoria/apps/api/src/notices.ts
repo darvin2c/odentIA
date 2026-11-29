@@ -391,6 +391,15 @@ export function orderPush(step: OrderStep, currency: string): OrderPush | null {
         ttlSeconds: 6 * HOUR,
         urgency: "high",
       }
+    case "proof_waiting":
+      // gestorIA lo recuerda una vez, a los 30 minutos (lienzo de pasarelas, tablero 15).
+      return {
+        kind: "payments",
+        title: `La captura de ${who} espera hace 30 minutos`,
+        body: `${text(step.detail.methodName, "Pago")} de ${money(step.detail.amountCents)} · Ver y confirmar · Pedido ${step.code}`,
+        ttlSeconds: 6 * HOUR,
+        urgency: "high",
+      }
     case "payment_link":
       // Un link que no coincide espera a una persona; uno que coincide ya está pagado: solo informa.
       if (step.detail.reviewNote)
