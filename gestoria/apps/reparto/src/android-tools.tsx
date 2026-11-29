@@ -12,8 +12,9 @@ export const native = (type: string, fields: Record<string, unknown> = {}) =>
 export async function forgetNativeNotices() {
   const token = localStorage.getItem("reparto.notice-token")
   if (token) {
-    await api("/api/courier/native-device", {method: "DELETE", body: {token}})
+    native("disable-notices")
     localStorage.removeItem("reparto.notice-token")
+    await api("/api/courier/native-device", {method: "DELETE", body: {token}})
   }
 }
 
@@ -31,6 +32,7 @@ export function AndroidTools() {
   })
   useEffect(() => {
     if (!window.ReactNativeWebView) return
+    if (localStorage.getItem("reparto.notice-token")) native("refresh-notices")
     const receive = (event: Event) => {
       if (!(event instanceof MessageEvent) || (event.origin && event.origin !== window.location.origin)) return
       let data

@@ -379,9 +379,10 @@ async function welcomeDevices(ownerDb: Db, now: Date): Promise<PushDelivery[]> {
       endpoint: string
       p256dh: string
       auth: string
-    }>(sql`select d.id, d.endpoint, d.p256dh, d.auth
+      fcmToken: string | null
+    }>(sql`select d.id,d.fcm_token as "fcmToken", d.endpoint, d.p256dh, d.auth
       from push_device d join account_copy a on a.user_id = d.user_id and a.state = 'active'
-      where d.app = 'courier' and d.welcomed_at is null
+      where d.app in ('courier','reparto_android') and d.welcomed_at is null
       order by d.created_at for update of d skip locked`)
     if (fresh.length === 0) return []
     await tx
@@ -395,6 +396,7 @@ async function welcomeDevices(ownerDb: Db, now: Date): Promise<PushDelivery[]> {
       )
     return fresh.map((device) => ({
       deviceId: device.id,
+      fcmToken:device.fcmToken,
       endpoint: device.endpoint,
       p256dh: device.p256dh,
       auth: device.auth,

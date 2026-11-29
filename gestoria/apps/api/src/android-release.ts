@@ -15,6 +15,8 @@ export async function androidRelease(storage?: Storage | null) {
   const bytes = await storage.get("releases/android/current.json")
   if (!bytes) return empty
   const release = releaseSchema.parse(JSON.parse(new TextDecoder().decode(bytes)))
-  const url = await storage.signedUrl(`releases/android/reparto-${release.latest}.apk`, 600)
+  const file = `releases/android/reparto-${release.latest}.apk`
+  if (!await storage.exists?.(file)) return empty
+  const url = await storage.signedUrl(file, 600)
   return { ...release, url }
 }

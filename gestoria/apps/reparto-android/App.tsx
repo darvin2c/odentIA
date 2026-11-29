@@ -45,11 +45,12 @@ export default function App() {
         updating.current = false
       }
     }
-    if (data.type === "enable-notices") {
+    if (data.type === "disable-notices") await Notifications.unregisterForNotificationsAsync()
+    if (data.type === "enable-notices" || data.type === "refresh-notices") {
       await Notifications.setNotificationChannelAsync("deliveries", {
         name: "Entregas", importance: Notifications.AndroidImportance.DEFAULT,
       })
-      const permission = await Notifications.requestPermissionsAsync()
+      const permission = data.type === "refresh-notices" ? await Notifications.getPermissionsAsync() : await Notifications.requestPermissionsAsync()
       if (!permission.granted) return
       const token = await Notifications.getDevicePushTokenAsync()
       web.current?.postMessage(JSON.stringify({ type: "notice-token", token: token.data }))

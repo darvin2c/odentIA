@@ -18,7 +18,7 @@ import { seedDemoProposals } from "./seed-ai.js"
 import { seedDemoBrand } from "./seed-brand.js"
 import { seedDemoCampaigns } from "./seed-campaigns.js"
 import { seedDemoConfiguration } from "./seed-catalog.js"
-import { seedDemoCourier, seedDemoCourierCash, seedDemoCourierStreet } from "./seed-courier.js"
+import { seedDemoCourier, seedDemoCourierCash, seedDemoCourierStreet, seedDemoLocation } from "./seed-courier.js"
 import { seedDemoCustomers } from "./seed-customers.js"
 import { seedDemoDispatch } from "./seed-dispatch.js"
 import { seedDemoDispatchWeek } from "./seed-dispatch-week.js"
@@ -153,6 +153,7 @@ export async function seedDemoStore(
     await seedDemoReturns(tx as unknown as Db, DEMO_STORE_ID, files)
     await seedDemoCourierStreet(tx as unknown as Db, DEMO_STORE_ID)
     await seedDemoCourierCash(tx as unknown as Db, DEMO_STORE_ID)
+    await seedDemoLocation(tx as unknown as Db)
     await seedDemoOnDelivery(tx as unknown as Db, DEMO_STORE_ID)
     await seedDemoDispatchWeek(tx as unknown as Db, DEMO_STORE_ID)
     await seedDemoSetupDone(tx as unknown as Db, DEMO_STORE_ID)

@@ -12,7 +12,7 @@ export async function deliveryStatus(db:Db, key:string) {
     join courier_live_order l on l.order_id=o.id
     join store_courier c on c.id=l.courier_id
     left join courier_trip t on t.user_id=l.user_id and t.ended_at is null and t.expires_at>now() and t.paused_at is null
-    left join courier_position p on p.trip_id=t.id and p.recorded_at>=e.created_at
+    left join courier_position p on p.trip_id=t.id and least(p.recorded_at,p.received_at)>=greatest(e.created_at,l.courier_live_since)
       and p.recorded_at>now()-interval '3 minutes' and not p.mocked
       and (now() at time zone l.time_zone)::time < time '23:00'
     where e.action='shipped' and e.detail->>'deliveryKey'=${key}

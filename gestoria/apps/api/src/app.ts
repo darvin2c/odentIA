@@ -1023,8 +1023,10 @@ export function createApp(deps: AppDeps) {
     return c.json({ ...(await androidRelease(deps.storage)), notices: Boolean(deps.firebaseEnabled) })
   })
 
+  const statusLimit = createRateLimit({max:60,windowMs:60000})
   app.post("/api/courier/delivery-status", async c => {
-    const {key}=await bodyOf(c,z.object({key:z.string().regex(/^[a-f0-9]{64}$/)}))
+    if (!statusLimit.hit(clientIp(c.req.raw.headers))) return c.json(errorBody(c,"RATE_LIMIT","Espera un momento antes de volver a consultar."),429)
+    const {key}=await bodyOf(c,zod.object({key:zod.string().regex(/^[a-f0-9]{64}$/)}))
     c.header("Cache-Control","no-store")
     const status=await deliveryStatus(deps.ownerDb,key)
     return status ? c.json(status) : c.json(errorBody(c,"NOT_FOUND","Este enlace ya no tiene una entrega en camino."),404)
@@ -1068,7 +1070,7 @@ export function createApp(deps: AppDeps) {
   app.post("/api/courier/native-device", async c => {
     if (!deps.firebaseEnabled) return c.json({active: false})
     const {token} = await bodyOf(c, nativeDeviceInput)
-    await nativeDevice(deps.appDb, c.get("person"), token, false)
+    await nativeDevice(deps.ownerDb, c.get("person"), token, false)
     return c.json({active: true})
   })
   app.delete("/api/courier/native-device", async c => {

@@ -10,14 +10,15 @@ export const nativeDeviceInput = z.object({ token: z.string().min(16).max(4096).
 
 export async function nativeDevice(db: Db, person: Person, token: string, remove: boolean) {
   const endpoint = "fcm:" + createHash("sha256").update(token).digest("hex")
+  if (!remove) {
+    await db.execute(sql`insert into push_device(user_id, app, endpoint, auth, p256dh, fcm_token)
+      values (${person.userId}, 'reparto_android', ${endpoint}, '', '', ${token})
+      on conflict(endpoint) do update set user_id=excluded.user_id, welcomed_at=null
+      where push_device.app='reparto_android' and push_device.user_id<>excluded.user_id`)
+    return
+  }
   await withPerson(db, person, async tx => {
-    if (remove) {
-      await tx.execute(sql`delete from push_device where endpoint = ${endpoint} and user_id = ${person.userId}`)
-    } else {
-      await tx.execute(sql`insert into push_device(user_id, app, endpoint, auth, p256dh, fcm_token)
-        values (${person.userId}, 'reparto_android', ${endpoint}, '', '', ${token})
-        on conflict (endpoint) do nothing`)
-    }
+    await tx.execute(sql`delete from push_device where endpoint = ${endpoint} and user_id = ${person.userId}`)
   })
 }
 

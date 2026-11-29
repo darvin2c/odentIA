@@ -13,7 +13,7 @@ function deviceId() {
   localStorage.setItem("reparto.device",id)
   return id
 }
-async function change(action: "start" | "end" | "pause" | "resume", reason = "none") {
+async function change(action: "start" | "refresh" | "end" | "pause" | "resume", reason = "none") {
   return api<{active:boolean;token?:string;expires?:string;stores?:string[]}>("/api/courier/trip",
     {method:"POST",body:{action,device:deviceId(),version:BUILD,reason}})
 }
@@ -34,13 +34,13 @@ export function TripBanner({days}: {days: CourierDay[]}) {
   const [busy, setBusy] = useState(false)
   const prev = useRef(names)
   function save(next: Mode) {localStorage.setItem(MODE,next);setMode(next)}
-  async function start() {
+  async function start(refresh = false) {
     setBusy(true);setError("")
     try {
-      const trip = await change(mode==="paused"?"resume":"start")
+      const trip = await change(refresh?"refresh":mode==="paused"?"resume":"start")
       if (trip.active) { native("location-start",trip);save("on") }
       else setError("Tu salida está pendiente. Podrás activar la ubicación cuando llegue a la tienda.")
-    } catch {setError("No pudimos activar tu ubicación. Tus entregas siguen disponibles.")}
+    } catch {native("location-stop");save("off");setError("No pudimos activar tu ubicación. Tus entregas siguen disponibles.")}
     finally {setBusy(false)}
   }
   useEffect(()=>{
@@ -60,7 +60,7 @@ export function TripBanner({days}: {days: CourierDay[]}) {
     prev.current=names
     if (!names && (mode==="on" || mode==="paused")) {
       void stopTrip().catch(()=>undefined);setMode("ask")
-    } else if (names && mode==="on") void start()
+    } else if (names && mode==="on") void start(true)
   },[names,mode])
   if (!window.ReactNativeWebView || !names) return null
   return <section aria-live="polite" className="border-b bg-card px-4 py-2 text-sm">

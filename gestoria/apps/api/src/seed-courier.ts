@@ -520,3 +520,15 @@ export async function seedDemoCourierCash(tx: Db, storeId: string): Promise<void
     note: null,
   })
 }
+
+/** Un punto de demostración para la vista de Despachos, sin credencial de viaje utilizable. */
+export async function seedDemoLocation(tx: Db) {
+  await tx.execute(sql`with trip as (
+    insert into courier_trip(user_id,device_id,token_hash,expires_at)
+    select ${DEMO_KEVIN.userId},gen_random_uuid(),gen_random_uuid()::text,
+      ((now() at time zone time_zone)::date+time '23:00') at time zone time_zone
+    from courier_live_order where user_id=${DEMO_KEVIN.userId} and (now() at time zone time_zone)::time < time '23:00'
+    limit 1 on conflict do nothing returning id,user_id)
+    insert into courier_position(user_id,trip_id,lat,lng,accuracy_m,battery_low,mocked,recorded_at,app_version)
+    select user_id,id,-12.102,-77.018,40,false,true,clock_timestamp(),1 from trip`)
+}

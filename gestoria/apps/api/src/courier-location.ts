@@ -5,7 +5,7 @@ import { z } from "zod"
 import { StoreError } from "./stores.js"
 
 export const tripInput = z.object({
-  device: z.uuid(), action: z.enum(["start","pause","resume","end"]),
+  device: z.uuid(), action: z.enum(["start","refresh","pause","resume","end"]),
   reason: z.enum(["lunch","personal","none"]).default("none"),
   version: z.number().int().positive(),
 })
@@ -20,8 +20,8 @@ const ended = () => new StoreError(403,"TRIP_ENDED","Este celular ya no comparte
 export async function changeTrip(db: Db, user: string, input: z.infer<typeof tripInput>) {
   return db.transaction(async tx => {
     await tx.execute(sql`select user_id from account_copy where user_id=${user} for update`)
-    const [old] = await tx.execute<{id:string; device:string; expired:boolean}>(sql`
-      select id, device_id as device, expires_at<=now() as expired from courier_trip
+    const [old] = await tx.execute<{id:string; device:string; paused:boolean; expired:boolean}>(sql`
+      select id, device_id as device, paused_at is not null as paused, expires_at<=now() as expired from courier_trip
       where user_id=${user} and ended_at is null for update`)
     const stores = await tx.execute<{name:string; cutoff:string}>(sql`select distinct store_name as name,
       ((current_timestamp at time zone time_zone)::date + time '23:00') at time zone time_zone as cutoff
@@ -33,6 +33,7 @@ export async function changeTrip(db: Db, user: string, input: z.infer<typeof tri
       await tx.execute(sql`update courier_trip set ended_at=now(), end_reason=${why} where id=${old.id}`)
     }
     if (!stores.length || input.action === "end") return {active:false as const}
+    if (input.action === "refresh" && (!old || old.paused || old.device !== input.device || old.expired)) throw ended()
     if (input.action === "pause") {
       if (!old || old.device !== input.device || old.expired) throw ended()
       await tx.execute(sql`update courier_trip set paused_at=now(), pause_reason=${input.reason} where id=${old.id}`)

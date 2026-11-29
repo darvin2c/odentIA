@@ -909,6 +909,7 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
         q: "¿Dónde veo qué sale cada día y quién lo lleva?",
         a: [
           "En Despachos: arriba la semana, con cuántas entregas tiene cada día. Desliza de lado, usa las flechas o «Hoy», o toca el día. Cada día va «Por franja», para empacar, o «Por repartidor», para entregar y cerrar; en la computadora también ves «La semana» entera.",
+          "En «En la calle» ves el último punto que el repartidor compartió mientras llevaba pedidos de tu tienda. La lista indica si pausó, perdió señal o no comparte. Puede entregar en cualquiera de esos casos.",
           "Cada entrega dice su etapa, con el mismo nombre que en Pedidos, y aparte su cobro. Hoy trae también lo atrasado y lo que no tiene día; lo que espera su pago sale en su día, para verlo venir.",
         ],
         needs: "deliveries",

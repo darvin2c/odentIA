@@ -336,7 +336,7 @@ function SignOut() {
       onClick={async () => {
         // Este celular deja de recibir los avisos de quien sale.
         await stopTrip().catch(() => undefined)
-          await forgetNativeNotices()
+          await forgetNativeNotices().catch(() => undefined)
           await device.forgetOnSignOut().catch(() => undefined)
         await authClient.signOut().catch(() => undefined)
         forgetToken()

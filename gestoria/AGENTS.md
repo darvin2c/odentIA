@@ -1012,3 +1012,7 @@ La app del Grupo Sallca para quien vende productos con envío por WhatsApp, Inst
   API de las clínicas con `GESTORIA_DOMAIN`. No corren con el `pnpm dev` de la raíz.
 - Pruebas: `pnpm --filter @gestoria/db test` y `pnpm --filter @gestoria/api test` (PostgreSQL con
   testcontainers, imagen `postgres:18.6-bookworm`).
+
+## Ubicación de Reparto
+Android usa las pantallas web dentro de Expo. Entra con correo y contraseña. Solo la app Android ofrece compartir ubicación. La cola de las entregas sigue en la web.
+Cada tienda puede leer únicamente el último punto tomado mientras el repartidor llevaba pedidos suyos. El enlace de la clienta devuelve el primer nombre y la cercanía. El token de viaje autoriza exclusivamente el envío del punto.
