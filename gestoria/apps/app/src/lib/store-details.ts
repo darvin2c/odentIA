@@ -1,6 +1,7 @@
 import {
   type AnyTaxRegime,
   cleanRuc,
+  invoiceProblem,
   isRucRegime,
   ORDER_PREFIX_PATTERN,
   ORDER_PREFIX_PROBLEM,
@@ -103,6 +104,15 @@ export function valuesOf(profile: StoreProfile): DataValues {
 }
 
 /** Los impuestos tal como se guardarían. */
+/**
+ * Por qué no se puede encender «Doy factura» con lo que dice ahora el formulario (sin RUC, en Nuevo
+ * RUS): la misma regla del servidor. Undefined: se puede.
+ */
+export function invoiceBlockOf(values: DataValues): string | undefined {
+  const tax = taxOf(values)
+  return invoiceProblem(tax.taxRegime, tax.taxId)
+}
+
 function taxOf(values: DataValues) {
   const ruc = values.hasRuc === "yes"
   return {
@@ -147,7 +157,9 @@ export function payloadOf(values: DataValues, saved: DataValues) {
     if (tax[key] !== old[key]) payload[key] = tax[key]
   if (payload.taxId)
     Object.assign(payload, { legalName: tax.legalName, fiscalAddress: tax.fiscalAddress })
-  if (values.issuesInvoices !== saved.issuesInvoices) payload.issuesInvoices = values.issuesInvoices
+  // Sin poder dar factura no se manda encendido: el servidor la apaga en el mismo cambio.
+  const issues = values.issuesInvoices && !invoiceBlockOf(values)
+  if (issues !== saved.issuesInvoices) payload.issuesInvoices = issues
   return payload
 }
 

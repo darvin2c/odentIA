@@ -16,7 +16,7 @@ import { useStore } from "@tanstack/react-form"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { Link } from "@tanstack/react-router"
 import { CircleAlert, Info, Lock, Sparkles } from "lucide-react"
-import { type ReactNode, type RefObject, useId, useRef, useState } from "react"
+import { type ReactNode, type RefObject, useEffect, useId, useRef, useState } from "react"
 import {
   cleanRuc,
   IGV_PERCENT,
@@ -37,6 +37,7 @@ import { shortCurrency } from "./lib/settings"
 import { currencySymbol, fractionDigits, money } from "./lib/store"
 import {
   type DataValues,
+  invoiceBlockOf,
   isChanged,
   payloadOf,
   problemsOf,
@@ -222,6 +223,13 @@ function DataForm({
     onChange: () => problemsOf(form.state.values)[name],
   })
   const values = useStore(form.store, (state) => state.values)
+  /** Por qué no se puede dar factura con lo que dice ahora el formulario (no solo lo guardado). */
+  const invoiceBlock = invoiceBlockOf(values)
+  // Sin RUC o en Nuevo RUS se apaga en el formulario, como lo apaga el servidor al guardar.
+  useEffect(() => {
+    if (invoiceBlock && form.getFieldValue("issuesInvoices"))
+      form.setFieldValue("issuesInvoices", false)
+  }, [invoiceBlock, form])
   /** El campo de la moneda ya dice lo que pasa (se salió de él o se quiso guardar). */
   const currencySaid = useStore(form.store, (state) => {
     const meta = state.fieldMeta.currency
@@ -476,14 +484,12 @@ function DataForm({
                 {() => (
                   <ToggleField
                     label="Doy factura"
-                    disabled={profile.tax.invoiceBlock !== null}
+                    disabled={invoiceBlock !== undefined}
                     description={
                       <>
                         Tu clienta verá «¿Necesitas factura?» al pagar. Los pedidos que la pidan
                         salen como «Falta facturar».
-                        {profile.tax.invoiceBlock ? (
-                          <span className="mt-1 block">{profile.tax.invoiceBlock}</span>
-                        ) : null}
+                        {invoiceBlock ? <span className="mt-1 block">{invoiceBlock}</span> : null}
                       </>
                     }
                   />

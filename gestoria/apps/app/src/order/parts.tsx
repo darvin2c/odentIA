@@ -436,7 +436,12 @@ export function refundable(order: OrderDetail, can: (permission: string) => bool
  * devolver o la tienda se quedó con algo por su regla del adelanto.
  */
 export function showBalance(order: OrderDetail): boolean {
-  return order.state !== "cancelled" || order.balance.overCents > 0 || order.keptCents > 0
+  return (
+    order.state !== "cancelled" ||
+    order.balance.overCents > 0 ||
+    order.keptCents > 0 ||
+    order.refunds.length > 0
+  )
 }
 
 /** Lo que se puede deshacer: la confirmación de una captura, mientras no se entrega ni se anula. */

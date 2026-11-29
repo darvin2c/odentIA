@@ -139,8 +139,8 @@ export function InvoiceBlock({
         <>
           <p className="text-sm text-muted-foreground">
             Facturado por {invoice.issuedByName ?? "alguien del equipo"}
-            {invoice.issuedAt ? ` · ${stamp(invoice.issuedAt, store.timeZone)}` : ""}.
-            {invoice.hasPdf ? "" : " Sin PDF."}
+            {invoice.issuedAt ? ` · ${stamp(invoice.issuedAt, store.timeZone)}` : ""}
+            {invoice.hasPdf ? "" : " · sin PDF"}
           </p>
           {invoice.hasPdf ? <PdfButton order={order} /> : null}
         </>
@@ -192,6 +192,7 @@ function PdfFileField({
           {...control.props}
           variant="outline"
           type="button"
+          className="min-h-11 sm:min-h-9"
           onClick={() => input.current?.click()}
         >
           {value ? "Elegir otro" : "Elegir el PDF"}

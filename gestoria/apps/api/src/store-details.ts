@@ -23,6 +23,7 @@ import { can } from "./permissions.js"
 import { hoursWords } from "./sofi/options.js"
 import {
   cleanRuc,
+  invoiceProblem,
   isRucRegime,
   ORDER_PREFIX_PATTERN,
   ORDER_PREFIX_PROBLEM,
@@ -154,19 +155,6 @@ const DATA_COLUMNS = {
 }
 
 const TAX_KEYS = ["taxRegime", "taxId", "legalName", "fiscalAddress"] as const
-
-/** Los regímenes que dan factura: en Nuevo RUS solo boleta, y sin RUC, nada (decisión 41). */
-export const INVOICE_REGIMES = ["rer", "rmt", "general"] as const
-
-/** Por qué no se puede encender «Doy factura» con estos impuestos; undefined si se puede. */
-export function invoiceProblem(regime: string | null, taxId: string | null): string | undefined {
-  if (!taxId || !regime || regime === "no_ruc") return "Para dar factura necesitas RUC."
-  if (regime === "rus")
-    return "En Nuevo RUS no se emiten facturas; puedes dar boleta. Si cambiaste de régimen, márcalo arriba."
-  if (!(INVOICE_REGIMES as readonly string[]).includes(regime))
-    return "Elige tu régimen para dar factura."
-  return undefined
-}
 
 function invalid(field: string, message: string): StoreError {
   return new StoreError(400, "VALIDATION_ERROR", message, { [field]: message })

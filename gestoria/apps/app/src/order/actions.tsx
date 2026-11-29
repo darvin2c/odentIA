@@ -379,7 +379,11 @@ function Cancel({ order }: { order: OrderDetail }) {
               ) : null}
               {plan.refundCents > 0 ? (
                 <div className="flex justify-between gap-4 px-3 py-2">
-                  <dt className="text-muted-foreground">Falta devolver</dt>
+                  <dt className="text-muted-foreground">
+                    {values.how === "done" && plan.refundingCents === 0
+                      ? "Le devolviste"
+                      : "Falta devolver"}
+                  </dt>
                   <dd className="font-semibold tabular-nums text-warning">{m(plan.refundCents)}</dd>
                 </div>
               ) : null}
