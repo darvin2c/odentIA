@@ -49,7 +49,7 @@ export async function tripChargeOf(
     .select({ failedTrip: store.failedTrip })
     .from(store)
     .where(eq(store.id, order.storeId))
-  const rule = shop?.failedTrip ?? "primera_tienda"
+  const rule = shop?.failedTrip ?? "first_store"
   if (rule === "store") return 0
   if (rule === "first_store") {
     // La primera vez que este pedido no se entrega, el viaje lo asume la tienda. El mismo viaje
@@ -61,7 +61,7 @@ export async function tripChargeOf(
         and(
           eq(orderEvent.orderId, order.id),
           eq(orderEvent.action, "not_delivered"),
-          sql`not (${orderEvent.detail} ? 'repite')`,
+          sql`not (${orderEvent.detail} ? 'repeated')`,
         ),
       )
     if (Number(before?.n ?? 0) === 0) return 0
@@ -86,7 +86,7 @@ export async function tripNoteIn(tx: Db, order: { id: string; storeId: string })
       and(
         eq(orderEvent.orderId, order.id),
         eq(orderEvent.action, "not_delivered"),
-        sql`not (${orderEvent.detail} ? 'repite')`,
+        sql`not (${orderEvent.detail} ? 'repeated')`,
       ),
     )
   const n = Number(before?.n ?? 0)
@@ -94,7 +94,7 @@ export async function tripNoteIn(tx: Db, order: { id: string; storeId: string })
     n === 0
       ? "Es la primera vez que este pedido no se entrega."
       : `Este pedido ya no se entregó ${n === 1 ? "1 vez" : `${n} veces`}.`
-  return `${times} ${FAILED_TRIP_NOTE[shop?.failedTrip ?? "primera_tienda"]}`
+  return `${times} ${FAILED_TRIP_NOTE[shop?.failedTrip ?? "first_store"]}`
 }
 
 /** La regla de la tienda si la clienta no está, dicha a quien anota «No se entregó». */

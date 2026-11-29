@@ -905,7 +905,7 @@ function Refund({
   const act = useCaseAction(kase.id)
   const m = (cents: number) => money(cents, store.currency)
   const n = firstName(kase.customer.name)
-  const via = toDo.viaPasarela ? "gateway" : "method"
+  const via = toDo.viaPasarela ? "gateway" : "original_method"
   const refund = kase.refund
   const attempt = refund?.attempt ?? null
   const cents = refund?.cents ?? kase.check?.moneyCents ?? order.balance.overCents
@@ -922,7 +922,7 @@ function Refund({
         path: "refund",
         body: {
           via,
-          methodId: via === "method" ? value.methodId || proposed?.id || null : null,
+          methodId: via === "original_method" ? value.methodId || proposed?.id || null : null,
           ...(confirmed ? { confirmed: true } : {}),
           notify: value.notify,
         },
@@ -942,12 +942,12 @@ function Refund({
   const chosen = methods.find((x) => x.id === methodId) ?? proposed
   const preview = useNoticePreview(
     { caseId: kase.id },
-    via === "method"
+    via === "original_method"
       ? { action: "refund", via, methodId: chosen?.id ?? null }
       : { action: "refund", via },
   )
   const say =
-    via === "method"
+    via === "original_method"
       ? `Devuélvele ${m(cents)} a ${n} por ${chosen?.name ?? kase.paymentName} desde tu app y toca «Ya lo devolví».`
       : refund
         ? refundText(refund, m)
@@ -959,7 +959,7 @@ function Refund({
       description={`Lo que volvió ya se revisó. Son ${m(cents)}.`}
       submitLabel={attempt === "in_doubt" ? "Ya salió" : toDo.label}
       submitDisabled={attempt === "sending"}
-      isLoading={via === "method" && isPending}
+      isLoading={via === "original_method" && isPending}
       secondaryAction={
         attempt === "in_doubt"
           ? {
@@ -985,7 +985,7 @@ function Refund({
         ) : null}
       </p>
       <FieldGroup>
-        {via === "method" && methods.length > 1 ? (
+        {via === "original_method" && methods.length > 1 ? (
           <form.AppField name="methodId">
             {(field) => (
               <field.SelectField

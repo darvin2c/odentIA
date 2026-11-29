@@ -43,7 +43,7 @@ export interface CaseNoticeAsk {
   pickupOn?: string | null
   decision?: "yes" | "no"
   note?: string
-  via?: "method" | "gateway"
+  via?: "original_method" | "gateway"
   /** «Ya lo devolví»: el medio con que se devolvió, para decirlo en el aviso. */
   methodId?: string | null
 }

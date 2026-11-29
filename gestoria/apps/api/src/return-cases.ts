@@ -2365,7 +2365,7 @@ export const caseNoticeInput = z.object({
   pickupOn: caseApproveInput.shape.pickupOn,
   decision: z.enum(["yes", "no"]).nullish(),
   note: z.string().trim().max(300).nullish(),
-  via: z.enum(["method", "gateway"]).nullish(),
+  via: z.enum(["original_method", "gateway"]).nullish(),
   methodId: z
     .union([z.uuid(), z.literal("")])
     .nullish()
@@ -2584,7 +2584,7 @@ export async function casePhoto(
 
 export const caseRefundInput = z.object({
   /** «Ya lo devolví» (la persona lo devolvió desde su app) o «Aprobar la devolución» (la pasarela). */
-  via: z.enum(["method", "gateway"]),
+  via: z.enum(["original_method", "gateway"]),
   /** «Ya lo devolví»: con qué medio de la tienda; vacío, el del pedido. */
   methodId: z
     .union([z.uuid("Elige con qué lo devolviste"), z.literal("")])
@@ -2714,7 +2714,7 @@ export async function refundCase(
   link: LinkDeps,
   now = new Date(),
 ) {
-  if (input.via === "method" || input.confirmed)
+  if (input.via === "original_method" || input.confirmed)
     return inStore(appDb, person, storeId, "payments.confirm", async (tx, seat) => {
       const kase = await caseIn(tx, storeId, caseId, true)
       const { exchange, overCents, pending } = await refundableIn(tx, storeId, kase)
