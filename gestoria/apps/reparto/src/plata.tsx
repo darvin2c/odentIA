@@ -20,6 +20,9 @@ export function PlataScreen({
   loading: boolean
   onBack: () => void
 }) {
+  // Con varias tiendas, la que hoy no tiene nada (ni cobrado ni por entregar) no ocupa lugar.
+  const busy = plata.filter((one) => one.collected.length > 0 || one.toHandOverCents > 0 || one.handovers.length > 0)
+  const shown = busy.length > 0 ? busy : plata.slice(0, 1)
   return (
     <Screen
       title="Mi plata hoy"
@@ -36,7 +39,7 @@ export function PlataScreen({
           Todavía no repartes para ninguna tienda.
         </p>
       ) : null}
-      {plata.map((one) => (
+      {shown.map((one) => (
         <StorePlata key={one.store.storeId} plata={one} named={plata.length > 1} />
       ))}
     </Screen>
@@ -101,7 +104,7 @@ function StorePlata({ plata, named }: { plata: CourierPlata; named: boolean }) {
                   </b>
                   <span className="text-sm text-muted-foreground">
                     {clockText(one.at)} ·{" "}
-                    {one.received ? "Ya lo recibió la tienda" : "Por entregar"}
+                    {one.received ? "Ya lo recibió la tienda" : "Falta entregar a la tienda"}
                   </span>
                 </span>
                 <b className="tabular-nums">{money(one.cents, currency)}</b>

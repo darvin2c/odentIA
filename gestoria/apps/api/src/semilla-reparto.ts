@@ -6,6 +6,7 @@ import {
   orderPayment,
   product,
   productVariant,
+  returnCase,
   saleOrder,
   saleOrderLine,
   stockMovement,
@@ -14,7 +15,7 @@ import {
   storeMember,
   storePaymentMethod,
 } from "@gestoria/db"
-import { and, eq, inArray, isNull, sql } from "drizzle-orm"
+import { and, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm"
 import { receiveCash } from "./caja.js"
 import type { Person } from "./cuenta.js"
 import { storeClockIn } from "./hora.js"
@@ -347,6 +348,24 @@ export async function seedDemoRepartoCalle(tx: Db, storeId: string): Promise<voi
     floorUnitCents: 12900,
     unitCents: 12900,
   })
+  // Kiara Soto (`semilla-vueltas.ts`): su recojo de hoy a la tarde lo hace Kevin, el de su app (la
+  // semilla de las vueltas busca otro «Kevin» y lo deja sin repartidor).
+  const trips = await tx
+    .update(saleOrder)
+    .set({ courierId: kevin.id, slotStart: 14 * 60, slotEnd: 18 * 60 })
+    .where(
+      and(
+        eq(saleOrder.storeId, storeId),
+        eq(saleOrder.customerName, "Kiara Soto"),
+        isNotNull(saleOrder.exchangeOfId),
+      ),
+    )
+    .returning({ id: saleOrder.id })
+  for (const trip of trips)
+    await tx
+      .update(returnCase)
+      .set({ courierId: kevin.id, slotStart: 14 * 60, slotEnd: 18 * 60 })
+      .where(eq(returnCase.exchangeOrderId, trip.id))
   await markMissed(
     tx,
     DEMO_KEVIN,

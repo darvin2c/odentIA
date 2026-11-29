@@ -127,7 +127,7 @@ export function AvisosCard() {
             onCheckedChange={(on) => void turn(on)}
           />
           <FieldContent>
-            <FieldLabel htmlFor="avisos-reparto">
+            <FieldLabel htmlFor="avisos-reparto" className="min-h-11 items-center">
               {state === "activado" ? "Avisos activados" : "Avisarme de mis entregas"}
             </FieldLabel>
             <FieldDescription>

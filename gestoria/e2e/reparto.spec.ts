@@ -80,7 +80,16 @@ async function phone(browser: Browser) {
 
 test.describe.configure({ mode: "serial" })
 
-const setup = { link: "", courier: "", order: "", number: "", pos: "" }
+const setup = {
+  link: "",
+  courier: "",
+  order: "",
+  number: "",
+  pos: "",
+  variant: "",
+  efectivo: "",
+  reparto: "",
+}
 
 test.beforeAll(async () => {
   await as("rosa")
@@ -121,6 +130,7 @@ test.beforeAll(async () => {
   ).order as Json
   setup.order = order.id
   setup.number = order.number
+  Object.assign(setup, { variant, efectivo, reparto })
 })
 
 test("Rosa suma a Kevin y el cajón le arma el link de gestorIA Reparto", async ({ page }) => {
@@ -237,5 +247,158 @@ test("Kevin entra por la invitación, sale, y cobra con el POS: «Entregado» se
     status: "confirmado",
     hasPhoto: true,
   })
+  await page.context().close()
+})
+
+test("Kevin cobra en efectivo con vuelto, anota «No se entregó» y recoge una devolución", async ({
+  browser,
+}) => {
+  await as("rosa")
+  const rosa = await tokenNow()
+  const today = (await send("GET", "/dispatch", undefined, rosa)).today
+  const make = async (customerName: string) => {
+    const order = (
+      await send(
+        "POST",
+        "/orders",
+        {
+          customerName,
+          customerPhone: "+51 987 111 222",
+          channel: "whatsapp",
+          address: "Jr. Los Cedros 120, Surco",
+          lines: [{ variantId: setup.variant, quantity: 1 }],
+          deliveryMethodId: setup.reparto,
+          paymentMethodId: setup.efectivo,
+          deliverOn: today,
+        },
+        rosa,
+      )
+    ).order as Json
+    await send(
+      "POST",
+      `/orders/${order.id}/courier`,
+      { courier: { courierId: setup.courier } },
+      rosa,
+    )
+    await send("POST", `/orders/${order.id}/packed`, undefined, rosa)
+    return order
+  }
+  const ana = await make("Ana Torres")
+  const beto = await make("Beto Ramos")
+  // Una devolución que Kevin recoge hoy: entregada, pedida y aprobada con su recojo.
+  const kiara = (
+    await send(
+      "POST",
+      "/orders",
+      {
+        customerName: "Kiara Soto",
+        customerPhone: "+51 987 333 444",
+        channel: "whatsapp",
+        address: "Av. La Marina 2200, San Miguel",
+        lines: [{ variantId: setup.variant, quantity: 1 }],
+        deliveryMethodId: setup.reparto,
+        paymentMethodId: setup.efectivo,
+      },
+      rosa,
+    )
+  ).order as Json
+  await send(
+    "POST",
+    `/orders/${kiara.id}/delivered`,
+    { collectedCents: kiara.totalCents, methodId: setup.efectivo },
+    rosa,
+  )
+  const asked = await send(
+    "POST",
+    `/orders/${kiara.id}/returns`,
+    {
+      kind: "devolucion",
+      motive: "chica",
+      way: "recojo",
+      wants: "saldo",
+      takes: [],
+      said: "Me quedó chica",
+      returns: [{ variantId: setup.variant, quantity: 1 }],
+    },
+    rosa,
+  )
+  const approved = await send(
+    "POST",
+    `/returns/${asked.case.id}/approve`,
+    { pickupOn: today },
+    rosa,
+  )
+  await send(
+    "POST",
+    `/orders/${approved.case.exchange.id}/courier`,
+    { courier: { courierId: setup.courier } },
+    rosa,
+  )
+  const stateOf = async (id: string) => (await send("GET", `/orders/${id}`, undefined, rosa)).order
+
+  await as("kevin")
+  const page = await phone(browser)
+  await page.goto(`${REPARTO}/`)
+  const store = page.getByRole("region", { name: "Calzados Rosa" })
+  await expect(store.getByText("Por salir: 2")).toBeVisible()
+  await store.getByRole("button", { name: "Salí con los 2" }).tap()
+  const leave = page.getByRole("dialog", { name: "Salir · Calzados Rosa" })
+  await leave.getByRole("button", { name: "Salí con los 2" }).tap()
+  await expect
+    .poll(async () => (await stateOf(ana.id)).state, { timeout: 20_000 })
+    .toBe("en_camino")
+
+  // Cobrar con vuelto: S/ 139 con un billete de S/ 200.
+  const card = (name: string) => page.getByRole("listitem").filter({ hasText: name })
+  await card("Ana T.").getByRole("button", { name: "Cobrar y entregar" }).tap()
+  const pay = page.getByRole("dialog", { name: /Cobrar y entregar/ })
+  await pay.getByText("Efectivo", { exact: true }).tap()
+  await pay.getByLabel("¿Cuánto te dio?").fill("200")
+  await expect(pay.getByText("Dale de vuelto S/ 61")).toBeVisible()
+  await noSideScroll(page)
+  await shot(page, "reparto-cobrar-vuelto-390")
+  await pay.getByRole("button", { name: "Recibí S/ 139 · Entregado" }).tap()
+  await expect(
+    page.getByRole("status").filter({ hasText: /Listo: entregaste el pedido de Ana/ }),
+  ).toBeVisible()
+  await expect
+    .poll(async () => (await stateOf(ana.id)).state, { timeout: 20_000 })
+    .toBe("entregado")
+
+  // No se entregó: elige qué pasó y vuelve a la tienda.
+  await card("Beto R.").getByRole("button", { name: "Cobrar y entregar" }).tap()
+  const missed = page.getByRole("dialog", { name: /Cobrar y entregar/ })
+  await missed.getByRole("button", { name: "No se entregó", exact: true }).tap()
+  const why = page.getByRole("dialog", { name: "No se entregó" })
+  const send_ = why.getByRole("button", { name: "No se entregó", exact: true })
+  await expect(send_).toBeDisabled()
+  await why.getByText("No estaba: nadie abrió").tap()
+  await shot(page, "reparto-no-se-entrego-390")
+  await send_.tap()
+  await expect(card("Beto R.").getByText("Vuelve a la tienda")).toBeVisible()
+
+  // Recoger: la foto y cómo está, y «Recogí».
+  await card("Kiara S.").getByRole("button", { name: "Recoger" }).tap()
+  const pick = page.getByRole("dialog", { name: "Recoger" })
+  await expect(pick.getByText("No cobras nada")).toBeVisible()
+  const done = pick.getByRole("button", { name: "Recogí", exact: true })
+  await expect(done).toBeDisabled()
+  await pick.locator('input[type="file"]').setInputFiles({
+    name: "estado.png",
+    mimeType: "image/png",
+    buffer: PNG,
+  })
+  await pick.getByText("Sin uso, con su caja").tap()
+  await noSideScroll(page)
+  await shot(page, "reparto-recoger-390")
+  await expect(done).toBeEnabled()
+  await done.tap()
+  await expect(card("Kiara S.").getByText("Recogido", { exact: true })).toBeVisible()
+
+  // «Mi plata hoy»: lo cobrado en efectivo, por entregar a la tienda.
+  await page.getByRole("button", { name: /Mi plata hoy/ }).tap()
+  await expect(
+    page.getByRole("dialog", { name: "Mi plata hoy" }).getByText("S/ 139").first(),
+  ).toBeVisible()
   await page.context().close()
 })
