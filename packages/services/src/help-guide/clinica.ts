@@ -15,7 +15,7 @@ export const CLINICA: readonly HelpMore[] = [
       {
         id: "pacientes-periodontograma-hacer",
         q: "¿Dónde hago el periodontograma?",
-        a: "Dentro de la atención, abajo, en «También», toca «Periodontograma» y después «Empezar»: se abre a pantalla completa y vas pieza por pieza escribiendo las profundidades y las recesiones, con «Sangra (S)», «Supura (P)» y «Saltar pieza», y la movilidad y la furca de cada una. La pestaña «Placa» marca las caras con placa. Las piezas ausentes y los implantes vienen del odontograma, y queda fijo al firmar la atención. Lo hace quien escribe en la historia clínica.",
+        a: "Dentro de la atención, abajo, en «También», toca «Periodontograma» y después «Empezar»: se abre a pantalla completa y vas pieza por pieza escribiendo las profundidades y las recesiones, con «Sangra (S)», «Supura (P)» y «Saltar pieza», y la movilidad y la furca de cada una. La pestaña «Placa» marca las caras con placa. Las piezas ausentes y los implantes vienen del odontograma, y queda fijo al firmar la atención. ⌫ borra lo que acabas de escribir. Cada cambio se guarda solo; sin conexión queda en la pantalla y se reintenta solo, y si cierras o recargas antes de que se guarde, te avisa (no se guarda en el equipo). Lo hace quien escribe en la historia clínica.",
         forms: ["como registro el sondaje periodontal", "donde lleno el periodontograma", "hay periodontograma"],
         area: "clinica",
         needs: "clinical.write",
