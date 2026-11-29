@@ -17,7 +17,7 @@ export interface Overview {
   clinics: ClinicCostMargin[]
   /** La Ayuda de cada app: su costo ya está en `costMicros` y `aiMicros`. */
   apps: AppHelpCost[]
-  founders: number
+  guaranteedCount: number
   chargedCents: number
   costMicros: number
   aiMicros: number
@@ -39,7 +39,7 @@ export function summaryOf(clinics: ClinicCostMargin[]): Overview {
   return {
     clinics,
     apps: [],
-    founders: clinics.filter((item) => item.founder).length,
+    guaranteedCount: clinics.filter((item) => item.guaranteed).length,
     chargedCents: charged,
     costMicros: costTotal,
     aiMicros: clinics.reduce((sum, item) => sum + item.aiMicros, 0),

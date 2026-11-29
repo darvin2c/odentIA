@@ -122,7 +122,7 @@ import { type DocumentClinic, DocumentKit, dayWords, SIZE, sheetFormat } from ".
 import { invalidField, notFound, ServiceError, validation } from "./errors.js"
 import { limaDate } from "./peru-business-days.js"
 import { moneyText } from "./saas-emails.js"
-import { discardWaitlistRequest, inviteFromWaitlist } from "./saas-founders.js"
+import { discardWaitlistRequest, inviteFromWaitlist } from "./saas-invitations.js"
 import {
   type NegotiationOutcome,
   setSaasBillingCycle,
@@ -1511,7 +1511,7 @@ export async function applyProposalTerms(
 /**
  * Al entrar por invitación: si la invitación de esa solicitud se hizo con una
  * propuesta aceptada (`inviteClient`), aplica sus condiciones. La llama
- * `completeFounderInvitation`, después de dejar la suscripción en el plan de
+ * `completeSalesInvitation`, después de dejar la suscripción en el plan de
  * la invitación y en su misma transacción. Sin propuesta, no hace nada.
  */
 export async function applyInvitedProposal(
@@ -1520,6 +1520,13 @@ export async function applyInvitedProposal(
   orgId: string,
   now = new Date(),
 ): Promise<ProposalTermsOutcome | null> {
+  const proposalId = await invitedProposalOf(tx, requestId)
+  if (!proposalId) return null
+  return applyProposalTerms(tx, null, proposalId, orgId, now)
+}
+
+/** La propuesta aceptada con que se invitó (`inviteClient`), o null si se invitó sin ella. */
+export async function invitedProposalOf(tx: Db, requestId: string): Promise<string | null> {
   const [invited] = await tx
     .select({ metadata: adminAudit.metadata })
     .from(adminAudit)
@@ -1527,8 +1534,7 @@ export async function applyInvitedProposal(
     .orderBy(desc(adminAudit.createdAt))
     .limit(1)
   const proposalId = invited?.metadata?.proposalId
-  if (typeof proposalId !== "string") return null
-  return applyProposalTerms(tx, null, proposalId, orgId, now)
+  return typeof proposalId === "string" ? proposalId : null
 }
 
 /* ---------- Presentaciones ---------- */

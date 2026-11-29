@@ -51,7 +51,7 @@ test("condiciones comerciales: se leen en frases, se cambian por grupo y quedan 
     await page.getByRole("button", { name: "Cancelar" }).click()
 
     // Cambiar un grupo: la cifra de antes y desde cuándo rige, antes de guardar.
-    await section.getByRole("button", { name: "Cambiar: Invitaciones y vendedores" }).click()
+    await section.getByRole("button", { name: "Cambiar: Vendedores" }).click()
     const months = page.getByRole("textbox", { name: "El vendedor cobra comisión durante los primeros" })
     await months.fill("18")
     await expect(page.getByText(`antes ${before!.commissionMonths}`)).toBeVisible()

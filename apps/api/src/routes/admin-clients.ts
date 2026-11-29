@@ -62,8 +62,8 @@ import {
   decideSaasProposal,
   deleteClientFile,
   filenameForType,
-  founderInvitationEmail,
-  founderOffer,
+  salesInvitationEmail,
+  salesInvitationOffer,
   getClient,
   getInboundEmail,
   getSaasProposal,
@@ -1171,7 +1171,7 @@ export function createAdminClientsRoute(deps: AdminClientsDeps) {
           .limit(1)
         if (!request || !plan)
           throw new ServiceError("NOT_FOUND", 404, "La invitación no quedó completa")
-        return { ...result, request, offer: await founderOffer(tx, plan) }
+        return { ...result, request, offer: await salesInvitationOffer(tx, plan) }
       })
       const product: ClinicalProduct = isClinicalProduct(issued.request.product)
         ? issued.request.product
@@ -1182,7 +1182,7 @@ export function createAdminClientsRoute(deps: AdminClientsDeps) {
         try {
           await deps.mailer.send({
             to: issued.email,
-            ...founderInvitationEmail({
+            ...salesInvitationEmail({
               firstName: issued.request.firstName,
               clinicName: issued.request.clinicName,
               email: issued.email,
