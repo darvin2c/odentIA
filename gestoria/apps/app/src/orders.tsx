@@ -1079,11 +1079,11 @@ function CollectActions({ order }: { order: OrderDetail }) {
       {!order.linkConnected ? (
         <p className="text-xs text-muted-foreground">
           {order.linkBroken
-            ? "Mercado Pago ya no deja cobrar con la cuenta de la tienda: hay que volver a conectarla en Configuración › Cobros."
+            ? "Mercado Pago ya no deja cobrar con la cuenta de la tienda: hay que volver a conectarla en Configuración › Integraciones › Mercado Pago."
             : order.linkTestMode
-              ? "Mercado Pago está en modo prueba: con dinero de prueba no se cobra un pedido. Se pasa a «Cobrar de verdad» en Configuración › Cobros."
+              ? "Mercado Pago está en modo prueba: con dinero de prueba no se cobra un pedido. Se pasa a «Cobrar de verdad» en Configuración › Integraciones › Mercado Pago."
               : store.permissions.includes("configuracion")
-                ? "Para cobrar con link de pago, conecta Mercado Pago en Configuración › Cobros."
+                ? "Para cobrar con link de pago, conecta Mercado Pago en Configuración › Integraciones › Mercado Pago."
                 : "El link de pago se usa cuando el Dueño lo conecte."}
         </p>
       ) : null}

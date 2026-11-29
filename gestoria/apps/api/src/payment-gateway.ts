@@ -124,7 +124,7 @@ function accountDoorClosed(): StoreError {
   return new StoreError(
     409,
     "LINK_ACCOUNT_UNAVAILABLE",
-    "Conecta Mercado Pago con tus claves: toca «Conectar con mis claves» en Cobros.",
+    "Conecta Mercado Pago con tus claves: toca «Conectar con mis claves» en Integraciones › Mercado Pago.",
   )
 }
 
