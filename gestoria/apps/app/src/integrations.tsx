@@ -30,7 +30,11 @@ export function IntegrationsPage() {
           {whatsapp.isPending ? (
             <LoadingState message="Consultando WhatsApp…" />
           ) : whatsapp.isError ? (
-            <ErrorState error={whatsapp.error} onRetry={() => void whatsapp.refetch()} />
+            <ErrorState
+              className="[&_button]:min-h-11"
+              error={whatsapp.error}
+              onRetry={() => void whatsapp.refetch()}
+            />
           ) : (
             <IntegrationRow
               name="WhatsApp"
@@ -58,7 +62,11 @@ export function IntegrationsPage() {
           {payment.isPending ? (
             <LoadingState message="Consultando Mercado Pago…" />
           ) : payment.isError ? (
-            <ErrorState error={payment.error} onRetry={() => void payment.refetch()} />
+            <ErrorState
+              className="[&_button]:min-h-11"
+              error={payment.error}
+              onRetry={() => void payment.refetch()}
+            />
           ) : (
             <IntegrationRow
               name="Mercado Pago"

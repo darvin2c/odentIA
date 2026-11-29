@@ -108,7 +108,13 @@ function LinkCard({
   let body: ReactNode
   if (status.isPending) body = <LoadingState message="Mirando cómo está tu Mercado Pago…" />
   else if (status.isError)
-    body = <ErrorState error={status.error} onRetry={() => void status.refetch()} />
+    body = (
+      <ErrorState
+        className="[&_button]:min-h-11"
+        error={status.error}
+        onRetry={() => void status.refetch()}
+      />
+    )
   else if (!data?.available && !connection)
     body = (
       <p className="text-sm text-muted-foreground">
@@ -367,6 +373,7 @@ function KeysDrawer({
 
   return (
     <FormDrawer
+      className="[&_input]:min-h-11"
       {...surface}
       open
       title={real ? "Cobrar de verdad con tus claves" : "Conectar con tus claves"}
@@ -538,6 +545,7 @@ function DisconnectDrawer({
   })
   return (
     <FormDrawer
+      className="[&_input]:min-h-11"
       open
       dock={false}
       title="Desconectar Mercado Pago"

@@ -291,6 +291,7 @@ function ActiveSwitch({
   if (!canEdit) return <Badge variant="outline">{method.isActive ? "Encendido" : "Apagado"}</Badge>
   return (
     <Switch
+      className="after:-inset-y-3.5"
       checked={shown}
       disabled={toggle.isPending}
       onCheckedChange={(next) => toggle.mutate(next)}

@@ -92,7 +92,11 @@ export function WhatsAppPage() {
               <div className="h-16 animate-pulse rounded-lg bg-muted" />
             </SkeletonRegion>
           ) : status.isError ? (
-            <ErrorState error={status.error} onRetry={() => void status.refetch()} />
+            <ErrorState
+              className="[&_button]:min-h-11"
+              error={status.error}
+              onRetry={() => void status.refetch()}
+            />
           ) : !data?.available ? (
             <p className="text-sm text-muted-foreground">
               La conexión con WhatsApp todavía no está disponible. Mientras tanto, vende con tu
@@ -234,6 +238,7 @@ function ConnectDrawer({ storeId, onClose }: { storeId: string; onClose: () => v
   const surface = useFormSurface(form)
   return (
     <FormDrawer
+      className="[&_input]:min-h-11"
       {...surface}
       open
       title="Conectar tu WhatsApp"
@@ -293,6 +298,7 @@ function DisconnectDrawer({
   })
   return (
     <FormDrawer
+      className="[&_input]:min-h-11"
       open
       dock={false}
       title={`Desconectar ${number}`}
