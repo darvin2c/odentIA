@@ -105,6 +105,8 @@ export function SofiPanel({ store }: { store: Showcase["store"] }) {
   const list = useRef<HTMLOListElement>(null)
   const input = useRef<HTMLTextAreaElement>(null)
   const opener = useRef<HTMLElement | null>(null)
+  /** Si estaba abierta: la tienda cambia de desplazamiento solo al abrir o cerrar. */
+  const shown = useRef(false)
   const when = new Intl.DateTimeFormat("es-PE", {
     day: "numeric",
     month: "short",
@@ -128,7 +130,18 @@ export function SofiPanel({ store }: { store: Showcase["store"] }) {
 
   // La tienda se corre (computadora) o queda detrás (celular) mientras Sofi está abierta.
   useEffect(() => {
+    // En la computadora la tienda se desplaza en su propio espacio, a la izquierda del panel: así
+    // no quedan dos barras de desplazamiento juntas. Se conserva dónde estaba mirando.
+    const body = document.body
+    const changed = shown.current !== open
+    shown.current = open
+    const wide = changed && window.matchMedia("(min-width: 1024px)").matches
+    const at = wide ? (open ? window.scrollY : body.scrollTop) : 0
     document.documentElement.classList.toggle("sofi-open", open)
+    if (wide) {
+      if (open) body.scrollTop = at
+      else window.scrollTo(0, at)
+    }
     if (!open) return
     setText((now) => now || stored()?.text || "")
     requestAnimationFrame(() => input.current?.focus())

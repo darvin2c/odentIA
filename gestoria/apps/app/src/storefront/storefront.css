@@ -494,6 +494,23 @@
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
+/* «Cómo es»: un valor largo baja de línea en vez de ensanchar la página. */
+.vv .row.fact {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+}
+.vv .row.fact span {
+  flex: 1 1 45%;
+  min-width: 0;
+}
+.vv .row.fact b {
+  flex: 0 1 auto;
+  min-width: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-align: right;
+}
 .vv .pay {
   display: flex;
   flex-wrap: wrap;
