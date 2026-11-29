@@ -6,6 +6,7 @@ import * as Notifications from "expo-notifications"
 import * as SecureStore from "expo-secure-store"
 import * as TaskManager from "expo-task-manager"
 import { Alert, AppState, Linking } from "react-native"
+import { HttpError, request } from "./client"
 import { API } from "./update"
 
 const TASK = "courier-location"
@@ -16,7 +17,11 @@ interface Trip {
   stores: string[]
 }
 
+/** Cambia al activar o apagar: una renovación que venía en camino ya no guarda ni apaga nada. */
+let turn = 0
+
 export async function stopLocation() {
+  turn++
   await SecureStore.deleteItemAsync(KEY)
   if (await Location.hasStartedLocationUpdatesAsync(TASK))
     await Location.stopLocationUpdatesAsync(TASK)
@@ -34,9 +39,40 @@ async function options(low: boolean, stores: string[]) {
     },
   })
 }
+/**
+ * El token del viaje solo manda puntos y vence pronto: otro se pide con la sesión de la cuenta.
+ * Sin señal o con el servidor caído se sigue y se vuelve a intentar con el próximo punto.
+ */
+async function renew(trip: Trip, owner: number): Promise<string | undefined> {
+  // El identificador de este celular lo guarda `device.tsx`.
+  const device = await SecureStore.getItemAsync("reparto.device")
+  try {
+    const next = await request<{ active: boolean; token?: string; stores?: string[] }>(
+      "/api/courier/trip",
+      {
+        method: "POST",
+        body: JSON.stringify({ action: "refresh", device, version: Number(nativeBuildVersion) }),
+      },
+    )
+    if (owner !== turn) return
+    if (!next.active || !next.token) {
+      await stopLocation()
+      return
+    }
+    // `expires` no cambia: el cierre del viaje nunca se alarga.
+    const renewed = { ...trip, token: next.token, stores: next.stores ?? trip.stores }
+    await SecureStore.setItemAsync(KEY, JSON.stringify(renewed))
+    return next.token
+  } catch (error) {
+    if (owner !== turn) return
+    if (error instanceof HttpError && [401, 403, 409].includes(error.status)) await stopLocation()
+  }
+}
+
 let lastSent = 0
 let lowMode = false
 TaskManager.defineTask<{ locations: Location.LocationObject[] }>(TASK, async ({ data }) => {
+  const owner = turn
   const raw = await SecureStore.getItemAsync(KEY)
   const trip: Trip | null = raw ? JSON.parse(raw) : null
   if (!trip || Date.parse(trip.expires) <= Date.now()) return stopLocation()
@@ -50,21 +86,30 @@ TaskManager.defineTask<{ locations: Location.LocationObject[] }>(TASK, async ({ 
   }
   if (point.timestamp - lastSent < (low ? 120000 : 30000)) return
   lastSent = point.timestamp
-  const response = await fetch(API + "/api/courier/location", {
-    method: "POST",
-    headers: { Authorization: "Bearer " + trip.token, "Content-Type": "application/json" },
-    body: JSON.stringify({
-      lat: point.coords.latitude,
-      lng: point.coords.longitude,
-      accuracy: point.coords.accuracy,
-      batteryLow: low,
-      mocked: point.mocked ?? false,
-      recordedAt: new Date(point.timestamp).toISOString(),
-      version: Number(nativeBuildVersion),
-    }),
-  }).catch(() => null)
-  if (response?.status === 403 && raw === (await SecureStore.getItemAsync(KEY)))
-    await stopLocation()
+  const body = JSON.stringify({
+    lat: point.coords.latitude,
+    lng: point.coords.longitude,
+    accuracy: point.coords.accuracy,
+    batteryLow: low,
+    mocked: point.mocked ?? false,
+    recordedAt: new Date(point.timestamp).toISOString(),
+    version: Number(nativeBuildVersion),
+  })
+  const send = (token: string) =>
+    fetch(API + "/api/courier/location", {
+      method: "POST",
+      headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" },
+      body,
+    }).catch(() => null)
+  const response = await send(trip.token)
+  if (response?.status !== 403) return
+  const refused = await response.json().catch(() => null)
+  if (owner !== turn) return
+  if (refused?.error?.code === "UPDATE_REQUIRED" || refused?.code === "UPDATE_REQUIRED")
+    return stopLocation()
+  const token = await renew(trip, owner)
+  // Una sola vez: si el token nuevo tampoco sirve, el próximo punto vuelve a preguntar.
+  if (token && owner === turn) await send(token)
 })
 
 export async function locationPermission() {
@@ -125,6 +170,7 @@ export async function startLocation(trip: Trip) {
     !(Date.parse(trip.expires) > Date.now())
   )
     return
+  turn++
   await SecureStore.setItemAsync(KEY, JSON.stringify(trip))
   try {
     await options(lowMode, trip.stores)

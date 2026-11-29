@@ -22,6 +22,25 @@ export const locationInput = z.object({
 const digest = (key: string) => createHash("sha256").update(key).digest("hex")
 const ended = () => new StoreError(403, "TRIP_ENDED", "Este celular ya no comparte ubicación.")
 
+/**
+ * Lo que vale el token de ubicación. Solo manda puntos y otro se pide con la sesión de la cuenta
+ * (`refresh`): una sesión cerrada deja de compartir en pocos minutos.
+ */
+export const TOKEN_MS = 5 * 60_000
+
+/**
+ * Los primeros 4 bytes son su vencimiento en segundos y los 28 restantes, azar. La huella guardada
+ * cubre el token entero: cambiar el vencimiento lo invalida.
+ */
+export function tripToken(until: number) {
+  const bytes = randomBytes(32)
+  bytes.writeUInt32BE(Math.floor(until / 1000))
+  return bytes.toString("base64url")
+}
+export function tokenCurrent(token: string, now = Date.now()) {
+  return /^[\w-]{43}$/.test(token) && Buffer.from(token, "base64url").readUInt32BE() * 1000 > now
+}
+
 export async function changeTrip(db: Db, user: string, input: z.infer<typeof tripInput>) {
   return db.transaction(async (tx) => {
     await tx.execute(sql`select user_id from account_copy where user_id=${user} for update`)
@@ -71,8 +90,9 @@ export async function changeTrip(db: Db, user: string, input: z.infer<typeof tri
     }
     if (input.action === "resume" && (!old || old.device !== input.device || old.expired))
       throw ended()
-    const token = randomBytes(32).toString("base64url")
+    // `expires` es el cierre del viaje; el token vence antes.
     const expires = new Date(stores[0]!.cutoff).toISOString()
+    const token = tripToken(Math.min(Date.now() + TOKEN_MS, Date.parse(expires)))
     await tx.execute(sql`insert into courier_trip(user_id, device_id, token_hash, expires_at)
       values(${user},${input.device},${digest(token)},${expires})
       on conflict (user_id) where ended_at is null do update set token_hash=excluded.token_hash,
@@ -90,7 +110,7 @@ export function meters(a: { lat: number; lng: number }, b: { lat: number; lng: n
 }
 
 export async function recordLocation(db: Db, token: string, point: z.infer<typeof locationInput>) {
-  if (!/^[\w-]{43}$/.test(token)) throw ended()
+  if (!tokenCurrent(token)) throw ended()
   return db.transaction(async (tx) => {
     const [trip] = await tx.execute<{ id: string; user_id: string; paused_at: string | null }>(sql`
       select id,user_id,paused_at from courier_trip t where token_hash=${digest(token)}

@@ -32,7 +32,6 @@ import { addDays, dayIn } from "./time.js"
 
 const ACCOUNT = "https://api.gestoria.test"
 const WEB = "https://app.gestoria.test"
-const REPARTO = "https://reparto.gestoria.test"
 const SERVER = "https://servidor.gestoria.test"
 
 let db: TestDb
@@ -82,7 +81,8 @@ async function call(who: Who | null, method: string, path: string, body?: unknow
   const response = await app.request(`${SERVER}${path}`, {
     method,
     headers: {
-      origin: path.startsWith("/api/courier") || path.startsWith("/courier-") ? REPARTO : WEB,
+      // La app del repartidor es de Android: llama sin origen.
+      ...(path.startsWith("/api/courier") || path.startsWith("/courier-") ? {} : { origin: WEB }),
       ...(who ? { authorization: `Bearer ${await tokenFor(who)}` } : {}),
       ...(body === undefined ? {} : { "content-type": "application/json" }),
     },
@@ -103,7 +103,7 @@ async function send(who: Who, path: string, data: Json, field: string, photo: Bu
   if (photo) form.set(field, new File([photo], "foto.png", { type: "image/png" }))
   const response = await app.request(`${SERVER}${path}`, {
     method: "POST",
-    headers: { origin: REPARTO, authorization: `Bearer ${await tokenFor(who)}` },
+    headers: { authorization: `Bearer ${await tokenFor(who)}` },
     body: form,
   })
   const text = await response.text()
@@ -153,7 +153,6 @@ beforeAll(async () => {
     ownerDb: db.ownerDb,
     account: { url: ACCOUNT, eventsSecret: "", keys: createLocalJWKSet({ keys: [jwk] }) },
     webURL: WEB,
-    repartoURL: REPARTO,
     storage: buckets.store,
     attachments: buckets.attachments,
   })
@@ -298,11 +297,10 @@ describe("«Hoy»: solo lo asignado, de cada tienda por separado", () => {
     expect(rosa.map((c) => c.id)).not.toContain(couriers.kevinHoja)
     const today2 = (await call("kevin", "GET", "/api/courier/today")).json.days as Json[]
     expect(today2.find((d) => d.store.name === "Hoja Viva")?.orders).toEqual([])
-    // Ni su app abre lo de la tienda: solo lo del repartidor responde a su origen.
+    // Ni su cuenta abre lo de la tienda.
     const fromApp = await app.request(`${SERVER}${base}/orders`, {
-      headers: { origin: REPARTO, authorization: `Bearer ${await tokenFor("kevin")}` },
+      headers: { authorization: `Bearer ${await tokenFor("kevin")}` },
     })
-    expect(fromApp.headers.get("access-control-allow-origin")).toBeNull()
     expect(fromApp.status).toBe(404)
   })
 
@@ -979,7 +977,6 @@ describe("su perfil, una vez para todas sus tiendas", () => {
     const photo = await app.request(`${SERVER}/api/courier/profile/photo`, {
       method: "POST",
       headers: {
-        origin: REPARTO,
         authorization: `Bearer ${await tokenFor("kevin")}`,
         "content-type": "image/png",
       },
@@ -1027,13 +1024,28 @@ it("el token solo escribe el último punto y la clienta solo ve el nombre y la c
         version: 1,
       }),
     })
-  const key = begun.json.token
+  let key = begun.json.token
   const at = new Date().toISOString()
   expect((await post(key, -12.1, at)).status).toBe(204)
   expect(
     (await app.request(SERVER + "/api/courier/me", { headers: { Authorization: "Bearer " + key } }))
       .status,
   ).toBe(401)
+  // Tampoco cambia el viaje: ni pausarlo ni cerrarlo se puede sin la sesión de la cuenta.
+  for (const action of ["refresh", "pause", "end"]) {
+    const denied = await app.request(SERVER + "/api/courier/trip", {
+      method: "POST",
+      headers: { Authorization: "Bearer " + key, "Content-Type": "application/json" },
+      body: JSON.stringify({ device, action, version: 1 }),
+    })
+    expect(denied.status).toBe(401)
+  }
+  // Con la sesión se pide otro, y el anterior deja de servir.
+  const renewed = await trip("refresh")
+  expect(renewed.status).toBe(200)
+  expect(renewed.json.expires).toBe(begun.json.expires)
+  expect((await post(key, -12.1, at)).status).toBe(403)
+  key = renewed.json.token
   await post(key, 42, new Date(Date.now() + 1000).toISOString())
   await post(key, 1, new Date(Date.now() - 60000).toISOString())
   const live = await call("lucia", "GET", base + "/dispatch/couriers-live")
@@ -1064,6 +1076,9 @@ it("el token solo escribe el último punto y la clienta solo ve el nombre y la c
   expect(closed.headers.get("access-control-allow-origin")).toBeNull()
   expect((await trip("pause")).status).toBe(200)
   expect((await post(key, -12.1, at)).status).toBe(403)
+  expect((await status()).json).toEqual({ name: "Kevin", near: false, store: brand })
+  // Renovar nunca quita la pausa.
+  expect((await trip("refresh")).status).toBe(403)
   expect((await status()).json).toEqual({ name: "Kevin", near: false, store: brand })
   const other = await trip("start", randomUUID())
   expect(other.json.token).toBeTruthy()
