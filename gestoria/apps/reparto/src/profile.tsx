@@ -1,5 +1,5 @@
-import { stopTrip } from "./trip"
-import { AndroidTools, forgetNativeNotices } from "./android-tools"
+import { beginAndroidSignOut } from "./sign-out"
+import { AndroidTools } from "./android-tools"
 import { authClient, forgetToken } from "@gestoria/sign-in/account"
 import { Button, FieldGroup, toast } from "@odentia/ui"
 import {
@@ -77,7 +77,12 @@ export function ProfilePage() {
       <div className="flex flex-col gap-4 p-4">
         <ProfileForm me={me.data} first={first} />
         <AndroidTools profile />
-        {!window.ReactNativeWebView && <><InstallCard /><NoticesCard /></>}
+        {!window.ReactNativeWebView && (
+          <>
+            <InstallCard />
+            <NoticesCard />
+          </>
+        )}
         <MyStores stores={me.data.stores} />
         {first ? null : <SignOut />}
       </div>
@@ -335,9 +340,8 @@ function SignOut() {
       className="h-11 self-start"
       onClick={async () => {
         // Este celular deja de recibir los avisos de quien sale.
-        await stopTrip().catch(() => undefined)
-          await forgetNativeNotices().catch(() => undefined)
-          await device.forgetOnSignOut().catch(() => undefined)
+        if (window.ReactNativeWebView) return beginAndroidSignOut()
+        await device.forgetOnSignOut().catch(() => undefined)
         await authClient.signOut().catch(() => undefined)
         forgetToken()
         queryClient.clear()

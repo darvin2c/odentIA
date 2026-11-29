@@ -1,3 +1,4 @@
+import { PendingSignOut, pendingSignOut } from "./sign-out"
 import { DeliveryStatus } from "./delivery-status"
 import "./styles.css"
 import { authFetch, hasSession, safeNext } from "@gestoria/sign-in/account"
@@ -223,7 +224,7 @@ if (container)
     <StrictMode>
       <BrandProvider brand="gestoria">
         <QueryClientProvider client={queryClient}>
-          <RouterProvider router={router} />
+          {pendingSignOut() ? <PendingSignOut /> : <RouterProvider router={router} />}
         </QueryClientProvider>
       </BrandProvider>
     </StrictMode>,

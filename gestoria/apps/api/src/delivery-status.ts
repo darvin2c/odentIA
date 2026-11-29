@@ -4,8 +4,15 @@ import { meters } from "./courier-location.js"
 import { pointInText } from "./maps-link.js"
 
 /** La clave de esta salida nunca permite consultar otro pedido ni leer el punto. */
-export async function deliveryStatus(db:Db, key:string) {
-  const [row]=await db.execute<{name:string; zone:string; address:string; lat:number|null; lng:number|null; accuracy:number|null}>(sql`
+export async function deliveryStatus(db: Db, key: string) {
+  const [row] = await db.execute<{
+    name: string
+    zone: string
+    address: string
+    lat: number | null
+    lng: number | null
+    accuracy: number | null
+  }>(sql`
     select split_part(trim(c.name),' ',1) as name, o.delivery_zone as zone, o.address,
       p.lat,p.lng,p.accuracy_m as accuracy from order_event e
     join sale_order o on o.id=e.order_id and o.store_id=e.store_id
@@ -15,12 +22,16 @@ export async function deliveryStatus(db:Db, key:string) {
     left join courier_position p on p.trip_id=t.id and least(p.recorded_at,p.received_at)>=greatest(e.created_at,l.courier_live_since)
       and p.recorded_at>now()-interval '3 minutes' and not p.mocked
       and (now() at time zone l.time_zone)::time < time '23:00'
-    where e.action='shipped' and e.detail->>'deliveryKey'=${key}
+    where e.action='shipped' and e.detail ? 'deliveryKey' and e.detail->>'deliveryKey'=${key}
       and e.detail->>'deliveryCourier'=c.id::text and not exists (
         select 1 from order_event newer where newer.order_id=o.id and newer.action='shipped' and newer.seq>e.seq)
     limit 1`)
   if (!row) return null
-  const target=pointInText(row.address)
-  const near=!!target && row.lat!==null && row.lng!==null && meters({lat:row.lat,lng:row.lng},{lat:target[1],lng:target[0]})<1000
-  return {name:row.name,near}
+  const target = pointInText(row.address)
+  const near =
+    !!target &&
+    row.lat !== null &&
+    row.lng !== null &&
+    meters({ lat: row.lat, lng: row.lng }, { lat: target[1], lng: target[0] }) < 1000
+  return { name: row.name, near }
 }

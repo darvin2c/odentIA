@@ -5,72 +5,105 @@ import { z } from "zod"
 import { StoreError } from "./stores.js"
 
 export const tripInput = z.object({
-  device: z.uuid(), action: z.enum(["start","refresh","pause","resume","end"]),
-  reason: z.enum(["lunch","personal","none"]).default("none"),
+  device: z.uuid(),
+  action: z.enum(["start", "refresh", "pause", "resume", "end"]),
+  reason: z.enum(["lunch", "personal", "none"]).default("none"),
   version: z.number().int().positive(),
 })
 export const locationInput = z.object({
-  lat: z.number().min(-90).max(90), lng: z.number().min(-180).max(180),
-  accuracy: z.number().nonnegative(), recordedAt: z.iso.datetime(),
-  batteryLow: z.boolean(), mocked: z.boolean(), version: z.number().int().positive(),
+  lat: z.number().min(-90).max(90),
+  lng: z.number().min(-180).max(180),
+  accuracy: z.number().nonnegative(),
+  recordedAt: z.iso.datetime(),
+  batteryLow: z.boolean(),
+  mocked: z.boolean(),
+  version: z.number().int().positive(),
 })
 const digest = (key: string) => createHash("sha256").update(key).digest("hex")
-const ended = () => new StoreError(403,"TRIP_ENDED","Este celular ya no comparte ubicación.")
+const ended = () => new StoreError(403, "TRIP_ENDED", "Este celular ya no comparte ubicación.")
 
 export async function changeTrip(db: Db, user: string, input: z.infer<typeof tripInput>) {
-  return db.transaction(async tx => {
+  return db.transaction(async (tx) => {
     await tx.execute(sql`select user_id from account_copy where user_id=${user} for update`)
-    const [old] = await tx.execute<{id:string; device:string; paused:boolean; expired:boolean}>(sql`
+    const [old] = await tx.execute<{
+      id: string
+      device: string
+      paused: boolean
+      expired: boolean
+    }>(sql`
       select id, device_id as device, paused_at is not null as paused, expires_at<=now() as expired from courier_trip
       where user_id=${user} and ended_at is null for update`)
-    const stores = await tx.execute<{name:string; cutoff:string}>(sql`select distinct store_name as name,
+    const stores = await tx.execute<{
+      name: string
+      cutoff: string
+    }>(sql`select distinct store_name as name,
       ((current_timestamp at time zone time_zone)::date + time '23:00') at time zone time_zone as cutoff
       from courier_live_order where user_id=${user} and (now() at time zone time_zone)::time < time '23:00'
       order by cutoff`)
-    if (old && (old.device === input.device || input.action === "start") &&
-        (old.expired || !stores.length || input.action === "end" || old.device !== input.device)) {
-      const why = old.expired ? "cutoff" : !stores.length ? "done" : input.action === "end" ? "signed_out" : "other_device"
-      await tx.execute(sql`update courier_trip set ended_at=now(), end_reason=${why} where id=${old.id}`)
+    if (
+      old &&
+      (old.device === input.device || input.action === "start") &&
+      (old.expired || !stores.length || input.action === "end" || old.device !== input.device)
+    ) {
+      const why = old.expired
+        ? "cutoff"
+        : !stores.length
+          ? "done"
+          : input.action === "end"
+            ? "signed_out"
+            : "other_device"
+      await tx.execute(
+        sql`update courier_trip set ended_at=now(), end_reason=${why} where id=${old.id}`,
+      )
     }
-    if (!stores.length || input.action === "end") return {active:false as const}
-    if (input.action === "refresh" && (!old || old.paused || old.device !== input.device || old.expired)) throw ended()
+    if (!stores.length || input.action === "end") return { active: false as const }
+    if (
+      input.action === "refresh" &&
+      (!old || old.paused || old.device !== input.device || old.expired)
+    )
+      throw ended()
     if (input.action === "pause") {
       if (!old || old.device !== input.device || old.expired) throw ended()
-      await tx.execute(sql`update courier_trip set paused_at=now(), pause_reason=${input.reason} where id=${old.id}`)
-      return {active:false as const}
+      await tx.execute(
+        sql`update courier_trip set paused_at=now(), pause_reason=${input.reason} where id=${old.id}`,
+      )
+      return { active: false as const }
     }
-    if (input.action === "resume" && (!old || old.device !== input.device || old.expired)) throw ended()
+    if (input.action === "resume" && (!old || old.device !== input.device || old.expired))
+      throw ended()
     const token = randomBytes(32).toString("base64url")
     const expires = new Date(stores[0]!.cutoff).toISOString()
     await tx.execute(sql`insert into courier_trip(user_id, device_id, token_hash, expires_at)
       values(${user},${input.device},${digest(token)},${expires})
       on conflict (user_id) where ended_at is null do update set token_hash=excluded.token_hash,
       expires_at=least(courier_trip.expires_at,excluded.expires_at), paused_at=null, pause_reason=null`)
-    return {active:true as const, token, expires, stores:stores.map(s=>s.name)}
+    return { active: true as const, token, expires, stores: stores.map((s) => s.name) }
   })
 }
 
-export function meters(a: {lat:number;lng:number}, b: {lat:number;lng:number}) {
+export function meters(a: { lat: number; lng: number }, b: { lat: number; lng: number }) {
   const rad = Math.PI / 180
-  const h = Math.sin((b.lat-a.lat)*rad/2)**2 + Math.cos(a.lat*rad)*Math.cos(b.lat*rad)*Math.sin((b.lng-a.lng)*rad/2)**2
-  return 12742000 * Math.asin(Math.min(1,Math.sqrt(h)))
+  const h =
+    Math.sin(((b.lat - a.lat) * rad) / 2) ** 2 +
+    Math.cos(a.lat * rad) * Math.cos(b.lat * rad) * Math.sin(((b.lng - a.lng) * rad) / 2) ** 2
+  return 12742000 * Math.asin(Math.min(1, Math.sqrt(h)))
 }
 
 export async function recordLocation(db: Db, token: string, point: z.infer<typeof locationInput>) {
   if (!/^[\w-]{43}$/.test(token)) throw ended()
-  return db.transaction(async tx => {
-    const [trip] = await tx.execute<{id:string;user_id:string;paused_at:string|null}>(sql`
+  return db.transaction(async (tx) => {
+    const [trip] = await tx.execute<{ id: string; user_id: string; paused_at: string | null }>(sql`
       select id,user_id,paused_at from courier_trip t where token_hash=${digest(token)}
       and ended_at is null and expires_at>now() and exists(select 1 from courier_live_order o where o.user_id=t.user_id)
       for update`)
     if (!trip || trip.paused_at) throw ended()
     const at = Date.parse(point.recordedAt)
-    if (Math.abs(Date.now()-at)>120000 || point.accuracy>1000) return
-    const [last] = await tx.execute<{lat:number;lng:number;recorded_at:string}>(sql`
+    if (Math.abs(Date.now() - at) > 120000 || point.accuracy > 1000) return
+    const [last] = await tx.execute<{ lat: number; lng: number; recorded_at: string }>(sql`
       select lat,lng,recorded_at from courier_position where user_id=${trip.user_id}`)
     if (last) {
-      const seconds = (at-new Date(last.recorded_at).getTime())/1000
-      if (seconds<=0 || meters(last,point)/seconds>150/3.6) return
+      const seconds = (at - new Date(last.recorded_at).getTime()) / 1000
+      if (seconds <= 0 || meters(last, point) / seconds > 150 / 3.6) return
     }
     await tx.execute(sql`insert into courier_position(user_id,trip_id,lat,lng,accuracy_m,battery_low,mocked,app_version,recorded_at)
       values(${trip.user_id},${trip.id},${point.lat},${point.lng},${point.accuracy},${point.batteryLow},${point.mocked},${point.version},${point.recordedAt})
@@ -80,15 +113,15 @@ export async function recordLocation(db: Db, token: string, point: z.infer<typeo
   })
 }
 
-export async function cleanTrips(db:Db) {
+export async function cleanTrips(db: Db) {
   await db.execute(sql`update courier_trip t set ended_at=now(), end_reason=case when expires_at<=now() then 'cutoff' else 'done' end
     where ended_at is null and (expires_at<=now() or not exists(select 1 from courier_live_order o where o.user_id=t.user_id))`)
   await db.execute(sql`delete from courier_trip where ended_at<now()-interval '30 days'`)
 }
-export async function tripState(db:Db, user:string, device:string) {
-  const [trip]=await db.execute<{mode:"other"|"on"|"paused"}>(sql`select
+export async function tripState(db: Db, user: string, device: string) {
+  const [trip] = await db.execute<{ mode: "other" | "on" | "paused" }>(sql`select
     case when device_id<>${device} then 'other' when paused_at is not null then 'paused' else 'on' end as mode
     from courier_trip t where user_id=${user} and ended_at is null and expires_at>now()
     and exists(select 1 from courier_live_order o where o.user_id=t.user_id)`)
-  return {mode:trip?.mode ?? "off"}
+  return { mode: trip?.mode ?? "off" }
 }

@@ -197,6 +197,7 @@ test("Kevin entra por la invitación, sale, y cobra con el POS: «Entregado» se
   await store.getByRole("button", { name: "Salí con el pedido" }).tap()
   const leave = page.getByRole("dialog", { name: "Salir · Calzados Rosa" })
   await expect(leave.getByText(`${setup.number} · Rocío P.`)).toBeVisible()
+  await expect(leave.getByText(/1 unidad$/).first()).toBeVisible()
   await shot(page, "reparto-salir-390")
   await leave.getByRole("button", { name: "Salí con este pedido" }).tap()
   await expect(
@@ -211,6 +212,7 @@ test("Kevin entra por la invitación, sale, y cobra con el POS: «Entregado» se
   const screen = page.getByRole("dialog", {
     name: new RegExp(`Cobrar y entregar · ${setup.number}`),
   })
+  await expect(screen.getByText(/1 unidad$/).first()).toBeVisible()
   await expect(screen.getByText(/^S\/\s139$/)).toBeVisible()
   await expect(screen.getByRole("link", { name: "Llamar a Rocío" })).toBeVisible()
   await expect(screen.getByRole("link", { name: "Abrir el mapa" })).toBeVisible()

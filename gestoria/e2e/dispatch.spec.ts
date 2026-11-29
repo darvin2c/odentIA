@@ -493,3 +493,55 @@ function addDays(day: string, days: number): string {
   date.setUTCDate(date.getUTCDate() + days)
   return date.toISOString().slice(0, 10)
 }
+test("En la calle permite ver las paradas de la tienda y volver al día", async ({ page }) => {
+  await as("rosa")
+  // Punto controlado para recorrer el mapa sin depender de un teléfono ni de la hora de la prueba.
+  await page.route("**/dispatch/couriers-live", (route) =>
+    route.fulfill({
+      json: [
+        {
+          id: "kevin",
+          name: "Kevin",
+          phone: null,
+          lat: -12.1,
+          lng: -77.02,
+          recordedAt: new Date().toISOString(),
+          pausedAt: null,
+          reason: null,
+          accuracy: 120,
+          mocked: false,
+          batteryLow: true,
+          stops: [
+            {
+              code: "0052",
+              name: "Rocío",
+              zone: "Surco",
+              currency: "PEN",
+              charge: "paid",
+              due: 0,
+              point: [-77.02, -12.1],
+            },
+          ],
+        },
+      ],
+    }),
+  )
+  for (const width of [390, 1440]) {
+    await page.setViewportSize({ width, height: 850 })
+    await page.goto(`${BASE}/dispatch?view=day`)
+    const street = page.getByRole("tab", { name: "En la calle" })
+    await street.click()
+    expect((await street.boundingBox())!.height).toBeGreaterThanOrEqual(44)
+    const courier = page.getByRole("heading", { name: "Kevin" }).getByRole("button")
+    await courier.click()
+    await expect(page.getByText("0052 · Rocío · Pagado")).toBeVisible()
+    await expect(page.getByText("Batería baja")).toBeVisible()
+    await expect(page.getByRole("link", { name: "Abrir en Google Maps" })).toHaveAttribute(
+      "href",
+      /query=-12.1,-77.02/,
+    )
+    await noSideScroll(page)
+    await page.getByRole("tab", { name: "El día" }).click()
+    await expect(street).toHaveAttribute("aria-selected", "false")
+  }
+})

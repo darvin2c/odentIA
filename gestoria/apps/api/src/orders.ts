@@ -3114,13 +3114,19 @@ export async function markShipped(
     await mustSale(tx, order, person.userId)
     await setState(tx, order, "on_the_way", shipping)
     const { currency } = await storeRow(tx, storeId)
-    const deliveryKey = order.courierId && order.deliveryType !== "ParcelService" ? randomBytes(32).toString("hex") : null
+    const deliveryKey =
+      order.courierId && order.deliveryType !== "ParcelService"
+        ? randomBytes(32).toString("hex")
+        : null
     await logEvent(tx, storeId, orderId, person.userId, "shipped", {
-      ...(deliveryKey ? {deliveryKey, deliveryCourier:order.courierId} : {}),
+      ...(deliveryKey ? { deliveryKey, deliveryCourier: order.courierId } : {}),
       tracking: shipping.tracking,
       ...(shipping.agency ? { agency: shipping.agency } : {}),
     })
-    await notifyCustomer(tx, order, person.userId, currency, "on_the_way", { ...shipping, url:deliveryKey ? `https://reparto.gestoria24.com/delivery#${deliveryKey}` : undefined })
+    await notifyCustomer(tx, order, person.userId, currency, "on_the_way", {
+      ...shipping,
+      url: deliveryKey ? `https://reparto.gestoria24.com/delivery#${deliveryKey}` : undefined,
+    })
     return orderDetailIn(tx, storeId, orderId)
   })
 }

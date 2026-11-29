@@ -87,7 +87,10 @@ function only(bucket: Bucket, inner: Storage): Storage {
     if (bucketOf(key) !== bucket) throw new WrongBucket(bucket, key)
   }
   return {
-    async exists(key) {check(key); return inner.exists ? inner.exists(key) : Boolean(await inner.get(key))},
+    async exists(key) {
+      check(key)
+      return inner.exists ? inner.exists(key) : Boolean(await inner.get(key))
+    },
     async put(key, bytes, type) {
       check(key)
       return inner.put(key, bytes, type)
@@ -110,9 +113,14 @@ function only(bucket: Bucket, inner: Storage): Storage {
 function s3Bucket(client: S3Client, Bucket: string): Storage & { ensure(): Promise<void> } {
   return {
     async exists(key) {
-      try {await client.send(new HeadObjectCommand({Bucket,Key:key})); return true}
-      catch(error) {
-        if ((error as {$metadata?:{httpStatusCode?:number}}).$metadata?.httpStatusCode===404) return false
+      try {
+        await client.send(new HeadObjectCommand({ Bucket, Key: key }))
+        return true
+      } catch (error) {
+        if (
+          (error as { $metadata?: { httpStatusCode?: number } }).$metadata?.httpStatusCode === 404
+        )
+          return false
         throw error
       }
     },

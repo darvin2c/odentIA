@@ -6,58 +6,112 @@ import { z } from "zod"
 import type { Person } from "./account.js"
 import type { PushDelivery } from "./notices.js"
 
-export const nativeDeviceInput = z.object({ token: z.string().min(16).max(4096).regex(/^[A-Za-z0-9_:-]+$/) })
+export const nativeDeviceInput = z.object({
+  token: z
+    .string()
+    .min(16)
+    .max(4096)
+    .regex(/^[A-Za-z0-9_:-]+$/),
+})
 
 export async function nativeDevice(db: Db, person: Person, token: string, remove: boolean) {
   const endpoint = "fcm:" + createHash("sha256").update(token).digest("hex")
   if (!remove) {
-    await db.execute(sql`insert into push_device(user_id, app, endpoint, auth, p256dh, fcm_token)
+    const [device] = await db.execute<{
+      id: string
+    }>(sql`insert into push_device(user_id, app, endpoint, auth, p256dh, fcm_token)
       values (${person.userId}, 'reparto_android', ${endpoint}, '', '', ${token})
-      on conflict(endpoint) do update set user_id=excluded.user_id, welcomed_at=null
-      where push_device.app='reparto_android' and push_device.user_id<>excluded.user_id`)
-    return
+      on conflict(endpoint) do update set user_id=excluded.user_id,
+      id=case when push_device.user_id=excluded.user_id then push_device.id else gen_random_uuid() end,
+      welcomed_at=case when push_device.user_id=excluded.user_id then push_device.welcomed_at else null end
+      where push_device.app='reparto_android' returning id`)
+    return device?.id
   }
-  await withPerson(db, person, async tx => {
-    await tx.execute(sql`delete from push_device where endpoint = ${endpoint} and user_id = ${person.userId}`)
+  await withPerson(db, person, async (tx) => {
+    await tx.execute(
+      sql`delete from push_device where endpoint = ${endpoint} and user_id = ${person.userId}`,
+    )
   })
 }
 
 export function firebaseSender(config?: string) {
   if (!config) return null
-  const parsed = z.object({
-    project_id: z.string().regex(/^[a-z0-9-]+$/),
-    client_email: z.string().email(),
-    private_key: z.string().min(1),
-  }).safeParse(JSON.parse(config))
-  if (!parsed.success) throw new Error("Revisa la configuración de Firebase.")
+  let raw: unknown
+  try {
+    raw = JSON.parse(config)
+  } catch {
+    console.warn("gestoria-api: revisa la configuración de Firebase; avisos Android apagados.")
+    return null
+  }
+  const parsed = z
+    .object({
+      project_id: z.string().regex(/^[a-z0-9-]+$/),
+      client_email: z.string().email(),
+      private_key: z.string().min(1),
+    })
+    .safeParse(raw)
+  if (!parsed.success) {
+    console.warn("gestoria-api: faltan datos de Firebase; avisos Android apagados.")
+    return null
+  }
   const credentials = parsed.data
   let cached: { value: string; expires: number } | null = null
   async function access() {
     if (cached && cached.expires > Date.now()) return cached.value
     const audience = "https://oauth2.googleapis.com/token"
     const key = await importPKCS8(credentials.private_key, "RS256")
-    const assertion = await new SignJWT({ scope: "https://www.googleapis.com/auth/firebase.messaging" })
-      .setProtectedHeader({alg: "RS256"}).setIssuedAt().setIssuer(credentials.client_email)
-      .setAudience(audience).setExpirationTime("1h").sign(key)
-    const response = await fetch(audience, { method: "POST", signal: AbortSignal.timeout(10000),
-      body: new URLSearchParams({grant_type: "urn:ietf:params:oauth:grant-type:jwt-bearer", assertion}) })
+    const assertion = await new SignJWT({
+      scope: "https://www.googleapis.com/auth/firebase.messaging",
+    })
+      .setProtectedHeader({ alg: "RS256" })
+      .setIssuedAt()
+      .setIssuer(credentials.client_email)
+      .setAudience(audience)
+      .setExpirationTime("1h")
+      .sign(key)
+    const response = await fetch(audience, {
+      method: "POST",
+      signal: AbortSignal.timeout(10000),
+      body: new URLSearchParams({
+        grant_type: "urn:ietf:params:oauth:grant-type:jwt-bearer",
+        assertion,
+      }),
+    })
     if (!response.ok) throw new Error("Firebase no aceptó la credencial.")
-    const { access_token, expires_in } = z.object({access_token: z.string(), expires_in: z.number()}).parse(await response.json())
+    const { access_token, expires_in } = z
+      .object({ access_token: z.string(), expires_in: z.number() })
+      .parse(await response.json())
     cached = { value: access_token, expires: Date.now() + (expires_in - 60) * 1000 }
     return access_token
   }
   return async (delivery: PushDelivery, token: string) => {
-    const response = await fetch(`https://fcm.googleapis.com/v1/projects/${credentials.project_id}/messages:send`, {
-      method: "POST", signal: AbortSignal.timeout(10000),
-      headers: {Authorization: `Bearer ${await access()}`, "Content-Type": "application/json"},
-      body: JSON.stringify({message: {token, notification: {title: delivery.message.title, body: delivery.message.body},
-        android: {ttl: `${delivery.ttlSeconds}s`, notification: {channel_id: "deliveries"}}}}),
-    })
+    const response = await fetch(
+      `https://fcm.googleapis.com/v1/projects/${credentials.project_id}/messages:send`,
+      {
+        method: "POST",
+        signal: AbortSignal.timeout(10000),
+        headers: { Authorization: `Bearer ${await access()}`, "Content-Type": "application/json" },
+        body: JSON.stringify({
+          message: {
+            token,
+            data: {
+              device: delivery.deviceId,
+              noticeTitle: delivery.message.title,
+              noticeBody: delivery.message.body,
+            },
+            android: { ttl: `${delivery.ttlSeconds}s`, priority: "high" },
+          },
+        }),
+      },
+    )
     if (!response.ok) {
-      const error = await response.json().catch(() => null) as {error?: {details?: {errorCode?: string}[]}} | null
-      if (error?.error?.details?.some(detail => detail.errorCode === "UNREGISTERED")) return {gone: true}
+      const error = (await response.json().catch(() => null)) as {
+        error?: { details?: { errorCode?: string }[] }
+      } | null
+      if (error?.error?.details?.some((detail) => detail.errorCode === "UNREGISTERED"))
+        return { gone: true }
       throw new Error("No se pudo confirmar el aviso de Firebase.")
     }
-    return {gone: false}
+    return { gone: false }
   }
 }

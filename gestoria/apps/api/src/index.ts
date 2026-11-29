@@ -116,7 +116,11 @@ if (!metaApp || !whatsapp.secretsKey)
 const jev = jevFromEnv(env)
 if (!jev)
   console.warn("gestoria-api: sin GESTORIA_JEV_API_KEY Sofi no reconoce productos en fotos.")
-setInterval(() => { void cleanTrips(ownerDb).catch(() => console.error("No se pudieron cerrar los viajes terminados.")) }, 60000).unref()
+setInterval(() => {
+  void cleanTrips(ownerDb).catch(() =>
+    console.error("No se pudieron cerrar los viajes terminados."),
+  )
+}, 60000).unref()
 const fcm = firebaseSender(env.GESTORIA_FCM_SERVICE_ACCOUNT)
 const app = createApp({
   firebaseEnabled: Boolean(fcm),
@@ -283,11 +287,14 @@ else
 
 // Los avisos al celular (tablero 15): cada 20 segundos, en un solo servidor a la vez, anota lo que
 // toca y lo envía. Sin las tres claves VAPID no se ofrecen ni se envía nada.
-const sender = env.GESTORIA_VAPID_PUBLIC_KEY && env.GESTORIA_VAPID_PRIVATE_KEY && env.GESTORIA_VAPID_SUBJECT ? webPushSender({
-    publicKey: env.GESTORIA_VAPID_PUBLIC_KEY,
-    privateKey: env.GESTORIA_VAPID_PRIVATE_KEY,
-    subject: env.GESTORIA_VAPID_SUBJECT,
-  }) : null
+const sender =
+  env.GESTORIA_VAPID_PUBLIC_KEY && env.GESTORIA_VAPID_PRIVATE_KEY && env.GESTORIA_VAPID_SUBJECT
+    ? webPushSender({
+        publicKey: env.GESTORIA_VAPID_PUBLIC_KEY,
+        privateKey: env.GESTORIA_VAPID_PRIVATE_KEY,
+        subject: env.GESTORIA_VAPID_SUBJECT,
+      })
+    : null
 if (sender) {
   const pushRound = async () => {
     try {

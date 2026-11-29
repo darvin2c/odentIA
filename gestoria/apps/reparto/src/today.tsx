@@ -511,10 +511,10 @@ function OrderCard({
         {line ? (
           <span className="flex shrink-0 flex-col items-center gap-1 text-xs">
             <ProductImage
-            storeId={storeId}
-            photoId={line.photoId}
-            alt=""
-            className="size-12 shrink-0"
+              storeId={storeId}
+              photoId={line.photoId}
+              alt=""
+              className="size-12 shrink-0"
             />
             {order.lines.length > 1 && <span>+{order.lines.length - 1} más</span>}
           </span>

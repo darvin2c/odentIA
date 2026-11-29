@@ -13,7 +13,10 @@ const config: ExpoConfig = {
     permissions: ["CAMERA", "REQUEST_INSTALL_PACKAGES"],
   },
   plugins: [
-    ["expo-location", { isAndroidBackgroundLocationEnabled: true, isAndroidForegroundServiceEnabled: true }],
+    [
+      "expo-location",
+      { isAndroidBackgroundLocationEnabled: true, isAndroidForegroundServiceEnabled: true },
+    ],
     "expo-notifications",
     "expo-secure-store",
   ],

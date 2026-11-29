@@ -289,7 +289,10 @@ export async function collectCourierPushes(
     for (const group of groups) {
       let delivered = 0
       for (const device of devices.filter(
-        (entry) => (entry.app === group.app || (entry.app === "reparto_android" && group.app === "courier")) && group.userIds.includes(entry.userId),
+        (entry) =>
+          (entry.app === group.app ||
+            (entry.app === "reparto_android" && group.app === "courier")) &&
+          group.userIds.includes(entry.userId),
       )) {
         delivered += 1
         deliveries.push({
@@ -326,7 +329,12 @@ async function mark(ownerDb: Db, ids: string[], outcome: Outcome) {
  * tope. Lo que falla se anota como `duda` y no se reintenta; el celular que el servicio ya no
  * conoce se olvida. También da la bienvenida («Listo») a cada celular nuevo de la app.
  */
-export async function runCourierPushRound(ownerDb: Db, sender: PushSender | null, now: Date = new Date(), fcm?: ((delivery: PushDelivery, token: string) => Promise<{gone: boolean}>) | null) {
+export async function runCourierPushRound(
+  ownerDb: Db,
+  sender: PushSender | null,
+  now: Date = new Date(),
+  fcm?: ((delivery: PushDelivery, token: string) => Promise<{ gone: boolean }>) | null,
+) {
   const result = { sent: 0, gone: 0, uncertain: 0 }
   const { deliveries, outcomes } = await collectCourierPushes(ownerDb, now)
   const welcome = await welcomeDevices(ownerDb, now)
@@ -336,7 +344,9 @@ export async function runCourierPushRound(ownerDb: Db, sender: PushSender | null
     const { notices } = delivery
     try {
       if (delivery.fcmToken ? !fcm : !sender) return
-      const { gone } = delivery.fcmToken ? await fcm!(delivery, delivery.fcmToken) : await sender!.send(delivery)
+      const { gone } = delivery.fcmToken
+        ? await fcm!(delivery, delivery.fcmToken)
+        : await sender!.send(delivery)
       if (gone) {
         await ownerDb.delete(pushDevice).where(eq(pushDevice.id, delivery.deviceId))
         result.gone += 1
@@ -396,7 +406,7 @@ async function welcomeDevices(ownerDb: Db, now: Date): Promise<PushDelivery[]> {
       )
     return fresh.map((device) => ({
       deviceId: device.id,
-      fcmToken:device.fcmToken,
+      fcmToken: device.fcmToken,
       endpoint: device.endpoint,
       p256dh: device.p256dh,
       auth: device.auth,

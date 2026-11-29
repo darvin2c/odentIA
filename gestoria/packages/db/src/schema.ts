@@ -5,6 +5,8 @@ import {
   check,
   customType,
   date,
+  doublePrecision,
+  real,
   foreignKey,
   index,
   integer,
@@ -2054,6 +2056,7 @@ export const saleOrder = pgTable(
     slotEnd: smallint("slot_end"),
     /** Quién lo lleva; nulo mientras nadie lo tiene asignado o si se recoge en la tienda. */
     courierId: uuid("courier_id"),
+    courierLiveSince: timestamp("courier_live_since", { withTimezone: true }),
     /** Por agencia (tablero 17): con cuál va («Shalom», «Olva», «Marvisur» u otra escrita). */
     agency: text("agency"),
     /**
@@ -5142,5 +5145,59 @@ export const courierAction = pgTable(
       columns: [table.storeId, table.orderId],
       foreignColumns: [saleOrder.storeId, saleOrder.id],
     }).onDelete("cascade"),
+  ],
+)
+
+/** Viaje vigente de una persona. La huella solo permite verificar envíos de ubicación. */
+export const courierTrip = pgTable(
+  "courier_trip",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => accountCopy.userId, { onDelete: "cascade" }),
+    deviceId: uuid("device_id").notNull(),
+    tokenHash: text("token_hash").notNull().unique("courier_trip_token_hash_key"),
+    startedAt: timestamp("started_at", { withTimezone: true }).notNull().defaultNow(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    pausedAt: timestamp("paused_at", { withTimezone: true }),
+    pauseReason: text("pause_reason"),
+    endedAt: timestamp("ended_at", { withTimezone: true }),
+    endReason: text("end_reason"),
+  },
+  (t) => [
+    unique("courier_trip_id_user_id_key").on(t.id, t.userId),
+    uniqueIndex("courier_trip_active").on(t.userId).where(sql`${t.endedAt} is null`),
+    check("courier_trip_pause_reason_check", sql`${t.pauseReason} in ('lunch','personal','none')`),
+    check(
+      "courier_trip_end_reason_check",
+      sql`${t.endReason} in ('done','cutoff','signed_out','removed','other_device')`,
+    ),
+  ],
+)
+
+export const courierPosition = pgTable(
+  "courier_position",
+  {
+    userId: text("user_id").primaryKey(),
+    tripId: uuid("trip_id").notNull(),
+    lat: doublePrecision("lat").notNull(),
+    lng: doublePrecision("lng").notNull(),
+    accuracyM: real("accuracy_m").notNull(),
+    batteryLow: boolean("battery_low").notNull(),
+    mocked: boolean("mocked").notNull(),
+    appVersion: integer("app_version").notNull(),
+    recordedAt: timestamp("recorded_at", { withTimezone: true }).notNull(),
+    receivedAt: timestamp("received_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    foreignKey({
+      name: "courier_position_trip_id_user_id_fkey",
+      columns: [t.tripId, t.userId],
+      foreignColumns: [courierTrip.id, courierTrip.userId],
+    }).onDelete("cascade"),
+    check("courier_position_lat_check", sql`${t.lat} between -90 and 90`),
+    check("courier_position_lng_check", sql`${t.lng} between -180 and 180`),
+    check("courier_position_accuracy_m_check", sql`${t.accuracyM} between 0 and 1000`),
   ],
 )

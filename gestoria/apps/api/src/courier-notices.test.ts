@@ -1,3 +1,4 @@
+import { nativeDevice } from "./firebase.js"
 /**
  * Los avisos de gestorIA Reparto (ADR 0247, segunda parte) contra una base real y un token firmado
  * como el de la cuenta: «<tienda> te asignó N entregas para <día>» en un solo aviso, lo que le
@@ -390,4 +391,17 @@ describe("lo que se avisa de verdad", () => {
     expect(whenText(tomorrow, today)).toBe("mañana")
     expect(whenText(addDays(today, 3), today)).not.toBe("mañana")
   })
+})
+it("al cambiar de cuenta, la instalación Android cambia de destinatario",async()=>{
+  const token="token-fcm-de-prueba-compartido"
+  const person=(who:"kevin"|"jhon")=>({userId:people[who].id,email:people[who].email,name:people[who].name})
+  const first=await nativeDevice(db.ownerDb,person("kevin"),token,false)
+  expect(first).toBeTruthy()
+  expect(await nativeDevice(db.ownerDb,person("kevin"),token,false)).toBe(first)
+  const next=await nativeDevice(db.ownerDb,person("jhon"),token,false)
+  expect(next).toBeTruthy()
+  expect(next).not.toBe(first)
+  await nativeDevice(db.appDb,person("kevin"),token,true)
+  const rows=await db.ownerDb.execute(sql`select user_id,id from push_device where fcm_token=${token}`)
+  expect(Array.from(rows)).toEqual([{user_id:people.jhon.id,id:next}])
 })

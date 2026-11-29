@@ -446,7 +446,13 @@ import {
   whatsappStatus,
 } from "./whatsapp.js"
 
-import { changeTrip, locationInput, recordLocation, tripInput, tripState } from "./courier-location.js"
+import {
+  changeTrip,
+  locationInput,
+  recordLocation,
+  tripInput,
+  tripState,
+} from "./courier-location.js"
 import { nativeDevice, nativeDeviceInput } from "./firebase.js"
 import { androidRelease } from "./android-release.js"
 
@@ -1020,21 +1026,35 @@ export function createApp(deps: AppDeps) {
 
   app.get("/api/courier/app-version", async (c) => {
     c.header("Cache-Control", "no-store")
-    return c.json({ ...(await androidRelease(deps.storage)), notices: Boolean(deps.firebaseEnabled) })
+    return c.json({
+      ...(await androidRelease(deps.storage)),
+      notices: Boolean(deps.firebaseEnabled),
+    })
   })
 
-  const statusLimit = createRateLimit({max:60,windowMs:60000})
-  app.post("/api/courier/delivery-status", async c => {
-    if (!statusLimit.hit(clientIp(c.req.raw.headers))) return c.json(errorBody(c,"RATE_LIMIT","Espera un momento antes de volver a consultar."),429)
-    const {key}=await bodyOf(c,zod.object({key:zod.string().regex(/^[a-f0-9]{64}$/)}))
-    c.header("Cache-Control","no-store")
-    const status=await deliveryStatus(deps.ownerDb,key)
-    return status ? c.json(status) : c.json(errorBody(c,"NOT_FOUND","Este enlace ya no tiene una entrega en camino."),404)
+  const statusLimit = createRateLimit({ max: 60, windowMs: 60000 })
+  app.post("/api/courier/delivery-status", async (c) => {
+    if (!statusLimit.hit(clientIp(c.req.raw.headers)))
+      return c.json(
+        errorBody(c, "RATE_LIMIT", "Espera un momento antes de volver a consultar."),
+        429,
+      )
+    const { key } = await bodyOf(c, zod.object({ key: zod.string().regex(/^[a-f0-9]{64}$/) }))
+    c.header("Cache-Control", "no-store")
+    const status = await deliveryStatus(deps.ownerDb, key)
+    return status
+      ? c.json(status)
+      : c.json(errorBody(c, "NOT_FOUND", "Este enlace ya no tiene una entrega en camino."), 404)
   })
-  app.post("/api/courier/location", async c => {
+  app.post("/api/courier/location", async (c) => {
     const key = /^Bearer ([A-Za-z0-9_-]{43})$/.exec(c.req.header("Authorization") ?? "")?.[1]
     if (!key) return c.json(errorBody(c, "TRIP_ENDED", "Este viaje ya terminó."), 403)
     const point = await bodyOf(c, locationInput)
+    if (point.version < (await androidRelease(deps.storage)).minimum)
+      return c.json(
+        errorBody(c, "UPDATE_REQUIRED", "Actualiza Reparto para volver a compartir."),
+        403,
+      )
     await recordLocation(deps.ownerDb, key, point)
     return c.body(null, 204)
   })
@@ -1058,29 +1078,38 @@ export function createApp(deps: AppDeps) {
 
   // gestorIA Reparto (ADR 0247): lo del repartidor, con todas sus tiendas. Cada tienda por
   // separado, en su modo (la base le da solo lo suyo); lo que marca es la operación de Despachos.
-  app.get("/api/courier/trip/status", async c => {
-    c.header("Cache-Control","no-store")
-    return c.json(await tripState(deps.ownerDb,c.get("person").userId,zod.uuid().parse(c.req.query("device"))))
+  app.get("/api/courier/trip/status", async (c) => {
+    c.header("Cache-Control", "no-store")
+    return c.json(
+      await tripState(
+        deps.ownerDb,
+        c.get("person").userId,
+        zod.uuid().parse(c.req.query("device")),
+      ),
+    )
   })
-  app.post("/api/courier/trip", async c => {
+  app.post("/api/courier/trip", async (c) => {
     const input = await bodyOf(c, tripInput)
     if (input.action === "start" || input.action === "resume") {
       if (input.version < (await androidRelease(deps.storage)).minimum)
-        return c.json(errorBody(c, "UPDATE_REQUIRED", "Actualiza la app para compartir tu ubicación."), 409)
+        return c.json(
+          errorBody(c, "UPDATE_REQUIRED", "Actualiza la app para compartir tu ubicación."),
+          409,
+        )
     }
     c.header("Cache-Control", "no-store")
     return c.json(await changeTrip(deps.ownerDb, c.get("person").userId, input))
   })
-  app.post("/api/courier/native-device", async c => {
-    if (!deps.firebaseEnabled) return c.json({active: false})
-    const {token} = await bodyOf(c, nativeDeviceInput)
-    await nativeDevice(deps.ownerDb, c.get("person"), token, false)
-    return c.json({active: true})
+  app.post("/api/courier/native-device", async (c) => {
+    if (!deps.firebaseEnabled) return c.json({ active: false })
+    const { token } = await bodyOf(c, nativeDeviceInput)
+    const device = await nativeDevice(deps.ownerDb, c.get("person"), token, false)
+    return c.json({ active: Boolean(device), device })
   })
-  app.delete("/api/courier/native-device", async c => {
-    const {token} = await bodyOf(c, nativeDeviceInput)
+  app.delete("/api/courier/native-device", async (c) => {
+    const { token } = await bodyOf(c, nativeDeviceInput)
     await nativeDevice(deps.appDb, c.get("person"), token, true)
-    return c.json({active: false})
+    return c.json({ active: false })
   })
   app.get("/api/courier/me", async (c) => c.json(await courierMe(deps.appDb, c.get("person"))))
   app.get("/api/courier/today", async (c) =>
@@ -2259,9 +2288,9 @@ export function createApp(deps: AppDeps) {
   // Lo vacío no cuenta.
   const boardParams = (c: Context) =>
     Object.fromEntries(Object.entries(c.req.query()).filter(([, value]) => value !== ""))
-  app.get("/api/stores/:id/dispatch/couriers-live", async c => {
-    c.header("Cache-Control","no-store")
-    return c.json(await liveCouriers(deps.appDb,c.get("person"),c.req.param("id")))
+  app.get("/api/stores/:id/dispatch/couriers-live", async (c) => {
+    c.header("Cache-Control", "no-store")
+    return c.json(await liveCouriers(deps.appDb, c.get("person"), c.req.param("id")))
   })
   app.get("/api/stores/:id/dispatch", async (c) => {
     const parsed = boardQuery.safeParse(boardParams(c))

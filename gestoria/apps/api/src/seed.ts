@@ -18,7 +18,12 @@ import { seedDemoProposals } from "./seed-ai.js"
 import { seedDemoBrand } from "./seed-brand.js"
 import { seedDemoCampaigns } from "./seed-campaigns.js"
 import { seedDemoConfiguration } from "./seed-catalog.js"
-import { seedDemoCourier, seedDemoCourierCash, seedDemoCourierStreet, seedDemoLocation } from "./seed-courier.js"
+import {
+  seedDemoCourier,
+  seedDemoCourierCash,
+  seedDemoCourierStreet,
+  seedDemoLocation,
+} from "./seed-courier.js"
 import { seedDemoCustomers } from "./seed-customers.js"
 import { seedDemoDispatch } from "./seed-dispatch.js"
 import { seedDemoDispatchWeek } from "./seed-dispatch-week.js"
