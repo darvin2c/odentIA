@@ -22,6 +22,7 @@ import {
   UserRound,
 } from "lucide-react"
 import type { ReactNode } from "react"
+import { receiptWords } from "../lib/message-delivery"
 import { followText, taskOf } from "../lib/my-turn"
 import { STEP } from "../lib/order-steps"
 import {
@@ -933,13 +934,13 @@ function eventText(event: OrderEvent, currency: string): string {
   return extra.length ? `${head} · ${extra.join(" · ")}` : head
 }
 
-/** Lo que dice un aviso de su envío: nunca que llegó, porque WhatsApp no está conectado. */
+/** Lo que dice un aviso de su envío: lo que dice WhatsApp si hay recibo; si no, que no se envió. */
 function noticeState(event: OrderEvent): string {
   const d = event.detail as Record<string, unknown>
   if (d.sentByYou)
     return `enviado por usted desde su WhatsApp, por ${event.actorName ?? "alguien del equipo"}`
   if (d.opened) return "se abrió en el WhatsApp del celular para enviarlo"
-  return "sin enviar: WhatsApp todavía no está conectado"
+  return event.deliveryStatus ? receiptWords[event.deliveryStatus] : "Sin enviar"
 }
 
 /** La captura del pago que llegó con esa línea de la historia, si se guardó su imagen. */
@@ -1004,7 +1005,7 @@ export function FollowUp({ order }: { order: OrderDetail }) {
                   </span>
                 </span>
                 <span className="max-w-full self-start rounded-2xl rounded-tl-sm bg-primary-soft px-3 py-1.5 text-[13px] text-primary-soft-foreground [overflow-wrap:anywhere]">
-                  {String((event.detail as { texto?: string }).texto ?? "")}
+                  {String((event.detail as { text?: string }).text ?? "")}
                 </span>
               </span>
             </li>

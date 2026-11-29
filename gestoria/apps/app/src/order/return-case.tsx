@@ -1508,7 +1508,7 @@ export function CaseFollow({ kase, order }: { kase: ReturnCase; order: OrderDeta
       ? steps
           .slice(lastStep + 1)
           .find(
-            (e) => e.action === "notice" && (e.detail as { tipo?: string }).tipo === "return_case",
+            (e) => e.action === "notice" && (e.detail as { kind?: string }).kind === "return_case",
           )
       : undefined
   return (
@@ -1552,7 +1552,7 @@ export function CaseFollow({ kase, order }: { kase: ReturnCase; order: OrderDeta
         ) : null}
         <DetailField label={`Aviso a ${n}`}>
           {notice
-            ? `«${String((notice.detail as { texto?: string }).texto ?? "")}» · sin enviar: WhatsApp todavía no está conectado`
+            ? `«${String((notice.detail as { text?: string }).text ?? "")}» · sin enviar: WhatsApp todavía no está conectado`
             : `No se le avisó a ${n}.`}
         </DetailField>
       </DetailList>

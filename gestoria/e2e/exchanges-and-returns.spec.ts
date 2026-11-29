@@ -234,7 +234,7 @@ test("Andrea pide un cambio en el cajón, se aprueba, llega a la tienda y se rev
   // El cajón sigue abierto con lo que sigue: quién lo mueve, el aviso que quedó y las fotos.
   const next = drawer.getByRole("region", { name: "Lo que sigue" })
   await expect(next).toBeVisible()
-  await expect(next.getByText(/sin enviar/)).toBeVisible()
+  await expect(next.getByText(/sin enviar/i)).toBeVisible()
   await noSideScroll(page)
   await shot(page, "vuelta-aprobado-escritorio")
   await page.keyboard.press("Escape")

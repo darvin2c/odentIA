@@ -169,7 +169,7 @@ test("la fila abre la página; «Ver y confirmar» confirma lo que llegó y Sofi
   // El seguimiento siempre a la vista, con quién hizo cada cosa y lo que falta.
   const followUp = page.getByRole("region", { name: "El seguimiento" })
   await expect(followUp.getByText("Lo que falta")).toBeVisible()
-  await expect(followUp.getByText(/sin enviar/).first()).toBeVisible()
+  await expect(followUp.getByText(/sin enviar/i).first()).toBeVisible()
   await expect(page.getByRole("list", { name: "Pasos del pedido" })).toBeVisible()
   await noSideScroll(page)
   await shot(page, "pedido-pagina-escritorio")
