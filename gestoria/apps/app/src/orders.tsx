@@ -714,7 +714,7 @@ const PAYMENT_KINDS: Record<OrderPayment["kind"], string> = {
   al_recibir: "Al recibir",
 }
 
-function PaymentItem({ order, payment }: { order: OrderDetail; payment: OrderPayment }) {
+export function PaymentItem({ order, payment }: { order: OrderDetail; payment: OrderPayment }) {
   const { store } = useStoreContext()
   const cur = store.currency
   const canConfirm = store.permissions.includes("pagos.confirmar")
