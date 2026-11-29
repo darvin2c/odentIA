@@ -33,7 +33,7 @@ import {
   versionInput,
 } from "./catalog.js"
 import { templateIn } from "./industries.js"
-import { deliveryListOf, pad, storeRow, todayIn, variantPrices } from "./orders.js"
+import { deliveryListOf, storeRow, todayIn, variantPrices } from "./orders.js"
 import { can } from "./permissions.js"
 import { autoUnit, floorOf, lowestQuote, priceAlert } from "./pricing.js"
 import { lastEntryCost } from "./stock.js"
@@ -318,7 +318,7 @@ export async function saveGridIn(
   // Una variante que se quita no puede estar en un pedido que todavía la tiene que descontar.
   if (gone.length > 0) {
     const [open] = await tx
-      .select({ number: saleOrder.number })
+      .select({ code: saleOrder.code })
       .from(saleOrderLine)
       .innerJoin(saleOrder, eq(saleOrder.id, saleOrderLine.orderId))
       .where(
@@ -335,7 +335,7 @@ export async function saveGridIn(
       throw new StoreError(
         409,
         "VARIANT_IN_ORDER",
-        `Una variante que se quita está en el pedido ${pad(open.number)}, todavía abierto. Entrégalo o anúlalo antes.`,
+        `Una variante que se quita está en el pedido ${open.code}, todavía abierto. Entrégalo o anúlalo antes.`,
       )
   }
 

@@ -227,10 +227,12 @@ export function OrdersPage() {
                     {lineSummary(order.lines)}
                   </span>
                   <span className="col-start-2 row-start-1 flex flex-col text-right tabular-nums @3xl:col-start-auto @3xl:row-start-auto">
-                    <span className="font-semibold">{money(order.totalCents, store.currency)}</span>
+                    <span className="font-semibold">
+                      {money(order.totalCents, order.currency ?? store.currency)}
+                    </span>
                     {order.balance.dueCents > 0 && order.balance.dueCents < order.totalCents ? (
                       <span className="text-xs text-warning">
-                        falta {money(order.balance.dueCents, store.currency)}
+                        falta {money(order.balance.dueCents, order.currency ?? store.currency)}
                       </span>
                     ) : null}
                   </span>
@@ -370,9 +372,21 @@ export function Row({
   )
 }
 
+/** El total sin IGV y su IGV, encima del total: solo con un régimen que lo separa. */
+function TaxRows({ order }: { order: Pick<OrderDetail, "tax" | "currency"> }) {
+  const { tax, currency } = order
+  if (!tax) return null
+  return (
+    <>
+      <Row label="Sin IGV">{money(tax.baseCents, currency)}</Row>
+      <Row label={`IGV (${tax.percent} %)`}>{money(tax.taxCents, currency)}</Row>
+    </>
+  )
+}
+
 /** Un pedido de prueba, abierto por un enlace: lo que lleva, sin pasos de cobro ni de entrega. */
 function TestOrderBody({ order }: { order: OrderDetail }) {
-  const cur = useStoreContext().store.currency
+  const cur = order.currency
   return (
     <div className="flex flex-col gap-4">
       <PageNotice tone="aviso" label="Es una prueba">
@@ -392,9 +406,12 @@ function TestOrderBody({ order }: { order: OrderDetail }) {
           </li>
         ))}
       </ul>
-      <Row label="Total" strong>
-        {money(order.totalCents, cur)}
-      </Row>
+      <div className="flex flex-col gap-1">
+        <TaxRows order={order} />
+        <Row label="Total" strong>
+          {money(order.totalCents, cur)}
+        </Row>
+      </div>
     </div>
   )
 }
@@ -402,7 +419,7 @@ function TestOrderBody({ order }: { order: OrderDetail }) {
 function OrderBody({ order }: { order: OrderDetail }) {
   const { store } = useStoreContext()
   const can = (p: string) => store.permissions.includes(p)
-  const cur = store.currency
+  const cur = order.currency
   const absorbed = order.deliveryListCents - order.deliveryCents
   const open = !["delivered", "cancelled"].includes(order.state)
   // Con dinero devuelto, el pedido ya no se anula (lo devuelto salió de la caja).
@@ -483,6 +500,7 @@ function OrderBody({ order }: { order: OrderDetail }) {
                   ? "Gratis"
                   : money(order.deliveryCents, cur)}
           </Row>
+          <TaxRows order={order} />
           {order.totalCents < 0 ? (
             <Row label="A devolver" strong>
               {money(-order.totalCents, cur)}
@@ -648,7 +666,7 @@ function OrderBody({ order }: { order: OrderDetail }) {
 function NextStep({ order }: { order: OrderDetail }) {
   const { store } = useStoreContext()
   const due = order.balance.dueCents
-  const dueText = money(due, store.currency)
+  const dueText = money(due, order.currency)
   const text: Record<OrderDetail["state"], string | null> = {
     to_pay: order.priceExpired
       ? "El precio acordado venció: si sigue en pie, usa «Cambiar» para volver a acordarlo."
@@ -678,7 +696,7 @@ function NextStep({ order }: { order: OrderDetail }) {
   const noCharge = order.exchangeOf !== null && order.totalCents <= 0
   const refund =
     order.exchangeOf && order.balance.overCents > 0 && order.state !== "cancelled"
-      ? `Falta devolver ${money(order.balance.overCents, store.currency)}: cuando lo devuelvas desde tu app, usa «Anotar la devolución».`
+      ? `Falta devolver ${money(order.balance.overCents, order.currency)}: cuando lo devuelvas desde tu app, usa «Anotar la devolución».`
       : null
   const exchangeText: Partial<Record<OrderDetail["state"], string>> = {
     to_ship: order.stockPending
@@ -716,7 +734,7 @@ const PAYMENT_KINDS: Record<OrderPayment["kind"], string> = {
 
 function PaymentItem({ order, payment }: { order: OrderDetail; payment: OrderPayment }) {
   const { store } = useStoreContext()
-  const cur = store.currency
+  const cur = order.currency
   const canConfirm = store.permissions.includes("payments.confirm")
   const [rejecting, setRejecting] = useState(false)
   const [undoing, setUndoing] = useState(false)
@@ -908,7 +926,7 @@ function CorrectSheet({
   onClose: () => void
 }) {
   const { store } = useStoreContext()
-  const cur = store.currency
+  const cur = order.currency
   const queryClient = useQueryClient()
   const save = useMutation({
     mutationFn: (sent: { amountCents: number; operation: string }) =>
@@ -1038,7 +1056,7 @@ function CollectActions({ order }: { order: OrderDetail }) {
       {url ? (
         <div className="flex flex-col gap-1.5 rounded-lg bg-surface-muted px-3 py-2.5">
           <span className="text-xs font-semibold">
-            Link de pago por {money(order.totalCents, store.currency)}
+            Link de pago por {money(order.totalCents, order.currency)}
           </span>
           <div className="flex items-center gap-2">
             <Input
@@ -1136,7 +1154,7 @@ function OtherPayment({ order }: { order: OrderDetail }) {
 
 function ReceiptSheet({ order, onClose }: { order: OrderDetail; onClose: () => void }) {
   const { store } = useStoreContext()
-  const cur = store.currency
+  const cur = order.currency
   const queryClient = useQueryClient()
   const due = order.balance.dueCents
   const methods = useMethodsFor(order, "proof")
@@ -1327,7 +1345,7 @@ function DeliveryActions({ order }: { order: OrderDetail }) {
           onClick={() => setStep("delivered")}
         >
           <PackageCheck aria-hidden />
-          {due > 0 ? `Entregado y cobrado · ${money(due, store.currency)}` : "Entregado"}
+          {due > 0 ? `Entregado y cobrado · ${money(due, order.currency)}` : "Entregado"}
         </Button>
         {order.state === "on_the_way" ? (
           <Button variant="ghost" onClick={() => setStep("no_entregado")}>
@@ -1474,7 +1492,6 @@ const CHECK_WORDS: Record<string, string> = {
 }
 
 function History({ order }: { order: OrderDetail }) {
-  const { store } = useStoreContext()
   return (
     <ol className="flex flex-col gap-2.5">
       {order.events.map((event) => {
@@ -1512,13 +1529,13 @@ function History({ order }: { order: OrderDetail }) {
             : null,
           d.completed ? "al marcar «Entregado»" : null,
           d.previousLink ? "el link de pago de antes ya no vale" : null,
-          typeof d.before === "number" ? `antes ${money(d.before, store.currency)}` : null,
-          typeof d.amountCents === "number" ? money(d.amountCents, store.currency) : null,
+          typeof d.before === "number" ? `antes ${money(d.before, order.currency)}` : null,
+          typeof d.amountCents === "number" ? money(d.amountCents, order.currency) : null,
           typeof d.methodName === "string" ? d.methodName : null,
-          typeof d.collectedCents === "number" ? `cobró ${money(d.collectedCents, store.currency)}` : null,
-          typeof d.dueCents === "number" ? `faltan ${money(d.dueCents, store.currency)}` : null,
+          typeof d.collectedCents === "number" ? `cobró ${money(d.collectedCents, order.currency)}` : null,
+          typeof d.dueCents === "number" ? `faltan ${money(d.dueCents, order.currency)}` : null,
           typeof d.refundDueCents === "number"
-            ? `falta devolver ${money(d.refundDueCents, store.currency)}`
+            ? `falta devolver ${money(d.refundDueCents, order.currency)}`
             : null,
           typeof d.agency === "string" ? `por ${d.agency}` : null,
           typeof d.tracking === "string" ? `envío ${d.tracking}` : null,

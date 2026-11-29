@@ -347,6 +347,8 @@ export interface CustomerDetail {
   orders: {
     id: string
     number: string
+    /** La moneda con que nació el pedido. */
+    currency: string | null
     state: OrderState
     paymentCollection: PaymentCollection
     channel: OrderChannel

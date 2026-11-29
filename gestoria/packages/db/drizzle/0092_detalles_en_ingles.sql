@@ -120,14 +120,8 @@ WHERE jsonb_typeof(detail->'refused') = 'array' AND (detail->'refused') ?| ARRAY
 UPDATE store_event SET detail = pg_temp.rename_detail_keys(detail, '{"distrito":"district","de":"from","a":"to","zona":"zone","quitada":"removed","antes":"before"}'::jsonb)
 WHERE action = 'settings.delivery' AND detail ?| ARRAY['distrito', 'de', 'a', 'zona', 'antes', 'quitada'];
 --> statement-breakpoint
-UPDATE store_event SET detail = jsonb_set(detail, '{name}',
-  pg_temp.rename_detail_keys(detail->'name', '{"antes":"before","ahora":"after"}'))
-WHERE action = 'settings.store' AND (detail->'name') ?| ARRAY['antes','ahora'];
---> statement-breakpoint
-UPDATE store_event SET detail = jsonb_set(detail, '{country}',
-  pg_temp.rename_detail_keys(detail->'country', '{"antes":"before","ahora":"after"}'))
-WHERE action = 'settings.store' AND (detail->'country') ?| ARRAY['antes','ahora'];
---> statement-breakpoint
-UPDATE store_event SET detail = jsonb_set(detail, '{timeZone}',
-  pg_temp.rename_detail_keys(detail->'timeZone', '{"antes":"before","ahora":"after"}'))
-WHERE action = 'settings.store' AND (detail->'timeZone') ?| ARRAY['antes','ahora'];
+-- Cada entrada de settings.store guarda el valor anterior y el siguiente de un campo de DATA_COLUMNS.
+UPDATE store_event SET detail = (
+  SELECT jsonb_object_agg(key, pg_temp.rename_detail_keys(value, '{"antes":"before","ahora":"after"}'))
+  FROM jsonb_each(detail)
+) WHERE action = 'settings.store' AND jsonb_typeof(detail) = 'object' AND detail <> '{}';

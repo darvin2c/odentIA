@@ -48,7 +48,6 @@ import {
   type LinkDeps,
   type OrderInput,
   orderInput,
-  pad,
   quoteOrderIn,
   variantPrices,
 } from "../orders.js"
@@ -509,7 +508,9 @@ const SCHEMAS = {
   }),
   quote: quoteSchema,
   build_order: orderSchema,
-  payment_link: z.object({ order: z.string().describe("El número del pedido, como «0143»") }),
+  payment_link: z.object({
+    order: z.string().describe("El número del pedido tal como lo ves, como «0143» o «CR-0143»"),
+  }),
   record_payment: z.object({
     order: z.string(),
     amount: amount
@@ -1398,7 +1399,7 @@ async function createOrder(ctx: SofiToolContext, args: z.infer<typeof orderSchem
       ctx.trace.amounts.add(same.totalCents)
       return {
         ok: true,
-        order: pad(same.number),
+        order: same.code,
         status: stateWords(same, await balanceIn(tx, same)),
         total: formatMoney(same.totalCents, ctx.currency),
         note: "Ya estaba anotado así: es el mismo pedido, con su número. No lo vuelvas a armar.",
@@ -1457,7 +1458,7 @@ async function createOrder(ctx: SofiToolContext, args: z.infer<typeof orderSchem
       order: created.number,
       status: stateWords({ state: created.state, paymentCollection: created.paymentCollection }),
       total: formatMoney(created.totalCents, ctx.currency),
-      ...(open.length ? { reemplaza: open.map((o) => pad(o.number)) } : {}),
+      ...(open.length ? { reemplaza: open.map((o) => o.code) } : {}),
       ...(created.priceExpiresAt
         ? {
             deadline: `El precio negociado vale si lo paga hasta ${momentWords(ctx.timeZone, created.priceExpiresAt, ctx.now)}`,
@@ -1482,14 +1483,14 @@ async function paymentLink(ctx: SofiToolContext, args: z.infer<typeof SCHEMAS.pa
     ctx.trace.amounts.add(order.totalCents)
     return {
       ok: true,
-      order: pad(order.number),
+      order: order.code,
       link: url,
       total: formatMoney(order.totalCents, ctx.currency),
     }
   } catch (error) {
     // Sin link (no conectado, en modo prueba o en «Probar a Sofi»), el pedido sigue en pie: que
     // no lo vuelva a armar para cobrarlo de otra forma.
-    const keep = `El pedido ${pad(order.number)} ya está anotado: no lo vuelvas a armar. Ofrece la siguiente forma de cobro de la tienda en ese mismo pedido`
+    const keep = `El pedido ${order.code} ya está anotado: no lo vuelvas a armar. Ofrece la siguiente forma de cobro de la tienda en ese mismo pedido`
     if (
       error instanceof StoreError &&
       (error.code === "LINK_NOT_CONNECTED" || error.code === LINK_REVOKED)
@@ -1546,7 +1547,7 @@ async function receipt(ctx: SofiToolContext, args: z.infer<typeof SCHEMAS.record
     if (dueCents > 0) ctx.trace.amounts.add(dueCents)
     return {
       ok: true,
-      order: pad(order.number),
+      order: order.code,
       status: stateWords({ state: "to_confirm", paymentCollection: order.paymentCollection }),
       recorded_amount: formatMoney(cents, ctx.currency),
       order_total: formatMoney(order.totalCents, ctx.currency),
@@ -1597,7 +1598,7 @@ async function orders(ctx: SofiToolContext) {
           part.remaining = formatMoney(balance.dueCents, ctx.currency)
         }
         return {
-          order: pad(o.number),
+          order: o.code,
           status: stateWords(o, balance),
           total: formatMoney(o.totalCents, ctx.currency),
           ...part,

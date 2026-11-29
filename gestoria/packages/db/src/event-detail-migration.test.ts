@@ -245,6 +245,7 @@ it("migra las claves y conserva cada valor, la fila, el texto libre y el orden",
       action: "settings.store",
       detail: {
         name: { antes: "A", ahora: "B" },
+        currency: { antes: "PEN", ahora: "USD" },
         country: { antes: "PE", ahora: "EC" },
         timeZone: { antes: "America/Lima", ahora: "America/Guayaquil" },
       },
@@ -308,6 +309,7 @@ it("migra las claves y conserva cada valor, la fila, el texto libre y el orden",
     (await owner.select().from(storeEvent).where(eq(storeEvent.id, settings!.id)))[0]?.detail,
   ).toEqual({
     name: { before: "A", after: "B" },
+    currency: { before: "PEN", after: "USD" },
     country: { before: "PE", after: "EC" },
     timeZone: { before: "America/Lima", after: "America/Guayaquil" },
   })

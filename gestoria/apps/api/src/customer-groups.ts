@@ -64,8 +64,6 @@ const DAY_MS = 86_400_000
 const fold = (text: string) =>
   text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().replace(/\s+/g, " ").trim()
 
-const orderNumber = (number: number) => String(number).padStart(4, "0")
-
 const inUuids = (column: ReturnType<typeof sql.raw>, ids: string[]) =>
   sql`${column} in (${sql.join(
     ids.map((id) => sql`${id}::uuid`),
@@ -791,7 +789,7 @@ export async function wantedIn(
   const carts = await tx
     .select({
       id: saleOrder.id,
-      number: saleOrder.number,
+      code: saleOrder.code,
       createdAt: saleOrder.createdAt,
       totalCents: saleOrder.totalCents,
     })
@@ -836,7 +834,7 @@ export async function wantedIn(
         text: `${text} · ${formatMoney(cart.totalCents, currency)}`,
         item: text,
         at: cart.createdAt.toISOString(),
-        orderNumber: orderNumber(cart.number),
+        orderNumber: cart.code,
       })
     }
   }

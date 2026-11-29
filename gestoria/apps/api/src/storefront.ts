@@ -21,6 +21,7 @@ import { variantPrices } from "./orders.js"
 import { autoUnitCents } from "./pricing.js"
 import { COLLECTION_RANK } from "./settings.js"
 import { dateWords, valueText } from "./sofi/product-sheet.js"
+import { contactLinks } from "./store-rules.js"
 import { inStore } from "./stores.js"
 import { storeClockIn } from "./time.js"
 
@@ -95,6 +96,11 @@ export async function showcaseIn(
       publicName: store.publicName,
       brandColor: store.brandColor,
       currency: store.currency,
+      contactWhatsapp: store.contactWhatsapp,
+      contactEmail: store.contactEmail,
+      socialInstagram: store.socialInstagram,
+      socialTiktok: store.socialTiktok,
+      socialFacebook: store.socialFacebook,
     })
     .from(store)
     .where(eq(store.id, storeId))
@@ -229,6 +235,8 @@ export async function showcaseIn(
       color: shop!.brandColor,
       currency: shop!.currency,
       link: link?.name ?? null,
+      /** Cómo escribirle o encontrarla (Datos de la tienda): al pie de la página. */
+      contact: contactLinks(shop!),
       deliveries: deliveries.map((d) => ({
         id: d.id,
         name: d.name,

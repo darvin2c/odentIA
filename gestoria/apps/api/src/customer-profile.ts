@@ -122,7 +122,6 @@ const MONTHS = [
 /** Los días de cada mes, con el 29 de febrero: el cumpleaños no lleva año. */
 const MONTH_DAYS = [31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31]
 
-const pad = (number: number) => String(number).padStart(4, "0")
 const fold = (text: string) =>
   text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().replace(/\s+/g, " ").trim()
 
@@ -351,7 +350,7 @@ export interface FactRow {
   source: FactSource
   quote: string | null
   orderId: string | null
-  orderNumber: number | null
+  orderNumber: string | null
   alternatives: string[]
   actorUserId: string
   actorName: string | null
@@ -369,7 +368,7 @@ export async function factRowsIn(tx: Db, storeId: string, family: string[]): Pro
       source: customerFact.source,
       quote: customerFact.quote,
       orderId: customerFact.orderId,
-      orderNumber: saleOrder.number,
+      orderNumber: saleOrder.code,
       alternatives: customerFact.alternatives,
       actorUserId: customerFact.actorUserId,
       actorName: accountCopy.name,
@@ -420,7 +419,7 @@ export async function customerProfileIn(
       raw: now.value,
       source: now.source,
       quote: now.quote,
-      orderNumber: now.orderNumber === null ? null : pad(now.orderNumber),
+      orderNumber: now.orderNumber,
       at: now.createdAt.toISOString(),
       byName: byNameOf(now),
       // Lo que corrigió la tienda está claro.
@@ -434,7 +433,7 @@ export async function customerProfileIn(
           value: factText(key, r.value),
           source: r.source,
           quote: r.quote,
-          orderNumber: r.orderNumber === null ? null : pad(r.orderNumber),
+          orderNumber: r.orderNumber,
           byName: byNameOf(r),
           at: r.createdAt.toISOString(),
         })),

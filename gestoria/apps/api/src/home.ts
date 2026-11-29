@@ -14,7 +14,7 @@ import { cashToReceiveIn } from "./cash.js"
 import { similarIn } from "./customers.js"
 import { dueOn } from "./dispatch.js"
 import { setupIn } from "./onboarding.js"
-import { missedSql, pad, paidWithoutStockIn } from "./orders.js"
+import { missedSql, paidWithoutStockIn } from "./orders.js"
 import { can, type StoreSeat } from "./permissions.js"
 import { type QuestionLine, questionLinesIn } from "./questions.js"
 import { collectedSinceIn, pendingNowIn } from "./sofi/reports.js"
@@ -119,7 +119,7 @@ async function paymentsToConfirm(tx: Db, storeId: string): Promise<ToDoItem[]> {
   const rows = await tx
     .select({
       orderId: saleOrder.id,
-      number: saleOrder.number,
+      number: saleOrder.code,
       customer: saleOrder.customerName,
       amount: orderPayment.amountCents,
       kind: orderPayment.kind,
@@ -140,7 +140,7 @@ async function paymentsToConfirm(tx: Db, storeId: string): Promise<ToDoItem[]> {
     kind: "pago",
     when: "ahora",
     orderId: p.orderId,
-    number: pad(p.number),
+    number: p.number,
     customer: p.customer,
     amountCents: p.amount,
     method: p.method,
@@ -152,13 +152,13 @@ async function paymentsToConfirm(tx: Db, storeId: string): Promise<ToDoItem[]> {
 async function missedOrders(tx: Db, storeId: string): Promise<ToDoItem[]> {
   const rows = await tx.execute<{
     id: string
-    number: number
+    code: string
     customer_name: string
     deliver_on: string | null
     reason: string | null
     missed_at: string
   }>(sql`
-    select o.id, o.number, o.customer_name, o.deliver_on::text as deliver_on,
+    select o.id, o.code, o.customer_name, o.deliver_on::text as deliver_on,
       e.detail->>'reason' as reason, e.created_at as missed_at
     from sale_order o
     join lateral (
@@ -171,7 +171,7 @@ async function missedOrders(tx: Db, storeId: string): Promise<ToDoItem[]> {
     kind: "no_entregado",
     when: "ahora",
     orderId: o.id,
-    number: pad(o.number),
+    number: o.code,
     customer: o.customer_name,
     reason: o.reason ?? "",
     missedAt: new Date(o.missed_at),
