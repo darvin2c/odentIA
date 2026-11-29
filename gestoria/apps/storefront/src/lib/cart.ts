@@ -47,6 +47,8 @@ export interface PendingOrder {
   totalCents: number
   deliveryCents: number
   advanceCents: number
+  /** Si se paga con «Pagar ahora» (pidió con el link o adelanta con él). */
+  paysOnline: boolean
   heldUntil: string | null
   lines: { productName: string; variantName: string; quantity: number; unitCents: number }[]
   canAbandon: boolean

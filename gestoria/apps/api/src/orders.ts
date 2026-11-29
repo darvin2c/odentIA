@@ -52,7 +52,7 @@ import {
 } from "drizzle-orm"
 import { z } from "zod"
 import type { Person } from "./account.js"
-import { agentName, isAgent, SOFI_ACTOR } from "./agent.js"
+import { agentName, isAgent, SOFI_ACTOR, STOREFRONT_ACTOR } from "./agent.js"
 import { paymentOwnerOf } from "./attachments.js"
 import { balanceIn, balancesIn, overIfConfirmed, unpaidBalance } from "./balance.js"
 import { imageType, sellsWithoutStock, wholesaleOf } from "./catalog.js"
@@ -1205,7 +1205,10 @@ export async function createOrderIn(
   const number = await nextNumber(tx, storeId, options.test ?? false, { lock: false })
   // Su saldo a favor (dinero): se usa solo en su próxima compra, hasta lo que cuesta. Lo de prueba no.
   const credit =
-    client && !options.test ? await creditForOrderIn(tx, storeId, client.id, now) : null
+    // La web sin cuenta no conoce el saldo a favor (cotiza sin él): ahí lo aplica la tienda o Sofi.
+    client && !options.test && actorUserId !== STOREFRONT_ACTOR
+      ? await creditForOrderIn(tx, storeId, client.id, now)
+      : null
   const creditCents = credit ? Math.min(credit.leftCents, q.totalCents) : 0
   const totalCents = q.totalCents - creditCents
   // Al recibir (lienzo de Pedidos, tablero 12): la regla única de la tienda. A Sofi la frena (dice la

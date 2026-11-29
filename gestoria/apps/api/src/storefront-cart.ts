@@ -14,7 +14,7 @@ import {
   storeLink,
   storePaymentMethod,
 } from "@gestoria/db"
-import { and, asc, desc, eq, gte, inArray, isNotNull, isNull, or, sql } from "drizzle-orm"
+import { and, asc, desc, eq, gt, gte, inArray, isNotNull, isNull, or, sql } from "drizzle-orm"
 import { z } from "zod"
 import { STOREFRONT_ACTOR, withAgent } from "./agent.js"
 import { balanceIn } from "./balance.js"
@@ -57,6 +57,10 @@ import { StoreError } from "./stores.js"
 
 const MAX_QUANTITY = 20
 const MAX_LINES = 10
+/** Cuánto frena «Ya no lo quiero» un «Pagar ahora» recién tocado. */
+const RECENT_PAYMENT_MS = 10 * 60_000
+/** Cuántos pedidos de la web por pagar puede tener una tienda a la vez. */
+export const OPEN_WEB_ORDERS = 100
 
 const version = z.int().min(1)
 const linesInput = z
@@ -116,6 +120,8 @@ export const cartOrderInput = z.object({
 export const cartAbandonInput = z.object({ orderId: z.uuid() })
 
 export interface StorefrontCartDeps {
+  /** La clave compartida con la web de las tiendas (`clientIp`). */
+  storefrontKey?: string | null
   /** Solo para saber de qué tienda es el link. */
   ownerDb: Db
   appDb: Db
@@ -255,23 +261,33 @@ async function abandonBlockIn(
       "Ese pedido ya no se puede dejar desde aquí: escríbele a la tienda.",
     )
   const balance = await balanceIn(tx, order)
-  const [attempt] = await tx
-    .select({ id: paymentAttempt.id })
-    .from(paymentAttempt)
-    .where(
-      and(
-        eq(paymentAttempt.orderId, order.id),
-        inArray(paymentAttempt.status, ["open", "unknown"]),
-      ),
-    )
-    .limit(1)
-  // Un pago que quizá está saliendo no se deja atrás: anularlo invitaría a pagar dos veces.
-  const liveLink = order.linkUrl && (!order.linkExpiresAt || order.linkExpiresAt > now)
-  if (balance.pendingCents > 0 || balance.confirmedCents > 0 || attempt || liveLink)
+  if (balance.pendingCents > 0 || balance.confirmedCents > 0)
     return new StoreError(
       409,
       "PAYMENT_PENDING",
       "Ese pedido tiene un pago en marcha: escríbele a la tienda antes de cambiarlo.",
+    )
+  // Solo frena un «Pagar ahora» de hace un momento, que quizá se está pagando. Uno viejo o vencido
+  // no traba a la clienta: si igual llegara a pagarse, entra como pagado de un pedido anulado y la
+  // tienda lo devuelve (nunca se da por pagado otro pedido).
+  const [recent] = await tx
+    .select({ id: paymentAttempt.id })
+    .from(paymentAttempt)
+    .where(
+      and(
+        eq(paymentAttempt.storeId, order.storeId),
+        eq(paymentAttempt.orderId, order.id),
+        inArray(paymentAttempt.status, ["open", "unknown"]),
+        gt(paymentAttempt.updatedAt, new Date(now.getTime() - RECENT_PAYMENT_MS)),
+        or(isNull(paymentAttempt.expiresAt), gt(paymentAttempt.expiresAt, now)),
+      ),
+    )
+    .limit(1)
+  if (recent)
+    return new StoreError(
+      409,
+      "PAYMENT_PENDING",
+      "Acabas de abrir el pago. Si no pagaste, espera unos minutos y vuelve a intentarlo.",
     )
   return null
 }
@@ -487,7 +503,9 @@ async function viewIn(deps: StorefrontCartDeps, tx: Db, storeId: string, cart: C
             totalCents: result.quote.totalCents,
             freeFromCents: result.freeFromCents,
           }
-        else problem = "Revisa tu carrito: algo cambió en la tienda"
+        else
+          problem =
+            Object.values(result.fields ?? {})[0] ?? "Revisa tu carrito: algo cambió en la tienda"
       } catch (error) {
         if (!(error instanceof StoreError) || error.code !== "VALIDATION_ERROR") throw error
         problem = error.message
@@ -519,6 +537,8 @@ async function viewIn(deps: StorefrontCartDeps, tx: Db, storeId: string, cart: C
       totalCents: o.totalCents,
       deliveryCents: o.deliveryCents,
       advanceCents: o.advanceCents,
+      // «Pagar ahora» va solo si se pidió con el link o hay un adelanto por pagar con él.
+      paysOnline: o.paymentCollection === "link" || o.advanceCents > 0,
       heldUntil: o.heldUntil,
       lines: orderLines,
       canAbandon: !(await abandonBlockIn(tx, o, now)),
@@ -582,12 +602,27 @@ async function viewIn(deps: StorefrontCartDeps, tx: Db, storeId: string, cart: C
 /* ------------------------------------------------------------------ las operaciones */
 
 /** Solo lo que la tienda muestra en la web entra al carrito; el stock avisa, no impide elegir. */
-async function mustBeShownIn(tx: Db, storeId: string, lines: StorefrontCartLine[], now: Date) {
+/**
+ * Lo que se elige tiene que estar en la web. Una talla o un color nuevos (o más de lo que ya
+ * tenía), además, tienen que alcanzar: si no hay, no se cambia (lo de antes queda como estaba).
+ */
+async function mustBeShownIn(
+  tx: Db,
+  storeId: string,
+  lines: StorefrontCartLine[],
+  now: Date,
+  before: StorefrontCartLine[] = [],
+) {
   const checked = await checkLinesIn(tx, storeId, lines, now)
+  const had = new Map<string, number>()
+  for (const line of before) had.set(line.variantId, (had.get(line.variantId) ?? 0) + line.quantity)
   const fields: Record<string, string> = {}
   checked.forEach((line, i) => {
     if (line.problem?.code === "unavailable")
       fields[`lines.${i}.variantId`] = line.problem.message
+    else if (line.problem && line.quantity > (had.get(line.variantId) ?? 0))
+      fields[`lines.${i}.${had.has(line.variantId) ? "quantity" : "variantId"}`] =
+        line.problem.code === "sold_out" ? "Esa no hay: elige otra" : line.problem.message
   })
   const first = Object.values(fields)[0]
   if (first) throw new StoreError(400, "VALIDATION_ERROR", first, fields)
@@ -644,7 +679,7 @@ export async function setCartLines(
   return inCart(deps, link, cartId, key, async (tx, storeId, cart) => {
     if ((await cartOrdersIn(tx, storeId, cart)).pending) throw orderOpen()
     if (input.version !== cart.version) throw cartChanged()
-    await mustBeShownIn(tx, storeId, input.lines, deps.now?.() ?? new Date())
+    await mustBeShownIn(tx, storeId, input.lines, deps.now?.() ?? new Date(), cart.lines)
     return viewIn(deps, tx, storeId, await saveIn(tx, cart, { lines: input.lines }))
   })
 }
@@ -696,6 +731,25 @@ export async function orderCart(
         deliveryMethodId: "Elige cómo te llega",
       })
     const now = deps.now?.() ?? new Date()
+    // Cada pedido de la web separa stock: con demasiados por pagar a la vez, se frena (que nadie
+    // deje a la tienda sin nada que vender abriendo carritos).
+    const [open] = await tx
+      .select({ n: sql<number>`count(*)::int` })
+      .from(saleOrder)
+      .where(
+        and(
+          eq(saleOrder.storeId, storeId),
+          eq(saleOrder.createdBy, STOREFRONT_ACTOR),
+          eq(saleOrder.state, "to_pay"),
+          gt(saleOrder.heldUntil, now),
+        ),
+      )
+    if (open!.n >= OPEN_WEB_ORDERS)
+      throw new StoreError(
+        429,
+        "TOO_MANY",
+        "La tienda tiene muchos pedidos por pagar ahora. Escríbele para separarlo.",
+      )
     const fields: Record<string, string> = {}
     ;(await checkLinesIn(tx, storeId, cart.lines, now)).forEach((line, i) => {
       if (line.problem)
@@ -758,6 +812,8 @@ export async function abandonCartOrder(
     const order = await lockOrder(tx, storeId, found.id).catch((error) => {
       throw error instanceof StoreError && error.code === "NOT_FOUND" ? cartChanged() : error
     })
+    // Venció y gestorIA lo anuló entre medio: ya quedó como pedía.
+    if (order.state === "cancelled") return viewIn(deps, tx, storeId, cart)
     const blocked = await abandonBlockIn(tx, order, now)
     if (blocked) throw blocked
     await cancelOrderIn(tx, storeId, STOREFRONT_ACTOR, order.id, "Lo dejó desde la web", {

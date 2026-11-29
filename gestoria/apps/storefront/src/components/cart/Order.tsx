@@ -93,7 +93,7 @@ export function Pending({
   const until = order.heldUntil ? Date.parse(order.heldUntil) : null
   const [expired, setExpired] = useState(() => until !== null && until <= Date.now())
   const path = orderPath(order.url)
-  const online = options.payments.some((p) => p.collection === "link")
+  const online = order.paysOnline && options.payments.some((p) => p.collection === "link")
   const due = order.advanceCents || order.totalCents
   const m = (cents: number) => money(cents, data.currency)
   const busy = cart.busy !== null

@@ -102,6 +102,8 @@ export async function publicOrder(db: Db, link: string, token: string) {
       heldUntil: order.heldUntil,
       paid: balance.paid && order.state !== "cancelled",
       dueCents: balance.dueCents,
+      // Lo que cobra «Pagar ahora»: el total o, si paga al recibir con adelanto, solo el adelanto.
+      payNowCents: advanceDue(order),
     }
   })
 }

@@ -1,5 +1,5 @@
 ---
-import { API_ORIGIN } from "../../lib/origin"
+import { API_ORIGIN, withVisitor } from "../../lib/origin"
 import { storeOf } from "../../lib/store"
 
 export const prerender = false
@@ -14,6 +14,8 @@ interface Summary {
   heldUntil: string | null
   paid: boolean
   dueCents: number
+  /** Lo que cobra «Pagar ahora»: el total o, si paga al recibir con adelanto, solo el adelanto. */
+  payNowCents: number
 }
 const link = storeOf(Astro.url.hostname, import.meta.env.DEV)
 const token = Astro.params.token ?? ""
@@ -35,7 +37,7 @@ try {
   } else {
     if (Astro.request.method === "POST") {
       // En Workers solo existen «follow» y «manual»: no se sigue ninguna redirección.
-      const attempt = await fetch(`${endpoint}/payment-attempts`, { method: "POST", redirect: "manual" })
+      const attempt = await withVisitor(fetch, Astro.request)(`${endpoint}/payment-attempts`, { method: "POST", redirect: "manual" })
       const data = await attempt.json() as { url?: string; error?: { message: string } }
       if (attempt.ok && data.url && new URL(data.url).protocol === "https:") {
         return new Response(null, { status: 303, headers: { Location: data.url, "Cache-Control": "no-store", "Referrer-Policy": "no-referrer" } })
@@ -43,7 +45,7 @@ try {
       message = data.error?.message ?? "No pudimos abrir el pago. Revisa el estado de tu pedido."
       Astro.response.status = attempt.ok ? 502 : attempt.status
     }
-    const response = await fetch(endpoint, { redirect: "manual" })
+    const response = await withVisitor(fetch, Astro.request)(endpoint, { redirect: "manual" })
     if (response.ok) summary = await response.json() as Summary
     else Astro.response.status = response.status
   }
@@ -66,8 +68,10 @@ const status = summary?.state === "cancelled" ? "Pedido anulado" : summary?.paid
     {summary.name && <p>{summary.name}, este es el detalle de tu compra.</p>}
     <div class="columns">
       <section aria-label="Productos">{summary.lines.map(line => <article><div><strong>{line.name}</strong><p>{line.variant} · Cantidad {line.quantity}</p></div><b>{money(line.unitCents * line.quantity)}</b></article>)}</section>
-      <section class="total" aria-label="Resumen del pedido"><p>Envío <b>{money(summary.deliveryCents)}</b></p><h2>Total <span>{money(summary.totalCents)}</span></h2>
-        {summary.state === "to_pay" && !expired && !summary.paid && <form method="post"><button>Pagar ahora</button></form>}
+      <section class="total" aria-label="Resumen del pedido"><p>Envío <b>{summary.deliveryCents ? money(summary.deliveryCents) : "Gratis"}</b></p><h2>Total <span>{money(summary.totalCents)}</span></h2>
+        {summary.payNowCents < summary.totalCents && !summary.paid && <p>Adelanto que pagas ahora <b>{money(summary.payNowCents)}</b></p>}
+        {summary.payNowCents < summary.totalCents && !summary.paid && <p>Al recibir <b>{money(summary.totalCents - summary.payNowCents)}</b></p>}
+        {summary.state === "to_pay" && !expired && !summary.paid && <form method="post"><button>Pagar ahora · {money(summary.payNowCents)}</button></form>}
       </section>
     </div></> : <h1>{Astro.response.status === 404 ? "No encontramos ese pedido" : "No pudimos abrir tu pedido"}</h1>}
   {message && <p role="alert">{message}</p>}
