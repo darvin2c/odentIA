@@ -33,7 +33,10 @@ async function openStore(
   const [existing] = await tx.select({ id: store.id }).from(store).where(eq(store.id, data.account))
   if (existing) return { status: "done", message: "La tienda ya estaba abierta." }
   if (!isCurrency(data.currency))
-    return { status: "failed", message: `gestorIA no vende en ${data.currency}: elige otra moneda.` }
+    return {
+      status: "failed",
+      message: `gestorIA no vende en ${data.currency}: elige otra moneda.`,
+    }
   // La copia de su cuenta: la de la administración hasta que entre (cada token la pone al día).
   await tx
     .insert(accountCopy)
@@ -126,7 +129,11 @@ export async function receiveAdminRequest(
     if (seen) {
       const saved: string = seen.status
       return {
-        status: (saved === "hecho" ? "done" : saved === "fallo" ? "failed" : saved) as Result["status"],
+        status: (saved === "hecho"
+          ? "done"
+          : saved === "fallo"
+            ? "failed"
+            : saved) as Result["status"],
         message: seen.message,
       }
     }

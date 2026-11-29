@@ -84,11 +84,11 @@ import {
   whatsappLink,
 } from "./lib/customers"
 import { HOME_KEY } from "./lib/home"
-import { STATE_TONE, stateName } from "./lib/orders"
 import { type ConsentState, type CustomerCampaigns, respondsText, shortDate } from "./lib/profile"
 import { money } from "./lib/store"
 import { toUrl } from "./lib/url-params"
 import { NewOrderSheet, type OrderDraft } from "./orders"
+import { StepBadge } from "./parts"
 import { ArgosKnows, CustomerCampaignsCard, FromArgos, ProfileCard, WhenToWrite } from "./profile"
 import { StoreHeader, useStoreContext } from "./stores"
 
@@ -968,9 +968,8 @@ function CustomerCard({ customer }: { customer: CustomerDetail }) {
                 {customer.orders.map((o) => (
                   <li key={o.id}>
                     <Link
-                      to="/s/$id/orders"
-                      params={{ id: store.id }}
-                      search={{ order: o.id }}
+                      to="/s/$id/orders/$orderId"
+                      params={{ id: store.id, orderId: o.id }}
                       className="grid grid-cols-[3rem_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 rounded-md px-2 py-2.5 text-sm transition-colors hover:bg-surface-muted focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/30 focus-visible:ring-inset sm:grid-cols-[3rem_minmax(0,1fr)_5.5rem_auto]"
                     >
                       <span className="font-mono tabular-nums">{o.number}</span>
@@ -997,7 +996,7 @@ function CustomerCard({ customer }: { customer: CustomerDetail }) {
                       <span className="hidden text-right tabular-nums sm:block">
                         {money(o.totalCents, o.currency ?? store.currency)}
                       </span>
-                      <Badge variant={STATE_TONE[o.state]}>{stateName(o)}</Badge>
+                      <StepBadge step={o.step} />
                     </Link>
                   </li>
                 ))}
@@ -1140,9 +1139,8 @@ function CustomerCard({ customer }: { customer: CustomerDetail }) {
           onCreated={(orderId) => {
             setRepeating(false)
             void navigate({
-              to: "/s/$id/orders",
-              params: { id: store.id },
-              search: { order: orderId },
+              to: "/s/$id/orders/$orderId",
+              params: { id: store.id, orderId },
             })
           }}
         />

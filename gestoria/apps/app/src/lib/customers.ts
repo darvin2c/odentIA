@@ -1,4 +1,5 @@
 import { normalizeCountry, toE164 } from "@odentia/ui-patterns"
+import type { OrderStep } from "./order-steps"
 import {
   type Balance,
   CHANNELS,
@@ -350,6 +351,7 @@ export interface CustomerDetail {
     /** La moneda con que nació el pedido. */
     currency: string | null
     state: OrderState
+    step: OrderStep
     paymentCollection: PaymentCollection
     channel: OrderChannel
     totalCents: number

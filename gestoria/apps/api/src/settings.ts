@@ -25,10 +25,12 @@ import { z } from "zod"
 import type { Person } from "./account.js"
 import { couriersIn, slotLabel, storeSlotsIn } from "./couriers.js"
 import { checkZonesIn, shipPointOf, type ZoneSent, zoneInput, zonesProblem } from "./delivery.js"
+import { fitProposalsIn } from "./fit-learning.js"
 import { chargingPaymentsIn, setupFactsIn, setupSteps, skippedStepsIn } from "./onboarding.js"
 import { linkStateIn } from "./payment-gateway.js"
 import { BANKS, MAX_METHODS, patchOf, paymentMethodsIn } from "./payment-methods.js"
 import { can } from "./permissions.js"
+import { returnPolicyIn } from "./return-cases.js"
 import { inStore, StoreError } from "./stores.js"
 import { supportForTeam } from "./support.js"
 
@@ -512,6 +514,9 @@ export async function configOverview(appDb: Db, person: Person, storeId: string,
           .from(agentGap)
           .where(and(eq(agentGap.storeId, storeId), isNull(agentGap.outcome)))
       : []
+    // Y lo que gestorIA propone de la horma de un producto que vuelve seguido por la talla.
+    const fits = seesSofi ? await fitProposalsIn(tx, storeId, now) : []
+    const returns = await returnPolicyIn(tx, storeId)
     // El WhatsApp conectado: solo su número, para quien lo cambia (la clave nunca sale de aquí).
     const [whatsapp] = seesSofi
       ? await tx
@@ -548,6 +553,13 @@ export async function configOverview(appDb: Db, person: Person, storeId: string,
       /** El punto de despacho: puesto, por confirmar (la plaza de su distrito) o sin poner. */
       shipPoint: shipPoint?.confirmed ? "set" : shipPoint ? "to_confirm" : "missing",
       slots: slots.length,
+      // La política de cambios y devoluciones: la guardada, o la recomendada mientras no la guarde.
+      returnPolicy: {
+        saved: returns.saved,
+        rubro: returns.policy.rubro,
+        exchangeDays: returns.policy.exchangeDays,
+        refunds: returns.policy.refunds,
+      },
       team: {
         members: Number(members?.n ?? 0),
         invitations: Number(invited?.n ?? 0),
@@ -557,7 +569,12 @@ export async function configOverview(appDb: Db, person: Person, storeId: string,
         supportAsks,
       },
       sofi: seesSofi
-        ? { enabled: agent?.enabled ?? false, tried: facts.triedSofi, toAnswer: gaps?.open ?? 0 }
+        ? {
+            enabled: agent?.enabled ?? false,
+            tried: facts.triedSofi,
+            toAnswer: gaps?.open ?? 0,
+            toReview: fits.length,
+          }
         : null,
       plan: can(seat, "plan") ? await planLineIn(tx, storeId) : null,
       whatsapp: seesSofi ? { displayNumber: whatsapp?.displayNumber ?? null } : null,

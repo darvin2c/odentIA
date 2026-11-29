@@ -9,13 +9,10 @@ import {
   dayName,
   itemText,
   missedReason,
-  missedTrips,
-  missedTripsText,
   nextDay,
   type OrderEvent,
   stateName,
   storeToday,
-  whatsappWithText,
 } from "./orders"
 
 const balance = (over: Partial<Balance>): Balance => ({
@@ -86,6 +83,10 @@ describe("volvió sin entregar (tablero 6)", () => {
     createdAt: "2026-11-25T19:05:00Z",
     actorName: "Kevin",
     byLink: false,
+    actor: "courier",
+    name: "Kevin",
+    step: null,
+    quote: null,
   })
 
   it("el 0142 no contestó y vuelve a salir: se dice el motivo hasta que sale otra vez", () => {
@@ -93,22 +94,6 @@ describe("volvió sin entregar (tablero 6)", () => {
     expect(missedReason({ state: "to_ship", events: back })).toBe("No contestó")
     expect(missedReason({ state: "on_the_way", events: [...back, event("shipped")] })).toBeNull()
     expect(missedReason({ state: "to_ship", events: [event("shipped")] })).toBeNull()
-  })
-
-  it("«No se entregó» dice si es la primera vez en ese pedido o cuántas ya hubo", () => {
-    expect(missedTripsText(missedTrips({ events: [event("shipped")] }))).toBe(
-      "Es la primera vez que este pedido no se entrega.",
-    )
-    const twice = [
-      event("shipped"),
-      event("not_delivered"),
-      event("shipped"),
-      event("not_delivered"),
-    ]
-    expect(missedTripsText(missedTrips({ events: twice.slice(0, 3) }))).toContain("1 vez")
-    expect(missedTripsText(missedTrips({ events: [...twice, event("shipped")] }))).toBe(
-      "Este pedido ya no se entregó 2 veces: este es el viaje 3.",
-    )
   })
 
   it("«Mañana» es el día siguiente en el calendario, también a fin de mes", () => {
@@ -156,16 +141,12 @@ describe("los cambios y devoluciones (tablero 17)", () => {
     ).toBe("Por salir")
   })
 
-  it("lo que vuelve se nombra como en el pedido, y el aviso va escrito en el enlace", () => {
+  it("lo que vuelve se nombra como en el pedido", () => {
     expect(itemText({ productName: "Sandalia beige", variantName: "38", quantity: 1 })).toBe(
       "Sandalia beige 38",
     )
     expect(itemText({ productName: "Medias", variantName: "Única", quantity: 2 })).toBe(
       "Medias × 2",
     )
-    expect(whatsappWithText("https://wa.me/51987654321", "Hola Andrea, ¿todo bien?")).toBe(
-      "https://wa.me/51987654321?text=Hola%20Andrea%2C%20%C2%BFtodo%20bien%3F",
-    )
-    expect(whatsappWithText(null, "Hola")).toBeNull()
   })
 })

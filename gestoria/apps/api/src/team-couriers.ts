@@ -1,5 +1,14 @@
-import { accountCopy, type Db, store, storeCourier, storeEvent, storeMember } from "@gestoria/db"
-import { and, asc, eq, sql } from "drizzle-orm"
+import {
+  accountCopy,
+  courierInvitation,
+  courierProfile,
+  type Db,
+  store,
+  storeCourier,
+  storeEvent,
+  storeMember,
+} from "@gestoria/db"
+import { and, asc, eq, isNull, sql } from "drizzle-orm"
 import { z } from "zod"
 import type { Person } from "./account.js"
 import { e164, personName } from "./contact.js"
@@ -15,7 +24,8 @@ import { inStore, StoreError } from "./stores.js"
  * suma aquí o al escribir su nombre en Despachos, o una persona del equipo que ya llevó un pedido.
  * Lo que se le paga lo anota la tienda para saber cuánto le debe: gestorIA no le paga, no lo
  * descuenta de nada y no lo suma a ninguna cifra. Su cuenta y su app (gestorIA Reparto) llegan con
- * el tablero 23 del lienzo principal: hoy no hay enlace que aceptar.
+ * el tablero 23 del lienzo principal: el de fuera se invita con un link de un solo uso
+ * (`reparto.ts`) y, al aceptarlo, queda enlazado a su cuenta en este mismo registro (ADR 0247).
  */
 
 /** Lo que se le paga por entrega, en la unidad menor de la moneda de la tienda. Null: nada. */
@@ -26,26 +36,54 @@ const payCents = z
   .max(100_000_000, "Ese monto es demasiado alto")
   .nullable()
 
+/**
+ * Cuántas entregas lleva como mucho en una franja (Despachos, decisión 21). Null: sin cupo, y
+ * entonces nada avisa que está lleno. Solo avisa: se le puede dar una más.
+ */
+const perSlot = z
+  .number()
+  .int("Escribe cuántas")
+  .min(1, "Al menos 1")
+  .max(99, "Hasta 99 por franja")
+  .nullable()
+
 export const courierAddInput = z.object({
   name: personName,
   phone: e164.nullable(),
   payCents,
   failedTripPaid: z.boolean(),
+  perSlot: perSlot.default(null),
 })
 
 /** Lo que se cambia: del de fuera, todo; del equipo, solo su pago (su nombre es el de su cuenta). */
-export const courierPatchInput = courierAddInput.partial()
+export const courierPatchInput = courierAddInput
+  .omit({ perSlot: true })
+  .partial()
+  .extend({ perSlot: perSlot.optional() })
 
 /** Un repartidor como lo ve quien gestiona el equipo. */
 export interface CourierRow {
   id: string
   name: string
-  /** La persona del equipo, si lo es. */
+  /** Su cuenta: la de la persona del equipo o la del de fuera que usa gestorIA Reparto. */
   userId: string | null
   team: boolean
+  /**
+   * gestorIA Reparto (tablero 23): «usa» la app con su cuenta (del equipo o enlazado), o tiene una
+   * invitación abierta (`invitedUntil`, y si se abrió el WhatsApp con ella); null, sin la app.
+   */
+  app: "usa" | "invitado" | null
+  invitedUntil: string | null
+  invitationShared: boolean
+  /** Tiene foto en su perfil de gestorIA Reparto. */
+  photo: boolean
+  /** Su moto y su placa, como las puso en su perfil. */
+  vehicle: string | null
   phone: string | null
   payCents: number | null
   failedTripPaid: boolean
+  /** Cuántas lleva como mucho en una franja; null: sin cupo. */
+  perSlot: number | null
 }
 
 /**
@@ -67,9 +105,28 @@ export async function storeCouriersIn(
       phone: storeCourier.phone,
       payCents: storeCourier.payCents,
       failedTripPaid: storeCourier.failedTripPaid,
+      linkedAt: storeCourier.linkedAt,
+      member: storeMember.userId,
+      invitedUntil: courierInvitation.expiresAt,
+      sharedAt: courierInvitation.sharedAt,
+      profileName: courierProfile.name,
+      vehicle: courierProfile.vehicle,
+      plate: courierProfile.plate,
+      photoKey: courierProfile.photoKey,
+      perSlot: storeCourier.perSlot,
     })
     .from(storeCourier)
     .leftJoin(accountCopy, eq(accountCopy.userId, storeCourier.userId))
+    .leftJoin(courierProfile, eq(courierProfile.userId, storeCourier.userId))
+    .leftJoin(
+      courierInvitation,
+      and(
+        eq(courierInvitation.courierId, storeCourier.id),
+        isNull(courierInvitation.acceptedAt),
+        isNull(courierInvitation.revokedAt),
+        sql`${courierInvitation.expiresAt} > now()`,
+      ),
+    )
     .leftJoin(
       storeMember,
       and(
@@ -81,20 +138,30 @@ export async function storeCouriersIn(
       and(
         eq(storeCourier.storeId, storeId),
         courierId ? eq(storeCourier.id, courierId) : undefined,
-        // Quien dejó el equipo deja de repartir: lo que llevó sigue con su nombre en sus pedidos.
-        sql`(${storeCourier.userId} is null and ${storeCourier.isActive}) or ${storeMember.userId} is not null`,
+        // Quien dejó el equipo deja de repartir: lo que llevó sigue con su nombre en sus pedidos. El
+        // de fuera, mientras siga activo (con su cuenta enlazada o sin ella).
+        sql`(${storeCourier.isActive} and (${storeCourier.userId} is null or ${storeCourier.linkedAt} is not null)) or ${storeMember.userId} is not null`,
       ),
     )
     .orderBy(asc(storeCourier.name))
   return rows
     .map((row) => ({
       id: row.id,
-      name: row.account ?? row.name,
+      // El de fuera sigue con el nombre que le puso la tienda; el del equipo, el de su cuenta.
+      name: row.member !== null ? (row.account ?? row.name) : row.name,
       userId: row.userId,
-      team: row.userId !== null,
+      team: row.member !== null,
       phone: row.phone,
       payCents: row.payCents,
       failedTripPaid: row.failedTripPaid,
+      app: row.userId !== null ? ("usa" as const) : row.invitedUntil ? ("invitado" as const) : null,
+      invitedUntil: row.invitedUntil?.toISOString() ?? null,
+      invitationShared: row.sharedAt !== null,
+      photo: row.photoKey !== null,
+      vehicle: row.profileName
+        ? [row.vehicle, row.plate].filter(Boolean).join(" · ") || null
+        : null,
+      perSlot: row.perSlot,
     }))
     .sort((a, b) => Number(a.team) - Number(b.team))
 }
@@ -133,18 +200,27 @@ async function payDetail(
 const nameTaken = (field = "Ya tienes un repartidor con ese nombre") =>
   new StoreError(409, "NAME_TAKEN", "Ya tienes un repartidor con ese nombre", { name: field })
 
-/** El de fuera con ese nombre (sin mayúsculas ni espacios de más), activo o sacado. */
+/**
+ * El de fuera con ese nombre (sin mayúsculas ni espacios de más): el que no tiene cuenta, activo o
+ * sacado, y el que usa gestorIA Reparto mientras siga activo (primero el activo).
+ */
 async function outsiderNamed(tx: Db, storeId: string, name: string) {
   const [row] = await tx
-    .select({ id: storeCourier.id, isActive: storeCourier.isActive })
+    .select({
+      id: storeCourier.id,
+      isActive: storeCourier.isActive,
+      linked: sql<boolean>`${storeCourier.userId} is not null`,
+    })
     .from(storeCourier)
     .where(
       and(
         eq(storeCourier.storeId, storeId),
-        sql`${storeCourier.userId} is null`,
+        sql`(${storeCourier.userId} is null or (${storeCourier.linkedAt} is not null and ${storeCourier.isActive}))`,
         sql`lower(btrim(${storeCourier.name})) = lower(${name})`,
       ),
     )
+    .orderBy(sql`${storeCourier.isActive} desc`)
+    .limit(1)
     .for("update")
   return row ?? null
 }
@@ -165,11 +241,13 @@ export async function addCourier(
       phone: input.phone,
       payCents: input.payCents,
       failedTripPaid: input.failedTripPaid,
+      perSlot: input.perSlot,
     }
     const found = await outsiderNamed(tx, storeId, input.name)
     if (found?.isActive) throw nameTaken()
     let id: string
-    if (found) {
+    // Vuelve el mismo si no tenía cuenta; uno con cuenta que se fue vuelve solo con otra invitación.
+    if (found && !found.linked) {
       await tx
         .update(storeCourier)
         .set({ ...values, name: input.name, isActive: true })
@@ -209,11 +287,12 @@ async function courierOf(tx: Db, storeId: string, courierId: string) {
     .where(and(eq(storeCourier.storeId, storeId), eq(storeCourier.id, courierId)))
     .for("update", { of: storeCourier })
   const row = found?.courier
-  if (!row || (row.userId === null && !row.isActive))
+  const outsider = found?.member === null
+  if (!row || (outsider && !row.isActive))
     throw new StoreError(404, "NOT_FOUND", "Ese repartidor ya no está")
-  if (row.userId !== null && found.member === null)
+  if (outsider && row.userId !== null && row.linkedAt === null)
     throw new StoreError(404, "NOT_FOUND", "Esa persona ya no es del equipo")
-  return row
+  return { ...row, team: !outsider }
 }
 
 /** Cambia su pago y, si es de fuera, su nombre y su celular. */
@@ -226,7 +305,7 @@ export async function updateCourier(
 ) {
   return inStore(appDb, person, storeId, "team.manage", async (tx) => {
     const row = await courierOf(tx, storeId, courierId)
-    if (row.userId !== null && (input.name !== undefined || input.phone !== undefined))
+    if (row.team && (input.name !== undefined || input.phone !== undefined))
       throw new StoreError(
         400,
         "VALIDATION_ERROR",
@@ -245,6 +324,7 @@ export async function updateCourier(
       phone: input.phone === undefined ? row.phone : input.phone,
       payCents: input.payCents === undefined ? row.payCents : input.payCents,
       failedTripPaid: input.failedTripPaid ?? row.failedTripPaid,
+      perSlot: input.perSlot === undefined ? row.perSlot : input.perSlot,
     }
     await tx.update(storeCourier).set(next).where(eq(storeCourier.id, row.id))
     await tx.insert(storeEvent).values({
@@ -255,6 +335,7 @@ export async function updateCourier(
       detail: {
         ...(next.name !== row.name ? { before: row.name, after: next.name } : {}),
         ...(next.phone !== row.phone ? { phone: "changed" } : {}),
+        ...(next.perSlot !== row.perSlot ? { perSlot: next.perSlot } : {}),
         ...(await payDetail(tx, storeId, next)),
       },
     })
@@ -270,13 +351,24 @@ export async function updateCourier(
 export async function removeCourier(appDb: Db, person: Person, storeId: string, courierId: string) {
   return inStore(appDb, person, storeId, "team.manage", async (tx) => {
     const row = await courierOf(tx, storeId, courierId)
-    if (row.userId !== null)
+    if (row.team)
       throw new StoreError(
         409,
         "TEAM_COURIER",
         "Es del equipo: puede repartir mientras sea del equipo. Para que no reparta, no le asignes entregas.",
       )
     await tx.update(storeCourier).set({ isActive: false }).where(eq(storeCourier.id, row.id))
+    // Su invitación abierta deja de servir: quien la abra ya no entra.
+    await tx
+      .update(courierInvitation)
+      .set({ revokedAt: new Date(), revokedBy: person.userId })
+      .where(
+        and(
+          eq(courierInvitation.courierId, row.id),
+          isNull(courierInvitation.acceptedAt),
+          isNull(courierInvitation.revokedAt),
+        ),
+      )
     const unassigned = await unassignCourierIn(tx, storeId, row.id, person.userId)
     await tx.insert(storeEvent).values({
       storeId,

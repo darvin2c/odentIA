@@ -28,6 +28,7 @@ describe("las direcciones de antes llevan a las de ahora", () => {
   it("lo que se mudó a Configuración, la cuenta, la invitación y la vuelta de Mercado Pago", () => {
     expect(currentPath("/tiendas/abc/equipo")).toBe("/s/abc/settings/team")
     expect(currentPath("/tiendas/abc/pagos-y-entregas")).toBe("/s/abc/settings/payment-methods")
+    expect(currentPath("/s/abc/pagos-y-entregas")).toBe("/s/abc/settings/payment-methods")
     expect(currentPath("/cuenta/soporte?caso=1")).toBe("/account/support?case=1")
     expect(currentPath("/invitacion/datos")).toBe("/invitation/datos")
     expect(currentPath("/mercadopago/vuelta?code=x&state=y")).toBe(

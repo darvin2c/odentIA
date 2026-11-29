@@ -108,21 +108,39 @@ export type PaymentOwner =
   | { orderId: string }
   | { conversationId: string; test: true }
 
+/** La carpeta de lo que es de un pago o de un pedido: la clienta, el pedido sin ficha o la prueba. */
+const orderOwnerFolder = (storeId: string, owner: PaymentOwner) =>
+  "customerId" in owner
+    ? customerFolder(storeId, owner.customerId)
+    : "orderId" in owner
+      ? `${root(storeId)}/orders/${owner.orderId}`
+      : `${root(storeId)}/tests/${owner.conversationId}`
+
 /** La captura (o la foto del voucher) de un pago. */
 export const paymentReceiptKey = (
   storeId: string,
   owner: PaymentOwner,
   paymentId: string,
   id: string,
-) => {
-  const folder =
-    "customerId" in owner
-      ? customerFolder(storeId, owner.customerId)
-      : "orderId" in owner
-        ? `${root(storeId)}/orders/${owner.orderId}`
-        : `${root(storeId)}/tests/${owner.conversationId}`
-  return `${folder}/payments/${paymentId}/receipt/${id}`
-}
+) => `${orderOwnerFolder(storeId, owner)}/payments/${paymentId}/receipt/${id}`
+
+/** La foto que deja el repartidor de un pedido (hoy, el comprobante de la agencia). */
+export const orderPhotoFolder = (storeId: string, owner: PaymentOwner, photoId: string) =>
+  `${orderOwnerFolder(storeId, owner)}/delivery-photos/${photoId}`
+
+/**
+ * Una foto de un cambio o una devolución (la falla que manda la clienta o el recojo): en la
+ * carpeta de la clienta del pedido, como sus capturas. Una clave por foto: nunca cambia de contenido.
+ */
+export const returnCasePhotoKey = (
+  storeId: string,
+  owner: PaymentOwner,
+  caseId: string,
+  photoId: string,
+) => `${orderOwnerFolder(storeId, owner)}/returns/${caseId}/photos/${photoId}`
+
+/** La foto del perfil de un repartidor (es suya, no de una tienda): en el bucket de la tienda. */
+export const courierPhotoFolder = (id: string) => `couriers/profiles/${id}`
 
 /* ------------------------------------------------------------------------- de cuál es */
 

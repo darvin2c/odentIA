@@ -164,7 +164,7 @@ export async function seedDemoDispatch(tx: Db, storeId: string): Promise<void> {
     null,
   )
   await reviewPayment(tx, rosa, storeId, mariela.id, receipt.payments.at(-1)?.id ?? "", {
-    decision: "confirmar",
+    decision: "confirm",
   })
   await reschedule(tx, lucia, storeId, mariela.id, {
     deliverOn: today,

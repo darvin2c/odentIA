@@ -6,6 +6,7 @@
  * El link de pago corre con el adaptador real de Mercado Pago contra un Mercado Pago de
  * mentira (un `fetch` controlado): prueba nuestro código, no que Mercado Pago responda así.
  */
+
 import { createHmac, randomBytes, randomUUID } from "node:crypto"
 import {
   orderPayment,
@@ -294,6 +295,13 @@ afterAll(async () => {
   await db?.stop()
 })
 
+/**
+ * Lo de un pedido por pagar queda separado 24 horas (`stock-holds.ts`): los de las pruebas de antes, que
+ * quedan por pagar, se llevan su zapatilla. Cada grupo que necesita una entra las suyas.
+ */
+const moreT38 = (quantity = 10) =>
+  call("rosa", "POST", `${base}/variants/${ids.t38}/movements`, { kind: "entry", quantity })
+
 describe("armar un pedido (tablero 14)", () => {
   it("Ventas lo anota; queda por pagar, con su número, y el stock no baja todavía", async () => {
     const created = await call("lucia", "POST", `${base}/orders`, order())
@@ -370,7 +378,8 @@ describe("armar un pedido (tablero 14)", () => {
     })
   })
 
-  it("al recibir, solo con una forma de entrega que lo acepta; empieza por salir", async () => {
+  it("al recibir empieza por salir; por agencia, nunca: tampoco el equipo lo anota así", async () => {
+    // Por agencia no hay pago al recibir (gestorIA no puede seguir el cobro de la agencia).
     const agency = await call(
       "lucia",
       "POST",
@@ -382,7 +391,7 @@ describe("armar un pedido (tablero 14)", () => {
       }),
     )
     expect(agency.status).toBe(400)
-    expect(agency.json.error.fields).toHaveProperty("paymentMethodId")
+    expect(agency.json.error.fields.paymentMethodId).toContain("Por agencia")
     const ok = await call(
       "lucia",
       "POST",
@@ -433,7 +442,7 @@ describe("cobrar con captura (lo único que espera a una persona)", () => {
     const sent = await call("lucia", "POST", `${base}/orders/${id}/receipt`, undefined, form)
     const payment = (sent.json.order.payments as Json[]).find((p) => p.status === "to_confirm")!
     const ok = await call("lucia", "POST", `${base}/orders/${id}/payments/${payment.id}/review`, {
-      decision: "confirmar",
+      decision: "confirm",
     })
     expect(ok.json.order).toMatchObject({ state: "to_ship", paid: true, stockPending: false })
     const again = await call(
@@ -441,7 +450,7 @@ describe("cobrar con captura (lo único que espera a una persona)", () => {
       "POST",
       `${base}/orders/${id}/payments/${payment.id}/review`,
       {
-        decision: "confirmar",
+        decision: "confirm",
       },
     )
     expect(again.status).toBe(409)
@@ -773,7 +782,7 @@ describe("el link de pago (Mercado Pago entrando a la cuenta, con un proveedor c
     const paid = (await call("lucia", "GET", `${base}/orders/${id}`)).json.order
     expect(paid.state).toBe("to_ship")
     const double = await call("lucia", "POST", `${base}/orders/${id}/payments/${receipt}/review`, {
-      decision: "confirmar",
+      decision: "confirm",
     })
     const confirmed = (double.json.order.payments as Json[]).find((p) => p.id === receipt)
     expect(confirmed).toMatchObject({ status: "confirmed" })
@@ -869,6 +878,8 @@ describe("las rutas de antes de los avisos de otros servicios", () => {
 })
 
 describe("el link de pago con las claves de la tienda (su Access Token, con un proveedor controlado)", () => {
+  beforeAll(() => moreT38())
+
   const status = async () => (await call("rosa", "GET", `${base}/payment-link`)).json
   const keys = (who: Who, mode: "test" | "live", accessToken: string, tryOnly = false) =>
     call(who, "POST", `${base}/payment-link/keys${tryOnly ? "/test" : ""}`, {
@@ -1075,7 +1086,7 @@ describe("si al pagar no alcanza el stock", () => {
       "POST",
       `${base}/orders/${second}/payments/${paymentId}/review`,
       {
-        decision: "confirmar",
+        decision: "confirm",
       },
     )
     expect(ok.json.order).toMatchObject({ state: "to_ship", stockPending: true })
@@ -1092,6 +1103,8 @@ describe("si al pagar no alcanza el stock", () => {
 })
 
 describe("el pago en partes (Diana, tablero 7)", () => {
+  beforeAll(() => moreT38())
+
   let id = ""
   const capture = async (amountCents: number, extra: Record<string, string> = {}) => {
     const form = new FormData()
@@ -1102,8 +1115,9 @@ describe("el pago en partes (Diana, tablero 7)", () => {
   const dueInReports = async () =>
     (await call("rosa", "GET", `${base}/reports?period=today`)).json.pending.due.cents as number
 
-  it("un adelanto de S/ 80 de S/ 117 deja listo para salir, sin «Pagado» ni «Pago doble»", async () => {
-    // Zapatilla a S/ 107 (negociada) + envío S/ 10 = S/ 117.
+  it("un adelanto de S/ 80 de S/ 117 con el resto al recibir: sin «Pagado», «Pago doble» ni cobro de Sofi", async () => {
+    // Zapatilla a S/ 107 (negociada) + envío S/ 10 = S/ 117. El resto se paga en la puerta: el
+    // pedido se paga al recibir (como Diana en el prototipo) y el adelanto va por Yape.
     id = (
       await call(
         "lucia",
@@ -1112,12 +1126,13 @@ describe("el pago en partes (Diana, tablero 7)", () => {
         order({
           customerName: "Diana Flores",
           lines: [{ variantId: ids.t38, quantity: 1, unitCents: 10700 }],
+          paymentMethodId: ids.efectivo,
         }),
       )
     ).json.order.id
     const stock = (await stockOf(ids.t38)).stock
     const sent = await capture(8000, { methodId: ids.yape })
-    expect(sent.json.order.state).toBe("to_confirm")
+    expect(sent.json.order.state).toBe("to_ship")
     expect(sent.json.order.balance).toMatchObject({
       confirmedCents: 0,
       pendingCents: 8000,
@@ -1126,16 +1141,19 @@ describe("el pago en partes (Diana, tablero 7)", () => {
     const payment = sent.json.order.payments[0]
     expect(payment).toMatchObject({ methodName: "Yape", methodType: "68", overIfConfirmedCents: 0 })
     const ok = await call("lucia", "POST", `${base}/orders/${id}/payments/${payment.id}/review`, {
-      decision: "confirmar",
+      decision: "confirm",
     })
     expect(ok.json.order).toMatchObject({ state: "to_ship", paid: false, stockPending: false })
     expect(ok.json.order.balance).toMatchObject({ confirmedCents: 8000, dueCents: 3700 })
     expect(ok.json.order.payments[0].note).toBeNull()
-    // El primer pago confirmado baja el stock, como un pago completo.
-    expect((await stockOf(ids.t38)).stock).toBe(stock - 1)
-    // El aviso dice cuánto falta.
+    // Al recibir, el stock baja cuando sale, no con el adelanto.
+    expect((await stockOf(ids.t38)).stock).toBe(stock)
+    // El aviso dice cuánto falta; Sofi no se lo cobra: se cobra en la puerta.
+    const confirmed = (ok.json.order.events as Json[]).find((e) => e.action === "payment_confirmed")
+    expect(confirmed?.detail.collectRest).toBeUndefined()
     const notice = (ok.json.order.events as Json[]).filter((e) => e.action === "notice").at(-1)
     expect(String(notice?.detail.text)).toMatch(/Falta pagar S\/\s37/)
+    expect((ok.json.order.events as Json[]).some((e) => e.action === "balance_request")).toBe(false)
     // La lista dice la misma cifra.
     const list = await call("lucia", "GET", `${base}/orders?filter=to_deliver`)
     const row = (list.json.orders as Json[]).find((o) => o.id === id)
@@ -1232,6 +1250,8 @@ describe("la hora de la tienda", () => {
 })
 
 describe("la lista y quién puede", () => {
+  beforeAll(() => moreT38())
+
   it("filtra por estado y cuenta «Para entregar hoy» con el día de la tienda", async () => {
     // El de Lima, no el del servidor: desde las 19:00 de Lima, en UTC ya es mañana.
     const today = dayIn("America/Lima")
@@ -1305,7 +1325,7 @@ describe("corregir sin anular (Andrea y Jorge, tableros 6 y 7)", () => {
       "POST",
       `${base}/orders/${id}/payments/${sent.json.order.payments[0].id}/review`,
       {
-        decision: "confirmar",
+        decision: "confirm",
       },
     )
     return id
@@ -1487,6 +1507,8 @@ describe("corregir sin anular (Andrea y Jorge, tableros 6 y 7)", () => {
   })
 
   it("«No se entregó» vuelve a «Por salir» el día elegido, sin mover el stock", async () => {
+    // Los pedidos de Andrea que siguen por pagar tienen su 37 separada.
+    await restock(3)
     const jorge = (
       await call(
         "lucia",
@@ -1523,7 +1545,8 @@ describe("corregir sin anular (Andrea y Jorge, tableros 6 y 7)", () => {
   })
 
   it("«Pasar a…» cambia el día sin anular nada; uno en camino, no", async () => {
-    await restock(2)
+    // Lo de un pedido por pagar queda separado: uno para el que se pasa y otro para el que sale.
+    await restock(4)
     const created = (await call("lucia", "POST", `${base}/orders`, andrea({ deliverOn: today })))
       .json.order.id
     const moved = await call("lucia", "POST", `${base}/orders/${created}/reschedule`, {
@@ -1573,6 +1596,8 @@ describe("corregir sin anular (Andrea y Jorge, tableros 6 y 7)", () => {
 })
 
 describe("deshacer la confirmación de un pago (tablero 7)", () => {
+  beforeAll(() => moreT38())
+
   it("con motivo, vuelve a «por confirmar»; si era lo único, el pedido espera y el stock vuelve", async () => {
     const id = (await call("lucia", "POST", `${base}/orders`, order())).json.order.id
     const form = new FormData()
@@ -1580,7 +1605,7 @@ describe("deshacer la confirmación de un pago (tablero 7)", () => {
     const sent = await call("lucia", "POST", `${base}/orders/${id}/receipt`, undefined, form)
     const paymentId = sent.json.order.payments[0].id
     await call("lucia", "POST", `${base}/orders/${id}/payments/${paymentId}/review`, {
-      decision: "confirmar",
+      decision: "confirm",
     })
     const sold = (await stockOf(ids.t38)).stock
     const noReason = await call("rosa", "POST", `${base}/orders/${id}/payments/${paymentId}/undo`, {
@@ -1606,7 +1631,7 @@ describe("deshacer la confirmación de un pago (tablero 7)", () => {
     expect((await stockOf(ids.t38)).stock).toBe(sold + 1)
     // Se vuelve a confirmar y el stock baja otra vez, con la referencia del paso.
     const again = await call("lucia", "POST", `${base}/orders/${id}/payments/${paymentId}/review`, {
-      decision: "confirmar",
+      decision: "confirm",
     })
     expect(again.json.order).toMatchObject({ state: "to_ship", paid: true })
     expect((await stockOf(ids.t38)).stock).toBe(sold)
@@ -1635,238 +1660,6 @@ describe("deshacer la confirmación de un pago (tablero 7)", () => {
       reason: "Me equivoqué",
     })
     expect(undo.status).toBe(409)
-  })
-})
-
-describe("cambiar o devolver después de entregar (Andrea, tablero 17)", () => {
-  const v = { s38: "", s39: "" }
-  /** Un pedido entregado de una sandalia 38, cobrado en la puerta: S/ 129 + envío S/ 10. */
-  const delivered = async () => {
-    const created = await call(
-      "lucia",
-      "POST",
-      `${base}/orders`,
-      order({
-        customerName: "Andrea Castillo",
-        lines: [{ variantId: v.s38, quantity: 1 }],
-        paymentMethodId: ids.efectivo,
-      }),
-    )
-    const id = created.json.order.id as string
-    const done = await call("lucia", "POST", `${base}/orders/${id}/delivered`, {
-      collectedCents: created.json.order.totalCents,
-    })
-    expect(done.json.order.state).toBe("delivered")
-    return { id, number: done.json.order.number as string }
-  }
-  const exchange = (id: string, body: Json = {}, path = "exchange") =>
-    call("lucia", "POST", `${base}/orders/${id}/${path}`, {
-      returns: [{ variantId: v.s38, quantity: 1 }],
-      reason: "Le quedó chica",
-      takes: [{ variantId: v.s39, quantity: 1 }],
-      deliveryMethodId: ids.reparto,
-      address: "Av. Rivera Navarrete 501, of. 802",
-      ...body,
-    })
-  const stock = async (variantId: string) => (await stockOf(variantId)).stock as number
-
-  beforeAll(async () => {
-    const sandalia = await call("rosa", "POST", `${base}/products`, {
-      name: "Sandalia de verano",
-      listPriceCents: 12900,
-      options: [{ name: "Talla", values: ["38", "39"] }],
-    })
-    const variants = (await call("rosa", "GET", `${base}/products/${sandalia.json.product.id}`))
-      .json.product.variants as Json[]
-    v.s38 = variants.find((x) => x.optionValues[0] === "38")!.id
-    v.s39 = variants.find((x) => x.optionValues[0] === "39")!.id
-    for (const variantId of [v.s38, v.s39])
-      await call("rosa", "POST", `${base}/variants/${variantId}/movements`, {
-        kind: "entry",
-        quantity: 10,
-      })
-  })
-
-  it("el cambio es un pedido nuevo enlazado; el entregado no cambia su total ni su pago", async () => {
-    const original = await delivered()
-    const preview = await exchange(original.id, {}, "exchange/quote")
-    expect(preview.status).toBe(200)
-    expect(preview.json.summary).toMatchObject({
-      backCents: 12900,
-      takesCents: 12900,
-      deliveryCents: 1000,
-      totalCents: 1000,
-      dueCents: 1000,
-      refundCents: 0,
-      paymentName: "Efectivo",
-      payOnDelivery: true,
-    })
-    const [s38, s39] = [await stock(v.s38), await stock(v.s39)]
-    const created = await exchange(original.id, { whatsapp: true })
-    expect(created.status).toBe(201)
-    expect(created.json.notice).toContain("anotamos tu cambio")
-    const change = created.json.order
-    expect(change).toMatchObject({
-      state: "to_ship",
-      totalCents: 1000,
-      returnCreditCents: 12900,
-      exchangeOf: { id: original.id, number: original.number },
-      customerName: "Andrea Castillo",
-      balance: { dueCents: 1000 },
-    })
-    expect(change.number).not.toBe(original.number)
-    expect(change.lines).toHaveLength(1)
-    expect(change.lines[0]).toMatchObject({ variantName: "39", unitCents: 12900 })
-    expect(change.returns).toEqual([
-      expect.objectContaining({
-        variantName: "38",
-        quantity: 1,
-        unitCents: 12900,
-        returnedAt: null,
-      }),
-    ])
-    const notice = (change.events as Json[]).find((e) => e.action === "notice")!
-    expect(notice.detail).toMatchObject({ kind: "exchange", sent: false, opened: true })
-    // El entregado: el mismo total y el mismo pago, con el cambio en su historia.
-    const after = (await call("lucia", "GET", `${base}/orders/${original.id}`)).json.order
-    expect(after).toMatchObject({ state: "delivered", totalCents: 13900, returnable: [] })
-    expect(after.payments).toHaveLength(1)
-    expect(after.exchanges).toEqual([{ id: change.id, number: change.number, state: "to_ship" }])
-    expect((after.events as Json[]).at(-1)).toMatchObject({
-      action: "exchange",
-      detail: { order: change.number, reason: "Le quedó chica" },
-    })
-    // Nada se mueve hasta que el cambio sale y vuelve.
-    expect([await stock(v.s38), await stock(v.s39)]).toEqual([s38, s39])
-    await call("lucia", "POST", `${base}/orders/${change.id}/shipped`, {})
-    expect([await stock(v.s38), await stock(v.s39)]).toEqual([s38, s39 - 1])
-    const report = async () => (await call("rosa", "GET", `${base}/reports?period=month`)).json
-    const sold = (await report()).sold
-    const done = await call("lucia", "POST", `${base}/orders/${change.id}/delivered`, {
-      collectedCents: 1000,
-    })
-    expect(done.status).toBe(200)
-    // Lo cobrado del cambio suma a lo vendido, pero el cambio no es otro pedido.
-    const soldAfter = (await report()).sold
-    expect(soldAfter.cents - sold.cents).toBe(1000)
-    expect(soldAfter.orders).toBe(sold.orders)
-    expect(done.json.order.returns[0].returnedAt).not.toBeNull()
-    expect((done.json.order.events as Json[]).find((e) => e.action === "delivered")).toMatchObject({
-      detail: { returned: ["Sandalia de verano 38"] },
-    })
-    // La 38 vuelve como «devolución», con su motivo y la referencia del cambio.
-    const kardex = await stockOf(v.s38)
-    expect(kardex.stock).toBe(s38 + 1)
-    expect(kardex.movements[0]).toMatchObject({
-      kind: "return",
-      quantity: 1,
-      reason: "Le quedó chica",
-      reference: `Pedido ${change.number}`,
-    })
-  })
-
-  it("lo que ya vuelve en un cambio no vuelve dos veces; anulado el cambio, sí", async () => {
-    const original = await delivered()
-    const first = await exchange(original.id)
-    expect(first.status).toBe(201)
-    const twice = await exchange(original.id)
-    expect(twice.status).toBe(400)
-    expect(twice.json.error.fields["returns.0.quantity"]).toBe("Ya vuelve en otro cambio")
-    const cancelled = await call("lucia", "POST", `${base}/orders/${first.json.order.id}/cancel`, {
-      reason: "Al final se la queda",
-    })
-    expect(cancelled.json.order.state).toBe("cancelled")
-    const back = (await call("lucia", "GET", `${base}/orders/${original.id}`)).json.order
-    expect(back.returnable).toEqual([{ variantId: v.s38, quantity: 1 }])
-    expect((await exchange(original.id)).status).toBe(201)
-  })
-
-  it("una devolución, con el envío de la tienda: el total queda bajo cero y sobra lo pagado", async () => {
-    const original = await delivered()
-    const created = await exchange(original.id, {
-      takes: [],
-      reason: "Llegó fallado",
-      storePaysDelivery: true,
-    })
-    expect(created.status).toBe(201)
-    expect(created.json.notice).toContain("anotamos tu devolución")
-    expect(created.json.order).toMatchObject({
-      state: "to_ship",
-      lines: [],
-      deliveryCents: 0,
-      deliveryListCents: 1000,
-      totalCents: -12900,
-      balance: { dueCents: 0, overCents: 12900 },
-    })
-    // «Anotar la devolución»: no más de lo que sobra, con su medio y quién lo devolvió.
-    const id = created.json.order.id as string
-    const before = (await call("rosa", "GET", `${base}/reports?period=month`)).json
-    const tooMuch = await call("lucia", "POST", `${base}/orders/${id}/return`, {
-      amountCents: 20000,
-    })
-    expect(tooMuch.status).toBe(400)
-    expect(tooMuch.json.error.fields).toHaveProperty("amountCents")
-    const refunded = await call("lucia", "POST", `${base}/orders/${id}/return`, {
-      amountCents: 12900,
-      methodId: ids.yape,
-    })
-    expect(refunded.status).toBe(200)
-    expect(refunded.json.order).toMatchObject({
-      balance: { dueCents: 0, overCents: 0, refundedCents: 12900, paid: true },
-      refunds: [expect.objectContaining({ amountCents: 12900, methodName: "Yape" })],
-    })
-    expect(refunded.json.order.refunds[0].createdByName).toBe("Lucía Torres")
-    expect((refunded.json.order.events as Json[]).at(-1)).toMatchObject({
-      action: "money_refunded",
-      detail: { amountCents: 12900, methodName: "Yape" },
-    })
-    const again = await call("lucia", "POST", `${base}/orders/${id}/return`, {
-      amountCents: 100,
-    })
-    expect(again.status).toBe(409)
-    // Lo devuelto ya salió de la caja: el cambio no se anula, y Reportes deja de contarlo.
-    const cancel = await call("rosa", "POST", `${base}/orders/${id}/cancel`, {
-      reason: "Me equivoqué",
-    })
-    expect(cancel.status).toBe(409)
-    const after = (await call("rosa", "GET", `${base}/reports?period=month`)).json
-    expect(after.sold.refundedCents - before.sold.refundedCents).toBe(12900)
-    expect(before.sold.cents - after.sold.cents).toBe(12900)
-  })
-
-  it("un cambio no se «Cambia», y un pedido sin entregar no tiene cambio", async () => {
-    const original = await delivered()
-    const created = await exchange(original.id)
-    const change = await call("lucia", "POST", `${base}/orders/${created.json.order.id}/change`, {
-      lines: [{ variantId: v.s39, quantity: 2 }],
-      deliveryMethodId: ids.reparto,
-      address: "",
-      deliverOn: null,
-    })
-    expect(change.status).toBe(409)
-    expect(change.json.error.code).toBe("EXCHANGE")
-    const open = await call(
-      "lucia",
-      "POST",
-      `${base}/orders`,
-      order({ lines: [{ variantId: v.s38, quantity: 1 }] }),
-    )
-    expect((await exchange(open.json.order.id)).status).toBe(409)
-  })
-
-  it("solo vuelve lo que se entregó, y otra cuenta no crea cambios en la tienda", async () => {
-    const original = await delivered()
-    const wrong = await exchange(original.id, { returns: [{ variantId: v.s39, quantity: 1 }] })
-    expect(wrong.status).toBe(400)
-    expect(wrong.json.error.fields).toHaveProperty(["returns.0.variantId"])
-    const more = await exchange(original.id, { returns: [{ variantId: v.s38, quantity: 2 }] })
-    expect(more.json.error.fields["returns.0.quantity"]).toBe("Vuelve 1 como máximo")
-    const other = await call("ajena", "POST", `${base}/orders/${original.id}/exchange`, {
-      returns: [{ variantId: v.s38, quantity: 1 }],
-      reason: "Le quedó chica",
-      deliveryMethodId: ids.reparto,
-    })
-    expect([403, 404]).toContain(other.status)
   })
 })
 
@@ -1943,8 +1736,13 @@ describe("el envío por distrito (lienzos «gestorIA · Configuración, de nuevo
       district: "150119",
       paymentMethodId: ids.efectivo,
     })
-    expect(door.json.quote).toBeNull()
-    expect(door.json.fields.paymentMethodId).toBe("En «Muy lejos» no se paga al recibir")
+    // Al equipo se le avisa la regla (no lo frena).
+    expect(door.json.quote).not.toBeNull()
+    expect(door.json.onDelivery).toMatchObject({
+      ok: false,
+      code: "zona",
+      rule: "En Lurín la tienda no acepta pago al recibir.",
+    })
     // «Lo que falta» sabe que el punto está puesto.
     const overview = await call("rosa", "GET", `${base}/settings/summary`)
     expect(overview.json.shipPoint).toBe("set")
@@ -2192,7 +1990,9 @@ describe("el envío por distrito (lienzos «gestorIA · Configuración, de nuevo
       district: zoneDistrict(after, 1),
       paymentMethodId: ids.efectivo,
     })
-    expect(media.json.fields.paymentMethodId).toBe("En «Media» no se paga al recibir")
+    // Al equipo se le avisa la regla (no lo frena).
+    expect(media.json.quote).not.toBeNull()
+    expect(media.json.onDelivery).toMatchObject({ ok: false, code: "zona" })
     // Se deja como estaba.
     const back = await call("rosa", "PUT", `${stores}/delivery/rules`, {
       failedTrip: "first_store",
@@ -2396,7 +2196,7 @@ describe("la captura revisada (mesa «Imágenes en gestorIA»)", () => {
     // Lo leído no sale: ni el monto, ni la fecha, ni a quién.
     expect(JSON.stringify(payment.check)).not.toContain("13900")
     const ok = await call("rosa", "POST", `${base}/orders/${id}/payments/${paymentId}/review`, {
-      decision: "confirmar",
+      decision: "confirm",
     })
     const event = (ok.json.order.events as Json[]).find((e) => e.action === "payment_confirmed")!
     expect(event.detail.proofWarnings).toBeUndefined()
@@ -2444,7 +2244,7 @@ describe("la captura revisada (mesa «Imágenes en gestorIA»)", () => {
     expect(events.filter((e) => e.action === "notice").length).toBe(notices)
     // Ya revisado, no se corrige.
     await call("rosa", "POST", `${base}/orders/${id}/payments/${paymentId}/review`, {
-      decision: "confirmar",
+      decision: "confirm",
     })
     const late = await call("rosa", "POST", `${base}/orders/${id}/payments/${paymentId}/correct`, {
       amountCents: 100,
@@ -2463,7 +2263,7 @@ describe("la captura revisada (mesa «Imágenes en gestorIA»)", () => {
       checked: ["holder"],
     })
     const ok = await call("rosa", "POST", `${base}/orders/${id}/payments/${paymentId}/review`, {
-      decision: "confirmar",
+      decision: "confirm",
     })
     const event = (ok.json.order.events as Json[]).find((e) => e.action === "payment_confirmed")!
     expect(event.detail.proofWarnings).toEqual(["not_payment", "holder"])

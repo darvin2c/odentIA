@@ -28,7 +28,7 @@ const step = (over: Partial<OrderStep>): OrderStep => ({
 })
 
 describe("a cada rol lo suyo", () => {
-  it("Ventas recibe lo que resuelve; el Dueño y el Administrador, además lo de dinero", () => {
+  it("Ventas recibe lo que resuelve; el Dueño y el Administrador, además lo de dinero y los repartidores que se unen", () => {
     expect(kindsFor("sales")).toEqual([
       "payments",
       "chats",
@@ -43,6 +43,8 @@ describe("a cada rol lo suyo", () => {
       "sofi_order",
       "money",
       "questions",
+      // «Kevin se unió»: solo quien gestiona el equipo.
+      "team",
     ])
     expect(kindsFor("owner")).toEqual(kindsFor("admin"))
     // Soporte de gestorIA no es del equipo: no recibe nada.
@@ -88,7 +90,10 @@ describe("lo que dice cada aviso", () => {
   })
 
   it("una captura: quién, con qué y cuánto, y lleva a confirmarla", () => {
-    const push = orderPush(step({ detail: { amountCents: 8500, methodName: "Yape", currency: "PEN" } }), "PEN")
+    const push = orderPush(
+      step({ detail: { amountCents: 8500, methodName: "Yape", currency: "PEN" } }),
+      "PEN",
+    )
     expect(push).toMatchObject({ kind: "payments", urgency: "high" })
     expect(push?.title).toMatch(/^Carla Mendoza envió su Yape de S\/\s?85$/)
     expect(push?.body).toBe("Ver y confirmar · Pedido 0142")

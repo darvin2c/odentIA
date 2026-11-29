@@ -14,6 +14,7 @@ import { DELIVERY_TYPES, type DeliveryMethod, money } from "../lib/store"
 import { byKm, type DeliverySetup, type LngLat } from "../lib/zones"
 import { StoreHeader, useStoreContext } from "../stores"
 import { type Adjust, PATHS, type Proposal, partsOf, useDeliverySetup, useRefresh } from "./data"
+import { HolidaysSection } from "./holidays"
 import { OtherParts, type Part } from "./other-parts"
 import { SofiSays } from "./sofi"
 import { TryAddress } from "./try-address"
@@ -52,6 +53,7 @@ export function DeliveriesPage() {
 }
 
 function Deliveries({ setup, canEdit }: { setup: DeliverySetup; canEdit: boolean }) {
+  const { store } = useStoreContext()
   const { fleet, pickup, agency, others } = partsOf(setup.deliveries)
   const zoned = fleet?.cost === "by_zone" ? fleet : null
   const mapped =
@@ -139,6 +141,7 @@ function Deliveries({ setup, canEdit }: { setup: DeliverySetup; canEdit: boolean
             onOpen={setPart}
           />
           {fleet && !zoned ? <FlatFleet method={fleet} /> : null}
+          <HolidaysSection storeId={store.id} holidays={setup.holidays ?? []} canEdit={canEdit} />
           {others.length > 0 ? <OtherMethods methods={others} canEdit={canEdit} /> : null}
           {!mapped ? <SofiSays cityName={setup.city?.name ?? null} onChange={change} /> : null}
         </>

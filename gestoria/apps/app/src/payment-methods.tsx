@@ -40,6 +40,7 @@ import {
   whoConfirms,
 } from "./lib/payment-methods"
 import { money, PAYMENT_TYPES, type PaymentTypeCode } from "./lib/store"
+import { OnDeliverySection } from "./on-delivery"
 import { shrinkPhoto } from "./parts"
 import { StoreHeader, useStoreContext } from "./stores"
 
@@ -127,6 +128,8 @@ export function PaymentMethodsPage() {
           </div>
         ) : null}
       </section>
+      {/* La política de pago al recibir es de quien cambia la configuración (soporte no la abre). */}
+      {canEdit ? <OnDeliverySection /> : null}
       <ConfirmTable />
       {editing && lists.data ? (
         <PaymentForm

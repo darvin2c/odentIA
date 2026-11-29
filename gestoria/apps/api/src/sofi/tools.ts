@@ -24,8 +24,8 @@ import { z } from "zod"
 import { SOFI_ACTOR, withAgent } from "../agent.js"
 import { type Balance, balanceIn, balancesIn } from "../balance.js"
 import { countConversation } from "../contract.js"
-import { familyIn, lastConsentIn } from "../customer-profile.js"
 import { searchHistoryIn } from "../conversation-history.js"
+import { familyIn, lastConsentIn } from "../customer-profile.js"
 import { conversationRecordsIn, shownCustomerId } from "../customers.js"
 import { deliveryPriceOf, FAILED_TRIP_WORDS, leadWords, slotWords } from "../delivery.js"
 import {
@@ -39,13 +39,23 @@ import {
 import { hoursWords, READY_WORDS } from "../delivery-preview.js"
 import { districtFromWords } from "../districts.js"
 import type { Storage } from "../files.js"
+import { fitWordsIn } from "../fit-learning.js"
 import type { LngLat } from "../geo/geo.js"
 import { pointFromLink } from "../maps-link.js"
 import { sofiMediaIn } from "../media.js"
 import { fractionDigits, formatMoney as intlMoney } from "../money.js"
+import {
+  type OnDeliveryCheck,
+  type OnDeliveryFacts,
+  type OnDeliveryPolicy,
+  onDeliveryPolicyIn,
+  onDeliveryWaysIn,
+  onDeliveryWords,
+} from "../on-delivery.js"
 import { chargingPaymentsIn } from "../onboarding.js"
 import {
   addReceiptIn,
+  advanceDue,
   cancelOrderIn,
   createOrderIn,
   createPaymentLinkWith,
@@ -60,6 +70,7 @@ import { LINK_REVOKED } from "../payment-link.js"
 import { autoUnitCents, floorOf, type Quote } from "../pricing.js"
 import { addQuestionIn } from "../questions.js"
 import { COLLECTION_RANK } from "../settings.js"
+import { availableOf, heldIn } from "../stock-holds.js"
 import { StoreError } from "../stores.js"
 import { momentWords } from "../time.js"
 import { noteGapIn } from "./knowledge.js"
@@ -73,7 +84,18 @@ import {
 } from "./options.js"
 import { lastReceiptPhotoIn } from "./photos.js"
 import { type SofiProductFacts, sofiFactsIn } from "./product-sheet.js"
+import {
+  addToTopic,
+  deliveredLinesIn,
+  noteComplaint,
+  orderOf,
+  RETURN_DESCRIPTIONS,
+  RETURN_SCHEMAS,
+  readPolicy,
+  requestReturn,
+} from "./return-tools.js"
 import { amountsIn, percentsIn } from "./review.js"
+import { ToolProblem } from "./tool-problem.js"
 
 /**
  * Las herramientas de Sofi (paso B5, tablero 8). Cada una llama a la misma operación de negocio
@@ -104,6 +126,8 @@ const formatMoney = moneyText
 export interface TurnTrace {
   /** Las herramientas que corrieron, en orden, y cómo terminaron. */
   tools: { name: string; ok: boolean; code?: string }[]
+  /** Armó un pedido que separa lo que lleva: puede decir que lo separó. */
+  held?: boolean
   /** Los importes (en la unidad menor) y porcentajes que Sofi vio en este turno. */
   amounts: Set<number>
   percents: Set<number>
@@ -123,6 +147,10 @@ export interface TurnTrace {
   withheld: Withheld | null
   /** Pidió la baja de promociones: la respuesta es esta frase fija, y nada más. */
   optOut: string | null
+  /** Lo que pasó a una persona como un tema (un cambio, una devolución, un reclamo), sin callarse. */
+  topic: string | null
+  /** La horma aprobada de lo que buscó (`fit-learning.ts`): si la dijo, lo dice «Por qué». */
+  fits: { name: string; words: string }[]
   /** Las fotos y el video que manda con su respuesta (`send_photo`). */
   media: SentMedia[]
   /** Los pedidos que anotó en este turno: van como tarjeta con su respuesta. */
@@ -173,6 +201,8 @@ export function newTrace(): TurnTrace {
     gap: null,
     withheld: null,
     optOut: null,
+    topic: null,
+    fits: [],
   }
 }
 
@@ -400,6 +430,11 @@ export function bargainProblem(
 
 export interface SofiToolContext {
   appDb: Db
+  /**
+   * La base del sistema (su dueño): arma el pedido del cambio que Sofi aprobó sola, justo después
+   * de su transacción (la base no la deja a ella). Sin ella (pruebas), lo arma la vuelta.
+   */
+  systemDb?: Db
   storeId: string
   conversationId: string
   /** La conversación de prueba: sus pedidos son de prueba. */
@@ -427,6 +462,8 @@ export interface SofiToolContext {
   choices: AgentChoices
   /** «Lo que sabe»: su número corto («p1») y la respuesta, que lee con read_knowledge. */
   answers: { ref: string; id: string; question: string; answer: string }[]
+  /** El último mensaje de la clienta: el que se suma a un tema si pregunta por él. */
+  lastCustomerMessageId?: string | null
   /**
    * El encargo de Argos vigente en esta conversación (`assignment.ts`): el pedido que arme lo lleva,
    * para medir la campaña. Null si no hay.
@@ -496,6 +533,11 @@ const orderSchema = quoteSchema.extend({
     .max(20)
     .optional()
     .describe("Por agencia: el DNI de quien recoge (8 números) o su carné de extranjería"),
+  pays_with: amount
+    .optional()
+    .describe(
+      "Solo si paga al recibir en efectivo: con cuánto dijo que paga («con un billete de 200»), para que el repartidor lleve su vuelto",
+    ),
 })
 
 /** Lo que dijo la clienta, copiado tal cual de su mensaje: así se sabe de dónde salió. */
@@ -603,6 +645,7 @@ const SCHEMAS = {
     quote: quoteText,
   }),
   record_unsubscribe: z.object({ quote: quoteText }),
+  ...RETURN_SCHEMAS,
 } as const
 
 export type SofiToolName = keyof typeof SCHEMAS
@@ -615,7 +658,7 @@ const DESCRIPTIONS: Record<SofiToolName, string> = {
   quote:
     "Calcula el total de una compra con las reglas de la tienda: precio, promoción o precio por cantidad, envío y lo que negocies. Si pides algo bajo el mínimo, más de lo que se puede ceder o más de lo que ya ofreciste, te dice que no. Con un precio negociado te da el plazo exacto para pagarlo. Úsala antes de dar un total o una oferta.",
   build_order:
-    "Anota el pedido cuando el cliente confirmó el resumen. Necesita la misma cotización que ya le mostraste. El precio negociado vale hasta la hora que le dijiste.",
+    "Anota el pedido cuando el cliente confirmó el resumen. Necesita la misma cotización que ya le mostraste. El precio negociado vale hasta la hora que le dijiste. Si paga al recibir en efectivo, va con pays_with.",
   payment_link:
     "Crea el link de pago del pedido (primera forma de cobro). Si la tienda no tiene link, te lo dice.",
   record_payment:
@@ -625,7 +668,7 @@ const DESCRIPTIONS: Record<SofiToolName, string> = {
   view_orders: "Los pedidos de esta conversación, con su estado y su total.",
   notify_when_back: "Anota que el cliente quiere que le avises cuando vuelva una variante agotada.",
   hand_off_to_person:
-    "Pasa la conversación a una persona del equipo: cuando no sabes algo que no es de un producto, hay un reclamo, una devolución o un cambio, el cliente lo pide, o lo que la tienda agregó en CUÁNDO PASAS EL CHAT. Si es porque no sabes, escribe la pregunta: la tienda la verá para responderla una vez.",
+    "Pasa la conversación entera a una persona del equipo: cuando no sabes algo que no es de un producto, el cliente lo pide, o lo que la tienda agregó en CUÁNDO PASAS EL CHAT. Un cambio, una devolución o un reclamo no: van como un tema (request_return, record_complaint) y sigues contestando. Si es porque no sabes, escribe la pregunta: la tienda la verá para responderla una vez.",
   send_photo:
     "Manda con tu respuesta la foto del color que pide la clienta (la que eligió la tienda para ese color) o, con video: true, el video del producto cuando pide verla puesta. Úsala cuando hablas de un color o te piden verlo.",
   record_question:
@@ -636,6 +679,7 @@ const DESCRIPTIONS: Record<SofiToolName, string> = {
     "Anota lo que contestó cuando le preguntaste si quiere que le avises cuando llegue algo en su talla o algo nuevo: si o no, con sus palabras tal cual. También si después de una baja escribe que quiere promociones otra vez.",
   record_unsubscribe:
     "Anota que pidió que no le escriban más promociones, con sus palabras tal cual. Solo si lo pidió claro; si dudas, no la uses. Te devuelve la frase que le respondes.",
+  ...RETURN_DESCRIPTIONS,
 }
 
 function jsonSchema(schema: z.ZodType): Record<string, unknown> {
@@ -773,7 +817,8 @@ function parcelFacts(method: DeliveryRow, money: (cents: number) => string) {
           : money(carry),
     freight: freightWords(method, freightCents > 0 ? money(freightCents) : null),
     ...(method.eta ? { arrives: method.eta } : {}),
-    pay_on_delivery: method.acceptsPayOnDelivery ? "sí" : "no: paga antes",
+    // Por agencia, nunca (decisión 10 del lienzo de Pedidos): gestorIA no puede seguir ese cobro.
+    pay_on_delivery: "no: por agencia se paga antes de salir",
     to_record: PARCEL_ASK,
     setting: "Envío por agencia",
   }
@@ -846,15 +891,6 @@ function parcelAddress(method: DeliveryRow, args: z.infer<typeof orderSchema>): 
     0,
     300,
   )
-}
-
-class ToolProblem extends Error {
-  constructor(
-    message: string,
-    public readonly code = "NO_SE_PUEDE",
-  ) {
-    super(message)
-  }
 }
 
 /** La clave de una cotización: lo que cambia el precio, en orden. El medio de pago no. */
@@ -979,7 +1015,8 @@ async function sameOrderIn(
   const alive = orders.filter(
     (o) =>
       (o.state === "to_pay" || (o.state === "to_ship" && o.paymentCollection === "on_delivery")) &&
-      o.totalCents === quote.totalCents &&
+      // Con su saldo a favor, lo que paga es menos que la cotización: el pedido es el mismo.
+      o.totalCents + o.creditCents === quote.totalCents &&
       o.deliveryCents === quote.deliveryCents &&
       o.deliveryMethodId === input.deliveryMethodId &&
       (o.deliveryZone ?? null) === (input.zone ?? null) &&
@@ -1017,13 +1054,6 @@ async function sameOrderIn(
       )
     }) ?? null
   )
-}
-
-async function orderOf(tx: Db, ctx: SofiToolContext, order: string) {
-  const number = Number.parseInt(order.replace(/\D/g, ""), 10)
-  const found = (await conversationOrders(tx, ctx)).find((o) => o.number === number)
-  if (!found) throw new ToolProblem(`El pedido ${order} no es de esta conversación`, "NO_ES_SUYO")
-  return found
 }
 
 /**
@@ -1163,6 +1193,12 @@ async function search(ctx: SofiToolContext, args: z.infer<typeof SCHEMAS.search_
         ),
       )
     const nameOf = new Map(products.map((p) => [p.id, p.name]))
+    // Cómo calza, solo si una persona lo aprobó en «Lo que aprendió»: la frase es fija del servidor.
+    const fits = await fitWordsIn(
+      tx,
+      ctx.storeId,
+      chosen.map((p) => p.id),
+    )
     const facts = await sofiFactsIn(
       tx,
       ctx.storeId,
@@ -1214,11 +1250,14 @@ async function search(ctx: SofiToolContext, args: z.infer<typeof SCHEMAS.search_
           promoted.length === own.length && new Set(promoted.map((v) => v.promotion)).size === 1
         // Lo que dice la descripción («100 % cuero») también se puede repetir.
         for (const percent of percentsIn(p.description)) ctx.trace.percents.add(percent)
+        const fit = fits.get(p.id)
+        if (fit) ctx.trace.fits.push({ name: p.name, words: fit })
         return {
           product_id: p.id,
           name: p.name,
           category: p.category,
           description: p.description.slice(0, 400),
+          ...(fit ? { fit } : {}),
           price: `${price.varies ? "desde " : ""}${money(price.low)}`,
           ...(wholeProduct
             ? { promocion: `${first.promotion} (${first.pricing.percentOff} % menos, ya incluido)` }
@@ -1279,8 +1318,14 @@ async function search(ctx: SofiToolContext, args: z.infer<typeof SCHEMAS.search_
 async function quote(ctx: SofiToolContext, args: z.infer<typeof quoteSchema>) {
   return withAgent(ctx.appDb, SOFI_ACTOR, ctx.storeId, async (tx) => {
     const input = await toOrderInput(tx, ctx, args)
-    const result = await quoteOrderIn(tx, ctx.storeId, input, ctx.today, { byAgent: true })
+    const result = await quoteOrderIn(tx, ctx.storeId, input, ctx.today, {
+      conversationId: ctx.conversationId,
+      byAgent: true,
+    })
     if (!result.quote) return { ok: false, problems: problemsOf(result.fields, input) }
+    // Al recibir, solo si la regla de la tienda lo deja: si no, la regla y la otra forma de pagar.
+    const door = result.onDelivery ? await doorWords(tx, ctx, result.onDelivery, null) : null
+    if (door && !door.ok) return { ok: false, problems: [door.rule], say: door.dile }
     const q = result.quote
     const problem =
       (await briefFloorProblem(tx, ctx, input, q.lines)) ??
@@ -1351,6 +1396,7 @@ async function quote(ctx: SofiToolContext, args: z.infer<typeof quoteSchema>) {
               : {}),
           }
         : {}),
+      ...(door ? { pay_on_delivery: { rule: door.rule, say: door.dile } } : {}),
       products: money(q.subtotalCents),
       lines: q.lines.map((line, i) => ({
         variant_id: input.lines[i]!.variantId,
@@ -1398,9 +1444,18 @@ async function createOrder(ctx: SofiToolContext, args: z.infer<typeof orderSchem
     const method = await deliveryRowOf(tx, ctx.storeId, args.delivery_id)
     const customer =
       method?.type === "ParcelService" ? { ...args, address: parcelAddress(method, args) } : args
-    const input = await toOrderInput(tx, ctx, args, customer)
-    const priced = await quoteOrderIn(tx, ctx.storeId, input, ctx.today, { byAgent: true })
+    const input = {
+      ...(await toOrderInput(tx, ctx, args, customer)),
+      paysWithCents: centsOf(args.pays_with, ctx.currency) ?? null,
+    }
+    const priced = await quoteOrderIn(tx, ctx.storeId, input, ctx.today, {
+      conversationId: ctx.conversationId,
+      byAgent: true,
+    })
     if (!priced.quote) return { ok: false, problems: problemsOf(priced.fields, input) }
+    // Al recibir: la regla de la tienda la frena aquí también (y la base, al anotarlo).
+    const door = priced.onDelivery ? await doorWords(tx, ctx, priced.onDelivery, args.name) : null
+    if (door && !door.ok) return { ok: false, problems: [door.rule], say: door.dile }
     const problem =
       (await briefFloorProblem(tx, ctx, input, priced.quote.lines)) ??
       offerProblem(
@@ -1497,16 +1552,48 @@ async function createOrder(ctx: SofiToolContext, args: z.infer<typeof orderSchem
       .set({ customerName: args.name.trim().slice(0, 120), updatedAt: new Date() })
       .where(and(eq(conversation.id, ctx.conversationId), eq(conversation.storeId, ctx.storeId)))
     ctx.trace.amounts.add(created.totalCents)
+    if (created.creditCents > 0) ctx.trace.amounts.add(created.creditCents)
+    if (input.paysWithCents) ctx.trace.amounts.add(input.paysWithCents)
+    const say = (cents: number) => {
+      ctx.trace.amounts.add(cents)
+      return formatMoney(cents, ctx.currency)
+    }
+    // Lo suyo quedó separado: ahora sí puede decirlo (`checkReply`).
+    if (created.heldUntil) ctx.trace.held = true
     ctx.trace.orders.push(created.id)
     return {
       ok: true,
       order: created.number,
       status: stateWords({ state: created.state, paymentCollection: created.paymentCollection }),
       total: formatMoney(created.totalCents, ctx.currency),
+      // Al recibir con adelanto: el pedido sale cuando pague eso con su link; el resto, en la puerta.
+      ...(created.advanceCents > 0
+        ? {
+            adelanto: `La tienda pide adelantar ${say(created.advanceCents)}: mándale su link (payment_link), que es por ese monto. El resto (${say(created.totalCents - created.advanceCents)}) lo paga al recibir`,
+          }
+        : {}),
+      // Con cuánto paga: el vuelto que lleva el repartidor.
+      ...(input.paysWithCents && input.paysWithCents > created.totalCents - created.advanceCents
+        ? {
+            vuelto: `El repartidor lleva vuelto de ${say(input.paysWithCents - (created.totalCents - created.advanceCents))}`,
+          }
+        : {}),
+      // Su saldo a favor se descontó solo: díselo con estos importes.
+      ...(created.creditCents > 0
+        ? {
+            saldo_a_favor: `Se descontó ${formatMoney(created.creditCents, ctx.currency)} de su saldo a favor: paga ${formatMoney(created.totalCents, ctx.currency)}${created.totalCents === 0 ? " (nada más que pagar)" : ""}`,
+          }
+        : {}),
       ...(open.length ? { reemplaza: open.map((o) => o.code) } : {}),
       ...(created.priceExpiresAt
         ? {
             deadline: `El precio negociado vale si lo paga hasta ${momentWords(ctx.timeZone, created.priceExpiresAt, ctx.now)}`,
+          }
+        : {}),
+      // Lo que lleva queda separado para ella: no se le vende a otra hasta esa hora.
+      ...(created.heldUntil
+        ? {
+            separado: `Lo que lleva queda separado para ella hasta ${momentWords(ctx.timeZone, created.heldUntil, ctx.now)}; si no paga hasta entonces, se libera y el pedido se anula solo`,
           }
         : {}),
     }
@@ -1526,11 +1613,23 @@ async function paymentLink(ctx: SofiToolContext, args: z.infer<typeof SCHEMAS.pa
       ctx.link,
     )
     ctx.trace.amounts.add(order.totalCents)
+    // Al recibir con adelanto, el link es por lo que adelanta; el resto lo paga en la puerta.
+    const linked = advanceDue(order)
+    const advance = linked < order.totalCents ? linked : 0
+    if (advance > 0) {
+      ctx.trace.amounts.add(advance)
+      ctx.trace.amounts.add(order.totalCents - advance)
+    }
     return {
       ok: true,
       order: order.code,
       link: url,
       total: formatMoney(order.totalCents, ctx.currency),
+      ...(advance > 0
+        ? {
+            adelanto: `Este link es por lo que adelanta: ${formatMoney(advance, ctx.currency)}. El resto (${formatMoney(order.totalCents - advance, ctx.currency)}) lo paga al recibir`,
+          }
+        : {}),
     }
   } catch (error) {
     // Sin link (no conectado, en modo prueba o en «Probar a Sofi»), el pedido sigue en pie: que
@@ -1622,6 +1721,11 @@ async function orders(ctx: SofiToolContext) {
       tx,
       rows.map((o) => o.id),
     )
+    // Lo que llevó lo entregado: con su variant_id, para un cambio o una devolución (request_return).
+    const delivered = await deliveredLinesIn(
+      tx,
+      rows.filter((o) => o.state === "delivered" && !o.exchangeOfId).map((o) => o.id),
+    )
     return {
       orders: rows.map((o) => {
         ctx.trace.amounts.add(o.totalCents)
@@ -1650,6 +1754,7 @@ async function orders(ctx: SofiToolContext) {
           delivery: o.deliveryName,
           payment: o.paymentName,
           ...(o.tracking ? { numero_de_envio: o.tracking } : {}),
+          ...(delivered.has(o.id) ? { took: delivered.get(o.id) } : {}),
           ...(o.priceExpiresAt && o.state === "to_pay"
             ? o.priceExpiresAt.getTime() <= Date.now()
               ? { price: "El precio negociado venció: vuelve a cotizar" }
@@ -1672,7 +1777,12 @@ async function notifyBack(ctx: SofiToolContext, args: z.infer<typeof SCHEMAS.not
       .from(productVariant)
       .where(and(eq(productVariant.id, args.variant_id), eq(productVariant.storeId, ctx.storeId)))
     if (!variant || variant.removedAt) throw new ToolProblem("Esa variante ya no se vende", "DATOS")
-    if (variant.stock > 0) return { ok: true, note: `Sí hay: quedan ${variant.stock}` }
+    // Lo separado para otro pedido por pagar no está libre: se avisa cuando se libere o entre más.
+    const held = (await heldIn(tx, ctx.storeId, ctx.now, { variantIds: [args.variant_id] })).get(
+      args.variant_id,
+    )
+    const free = availableOf(variant.stock, held ?? 0)
+    if (free > 0) return { ok: true, note: `Sí hay: quedan ${free}` }
     await tx
       .insert(stockRequest)
       .values({
@@ -1877,6 +1987,8 @@ async function deliveryTo(ctx: SofiToolContext, args: z.infer<typeof SCHEMAS.vie
       ctx.trace.amounts.add(cents)
       return formatMoney(cents, ctx.currency)
     }
+    const { policy } = await onDeliveryPolicyIn(tx, ctx.storeId)
+    const door = (accepts: boolean) => doorRule(policy, accepts, money)
     const config = await deliveryConfigIn(tx, ctx.storeId, ctx.now)
     const facts: PlaceFacts = placeFacts(config, point ? { point } : { words: args.district ?? "" })
     const city = cityName(config)
@@ -1995,7 +2107,7 @@ async function deliveryTo(ctx: SofiToolContext, args: z.infer<typeof SCHEMAS.vie
         arrives: reach.dayText,
         rule: leadWords(zone),
         ...(zone.slots.length ? { franjas: zone.slots.map(slotWords) } : {}),
-        pay_on_delivery: reach.payOnDelivery ? "sí" : "no: paga antes",
+        pay_on_delivery: door(reach.payOnDelivery),
         setting: `zona «${zone.name}»`,
       })
     }
@@ -2016,7 +2128,7 @@ async function deliveryTo(ctx: SofiToolContext, args: z.infer<typeof SCHEMAS.vie
                     ? "free"
                     : money(listCents),
               ...(method.eta ? { arrives: method.eta } : {}),
-              pay_on_delivery: payOnDelivery ? "sí" : "no: paga antes",
+              pay_on_delivery: door(payOnDelivery),
             })),
           }
         : {}),
@@ -2024,6 +2136,58 @@ async function deliveryTo(ctx: SofiToolContext, args: z.infer<typeof SCHEMAS.vie
       ...failed,
     }
   })
+}
+
+/* ------------------------------------------------------------- el pago al recibir */
+
+/**
+ * Lo que dice Sofi del pago al recibir con la regla de la tienda (`on-delivery.ts`): la regla y su
+ * frase fija («dile»). Los importes de la frase quedan anotados para `checkReply`.
+ */
+async function doorWords(
+  tx: Db,
+  ctx: SofiToolContext,
+  od: { check: OnDeliveryCheck; facts: OnDeliveryFacts; policy: OnDeliveryPolicy },
+  customerName: string | null,
+) {
+  const ways = await onDeliveryWaysIn(tx, ctx.storeId)
+  for (const cents of [
+    od.facts.totalCents,
+    od.policy.maxCents ?? 0,
+    od.check.ok ? od.check.advanceCents : 0,
+    od.check.ok ? od.facts.totalCents - od.check.advanceCents : 0,
+  ])
+    if (cents > 0) ctx.trace.amounts.add(cents)
+  return {
+    ok: od.check.ok,
+    rule: od.check.rule,
+    dile: onDeliveryWords(
+      od.check,
+      od.facts,
+      { customerName, currency: ctx.currency, policy: od.policy },
+      ways,
+    ),
+  }
+}
+
+/**
+ * El pago al recibir de una zona, en view_shipping: si la tienda lo acepta ahí y con qué regla (el monto
+ * máximo, lo que pide adelantar, si es solo para quien ya compró). Lo exacto de su pedido lo dice
+ * cotizar.
+ */
+function doorRule(policy: OnDeliveryPolicy, accepts: boolean, money: (cents: number) => string) {
+  if (!policy.enabled) return "no: la tienda no cobra al recibir"
+  if (!accepts) return "no: en esa zona la tienda no cobra al recibir; paga antes"
+  const rules = [
+    policy.maxCents !== null ? `pedidos de hasta ${money(policy.maxCents)}` : null,
+    policy.advance === "shipping"
+      ? "adelantando el envío con su link"
+      : policy.advance === "half"
+        ? "adelantando la mitad con su link"
+        : null,
+    policy.onlyReturning ? "solo si ya compró antes" : null,
+  ].filter((r): r is string => r !== null)
+  return rules.length ? `sí: ${rules.join(", ")} (cotizar lo dice con su pedido)` : "sí"
 }
 
 /* ------------------------------------------------ el permiso de promociones (ADR 0240) */
@@ -2183,6 +2347,10 @@ const RUN: Record<SofiToolName, (ctx: SofiToolContext, args: never) => Promise<u
     noteConsent(ctx, args.answer, args.quote),
   record_unsubscribe: (ctx, args: z.infer<typeof SCHEMAS.record_unsubscribe>) =>
     noteConsent(ctx, "unsubscribed", args.quote),
+  view_policy: readPolicy,
+  request_return: requestReturn,
+  record_complaint: noteComplaint,
+  add_to_topic: addToTopic,
 }
 
 /**

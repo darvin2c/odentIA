@@ -9,7 +9,8 @@ import type { CustomerList } from "./lib/customers"
 import { receiptWords } from "./lib/message-delivery"
 import type { OrderDetail } from "./lib/orders"
 import type { ConversationView } from "./lib/sofi"
-import { PaymentItem } from "./orders"
+import { money } from "./lib/store"
+import { useOrderDrawer } from "./order/drawer"
 import { CustomerPhoto } from "./storefront/chat"
 import { StoreHeader, useStoreContext } from "./stores"
 
@@ -682,6 +683,38 @@ function LinkCustomer({
   )
 }
 
+/** Un pago del pedido: lo que es y, si espera a una persona, el cajón común para confirmarlo. */
+function PaymentRow({
+  order,
+  payment,
+}: {
+  order: OrderDetail
+  payment: OrderDetail["payments"][number]
+}) {
+  const drawer = useOrderDrawer()
+  const { store } = useStoreContext()
+  const canConfirm = store.permissions.includes("payments.confirm")
+  const status = { to_confirm: "Por confirmar", confirmed: "Confirmado", mismatch: "No coincide" }[
+    payment.status
+  ]
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
+      <span>
+        {payment.methodName} · {money(payment.amountCents, order.currency)} · {status}
+      </span>
+      {payment.status === "to_confirm" && canConfirm ? (
+        <Button
+          size="sm"
+          variant="outline"
+          onClick={() => drawer.open(order.id, "confirm", { payment: payment.id })}
+        >
+          Ver y confirmar
+        </Button>
+      ) : null}
+    </div>
+  )
+}
+
 function OrderContext({ id, storeId }: { id: string; storeId: string }) {
   const detail = useQuery({
     queryKey: ["pedido", storeId, id],
@@ -701,7 +734,7 @@ function OrderContext({ id, storeId }: { id: string; storeId: string }) {
         </p>
       ))}
       {order.payments.map((payment) => (
-        <PaymentItem key={payment.id} order={order} payment={payment} />
+        <PaymentRow key={payment.id} order={order} payment={payment} />
       ))}
     </section>
   )

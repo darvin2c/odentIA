@@ -1,3 +1,4 @@
+import type { OrderStep } from "./order-steps"
 import type { Balance, OrderChannel, OrderState } from "./orders"
 import type { AgentStop } from "./plan"
 import type { BriefLine, CampaignAction, ConsentNote } from "./profile"
@@ -28,6 +29,8 @@ export interface AgentSettings {
   offerGift: boolean
   offerSecond: boolean
   handoffUpset: boolean
+  /** «Es un reclamo, un cambio o una devolución»: marcada, una persona aprueba cada cambio. */
+  handoffReturns: boolean
   handoffOverCents: number | null
   teamHours: TeamHours | null
   afterHoursSells: boolean
@@ -50,11 +53,37 @@ export interface SofiOverview {
   agentStop: AgentStop | null
 }
 
+/** De la talla: lo que «Lo que aprende gestorIA» cuenta para la horma de un producto. */
+export type FitMotive = "too_small" | "too_big"
+
 /** «Lo que sabe» y «Lo que aprendió». */
 export interface KnowledgeView {
   answers: { id: string; question: string; answer: string; updatedAt: string }[]
   gaps: { key: string; question: string; conversations: number; lastAt: string | null }[]
   productsWithoutDescription: { id: string; name: string }[]
+  /**
+   * Lo que gestorIA propone de la horma de un producto que vuelve seguido por la talla (en 60
+   * días), con la frase fija que diría Sofi. Se aprueba o se quita en «Lo que aprendió».
+   */
+  fits: {
+    productId: string
+    name: string
+    motive: FitMotive
+    motiveName: string
+    returned: number
+    delivered: number
+    words: string
+  }[]
+  /** Lo que Sofi ya dice al ofrecer cada producto: quién lo aprobó y cuándo. */
+  fitNotes: {
+    id: string
+    productId: string
+    name: string
+    motive: FitMotive
+    words: string
+    decidedBy: string | null
+    decidedAt: string
+  }[]
 }
 
 /** Cómo suena cada tono: el ejemplo que ve la tienda al elegir (el mismo que lee Sofi). */
@@ -160,6 +189,7 @@ export interface ConversationView {
     id: string
     number: string
     state: OrderState
+    step: OrderStep
     paymentCollection: PaymentCollection
     totalCents: number
     /** La moneda con que nació: una prueba de antes de cambiarla sigue en la suya. */
@@ -197,6 +227,26 @@ export interface StoreReport {
     stock: number
     daysLeft: number | null
   }[]
+  /**
+   * Cambios y devoluciones del periodo: de lo entregado en el periodo (unidades), lo que se pidió
+   * cambiar o devolver hasta hoy; sin lo de prueba ni lo que no se hizo. Nunca pasa de 100 %;
+   * `percent` es null sin entregas.
+   */
+  returns: {
+    delivered: number
+    returned: number
+    percent: number | null
+    motives: { motive: string; name: string; units: number }[]
+    products: {
+      productId: string
+      name: string
+      delivered: number
+      returned: number
+      percent: number | null
+      motives: { motive: string; name: string; units: number }[]
+      fit: { state: "propuesta" | "approved"; words: string } | null
+    }[]
+  }
   agent: {
     conversations: number
     passedToPerson: number

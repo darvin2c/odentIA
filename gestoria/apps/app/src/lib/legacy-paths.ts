@@ -126,6 +126,9 @@ function currentRoute(path: string, tail: string): string | null {
     (parts.length === 4 || (parts.length === 5 && parts[4] === ""))
   )
     return `/s/${parts[1]}/sofi${tail}`
+  // Lo que se mudó a Configuración, también con la tienda ya en inglés (`/s/<id>/pagos-y-entregas`).
+  if (first === "s" && parts.length === 3 && parts[2] && MOVED[parts[2]])
+    return `/s/${parts[1]}/${MOVED[parts[2]]}${tail}`
   if (!first || !FIRST.has(first)) return null
   if (first === "mercadopago") return parts[1] === "vuelta" ? `/mercadopago/callback${tail}` : null
   // El id de la tienda o de la invitación va en la segunda parte: no se traduce.

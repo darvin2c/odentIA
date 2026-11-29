@@ -153,7 +153,8 @@ const CATALOG: SeedProduct[] = [
       "Cuero natural, cierre lateral y forro térmico. Horma un poco ajustada: si dudas, una talla más.",
     listPriceCents: 21900,
     options: [{ name: "Talla", values: sizes(39, 43) }],
-    stock: ([size]) => (size === "43" ? 0 : size === "39" ? 3 : 1),
+    // La 40 la piden Sofi y Despachos en la demo: el pedido por pagar de Sofi la separa.
+    stock: ([size]) => (size === "43" ? 0 : size === "39" ? 3 : size === "40" ? 2 : 1),
     costCents: () => 13500,
     colors: [[180, 120, 80]],
     photos: ["ankle-boot-1", "ankle-boot-2"],
@@ -178,7 +179,7 @@ export async function seedDemoConfiguration(tx: Db, storeId: string): Promise<vo
     .where(eq(storePaymentMethod.storeId, storeId))
     .limit(1)
   if (!anyPayment)
-    // Cobros (tablero 6): Yape y Plin con su celular y su titular (el QR lo suma semilla-cobros.ts),
+    // Cobros (tablero 6): Yape y Plin con su celular y su titular (el QR lo suma seed-payment-methods.ts),
     // la transferencia con su banco, su cuenta y un CCI con sus dígitos de control, y lo de al
     // recibir con su nota. Lo que envía Sofi lo arma el servidor igual que aquí.
     await tx.insert(storePaymentMethod).values([
@@ -378,8 +379,9 @@ export async function seedDemoConfiguration(tx: Db, storeId: string): Promise<vo
           storeId,
           variantId,
           kind: "entry",
+          // La blanca 38 es la que más se pide en la demo: los pedidos por pagar la separan.
           quantity:
-            seed.name === "Zapatilla urbana" && values.join(" ") === "blanca 38" ? 4 : entered,
+            seed.name === "Zapatilla urbana" && values.join(" ") === "blanca 38" ? 5 : entered,
           unitCostCents: seed.costCents(values),
           reason: "Compra al proveedor",
           actorUserId: ADMIN,

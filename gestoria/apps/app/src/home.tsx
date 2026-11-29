@@ -26,6 +26,7 @@ import {
   firstName,
   greeting,
   HOME_KEY,
+  isCard,
   longDay,
   type SetupStepState,
   type StoreHome,
@@ -34,11 +35,12 @@ import {
   type ToDoItem,
   WHEN_TITLES,
 } from "./lib/home"
-import { dayName, storeToday } from "./lib/orders"
+import { storeToday } from "./lib/orders"
 import { setupProgress } from "./lib/settings"
 import { money } from "./lib/store"
 import { InstallCard } from "./notices"
-import { MoveToDay, OrderSheet } from "./orders"
+import { useOrderDrawer } from "./order/drawer"
+import { ToDoCards } from "./orders"
 import { PRODUCT_KEY } from "./product/details"
 import { StoreHeader, useMe, useStoreContext } from "./stores"
 
@@ -50,7 +52,8 @@ import { StoreHeader, useMe, useStoreContext } from "./stores"
  * - Arriba, los primeros pasos de una tienda nueva, para quien la configura: cada paso abre su
  *   apartado y vuelve («Volver a Inicio»). Nada obliga.
  * - Las cuatro cifras del día; Ventas ve las suyas, sin los totales de dinero.
- * - «Te toca», ahora, hoy y sin apuro: cada línea con el único botón que la resuelve.
+ * - «Te toca», primero: lo de cada pedido en tarjetas de dos filas que abren su cajón (donde se
+ *   confirma); lo demás (Caja, una clienta repetida, reponer), en su línea.
  * - La tarjeta para instalar gestorIA y activar los avisos en este celular (`InstallCard`), que va
  *   en la entrada de la tienda (lienzo «gestorIA · Configuración, de nuevo», tablero 11).
  *
@@ -92,8 +95,9 @@ export function HomePage() {
       {home.isError ? <ErrorState error={home.error} onRetry={() => void home.refetch()} /> : null}
       {data?.setup ? <FirstSteps setup={data.setup} /> : null}
       {/* Una tienda que recién empieza, sin nada todavía, no ve cifras en cero. */}
-      {data && !quiet ? <Figures figures={data.figures} /> : null}
+      {/* «Te toca» es lo principal (lienzo de Pedidos, tablero 6): arriba de las cifras. */}
       {data ? <ToDo items={data.toDo} argos={argos} today={data.today} /> : null}
+      {data && !quiet ? <Figures figures={data.figures} /> : null}
     </>
   )
 }
@@ -122,11 +126,11 @@ function Figures({ figures }: { figures: StoreHome["figures"] }) {
       ) : null}
       <KpiCard
         title="Por confirmar"
-        value={toConfirm.cents !== null ? m(toConfirm.cents) : plural(waiting, "pago", "pagos")}
+        value={toConfirm.cents !== null ? m(toConfirm.cents) : plural(waiting, "payment", "pagos")}
         description={
           waiting
             ? toConfirm.cents !== null
-              ? `${plural(waiting, "pago", "pagos")}: revisa la captura`
+              ? `${plural(waiting, "payment", "pagos")}: revisa la captura`
               : "Revisa la captura"
             : "Nada por revisar"
         }
@@ -162,13 +166,19 @@ function Figures({ figures }: { figures: StoreHome["figures"] }) {
 /* --------------------------------------------------------------------------- Te toca */
 
 const TAGS: Record<ToDoItem["kind"], string> = {
-  pago: "Pago",
-  no_entregado: "No se entregó",
-  efectivo: "Efectivo",
-  misma: "Clienta",
+  payment: "Pago",
+  not_delivered: "No se entregó",
+  pack: "Empacar",
+  shipping: "Agencia",
+  courier: "Repartidor",
+  holiday: "Feriado",
+  cash: "Efectivo",
+  same: "Clienta",
   stock: "Stock",
-  pregunta: "Sofi no supo",
-  reponer: "Reponer",
+  question: "Sofi no supo",
+  restock: "Reponer",
+  return_case: "Cambio",
+  topic: "Reclamo",
 }
 
 function ToDo({
@@ -182,48 +192,53 @@ function ToDo({
   today: string
 }) {
   const id = useId()
-  const groups = byWhen(items)
-  if (argos.length > 0 && !groups.some((group) => group.when === "hoy")) {
-    const at = groups.findIndex((group) => group.when === "sin_apuro")
-    groups.splice(at === -1 ? groups.length : at, 0, { when: "hoy", items: [] })
+  const drawer = useOrderDrawer()
+  // Lo de un pedido y los reclamos van en tarjetas de dos filas que abren su cajón; lo demás, en su
+  // línea.
+  const orders = items.filter(isCard)
+  const groups = byWhen(items.filter((item) => !isCard(item)))
+  if (argos.length > 0 && !groups.some((group) => group.when === "today")) {
+    const at = groups.findIndex((group) => group.when === "no_rush")
+    groups.splice(at === -1 ? groups.length : at, 0, { when: "today", items: [] })
   }
-  const [order, setOrder] = useState<string | null>(null)
   const [comparing, setComparing] = useState<string | null>(null)
-  const [answering, setAnswering] = useState<Extract<ToDoItem, { kind: "pregunta" }> | null>(null)
+  const [answering, setAnswering] = useState<Extract<ToDoItem, { kind: "question" }> | null>(null)
   return (
     <section aria-labelledby={id} className="flex flex-col gap-3">
       <h2 id={id} className="text-lg font-bold">
         Te toca
       </h2>
-      {groups.length === 0 && argos.length === 0 ? (
+      {orders.length === 0 && groups.length === 0 ? (
         <p className="rounded-xl border border-dashed px-4 py-5 text-sm text-muted-foreground">
           Nada por ahora. Cuando lleguen pedidos, aquí verás lo que te toca, con su botón.
         </p>
-      ) : (
-        groups.map((group) => (
-          <div key={group.when} className="flex flex-col gap-2">
-            <h3 className="text-sm font-semibold text-muted-foreground">
-              {WHEN_TITLES[group.when]}
-            </h3>
-            <ul className="elevated flex flex-col divide-y overflow-hidden rounded-xl border bg-card">
-              {group.when === "hoy"
-                ? argos.map((line) => <ArgosToDoLine key={line.kind} line={line} />)
-                : null}
-              {group.items.map((item) => (
-                <ToDoLine
-                  key={lineKey(item)}
-                  item={item}
-                  today={today}
-                  onOpenOrder={setOrder}
-                  onCompare={setComparing}
-                  onAnswer={setAnswering}
-                />
-              ))}
-            </ul>
-          </div>
-        ))
-      )}
-      {order ? <OrderSheet orderId={order} onClose={() => setOrder(null)} /> : null}
+      ) : null}
+      {orders.length ? (
+        <ToDoCards
+          items={orders}
+          today={today}
+          className="md:grid-cols-2 xl:grid-cols-3"
+          onOpen={(item, action) => drawer.openItem(item, action)}
+        />
+      ) : null}
+      {groups.map((group) => (
+        <div key={group.when} className="flex flex-col gap-2">
+          <h3 className="text-sm font-semibold text-muted-foreground">{WHEN_TITLES[group.when]}</h3>
+          <ul className="elevated flex flex-col divide-y overflow-hidden rounded-xl border bg-card">
+            {group.when === "today"
+              ? argos.map((line) => <ArgosToDoLine key={line.kind} line={line} />)
+              : null}
+            {group.items.map((item) => (
+              <ToDoLine
+                key={lineKey(item)}
+                item={item}
+                onCompare={setComparing}
+                onAnswer={setAnswering}
+              />
+            ))}
+          </ul>
+        </div>
+      ))}
       {comparing ? <SimilarQueue first={comparing} onClose={() => setComparing(null)} /> : null}
       {answering ? (
         <AnswerQuestion
@@ -238,80 +253,46 @@ function ToDo({
 
 function lineKey(item: ToDoItem): string {
   switch (item.kind) {
-    case "pago":
-      return `pago-${item.orderId}-${item.at}`
-    case "no_entregado":
-    case "stock":
-      return `${item.kind}-${item.orderId}`
-    case "efectivo":
+    case "cash":
       return `efectivo-${item.courierId ?? "tienda"}`
-    case "misma":
+    case "same":
       return `misma-${item.a.id}-${item.b.id}`
-    case "reponer":
+    case "restock":
       return `reponer-${item.productId}-${item.variant}`
-    case "pregunta":
+    case "topic":
+      return `tema-${item.topicId}`
+    case "question":
       return `pregunta-${item.ids[0]}`
+    default:
+      return `${item.kind}-${item.orderId}`
   }
 }
 
+/** Lo de «Te toca» que no es de un pedido: el efectivo por recibir, una clienta repetida, reponer. */
 function ToDoLine({
   item,
-  today,
-  onOpenOrder,
   onCompare,
   onAnswer,
 }: {
   item: ToDoItem
-  today: string
-  onOpenOrder: (orderId: string) => void
   onCompare: (customerId: string) => void
-  onAnswer: (item: Extract<ToDoItem, { kind: "pregunta" }>) => void
+  onAnswer: (item: Extract<ToDoItem, { kind: "question" }>) => void
 }) {
   const { store } = useStoreContext()
   const m = (cents: number) => money(cents, store.currency)
   let text: ReactNode
   let action: ReactNode
   switch (item.kind) {
-    case "pago":
+    case "cash":
       text = (
         <>
-          <strong className="font-semibold">{item.customer}</strong>{" "}
-          {item.byLink
-            ? `pagó ${m(item.amountCents)} por el link y no coincide`
-            : `envió su ${item.method} de ${m(item.amountCents)}`}{" "}
-          · pedido {item.number}
-        </>
-      )
-      action = (
-        <Button size="sm" onClick={() => onOpenOrder(item.orderId)}>
-          Ver y confirmar
-        </Button>
-      )
-      break
-    case "no_entregado":
-      text = (
-        <>
-          <strong className="font-semibold">
-            {item.number} · {item.customer}
-          </strong>{" "}
-          · {dayName(storeToday(store.timeZone, new Date(item.missedAt)), today)}
-          {item.reason ? ` · ${item.reason}` : ""}
-          {item.deliverOn ? ` · sale ${dayName(item.deliverOn, today)}` : ""}
-        </>
-      )
-      action = (
-        <MoveToDay
-          size="sm"
-          order={{ id: item.orderId, number: item.number, deliverOn: item.deliverOn }}
-        />
-      )
-      break
-    case "efectivo":
-      text = (
-        <>
-          <strong className="font-semibold">{fromWhom(item.courier)}</strong>: {m(item.cents)} en
-          efectivo por recibir ·{" "}
-          {plural(item.payments, "cobro en la puerta", "cobros en la puerta")}
+          <strong className="font-semibold">{fromWhom(item.courier)}</strong>:{" "}
+          {item.payments > 0
+            ? `${m(item.cents)} en efectivo por recibir · ${plural(item.payments, "cobro en la puerta", "cobros en la puerta")}`
+            : ""}
+          {item.returns > 0
+            ? `${item.payments > 0 ? " · " : ""}trae de vuelta ${plural(item.returns, "pedido", "pedidos")}`
+            : ""}
         </>
       )
       action = (
@@ -324,7 +305,7 @@ function ToDoLine({
         </Button>
       )
       break
-    case "misma":
+    case "same":
       text = sameText(item)
       action = (
         <Button size="sm" variant="outline" onClick={() => onCompare(item.b.id)}>
@@ -332,22 +313,7 @@ function ToDoLine({
         </Button>
       )
       break
-    case "stock":
-      text = (
-        <>
-          <strong className="font-semibold">
-            {item.number} · {item.customer}
-          </strong>
-          : pagado, y no alcanza el stock de lo que lleva
-        </>
-      )
-      action = (
-        <Button size="sm" variant="outline" onClick={() => onOpenOrder(item.orderId)}>
-          Ver pedido
-        </Button>
-      )
-      break
-    case "pregunta":
+    case "question":
       text = item.proposed ? (
         <>
           <strong className="font-semibold">«{item.question}»</strong> · {item.product}. Ventas
@@ -368,7 +334,7 @@ function ToDoLine({
         </Button>
       )
       break
-    case "reponer":
+    case "restock":
       text = (
         <>
           <strong className="font-semibold">
@@ -395,11 +361,13 @@ function ToDoLine({
         </Button>
       )
       break
+    default:
+      return null
   }
   return (
     <li className="flex flex-col gap-2 px-4 py-3 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
       <div className="flex min-w-0 flex-col gap-1">
-        <Badge variant={item.when === "ahora" ? "warning" : "outline"}>{TAGS[item.kind]}</Badge>
+        <Badge variant="outline">{TAGS[item.kind]}</Badge>
         <p className="text-sm">{text}</p>
       </div>
       <div className="shrink-0 self-start sm:self-center">{action}</div>
@@ -425,7 +393,7 @@ function AnswerQuestion({
   item,
   onClose,
 }: {
-  item: Extract<ToDoItem, { kind: "pregunta" }>
+  item: Extract<ToDoItem, { kind: "question" }>
   onClose: () => void
 }) {
   const { store } = useStoreContext()

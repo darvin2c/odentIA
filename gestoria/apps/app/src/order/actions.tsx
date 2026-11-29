@@ -1,0 +1,615 @@
+import { Button, FieldGroup, Input, toast } from "@odentia/ui"
+import { LoadingState, useAppForm, useFormSurface } from "@odentia/ui-patterns"
+import { useStore } from "@tanstack/react-form"
+import { useMutation, useQueryClient } from "@tanstack/react-query"
+import { Copy } from "lucide-react"
+import { z } from "zod"
+import { DeliveryStepForm, useDeliveryAction, usePaymentMethodsFor } from "../deliveries"
+import { MoneyInput } from "../fields"
+import { api } from "../lib/api"
+import type { OrderAction } from "../lib/my-turn"
+import type { OrderDetail } from "../lib/orders"
+import { money, moneyInput, readMoney } from "../lib/store"
+import { NewOrderSheet } from "../orders"
+import { ImageFileField, Photo, ReceiptImage, shrinkPhoto } from "../parts"
+import { useStoreContext } from "../stores"
+import { ConfirmPayment } from "./confirm"
+import { PaysWith, WaiveCharge } from "./door"
+import { ActionButtons, ActionForm, type Destination, useInDrawer } from "./drawer"
+import { CaseAction, RequestCase } from "./return-case"
+import { TopicPanel } from "./topic"
+
+/**
+ * Lo que toca, a la derecha del cajón (lienzo de Pedidos, decisiones 13, 30 y 31): cada acción con
+ * su imagen grande y sus botones, y la operación de siempre del pedido en el servidor. Lo de la
+ * entrega (salió, entregado, no se entregó, pasar a otro día, repartidor, agencia, avisar) es el
+ * mismo formulario de Despachos (`entregas.tsx`).
+ */
+export function ActionPanel({
+  order,
+  action,
+  paymentId,
+  destination,
+  caseId,
+  topicId,
+  chargeId,
+}: {
+  order: OrderDetail
+  action: OrderAction
+  paymentId?: string
+  /** Soltada en Despachos: «Pasar a…» ya lleno con adónde se soltó. */
+  destination?: Destination
+  /** El cambio o la devolución de la acción (`?case=`). */
+  caseId?: string
+  /** El reclamo (`?topic=`). */
+  topicId?: string
+  /** El cargo del viaje que se perdona (`?charge=`). */
+  chargeId?: string
+}) {
+  const drawer = useInDrawer()
+  switch (action) {
+    case "confirm":
+      return <ConfirmPayment order={order} paymentId={paymentId} />
+    case "pack":
+      return <Pack order={order} />
+    case "courier":
+      return (
+        <DeliveryStepForm
+          target={order}
+          step={order.toDo?.kind === "courier" ? "elegir" : "courier"}
+          onClose={drawer.done}
+        />
+      )
+    case "reschedule":
+      return (
+        <DeliveryStepForm
+          target={order}
+          step="reschedule"
+          onClose={drawer.done}
+          destination={destination}
+          // Quedó en un feriado: el primer día que reparte, ya propuesto (del servidor).
+          proposedDay={order.toDo?.kind === "holiday" ? order.toDo.openDay : undefined}
+        />
+      )
+    case "shipped":
+    case "shipping":
+    case "delivered":
+    case "not_delivered":
+    case "notify":
+      return <DeliveryStepForm target={order} step={action} onClose={drawer.done} />
+    case "change":
+      return <Change order={order} />
+    case "cancel":
+      return <Cancel order={order} />
+    case "undo":
+      return <Undo order={order} paymentId={paymentId} />
+    case "proof":
+      return <Receipt order={order} />
+    case "link":
+      return <PaymentLink order={order} />
+    case "pays_with":
+      return <PaysWith order={order} />
+    case "waive":
+      return <WaiveCharge order={order} chargeId={chargeId} />
+    case "request_return":
+      return <RequestCase order={order} />
+    case "approve":
+    case "decide":
+    case "receive":
+    case "review":
+    case "refund":
+      return caseId ? (
+        <CaseAction order={order} caseId={caseId} action={action} />
+      ) : (
+        <Gone text="Ese cambio o devolución ya no está. Cierra y vuelve a abrir el pedido." />
+      )
+    case "money_refund":
+      return <RefundOrder order={order} />
+    case "topic":
+      return topicId ? (
+        <TopicPanel topicId={topicId} />
+      ) : (
+        <Gone text="Ese reclamo ya no está. Cierra y vuelve a abrir el pedido." />
+      )
+  }
+}
+
+/** Lo que se abrió ya no está (otro lo resolvió, o la dirección quedó vieja). */
+function Gone({ text }: { text: string }) {
+  return <p className="text-sm text-muted-foreground">{text}</p>
+}
+
+/* ------------------------------------------------------------------------------ empacar */
+
+/** Con quién sale, para «Listo: se lo di a…». */
+function handedTo(order: OrderDetail): string {
+  if (order.deliveryType === "OnSitePickup") return "Listo: lo dejé para que lo recoja"
+  if (order.deliveryType === "ParcelService") return `Listo para ${order.agency ?? "la agencia"}`
+  return order.courierName
+    ? `Listo: se lo di a ${order.courierName}`
+    : "Listo: se lo di al repartidor"
+}
+
+/**
+ * «Empacar» (decisión 30): lo que va en el paquete, con la foto de cada producto, y «Listo: se lo di
+ * a Kevin». El aviso trae «Deshacer», por si se confirmó antes de tiempo.
+ */
+function Pack({ order }: { order: OrderDetail }) {
+  const { store } = useStoreContext()
+  const drawer = useInDrawer()
+  const undo = useDeliveryAction(order.id)
+  const pack = useDeliveryAction(order.id, () => {
+    toast.success(
+      order.deliveryType === "DeliveryModeOwnFleet" && order.courierName
+        ? `Listo: lo tiene ${order.courierName}. Sigue solo.`
+        : `Pedido ${order.number} empacado.`,
+      {
+        action: {
+          label: "Deshacer",
+          onClick: () =>
+            undo.mutate({ path: "packed/undo", done: "Deshecho: vuelve a «Preparando»" }),
+        },
+      },
+    )
+    drawer.done()
+  })
+  const lines = order.lines.filter((line) => !line.gift || order.lines.length === 1)
+  const units = order.lines.reduce((n, line) => n + line.quantity, 0)
+  return (
+    <div className="flex flex-col gap-4">
+      <div className="flex flex-col gap-0.5">
+        <h3 className="font-heading text-base font-semibold">Va en el paquete</h3>
+        <p className="text-sm text-muted-foreground">
+          {units} {units === 1 ? "producto" : "productos"}. Míralos antes de cerrar la caja.
+        </p>
+      </div>
+      <ul className={lines.length > 1 ? "grid grid-cols-2 gap-3" : "grid grid-cols-1 gap-3"}>
+        {order.lines.map((line) => (
+          <li key={line.id} className="flex flex-col gap-1.5">
+            <Photo
+              storeId={store.id}
+              photoId={line.photoId}
+              alt={`${line.productName} · ${line.variantName}`}
+              className={
+                lines.length > 1
+                  ? "aspect-square w-full rounded-xl"
+                  : "aspect-[4/3] w-full rounded-xl"
+              }
+            />
+            <span className="text-sm">
+              <b className="block font-medium">{line.productName}</b>
+              <span className="text-muted-foreground">
+                {line.variantName === "Única" ? "" : `${line.variantName} · `}× {line.quantity}
+                {line.gift ? " · regalo" : ""}
+              </span>
+            </span>
+          </li>
+        ))}
+      </ul>
+      {order.balance.dueCents > 0 && order.paymentCollection === "on_delivery" ? (
+        <p className="text-sm text-muted-foreground">
+          {order.courierName ?? "Quien lo lleva"} cobra{" "}
+          {money(order.balance.dueCents, order.currency)} en la puerta.
+        </p>
+      ) : null}
+      {pack.isError ? (
+        <p role="alert" className="text-sm text-danger">
+          {pack.error.message}
+        </p>
+      ) : null}
+      <ActionButtons>
+        {drawer.back ? (
+          <Button type="button" variant="outline" onClick={drawer.back}>
+            Volver
+          </Button>
+        ) : null}
+        <Button
+          type="button"
+          className="basis-40 grow-[2]"
+          disabled={pack.isPending}
+          aria-busy={pack.isPending}
+          onClick={() => pack.mutate({ path: "packed" })}
+        >
+          {handedTo(order)}
+        </Button>
+      </ActionButtons>
+    </div>
+  )
+}
+
+/* ---------------------------------------------------------------- cambiar el pedido */
+
+/**
+ * «Cambiar el pedido»: el formulario de siempre (productos, entrega, día), que se abre encima del
+ * cajón. Al cerrarlo, el cajón vuelve a lo que toca.
+ */
+function Change({ order }: { order: OrderDetail }) {
+  const drawer = useInDrawer()
+  const close = () => (drawer.back ? drawer.back() : drawer.done())
+  return (
+    <>
+      <p className="text-sm text-muted-foreground">
+        Cambia los productos, la entrega o el día del pedido {order.number}: es el mismo pedido, con
+        su número y sus pagos.
+      </p>
+      <NewOrderSheet editing={order} onClose={close} onCreated={drawer.done} />
+    </>
+  )
+}
+
+/* ------------------------------------------------------------------------- un motivo */
+
+const reasonSchema = z.object({
+  reason: z.string().trim().min(3, "Escribe el motivo, con al menos 3 letras"),
+})
+
+/** «Anular…» con su motivo escrito. Lo que ya pasó con el dinero se dice antes. */
+function Cancel({ order }: { order: OrderDetail }) {
+  const drawer = useInDrawer()
+  const action = useDeliveryAction(order.id, drawer.done)
+  const form = useAppForm({
+    defaultValues: { reason: "" },
+    validators: { onSubmit: reasonSchema },
+    onSubmit: async ({ value }) => {
+      await action.mutateAsync({
+        path: "cancel",
+        body: { reason: value.reason.trim() },
+        done: `Pedido ${order.number} anulado`,
+      })
+    },
+  })
+  const surface = useFormSurface(form)
+  return (
+    <ActionForm
+      {...surface}
+      title={`Anular el pedido ${order.number}`}
+      description={
+        order.moneyIn
+          ? "Ya pagó: el stock vuelve, pero la devolución del dinero la haces tú, fuera de gestorIA."
+          : "Lo que salió del stock vuelve con su movimiento, y lo separado se libera."
+      }
+      submitLabel="Anular el pedido"
+    >
+      <form.AppField name="reason">
+        {(field) => (
+          <field.TextareaField
+            label="Motivo"
+            maxLength={300}
+            rows={3}
+            placeholder="Por ejemplo: se arrepintió, no había su talla"
+            description="Queda escrito en el pedido, con tu nombre."
+          />
+        )}
+      </form.AppField>
+    </ActionForm>
+  )
+}
+
+/**
+ * «Deshacer» la confirmación de una captura, con su imagen grande y su motivo: el pago vuelve a
+ * «Por confirmar».
+ */
+function Undo({ order, paymentId }: { order: OrderDetail; paymentId?: string }) {
+  const { store } = useStoreContext()
+  const drawer = useInDrawer()
+  const payment = order.payments.find((p) => p.id === paymentId)
+  const action = useDeliveryAction(order.id, drawer.done)
+  const form = useAppForm({
+    defaultValues: { reason: "" },
+    validators: { onSubmit: reasonSchema },
+    onSubmit: async ({ value }) => {
+      await action.mutateAsync({
+        path: `payments/${paymentId}/undo`,
+        body: { reason: value.reason.trim() },
+        done: "Confirmación deshecha: el pago queda por confirmar",
+      })
+    },
+  })
+  const surface = useFormSurface(form)
+  if (!payment)
+    return (
+      <p className="text-sm text-muted-foreground">
+        Ese pago ya no está. Cierra y vuelve a abrir el pedido.
+      </p>
+    )
+  const only =
+    order.payments.filter((p) => p.status === "confirmed").length === 1 &&
+    order.paymentCollection !== "on_delivery"
+  return (
+    <ActionForm
+      {...surface}
+      title="Deshacer la confirmación"
+      description={`${payment.methodName} · ${money(payment.amountCents, order.currency)}. ${
+        only
+          ? "El pago vuelve a «Por confirmar» y el pedido espera su payment: lo que salió del stock vuelve hasta que se confirme otra vez."
+          : "El pago vuelve a «Por confirmar» para revisarlo otra vez."
+      }`}
+      submitLabel="Deshacer la confirmación"
+    >
+      {payment.hasPhoto ? (
+        <ReceiptImage storeId={store.id} orderId={order.id} paymentId={payment.id} size="large" />
+      ) : null}
+      <form.AppField name="reason">
+        {(field) => (
+          <field.TextareaField
+            label="Motivo"
+            maxLength={300}
+            rows={3}
+            placeholder="Por ejemplo: lo confirmé en el pedido equivocado"
+            description="Queda escrito en el pedido, con tu nombre."
+          />
+        )}
+      </form.AppField>
+    </ActionForm>
+  )
+}
+
+/* --------------------------------------------------------------------- anotar un pago */
+
+/** «Anotar una captura»: lo que se ve en ella. Queda por confirmar hasta que alguien la revise. */
+function Receipt({ order }: { order: OrderDetail }) {
+  const { store } = useStoreContext()
+  const cur = order.currency
+  const drawer = useInDrawer()
+  const queryClient = useQueryClient()
+  const due = order.balance.dueCents
+  const { methods, isPending } = usePaymentMethodsFor(order, "proof")
+  const save = useDeliveryAction(order.id)
+  const form = useAppForm({
+    defaultValues: {
+      methodId: "",
+      amount: moneyInput(due || order.totalCents, cur),
+      operation: "",
+      file: null as File | null,
+    },
+    validators: {
+      onSubmit: z.object({
+        methodId: z.string(),
+        amount: z
+          .string()
+          .refine(
+            (text) => Boolean(readMoney(text, cur)),
+            "Escribe el monto que se ve en la captura",
+          ),
+        operation: z.string(),
+        file: z.custom<File | null>(),
+      }),
+    },
+    onSubmit: async ({ value }) => {
+      const data = new FormData()
+      data.set("amountCents", String(readMoney(value.amount, cur) ?? 0))
+      data.set("operation", value.operation.trim())
+      const methodId = value.methodId || methods[0]?.id || ""
+      if (methodId) data.set("methodId", methodId)
+      if (value.file) data.set("proof", await shrinkPhoto(value.file), "proof")
+      const saved = await save.mutateAsync({
+        path: "receipt",
+        form: data,
+        done: "Captura anotada: queda por confirmar",
+      })
+      await queryClient.invalidateQueries({ queryKey: ["pedido", store.id, order.id] })
+      // Anotada, lo que toca es confirmarla: quien puede, sigue en «Ver y confirmar» con esa.
+      const noted = saved.order.payments
+        .filter((p) => p.status === "to_confirm")
+        .sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0]
+      if (store.permissions.includes("payments.confirm") && noted)
+        drawer.go("confirm", { payment: noted.id })
+      else drawer.done()
+    },
+  })
+  const surface = useFormSurface(form, { fieldMap: { amountCents: "amount", captura: "file" } })
+  return (
+    <ActionForm
+      {...surface}
+      isLoading={isPending}
+      title={order.payments.length > 0 ? "Anotar otro pago" : "Anotar una captura"}
+      description="Lo que se ve en la captura. Alguien que puede confirmar pagos revisa la cuenta de la tienda y lo confirma."
+      submitLabel="Anotar la captura"
+    >
+      <FieldGroup>
+        {methods.length > 1 ? (
+          <form.AppField name="methodId">
+            {(field) => (
+              <field.SelectField
+                label="Medio"
+                options={methods.map((m) => ({ value: m.id, label: m.name }))}
+              />
+            )}
+          </form.AppField>
+        ) : null}
+        <form.AppField name="amount">
+          {(field) => (
+            <field.Control
+              label="Monto"
+              description={
+                due < order.totalCents
+                  ? `Falta cobrar ${money(due, cur)} de ${money(order.totalCents, cur)}.`
+                  : `El total del pedido es ${money(order.totalCents, cur)}. Si paga una parte, anota lo que pagó.`
+              }
+            >
+              {(control) => (
+                <MoneyInput
+                  control={control}
+                  currency={cur}
+                  value={field.state.value}
+                  onChange={field.handleChange}
+                />
+              )}
+            </field.Control>
+          )}
+        </form.AppField>
+        <form.AppField name="operation">
+          {(field) => <field.TextField label="Número de operación (opcional)" maxLength={60} />}
+        </form.AppField>
+        <form.AppField name="file">
+          {(field) => (
+            <field.Control
+              label="Imagen de la captura (opcional)"
+              description="Queda guardada con el pedido para revisarla después."
+            >
+              {(control) => (
+                <ImageFileField
+                  control={control}
+                  value={field.state.value}
+                  onChange={field.handleChange}
+                  alt="La captura elegida"
+                />
+              )}
+            </field.Control>
+          )}
+        </form.AppField>
+      </FieldGroup>
+    </ActionForm>
+  )
+}
+
+/* ---------------------------------------------------------------------- el link de pago */
+
+/** «Crear link de pago»: se crea al confirmar y se copia para pegarlo en la conversación. */
+function PaymentLink({ order }: { order: OrderDetail }) {
+  const { store } = useStoreContext()
+  const drawer = useInDrawer()
+  const queryClient = useQueryClient()
+  const link = useMutation({
+    mutationFn: () =>
+      api<{ url: string }>(`/api/stores/${store.id}/orders/${order.id}/link`, { method: "POST" }),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: ["pedido", store.id, order.id] })
+    },
+  })
+  const url = link.data?.url ?? order.linkUrl
+  const copy = async (text: string) => {
+    try {
+      await navigator.clipboard.writeText(text)
+      toast.success("Link copiado. Pégalo en la conversación con la clienta.")
+    } catch {
+      toast.error("No se pudo copiar: selecciona el link y cópialo.")
+    }
+  }
+  return (
+    <div className="flex flex-col gap-4">
+      <div className="flex flex-col gap-0.5">
+        <h3 className="font-heading text-base font-semibold">Link de pago</h3>
+        <p className="text-sm text-muted-foreground">
+          Por {money(order.totalCents, order.currency)}. Cuando pague con el link, el pedido pasa a
+          pagado solo.
+        </p>
+      </div>
+      {url ? (
+        <Input readOnly value={url} aria-label="Link de pago" onFocus={(e) => e.target.select()} />
+      ) : null}
+      {link.isError ? (
+        <p role="alert" className="text-sm text-danger">
+          {link.error.message}
+        </p>
+      ) : null}
+      {link.isPending ? <LoadingState message="Creando el link…" /> : null}
+      <ActionButtons>
+        {drawer.back ? (
+          <Button type="button" variant="outline" onClick={drawer.back}>
+            Volver
+          </Button>
+        ) : null}
+        {url ? (
+          <Button type="button" className="basis-40 grow-[2]" onClick={() => void copy(url)}>
+            <Copy aria-hidden />
+            Copiar el link
+          </Button>
+        ) : (
+          <Button
+            type="button"
+            className="basis-40 grow-[2]"
+            disabled={link.isPending || order.priceExpired}
+            onClick={() => link.mutate()}
+          >
+            Crear el link de pago
+          </Button>
+        )}
+      </ActionButtons>
+    </div>
+  )
+}
+
+/* --------------------------------------------------------------- anotar la devolución */
+
+/** Lo que el servidor señala en `amountCents` es del campo «Devolver». */
+const REFUND_FIELDS = { amountCents: "amount" }
+
+/**
+ * «Anotar la devolución»: lo que sobra de un pedido sin cambio ni devolución con la política (un
+ * pago doble, un cambio de antes) se devuelve fuera de gestorIA, desde la app del medio, y aquí se
+ * anota cuánto y con qué. Queda con el nombre de quien lo anota. Lo de un caso se devuelve en su
+ * caso («Ya lo devolví» o por la pasarela).
+ */
+function RefundOrder({ order }: { order: OrderDetail }) {
+  const { store } = useStoreContext()
+  const cur = order.currency
+  const drawer = useInDrawer()
+  const over = order.balance.overCents
+  // Sin elegir, el del pedido o el primero: el mismo que se anota.
+  const { methods, proposed: own, isPending } = usePaymentMethodsFor(order, "refund")
+  const proposed = own?.id ?? ""
+  const action = useDeliveryAction(order.id, drawer.done)
+  const form = useAppForm({
+    defaultValues: { amount: moneyInput(over, cur), methodId: "" },
+    validators: {
+      onSubmit: z.object({
+        amount: z
+          .string()
+          .refine((text) => Boolean(readMoney(text, cur)), "Escribe cuánto devolviste"),
+        methodId: z.string(),
+      }),
+    },
+    onSubmit: async ({ value }) => {
+      await action.mutateAsync({
+        path: "return",
+        body: {
+          amountCents: readMoney(value.amount, cur),
+          methodId: value.methodId || proposed || null,
+        },
+        done: "Devolución anotada",
+      })
+    },
+  })
+  const surface = useFormSurface(form, { fieldMap: REFUND_FIELDS })
+  const chosen = useStore(form.store, (s) => s.values.methodId) || proposed
+  const chosenName = methods.find((m) => m.id === chosen)?.name
+  return (
+    <ActionForm
+      {...surface}
+      isLoading={isPending}
+      title="Anotar la devolución"
+      description={`gestorIA no mueve el dinero: anota lo que devolviste${chosenName ? ` desde tu app de ${chosenName}` : ""}. Queda con tu nombre.`}
+      submitLabel="Anotar la devolución"
+    >
+      <FieldGroup>
+        <form.AppField name="amount">
+          {(field) => (
+            <field.Control label="Devolver" description={`Sobran ${money(over, cur)}.`}>
+              {(control) => (
+                <MoneyInput
+                  control={control}
+                  currency={cur}
+                  value={field.state.value}
+                  onChange={field.handleChange}
+                  className="max-w-44"
+                />
+              )}
+            </field.Control>
+          )}
+        </form.AppField>
+        {methods.length > 1 ? (
+          <form.AppField name="methodId">
+            {(field) => (
+              <field.SelectField
+                label="Con qué lo devolviste"
+                placeholder={methods.find((m) => m.id === proposed)?.name}
+                options={methods.map((m) => ({ value: m.id, label: m.name }))}
+              />
+            )}
+          </form.AppField>
+        ) : null}
+      </FieldGroup>
+    </ActionForm>
+  )
+}

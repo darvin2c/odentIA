@@ -1,4 +1,3 @@
-import "./styles.css"
 import { BrandProvider, Toaster } from "@odentia/ui"
 import {
   AccessLinkPasswordGate,
@@ -24,28 +23,32 @@ import { BrandPage } from "./brand"
 import { BulkLoadPage } from "./bulk-load"
 import { CashPage } from "./cash"
 import { CatalogPage } from "./catalog"
+import { OrderPageSkeleton } from "./components/skeletons/order"
 import { CustomerPage, CustomersIndex, CustomersLayout } from "./customers"
 import { DeliveriesPage } from "./delivery-settings/page"
 import { DispatchPage } from "./dispatch"
 import { HomePage } from "./home"
-import { IntegrationsPage } from "./integrations"
 import { InboxPage } from "./inbox"
+import { IntegrationsPage } from "./integrations"
 import { authFetch, hasSession, safeNext } from "./lib/account"
 import { ApiError, SignedOut } from "./lib/api"
 import { argosTabOf } from "./lib/argos"
 import { customerSearch } from "./lib/customers"
+import { dispatchSearch } from "./lib/dispatch"
 import { currentPath } from "./lib/legacy-paths"
 import { startInstalledApp } from "./lib/notices"
-import { FILTERS } from "./lib/orders"
 import { readUrl, toUrl } from "./lib/url-params"
 import { MercadoPagoPage } from "./mercado-pago"
 import { MercadoPagoReturnPage } from "./mercadopago-callback"
 import { DeviceNoticesPage } from "./notices"
-import { OrdersPage } from "./orders"
+import { orderDrawerSearch } from "./order/drawer"
+import { OrderPage } from "./order/page"
+import { OrdersPage, ordersSearch } from "./orders"
 import { PaymentMethodsPage } from "./payment-methods"
 import { PlanPage } from "./plan"
 import { ProductPage } from "./product/product"
 import { ReportsPage } from "./reports"
+import { ReturnPolicyPage } from "./return-policy"
 import { ConfigFrame, ConfigHomePage, StoreDataPage } from "./settings"
 import {
   ForgotPasswordPage,
@@ -54,8 +57,9 @@ import {
   TwoFactorPage,
   VerifyEmailSentPage,
 } from "./sign-in"
-import { SofiPage } from "./sofi"
+import { SofiPage, sofiSearch } from "./sofi"
 import { InvitationPage, NewStorePage, StoreLayout, StoresPage } from "./stores"
+import "./styles.css"
 import { TeamPage } from "./team"
 import { WhatsAppPage } from "./whatsapp"
 
@@ -142,9 +146,12 @@ const signedIn = createRoute({
 
 // La tienda y sus secciones: el menú del día (Inicio, Despachos, los pedidos, las clientas, el
 // catálogo y su producto, Caja, Reportes, Argos), y al pie Configuración y la Ayuda.
+// «?order=…&action=…» abre, en cualquier pantalla de la tienda, el cajón «pedido + lo que toca»
+// (`order/drawer.tsx`): Pedidos, la página del pedido, Inicio y Despachos lo usan igual.
 const storeRoute = createRoute({
   getParentRoute: () => signedIn,
   path: "/s/$id",
+  validateSearch: orderDrawerSearch,
   component: StoreLayout,
 })
 
@@ -167,23 +174,29 @@ const customersRoute = createRoute({
 const storeChildren = [
   // Inicio (tableros 5 y 16): lo que le toca a cada rol y los primeros pasos de una tienda nueva.
   createRoute({ getParentRoute: () => storeRoute, path: "/", component: HomePage }),
+  // Pedidos: la lista con su etapa y sus filtros en la dirección («?view=to_collect&day=today»), y
+  // «?my_turn=yes» abre «Te toca». Cada pedido tiene su página.
   createRoute({ getParentRoute: () => storeRoute, path: "/inbox", component: InboxPage }),
   createRoute({
     getParentRoute: () => storeRoute,
     path: "/orders",
-    // «?order=…» abre ese pedido (desde Inicio, Despachos o la conversación de prueba);
-    // «?filter=…» abre en ese filtro, con su nombre en inglés (`lib/url-params.ts`).
-    validateSearch: (s: Record<string, unknown>): { order?: string; filter?: string } => {
-      const filter = readUrl("filter", s.filter)
-      return {
-        ...(typeof s.order === "string" ? { order: s.order } : {}),
-        ...(FILTERS.some((f) => f.value === filter) ? { filter: toUrl("filter", filter!) } : {}),
-      }
-    },
+    validateSearch: ordersSearch,
     component: OrdersPage,
   }),
+  createRoute({
+    getParentRoute: () => storeRoute,
+    path: "/orders/$orderId",
+    component: OrderPage,
+    pendingComponent: OrderPageSkeleton,
+  }),
   // Despachos y Caja (entrega 3): qué sale, cuándo y quién lo lleva, y el efectivo del día.
-  createRoute({ getParentRoute: () => storeRoute, path: "/dispatch", component: DispatchPage }),
+  // Despachos: el día (o su semana) y sus filtros en la dirección («?day=…&courier=…&step=…»).
+  createRoute({
+    getParentRoute: () => storeRoute,
+    path: "/dispatch",
+    validateSearch: dispatchSearch,
+    component: DispatchPage,
+  }),
   createRoute({ getParentRoute: () => storeRoute, path: "/cash", component: CashPage }),
   customersRoute.addChildren([
     createRoute({ getParentRoute: () => customersRoute, path: "/", component: CustomersIndex }),
@@ -242,12 +255,19 @@ const storeChildren = [
   createRoute({
     getParentRoute: () => storeRoute,
     path: "/sofi",
+    // «?part=learned» abre «Lo que aprendió» (desde Reportes).
+    validateSearch: sofiSearch,
     component: SofiPage,
   }),
   createRoute({
     getParentRoute: () => storeRoute,
     path: "/settings/payment-methods",
     component: inConfig(PaymentMethodsPage),
+  }),
+  createRoute({
+    getParentRoute: () => storeRoute,
+    path: "/settings/returns",
+    component: inConfig(ReturnPolicyPage),
   }),
   createRoute({
     getParentRoute: () => storeRoute,

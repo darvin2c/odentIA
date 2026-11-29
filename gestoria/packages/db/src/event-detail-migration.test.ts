@@ -5,13 +5,7 @@ import { join } from "node:path"
 import { eq, sql } from "drizzle-orm"
 import { migrate } from "drizzle-orm/postgres-js/migrator"
 import { afterAll, expect, it } from "vitest"
-import {
-  accountCopy,
-  conversationMessage,
-  orderEvent,
-  saleOrder,
-  storeEvent,
-} from "./index.js"
+import { accountCopy, conversationMessage, storeEvent } from "./index.js"
 import { MIGRATIONS_FOLDER } from "./migrate.js"
 import { startTestDb, type TestDb } from "./testing.js"
 
@@ -67,26 +61,14 @@ it("migra las claves y conserva cada valor, la fila, el texto libre y el orden",
   const chatId = randomUUID()
   await owner.execute(sql`insert into conversation (id, store_id, channel, created_by)
     values (${chatId}, ${storeId}, 'whatsapp', 'equipo')`)
-  const [order] = await owner
-    .insert(saleOrder)
-    .values({
-      storeId,
-      number: 1,
-      state: "to_pay",
-      channel: "other",
-      customerName: "Carla",
-      deliveryName: "Reparto",
-      deliveryType: "DeliveryModeOwnFleet",
-      deliveryListCents: 100,
-      deliveryCents: 100,
-      paymentName: "Yape",
-      paymentCollection: "proof",
-      itemsAutoCents: 1250,
-      subtotalCents: 1250,
-      totalCents: 1350,
-      createdBy: "equipo",
-    })
-    .returning()
+  // Solo las columnas de entonces: las que se sumaron después de esta migración no existen todavía.
+  const [order] = (await owner.execute(sql`insert into sale_order
+    (store_id, number, state, channel, customer_name, delivery_name, delivery_type,
+     delivery_list_cents, delivery_cents, payment_name, payment_collection, items_auto_cents,
+     subtotal_cents, total_cents, created_by)
+    values (${storeId}, 1, 'to_pay', 'other', 'Carla', 'Reparto', 'DeliveryModeOwnFleet',
+     100, 100, 'Yape', 'proof', 1250, 1250, 1350, 'equipo')
+    returning id`)) as unknown as { id: string }[]
 
   const message = fixture({
     medios: "media",
@@ -195,10 +177,14 @@ it("migra las claves y conserva cada valor, la fila, el texto libre y el orden",
   event.expected.proofWarnings = ["amount", "date", "duplicate", "not_payment", "holder"]
   event.old.tipo = "cambio"
   event.expected.kind = "exchange"
-  const [step] = await owner
-    .insert(orderEvent)
-    .values({ storeId, orderId: order!.id, action: "created", detail: event.old })
-    .returning()
+  // Solo las columnas de entonces: `auto_key` llegó después.
+  const [step] =
+    (await owner.execute(sql`insert into order_event (store_id, order_id, action, detail)
+    values (${storeId}, ${order!.id}, 'created', ${JSON.stringify(event.old)}::jsonb)
+    returning id, store_id, order_id, seq, actor_user_id, action, detail, created_at`)) as unknown as Record<
+      string,
+      unknown
+    >[]
   const shop = fixture({
     motivo: "reason",
     antes: "before",
@@ -269,11 +255,18 @@ it("migra las claves y conserva cada valor, la fila, el texto libre y el orden",
   await owner.execute(sql`insert into ai_look (id, store_id, product_id, kind, photos, model, requested_by)
     values (${lookId}, ${storeId}, ${productId}, 'product', 1, 'prueba', 'equipo')`)
   const fields = [
-    ["nombre", "name"], ["categoria", "category"], ["rubro", "industry"], ["descripcion", "description"],
-    ["palabras", "keywords"], ["juntar", "group"], ["color", "color"],
-    ["dato:material", "field:material"], ["pregunta:material", "question:material"],
+    ["nombre", "name"],
+    ["categoria", "category"],
+    ["rubro", "industry"],
+    ["descripcion", "description"],
+    ["palabras", "keywords"],
+    ["juntar", "group"],
+    ["color", "color"],
+    ["dato:material", "field:material"],
+    ["pregunta:material", "question:material"],
   ]
-  for (const [old] of fields) await owner.execute(sql`insert into ai_proposal
+  for (const [old] of fields)
+    await owner.execute(sql`insert into ai_proposal
     (store_id, product_id, look_id, field, value, reason, created_by)
     values (${storeId}, ${productId}, ${lookId}, ${old}, '{"texto":"tal cual"}', 'Motivo de la tienda', 'equipo')`)
 
@@ -291,16 +284,27 @@ it("migra las claves y conserva cada valor, la fila, el texto libre y el orden",
   await owner.update(storeEvent).set({ detail: shop.old }).where(eq(storeEvent.id, line!.id))
   await migrate(owner, { migrationsFolder: MIGRATIONS_FOLDER })
   expect(await owner.execute(sql`select field, value from ai_proposal order by field`)).toEqual(
-    fields.map(([, field]) => field).sort().map((field) => ({ field, value: { texto: "tal cual" } })),
+    fields
+      .map(([, field]) => field)
+      .sort()
+      .map((field) => ({ field, value: { texto: "tal cual" } })),
   )
-  expect(await owner.execute(sql`select industry, industry_data from product where id = ${productId}`)).toEqual([
-    { industry: "footwear", industry_data: { dato_propio: "negra" } },
+  expect(
+    await owner.execute(sql`select industry, industry_data from product where id = ${productId}`),
+  ).toEqual([{ industry: "footwear", industry_data: { dato_propio: "negra" } }])
+  expect(await owner.execute(sql`select industry, rubro from store_template_field`)).toEqual([
+    { industry: "footwear", rubro: "footwear" },
   ])
-  expect(await owner.execute(sql`select industry, rubro from store_template_field`)).toEqual([{ industry: "footwear", rubro: "footwear" }])
   await owner.execute(sql`update product set industry = 'home' where id = ${productId}`)
-  expect(await owner.execute(sql`select rubro from product where id = ${productId}`)).toEqual([{ rubro: "home" }])
-  await owner.execute(sql`update product set rubro = null, rubro_data = '{}' where id = ${productId}`)
-  expect(await owner.execute(sql`select industry, industry_data from product where id = ${productId}`)).toEqual([{ industry: null, industry_data: {} }])
+  expect(await owner.execute(sql`select rubro from product where id = ${productId}`)).toEqual([
+    { rubro: "home" },
+  ])
+  await owner.execute(
+    sql`update product set rubro = null, rubro_data = '{}' where id = ${productId}`,
+  )
+  expect(
+    await owner.execute(sql`select industry, industry_data from product where id = ${productId}`),
+  ).toEqual([{ industry: null, industry_data: {} }])
   expect(await owner.select().from(conversationMessage)).toEqual([
     { ...saved, detail: message.expected },
   ])
@@ -315,7 +319,11 @@ it("migra las claves y conserva cada valor, la fila, el texto libre y el orden",
   expect(
     (await owner.select().from(storeEvent).where(eq(storeEvent.id, district!.id)))[0]?.detail,
   ).toEqual({ district: "Callao", from: null, to: "Centro" })
-  expect(await owner.select().from(orderEvent)).toEqual([{ ...step, detail: event.expected }])
+  expect(
+    await owner.execute(
+      sql`select id, store_id, order_id, seq, actor_user_id, action, detail, created_at from order_event`,
+    ),
+  ).toEqual([{ ...step, detail: event.expected }])
   expect(await owner.select().from(storeEvent).where(eq(storeEvent.id, line!.id))).toEqual([
     { ...line, detail: shop.expected },
   ])

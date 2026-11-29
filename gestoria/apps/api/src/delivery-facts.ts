@@ -7,6 +7,7 @@ import {
   storeDeliveryMethod,
 } from "@gestoria/db"
 import { asc, eq } from "drizzle-orm"
+import { holidaysIn } from "./courier-availability.js"
 import { storeSlotsIn } from "./couriers.js"
 import {
   arrivalDay,
@@ -27,7 +28,7 @@ import {
   type LngLat,
   provinceOf,
 } from "./geo/geo.js"
-import { storeClockIn } from "./time.js"
+import { addDays, storeClockIn } from "./time.js"
 
 /**
  * Lo que cuesta y cómo llega un pedido a un lugar (lienzo «Entregas con un mapa real», tablero 10
@@ -56,6 +57,8 @@ export interface DeliveryConfig {
   timeZone: string
   today: string
   now: Date
+  /** Los feriados de la tienda (desde hoy, unos 90 días): ese día no reparte y Sofi no lo ofrece. */
+  holidays: Map<string, string>
 }
 
 export async function deliveryConfigIn(
@@ -88,6 +91,7 @@ export async function deliveryConfigIn(
     timeZone,
     today,
     now,
+    holidays: await holidaysIn(tx, storeId, today, addDays(today, 90)),
   }
 }
 
@@ -253,7 +257,7 @@ export function placeFacts(config: DeliveryConfig, place: Place): PlaceFacts {
       })
       if (!price.ok || !price.zone) continue
       const zone = price.zone
-      const day = arrivalDay(zone, config.timeZone, config.now)
+      const day = arrivalDay(zone, config.timeZone, config.now, config.holidays)
       reach.push({
         method,
         zone,

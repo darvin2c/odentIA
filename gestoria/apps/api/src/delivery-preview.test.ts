@@ -79,6 +79,7 @@ const config: DeliveryConfig = {
   timeZone: "America/Lima",
   today: "2026-11-25",
   now: new Date("2026-11-25T15:00:00Z"),
+  holidays: new Map<string, string>(),
 }
 /** Lo que dice, con espacios comunes en lugar del espacio fijo de los montos («S/ 8»). */
 const say = (q: string, c = config) => {

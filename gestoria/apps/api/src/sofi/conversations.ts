@@ -33,6 +33,7 @@ import { type Storage, storedBytes } from "../files.js"
 import { videoFile } from "../keys.js"
 import { APP_LINK_SECONDS, MediaOff, sofiMediaIn } from "../media.js"
 import { formatMoney } from "../money.js"
+import { type OrderStep, stepSql } from "../order-steps.js"
 import { createOrderIn, orderInput, payTestOrderIn, quoteOrderIn } from "../orders.js"
 import { can, type StoreSeat } from "../permissions.js"
 import { COLLECTION_RANK } from "../settings.js"
@@ -90,16 +91,22 @@ export const agentStateInput = z.object({ enabled: z.boolean() })
 /** Una línea del carrito de la vitrina: la variante y cuántas. */
 const cartLine = z.object({ variantId: z.uuid(), quantity: z.int().min(1).max(20) })
 
-export const customerMessageInput = z.object({
-  // Con una foto, el texto puede ir vacío («¿tienen esto?» es la foto).
-  text: z.string().trim().max(1000, "Máximo 1000 caracteres").default(""),
-  /** El producto desde el que escribe («Probar como clienta» de la ficha, o su link). */
-  productId: z.uuid().optional(),
-  /** Lo que tiene en el carrito de la vitrina, que es el mismo del chat. */
-  cart: z.array(cartLine).max(10).optional(),
-  desde: z.uuid().optional(),
-  carrito: z.array(cartLine).max(10).optional(),
-}).transform(({ text, productId, cart, desde, carrito }) => ({ text, productId: productId ?? desde, cart: cart ?? carrito }))
+export const customerMessageInput = z
+  .object({
+    // Con una foto, el texto puede ir vacío («¿tienen esto?» es la foto).
+    text: z.string().trim().max(1000, "Máximo 1000 caracteres").default(""),
+    /** El producto desde el que escribe («Probar como clienta» de la ficha, o su link). */
+    productId: z.uuid().optional(),
+    /** Lo que tiene en el carrito de la vitrina, que es el mismo del chat. */
+    cart: z.array(cartLine).max(10).optional(),
+    desde: z.uuid().optional(),
+    carrito: z.array(cartLine).max(10).optional(),
+  })
+  .transform(({ text, productId, cart, desde, carrito }) => ({
+    text,
+    productId: productId ?? desde,
+    cart: cart ?? carrito,
+  }))
 
 /** Lo que dice el mensaje de una foto sin texto, como en WhatsApp. */
 export const PHOTO_ONLY_TEXT = "(Mandó una foto)"
@@ -309,8 +316,7 @@ const TOOL_WORDS: Record<string, string> = {
 
 /** Por qué no ofreció nada aunque lo intentó (`bargainProblem`), en palabras de la tienda. */
 const HELD_WORDS: Record<Withheld, string> = {
-  no_price:
-    "No ofreció nada: antes le tocaba decir el precio completo y lo que tiene el producto.",
+  no_price: "No ofreció nada: antes le tocaba decir el precio completo y lo que tiene el producto.",
   no_objection: "No ofreció nada: la clienta no dudó ni pidió rebaja después de oír el precio.",
   half_margin:
     "Quiso ceder más de la mitad de lo que hay sobre tu mínimo en su primera oferta, y no la dejó.",
@@ -321,15 +327,20 @@ const strings = (value: unknown) =>
 
 /**
  * «Por qué respondió así», solo de lo que quedó anotado en su respuesta (lo que de verdad le
- * llegó): cómo habla, lo que leyó de «Lo que sabe», lo que ofreció de la lista de la tienda, lo que
- * la tienda no la dejó ofrecer, la pregunta que no supo y si el equipo no estaba. No adivina por
- * qué el modelo eligió algo.
+ * llegó): cómo habla, lo que leyó de «Lo que sabe», la horma aprobada que dijo, lo que ofreció de
+ * la lista de la tienda, lo que la tienda no la dejó ofrecer, la pregunta que no supo y si el
+ * equipo no estaba. No adivina por qué el modelo eligió algo.
  */
 export function whyOf(detail: Record<string, unknown>): string[] {
   const why: string[] = []
   if (typeof detail.style === "string") why.push(`Habló ${detail.style}, como elegiste.`)
   const read = strings(detail.read)
   if (read.length) why.push(`Usó de «Lo que sabe»: ${read.map((q) => `«${q}»`).join(", ")}.`)
+  const fits = strings(detail.fit)
+  if (fits.length)
+    why.push(
+      `Dijo cómo calza ${fits.map((name) => `«${name}»`).join(", ")}, como aprobaste en «Lo que aprendió».`,
+    )
   const offered = strings(detail.offered).filter((k): k is OfferKind => k in OFFER_NAMES)
   if (offered.length)
     why.push(
@@ -367,7 +378,9 @@ function basisOf(detail: Record<string, unknown>, seesCost: boolean) {
     tools,
     stopped: Array.isArray(detail.stopped) ? (detail.stopped as string[][]).flat() : [],
     handoff: typeof detail.handoff === "string" ? detail.handoff : null,
-    ...(seesCost ? { costMicros: typeof detail.costMicros === "number" ? detail.costMicros : null } : {}),
+    ...(seesCost
+      ? { costMicros: typeof detail.costMicros === "number" ? detail.costMicros : null }
+      : {}),
     why: whyOf(detail),
   }
 }
@@ -498,11 +511,14 @@ async function viewIn(
       ),
     )
     .orderBy(asc(conversationMessage.seq))
+  const { today } = await storeClockIn(tx, storeId)
   const orders = await tx
     .select({
       id: saleOrder.id,
       number: saleOrder.code,
       state: saleOrder.state,
+      /** El paso que se ve (`order-steps.ts`): el mismo de Pedidos. */
+      step: sql<OrderStep>`${stepSql("sale_order", today)}`,
       paymentCollection: saleOrder.paymentCollection,
       totalCents: saleOrder.totalCents,
       /** La moneda con que nació: una prueba de antes de cambiarla sigue en la suya. */

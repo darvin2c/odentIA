@@ -49,6 +49,7 @@ describe("qué ve cada rol en Configuración", () => {
       "Tu marca",
       "Cobros",
       "Entregas",
+      "Cambios y devoluciones",
       "Integraciones",
       "Equipo y repartidores",
       "Avisos al celular",
@@ -99,6 +100,7 @@ describe("qué ve cada rol en Configuración", () => {
     expect(configSectionOf("/settings/brand")?.label).toBe("Tu marca")
     expect(configSectionOf("/settings/payment-methods")?.label).toBe("Cobros")
     expect(configSectionOf("/settings/notifications")?.label).toBe("Avisos al celular")
+    expect(configSectionOf("/settings/returns")?.label).toBe("Cambios y devoluciones")
     expect(configSectionOf("/settings/otro")).toBeNull()
     expect(configSectionOf("/sofi")).toBeNull()
     expect(configSectionOf("/settings/sofi")).toBeNull()
@@ -106,7 +108,7 @@ describe("qué ve cada rol en Configuración", () => {
       configGroupsFor(owner)
         .find((g) => g.label === "Vender")
         ?.items.map((i) => i.label),
-    ).toEqual(["Cobros", "Entregas"])
+    ).toEqual(["Cobros", "Entregas", "Cambios y devoluciones"])
   })
 })
 
@@ -157,6 +159,7 @@ const ROSA: ConfigOverview = {
     },
   ],
   slots: 3,
+  returnPolicy: { saved: true, rubro: "footwear", exchangeDays: 7, refunds: "yes" },
   team: {
     members: 3,
     invitations: 1,
@@ -164,7 +167,7 @@ const ROSA: ConfigOverview = {
     names: ["Lucía Torres", "Mario Huamán", "Rosa Quispe"],
     supportAsks: 1,
   },
-  sofi: { enabled: true, tried: false, toAnswer: 0 },
+  sofi: { enabled: true, tried: false, toAnswer: 0, toReview: 0 },
   whatsapp: { displayNumber: null },
   plan: {
     name: "Emprende",
@@ -194,8 +197,9 @@ const CARMEN: ConfigOverview = {
   payments: [{ name: "Yape", typeCode: "68", collection: "proof" }],
   deliveries: [],
   slots: 0,
+  returnPolicy: { saved: false, rubro: "footwear", exchangeDays: 7, refunds: "yes" },
   team: { members: 1, invitations: 0, couriers: [], names: ["Carmen Huanca"], supportAsks: 0 },
-  sofi: { enabled: false, tried: false, toAnswer: 0 },
+  sofi: { enabled: false, tried: false, toAnswer: 0, toReview: 0 },
   whatsapp: null,
   plan: null,
 }
@@ -366,6 +370,12 @@ describe("cómo está cada parte", () => {
     })
     // Lo pendiente va junto a su punto; el estado de siempre, en la línea.
     expect(lines.sofi).toMatchObject({ summary: "Encendida", status: "Sin probar", pending: true })
+    // La política de cambios no frena la venta: dice cuál vale, sin punto.
+    expect(lines.politica).toMatchObject({
+      summary: "Cambios hasta 7 días · devoluciones de dinero",
+      status: "La tuya",
+      pending: false,
+    })
     expect(lines.marca).toMatchObject({ status: "Lista", pending: false })
     expect(lines.plan?.summary).toContain("Plan Emprende")
     expect(lines.plan?.status).toBe("Activa")

@@ -24,6 +24,11 @@ import type { StoreRole } from "@gestoria/db"
  * «argos.decidir» es lo que una persona decide de las campañas de Argos (lienzo «Clientas bien
  * perfiladas y Argos que hace el marketing solo», decisiones 7 y 11): sus reglas, el modo de cada
  * campaña, dar el sí a lo que espera, quitar a una clienta de un encargo: Dueño y Administrador. Verlas es «reportes.ver».
+ * «courier.deliver» es lo que hace el repartidor desde gestorIA Reparto (tablero 23 del lienzo principal;
+ * ADR 0247): ver solo los pedidos que le asignaron, salir, cobrar en la puerta, entregar y dejar en
+ * la agencia. No es un rol del equipo: es el lugar «Reparto», de quien es repartidor de la tienda
+ * con su cuenta (`store_courier.user_id`), del equipo o de fuera; la base le deja ver solo lo suyo
+ * (`0111_reglas_gestoria_reparto.sql`). Nadie del equipo lo tiene por su rol.
  * Soporte no es del equipo: no.
  */
 export const STORE_PERMISSIONS = [
@@ -42,6 +47,7 @@ export const STORE_PERMISSIONS = [
   "cash",
   "notices.receive",
   "argos.decide",
+  "courier.deliver",
 ] as const
 export type StorePermission = (typeof STORE_PERMISSIONS)[number]
 
@@ -62,13 +68,17 @@ const SALES: readonly StorePermission[] = [
  * Lo que se lee con permisos que también escriben (atender, pagos, entregas) queda fuera, y no le
  * pide ayuda a su propio equipo (`help.request`).
  */
-export type StoreSeat = StoreRole | "support"
+export type StoreSeat = StoreRole | "support" | "courier"
+
+/** Lo que tiene todo el equipo de la tienda: el repartidor entra por su app, no por su rol. */
+const TEAM = STORE_PERMISSIONS.filter((permission) => permission !== "courier.deliver")
 
 export const ROLE_PERMISSIONS: Record<StoreSeat, readonly StorePermission[]> = {
-  owner: STORE_PERMISSIONS,
-  admin: STORE_PERMISSIONS.filter((permission) => permission !== "plan"),
+  owner: TEAM,
+  admin: TEAM.filter((permission) => permission !== "plan"),
   sales: SALES,
   support: ["store.view", "team.view", "catalog.view"],
+  courier: ["courier.deliver"],
 }
 
 /** Los nombres de cada rol, como los ve la persona. */
@@ -77,6 +87,7 @@ export const ROLE_NAMES: Record<StoreSeat, string> = {
   admin: "Administrador",
   sales: "Ventas",
   support: "Soporte de gestorIA",
+  courier: "Reparto",
 }
 
 export function can(role: StoreSeat, permission: StorePermission): boolean {

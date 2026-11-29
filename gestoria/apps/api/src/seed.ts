@@ -18,22 +18,27 @@ import { seedDemoProposals } from "./seed-ai.js"
 import { seedDemoBrand } from "./seed-brand.js"
 import { seedDemoCampaigns } from "./seed-campaigns.js"
 import { seedDemoConfiguration } from "./seed-catalog.js"
+import { seedDemoCourier, seedDemoCourierCash, seedDemoCourierStreet } from "./seed-courier.js"
 import { seedDemoCustomers } from "./seed-customers.js"
 import { seedDemoDispatch } from "./seed-dispatch.js"
+import { seedDemoDispatchWeek } from "./seed-dispatch-week.js"
 import { seedDemoExchanges } from "./seed-exchanges.js"
 import { seedDemoSegments } from "./seed-groups.js"
 import { demoBuckets, seedDemoMedia } from "./seed-media.js"
 import { seedDemoPushChoices } from "./seed-notices.js"
+import { seedDemoOnDelivery } from "./seed-on-delivery.js"
 import {
   DEMO_NEW_STORE_ID,
   DEMO_NEW_STORE_OWNER,
   seedDemoNewStore,
   seedDemoSetupDone,
 } from "./seed-onboarding.js"
+import { seedDemoOrderInside } from "./seed-order-detail.js"
 import { seedDemoCorrections, seedDemoOrders, seedDemoPartPayment } from "./seed-orders.js"
 import { seedDemoPayments } from "./seed-payment-methods.js"
 import { seedDemoSheet } from "./seed-product-sheet.js"
 import { seedDemoProfiles } from "./seed-profile.js"
+import { seedDemoReturns } from "./seed-return-cases.js"
 import { seedDemoSofi, seedDemoSofiKnows } from "./seed-sofi.js"
 import { seedDemoStoreData } from "./seed-store-details.js"
 import { seedDemoTeam } from "./seed-team.js"
@@ -47,11 +52,11 @@ import { receiveSupportRequest } from "./support.js"
  * B4 sus pedidos, B5 Sofi y Argos en `seed-sofi.ts`, Clientes en `seed-customers.ts` y
  * «Tu marca» en `seed-brand.ts`, la ficha del producto en `seed-product-sheet.ts`, sus fotos y su
  * video en el almacenamiento en `seed-media.ts`, lo que cada persona elige recibir en el
- * celular en `seed-notices.ts`, los grupos de las clientas en `seed-groups.ts` y las
- * campañas de Argos en `seed-campaigns.ts`, su RUC, su contacto y sus letras en
- * `seed-store-details.ts`). Inicio muestra su «Te toca» con eso mismo; para
- * sus primeros pasos, la
- * demo suma una tienda que recién empieza, Tortas Carmen (`seed-onboarding.ts`).
+ * celular en `seed-notices.ts`, los grupos de las clientas en `seed-groups.ts`, las
+ * campañas de Argos en `seed-campaigns.ts`, el pago contra entrega en `seed-on-delivery.ts`, y su
+ * RUC, su contacto y sus letras en `seed-store-details.ts`).
+ * Inicio muestra su «Te toca» con eso mismo; para sus primeros pasos, la demo suma una tienda que
+ * recién empieza, Tortas Carmen (`seed-onboarding.ts`).
  *
  * Las personas del equipo son copias de cuentas de ejemplo: no existen en la cuenta, así que no
  * se puede entrar con ellas. Para entrar a la tienda, `GESTORIA_SEMILLA_CORREO` deja una
@@ -143,6 +148,13 @@ export async function seedDemoStore(
     await seedDemoSheet(tx as unknown as Db, DEMO_STORE_ID)
     await seedDemoProposals(tx as unknown as Db, DEMO_STORE_ID)
     await seedDemoTeam(tx as unknown as Db, DEMO_STORE_ID)
+    await seedDemoOrderInside(tx as unknown as Db, DEMO_STORE_ID, files)
+    await seedDemoCourier(tx as unknown as Db, DEMO_STORE_ID)
+    await seedDemoReturns(tx as unknown as Db, DEMO_STORE_ID, files)
+    await seedDemoCourierStreet(tx as unknown as Db, DEMO_STORE_ID)
+    await seedDemoCourierCash(tx as unknown as Db, DEMO_STORE_ID)
+    await seedDemoOnDelivery(tx as unknown as Db, DEMO_STORE_ID)
+    await seedDemoDispatchWeek(tx as unknown as Db, DEMO_STORE_ID)
     await seedDemoSetupDone(tx as unknown as Db, DEMO_STORE_ID)
     await seedDemoNewStore(tx as unknown as Db)
     // Quien va a usar la demo, si ya entró alguna vez a gestorIA (su copia de la cuenta).

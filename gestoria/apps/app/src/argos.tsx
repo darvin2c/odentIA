@@ -404,9 +404,8 @@ function DidTab({ view, onTab }: { view: ArgosView; onTab: (tab: ArgosTab) => vo
                   ) : null}
                   {item.sale ? (
                     <Link
-                      to="/s/$id/orders"
-                      params={{ id: store.id }}
-                      search={{ order: item.sale.orderId }}
+                      to="/s/$id/orders/$orderId"
+                      params={{ id: store.id, orderId: item.sale.orderId }}
                       className="w-fit text-xs text-primary underline-offset-4 hover:underline"
                     >
                       Pedido {item.sale.number} · Venta de la campaña «{item.title}»

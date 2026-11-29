@@ -100,7 +100,7 @@ export async function seedDemoCustomers(tx: Db, storeId: string): Promise<void> 
       null,
     )
     await reviewPayment(tx, rosa, storeId, orderId, detail.payments.at(-1)!.id, {
-      decision: "confirmar",
+      decision: "confirm",
     })
     await markShipped(tx, lucia, storeId, orderId, { tracking: "SHALOM-448120", agency: null })
     await markDelivered(tx, lucia, storeId, orderId, {

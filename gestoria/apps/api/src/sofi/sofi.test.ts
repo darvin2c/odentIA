@@ -410,24 +410,22 @@ describe("Sofi vende con las reglas de la tienda", () => {
       ...Array(4).fill("Recuerdo bordado artesanal color lavanda."),
       ...Array(32).fill("Gracias por atenderme."),
     ]
-    await db.ownerDb
-      .insert(conversationMessage)
-      .values([
-        ...texts.map((text) => ({
-          storeId,
-          conversationId: id,
-          author: "customer" as const,
-          actorUserId: people.rosa.id,
-          text,
-        })),
-        {
-          storeId,
-          conversationId: other,
-          author: "customer",
-          actorUserId: people.rosa.id,
-          text: "Recuerdo bordado privado de otra persona.",
-        },
-      ])
+    await db.ownerDb.insert(conversationMessage).values([
+      ...texts.map((text) => ({
+        storeId,
+        conversationId: id,
+        author: "customer" as const,
+        actorUserId: people.rosa.id,
+        text,
+      })),
+      {
+        storeId,
+        conversationId: other,
+        author: "customer",
+        actorUserId: people.rosa.id,
+        text: "Recuerdo bordado privado de otra persona.",
+      },
+    ])
     const sent = await write(
       id,
       "¿Qué habíamos hablado hace tiempo?",
@@ -593,7 +591,7 @@ describe("Sofi vende con las reglas de la tienda", () => {
       "lucia",
       "POST",
       `${base}/orders/${order!.id}/payments/${payment.id}/review`,
-      { decision: "confirmar" },
+      { decision: "confirm" },
     )
     expect(reviewed.json.order.state).toBe("to_ship")
     const kardex = await call("rosa", "GET", `${base}/variants/${ids.t38}/kardex`)
@@ -1388,7 +1386,13 @@ describe("lo que pone el dueño y lo que ve cada rol", () => {
   it("Reportes no cuenta los pedidos de prueba", async () => {
     const report = await call("rosa", "GET", `${base}/reports?period=month`)
     expect(report.status).toBe(200)
-    expect(report.json.sold).toEqual({ cents: 0, orders: 0, ticketCents: 0, refundedCents: 0 })
+    expect(report.json.sold).toEqual({
+      cents: 0,
+      orders: 0,
+      ticketCents: 0,
+      refundedCents: 0,
+      tripsCents: 0,
+    })
     expect(report.json.agent.conversations).toBe(0)
   })
 })
@@ -1681,7 +1685,7 @@ describe("Sofi con la ficha del producto (lienzo «La ficha del producto», PR 6
       .where(eq(productQuestion.conversationId, id))
     expect(asked).toMatchObject({ askedBy: "agente:sofi", answer: null, productId: lona.id })
     const home = await call("rosa", "GET", `${base}/home`)
-    expect(home.json.toDo.filter((t: Json) => t.kind === "pregunta")).toEqual([])
+    expect(home.json.toDo.filter((t: Json) => t.kind === "question")).toEqual([])
     // En la ficha sí queda, marcada como de una prueba.
     const sheet = await call("rosa", "GET", `${base}/products/${lona.id}`)
     expect(sheet.json.product.questions).toContainEqual(
@@ -1717,7 +1721,7 @@ describe("Sofi con la ficha del producto (lienzo «La ficha del producto», PR 6
       chats.push(conv!.id)
     }
     const home = await call("lucia", "GET", `${base}/home`)
-    const lines = home.json.toDo.filter((t: Json) => t.kind === "pregunta")
+    const lines = home.json.toDo.filter((t: Json) => t.kind === "question")
     expect(lines).toEqual([
       expect.objectContaining({
         question: "¿Destiñe al lavarla?",
@@ -1753,7 +1757,7 @@ describe("Sofi con la ficha del producto (lienzo «La ficha del producto», PR 6
     })
     expect(again.status).toBe(409)
     const proposed = (await call("rosa", "GET", `${base}/home`)).json.toDo.filter(
-      (t: Json) => t.kind === "pregunta",
+      (t: Json) => t.kind === "question",
     )
     expect(proposed).toEqual([
       expect.objectContaining({
@@ -1762,7 +1766,7 @@ describe("Sofi con la ficha del producto (lienzo «La ficha del producto», PR 6
     ])
     expect(
       (await call("lucia", "GET", `${base}/home`)).json.toDo.filter(
-        (t: Json) => t.kind === "pregunta",
+        (t: Json) => t.kind === "question",
       ),
     ).toEqual([])
     const saved = await call(
@@ -2053,7 +2057,7 @@ describe("Sofi con la ficha del producto (lienzo «La ficha del producto», PR 6
       "rosa",
       "POST",
       `${base}/orders/${saleId}/payments/${payment.id}/review`,
-      { decision: "confirmar" },
+      { decision: "confirm" },
     )
     expect(confirmed.json.order).toMatchObject({ state: "to_ship", paid: true })
     const stock = async () =>

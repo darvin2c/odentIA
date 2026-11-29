@@ -50,6 +50,8 @@ privados, y `gestoria-medios` se borró. No hay tiendas de verdad, solo la demo.
      stores/{tienda}/customers/{ficha}/payments/{pago}/receipt/{id}
      stores/{tienda}/conversations/{conversación}/messages/{mensaje}/{foto}
      stores/{tienda}/orders/{pedido}/payments/{pago}/receipt/{id}
+     stores/{tienda}/customers/{ficha}/returns/{caso}/photos/{foto}   (la falla y el recojo de un
+                                       cambio o devolución; sin ficha: orders/{pedido}/returns/…)
      stores/{tienda}/tests/{conversación}/messages/{mensaje}/{foto}
      stores/{tienda}/tests/{conversación}/payments/{pago}/receipt/{id}
    ```
