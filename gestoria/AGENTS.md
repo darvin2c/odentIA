@@ -284,7 +284,7 @@ La app del Grupo Sallca para quien vende productos con envío por WhatsApp, Inst
   cambios y Sofi la usan; nadie más calcula el envío. Con anillos, la zona sale de la distancia del
   punto de la tienda al de la clienta. Cuándo llega se cuenta en la hora de la tienda.
 - Lo que llega a un lugar (el reparto, el recojo con su horario, la agencia y el ajuste que produjo
-  cada dato) es una sola cuenta, `placeFacts` de `delivery-facts.ts`: la usan `ver_envio`, «Probar una
+  cada dato) es una sola cuenta, `placeFacts` de `delivery-facts.ts`: la usan `view_shipping`, «Probar una
   dirección» y «Así lo dice Sofi» (`delivery-preview.ts`). La vista previa de un cajón corre en el
   servidor con su borrador (`withDraft`), sin guardar.
 - Nada que cambie el dinero o lo que ve la clienta se guarda con un toque: el envío gratis, el pago
