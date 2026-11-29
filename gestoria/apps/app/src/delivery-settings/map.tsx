@@ -157,6 +157,8 @@ export default function DeliveryMap(p: MapProps) {
   last.current = p
   const [version, setVersion] = useState(0)
   const [own, setOwn] = useState(false)
+  // Las avenidas se prometen solo si esta ciudad tiene su fondo propio.
+  const [roads, setRoads] = useState(false)
   const [focus, setFocus] = useState<string | null>(null)
   const [announce, setAnnounce] = useState("")
   const help = useId()
@@ -200,6 +202,7 @@ export default function DeliveryMap(p: MapProps) {
         .loadBackground()
         .catch(() => null)
         .then((background) => {
+          setRoads(Boolean(background?.features.length))
           if (map.current === m) m.setStyle(ownStyle(background))
         })
     }
@@ -449,7 +452,8 @@ export default function DeliveryMap(p: MapProps) {
       </p>
       {own ? (
         <p className="pointer-events-none absolute bottom-10 left-2 z-10 max-w-[70%] rounded-md bg-background/90 px-2 py-1 text-xs text-muted-foreground shadow-sm">
-          Sin el mapa de calles: se ven tus distritos y las avenidas principales.
+          Sin el mapa de calles: se ven tus distritos
+          {roads ? " y las avenidas principales" : ""}.
         </p>
       ) : null}
       {p.children}
