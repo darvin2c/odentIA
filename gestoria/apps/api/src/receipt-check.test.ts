@@ -61,17 +61,17 @@ describe("lo que se ve distinto", () => {
         { isPayment: false, amountCents: 8900, paidOn: "2026-11-25", toHolder: false },
         payment,
       ),
-    ).toEqual(["no_es_pago", "monto", "titular", "fecha"])
+    ).toEqual(["not_payment", "amount", "holder", "date"])
   })
   it("la fecha: hasta tres días antes del pedido, y nunca después de anotarla", () => {
     expect(differencesOf({ ...read, paidOn: "2026-11-20" }, payment)).toEqual([])
-    expect(differencesOf({ ...read, paidOn: "2026-11-19" }, payment)).toEqual(["fecha"])
+    expect(differencesOf({ ...read, paidOn: "2026-11-19" }, payment)).toEqual(["date"])
     expect(differencesOf({ ...read, paidOn: "2026-11-24" }, payment)).toEqual([])
-    expect(differencesOf({ ...read, paidOn: "2026-11-25" }, payment)).toEqual(["fecha"])
+    expect(differencesOf({ ...read, paidOn: "2026-11-25" }, payment)).toEqual(["date"])
   })
   it("lo comparado es solo lo que se leyó (y el titular, si el medio lo tiene)", () => {
-    expect(checkedOf(read)).toEqual(["monto", "titular", "fecha"])
-    expect(checkedOf({ amountCents: 9900, paidOn: null, toHolder: null })).toEqual(["monto"])
+    expect(checkedOf(read)).toEqual(["amount", "holder", "date"])
+    expect(checkedOf({ amountCents: 9900, paidOn: null, toHolder: null })).toEqual(["amount"])
     expect(checkedOf({ amountCents: null, paidOn: null, toHolder: null })).toEqual([])
   })
   it("lo que no se lee no avisa", () => {

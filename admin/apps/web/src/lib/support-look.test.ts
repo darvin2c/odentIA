@@ -5,8 +5,8 @@ const NOW = Date.parse("2026-11-25T15:31:00Z")
 const ago = (ms: number) => new Date(NOW - ms).toISOString()
 const asked = (over: Partial<Parameters<typeof lookableRequest>[0][number]> = {}) => ({
   id: "r1",
-  type: "soporte.entrar",
-  status: "hecho",
+  type: "support.enter",
+  status: "done",
   mine: true,
   createdAt: ago(60_000),
   ...over,
@@ -19,9 +19,9 @@ describe("«Mirar la tienda (solo mirar)» en la administración (ADR 0219)", ()
 
   it("nunca a otra persona del equipo, ni antes de llegar, ni si falló, ni en otro pedido", () => {
     expect(lookableRequest([asked({ mine: false })], NOW)).toBeNull()
-    expect(lookableRequest([asked({ status: "pendiente" })], NOW)).toBeNull()
-    expect(lookableRequest([asked({ status: "fallo" })], NOW)).toBeNull()
-    expect(lookableRequest([asked({ type: "equipo.quitar" })], NOW)).toBeNull()
+    expect(lookableRequest([asked({ status: "pending" })], NOW)).toBeNull()
+    expect(lookableRequest([asked({ status: "failed" })], NOW)).toBeNull()
+    expect(lookableRequest([asked({ type: "team.remove" })], NOW)).toBeNull()
   })
 
   it("se apaga cuando ya no puede estar por aceptar ni vigente, y va solo en el más nuevo", () => {

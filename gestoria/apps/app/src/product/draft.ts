@@ -599,8 +599,8 @@ export class ProductSheetStore {
         : Object.fromEntries(keys.map((k) => [k, error.message]))
       for (const key of Object.keys(fields)) {
         const [top, sub] = key.split(".")
-        if (top === "rubroData" && sub)
-          this.rejected[key] = JSON.stringify(sent.rubroData[sub] ?? null)
+        if (top === "industryData" && sub)
+          this.rejected[key] = JSON.stringify(sent.industryData[sub] ?? null)
         else if (top && (PATCH_FIELDS as readonly string[]).includes(top))
           this.rejected[top] = JSON.stringify(sent[top as PatchField])
       }
@@ -721,7 +721,7 @@ export class ProductSheetStore {
 }
 
 /** Los datos que tienen partes sueltas: cada parte es de quien la cambió. */
-const PARTS = new Set<string>(["rubroData", "package", "offers", "web"])
+const PARTS = new Set<string>(["industryData", "package", "offers", "web"])
 
 const isPlain = (v: unknown): v is Record<string, unknown> =>
   typeof v === "object" && v !== null && !Array.isArray(v)

@@ -65,7 +65,7 @@ function priceSpan(item: { fromCents: number; toCents: number }, currency: strin
 }
 
 /** Cómo se cuentan las unidades de cada rubro (de la plantilla); sin rubro, «unidades». */
-function unitsOf(templates: IndustryTemplate[] | undefined, industry: CatalogItem["rubro"]) {
+function unitsOf(templates: IndustryTemplate[] | undefined, industry: CatalogItem["industry"]) {
   const found = templates?.find((t) => t.id === industry)
   return { unit: found?.unit ?? "unidades", unitOne: found?.unitOne ?? "unidad" }
 }
@@ -124,7 +124,7 @@ export function CatalogPage() {
               </span>
             ) : null}
             {/* En el celular no hay columna de estado: lo que no es «Disponible» se dice aquí. */}
-            {row.original.state !== "disponible" && row.original.state !== "agotado" ? (
+            {row.original.state !== "in_stock" && row.original.state !== "out_of_stock" ? (
               <StateBadge state={row.original.state} className="mt-1 self-start md:hidden" />
             ) : null}
           </span>
@@ -178,7 +178,7 @@ export function CatalogPage() {
         meta: { view: { primary: true } },
         cell: ({ row }) => {
           const item = row.original
-          const { unit, unitOne } = unitsOf(templates.data?.rubros, item.rubro)
+          const { unit, unitOne } = unitsOf(templates.data?.industries, item.industry)
           // Por encargo, con cupo o en preventa se vende sin stock: no se dice «Agotado».
           const sellsAnyway = ["made_to_order", "limited_capacity", "presale"].includes(item.state)
           return item.stock === 0 ? (
@@ -328,7 +328,7 @@ export function CatalogPage() {
       {fromPhotos ? (
         <AddFromPhotos
           initial={fromPhotos}
-          templates={templates.data?.rubros ?? []}
+          templates={templates.data?.industries ?? []}
           onClose={() => setFromPhotos(null)}
         />
       ) : null}

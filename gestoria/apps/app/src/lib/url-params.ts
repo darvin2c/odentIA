@@ -1,9 +1,4 @@
-/**
- * Los valores que van en la dirección, en inglés (`?filter=to_deliver`), y los de la API y la base,
- * que siguen en español (`para_entregar`) hasta que se renombren. Se traducen solo aquí, en el
- * borde: lo que se lee de la dirección (`fromUrl`), lo que se escribe en ella (`toUrl`) y lo que
- * se pide al servidor. La API tiene la misma tabla (`apps/api/src/url-params.ts`).
- */
+/** Valores de los enlaces anteriores y sus equivalentes actuales. */
 export const URL_VALUES = {
   /** Los filtros de Pedidos. */
   filter: {
@@ -59,23 +54,15 @@ const LEGACY_VALUES: Partial<Record<UrlKind, Record<string, string>>> = {
   sort: { reciente: "recent", "-reciente": "-recent", gasto: "spent", "-gasto": "-spent" },
 }
 
-/** El valor de la dirección para uno de la API («para_entregar» → «to_deliver»); otro, igual. */
-export function toUrl(kind: UrlKind, value: string): string {
-  const values: Record<string, string> = URL_VALUES[kind]
-  return Object.hasOwn(values, value) ? (values[value] as string) : value
-}
-
-/**
- * El valor de la API para uno de la dirección («to_deliver» → «para_entregar»). El de antes, en
- * español, también vale: hay enlaces que ya salieron con él. Otro, igual (un id, una fecha).
- */
+/** El valor actual al leer un enlace antiguo o formar uno nuevo. */
 export function fromUrl(kind: UrlKind, value: string): string {
   const before = LEGACY_VALUES[kind]
   if (before && Object.hasOwn(before, value)) return before[value] as string
   const values: Record<string, string> = URL_VALUES[kind]
-  if (Object.hasOwn(values, value)) return value
-  return Object.keys(values).find((key) => values[key] === value) ?? value
+  return Object.hasOwn(values, value) ? (values[value] as string) : value
 }
+
+export const toUrl = fromUrl
 
 /** Lo mismo, para lo que llega sin tipo de la dirección: solo texto; lo demás, nada. */
 export function readUrl(kind: UrlKind, value: unknown): string | undefined {

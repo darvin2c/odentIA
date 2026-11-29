@@ -135,7 +135,7 @@ export interface TurnTrace {
 
 /** Una foto o un video que Sofi manda en su respuesta: lo que la clienta ve en el chat. */
 export interface SentMedia {
-  kind: "foto" | "video"
+  kind: "photo" | "video"
   id: string
   productId: string
   product: string
@@ -343,7 +343,7 @@ export function bargainOf(history: { author: string; text: string }[], currency:
   return { pricesSaid, objection }
 }
 
-export type Withheld = "sin_precio" | "sin_duda" | "mitad"
+export type Withheld = "no_price" | "no_objection" | "half_margin"
 
 /**
  * Lo que la herramienta frena aunque el modelo lo intente («Sofi no regala el precio»), además de
@@ -375,19 +375,19 @@ export function bargainProblem(
     )
   if (!heard)
     return {
-      reason: "sin_precio",
+      reason: "no_price",
       words:
         "Todavía no le dijiste el precio completo de lo que lleva ni lo que tiene el producto: dilo primero, a su precio, sin ofrecer nada. Solo si después duda, puedes ofrecer.",
     }
   if (!bargain.objection)
     return {
-      reason: "sin_duda",
+      reason: "no_objection",
       words:
         "La clienta no dudó ni pidió rebaja después de oír el precio: véndelo a su precio, sin ofrecer nada (ni el envío). Ofreces solo si dice «lo pienso», compara con otra tienda o insiste por el precio.",
     }
   if (priced.marginUsedCents * 2 > priced.marginCents)
     return {
-      reason: "mitad",
+      reason: "half_margin",
       words:
         "Es tu primera oferta en esta conversación: cede como mucho la mitad de lo que se puede ceder (first_offer_up_to). Ofrece algo más chico.",
     }

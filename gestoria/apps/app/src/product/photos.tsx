@@ -776,7 +776,7 @@ function Tile({
   if (photo?.urls)
     return (
       <img
-        src={cover ? photo.urls.vitrina : photo.urls.miniatura}
+        src={cover ? photo.urls.storefront : photo.urls.thumbnail}
         alt=""
         draggable={false}
         className="size-full object-cover transition-transform duration-300 group-hover:scale-[1.02]"
@@ -825,7 +825,7 @@ function CutoutProposal({
         <div className="grid grid-cols-2 gap-2 text-xs text-muted-foreground">
           <figure className="flex flex-col gap-1">
             <img
-              src={photo.urls?.miniatura}
+              src={photo.urls?.thumbnail}
               alt="La original"
               className="aspect-square rounded-lg object-cover"
             />
@@ -833,7 +833,7 @@ function CutoutProposal({
           </figure>
           <figure className="flex flex-col gap-1">
             <img
-              src={photo.urls?.sinFondo?.miniatura}
+              src={photo.urls?.cutout?.thumbnail}
               alt="La propuesta sin fondo"
               className="aspect-square rounded-lg bg-[repeating-conic-gradient(var(--muted)_0_25%,transparent_0_50%)] bg-[length:16px_16px] object-contain"
             />
@@ -1044,7 +1044,7 @@ export function PhotoCarousel() {
                 >
                   {m?.urls ? (
                     <img
-                      src={m.urls.vitrina}
+                      src={m.urls.storefront}
                       alt={j === 0 ? `${draft.name}, portada` : ""}
                       className="size-full object-cover"
                     />

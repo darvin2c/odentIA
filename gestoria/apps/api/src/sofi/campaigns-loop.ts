@@ -707,7 +707,7 @@ export async function runCampaignsIn(tx: Db, storeId: string, now: Date): Promis
           needsTemplate: r.template !== null,
           followUp: r.action,
           followUpRef: id,
-          detail: { encargo: "argos", campana: r.action },
+          detail: { brief: "argos", campaign: r.action },
           actorUserId: ARGOS_ACTOR,
         })
         .onConflictDoNothing()

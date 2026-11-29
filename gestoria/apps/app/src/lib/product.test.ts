@@ -86,13 +86,13 @@ function sheet(overrides: Partial<Sheet> = {}): Sheet {
     comboPercentOff: null,
     offers: { delivery: true, discount: true, secondUnit: false, gift: null },
     links: [],
-    state: "disponible",
+    state: "in_stock",
     status: null,
     statusDays: null,
     statusPerDay: null,
     statusDate: null,
-    rubro: "footwear",
-    rubroData: { horma: "Normal" },
+    industry: "footwear",
+    industryData: { horma: "Normal" },
     template: [],
     package: { weightG: null, lengthMm: null, widthMm: null, heightMm: null },
     keywords: [],
@@ -116,10 +116,10 @@ describe("el borrador de la ficha", () => {
     const draft = copy(base)
     expect(patchOf(base, draft, sheet())).toBeNull()
     draft.minPriceCents = 9900
-    draft.rubroData.material = "Lona"
+    draft.industryData.material = "Lona"
     expect(patchOf(base, draft, sheet())).toEqual({
       minPriceCents: 9900,
-      rubroData: { material: "Lona" },
+      industryData: { material: "Lona" },
     })
   })
 

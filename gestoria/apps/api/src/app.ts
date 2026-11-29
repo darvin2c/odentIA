@@ -1319,9 +1319,9 @@ export function createApp(deps: AppDeps) {
   app.get("/api/stores/:id/templates", async (c) =>
     c.json(await storeTemplates(deps.appDb, c.get("person"), c.req.param("id"))),
   )
-  app.patch("/api/stores/:id/templates/:rubro", async (c) => {
+  app.patch("/api/stores/:id/templates/:industry", async (c) => {
     const input = await bodyOf(c, industryTemplateInput)
-    const { id, rubro: industry } = c.req.param()
+    const { id, industry } = c.req.param()
     return c.json({
       template: await saveTemplate(deps.appDb, c.get("person"), id, industry, input),
     })
@@ -1410,7 +1410,7 @@ export function createApp(deps: AppDeps) {
 
   // Los pedidos (B4): armar, cobrar y entregar.
   app.get("/api/stores/:id/orders", async (c) => {
-    const filter = (namedValueOf(c, "filter", "filtro") ?? "abiertos") as OrderFilter
+    const filter = (namedValueOf(c, "filter", "filtro") ?? "open") as OrderFilter
     if (!Object.hasOwn(ORDER_FILTERS, filter))
       throw new StoreError(400, "VALIDATION_ERROR", "Ese filtro no existe")
     return c.json(await listOrders(deps.appDb, c.get("person"), c.req.param("id"), filter))
@@ -1825,19 +1825,19 @@ export function createApp(deps: AppDeps) {
       } catch {
         throw new StoreError(400, "VALIDATION_ERROR", "El mensaje no se pudo leer")
       }
-      let carrito: unknown
+      let cart: unknown
       try {
-        carrito = JSON.parse(String(form.get("carrito") ?? "[]"))
+        cart = JSON.parse(String(form.get("cart") ?? form.get("carrito") ?? "[]"))
       } catch {
-        carrito = []
+        cart = []
       }
-      const desde = form.get("desde")
+      const productId = form.get("productId") ?? form.get("desde")
       input = customerMessageInput.parse({
         text: String(form.get("text") ?? ""),
-        ...(typeof desde === "string" && desde ? { desde } : {}),
-        ...(Array.isArray(carrito) && carrito.length ? { carrito } : {}),
+        ...(typeof productId === "string" && productId ? { productId } : {}),
+        ...(Array.isArray(cart) && cart.length ? { cart } : {}),
       })
-      const file = form.get("foto")
+      const file = form.get("photo") ?? form.get("foto")
       if (file instanceof File && file.size > 0) photo = new Uint8Array(await file.arrayBuffer())
     } else input = await bodyOf(c, customerMessageInput)
     const { id, conversationId } = c.req.param()

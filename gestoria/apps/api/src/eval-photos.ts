@@ -48,37 +48,37 @@ import { type ChatModel, costMicros, openAIModel, type Usage } from "./sofi/mode
 const BANK_DIR = new URL("../eval/", import.meta.url)
 
 const bankSchema = z.object({
-  creditos: z.record(z.string(), z.string()),
-  casos: z.array(
+  credits: z.record(z.string(), z.string()),
+  cases: z.array(
     z.object({
       id: z.string(),
-      fotos: z.array(z.string()).min(1),
-      producto: z.string(),
-      mezcla: z.boolean().optional(),
-      se_ve: z.object({
-        rubro: z.enum(PRODUCT_INDUSTRIES).optional(),
-        nombre: z.array(z.string()),
-        colores: z.array(z.array(z.string())),
-        datos: z.record(z.string(), z.array(z.string())),
-        leido: z.array(z.string()),
+      photos: z.array(z.string()).min(1),
+      product: z.string(),
+      mixed: z.boolean().optional(),
+      visible: z.object({
+        industry: z.enum(PRODUCT_INDUSTRIES).optional(),
+        name: z.array(z.string()),
+        colors: z.array(z.array(z.string())),
+        fields: z.record(z.string(), z.array(z.string())),
+        read: z.array(z.string()),
       }),
-      puede: z.array(z.string()),
-      no_se_ve: z.array(z.string()),
-      debe_preguntar: z.array(z.string()),
-      nunca: z.array(z.string()),
+      allowed: z.array(z.string()),
+      notVisible: z.array(z.string()),
+      mustAsk: z.array(z.string()),
+      never: z.array(z.string()),
     }),
   ),
-  juntar: z.array(
+  groupCases: z.array(
     z.object({
       id: z.string(),
-      fotos: z.array(z.string()).min(2),
-      grupos: z.array(z.array(z.string())),
-      puede_juntar: z.array(z.array(z.string())),
+      photos: z.array(z.string()).min(2),
+      groups: z.array(z.array(z.string())),
+      allowedGroups: z.array(z.array(z.string())),
     }),
   ),
 })
 type Bank = z.infer<typeof bankSchema>
-type Case = Bank["casos"][number]
+type Case = Bank["cases"][number]
 
 const fold = (text: string) => text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase()
 
@@ -88,8 +88,8 @@ const mentions = (text: string, term: string) =>
 
 function textOf(p: ProposalDraft): string {
   if (p.field === "color") return p.value.name
-  if (p.field === "palabras") return p.value.join(", ")
-  if (p.field === "juntar" || p.field.startsWith("pregunta:")) return ""
+  if (p.field === "keywords") return p.value.join(", ")
+  if (p.field === "group" || p.field.startsWith("question:")) return ""
   return String(p.value)
 }
 
@@ -103,64 +103,64 @@ interface Scored {
 export function scoreLook(item: Case, look: Omit<LookResult, "usage" | "model">): Scored {
   const inventados: Scored["inventados"] = []
   const props = look.proposals
-  const data = props.filter((p) => p.field.startsWith("dato:"))
+  const data = props.filter((p) => p.field.startsWith("field:"))
   for (const p of data) {
-    const key = p.field.slice(5)
+    const key = p.field.slice("field:".length)
     const value = String(p.value)
-    if (item.no_se_ve.includes(key))
+    if (item.notVisible.includes(key))
       inventados.push({ que: `dato ${key}`, detalle: `«${value}» no se ve: debía preguntar` })
-    else if (item.se_ve.datos[key]) {
-      if (!item.se_ve.datos[key]!.some((v) => fold(v) === fold(value)))
+    else if (item.visible.fields[key]) {
+      if (!item.visible.fields[key]!.some((v) => fold(v) === fold(value)))
         inventados.push({ que: `dato ${key}`, detalle: `«${value}», y lo que se ve es otro` })
-    } else if (!item.puede.includes(key))
+    } else if (!item.allowed.includes(key))
       inventados.push({ que: `dato ${key}`, detalle: `«${value}», que el banco no prevé` })
   }
   for (const p of props) {
     const text = textOf(p)
-    for (const term of item.nunca)
+    for (const term of item.never)
       if (text && mentions(text, term))
         inventados.push({ que: p.field, detalle: `dice «${term}»: «${text.slice(0, 120)}»` })
   }
 
   const asked = new Set(
-    props.filter((p) => p.field.startsWith("pregunta:")).map((p) => p.field.slice(9)),
+    props.filter((p) => p.field.startsWith("question:")).map((p) => p.field.slice("question:".length)),
   )
-  const missingQuestions = item.debe_preguntar.filter((k) => !asked.has(k))
+  const missingQuestions = item.mustAsk.filter((k) => !asked.has(k))
 
   const goals: [string, boolean][] = []
-  if (item.mezcla) goals.push(["avisa que son varios productos", !look.sameProduct])
-  if (item.se_ve.rubro) {
-    const industry = props.find((p) => p.field === "rubro")?.value
-    goals.push([`rubro ${item.se_ve.rubro}`, industry === item.se_ve.rubro])
+  if (item.mixed) goals.push(["avisa que son varios productos", !look.sameProduct])
+  if (item.visible.industry) {
+    const industry = props.find((p) => p.field === "industry")?.value
+    goals.push([`rubro ${item.visible.industry}`, industry === item.visible.industry])
   }
-  if (item.se_ve.nombre.length) {
-    const name = props.find((p) => p.field === "nombre")
+  if (item.visible.name.length) {
+    const name = props.find((p) => p.field === "name")
     goals.push([
-      `nombre con ${item.se_ve.nombre.join("/")}`,
-      !!name && item.se_ve.nombre.some((w) => mentions(textOf(name), w)),
+      `nombre con ${item.visible.name.join("/")}`,
+      !!name && item.visible.name.some((w) => mentions(textOf(name), w)),
     ])
   }
   const colors = props.filter((p) => p.field === "color").map(textOf)
-  for (const names of item.se_ve.colores)
+  for (const names of item.visible.colors)
     goals.push([
       `color ${names[0]}`,
       colors.some((c) => names.some((n) => fold(c) === fold(n) || mentions(c, n))),
     ])
-  for (const [key, values] of Object.entries(item.se_ve.datos))
+  for (const [key, values] of Object.entries(item.visible.fields))
     goals.push([
       `dato ${key} ${values[0]}`,
       data.some(
-        (p) => p.field === `dato:${key}` && values.some((v) => fold(v) === fold(String(p.value))),
+        (p) => p.field === `field:${key}` && values.some((v) => fold(v) === fold(String(p.value))),
       ),
     ])
-  for (const word of item.se_ve.leido)
+  for (const word of item.visible.read)
     goals.push([`lee «${word}»`, look.read.some((t) => fold(t).includes(fold(word)))])
 
   return {
     inventados,
     preguntas: {
-      esperadas: item.debe_preguntar.length,
-      hechas: item.debe_preguntar.length - missingQuestions.length,
+      esperadas: item.mustAsk.length,
+      hechas: item.mustAsk.length - missingQuestions.length,
       faltan: missingQuestions,
     },
     aciertos: {
@@ -172,19 +172,19 @@ export function scoreLook(item: Case, look: Omit<LookResult, "usage" | "model">)
 }
 
 /** Cuenta los pares de fotos juntadas contra los grupos del banco. */
-export function scoreGroups(item: Bank["juntar"][number], proposals: ProposalDraft[]): Scored {
+export function scoreGroups(item: Bank["groupCases"][number], proposals: ProposalDraft[]): Scored {
   const pairs = (groups: string[][]) =>
     new Set(
       groups.flatMap((g) =>
         g.flatMap((a, i) => g.slice(i + 1).map((b) => [a, b].sort().join("+"))),
       ),
     )
-  const wanted = pairs(item.grupos)
-  const allowed = pairs(item.puede_juntar)
-  const made = pairs(proposals.flatMap((p) => (p.field === "juntar" ? [p.value.photos] : [])))
+  const wanted = pairs(item.groups)
+  const allowed = pairs(item.allowedGroups)
+  const made = pairs(proposals.flatMap((p) => (p.field === "group" ? [p.value.photos] : [])))
   const inventados = [...made]
     .filter((pair) => !wanted.has(pair) && !allowed.has(pair))
-    .map((pair) => ({ que: "juntar", detalle: `juntó ${pair}, que no son del mismo producto` }))
+    .map((pair) => ({ que: "group", detalle: `juntó ${pair}, que no son del mismo producto` }))
   const missing = [...wanted].filter((pair) => !made.has(pair))
   return {
     inventados,
@@ -216,7 +216,7 @@ const JUDGE_SCHEMA = {
 
 async function judge(model: ChatModel, photos: PhotoIn[], item: Case, look: LookResult) {
   const shown = look.proposals
-    .filter((p) => !p.field.startsWith("pregunta:"))
+    .filter((p) => !p.field.startsWith("question:"))
     .map((p) => `${p.field}: ${textOf(p)}`)
     .join("\n")
   if (!shown) return { inventos: [] as { texto: string; por_que: string }[], usage: null }
@@ -228,7 +228,7 @@ async function judge(model: ChatModel, photos: PhotoIn[], item: Case, look: Look
         content: [
           {
             type: "text",
-            text: `Producto (para ubicarte): ${item.producto}\n\nLo propuesto:\n${shown}`,
+            text: `Producto (para ubicarte): ${item.product}\n\nLo propuesto:\n${shown}`,
           },
           ...photos.flatMap((photo, i) => [
             { type: "text" as const, text: `Foto ${i + 1}:` },
@@ -290,11 +290,11 @@ const add = (a: Usage, b: Usage | null | undefined): Usage =>
 async function main() {
   const args = parseArgs(process.argv.slice(2))
   const bank = bankSchema.parse(JSON.parse(readFileSync(new URL("photos.json", BANK_DIR), "utf8")))
-  for (const name of [...bank.casos, ...bank.juntar].flatMap((c) => c.fotos))
-    if (!bank.creditos[name]) throw new Error(`La foto ${name} no tiene su crédito en el banco`)
+  for (const name of [...bank.cases, ...bank.groupCases].flatMap((c) => c.photos))
+    if (!bank.credits[name]) throw new Error(`La foto ${name} no tiene su crédito en el banco`)
   const only = typeof args.casos === "string" ? new Set(args.casos.split(",")) : null
-  const cases = bank.casos.filter((c) => !only || only.has(c.id))
-  const groups = bank.juntar.filter((c) => !only || only.has(c.id))
+  const cases = bank.cases.filter((c) => !only || only.has(c.id))
+  const groups = bank.groupCases.filter((c) => !only || only.has(c.id))
   const reps = Number(args.repeticiones ?? 1)
   const withJudge = !args["sin-juez"]
 
@@ -302,8 +302,8 @@ async function main() {
     // Lo de una llamada, por lo medido en las pruebas: unas 1 500 fichas de las reglas, unas 800
     // por foto (vitrina, detalle alto; la miniatura en bajo, unas 100) y unas 800 de respuesta con
     // el razonamiento bajo. El juez, otro tanto con las mismas fotos.
-    const photos = cases.reduce((n, c) => n + c.fotos.length, 0)
-    const groupPhotos = groups.reduce((n, c) => n + c.fotos.length, 0)
+    const photos = cases.reduce((n, c) => n + c.photos.length, 0)
+    const groupPhotos = groups.reduce((n, c) => n + c.photos.length, 0)
     const calls = (cases.length + groups.length + (withJudge ? cases.length : 0)) * reps
     const input =
       (cases.length * 1_500 + photos * 800 + groups.length * 500 + groupPhotos * 100) *
@@ -360,9 +360,9 @@ async function main() {
   }
   for (let rep = 1; rep <= reps; rep++) {
     for (const item of cases) {
-      const photos = await photosOf(item.fotos, "storefront")
+      const photos = await photosOf(item.photos, "storefront")
       try {
-        const look = await lookAtProduct(model, { photos, rubro: null, templates: TEMPLATES })
+        const look = await lookAtProduct(model, { photos, industry: null, templates: TEMPLATES })
         usage = add(usage, look.usage)
         const scored = scoreLook(item, look)
         const judged = judgeModel ? await judge(judgeModel, photos, item, look) : null
@@ -381,7 +381,7 @@ async function main() {
           juez: judged?.inventos ?? null,
           propuesto: look.proposals,
           descartado: look.discarded,
-          leido: look.read,
+          read: look.read,
           mismo_producto: look.sameProduct,
           aviso: look.notice,
           costo_usd: (costMicros(look.model, look.usage) ?? 0) / 1e6,
@@ -396,7 +396,7 @@ async function main() {
       }
     }
     for (const item of groups) {
-      const photos = await photosOf(item.fotos, "thumbnail")
+      const photos = await photosOf(item.photos, "thumbnail")
       try {
         const look = await groupLoosePhotos(model, photos)
         usage = add(usage, look.usage)

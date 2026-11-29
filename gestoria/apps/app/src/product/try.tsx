@@ -247,14 +247,14 @@ function useClientTest({
       if (typeof sent === "string")
         return api<{ conversation: ConversationView; result: { status: AnswerStatus } }>(path, {
           method: "POST",
-          body: { text: sent, desde: productId, carrito: lines },
+          body: { text: sent, productId: productId, cart: lines },
         })
       // «¿Tienen esto?»: la foto va como la mira Jev, JPG de hasta 1568 px.
       const form = new FormData()
       form.set("text", sent.text)
-      form.set("desde", productId)
-      form.set("carrito", JSON.stringify(lines))
-      form.set("foto", await shrinkPhoto(sent.photo, { max: 1568, jpeg: true }), "foto.jpg")
+      form.set("productId", productId)
+      form.set("cart", JSON.stringify(lines))
+      form.set("photo", await shrinkPhoto(sent.photo, { max: 1568, jpeg: true }), "foto.jpg")
       return api<{ conversation: ConversationView; result: { status: AnswerStatus } }>(path, {
         method: "POST",
         form,

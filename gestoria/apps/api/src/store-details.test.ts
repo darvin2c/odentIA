@@ -366,7 +366,7 @@ describe("la moneda", () => {
       .where(eq(storeEvent.storeId, newStore))
       .orderBy(sql`${storeEvent.createdAt} desc`)
       .limit(1)
-    expect(event?.detail).toMatchObject({ currency: { antes: "PEN", ahora: "USD" } })
+    expect(event?.detail).toMatchObject({ currency: { before: "PEN", after: "USD" } })
   })
 
   it("con precios puestos no pasa a una moneda con otros decimales", async () => {

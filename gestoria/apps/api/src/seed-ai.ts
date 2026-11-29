@@ -49,15 +49,15 @@ export async function seedDemoProposals(tx: Db, storeId: string): Promise<void> 
     .insert(aiProposal)
     .values([
       proposal(
-        "descripcion",
+        "description",
         "Mocasín azul de punta redonda, sin pasadores, con costura a la vista en el empeine.",
         "Con lo que se ve en las fotos",
       ),
       proposal(
-        "palabras",
+        "keywords",
         ["mocasín azul", "zapato sin pasadores", "mocasín"],
         "Lo que se ve en las fotos",
       ),
-      proposal("pregunta:horma", null, "¿Cómo calza? No se ve en las fotos."),
+      proposal("question:horma", null, "¿Cómo calza? No se ve en las fotos."),
     ])
 }

@@ -75,8 +75,8 @@ test("Sofi no supo: «Te toca» en una línea, se responde una vez y queda en la
   })
   const productId = created.product.id as string
   await json("PATCH", `${STORE}/products/${productId}`, {
-    rubro: "footwear",
-    rubroData: { horma: "Normal", material: "Sintético" },
+    industry: "footwear",
+    industryData: { horma: "Normal", material: "Sintético" },
   })
   // Sofi atiende los chats de verdad mientras dura este recorrido: encender va aparte (ADR 0234).
   const { settings } = await json("GET", `${STORE}/sofi`)

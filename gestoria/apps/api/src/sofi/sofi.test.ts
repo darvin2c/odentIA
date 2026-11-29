@@ -166,7 +166,7 @@ async function writePhoto(conversationId: string, text: string, ...script: Step[
   steps.push(...script)
   const form = new FormData()
   form.set("text", text)
-  form.set("foto", new File([jpeg()], "foto.jpg", { type: "image/jpeg" }))
+  form.set("photo", new File([jpeg()], "foto.jpg", { type: "image/jpeg" }))
   const response = await app.request(`${SERVER}${base}/conversations/${conversationId}/customer`, {
     method: "POST",
     headers: { origin: WEB, authorization: `Bearer ${await tokenFor("rosa")}` },
@@ -745,7 +745,7 @@ describe("Sofi vende con las reglas de la tienda", () => {
         and(
           eq(conversationMessage.conversationId, id),
           eq(conversationMessage.author, "sofi"),
-          sql`(${conversationMessage.detail} -> 'oferta') is not null`,
+          sql`(${conversationMessage.detail} -> 'offer') is not null`,
         ),
       )
     expect(said).toBeUndefined()
@@ -825,11 +825,11 @@ describe("Sofi vende con las reglas de la tienda", () => {
         and(
           eq(conversationMessage.conversationId, id),
           eq(conversationMessage.author, "sofi"),
-          sql`(${conversationMessage.detail} -> 'oferta') is not null`,
+          sql`(${conversationMessage.detail} -> 'offer') is not null`,
         ),
       )
-    const offer = (said!.detail as Json).oferta
-    expect(offer.cedido).toBe(1000)
+    const offer = (said!.detail as Json).offer
+    expect(offer.cededCents).toBe(1000)
 
     // Insiste: no la mejora.
     await write(
@@ -861,7 +861,7 @@ describe("Sofi vende con las reglas de la tienda", () => {
       .from(saleOrder)
       .where(eq(saleOrder.id, confirmed.conversation.orders[0].id))
     expect(order).toMatchObject({ marginUsedCents: 1000, state: "to_pay" })
-    expect(order!.priceExpiresAt?.toISOString()).toBe(offer.vence)
+    expect(order!.priceExpiresAt?.toISOString()).toBe(offer.expiresAt)
   })
 
   it("si la clienta pregunta por tarjeta o link, el mismo pedido no se anota otra vez", async () => {
@@ -1228,7 +1228,7 @@ describe("lo que pone el dueño y lo que ve cada rol", () => {
         author: "sofi",
         text: "¡Hola!",
         delivery: "unsent",
-        detail: { tools: [], costo: 987_654_321 },
+        detail: { tools: [], costMicros: 987_654_321 },
         actorUserId: "agente:sofi",
       },
     ])
@@ -1292,7 +1292,7 @@ describe("lo que pone el dueño y lo que ve cada rol", () => {
       .select()
       .from(storeEvent)
       .where(and(eq(storeEvent.storeId, storeId), eq(storeEvent.action, "settings.sofi")))
-    expect(said.map((e) => e.detail)).toEqual([{ encendida: true }])
+    expect(said.map((e) => e.detail)).toEqual([{ enabled: true }])
   })
 
   it("una pestaña vieja no vuelve a encender a Sofi ni pisa lo que otra persona cambió", async () => {
@@ -1449,8 +1449,8 @@ describe("Sofi con la ficha del producto (lienzo «La ficha del producto», PR 6
     expect(created.status).toBe(201)
     lona.id = created.json.product.id
     const patched = await call("rosa", "PATCH", `${base}/products/${lona.id}`, {
-      rubro: "footwear",
-      rubroData: { horma: "Normal", material: "Lona" },
+      industry: "footwear",
+      industryData: { horma: "Normal", material: "Lona" },
       web: { visible: true, slug: "zapatilla-de-lona" },
       offers: { delivery: true, discount: false, secondUnit: false, gift: "Medias tobilleras" },
     })
@@ -1600,7 +1600,7 @@ describe("Sofi con la ficha del producto (lienzo «La ficha del producto», PR 6
     )
     const message = lastSofi(sent)
     expect(message.media).toEqual([
-      expect.objectContaining({ kind: "foto", id: lona.fotoNegra, color: "negra" }),
+      expect.objectContaining({ kind: "photo", id: lona.fotoNegra, color: "negra" }),
     ])
     expect(message.used).toContainEqual({ label: "Stock negra 38: 2", target: "stock" })
     expect(message.used).toContainEqual({ label: "Foto de «negra»", target: "fotos" })
@@ -1777,8 +1777,8 @@ describe("Sofi con la ficha del producto (lienzo «La ficha del producto», PR 6
     )
     const first = await call("rosa", "POST", `${base}/conversations/${id}/customer`, {
       text: "Quiero pagar lo de mi carrito",
-      desde: lona.id,
-      carrito: [{ variantId: lona.negra38, quantity: 1 }],
+      productId: lona.id,
+      cart: [{ variantId: lona.negra38, quantity: 1 }],
     })
     expect(first.status).toBe(200)
     await write(
@@ -1941,7 +1941,7 @@ describe("Sofi con la ficha del producto (lienzo «La ficha del producto», PR 6
     expect((after.orders as Json[]).map((o) => o.id)).not.toContain(orderId)
     expect((after.orders as Json[]).some((o) => o.test)).toBe(false)
     expect(after.counts).toEqual(before.counts)
-    for (const filter of ["para_entregar", "hoy", "to_pay", "entregados"]) {
+    for (const filter of ["to_deliver", "today", "to_pay", "delivered"]) {
       const rows = (await call("lucia", "GET", `${base}/orders?filter=${filter}`)).json.orders
       expect((rows as Json[]).some((o) => o.test)).toBe(false)
     }
@@ -2088,7 +2088,7 @@ describe("Sofi con la ficha del producto (lienzo «La ficha del producto», PR 6
       "offerGift",
       "Medias tobilleras",
       "lastCostCents",
-      'stock"',
+      '"stock":',
       "¿Viene en caja de regalo?",
       "barcode",
       "u-rosa",
@@ -2412,7 +2412,7 @@ describe("«¿Tienen esto?»: la foto de la clienta (mesa «Imágenes en gestorI
       },
     )
     const reply = lastSofi(sent)
-    expect(reply.media).toEqual([expect.objectContaining({ kind: "foto", id: photoId })])
+    expect(reply.media).toEqual([expect.objectContaining({ kind: "photo", id: photoId })])
     expect(sent.conversation.orders).toEqual([])
     // Jev eligió entre los productos de la tienda (también los agotados) y «ninguno», nunca de otra.
     const options = Object.values(jevSeen.at(-1)!)

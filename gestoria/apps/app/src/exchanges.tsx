@@ -112,7 +112,7 @@ interface ExchangeValues {
   /** Uno de `RETURN_REASONS`, «otro» (y entonces `other`) o nada todavía. */
   reason: string
   other: string
-  kind: "cambio" | "return"
+  kind: "exchange" | "return"
   takes: { key: number; variantId: string; quantity: string }[]
   deliveryMethodId: string
   zone: string
@@ -126,7 +126,7 @@ interface ExchangeValues {
 }
 
 const KIND_OPTIONS = [
-  { value: "cambio", label: "Otra talla u otro producto" },
+  { value: "exchange", label: "Otra talla u otro producto" },
   { value: "return", label: "Nada: es una devolución" },
 ] as const
 
@@ -147,7 +147,7 @@ function bodyOf(v: ExchangeValues, deliveries: DeliveryMethod[], currency: strin
       .map((b) => ({ variantId: b.variantId, quantity: Number(b.quantity) || 0 })),
     reason: whyOf(v),
     takes:
-      v.kind === "cambio"
+      v.kind === "exchange"
         ? v.takes
             .filter((t) => t.variantId)
             .map((t) => ({ variantId: t.variantId, quantity: Number(t.quantity) || 0 }))
@@ -175,7 +175,7 @@ function missingOf(v: ExchangeValues): { path: keyof ExchangeValues; message: st
         ? { path: "other", message: "Escribe el motivo" }
         : { path: "reason", message: "Elige por qué vuelve" },
     )
-  if (v.kind === "cambio" && !v.takes.some((t) => t.variantId))
+  if (v.kind === "exchange" && !v.takes.some((t) => t.variantId))
     missing.push({ path: "takes", message: "Elige lo que se lleva" })
   if (!v.deliveryMethodId)
     missing.push({ path: "deliveryMethodId", message: "Elige cómo se entrega" })
@@ -249,7 +249,7 @@ export function ExchangeSheet({ order, onClose }: { order: OrderDetail; onClose:
     })),
     reason: "",
     other: "",
-    kind: "cambio",
+    kind: "exchange",
     takes: [{ key: 0, variantId: "", quantity: "1" }],
     deliveryMethodId: order.deliveryMethodId ?? "",
     zone: order.deliveryZone ?? "",
@@ -286,7 +286,7 @@ export function ExchangeSheet({ order, onClose }: { order: OrderDetail; onClose:
         await queryClient.invalidateQueries({ queryKey: CUSTOMERS_KEY(store.id) })
         await queryClient.invalidateQueries({ queryKey: CUSTOMER_KEY(store.id) })
         toast.success(
-          value.kind === "cambio"
+          value.kind === "exchange"
             ? `Cambio ${data.order.number} creado`
             : `Devolución ${data.order.number} creada`,
         )
@@ -344,7 +344,7 @@ export function ExchangeSheet({ order, onClose }: { order: OrderDetail; onClose:
     return () => clearTimeout(timer)
   }, [key])
   const preview = useQuery({
-    queryKey: ["cambio", store.id, order.id, debounced],
+    queryKey: ["exchange", store.id, order.id, debounced],
     queryFn: () =>
       api<{ summary: ExchangeSummary | null; fields: Record<string, string> }>(
         `/api/stores/${store.id}/orders/${order.id}/exchange/quote`,
@@ -395,7 +395,7 @@ export function ExchangeSheet({ order, onClose }: { order: OrderDetail; onClose:
       title={`Cambio o devolución · ${order.number}`}
       description="Ya entregado no se corrige: el cambio va en un pedido nuevo, enlazado a este. Su total y su pago no cambian."
       onClose={onClose}
-      submitLabel={values.kind === "cambio" ? "Crear el cambio" : "Crear la devolución"}
+      submitLabel={values.kind === "exchange" ? "Crear el cambio" : "Crear la devolución"}
     >
       {sellable.isError || lists.isError ? (
         <ErrorState
@@ -477,7 +477,7 @@ export function ExchangeSheet({ order, onClose }: { order: OrderDetail; onClose:
                       />
                     )}
                   </form.AppField>
-                  {values.kind === "cambio" ? (
+                  {values.kind === "exchange" ? (
                     <>
                       {list.state.value.map((take, i) => {
                         const v = variants.find((x) => x.id === take.variantId)
@@ -630,7 +630,7 @@ export function ExchangeSheet({ order, onClose }: { order: OrderDetail; onClose:
           </form.AppField>
           {delivery && delivery.type !== "OnSitePickup" ? (
             <FieldDescription>
-              {values.kind === "cambio"
+              {values.kind === "exchange"
                 ? "Quien reparte recoge lo que vuelve y lleva lo nuevo en el mismo viaje."
                 : "Quien reparte recoge lo que vuelve."}{" "}
               Lo que vuelve entra a tu stock al marcar «Entregado».

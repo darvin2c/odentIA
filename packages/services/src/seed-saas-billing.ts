@@ -583,7 +583,7 @@ async function seedAppAccountDemo(db: Db, now: Date): Promise<void> {
       {
         app: "gestoria",
         accountId: account.id,
-        type: "soporte.entrar",
+        type: "support.enter",
         payload: {
           type: "support.enter",
           timestamp: ago(5).toISOString(),
@@ -595,7 +595,7 @@ async function seedAppAccountDemo(db: Db, now: Date): Promise<void> {
           },
         },
         requestedBy: SEED_STAFF_ADMIN_ID,
-        status: "hecho",
+        status: "done",
         resultMessage: "Pedido a la tienda: su Dueño o un Administrador decide si entras.",
         attempts: 1,
         doneAt: ago(5),
@@ -604,14 +604,14 @@ async function seedAppAccountDemo(db: Db, now: Date): Promise<void> {
       {
         app: "gestoria",
         accountId: account.id,
-        type: "equipo.quitar",
+        type: "team.remove",
         payload: {
           type: "team.remove",
           timestamp: ago(2).toISOString(),
           data: { account: "tienda-demo", userId: DEMO_ACTOR, reason: "Lo pidió por correo (ficticio)" },
         },
         requestedBy: SEED_STAFF_ADMIN_ID,
-        status: "fallo",
+        status: "failed",
         resultMessage: "Es el único Dueño de la tienda: antes, la tienda tiene que tener otro Dueño.",
         attempts: 1,
         doneAt: ago(2),

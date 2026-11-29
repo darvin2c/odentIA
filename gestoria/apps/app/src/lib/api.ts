@@ -25,7 +25,7 @@ export interface MyStore {
 }
 
 /** Cómo terminó una entrada de soporte (ADR 0219). */
-export type SupportEnding = "tiempo" | "quitado" | "salio" | "rechazado" | "sin_respuesta"
+export type SupportEnding = "expired" | "revoked" | "left" | "rejected" | "unanswered"
 
 /**
  * La entrada de soporte de gestorIA a la tienda, como la ve el equipo. El Dueño y un
@@ -34,7 +34,7 @@ export type SupportEnding = "tiempo" | "quitado" | "salio" | "rechazado" | "sin_
 export interface SupportAccess {
   id: string
   staffName: string
-  status: "por_aceptar" | "vigente" | "terminado" | "rechazado"
+  status: "requested" | "active" | "ended" | "rejected"
   expiresAt: string | null
   usedAt: string | null
   minutes?: number
@@ -49,10 +49,10 @@ export interface SupportAccess {
 
 /** Cómo está la entrada de quien es soporte, dicho por el servidor (ADR 0219). */
 export type MySupportState =
-  | { state: "pendiente"; requestedAt: string }
-  | { state: "falta_codigo"; until: string }
-  | { state: "puede_mirar"; until: string }
-  | { state: "terminado"; reason: SupportEnding; at: string; byName: string | null }
+  | { state: "pending"; requestedAt: string }
+  | { state: "code_required"; until: string }
+  | { state: "can_view"; until: string }
+  | { state: "ended"; reason: SupportEnding; at: string; byName: string | null }
 
 export interface MyInvitation {
   id: string

@@ -228,7 +228,7 @@ export async function runArgos(
               now.getTime() - new Date(item.lastCustomerAt).getTime() > SERVICE_WINDOW_MS,
             followUp: item.kind,
             followUpRef: item.ref,
-            detail: { encargo: "argos" },
+            detail: { brief: "argos" },
             actorUserId: ARGOS_ACTOR,
           })
           // Ya escrito (otra vuelta de Argos): el índice único lo deja una sola vez.
@@ -341,7 +341,7 @@ export async function argosBoard(appDb: Db, person: Person, storeId: string, now
     const [attended] = await tx
       .select({
         conversations: sql<number>`count(distinct ${conversationMessage.conversationId})`,
-        passed: sql<number>`count(distinct ${conversationMessage.conversationId}) filter (where ${conversationMessage.detail} ? 'paso')`,
+        passed: sql<number>`count(distinct ${conversationMessage.conversationId}) filter (where ${conversationMessage.detail} ? 'handoff')`,
       })
       .from(conversationMessage)
       .innerJoin(conversation, eq(conversation.id, conversationMessage.conversationId))

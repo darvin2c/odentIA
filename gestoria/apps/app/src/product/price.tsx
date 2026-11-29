@@ -337,7 +337,7 @@ function scopeOf(value: string): DraftPromotion["scope"] {
 
 /** Una promoción nueva, de todo el producto, de un color o de una talla. */
 function NewPromotion({ onClose }: { onClose: () => void }) {
-  const { draft, sheet, costs, store, change, rubro: industry } = useProductSheetContext()
+  const { draft, sheet, costs, store, change, industry } = useProductSheetContext()
   const today = todayIn(store.timeZone)
   const grid = draft.grid
   const rowLabel = grid?.rowName ?? industry?.rowLabel ?? "Color"
@@ -534,7 +534,7 @@ const REASONS: Record<Simulation["reason"], string> = {
 
 /** «Probar cuánto cobraría Sofi»: lo calcula el servidor con la misma regla de los pedidos. */
 function Simulator() {
-  const { sheet, store, costs, unit, unitOne, draft, rubro } = useProductSheetContext()
+  const { sheet, store, costs, unit, unitOne, draft, industry } = useProductSheetContext()
   const [quantity, setQuantity] = useState(1)
   const axes = axesOf(sheet)
   const rowValues = axes.rows === null ? [] : (sheet.options[axes.rows]?.values ?? [])
@@ -575,8 +575,8 @@ function Simulator() {
   })
   const s = sim.data
   const fmt = (cents: number) => money(cents, store.currency)
-  const rowLabel = draft.grid?.rowName ?? rubro?.rowLabel ?? "Color"
-  const columnLabel = draft.grid?.columnName ?? rubro?.columnLabel ?? "Talla"
+  const rowLabel = draft.grid?.rowName ?? industry?.rowLabel ?? "Color"
+  const columnLabel = draft.grid?.columnName ?? industry?.columnLabel ?? "Talla"
   return (
     <Fold
       id="simulador"
@@ -760,7 +760,7 @@ function Simulator() {
 }
 
 export function PriceCard() {
-  const { draft, base, sheet, store, edit, costs, change, errors, unit, rubro } =
+  const { draft, base, sheet, store, edit, costs, change, errors, unit, industry } =
     useProductSheetContext()
   const listId = useId()
   const [adding, setAdding] = useState(false)
@@ -769,8 +769,8 @@ export function PriceCard() {
   const active = draft.promotions.filter((p) => p.startsOn <= today && p.endsOn >= today).length
   const tiers = draft.quantityPrices.length + (draft.wholesale ? 1 : 0)
   const cost = costs ? sheet.lastCostCents : null
-  const rowLabel = draft.grid?.rowName ?? rubro?.rowLabel ?? "Color"
-  const columnLabel = draft.grid?.columnName ?? rubro?.columnLabel ?? "Talla"
+  const rowLabel = draft.grid?.rowName ?? industry?.rowLabel ?? "Color"
+  const columnLabel = draft.grid?.columnName ?? industry?.columnLabel ?? "Talla"
   const settled = draft.status?.kind === "clearance"
   // Lo que la tienda pone bajo el mínimo o bajo el costo vale: solo se avisa en su fila.
   const floors = floorsOf(draft, sheet, costs)

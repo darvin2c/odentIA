@@ -130,10 +130,10 @@ export async function productPhotoByLink(
  * videos todavía no salen por WhatsApp.
  */
 function photosOf(detail: Record<string, unknown>): string[] {
-  const list = Array.isArray(detail.medios) ? detail.medios : []
+  const list = Array.isArray(detail.media) ? detail.media : []
   return list.flatMap((item) => {
     const media = item as { kind?: unknown; id?: unknown } | null
-    return media && media.kind === "foto" && typeof media.id === "string" ? [media.id] : []
+    return media && media.kind === "photo" && typeof media.id === "string" ? [media.id] : []
   })
 }
 
@@ -399,7 +399,7 @@ export async function connectWhatsApp(
         actorUserId: person.userId,
         action: "settings.whatsapp",
         subject: displayNumber,
-        detail: { conectado: displayNumber },
+        detail: { connected: displayNumber },
       })
     })
   } catch (error) {
@@ -436,7 +436,7 @@ export async function disconnectWhatsApp(appDb: Db, person: Person, storeId: str
       actorUserId: person.userId,
       action: "settings.whatsapp",
       subject: row.displayNumber,
-      detail: { desconectado: row.displayNumber },
+      detail: { disconnected: row.displayNumber },
     })
   })
 }
@@ -545,7 +545,7 @@ export async function receiveWhatsApp(
           externalId: message.externalMessageId.slice(0, 200),
           actorUserId: WHATSAPP_ACTOR,
           // Trae una foto: si no se puede bajar o guardar, la nota a Sofi dice que no se pudo mirar.
-          ...(content.mediaId ? { detail: { foto: true } } : {}),
+          ...(content.mediaId ? { detail: { photo: true } } : {}),
         })
         // El mismo mensaje dos veces (Meta reintenta): entra una sola.
         .onConflictDoNothing()
