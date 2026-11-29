@@ -124,7 +124,9 @@ def main():
     tap("Mostrar mi QR", scroll=True)
     node = wait(r"(?-i:[23456789ABCDEFGHJKMNPQRSTUVWXYZ]{8})")
     code = node.get("text") or node.get("content-desc")
+    print("Android muestra el QR; comprobando la lectura desde la pantalla.", flush=True)
     picture = subprocess.check_output(["adb", "exec-out", "screencap", "-p"], timeout=15)
+    Path("android-test-qr.png").write_bytes(picture)
     scanned = subprocess.check_output(["node", str(Path(__file__).with_name("read-qr.mjs"))],
                                       input=picture, timeout=25).decode()
     assert scanned == code, "El QR mostrado y el código escrito no coinciden"

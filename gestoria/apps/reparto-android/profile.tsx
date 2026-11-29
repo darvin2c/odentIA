@@ -1,4 +1,5 @@
 import QRCode from "qrcode"
+import Svg, { Path, Rect } from "react-native-svg"
 import { useEffect, useMemo, useState } from "react"
 import { Alert, Image, Text, View } from "react-native"
 import * as Picker from "expo-image-picker"
@@ -29,33 +30,34 @@ export function MyCode({ onClose }: { onClose: () => void }) {
     const clock = setInterval(() => setNow(Date.now()), 1000)
     return () => clearInterval(clock)
   }, [])
-  const matrix = useMemo(() => (ticket ? QRCode.create(ticket.code).modules : null), [ticket])
+  const qr = useMemo(() => {
+    if (!ticket) return null
+    const matrix = QRCode.create(ticket.code).modules
+    const margin = 4
+    const parts: string[] = []
+    for (let y = 0; y < matrix.size; y++) {
+      for (let x = 0; x < matrix.size; x++) {
+        if (matrix.get(y, x)) parts.push(`M${x + margin} ${y + margin}h1v1h-1z`)
+      }
+    }
+    return { size: matrix.size + 2 * margin, path: parts.join("") }
+  }, [ticket])
   const seconds = ticket ? Math.max(0, Math.ceil((Date.parse(ticket.expiresAt) - now) / 1000)) : 0
   return (
     <View style={styles.card}>
       <Text style={styles.heading}>Mi QR</Text>
       <Text style={styles.body}>Muéstraselo a la persona que administra la tienda.</Text>
-      {matrix && seconds > 0 && (
+      {qr && seconds > 0 && (
         <>
           <View
             accessible
             accessibilityLabel="Código QR presencial"
-            style={{ alignSelf: "center", backgroundColor: "white", padding: 24 }}
+            style={{ alignSelf: "center" }}
           >
-            {Array.from({ length: matrix.size }, (_, y) => (
-              <View key={y} style={{ flexDirection: "row" }}>
-                {Array.from({ length: matrix.size }, (_, x) => (
-                  <View
-                    key={x}
-                    style={{
-                      width: 7,
-                      height: 7,
-                      backgroundColor: matrix.get(y, x) ? "black" : "white",
-                    }}
-                  />
-                ))}
-              </View>
-            ))}
+            <Svg width={203} height={203} viewBox={`0 0 ${qr.size} ${qr.size}`}>
+              <Rect width={qr.size} height={qr.size} fill="white" />
+              <Path d={qr.path} fill="black" />
+            </Svg>
           </View>
           <Text selectable style={[styles.title, { textAlign: "center", letterSpacing: 3 }]}>
             {ticket?.code}

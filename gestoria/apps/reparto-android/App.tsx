@@ -144,6 +144,10 @@ function Work({
 }) {
   const [me, setMe] = useState(identity.me)
   const [tab, setTab] = useState<Tab>(me.profile ? "Hoy" : "Mi perfil")
+  const scroll = useRef<ScrollView>(null)
+  useEffect(() => {
+    scroll.current?.scrollTo({ y: 0, animated: false })
+  }, [tab])
   const [days, setDays] = useState<CourierDay[]>([])
 
   const [headers, setHeaders] = useState<Record<string, string>>({})
@@ -209,6 +213,7 @@ function Work({
   }, [refresh])
   return (
     <ScrollView
+      ref={scroll}
       keyboardShouldPersistTaps="handled"
       contentContainerStyle={styles.page}
       refreshControl={
