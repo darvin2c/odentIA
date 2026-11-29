@@ -1603,7 +1603,7 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
         a: [
           "Con una a la vez. La primera que conectas se usa sola. Si conectas otra, en Integraciones aparece en «Otras pasarelas» con «Usar esta»: al tocarla te pide confirmar y, si te equivocaste, el aviso trae «Deshacer». Solo se puede usar una que ya cobra de verdad (no en modo prueba).",
           "Si desconectas la que cobra, o deja de funcionar («Se cayó»), cobra la otra que tengas conectada. Si no hay otra, los pedidos se cobran a tu número o al recibir.",
-          "Culqi cobra en su ventana desde la página del pedido: mientras esa página no esté lista, Sofi no manda link de Culqi y los pedidos se cobran a tu número o al recibir.",
+          "Con Culqi, el link que manda Sofi es la página del pedido de tu web: al tocar «Pagar ahora», la clienta paga con tarjeta en la ventana de Culqi y queda pagado solo. Por eso Culqi cobra solo si tu tienda tiene su link en Tu marca; si no, los pedidos se cobran a tu número o al recibir. Lo que falta de un pago en partes se pide por el mismo medio.",
         ],
         needs: "settings",
         screen: "integraciones",
@@ -1614,7 +1614,7 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
         a: [
           "En Configuración, en Integraciones, toca «Conectar» en Culqi. En CulqiPanel abre Desarrollo › API Keys y copia dos llaves: la pública (empieza con pk_) y la secreta (toca «Ver» y copia la que empieza con sk_). Las pegas en gestorIA y tocas «Probar y guardar»: gestorIA pregunta a Culqi si la llave secreta sirve y las guarda cifradas. Nunca se vuelven a mostrar enteras.",
           "Prueba o de verdad lo dicen las llaves: las _test_ son de prueba y las _live_ de verdad. Empieza en modo prueba: «Probar con S/ 1» abre la ventana de Culqi, pagas con su tarjeta de prueba y ves cómo queda pagado solo, sin cobrar dinero de verdad. Cuando te guste, «Cobrar de verdad» y pegas las llaves de producción.",
-          "Por ahora Culqi cobra con tarjeta; Yape con Culqi llega después. Lo que cobra Culqi lo ves en su página de tarifas: gestorIA no lo calcula. Si Culqi deja de reconocer tu llave (por ejemplo, la renovaste), la fila dice «Se cayó»: toca «Volver a conectar».",
+          "Por ahora Culqi cobra con tarjeta; Yape con Culqi llega después. Si Culqi no responde si un pago entró, no se cobra otra vez: el pedido lo dice en su seguimiento y lo revisas en CulqiPanel. Lo que cobra Culqi lo ves en su página de tarifas: gestorIA no lo calcula. Si Culqi deja de reconocer tu llave (por ejemplo, la renovaste), la fila dice «Se cayó»: toca «Volver a conectar».",
         ],
         needs: "settings",
         screen: "culqi",

@@ -427,11 +427,17 @@ import { reportPeriod, storeReport } from "./sofi/reports.js"
 import { exampleSheet, MAX_SHEET_BYTES, uploadSheet } from "./spreadsheet.js"
 import { addMovement, kardex, movementInput } from "./stock.js"
 import { setStoreData, storeDataInput, storeProfile } from "./store-details.js"
+import { previewShowcase, publicCatalog, publicShowcase } from "./storefront.js"
 import { registerStorefrontCartRoutes } from "./storefront-cart-routes.js"
 import { chatHistory, redeemChat } from "./storefront-chat.js"
 import { registerStorefrontMessageRoutes } from "./storefront-messages.js"
-import { publicOrder, startPublicPayment, storefrontOrderUrl } from "./storefront-payment.js"
-import { previewShowcase, publicCatalog, publicShowcase } from "./storefront.js"
+import {
+  chargePublicCulqi,
+  culqiPayInput,
+  publicOrder,
+  startPublicPayment,
+  storefrontOrderUrl,
+} from "./storefront-payment.js"
 import {
   acceptInvitation,
   answerSupport,
@@ -914,9 +920,14 @@ export function createApp(deps: AppDeps) {
     )
   }
   // El carrito de la vitrina (`storefront-cart.ts`): sin cuenta, con su clave.
-  registerStorefrontCartRoutes(app, { ownerDb: deps.ownerDb, appDb: deps.appDb,
+  registerStorefrontCartRoutes(app, {
+    ownerDb: deps.ownerDb,
+    appDb: deps.appDb,
     storefrontKey: deps.storefrontKey,
-    orderUrl: (tx, storeId, orderId) => link.secretsKey ? storefrontOrderUrl(tx, storeId, orderId, link.secretsKey) : Promise.resolve(null),
+    orderUrl: (tx, storeId, orderId) =>
+      link.secretsKey
+        ? storefrontOrderUrl(tx, storeId, orderId, link.secretsKey)
+        : Promise.resolve(null),
   })
   app.use("/public/stores/:link/orders/*", async (c, next) => {
     c.header("cache-control", "private, no-store")
@@ -927,9 +938,17 @@ export function createApp(deps: AppDeps) {
     await next()
   })
   app.get("/public/stores/:link/orders/:token", async (c) =>
-    c.json(await publicOrder(deps.ownerDb, c.req.param("link"), c.req.param("token"))))
+    c.json(await publicOrder(deps.ownerDb, c.req.param("link"), c.req.param("token"))),
+  )
   app.post("/public/stores/:link/orders/:token/payment-attempts", async (c) =>
-    c.json(await startPublicPayment(deps.ownerDb, c.req.param("link"), c.req.param("token"), link)))
+    c.json(await startPublicPayment(deps.ownerDb, c.req.param("link"), c.req.param("token"), link)),
+  )
+  // Culqi (tablero 05): la página manda el código de la tarjeta de su ventana y gestorIA cobra.
+  app.post("/public/stores/:link/orders/:token/payment-attempts/:attemptId/culqi", async (c) => {
+    const input = await bodyOf(c, culqiPayInput)
+    const { link: name, token, attemptId } = c.req.param()
+    return c.json(await chargePublicCulqi(deps.ownerDb, name, token, attemptId, input, link))
+  })
 
   // La conversación privada de la clienta (`storefront-chat.ts`): la pide el servidor de la vitrina,
   // nunca otra web (sin CORS) ni con cookies. Canjear es solo POST; el secreto no va en la dirección.
@@ -2031,11 +2050,22 @@ export function createApp(deps: AppDeps) {
   })
   app.get("/api/stores/:id/orders/:orderId", async (c) => {
     const { id, orderId } = c.req.param()
-    return c.json({ order: await orderDetail(deps.appDb, c.get("person"), id, orderId, link.secretsKey) })
+    return c.json({
+      order: await orderDetail(deps.appDb, c.get("person"), id, orderId, link.secretsKey),
+    })
   })
   app.post("/api/stores/:id/orders/:orderId/link", async (c) => {
     const { id, orderId } = c.req.param()
-    return c.json(await createPaymentLink(deps.appDb, c.get("person"), id, orderId, link, c.req.query("rotate") === "1"))
+    return c.json(
+      await createPaymentLink(
+        deps.appDb,
+        c.get("person"),
+        id,
+        orderId,
+        link,
+        c.req.query("rotate") === "1",
+      ),
+    )
   })
   app.post("/api/stores/:id/orders/:orderId/receipt", async (c) => {
     const { id, orderId } = c.req.param()
@@ -2082,7 +2112,9 @@ export function createApp(deps: AppDeps) {
     } catch (error) {
       console.error("gestoria-api: Sofi no pudo cobrar lo que falta ahora", error)
     }
-    return c.json({ order: await orderDetail(deps.appDb, c.get("person"), id, orderId, link.secretsKey) })
+    return c.json({
+      order: await orderDetail(deps.appDb, c.get("person"), id, orderId, link.secretsKey),
+    })
   })
   app.post("/api/stores/:id/orders/:orderId/payments/:paymentId/undo", async (c) => {
     const input = await bodyOf(c, undoInput)

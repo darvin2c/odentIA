@@ -85,6 +85,8 @@ export async function linkStateIn(
       connectedBy: storePaymentLink.connectedBy,
       connectedAt: storePaymentLink.connectedAt,
       hint: storePaymentLink.hint,
+      // La tienda tiene su web (el link de Tu marca): ahí se abre la página del pedido.
+      onPage: sql<boolean>`exists (select 1 from store_link l where l.store_id = ${storeId} and l.current)`,
     })
     .from(storePaymentLink)
     .where(gatewayWhere(storeId, provider))
@@ -112,12 +114,23 @@ export async function linkTokenIn(
 }
 
 /**
- * Se cobran pedidos por link: conectada, al día, cobrando de verdad y con un link que la pasarela
- * crea (Mercado Pago). Culqi cobra en su ventana desde la página del pedido: mientras esa página no
- * abra su pago, Sofi no ofrece un link con Culqi y el pedido se cobra con captura o al recibir.
+ * Se cobran pedidos por link: conectada, al día y cobrando de verdad. Culqi cobra en su ventana
+ * desde la página del pedido: solo si la tienda tiene su web (sin ella no hay dónde abrirla).
  */
 export function chargesOrders(link: Awaited<ReturnType<typeof linkStateIn>>): boolean {
-  return Boolean(link?.usable && link.mode === "live" && link.row.provider === "mercadopago")
+  return Boolean(
+    link?.usable &&
+      link.mode === "live" &&
+      (link.row.provider === "mercadopago" || (link.row.provider === "culqi" && link.row.onPage)),
+  )
+}
+
+/**
+ * La pasarela crea un link aparte por un monto (Mercado Pago): el resto de un pago en partes o el
+ * recordatorio del día. Con Culqi no hay link aparte: eso se pide por el mismo medio.
+ */
+export function createsLinks(link: Awaited<ReturnType<typeof linkStateIn>>): boolean {
+  return chargesOrders(link) && link?.row.provider === "mercadopago"
 }
 
 /** El adaptador que crea links: solo Mercado Pago. Culqi no tiene link (cobra en su ventana). */
@@ -129,7 +142,7 @@ export function linkAdapterOf(
     throw new StoreError(
       409,
       "LINK_ON_PAGE",
-      "Culqi cobra en su ventana desde la página del pedido, no con un link aparte.",
+      "Culqi cobra en su ventana desde la página del pedido: guarda el link de tu tienda en Configuración › Tu marca para cobrar con Culqi.",
     )
   return adapters.mercadopago
 }
@@ -171,7 +184,10 @@ async function openLinksIn(tx: Db, storeId: string, now: Date) {
         eq(saleOrder.storeId, storeId),
         inArray(saleOrder.state, [...LINK_STATES]),
         or(
-          and(isNotNull(saleOrder.linkUrl), or(isNull(saleOrder.linkExpiresAt), gt(saleOrder.linkExpiresAt, now))),
+          and(
+            isNotNull(saleOrder.linkUrl),
+            or(isNull(saleOrder.linkExpiresAt), gt(saleOrder.linkExpiresAt, now)),
+          ),
           sql`exists (select 1 from payment_attempt a where a.store_id = ${storeId} and a.order_id = ${saleOrder.id}
             and a.status in ('open','unknown') and (a.expires_at is null or a.expires_at > ${now.toISOString()}::timestamptz))`,
         ),

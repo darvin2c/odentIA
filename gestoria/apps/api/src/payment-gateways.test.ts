@@ -6,7 +6,7 @@
  * no hay cuenta de prueba de Culqi; lo que falta probar lo dice el PR.
  */
 import { randomBytes, randomUUID } from "node:crypto"
-import { store, storeMember, storePaymentLink } from "@gestoria/db"
+import { store, storeLink, storeMember, storePaymentLink } from "@gestoria/db"
 import { startTestDb, type TestDb } from "@gestoria/db/testing"
 import { eq } from "drizzle-orm"
 import { createLocalJWKSet, exportJWK, generateKeyPair, type JWK, SignJWT } from "jose"
@@ -327,5 +327,169 @@ describe("cuando una se cae o se desconecta, cobra la otra", () => {
   it("sin ninguna, no cobra ninguna", async () => {
     expect((await call("rosa", "DELETE", `${base}/payment-link`)).status).toBe(204)
     expect((await gateways()).inUse).toBeNull()
+  })
+})
+
+describe("pagar un pedido con Culqi desde su página (tablero 05 y 09)", () => {
+  const ids = { pay: "", ship: "", variant: "" }
+  let orderNumber = 0
+  /** Un pedido por pagar de S/ 129 + S/ 10 de envío, con su página. */
+  const newOrder = async () => {
+    orderNumber++
+    const made = await call("rosa", "POST", `${base}/orders`, {
+      customerName: `Julia Ramos ${orderNumber}`,
+      customerPhone: "+51 987 654 321",
+      channel: "whatsapp",
+      address: "Av. Primavera 123, Surco",
+      lines: [{ variantId: ids.variant, quantity: 1 }],
+      deliveryMethodId: ids.ship,
+      paymentMethodId: ids.pay,
+    })
+    expect(made.status).toBe(201)
+    const id = made.json.order.id as string
+    const link = await call("rosa", "POST", `${base}/orders/${id}/link`)
+    expect(link.json.url).toMatch(/^https:\/\/calzadosrosa\.gestoria24\.com\/order\//)
+    const path = `/public/stores/calzadosrosa/orders/${new URL(link.json.url).pathname.split("/").at(-1)}`
+    return { id, path }
+  }
+  const open = async (path: string) => {
+    const response = await app.request(`${SERVER}${path}/payment-attempts`, { method: "POST" })
+    return { status: response.status, json: (await response.json()) as Json }
+  }
+  const pay = async (path: string, attemptId: string, sourceId = "tkn_live_tarjeta1") => {
+    const response = await app.request(`${SERVER}${path}/payment-attempts/${attemptId}/culqi`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ sourceId, email: "julia@example.com" }),
+    })
+    return { status: response.status, json: (await response.json()) as Json }
+  }
+  const orderOf = async (id: string) => (await call("rosa", "GET", `${base}/orders/${id}`)).json
+
+  beforeAll(async () => {
+    await db.ownerDb
+      .insert(storeLink)
+      .values({ name: "calzadosrosa", storeId, createdBy: "u-rosa" })
+    ids.pay = (
+      await call("rosa", "POST", `${base}/payment-methods`, {
+        name: "Tarjeta con link",
+        typeCode: "48",
+        collection: "link",
+      })
+    ).json.method.id
+    ids.ship = (
+      await call("rosa", "POST", `${base}/delivery-methods`, {
+        name: "Reparto en Lima",
+        type: "DeliveryModeOwnFleet",
+        cost: "fixed",
+        priceCents: 1000,
+      })
+    ).json.method.id
+    const product = await call("rosa", "POST", `${base}/products`, {
+      name: "Zapatilla urbana",
+      listPriceCents: 12900,
+    })
+    ids.variant = (
+      await call("rosa", "GET", `${base}/products/${product.json.product.id}`)
+    ).json.product.variants[0].id
+    await call("rosa", "POST", `${base}/variants/${ids.variant}/movements`, {
+      kind: "entry",
+      quantity: 20,
+    })
+    culqi.answer = "paid"
+    expect((await culqiKeys("rosa", "live", PK_LIVE, SK_LIVE)).status).toBe(200)
+    expect((await gateways()).inUse).toBe("culqi")
+  })
+
+  it("«Pagar ahora» abre la ventana de Culqi con la llave pública, por lo que se debe", async () => {
+    const { path } = await newOrder()
+    const before = culqi.charges.length
+    const opened = await open(path)
+    expect(opened.status).toBe(200)
+    expect(opened.json.checkout).toMatchObject({
+      provider: "culqi",
+      publicKey: PK_LIVE,
+      amountCents: 13900,
+      currency: "PEN",
+    })
+    expect(JSON.stringify(opened.json)).not.toContain(SK_LIVE)
+    // Abrir no cobra; volver a tocar sigue el mismo intento.
+    expect(culqi.charges.length).toBe(before)
+    expect((await open(path)).json.checkout.attemptId).toBe(opened.json.checkout.attemptId)
+  })
+
+  it("entró: queda pagado solo, con Culqi, y repetirlo no cobra dos veces", async () => {
+    const { id, path } = await newOrder()
+    const { attemptId } = (await open(path)).json.checkout
+    const before = culqi.charges.length
+    expect((await pay(path, attemptId)).json.kind).toBe("paid")
+    const last = culqi.charges.at(-1)!
+    expect(last.secretKey).toBe(SK_LIVE)
+    expect(last.input).toMatchObject({
+      amountCents: 13900,
+      currency: "PEN",
+      sourceId: "tkn_live_tarjeta1",
+    })
+    expect(last.input.metadata.gestoria_attempt).toBe(attemptId)
+    const order = await orderOf(id)
+    expect(order.order.state).toBe("to_ship")
+    expect(
+      order.order.payments.some((p: Json) => p.status === "confirmed" && p.amountCents === 13900),
+    ).toBe(true)
+    expect((await pay(path, attemptId, "tkn_live_otra")).json.kind).toBe("paid")
+    expect(culqi.charges.length).toBe(before + 1)
+    // Ya pagado: «Pagar ahora» ya no abre otro pago.
+    expect((await open(path)).status).toBe(409)
+  })
+
+  it("rechazada: no cobró y se puede probar otra tarjeta en el mismo intento", async () => {
+    const { id, path } = await newOrder()
+    const { attemptId } = (await open(path)).json.checkout
+    culqi.answer = "declined"
+    expect((await pay(path, attemptId)).json).toMatchObject({ kind: "declined" })
+    expect((await orderOf(id)).order.state).toBe("to_pay")
+    culqi.answer = "paid"
+    expect((await pay(path, attemptId, "tkn_live_tarjeta2")).json.kind).toBe("paid")
+  })
+
+  it("no se sabe si entró: no se abre otro pago con ninguna pasarela y la tienda lo ve", async () => {
+    const { id, path } = await newOrder()
+    const { attemptId } = (await open(path)).json.checkout
+    culqi.answer = "in_doubt"
+    expect((await pay(path, attemptId)).json.kind).toBe("in_doubt")
+    const before = culqi.charges.length
+    expect((await pay(path, attemptId, "tkn_live_otra")).json.error.code).toBe("PAYMENT_PENDING")
+    expect((await open(path)).json.error.code).toBe("PAYMENT_PENDING")
+    expect(culqi.charges.length).toBe(before)
+    const order = await orderOf(id)
+    expect(order.order.state).toBe("to_pay")
+    expect(JSON.stringify(order)).toContain("CulqiPanel")
+    culqi.answer = "paid"
+  })
+
+  it("el intento de un pedido no sirve con el link de otro", async () => {
+    const one = await newOrder()
+    const two = await newOrder()
+    const { attemptId } = (await open(one.path)).json.checkout
+    expect((await pay(two.path, attemptId)).status).toBe(404)
+  })
+
+  it("sin la web de la tienda, Culqi no cobra pedidos: Sofi no ofrece el link", async () => {
+    await db.ownerDb.delete(storeLink).where(eq(storeLink.storeId, storeId))
+    const made = await call("rosa", "POST", `${base}/orders`, {
+      customerName: "Sin web",
+      customerPhone: "+51 987 654 321",
+      channel: "whatsapp",
+      address: "Av. Primavera 123, Surco",
+      lines: [{ variantId: ids.variant, quantity: 1 }],
+      deliveryMethodId: ids.ship,
+      paymentMethodId: ids.pay,
+    })
+    const link = await call("rosa", "POST", `${base}/orders/${made.json.order.id}/link`)
+    expect(link.status).toBe(409)
+    expect(link.json.error.message).toMatch(/Tu marca/)
+    await db.ownerDb
+      .insert(storeLink)
+      .values({ name: "calzadosrosa", storeId, createdBy: "u-rosa" })
   })
 })

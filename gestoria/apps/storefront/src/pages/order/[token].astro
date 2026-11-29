@@ -30,6 +30,9 @@ headers.set("X-Robots-Tag", "noindex, nofollow")
 headers.set("Content-Security-Policy", "frame-ancestors 'none'; form-action 'self' https:")
 let summary: Summary | null = null
 let message = ""
+/** Culqi no tiene link: la página abre su ventana con estos datos (tablero 05). */
+interface CulqiCheckout { attemptId: string; publicKey: string; amountCents: number; currency: string; title: string }
+let culqi: CulqiCheckout | null = null
 try {
   if (!endpoint) Astro.response.status = 404
   else if (Astro.request.method === "POST" && Astro.request.headers.get("origin") !== Astro.url.origin) {
@@ -39,12 +42,17 @@ try {
     if (Astro.request.method === "POST") {
       // En Workers solo existen «follow» y «manual»: no se sigue ninguna redirección.
       const attempt = await withVisitor(fetch, Astro.request)(`${endpoint}/payment-attempts`, { method: "POST", redirect: "manual" })
-      const data = await attempt.json() as { url?: string; error?: { message: string } }
+      const data = await attempt.json() as { url?: string; checkout?: CulqiCheckout & { provider: string }; error?: { message: string } }
       if (attempt.ok && data.url && new URL(data.url).protocol === "https:") {
         return new Response(null, { status: 303, headers: { Location: data.url, "Cache-Control": "no-store", "Referrer-Policy": "no-referrer" } })
       }
-      message = data.error?.message ?? "No pudimos abrir el pago. Revisa el estado de tu pedido."
-      Astro.response.status = attempt.ok ? 502 : attempt.status
+      if (attempt.ok && data.checkout?.provider === "culqi" && /^pk_(test|live)_/.test(data.checkout.publicKey)) {
+        const { attemptId, publicKey, amountCents, currency, title } = data.checkout
+        culqi = { attemptId, publicKey, amountCents, currency, title }
+      } else {
+        message = data.error?.message ?? "No pudimos abrir el pago. Revisa el estado de tu pedido."
+        Astro.response.status = attempt.ok ? 502 : attempt.status
+      }
     }
     const response = await withVisitor(fetch, Astro.request)(endpoint, { redirect: "manual" })
     if (response.ok) summary = await response.json() as Summary
@@ -87,7 +95,53 @@ const status = summary?.state === "cancelled" ? "Pedido anulado" : summary?.paid
       </section>
     </div></> : <h1>{Astro.response.status === 404 ? "No encontramos ese pedido" : "No pudimos abrir tu pedido"}</h1>}
   {message && <p role="alert">{message}</p>}
-</main></body></html>
+  {culqi && <p id="culqi-status" role="status" aria-live="polite">Abriendo el pago con tarjeta de Culqi…</p>}
+</main>
+{culqi && <script is:inline define:vars={{ culqi, payUrl: `/api/order/${token}/culqi` }}>
+  // La ventana de Culqi (Checkout Custom, solo tarjeta): entrega el código de la tarjeta y gestorIA
+  // cobra desde su servidor. Un solo envío por apertura; si no se sabe si entró, no se reintenta.
+  const status = document.getElementById("culqi-status")
+  const say = (text) => { status.textContent = text }
+  let sent = false
+  const script = document.createElement("script")
+  script.src = "https://js.culqi.com/checkout-js"
+  script.onerror = () => say("No se pudo abrir el pago con tarjeta. Revisa tu conexión y vuelve a tocar «Pagar ahora».")
+  script.onload = () => {
+    if (!window.CulqiCheckout) return say("No se pudo abrir el pago con tarjeta. Vuelve a tocar «Pagar ahora».")
+    const checkout = new window.CulqiCheckout(culqi.publicKey, {
+      settings: { title: culqi.title, currency: culqi.currency, amount: culqi.amountCents },
+      options: { lang: "auto", paymentMethods: { tarjeta: true, yape: false, billetera: false, bancaMovil: false, agente: false, cuotealo: false } },
+    })
+    checkout.culqi = async () => {
+      if (checkout.token && !sent) {
+        sent = true
+        checkout.close()
+        const email = checkout.token.email || window.prompt("Tu correo, para el comprobante de Culqi:") || ""
+        say("Cobrando… no cierres esta página.")
+        try {
+          const response = await fetch(payUrl, {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({ attemptId: culqi.attemptId, sourceId: checkout.token.id, email: email.trim() }),
+          })
+          const data = await response.json().catch(() => ({}))
+          if (data.kind === "paid") { say("¡Listo! Tu pago entró."); location.reload(); return }
+          say(data.message || data.error?.message || "No pudimos cobrar. Revisa el estado de tu pedido.")
+          // Rechazada: se puede probar con otra tarjeta. En duda: no.
+          if (data.kind === "declined") sent = false
+        } catch {
+          say("No sabemos si tu pago entró. La tienda lo está revisando y te escribe: no vuelvas a pagar.")
+        }
+      } else if (checkout.error) {
+        say(checkout.error.user_message || "Culqi no pudo leer la tarjeta. Prueba otra vez.")
+      }
+    }
+    checkout.open()
+    say("Paga en la ventana de Culqi.")
+  }
+  document.head.appendChild(script)
+</script>}
+</body></html>
 <style>
   *{box-sizing:border-box}body{margin:0;color:#202020;background:#faf9f7;font:1rem/1.5 system-ui,sans-serif}main{max-width:66rem;margin:auto;padding:clamp(1rem,4vw,4rem)}
   header,article,.total p,.total h2{display:flex;justify-content:space-between;align-items:baseline;gap:1rem}header{padding:1rem 0;border-bottom:1px solid #ddd}header a{font-weight:700;color:inherit}h1{font-size:clamp(2rem,6vw,3.8rem);line-height:1.1;margin-bottom:.4rem}

@@ -29,7 +29,7 @@ import {
   trySale,
   withLinkToken,
 } from "./orders.js"
-import { chargesOrders, linkAdapterOf, linkStateIn, linkTokenIn } from "./payment-gateway.js"
+import { createsLinks, linkAdapterOf, linkStateIn, linkTokenIn } from "./payment-gateway.js"
 import { openAgentExchangesIn } from "./return-cases.js"
 import { openSecret } from "./secrets.js"
 import { dayIn, momentWords, storeClockIn, zoneOr } from "./time.js"
@@ -408,7 +408,7 @@ export async function collectRestIn(
       method: payment.methodName,
     }
     const state = await linkStateIn(tx, storeId)
-    if (!link?.secretsKey || !state || !chargesOrders(state)) {
+    if (!link?.secretsKey || !state || !createsLinks(state)) {
       await askRest(tx, order, currency, ask.confirmationId, amounts, null)
       return { kind: "mismo_medio" as const }
     }
@@ -695,7 +695,7 @@ async function remindPayBefore(
       order.linkUrl && order.linkCents === balance.dueCents && !order.linkExpiresAt
         ? order.linkUrl
         : null
-    if (current || !link?.secretsKey || !state || !chargesOrders(state)) {
+    if (current || !link?.secretsKey || !state || !createsLinks(state)) {
       await askPayBefore(tx, order, currency, today, balance.dueCents, current)
       return { kind: "listo" as const }
     }

@@ -14,10 +14,11 @@ import {
   orderEvent,
   orderPayment,
   orderRefund,
-  paymentAttempt,
   type PaymentCollection,
+  type PaymentLinkProvider,
   type PaymentTypeCode,
   type PhotoType,
+  paymentAttempt,
   product,
   productLink,
   productPhoto,
@@ -1923,9 +1924,11 @@ export async function orderDetailIn(
       : []
   // El link vigente (dinero): sin vencer y con la pasarela todavía conectada y usable. Uno de una
   // cuenta que ya no está (o que venció o perdió el permiso) no se muestra como vigente.
-  const publicLink = linkConnected && linkKey ? await existingOrderUrl(tx, storeId, orderId, linkKey) : null
-  const liveLink = publicLink ?? (
-    order.linkUrl && (!order.linkExpiresAt || order.linkExpiresAt.getTime() > now) && link?.usable
+  const publicLink =
+    linkConnected && linkKey ? await existingOrderUrl(tx, storeId, orderId, linkKey) : null
+  const liveLink =
+    publicLink ??
+    (order.linkUrl && (!order.linkExpiresAt || order.linkExpiresAt.getTime() > now) && link?.usable
       ? order.linkUrl
       : null)
   // Cambios y devoluciones (tablero 17): de qué pedido sale este, los que salieron de este, lo que
@@ -2297,7 +2300,13 @@ export async function originCampaignsIn(
   return out
 }
 
-export async function orderDetail(appDb: Db, person: Person, storeId: string, orderId: string, linkKey?: Buffer | null) {
+export async function orderDetail(
+  appDb: Db,
+  person: Person,
+  storeId: string,
+  orderId: string,
+  linkKey?: Buffer | null,
+) {
   uuidOr404(orderId)
   return inStore(appDb, person, storeId, "sales.handle", (tx, seat) =>
     orderDetailIn(tx, storeId, orderId, seat, linkKey),
@@ -4627,7 +4636,10 @@ export async function createPaymentLinkWith(
         provider: link.row.provider,
         ...(rotate ? { rotated: true } : {}),
       })
-      await notifyCustomer(tx, order, actorUserId, currency, "link", { url, linkCents: amountCents })
+      await notifyCustomer(tx, order, actorUserId, currency, "link", {
+        url,
+        linkCents: amountCents,
+      })
       return { url }
     }
     // Sin web (la tienda no eligió su link en Tu marca): el link de Mercado Pago, como siempre.
@@ -4754,100 +4766,135 @@ export async function receiveLinkNotice(
   const id = fromPage ? reference.slice("attempt:".length) : reference
   if (!z.uuid().safeParse(id).success) return done
   return ownerDb.transaction(async (tx) => {
-    const [attempt] = fromPage ? await tx.select().from(paymentAttempt).where(and(
-      eq(paymentAttempt.storeId, storeId), eq(paymentAttempt.id, id), eq(paymentAttempt.provider, connection.provider),
-    )) : []
-    if (fromPage && !attempt) return done
-    const orderId = attempt?.orderId ?? id
-    const [order] = await tx
-      .select()
-      .from(saleOrder)
-      .where(and(eq(saleOrder.id, orderId), eq(saleOrder.storeId, storeId)))
-      .for("update")
-    if (!order) return done
-    const [already] = await tx
-      .select({ id: orderPayment.id })
-      .from(orderPayment)
-      .where(
-        and(
-          eq(orderPayment.storeId, storeId),
-          eq(orderPayment.provider, connection.provider),
-          eq(orderPayment.providerRef, payment.ref),
-        ),
-      )
-    if (already) return done
-    const { currency } = await storeRow(tx as unknown as Db, storeId)
-    // El link por lo que falta (decisión 25): de un pedido que ya sale, por lo que todavía debe.
-    const rest =
-      (order.state === "to_ship" || order.state === "on_the_way") &&
-      order.linkCents !== null &&
-      payment.amountCents === order.linkCents &&
-      (await balanceIn(tx as unknown as Db, order)).dueCents >= order.linkCents
-    const waiting = order.state === "to_pay" || order.state === "to_confirm" || rest
-    // Por pagar, el link es por su total o, al recibir con adelanto, por lo que adelanta.
-    const matches =
-      (!attempt || (attempt.amountCents === payment.amountCents && attempt.currency === payment.currency)) &&
-      payment.currency === currency &&
-      payment.amountCents === (rest ? order.linkCents : advanceDue(order))
-    const note = !waiting
-      ? // Con el pago en partes, «ya sale» no quiere decir «ya pagó todo»: se dice solo lo cierto.
-        `Llegó por el link cuando el pedido ${order.state === "cancelled" ? "ya estaba anulado" : "ya no estaba por pagar"}: revisa si hay que devolverlo`
-      : !matches
-        ? `El monto pagado por el link (${formatMoney(payment.amountCents, /^[A-Z]{3}$/.test(payment.currency) ? payment.currency : currency)}) no coincide con el total`
-        : null
-    const now = new Date()
-    const db = tx as unknown as Db
-    const method = await methodFor(db, storeId, order, "link")
-    if (attempt) await tx.update(paymentAttempt).set({ status: "paid", updatedAt: now })
+    await recordGatewayPaymentIn(tx as unknown as Db, storeId, connection.provider, payment, {
+      attemptId: fromPage ? id : null,
+      orderId: fromPage ? null : id,
+    })
+    return done
+  })
+}
+
+/**
+ * Anota un pago de la pasarela ya comprobado con el proveedor (el aviso de Mercado Pago leído de su
+ * API, o la respuesta del cargo de Culqi): la misma operación para las dos. Si es de un pedido por
+ * pagar de esta tienda, por lo que se pedía y en su moneda, queda pagado; si no coincide, «pago por
+ * confirmar» para una persona. El mismo pago no se anota dos veces. Va dentro de la transacción de
+ * quien lo llama, con el dueño de la base.
+ */
+export async function recordGatewayPaymentIn(
+  tx: Db,
+  storeId: string,
+  provider: PaymentLinkProvider,
+  payment: { ref: string; amountCents: number; currency: string },
+  target: { attemptId: string | null; orderId: string | null },
+): Promise<void> {
+  const fromPage = target.attemptId !== null
+  const [attempt] = fromPage
+    ? await tx
+        .select()
+        .from(paymentAttempt)
+        .where(
+          and(
+            eq(paymentAttempt.storeId, storeId),
+            eq(paymentAttempt.id, target.attemptId!),
+            eq(paymentAttempt.provider, provider),
+          ),
+        )
+    : []
+  if (fromPage && !attempt) return
+  const orderId = attempt?.orderId ?? target.orderId!
+  const [order] = await tx
+    .select()
+    .from(saleOrder)
+    .where(and(eq(saleOrder.id, orderId), eq(saleOrder.storeId, storeId)))
+    .for("update")
+  if (!order) return
+  const [already] = await tx
+    .select({ id: orderPayment.id })
+    .from(orderPayment)
+    .where(
+      and(
+        eq(orderPayment.storeId, storeId),
+        eq(orderPayment.provider, provider),
+        eq(orderPayment.providerRef, payment.ref),
+      ),
+    )
+  if (already) return
+  const { currency } = await storeRow(tx as unknown as Db, storeId)
+  // El link por lo que falta (decisión 25): de un pedido que ya sale, por lo que todavía debe.
+  const rest =
+    (order.state === "to_ship" || order.state === "on_the_way") &&
+    order.linkCents !== null &&
+    payment.amountCents === order.linkCents &&
+    (await balanceIn(tx as unknown as Db, order)).dueCents >= order.linkCents
+  const waiting = order.state === "to_pay" || order.state === "to_confirm" || rest
+  // Por pagar, el link es por su total o, al recibir con adelanto, por lo que adelanta.
+  const matches =
+    (!attempt ||
+      (attempt.amountCents === payment.amountCents && attempt.currency === payment.currency)) &&
+    payment.currency === currency &&
+    payment.amountCents === (rest ? order.linkCents : advanceDue(order))
+  const note = !waiting
+    ? // Con el pago en partes, «ya sale» no quiere decir «ya pagó todo»: se dice solo lo cierto.
+      `Llegó por el link cuando el pedido ${order.state === "cancelled" ? "ya estaba anulado" : "ya no estaba por pagar"}: revisa si hay que devolverlo`
+    : !matches
+      ? `El monto pagado por el link (${formatMoney(payment.amountCents, /^[A-Z]{3}$/.test(payment.currency) ? payment.currency : currency)}) no coincide con el total`
+      : null
+  const now = new Date()
+  const db = tx as unknown as Db
+  const method = await methodFor(db, storeId, order, "link")
+  if (attempt)
+    await tx
+      .update(paymentAttempt)
+      .set({ status: "paid", updatedAt: now })
       .where(eq(paymentAttempt.id, attempt.id))
-    if (waiting && matches) {
-      await tx.insert(orderPayment).values({
-        storeId,
-        orderId,
-        kind: "link",
-        status: "confirmed",
-        amountCents: payment.amountCents,
-        ...method,
-        provider: connection.provider,
-        providerRef: payment.ref,
-        reviewedAt: now,
-      })
-      // Lo que falta de un pedido que ya sale: su stock ya se descontó y sigue donde estaba.
-      const stockOk = rest ? true : await trySale(db, order, LINK_ACTOR)
-      if (!rest) await setState(db, order, "to_ship")
-      const after = await balanceIn(db, order)
-      await logEvent(db, storeId, orderId, null, "payment_link", {
-        amountCents: payment.amountCents,
-        provider: connection.provider,
-        ...(rest ? { rest: true } : {}),
-        ...(stockOk ? {} : { stockPending: true }),
-      })
-      await notifyCustomer(db, order, null, currency, "payment_confirmed", {
-        paidCents: payment.amountCents,
-        dueCents: after.dueCents,
-      })
-      return done
-    }
-    // No coincide: lo mira una persona. El dinero ya llegó, así que nunca se descarta.
+  if (waiting && matches) {
     await tx.insert(orderPayment).values({
       storeId,
       orderId,
       kind: "link",
-      status: "to_confirm",
+      status: "confirmed",
       amountCents: payment.amountCents,
       ...method,
-      provider: connection.provider,
+      provider: provider,
       providerRef: payment.ref,
-      note,
+      reviewedAt: now,
     })
-    if (order.state === "to_pay") await setState(db, order, "to_confirm")
+    // Lo que falta de un pedido que ya sale: su stock ya se descontó y sigue donde estaba.
+    const stockOk = rest ? true : await trySale(db, order, LINK_ACTOR)
+    if (!rest) await setState(db, order, "to_ship")
+    const after = await balanceIn(db, order)
     await logEvent(db, storeId, orderId, null, "payment_link", {
       amountCents: payment.amountCents,
-      provider: connection.provider,
-      reviewNote: note,
+      provider: provider,
+      ...(rest ? { rest: true } : {}),
+      ...(stockOk ? {} : { stockPending: true }),
     })
-    return done
+    await notifyCustomer(db, order, null, currency, "payment_confirmed", {
+      paidCents: payment.amountCents,
+      dueCents: after.dueCents,
+    })
+    return
+  }
+  // No coincide: lo mira una persona. El dinero ya llegó, así que nunca se descarta.
+  await tx.insert(orderPayment).values({
+    storeId,
+    orderId,
+    kind: "link",
+    status: "to_confirm",
+    amountCents: payment.amountCents,
+    ...method,
+    provider: provider,
+    providerRef: payment.ref,
+    note,
   })
+  if (order.state === "to_pay") await setState(db, order, "to_confirm")
+  await logEvent(db, storeId, orderId, null, "payment_link", {
+    amountCents: payment.amountCents,
+    provider: provider,
+    reviewNote: note,
+  })
+  return
 }
 
 /**
