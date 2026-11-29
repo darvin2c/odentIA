@@ -457,17 +457,17 @@ describe("Argos perfila", () => {
     })
     andrea = order.customerId!
     answers.set("[andrea]", [
-      { clave: "medida", valor: "38", cita: "¿hay en 38?" },
+      { clave: "measure", valor: "38", cita: "¿hay en 38?" },
       { clave: "instagram", valor: "@andre.castillo", cita: "me encuentras como @andre.castillo" },
       { clave: "birthday", valor: "--12-15", cita: "es para mi cumple, el 15 de dic" },
-      { clave: "distrito", valor: "Lince", cita: "Lince" },
+      { clave: "district", valor: "Lince", cita: "Lince" },
       // Inventado: no lo dijo.
       { clave: "tastes", valor: "Botines", cita: "me encantan los botines" },
       // Una talla que la tienda no tiene, y una fecha que no existe.
-      { clave: "medida", valor: "44", cita: "es para mi cumple" },
+      { clave: "measure", valor: "44", cita: "es para mi cumple" },
       { clave: "birthday", valor: "--02-30", cita: "el 15 de dic" },
       // El canal sale de las cuentas, no del modelo.
-      { clave: "canal", valor: "instagram", cita: "en insta" },
+      { clave: "channel", valor: "instagram", cita: "en insta" },
     ])
   })
 
@@ -500,7 +500,7 @@ describe("Argos perfila", () => {
     // Antes, de sus compras: el historial lo cuenta.
     expect(profile.facts.measure.history.map((h: Json) => [h.value, h.source])).toEqual([
       ["38", "chat"],
-      ["37", "pedido"],
+      ["37", "order"],
     ])
     expect(profile.facts.measure.history[1].orderNumber).toMatch(/^\d{4}$/)
     expect(profile.facts.instagram).toMatchObject({ value: "@andre.castillo", source: "chat" })
@@ -656,7 +656,7 @@ describe("Argos perfila", () => {
     })
     expect(fixed.status).toBe(200)
     await says(andreaChat, "ahora recíbelo en Surco porfa [andrea2]", 60)
-    answers.set("[andrea2]", [{ clave: "distrito", valor: "Surco", cita: "recíbelo en Surco" }])
+    answers.set("[andrea2]", [{ clave: "district", valor: "Surco", cita: "recíbelo en Surco" }])
     const run = await profileStore(db.appDb, storeId, new Date(), model)
     expect(run.refused).toBe(0)
     const { profile } = await record(andrea)
@@ -686,14 +686,14 @@ describe("«Corregir»", () => {
     call(who, "POST", `/api/stores/${store}/customers/${id}/details`, { key, value })
 
   it("lo hace quien atiende; soporte no, y otra tienda no la encuentra", async () => {
-    expect((await fix("soporte", "distrito", "Lince")).status).toBe(403)
-    expect((await fix("ajena", "distrito", "Lince")).status).toBe(404)
-    expect((await fix("ajena", "distrito", "Lince", otherStore)).status).toBe(404)
-    const ok = await fix("lucia", "distrito", "Lince")
+    expect((await fix("soporte", "district", "Lince")).status).toBe(403)
+    expect((await fix("ajena", "district", "Lince")).status).toBe(404)
+    expect((await fix("ajena", "district", "Lince", otherStore)).status).toBe(404)
+    const ok = await fix("lucia", "district", "Lince")
     expect(ok.status).toBe(200)
     expect(ok.json.profile.facts.district).toMatchObject({ value: "Lince", source: "store" })
     // Lo mismo otra vez no suma otra fila.
-    await fix("lucia", "distrito", "Lince")
+    await fix("lucia", "district", "Lince")
     expect((await factsOf(id)).filter((f) => f.key === "district")).toHaveLength(1)
   })
 
@@ -705,8 +705,8 @@ describe("«Corregir»", () => {
       value: "29 de febrero",
       raw: "--02-29",
     })
-    expect((await fix("lucia", "canal", "telegram")).status).toBe(400)
-    expect((await fix("lucia", "canal", "instagram")).json.profile.facts.channel.value).toBe(
+    expect((await fix("lucia", "channel", "telegram")).status).toBe(400)
+    expect((await fix("lucia", "channel", "instagram")).json.profile.facts.channel.value).toBe(
       "Instagram",
     )
     expect((await fix("lucia", "instagram", "sara.gomez_")).json.profile.facts.instagram.raw).toBe(
@@ -714,7 +714,7 @@ describe("«Corregir»", () => {
     )
     expect((await fix("lucia", "instagram", "sara gómez")).status).toBe(400)
     expect((await fix("lucia", "tastes", " ")).status).toBe(400)
-    expect((await fix("lucia", "medida", "x".repeat(121))).status).toBe(400)
+    expect((await fix("lucia", "measure", "x".repeat(121))).status).toBe(400)
     expect((await fix("lucia", "telefono", "1")).status).toBe(400)
   })
 })
@@ -794,10 +794,10 @@ describe("cada valor sale de su cita", () => {
     checkClaims([{ clave, valor, cita }], reading(text), catalog).checked.map((c) => c.fact.value)
 
   it("el distrito está en la cita, sin tildes ni mayúsculas", () => {
-    expect(kept("me lo mandas a breña porfa", "distrito", "Breña")).toEqual(["Breña"])
-    expect(kept("me lo mandas a BRENA porfa", "distrito", "Breña")).toEqual(["Breña"])
+    expect(kept("me lo mandas a breña porfa", "district", "Breña")).toEqual(["Breña"])
+    expect(kept("me lo mandas a BRENA porfa", "district", "Breña")).toEqual(["Breña"])
     // La cita está en su mensaje, pero el distrito no está en ella.
-    expect(kept("me lo mandas a mi casa porfa", "distrito", "Surco")).toEqual([])
+    expect(kept("me lo mandas a mi casa porfa", "district", "Surco")).toEqual([])
   })
 
   it("el cumpleaños: la cita trae el día y el mes", () => {
@@ -832,7 +832,7 @@ describe("cada ficha se lleva lo suyo", () => {
     expect(
       (await call("lucia", "POST", `${base}/customers/merge`, { a: older, b: newer })).status,
     ).toBe(200)
-    answers.set("[nora]", [{ clave: "distrito", valor: "Barranco", cita: "vivo en Barranco" }])
+    answers.set("[nora]", [{ clave: "district", valor: "Barranco", cita: "vivo en Barranco" }])
     await profileStore(db.appDb, storeId, new Date(), model)
     expect((await record(older)).profile.facts.district).toMatchObject({ value: "Barranco" })
     const [row] = (await factsOf(newer)).filter((f) => f.key === "district")
@@ -887,7 +887,7 @@ describe("quien escribe puede no ser la clienta", () => {
     const said = await says(shared, "sí avísame, vivo en Breña [mezcla]")
     const zoe = (await buys(shared, ids.t38, { customerName: "Zoe Lara" })).customerId!
     await buys(shared, ids.t39, { customerId: ruth, customerName: "Ruth Silva" })
-    answers.set("[mezcla]", [{ clave: "distrito", valor: "Breña", cita: "vivo en Breña" }])
+    answers.set("[mezcla]", [{ clave: "district", valor: "Breña", cita: "vivo en Breña" }])
     requests.length = 0
     await profileStore(db.appDb, storeId, new Date(), model)
     const read = requests.map((r) => r.messages.map((m) => String(m.content)).join("\n")).join("\n")
@@ -927,7 +927,7 @@ describe("quien escribe puede no ser la clienta", () => {
         actorUserId: SOFI_ACTOR,
       }),
     )
-    expect((await record(ruth)).profile.consent.state).toBe("si")
+    expect((await record(ruth)).profile.consent.state).toBe("yes")
     expect((await record(zoe)).profile.consent.state).toBe("not_asked")
   })
 })

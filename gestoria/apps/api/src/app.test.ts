@@ -367,10 +367,10 @@ describe("los permisos de cada rol (decisión 7)", () => {
     const events = await db.ownerDb.select().from(storeEvent).where(eq(storeEvent.storeId, storeId))
     expect(events.map((e) => `${e.action}:${e.actorUserId}`)).toEqual(
       expect.arrayContaining([
-        "tienda.creada:u-rosa",
-        "invitacion.creada:u-rosa",
-        "invitacion.aceptada:u-mario",
-        "equipo.rol:u-mario",
+        "store.created:u-rosa",
+        "invitation.created:u-rosa",
+        "invitation.accepted:u-mario",
+        "team.role:u-mario",
       ]),
     )
   })
@@ -444,7 +444,7 @@ describe("Configuración: lo que falta para vender", () => {
     const steps = Object.fromEntries(
       (rosa.json.steps as { step: string; state: string }[]).map((s) => [s.step, s.state]),
     )
-    expect(steps).toMatchObject({ catalogo: "falta", sofi: "saltado", chats: "pronto" })
+    expect(steps).toMatchObject({ catalog: "falta", sofi: "saltado", chats: "pronto" })
     expect(rosa.json).toMatchObject({
       paymentLink: null,
       payments: [],

@@ -1414,13 +1414,13 @@ describe("corregir sin anular (Andrea y Jorge, tableros 6 y 7)", () => {
         .map((m) => `${m.kind} ${m.quantity} ${m.reference}`)
         .reverse()
     expect(mine((await stockOf(v.t37)).movements)).toEqual([
-      `venta -1 Pedido ${number}`,
-      `anulacion 1 Pedido ${number} · cambio 1`,
-      `venta -1 Pedido ${number} · cambio 2`,
+      `sale -1 Pedido ${number}`,
+      `cancellation 1 Pedido ${number} · cambio 1`,
+      `sale -1 Pedido ${number} · cambio 2`,
     ])
     expect(mine((await stockOf(v.t38)).movements)).toEqual([
-      `venta -1 Pedido ${number} · cambio 1`,
-      `anulacion 1 Pedido ${number} · cambio 2`,
+      `sale -1 Pedido ${number} · cambio 1`,
+      `cancellation 1 Pedido ${number} · cambio 2`,
     ])
     // Anular después de cambiar devuelve lo que tiene fuera, una vez.
     const other = await paidOrder()

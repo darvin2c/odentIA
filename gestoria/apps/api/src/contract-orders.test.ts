@@ -360,7 +360,7 @@ describe("la entrada de soporte", () => {
     ).toBe(403)
     // La primera entrada queda anotada una vez.
     const actions = (await events(storeId)).map((e) => e.action)
-    expect(actions.filter((a) => a.startsWith("soporte."))).toEqual([
+    expect(actions.filter((a) => a.startsWith("support."))).toEqual([
       "support.requested",
       "support.accepted",
       "support.entered",

@@ -123,13 +123,13 @@ describe("los primeros pasos se marcan con lo guardado (tablero 16)", () => {
 
   it("una tienda que empieza: falta todo menos el equipo, y cada apartado marca el suyo", async () => {
     expect(states(await home("rosa"))).toEqual({
-      datos: "falta",
-      catalogo: "falta",
-      pagos: "falta",
-      entregas: "falta",
+      details: "falta",
+      catalog: "falta",
+      payments: "falta",
+      deliveries: "falta",
       chats: "pronto",
       sofi: "falta",
-      equipo: "hecho",
+      team: "hecho",
     })
     expect(
       (
@@ -164,10 +164,10 @@ describe("los primeros pasos se marcan con lo guardado (tablero 16)", () => {
     ).json.product.variants[0].id
     const half = await home("rosa")
     expect(states(half)).toMatchObject({
-      datos: "hecho",
-      catalogo: "falta",
-      pagos: "hecho",
-      entregas: "hecho",
+      details: "hecho",
+      catalog: "falta",
+      payments: "hecho",
+      deliveries: "hecho",
     })
     expect(half.setup.facts).toMatchObject({
       country: "PE",
@@ -178,7 +178,7 @@ describe("los primeros pasos se marcan con lo guardado (tablero 16)", () => {
       kind: "entry",
       quantity: 10,
     })
-    expect(states(await home("rosa"))).toMatchObject({ catalogo: "hecho", sofi: "falta" })
+    expect(states(await home("rosa"))).toMatchObject({ catalog: "hecho", sofi: "falta" })
   })
 
   it("con lo último saltado, la lista queda lista y no vuelve aunque se apague un medio", async () => {

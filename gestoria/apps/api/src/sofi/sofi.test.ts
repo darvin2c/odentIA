@@ -1400,11 +1400,11 @@ describe("Argos le encarga a Sofi lo de rutina", () => {
       .from(conversationMessage)
       .where(eq(conversationMessage.conversationId, conversationId))
     const byKind = Object.fromEntries(written.map((m) => [m.followUp, m]))
-    expect(byKind.gracias?.text).toBe("Gracias por tu compra, Carla. ¿Te llegó bien?")
+    expect(byKind.thanks?.text).toBe("Gracias por tu compra, Carla. ¿Te llegó bien?")
     // El recordatorio de pago de antes ya no se escribe: lo reemplaza «Carrito sin pagar».
     expect(byKind.payment).toBeUndefined()
     expect(unpaid).toBeTruthy()
-    expect(byKind.volvio?.text).toContain("Volvió Zapatilla urbana blanca en 39")
+    expect(byKind.back_in_stock?.text).toContain("Volvió Zapatilla urbana blanca en 39")
     // Pasaron más de 24 horas desde que escribió: sale con plantilla aprobada.
     for (const m of written) {
       expect(m).toMatchObject({ author: "sofi", delivery: "unsent", needsTemplate: true })
@@ -1413,7 +1413,7 @@ describe("Argos le encarga a Sofi lo de rutina", () => {
 
     const board = await call("rosa", "GET", `${base}/argos`)
     expect(board.status).toBe(200)
-    expect(board.json.done.map((d: Json) => d.kind).sort()).toEqual(["gracias", "volvio"])
+    expect(board.json.done.map((d: Json) => d.kind).sort()).toEqual(["back_in_stock", "thanks"])
     // Lo que le toca al equipo está en Inicio: el pago por confirmar de la prueba no cuenta.
     const home = await call("rosa", "GET", `${base}/home`)
     expect(home.status).toBe(200)
@@ -2448,7 +2448,7 @@ describe("«¿Tienen esto?»: la foto de la clienta (mesa «Imágenes en gestorI
       .orderBy(sql`created_at desc`)
       .limit(1)
     expect(look).toMatchObject({
-      kind: "ninguno",
+      kind: "none",
       productId: null,
       model: "gpt-6-luna + jev-1.13.0",
     })

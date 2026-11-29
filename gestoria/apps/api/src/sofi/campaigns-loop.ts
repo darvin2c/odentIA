@@ -845,7 +845,7 @@ export async function matchCoveredIn(
         > ${new Date(now.getTime() - MATCH_FROM_DAYS * DAY_MS).toISOString()}
       and exists (
         select 1 from sale_order_line l
-        join product_link k on k.store_id = o.store_id and k.kind = 'combina'
+        join product_link k on k.store_id = o.store_id and k.kind = 'matches'
           and l.product_id in (k.product_a, k.product_b)
         join product_variant v on v.store_id = o.store_id and v.removed_at is null and v.stock > 0
           and v.product_id = case when k.product_a = l.product_id then k.product_b else k.product_a end

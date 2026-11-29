@@ -593,12 +593,12 @@ describe("los grupos guardados", () => {
   it("se guardan con sus filtros, se listan y se quitan", async () => {
     const saved = await call("lucia", "POST", `${base}/customers/groups`, {
       name: "Sandalias en riesgo",
-      filters: { segment: "riesgo", category: "Sandalias", measure: "" },
+      filters: { segment: "at_risk", category: "Sandalias", measure: "" },
     })
     expect(saved.status).toBe(201)
     expect(saved.json.group).toMatchObject({
       name: "Sandalias en riesgo",
-      filters: { segment: "riesgo", category: "Sandalias" },
+      filters: { segment: "at_risk", category: "Sandalias" },
     })
     expect((await call("rosa", "GET", `${base}/customers/groups`)).json.groups).toEqual([
       expect.objectContaining({ id: saved.json.group.id }),

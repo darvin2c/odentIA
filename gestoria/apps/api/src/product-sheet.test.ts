@@ -173,8 +173,10 @@ describe("la plantilla de cada rubro (decisión 1)", () => {
       { key: "limpia", needed: false },
       { label: "¿Es vegano?", type: "option", options: ["Sí", "No"], needed: false },
     ]
-    expect((await call("lucia", "PATCH", `${base}/templates/calzado`, { fields })).status).toBe(403)
-    const saved = await call("mario", "PATCH", `${base}/templates/calzado`, { fields })
+    expect((await call("lucia", "PATCH", `${base}/templates/footwear`, { fields })).status).toBe(
+      403,
+    )
+    const saved = await call("mario", "PATCH", `${base}/templates/footwear`, { fields })
     expect(saved.status).toBe(200)
     // «ancho» no vino: se quitó. El orden es el de la tienda y el dato nuevo tiene su clave.
     expect(saved.json.template.fields.map((f: { key: string }) => f.key)).toEqual([

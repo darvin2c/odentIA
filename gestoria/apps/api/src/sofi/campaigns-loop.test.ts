@@ -884,7 +884,7 @@ describe("«Lo que combina» reemplaza al «¿Te llegó bien?»", () => {
     const withoutPair = await delivered("Ana Sin Par")
     await runArgos(db.ownerDb, db.appDb)
     expect((await messagesOf(withoutPair.conversationId)).map((m) => m.followUp)).toEqual([
-      "gracias",
+      "thanks",
     ])
     const [a, b] = [ids.zapatilla, ids.limpiador].sort()
     await db.ownerDb

@@ -395,7 +395,7 @@ describe("lo que llega por WhatsApp", () => {
       .select()
       .from(whatsappSend)
       .where(eq(whatsappSend.messageId, late!.id))
-    expect(row?.state).toBe("fuera_de_plazo")
+    expect(row?.state).toBe("out_of_window")
     expect(asked.filter((a) => a.url.pathname.endsWith("/messages"))).toHaveLength(0)
     const status = await call("rosa", "GET", `${base}/whatsapp`)
     expect(status.json.week.late).toBe(1)
@@ -428,7 +428,7 @@ describe("lo que llega por WhatsApp", () => {
       .select()
       .from(whatsappSend)
       .where(eq(whatsappSend.messageId, unsure!.id))
-    expect(row?.state).toBe("en_duda")
+    expect(row?.state).toBe("in_doubt")
   })
 
   it("la foto del producto que mostró Sofi sale después del texto, con un enlace que vence", async () => {
