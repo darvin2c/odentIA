@@ -4,7 +4,15 @@
  */
 import { PRODUCT_INDUSTRIES, type ProductIndustry } from "@gestoria/db"
 import { describe, expect, it } from "vitest"
-import { addedFacts, lookAtProduct, photosModelFromEnv, reviewLook } from "./ai-photos.js"
+import {
+  addedFacts,
+  cleanDescription,
+  lookAtProduct,
+  lookContext,
+  photosModelFromEnv,
+  reviewLook,
+  sameCategory,
+} from "./ai-photos.js"
 import { scoreGroups, scoreLook } from "./eval-photos.js"
 import { INDUSTRIES, type TemplateField } from "./industries.js"
 import { scriptedModel } from "./sofi/model.js"
@@ -252,5 +260,63 @@ describe("la medición", () => {
     )
     expect(scored.inventados).toHaveLength(2)
     expect(scored.aciertos).toMatchObject({ posibles: 1, logrados: 1 })
+  })
+})
+
+describe("la descripción que vende (D23) y las categorías de la tienda", () => {
+  const story =
+    "**Para la que camina todo el día.**\nSales temprano y vuelves tarde: esta zapatilla va con el jean y con el vestido.\n\n- En blanco o en negro\n* Planta de goma\n_Escríbenos tu talla._"
+
+  it("conserva solo negrita, cursiva y lista, con sus saltos de línea", () => {
+    expect(cleanDescription(story)).toBe(
+      "**Para la que camina todo el día.**\nSales temprano y vuelves tarde: esta zapatilla va con el jean y con el vestido.\n\n- En blanco o en negro\n- Planta de goma\n_Escríbenos tu talla._",
+    )
+    expect(cleanDescription("# Título\n[ver](http://x.pe) `código` __fuerte__")).toBe(
+      "Título\nver código **fuerte**",
+    )
+  })
+
+  it("la revisión sigue descartando lo que no se ve y deja pasar la historia", () => {
+    const ok = reviewLook(
+      reply({ descripcion: story }),
+      { photos, industry: null, templates },
+      photos,
+    )
+    expect(ok.proposals.find((p) => p.field === "description")?.value).toContain("\n\n- En blanco")
+    const bad = reviewLook(
+      reply({ descripcion: "**Cómoda** todo el día, de cuero." }),
+      { photos, industry: null, templates },
+      photos,
+    )
+    expect(fields(bad)).not.toContain("description")
+    expect(bad.discarded.map((d) => d.field)).toContain("description")
+  })
+
+  it("usa la categoría que la tienda ya tiene, no una parecida", () => {
+    expect(sameCategory("Zapatilla", ["Polos", "Zapatillas"])).toBe("Zapatillas")
+    expect(sameCategory("zapatillas urbanas", ["Zapatillas"])).toBeNull()
+    const out = reviewLook(
+      reply({ categoria: { valor: "Zapatilla", porque: "?" } }),
+      { photos, industry: null, templates, categories: ["Zapatillas"] },
+      photos,
+    )
+    expect(out.proposals).toContainEqual({ field: "category", value: "Zapatillas", reason: "?" })
+  })
+
+  it("al modelo le llegan el tono de la tienda y sus categorías", () => {
+    const text = lookContext(
+      {
+        photos,
+        industry: null,
+        templates,
+        categories: ["Zapatillas", "Polos"],
+        style: { tone: "formal", address: "formal", emojis: "none" },
+      },
+      "(rubros)",
+    )
+    expect(text).toContain("Amable y formal")
+    expect(text).toContain("usted")
+    expect(text).toContain("No usas emojis")
+    expect(text).toContain("«Zapatillas», «Polos»")
   })
 })
