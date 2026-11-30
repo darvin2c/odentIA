@@ -45,6 +45,11 @@ const set: MetaAdSet = {
 }
 
 describe("promociones en Meta", () => {
+  it("habilita publicar con los permisos para crear en el feed y subir fotos", async () => {
+    const data = { ...fixtures.permissions.data, granular_scopes: [] }
+    const result = await readFacebookPermissions(connection({ data }), "clave", { pageId: "12" })
+    expect(result.pagePublish).toBe(true)
+  })
   it("usa solo permisos concedidos para el activo y separa lectura de administración", async () => {
     const c = connection(fixtures.permissions, fixtures.accounts, fixtures.next)
     expect(await readFacebookPermissions(c, "clave-de-pagina", { pageId: "12" })).toMatchObject({

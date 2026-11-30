@@ -16,7 +16,7 @@
  * Sin probar contra Meta real: las respuestas son las que publica Meta.
  */
 import type { ChannelAdapterDeps } from "./protocol.js"
-import { type GraphAnswer, MetaSignupError, type MetaSignupStep, succeeded } from "./whatsapp-embedded-signup.js"
+import { failure, type GraphAnswer, MetaSignupError, type MetaSignupStep, succeeded } from "./whatsapp-embedded-signup.js"
 
 const IG_GRAPH = "https://graph.instagram.com"
 
@@ -58,6 +58,15 @@ async function call(step: MetaSignupStep, url: string, init: RequestInit, deps: 
   return { status: res.status, json, raw }
 }
 
+/** Conserva el código y la explicación de Meta sin repetir credenciales del pedido. */
+function loginFailure(step: MetaSignupStep, answer: GraphAnswer, secrets: string[]) {
+  const error = failure(step, answer)
+  let detail = error.detail
+  for (const secret of secrets.filter(Boolean)) {
+    detail = detail.replaceAll(secret, "[oculto]").replaceAll(encodeURIComponent(secret), "[oculto]")
+  }
+  return new MetaSignupError(step, error.httpStatus, error.code, detail)
+}
 const field = (json: unknown, key: string): unknown => (json && typeof json === "object" ? (json as Record<string, unknown>)[key] : undefined)
 
 /** La cuenta conectada: su identificador (el que traen los avisos), su usuario y la clave larga. */
@@ -94,16 +103,20 @@ export async function completeInstagramLoginCode(
   const shortBody = Array.isArray(data) ? data[0] : first.json
   const permissions = field(shortBody, "permissions")
   const shortToken = field(shortBody, "access_token")
-  if (first.status >= 400 || typeof shortToken !== "string" || !shortToken) throw new MetaSignupError("canjear", first.status, null, "Instagram rechazó el código")
+  if (first.status >= 400 || typeof shortToken !== "string" || !shortToken) throw loginFailure("canjear", first, [app.appSecret, input.code.replace(/#_$/, "")])
   const long = new URLSearchParams({ grant_type: "ig_exchange_token", client_secret: app.appSecret, access_token: shortToken })
   // La guía la muestra sin versión; si Instagram no la acepta así, con la versión del Graph.
   let second = await call("canjear", `${IG_GRAPH}/access_token?${long.toString()}`, { method: "GET" }, deps)
   if (second.status >= 400) {
+    const error = loginFailure("canjear", second, [app.appSecret, shortToken])
+    console.warn(`[instagram] la clave larga no salió sin versión (${second.status}): ${error.detail.slice(0, 300)}`)
     second = await call("canjear", `${IG_GRAPH}/${app.graphVersion}/access_token?${long.toString()}`, { method: "GET" }, deps)
   }
   const longToken = field(second.json, "access_token")
   if (second.status >= 400 || typeof longToken !== "string" || !longToken) {
-    throw new MetaSignupError("canjear", second.status, null, "Instagram rechazó el canje de clave")
+    const error = loginFailure("canjear", second, [app.appSecret, shortToken])
+    console.warn(`[instagram] la clave larga tampoco salió con versión (${second.status}): ${error.detail.slice(0, 300)}`)
+    throw error
   }
   const expires = field(second.json, "expires_in")
   const me = await call(
@@ -113,7 +126,7 @@ export async function completeInstagramLoginCode(
     deps,
   )
   const userId = field(me.json, "user_id") ?? field(me.json, "id")
-  if (me.status >= 400 || (typeof userId !== "string" && typeof userId !== "number")) throw new MetaSignupError("leer", me.status, null, "Instagram no confirmó la cuenta")
+  if (me.status >= 400 || (typeof userId !== "string" && typeof userId !== "number")) throw loginFailure("leer", me, [app.appSecret, longToken, shortToken])
   const username = field(me.json, "username")
   return {
     userId: String(userId),
@@ -140,5 +153,5 @@ export async function subscribeAppToInstagram(
     { method: "POST", headers: { Authorization: `Bearer ${accessToken}` } },
     deps,
   )
-  if (answer.status >= 400 || !succeeded(answer.json)) throw new MetaSignupError("suscribir", answer.status, null, "Instagram no confirmó la suscripción")
+  if (answer.status >= 400 || !succeeded(answer.json)) throw loginFailure("suscribir", answer, [accessToken])
 }

@@ -6,12 +6,10 @@ import { identifier, type MetaConnection, object, read, rows } from "./meta-prom
  * https://developers.facebook.com/docs/marketing-api/get-started/authorization */
 export const metaFeaturePermissions = {
   pageMessages: ["pages_messaging"],
-  pagePublish: [
-    "pages_manage_posts",
-    "pages_read_engagement",
-    "pages_manage_engagement",
-    "pages_read_user_engagement",
-  ],
+  // Requisitos de «Creating» para feed y fotos, incluida la selección de página:
+  // https://developers.facebook.com/docs/graph-api/reference/page/feed/#publish
+  // https://developers.facebook.com/docs/graph-api/reference/page/photos/#Creating
+  pagePublish: ["pages_manage_posts", "pages_read_engagement", "pages_show_list"],
   pageInsights: ["read_insights", "pages_read_engagement"],
   instagramMessages: ["instagram_basic", "instagram_manage_messages"],
   instagramPublish: ["instagram_basic", "instagram_content_publish", "pages_read_engagement"],
