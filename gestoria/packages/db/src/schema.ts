@@ -1005,11 +1005,13 @@ export const storePaymentQr = pgTable(
 )
 
 /**
- * El nombre del link de la tienda (`calzadosrosa.gestoria24.com`, tableros 10 y 21): uno vigente
- * por tienda. El que se cambia se queda con ella (`current` falso): nadie más lo toma y el
- * catálogo lo llevará al nuevo. La clave es el nombre: dos tiendas nunca tienen el mismo, aunque
- * cada una vea solo los suyos. Qué nombres valen (los reservados) lo decide la API; aquí, su forma:
- * letras sin tilde, números y guiones sueltos, de 3 a 63 (lo que cabe en un nombre de dominio).
+ * El nombre del link de la tienda (`calzadosrosa.gestoria24.com`, tableros 10 y 21; decisión 3
+ * del lienzo «Crear tu tienda»): uno vigente por tienda y hasta 3 anteriores (`current` falso)
+ * que siguen llevando a la dirección nueva. Al cambiar una cuarta vez se suelta el más antiguo
+ * (`replaced_at`) y queda bloqueado 90 días en `store_link_cooldown` antes de que otra tienda lo
+ * tome. La clave es el nombre: dos tiendas nunca tienen el mismo, aunque cada una vea solo los
+ * suyos. Qué nombres valen (los reservados) lo decide la API; aquí, su forma: letras sin tilde,
+ * números y guiones sueltos, de 3 a 63 (lo que cabe en un nombre de dominio).
  */
 export const storeLink = pgTable(
   "store_link",
@@ -1017,6 +1019,8 @@ export const storeLink = pgTable(
     name: text("name").primaryKey(),
     storeId: uuid("store_id").notNull(),
     current: boolean("current").notNull().default(true),
+    /** Cuándo dejó de ser el link vigente; nulo mientras es el actual. Sirve para soltar el más antiguo. */
+    replacedAt: timestamp("replaced_at", { withTimezone: true }),
     createdBy: text("created_by").notNull(),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
@@ -1031,6 +1035,33 @@ export const storeLink = pgTable(
       foreignColumns: [store.id],
     }).onDelete("cascade"),
     uniqueIndex("store_link_current_uidx").on(table.storeId).where(sql`${table.current}`),
+  ],
+)
+
+/**
+ * Direcciones web soltadas al cambiar más de 3 veces (decisión 3 del lienzo «Crear tu tienda»):
+ * cada una queda bloqueada 90 días antes de que otra tienda pueda tomarla. La mantiene la base
+ * con disparadores sobre `store_link`; `gestoria_app` no la lee ni la escribe directo.
+ */
+export const storeLinkCooldown = pgTable(
+  "store_link_cooldown",
+  {
+    name: text("name").primaryKey(),
+    storeId: uuid("store_id"),
+    releasedAt: timestamp("released_at", { withTimezone: true }).notNull().defaultNow(),
+    blockedUntil: timestamp("blocked_until", { withTimezone: true }).notNull(),
+  },
+  (table) => [
+    check(
+      "store_link_cooldown_name_check",
+      sql`${table.name} ~ '^[a-z0-9](-?[a-z0-9]){2,62}$' and char_length(${table.name}) <= 63`,
+    ),
+    check("store_link_cooldown_window_check", sql`${table.blockedUntil} > ${table.releasedAt}`),
+    foreignKey({
+      name: "store_link_cooldown_store_id_fkey",
+      columns: [table.storeId],
+      foreignColumns: [store.id],
+    }).onDelete("set null"),
   ],
 )
 

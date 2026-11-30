@@ -15,6 +15,7 @@ import {
 /** Una tienda recién creada: solo sus datos (el país lo elige al crearla). */
 const NEW: SetupFacts = {
   country: "PE",
+  taxRegime: null,
   productsWithStock: 0,
   payments: [],
   deliveries: [],

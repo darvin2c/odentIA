@@ -170,7 +170,6 @@ function FlatFleet({ method }: { method: DeliveryMethod }) {
 function OtherMethods({ methods, canEdit }: { methods: DeliveryMethod[]; canEdit: boolean }) {
   const { store } = useStoreContext()
   const refresh = useRefresh(store.id)
-  const queryClient = useQueryClient()
   const [asking, setAsking] = useState<DeliveryMethod | null>(null)
   const [toggling, setToggling] = useState<DeliveryMethod | null>(null)
   const toggle = useMutation({
@@ -184,7 +183,7 @@ function OtherMethods({ methods, canEdit }: { methods: DeliveryMethod[]; canEdit
   const remove = useMutation({
     mutationFn: (m: DeliveryMethod) => api(PATHS.method(store.id, m.id), { method: "DELETE" }),
     onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: ["pagos-y-entregas", store.id] })
+      await refresh()
       setAsking(null)
     },
   })

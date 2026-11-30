@@ -86,6 +86,7 @@ test.beforeAll(async () => {
   await api("GET", "/api/me")
   const created = await api<{ store: { id: string } }>("POST", "/api/stores", {
     name: "Brillo Natural",
+    link: "brillo-natural",
     currency: "PEN",
     country: "PE",
   })

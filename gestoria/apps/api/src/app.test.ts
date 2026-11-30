@@ -196,18 +196,32 @@ describe("entrar con la cuenta", () => {
 describe("crear la tienda e invitar al equipo", () => {
   it("quien crea la tienda es su Dueño y la elige al entrar", async () => {
     expect(
-      (await call("rosa", "POST", "/api/stores", { name: " ", currency: "PEN" })).json.error.fields,
+      (
+        await call("rosa", "POST", "/api/stores", {
+          name: " ",
+          link: "calzados-rosa",
+          currency: "PEN",
+        })
+      ).json.error.fields,
     ).toHaveProperty("name")
     expect(
-      (await call("rosa", "POST", "/api/stores", { name: "Calzados", currency: "XYZ" })).status,
+      (
+        await call("rosa", "POST", "/api/stores", {
+          name: "Calzados",
+          link: "calzados-rosa",
+          currency: "XYZ",
+        })
+      ).status,
     ).toBe(400)
     const created = await call("rosa", "POST", "/api/stores", {
       name: "Calzados Rosa",
+      link: "calzados-rosa",
       currency: "pen",
     })
     expect(created.status).toBe(201)
     expect(created.json.store).toMatchObject({
       name: "Calzados Rosa",
+      link: "calzados-rosa",
       currency: "PEN",
       role: "owner",
     })
@@ -798,7 +812,11 @@ describe("la copia de las cuentas", () => {
 
 describe("cuando quien manda deja de poder", () => {
   it("al cerrar su cuenta el único Dueño, el Administrador más antiguo pasa a Dueño y sus invitaciones se anulan", async () => {
-    const created = await call("dueno", "POST", "/api/stores", { name: "Polos", currency: "PEN" })
+    const created = await call("dueno", "POST", "/api/stores", {
+      name: "Polos",
+      link: "polos-lima",
+      currency: "PEN",
+    })
     const polos = created.json.store.id as string
     const toAdmin = await call("dueno", "POST", `/api/stores/${polos}/invitations`, {
       email: "admin@polos.test",
@@ -1082,6 +1100,7 @@ describe("antes de cerrar la cuenta", () => {
   it("con dos Dueños, ninguno es el único; con uno solo, sí", async () => {
     const created = await call("ajena", "POST", "/api/stores", {
       name: "Dos Dueños",
+      link: "dos-duenos",
       currency: "PEN",
     })
     const id = created.json.store.id as string

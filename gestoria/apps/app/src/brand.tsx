@@ -7,6 +7,7 @@ import {
   normalizeBrandColor,
 } from "@odentia/ui/lib/brand-color"
 import {
+  ConfirmDialog,
   DetailDrawer,
   ErrorState,
   type FieldControl,
@@ -54,6 +55,7 @@ import {
   initialsOf,
   LINK_DOMAIN,
   type LinkCheck,
+  linkChangeWarning,
   LOGO_TYPES,
   linkFromText,
   MIN_LOGO_SIDE,
@@ -277,6 +279,13 @@ function BrandEditor({ store, brand }: { store: MyStore; brand: BrandView }) {
   const savedCover = useSavedImage(store.id, "cover", brand.cover?.version ?? null)
   const [adjusting, setAdjusting] = useState(false)
   const [previewOpen, setPreviewOpen] = useState(false)
+  const [confirmLinkChange, setConfirmLinkChange] = useState<{
+    title: string
+    description: string
+    released: string | null
+  } | null>(null)
+  const linkChangeApproved = useRef(false)
+  const formRef = useRef<HTMLFormElement>(null)
   const coverZone = useRef<HTMLDivElement>(null)
 
   const defaults: BrandValues = {
@@ -317,6 +326,19 @@ function BrandEditor({ store, brand }: { store: MyStore; brand: BrandView }) {
   const { onSubmit, isSubmitting, error } = useFormSurface(form, {
     fieldMap: { brandColor: "color", cover: "cover" },
   })
+  // Si el usuario cambia la dirección web vigente (decisión 3), mostramos el aviso antes de
+  // guardar: qué links siguen llevando a la tienda y cuál deja de funcionar al cuarto cambio.
+  const handleFormSubmit = (event: React.FormEvent<HTMLFormElement>) => {
+    const nextLink = payloadOf(form.state.values, brand.link).link
+    const warning = linkChangeWarning(brand.link, brand.previousLinks ?? [], nextLink)
+    if (warning && !linkChangeApproved.current) {
+      event.preventDefault()
+      setConfirmLinkChange(warning)
+      return
+    }
+    linkChangeApproved.current = false
+    onSubmit(event)
+  }
   // Las imágenes nuevas, aún sin guardar, como URL del navegador (se liberan solas).
   const logoDraft = useStore(form.store, (state) => state.values.logo)
   const coverDraft = useStore(form.store, (state) => state.values.cover)
@@ -367,8 +389,9 @@ function BrandEditor({ store, brand }: { store: MyStore; brand: BrandView }) {
           // abierta (Ajustar), la vista previa pasa a «Ver cómo queda».
           <div className="@container">
             <form
+              ref={formRef}
               noValidate
-              onSubmit={onSubmit}
+              onSubmit={handleFormSubmit}
               aria-label="Tu marca"
               className="grid items-start gap-6 @min-[46rem]:grid-cols-[minmax(0,1fr)_22rem]"
             >
@@ -495,6 +518,20 @@ function BrandEditor({ store, brand }: { store: MyStore; brand: BrandView }) {
             >
               {preview}
             </DetailDrawer>
+
+            <ConfirmDialog
+              open={confirmLinkChange !== null}
+              title={confirmLinkChange?.title ?? "Cambiar dirección web"}
+              description={confirmLinkChange?.description ?? ""}
+              confirmLabel="Cambiar dirección"
+              pending={isSubmitting}
+              onClose={() => setConfirmLinkChange(null)}
+              onConfirm={() => {
+                setConfirmLinkChange(null)
+                linkChangeApproved.current = true
+                formRef.current?.requestSubmit()
+              }}
+            />
 
             <form.AppField name="logo">
               {(field) => (
@@ -1189,13 +1226,14 @@ function LinkField({
             {!result ? (
               <span className="text-muted-foreground">
                 {saved
-                  ? "Sin tildes ni espacios. Si lo cambias, el de antes sigue siendo tuyo."
+                  ? "Sin tildes ni espacios. Si lo cambias, guardamos tus 3 direcciones anteriores para que los links viejos sigan llevando a tu tienda."
                   : "Sin tildes ni espacios: el nombre de tu tienda, como se escribe en internet."}
               </span>
             ) : result.state === "available" ? (
               <span className="inline-flex items-center gap-1.5 text-success">
                 <CircleCheck aria-hidden className="size-4" />
-                Está libre.{saved ? " Si lo cambias, el de antes sigue siendo tuyo." : ""}
+                Está libre.
+                {saved ? " Al guardar te confirmaremos qué links anteriores siguen funcionando." : ""}
               </span>
             ) : result.state === "owned" ? (
               <span className="inline-flex items-center gap-1.5 text-success">

@@ -13,10 +13,11 @@ import { useQueryClient } from "@tanstack/react-query"
 import { Link, useNavigate, useSearch } from "@tanstack/react-router"
 import { ChevronLeft } from "lucide-react"
 import { type ReactNode, useEffect, useState } from "react"
+import { AccountChrome } from "./account-chrome"
 import { ACCOUNT_API, authClient, forgetToken, forgetUser, safeNext } from "./lib/account"
 import type { Me, MyStore } from "./lib/api"
 import { device } from "./lib/notices"
-import { Shell, useMe } from "./stores"
+import { useMe } from "./stores"
 
 /**
  * La cuenta dentro de gestorIA (lienzo «Una cuenta, todas las apps», decisión 7; ADR 0218): las
@@ -110,9 +111,9 @@ function AccountFrame({ children }: { children: (me: Me) => ReactNode }) {
       </div>
     )
   return (
-    <Shell me={me.data} bare>
+    <AccountChrome me={me.data} backToStores={me.data.stores.length > 0 || me.data.invitations.length > 0}>
       <GestoriaAccount>{children(me.data)}</GestoriaAccount>
-    </Shell>
+    </AccountChrome>
   )
 }
 

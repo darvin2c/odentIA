@@ -57,8 +57,9 @@ import {
   TwoFactorPage,
   VerifyEmailSentPage,
 } from "./sign-in"
+import { NewStorePage } from "./create-store"
 import { SofiPage, sofiSearch } from "./sofi"
-import { InvitationPage, NewStorePage, StoreLayout, StoresPage } from "./stores"
+import { InvitationPage, StoreLayout, StoresPage } from "./stores"
 import "./styles.css"
 import { TeamPage } from "./team"
 import { WhatsAppPage } from "./whatsapp"
@@ -354,7 +355,14 @@ const routeTree = rootRoute.addChildren([
     component: TwoFactorPage,
   }),
   signedIn.addChildren([
-    createRoute({ getParentRoute: () => signedIn, path: "/", component: StoresPage }),
+    createRoute({
+      getParentRoute: () => signedIn,
+      path: "/",
+      validateSearch: (s: Record<string, unknown>) => ({
+        ...(String(s.change) === "1" || String(s.cambiar) === "1" ? { change: 1 as const } : {}),
+      }),
+      component: StoresPage,
+    }),
     createRoute({
       getParentRoute: () => signedIn,
       path: "/s/new",

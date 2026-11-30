@@ -236,6 +236,7 @@ export type SetupStepState = "hecho" | "falta" | "saltado" | "pronto"
 
 export interface SetupFacts {
   country: string | null
+  taxRegime: string | null
   productsWithStock: number
   payments: string[]
   deliveries: string[]

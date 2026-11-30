@@ -47,6 +47,7 @@ import { createContext, useContext, useEffect, useMemo, useRef, useState } from 
 import { JoinNote, LoadIaPanel, useLoadIa } from "./bulk-load-ai"
 import { CATALOG_KEY } from "./catalog"
 import { ApiError, api } from "./lib/api"
+import { HOME_KEY } from "./lib/home"
 import { isImageFile, MEDIA_OFF, preparePhoto } from "./lib/media"
 import { when } from "./lib/orders"
 import { currencySymbol, moneyInput, readMoney } from "./lib/store"
@@ -593,8 +594,11 @@ function LoadView({
         return
       }
       setErrors({})
-      await queryClient.invalidateQueries({ queryKey: CATALOG_KEY(store.id) })
-      await queryClient.invalidateQueries({ queryKey: LOADS_KEY(store.id) })
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: CATALOG_KEY(store.id) }),
+        queryClient.invalidateQueries({ queryKey: LOADS_KEY(store.id) }),
+        queryClient.invalidateQueries({ queryKey: HOME_KEY(store.id) }),
+      ])
       toast.success(
         result.created === 1 ? "Creaste 1 producto" : `Creaste ${result.created} productos`,
       )

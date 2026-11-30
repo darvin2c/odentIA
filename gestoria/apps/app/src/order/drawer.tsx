@@ -101,6 +101,10 @@ export interface OrderDrawerSearch {
   destination?: string
   /** «Kevin no viene hoy»: el repartidor cuyo reparto propone gestorIA (`order/not-coming.tsx`). */
   not_coming?: string
+  /** Al llegar desde «Lo que falta» del menú, muestra el paso en la cabecera (`SetupStepHint`). */
+  setup?: string
+  /** Tras crear la tienda, Inicio muestra el saludo de bienvenida y la dirección de la vitrina. */
+  created?: number
 }
 
 /** Adónde se soltó una entrega: el día, la franja («sin»: sin franja) y el repartidor («sin»). */
@@ -156,6 +160,8 @@ export function orderDrawerSearch(search: Record<string, unknown>): OrderDrawerS
     ...(text(search.charge) ? { charge: text(search.charge) } : {}),
     ...(text(search.destination) ? { destination: text(search.destination) } : {}),
     ...(text(search.not_coming) ? { not_coming: text(search.not_coming) } : {}),
+    ...(text(search.setup) ? { setup: text(search.setup) } : {}),
+    ...(String(search.created) === "1" ? { created: 1 } : {}),
   }
 }
 

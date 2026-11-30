@@ -511,9 +511,32 @@ export function createApp(deps: AppDeps) {
     path === "/api/uploads/avatar" || path === "/api/account" || path.startsWith("/api/account/")
 
   /**
+   * Enlace a la administración desde otra app del grupo (p. ej. gestorIA → administración, con
+   * el pase de ADR 0215 si está en otro dominio). Solo se entrega a personal activo.
+   */
+  function externalAdminUrl(fromDomain: string): string | undefined {
+    const target = deps.adminURL
+    if (!target) return undefined
+    const baseAuth = typeof deps.auth.options?.baseURL === "string" ? deps.auth.options.baseURL : ""
+    if (!baseAuth) return target
+    try {
+      const targetHost = new URL(target).hostname.toLowerCase()
+      const cleanFrom = fromDomain.trim().toLowerCase().replace(/^\./, "")
+      if (targetHost === cleanFrom || targetHost.endsWith(`.${cleanFrom}`)) return target
+      const pase = new URL(`${baseAuth.replace(/\/$/, "")}/api/auth/pase/ir`)
+      pase.searchParams.set("desde", cleanFrom)
+      pase.searchParams.set("next", target)
+      return pase.href
+    } catch {
+      return target
+    }
+  }
+
+  /**
    * Lo de la cuenta que la app de otro sistema sirve en su dominio (ADR 0218): los dos pasos,
-   * cerrar la cuenta, la foto y los casos de soporte de la cuenta. Con la sesión de su entrada y
-   * solo desde sus pantallas: una escritura que no viene de ellas no se acepta.
+   * cerrar la cuenta, la foto, los casos de soporte de la cuenta y si es personal activo (para
+   * ofrecerle «Administración»). Con la sesión de su entrada y solo desde sus pantallas: una
+   * escritura que no viene de ellas no se acepta.
    */
   function externalAccountRoutes(entry: ExternalAppEntry): Hono {
     const routes = new Hono()
@@ -527,6 +550,14 @@ export function createApp(deps: AppDeps) {
     })
     routes.use("/api/uploads/*", requireSession({ auth: entry.auth }))
     routes.post("/api/uploads/avatar", uploadAvatar)
+    routes.route(
+      "/api/account/admin-access",
+      createAccountAdminAccessRoute({
+        auth: entry.auth,
+        ownerDb: deps.ownerDb,
+        adminUrl: externalAdminUrl(entry.domain),
+      }),
+    )
     routes.route(
       "/api/account/support",
       createAccountSupportRoute({

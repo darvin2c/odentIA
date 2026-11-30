@@ -38,6 +38,7 @@ import {
 import { collectPendingRests } from "./automations.js"
 import {
   brandInput,
+  checkAvailableLinkName,
   checkLinkName,
   type ImageChange,
   imageKindOf,
@@ -439,11 +440,13 @@ import {
   inStore,
   invitationInput,
   inviteToStore,
+  leaveMyStore,
   leaveSupport,
   myStores,
   mySupportState,
   newStoreInput,
   noteInvitationShared,
+  rejectInvitation,
   removeMember,
   revokeInvitation,
   roleInput,
@@ -1406,9 +1409,34 @@ export function createApp(deps: AppDeps) {
     )
   })
 
+  // Comprobar si una dirección web está libre antes de crear la tienda (lienzo «Crear tu tienda»,
+  // paso 2): con límite de intentos para evitar enumeración masiva; nunca revela datos ajenos.
+  const linkCheckLimit = createRateLimit({ max: 60, windowMs: 60_000 })
+  app.get("/api/stores/link-check", async (c) => {
+    const person = c.get("person")
+    if (!linkCheckLimit.hit(`${person.userId}:${clientIp(c.req.raw.headers)}`))
+      throw new StoreError(429, "TOO_MANY_REQUESTS", "Hiciste muchas consultas seguidas. Espera un momento.")
+    const rawCountry = queryOf(c, "country", "pais")?.trim().toUpperCase() ?? null
+    const country = rawCountry && /^[A-Z]{2}$/.test(rawCountry) ? rawCountry : "PE"
+    c.header("Cache-Control", "no-store")
+    return c.json({
+      check: await checkAvailableLinkName(
+        deps.appDb,
+        person,
+        (queryOf(c, "name", "nombre") ?? "").slice(0, 80),
+        country,
+      ),
+    })
+  })
+
   app.post("/api/stores", async (c) => {
     const input = await bodyOf(c, newStoreInput)
     return c.json({ store: await createStore(deps.appDb, c.get("person"), input) }, 201)
+  })
+
+  app.post("/api/stores/:id/leave", async (c) => {
+    await leaveMyStore(deps.appDb, c.get("person"), c.req.param("id"))
+    return c.body(null, 204)
   })
 
   app.get("/api/stores/:id", async (c) =>
@@ -1594,6 +1622,10 @@ export function createApp(deps: AppDeps) {
   app.post("/api/invitations/:id/accept", async (c) =>
     c.json(await acceptInvitation(deps.appDb, c.get("person"), c.req.param("id"))),
   )
+  app.post("/api/invitations/:id/reject", async (c) => {
+    await rejectInvitation(deps.appDb, c.get("person"), c.req.param("id"))
+    return c.body(null, 204)
+  })
 
   // Configuración abre con «Lo que falta para vender» (lienzo «gestorIA · Configuración, de
   // nuevo», tablero 3): cómo está cada parte, con lo guardado en cada una.

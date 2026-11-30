@@ -565,8 +565,8 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
         id: "primeros-pasos",
         q: "Acabo de crear mi tienda, ¿qué me falta para vender?",
         a: [
-          "En Inicio, «Tu tienda está casi lista»: los pasos para empezar, cada uno con cómo va. Cada paso abre su apartado y, con «Volver a Inicio», regresas a la lista. Se marcan solos cuando lo guardas: nadie los marca a mano.",
-          "Puedes vender sin terminarlos. Si trabajas sola o no vas a usar a Sofi, ese paso se salta con «No lo necesito». Conectar los chats dice «Muy pronto»: todavía no se puede y no cuenta. Cuando todos están hechos o saltados, la lista se va de Inicio y no vuelve.",
+          "En computadora lo ves en el menú de la izquierda, en «Lo que falta» (lo puedes comprimir a una línea o volver a abrir cuando quieras); en el celular sale arriba en Inicio, en «Lo que falta para vender». Cada paso abre su apartado con una línea corta arriba que te recuerda qué toca hacer.",
+          "Los pasos se marcan solos apenas guardas en cada apartado: nadie los marca a mano. Puedes vender sin terminarlos y, cuando no queda ninguno pendiente, el bloque desaparece y te avisa «Tu tienda está lista para vender».",
         ],
         needs: "settings",
         screen: "inicio",
@@ -1460,7 +1460,7 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
         id: "lo-que-falta",
         q: "¿Qué me falta para vender y cómo está cada parte?",
         a: [
-          "Configuración abre en «Lo que falta»: arriba, lo que falta para vender, cada cosa con su botón para hacerla (como «Probar a Sofi»); lo que ya está lleva su ✓. Es la misma cuenta que «Tu tienda está casi lista» de Inicio. Se marca solo con lo que guardas en cada parte: nadie lo marca a mano.",
+          "Configuración abre en «Lo que falta»: arriba, lo que falta para vender, cada cosa con su botón para hacerla (como «Probar a Sofi»); lo que ya está lleva su ✓. Se marca solo con lo que guardas en cada parte: nadie lo marca a mano, y en el menú lateral ves también los pasos esenciales mientras te quede alguno.",
           "Debajo, en «Para vender más», lo que ayuda pero no frena la venta, como tu logo o «Conectar pasarela» para cobrar por link: no se cuenta como falta. Cuando no falta nada, lo dice en una línea.",
           "Debajo, en «Cómo está cada parte», cada parte dice en una línea cómo está, y la que tiene algo pendiente lleva un punto y lo dice, como «Sin probar» o «Por pagar». Toca la línea para abrirla.",
         ],
@@ -1570,12 +1570,21 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
         id: "web-de-la-tienda",
         q: "¿Dónde está la web de mi tienda y qué puede hacer ahí la clienta?",
         a: [
-          "Tu tienda tiene su web en tu link seguido de «.gestoria24.com» (por ejemplo, calzadosrosa.gestoria24.com); el link lo eliges en Tu marca, y si lo cambias, el de antes lleva al nuevo. Salen los productos que tienen encendido «Se muestra en tu catálogo», con tu logo, tu color y tu portada.",
-          "Ahí la clienta mira, busca y filtra por categoría y talla, abre cada producto y lo agrega al carrito sin crear cuenta. El carrito es donde paga: pone su entrega, ve el envío de tus zonas y, si lo tienes, cuánto le falta para el envío gratis de tus Reglas de entrega. Lo que pide queda separado las horas de separado de Datos de la tienda.",
+          "Tu tienda tiene su web en tu dirección seguida de «.gestoria24.com» (por ejemplo, calzadosrosa.gestoria24.com). La eliges al abrir tu tienda en «Crea tu tienda» y puedes cambiarla cuando quieras en Tu marca, confirmando antes el aviso: tus últimas 3 direcciones anteriores siguen llevando a tu tienda y, si haces un cuarto cambio, la más antigua deja de funcionar y queda bloqueada 90 días para que otra tienda no la tome enseguida.",
+          "En esa web salen los productos que tienen encendido «Se muestra en tu catálogo», con tu logo, tu color y tu portada. Ahí la clienta mira, busca y filtra por categoría y talla, abre cada producto y lo agrega al carrito sin crear cuenta. El carrito es donde paga: pone su entrega, ve el envío de tus zonas y, si lo tienes, cuánto le falta para el envío gratis de tus Reglas de entrega. Lo que pide queda separado las horas de separado de Datos de la tienda.",
           "Puede escribirle a Sofi desde la misma web. Cuando Sofi le manda el link de su pedido por WhatsApp, ese link abre su pedido en tu web, con sus datos tapados, para pagarlo. «Pagar ahora» usa Mercado Pago si lo tienes conectado en Integraciones; el pedido se confirma solo cuando Mercado Pago confirma el pago.",
         ],
         needs: "settings",
         screen: "marca",
+      },
+      {
+        id: "cambiar-de-tienda",
+        q: "¿Cómo cambio de tienda o creo otra tienda?",
+        a: [
+          "Toca el nombre de tu tienda arriba del menú y elige «Cambiar de tienda» para abrir «Elige tu tienda». Ahí ves tus tiendas y tus invitaciones pendientes, con sus botones para aceptar o rechazar, y abajo «Crear otra tienda» para abrir una nueva en tres pasos (su nombre, su dirección web, y su país y moneda).",
+        ],
+        needs: "sales.handle",
+        screen: "inicio",
       },
       {
         id: "medios-de-pago",
