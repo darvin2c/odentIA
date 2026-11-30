@@ -1134,6 +1134,48 @@ describe("Sofi con la relámpago", () => {
     expect(found.promocion).toContain("quedan 17 de 20 a ese precio")
     expect(found.price).toMatch(/69/)
   })
+
+  it("una promoción por cantidad dice «llevando N, cada uno a S/ X», sin «ya incluido»", async () => {
+    const p = await newProduct("Sandalia Sofi cantidad", 8900)
+    await createPromo({
+      name: "Lleva tres",
+      kind: "quantity",
+      value: 6000,
+      minQuantity: 3,
+      endsAt: iso(Date.now() + 3 * HOUR),
+      items: [{ productId: p.id }],
+    })
+    const reply = JSON.parse(
+      await runTool(
+        {
+          appDb: db.appDb,
+          storeId,
+          conversationId: randomUUID(),
+          test: false,
+          channel: "whatsapp",
+          currency: "PEN",
+          today: "2026-12-01",
+          link: { adapters: {} as never, secretsKey: null, apiURL: "https://x.test" },
+          shownQuotes: new Set(),
+          timeZone: "America/Lima",
+          now: new Date(),
+          offer: null,
+          offerDeadline: new Date(),
+          bargain: bargainOf([], "PEN"),
+          choices: DEFAULT_CHOICES,
+          answers: [],
+          lastCustomerMessageId: null,
+          briefId: null,
+          trace: newTrace(),
+        },
+        "search_products",
+        JSON.stringify({ text: "Sandalia Sofi cantidad" }),
+      ),
+    )
+    const found = reply.products.find((x: Json) => x.name === "Sandalia Sofi cantidad")
+    expect(found.promocion).toMatch(/Lleva tres \(llevando 3, cada uno a S\/\s60(\.00)?\), hasta /)
+    expect(found.promocion).not.toContain("ya incluido")
+  })
 })
 
 describe("Argos y Sofi con la relámpago (D20)", () => {

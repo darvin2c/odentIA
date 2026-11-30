@@ -1273,7 +1273,7 @@ async function search(ctx: SofiToolContext, args: z.infer<typeof SCHEMAS.search_
           price: `${price.varies ? "desde " : ""}${money(price.low)}`,
           ...(wholeProduct
             ? {
-                promocion: promotionWords(ctx, first.pricing),
+                promocion: promotionWords(ctx, first.pricing, money),
               }
             : {}),
           ...(first.pricing.quantityPrices.length
@@ -1300,7 +1300,7 @@ async function search(ctx: SofiToolContext, args: z.infer<typeof SCHEMAS.search_
               ...(v.stock === 0 && !v.sellsWithoutStock ? { agotada: true } : {}),
               ...(v.promotion && !wholeProduct
                 ? {
-                    promocion: promotionWords(ctx, v.pricing),
+                    promocion: promotionWords(ctx, v.pricing, money),
                   }
                 : {}),
             }
@@ -1341,10 +1341,17 @@ async function search(ctx: SofiToolContext, args: z.infer<typeof SCHEMAS.search_
 function promotionWords(
   ctx: Pick<SofiToolContext, "timeZone" | "now">,
   pricing: Pick<PricedVariant, "percentOff" | "promotion">,
+  money: (cents: number) => string,
 ): string {
   const promo = pricing.promotion
   if (!promo?.endsAt) return promo?.name ?? ""
-  const what = pricing.percentOff ? `${pricing.percentOff} % menos, ya incluido` : "precio especial, ya incluido"
+  // Una por cantidad no está en el precio de 1 unidad: se dice qué se lleva y a cómo sale cada una.
+  const what =
+    promo.kind === "quantity"
+      ? `llevando ${promo.minQuantity}, cada uno a ${money(promo.value)}`
+      : pricing.percentOff
+        ? `${pricing.percentOff} % menos, ya incluido`
+        : "precio especial, ya incluido"
   const ends = momentWords(ctx.timeZone, promo.endsAt, ctx.now)
   const left =
     promo.flash && promo.remaining !== null && promo.unitLimit !== null
