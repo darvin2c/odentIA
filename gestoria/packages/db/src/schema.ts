@@ -2672,8 +2672,9 @@ export const saleOrderReturn = pgTable(
       columns: [table.storeId, table.variantId],
       foreignColumns: [productVariant.storeId, productVariant.id],
     }),
-    // Cada variante vuelve en una sola línea del cambio (como en el pedido).
-    uniqueIndex("sale_order_return_variant_uidx").on(table.orderId, table.variantId),
+    // Una fila por línea del pedido entregado que vuelve: una variante puede tener dos líneas con
+    // precios distintos (un cambio la partió), y cada una vuelve a su precio exacto.
+    uniqueIndex("sale_order_return_position_uidx").on(table.orderId, table.position),
     index("sale_order_return_variant_idx").on(table.variantId),
   ],
 )
