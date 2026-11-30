@@ -4,10 +4,9 @@ import * as Location from "expo-location"
 import * as Notifications from "expo-notifications"
 import * as SecureStore from "expo-secure-store"
 import { useCallback, useEffect, useRef, useState } from "react"
-import { Alert, AppState, Linking, Platform, Text, View } from "react-native"
+import { Alert, AppState, Linking, Platform } from "react-native"
 import type { CourierDay } from "../api/src/courier-view"
 import { HttpError, request } from "./client"
-import { Action, styles } from "./controls"
 import {
   clearReminder,
   locationPermission,
@@ -16,20 +15,20 @@ import {
   stopLocation,
 } from "./location"
 import { bindNotices, disableNotices } from "./notices"
-import { Choices } from "./orders"
-import { installUpdate, type Release } from "./update"
+import type { Release } from "./update"
 
 /**
  * Lo del celular mientras reparte: compartir la ubicación (solo con pedidos en la calle, es decir
  * después de «Salí»; con pausa), los avisos de entregas (si el servidor los tiene) y la
- * actualización de la app. Nada de esto frena las entregas.
+ * actualización de la app. Nada de esto frena las entregas. Aquí está la lógica, siempre montada
+ * (`useTrip`, `useNotices`, `useRelease`); lo que se ve va en la franja de «Hoy» y en «Yo».
  */
 
 /** `ask`: todavía no se activó en esta salida; se activa sola al tener pedidos en la calle. */
 export type TripMode = "ask" | "on" | "paused" | "off" | "other"
 export type ServerMode = "on" | "paused" | "off" | "other"
 type TripAction = "start" | "refresh" | "end" | "pause" | "resume"
-type Reason = "none" | "lunch" | "personal"
+export type Reason = "none" | "lunch" | "personal"
 
 interface TripAnswer {
   active: boolean
@@ -47,7 +46,7 @@ const NOTICE_OFF = "reparto.notice-off"
 const NOTICE_PENDING =
   "Ya no verás avisos en este celular. Falta confirmarlo con el servidor; se volverá a intentar."
 const LOCATION_TASK = "courier-location"
-const BUILD = Number(nativeBuildVersion) || 1
+export const BUILD = Number(nativeBuildVersion) || 1
 
 /** Las tiendas que lo pueden ver: las de los pedidos que lleva en la calle (la agencia no). */
 export function routeStores(days: CourierDay[]): string[] {
@@ -90,6 +89,11 @@ let tripTurn = 0
 let noticeTurn = 0
 /** Se salió de la cuenta: nada se vuelve a encender solo. */
 let closed = false
+
+/** Con la pantalla de trabajo abierta otra vez, vuelve a funcionar. */
+export function openDevice() {
+  closed = false
+}
 
 /** Una fila: cada trabajo empieza cuando termina el anterior, aunque ese haya fallado. */
 function queue() {
@@ -194,29 +198,14 @@ export async function disableDevice(): Promise<void> {
   await SecureStore.deleteItemAsync(NOTICE_LATER)
 }
 
-export function DeviceTools({ days }: { days: CourierDay[] }) {
-  // Antes que los efectos de adentro: con la pantalla de nuevo abierta, vuelve a funcionar.
-  useState(() => {
-    closed = false
-  })
-  const release = useRelease()
-  return (
-    <View style={{ gap: 12 }}>
-      <UpdateNotice release={release} />
-      <NoticeSettings available={Boolean(release?.notices)} />
-      <Trip days={days} />
-    </View>
-  )
-}
-
 /* ------------------------------------------------------------------------ ubicación */
 
-/** La primera vez, antes de que Android pregunte, se dice quién la ve. */
+/** La primera vez, antes de que Android pregunte, se dice quién la ve (como hasta ahora). */
 function explain(names: string): Promise<boolean> {
   return new Promise((resolve) =>
     Alert.alert(
       "Tu ubicación durante el reparto",
-      `Mientras llevas sus pedidos, ${names} puede ver tu ubicación. Puedes pausarla cuando quieras.`,
+      `Mientras llevas sus pedidos, ${names} puede ver tu ubicación. Solo desde «Salí» hasta tu última entrega, y puedes pausarla cuando quieras.`,
       [
         { text: "Ahora no", onPress: () => resolve(false) },
         { text: "Continuar", onPress: () => resolve(true) },
@@ -236,14 +225,31 @@ function tellInterrupted() {
   )
 }
 
-function Trip({ days }: { days: CourierDay[] }) {
+export interface Trip {
+  /** Las tiendas que lo ven ahora («Calzados Rosa y Hoja Viva»); vacío sin pedidos en la calle. */
+  names: string
+  /** null mientras lee lo guardado. */
+  mode: TripMode | null
+  offline: boolean
+  problem: string
+  reason: Reason
+  setReason: (reason: Reason) => void
+  pause: () => Promise<void>
+  activate: () => Promise<void>
+  later: () => Promise<void>
+}
+
+/**
+ * La ubicación del viaje: se enciende sola con pedidos en la calle y se apaga al terminar. Va
+ * siempre montada (aunque se vea otra pestaña): lo que se ve es la franja de «Hoy».
+ */
+export function useTrip(days: CourierDay[]): Trip {
   const stores = routeStores(days)
   const names = stores.join(" y ")
   const today = days[0]?.today ?? ""
   const [mode, setMode] = useState<TripMode | null>(null)
   const [offline, setOffline] = useState(false)
   const [problem, setProblem] = useState("")
-  const [pausing, setPausing] = useState(false)
   const [reason, setReason] = useState<Reason>("none")
   /** Lo último, para lo que corre solo (sin esperar a volver a dibujar). */
   const now = useRef({
@@ -315,7 +321,6 @@ function Trip({ days }: { days: CourierDay[] }) {
         if (current.mode === "ask") return
         const sharing = current.mode === "on" || current.mode === "paused"
         tripTurn++
-        setPausing(false)
         setProblem("")
         await save("ask")
         if (!sharing) return
@@ -408,8 +413,8 @@ function Trip({ days }: { days: CourierDay[] }) {
     }
   }, [cycle])
 
-  /** «Activar ubicación» y «Reanudar»: con el permiso, desde este celular. */
-  async function activate() {
+  /** «Activar» y «Reanudar»: con el permiso, desde este celular. */
+  const activate = useCallback(async () => {
     const turn = ++tripTurn
     activating.current = true
     try {
@@ -419,99 +424,37 @@ function Trip({ days }: { days: CourierDay[] }) {
     } finally {
       activating.current = false
     }
-  }
+  }, [save, start])
 
-  async function pause() {
+  const pause = useCallback(async () => {
     tripTurn++
     // La pausa queda anotada ya, con su motivo: si no llega al servidor, se vuelve a enviar.
     await Promise.all([save("paused", reason), stopLocation()])
     await pauseReminder().catch(() => undefined)
-    setPausing(false)
     setProblem("")
     try {
       await changeTrip("pause", reason)
     } catch {
       setProblem("Dejaste de enviar puntos. Sin señal, la tienda aún no ve la pausa.")
     }
-  }
+  }, [reason, save])
 
-  if (!names || !mode) return null
-  return (
-    <View style={styles.card}>
-      {mode === "on" ? (
-        <>
-          <Text accessibilityLiveRegion="polite" style={styles.body}>
-            {offline
-              ? "Sin señal. La tienda ve tu último punto."
-              : `${names} ve dónde estás hasta tu última entrega.`}
-          </Text>
-          {pausing ? (
-            <>
-              <Text style={styles.body}>
-                ¿Pausar tu ubicación? La tienda verá tu último punto y la hora.
-              </Text>
-              <Choices<Reason>
-                label="Motivo"
-                value={reason}
-                options={[
-                  { value: "none", label: "Prefiero no decir" },
-                  { value: "lunch", label: "Almuerzo" },
-                  { value: "personal", label: "Algo personal" },
-                ]}
-                onChange={setReason}
-              />
-              <Action label="Confirmar pausa" onPress={pause} />
-              <Action label="Seguir compartiendo" secondary onPress={() => setPausing(false)} />
-            </>
-          ) : (
-            <Action label="Pausar" secondary onPress={() => setPausing(true)} />
-          )}
-        </>
-      ) : (
-        <>
-          <Text accessibilityLiveRegion="polite" style={styles.body}>
-            {mode === "paused"
-              ? "Tu ubicación está en pausa."
-              : mode === "other"
-                ? "Compartes desde otro celular."
-                : mode === "off"
-                  ? "No compartes tu ubicación."
-                  : `Mientras llevas sus pedidos, ${names} puede ver tu ubicación. Puedes pausarla cuando quieras.`}
-          </Text>
-          <Action
-            label={mode === "paused" ? "Reanudar" : "Activar ubicación"}
-            secondary
-            onPress={activate}
-          />
-          {mode === "ask" ? (
-            <Action
-              label="Ahora no"
-              secondary
-              onPress={() => {
-                tripTurn++
-                return save("off")
-              }}
-            />
-          ) : null}
-        </>
-      )}
-      {problem ? (
-        <Text accessibilityRole="alert" style={styles.body}>
-          {problem}
-        </Text>
-      ) : null}
-    </View>
-  )
+  const later = useCallback(async () => {
+    tripTurn++
+    await save("off")
+  }, [save])
+
+  return { names, mode, offline, problem, reason, setReason, pause, activate, later }
 }
 
 /* ------------------------------------------------------------------------ versión */
 
-type Published = Release & { notices: boolean }
+export type Published = Release & { notices: boolean }
 
-const getRelease = () => timed<Published>("/api/courier/app-version")
+export const getRelease = () => timed<Published>("/api/courier/app-version")
 
 /** La versión publicada: se mira al abrir y al volver a la app. */
-function useRelease() {
+export function useRelease() {
   const [release, setRelease] = useState<Published | null>(null)
   useEffect(() => {
     let alive = true
@@ -532,30 +475,10 @@ function useRelease() {
   return release
 }
 
-function UpdateNotice({ release }: { release: Published | null }) {
-  if (!release?.url || release.latest <= BUILD) return null
-  return (
-    <View style={styles.card}>
-      <Text style={styles.body}>
-        {release.minimum > BUILD
-          ? "Tu app es antigua y ya no comparte tu ubicación."
-          : "Hay una versión nueva de Reparto."}
-      </Text>
-      {release.notes ? <Text style={styles.body}>{release.notes}</Text> : null}
-      {process.env.EXPO_PUBLIC_DISTRIBUTION === "play" ? (
-        // La versión de Google Play no se instala sola.
-        <Text style={styles.body}>Actualiza Reparto desde Google Play.</Text>
-      ) : (
-        <Action
-          label="Actualizar"
-          onPress={async () => {
-            const latest = await getRelease()
-            if (latest.latest > BUILD) await installUpdate(latest)
-          }}
-        />
-      )}
-    </View>
-  )
+/** Hay un APK nuevo: «antigua» si esta versión ya no comparte la ubicación. */
+export function updateState(release: Published | null): "none" | "new" | "old" {
+  if (!release?.url || release.latest <= BUILD) return "none"
+  return release.minimum > BUILD ? "old" : "new"
 }
 
 /* ------------------------------------------------------------------------ avisos */
@@ -600,22 +523,27 @@ export async function registerNotices(ask: boolean): Promise<"on" | "denied" | "
   })
 }
 
-/** Los avisos de entregas son opcionales: sin ellos en el servidor, no se ofrecen. */
-function NoticeSettings({ available }: { available: boolean }) {
-  const [state, setState] = useState<{ registered: boolean; later: boolean } | null>(null)
+export interface NoticeState {
+  /** Los avisos existen en el servidor o quedó algo de antes que mostrar. */
+  shown: boolean
+  on: boolean
+  problem: string
+  enable: () => Promise<void>
+  disable: () => Promise<void>
+}
+
+/**
+ * Los avisos de entregas son opcionales: sin ellos en el servidor, no se ofrecen. Va siempre
+ * montado (repite las bajas que no llegaron); el interruptor está en «Yo».
+ */
+export function useNotices(available: boolean): NoticeState {
+  const [state, setState] = useState<{ registered: boolean } | null>(null)
   const [problem, setProblem] = useState("")
 
   useEffect(() => {
     let alive = true
-    void Promise.all([
-      SecureStore.getItemAsync(NOTICE_TOKEN),
-      SecureStore.getItemAsync(NOTICE_LATER),
-      SecureStore.getItemAsync(NOTICE_OFF),
-    ])
-      .then(
-        ([token, later, off]) =>
-          alive && setState({ registered: Boolean(token) && !off, later: Boolean(later) }),
-      )
+    void Promise.all([SecureStore.getItemAsync(NOTICE_TOKEN), SecureStore.getItemAsync(NOTICE_OFF)])
+      .then(([token, off]) => alive && setState({ registered: Boolean(token) && !off }))
       .catch(() => undefined)
     return () => {
       alive = false
@@ -649,13 +577,11 @@ function NoticeSettings({ available }: { available: boolean }) {
     if (available && registered) void registerNotices(false).catch(() => undefined)
   }, [available, registered])
 
-  if (!state || (!available && !registered && !problem)) return null
-
-  async function enable() {
+  const enable = useCallback(async () => {
     setProblem("")
     try {
       const result = await registerNotices(true)
-      if (result === "on") setState({ registered: true, later: false })
+      if (result === "on") setState({ registered: true })
       else
         setProblem(
           result === "denied"
@@ -665,49 +591,28 @@ function NoticeSettings({ available }: { available: boolean }) {
     } catch {
       setProblem("No pudimos activar los avisos. Puedes seguir repartiendo.")
     }
-  }
+  }, [])
 
-  return (
-    <View style={{ gap: 8 }}>
-      {registered ? (
-        <Action
-          label="Apagar avisos de entregas"
-          secondary
-          onPress={async () => {
-            setProblem("")
-            try {
-              await forgetNotices()
-            } catch (error) {
-              if (!(error instanceof HttpError)) {
-                setProblem("No pudimos apagar los avisos. Vuelve a intentar.")
-                return
-              }
-              setProblem(NOTICE_PENDING)
-            }
-            setState({ registered: false, later: true })
-            await SecureStore.setItemAsync(NOTICE_LATER, "1")
-          }}
-        />
-      ) : (
-        <>
-          <Action label="Activar avisos de entregas" secondary onPress={enable} />
-          {state.later ? null : (
-            <Action
-              label="Ahora no"
-              secondary
-              onPress={async () => {
-                await SecureStore.setItemAsync(NOTICE_LATER, "1")
-                setState({ registered: false, later: true })
-              }}
-            />
-          )}
-        </>
-      )}
-      {problem ? (
-        <Text accessibilityRole="alert" style={styles.body}>
-          {problem}
-        </Text>
-      ) : null}
-    </View>
-  )
+  const disable = useCallback(async () => {
+    setProblem("")
+    try {
+      await forgetNotices()
+    } catch (error) {
+      if (!(error instanceof HttpError)) {
+        setProblem("No pudimos apagar los avisos. Vuelve a intentar.")
+        return
+      }
+      setProblem(NOTICE_PENDING)
+    }
+    setState({ registered: false })
+    await SecureStore.setItemAsync(NOTICE_LATER, "1")
+  }, [])
+
+  return {
+    shown: Boolean(state) && (available || registered || Boolean(problem)),
+    on: registered,
+    problem,
+    enable,
+    disable,
+  }
 }

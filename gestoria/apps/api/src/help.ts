@@ -1776,6 +1776,7 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
         a: [
           "La app es para celulares Android. Se descarga en gestoria24.com/android, sin cuenta; mientras no haya una versión publicada, la página dice que la descarga aún no está disponible.",
           "En su celular abre el archivo descargado, permite la instalación cuando Android lo pregunte y entra con su correo y contraseña. Para iPhone, por ahora, no hay app.",
+          "Para confirmar su correo o elegir otra contraseña desde la app, toca el botón del correo en ese mismo celular y se abre gestorIA Reparto: no copia ningún enlace. Si lo abre en una computadora, la página le dice que lo abra en su celular.",
         ],
         needs: "team.manage",
         screen: "equipo",
@@ -1794,7 +1795,7 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
         id: "reparto-avisos",
         q: "¿Cómo prendo o apago los avisos?",
         a: [
-          "El repartidor, en gestorIA Reparto: tu perfil (el ícono de su cara en su lista), la sección Avisos en este celular y su interruptor. La primera vez el celular pregunta si permite los avisos: dice que sí. Con ese mismo interruptor los apaga, y al salir de su cuenta también se apagan en ese celular.",
+          "El repartidor, en gestorIA Reparto: la pestaña Yo, abajo, y el interruptor de «Avisos de entregas». La primera vez el celular pregunta si permite los avisos: dice que sí. Con ese mismo interruptor los apaga, y al salir de su cuenta también se apagan en ese celular.",
           "Le avisa cuando le asignas entregas (el aviso dice cuántas y para qué día, y junta las de un mismo día en uno solo), le cambias una o se la quitas. A ti, en tu celular, te avisa con su nombre cuando otra persona del equipo lo agrega: lo prendes o apagas en Configuración, en Avisos al celular, en Repartidores que se unen. Si algún aviso no sale, la entrega queda igual en su lista.",
         ],
         needs: "team.manage",
@@ -1804,7 +1805,7 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
         id: "reparto-recoger",
         q: "¿Cómo recoge un cambio o una devolución el repartidor en su app?",
         a: [
-          "Un cambio o una devolución con recojo aparece en su lista como una parada más, con lo que recoge (la foto y la talla de cada cosa) y, si es un cambio, lo que deja. En la puerta toma la foto de cómo está, elige si está sin uso y con su caja, con uso o con falla, y toca el botón verde de abajo. No cobra nada.",
+          "Un cambio o una devolución con recojo aparece en su lista como una parada más, con lo que recoge (la foto y la talla de cada cosa) y, si es un cambio, lo que deja. En la puerta toma la foto de cómo está, elige si está sin uso y con su caja, con uso o con falla, y toca «Recogí», abajo. No cobra nada. Si no pudo, arriba tiene «No se pudo recoger».",
           "Es lo mismo que «Ya llegó» en el cambio o la devolución, a su nombre: queda la hora y la foto, y el caso pasa a «Revisar». Si es una devolución, el viaje queda entregado. Lo que decide la revisión sigue siendo tuyo: nada entra al stock hasta entonces.",
         ],
         needs: "team.manage",
@@ -1814,7 +1815,7 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
         id: "reparto-no-entrego",
         q: "¿Qué pasa si el repartidor no pudo entregar y lo marca en su app?",
         a: [
-          "En la pantalla de la entrega, el botón de abajo dice que no se entregó: elige qué pasó, con los mismos motivos de Despachos (no estaba, no quiso recibirlo, no pagó en la puerta), y puede escribir una nota. Antes de confirmar ve qué pasa: si no estaba, el pedido vuelve a salir mañana; si no lo quiso o no pagó, vuelve a la tienda con él y Caja lo recibe con su plata.",
+          "En la pantalla de la entrega, arriba a la derecha, toca «No se entregó» (en un recojo, «No se pudo recoger»): elige qué pasó, con los mismos motivos de Despachos (no estaba, no quiso recibirlo, no pagó en la puerta), y puede escribir una nota. Antes de confirmar ve qué pasa: si no estaba, el pedido vuelve a salir mañana; si no lo quiso o no pagó, vuelve a la tienda con él y Caja lo recibe con su plata.",
           "El viaje lo dice tu regla de Cobros: si la paga la clienta, ve el cargo antes de confirmar y queda en el pedido. Es lo mismo que «No se entregó» en Despachos, a su nombre, y de ahí lo pasas a otro día o lo anulas.",
         ],
         needs: "team.manage",
@@ -1824,8 +1825,8 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
         id: "reparto-cobrar-vuelto",
         q: "¿Cómo cobra el repartidor en la puerta, y qué es el vuelto que ve?",
         a: [
-          "Si el pedido se paga al recibir, la pantalla de cobro le dice cuánto cobrar: lo que falta por pagar, menos el adelanto que la clienta todavía no pagó con su link. Elige cómo pagó (efectivo, con el POS, Yape o Plin a la tienda) y, si es efectivo, escribe con cuánto le pagó y ve cuánto dar de vuelto. Si Sofi ya supo con cuánto paga, parte de ahí.",
-          "Antes de salir, en la pantalla donde confirma que sale con sus pedidos, le dice cuánto sencillo llevar para esos vueltos. Cobrar y entregar es la misma operación de Despachos: nada se entrega sin pago confirmado, y lo que no sale de la tienda por agencia nunca se cobra al recibir.",
+          "Si el pedido se paga al recibir, la pantalla de cobro le dice cuánto cobrar: lo que falta por pagar, menos el adelanto que la clienta todavía no pagó con su link. Elige cómo pagó (efectivo, con el POS, Yape o Plin a la tienda) y, si es efectivo, toca con cuánto le pagó («Justo», dos montos con billetes comunes, u «Otro» para escribirlo) y ve en grande cuánto dar de vuelto. Si Sofi ya supo con cuánto paga, parte de ahí.",
+          "Antes de salir, en «Revisar y salir», donde confirma que sale con sus pedidos (marcar cada paquete es opcional), le dice cuánto sencillo llevar para esos vueltos. Cobrar y entregar es la misma operación de Despachos: nada se entrega sin pago confirmado, y lo que no sale de la tienda por agencia nunca se cobra al recibir.",
         ],
         needs: "team.manage",
         screen: "equipo",
@@ -1834,7 +1835,7 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
         id: "reparto-mi-plata",
         q: "¿Qué ve el repartidor en su pantalla Mi plata hoy y cómo se relaciona con Caja?",
         a: [
-          "En su app, abajo en la lista, toca Mi plata hoy: el efectivo que cobró en la puerta, pedido por pedido, lo que le falta entregar a la tienda y lo que la tienda ya le recibió. Lo cobrado con POS y con Yape o Plin lo ve aparte, porque va a la cuenta de la tienda y no se entrega.",
+          "En su app, abajo, la pestaña Mi plata: por tienda, lo que le falta entregar (lo cobrado hoy, pedido por pedido, más lo de otros días) y lo que la tienda ya le recibió. Lo cobrado con POS y con Yape o Plin lo ve aparte, porque va a la cuenta de la tienda y no se entrega.",
           "Las cifras las cuenta el servidor con las mismas definiciones de Caja: lo que le falta entregar es lo que Caja muestra como lo que trae ese repartidor, y lo entregado es lo que tu equipo anotó con «Recibí», con la diferencia si no cuadró. Su app solo lo muestra: no recibe nada ni cambia cómo lo recibes tú.",
         ],
         needs: "team.manage",

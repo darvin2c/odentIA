@@ -16,6 +16,12 @@ import { twoFactor } from "better-auth/plugins"
 import { sql } from "drizzle-orm"
 import { accessLink } from "./access-link.js"
 import { ACCOUNT_APP_INFO, type AccountApp, BASE_ACCOUNT_APP } from "./apps.js"
+import {
+  courierEmailLink,
+  courierEmailPage,
+  courierVerifyTemplate,
+  fromCourierApp,
+} from "./courier-mail.js"
 import { forgetAdminDeviceOnSignOut } from "./admin-device.js"
 import { type PaseSister, pase } from "./pase.js"
 import { keepPushOnPasswordChange } from "./push-session.js"
@@ -118,6 +124,16 @@ function isChangeEmailToken(token: string): boolean {
   }
 }
 
+/**
+ * Un correo de confirmación pedido por la app del repartidor: solo al registrarse o al pedirlo
+ * otra vez. El que sale por cambiar el correo (o por cualquier otra ruta) queda como siempre.
+ */
+function askedByCourierApp(request: Request | undefined): boolean {
+  if (!request || !fromCourierApp(request.headers)) return false
+  const path = new URL(request.url).pathname
+  return path.endsWith("/sign-up/email") || path.endsWith("/send-verification-email")
+}
+
 export function createAuth({
   db,
   mailer,
@@ -137,6 +153,8 @@ export function createAuth({
   tokenClaims,
 }: CreateAuthOptions) {
   const { name: appName, mailBrand: brand } = ACCOUNT_APP_INFO[app]
+  // Solo la cuenta de gestorIA tiene app del repartidor (ADR 0252).
+  const courierPage = courierEmailPage(app, cookieDomain)
   return betterAuth({
     appName,
     secret,
@@ -159,10 +177,16 @@ export function createAuth({
     emailVerification: {
       sendOnSignUp: true,
       autoSignInAfterVerification: true,
-      sendVerificationEmail: async ({ user, url, token }) => {
+      sendVerificationEmail: async ({ user, url, token }, request) => {
         const template = isChangeEmailToken(token)
           ? changeEmailVerificationTemplate({ url, brand })
-          : verifyEmailTemplate({ url, brand })
+          : courierPage && askedByCourierApp(request)
+            ? courierVerifyTemplate({
+                firstName: (user as { firstName?: string }).firstName || user.name.split(" ")[0],
+                url: courierEmailLink(courierPage, "verify", token),
+                brand,
+              })
+            : verifyEmailTemplate({ url, brand })
         await mailer.send({ to: user.email, ...template })
       },
     },
@@ -251,7 +275,7 @@ export function createAuth({
         },
       }),
       keepTwoFactorWhileRequired(ownerDb),
-      accessLink({ mailer, webURL, brand }),
+      accessLink({ mailer, webURL, brand, courierPage }),
       pase({
         domain: cookieDomain,
         sisters,
@@ -391,6 +415,7 @@ export { PASE_TTL_SECONDS, type PaseSister } from "./pase.js"
 export { emailVerificationUrl, REMINDER_VERIFICATION_TTL_SECONDS } from "./email-verification.js"
 export { AGREEMENT_VERSION, LEGAL, LEGAL_VERSION } from "./legal.js"
 export { termsState } from "./terms.js"
+export { COURIER_APP_HEADER } from "./courier-mail.js"
 export * from "./permissions.js"
 export * from "./apps.js"
 export * from "./account-events.js"

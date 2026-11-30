@@ -133,6 +133,14 @@ jobs:
       - name: Mostrar el estado de las peticiones de ubicación si falla el emulador
         if: failure()
         run: grep -F "Android de ensayo" "$RUNNER_TEMP/reparto-server.log" | tail -40 || true
+      - name: Guardar las pantallas del recorrido para revisarlas
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: android-screens
+          path: android-screens/
+          retention-days: 3
+          if-no-files-found: ignore
       - name: Guardar la pantalla de ensayo para verificar la lectura del QR
         if: always()
         uses: actions/upload-artifact@v7

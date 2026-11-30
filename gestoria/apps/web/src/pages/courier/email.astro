@@ -1,0 +1,172 @@
+---
+// A donde llevan los correos de gestorIA Reparto (ADR 0252):
+// `gestoria24.com/courier/email#verify=<token>` o `#password=<token>`. En un Android la abre la
+// app; esta página es para lo demás. No llama a ningún servidor (así no gasta el enlace) ni manda el
+// token a nadie: sin cabecera ni pie, sin `referrer`, fuera de los buscadores y con una política
+// que le impide conectarse o cargar nada de otro sitio.
+import "@fontsource-variable/geist"
+import "@fontsource-variable/geist-mono"
+import "@fontsource/instrument-serif/latin-400-italic.css"
+import { Image } from "astro:assets"
+import sofi from "../../assets/sofi-attentive.png"
+import Logo from "../../components/Logo.astro"
+import { DOMAIN } from "../../lib/site"
+import "../../styles/base.css"
+
+const policy = [
+  "default-src 'none'",
+  "script-src 'self' 'unsafe-inline'",
+  "style-src 'self' 'unsafe-inline'",
+  "img-src 'self' data:",
+  "font-src 'self' data:",
+  "connect-src 'none'",
+  "base-uri 'none'",
+  "form-action 'none'",
+].join("; ")
+---
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta http-equiv="Content-Security-Policy" content={policy} />
+    <meta name="referrer" content="no-referrer" />
+    <meta name="robots" content="noindex, nofollow" />
+    <title>gestorIA Reparto</title>
+    <meta name="description" content="Abre tu correo en la app gestorIA Reparto." />
+    <meta name="theme-color" content="#ffffff" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+  </head>
+  <body>
+    <main class="correo" data-correo>
+      <Logo class="correo__logo" />
+      <Image class="correo__sofi" src={sofi} width={192} alt="" loading="eager" />
+      <noscript><p>Para abrir tu enlace, activa JavaScript en tu navegador.</p></noscript>
+
+      <section data-vista="computer" hidden>
+        <h1>Abre este correo en tu <span class="cur">celular</span></h1>
+        <p>
+          gestorIA Reparto es una app de Android. Abre este mismo correo en el celular donde la
+          instalaste y toca el botón: la app se abre sola.
+        </p>
+        <p><strong>Tu enlace sigue sirviendo.</strong> Esta página no lo gasta.</p>
+        <p class="chico">¿No tienes la app? Descárgala en tu celular desde {DOMAIN}/android</p>
+      </section>
+
+      <section data-vista="ios" hidden>
+        <h1>Reparto es para <span class="cur">Android</span></h1>
+        <p>
+          Por ahora gestorIA Reparto no tiene app para iPhone. Abre este correo en el Android donde
+          vas a repartir.
+        </p>
+        <p class="chico">Tu enlace sigue sirviendo: esta página no lo gasta.</p>
+      </section>
+
+      <section data-vista="android" hidden>
+        <h1>Abre gestorIA <span class="cur">Reparto</span></h1>
+        <p>Toca el botón para seguir en la app.</p>
+        <a class="boton" data-abrir rel="noreferrer">Abrir la app</a>
+        <p class="chico">
+          <strong>¿Todavía no la tienes?</strong> Descárgala, instálala y vuelve a tocar el botón de
+          tu correo: esta página no gasta el enlace.
+        </p>
+        <a class="boton boton--fantasma" href="/android" rel="noreferrer">
+          Descargar gestorIA Reparto
+        </a>
+        <p class="chico">Si no pasa nada al tocar «Abrir la app», abre tu correo en Gmail o en Chrome.</p>
+      </section>
+
+      <section data-vista="invalid" hidden>
+        <h1>Este enlace está <span class="cur">incompleto</span></h1>
+        <p>Abre el correo de gestorIA Reparto en tu celular y toca su botón.</p>
+        <p class="chico">Si sigue igual, pide otro correo desde la app.</p>
+      </section>
+    </main>
+    <script>
+      import { emailView } from "../../lib/courier-email"
+
+      const root = document.querySelector<HTMLElement>("[data-correo]")
+      const open = root?.querySelector<HTMLAnchorElement>("[data-abrir]")
+      if (root && open) {
+        const show = () => {
+          const page = emailView(location.hash, navigator.userAgent, navigator.maxTouchPoints)
+          for (const part of root.querySelectorAll<HTMLElement>("[data-vista]"))
+            part.hidden = part.dataset.vista !== page.view
+          if (page.view === "android") open.href = page.open
+          else open.removeAttribute("href")
+        }
+        // Otro enlace abierto en la misma pestaña es otro correo.
+        window.addEventListener("hashchange", show)
+        show()
+      }
+    </script>
+  </body>
+</html>
+
+<style>
+  .correo {
+    width: 100%;
+    max-width: 600px;
+    min-height: 100svh;
+    margin-inline: auto;
+    padding: max(32px, env(safe-area-inset-top)) 22px 40px;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 18px;
+  }
+  .correo :global(.correo__logo svg) {
+    height: 22px;
+    width: auto;
+  }
+  .correo__sofi {
+    width: 96px;
+    height: auto;
+  }
+  section {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    width: 100%;
+  }
+  section[hidden] {
+    display: none;
+  }
+  h1 {
+    font-size: clamp(32px, 8vw, 44px);
+    font-weight: 500;
+  }
+  p {
+    color: var(--texto-2);
+    font-size: 17px;
+    text-wrap: pretty;
+  }
+  p strong {
+    color: var(--texto);
+  }
+  .chico {
+    font-size: 15px;
+  }
+  .boton {
+    min-height: 54px;
+    width: 100%;
+  }
+  /* En la computadora, todo al centro (tablero 04). */
+  @media (min-width: 700px) {
+    .correo {
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+    }
+    section {
+      align-items: center;
+    }
+    p {
+      max-width: 520px;
+    }
+    .boton {
+      width: auto;
+      min-width: 320px;
+    }
+  }
+</style>

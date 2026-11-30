@@ -1,201 +1,104 @@
 import { File } from "expo-file-system"
+import * as Haptics from "expo-haptics"
 import { ImageManipulator, SaveFormat } from "expo-image-manipulator"
 import * as ImagePicker from "expo-image-picker"
-import QRCode from "qrcode"
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react"
-import { Image, Linking, Modal, Pressable, ScrollView, StyleSheet, Text, View } from "react-native"
-import { SafeAreaView } from "react-native-safe-area-context"
 import {
-  type CourierCash,
-  type CourierCashToday,
+  Animated,
+  Image,
+  Keyboard,
+  KeyboardAvoidingView,
+  Linking,
+  Modal,
+  Pressable,
+  RefreshControl,
+  ScrollView,
+  View,
+} from "react-native"
+import { SafeAreaProvider, useSafeAreaInsets } from "react-native-safe-area-context"
+import {
   type CourierDay,
   type CourierOrder,
   type CourierToday,
-  type DoorMethod,
   dayTitle,
-  MISSED_CHOICES,
   PICKUP_CONDITIONS,
   shortName,
 } from "../api/src/courier-view"
-import { currencySymbol, formatMoney, parseMoney } from "../api/src/money"
+import { currencySymbol, parseMoney } from "../api/src/money"
 import { authHeaders, request } from "./client"
-import { Action, Field, styles } from "./controls"
+import {
+  Action,
+  Amount,
+  Bar,
+  Card,
+  Choices,
+  Field,
+  Label,
+  Missing,
+  Note,
+  Segments,
+  Sheet,
+  StoreTag,
+  T,
+} from "./controls"
+import {
+  actionOf,
+  agencyMissing,
+  amountText,
+  cashInHand,
+  changeText,
+  chargeText,
+  doneText,
+  firstName,
+  idleBandText,
+  isPaid,
+  isWaiting,
+  leaveNote,
+  lineText,
+  mapURL,
+  missedChoices,
+  money,
+  nextAfter,
+  proofNotConfirmed,
+  qrRows,
+  quickAmounts,
+  stopLine,
+  type StoreSection,
+  telURL,
+  todayPlan,
+  unmarkedText,
+  type Way,
+  waysOf,
+  withPending,
+} from "./day"
+import type { Reason, Trip } from "./device"
+import { Icon, type IconName } from "./icons"
 import { type NewAction, type Pending, UNDO_MS, useQueueView } from "./queue"
+import { BAND, BRAND, INK, mono, ORANGE, useTheme } from "./theme"
 import { API } from "./update"
 
 /**
- * «Hoy» de gestorIA Reparto (tablero 23 del lienzo principal; lienzo de Pedidos, tablero 08): lo de
- * todas sus tiendas, en el orden en que lo recoge. Cada acción abre su pantalla completa y deja lo
- * marcado en la cola (`queue.ts`), que lo envía a la MISMA operación de Despachos. La app no calcula
- * cobros, pasos ni reglas: los recibe hechos del servidor (ADR 0247).
+ * «Hoy» de gestorIA Reparto (lienzo «Reparto: la interfaz nueva», tableros 06 a 09): arriba la
+ * franja con sus paradas y quién lo ve; abajo, fija, la parada de ahora con «Llamar», «Abrir el
+ * mapa» y su acción; encima lo demás, por tienda. Cada acción abre su pantalla completa y deja lo
+ * marcado en la cola (`queue.ts`), que lo envía a la MISMA operación de Despachos. La app no
+ * calcula cobros, pasos ni reglas: los recibe hechos del servidor (ADR 0247).
  */
 
 type Enqueue = (action: NewAction) => Promise<Pending>
 
-/* ----------------------------------------------------------- cómo se ordena y se dice */
-
-export const money = (cents: number, currency: string) => formatMoney(cents, currency)
-
-/**
- * Lo marcado que todavía está en la cola ya se ve hecho en la lista (sin esperar al servidor):
- * salió, entregó, la captura espera a la tienda, la agencia lleva su número.
- */
-export function withPending(
-  days: CourierDay[],
-  pending: Pick<Pending, "orderId" | "kind">[],
-): CourierDay[] {
-  const kinds = new Map<string, Set<string>>()
-  for (const item of pending) {
-    const set = kinds.get(item.orderId) ?? new Set<string>()
-    set.add(item.kind)
-    kinds.set(item.orderId, set)
-  }
-  if (kinds.size === 0) return days
-  return days.map((day) => ({
-    ...day,
-    orders: day.orders.map((order): CourierOrder => {
-      const marked = kinds.get(order.id)
-      if (!marked) return order
-      if (marked.has("delivered")) return { ...order, step: "delivered" }
-      // Recogido: el recojo se ve hecho; en un cambio, lo que falta es entregar lo nuevo.
-      if (marked.has("picked_up"))
-        return {
-          ...order,
-          pickup: order.pickup ? { ...order.pickup, done: true } : order.pickup,
-          step: order.pickup?.kind === "return" ? "picked_up" : order.step,
-        }
-      // No se entregó: ya no hay nada que hacer en la calle (vuelve a salir o vuelve a la tienda).
-      if (marked.has("not_delivered"))
-        return {
-          ...order,
-          step: "returning",
-          missed: { reason: "Ya lo anotaste: se envía a la tienda", back: true },
-        }
-      if (marked.has("agency")) return { ...order, step: "on_the_way" }
-      return {
-        ...order,
-        ...(marked.has("shipped") ? { step: "on_the_way" as const } : {}),
-        ...(marked.has("proof") ? { waitingStore: true } : {}),
-      }
-    }),
-  }))
-}
-
-export const firstName = (name: string) => name.trim().split(/\s+/)[0] ?? name
-
-/** Ya está pagado: no cobra nada (nada falta ni espera a una persona). */
-export const isPaid = (order: CourierOrder) => order.dueCents === 0 && order.pendingCents === 0
-
-/** Ya lo hizo: entregado, o dejado en la agencia con su número. */
-export const isDone = (order: CourierOrder) =>
-  order.step === "delivered" ||
-  order.step === "picked_up" ||
-  (order.trip === "agency" && order.step === "on_the_way")
-
-/** No se entregó y vuelve a la tienda con él (o ya está en ella). */
-export const isBack = (order: CourierOrder) =>
-  order.step === "returning" || order.step === "at_store"
-
-/** Lo que recoge todavía (un cambio o una devolución): su botón es «Recoger». */
-export const toPick = (order: CourierOrder) => Boolean(order.pickup && !order.pickup.done)
-
-export interface DayGroups {
-  /** Empacado y por salir: «Salí con los 2». */
-  toLeave: CourierOrder[]
-  /** En la calle o ya entregado, en el orden de la ruta. */
-  route: CourierOrder[]
-  /** Por agencia. */
-  agency: CourierOrder[]
-  /** Lo que todavía se empaca en la tienda. */
-  packing: number
-}
-
-export function groupsOf(day: CourierDay): DayGroups {
-  const own = day.orders.filter((o) => o.trip === "route")
-  return {
-    toLeave: own.filter((o) => o.step === "to_ship"),
-    route: own.filter(
-      (o) =>
-        o.step === "on_the_way" ||
-        o.step === "delivered" ||
-        o.step === "to_pick_up" ||
-        o.step === "picked_up" ||
-        isBack(o),
-    ),
-    agency: day.orders.filter(
-      (o) => o.trip === "agency" && (o.step === "to_ship" || o.step === "preparing" || isDone(o)),
-    ),
-    packing: own.filter((o) => o.step === "preparing").length,
-  }
-}
-
-/** Lo que le toca todavía, en el orden en que lo recoge: la ruta y lo de la agencia. */
-export function pendingOf(day: CourierDay): CourierOrder[] {
-  const { route, agency } = groupsOf(day)
-  return [...route, ...agency].filter((o) => !isDone(o) && !isBack(o))
-}
-
-/**
- * El siguiente de la ruta después del que acaba de atender, marcado «Sigue»; si era el último,
- * el primero que falta.
- */
-export function nextAfter(days: CourierDay[], doneId: string | null): string | null {
-  const order = days.flatMap((day) => {
-    const { route, agency } = groupsOf(day)
-    return [...route, ...agency]
-  })
-  const pending = new Set(days.flatMap(pendingOf).map((o) => o.id))
-  const from = doneId ? order.findIndex((o) => o.id === doneId) : -1
-  return (
-    order.slice(from + 1).find((o) => pending.has(o.id))?.id ??
-    order.find((o) => pending.has(o.id))?.id ??
-    null
-  )
-}
-
-/** «Cobra S/ 152», «Pagado: no cobra», o que espera a la tienda. */
-export function chargeText(order: CourierOrder, currency: string): string {
-  if (order.waitingStore) return "Espera que la tienda confirme el Yape"
-  if (isPaid(order)) return "Pagado: no cobra"
-  const charge = `Cobra ${money(order.doorCents || order.pendingCents, currency)}`
-  return order.changeCents
-    ? `${charge} · lleva vuelto de ${money(order.changeCents, currency)}`
-    : charge
-}
-
-/** El mapa de la dirección (Google Maps). Solo la dirección. */
-export function mapURL(order: Pick<CourierOrder, "address">): string {
-  return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(order.address)}`
-}
-
-/** El celular para llamar: solo los dígitos y su «+». */
-export function telURL(phone: string): string {
-  return `tel:${phone.replace(/[^\d+]/g, "")}`
-}
-
-/** «3:10 p. m.», en la hora del celular. */
-export function clockText(iso: string): string {
-  return new Intl.DateTimeFormat("es-PE", { hour: "numeric", minute: "2-digit" }).format(
-    new Date(iso),
-  )
-}
-
-const amountText = (cents: number, currency: string) =>
-  money(cents, currency).replace(currencySymbol(currency), "").trim()
-
-/* ---------------------------------------------------------------------------- «Hoy» */
-
 type Open =
   | { action: "leave"; storeId: string }
   | { action: "deliver" | "agency" | "pickup" | "not_delivered"; orderId: string }
-  | { action: "cash" }
 
 /** Lo que vuelve a la lista: el resumen de lo marcado y lo que se puede deshacer. */
 interface Done {
   text: string
   keys: string[]
-  /** El pedido que se acaba de atender: el siguiente de la ruta va marcado «Sigue». */
+  /** El pedido que se acaba de atender: «Ahora» sube el siguiente. */
   orderId: string | null
+  /** El que se queda en «Ahora» (una captura que espera a la tienda). */
+  keep?: string
 }
 
 /** Espera a la tienda (su Yape) o, con la pantalla de cobro abierta, al pago del link. */
@@ -232,105 +135,388 @@ function useFresh(days: CourierDay[], open: Open | null): CourierDay[] {
   return current
 }
 
-/** «Mi plata hoy»: las cifras las cuenta el servidor; se mira seguido con la pantalla abierta. */
-function useCash(open: boolean, queued: number) {
-  const [cash, setCash] = useState<CourierCash[] | null>(null)
-  const [failed, setFailed] = useState(false)
-  const [again, setAgain] = useState(0)
-  useEffect(() => {
-    let alive = true
-    const load = () =>
-      request<CourierCashToday>("/api/courier/money")
-        .then((result) => {
-          if (!alive) return
-          setCash(result.stores)
-          setFailed(false)
-        })
-        .catch(() => alive && setFailed(true))
-    void load()
-    const every = setInterval(() => void load(), open ? 10_000 : 30_000)
-    return () => {
-      alive = false
-      clearInterval(every)
-    }
-    // `queued` cambia al marcar y al enviar: las cifras se piden otra vez.
-  }, [open, queued, again])
-  return { cash, failed, retry: () => setAgain((n) => n + 1) }
+const confirmed = () =>
+  void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => undefined)
+
+/* ---------------------------------------------------------------- la cabecera de tinta */
+
+export function Logo({ dark }: { dark?: boolean }) {
+  return (
+    <T
+      accessibilityLabel="gestorIA 24"
+      size={15}
+      color={dark ? INK : "#ffffff"}
+      style={mono()}
+      maxFontSizeMultiplier={1.2}
+    >
+      gestorIA<T size={15} color={ORANGE} style={mono()}>[</T>24<T size={15} color={ORANGE} style={mono()}>]</T>
+    </T>
+  )
 }
 
+/** La cabecera de tinta de las pestañas: logo, el día y quién es. */
+export function InkTop({
+  right,
+  initials,
+  children,
+}: {
+  right?: string
+  initials?: string
+  children?: ReactNode
+}) {
+  const insets = useSafeAreaInsets()
+  return (
+    <View
+      style={{
+        backgroundColor: INK,
+        paddingTop: insets.top + 6,
+        paddingHorizontal: 16,
+        paddingBottom: 14,
+        gap: 10,
+        borderBottomLeftRadius: 24,
+        borderBottomRightRadius: 24,
+      }}
+    >
+      <Bar onInk />
+      <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 10 }}>
+        <Logo />
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 10, flexShrink: 1 }}>
+          {right ? (
+            <T size={13} weight={700} color="#a9a9b2" style={{ letterSpacing: 0.6, textTransform: "uppercase", flexShrink: 1 }} numberOfLines={1}>
+              {right}
+            </T>
+          ) : null}
+          {initials ? (
+            <View
+              accessible={false}
+              style={{
+                width: 44,
+                height: 44,
+                borderRadius: 22,
+                backgroundColor: "#26262a",
+                borderWidth: 2,
+                borderColor: ORANGE,
+                alignItems: "center",
+                justifyContent: "center",
+              }}
+            >
+              <T size={13} weight={700} color="#ffffff" maxFontSizeMultiplier={1}>
+                {initials}
+              </T>
+            </View>
+          ) : null}
+        </View>
+      </View>
+      {children}
+    </View>
+  )
+}
+
+/** La franja de arriba: cuántas paradas, quién lo ve y «Pausar» (o lo que toque). */
+function TripBand({
+  trip,
+  stops,
+  toLeave,
+  outdated,
+  onPause,
+  onUpdate,
+}: {
+  trip: Trip
+  stops: number
+  /** Lo que todavía espera «Salí»: sin eso, no hay nada que compartir. */
+  toLeave: number
+  outdated: boolean
+  onPause: () => void
+  onUpdate: () => Promise<void>
+}) {
+  /** Lo que salió mal al tocar «Actualizar» o «Activar»: se dice, no se traga. */
+  const [failed, setFailed] = useState("")
+  let tone: keyof typeof BAND = "off"
+  let text: string
+  let button: { label: string; onPress: () => void | Promise<void> } | null = null
+  const paradas = stops === 1 ? "1 parada" : `${stops} paradas`
+  if (outdated) {
+    tone = "paused"
+    text = "Tu app es antigua y ya no comparte tu ubicación."
+    button = { label: "Actualizar", onPress: onUpdate }
+  } else if (!trip.names) {
+    text = idleBandText(toLeave)
+  } else if (trip.mode === "on") {
+    tone = "on"
+    text = trip.offline ? "Sin señal. La tienda ve tu último punto." : `${paradas} · ${trip.names} te ve.`
+    button = { label: "Pausar", onPress: onPause }
+  } else if (trip.mode === "paused") {
+    tone = "paused"
+    text = "Tu ubicación está en pausa."
+    button = { label: "Reanudar", onPress: trip.activate }
+  } else if (trip.mode === "other") {
+    text = "Compartes desde otro celular."
+  } else if (trip.mode === "off") {
+    text = "No compartes tu ubicación. Tus entregas siguen disponibles."
+    button = { label: "Activar", onPress: trip.activate }
+  } else {
+    text = `Mientras llevas sus pedidos, ${trip.names} puede ver tu ubicación.`
+    button = { label: "Activar", onPress: trip.activate }
+  }
+  const look = BAND[tone]
+  return (
+    <View style={{ gap: 6 }}>
+      <View
+        accessibilityLiveRegion="polite"
+        style={{
+          backgroundColor: look.bg,
+          borderRadius: 14,
+          minHeight: 56,
+          paddingLeft: 12,
+          paddingRight: 6,
+          paddingVertical: 4,
+          flexDirection: "row",
+          alignItems: "center",
+          gap: 10,
+        }}
+      >
+        <View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: look.dot }} />
+        <T size={15} weight={500} color={look.text} style={{ flex: 1 }}>
+          {text}
+        </T>
+        {button ? (
+          // El botón de la franja lleva el color de la franja: el naranja es de la acción principal.
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={button.label}
+            onPress={() => {
+              setFailed("")
+              void Promise.resolve(button.onPress()).catch((e: unknown) =>
+                setFailed(e instanceof Error ? e.message : "No se pudo. Vuelve a intentarlo."),
+              )
+            }}
+            style={({ pressed }) => ({
+              minHeight: 48,
+              borderRadius: 10,
+              paddingHorizontal: 14,
+              backgroundColor: look.button,
+              alignItems: "center",
+              justifyContent: "center",
+              opacity: pressed ? 0.75 : 1,
+            })}
+          >
+            <T size={15} weight={700} color={INK}>
+              {button.label}
+            </T>
+          </Pressable>
+        ) : null}
+      </View>
+      {failed || trip.problem ? (
+        <T accessibilityRole="alert" size={15} color="#fde68a">
+          {failed || trip.problem}
+        </T>
+      ) : null}
+    </View>
+  )
+}
+
+/** «¿Pausar tu ubicación?»: con su motivo; la tienda ve el último punto y la hora. */
+function PauseSheet({
+  trip,
+  visible,
+  onClose,
+}: {
+  trip: Trip
+  visible: boolean
+  onClose: () => void
+}) {
+  return (
+    <Sheet
+      visible={visible}
+      onClose={onClose}
+      title="¿Pausar tu ubicación?"
+      text="La tienda verá tu último punto y la hora."
+    >
+      <Choices<Reason>
+        label="Motivo"
+        value={trip.reason}
+        options={[
+          { value: "none", label: "Prefiero no decir" },
+          { value: "lunch", label: "Almuerzo" },
+          { value: "personal", label: "Algo personal" },
+        ]}
+        onChange={trip.setReason}
+      />
+      <Action
+        label="Confirmar pausa"
+        kind="ink"
+        onPress={async () => {
+          await trip.pause()
+          onClose()
+        }}
+      />
+      <Action label="Seguir compartiendo" kind="link" onPress={onClose} />
+    </Sheet>
+  )
+}
+
+/* ---------------------------------------------------------------------------- «Hoy» */
+
 /**
- * Va dentro del desplazamiento de la app. `days` es lo que mandó el servidor: lo marcado y sin
- * enviar, «Deshacer» y lo rechazado salen aquí de la cola abierta con `useQueue`.
+ * `days` es lo que mandó el servidor: lo marcado y sin enviar, «Deshacer» y lo rechazado salen
+ * aquí de la cola abierta con `useQueue`.
  */
-export function Orders({
+export function Today({
   days: given,
+  ready,
+  error,
+  offline,
   enqueue,
   photoHeaders,
+  trip,
+  outdated,
+  onUpdate,
+  initials,
+  hasStores,
+  onShowQR,
+  refreshing,
+  onRefresh,
 }: {
   days: CourierDay[]
+  ready: boolean
+  error: string
+  /** El error es la falta de señal; si no, se dice el error de verdad. */
+  offline: boolean
   enqueue: Enqueue
   photoHeaders?: Record<string, string>
+  trip: Trip
+  outdated: boolean
+  onUpdate: () => Promise<void>
+  initials: string
+  hasStores: boolean
+  onShowQR: () => void
+  refreshing: boolean
+  onRefresh: () => void
 }) {
+  const theme = useTheme()
   const queue = useQueueView()
   const [open, setOpen] = useState<Open | null>(null)
-  const [filter, setFilter] = useState<string | null>(null)
+  const [chosen, setChosen] = useState<string | null>(null)
   const [done, setDone] = useState<Done | null>(null)
+  const [pausing, setPausing] = useState(false)
   const fresh = useFresh(given, open)
   const waiting = useMemo(() => queue.pending.filter((i) => i.rejected === null), [queue.pending])
   const days = useMemo(() => withPending(fresh, waiting), [fresh, waiting])
-  const cash = useCash(open?.action === "cash", queue.pending.length)
-
-  const close = () => setOpen(null)
-  /** Lo marcado vuelve a la lista con su resumen. */
-  const finish = (marked: Done) => {
-    setDone(marked)
-    close()
-  }
-
-  const shown = days.filter((day) => !filter || day.store.storeId === filter)
-  const visible = shown.length > 0 ? shown : days
-  const next = done ? nextAfter(days, done.orderId) : null
-  const total = days.reduce((sum, day) => sum + day.orders.length, 0)
+  const plan = todayPlan(days, chosen)
+  const toLeave = plan.sections.reduce((sum, s) => sum + s.toLeave.length, 0)
   const rejected = queue.pending.filter((item) => item.rejected !== null)
-  // Lo que todavía se puede deshacer de lo que acaba de marcar.
   const undoable = waiting.filter(
     (item) => done?.keys.includes(item.key) && Date.now() - item.at < UNDO_MS,
   )
-
-  return (
-    <View style={local.list}>
-      {days[0] ? (
-        <View>
-          <Text accessibilityRole="header" style={styles.heading}>
-            {dayTitle(days[0].today)}
-          </Text>
-          <Text style={local.muted}>{total === 1 ? "1 entrega" : `${total} entregas`}</Text>
-        </View>
-      ) : (
-        <View style={styles.card}>
-          <Text style={styles.heading}>Todavía no repartes para ninguna tienda</Text>
-          <Text style={styles.body}>
-            Muestra tu código de «Mi QR» a quien administra la tienda. Sus entregas aparecen
-            aquí.
-          </Text>
-        </View>
-      )}
-      {days.length > 1 ? (
-        <ScrollView horizontal accessibilityLabel="Tus tiendas" contentContainerStyle={local.row}>
-          <Chip label={`Todas · ${total}`} active={!filter} onPress={() => setFilter(null)} />
-          {days.map((day) => (
-            <Chip
-              key={day.store.storeId}
-              label={`${day.store.name} · ${day.orders.length}`}
-              color={day.store.color}
-              active={filter === day.store.storeId}
-              onPress={() => setFilter(day.store.storeId)}
-            />
-          ))}
-        </ScrollView>
+  const close = () => setOpen(null)
+  const finish = (marked: Done) => {
+    confirmed()
+    // «Ahora» queda fijo: la que sigue en la ruta tras la marcada, o la misma si espera a la tienda.
+    // No vuelve a la primera cuando se va el aviso.
+    setChosen((old) => marked.keep ?? (marked.orderId ? nextAfter(days, marked.orderId) : old))
+    setDone(marked)
+    close()
+  }
+  const title = days[0] ? dayTitle(days[0].today) : "Hoy"
+  const top = (
+    <InkTop right={title} initials={initials}>
+      {hasStores && ready ? (
+        <TripBand
+          trip={trip}
+          stops={plan.stops}
+          toLeave={toLeave}
+          outdated={outdated}
+          onPause={() => setPausing(true)}
+          onUpdate={onUpdate}
+        />
       ) : null}
+    </InkTop>
+  )
+
+  if (!hasStores)
+    return (
+      <Empty top={top} title="Todavía no repartes para ninguna tienda">
+        <T size={17}>
+          Muestra tu código de «Mi QR» a quien administra la tienda. Te agrega en el momento y sus
+          entregas aparecen aquí.
+        </T>
+        <View style={{ flex: 1 }} />
+        <Action label="Mostrar mi QR" icon="qr" onPress={onShowQR} />
+      </Empty>
+    )
+  if (!ready)
+    return error ? (
+      <Empty top={top} title={offline ? "Sin señal, no hay lista" : "No pudimos traer tu lista"}>
+        <T size={17}>
+          {offline
+            ? "La lista del día no se guarda en el celular: se pide a la tienda cada vez. Busca señal y vuelve a intentar."
+            : error}
+        </T>
+        <Note tone="ok">Lo que ya marcaste no se pierde: está guardado y se envía solo.</Note>
+        <View style={{ flex: 1 }} />
+        <Action label="Volver a intentar" onPress={onRefresh} />
+      </Empty>
+    ) : (
+      <Empty top={top} title="Abriendo tu día…">
+        <Label>Trayendo tus entregas</Label>
+        {[0, 1, 2].map((n) => (
+          <View key={n} style={{ height: 84, borderRadius: 20, backgroundColor: theme.card, opacity: 0.7 }} />
+        ))}
+      </Empty>
+    )
+
+  const tomorrow = days.filter((day) => day.tomorrow > 0)
+  return (
+    <View style={{ flex: 1 }}>
+      {top}
+      <ScrollView
+        style={{ flex: 1 }}
+        contentContainerStyle={{ padding: 16, paddingTop: 12, gap: 10 }}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
+      >
+        {error ? (
+          <Note tone="warn" icon={offline ? "nosig" : "warn"}>
+            {offline ? "Sin señal: la lista puede estar atrasada." : `${error} La lista puede estar atrasada.`}
+          </Note>
+        ) : null}
+        {waiting.some((item) => item.tries > 0) ? (
+          <Note tone="ink" icon="nosig" alert>
+            Todavía no se envía: lo que marcaste sale en cuanto haya señal.
+          </Note>
+        ) : null}
+        {rejected.map((item) => (
+          <Rejected key={item.key} item={item} days={given} onOk={() => queue.undo([item.key])} />
+        ))}
+        {plan.total === 0 ? (
+          <View style={{ alignItems: "center", gap: 12, paddingVertical: 24 }}>
+            <SofiAttentive size={112} />
+            <T size={22} weight={700} style={{ textAlign: "center" }}>
+              Hoy no tienes entregas
+            </T>
+            <T size={17} weight={600} style={{ textAlign: "center" }}>
+              Cuando una tienda te asigne una entrega, aparece aquí y te avisamos.
+            </T>
+            {tomorrow.map((day) => (
+              <T key={day.store.storeId} size={15} color={theme.muted} style={{ textAlign: "center" }}>
+                Mañana: {day.tomorrow === 1 ? "1 entrega" : `${day.tomorrow} entregas`} de {day.store.name}.
+              </T>
+            ))}
+          </View>
+        ) : (
+          plan.sections.map((section, n) => (
+            <StoreBlock
+              key={section.day.store.storeId}
+              section={section}
+              nowHere={plan.now?.day.store.storeId === section.day.store.storeId}
+              lead={!plan.now && n === plan.sections.findIndex((s) => s.toLeave.length > 0)}
+              onChoose={(id) => setChosen(id)}
+              onOpen={setOpen}
+            />
+          ))
+        )}
+      </ScrollView>
       {done ? (
-        <DoneBanner
+        <DoneToast
           key={done.keys.join()}
           text={done.text}
           until={Math.max(0, ...undoable.map((item) => item.at + UNDO_MS))}
@@ -338,39 +524,24 @@ export function Orders({
             await queue.undo(done.keys)
             setDone(null)
           }}
+          onGone={() => setDone((old) => (old === done ? null : old))}
         />
       ) : null}
-      {waiting.some((item) => item.tries > 0) ? (
-        <Text accessibilityLiveRegion="polite" style={local.warning}>
-          Todavía no se envía: lo que marcaste está guardado y sale en cuanto haya señal.
-        </Text>
-      ) : null}
-      {rejected.map((item) => (
-        <View key={item.key} accessibilityRole="alert" style={local.danger}>
-          <Text style={local.strong}>No se pudo: {item.label}</Text>
-          <Text style={styles.body}>{item.rejected}</Text>
-          <Action label="Entendido" secondary onPress={() => queue.undo([item.key])} />
-        </View>
-      ))}
-      {visible.map((day) => (
-        <StoreDay
-          key={day.store.storeId}
-          day={day}
-          next={next}
-          photoHeaders={photoHeaders}
-          onOpen={setOpen}
+      {plan.now ? (
+        <NowCard
+          order={plan.now.order}
+          day={plan.now.day}
+          onOpen={(action) => setOpen({ action, orderId: plan.now!.order.id })}
         />
-      ))}
-      <MoneyBar
-        stores={(cash.cash ?? []).filter((one) => !filter || one.store.storeId === filter)}
-        onOpen={() => setOpen({ action: "cash" })}
-      />
+      ) : null}
+      <PauseSheet trip={trip} visible={pausing} onClose={() => setPausing(false)} />
       <ActionScreen
         open={open}
         days={days}
+        server={fresh}
+        queued={waiting}
         enqueue={enqueue}
         photoHeaders={photoHeaders}
-        cash={cash}
         onOpen={setOpen}
         onBack={close}
         onDone={finish}
@@ -379,40 +550,414 @@ export function Orders({
   )
 }
 
+function Empty({ top, title, children }: { top: ReactNode; title: string; children: ReactNode }) {
+  return (
+    <View style={{ flex: 1 }}>
+      {top}
+      <ScrollView contentContainerStyle={{ flexGrow: 1, padding: 22, gap: 14 }}>
+        <T accessibilityRole="header" size={28} weight={700} style={{ letterSpacing: -0.8 }}>
+          {title}
+        </T>
+        {children}
+      </ScrollView>
+    </View>
+  )
+}
+
+/** Sofi atenta: acompaña cuando se espera (sin entregas, el correo). Solo adorno. */
+export function SofiAttentive({ size = 68 }: { size?: number }) {
+  return (
+    <Image
+      accessible={false}
+      source={require("./assets/sofi-atenta.webp")}
+      style={{ width: size, height: size }}
+      resizeMode="contain"
+    />
+  )
+}
+
+/** Lo que el servidor rechazó: el monto y el pedido, y qué hacer con la plata cobrada. */
+function Rejected({ item, days, onOk }: { item: Pending; days: CourierDay[]; onOk: () => Promise<void> }) {
+  const day = days.find((d) => d.store.storeId === item.storeId)
+  const payments = (item.data.payments as { amountCents: number }[] | undefined) ?? []
+  const cents = payments.reduce((sum, p) => sum + p.amountCents, 0)
+  const amount = cents && day ? `, ${money(cents, day.store.currency)}` : ""
+  const store = day?.store.name ?? "la tienda"
+  const theme = useTheme()
+  return (
+    <Note tone="bad" alert>
+      <T size={15} weight={700} color={theme.bad}>
+        No se envió: {item.label}
+        {amount}.
+      </T>
+      <T size={15} color={theme.bad}>
+        {item.rejected}
+        {/* Solo el efectivo lo tiene él en la mano: POS y Yape ya están en la cuenta de la tienda. */}
+        {day && cashInHand(item.data, day.methods) > 0 ? ` Guarda la plata y avisa a ${store}.` : ""}
+      </T>
+      <Action label="Entendido" kind="ink" compact onPress={onOk} />
+    </Note>
+  )
+}
+
+/** Lo de una tienda: en la calle, por salir, la agencia y lo listo, con los datos de hoy. */
+function StoreBlock({
+  section,
+  nowHere,
+  lead,
+  onChoose,
+  onOpen,
+}: {
+  section: StoreSection
+  nowHere: boolean
+  lead: boolean
+  onChoose: (id: string) => void
+  onOpen: (open: Open) => void
+}) {
+  const theme = useTheme()
+  const { day, street, toLeave, agency, done, packing } = section
+  const { name, currency } = day.store
+  // Lo de mañana se dice aunque la única parada de hoy esté en «Ahora» o no haya nada hoy.
+  if (!street.length && !toLeave.length && !agency.length && !done.length && !packing && !day.tomorrow)
+    return null
+  return (
+    <View style={{ gap: 8 }}>
+      {street.length ? (
+        <>
+          <Label>{nowHere ? `Después, de ${name} · ${street.length}` : `${name} · en la calle · ${street.length}`}</Label>
+          {street.map((order) => (
+            <Row
+              key={order.id}
+              color={day.store.color}
+              title={`${shortName(order.customerName)}${order.pickup && !order.pickup.done ? " · recoger" : ""}`}
+              sub={[order.zone ?? order.address, order.slot].filter(Boolean).join(" · ")}
+              right={chargeText(order, currency)}
+              onPress={() => onChoose(order.id)}
+              hint="La pone abajo, en «Ahora»"
+            />
+          ))}
+        </>
+      ) : null}
+      {toLeave.length ? (
+        <>
+          <Label>{`${name} · por salir · ${toLeave.length}`}</Label>
+          <View style={{ flexDirection: "row", backgroundColor: theme.card, borderRadius: 20, borderWidth: 1, borderColor: theme.line, overflow: "hidden" }}>
+            <View style={{ width: 8, backgroundColor: day.store.color ?? BRAND }} />
+            <View style={{ flex: 1, padding: 14, gap: 8 }}>
+              <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
+                <StoreTag name={name} color={day.store.color} />
+                <T size={19} weight={700}>
+                  {toLeave.length} por salir
+                </T>
+              </View>
+              <T size={15} color={theme.muted}>
+                {toLeave.map((o) => shortName(o.customerName)).join(" · ")}
+              </T>
+              {day.sencilloCents > 0 ? (
+                <View style={{ alignSelf: "flex-start", backgroundColor: theme.amberBg, borderRadius: 8, paddingHorizontal: 9, paddingVertical: 3 }}>
+                  <T size={15} weight={600} color={theme.amber}>
+                    Sal con {money(day.sencilloCents, currency)} de sencillo
+                  </T>
+                </View>
+              ) : null}
+              <Action
+                label="Revisar y salir"
+                icon="box"
+                compact
+                kind={lead ? "primary" : "outline"}
+                onPress={() => onOpen({ action: "leave", storeId: day.store.storeId })}
+              />
+            </View>
+          </View>
+        </>
+      ) : null}
+      {agency.length ? (
+        <>
+          <Label>{`${name} · agencia · ${agency.length}`}</Label>
+          {agency.map((order) => (
+            <Row
+              key={order.id}
+              color={day.store.color}
+              title={`${shortName(order.customerName)} · agencia`}
+              sub={`Dejar en ${order.agency ?? "la agencia"}${order.zone ? ` · va a ${order.zone}` : ""}`}
+              right="No cobra"
+              onPress={() => onChoose(order.id)}
+              hint="La pone abajo, en «Ahora»"
+            />
+          ))}
+        </>
+      ) : null}
+      {packing > 0 ? (
+        <T size={15} color={theme.muted}>
+          {packing === 1 ? "1 más se está empacando" : `${packing} más se están empacando`} en {name}.
+        </T>
+      ) : null}
+      {done.length ? (
+        <>
+          <Label>{`${name} · listo · ${done.length}`}</Label>
+          {done.map((order) => (
+            <Row
+              key={order.id}
+              color={day.store.color}
+              title={shortName(order.customerName)}
+              sub={doneText(order)}
+              dim
+            />
+          ))}
+        </>
+      ) : null}
+      {day.tomorrow > 0 ? (
+        <T size={15} color={theme.muted}>
+          Mañana: {day.tomorrow === 1 ? "1 entrega" : `${day.tomorrow} entregas`} de {name}.
+        </T>
+      ) : null}
+    </View>
+  )
+}
+
+/** Una fila compacta con la banda de su tienda; tocarla la pone en «Ahora». */
+function Row({
+  color,
+  title,
+  sub,
+  right,
+  onPress,
+  hint,
+  dim,
+}: {
+  color: string | null
+  title: string
+  sub: string
+  right?: string
+  onPress?: () => void
+  hint?: string
+  dim?: boolean
+}) {
+  const theme = useTheme()
+  return (
+    <Pressable
+      accessibilityRole={onPress ? "button" : undefined}
+      accessibilityLabel={[title, sub, right].filter(Boolean).join(", ")}
+      accessibilityHint={hint}
+      disabled={!onPress}
+      onPress={onPress}
+      style={({ pressed }) => ({
+        minHeight: 64,
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 10,
+        paddingRight: 10,
+        backgroundColor: theme.card,
+        borderColor: theme.line,
+        borderWidth: 1,
+        borderRadius: 16,
+        overflow: "hidden",
+        opacity: dim ? 0.6 : pressed ? 0.75 : 1,
+      })}
+    >
+      <View style={{ width: 8, alignSelf: "stretch", backgroundColor: color ?? BRAND }} />
+      <View style={{ flex: 1, paddingVertical: 8 }}>
+        <T size={16} weight={700}>
+          {title}
+        </T>
+        {sub ? (
+          <T size={15} color={theme.muted}>
+            {sub}
+          </T>
+        ) : null}
+      </View>
+      {right ? (
+        <T size={17} weight={700}>
+          {right}
+        </T>
+      ) : null}
+      {onPress ? <Icon name="go" color={theme.muted} /> : null}
+    </Pressable>
+  )
+}
+
+/** La parada de ahora, fija sobre la navegación: ir (llamar, mapa) y después la acción. */
+function NowCard({
+  order,
+  day,
+  onOpen,
+}: {
+  order: CourierOrder
+  day: CourierDay
+  onOpen: (action: "deliver" | "pickup" | "agency") => void
+}) {
+  const theme = useTheme()
+  const { currency } = day.store
+  const { action, label } = actionOf(order)
+  const charge = !isPaid(order) && !isWaiting(order) && order.trip === "route"
+  const line = stopLine(order, currency)
+  return (
+    <View style={{ paddingHorizontal: 12, paddingBottom: 10 }}>
+      <View
+        accessibilityLabel="Ahora"
+        style={{
+          backgroundColor: theme.card,
+          borderRadius: 24,
+          flexDirection: "row",
+          overflow: "hidden",
+          elevation: 10,
+          shadowColor: "#000",
+          borderWidth: theme.dark ? 1 : 0,
+          borderColor: theme.line,
+        }}
+      >
+        <View style={{ width: 8, backgroundColor: day.store.color ?? BRAND }} />
+        <View style={{ flex: 1, padding: 14, paddingTop: 12, gap: 6 }}>
+          <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
+            <StoreTag name={day.store.name} color={day.store.color} />
+            {charge ? (
+              <Amount
+                symbol={currencySymbol(currency)}
+                value={amountText(order.doorCents || order.dueCents, currency)}
+                size={40}
+              />
+            ) : (
+              <T size={19} weight={700}>
+                {chargeText(order, currency)}
+              </T>
+            )}
+          </View>
+          <T size={17} weight={600}>
+            {order.customerName}
+          </T>
+          <T size={20} weight={700} style={{ letterSpacing: -0.3 }}>
+            {order.trip === "agency" ? `Dejar en ${order.agency ?? "la agencia"}` : order.address}
+          </T>
+          {line ? (
+            <T size={15} weight={500} color={theme.muted}>
+              {line}
+            </T>
+          ) : null}
+          {order.trip === "route" ? (
+            <View style={{ flexDirection: "row", gap: 10 }}>
+              {order.phone ? (
+                <Action
+                  label="Llamar"
+                  icon="tel"
+                  kind="outline"
+                  compact
+                  style={{ flex: 1 }}
+                  onPress={() => Linking.openURL(telURL(order.phone ?? ""))}
+                />
+              ) : null}
+              {order.address ? (
+                <Action
+                  label="Abrir el mapa"
+                  icon="map"
+                  kind="outline"
+                  compact
+                  style={{ flex: 1 }}
+                  onPress={() => Linking.openURL(mapURL(order))}
+                />
+              ) : null}
+            </View>
+          ) : null}
+          <Action label={label} onPress={() => onOpen(action)} />
+        </View>
+      </View>
+    </View>
+  )
+}
+
+/** El resumen de lo marcado, con «Deshacer» mientras no se envió; la barra se acaba en 5 s. */
+function DoneToast({
+  text,
+  until,
+  onUndo,
+  onGone,
+}: {
+  text: string
+  until: number
+  onUndo: () => Promise<void>
+  onGone: () => void
+}) {
+  const [, setNow] = useState(0)
+  const left = useRef(new Animated.Value(Math.max(0, until - Date.now()) / UNDO_MS)).current
+  useEffect(() => {
+    const wait = until - Date.now()
+    Animated.timing(left, { toValue: 0, duration: Math.max(0, wait), useNativeDriver: false }).start()
+    if (wait <= 0) {
+      const gone = setTimeout(onGone, 4000)
+      return () => clearTimeout(gone)
+    }
+    const timer = setTimeout(() => setNow(until), wait + 10)
+    const gone = setTimeout(onGone, wait + 4000)
+    return () => {
+      clearTimeout(timer)
+      clearTimeout(gone)
+    }
+  }, [until])
+  const canUndo = Date.now() < until
+  return (
+    <View
+      accessibilityLiveRegion="polite"
+      style={{
+        backgroundColor: INK,
+        borderRadius: 16,
+        marginHorizontal: 12,
+        marginBottom: 8,
+        minHeight: 58,
+        paddingLeft: 14,
+        paddingRight: 6,
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 10,
+        overflow: "hidden",
+      }}
+    >
+      <T size={15} color="#ffffff" style={{ flex: 1, paddingVertical: 8 }}>
+        {text}
+      </T>
+      {canUndo ? <Action label="Deshacer" compact onPress={onUndo} /> : null}
+      <Animated.View
+        style={{
+          position: "absolute",
+          left: 0,
+          bottom: 0,
+          height: 4,
+          backgroundColor: ORANGE,
+          width: left.interpolate({ inputRange: [0, 1], outputRange: ["0%", "100%"] }),
+        }}
+      />
+    </View>
+  )
+}
+
+/* ------------------------------------------------------------ la pantalla de una acción */
+
 /** La pantalla completa de la acción abierta, si hay una y su pedido sigue en la lista. */
 function ActionScreen({
   open,
   days,
+  server,
+  queued,
   enqueue,
   photoHeaders,
-  cash,
   onOpen,
   onBack,
   onDone,
 }: {
   open: Open | null
   days: CourierDay[]
+  /** Lo que dijo el servidor, sin lo marcado en la cola. */
+  server: CourierDay[]
+  queued: Pending[]
   enqueue: Enqueue
   photoHeaders?: Record<string, string>
-  cash: ReturnType<typeof useCash>
   onOpen: (open: Open) => void
   onBack: () => void
   onDone: (done: Done) => void
 }) {
   if (!open) return null
-  if (open.action === "cash") return <CashScreen {...cash} onBack={onBack} />
   if (open.action === "leave") {
     const day = days.find((d) => d.store.storeId === open.storeId)
     if (!day) return null
-    return (
-      <LeaveScreen
-        day={day}
-        enqueue={enqueue}
-        photoHeaders={photoHeaders}
-        onBack={onBack}
-        onDone={onDone}
-      />
-    )
+    return <LeaveScreen day={day} enqueue={enqueue} photoHeaders={photoHeaders} onBack={onBack} onDone={onDone} />
   }
   const day = days.find((d) => d.orders.some((o) => o.id === open.orderId))
   const order = day?.orders.find((o) => o.id === open.orderId)
@@ -420,383 +965,206 @@ function ActionScreen({
   const props = { day, order, enqueue, photoHeaders, onBack, onDone }
   const missed = () => onOpen({ action: "not_delivered", orderId: order.id })
   const key = `${open.action}-${order.id}`
-  if (open.action === "deliver") return <DeliverScreen key={key} {...props} onMissed={missed} />
+  if (open.action === "deliver")
+    return (
+      <DeliverScreen
+        key={key}
+        {...props}
+        onMissed={missed}
+        served={server.flatMap((d) => d.orders).find((o) => o.id === order.id) ?? null}
+        proofQueued={queued.some((item) => item.orderId === order.id && item.kind === "proof")}
+      />
+    )
   if (open.action === "pickup") return <PickupScreen key={key} {...props} onMissed={missed} />
   if (open.action === "agency") return <AgencyScreen key={key} {...props} />
   return <MissedScreen key={key} {...props} />
 }
 
-/** El resumen de lo marcado, con «Deshacer» mientras no se envió. */
-function DoneBanner({
-  text,
-  until,
-  onUndo,
-}: {
-  text: string
-  until: number
-  onUndo: () => Promise<void>
-}) {
-  const [, setNow] = useState(0)
+/** El teclado abierto: la pantalla de cobro se compacta para que el vuelto y el botón se vean. */
+function useKeyboard() {
+  const [open, setOpen] = useState(false)
   useEffect(() => {
-    const wait = until - Date.now()
-    if (wait <= 0) return
-    const timer = setTimeout(() => setNow(until), wait + 10)
-    return () => clearTimeout(timer)
-  }, [until])
-  return (
-    <View accessibilityLiveRegion="polite" style={local.success}>
-      <Text style={local.strong}>{text}</Text>
-      {Date.now() < until ? <Action label="Deshacer" secondary onPress={onUndo} /> : null}
-    </View>
-  )
+    const show = Keyboard.addListener("keyboardDidShow", () => setOpen(true))
+    const hide = Keyboard.addListener("keyboardDidHide", () => setOpen(false))
+    return () => {
+      show.remove()
+      hide.remove()
+    }
+  }, [])
+  return open
 }
-
-/** Lo de una tienda: su nombre y su color, «Salí con los N», la ruta y lo de la agencia. */
-function StoreDay({
-  day,
-  next,
-  photoHeaders,
-  onOpen,
-}: {
-  day: CourierDay
-  next: string | null
-  photoHeaders?: Record<string, string>
-  onOpen: (open: Open) => void
-}) {
-  const { toLeave, route, agency, packing } = groupsOf(day)
-  return (
-    <View style={local.list}>
-      <StoreName day={day} extra={` · ${day.orders.length}`} />
-      {day.shippedAt ? <Text style={local.muted}>Salió {clockText(day.shippedAt)}</Text> : null}
-      {toLeave.length > 0 ? (
-        <View style={styles.card}>
-          <Text style={local.strong}>Por salir: {toLeave.length}</Text>
-          <Text style={local.muted}>
-            {toLeave.map((o) => shortName(o.customerName)).join(" · ")}
-          </Text>
-          <Action
-            label={`Salí con ${toLeave.length === 1 ? "el pedido" : `los ${toLeave.length}`}`}
-            onPress={() => onOpen({ action: "leave", storeId: day.store.storeId })}
-          />
-        </View>
-      ) : null}
-      {route.map((order) => (
-        <OrderCard
-          key={order.id}
-          order={order}
-          day={day}
-          next={next === order.id}
-          photoHeaders={photoHeaders}
-          onOpen={() =>
-            onOpen({ action: toPick(order) ? "pickup" : "deliver", orderId: order.id })
-          }
-        />
-      ))}
-      {agency.map((order) => (
-        <AgencyCard
-          key={order.id}
-          order={order}
-          next={next === order.id}
-          onOpen={() => onOpen({ action: "agency", orderId: order.id })}
-        />
-      ))}
-      {packing > 0 ? (
-        <Text style={local.note}>
-          {packing === 1 ? "1 más se está empacando" : `${packing} más se están empacando`} en la
-          tienda.
-        </Text>
-      ) : null}
-      {day.orders.length === 0 ? (
-        <Text style={local.note}>Hoy no tienes entregas de {day.store.name}.</Text>
-      ) : null}
-      {day.tomorrow > 0 ? (
-        <Text style={local.muted}>
-          Mañana: {day.tomorrow === 1 ? "1 entrega" : `${day.tomorrow} entregas`}.
-        </Text>
-      ) : null}
-    </View>
-  )
-}
-
-function StoreName({ day, extra = "" }: { day: Pick<CourierDay, "store">; extra?: string }) {
-  return (
-    <View style={local.row}>
-      <View style={[local.dot, day.store.color ? { backgroundColor: day.store.color } : null]} />
-      <Text accessibilityRole="header" style={local.strong}>
-        {day.store.name}
-        {extra}
-      </Text>
-    </View>
-  )
-}
-
-/** La tarjeta de la lista: el pedido y su botón. No se expande nunca. */
-function OrderCard({
-  order,
-  day,
-  next,
-  photoHeaders,
-  onOpen,
-}: {
-  order: CourierOrder
-  day: CourierDay
-  next: boolean
-  photoHeaders?: Record<string, string>
-  onOpen: () => void
-}) {
-  const done = isDone(order)
-  const back = isBack(order)
-  const pick = toPick(order)
-  const { currency, storeId } = day.store
-  const line = order.lines[0]
-  const doneWord = order.pickup ? "Recogido" : "Entregado"
-  let state: string
-  if (back)
-    state =
-      order.step === "at_store"
-        ? "Ya está en la tienda."
-        : `No se entregó: ${order.missed?.reason.toLowerCase() ?? "vuelve a la tienda"}.`
-  // Sin su hora, todavía está en la cola: se envía en un momento.
-  else if (done)
-    state = order.doneAt
-      ? `${doneWord} ${clockText(order.doneAt)}`
-      : `${doneWord}: se envía a la tienda`
-  else if (pick && order.pickup?.kind === "return") state = "No cobras nada: solo recoges."
-  else if (pick) state = `Lleva y recoge · ${chargeText(order, currency)}`
-  else state = chargeText(order, currency)
-  const badge = back ? "Vuelve a la tienda" : done ? doneWord : pick ? "Recoger" : null
-  return (
-    <View style={[styles.card, next && local.next, (done || back) && local.dimmed]}>
-      {next ? <Text style={local.nextText}>Sigue</Text> : null}
-      <View style={local.line}>
-        {line ? (
-          <View>
-            <ProductImage
-              storeId={storeId}
-              photoId={line.photoId}
-              label={line.name}
-              headers={photoHeaders}
-              size={52}
-            />
-            {order.lines.length > 1 ? (
-              <Text style={local.muted}>+{order.lines.length - 1} más</Text>
-            ) : null}
-          </View>
-        ) : null}
-        <View style={local.grow}>
-          <Text style={local.strong}>
-            {order.number} · {shortName(order.customerName)}
-          </Text>
-          <Text style={local.muted}>{order.address}</Text>
-          {badge ? <Text style={local.badge}>{badge}</Text> : null}
-        </View>
-      </View>
-      <Text style={styles.body}>{state}</Text>
-      {done || back ? null : (
-        <>
-          {order.phone ? (
-            <Action
-              label={`Llamar a ${firstName(order.customerName)}`}
-              secondary
-              onPress={() => Linking.openURL(telURL(order.phone ?? ""))}
-            />
-          ) : null}
-          <Action
-            label={
-              pick
-                ? "Recoger"
-                : isPaid(order) && !order.waitingStore
-                  ? "Entregado"
-                  : "Cobrar y entregar"
-            }
-            onPress={onOpen}
-          />
-        </>
-      )}
-    </View>
-  )
-}
-
-/** Lo que sale por agencia: lo deja de camino, con su número y la foto del comprobante. */
-function AgencyCard({
-  order,
-  next,
-  onOpen,
-}: {
-  order: CourierOrder
-  next: boolean
-  onOpen: () => void
-}) {
-  const done = isDone(order)
-  const agency = order.agency ?? "la agencia"
-  return (
-    <View style={[styles.card, next && local.next, done && local.dimmed]}>
-      {next ? <Text style={local.nextText}>Sigue</Text> : null}
-      <Text style={local.strong}>
-        {order.number} · {shortName(order.customerName)}
-      </Text>
-      <Text style={local.muted}>
-        {order.zone ? `Va a ${order.zone} por ${agency}` : `Por ${agency}`}
-      </Text>
-      <Text style={local.badge}>{done ? "En la agencia" : "Agencia"}</Text>
-      <Text style={styles.body}>
-        {done
-          ? `Lo dejaste${order.tracking ? `: N.º ${order.tracking}` : ""}.`
-          : "Lo dejas en la agencia de camino. No cobra."}
-      </Text>
-      {done ? null : <Action label={`Dejar en ${agency}`} onPress={onOpen} />}
-    </View>
-  )
-}
-
-/** Lo que le falta entregar a la tienda. Sin efectivo cobrado ni por entregar, no ocupa lugar. */
-function MoneyBar({ stores, onOpen }: { stores: CourierCash[]; onOpen: () => void }) {
-  const active = stores.filter((one) => one.collectedCents + one.toHandOverCents > 0)
-  const first = active[0]
-  if (!first) return null
-  const { currency } = first.store
-  const same = active.every((one) => one.store.currency === currency)
-  const owed = active.reduce((total, one) => total + one.toHandOverCents, 0)
-  return (
-    <View style={styles.card}>
-      <Text style={local.strong}>Mi plata hoy</Text>
-      <Text style={styles.body}>
-        {same
-          ? owed > 0
-            ? `Te falta entregar ${money(owed, currency)}`
-            : "Ya entregaste todo"
-          : "Mira lo que cobraste"}
-      </Text>
-      <Action label="Ver mi plata" secondary onPress={onOpen} />
-    </View>
-  )
-}
-
-/* ------------------------------------------------------------ las piezas de una acción */
 
 /**
- * Cada acción en su pantalla completa: arriba «Volver», la clienta con «Llamar» y «Abrir el mapa»;
- * en el medio lo que cobra y entrega; abajo, fijo, el botón que confirma. «Atrás» de Android vuelve.
+ * Cada acción en su pantalla completa: arriba, compacto, la clienta con «Llamar» y «Mapa» y la
+ * salida («No se entregó») en la barra, lejos del botón; en el medio lo que cobra y entrega; abajo,
+ * fijo, lo que falta y el botón que confirma. «Atrás» de Android vuelve.
  */
-function Screen({
-  order,
-  title,
+function Frame({
+  head,
   onBack,
   footer,
   children,
+  compact,
 }: {
-  order?: CourierOrder
-  title: string
+  head: ReactNode
   onBack: () => void
   footer: ReactNode
   children: ReactNode
+  /** Con el teclado abierto: solo una barra con lo esencial. */
+  compact?: ReactNode
 }) {
   return (
-    <Modal visible animationType="slide" onRequestClose={onBack}>
-      <SafeAreaView style={local.screen}>
-        <ScrollView contentContainerStyle={styles.page} keyboardShouldPersistTaps="handled">
-          <Action label="Volver" secondary onPress={onBack} />
-          <Text accessibilityRole="header" style={styles.title}>
-            {title}
-          </Text>
-          {order ? <CustomerBar order={order} /> : null}
+    <Modal visible animationType="slide" onRequestClose={onBack} statusBarTranslucent>
+      <SafeAreaProvider>
+        <FrameBody head={head} footer={footer} compact={compact}>
           {children}
-        </ScrollView>
-        <View style={local.footer}>{footer}</View>
-      </SafeAreaView>
+        </FrameBody>
+      </SafeAreaProvider>
     </Modal>
   )
 }
 
-function CustomerBar({ order }: { order: CourierOrder }) {
+function FrameBody({
+  head,
+  footer,
+  children,
+  compact,
+}: {
+  head: ReactNode
+  footer: ReactNode
+  children: ReactNode
+  compact?: ReactNode
+}) {
+  const theme = useTheme()
+  const insets = useSafeAreaInsets()
+  const keyboard = useKeyboard()
+  const small = Boolean(compact) && keyboard
   return (
-    <View style={styles.card}>
-      <Text style={styles.heading}>{order.customerName}</Text>
-      <Text style={styles.body}>
-        {order.number} · {order.address}
-      </Text>
-      {order.notes ? <Text style={local.muted}>{order.notes}</Text> : null}
-      {order.phone ? (
-        <Action label="Llamar" secondary onPress={() => Linking.openURL(telURL(order.phone ?? ""))} />
-      ) : null}
-      {order.trip === "route" && order.address ? (
-        <Action label="Abrir el mapa" secondary onPress={() => Linking.openURL(mapURL(order))} />
-      ) : null}
+    <KeyboardAvoidingView behavior="padding" style={{ flex: 1, backgroundColor: theme.bg }}>
+      <Bar onInk />
+      <View key="head" style={{ backgroundColor: INK, paddingTop: insets.top, borderBottomLeftRadius: small ? 0 : 26, borderBottomRightRadius: small ? 0 : 26 }}>
+        {small ? compact : head}
+      </View>
+      {small ? (
+        <View key="space" style={{ flex: 1 }} />
+      ) : (
+        <ScrollView
+          key="body"
+          style={{ flex: 1 }}
+          contentContainerStyle={{ padding: 16, gap: 12 }}
+          keyboardShouldPersistTaps="handled"
+        >
+          {children}
+        </ScrollView>
+      )}
+      <View
+        key="dock"
+        style={{
+          backgroundColor: theme.card,
+          borderTopWidth: 1,
+          borderColor: theme.line,
+          paddingHorizontal: 16,
+          paddingTop: 11,
+          paddingBottom: (keyboard ? 0 : insets.bottom) + 10,
+          gap: 8,
+        }}
+      >
+        {footer}
+      </View>
+    </KeyboardAvoidingView>
+  )
+}
+
+/** «‹ Hoy» y, a la derecha, la salida (no se entregó, no se pudo recoger). */
+function TopBar({ onBack, alt }: { onBack: () => void; alt?: { label: string; onPress: () => void } }) {
+  return (
+    <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 10 }}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel="Volver a Hoy"
+        onPress={onBack}
+        style={{ minHeight: 56, minWidth: 76, flexDirection: "row", alignItems: "center", gap: 6 }}
+      >
+        <Icon name="back" color="#d4d4d8" />
+        <T size={16} weight={600} color="#d4d4d8">
+          Hoy
+        </T>
+      </Pressable>
+      {alt ? <Action label={alt.label} kind="onInk" compact onPress={alt.onPress} style={{ flexShrink: 1 }} /> : null}
     </View>
   )
 }
 
-/** El botón de abajo: se activa solo cuando está todo; si falta algo, lo dice. */
-function Confirm({
-  label,
-  missing,
-  onConfirm,
-}: {
-  label: string
-  missing?: string | null
-  onConfirm: () => void | Promise<void>
-}) {
-  return (
-    <>
-      {missing ? <Text style={local.missing}>{missing}</Text> : null}
-      <Action key={label} label={label} disabled={Boolean(missing)} onPress={onConfirm} />
-    </>
-  )
-}
-
-function Chip({
-  label,
-  active,
-  color,
-  onPress,
-}: {
-  label: string
-  active: boolean
-  color?: string | null
-  onPress: () => void
-}) {
+function IconButton({ icon, label, onPress, a11y }: { icon: IconName; label: string; onPress: () => void; a11y: string }) {
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityState={{ selected: active }}
+      accessibilityLabel={a11y}
       onPress={onPress}
-      style={[local.choice, active && local.chosen]}
+      style={({ pressed }) => ({
+        width: 62,
+        minHeight: 62,
+        borderRadius: 16,
+        backgroundColor: "#2c2c31",
+        alignItems: "center",
+        justifyContent: "center",
+        gap: 3,
+        opacity: pressed ? 0.7 : 1,
+      })}
     >
-      {color ? <View style={[local.dot, { backgroundColor: color }]} /> : null}
-      <Text style={styles.body}>{label}</Text>
+      <Icon name={icon} color="#ffffff" />
+      <T size={13} weight={600} color="#ffffff" maxFontSizeMultiplier={1.2}>
+        {label}
+      </T>
     </Pressable>
   )
 }
 
-/** Elegir una de pocas opciones, a un dedo. */
-export function Choices<T extends string>({
+/** La clienta arriba, compacta: qué se hace, su tienda, nombre, dirección, referencia. */
+function Who({
   label,
-  value,
-  options,
-  onChange,
+  day,
+  order,
+  onBack,
+  alt,
+  place,
 }: {
   label: string
-  value: T | null
-  options: readonly { value: T; label: string }[]
-  onChange: (value: T) => void
+  day: CourierDay
+  order: CourierOrder
+  onBack: () => void
+  alt?: { label: string; onPress: () => void }
+  place?: string
 }) {
+  const name = firstName(order.customerName)
   return (
-    <View accessibilityRole="radiogroup" accessibilityLabel={label} style={local.choices}>
-      <Text style={styles.fieldLabel}>{label}</Text>
-      {options.map((option) => (
-        <Pressable
-          key={option.value}
-          accessibilityRole="radio"
-          accessibilityState={{ checked: value === option.value }}
-          onPress={() => onChange(option.value)}
-          style={[local.choice, value === option.value && local.chosen]}
-        >
-          <Text style={styles.body}>
-            {value === option.value ? "● " : "○ "}
-            {option.label}
-          </Text>
-        </Pressable>
-      ))}
+    <View style={{ paddingHorizontal: 14, paddingBottom: 14, gap: 8 }}>
+      <TopBar onBack={onBack} alt={alt} />
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
+        <Label color="#ff7a3d">{label}</Label>
+        <StoreTag name={day.store.name} color={day.store.color} light />
+      </View>
+      <View style={{ flexDirection: "row", gap: 10, alignItems: "flex-start" }}>
+        <View style={{ flex: 1, gap: 4 }}>
+          <T accessibilityRole="header" size={21} weight={700} color="#ffffff">
+            {order.customerName}
+          </T>
+          <T size={15} color="#e4e4e7">
+            {place ?? order.address}
+          </T>
+        </View>
+        {order.phone ? (
+          <IconButton icon="tel" label="Llamar" a11y={`Llamar a ${name}`} onPress={() => void Linking.openURL(telURL(order.phone ?? ""))} />
+        ) : null}
+        {order.trip === "route" && order.address ? (
+          <IconButton icon="map" label="Mapa" a11y="Abrir el mapa" onPress={() => void Linking.openURL(mapURL(order))} />
+        ) : null}
+      </View>
+      {order.notes ? (
+        <T size={16} color="#e4e4e7">
+          «{order.notes}»
+        </T>
+      ) : null}
     </View>
   )
 }
@@ -808,17 +1176,19 @@ function ProductImage({
   label,
   headers: given,
   size,
+  color,
 }: {
   storeId: string
   photoId: string | null
   label: string
   headers?: Record<string, string>
   size: number
+  color: string | null
 }) {
   const [renewed, setRenewed] = useState<Record<string, string> | null>(null)
   const [failed, setFailed] = useState(false)
   const headers = renewed ?? given
-  const frame = { width: size, height: size }
+  const frame = { width: size, height: size, borderRadius: 12 }
   useEffect(() => {
     if (headers) return
     let alive = true
@@ -831,8 +1201,8 @@ function ProductImage({
   }, [headers])
   if (!photoId || failed || !headers)
     return (
-      <View style={[local.noPhoto, frame]}>
-        <Text style={local.muted}>Sin foto</Text>
+      <View style={[frame, { backgroundColor: color ?? BRAND, alignItems: "center", justifyContent: "center" }]}>
+        <Icon name="box" color="#ffffff" />
       </View>
     )
   return (
@@ -840,7 +1210,7 @@ function ProductImage({
       key={renewed ? "renewed" : "first"}
       accessibilityLabel={label}
       source={{ uri: `${API}/api/courier/stores/${storeId}/photos/${photoId}`, headers }}
-      style={[local.photo, frame]}
+      style={frame}
       onError={() => {
         if (renewed) return setFailed(true)
         void authHeaders(true)
@@ -851,45 +1221,81 @@ function ProductImage({
   )
 }
 
+const variantOf = (line: CourierOrder["lines"][number]) =>
+  line.variant === "Única" ? "" : line.variant
+
 /** Lo que entrega, recoge o deja, con su foto y su talla. */
 function Products({
   title,
-  storeId,
+  day,
   lines,
   photoHeaders,
 }: {
-  title: string
-  storeId: string
+  title?: string
+  day: CourierDay
   lines: CourierOrder["lines"]
   photoHeaders?: Record<string, string>
 }) {
+  const theme = useTheme()
   if (lines.length === 0) return null
   return (
-    <View style={local.choices}>
-      <Text style={styles.fieldLabel}>{title}</Text>
+    <View style={{ gap: 8 }}>
+      {title ? <Label>{title}</Label> : null}
       {lines.map((line, index) => (
         // Las líneas del pedido no cambian de orden.
-        <View key={index} style={[styles.card, local.line]}>
+        <View key={index} style={{ flexDirection: "row", alignItems: "center", gap: 11 }}>
           <ProductImage
-            storeId={storeId}
+            storeId={day.store.storeId}
             photoId={line.photoId}
             label={`${line.name} · ${line.variant}`}
             headers={photoHeaders}
-            size={80}
+            size={48}
+            color={day.store.color}
           />
-          <View style={local.grow}>
-            <Text style={local.strong}>{line.name}</Text>
-            <Text style={styles.body}>
-              {[
-                line.variant === "Única" ? "" : line.variant,
-                `${line.quantity} ${line.quantity === 1 ? "unidad" : "unidades"}`,
-              ]
-                .filter(Boolean)
-                .join(" · ")}
-            </Text>
+          <View style={{ flex: 1 }}>
+            <T size={16} weight={700}>
+              {line.name}
+            </T>
+            {variantOf(line) ? (
+              <T size={15} color={theme.muted}>
+                {variantOf(line)}
+              </T>
+            ) : null}
           </View>
+          <T size={15} weight={700}>
+            ×{line.quantity}
+          </T>
         </View>
       ))}
+    </View>
+  )
+}
+
+/**
+ * Lo que entrega, debajo del monto: con un producto, una línea; con varios, todos con su talla y
+ * cantidad (los tiene que ver antes de entregar).
+ */
+function ProductLine({ day, order, photoHeaders }: { day: CourierDay; order: CourierOrder; photoHeaders?: Record<string, string> }) {
+  const line = order.lines[0]
+  if (!line) return null
+  if (order.lines.length > 1)
+    return <Products title="Entregas" day={day} lines={order.lines} photoHeaders={photoHeaders} />
+  return (
+    <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
+      <ProductImage
+        storeId={day.store.storeId}
+        photoId={line.photoId}
+        label={line.name}
+        headers={photoHeaders}
+        size={40}
+        color={day.store.color}
+      />
+      <T size={16} weight={600} numberOfLines={1} style={{ flex: 1 }}>
+        {[line.name, variantOf(line)].filter(Boolean).join(" · ")}
+      </T>
+      <T size={15} weight={700}>
+        ×{line.quantity}
+      </T>
     </View>
   )
 }
@@ -920,27 +1326,28 @@ function PhotoTaker({
   what,
   photo,
   onPhoto,
+  ready,
 }: {
+  /** «de su captura», «del voucher». */
   what: string
   photo: string | null
   onPhoto: (uri: string) => void
+  /** Lo que dice la foto lista. */
+  ready: string
 }) {
-  const [problem, setProblem] = useState("")
+  const theme = useTheme()
+  const [problem, setProblem] = useState<"camera" | "ask" | "error" | null>(null)
   /** La cámara y la galería no se abren a la vez. */
   const busy = useRef(false)
   async function take(from: "camera" | "gallery") {
     if (busy.current) return
     busy.current = true
-    setProblem("")
+    setProblem(null)
     try {
       if (from === "camera") {
         const permission = await ImagePicker.requestCameraPermissionsAsync()
         if (!permission.granted) {
-          setProblem(
-            permission.canAskAgain
-              ? "Puedes elegir una foto de tu galería."
-              : "La cámara está apagada para Reparto. Actívala en los ajustes o elige una foto de tu galería.",
-          )
+          setProblem(permission.canAskAgain ? "ask" : "camera")
           return
         }
       }
@@ -950,34 +1357,62 @@ function PhotoTaker({
       const asset = result.canceled ? null : result.assets[0]
       if (asset) onPhoto(await shrinkPhoto(asset.uri, asset.width, asset.height))
     } catch {
-      setProblem("No pudimos abrir la foto. Tómala otra vez.")
+      setProblem("error")
     } finally {
       busy.current = false
     }
   }
+  const label = photo ? ready : `Tomar la foto ${what}`
   return (
-    <View style={local.choices}>
-      {photo ? (
-        <Image
-          accessibilityLabel={`La foto ${what}`}
-          source={{ uri: photo }}
-          resizeMode="contain"
-          style={local.preview}
-        />
-      ) : null}
-      <Action
-        label={photo ? "Volver a tomar la foto" : `Tomar la foto ${what}`}
-        secondary={Boolean(photo)}
-        onPress={() => take("camera")}
-      />
-      <Action label="Elegir de la galería" secondary onPress={() => take("gallery")} />
+    <View style={{ gap: 8 }}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={photo ? `${ready}. Volver a tomar la foto` : label}
+        onPress={() => void take("camera")}
+        style={({ pressed }) => ({
+          minHeight: 68,
+          borderRadius: 16,
+          borderWidth: 2,
+          borderStyle: photo ? "solid" : "dashed",
+          borderColor: photo ? theme.ok : theme.muted,
+          backgroundColor: photo ? theme.okBg : "transparent",
+          flexDirection: "row",
+          alignItems: "center",
+          gap: 12,
+          padding: 8,
+          opacity: pressed ? 0.75 : 1,
+        })}
+      >
+        {photo ? (
+          <Image source={{ uri: photo }} style={{ width: 50, height: 50, borderRadius: 10 }} accessible={false} />
+        ) : (
+          <View style={{ width: 50, height: 50, borderRadius: 10, backgroundColor: INK, alignItems: "center", justifyContent: "center" }}>
+            <Icon name="cam" color="#ffffff" size={28} />
+          </View>
+        )}
+        <View style={{ flex: 1 }}>
+          <T size={16} weight={600} color={photo ? theme.ok : theme.text}>
+            {label}
+          </T>
+          <T size={15} color={photo ? theme.ok : theme.muted}>
+            {photo ? "Volver a tomar" : "Con la cámara"}
+          </T>
+        </View>
+      </Pressable>
+      <Action label="Elegir de la galería" kind="link" onPress={() => take("gallery")} />
       {problem ? (
-        <>
-          <Text accessibilityRole="alert" style={styles.error}>
-            {problem}
-          </Text>
-          <Action label="Abrir ajustes" secondary onPress={() => Linking.openSettings()} />
-        </>
+        <Note tone="bad" alert>
+          <T size={15} weight={500} color={theme.bad}>
+            {problem === "camera"
+              ? "La cámara está apagada para Reparto. Actívala en los ajustes o elige una foto de tu galería."
+              : problem === "ask"
+                ? "Puedes elegir una foto de tu galería."
+                : "No pudimos abrir la foto. Tómala otra vez."}
+          </T>
+          {problem === "camera" ? (
+            <Action label="Abrir ajustes" kind="ink" compact onPress={() => Linking.openSettings()} />
+          ) : null}
+        </Note>
       ) : null}
     </View>
   )
@@ -986,47 +1421,28 @@ function PhotoTaker({
 /** El código del link de pago, para que la clienta lo escanee con su celular. */
 function LinkCode({ link, name }: { link: string; name: string }) {
   const rows = useMemo(() => qrRows(link), [link])
-  const cell = Math.max(2, Math.floor(240 / rows.size))
+  const cell = Math.max(2, Math.floor(200 / rows.size))
   return (
-    <View style={[styles.card, local.center]}>
+    <Card style={{ alignItems: "center" }}>
       <View
         accessible
         accessibilityRole="image"
         accessibilityLabel={`El código del link de pago de ${name}`}
-        style={{ backgroundColor: "white", padding: cell * 2 }}
+        style={{ backgroundColor: "white", padding: cell * 2, borderRadius: 12 }}
       >
         {rows.runs.map((runs, y) => (
           <View key={y} style={{ flexDirection: "row", height: cell }}>
             {runs.map((run, x) => (
-              <View
-                key={x}
-                style={{ width: run.length * cell, backgroundColor: run.dark ? "black" : "white" }}
-              />
+              <View key={x} style={{ width: run.length * cell, backgroundColor: run.dark ? "black" : "white" }} />
             ))}
           </View>
         ))}
       </View>
-      <Text style={local.muted}>
+      <T size={15} style={{ textAlign: "center" }}>
         El código del mismo link de {name}. Cuando pague, se confirma solo y se activa «Entregado».
-      </Text>
-    </View>
+      </T>
+    </Card>
   )
-}
-
-/** El código como filas de tramos del mismo color (pocas piezas que dibujar). */
-export function qrRows(text: string) {
-  const { size, data } = QRCode.create(text, { errorCorrectionLevel: "M" }).modules
-  const runs = Array.from({ length: size }, (_, y) => {
-    const row: { dark: boolean; length: number }[] = []
-    for (let x = 0; x < size; x++) {
-      const dark = Boolean(data[y * size + x])
-      const last = row.at(-1)
-      if (last && last.dark === dark) last.length++
-      else row.push({ dark, length: 1 })
-    }
-    return row
-  })
-  return { size, runs }
 }
 
 interface ScreenProps {
@@ -1038,7 +1454,7 @@ interface ScreenProps {
   onDone: (done: Done) => void
 }
 
-/* ------------------------------------------------------------------------- «Salí» */
+/* ------------------------------------------------------------------------- Salir */
 
 function LeaveScreen({
   day,
@@ -1047,124 +1463,164 @@ function LeaveScreen({
   onBack,
   onDone,
 }: Omit<ScreenProps, "order">) {
-  const orders = groupsOf(day).toLeave
+  const theme = useTheme()
+  const orders = day.orders.filter((o) => o.trip === "route" && o.step === "to_ship")
   const n = orders.length
-  const { currency } = day.store
+  const { currency, name: store } = day.store
+  /** Marcar es opcional: solo ayuda a revisar. El botón nunca se apaga por eso. */
+  const [marked, setMarked] = useState<ReadonlySet<string>>(new Set())
   /** Al marcar el primero la lista cambia: el botón no se ofrece otra vez. */
   const marking = useRef(false)
+  const pie = unmarkedText(orders, marked, store)
+  const toggle = (id: string) =>
+    setMarked((old) => {
+      const next = new Set(old)
+      if (next.has(id)) next.delete(id)
+      else next.add(id)
+      return next
+    })
+  const head = (
+    <View style={{ paddingHorizontal: 14, paddingBottom: 14, gap: 6 }}>
+      <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
+        <TopBar onBack={onBack} />
+        <StoreTag name={store} color={day.store.color} light />
+      </View>
+      <Label color="#ff7a3d">{`Salir · ${n === 1 ? "1 paquete" : `${n} paquetes`}`}</Label>
+      <T accessibilityRole="header" size={24} weight={700} color="#ffffff">
+        {n === 1 ? "Revisa que llevas este paquete" : `Revisa que llevas estos ${n} paquetes`}
+      </T>
+      <T size={15} color="#e4e4e7">
+        Márcalos al tenerlos en la mano, si te ayuda. Van en el orden de la ruta.
+      </T>
+    </View>
+  )
   return (
-    <Screen
-      title={`Salir · ${day.store.name}`}
+    <Frame
+      head={head}
       onBack={onBack}
       footer={
-        <Action
-          label={`Salí con ${n === 1 ? "este pedido" : `los ${n}`}`}
-          disabled={n === 0}
-          onPress={async () => {
-            if (marking.current) return
-            marking.current = true
-            try {
-              const keys: string[] = []
-              for (const order of orders) {
-                const item = await enqueue({
-                  kind: "shipped",
-                  storeId: day.store.storeId,
-                  orderId: order.id,
-                  label: `Salió con el pedido de ${firstName(order.customerName)}`,
+        <>
+          <Missing text={pie.text} ready={pie.ready} />
+          <Action
+            label={n === 1 ? "Salí con el pedido" : `Salí con los ${n}`}
+            icon={pie.ready ? "ok" : undefined}
+            disabled={n === 0}
+            onPress={async () => {
+              if (marking.current) return
+              marking.current = true
+              try {
+                const keys: string[] = []
+                for (const order of orders) {
+                  const item = await enqueue({
+                    kind: "shipped",
+                    storeId: day.store.storeId,
+                    orderId: order.id,
+                    label: `Salió con el pedido de ${firstName(order.customerName)}`,
+                  })
+                  keys.push(item.key)
+                }
+                onDone({
+                  text: `Listo: saliste con ${n === 1 ? "el pedido" : `los ${n}`}.`,
+                  keys,
+                  orderId: null,
                 })
-                keys.push(item.key)
+              } finally {
+                marking.current = false
               }
-              onDone({
-                text: `Listo: saliste con ${n === 1 ? "1 pedido" : `los ${n}`}.`,
-                keys,
-                orderId: null,
-              })
-            } finally {
-              marking.current = false
-            }
-          }}
-        />
+            }}
+          />
+        </>
       }
     >
-      <Text style={styles.body}>
-        Revisa que llevas {n === 1 ? "este paquete" : `estos ${n} paquetes`}, en el orden de la ruta.
-      </Text>
       {day.sencilloCents > 0 ? (
-        <View style={local.warningBox}>
-          <Text style={local.strong}>
-            Sal con {money(day.sencilloCents, currency)} de sencillo
-          </Text>
+        <Note tone="warn" icon="cash">
+          <T size={15} weight={700} color={theme.amber}>
+            Sal con {money(day.sencilloCents, currency)} de sencillo.
+          </T>
           {orders
             .filter((order) => order.changeCents)
             .map((order) => (
-              <Text key={order.id} style={styles.body}>
-                {firstName(order.customerName)} paga con{" "}
-                {money(order.paysWithCents ?? 0, currency)} · vuelto{" "}
+              <T key={order.id} size={15} color={theme.amber}>
+                {firstName(order.customerName)} paga con {money(order.paysWithCents ?? 0, currency)} · vuelto{" "}
                 {money(order.changeCents ?? 0, currency)}
-              </Text>
+              </T>
             ))}
-        </View>
+        </Note>
       ) : null}
-      {orders.map((order, index) => (
-        <View key={order.id} style={styles.card}>
-          <Text style={local.strong}>
-            {index + 1}. {order.number} · {shortName(order.customerName)}
-          </Text>
-          <Text style={local.muted}>
-            {[order.zone, order.slot].filter(Boolean).join(" · ") || order.address}
-          </Text>
-          <Products
-            title="Productos"
-            storeId={day.store.storeId}
-            lines={order.lines}
-            photoHeaders={photoHeaders}
-          />
-          <Text style={styles.body}>{chargeText(order, currency)}</Text>
-        </View>
-      ))}
-    </Screen>
+      {orders.map((order) => {
+        const on = marked.has(order.id)
+        const line = order.lines[0]
+        // Todos sus productos, con su talla y cantidad: es lo que tiene que tener en la mano.
+        const products = order.lines.map(lineText)
+        const product = products.join(", ")
+        const chips = [[order.zone, order.slot].filter(Boolean).join(" · "), leaveNote(order, currency)].filter(Boolean)
+        return (
+          <Pressable
+            key={order.id}
+            accessibilityRole="checkbox"
+            accessibilityState={{ checked: on }}
+            accessibilityLabel={`${order.number} · ${shortName(order.customerName)} · ${product}`}
+            onPress={() => toggle(order.id)}
+            style={{
+              backgroundColor: theme.card,
+              borderRadius: 20,
+              borderWidth: on ? 3 : 1,
+              borderColor: on ? theme.chosenLine : theme.line,
+              padding: 12,
+              gap: 8,
+            }}
+          >
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 11 }}>
+              <ProductImage
+                storeId={day.store.storeId}
+                photoId={line?.photoId ?? null}
+                label={product}
+                headers={photoHeaders}
+                size={48}
+                color={day.store.color}
+              />
+              <View style={{ flex: 1 }}>
+                <T size={15} weight={700} color={theme.link}>
+                  {order.number}
+                </T>
+                <T size={16} weight={700}>
+                  {shortName(order.customerName)}
+                </T>
+                {products.map((text, index) => (
+                  // Las líneas del pedido no cambian de orden.
+                  <T key={index} size={15} color={theme.muted}>
+                    {text}
+                  </T>
+                ))}
+              </View>
+              <View
+                style={{
+                  width: 48,
+                  height: 48,
+                  borderRadius: 15,
+                  borderWidth: on ? 3 : 2,
+                  borderColor: on ? theme.chosenLine : theme.muted,
+                  backgroundColor: on ? theme.chosen : "transparent",
+                  alignItems: "center",
+                  justifyContent: "center",
+                }}
+              >
+                {on ? <Icon name="ok" color={theme.chosenLine} /> : null}
+              </View>
+            </View>
+            <T size={15} color={theme.muted}>
+              {chips.join(" · ")}
+            </T>
+          </Pressable>
+        )
+      })}
+    </Frame>
   )
 }
 
 /* ------------------------------------------------------------- «Cobrar y entregar» */
 
-export type Way = "link" | "cash" | "pos" | "yape"
-
-/** Las formas de cobrar en la puerta, en su orden (decisión 33): primero el link. */
-export function waysOf(order: CourierOrder, methods: DoorMethod[]) {
-  const ways: { value: Way; label: string; detail: string; method?: DoorMethod }[] = []
-  if (order.link)
-    ways.push({
-      value: "link",
-      label: "Con su link: Yape o tarjeta",
-      detail: "Escanea el código. Se confirma solo.",
-    })
-  const cash = methods.find((m) => m.kind === "cash")
-  if (cash)
-    ways.push({
-      value: "cash",
-      label: "Efectivo",
-      detail: "Lo confirmas tú al recibirlo.",
-      method: cash,
-    })
-  const pos = methods.find((m) => m.kind === "pos")
-  if (pos)
-    ways.push({
-      value: "pos",
-      label: "Tarjeta, con el POS",
-      detail: "Tomas la foto del voucher aprobado.",
-      method: pos,
-    })
-  const transfer = methods.find((m) => m.kind === "yape" || m.kind === "plin")
-  if (transfer)
-    ways.push({
-      value: "yape",
-      label: "Yape o Plin a la tienda",
-      detail: "Tomas la foto de su captura. La confirma la tienda.",
-      method: transfer,
-    })
-  return ways
-}
+const WAY_ICONS: Record<Way, IconName> = { link: "link", cash: "cash", pos: "pos", yape: "wal" }
 
 function DeliverScreen({
   day,
@@ -1174,25 +1630,56 @@ function DeliverScreen({
   onBack,
   onDone,
   onMissed,
-}: ScreenProps & { onMissed: () => void }) {
-  const { currency, storeId } = day.store
+  served,
+  proofQueued,
+}: ScreenProps & {
+  onMissed: () => void
+  /** El pedido como lo dijo el servidor (sin la cola): decide si la captura no se confirmó. */
+  served: CourierOrder | null
+  proofQueued: boolean
+}) {
+  const theme = useTheme()
+  const { currency, storeId, name: store } = day.store
   const name = firstName(order.customerName)
   const paid = isPaid(order)
   /** Hay una captura suya en la cola o esperando a la tienda. */
-  const waiting = order.waitingStore
+  const waiting = isWaiting(order)
   const ways = waysOf(order, day.methods)
+  // Lo que cobra en la puerta lo dice el servidor (`doorCentsOf`), no esta pantalla.
+  const due = order.doorCents || order.dueCents
+  const quick = quickAmounts(due, currency)
   // Si Sofi ya supo con cuánto paga en efectivo, parte de ahí: lo cambia si en la puerta es otro.
   const said = order.paysWithCents
+  const saidQuick = quick.find((q) => q.cents !== null && q.cents === said)
   const [way, setWay] = useState<Way | null>(
-    said && ways.some((w) => w.value === "cash") ? "cash" : null,
+    (said && ways.some((w) => w.value === "cash")) || (ways.length === 1 && ways[0]?.value === "cash")
+      ? "cash"
+      : ways[0]?.value === "link"
+        ? "link"
+        : null,
   )
-  const [given, setGiven] = useState(said ? amountText(said, currency) : "")
+  const [pick, setPick] = useState<string | null>(said ? (saidQuick?.key ?? "other") : null)
+  const [typed, setTyped] = useState(said && !saidQuick ? amountText(said, currency) : "")
   const [photo, setPhoto] = useState<string | null>(null)
-  // Lo que cobra en la puerta lo dice el servidor (`doorCentsOf`), no esta pantalla.
-  const due = order.doorCents
+  // La captura que la tienda no confirmó: solo con respuestas del servidor (la cola no cuenta), una
+  // que esperaba y otra posterior que ya no espera.
+  const before = useRef<CourierOrder | null>(null)
+  const [refused, setRefused] = useState(false)
+  useEffect(() => {
+    if (!served) return
+    if (proofNotConfirmed(before.current, served, proofQueued)) {
+      setRefused(true)
+      setWay("yape")
+      setPhoto(null)
+    }
+    // Mientras hay una captura en la cola, lo de antes no sirve para comparar.
+    before.current = proofQueued ? null : served
+  }, [served, proofQueued])
   const chosen = ways.find((w) => w.value === way)
   const method = chosen?.method
-  const received = parseMoney(given, currency) ?? 0
+  const quickPick = quick.find((q) => q.key === pick)
+  const given = pick === "other" ? parseMoney(typed, currency) : (quickPick?.cents ?? null)
+  const change = way === "cash" ? changeText(given, due, currency) : null
   const deliver = async (
     payments: { methodId: string; amountCents: number }[],
     how: string,
@@ -1207,7 +1694,7 @@ function DeliverScreen({
       label: `Entregó el pedido de ${name}`,
     })
     onDone({
-      text: `Listo: entregaste el pedido de ${name}${how ? ` · ${how}` : ""}.`,
+      text: `Listo: entregaste a ${name}${how ? ` · ${how}` : ""}.`,
       keys: [item.key],
       orderId: order.id,
     })
@@ -1216,172 +1703,238 @@ function DeliverScreen({
   let footer: ReactNode
   if (paid && !waiting)
     footer = (
-      <Confirm
-        label="Entregado"
-        onConfirm={() =>
-          deliver([], order.confirmedCents ? `${money(order.confirmedCents, currency)} pagado` : "")
-        }
-      />
+      <>
+        <Missing text="Pago confirmado." ready />
+        <Action
+          label="Entregado"
+          icon="ok"
+          onPress={() => deliver([], order.confirmedCents ? `${money(order.confirmedCents, currency)} pagado` : "")}
+        />
+      </>
     )
-  else if (waiting || order.pendingCents > 0)
+  else if (waiting)
     footer = (
-      <Confirm
-        label="Entregado"
-        missing="Espera que la tienda confirme el Yape."
-        onConfirm={() => undefined}
-      />
+      <>
+        <Missing text="Falta que la tienda confirme el Yape." />
+        <Action label="Volver a Hoy" kind="outline" compact onPress={onBack} />
+        <Action label="Entregado" disabled onPress={() => undefined} />
+      </>
     )
   else if (way === "cash" && method)
     footer = (
-      <Confirm
-        label={`Recibí ${money(due, currency)} · Entregado`}
-        missing={received < due ? `Escribe cuánto te dio: al menos ${money(due, currency)}.` : null}
-        onConfirm={() =>
-          deliver(
-            [{ methodId: method.id, amountCents: due }],
-            `${money(due, currency)} en efectivo`,
-          )
-        }
-      />
+      <>
+        <Label>¿Cuánto te dio?</Label>
+        <Segments
+          label="¿Cuánto te dio?"
+          value={pick}
+          columns={4}
+          options={quick.map((q) => ({ value: q.key, label: q.label, small: q.small }))}
+          onChange={setPick}
+        />
+        {pick === "other" ? (
+          <Field
+            label={`¿Cuánto te dio? (${currencySymbol(currency)})`}
+            big
+            keyboardType="decimal-pad"
+            autoComplete="off"
+            autoFocus={!said}
+            value={typed}
+            onChangeText={setTyped}
+            placeholder={amountText(due, currency)}
+            error={change && !change.ok && typed ? " " : undefined}
+          />
+        ) : null}
+        {change?.ok ? (
+          <View
+            accessibilityLiveRegion="polite"
+            style={{ backgroundColor: theme.okBg, borderRadius: 14, paddingVertical: 9, paddingHorizontal: 12 }}
+          >
+            <T size={24} weight={800} color={theme.ok} style={{ textAlign: "center", letterSpacing: -0.5 }}>
+              {change.text}
+            </T>
+          </View>
+        ) : null}
+        {!change?.ok ? (
+          <Missing text={change ? change.text : `Elige con cuánto te pagó: al menos ${money(due, currency)}.`} />
+        ) : null}
+        <Action
+          label={`Recibí ${money(due, currency)} · Entregado`}
+          icon={change?.ok ? "ok" : undefined}
+          disabled={!change?.ok}
+          onPress={() =>
+            deliver([{ methodId: method.id, amountCents: due }], `${money(due, currency)} en efectivo`)
+          }
+        />
+      </>
     )
   else if (way === "pos" && method)
     footer = (
-      <Confirm
-        label="Voucher aprobado · Entregado"
-        missing={photo ? null : "Toma la foto del voucher aprobado."}
-        onConfirm={() =>
-          deliver(
-            [{ methodId: method.id, amountCents: due }],
-            `${money(due, currency)} con el POS`,
-            photo,
-          )
-        }
-      />
+      <>
+        <Missing
+          text={photo ? "Voucher con foto. Al confirmar queda entregado." : "Toma la foto del voucher aprobado."}
+          ready={Boolean(photo)}
+        />
+        <Action
+          label="Voucher aprobado · Entregado"
+          icon={photo ? "ok" : undefined}
+          disabled={!photo}
+          onPress={() =>
+            deliver([{ methodId: method.id, amountCents: due }], `${money(due, currency)} con el POS`, photo)
+          }
+        />
+      </>
     )
   else if (way === "yape" && method)
     footer = (
-      <Confirm
-        label="Mandar la captura a la tienda"
-        missing={photo ? null : "Toma la foto de su captura."}
-        onConfirm={async () => {
-          const item = await enqueue({
-            kind: "proof",
-            storeId,
-            orderId: order.id,
-            data: { methodId: method.id, amountCents: due },
-            photo,
-            label: `Mandó la captura de ${name}`,
-          })
-          onDone({
-            text: `Listo: mandaste la captura de ${name}. Cuando la tienda la confirme, se activa «Entregado».`,
-            keys: [item.key],
-            orderId: order.id,
-          })
-        }}
-      />
+      <>
+        <Missing
+          text={photo ? "Captura lista. La tienda la confirma en su app." : refused ? "Falta una captura nueva u otra forma de pago." : "Toma la foto de su captura."}
+          ready={Boolean(photo)}
+        />
+        <Action
+          label="Mandar la captura a la tienda"
+          disabled={!photo}
+          onPress={async () => {
+            const item = await enqueue({
+              kind: "proof",
+              storeId,
+              orderId: order.id,
+              data: { methodId: method.id, amountCents: due },
+              photo,
+              label: `Mandó la captura de ${name}`,
+            })
+            setRefused(false)
+            onDone({
+              text: `Listo: mandaste la captura de ${name}. Cuando ${store} la confirme, se activa «Entregado».`,
+              keys: [item.key],
+              orderId: null,
+              keep: order.id,
+            })
+          }}
+        />
+      </>
     )
   else
     footer = (
-      <Confirm
-        label="Entregado"
-        missing={way === "link" ? "Espera que pague con el código." : "Elige cómo pagó."}
-        onConfirm={() => undefined}
-      />
+      <>
+        <Missing text={way === "link" ? "Espera que pague con el código." : "Elige cómo pagó."} />
+        <Action label="Entregado" disabled onPress={() => undefined} />
+      </>
     )
 
+  const compact = (
+    <View style={{ minHeight: 60, flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 14 }}>
+      <Pressable accessibilityRole="button" accessibilityLabel="Cerrar el teclado" onPress={Keyboard.dismiss} style={{ minHeight: 56, flexDirection: "row", alignItems: "center", gap: 6 }}>
+        <Icon name="back" color="#ffffff" />
+        <T size={16} weight={600} color="#ffffff">
+          {shortName(order.customerName)}
+        </T>
+      </Pressable>
+      <T size={22} weight={800} color="#ffffff" style={{ marginLeft: "auto" }}>
+        Cobra {money(due, currency)}
+      </T>
+    </View>
+  )
+
   return (
-    <Screen
-      order={order}
-      title={paid ? "Entregar" : "Cobrar y entregar"}
+    <Frame
       onBack={onBack}
+      compact={compact}
+      head={
+        <Who
+          label={`${paid ? "Entregar" : "Cobrar"} · ${order.number}`}
+          day={day}
+          order={order}
+          onBack={onBack}
+          alt={{ label: "No se entregó", onPress: onMissed }}
+        />
+      }
       footer={footer}
     >
-      <View style={local.center}>
-        <Text style={local.muted}>{paid ? "Ya está pagado" : "Cobra"}</Text>
-        <Text style={local.amount}>
-          {money(paid ? order.confirmedCents : due || order.pendingCents, currency)}
-        </Text>
+      <View style={{ gap: 4 }}>
+        <Label>{paid && !waiting ? "Ya está pagado" : waiting ? "Por confirmar" : "Cobra"}</Label>
+        <Amount
+          symbol={currencySymbol(currency)}
+          value={amountText(paid && !waiting ? order.confirmedCents : due || order.pendingCents, currency)}
+        />
         {order.confirmedCents > 0 && !paid ? (
-          <Text style={local.muted}>Ya pagó {money(order.confirmedCents, currency)} antes</Text>
+          <T size={15} color={theme.muted}>
+            Ya pagó {money(order.confirmedCents, currency)} antes.
+          </T>
         ) : null}
       </View>
-      <Products title="Entregas" storeId={storeId} lines={order.lines} photoHeaders={photoHeaders} />
       {paid && !waiting ? (
-        <Text style={local.success}>Pago confirmado</Text>
-      ) : waiting || order.pendingCents > 0 ? (
-        <View style={local.warningBox}>
-          <Text style={local.strong}>Esperando a la tienda</Text>
-          <Text style={styles.body}>
-            La tienda está revisando el Yape en su app. Cuando lo confirme, se activa «Entregado».
-          </Text>
-        </View>
+        <>
+          <Note tone="ok">
+            {order.confirmedCents > 0
+              ? `Ya está pagado. Pagó ${money(order.confirmedCents, currency)} antes.`
+              : "Ya está pagado."}
+          </Note>
+          <Products title="Entregas" day={day} lines={order.lines} photoHeaders={photoHeaders} />
+        </>
+      ) : waiting ? (
+        <>
+          <ProductLine day={day} order={order} photoHeaders={photoHeaders} />
+          <View style={{ backgroundColor: theme.amberBg, borderRadius: 20, padding: 16, gap: 8 }} accessibilityLiveRegion="polite">
+            <T size={21} weight={700} color={theme.amber}>
+              Esperando a {store}
+            </T>
+            <T size={16} color={theme.amber}>
+              Cuando confirme el Yape, aquí se activa «Entregado». Puedes volver a Hoy mientras tanto.
+            </T>
+          </View>
+        </>
       ) : (
-        <View style={local.choices}>
+        <>
+          <ProductLine day={day} order={order} photoHeaders={photoHeaders} />
+          {refused ? (
+            <Note tone="bad" alert>
+              No se confirmó el Yape. Toma otra foto o cobra de otra forma.
+            </Note>
+          ) : null}
           {ways.length === 0 ? (
-            <Text style={local.note}>
-              La tienda no tiene una forma de cobrar en la puerta. Llama a la tienda antes de
-              entregar.
-            </Text>
+            <Note tone="warn">La tienda no tiene una forma de cobrar en la puerta. Avísale antes de entregar.</Note>
           ) : (
-            <Choices
+            <Segments
               label="¿Cómo pagó?"
               value={way}
-              options={ways}
+              options={ways.map((w) => ({ value: w.value, label: w.label, icon: WAY_ICONS[w.value] }))}
               onChange={(value) => {
                 setWay(value)
                 setPhoto(null)
               }}
             />
           )}
-          {chosen ? <Text style={local.muted}>{chosen.detail}</Text> : null}
-          {way === "cash" ? (
-            <View style={styles.card}>
-              <Field
-                label={`¿Cuánto te dio? (${currencySymbol(currency)})`}
-                keyboardType="decimal-pad"
-                autoComplete="off"
-                value={given}
-                onChangeText={setGiven}
-                placeholder={amountText(due, currency)}
-              />
-              {said ? (
-                <Text style={local.muted}>
-                  {name} dijo que paga con {money(said, currency)}.
-                </Text>
-              ) : null}
-              {received > due ? (
-                <Text accessibilityLiveRegion="polite" style={styles.heading}>
-                  Dale de vuelto {money(received - due, currency)}
-                </Text>
-              ) : received === due && due > 0 ? (
-                <Text style={styles.body}>Justo: no hay vuelto.</Text>
-              ) : null}
-            </View>
+          {way === "cash" && said ? (
+            <T size={15} color={theme.muted}>
+              {name} dijo que paga con {money(said, currency)}.
+            </T>
           ) : null}
           {way === "link" && order.link ? <LinkCode link={order.link} name={name} /> : null}
-          {way === "pos" || way === "yape" ? (
-            <PhotoTaker
-              what={way === "pos" ? "del voucher" : "de su captura"}
-              photo={photo}
-              onPhoto={setPhoto}
-            />
+          {way === "pos" ? (
+            <>
+              <Note icon="pos">{`Pasa la tarjeta por ${money(due, currency)} en el POS de la tienda.`}</Note>
+              <PhotoTaker what="del voucher" ready="Foto del voucher lista" photo={photo} onPhoto={setPhoto} />
+            </>
           ) : null}
-        </View>
+          {way === "yape" ? (
+            <>
+              <Note icon="wal">{`${name} yapea al número de ${store}. Tú no recibes esa plata: solo tomas la foto de su captura.`}</Note>
+              <PhotoTaker
+                what={refused ? "nueva de su captura" : "de su captura"}
+                ready="Foto de su captura lista"
+                photo={photo}
+                onPhoto={setPhoto}
+              />
+            </>
+          ) : null}
+        </>
       )}
-      <Action label="No se entregó" secondary onPress={onMissed} />
-    </Screen>
+    </Frame>
   )
 }
 
 /* ------------------------------------------------------------- «Dejar en la agencia» */
-
-/** Qué falta para dejarlo en la agencia; null si está todo. */
-export function agencyMissing(tracking: string, photo: string | null): string | null {
-  const short = tracking.length < 5
-  if (short && !photo) return "Escribe el N.º de envío y toma la foto del comprobante."
-  if (short) return "Escribe el N.º de envío."
-  return photo ? null : "Toma la foto del comprobante."
-}
 
 function AgencyScreen({ day, order, enqueue, photoHeaders, onBack, onDone }: ScreenProps) {
   const agency = order.agency ?? "la agencia"
@@ -1390,59 +1943,61 @@ function AgencyScreen({ day, order, enqueue, photoHeaders, onBack, onDone }: Scr
   const clean = number.replace(/\s+/g, "")
   const destination = order.zone ?? order.address
   const name = firstName(order.customerName)
+  const missing = agencyMissing(clean, photo)
   return (
-    <Screen
-      title={`Dejar en ${agency}`}
+    <Frame
       onBack={onBack}
-      footer={
-        <Confirm
-          label={`Lo dejé en ${agency}`}
-          missing={agencyMissing(clean, photo)}
-          onConfirm={async () => {
-            const item = await enqueue({
-              kind: "agency",
-              storeId: day.store.storeId,
-              orderId: order.id,
-              data: { tracking: clean },
-              photo,
-              label: `Dejó en ${agency} el pedido de ${name}`,
-            })
-            onDone({
-              text: `Listo: dejaste el pedido de ${name} en ${agency}, N.º ${clean}.`,
-              keys: [item.key],
-              orderId: order.id,
-            })
-          }}
+      head={
+        <Who
+          label={`Dejar en ${agency} · ${order.number}`}
+          day={day}
+          order={{ ...order, address: "" }}
+          place={`${destination ? `Va a ${destination}. ` : ""}Lo recoge ella en ${agency}.`}
+          onBack={onBack}
         />
       }
+      footer={
+        <>
+          <Missing text={missing ?? "N.º de envío y foto listos."} ready={!missing} />
+          <Action
+            label={`Lo dejé en ${agency}`}
+            icon={missing ? undefined : "ok"}
+            disabled={Boolean(missing)}
+            onPress={async () => {
+              const item = await enqueue({
+                kind: "agency",
+                storeId: day.store.storeId,
+                orderId: order.id,
+                data: { tracking: clean },
+                photo,
+                label: `Dejó en ${agency} el pedido de ${name}`,
+              })
+              onDone({
+                text: `Listo: dejaste el pedido de ${name} en ${agency}, N.º ${clean}.`,
+                keys: [item.key],
+                orderId: order.id,
+              })
+            }}
+          />
+        </>
+      }
     >
-      <Text style={styles.heading}>{order.customerName}</Text>
-      <Text style={styles.body}>
-        {order.number}
-        {destination ? ` · va a ${destination}` : ""}. Lo recoge ella en {agency}.
-      </Text>
-      <Text style={local.success}>No cobras nada{isPaid(order) ? ": ya está pagado" : ""}</Text>
-      <Products
-        title="Llevas a la agencia"
-        storeId={day.store.storeId}
-        lines={order.lines}
-        photoHeaders={photoHeaders}
+      <Note tone="ok">{isPaid(order) ? "No cobras nada: ya está pagado." : "No cobras nada."}</Note>
+      <Products title="Llevas a la agencia" day={day} lines={order.lines} photoHeaders={photoHeaders} />
+      <Field
+        label={`N.º de envío de ${agency}`}
+        // Hay agencias con letras: el teclado no las quita.
+        autoCapitalize="characters"
+        autoComplete="off"
+        autoCorrect={false}
+        value={number}
+        onChangeText={setNumber}
       />
-      <View style={styles.card}>
-        <Field
-          label={`N.º de envío de ${agency}`}
-          // Hay agencias con letras: el teclado no las quita.
-          autoCapitalize="characters"
-          autoComplete="off"
-          autoCorrect={false}
-          value={number}
-          onChangeText={setNumber}
-        />
-        <Text style={local.muted}>Está en el comprobante que te dan.</Text>
-      </View>
-      <Text style={styles.fieldLabel}>La foto del comprobante</Text>
-      <PhotoTaker what="del comprobante" photo={photo} onPhoto={setPhoto} />
-    </Screen>
+      <T size={15} color={useTheme().muted}>
+        Está en el comprobante que te dan.
+      </T>
+      <PhotoTaker what="del comprobante" ready="Foto del comprobante lista" photo={photo} onPhoto={setPhoto} />
+    </Frame>
   )
 }
 
@@ -1457,13 +2012,11 @@ function PickupScreen({
   onDone,
   onMissed,
 }: ScreenProps & { onMissed: () => void }) {
-  const { storeId } = day.store
+  const theme = useTheme()
   const pickup = order.pickup
   const name = firstName(order.customerName)
   const [photo, setPhoto] = useState<string | null>(null)
-  const [condition, setCondition] = useState<(typeof PICKUP_CONDITIONS)[number]["value"] | null>(
-    null,
-  )
+  const [condition, setCondition] = useState<(typeof PICKUP_CONDITIONS)[number]["value"] | null>(null)
   if (!pickup) return null
   const missing =
     !photo && !condition
@@ -1474,294 +2027,150 @@ function PickupScreen({
           ? "Elige cómo está."
           : null
   return (
-    <Screen
-      order={order}
-      title="Recoger"
+    <Frame
       onBack={onBack}
-      footer={
-        <Confirm
-          label="Recogí"
-          missing={missing}
-          onConfirm={async () => {
-            const item = await enqueue({
-              kind: "picked_up",
-              storeId,
-              orderId: order.id,
-              data: { condition },
-              photo,
-              label: `Recogió lo de ${name}`,
-            })
-            onDone({
-              text: `Listo: recogiste lo de ${name}. La tienda lo revisa.`,
-              keys: [item.key],
-              orderId: order.id,
-            })
-          }}
+      head={
+        <Who
+          label={`Recoger · ${order.number}`}
+          day={day}
+          order={order}
+          onBack={onBack}
+          alt={{ label: "No se pudo recoger", onPress: onMissed }}
         />
       }
+      footer={
+        <>
+          <Missing text={missing ?? "Foto y estado listos. La tienda lo revisa después."} ready={!missing} />
+          <Action
+            label="Recogí"
+            icon={missing ? undefined : "ok"}
+            disabled={Boolean(missing)}
+            onPress={async () => {
+              const item = await enqueue({
+                kind: "picked_up",
+                storeId: day.store.storeId,
+                orderId: order.id,
+                data: { condition },
+                photo,
+                label: `Recogió lo de ${name}`,
+              })
+              onDone({
+                text: `Listo: recogiste lo de ${name}. La tienda lo revisa.`,
+                keys: [item.key],
+                orderId: order.id,
+              })
+            }}
+          />
+        </>
+      }
     >
-      <Text style={local.success}>No cobras nada</Text>
+      <Note tone="ok">No cobras nada.</Note>
       {pickup.said ? (
-        <View style={styles.card}>
-          <Text style={local.strong}>Lo que dijo {name}</Text>
-          <Text style={styles.body}>{pickup.said}</Text>
-        </View>
+        <Note>
+          <T size={15}>
+            <T size={15} weight={700}>
+              Lo que dijo {name}:{" "}
+            </T>
+            «{pickup.said}»
+          </T>
+        </Note>
       ) : null}
-      <Products
-        title="Recoges"
-        storeId={storeId}
-        lines={pickup.back}
-        photoHeaders={photoHeaders}
-      />
-      {pickup.kind === "exchange" ? (
-        <Products
-          title="Dejas"
-          storeId={storeId}
-          lines={order.lines}
-          photoHeaders={photoHeaders}
-        />
-      ) : null}
-      <Text style={styles.fieldLabel}>La foto de cómo está</Text>
-      <PhotoTaker what="de cómo está" photo={photo} onPhoto={setPhoto} />
-      <Choices
-        label="¿Cómo está?"
-        value={condition}
-        options={PICKUP_CONDITIONS}
-        onChange={setCondition}
-      />
-      <Action label="No se entregó" secondary onPress={onMissed} />
-    </Screen>
+      <Card>
+        <Products title="Recoges" day={day} lines={pickup.back} photoHeaders={photoHeaders} />
+        {pickup.kind === "exchange" ? (
+          <Products title="Dejas" day={day} lines={order.lines} photoHeaders={photoHeaders} />
+        ) : null}
+      </Card>
+      <PhotoTaker what="de cómo está" ready="Foto de cómo está lista" photo={photo} onPhoto={setPhoto} />
+      <T size={15} color={theme.muted}>
+        La tienda lo revisa después.
+      </T>
+      <Label>¿Cómo está?</Label>
+      <Segments label="¿Cómo está?" value={condition} options={PICKUP_CONDITIONS} onChange={setCondition} />
+    </Frame>
   )
 }
 
 /* ------------------------------------------------------------------ «No se entregó» */
 
-/** Los motivos de Despachos: «No pagó» solo si había algo que cobrar en la puerta. */
-export const missedChoices = (order: CourierOrder) =>
-  MISSED_CHOICES.filter((choice) => choice.value !== "no_pago" || order.doorCents > 0)
-
-function MissedScreen({ day, order, enqueue, photoHeaders, onBack, onDone }: ScreenProps) {
+function MissedScreen({ day, order, enqueue, onBack, onDone }: ScreenProps) {
+  const theme = useTheme()
   const { currency, storeId } = day.store
   const name = firstName(order.customerName)
-  const [motive, setMotive] = useState<(typeof MISSED_CHOICES)[number]["value"] | null>(null)
+  const pickup = Boolean(order.pickup && !order.pickup.done)
+  const [motive, setMotive] = useState<ReturnType<typeof missedChoices>[number]["value"] | null>(null)
   const [note, setNote] = useState("")
   const away = motive === "no_estaba"
   const trip = order.failedTrip
+  const chosen = missedChoices(order).find((c) => c.value === motive)
   return (
-    <Screen
-      order={order}
-      title="No se entregó"
+    <Frame
       onBack={onBack}
-      footer={
-        <Confirm
-          label="No se entregó"
-          missing={motive ? null : "Elige qué pasó."}
-          onConfirm={async () => {
-            const text = note.trim()
-            const item = await enqueue({
-              kind: "not_delivered",
-              storeId,
-              orderId: order.id,
-              data: { motive, ...(text ? { note: text } : {}) },
-              label: `No entregó el pedido de ${name}`,
-            })
-            onDone({
-              text: away
-                ? `Listo: ${name} no estaba. Vuelve a salir mañana.`
-                : `Listo: el pedido de ${name} vuelve a la tienda contigo.`,
-              keys: [item.key],
-              orderId: order.id,
-            })
-          }}
+      head={
+        <Who
+          label={`${pickup ? "No se pudo recoger" : "No se entregó"} · ${order.number}`}
+          day={day}
+          order={order}
+          onBack={onBack}
         />
       }
+      footer={
+        <>
+          <Missing
+            text={chosen ? `Elegiste «${chosen.label.split(":")[0]}». ${away ? "Vuelve a salir mañana." : "Lo traes de vuelta."}` : "Elige qué pasó."}
+            ready={Boolean(chosen)}
+          />
+          <Action
+            label={pickup ? "Confirmar: no se pudo recoger" : "Confirmar: no se entregó"}
+            kind="ink"
+            disabled={!motive}
+            onPress={async () => {
+              const text = note.trim()
+              const item = await enqueue({
+                kind: "not_delivered",
+                storeId,
+                orderId: order.id,
+                data: { motive, ...(text ? { note: text } : {}) },
+                label: `No entregó el pedido de ${name}`,
+              })
+              onDone({
+                text: away
+                  ? `Listo: ${name} no estaba. Vuelve a salir mañana.`
+                  : `Listo: el pedido de ${name} vuelve a la tienda contigo.`,
+                keys: [item.key],
+                orderId: order.id,
+              })
+            }}
+          />
+        </>
+      }
     >
-      <Products
-        title="Lo que llevas"
-        storeId={storeId}
-        lines={order.lines}
-        photoHeaders={photoHeaders}
-      />
-      <Choices
-        label="¿Qué pasó?"
-        value={motive}
-        options={missedChoices(order)}
-        onChange={setMotive}
-      />
+      <Choices label="¿Qué pasó?" value={motive} options={missedChoices(order)} onChange={setMotive} />
       {motive ? (
-        <View style={styles.card}>
-          <Text style={local.strong}>Qué pasa</Text>
-          <Text style={styles.body}>
+        <Card style={{ gap: 6 }}>
+          <Label>Qué pasa</Label>
+          <T size={15}>
             {away
               ? `Vuelve contigo y sale mañana. Sofi le avisa a ${name}.`
               : `Lo traes de vuelta a la tienda. Sofi le pregunta a ${name} si lo quiere otro día.`}
-          </Text>
+          </T>
           {trip ? (
-            <Text style={styles.body}>
+            <T size={15} color={theme.muted}>
               {trip.cents > 0
                 ? `El viaje (${money(trip.cents, currency)}) se suma a lo que ${name} paga, como dice la regla de la tienda.`
                 : "El viaje lo asume la tienda."}
-            </Text>
+            </T>
           ) : null}
-        </View>
+        </Card>
       ) : null}
-      <View style={styles.card}>
-        <Field
-          label={away ? "Nota (opcional)" : `Lo que dijo ${name} (opcional)`}
-          autoComplete="off"
-          maxLength={300}
-          value={note}
-          onChangeText={setNote}
-        />
-        <Text style={local.muted}>Queda en la historia del pedido.</Text>
-      </View>
-    </Screen>
+      <Field
+        label={away || !motive ? "Nota (opcional)" : `Lo que dijo ${name} (opcional)`}
+        placeholder="Queda en la historia del pedido"
+        autoComplete="off"
+        maxLength={300}
+        value={note}
+        onChangeText={setNote}
+      />
+    </Frame>
   )
 }
-
-/* ------------------------------------------------------------------- «Mi plata hoy» */
-
-/** El efectivo cobrado, lo que falta entregar y lo ya recibido. Las cifras son del servidor. */
-function CashScreen({
-  cash,
-  failed,
-  retry,
-  onBack,
-}: ReturnType<typeof useCash> & { onBack: () => void }) {
-  const all = cash ?? []
-  // Con varias tiendas, la que hoy no tiene nada no ocupa lugar.
-  const busy = all.filter(
-    (one) => one.collected.length > 0 || one.toHandOverCents > 0 || one.handovers.length > 0,
-  )
-  const shown = busy.length > 0 ? busy : all.slice(0, 1)
-  return (
-    <Screen title="Mi plata hoy" onBack={onBack} footer={<Action label="Listo" onPress={onBack} />}>
-      {!cash && !failed ? <Text style={styles.body}>Contando tu plata…</Text> : null}
-      {failed ? (
-        <View style={local.warningBox}>
-          <Text accessibilityRole="alert" style={styles.body}>
-            {cash
-              ? "Sin conexión: estas cifras pueden estar atrasadas."
-              : "No pudimos contar tu plata. Revisa tu conexión."}
-          </Text>
-          <Action label="Volver a intentar" secondary onPress={retry} />
-        </View>
-      ) : null}
-      {cash && cash.length === 0 ? (
-        <Text style={local.note}>Todavía no repartes para ninguna tienda.</Text>
-      ) : null}
-      {shown.map((one) => (
-        <StoreCash key={one.store.storeId} cash={one} named={all.length > 1} />
-      ))}
-    </Screen>
-  )
-}
-
-function StoreCash({ cash, named }: { cash: CourierCash; named: boolean }) {
-  const { currency } = cash.store
-  const empty = cash.collected.length === 0 && cash.toHandOverCents === 0
-  return (
-    <View style={local.list}>
-      {named ? <StoreName day={cash} /> : null}
-      <View style={[styles.card, local.center]}>
-        <Text style={local.muted}>Te falta entregar a la tienda</Text>
-        <Text style={local.amount}>{money(cash.toHandOverCents, currency)}</Text>
-        {cash.toHandOverCents === 0 && !empty ? (
-          <Text style={styles.body}>Ya entregaste todo</Text>
-        ) : null}
-        {cash.earlierCents > 0 ? (
-          <Text style={local.muted}>
-            Incluye {money(cash.earlierCents, currency)} de otros días.
-          </Text>
-        ) : null}
-      </View>
-      <Text style={local.strong}>
-        Cobraste en efectivo hoy: {money(cash.collectedCents, currency)}
-      </Text>
-      {cash.collected.length === 0 ? (
-        <Text style={local.note}>Hoy todavía no cobraste en efectivo.</Text>
-      ) : (
-        cash.collected.map((one) => (
-          <View key={`${one.orderId}-${one.at}`} style={styles.card}>
-            <Text style={local.strong}>
-              {one.number} · {firstName(one.customerName)} · {money(one.cents, currency)}
-            </Text>
-            <Text style={local.muted}>
-              {clockText(one.at)} ·{" "}
-              {one.received ? "Ya lo recibió la tienda" : "Falta entregar a la tienda"}
-            </Text>
-          </View>
-        ))
-      )}
-      <Text style={local.strong}>Ya entregaste hoy: {money(cash.receivedCents, currency)}</Text>
-      {cash.handovers.length === 0 ? (
-        <Text style={local.note}>La tienda todavía no te ha recibido nada hoy.</Text>
-      ) : (
-        cash.handovers.map((one) => (
-          <View key={one.id} style={styles.card}>
-            <Text style={local.strong}>
-              La tienda recibió · {clockText(one.at)} · {money(one.receivedCents, currency)}
-            </Text>
-            {one.differenceCents !== 0 ? (
-              <Text style={local.muted}>
-                Eran {money(one.expectedCents, currency)}:{" "}
-                {one.differenceCents < 0
-                  ? `faltaron ${money(-one.differenceCents, currency)}`
-                  : `sobraron ${money(one.differenceCents, currency)}`}
-                , anotado en Caja.
-              </Text>
-            ) : null}
-          </View>
-        ))
-      )}
-      {cash.posCents + cash.walletCents > 0 ? (
-        <Text style={local.note}>
-          Con POS cobraste {money(cash.posCents, currency)} y con Yape o Plin{" "}
-          {money(cash.walletCents, currency)}: eso va directo a la cuenta de la tienda, no lo
-          entregas.
-        </Text>
-      ) : null}
-    </View>
-  )
-}
-
-const box = { borderRadius: 12, padding: 12, gap: 8 }
-const local = StyleSheet.create({
-  list: { gap: 12 },
-  choices: { gap: 8 },
-  row: { flexDirection: "row", alignItems: "center", gap: 8 },
-  line: { flexDirection: "row", alignItems: "flex-start", gap: 12 },
-  grow: { flex: 1 },
-  center: { alignItems: "center" },
-  screen: { flex: 1, backgroundColor: "#f8f6f3" },
-  footer: { backgroundColor: "white", borderTopWidth: 1, borderColor: "#ded9d5", padding: 12 },
-  dot: { width: 12, height: 12, borderRadius: 6, backgroundColor: "#a63e10" },
-  strong: { fontSize: 16, fontWeight: "700", color: "#261e19" },
-  muted: { fontSize: 14, color: "#655b54" },
-  badge: { fontSize: 14, fontWeight: "700", color: "#8a340d" },
-  amount: { fontSize: 44, fontWeight: "700", color: "#261e19" },
-  missing: { fontSize: 14, color: "#655b54", textAlign: "center", marginBottom: 6 },
-  next: { borderWidth: 2, borderColor: "#a63e10" },
-  nextText: { fontSize: 13, fontWeight: "700", color: "#a63e10" },
-  dimmed: { opacity: 0.7 },
-  note: { ...box, borderWidth: 1, borderStyle: "dashed", borderColor: "#ded9d5", color: "#433c37" },
-  warning: { ...box, backgroundColor: "#fdf0cf", color: "#3d2f06", fontSize: 15 },
-  warningBox: { ...box, backgroundColor: "#fdf0cf" },
-  success: { ...box, backgroundColor: "#e1f2e4", color: "#14532d", fontSize: 16 },
-  danger: { ...box, backgroundColor: "#fbe3e0" },
-  choice: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 8,
-    minHeight: 48,
-    paddingHorizontal: 14,
-    borderWidth: 1,
-    borderColor: "#978d84",
-    borderRadius: 12,
-    backgroundColor: "white",
-  },
-  chosen: { borderWidth: 2, borderColor: "#a63e10", backgroundColor: "#f9ebe3" },
-  photo: { borderRadius: 8 },
-  noPhoto: { borderRadius: 8, backgroundColor: "#eeeae6", alignItems: "center", justifyContent: "center" },
-  preview: { width: "100%", height: 260, borderRadius: 12 },
-})
