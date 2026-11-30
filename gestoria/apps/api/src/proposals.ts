@@ -1268,8 +1268,7 @@ export async function settleItemProposalsIn(
 /**
  * Lo mismo para lo que va a la ficha del producto ya creado (`carryProposalsIn` lo pasó): el rubro,
  * los datos que se ven y las preguntas que se respondieron. Una pregunta sin respuesta sigue
- * siendo una pregunta; las palabras de búsqueda (que la pantalla de crear no muestra) no se
- * deciden aquí.
+ * siendo una pregunta; las palabras de búsqueda (que la pantalla de crear no muestra) se aceptan.
  */
 export async function settleProductProposalsIn(
   tx: Db,
@@ -1303,6 +1302,11 @@ export async function settleProductProposalsIn(
     } else if (row.field.startsWith("question:")) {
       const now = final.answers[row.field.slice("question:".length)]
       if (answered(now)) await decideIn(tx, person, row, "changed", now)
+    } else if (row.field === "keywords") {
+      // D1: las palabras de búsqueda no tienen campo en la pantalla de crear, y lo punteado que
+      // sigue ahí cuenta como aceptado: se escriben en el producto y la propuesta queda «usada».
+      await useOnProductIn(tx, person, storeId, row, row.value, FROM_AI)
+      await decideIn(tx, person, row, "used")
     }
   }
 }

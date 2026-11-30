@@ -2,7 +2,7 @@ import { cn, Input } from "@odentia/ui"
 import { RadioChips } from "@odentia/ui-patterns"
 import { ChevronDown } from "lucide-react"
 import { useEffect, useId, useState } from "react"
-import { warrantyLine } from "../lib/warranty"
+import { type ProductWarranty, warrantyLine } from "../lib/warranty"
 import { DurationChips } from "../warranty-fields"
 import { useProductSheetContext } from "./context"
 
@@ -15,17 +15,42 @@ import { useProductSheetContext } from "./context"
  */
 export function WarrantyLine() {
   const { draft, sheet, edit, change } = useProductSheetContext()
-  const warranty = draft.warranty
+  return (
+    <WarrantyChoice
+      warranty={draft.warranty}
+      store={sheet.warrantyStore}
+      edit={edit}
+      onChange={(next, label) =>
+        change(label, (d) => {
+          d.warranty = next
+        })
+      }
+    />
+  )
+}
+
+/**
+ * La línea y sus opciones, sin saber de dónde viene la garantía: la ficha la guarda al cambiarla y
+ * «Nuevo producto» la deja en el borrador. `store` es lo que dice la garantía de la tienda.
+ */
+export function WarrantyChoice({
+  warranty,
+  store,
+  edit,
+  onChange,
+}: {
+  warranty: ProductWarranty
+  store: string | null
+  edit: boolean
+  onChange: (next: ProductWarranty, label: string) => void
+}) {
   const [open, setOpen] = useState(false)
   // «Otra para este producto» sin plazo todavía: no se guarda hasta elegir cuánto dura.
   const [other, setOther] = useState(warranty.kind === "custom")
   useEffect(() => setOther(warranty.kind === "custom"), [warranty.kind])
   const panel = useId()
   const kind = other ? "custom" : warranty.kind
-  const set = (next: typeof warranty, label: string) =>
-    change(label, (d) => {
-      d.warranty = next
-    })
+  const set = onChange
   return (
     <div className="flex flex-col gap-3">
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
@@ -38,14 +63,14 @@ export function WarrantyLine() {
             aria-controls={panel}
             onClick={() => setOpen((v) => !v)}
           >
-            {warrantyLine(warranty, sheet.warrantyStore)}
+            {warrantyLine(warranty, store)}
             <ChevronDown
               className={cn("size-4 transition-transform", open && "rotate-180")}
               aria-hidden
             />
           </button>
         ) : (
-          <span>{warrantyLine(warranty, sheet.warrantyStore)}</span>
+          <span>{warrantyLine(warranty, store)}</span>
         )}
       </div>
       {edit && open ? (
@@ -56,8 +81,8 @@ export function WarrantyLine() {
             options={[
               {
                 value: "store",
-                label: sheet.warrantyStore
-                  ? `La de la tienda: ${sheet.warrantyStore}`
+                label: store
+                  ? `La de la tienda: ${store}`
                   : "La de la tienda: sin garantía",
               },
               { value: "custom", label: "Otra para este producto" },

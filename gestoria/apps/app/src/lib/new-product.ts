@@ -2,6 +2,7 @@ import { readSizes } from "../bulk-load"
 import type { Proposal } from "./ai"
 import type { IndustryTemplate, ProductIndustry, TemplateField } from "./product"
 import { readMoney } from "./store"
+import type { ProductWarranty } from "./warranty"
 
 /**
  * «Nuevo producto» (tablero 03 del lienzo «Crear productos y promociones»): lo que la pantalla sabe
@@ -29,6 +30,8 @@ export interface DraftForm {
   mode: "stock" | "order"
   days: string
   webVisible: boolean
+  /** La garantía de este producto; de entrada, la de la tienda. */
+  warranty: ProductWarranty
 }
 
 export const EMPTY_FORM: DraftForm = {
@@ -46,6 +49,7 @@ export const EMPTY_FORM: DraftForm = {
   mode: "stock",
   days: "",
   webVisible: true,
+  warranty: { kind: "store", duration: null, covers: null },
 }
 
 /**
@@ -61,6 +65,7 @@ export interface DraftExtras {
   mode?: "stock" | "order"
   days?: string
   webVisible?: boolean
+  warranty?: ProductWarranty
   accepted?: string[]
 }
 
@@ -303,6 +308,7 @@ export function createBody(
     })),
     madeToOrderDays: form.mode === "order" && Number(form.days) >= 1 ? Number(form.days) : null,
     webVisible: form.webVisible,
+    warranty: form.warranty,
     industry: form.industry || null,
     answers,
   }
@@ -341,6 +347,7 @@ export function draftExtras(
     mode: form.mode,
     days: form.days,
     webVisible: form.webVisible,
+    warranty: form.warranty,
     accepted: [...accepted],
   }
 }

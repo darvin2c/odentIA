@@ -24,6 +24,7 @@ import {
   productInput,
   updateProductIn,
   uuidOr404,
+  warrantyInput,
 } from "./catalog.js"
 import type { Storage } from "./files.js"
 import { importPhotoFolder, photoFile } from "./keys.js"
@@ -522,6 +523,8 @@ export const draftExtras = z
     /** Los días de «Por encargo», como se escriben. */
     days: z.string().max(3),
     webVisible: z.boolean(),
+    /** La garantía de este producto: la de la tienda, otra con su plazo o ninguna. */
+    warranty: warrantyInput,
     /** Las propuestas de la IA que la persona ya aceptó (lo punteado que quitó). */
     accepted: z.array(z.string().max(80)).max(100),
   })
@@ -902,6 +905,7 @@ async function withSaved(
     ...(has("answers") && d.answers ? { answers: d.answers } : {}),
     ...(has("stock") && d.stock ? { stock: d.stock } : {}),
     ...(has("webVisible") && d.webVisible !== undefined ? { webVisible: d.webVisible } : {}),
+    ...(has("warranty") && d.warranty !== undefined ? { warranty: d.warranty } : {}),
     ...(has("madeToOrderDays") && d.mode !== undefined
       ? { madeToOrderDays: d.mode === "order" && days >= 1 && days <= 365 ? days : null }
       : {}),
@@ -941,6 +945,8 @@ export const draftProduct = z
     madeToOrderDays: z.number().int().min(1, "Al menos 1 día").max(365).nullable().default(null),
     /** Si sale en el catálogo web (encendido de entrada). */
     webVisible: z.boolean().default(true),
+    /** La garantía de este producto; de entrada, la de la tienda (sin plazo ni cobertura propios). */
+    warranty: warrantyInput.default({ kind: "store", duration: null, covers: null }),
     industry: z.enum(PRODUCT_INDUSTRIES).nullable().default(null),
     /** Las respuestas y los datos del rubro, por su clave («horma», «material»). */
     answers: z.record(z.string(), z.unknown()).default({}),
@@ -1025,6 +1031,8 @@ async function finishDraftIn(
       ? { status: { kind: "made_to_order" as const, days: draft.madeToOrderDays } }
       : {}),
     ...(draft.webVisible ? {} : { web: { visible: false } }),
+    // La de la tienda es lo que el producto ya trae: solo se escribe una propia o «sin garantía».
+    ...(draft.warranty.kind !== "store" ? { warranty: draft.warranty } : {}),
     ...(draft.industry ? { industry: draft.industry } : {}),
     ...(Object.keys(answers).length > 0 ? { industryData: answers } : {}),
   })

@@ -144,6 +144,7 @@ const FULL = {
     { values: ["blanca", "38"], stock: 1 },
   ],
   webVisible: false,
+  warranty: { kind: "custom", duration: "P12M", covers: "Solo fallas de fábrica" },
   industry: "footwear",
   answers: { material: "Lona", horma: "Normal" },
 }
@@ -215,6 +216,7 @@ describe("el borrador se guarda en el servidor", () => {
     mode: "order",
     days: "5",
     webVisible: false,
+    warranty: { kind: "custom", duration: "P18M", covers: "Fallas de fábrica" },
     accepted: ["name"],
   }
 
@@ -232,6 +234,7 @@ describe("el borrador se guarda en el servidor", () => {
       { ...SAVED, industry: "otro" },
       { ...SAVED, extra: 1 },
       { ...SAVED, stock: [{ values: ["x"], stock: -1 }] },
+      { ...SAVED, warranty: { kind: "custom", duration: null, covers: null } },
     ])
       expect((await call("rosa", "PATCH", url, { draft: bad })).status).toBe(400)
     // Quien no está en la tienda no lo lee; ventas no abre borradores.
@@ -259,6 +262,10 @@ describe("el borrador se guarda en el servidor", () => {
       webVisible: false,
       industry: "footwear",
       industryData: { material: "Lona" },
+      // La garantía guardada en el borrador pasa al producto cuando el pedido no la trae.
+      warranty: "custom",
+      warrantyDuration: "P18M",
+      warrantyCovers: "Fallas de fábrica",
     })
   })
 })
@@ -283,6 +290,9 @@ describe("«Crear producto»: todo o nada, y lo punteado cuenta como aceptado", 
       webVisible: false,
       industry: "footwear",
       industryData: { material: "Lona", horma: "Normal" },
+      warranty: "custom",
+      warrantyDuration: "P12M",
+      warrantyCovers: "Solo fallas de fábrica",
     })
     const variants = await db.ownerDb
       .select({ values: productVariant.optionValues, stock: productVariant.stock })
@@ -307,12 +317,15 @@ describe("«Crear producto»: todo o nada, y lo punteado cuenta como aceptado", 
       industry: "used",
       "field:material": "used",
       "question:horma": "changed",
+      // D1: las palabras de búsqueda propuestas también cuentan como aceptadas.
+      keywords: "used",
     })
     const open = await db.ownerDb
       .select({ field: aiProposal.field })
       .from(aiProposal)
       .where(and(eq(aiProposal.productId, productId), eq(aiProposal.state, "proposed")))
-    expect(open.map((p) => p.field)).toEqual(["keywords"])
+    expect(open).toEqual([])
+    expect(row?.keywords.length).toBeGreaterThan(0)
     const [load] = await db.ownerDb.select().from(bulkLoad).where(eq(bulkLoad.id, loadId))
     expect(load).toMatchObject({ state: "created", createdProducts: 1 })
     expect((await call("rosa", "GET", `${base}/product-drafts`)).json.drafts).toEqual([])
@@ -330,6 +343,7 @@ describe("«Crear producto»: todo o nada, y lo punteado cuenta como aceptado", 
       minPriceCents: null,
       madeToOrderDays: 5,
       webVisible: true,
+      warranty: { kind: "store" },
       answers: {},
     })
     expect(done.status).toBe(200)
@@ -354,7 +368,9 @@ describe("«Crear producto»: todo o nada, y lo punteado cuenta como aceptado", 
       .select({ field: aiProposal.field })
       .from(aiProposal)
       .where(and(eq(aiProposal.productId, row!.id), eq(aiProposal.state, "proposed")))
-    expect(left.map((p) => p.field).sort()).toEqual(["keywords", "question:horma"])
+    expect(left.map((p) => p.field)).toEqual(["question:horma"])
+    // «La de la tienda» no escribe plazo ni cobertura propios.
+    expect(row).toMatchObject({ warranty: "store", warrantyDuration: null, warrantyCovers: null })
   })
 
   it("si algo no vale no queda nada: ni producto, ni propuestas decididas, ni carga cerrada", async () => {

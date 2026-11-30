@@ -4,6 +4,7 @@ import { applyMark } from "./description-format"
 import {
   cellsOf,
   createBody,
+  draftExtras,
   EMPTY_FORM,
   fillFromProposals,
   fillStock,
@@ -15,6 +16,7 @@ import {
   totalStock,
 } from "./new-product"
 import type { IndustryTemplate } from "./product"
+import { storeWarrantyDetail } from "./warranty"
 
 const template: IndustryTemplate = {
   id: "footwear",
@@ -173,6 +175,25 @@ describe("lo que falta y lo que se envía", () => {
     })
     // Sin `costs.view` el costo no sale.
     expect(createBody({ ...EMPTY_FORM, cost: "68" }, "PEN", template, false).costCents).toBeNull()
+  })
+
+  it("la garantía nace como la de la tienda y va tal cual en el cuerpo y en el borrador", () => {
+    expect(createBody(EMPTY_FORM, "PEN", template, false).warranty).toEqual({
+      kind: "store",
+      duration: null,
+      covers: null,
+    })
+    const custom = { kind: "custom", duration: "P18M", covers: "Fallas de fábrica" } as const
+    const form = { ...EMPTY_FORM, warranty: custom }
+    expect(createBody(form, "PEN", template, false).warranty).toEqual(custom)
+    expect(draftExtras(form, [], "PEN", false).warranty).toEqual(custom)
+  })
+
+  it("dice la garantía de la tienda solo si la eligió", () => {
+    const policy = { warranty: "custom", warrantyDuration: "P30D", warrantyCovers: "fallas de fábrica." } as const
+    expect(storeWarrantyDetail(policy, true)).toBe("30 días, fallas de fábrica")
+    expect(storeWarrantyDetail(policy, false)).toBeNull()
+    expect(storeWarrantyDetail({ ...policy, warranty: "none" }, true)).toBeNull()
   })
 })
 

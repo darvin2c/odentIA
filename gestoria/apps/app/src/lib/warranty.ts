@@ -84,3 +84,20 @@ export function warrantyShort(value: unknown): string {
   if (w.kind === "store") return "la de la tienda"
   return durationLabel(w.duration ?? null) || "otra para este producto"
 }
+
+/**
+ * Lo que dice la garantía de la tienda («30 días, fallas de fábrica»), a partir de su política de
+ * cambios y devoluciones; nulo si la tienda aún no la eligió o no da (no se afirma una garantía que
+ * la tienda no escogió).
+ */
+export function storeWarrantyDetail(
+  policy: { warranty: "custom" | "none"; warrantyDuration: string | null; warrantyCovers: string | null },
+  saved: boolean,
+): string | null {
+  if (!saved || policy.warranty !== "custom") return null
+  return (
+    [durationLabel(policy.warrantyDuration), policy.warrantyCovers?.trim().replace(/\.+$/, "")]
+      .filter(Boolean)
+      .join(", ") || null
+  )
+}

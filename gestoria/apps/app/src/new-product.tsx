@@ -38,7 +38,7 @@ import {
   X,
 } from "lucide-react"
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react"
-import { parseDescription } from "../../api/src/description"
+import { descriptionForWhatsApp, parseDescription } from "../../api/src/description"
 import { CATALOG_KEY, CatalogCrumbs, CategoryOptions } from "./catalog"
 import { ApiError, api } from "./lib/api"
 import {
@@ -72,8 +72,11 @@ import {
   totalStock,
 } from "./lib/new-product"
 import type { IndustryTemplate, ProductIndustry, TemplateField } from "./lib/product"
+import type { PolicyScreen } from "./lib/return-policy"
+import { storeWarrantyDetail } from "./lib/warranty"
 import { currencySymbol, money, moneyInput, readMoney, valuesSummary } from "./lib/store"
 import { useTemplates } from "./product/details"
+import { WarrantyChoice } from "./product/warranty"
 import { Swatch } from "./product/parts"
 import { Description } from "./storefront/product"
 import { StoreHeader, useStoreContext } from "./stores"
@@ -706,6 +709,15 @@ export function NewProductPage() {
     queryFn: () => api<{ brand: { link: string | null } }>(`/api/stores/${store.id}/brand`),
     retry: false,
   })
+  // La garantía de la tienda, para decir qué es «la de la tienda»; solo quien crea (settings) la lee.
+  const policy = useQuery({
+    queryKey: ["politica-de-cambios", store.id],
+    queryFn: () => api<PolicyScreen>(`/api/stores/${store.id}/return-policy`),
+    retry: false,
+  })
+  const storeWarranty = policy.data
+    ? storeWarrantyDetail(policy.data.policy, policy.data.saved)
+    : null
   const ids = {
     name: useId(),
     category: useId(),
@@ -806,6 +818,7 @@ export function NewProductPage() {
           mode: saved.mode ?? "stock",
           days: saved.days ?? "",
           webVisible: saved.webVisible ?? true,
+          warranty: saved.warranty ?? EMPTY_FORM.warranty,
         }
         setForm(() => base)
         setAccepted(new Set(saved.accepted ?? []))
@@ -1108,8 +1121,9 @@ export function NewProductPage() {
       <DialogContent className="max-h-[92dvh] gap-3 overflow-y-auto sm:max-w-md">
         <DialogHeader>
           <DialogTitle>Vista previa</DialogTitle>
-          <DialogDescription>Así lo ve la clienta en tu catálogo, con lo que hay escrito ahora.</DialogDescription>
+          <DialogDescription>En la vitrina y por WhatsApp, con lo que hay escrito ahora.</DialogDescription>
         </DialogHeader>
+        <p className="text-sm font-medium">En la vitrina</p>
         <div className="flex flex-col gap-3 rounded-xl border p-3">
           {photos.find((t) => t.state !== "failed") ? (
             <img
@@ -1133,6 +1147,17 @@ export function NewProductPage() {
             <Description blocks={parseDescription(form.description)} className="text-sm" />
           ) : null}
         </div>
+        {form.description.trim() ? (
+          <div className="flex flex-col gap-2">
+            <p className="text-sm font-medium">Sofi, por WhatsApp</p>
+            <p className="whitespace-pre-wrap rounded-xl bg-muted p-3 text-sm">
+              {descriptionForWhatsApp(form.description)}
+            </p>
+            <p className="text-xs text-muted-foreground">
+              Sofi la manda con *negrita* y _cursiva_, que es como WhatsApp da formato.
+            </p>
+          </div>
+        ) : null}
         <p className="text-xs text-muted-foreground">
           Aún es un borrador: no está en tu catálogo hasta que lo crees.
         </p>
@@ -1612,6 +1637,20 @@ export function NewProductPage() {
               ))}
             </Card>
           ) : null}
+
+          <Card
+            title="Garantía"
+            aside={
+              <span className="rounded-full bg-muted px-2 py-0.5 text-xs font-medium">Nuevo</span>
+            }
+          >
+            <WarrantyChoice
+              warranty={form.warranty}
+              store={storeWarranty}
+              edit
+              onChange={(warranty) => setForm((f) => ({ ...f, warranty }))}
+            />
+          </Card>
         </div>
 
         <aside className="flex min-w-0 flex-col gap-5 @4xl/ficha:sticky @4xl/ficha:top-24">
