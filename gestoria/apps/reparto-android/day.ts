@@ -234,6 +234,51 @@ export function idleBandText(toLeave: number): string {
   return `${toLeave === 1 ? "1 por salir" : `${toLeave} por salir`}. Tu ubicación empieza con «Salí».`
 }
 
+/**
+ * La franja mientras comparte: cuántas paradas le quedan y quién lo ve. Sin paradas por hacer (lo
+ * último marcado todavía se envía) no dice «0 paradas»; con la batería baja dice cada cuánto va
+ * el punto.
+ */
+export function sharingText(stops: number, names: string, lowBattery: boolean): string {
+  if (lowBattery) return "Batería baja: mandamos tu punto cada 2 minutos."
+  if (stops <= 0) return `Sin paradas por hacer · ${names} te ve.`
+  return `${stops === 1 ? "1 parada" : `${stops} paradas`} · ${names} te ve.`
+}
+
+/** «Tu ubicación está en pausa desde las 3:20 p. m.»; sin la hora, solo que está en pausa. */
+export function pausedText(since: string | null): string {
+  if (!since || Number.isNaN(Date.parse(since))) return "Tu ubicación está en pausa."
+  return `Tu ubicación está en pausa desde ${atClock(since).replace(/^a /, "")}.`
+}
+
+/**
+ * Los rótulos de «Hoy» (tablero 06), sin repetir la tienda que ya dice la tarjeta: «Después · 2»
+ * (con la tienda solo si hay calle de más de una), «Recoge en la tienda» antes de salir, «Por salir ·
+ * 2» ya en la calle, «Listo · 1», «Guardado · 1» (marcado y sin enviar) y «Agencia · 1».
+ */
+export function streetLabel(n: number, store: string, manyStores: boolean): string {
+  return manyStores ? `Después, de ${store} · ${n}` : `Después · ${n}`
+}
+export function leaveLabel(n: number, onStreet: boolean): string {
+  return onStreet ? `Por salir · ${n}` : "Recoge en la tienda"
+}
+
+/** Lo hecho todavía en la cola: se ve hecho pero no llegó a la tienda. */
+export const isSaved = (order: CourierOrder) =>
+  !order.doneAt && !isBack(order) && !(order.trip === "agency" && order.tracking)
+
+/** El título de una parada ya hecha: «Rocío P. · entregado». */
+export function doneTitle(order: CourierOrder): string {
+  const word = isBack(order)
+    ? "no se entregó"
+    : order.trip === "agency"
+      ? "en la agencia"
+      : order.pickup
+        ? "recogido"
+        : "entregado"
+  return `${shortName(order.customerName)} · ${word}`
+}
+
 /** «Sandalia Lima · 37 Camel ×2»: cada producto con su talla y cantidad. */
 export function lineText(line: CourierOrder["lines"][number]): string {
   const variant = line.variant === "Única" ? "" : line.variant
@@ -251,15 +296,14 @@ export function stopLine(order: CourierOrder, currency: string): string {
   return parts.join(" · ")
 }
 
-/** Lo que dice una parada ya hecha. */
+/** Lo que dice debajo una parada ya hecha: la hora, o que está guardada y se envía sola. */
 export function doneText(order: CourierOrder): string {
   if (order.step === "at_store") return "Ya está en la tienda"
-  if (isBack(order)) return `No se entregó: ${order.missed?.reason.toLowerCase() ?? "vuelve a la tienda"}`
+  if (isBack(order)) return order.missed?.reason ?? "Vuelve a la tienda"
   if (order.trip === "agency")
-    return order.tracking ? `En la agencia · N.º ${order.tracking}` : "En la agencia"
-  const word = order.pickup ? "Recogido" : "Entregado"
+    return order.tracking ? `N.º ${order.tracking}` : "Guardado en el celular: se envía solo"
   // Sin su hora, todavía está en la cola: se envía en un momento.
-  return order.doneAt ? `${word} ${clockText(order.doneAt)}` : `${word}: guardado, se envía solo`
+  return order.doneAt ? clockText(order.doneAt) : "Guardado en el celular: se envía solo"
 }
 
 /** El botón de una parada. */

@@ -11,9 +11,9 @@ import * as SecureStore from "expo-secure-store"
 import { useCallback, useEffect, useRef, useState } from "react"
 import { ActivityIndicator, AppState, Pressable, View } from "react-native"
 import { SafeAreaProvider, useSafeAreaInsets } from "react-native-safe-area-context"
-import type { CourierDay, CourierMe, CourierToday } from "../api/src/courier-view"
+import { type CourierDay, type CourierMe, type CourierToday, dayTitle } from "../api/src/courier-view"
 import { account, authHeaders, clearIdentity, getSession, HttpError, request } from "./client"
-import { Action, Sheet, T } from "./controls"
+import { Action, Sheet, StoreTag, T } from "./controls"
 import { MoneyTab } from "./cash"
 import {
   BUILD,
@@ -25,6 +25,8 @@ import {
   useRelease,
   useTrip,
 } from "./device"
+import { dismissAll } from "./ask"
+import { Asks } from "./asks"
 import { clearConfirm, Entry, pendingConfirm } from "./entry"
 import { Icon, type IconName } from "./icons"
 import { type MailKind, type MailLink, readMailLink, withSession } from "./mail-link"
@@ -295,6 +297,8 @@ function Work({
 }) {
   // Antes que los efectos de adentro: con la pantalla de nuevo abierta, vuelve a funcionar.
   useState(() => openDevice())
+  // Al salir de la pantalla de trabajo (cerrar sesión), ninguna explicación queda esperando.
+  useEffect(() => dismissAll, [])
   const [me, setMe] = useState(identity.me)
   const [tab, setTab] = useState<Tab>("today")
   const [over, setOver] = useState<Over>(null)
@@ -305,7 +309,7 @@ function Work({
   const [offline, setOffline] = useState(false)
   const [ready, setReady] = useState(false)
   const [refreshing, setRefreshing] = useState(false)
-  const [joined, setJoined] = useState<string[]>([])
+  const [joined, setJoined] = useState<CourierMe["stores"]>([])
   const [laterUpdate, setLaterUpdate] = useState(false)
   const stores = useRef(new Set(identity.me.stores.map((s) => s.storeId)))
   const alive = useRef(true)
@@ -319,7 +323,7 @@ function Work({
       const added = next.stores.filter((s) => !stores.current.has(s.storeId))
       // «Te agregó…» se ve enseguida, también si estaba mostrando su QR.
       if (added.length) {
-        setJoined(added.map((s) => s.name))
+        setJoined(added)
         setOver(null)
       }
       const allowed = new Set(next.stores.map((s) => s.storeId))
@@ -383,9 +387,29 @@ function Work({
     void refresh()
   }
 
-  if (!me.profile) return <ProfileEdit me={me} save={save} signOut={signOut} />
-  if (over === "qr") return <MyCode onClose={() => setOver(null)} />
-  if (over === "edit") return <ProfileEdit me={me} save={save} onBack={() => setOver(null)} />
+  // Las explicaciones de los permisos van encima de cualquier pantalla de trabajo: quitarlas
+  // al cambiar de pantalla respondería «Ahora no» por la persona.
+  if (!me.profile)
+    return (
+      <>
+        <ProfileEdit me={me} save={save} signOut={signOut} />
+        <Asks />
+      </>
+    )
+  if (over === "qr")
+    return (
+      <>
+        <MyCode onClose={() => setOver(null)} />
+        <Asks />
+      </>
+    )
+  if (over === "edit")
+    return (
+      <>
+        <ProfileEdit me={me} save={save} onBack={() => setOver(null)} />
+        <Asks />
+      </>
+    )
   return (
     <View style={{ flex: 1 }}>
       <View style={{ flex: 1 }}>
@@ -410,7 +434,7 @@ function Work({
             }}
           />
         ) : tab === "money" ? (
-          <MoneyTab initials={initials} />
+          <MoneyTab initials={initials} day={days[0] ? dayTitle(days[0].today) : "Hoy"} />
         ) : (
           <MeTab
             me={me}
@@ -425,10 +449,19 @@ function Work({
         )}
       </View>
       <Tabs tab={tab} onTab={setTab} />
+      <Asks />
       <Sheet
         visible={joined.length > 0}
         onClose={() => setJoined([])}
-        title={`Te agregó ${joined.join(" y ")}`}
+        title={`Te agregó ${joined.map((s) => s.name).join(" y ")}`}
+        top={
+          // Las iniciales y el color de cada tienda, como en «Hoy» (tablero 05, paso 3).
+          <View style={{ gap: 6 }}>
+            {joined.map((s) => (
+              <StoreTag key={s.storeId} name={s.name} color={s.color} />
+            ))}
+          </View>
+        }
         text="Ya puedes recibir sus entregas. Si no vas a repartir para esta tienda, sal de ella en «Yo»."
       >
         <Action

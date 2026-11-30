@@ -5,12 +5,12 @@ import * as Picker from "expo-image-picker"
 import * as Updates from "expo-updates"
 import QRCode from "qrcode"
 import { type ReactNode, useEffect, useMemo, useState } from "react"
-import { Alert, Image, Pressable, ScrollView, Switch, View } from "react-native"
+import { Image, Pressable, ScrollView, Switch, View } from "react-native"
 import { useSafeAreaInsets } from "react-native-safe-area-context"
 import Svg, { Path, Rect } from "react-native-svg"
 import type { CourierMe } from "../api/src/courier-view"
 import { authHeaders, request } from "./client"
-import { Action, Bar, Card, Field, Label, StoreTag, T } from "./controls"
+import { Action, Bar, Card, Chip, Field, Label, Sheet, StoreTag, T } from "./controls"
 import type { NoticeState } from "./device"
 import { Icon, type IconName } from "./icons"
 import { InkTop, Logo } from "./orders"
@@ -105,7 +105,8 @@ export function MyCode({ onClose }: { onClose: () => void }) {
   const qr = useMemo(() => {
     if (!ticket) return null
     const matrix = QRCode.create(ticket.code).modules
-    const margin = 4
+    // El borde blanco de la caja (14) más dos módulos: la cámara de la tienda lo sigue leyendo.
+    const margin = 2
     const parts: string[] = []
     for (let y = 0; y < matrix.size; y++) {
       for (let x = 0; x < matrix.size; x++) {
@@ -142,16 +143,23 @@ export function MyCode({ onClose }: { onClose: () => void }) {
             <View
               accessible
               accessibilityLabel="Código QR presencial"
-              style={{ backgroundColor: "white", padding: 12, borderRadius: 18 }}
+              style={{ backgroundColor: "white", padding: 14, borderRadius: 18 }}
             >
-              <Svg width={216} height={216} viewBox={`0 0 ${qr.size} ${qr.size}`}>
+              <Svg width={188} height={188} viewBox={`0 0 ${qr.size} ${qr.size}`}>
                 <Rect width={qr.size} height={qr.size} fill="white" />
                 <Path d={qr.path} fill="black" />
               </Svg>
             </View>
-            {/* El código va junto, sin espacios: así se lee y se escribe igual en la tienda. */}
-            <T selectable size={34} color="#ffffff" style={[mono(), { letterSpacing: 5 }]} maxFontSizeMultiplier={1.2}>
-              {ticket?.code}
+            {/* En dos grupos de 4, como el lienzo: la tienda lo escribe con o sin el espacio
+                (`courier-pairing.ts` lo quita). */}
+            <T
+              selectable
+              size={34}
+              color="#ffffff"
+              style={[mono(), { letterSpacing: 4.8 }]}
+              maxFontSizeMultiplier={1.2}
+            >
+              {groupCode(ticket?.code ?? "")}
             </T>
             <View style={{ alignSelf: "stretch", height: 6, borderRadius: 3, backgroundColor: "#26262a", overflow: "hidden" }}>
               <View style={{ width: `${Math.min(100, (left / PAIRING_MS) * 100)}%`, height: 6, backgroundColor: ORANGE }} />
@@ -197,33 +205,58 @@ export function ProfileEdit({
   const [vehicle, setVehicle] = useState(me.profile?.vehicle ?? "")
   const [plate, setPlate] = useState(me.profile?.plate ?? "")
   const photo = useProfilePhoto(me)
-  async function upload(camera: boolean) {
+  /**
+   * La foto elegida la primera vez: el servidor pide primero el nombre, así que se sube al guardar
+   * (tablero 05). Con el perfil hecho se sube en el momento.
+   */
+  const [draft, setDraft] = useState<string | null>(null)
+  const [choosing, setChoosing] = useState(false)
+  const [problem, setProblem] = useState("")
+  async function choose(camera: boolean): Promise<string | null> {
     if (camera && !(await Picker.requestCameraPermissionsAsync()).granted)
       throw new Error("Permite usar la cámara o elige una foto de tu galería.")
     const result = camera
       ? await Picker.launchCameraAsync({ mediaTypes: ["images"] })
       : await Picker.launchImageLibraryAsync({ mediaTypes: ["images"] })
-    if (result.canceled) return
+    if (result.canceled) return null
     const asset = result.assets[0]!
     const resized = await manipulateAsync(
       asset.uri,
       [{ resize: asset.width >= asset.height ? { width: 720 } : { height: 720 } }],
       { format: SaveFormat.JPEG, compress: 0.78 },
     )
-    const file = new File(resized.uri)
+    return resized.uri
+  }
+  async function send(uri: string): Promise<CourierMe> {
+    const file = new File(uri)
     try {
-      save(
-        await request<CourierMe>("/api/courier/profile/photo", {
-          method: "POST",
-          headers: { "Content-Type": "image/jpeg" },
-          body: await file.arrayBuffer(),
-        }),
-      )
-      photo.renew()
+      return await request<CourierMe>("/api/courier/profile/photo", {
+        method: "POST",
+        headers: { "Content-Type": "image/jpeg" },
+        body: await file.arrayBuffer(),
+      })
     } finally {
       file.delete()
     }
   }
+  async function upload(camera: boolean) {
+    setChoosing(false)
+    setProblem("")
+    try {
+      const uri = await choose(camera)
+      if (!uri) return
+      if (!me.profile) {
+        if (draft) new File(draft).delete()
+        setDraft(uri)
+        return
+      }
+      save(await send(uri))
+      photo.renew()
+    } catch (e) {
+      setProblem((e as Error).message)
+    }
+  }
+  const shown = draft ? { uri: draft } : photo.source
   return (
     <ScrollView
       style={{ flex: 1, backgroundColor: theme.bg }}
@@ -255,23 +288,54 @@ export function ProfileEdit({
         Lo llenas una vez y vale para todas tus tiendas. Cada tienda ve tu nombre y tu foto antes de
         agregarte.
       </T>
-      <T size={15} color={theme.muted}>
-        Entraste con {me.person.email}
-      </T>
-      {me.profile ? (
-        <View style={{ flexDirection: "row", alignItems: "center", gap: 14 }}>
-          {photo.source ? (
-            <Image accessibilityLabel="Mi foto" source={photo.source} style={{ width: 84, height: 84, borderRadius: 42 }} />
-          ) : (
-            <View style={{ width: 84, height: 84, borderRadius: 42, borderWidth: 2, borderStyle: "dashed", borderColor: theme.muted, alignItems: "center", justifyContent: "center" }}>
-              <Icon name="cam" color={theme.muted} size={30} />
-            </View>
-          )}
-          <View style={{ flex: 1, gap: 4 }}>
-            <Action label="Tomar foto de perfil" kind="outline" compact onPress={() => upload(true)} />
-            <Action label="Elegir de la galería" kind="link" onPress={() => upload(false)} />
+      {/* La foto, también la primera vez (tablero 05): tocarla ofrece la cámara o la galería. */}
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={shown ? "Cambiar tu foto" : "Tu foto: tomar una foto o elegir de la galería"}
+        onPress={() => setChoosing(true)}
+        style={({ pressed }) => ({
+          flexDirection: "row",
+          alignItems: "center",
+          gap: 14,
+          minHeight: 84,
+          opacity: pressed ? 0.75 : 1,
+        })}
+      >
+        {shown ? (
+          <Image accessible={false} source={shown} style={{ width: 84, height: 84, borderRadius: 42 }} />
+        ) : (
+          <View
+            style={{
+              width: 84,
+              height: 84,
+              borderRadius: 42,
+              borderWidth: 2,
+              borderStyle: "dashed",
+              borderColor: theme.muted,
+              alignItems: "center",
+              justifyContent: "center",
+            }}
+          >
+            <Icon name="cam" color={theme.text} size={30} />
           </View>
+        )}
+        <View style={{ flex: 1 }}>
+          <T size={16} weight={700}>
+            Tu foto
+          </T>
+          <T size={15} color={theme.muted}>
+            {draft && !me.profile
+              ? "Se sube al guardar. Tócala para cambiarla."
+              : shown
+                ? "Tócala para cambiarla"
+                : "Tomar una foto o elegir de la galería"}
+          </T>
         </View>
+      </Pressable>
+      {problem ? (
+        <T accessibilityRole="alert" size={15} color={theme.bad}>
+          {problem}
+        </T>
       ) : null}
       <Field label="Tu nombre" value={name} onChangeText={setName} maxLength={80} autoComplete="name" />
       <Field label="Con qué repartes" value={vehicle} onChangeText={setVehicle} maxLength={60} placeholder="Moto Honda Wave" />
@@ -287,20 +351,37 @@ export function ProfileEdit({
         label="Guardar perfil"
         disabled={!name.trim()}
         onPress={async () => {
-          save(
-            await request<CourierMe>("/api/courier/profile", {
-              method: "PATCH",
-              body: JSON.stringify({
-                name: name.trim(),
-                vehicle: vehicle.trim(),
-                plate: plate.toUpperCase().trim(),
-              }),
+          const saved = await request<CourierMe>("/api/courier/profile", {
+            method: "PATCH",
+            body: JSON.stringify({
+              name: name.trim(),
+              vehicle: vehicle.trim(),
+              plate: plate.toUpperCase().trim(),
             }),
-          )
+          })
+          // Con el nombre ya guardado, la foto elegida. Si no sube, el perfil queda y se dice.
+          if (draft) {
+            let withPhoto: CourierMe
+            try {
+              withPhoto = await send(draft)
+            } catch {
+              save(saved)
+              throw new Error("Tu perfil quedó guardado, pero la foto no subió. Vuelve a ponerla en «Yo».")
+            }
+            setDraft(null)
+            save(withPhoto)
+            onBack?.()
+            return
+          }
+          save(saved)
           onBack?.()
         }}
       />
       {signOut ? <Action label="Cerrar sesión" kind="link" icon="out" onPress={signOut} /> : null}
+      <Sheet visible={choosing} title="Tu foto" onClose={() => setChoosing(false)}>
+        <Action label="Tomar una foto" icon="cam" onPress={() => upload(true)} />
+        <Action label="Elegir de la galería" kind="outline" compact onPress={() => upload(false)} />
+      </Sheet>
     </ScrollView>
   )
 }
@@ -384,6 +465,8 @@ export function MeTab({
 }) {
   const theme = useTheme()
   const photo = useProfilePhoto(me)
+  /** La tienda que quiere dejar, mientras confirma (una hoja de la app, no un aviso del sistema). */
+  const [leaving, setLeaving] = useState<CourierMe["stores"][number] | null>(null)
   const name = me.profile?.name ?? me.person.name
   const ride = [me.profile?.vehicle, me.profile?.plate].filter(Boolean).join(" · ")
   return (
@@ -422,34 +505,14 @@ export function MeTab({
             <View key={store.storeId} style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 10 }}>
               <StoreTag name={store.name} color={store.color} />
               {store.team ? (
-                <T size={15} color={theme.muted}>
-                  Eres de su equipo
-                </T>
+                <Chip text="Eres de su equipo" />
               ) : (
                 <Action
                   label="Salir de la tienda"
-                  kind="outline"
-                  compact
+                  kind="soft"
+                  small={48}
                   hint={`Dejas de repartir para ${store.name}`}
-                  onPress={() =>
-                    Alert.alert(
-                      "¿Salir de " + store.name + "?",
-                      "Tus pedidos quedarán para que la tienda los reasigne.",
-                      [
-                        { text: "Cancelar" },
-                        {
-                          text: "Salir",
-                          onPress: () =>
-                            void request("/api/courier/stores/" + store.storeId + "/leave", {
-                              method: "POST",
-                            })
-                              .then(() => request<CourierMe>("/api/courier/me"))
-                              .then(save)
-                              .catch((e) => Alert.alert("Reparto", e.message)),
-                        },
-                      ],
-                    )
-                  }
+                  onPress={() => setLeaving(store)}
                 />
               )}
             </View>
@@ -500,9 +563,30 @@ export function MeTab({
         </Card>
         <Action label="Cerrar sesión" kind="link" icon="out" onPress={signOut} />
       </ScrollView>
+      <Sheet
+        visible={Boolean(leaving)}
+        onClose={() => setLeaving(null)}
+        title={`¿Salir de ${leaving?.name ?? "la tienda"}?`}
+        text="Tus pedidos quedarán para que la tienda los reasigne."
+      >
+        <Action
+          label="Salir de la tienda"
+          kind="ink"
+          onPress={async () => {
+            if (!leaving) return
+            await request("/api/courier/stores/" + leaving.storeId + "/leave", { method: "POST" })
+            save(await request<CourierMe>("/api/courier/me"))
+            setLeaving(null)
+          }}
+        />
+        <Action label="Seguir en la tienda" kind="link" onPress={() => setLeaving(null)} />
+      </Sheet>
     </View>
   )
 }
+
+/** «K7M4 X9PD»: el código en dos grupos para leerlo en voz alta. */
+export const groupCode = (code: string) => code.replace(/^(.{4})(.+)$/, "$1 $2")
 
 export const initialsOf = (name: string) =>
   name

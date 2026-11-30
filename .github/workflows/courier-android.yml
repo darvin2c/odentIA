@@ -46,6 +46,9 @@ jobs:
       EXPO_PUBLIC_PREVIEW: "1"
       EXPO_PUBLIC_PREVIEW_ACCOUNT: http://127.0.0.1:4711
       EXPO_PUBLIC_PREVIEW_API: http://127.0.0.1:4710
+      # El sitio de ensayo cuyos enlaces de correo abre la app: el recorrido toca «el botón del
+      # correo» con un intent VIEW (bienvenida). No es un dominio real ni el de producción.
+      EXPO_PUBLIC_PREVIEW_SITE: https://reparto.test
       # El ensayo de actualizaciones por aire firma con una llave temporal de este corredor: el
       # APK de prueba trae su certificado, nunca el del dueño.
       UPDATES_TEST_CERTIFICATE: ./updates-test-certificate.pem

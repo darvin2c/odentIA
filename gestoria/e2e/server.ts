@@ -100,7 +100,7 @@ function stateOf(account: string): AccountState {
   const day = (n: number) => new Date(Date.now() + n * 86_400_000).toISOString()
   return {
     account,
-    found: account === STORE_ID,
+    found: account === STORE_ID || (ANDROID && account === HOJA_ID),
     at,
     access: { allowed: true, status: "active", reason: null, readOnlyAt: null, trialEndsAt: null },
     agents: { trialExhausted: false, capReached: false },
@@ -168,6 +168,12 @@ const adminFetch: typeof fetch = async (input, init) => {
 }
 
 const contract = { url: ACCOUNT, secret: SECRET, fetch: adminFetch }
+/**
+ * El ensayo de Android (`android/journey.py`, con `E2E_ANDROID_TRACE=1`) suma una segunda tienda de
+ * Rosa, Hoja Viva, para ver «Hoy» con dos tiendas y sus colores. Los demás recorridos no la ven.
+ */
+const ANDROID = process.env.E2E_ANDROID_TRACE === "1"
+const HOJA_ID = "9c2f4e1a-7b3d-4c5e-8f6a-1d2b3c4e5f60"
 const model = fakeModel()
 // Cobros: un Mercado Pago de mentira (OAuth, el link y su pago) que avisa a este servidor.
 const mercadoPago = fakeMercadoPago({
@@ -283,6 +289,18 @@ await ask({
     owner: { userId: rosa.id, name: rosa.name, email: rosa.email },
   },
 })
+if (ANDROID)
+  await ask({
+    type: "account.open",
+    timestamp: now(),
+    data: {
+      account: HOJA_ID,
+      name: "Hoja Viva",
+      currency: "PEN",
+      country: "PE",
+      owner: { userId: rosa.id, name: rosa.name, email: rosa.email },
+    },
+  })
 // Lucía atiende con el rol de Ventas: la Ayuda le dice lo que su rol no hace.
 const lucia = PEOPLE.lucia
 await db.ownerDb
@@ -388,6 +406,26 @@ let staffCode = true
 /** Quién activó los dos pasos y lo que pidió Mi perfil (para que el recorrido lo compruebe). */
 const twoFactorOn = new Set<Who>()
 const asked: Array<{ path: string; body: Record<string, unknown> }> = []
+/** El token de la cuenta para una persona, como lo firma la cuenta (15 minutos). */
+async function tokenOf(who: Who) {
+  const p = PEOPLE[who]
+  const iat = Math.floor(Date.now() / 1000)
+  return new SignJWT({
+    email: p.email,
+    emailVerified: true,
+    name: p.name,
+    image: null,
+    // Solo Ana es del personal del grupo.
+    staffVerified: who === "ana" && staffCode,
+  })
+    .setProtectedHeader({ alg: "EdDSA", kid: "e2e" })
+    .setSubject(p.id)
+    .setIssuer(ACCOUNT)
+    .setAudience("gestoria")
+    .setIssuedAt(iat)
+    .setExpirationTime(iat + 900)
+    .sign(pair.privateKey)
+}
 const readBody = async (request: import("node:http").IncomingMessage) => {
   const chunks: Buffer[] = []
   for await (const chunk of request) chunks.push(chunk as Buffer)
@@ -559,6 +597,28 @@ const account = createServer(async (request, response) => {
     current = null
     return json(200, { success: true })
   }
+  // El ensayo de Android pide el token de una persona sin cambiar con quién está la app: así la
+  // tienda y el repartidor siguen trabajando a la vez aunque pasen los 15 minutos del primero.
+  const tokenFor = /^\/__token\/(\w+)$/.exec(url.pathname)?.[1]
+  if (request.method === "POST" && tokenFor && tokenFor in PEOPLE)
+    return json(200, { token: await tokenOf(tokenFor as Who) })
+  // Registrarse y pedir un correo desde la app (tablero 04): la cuenta de mentira no envía nada.
+  if (
+    request.method === "POST" &&
+    ["/api/auth/sign-up/email", "/api/auth/send-verification-email", "/api/auth/access-link/request"].includes(
+      url.pathname,
+    )
+  )
+    return json(200, { status: true })
+  // El botón del correo abre la app con su enlace (`adb … VIEW`): la cuenta lo da por confirmado y
+  // deja la sesión de Kevin, como Better Auth con `autoSignInAfterVerification`.
+  if (request.method === "GET" && url.pathname === "/api/auth/verify-email") {
+    current = "kevin"
+    if (request.headers.origin === ACCOUNT)
+      response.setHeader("set-cookie", "reparto_qa=kevin; Path=/api/auth; HttpOnly; SameSite=Lax")
+    const k = PEOPLE.kevin
+    return json(200, { status: true, user: { id: k.id, email: k.email, name: k.name, emailVerified: true } })
+  }
   // La prueba Android comprueba que la cookie vuelve con la petición de sesión y del token.
   if (
     !current ||
@@ -623,25 +683,7 @@ const account = createServer(async (request, response) => {
       return json(200, { token: `t-${p.id}`, user })
     }
   }
-  if (url.pathname === "/api/auth/token") {
-    const iat = Math.floor(Date.now() / 1000)
-    const token = await new SignJWT({
-      email: p.email,
-      emailVerified: true,
-      name: p.name,
-      image: null,
-      // Solo Ana es del personal del grupo.
-      staffVerified: current === "ana" && staffCode,
-    })
-      .setProtectedHeader({ alg: "EdDSA", kid: "e2e" })
-      .setSubject(p.id)
-      .setIssuer(ACCOUNT)
-      .setAudience("gestoria")
-      .setIssuedAt(iat)
-      .setExpirationTime(iat + 900)
-      .sign(pair.privateKey)
-    return json(200, { token })
-  }
+  if (url.pathname === "/api/auth/token") return json(200, { token: await tokenOf(current) })
   return json(404, { message: "No existe en la cuenta de mentira" })
 })
 account.listen(ACCOUNT_PORT, "127.0.0.1")
