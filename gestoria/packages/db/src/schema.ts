@@ -101,9 +101,9 @@ export type TaxRegime = (typeof TAX_REGIMES)[number]
 
 /**
  * Las pasarelas que se pueden conectar (adaptadores intercambiables). Mercado Pago crea su link;
- * Culqi e Izipay cobran con su ventana dentro de la página del pedido.
+ * Culqi, Izipay y Niubiz cobran con su ventana dentro de la página del pedido.
  */
-export const PAYMENT_LINK_PROVIDERS = ["mercadopago", "culqi", "izipay"] as const
+export const PAYMENT_LINK_PROVIDERS = ["mercadopago", "culqi", "izipay", "niubiz"] as const
 export type PaymentLinkProvider = (typeof PAYMENT_LINK_PROVIDERS)[number]
 
 /**
@@ -3061,7 +3061,7 @@ export const storePaymentLinkTrial = pgTable(
     check("store_payment_link_trial_amount_check", sql`${table.amountCents} > 0`),
     check(
       "store_payment_link_trial_url_check",
-      sql`(${table.provider} in ('culqi', 'izipay') and ${table.url} is null and ${table.ref} is null) or (${table.provider} = 'mercadopago' and ${table.url} ~ '^https://' and ${table.ref} is not null)`,
+      sql`(${table.provider} in ('culqi', 'izipay', 'niubiz') and ${table.url} is null and ${table.ref} is null) or (${table.provider} = 'mercadopago' and ${table.url} ~ '^https://' and ${table.ref} is not null)`,
     ),
     foreignKey({
       name: "store_payment_link_trial_store_id_fkey",
