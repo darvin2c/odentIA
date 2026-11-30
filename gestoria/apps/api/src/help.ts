@@ -1904,9 +1904,21 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
         id: "reportes",
         q: "¿Dónde veo cuánto vendí?",
         a: [
-          "En Reportes: lo vendido y cobrado, lo que falta cobrar, quiénes volvieron a comprar, lo más vendido y lo que se acaba, los cambios y devoluciones con sus motivos, y lo que hicieron Sofi y Argos. Si tu régimen separa el IGV, también el «IGV de lo vendido y cobrado». Lo de hoy y lo que queda pendiente está en Inicio, en «Te toca».",
+          "En Reportes: lo vendido y cobrado, lo que falta cobrar, quiénes volvieron a comprar, lo más vendido y lo que se acaba, los cambios y devoluciones con sus motivos, lo que dejó cada promoción y lo que hicieron Sofi y Argos. Si tu régimen separa el IGV, también el «IGV de lo vendido y cobrado». Lo de hoy y lo que queda pendiente está en Inicio, en «Te toca».",
         ],
         needs: "reports.view",
+        screen: "reportes",
+      },
+      {
+        id: "te-quedo",
+        q: "¿Cuánto me quedó de una promoción?",
+        a: [
+          "En la promoción, «Te quedó» (y, de todas juntas, en Reportes › Promociones): lo vendido de sus pedidos pagados, menos lo que costaron esos productos, menos el anuncio en Meta (si Meta lo da en la moneda de tu tienda) y menos el envío que cubriste con envío gratis. No cuenta los pedidos de prueba, los anulados ni los que no se pagaron. Un pedido devuelto entero sale de lo vendido y de lo que costó; lo devuelto en parte resta de lo vendido.",
+          "Cada pedido guarda el costo del producto el día que se hizo: cambiar el costo después no mueve lo que ya quedó. Los pedidos de antes de que se guardara el costo usan el costo de hoy y se dice. Si a un producto le falta el costo, la pantalla lo dice con «Sin costo» y lo que quedó se calcula con los que sí lo tienen: nunca se inventa un costo.",
+          "Al lado, «Dejaste de cobrar» (la diferencia con el precio de siempre, que ya está dentro de lo vendido) y «Frente a la semana anterior»: los mismos productos, los 7 días antes del inicio, sin promoción. No dice que la promoción sea la única causa. «Te quedó» todavía no resta la comisión del cobro: gestorIA no la guarda.",
+          "Lo vendido de cada promoción lo ve quien ve Reportes; el costo y lo que quedó, solo quien ve los costos de la tienda.",
+        ],
+        needs: "costs.view",
         screen: "reportes",
       },
       {

@@ -42,6 +42,7 @@ import { seedDemoOrderInside } from "./seed-order-detail.js"
 import { seedDemoCorrections, seedDemoOrders, seedDemoPartPayment } from "./seed-orders.js"
 import { seedDemoPayments } from "./seed-payment-methods.js"
 import { seedDemoPaymentRules } from "./seed-payment-rules.js"
+import { seedDemoPromotionProfit } from "./seed-promotion-profit.js"
 import { seedDemoSheet } from "./seed-product-sheet.js"
 import { seedDemoProfiles } from "./seed-profile.js"
 import { seedDemoReturns } from "./seed-return-cases.js"
@@ -163,6 +164,7 @@ export async function seedDemoStore(
     await seedDemoOnDelivery(tx as unknown as Db, DEMO_STORE_ID)
     await seedDemoDispatchWeek(tx as unknown as Db, DEMO_STORE_ID)
     await seedDemoPaymentRules(tx as unknown as Db, DEMO_STORE_ID)
+    await seedDemoPromotionProfit(tx as unknown as Db, DEMO_STORE_ID)
     await seedDemoSetupDone(tx as unknown as Db, DEMO_STORE_ID)
     await seedDemoNewStore(tx as unknown as Db)
     // Quien va a usar la demo, si ya entró alguna vez a gestorIA (su copia de la cuenta).
