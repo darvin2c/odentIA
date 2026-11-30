@@ -240,8 +240,8 @@ export function sectionById(id: ConfigSectionId): ConfigSection {
  */
 
 /**
- * La única cuenta de lo que falta para vender: la de Inicio («Tu tienda está casi lista · 3 de
- * 5») y la de Configuración («Lo que falta», «3 de 5 listas»). Sale de los pasos del servidor
+ * La cuenta de «Lo que falta» de Configuración («3 de 5 listas»). «Lo que falta» del menú lleva
+ * solo los pasos básicos del tablero 09 (`lib/setup-checklist.ts`). Sale de los pasos del servidor
  * (`setupSteps`): hecho o saltado está listo; lo de «Muy pronto» y lo que no frena la venta
  * (`sells`: invitar al equipo) no cuentan.
  */

@@ -1,20 +1,20 @@
-import { Badge, Button, cn, FieldGroup, toast } from "@odentia/ui"
+import { Badge, Button, FieldGroup, toast } from "@odentia/ui"
 import {
   ErrorState,
   FormDrawer,
   KpiCard,
   LoadingState,
-  submitErrorMessage,
   useAppForm,
   useFormSurface,
 } from "@odentia/ui-patterns"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
-import { Link } from "@tanstack/react-router"
-import { Check, Circle, Clock3, MinusCircle } from "lucide-react"
+import { Link, useSearch } from "@tanstack/react-router"
+import { CircleCheck } from "lucide-react"
 import { type ReactNode, useId, useState } from "react"
 import { z } from "zod"
 import { SimilarQueue } from "./customers"
 import { api } from "./lib/api"
+import { LINK_DOMAIN } from "./lib/brand"
 import { fromWhom } from "./lib/cash"
 import {
   ARGOS_PLAN_SEARCH,
@@ -22,26 +22,23 @@ import {
   argosLines,
   argosWaitingText,
   byWhen,
-  FROM_HOME,
   firstName,
   greeting,
   HOME_KEY,
   isCard,
   longDay,
-  type SetupStepState,
   type StoreHome,
   sameText,
-  stepView,
   type ToDoItem,
   WHEN_TITLES,
 } from "./lib/home"
 import { storeToday } from "./lib/orders"
-import { setupProgress } from "./lib/settings"
 import { money } from "./lib/store"
 import { InstallCard } from "./notices"
 import { useOrderDrawer } from "./order/drawer"
 import { ToDoCards } from "./orders"
 import { PRODUCT_KEY } from "./product/details"
+import { MobileSetupChecklist } from "./setup-menu"
 import { StoreHeader, useMe, useStoreContext } from "./stores"
 
 /**
@@ -62,8 +59,9 @@ import { StoreHeader, useMe, useStoreContext } from "./stores"
  * no se dibuja.
  */
 export function HomePage() {
-  const { store } = useStoreContext()
+  const { store, meId } = useStoreContext()
   const me = useMe()
+  const search = useSearch({ strict: false }) as { created?: number }
   const home = useQuery({
     queryKey: HOME_KEY(store.id),
     queryFn: () => api<StoreHome>(`/api/stores/${store.id}/home`),
@@ -86,14 +84,31 @@ export function HomePage() {
   return (
     <>
       <StoreHeader
-        title={`${greeting(store.timeZone)}${name ? `, ${name}` : ""}`}
+        title={
+          search.created === 1
+            ? `Hola${name ? `, ${name}` : ""}. Tu tienda ya está creada`
+            : `${greeting(store.timeZone)}${name ? `, ${name}` : ""}`
+        }
         subtitle={longDay(today)}
       />
+      {search.created === 1 && store.link ? (
+        <div
+          role="status"
+          className="flex items-center gap-2 self-start rounded-xl border border-success/30 bg-success-soft px-3.5 py-2 text-sm font-medium text-success"
+        >
+          <CircleCheck className="size-4 shrink-0" aria-hidden />
+          <span>
+            Tu vitrina ya tiene dirección: {store.link}
+            {LINK_DOMAIN}
+          </span>
+        </div>
+      ) : null}
       {/* Instalar gestorIA y activar los avisos en este celular (tablero 11): en la entrada. */}
       <InstallCard />
       {home.isPending ? <LoadingState message="Cargando lo de hoy…" /> : null}
       {home.isError ? <ErrorState error={home.error} onRetry={() => void home.refetch()} /> : null}
-      {data?.setup ? <FirstSteps setup={data.setup} /> : null}
+      {/* «Lo que falta» en celular (decisión B del tablero 09); en computadora vive en el menú. */}
+      <MobileSetupChecklist store={store} userId={meId} />
       {/* Una tienda que recién empieza, sin nada todavía, no ve cifras en cero. */}
       {/* «Te toca» es lo principal (lienzo de Pedidos, tablero 6): arriba de las cifras. */}
       {data ? <ToDo items={data.toDo} argos={argos} today={data.today} /> : null}
@@ -510,127 +525,5 @@ function ArgosToDoLine({ line }: { line: ArgosLine }) {
         </Button>
       </div>
     </li>
-  )
-}
-
-/* --------------------------------------------------------------- los primeros pasos */
-
-const STATE_BADGES: Record<
-  SetupStepState,
-  { label: string; variant: "success" | "outline" | "secondary" }
-> = {
-  hecho: { label: "Hecho", variant: "success" },
-  falta: { label: "Falta", variant: "outline" },
-  saltado: { label: "Saltado", variant: "secondary" },
-  pronto: { label: "Muy pronto", variant: "outline" },
-}
-
-const STATE_ICONS: Record<SetupStepState, ReactNode> = {
-  hecho: <Check aria-hidden className="size-4 text-success" />,
-  falta: <Circle aria-hidden className="size-4 text-muted-foreground" />,
-  saltado: <MinusCircle aria-hidden className="size-4 text-muted-foreground" />,
-  pronto: <Clock3 aria-hidden className="size-4 text-muted-foreground" />,
-}
-
-function FirstSteps({ setup }: { setup: NonNullable<StoreHome["setup"]> }) {
-  const { store } = useStoreContext()
-  const queryClient = useQueryClient()
-  const id = useId()
-  const progress = setupProgress(setup.steps)
-  // La misma cuenta que «Lo que falta» de Configuración: lo que no frena la venta no se cuenta.
-  const next = setup.steps.find((s) => s.state === "falta" && s.sells)?.step
-  const done = setup.steps.filter((s) => s.state === "hecho")
-  const skip = useMutation({
-    mutationFn: (step: string) =>
-      api(`/api/stores/${store.id}/onboarding/skip`, { method: "POST", body: { step } }),
-    onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: HOME_KEY(store.id) })
-      toast.success("Listo: ese paso ya no falta")
-    },
-    onError: (error) => toast.error(submitErrorMessage(error)),
-  })
-  return (
-    <section
-      aria-labelledby={id}
-      className="elevated flex flex-col gap-4 rounded-xl border bg-card p-5"
-    >
-      <div className="flex flex-wrap items-start justify-between gap-2">
-        <div className="flex flex-col gap-1">
-          <h2 id={id} className="text-lg font-bold">
-            Tu tienda está casi lista
-          </h2>
-          <p className="text-sm text-muted-foreground">
-            Cada paso abre su apartado y vuelve aquí. Puedes vender sin terminarlos.
-          </p>
-        </div>
-        <Badge variant="soft">
-          {progress.done} de {progress.total}
-        </Badge>
-      </div>
-      {/* A 390 px, lo hecho se junta en una línea y lo que falta queda a la vista. */}
-      {done.length > 0 ? (
-        <p className="flex items-center gap-2 text-sm sm:hidden">
-          {STATE_ICONS.hecho}
-          <span className="min-w-0 flex-1">
-            {done.map((s) => stepView(s.step, s.state, setup.facts, store).title).join(", ")}
-          </span>
-          <Badge variant="success">Hecho</Badge>
-        </p>
-      ) : null}
-      <ol className="flex flex-col divide-y">
-        {setup.steps.map((s) => {
-          const view = stepView(s.step, s.state, setup.facts, store)
-          const isNext = s.step === next
-          // Lo que no frena la venta no es una falta: se ve como opcional.
-          const badge =
-            s.state === "falta" && !s.sells
-              ? { label: "Opcional", variant: "secondary" as const }
-              : STATE_BADGES[s.state]
-          return (
-            <li
-              key={s.step}
-              className={cn(
-                "flex flex-col gap-2 py-3 first:pt-0 last:pb-0 sm:flex-row sm:items-center sm:justify-between sm:gap-4",
-                s.state === "hecho" && "max-sm:hidden",
-              )}
-            >
-              <div className="flex min-w-0 items-start gap-3">
-                <span className="mt-0.5 shrink-0">{STATE_ICONS[s.state]}</span>
-                <div className="flex min-w-0 flex-col gap-0.5">
-                  <span className="flex flex-wrap items-center gap-2 font-semibold">
-                    {view.title}
-                    <Badge variant={badge.variant}>{badge.label}</Badge>
-                  </span>
-                  <span className={cn("text-sm text-muted-foreground", !isNext && "max-sm:hidden")}>
-                    {view.detail}
-                  </span>
-                </div>
-              </div>
-              {view.action ? (
-                <div className="flex shrink-0 flex-wrap gap-2 pl-7 sm:pl-0">
-                  {s.skippable && s.state === "falta" ? (
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      disabled={skip.isPending}
-                      onClick={() => skip.mutate(s.step)}
-                    >
-                      No lo necesito
-                    </Button>
-                  ) : null}
-                  <Button
-                    size="sm"
-                    variant={isNext ? "default" : "outline"}
-                    render={<Link to={`/s/${store.id}${view.action.path}`} search={FROM_HOME} />}
-                  >
-                    {view.action.label}
-                  </Button>
-                </div>
-              ) : null}
-            </li>
-          )
-        })}
-      </ol>
-    </section>
   )
 }

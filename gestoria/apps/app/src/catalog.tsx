@@ -28,6 +28,7 @@ import { z } from "zod"
 import { AddFromPhotos } from "./add-from-photos"
 import { MoneyInput } from "./fields"
 import { api } from "./lib/api"
+import { HOME_KEY } from "./lib/home"
 import type { IndustryTemplate } from "./lib/product"
 import {
   type CatalogItem,
@@ -543,7 +544,10 @@ function NewProduct({ onClose }: { onClose: () => void }) {
         listPriceCents: readMoney(value.price, store.currency),
         options: optionsOf(value.drafts),
       })
-      await queryClient.invalidateQueries({ queryKey: CATALOG_KEY(store.id) })
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: CATALOG_KEY(store.id) }),
+        queryClient.invalidateQueries({ queryKey: HOME_KEY(store.id) }),
+      ])
       toast.success("Producto agregado. Ahora suma sus fotos y su stock.")
       onClose()
       await navigate({
@@ -671,7 +675,10 @@ function SheetUpload({ onClose }: { onClose: () => void }) {
         if (file) preview.mutate(file.text)
         return
       }
-      await queryClient.invalidateQueries({ queryKey: CATALOG_KEY(store.id) })
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: CATALOG_KEY(store.id) }),
+        queryClient.invalidateQueries({ queryKey: HOME_KEY(store.id) }),
+      ])
       toast.success(
         `Listo: ${result.products.length} ${result.products.length === 1 ? "producto agregado" : "productos agregados"}. Suma sus fotos en cada uno.`,
       )

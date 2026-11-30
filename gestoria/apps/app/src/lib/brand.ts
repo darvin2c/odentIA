@@ -27,13 +27,75 @@ export function linkFromText(text: string, typing = false): string {
   return typing ? clean : clean.replace(/-+$/, "")
 }
 
+/**
+ * Comprobación rápida de forma en el navegador (largo y caracteres); la validación completa
+ * (incluidos los nombres reservados y el bloqueo de 90 días) la hace el servidor.
+ */
+export function linkShapeProblem(clean: string): string | null {
+  if (!clean) return "Escribe la dirección web de tu tienda"
+  if (clean.length < 3) return "Usa al menos 3 letras o números"
+  if (clean.length > 63) return "Máximo 63 caracteres"
+  if (!/^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$/.test(clean)) {
+    return "Usa solo letras sin tilde, números y guiones (no empieces ni termines en guion)"
+  }
+  return null
+}
+
 export interface BrandView {
   storeName: string
   publicName: string | null
   brandColor: string | null
   link: string | null
+  /** Direcciones anteriores activas (de la más antigua a la más reciente; como mucho 3). */
+  previousLinks: string[]
   logo: { version: number } | null
   cover: { version: number } | null
+}
+
+/** Máximo de direcciones anteriores que siguen llevando a la tienda (decisión 3). */
+export const MAX_PREVIOUS_LINKS = 3
+
+/** Une una lista de nombres en español: «a», «a y b», «a, b y c». */
+function joinNames(items: readonly string[]): string {
+  if (items.length <= 1) return items[0] ?? ""
+  return `${items.slice(0, -1).join(", ")} y ${items.at(-1)}`
+}
+
+/**
+ * Texto del aviso antes de confirmar un cambio de dirección web en Tu marca (decisión 3 del
+ * lienzo «Crear tu tienda»): dice qué direcciones viejas siguen llevando a la tienda y, si este
+ * cambio es el cuarto (ya hay 3 anteriores y la nueva no es una propia), nombra la más antigua
+ * que dejará de funcionar y quedará bloqueada 90 días.
+ */
+export function linkChangeWarning(
+  current: string | null,
+  previousLinks: readonly string[],
+  next: string,
+): { title: string; description: string; released: string | null } | null {
+  if (!current || !next || current === next) return null
+  const returningToOwn = previousLinks.includes(next)
+  const allPreviousAfter = returningToOwn
+    ? [...previousLinks.filter((name) => name !== next), current]
+    : [...previousLinks, current]
+  const excess = allPreviousAfter.length - MAX_PREVIOUS_LINKS
+  const released = excess > 0 ? (allPreviousAfter[0] ?? null) : null
+  const kept = excess > 0 ? allPreviousAfter.slice(excess) : allPreviousAfter
+  const keptText =
+    kept.length === 1
+      ? `Los links con ${kept[0]} seguirán llevando a tu tienda.`
+      : `Los links con ${joinNames(kept)} seguirán llevando a tu tienda.`
+  if (released) {
+    return {
+      title: `¿Cambiar tu dirección web a ${next}${LINK_DOMAIN}?`,
+      description: `${keptText} Los links con ${released} dejarán de funcionar y esa dirección quedará bloqueada 90 días.`,
+      released,
+    }
+  }
+  return {
+    title: `¿Cambiar tu dirección web a ${next}${LINK_DOMAIN}?`,
+    description: keptText,
+    released: null,
+  }
 }
 
 /** Lo que el servidor dice del nombre del link mientras se escribe (`checkLinkName`). */

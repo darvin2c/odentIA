@@ -52,6 +52,8 @@ export const CHATS_READY = false
 export interface SetupFacts {
   /** El país de la tienda (Datos de la tienda): con él queda hecho. */
   country: string | null
+  /** Cómo dijo que paga sus impuestos (Perú: RUC con régimen o «no_ruc»); null si aún no respondió. */
+  taxRegime: string | null
   /** Los productos con alguna variante con stock. */
   productsWithStock: number
   /**
@@ -168,7 +170,7 @@ export async function chargingPaymentsIn(tx: Db, storeId: string) {
  */
 export async function setupFactsIn(tx: Db, storeId: string, now: Date): Promise<SetupFacts> {
   const [shop] = await tx
-    .select({ country: store.country })
+    .select({ country: store.country, taxRegime: store.taxRegime })
     .from(store)
     .where(eq(store.id, storeId))
   const [stocked] = await tx
@@ -215,6 +217,7 @@ export async function setupFactsIn(tx: Db, storeId: string, now: Date): Promise<
     )
   return {
     country: shop?.country ?? null,
+    taxRegime: shop?.taxRegime ?? null,
     productsWithStock: Number(stocked?.n ?? 0),
     payments: payments.map((p) => p.name),
     deliveries: deliveries.map((d) => d.name),

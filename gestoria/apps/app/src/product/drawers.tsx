@@ -38,6 +38,7 @@ import { z } from "zod"
 import { CATALOG_KEY } from "../catalog"
 import { MoneyInput } from "../fields"
 import { api } from "../lib/api"
+import { HOME_KEY } from "../lib/home"
 import { when } from "../lib/orders"
 import type { IndustryTemplate } from "../lib/product"
 import { MOVEMENT_NAMES, type Movement, money, readMoney, variantName } from "../lib/store"
@@ -117,6 +118,7 @@ export function KardexDrawer({ onClose }: { onClose: () => void }) {
         queryClient.invalidateQueries({ queryKey: key }),
         queryClient.invalidateQueries({ queryKey: PRODUCT_KEY(store.id, sheet.id) }),
         queryClient.invalidateQueries({ queryKey: CATALOG_KEY(store.id), refetchType: "none" }),
+        queryClient.invalidateQueries({ queryKey: HOME_KEY(store.id) }),
       ])
       toast.success(value.kind === "entry" ? "Entrada anotada" : "Ajuste anotado")
       formApi.reset({ kind: value.kind, quantity: "", cost: "", reason: "" })

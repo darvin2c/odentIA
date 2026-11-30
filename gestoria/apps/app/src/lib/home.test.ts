@@ -16,6 +16,7 @@ import {
 const STORE = { name: "Calzados Rosa", timeZone: "America/Lima" }
 const FACTS: SetupFacts = {
   country: "PE",
+  taxRegime: null,
   productsWithStock: 18,
   payments: ["Yape", "Plin", "Efectivo al recibir"],
   deliveries: ["Reparto en Lima", "Recojo en tienda"],

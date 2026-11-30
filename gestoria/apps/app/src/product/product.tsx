@@ -40,6 +40,7 @@ import {
 import { useCallback, useEffect, useMemo, useState } from "react"
 import { CATALOG_KEY } from "../catalog"
 import { api } from "../lib/api"
+import { HOME_KEY } from "../lib/home"
 import {
   anchorOf,
   cellKey,
@@ -311,6 +312,7 @@ export function ProductPage() {
       queryClient.setQueryData(PRODUCT_KEY(store.id, productId), { product: sheet })
       void queryClient.invalidateQueries({ queryKey: ["historial", store.id, productId] })
       void queryClient.invalidateQueries({ queryKey: CATALOG_KEY(store.id), refetchType: "none" })
+      void queryClient.invalidateQueries({ queryKey: HOME_KEY(store.id) })
     },
     [queryClient, store.id, productId],
   )
@@ -845,7 +847,10 @@ function DeleteProduct({ onClose }: { onClose: () => void }) {
   const remove = useMutation({
     mutationFn: () => api(`/api/stores/${store.id}/products/${productId}`, { method: "DELETE" }),
     onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: CATALOG_KEY(store.id) })
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: CATALOG_KEY(store.id) }),
+        queryClient.invalidateQueries({ queryKey: HOME_KEY(store.id) }),
+      ])
       toast.success(`${name ?? "El producto"} borrado`)
       await navigate({ to: "/s/$id/catalog", params: { id: store.id } })
     },

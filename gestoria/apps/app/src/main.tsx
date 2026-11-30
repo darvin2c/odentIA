@@ -24,6 +24,7 @@ import { BulkLoadPage } from "./bulk-load"
 import { CashPage } from "./cash"
 import { CatalogPage } from "./catalog"
 import { OrderPageSkeleton } from "./components/skeletons/order"
+import { NewStorePage } from "./create-store"
 import { CulqiPage } from "./culqi"
 import { CustomerPage, CustomersIndex, CustomersLayout } from "./customers"
 import { DeliveriesPage } from "./delivery-settings/page"
@@ -59,7 +60,7 @@ import {
   VerifyEmailSentPage,
 } from "./sign-in"
 import { SofiPage, sofiSearch } from "./sofi"
-import { InvitationPage, NewStorePage, StoreLayout, StoresPage } from "./stores"
+import { InvitationPage, StoreLayout, StoresPage } from "./stores"
 import "./styles.css"
 import { TeamPage } from "./team"
 import { WhatsAppPage } from "./whatsapp"
@@ -360,7 +361,14 @@ const routeTree = rootRoute.addChildren([
     component: TwoFactorPage,
   }),
   signedIn.addChildren([
-    createRoute({ getParentRoute: () => signedIn, path: "/", component: StoresPage }),
+    createRoute({
+      getParentRoute: () => signedIn,
+      path: "/",
+      validateSearch: (s: Record<string, unknown>) => ({
+        ...(String(s.change) === "1" || String(s.cambiar) === "1" ? { change: 1 as const } : {}),
+      }),
+      component: StoresPage,
+    }),
     createRoute({
       getParentRoute: () => signedIn,
       path: "/s/new",
