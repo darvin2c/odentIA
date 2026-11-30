@@ -1302,6 +1302,8 @@ export async function createOrderIn(
     argosBriefId?: string | null
     /** La ficha del carrito de la vitrina que ya pidió antes (`customerForOrderIn`). */
     cartCustomerId?: string | null
+    /** La publicación de Meta de la que vino la clienta (el carrito de la vitrina la trae). */
+    promotionPostId?: string | null
   } = {},
 ) {
   const { currency } = await storeRow(tx, storeId)
@@ -1427,6 +1429,7 @@ export async function createOrderIn(
       paysWithCents: input.paysWithCents ?? null,
       advanceCents,
       test: options.test ?? false,
+      promotionPostId: options.promotionPostId ?? null,
       createdBy: actorUserId,
     })
     .returning()

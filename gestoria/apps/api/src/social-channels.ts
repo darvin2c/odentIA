@@ -9,8 +9,10 @@ import {
   ConnectionRejectedError,
   inspectOwnAppToken,
   instagramAdapter,
+  listMetaAdAccounts,
   messengerAdapter,
   ProviderRejectedError,
+  readFacebookPermissions,
   subscribeAppToPage,
 } from "@odentia/channels"
 import { and, asc, eq, gte, inArray, isNull, sql } from "drizzle-orm"
@@ -19,6 +21,7 @@ import type { Person } from "./account.js"
 import { outboundContext, sendContent, withDeliveryLock } from "./channel-outbox.js"
 import { recordBusinessReply } from "./conversation-history.js"
 import { saveChannelMedia } from "./message-attachments.js"
+import { metaFeatures } from "./meta-features.js"
 import { checkPilotVersion, lockSettings, pilotFor } from "./pilot-meta.js"
 import { openSecret, sealSecret } from "./secrets.js"
 import { answer, type SofiDeps } from "./sofi/sofi.js"
@@ -59,9 +62,91 @@ export async function socialStatus(db: Db, person: Person, storeId: string, deps
               "No se pudo comprobar la conexión con Meta",
             )
         }
-      return { channel, name: line.displayName, verified }
+      return {
+        channel,
+        name: line.displayName,
+        verified,
+        // Lo que la tienda le dejó hacer a gestorIA en Meta: de esto depende publicar y anunciar.
+        permissions: metaFeatures([line]),
+      }
     }),
   )
+}
+
+/**
+ * Vuelve a leer en Meta qué permisos tiene la clave de cada conexión (y de su cuenta de anuncios,
+ * si la tienda la dio) y lo guarda. Si Meta no responde, no se guarda nada: lo que había sigue
+ * igual y se dice que no se pudo revisar. `adAccountId`: undefined no la cambia; null la quita.
+ */
+export async function refreshMetaPermissions(
+  db: Db,
+  owner: Db,
+  person: Person,
+  storeId: string,
+  deps: WhatsAppDeps,
+  adAccountId?: string | null,
+) {
+  const rows = await inStore(db, person, storeId, "settings", (tx) =>
+    tx.select().from(socialConnection).where(eq(socialConnection.storeId, storeId)),
+  )
+  const meta = (await pilotFor(owner, storeId, deps)) ?? deps
+  if (!meta.app || !deps.secretsKey || rows.length === 0)
+    throw new StoreError(409, "META_SETUP", "Conecta primero Instagram o Messenger")
+  const key = deps.secretsKey
+  const appToken = `${meta.app.appId}|${meta.app.appSecret}`
+  let account =
+    adAccountId === undefined ? (rows.find((r) => r.adAccountId)?.adAccountId ?? null) : adAccountId
+  try {
+    if (adAccountId) {
+      const first = rows[0]!
+      const listed = await listMetaAdAccounts({
+        fetch: deps.fetch,
+        token: config(first, key, first.channel).pageAccessToken,
+      })
+      if (!listed.some((a) => a.id === adAccountId && a.canAdvertise))
+        throw new StoreError(
+          400,
+          "AD_ACCOUNT",
+          "Esa cuenta de anuncios no está disponible con tu conexión de Meta",
+        )
+      account = adAccountId
+    }
+    const checked = await Promise.all(
+      rows.map(async (row) => {
+        const c = config(row, key, row.channel)
+        const result = await readFacebookPermissions(
+          { fetch: deps.fetch, token: appToken },
+          c.pageAccessToken,
+          {
+            pageId: c.pageId,
+            ...(row.channel === "instagram" && { instagramId: row.accountId }),
+            ...(account && { adAccountId: account }),
+          },
+        )
+        return { row, granted: result.granted }
+      }),
+    )
+    await inStore(db, person, storeId, "settings", async (tx) => {
+      for (const { row, granted } of checked)
+        await tx
+          .update(socialConnection)
+          .set({ scopes: granted, adAccountId: account })
+          .where(
+            and(eq(socialConnection.storeId, storeId), eq(socialConnection.channel, row.channel)),
+          )
+    })
+  } catch (error) {
+    if (error instanceof StoreError) throw error
+    throw new StoreError(
+      502,
+      "META_UNAVAILABLE",
+      "No se pudieron revisar los permisos en Meta. Prueba de nuevo en un momento.",
+    )
+  }
+  const fresh = await inStore(db, person, storeId, "settings", (tx) =>
+    tx.select().from(socialConnection).where(eq(socialConnection.storeId, storeId)),
+  )
+  return { permissions: metaFeatures(fresh) }
 }
 
 export async function disconnectSocial(db: Db, person: Person, storeId: string, channel: Channel) {
@@ -119,6 +204,23 @@ export async function connectSocial(
     )
     if (account.externalId !== accountId) throw new Error()
     await subscribeAppToPage(app, page.id, input.accessToken, deps)
+    // Los permisos que la tienda dio con esa clave: de ellos depende publicar y anunciar. Si Meta
+    // no los dice, quedan en blanco (apagado): nunca se suponen.
+    const [previous] = await owner
+      .select({ adAccountId: socialConnection.adAccountId })
+      .from(socialConnection)
+      .where(eq(socialConnection.storeId, storeId))
+    const granted = await readFacebookPermissions(
+      { fetch: deps.fetch, token: `${app.appId}|${app.appSecret}` },
+      input.accessToken,
+      {
+        pageId: page.id,
+        ...(channel === "instagram" && { instagramId: accountId }),
+        ...(previous?.adAccountId && { adAccountId: previous.adAccountId }),
+      },
+    )
+      .then((result) => result.granted)
+      .catch(() => [] as string[])
     await inStore(db, person, storeId, "settings", async (tx) => {
       await checkPilotVersion(tx, storeId, pilot?.version)
       const fields = {
@@ -127,6 +229,7 @@ export async function connectSocial(
         displayName: account.displayName,
         connectedBy: person.userId,
         connectedAt: new Date(),
+        scopes: granted,
         accessTokenEnc: sealSecret(key, context(storeId, channel), JSON.stringify(credentials)),
       }
       await tx
@@ -146,6 +249,14 @@ export async function connectSocial(
     )
   }
   return { connected: true }
+}
+
+export function socialConfig(
+  row: typeof socialConnection.$inferSelect,
+  key: Buffer,
+  channel: Channel,
+) {
+  return config(row, key, channel)
 }
 
 function config(row: typeof socialConnection.$inferSelect, key: Buffer, channel: Channel) {

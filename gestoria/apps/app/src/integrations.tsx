@@ -1,4 +1,4 @@
-import { Badge, Button, toast } from "@odentia/ui"
+import { Badge, Button, Input, toast } from "@odentia/ui"
 import { ErrorState, FormDrawer, LoadingState, submitErrorMessage } from "@odentia/ui-patterns"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { Link } from "@tanstack/react-router"
@@ -347,11 +347,129 @@ function UseGatewayDrawer({
   )
 }
 
+/** Lo que la tienda le dejó hacer a gestorIA en Meta: de esto depende publicar y anunciar. */
+interface MetaPermissions {
+  facebookPublish: boolean
+  instagramPublish: boolean
+  facebookInsights: boolean
+  instagramInsights: boolean
+  ads: boolean
+  adAccountId: string | null
+}
+interface SocialLine {
+  channel: string
+  name: string
+  verified: boolean
+  permissions: MetaPermissions
+}
+
+/** Qué permisos dio la tienda, en palabras, y dónde elegir su cuenta de anuncios. */
+function MetaPermissionsBox({
+  storeId,
+  channel,
+  permissions,
+  onChange,
+}: {
+  storeId: string
+  channel: "instagram" | "messenger"
+  permissions: MetaPermissions
+  onChange: () => void
+}) {
+  const [account, setAccount] = useState(permissions.adAccountId ?? "")
+  const [busy, setBusy] = useState(false)
+  const run = async (what: () => Promise<unknown>, done: string) => {
+    setBusy(true)
+    try {
+      await what()
+      toast.success(done)
+      onChange()
+    } catch (error) {
+      toast.error(submitErrorMessage(error))
+    } finally {
+      setBusy(false)
+    }
+  }
+  const publish = channel === "instagram" ? permissions.instagramPublish : permissions.facebookPublish
+  return (
+    <div className="space-y-2 rounded-lg border p-3 text-sm" data-testid={`meta-permissions-${channel}`}>
+      <p className="font-medium">Lo que le dejaste hacer a gestorIA</p>
+      <ul className="space-y-1">
+        <li>Mensajes · conectado</li>
+        <li>
+          Publicar en {channel === "instagram" ? "Instagram" : "tu página"} ·{" "}
+          {publish ? "permitido" : "sin permiso"}
+        </li>
+        {channel === "messenger" && (
+          <li>
+            Anunciar y leer el gasto ·{" "}
+            {permissions.ads
+              ? `permitido (${permissions.adAccountId})`
+              : permissions.adAccountId
+                ? "sin permiso para esa cuenta"
+                : "falta elegir tu cuenta de anuncios"}
+          </li>
+        )}
+      </ul>
+      {!publish && !permissions.ads && (
+        <p className="text-muted-foreground">
+          Publicar y anunciar piden permisos nuevos que Meta revisa antes de darlos. Sin ellos,
+          cada promoción dice «Apagado» y se puede copiar el texto y bajar la imagen.
+        </p>
+      )}
+      {channel === "messenger" && (
+        <label className="block">
+          Cuenta de anuncios de Meta (act_…)
+          <Input
+            value={account}
+            placeholder="act_1234567890"
+            onChange={(e) => setAccount(e.target.value)}
+          />
+        </label>
+      )}
+      <div className="flex flex-wrap gap-2">
+        {channel === "messenger" && (
+          <Button
+            type="button"
+            className="min-h-11"
+            disabled={busy}
+            onClick={() =>
+              void run(
+                () =>
+                  api(`/api/stores/${storeId}/meta/ad-account`, {
+                    method: "PUT",
+                    body: { adAccountId: account.trim() || null },
+                  }),
+                "Cuenta de anuncios guardada.",
+              )
+            }
+          >
+            Guardar la cuenta
+          </Button>
+        )}
+        <Button
+          type="button"
+          variant="outline"
+          className="min-h-11"
+          disabled={busy}
+          onClick={() =>
+            void run(
+              () => api(`/api/stores/${storeId}/meta/permissions`, { method: "POST" }),
+              "Permisos revisados.",
+            )
+          }
+        >
+          Revisar permisos
+        </Button>
+      </div>
+    </div>
+  )
+}
+
 function SocialRows({ storeId }: { storeId: string }) {
   const base = `/api/stores/${storeId}/social-channels`
   const lines = useQuery({
     queryKey: ["social-channels", storeId],
-    queryFn: () => api<{ channel: string; name: string; verified: boolean }[]>(base),
+    queryFn: () => api<SocialLine[]>(base),
   })
   const [open, setOpen] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
@@ -388,6 +506,14 @@ function SocialRows({ storeId }: { storeId: string }) {
                     {open === channel ? "Cerrar" : active ? "Ver conexión" : "Conectar"}
                   </Button>
                 </div>
+                {active && (
+                  <MetaPermissionsBox
+                    storeId={storeId}
+                    channel={channel}
+                    permissions={active.permissions}
+                    onChange={() => void lines.refetch()}
+                  />
+                )}
                 {open === channel && (
                   <form
                     className="grid gap-2"

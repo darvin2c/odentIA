@@ -1,5 +1,14 @@
-import { type Db, orderEvent, orderPayment, saleOrder } from "@gestoria/db"
-import { and, eq, sql } from "drizzle-orm"
+import {
+  type Db,
+  orderEvent,
+  orderPayment,
+  promotion,
+  promotionAd,
+  promotionPost,
+  saleOrder,
+} from "@gestoria/db"
+import { readMetaAdStatus, setMetaAdStatus } from "@odentia/channels"
+import { and, eq, gte, inArray, isNotNull, isNull, lt, lte, or, sql } from "drizzle-orm"
 import { GESTORIA_ACTOR, SOFI_ACTOR } from "./agent.js"
 import { balanceIn } from "./balance.js"
 import { holidaysIn, placesIn } from "./courier-availability.js"
@@ -31,6 +40,16 @@ import {
   withLinkToken,
 } from "./orders.js"
 import { createsLinks, linkAdapterOf, linkStateIn, linkTokenIn } from "./payment-gateway.js"
+import { readAdNumbers, stateFromMeta, stopReason } from "./promotion-ads.js"
+import {
+  connectionOf,
+  featuresIn,
+  isOver,
+  type MetaDeps,
+  readPostNumbers,
+  STUCK_SENDING_MS,
+  sendPost,
+} from "./promotion-meta.js"
 import { openAgentExchangesIn } from "./return-cases.js"
 import { openSecret } from "./secrets.js"
 import { dayIn, momentWords, storeClockIn, zoneOr } from "./time.js"
@@ -930,5 +949,199 @@ export async function runOrderRound(
   run.exchanges = await openAgentExchangesIn(ownerDb, now)
   // Lo que Sofi armó y pagó entero el saldo a favor de la clienta.
   run.collected += await settleCreditPaidIn(ownerDb, now)
+  return run
+}
+
+/* ------------------------------------------------- publicar y anunciar en Meta (tablero 07) */
+
+export interface MetaRound {
+  /** Lo programado que salió ahora. */
+  published: number
+  /** Publicaciones cuyos números se leyeron. */
+  insights: number
+  /** Anuncios que se pausaron solos porque su promoción terminó o se quedó sin unidades. */
+  paused: number
+  /** Anuncios cuyo estado y gasto se leyeron. */
+  readAds: number
+  /** Envíos que se quedaron sin respuesta y ahora esperan que una persona diga si salieron. */
+  unknown: number
+}
+
+/** Cada cuánto se vuelven a leer los números de una publicación o un anuncio. */
+const META_READ_MS = 60 * 60_000
+const AD_READ_MS = 15 * 60_000
+const POST_READ_DAYS = 30
+
+/**
+ * La vuelta de Meta (cada 5 minutos, en un solo servidor): publica lo programado, lee los números
+ * de las publicaciones y los anuncios, y pausa un anuncio cuando su promoción termina o se queda sin
+ * unidades (D24), anotando por qué en `paused_reason`.
+ *
+ * Nada de lo ambiguo se repite solo: un envío que se quedó sin respuesta (o que el servidor dejó a
+ * medias) pasa a `unknown` y espera a una persona. Pausar sí se reintenta cada vuelta: pausar dos
+ * veces es lo mismo que pausar una, y lo que sigue gastando es dinero de la tienda. La publicación
+ * de una promoción que terminó no se toca (D18): solo se deja de anunciar.
+ */
+export async function runPromotionMetaRound(
+  ownerDb: Db,
+  deps: MetaDeps,
+  now = new Date(),
+): Promise<MetaRound> {
+  const run: MetaRound = { published: 0, insights: 0, paused: 0, readAds: 0, unknown: 0 }
+  // Lo reservado hace rato que nadie terminó: no se sabe si salió.
+  const stuck = new Date(now.getTime() - STUCK_SENDING_MS)
+  run.unknown += (
+    await ownerDb
+      .update(promotionPost)
+      .set({
+        state: "unknown",
+        error: "No supimos si se publicó. No lo intentamos de nuevo: mira tu página y dinos.",
+        updatedAt: now,
+      })
+      .where(and(eq(promotionPost.state, "sending"), lt(promotionPost.updatedAt, stuck)))
+      .returning({ id: promotionPost.id })
+  ).length
+  run.unknown += (
+    await ownerDb
+      .update(promotionAd)
+      .set({
+        state: "unknown",
+        error:
+          "No supimos si Meta lo creó. No lo enviamos de nuevo solo: míralo en tu cuenta de anuncios y dinos.",
+        updatedAt: now,
+      })
+      .where(
+        and(
+          eq(promotionAd.state, "in_review"),
+          isNull(promotionAd.adId),
+          lt(promotionAd.updatedAt, stuck),
+        ),
+      )
+      .returning({ id: promotionAd.id })
+  ).length
+
+  // 1. Lo programado que ya toca. Una promoción que terminó antes de la hora no publica.
+  const due = await ownerDb
+    .select({
+      id: promotionPost.id,
+      storeId: promotionPost.storeId,
+      endsAt: promotion.endsAt,
+      endedAt: promotion.endedAt,
+    })
+    .from(promotionPost)
+    .innerJoin(promotion, eq(promotion.id, promotionPost.promotionId))
+    .where(and(eq(promotionPost.state, "scheduled"), lte(promotionPost.scheduledAt, now)))
+  for (const post of due)
+    try {
+      if (isOver(post, now)) {
+        await ownerDb
+          .update(promotionPost)
+          .set({
+            state: "failed",
+            error: "La promoción terminó antes de la hora programada: no se publicó.",
+            updatedAt: now,
+          })
+          .where(and(eq(promotionPost.id, post.id), eq(promotionPost.state, "scheduled")))
+        continue
+      }
+      // Reservar con el estado: dos servidores a la vez no la publican dos veces.
+      const [claimed] = await ownerDb
+        .update(promotionPost)
+        .set({ state: "sending", error: null, updatedAt: now })
+        .where(and(eq(promotionPost.id, post.id), eq(promotionPost.state, "scheduled")))
+        .returning({ id: promotionPost.id })
+      if (!claimed) continue
+      await sendPost(ownerDb, deps, post.storeId, post.id)
+      run.published++
+    } catch (error) {
+      console.error(`gestoria-api: publicar lo programado falló en ${post.id}`, error)
+    }
+
+  // 2. Los números de lo ya publicado (Meta tarda hasta 48 horas en ponerlos al día).
+  const stale = new Date(now.getTime() - META_READ_MS)
+  const since = new Date(now.getTime() - POST_READ_DAYS * 86_400_000)
+  const published = await ownerDb
+    .select({ id: promotionPost.id, storeId: promotionPost.storeId })
+    .from(promotionPost)
+    .where(
+      and(
+        eq(promotionPost.state, "published"),
+        isNotNull(promotionPost.externalId),
+        gte(promotionPost.publishedAt, since),
+        or(isNull(promotionPost.insightsAt), lt(promotionPost.insightsAt, stale)),
+      ),
+    )
+  for (const post of published)
+    try {
+      if (await readPostNumbers(ownerDb, deps, post.storeId, post.id)) run.insights++
+    } catch (error) {
+      console.error(`gestoria-api: leer los números de ${post.id} falló`, error)
+    }
+
+  // 3. Los anuncios: primero pausar lo que ya no debe gastar, después leer.
+  const ads = await ownerDb
+    .select({ ad: promotionAd, promo: promotion })
+    .from(promotionAd)
+    .innerJoin(promotion, eq(promotion.id, promotionAd.promotionId))
+    .where(
+      and(
+        inArray(promotionAd.state, ["in_review", "active", "paused"]),
+        isNotNull(promotionAd.adId),
+      ),
+    )
+  for (const { ad, promo } of ads)
+    try {
+      const { pick } = await featuresIn(ownerDb, ad.storeId)
+      if (!pick.ads) continue
+      const { connection } = connectionOf(pick.ads, deps)
+      const account = { id: ad.adAccountId, currency: ad.currency }
+      let current = ad
+      const reason = await stopReason(ownerDb, ad.storeId, promo, now)
+      if (reason && ["in_review", "active"].includes(ad.state) && ad.campaignId) {
+        const result = await setMetaAdStatus(
+          connection,
+          account,
+          ad.campaignId,
+          "PAUSED",
+          `ad:${ad.id}:stop:${now.getTime()}`,
+        ).catch(() => null)
+        if (result?.state === "accepted") {
+          const [row] = await ownerDb
+            .update(promotionAd)
+            .set({ state: "paused", pausedReason: reason, updatedAt: now })
+            .where(eq(promotionAd.id, ad.id))
+            .returning()
+          current = row!
+          run.paused++
+        } else
+          console.error(
+            `gestoria-api: no se pudo pausar el anuncio ${ad.id}; se intenta en la próxima vuelta`,
+          )
+      }
+      if (
+        current.readAt &&
+        current.readAt > new Date(now.getTime() - AD_READ_MS) &&
+        !(current.endsAt <= now)
+      )
+        continue
+      const meta = await readMetaAdStatus(connection, current.adId!)
+      await readAdNumbers(ownerDb, ad.storeId, current, connection, now)
+      const next = current.endsAt <= now ? "ended" : stateFromMeta(meta.effective, current.state)
+      if (next !== current.state)
+        await ownerDb
+          .update(promotionAd)
+          .set({
+            state: next,
+            ...(next === "rejected" && {
+              error:
+                "Meta no aprobó el anuncio. Revisa el motivo en tu cuenta de anuncios y corrígelo.",
+            }),
+            updatedAt: now,
+          })
+          .where(eq(promotionAd.id, ad.id))
+      run.readAds++
+    } catch (error) {
+      console.error(`gestoria-api: la vuelta de Meta falló en el anuncio ${ad.id}`, error)
+    }
   return run
 }

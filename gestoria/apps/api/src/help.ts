@@ -144,12 +144,13 @@ export const HELP_SCREENS = {
       "preventa",
       "código de barras",
     ],
-  },  promociones: {
+  },
+  promociones: {
     label: "Promociones",
     path: "/promotions",
     opens: "catalog.view",
     purpose:
-      "Todas las promociones de la tienda en una lista (activas, programadas y terminadas), con su detalle: crear una con porcentaje, precio especial o «lleva más, paga menos», en varios productos a la vez y con fechas, y la relámpago con contador y unidades contadas.",
+      "Todas las promociones de la tienda en una lista (activas, programadas y terminadas), con su detalle: crear una con porcentaje, precio especial o «lleva más, paga menos», en varios productos a la vez y con fechas, y la relámpago con contador y unidades contadas. Cada una se puede publicar en Facebook e Instagram, anunciar con tu cuenta de anuncios de Meta y seguir con su balance: cuántas la vieron, entraron, escribieron y compraron, y cuánto vendió por cada sol de anuncio.",
     terms: [
       "promociones",
       "promoción",
@@ -160,6 +161,17 @@ export const HELP_SCREENS = {
       "cyber",
       "precio especial",
       "rebaja",
+      "publicar",
+      "facebook",
+      "instagram",
+      "meta",
+      "anuncio",
+      "anunciar",
+      "publicidad",
+      "balance",
+      "cuánto gasté",
+      "copiar el texto",
+      "descargar la imagen",
     ],
   },
   // «Nuevo producto» (antes «Agregar desde fotos», un panel): su propia página, con borrador.
@@ -2054,6 +2066,63 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
         ],
         needs: "reports.view",
         screen: "argos",
+      },
+    ],
+  },
+  {
+    id: "promociones",
+    title: "Promociones en Meta",
+    faqs: [
+      {
+        id: "promocion-publicar-meta",
+        q: "¿Cómo publico una promoción en Facebook e Instagram?",
+        a: [
+          "En la promoción, toca «Publicar». Elige dónde (Facebook, Instagram o las dos), las fotos de sus productos y el texto: gestorIA lo arma con el precio y hasta cuándo, y tú lo cambias. Después «Publicar ahora» o «Programar…» para elegir el día y la hora.",
+          "La publicación lleva el link de la promoción en tu vitrina, y con él gestorIA cuenta quién entró, escribió y compró. Sale la primera foto que elijas. En Instagram el texto dice «Link en el perfil», porque ahí los links del texto no se pueden tocar. Una publicación normal no cuesta.",
+          "Lo ya publicado no cambia solo si cambias el precio de la promoción, y no se borra cuando la promoción termina: eso se decide en tu página.",
+        ],
+        needs: "settings",
+        screen: "promociones",
+      },
+      {
+        id: "promocion-meta-apagado",
+        q: "¿Por qué la promoción dice «Apagado» y no me deja publicar?",
+        a: [
+          "Publicar y anunciar se encienden según los permisos que le diste a gestorIA al conectar tu página, no con un interruptor. Si tu conexión es solo para mensajes, la promoción lo dice. Entra a Integraciones: ahí ves qué permisos tiene cada conexión, eliges tu cuenta de anuncios con «Guardar la cuenta» y, si los cambiaste en Meta, tocas «Revisar permisos».",
+          "Mientras tanto, «Copiar el texto» y «Descargar la imagen» sirven siempre: publicas tú y el link de la promoción igual cuenta quién entra y compra.",
+        ],
+        needs: "settings",
+        screen: "promociones",
+      },
+      {
+        id: "promocion-anuncio-meta",
+        q: "¿Cómo creo un anuncio de una promoción y quién lo paga?",
+        a: [
+          "Primero publica la promoción. Luego «Crear un anuncio»: elige qué quieres lograr (que entren a tu vitrina o que te escriban por WhatsApp), el presupuesto total, desde qué día hasta cuál, la edad y a quiénes se muestra. «Enviar a Meta» lo manda; «Guardar sin enviar» lo deja para después.",
+          "Meta te cobra a ti, en tu cuenta de anuncios y con el medio de pago que tienes allá. gestorIA no cobra, no recibe ni adelanta ese dinero. Meta revisa el anuncio antes de mostrarlo y puede tardar o rechazarlo; un anuncio rechazado no gasta y se corrige y se envía otra vez.",
+          "El anuncio nunca dura más que la promoción. Si la promoción termina o se acaban sus unidades, gestorIA lo pausa solo y anota por qué; con «Pausar» y «Volver a encender» lo manejas tú.",
+        ],
+        needs: "settings",
+        screen: "promociones",
+      },
+      {
+        id: "promocion-balance-meta",
+        q: "¿Cómo sé si el anuncio valió la pena?",
+        a: [
+          "En la promoción está el balance: cuánto gastó, cuántas personas lo vieron y lo tocaron, cuántas escribieron, cuántas compraron y cuánto vendió. Si el gasto viene en la moneda de tu tienda, dice cuánto vendiste por cada sol de anuncio.",
+          "Cada número dice de dónde sale: lo de Meta (gasto, lo vieron, lo tocaron) llega con atraso de hasta 48 horas y es aproximado; lo de gestorIA (entraron, escribieron, compraron, vendió) es exacto y sale de tus pedidos pagados.",
+        ],
+        needs: "reports.view",
+        screen: "promociones",
+      },
+      {
+        id: "promocion-meta-duda",
+        q: "Dice «No sabemos si se publicó»: ¿qué hago?",
+        a: [
+          "Meta no respondió a tiempo y gestorIA no vuelve a enviar solo, para no publicar dos veces. Mira tu página o tu Instagram y toca «Sí se publicó» o «No está: publicar otra vez». Con un anuncio pasa igual: míralo en tu cuenta de anuncios y di si está.",
+        ],
+        needs: "settings",
+        screen: "promociones",
       },
     ],
   },

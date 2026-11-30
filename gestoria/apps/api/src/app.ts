@@ -356,6 +356,7 @@ import {
 import { pilotFor, pilotInput, preparePilot, removePilot } from "./pilot-meta.js"
 import { gridInput, saveGrid, simulateInput, simulatePrice } from "./product-sheet.js"
 import { promotionProfit, promotionProfits } from "./promotion-report.js"
+import { registerPromotionMetaRoutes } from "./promotion-meta-routes.js"
 import {
   aiCap,
   applyAll,
@@ -2029,6 +2030,13 @@ export function createApp(deps: AppDeps) {
   app.get("/api/stores/:id/promotions/:promotionId/profit", async (c) => {
     const { id, promotionId } = c.req.param()
     return c.json(await promotionProfit(deps.appDb, c.get("person"), id, promotionId))
+  })
+  // Publicar y anunciar en Meta, y el balance (`promotion-meta-routes.ts`).
+  registerPromotionMetaRoutes(app, {
+    appDb: deps.appDb,
+    ownerDb: deps.ownerDb,
+    meta: whatsapp,
+    storefrontKey: deps.storefrontKey,
   })
   app.post("/api/stores/:id/promotions", async (c) => {
     const input = await bodyOf(c, promotionInput)
