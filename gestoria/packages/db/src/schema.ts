@@ -434,6 +434,8 @@ export const STORE_EVENT_ACTIONS = [
   "settings.whatsapp",
   "conversation.customer_linked",
   "conversation.customer_unlinked",
+  // Una promoción que se alargó (también una relámpago): quién y cuándo.
+  "promotion.extended",
 ] as const
 export type StoreEventAction = (typeof STORE_EVENT_ACTIONS)[number]
 
@@ -1330,6 +1332,11 @@ export const bulkLoadItem = pgTable(
     doubt: text("doubt"),
     /** La fila de la hoja de donde salió (la cabecera es la 1). */
     sheetRow: integer("sheet_row"),
+    /**
+     * Lo demás de «Nuevo producto» mientras es borrador (mínimo, costo, respuestas, rubro, stock,
+     * por encargo, catálogo web): así «Seguir» lo retoma desde otro equipo.
+     */
+    draft: jsonb("draft").$type<Record<string, unknown>>().notNull().default({}),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
