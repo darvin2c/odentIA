@@ -1,3 +1,4 @@
+import { RELEASE_FILES, urlSource } from "./android-updates.js"
 import { createAppDb, createOwnerDb, withSessionLock } from "@gestoria/db"
 import { serve } from "@hono/node-server"
 import { configureMetaGraphVersion } from "@odentia/channels"
@@ -126,6 +127,8 @@ const fcm = firebaseSender(env.GESTORIA_FCM_SERVICE_ACCOUNT)
 const app = createApp({
   storefrontKey: env.GESTORIA_STOREFRONT_KEY || null,
   firebaseEnabled: Boolean(fcm),
+  // La publicación pública del repositorio (ADR 0250): no lleva llave ni variable.
+  updates: urlSource(RELEASE_FILES),
   appDb,
   ownerDb,
   lockDb,

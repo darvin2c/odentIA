@@ -14,12 +14,17 @@ on:
       version_code:
         description: "Número de versión mayor que el último publicado"
         type: string
+      publish_update:
+        description: "Publicar por aire el JavaScript de main a los APK con la misma base nativa"
+        type: boolean
+        default: false
   pull_request:
     paths:
       - "gestoria/apps/reparto-android/**"
       - "gestoria/e2e/android/**"
       - "gestoria/e2e/server.ts"
       - "gestoria/apps/api/src/app.ts"
+      - "gestoria/apps/api/src/android-updates*.ts"
       - "gestoria/apps/api/src/courier-*.ts"
       - "gestoria/apps/api/src/orders.ts"
       - "gestoria/apps/app/src/courier-pairing.tsx"
@@ -35,12 +40,15 @@ concurrency:
 jobs:
   apk:
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    timeout-minutes: 75
     env:
       CI: "1"
       EXPO_PUBLIC_PREVIEW: "1"
       EXPO_PUBLIC_PREVIEW_ACCOUNT: http://127.0.0.1:4711
       EXPO_PUBLIC_PREVIEW_API: http://127.0.0.1:4710
+      # El ensayo de actualizaciones por aire firma con una llave temporal de este corredor: el
+      # APK de prueba trae su certificado, nunca el del dueño.
+      UPDATES_TEST_CERTIFICATE: ./updates-test-certificate.pem
     defaults:
       run:
         working-directory: gestoria/apps/reparto-android
@@ -56,6 +64,10 @@ jobs:
         with:
           distribution: temurin
           java-version: "17"
+      - name: Crear la llave temporal de las actualizaciones de ensayo
+        run: |
+          umask 077
+          openssl req -x509 -newkey rsa:2048 -nodes -sha256 -days 2             -keyout "$RUNNER_TEMP/updates-test-key.pem" -out updates-test-certificate.pem             -subj "/CN=Reparto de prueba"             -addext "keyUsage=critical,digitalSignature" -addext "extendedKeyUsage=critical,codeSigning"
       - name: Instalar paquetes y generar el proyecto Android
         run: |
           pnpm install --frozen-lockfile --ignore-scripts=false
@@ -71,7 +83,10 @@ jobs:
         working-directory: gestoria/apps/reparto-android/android
         env:
           NODE_ENV: production
-        run: bash gradlew :app:assembleRelease -PreactNativeArchitectures=x86_64 --no-daemon --max-workers=2
+        timeout-minutes: 25
+        # Con expo-updates hay más módulos y la revisión del APK (lint) se quedaba sin Metaspace con
+        # los 512 MB del proyecto generado: Gradle se colgaba sin terminar.
+        run: bash gradlew :app:assembleRelease -PreactNativeArchitectures=x86_64 --no-daemon --max-workers=2 "-Dorg.gradle.jvmargs=-Xmx4g -XX:MaxMetaspaceSize=1g"
       - name: Comprobar firma, versión y contenido del APK
         id: verify
         run: |
@@ -93,7 +108,8 @@ jobs:
       - name: Levantar el servidor y la base de ensayo del recorrido
         working-directory: gestoria/e2e
         run: |
-          E2E_ANDROID_TRACE=1 node --import tsx server.ts > "$RUNNER_TEMP/reparto-server.log" 2>&1 &
+          mkdir -p "$RUNNER_TEMP/updates"
+          E2E_ANDROID_TRACE=1 E2E_UPDATES_DIR="$RUNNER_TEMP/updates" node --import tsx server.ts > "$RUNNER_TEMP/reparto-server.log" 2>&1 &
           for attempt in {1..150}; do
             if curl -fsS http://127.0.0.1:4710/health >/dev/null 2>&1; then exit 0; fi
             sleep 2
@@ -102,8 +118,11 @@ jobs:
           exit 1
       - name: Habilitar aceleración del emulador
         run: sudo chmod a+rw /dev/kvm
-      - name: Recorrer la entrega en Android
+      - name: Recorrer la entrega y las actualizaciones por aire en Android
         uses: reactivecircus/android-emulator-runner@v2
+        env:
+          E2E_UPDATES_DIR: ${{ runner.temp }}/updates
+          UPDATES_TEST_KEY: ${{ runner.temp }}/updates-test-key.pem
         with:
           api-level: 35
           target: google_apis
@@ -168,7 +187,8 @@ jobs:
           fi
           pnpm exec expo prebuild --platform android --no-install
           cd android
-          bash gradlew :app:assembleRelease --no-daemon --max-workers=2
+          # La misma memoria que en la prueba: con 512 MB de Metaspace, Gradle se colgaba.
+          bash gradlew :app:assembleRelease --no-daemon --max-workers=2 "-Dorg.gradle.jvmargs=-Xmx4g -XX:MaxMetaspaceSize=1g"
       - name: Firmar con la llave del dueño y comprobar el certificado
         env:
           KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
@@ -187,6 +207,7 @@ jobs:
           "$tools/apksigner" sign --ks "$key" --ks-key-alias "$KEY_ALIAS" --ks-pass env:STORE_PASSWORD --key-pass env:KEY_PASSWORD --out "$file" android/app/build/outputs/apk/release/app-release.apk
           "$tools/apksigner" verify --print-certs "$file" | grep -Fxi "Signer #1 certificate SHA-256 digest: $CERT_DIGEST"
           (cd "$RUNNER_TEMP" && sha256sum "reparto-$ANDROID_VERSION_CODE.apk") >> "$GITHUB_STEP_SUMMARY"
+          echo "Base nativa para actualizaciones por aire: $(unzip -p "$file" assets/fingerprint)" >> "$GITHUB_STEP_SUMMARY"
       - name: Guardar el APK autorizado para que el dueño lo pruebe
         uses: actions/upload-artifact@v7
         with:
@@ -195,3 +216,81 @@ jobs:
           archive: false
           retention-days: 3
           if-no-files-found: error
+
+  # Las actualizaciones por aire (README; ADR 0250): el JavaScript de main, firmado con la llave
+  # del dueño, solo para la base nativa del APK que hoy se descarga, en la publicación
+  # `reparto-updates` de este repositorio. Antes pasa el recorrido del emulador.
+  update:
+    if: github.event_name == 'workflow_dispatch' && inputs.publish_update && github.ref == 'refs/heads/main'
+    needs: apk
+    environment: android-distribution
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    defaults:
+      run:
+        working-directory: gestoria/apps/reparto-android
+    env:
+      CI: "1"
+      EXPO_PUBLIC_PREVIEW: "0"
+      NODE_ENV: production
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Instalar paquetes
+        run: pnpm install --frozen-lockfile --prod=false
+      - name: Exportar el JavaScript y calcular su base nativa
+        id: export
+        env:
+          FIREBASE_RELEASE_CONFIG: ${{ secrets.ANDROID_GOOGLE_SERVICES_BASE64 }}
+        run: |
+          set -euo pipefail
+          # La misma configuración que el APK: con avisos, su archivo en el mismo lugar.
+          if [[ -n "$FIREBASE_RELEASE_CONFIG" ]]; then
+            export GOOGLE_SERVICES_JSON="$RUNNER_TEMP/google-services.json"
+            printf '%s' "$FIREBASE_RELEASE_CONFIG" | base64 --decode > "$GOOGLE_SERVICES_JSON"
+          fi
+          out="$RUNNER_TEMP/update"
+          pnpm exec expo export --platform android --output-dir "$out" --max-workers 2
+          pnpm exec expo config --type public --json > "$out/expoConfig.json"
+          runtime=$(node node_modules/expo-updates/bin/cli.js runtimeversion:resolve --platform android | node -p "JSON.parse(require('fs').readFileSync(0, 'utf8')).runtimeVersion")
+          echo "runtime=$runtime" >> "$GITHUB_OUTPUT"
+      - name: Comparar con la base del APK que hoy se descarga
+        env:
+          RUNTIME: ${{ steps.export.outputs.runtime }}
+        run: |
+          set -euo pipefail
+          # Lo mismo que baja un repartidor en gestoria24.com/android: público, sin llave.
+          url=$(curl -fsS https://servidor.gestoria24.com/api/courier/app-version | node -p "JSON.parse(require('fs').readFileSync(0, 'utf8')).url || ''")
+          if [[ -z "$url" ]]; then echo "::error::Todavía no hay un APK publicado."; exit 1; fi
+          curl -fsSL "$url" -o "$RUNNER_TEMP/current.apk"
+          published=$(unzip -p "$RUNNER_TEMP/current.apk" assets/fingerprint 2>/dev/null || true)
+          if [[ "$published" != "$RUNTIME" ]]; then
+            echo "::error::La base nativa cambió (APK publicado: ${published:-sin actualizaciones por aire}; main: $RUNTIME). Publica un APK nuevo con «Preparar el APK firmado»."
+            exit 1
+          fi
+      - name: Firmar con la llave del dueño
+        env:
+          REPARTO_UPDATES_PRIVATE_KEY: ${{ secrets.REPARTO_UPDATES_PRIVATE_KEY }}
+          RUNTIME: ${{ steps.export.outputs.runtime }}
+        working-directory: gestoria/apps/api
+        run: |
+          pnpm exec tsx src/android-updates-publish.ts "$RUNNER_TEMP/update" "$RUNTIME" ../reparto-android/updates-certificate.pem "$RUNNER_TEMP/release" "https://github.com/$GITHUB_REPOSITORY/releases/download/reparto-updates" | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Subir a la publicación del repositorio
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tag=reparto-updates
+          if ! gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release create "$tag" --repo "$GITHUB_REPOSITORY" --target main --prerelease --latest=false               --title "Reparto: actualizaciones por aire"               --notes "Archivos firmados que baja gestorIA Reparto. Los sube el flujo «APK de prueba de Reparto»; no se tocan a mano."
+          fi
+          # Primero los archivos y al final el puntero: nadie ve un manifiesto sin sus archivos.
+          gh release upload "$tag" --repo "$GITHUB_REPOSITORY" --clobber "$RUNNER_TEMP"/release/files/*
+          gh release upload "$tag" --repo "$GITHUB_REPOSITORY" --clobber "$RUNNER_TEMP"/release/runtime-*.json

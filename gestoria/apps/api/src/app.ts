@@ -26,6 +26,7 @@ import {
   syncAccountCopy,
 } from "./account.js"
 import { androidRelease } from "./android-release.js"
+import { type UpdateSource, updateFor } from "./android-updates.js"
 import {
   approveBrief,
   argosRulesInput,
@@ -542,6 +543,11 @@ export interface AppDeps {
    */
   photosModel?: ChatModel | null
   photosCapPerDay?: number
+  /**
+   * De dónde salen las actualizaciones por aire de Reparto (`android-updates.ts`): en producción, la
+   * publicación de GitHub; sin ella, la app nunca recibe una.
+   */
+  updates?: UpdateSource | null
   /** Los topes de la vitrina pública por minuto (por IP y por tienda); las pruebas los bajan. */
   showcaseLimits?: { perIp: number; perStore: number }
   /**
@@ -1209,6 +1215,28 @@ export function createApp(deps: AppDeps) {
       ...(await androidRelease(deps.storage)),
       notices: Boolean(deps.firebaseEnabled),
     })
+  })
+
+  // Las actualizaciones por aire de Reparto (`android-updates.ts`): sin cuenta, como el APK. Lo
+  // que se sirve ya viene firmado; el celular rechaza lo que no coincide con su certificado y baja
+  // los archivos directo de la publicación. Varios repartidores pueden salir por la misma IP.
+  const updatesLimit = createRateLimit({ max: 120, windowMs: 60000 })
+  app.get("/api/courier/updates", async (c) => {
+    if (!updatesLimit.hit(clientIp(c.req.raw.headers)))
+      return c.json(errorBody(c, "RATE_LIMIT", "Espera un momento."), 429)
+    const reply = await updateFor(deps.updates, {
+      protocol: c.req.header("expo-protocol-version"),
+      platform: c.req.header("expo-platform"),
+      runtime: c.req.header("expo-runtime-version"),
+      current: c.req.header("expo-current-update-id"),
+    })
+    c.header("expo-protocol-version", "1")
+    c.header("expo-sfv-version", "0")
+    c.header("Cache-Control", "private, max-age=0")
+    if (reply.status === 400) return c.json(errorBody(c, "VALIDATION_ERROR", reply.message), 400)
+    if (reply.status === 204) return c.body(null, 204)
+    c.header("Content-Type", `multipart/mixed; boundary=${reply.boundary}`)
+    return c.body(reply.body)
   })
 
   const statusLimit = createRateLimit({ max: 60, windowMs: 60000 })

@@ -8,6 +8,13 @@ const build = Number(
 if (!Number.isSafeInteger(build) || build < 1 || build > 2100000000)
   throw new Error("Elige un número de versión de Android entre 1 y 2100000000.")
 const play = process.env.EXPO_PUBLIC_DISTRIBUTION === "play"
+// La misma API que usa la app (`update.ts`): de ahí baja también las actualizaciones por aire.
+const api = (preview && process.env.EXPO_PUBLIC_PREVIEW_API) || "https://servidor.gestoria24.com"
+// Solo el ensayo de CI firma con una llave temporal del corredor; lo demás, con la del dueño.
+const certificate =
+  preview && process.env.UPDATES_TEST_CERTIFICATE
+    ? process.env.UPDATES_TEST_CERTIFICATE
+    : "./updates-certificate.pem"
 if (preview) {
   const account = process.env.EXPO_PUBLIC_PREVIEW_ACCOUNT
   const api = process.env.EXPO_PUBLIC_PREVIEW_API
@@ -51,6 +58,19 @@ const config: ExpoConfig = {
     "expo-image-picker",
     "expo-secure-store",
   ],
-  updates: { enabled: false },
+  // La base nativa se identifica por su huella: un cambio de módulos, permisos o plugins da otra,
+  // y la API solo le manda JavaScript publicado para esa misma huella.
+  runtimeVersion: { policy: "fingerprint" },
+  // Actualizaciones por aire (README): se bajan solas al abrir y se aplican al volver a abrir la
+  // app, nunca a media entrega (`fallbackToCacheTimeout: 0` abre siempre lo que ya tiene). Lo no
+  // firmado con el certificado de la app se rechaza. Google Play queda fuera hasta estudiarlo.
+  updates: {
+    enabled: !play,
+    url: `${api}/api/courier/updates`,
+    checkAutomatically: "ON_LOAD",
+    fallbackToCacheTimeout: 0,
+    codeSigningCertificate: certificate,
+    codeSigningMetadata: { keyid: "main", alg: "rsa-v1_5-sha256" },
+  },
 }
 export default config
