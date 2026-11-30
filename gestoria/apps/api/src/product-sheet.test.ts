@@ -705,33 +705,37 @@ describe("el precio de la ficha (dinero)", () => {
     )
     variants = saved.json.product.variants
     const today = new Date().toISOString().slice(0, 10)
+    const choices = [
+      {
+        name: "Negra",
+        percentOff: 30,
+        startsOn: "2020-01-01",
+        endsOn: "2099-12-31",
+        scope: { optionIndex: 0, optionValue: "NEGRA" },
+      },
+      {
+        name: "Talla 39",
+        percentOff: 10,
+        startsOn: "2020-01-01",
+        endsOn: "2099-12-31",
+        scope: { optionIndex: 1, optionValue: "39" },
+      },
+    ]
+    const conflict = await call("rosa", "PATCH", `${base}/products/${id}`, { promotions: choices })
+    expect(conflict.status).toBe(400)
     const promo = await call("rosa", "PATCH", `${base}/products/${id}`, {
-      promotions: [
-        {
-          name: "Negra",
-          percentOff: 30,
-          startsOn: "2020-01-01",
-          endsOn: "2099-12-31",
-          scope: { optionIndex: 0, optionValue: "NEGRA" },
-        },
-        {
-          name: "Talla 39",
-          percentOff: 10,
-          startsOn: "2020-01-01",
-          endsOn: "2099-12-31",
-          scope: { optionIndex: 1, optionValue: "39" },
-        },
-      ],
+      promotions: [choices[0]],
     })
     expect(promo.status).toBe(200)
     expect(promo.json.product.promotions[0].scope).toEqual({ optionIndex: 0, optionValue: "negra" })
     const black = await quoteOf([{ variantId: variant("negra,38"), quantity: 1 }])
     expect(black.json.quote.lines[0].autoUnitCents).toBe(9030)
     const blanca39 = await quoteOf([{ variantId: variant("blanca,39"), quantity: 1 }])
-    expect(blanca39.json.quote.lines[0].autoUnitCents).toBe(11610)
-    // La negra 39 tiene las dos: va la mejor, sin sumar.
+    expect(blanca39.json.quote.lines[0].autoUnitCents).toBe(12900)
+    // Cambiar la oferta a una talla reemplaza la anterior.
+    await call("rosa", "PATCH", `${base}/products/${id}`, { promotions: [choices[1]] })
     const negra39 = await quoteOf([{ variantId: variant("negra,39"), quantity: 1 }])
-    expect(negra39.json.quote.lines[0].autoUnitCents).toBe(9030)
+    expect(negra39.json.quote.lines[0].autoUnitCents).toBe(11610)
     // Una promoción de un color que no está no se guarda.
     const missing = await call("rosa", "PATCH", `${base}/products/${id}`, {
       promotions: [

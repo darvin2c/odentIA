@@ -4,7 +4,6 @@ import {
   productColor,
   productLink,
   productPhoto,
-  productPromotion,
   productQuestion,
   store,
   storeDeliveryMethod,
@@ -12,7 +11,7 @@ import {
   storeLink,
   storePaymentMethod,
 } from "@gestoria/db"
-import { and, asc, desc, eq, gte, inArray, isNotNull, lte, or, sql } from "drizzle-orm"
+import { and, asc, desc, eq, inArray, isNotNull, or, sql } from "drizzle-orm"
 import type { Person } from "./account.js"
 import { colorsIn, productRow, type SaleState, saleStateOf } from "./catalog.js"
 import type { Storage } from "./files.js"
@@ -31,7 +30,7 @@ import { COLLECTION_RANK } from "./settings.js"
 import { dateWords, valueText } from "./sofi/product-sheet.js"
 import { contactLinks } from "./store-rules.js"
 import { inStore } from "./stores.js"
-import { storeClockIn } from "./time.js"
+import { dayIn, storeClockIn } from "./time.js"
 
 /**
  * La página de un producto en la vitrina de la tienda (lienzo «La ficha del producto», «Vitrina
@@ -80,7 +79,18 @@ export interface ShowcaseVariant {
   /** Cuántas quedan, solo si son pocas; null si hay más o se vende sin stock. */
   left: number | null
   /** La promoción de esta variante, con su último día en palabras («8 de diciembre»). */
-  promotion: { name: string; percentOff: number; endsOn: string; until: string } | null
+  promotion: {
+    name: string
+    percentOff: number | null
+    endsOn: string
+    until: string
+    flash?: {
+      endsAt: string
+      serverNow: string
+      remaining: number | null
+      unitLimit: number | null
+    }
+  } | null
   /**
    * El precio por cantidad de esta variante, con la misma regla del pedido (`autoUnitCents`): desde
    * cuántas unidades del producto y a cuánto cada una. Solo lo que baja de su precio de una.
@@ -183,25 +193,16 @@ export async function showcaseIn(
   seconds: number,
 ) {
   const row = await productRow(db, storeId, productId)
-  const { today } = await storeClockIn(db, storeId)
+  const { today, timeZone } = await storeClockIn(db, storeId)
   const variants = await variantPrices(db, storeId, today, undefined, productId)
   const colorIndex = row.colorOption
   const colors = await colorsIn(db, row)
   const sizeIndex = row.options.findIndex((_, i) => i !== colorIndex)
-  const promotions = await db
-    .select({ name: productPromotion.name, endsOn: productPromotion.endsOn })
-    .from(productPromotion)
-    .where(
-      and(
-        eq(productPromotion.productId, productId),
-        lte(productPromotion.startsOn, today),
-        gte(productPromotion.endsOn, today),
-      ),
-    )
   const shown: ShowcaseVariant[] = variants.map((v) => {
     const price = autoUnitCents(v.pricing, 1)
     const available = v.stock > 0 || v.sellsWithoutStock
-    const endsOn = promotions.find((p) => p.name === v.promotion)?.endsOn ?? today
+    const offer = v.pricing.promotion
+    const endsOn = offer ? dayIn(timeZone, new Date(offer.endsAt.getTime() - 1)) : today
     return {
       id: v.id,
       color: colorIndex === null ? null : (v.optionValues[colorIndex] ?? null),
@@ -211,15 +212,30 @@ export async function showcaseIn(
       available,
       left: !v.sellsWithoutStock && v.stock > 0 && v.stock <= FEW ? v.stock : null,
       promotion:
-        v.promotion && v.pricing.percentOff
+        v.promotion && offer
           ? {
               name: v.promotion,
               percentOff: v.pricing.percentOff,
+              ...(offer.flash
+                ? {
+                    flash: {
+                      endsAt: offer.endsAt.toISOString(),
+                      serverNow: new Date().toISOString(),
+                      remaining: offer.remaining,
+                      unitLimit: offer.unitLimit,
+                    },
+                  }
+                : {}),
               endsOn,
               until: dateWords(endsOn),
             }
           : null,
-      tiers: [...new Set(v.pricing.quantityPrices.map((q) => q.minQuantity))]
+      tiers: [
+        ...new Set([
+          ...v.pricing.quantityPrices.map((q) => q.minQuantity),
+          offer?.minQuantity ?? 1,
+        ]),
+      ]
         .filter((n) => n > 1)
         .sort((a, b) => a - b)
         .map((minQuantity) => ({ minQuantity, unitCents: autoUnitCents(v.pricing, minQuantity) }))

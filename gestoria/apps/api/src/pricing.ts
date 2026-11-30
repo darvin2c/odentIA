@@ -27,6 +27,13 @@ export interface PricedVariant {
   minPriceCents: number | null
   /** El porcentaje de la mejor promoción vigente hoy para esta variante (de todo el producto, de su color o de su talla). */
   percentOff: number | null
+  promotion?: {
+    id: string
+    name: string
+    kind: "percent" | "price" | "quantity"
+    value: number
+    minQuantity: number
+  } | null
   /** El precio por cantidad del producto: desde N unidades, cada una a X. */
   quantityPrices: { minQuantity: number; unitPriceCents: number }[]
   /** El precio para revendedoras: desde N unidades del producto, cada una a X. */
@@ -52,7 +59,14 @@ export function autoUnit(
   const options: { cents: number; reason: AutoReason }[] = [
     { cents: variant.listUnitCents, reason: "lista" },
   ]
-  if (variant.percentOff) options.push({ cents: off(variant.percentOff), reason: "promocion" })
+  const promotion = variant.promotion
+  if (promotion && productQuantity >= promotion.minQuantity) {
+    options.push({
+      cents: promotion.kind === "percent" ? off(promotion.value) : promotion.value,
+      reason: "promocion",
+    })
+  } else if (variant.percentOff)
+    options.push({ cents: off(variant.percentOff), reason: "promocion" })
   const tier = variant.quantityPrices
     .filter((q) => q.minQuantity <= productQuantity)
     .sort((a, b) => b.minQuantity - a.minQuantity)[0]
@@ -93,6 +107,9 @@ export interface SofiOffers {
 }
 
 export interface QuoteLine {
+  promotionId?: string | null
+  promotionName?: string | null
+  payMinutes?: number | null
   quantity: number
   listUnitCents: number
   autoUnitCents: number

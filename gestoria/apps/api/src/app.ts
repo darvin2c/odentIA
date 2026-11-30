@@ -1,3 +1,4 @@
+import { createPromotion, storePromotions, promotionInput } from "./promotions.js"
 import {
   type Db,
   MAX_MEDIA_PHOTO_BYTES,
@@ -1986,6 +1987,16 @@ export function createApp(deps: AppDeps) {
     const { id, loadId } = c.req.param()
     await discardLoad(deps.appDb, c.get("person"), id, loadId)
     return c.body(null, 204)
+  })
+  app.get("/api/stores/:id/promotions", async (c) =>
+    c.json({ promotions: await storePromotions(deps.appDb, c.get("person"), c.req.param("id")) }),
+  )
+  app.post("/api/stores/:id/promotions", async (c) => {
+    const input = await bodyOf(c, promotionInput)
+    return c.json(
+      { promotion: await createPromotion(deps.appDb, c.get("person"), c.req.param("id"), input) },
+      201,
+    )
   })
   app.post("/api/stores/:id/products", async (c) => {
     const input = await bodyOf(c, productInput)

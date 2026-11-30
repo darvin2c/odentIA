@@ -162,7 +162,9 @@ function Gallery({ page, choice }: { page: Showcase; choice: Choice }) {
         ))}
       </div>
       {promo ? (
-        <span className="gal-chip sale">−{promo.percentOff} %</span>
+        <span className="gal-chip sale">
+          {promo.percentOff ? `−${promo.percentOff} %` : promo.name}
+        </span>
       ) : videos.length ? (
         <span className="gal-chip">
           <Play className="mr-1 inline size-3 fill-current" aria-hidden />
@@ -735,7 +737,11 @@ export function ProductWeb(props: ProductPageProps) {
               <ShoppingBag className="size-24 opacity-30" aria-hidden />
             )}
           </div>
-          {promo ? <span className="gal-chip sale">−{promo.percentOff} %</span> : null}
+          {promo ? (
+            <span className="gal-chip sale">
+              {promo.percentOff ? `−${promo.percentOff} %` : promo.name}
+            </span>
+          ) : null}
           {current?.video ? (
             <span className="gal-chip" style={{ left: "auto", right: 16 }}>
               {fmtTime(videos[0]?.durationMs ?? 0)}

@@ -1724,6 +1724,71 @@ export const productPromotion = pgTable(
   ],
 )
 
+export const promotion = pgTable(
+  "promotion",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    storeId: uuid("store_id")
+      .notNull()
+      .references(() => store.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    kind: text("kind").$type<"percent" | "price" | "quantity">().notNull(),
+    value: integer("value").notNull(),
+    minQuantity: integer("min_quantity").notNull().default(1),
+    startsAt: timestamp("starts_at", { withTimezone: true }).notNull(),
+    endsAt: timestamp("ends_at", { withTimezone: true }).notNull(),
+    flash: boolean("flash").notNull().default(false),
+    unitLimit: integer("unit_limit"),
+    payMinutes: smallint("pay_minutes"),
+    createdBy: text("created_by"),
+    endedAt: timestamp("ended_at", { withTimezone: true }),
+  },
+  (t) => [
+    unique("promotion_store_id_id_key").on(t.storeId, t.id),
+    check("promotion_name_check", sql`char_length(btrim(${t.name})) between 1 and 60`),
+    check("promotion_dates_check", sql`${t.endsAt} > ${t.startsAt}`),
+    check(
+      "promotion_value_check",
+      sql`${t.value} between 1 and 100000000 and (
+    (${t.kind} = 'percent' and ${t.value} <= 90 and ${t.minQuantity} = 1) or
+    (${t.kind} = 'price' and ${t.minQuantity} = 1) or
+    (${t.kind} = 'quantity' and ${t.minQuantity} between 2 and 1000))`,
+    ),
+    check(
+      "promotion_flash_check",
+      sql`case when ${t.flash} then ${t.payMinutes} is not null and ${t.payMinutes} in (15,30,60) and (${t.unitLimit} is null or ${t.unitLimit} > 0)
+    else ${t.payMinutes} is null and ${t.unitLimit} is null end`,
+    ),
+  ],
+)
+
+export const promotionItem = pgTable(
+  "promotion_item",
+  {
+    storeId: uuid("store_id").notNull(),
+    promotionId: uuid("promotion_id").notNull(),
+    productId: uuid("product_id").notNull(),
+    optionIndex: smallint("option_index"),
+    optionValue: text("option_value"),
+  },
+  (t) => [
+    primaryKey({ columns: [t.promotionId, t.productId] }),
+    foreignKey({
+      columns: [t.storeId, t.promotionId],
+      foreignColumns: [promotion.storeId, promotion.id],
+    }).onDelete("cascade"),
+    foreignKey({
+      columns: [t.storeId, t.productId],
+      foreignColumns: [product.storeId, product.id],
+    }).onDelete("cascade"),
+    index("promotion_item_product_idx").on(t.productId),
+    check(
+      "promotion_item_scope_check",
+      sql`(${t.optionIndex} is null) = (${t.optionValue} is null) and (${t.optionIndex} is null or ${t.optionIndex} between 0 and 2)`,
+    ),
+  ],
+)
+
 /** Lo que Sofi puede recomendar junto a un producto: algo parecido o algo que combina. */
 export const PRODUCT_RELATIONS = ["similar", "matches"] as const
 export type ProductRelation = (typeof PRODUCT_RELATIONS)[number]
@@ -2351,6 +2416,8 @@ export const saleOrderLine = pgTable(
     autoUnitCents: integer("auto_unit_cents").notNull(),
     unitCostCents: integer("unit_cost_cents"),
     costCaptured: boolean("cost_captured").notNull().default(false),
+    promotionId: uuid("promotion_id"),
+    promotionName: text("promotion_name"),
     /** Lo más bajo a lo que se puede vender: el mínimo del producto, o el sin negociar si no hay. */
     floorUnitCents: integer("floor_unit_cents").notNull(),
     /** El acordado; 0 si va de regalo. */

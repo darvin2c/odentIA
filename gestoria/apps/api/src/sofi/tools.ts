@@ -1268,7 +1268,9 @@ async function search(ctx: SofiToolContext, args: z.infer<typeof SCHEMAS.search_
           ...(fit ? { fit } : {}),
           price: `${price.varies ? "desde " : ""}${money(price.low)}`,
           ...(wholeProduct
-            ? { promocion: `${first.promotion} (${first.pricing.percentOff} % menos, ya incluido)` }
+            ? {
+                promocion: `${first.promotion} (${first.pricing.percentOff ? `${first.pricing.percentOff} % menos, ya incluido` : "precio especial"})`,
+              }
             : {}),
           ...(first.pricing.quantityPrices.length
             ? {
@@ -1293,7 +1295,9 @@ async function search(ctx: SofiToolContext, args: z.infer<typeof SCHEMAS.search_
               stock: v.stock,
               ...(v.stock === 0 && !v.sellsWithoutStock ? { agotada: true } : {}),
               ...(v.promotion && !wholeProduct
-                ? { promocion: `${v.promotion} (${v.pricing.percentOff} % menos, ya incluido)` }
+                ? {
+                    promocion: `${v.promotion} (${v.pricing.percentOff ? `${v.pricing.percentOff} % menos, ya incluido` : "precio especial"})`,
+                  }
                 : {}),
             }
           }),

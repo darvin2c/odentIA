@@ -21,7 +21,8 @@ import {
   product,
   productLink,
   productPhoto,
-  productPromotion,
+  promotion as storePromotion,
+  promotionItem,
   productQuantityPrice,
   productVariant,
   type ReceiptType,
@@ -134,6 +135,7 @@ import {
 import { LINK_REVOKED, type LinkAdapters, type LinkApp } from "./payment-link.js"
 import { can, type StorePermission, type StoreSeat } from "./permissions.js"
 import {
+  autoUnit,
   autoUnitCents,
   floorOf,
   negotiatedUntil,
@@ -580,7 +582,7 @@ export async function variantPrices(
   ids?: string[],
   /** Solo las de un producto (la ficha): así no se lee toda la tienda. */
   productId?: string,
-  options: { now?: Date } = {},
+  options: { now?: Date; exceptOrderId?: string } = {},
 ) {
   const rows = await tx
     .select({
@@ -620,22 +622,57 @@ export async function variantPrices(
     .orderBy(asc(product.name), asc(productVariant.optionValues))
   const productIds = [...new Set(rows.map((row) => row.productId))]
   if (productIds.length === 0) return []
+  const now = options.now ?? new Date()
   const promotions = await tx
     .select({
-      productId: productPromotion.productId,
-      name: productPromotion.name,
-      percentOff: productPromotion.percentOff,
-      optionIndex: productPromotion.optionIndex,
-      optionValue: productPromotion.optionValue,
+      productId: promotionItem.productId,
+      optionIndex: promotionItem.optionIndex,
+      optionValue: promotionItem.optionValue,
+      id: storePromotion.id,
+      name: storePromotion.name,
+      kind: storePromotion.kind,
+      value: storePromotion.value,
+      minQuantity: storePromotion.minQuantity,
+      endsAt: storePromotion.endsAt,
+      flash: storePromotion.flash,
+      unitLimit: storePromotion.unitLimit,
+      payMinutes: storePromotion.payMinutes,
     })
-    .from(productPromotion)
+    .from(promotionItem)
+    .innerJoin(storePromotion, eq(storePromotion.id, promotionItem.promotionId))
     .where(
       and(
-        inArray(productPromotion.productId, productIds),
-        lte(productPromotion.startsOn, today),
-        gte(productPromotion.endsOn, today),
+        inArray(promotionItem.productId, productIds),
+        eq(storePromotion.storeId, storeId),
+        lte(storePromotion.startsAt, now),
+        sql`least(${storePromotion.endsAt}, ${storePromotion.endedAt}) > ${now.toISOString()}::timestamptz`,
       ),
     )
+  const capped = promotions.filter((p) => p.unitLimit !== null)
+  const used = capped.length
+    ? await tx
+        .select({
+          id: saleOrderLine.promotionId,
+          units: sql<number>`sum(${saleOrderLine.quantity})::int`,
+        })
+        .from(saleOrderLine)
+        .innerJoin(saleOrder, eq(saleOrder.id, saleOrderLine.orderId))
+        .where(
+          and(
+            eq(saleOrder.storeId, storeId),
+            inArray(
+              saleOrderLine.promotionId,
+              capped.map((p) => p.id),
+            ),
+            eq(saleOrder.test, false),
+            ne(saleOrder.state, "cancelled"),
+            sql`(${saleOrder.state} <> 'to_pay' or ${saleOrder.heldUntil} > ${now.toISOString()}::timestamptz)`,
+            options.exceptOrderId ? ne(saleOrder.id, options.exceptOrderId) : undefined,
+          ),
+        )
+        .groupBy(saleOrderLine.promotionId)
+    : []
+  const unitsUsed = new Map(used.map((r) => [r.id, r.units]))
   const tiers = await tx
     .select({
       productId: productQuantityPrice.productId,
@@ -644,7 +681,16 @@ export async function variantPrices(
     })
     .from(productQuantityPrice)
     .where(inArray(productQuantityPrice.productId, productIds))
-  const promosBy = Map.groupBy(promotions, (p) => p.productId)
+  const promosBy = Map.groupBy(
+    promotions
+      .map((p) => ({
+        ...p,
+        remaining:
+          p.unitLimit === null ? null : Math.max(0, p.unitLimit - (unitsUsed.get(p.id) ?? 0)),
+      }))
+      .filter((p) => p.remaining !== 0),
+    (p) => p.productId,
+  )
   const tiersBy = Map.groupBy(tiers, (t) => t.productId)
   const held = await heldIn(tx, storeId, options.now ?? new Date(), { variantIds: ids })
   return rows.map((row) => {
@@ -657,7 +703,7 @@ export async function variantPrices(
             p.optionIndex === null ||
             sameText(row.optionValues[p.optionIndex] ?? "", p.optionValue ?? ""),
         )
-        .sort((a, b) => b.percentOff - a.percentOff)[0] ?? null
+        .sort((a, b) => b.value - a.value)[0] ?? null
     return {
       ...row,
       onHand: row.stock,
@@ -670,7 +716,8 @@ export async function variantPrices(
       pricing: {
         listUnitCents: row.priceCents ?? row.listPriceCents,
         minPriceCents: row.minPriceCents,
-        percentOff: promotion?.percentOff ?? null,
+        percentOff: promotion?.kind === "percent" ? promotion.value : null,
+        promotion,
         quantityPrices: tiersBy.get(row.productId) ?? [],
         wholesale: wholesaleOf(row),
         clearance: row.status === "clearance",
@@ -763,7 +810,7 @@ async function priceOrder(
   change: { collection: PaymentCollection } | null = null,
   /** Lo cotiza Sofi: solo cede lo que cada producto deja ofrecer. */
   byAgent = false,
-  options: { now?: Date } = {},
+  options: { now?: Date; exceptOrderId?: string } = {},
 ): Promise<{ ok: true; priced: Priced } | { ok: false; fields: Record<string, string> }> {
   const fields: Record<string, string> = {}
   const ids = input.lines.map((line) => line.variantId)
@@ -771,7 +818,7 @@ async function priceOrder(
     if (ids.indexOf(line.variantId) !== i)
       fields[`lines.${i}.variantId`] = "Ya está en el pedido: cambia su cantidad"
   })
-  const rows = await variantPrices(tx, storeId, today, ids, undefined, { now: options.now })
+  const rows = await variantPrices(tx, storeId, today, ids, undefined, options)
   const byId = new Map(rows.map((row) => [row.id, row]))
   // El precio por cantidad cuenta lo que se compra del producto, sumando sus variantes.
   const bought = new Map<string, number>()
@@ -781,6 +828,7 @@ async function priceOrder(
       bought.set(row.productId, (bought.get(row.productId) ?? 0) + line.quantity)
   }
   const combo = await comboPercents(tx, [...bought.keys()])
+  const requested = new Map<string, number>()
   const lines: QuoteLine[] = []
   input.lines.forEach((line, i) => {
     const row = byId.get(line.variantId)
@@ -802,8 +850,19 @@ async function priceOrder(
             ? "Está agotado"
             : `Quedan ${row.stock}: registra una entrada si hay más`
     const pricing = { ...row.pricing, comboPercentOff: combo.get(row.productId) ?? null }
-    const auto = autoUnitCents(pricing, bought.get(row.productId) ?? 0)
+    const selected = autoUnit(pricing, bought.get(row.productId) ?? 0)
+    const auto = selected.cents
+    const applied = selected.reason === "promocion" && !line.gift ? pricing.promotion : null
+    if (applied && applied.remaining !== null) {
+      const units = (requested.get(applied.id) ?? 0) + line.quantity
+      requested.set(applied.id, units)
+      if (units > applied.remaining)
+        fields[`lines.${i}.quantity`] = `Quedan ${applied.remaining} unidades en «${applied.name}»`
+    }
     lines.push({
+      promotionId: applied?.id ?? null,
+      promotionName: applied?.name ?? null,
+      payMinutes: applied?.payMinutes ?? null,
       quantity: line.quantity,
       listUnitCents: row.pricing.listUnitCents,
       autoUnitCents: auto,
@@ -1218,12 +1277,12 @@ export async function createOrderIn(
     cartCustomerId?: string | null
   } = {},
 ) {
-  const now = options.now ?? new Date()
   const { currency } = await storeRow(tx, storeId)
-  const today = options.today ?? (await todayIn(tx, storeId, now))
   // Dos pedidos a la vez esperan su turno desde aquí: lo que queda libre (el stock menos lo
   // separado) se cuenta y se separa sin que otro se meta entre medio. Uno de prueba no separa.
   await lockOrderNumbers(tx, storeId, options.test ?? false)
+  const now = options.now ?? new Date()
+  const today = options.today ?? (await todayIn(tx, storeId, now))
   // Lo que anota Sofi solo cede lo que cada producto deja ofrecer, como al cotizarlo.
   const byAgent = isAgent(actorUserId)
   const result = await priceOrder(tx, storeId, currency, input, today, null, byAgent, { now })
@@ -1295,9 +1354,11 @@ export async function createOrderIn(
   // Por pagar, separa lo suyo las horas de la tienda (o lo que vale su precio negociado, si vence
   // antes): no se le vende a otra clienta mientras tanto (también lo que Sofi armó pagado con su
   // saldo a favor, hasta que gestorIA lo pasa). Uno de prueba no separa stock real.
+  const flashMinutes = q.lines.flatMap(line => line.payMinutes ? [line.payMinutes] : [])
+  const holdHours = state === "to_pay" && !options.test ? await holdHoursIn(tx, storeId) : 0
   const heldUntil =
     state === "to_pay" && !options.test
-      ? holdUntil(now, await holdHoursIn(tx, storeId), expiresAt)
+      ? holdUntil(now, Math.min(holdHours, ...flashMinutes.map((n) => n / 60)), expiresAt)
       : null
   const [order] = await tx
     .insert(saleOrder)
@@ -1361,6 +1422,8 @@ export async function createOrderIn(
         quantity: line.quantity,
         listUnitCents: priced.listUnitCents,
         autoUnitCents: priced.autoUnitCents,
+        promotionId: priced.promotionId,
+        promotionName: priced.promotionName,
         unitCostCents: costs.get(v.productId) ?? null,
         costCaptured: true,
         floorUnitCents: priced.floorUnitCents,
@@ -3623,6 +3686,7 @@ export async function changeOrderIn(
   input: ChangeInput,
   now = new Date(),
 ) {
+  await lockOrderNumbers(tx, storeId)
   const order = await lockOrder(tx, storeId, orderId)
   if (!NOT_SHIPPED.includes(order.state)) throw notShippedError(order)
   // Lo que volvió a la tienda: con otro día, sale otra vez (como «Pasar a…»).
@@ -3657,6 +3721,8 @@ export async function changeOrderIn(
     },
     today,
     { collection: order.paymentCollection },
+    false,
+    { now, exceptOrderId: orderId },
   )
   if (!result.ok)
     throw new StoreError(
@@ -3732,6 +3798,8 @@ export async function changeOrderIn(
       quantity: line.quantity,
       listUnitCents: priced.listUnitCents,
       autoUnitCents: priced.autoUnitCents,
+      promotionId: priced.promotionId,
+      promotionName: priced.promotionName,
       ...costs.get(v.productId)!,
       floorUnitCents: priced.floorUnitCents,
       unitCents: priced.unitCents,

@@ -48,6 +48,7 @@ import {
   Megaphone,
   MessageCircle,
   Package,
+  Tags,
   Plus,
   ReceiptText,
   Search,
@@ -855,6 +856,7 @@ function storeSections(store: MyStore, missed: number, argosWaiting: number): Ap
       label: "Gestión",
       children: [
         { label: "Catálogo", to: `/s/${id}/catalog`, icon: Package },
+        { label: "Promociones", to: `/s/${id}/promotions`, icon: Tags },
         // Caja: lo cobrado del día y el efectivo de cada repartidor, solo Dueño y Administrador.
         ...(store.permissions.includes("cash")
           ? [{ label: "Caja", to: `/s/${id}/cash`, icon: Banknote }]

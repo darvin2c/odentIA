@@ -20,7 +20,18 @@ export interface ShowcaseVariant {
   available: boolean
   left: number | null
   /** La promoción de esta variante; `until` es su último día en palabras («8 de diciembre»). */
-  promotion: { name: string; percentOff: number; endsOn: string; until: string } | null
+  promotion: {
+    name: string
+    percentOff: number | null
+    endsOn: string
+    until: string
+    flash?: {
+      endsAt: string
+      serverNow: string
+      remaining: number | null
+      unitLimit: number | null
+    }
+  } | null
   /** El precio por cantidad de esta variante (lo calcula el servidor con la regla del pedido). */
   tiers: { minQuantity: number; unitCents: number }[]
 }
@@ -296,7 +307,10 @@ export function bubble(
     const where = promo.sizes?.length
       ? ` en ${promo.sizes.length === 1 ? "la" : "las"} ${listOf(promo.sizes)}`
       : ""
-    return { text: `${name}: ${percentOff} % menos${where} hasta el ${until}.`, action: null }
+    return {
+      text: `${name}: ${percentOff ? `${percentOff} % menos` : "precio especial"}${where} hasta el ${until}.`,
+      action: null,
+    }
   }
   const fact = product.facts[0]
   if (fact) return { text: `${fact.label}: ${fact.value.toLowerCase()}.`, action: null }

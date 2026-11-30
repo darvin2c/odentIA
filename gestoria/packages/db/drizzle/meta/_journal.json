@@ -876,6 +876,13 @@
       "when": 1796072519241,
       "tag": "0140_costo_de_la_ficha",
       "breakpoints": true
+    },
+    {
+      "idx": 141,
+      "version": "7",
+      "when": 1796072829010,
+      "tag": "0141_promociones_de_la_tienda",
+      "breakpoints": true
     }
   ]
 }

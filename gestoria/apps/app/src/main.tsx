@@ -24,6 +24,7 @@ import { ArgosPage } from "./argos"
 import { BrandPage } from "./brand"
 import { BulkLoadPage } from "./bulk-load"
 import { CashPage } from "./cash"
+import { PromotionsPage } from "./promotions"
 import { CatalogPage } from "./catalog"
 import { OrderPageSkeleton } from "./components/skeletons/order"
 import { NewStorePage } from "./create-store"
@@ -224,6 +225,7 @@ const storeChildren = [
     },
     component: ArgosPage,
   }),
+  createRoute({ getParentRoute: () => storeRoute, path: "/promotions", component: PromotionsPage }),
   createRoute({ getParentRoute: () => storeRoute, path: "/catalog", component: CatalogPage }),
   // «Cargar muchos» (ADR 0236): antes de la ficha, que toma cualquier nombre.
   createRoute({

@@ -353,20 +353,8 @@ export const productPatch = z
           path: ["promotions", i, "endsOn"],
           message: "Termina antes de empezar",
         })
-      // Dos del mismo alcance no se pisan; de alcances distintos, va la mejor para cada variante.
-      const sameScope = (other: typeof promo) =>
-        (promo.scope === null && other.scope === null) ||
-        (promo.scope !== null &&
-          other.scope !== null &&
-          promo.scope.optionIndex === other.scope.optionIndex &&
-          sameText(promo.scope.optionValue, other.scope.optionValue))
       promos.forEach((other, j) => {
-        if (
-          j < i &&
-          sameScope(other) &&
-          promo.startsOn <= other.endsOn &&
-          other.startsOn <= promo.endsOn
-        )
+        if (j < i && promo.startsOn <= other.endsOn && other.startsOn <= promo.endsOn)
           ctx.addIssue({
             code: "custom",
             path: ["promotions", i, "startsOn"],
