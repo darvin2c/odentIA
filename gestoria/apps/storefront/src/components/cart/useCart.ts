@@ -167,7 +167,14 @@ export function useCart(link: string) {
 
   const order = useCallback(
     (paymentMethodId: string, paysWithCents: number | null) =>
-      change("Anotando tu pedido…", () => put("orders", { paymentMethodId, paysWithCents })),
+      change("Anotando tu pedido…", () =>
+        // D12: el total que ve ahora; si una oferta cambió antes de pedir, el servidor no pide a ciegas.
+        put("orders", {
+          paymentMethodId,
+          paysWithCents,
+          seenTotalCents: latest.current?.cart.quote?.totalCents ?? null,
+        }),
+      ),
     [change, put],
   )
 

@@ -1,4 +1,5 @@
 import { money } from "@gestoria/app/money"
+import { clockText, remainingText, useFlashLeft } from "@gestoria/app/storefront/flash"
 import { brandStyle, Logo, SofiMini } from "@gestoria/app/storefront/frames"
 import { swatch } from "@gestoria/app/storefront/lib"
 import { Contact } from "@gestoria/app/storefront/product"
@@ -54,6 +55,42 @@ function FilterLink({
   )
 }
 
+/**
+ * La franja de arriba cuando hay relámpago: cuántas ofertas hay y cuánto falta para que termine la
+ * primera (la hora la dice el servidor). Al tocarla, la vitrina muestra solo las ofertas.
+ */
+function FlashBand({ products, go }: { products: CatalogProduct[]; go: (next: Filters) => void }) {
+  const flashes = products.flatMap((p) => (p.available && p.sale?.flash ? [p.sale.flash] : []))
+  const first = flashes.sort((a, b) => Date.parse(a.endsAt) - Date.parse(b.endsAt))[0]
+  if (!first) return null
+  return <FlashBandBody count={flashes.length} first={first} go={go} />
+}
+
+function FlashBandBody({
+  count,
+  first,
+  go,
+}: {
+  count: number
+  first: NonNullable<NonNullable<CatalogProduct["sale"]>["flash"]>
+  go: (next: Filters) => void
+}) {
+  const left = useFlashLeft(first)
+  if (left <= 0) return null
+  return (
+    <FilterLink
+      to={{ ...NO_FILTERS, group: "sale" }}
+      on={false}
+      className="sf-flash-band"
+      onGo={go}
+    >
+      ⚡ {count === 1 ? "Oferta relámpago ahora" : `${count} ofertas relámpago ahora`} ·{" "}
+      {count === 1 ? "termina en" : "la primera termina en"}{" "}
+      <time dateTime={first.endsAt}>{clockText(left)}</time>
+    </FilterLink>
+  )
+}
+
 function Card({
   product,
   currency,
@@ -88,7 +125,11 @@ function Card({
           )}
           {product.sale && product.available ? (
             <span className="gal-chip sale">
-              {product.sale.all ? "" : "Hasta "}−{product.sale.percentOff} %
+              {product.sale.flash
+                ? "⚡ Relámpago"
+                : product.sale.percentOff
+                  ? `${product.sale.all ? "" : "Hasta "}−${product.sale.percentOff} %`
+                  : product.sale.name}
             </span>
           ) : null}
         </span>
@@ -102,6 +143,9 @@ function Card({
             <s>{money(product.listCents, currency)}</s>
           ) : null}
         </span>
+        {product.available && product.sale?.flash ? (
+          <span className="sold">{remainingText(product.sale.flash) ?? product.sale.flash.endsText}</span>
+        ) : null}
         {!product.available ? (
           <span className="sf-out">Agotado</span>
         ) : product.stateText ? (
@@ -201,6 +245,7 @@ export function CatalogView({ catalog, initial }: { catalog: Catalog; initial: F
 
       <main className="sf-main gut">
         {store.cover ? <img className="sf-cover" src={store.cover} alt="" /> : null}
+        <FlashBand products={products} go={go} />
 
         {products.length ? (
           <>

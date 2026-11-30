@@ -27,6 +27,7 @@ export interface ShowcaseVariant {
     until: string
     flash?: {
       endsAt: string
+      endsText: string
       serverNow: string
       remaining: number | null
       unitLimit: number | null

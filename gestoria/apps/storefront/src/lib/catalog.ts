@@ -3,6 +3,7 @@
  * filtra. Todo sale de lo que la tienda guardó: una categoría, una talla o un grupo que no tiene
  * productos no se ofrece. Corre igual en el servidor (la primera carga) y en el navegador.
  */
+import type { FlashView } from "@gestoria/app/storefront/flash"
 import type { Showcase } from "@gestoria/app/storefront/lib"
 
 export interface CatalogProduct {
@@ -16,7 +17,14 @@ export interface CatalogProduct {
   priceCents: number
   listCents: number
   from: boolean
-  sale: { percentOff: number; all: boolean } | null
+  sale: {
+    /** Solo con «un porcentaje menos»; con precio especial, null y se dice el nombre. */
+    percentOff: number | null
+    all: boolean
+    name: string
+    /** Una relámpago: su hora de fin, cuántas quedan y la hora del servidor. */
+    flash: FlashView | null
+  } | null
   available: boolean
   colors: Showcase["product"]["colors"]
   sizes: string[]

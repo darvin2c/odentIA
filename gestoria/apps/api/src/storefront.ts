@@ -68,9 +68,25 @@ function stateText(row: {
   }
 }
 
+/** Cuándo termina una relámpago, en palabras y a la hora de la tienda (no la del celular). */
+export function flashEndsText(timeZone: string, endsAt: Date, now: Date): string {
+  const time = new Intl.DateTimeFormat("es-PE", {
+    hour: "numeric",
+    minute: "2-digit",
+    hour12: true,
+    timeZone,
+  }).format(endsAt)
+  const day = dayIn(timeZone, endsAt)
+  return day === dayIn(timeZone, now)
+    ? `hoy hasta las ${time}`
+    : `hasta el ${dateWords(day)} a las ${time}`
+}
+
 /** Una relámpago a la vista: el contador sale de la hora del servidor, no del celular (D14). */
 export interface FlashOffer {
   endsAt: string
+  /** La hora de fin en palabras, a la hora de la tienda: «hoy hasta las 9:00 p. m.». */
+  endsText: string
   serverNow: string
   /** Cuántas quedan de la oferta (el tope de la oferta, no el stock); null: sin tope. */
   remaining: number | null
@@ -225,6 +241,7 @@ export async function showcaseIn(
                 ? {
                     flash: {
                       endsAt: offer.endsAt.toISOString(),
+                      endsText: flashEndsText(timeZone, offer.endsAt, now),
                       serverNow: now.toISOString(),
                       remaining: offer.remaining,
                       unitLimit: offer.unitLimit,
@@ -428,7 +445,7 @@ async function catalogIn(
   seconds: number,
   now = new Date(),
 ) {
-  const { today } = await storeClockIn(db, storeId, now)
+  const { today, timeZone } = await storeClockIn(db, storeId, now)
   const rows = await db
     .select({
       id: product.id,
@@ -537,6 +554,7 @@ async function catalogIn(
               flash: firstFlash
                 ? {
                     endsAt: firstFlash.endsAt.toISOString(),
+                    endsText: flashEndsText(timeZone, firstFlash.endsAt, now),
                     serverNow: now.toISOString(),
                     remaining: firstFlash.remaining,
                     unitLimit: firstFlash.unitLimit,

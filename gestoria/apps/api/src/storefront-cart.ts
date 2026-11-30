@@ -35,7 +35,8 @@ import {
 import { autoUnit } from "./pricing.js"
 import { COLLECTION_RANK } from "./settings.js"
 import { agencyOf, documentOf, pickupLine } from "./sofi/tools.js"
-import { FEW } from "./storefront.js"
+import { FEW, flashEndsText } from "./storefront.js"
+import { storeClockIn } from "./time.js"
 import { StoreError } from "./stores.js"
 
 /**
@@ -307,7 +308,7 @@ async function checkLinesIn(
   now: Date,
 ) {
   if (lines.length === 0) return []
-  const today = await todayIn(tx, storeId, now)
+  const { today, timeZone } = await storeClockIn(tx, storeId, now)
   const rows = await variantPrices(
     tx,
     storeId,
@@ -382,6 +383,7 @@ async function checkLinesIn(
               ? {
                   flash: {
                     endsAt: offer.endsAt.toISOString(),
+                    endsText: flashEndsText(timeZone, offer.endsAt, now),
                     serverNow: now.toISOString(),
                     remaining: offer.remaining,
                     unitLimit: offer.unitLimit,
