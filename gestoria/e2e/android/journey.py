@@ -388,6 +388,8 @@ def open_without_server():
         total = re.search(r"TotalTime: (\d+)", launch)
         print(f"Apertura sin servidor: primera pantalla {total.group(1) if total else '?'} ms; "
               f"«Hoy» comprobado a los {seconds:.1f} s (incluye leer la pantalla).", flush=True)
+        # Con la lista guardada, la franja no dice que falta salir ni que no lleva pedidos.
+        wait(r"Tu ubicación se revisa cuando llegue la lista.", timeout=15)
         shot("34-abre-sin-servidor")
         wait(r"Sin señal.*|Actualizando.*", timeout=40)
         shot("35-abre-sin-servidor-aviso")

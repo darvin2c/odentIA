@@ -164,6 +164,11 @@ describe("«Hoy»", () => {
     expect(idleBandText(0)).toBe("No compartes tu ubicación: no llevas pedidos.")
   })
 
+  it("la franja con la lista guardada no dice si comparte ni si falta salir", () => {
+    for (const toLeave of [0, 1, 3])
+      expect(idleBandText(toLeave, true)).toBe("Tu ubicación se revisa cuando llegue la lista.")
+  })
+
   it("lo marcado sin señal ya se ve hecho", () => {
     const [shown] = withPending(
       [day([order("1", { step: "to_ship" }), order("2"), order("3")])],

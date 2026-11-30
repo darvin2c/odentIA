@@ -248,6 +248,7 @@ function TripBand({
   trip,
   stops,
   toLeave,
+  saved,
   outdated,
   onPause,
   onUpdate,
@@ -256,6 +257,8 @@ function TripBand({
   stops: number
   /** Lo que todavía espera «Salí»: sin eso, no hay nada que compartir. */
   toLeave: number
+  /** Se ve la lista guardada: la ubicación todavía no se revisó con la del servidor. */
+  saved: boolean
   outdated: boolean
   onPause: () => void
   onUpdate: () => Promise<void>
@@ -270,7 +273,7 @@ function TripBand({
     text = "Tu app es antigua y ya no comparte tu ubicación."
     button = { label: "Actualizar", onPress: onUpdate }
   } else if (!trip.names) {
-    text = idleBandText(toLeave)
+    text = idleBandText(toLeave, saved)
   } else if (trip.mode === "on" && trip.offline) {
     // Sin señal no se ve si llega: la franja va en gris y sin botón (tablero 06, paso 7).
     text = "Sin señal. La tienda ve tu último punto."
@@ -540,6 +543,7 @@ export function Today({
       trip={trip}
       stops={plan.stops}
       toLeave={toLeave}
+      saved={savedAt != null}
       outdated={outdated}
       onPause={() => setPausing(true)}
       onUpdate={onUpdate}
