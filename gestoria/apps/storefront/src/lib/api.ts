@@ -8,12 +8,14 @@ export async function load<T>(
   origin: string,
   path: string,
   send: typeof fetch = fetch,
+  /** `false`: sin caché, porque la respuesta trae la hora del servidor y lo que queda de una oferta. */
+  cache = true,
 ): Promise<Loaded<T>> {
   // En Cloudflare, una respuesta buena se guarda un minuto: las visitas seguidas no gastan el tope
   // de la API. Un error no se guarda.
-  const cached: RequestInit & { cf: object } = {
-    cf: { cacheEverything: true, cacheTtlByStatus: { "200-299": 60, "300-599": 0 } },
-  }
+  const cached: RequestInit & { cf?: object } = cache
+    ? { cf: { cacheEverything: true, cacheTtlByStatus: { "200-299": 60, "300-599": 0 } } }
+    : { cache: "no-store" }
   try {
     const response = await send(new URL(path, origin), cached)
     if (response.status === 404) return { status: "missing" }

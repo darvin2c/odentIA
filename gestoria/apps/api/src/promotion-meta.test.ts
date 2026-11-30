@@ -8,6 +8,7 @@
 import { randomUUID } from "node:crypto"
 import {
   orderPayment,
+  product as productTable,
   productPhoto,
   promotionAd,
   promotionPost,
@@ -18,6 +19,7 @@ import {
   storeAgent,
   storeLink,
   storeMember,
+  storefrontCart,
 } from "@gestoria/db"
 import { startTestDb, type TestDb } from "@gestoria/db/testing"
 import { metaFeaturePermissions as P } from "@odentia/channels"
@@ -696,6 +698,107 @@ describe("lo que cuenta gestorIA, sin datos de personas (D17)", () => {
     const view = await call("GET", metaPath(item.id))
     expect(view.json.balance.entered).toBe(4)
     expect(view.json.posts[0].stats.entered).toBe(2)
+  })
+
+  it("la visita sin publicación toma la red del referer, y un `?p=` ajeno no la cambia", async () => {
+    const item = await promo("Referer")
+    const visit = (body: unknown) =>
+      app.request(`${SERVER}/public/stores/calzadosrosa/promotions/${item.id}/visits`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(body),
+      })
+    expect((await visit({ source: "facebook" })).status).toBe(204)
+    expect((await visit({ postId: randomUUID(), source: "instagram" })).status).toBe(204)
+    // Otra tienda u otra promoción: ni se cuenta.
+    const none = await app.request(
+      `${SERVER}/public/stores/otratienda/promotions/${item.id}/visits`,
+      { method: "POST", headers: { "content-type": "application/json" }, body: "{}" },
+    )
+    expect(none.status).toBe(404)
+    const rows = await db.ownerDb
+      .select()
+      .from(promotionVisit)
+      .where(eq(promotionVisit.promotionId, item.id))
+    expect(Object.fromEntries(rows.map((r) => [r.source, r.visits]))).toEqual({
+      facebook: 1,
+      instagram: 1,
+    })
+  })
+
+  it("la página de la promoción en la vitrina: precio de promoción, hora del servidor y 404 si no es de la tienda", async () => {
+    const item = await promo("Pagina", { flash: true, payMinutes: 30 })
+    await db.ownerDb.update(productTable).set({ webVisible: true }).where(eq(productTable.id, item.id))
+    const page = await app.request(
+      `${SERVER}/storefront/calzadosrosa/promo/${item.id}`,
+    )
+    expect(page.status).toBe(200)
+    expect(page.headers.get("cache-control")).toBe("no-store")
+    const body = (await page.json()) as Json
+    expect(body.promotion).toMatchObject({ id: item.id, name: "Pagina", state: "active", flash: true })
+    expect(body.promotion.endsText).toContain("hasta")
+    expect(Date.parse(body.promotion.serverNow)).toBeGreaterThan(0)
+    expect(body.products).toHaveLength(1)
+    expect(body.products[0]).toMatchObject({ priceCents: 8000, listCents: 10000 })
+    expect(body.products[0].sale.flash.endsAt).toBe(body.promotion.endsAt)
+
+    // Terminada: lo dice y el producto sale con el precio de hoy.
+    expect((await call("POST", `${base}/promotions/${item.id}/end`)).status).toBe(200)
+    const ended = (await (
+      await app.request(`${SERVER}/storefront/calzadosrosa/promo/${item.id}`)
+    ).json()) as Json
+    expect(ended.promotion.state).toBe("ended")
+    expect(ended.products[0]).toMatchObject({ priceCents: 10000, sale: null })
+
+    // No existe, no es un id o es de otra tienda: 404.
+    for (const path of [
+      `/storefront/calzadosrosa/promo/${randomUUID()}`,
+      "/storefront/calzadosrosa/promo/no-es-id",
+      `/storefront/otratienda/promo/${item.id}`,
+    ])
+      expect((await app.request(`${SERVER}${path}`)).status).toBe(404)
+  })
+
+  it("el `?p=` de la sesión llega al carrito al abrirlo o al cambiar sus líneas; uno ajeno se ignora", async () => {
+    const item = await promo("Carrito")
+    const post = await published(item.id, "facebook")
+    const send = async (method: string, path: string, key: string | null, body: unknown) => {
+      const response = await app.request(`${SERVER}${path}`, {
+        method,
+        headers: {
+          "content-type": "application/json",
+          ...(key ? { authorization: `Bearer ${key}` } : {}),
+        },
+        body: JSON.stringify(body),
+      })
+      return { status: response.status, json: (await response.json()) as Json }
+    }
+    const postOf = async (cartId: string) =>
+      (await db.ownerDb.select().from(storefrontCart).where(eq(storefrontCart.id, cartId)))[0]!
+        .promotionPostId
+    // Se abre con uno ajeno: sin origen. Después, al cambiar las líneas con el bueno: queda.
+    const opened = await send("POST", "/public/stores/calzadosrosa/carts", null, {
+      promotionPostId: randomUUID(),
+    })
+    expect(opened.status).toBe(201)
+    const cartId = opened.json.cart.id as string
+    expect(await postOf(cartId)).toBeNull()
+    const lines = `/public/stores/calzadosrosa/carts/${cartId}/lines`
+    const set = await send("PUT", lines, opened.json.key, {
+      version: opened.json.cart.version,
+      lines: [{ variantId: item.variantId, quantity: 1 }],
+      promotionPostId: post.id,
+    })
+    expect(set.status, JSON.stringify(set.json)).toBe(200)
+    expect(await postOf(cartId)).toBe(post.id)
+    // Uno ajeno después no borra ni cambia el que ya tiene.
+    const again = await send("PUT", lines, opened.json.key, {
+      version: set.json.cart.version,
+      lines: [{ variantId: item.variantId, quantity: 2 }],
+      promotionPostId: randomUUID(),
+    })
+    expect(again.status).toBe(200)
+    expect(await postOf(cartId)).toBe(post.id)
   })
 
   it("un carrito con una publicación de otra tienda no guarda origen", async () => {

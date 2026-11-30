@@ -94,7 +94,12 @@ export const newCartInput = z.object({
   /** La publicación de Meta por la que entró (`?p=` del link): solo cuenta de dónde vino. */
   promotionPostId: z.uuid().optional(),
 })
-export const cartLinesInput = z.object({ version, lines: linesInput })
+export const cartLinesInput = z.object({
+  version,
+  lines: linesInput,
+  /** La publicación de Meta de la sesión (`?p=`): si es de esta tienda, el carrito queda con ella. */
+  promotionPostId: z.uuid().optional(),
+})
 export const cartDeliveryInput = z.object({
   version,
   deliveryMethodId: z.uuid("Elige cómo te llega"),
@@ -666,7 +671,7 @@ async function mustBeShownIn(
 async function saveIn(
   tx: Db,
   cart: CartRow,
-  change: Partial<Pick<CartRow, "lines" | "delivery">>,
+  change: Partial<Pick<CartRow, "lines" | "delivery" | "promotionPostId">>,
 ): Promise<CartRow> {
   const [saved] = await tx
     .update(storefrontCart)
@@ -674,6 +679,16 @@ async function saveIn(
     .where(eq(storefrontCart.id, cart.id))
     .returning()
   return saved!
+}
+
+/** El id de la publicación si es de esa tienda; si no existe o es de otra, null. */
+async function postOfStore(tx: Db, storeId: string, postId: string | undefined) {
+  if (!postId) return null
+  const [post] = await tx
+    .select({ id: promotionPost.id })
+    .from(promotionPost)
+    .where(and(eq(promotionPost.storeId, storeId), eq(promotionPost.id, postId)))
+  return post?.id ?? null
 }
 
 /** Alta sin cuenta: la clave se devuelve solo aquí. */
@@ -687,21 +702,14 @@ export async function createCart(
     await mustBeShownIn(tx, storeId, input.lines, deps.now?.() ?? new Date())
     const key = newKey()
     // Una publicación que no es de esta tienda se ignora: el carrito sigue sin origen.
-    const [post] = input.promotionPostId
-      ? await tx
-          .select({ id: promotionPost.id })
-          .from(promotionPost)
-          .where(
-            and(eq(promotionPost.storeId, storeId), eq(promotionPost.id, input.promotionPostId)),
-          )
-      : []
+    const post = await postOfStore(tx, storeId, input.promotionPostId)
     const [cart] = await tx
       .insert(storefrontCart)
       .values({
         storeId,
         keyHash: hashOf(key),
         lines: input.lines,
-        promotionPostId: post?.id ?? null,
+        promotionPostId: post,
       })
       .returning()
     return { key, ...(await viewIn(deps, tx, storeId, cart!)) }
@@ -729,7 +737,17 @@ export async function setCartLines(
     if ((await cartOrdersIn(tx, storeId, cart)).pending) throw orderOpen()
     if (input.version !== cart.version) throw cartChanged()
     await mustBeShownIn(tx, storeId, input.lines, deps.now?.() ?? new Date(), cart.lines)
-    return viewIn(deps, tx, storeId, await saveIn(tx, cart, { lines: input.lines }))
+    const post = await postOfStore(tx, storeId, input.promotionPostId)
+    return viewIn(
+      deps,
+      tx,
+      storeId,
+      await saveIn(tx, cart, {
+        lines: input.lines,
+        // Una publicación ajena se ignora; sin `?p=` queda la que el carrito ya tenía.
+        ...(post ? { promotionPostId: post } : {}),
+      }),
+    )
   })
 }
 

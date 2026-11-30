@@ -665,7 +665,7 @@ export async function recordVisit(
         ),
       )
     // Un `?p=` que no es de esta promoción no cuenta como de una red.
-    source = post?.network ?? "other"
+    source = post?.network ?? input.source ?? "other"
   }
   await owner
     .insert(promotionVisit)

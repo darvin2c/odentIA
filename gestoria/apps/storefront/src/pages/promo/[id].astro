@@ -1,0 +1,87 @@
+---
+import { CartCheckout } from "../../components/cart/CartCheckout"
+import { CatalogView } from "../../components/CatalogView"
+import { SofiPanel } from "../../components/SofiPanel"
+import Unavailable from "../../components/Unavailable.astro"
+import Base from "../../layouts/Base.astro"
+import { load } from "../../lib/api"
+import { NO_FILTERS, type PromotionPage } from "../../lib/catalog"
+import { API_ORIGIN, withVisitor } from "../../lib/origin"
+import {
+  isId,
+  POST_COOKIE,
+  SEEN_COOKIE,
+  SESSION_COOKIE,
+  seenOf,
+  sourceOf,
+  withSeen,
+} from "../../lib/promo"
+import { storeOf } from "../../lib/store"
+
+const link = storeOf(Astro.url.hostname, import.meta.env.DEV)
+const id = Astro.params.id ?? ""
+const send = withVisitor(fetch, Astro.request)
+// Lleva la hora del servidor y lo que queda de la oferta: sin caché.
+const result =
+  link && isId(id)
+    ? await load<PromotionPage>(API_ORIGIN, `/storefront/${link}/promo/${id}`, send, false)
+    : ({ status: "missing" } as const)
+const page = result.status === "ok" ? result.data : null
+
+if (result.status !== "ok") Astro.response.status = result.status === "missing" ? 404 : 503
+Astro.response.headers.set("Cache-Control", "private, no-store")
+if (result.status === "unavailable") Astro.response.headers.set("Retry-After", "60")
+
+if (page && link) {
+  // La publicación de la sesión viaja al carrito y de ahí al pedido (la API valida que sea de la tienda).
+  const post = Astro.url.searchParams.get("p")
+  if (isId(post)) Astro.cookies.set(POST_COOKIE, post, SESSION_COOKIE)
+  // Una entrada por sesión del navegador y promoción: recargar no suma otra. Sin datos de la persona.
+  const seen = seenOf(Astro.cookies.get(SEEN_COOKIE)?.value)
+  if (!seen.includes(id)) {
+    Astro.cookies.set(SEEN_COOKIE, withSeen(seen, id), SESSION_COOKIE)
+    try {
+      await send(new URL(`/public/stores/${link}/promotions/${id}/visits`, API_ORIGIN), {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          ...(isId(post) ? { postId: post } : {}),
+          source: sourceOf(Astro.request.headers.get("referer")),
+        }),
+        redirect: "manual",
+      })
+    } catch {
+      // Contar una entrada nunca impide ver la promoción.
+    }
+  }
+}
+---
+
+{
+  page ? (
+    <Base
+      title={`${page.promotion.name} · ${page.store.name}`}
+      description={`${page.promotion.name} en ${page.store.name}`}
+      siteName={page.store.name}
+      color={page.store.color}
+      icon={page.store.logo ? "/brand/logo" : null}
+      noindex
+    >
+      <CatalogView client:load catalog={page} initial={NO_FILTERS} promotion={page.promotion} />
+      <CartCheckout client:load store={page.store} />
+      <SofiPanel client:load store={page.store} />
+    </Base>
+  ) : result.status === "missing" ? (
+    <Unavailable
+      title="No encontramos esta promoción"
+      text="Puede que el link esté mal escrito o que la tienda ya no la tenga."
+      action={{ href: "/", label: "Ver la tienda" }}
+    />
+  ) : (
+    <Unavailable
+      title="No pudimos abrir la promoción"
+      text="Vuelve a intentarlo en un momento."
+      action={{ href: Astro.url.pathname + Astro.url.search, label: "Volver a intentar" }}
+    />
+  )
+}

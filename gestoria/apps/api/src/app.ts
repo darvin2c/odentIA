@@ -468,7 +468,7 @@ import { reportPeriod, storeReport } from "./sofi/reports.js"
 import { exampleSheet, MAX_SHEET_BYTES, uploadSheet } from "./spreadsheet.js"
 import { addMovement, kardex, movementInput } from "./stock.js"
 import { setStoreData, storeDataInput, storeProfile } from "./store-details.js"
-import { previewShowcase, publicCatalog, publicShowcase } from "./storefront.js"
+import { previewShowcase, publicCatalog, publicPromotion, publicShowcase } from "./storefront.js"
 import { registerStorefrontCartRoutes } from "./storefront-cart-routes.js"
 import { chatHistory, redeemChat } from "./storefront-chat.js"
 import { receiveIzipayNotice } from "./storefront-izipay.js"
@@ -1116,6 +1116,24 @@ export function createApp(deps: AppDeps) {
     if (!catalog) return c.json(errorBody(c, "NOT_FOUND", "No encontramos esa tienda"), 404)
     c.header("cache-control", "public, max-age=300")
     return c.json(catalog)
+  })
+
+  // La página de una promoción (`/promo/<id>`): lo que lleva el link de las publicaciones de Meta.
+  // Sin caché compartida: la hora y lo que queda de la oferta salen del servidor.
+  app.get("/storefront/:link/promo/:promotionId", async (c) => {
+    c.header("access-control-allow-origin", "*")
+    const limited = showcaseTooMany(c)
+    if (limited) return limited
+    const page = await publicPromotion(
+      deps.ownerDb,
+      deps.storage,
+      c.req.param("link"),
+      c.req.param("promotionId"),
+    )
+    c.header("x-content-type-options", "nosniff")
+    if (!page) return c.json(errorBody(c, "NOT_FOUND", "No encontramos esa promoción"), 404)
+    c.header("cache-control", "no-store")
+    return c.json(page)
   })
 
   app.get("/storefront/:link/:producto/media", async (c) => {

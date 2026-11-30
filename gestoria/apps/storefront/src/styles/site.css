@@ -360,6 +360,25 @@ body {
   font-size: 14px;
   text-decoration: none;
 }
+.vv .sf-promo[data-state="ended"],
+.vv .sf-promo[data-state="scheduled"] {
+  background: var(--vv-brand-soft);
+  color: var(--vv-brand-ink);
+}
+.vv .sf-promo h2 {
+  margin: 0 0 4px;
+  font-size: 18px;
+}
+.vv .sf-promo p {
+  margin: 0;
+}
+.vv .sf-promo-all {
+  display: inline-block;
+  margin-top: 6px;
+  color: inherit;
+  text-decoration: underline;
+  font-weight: 600;
+}
 .vv .sf-flash-band time {
   font-variant-numeric: tabular-nums;
   font-weight: 800;

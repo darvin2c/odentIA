@@ -5,6 +5,8 @@ import {
   productLink,
   productPhoto,
   productQuestion,
+  promotion,
+  promotionItem,
   store,
   storeDeliveryMethod,
   storeImage,
@@ -12,6 +14,7 @@ import {
   storePaymentMethod,
 } from "@gestoria/db"
 import { and, asc, desc, eq, inArray, isNotNull, or, sql } from "drizzle-orm"
+import { z } from "zod"
 import type { Person } from "./account.js"
 import { colorsIn, productRow, type SaleState, saleStateOf } from "./catalog.js"
 import { descriptionForStorefront, plainDescription } from "./description.js"
@@ -27,6 +30,7 @@ import {
 } from "./media.js"
 import { variantPrices } from "./orders.js"
 import { autoUnit, autoUnitCents } from "./pricing.js"
+import { promotionStateOf } from "./promotions.js"
 import { COLLECTION_RANK } from "./settings.js"
 import { dateWords, valueText } from "./sofi/product-sheet.js"
 import { contactLinks } from "./store-rules.js"
@@ -449,6 +453,8 @@ async function catalogIn(
   storeId: string,
   seconds: number,
   now = new Date(),
+  /** Solo estos productos (la página de una promoción); sin lista, todo el catálogo. */
+  only?: string[],
 ) {
   const { today, timeZone } = await storeClockIn(db, storeId, now)
   const rows = await db
@@ -471,6 +477,7 @@ async function catalogIn(
         eq(product.storeId, storeId),
         eq(product.webVisible, true),
         sql`${product.status} is distinct from 'discontinued'`,
+        only ? inArray(product.id, only) : undefined,
       ),
     )
     // Lo último que entró al catálogo, primero.
@@ -607,6 +614,65 @@ export async function publicCatalog(
     .from(storeLink)
     .where(eq(storeLink.name, link))
   return found ? catalogIn(ownerDb, storage, found.storeId, PUBLIC_LINK_SECONDS) : null
+}
+
+/**
+ * La página de una promoción en la vitrina (`/promo/<id>`, el link de las publicaciones de Meta):
+ * su nombre, hasta cuándo (con la hora del servidor) y sus productos que se ven en la web, con el
+ * precio de promoción. Si ya terminó, lo dice y los productos salen con el precio de hoy (D18).
+ * Una promoción que no existe o es de otra tienda es null (404).
+ */
+export async function publicPromotion(
+  ownerDb: Db,
+  storage: Storage | null | undefined,
+  link: string,
+  promotionId: string,
+  now = new Date(),
+) {
+  if (!/^[a-z0-9-]{3,63}$/.test(link) || !z.uuid().safeParse(promotionId).success) return null
+  const [found] = await ownerDb
+    .select({ storeId: storeLink.storeId })
+    .from(storeLink)
+    .where(eq(storeLink.name, link))
+  if (!found) return null
+  const [promo] = await ownerDb
+    .select()
+    .from(promotion)
+    .where(and(eq(promotion.storeId, found.storeId), eq(promotion.id, promotionId)))
+  if (!promo) return null
+  const items = await ownerDb
+    .select({ productId: promotionItem.productId })
+    .from(promotionItem)
+    .where(and(eq(promotionItem.storeId, found.storeId), eq(promotionItem.promotionId, promo.id)))
+  const { timeZone } = await storeClockIn(ownerDb, found.storeId, now)
+  const state = promotionStateOf(promo, now)
+  // Terminada antes de lo previsto: la hora real de fin.
+  const endsAt = promo.endedAt && promo.endedAt < promo.endsAt ? promo.endedAt : promo.endsAt
+  const catalog = await catalogIn(
+    ownerDb,
+    storage,
+    found.storeId,
+    PUBLIC_LINK_SECONDS,
+    now,
+    items.map((i) => i.productId),
+  )
+  return {
+    store: catalog.store,
+    products: catalog.products,
+    promotion: {
+      id: promo.id,
+      name: promo.name,
+      state,
+      flash: promo.flash,
+      endsAt: endsAt.toISOString(),
+      /** «hoy hasta las 9:00 p. m.» o «hasta el 8 de diciembre a las 9:00 p. m.». */
+      endsText: flashEndsText(timeZone, endsAt, now),
+      /** El día del fin en palabras: «8 de diciembre». */
+      endsOn: dateWords(dayIn(timeZone, new Date(endsAt.getTime() - 1))),
+      startsOn: dateWords(dayIn(timeZone, promo.startsAt)),
+      serverNow: now.toISOString(),
+    },
+  }
 }
 
 /**

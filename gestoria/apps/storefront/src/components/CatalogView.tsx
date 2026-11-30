@@ -15,6 +15,7 @@ import {
   GROUPS,
   homeHref,
   NO_FILTERS,
+  type PromotionInfo,
   sizesOf,
 } from "../lib/catalog"
 import { choiceQuery } from "../lib/choice"
@@ -88,6 +89,40 @@ function FlashBandBody({
       {count === 1 ? "termina en" : "la primera termina en"}{" "}
       <time dateTime={first.endsAt}>{clockText(left)}</time>
     </FilterLink>
+  )
+}
+
+/**
+ * La cabecera de la página de una promoción (el link de Meta): su nombre y hasta cuándo, con el
+ * contador a la hora del servidor. Si terminó lo dice y los precios que se ven son los de hoy (D18).
+ */
+function PromoBanner({ promotion }: { promotion: PromotionInfo }) {
+  const left = useFlashLeft(promotion)
+  const over = promotion.state === "ended" || (promotion.state === "active" && left <= 0)
+  const countdown = promotion.state === "active" && promotion.flash && !over
+  return (
+    <section className="sf-flash-band sf-promo" data-state={over ? "ended" : promotion.state}>
+      <h2>{promotion.name}</h2>
+      {over ? (
+        <p>
+          Esta promoción terminó el {promotion.endsOn}. Los precios que ves son los de hoy.
+        </p>
+      ) : promotion.state === "scheduled" ? (
+        <p>Empieza el {promotion.startsOn}.</p>
+      ) : (
+        <p>
+          {countdown ? (
+            <>
+              ⚡ Termina en <time dateTime={promotion.endsAt}>{clockText(left)}</time> ·{" "}
+            </>
+          ) : null}
+          {promotion.endsText.charAt(0).toUpperCase() + promotion.endsText.slice(1)}
+        </p>
+      )}
+      <a href="/" className="sf-promo-all">
+        Ver toda la tienda
+      </a>
+    </section>
   )
 }
 
@@ -174,7 +209,16 @@ function Card({
 }
 
 /** La portada de la tienda: su catálogo, con buscador, grupos, categorías y tallas. */
-export function CatalogView({ catalog, initial }: { catalog: Catalog; initial: Filters }) {
+export function CatalogView({
+  catalog,
+  initial,
+  promotion,
+}: {
+  catalog: Catalog
+  initial: Filters
+  /** Es la página de una promoción: sus productos, sin buscador ni filtros. */
+  promotion?: PromotionInfo
+}) {
   const { store, products } = catalog
   const link = store.link ?? ""
   const [filters, setFilters] = useState(initial)
@@ -245,9 +289,9 @@ export function CatalogView({ catalog, initial }: { catalog: Catalog; initial: F
 
       <main className="sf-main gut">
         {store.cover ? <img className="sf-cover" src={store.cover} alt="" /> : null}
-        <FlashBand products={products} go={go} />
+        {promotion ? <PromoBanner promotion={promotion} /> : <FlashBand products={products} go={go} />}
 
-        {products.length ? (
+        {products.length && !promotion ? (
           <>
             <search>
               <form
@@ -366,7 +410,9 @@ export function CatalogView({ catalog, initial }: { catalog: Catalog; initial: F
             <h2>
               {products.length
                 ? "No hay productos con lo que buscas"
-                : "Todavía no hay productos publicados"}
+                : promotion
+                  ? "Los productos de esta promoción no están en la web"
+                  : "Todavía no hay productos publicados"}
             </h2>
             <p className="muted">
               {products.length

@@ -36,6 +36,26 @@ export interface Catalog {
   products: CatalogProduct[]
 }
 
+/** La promoción de `GET /storefront/:link/promo/:id` (`apps/api/src/storefront.ts`). */
+export interface PromotionInfo {
+  id: string
+  name: string
+  state: "scheduled" | "active" | "ended"
+  flash: boolean
+  endsAt: string
+  /** «hoy hasta las 9:00 p. m.» o «hasta el 8 de diciembre a las 9:00 p. m.». */
+  endsText: string
+  /** El último día en palabras: «8 de diciembre». */
+  endsOn: string
+  startsOn: string
+  serverNow: string
+}
+
+/** La página de una promoción: el catálogo de sus productos y ella. */
+export interface PromotionPage extends Catalog {
+  promotion: PromotionInfo
+}
+
 /** Los grupos salen del estado y las promociones de hoy; no son listas hechas a mano. */
 export const GROUPS = [
   { id: "sale", label: "En oferta", has: (p: CatalogProduct) => p.sale !== null },
