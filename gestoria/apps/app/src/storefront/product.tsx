@@ -40,7 +40,13 @@ export interface ProductPageProps {
   /** «Agregar al carrito» con la variante y la cantidad elegidas. */
   onWant?: (variantId: string, quantity?: number) => void
   /** El carrito: cuántos lleva y el total; sin nada, la barra invita a preguntarle a Sofi. */
-  cart?: { count: number; totalCents: number | null; free?: FreeNote | null }
+  cart?: {
+    count: number
+    totalCents: number | null
+    free?: FreeNote | null
+    /** El total todavía no lleva el envío. */
+    deliveryPending?: boolean
+  }
   /** Lo acordado o separado que vence (se muestra en la barra con su reloj). */
   deal?: { label: string; expiresAt: string } | null
   /** El pedido ya pagado: la barra lo sigue. */
@@ -49,7 +55,7 @@ export interface ProductPageProps {
   onOpenOrder?: () => void
   /** Abrir el chat con Sofi. */
   onChat?: () => void
-  /** Abrir «Seguir por WhatsApp». */
+  /** Abrir WhatsApp con lo que lleva (un toque, sin ventana de por medio). */
   onWhatsApp?: () => void
   /** Buscar desde la cabecera en computadora. */
   searchQuery?: string
@@ -515,12 +521,12 @@ export function VpFooter({
       {onWhatsApp ? (
         <button type="button" className="wsp" onClick={onWhatsApp}>
           <VpWhatsAppIcon />
-          Seguir por WhatsApp
+          Escríbenos por WhatsApp
         </button>
       ) : whatsappLink ? (
         <a className="wsp" href={whatsappLink.href} target="_blank" rel="noopener noreferrer">
           <VpWhatsAppIcon />
-          Seguir por WhatsApp
+          Escríbenos por WhatsApp
         </a>
       ) : null}
       <span>{storeFooterInfo(store)}</span>
@@ -828,7 +834,6 @@ function ProductSurface(props: ProductPageProps & { forceWeb?: boolean }) {
   const said = bubble(page, choice)
   // Feliz al elegir su talla o al agregar (como en el prototipo); si no, atenta.
   const mood: SofiMood = choice.size || count > 0 ? "happy" : "attentive"
-  const holds = (store.holdHours ?? 24) > 0
   const freeFrom = storeFreeFrom(store)
   const freeNote: FreeNote | null =
     cart?.free !== undefined ? cart.free : freeFrom ? { kind: "from", fromCents: freeFrom } : null
@@ -956,12 +961,11 @@ function ProductSurface(props: ProductPageProps & { forceWeb?: boolean }) {
                   {said.promo ? (
                     readyToAdd ? (
                       <button type="button" className="vp-link en" onClick={triggerAdd}>
-                        {holds ? "¿Te lo separo?" : "¿Lo agrego a tu carrito?"}
+                        {/* Agregar no separa el stock (lo separa el pedido): la invitación no lo promete. */}
+                        ¿Lo agrego a tu carrito?
                       </button>
                     ) : (
-                      <>
-                        Elige tu {colLabel} y {holds ? "te lo separo" : "lo agregas"}.
-                      </>
+                      <>Elige tu {colLabel} y lo agrego a tu carrito.</>
                     )
                   ) : said.action ? (
                     <button
@@ -1125,7 +1129,9 @@ function ProductSurface(props: ProductPageProps & { forceWeb?: boolean }) {
               ) : null}
               <button type="button" className="sofi-tap ancho" onClick={onOpenCart}>
                 <span>
-                  <small>Tu carrito ({count})</small>
+                  <small>
+                    Tu carrito ({count}){cart?.deliveryPending ? " · sin envío" : ""}
+                  </small>
                   <b className="disp" style={{ fontSize: 19 }}>
                     {cart?.totalCents != null ? m(cart.totalCents) : "Ver carrito"}
                   </b>

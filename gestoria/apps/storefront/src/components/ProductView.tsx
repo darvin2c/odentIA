@@ -91,6 +91,7 @@ export function ProductView({
           count: cart.count,
           totalCents: cart.totalCents,
           free: live ? live.free : undefined,
+          deliveryPending: live?.deliveryPending ?? false,
         }}
         deal={live?.heldUntil ? { label: "Te lo separamos", expiresAt: live.heldUntil } : null}
         homeHref="/"

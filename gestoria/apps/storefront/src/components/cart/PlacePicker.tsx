@@ -23,6 +23,7 @@ export function PlacePicker({
   options,
   value,
   invalid,
+  sorted = false,
   onChange,
 }: {
   id: string
@@ -31,6 +32,8 @@ export function PlacePicker({
   options: PlaceOption[]
   value: string | null
   invalid?: boolean
+  /** Por nombre (los distritos); si no, en el orden que dio la tienda (las zonas, de cerca a lejos). */
+  sorted?: boolean
   onChange: (value: string | null) => void
 }) {
   const listId = useId()
@@ -47,11 +50,13 @@ export function PlacePicker({
 
   const shown = useMemo(() => {
     const q = plain(text)
-    const sorted = options.slice().sort((a, b) => a.name.localeCompare(b.name, "es"))
+    const list = sorted
+      ? options.slice().sort((a, b) => a.name.localeCompare(b.name, "es"))
+      : options
     // Con lo elegido escrito tal cual, se ve toda la lista para cambiarlo.
-    if (!q || (chosen && text === chosen.name)) return sorted
-    return sorted.filter((o) => plain(o.name).includes(q))
-  }, [options, text, chosen])
+    if (!q || (chosen && text === chosen.name)) return list
+    return list.filter((o) => plain(o.name).includes(q))
+  }, [options, text, chosen, sorted])
 
   useEffect(() => {
     if (!open) return
@@ -82,7 +87,7 @@ export function PlacePicker({
           type="text"
           role="combobox"
           aria-expanded={open}
-          aria-controls={listId}
+          aria-controls={open && shown.length > 0 ? listId : undefined}
           aria-autocomplete="list"
           aria-activedescendant={open && shown[active] ? optionId(active) : undefined}
           aria-invalid={invalid || undefined}
@@ -91,6 +96,8 @@ export function PlacePicker({
           placeholder={placeholder}
           className={invalid ? "falta" : undefined}
           value={text}
+          // Tocarlo otra vez (con el foco ya puesto) vuelve a abrir la lista.
+          onClick={() => setOpen(true)}
           onFocus={(e) => {
             e.currentTarget.select()
             setOpen(true)
@@ -115,7 +122,7 @@ export function PlacePicker({
             if (e.key === "ArrowDown") {
               e.preventDefault()
               if (!open) setOpen(true)
-              else setActive((i) => Math.min(shown.length - 1, i + 1))
+              else setActive((i) => Math.max(0, Math.min(shown.length - 1, i + 1)))
             } else if (e.key === "ArrowUp") {
               e.preventDefault()
               setActive((i) => Math.max(0, i - 1))
@@ -132,36 +139,39 @@ export function PlacePicker({
             }
           }}
         />
-        {open ? (
+        {open && shown.length === 0 ? (
+          <p className="place-list place-none">
+            No entregamos en «{text.trim()}». Revisa cómo se escribe.
+          </p>
+        ) : null}
+        {open && shown.length > 0 ? (
           <ul id={listId} ref={listRef} role="listbox" aria-label={label} className="place-list">
-            {shown.length === 0 ? (
-              <li className="place-none" role="presentation">
-                No entregamos en «{text.trim()}». Revisa cómo se escribe.
+            {shown.map((o, i) => (
+              <li
+                key={o.value}
+                id={optionId(i)}
+                data-i={i}
+                role="option"
+                tabIndex={-1}
+                aria-selected={o.value === value}
+                className={i === active ? "on" : undefined}
+                onMouseDown={(e) => e.preventDefault()}
+                onMouseMove={() => setActive(i)}
+                onClick={() => choose(o)}
+              >
+                <span>{o.name}</span>
+                <b className={o.price === "Gratis" ? "gratis-t" : undefined}>{o.price}</b>
               </li>
-            ) : (
-              shown.map((o, i) => (
-                <li
-                  key={o.value}
-                  id={optionId(i)}
-                  data-i={i}
-                  role="option"
-                  tabIndex={-1}
-                  aria-selected={o.value === value}
-                  className={i === active ? "on" : undefined}
-                  onMouseDown={(e) => e.preventDefault()}
-                  onMouseMove={() => setActive(i)}
-                  onClick={() => choose(o)}
-                >
-                  <span>{o.name}</span>
-                  <b className={o.price === "Gratis" ? "gratis-t" : undefined}>{o.price}</b>
-                </li>
-              ))
-            )}
+            ))}
           </ul>
         ) : null}
       </div>
       <span className="sr-only" aria-live="polite">
-        {open ? `${shown.length} ${shown.length === 1 ? "opción" : "opciones"}` : ""}
+        {!open
+          ? ""
+          : shown.length === 0
+            ? `No entregamos en «${text.trim()}»`
+            : `${shown.length} ${shown.length === 1 ? "opción" : "opciones"}`}
       </span>
     </div>
   )

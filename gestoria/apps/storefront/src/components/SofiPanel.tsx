@@ -350,7 +350,7 @@ export function SofiPanel({ store }: { store: Showcase["store"] }) {
               ))}
               {live.cartOpen ? (
                 <div className="vp-row">
-                  <span>Total con envío</span>
+                  <span>{live.deliveryPending ? "Total sin el envío" : "Total con envío"}</span>
                   <b>{live.totalCents !== null ? money(live.totalCents, live.currency) : "—"}</b>
                 </div>
               ) : (
@@ -363,7 +363,9 @@ export function SofiPanel({ store }: { store: Showcase["store"] }) {
                   }}
                 >
                   Ir a pagar
-                  {live.totalCents !== null ? ` · ${money(live.totalCents, live.currency)}` : ""}
+                  {live.totalCents !== null
+                    ? ` · ${money(live.totalCents, live.currency)}${live.deliveryPending ? " + envío" : ""}`
+                    : ""}
                 </button>
               )}
             </div>

@@ -339,7 +339,8 @@ export async function followByWhatsapp(
         : items.length === 1
           ? `${intro}: ${items[0]}`
           : `${intro}:\n${items.map((item) => `- ${item}`).join("\n")}`
-    if (own && receives) {
+    // Sin nada en el carrito no hay qué cargar: no se gasta un código.
+    if (own && receives && items.length > 0) {
       const code = randomBytes(18).toString("base64url")
       await db
         .update(storefrontCart)

@@ -675,7 +675,9 @@ export function CatalogView({ catalog, initial }: { catalog: Catalog; initial: F
               </button>
               <button type="button" className="sofi-tap ancho" onClick={openCart}>
                 <span>
-                  <small>Tu carrito ({cart.count})</small>
+                  <small>
+                    Tu carrito ({cart.count}){live?.deliveryPending ? " · sin envío" : ""}
+                  </small>
                   <b className="disp" style={{ fontSize: 19 }}>
                     {cart.totalCents !== null
                       ? money(cart.totalCents, store.currency)

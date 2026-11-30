@@ -100,6 +100,8 @@ export interface CartLiveDetail {
   orderCode: string | null
   orderUrl: string | null
   free: FreeNote | null
+  /** El total todavía no lleva el envío: falta elegir el distrito o la zona. */
+  deliveryPending: boolean
   lines: CartLiveLine[]
 }
 

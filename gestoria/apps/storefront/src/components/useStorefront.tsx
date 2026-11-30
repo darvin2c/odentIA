@@ -146,10 +146,12 @@ export async function openWhatsApp(
   let href: string | null = null
   if (withCart) {
     try {
+      // Si el servidor tarda, no deja a la clienta mirando una pestaña en blanco.
       const r = await fetch("/api/chat/whatsapp", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: "{}",
+        signal: AbortSignal.timeout(4000),
       })
       const data = (await r.json().catch(() => null)) as { url?: string } | null
       if (r.ok && data?.url) href = data.url
@@ -159,9 +161,13 @@ export async function openWhatsApp(
   }
   const contact = store.contact.find((c) => c.id === "whatsapp")?.href ?? null
   if (!href && contact) {
-    const url = new URL(contact)
-    url.searchParams.set("text", fallback)
-    href = url.toString()
+    try {
+      const url = new URL(contact)
+      url.searchParams.set("text", fallback)
+      href = url.toString()
+    } catch {
+      href = null
+    }
   }
   if (!href) {
     win?.close()

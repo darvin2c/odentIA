@@ -380,8 +380,16 @@ export function CartCheckout({ store }: { store: Showcase["store"] }) {
     const base = draft ?? saved ?? EMPTY_DELIVERY
     const chosenMethod = orderable.find((d) => d.id === base.deliveryMethodId) ?? orderable[0]
     // El distrito o la zona los elige ella: sin elegir, no se cotiza ni se promete un envío.
-    const defaultDistrict = chosenMethod?.zoneBy === "district" ? (base.district ?? null) : null
-    const defaultZone = chosenMethod?.zoneBy === "zone" ? (base.zone ?? null) : null
+    // Un borrador con un lugar que la tienda ya no tiene se vuelve a elegir.
+    const defaultDistrict =
+      chosenMethod?.zoneBy === "district" &&
+      chosenMethod.zones.some((z) => z.districts.some((d) => d.code === base.district))
+        ? base.district
+        : null
+    const defaultZone =
+      chosenMethod?.zoneBy === "zone" && chosenMethod.zones.some((z) => z.name === base.zone)
+        ? base.zone
+        : null
     const validBaseDay =
       base.deliverOn && options.days?.some((d) => d.date === base.deliverOn) ? base.deliverOn : null
     const defaultDay = validBaseDay ?? options.days?.[0]?.date ?? null
@@ -549,12 +557,32 @@ export function CartCheckout({ store }: { store: Showcase["store"] }) {
   useEffect(() => {
     if (!cart.loaded) return
     const sub = data?.subtotalCents ?? null
-    const free = viewFreeNote(data, storeFree)
+    // Lo que la clienta tiene elegido en pantalla (aunque no lo haya guardado): la misma cotización
+    // del servidor que ve el carrito, para que Sofi y la portada digan el mismo total.
+    const shown =
+      !data?.order && previewQuote && (editingDelivery || !data?.quote) ? previewQuote : null
+    const shownPlaced =
+      shown && shown.deliveryCents !== null
+        ? {
+            subtotalCents: shown.subtotalCents,
+            deliveryCents: shown.deliveryCents,
+            totalCents: shown.totalCents ?? shown.subtotalCents,
+            freeFromCents: shown.freeFromCents,
+          }
+        : null
+    const free = shownPlaced
+      ? freeNoteOf(shownPlaced, true, storeFree)
+      : viewFreeNote(data, storeFree)
     const detail: CartLiveDetail = {
       store: link,
       count,
       totalCents:
-        data?.order?.totalCents ?? data?.quote?.totalCents ?? data?.defaultQuote?.totalCents ?? sub,
+        data?.order?.totalCents ??
+        shownPlaced?.totalCents ??
+        data?.quote?.totalCents ??
+        data?.defaultQuote?.totalCents ??
+        sub,
+      deliveryPending: !shownPlaced && deliveryPendingOf(data ?? null),
       currency: data?.currency ?? store.currency,
       cartOpen: open,
       holdHours,
@@ -579,10 +607,12 @@ export function CartCheckout({ store }: { store: Showcase["store"] }) {
     cartHoldUntil,
     count,
     data,
+    editingDelivery,
     holdHours,
     link,
     liveLines,
     open,
+    previewQuote,
     store.currency,
     storeFree,
   ])
@@ -711,6 +741,11 @@ export function CartCheckout({ store }: { store: Showcase["store"] }) {
     ? pending.totalCents
     : (activeQuote?.totalCents ?? data?.subtotalCents ?? null)
   const payNowCents = pending ? pending.advanceCents || pending.totalCents : totalCents
+  // Sin el distrito o la zona, el total todavía no lleva el envío: se dice, no se esconde.
+  const totalText =
+    totalCents === null
+      ? "—"
+      : `${m(totalCents)}${!pending && deliveryCents === null ? " + envío" : ""}`
 
   // Con el lugar ya cotizado (o una entrega sin zonas), su regla; sin lugar, «gratis desde».
   const placedPreview =
@@ -1150,7 +1185,7 @@ export function CartCheckout({ store }: { store: Showcase["store"] }) {
 
               {promoSaving ? (
                 <VpSofiBubble mood="happy">
-                  {promoSaving.name ? `Con la ${promoSaving.name}` : "Con las ofertas de hoy"} te
+                  {promoSaving.name ? `Con «${promoSaving.name}»` : "Con las ofertas de hoy"} te
                   ahorras <b>{m(promoSaving.cents)}</b>.
                 </VpSofiBubble>
               ) : null}
@@ -1265,7 +1300,7 @@ export function CartCheckout({ store }: { store: Showcase["store"] }) {
                   {summaryRows}
                   <div className="vp-row t">
                     <span>Total</span>
-                    <b className="disp">{totalCents !== null ? m(totalCents) : "—"}</b>
+                    <b className="disp">{totalText}</b>
                   </div>
                 </div>
               </section>
@@ -1468,6 +1503,7 @@ export function CartCheckout({ store }: { store: Showcase["store"] }) {
                     <PlacePicker
                       id="d-distrito"
                       label="Distrito"
+                      sorted
                       placeholder="Escribe tu distrito"
                       invalid={missingField === "district"}
                       value={form.district}
@@ -1675,7 +1711,7 @@ export function CartCheckout({ store }: { store: Showcase["store"] }) {
                   {summaryRows}
                   <div className="vp-row grande">
                     <span>Total</span>
-                    <b className="disp">{totalCents !== null ? m(totalCents) : "—"}</b>
+                    <b className="disp">{totalText}</b>
                   </div>
                 </div>
 
@@ -1751,7 +1787,7 @@ export function CartCheckout({ store }: { store: Showcase["store"] }) {
           </button>
           <span className="tot">
             <small>Total</small>
-            <b className="disp">{totalCents !== null ? m(totalCents) : "—"}</b>
+            <b className="disp">{totalText}</b>
           </span>
           <button
             type="button"
