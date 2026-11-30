@@ -902,6 +902,15 @@ describe("Izipay: su ventana en la página del pedido, con todas sus formas de p
     expect((await orderOf(id)).order.state).toBe("to_confirm")
   })
 
+  it("pagó en la ventana vieja y el aviso no llegó: «Ya pagué» la encuentra igual", async () => {
+    const { id, path } = await pathOf()
+    const first = (await open(path)).json.checkout
+    await open(path)
+    izi.orders.set(first.orderNumber, { state: "Autorizado", amountCents: 13900, currency: "PEN" })
+    expect((await check(path, first.attemptId)).state).toBe("paid")
+    expect((await orderOf(id)).order.state).toBe("to_ship")
+  })
+
   it("volver a tocar «Pagar ahora» abre otro número; uno viejo que se pagó igual se anota", async () => {
     const { id, path } = await pathOf()
     const first = (await open(path)).json.checkout
