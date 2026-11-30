@@ -21,6 +21,7 @@ import {
   saleOrder,
   store,
   storeAgent,
+  storeEvent,
   storeLink,
   storeMember,
 } from "@gestoria/db"
@@ -443,6 +444,56 @@ describe("lo que te queda por par (solo con costos)", () => {
     })
     expect(sales.status).toBe(403)
     expect(JSON.stringify(await listPromos("lucia"))).not.toMatch(/cost|leftCents/i)
+  })
+})
+
+describe("alargar una promoción queda anotado", () => {
+  const extended = async (promotionId: string) =>
+    (await db.ownerDb.select().from(storeEvent).where(eq(storeEvent.action, "promotion.extended")))
+      .filter((e) => e.detail.promotionId === promotionId)
+
+  it("anota quién, el fin de antes y el nuevo, también en una relámpago; acortar o editar no", async () => {
+    const p = await newProduct("Zapatilla anota", 12900)
+    const promo = (
+      await createPromo({ name: "Anota", endsAt: iso(Date.now() + 2 * HOUR), items: [{ productId: p.id }] })
+    ).json.promotion
+    const flash = (
+      await createPromo({
+        name: "Relámpago anota",
+        kind: "price",
+        value: 9000,
+        flash: true,
+        unitLimit: 5,
+        payMinutes: 30,
+        endsAt: iso(Date.now() + 3 * HOUR),
+        items: [{ productId: (await newProduct("Sandalia anota", 8900, { stock: 9 })).id }],
+      })
+    ).json.promotion
+    // Cambiar solo el nombre o acortar no es alargar.
+    await call("rosa", "PATCH", `${base}/promotions/${promo.id}`, { name: "Anota 2" })
+    await call("rosa", "PATCH", `${base}/promotions/${promo.id}`, {
+      endsAt: iso(Date.now() + HOUR),
+    })
+    expect(await extended(promo.id)).toEqual([])
+    const longer = iso(Date.now() + 48 * HOUR)
+    expect((await call("rosa", "PATCH", `${base}/promotions/${promo.id}`, { endsAt: longer })).status).toBe(200)
+    const [event] = await extended(promo.id)
+    expect(event).toMatchObject({ actorUserId: "u-rosa", subject: "Anota 2" })
+    expect(event!.detail).toMatchObject({ flash: false, to: new Date(longer).toISOString() })
+    expect(event!.createdAt).toBeInstanceOf(Date)
+    const wasAcortada = (await db.ownerDb.select().from(promotion).where(eq(promotion.id, promo.id)))[0]!
+    expect(wasAcortada.endsAt.toISOString()).toBe(new Date(longer).toISOString())
+    expect(typeof event!.detail.from).toBe("string")
+    expect(Date.parse(event!.detail.from as string)).toBeLessThan(Date.now() + 2 * HOUR)
+    // La relámpago también.
+    const flashLonger = iso(Date.now() + 5 * HOUR)
+    await call("rosa", "PATCH", `${base}/promotions/${flash.id}`, { endsAt: flashLonger })
+    const [again] = await extended(flash.id)
+    expect(again!.detail).toMatchObject({
+      flash: true,
+      from: new Date(flash.endsAt).toISOString(),
+      to: new Date(flashLonger).toISOString(),
+    })
   })
 })
 

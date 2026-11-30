@@ -5,6 +5,7 @@ import {
   productVariant,
   promotion,
   promotionItem,
+  storeEvent,
 } from "@gestoria/db"
 import { and, desc, eq, inArray, isNull, ne, sql } from "drizzle-orm"
 import { z } from "zod"
@@ -414,6 +415,20 @@ export async function updatePromotion(
       })
       .where(eq(promotion.id, promotionId))
       .returning()
+    // Alargarla (también una relámpago) queda anotado: quién, cuándo, el fin de antes y el nuevo.
+    if (window.endsAt > row.endsAt)
+      await tx.insert(storeEvent).values({
+        storeId,
+        actorUserId: person.userId,
+        action: "promotion.extended",
+        subject: row.name,
+        detail: {
+          promotionId,
+          flash: row.flash,
+          from: row.endsAt.toISOString(),
+          to: window.endsAt.toISOString(),
+        },
+      })
     const own = await tx
       .select()
       .from(promotionItem)
