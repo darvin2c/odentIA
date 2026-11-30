@@ -76,13 +76,13 @@ export function AddedSheet({
   onOpenCart: () => void
 }) {
   if (!added) return null
-  const hours = added.holdHours || 24
+  const hours = added.holdHours
   return (
     <VpSheet title="Agregado" onClose={onClose}>
       <VpSofiBubble mood="happy">
         {added.productName}
-        {added.size ? ` talla ${added.size}` : ""} está en tu carrito. Te lo separo{" "}
-        {hours === 1 ? "1 hora" : `${hours} horas`}.
+        {added.size ? ` talla ${added.size}` : ""} está en tu carrito.
+        {hours > 0 ? ` Te lo separo ${hours === 1 ? "1 hora" : `${hours} horas`}.` : ""}
       </VpSofiBubble>
       {added.freeMissingCents !== null && added.freeRatio !== null ? (
         <VpFreeBar

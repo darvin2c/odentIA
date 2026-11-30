@@ -1767,9 +1767,12 @@
   justify-content: center;
 }
 .vp .vp-link.en {
-  padding: 0;
-  min-height: 0;
-  display: inline;
+  padding: 11px 4px;
+  margin: -11px -4px;
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  vertical-align: baseline;
   text-decoration: underline;
 }
 .vp .vp-btn {
@@ -2341,13 +2344,16 @@
   width: calc(100% + 28px);
 }
 .vp .otras-bar {
-  display: block;
+  display: flex;
+  align-items: center;
+  justify-content: center;
   width: 100%;
-  padding: 6px 0 0;
+  padding: 6px 0;
+  margin-bottom: -8px;
   font-size: 13px;
   font-weight: 600;
   color: var(--ink2);
-  min-height: 36px;
+  min-height: 44px;
 }
 
 /* ---- Página del producto ---- */

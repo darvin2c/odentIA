@@ -215,6 +215,21 @@ function firstMissingField(form: CartDelivery, method: DeliveryOption | undefine
   return null
 }
 
+/** Tapa la dirección dejando solo el inicio reconocible («Av. Los ••••»). */
+export function maskAddress(address: string): string {
+  const clean = address.trim()
+  if (!clean) return ""
+  const keep = clean.length > 8 ? 7 : Math.max(1, Math.floor(clean.length / 2))
+  return `${clean.slice(0, keep).trimEnd()} ••••`
+}
+
+/** Tapa el celular dejando solo los últimos 3 dígitos («•••• 418»). */
+export function maskPhone(phone: string): string {
+  const digits = phone.replace(/\D/g, "")
+  if (digits.length <= 3) return "••••"
+  return `•••• ${digits.slice(-3)}`
+}
+
 /**
  * El carrito de la tienda es el checkout (tablero 16 y `vitrina.src.html`): página completa de dos
  * columnas en computadora y una columna con barra fija en celular, con cambio de talla/color,
@@ -404,9 +419,27 @@ export function CartCheckout({ store }: { store: Showcase["store"] }) {
   ])
 
   const storeFree = storeFreeFrom(store)
+  const holdHours = options?.holdHours ?? store.holdHours ?? 24
 
   // Emitir estado enriquecido (`cartLive`) para portada, producto y panel de Sofi.
   const count = countOf(data)
+  const [holdAnchorMs, setHoldAnchorMs] = useState<number | null>(null)
+  useEffect(() => {
+    if (count > 0 && holdHours > 0 && !data?.order?.heldUntil) {
+      setHoldAnchorMs((prev) => prev ?? Date.now())
+    } else if (count === 0) {
+      setHoldAnchorMs(null)
+    }
+  }, [count, holdHours, data?.order?.heldUntil])
+
+  const cartHoldUntil = useMemo(() => {
+    if (data?.order?.heldUntil) return data.order.heldUntil
+    if (count > 0 && holdHours > 0 && holdAnchorMs !== null) {
+      return new Date(holdAnchorMs + holdHours * 3_600_000).toISOString()
+    }
+    return null
+  }, [data?.order?.heldUntil, count, holdHours, holdAnchorMs])
+
   useEffect(() => {
     if (!cart.loaded) return
     const sub = data?.subtotalCents ?? null
@@ -470,11 +503,15 @@ export function CartCheckout({ store }: { store: Showcase["store"] }) {
     const detail: CartLiveDetail = {
       store: link,
       count,
-      totalCents: data?.order?.totalCents ?? data?.quote?.totalCents ?? sub,
+      totalCents:
+        data?.order?.totalCents ??
+        data?.quote?.totalCents ??
+        data?.defaultQuote?.totalCents ??
+        sub,
       currency: data?.currency ?? store.currency,
       cartOpen: open,
-      holdHours: options?.holdHours ?? store.holdHours ?? 24,
-      heldUntil: data?.order?.heldUntil ?? null,
+      holdHours,
+      heldUntil: data?.order?.heldUntil ?? (count > 0 ? cartHoldUntil : null),
       customerName:
         data?.order?.customerName ||
         data?.delivery?.customerName?.split(/\s+/)[0] ||
@@ -495,14 +532,14 @@ export function CartCheckout({ store }: { store: Showcase["store"] }) {
     return () => window.removeEventListener(EVENTS.ready, onReady)
   }, [
     cart.loaded,
+    cartHoldUntil,
     count,
     data,
+    holdHours,
     link,
     open,
-    options?.holdHours,
     pages,
     store.currency,
-    store.holdHours,
     storeFree,
   ])
 
@@ -554,7 +591,11 @@ export function CartCheckout({ store }: { store: Showcase["store"] }) {
           ok,
           productName: detail.productName,
           size: detail.size,
-          totalCents: now?.cart.order?.totalCents ?? now?.cart.quote?.totalCents ?? sub,
+          totalCents:
+            now?.cart.order?.totalCents ??
+            now?.cart.quote?.totalCents ??
+            now?.cart.defaultQuote?.totalCents ??
+            sub,
           holdHours: now?.options.holdHours ?? store.holdHours ?? 24,
           freeMissingCents: freeMissing,
           freeRatio,
@@ -853,6 +894,7 @@ export function CartCheckout({ store }: { store: Showcase["store"] }) {
   }
 
   const hasItems = Boolean(pending ? pending.lines.length : data?.lines.length)
+  const activeHeldUntil = pending ? pending.heldUntil : hasItems ? cartHoldUntil : null
   const expired = Boolean(pending?.heldUntil && Date.parse(pending.heldUntil) <= Date.now())
   const headerSubtitle = released
     ? "Tu carrito"
@@ -1057,12 +1099,12 @@ export function CartCheckout({ store }: { store: Showcase["store"] }) {
                 <h1>{firstName ? `${firstName}, revisa y paga` : "Revisa y paga"}</h1>
               </div>
 
-              {pending?.heldUntil ? (
+              {activeHeldUntil ? (
                 <p className="reloj">
                   ⏱{" "}
                   {expired
                     ? "El separado venció"
-                    : `Te lo separamos hasta ${untilWords(pending.heldUntil)}`}
+                    : `Te lo separamos hasta ${untilWords(activeHeldUntil)}`}
                 </p>
               ) : null}
 
@@ -1300,9 +1342,9 @@ export function CartCheckout({ store }: { store: Showcase["store"] }) {
                           ? method.details || method.name
                           : method.type === "ParcelService"
                             ? `${form.agency} · ${form.destination}`
-                            : form.address,
+                            : maskAddress(form.address),
                         placeName,
-                        form.customerPhone ? `celular ${form.customerPhone}` : null,
+                        form.customerPhone ? `celular ${maskPhone(form.customerPhone)}` : null,
                       ]
                         .filter(Boolean)
                         .join(" · ")}
@@ -1774,7 +1816,7 @@ export function CartCheckout({ store }: { store: Showcase["store"] }) {
         <RescueSheet
           reason={leaveStep.rescue}
           hasOnDelivery={hasOnDelivery}
-          untilText={pending?.heldUntil ? untilWords(pending.heldUntil) : null}
+          untilText={activeHeldUntil ? untilWords(activeHeldUntil) : null}
           returnHeadline={store.returnHeadline}
           busy={busy}
           onClose={() => setLeaveStep(null)}
