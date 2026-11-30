@@ -3,8 +3,6 @@ import {
   type PromotionAdState,
   promotionAd,
   promotionPost,
-  saleOrder,
-  saleOrderLine,
   store,
   storeLink,
 } from "@gestoria/db"
@@ -19,10 +17,11 @@ import {
   readDailyAdInsights,
   setMetaAdStatus,
 } from "@odentia/channels"
-import { and, eq, inArray, ne, sql } from "drizzle-orm"
+import { and, eq, inArray } from "drizzle-orm"
 import { z } from "zod"
 import type { Person } from "./account.js"
 import { fractionDigits } from "./money.js"
+import { promotionUnitsUsed } from "./orders.js"
 import {
   connectionOf,
   featuresIn,
@@ -111,7 +110,7 @@ async function adOf(db: Db, storeId: string, promotionId: string, adId: string) 
 export const lastMoment = (p: { endsAt: Date; endedAt: Date | null }) =>
   p.endedAt && p.endedAt < p.endsAt ? p.endedAt : p.endsAt
 
-/** Las unidades que le quedan a una relámpaga con tope (con la misma cuenta que usa el pedido). */
+/** Las unidades que le quedan a una relámpaga con tope (la misma cuenta del pedido: `promotionUnitsUsed`). */
 export async function unitsLeftIn(
   db: Db,
   storeId: string,
@@ -119,20 +118,8 @@ export async function unitsLeftIn(
   now: Date,
 ) {
   if (promo.unitLimit === null) return null
-  const [row] = await db
-    .select({ units: sql<number>`coalesce(sum(${saleOrderLine.quantity}), 0)::int` })
-    .from(saleOrderLine)
-    .innerJoin(saleOrder, eq(saleOrder.id, saleOrderLine.orderId))
-    .where(
-      and(
-        eq(saleOrder.storeId, storeId),
-        eq(saleOrderLine.promotionId, promo.id),
-        eq(saleOrder.test, false),
-        ne(saleOrder.state, "cancelled"),
-        sql`(${saleOrder.state} <> 'to_pay' or ${saleOrder.heldUntil} > ${now.toISOString()}::timestamptz)`,
-      ),
-    )
-  return Math.max(0, promo.unitLimit - (row?.units ?? 0))
+  const used = (await promotionUnitsUsed(db, storeId, [promo.id], now)).get(promo.id) ?? 0
+  return Math.max(0, promo.unitLimit - used)
 }
 
 /** Por qué un anuncio ya no debe gastar: terminó la promoción o se acabaron sus unidades. */
