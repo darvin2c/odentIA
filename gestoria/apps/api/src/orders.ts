@@ -621,7 +621,7 @@ export async function variantPrices(
   ids?: string[],
   /** Solo las de un producto (la ficha): así no se lee toda la tienda. */
   productId?: string,
-  options: { now?: Date; exceptOrderId?: string } = {},
+  options: { now?: Date; exceptOrderId?: string; excludeFlash?: boolean } = {},
 ) {
   const rows = await tx
     .select({
@@ -685,6 +685,8 @@ export async function variantPrices(
         eq(storePromotion.storeId, storeId),
         lte(storePromotion.startsAt, now),
         sql`least(${storePromotion.endsAt}, ${storePromotion.endedAt}) > ${now.toISOString()}::timestamptz`,
+        // Argos nunca ofrece una relámpago (D20): sus campañas la dejan fuera.
+        options.excludeFlash ? eq(storePromotion.flash, false) : undefined,
       ),
     )
   const unitsUsed = await promotionUnitsUsed(

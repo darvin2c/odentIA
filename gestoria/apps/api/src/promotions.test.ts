@@ -38,6 +38,9 @@ import {
   recordGatewayPaymentIn,
   variantPrices,
 } from "./orders.js"
+import { campaignInputIn } from "./sofi/campaigns-loop.js"
+import { DEFAULT_CHOICES } from "./sofi/options.js"
+import { bargainOf, newTrace, runTool } from "./sofi/tools.js"
 import { showcaseIn } from "./storefront.js"
 
 const ACCOUNT = "https://api.gestoria.test"
@@ -819,6 +822,85 @@ describe("un pago que llega con la relámpago vencida (D15)", () => {
     expect(home.find((x) => x.kind === "refund_due" && x.orderId === order.id)).toMatchObject({
       cents: 7900,
     })
+  })
+})
+
+describe("Sofi con la relámpago", () => {
+  it("le llega con su hora de fin en palabras y cuántas quedan", async () => {
+    const p = await newProduct("Sandalia Sofi relámpago", 8900)
+    await createPromo({
+      name: "Relámpago Sofi",
+      kind: "price",
+      value: 6900,
+      flash: true,
+      unitLimit: 20,
+      payMinutes: 30,
+      endsAt: iso(Date.now() + 3 * HOUR),
+      items: [{ productId: p.id }],
+    })
+    await place(p.variantId, 3, new Date())
+    const reply = JSON.parse(
+      await runTool(
+        {
+          appDb: db.appDb,
+          storeId,
+          conversationId: randomUUID(),
+          test: false,
+          channel: "whatsapp",
+          currency: "PEN",
+          today: "2026-12-01",
+          link: { adapters: {} as never, secretsKey: null, apiURL: "https://x.test" },
+          shownQuotes: new Set(),
+          timeZone: "America/Lima",
+          now: new Date(),
+          offer: null,
+          offerDeadline: new Date(),
+          bargain: bargainOf([], "PEN"),
+          choices: DEFAULT_CHOICES,
+          answers: [],
+          lastCustomerMessageId: null,
+          briefId: null,
+          trace: newTrace(),
+        },
+        "search_products",
+        JSON.stringify({ text: "Sandalia Sofi relámpago" }),
+      ),
+    )
+    const found = reply.products.find((x: Json) => x.name === "Sandalia Sofi relámpago")
+    expect(found.promocion).toMatch(/Relámpago Sofi \(precio especial, ya incluido\), hasta hoy a las /)
+    expect(found.promocion).toContain("quedan 17 de 20 a ese precio")
+    expect(found.price).toMatch(/69/)
+  })
+})
+
+describe("Argos y Sofi con la relámpago (D20)", () => {
+  it("Argos no ofrece una relámpago: ni la cuenta en su precio ni la anuncia; una común de mañana sí", async () => {
+    const flashy = await newProduct("Sandalia Argos", 8900)
+    const plain = await newProduct("Zapatilla Argos", 12900)
+    await createPromo({
+      name: "Relámpago Argos",
+      kind: "price",
+      value: 6900,
+      flash: true,
+      payMinutes: 30,
+      endsAt: iso(Date.now() + 3 * HOUR),
+      items: [{ productId: flashy.id }],
+    })
+    const tomorrow = Date.now() + 24 * HOUR
+    await createPromo({
+      name: "Cyber Argos",
+      startsAt: iso(tomorrow - 2 * HOUR),
+      endsAt: iso(tomorrow + 48 * HOUR),
+      items: [{ productId: plain.id }],
+    })
+    const input = await campaignInputIn(db.ownerDb, storeId, new Date())
+    const sandalia = input.products.find((p) => p.id === flashy.id)!
+    // La relámpago no entra: ni como promoción ni en lo que cuesta hoy o mañana.
+    expect(sandalia.promotions).toEqual([])
+    expect(sandalia.variants[0]).toMatchObject({ autoCents: 8900, tomorrowCents: 8900 })
+    const zapatilla = input.products.find((p) => p.id === plain.id)!
+    expect(zapatilla.promotions.map((x) => x.name)).toEqual(["Cyber Argos"])
+    expect(zapatilla.variants[0]!.autoCents).toBe(12900)
   })
 })
 

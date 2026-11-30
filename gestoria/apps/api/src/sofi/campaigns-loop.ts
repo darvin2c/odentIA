@@ -12,7 +12,8 @@ import {
   type Db,
   product,
   productLink,
-  productPromotion,
+  promotion as storePromotion,
+  promotionItem,
   store,
   storeAgent,
 } from "@gestoria/db"
@@ -343,6 +344,7 @@ async function productsIn(
   storeId: string,
   today: string,
   measureAt: Map<string, number>,
+  timeZone: string,
 ): Promise<CampaignProduct[]> {
   const rows = await tx
     .select({
@@ -355,11 +357,19 @@ async function productsIn(
     .from(product)
     .where(eq(product.storeId, storeId))
   if (rows.length === 0) return []
-  const prices = await variantPrices(tx, storeId, today)
+  // Argos no ofrece relámpago (D20): ni hoy ni mañana cuenta una relámpago en lo que cotiza.
+  const prices = await variantPrices(tx, storeId, today, undefined, undefined, {
+    excludeFlash: true,
+  })
   const variantsBy = Map.groupBy(prices, (v) => v.productId)
-  // Mañana, con sus promociones: el precio del adelanto VIP.
+  // Mañana, con sus promociones: el precio del adelanto VIP (desde las 0:00 de la tienda).
   const tomorrow = new Map(
-    (await variantPrices(tx, storeId, addDays(today, 1))).map((v) => [
+    (
+      await variantPrices(tx, storeId, addDays(today, 1), undefined, undefined, {
+        now: startOfDay(timeZone, addDays(today, 1)),
+        excludeFlash: true,
+      })
+    ).map((v) => [
       v.id,
       autoUnitCents(v.pricing, 1),
     ]),
@@ -374,17 +384,35 @@ async function productsIn(
     matches.set(b, [...(matches.get(b) ?? []), a])
   }
   // Las promociones que siguen o empiezan: las de liquidación y la de mañana.
-  const promotions = await tx
-    .select({
-      id: productPromotion.id,
-      productId: productPromotion.productId,
-      name: productPromotion.name,
-      percentOff: productPromotion.percentOff,
-      startsOn: productPromotion.startsOn,
-      endsOn: productPromotion.endsOn,
-    })
-    .from(productPromotion)
-    .where(and(eq(productPromotion.storeId, storeId), gte(productPromotion.endsOn, today)))
+  const promotions = (
+    await tx
+      .select({
+        id: storePromotion.id,
+        productId: promotionItem.productId,
+        name: storePromotion.name,
+        kind: storePromotion.kind,
+        value: storePromotion.value,
+        startsAt: storePromotion.startsAt,
+        endsAt: sql<Date>`least(${storePromotion.endsAt}, ${storePromotion.endedAt})`,
+      })
+      .from(promotionItem)
+      .innerJoin(storePromotion, eq(storePromotion.id, promotionItem.promotionId))
+      .where(
+        and(
+          eq(storePromotion.storeId, storeId),
+          eq(storePromotion.flash, false),
+          sql`least(${storePromotion.endsAt}, ${storePromotion.endedAt}) > ${startOfDay(timeZone, today).toISOString()}::timestamptz`,
+        ),
+      )
+  ).map((p) => ({
+    id: p.id,
+    productId: p.productId,
+    name: p.name,
+    // Argos cuenta en días de la tienda; un precio fijo no es un porcentaje: 0 no ofrece rebaja.
+    percentOff: p.kind === "percent" ? p.value : 0,
+    startsOn: dayIn(timeZone, p.startsAt),
+    endsOn: dayIn(timeZone, new Date(new Date(p.endsAt).getTime() - 1)),
+  }))
   const promosBy = Map.groupBy(promotions, (p) => p.productId)
   return rows
     .map((p) => ({
@@ -592,7 +620,7 @@ export async function campaignInputIn(tx: Db, storeId: string, now: Date): Promi
     storeName: shop.name,
     measureLabel: catalog.label,
     customers,
-    products: await productsIn(tx, storeId, clock.today, catalog.indexOf),
+    products: await productsIn(tx, storeId, clock.today, catalog.indexOf, clock.timeZone),
     rules,
     history: historyOf(await briefsIn(tx, storeId), clock, now),
   }
