@@ -15,6 +15,7 @@ import { adminAc, defaultAc, memberAc, ownerAc } from "better-auth/plugins/organ
 import { twoFactor } from "better-auth/plugins"
 import { sql } from "drizzle-orm"
 import { accessLink } from "./access-link.js"
+import { existingAccountOnSignUp } from "./existing-account.js"
 import { ACCOUNT_APP_INFO, type AccountApp, BASE_ACCOUNT_APP } from "./apps.js"
 import {
   courierEmailLink,
@@ -287,6 +288,8 @@ export function createAuth({
       keepPushOnPasswordChange(ownerDb),
       passwordBreachCheck({ enabled: breachCheck }),
       legalAcceptance(),
+      // Después de los documentos: con un correo que ya tiene cuenta, lo dice o reenvía el enlace.
+      existingAccountOnSignUp(),
       forgetAdminDeviceOnSignOut(ownerDb),
       organization({
         // `permissions.ts` decida por dominio. Sin gestión de miembros ni
