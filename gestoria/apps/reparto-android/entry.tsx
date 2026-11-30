@@ -1,16 +1,15 @@
-import { Image as MovingImage } from "expo-image"
 import { startActivityAsync } from "expo-intent-launcher"
 import * as SecureStore from "expo-secure-store"
 import { type ReactNode, useEffect, useRef, useState } from "react"
 import { ActivityIndicator, Linking, Pressable, ScrollView, TextInput, View } from "react-native"
 import { useSafeAreaInsets } from "react-native-safe-area-context"
-import Svg, { Defs, RadialGradient, Rect, Stop } from "react-native-svg"
 import { account, BLOCKED, clearIdentity, getSession, redeemMailLink } from "./client"
 import { Action, Bar, Field, Note, T } from "./controls"
 import { Icon } from "./icons"
 import { type AskedMail, type MailKind, type MailLink, mustConfirm } from "./mail-link"
-import { Logo, SofiAttentive, useStill } from "./orders"
+import { Logo, SofiAttentive } from "./orders"
 import { InkPage, Title, VersionLine } from "./profile"
+import { Scooter } from "./waiting"
 import { INK, mono, ORANGE, useTheme } from "./theme"
 
 /**
@@ -699,28 +698,11 @@ function MailWait({
 
 /** La bienvenida tras confirmar el correo: Sofi llega en su moto (quieta si reduce movimiento). */
 function Welcome({ name, onNext }: { name: string; onNext: () => Promise<void> }) {
-  const still = useStill()
   return (
     <InkPage>
       <View style={{ flex: 1, justifyContent: "center", gap: 14 }}>
-        {/* Un halo claro detrás (`radial-gradient` del lienzo): sobre tinta Sofi se ve luminosa. */}
-        <View style={{ marginHorizontal: -14, aspectRatio: 4 / 3 }}>
-          <Svg accessible={false} style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0 }} width="100%" height="100%">
-            <Defs>
-              <RadialGradient id="halo" cx="50%" cy="50%" r="50%">
-                <Stop offset="0" stopColor="#ffffff" stopOpacity={0.17} />
-                <Stop offset="1" stopColor="#ffffff" stopOpacity={0} />
-              </RadialGradient>
-            </Defs>
-            <Rect x={0} y={0} width="100%" height="100%" fill="url(#halo)" />
-          </Svg>
-          <MovingImage
-            source={require("./assets/sofi-moto.webp")}
-            autoplay={!still}
-            contentFit="contain"
-            accessible={false}
-            style={{ width: "100%", height: "100%" }}
-          />
+        <View style={{ marginHorizontal: -14 }}>
+          <Scooter />
         </View>
         <Title before={name ? `Listo, ${name}.\nYa estás ` : "Listo.\nYa estás "} word="dentro" color="#ffffff" />
         <T size={16} color="#c9c9d1">

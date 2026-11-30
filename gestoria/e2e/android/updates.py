@@ -84,7 +84,12 @@ def publish(dist, runtime):
                  "http://127.0.0.1:4712", cwd=API, env={
                      "REPARTO_UPDATES_PRIVATE_KEY": Path(os.environ["UPDATES_TEST_KEY"]).read_text(),
                  })
-    return re.search(r"Actualización ([0-9a-f-]{36})", output).group(1)
+    return re.search(r"\(([0-9a-f-]{36})\) lista", output).group(1)
+
+
+def over_the_air(line):
+    """Con una actualización por aire, la versión lleva además su día («Versión 2.1.0 · 30 nov.»)."""
+    return line.startswith("Versión ") and " · " in line
 
 
 def until_running(update_id, attempts=6):
@@ -94,7 +99,7 @@ def until_running(update_id, attempts=6):
         reopen()
         line = version_shown()
         seen.append(line)
-        if line.endswith(update_id[:6]):
+        if over_the_air(line):
             return line
         time.sleep(8)
     raise AssertionError(f"No corrió la actualización {update_id[:6]}: {seen}")
@@ -108,7 +113,7 @@ def main(apk):
     adb("reverse", "tcp:4712", "tcp:4712")
     reopen()
     first = version_shown()
-    assert first.startswith("Versión ") and "actualizada" not in first, first
+    assert first.startswith("Versión ") and not over_the_air(first), first
 
     good = publish(export("update-good"), resolved)
     shown = until_running(good)
@@ -129,7 +134,7 @@ def main(apk):
         reopen()
         line = version_shown(timeout=45, blank_ok=True)
         lines.append(line)
-        if line.endswith(good[:6]) and CRASH in device_log():
+        if over_the_air(line) and CRASH in device_log():
             break
         if line == "caída":
             adb("shell", "input", "keyevent", "KEYCODE_BACK")
@@ -142,7 +147,7 @@ def main(apk):
     reopen()
     again = version_shown()
     time.sleep(5)
-    assert again.endswith(good[:6]), f"Después de volver, abrió {again}"
+    assert over_the_air(again), f"Después de volver, abrió {again}"
     assert CRASH not in adb("logcat", "-d", "-t", "8000"), "Volvió a intentar la actualización que no arranca"
     print(f"Android volvió sola a {good[:6]} tras la actualización {bad[:6]} que no arranca: {lines}", flush=True)
     adb("shell", "am", "force-stop", PACKAGE)

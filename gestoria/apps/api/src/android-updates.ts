@@ -159,6 +159,8 @@ export function buildUpdate(input: {
   filesBase: string
   privateKey: string
   expoClient?: Record<string, unknown>
+  /** La versión que ve la gente (mayor.menor.fix): la app la muestra antes de bajarla. */
+  courierVersion?: string
   id?: string
   createdAt?: Date
 }): { published: Published; files: UpdateFile[] } {
@@ -198,7 +200,10 @@ export function buildUpdate(input: {
     launchAsset,
     assets,
     metadata: {},
-    extra: input.expoClient ? { expoClient: input.expoClient } : {},
+    extra: {
+      ...(input.expoClient && { expoClient: input.expoClient }),
+      ...(input.courierVersion && { courierVersion: input.courierVersion }),
+    },
   })
   const sig = sign("sha256", Buffer.from(manifest), input.privateKey).toString("base64")
   return {
@@ -211,6 +216,30 @@ export function buildUpdate(input: {
     },
     files: [...files.values()],
   }
+}
+
+const SEMVER = /^(\d+)\.(\d+)\.(\d+)$/
+
+/** Mayor.menor.fix: ¿`next` es posterior a `previous`? Lo mal escrito se rechaza. */
+export function isNewerVersion(next: string, previous: string | null) {
+  const parts = (version: string) => {
+    const found = SEMVER.exec(version)
+    if (!found) throw new Error(`La versión «${version}» no tiene la forma mayor.menor.fix.`)
+    return found.slice(1).map(Number)
+  }
+  const a = parts(next)
+  if (previous === null) return true
+  const b = parts(previous)
+  const at = a.findIndex((value, index) => value !== b[index])
+  return at >= 0 && (a[at] ?? 0) > (b[at] ?? 0)
+}
+
+/** La versión de un puntero ya publicado; null si es de antes de que viajara en el manifiesto. */
+export function publishedVersion(pointer: Uint8Array) {
+  const published = publishedSchema.parse(JSON.parse(new TextDecoder().decode(pointer)))
+  const manifest = JSON.parse(published.manifest) as { extra?: { courierVersion?: unknown } }
+  const version = manifest.extra?.courierVersion
+  return typeof version === "string" ? version : null
 }
 
 /**

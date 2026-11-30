@@ -1,7 +1,13 @@
 import { verify, X509Certificate } from "node:crypto"
 import { readFileSync } from "node:fs"
 import { join } from "node:path"
-import { buildUpdate, writeUpdate } from "./android-updates.js"
+import {
+  buildUpdate,
+  isNewerVersion,
+  pointerName,
+  publishedVersion,
+  writeUpdate,
+} from "./android-updates.js"
 
 /**
  * Arma y firma una actualización por aire de Reparto (README de la app). Lo corre el flujo de
@@ -25,7 +31,25 @@ try {
 } catch {
   expoClient = undefined
 }
+const { version } = JSON.parse(
+  readFileSync(new URL("../../reparto-android/app-version.json", import.meta.url), "utf8"),
+) as { version: string }
+// Nunca dos publicaciones con el mismo número. El ensayo (http, local) no tiene una anterior.
+let previous: string | null = null
+if (filesBase.startsWith("https:")) {
+  const response = await fetch(`${filesBase}/${pointerName(runtimeVersion)}`, {
+    signal: AbortSignal.timeout(15000),
+  })
+  if (response.ok) previous = publishedVersion(new Uint8Array(await response.arrayBuffer()))
+  else if (response.status !== 404)
+    throw new Error(`No se pudo leer la publicación anterior (${response.status}).`)
+}
+if (!isNewerVersion(version, previous))
+  throw new Error(
+    `Sube la versión en app-version.json: ya se publicó la ${previous} y esta es la ${version}.`,
+  )
 const update = buildUpdate({
+  courierVersion: version,
   metadata: JSON.parse(readFileSync(join(dist, "metadata.json"), "utf8")),
   read: (path) => new Uint8Array(readFileSync(join(dist, path))),
   runtimeVersion,
@@ -47,4 +71,4 @@ if (
 )
   throw new Error("La llave de firma no corresponde al certificado de la app.")
 writeUpdate(update, out)
-console.log(`Actualización ${update.published.id} lista para la base ${runtimeVersion}.`)
+console.log(`Actualización ${version} (${update.published.id}) lista para la base ${runtimeVersion}.`)
