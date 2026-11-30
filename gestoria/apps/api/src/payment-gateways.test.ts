@@ -618,7 +618,9 @@ describe("pagar un pedido con Culqi desde su página (tablero 05 y 09)", () => {
       // Pedirla otra vez devuelve la misma.
       expect((await order(path, attemptId)).json.orderId).toBe(opened.json.orderId)
       const inCulqi = culqi.orders.get(opened.json.orderId)!
-      expect(inCulqi).toMatchObject({ amountCents: 13900, currency: "PEN", orderNumber: attemptId })
+      expect(inCulqi).toMatchObject({ amountCents: 13900, currency: "PEN" })
+      expect(inCulqi.orderNumber.startsWith(attemptId.replaceAll("-", ""))).toBe(true)
+      expect(inCulqi.orderNumber.length).toBeLessThanOrEqual(36)
       // Todavía sin pagar: espera.
       expect((await check(path, attemptId)).state).toBe("pending")
       expect((await orderOf(id)).order.state).toBe("to_pay")
@@ -679,6 +681,37 @@ describe("pagar un pedido con Culqi desde su página (tablero 05 y 09)", () => {
       expect((await pay(path, attemptId, "tkn_live_t9")).json.kind).toBe("paid")
       expect(culqi.orders.get(orderId)!.state).toBe("deleted")
       expect((await orderOf(id)).order.state).toBe("to_ship")
+    })
+
+    it("tras una tarjeta rechazada se puede abrir otra orden para pagar con billetera", async () => {
+      await methods("rosa", ["card", "wallet"])
+      const { path } = await newOrder()
+      const { attemptId } = (await open(path)).json.checkout
+      const first = (await order(path, attemptId)).json.orderId
+      culqi.answer = "declined"
+      expect((await pay(path, attemptId, "tkn_live_t10")).json.kind).toBe("declined")
+      culqi.answer = "paid"
+      expect(culqi.orders.get(first)!.state).toBe("deleted")
+      const second = await order(path, attemptId)
+      expect(second.json.orderId).toMatch(/^ord_test_/)
+      expect(second.json.orderId).not.toBe(first)
+    })
+
+    it("una orden que Culqi ya no conoce no traba el pedido", async () => {
+      const { id, path } = await newOrder()
+      const { attemptId } = (await open(path)).json.checkout
+      const { orderId } = (await order(path, attemptId)).json
+      culqi.orders.delete(orderId)
+      expect((await pay(path, attemptId, "tkn_live_t11")).json.kind).toBe("paid")
+      expect((await orderOf(id)).order.state).toBe("to_ship")
+    })
+
+    it("con la tarjeta apagada, no se cobra con tarjeta", async () => {
+      await methods("rosa", ["wallet"])
+      const { path } = await newOrder()
+      const { attemptId } = (await open(path)).json.checkout
+      expect((await pay(path, attemptId, "tkn_live_t12")).status).toBe(409)
+      await methods("rosa", ["card", "yape", "wallet"])
     })
 
     it("Yape se cobra con su código, como la tarjeta", async () => {

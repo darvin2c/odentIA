@@ -341,7 +341,8 @@ export function culqi(fetcher: typeof fetch = fetch): CulqiAdapter {
           headers: headers(secretKey),
           signal: AbortSignal.timeout(TIMEOUT_MS),
         })
-        return response.status === 204 || response.ok
+        // 404: Culqi ya no la tiene; para gestorIA es lo mismo que anulada.
+        return response.status === 204 || response.status === 404 || response.ok
       } catch {
         return false
       }
