@@ -1,4 +1,3 @@
-import { createPromotion, storePromotions, promotionInput } from "./promotions.js"
 import {
   type Db,
   MAX_MEDIA_PHOTO_BYTES,
@@ -341,6 +340,8 @@ import {
 } from "./payment-methods.js"
 import { pilotFor, pilotInput, preparePilot, removePilot } from "./pilot-meta.js"
 import { gridInput, saveGrid, simulateInput, simulatePrice } from "./product-sheet.js"
+import { promotionProfit, promotionProfits } from "./promotion-report.js"
+import { createPromotion, promotionInput, storePromotions } from "./promotions.js"
 import {
   aiCap,
   applyAll,
@@ -1991,6 +1992,14 @@ export function createApp(deps: AppDeps) {
   app.get("/api/stores/:id/promotions", async (c) =>
     c.json({ promotions: await storePromotions(deps.appDb, c.get("person"), c.req.param("id")) }),
   )
+  // Lo que dejó cada promoción (`reports.view`); el costo y «Te quedó», solo con `costs.view`.
+  app.get("/api/stores/:id/promotions/profit", async (c) =>
+    c.json(await promotionProfits(deps.appDb, c.get("person"), c.req.param("id"))),
+  )
+  app.get("/api/stores/:id/promotions/:promotionId/profit", async (c) => {
+    const { id, promotionId } = c.req.param()
+    return c.json(await promotionProfit(deps.appDb, c.get("person"), id, promotionId))
+  })
   app.post("/api/stores/:id/promotions", async (c) => {
     const input = await bodyOf(c, promotionInput)
     return c.json(
