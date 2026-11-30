@@ -44,7 +44,7 @@ export function WizardSteps({
             const isDone = isVisited && index < current
             const clickable = isVisited && !isCurrent
             return (
-              <li key={step.id} className="flex min-w-0 flex-1 items-start">
+              <li key={step.id} className="flex min-w-0 flex-1 items-start last:flex-none">
                 <button
                   type="button"
                   disabled={!clickable}
@@ -52,7 +52,9 @@ export function WizardSteps({
                   aria-label={`${index + 1}. ${step.label}${isCurrent ? " (paso actual)" : isDone ? " (completado)" : ""}`}
                   onClick={() => onGo(index)}
                   className={cn(
-                    "flex min-w-0 flex-1 items-center gap-2 rounded-md px-1 py-1 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                    // El paso no se estira: el ancho que sobra es de la línea que une los pasos. Antes los dos
+                    // se repartían el ancho y la etiqueta se cortaba («Direcc…») aun con espacio.
+                    "flex min-w-0 shrink-0 items-center gap-2 rounded-md px-1 py-1 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring",
                     clickable && "cursor-pointer hover:bg-surface-muted/70",
                     !clickable && "cursor-default",
                   )}
