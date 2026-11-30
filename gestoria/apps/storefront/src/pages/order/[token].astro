@@ -31,7 +31,7 @@ headers.set("Content-Security-Policy", "frame-ancestors 'none'; form-action 'sel
 let summary: Summary | null = null
 let message = ""
 /** Culqi no tiene link: la página abre su ventana con estos datos (tablero 05). */
-interface CulqiCheckout { attemptId: string; publicKey: string; amountCents: number; currency: string; title: string }
+interface CulqiCheckout { attemptId: string; publicKey: string; amountCents: number; currency: string; title: string; methods: string[]; orderId: string | null }
 let culqi: CulqiCheckout | null = null
 try {
   if (!endpoint) Astro.response.status = 404
@@ -47,8 +47,8 @@ try {
         return new Response(null, { status: 303, headers: { Location: data.url, "Cache-Control": "no-store", "Referrer-Policy": "no-referrer" } })
       }
       if (attempt.ok && data.checkout?.provider === "culqi" && /^pk_(test|live)_[A-Za-z0-9]+$/.test(data.checkout.publicKey)) {
-        const { attemptId, publicKey, amountCents, currency, title } = data.checkout
-        culqi = { attemptId, publicKey, amountCents, currency, title }
+        const { attemptId, publicKey, amountCents, currency, title, methods, orderId } = data.checkout
+        culqi = { attemptId, publicKey, amountCents, currency, title, methods: Array.isArray(methods) ? methods.filter(m => typeof m === "string") : ["card"], orderId: typeof orderId === "string" ? orderId : null }
       } else {
         message = data.error?.message ?? "No pudimos abrir el pago. Revisa el estado de tu pedido."
         Astro.response.status = attempt.ok ? 502 : attempt.status
@@ -96,26 +96,48 @@ const status = summary?.state === "cancelled" ? "Pedido anulado" : summary?.paid
     </div></> : <h1>{Astro.response.status === 404 ? "No encontramos ese pedido" : "No pudimos abrir tu pedido"}</h1>}
   {message && <p role="alert">{message}</p>}
   {culqi && <div class="culqi">
-    <p id="culqi-status" role="status" aria-live="polite">Abriendo el pago con tarjeta de Culqi…</p>
+    <p id="culqi-status" role="status" aria-live="polite">Abriendo el pago de Culqi…</p>
     <form id="culqi-email" hidden>
       <label for="culqi-email-input">Tu correo, para el comprobante de Culqi</label>
       <input id="culqi-email-input" type="email" autocomplete="email" required />
-      <button>Pagar</button>
+      <button id="culqi-email-go">Pagar</button>
     </form>
-    <button id="culqi-again" type="button" hidden>Probar con otra tarjeta</button>
+    <button id="culqi-again" type="button" hidden>Probar con otra forma de pago</button>
+    <button id="culqi-paid" type="button" hidden>Ya pagué</button>
   </div>}
 </main>
-{culqi && <script is:inline define:vars={{ culqi, payUrl: `/api/order/${token}/culqi` }}>
-  // La ventana de Culqi (Checkout Custom, solo tarjeta): entrega el código de la tarjeta y gestorIA
-  // cobra desde su servidor. Un solo envío a la vez; si no se sabe si entró, no se reintenta.
+{culqi && <script is:inline define:vars={{ culqi, payUrl: `/api/order/${token}/culqi`, orderUrl: `/api/order/${token}/culqi-order`, checkUrl: `/api/order/${token}/culqi-order-check` }}>
+  // La ventana de Culqi (Checkout Custom): con tarjeta o Yape entrega un código y gestorIA cobra desde
+  // su servidor; con billeteras, banca móvil, agentes y cuotas la clienta termina en su app o en el
+  // agente y esta página le pregunta a Culqi si entró. Un solo envío a la vez; si no se sabe si
+  // entró, no se reintenta.
   const status = document.getElementById("culqi-status")
   const emailForm = document.getElementById("culqi-email")
   const emailInput = document.getElementById("culqi-email-input")
+  const emailGo = document.getElementById("culqi-email-go")
   const again = document.getElementById("culqi-again")
+  const alreadyPaid = document.getElementById("culqi-paid")
   const say = (text) => { status.textContent = text }
+  const ORDER_METHODS = ["wallet", "mobile_banking", "agent", "installments"]
+  const KEYS = { card: "tarjeta", yape: "yape", wallet: "billetera", mobile_banking: "bancaMovil", agent: "agente", installments: "cuotealo" }
+  const methods = Array.isArray(culqi.methods) && culqi.methods.length ? culqi.methods : ["card"]
+  let orderId = culqi.orderId
+  let rememberedEmail = ""
+  let formFor = "charge"
   let sending = false
   let checkout = null
   let sourceId = ""
+  const askEmail = (purpose, text, button) => {
+    formFor = purpose
+    emailGo.textContent = button
+    emailForm.hidden = false
+    say(text)
+    emailInput.focus()
+  }
+  const post = async (url, body) => {
+    const response = await fetch(url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) })
+    return { response, data: await response.json().catch(() => ({})) }
+  }
   const charge = async (email) => {
     if (sending) return
     sending = true
@@ -123,12 +145,7 @@ const status = summary?.state === "cancelled" ? "Pedido anulado" : summary?.paid
     again.hidden = true
     say("Cobrando… no cierres esta página.")
     try {
-      const response = await fetch(payUrl, {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ attemptId: culqi.attemptId, sourceId, email }),
-      })
-      const data = await response.json().catch(() => ({}))
+      const { response, data } = await post(payUrl, { attemptId: culqi.attemptId, sourceId, email })
       if (data.kind === "paid") {
         say("¡Listo! Tu pago entró.")
         // Sin volver a enviar «Pagar ahora»: se abre la página del pedido.
@@ -144,37 +161,117 @@ const status = summary?.state === "cancelled" ? "Pedido anulado" : summary?.paid
       sending = false
     }
   }
+  // Billeteras, banca móvil, agentes y cuotas: Culqi necesita una orden antes de abrir la ventana.
+  const createOrder = async (email) => {
+    if (sending) return
+    sending = true
+    emailForm.hidden = true
+    say("Preparando tu pago…")
+    try {
+      const { response, data } = await post(orderUrl, { attemptId: culqi.attemptId, email })
+      if (typeof data.orderId === "string" && data.orderId) {
+        orderId = data.orderId
+        rememberedEmail = email
+        sending = false
+        openWindow()
+        return
+      }
+      say(data.message || data.error?.message || "No pudimos preparar tu pago. Vuelve a tocar «Pagar ahora».")
+      if (data.kind === "rejected" || response.status === 400) askEmail("order", data.message || "Revisa tu correo y vuelve a intentar.", "Continuar")
+    } catch {
+      say("No pudimos preparar tu pago. Vuelve a tocar «Pagar ahora».")
+    } finally {
+      sending = false
+    }
+  }
+  let polling = null
+  let checking = false
+  const stopPolling = () => { if (polling) clearInterval(polling); polling = null }
+  const checkOrder = async () => {
+    if (checking) return
+    checking = true
+    try {
+      const { data } = await post(checkUrl, { attemptId: culqi.attemptId })
+      if (data.state === "paid") {
+        stopPolling()
+        alreadyPaid.hidden = true
+        say("¡Listo! Tu pago entró.")
+        location.assign(location.pathname)
+      } else if (data.state === "expired") {
+        stopPolling()
+        alreadyPaid.hidden = true
+        say("Ese pago venció. Vuelve a tocar «Pagar ahora».")
+      }
+    } catch {
+      // Sin respuesta: se vuelve a preguntar en 5 segundos o con «Ya pagué».
+    } finally {
+      checking = false
+    }
+  }
+  const waitForOrder = () => {
+    say("Termina el pago en tu app o en el agente. Esta página se actualiza sola cuando Culqi lo confirme.")
+    alreadyPaid.hidden = false
+    stopPolling()
+    const until = Date.now() + 10 * 60 * 1000
+    polling = setInterval(() => {
+      if (Date.now() > until) {
+        stopPolling()
+        say("Seguimos sin ver tu pago. Si ya pagaste, toca «Ya pagué»; si no, vuelve a tocar «Pagar ahora».")
+        return
+      }
+      void checkOrder()
+    }, 5000)
+  }
   emailForm.addEventListener("submit", (event) => {
     event.preventDefault()
-    if (emailInput.value.trim()) void charge(emailInput.value.trim())
+    const email = emailInput.value.trim()
+    if (!email) return
+    if (formFor === "order") void createOrder(email)
+    else void charge(email)
   })
-  again.addEventListener("click", () => { again.hidden = true; checkout?.open() })
-  const script = document.createElement("script")
-  script.src = "https://js.culqi.com/checkout-js"
-  script.onerror = () => say("No se pudo abrir el pago con tarjeta. Revisa tu conexión y vuelve a tocar «Pagar ahora».")
-  script.onload = () => {
-    if (!window.CulqiCheckout) return say("No se pudo abrir el pago con tarjeta. Vuelve a tocar «Pagar ahora».")
-    checkout = new window.CulqiCheckout(culqi.publicKey, {
-      settings: { title: culqi.title, currency: culqi.currency, amount: culqi.amountCents },
-      options: { lang: "auto", paymentMethods: { tarjeta: true, yape: false, billetera: false, bancaMovil: false, agente: false, cuotealo: false } },
-    })
+  again.addEventListener("click", () => { again.hidden = true; openWindow() })
+  alreadyPaid.addEventListener("click", () => void checkOrder())
+  // La orden va dentro de la ventana al crearla: con la orden lista se arma de nuevo.
+  let builtWithOrder = null
+  const build = () => {
+    const paymentMethods = {}
+    for (const [name, key] of Object.entries(KEYS)) paymentMethods[key] = methods.includes(name)
+    const settings = { title: culqi.title, currency: culqi.currency, amount: culqi.amountCents }
+    if (orderId) settings.order = orderId
+    builtWithOrder = orderId
+    checkout = new window.CulqiCheckout(culqi.publicKey, { settings, options: { lang: "auto", paymentMethods } })
     checkout.culqi = () => {
       if (checkout.token) {
         sourceId = checkout.token.id
         checkout.close()
-        const email = (checkout.token.email || "").trim()
+        const email = (checkout.token.email || rememberedEmail || "").trim()
         if (email) return void charge(email)
         // Culqi no dio el correo: se pide aquí, sin ventanas del navegador.
-        emailForm.hidden = false
-        say("Falta tu correo para terminar el pago.")
-        emailInput.focus()
+        askEmail("charge", "Falta tu correo para terminar el pago.", "Pagar")
+      } else if (checkout.order) {
+        // Eligió billetera, banca móvil, agente o cuotas: termina fuera de esta página.
+        checkout.close()
+        waitForOrder()
       } else if (checkout.error) {
-        say(checkout.error.user_message || "Culqi no pudo leer la tarjeta. Prueba otra vez.")
+        say(checkout.error.user_message || "Culqi no pudo leer el pago. Prueba otra vez.")
         again.hidden = false
       }
     }
+  }
+  const openWindow = () => {
+    if (!window.CulqiCheckout) return say("No se pudo abrir el pago de Culqi. Vuelve a tocar «Pagar ahora».")
+    if (!checkout || builtWithOrder !== orderId) build()
     checkout.open()
     say("Paga en la ventana de Culqi.")
+  }
+  const script = document.createElement("script")
+  script.src = "https://js.culqi.com/checkout-js"
+  script.onerror = () => say("No se pudo abrir el pago de Culqi. Revisa tu conexión y vuelve a tocar «Pagar ahora».")
+  script.onload = () => {
+    if (!window.CulqiCheckout) return say("No se pudo abrir el pago de Culqi. Vuelve a tocar «Pagar ahora».")
+    const needsOrder = methods.some((name) => ORDER_METHODS.includes(name)) && !orderId
+    if (needsOrder) askEmail("order", "Escribe tu correo para abrir el pago de Culqi.", "Continuar")
+    else openWindow()
   }
   document.head.appendChild(script)
 </script>}
@@ -185,6 +282,6 @@ const status = summary?.state === "cancelled" ? "Pedido anulado" : summary?.paid
   article{padding:1.4rem 0;border-bottom:1px solid #ddd}article p{margin:.25rem 0;color:#555}.columns{display:grid;gap:2rem;margin-top:2rem}.total{padding:1.4rem;background:white;border-radius:1rem;align-self:start}.total p{margin-top:0}.total h2{font-size:1.3rem}
   button{width:100%;font:inherit;font-weight:700;background:color-mix(in srgb,var(--brand,#97374d) 65%,#171717);color:white;border:0;border-radius:2rem;padding:.85rem;cursor:pointer}
   .llega{color:#555;margin:.2rem 0 0}.pasos{display:flex;flex-wrap:wrap;gap:.5rem 1.2rem;list-style:none;padding:0;margin:1.2rem 0 0}.pasos li{display:flex;align-items:center;gap:.45rem;color:#888}.pasos li::before{content:"";width:.8rem;height:.8rem;border-radius:50%;border:2px solid #ccc}.pasos li.hecho{color:#202020}.pasos li.hecho::before{background:#16a34a;border-color:#16a34a}.pasos li.ahora{color:#202020;font-weight:700}.pasos li.ahora::before{border:3px solid var(--brand,#97374d)}
-  .culqi{display:grid;gap:.6rem;margin-top:1rem;max-width:26rem}.culqi form{display:grid;gap:.5rem}.culqi input{font:inherit;padding:.75rem;border:1px solid #ccc;border-radius:.6rem;min-height:2.75rem}
+  .culqi{display:grid;gap:.6rem;margin-top:1rem;max-width:26rem}.culqi form{display:grid;gap:.5rem}.culqi input{font:inherit;padding:.75rem;border:1px solid #ccc;border-radius:.6rem;min-height:2.75rem}.culqi button{min-height:2.75rem}
   @media(min-width:48rem){.columns{grid-template-columns:1.6fr 1fr}}
 </style>
