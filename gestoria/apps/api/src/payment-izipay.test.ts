@@ -59,10 +59,20 @@ describe("el permiso de la ventana de Izipay", () => {
     expect(calls[0]!.url).toBe("https://api-pw.izipay.pe/security/v1/Token/Generate")
   })
 
-  it("4xx: Izipay no reconoce los datos; 5xx: avisa sin decidir nada", async () => {
+  it("401: no reconoce las claves; otro 4xx es un rechazo; 429 y 5xx avisan sin decidir nada", async () => {
+    const ask = { transactionId: "ABC12345", orderNumber: "ABC12345", amountCents: 100 }
+    expect((await provider([json(401, {})]).adapter.token(credentials, ask)).kind).toBe(
+      "sin_permiso",
+    )
+    expect(
+      (await provider([json(400, { code: "400" })]).adapter.token(credentials, ask)).kind,
+    ).toBe("rejected")
+    await expect(provider([json(429, {})]).adapter.token(credentials, ask)).rejects.toMatchObject({
+      code: "LINK_PROVIDER",
+    })
     expect(
       (
-        await provider([json(400, { code: "400" })]).adapter.token(credentials, {
+        await provider([json(403, { code: "403" })]).adapter.token(credentials, {
           transactionId: "ABC12345",
           orderNumber: "ABC12345",
           amountCents: 100,

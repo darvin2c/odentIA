@@ -675,6 +675,8 @@ async function accountOf(
           amountCents: 0,
         },
       )
+      // Un rechazo que no es de las claves no dice nada: no se decide con eso.
+      if (permit.kind === "rejected") return null
       return permit.kind === "sin_permiso"
         ? permit.kind
         : { id: row.providerUserId, label: null, test: row.mode === "test" }

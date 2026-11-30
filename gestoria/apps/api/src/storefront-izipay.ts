@@ -80,13 +80,18 @@ export async function openIzipayWindow(
       amountCents: input.amountCents,
     }),
   )
-  if (permit.kind === "sin_permiso") {
-    await deps.revoke?.(input.storeId, izi.sealedApiKey)
+  if (permit.kind === "sin_permiso") await deps.revoke?.(input.storeId, izi.sealedApiKey)
+  if (permit.kind !== "ok")
     throw new StoreError(409, "LINK_NOT_CONNECTED", "El pago en línea no está disponible ahora.")
-  }
   const [linked] = await db
     .update(paymentAttempt)
-    .set({ providerRef: orderNumber, updatedAt: new Date() })
+    .set({
+      providerRef: orderNumber,
+      // El número anterior se sigue consultando: la clienta pudo pagar en una ventana vieja (se
+      // guardan los últimos 9).
+      previousRefs: sql`(case when ${paymentAttempt.providerRef} is null then ${paymentAttempt.previousRefs} else (${paymentAttempt.previousRefs} || ${paymentAttempt.providerRef})[greatest(1, cardinality(${paymentAttempt.previousRefs}) - 7):] end)`,
+      updatedAt: new Date(),
+    })
     .where(and(eq(paymentAttempt.id, input.attemptId), eq(paymentAttempt.status, "open")))
     .returning({ id: paymentAttempt.id })
   if (!linked)
@@ -167,11 +172,7 @@ async function attemptOfNumber(db: Db, storeId: string, orderNumber: string) {
  */
 export async function receiveIzipayNotice(db: Db, storeId: string, raw: string, deps: LinkDeps) {
   if (!z.uuid().safeParse(storeId).success || !deps.secretsKey || !deps.adapters.izipay) return
-  let body: {
-    payloadHttp?: unknown
-    signature?: unknown
-    response?: { order?: { orderNumber?: unknown }[] }
-  }
+  let body: { payloadHttp?: unknown; signature?: unknown }
   try {
     body = JSON.parse(raw)
   } catch {
@@ -180,9 +181,8 @@ export async function receiveIzipayNotice(db: Db, storeId: string, raw: string, 
   if (typeof body.payloadHttp !== "string" || typeof body.signature !== "string") return
   const izi = await izipayCredentialsIn(db, storeId, deps.secretsKey)
   if (!izi || !izipaySignatureOk(izi.hashKey, body.payloadHttp, body.signature)) return
-  const fromBody = body.response?.order?.[0]?.orderNumber
-  const fromPayload = /"orderNumber"\s*:\s*"([A-Za-z0-9]{5,15})"/.exec(body.payloadHttp)?.[1]
-  const orderNumber = typeof fromBody === "string" ? fromBody : fromPayload
+  // Solo de lo firmado: lo de afuera de `payloadHttp` no lo cubre la firma.
+  const orderNumber = /"orderNumber"\s*:\s*"([A-Za-z0-9]{5,15})"/.exec(body.payloadHttp)?.[1]
   if (!orderNumber || !/^[A-Za-z0-9]{5,15}$/.test(orderNumber)) return
   const attempt = await attemptOfNumber(db, storeId, orderNumber)
   if (!attempt) return
@@ -200,6 +200,7 @@ export async function checkOpenIzipayAttempts(db: Db, deps: LinkDeps) {
       id: paymentAttempt.id,
       storeId: paymentAttempt.storeId,
       ref: paymentAttempt.providerRef,
+      previous: paymentAttempt.previousRefs,
     })
     .from(paymentAttempt)
     .where(
@@ -207,19 +208,22 @@ export async function checkOpenIzipayAttempts(db: Db, deps: LinkDeps) {
         eq(paymentAttempt.provider, "izipay"),
         eq(paymentAttempt.status, "open"),
         isNotNull(paymentAttempt.providerRef),
+        // Un día después de vencer ya no se pregunta (la ventana de Izipay dura 15 minutos).
+        sql`(${paymentAttempt.expiresAt} is null or ${paymentAttempt.expiresAt} > now() - interval '1 day')`,
+        sql`${paymentAttempt.createdAt} > now() - interval '7 days'`,
       ),
     )
     .orderBy(asc(paymentAttempt.updatedAt))
     .limit(200)
   let paid = 0
   for (const attempt of open) {
-    const state = await confirmIzipayNumber(
+    const state = await confirmIzipayNumbers(
       db,
       attempt.storeId,
       attempt.id,
-      attempt.ref!,
+      [attempt.ref!, ...attempt.previous],
       deps,
-    ).catch(() => "pending" as const)
+    )
     if (state === "paid") paid++
     else
       await db
@@ -237,4 +241,21 @@ export async function izipayMethodsIn(db: Db, storeId: string): Promise<GatewayM
     .from(storePaymentLink)
     .where(and(eq(storePaymentLink.storeId, storeId), eq(storePaymentLink.provider, "izipay")))
   return row?.methods ?? []
+}
+
+/** Todos los números de un intento, del más nuevo al más viejo; para en el primero pagado. */
+export async function confirmIzipayNumbers(
+  db: Db,
+  storeId: string,
+  attemptId: string,
+  numbers: string[],
+  deps: LinkDeps,
+): Promise<"paid" | "pending"> {
+  for (const number of [...new Set(numbers)].slice(0, 10)) {
+    const state = await confirmIzipayNumber(db, storeId, attemptId, number, deps).catch(
+      () => "pending" as const,
+    )
+    if (state === "paid") return "paid"
+  }
+  return "pending"
 }

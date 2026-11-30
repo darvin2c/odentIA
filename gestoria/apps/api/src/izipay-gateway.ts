@@ -96,7 +96,7 @@ async function verifyIzipayKeys(
     { mode: input.mode, merchantCode: input.merchantCode, apiKey: input.apiKey },
     { transactionId: number, orderNumber: number, amountCents: 0 },
   )
-  if (permit.kind === "sin_permiso") {
+  if (permit.kind !== "ok") {
     const message =
       input.mode === "live"
         ? "Izipay no reconoce ese código de comercio con esa Clave API de producción. Cópialos de nuevo de panel.izipay.pe › Desarrolladores › Claves."
@@ -330,8 +330,8 @@ export async function startIzipayTrial(
     orderNumber,
     amountCents: prepared.trial.amountCents,
   })
-  if (permit.kind === "sin_permiso")
-    throw new StoreError(409, "LINK_KEYS", "Izipay ya no reconoce tus claves de prueba.")
+  if (permit.kind !== "ok")
+    throw new StoreError(409, "LINK_KEYS", "Izipay no abrió la ventana de prueba con tus claves.")
   await ownerDb
     .update(storePaymentLinkTrial)
     .set({ paymentRef: orderNumber })

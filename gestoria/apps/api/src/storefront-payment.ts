@@ -32,7 +32,7 @@ import {
 import { chargesOrders, linkAdapterOf, linkStateIn, linkTokenIn } from "./payment-gateway.js"
 import { openSecret, sealSecret } from "./secrets.js"
 import {
-  confirmIzipayNumber,
+  confirmIzipayNumbers,
   izipayMethodsFor,
   izipayMethodsIn,
   openIzipayWindow,
@@ -1144,6 +1144,7 @@ export async function checkPublicIzipay(
       .select({
         id: paymentAttempt.id,
         ref: paymentAttempt.providerRef,
+        previous: paymentAttempt.previousRefs,
         status: paymentAttempt.status,
       })
       .from(paymentAttempt)
@@ -1160,6 +1161,12 @@ export async function checkPublicIzipay(
   if (found.attempt.status === "paid") return { state: "paid" as const }
   if (!found.attempt.ref) return { state: "pending" as const }
   return {
-    state: await confirmIzipayNumber(db, found.storeId, attemptId, found.attempt.ref, deps),
+    state: await confirmIzipayNumbers(
+      db,
+      found.storeId,
+      attemptId,
+      [found.attempt.ref, ...found.attempt.previous],
+      deps,
+    ),
   }
 }

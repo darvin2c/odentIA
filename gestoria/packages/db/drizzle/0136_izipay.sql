@@ -5,6 +5,7 @@ ALTER TABLE "store_payment_link" DROP CONSTRAINT "store_payment_link_methods_che
 ALTER TABLE "store_payment_link_attempt" DROP CONSTRAINT "store_payment_link_attempt_provider_check";--> statement-breakpoint
 ALTER TABLE "store_payment_link_trial" DROP CONSTRAINT "store_payment_link_trial_provider_check";--> statement-breakpoint
 ALTER TABLE "store_payment_link_trial" DROP CONSTRAINT "store_payment_link_trial_url_check";--> statement-breakpoint
+ALTER TABLE "payment_attempt" ADD COLUMN "previous_refs" text[] DEFAULT '{}'::text[] NOT NULL;--> statement-breakpoint
 ALTER TABLE "store" ADD CONSTRAINT "store_payment_provider_check" CHECK (payment_provider IN ('mercadopago','culqi','izipay'));--> statement-breakpoint
 ALTER TABLE "store_payment_link" ADD CONSTRAINT "store_payment_link_provider_check" CHECK (provider IN ('mercadopago','culqi','izipay'));--> statement-breakpoint
 ALTER TABLE "store_payment_link" ADD CONSTRAINT "store_payment_link_public_key_check" CHECK (("store_payment_link"."provider" in ('culqi', 'izipay')) = ("store_payment_link"."public_key_enc" is not null));--> statement-breakpoint

@@ -52,7 +52,7 @@ try {
       if (attempt.ok && data.checkout?.provider === "culqi" && /^pk_(test|live)_[A-Za-z0-9]+$/.test(data.checkout.publicKey)) {
         const { attemptId, publicKey, amountCents, currency, title, methods, orderId } = data.checkout
         culqi = { attemptId, publicKey, amountCents, currency, title, methods: Array.isArray(methods) ? methods.filter(m => typeof m === "string") : ["card"], orderId: typeof orderId === "string" ? orderId : null }
-      } else if (attempt.ok && data.checkout?.provider === "izipay" && /^https:\/\/[a-z0-9.-]*izipay\.pe\//.test(data.checkout.sdkURL ?? "") && typeof data.checkout.token === "string" && typeof data.checkout.keyRSA === "string") {
+      } else if (attempt.ok && data.checkout?.provider === "izipay" && /^https:\/\/(sandbox-)?checkout\.izipay\.pe\//.test(data.checkout.sdkURL ?? "") && typeof data.checkout.token === "string" && typeof data.checkout.keyRSA === "string") {
         const { attemptId, sdkURL, token: authorization, keyRSA, merchantCode, transactionId, orderNumber, amount, currency, payMethod, urlIPN } = data.checkout
         izipay = { attemptId, sdkURL, token: authorization, keyRSA, merchantCode: String(merchantCode), transactionId, orderNumber, amount: String(amount), currency, payMethod, urlIPN }
       } else {
@@ -209,7 +209,8 @@ const status = summary?.state === "cancelled" ? "Pedido anulado" : summary?.paid
     const email = emailInput.value.trim()
     if (email) void open(email)
   })
-  again.addEventListener("click", () => { again.hidden = true; emailForm.hidden = false; say("Confirma tu correo para abrir el pago otra vez."); emailInput.focus() })
+  // El permiso de Izipay sirve una vez: abrir otra vez es pedir uno nuevo, como «Pagar ahora».
+  again.addEventListener("click", () => { again.hidden = true; say("Abriendo el pago otra vez…"); document.querySelector('form[method="post"]')?.submit() })
   alreadyPaid.addEventListener("click", () => void check())
   emailInput.focus()
   }

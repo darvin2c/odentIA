@@ -1,5 +1,5 @@
 {
-  "id": "cd41e0c7-028e-4f33-97e4-30de9de7afdf",
+  "id": "821046f2-d5f8-40c6-9847-ec6652425e7c",
   "prevId": "4148cb8b-3811-4cd4-bdd3-9ad3930f79ef",
   "version": "7",
   "dialect": "postgresql",
@@ -6659,6 +6659,13 @@
           "type": "text",
           "primaryKey": false,
           "notNull": false
+        },
+        "previous_refs": {
+          "name": "previous_refs",
+          "type": "text[]",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'{}'::text[]"
         },
         "checkout_url": {
           "name": "checkout_url",

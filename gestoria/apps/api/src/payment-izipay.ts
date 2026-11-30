@@ -62,7 +62,7 @@ export interface IzipayAdapter {
   token(
     credentials: IzipayCredentials,
     input: { transactionId: string; orderNumber: string; amountCents: number },
-  ): Promise<{ kind: "ok"; token: string } | { kind: "sin_permiso" }>
+  ): Promise<{ kind: "ok"; token: string } | { kind: "sin_permiso" } | { kind: "rejected" }>
   /** La orden, leída de Izipay; null si no la conoce. */
   order(credentials: IzipayCredentials, orderNumber: string): Promise<IzipayOrder | null>
 }
@@ -109,7 +109,7 @@ export function izipay(fetcher: typeof fetch = fetch): IzipayAdapter {
   async function token(
     credentials: IzipayCredentials,
     input: { transactionId: string; orderNumber: string; amountCents: number },
-  ): Promise<{ kind: "ok"; token: string } | { kind: "sin_permiso" }> {
+  ): Promise<{ kind: "ok"; token: string } | { kind: "sin_permiso" } | { kind: "rejected" }> {
     let response: Response
     try {
       response = await fetcher(`${HOSTS[credentials.mode]}/security/v1/Token/Generate`, {
@@ -137,8 +137,16 @@ export function izipay(fetcher: typeof fetch = fetch): IzipayAdapter {
     }
     if (response.ok && body.code === "00" && typeof body.response?.token === "string")
       return { kind: "ok", token: body.response.token }
-    // 4xx: el código de comercio o la clave no sirven (o el pedido no es válido para Izipay).
-    if (response.status >= 400 && response.status < 500) return { kind: "sin_permiso" }
+    // 401/403: no reconoce el código de comercio o la clave. Otro 4xx (un dato que no le gustó) no
+    // prueba que las claves dejaron de servir; 408 y 429 son «no respondió».
+    if (response.status === 401 || response.status === 403) return { kind: "sin_permiso" }
+    if (
+      response.status >= 400 &&
+      response.status < 500 &&
+      response.status !== 408 &&
+      response.status !== 429
+    )
+      return { kind: "rejected" }
     throw unreachable()
   }
   return {
@@ -150,6 +158,7 @@ export function izipay(fetcher: typeof fetch = fetch): IzipayAdapter {
         orderNumber,
         amountCents: 0,
       })
+      if (permit.kind === "rejected") throw unreachable()
       if (permit.kind !== "ok")
         throw new StoreError(
           409,

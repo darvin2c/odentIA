@@ -2866,6 +2866,11 @@ export const paymentAttempt = pgTable(
     orderId: uuid("order_id").notNull(),
     provider: text("provider").$type<PaymentLinkProvider>().notNull(),
     providerRef: text("provider_ref"),
+    /**
+     * Los números anteriores del mismo intento (Izipay abre cada ventana con su número): se siguen
+     * consultando, por si la clienta pagó en una ventana vieja y el aviso no llegó.
+     */
+    previousRefs: text("previous_refs").array().notNull().default(sql`'{}'::text[]`),
     checkoutUrl: text("checkout_url"),
     amountCents: integer("amount_cents").notNull(),
     currency: text("currency").notNull(),
