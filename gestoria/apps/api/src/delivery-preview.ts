@@ -416,9 +416,7 @@ export function answerOf(config: DeliveryConfig, question: string, currency: str
       return answer("Por ahora la tienda no cobra al recibir: se paga antes de la entrega.", [
         { text: "Lo dice porque el pago al recibir está apagado en Cobros." },
       ])
-    const cap = onDeliveryPolicy.maxCents
-      ? `, hasta ${money(onDeliveryPolicy.maxCents)}`
-      : ""
+    const cap = onDeliveryPolicy.maxCents ? `, hasta ${money(onDeliveryPolicy.maxCents)}` : ""
     const who = onDeliveryPolicy.onlyReturning ? " (solo para clientas que ya compraron)" : ""
     return answer(
       check.ok

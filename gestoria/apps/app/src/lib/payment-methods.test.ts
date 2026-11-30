@@ -95,10 +95,10 @@ describe("Cobros en tres formas", () => {
       onDeliverySummaryLine({ enabled: false, maxCents: 30000, onlyReturning: false }, "PEN"),
     ).toBe("Pago al recibir: apagado en Cobros")
     expect(
-      onDeliverySummaryLine({ enabled: true, maxCents: 30000, onlyReturning: false }, "PEN").replace(
-        /\s/g,
-        " ",
-      ),
+      onDeliverySummaryLine(
+        { enabled: true, maxCents: 30000, onlyReturning: false },
+        "PEN",
+      ).replace(/\s/g, " "),
     ).toBe("Pago al recibir, hasta S/ 300, para todas")
   })
 

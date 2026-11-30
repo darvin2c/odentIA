@@ -72,7 +72,10 @@ const PROVIDER_OFFERED: Record<GatewayProvider, readonly GatewayMethod[]> = {
 export function gatewayMethodsOf(
   provider: GatewayProvider,
   methods?: readonly GatewayMethod[],
-): { enabled: { id: GatewayMethod; label: string }[]; disabled: { id: GatewayMethod; label: string }[] } {
+): {
+  enabled: { id: GatewayMethod; label: string }[]
+  disabled: { id: GatewayMethod; label: string }[]
+} {
   const offered = PROVIDER_OFFERED[provider]
   // Mercado Pago en Perú cobra con tarjeta y Yape sin interruptores por forma.
   const activeIds =

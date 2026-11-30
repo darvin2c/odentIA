@@ -649,10 +649,7 @@ export async function previewOnDelivery(
     const failedTrip =
       input.failedTrip ??
       (
-        await tx
-          .select({ failedTrip: store.failedTrip })
-          .from(store)
-          .where(eq(store.id, storeId))
+        await tx.select({ failedTrip: store.failedTrip }).from(store).where(eq(store.id, storeId))
       )[0]?.failedTrip ??
       "first_store"
     return screenOf(tx, storeId, policyOf(input), false, failedTrip, places)
@@ -748,13 +745,6 @@ export async function saveOnDelivery(
       subject: "Pago al recibir",
       detail: { ...policy, failedTrip },
     })
-    return screenOf(
-      tx,
-      storeId,
-      policy,
-      true,
-      failedTrip,
-      await onDeliveryPlacesIn(tx, storeId),
-    )
+    return screenOf(tx, storeId, policy, true, failedTrip, await onDeliveryPlacesIn(tx, storeId))
   })
 }

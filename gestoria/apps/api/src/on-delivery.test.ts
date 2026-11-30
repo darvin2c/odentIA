@@ -505,10 +505,11 @@ describe("la política en Configuración › Cobros", () => {
         .status,
     ).toBe(403)
     expect((await call("lucia", "DELETE", `${base}/payment-methods/${ids.yape}`)).status).toBe(403)
-    // Una persona de otra tienda no ve nada de esta tienda.
-    expect((await call("otra", "GET", `${base}/on-delivery-policy`)).status).toBe(403)
-    expect((await call("otra", "GET", `${base}/payments-and-delivery`)).status).toBe(403)
-    expect((await call("otra", "GET", `${base}/payment-gateways`)).status).toBe(403)
+    // Una persona de otra tienda no ve nada de esta tienda (404, sin revelar que existe).
+    expect((await call("otra", "GET", `${base}/on-delivery-policy`)).status).toBe(404)
+    expect((await call("otra", "GET", `${base}/payments-and-delivery`)).status).toBe(404)
+    expect((await call("otra", "GET", `${base}/payment-gateways`)).status).toBe(404)
+    expect((await call("otra", "GET", `${base}/payment-link`)).status).toBe(404)
     // Guardar la política sin `failedTrip` ni `places` (como hace Cobros ahora) conserva lo de Entregas.
     const kept = await call("rosa", "PUT", `${base}/on-delivery-policy`, {
       enabled: true,

@@ -7,8 +7,8 @@ import { describe, expect, it } from "vitest"
 import { proposeZones } from "./delivery.js"
 import { type DeliveryConfig, limaCity, type Method, placeFacts } from "./delivery-facts.js"
 import { amountOf, answerOf, samplesOf, topicOf, withDraft } from "./delivery-preview.js"
-import { DEFAULT_ON_DELIVERY } from "./on-delivery.js"
 import { cityArea, type LngLat } from "./geo/geo.js"
+import { DEFAULT_ON_DELIVERY } from "./on-delivery.js"
 
 const GAMARRA: LngLat = [-77.015, -12.0655]
 

@@ -8,7 +8,17 @@ import {
   useFormSurface,
 } from "@odentia/ui-patterns"
 import { Link } from "@tanstack/react-router"
-import { AlertTriangle, Check, Clock, Info, Package, Pencil, Plus, Store, Trash2 } from "lucide-react"
+import {
+  AlertTriangle,
+  Check,
+  Clock,
+  Info,
+  Package,
+  Pencil,
+  Plus,
+  Store,
+  Trash2,
+} from "lucide-react"
 import { type ElementType, type ReactNode, useId, useState } from "react"
 import { z } from "zod"
 import { MoneyInput } from "../fields"

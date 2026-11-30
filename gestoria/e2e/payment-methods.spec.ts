@@ -72,7 +72,9 @@ test("Cobros en tres formas: En línea, Con captura (Yape + QR, transferencia + 
   await expect(page.getByRole("heading", { name: "Al recibir", level: 2 })).toBeVisible()
   await expect(page.getByText("Lo anota quien entrega")).toBeVisible()
   await expect(
-    page.getByText("En las tres formas, el pedido se entrega solo con el pago completo confirmado."),
+    page.getByText(
+      "En las tres formas, el pedido se entrega solo con el pago completo confirmado.",
+    ),
   ).toBeVisible()
   // Se quitaron la tabla «Quién confirma cada pago» y la línea de comisión.
   await expect(page.getByRole("heading", { name: "Quién confirma cada pago" })).toHaveCount(0)
@@ -166,7 +168,18 @@ test("Cobros en tres formas: En línea, Con captura (Yape + QR, transferencia + 
   await expect(page.getByRole("button", { name: /Configurar|Agregar otra/ })).toHaveCount(0)
   await expect(page.getByText("Encendido").first()).toBeVisible()
   await noSideScroll(page)
+  await shot(page, "cobros-ventas-1440")
+
+  // Apagar «Aceptar pago al recibir» en Cobros se refleja en Entregas al instante (regla única).
   await as("rosa")
+  await page.goto(PAYMENT_METHODS)
+  await page.getByRole("switch", { name: /^Aceptar pago al recibir: encendido/ }).click()
+  await expect(page.getByText("Pago al recibir: apagado, Sofi pide el pago antes")).toBeVisible()
+  await page.goto(`/s/${STORE_ID}/settings/delivery`)
+  await expect(page.getByText("Pago al recibir: apagado en Cobros").first()).toBeVisible()
+  await page.goto(PAYMENT_METHODS)
+  await page.getByRole("switch", { name: /^Aceptar pago al recibir: apagado/ }).click()
+  await expect(page.getByText("Pago al recibir: encendido")).toBeVisible()
 })
 
 test("Mercado Pago entrando a la cuenta: modo prueba con S/ 1, cobrar de verdad y desconectar", async ({

@@ -126,24 +126,33 @@ export function PaymentMethodsPage() {
     (m) => m.isActive && (m.kind === "yape" || m.kind === "plin"),
   )
 
-  // Estado del bloque 3 (Al recibir)
-  const cashMethod = payments.find((m) => m.kind === "cash") ?? null
-  const posMethod = payments.find((m) => m.kind === "pos") ?? null
+  // Estado del bloque 3 (Al recibir): detecta por tipo además de `kind` para no duplicar filas
+  // creadas por la API solo con `typeCode` ("10" efectivo, "48" POS), priorizando la fila activa.
+  const isCashDoor = (m: PaymentMethod) =>
+    m.collection === "on_delivery" && (m.kind === "cash" || m.typeCode === "10")
+  const isPosDoor = (m: PaymentMethod) =>
+    m.collection === "on_delivery" && (m.kind === "pos" || m.typeCode === "48")
+  const cashMethod =
+    payments.find((m) => isCashDoor(m) && m.isActive) ?? payments.find(isCashDoor) ?? null
+  const posMethod =
+    payments.find((m) => isPosDoor(m) && m.isActive) ?? payments.find(isPosDoor) ?? null
   const otherDoorMethods = payments.filter(
-    (m) => m.collection === "on_delivery" && m.kind !== "cash" && m.kind !== "pos",
+    (m) => m.collection === "on_delivery" && m.id !== cashMethod?.id && m.id !== posMethod?.id,
   )
-  const hasCashOrPos = Boolean(cashMethod?.isActive || posMethod?.isActive)
+  const hasCashOrPos = payments.some((m) => m.isActive && (isCashDoor(m) || isPosDoor(m)))
 
-  const warnings = onDelivery.data
-    ? cobrosWarnings({
-        policy: onDelivery.data.policy,
-        failedTrip: onDelivery.data.failedTrip,
-        places: onDelivery.data.places,
-        onlineActive,
-        proofActive,
-        hasCashOrPos,
-      })
-    : []
+  // Espera a que las cuatro lecturas estén resueltas para no mostrar avisos falsos mientras cargan.
+  const warnings =
+    onDelivery.data && lists.data && gateways.data && linkStatus.data
+      ? cobrosWarnings({
+          policy: onDelivery.data.policy,
+          failedTrip: onDelivery.data.failedTrip,
+          places: onDelivery.data.places,
+          onlineActive,
+          proofActive,
+          hasCashOrPos,
+        })
+      : []
 
   return (
     <>
@@ -251,22 +260,24 @@ function BlockFrame({
       aria-labelledby={headingId}
       className="elevated overflow-hidden rounded-xl border bg-card"
     >
-      <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2 px-5 py-4">
-        <div className="flex min-w-0 flex-1 items-start gap-3">
-          <span
-            aria-hidden
-            className="flex size-7 shrink-0 items-center justify-center rounded-full bg-surface-muted text-sm font-semibold text-foreground"
-          >
-            {number}
-          </span>
-          <div className="flex min-w-0 flex-col gap-0.5">
+      <div className="flex flex-col gap-2 px-5 py-4">
+        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+          <div className="flex min-w-0 items-center gap-3">
+            <span
+              aria-hidden
+              className="flex size-7 shrink-0 items-center justify-center rounded-full bg-surface-muted text-sm font-semibold text-foreground"
+            >
+              {number}
+            </span>
             <h2 id={headingId} className="text-base font-semibold">
               {title}
             </h2>
-            {description ? <p className="text-sm text-muted-foreground">{description}</p> : null}
           </div>
+          {pill}
         </div>
-        {pill}
+        {description ? (
+          <p className="text-sm text-muted-foreground sm:pl-10">{description}</p>
+        ) : null}
       </div>
       <div className="border-t">{children}</div>
       <p className="border-t bg-surface-muted/40 px-5 py-3 text-xs text-muted-foreground">
@@ -369,10 +380,12 @@ function OnlineBlock({
                 </Button>
               ) : !gatewayLive ? (
                 <Badge variant="outline">Apagado</Badge>
+              ) : !linkMethod ? (
+                <Badge variant="outline">Encendido</Badge>
               ) : null}
             </div>
 
-            {methods ? (
+            {gatewayLive && methods ? (
               <div className="flex flex-col gap-2 rounded-lg bg-surface-muted/50 px-4 py-3 text-sm">
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="text-muted-foreground">La clienta puede pagar con:</span>
@@ -812,7 +825,10 @@ function OnDeliveryBlock({
                     ) : null}
                     {w.linkTo === "online_and_proof" ? (
                       <span className="inline-flex flex-wrap gap-3">
-                        <a href="#bloque-en-linea" className="font-medium underline underline-offset-2">
+                        <a
+                          href="#bloque-en-linea"
+                          className="font-medium underline underline-offset-2"
+                        >
                           Ver En línea
                         </a>
                         <a
@@ -948,7 +964,7 @@ function OnDeliveryBlock({
                     </Link>
                   ) : null}
                 </span>
-                {failureLabel ? (
+                {screen.policy.advance !== "none" && failureLabel ? (
                   <span className="text-muted-foreground">Adelanto: {failureLabel}</span>
                 ) : null}
               </dd>
