@@ -36,6 +36,7 @@ import {
 import { autoUnitCents, floorOf, MAX_ORDER_CENTS } from "./pricing.js"
 import { lastEntryCost } from "./stock.js"
 import { inStore, StoreError } from "./stores.js"
+import { warrantiesIn } from "./warranty.js"
 
 /**
  * Cambiar o devolver después de entregar (entrega 8 de «gestorIA como odentIA», tablero 17,
@@ -532,8 +533,14 @@ export async function createExchangeIn(
     const costs = new Map<string, number | null>()
     for (const id of new Set(takes.map((t) => t.productId)))
       costs.set(id, await lastEntryCost(tx, id))
+    const warranties = await warrantiesIn(
+      tx,
+      storeId,
+      takes.map((t) => t.productId),
+    )
     await tx.insert(saleOrderLine).values(
       takes.map((t, position) => ({
+        warranty: warranties.get(t.productId) ?? null,
         storeId,
         orderId: order!.id,
         position,

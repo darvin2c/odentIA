@@ -92,6 +92,8 @@ interface SeedProduct {
   /** Cuántas entraron de cada variante hace seis días, y a qué costo. */
   stock: (values: string[]) => number
   costCents: (values: string[]) => number
+  /** Su garantía propia (si no, vale la de la tienda): plazo ISO 8601 y lo que cubre, o ninguna. */
+  warranty?: { kind: "custom"; duration: string; covers: string } | { kind: "none" }
   colors: [number, number, number][]
   /**
    * Sus fotos de verdad, en orden (las del prototipo, en `seed-photos/`, con sus créditos en
@@ -156,6 +158,12 @@ const CATALOG: SeedProduct[] = [
     // La 40 la piden Sofi y Despachos en la demo: el pedido por pagar de Sofi la separa.
     stock: ([size]) => (size === "43" ? 0 : size === "39" ? 3 : size === "40" ? 2 : 1),
     costCents: () => 13500,
+    // Garantía propia: más larga que la de la tienda, con lo que no cubre.
+    warranty: {
+      kind: "custom",
+      duration: "P1Y",
+      covers: "Fallas de fábrica. No cubre golpes ni agua.",
+    },
     colors: [[180, 120, 80]],
     photos: ["ankle-boot-1", "ankle-boot-2"],
   },
@@ -167,6 +175,8 @@ const CATALOG: SeedProduct[] = [
     options: [{ name: "Talla", values: sizes(38, 42) }],
     stock: () => 1,
     costCents: () => 7900,
+    // Se vende sin garantía: Sofi lo dice así y no promete otra cosa.
+    warranty: { kind: "none" },
     colors: [[147, 197, 253]],
     photos: ["loafer-2"],
   },
@@ -308,6 +318,15 @@ export async function seedDemoConfiguration(tx: Db, storeId: string): Promise<vo
         listPriceCents: seed.listPriceCents,
         minPriceCents: seed.minPriceCents ?? null,
         options: seed.options,
+        ...(seed.warranty?.kind === "custom"
+          ? {
+              warranty: "custom" as const,
+              warrantyDuration: seed.warranty.duration,
+              warrantyCovers: seed.warranty.covers,
+            }
+          : seed.warranty
+            ? { warranty: "none" as const }
+            : {}),
         createdAt: daysAgo(8),
       })
       .returning({ id: product.id })

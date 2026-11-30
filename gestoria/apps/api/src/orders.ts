@@ -21,10 +21,9 @@ import {
   product,
   productLink,
   productPhoto,
-  promotion as storePromotion,
-  promotionItem,
   productQuantityPrice,
   productVariant,
+  promotionItem,
   type ReceiptType,
   returnCase,
   saleOrder,
@@ -36,6 +35,7 @@ import {
   storeEvent,
   storePaymentLink,
   storePaymentMethod,
+  promotion as storePromotion,
   whatsappSend,
 } from "@gestoria/db"
 import {
@@ -164,6 +164,7 @@ import { existingOrderUrl, hasStoreLinkIn, storefrontOrderUrl } from "./storefro
 import { inStore, StoreError } from "./stores.js"
 import { sameText } from "./text.js"
 import { dayIn, storeClockIn } from "./time.js"
+import { warrantiesIn } from "./warranty.js"
 
 /**
  * Los pedidos de una tienda (paso B4 del lienzo B, tableros 2, 5 y 14): armarlos, cobrarlos y
@@ -1354,7 +1355,7 @@ export async function createOrderIn(
   // Por pagar, separa lo suyo las horas de la tienda (o lo que vale su precio negociado, si vence
   // antes): no se le vende a otra clienta mientras tanto (también lo que Sofi armó pagado con su
   // saldo a favor, hasta que gestorIA lo pasa). Uno de prueba no separa stock real.
-  const flashMinutes = q.lines.flatMap(line => line.payMinutes ? [line.payMinutes] : [])
+  const flashMinutes = q.lines.flatMap((line) => (line.payMinutes ? [line.payMinutes] : []))
   const holdHours = state === "to_pay" && !options.test ? await holdHoursIn(tx, storeId) : 0
   const heldUntil =
     state === "to_pay" && !options.test
@@ -1406,11 +1407,17 @@ export async function createOrderIn(
   const costs = new Map<string, number | null>()
   for (const v of variants.values())
     if (!costs.has(v.productId)) costs.set(v.productId, await lastEntryCost(tx, v.productId))
+  const warranties = await warrantiesIn(
+    tx,
+    storeId,
+    [...variants.values()].map((v) => v.productId),
+  )
   await tx.insert(saleOrderLine).values(
     input.lines.map((line, i) => {
       const v = variants.get(line.variantId)!
       const priced = q.lines[i]!
       return {
+        warranty: warranties.get(v.productId) ?? null,
         storeId,
         orderId: order!.id,
         position: i,
@@ -3783,10 +3790,18 @@ export async function changeOrderIn(
         unitCostCents: await lastEntryCost(tx, v.productId),
         costCaptured: true,
       })
+  // La garantía con que se vendió se conserva; la de un producto que se suma es la de hoy.
+  const kept = new Map(before.map((line) => [line.productId, line.warranty]))
+  const fresh = await warrantiesIn(
+    tx,
+    storeId,
+    [...variants.values()].map((v) => v.productId).filter((id) => !kept.has(id)),
+  )
   const lines = input.lines.map((line, i) => {
     const v = variants.get(line.variantId)!
     const priced = q.lines[i]!
     return {
+      warranty: kept.get(v.productId) ?? fresh.get(v.productId) ?? null,
       storeId,
       orderId,
       position: i,

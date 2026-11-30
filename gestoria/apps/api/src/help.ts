@@ -689,9 +689,20 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
         id: "politica-de-cambios",
         q: "¿Cómo pongo mi política de cambios y devoluciones?",
         a: [
-          "En Configuración, en «Cambios y devoluciones» (también desde el menú ⋯ de Pedidos, «Política de cambios y devoluciones»). Viene con la recomendada para tu rubro: eliges si aceptas cambios y devoluciones de dinero, los plazos, la garantía si vino con falla, las condiciones (sin uso, con etiqueta o caja), lo que no se cambia, cómo vuelve el dinero, quién paga el envío de vuelta y qué ofrece Sofi si no hay stock. Todo se elige: no se escribe nada.",
+          "En Configuración, en «Cambios y devoluciones» (también desde el menú ⋯ de Pedidos, «Política de cambios y devoluciones»). Viene con la recomendada para tu rubro: eliges si aceptas cambios y devoluciones de dinero, los plazos, la garantía de la tienda, las condiciones (sin uso, con etiqueta o caja), lo que no se cambia, cómo vuelve el dinero, quién paga el envío de vuelta y qué ofrece Sofi si no hay stock. Todo se elige: no se escribe nada.",
           "A la derecha, «Así lo dice Sofi» muestra con tres ejemplos lo que diría Sofi con lo que eliges, y si cada caso queda dentro o fuera. Al tocar «Guardar la política», Sofi la usa desde ya y la dice con esas palabras, también fuera de tu horario.",
           "Revisar lo que volvió y devolver el dinero siempre lo hace una persona. Lo que vuelve dañado o en garantía no vuelve a tu stock.",
+        ],
+        needs: "settings",
+        screen: "politica",
+      },
+      {
+        id: "garantia",
+        q: "¿Cómo pongo la garantía?",
+        a: [
+          "La de la tienda se pone una sola vez en Configuración, en «Cambios y devoluciones», en «Garantía de la tienda»: Sin garantía, 7 días, 30 días, 3 meses, 6 meses, 1 año u «Otro» (un número en días, meses o años). Con «Qué cubre» (opcional) escribes lo que cubre, como «Fallas de fábrica»: Sofi lo dice con tus palabras. Vale para todos tus productos.",
+          "Un producto puede tener otra: en su ficha, en «Datos», la línea «Garantía» dice la de la tienda. Tócala para elegir «Otra para este producto» (con su plazo y lo que cubre) o «Sin garantía». Cambiarla queda en «Quién cambió qué».",
+          "La garantía que vale para un producto es la suya o, si dice «La de la tienda», la de la tienda: una sola cuenta. Sofi la dice tal cual y nunca promete otra cosa; en tu vitrina sale «Garantía: 18 meses». Cada pedido guarda la garantía con que se vendió: si la cambias después, no cambia lo ya vendido, y un reclamo por falla se revisa con ella.",
         ],
         needs: "settings",
         screen: "politica",
@@ -1396,7 +1407,7 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
         id: "margen",
         q: "¿Cuánto gano con cada producto?",
         a: [
-          "El Dueño y el Administrador pueden cambiar el costo en «Precio y ofertas de Sofi». Vale el último costo anotado en la ficha o en una entrada de stock. Cambiarlo conserva los movimientos del kardex y el costo de los pedidos ya anotados. La barra dice cuánto ganas al precio de hoy, cuánto puede ceder Sofi (del precio al mínimo) y cuánto ganas en el mínimo, sin contar el envío. Si el precio de hoy (una promoción, por ejemplo) queda bajo el mínimo o bajo el costo, lo dice ahí. La cuenta la hace gestorIA con lo guardado: se pone al día al guardarse el precio o el mínimo.",
+          "Quien configura la tienda y ve los costos puede cambiar el costo en «Precio y ofertas de Sofi». Vale el más nuevo entre el costo que pusiste en la ficha y el de la última entrada de stock con costo, y la ficha dice de dónde viene (de una entrada, o puesto por quién y cuándo). Cada cambio queda anotado con quién y cuándo. Solo quien ve los costos lo ve. Cambiarlo conserva los movimientos del kardex y el costo de los pedidos ya anotados. La barra dice cuánto ganas al precio de hoy, cuánto puede ceder Sofi (del precio al mínimo) y cuánto ganas en el mínimo, sin contar el envío. Si el precio de hoy (una promoción, por ejemplo) queda bajo el mínimo o bajo el costo, lo dice ahí. La cuenta la hace gestorIA con lo guardado: se pone al día al guardarse el precio o el mínimo.",
           "Lo que ganas en el peor caso, con el envío que pone la tienda, lo dice «Probar cuánto cobraría Sofi».",
         ],
         needs: "costs.view",

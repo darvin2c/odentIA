@@ -66,7 +66,6 @@ describe("la revisión de lo propuesto", () => {
     const out = reviewLook(
       reply({
         datos: [
-          { clave: "garantia", valor: "1 año", de: "foto", porque: "?" },
           { clave: "estado_equipo", valor: "Nuevo", de: "foto", porque: "?" },
         ],
         descripcion: "Audífonos con batería de 20 horas.",
@@ -78,7 +77,6 @@ describe("la revisión de lo propuesto", () => {
     expect(fields(out)).toEqual([
       "question:compatible",
       "question:estado_equipo",
-      "question:garantia",
       "keywords",
     ])
     expect(out.proposals.at(-1)).toMatchObject({ value: ["audífonos"] })

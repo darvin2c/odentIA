@@ -1313,6 +1313,7 @@ async function search(ctx: SofiToolContext, args: z.infer<typeof SCHEMAS.search_
                   : {}),
                 ...(ficha.colors.length ? { colors: ficha.colors } : {}),
                 ...(ficha.video ? { video: ficha.video } : {}),
+                warranty: ficha.warranty,
                 can_offer: ficha.can_offer.length
                   ? ficha.can_offer
                   : ["nada: este producto va a su precio"],

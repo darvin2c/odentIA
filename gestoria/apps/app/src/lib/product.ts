@@ -1,4 +1,5 @@
 import type { ProductOption, Promotion, QuantityPrice, Relation } from "./store"
+import type { ProductWarranty } from "./warranty"
 
 /**
  * La ficha del producto (lienzo «La ficha del producto», prototipo aprobado): lo que la pantalla
@@ -150,7 +151,13 @@ export interface Sheet {
   fromCents: number
   toCents: number
   lastCostCents: number | null
+  /** De dónde viene el costo (solo con `costs.view`): la última entrada o lo puesto a mano. */
+  costOrigin: { kind: "manual" | "entry"; at: string; by: string | null } | null
   costWarning: unknown
+  /** La garantía que dice el producto: la de la tienda, una propia o ninguna. */
+  warranty: ProductWarranty
+  /** Lo que dice la garantía de la tienda («30 días, fallas de fábrica»); nulo si no da. */
+  warrantyStore: string | null
   updatedAt: string
 }
 
@@ -220,6 +227,7 @@ export interface Draft {
   listPriceCents: number
   unitCostCents: number | null
   minPriceCents: number | null
+  warranty: ProductWarranty
   status: StatusDraft
   industry: ProductIndustry | null
   industryData: Record<string, IndustryValue | null>
@@ -368,6 +376,7 @@ export function draftOf(sheet: Sheet, grid: Grid | null = gridOf(sheet)): Draft 
     listPriceCents: sheet.listPriceCents,
     minPriceCents: sheet.minPriceCents,
     unitCostCents: sheet.lastCostCents,
+    warranty: { ...sheet.warranty },
     status: statusOf(sheet),
     industry: sheet.industry,
     industryData: { ...sheet.industryData },
@@ -402,6 +411,7 @@ export const PATCH_FIELDS = [
   "listPriceCents",
   "minPriceCents",
   "unitCostCents",
+  "warranty",
   "status",
   "industry",
   "industryData",
@@ -765,6 +775,7 @@ export const FIELD_NAMES: Record<string, string> = {
   listPriceCents: "el precio",
   minPriceCents: "el mínimo",
   unitCostCents: "el costo",
+  warranty: "la garantía",
   status: "el estado",
   industry: "el rubro",
   industryData: "los datos del rubro",
@@ -779,4 +790,21 @@ export const FIELD_NAMES: Record<string, string> = {
   links: "la venta cruzada",
   options: "los colores y las tallas",
   question: "una pregunta",
+}
+
+/**
+ * De dónde viene el costo del producto (decisión D22): «S/ 70, de la entrada de hoy» o «S/ 72, puesto
+ * por Rosa». El costo es el más nuevo entre lo puesto a mano y la última entrada con costo.
+ */
+export function costOriginText(
+  sheet: Pick<Sheet, "lastCostCents" | "costOrigin">,
+  fmt: (cents: number) => string,
+  day: (iso: string) => string,
+): string | null {
+  const { lastCostCents: cents, costOrigin: origin } = sheet
+  if (cents === null || !origin) return null
+  if (origin.kind === "manual")
+    return `${fmt(cents)}, puesto por ${origin.by ?? "alguien del equipo"}`
+  const when = day(origin.at)
+  return `${fmt(cents)}, de la entrada ${when === "hoy" || when === "ayer" ? `de ${when}` : `del ${when}`}`
 }

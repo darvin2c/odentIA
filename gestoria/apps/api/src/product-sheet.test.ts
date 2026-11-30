@@ -162,10 +162,8 @@ describe("la plantilla de cada rubro (decisión 1)", () => {
       "home",
     ])
     const tecnologia = seen.json.industries.find((r: { id: string }) => r.id === "technology")
-    expect(tecnologia.fields.find((f: { key: string }) => f.key === "garantia")).toMatchObject({
-      type: "option",
-      needed: true,
-    })
+    // La garantía ya no es un dato del rubro: es una sola, la del producto o la de la tienda.
+    expect(tecnologia.fields.find((f: { key: string }) => f.key === "garantia")).toBeUndefined()
     const fields = [
       { key: "material", needed: true },
       { key: "horma", needed: true },

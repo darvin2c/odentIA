@@ -245,16 +245,6 @@ export const INDUSTRIES: Record<ProductIndustry, Industry> = {
         keys: ["nuevo", "original", "usado", "reacondicionado", "caja"],
       },
       {
-        // La garantía de la tienda es un dato del rubro, como en el prototipo: Sofi la dice tal
-        // cual está aquí y nunca la promete si falta.
-        key: "garantia",
-        label: "Garantía",
-        type: "option",
-        options: ["3 meses", "6 meses", "1 año"],
-        needed: true,
-        keys: ["garantía", "falla", "malogra"],
-      },
-      {
         key: "incluye",
         label: "Qué trae la caja",
         type: "text",
@@ -320,14 +310,6 @@ export const INDUSTRIES: Record<ProductIndustry, Industry> = {
         needed: false,
         visible: "etiqueta",
         keys: ["lava", "limpia", "funda", "mancha"],
-      },
-      {
-        // En el tablero 10 del lienzo, Hogar suma la garantía; el prototipo no la trae.
-        key: "garantia",
-        label: "Garantía",
-        type: "text",
-        needed: false,
-        keys: ["garantía", "falla", "malogra"],
       },
     ],
   },
@@ -609,7 +591,8 @@ export function applyIndustryData(
       continue
     }
     const parsed = valueSchema(field).safeParse(raw)
-    if (!parsed.success) fields[`industryData.${key}`] = parsed.error.issues[0]?.message ?? "No vale"
+    if (!parsed.success)
+      fields[`industryData.${key}`] = parsed.error.issues[0]?.message ?? "No vale"
     else data[key] = parsed.data
   }
   return Object.keys(fields).length > 0 ? { ok: false, fields } : { ok: true, data }

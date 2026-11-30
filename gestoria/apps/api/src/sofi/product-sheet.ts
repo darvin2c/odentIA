@@ -11,6 +11,7 @@ import {
 import { and, asc, desc, eq, inArray, isNotNull } from "drizzle-orm"
 import { type TemplateField, templateIn } from "../industries.js"
 import { sameText } from "../text.js"
+import { resolveWarranty, sofiWarrantyWords, storeWarrantyIn } from "../warranty.js"
 
 /**
  * Lo que Sofi lee de la ficha de cada producto (lienzo «La ficha del producto», tableros 11, 12 y
@@ -125,6 +126,8 @@ export interface SofiProductFacts {
   video: string | null
   /** Lo que Sofi puede ofrecer de este producto para cerrar; lo demás, no. */
   can_offer: string[]
+  /** La garantía que vale para este producto, tal cual: nunca promete otra (decisión D5). */
+  warranty: string
 }
 
 /** Lo que Sofi lee de la ficha de varios productos, en su misma transacción (`withAgent`). */
@@ -177,6 +180,7 @@ export async function sofiFactsIn(
     .where(and(eq(productVideo.storeId, storeId), inArray(productVideo.productId, productIds)))
     .orderBy(asc(productVideo.createdAt))
   const templates = new Map<string, TemplateField[]>()
+  const storeWarranty = await storeWarrantyIn(tx, storeId)
   for (const row of rows) {
     let template: TemplateField[] = []
     if (row.industry) {
@@ -225,6 +229,7 @@ export async function sofiFactsIn(
       }),
       video: video ? video.label || "Video del producto" : null,
       can_offer: offers,
+      warranty: sofiWarrantyWords(resolveWarranty(row, storeWarranty)),
     })
   }
   return facts

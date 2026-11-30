@@ -288,17 +288,40 @@ export async function recordReturn(
   })
 }
 
-/** El último costo escrito en la ficha o en una entrada, incluidas las variantes retiradas. */
-export async function lastEntryCost(tx: Db, productId: string): Promise<number | null> {
-  const [row] = await tx.execute<{ cost: number | null }>(sql`
-    select cost from (
-      select cost_cents as cost, cost_set_at as at, id from product
+/** De dónde viene el costo de un producto: de lo puesto a mano en la ficha o de una entrada de stock. */
+export interface CostOrigin {
+  /** Nulo: se quitó a mano y no hay costo. */
+  cents: number | null
+  kind: "manual" | "entry"
+  at: Date
+  /** Quién lo puso a mano (cuenta de la persona); nulo en una entrada. */
+  by: string | null
+}
+
+/**
+ * El costo del producto es el más nuevo entre el puesto a mano en la ficha y la última entrada de
+ * stock con costo (incluidas las variantes retiradas), con su origen (lienzo de productos, D22).
+ */
+export async function costOriginIn(tx: Db, productId: string): Promise<CostOrigin | null> {
+  const [row] = await tx.execute<{
+    cost: number | null
+    kind: "manual" | "entry"
+    at: Date | string
+    by: string | null
+  }>(sql`
+    select cost, kind, at, by from (
+      select cost_cents as cost, 'manual' as kind, cost_set_at as at, cost_set_by as by, id from product
       where id = ${productId} and cost_set_at is not null
       union all
-      select m.unit_cost_cents, m.created_at, m.id from stock_movement m
+      select m.unit_cost_cents, 'entry', m.created_at, null, m.id from stock_movement m
       join product_variant v on v.id = m.variant_id
       where v.product_id = ${productId} and m.kind = 'entry' and m.unit_cost_cents is not null
     ) costs order by at desc, id desc limit 1
   `)
-  return row?.cost ?? null
+  return row ? { cents: row.cost, kind: row.kind, at: new Date(row.at), by: row.by } : null
+}
+
+/** El último costo escrito en la ficha o en una entrada, incluidas las variantes retiradas. */
+export async function lastEntryCost(tx: Db, productId: string): Promise<number | null> {
+  return (await costOriginIn(tx, productId))?.cents ?? null
 }

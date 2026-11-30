@@ -31,6 +31,7 @@ import { dateWords, valueText } from "./sofi/product-sheet.js"
 import { contactLinks } from "./store-rules.js"
 import { inStore } from "./stores.js"
 import { dayIn, storeClockIn } from "./time.js"
+import { resolveWarranty, storefrontWarranty, storeWarrantyIn } from "./warranty.js"
 
 /**
  * La página de un producto en la vitrina de la tienda (lienzo «La ficha del producto», «Vitrina
@@ -320,6 +321,7 @@ export async function showcaseIn(
       sizes: sizeIndex < 0 ? [] : row.options[sizeIndex]!.values,
       variants: shown,
       answers: answers.map((a) => ({ question: a.question, answer: a.answer! })),
+      warranty: storefrontWarranty(resolveWarranty(row, await storeWarrantyIn(db, storeId))),
       facts: template
         .map((field) => ({
           label: field.label,
