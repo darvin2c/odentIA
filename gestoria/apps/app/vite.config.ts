@@ -18,4 +18,6 @@ export default defineConfig({
     // que el tope por archivo del hosting; el motor se baja de su versión fija al pedirlo.
     conditions: ["onnxruntime-web-use-extern-wasm", ...defaultClientConditions],
   },
+  // El worker de «Quitar el fondo» carga ONNX Runtime recién al usarlo: va como módulo.
+  worker: { format: "es" },
 })

@@ -1,7 +1,6 @@
 import { mkdirSync } from "node:fs"
 import { resolve } from "node:path"
 import { expect, type Page, test } from "@playwright/test"
-import sharp from "sharp"
 import { ACCOUNT, API_PORT, WEB } from "./environment"
 
 /**
@@ -11,9 +10,7 @@ import { ACCOUNT, API_PORT, WEB } from "./environment"
  * (Ventas) sin «Probar como clienta». No es un recorrido: corre solo con `E2E_DEMO=1` y deja las
  * imágenes en `CAPTURAS_DIR`.
  *
- * Quitar el fondo se intenta de verdad en este navegador (WebGPU); si no puede, se captura el
- * aviso, y la propuesta se sube como la subiría la pantalla, armada aquí con la foto de la vitrina
- * y su fondo claro hecho transparente (solo para ver la pantalla, no es el modelo).
+ * El recorte usa el modelo real. A 390 px se quita WebGPU para recorrer el procesador.
  */
 
 const DEMO = "6a1d6b52-6f73-4a5c-9b3a-5c0a1d0e2401"
@@ -60,32 +57,14 @@ async function openPhotos(page: Page) {
   await page.locator("#fotos").scrollIntoViewIfNeeded()
 }
 
-/** La propuesta como la sube la pantalla: la vitrina con su fondo claro transparente. */
-async function uploadProposal(headers: Record<string, string>, photoId: string) {
-  const original = await fetch(`${API}/api/stores/${DEMO}/photos/${photoId}`, { headers })
-  const { data, info } = await sharp(Buffer.from(await original.arrayBuffer()))
-    .ensureAlpha()
-    .raw()
-    .toBuffer({ resolveWithObject: true })
-  for (let i = 0; i < data.length; i += 4) {
-    const light = Math.min(data[i]!, data[i + 1]!, data[i + 2]!)
-    if (light > 200) data[i + 3] = 0
-  }
-  const png = await sharp(data, { raw: info }).png().toBuffer()
-  const sent = await fetch(`${API}/api/stores/${DEMO}/photos/${photoId}/remove-background`, {
-    method: "POST",
-    headers: { ...headers, "content-type": "image/png" },
-    body: new Uint8Array(png),
-  })
-  expect(sent.status).toBe(201)
-}
-
 for (const width of [1440, 390] as const)
   test(`«Quitar el fondo» y su propuesta, ${width}`, async ({ page }) => {
     page.on("console", (m) => {
       if (m.text().includes("sin-fondo")) console.log(`navegador: ${m.text().slice(0, 300)}`)
     })
     const headers = await as("rosa")
+    if (width === 390)
+      await page.addInitScript(() => Object.defineProperty(navigator, "gpu", { value: undefined }))
     const id = await productId(headers, width > 600 ? "Mocasín azul" : "Sandalia")
     await page.setViewportSize({ width, height: width > 600 ? 900 : 844 })
     await page.goto(`/s/${DEMO}/catalog/${id}`)
@@ -99,21 +78,9 @@ for (const width of [1440, 390] as const)
     await page.waitForTimeout(1500)
     await shot(page, `fondo-quitando-${width}`)
     const done = page.getByText("Listo: la foto sin fondo es una propuesta")
-    const cannot = page.getByText(/Este equipo no puede quitar el fondo/)
-    await expect(done.or(cannot)).toBeVisible({ timeout: 300_000 })
-    const real = await done.isVisible()
-    await shot(page, real ? `fondo-hecho-${width}` : `fondo-no-puede-${width}`)
-    console.log(
-      `capturas: quitar el fondo a ${width}: ${real ? "hecho en el navegador" : "sin WebGPU"} en ${Math.round((Date.now() - started) / 1000)} s`,
-    )
-    if (!real) {
-      const media = (await (
-        await fetch(`${API}/api/stores/${DEMO}/products/${id}/media`, { headers })
-      ).json()) as { photos: { id: string }[] }
-      await uploadProposal(headers, media.photos[0]!.id)
-      await page.reload()
-      await openPhotos(page)
-    }
+    await expect(done).toBeVisible({ timeout: 300_000 })
+    await shot(page, `fondo-hecho-${width}`)
+    console.log(`Recorte real a ${width} px en ${Math.round((Date.now() - started) / 1000)} s`)
     await page.getByRole("button", { name: "Sin fondo" }).first().click()
     await expect(page.getByRole("button", { name: "Usar esta" })).toBeVisible()
     await shot(page, `fondo-propuesta-${width}`)

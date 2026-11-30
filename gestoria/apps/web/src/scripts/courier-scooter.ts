@@ -207,6 +207,8 @@ export function createCourierScooter(
     alpha: true,
     antialias: true,
     premultipliedAlpha: true,
+    // Sin aceleración, animarla con el procesador gasta el celular: es un adorno, no se muestra.
+    failIfMajorPerformanceCaveat: true,
   })
   renderer.setClearColor(0x000000, 0)
   let broken = false

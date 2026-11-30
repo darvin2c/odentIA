@@ -138,8 +138,11 @@ export function Start({
   const [locating, setLocating] = useState(false)
   const [problem, setProblem] = useState<string | null>(null)
   const [wantPeru, setWantPeru] = useState(false)
+  const [noMap, setNoMap] = useState(false)
   const settled = useSettled(pin, 350)
   const [frameAt, setFrameAt] = useState<LngLat | null>(setup.point)
+  // Sin mapa, no se pide tocarlo.
+  const byHand = noMap ? "elige tu distrito" : "toca el mapa o elige tu distrito"
   const jump = (point: LngLat) => {
     setPin(point)
     setFrameAt(point)
@@ -176,7 +179,7 @@ export function Start({
   })
   const locate = () => {
     if (!("geolocation" in navigator)) {
-      setProblem("Este navegador no da tu ubicación: toca el mapa o elige tu distrito.")
+      setProblem(`Este navegador no da tu ubicación: ${byHand}.`)
       return
     }
     setLocating(true)
@@ -190,8 +193,8 @@ export function Start({
         setLocating(false)
         setProblem(
           error.code === error.PERMISSION_DENIED
-            ? "No diste permiso para ver tu ubicación: toca el mapa o elige tu distrito."
-            : "No pudimos saber dónde estás: toca el mapa o elige tu distrito.",
+            ? `No diste permiso para ver tu ubicación: ${byHand}.`
+            : `No pudimos saber dónde estás: ${byHand}.`,
         )
       },
       { enableHighAccuracy: true, timeout: 10_000, maximumAge: 60_000 },
@@ -253,6 +256,8 @@ export function Start({
         gestures="cooperative"
         frame={frameAt ? box(frameAt, 0.03) : box(LIMA, 0.12)}
         className="h-72 sm:h-96 lg:h-[28rem]"
+        without="Elige tu distrito en el buscador o usa tu ubicación."
+        onUnavailable={() => setNoMap(true)}
       >
         {!pin ? (
           <p className="pointer-events-none absolute inset-x-0 top-3 z-10 mx-auto w-fit max-w-[90%] rounded-full bg-background/95 px-3 py-1.5 text-center text-sm shadow">
@@ -273,7 +278,9 @@ export function Start({
             ) : proposal.data ? (
               "Tu punto no cae en un distrito (¿quedó en el mar o en el límite?). "
             ) : null}
-            Arrástralo o toca el mapa si no es exacto.
+            {noMap
+              ? "Si no es exacto, usa tu ubicación estando donde despachas."
+              : "Arrástralo o toca el mapa si no es exacto."}
           </>
         ) : (
           <span className="text-muted-foreground">
@@ -646,6 +653,7 @@ export function Zones({
   const [fullscreen, setFullscreen] = useState(false)
   const [tab, setTab] = useState("zonas")
   const [view, setView] = useState<MapView>("price")
+  const [noMap, setNoMap] = useState(false)
   const rings = byKm(fleet.zones)
   const provinces = drawnProvinces(setup.city)
   const shapes = useShapes(provinces, setup.geo.version)
@@ -833,9 +841,10 @@ export function Zones({
         {wide ? (
           // Con el cajón abierto al lado, la página se angosta: el mapa pasa arriba y sigue a la vista.
           <div className="flex flex-col gap-2 @max-3xl:sticky @max-3xl:top-0 @max-3xl:z-20 @max-3xl:order-1 @max-3xl:bg-background @3xl:sticky @3xl:top-4">
-            {rings ? null : <ViewPicker view={view} onChange={setView} />}
+            {rings || noMap ? null : <ViewPicker view={view} onChange={setView} />}
             <DeliveryMap
               {...mapProps}
+              onUnavailable={() => setNoMap(true)}
               frame={frame}
               className={cn(
                 "h-[42dvh] min-h-64 @3xl:min-h-[30rem]",
@@ -872,17 +881,29 @@ export function Zones({
                 <span className="truncate text-xs text-muted-foreground">
                   {rings
                     ? "Por distancia desde tu tienda"
-                    : canEdit
+                    : canEdit && !noMap
                       ? "Toca un distrito para cambiar su zona"
                       : "Cada distrito con su zona"}
                 </span>
               </div>
             </div>
-            {rings ? null : (
+            {rings || noMap ? null : (
               <ViewPicker view={view} onChange={setView} className="border-b px-2 py-1.5" />
             )}
             <DeliveryMap
               {...mapProps}
+              onUnavailable={() => setNoMap(true)}
+              fallback={
+                <ZoneList
+                  fleet={fleet}
+                  canEdit={canEdit}
+                  rings={rings}
+                  onZone={(name) => {
+                    setFullscreen(false)
+                    onOpen({ kind: "zone", name })
+                  }}
+                />
+              }
               frame={probe ? null : frame}
               gestures="free"
               className="min-h-0 flex-1 rounded-none border-0"

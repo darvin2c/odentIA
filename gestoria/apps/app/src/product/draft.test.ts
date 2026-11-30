@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest"
 import { ApiError } from "../lib/api"
 import { cellKey, type Sheet } from "../lib/product"
-import { type GridSaved, ProductSheetStore, type SaveApi } from "./draft"
+import { copyData, type GridSaved, ProductSheetStore, type SaveApi } from "./draft"
 
 /** Una zapatilla blanca en 35 y 36, con 3 de cada una. */
 function sheet(stock: { "35": number; "36": number }): Sheet {
@@ -375,5 +375,15 @@ describe("la misma ficha en dos pestañas", () => {
     await until(() => store.getSnapshot().status.kind === "saved")
     expect(store.getSnapshot().draft.listPriceCents).toBe(15900)
     expect(s.now().listPriceCents).toBe(15900)
+  })
+})
+
+describe("sin structuredClone", () => {
+  it("copia los datos de la ficha sin compartir nada con el original", () => {
+    const original = { colors: [{ value: "blanca", photoId: null, hex2: undefined }], n: 3 }
+    const copy = copyData(original)
+    expect(copy).toStrictEqual(original)
+    copy.colors[0]!.value = "negra"
+    expect(original.colors[0]!.value).toBe("blanca")
   })
 })

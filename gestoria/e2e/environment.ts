@@ -58,3 +58,14 @@ export async function choose(trigger: Locator, option: string | RegExp) {
     .getByRole("option", { name: option, exact: typeof option === "string" })
     .click()
 }
+
+/** Reproduce un navegador sin WebGL2 sin alterar su lienzo 2D ni el resto de la página. */
+export async function withoutWebGL2(page: Page) {
+  await page.addInitScript(() => {
+    HTMLCanvasElement.prototype.getContext = new Proxy(HTMLCanvasElement.prototype.getContext, {
+      apply(getContext, canvas, args) {
+        return args[0] === "webgl2" ? null : Reflect.apply(getContext, canvas, args)
+      },
+    })
+  })
+}

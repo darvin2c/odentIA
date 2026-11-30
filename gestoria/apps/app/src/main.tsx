@@ -1,3 +1,5 @@
+// Primero: lo que falta en navegadores antiguos, antes de que alguien lo use.
+import "./lib/compat"
 import { BrandProvider, Toaster } from "@odentia/ui"
 import {
   AccessLinkPasswordGate,

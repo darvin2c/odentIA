@@ -281,8 +281,8 @@ export function WebCard({ coverId }: { coverId: string | null }) {
                 variant="ghost"
                 aria-label="Copiar el enlace"
                 onClick={() => {
-                  void navigator.clipboard
-                    ?.writeText(`https://${url}`)
+                  // Sin portapapeles (navegador antiguo o sin https) también lo dice.
+                  void (async () => navigator.clipboard.writeText(`https://${url}`))()
                     .then(() => toast.success("Enlace copiado"))
                     .catch(() => toast.error("No se pudo copiar"))
                 }}

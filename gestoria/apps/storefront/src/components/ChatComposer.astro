@@ -33,6 +33,8 @@ const { mode, timeZone, shopName } = Astro.props
 <noscript>Para escribirle a la tienda desde aquí, activa JavaScript en tu navegador.</noscript>
 
 <script>
+  import { newId } from "../lib/new-id"
+
   interface Message {
     author: "customer" | "sofi" | "person"
     text: string
@@ -74,16 +76,24 @@ const { mode, timeZone, shopName } = Astro.props
     let waiting: Draft | null = null
     let busy = false
 
+    // El borrador, también en memoria: con el almacenamiento bloqueado el mensaje igual sale y
+    // repetirlo conserva su id.
+    let held: Draft | null = null
     const stored = (): Draft | null => {
       try {
-        return JSON.parse(sessionStorage.getItem(key) ?? "null")
+        return JSON.parse(sessionStorage.getItem(key) ?? "null") ?? held
       } catch {
-        return null
+        return held
       }
     }
     const keep = (draft: Draft | null) => {
-      if (draft) sessionStorage.setItem(key, JSON.stringify(draft))
-      else sessionStorage.removeItem(key)
+      held = draft
+      try {
+        if (draft) sessionStorage.setItem(key, JSON.stringify(draft))
+        else sessionStorage.removeItem(key)
+      } catch {
+        // Sin almacenamiento el borrador vive mientras la página esté abierta.
+      }
     }
 
     // Los estilos de la lista son de la página: lo nuevo lleva su misma marca.
@@ -193,7 +203,7 @@ const { mode, timeZone, shopName } = Astro.props
       const text = input.value.trim()
       const draft = stored()
       // El mismo texto conserva su id; si cambia, es otro mensaje.
-      if (draft?.text !== text) keep(text ? { id: crypto.randomUUID(), text } : null)
+      if (draft?.text !== text) keep(text ? { id: newId(), text } : null)
     })
     input.addEventListener("keydown", (event) => {
       if (event.key !== "Enter" || event.shiftKey || event.isComposing) return
@@ -205,7 +215,7 @@ const { mode, timeZone, shopName } = Astro.props
       const text = input.value.trim()
       if (!text || busy) return
       const draft = stored()
-      const message = draft?.text === text ? draft : { id: crypto.randomUUID(), text }
+      const message = draft?.text === text ? draft : { id: newId(), text }
       keep(message)
       void deliver(message)
     })
