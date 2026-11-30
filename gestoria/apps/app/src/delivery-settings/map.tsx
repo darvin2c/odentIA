@@ -2,7 +2,7 @@ import { cn } from "@odentia/ui"
 import { LoadingState } from "@odentia/ui-patterns"
 import { type ReactNode, useEffect, useId, useRef, useState } from "react"
 import type { LngLat } from "../lib/zones"
-import { LIMA, neighbour } from "../map/geo"
+import { hasDistricts, LIMA, neighbour } from "../map/geo"
 import { closeMap, type Engine, hasWebGL2, hostIn, openMap } from "../map/open"
 import type { DeliveryOptions, DeliveryView, Ring } from "../map/types"
 import { MapUnavailable, ZONES_HINT } from "../map/unavailable"
@@ -258,7 +258,7 @@ export default function DeliveryMap(p: MapProps) {
       <p className="sr-only" aria-live="polite">
         {announce}
       </p>
-      {own ? (
+      {own && hasDistricts(p.districts) ? (
         <p className="pointer-events-none absolute bottom-10 left-2 z-10 max-w-[70%] rounded-md bg-background/90 px-2 py-1 text-xs text-muted-foreground shadow-sm">
           Sin el mapa de calles: se ven tus distritos
           {roads ? " y las avenidas principales" : ""}.

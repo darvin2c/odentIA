@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest"
 import type { DistrictCollection } from "../delivery-settings/data"
 import type { LngLat } from "../lib/zones"
 import { ZONE_TONES } from "../lib/zones"
-import { circle, districtFill, namesThatFit, neighbour, ringTop } from "./geo"
+import { circle, districtFill, hasDistricts, namesThatFit, neighbour, ringTop } from "./geo"
 
 const district = (u: string, c: LngLat) => ({
   type: "Feature" as const,
@@ -56,5 +56,12 @@ describe("lo que se dibuja", () => {
     expect(
       namesThatFit([box("a", 0, 0), box("b", 30, 5), box("c", 90, 0), box("d", 30, 40)]),
     ).toEqual(new Set(["a", "c", "d"]))
+  })
+})
+
+describe("hasDistricts", () => {
+  it("el aviso de «se ven tus distritos» no sale mientras no haya ninguno dibujado", () => {
+    expect(hasDistricts({ type: "FeatureCollection", features: [] })).toBe(false)
+    expect(hasDistricts(districts)).toBe(true)
   })
 })

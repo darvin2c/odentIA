@@ -146,8 +146,10 @@ function infer(
     }
     thread.onerror = (event) => {
       console.warn(`sin-fondo: se cayó el worker (${engine})`, event.message)
-      // Sin haber contestado nunca, lo que no llegó es su archivo.
-      fail(answered ? new EngineFailed(event.message) : noDownload())
+      // Sin haber contestado nunca, el worker ni arrancó (p. ej. un navegador que no abre workers de
+      // módulo: Safari < 15, Firefox < 114): no es la red, es que este equipo no puede. Las
+      // fallas reales de descarga las avisa el worker con su propio mensaje.
+      fail(answered ? new EngineFailed(event.message) : unsupported())
     }
     thread.postMessage({ engine, input, model: held } satisfies CutoutRequest)
   })

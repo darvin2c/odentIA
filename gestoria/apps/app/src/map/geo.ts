@@ -5,6 +5,9 @@
 import type { DistrictCollection } from "../delivery-settings/data"
 import { type LngLat, ZONE_TONES } from "../lib/zones"
 
+/** El aviso del mapa propio habla de distritos: solo sale si ya hay alguno dibujado. */
+export const hasDistricts = (d: DistrictCollection) => d.features.length > 0
+
 export const LIMA: LngLat = [-77.03, -12.06]
 export const FOCUS_COLOR = "#c2410c"
 export const SELECTED_COLOR = "#0f172a"

@@ -191,10 +191,12 @@ describe("la vuelta", () => {
     expect(browser.terminated).toEqual(["cpu", "cpu"])
   })
 
-  it("si el worker no llega a abrir, es que no se bajó", async () => {
+  it("si el worker ni arranca, dice que este navegador no puede, no que falló la descarga", async () => {
     const browser = fakeBrowser()
     browser.answers.push(() => "crash")
-    await expect((await fresh()).removeBackground(photo)).rejects.toThrow(/No se pudo bajar/)
+    const error = await (await fresh()).removeBackground(photo).catch((e: Error) => e)
+    expect((error as Error).message).toMatch(/Este navegador no puede quitar el fondo/)
+    expect((error as Error).message).not.toMatch(/No se pudo bajar/)
   })
 
   it("va una a la vez", async () => {
