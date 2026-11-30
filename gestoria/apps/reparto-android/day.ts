@@ -248,7 +248,9 @@ export function sharingText(stops: number, names: string, lowBattery: boolean): 
 /** «Tu ubicación está en pausa desde las 3:20 p. m.»; sin la hora, solo que está en pausa. */
 export function pausedText(since: string | null): string {
   if (!since || Number.isNaN(Date.parse(since))) return "Tu ubicación está en pausa."
-  return `Tu ubicación está en pausa desde ${atClock(since).replace(/^a /, "")}.`
+  // «p. m.» ya termina en punto: no se dobla.
+  const at = atClock(since).replace(/^a /, "")
+  return `Tu ubicación está en pausa desde ${at}${at.endsWith(".") ? "" : "."}`
 }
 
 /**
@@ -435,6 +437,20 @@ export function quickAmounts(due: number, currency: string): Quick[] {
     if (second) out.push({ key: "b", label: money(second, currency), cents: second })
   }
   out.push({ key: "other", label: "Otro", cents: null })
+  return out
+}
+
+/**
+ * Los montos rápidos con el que dijo la clienta (Sofi le preguntó con cuánto paga): si no está
+ * entre ellos, ocupa el lugar del billete más grande, así se elige de un toque y no hace falta
+ * escribirlo («Otro» abre el teclado y tapa la pantalla).
+ */
+export function quickWithSaid(quick: Quick[], said: number | null, due: number, currency: string): Quick[] {
+  if (!said || said <= due || quick.some((q) => q.cents === said)) return quick
+  const slot = quick.findIndex((q) => q.key === "b")
+  const at = slot >= 0 ? slot : quick.findIndex((q) => q.key === "other")
+  const out = [...quick]
+  out.splice(at, slot >= 0 ? 1 : 0, { key: "said", label: money(said, currency), cents: said })
   return out
 }
 

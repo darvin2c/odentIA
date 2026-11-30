@@ -482,7 +482,7 @@ function Hero({ before, word, children }: { before: string; word: string; childr
         </View>
         <View style={{ flexDirection: "row", alignItems: "flex-end", gap: 10 }}>
           <View style={{ flex: 1 }}>
-            <Title before={before} word={word} color="#ffffff" size={38} />
+            <Title before={before} word={word} color="#ffffff" size={38} wordSize={41} />
           </View>
           <SofiAttentive />
         </View>

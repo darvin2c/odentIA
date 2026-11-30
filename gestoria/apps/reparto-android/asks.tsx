@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react"
-import { Modal, ScrollView, View } from "react-native"
-import { SafeAreaProvider, useSafeAreaInsets } from "react-native-safe-area-context"
+import { BackHandler, ScrollView, View } from "react-native"
+import { useSafeAreaInsets } from "react-native-safe-area-context"
 import { type Ask, answer, currentAsk, onAsk } from "./ask"
 import { Action, Bar, Note, Sheet, T } from "./controls"
 import { SofiAttentive } from "./orders"
@@ -55,23 +55,34 @@ export function Asks() {
   )
 }
 
-/** «Tu ubicación, solo durante el reparto»: antes de que Android pregunte, quién la ve y cuándo. */
+/**
+ * «Tu ubicación, solo durante el reparto»: antes de que Android pregunte, quién la ve y cuándo. Va
+ * encima de la pantalla de trabajo y no en un `Modal`: dentro de un `Modal` Android no cambia el
+ * color de los íconos de arriba y quedaban blancos sobre el fondo claro. «Atrás» es «Ahora no».
+ */
 function LocationScreen({ names }: { names: string }) {
-  return (
-    <Modal visible animationType="slide" onRequestClose={() => answer(false)} statusBarTranslucent>
-      <SafeAreaProvider>
-        <LocationBody names={names} />
-      </SafeAreaProvider>
-    </Modal>
-  )
-}
-
-function LocationBody({ names }: { names: string }) {
   const theme = useTheme()
   const insets = useSafeAreaInsets()
+  useEffect(() => {
+    const sub = BackHandler.addEventListener("hardwareBackPress", () => {
+      answer(false)
+      return true
+    })
+    return () => sub.remove()
+  }, [])
   return (
     <ScrollView
-      style={{ flex: 1, backgroundColor: theme.bg }}
+      accessibilityViewIsModal
+      style={{
+        position: "absolute",
+        top: 0,
+        left: 0,
+        right: 0,
+        bottom: 0,
+        zIndex: 100,
+        elevation: 100,
+        backgroundColor: theme.bg,
+      }}
       contentContainerStyle={{
         flexGrow: 1,
         paddingTop: insets.top + 18,

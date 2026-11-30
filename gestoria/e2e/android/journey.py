@@ -13,6 +13,7 @@ import struct
 import subprocess
 import sys
 import time
+import urllib.error
 import urllib.request
 import uuid
 import xml.etree.ElementTree as ET
@@ -65,8 +66,14 @@ def send(url, data=None, token=None, method=None):
         headers["Authorization"] = "Bearer " + token
     req = urllib.request.Request(url, data=None if data is None else json.dumps(data).encode(),
                                  headers=headers, method=method)
-    with urllib.request.urlopen(req, timeout=12) as res:
-        return json.loads(res.read() or b"null")
+    try:
+        with urllib.request.urlopen(req, timeout=12) as res:
+            return json.loads(res.read() or b"null")
+    except urllib.error.HTTPError as error:
+        # Lo que dijo el servidor, para saber por qué (un 409 a secas no dice nada).
+        detail = error.read().decode(errors="replace")[:400]
+        raise RuntimeError(f"{error.code} {method or ('POST' if data is not None else 'GET')} "
+                           f"{url.replace(API, '')}: {detail}") from error
 
 
 def send_form(url, fields, files, token):
@@ -164,6 +171,14 @@ def press(node):
     adb("shell", "input", "tap", str((x + right) // 2), str((y + bottom) // 2))
 
 
+def hide_keyboard():
+    """Cierra el teclado si está abierto (Atrás solo lo cierra; no sale de la pantalla)."""
+    shown = adb("shell", "dumpsys", "input_method")
+    if "mInputShown=true" in shown or "isInputViewShown=true" in shown:
+        adb("shell", "input", "keyevent", "KEYCODE_BACK")
+        time.sleep(1)
+
+
 def back():
     adb("shell", "input", "keyevent", "KEYCODE_BACK")
     time.sleep(1)
@@ -250,6 +265,8 @@ def register_and_welcome():
     type_into("Tu nombre", "Kevin Rojas")
     type_into("Correo", "kevin@reparto.test")
     type_into("Contraseña", "clave-de-prueba")
+    # Con el teclado abierto, la casilla y el botón quedan debajo: se cierra antes de tocarlos.
+    hide_keyboard()
     tap(r"Acepto los términos de uso y la política de privacidad", scroll=True)
     tap("Crear mi cuenta", scroll=True)
     wait(r"Revisa tu correo")
@@ -393,6 +410,9 @@ def complete_order():
     # teclado abierto: el vuelto y el botón siguen a la vista.
     tap("Otro", button=True)
     type_into(r"¿Cuánto te dio\? .*", "150")
+    # La tecla «Enter» de adb saca a Android del modo táctil y dibuja el foco del teclado físico
+    # (el recuadro gris en «Justo»): un toque en la pregunta lo devuelve al modo táctil.
+    tap_if(r"¿Cuánto te dio\?", timeout=3, widget="android.widget.TextView")
     wait(r"Dale de vuelto .*21(?:[,.]00)?")
     shot("08-cobrar-teclado")
     tap(r"Recibí .*Entregado", button=True)
@@ -456,11 +476,16 @@ def seed_gallery(seed):
         order = new_order(owner, STORE, name="Ana Torres Vilca", phone="+51987000555",
                           address="Arequipa", method=yape, delivery=method,
                           variant=seed["variant"], packed=False)
-        paid(order)
-        maybe("anotar la agencia", lambda: send(STORE + "/orders/" + order + "/shipping",
-                                               {"agency": "Shalom", "tracking": None}, owner))
-        send(STORE + "/orders/" + order + "/courier", {"courier": {"courierId": courier}}, owner)
-        send(STORE + "/orders/" + order + "/packed", {}, owner)
+        # Cada paso con su nombre: si uno no se puede, el registro dice cuál y qué respondió.
+        for name, step in (
+            ("pagarlo", lambda: paid(order)),
+            ("anotar la agencia", lambda: send(STORE + "/orders/" + order + "/shipping",
+                                               {"agency": "Shalom", "tracking": None}, owner)),
+            ("asignarle a Kevin", lambda: send(STORE + "/orders/" + order + "/courier",
+                                               {"courier": {"courierId": courier}}, owner)),
+            ("empacarlo", lambda: send(STORE + "/orders/" + order + "/packed", {}, owner)),
+        ):
+            maybe(f"{name} (pedido por agencia)", step)
         return order
     if yape:
         ids["ana"] = maybe("crear el pedido por agencia de Ana", agency)

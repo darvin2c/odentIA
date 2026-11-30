@@ -69,6 +69,7 @@ import {
   proofNotConfirmed,
   qrRows,
   quickAmounts,
+  quickWithSaid,
   sharingText,
   stopLine,
   type StoreSection,
@@ -1809,9 +1810,9 @@ function DeliverScreen({
   const ways = waysOf(order, day.methods)
   // Lo que cobra en la puerta lo dice el servidor (`doorCentsOf`), no esta pantalla.
   const due = order.doorCents || order.dueCents
-  const quick = quickAmounts(due, currency)
   // Si Sofi ya supo con cuánto paga en efectivo, parte de ahí: lo cambia si en la puerta es otro.
   const said = order.paysWithCents
+  const quick = quickWithSaid(quickAmounts(due, currency), said, due, currency)
   const saidQuick = quick.find((q) => q.cents !== null && q.cents === said)
   const [way, setWay] = useState<Way | null>(
     (said && ways.some((w) => w.value === "cash")) || (ways.length === 1 && ways[0]?.value === "cash")
@@ -1842,14 +1843,6 @@ function DeliverScreen({
   const quickPick = quick.find((q) => q.key === pick)
   const given = pick === "other" ? parseMoney(typed, currency) : (quickPick?.cents ?? null)
   const change = way === "cash" ? changeText(given, due, currency) : null
-  // El pie crece al elegir (montos, «Otro», la foto): el medio baja para que la forma de pago
-  // elegida no quede tapada.
-  const body = useRef<ScrollView>(null)
-  // biome-ignore lint/correctness/useExhaustiveDependencies: se baja cada vez que cambia lo elegido
-  useEffect(() => {
-    const later = setTimeout(() => body.current?.scrollToEnd({ animated: true }), 250)
-    return () => clearTimeout(later)
-  }, [way, pick])
   const deliver = async (
     payments: { methodId: string; amountCents: number }[],
     how: string,
@@ -1918,7 +1911,7 @@ function DeliverScreen({
             onChangeText={setTyped}
             placeholder={amountText(due, currency)}
             placeholderTextColor="#8b8b93"
-            error={change && !change.ok && typed ? " " : undefined}
+            invalid={Boolean(change && !change.ok && typed)}
           />
         ) : null}
         {change?.ok ? (
@@ -2017,7 +2010,6 @@ function DeliverScreen({
     <Frame
       onBack={onBack}
       compact={compact}
-      scroll={body}
       head={
         <Who
           label={`${paid ? "Entregar" : "Cobrar"} · ${order.number}`}
@@ -2064,7 +2056,6 @@ function DeliverScreen({
         </>
       ) : (
         <>
-          <ProductLine day={day} order={order} photoHeaders={photoHeaders} />
           {refused ? (
             <Note tone="bad" alert>
               No se confirmó el Yape. Toma otra foto o cobra de otra forma.
@@ -2083,6 +2074,9 @@ function DeliverScreen({
               }}
             />
           )}
+          {/* Arriba el monto y las formas de pago, siempre a la vista sobre el pie (que crece al
+              elegir); lo que entrega, debajo: queda un deslizamiento más abajo en un celular chico. */}
+          <ProductLine day={day} order={order} photoHeaders={photoHeaders} />
           {way === "cash" && said ? (
             <T size={15} color={theme.muted}>
               {name} dijo que paga con {money(said, currency)}.

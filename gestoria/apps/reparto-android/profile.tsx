@@ -39,18 +39,28 @@ export function Title({
   after = "",
   color,
   size = 31,
+  wordSize = Math.round(size * 1.2),
 }: {
   before: string
   word: string
   after?: string
   color?: string
   size?: number
+  /** La cursiva: 1,2 veces el título; en la cabecera de la entrada, 41 con el título de 38. */
+  wordSize?: number
 }) {
   const theme = useTheme()
   return (
-    <T accessibilityRole="header" size={size} weight={700} color={color} style={{ letterSpacing: -1, lineHeight: Math.round(size * 1.12) }}>
+    <T
+      accessibilityRole="header"
+      size={size}
+      weight={700}
+      color={color}
+      // `letter-spacing: -.035em` del lienzo.
+      style={{ letterSpacing: -size * 0.035, lineHeight: Math.round(size * 1.08) }}
+    >
       {before}
-      <T size={Math.round(size * 1.2)} color={color === "#ffffff" ? "#ff7a3d" : theme.link} style={serif()}>
+      <T size={wordSize} color={color === "#ffffff" ? "#ff7a3d" : theme.link} style={[serif(), { letterSpacing: 0 }]}>
         {word}
       </T>
       {after}

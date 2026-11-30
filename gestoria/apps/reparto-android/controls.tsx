@@ -13,7 +13,7 @@ import {
   View,
   type ViewStyle,
 } from "react-native"
-import Svg, { Defs, Pattern, Rect } from "react-native-svg"
+import Svg, { Path, Rect } from "react-native-svg"
 import { Icon, type IconName } from "./icons"
 import { font, initials, BRAND, type Palette, useTheme, INK, ORANGE } from "./theme"
 
@@ -140,6 +140,16 @@ export function Action({
       setBusy(false)
     }
   }
+  // Chico o justo: en una línea. Si con la letra del celular no cabe, se achica de a poco (se
+  // mide lo que dibujó Android: `adjustsFontSizeToFit` cortaba «Abrir el mapa» en «Abrir el»).
+  const fit = Boolean(small || tight)
+  const [shrink, setShrink] = useState(1)
+  const fitted = useRef(label)
+  if (fitted.current !== label) {
+    fitted.current = label
+    if (shrink !== 1) setShrink(1)
+  }
+  const off = Boolean(disabled) && as !== "link" && as !== "outline"
   return (
     <View style={style}>
       <Pressable
@@ -154,41 +164,55 @@ export function Action({
           {
             minHeight: small ?? (as === "link" ? 48 : compact ? 56 : 60),
             borderRadius: small ? (small < 46 ? 11 : small > 46 ? 13 : 14) : compact ? 16 : 18,
+            overflow: "hidden",
+            justifyContent: "center",
+          },
+          look.box,
+          pressed && { opacity: 0.7 },
+        ]}
+      >
+        {/* Siempre la misma estructura: el rayado va detrás y nunca tapa el texto. */}
+        <Stripes on={off} dark={theme.dark} />
+        <View
+          style={{
             flexDirection: "row",
             alignItems: "center",
             justifyContent: "center",
             gap: tight ? 6 : 8,
             paddingHorizontal: tight ? 8 : small ? (small < 46 ? 14 : 12) : 16,
             paddingVertical: small ? 0 : 6,
-            overflow: "hidden",
-          },
-          look.box,
-          pressed && { opacity: 0.7 },
-        ]}
-      >
-        {disabled && as !== "link" && as !== "outline" ? <Stripes dark={theme.dark} /> : null}
-        {busy ? (
-          <ActivityIndicator color={look.text} />
-        ) : (
-          <>
-            {icon ? <Icon name={icon} color={look.text} size={small ? 18 : 22} /> : null}
-            <T
-              size={textSize}
-              weight={as === "link" || as === "soft" ? 600 : 700}
-              color={look.text}
-              // Chico o justo, en una línea: con letra grande se achica en vez de partirse.
-              numberOfLines={small || tight ? 1 : undefined}
-              adjustsFontSizeToFit={Boolean(small || tight)}
-              minimumFontScale={0.6}
-              style={[
-                { textAlign: "center", flexShrink: 1 },
-                as === "link" && { textDecorationLine: "underline" },
-              ]}
-            >
-              {label}
-            </T>
-          </>
-        )}
+            zIndex: 1,
+          }}
+        >
+          {busy ? (
+            <ActivityIndicator color={look.text} />
+          ) : (
+            <>
+              {icon && shrink > 0.7 ? (
+                <Icon name={icon} color={look.text} size={small ? 18 : 22} />
+              ) : null}
+              <T
+                size={Math.round(textSize * shrink * 10) / 10}
+                weight={as === "link" || as === "soft" ? 600 : 700}
+                color={look.text}
+                onTextLayout={
+                  fit
+                    ? (event) => {
+                        if (event.nativeEvent.lines.length > 1 && shrink > 0.6)
+                          setShrink((value) => Math.max(0.6, value - 0.08))
+                      }
+                    : undefined
+                }
+                style={[
+                  { textAlign: "center", flexShrink: 1 },
+                  as === "link" && { textDecorationLine: "underline" },
+                ]}
+              >
+                {label}
+              </T>
+            </>
+          )}
+        </View>
       </Pressable>
       {error ? (
         <T accessibilityRole="alert" size={15} color={theme.bad} style={{ marginTop: 6 }}>
@@ -201,32 +225,37 @@ export function Action({
 
 /**
  * El botón apagado, rayado como en el lienzo (`.B.off`: franjas de 10 a 135°), detrás del texto.
- * No se anuncia: el botón ya dice que está apagado.
+ * Se dibuja con el tamaño medido del botón (con «100 %» quedaba una franja lisa a la derecha) y con
+ * polígonos, sin `Pattern`. No se anuncia: el botón ya dice que está apagado.
  */
-export function Stripes({ dark }: { dark: boolean }) {
+export function Stripes({ on, dark }: { on: boolean; dark: boolean }) {
+  const [size, setSize] = useState({ width: 0, height: 0 })
   const [a, b] = dark ? ["#26262a", "#2e2e33"] : ["#e4e4e7", "#ededf0"]
+  const band = 10 * Math.SQRT2
+  const bands: string[] = []
+  if (on && size.width > 0) {
+    const { width: w, height: h } = size
+    // Bandas entre las rectas x + y = c y x + y = c + 10√2: 10 de ancho, inclinadas 45°.
+    for (let c = 0; c < w + h + band * 2; c += band * 2)
+      bands.push(`M${c} 0H${c + band}L${c + band - h} ${h}H${c - h}Z`)
+  }
   return (
-    <Svg
+    <View
       accessible={false}
       pointerEvents="none"
-      style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0 }}
-      width="100%"
-      height="100%"
+      onLayout={(event) => {
+        const { width, height } = event.nativeEvent.layout
+        if (width !== size.width || height !== size.height) setSize({ width, height })
+      }}
+      style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0, zIndex: 0 }}
     >
-      <Defs>
-        <Pattern
-          id="off"
-          patternUnits="userSpaceOnUse"
-          width={20}
-          height={20}
-          patternTransform="rotate(45)"
-        >
-          <Rect x={0} y={0} width={10} height={20} fill={a} />
-          <Rect x={10} y={0} width={10} height={20} fill={b} />
-        </Pattern>
-      </Defs>
-      <Rect x={0} y={0} width="100%" height="100%" fill="url(#off)" />
-    </Svg>
+      {on && size.width > 0 ? (
+        <Svg width={size.width} height={size.height}>
+          <Rect x={0} y={0} width={size.width} height={size.height} fill={b} />
+          <Path d={bands.join("")} fill={a} />
+        </Svg>
+      ) : null}
+    </View>
   )
 }
 
@@ -236,11 +265,14 @@ export function Field({
   error,
   bare,
   prefix,
+  invalid,
   ...props
 }: TextInputProps & {
   label: string
   big?: boolean
   error?: string
+  /** Lo escrito no alcanza: el borde en rojo, sin repetir el motivo (lo dice el pie). */
+  invalid?: boolean
   /** Sin la etiqueta a la vista (la pregunta ya va encima); se sigue anunciando. */
   bare?: boolean
   /** Lo que va antes de la cifra, dentro de la caja («S/»). */
@@ -260,7 +292,7 @@ export function Field({
           minHeight: 56,
           borderRadius: 15,
           borderWidth: 2,
-          borderColor: error ? theme.bad : focused ? theme.chosenLine : theme.line,
+          borderColor: error || invalid ? theme.bad : focused ? theme.chosenLine : theme.line,
           backgroundColor: theme.card,
           paddingHorizontal: 14,
           flexDirection: "row",
@@ -589,11 +621,14 @@ export function Segments<V extends string>({
 }) {
   const theme = useTheme()
   const per = columns ?? options.length
+  // En una sola fila mientras quepan (los cuatro montos también a 360, como `C_360`): cada uno
+  // con el mismo ancho, que puede achicarse por debajo de su texto.
+  const wrap = options.length > per
   return (
     <View
       accessibilityRole="radiogroup"
       accessibilityLabel={label}
-      style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}
+      style={{ flexDirection: "row", flexWrap: wrap ? "wrap" : "nowrap", gap: 6 }}
     >
       {options.map((option) => {
         const on = value === option.value
@@ -606,8 +641,9 @@ export function Segments<V extends string>({
             accessibilityState={{ checked: on }}
             onPress={() => onChange(option.value)}
             style={{
-              flexBasis: `${Math.floor(100 / per) - 2}%`,
-              flexGrow: 1,
+              ...(wrap
+                ? { flexBasis: `${Math.floor(100 / per) - 2}%` as const, flexGrow: 1 }
+                : { flex: 1, minWidth: 0 }),
               minHeight: height,
               borderRadius: 14,
               borderWidth: on ? 3 : 2,
@@ -630,6 +666,8 @@ export function Segments<V extends string>({
               size={height < 60 ? 16 : 15}
               weight={height < 60 ? 700 : 600}
               color={color}
+              numberOfLines={2}
+              maxFontSizeMultiplier={1.3}
               style={{ textAlign: "center" }}
             >
               {option.label}

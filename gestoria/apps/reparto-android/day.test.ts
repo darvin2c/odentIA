@@ -10,6 +10,7 @@ import {
   isSaved,
   leaveLabel,
   pausedText,
+  quickWithSaid,
   sharingText,
   streetLabel,
   leaveNote,
@@ -411,9 +412,20 @@ describe("la franja y los rótulos de «Hoy» (tablero 06 y 11)", () => {
 
   it("en pausa dice desde qué hora, si se sabe", () => {
     const at = new Date(2026, 10, 30, 15, 20).toISOString()
-    expect(plain(pausedText(at))).toMatch(/^Tu ubicación está en pausa desde las 3:20 p\. m\.\.$/)
+    expect(plain(pausedText(at))).toMatch(/^Tu ubicación está en pausa desde las 3:20 p\. m\.$/)
     expect(plain(pausedText(new Date(2026, 10, 30, 13, 5).toISOString()))).toMatch(/desde la 1:05/)
     expect(pausedText(null)).toBe("Tu ubicación está en pausa.")
+  })
+
+  it("el monto que dijo la clienta va entre los rápidos, sin abrir el teclado", () => {
+    const quick = quickAmounts(12900, "PEN")
+    const keys = (q: { key: string }[]) => q.map((one) => one.key)
+    const withSaid = quickWithSaid(quick, 20000, 12900, "PEN")
+    expect(keys(withSaid)).toEqual(["exact", "a", "said", "other"])
+    expect(withSaid[2]?.cents).toBe(20000)
+    expect(quickWithSaid(quick, 15000, 12900, "PEN")).toBe(quick)
+    expect(quickWithSaid(quick, null, 12900, "PEN")).toBe(quick)
+    expect(quickWithSaid(quick, 10000, 12900, "PEN")).toBe(quick)
   })
 
   it("los rótulos no repiten la tienda que ya dice la tarjeta", () => {
