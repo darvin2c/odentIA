@@ -6,11 +6,14 @@ import { hasPending, PRIVACY, TERMS } from "./src/lib/legal"
 import { SITE_URL } from "./src/lib/site"
 
 // Términos y Privacidad quedan fuera del mapa mientras su texto conserve marcas (llevan noindex).
-// El seguimiento de una entrega tampoco va: es de cada clienta (también con noindex).
+// El seguimiento de una entrega tampoco va: es de cada clienta; ni la página de los correos de
+// Reparto, que es de quien abre su enlace (las dos con noindex).
 const offMap = new Set(
-  [...[TERMS, PRIVACY].filter(hasPending).map((doc) => doc.path), "/delivery"].map((path) =>
-    new URL(path, SITE_URL).toString(),
-  ),
+  [
+    ...[TERMS, PRIVACY].filter(hasPending).map((doc) => doc.path),
+    "/delivery",
+    "/courier/email",
+  ].map((path) => new URL(path, SITE_URL).toString()),
 )
 
 export default defineConfig({

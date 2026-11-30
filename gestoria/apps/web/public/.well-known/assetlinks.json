@@ -1,0 +1,12 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "com.gestoria24.reparto",
+      "sha256_cert_fingerprints": [
+        "82:E2:D9:CF:60:F3:D9:95:8C:18:2A:71:D3:8A:22:48:AC:9E:D9:F7:B2:43:DB:22:2D:CD:06:26:A5:15:A9:FB"
+      ]
+    }
+  }
+]

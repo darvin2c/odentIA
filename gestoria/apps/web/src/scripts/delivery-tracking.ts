@@ -1,9 +1,12 @@
 // El seguimiento de una entrega para la clienta (ADR 0249), como pieza: arma lo suyo dentro del
 // elemento que recibe, así el link del pedido puede sumarlo sin duplicarlo (con sus estilos,
 // `styles/delivery-tracking.css`). Lleva el logo y el color de la tienda, el primer nombre de quien
-// reparte y si está cerca. Sin mapa: el punto nunca llega al navegador.
+// reparte y si está cerca. Sin mapa: el punto nunca llega al navegador. Mientras va en camino,
+// Sofi en su moto (`courier-scooter.ts`, con three.js cargado aparte; ADR 0252).
 import { brandPalette, normalizeBrandColor } from "@odentia/ui/lib/brand-color"
 import { readTracking, type Tracking } from "../lib/courier"
+import { sofiPalette, storeInitials } from "../lib/sofi-palette"
+import type { CourierScooter, ScooterLook } from "./courier-scooter"
 
 export interface DeliveryTrackingOptions {
   apiURL: string
@@ -33,6 +36,7 @@ export function mountDeliveryTracking(root: HTMLElement, options: DeliveryTracki
   const logo = element("img", "seguimiento__logo")
   const shopName = element("p", "seguimiento__nombre")
   const title = element(options.heading ?? "h2", "seguimiento__titulo")
+  const ride = element("div", "seguimiento__moto")
   const news = element("div", "seguimiento__noticia")
   const status = element("p", "seguimiento__estado")
   const near = element("p", "seguimiento__cerca")
@@ -43,6 +47,12 @@ export function mountDeliveryTracking(root: HTMLElement, options: DeliveryTracki
   shop.hidden = true
   shop.append(logo, shopName)
   title.textContent = "Tu entrega"
+  ride.setAttribute("role", "img")
+  ride.setAttribute(
+    "aria-label",
+    "Sofi, un globo de chat de vidrio con dos ojos, montada en una moto de reparto",
+  )
+  ride.hidden = true
   news.setAttribute("aria-live", "polite")
   news.tabIndex = -1
   write(status, "Consultando tu pedido…")
@@ -52,7 +62,7 @@ export function mountDeliveryTracking(root: HTMLElement, options: DeliveryTracki
   retry.textContent = "Volver a intentar"
   retry.hidden = true
   news.append(status, near, problem)
-  box.append(shop, title, news, retry)
+  box.append(shop, title, ride, news, retry)
   root.replaceChildren(box)
 
   let timer = 0
@@ -65,6 +75,52 @@ export function mountDeliveryTracking(root: HTMLElement, options: DeliveryTracki
     logo.hidden = true
     logoPath = ""
   })
+
+  // La moto es un adorno: si no se puede dibujar, el seguimiento sigue igual, sin ella.
+  let scooter: CourierScooter | null = null
+  /** Cómo se ve la moto ahora; null si no hay un pedido en camino. */
+  let look: ScooterLook | null = null
+  let loading = false
+  let noScooter = false
+
+  function withoutScooter() {
+    noScooter = true
+    scooter = null
+    ride.hidden = true
+  }
+
+  async function showScooter(next: ScooterLook) {
+    look = next
+    if (noScooter) return
+    // Con su lugar ya reservado, nada salta cuando aparece.
+    ride.hidden = false
+    if (scooter) return scooter.paint(next)
+    if (loading) return
+    loading = true
+    let module: typeof import("./courier-scooter")
+    try {
+      module = await import("./courier-scooter")
+    } catch {
+      // Sin señal para traerla: se intenta otra vez en la vuelta siguiente.
+      loading = false
+      ride.hidden = true
+      return
+    }
+    loading = false
+    if (gone || !look) return
+    try {
+      scooter = module.createCourierScooter(ride, look, withoutScooter)
+    } catch {
+      withoutScooter()
+    }
+  }
+
+  function hideScooter() {
+    look = null
+    scooter?.destroy()
+    scooter = null
+    ride.hidden = true
+  }
 
   function brand(store: Extract<Tracking, { state: "on_the_way" }>["store"]) {
     shop.hidden = false
@@ -108,9 +164,15 @@ export function mountDeliveryTracking(root: HTMLElement, options: DeliveryTracki
       known = false
       write(status, "Este enlace ya no tiene una entrega en camino.")
       write(near, "")
+      hideScooter()
     } else {
       known = true
       brand(tracking.store)
+      const color = tracking.store.color ? normalizeBrandColor(tracking.store.color) : null
+      void showScooter({
+        palette: sofiPalette(color),
+        initials: storeInitials(tracking.store.name),
+      })
       write(status, `En camino con ${tracking.name}`)
       write(near, tracking.near ? `${tracking.name} está cerca` : "")
     }
@@ -144,6 +206,7 @@ export function mountDeliveryTracking(root: HTMLElement, options: DeliveryTracki
     window.clearTimeout(timer)
     document.removeEventListener("visibilitychange", wake)
     window.removeEventListener("online", wake)
+    hideScooter()
     root.replaceChildren()
   }
 }
