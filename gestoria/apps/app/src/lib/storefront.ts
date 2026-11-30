@@ -1,6 +1,16 @@
 import type { OrderState } from "./orders"
 import type { SaleState } from "./product"
 
+/** Un tramo de la descripción y sus marcas (`apps/api/src/description.ts`). */
+export interface DescriptionSpan {
+  text: string
+  bold?: true
+  italic?: true
+}
+export type DescriptionBlock =
+  | { type: "paragraph"; spans: DescriptionSpan[] }
+  | { type: "list"; items: DescriptionSpan[][] }
+
 /** El tipo de un medio de pago de la tienda (`PAYMENT_KINDS` de la base). */
 export type PaymentKind = "yape" | "plin" | "transfer" | "cash" | "pos" | "link" | "other"
 
@@ -86,6 +96,8 @@ export interface Showcase {
     name: string
     category: string | null
     description: string
+    /** La descripción con negrita, cursiva y lista, en bloques de texto (nunca HTML). */
+    descriptionBlocks: DescriptionBlock[]
     slug: string | null
     visible: boolean
     state: SaleState

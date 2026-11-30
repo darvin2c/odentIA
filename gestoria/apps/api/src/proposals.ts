@@ -12,8 +12,9 @@ import {
   product,
   productColor,
   productPhoto,
+  storeAgent,
 } from "@gestoria/db"
-import { and, asc, desc, eq, inArray, isNull, ne, or, sql } from "drizzle-orm"
+import { and, asc, desc, eq, inArray, isNotNull, isNull, ne, or, sql } from "drizzle-orm"
 import { z } from "zod"
 import type { Person } from "./account.js"
 import {
@@ -149,6 +150,27 @@ async function templatesIn(tx: Db, storeId: string) {
   const out = {} as Record<ProductIndustry, TemplateField[]>
   for (const industry of PRODUCT_INDUSTRIES) out[industry] = await templateIn(tx, storeId, industry)
   return out
+}
+
+/**
+ * Lo que la IA necesita saber de la tienda para escribir como ella (D23): cómo habla (el tono, el
+ * trato y los emojis que eligió para Sofi) y las categorías que ya tiene, para no crear
+ * «Zapatilla» junto a «Zapatillas».
+ */
+async function styleIn(tx: Db, storeId: string) {
+  const [agent] = await tx
+    .select({ tone: storeAgent.tone, address: storeAgent.address, emojis: storeAgent.emojis })
+    .from(storeAgent)
+    .where(eq(storeAgent.storeId, storeId))
+  const rows = await tx
+    .selectDistinct({ category: product.category })
+    .from(product)
+    .where(and(eq(product.storeId, storeId), isNotNull(product.category)))
+    .limit(200)
+  return {
+    style: agent ?? undefined,
+    categories: rows.flatMap((r) => (r.category ? [r.category] : [])),
+  }
 }
 
 /* -------------------------------------------------------------------------- mirar las fotos */
@@ -365,6 +387,7 @@ export async function proposeForProduct(
       ...look,
       industry: row.industry,
       templates: await templatesIn(tx, storeId),
+      ...(await styleIn(tx, storeId)),
       current: {
         name: detail.name,
         category: detail.category,
@@ -381,6 +404,8 @@ export async function proposeForProduct(
       industry: begun.industry,
       templates: begun.templates,
       current: begun.current,
+      style: begun.style,
+      categories: begun.categories,
     }),
   )
   await inStore(appDb, person, storeId, "settings", (tx) =>
@@ -424,6 +449,7 @@ export async function proposeForLoadItem(
     return {
       ...look,
       templates: await templatesIn(tx, storeId),
+      ...(await styleIn(tx, storeId)),
       current: {
         name: item.name,
         category: item.category,
@@ -438,6 +464,8 @@ export async function proposeForLoadItem(
       industry: null,
       templates: begun.templates,
       current: begun.current,
+      style: begun.style,
+      categories: begun.categories,
     }),
   )
   await inStore(appDb, person, storeId, "settings", (tx) =>
@@ -1179,5 +1207,102 @@ export async function carryProposalsIn(
         .update(productPhoto)
         .set({ colorId: look.id })
         .where(and(eq(productPhoto.productId, productId), inArray(productPhoto.id, photos)))
+  }
+}
+
+/* ------------------------------------------------- crear el producto de un borrador, todo o nada */
+
+/** Lo que quedó en pantalla del producto de un borrador al tocar «Crear producto» (D1). */
+export interface DraftFinal {
+  name: string
+  category: string | null
+  description: string
+  colors: string[]
+  industry: ProductIndustry | null
+  /** Las respuestas y los datos del rubro, por su clave. */
+  answers: Record<string, unknown>
+}
+
+const sameJson = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
+
+/**
+ * D1 («lo que se ve es lo que se guarda»): lo punteado que sigue en pantalla al crear cuenta como
+ * aceptado y queda anotado así. Aquí, lo del producto de la carga (nombre, categoría,
+ * descripción y colores): igual a lo propuesto, «usada»; escrito encima, «cambiada»; vacío o
+ * quitado, «descartada». Corre en la transacción de «Crear»; nada se escribe fuera de ella.
+ */
+export async function settleItemProposalsIn(
+  tx: Db,
+  person: Person,
+  storeId: string,
+  itemId: string,
+  final: Pick<DraftFinal, "name" | "category" | "description" | "colors">,
+) {
+  const rows = await tx
+    .select()
+    .from(aiProposal)
+    .where(
+      and(
+        eq(aiProposal.storeId, storeId),
+        eq(aiProposal.itemId, itemId),
+        eq(aiProposal.state, "proposed"),
+        isNull(aiProposal.productId),
+      ),
+    )
+    .for("update")
+  for (const row of rows) {
+    if (row.field === "color") {
+      const color = colorValue.safeParse(row.value)
+      const kept = color.success && final.colors.some((c) => sameText(c, color.data.name))
+      await decideIn(tx, person, row, kept ? "used" : "discarded")
+    } else if (row.field === "name" || row.field === "category" || row.field === "description") {
+      const now = (final[row.field] ?? "").trim()
+      if (!now) await decideIn(tx, person, row, "discarded")
+      else if (typeof row.value === "string" && row.value.trim() === now)
+        await decideIn(tx, person, row, "used")
+      else await decideIn(tx, person, row, "changed", now)
+    }
+  }
+}
+
+/**
+ * Lo mismo para lo que va a la ficha del producto ya creado (`carryProposalsIn` lo pasó): el rubro,
+ * los datos que se ven y las preguntas que se respondieron. Una pregunta sin respuesta sigue
+ * siendo una pregunta; las palabras de búsqueda (que la pantalla de crear no muestra) no se
+ * deciden aquí.
+ */
+export async function settleProductProposalsIn(
+  tx: Db,
+  person: Person,
+  storeId: string,
+  productId: string,
+  final: Pick<DraftFinal, "industry" | "answers">,
+) {
+  const rows = await tx
+    .select()
+    .from(aiProposal)
+    .where(
+      and(
+        eq(aiProposal.storeId, storeId),
+        eq(aiProposal.productId, productId),
+        eq(aiProposal.state, "proposed"),
+      ),
+    )
+    .for("update")
+  const answered = (value: unknown) => value !== undefined && value !== null && value !== ""
+  for (const row of rows) {
+    if (row.field === "industry") {
+      if (!final.industry) await decideIn(tx, person, row, "discarded")
+      else if (row.value === final.industry) await decideIn(tx, person, row, "used")
+      else await decideIn(tx, person, row, "changed", final.industry)
+    } else if (row.field.startsWith("field:")) {
+      const now = final.answers[row.field.slice("field:".length)]
+      if (!answered(now)) await decideIn(tx, person, row, "discarded")
+      else if (sameJson(now, row.value)) await decideIn(tx, person, row, "used")
+      else await decideIn(tx, person, row, "changed", now)
+    } else if (row.field.startsWith("question:")) {
+      const now = final.answers[row.field.slice("question:".length)]
+      if (answered(now)) await decideIn(tx, person, row, "changed", now)
+    }
   }
 }

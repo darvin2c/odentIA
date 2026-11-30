@@ -55,6 +55,7 @@ function page(over: Partial<Showcase["product"]> = {}): Showcase {
       name: "Zapatilla de lona",
       category: "Zapatillas",
       description: "",
+      descriptionBlocks: [],
       slug: "zapatilla-de-lona",
       visible: true,
       state: "in_stock",

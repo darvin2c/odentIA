@@ -60,8 +60,10 @@ import {
 } from "./brand.js"
 import {
   addLoadPhoto,
+  createFromDraft,
   createFromLoad,
   discardLoad,
+  draftProduct,
   joinLoadItems,
   loadBulkPatch,
   loadDetail,
@@ -69,8 +71,10 @@ import {
   loadPhotoPatch,
   loadSheet,
   moveLoadPhoto,
+  openDraft,
   openLoad,
   removeLoadPhoto,
+  storeDrafts,
   storeLoads,
   updateLoadItem,
   updateLoadItems,
@@ -1988,6 +1992,19 @@ export function createApp(deps: AppDeps) {
     const { id, loadId, itemId } = c.req.param()
     const item = await joinLoadItems(deps.appDb, c.get("person"), id, loadId, itemId, from)
     return c.json({ item })
+  })
+  // «Nuevo producto» (tablero 03): el borrador es una carga de un solo producto; «Crear producto»
+  // lo pasa al catálogo con todo lo de la pantalla, todo o nada.
+  app.get("/api/stores/:id/product-drafts", async (c) =>
+    c.json(await storeDrafts(deps.appDb, deps.storage, c.get("person"), c.req.param("id"))),
+  )
+  app.post("/api/stores/:id/product-drafts", async (c) =>
+    c.json(await openDraft(deps.appDb, c.get("person"), c.req.param("id")), 201),
+  )
+  app.post("/api/stores/:id/imports/:loadId/create-product", async (c) => {
+    const draft = await bodyOf(c, draftProduct)
+    const { id, loadId } = c.req.param()
+    return c.json(await createFromDraft(deps.appDb, c.get("person"), id, loadId, draft))
   })
   app.post("/api/stores/:id/imports/:loadId/create", async (c) => {
     const { id, loadId } = c.req.param()

@@ -188,30 +188,34 @@ describe("la pantalla donde está", () => {
     expect(helpScreenView("owner", "/no-existe")).toEqual({ title: null, suggestions: [] })
   })
 
-  it("«Cargar muchos» tiene su pantalla; «Agregar desde fotos», la suya dentro del catálogo", () => {
-    expect(helpScreenOf("/catalog/import")).toBe("cargar")
+  it("«Cargar muchos» tiene su pantalla; «Nuevo producto», la suya, con borrador", () => {
+    // «Nuevo producto» tiene su página; en el catálogo sigue siendo el catálogo.
+    expect(helpScreenOf("/catalog/new")).toBe("agregar")
     // El panel no tiene dirección propia: en el catálogo sigue siendo el catálogo.
     expect(helpScreenOf("/catalog")).toBe("catalogo")
     const load = helpScreenView("owner", "/catalog/import")
     expect(load.title).toBe("Cargar muchos")
     expect(load.suggestions[0]).toBe("¿Cómo cargo muchos productos con sus fotos de una vez?")
-    // En el catálogo se sugiere también «Agregar desde fotos», como antes.
+    // En el catálogo se sugiere cómo subir un producto; en su página, cómo hacerlo desde las fotos.
     expect(helpScreenView("owner", "/catalog").suggestions).toContain(
+      "¿Cómo subo un producto con tallas y stock?",
+    )
+    expect(helpScreenView("owner", "/catalog/new").suggestions).toContain(
       "¿Cómo agrego un producto desde sus fotos?",
     )
     const topics = helpTopics()
     const add = topics.find((t) => t.id === "agregar")!
-    expect(add.title).toBe("Agregar desde fotos")
+    expect(add.title).toBe("Nuevo producto")
     expect(add.faqs.map((f) => f.id)).toEqual(
       expect.arrayContaining(["agregar-desde-fotos", "que-hace-la-ia", "agregar-sin-guardar"]),
     )
     expect(topics.find((t) => t.id === "cargar")!.faqs.map((f) => f.id)).toEqual(
       expect.arrayContaining(["cargar-muchos", "cargar-no-crear", "juntar-con-ia"]),
     )
-    // Su respuesta dice dónde, y el enlace del panel lleva al catálogo, donde está el botón.
+    // Su respuesta dice dónde, y el enlace lleva a su página.
     expect(helpAnswerFor("owner", STORE, "faq:agregar-desde-fotos")).toMatchObject({
-      where: "Agregar desde fotos",
-      path: `/s/${STORE}/catalog`,
+      where: "Nuevo producto",
+      path: `/s/${STORE}/catalog/new`,
     })
     expect(helpAnswerFor("owner", STORE, "faq:cargar-muchos")).toMatchObject({
       where: "Cargar muchos",

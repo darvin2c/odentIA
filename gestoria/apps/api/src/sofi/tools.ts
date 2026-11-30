@@ -27,6 +27,7 @@ import { countConversation } from "../contract.js"
 import { searchHistoryIn } from "../conversation-history.js"
 import { familyIn, lastConsentIn } from "../customer-profile.js"
 import { conversationRecordsIn, shownCustomerId } from "../customers.js"
+import { descriptionForWhatsApp, plainDescription } from "../description.js"
 import { deliveryPriceOf, FAILED_TRIP_WORDS, leadWords, slotWords } from "../delivery.js"
 import {
   cityName,
@@ -1177,7 +1178,7 @@ async function search(ctx: SofiToolContext, args: z.infer<typeof SCHEMAS.search_
           [
             p.name,
             p.category ?? "",
-            p.description,
+            plainDescription(p.description),
             ...(byProduct.get(p.id) ?? []).map((v) => v.variantName),
           ].join(" "),
         )
@@ -1266,7 +1267,8 @@ async function search(ctx: SofiToolContext, args: z.infer<typeof SCHEMAS.search_
           product_id: p.id,
           name: p.name,
           category: p.category,
-          description: p.description.slice(0, 400),
+          // Con el formato de WhatsApp: si Sofi lo copia, sale como se ve en el chat.
+          description: descriptionForWhatsApp(p.description).slice(0, 400),
           ...(fit ? { fit } : {}),
           price: `${price.varies ? "desde " : ""}${money(price.low)}`,
           ...(wholeProduct

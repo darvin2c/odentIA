@@ -11,6 +11,7 @@ import {
   SOFI_MODEL,
   type Usage,
 } from "./sofi/model.js"
+import { type AgentChoices, DEFAULT_CHOICES, styleFacts } from "./sofi/options.js"
 import { sameText } from "./text.js"
 
 /**
@@ -138,6 +139,50 @@ function numbersRead(text: string, read: string[]) {
   return numbers(text).every((n) => seen.has(n))
 }
 
+/** Lo más que ocupa lo que propone la IA de descripción (el producto admite 2000). */
+const MAX_PROPOSED_DESCRIPTION = 900
+
+/**
+ * La descripción que propone la IA, solo con las tres marcas que entiende la ficha (`**negrita**`,
+ * `_cursiva_`, `- ` de lista): títulos, links, código y otras marcas se quitan. Conserva los
+ * párrafos y las líneas de la lista; lo demás se junta.
+ */
+export function cleanDescription(raw: string): string {
+  const lines = raw
+    .replace(/\r\n?/g, "\n")
+    .replace(/\[([^\]]*)\]\([^)]*\)/g, "$1")
+    .replace(/`+/g, "")
+    .replace(/__(\S[^_]*?)__/g, "**$1**")
+    .split("\n")
+    .map((line) => {
+      const item = /^\s*[-*•]\s+(.*)$/.exec(line)
+      const body = (item ? item[1]! : line).replace(/^\s*#+\s*/, "").replace(/[ \t]+/g, " ").trim()
+      return item && body ? `- ${body}` : body
+    })
+  const text = lines.join("\n").replace(/\n{3,}/g, "\n\n").trim()
+  if (text.length <= MAX_PROPOSED_DESCRIPTION) return text
+  // Si no cabe, se corta en el último punto o salto y las marcas que quedaron abiertas se quitan.
+  const cut = text.slice(0, MAX_PROPOSED_DESCRIPTION)
+  const end = Math.max(cut.lastIndexOf(". "), cut.lastIndexOf("\n"))
+  const kept = end > 200 ? cut.slice(0, end + 1) : cut
+  return kept.split("**").length % 2 === 0 ? kept.replace(/\*\*(?!.*\*\*)/s, "") : kept
+}
+
+const categoryKey = (text: string) =>
+  fold(text)
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim()
+    .split(" ")
+    .map((w) => w.replace(/(es|s)$/, ""))
+    .join(" ")
+
+/** La categoría que la tienda ya tiene y que dice lo mismo («zapatilla» ≈ «Zapatillas»). */
+export function sameCategory(said: string, existing: string[] | undefined): string | null {
+  const key = categoryKey(said)
+  if (!key) return null
+  return existing?.find((c) => categoryKey(c) === key) ?? null
+}
+
 /** Si lo que dice un dato «de etiqueta» está escrito en las fotos. */
 function foundInRead(value: string, read: string[]) {
   const all = new Set(read.flatMap(words))
@@ -175,7 +220,8 @@ Cómo proponer:
 - colores: cada color del producto con un nombre corto en español y en minúsculas, como lo diría una vendedora en Perú («negra», «rosada», «azul marino»), su hex aproximado (#rrggbb) y hex2 solo si es de dos colores; «fotos» son los números de las fotos donde se ve ese color.
 - datos: solo de la lista «datos que puedes proponer» del rubro, con el valor exacto de sus opciones cuando las tiene.
 - palabras: de 3 a 8 palabras con que una clienta lo buscaría, solo de lo que se ve.
-- descripcion: de 1 a 3 frases para vender, en tú, con lo que se ve (forma, color, detalles); sin precio, sin cifras, sin material que no se ve y sin promesas.
+- descripcion: una historia corta que vende, de tres o cuatro frases, contada con lo que se ve: para quién es, en qué momento la usa, qué se siente y por qué ahora. Cierra invitando a comprar. Habla en el tono y el trato de la tienda que se te da. Habla de la clienta y del momento, no de cualidades del producto que una foto no muestra (nada de «cómoda», «suave», «liviana»). Sin precio, sin cifras, sin material que no se ve, sin marca que no se lee y sin promesas. Solo estas marcas, y solo si ayudan: **negrita** para la frase que engancha, _cursiva_ para la invitación del final y líneas que empiezan con «- » para lo que se ve (colores, detalles). Nada más: ni títulos, ni links, ni colores. Si algo no se ve, no lo cuentes: la tienda lo agrega.
+- categoria: si te dan las categorías que la tienda ya tiene y el producto cabe en una, usa exactamente ese nombre (no «Zapatilla» si ya existe «Zapatillas»); si no cabe en ninguna, propón una nueva.
 - «porque» dice en pocas palabras de dónde sale («se ve en la foto 2», «se lee en la etiqueta»).`
 
 const proposed = <T extends z.ZodType>(value: T) =>
@@ -336,7 +382,26 @@ export interface LookInput {
     colors?: { value: string; hex: string | null }[]
     keywords?: string[]
   }
+  /** Las categorías que la tienda ya tiene: la IA usa una de ellas si el producto cabe. */
+  categories?: string[]
+  /** Cómo habla la tienda (`store_agent`): la descripción se escribe en ese tono. */
+  style?: Pick<AgentChoices, "tone" | "address" | "emojis">
   signal?: AbortSignal
+}
+
+/** Lo que va al modelo además de las fotos: el rubro, el tono de la tienda y sus categorías. */
+export function lookContext(input: LookInput, lines: string) {
+  const style = input.style ?? DEFAULT_CHOICES
+  const categories = (input.categories ?? []).slice(0, 60)
+  return [
+    input.industry
+      ? `El rubro del producto es ${input.industry}: no propongas otro (rubro = null).\n${lines}`
+      : `Elige el rubro del producto entre estos:\n${lines}`,
+    `Cómo habla la tienda (para la descripción):\n${styleFacts(style).join("\n")}`,
+    categories.length
+      ? `Categorías que la tienda ya tiene: ${categories.map((c) => `«${c}»`).join(", ")}.`
+      : "La tienda todavía no tiene categorías.",
+  ].join("\n\n")
 }
 
 const hexColor = /^#[0-9a-f]{6}$/
@@ -358,9 +423,7 @@ export async function lookAtProduct(model: ChatModel, input: LookInput): Promise
   if (photos.length === 0) throw new LookError("Sube al menos una foto para que la IA la mire")
   const industries = input.industry ? [input.industry] : [...PRODUCT_INDUSTRIES]
   const lines = industries.map((r) => industryLines(r, input.templates[r])).join("\n")
-  const intro = input.industry
-    ? `El rubro del producto es ${input.industry}: no propongas otro (rubro = null).\n${lines}`
-    : `Elige el rubro del producto entre estos:\n${lines}`
+  const intro = lookContext(input, lines)
   const reply = await model.complete({
     messages: [
       { role: "system", content: SYSTEM },
@@ -486,7 +549,9 @@ export function reviewLook(
     ["category", json.categoria, 60, current.category],
   ] as const) {
     if (!raw) continue
-    const value = raw.valor.trim().replace(/\s+/g, " ")
+    const said = raw.valor.trim().replace(/\s+/g, " ")
+    // La categoría que ya existe en la tienda se usa tal cual: no nace «Zapatilla» junto a «Zapatillas».
+    const value = field === "category" ? (sameCategory(said, input.categories) ?? said) : said
     if (value.length < 2 || value.length > max) {
       drop(field, `Tiene que tener entre 2 y ${max} letras`, value)
       continue
@@ -552,7 +617,7 @@ export function reviewLook(
 
   // La descripción para vender: solo con lo que se ve.
   if (json.descripcion?.trim()) {
-    const text = json.descripcion.trim().replace(/\s+/g, " ").slice(0, 600)
+    const text = cleanDescription(json.descripcion)
     const problem = textProblem(text, askedOptions)
     if (problem) drop("description", problem, text)
     else if (!current.description || !sameText(current.description, text))

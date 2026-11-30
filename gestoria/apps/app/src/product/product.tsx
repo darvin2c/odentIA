@@ -159,10 +159,13 @@ function SofiLine({ readiness, onTry }: { readiness: Readiness; onTry?: () => vo
           />
           <span className="min-w-0 truncate">
             {readiness.complete ? (
-              <span className="font-medium">Sofi responde todo sobre este producto</span>
+              <>
+                <span className="font-medium">Sofi lo vende sola ✓</span>
+                <span className="text-muted-foreground"> · responde todo sobre este producto</span>
+              </>
             ) : readiness.sellsAlone ? (
               <>
-                <span className="font-medium">Sofi lo vende sola</span>
+                <span className="font-medium">Sofi lo vende sola ✓</span>
                 <span className="text-muted-foreground">
                   {" "}
                   · {extraMissing.length}{" "}
