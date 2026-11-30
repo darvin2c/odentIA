@@ -72,7 +72,7 @@ export function accountErrorText(
       return "Tu cuenta está bloqueada. Escribe a soporte para revisarla."
     case "USER_ALREADY_EXISTS":
     case "USER_ALREADY_EXISTS_USE_ANOTHER_EMAIL":
-      return "Ya hay una cuenta con ese correo. Entra con ella: es la misma de odentIA, latidIA y vistIA."
+      return "Ya tienes una cuenta con este correo. Entra con ella o recupera tu contraseña."
     case "TERMS_OUTDATED":
     case "TERMS_REQUIRED":
       return "Los documentos cambiaron. Recarga la página y vuelve a intentarlo."

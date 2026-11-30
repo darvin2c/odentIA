@@ -132,7 +132,8 @@ function RegisterPage() {
         setReload(true)
         throw new Error("No pudimos cargar los documentos. Recarga la página.")
       }
-      // Un correo ya registrado no da error (Better Auth no revela qué cuentas existen): se sigue igual.
+      // Un correo con cuenta verificada lo dice en el campo; uno sin verificar recibe otra vez el
+      // enlace y se sigue igual (`existingAccountOnSignUp` de @odentia/auth).
       const { error } = await authClient.signUp.email({
         name: `${value.firstName.trim()} ${value.lastName.trim()}`.trim(),
         firstName: value.firstName.trim(),
@@ -152,6 +153,7 @@ function RegisterPage() {
             PASSWORD_TOO_SHORT: "password",
             PASSWORD_TOO_LONG: "password",
             PASSWORD_COMPROMISED: "password",
+            USER_ALREADY_EXISTS_USE_ANOTHER_EMAIL: "email",
           },
         })
       }
