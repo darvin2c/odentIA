@@ -799,8 +799,11 @@ export function Zones({
                     fleet={fleet}
                     canEdit={canEdit}
                     outside={setup.districts.filter((d) => !of.has(d.code)).length}
+                    districtsAvailable={setup.districts.length > 0}
                     onZone={(name) => onOpen({ kind: "zone", name })}
-                    onOutside={() => setTab("distritos")}
+                    onOutside={() => {
+                      if (setup.districts.length) setTab("distritos")
+                    }}
                   />
                 </TabsContent>
                 <TabsContent value="distritos" className="pt-3">
@@ -1090,6 +1093,7 @@ function ZoneList({
   onZone,
   onOutside,
   outside = 0,
+  districtsAvailable = true,
   rings = false,
 }: {
   fleet: DeliveryMethod
@@ -1097,6 +1101,7 @@ function ZoneList({
   onZone: (name: string) => void
   onOutside?: () => void
   outside?: number
+  districtsAvailable?: boolean
   rings?: boolean
 }) {
   const { store } = useStoreContext()
@@ -1144,12 +1149,21 @@ function ZoneList({
         </li>
       ) : (
         <li>
-          <button type="button" onClick={onOutside} className={cn(row, "min-h-12 text-sm")}>
+          <button
+            type="button"
+            onClick={onOutside}
+            disabled={!districtsAvailable}
+            className={cn(row, "min-h-12 text-sm", !districtsAvailable && "cursor-default")}
+          >
             <Swatch index={null} />
             <span className="flex-1">
-              No entrego ahí · {outside} {outside === 1 ? "distrito" : "distritos"}
+              {districtsAvailable
+                ? `No entrego ahí · ${outside} ${outside === 1 ? "distrito" : "distritos"}`
+                : "No entrego ahí"}
               <span className="block text-xs text-muted-foreground">
-                Sofi ofrece el recojo o la agencia.
+                {districtsAvailable
+                  ? "Sofi ofrece el recojo o la agencia."
+                  : "No se pudo cargar la lista de distritos. Puedes seguir con tus zonas."}
               </span>
             </span>
           </button>
