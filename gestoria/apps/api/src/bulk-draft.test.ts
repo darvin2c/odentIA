@@ -7,6 +7,7 @@ import { randomUUID } from "node:crypto"
 import {
   aiProposal,
   bulkLoad,
+  bulkLoadItem,
   product,
   productVariant,
   store,
@@ -201,6 +202,64 @@ describe("el borrador de «Nuevo producto»", () => {
     const refused = await call("rosa", "POST", `${base}/imports/${load}/create-product`, FULL)
     expect(refused.status).toBe(409)
     await call("rosa", "DELETE", `${base}/imports/${load}`)
+  })
+})
+
+describe("el borrador se guarda en el servidor", () => {
+  const SAVED = {
+    industry: "footwear",
+    stock: [{ values: ["negra", "38"], stock: 4 }],
+    minPriceCents: 11000,
+    costCents: 6800,
+    answers: { material: "Lona" },
+    mode: "order",
+    days: "5",
+    webVisible: false,
+    accepted: ["name"],
+  }
+
+  it("lo guarda, lo devuelve al seguir y lo valida", async () => {
+    const { loadId, itemId } = await draftWithPhotos()
+    const url = `${base}/imports/${loadId}/products/${itemId}`
+    const saved = await call("rosa", "PATCH", url, { name: "Zapatilla", draft: SAVED })
+    expect(saved.status).toBe(200)
+    const [row] = await db.ownerDb.select().from(bulkLoadItem).where(eq(bulkLoadItem.id, itemId))
+    expect(row?.draft).toMatchObject(SAVED)
+    const detail = await call("rosa", "GET", `${base}/imports/${loadId}`)
+    expect(detail.json.items[0].draft).toMatchObject(SAVED)
+    // Lo que no vale no se guarda: rubro desconocido, claves de más, stock negativo.
+    for (const bad of [
+      { ...SAVED, industry: "otro" },
+      { ...SAVED, extra: 1 },
+      { ...SAVED, stock: [{ values: ["x"], stock: -1 }] },
+    ])
+      expect((await call("rosa", "PATCH", url, { draft: bad })).status).toBe(400)
+    // Quien no está en la tienda no lo lee; ventas no abre borradores.
+    expect((await call("lucia", "GET", `${base}/imports/${loadId}`)).status).toBe(403)
+    await call("rosa", "DELETE", `${base}/imports/${loadId}`)
+  })
+
+  it("«Crear producto» completa con lo guardado lo que el pedido no trae", async () => {
+    const { loadId, itemId } = await draftWithPhotos()
+    await call("rosa", "PATCH", `${base}/imports/${loadId}/products/${itemId}`, {
+      draft: { ...SAVED, stock: [], industry: "footwear" },
+    })
+    const done = await call("rosa", "POST", `${base}/imports/${loadId}/create-product`, {
+      name: "Zapatilla guardada",
+      listPriceCents: 12900,
+    })
+    expect(done.json).toMatchObject({ created: 1, errors: [] })
+    const [row] = await db.ownerDb
+      .select()
+      .from(product)
+      .where(eq(product.id, done.json.productIds[0] as string))
+    expect(row).toMatchObject({
+      minPriceCents: 11000,
+      costCents: 6800,
+      webVisible: false,
+      industry: "footwear",
+      industryData: { material: "Lona" },
+    })
   })
 })
 

@@ -2004,7 +2004,10 @@ export function createApp(deps: AppDeps) {
   app.post("/api/stores/:id/imports/:loadId/create-product", async (c) => {
     const draft = await bodyOf(c, draftProduct)
     const { id, loadId } = c.req.param()
-    return c.json(await createFromDraft(deps.appDb, c.get("person"), id, loadId, draft))
+    // Lo que el pedido no trae lo completa el borrador guardado en el servidor.
+    const sent = Object.keys((await c.req.json()) as object)
+    const omitted = Object.keys(draftProduct.shape).filter((key) => !sent.includes(key))
+    return c.json(await createFromDraft(deps.appDb, c.get("person"), id, loadId, draft, omitted))
   })
   app.post("/api/stores/:id/imports/:loadId/create", async (c) => {
     const { id, loadId } = c.req.param()

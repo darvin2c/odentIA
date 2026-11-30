@@ -14,7 +14,7 @@ import {
   productPhoto,
   storeEvent,
 } from "@gestoria/db"
-import { and, asc, eq, inArray, lt, sql } from "drizzle-orm"
+import { and, asc, eq, inArray, lt, ne, sql } from "drizzle-orm"
 import { z } from "zod"
 import type { Person } from "./account.js"
 import {
@@ -28,7 +28,7 @@ import {
 import type { Storage } from "./files.js"
 import { importPhotoFolder, photoFile } from "./keys.js"
 import { APP_LINK_SECONDS, MediaOff, storePhoto } from "./media.js"
-import { can } from "./permissions.js"
+import { can, type StoreSeat } from "./permissions.js"
 import {
   carryProposalsIn,
   settleItemProposalsIn,
@@ -278,7 +278,7 @@ export async function loadDetail(
   loadId: string,
 ) {
   uuidOr404(loadId, "Esa carga ya no está")
-  const data = await inStore(appDb, person, storeId, "settings", async (tx) => {
+  const data = await inStore(appDb, person, storeId, "settings", async (tx, role) => {
     const [load] = await tx
       .select()
       .from(bulkLoad)
@@ -295,7 +295,7 @@ export async function loadDetail(
       .where(eq(bulkLoadPhoto.loadId, loadId))
       .orderBy(asc(bulkLoadPhoto.position), asc(bulkLoadPhoto.createdAt))
     const who = await namesOf(tx, [load.createdBy])
-    return { load, items, photos, createdByName: who.get(load.createdBy) ?? null }
+    return { load, items, photos, createdByName: who.get(load.createdBy) ?? null, role }
   })
   const photoView = async (p: (typeof data.photos)[number]) => ({
     id: p.id,
@@ -338,6 +338,7 @@ export async function loadDetail(
       variants: item.variants,
       doubt: item.doubt,
       sheetRow: item.sheetRow,
+      draft: readDraftExtras(item.draft, data.role),
       photos: photos.filter((p) => p.itemId === item.id),
     })),
     /** Las fotos que no van con ningún producto («Foto sin producto»). */
@@ -496,7 +497,47 @@ const itemFields = {
   doubt: z.string().trim().max(200).nullable(),
 }
 
-export const loadItemPatch = z.object(itemFields).partial()
+/**
+ * Lo demás de «Nuevo producto» mientras es borrador (`bulk_load_item.draft`): lo que no cabe en el
+ * producto de la carga y «Seguir» retoma desde cualquier equipo. Cada dato va ya normalizado (el
+ * dinero en céntimos) y el costo solo lo guarda y lo devuelve quien tiene `costs.view`.
+ */
+export const draftExtras = z
+  .object({
+    industry: z.enum(PRODUCT_INDUSTRIES).nullable(),
+    /** El stock de cada color y talla, como en «Crear producto». */
+    stock: z
+      .array(
+        z.object({
+          values: z.array(z.string().trim().min(1).max(30)).max(3),
+          stock: itemFields.stock,
+        }),
+      )
+      .max(200),
+    minPriceCents: money.nullable(),
+    costCents: z.number().int().min(0).max(100_000_000).nullable(),
+    /** Las respuestas del rubro, como se escriben. */
+    answers: z.record(z.string().max(60), z.string().max(500)).refine((a) => Object.keys(a).length <= 60),
+    mode: z.enum(["stock", "order"]),
+    /** Los días de «Por encargo», como se escriben. */
+    days: z.string().max(3),
+    webVisible: z.boolean(),
+    /** Las propuestas de la IA que la persona ya aceptó (lo punteado que quitó). */
+    accepted: z.array(z.string().max(80)).max(100),
+  })
+  .partial()
+  .strict()
+export type DraftExtras = z.infer<typeof draftExtras>
+
+/** Lo guardado de un borrador, leído sin fiarse: lo que no valga se ignora. */
+export function readDraftExtras(raw: unknown, role: StoreSeat): DraftExtras {
+  const parsed = draftExtras.safeParse(raw)
+  if (!parsed.success) return {}
+  const { costCents: _hidden, ...rest } = parsed.data
+  return can(role, "costs.view") ? parsed.data : rest
+}
+
+export const loadItemPatch = z.object({ ...itemFields, draft: draftExtras }).partial()
 
 export const loadBulkPatch = z.object({
   ids: z.array(z.uuid()).min(1, "Elige al menos un producto").max(MAX_BULK_ITEMS),
@@ -514,7 +555,7 @@ export const loadBulkPatch = z.object({
 /** Lo que cambia de un producto de la carga, con sus variantes armadas de nuevo si cambian colores o tallas. */
 export function applyItem(
   item: typeof bulkLoadItem.$inferSelect,
-  patch: z.infer<typeof loadItemPatch>,
+  patch: Omit<z.infer<typeof loadItemPatch>, "draft">,
 ): Partial<typeof bulkLoadItem.$inferInsert> {
   const out: Partial<typeof bulkLoadItem.$inferInsert> = { updatedAt: new Date() }
   if (patch.name !== undefined) out.name = patch.name
@@ -586,15 +627,31 @@ export async function updateLoadItem(
   itemId: string,
   patch: z.infer<typeof loadItemPatch>,
 ) {
-  return inStore(appDb, person, storeId, "settings", async (tx) => {
+  return inStore(appDb, person, storeId, "settings", async (tx, role) => {
     await openLoadRow(tx, person, storeId, loadId)
     const item = await itemRow(tx, loadId, itemId)
+    const { draft, ...fields } = patch
+    if (draft?.costCents != null && !can(role, "costs.view"))
+      throw new StoreError(403, "FORBIDDEN", "No tienes permiso para poner el costo")
     const [row] = await tx
       .update(bulkLoadItem)
-      .set(applyItem(item, patch))
+      .set({
+        ...applyItem(item, fields),
+        // El borrador se guarda completo, y el costo que ya había no se pierde si quien guarda no lo ve.
+        ...(draft
+          ? {
+              draft: {
+                ...draft,
+                ...(can(role, "costs.view") || (item.draft as DraftExtras).costCents === undefined
+                  ? {}
+                  : { costCents: (item.draft as DraftExtras).costCents }),
+              },
+            }
+          : {}),
+      })
       .where(eq(bulkLoadItem.id, itemId))
       .returning()
-    return row!
+    return { ...row!, draft: readDraftExtras(row!.draft, role) }
   })
 }
 
@@ -797,9 +854,12 @@ export async function createFromDraft(
   person: Person,
   storeId: string,
   loadId: string,
-  draft: DraftProduct,
+  input: DraftProduct,
+  /** Las claves que el pedido no trajo: las completa el borrador guardado en el servidor. */
+  omitted: readonly string[] = [],
 ) {
   return inStore(appDb, person, storeId, "settings", async (tx, role) => {
+    const draft = await withSaved(tx, loadId, input, omitted)
     if (draft.costCents != null && !can(role, "costs.view"))
       throw new StoreError(403, "FORBIDDEN", "No tienes permiso para poner el costo")
     try {
@@ -814,6 +874,38 @@ export async function createFromDraft(
       throw error
     }
   })
+}
+
+/** Lo que el pedido no trae sale de lo guardado en el borrador (`bulk_load_item.draft`). */
+async function withSaved(
+  tx: Db,
+  loadId: string,
+  input: DraftProduct,
+  omitted: readonly string[],
+): Promise<DraftProduct> {
+  if (omitted.length === 0) return input
+  const [row] = await tx
+    .select({ draft: bulkLoadItem.draft })
+    .from(bulkLoadItem)
+    .where(and(eq(bulkLoadItem.loadId, loadId), ne(bulkLoadItem.state, "removed")))
+    .limit(1)
+  const saved = draftExtras.safeParse(row?.draft)
+  if (!saved.success) return input
+  const d = saved.data
+  const has = (key: string) => omitted.includes(key)
+  const days = Number(d.days)
+  return {
+    ...input,
+    ...(has("minPriceCents") && d.minPriceCents !== undefined ? { minPriceCents: d.minPriceCents } : {}),
+    ...(has("costCents") && d.costCents !== undefined ? { costCents: d.costCents } : {}),
+    ...(has("industry") && d.industry !== undefined ? { industry: d.industry } : {}),
+    ...(has("answers") && d.answers ? { answers: d.answers } : {}),
+    ...(has("stock") && d.stock ? { stock: d.stock } : {}),
+    ...(has("webVisible") && d.webVisible !== undefined ? { webVisible: d.webVisible } : {}),
+    ...(has("madeToOrderDays") && d.mode !== undefined
+      ? { madeToOrderDays: d.mode === "order" && days >= 1 && days <= 365 ? days : null }
+      : {}),
+  }
 }
 
 class DraftRejected extends Error {

@@ -48,11 +48,21 @@ export const EMPTY_FORM: DraftForm = {
   webVisible: true,
 }
 
-/** Lo que de la pantalla no cabe en el producto de la carga y se guarda en el navegador. */
-export type DraftExtras = Pick<
-  DraftForm,
-  "industry" | "stock" | "min" | "cost" | "answers" | "mode" | "days" | "webVisible"
-> & { accepted: string[] }
+/**
+ * Lo que de la pantalla no cabe en el producto de la carga y el servidor guarda en su borrador
+ * (`bulk_load_item.draft`), para seguirlo desde otro equipo. El costo solo viene con `costs.view`.
+ */
+export interface DraftExtras {
+  industry?: ProductIndustry | null
+  stock?: { values: string[]; stock: number }[]
+  minPriceCents?: number | null
+  costCents?: number | null
+  answers?: Record<string, string>
+  mode?: "stock" | "order"
+  days?: string
+  webVisible?: boolean
+  accepted?: string[]
+}
 
 export const stockKey = (color: string, size: string) => `${color}|${size}`
 
@@ -307,5 +317,30 @@ export function itemPatch(form: DraftForm, currency: string) {
     listPriceCents: readMoney(form.price, currency),
     colors: form.colors,
     sizes: sizesOf(form.sizes),
+  }
+}
+
+/** El borrador que se guarda solo en el servidor junto al producto de la carga. */
+export function draftExtras(
+  form: DraftForm,
+  accepted: Iterable<string>,
+  currency: string,
+  canCost: boolean,
+): DraftExtras {
+  const sizes = sizesOf(form.sizes)
+  const cost = canCost && form.cost.trim() ? readMoney(form.cost, currency) : null
+  return {
+    industry: form.industry || null,
+    stock: cellsOf(form.colors, sizes).map((c) => ({
+      values: c.values,
+      stock: stockNumber(form.stock[c.key]),
+    })),
+    minPriceCents: form.min.trim() ? readMoney(form.min, currency) : null,
+    ...(canCost ? { costCents: cost } : {}),
+    answers: Object.fromEntries(Object.entries(form.answers).filter(([, text]) => text !== "")),
+    mode: form.mode,
+    days: form.days,
+    webVisible: form.webVisible,
+    accepted: [...accepted],
   }
 }

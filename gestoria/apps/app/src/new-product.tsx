@@ -50,6 +50,7 @@ import {
   askedFields,
   cellsOf,
   createBody,
+  draftExtras,
   type DraftExtras,
   type DraftForm,
   EMPTY_FORM,
@@ -116,37 +117,6 @@ interface LoadDetail {
     variants: { values: string[]; stock: number }[]
     photos: { id: string; fileName: string; urls: { thumbnail: string } | null }[]
   }[]
-}
-
-const extrasKey = (storeId: string, loadId: string) => `gestoria:borrador:${storeId}:${loadId}`
-
-const EXTRAS: (keyof DraftExtras)[] = [
-  "industry",
-  "stock",
-  "min",
-  "cost",
-  "answers",
-  "mode",
-  "days",
-  "webVisible",
-  "accepted",
-]
-
-function readExtras(storeId: string, loadId: string): Partial<DraftExtras> {
-  try {
-    const raw = localStorage.getItem(extrasKey(storeId, loadId))
-    return raw ? (JSON.parse(raw) as Partial<DraftExtras>) : {}
-  } catch {
-    return {}
-  }
-}
-
-function saveExtras(storeId: string, loadId: string, extras: DraftExtras) {
-  try {
-    localStorage.setItem(extrasKey(storeId, loadId), JSON.stringify(extras))
-  } catch {
-    // Sin almacenamiento del navegador, el borrador sigue en el servidor sin esto.
-  }
 }
 
 /** Una tarjeta de la página, con su título y lo que va a la derecha del título. */
@@ -808,12 +778,12 @@ export function NewProductPage() {
         handle.current = { loadId, itemId: item.id }
         const colorAt = item.options.findIndex((o) => o.name.toLowerCase() === "color")
         const sizeAt = item.options.findIndex((o) => o.name.toLowerCase() === "talla")
+        const saved = (item as { draft?: DraftExtras }).draft ?? {}
         const stock: Record<string, string> = {}
-        for (const v of item.variants)
+        for (const v of saved.stock ?? item.variants)
           if (v.stock > 0)
             stock[`${colorAt >= 0 ? v.values[colorAt] : ""}|${sizeAt >= 0 ? v.values[sizeAt] : ""}`] =
               String(v.stock)
-        const extras = readExtras(store.id, loadId)
         const base: DraftForm = {
           ...EMPTY_FORM,
           name: item.name,
@@ -823,13 +793,16 @@ export function NewProductPage() {
           colors: item.colors,
           sizes: valuesSummary(item.sizes),
           stock,
-          ...Object.fromEntries(
-            Object.entries(extras).filter(([k]) => k !== "accepted" && k !== "stock"),
-          ),
+          industry: saved.industry ?? "",
+          min: saved.minPriceCents != null ? moneyInput(saved.minPriceCents, store.currency) : "",
+          cost: saved.costCents != null ? moneyInput(saved.costCents, store.currency) : "",
+          answers: saved.answers ?? {},
+          mode: saved.mode ?? "stock",
+          days: saved.days ?? "",
+          webVisible: saved.webVisible ?? true,
         }
-        if (extras.stock) base.stock = { ...stock, ...extras.stock }
         setForm(() => base)
-        setAccepted(new Set(extras.accepted ?? []))
+        setAccepted(new Set(saved.accepted ?? []))
         setPhotos(
           item.photos.map((p) => ({
             key: p.id,
@@ -985,7 +958,11 @@ export function NewProductPage() {
   const lastSaved = useRef("")
   useEffect(() => {
     if (opening || creating) return
-    const patch = itemPatch(form, store.currency)
+    // Lo de la pantalla que no cabe en el producto de la carga va en su borrador, en el servidor.
+    const patch = {
+      ...itemPatch(form, store.currency),
+      draft: draftExtras(form, accepted, store.currency, canCost),
+    }
     const snapshot = JSON.stringify(patch)
     const empty = !patch.name && !patch.category && !patch.description && !form.price
     if (snapshot === lastSaved.current || (empty && !handle.current)) return
@@ -1004,15 +981,7 @@ export function NewProductPage() {
       }
     }, 800)
     return () => clearTimeout(wait)
-  }, [form, opening, creating, ensureDraft, store.currency, store.id])
-
-  // Lo que no cabe en el borrador del servidor se guarda en este navegador.
-  useEffect(() => {
-    const h = handle.current
-    if (!h) return
-    const extras = Object.fromEntries(EXTRAS.map((k) => [k, k === "accepted" ? [...accepted] : form[k as keyof DraftForm]]))
-    saveExtras(store.id, h.loadId, extras as unknown as DraftExtras)
-  }, [form, accepted, store.id, saved])
+  }, [form, accepted, canCost, opening, creating, ensureDraft, store.currency, store.id])
 
   // --- lo punteado ------------------------------------------------------------------------
   const pending = pendingOf(form, proposed, accepted)
@@ -1083,11 +1052,6 @@ export function NewProductPage() {
           focusOn(ids.name)
         } else setFormError(message)
         return
-      }
-      try {
-        localStorage.removeItem(extrasKey(store.id, loadId))
-      } catch {
-        // Nada que quitar.
       }
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: CATALOG_KEY(store.id) }),
