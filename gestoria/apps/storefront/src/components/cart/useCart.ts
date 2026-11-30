@@ -50,7 +50,6 @@ async function ask<T>(path: string, body?: unknown): Promise<T> {
 }
 
 const available = (view: CartView | null) =>
-  // Lo que ya no está en la web no se puede volver a mandar: el servidor rechazaría todo el cambio.
   linesOf(view?.cart ?? null).filter(
     (l) =>
       view!.cart.lines.find((x) => x.variantId === l.variantId)?.problem?.code !== "unavailable",
@@ -67,6 +66,7 @@ export function useCart(link: string) {
   const [busy, setBusy] = useState<string | null>(null)
   const [problem, setProblem] = useState<Problem | null>(null)
   const latest = useRef<CartView | null>(null)
+  const lastProblem = useRef<Problem | null>(null)
   const queue = useRef<Promise<unknown>>(Promise.resolve())
   const waiting = useRef(0)
 
@@ -91,9 +91,13 @@ export function useCart(link: string) {
     () =>
       enqueue(() =>
         read()
-          // Lo que se rechazó sigue dicho; el corte ya pasó.
-          .then(() => setProblem((p) => (p?.code === LOST.code ? null : p)))
-          .catch((error: Problem) => setProblem(error)),
+          .then(() => {
+            setProblem((p) => (p?.code === LOST.code ? null : p))
+          })
+          .catch((error: Problem) => {
+            lastProblem.current = error
+            setProblem(error)
+          }),
       ),
     [enqueue, read],
   )
@@ -103,6 +107,7 @@ export function useCart(link: string) {
     (label: string, job: () => Promise<void>) => {
       waiting.current += 1
       setBusy(label)
+      lastProblem.current = null
       setProblem(null)
       return enqueue(async () => {
         try {
@@ -110,6 +115,7 @@ export function useCart(link: string) {
           return true
         } catch (error) {
           await read().catch(() => {})
+          lastProblem.current = error as Problem
           setProblem(error as Problem)
           return false
         } finally {
@@ -138,11 +144,12 @@ export function useCart(link: string) {
           keep(await ask<CartView>("/api/cart", { lines: [line] }))
           return
         }
+        // Si había un pedido por pagar que se puede dejar, primero vuelve a editar? No: el servidor
+        // rechaza ORDER_OPEN para no anular un pedido sin permiso; se muestra el carrito.
         const send = () => put("lines", { lines: addLine(available(latest.current), line) })
         try {
           await send()
         } catch (error) {
-          // Un rechazo por versión vieja no cambió nada: se suma sobre la de ahora, una vez.
           if ((error as Problem).code !== "CART_CHANGED") throw error
           await read()
           await send()
@@ -173,13 +180,12 @@ export function useCart(link: string) {
 
   const abandon = useCallback(
     (orderId: string) =>
-      change("Dejando el pedido…", async () => {
+      change("Liberando el pedido…", async () => {
         keep(await ask<CartView>("/api/cart/abandon", { orderId }))
       }),
     [change, keep],
   )
 
-  // Al abrir la página y al volver a ella (desde el pago, o desde otra pestaña).
   useEffect(() => {
     void refresh()
     const back = () => {
@@ -216,7 +222,11 @@ export function useCart(link: string) {
     loaded,
     busy,
     problem,
-    clearProblem: useCallback(() => setProblem(null), []),
+    lastProblem,
+    clearProblem: useCallback(() => {
+      lastProblem.current = null
+      setProblem(null)
+    }, []),
     latest,
     refresh,
     add,

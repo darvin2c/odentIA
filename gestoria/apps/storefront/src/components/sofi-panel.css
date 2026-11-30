@@ -1,6 +1,6 @@
 /*
- * Sofi en su espacio (tablero 16): la pantalla entera en el celular; en la computadora, un panel a
- * toda la altura al costado, y la tienda se corre para no quedar tapada.
+ * Sofi en su espacio (tablero 16 y `vitrina.src.html`): pantalla entera en el celular y panel de
+ * 384 px a toda la altura desde 900 px al costado, corriendo la tienda sin taparla.
  */
 .vv.sf-sofi {
   position: fixed;
@@ -8,7 +8,7 @@
   z-index: 60;
   display: flex;
   flex-direction: column;
-  background: var(--vv-wa-bg);
+  background: var(--chat);
   animation: sf-sofi-in 0.22s ease-out;
 }
 .vv.sf-sofi[hidden] {
@@ -25,237 +25,205 @@
     animation: none;
   }
 }
-.sf-sofi .sp-head {
+.sf-sofi .sp {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  background: var(--chat);
+}
+.sf-sofi .sp-cab {
   display: flex;
   align-items: center;
   gap: 12px;
   padding: 10px 14px;
   padding-top: calc(10px + env(safe-area-inset-top, 0px));
-  background: var(--vv-surface);
-  border-bottom: 1px solid var(--vv-line);
+  background: var(--surface);
+  border-bottom: 1px solid var(--line);
   flex: none;
 }
-.sf-sofi .sp-head b {
-  display: block;
-  font-family: var(--vv-display);
+.sf-sofi .sp-cab b {
   font-size: 20px;
   line-height: 1.1;
-}
-.sf-sofi .sp-head small {
   display: block;
-  color: var(--vv-ink-2);
-  font-size: 12.5px;
 }
-.sf-sofi .sp-back,
-.sf-sofi .sp-close {
+.sf-sofi .sp-cab small {
+  color: var(--ink2);
+  font-size: 12.5px;
+  display: block;
+}
+.sf-sofi .sp-x {
+  border: 0;
+  background: var(--screen);
+  border-radius: 14px;
+  min-height: 44px;
+  min-width: 44px;
+  padding: 0 12px;
+  font-weight: 700;
+  flex: none;
   display: flex;
   align-items: center;
-  gap: 4px;
-  min-width: 44px;
-  min-height: 44px;
-  padding: 0 10px;
-  border: 0;
-  border-radius: 14px;
-  background: var(--vv-screen);
-  color: var(--vv-ink);
-  font: inherit;
-  font-weight: 700;
-  cursor: pointer;
-  flex: none;
+  justify-content: center;
+  gap: 6px;
+}
+.sf-sofi .sp-x.fin {
+  margin-left: auto;
 }
 .sf-sofi .sp-close {
   display: none;
 }
-.sf-sofi .sp-note {
-  margin: 0;
+.sf-sofi .sp-nota {
   flex: none;
   text-align: center;
   font-size: 12.5px;
-  color: var(--vv-ink-2);
+  color: var(--ink2);
   padding: 8px 12px;
+  border-bottom: 1px solid color-mix(in oklab, var(--line) 60%, transparent);
 }
-.sf-sofi .sp-chat {
+.sf-sofi .chat {
   flex: 1;
   min-height: 0;
-  margin: 0;
-  padding: 12px;
-  list-style: none;
-  overflow-y: auto;
   display: flex;
   flex-direction: column;
   gap: 8px;
+  padding: 12px;
+  overflow-y: auto;
 }
-.sf-sofi .sp-chat li {
+.sf-sofi .msg {
   max-width: 86%;
-  padding: 9px 12px 6px;
+  padding: 9px 12px;
   border-radius: 16px;
   font-size: 15px;
   line-height: 1.4;
   flex: none;
-  background: var(--vv-surface);
-  align-self: flex-start;
-  border-bottom-left-radius: 6px;
   overflow-wrap: anywhere;
+  animation: none;
 }
-.sf-sofi .sp-chat li.me {
-  align-self: flex-end;
-  background: var(--vv-wa-out);
-  border-bottom-left-radius: 16px;
-  border-bottom-right-radius: 6px;
-}
-.sf-sofi .sp-chat p {
+.sf-sofi .msg p {
   margin: 0;
   white-space: pre-wrap;
 }
-.sf-sofi .sp-chat a {
-  color: var(--vv-wa-link);
+.sf-sofi .msg a {
+  color: var(--brand-ink);
+  text-decoration: underline;
 }
-.sf-sofi .sp-chat small {
-  display: block;
-  margin-top: 2px;
-  text-align: right;
-  font-size: 11.5px;
-  color: var(--vv-ink-3);
+.sf-sofi .msg.me {
+  align-self: flex-end;
+  background: #dce6ed;
+  border-bottom-right-radius: 6px;
 }
-.sf-sofi .sp-foot {
+.sf-sofi .msg.so {
+  align-self: flex-start;
+  background: var(--surface);
+  border-bottom-left-radius: 6px;
+  box-shadow: none;
+}
+.sf-sofi .dia {
+  align-self: center;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--ink2);
+  background: var(--surface);
+  border-radius: 8px;
+  padding: 2px 10px;
   flex: none;
+}
+.sf-sofi .tarj {
+  align-self: stretch;
+  max-width: none;
+  background: var(--surface);
+  border-radius: 16px;
+  padding: 12px;
   display: flex;
   flex-direction: column;
   gap: 8px;
+  flex: none;
+  box-shadow: 0 0 0 1.5px color-mix(in oklab, var(--brand) 35%, transparent);
+}
+.sf-sofi .tarj .vp-it img,
+.sf-sofi .tarj .vp-it .vp-it-ph {
+  width: 48px;
+  height: 48px;
+}
+.sf-sofi .tarj .vp-btn {
+  min-height: 46px;
+}
+.sf-sofi .sp-pie {
+  flex: none;
+  background: var(--surface);
+  border-top: 1px solid var(--line);
   padding: 10px 12px calc(10px + env(safe-area-inset-bottom, 0px));
-  background: var(--vv-surface);
-  border-top: 1px solid var(--vv-line);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
 }
 .sf-sofi .sp-status {
-  margin: 0;
-  font-size: 13.5px;
-  color: var(--vv-ink-2);
+  font-size: 13px;
+  color: var(--ink2);
 }
-.sf-sofi .sp-status:empty {
-  display: none;
-}
-.sf-sofi .sp-chips {
-  display: flex;
-  gap: 8px;
+.sf-sofi .sp-pie .chips2 {
+  flex-wrap: nowrap;
   overflow-x: auto;
   scrollbar-width: none;
   margin: 0 -12px;
   padding: 0 12px;
 }
-.sf-sofi .sp-chips button {
-  flex: none;
-  min-height: 44px;
-  padding: 8px 14px;
-  border: 1px solid var(--vv-line);
-  border-radius: 999px;
-  background: var(--vv-surface);
-  color: var(--vv-ink);
-  font: inherit;
-  font-weight: 600;
-  font-size: 14px;
-  cursor: pointer;
+.sf-sofi .sp-pie .chips2::-webkit-scrollbar {
+  display: none;
 }
-.sf-sofi .sp-write {
+.sf-sofi .sp-pie .chips2 button {
+  flex: none;
+}
+.sf-sofi .escribe {
   display: flex;
-  align-items: flex-end;
   gap: 8px;
 }
-.sf-sofi .sp-write textarea {
+.sf-sofi .escribe input {
   flex: 1;
   min-width: 0;
   min-height: 46px;
-  max-height: 140px;
-  resize: none;
-  padding: 11px 16px;
-  border: 0;
-  border-radius: 23px;
-  background: var(--vv-screen);
-  color: var(--vv-ink);
-  font: inherit;
+  border-radius: 999px;
+  border: 1px solid transparent;
+  background: var(--screen);
+  padding: 0 16px;
   font-size: 16px;
-  field-sizing: content;
 }
-.sf-sofi .sp-write textarea:focus-visible {
-  outline: 2px solid var(--vv-brand-ink);
-  outline-offset: 1px;
-}
-.sf-sofi .sp-write button {
+.sf-sofi .escribe button {
   width: 46px;
   height: 46px;
-  border: 0;
   border-radius: 50%;
-  background: var(--vv-brand);
-  color: var(--vv-on);
+  border: 0;
+  background: var(--brand);
+  color: #fff;
+  flex: none;
   display: grid;
   place-items: center;
-  flex: none;
-  cursor: pointer;
 }
-.sf-sofi .sp-write button:disabled {
+.sf-sofi .escribe button:disabled {
   opacity: 0.5;
   cursor: default;
 }
-.sf-sofi .sp-actions {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 4px 16px;
-}
-.sf-sofi .sp-link {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  min-height: 44px;
-  padding: 0 6px;
-  border: 0;
-  background: none;
-  color: var(--vv-ink-2);
-  font: inherit;
-  font-weight: 600;
-  font-size: 13.5px;
-  cursor: pointer;
-}
-.sf-sofi .sp-link.wa {
-  color: var(--vv-ok);
-}
-.sf-sofi .sr-only {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
-}
-/* En el celular, mientras está abierta, la tienda no se desplaza por detrás. */
 html.sofi-open {
   overflow: hidden;
 }
-@media (min-width: 1024px) {
+@media (min-width: 900px) {
   .vv.sf-sofi {
     left: auto;
     width: 384px;
-    border-left: 1px solid var(--vv-line);
-    box-shadow: -12px 0 30px -24px rgba(0, 0, 0, 0.35);
+    border-left: 1px solid var(--line);
   }
   .sf-sofi .sp-back {
     display: none;
   }
   .sf-sofi .sp-close {
     display: flex;
-    margin-left: auto;
   }
-  .sf-sofi .sp-chips {
+  .sf-sofi .sp-pie .chips2 {
     flex-wrap: wrap;
     overflow: visible;
   }
-  /* La tienda se corre y se desplaza en su espacio: nada queda debajo del panel ni dos barras. */
   html.sofi-open body {
     height: 100dvh;
     overflow-y: auto;
     margin-right: 384px;
-  }
-  html.sofi-open .sf-sofi-head {
-    display: none;
   }
 }

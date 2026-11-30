@@ -1,6 +1,6 @@
 /**
  * El carrito de la vitrina como lo da la API (`apps/api/src/storefront-cart.ts`) y las cuentas de
- * pantalla que no son de dinero: lo que cuesta lo dice siempre el servidor.
+ * pantalla que no son de dinero: lo que cuesta al pedir lo dice siempre el servidor.
  */
 
 export const MAX_QUANTITY = 20
@@ -17,6 +17,11 @@ export interface CartLineView {
   problem: { code: string; message: string } | null
 }
 
+export interface CartSlot {
+  start: number
+  end: number
+}
+
 export interface CartDelivery {
   deliveryMethodId: string
   zone: string | null
@@ -29,6 +34,8 @@ export interface CartDelivery {
   customerName: string
   customerPhone: string
   notes: string
+  deliverOn?: string | null
+  slot?: CartSlot | null
 }
 
 export type OrderState =
@@ -44,9 +51,18 @@ export interface PendingOrder {
   id: string
   code: string
   state: OrderState
+  customerName?: string
+  subtotalCents?: number
+  discountCents?: number
   totalCents: number
   deliveryCents: number
   advanceCents: number
+  deliveryName?: string
+  deliveryZone?: string | null
+  deliverOn?: string | null
+  slot?: { start: number; end: number; label: string } | null
+  paymentName?: string
+  paymentCollection?: "link" | "proof" | "on_delivery"
   /** Si se paga con «Pagar ahora» (pidió con el link o adelanta con él). */
   paysOnline: boolean
   heldUntil: string | null
@@ -78,6 +94,7 @@ export interface Cart {
     state: OrderState
     totalCents: number
     createdAt: string
+    url?: string | null
   }[]
 }
 
@@ -102,10 +119,19 @@ export interface PaymentOption {
   id: string
   name: string
   kind: string
-  collection: "link" | "receipt" | "on_delivery"
+  collection: "link" | "proof" | "on_delivery"
+  phone?: string | null
+  holder?: string | null
+  cci?: string | null
+  accountNumber?: string | null
+  details?: string
 }
 
 export interface CartOptions {
+  holdHours?: number
+  issuesInvoices?: boolean
+  days?: { date: string; label: string }[]
+  slots?: { start: number; end: number; label: string }[]
   deliveries: DeliveryOption[]
   payments: PaymentOption[]
 }
@@ -165,9 +191,78 @@ export function changeVariant(
 export const countOf = (cart: Cart | null): number =>
   (cart?.order?.lines ?? cart?.lines ?? []).reduce((sum, l) => sum + l.quantity, 0)
 
-/** El total que dio el servidor; null si todavía no hay uno. */
+/** El subtotal de las líneas del carrito cuando todas tienen precio. */
+export function linesSubtotalOf(cart: Cart | null): number | null {
+  if (!cart?.lines.length) return null
+  if (!cart.lines.every((l) => l.unitCents !== null)) return null
+  return cart.lines.reduce((sum, l) => sum + (l.unitCents ?? 0) * l.quantity, 0)
+}
+
+/** El total que dio el servidor (o el subtotal de productos si aún no se cotizó el envío). */
 export const totalOf = (cart: Cart | null): number | null =>
-  cart?.order?.totalCents ?? cart?.quote?.totalCents ?? null
+  cart?.order?.totalCents ?? cart?.quote?.totalCents ?? linesSubtotalOf(cart)
+
+/**
+ * Vista previa del envío con los precios que mandó el servidor en `options.deliveries`, mientras la
+ * clienta todavía no termina de escribir su nombre o dirección (`data.quote` manda apenas se guarda).
+ */
+export function previewDeliveryQuote(
+  method: DeliveryOption | undefined,
+  selection: { zone: string | null; district: string | null },
+  subtotalCents: number | null,
+): {
+  deliveryCents: number | null
+  totalCents: number | null
+  freeFromCents: number | null
+  placeLabel: string | null
+} {
+  if (!method || subtotalCents === null || !method.orderable) {
+    return { deliveryCents: null, totalCents: subtotalCents, freeFromCents: null, placeLabel: null }
+  }
+  const freeFromCents = method.type === "OnSitePickup" ? null : method.freeFromCents
+  if (method.cost === "free") {
+    return { deliveryCents: 0, totalCents: subtotalCents, freeFromCents, placeLabel: null }
+  }
+  if (method.cost === "fixed") {
+    const fee =
+      freeFromCents !== null && subtotalCents >= freeFromCents ? 0 : (method.priceCents ?? 0)
+    return {
+      deliveryCents: fee,
+      totalCents: subtotalCents + fee,
+      freeFromCents,
+      placeLabel: null,
+    }
+  }
+  if (method.cost === "by_zone") {
+    let matchedZone: DeliveryOption["zones"][number] | undefined
+    let placeLabel: string | null = null
+    if (method.zoneBy === "district" && selection.district) {
+      for (const z of method.zones) {
+        const d = z.districts.find((item) => item.code === selection.district)
+        if (d) {
+          matchedZone = z
+          placeLabel = d.name
+          break
+        }
+      }
+    } else if (method.zoneBy === "zone" && selection.zone) {
+      matchedZone = method.zones.find((z) => z.name === selection.zone)
+      placeLabel = matchedZone?.name ?? null
+    }
+    if (!matchedZone) {
+      return { deliveryCents: null, totalCents: subtotalCents, freeFromCents, placeLabel: null }
+    }
+    const fee =
+      freeFromCents !== null && subtotalCents >= freeFromCents ? 0 : matchedZone.priceCents
+    return {
+      deliveryCents: fee,
+      totalCents: subtotalCents + fee,
+      freeFromCents,
+      placeLabel,
+    }
+  }
+  return { deliveryCents: null, totalCents: subtotalCents, freeFromCents, placeLabel: null }
+}
 
 /** La barra del envío gratis; null si en su zona no hay o no hay cotización. */
 export function freeDelivery(quote: Cart["quote"]): { missingCents: number; ratio: number } | null {

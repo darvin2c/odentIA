@@ -1,7 +1,9 @@
-import { brandStyle, SofiMini } from "@gestoria/app/storefront/frames"
+import { money } from "@gestoria/app/money"
+import { brandStyle, SofiOrb } from "@gestoria/app/storefront/frames"
 import type { Showcase } from "@gestoria/app/storefront/lib"
-import { ChevronLeft, SendHorizontal, ShoppingBag, X } from "lucide-react"
-import { type FormEvent, useEffect, useRef, useState } from "react"
+import { VpWhatsAppIcon } from "@gestoria/app/storefront/product"
+import { ShoppingBag } from "lucide-react"
+import { type SyntheticEvent, useEffect, useRef, useState } from "react"
 import { type ChatDetail, EVENTS, request } from "../lib/events"
 import { useStorefront } from "./useStorefront"
 import "./sofi-panel.css"
@@ -20,7 +22,6 @@ interface Draft {
   id: string
   text: string
 }
-/** La conversación de WhatsApp de este navegador, si canjeó el enlace personal de Sofi. */
 interface Private {
   private: true
   code: string | null
@@ -28,9 +29,8 @@ interface Private {
   messages: Message[]
 }
 
-const SUGGESTIONS = ["¿Qué talla me queda?", "¿Cuánto cuesta el envío?", "¿Cómo pago?"]
+const SUGGESTIONS = ["¿Qué talla me queda?", "¿Cuánto cuesta el envío?", "¿Cuándo llega?"]
 const DRAFT_KEY = "gestoria_sofi_draft"
-/** Cuántas veces vuelve a pedir la respuesta sola, cada 5 segundos, antes de ofrecer el botón. */
 const RETRIES = 5
 
 function stored(): Draft | null {
@@ -64,7 +64,6 @@ async function post<T>(path: string, body: unknown): Promise<T> {
   return data as T
 }
 
-/** El texto tal cual; solo las direcciones https se vuelven enlaces. */
 function Text({ text }: { text: string }) {
   const parts = text.split(/(https:\/\/[^\s<>"]*[^\s<>".,;:!?)»])/)
   return (
@@ -84,15 +83,13 @@ function Text({ text }: { text: string }) {
 }
 
 /**
- * Sofi dentro de la tienda (tablero 16): en el celular ocupa la pantalla entera; en la
- * computadora, un panel a toda la altura que corre la tienda sin taparla. Atiende el pedido de
- * chat de la portada y del producto (`lib/events.ts`). Conversa con la misma Sofi de siempre:
- * sin cuenta, la conversación es de este navegador y su carrito; con el enlace personal de Sofi,
- * es su misma conversación de WhatsApp. Nunca reconoce a nadie por su teléfono.
+ * Sofi dentro de la tienda (tablero 16 y `vitrina.src.html`): pantalla entera en celular y panel de
+ * 384 px a toda la altura desde 900 px que corre la tienda sin taparla, mostrando la tarjeta viva
+ * del mismo carrito.
  */
 export function SofiPanel({ store }: { store: Showcase["store"] }) {
   const link = store.link ?? ""
-  const { cart } = useStorefront(link)
+  const { live } = useStorefront(link)
   const [open, setOpen] = useState(false)
   const [from, setFrom] = useState<string | null>(null)
   const [mine, setMine] = useState<Private | null>(null)
@@ -102,40 +99,31 @@ export function SofiPanel({ store }: { store: Showcase["store"] }) {
   const [busy, setBusy] = useState(false)
   const [waiting, setWaiting] = useState<Draft | null>(null)
   const [loaded, setLoaded] = useState(false)
-  const list = useRef<HTMLOListElement>(null)
-  const input = useRef<HTMLTextAreaElement>(null)
+  const list = useRef<HTMLDivElement>(null)
+  const input = useRef<HTMLInputElement>(null)
   const opener = useRef<HTMLElement | null>(null)
-  /** Si estaba abierta: la tienda cambia de desplazamiento solo al abrir o cerrar. */
+  const pendingPrompt = useRef<string | null>(null)
   const shown = useRef(false)
-  const when = new Intl.DateTimeFormat("es-PE", {
-    day: "numeric",
-    month: "short",
-    hour: "numeric",
-    minute: "2-digit",
-  })
 
   useEffect(() => {
     const asked = (event: Event) => {
       const detail = (event as CustomEvent<ChatDetail>).detail
       if (detail?.store !== link) return
-      // Quien lo atiende lo dice, para que la página no avise que no hay chat.
       event.preventDefault()
       opener.current = document.activeElement as HTMLElement | null
       setFrom(detail.productId)
+      if (detail.prompt) pendingPrompt.current = detail.prompt
       setOpen(true)
     }
     window.addEventListener(EVENTS.chat, asked)
     return () => window.removeEventListener(EVENTS.chat, asked)
   }, [link])
 
-  // La tienda se corre (computadora) o queda detrás (celular) mientras Sofi está abierta.
   useEffect(() => {
-    // En la computadora la tienda se desplaza en su propio espacio, a la izquierda del panel: así
-    // no quedan dos barras de desplazamiento juntas. Se conserva dónde estaba mirando.
     const body = document.body
     const changed = shown.current !== open
     shown.current = open
-    const wide = changed && window.matchMedia("(min-width: 1024px)").matches
+    const wide = changed && window.matchMedia("(min-width: 900px)").matches
     const at = wide ? (open ? window.scrollY : body.scrollTop) : 0
     document.documentElement.classList.toggle("sofi-open", open)
     if (wide) {
@@ -152,7 +140,6 @@ export function SofiPanel({ store }: { store: Showcase["store"] }) {
     return () => window.removeEventListener("keydown", close)
   }, [open])
 
-  // Al abrir por primera vez: su conversación de WhatsApp si la tiene; si no, la de la web.
   useEffect(() => {
     if (!open || loaded) return
     setLoaded(true)
@@ -177,10 +164,18 @@ export function SofiPanel({ store }: { store: Showcase["store"] }) {
     })()
   }, [open, loaded])
 
+  // Si se abrió con una consulta sugerida (p. ej. rescate «No sé mi talla»), la coloca lista o envía.
+  useEffect(() => {
+    if (!open || !loaded || !pendingPrompt.current) return
+    const promptText = pendingPrompt.current
+    pendingPrompt.current = null
+    setText(promptText)
+  }, [open, loaded])
+
   useEffect(() => {
     const box = list.current
     if (box) box.scrollTop = box.scrollHeight
-  }, [view.messages.length, open])
+  }, [view.messages.length, live?.count, open])
 
   const hide = () => {
     setOpen(false)
@@ -198,7 +193,6 @@ export function SofiPanel({ store }: { store: Showcase["store"] }) {
           : "",
     )
 
-  /** Envía (o vuelve a pedir la respuesta de) un mensaje con su mismo id: nunca se duplica. */
   const deliver = async (draft: Draft, tries = 0) => {
     setBusy(true)
     setStatus("Enviando… Sofi puede tardar un momento.")
@@ -211,6 +205,9 @@ export function SofiPanel({ store }: { store: Showcase["store"] }) {
       if (stored()?.id === draft.id) keep(null)
       setView(next)
       say(next)
+      window.dispatchEvent(
+        new CustomEvent("gestoria:storefront:cart-refresh", { detail: { store: link } }),
+      )
       const still = next.status === "pending"
       setWaiting(still ? draft : null)
       if (still && tries < RETRIES) {
@@ -218,7 +215,6 @@ export function SofiPanel({ store }: { store: Showcase["store"] }) {
         return
       }
     } catch (error) {
-      // Solo lo que dijo el servidor; un corte de red no dice si llegó.
       setStatus(
         error instanceof Error && error.name === "Rejected"
           ? `${error.message} Tu mensaje sigue aquí.`
@@ -228,7 +224,7 @@ export function SofiPanel({ store }: { store: Showcase["store"] }) {
     setBusy(false)
   }
 
-  const send = (event?: FormEvent, said?: string) => {
+  const send = (event?: SyntheticEvent, said?: string) => {
     event?.preventDefault()
     const message = (said ?? text).trim()
     if (!message || busy) return
@@ -248,124 +244,189 @@ export function SofiPanel({ store }: { store: Showcase["store"] }) {
       window.location.assign(`https://wa.me/${digits}?text=${encodeURIComponent(greeting)}`)
       return
     }
+    if (request("whatsapp", { store: link })) return
     try {
       const { url } = await post<{ url: string }>("/api/chat/whatsapp", {})
       window.location.assign(url)
     } catch {
-      setStatus("No pudimos abrir WhatsApp. Vuelve a intentarlo.")
+      const fallback = store.contact.find((c) => c.id === "whatsapp")?.href
+      if (fallback) window.location.assign(fallback)
+      else setStatus("No pudimos abrir WhatsApp. Vuelve a intentarlo.")
     }
   }
-  const canFollow = mine ? (mine.whatsapp?.replace(/\D/g, "").length ?? 0) >= 8 : view.whatsapp
+
+  const fallbackWa = store.contact.some((c) => c.id === "whatsapp")
+  const canFollow = mine
+    ? (mine.whatsapp?.replace(/\D/g, "").length ?? 0) >= 8
+    : Boolean(view.whatsapp || fallbackWa)
 
   return (
     <aside
-      className="vv sf-sofi"
+      className="vv vp sf-sofi"
       style={brandStyle(store.color)}
       aria-label={`Sofi, de ${store.name}`}
       hidden={!open}
     >
-      <header className="sp-head">
-        <button type="button" className="sp-back" onClick={hide} aria-label="Volver a la tienda">
-          <ChevronLeft className="size-5" aria-hidden />
-          <span>Tienda</span>
-        </button>
-        <SofiMini size={46} />
-        <div className="grow">
-          <b>Sofi</b>
-          <small>de {store.name}</small>
-        </div>
-        <button type="button" className="sp-close" onClick={hide} aria-label="Cerrar a Sofi">
-          <X className="size-5" aria-hidden />
-        </button>
-      </header>
-      {mine ? <p className="sp-note">Tu misma conversación de WhatsApp</p> : null}
-
-      <ol className="sp-chat" ref={list} aria-live="polite">
-        {view.messages.length === 0 ? (
-          <li className="so">
-            <Text
-              text={`¡Hola! Soy Sofi, de ${store.name}. Si tienes una duda de talla, envío o pago, pregúntame.`}
-            />
-          </li>
-        ) : (
-          view.messages.map((m, i) => (
-            // biome-ignore lint/suspicious/noArrayIndexKey: la conversación solo crece al final
-            <li key={i} className={m.author === "customer" ? "me" : "so"}>
-              <Text text={m.text} />
-              <small>
-                {m.author === "customer" ? "Tú" : m.author === "sofi" ? "Sofi" : store.name} ·{" "}
-                {when.format(new Date(m.at))}
-              </small>
-            </li>
-          ))
-        )}
-      </ol>
-
-      <footer className="sp-foot">
-        <p className="sp-status" role="status">
-          {status}
-        </p>
-        {waiting && !busy ? (
-          <button type="button" className="sp-link" onClick={() => void deliver(waiting, RETRIES)}>
-            Pedir la respuesta otra vez
+      <div className="sp">
+        <header className="sp-cab">
+          <button
+            type="button"
+            className="sp-x sp-back"
+            onClick={hide}
+            aria-label="Volver a la vitrina"
+          >
+            ‹ Vitrina
           </button>
-        ) : null}
-        {view.messages.length === 0 && !mine ? (
-          <div className="sp-chips">
-            {SUGGESTIONS.map((s) => (
-              <button key={s} type="button" disabled={busy} onClick={() => send(undefined, s)}>
-                {s}
-              </button>
-            ))}
+          <SofiOrb size={54} />
+          <div>
+            <b className="disp">Sofi</b>
+            <small>de {store.name}</small>
           </div>
-        ) : null}
-        <form className="sp-write" onSubmit={send}>
-          <label htmlFor="sofi-text" className="sr-only">
-            Escríbele a Sofi
-          </label>
-          <textarea
-            id="sofi-text"
-            ref={input}
-            rows={1}
-            maxLength={1000}
-            value={text}
-            placeholder="Escríbele a Sofi"
-            onChange={(e) => {
-              const now = e.target.value
-              setText(now)
-              const draft = stored()
-              // El mismo texto conserva su id; si cambia, es otro mensaje.
-              if (draft?.text !== now.trim())
-                keep(now.trim() ? { id: crypto.randomUUID(), text: now.trim() } : null)
-            }}
-            onKeyDown={(e) => {
-              if (e.key !== "Enter" || e.shiftKey || e.nativeEvent.isComposing) return
-              e.preventDefault()
-              send()
-            }}
-          />
-          <button type="submit" disabled={busy || !text.trim()} aria-label="Enviar">
-            <SendHorizontal className="size-5" aria-hidden />
+          <button
+            type="button"
+            className="sp-x fin sp-close"
+            onClick={hide}
+            aria-label="Cerrar a Sofi"
+          >
+            ›
           </button>
-        </form>
-        <div className="sp-actions">
-          {cart.count ? (
+        </header>
+
+        <p className="sp-nota">
+          {mine ? "Tu misma conversación de WhatsApp" : `Responde con lo que dice ${store.name}`}
+        </p>
+
+        <div className="chat" ref={list} role="log" aria-live="polite">
+          {view.messages.length === 0 ? (
+            <div className="msg so">
+              <Text
+                text={`¡Hola! Soy Sofi, de ${store.name}. Si tienes una duda de talla, envío o pago, pregúntame.`}
+              />
+            </div>
+          ) : (
+            <>
+              <span className="dia">Hoy</span>
+              {view.messages.map((m, i) => (
+                // biome-ignore lint/suspicious/noArrayIndexKey: la conversación solo crece al final
+                <div key={i} className={m.author === "customer" ? "msg me" : "msg so"}>
+                  <Text text={m.text} />
+                </div>
+              ))}
+            </>
+          )}
+
+          {live && live.count > 0 && live.lines.length > 0 ? (
+            <div className="tarj">
+              <div className="cab">
+                <b>Tu carrito, el mismo de la vitrina</b>
+                <span className="vp-muted">
+                  {live.count === 1 ? "1 par" : `${live.count} unidades`}
+                </span>
+              </div>
+              {live.lines.map((line) => (
+                <div key={line.variantId} className="vp-it">
+                  {line.photo ? (
+                    <img src={line.photo} alt="" />
+                  ) : (
+                    <span className="vp-it-ph">
+                      <ShoppingBag className="size-5 opacity-30" aria-hidden="true" />
+                    </span>
+                  )}
+                  <div>
+                    <b>{line.productName}</b>
+                    {line.variantName || line.quantity > 1 ? (
+                      <p className="vp-muted">
+                        {[
+                          line.variantName,
+                          line.quantity > 1 ? `${line.quantity} unidades` : null,
+                        ]
+                          .filter(Boolean)
+                          .join(" · ")}
+                      </p>
+                    ) : null}
+                  </div>
+                  {line.unitCents !== null ? (
+                    <b>{money(line.unitCents * line.quantity, live.currency)}</b>
+                  ) : null}
+                </div>
+              ))}
+              {live.cartOpen ? (
+                <div className="vp-row">
+                  <span>Total con envío</span>
+                  <b>{live.totalCents !== null ? money(live.totalCents, live.currency) : "—"}</b>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  className="vp-btn"
+                  onClick={() => {
+                    if (window.innerWidth < 900) hide()
+                    request("cart", { store: link })
+                  }}
+                >
+                  Ir a pagar
+                  {live.totalCents !== null ? ` · ${money(live.totalCents, live.currency)}` : ""}
+                </button>
+              )}
+            </div>
+          ) : null}
+        </div>
+
+        <footer className="sp-pie">
+          {status ? (
+            <p className="sp-status" role="status">
+              {status}
+            </p>
+          ) : null}
+          {waiting && !busy ? (
             <button
               type="button"
-              className="sp-link"
-              onClick={() => request("cart", { store: link })}
+              className="vp-link"
+              onClick={() => void deliver(waiting, RETRIES)}
             >
-              <ShoppingBag className="size-4" aria-hidden />
-              Ver mi carrito ({cart.count})
+              Pedir la respuesta otra vez
             </button>
           ) : null}
+          {!mine ? (
+            <div className="chips2">
+              {SUGGESTIONS.map((s) => (
+                <button key={s} type="button" disabled={busy} onClick={() => send(undefined, s)}>
+                  {s}
+                </button>
+              ))}
+            </div>
+          ) : null}
+          <form className="escribe" onSubmit={send}>
+            <input
+              id="sofi-q"
+              ref={input}
+              maxLength={1000}
+              value={text}
+              placeholder="Escríbele a Sofi"
+              aria-label="Escríbele a Sofi"
+              autoComplete="off"
+              onChange={(e) => {
+                const now = e.target.value
+                setText(now)
+                const draft = stored()
+                if (draft?.text !== now.trim())
+                  keep(now.trim() ? { id: crypto.randomUUID(), text: now.trim() } : null)
+              }}
+            />
+            <button type="submit" disabled={busy || !text.trim()} aria-label="Enviar">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                <path d="M3 20.5 22 12 3 3.5v6.6L15 12 3 13.9z" />
+              </svg>
+            </button>
+          </form>
           {canFollow ? (
-            <button type="button" className="sp-link wa" onClick={() => void follow()}>
+            <button type="button" className="wsp" onClick={() => void follow()}>
+              <VpWhatsAppIcon />
               Seguir por WhatsApp
             </button>
           ) : null}
-        </div>
-      </footer>
+        </footer>
+      </div>
     </aside>
   )
 }

@@ -2,17 +2,20 @@
  * Lo que la portada y la página del producto piden al carrito y al chat, que viven aparte. Son
  * `CustomEvent` en `window`:
  *
- * - Quien atiende un pedido (`add`, `chat`, `cart`) llama `event.preventDefault()`: así la página
- *   sabe que alguien se encargó. Sin nadie, lo dice y ofrece el contacto de la tienda: nunca da
- *   por agregado lo que nadie recibió.
- * - El carrito cuenta lo que lleva con `cartState`. La página avisa `ready` al montarse: quien ya
- *   estaba escuchando vuelve a mandar su estado.
+ * - Quien atiende un pedido (`add`, `chat`, `cart`, `whatsapp`) llama `event.preventDefault()`: así
+ *   la página sabe que alguien se encargó. Sin nadie, lo dice y ofrece el contacto de la tienda:
+ *   nunca da por agregado lo que nadie recibió.
+ * - El carrito cuenta lo que lleva con `cartState` y `cartLive`. La página avisa `ready` al
+ *   montarse: quien ya estaba escuchando vuelve a mandar su estado.
  */
 export const EVENTS = {
   add: "gestoria:storefront:add",
+  added: "gestoria:storefront:added",
   chat: "gestoria:storefront:chat",
   cart: "gestoria:storefront:cart",
+  whatsapp: "gestoria:storefront:whatsapp",
   cartState: "gestoria:storefront:cart-state",
+  cartLive: "gestoria:storefront:cart-live",
   ready: "gestoria:storefront:ready",
 } as const
 
@@ -28,6 +31,20 @@ export interface AddDetail {
   /** El precio que se vio: informa, no manda. Quien arma el pedido cotiza en el servidor. */
   unitCents: number
   currency: string
+  /** Si debe abrir el carrito de inmediato en vez de mostrar la hoja «Agregado». */
+  openCart?: boolean
+}
+
+export interface AddedResultDetail {
+  store: string
+  ok: boolean
+  productName: string
+  size: string | null
+  totalCents: number | null
+  holdHours: number
+  freeMissingCents: number | null
+  freeRatio: number | null
+  problem: string | null
 }
 
 export interface ChatDetail {
@@ -37,9 +54,16 @@ export interface ChatDetail {
   variantId: string | null
   color: string | null
   size: string | null
+  /** Mensaje inicial opcional (p. ej. rescate «No sé mi talla»). */
+  prompt?: string | null
 }
 
 export interface CartDetail {
+  store: string
+  close?: boolean
+}
+
+export interface WhatsAppDetail {
   store: string
 }
 
@@ -49,10 +73,37 @@ export interface CartState {
   totalCents: number | null
 }
 
+export interface CartLiveLine {
+  variantId: string
+  productId: string | null
+  productName: string
+  variantName: string | null
+  quantity: number
+  unitCents: number | null
+  photo: string | null
+}
+
+export interface CartLiveDetail {
+  store: string
+  count: number
+  totalCents: number | null
+  currency: string
+  cartOpen: boolean
+  holdHours: number
+  heldUntil: string | null
+  customerName: string | null
+  orderCode: string | null
+  orderUrl: string | null
+  freeMissingCents: number | null
+  freeRatio: number | null
+  lines: CartLiveLine[]
+}
+
 export interface Details {
   add: AddDetail
   chat: ChatDetail
   cart: CartDetail
+  whatsapp: WhatsAppDetail
 }
 
 /** Pide algo al carrito o al chat. `true` si alguien se encargó. */

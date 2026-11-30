@@ -1,21 +1,13 @@
 import { type Choice, type Showcase, variantOf } from "@gestoria/app/storefront/lib"
-import { ProductPhone, ProductWeb } from "@gestoria/app/storefront/product"
-import { useEffect, useState, useSyncExternalStore } from "react"
+import { ProductPhone } from "@gestoria/app/storefront/product"
+import { useEffect, useState } from "react"
 import { homeHref } from "../lib/catalog"
 import { ambiguousVariant, choiceOf, choiceQuery } from "../lib/choice"
-import { Notice, useStorefront } from "./useStorefront"
-
-const WIDE = "(min-width: 1024px)"
-const watchWidth = (changed: () => void) => {
-  const media = window.matchMedia(WIDE)
-  media.addEventListener("change", changed)
-  return () => media.removeEventListener("change", changed)
-}
+import { AddedSheet, Notice, useStorefront, WhatsAppSheet } from "./useStorefront"
 
 /**
- * La página de un producto en la web de la tienda, con las mismas piezas de la vista previa. El
- * servidor arma las dos formas (celular y computadora) y el CSS muestra la que cabe; ya en el
- * navegador queda solo esa.
+ * La página pública de un producto, con las mismas piezas de la vista previa (`.vp.flow`): pasa a
+ * computadora desde 900 px por CSS sin duplicar el árbol ni parpadear.
  */
 export function ProductView({
   page,
@@ -29,24 +21,25 @@ export function ProductView({
   const { product, store } = page
   const link = store.link ?? ""
   const [choice, setChoice] = useState(initial)
-  const { cart, notice, ask, dismiss } = useStorefront(link)
-  const wide = useSyncExternalStore<boolean | null>(
-    watchWidth,
-    () => window.matchMedia(WIDE).matches,
-    () => null,
-  )
+  const [search, setSearch] = useState("")
+  const [waOpen, setWaOpen] = useState(false)
+  const { cart, live, added, clearAdded, notice, ask, dismiss } = useStorefront(link)
+
   useEffect(() => {
-    const back = () =>
-      setChoice(choiceOf(page, new URLSearchParams(window.location.search), first))
+    const back = () => {
+      const params = new URLSearchParams(window.location.search)
+      if (!params.has("cart")) setChoice(choiceOf(page, params, first))
+    }
     window.addEventListener("popstate", back)
     return () => window.removeEventListener("popstate", back)
   }, [page, first])
-  // Elegir no suma pasos a la historia: «Atrás» vuelve a donde se estaba antes del producto.
+
   const choose = (next: Choice) => {
     setChoice(next)
     dismiss()
     window.history.replaceState(null, "", `${window.location.pathname}${choiceQuery(next)}`)
   }
+
   const chat = (unhandled = "El chat todavía no está disponible en esta página.") =>
     ask(unhandled, "chat", {
       store: link,
@@ -54,7 +47,11 @@ export function ProductView({
       variantId: variantOf(page, choice)?.id ?? null,
       ...choice,
     })
-  const want = (variantId: string) => {
+
+  const openCart = () =>
+    ask("El carrito todavía no está disponible en esta página.", "cart", { store: link })
+
+  const want = (variantId: string, quantity = 1) => {
     const variant = product.variants.find((v) => v.id === variantId)
     if (!variant || ambiguousVariant(page, variantId))
       return chat("Este producto tiene más opciones: pídelo por el chat.")
@@ -66,37 +63,59 @@ export function ProductView({
       variantId,
       color: variant.color,
       size: variant.size,
-      quantity: 1,
+      quantity,
       unitCents: variant.priceCents,
       currency: store.currency,
     })
   }
-  const props = {
-    page,
-    choice,
-    onChoose: choose,
-    onWant: want,
-    onChat: () => chat(),
-    onOpenCart: () =>
-      ask("El carrito todavía no está disponible en esta página.", "cart", { store: link }),
-    cart,
-    homeHref: "/",
-    productHref: (slugOrId: string) => `/${slugOrId}`,
-    categoryHref: (category: string) => homeHref({ category }),
+
+  const handleSearch = (query: string) => {
+    setSearch(query)
+    if (query.trim().length >= 2) {
+      window.location.assign(homeHref({ q: query.trim() }))
+    }
   }
+
   return (
-    <>
-      {wide !== true ? (
-        <div className="sf-phone">
-          <ProductPhone {...props} flow />
-        </div>
-      ) : null}
-      {wide !== false ? (
-        <div className="sf-web">
-          <ProductWeb {...props} />
-        </div>
-      ) : null}
-      <Notice text={notice} store={store} onClose={dismiss} />
-    </>
+    <div className="sf-page">
+      <ProductPhone
+        page={page}
+        choice={choice}
+        onChoose={choose}
+        onWant={want}
+        onChat={() => chat()}
+        onWhatsApp={() => setWaOpen(true)}
+        onOpenCart={openCart}
+        searchQuery={search}
+        onSearch={handleSearch}
+        cart={{
+          count: cart.count,
+          totalCents: cart.totalCents,
+          freeMissingCents: live?.freeMissingCents,
+          freeRatio: live?.freeRatio,
+        }}
+        deal={
+          live?.heldUntil
+            ? { label: "Te lo separamos", expiresAt: live.heldUntil }
+            : null
+        }
+        homeHref="/"
+        productHref={(slugOrId: string) => `/${slugOrId}`}
+        categoryHref={(category: string) => homeHref({ category })}
+        flow
+        sheets={
+          <>
+            <AddedSheet
+              added={added}
+              currency={store.currency}
+              onClose={clearAdded}
+              onOpenCart={openCart}
+            />
+            <WhatsAppSheet open={waOpen} store={store} onClose={() => setWaOpen(false)} />
+            <Notice text={notice} store={store} onClose={dismiss} />
+          </>
+        }
+      />
+    </div>
   )
 }
