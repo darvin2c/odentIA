@@ -29,6 +29,8 @@ import type { StoreRole } from "@gestoria/db"
  * la agencia. No es un rol del equipo: es el lugar «Reparto», de quien es repartidor de la tienda
  * con su cuenta (`store_courier.user_id`), del equipo o de fuera; la base le deja ver solo lo suyo
  * (`0111_reglas_gestoria_reparto.sql`). Nadie del equipo lo tiene por su rol.
+ * «payments.view» es mirar Configuración › Cobros sin cambiar nada (las tres formas de cobrar y la
+ * política de pago al recibir): Dueño, Administrador, Ventas y Soporte de gestorIA.
  * Soporte no es del equipo: no.
  */
 export const STORE_PERMISSIONS = [
@@ -36,6 +38,7 @@ export const STORE_PERMISSIONS = [
   "team.view",
   "team.manage",
   "settings",
+  "payments.view",
   "catalog.view",
   "costs.view",
   "reports.view",
@@ -54,6 +57,7 @@ export type StorePermission = (typeof STORE_PERMISSIONS)[number]
 const SALES: readonly StorePermission[] = [
   "store.view",
   "team.view",
+  "payments.view",
   "catalog.view",
   "sales.handle",
   "payments.confirm",
@@ -64,9 +68,9 @@ const SALES: readonly StorePermission[] = [
 
 /**
  * Soporte de gestorIA, mientras su entrada esté aceptada (ADR 0214): no es del equipo ni un rol que
- * se da, y solo mira lo que no se toca al mirarlo (la tienda, su equipo y su catálogo, sin costos).
- * Lo que se lee con permisos que también escriben (atender, pagos, entregas) queda fuera, y no le
- * pide ayuda a su propio equipo (`help.request`).
+ * se da, y solo mira lo que no se toca al mirarlo (la tienda, su equipo, Cobros y su catálogo, sin
+ * costos). Lo que se lee con permisos que también escriben (atender, pagos, entregas) queda fuera, y
+ * no le pide ayuda a su propio equipo (`help.request`).
  */
 export type StoreSeat = StoreRole | "support" | "courier"
 
@@ -77,7 +81,7 @@ export const ROLE_PERMISSIONS: Record<StoreSeat, readonly StorePermission[]> = {
   owner: TEAM,
   admin: TEAM.filter((permission) => permission !== "plan"),
   sales: SALES,
-  support: ["store.view", "team.view", "catalog.view"],
+  support: ["store.view", "team.view", "payments.view", "catalog.view"],
   courier: ["courier.deliver"],
 }
 

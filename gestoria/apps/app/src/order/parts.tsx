@@ -560,6 +560,11 @@ export function Balance({
                 {p.note && p.status === "confirmed" ? (
                   <span className="block text-xs text-muted-foreground">{p.note}</span>
                 ) : null}
+                {p.missingVoucherPhoto ? (
+                  <Badge variant="warning" className="mt-1">
+                    Sin foto del voucher
+                  </Badge>
+                ) : null}
               </span>
               {canConfirm && undoable(order, p) ? (
                 <Button size="sm" variant="ghost" onClick={() => onUndo(p.id)}>

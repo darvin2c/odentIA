@@ -22,7 +22,9 @@ import {
   useFormSurface,
 } from "@odentia/ui-patterns"
 import { useMutation, useQuery } from "@tanstack/react-query"
+import { Link } from "@tanstack/react-router"
 import {
+  AlertTriangle,
   Bike,
   Check,
   Clock,
@@ -40,6 +42,7 @@ import { useEffect, useId, useMemo, useRef, useState } from "react"
 import { z } from "zod"
 import { MoneyInput } from "../fields"
 import { ApiError, api } from "../lib/api"
+import { onDeliverySummaryLine } from "../lib/payment-methods"
 import {
   type DeliveryMethod,
   type DeliveryZone,
@@ -582,7 +585,7 @@ function viewColors(fleet: DeliveryMethod, setup: DeliverySetup, view: MapView) 
     else
       out[code] = (
         view === "pay"
-          ? zone.payOnDelivery
+          ? setup.onDelivery.enabled && zone.payOnDelivery
           : fleet.freeFromCents !== null && zone.freeShipping
       )
         ? 0
@@ -672,9 +675,11 @@ export function Zones({
     const extra = !zone
       ? ""
       : view === "pay"
-        ? zone.payOnDelivery
-          ? ", pago al recibir"
-          : ", paga antes"
+        ? !setup.onDelivery.enabled
+          ? ", pago al recibir apagado en Cobros"
+          : zone.payOnDelivery
+            ? ", pago al recibir"
+            : ", paga antes"
         : view === "free"
           ? fleet.freeFromCents !== null && zone.freeShipping
             ? ", envío gratis"
@@ -809,6 +814,30 @@ export function Zones({
                 </TabsContent>
               </Tabs>
             )}
+            {setup.onDelivery.enabled &&
+            fleet.zones.some((z) => z.payOnDelivery) &&
+            !setup.onDelivery.hasDoorMethod ? (
+              <p
+                role="status"
+                className="flex flex-wrap items-start gap-2 rounded-lg border border-warning/40 bg-warning-soft px-3 py-2 text-xs text-warning-soft-foreground"
+              >
+                <AlertTriangle aria-hidden className="mt-0.5 size-4 shrink-0" />
+                <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                  <span>
+                    En la puerta no hay con qué cobrar: enciende efectivo o tu POS en Cobros.
+                  </span>
+                  {canEdit ? (
+                    <Link
+                      to="/s/$storeId/settings/payment-methods"
+                      params={{ storeId: store.id }}
+                      className="font-medium underline underline-offset-2"
+                    >
+                      Ir a Cobros
+                    </Link>
+                  ) : null}
+                </span>
+              </p>
+            ) : null}
             {canEdit ? (
               <div className="flex flex-wrap gap-2">
                 <Button
@@ -851,7 +880,7 @@ export function Zones({
                 rings ? "@3xl:h-[calc(100dvh-8rem)]" : "@3xl:h-[calc(100dvh-12rem)]",
               )}
             >
-              <Legend fleet={fleet} view={rings ? "price" : view} />
+              <Legend fleet={fleet} setup={setup} view={rings ? "price" : view} />
             </DeliveryMap>
           </div>
         ) : null}
@@ -908,7 +937,7 @@ export function Zones({
               gestures="free"
               className="min-h-0 flex-1 rounded-none border-0"
             >
-              <Legend fleet={fleet} view={rings ? "price" : view} />
+              <Legend fleet={fleet} setup={setup} view={rings ? "price" : view} />
             </DeliveryMap>
           </div>
         ) : null}
@@ -985,7 +1014,15 @@ function FleetSwitch({ fleet }: { fleet: DeliveryMethod }) {
   )
 }
 
-function Legend({ fleet, view }: { fleet: DeliveryMethod; view: MapView }) {
+function Legend({
+  fleet,
+  setup,
+  view,
+}: {
+  fleet: DeliveryMethod
+  setup: DeliverySetup
+  view: MapView
+}) {
   const { store } = useStoreContext()
   const rings = byKm(fleet.zones)
   const chip = "flex items-center gap-1.5 rounded-full bg-background/95 px-2 py-1 text-xs shadow-sm"
@@ -995,7 +1032,9 @@ function Legend({ fleet, view }: { fleet: DeliveryMethod; view: MapView }) {
       ? fleet.freeFromCents === null
         ? null
         : `Envío gratis desde ${money(fleet.freeFromCents, store.currency)}`
-      : "Pago al recibir"
+      : setup.onDelivery.enabled
+        ? onDeliverySummaryLine(setup.onDelivery, store.currency)
+        : null
     return (
       <ul
         aria-label="Leyenda"
@@ -1009,7 +1048,13 @@ function Legend({ fleet, view }: { fleet: DeliveryMethod; view: MapView }) {
         ) : null}
         <li className={chip}>
           <Swatch index={3} />
-          {free ? (yes ? "No vale: se cobra el envío" : "Sin envío gratis") : "Paga antes"}
+          {free
+            ? yes
+              ? "No vale: se cobra el envío"
+              : "Sin envío gratis"
+            : setup.onDelivery.enabled
+              ? "Paga antes"
+              : "Pago al recibir: apagado en Cobros"}
         </li>
         <li className={chip}>
           <Swatch index={null} />

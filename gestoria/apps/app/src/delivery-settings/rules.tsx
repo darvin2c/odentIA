@@ -1,5 +1,6 @@
 import { FieldGroup } from "@odentia/ui"
 import { FormDrawer, RadioChips, useAppForm, useFormSurface } from "@odentia/ui-patterns"
+import { AlertTriangle } from "lucide-react"
 import { useId, useState } from "react"
 import { z } from "zod"
 import { MoneyInput } from "../fields"
@@ -194,12 +195,36 @@ export function RulesDrawer({
                 description="Donde no lo marcas, Sofi pide el pago antes. Sin pago confirmado no se entrega."
               >
                 {() => (
-                  <ZoneChips
-                    label="Zonas con pago al recibir"
-                    value={field.state.value}
-                    zones={zoneNames}
-                    onChange={field.handleChange}
-                  />
+                  <div className="flex flex-col gap-2.5">
+                    {!setup.onDelivery.enabled ? (
+                      <p
+                        role="status"
+                        className="rounded-lg border bg-surface-muted/60 px-3 py-2 text-xs text-muted-foreground"
+                      >
+                        Pago al recibir: apagado en Cobros. Las zonas guardan sus marcas para cuando
+                        lo enciendas en Cobros.
+                      </p>
+                    ) : null}
+                    <ZoneChips
+                      label="Zonas con pago al recibir"
+                      value={field.state.value}
+                      zones={zoneNames}
+                      onChange={field.handleChange}
+                    />
+                    {setup.onDelivery.enabled &&
+                    field.state.value.length > 0 &&
+                    !setup.onDelivery.hasDoorMethod ? (
+                      <p
+                        role="status"
+                        className="flex items-start gap-2 rounded-lg border border-warning/40 bg-warning-soft px-3 py-2 text-xs text-warning-soft-foreground"
+                      >
+                        <AlertTriangle aria-hidden className="mt-0.5 size-4 shrink-0" />
+                        <span>
+                          En la puerta no hay con qué cobrar: enciende efectivo o tu POS en Cobros.
+                        </span>
+                      </p>
+                    ) : null}
+                  </div>
                 )}
               </field.Group>
             )}

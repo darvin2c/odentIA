@@ -116,6 +116,31 @@ function RegisterPage() {
   const [work, setWork] = useState<DayEvent | null>(null)
   // Documentos que cambiaron o no cargaron: el aviso junto al botón ofrece recargar.
   const [reload, setReload] = useState(false)
+  // Cómo está el correo escrito, al salir de su campo: si ya tiene cuenta se dice ahí mismo
+  // (`/email-status` de @odentia/auth).
+  const [emailStatus, setEmailStatus] = useState<{
+    email: string
+    status: "taken" | "unverified"
+  } | null>(null)
+  const [resent, setResent] = useState(false)
+  const checkEmail = async (value: string) => {
+    const clean = value.trim()
+    setResent(false)
+    if (!z.string().email().safeParse(clean).success) return setEmailStatus(null)
+    const { data } = await authClient.$fetch<{ status?: string }>("/email-status", {
+      method: "POST",
+      body: { email: clean },
+    })
+    const status = data?.status
+    setEmailStatus(status === "taken" || status === "unverified" ? { email: clean, status } : null)
+  }
+  const resend = async (address: string) => {
+    const { error: sendError } = await authClient.sendVerificationEmail({
+      email: address,
+      callbackURL: `${window.location.origin}${nextPath}`,
+    })
+    setResent(!sendError)
+  }
 
   const form = useAppForm({
     defaultValues: {
@@ -132,7 +157,8 @@ function RegisterPage() {
         setReload(true)
         throw new Error("No pudimos cargar los documentos. Recarga la página.")
       }
-      // Un correo ya registrado no da error (Better Auth no revela qué cuentas existen): se sigue igual.
+      // Un correo con cuenta verificada lo dice en el campo; uno sin verificar recibe otra vez el
+      // enlace y se sigue igual (`existingAccountOnSignUp` de @odentia/auth).
       const { error } = await authClient.signUp.email({
         name: `${value.firstName.trim()} ${value.lastName.trim()}`.trim(),
         firstName: value.firstName.trim(),
@@ -152,6 +178,7 @@ function RegisterPage() {
             PASSWORD_TOO_SHORT: "password",
             PASSWORD_TOO_LONG: "password",
             PASSWORD_COMPROMISED: "password",
+            USER_ALREADY_EXISTS_USE_ANOTHER_EMAIL: "email",
           },
         })
       }
@@ -230,7 +257,13 @@ function RegisterPage() {
               {(field) => <field.TextField label="Apellidos" id="lastName" autoComplete="family-name" />}
             </form.AppField>
           </div>
-          <form.AppField name="email">
+          <form.AppField
+            name="email"
+            listeners={{
+              onBlur: ({ value }) => void checkEmail(value),
+              onChange: () => setEmailStatus(null),
+            }}
+          >
             {(field) => (
               <field.TextField
                 label="Correo"
@@ -239,7 +272,35 @@ function RegisterPage() {
                 inputMode="email"
                 autoComplete="email"
                 readOnly={Boolean(salesInvite)}
-                description={salesInvite ? "Es el correo de tu invitación." : undefined}
+                description={
+                  emailStatus?.email === field.state.value.trim() ? (
+                    <span role="status" className="text-foreground">
+                      {emailStatus.status === "taken" ? (
+                        <>
+                          Este correo ya tiene una cuenta.{" "}
+                          <Link to="/login" className="font-medium text-primary underline">
+                            Entrar
+                          </Link>
+                        </>
+                      ) : resent ? (
+                        "Te enviamos de nuevo el correo para confirmar tu cuenta. Revisa tu bandeja."
+                      ) : (
+                        <>
+                          Ya creaste una cuenta con este correo y falta confirmarla.{" "}
+                          <button
+                            type="button"
+                            onClick={() => void resend(emailStatus.email)}
+                            className="font-medium text-primary underline"
+                          >
+                            Reenviar el correo
+                          </button>
+                        </>
+                      )}
+                    </span>
+                  ) : salesInvite ? (
+                    "Es el correo de tu invitación."
+                  ) : undefined
+                }
               />
             )}
           </form.AppField>

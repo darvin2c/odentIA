@@ -349,7 +349,9 @@ test("Tu marca: se suelta o se pega el logo, sus colores se eligen con un toque 
   await expect(page.getByText("Tu marca quedó guardada").first()).toBeVisible()
 })
 
-test("Ventas, al abrir Configuración, llega a sus avisos al celular", async ({ page }) => {
+test("Ventas, al abrir Configuración, ve Cobros (solo mirar) y sus avisos al celular", async ({
+  page,
+}) => {
   await as("lucia")
   await page.setViewportSize(DESKTOP)
   await page.goto(`${BASE}/orders`)
@@ -361,16 +363,17 @@ test("Ventas, al abrir Configuración, llega a sus avisos al celular", async ({ 
   // La Ayuda es el botón de la cabecera, no un enlace del menú.
   await expect(page.getByRole("button", { name: "Ayuda", exact: true })).toBeVisible()
   await expect(page.getByRole("link", { name: "Ayuda" })).toHaveCount(0)
-  // Configuración le abre lo único suyo, sin pasar por «Lo que falta».
+  // Configuración le abre Cobros (solo mirar) y sus avisos, sin pasar por «Lo que falta».
   await page.getByRole("link", { name: "Configuración" }).click()
-  await expect(page).toHaveURL(/\/settings\/notifications$/)
+  await expect(page).toHaveURL(/\/settings\/payment-methods$/)
   const sections = page.getByRole("navigation", { name: "Configuración" })
-  await expect(sections.getByRole("link")).toHaveText(["Avisos al celular"])
+  await expect(sections.getByRole("link")).toHaveText(["Cobros", "Avisos al celular"])
+  await expect(page.getByRole("switch")).toHaveCount(0)
   // La entrada de Configuración la lleva a lo suyo, no a una página vacía.
   await page.goto(`${BASE}/settings`)
-  await expect(page).toHaveURL(/\/settings\/notifications$/)
+  await expect(page).toHaveURL(/\/settings\/payment-methods$/)
   // Una línea le dice por qué solo ve lo suyo, sin una tarjeta vacía.
-  await expect(page.getByText(/^Aquí ves lo que cambias tú\./)).toBeVisible()
+  await expect(page.getByText(/^Aquí ves tus avisos y puedes mirar Cobros\./)).toBeVisible()
   await page.goto(`${BASE}/sofi`)
   await expect(page.getByText("Esto lo cambian el Dueño y el Administrador")).toBeVisible()
   await expect(page.getByRole("button", { name: /Probar|Escribir/ })).toHaveCount(0)

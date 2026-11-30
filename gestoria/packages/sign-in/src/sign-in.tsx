@@ -155,16 +155,20 @@ const knownLoginSchema = z.object({
 export function LoginPage() {
   const words = useContext(EntryWordsContext)
   const navigate = useNavigate()
-  const search = useSearch({ strict: false }) as { next?: string; locked?: string }
-  // Quien entró la última vez desde este navegador: su correo entero y solo la contraseña.
-  const [known, setKnown] = useState(readRememberedUser)
+  const search = useSearch({ strict: false }) as { next?: string; locked?: string; email?: string }
+  // Quien entró la última vez desde este navegador: su correo entero y solo la contraseña. Si
+  // llega con otro correo escrito (desde «Crea tu cuenta»), se entra con ese.
+  const [known, setKnown] = useState(() => {
+    const remembered = readRememberedUser()
+    return search.email && remembered?.email !== search.email ? null : remembered
+  })
   const [unverified, setUnverified] = useState(false)
   const [resent, setResent] = useState(false)
   const [resendProblem, setResendProblem] = useState<string | null>(null)
   const next = safeNext(search.next)
 
   const form = useAppForm({
-    defaultValues: { email: known?.email ?? "", password: "" },
+    defaultValues: { email: known?.email ?? search.email ?? "", password: "" },
     validators: { onSubmit: known ? knownLoginSchema : loginSchema },
     onSubmit: async ({ value }) => {
       setUnverified(false)
@@ -323,6 +327,27 @@ export function RegisterPage() {
   const navigate = useNavigate()
   const search = useSearch({ strict: false }) as { next?: string }
   const next = safeNext(search.next)
+  // Cómo está el correo escrito, al salir de su campo: si ya tiene cuenta se dice ahí mismo.
+  const [emailStatus, setEmailStatus] = useState<{
+    email: string
+    status: "taken" | "unverified"
+  } | null>(null)
+  const [resent, setResent] = useState(false)
+  const checkEmail = async (value: string) => {
+    const clean = value.trim()
+    setResent(false)
+    if (!email.safeParse(clean).success) return setEmailStatus(null)
+    const { data } = await authFetch("/email-status", { method: "POST", body: { email: clean } })
+    const status = (data as { status?: string } | null)?.status
+    setEmailStatus(status === "taken" || status === "unverified" ? { email: clean, status } : null)
+  }
+  const resend = async (address: string) => {
+    const { error: sendError } = await authClient.sendVerificationEmail({
+      email: address,
+      callbackURL: `${window.location.origin}${next ?? "/"}`,
+    })
+    setResent(!sendError)
+  }
   const form = useAppForm({
     defaultValues: { name: "", email: "", password: "", accepted: false },
     validators: { onSubmit: registerSchema },
@@ -372,7 +397,13 @@ export function RegisterPage() {
           <form.AppField name="name">
             {(field) => <field.TextField label="Tu nombre" id="name" autoComplete="name" />}
           </form.AppField>
-          <form.AppField name="email">
+          <form.AppField
+            name="email"
+            listeners={{
+              onBlur: ({ value }) => void checkEmail(value),
+              onChange: () => setEmailStatus(null),
+            }}
+          >
             {(field) => (
               <field.TextField
                 label="Correo"
@@ -380,6 +411,37 @@ export function RegisterPage() {
                 type="email"
                 inputMode="email"
                 autoComplete="email"
+                description={
+                  emailStatus?.email === field.state.value.trim() ? (
+                    <span role="status" className="text-foreground">
+                      {emailStatus.status === "taken" ? (
+                        <>
+                          Este correo ya tiene una cuenta.{" "}
+                          <Link
+                            to="/login"
+                            search={{ email: emailStatus.email, ...(next ? { next } : {}) }}
+                            className="font-medium text-primary underline"
+                          >
+                            Entrar
+                          </Link>
+                        </>
+                      ) : resent ? (
+                        "Te enviamos de nuevo el correo para confirmar tu cuenta. Revisa tu bandeja."
+                      ) : (
+                        <>
+                          Ya creaste una cuenta con este correo y falta confirmarla.{" "}
+                          <button
+                            type="button"
+                            onClick={() => void resend(emailStatus.email)}
+                            className="font-medium text-primary underline"
+                          >
+                            Reenviar el correo
+                          </button>
+                        </>
+                      )}
+                    </span>
+                  ) : undefined
+                }
               />
             )}
           </form.AppField>

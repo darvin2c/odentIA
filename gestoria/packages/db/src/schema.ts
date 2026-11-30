@@ -2499,9 +2499,19 @@ export const orderPayment = pgTable(
      * devuelva. Nulo si se confirmó lo anotado.
      */
     notedCents: integer("noted_cents"),
+    /**
+     * Pago en la puerta con el POS de la tienda entregado sin foto del voucher (lienzo «Cobros en
+     * tres formas»): se entrega igual y Caja lo muestra como «Sin foto del voucher» para revisarlo
+     * con el POS. Solo aplica a pagos `on_delivery` con tarjeta (`method_type = '48'`) sin foto.
+     */
+    missingVoucherPhoto: boolean("missing_voucher_photo").notNull().default(false),
   },
   (table) => [
     check("order_payment_kind_check", inList("kind", PAYMENT_COLLECTIONS)),
+    check(
+      "order_payment_missing_voucher_check",
+      sql`not ${table.missingVoucherPhoto} or (${table.kind} = 'on_delivery' and ${table.methodType} = '48' and ${table.photoType} is null)`,
+    ),
     check(
       "order_payment_noted_check",
       sql`${table.notedCents} is null or (${table.notedCents} > ${table.amountCents} and ${table.status} = 'confirmed')`,

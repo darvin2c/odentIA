@@ -219,22 +219,8 @@ describe("la pantalla donde está", () => {
     })
   })
 
-  it("a quien no configura la tienda le explica por qué en Configuración solo ve sus avisos", () => {
-    const why = "¿Por qué en Configuración solo veo mis avisos?"
-    expect(helpScreenView("sales", "/settings/notifications").suggestions).toContain(why)
-    // A quien sí la configura no se le pregunta.
-    expect(helpScreenView("owner", "/settings/notifications").suggestions).not.toContain(why)
-    expect(helpScreenView("admin", "/settings/notifications").suggestions).not.toContain(why)
-    // Soporte no tiene avisos: tampoco se le pregunta.
-    expect(helpScreenView("support", "/settings/notifications").suggestions).not.toContain(why)
-    // Y la respuesta le dice a quién pedírselo.
-    expect(helpAnswerFor("sales", STORE, "faq:configuracion-sin-permiso")?.restriction).toContain(
-      "Dueño y Administrador",
-    )
-  })
-
-  it("a quien no configura la tienda le explica por qué en Configuración solo ve sus avisos", () => {
-    const why = "¿Por qué en Configuración solo veo mis avisos?"
+  it("a quien no configura la tienda le explica por qué en Configuración solo ve Cobros y sus avisos", () => {
+    const why = "¿Por qué en Configuración solo veo Cobros y mis avisos?"
     expect(helpScreenView("sales", "/settings/notifications").suggestions).toContain(why)
     // A quien sí la configura no se le pregunta.
     expect(helpScreenView("owner", "/settings/notifications").suggestions).not.toContain(why)

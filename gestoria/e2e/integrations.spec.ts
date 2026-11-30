@@ -126,7 +126,7 @@ test("lista por grupos, estados reales, «Usar esta» y Cobros que lleva aquí",
     ).toHaveCount(0)
     await page.goto(`${BASE}/payment-methods`)
     await expect(
-      page.getByRole("link", { name: "Ver pasarelas en Integraciones" }),
+      page.getByRole("link", { name: "Cambiar de pasarela en Integraciones" }),
     ).toHaveAttribute("href", `${BASE}/integrations`)
     await expect(page.getByRole("button", { name: /Conectar|Desconectar/ })).toHaveCount(0)
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)

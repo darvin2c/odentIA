@@ -1,10 +1,14 @@
-import type { PaymentCollection, PaymentTypeCode } from "./store"
+import type { OnDeliveryPlace, OnDeliveryPolicy } from "./on-delivery"
+import { money, type PaymentCollection, type PaymentTypeCode } from "./store"
+import type { FailedTrip } from "./zones"
 
 /**
- * Cobros (lienzo «gestorIA · Configuración, de nuevo», tablero 6): las dos formas de cobrar,
- * la que confirma la pasarela sola (el link) y la que confirma una persona (Yape, Plin y la
- * transferencia a la tienda, y lo que se cobra al recibir). Qué vale y qué no lo decide el
- * servidor (`apps/api/src/payment-methods.ts`); aquí, cómo se dice.
+ * Cobros en tres formas (lienzo «gestorIA · Cobros en tres formas»):
+ * 1. En línea (se confirma solo)
+ * 2. Con captura (lo confirma una persona)
+ * 3. Al recibir (lo anota quien entrega)
+ * Qué vale y qué no lo decide el servidor (`apps/api/src/payment-methods.ts` y `on-delivery.ts`);
+ * aquí, cómo se dice y los avisos cuando chocan Cobros y Entregas.
  */
 
 export type PaymentKind = "yape" | "plin" | "transfer" | "cash" | "pos" | "link" | "other"
@@ -180,17 +184,121 @@ export function walletPreview(
   return `Puedes ${verb} ${amount} al ${number}${who}. Mándame la captura y te confirmo.`
 }
 
-/**
- * Cuánto cobra la pasarela, en soles (tablero 6 y 12): la comisión publicada por Mercado Pago
- * Perú en noviembre de 2026 para recibir el dinero al instante, 3,49 % + S/ 1 + IGV (18 %). Cambia
- * por rubro y contrato: la pantalla dice que es la publicada. Otra moneda, no se dice.
- */
-export const MERCADO_PAGO_FEE = { currency: "PEN", percent: 3.49, fixedCents: 100, tax: 0.18 }
+function joinList(items: readonly string[]): string {
+  if (items.length <= 1) return items.join("")
+  return `${items.slice(0, -1).join(", ")} y ${items.at(-1)}`
+}
 
-/** Lo que recibe la tienda por un cobro (en céntimos), con la comisión publicada. */
-export function netOf(cents: number): number {
-  const fee = (cents * MERCADO_PAGO_FEE.percent) / 100 + MERCADO_PAGO_FEE.fixedCents
-  return Math.round(cents - fee * (1 + MERCADO_PAGO_FEE.tax))
+/** Cómo se resume el adelanto en el bloque 3 de Cobros. */
+export function advanceSummaryText(
+  policy: Pick<OnDeliveryPolicy, "advance" | "advancePercent">,
+): string {
+  if (policy.advance === "shipping")
+    return "Paga el envío antes de que salga (en línea o con captura). El resto, en la puerta."
+  if (policy.advance === "half")
+    return "Paga la mitad antes de que salga (en línea o con captura). El resto, en la puerta."
+  if (policy.advance === "percent")
+    return `Paga el ${policy.advancePercent ?? 0} % antes de que salga (en línea o con captura). El resto, en la puerta.`
+  return "Nada: paga todo en la puerta."
+}
+
+/**
+ * Cómo se muestran las zonas y el recojo con pago al recibir en Cobros (se eligen en Entregas):
+ * «Lima Centro y Lima Norte, y al recoger en tienda. Se eligen en Entregas.»
+ */
+export function placesSummaryText(places: readonly OnDeliveryPlace[]): string {
+  const accepting = places.filter((p) => p.accepts)
+  const zones = accepting
+    .filter((p) => p.type === "DeliveryModeOwnFleet")
+    .map((p) => p.zone ?? p.method)
+  const pickup = accepting.some((p) => p.type === "OnSitePickup")
+  if (zones.length > 0 && pickup)
+    return `${joinList(zones)}, y al recoger en tienda. Se eligen en Entregas.`
+  if (zones.length > 0) return `${joinList(zones)}. Se eligen en Entregas.`
+  if (pickup) return "Al recoger en tienda. Se elige en Entregas."
+  return "Ninguna zona ni recojo lo acepta. Se eligen en Entregas."
+}
+
+/**
+ * Cómo resume Entregas lo configurado en Cobros sobre el pago al recibir:
+ * «Pago al recibir: apagado en Cobros» o «Pago al recibir, hasta S/ 300, para todas».
+ */
+export function onDeliverySummaryLine(
+  policy: Pick<OnDeliveryPolicy, "enabled" | "maxCents" | "onlyReturning">,
+  currency: string,
+): string {
+  if (!policy.enabled) return "Pago al recibir: apagado en Cobros"
+  const cap = policy.maxCents !== null ? `, hasta ${money(policy.maxCents, currency)}` : ""
+  const who = policy.onlyReturning ? ", solo para clientas que ya compraron" : ", para todas"
+  return `Pago al recibir${cap}${who}`
+}
+
+export type CobrosWarningId =
+  | "no_door_method"
+  | "trip_covered_by_store"
+  | "no_places_accept"
+  | "advance_without_prepay"
+  | "only_on_delivery"
+
+export interface CobrosWarning {
+  id: CobrosWarningId
+  message: string
+  linkTo?: "delivery" | "online_and_proof"
+}
+
+/**
+ * Los avisos cuando chocan Cobros y Entregas (avisan, no frenan: se guarda igual y la persona
+ * decide; nada se cambia solo).
+ */
+export function cobrosWarnings(args: {
+  policy: Pick<OnDeliveryPolicy, "enabled" | "advance" | "advanceOnFailure">
+  failedTrip: FailedTrip
+  places: readonly OnDeliveryPlace[]
+  onlineActive: boolean
+  proofActive: boolean
+  hasCashOrPos: boolean
+}): CobrosWarning[] {
+  const { policy, failedTrip, places, onlineActive, proofActive, hasCashOrPos } = args
+  if (!policy.enabled) return []
+  const out: CobrosWarning[] = []
+  const anyPlaceAccepts = places.some((p) => p.accepts)
+  if (anyPlaceAccepts && !hasCashOrPos)
+    out.push({
+      id: "no_door_method",
+      message: "En la puerta no hay con qué cobrar: enciende efectivo o tu POS en Cobros.",
+    })
+  if (!anyPlaceAccepts)
+    out.push({
+      id: "no_places_accept",
+      message: "Ninguna zona acepta pago al recibir. Elige en cuáles, en Entregas.",
+      linkTo: "delivery",
+    })
+  if (
+    policy.advance !== "none" &&
+    policy.advanceOnFailure === "cover_trip" &&
+    failedTrip === "store"
+  )
+    out.push({
+      id: "trip_covered_by_store",
+      message:
+        "El viaje lo asumes tú (en Entregas): no hay viaje que cubrir y se le devuelve todo el adelanto.",
+      linkTo: "delivery",
+    })
+  if (policy.advance !== "none" && !onlineActive && !proofActive)
+    out.push({
+      id: "advance_without_prepay",
+      message:
+        "Pides adelanto, pero tienes apagados En línea y Con captura: la clienta no tendría cómo pagar el adelanto antes de que salga.",
+      linkTo: "online_and_proof",
+    })
+  if (!onlineActive && !proofActive)
+    out.push({
+      id: "only_on_delivery",
+      message:
+        "Solo cobras al recibir: fuera de tus zonas o por agencia un pedido no tendría cómo cobrarse.",
+      linkTo: "online_and_proof",
+    })
+  return out
 }
 
 export interface LinkStatus {

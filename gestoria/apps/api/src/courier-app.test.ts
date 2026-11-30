@@ -347,6 +347,7 @@ describe("«Hoy»: solo lo asignado, de cada tienda por separado", () => {
         courierId: orderPayment.courierId,
         createdBy: orderPayment.createdBy,
         photo: orderPayment.photoType,
+        missingVoucherPhoto: orderPayment.missingVoucherPhoto,
       })
       .from(orderPayment)
       .where(eq(orderPayment.orderId, mine.a))
@@ -355,11 +356,43 @@ describe("«Hoy»: solo lo asignado, de cada tienda por separado", () => {
       courierId: couriers.kevin,
       createdBy: "u-kevin",
       photo: "image/png",
+      missingVoucherPhoto: false,
     })
     const day = (await call("kevin", "GET", "/api/courier/today")).json.days[0]
     const plata = (await call("kevin", "GET", "/api/courier/money")).json.stores[0]
     expect(plata.posCents).toBe(20400)
     expect((day.orders as Json[]).find((o) => o.id === mine.a)?.step).toBe("delivered")
+  })
+
+  it("con el POS sin foto del voucher: se entrega igual y queda marcado «Sin foto del voucher» en Caja", async () => {
+    const noPhoto = await orderFor(couriers.kevin, { customerName: "Teresa POS" })
+    await call("kevin", "POST", `${courierBase}/orders/${noPhoto.id}/shipped`, {
+      key: randomUUID(),
+    })
+    const delivered = await call("kevin", "POST", `${courierBase}/orders/${noPhoto.id}/delivered`, {
+      key: randomUUID(),
+      payments: [{ methodId: ids.pos, amountCents: noPhoto.totalCents }],
+    })
+    expect(delivered.status).toBe(200)
+    expect(delivered.json).toEqual({ ok: true, already: false })
+    const detail = (await call("rosa", "GET", `${base}/orders/${noPhoto.id}`)).json.order
+    expect(detail.payments[0]).toMatchObject({
+      kind: "on_delivery",
+      methodType: "48",
+      hasPhoto: false,
+      missingVoucherPhoto: true,
+    })
+    const cash = (await call("rosa", "GET", `${base}/cash`)).json
+    expect(
+      (cash.missingVouchers as Json[]).some(
+        (v) =>
+          v.orderId === noPhoto.id &&
+          v.amountCents === noPhoto.totalCents &&
+          v.courierId === couriers.kevin,
+      ),
+    ).toBe(true)
+    // El POS que sí llevó foto del voucher no aparece en «Sin foto del voucher».
+    expect((cash.missingVouchers as Json[]).some((v) => v.orderId === mine.a)).toBe(false)
   })
 
   it("«Entregado» sin pago confirmado lo rechaza el servidor; el Yape en la puerta espera a la tienda", async () => {
