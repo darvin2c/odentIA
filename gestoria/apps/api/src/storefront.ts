@@ -14,6 +14,7 @@ import {
 import { and, asc, desc, eq, inArray, isNotNull, or, sql } from "drizzle-orm"
 import type { Person } from "./account.js"
 import { colorsIn, productRow, type SaleState, saleStateOf } from "./catalog.js"
+import { descriptionForStorefront, plainDescription } from "./description.js"
 import type { Storage } from "./files.js"
 import { INDUSTRIES, templateIn } from "./industries.js"
 import { photoFile } from "./keys.js"
@@ -309,7 +310,9 @@ export async function showcaseIn(
       id: row.id,
       name: row.name,
       category: row.category,
-      description: row.description,
+      // Sin marcas para quien lee de corrido (SEO, búsqueda); con ellas, en bloques para pintar.
+      description: plainDescription(row.description),
+      descriptionBlocks: descriptionForStorefront(row.description),
       slug: row.webSlug,
       visible: row.webVisible,
       state,

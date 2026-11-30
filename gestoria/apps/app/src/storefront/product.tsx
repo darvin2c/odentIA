@@ -9,6 +9,8 @@ import {
   bubble,
   type Choice,
   clock,
+  type DescriptionBlock,
+  type DescriptionSpan,
   deliveryFrom,
   mediaFor,
   promotionFor,
@@ -492,7 +494,9 @@ export function ProductPhone(props: ProductPageProps) {
             className="flex flex-col"
             style={{ gap: 14, scrollMarginTop: 70 }}
           >
-            {product.description ? <p style={{ fontSize: 15.5 }}>{product.description}</p> : null}
+            {product.descriptionBlocks.length ? (
+              <Description blocks={product.descriptionBlocks} style={{ fontSize: 15.5 }} />
+            ) : null}
             {product.facts.length ? (
               <section className="box">
                 <h3>Cómo es</h3>
@@ -776,7 +780,9 @@ export function ProductWeb(props: ProductPageProps) {
             )}
           </div>
           <Deliveries page={page} />
-          {product.description ? <p className="muted">{product.description}</p> : null}
+          {product.descriptionBlocks.length ? (
+            <Description blocks={product.descriptionBlocks} className="muted" />
+          ) : null}
         </div>
       </div>
       {product.combina.length ? (
@@ -817,6 +823,48 @@ export function ProductWeb(props: ProductPageProps) {
         </span>
         <Contact store={store} />
       </footer>
+    </div>
+  )
+}
+
+const spansOf = (list: DescriptionSpan[]) =>
+  list.map((s, i) => {
+    const text = s.italic ? <em>{s.text}</em> : s.text
+    // biome-ignore lint/suspicious/noArrayIndexKey: los tramos no cambian de lugar
+    return s.bold ? <strong key={i}>{text}</strong> : <span key={i}>{text}</span>
+  })
+
+/**
+ * La descripción con su negrita, cursiva y lista. Llega en bloques de texto (`description.ts` del
+ * servidor): React los pinta como texto, así que nada de lo escrito se ejecuta como HTML.
+ */
+export function Description({
+  blocks,
+  className,
+  style,
+}: {
+  blocks: DescriptionBlock[]
+  className?: string
+  style?: React.CSSProperties
+}) {
+  return (
+    <div className={cn("flex flex-col gap-2", className)} style={style}>
+      {blocks.map((block, i) =>
+        block.type === "paragraph" ? (
+          // biome-ignore lint/suspicious/noArrayIndexKey: los bloques no cambian de lugar
+          <p key={i} style={{ whiteSpace: "pre-line" }}>
+            {spansOf(block.spans)}
+          </p>
+        ) : (
+          // biome-ignore lint/suspicious/noArrayIndexKey: los bloques no cambian de lugar
+          <ul key={i} style={{ listStyle: "disc", paddingLeft: 20 }}>
+            {block.items.map((item, j) => (
+              // biome-ignore lint/suspicious/noArrayIndexKey: los puntos no cambian de lugar
+              <li key={j}>{spansOf(item)}</li>
+            ))}
+          </ul>
+        ),
+      )}
     </div>
   )
 }
