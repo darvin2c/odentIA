@@ -39,7 +39,7 @@ describe("Conectar con Instagram", () => {
       return { json: { user_id: "17841400000", username: "sonrisadental", id: "otro" } }
     })
     const account = await completeInstagramLoginCode(APP, { code: "COD#_", redirectUri: "https://r" }, { fetch: meta.fetch })
-    expect(account).toEqual({ userId: "17841400000", username: "sonrisadental", accessToken: "LARGA", expiresInSeconds: 5183944 })
+    expect(account).toEqual({ userId: "17841400000", username: "sonrisadental", accessToken: "LARGA", grantedPermissions: ["instagram_business_basic"], expiresInSeconds: 5183944 })
     expect(new URLSearchParams(meta.calls[0]!.body ?? "").get("code")).toBe("COD")
     expect(new URLSearchParams(meta.calls[0]!.body ?? "").get("grant_type")).toBe("authorization_code")
     expect(meta.calls[1]!.url.searchParams.get("access_token")).toBe("CORTA")
@@ -70,8 +70,6 @@ it("si Instagram no acepta la clave larga sin versión, la pide con la versión 
   const account = await completeInstagramLoginCode({ appId: "A", appSecret: "S", graphVersion: "v25.0" }, { code: "C", redirectUri: "r" }, { fetch: impl })
   expect(account.accessToken).toBe("LARGA")
   expect(calls).toEqual(["/oauth/access_token", "/access_token", "/v25.0/access_token", "/v25.0/me"])
-  // El registro dice el tipo de clave, nunca la clave.
-  expect(String(warn.mock.calls[0]?.[0])).toContain("IGAA…")
-  expect(String(warn.mock.calls[0]?.[0])).not.toContain("IGAA-CORTA")
+  expect(warn).not.toHaveBeenCalled()
   warn.mockRestore()
 })

@@ -1,0 +1,20 @@
+{
+  "campaign": { "id": "100" },
+  "set": { "id": "101" },
+  "creative": { "id": "102" },
+  "ad": { "id": "103" },
+  "photo": { "id": "200", "post_id": "12_201" },
+  "post": { "id": "12_201" },
+  "scheduled": { "id": "12_201", "is_published": false },
+  "ready": { "status_code": "FINISHED" },
+  "published": { "status_code": "PUBLISHED" },
+  "updated": { "success": true },
+  "review": { "configured_status": "ACTIVE", "effective_status": "PENDING_REVIEW" },
+  "daily": { "data": [{ "date_start": "2026-11-30", "account_currency": "JPY", "spend": "72", "impressions": "340", "clicks": "21" }] },
+  "permissions": { "data": { "is_valid": true, "profile_id": "12", "scopes": ["pages_messaging","pages_manage_posts","pages_read_engagement","pages_manage_engagement","pages_read_user_engagement"], "granular_scopes": [{"scope":"pages_manage_posts","target_ids":["13"]}] } },
+  "accounts": { "data": [], "paging": { "next": "https://example.invalid/next?access_token=privado", "cursors": { "after": "pagina2" } } },
+  "next": { "data": [{ "id": "act_42", "name": "Tienda", "currency": "JPY", "account_status": 1, "user_tasks": ["ANALYZE"] }] },
+  "igMetrics": { "data": [{ "name": "views", "values": [{ "value": 0 }] }, { "name": "likes", "values": [{ "value": 7 }] }] },
+  "fbMetrics": { "data": [{ "name": "post_reactions_by_type_total", "values": [{ "value": { "like": 3, "love": 2 } }] }] },
+  "denied": { "error": { "code": 200, "message": "acceso privado" } }
+}
