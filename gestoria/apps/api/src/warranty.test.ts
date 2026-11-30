@@ -52,11 +52,22 @@ describe("la garantía que vale", () => {
     expect(resolved).toEqual({ kind: "store", duration: null, covers: null })
     expect(claimDays(resolved)).toBe(0)
     // Pero un producto con la suya la conserva.
-    expect(resolveWarranty(own("P1Y", null), sin).duration).toBe("P1Y")
+    expect(resolveWarranty(own("P1Y", null), sin)?.duration).toBe("P1Y")
   })
 
-  it("la tienda que no eligió usa la recomendada", () => {
-    expect(resolveWarranty(inherit, DEFAULT_STORE_WARRANTY).duration).toBe("P3M")
+  it("la tienda que no eligió no afirma garantía: sin dato, ni la recomendada", () => {
+    expect(resolveWarranty(inherit, null)).toBeNull()
+    // Lo del producto sí vale: su propia garantía o «sin garantía».
+    expect(resolveWarranty(own("P1Y", null), null)?.duration).toBe("P1Y")
+    expect(resolveWarranty(none, null)).toEqual({ kind: "none", duration: null, covers: null })
+    // Cómo se dice: la vitrina no pone línea, Sofi lo consulta con la tienda y no promete.
+    expect(storefrontWarranty(null)).toBeNull()
+    expect(sofiWarrantyWords(null)).toMatch(/no prometas ninguna.*consultas con la tienda/)
+    expect(sofiWarrantyWords(null)).not.toMatch(/Sí:|sin garantía/i)
+    expect(warrantyLine(null)).toBe("La tienda aún no eligió su garantía")
+    expect(claimDays(null)).toBeNull()
+    // La recomendada solo es la propuesta del formulario de la política.
+    expect(resolveWarranty(inherit, DEFAULT_STORE_WARRANTY)?.duration).toBe("P3M")
   })
 })
 
@@ -102,7 +113,6 @@ describe("cómo se dice", () => {
     expect(warrantyWords(w)).toBe("Sin garantía")
     expect(warrantyLine(w)).toBe("Sin garantía")
     expect(storefrontWarranty(w)).toBeNull()
-    expect(sofiWarrantyWords(null)).toBe("Este producto se vende sin garantía.")
   })
 })
 

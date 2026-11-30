@@ -874,7 +874,13 @@ export async function detailIn(tx: Db, storeId: string, productId: string) {
     warranty: ownWarranty,
     // La que vale hoy para el producto, dicha igual que en Sofi y la vitrina, y lo que dice la de la
     // tienda («30 días, fallas de fábrica»; nulo si no da garantía) para la línea de la ficha.
-    warrantyNow: { ...warranty, line: warrantyLine(warranty), words: warrantyWords(warranty) },
+    warrantyNow: {
+      kind: warranty?.kind ?? "store",
+      duration: warranty?.duration ?? null,
+      covers: warranty?.covers ?? null,
+      line: warrantyLine(warranty),
+      words: warrantyWords(warranty),
+    },
     warrantyStore: warrantyDetail(resolveWarranty({ ...row, warranty: "store" }, storeWarranty)),
     updatedAt: row.updatedAt,
   }

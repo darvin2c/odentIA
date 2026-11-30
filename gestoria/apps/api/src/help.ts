@@ -737,7 +737,7 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
         a: [
           "La de la tienda se pone una sola vez en Configuración, en «Cambios y devoluciones», en «Garantía de la tienda»: Sin garantía, 7 días, 30 días, 3 meses, 6 meses, 1 año u «Otro» (un número en días, meses o años). Con «Qué cubre» (opcional) escribes lo que cubre, como «Fallas de fábrica»: Sofi lo dice con tus palabras. Vale para todos tus productos.",
           "Un producto puede tener otra: en su ficha, en «Datos», la línea «Garantía» dice la de la tienda. Tócala para elegir «Otra para este producto» (con su plazo y lo que cubre) o «Sin garantía». Cambiarla queda en «Quién cambió qué».",
-          "La garantía que vale para un producto es la suya o, si dice «La de la tienda», la de la tienda: una sola cuenta. Sofi la dice tal cual y nunca promete otra cosa; en tu vitrina sale «Garantía: 18 meses». Cada pedido guarda la garantía con que se vendió: si la cambias después, no cambia lo ya vendido, y un reclamo por falla se revisa con ella.",
+          "La garantía que vale para un producto es la suya o, si dice «La de la tienda», la de la tienda: una sola cuenta. Sofi la dice tal cual y nunca promete otra cosa; en tu vitrina sale «Garantía: 18 meses». Mientras no elijas la garantía de la tienda, nada se afirma: la vitrina no muestra la línea, Sofi dice que lo consulta contigo y el pedido no copia ninguna. Cada pedido guarda la garantía con que se vendió: si la cambias después, no cambia lo ya vendido, y un reclamo por falla se revisa con ella.",
         ],
         needs: "settings",
         screen: "politica",

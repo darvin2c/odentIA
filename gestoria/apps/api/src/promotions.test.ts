@@ -859,6 +859,22 @@ describe("un cambio no usa la relámpago y guarda la promoción normal", () => {
   })
 })
 
+describe("una tienda que no eligió su garantía no la afirma", () => {
+  it("la vitrina no pone línea, la ficha lo dice y la línea vendida no copia nada", async () => {
+    const p = await newProduct("Sin política de garantía", 9900, { stock: 5 })
+    const seen = await showcaseIn(db.ownerDb, buckets.store, storeId, p.id, 60, new Date())
+    expect(seen.product.warranty).toBeNull()
+    const sheet = await call("rosa", "GET", `${base}/products/${p.id}`)
+    expect(sheet.json.product.warrantyNow.line).toBe("La tienda aún no eligió su garantía")
+    const order = await place(p.variantId, 1, new Date())
+    const [line] = await db.ownerDb
+      .select()
+      .from(saleOrderLine)
+      .where(eq(saleOrderLine.orderId, order.id))
+    expect(line!.warranty).toBeNull()
+  })
+})
+
 describe("un pago que llega con la relámpago vencida (D15)", () => {
   /** Un pedido de relámpago por pagar que venció y gestorIA anuló. */
   async function expiredOrder(name: string, stock = 10) {

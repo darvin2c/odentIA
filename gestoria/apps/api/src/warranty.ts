@@ -70,10 +70,16 @@ export interface StoreWarranty {
 /**
  * La garantía que vale: la del producto o, si dice «la de la tienda», la de la tienda. `kind` guarda
  * de dónde salió, para que la ficha diga «la de la tienda» aunque la tienda la cambie después.
+ * Nulo: dice «la de la tienda» y la tienda todavía no eligió la suya (`store` nulo): sin dato, no se
+ * afirma ninguna.
  */
-export function resolveWarranty(product: ProductWarranty, store: StoreWarranty): SoldWarranty {
+export function resolveWarranty(
+  product: ProductWarranty,
+  store: StoreWarranty | null,
+): SoldWarranty | null {
   if (product.warranty === "none") return { kind: "none", duration: null, covers: null }
-  const source = product.warranty === "custom" ? product : store
+  if (product.warranty === "store" && !store) return null
+  const source = product.warranty === "custom" ? product : store!
   const duration = source.warranty === "none" ? null : source.warrantyDuration
   return {
     kind: product.warranty,
@@ -105,6 +111,7 @@ const sentence = (text: string) => (/[.!?]$/.test(text) ? text : `${text}.`)
 
 /** «18 meses por fallas de fábrica»; «18 meses» sin cobertura; «Sin garantía» si no hay. */
 export function warrantyWords(warranty: SoldWarranty | null): string {
+  if (!warranty) return "La tienda aún no eligió su garantía"
   if (!hasWarranty(warranty)) return "Sin garantía"
   const duration = durationWords(warranty.duration)
   const { lead, rest } = splitCovers(warranty.covers)
@@ -125,6 +132,7 @@ export function warrantyDetail(warranty: SoldWarranty | null): string | null {
  * (18 meses)» o «Sin garantía».
  */
 export function warrantyLine(warranty: SoldWarranty | null): string {
+  if (!warranty) return "La tienda aún no eligió su garantía"
   const detail = warrantyDetail(warranty)
   if (!detail) return "Sin garantía"
   return warranty?.kind === "store"
@@ -137,6 +145,8 @@ export function warrantyLine(warranty: SoldWarranty | null): string {
  * garantía lo dice sin prometer nada.
  */
 export function sofiWarrantyWords(warranty: SoldWarranty | null): string {
+  if (!warranty)
+    return "La tienda no ha puesto la garantía de este producto: no prometas ninguna, di que lo consultas con la tienda."
   if (!hasWarranty(warranty)) return "Este producto se vende sin garantía."
   const { lead, rest } = splitCovers(warranty.covers)
   const head = `Sí: ${durationWords(warranty.duration)}${lead ? ` por ${lead}` : ""}.`
@@ -157,15 +167,18 @@ export function claimDays(warranty: SoldWarranty | null): number | null {
   return warranty.duration ? durationDays(warranty.duration) : 0
 }
 
-/** La garantía de una tienda que todavía no eligió la suya: la de la política recomendada. */
+/**
+ * La garantía que se propone a una tienda al armar su política (la recomendada). Solo es una
+ * sugerencia del formulario: mientras la tienda no guarde la suya, ninguna pantalla afirma garantía.
+ */
 export const DEFAULT_STORE_WARRANTY: StoreWarranty = {
   warranty: "custom",
   warrantyDuration: "P3M",
   warrantyCovers: "Fallas de fábrica.",
 }
 
-/** La garantía de la tienda, o la recomendada si todavía no eligió. */
-export async function storeWarrantyIn(tx: Db, storeId: string): Promise<StoreWarranty> {
+/** La garantía que eligió la tienda; nula si todavía no eligió (no se afirma ninguna). */
+export async function storeWarrantyIn(tx: Db, storeId: string): Promise<StoreWarranty | null> {
   const [row] = await tx
     .select({
       warranty: storeReturnPolicy.warranty,
@@ -174,12 +187,12 @@ export async function storeWarrantyIn(tx: Db, storeId: string): Promise<StoreWar
     })
     .from(storeReturnPolicy)
     .where(eq(storeReturnPolicy.storeId, storeId))
-  return row ?? DEFAULT_STORE_WARRANTY
+  return row ?? null
 }
 
 /**
  * La garantía que vale hoy para cada producto, lista para copiarse en la línea vendida al anotar el
- * pedido: cambiarla después no toca lo ya vendido.
+ * pedido: cambiarla después no toca lo ya vendido. Un producto sin dato no aparece: no se copia nada.
  */
 export async function warrantiesIn(
   tx: Db,
@@ -200,5 +213,11 @@ export async function warrantiesIn(
       .from(product)
       .where(inArray(product.id, ids)),
   ])
-  return new Map(rows.map((row) => [row.id, resolveWarranty(row, store)]))
+  // Sin garantía de la tienda y con «la de la tienda»: no se copia nada (sin dato).
+  const resolved = new Map<string, SoldWarranty>()
+  for (const row of rows) {
+    const warranty = resolveWarranty(row, store)
+    if (warranty) resolved.set(row.id, warranty)
+  }
+  return resolved
 }
