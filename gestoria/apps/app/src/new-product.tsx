@@ -1,6 +1,11 @@
 import {
   Button,
   cn,
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
   Input,
   Select,
   SelectContent,
@@ -20,10 +25,10 @@ import {
   RadioChips,
 } from "@odentia/ui-patterns"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
-import { Link, useNavigate, useSearch } from "@tanstack/react-router"
+import { useNavigate, useSearch } from "@tanstack/react-router"
 import {
-  ArrowLeft,
   Camera,
+  Eye,
   Check,
   ImagePlus,
   Loader2,
@@ -34,7 +39,7 @@ import {
 } from "lucide-react"
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react"
 import { parseDescription } from "../../api/src/description"
-import { CATALOG_KEY, CategoryOptions } from "./catalog"
+import { CATALOG_KEY, CatalogCrumbs, CategoryOptions } from "./catalog"
 import { ApiError, api } from "./lib/api"
 import {
   type Cap,
@@ -67,7 +72,7 @@ import {
   totalStock,
 } from "./lib/new-product"
 import type { IndustryTemplate, ProductIndustry, TemplateField } from "./lib/product"
-import { currencySymbol, moneyInput, readMoney, valuesSummary } from "./lib/store"
+import { currencySymbol, money, moneyInput, readMoney, valuesSummary } from "./lib/store"
 import { useTemplates } from "./product/details"
 import { Swatch } from "./product/parts"
 import { Description } from "./storefront/product"
@@ -738,6 +743,7 @@ export function NewProductPage() {
   const [notice, setNotice] = useState<string | null>(null)
   const [saved, setSaved] = useState<"idle" | "saving" | "saved" | "failed">("idle")
   const [creating, setCreating] = useState(false)
+  const [previewing, setPreviewing] = useState(false)
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [formError, setFormError] = useState<string | null>(null)
 
@@ -1080,17 +1086,71 @@ export function NewProductPage() {
   const missingLine = missingWords(form, store.currency)
   const createLabel = creating ? "Creando…" : waiting ? "Un momento…" : "Crear producto"
 
-  const back = (
-    <Link
-      to="/s/$id/catalog"
-      params={{ id: store.id }}
-      className="inline-flex items-center gap-1 self-start rounded-md text-sm font-medium text-primary hover:underline focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/30"
-    >
-      <ArrowLeft className="size-4" aria-hidden />
-      Catálogo
-    </Link>
+  // «Catálogo › Producto nuevo»: las migas llevan de vuelta al catálogo; el estado va en el subtítulo.
+  const back = <CatalogCrumbs current="Producto nuevo" />
+  const draftBadge = (text: string) => (
+    <span role="status" className="inline-flex items-center gap-1.5">
+      <span className="rounded-full bg-muted px-2 py-0.5 text-xs font-medium text-foreground">Borrador</span>
+      {text !== "Borrador" ? <span>{text}</span> : null}
+    </span>
+  )
+  const previewButton = {
+    label: "Vista previa",
+    icon: <Eye aria-hidden />,
+    onClick: () => setPreviewing(true),
+  }
+
+
+  // «Vista previa»: lo que ve la clienta con lo que hay escrito ahora, sin guardar nada.
+  const previewPrice = readMoney(form.price, store.currency)
+  const preview = (
+    <Dialog open={previewing} onOpenChange={setPreviewing}>
+      <DialogContent className="max-h-[92dvh] gap-3 overflow-y-auto sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>Vista previa</DialogTitle>
+          <DialogDescription>Así lo ve la clienta en tu catálogo, con lo que hay escrito ahora.</DialogDescription>
+        </DialogHeader>
+        <div className="flex flex-col gap-3 rounded-xl border p-3">
+          {photos.find((t) => t.state !== "failed") ? (
+            <img
+              src={photos.find((t) => t.state !== "failed")?.url}
+              alt=""
+              className="aspect-square w-full rounded-lg object-cover"
+            />
+          ) : (
+            <div className="grid aspect-square w-full place-items-center rounded-lg bg-muted text-sm text-muted-foreground">
+              Sin fotos todavía
+            </div>
+          )}
+          <p className="text-base font-semibold">{form.name.trim() || "Sin nombre todavía"}</p>
+          <p className="text-sm font-medium">
+            {previewPrice != null ? money(previewPrice, store.currency) : "Sin precio todavía"}
+          </p>
+          {form.colors.length ? (
+            <p className="text-sm text-muted-foreground">{form.colors.join(", ")}</p>
+          ) : null}
+          {form.description.trim() ? (
+            <Description blocks={parseDescription(form.description)} className="text-sm" />
+          ) : null}
+        </div>
+        <p className="text-xs text-muted-foreground">
+          Aún es un borrador: no está en tu catálogo hasta que lo crees.
+        </p>
+      </DialogContent>
+    </Dialog>
   )
 
+  // Quien no puede crear (Ventas) no ve la pantalla de crear: el servidor tampoco se lo permitiría.
+  if (!store.permissions.includes("settings"))
+    return (
+      <>
+        {back}
+        <StoreHeader title="Producto nuevo" />
+        <PageNotice tone="aviso" label="Solo el Dueño y el Administrador">
+          Crear productos le toca al Dueño y al Administrador. Puedes ver el catálogo y los productos.
+        </PageNotice>
+      </>
+    )
   if (opening)
     return (
       <>
@@ -1146,7 +1206,12 @@ export function NewProductPage() {
     return (
       <>
         {back}
-        <StoreHeader title="Producto nuevo" subtitle="Borrador" />
+        <StoreHeader
+          title="Producto nuevo"
+          subtitle={draftBadge("Borrador")}
+          secondary={previewButton}
+          primary={{ label: "Crear producto", icon: <Check aria-hidden />, disabled: true }}
+        />
         <Card
           title="Empieza por las fotos"
           aside={
@@ -1216,6 +1281,7 @@ export function NewProductPage() {
           </p>
         </Card>
         {fileInputs}
+        {preview}
       </>
     )
 
@@ -1233,9 +1299,11 @@ export function NewProductPage() {
   return (
     <div className="@container/ficha flex flex-col gap-5 pb-28 @4xl/ficha:pb-0">
       {back}
+      {preview}
       <StoreHeader
         title="Producto nuevo"
-        subtitle={<span role="status">{savedText}</span>}
+        subtitle={draftBadge(savedText)}
+        secondary={previewButton}
         primary={{
           label: createLabel,
           icon: <Check aria-hidden />,

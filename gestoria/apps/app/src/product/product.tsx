@@ -20,9 +20,8 @@ import {
   useDraftBlocker,
 } from "@odentia/ui-patterns"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
-import { Link, useNavigate, useParams } from "@tanstack/react-router"
+import { useNavigate, useParams } from "@tanstack/react-router"
 import {
-  ArrowLeft,
   Check,
   CircleAlert,
   CloudOff,
@@ -38,7 +37,7 @@ import {
   Undo2,
 } from "lucide-react"
 import { useCallback, useEffect, useMemo, useState } from "react"
-import { CATALOG_KEY } from "../catalog"
+import { CATALOG_KEY, CatalogCrumbs } from "../catalog"
 import { api } from "../lib/api"
 import { HOME_KEY } from "../lib/home"
 import {
@@ -322,16 +321,7 @@ export function ProductPage() {
   const productSheetStore = useProductSheetStore(product.data?.product, saveApi, onSaved, !edit)
   const state = useProductSheet(productSheetStore)
 
-  const back = (
-    <Link
-      to="/s/$id/catalog"
-      params={{ id: store.id }}
-      className="inline-flex items-center gap-1 self-start rounded-md text-sm font-medium text-primary hover:underline focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/30"
-    >
-      <ArrowLeft className="size-4" aria-hidden />
-      Catálogo
-    </Link>
-  )
+  const back = <CatalogCrumbs current={product.data?.product.name || "Producto"} />
   if (product.isError)
     return (
       <>

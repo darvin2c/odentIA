@@ -1,4 +1,14 @@
-import { Badge, Button, toast } from "@odentia/ui"
+import {
+  Badge,
+  Breadcrumb,
+  BreadcrumbItem,
+  BreadcrumbLink,
+  BreadcrumbList,
+  BreadcrumbPage,
+  BreadcrumbSeparator,
+  Button,
+  toast,
+} from "@odentia/ui"
 import {
   DataTable,
   DataTableSkeleton,
@@ -34,6 +44,26 @@ import { StoreHeader, useStoreContext } from "./stores"
  * variantes; aquí se ven con su precio, sus opciones y lo que queda. Dueño y Administrador
  * agregan productos o suben una hoja; Ventas lo ve.
  */
+
+/** «Catálogo › lo que se está viendo»: las migas que vuelven al catálogo desde un producto o su borrador. */
+export function CatalogCrumbs({ current }: { current: string }) {
+  const { store } = useStoreContext()
+  return (
+    <Breadcrumb>
+      <BreadcrumbList>
+        <BreadcrumbItem>
+          <BreadcrumbLink render={<Link to="/s/$id/catalog" params={{ id: store.id }} />}>
+            Catálogo
+          </BreadcrumbLink>
+        </BreadcrumbItem>
+        <BreadcrumbSeparator />
+        <BreadcrumbItem>
+          <BreadcrumbPage>{current}</BreadcrumbPage>
+        </BreadcrumbItem>
+      </BreadcrumbList>
+    </Breadcrumb>
+  )
+}
 
 export const CATALOG_KEY = (storeId: string) => ["catalogo", storeId]
 
