@@ -13,26 +13,37 @@ import { LoadingState } from "@odentia/ui-patterns"
 import { Check, Search, Sparkles } from "lucide-react"
 import { lazy, Suspense, useId, useMemo, useState } from "react"
 import { zoneTone } from "../lib/zones"
+import { MapBoundary, ZONES_HINT } from "../map/unavailable"
 import { useStoreContext } from "../stores"
 import { type Draft, type Topic, usePreview } from "./data"
 import type { MapProps } from "./map"
 
-/** El mapa va en su propio pedazo: MapLibre se baja solo al abrir Entregas. */
+/** El mapa va en su propio pedazo: se baja solo al abrir Entregas. */
 const LazyMap = lazy(() => import("./map"))
 
+/** Si el mapa no llega o falla al dibujar, queda el aviso en su lugar y se sigue con la lista. */
 export function DeliveryMap(props: MapProps) {
   return (
-    <Suspense
-      fallback={
-        <div
-          className={cn("grid place-items-center rounded-xl border bg-[#f5f4f0]", props.className)}
-        >
-          <LoadingState message="Abriendo el mapa" />
-        </div>
-      }
+    <MapBoundary
+      hint={props.without ?? ZONES_HINT}
+      fallback={props.fallback}
+      onUnavailable={props.onUnavailable}
     >
-      <LazyMap {...props} />
-    </Suspense>
+      <Suspense
+        fallback={
+          <div
+            className={cn(
+              "grid place-items-center rounded-xl border bg-[#f5f4f0]",
+              props.className,
+            )}
+          >
+            <LoadingState message="Abriendo el mapa" />
+          </div>
+        }
+      >
+        <LazyMap {...props} />
+      </Suspense>
+    </MapBoundary>
   )
 }
 

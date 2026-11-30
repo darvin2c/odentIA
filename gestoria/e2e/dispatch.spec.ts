@@ -1,7 +1,7 @@
 import { mkdirSync } from "node:fs"
 import { resolve } from "node:path"
 import { expect, type Locator, type Page, test } from "@playwright/test"
-import { ACCOUNT, API_PORT, STORE_ID, surface, WEB, type Who } from "./environment"
+import { ACCOUNT, API_PORT, STORE_ID, surface, WEB, type Who, withoutWebGL2 } from "./environment"
 
 /**
  * Despachos y Caja en un navegador (lienzo de Despachos; antes, «gestorIA como odentIA», tableros
@@ -495,6 +495,7 @@ function addDays(day: string, days: number): string {
 }
 test("En la calle permite ver las paradas de la tienda y volver al día", async ({ page }) => {
   await as("rosa")
+  await withoutWebGL2(page)
   // Punto controlado para recorrer el mapa sin depender de un teléfono ni de la hora de la prueba.
   await page.route("**/dispatch/couriers-live", (route) =>
     route.fulfill({
@@ -533,7 +534,8 @@ test("En la calle permite ver las paradas de la tienda y volver al día", async 
     await street.click()
     expect((await street.boundingBox())!.height).toBeGreaterThanOrEqual(44)
     const courier = page.getByRole("heading", { name: "Kevin" }).getByRole("button")
-    await courier.click()
+    await expect(courier).toBeVisible()
+    await page.getByLabel("Mapa de repartidores").getByRole("button", { name: "Kevin" }).click()
     await expect(page.getByText("0052 · Rocío · Pagado")).toBeVisible()
     await expect(page.getByText("Batería baja")).toBeVisible()
     await expect(page.getByRole("link", { name: "Abrir en Google Maps" })).toHaveAttribute(

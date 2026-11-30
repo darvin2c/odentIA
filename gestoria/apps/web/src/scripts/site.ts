@@ -156,5 +156,7 @@ export function startSite() {
     !document.documentElement.hasAttribute("data-sofi-propia") &&
     document.querySelector("[data-sofi]")
   )
-    import("./sofi").then((m) => m.createSofi(reduceMotion()))
+    import("./sofi")
+      .then((m) => m.createSofi(reduceMotion()))
+      .catch(() => document.documentElement.classList.add("sin-sofi"))
 }

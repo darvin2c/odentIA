@@ -1,88 +1,140 @@
-import { money } from "./lib/store"
-import "maplibre-gl/dist/maplibre-gl.css"
 import { EmptyState, ErrorState, LoadingState } from "@odentia/ui-patterns"
 import { useQuery } from "@tanstack/react-query"
 import { Truck } from "lucide-react"
-import { LngLatBounds, Map as MapLibre, Marker, setWorkerUrl } from "maplibre-gl"
-import worker from "maplibre-gl/dist/maplibre-gl-worker.mjs?url"
 import { useEffect, useRef, useState } from "react"
 import type { LiveCourier } from "../../api/src/couriers-live"
+import {
+  backgroundLoader,
+  drawnProvinces,
+  useDeliverySetup,
+  useShapes,
+} from "./delivery-settings/data"
 import { api } from "./lib/api"
+import { money } from "./lib/store"
+import { courierPins } from "./map/courier-pins"
+import { closeMap, type Engine, hasWebGL2, hostIn, openMap } from "./map/open"
+import type { CourierView } from "./map/types"
+import { COURIERS_HINT, MapBoundary, MapUnavailable } from "./map/unavailable"
 
-setWorkerUrl(worker)
+/**
+ * El mapa de «En la calle»: MapLibre y, en un equipo sin WebGL2 o donde no se puede armar, Leaflet
+ * sobre los distritos y avenidas de la tienda. Sin ninguno, se dice y queda la lista.
+ */
 function CourierMap({
+  storeId,
   rows,
   selected,
   choose,
 }: {
+  storeId: string
   rows: LiveCourier[]
   selected: string | null
   choose: (id: string) => void
 }) {
-  const container = useRef<HTMLElement>(null)
-  const map = useRef<MapLibre | null>(null)
+  const container = useRef<HTMLDivElement>(null)
+  const view = useRef<CourierView | null>(null)
   const fitted = useRef(false)
+  // `undefined`: abriéndose; `null`: no se pudo con ninguno.
+  const [engine, setEngine] = useState<Engine | null | undefined>(undefined)
+  // El equipo le quitó WebGL2 a MapLibre: se vuelve a abrir sin él, con el mismo elegido.
+  const [lost, setLost] = useState(false)
   useEffect(() => {
-    if (!container.current) return
-    try {
-      map.current = new MapLibre({
-        container: container.current,
-        style: "https://tiles.openfreemap.org/styles/positron",
-        locale: { "Map.Title": "Mapa de repartidores", "Map.Description": "Mapa de las entregas" },
-        center: [-77.03, -12.05],
-        zoom: 11,
-      })
-    } catch {
-      return
+    const el = container.current
+    if (!el) return
+    let alive = true
+    let opened: CourierView | null = null
+    const onLost = () => {
+      if (!alive) return
+      view.current = null
+      setEngine(undefined)
+      setLost(true)
     }
+    void openMap<HTMLDivElement, CourierView>({
+      webgl2: lost ? () => false : hasWebGL2,
+      maplibre: () =>
+        import("./map/courier-maplibre").then(
+          (m) => (host: HTMLElement) => m.createCouriers(host, onLost),
+        ),
+      leaflet: () => import("./map/courier-leaflet").then((m) => m.createCouriers),
+      host: hostIn(el),
+      alive: () => alive,
+    }).then((result) => {
+      if (!result) return
+      if (result.engine) {
+        opened = result.map
+        view.current = opened
+      }
+      setEngine(result.engine)
+    })
     return () => {
-      map.current?.remove()
-      map.current = null
+      alive = false
+      view.current = null
+      fitted.current = false
+      closeMap(opened)
+      el.replaceChildren()
     }
-  }, [])
+  }, [lost])
   useEffect(() => {
-    const current = map.current
-    if (!current) return
-    const bounds = new LngLatBounds()
-    const pins: Marker[] = []
-    for (const row of rows) {
-      if (row.id === selected)
-        row.stops.forEach((stop, i) => {
-          if (!stop.point) return
-          const label = document.createElement("span")
-          label.textContent = String(i + 1)
-          label.className = "rounded-full bg-primary px-2 text-primary-foreground"
-          pins.push(new Marker({ element: label }).setLngLat(stop.point).addTo(current))
-          bounds.extend(stop.point)
-        })
-      if (row.lat === null || row.lng === null) continue
-      const label = document.createElement("button")
-      label.textContent = row.name
-      label.type = "button"
-      label.onclick = () => choose(row.id)
-      label.className = "rounded-full border-2 bg-card px-2 py-1 text-xs font-bold shadow"
-      if (row.pausedAt) label.style.borderColor = "#b45309"
-      else if (row.recordedAt && Date.now() - Date.parse(row.recordedAt) > 180000)
-        label.style.borderStyle = "dashed"
-      pins.push(new Marker({ element: label }).setLngLat([row.lng, row.lat]).addTo(current))
-      bounds.extend([row.lng, row.lat])
-    }
-    if (!bounds.isEmpty() && !fitted.current) {
-      current.fitBounds(bounds, { padding: 40, maxZoom: 15, duration: 0 })
+    const current = view.current
+    if (!engine || !current) return
+    const pins = courierPins(rows, selected, choose, Date.now())
+    current.show(pins)
+    if (pins.length && !fitted.current) {
+      current.frame(pins.map((pin) => pin.point))
       fitted.current = true
     }
-    return () => {
-      for (const pin of pins) pin.remove()
-    }
-  }, [rows, selected, choose])
+  }, [engine, rows, selected, choose])
+  if (engine === null) return <MapUnavailable className="self-start" hint={COURIERS_HINT} />
   return (
     <section
-      ref={container}
       aria-label="Mapa de repartidores"
-      className="h-72 overflow-hidden rounded-lg border lg:h-[60vh]"
-    />
+      className="flex min-w-0 flex-col gap-2"
+      data-map={engine}
+    >
+      <div className="relative isolate h-72 overflow-hidden rounded-lg border lg:h-[60vh]">
+        <div ref={container} className="size-full" />
+        {engine ? null : (
+          <div className="absolute inset-0 grid place-items-center">
+            <LoadingState message="Abriendo el mapa" />
+          </div>
+        )}
+      </div>
+      {engine === "leaflet" ? <OwnBackground storeId={storeId} view={view} /> : null}
+    </section>
   )
 }
+
+/** Sin mapa de calles: los distritos y avenidas de la tienda, pedidos solo cuando hacen falta. */
+function OwnBackground({
+  storeId,
+  view,
+}: {
+  storeId: string
+  view: { current: CourierView | null }
+}) {
+  const setup = useDeliverySetup(storeId)
+  const codes = drawnProvinces(setup.data?.city ?? null)
+  const version = setup.data?.geo.version ?? ""
+  const shapes = useShapes(codes, version)
+  const lines = useQuery({
+    queryKey: ["geo", "fondo", version, ...codes],
+    enabled: Boolean(version),
+    staleTime: Number.POSITIVE_INFINITY,
+    queryFn: backgroundLoader(codes, version),
+  })
+  useEffect(() => {
+    if (shapes.data) view.current?.background(shapes.data, lines.data ?? null)
+  }, [view, shapes.data, lines.data])
+  const districts = Boolean(shapes.data?.features.length)
+  return (
+    // Debajo del mapa: encima taparía a un repartidor en el teléfono.
+    <p className="text-xs text-muted-foreground">
+      Sin el mapa de calles: se ven los repartidores y sus paradas
+      {districts ? " sobre tus distritos" : ""}.
+    </p>
+  )
+}
+
 export default function CouriersLive({ storeId, timeZone }: { storeId: string; timeZone: string }) {
   const [selected, choose] = useState<string | null>(null)
   const query = useQuery({
@@ -108,7 +160,9 @@ export default function CouriersLive({ storeId, timeZone }: { storeId: string; t
   return (
     <section className="grid gap-4 lg:grid-cols-[2fr_1fr]">
       {query.data.some((row) => row.lat !== null || row.stops.some((stop) => stop.point)) && (
-        <CourierMap rows={query.data} selected={selected} choose={choose} />
+        <MapBoundary hint={COURIERS_HINT} className="self-start">
+          <CourierMap storeId={storeId} rows={query.data} selected={selected} choose={choose} />
+        </MapBoundary>
       )}
       <ul className="divide-y">
         {query.data.map((row) => (

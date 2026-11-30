@@ -17,7 +17,7 @@ archivo.
 
 ## Decisión y motivo
 
-1. **En el navegador, con ONNX Runtime Web 1.31.1 (Microsoft, MIT) sobre WebGPU y BiRefNet lite
+1. **En el navegador, con ONNX Runtime Web 1.31.1 (Microsoft, MIT) con WebGPU o WebAssembly y BiRefNet lite
    (MIT) exportado a 512 × 512 en media precisión** (`studioludens/birefnet-lite-512`, 98 MB, en una
    revisión fija de Hugging Face). BiRefNet es el modelo general (objetos, no solo personas) de mejor
    recorte con licencia que permite el uso comercial, y ONNX Runtime es el motor más maduro para
@@ -25,13 +25,13 @@ archivo.
 2. **Se baja solo al pedirlo**: el motor de WebGPU (`ort-wasm-simd-threaded.asyncify`, 29 MB) de
    jsDelivr con la misma versión fija, porque pasa el tope por archivo del hosting, y el modelo de
    Hugging Face. El modelo queda guardado en el navegador (Cache Storage) para la próxima vez.
-3. **Sin WebGPU no se intenta** y se dice con un mensaje claro, sin tocar el servidor.
+3. **Desde el 30 nov, sin WebGPU se usa el procesador.** El mismo modelo fp16 a 512 funciona en WASM. Se avisa que tarda más y la inferencia corre en un worker para que la pantalla siga respondiendo. Si falla el recorte, se conserva la original.
 
 Probado el 28 nov en Chromium con una placa AMD (límite de 16 buffers por shader): las exportaciones
 a 1024 × 1024 (`onnx-community/BiRefNet_lite-ONNX`, fp16 y fp32) fallan en el motor de WebGPU
 («Too many storage buffers in shader: 17») y se quedan sin memoria en el de JSEP y en el
 procesador (`std::bad_alloc`); la de 512 corre en el motor de WebGPU (unos 12 s la primera vez) y
-da en JSEP una máscara equivocada, por eso se usa solo el de WebGPU.
+da en JSEP una máscara equivocada, por eso se evita JSEP.
 
 ## Alternativas descartadas
 
@@ -44,15 +44,14 @@ da en JSEP una máscara equivocada, por eso se usa solo el de WebGPU.
 
 ## Consecuencias
 
-La primera vez baja unos 130 MB (mejor con wifi) y solo anda con WebGPU (Chrome y Edge al día,
-Android reciente; Safari solo desde la versión que lo trae). La máscara sale a 512 px y se agranda a
+La primera descarga ronda los 130 MB con WebGPU y los 115 MB con WASM. Conviene usar wifi. La máscara sale a 512 px y se agranda a
 la foto: el borde es algo más blando que a 1024. Dos lugares de descarga nuevos (jsDelivr y Hugging
 Face) que solo entregan el motor y el modelo, nunca reciben fotos ni datos. Se revisa si aparece un
-modelo de licencia libre bajo 25 MiB con buen recorte (iría con la app), si ONNX Runtime corre el de
-1024, o si las tiendas piden quitar el fondo desde equipos sin WebGPU.
+modelo de licencia libre bajo 25 MiB con buen recorte (iría con la app) o si ONNX Runtime corre el de
+1024 con la memoria disponible en el navegador.
 
 ## Referencias
 
-- `gestoria/apps/web/src/lib/sin-fondo.ts`, `gestoria/apps/web/src/ficha/fotos.tsx`,
-  `gestoria/apps/web/vite.config.ts` (condición `onnxruntime-web-use-extern-wasm`).
+- `gestoria/apps/app/src/lib/background-removal.ts`, `gestoria/apps/app/src/product/photos.tsx`,
+  `gestoria/apps/app/vite.config.ts` (condición `onnxruntime-web-use-extern-wasm`).
 - ADR 0236 (las fotos fuera de la base; la propuesta y `media_trash`).

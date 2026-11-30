@@ -1,4 +1,10 @@
-import type { InferenceSession } from "onnxruntime-web"
+import {
+  type CutoutReply,
+  type CutoutRequest,
+  type Engine,
+  modelCached,
+  SIDE,
+} from "./background-removal-model"
 
 /**
  * «Quitar el fondo» de una foto (decisión del dueño del 28 nov): solo cuando la persona lo pide, y
@@ -6,134 +12,178 @@ import type { InferenceSession } from "onnxruntime-web"
  * propuesta ya hecha (`POST photos/:id/remove-background`), que la persona usa o deja; la original se
  * guarda siempre.
  *
- * Corre con ONNX Runtime Web (Microsoft, MIT) sobre la placa de video del equipo (WebGPU) y el
- * modelo BiRefNet lite (MIT) exportado a 512 × 512 en media precisión: el de 1024 × 1024 no cabe
- * en la memoria del navegador (ADR 0242). Nada de eso viaja con la app: el motor y el modelo se
- * descargan solo al pedirlo, de una versión fija, y el modelo queda guardado en el navegador para
- * la próxima vez. El motor no va con la app porque su archivo pasa el tope de 25 MiB por archivo
- * del hosting (`wrangler.jsonc`). Sin WebGPU no se intenta, y la persona lo sabe antes de esperar.
+ * Corre con ONNX Runtime Web (Microsoft, MIT) y el modelo BiRefNet lite (MIT) exportado a
+ * 512 × 512 en media precisión: el de 1024 × 1024 no cabe en la memoria del navegador (ADR 0242).
+ * Usa la placa de video (WebGPU) y, sin ella o si falla, el procesador (WebAssembly), que tarda
+ * más y se avisa antes de empezar. Nada de eso viaja con la app: el motor y el modelo se descargan
+ * solo al pedirlo, de una versión fija, y el modelo queda guardado en el navegador para la próxima
+ * vez. El motor no va con la app porque su archivo puede pasar el tope de 25 MiB por archivo del
+ * hosting (`wrangler.jsonc`). El modelo corre en un worker (`background-removal.worker.ts`).
  */
 
-/** La versión de `onnxruntime-web` de `package.json`: el motor se baja de la misma. */
-const ORT_VERSION = "1.31.1"
-const ORT_WASM = `https://cdn.jsdelivr.net/npm/onnxruntime-web@${ORT_VERSION}/dist/`
-/** El modelo, en una revisión fija del repositorio (no cambia aunque lo actualicen). */
-const MODEL_URL =
-  "https://huggingface.co/studioludens/birefnet-lite-512/resolve/962e67969ec6acec9c19fab76acee4f5e22e990c/onnx/model_fp16.onnx"
-/** Lo que pesa el modelo (para decir cuánto falta mientras baja). */
-export const MODEL_BYTES = 98_484_532
-/** Lo que se baja la primera vez, el motor (29 MB) y el modelo, en MB: lo que se le dice a la persona. */
-export const FIRST_DOWNLOAD_MB = 130
-const MODEL_CACHE = "gestoria-sin-fondo-v1"
-/** El modelo mira la foto a 512 × 512 y devuelve la máscara del mismo tamaño. */
-const SIDE = 512
+export type { Engine }
+
+/** Lo que se baja la primera vez (el motor y el modelo), en MB: lo que se le dice a la persona. */
+export const FIRST_DOWNLOAD_MB: Record<Engine, number> = { gpu: 130, cpu: 115 }
+/** Lo más que acepta el servidor por foto. */
+export const MAX_CUTOUT_BYTES = 8 * 1024 * 1024
 const MEAN = [0.485, 0.456, 0.406] as const
 const STD = [0.229, 0.224, 0.225] as const
 
-/** El equipo no puede quitar el fondo: el texto se muestra tal cual. */
-export class CutoutUnsupported extends Error {
-  constructor() {
-    super(
-      "Este equipo no puede quitar el fondo: le falta una función del navegador (WebGPU). Prueba desde una computadora con Chrome o Edge al día.",
-    )
-    this.name = "CutoutUnsupported"
+/** No se pudo quitar el fondo: el texto se muestra tal cual. La foto queda como estaba. */
+export class CutoutError extends Error {
+  constructor(message: string) {
+    super(message)
+    this.name = "CutoutError"
   }
 }
 
-/** En qué va: bajando lo necesario (con cuánto) o mirando la foto. */
-export type CutoutStep = { step: "bajando"; part: number } | { step: "mirando" }
+const unsupported = () =>
+  new CutoutError(
+    "Este navegador no puede quitar el fondo. Prueba con Chrome, Edge, Firefox o Safari al día. Tu foto sigue como estaba.",
+  )
+const noDownload = () =>
+  new CutoutError("No se pudo bajar la herramienta. Revisa tu conexión y vuelve a intentarlo.")
+const noRun = () =>
+  new CutoutError(
+    "No se pudo quitar el fondo en este equipo; puede faltarle memoria. Cierra otras pestañas y vuelve a intentarlo, o hazlo desde una computadora. Tu foto sigue como estaba.",
+  )
 
+/**
+ * En qué va: bajando lo necesario (con cuánto), mirando la foto, o pasando al procesador porque la
+ * placa de video no pudo (se dice antes de empezar esa vuelta).
+ */
+export type CutoutStep =
+  | { step: "downloading"; part: number; engine: Engine }
+  | { step: "looking"; engine: Engine }
+  | { step: "slower" }
+
+interface GpuAdapter {
+  features: { has: (name: string) => boolean }
+  isFallbackAdapter?: boolean
+  info?: { isFallbackAdapter?: boolean }
+}
 interface GpuNavigator {
-  gpu?: { requestAdapter: () => Promise<unknown | null> }
+  gpu?: { requestAdapter: () => Promise<GpuAdapter | null> }
 }
 
-/** Si el navegador tiene WebGPU con una placa que la sirva. No baja nada. */
-export async function canRemoveBackground(): Promise<boolean> {
-  if (typeof navigator === "undefined" || typeof OffscreenCanvas === "undefined") return false
-  const gpu = (navigator as Navigator & GpuNavigator).gpu
-  if (!gpu) return false
+/** La placa de video falló en esta visita: no se vuelve a intentar con ella. */
+let gpuFailed = false
+
+/**
+ * Con qué puede quitar el fondo este equipo; null si no puede. No baja nada. La placa de video
+ * sirve si hace cuentas de media precisión (`shader-f16`, las del modelo) y no es una simulada
+ * por software, que es más lenta que el procesador.
+ */
+export async function cutoutEngine(): Promise<Engine | null> {
+  if (typeof Worker === "undefined" || typeof WebAssembly === "undefined") return null
+  const gpu =
+    typeof navigator === "undefined" ? undefined : (navigator as unknown as GpuNavigator).gpu
+  if (!gpu || gpuFailed) return "cpu"
   try {
-    return Boolean(await gpu.requestAdapter())
+    const adapter = await gpu.requestAdapter()
+    const software = adapter?.isFallbackAdapter || adapter?.info?.isFallbackAdapter
+    return adapter?.features.has("shader-f16") && !software ? "gpu" : "cpu"
   } catch {
-    return false
+    return "cpu"
   }
 }
 
-/** Si el modelo ya está guardado en este navegador (la primera vez se baja). */
+/** El modelo que el navegador no pudo guardar: se retiene mientras la página siga abierta. */
+let held: ArrayBuffer | null = null
+
+/** Si ya no hay que bajar el modelo (guardado en el navegador o retenido en esta visita). */
 export async function modelSaved(): Promise<boolean> {
-  try {
-    const cache = await caches.open(MODEL_CACHE)
-    return Boolean(await cache.match(MODEL_URL))
-  } catch {
-    return false
-  }
+  return held !== null || modelCached()
 }
 
-/** Baja el modelo una vez, con su avance, y lo deja guardado; si no se puede guardar, igual sirve. */
-async function modelBytes(onStep: (s: CutoutStep) => void): Promise<ArrayBuffer> {
-  let cache: Cache | null = null
-  try {
-    cache = await caches.open(MODEL_CACHE)
-    const saved = await cache.match(MODEL_URL)
-    if (saved) return await saved.arrayBuffer()
-  } catch {
-    cache = null
-  }
-  const response = await fetch(MODEL_URL)
-  if (!response.ok || !response.body) throw new Error("No se pudo bajar la herramienta")
-  const reader = response.body.getReader()
-  const parts: Uint8Array[] = []
-  let got = 0
-  for (;;) {
-    const { done, value } = await reader.read()
-    if (done) break
-    parts.push(value)
-    got += value.length
-    onStep({ step: "bajando", part: Math.min(1, got / MODEL_BYTES) })
-  }
-  const bytes = new Uint8Array(got)
-  let at = 0
-  for (const part of parts) {
-    bytes.set(part, at)
-    at += part.length
-  }
-  try {
-    await cache?.put(
-      MODEL_URL,
-      new Response(bytes, { headers: { "content-type": "application/octet-stream" } }),
-    )
-  } catch {}
-  return bytes.buffer
+let worker: { engine: Engine; thread: Worker } | null = null
+
+function stopWorker() {
+  worker?.thread.terminate()
+  worker = null
 }
 
-let session: Promise<InferenceSession> | null = null
+class EngineFailed extends Error {}
 
-async function openSession(onStep: (s: CutoutStep) => void) {
-  const ort = await import("onnxruntime-web/webgpu")
-  ort.env.wasm.wasmPaths = ORT_WASM
-  ort.env.logLevel = "error"
-  const bytes = await modelBytes(onStep)
-  return ort.InferenceSession.create(new Uint8Array(bytes), {
-    executionProviders: ["webgpu"],
-    graphOptimizationLevel: "all",
+/** Una vuelta del modelo en el worker. Si falla, el worker se cierra y la siguiente empieza limpia. */
+function infer(
+  engine: Engine,
+  input: Float32Array,
+  onStep: (s: CutoutStep) => void,
+): Promise<Float32Array> {
+  if (worker && worker.engine !== engine) stopWorker()
+  return new Promise((resolve, reject) => {
+    const fail = (error: Error) => {
+      stopWorker()
+      reject(error)
+    }
+    try {
+      worker ??= {
+        engine,
+        thread: new Worker(new URL("./background-removal.worker.ts", import.meta.url), {
+          type: "module",
+        }),
+      }
+    } catch (error) {
+      console.warn("sin-fondo: no se pudo abrir el worker", error)
+      reject(unsupported())
+      return
+    }
+    const { thread } = worker
+    let answered = false
+    thread.onmessage = ({ data }: MessageEvent<CutoutReply>) => {
+      answered = true
+      if (data.type === "downloading")
+        onStep({ step: "downloading", part: Math.min(1, data.part), engine })
+      else if (data.type === "looking") onStep({ step: "looking", engine })
+      else if (data.type === "unsaved") held = data.model
+      else if (data.type === "done") resolve(data.logits)
+      else {
+        console.warn(`sin-fondo: falló con ${engine}: ${data.detail}`)
+        fail(data.reason === "download" ? noDownload() : new EngineFailed(data.detail))
+      }
+    }
+    thread.onerror = (event) => {
+      console.warn(`sin-fondo: se cayó el worker (${engine})`, event.message)
+      // Sin haber contestado nunca, el worker ni arrancó (p. ej. un navegador que no abre workers de
+      // módulo: Safari < 15, Firefox < 114): no es la red, es que este equipo no puede. Las
+      // fallas reales de descarga las avisa el worker con su propio mensaje.
+      fail(answered ? new EngineFailed(event.message) : unsupported())
+    }
+    thread.postMessage({ engine, input, model: held } satisfies CutoutRequest)
   })
 }
 
-/** La foto en un lienzo, del tamaño que tiene. */
-async function bitmapOf(photo: Blob) {
-  const bitmap = await createImageBitmap(photo)
-  const canvas = new OffscreenCanvas(bitmap.width, bitmap.height)
+type AnyCanvas = OffscreenCanvas | HTMLCanvasElement
+type AnyContext = OffscreenCanvasRenderingContext2D | CanvasRenderingContext2D
+
+/** Un lienzo fuera de la pantalla; donde no hay `OffscreenCanvas` o no dibuja, uno común. */
+function createCanvas(width: number, height: number): { canvas: AnyCanvas; ctx: AnyContext } {
+  if (typeof OffscreenCanvas !== "undefined") {
+    try {
+      const canvas = new OffscreenCanvas(width, height)
+      const ctx = canvas.getContext("2d")
+      if (ctx) return { canvas, ctx }
+    } catch {}
+  }
+  if (typeof document === "undefined") throw unsupported()
+  const canvas = document.createElement("canvas")
+  canvas.width = width
+  canvas.height = height
   const ctx = canvas.getContext("2d")
-  if (!ctx) throw new CutoutUnsupported()
-  ctx.drawImage(bitmap, 0, 0)
-  return { bitmap, canvas, ctx }
+  if (!ctx) throw unsupported()
+  return { canvas, ctx }
+}
+
+function encode(canvas: AnyCanvas, type: string): Promise<Blob | null> {
+  if ("convertToBlob" in canvas) return canvas.convertToBlob({ type, quality: 0.92 })
+  return new Promise((resolve) => canvas.toBlob(resolve, type, 0.92))
 }
 
 /** Lo que mira el modelo: la foto a 512 × 512, normalizada como la entrenaron (ImageNet). */
-function inputOf(bitmap: ImageBitmap) {
-  const small = new OffscreenCanvas(SIDE, SIDE)
-  const ctx = small.getContext("2d")
-  if (!ctx) throw new CutoutUnsupported()
+function inputOf(bitmap: ImageBitmap): Float32Array {
+  const { ctx } = createCanvas(SIDE, SIDE)
   ctx.drawImage(bitmap, 0, 0, SIDE, SIDE)
   const { data } = ctx.getImageData(0, 0, SIDE, SIDE)
   const plane = SIDE * SIDE
@@ -144,93 +194,72 @@ function inputOf(bitmap: ImageBitmap) {
   return input
 }
 
-/** Números de media precisión (IEEE 754 binary16) a números comunes. */
-function halfToFloat(half: Uint16Array): Float32Array {
-  const out = new Float32Array(half.length)
-  for (let i = 0; i < half.length; i++) {
-    const h = half[i] ?? 0
-    const sign = h & 0x8000 ? -1 : 1
-    const exp = (h >> 10) & 0x1f
-    const frac = h & 0x3ff
-    out[i] =
-      exp === 0
-        ? sign * 2 ** -14 * (frac / 1024)
-        : exp === 31
-          ? frac
-            ? Number.NaN
-            : sign * Number.POSITIVE_INFINITY
-          : sign * 2 ** (exp - 15) * (1 + frac / 1024)
+/**
+ * La foto recortada con la máscara (logits): en WebP si el navegador lo escribe con transparencia;
+ * si no, en PNG, achicada si pasa lo que acepta el servidor.
+ */
+async function cutOut(bitmap: ImageBitmap, logits: Float32Array): Promise<Blob> {
+  const mask = createCanvas(SIDE, SIDE)
+  const image = mask.ctx.createImageData(SIDE, SIDE)
+  for (let i = 0; i < logits.length; i++)
+    image.data[i * 4 + 3] = Math.round(255 / (1 + Math.exp(-(logits[i] ?? 0))))
+  mask.ctx.putImageData(image, 0, 0)
+  for (let scale = 1; scale > 0.3; scale *= 0.75) {
+    const width = Math.max(1, Math.round(bitmap.width * scale))
+    const height = Math.max(1, Math.round(bitmap.height * scale))
+    const { canvas, ctx } = createCanvas(width, height)
+    ctx.drawImage(bitmap, 0, 0, width, height)
+    // Lo dibuja el navegador, sin recorrer aquí punto por punto la foto entera.
+    ctx.globalCompositeOperation = "destination-in"
+    ctx.drawImage(mask.canvas, 0, 0, width, height)
+    const webp = await encode(canvas, "image/webp")
+    const blob = webp?.type === "image/webp" ? webp : await encode(canvas, "image/png")
+    if (!blob) break
+    if (blob.size <= MAX_CUTOUT_BYTES) return blob
   }
-  return out
+  throw noRun()
 }
 
-/** La máscara (logits) a 0–255, del tamaño de la foto. */
-function maskOf(logits: ArrayLike<number>, width: number, height: number) {
-  const mask = new OffscreenCanvas(SIDE, SIDE)
-  const ctx = mask.getContext("2d")
-  if (!ctx) throw new CutoutUnsupported()
-  const image = ctx.createImageData(SIDE, SIDE)
-  for (let i = 0; i < logits.length; i++) {
-    const alpha = Math.round(255 / (1 + Math.exp(-(logits[i] ?? 0))))
-    image.data[i * 4 + 3] = alpha
+async function run(photo: Blob, onStep: (s: CutoutStep) => void): Promise<Blob> {
+  let engine = await cutoutEngine()
+  if (!engine || typeof createImageBitmap === "undefined") throw unsupported()
+  const bitmap = await createImageBitmap(photo).catch(() => {
+    throw new CutoutError("No se pudo abrir esa foto. Tu foto sigue como estaba.")
+  })
+  try {
+    const input = inputOf(bitmap)
+    let logits: Float32Array
+    try {
+      logits = await infer(engine, input, onStep)
+    } catch (error) {
+      if (!(error instanceof EngineFailed) || engine !== "gpu") throw error
+      gpuFailed = true
+      engine = "cpu"
+      onStep({ step: "slower" })
+      logits = await infer(engine, input, onStep)
+    }
+    return await cutOut(bitmap, logits)
+  } catch (error) {
+    if (error instanceof EngineFailed) throw noRun()
+    throw error
+  } finally {
+    bitmap.close()
+    // El procesador deja tomados unos 2 GB: se sueltan al terminar. La placa de video queda lista.
+    if (worker?.engine === "cpu") stopWorker()
   }
-  ctx.putImageData(image, 0, 0)
-  const big = new OffscreenCanvas(width, height)
-  const bigCtx = big.getContext("2d")
-  if (!bigCtx) throw new CutoutUnsupported()
-  bigCtx.drawImage(mask, 0, 0, width, height)
-  return bigCtx.getImageData(0, 0, width, height).data
 }
+
+let queue: Promise<unknown> = Promise.resolve()
 
 /**
- * Quita el fondo de `photo` en este equipo y devuelve la foto con el fondo transparente (WebP si el
- * navegador lo escribe con transparencia; si no, PNG). Sin WebGPU falla con `CutoutUnsupported`
- * antes de bajar nada.
+ * Quita el fondo de `photo` en este equipo y devuelve la foto con el fondo transparente. `photo` no
+ * se cambia. Una a la vez: la siguiente espera. Lo que falla llega como `CutoutError`.
  */
-export async function removeBackground(
+export function removeBackground(
   photo: Blob,
   onStep: (s: CutoutStep) => void = () => {},
 ): Promise<Blob> {
-  if (!(await canRemoveBackground())) throw new CutoutUnsupported()
-  session ??= openSession(onStep).catch((error) => {
-    session = null
-    throw error
-  })
-  let model: InferenceSession
-  try {
-    model = await session
-  } catch (error) {
-    console.warn("sin-fondo: no se abrió el modelo", error)
-    if (error instanceof CutoutUnsupported) throw error
-    // Sin red al bajarla es un error que se reintenta; lo demás es que el equipo no puede.
-    if (error instanceof TypeError || (error as Error).message?.includes("bajar")) throw error
-    throw new CutoutUnsupported()
-  }
-  onStep({ step: "mirando" })
-  const { bitmap, canvas, ctx } = await bitmapOf(photo)
-  const ort = await import("onnxruntime-web/webgpu")
-  let logits: ArrayLike<number>
-  try {
-    const input = new ort.Tensor("float32", inputOf(bitmap), [1, 3, SIDE, SIDE])
-    const [inputName = "input_image"] = model.inputNames
-    const [outputName = "output_image"] = model.outputNames
-    const output = await model.run({ [inputName]: input })
-    const mask = output[outputName]
-    if (!mask) throw new CutoutUnsupported()
-    // La media precisión puede volver como `Uint16Array` donde el navegador no tiene `Float16Array`.
-    logits =
-      mask.type === "float16" && mask.data instanceof Uint16Array
-        ? halfToFloat(mask.data)
-        : (mask.data as ArrayLike<number>)
-  } catch (error) {
-    console.warn("sin-fondo: el modelo no corrió", error)
-    throw new CutoutUnsupported()
-  }
-  const alpha = maskOf(logits, bitmap.width, bitmap.height)
-  const pixels = ctx.getImageData(0, 0, bitmap.width, bitmap.height)
-  for (let i = 0; i < alpha.length; i += 4) pixels.data[i + 3] = alpha[i + 3] ?? 0
-  ctx.putImageData(pixels, 0, 0)
-  bitmap.close()
-  const webp = await canvas.convertToBlob({ type: "image/webp", quality: 0.92 })
-  return webp.type === "image/webp" ? webp : canvas.convertToBlob({ type: "image/png" })
+  const result = queue.then(() => run(photo, onStep))
+  queue = result.catch(() => {})
+  return result
 }

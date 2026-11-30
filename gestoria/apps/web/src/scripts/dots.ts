@@ -35,7 +35,13 @@ void main() {
 `
 
 export function dotSea(canvas: HTMLCanvasElement, quieta: boolean) {
-  const gl = canvas.getContext("webgl", { alpha: true, antialias: false, premultipliedAlpha: true })
+  // Sin aceleración tampoco: animar miles de puntos con el procesador traba la página.
+  const gl = canvas.getContext("webgl", {
+    alpha: true,
+    antialias: false,
+    premultipliedAlpha: true,
+    failIfMajorPerformanceCaveat: true,
+  })
   if (!gl) return
   const compilar = (tipo: number, src: string) => {
     const s = gl.createShader(tipo)

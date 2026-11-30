@@ -1007,7 +1007,7 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
         q: "¿Dónde veo qué sale cada día y quién lo lleva?",
         a: [
           "En Despachos: arriba la semana, con cuántas entregas tiene cada día. Desliza de lado, usa las flechas o «Hoy», o toca el día. Cada día va «Por franja», para empacar, o «Por repartidor», para entregar y cerrar; en la computadora también ves «La semana» entera.",
-          "En «En la calle» ves el último punto que el repartidor compartió mientras llevaba pedidos de tu tienda. La lista indica si pausó, perdió señal o no comparte. Puede entregar en cualquiera de esos casos.",
+          "En «En la calle» ves el último punto que el repartidor compartió mientras llevaba pedidos de tu tienda. En un equipo antiguo puedes elegir al repartidor en el mapa sencillo o en la lista para ver sus paradas. La lista indica si pausó, perdió señal o no comparte. Puede entregar en cualquiera de esos casos.",
           "Cada entrega dice su etapa, con el mismo nombre que en Pedidos, y aparte su cobro. Hoy trae también lo atrasado y lo que no tiene día; lo que espera su pago sale en su día, para verlo venir.",
         ],
         needs: "deliveries",
@@ -1321,7 +1321,7 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
         a: [
           "En la ficha, en «Fotos y videos»: suelta las fotos, pégalas con Ctrl+V o toca «Agregar». En el celular, «Tomar foto» o «Galería». Hasta 8 fotos; la primera es la portada.",
           "Para ordenarlas, arrástralas, o en el menú de cada foto «Mover antes», «Mover después» o «Usar como portada» (también Alt y las flechas).",
-          "Un video corto (hasta 30 segundos) se sube igual: se prepara solo para que WhatsApp lo acepte y en el menú pones «Qué muestra», como «Puesta, caminando». Sofi lo manda cuando la clienta pide verla puesta.",
+          "Un video corto (hasta 30 segundos) se sube igual: se prepara solo para que WhatsApp lo acepte y en el menú pones «Qué muestra», como «Puesta, caminando». Sofi lo manda cuando la clienta pide verla puesta. Si el navegador no puede preparar tu video, te avisa y puedes seguir con las fotos.",
         ],
         needs: "settings",
         screen: "catalogo",
@@ -1373,9 +1373,9 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
         id: "quitar-fondo",
         q: "¿Cómo le quito el fondo a una foto?",
         a: [
-          "En «Fotos y videos», en el menú de la foto, «Quitar el fondo». Se hace en tu celular o tu computadora y solo cuando lo pides: nunca se quita solo. La primera vez descarga la herramienta (unos 130 MB, mejor con wifi); después ya la tiene.",
+          "En «Fotos y videos», en el menú de la foto, «Quitar el fondo». Se hace en tu celular o tu computadora y solo cuando lo pides: nunca se quita solo. La primera vez descarga la herramienta. Conviene usar wifi. Si el navegador puede guardarla, la reutiliza la próxima vez.",
           "Queda como propuesta: la foto trae «Sin fondo», y ahí ves las dos y eliges «Usar esta» o «Dejar la original». La original se guarda siempre, y si después cambias de idea, «Volver a la original».",
-          "Si tu equipo no puede hacerlo, te lo dice y no cambia nada: prueba desde una computadora.",
+          "Si el equipo necesita usar el procesador, te avisa porque tarda más. Si el recorte falla, puedes seguir con la foto original.",
         ],
         needs: "settings",
         screen: "producto",
@@ -1667,7 +1667,7 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
         q: "¿Cómo pongo el costo del envío por zona?",
         a: [
           "En Configuración, en Entregas. Primero «¿Desde dónde despachas?»: «Usar mi ubicación», tocas el mapa o eliges tu distrito, y «Proponer mis zonas». gestorIA mide la distancia de tu punto a la plaza de cada distrito de tu ciudad y propone cuatro zonas (Cerca, Media, Lejos y Muy lejos) con precios de partida que cambias; lo que queda más lejos va en «No entrego ahí». Revisas y tocas «Confirmar mis zonas». Si en tu ciudad no tenemos los distritos, las zonas son por distancia (hasta cuántos km de tu tienda).",
-          "Después, un distrito se cambia de zona tocándolo en el mapa o en «Distritos» (con el buscador): eliges su zona y el botón dice el precio. Cada zona, tocándola en la lista: su precio, cuándo llega (hoy antes de una hora, al día siguiente o en días fijos) y sus franjas. En «Reglas», desde qué compra es gratis y en qué zonas vale, quién paga si la clienta no está y dónde se paga al recibir. «Ver en el mapa» pinta el mapa por precio, pago al recibir o envío gratis. Un distrito está en una sola zona; «Mover mi punto» vuelve a proponer.",
+          "En un equipo antiguo verás un mapa sencillo con tus zonas por color. Si tampoco se puede mostrar, usa la lista de distritos. Después, un distrito se cambia de zona tocándolo en el mapa o en «Distritos» (con el buscador): eliges su zona y el botón dice el precio. Cada zona, tocándola en la lista: su precio, cuándo llega (hoy antes de una hora, al día siguiente o en días fijos) y sus franjas. En «Reglas», desde qué compra es gratis y en qué zonas vale, quién paga si la clienta no está y dónde se paga al recibir. «Ver en el mapa» pinta el mapa por precio, pago al recibir o envío gratis. Un distrito está en una sola zona; «Mover mi punto» vuelve a proponer.",
           "El recojo y la agencia van en sus tarjetas, cada una con «Editar» y su cajón: ahí la enciendes o la apagas. A una clienta de provincia, Sofi le nombra tus agencias, le dice lo que cobras por llevarlo y quién paga el flete, y le pide la ciudad, la agencia de destino y el nombre y DNI de quien recoge. Las franjas, en «Franjas de entrega», «Agregar franja» y en qué zonas vale cada una. Son opcionales: un pedido sin franja sale igual. Cada cajón dice «Así lo dirá Sofi» antes de guardar.",
         ],
         needs: "settings",

@@ -16,7 +16,7 @@ import {
   toast,
 } from "@odentia/ui"
 import { ErrorState } from "@odentia/ui-patterns"
-import { useMutation, useQueryClient } from "@tanstack/react-query"
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import {
   Camera,
   Check,
@@ -39,7 +39,9 @@ import {
 import { CATALOG_KEY } from "../catalog"
 import { ApiError, api } from "../lib/api"
 import {
-  CutoutUnsupported,
+  CutoutError,
+  cutoutEngine,
+  type Engine,
   FIRST_DOWNLOAD_MB,
   modelSaved,
   removeBackground,
@@ -87,6 +89,19 @@ function colorOf(sheet: Sheet, colorId: string | null) {
 
 /** Lo que pasa al subir: cuántas van y, en un video, cuánto falta para tenerlo listo. */
 type Upload = { done: number; total: number; video?: number } | null
+
+const CUTOUT_ENGINE_KEY = ["cutout-engine"]
+
+/** Lo que se dice antes y mientras se quita el fondo: dónde se hace, cuánto tarda y cuánto baja. */
+function cutoutNote(engine: Engine, first: boolean) {
+  const where =
+    engine === "cpu"
+      ? "En este equipo se usa el procesador: tarda más, puede tomar un minuto o más. Puedes seguir trabajando sin cerrar ni recargar la pestaña."
+      : "Se hace en tu equipo, sin mandar la foto a ningún servicio."
+  return first
+    ? `${where} La primera vez se baja la herramienta (unos ${FIRST_DOWNLOAD_MB[engine]} MB, mejor con wifi).`
+    : where
+}
 
 function useMediaActions() {
   const { sheet, store } = useProductSheetContext()
@@ -138,6 +153,7 @@ function useMediaActions() {
         )
       if (videos.length > 1) toast.info("Un video por vez: se sube el primero.")
       const [video] = videos
+      let silenced = false
       if (video) {
         const ready = await prepareVideo(video, (part) => setProgress({ done, total, video: part }))
         const form = new FormData()
@@ -148,8 +164,9 @@ function useMediaActions() {
           form,
         })
         done++
+        silenced = ready.silenced
       }
-      return { photos: take.length - failed, video: Boolean(video) }
+      return { photos: take.length - failed, video: Boolean(video), silenced }
     },
     onSuccess: async (result) => {
       setProgress(null)
@@ -160,6 +177,12 @@ function useMediaActions() {
         result.video ? "el video" : "",
       ].filter(Boolean)
       if (parts.length) toast.success(`Agregaste ${parts.join(" y ")}`)
+      if (result.silenced)
+        toast.warning("El video quedó sin sonido", {
+          description:
+            "Este navegador no puede preparar su audio. Para que suene, quítalo y súbelo desde Chrome o Edge al día.",
+          duration: 12_000,
+        })
     },
     onError: async (error) => {
       setProgress(null)
@@ -188,6 +211,13 @@ function useMediaActions() {
     },
     onError: (error) => fail(error),
   })
+  // Se mira antes de pedirlo, para avisar en el menú si aquí va a tardar. No baja nada.
+  const engine = useQuery({
+    queryKey: CUTOUT_ENGINE_KEY,
+    queryFn: cutoutEngine,
+    staleTime: Number.POSITIVE_INFINITY,
+    networkMode: "always",
+  })
   /**
    * «Quitar el fondo»: en este equipo, sobre la copia de la vitrina; lo que se sube es la propuesta,
    * que la persona usa o deja. Si el equipo no puede, lo dice y no se toca nada en el servidor.
@@ -195,23 +225,23 @@ function useMediaActions() {
   const cutout = useMutation({
     mutationFn: async (photoId: string) => {
       const first = !(await modelSaved())
-      const id = toast.loading("Quitando el fondo…", {
-        description: first
-          ? `La primera vez se baja la herramienta (unos ${FIRST_DOWNLOAD_MB} MB, mejor con wifi).`
-          : "Se hace en tu equipo, sin mandar la foto a ningún servicio.",
-      })
+      let note = cutoutNote((await cutoutEngine()) ?? "cpu", first)
+      const id = toast.loading("Quitando el fondo…", { description: note })
       try {
         const original = await api<Blob>(`/api/stores/${store.id}/photos/${photoId}`, {
           as: "blob",
         })
-        const ready = await removeBackground(original, (s) =>
+        const ready = await removeBackground(original, (s) => {
+          if (s.step === "slower") note = cutoutNote("cpu", false)
           toast.loading(
-            s.step === "bajando"
+            s.step === "downloading"
               ? `Bajando la herramienta… ${Math.round(s.part * 100)} %`
-              : "Quitando el fondo…",
-            { id },
-          ),
-        )
+              : s.step === "slower"
+                ? "La placa de video no pudo: sigue con el procesador…"
+                : "Quitando el fondo…",
+            { id, description: note },
+          )
+        })
         await api(`/api/stores/${store.id}/photos/${photoId}/remove-background`, {
           method: "POST",
           raw: { type: ready.type, data: ready },
@@ -227,11 +257,14 @@ function useMediaActions() {
       })
     },
     onError: (error) => {
-      if (error instanceof CutoutUnsupported) toast.error(error.message)
+      if (error instanceof CutoutError) toast.error(error.message, { duration: 12_000 })
       else fail(error)
     },
+    // Si la placa de video falló, el menú avisa desde ahora que tarda.
+    onSettled: () => queryClient.invalidateQueries({ queryKey: CUTOUT_ENGINE_KEY }),
   })
-  return { upload, patch, remove, cutout, off, progress }
+  const slowCutout = engine.data === "cpu"
+  return { upload, patch, remove, cutout, slowCutout, off, progress }
 }
 
 /** Pegar una foto con Ctrl+V en la ficha (fuera de un campo de texto). */
@@ -256,7 +289,7 @@ function usePaste(enabled: boolean, onFiles: (files: File[]) => void) {
 export function PhotosCard() {
   const { sheet, draft, store, edit, change } = useProductSheetContext()
   const media = useProductMedia(store.id, sheet.id)
-  const { upload, patch, remove, cutout, off, progress } = useMediaActions()
+  const { upload, patch, remove, cutout, slowCutout, off, progress } = useMediaActions()
   const rows = draft.grid?.rowName ? draft.grid.rows : []
   const input = useRef<HTMLInputElement>(null)
   const camera = useRef<HTMLInputElement>(null)
@@ -694,7 +727,14 @@ export function PhotosCard() {
                             onClick={() => cutout.mutate(id)}
                           >
                             <Eraser aria-hidden />
-                            Quitar el fondo
+                            <span className="flex flex-col">
+                              Quitar el fondo
+                              {slowCutout ? (
+                                <span className="text-xs font-normal text-muted-foreground">
+                                  En este equipo puede tardar un minuto o más
+                                </span>
+                              ) : null}
+                            </span>
                           </DropdownMenuItem>
                         ) : null}
                         {m?.cutout === "used" ? (
