@@ -2346,6 +2346,8 @@ export const saleOrderLine = pgTable(
     listUnitCents: integer("list_unit_cents").notNull(),
     /** El mejor precio sin negociar: la promoción o el precio por cantidad, sin sumarlos. */
     autoUnitCents: integer("auto_unit_cents").notNull(),
+    unitCostCents: integer("unit_cost_cents"),
+    costCaptured: boolean("cost_captured").notNull().default(false),
     /** Lo más bajo a lo que se puede vender: el mínimo del producto, o el sin negociar si no hay. */
     floorUnitCents: integer("floor_unit_cents").notNull(),
     /** El acordado; 0 si va de regalo. */

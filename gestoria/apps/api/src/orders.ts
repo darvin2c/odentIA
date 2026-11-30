@@ -154,7 +154,7 @@ import {
 import { openSecret } from "./secrets.js"
 import { campaignTitleIn } from "./sofi/assignment.js"
 import { orderCampaignIn } from "./sofi/campaigns-money.js"
-import { cancelSale, heldBy, recordReturn, recordSale } from "./stock.js"
+import { cancelSale, heldBy, lastEntryCost, recordReturn, recordSale } from "./stock.js"
 import { availableOf, HOLD_MS, heldIn, holdHoursIn, holdsSql, holdUntil } from "./stock-holds.js"
 import { creditForOrderIn } from "./store-credit.js"
 import { orderTaxOf } from "./store-rules.js"
@@ -1342,6 +1342,9 @@ export async function createOrderIn(
       createdBy: actorUserId,
     })
     .returning()
+  const costs = new Map<string, number | null>()
+  for (const v of variants.values())
+    if (!costs.has(v.productId)) costs.set(v.productId, await lastEntryCost(tx, v.productId))
   await tx.insert(saleOrderLine).values(
     input.lines.map((line, i) => {
       const v = variants.get(line.variantId)!
@@ -1358,6 +1361,8 @@ export async function createOrderIn(
         quantity: line.quantity,
         listUnitCents: priced.listUnitCents,
         autoUnitCents: priced.autoUnitCents,
+        unitCostCents: costs.get(v.productId) ?? null,
+        costCaptured: true,
         floorUnitCents: priced.floorUnitCents,
         unitCents: priced.unitCents,
         gift: priced.gift,
@@ -3696,6 +3701,22 @@ export async function changeOrderIn(
     .from(saleOrderLine)
     .where(eq(saleOrderLine.orderId, orderId))
     .orderBy(asc(saleOrderLine.position))
+  // Al corregir un pedido conservamos el costo original, incluso si estaba sin informar.
+  const costs = new Map(
+    before.map((line) => [
+      line.productId,
+      {
+        unitCostCents: line.unitCostCents,
+        costCaptured: line.costCaptured,
+      },
+    ]),
+  )
+  for (const v of variants.values())
+    if (!costs.has(v.productId))
+      costs.set(v.productId, {
+        unitCostCents: await lastEntryCost(tx, v.productId),
+        costCaptured: true,
+      })
   const lines = input.lines.map((line, i) => {
     const v = variants.get(line.variantId)!
     const priced = q.lines[i]!
@@ -3711,6 +3732,7 @@ export async function changeOrderIn(
       quantity: line.quantity,
       listUnitCents: priced.listUnitCents,
       autoUnitCents: priced.autoUnitCents,
+      ...costs.get(v.productId)!,
       floorUnitCents: priced.floorUnitCents,
       unitCents: priced.unitCents,
       gift: priced.gift,
