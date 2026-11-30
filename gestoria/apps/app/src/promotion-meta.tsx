@@ -1,5 +1,11 @@
 import { Badge, Button, Input, Label, Textarea, toast } from "@odentia/ui"
-import { ErrorState, LoadingState, submitErrorMessage } from "@odentia/ui-patterns"
+import {
+  DatePickerButton,
+  ErrorState,
+  LoadingState,
+  submitErrorMessage,
+  TimeSelect,
+} from "@odentia/ui-patterns"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { Link } from "@tanstack/react-router"
 import { type ReactNode, useState } from "react"
@@ -478,7 +484,9 @@ function PublishPanel({
   const [photoIds, setPhotoIds] = useState<string[]>(data.draft.photos.slice(0, 3).map((p) => p.id))
   const [text, setText] = useState(data.draft.text)
   const [scheduling, setScheduling] = useState(false)
-  const [at, setAt] = useState("")
+  const [atDay, setAtDay] = useState("")
+  const [atTime, setAtTime] = useState("")
+  const at = atDay && atTime ? `${atDay}T${atTime}` : ""
   const [working, setWorking] = useState(false)
   const chosen = (Object.keys(networks) as Network[]).filter((n) => networks[n])
   const photo = data.draft.photos.find((p) => p.id === photoIds[0])?.url ?? null
@@ -600,13 +608,11 @@ function PublishPanel({
         {scheduling && (
           <div className="flex flex-wrap items-end gap-2 rounded-xl border bg-card p-3">
             <div className="text-sm">
-              <Label htmlFor="promotion-meta-field-1">Cuándo</Label>
-              <Input
-                id="promotion-meta-field-1"
-                type="datetime-local"
-                value={at}
-                onChange={(e) => setAt(e.target.value)}
-              />
+              <Label>Cuándo</Label>
+              <div className="flex gap-2">
+                <DatePickerButton aria-label="Día de la publicación" value={atDay} onChange={setAtDay} />
+                <TimeSelect aria-label="Hora de la publicación" value={atTime} onChange={setAtTime} />
+              </div>
             </div>
             <Button
               className="min-h-11"
@@ -955,26 +961,18 @@ function AdPanel({
               />
             </div>
             <div className="text-sm">
-              <Label htmlFor="promotion-meta-field-3">Desde</Label>
-              <Input
-                id="promotion-meta-field-3"
-                type="date"
+              <Label>Desde</Label>
+              <DatePickerButton
+                aria-label="Desde"
                 value={from}
                 min={today}
                 max={last}
-                onChange={(e) => setFrom(e.target.value)}
+                onChange={setFrom}
               />
             </div>
             <div className="text-sm">
-              <Label htmlFor="promotion-meta-field-4">Hasta</Label>
-              <Input
-                id="promotion-meta-field-4"
-                type="date"
-                value={to}
-                min={from}
-                max={last}
-                onChange={(e) => setTo(e.target.value)}
-              />
+              <Label>Hasta</Label>
+              <DatePickerButton aria-label="Hasta" value={to} min={from} max={last} onChange={setTo} />
             </div>
           </div>
           <p id="ad-budget-help" className="text-sm text-muted-foreground">
