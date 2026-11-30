@@ -392,8 +392,8 @@ export async function updatePromotion(
         endsAt: "El fin tiene que ser después de ahora",
       })
     const fields = merged.data
-    // El tope no baja de lo que ya se pidió: esos pares ya se prometieron.
-    if (fields.unitLimit !== null && row.unitLimit !== null) {
+    // El tope no baja de lo que ya se pidió: esos pares ya se prometieron (también si antes no tenía tope).
+    if (fields.unitLimit !== null) {
       const sold =
         (await promotionUnitsUsed(tx, storeId, [promotionId], now)).get(promotionId) ?? 0
       if (fields.unitLimit < sold)

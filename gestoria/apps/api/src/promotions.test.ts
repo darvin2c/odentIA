@@ -719,6 +719,31 @@ describe("relámpago: el precio se gana al pedir (D12 a D14)", () => {
   })
 })
 
+describe("ponerle tope a una relámpago que no lo tenía", () => {
+  it("el tope no baja de lo ya pedido, igual que cuando ya había tope", async () => {
+    const p = await newProduct("Sandalia sin tope", 8900, { stock: 30 })
+    const flash = (
+      await createPromo({
+        name: "Relámpago sin tope",
+        kind: "price",
+        value: 6900,
+        flash: true,
+        payMinutes: 30,
+        endsAt: iso(Date.now() + 3 * HOUR),
+        items: [{ productId: p.id }],
+      })
+    ).json.promotion
+    expect(flash.unitLimit).toBeNull()
+    await place(p.variantId, 3, new Date())
+    const low = await call("rosa", "PATCH", `${base}/promotions/${flash.id}`, { unitLimit: 2 })
+    expect(low.status, JSON.stringify(low.json)).toBe(400)
+    expect(JSON.stringify(low.json)).toContain("Ya se pidieron 3")
+    const ok = await call("rosa", "PATCH", `${base}/promotions/${flash.id}`, { unitLimit: 3 })
+    expect(ok.status, JSON.stringify(ok.json)).toBe(200)
+    expect(ok.json.promotion.unitLimit).toBe(3)
+  })
+})
+
 describe("cambiar un pedido de relámpago y varias promociones cruzadas", () => {
   it("cambiar solo la dirección de un pedido de relámpago vencida no le sube el precio", async () => {
     const p = await newProduct("Sandalia cambio", 8900, { stock: 30 })
