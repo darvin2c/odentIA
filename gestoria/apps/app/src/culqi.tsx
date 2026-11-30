@@ -891,8 +891,8 @@ function DisconnectDrawer({
               !wasInUse
                 ? "Culqi desconectado"
                 : inUse
-                  ? `Culqi desconectado. Tus links cobran con ${GATEWAY_NAMES[inUse]}`
-                  : "Culqi desconectado. Ya no cobras con link",
+                  ? `Culqi desconectado. Ahora cobras con ${GATEWAY_NAMES[inUse]}`
+                  : "Culqi desconectado. Ya no cobras en línea",
             )
             onClose()
           },

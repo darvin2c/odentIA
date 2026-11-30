@@ -416,7 +416,7 @@ export const HELP_SCREENS = {
     path: "/settings/integrations",
     opens: "settings",
     purpose:
-      "Las cuentas de la tienda en un solo lugar: Chats (WhatsApp, Instagram y Messenger) y las pasarelas: arriba «Cobras el link con», la que cobra, y abajo «Otras pasarelas» (Mercado Pago, Culqi, Izipay; Niubiz pronto), con «Usar esta» para cambiar. Cada conexión disponible tiene su página para ver y cambiar sus datos.",
+      "Las cuentas de la tienda en un solo lugar: Chats (WhatsApp, Instagram y Messenger) y las pasarelas: arriba «Cobras en línea con», la que cobra, y abajo «Otras pasarelas» (Mercado Pago, Culqi, Izipay; Niubiz pronto), con «Usar esta» para cambiar. Cada conexión disponible tiene su página para ver y cambiar sus datos.",
     terms: [
       "integraciones",
       "WhatsApp",
@@ -1662,7 +1662,7 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
         id: "integraciones",
         q: "¿Dónde veo las cuentas conectadas de mi tienda?",
         a: [
-          "En Configuración, en Integraciones. En Chats puedes conectar WhatsApp, Instagram y Messenger. Para Instagram, usa la página vinculada a la cuenta profesional. Las pasarelas van en dos grupos: «Cobras el link con», la que cobra, y «Otras pasarelas», con Mercado Pago, Culqi e Izipay; Niubiz dice Pronto y por qué. El dueño o un administrador puede comprobar la conexión de cada cuenta.",
+          "En Configuración, en Integraciones. En Chats puedes conectar WhatsApp, Instagram y Messenger. Para Instagram, usa la página vinculada a la cuenta profesional. Las pasarelas van en dos grupos: «Cobras en línea con», la que cobra, y «Otras pasarelas», con Mercado Pago, Culqi e Izipay; Niubiz dice Pronto y por qué. El dueño o un administrador puede comprobar la conexión de cada cuenta.",
           "El estado viene de la conexión: Sin conectar, Falta un paso (falta el pago de prueba), Modo prueba, Conectado o Se cayó. Si no se pudo consultar, reintenta: eso no significa que se haya caído. Las agencias siguen en Entregas y Despachos.",
         ],
         needs: "settings",
@@ -1670,7 +1670,7 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
       },
       {
         id: "pasarela-en-uso",
-        q: "¿Con cuál pasarela se cobra el link si tengo dos?",
+        q: "¿Con cuál pasarela cobro si tengo dos?",
         a: [
           "Con una a la vez. La primera que conectas se usa sola. Si conectas otra, en Integraciones aparece en «Otras pasarelas» con «Usar esta»: al tocarla te pide confirmar y, si te equivocaste, el aviso trae «Deshacer». Solo se puede usar una que ya cobra de verdad (no en modo prueba).",
           "Si desconectas la que cobra, o deja de funcionar («Se cayó»), cobra la otra que tengas conectada. Si no hay otra, los pedidos se cobran a tu número o al recibir.",

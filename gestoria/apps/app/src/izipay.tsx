@@ -918,8 +918,8 @@ function DisconnectDrawer({
               !wasInUse
                 ? "Izipay desconectado"
                 : inUse
-                  ? `Izipay desconectado. Tus links cobran con ${GATEWAY_NAMES[inUse]}`
-                  : "Izipay desconectado. Ya no cobras con link",
+                  ? `Izipay desconectado. Ahora cobras con ${GATEWAY_NAMES[inUse]}`
+                  : "Izipay desconectado. Ya no cobras en línea",
             )
             onClose()
           },

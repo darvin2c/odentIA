@@ -47,10 +47,10 @@ test("lista por grupos, estados reales, «Usar esta» y Cobros que lleva aquí",
     await page.setViewportSize({ width, height: 900 })
     for (const [gateway, group, label, action] of [
       [null, "Otras pasarelas", "Sin conectar", "Conectar"],
-      [mp({ trialPaid: false }), "Cobras el link con", "Falta un paso", "Terminar"],
-      [mp(), "Cobras el link con", "Modo prueba", "Ver"],
-      [mp({ mode: "live" }), "Cobras el link con", "Conectado", "Ver"],
-      [mp({ state: "vencida", mode: "live" }), "Cobras el link con", "Se cayó", "Reconectar"],
+      [mp({ trialPaid: false }), "Cobras en línea con", "Falta un paso", "Terminar"],
+      [mp(), "Cobras en línea con", "Modo prueba", "Ver"],
+      [mp({ mode: "live" }), "Cobras en línea con", "Conectado", "Ver"],
+      [mp({ state: "vencida", mode: "live" }), "Cobras en línea con", "Se cayó", "Reconectar"],
     ] as const) {
       current = gateway
         ? { inUse: "mercadopago", gateways: [gateway] }
@@ -117,11 +117,11 @@ test("lista por grupos, estados reales, «Usar esta» y Cobros que lleva aquí",
     await page.goto(`${BASE}/integrations`)
     const others = page.getByRole("region", { name: "Otras pasarelas", exact: true })
     await others.getByRole("button", { name: "Usar Culqi para cobrar el link" }).click()
-    await expect(page.getByText("¿Cobrar el link con Culqi?")).toBeVisible()
+    await expect(page.getByText("¿Cobrar con Culqi?")).toBeVisible()
     await page.getByRole("button", { name: "Cancelar" }).click()
     await expect(
       page
-        .getByRole("region", { name: "Cobras el link con", exact: true })
+        .getByRole("region", { name: "Cobras en línea con", exact: true })
         .getByRole("button", { name: /Usar/ }),
     ).toHaveCount(0)
     await page.goto(`${BASE}/payment-methods`)
@@ -181,7 +181,7 @@ test("un error de consulta permite reintentar sin inventar una caída", async ({
     route.fulfill({ status: 503, json: { error: "No se pudo consultar las pasarelas" } }),
   )
   await page.goto(`${BASE}/integrations`)
-  const payments = page.getByRole("region", { name: "Cobras el link con", exact: true })
+  const payments = page.getByRole("region", { name: "Cobras en línea con", exact: true })
   await expect(payments.getByRole("button", { name: /Reintentar/ })).toBeVisible({ timeout: 20000 })
   await expect(payments.getByText("Se cayó", { exact: true })).toHaveCount(0)
   await expect(payments.getByText("Conectado", { exact: true })).toHaveCount(0)

@@ -99,7 +99,7 @@ const SOON_GATEWAYS = [
 ]
 
 /**
- * «Cobras el link con» (la pasarela en uso, sola) y «Otras pasarelas» (cada una una vez). Con
+ * «Cobras en línea con» (la pasarela en uso, sola) y «Otras pasarelas» (cada una una vez). Con
  * cuál se cobra se elige aquí; cada pasarela se conecta en su página.
  */
 function GatewayGroups({
@@ -131,7 +131,7 @@ function GatewayGroups({
   const [using, setUsing] = useState<GatewayProvider | null>(null)
   if (gateways.isPending || gateways.isError)
     return (
-      <IntegrationGroup title="Cobras el link con">
+      <IntegrationGroup title="Cobras en línea con">
         <li className="border-t px-4 py-3">
           {gateways.isPending ? (
             <LoadingState message="Consultando tus pasarelas…" />
@@ -171,12 +171,12 @@ function GatewayGroups({
   )
   return (
     <>
-      <IntegrationGroup title="Cobras el link con">
+      <IntegrationGroup title="Cobras en línea con">
         {inUse ? (
           <li className="border-t px-4 py-3">{rowOf(inUse)}</li>
         ) : (
           <li className="border-t px-4 py-3 text-sm text-muted-foreground">
-            Todavía no cobras con link. Conecta una pasarela abajo.
+            Todavía no cobras en línea. Conecta una pasarela abajo.
           </li>
         )}
       </IntegrationGroup>
@@ -305,7 +305,7 @@ function UseGatewayDrawer({
       className="[&_input]:min-h-11 [&_button]:min-h-11 [&_button]:min-w-11"
       open
       dock={false}
-      title={`¿Cobrar el link con ${name}?`}
+      title={`¿Cobrar con ${name}?`}
       onClose={onClose}
       submitLabel={`Cobrar con ${name}`}
       isSubmitting={choose.isPending}
@@ -315,7 +315,7 @@ function UseGatewayDrawer({
         choose.mutate(provider, {
           onSuccess: async ({ before }) => {
             await refresh()
-            toast.success(`Tus links cobran con ${name}`, {
+            toast.success(`Ahora cobras con ${name}`, {
               action: before
                 ? {
                     label: "Deshacer",
@@ -333,8 +333,9 @@ function UseGatewayDrawer({
       }}
     >
       <p className="text-sm">
-        Desde ahora, los links nuevos cobran con {name}. Los que ya enviaste se siguen pagando con
-        la pasarela con que se crearon.
+        Desde ahora, «Pagar ahora» de tus pedidos abre {name}, también en los links que ya enviaste:
+        el link es tuyo y no cambia. Un pago que una clienta ya empezó con la otra se sigue
+        revisando.
       </p>
     </FormDrawer>
   )
