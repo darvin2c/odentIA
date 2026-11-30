@@ -16,7 +16,7 @@ import {
   totalStock,
 } from "./new-product"
 import type { IndustryTemplate } from "./product"
-import { storeWarrantyDetail } from "./warranty"
+import { storeWarrantyDetail, warrantyLine } from "./warranty"
 
 const template: IndustryTemplate = {
   id: "footwear",
@@ -187,6 +187,13 @@ describe("lo que falta y lo que se envía", () => {
     const form = { ...EMPTY_FORM, warranty: custom }
     expect(createBody(form, "PEN", template, false).warranty).toEqual(custom)
     expect(draftExtras(form, [], "PEN", false).warranty).toEqual(custom)
+  })
+
+  it("sin política guardada la línea dice que la tienda aún no eligió su garantía", () => {
+    const store = { kind: "store", duration: null, covers: null } as const
+    expect(warrantyLine(store, null, false)).toBe("La tienda aún no eligió su garantía")
+    expect(warrantyLine(store, null, true)).toBe("Sin garantía")
+    expect(warrantyLine(store, "30 días", true)).toBe("La de la tienda (30 días)")
   })
 
   it("dice la garantía de la tienda solo si la eligió", () => {

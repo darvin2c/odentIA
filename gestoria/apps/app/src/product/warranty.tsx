@@ -1,9 +1,11 @@
 import { cn, Input } from "@odentia/ui"
 import { RadioChips } from "@odentia/ui-patterns"
+import { Link } from "@tanstack/react-router"
 import { ChevronDown } from "lucide-react"
 import { useEffect, useId, useState } from "react"
 import { type ProductWarranty, warrantyLine } from "../lib/warranty"
 import { DurationChips } from "../warranty-fields"
+import { useStoreContext } from "../stores"
 import { useProductSheetContext } from "./context"
 
 /**
@@ -15,10 +17,15 @@ import { useProductSheetContext } from "./context"
  */
 export function WarrantyLine() {
   const { draft, sheet, edit, change } = useProductSheetContext()
+  const { store } = useStoreContext()
   return (
     <WarrantyChoice
       warranty={draft.warranty}
       store={sheet.warrantyStore}
+      storeChosen={sheet.warrantyStoreChosen}
+      settingsHref={
+        store.permissions.includes("settings") ? `/s/${store.id}/settings/returns` : undefined
+      }
       edit={edit}
       onChange={(next, label) =>
         change(label, (d) => {
@@ -36,11 +43,17 @@ export function WarrantyLine() {
 export function WarrantyChoice({
   warranty,
   store,
+  storeChosen = true,
+  settingsHref,
   edit,
   onChange,
 }: {
   warranty: ProductWarranty
   store: string | null
+  /** Falso si la tienda aún no eligió su garantía: la línea lo dice y no afirma ninguna. */
+  storeChosen?: boolean
+  /** Cambios y devoluciones, para quien puede elegir la de la tienda (`settings`). */
+  settingsHref?: string
   edit: boolean
   onChange: (next: ProductWarranty, label: string) => void
 }) {
@@ -63,15 +76,20 @@ export function WarrantyChoice({
             aria-controls={panel}
             onClick={() => setOpen((v) => !v)}
           >
-            {warrantyLine(warranty, store)}
+            {warrantyLine(warranty, store, storeChosen)}
             <ChevronDown
               className={cn("size-4 transition-transform", open && "rotate-180")}
               aria-hidden
             />
           </button>
         ) : (
-          <span>{warrantyLine(warranty, store)}</span>
+          <span>{warrantyLine(warranty, store, storeChosen)}</span>
         )}
+        {warranty.kind === "store" && !storeChosen && settingsHref ? (
+          <Link to={settingsHref} className="text-primary underline-offset-4 hover:underline">
+            Elegirla en Cambios y devoluciones
+          </Link>
+        ) : null}
       </div>
       {edit && open ? (
         <div id={panel} className="flex flex-col gap-3 rounded-lg border bg-muted/30 p-3">
@@ -83,7 +101,9 @@ export function WarrantyChoice({
                 value: "store",
                 label: store
                   ? `La de la tienda: ${store}`
-                  : "La de la tienda: sin garantía",
+                  : storeChosen
+                    ? "La de la tienda: sin garantía"
+                    : "La de la tienda: aún sin elegir",
               },
               { value: "custom", label: "Otra para este producto" },
               { value: "none", label: "Sin garantía" },

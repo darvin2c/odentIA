@@ -882,6 +882,8 @@ export async function detailIn(tx: Db, storeId: string, productId: string) {
       words: warrantyWords(warranty),
     },
     warrantyStore: warrantyDetail(resolveWarranty({ ...row, warranty: "store" }, storeWarranty)),
+    // Falso si la tienda aún no eligió su garantía (sin política guardada): no se afirma ninguna.
+    warrantyStoreChosen: storeWarranty != null,
     updatedAt: row.updatedAt,
   }
 }

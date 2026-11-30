@@ -68,9 +68,18 @@ export function durationLabel(iso: string | null): string {
  * fábrica)», «Otra para este producto (18 meses)» o «Sin garantía». `store` es lo que dice la de la
  * tienda («30 días, fallas de fábrica») o nulo si la tienda no da.
  */
-export function warrantyLine(warranty: ProductWarranty, store: string | null): string {
+export function warrantyLine(
+  warranty: ProductWarranty,
+  store: string | null,
+  storeChosen = true,
+): string {
   if (warranty.kind === "none") return "Sin garantía"
-  if (warranty.kind === "store") return store ? `La de la tienda (${store})` : "Sin garantía"
+  if (warranty.kind === "store")
+    return store
+      ? `La de la tienda (${store})`
+      : storeChosen
+        ? "Sin garantía"
+        : "La tienda aún no eligió su garantía"
   const detail = [durationLabel(warranty.duration), warranty.covers?.trim().replace(/\.+$/, "")]
     .filter(Boolean)
     .join(", ")

@@ -158,6 +158,8 @@ export interface Sheet {
   warranty: ProductWarranty
   /** Lo que dice la garantía de la tienda («30 días, fallas de fábrica»); nulo si no da. */
   warrantyStore: string | null
+  /** Falso si la tienda aún no eligió su garantía. */
+  warrantyStoreChosen: boolean
   updatedAt: string
 }
 

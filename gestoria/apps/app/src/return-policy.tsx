@@ -245,25 +245,29 @@ function PolicyForm({ screen }: { screen: PolicyScreen }) {
             {select("refundDays", "Plazo para devoluciones", DAY_OPTIONS, "Días desde la entrega.")}
           </Group>
           <Group title="Garantía de la tienda">
-            <FormFieldGroup
-              legend="Cuánto dura"
-              description="Vale para todos tus productos. Un producto puede tener otra o ninguna, en su ficha."
-            >
-              {(control) => (
-                <DurationChips
-                  label="Cuánto dura la garantía de la tienda"
-                  withNone
-                  none={values.warranty === "none"}
-                  value={values.warranty === "none" ? null : values.warrantyDuration}
-                  describedBy={control.describedBy}
-                  invalid={control.invalid || !!preview.fields.warrantyDuration}
-                  onChange={(duration) => {
-                    form.setFieldValue("warranty", duration === null ? "none" : "custom")
-                    form.setFieldValue("warrantyDuration", duration)
-                  }}
-                />
+            <form.AppField name="warrantyDuration">
+              {() => (
+                <FormFieldGroup
+                  legend="Cuánto dura"
+                  description="Vale para todos tus productos. Un producto puede tener otra o ninguna, en su ficha."
+                >
+                  {(control) => (
+                    <DurationChips
+                      label="Cuánto dura la garantía de la tienda"
+                      withNone
+                      none={values.warranty === "none"}
+                      value={values.warranty === "none" ? null : values.warrantyDuration}
+                      describedBy={control.describedBy}
+                      invalid={control.invalid || !!preview.fields.warrantyDuration}
+                      onChange={(duration) => {
+                        form.setFieldValue("warranty", duration === null ? "none" : "custom")
+                        form.setFieldValue("warrantyDuration", duration)
+                      }}
+                    />
+                  )}
+                </FormFieldGroup>
               )}
-            </FormFieldGroup>
+            </form.AppField>
             {values.warranty === "custom" ? (
               <form.AppField name="warrantyCovers">
                 {(field) => (

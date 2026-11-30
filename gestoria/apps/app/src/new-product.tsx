@@ -1647,6 +1647,8 @@ export function NewProductPage() {
             <WarrantyChoice
               warranty={form.warranty}
               store={storeWarranty}
+              storeChosen={policy.data ? policy.data.saved : true}
+              settingsHref={`/s/${store.id}/settings/returns`}
               edit
               onChange={(warranty) => setForm((f) => ({ ...f, warranty }))}
             />
