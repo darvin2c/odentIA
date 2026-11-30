@@ -47,6 +47,9 @@ import type { WhatsAppDeps } from "./whatsapp.js"
  */
 export type MetaDeps = WhatsAppDeps
 
+/** Lo que anota la demo de Calzados Rosa en `created_by`: nada de eso se manda ni se lee en Meta. */
+export const DEMO_MARK = "demo"
+
 const NETWORK_NAMES = { facebook: "Facebook", instagram: "Instagram" } as const
 const MAX_PHOTOS = 10
 /** Lo que espera un envío reservado antes de darlo por «no se supo» (el servidor se cayó en medio). */

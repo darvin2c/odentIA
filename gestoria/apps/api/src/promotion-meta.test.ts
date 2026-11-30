@@ -54,8 +54,7 @@ const meta: WhatsAppDeps = {
   app: null,
   verifyToken: "",
   secretsKey: KEY,
-  fetch: (async (input: string | URL, init?: RequestInit) =>
-    fakeMeta(input, init)) as typeof fetch,
+  fetch: (async (input: string | URL, init?: RequestInit) => fakeMeta(input, init)) as typeof fetch,
   now: () => clock,
 }
 
@@ -273,15 +272,13 @@ beforeAll(async () => {
     .setExpirationTime(iat + 900)
     .sign(pair.privateKey)
   await call("GET", "/api/me")
-  await db.ownerDb
-    .insert(store)
-    .values({
-      id: storeId,
-      name: "Calzados Rosa",
-      currency: "PEN",
-      createdBy: "u-rosa",
-      contactWhatsapp: "+51987654321",
-    })
+  await db.ownerDb.insert(store).values({
+    id: storeId,
+    name: "Calzados Rosa",
+    currency: "PEN",
+    createdBy: "u-rosa",
+    contactWhatsapp: "+51987654321",
+  })
   await db.ownerDb.insert(storeMember).values({ storeId, userId: "u-rosa", role: "owner" })
   await db.ownerDb.insert(storeLink).values({ name: "calzadosrosa", storeId, createdBy: "u-rosa" })
   await db.ownerDb.insert(storeAgent).values({ storeId, enabled: true, updatedBy: "u-rosa" })

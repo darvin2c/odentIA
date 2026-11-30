@@ -1125,7 +1125,7 @@ export async function runPromotionMetaRound(
       )
         continue
       const meta = await readMetaAdStatus(connection, current.adId!)
-      await readAdNumbers(ownerDb, deps, ad.storeId, current, connection, now)
+      await readAdNumbers(ownerDb, ad.storeId, current, connection, now)
       const next = current.endsAt <= now ? "ended" : stateFromMeta(meta.effective, current.state)
       if (next !== current.state)
         await ownerDb

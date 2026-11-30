@@ -5,6 +5,7 @@ import { fractionDigits } from "./money.js"
 import { can } from "./permissions.js"
 import { lastMoment, OPEN_AD_STATES } from "./promotion-ads.js"
 import {
+  DEMO_MARK,
   draftText,
   featuresIn,
   isOver,
@@ -106,8 +107,12 @@ export async function promotionMetaView(
         ],
       },
       draft: { text: draft.text, link: draft.link, photos },
-      posts: posts.map((p) => ({ ...p, stats: null as null | Record<string, number> })),
-      ad: ad ?? null,
+      posts: posts.map((p) => ({
+        ...p,
+        demo: p.createdBy === DEMO_MARK,
+        stats: null as null | Record<string, number>,
+      })),
+      ad: ad ? { ...ad, demo: ad.createdBy === DEMO_MARK } : null,
       canAdvertise: features.ads && !isOver(promo, now),
       openAd: ad ? OPEN_AD_STATES.includes(ad.state) : false,
       balance: null as null | Record<string, unknown>,
@@ -216,6 +221,7 @@ export async function promotionMetaView(
       ...base,
       posts: posts.map((p) => ({
         ...p,
+        demo: p.createdBy === DEMO_MARK,
         stats: {
           entered: entered.get(p.network) ?? 0,
           wrote: perPost.get(p.id)?.wrote ?? 0,

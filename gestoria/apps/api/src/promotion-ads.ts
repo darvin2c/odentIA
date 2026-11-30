@@ -25,7 +25,6 @@ import type { Person } from "./account.js"
 import { fractionDigits } from "./money.js"
 import {
   connectionOf,
-  Failure,
   featuresIn,
   isOver,
   type MetaDeps,
@@ -579,7 +578,6 @@ export function minorUnits(amount: string, currency: string) {
 /** Gasto, vistas y toques del anuncio: lo que Meta dice, con su moneda y su fecha. */
 export async function readAdNumbers(
   owner: Db,
-  deps: MetaDeps,
   storeId: string,
   ad: typeof promotionAd.$inferSelect,
   connection: MetaConnection,
