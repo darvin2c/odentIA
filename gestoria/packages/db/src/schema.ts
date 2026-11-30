@@ -796,6 +796,13 @@ export const product = pgTable(
     costCents: integer("cost_cents"),
     costSetAt: timestamp("cost_set_at", { withTimezone: true }),
     costSetBy: text("cost_set_by"),
+    /**
+     * La garantía del producto: la de la tienda (`store`), una propia (`custom`, con su plazo en
+     * ISO 8601 como `durationOfWarranty` de Schema.org, p. ej. `P18M`) o ninguna (`none`).
+     */
+    warranty: text("warranty").$type<"store" | "custom" | "none">().notNull().default("store"),
+    warrantyDuration: text("warranty_duration"),
+    warrantyCovers: text("warranty_covers"),
     options: jsonb("options").$type<ProductOption[]>().notNull().default([]),
     /**
      * Cuál de sus opciones es el color (o el tono, o el acabado): su índice en `options`. Los
@@ -1789,6 +1796,155 @@ export const promotionItem = pgTable(
   ],
 )
 
+/** La garantía copiada en la línea del pedido: con la que se vendió. */
+export interface SoldWarranty {
+  /** `none`: se vendió sin garantía. */
+  kind: "store" | "custom" | "none"
+  /** ISO 8601 (`P30D`, `P18M`); nulo sin garantía. */
+  duration: string | null
+  covers: string | null
+}
+
+export const PROMOTION_NETWORKS = ["facebook", "instagram"] as const
+export type PromotionNetwork = (typeof PROMOTION_NETWORKS)[number]
+/** `unknown`: se mandó a Meta y no se sabe si salió; nunca se reintenta solo. */
+export const PROMOTION_POST_STATES = [
+  "draft",
+  "scheduled",
+  "sending",
+  "published",
+  "unknown",
+  "failed",
+] as const
+export type PromotionPostState = (typeof PROMOTION_POST_STATES)[number]
+
+/** Una publicación de una promoción en una red de Meta, con su última lectura de números. */
+export const promotionPost = pgTable(
+  "promotion_post",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    storeId: uuid("store_id").notNull(),
+    promotionId: uuid("promotion_id").notNull(),
+    network: text("network").$type<PromotionNetwork>().notNull(),
+    state: text("state").$type<PromotionPostState>().notNull().default("draft"),
+    text: text("text").notNull(),
+    /** Los ids de las fotos de productos que lleva, en orden. */
+    photoIds: uuid("photo_ids").array().notNull().default(sql`'{}'::uuid[]`),
+    scheduledAt: timestamp("scheduled_at", { withTimezone: true }),
+    publishedAt: timestamp("published_at", { withTimezone: true }),
+    externalId: text("external_id"),
+    permalink: text("permalink"),
+    error: text("error"),
+    /** La última lectura de Meta: vistas, alcance, reacciones… con su fecha. */
+    insights: jsonb("insights").$type<Record<string, number>>(),
+    insightsAt: timestamp("insights_at", { withTimezone: true }),
+    createdBy: text("created_by").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    unique("promotion_post_store_id_id_key").on(t.storeId, t.id),
+    foreignKey({
+      columns: [t.storeId, t.promotionId],
+      foreignColumns: [promotion.storeId, promotion.id],
+    }).onDelete("cascade"),
+    index("promotion_post_promotion_idx").on(t.promotionId),
+    check("promotion_post_network_check", inList("network", PROMOTION_NETWORKS)),
+    check("promotion_post_state_check", inList("state", PROMOTION_POST_STATES)),
+    check("promotion_post_text_check", sql`char_length(${t.text}) between 1 and 2200`),
+    check("promotion_post_photos_check", sql`cardinality(${t.photoIds}) <= 10`),
+  ],
+)
+
+export const PROMOTION_AD_STATES = [
+  "draft",
+  "in_review",
+  "active",
+  "paused",
+  "rejected",
+  "ended",
+  "unknown",
+] as const
+export type PromotionAdState = (typeof PROMOTION_AD_STATES)[number]
+
+/**
+ * El anuncio de una promoción en Meta Ads, con la cuenta de anuncios de la tienda. La tienda le
+ * paga a Meta directo: el gasto es un dato de Meta, no entra en Caja.
+ */
+export const promotionAd = pgTable(
+  "promotion_ad",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    storeId: uuid("store_id").notNull(),
+    promotionId: uuid("promotion_id").notNull(),
+    /** La publicación que se anuncia. */
+    postId: uuid("post_id"),
+    adAccountId: text("ad_account_id").notNull(),
+    campaignId: text("campaign_id"),
+    adSetId: text("ad_set_id"),
+    creativeId: text("creative_id"),
+    adId: text("ad_id"),
+    objective: text("objective").notNull(),
+    /** El presupuesto total, en céntimos de `currency`. */
+    budgetCents: integer("budget_cents").notNull(),
+    currency: text("currency").notNull(),
+    startsAt: timestamp("starts_at", { withTimezone: true }).notNull(),
+    endsAt: timestamp("ends_at", { withTimezone: true }).notNull(),
+    /** A quién se muestra: lugares, edades y géneros. */
+    audience: jsonb("audience").$type<Record<string, unknown>>().notNull(),
+    state: text("state").$type<PromotionAdState>().notNull().default("draft"),
+    /** Por qué se pausó solo («ended», «sold_out»), para decirlo. */
+    pausedReason: text("paused_reason"),
+    error: text("error"),
+    /** La última lectura de Meta, con su moneda y su fecha. */
+    spendCents: integer("spend_cents"),
+    spendCurrency: text("spend_currency"),
+    impressions: integer("impressions"),
+    clicks: integer("clicks"),
+    readAt: timestamp("read_at", { withTimezone: true }),
+    createdBy: text("created_by").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    unique("promotion_ad_store_id_id_key").on(t.storeId, t.id),
+    foreignKey({
+      columns: [t.storeId, t.promotionId],
+      foreignColumns: [promotion.storeId, promotion.id],
+    }).onDelete("cascade"),
+    foreignKey({
+      columns: [t.storeId, t.postId],
+      foreignColumns: [promotionPost.storeId, promotionPost.id],
+    }),
+    index("promotion_ad_promotion_idx").on(t.promotionId),
+    check("promotion_ad_state_check", inList("state", PROMOTION_AD_STATES)),
+    check(
+      "promotion_ad_numbers_check",
+      sql`${t.budgetCents} > 0 and ${t.endsAt} > ${t.startsAt} and ${t.currency} ~ '^[A-Z]{3}$'`,
+    ),
+  ],
+)
+
+/** Cuántas veces entraron a la vitrina por una promoción, por día y por origen. Sin personas. */
+export const promotionVisit = pgTable(
+  "promotion_visit",
+  {
+    storeId: uuid("store_id").notNull(),
+    promotionId: uuid("promotion_id").notNull(),
+    day: date("day").notNull(),
+    source: text("source").$type<"facebook" | "instagram" | "other">().notNull(),
+    visits: integer("visits").notNull().default(0),
+  },
+  (t) => [
+    primaryKey({ columns: [t.promotionId, t.day, t.source] }),
+    foreignKey({
+      columns: [t.storeId, t.promotionId],
+      foreignColumns: [promotion.storeId, promotion.id],
+    }).onDelete("cascade"),
+    check("promotion_visit_source_check", sql`${t.source} in ('facebook','instagram','other')`),
+  ],
+)
+
 /** Lo que Sofi puede recomendar junto a un producto: algo parecido o algo que combina. */
 export const PRODUCT_RELATIONS = ["similar", "matches"] as const
 export type ProductRelation = (typeof PRODUCT_RELATIONS)[number]
@@ -2264,6 +2420,8 @@ export const saleOrder = pgTable(
      * separa (al recibir, de prueba y los de antes).
      */
     heldUntil: timestamp("held_until", { withTimezone: true }),
+    /** La publicación de Meta por la que llegó la clienta, si entró por su link. */
+    promotionPostId: uuid("promotion_post_id"),
     /**
      * «Se lo di a…» (tablero 5): cuándo y quién lo empacó y se lo dio a quien lo lleva, o lo dejó
      * listo para la agencia o para que lo recojan. Es lo que lo pasa de «Preparando» a «Por salir»,
@@ -2418,6 +2576,8 @@ export const saleOrderLine = pgTable(
     costCaptured: boolean("cost_captured").notNull().default(false),
     promotionId: uuid("promotion_id"),
     promotionName: text("promotion_name"),
+    /** La garantía con que se vendió, copiada: cambiarla después no toca lo vendido. */
+    warranty: jsonb("warranty").$type<SoldWarranty>(),
     /** Lo más bajo a lo que se puede vender: el mínimo del producto, o el sin negociar si no hay. */
     floorUnitCents: integer("floor_unit_cents").notNull(),
     /** El acordado; 0 si va de regalo. */
@@ -3376,6 +3536,8 @@ export const conversation = pgTable(
      */
     externalThreadId: text("external_thread_id"),
     channelAccountId: text("channel_account_id"),
+    /** El anuncio de Meta del que vino, cuando WhatsApp lo dice (`referral.source_id`). */
+    adSourceId: text("ad_source_id"),
     createdBy: text("created_by").notNull(),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
@@ -3650,6 +3812,10 @@ export const socialConnection = pgTable(
     accessTokenEnc: text("access_token_enc").notNull(),
     connectedAt: timestamp("connected_at", { withTimezone: true }).notNull().defaultNow(),
     connectedBy: text("connected_by").notNull(),
+    /** Los permisos que dio la tienda en Meta: de ellos depende publicar y anunciar. */
+    scopes: text("scopes").array().notNull().default(sql`'{}'::text[]`),
+    /** Su cuenta de anuncios (`act_<id>`), si la dio. */
+    adAccountId: text("ad_account_id"),
   },
   (table) => [
     primaryKey({ columns: [table.storeId, table.channel] }),
@@ -4752,6 +4918,14 @@ export const storeReturnPolicy = pgTable(
     exchangeDays: smallint("exchange_days").notNull(),
     refundDays: smallint("refund_days").notNull(),
     faultDays: smallint("fault_days").notNull(),
+    /**
+     * La garantía de la tienda (una sola, la que vale si el producto no dice otra): con plazo
+     * ISO 8601 (`warranty_duration`) o ninguna. `fault_days` queda como copia en días para la
+     * versión anterior del servidor durante el despliegue.
+     */
+    warranty: text("warranty").$type<"custom" | "none">().notNull().default("custom"),
+    warrantyDuration: text("warranty_duration"),
+    warrantyCovers: text("warranty_covers"),
     unused: boolean("unused").notNull(),
     withTag: boolean("with_tag").notNull(),
     withBox: boolean("with_box").notNull(),
@@ -5576,6 +5750,8 @@ export const storefrontCart = pgTable(
     /** La huella del código de «Seguir por WhatsApp»; se borra al usarlo (`0129`). */
     followHash: text("follow_hash"),
     followExpiresAt: timestamp("follow_expires_at", { withTimezone: true }),
+    /** La publicación de Meta por la que entró (`?p=`): viaja al pedido para «compraron». */
+    promotionPostId: uuid("promotion_post_id"),
   },
   (t) => [
     foreignKey({
