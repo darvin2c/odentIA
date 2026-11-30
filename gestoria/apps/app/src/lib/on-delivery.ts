@@ -48,6 +48,8 @@ export interface OnDeliveryScreen {
   places: OnDeliveryPlace[]
   /** Con qué se cobra en la puerta («en efectivo o con tarjeta»); vacío: sin un medio al recibir. */
   door: string
+  /** Si hay efectivo o POS encendido: la misma cuenta del servidor que usa Entregas. */
+  hasDoorMethod: boolean
   examples: OnDeliveryExample[]
 }
 

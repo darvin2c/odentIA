@@ -5,7 +5,6 @@ import {
   type Db,
   type DeliveryType,
   type DeliveryZone,
-  FAILED_TRIPS,
   type FailedTrip,
   ON_DELIVERY_ADVANCES,
   type OnDeliveryAdvance,
@@ -21,6 +20,7 @@ import { z } from "zod"
 import type { Person } from "./account.js"
 import { conversationCustomerIn } from "./customers.js"
 import { payOnDeliveryOf } from "./delivery.js"
+import { hasDoorMethodIn } from "./door-methods.js"
 import { districtNameOf } from "./geo/geo.js"
 import { formatMoney, fractionDigits } from "./money.js"
 import { chargesOrders, linkStateIn } from "./payment-gateway.js"
@@ -545,12 +545,6 @@ export function onDeliveryExamples(
   })
 }
 
-const placeInput = z.object({
-  methodId: z.uuid(),
-  zone: z.string().max(60).nullable(),
-  accepts: z.boolean(),
-})
-
 /** Lo que guarda la pantalla: todo se elige, nada escrito a mano. */
 export const onDeliveryInput = z.object({
   enabled: z.boolean(),
@@ -566,10 +560,8 @@ export const onDeliveryInput = z.object({
     .default(null),
   advanceOnFailure: z.enum(ADVANCE_ON_FAILURE).default("cover_trip"),
   onlyReturning: z.boolean(),
-  /** Quién paga el viaje se cambia en Entregas; si no viene desde Cobros, se conserva el guardado. */
-  failedTrip: z.enum(FAILED_TRIPS).optional(),
-  /** El pago al recibir de cada zona se cambia en Entregas; se conserva solo si viene. */
-  places: z.array(placeInput).max(120).default([]),
+  // Las zonas con pago al recibir y quién paga el viaje se cambian solo en Entregas (lienzo de Cobros,
+  // «Cobros y Entregas»): si una llamada vieja los manda, se ignoran.
 })
 export type OnDeliveryInput = z.infer<typeof onDeliveryInput>
 
@@ -610,6 +602,8 @@ async function screenOf(
     places,
     /** Con qué se cobra en la puerta hoy; vacío: la tienda no tiene un medio al recibir encendido. */
     door: ways.door,
+    /** Si hay efectivo o POS encendido (la misma cuenta que Entregas, `hasDoorMethodIn`). */
+    hasDoorMethod: await hasDoorMethodIn(tx, storeId),
     examples: onDeliveryExamples(policy, places, ways, currency),
   }
 }
@@ -641,25 +635,24 @@ export async function previewOnDelivery(
   input: OnDeliveryInput,
 ) {
   return inStore(appDb, person, storeId, "settings", async (tx) => {
-    const current = await onDeliveryPlacesIn(tx, storeId)
-    const places = current.map((place) => {
-      const sent = input.places.find((p) => p.methodId === place.methodId && p.zone === place.zone)
-      return sent ? { ...place, accepts: sent.accepts } : place
-    })
-    const failedTrip =
-      input.failedTrip ??
-      (
-        await tx.select({ failedTrip: store.failedTrip }).from(store).where(eq(store.id, storeId))
-      )[0]?.failedTrip ??
-      "first_store"
-    return screenOf(tx, storeId, policyOf(input), false, failedTrip, places)
+    const [shop] = await tx
+      .select({ failedTrip: store.failedTrip })
+      .from(store)
+      .where(eq(store.id, storeId))
+    return screenOf(
+      tx,
+      storeId,
+      policyOf(input),
+      false,
+      shop?.failedTrip ?? "first_store",
+      await onDeliveryPlacesIn(tx, storeId),
+    )
   })
 }
 
 /**
  * Guarda la política de pago al recibir en una transacción: Sofi la usa desde ya. Las zonas y
- * quién paga el viaje se cambian en Entregas; si vienen explícitamente (llamadas anteriores),
- * siguen funcionando sobre lo guardado ahora.
+ * quién paga el viaje se cambian solo en Entregas: aquí se leen, nunca se escriben.
  */
 export async function saveOnDelivery(
   appDb: Db,
@@ -674,70 +667,11 @@ export async function saveOnDelivery(
       .insert(storeOnDeliveryPolicy)
       .values({ storeId, ...values })
       .onConflictDoUpdate({ target: storeOnDeliveryPolicy.storeId, set: values })
-    let failedTrip: FailedTrip
-    if (input.failedTrip !== undefined) {
-      await tx.update(store).set({ failedTrip: input.failedTrip }).where(eq(store.id, storeId))
-      failedTrip = input.failedTrip
-    } else {
-      const [shop] = await tx
-        .select({ failedTrip: store.failedTrip })
-        .from(store)
-        .where(eq(store.id, storeId))
-      failedTrip = shop?.failedTrip ?? "first_store"
-    }
-    const byMethod = Map.groupBy(input.places, (p) => p.methodId)
-    if (byMethod.size > 0) {
-      // Como Entregas (`checkZonesIn`): una sola persona a la vez cambia las zonas de la tienda.
-      await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`entregas:${storeId}`}))`)
-      const methods = await tx
-        .select()
-        .from(storeDeliveryMethod)
-        .where(
-          and(
-            eq(storeDeliveryMethod.storeId, storeId),
-            inArray(storeDeliveryMethod.id, [...byMethod.keys()]),
-          ),
-        )
-        .for("update")
-      for (const [methodId, sent] of byMethod) {
-        const method = methods.find((m) => m.id === methodId)
-        if (!method)
-          throw new StoreError(409, "STALE", "Una forma de entrega ya no está. Recarga para verla.")
-        const withZones = method.cost === "by_zone" && method.zones.length > 0
-        if (!withZones) {
-          const one = sent.find((p) => p.zone === null)
-          if (!one || one.accepts === method.acceptsPayOnDelivery) continue
-          await tx
-            .update(storeDeliveryMethod)
-            .set({ acceptsPayOnDelivery: one.accepts, updatedAt: new Date() })
-            .where(eq(storeDeliveryMethod.id, methodId))
-          continue
-        }
-        const names = new Set(method.zones.map((zone) => zone.name))
-        if (sent.some((p) => p.zone === null || !names.has(p.zone)))
-          throw new StoreError(
-            409,
-            "STALE",
-            "Una zona cambió en Entregas mientras tanto. Recarga para ver la de ahora: lo tuyo no se guardó.",
-          )
-        // Cada zona con su marca explícita (la de antes, si no la trae, es la de su forma de entrega:
-        // `payOnDeliveryOf`), así ninguna cambia sin que nadie la toque.
-        const zones = method.zones.map((zone) => {
-          const one = sent.find((p) => p.zone === zone.name)
-          return { ...zone, payOnDelivery: one ? one.accepts : payOnDeliveryOf(method, zone) }
-        })
-        if (zones.every((zone, i) => zone.payOnDelivery === method.zones[i]?.payOnDelivery))
-          continue
-        await tx
-          .update(storeDeliveryMethod)
-          .set({
-            zones,
-            acceptsPayOnDelivery: zones.some((zone) => zone.payOnDelivery),
-            updatedAt: new Date(),
-          })
-          .where(eq(storeDeliveryMethod.id, methodId))
-      }
-    }
+    const [shop] = await tx
+      .select({ failedTrip: store.failedTrip })
+      .from(store)
+      .where(eq(store.id, storeId))
+    const failedTrip: FailedTrip = shop?.failedTrip ?? "first_store"
     await tx.insert(storeEvent).values({
       storeId,
       actorUserId: person.userId,

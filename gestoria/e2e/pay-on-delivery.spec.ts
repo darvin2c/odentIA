@@ -62,13 +62,12 @@ function todayInLima() {
   return new Intl.DateTimeFormat("en-CA", { timeZone: "America/Lima" }).format(new Date())
 }
 
-/** La regla de la tienda: acepta pago al recibir y el viaje que no se entregó lo paga la clienta. */
+/** La regla de Cobros: acepta pago al recibir. Quién paga el viaje se elige en Entregas. */
 const POLICY = {
   enabled: true,
   maxCents: null,
   advance: "none",
   onlyReturning: false,
-  places: [],
 }
 
 test.describe.configure({ mode: "serial" })
@@ -104,7 +103,8 @@ test.beforeAll(async () => {
   ).product.id as string
   ids.variant = (await call("GET", `/products/${product}`)).product.variants[0].id
   await call("POST", `/variants/${ids.variant}/movements`, { kind: "entry", quantity: 6 })
-  await call("PUT", "/on-delivery-policy", { ...POLICY, failedTrip: "customer" })
+  await call("PATCH", "/delivery/rules", { failedTrip: "customer" })
+  await call("PUT", "/on-delivery-policy", POLICY)
   const order = async (customerName: string, courier: string) => {
     const made = (
       await call("POST", "/orders", {
@@ -147,7 +147,7 @@ test.afterAll(async () => {
       },
       body: JSON.stringify({ reason: "Fin del recorrido" }),
     })
-  await call("PUT", "/on-delivery-policy", { ...POLICY, failedTrip: "first_store" })
+  await call("PATCH", "/delivery/rules", { failedTrip: "first_store" })
   await call("PATCH", `/payment-methods/${ids.efectivo}`, { isActive: false })
   await call("PATCH", `/delivery-methods/${ids.reparto}`, { isActive: false })
 })

@@ -308,7 +308,7 @@ describe("la entrada de soporte", () => {
       {
         id: storeId,
         role: "support",
-        permissions: ["store.view", "team.view", "payments.view", "catalog.view"],
+        permissions: ["store.view", "team.view", "catalog.view"],
       },
     ])
     expect(me.json.stores[0].supportUntil).toBeTruthy()
