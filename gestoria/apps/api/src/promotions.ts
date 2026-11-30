@@ -4,7 +4,9 @@ import {
   productQuantityPrice,
   productVariant,
   promotion,
+  promotionAd,
   promotionItem,
+  promotionPost,
   storeEvent,
 } from "@gestoria/db"
 import { and, desc, eq, inArray, isNull, ne, sql } from "drizzle-orm"
@@ -501,8 +503,22 @@ export async function endPromotion(db: Db, person: Person, storeId: string, prom
     const state = promotionStateOf(row, now)
     if (state === "ended") return { id: row.id, removed: false }
     if (state === "scheduled") {
-      await tx.delete(promotion).where(eq(promotion.id, promotionId))
-      return { id: row.id, removed: true }
+      // Quitarla borra en cascada sus publicaciones, anuncios y visitas: si ya salió algo a Meta se
+      // termina (queda anotada y la vuelta de Meta pausa lo que gastaba) en vez de quitarse.
+      const [post] = await tx
+        .select({ id: promotionPost.id })
+        .from(promotionPost)
+        .where(eq(promotionPost.promotionId, promotionId))
+        .limit(1)
+      const [ad] = await tx
+        .select({ id: promotionAd.id })
+        .from(promotionAd)
+        .where(eq(promotionAd.promotionId, promotionId))
+        .limit(1)
+      if (!post && !ad) {
+        await tx.delete(promotion).where(eq(promotion.id, promotionId))
+        return { id: row.id, removed: true }
+      }
     }
     await tx.update(promotion).set({ endedAt: now }).where(eq(promotion.id, promotionId))
     return { id: row.id, removed: false }

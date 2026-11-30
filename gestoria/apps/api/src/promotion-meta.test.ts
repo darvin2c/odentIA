@@ -569,6 +569,27 @@ describe("anunciar", () => {
     expect(resume.status).toBe(409)
   })
 
+  it("un anuncio en duda con campaña también se pausa al terminar la promoción, una sola vez", async () => {
+    const { item, ad } = await sentAd("Duda gasta")
+    silent = /\/adsets$/
+    const sent = await call("POST", `${metaPath(item.id)}/ads/${ad.id}/submit`)
+    expect(sent.json.ad).toMatchObject({ state: "unknown", campaignId: "500", adId: null })
+    silent = null
+    // Con la promoción en curso, la vuelta no lo toca.
+    calls = []
+    await runPromotionMetaRound(db.ownerDb, meta, clock)
+    expect(calls.some((c) => c.path === "500" && c.body?.status === "PAUSED")).toBe(false)
+    const end = new Date(clock.getTime() + 4 * DAY)
+    await runPromotionMetaRound(db.ownerDb, meta, end)
+    expect(calls.some((c) => c.path === "500" && c.body?.status === "PAUSED")).toBe(true)
+    // Sigue en duda para la persona, pero anota por qué se pausó.
+    const [row] = await db.ownerDb.select().from(promotionAd).where(eq(promotionAd.id, ad.id))
+    expect(row).toMatchObject({ state: "unknown", pausedReason: "ended" })
+    calls = []
+    await runPromotionMetaRound(db.ownerDb, meta, new Date(end.getTime() + 60_000))
+    expect(calls.some((c) => c.path === "500" && c.body?.status === "PAUSED")).toBe(false)
+  })
+
   it("una relámpaga que se queda sin unidades pausa su anuncio; si no responde Meta, lo intenta en la vuelta siguiente", async () => {
     const { item, post, ad } = await sentAd("Relampago", {
       flash: true,
@@ -821,5 +842,31 @@ describe("lo que cuenta gestorIA, sin datos de personas (D17)", () => {
     expect(adSourcesOf(body({ source_type: "post", source_id: "1" })).size).toBe(0)
     expect(adSourcesOf(body(undefined)).size).toBe(0)
     expect(adSourcesOf("no es json").size).toBe(0)
+  })
+})
+
+describe("terminar una promoción programada", () => {
+  it("con una publicación hecha no se borra: se termina y su publicación queda", async () => {
+    const item = await promo("Programada con post", {
+      startsAt: new Date(Date.now() + DAY).toISOString(),
+      endsAt: new Date(Date.now() + 3 * DAY).toISOString(),
+    })
+    const [post] = await db.ownerDb
+      .insert(promotionPost)
+      .values({
+        storeId,
+        promotionId: item.id,
+        network: "facebook",
+        state: "published",
+        text: "Ya salió",
+        createdBy: "u-rosa",
+      })
+      .returning()
+    const ended = await call("POST", `${base}/promotions/${item.id}/end`)
+    expect(ended.json).toMatchObject({ removed: false })
+    const kept = await db.ownerDb.select().from(promotionPost).where(eq(promotionPost.id, post!.id))
+    expect(kept).toHaveLength(1)
+    const list = await call("GET", `${base}/promotions`)
+    expect(list.json.promotions.find((x: Json) => x.id === item.id).state).toBe("ended")
   })
 })

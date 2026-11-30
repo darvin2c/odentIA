@@ -1084,9 +1084,16 @@ export async function runPromotionMetaRound(
     .from(promotionAd)
     .innerJoin(promotion, eq(promotion.id, promotionAd.promotionId))
     .where(
-      and(
-        inArray(promotionAd.state, ["in_review", "active", "paused"]),
-        isNotNull(promotionAd.adId),
+      or(
+        and(
+          inArray(promotionAd.state, ["in_review", "active", "paused"]),
+          isNotNull(promotionAd.adId),
+        ),
+        // Uno en duda puede estar gastando en Meta aunque no sepamos su estado: también se pausa.
+        and(
+          eq(promotionAd.state, "unknown"),
+          or(isNotNull(promotionAd.campaignId), isNotNull(promotionAd.adId)),
+        ),
       ),
     )
   for (const { ad, promo } of ads)
@@ -1097,6 +1104,30 @@ export async function runPromotionMetaRound(
       const account = { id: ad.adAccountId, currency: ad.currency }
       let current = ad
       const reason = await stopReason(ownerDb, ad.storeId, promo, now)
+      if (ad.state === "unknown") {
+        // En duda: se pausa lo que ya existe en Meta (pausar dos veces es lo mismo que una), sin
+        // cambiar su estado: sigue esperando a que una persona diga si existe.
+        if (reason && !ad.pausedReason && ad.campaignId) {
+          const result = await setMetaAdStatus(
+            connection,
+            account,
+            ad.campaignId,
+            "PAUSED",
+            `ad:${ad.id}:stop:${now.getTime()}`,
+          ).catch(() => null)
+          if (result?.state === "accepted") {
+            await ownerDb
+              .update(promotionAd)
+              .set({ pausedReason: reason, updatedAt: now })
+              .where(eq(promotionAd.id, ad.id))
+            run.paused++
+          } else
+            console.error(
+              `gestoria-api: no se pudo pausar el anuncio en duda ${ad.id}; se intenta en la próxima vuelta`,
+            )
+        }
+        continue
+      }
       if (reason && ["in_review", "active"].includes(ad.state) && ad.campaignId) {
         const result = await setMetaAdStatus(
           connection,
