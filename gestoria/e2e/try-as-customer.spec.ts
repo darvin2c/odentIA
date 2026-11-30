@@ -342,7 +342,7 @@ test("en el teléfono la prueba es un cajón, y la vista previa muestra celular 
     .or(panel.getByRole("button", { name: "Vitrina" }))
     .first()
     .click()
-  await expect(panel.getByRole("button", { name: "Agregar al carrito" }).first()).toBeVisible()
+  await expect(panel.getByRole("button", { name: "Elige tu talla" }).first()).toBeVisible()
   await noSideScroll(page)
   await shot(page, "probar-vitrina-390")
   await page.keyboard.press("Escape")
