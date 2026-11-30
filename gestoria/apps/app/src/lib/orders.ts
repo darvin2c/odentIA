@@ -262,6 +262,8 @@ export interface OrderPayment {
   methodType: PaymentTypeCode
   operation: string | null
   hasPhoto: boolean
+  /** Pago con el POS de la tienda entregado sin foto del voucher. */
+  missingVoucherPhoto?: boolean
   note: string | null
   createdAt: string
   reviewedAt: string | null

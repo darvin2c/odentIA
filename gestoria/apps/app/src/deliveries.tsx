@@ -871,20 +871,31 @@ function DeliverDialog({ target, onClose }: { target: DeliveryTarget; onClose: (
           {card ? (
             <form.AppField name="voucher">
               {(field) => (
-                <field.Control
-                  label="Foto del voucher del POS (opcional)"
-                  description="Queda en el pedido; la clienta no la ve."
-                >
-                  {(control) => (
-                    <input
-                      {...control.props}
-                      type="file"
-                      accept="image/jpeg,image/png,image/webp"
-                      className="text-sm"
-                      onChange={(e) => field.handleChange(e.target.files?.[0] ?? null)}
-                    />
-                  )}
-                </field.Control>
+                <div className="flex flex-col gap-1.5">
+                  <field.Control
+                    label="Foto del voucher del POS"
+                    description="Toma o sube la foto del voucher aprobado. Queda en el pedido; la clienta no la ve."
+                  >
+                    {(control) => (
+                      <input
+                        {...control.props}
+                        type="file"
+                        accept="image/jpeg,image/png,image/webp"
+                        className="text-sm"
+                        onChange={(e) => field.handleChange(e.target.files?.[0] ?? null)}
+                      />
+                    )}
+                  </field.Control>
+                  {!field.state.value ? (
+                    <p
+                      role="status"
+                      className="rounded-lg border border-warning/40 bg-warning-soft px-3 py-2 text-xs text-warning-soft-foreground"
+                    >
+                      Si no puedes tomarla, puedes entregar igual: el pago quedará marcado «Sin foto
+                      del voucher» para revisarlo en Caja con tu POS.
+                    </p>
+                  ) : null}
+                </div>
               )}
             </form.AppField>
           ) : null}
