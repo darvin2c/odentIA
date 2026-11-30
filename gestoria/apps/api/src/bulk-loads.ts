@@ -870,15 +870,14 @@ async function applyDraftIn(
   const live = (
     await tx.select().from(bulkLoadItem).where(eq(bulkLoadItem.loadId, loadId))
   ).filter((i) => i.state !== "removed")
-  if (live.length !== 1)
+  if (live.length > 1)
     throw new StoreError(
       409,
       "NOT_A_DRAFT",
-      live.length === 0
-        ? "Este borrador no tiene fotos ni datos"
-        : "Esta carga tiene varios productos: créalos desde «Cargar muchos»",
+      "Esta carga tiene varios productos: créalos desde «Cargar muchos»",
     )
-  const item = live[0]!
+  // Si se quitó su única foto, el producto vacío se fue con ella: se arma de nuevo con lo de la pantalla.
+  const item = live[0] ?? (await newItem(tx, storeId, loadId))
   const patch = applyItem(item, {
     name: draft.name,
     category: draft.category,

@@ -145,15 +145,21 @@ export const HELP_SCREENS = {
       "código de barras",
     ],
   },
-  // «Agregar desde fotos» es un panel del catálogo, sin dirección propia: comparte la del
-  // catálogo (que gana al buscar la pantalla, por ir antes) y su enlace lleva allí, al botón.
+  // «Nuevo producto» (antes «Agregar desde fotos», un panel): su propia página, con borrador.
   agregar: {
-    label: "Agregar desde fotos",
-    path: "/catalog",
+    label: "Nuevo producto",
+    path: "/catalog/new",
     opens: "settings",
     purpose:
-      "Subir un producto empezando por sus fotos: la IA propone el nombre, la categoría, los colores y lo que se ve, pregunta lo que no ve y nunca pone el precio. Nada se guarda hasta «Guardar y abrir la ficha».",
+      "Crear un producto empezando por sus fotos, en una sola página: la IA llena con borde punteado lo que ve (nombre, categoría, rubro, descripción, colores, material), pregunta lo que no ve y nunca pone el precio; tú decides ahí con ✦ ✓ ✕. «Crear producto» lo crea con todo lo de la pantalla; a la mitad queda como borrador en Catálogo.",
     terms: [
+      "nuevo producto",
+      "borrador",
+      "seguir",
+      "seguir sin fotos",
+      "lo que falta",
+      "por encargo",
+      "negrita",
       "agregar desde fotos",
       "subir un producto",
       "producto nuevo",
@@ -1216,8 +1222,8 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
         id: "agregar-producto",
         q: "¿Cómo subo un producto con tallas y stock?",
         a: [
-          "En Catálogo, «Agregar desde fotos» (en el celular, «Tomar fotos»): la IA mira tus fotos y propone el nombre, los colores y lo que se ve; tú pones el precio y «Guardar y abrir la ficha». Sin fotos, en el menú ⋯, «Agregar sin fotos»: el nombre, el precio de lista y hasta tres opciones, como talla y color.",
-          "En la ficha, en «Variantes», cada color es un chip y las tallas se escriben como se dicen («35 a 42»). Debajo, la cuadrícula: una celda por color y talla con su «Stock». Subir el stock ahí es una entrada del kardex.",
+          "En Catálogo, «Nuevo producto»: es una sola página, con fotos o sin ellas. Primero las fotos («Tomar fotos» o «De la galería»); si no las tienes ahora, «Seguir sin fotos». La IA mira y llena lo que ve; tú pones el precio, los colores y las tallas («35 a 42») y, en la cuadrícula, el stock de cada color y talla, con «Poner el mismo en todas». Al final, «Crear producto».",
+          "Después, en la ficha, cada color es un chip y la cuadrícula de «Variantes» sigue ahí para cambiar el stock. Subir el stock ahí es una entrada del kardex.",
         ],
         needs: "settings",
         screen: "catalogo",
@@ -1226,9 +1232,9 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
         id: "agregar-desde-fotos",
         q: "¿Cómo agrego un producto desde sus fotos?",
         a: [
-          "En Catálogo, «Agregar desde fotos»: suelta o elige hasta 8 fotos del producto (de frente, de lado, el detalle, puesto) y toca «Mirar las fotos». En el celular, «Tomar fotos» abre la cámara.",
-          "La IA propone el nombre, la categoría, los colores con sus fotos y una descripción para vender. Lo punteado (✦) es lo que propone: «Aplicar todos» lo usa de una vez; o toca ✦ en cada dato para «Usar», «Cambiar» (lo escribes a tu manera) o «Descartar». Lo que no se ve en una foto, como cómo calza, lo pregunta en amarillo.",
-          "El precio lo pones tú: la IA nunca lo propone. «Ver cómo queda» muestra cómo se vería en tu vitrina y en WhatsApp antes de guardar. Con «Guardar y abrir la ficha» se crea; lo que no usaste te espera en la ficha.",
+          "En Catálogo, «Nuevo producto»: suelta o elige hasta 8 fotos del producto (de frente, de lado, el detalle, puesto), o en el celular toca «Tomar fotos» para abrir la cámara. Cada foto dice cómo va y, si una falla, «Reintentar». Mientras la IA mira ya puedes poner el precio.",
+          "La IA llena, con borde punteado, el nombre, la categoría, el rubro (lo ves y lo cambias: al cambiarlo cambian las preguntas), la descripción, los colores y el material si se ve. Cada dato lleva ✦ ✓ ✕: ✓ lo acepta, ✕ lo quita y, si escribes encima, queda lo tuyo. «Aceptar todo» acepta todo lo punteado. Lo que no se ve en una foto, como cómo calza, lo pregunta ahí mismo.",
+          "El precio lo pones tú: la IA nunca lo propone. Lo punteado que siga en pantalla al tocar «Crear producto» cuenta como aceptado y queda anotado así: nada pasa punteado a la ficha. Si algo falla, no se crea nada.",
         ],
         needs: "settings",
         screen: "agregar",
@@ -1282,7 +1288,7 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
         a: [
           "La carga abierta es de la tienda: la ve y la puede seguir quien puede cambiar el catálogo. Arriba dice quién la abrió y cuándo; si la abrió otra persona, lo que cambies, crees o descartes cambia también para ella.",
           "Si hay más de una abierta, la lista «Cargas abiertas» dice quién empezó cada una y cuándo: toca la que quieres seguir. Para no pisar la de otra persona, en el menú ⋯, «Empezar otra carga».",
-          "«Agregar desde fotos» también usa una carga mientras miras las fotos: si alguien la crea o la descarta desde «Cargar muchos», al guardar te dice quién lo hizo.",
+          "«Nuevo producto» también usa una carga de un solo producto, su borrador: si alguien la crea o la descarta desde «Cargar muchos», al crear te dice quién lo hizo.",
         ],
         needs: "settings",
         screen: "cargar",
@@ -1299,9 +1305,29 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
       },
       {
         id: "agregar-sin-guardar",
-        q: "¿Qué pasa si cierro «Agregar desde fotos» sin guardar?",
+        q: "¿Qué pasa si salgo de «Nuevo producto» a la mitad?",
         a: [
-          "Nada pasa al catálogo y las fotos que subiste se borran; antes de cerrar te lo pregunta. Lo que miró la IA ya contó para su tope del día.",
+          "Queda como borrador en Catálogo, con «Seguir»: ahí retomas tus fotos y lo escrito. Un borrador no sale en la vitrina ni lo ofrece Sofi, porque todavía no es un producto. Si nadie lo toca, se borra solo con el mismo plazo de «Cargar muchos» (30 días). Lo que miró la IA ya contó para su tope del día.",
+        ],
+        needs: "settings",
+        screen: "agregar",
+      },
+      {
+        id: "nuevo-lo-que-falta",
+        q: "¿Qué es «Lo que falta» al crear un producto?",
+        a: [
+          "Una tarjeta al lado que se marca sola. «Para guardarlo»: fotos, nombre, precio y stock; solo el nombre y el precio son necesarios, y sin stock el producto se crea igual, como agotado. «Para que Sofi lo venda sola»: lo que el rubro marca como necesario (cómo calza, el material…) y el mínimo para negociar. Nada de eso frena crear: lo que Sofi no sabe, lo pregunta a la tienda.",
+          "«¿Lo tienes ahora?» es «Sí, tengo stock» o «Por encargo», con los días en que lo consigues. El mínimo (hasta dónde puede bajar Sofi) y el costo son opcionales; el costo solo lo ve quien tiene permiso para ver costos. «Catálogo web» viene encendido y muestra el link que tendrá.",
+        ],
+        needs: "settings",
+        screen: "agregar",
+      },
+      {
+        id: "descripcion-con-formato",
+        q: "¿Puedo poner negrita o una lista en la descripción?",
+        a: [
+          "Sí: la barra de la descripción tiene negrita (B), cursiva (I) y lista (• Lista), hasta 2000 letras. Nada más: ni títulos, ni links, ni colores. Así la ve la clienta en la vitrina y así la manda Sofi por WhatsApp (con *negrita* y _cursiva_).",
+          "La IA propone una pequeña historia que vende, en el tono que elegiste para Sofi: para quién es, en qué momento la usa y por qué ahora, y cierra invitando a comprar. Solo cuenta lo que se ve en las fotos; lo demás lo agregas tú.",
         ],
         needs: "settings",
         screen: "agregar",
@@ -1396,7 +1422,7 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
         id: "margen",
         q: "¿Cuánto gano con cada producto?",
         a: [
-          "El Dueño y el Administrador pueden cambiar el costo en «Precio y ofertas de Sofi». Vale el último costo anotado en la ficha o en una entrada de stock. Cambiarlo conserva los movimientos del kardex y el costo de los pedidos ya anotados. La barra dice cuánto ganas al precio de hoy, cuánto puede ceder Sofi (del precio al mínimo) y cuánto ganas en el mínimo, sin contar el envío. Si el precio de hoy (una promoción, por ejemplo) queda bajo el mínimo o bajo el costo, lo dice ahí. La cuenta la hace gestorIA con lo guardado: se pone al día al guardarse el precio o el mínimo.",
+          "Quien puede ver costos también puede cambiar el costo en «Precio y ofertas de Sofi». Vale el último costo anotado en la ficha o en una entrada de stock. Cambiarlo conserva los movimientos del kardex y el costo de los pedidos ya anotados. La barra dice cuánto ganas al precio de hoy, cuánto puede ceder Sofi (del precio al mínimo) y cuánto ganas en el mínimo, sin contar el envío. Si el precio de hoy (una promoción, por ejemplo) queda bajo el mínimo o bajo el costo, lo dice ahí. La cuenta la hace gestorIA con lo guardado: se pone al día al guardarse el precio o el mínimo.",
           "Lo que ganas en el peor caso, con el envío que pone la tienda, lo dice «Probar cuánto cobraría Sofi».",
         ],
         needs: "costs.view",

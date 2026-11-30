@@ -26,6 +26,7 @@ import { BulkLoadPage } from "./bulk-load"
 import { CashPage } from "./cash"
 import { PromotionsPage } from "./promotions"
 import { CatalogPage } from "./catalog"
+import { NewProductPage } from "./new-product"
 import { OrderPageSkeleton } from "./components/skeletons/order"
 import { NewStorePage } from "./create-store"
 import { CulqiPage } from "./culqi"
@@ -227,7 +228,14 @@ const storeChildren = [
   }),
   createRoute({ getParentRoute: () => storeRoute, path: "/promotions", component: PromotionsPage }),
   createRoute({ getParentRoute: () => storeRoute, path: "/catalog", component: CatalogPage }),
-  // «Cargar muchos» (ADR 0236): antes de la ficha, que toma cualquier nombre.
+  // «Nuevo producto» (tablero 03) y «Cargar muchos» (ADR 0236): antes de la ficha, que toma cualquier nombre.
+  createRoute({
+    getParentRoute: () => storeRoute,
+    path: "/catalog/new",
+    validateSearch: (s: Record<string, unknown>): { draft?: string } =>
+      typeof s.draft === "string" && s.draft ? { draft: s.draft } : {},
+    component: NewProductPage,
+  }),
   createRoute({
     getParentRoute: () => storeRoute,
     path: "/catalog/import",
