@@ -1941,7 +1941,11 @@ function DeliverScreen({
     footer = (
       <>
         <Missing
-          text={photo ? "Voucher con foto. Al confirmar queda entregado." : "Toma la foto del voucher aprobado."}
+          text={
+            photo
+              ? "Voucher con foto. Al confirmar queda entregado."
+              : "Toma primero la foto del voucher aprobado. Si no puedes, entrega sin foto y Caja lo revisa con el POS."
+          }
           ready={Boolean(photo)}
         />
         <Action
@@ -1952,6 +1956,20 @@ function DeliverScreen({
             deliver([{ methodId: method.id, amountCents: due }], `${money(due, currency)} con el POS`, photo)
           }
         />
+        {!photo ? (
+          <Action
+            label="Entregar sin foto del voucher"
+            kind="outline"
+            compact
+            onPress={() =>
+              deliver(
+                [{ methodId: method.id, amountCents: due }],
+                `${money(due, currency)} con el POS · Sin foto del voucher`,
+                null,
+              )
+            }
+          />
+        ) : null}
       </>
     )
   else if (way === "yape" && method)

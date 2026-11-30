@@ -317,6 +317,7 @@ describe("los permisos de cada rol (decisión 7)", () => {
     expect(lucia.json.store.permissions).toEqual([
       "store.view",
       "team.view",
+      "payments.view",
       "catalog.view",
       "sales.handle",
       "payments.confirm",

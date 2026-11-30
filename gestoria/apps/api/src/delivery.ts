@@ -9,9 +9,11 @@ import {
   storeDeliveryMethod,
   storeEvent,
   storeHoliday,
+  storeOnDeliveryPolicy,
+  storePaymentMethod,
   ZONE_LEADS,
 } from "@gestoria/db"
-import { and, asc, eq, gte, sql } from "drizzle-orm"
+import { and, asc, eq, gte, inArray, sql } from "drizzle-orm"
 import { z } from "zod"
 import type { Person } from "./account.js"
 import { holidaysIn, openDayFrom } from "./courier-availability.js"
@@ -561,6 +563,28 @@ export async function deliverySetup(appDb: Db, person: Person, storeId: string) 
       .from(storeDeliveryMethod)
       .where(eq(storeDeliveryMethod.storeId, storeId))
       .orderBy(asc(storeDeliveryMethod.createdAt))
+    const [policy] = await tx
+      .select({
+        enabled: storeOnDeliveryPolicy.enabled,
+        maxCents: storeOnDeliveryPolicy.maxCents,
+        advance: storeOnDeliveryPolicy.advance,
+        advancePercent: storeOnDeliveryPolicy.advancePercent,
+        onlyReturning: storeOnDeliveryPolicy.onlyReturning,
+      })
+      .from(storeOnDeliveryPolicy)
+      .where(eq(storeOnDeliveryPolicy.storeId, storeId))
+    const doorMethods = await tx
+      .select({ id: storePaymentMethod.id })
+      .from(storePaymentMethod)
+      .where(
+        and(
+          eq(storePaymentMethod.storeId, storeId),
+          eq(storePaymentMethod.isActive, true),
+          eq(storePaymentMethod.collection, "on_delivery"),
+          inArray(storePaymentMethod.typeCode, ["10", "48"]),
+        ),
+      )
+      .limit(1)
     const { timeZone } = await storeClockIn(tx, storeId)
     const where = shop ? shipPointOf(shop) : null
     const area = where ? cityArea(where.point) : null
@@ -583,6 +607,16 @@ export async function deliverySetup(appDb: Db, person: Person, storeId: string) 
       /** Los distritos de su ciudad, con la distancia de la tienda a la plaza de cada uno. */
       districts: where && area ? districtDistances(where.point, area) : [],
       failedTrip: shop?.failedTrip ?? "first_store",
+      /** Lo decidido en Cobros sobre el pago al recibir, para que Entregas muestre el mismo resultado. */
+      onDelivery: {
+        enabled: policy?.enabled ?? true,
+        maxCents: policy?.maxCents ?? null,
+        advance: policy?.advance ?? ("none" as const),
+        advancePercent: policy?.advancePercent ?? null,
+        onlyReturning: policy?.onlyReturning ?? false,
+        /** Si hay efectivo o POS encendido en Cobros. */
+        hasDoorMethod: doorMethods.length > 0,
+      },
       timeZone,
       currency: shop?.currency ?? "PEN",
       geo: { version: geoVersion(), attribution: geoAttribution() },

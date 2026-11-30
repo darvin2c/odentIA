@@ -7,11 +7,23 @@ import {
   useAppForm,
   useFormSurface,
 } from "@odentia/ui-patterns"
-import { Check, Clock, Info, Package, Pencil, Plus, Store, Trash2 } from "lucide-react"
+import { Link } from "@tanstack/react-router"
+import {
+  AlertTriangle,
+  Check,
+  Clock,
+  Info,
+  Package,
+  Pencil,
+  Plus,
+  Store,
+  Trash2,
+} from "lucide-react"
 import { type ElementType, type ReactNode, useId, useState } from "react"
 import { z } from "zod"
 import { MoneyInput } from "../fields"
 import { api } from "../lib/api"
+import { onDeliverySummaryLine } from "../lib/payment-methods"
 import {
   type DeliveryMethod,
   type Freight,
@@ -175,12 +187,58 @@ export function OtherParts({
             <Fact t="Si la clienta no está">{FAILED_TRIP_TEXT[setup.failedTrip]}</Fact>
             {zones.length ? (
               <Fact t="Pago al recibir">
-                {payIn.length ? `En ${listText(payIn.map((z) => z.name))}` : "En ninguna zona"}
-                {payBefore.length && payIn.length ? (
-                  <span className="block text-muted-foreground">
-                    En {listText(payBefore.map((z) => z.name))}, paga antes.
-                  </span>
-                ) : null}
+                {!setup.onDelivery.enabled ? (
+                  <>
+                    <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                      <span className="font-medium">Pago al recibir: apagado en Cobros</span>
+                      {canEdit ? (
+                        <Link
+                          to="/s/$storeId/settings/payment-methods"
+                          params={{ storeId: store.id }}
+                          className="text-sm font-medium text-primary hover:underline"
+                        >
+                          Cambiar en Cobros
+                        </Link>
+                      ) : null}
+                    </span>
+                    <span className="block text-muted-foreground">
+                      {payIn.length
+                        ? `Tus zonas guardan sus marcas (${listText(payIn.map((z) => z.name))}).`
+                        : "Ninguna zona está marcada."}
+                    </span>
+                  </>
+                ) : (
+                  <>
+                    <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                      <span>{onDeliverySummaryLine(setup.onDelivery, store.currency)}</span>
+                      {canEdit ? (
+                        <Link
+                          to="/s/$storeId/settings/payment-methods"
+                          params={{ storeId: store.id }}
+                          className="text-sm font-medium text-primary hover:underline"
+                        >
+                          Cambiar en Cobros
+                        </Link>
+                      ) : null}
+                    </span>
+                    <span className="block text-muted-foreground">
+                      {payIn.length
+                        ? `En ${listText(payIn.map((z) => z.name))}${payBefore.length ? `; en ${listText(payBefore.map((z) => z.name))}, paga antes.` : "."}`
+                        : "En ninguna zona."}
+                    </span>
+                    {payIn.length > 0 && !setup.onDelivery.hasDoorMethod ? (
+                      <p
+                        role="status"
+                        className="mt-2 flex items-start gap-2 rounded-lg border border-warning/40 bg-warning-soft px-3 py-2 text-xs text-warning-soft-foreground"
+                      >
+                        <AlertTriangle aria-hidden className="mt-0.5 size-4 shrink-0" />
+                        <span>
+                          En la puerta no hay con qué cobrar: enciende efectivo o tu POS en Cobros.
+                        </span>
+                      </p>
+                    ) : null}
+                  </>
+                )}
               </Fact>
             ) : null}
           </Facts>
@@ -224,7 +282,11 @@ export function OtherParts({
                   {pickup.readyIn ? READY_TEXT[pickup.readyIn] : "Sin decir"}
                 </Fact>
                 <Fact t="Pago al recoger">
-                  {pickup.acceptsPayOnDelivery ? "Sí" : "No: paga antes"}
+                  {pickup.acceptsPayOnDelivery
+                    ? setup.onDelivery.enabled
+                      ? "Sí"
+                      : "Sí (apagado en Cobros)"
+                    : "No: paga antes"}
                 </Fact>
               </Facts>
               {pickup.isActive ? null : (

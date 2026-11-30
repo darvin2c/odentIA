@@ -1,4 +1,4 @@
-import { Button, FieldGroup, toast } from "@odentia/ui"
+import { Badge, Button, FieldGroup, toast } from "@odentia/ui"
 import {
   EmptyState,
   ErrorState,
@@ -9,6 +9,7 @@ import {
 } from "@odentia/ui-patterns"
 import { useStore } from "@tanstack/react-form"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
+import { Link } from "@tanstack/react-router"
 import { Banknote, ChevronLeft, ChevronRight } from "lucide-react"
 import { type ReactNode, useId, useState } from "react"
 import { z } from "zod"
@@ -108,6 +109,46 @@ export function CashPage() {
               </p>
             </Card>
           </div>
+
+          {data.missingVouchers && data.missingVouchers.length > 0 ? (
+            <section className="flex flex-col gap-2" aria-labelledby="sin-foto-voucher">
+              <div className="flex flex-wrap items-center gap-2">
+                <h2 id="sin-foto-voucher" className="text-sm font-semibold">
+                  POS para revisar
+                </h2>
+                <Badge variant="warning">Sin foto del voucher</Badge>
+              </div>
+              <p className="text-xs text-muted-foreground">
+                Quien entregó no pudo tomar la foto del voucher: revísalos con el cierre de tu POS.
+              </p>
+              <ul className="elevated flex flex-col divide-y rounded-xl border bg-card">
+                {data.missingVouchers.map((item) => (
+                  <li key={item.id}>
+                    <Link
+                      to="/s/$storeId/orders/$orderId"
+                      params={{ storeId: store.id, orderId: item.orderId }}
+                      className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 text-sm transition-colors hover:bg-muted/50"
+                    >
+                      <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                        <span className="flex flex-wrap items-center gap-2 font-medium">
+                          <span>
+                            {item.number} · {item.customerName}
+                          </span>
+                          <Badge variant="warning">Sin foto del voucher</Badge>
+                        </span>
+                        <span className="text-xs text-muted-foreground">
+                          {fromWhom(item.courierName)} · {when(item.at)}
+                        </span>
+                      </span>
+                      <span className="font-semibold tabular-nums">
+                        {money(item.amountCents, cur)}
+                      </span>
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ) : null}
 
           <section className="flex flex-col gap-2" aria-labelledby="por-recibir">
             <h2 id="por-recibir" className="text-sm font-semibold">
@@ -358,7 +399,18 @@ export function ReceiveCashDrawer({
       <FieldGroup className="gap-4">
         <FactList className="rounded-xl">
           <FactRow label="Cobró en efectivo">{m(group.cents)}</FactRow>
-          <FactRow label="Con POS (va a la cuenta)">{m(group.posCents)}</FactRow>
+          <FactRow label="Con POS (va a la cuenta)">
+            <span className="inline-flex flex-wrap items-center gap-2">
+              <span>{m(group.posCents)}</span>
+              {group.posMissingVoucherCount && group.posMissingVoucherCount > 0 ? (
+                <Badge variant="warning">
+                  {group.posMissingVoucherCount === 1
+                    ? "Sin foto del voucher"
+                    : `${group.posMissingVoucherCount} sin foto del voucher`}
+                </Badge>
+              ) : null}
+            </span>
+          </FactRow>
           <FactRow label="Con Yape o Plin a la tienda">{m(group.walletCents)}</FactRow>
           <FactRow label="Tendría que entregar a Caja" strong>
             {m(group.cents)}

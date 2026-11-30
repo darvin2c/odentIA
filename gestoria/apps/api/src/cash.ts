@@ -151,6 +151,8 @@ export async function cashToReceiveIn(
       })),
       /** Lo que cobró ese día con POS y con Yape o Plin (va a la cuenta, no a la caja). */
       posCents: others?.pos ?? 0,
+      /** Cuántos cobros con POS de ese día quedaron marcados «Sin foto del voucher». */
+      posMissingVoucherCount: others?.posMissingVoucher ?? 0,
       walletCents: others?.wallet ?? 0,
       /** Las entregas que le quedan ese día. */
       left: others?.left ?? 0,
@@ -170,10 +172,15 @@ async function doorTodayIn(
 ) {
   const from = startOfDay(timeZone, day).toISOString()
   const to = startOfDay(timeZone, addDays(day, 1)).toISOString()
-  const paid = await tx.execute<{ courier_id: string | null; pos: string; wallet: string }>(sql`
+  const paid = await tx.execute<{
+    courier_id: string | null
+    pos: string
+    pos_missing_voucher: string
+    wallet: string
+  }>(sql`
     with pays as (
       select coalesce(p.courier_id, c.id) as courier_id, p.amount_cents, p.method_type,
-        p.reviewed_at
+        p.missing_voucher_photo, p.reviewed_at
       from order_payment p join sale_order o on o.id = p.order_id
       left join store_courier c on c.store_id = p.store_id and c.user_id = p.created_by
         and p.kind = 'proof' and o.courier_id = c.id
@@ -188,6 +195,7 @@ async function doorTodayIn(
     select pays.courier_id,
       -- Con POS, el tipo 48 de UN/CEFACT 4461; con Yape o Plin, el 68.
       coalesce(sum(pays.amount_cents) filter (where pays.method_type = '48'), 0) as pos,
+      count(*) filter (where pays.method_type = '48' and pays.missing_voucher_photo) as pos_missing_voucher,
       coalesce(sum(pays.amount_cents) filter (where pays.method_type = '68'), 0) as wallet
     from pays left join closes on closes.courier_id is not distinct from pays.courier_id
     where closes.at is null or pays.reviewed_at > closes.at
@@ -196,15 +204,19 @@ async function doorTodayIn(
     select o.courier_id, count(*) as n from sale_order o
     where o.store_id = ${storeId} and o.test = false and ${dueOn(sql`${day}::date`, today)}
     group by 1`)
-  const out = new Map<string | null, { pos: number; wallet: number; left: number }>()
+  const out = new Map<
+    string | null,
+    { pos: number; posMissingVoucher: number; wallet: number; left: number }
+  >()
   const at = (id: string | null) => {
-    const one = out.get(id) ?? { pos: 0, wallet: 0, left: 0 }
+    const one = out.get(id) ?? { pos: 0, posMissingVoucher: 0, wallet: 0, left: 0 }
     out.set(id, one)
     return one
   }
   for (const row of paid) {
     const one = at(row.courier_id)
     one.pos += Number(row.pos)
+    one.posMissingVoucher += Number(row.pos_missing_voucher)
     one.wallet += Number(row.wallet)
   }
   for (const row of left) at(row.courier_id).left += Number(row.n)
@@ -258,6 +270,22 @@ export async function cashBox(
         ),
       )
       .orderBy(cashHandover.receivedAt)
+    const missingVouchersRows = await tx.execute<{
+      id: string
+      order_id: string
+      code: string
+      customer_name: string
+      amount_cents: number
+      courier_id: string | null
+      at: string
+    }>(sql`
+      select p.id, p.order_id, o.code, o.customer_name, p.amount_cents, p.courier_id,
+        to_json(p.reviewed_at) #>> '{}' as at
+      from order_payment p join sale_order o on o.id = p.order_id
+      where p.store_id = ${storeId} and o.test = false and p.status = 'confirmed'
+        and p.missing_voucher_photo = true
+        and p.reviewed_at >= ${from.toISOString()} and p.reviewed_at < ${to.toISOString()}
+      order by p.reviewed_at desc`)
     return {
       today,
       day: chosen,
@@ -265,6 +293,20 @@ export async function cashBox(
       collected,
       /** Lo que falta cobrar en las entregas de ese día (el saldo de cada pedido). */
       due: { orders: Number(due?.orders ?? 0), cents: Number(due?.cents ?? 0) },
+      /**
+       * Cobros con el POS de la tienda entregados ese día sin foto del voucher, para revisarlos
+       * con el POS (lienzo «Cobros en tres formas»).
+       */
+      missingVouchers: [...missingVouchersRows].map((row) => ({
+        id: row.id,
+        orderId: row.order_id,
+        number: row.code,
+        customerName: row.customer_name,
+        amountCents: row.amount_cents,
+        courierId: row.courier_id,
+        courierName: row.courier_id ? (names.get(row.courier_id) ?? "Repartidor") : null,
+        at: row.at,
+      })),
       /**
        * Lo que trae cada repartidor y nadie recibió: su efectivo, lo que cobró ese día con POS y con
        * Yape o Plin, lo que le queda y lo que vuelve; «En la tienda» es lo cobrado sin repartidor.

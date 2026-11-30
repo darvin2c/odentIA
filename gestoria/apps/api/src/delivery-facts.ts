@@ -28,6 +28,7 @@ import {
   type LngLat,
   provinceOf,
 } from "./geo/geo.js"
+import { type OnDeliveryPolicy, onDeliveryPolicyIn } from "./on-delivery.js"
 import { addDays, storeClockIn } from "./time.js"
 
 /**
@@ -59,6 +60,8 @@ export interface DeliveryConfig {
   now: Date
   /** Los feriados de la tienda (desde hoy, unos 90 días): ese día no reparte y Sofi no lo ofrece. */
   holidays: Map<string, string>
+  /** La política de pago al recibir (de Cobros): la misma regla que usa Sofi (`checkOnDelivery`). */
+  onDeliveryPolicy?: OnDeliveryPolicy
 }
 
 export async function deliveryConfigIn(
@@ -82,6 +85,7 @@ export async function deliveryConfigIn(
     .orderBy(asc(storeDeliveryMethod.createdAt))
   const { timeZone, today } = await storeClockIn(tx, storeId, now)
   const origin = shop ? (shipPointOf(shop)?.point ?? null) : null
+  const { policy: onDeliveryPolicy } = await onDeliveryPolicyIn(tx, storeId)
   return {
     methods,
     slots: await storeSlotsIn(tx, storeId),
@@ -92,6 +96,7 @@ export async function deliveryConfigIn(
     today,
     now,
     holidays: await holidaysIn(tx, storeId, today, addDays(today, 90)),
+    onDeliveryPolicy,
   }
 }
 

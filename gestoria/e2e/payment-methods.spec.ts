@@ -51,23 +51,38 @@ const QR = Buffer.from(
 
 test.describe.configure({ mode: "serial" })
 
-test("Yape con su QR y la transferencia con su CCI revisado", async ({ page }) => {
+test("Cobros en tres formas: En línea, Con captura (Yape + QR, transferencia + CCI), Al recibir y Ventas solo lectura", async ({
+  page,
+}) => {
   await as("rosa")
   await page.setViewportSize(DESKTOP)
   await page.goto(PAYMENT_METHODS)
   await expect(page.getByRole("heading", { name: "Cobros", level: 1 })).toBeVisible()
-  await expect(page.getByText("Link de pago: sin pasarela conectada")).toBeVisible()
-  // Cobros no tiene su propia conexión: lleva a las pasarelas de Integraciones.
-  await expect(page.getByRole("link", { name: "Ver pasarelas en Integraciones" })).toHaveAttribute(
-    "href",
-    `/s/${STORE_ID}/settings/integrations`,
-  )
-  await expect(page.getByText("Los confirma una persona")).toBeVisible()
-  await expect(page.getByRole("heading", { name: "Quién confirma cada pago" })).toBeVisible()
+  // Bloque 1: En línea (sin pasarela)
+  await expect(page.getByRole("heading", { name: "En línea", level: 2 })).toBeVisible()
+  await expect(page.getByText("Se confirma solo")).toBeVisible()
+  await expect(page.getByText("Todavía no cobras en línea")).toBeVisible()
+  await expect(
+    page.getByRole("link", { name: "Conectar una pasarela en Integraciones" }),
+  ).toHaveAttribute("href", `/s/${STORE_ID}/settings/integrations`)
+  // Bloque 2: Con captura
+  await expect(page.getByRole("heading", { name: "Con captura", level: 2 })).toBeVisible()
+  await expect(page.getByText("Lo confirma una persona")).toBeVisible()
+  // Bloque 3: Al recibir
+  await expect(page.getByRole("heading", { name: "Al recibir", level: 2 })).toBeVisible()
+  await expect(page.getByText("Lo anota quien entrega")).toBeVisible()
+  await expect(
+    page.getByText(
+      "En las tres formas, el pedido se entrega solo con el pago completo confirmado.",
+    ),
+  ).toBeVisible()
+  // Se quitaron la tabla «Quién confirma cada pago» y la línea de comisión.
+  await expect(page.getByRole("heading", { name: "Quién confirma cada pago" })).toHaveCount(0)
+  await expect(page.getByText(/comisión que publica Mercado Pago/)).toHaveCount(0)
   await shot(page, "cobros-vacio-1440")
 
-  await page.getByRole("button", { name: "Agregar otra forma de cobro" }).click()
-  const yape = surface(page, "Agregar forma de cobro")
+  await page.getByRole("button", { name: "Agregar otra cuenta o número" }).click()
+  const yape = surface(page, "Agregar cuenta o número")
   await expect(yape.getByRole("radio", { name: "Yape" })).toBeChecked()
   await yape.getByLabel("Celular").fill("987654321")
   await yape.getByLabel("A nombre de").fill("Rosa Quispe M.")
@@ -97,10 +112,9 @@ test("Yape con su QR y la transferencia con su CCI revisado", async ({ page }) =
     .getByRole("listitem")
     .filter({ hasText: "987 654 321 · Rosa Quispe M. · con tu QR" })
   await expect(row).toHaveCount(1)
-  await expect(row.getByText("Tú o Ventas, con la captura")).toBeVisible()
 
-  await page.getByRole("button", { name: "Agregar otra forma de cobro" }).click()
-  const transfer = surface(page, "Agregar forma de cobro")
+  await page.getByRole("button", { name: "Agregar otra cuenta o número" }).click()
+  const transfer = surface(page, "Agregar cuenta o número")
   await transfer.getByRole("radio", { name: "Transferencia" }).click()
   await choose(transfer.getByLabel("Banco"), /BCP/)
   await transfer.getByLabel("Número de cuenta").fill("191-2345678-0-12")
@@ -130,11 +144,42 @@ test("Yape con su QR y la transferencia con su CCI revisado", async ({ page }) =
   await shot(page, "cobros-transferencia-1440")
   await transfer.getByRole("button", { name: "Guardar" }).click()
   await expect(transfer).toBeHidden()
-  await expect(page.getByText("Transferencia BCP")).toBeVisible()
+  await expect(page.getByText("Transferencia a tu cuenta · BCP").first()).toBeVisible()
   await expect(
     page.getByText(/cuenta 191-2345678-0-12 · CCI 002 191 002345678012 53/),
   ).toBeVisible()
+  // «Configurar reglas» abre las reglas de Cobros sin interruptores de zonas (se eligen en Entregas).
+  await page.getByRole("button", { name: "Configurar reglas" }).click()
+  const rules = surface(page, "Reglas del pago al recibir")
+  await expect(rules.getByRole("link", { name: "Cambiar en Entregas" })).toBeVisible()
+  await expect(rules.getByText("En qué zonas")).toHaveCount(0)
+  await page.keyboard.press("Escape")
+  await expect(rules).toBeHidden()
   await noSideScroll(page)
+
+  // Ventas puede abrir Cobros solo para mirar: texto «Encendido»/«Apagado», sin interruptores ni botones de edición.
+  await as("lucia")
+  await page.goto(PAYMENT_METHODS)
+  await expect(page.getByRole("heading", { name: "Cobros", level: 1 })).toBeVisible()
+  await expect(page.getByRole("heading", { name: "En línea", level: 2 })).toBeVisible()
+  await expect(page.getByRole("heading", { name: "Con captura", level: 2 })).toBeVisible()
+  await expect(page.getByRole("heading", { name: "Al recibir", level: 2 })).toBeVisible()
+  await expect(page.getByRole("switch")).toHaveCount(0)
+  await expect(page.getByRole("button", { name: /Configurar|Agregar otra/ })).toHaveCount(0)
+  await expect(page.getByText("Encendido").first()).toBeVisible()
+  await noSideScroll(page)
+  await shot(page, "cobros-ventas-1440")
+
+  // Apagar «Aceptar pago al recibir» en Cobros se refleja en Entregas al instante (regla única).
+  await as("rosa")
+  await page.goto(PAYMENT_METHODS)
+  await page.getByRole("switch", { name: /^Aceptar pago al recibir: encendido/ }).click()
+  await expect(page.getByText("Pago al recibir: apagado, Sofi pide el pago antes")).toBeVisible()
+  await page.goto(`/s/${STORE_ID}/settings/delivery`)
+  await expect(page.getByText("Pago al recibir: apagado en Cobros").first()).toBeVisible()
+  await page.goto(PAYMENT_METHODS)
+  await page.getByRole("switch", { name: /^Aceptar pago al recibir: apagado/ }).click()
+  await expect(page.getByText("Pago al recibir: encendido")).toBeVisible()
 })
 
 test("Mercado Pago entrando a la cuenta: modo prueba con S/ 1, cobrar de verdad y desconectar", async ({
@@ -187,9 +232,12 @@ test("Mercado Pago entrando a la cuenta: modo prueba con S/ 1, cobrar de verdad 
   await expect(page).toHaveURL(/\?mp=live$/)
   await expect(page.getByText("Conectado", { exact: true })).toBeVisible()
   await page.goto(PAYMENT_METHODS)
-  await expect(page.getByText("Sofi ofrece el link de pago")).toBeVisible()
-  await expect(page.getByText(/Por cada S\/\s100 recibes S\/\s94[.,]70 al instante/)).toBeVisible()
-  await page.getByRole("link", { name: "Ver pasarelas en Integraciones" }).click()
+  await expect(page.getByText("Cobras con: Mercado Pago · Conectado")).toBeVisible()
+  await expect(page.getByText("Ofrecer el pago en línea")).toBeVisible()
+  // Aviso de Yape repetido: la pasarela cobra Yape en línea y la tienda tiene Yape a su número.
+  await expect(page.getByText(/También cobras Yape en línea, que se confirma solo/)).toBeVisible()
+  await expect(page.getByText(/comisión que publica Mercado Pago/)).toHaveCount(0)
+  await page.getByRole("link", { name: "Cambiar de pasarela en Integraciones" }).click()
   await page.getByRole("link", { name: "Ver Mercado Pago" }).click()
   await shot(page, "cobros-real-1440")
 
@@ -208,7 +256,10 @@ test("en el teléfono, Cobros y su formulario caben sin desborde", async ({ page
   await expect(page.getByText("987 654 321 · Rosa Quispe M. · con tu QR")).toBeVisible()
   await noSideScroll(page)
   await shot(page, "cobros-390")
-  await page.getByRole("button", { name: /^Yape.{0,2}987 654 321/ }).click()
+  const yapeRow = page
+    .getByRole("listitem")
+    .filter({ hasText: "987 654 321 · Rosa Quispe M. · con tu QR" })
+  await yapeRow.getByRole("button", { name: /Configurar/ }).click()
   const form = surface(page, "Yape")
   await expect(form.getByLabel("A nombre de")).toHaveValue("Rosa Quispe M.")
   await expect(form.getByRole("img", { name: "Tu QR" })).toBeVisible()
@@ -284,9 +335,9 @@ test("Mercado Pago con tus claves: sin la aplicación de gestorIA, probar, prueb
   await expect(page.getByText("Conectado", { exact: true })).toBeVisible()
   await expect(page.getByText(/Conectada con tus claves · Cuenta rosa\.quispe@…/)).toBeVisible()
   await page.goto(PAYMENT_METHODS)
-  await expect(page.getByText("Sofi ofrece el link de pago")).toBeVisible()
-  await expect(page.getByText(/Por cada S\/\s100 recibes S\/\s94[.,]70 al instante/)).toBeVisible()
-  await page.getByRole("link", { name: "Ver pasarelas en Integraciones" }).click()
+  await expect(page.getByText("Cobras con: Mercado Pago · Conectado")).toBeVisible()
+  await expect(page.getByText("Ofrecer el pago en línea")).toBeVisible()
+  await page.getByRole("link", { name: "Cambiar de pasarela en Integraciones" }).click()
   await page.getByRole("link", { name: "Ver Mercado Pago" }).click()
   await shot(page, "mp-claves-conectada-real-1440")
   await page.setViewportSize(PHONE)

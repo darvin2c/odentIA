@@ -370,19 +370,24 @@ export const HELP_SCREENS = {
   pagos: {
     label: "Cobros",
     path: "/settings/payment-methods",
-    opens: "settings",
+    opens: "payments.view",
     purpose:
-      "Los medios de pago que ofrece Sofi (Yape, Plin, transferencias), cómo ofrece el link de pago, con su estado y un enlace a Integraciones, y la política de pago al recibir: dónde, hasta cuánto, si se adelanta algo y quién paga el viaje si no lo recibe.",
+      "Las tres formas de cobrar en orden: 1. En línea (se confirma solo, con la pasarela en la vitrina), 2. Con captura (Yape, Plin y transferencias a los datos de la tienda) y 3. Al recibir (efectivo, POS y las reglas del pago al recibir). Ventas puede abrir Cobros solo para mirar.",
     terms: [
       "cobros",
+      "en línea",
       "medios de pago",
       "Yape",
       "Plin",
       "transferencia",
       "cuenta bancaria",
       "Mercado Pago",
+      "Culqi",
+      "Izipay",
       "pago al recibir",
       "contra entrega",
+      "POS",
+      "voucher",
       "monto máximo",
       "adelanto",
       "viaje",
@@ -469,7 +474,7 @@ export const HELP_SCREENS = {
     path: "/settings/integrations/mercado-pago",
     opens: "settings",
     purpose:
-      "Conectar la cuenta de Mercado Pago, con permiso o claves, probar, cobrar de verdad, reconectar o desconectar. Cobros conserva los medios de pago, la comisión y si Sofi ofrece el link.",
+      "Conectar la cuenta de Mercado Pago, con permiso o claves, probar, cobrar de verdad, reconectar o desconectar. Cobros muestra si ofreces el pago en línea y las demás formas de cobrar.",
     terms: ["Mercado Pago", "claves", "prueba", "real", "reconectar", "desconectar"],
   },
   whatsapp: {
@@ -895,7 +900,7 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
         id: "cobrar-al-recibir",
         q: "¿Cómo anoto lo que cobré al entregar?",
         a: [
-          "En Despachos, «Cobrar y entregar» (en el pedido, en el menú ⋯, también «Cobrar y entregar»): con qué te pagaron (efectivo o el POS de la tienda, con la foto del voucher si la tienes) y cuánto. Si pagó una parte con cada medio, «Agregar otro medio».",
+          "En Despachos, «Cobrar y entregar» (en el pedido, en el menú ⋯, también «Cobrar y entregar»): con qué te pagaron (efectivo o el POS de la tienda, pidiendo primero la foto del voucher; si no puedes tomarla, puedes entregar igual y queda marcado «Sin foto del voucher» para revisarlo en Caja) y cuánto. Si pagó una parte con cada medio, «Agregar otro medio».",
           "En efectivo, «Recibí (opcional)» viene lleno con lo que dijo que paga: lo cobrado es lo que faltaba y el vuelto queda en su historia.",
           "Sin pago confirmado no se entrega: lo cobrado tiene que ser todo lo que falta, sin el vuelto. Si pagó con Yape o Plin al número de la tienda, anota su captura en el pedido; si ya la mandó, al entregar ves la captura y «Ver y confirmar» en el mismo cajón. Lo cobrado queda a nombre de quien llevó el pedido y, el efectivo, por recibir en Caja.",
         ],
@@ -1499,9 +1504,9 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
       },
       {
         id: "configuracion-sin-permiso",
-        q: "¿Por qué en Configuración solo veo mis avisos?",
+        q: "¿Por qué en Configuración solo veo Cobros y mis avisos?",
         a: [
-          "En Configuración cada quien ve lo que puede cambiar. Tus avisos al celular son tuyos: eliges tú qué te llega.",
+          "En Configuración puedes mirar Cobros (solo lectura, para saber con qué cobra la tienda) y elegir tus avisos al celular.",
           "Los datos de la tienda, Tu marca, Sofi, Cobros, Entregas y el equipo los cambia quien configura la tienda. Tú sigues atendiendo y vendiendo con lo que ahí se puso; si algo hay que cambiar, pídeselo.",
         ],
         needs: "settings",
@@ -1620,8 +1625,8 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
         id: "medios-de-pago",
         q: "¿Cómo agrego Yape, Plin o una cuenta para transferencias?",
         a: [
-          "En Configuración, en Cobros, «Agregar otra forma de cobro» y eliges cómo te paga. Yape y Plin piden tu celular, a nombre de quién está y tu QR (lo sueltas o lo pegas con Ctrl+V). Ves cómo le llega el dato a la clienta: tu número, a nombre de quién y el monto. Tu QR queda guardado: Sofi lo enviará cuando el chat por WhatsApp esté conectado. La transferencia pide tu banco de la lista, la cuenta y el CCI, que se revisa con sus dígitos de control.",
-          "Lo que confirma una persona (Yape, Plin, la transferencia) espera a que alguien del equipo revise la captura; lo que se cobra al recibir lo confirma el repartidor. Si lo apagas, Sofi deja de ofrecerlo.",
+          "En Configuración, en Cobros, tienes las tres formas de cobrar en orden: «En línea» (se confirma solo), «Con captura» (lo confirma una persona) y «Al recibir» (lo anota quien entrega). En el bloque 2 «Con captura» tocas «Configurar» en «Yape a tu número», «Plin a tu número» o «Transferencia a tu cuenta», o «Agregar otra cuenta o número». Yape y Plin piden tu celular, a nombre de quién está y tu QR (lo sueltas o lo pegas con Ctrl+V). Tu QR queda guardado: Sofi lo enviará cuando el chat por WhatsApp esté conectado. La transferencia pide tu banco de la lista, la cuenta y el CCI, que se revisa con sus dígitos de control.",
+          "Si también cobras Yape en línea con tu pasarela, Cobros te avisa que Sofi ofrece primero el pago en línea en tu vitrina y tu número queda de respaldo. Quien solo tiene permiso para mirar Cobros ve qué está encendido o apagado, sin cambiarlo.",
         ],
         needs: "settings",
         screen: "pagos",
@@ -1630,9 +1635,9 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
         id: "pago-al-recibir",
         q: "¿Cómo decido dónde y hasta cuánto se paga al recibir?",
         a: [
-          "En Configuración, en Cobros, en «El pago al recibir»: si lo aceptas, el monto máximo de un pedido, si pides adelantar el envío, la mitad o «Un porcentaje» y si es solo para clientas con compras anteriores. Con adelanto, eliges qué pasa con él si no lo recibe o no paga: «Cubre el viaje y le devuelves el resto» (lo que viene), «Te lo quedas» o «Se lo devuelves todo». En «En qué zonas» marcas las zonas de Entregas donde se cobra al recibir (son las mismas: lo que marques se ve también allá); por agencia, nunca. Y quién paga el viaje si no lo recibe o no paga.",
-          "A la derecha, «Así lo dice Sofi con esta política» muestra lo que les diría a cuatro clientas mientras cambias algo. Sofi lo ofrece o no según tu política y, si no se puede, dice tu regla y deja tu link o tu Yape. Tu equipo puede anotarlo igual, salvo por agencia: al anotarlo ve la regla y decide. Nada cambia hasta «Guardar la política».",
-          "Si el viaje lo paga la clienta, cuando no lo recibe o no paga queda como un cargo en lo que debe ese pedido: se cobra si lo quiere otro día y, si se anula, no se cobra. No cuenta como venta en Reportes. Quien confirma pagos puede perdonarlo en el pedido, con su motivo.",
+          "En Configuración, en Cobros, en el bloque 3 «Al recibir»: enciendes o apagas «Aceptar pago al recibir», eliges «Con qué se paga en la puerta» (efectivo, tarjeta con tu POS o Yape y Plin del bloque 2) y tocas «Configurar reglas» para el monto máximo, si pides adelantar antes de salir (el envío, la mitad o «Un porcentaje», en línea o con captura), si es solo para clientas con compras anteriores y qué pasa con el adelanto si no lo recibe o no paga: «Cubre el viaje y le devuelves el resto», «Te lo quedas» o «Se lo devuelves todo».",
+          "Las zonas donde se cobra al recibir, el pago al recoger en tienda y quién paga el viaje que no se entregó se cambian en Entregas («Cambiar en Entregas»); por agencia nunca se cobra al recibir. En «Configurar reglas», «Así lo dice Sofi con estas reglas» muestra lo que diría mientras cambias algo. Nada cambia hasta «Guardar reglas».",
+          "Con el POS, la app del repartidor y Despachos piden primero la foto del voucher; si no se puede tomar, se entrega igual y Caja ve «Sin foto del voucher» para revisarlo con el POS. Si el viaje lo paga la clienta, cuando no lo recibe o no paga queda como cargo en su saldo; quien confirma pagos puede perdonarlo con su motivo.",
         ],
         needs: "settings",
         screen: "pagos",

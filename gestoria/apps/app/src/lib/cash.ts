@@ -13,6 +13,17 @@ export interface CashBox {
     byMethod: { name: string; typeCode: string; cents: number; orders: number }[]
   }
   due: { orders: number; cents: number }
+  /** Cobros con POS del día entregados sin foto del voucher, para revisarlos con el POS. */
+  missingVouchers?: {
+    id: string
+    orderId: string
+    number: string
+    customerName: string
+    amountCents: number
+    courierId: string | null
+    courierName: string | null
+    at: string
+  }[]
   toReceive: {
     /** null: lo cobrado en la tienda, sin repartidor. */
     courierId: string | null
@@ -30,6 +41,8 @@ export interface CashBox {
     returning: { orderId: string; number: string; customerName: string; reason: string }[]
     /** Lo que cobró ese día con POS y con Yape o Plin (va a la cuenta). */
     posCents: number
+    /** Cuántos cobros con POS de ese día quedaron sin foto del voucher. */
+    posMissingVoucherCount?: number
     walletCents: number
     /** Las entregas que le quedan ese día. */
     left: number

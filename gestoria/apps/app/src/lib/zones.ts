@@ -29,6 +29,15 @@ export interface DeliverySetup {
   city: { name: string | null; provinces: { code: string; name: string }[]; rings: boolean } | null
   districts: District[]
   failedTrip: FailedTrip
+  /** Lo decidido en Cobros sobre el pago al recibir, para que Entregas muestre el mismo resultado. */
+  onDelivery: {
+    enabled: boolean
+    maxCents: number | null
+    advance: "none" | "shipping" | "half" | "percent"
+    advancePercent: number | null
+    onlyReturning: boolean
+    hasDoorMethod: boolean
+  }
   timeZone: string
   /** Los feriados de la tienda desde hoy: no reparte y Sofi no ofrece ese día. */
   holidays: { day: string; name: string }[]
