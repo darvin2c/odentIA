@@ -16,6 +16,7 @@ import { promotionUnitsUsed } from "./orders.js"
 import { can } from "./permissions.js"
 import { autoUnit, type PricedVariant } from "./pricing.js"
 import { inStore, StoreError } from "./stores.js"
+import { lastEntryCost } from "./stock.js"
 import { sameText } from "./text.js"
 
 /**
@@ -150,7 +151,8 @@ async function checkItems(tx: Db, storeId: string, items: ItemInput[]) {
     if (
       !p ||
       (item.optionIndex === null) !== (item.optionValue === null) ||
-      (item.optionIndex !== null && !p.options[item.optionIndex]?.values.includes(item.optionValue!))
+      (item.optionIndex !== null &&
+        !p.options[item.optionIndex]?.values.includes(item.optionValue!))
     )
       throw new StoreError(400, "VALIDATION_ERROR", "Revisa el producto y la variante elegida")
   }
@@ -394,8 +396,7 @@ export async function updatePromotion(
     const fields = merged.data
     // El tope no baja de lo que ya se pidió: esos pares ya se prometieron (también si antes no tenía tope).
     if (fields.unitLimit !== null) {
-      const sold =
-        (await promotionUnitsUsed(tx, storeId, [promotionId], now)).get(promotionId) ?? 0
+      const sold = (await promotionUnitsUsed(tx, storeId, [promotionId], now)).get(promotionId) ?? 0
       if (fields.unitLimit < sold)
         throw new StoreError(
           400,
@@ -445,7 +446,10 @@ export async function updatePromotion(
         await tx
           .delete(promotionItem)
           .where(
-            and(eq(promotionItem.promotionId, promotionId), eq(promotionItem.productId, c.productId)),
+            and(
+              eq(promotionItem.promotionId, promotionId),
+              eq(promotionItem.productId, c.productId),
+            ),
           )
       const kept = new Set(own.filter((c) => !drop.includes(c)).map((c) => c.productId))
       await placeItems(
@@ -542,7 +546,6 @@ export async function previewPromotion(
     const rows = await tx
       .select({
         productId: product.id,
-        costCents: product.costCents,
         listPriceCents: product.listPriceCents,
         minPriceCents: product.minPriceCents,
         status: product.status,
@@ -561,6 +564,10 @@ export async function previewPromotion(
       .where(inArray(productQuantityPrice.productId, ids))
     const tiersBy = Map.groupBy(tiers, (t) => t.productId)
     const rowsBy = Map.groupBy(rows, (r) => r.productId)
+    // El costo es el último de la ficha o de una entrada (como en la ficha y en «Te quedó»), no solo
+    // el escrito a mano: sin esto una tienda que solo carga entradas vería «sin costo».
+    const costs = new Map<string, number | null>()
+    if (showCosts) for (const id of new Set(ids)) costs.set(id, await lastEntryCost(tx, id))
     const conflicts = await conflictsIn(
       tx,
       storeId,
@@ -599,7 +606,7 @@ export async function previewPromotion(
             listCents: variant.listUnitCents,
             priceCents: autoUnit(variant, input.minQuantity).cents,
             minPriceCents: r.minPriceCents,
-            costCents: r.costCents,
+            costCents: costs.get(r.productId) ?? null,
           }
         })
         // Con variantes de distinto precio, pesa la que deja menos (sin costo, la más barata).

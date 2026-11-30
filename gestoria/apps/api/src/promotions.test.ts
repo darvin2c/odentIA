@@ -107,7 +107,7 @@ async function newProduct(
   if (options.costCents != null)
     await db.ownerDb
       .update(product)
-      .set({ costCents: options.costCents })
+      .set({ costCents: options.costCents, costSetAt: new Date(), costSetBy: "rosa" })
       .where(eq(product.id, id))
   return { id, variantId }
 }
@@ -431,6 +431,21 @@ describe("lo que te queda por par (solo con costos)", () => {
     expect(l).toMatchObject({ priceCents: 9520, costCents: 9800, leftCents: -280 })
     // Sin costo: no se inventa uno.
     expect(s).toMatchObject({ priceCents: 7120, costCents: null, leftCents: null })
+    // El costo de la última entrada cuenta igual que el escrito a mano (como en la ficha).
+    const entered = await newProduct("Botín entrada", 21900, { stock: 0 })
+    const moved = await call("rosa", "POST", `${base}/variants/${entered.variantId}/movements`, {
+      kind: "entry",
+      quantity: 3,
+      unitCostCents: 13500,
+    })
+    expect(moved.status, JSON.stringify(moved.json)).toBe(201)
+    const byEntry = await call("rosa", "POST", `${base}/promotions/preview`, {
+      kind: "price",
+      value: 17900,
+      ...window,
+      items: [{ productId: entered.id }],
+    })
+    expect(byEntry.json.products[0]).toMatchObject({ costCents: 13500, leftCents: 4400 })
     // Con precio especial y «lleva más», el mismo cálculo.
     const price = await call("rosa", "POST", `${base}/promotions/preview`, {
       kind: "price",
@@ -1252,14 +1267,14 @@ describe("Argos y Sofi con la relámpago (D20)", () => {
 
 describe("la demo de Calzados Rosa", () => {
   it("siembra la relámpago con tope y la terminada, y no se duplica", async () => {
-    await newProduct("Mocasín azul", 14900)
+    await newProduct("Botín de cuero marrón", 21900)
     await newProduct("Zapatilla urbana", 12900)
     await db.ownerDb.transaction((tx) => seedDemoPromotions(tx as unknown as Db, storeId))
     await db.ownerDb.transaction((tx) => seedDemoPromotions(tx as unknown as Db, storeId))
     const all = await listPromos()
-    const flash = all.filter((p) => p.name === "Relámpago mocasines")
+    const flash = all.filter((p) => p.name === "Relámpago botines")
     expect(flash).toHaveLength(1)
-    expect(flash[0]).toMatchObject({ state: "active", flash: true, unitLimit: 12, payMinutes: 30 })
+    expect(flash[0]).toMatchObject({ state: "active", flash: true, unitLimit: 6, payMinutes: 30 })
     expect(all.find((p) => p.name === "Zapatillas de fiestas patrias")!.state).toBe("ended")
   })
 })

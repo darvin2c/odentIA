@@ -14,7 +14,7 @@ export async function seedDemoPromotions(tx: Db, storeId: string): Promise<void>
   const [already] = await tx
     .select({ id: promotion.id })
     .from(promotion)
-    .where(and(eq(promotion.storeId, storeId), eq(promotion.name, "Relámpago mocasines")))
+    .where(and(eq(promotion.storeId, storeId), eq(promotion.name, "Relámpago botines")))
   if (already) return
   const find = async (name: string) => {
     const [row] = await tx
@@ -24,25 +24,26 @@ export async function seedDemoPromotions(tx: Db, storeId: string): Promise<void>
     return row?.id ?? null
   }
   const now = Date.now()
-  const [loafer, sneaker] = [await find("Mocasín azul"), await find("Zapatilla urbana")]
-  // La relámpago: precio especial con contador, tope de pares y 30 minutos para pagar.
-  if (loafer) {
+  const [boot, sneaker] = [await find("Botín de cuero marrón"), await find("Zapatilla urbana")]
+  // La relámpago: precio especial con contador, tope de pares y 30 minutos para pagar. Va sobre un
+  // producto con stock (el Mocasín está agotado y la vitrina no lo muestra).
+  if (boot) {
     const [flash] = await tx
       .insert(promotion)
       .values({
         storeId,
-        name: "Relámpago mocasines",
+        name: "Relámpago botines",
         kind: "price",
-        value: 11900,
+        value: 17900,
         startsAt: new Date(now - HOUR),
         endsAt: new Date(now + 3 * HOUR),
         flash: true,
-        unitLimit: 12,
+        unitLimit: 6,
         payMinutes: 30,
         createdBy: "semilla-rosa",
       })
       .returning({ id: promotion.id })
-    await tx.insert(promotionItem).values({ storeId, promotionId: flash!.id, productId: loafer })
+    await tx.insert(promotionItem).values({ storeId, promotionId: flash!.id, productId: boot })
   }
   // La terminada: un Cyber de hace dos semanas, ya fuera de lo vigente.
   if (sneaker) {
