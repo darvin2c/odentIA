@@ -53,3 +53,21 @@ describe("el seguimiento de la clienta", () => {
     expect(await readTracking(API, KEY, offline)).toEqual({ state: "error" })
   })
 })
+
+describe("un teléfono sin AbortSignal.timeout", () => {
+  it("igual pregunta, con su espera", async () => {
+    const original = AbortSignal.timeout
+    Object.defineProperty(AbortSignal, "timeout", { configurable: true, value: undefined })
+    try {
+      let signal: AbortSignal | null | undefined
+      const send = (async (_: unknown, init?: RequestInit) => {
+        signal = init?.signal
+        return Response.json({ url: null })
+      }) as typeof fetch
+      expect(await readRelease(API, send)).toEqual({ state: "unavailable" })
+      expect(signal?.aborted).toBe(false)
+    } finally {
+      Object.defineProperty(AbortSignal, "timeout", { configurable: true, value: original })
+    }
+  })
+})

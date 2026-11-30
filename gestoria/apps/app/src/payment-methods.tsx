@@ -139,7 +139,6 @@ export function PaymentMethodsPage() {
   const otherDoorMethods = payments.filter(
     (m) => m.collection === "on_delivery" && m.id !== cashMethod?.id && m.id !== posMethod?.id,
   )
-  const hasCashOrPos = payments.some((m) => m.isActive && (isCashDoor(m) || isPosDoor(m)))
 
   // Espera a que las cuatro lecturas estén resueltas para no mostrar avisos falsos mientras cargan.
   const warnings =
@@ -150,7 +149,7 @@ export function PaymentMethodsPage() {
           places: onDelivery.data.places,
           onlineActive,
           proofActive,
-          hasCashOrPos,
+          hasCashOrPos: onDelivery.data.hasDoorMethod,
         })
       : []
 

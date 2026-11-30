@@ -242,6 +242,14 @@ import {
 } from "./media.js"
 import { readAttachment } from "./message-attachments.js"
 import {
+  confirmNiubizTrial,
+  connectNiubiz,
+  niubizKeysInput,
+  niubizStatus,
+  niubizTrialInput,
+  startNiubizTrial,
+} from "./niubiz-gateway.js"
+import {
   choicesInput,
   deviceInput,
   deviceState,
@@ -456,6 +464,7 @@ import { registerStorefrontCartRoutes } from "./storefront-cart-routes.js"
 import { chatHistory, redeemChat } from "./storefront-chat.js"
 import { receiveIzipayNotice } from "./storefront-izipay.js"
 import { registerStorefrontMessageRoutes } from "./storefront-messages.js"
+import { niubizPayInput, payPublicNiubiz } from "./storefront-niubiz.js"
 import {
   chargePublicCulqi,
   checkPublicCulqiOrder,
@@ -1043,8 +1052,23 @@ export function createApp(deps: AppDeps) {
     return c.json({ invoice })
   })
   app.post("/public/stores/:link/orders/:token/payment-attempts", async (c) =>
-    c.json(await startPublicPayment(deps.ownerDb, c.req.param("link"), c.req.param("token"), link)),
+    c.json(
+      await startPublicPayment(
+        deps.ownerDb,
+        c.req.param("link"),
+        c.req.param("token"),
+        link,
+        clientIp(c.req.raw.headers, deps.storefrontKey),
+      ),
+    ),
   )
+  // Niubiz: al terminar en su ventana, la página manda el código del pago y gestorIA lo autoriza una
+  // vez (`payPublicNiubiz`).
+  app.post("/public/stores/:link/orders/:token/payment-attempts/:attemptId/niubiz", async (c) => {
+    const input = await bodyOf(c, niubizPayInput)
+    const { link: name, token, attemptId } = c.req.param()
+    return c.json(await payPublicNiubiz(deps.ownerDb, name, token, attemptId, input, link))
+  })
   // Culqi (tablero 05): la página manda el código de la tarjeta de su ventana y gestorIA cobra.
   app.post("/public/stores/:link/orders/:token/payment-attempts/:attemptId/culqi", async (c) => {
     const input = await bodyOf(c, culqiPayInput)
@@ -2885,6 +2909,37 @@ export function createApp(deps: AppDeps) {
   })
   app.delete("/api/stores/:id/payment-gateways/izipay", async (c) =>
     c.json(await disconnectPaymentLink(deps.appDb, c.get("person"), c.req.param("id"), "izipay")),
+  )
+  // Niubiz: sus tres datos revisados al guardar. Sus formas de pago no llevan interruptor (las
+  // enciende Niubiz en el contrato): la pantalla dice cuáles cobra gestorIA sola y por qué.
+  app.get("/api/stores/:id/payment-gateways/niubiz", async (c) =>
+    c.json(await niubizStatus(deps.appDb, c.get("person"), c.req.param("id"), link)),
+  )
+  app.post("/api/stores/:id/payment-gateways/niubiz/keys", async (c) => {
+    const input = await bodyOf(c, niubizKeysInput)
+    return c.json(await connectNiubiz(deps.appDb, c.get("person"), c.req.param("id"), input, link))
+  })
+  app.post("/api/stores/:id/payment-gateways/niubiz/trial", async (c) =>
+    c.json(
+      await startNiubizTrial(
+        deps.appDb,
+        deps.ownerDb,
+        c.get("person"),
+        c.req.param("id"),
+        clientIp(c.req.raw.headers),
+        link,
+      ),
+    ),
+  )
+  app.post("/api/stores/:id/payment-gateways/niubiz/trial/:trialId/confirm", async (c) => {
+    const input = await bodyOf(c, niubizTrialInput)
+    const { id, trialId } = c.req.param()
+    return c.json(
+      await confirmNiubizTrial(deps.appDb, deps.ownerDb, c.get("person"), id, trialId, input, link),
+    )
+  })
+  app.delete("/api/stores/:id/payment-gateways/niubiz", async (c) =>
+    c.json(await disconnectPaymentLink(deps.appDb, c.get("person"), c.req.param("id"), "niubiz")),
   )
   // Cada forma de pago de Culqi con su interruptor: la ventana muestra solo las encendidas.
   app.put("/api/stores/:id/payment-gateways/culqi/methods", async (c) => {

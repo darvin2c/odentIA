@@ -10,14 +10,14 @@ import {
   storeEvent,
   storeHoliday,
   storeOnDeliveryPolicy,
-  storePaymentMethod,
   ZONE_LEADS,
 } from "@gestoria/db"
-import { and, asc, eq, gte, inArray, sql } from "drizzle-orm"
+import { and, asc, eq, gte, sql } from "drizzle-orm"
 import { z } from "zod"
 import type { Person } from "./account.js"
 import { holidaysIn, openDayFrom } from "./courier-availability.js"
 import { slotLabel, sortSlots, storeSlotsIn } from "./couriers.js"
+import { hasDoorMethodIn } from "./door-methods.js"
 import {
   areaDistricts,
   CITY_KM,
@@ -573,18 +573,7 @@ export async function deliverySetup(appDb: Db, person: Person, storeId: string) 
       })
       .from(storeOnDeliveryPolicy)
       .where(eq(storeOnDeliveryPolicy.storeId, storeId))
-    const doorMethods = await tx
-      .select({ id: storePaymentMethod.id })
-      .from(storePaymentMethod)
-      .where(
-        and(
-          eq(storePaymentMethod.storeId, storeId),
-          eq(storePaymentMethod.isActive, true),
-          eq(storePaymentMethod.collection, "on_delivery"),
-          inArray(storePaymentMethod.typeCode, ["10", "48"]),
-        ),
-      )
-      .limit(1)
+    const hasDoorMethod = await hasDoorMethodIn(tx, storeId)
     const { timeZone } = await storeClockIn(tx, storeId)
     const where = shop ? shipPointOf(shop) : null
     const area = where ? cityArea(where.point) : null
@@ -615,7 +604,7 @@ export async function deliverySetup(appDb: Db, person: Person, storeId: string) 
         advancePercent: policy?.advancePercent ?? null,
         onlyReturning: policy?.onlyReturning ?? false,
         /** Si hay efectivo o POS encendido en Cobros. */
-        hasDoorMethod: doorMethods.length > 0,
+        hasDoorMethod,
       },
       timeZone,
       currency: shop?.currency ?? "PEN",

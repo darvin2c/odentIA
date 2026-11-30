@@ -2099,10 +2099,12 @@ export async function orderDetailIn(
   })
   // «Venta de la campaña «…»»: pagado dentro de los 7 días del mensaje de una campaña (solo mide).
   const sale = order.test ? null : await orderCampaignIn(tx, storeId, order.id)
-  // Un pago con tarjeta de Culqi del que no se sabe si entró: lo revisa una persona en CulqiPanel.
+  // Un pago de Culqi o Niubiz del que no se sabe si entró: lo revisa una persona en su panel.
   const [cardInDoubt] = await tx
     .select({
       attemptId: paymentAttempt.id,
+      provider: paymentAttempt.provider,
+      purchaseNumber: paymentAttempt.providerRef,
       amountCents: paymentAttempt.amountCents,
       createdAt: paymentAttempt.createdAt,
     })
@@ -2111,14 +2113,17 @@ export async function orderDetailIn(
       and(
         eq(paymentAttempt.storeId, storeId),
         eq(paymentAttempt.orderId, order.id),
-        eq(paymentAttempt.provider, "culqi"),
+        inArray(paymentAttempt.provider, ["culqi", "niubiz"]),
         eq(paymentAttempt.status, "unknown"),
       ),
     )
   return {
     ...rest,
     number: order.code,
-    /** El pago con tarjeta en duda (Culqi), para «Revisé el pago con tarjeta»; null si no hay. */
+    /**
+     * El pago en duda (Culqi o Niubiz), para «Revisé el pago con tarjeta»; null si no hay. Con Niubiz
+     * va su número de compra, para buscarlo en su portal.
+     */
     cardInDoubt: cardInDoubt ?? null,
     currency,
     /** El IGV de su total, según el régimen de la tienda cuando nació; null: no se separa. */

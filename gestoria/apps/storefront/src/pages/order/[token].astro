@@ -51,6 +51,29 @@ interface IzipayCheckout {
 }
 let izipay: IzipayCheckout | null = null
 
+/** Niubiz: su ventana (`checkout.js`) se abre aquí; al terminar vuelve a `/api/order/<clave>/niubiz`. */
+interface NiubizCheckout {
+  attemptId: string
+  sdkURL: string
+  sessionToken: string
+  merchantId: string
+  purchaseNumber: string
+  amount: number
+  currency: string
+}
+let niubiz: (NiubizCheckout & { action: string }) | null = null
+/** Lo que dice la página al volver de la ventana de Niubiz (frases fijas). */
+const NIUBIZ_RESULT: Record<string, string> = {
+  ok: "Recibimos tu pago. Gracias.",
+  rejected: "Niubiz no aprobó el pago. Prueba con otra tarjeta u otra forma de pagar.",
+  doubt:
+    "No sabemos todavía si tu pago entró. La tienda lo está revisando y te escribe: no vuelvas a pagar.",
+  pagoefectivo:
+    "Ese código de PagoEfectivo no lo podemos confirmar. No lo pagues: elige otra forma de pago.",
+  error: "No pudimos confirmar tu pago. Mira el estado de tu pedido en un momento.",
+}
+const niubizSaid = NIUBIZ_RESULT[Astro.url.searchParams.get("niubiz") ?? ""] ?? ""
+
 try {
   if (!endpoint) Astro.response.status = 404
   else if (
@@ -61,13 +84,14 @@ try {
     message = "Abre el pedido desde el enlace de tu tienda."
   } else {
     if (Astro.request.method === "POST") {
+      // En Workers solo existen «follow» y «manual»: no se sigue ninguna redirección.
       const attempt = await withVisitor(fetch, Astro.request)(`${endpoint}/payment-attempts`, {
         method: "POST",
         redirect: "manual",
       })
       const data = (await attempt.json()) as {
         url?: string
-        checkout?: CulqiCheckout & IzipayCheckout & { provider: string }
+        checkout?: (CulqiCheckout & IzipayCheckout & NiubizCheckout) & { provider: string }
         error?: { message: string }
       }
       if (attempt.ok && data.url && new URL(data.url).protocol === "https:") {
@@ -95,6 +119,30 @@ try {
           title,
           methods: Array.isArray(methods) ? methods.filter((m) => typeof m === "string") : ["card"],
           orderId: typeof orderId === "string" ? orderId : null,
+        }
+      } else if (
+        attempt.ok &&
+        data.checkout?.provider === "niubiz" &&
+        /^https:\/\/static-content(-qas)?\.vnforapps\.com\//.test(data.checkout.sdkURL ?? "") &&
+        typeof data.checkout.sessionToken === "string" &&
+        /^[0-9]{12}$/.test(data.checkout.purchaseNumber ?? "") &&
+        /^[0-9a-f-]{36}$/.test(data.checkout.attemptId ?? "")
+      ) {
+        const { attemptId, sdkURL, sessionToken, merchantId, purchaseNumber, amount, currency } =
+          data.checkout
+        const action = new URL(
+          `/api/order/${token}/niubiz?attempt=${attemptId}&n=${purchaseNumber}`,
+          Astro.url.origin,
+        ).toString()
+        niubiz = {
+          attemptId,
+          sdkURL,
+          sessionToken,
+          merchantId: String(merchantId),
+          purchaseNumber,
+          amount: Number(amount),
+          currency,
+          action,
         }
       } else if (
         attempt.ok &&
@@ -171,22 +219,12 @@ const sofiStore = summary
     }
   : null
 ---
-
-{
-  summary && sofiStore ? (
-    <Base
-      title={`${statusTitle} · ${summary.shop.name}`}
-      siteName={summary.shop.name}
-      color={summary.shop.color}
-      icon={summary.shop.hasLogo ? "/brand/logo" : null}
-      noindex
-    >
       <OrderPageView
         client:load
         token={token}
         summary={summary}
-        message={message}
-        gatewayActive={Boolean(culqi || izipay)}
+        message={message || niubizSaid}
+        gatewayActive={Boolean(culqi || izipay || niubiz)}
       />
 
       {culqi && (
@@ -209,6 +247,19 @@ const sofiStore = summary
             </button>
             <button id="culqi-paid" type="button" class="vp-btn" hidden>
               Ya pagué
+            </button>
+          </section>
+        </div>
+      )}
+
+      {niubiz && (
+        <div class="vv vp sf-gateway-dock">
+          <section class="vp-box">
+            <p id="niubiz-status" role="status" aria-live="polite">
+              Abriendo el pago de Niubiz…
+            </p>
+            <button id="niubiz-again" type="button" class="vp-btn line" hidden>
+              Abrir otra vez el pago
             </button>
           </section>
         </div>
@@ -241,7 +292,20 @@ const sofiStore = summary
 
       <SofiPanel client:load store={sofiStore} />
 
-        {izipay && (
+        {niubiz && (
+        <div class="vv vp sf-gateway-dock">
+          <section class="vp-box">
+            <p id="niubiz-status" role="status" aria-live="polite">
+              Abriendo el pago de Niubiz…
+            </p>
+            <button id="niubiz-again" type="button" class="vp-btn line" hidden>
+              Abrir otra vez el pago
+            </button>
+          </section>
+        </div>
+      )}
+
+      {izipay && (
           <script
             is:inline
             define:vars={{
@@ -613,6 +677,64 @@ const sofiStore = summary
               else openWindow()
             }
             document.head.appendChild(script)
+          </script>
+        )}
+
+        {niubiz && (
+          <script is:inline define:vars={{ niubiz, buyerName: summary.name ?? "" }}>
+            // La ventana de Niubiz se abre dentro de esta página (no hay link de Niubiz). Al terminar, Niubiz
+            // envía el código del pago a nuestra ruta de vuelta (`action`), que le pide a gestorIA autorizarlo
+            // una vez. Esta página no toca la tarjeta ni el dinero.
+            {
+              const status = document.getElementById("niubiz-status")
+              const again = document.getElementById("niubiz-again")
+              const say = (text) => {
+                status.textContent = text
+              }
+              const loadScript = () =>
+                new Promise((resolve, reject) => {
+                  if (window.VisanetCheckout) return resolve()
+                  const script = document.createElement("script")
+                  script.src = niubiz.sdkURL
+                  script.onload = () =>
+                    window.VisanetCheckout ? resolve() : reject(new Error("sin ventana"))
+                  script.onerror = () => reject(new Error("sin ventana"))
+                  document.head.append(script)
+                })
+              const [firstName, ...rest] = buyerName.trim().split(/\s+/)
+              const open = async () => {
+                try {
+                  await loadScript()
+                  window.VisanetCheckout.configure({
+                    sessiontoken: niubiz.sessionToken,
+                    channel: "web",
+                    merchantid: niubiz.merchantId,
+                    purchasenumber: niubiz.purchaseNumber,
+                    amount: niubiz.amount.toFixed(2),
+                    expirationminutes: "20",
+                    timeouturl: location.href,
+                    merchantlogo: "",
+                    formbuttoncolor: "#000000",
+                    cardholdername: firstName ?? "",
+                    cardholderlastname: rest.join(" "),
+                    action: niubiz.action,
+                  })
+                  window.VisanetCheckout.open()
+                  say("Paga en la ventana de Niubiz. Al terminar volverás aquí.")
+                  again.hidden = false
+                } catch {
+                  say("No se pudo abrir el pago de Niubiz. Revisa tu conexión e inténtalo de nuevo.")
+                  again.hidden = false
+                }
+              }
+              // La sesión de Niubiz sirve una vez: abrir otra vez es pedir una nueva, como «Pagar ahora».
+              again.addEventListener("click", () => {
+                again.hidden = true
+                say("Abriendo el pago otra vez…")
+                document.querySelector('form[method="post"]')?.submit()
+              })
+              void open()
+            }
           </script>
         )}
     </Base>

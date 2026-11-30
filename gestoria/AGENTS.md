@@ -252,8 +252,8 @@ La app del Grupo Sallca para quien vende productos con envío por WhatsApp, Inst
   almacenamiento elige igual y no firma).
 - La foto sin fondo es una propuesta (`cutout`), cada una en su carpeta (`cutout_id`); la original
   no se borra nunca. Se hace solo si la persona lo pide («Quitar el fondo» en el menú de la foto) y
-  en su equipo (`apps/app/src/lib/background-removal.ts`: ONNX Runtime Web con WebGPU y BiRefNet lite, de
-  versión fija, bajados al pedirlo); sin WebGPU lo dice y no se toca el servidor. Nunca sola. Nadie borra un
+  en su equipo (`apps/app/src/lib/background-removal.ts`: ONNX Runtime Web y un modelo de
+  versión fija, bajados al pedirlo). Sin WebGPU usa el procesador (WASM) y avisa que tarda más. Nadie borra un
   archivo directo: la base anota la carpeta en `media_trash` al borrar la fila (también en
   cascada) y el servidor la borra (`emptyMediaTrash`).
 - La pantalla (`apps/app/src/product/photos.tsx`, `bulk-load.tsx`, `lib/media.ts`) achica la foto y
@@ -427,9 +427,11 @@ La app del Grupo Sallca para quien vende productos con envío por WhatsApp, Inst
 - Nada que cambie el dinero o lo que ve la clienta se guarda con un toque: el envío gratis, el pago
   al recibir y el viaje fallido van en «Reglas» (`saveDeliveryRules`, una transacción sobre la
   versión vista); encender o apagar el reparto, el recojo o la agencia, en su cajón o confirmando.
-- El mapa (`apps/app/src/delivery-settings/map.tsx`) es MapLibre con OpenFreeMap, en su propio
-  pedazo; a los 3 segundos sin fondo, el propio. Nunca es la única forma: la lista con el buscador
-  común y el teclado hacen lo mismo. Google, solo por enlace.
+- En Entregas y Despachos se comprueba WebGL2 antes de crear MapLibre. Si falta o falla el mapa,
+  Leaflet dibuja el fondo propio con los datos locales. Entregas conserva la selección de distritos
+  y los colores de zona; Despachos, los repartidores y sus paradas. Si también falla Leaflet, se
+  avisa junto a la lista, que sigue disponible. Con MapLibre, Entregas pasa al fondo propio tras
+  tres segundos sin OpenFreeMap. Google, solo por enlace.
 - Las franjas de una zona son de las de la tienda (`store.delivery_slots`): no hay otra lista.
 - Quién paga el viaje fallido es `store.failed_trip`: Sofi lo dice antes de que pague y, si lo paga la
   clienta, «No se entregó» deja el cargo del viaje en el saldo del pedido (abajo, «El pago contra
@@ -1124,6 +1126,18 @@ La app del Grupo Sallca para quien vende productos con envío por WhatsApp, Inst
   que falta se suma a `shared/` en su propio cambio, no se copia aquí. Lo vigila
   `apps/app/src/lib/no-duplicates.test.ts`: falla si vuelve un `Sheet` propio de formulario o una de
   las piezas que se quitaron (`FormSheet`, `useDirty`, `SELECT_CLASSES`, `FormAlert`, `ErrorBlock`…).
+
+## Compatibilidad del navegador
+
+- Antes de usar una capacidad opcional, comprueba que esté disponible y maneja el fallo al usarla. Si no hay respaldo, muestra el aviso en la tarea afectada y conserva la lista, el borrador o la foto para que la persona pueda seguir.
+- La app se arma para Chrome 111, Safari 16.4 y Firefox 114. Una API que llegó después (también si
+  la usa `shared/` o una biblioteca) se pone en `apps/app/src/lib/compat.ts`, solo si falta; ahí
+  está también el almacenamiento en memoria para cuando el navegador lo bloquea.
+- El video (`lib/media.ts`) se vuelve a codificar con WebCodecs; donde no se puede, el H.264 Main o
+  Baseline sin cuadros B se copia sin codificar. El sonido AAC se copia siempre; si no hay cómo
+  prepararlo, se sube y se dice que quedó sin sonido.
+- Sofi en 3D y su moto piden WebGL 2 con aceleración; sin ella queda la Sofi de CSS y el
+  seguimiento sin moto.
 
 ## Trabajo
 

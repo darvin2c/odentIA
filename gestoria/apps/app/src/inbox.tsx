@@ -61,7 +61,14 @@ function Inbox() {
     Record<string, { text: string; id: string; template?: { name: string; language: string } }>
   >({})
   const introKey = `inbox-intro:${store.id}:${meId}`
-  const [intro, showIntro] = useState(() => localStorage.getItem(introKey) !== "seen")
+  const [intro, showIntro] = useState(() => {
+    try {
+      return localStorage.getItem(introKey) !== "seen"
+    } catch {
+      // Con el almacenamiento bloqueado la Bandeja abre igual.
+      return true
+    }
+  })
   const list = useQuery({
     queryKey: listKey,
     queryFn: () => api<{ chats: Chat[]; connected: boolean }>(base + "/inbox"),
@@ -199,8 +206,12 @@ function Inbox() {
             className="min-h-11"
             variant="outline"
             onClick={() => {
-              localStorage.setItem(introKey, "seen")
               showIntro(false)
+              try {
+                localStorage.setItem(introKey, "seen")
+              } catch {
+                // Sin almacenamiento vuelve a salir la próxima vez.
+              }
             }}
           >
             Entendido

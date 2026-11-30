@@ -666,9 +666,12 @@ export function closing() {
  */
 export function loadSofi(quieta: boolean): Sofi {
   let real: Sofi | null = null
-  import("./sofi").then((m) => {
-    real = m.createSofi(quieta)
-  })
+  import("./sofi")
+    .then((m) => {
+      real = m.createSofi(quieta)
+    })
+    // No llegó (sin señal) o el navegador no la pudo leer: queda la de CSS.
+    .catch(() => document.documentElement.classList.add("sin-sofi"))
   return {
     humor: (el, h) => real?.humor(el, h),
     mirar: (p) => real?.mirar(p),

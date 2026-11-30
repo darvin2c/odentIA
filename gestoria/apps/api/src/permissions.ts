@@ -68,7 +68,7 @@ const SALES: readonly StorePermission[] = [
 
 /**
  * Soporte de gestorIA, mientras su entrada esté aceptada (ADR 0214): no es del equipo ni un rol que
- * se da, y solo mira lo que no se toca al mirarlo (la tienda, su equipo, Cobros y su catálogo, sin
+ * se da, y solo mira lo que no se toca al mirarlo (la tienda, su equipo y su catálogo, sin
  * costos). Lo que se lee con permisos que también escriben (atender, pagos, entregas) queda fuera, y
  * no le pide ayuda a su propio equipo (`help.request`).
  */
@@ -81,7 +81,7 @@ export const ROLE_PERMISSIONS: Record<StoreSeat, readonly StorePermission[]> = {
   owner: TEAM,
   admin: TEAM.filter((permission) => permission !== "plan"),
   sales: SALES,
-  support: ["store.view", "team.view", "payments.view", "catalog.view"],
+  support: ["store.view", "team.view", "catalog.view"],
   courier: ["courier.deliver"],
 }
 

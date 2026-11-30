@@ -1,7 +1,7 @@
 import { mkdirSync } from "node:fs"
 import { resolve } from "node:path"
 import { expect, type Page, test } from "@playwright/test"
-import { ACCOUNT, choose, STORE_ID, surface, type Who } from "./environment"
+import { ACCOUNT, choose, STORE_ID, surface, type Who, withoutWebGL2 } from "./environment"
 
 /**
  * Entregas con el mapa real (lienzo «Entregas con un mapa real»), en un navegador contra su
@@ -165,6 +165,7 @@ test("Rosa pone su punto, confirma las zonas que propone gestorIA y las ajusta",
 
 test("en el teléfono: la lista primero y el mapa a pantalla completa", async ({ page }) => {
   await as("rosa")
+  await withoutWebGL2(page)
   await page.setViewportSize(PHONE)
   await page.goto(`${BASE}/settings/delivery`)
   await expect(page.getByRole("list", { name: "Zonas" }).first()).toContainText("Cerca")
@@ -173,6 +174,7 @@ test("en el teléfono: la lista primero y el mapa a pantalla completa", async ({
   await page.getByRole("button", { name: "Ver en el mapa" }).first().click()
   const full = page.getByRole("dialog", { name: "Tus zonas en el mapa" })
   await expect(full).toBeVisible()
+  await expect(full.locator(".leaflet-container [data-district]").first()).toBeVisible()
   await expect(full.getByRole("list", { name: "Zonas" })).toContainText("Cerca")
   await shot(page, "entregas-mapa-telefono")
   await full.getByRole("button", { name: "Cerrar el mapa" }).click()

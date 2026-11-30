@@ -5,6 +5,7 @@ import { VpWhatsAppIcon } from "@gestoria/app/storefront/product"
 import { ShoppingBag } from "lucide-react"
 import { type SyntheticEvent, useEffect, useRef, useState } from "react"
 import { type ChatDetail, EVENTS, request } from "../lib/events"
+import { newId } from "../lib/new-id"
 import { useStorefront } from "./useStorefront"
 import "./sofi-panel.css"
 
@@ -33,19 +34,22 @@ const SUGGESTIONS = ["¿Qué talla me queda?", "¿Cuánto cuesta el envío?", "�
 const DRAFT_KEY = "gestoria_sofi_draft"
 const RETRIES = 5
 
+// El borrador, también en memoria: con el almacenamiento bloqueado, repetir un envío conserva su id.
+let held: Draft | null = null
 function stored(): Draft | null {
   try {
-    return JSON.parse(sessionStorage.getItem(DRAFT_KEY) ?? "null")
+    return JSON.parse(sessionStorage.getItem(DRAFT_KEY) ?? "null") ?? held
   } catch {
-    return null
+    return held
   }
 }
 function keep(draft: Draft | null) {
+  held = draft
   try {
     if (draft) sessionStorage.setItem(DRAFT_KEY, JSON.stringify(draft))
     else sessionStorage.removeItem(DRAFT_KEY)
   } catch {
-    // Sin almacenamiento el borrador vive solo en la caja de texto.
+    // Sin almacenamiento el borrador vive mientras la página esté abierta.
   }
 }
 
@@ -228,7 +232,7 @@ export function SofiPanel({ store }: { store: Showcase["store"] }) {
     const message = (said ?? text).trim()
     if (!message || busy) return
     const draft = stored()
-    const next = draft?.text === message ? draft : { id: crypto.randomUUID(), text: message }
+    const next = draft?.text === message ? draft : { id: newId(), text: message }
     keep(next)
     if (said) setText(said)
     void deliver(next)
@@ -409,7 +413,7 @@ export function SofiPanel({ store }: { store: Showcase["store"] }) {
                 setText(now)
                 const draft = stored()
                 if (draft?.text !== now.trim())
-                  keep(now.trim() ? { id: crypto.randomUUID(), text: now.trim() } : null)
+                  keep(now.trim() ? { id: newId(), text: now.trim() } : null)
               }}
             />
             <button type="submit" disabled={busy} aria-label="Enviar">

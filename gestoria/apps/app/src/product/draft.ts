@@ -88,7 +88,15 @@ const RETRY = 5000
 const storageKey = (id: string) => `gestoria:ficha:${id}`
 
 /** Una copia que se puede cambiar sin tocar el original. */
-const clone = <T>(value: T): T => structuredClone(value)
+const clone = <T>(value: T): T =>
+  typeof structuredClone === "function" ? structuredClone(value) : copyData(value)
+
+/** Sin `structuredClone` (navegadores antiguos): la ficha es solo datos, listas y objetos. */
+export function copyData<T>(value: T): T {
+  if (Array.isArray(value)) return value.map(copyData) as T
+  if (value === null || typeof value !== "object") return value
+  return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, copyData(item)])) as T
+}
 /** Esta pestaña: un borrador que otra pestaña está guardando no se recupera aquí. */
 const TAB = typeof crypto !== "undefined" ? crypto.randomUUID() : "pestaña"
 /** Lo que se considera vivo: otra pestaña que anotó su borrador hace menos de esto. */

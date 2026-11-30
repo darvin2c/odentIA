@@ -25,6 +25,14 @@ type Fetch = typeof fetch
 
 const WAIT_MS = 15_000
 
+/** Cuánto se espera una respuesta. Sin `AbortSignal.timeout` (iPhone con iOS 15), a mano. */
+function deadline(ms: number): AbortSignal {
+  if (typeof AbortSignal.timeout === "function") return AbortSignal.timeout(ms)
+  const controller = new AbortController()
+  setTimeout(() => controller.abort(), ms)
+  return controller.signal
+}
+
 /** La clave de una salida, de lo que va después de `#`; null si no tiene su forma. */
 export function trackingKey(hash: string): string | null {
   const key = hash.replace(/^#/, "")
@@ -41,7 +49,7 @@ export async function readRelease(apiURL: string, send: Fetch = fetch): Promise<
     const res = await send(`${apiURL}/api/courier/app-version`, {
       credentials: "omit",
       cache: "no-store",
-      signal: AbortSignal.timeout(WAIT_MS),
+      signal: deadline(WAIT_MS),
     })
     if (!res.ok) return { state: "error" }
     const body = (await res.json()) as { url?: unknown }
@@ -66,7 +74,7 @@ export async function readTracking(
       credentials: "omit",
       cache: "no-store",
       referrerPolicy: "no-referrer",
-      signal: AbortSignal.timeout(WAIT_MS),
+      signal: deadline(WAIT_MS),
     })
     if (res.status === 404) return { state: "ended" }
     if (!res.ok) return { state: "error" }

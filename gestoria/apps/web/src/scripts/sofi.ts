@@ -59,21 +59,45 @@ export type Sofi = {
   hablar(): void
 }
 
+/**
+ * three.js pide WebGL 2. Sin aceleración (equipos sin tarjeta gráfica o con una que el navegador
+ * no usa), dibujarla a pantalla completa con el procesador traba la página: queda la de CSS.
+ */
 function hayWebGL(): boolean {
   try {
     const c = document.createElement("canvas")
-    return !!(c.getContext("webgl2") || c.getContext("webgl"))
+    const context = c.getContext("webgl2", { failIfMajorPerformanceCaveat: true })
+    context?.getExtension("WEBGL_lose_context")?.loseContext()
+    return !!context
   } catch {
     return false
   }
 }
 
-export function createSofi(quieta: boolean): Sofi | null {
-  const elementos = [...document.querySelectorAll<HTMLElement>("[data-sofi]")]
-  if (!elementos.length || !hayWebGL()) {
-    document.documentElement.classList.add("sin-sofi")
+/** La Sofi quieta de CSS (`.sin-sofi`, base.css). */
+function fallBack(): null {
+  document.documentElement.classList.add("sin-sofi")
+  return null
+}
+
+function createRenderer(canvas: HTMLCanvasElement): WebGLRenderer | null {
+  try {
+    return new WebGLRenderer({
+      canvas,
+      alpha: true,
+      antialias: true,
+      premultipliedAlpha: true,
+      powerPreference: "high-performance",
+      failIfMajorPerformanceCaveat: true,
+    })
+  } catch {
     return null
   }
+}
+
+export function createSofi(quieta: boolean): Sofi | null {
+  const elementos = [...document.querySelectorAll<HTMLElement>("[data-sofi]")]
+  if (!elementos.length || !hayWebGL()) return fallBack()
   const places: Place[] = elementos.map((el) => ({
     el,
     escala: Number(el.dataset.sofiEscala ?? "0.5"),
@@ -88,14 +112,22 @@ export function createSofi(quieta: boolean): Sofi | null {
 
   const phone = matchMedia("(max-width: 767px)").matches
   let dprTope = phone ? 1.5 : 1.75
-  const renderer = new WebGLRenderer({
-    canvas: canvas,
-    alpha: true,
-    antialias: true,
-    premultipliedAlpha: true,
-    powerPreference: "high-performance",
-  })
+  const renderer = createRenderer(canvas)
+  if (!renderer) {
+    canvas.remove()
+    return fallBack()
+  }
   renderer.setClearColor(0x000000, 0)
+  // Si el equipo le quita el contexto o el dibujo no compila, también queda la de CSS.
+  let off = false
+  const giveUp = () => {
+    if (off) return
+    off = true
+    canvas.remove()
+    fallBack()
+  }
+  canvas.addEventListener("webglcontextlost", giveUp)
+  renderer.debug.onShaderError = giveUp
 
   const scene = new Scene()
   const camera = new OrthographicCamera(-1, 1, 1, -1, -2000, 2000)
@@ -229,6 +261,7 @@ export function createSofi(quieta: boolean): Sofi | null {
   window.addEventListener("scroll", () => (scrolleo = true), { passive: true })
 
   const cuadro = (ahora: number) => {
+    if (off) return
     requestAnimationFrame(cuadro)
     if (!visible) return
     let dt = Math.min((ahora - last) / 1000, 1 / 20)

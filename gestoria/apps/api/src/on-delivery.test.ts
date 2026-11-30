@@ -161,16 +161,17 @@ const create = async (over: Json = {}, who: Who = "lucia") => {
 }
 const detail = async (id: string, who: Who = "lucia") =>
   (await call(who, "GET", `${base}/orders/${id}`)).json.order as Json
-const policy = (over: Json = {}) =>
-  call("rosa", "PUT", `${base}/on-delivery-policy`, {
+/** Quién paga el viaje es de Entregas: las pruebas lo dejan en la tienda antes de guardar Cobros. */
+const policy = async ({ failedTrip, ...over }: Json = {}) => {
+  if (failedTrip) await db.ownerDb.update(store).set({ failedTrip }).where(eq(store.id, storeId))
+  return call("rosa", "PUT", `${base}/on-delivery-policy`, {
     enabled: true,
     maxCents: null,
     advance: "none",
     onlyReturning: false,
-    failedTrip: "first_store",
-    places: [],
     ...over,
   })
+}
 const withCourier = (id: string, name: string) =>
   call("lucia", "POST", `${base}/orders/${id}/courier`, { courier: { name } })
 const shipped = (id: string) => call("lucia", "POST", `${base}/orders/${id}/shipped`, {})
@@ -426,41 +427,33 @@ describe("la política en Configuración › Cobros", () => {
       maxCents: null,
       advance: "none",
       onlyReturning: false,
-      failedTrip: "first_store",
-      places: [],
     })
     expect((off.json.examples as Json[]).every((e) => !e.ok)).toBe(true)
     expect(off.json.examples[0].sofi).toContain("por ahora la tienda no cobra al recibir")
     expect((await call("rosa", "GET", `${base}/on-delivery-policy`)).json.saved).toBe(false)
   })
 
-  it("guardar deja la política, quién paga el viaje y la marca de cada zona, la misma de Entregas", async () => {
-    const saved = await policy({
-      maxCents: 40000,
-      failedTrip: "customer",
-      places: [
-        { methodId: ids.reparto, zone: "Lima Moderna", accepts: true },
-        { methodId: ids.reparto, zone: "Lejanos", accepts: true },
-      ],
-    })
+  it("guardar deja la política; las zonas y quién paga el viaje siguen siendo los de Entregas", async () => {
+    const saved = await policy({ maxCents: 40000, failedTrip: "customer" })
     expect(saved.status).toBe(200)
     expect(saved.json).toMatchObject({ saved: true, failedTrip: "customer" })
     expect(saved.json.examples[2]).toMatchObject({ ok: false })
     expect(saved.json.examples[2].rule).toMatch(/^Al recibir, hasta S\/\s400\.$/)
-    // Entregas ve lo mismo: es la misma zona.
+    // Cobros no cambia zonas ni el viaje, aunque una llamada vieja los mande.
+    const ignored = await call("rosa", "PUT", `${base}/on-delivery-policy`, {
+      enabled: true,
+      maxCents: 40000,
+      advance: "none",
+      onlyReturning: false,
+      failedTrip: "store",
+      places: [{ methodId: ids.reparto, zone: "Lejanos", accepts: true }],
+    })
+    expect(ignored.status).toBe(200)
+    expect(ignored.json.failedTrip).toBe("customer")
     const lists = (await call("rosa", "GET", `${base}/payments-and-delivery`)).json
       .deliveries as Json[]
     const reparto = lists.find((d) => d.id === ids.reparto)!
-    expect(reparto.zones.map((z: Json) => z.payOnDelivery)).toEqual([true, true])
-    // Una zona que ya no está no se pisa.
-    const stale = await policy({ places: [{ methodId: ids.reparto, zone: "Otra", accepts: true }] })
-    expect(stale.status).toBe(409)
-    // Vuelve Lejanos a «no» para lo que sigue.
-    await policy({
-      maxCents: 40000,
-      failedTrip: "customer",
-      places: [{ methodId: ids.reparto, zone: "Lejanos", accepts: false }],
-    })
+    expect(reparto.zones.map((z: Json) => z.payOnDelivery)).toEqual([true, false])
   })
 
   it("Ventas mira Cobros sin poder cambiar nada (403) y otra tienda no ve nada", async () => {
