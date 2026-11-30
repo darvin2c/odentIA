@@ -1,344 +1,345 @@
-import { Badge, Button, FieldGroup, Input, toast } from "@odentia/ui"
-import {
-  DatePickerButton,
-  EmptyState,
-  ErrorState,
-  FormPanel,
-  LoadingState,
-  useAppForm,
-  useFormSurface,
-} from "@odentia/ui-patterns"
-import { useQuery, useQueryClient } from "@tanstack/react-query"
-import { useStore } from "@tanstack/react-form"
-import { Plus, Tags } from "lucide-react"
-import { useState } from "react"
-import { useCatalog } from "./catalog"
+import { Badge, Input, toast } from "@odentia/ui"
+import { ConfirmDialog, EmptyState, ErrorState, LoadingState, ViewTabs } from "@odentia/ui-patterns"
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
+import { ChevronRight, Pencil, Plus, Square, Tags } from "lucide-react"
+import { useEffect, useRef, useState } from "react"
 import { api } from "./lib/api"
-import { money, readMoney } from "./lib/store"
+import {
+  daysWindow,
+  flashWindow,
+  leftText,
+  type Promo,
+  type PromoState,
+  promoSummary,
+  serverClock,
+  unitWord,
+} from "./lib/promotions"
+import { Photo } from "./parts"
+import { PromotionForm } from "./promotion-form"
+import { PromotionMeta } from "./promotion-meta"
+import { PromotionProfit } from "./promotion-profit"
 import { StoreHeader, useStoreContext } from "./stores"
 
-type PromoKind = "percent" | "price" | "quantity"
-interface Promo {
-  id: string
-  name: string
-  kind: PromoKind
-  value: number
-  minQuantity: number
-  startsAt: string
-  endsAt: string
-  endedAt: string | null
-  flash: boolean
-  items: { productId: string; name: string }[]
+/**
+ * Promociones (lienzo «Crear productos y promociones», tableros 05 y 06): todas en una lista, con
+ * lo que van vendiendo, y su detalle. Crear y cambiar es de quien puede cambiar los precios
+ * (`settings`); Ventas ve la lista para saber qué ofrecer, sin montos. El contador de una relámpago
+ * parte de la hora del servidor, no de la del celular (D14).
+ */
+
+const TITLES: Record<PromoState, string> = {
+  active: "Activas",
+  scheduled: "Programadas",
+  ended: "Terminadas",
 }
-const titles = { active: "Activas", scheduled: "Programadas", ended: "Terminadas" } as const
-function timing(p: Promo, now: number): keyof typeof titles {
-  if (p.endedAt || Date.parse(p.endsAt) <= now) return "ended"
-  return Date.parse(p.startsAt) > now ? "scheduled" : "active"
+const queryOf = (storeId: string) => ["promociones", storeId] as const
+
+type View = { kind: "list" } | { kind: "new"; productId: string | null } | { kind: "detail"; id: string } | { kind: "edit"; id: string }
+
+/** Desde la ficha de un producto («Poner en promoción») llega `?product=`; con `?id=`, abre una. */
+function initialView(): View {
+  const qs = new URLSearchParams(location.search)
+  const product = qs.get("product")
+  const id = qs.get("id")
+  if (id) return { kind: "detail", id }
+  if (product) return { kind: "new", productId: product }
+  return { kind: "list" }
 }
-function followingDay(day: string) {
-  const date = new Date(day + "T12:00:00Z")
-  date.setUTCDate(date.getUTCDate() + 1)
-  return date.toISOString().slice(0, 10)
-}
-function PromoForm({ onClose, productId }: { onClose: () => void; productId: string | null }) {
+
+function usePromotions() {
   const { store } = useStoreContext()
-  const catalog = useCatalog(store.id)
-  const queryClient = useQueryClient()
-  const today = new Intl.DateTimeFormat("sv-SE", { timeZone: store.timeZone }).format(new Date())
-  const form = useAppForm({
-    defaultValues: {
-      name: "",
-      selection: "chosen",
-      category: "",
-      items: productId ? [productId] : ([] as string[]),
-      kind: "percent",
-      amount: "20",
-      min: "2",
-      start: today,
-      end: today,
-      flash: false,
-      from: "18:00",
-      until: "21:00",
-      limit: "",
-      pay: "30",
+  const received = useRef(Date.now())
+  const list = useQuery({
+    queryKey: queryOf(store.id),
+    queryFn: async () => {
+      const data = await api<{ promotions: Promo[] }>(`/api/stores/${store.id}/promotions`)
+      received.current = Date.now()
+      return data.promotions
     },
-    onSubmit: async ({ value: v }) => {
-      const items = products.filter(
-        (p) =>
-          v.selection === "all" ||
-          (v.selection === "category"
-            ? Boolean(v.category) && p.category === v.category
-            : v.items.includes(p.id)),
-      )
-      if (!v.name.trim() || !items.length)
-        throw new Error("Escribe el nombre y elige los productos.")
-      const amount = v.kind === "percent" ? Number(v.amount) : readMoney(v.amount, store.currency)
-      if (!amount || !Number.isInteger(amount)) throw new Error("Revisa el valor de la promoción.")
-      await api(`/api/stores/${store.id}/promotions`, {
-        method: "POST",
-        body: {
-          name: v.name,
-          kind: v.kind,
-          value: amount,
-          minQuantity: v.kind === "quantity" ? Number(v.min) : 1,
-          startsAt: v.start + "T" + (v.flash ? v.from : "00:00") + ":00",
-          endsAt:
-            (v.flash ? v.end : followingDay(v.end)) + "T" + (v.flash ? v.until : "00:00") + ":00",
-          flash: v.flash,
-          unitLimit: v.flash && v.limit ? Number(v.limit) : null,
-          payMinutes: v.flash ? Number(v.pay) : null,
-          items: items.map((p) => ({ productId: p.id })),
-        },
-      })
-      await queryClient.invalidateQueries({ queryKey: ["promociones", store.id] })
-      await queryClient.invalidateQueries({ queryKey: ["catalogo", store.id] })
-      toast.success("Promoción guardada.")
-      onClose()
-    },
+    refetchInterval: 30_000,
   })
-  const surface = useFormSurface(form)
-  const values = useStore(form.store, (s) => s.values)
-  const products = catalog.data?.products ?? []
-  const field = (
-    name: "amount" | "name" | "min" | "limit" | "from" | "until",
-    label: string,
-    type = "text",
-  ) => <form.AppField name={name}>{(f) => <f.TextField label={label} type={type} />}</form.AppField>
-  return (
-    <>
-      <StoreHeader title="Nueva promoción" />
-      <FormPanel
-        {...surface}
-        title="Nueva promoción"
-        submitLabel="Guardar"
-        onClose={onClose}
-        className="max-w-4xl rounded-xl border"
-      >
-        <FieldGroup>
-          {field("name", "Nombre")}
-          <form.AppField name="selection">
-            {(f) => (
-              <f.SelectField
-                label="¿Qué productos?"
-                options={[
-                  { value: "chosen", label: "Los que elijo" },
-                  { value: "category", label: "Una categoría" },
-                  { value: "all", label: "Todo el catálogo" },
-                ]}
-              />
-            )}
-          </form.AppField>
-          {values.selection === "category" && (
-            <form.AppField name="category">
-              {(f) => (
-                <f.SelectField
-                  label="Categoría"
-                  options={[
-                    ...new Set(products.flatMap((p) => (p.category ? [p.category] : []))),
-                  ].map((c) => ({ label: c, value: c }))}
-                />
-              )}
-            </form.AppField>
-          )}
-          {values.selection === "chosen" && (
-            <form.AppField name="items">
-              {(f) => (
-                <fieldset className="grid max-h-64 gap-2 overflow-auto">
-                  <legend className="mb-2 font-medium">Elige los productos</legend>
-                  {products.map((p) => (
-                    <label key={p.id} className="flex min-h-10 items-center gap-3">
-                      <input
-                        type="checkbox"
-                        checked={f.state.value.includes(p.id)}
-                        onChange={(e) =>
-                          f.handleChange(
-                            e.target.checked
-                              ? [...f.state.value, p.id]
-                              : f.state.value.filter((id) => id !== p.id),
-                          )
-                        }
-                      />
-                      {p.name}
-                    </label>
-                  ))}
-                </fieldset>
-              )}
-            </form.AppField>
-          )}
-          {catalog.isError && (
-            <ErrorState error={catalog.error} onRetry={() => void catalog.refetch()} />
-          )}
-          <form.AppField name="kind">
-            {(f) => (
-              <f.SelectField
-                label="¿Qué promoción?"
-                options={[
-                  { value: "percent", label: "Un porcentaje menos" },
-                  { value: "price", label: "Precio especial" },
-                  { value: "quantity", label: "Lleva más, paga menos" },
-                ]}
-              />
-            )}
-          </form.AppField>
-          {values.kind === "quantity" && field("min", "Desde cuántas unidades", "number")}
-          {field("amount", values.kind === "percent" ? "Cuánto menos (%)" : "Precio por unidad")}
-          <div className="grid grid-cols-2 gap-3">
-            {(["start", "end"] as const).map((key) => (
-              <form.AppField key={key} name={key}>
-                {(f) => (
-                  <f.Control label={key === "start" ? "Desde" : "Hasta"}>
-                    {(c) => (
-                      <DatePickerButton
-                        {...c.props}
-                        value={f.state.value}
-                        min={key === "end" ? values.start : undefined}
-                        onChange={f.handleChange}
-                      />
-                    )}
-                  </f.Control>
-                )}
-              </form.AppField>
-            ))}
-          </div>
-          <form.AppField name="flash">
-            {(f) => (
-              <label className="flex min-h-11 items-center gap-3">
-                <input
-                  type="checkbox"
-                  checked={f.state.value}
-                  onChange={(e) => f.handleChange(e.target.checked)}
-                />
-                Relámpago · con hora, contador y unidades contadas
-              </label>
-            )}
-          </form.AppField>
-          {values.flash && (
-            <>
-              <div className="grid grid-cols-2 gap-3">
-                {field("from", "Hora de inicio", "time")}
-                {field("until", "Hora de fin", "time")}
-              </div>
-              {field("limit", "Unidades en oferta (opcional)", "number")}
-              <form.AppField name="pay">
-                {(f) => (
-                  <f.SelectField
-                    label="Plazo para pagar"
-                    options={["15", "30", "60"].map((n) => ({ value: n, label: n + " minutos" }))}
-                  />
-                )}
-              </form.AppField>
-            </>
-          )}
-        </FieldGroup>
-      </FormPanel>
-    </>
-  )
+  const serverNow = list.data?.[0]?.serverNow
+  // La hora del servidor al leer, más lo que pasó desde entonces: nunca el reloj del celular solo.
+  const clock = serverNow ? serverClock(serverNow, received.current) : () => Date.now()
+  return { list, clock }
+}
+
+/** Una hora que corre sola cada medio minuto para decir «Quedan 2 h 14». */
+function useTick() {
+  const [, set] = useState(0)
+  useEffect(() => {
+    const timer = setInterval(() => set((n) => n + 1), 30_000)
+    return () => clearInterval(timer)
+  }, [])
+}
+
+function StateBadge({ promo, now }: { promo: Promo; now: number }) {
+  const left = Date.parse(promo.endsAt) - now
+  if (promo.state === "active" && promo.flash)
+    return <Badge variant="warning">● Quedan {leftText(left)}</Badge>
+  if (promo.state === "active") return <Badge variant="success">● Activa</Badge>
+  if (promo.state === "scheduled") return <Badge variant="outline">Programada</Badge>
+  return <Badge variant="secondary">Terminada</Badge>
+}
+
+/** Lo que va vendiendo, sin dinero: los pares contados al pedir (el dinero es de «Te quedó»). */
+function sellingText(promo: Promo) {
+  const unit = unitWord(promo.items[0]?.industry ?? null, true)
+  if (promo.unitLimit !== null) return `${promo.unitsSold} de ${promo.unitLimit} ${unit}`
+  if (promo.unitsSold === 0) return promo.state === "scheduled" ? "Aún no empieza" : "Sin ventas todavía"
+  return `${promo.unitsSold} ${unitWord(promo.items[0]?.industry ?? null, promo.unitsSold !== 1)}`
 }
 
 export function PromotionsPage() {
   const { store } = useStoreContext()
-  const qs = new URLSearchParams(location.search)
-  const [adding, setAdding] = useState(qs.has("product"))
-  const [tab, setTab] = useState<keyof typeof titles>("active")
+  const queryClient = useQueryClient()
+  const [view, setView] = useState<View>(initialView)
+  const [tab, setTab] = useState<PromoState>("active")
   const [search, setSearch] = useState("")
+  const { list, clock } = usePromotions()
+  useTick()
   const canEdit = store.permissions.includes("settings")
-  const list = useQuery({
-    queryKey: ["promociones", store.id],
-    queryFn: () => api<{ promotions: Promo[] }>(`/api/stores/${store.id}/promotions`),
-    refetchInterval: 30000,
-  })
-  const rows = list.data?.promotions ?? []
-  const date = (iso: string) =>
-    new Intl.DateTimeFormat("es", {
-      month: "short",
-      day: "numeric",
-      timeZone: store.timeZone,
-    }).format(new Date(iso))
-  const now = Date.now()
-  if (adding && canEdit)
-    return <PromoForm productId={qs.get("product")} onClose={() => setAdding(false)} />
+  const rows = list.data ?? []
+  const now = clock()
+  const back = () => {
+    if (location.search) history.replaceState(null, "", location.pathname)
+    setView({ kind: "list" })
+  }
+
+  if ((view.kind === "new" || view.kind === "edit") && canEdit) {
+    const editing = view.kind === "edit" ? (rows.find((p) => p.id === view.id) ?? null) : null
+    if (view.kind === "edit" && !editing) return list.isPending ? <LoadingState message="Cargando promoción" /> : null
+    return (
+      <PromotionForm
+        promo={editing}
+        productId={view.kind === "new" ? view.productId : null}
+        onClose={() => (editing ? setView({ kind: "detail", id: editing.id }) : back())}
+        onSaved={(id, publish) => {
+          if (location.search) history.replaceState(null, "", location.pathname)
+          setView(publish ? { kind: "detail", id } : editing ? { kind: "detail", id } : { kind: "list" })
+        }}
+      />
+    )
+  }
+
+  if (view.kind === "detail" || view.kind === "edit") {
+    const promo = rows.find((p) => p.id === (view as { id: string }).id)
+    if (list.isPending) return <LoadingState message="Cargando promoción" />
+    if (!promo)
+      return (
+        <>
+          <StoreHeader title="Promociones" />
+          <EmptyState icon={Tags} title="Esa promoción ya no está" actionLabel="Ver las promociones" onAction={back} />
+        </>
+      )
+    return (
+      <PromotionDetail
+        promo={promo}
+        now={now}
+        canEdit={canEdit}
+        onBack={back}
+        onEdit={() => setView({ kind: "edit", id: promo.id })}
+        onChanged={() => queryClient.invalidateQueries({ queryKey: queryOf(store.id) })}
+      />
+    )
+  }
+
+  const inTab = rows.filter((p) => p.state === tab)
+  const shown = inTab.filter((p) => p.name.toLowerCase().includes(search.toLowerCase()))
   return (
     <>
       <StoreHeader
         title="Promociones"
         primary={
-          canEdit
-            ? { label: "Nueva promoción", icon: <Plus />, onClick: () => setAdding(true) }
-            : undefined
+          canEdit ? { label: "Nueva promoción", icon: <Plus />, onClick: () => setView({ kind: "new", productId: null }) } : undefined
         }
       />
-      <div className="flex flex-wrap gap-2">
-        {Object.entries(titles).map(([key, label]) => (
-          <Button
-            key={key}
-            variant={key === tab ? "secondary" : "ghost"}
-            aria-pressed={key === tab}
-            onClick={() => setTab(key as keyof typeof titles)}
-          >
-            {label} · {rows.filter((p) => timing(p, now) === key).length}
-          </Button>
-        ))}
-      </div>
+      <ViewTabs
+        label="Qué promociones ver"
+        value={tab}
+        onValueChange={setTab}
+        options={(Object.keys(TITLES) as PromoState[]).map((value) => ({
+          value,
+          label: TITLES[value],
+          count: rows.filter((p) => p.state === value).length,
+        }))}
+      />
       {list.isPending ? (
         <LoadingState message="Cargando promociones" />
       ) : list.isError ? (
         <ErrorState error={list.error} onRetry={() => void list.refetch()} />
       ) : (
         <>
-          {rows.length > 10 && (
+          {rows.length > 10 ? (
             <Input
               placeholder="Buscar promoción"
               aria-label="Buscar promoción"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
             />
-          )}
-          {rows.some((p) => timing(p, now) === tab) ? (
-            <div className="divide-y rounded-xl border bg-card">
-              {rows
-                .filter(
-                  (p) =>
-                    timing(p, now) === tab && p.name.toLowerCase().includes(search.toLowerCase()),
-                )
-                .map((p) => (
-                  <article
-                    key={p.id}
-                    className="grid gap-2 p-4 sm:grid-cols-[2fr_2fr_1fr_auto] sm:items-center"
-                  >
-                    <div>
-                      <strong>{p.name}</strong>
-                      <p className="text-sm text-muted-foreground">
-                        {p.kind === "percent"
-                          ? p.value + " % menos"
-                          : p.kind === "quantity"
-                            ? `Desde ${p.minQuantity}, cada uno a ${money(p.value, store.currency)}`
-                            : `Precio especial ${money(p.value, store.currency)}`}
-                      </p>
-                    </div>
-                    <span>
-                      {p.items[0]?.name}
-                      {p.items.length > 1 ? ` y ${p.items.length - 1} más` : ""}
-                    </span>
-                    <span>
-                      {date(p.startsAt)} al {date(new Date(Date.parse(p.endsAt) - 1).toISOString())}
-                    </span>
-                    <Badge variant="secondary">
-                      {p.flash
-                        ? "Relámpago"
-                        : tab === "active"
-                          ? "Activa"
-                          : tab === "scheduled"
-                            ? "Programada"
-                            : "Terminada"}
-                    </Badge>
-                  </article>
-                ))}
+          ) : null}
+          {shown.length ? (
+            <div className="divide-y overflow-hidden rounded-xl border bg-card">
+              <div className="hidden grid-cols-[3rem_2fr_1.5fr_1.4fr_1.2fr_1.4fr_1rem] gap-4 bg-muted/40 px-4 py-2 text-xs font-medium uppercase text-muted-foreground md:grid">
+                <span />
+                <span>Promoción</span>
+                <span>Productos</span>
+                <span>Cuándo</span>
+                <span>Estado</span>
+                <span>Va vendiendo</span>
+                <span />
+              </div>
+              {shown.map((p) => (
+                <button
+                  key={p.id}
+                  type="button"
+                  onClick={() => setView({ kind: "detail", id: p.id })}
+                  className="grid w-full gap-2 px-4 py-3 text-left hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/30 md:grid-cols-[3rem_2fr_1.5fr_1.4fr_1.2fr_1.4fr_1rem] md:items-center md:gap-4"
+                >
+                  <Photo storeId={store.id} photoId={p.items[0]?.photoId ?? null} alt="" className="hidden size-12 rounded-md md:block" />
+                  <span className="flex flex-col">
+                    <strong className="text-sm">{p.name}</strong>
+                    <span className="text-sm text-muted-foreground">{promoSummary(p, store.currency)}</span>
+                  </span>
+                  <span className="text-sm">
+                    {p.items[0]?.name ?? "Sin productos"}
+                    {p.items.length > 1 ? ` y ${p.items.length - 1} más` : ""}
+                  </span>
+                  <span className="text-sm">
+                    {p.flash ? flashWindow(p, store.timeZone, now) : daysWindow(p, store.timeZone)}
+                  </span>
+                  <span>
+                    <StateBadge promo={p} now={now} />
+                  </span>
+                  <span className="text-sm">{sellingText(p)}</span>
+                  <ChevronRight aria-hidden className="hidden size-4 text-muted-foreground md:block" />
+                </button>
+              ))}
             </div>
           ) : (
-            <EmptyState icon={Tags} title={`Sin promociones ${titles[tab].toLowerCase()}`} />
+            <EmptyState
+              icon={Tags}
+              title={`Sin promociones ${TITLES[tab].toLowerCase()}`}
+              description={
+                tab === "active" && canEdit ? "Crea una para bajar el precio de varios productos a la vez." : undefined
+              }
+            />
           )}
+          <p className="text-sm text-muted-foreground">
+            Puede haber varias a la vez, también varias relámpago. Cada producto está en una sola por vez.
+            {canEdit
+              ? " Ventas ve esta lista para saber qué ofrecer, sin los montos ni lo que queda."
+              : " Crear y cambiar una promoción es del Dueño y del Administrador, como los precios."}
+          </p>
         </>
       )}
+    </>
+  )
+}
+
+function PromotionDetail({
+  promo,
+  now,
+  canEdit,
+  onBack,
+  onEdit,
+  onChanged,
+}: {
+  promo: Promo
+  now: number
+  canEdit: boolean
+  onBack: () => void
+  onEdit: () => void
+  onChanged: () => Promise<unknown>
+}) {
+  const { store } = useStoreContext()
+  const [ending, setEnding] = useState(false)
+  const end = useMutation({
+    mutationFn: () => api<{ removed: boolean }>(`/api/stores/${store.id}/promotions/${promo.id}/end`, { method: "POST" }),
+    onSuccess: async (result) => {
+      await onChanged()
+      toast.success(result.removed ? "Se quitó la promoción." : "Terminó: los productos vuelven a su precio.")
+      setEnding(false)
+      if (result.removed) onBack()
+    },
+    onError: (e) => toast.error(e instanceof Error ? e.message : "No se pudo terminar."),
+  })
+  const live = promo.state !== "ended"
+  const unit = unitWord(promo.items[0]?.industry ?? null, true)
+  return (
+    <>
+      <StoreHeader
+        title={promo.name}
+        subtitle={
+          <span className="flex flex-wrap items-center gap-2">
+            <StateBadge promo={promo} now={now} />
+            <span>{promo.flash ? flashWindow(promo, store.timeZone, now) : daysWindow(promo, store.timeZone)}</span>
+          </span>
+        }
+        primary={canEdit && live ? { label: "Cambiar", icon: <Pencil />, onClick: onEdit } : undefined}
+        secondary={
+          canEdit && live
+            ? { label: promo.state === "scheduled" ? "Quitar" : "Terminar ahora", icon: <Square />, onClick: () => setEnding(true) }
+            : { label: "Volver", icon: <ChevronRight className="rotate-180" />, onClick: onBack }
+        }
+      />
+      <button type="button" onClick={onBack} className="-mt-3 w-fit text-sm text-primary hover:underline">
+        ← Promociones
+      </button>
+
+      <section className="grid gap-5 rounded-xl border bg-card p-5 md:grid-cols-2">
+        <div className="flex flex-col gap-1 text-sm">
+          <h2 className="text-base font-semibold">La promoción</h2>
+          <p>{promoSummary(promo, store.currency)}</p>
+          {promo.flash ? (
+            <>
+              <p className="text-muted-foreground">
+                {promo.unitLimit !== null
+                  ? `Quedan ${promo.remaining} de ${promo.unitLimit} ${unit} a este precio.`
+                  : "Sin tope de unidades."}
+              </p>
+              <p className="text-muted-foreground">
+                La clienta tiene {promo.payMinutes === 60 ? "1 hora" : `${promo.payMinutes} minutos`} para pagar después de
+                pedir; sus {unit} quedan separados a ese precio.
+              </p>
+            </>
+          ) : null}
+          <p className="text-muted-foreground">Va vendiendo: {sellingText(promo)}.</p>
+        </div>
+        <div className="flex flex-col gap-2 text-sm">
+          <h2 className="text-base font-semibold">Productos</h2>
+          <ul className="flex flex-col gap-2">
+            {promo.items.map((i) => (
+              <li key={i.productId} className="flex items-center gap-3">
+                <Photo storeId={store.id} photoId={i.photoId} alt="" className="size-9 rounded-md" />
+                <span>
+                  {i.name}
+                  {i.optionValue ? <span className="text-muted-foreground"> · solo {i.optionValue}</span> : null}
+                </span>
+              </li>
+            ))}
+            {promo.items.length === 0 ? <li className="text-muted-foreground">Sin productos: pasaron a otra promoción.</li> : null}
+          </ul>
+        </div>
+      </section>
+
+      {/* Lo que dejó y su publicación en Meta las arman otras partes del lienzo (tableros 05 y 07). */}
+      <PromotionProfit promotionId={promo.id} />
+      <PromotionMeta promotionId={promo.id} />
+
+      <ConfirmDialog
+        open={ending}
+        title={promo.state === "scheduled" ? "¿Quitar esta promoción?" : "¿Terminar esta promoción ahora?"}
+        description={
+          promo.state === "scheduled"
+            ? "Todavía no empezó: se quita y sus productos siguen a su precio de siempre."
+            : "Sus productos vuelven a su precio de siempre desde este momento. Los pedidos ya hechos conservan el suyo."
+        }
+        confirmLabel={promo.state === "scheduled" ? "Quitarla" : "Terminar ahora"}
+        pending={end.isPending}
+        onConfirm={() => end.mutate()}
+        onClose={() => setEnding(false)}
+      />
     </>
   )
 }

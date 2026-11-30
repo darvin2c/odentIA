@@ -2,7 +2,6 @@ import {
   Badge,
   Button,
   cn,
-  FieldGroup,
   Input,
   InputGroup,
   InputGroupAddon,
@@ -14,26 +13,19 @@ import {
   SelectValue,
 } from "@odentia/ui"
 import { Switch } from "@odentia/ui/components/switch"
-import {
-  DatePickerButton,
-  FormDrawer,
-  RadioChips,
-  useAppForm,
-  useFormSurface,
-} from "@odentia/ui-patterns"
+import { Link } from "@tanstack/react-router"
 import { useQuery } from "@tanstack/react-query"
 import { Minus, Plus, Trash2, TriangleAlert } from "lucide-react"
-import { useEffect, useId, useState } from "react"
-import { z } from "zod"
+import { useId, useState } from "react"
 import { api } from "../lib/api"
 import {
   alertText,
   floorsOf,
   type PriceAlert,
   priceAlert,
-  promotionAlertOf,
 } from "../lib/price-alert"
-import { axesOf, type DraftPromotion, same, sameText } from "../lib/product"
+import { axesOf, same, sameText } from "../lib/product"
+import { daysWindow, flashWindow, type Promo, promoSummary } from "../lib/promotions"
 import { currencySymbol, type DeliveryMethod, money, moneyInput, readMoney } from "../lib/store"
 import { useProductSheetContext } from "./context"
 import { FieldProblem, Fold, PriceAlertNote, Section, useTyped } from "./parts"
@@ -330,175 +322,6 @@ const shortDate = (iso: string) => {
   return `${Number(d)} ${months[Number(m) - 1] ?? ""}`
 }
 
-/** El alcance elegido («todo», «rows:negra», «columns:35») como lo guarda el borrador. */
-function scopeOf(value: string): DraftPromotion["scope"] {
-  if (value === "todo") return null
-  const [axis, ...rest] = value.split(":")
-  return { axis: axis as "rows" | "columns", index: -1, value: rest.join(":") }
-}
-
-/** Una promoción nueva, de todo el producto, de un color o de una talla. */
-function NewPromotion({ onClose }: { onClose: () => void }) {
-  const { draft, sheet, costs, store, change, industry } = useProductSheetContext()
-  const today = todayIn(store.timeZone)
-  const grid = draft.grid
-  const rowLabel = grid?.rowName ?? industry?.rowLabel ?? "Color"
-  const columnLabel = grid?.columnName ?? industry?.columnLabel ?? "Talla"
-  const scopes = [
-    { value: "todo", label: "Todo el producto" },
-    ...(grid?.rowName
-      ? grid.rows.map((r) => ({ value: `rows:${r.value}`, label: `${rowLabel} ${r.value}` }))
-      : []),
-    ...(grid?.columnName
-      ? grid.columns.map((c) => ({
-          value: `columns:${c.value}`,
-          label: `${columnLabel} ${c.value}`,
-        }))
-      : []),
-  ]
-  const form = useAppForm({
-    defaultValues: { name: "", percentOff: "10", startsOn: today, endsOn: "", scope: "todo" },
-    validators: {
-      onSubmit: z
-        .object({
-          name: z.string().trim().min(1, "Escribe el nombre, como «Cyber»"),
-          percentOff: z.string().refine((v) => Number(v) >= 1 && Number(v) <= 90, "De 1 a 90 %"),
-          startsOn: z.string().min(1, "Elige desde qué día"),
-          endsOn: z.string().min(1, "Elige hasta qué día"),
-          scope: z.string(),
-        })
-        .refine((v) => !v.endsOn || v.endsOn >= v.startsOn, {
-          message: "Termina antes de empezar",
-          path: ["endsOn"],
-        }),
-    },
-    onSubmit: async ({ value }) => {
-      const scope = scopeOf(value.scope)
-      change(`Promoción «${value.name.trim()}»`, (d) => {
-        d.promotions.push({
-          name: value.name.trim(),
-          percentOff: Number(value.percentOff),
-          startsOn: value.startsOn,
-          endsOn: value.endsOn,
-          scope,
-        })
-      })
-      onClose()
-    },
-  })
-  const surface = useFormSurface(form)
-  return (
-    <FormDrawer
-      {...surface}
-      open
-      title="Nueva promoción"
-      description="Un porcentaje menos entre dos fechas. No se suma con otra: a cada variante le toca la mejor."
-      onClose={onClose}
-      submitLabel="Agregar la promoción"
-    >
-      <FieldGroup className="gap-5">
-        <form.AppField name="name">
-          {(field) => (
-            <field.TextField label="Nombre" maxLength={60} placeholder="Cyber" autoFocus />
-          )}
-        </form.AppField>
-        <form.AppField name="percentOff">
-          {(field) => (
-            <field.TextField label="Cuánto menos (%)" inputMode="numeric" maxLength={2} />
-          )}
-        </form.AppField>
-        <div className="grid gap-3 sm:grid-cols-2">
-          <form.AppField name="startsOn">
-            {(field) => (
-              <field.Control label="Desde">
-                {(control) => (
-                  <DatePickerButton
-                    {...control.props}
-                    value={field.state.value}
-                    onChange={field.handleChange}
-                  />
-                )}
-              </field.Control>
-            )}
-          </form.AppField>
-          <form.Subscribe selector={(s) => s.values.startsOn}>
-            {(startsOn) => (
-              <form.AppField name="endsOn">
-                {(field) => (
-                  <field.Control label="Hasta">
-                    {(control) => (
-                      <DatePickerButton
-                        {...control.props}
-                        value={field.state.value}
-                        min={startsOn || undefined}
-                        onChange={field.handleChange}
-                      />
-                    )}
-                  </field.Control>
-                )}
-              </form.AppField>
-            )}
-          </form.Subscribe>
-        </div>
-        <form.AppField name="scope">
-          {(field) => (
-            <field.Group
-              legend="De qué"
-              description="De todo el producto, de un color o de una talla."
-            >
-              {() =>
-                scopes.length <= 6 ? (
-                  <RadioChips
-                    aria-label="De qué"
-                    value={field.state.value}
-                    options={scopes}
-                    onChange={(v) => field.handleChange(v ?? "todo")}
-                  />
-                ) : (
-                  <Select
-                    items={Object.fromEntries(scopes.map((s) => [s.value, s.label]))}
-                    value={field.state.value}
-                    onValueChange={(v) => field.handleChange(String(v ?? "todo"))}
-                  >
-                    <SelectTrigger className="w-full" aria-label="De qué">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {scopes.map((s) => (
-                        <SelectItem key={s.value} value={s.value}>
-                          {s.label}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                )
-              }
-            </field.Group>
-          )}
-        </form.AppField>
-        {/* Se puede poner bajo el mínimo o el costo: se avisa aquí y se agrega igual. */}
-        <form.Subscribe selector={(f) => [f.values.percentOff, f.values.scope] as const}>
-          {([percentOff, scopeValue]) => {
-            const percent = Number(percentOff)
-            if (!(percent >= 1 && percent <= 90)) return null
-            const promo = { name: "", percentOff: percent, startsOn: "", endsOn: "" }
-            return (
-              <PriceAlertNote
-                subject="Con ella, la variante más barata queda"
-                alert={promotionAlertOf(
-                  draft,
-                  sheet,
-                  { ...promo, scope: scopeOf(scopeValue) },
-                  floorsOf(draft, sheet, costs),
-                )}
-              />
-            )
-          }}
-        </form.Subscribe>
-      </FieldGroup>
-    </FormDrawer>
-  )
-}
 
 interface Simulation {
   variantName: string
@@ -532,6 +355,69 @@ const REASONS: Record<Simulation["reason"], string> = {
   cantidad: "precio por cantidad",
   mayor: "por mayor",
   combo: "combo",
+}
+
+/** Las promociones de este producto, desde la lista de la tienda (D8): se miran aquí y se crean allá. */
+function useProductPromotions() {
+  const { store, sheet } = useProductSheetContext()
+  const list = useQuery({
+    queryKey: ["promociones", store.id],
+    queryFn: async () =>
+      (await api<{ promotions: Promo[] }>(`/api/stores/${store.id}/promotions`)).promotions,
+  })
+  return (list.data ?? []).filter((p) => p.items.some((i) => i.productId === sheet.id))
+}
+
+/**
+ * «Promociones con fecha» de la ficha: solo se ven. Crear una, alargarla o terminarla se hace en
+ * Promociones, donde un producto está en una sola por vez; «Poner en promoción» abre esa pantalla
+ * con este producto ya elegido (decisión D8).
+ */
+function ProductPromotions() {
+  const { store, sheet } = useProductSheetContext()
+  const mine = useProductPromotions().filter((p) => p.state !== "ended")
+  const canEdit = store.permissions.includes("settings")
+  return (
+    <>
+      <span className="mt-2 text-sm font-semibold">Promociones con fecha</span>
+      <div className="flex flex-col divide-y rounded-xl border">
+        {mine.length === 0 ? (
+          <p className="px-3 py-3 text-sm text-muted-foreground">
+            Ninguna. Una promoción baja el precio solo entre sus fechas.
+          </p>
+        ) : null}
+        {mine.map((promo) => {
+          const item = promo.items.find((i) => i.productId === sheet.id)
+          return (
+            <div key={promo.id} className="flex flex-wrap items-center gap-2 px-3 py-2.5 text-sm">
+              <Link to={`/s/${store.id}/promotions?id=${promo.id}`} className="font-medium hover:underline">
+                {promo.name}
+              </Link>
+              <Badge variant={promo.state === "active" ? "success" : "outline"}>
+                {promo.flash ? "Relámpago" : promo.state === "active" ? "Activa" : "Programada"}
+              </Badge>
+              <span className="text-muted-foreground">
+                {promoSummary(promo, store.currency)}
+                {item?.optionValue ? ` · solo ${item.optionValue}` : ""} ·{" "}
+                {promo.flash
+                  ? flashWindow(promo, store.timeZone, Date.now())
+                  : daysWindow(promo, store.timeZone)}
+              </span>
+            </div>
+          )
+        })}
+      </div>
+      {canEdit ? (
+        <Link
+          to={`/s/${store.id}/promotions?product=${sheet.id}`}
+          className="inline-flex min-h-9 w-fit items-center gap-1.5 rounded-md px-2 text-sm font-medium text-primary hover:underline"
+        >
+          <Plus aria-hidden className="size-4" />
+          Poner en promoción
+        </Link>
+      ) : null}
+    </>
+  )
 }
 
 /** «Probar cuánto cobraría Sofi»: lo calcula el servidor con la misma regla de los pedidos. */
@@ -765,10 +651,9 @@ export function PriceCard() {
   const { draft, base, sheet, store, edit, costs, change, errors, unit, industry } =
     useProductSheetContext()
   const listId = useId()
-  const [adding, setAdding] = useState(false)
   const today = todayIn(store.timeZone)
   const fmt = (cents: number) => money(cents, store.currency)
-  const active = draft.promotions.filter((p) => p.startsOn <= today && p.endsOn >= today).length
+  const active = useProductPromotions().filter((p) => p.state === "active").length
   const tiers = draft.quantityPrices.length + (draft.wholesale ? 1 : 0)
   const cost = costs ? sheet.lastCostCents : null
   const rowLabel = draft.grid?.rowName ?? industry?.rowLabel ?? "Color"
@@ -1074,70 +959,10 @@ export function PriceCard() {
           </div>
         ) : null}
 
-        <span className="mt-2 text-sm font-semibold">Promociones con fecha</span>
-        <div className="flex flex-col divide-y rounded-xl border">
-          {draft.promotions.length === 0 ? (
-            <p className="px-3 py-3 text-sm text-muted-foreground">
-              Ninguna. Una promoción baja el precio solo entre sus fechas.
-            </p>
-          ) : null}
-          {draft.promotions.map((promo, i) => {
-            const on = promo.startsOn <= today && promo.endsOn >= today
-            const past = promo.endsOn < today
-            return (
-              // biome-ignore lint/suspicious/noArrayIndexKey: el orden es su identidad
-              <div key={i} className="flex flex-wrap items-center gap-2 px-3 py-2.5 text-sm">
-                <span className="font-medium">{promo.name}</span>
-                <Badge variant={on ? "success" : "outline"}>
-                  {on ? "Activa" : past ? "Terminó" : "Programada"}
-                </Badge>
-                <span className="text-muted-foreground">
-                  −{promo.percentOff} % ·{" "}
-                  {promo.scope
-                    ? `${promo.scope.axis === "rows" ? rowLabel : columnLabel} ${promo.scope.value}`
-                    : "todo"}{" "}
-                  · {shortDate(promo.startsOn)} al {shortDate(promo.endsOn)}
-                </span>
-                {edit ? (
-                  <Button
-                    variant="ghost"
-                    size="icon-sm"
-                    className="ml-auto"
-                    aria-label={`Quitar ${promo.name}`}
-                    onClick={() =>
-                      change(`Quitaste «${promo.name}»`, (d) => d.promotions.splice(i, 1))
-                    }
-                  >
-                    <Trash2 aria-hidden />
-                  </Button>
-                ) : null}
-                {past ? null : (
-                  <PriceAlertNote
-                    className="basis-full"
-                    subject="Con ella, la variante más barata queda"
-                    alert={promotionAlertOf(draft, sheet, promo, floors)}
-                  />
-                )}
-              </div>
-            )
-          })}
-        </div>
-        <FieldProblem
-          message={
-            errors.promotions ??
-            Object.entries(errors).find(([k]) => k.startsWith("promotions."))?.[1]
-          }
-        />
-        {edit && draft.promotions.length < 10 ? (
-          <Button variant="ghost" size="sm" className="self-start" onClick={() => setAdding(true)}>
-            <Plus aria-hidden />
-            Promoción
-          </Button>
-        ) : null}
+        <ProductPromotions />
       </Fold>
 
       <Simulator />
-      {adding ? <NewPromotion onClose={() => setAdding(false)} /> : null}
     </Section>
   )
 }

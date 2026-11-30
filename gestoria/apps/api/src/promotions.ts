@@ -266,8 +266,12 @@ export async function storePromotions(db: Db, person: Person, storeId: string) {
         promotionId: promotionItem.promotionId,
         productId: product.id,
         name: product.name,
+        industry: product.industry,
         optionIndex: promotionItem.optionIndex,
         optionValue: promotionItem.optionValue,
+        photoId: sql<string | null>`(select ph.id from product_photo ph
+          where ph.product_id = ${product.id} and ph.object_key is not null
+          order by ph.position, ph.created_at limit 1)`,
       })
       .from(promotionItem)
       .innerJoin(product, eq(product.id, promotionItem.productId))
@@ -276,7 +280,7 @@ export async function storePromotions(db: Db, person: Person, storeId: string) {
     const used = await promotionUnitsUsed(
       tx,
       storeId,
-      rows.filter((r) => r.unitLimit !== null).map((r) => r.id),
+      rows.map((r) => r.id),
       now,
     )
     return rows.map((row) => {
