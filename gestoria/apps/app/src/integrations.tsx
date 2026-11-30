@@ -3,6 +3,7 @@ import { ErrorState, FormDrawer, LoadingState, submitErrorMessage } from "@odent
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { Link } from "@tanstack/react-router"
 import { type ReactNode, useState } from "react"
+import { CULQI_KEY, type CulqiMethod, culqiMethodsLine } from "./culqi"
 import { api } from "./lib/api"
 import {
   GATEWAY_NAMES,
@@ -208,18 +209,31 @@ function GatewayRowItem({
   onUse: () => void
 }) {
   const state = gatewayState(gateway)
+  // Las formas de pago que Culqi tiene encendidas: se leen del estado de su propia pantalla.
+  const culqiStatus = useQuery({
+    queryKey: CULQI_KEY(storeId),
+    queryFn: () =>
+      api<{ connection: { methods?: CulqiMethod[] } | null }>(
+        `/api/stores/${storeId}/payment-gateways/culqi`,
+      ),
+    enabled: provider === "culqi" && Boolean(gateway),
+  })
+  const culqiMethods = culqiStatus.data?.connection?.methods
+  const culqiLine = culqiMethods?.length ? culqiMethodsLine(culqiMethods) : "Tarjeta y más"
   let detail: string
   if (!gateway) {
     if (!available) detail = "La conexión todavía no está disponible."
     else
       detail =
-        provider === "culqi" ? "Tarjeta · Yape: pronto" : "Cobra con tu cuenta de Mercado Pago."
+        provider === "culqi"
+          ? "Tarjeta, Yape, billeteras y más"
+          : "Cobra con tu cuenta de Mercado Pago."
   } else if (state === "Falta un paso") {
     detail = `Modo prueba · falta probar con ${money(trialCents(currency), currency)}`
   } else {
     detail = [
       gateway.account ? `Cuenta ${gateway.account}` : `Llave terminada en ••${gateway.hint}`,
-      provider === "culqi" ? "Tarjeta · Yape: pronto" : null,
+      provider === "culqi" ? culqiLine : null,
     ]
       .filter(Boolean)
       .join(" · ")

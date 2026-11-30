@@ -41,12 +41,51 @@ export type CulqiCharge =
   | { kind: "declined"; message: string }
   | { kind: "in_doubt"; message: string }
 
+/** Una orden de Culqi (billeteras, banca móvil, agentes y Cuotéalo), leída de su API. */
+export interface CulqiOrder {
+  id: string
+  /** created · pending · paid · expired · deleted (según su contrato). */
+  state: string
+  amountCents: number
+  currency: string
+  /** El número que le puso gestorIA: el id del intento de pago. */
+  orderNumber: string
+}
+
+export interface CulqiOrderInput {
+  amountCents: number
+  currency: string
+  description: string
+  /** Único en la cuenta de Culqi, hasta 36: el id del intento de pago. */
+  orderNumber: string
+  expiresAt: Date
+  client: { firstName: string; lastName: string; email: string; phone: string }
+  metadata: Record<string, string>
+}
+
 export interface CulqiAdapter {
   /** Si Culqi reconoce la llave secreta; «sin_permiso» si responde que no sirve (401). */
   check(secretKey: string): Promise<"ok" | "sin_permiso">
-  /** Crea el cargo. Nunca se repite solo: un corte responde «in_doubt». */
+  /** Crea el cargo con el código de la tarjeta o de Yape. Un corte responde «in_doubt». */
   charge(secretKey: string, input: CulqiChargeInput): Promise<CulqiCharge>
+  /**
+   * Crea la orden con que la clienta paga en su app o en un agente. Su número es único: pedirla
+   * otra vez con el mismo no crea otra, Culqi la rechaza (y se lee la que hay).
+   */
+  createOrder?(
+    secretKey: string,
+    input: CulqiOrderInput,
+  ): Promise<{ kind: "created"; id: string } | { kind: "rejected"; message: string }>
+  /** La orden, leída de Culqi; null si su cuenta no la conoce. */
+  order?(secretKey: string, id: string): Promise<CulqiOrder | null>
+  /** Anula una orden que nadie pagó; false si Culqi no la anuló (o no contestó). */
+  deleteOrder?(secretKey: string, id: string): Promise<boolean>
 }
+
+export const CULQI_ORDER_ID = /^ord_(test|live)_[A-Za-z0-9]{1,80}$/
+/** Lo mínimo y máximo de una orden de Culqi (en céntimos, según su contrato). */
+export const CULQI_ORDER_MIN = 600
+export const CULQI_ORDER_MAX = 700_000
 
 const API = "https://api.culqi.com"
 /** Lo que dura una llamada a Culqi antes de rendirse. */
@@ -204,11 +243,109 @@ export function culqi(fetcher: typeof fetch = fetch): CulqiAdapter {
               ? body.user_message.slice(0, 200)
               : "Culqi no aceptó el pago. Revisa los datos o prueba con otra tarjeta.",
         }
-      // 429: Culqi no atendió (demasiadas a la vez); no cobró.
+      // 429: Culqi no atendió (demasiadas a la vez); no cobró. (También para la orden.)
       if (response.status === 429)
         return { kind: "declined", message: "Culqi está ocupado. Prueba otra vez en un momento." }
       // 5xx u otro: no se sabe si cobró.
       return { kind: "in_doubt", message: `Culqi respondió ${response.status}.` }
+    },
+    async createOrder(secretKey, input) {
+      let response: Response
+      try {
+        response = await fetcher(`${API}/v2/orders`, {
+          method: "POST",
+          headers: headers(secretKey),
+          body: JSON.stringify({
+            amount: input.amountCents,
+            currency_code: input.currency,
+            description: input.description.slice(0, 80).padEnd(5, "."),
+            order_number: input.orderNumber,
+            // En segundos Unix, como lo pide su contrato; tiene que ser futura.
+            expiration_date: String(Math.floor(input.expiresAt.getTime() / 1000)),
+            client_details: {
+              first_name: input.client.firstName.slice(0, 50).padEnd(2, "."),
+              last_name: input.client.lastName.slice(0, 50).padEnd(2, "."),
+              email: input.client.email,
+              phone_number: input.client.phone.slice(0, 15),
+            },
+            confirm: true,
+            metadata: input.metadata,
+          }),
+          signal: AbortSignal.timeout(TIMEOUT_MS),
+        })
+      } catch {
+        throw unreachable()
+      }
+      if (response.status === 401)
+        throw new StoreError(
+          409,
+          CULQI_REVOKED,
+          "Culqi ya no reconoce la llave secreta de la tienda.",
+        )
+      const body = (await response.json().catch(() => ({}))) as {
+        id?: string
+        user_message?: string
+        merchant_message?: string
+      }
+      if (response.status === 201 && typeof body.id === "string" && CULQI_ORDER_ID.test(body.id))
+        return { kind: "created", id: body.id }
+      if (response.status >= 500) throw unreachable()
+      return {
+        kind: "rejected",
+        message: (body.user_message ?? "Culqi no abrió ese pago. Prueba con tarjeta.").slice(
+          0,
+          200,
+        ),
+      }
+    },
+    async order(secretKey, id) {
+      if (!CULQI_ORDER_ID.test(id)) return null
+      let response: Response
+      try {
+        response = await fetcher(`${API}/v2/orders/${encodeURIComponent(id)}`, {
+          headers: headers(secretKey),
+          signal: AbortSignal.timeout(TIMEOUT_MS),
+        })
+      } catch {
+        throw unreachable()
+      }
+      if (response.status === 404) return null
+      if (response.status === 401)
+        throw new StoreError(
+          409,
+          CULQI_REVOKED,
+          "Culqi ya no reconoce la llave secreta de la tienda.",
+        )
+      if (!response.ok) throw unreachable()
+      const body = (await response.json().catch(() => ({}))) as {
+        id?: string
+        state?: string
+        amount?: number
+        currency_code?: string
+        order_number?: string
+      }
+      if (body.id !== id || typeof body.amount !== "number") return null
+      return {
+        id,
+        state: String(body.state ?? ""),
+        amountCents: body.amount,
+        currency: String(body.currency_code ?? ""),
+        orderNumber: String(body.order_number ?? ""),
+      }
+    },
+    async deleteOrder(secretKey, id) {
+      if (!CULQI_ORDER_ID.test(id)) return false
+      try {
+        const response = await fetcher(`${API}/v2/orders/${encodeURIComponent(id)}`, {
+          method: "DELETE",
+          headers: headers(secretKey),
+          signal: AbortSignal.timeout(TIMEOUT_MS),
+        })
+        // 404: Culqi ya no la tiene; para gestorIA es lo mismo que anulada.
+        return response.status === 204 || response.status === 404 || response.ok
+      } catch {
+        return false
+      }
     },
   }
 }

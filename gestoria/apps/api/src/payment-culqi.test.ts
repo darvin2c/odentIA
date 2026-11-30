@@ -6,6 +6,7 @@
  */
 import { describe, expect, it } from "vitest"
 import { culqi, culqiKeysProblem, culqiModeOf } from "./payment-culqi.js"
+import { culqiMethodsFor } from "./storefront-payment.js"
 
 function provider(answer: () => Response | Promise<Response>) {
   const calls: { url: string; init: RequestInit }[] = []
@@ -162,5 +163,107 @@ describe("cobrar con Culqi", () => {
     await expect(provider(() => json(401, {})).adapter.charge(SK, ask)).rejects.toMatchObject({
       code: "LINK_REVOKED",
     })
+  })
+})
+
+describe("las órdenes de Culqi (billeteras, banca móvil, agentes y cuotas)", () => {
+  const order = {
+    amountCents: 13900,
+    currency: "PEN",
+    description: "Pedido 1042 · Calzados Rosa",
+    orderNumber: "5b0e7a52-9f0d-4c1e-a2a0-6a1d6b52aa01",
+    expiresAt: new Date("2026-12-01T00:00:00Z"),
+    client: {
+      firstName: "Julia",
+      lastName: "Ramos",
+      email: "julia@example.com",
+      phone: "987654321",
+    },
+    metadata: { gestoria_attempt: "a1" },
+  }
+
+  it("crea la orden con su número, monto, vencimiento en segundos y datos de la clienta", async () => {
+    const { adapter, calls } = provider(() => json(201, { object: "order", id: "ord_test_A1b2" }))
+    expect(await adapter.createOrder!(SK, order)).toEqual({ kind: "created", id: "ord_test_A1b2" })
+    expect(calls[0]!.url).toBe("https://api.culqi.com/v2/orders")
+    expect(JSON.parse(String(calls[0]!.init.body))).toMatchObject({
+      amount: 13900,
+      currency_code: "PEN",
+      order_number: order.orderNumber,
+      expiration_date: String(Math.floor(order.expiresAt.getTime() / 1000)),
+      confirm: true,
+      client_details: { first_name: "Julia", last_name: "Ramos", email: "julia@example.com" },
+    })
+  })
+
+  it("si Culqi la rechaza, lo dice; si no responde, avisa sin inventar", async () => {
+    expect(
+      (
+        await provider(() => json(400, { user_message: "Monto inválido" })).adapter.createOrder!(
+          SK,
+          order,
+        )
+      ).kind,
+    ).toBe("rejected")
+    await expect(
+      provider(() => json(503, {})).adapter.createOrder!(SK, order),
+    ).rejects.toMatchObject({
+      code: "LINK_PROVIDER",
+    })
+  })
+
+  it("lee la orden de Culqi: estado, monto, moneda y número", async () => {
+    const { adapter } = provider(() =>
+      json(200, {
+        id: "ord_test_A1b2",
+        state: "paid",
+        amount: 13900,
+        currency_code: "PEN",
+        order_number: order.orderNumber,
+      }),
+    )
+    expect(await adapter.order!(SK, "ord_test_A1b2")).toEqual({
+      id: "ord_test_A1b2",
+      state: "paid",
+      amountCents: 13900,
+      currency: "PEN",
+      orderNumber: order.orderNumber,
+    })
+    // Una respuesta de otra orden no se toma por esta.
+    expect(
+      await provider(() => json(200, { id: "ord_test_OTRA", amount: 1 })).adapter.order!(
+        SK,
+        "ord_test_A1b2",
+      ),
+    ).toBeNull()
+    expect(await provider(() => json(404, {})).adapter.order!(SK, "ord_test_A1b2")).toBeNull()
+  })
+
+  it("anula la orden; si no contesta, dice que no", async () => {
+    expect(
+      await provider(() => new Response(null, { status: 204 })).adapter.deleteOrder!(
+        SK,
+        "ord_test_A1b2",
+      ),
+    ).toBe(true)
+    const cut = provider(() => {
+      throw new TypeError("fetch failed")
+    })
+    expect(await cut.adapter.deleteOrder!(SK, "ord_test_A1b2")).toBe(false)
+  })
+})
+
+describe("qué formas de pago valen para cada monto", () => {
+  const all = ["card", "yape", "wallet", "mobile_banking", "agent", "installments"] as const
+  it("solo las encendidas, y cada una dentro de los límites que publica Culqi", () => {
+    expect(culqiMethodsFor(["card"], 13900, "PEN")).toEqual(["card"])
+    expect(culqiMethodsFor(all, 13900, "PEN")).toEqual([...all])
+    // Menos de S/ 6: no hay orden, solo tarjeta y Yape.
+    expect(culqiMethodsFor(all, 500, "PEN")).toEqual(["card", "yape"])
+    // Más de S/ 500: sin billeteras; Cuotéalo desde S/ 100.
+    expect(culqiMethodsFor(all, 60000, "PEN")).not.toContain("wallet")
+    expect(culqiMethodsFor(all, 9000, "PEN")).not.toContain("installments")
+    // En dólares, ni Yape ni billeteras.
+    expect(culqiMethodsFor(all, 13900, "USD")).toEqual(["card", "mobile_banking", "agent"])
   })
 })

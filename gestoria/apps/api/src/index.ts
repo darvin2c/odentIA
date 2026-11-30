@@ -30,6 +30,7 @@ import { sendSocial } from "./social-channels.js"
 import { runArgos } from "./sofi/argos.js"
 import { jevFromEnv } from "./sofi/jev.js"
 import { modelFromEnv } from "./sofi/model.js"
+import { checkOpenCulqiOrders } from "./storefront-payment.js"
 import { sendWhatsApp, type WhatsAppDeps } from "./whatsapp.js"
 
 const env = readEnv()
@@ -212,6 +213,20 @@ async function orders() {
 }
 setTimeout(() => void orders(), 45_000).unref()
 setInterval(() => void orders(), 5 * 60_000).unref()
+
+// Las órdenes de Culqi que esperan pago (billeteras, banca móvil, agentes y cuotas, tablero 09): si
+// su aviso no llegó, cada 5 minutos se le pregunta a Culqi. Un solo servidor a la vez.
+async function culqiOrders() {
+  try {
+    const run = await withSessionLock(workerLocks, "gestoria_ordenes_culqi", () =>
+      checkOpenCulqiOrders(ownerDb, link),
+    )
+    if (run?.paid) console.log(`gestoria-api: ${run.paid} orden(es) de Culqi pagada(s)`)
+  } catch (error) {
+    console.error("gestoria-api: la revisión de las órdenes de Culqi falló", error)
+  }
+}
+setInterval(() => void culqiOrders(), 5 * 60_000).unref()
 
 // Argos (B5): cada 15 minutos mira las tiendas con Sofi encendida y le encarga los seguimientos.
 // Si hay dos servidores, corre en uno solo (candado de la base).
