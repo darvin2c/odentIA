@@ -41,6 +41,7 @@ import {
 import { DataProposal, IndustryProposal } from "./ai"
 import { useProductSheetContext } from "./context"
 import { FieldProblem, Section, Sub, useTyped } from "./parts"
+import { WarrantyLine } from "./warranty"
 
 /**
  * Los datos del rubro (tablero 10; prototipo `ficha/datos-card.tsx`): lo que sus clientas
@@ -883,6 +884,7 @@ export function DataCard({ templates }: { templates: IndustryTemplate[] }) {
           ))}
         </div>
       ) : null}
+      <WarrantyLine />
       <Questions />
       {adjusting && industry ? (
         <TemplateDrawer template={industry} onClose={() => setAdjusting(false)} />

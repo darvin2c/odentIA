@@ -26,6 +26,7 @@ import { Minus, Plus, Trash2, TriangleAlert } from "lucide-react"
 import { useEffect, useId, useState } from "react"
 import { z } from "zod"
 import { api } from "../lib/api"
+import { dayOf } from "../lib/customers"
 import {
   alertText,
   floorsOf,
@@ -33,7 +34,7 @@ import {
   priceAlert,
   promotionAlertOf,
 } from "../lib/price-alert"
-import { axesOf, type DraftPromotion, same, sameText } from "../lib/product"
+import { axesOf, costOriginText, type DraftPromotion, same, sameText } from "../lib/product"
 import { currencySymbol, type DeliveryMethod, money, moneyInput, readMoney } from "../lib/store"
 import { useProductSheetContext } from "./context"
 import { FieldProblem, Fold, PriceAlertNote, Section, useTyped } from "./parts"
@@ -771,6 +772,10 @@ export function PriceCard() {
   const active = draft.promotions.filter((p) => p.startsOn <= today && p.endsOn >= today).length
   const tiers = draft.quantityPrices.length + (draft.wholesale ? 1 : 0)
   const cost = costs ? sheet.lastCostCents : null
+  // De dónde viene el costo: de la última entrada o puesto a mano, el más nuevo de los dos.
+  const originText = costs
+    ? costOriginText(sheet, fmt, (iso) => dayOf(iso, store.timeZone, today))
+    : null
   const rowLabel = draft.grid?.rowName ?? industry?.rowLabel ?? "Color"
   const columnLabel = draft.grid?.columnName ?? industry?.columnLabel ?? "Talla"
   const settled = draft.status?.kind === "clearance"
@@ -850,6 +855,9 @@ export function PriceCard() {
                 }
               />
               <FieldProblem message={errors.unitCostCents} />
+              {draft.unitCostCents === base.unitCostCents && originText ? (
+                <p className="text-xs text-muted-foreground">{originText}</p>
+              ) : null}
             </div>
           ) : null}
         </div>

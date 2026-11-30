@@ -493,6 +493,11 @@ export function ProductPhone(props: ProductPageProps) {
             style={{ gap: 14, scrollMarginTop: 70 }}
           >
             {product.description ? <p style={{ fontSize: 15.5 }}>{product.description}</p> : null}
+            {product.warranty ? (
+              <p className="warranty" style={{ fontSize: 14.5, fontWeight: 600 }}>
+                {product.warranty}
+              </p>
+            ) : null}
             {product.facts.length ? (
               <section className="box">
                 <h3>Cómo es</h3>

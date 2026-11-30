@@ -14,7 +14,10 @@ export interface ReturnPolicy {
   refunds: "yes" | "fault" | "no"
   exchangeDays: number
   refundDays: number
-  faultDays: number
+  /** La garantía de la tienda: la que vale para todo producto que no diga otra (plazo ISO 8601). */
+  warranty: "custom" | "none"
+  warrantyDuration: string | null
+  warrantyCovers: string | null
   unused: boolean
   withTag: boolean
   withBox: boolean
@@ -66,10 +69,6 @@ export const REFUND_OPTIONS = [
 ] as const
 
 export const DAY_OPTIONS = [3, 7, 15, 30].map((d) => option(String(d), `${d} días`))
-
-export const FAULT_OPTIONS = [30, 90, 180, 365].map((d) =>
-  option(String(d), d === 365 ? "1 año de garantía" : `${d} días de garantía`),
-)
 
 export const NOT_EXCHANGED_OPTIONS = [
   option("opened", "Cosmética abierta o usada"),

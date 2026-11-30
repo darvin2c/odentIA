@@ -19,6 +19,7 @@ import {
   type ReturnPhotoKind,
   returnCase,
   returnCasePhoto,
+  type SoldWarranty,
   saleOrder,
   saleOrderLine,
   saleOrderReturn,
@@ -83,6 +84,7 @@ import { can, type StoreSeat } from "./permissions.js"
 import {
   type CaseFacts,
   checkPolicy,
+  faultDaysCopy,
   listOf,
   lowerFirst,
   MOTIVE_NAMES,
@@ -103,6 +105,7 @@ import { recordReturn } from "./stock.js"
 import { creditExpiry, creditWords, leaveCreditIn } from "./store-credit.js"
 import { inStore, StoreError } from "./stores.js"
 import { dayIn, storeClockIn } from "./time.js"
+import { claimDays } from "./warranty.js"
 
 /**
  * Los cambios y devoluciones con la política de la tienda (lienzo de Pedidos, tableros 10 y 11;
@@ -134,7 +137,7 @@ export async function returnPolicyIn(
     .from(storeReturnPolicy)
     .where(eq(storeReturnPolicy.storeId, storeId))
   if (!row) return { policy: RECOMMENDED.footwear, saved: false }
-  const { storeId: _, updatedBy: __, updatedAt: ___, ...policy } = row
+  const { storeId: _, updatedBy: __, updatedAt: ___, faultDays: ____, ...policy } = row
   return { policy: policy as ReturnPolicy, saved: true }
 }
 
@@ -181,11 +184,17 @@ export async function saveReturnPolicy(
   const problem = policyProblem(input)
   if (problem) throw new StoreError(400, "VALIDATION_ERROR", Object.values(problem)[0]!, problem)
   return inStore(appDb, person, storeId, "settings", async (tx) => {
+    // `fault_days` es la copia en días para la versión anterior del servidor durante el despliegue:
+    // con «sin garantía» queda el último valor.
     const values = { ...input, updatedBy: person.userId, updatedAt: new Date() }
+    const faultDays = faultDaysCopy(input)
     await tx
       .insert(storeReturnPolicy)
-      .values({ storeId, ...values })
-      .onConflictDoUpdate({ target: storeReturnPolicy.storeId, set: values })
+      .values({ storeId, ...values, faultDays: input.warranty === "none" ? 90 : faultDays })
+      .onConflictDoUpdate({
+        target: storeReturnPolicy.storeId,
+        set: input.warranty === "none" ? values : { ...values, faultDays },
+      })
     const { name, currency } = await storeRow(tx, storeId)
     return {
       policy: input,
@@ -431,9 +440,24 @@ async function priceCase(
         short: takes.filter((t) => t.short).map((t) => itemName(t.productName, t.variantName)),
         hasCustomer: original.customerId !== null,
         wants: input.wants,
+        warrantyDays: soldWarrantyDays(back, lines),
       },
     },
   }
+}
+
+/**
+ * El plazo de la garantía con que se vendió lo que vuelve: el de la línea vendida (la copia que se
+ * hizo al anotar el pedido). Si vuelven varias, el más corto. Nulo si ninguna trae copia.
+ */
+function soldWarrantyDays(
+  back: { variantId: string }[],
+  lines: { variantId: string; warranty: SoldWarranty | null }[],
+): number | null {
+  const days = back
+    .map((b) => claimDays(lines.find((l) => l.variantId === b.variantId)?.warranty ?? null))
+    .filter((d): d is number => d !== null)
+  return days.length ? Math.min(...days) : null
 }
 
 /** Si la tienda tiene marcada la casilla de Configuración › Sofi (como viene). */

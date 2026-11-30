@@ -33,6 +33,7 @@ import {
   type StatusDraft,
 } from "../lib/product"
 import { money } from "../lib/store"
+import { warrantyShort } from "../lib/warranty"
 import { Photo } from "../parts"
 import { KeywordProposals, TextProposal } from "./ai"
 import { useProductSheetContext } from "./context"
@@ -806,10 +807,23 @@ export function eventLine(event: HistoryEvent, words: EventWords): string {
       parts.push(`cambió el precio de ${money(c.from)} a ${money(c.to)}`)
     else if (c.field === "minPriceCents")
       parts.push(`cambió el mínimo de ${money(c.from)} a ${money(c.to)}`)
+    else if (c.field === "unitCostCents")
+      parts.push(
+        typeof c.from === "number" && typeof c.to === "number"
+          ? `cambió el costo de ${words.money(c.from)} a ${words.money(c.to)}`
+          : typeof c.to === "number"
+            ? `puso el costo en ${words.money(c.to)}`
+            : "quitó el costo",
+      )
+    else if (c.field === "warranty")
+      parts.push(`cambió la garantía: de ${warrantyShort(c.from)} a ${warrantyShort(c.to)}`)
   const names = [
     ...new Set(
       event.changes
-        .filter((c) => c.field !== "listPriceCents" && c.field !== "minPriceCents")
+        .filter(
+          (c) =>
+            !["listPriceCents", "minPriceCents", "unitCostCents", "warranty"].includes(c.field),
+        )
         .map((c) => FIELD_NAMES[c.field] ?? "la ficha"),
     ),
   ]

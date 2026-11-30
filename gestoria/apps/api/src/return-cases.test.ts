@@ -279,6 +279,184 @@ describe("la política de la tienda", () => {
   })
 })
 
+describe("la garantía: una sola cuenta, copiada en la línea vendida (tablero 04)", () => {
+  /** Un producto con una sola variante y diez en stock; su garantía, si se pide. */
+  async function made(name: string, warranty?: Json) {
+    const created = await call("rosa", "POST", `${base}/products`, {
+      name,
+      listPriceCents: 25000,
+      options: [{ name: "Talla", values: ["U"] }],
+    })
+    const productId = created.json.product.id as string
+    const detail = (await call("rosa", "GET", `${base}/products/${productId}`)).json.product
+    const variantId = detail.variants[0].id as string
+    await call("rosa", "POST", `${base}/variants/${variantId}/movements`, {
+      kind: "entry",
+      quantity: 10,
+    })
+    if (warranty) {
+      const patched = await call("rosa", "PATCH", `${base}/products/${productId}`, { warranty })
+      expect(patched.status).toBe(200)
+    }
+    return { productId, variantId }
+  }
+  const lineOf = async (orderId: string) =>
+    (await db.ownerDb.select().from(saleOrderLine).where(eq(saleOrderLine.orderId, orderId)))[0]!
+
+  it("la tienda la guarda con plazo en ISO 8601 y deja la copia en días; sin garantía deja el último valor", async () => {
+    const policy = (await call("rosa", "GET", `${base}/return-policy`)).json.policy
+    expect(policy).toMatchObject({ warranty: "custom", warrantyDuration: "P3M" })
+    expect(policy.faultDays).toBeUndefined()
+    const faultDays = async () =>
+      (
+        await db.ownerDb.execute<{ fault_days: number }>(
+          sql`select fault_days from store_return_policy where store_id = ${storeId}`,
+        )
+      )[0]!.fault_days
+    const saved = await call("rosa", "PUT", `${base}/return-policy`, {
+      ...policy,
+      warrantyDuration: "P18M",
+      warrantyCovers: "Fallas de fábrica.",
+    })
+    expect(saved.status).toBe(200)
+    expect(saved.json.policy).toMatchObject({ warranty: "custom", warrantyDuration: "P18M" })
+    expect(await faultDays()).toBe(540)
+    // Sin garantía no lleva plazo ni cobertura, y la copia en días queda como estaba.
+    const none = await call("rosa", "PUT", `${base}/return-policy`, {
+      ...policy,
+      warranty: "none",
+      warrantyDuration: null,
+      warrantyCovers: null,
+    })
+    expect(none.status).toBe(200)
+    expect(none.json.policy).toMatchObject({ warranty: "none", warrantyDuration: null })
+    expect(await faultDays()).toBe(540)
+    // Una garantía con plazo sin plazo, o con un plazo que no es ISO 8601, no se guarda.
+    const bad = await call("rosa", "PUT", `${base}/return-policy`, {
+      ...policy,
+      warranty: "custom",
+      warrantyDuration: null,
+    })
+    expect(bad.status).toBe(400)
+    const text = await call("rosa", "PUT", `${base}/return-policy`, {
+      ...policy,
+      warrantyDuration: "1 año",
+    })
+    expect(text.status).toBe(400)
+    // Vuelve a la recomendada para lo que sigue.
+    await call("rosa", "PUT", `${base}/return-policy`, policy)
+  })
+
+  it("el pedido copia la garantía que vale: la del producto o la de la tienda", async () => {
+    const audifono = await made("Audífono", {
+      kind: "custom",
+      duration: "P1Y",
+      covers: "Fallas de fábrica. No golpes ni agua.",
+    })
+    const funda = await made("Funda")
+    const sinGarantia = await made("Liquidación", { kind: "none" })
+    const order = await call("lucia", "POST", `${base}/orders`, {
+      customerName: "Camila Díaz",
+      customerPhone: "+51 912 345 002",
+      channel: "whatsapp",
+      address: "Av. Benavides 1200, Miraflores",
+      lines: [
+        { variantId: audifono.variantId, quantity: 1 },
+        { variantId: funda.variantId, quantity: 1 },
+        { variantId: sinGarantia.variantId, quantity: 1 },
+      ],
+      deliveryMethodId: ids.reparto,
+      paymentMethodId: ids.efectivo,
+      deliverOn: null,
+    })
+    expect(order.status).toBe(201)
+    const lines = await db.ownerDb
+      .select()
+      .from(saleOrderLine)
+      .where(eq(saleOrderLine.orderId, order.json.order.id))
+    const byProduct = (productId: string) => lines.find((l) => l.productId === productId)!.warranty
+    expect(byProduct(audifono.productId)).toEqual({
+      kind: "custom",
+      duration: "P1Y",
+      covers: "Fallas de fábrica. No golpes ni agua.",
+    })
+    expect(byProduct(funda.productId)).toEqual({
+      kind: "store",
+      duration: "P3M",
+      covers: "Fallas de fábrica.",
+    })
+    expect(byProduct(sinGarantia.productId)).toEqual({
+      kind: "none",
+      duration: null,
+      covers: null,
+    })
+  })
+
+  it("cambiarla después no toca lo vendido, y el reclamo por falla usa la de ese pedido", async () => {
+    const audifono = await made("Audífono Pro", { kind: "custom", duration: "P1Y", covers: null })
+    const original = await delivered([{ variantId: audifono.variantId, quantity: 1 }])
+    expect((await lineOf(original.id)).warranty).toMatchObject({ duration: "P1Y" })
+    // Se deja el producto sin garantía: lo ya vendido conserva su año.
+    await call("rosa", "PATCH", `${base}/products/${audifono.productId}`, {
+      warranty: { kind: "none" },
+    })
+    expect((await lineOf(original.id)).warranty).toMatchObject({ kind: "custom", duration: "P1Y" })
+    const asked = await ask(original.id, {
+      kind: "return",
+      motive: "fault",
+      said: "no prende",
+      wants: "original_method",
+      returns: [{ variantId: audifono.variantId, quantity: 1 }],
+    })
+    expect(asked.status).toBe(201)
+    expect(asked.json.case.check).toMatchObject({ inside: true, fault: true, limitDays: 365 })
+    // Uno nuevo, vendido ya sin garantía: la falla queda fuera, con su motivo.
+    const sold = await delivered([{ variantId: audifono.variantId, quantity: 1 }])
+    expect((await lineOf(sold.id)).warranty).toMatchObject({ kind: "none" })
+    const refused = await ask(sold.id, {
+      kind: "return",
+      motive: "fault",
+      said: "no prende",
+      returns: [{ variantId: audifono.variantId, quantity: 1 }],
+    })
+    expect(refused.json.case.check).toMatchObject({
+      inside: false,
+      outside: { code: "no_warranty", text: "Este producto se vende sin garantía" },
+    })
+  })
+
+  it("cambiarla pide configurar, queda en «Quién cambió qué» y no se guarda sin plazo", async () => {
+    const detail = await made("Cargador")
+    const url = `${base}/products/${detail.productId}`
+    expect((await call("lucia", "PATCH", url, { warranty: { kind: "none" } })).status).toBe(403)
+    const empty = await call("rosa", "PATCH", url, {
+      warranty: { kind: "custom", duration: null, covers: null },
+    })
+    expect(empty.status).toBe(400)
+    const patched = await call("rosa", "PATCH", url, {
+      warranty: { kind: "custom", duration: "P18M", covers: "Fallas de fábrica." },
+    })
+    expect(patched.json.product).toMatchObject({
+      warranty: { kind: "custom", duration: "P18M", covers: "Fallas de fábrica." },
+      warrantyNow: { words: "18 meses por fallas de fábrica" },
+      warrantyStore: "3 meses, Fallas de fábrica",
+    })
+    const history = (await call("rosa", "GET", `${url}/history`)).json.events as Json[]
+    expect(history[0]!.changes).toEqual([
+      expect.objectContaining({
+        field: "warranty",
+        from: { kind: "store", duration: null, covers: null },
+        to: { kind: "custom", duration: "P18M", covers: "Fallas de fábrica." },
+      }),
+    ])
+    // «La de la tienda» no deja plazo propio.
+    const back = await call("rosa", "PATCH", url, {
+      warranty: { kind: "store", duration: "P1Y", covers: "algo" },
+    })
+    expect(back.json.product.warranty).toEqual({ kind: "store", duration: null, covers: null })
+  })
+})
+
 describe("el cambio de Andrea, con recojo en el mismo viaje", () => {
   it("solicitado → aprobado → recogido al entregar el cambio → revisado: vuelve al stock al revisar", async () => {
     const original = await delivered([{ variantId: ids.z37, quantity: 1 }])

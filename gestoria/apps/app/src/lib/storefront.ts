@@ -95,6 +95,8 @@ export interface Showcase {
     sizes: string[]
     variants: ShowcaseVariant[]
     answers: { question: string; answer: string }[]
+    /** «Garantía: 18 meses»; nulo si el producto se vende sin garantía. */
+    warranty: string | null
     facts: { label: string; value: string }[]
     combina: {
       id: string

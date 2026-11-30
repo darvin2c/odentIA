@@ -88,6 +88,7 @@ function page(over: Partial<Showcase["product"]> = {}): Showcase {
         }),
       ],
       answers: [],
+      warranty: null,
       facts: [{ label: "Cómo calza", value: "Normal" }],
       combina: [],
       ...over,
