@@ -179,6 +179,8 @@ beforeAll(async () => {
     webURL: WEB,
     link: linkDeps,
     attachments: memoryBuckets().attachments,
+    // Estas pruebas abren muchas veces la página pública en un minuto: sin el tope de visitas.
+    showcaseLimits: { perIp: 10_000, perStore: 10_000 },
   })
   for (const who of Object.keys(people) as Who[]) await call(who, "GET", "/api/me")
   await db.ownerDb.insert(store).values([

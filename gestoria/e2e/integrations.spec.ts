@@ -28,6 +28,9 @@ test("lista por grupos, estados reales, «Usar esta» y Cobros que lleva aquí",
   await page.route(/\/api\/stores\/[^/]+\/payment-gateways\/culqi$/, (route) =>
     route.fulfill({ json: { available: true, connection: null, trial: null } }),
   )
+  await page.route(/\/api\/stores\/[^/]+\/payment-gateways\/izipay$/, (route) =>
+    route.fulfill({ json: { available: true, connection: null, trial: null } }),
+  )
   await page.route(/\/api\/stores\/[^/]+\/payment-link$/, (route) =>
     route.fulfill({
       json: {
@@ -68,7 +71,12 @@ test("lista por grupos, estados reales, «Usar esta» y Cobros que lleva aquí",
         "href",
         CULQI,
       )
-      for (const name of ["Izipay", "Niubiz"]) {
+      // Izipay se conecta como Culqi; Niubiz dice «Pronto» con su motivo y sin botón.
+      await expect(others.getByRole("link", { name: "Conectar Izipay" })).toHaveAttribute(
+        "href",
+        `${BASE}/integrations/izipay`,
+      )
+      for (const name of ["Niubiz"]) {
         const row = others
           .getByRole("listitem")
           .filter({ has: page.getByRole("heading", { name, exact: true }) })
