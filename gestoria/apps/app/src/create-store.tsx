@@ -19,7 +19,7 @@ import {
 } from "@odentia/ui-patterns"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { useNavigate } from "@tanstack/react-router"
-import { Check, ChevronDown, CircleAlert, CircleCheck, XCircle } from "lucide-react"
+import { Check, CircleAlert, CircleCheck, XCircle } from "lucide-react"
 import { useEffect, useId, useMemo, useRef, useState } from "react"
 import { AccountChrome, useAdminAccess } from "./account-chrome"
 import { authClient, forgetToken } from "./lib/account"
@@ -811,8 +811,8 @@ function SearchableSelect({
         aria-label={ariaLabel}
         className="flex min-h-11 w-full items-center justify-between gap-2 rounded-lg border border-input-border bg-card px-3 text-left text-base transition-colors hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/30"
       >
-        <span className="truncate">{selected?.label ?? value}</span>
-        <ChevronDown className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+        {/* La flecha la pone ComboboxTrigger: aquí solo el texto, que ocupa el resto. */}
+        <span className="min-w-0 flex-1 truncate">{selected?.label ?? value}</span>
       </ComboboxTrigger>
       <ComboboxContent align="start" className="w-(--anchor-width) min-w-64 p-1.5">
         <ComboboxInput
