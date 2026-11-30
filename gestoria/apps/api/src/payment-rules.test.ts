@@ -153,8 +153,6 @@ const policy = (over: Json = {}) =>
     maxCents: null,
     advance: "none",
     onlyReturning: false,
-    failedTrip: "first_store",
-    places: [],
     ...over,
   })
 
@@ -424,6 +422,8 @@ describe("el adelanto", () => {
   })
 
   it("con «cubrir el viaje» se queda el cargo del viaje y falta devolver el resto", async () => {
+    // Quién paga el viaje es de Entregas: la clienta.
+    await db.ownerDb.update(store).set({ failedTrip: "customer" }).where(eq(store.id, storeId))
     await call("rosa", "PUT", `${base}/on-delivery-policy`, {
       enabled: true,
       maxCents: null,
@@ -431,8 +431,6 @@ describe("el adelanto", () => {
       advancePercent: 20,
       advanceOnFailure: "cover_trip",
       onlyReturning: false,
-      failedTrip: "customer",
-      places: [],
     })
     const made = await create({ customerName: "Noa Paz", paymentMethodId: ids.efectivo })
     await receipt(made.id, made.advanceCents)
