@@ -123,7 +123,12 @@ async function call(who: Who, method: string, path: string, body?: unknown | For
 }
 
 /** Un pedido de la administración, firmado (o no) con su clave. */
-async function ask(request: AdminRequest, id = randomUUID(), secret = SECRET, path: string = APP_CONTRACT_PATHS.requests) {
+async function ask(
+  request: AdminRequest,
+  id = randomUUID(),
+  secret = SECRET,
+  path: string = APP_CONTRACT_PATHS.requests,
+) {
   const body = JSON.stringify(request)
   const response = await app.request(`${SERVER}${path}`, {
     method: "POST",
@@ -300,7 +305,11 @@ describe("la entrada de soporte", () => {
     ).toBe(409)
     const me = await call("soporteConCodigo", "GET", "/api/me")
     expect(me.json.stores).toMatchObject([
-      { id: storeId, role: "support", permissions: ["store.view", "team.view", "catalog.view"] },
+      {
+        id: storeId,
+        role: "support",
+        permissions: ["store.view", "team.view", "payments.view", "catalog.view"],
+      },
     ])
     expect(me.json.stores[0].supportUntil).toBeTruthy()
     expect(me.json.person).toEqual({

@@ -60,6 +60,7 @@ let app: ReturnType<typeof createApp>
 const people = {
   rosa: { id: "u-rosa", email: "rosa@calzados.test", name: "Rosa Quispe" },
   lucia: { id: "u-lucia", email: "lucia@calzados.test", name: "Lucía Torres" },
+  otra: { id: "u-otra", email: "otra@tienda.test", name: "Otra Tienda" },
 }
 type Who = keyof typeof people
 const storeId = randomUUID()
@@ -462,9 +463,100 @@ describe("la política en Configuración › Cobros", () => {
     })
   })
 
-  it("Ventas no ve ni cambia la política", async () => {
-    expect((await call("lucia", "GET", `${base}/on-delivery-policy`)).status).toBe(403)
-    expect((await call("lucia", "PUT", `${base}/on-delivery-policy`, {})).status).not.toBe(200)
+  it("Ventas mira Cobros sin poder cambiar nada (403) y otra tienda no ve nada", async () => {
+    // Ventas puede abrir Cobros solo para mirar.
+    const view = await call("lucia", "GET", `${base}/on-delivery-policy`)
+    expect(view.status).toBe(200)
+    expect(view.json.policy).toMatchObject({ enabled: true, maxCents: 40000 })
+    expect((await call("lucia", "GET", `${base}/payments-and-delivery`)).status).toBe(200)
+    expect((await call("lucia", "GET", `${base}/payment-gateways`)).status).toBe(200)
+    // Ventas recibe 403 al intentar cambiar la política o cualquier medio de pago.
+    expect(
+      (
+        await call("lucia", "PUT", `${base}/on-delivery-policy`, {
+          enabled: false,
+          maxCents: null,
+          advance: "none",
+          onlyReturning: false,
+        })
+      ).status,
+    ).toBe(403)
+    expect(
+      (
+        await call("lucia", "POST", `${base}/on-delivery-policy/preview`, {
+          enabled: false,
+          maxCents: null,
+          advance: "none",
+          onlyReturning: false,
+        })
+      ).status,
+    ).toBe(403)
+    expect(
+      (
+        await call("lucia", "POST", `${base}/payment-methods`, {
+          kind: "cash",
+          details: "",
+          isActive: true,
+        })
+      ).status,
+    ).toBe(403)
+    expect(
+      (await call("lucia", "PATCH", `${base}/payment-methods/${ids.yape}`, { isActive: false }))
+        .status,
+    ).toBe(403)
+    expect((await call("lucia", "DELETE", `${base}/payment-methods/${ids.yape}`)).status).toBe(403)
+    // Una persona de otra tienda no ve nada de esta tienda (404, sin revelar que existe).
+    expect((await call("otra", "GET", `${base}/on-delivery-policy`)).status).toBe(404)
+    expect((await call("otra", "GET", `${base}/payments-and-delivery`)).status).toBe(404)
+    expect((await call("otra", "GET", `${base}/payment-gateways`)).status).toBe(404)
+    expect((await call("otra", "GET", `${base}/payment-link`)).status).toBe(404)
+    // Guardar la política sin `failedTrip` ni `places` (como hace Cobros ahora) conserva lo de Entregas.
+    const kept = await call("rosa", "PUT", `${base}/on-delivery-policy`, {
+      enabled: true,
+      maxCents: 40000,
+      advance: "none",
+      onlyReturning: false,
+    })
+    expect(kept.status).toBe(200)
+    expect(kept.json.failedTrip).toBe("customer")
+  })
+
+  it("«Probar una dirección» y Entregas usan la misma regla de Cobros (`checkOnDelivery`)", async () => {
+    await call("rosa", "PUT", `${base}/on-delivery-policy`, {
+      enabled: false,
+      maxCents: 30000,
+      advance: "none",
+      onlyReturning: false,
+    })
+    const setup = await call("rosa", "GET", `${base}/delivery`)
+    expect(setup.status).toBe(200)
+    expect(setup.json.onDelivery).toMatchObject({
+      enabled: false,
+      maxCents: 30000,
+      onlyReturning: false,
+      hasDoorMethod: true,
+    })
+    const tried = await call("rosa", "POST", `${base}/delivery/try`, {
+      point: [-77.0297, -12.1211],
+      district: MIRAFLORES,
+    })
+    expect(tried.status).toBe(200)
+    expect(tried.json.zone.payOnDelivery).toBe(false)
+    expect(tried.json.zone.zonePayOnDelivery).toBe(true)
+    expect(tried.json.onDelivery).toMatchObject({
+      ok: false,
+      code: "apagado",
+      policyEnabled: false,
+      maxCents: 30000,
+      onlyReturning: false,
+    })
+    // Vuelve a encenderla para los recorridos que siguen.
+    await call("rosa", "PUT", `${base}/on-delivery-policy`, {
+      enabled: true,
+      maxCents: 40000,
+      advance: "none",
+      onlyReturning: false,
+    })
   })
 })
 

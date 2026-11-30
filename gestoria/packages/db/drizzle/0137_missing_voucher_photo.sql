@@ -1,0 +1,2 @@
+ALTER TABLE "order_payment" ADD COLUMN "missing_voucher_photo" boolean DEFAULT false NOT NULL;--> statement-breakpoint
+ALTER TABLE "order_payment" ADD CONSTRAINT "order_payment_missing_voucher_check" CHECK (not "order_payment"."missing_voucher_photo" or ("order_payment"."kind" = 'on_delivery' and "order_payment"."method_type" = '48' and "order_payment"."photo_type" is null));

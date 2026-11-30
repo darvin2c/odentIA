@@ -51,16 +51,16 @@ export interface OnDeliveryScreen {
   examples: OnDeliveryExample[]
 }
 
-/** Lo que se manda al guardar (y para la vista previa). */
+/** Lo que se manda al guardar (y para la vista previa). Las zonas y el viaje se cambian en Entregas. */
 export interface OnDeliveryBody extends OnDeliveryPolicy {
-  failedTrip: FailedTrip
-  places: { methodId: string; zone: string | null; accepts: boolean }[]
+  failedTrip?: FailedTrip
+  places?: { methodId: string; zone: string | null; accepts: boolean }[]
 }
 
 export const ADVANCE_OPTIONS: readonly { value: OnDeliveryAdvance; label: string }[] = [
   { value: "none", label: "Nada: todo en la puerta" },
-  { value: "shipping", label: "El envío, con su link" },
-  { value: "half", label: "La mitad, con su link" },
+  { value: "shipping", label: "El envío (en línea o con captura)" },
+  { value: "half", label: "La mitad (en línea o con captura)" },
   { value: "percent", label: "Un porcentaje" },
 ]
 

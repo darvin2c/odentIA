@@ -225,7 +225,7 @@ export function checkOnDelivery(
     advanceCents,
     rule:
       advanceCents > 0
-        ? `Al recibir, adelantando ${advanceWords(policy)} con el link.`
+        ? `Al recibir, adelantando ${advanceWords(policy)} (en línea o con captura).`
         : "Al recibir, todo en la puerta.",
   }
 }
@@ -566,8 +566,9 @@ export const onDeliveryInput = z.object({
     .default(null),
   advanceOnFailure: z.enum(ADVANCE_ON_FAILURE).default("cover_trip"),
   onlyReturning: z.boolean(),
-  failedTrip: z.enum(FAILED_TRIPS),
-  /** El pago al recibir de cada zona de Entregas (o de cada forma sin zonas), como se vio. */
+  /** Quién paga el viaje se cambia en Entregas; si no viene desde Cobros, se conserva el guardado. */
+  failedTrip: z.enum(FAILED_TRIPS).optional(),
+  /** El pago al recibir de cada zona se cambia en Entregas; se conserva solo si viene. */
   places: z.array(placeInput).max(120).default([]),
 })
 export type OnDeliveryInput = z.infer<typeof onDeliveryInput>
@@ -615,7 +616,7 @@ async function screenOf(
 
 /** Configuración › Cobros: la política de pago al recibir, con sus zonas y lo que dice Sofi. */
 export async function onDeliveryScreen(appDb: Db, person: Person, storeId: string) {
-  return inStore(appDb, person, storeId, "settings", async (tx) => {
+  return inStore(appDb, person, storeId, "payments.view", async (tx) => {
     const { policy, saved } = await onDeliveryPolicyIn(tx, storeId)
     const [shop] = await tx
       .select({ failedTrip: store.failedTrip })
@@ -645,15 +646,20 @@ export async function previewOnDelivery(
       const sent = input.places.find((p) => p.methodId === place.methodId && p.zone === place.zone)
       return sent ? { ...place, accepts: sent.accepts } : place
     })
-    return screenOf(tx, storeId, policyOf(input), false, input.failedTrip, places)
+    const failedTrip =
+      input.failedTrip ??
+      (
+        await tx.select({ failedTrip: store.failedTrip }).from(store).where(eq(store.id, storeId))
+      )[0]?.failedTrip ??
+      "first_store"
+    return screenOf(tx, storeId, policyOf(input), false, failedTrip, places)
   })
 }
 
 /**
- * Guarda la política, quién paga el viaje y el pago al recibir de cada zona en una transacción: Sofi
- * la usa desde ya. Las zonas se cambian sobre lo guardado ahora (con la forma de entrega tomada):
- * solo su marca, nada más de la zona. Una zona que ya no está (la renombraron o la quitaron en
- * Entregas) no se pisa: se pide recargar.
+ * Guarda la política de pago al recibir en una transacción: Sofi la usa desde ya. Las zonas y
+ * quién paga el viaje se cambian en Entregas; si vienen explícitamente (llamadas anteriores),
+ * siguen funcionando sobre lo guardado ahora.
  */
 export async function saveOnDelivery(
   appDb: Db,
@@ -668,7 +674,17 @@ export async function saveOnDelivery(
       .insert(storeOnDeliveryPolicy)
       .values({ storeId, ...values })
       .onConflictDoUpdate({ target: storeOnDeliveryPolicy.storeId, set: values })
-    await tx.update(store).set({ failedTrip: input.failedTrip }).where(eq(store.id, storeId))
+    let failedTrip: FailedTrip
+    if (input.failedTrip !== undefined) {
+      await tx.update(store).set({ failedTrip: input.failedTrip }).where(eq(store.id, storeId))
+      failedTrip = input.failedTrip
+    } else {
+      const [shop] = await tx
+        .select({ failedTrip: store.failedTrip })
+        .from(store)
+        .where(eq(store.id, storeId))
+      failedTrip = shop?.failedTrip ?? "first_store"
+    }
     const byMethod = Map.groupBy(input.places, (p) => p.methodId)
     if (byMethod.size > 0) {
       // Como Entregas (`checkZonesIn`): una sola persona a la vez cambia las zonas de la tienda.
@@ -727,15 +743,8 @@ export async function saveOnDelivery(
       actorUserId: person.userId,
       action: "settings.payment",
       subject: "Pago al recibir",
-      detail: { ...policy, failedTrip: input.failedTrip },
+      detail: { ...policy, failedTrip },
     })
-    return screenOf(
-      tx,
-      storeId,
-      policy,
-      true,
-      input.failedTrip,
-      await onDeliveryPlacesIn(tx, storeId),
-    )
+    return screenOf(tx, storeId, policy, true, failedTrip, await onDeliveryPlacesIn(tx, storeId))
   })
 }

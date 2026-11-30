@@ -92,6 +92,7 @@ export function useRefresh(storeId: string) {
   const queryClient = useQueryClient()
   return async () => {
     await queryClient.invalidateQueries({ queryKey: LISTS_PREFIX(storeId) })
+    await queryClient.invalidateQueries({ queryKey: ["cobros-al-recibir", storeId] })
     await queryClient.invalidateQueries({ queryKey: ["configuracion-resumen", storeId] })
     await queryClient.invalidateQueries({ queryKey: HOME_KEY(storeId) })
     await queryClient.invalidateQueries({ queryKey: PREVIEW_KEY(storeId) })
@@ -232,9 +233,18 @@ export interface TryResult {
     weekdays: number[]
     slots: { start: number; end: number }[]
     payOnDelivery: boolean
+    zonePayOnDelivery?: boolean
     freeFromCents: number | null
     dayText: string
   } | null
+  onDelivery: {
+    ok: boolean
+    code: string | null
+    rule: string | null
+    policyEnabled: boolean
+    maxCents: number | null
+    onlyReturning: boolean
+  }
   notHere: boolean
   offers: { pickup: string | null; agency: string | null }
   googleMaps: string

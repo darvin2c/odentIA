@@ -1863,6 +1863,7 @@ export async function orderDetailIn(
       methodType: orderPayment.methodType,
       operation: orderPayment.operation,
       hasPhoto: sql<boolean>`${orderPayment.photoType} is not null`,
+      missingVoucherPhoto: orderPayment.missingVoucherPhoto,
       note: orderPayment.note,
       createdAt: orderPayment.createdAt,
       createdBy: orderPayment.createdBy,
@@ -3436,10 +3437,14 @@ export async function markDelivered(
         )
       : -1
     const now = new Date()
+    let missingVoucher = false
     for (const [i, one] of door.entries()) {
       const id = crypto.randomUUID()
+      const hasVoucher = i === withPhoto && Boolean(voucher && files)
+      const missingVoucherPhoto = methods[i]!.methodType === "48" && !hasVoucher
+      if (missingVoucherPhoto) missingVoucher = true
       const stored =
-        i === withPhoto && voucher && files
+        hasVoucher && voucher && files
           ? await storeReceipt(order, id, { files, bytes: voucher.photo, type: voucher.type })
           : null
       try {
@@ -3452,6 +3457,7 @@ export async function markDelivered(
           amountCents: one.amountCents,
           ...methods[i]!,
           courierId: order.courierId,
+          missingVoucherPhoto,
           ...stored?.row,
           createdBy: person.userId,
           reviewedBy: person.userId,
@@ -3473,6 +3479,7 @@ export async function markDelivered(
             collectedCents: dueCents,
             methodName: [...new Set(methods.map((m) => m.methodName))].join(" y "),
             currency: currency,
+            ...(missingVoucher ? { missingVoucherPhoto: true } : {}),
             ...(tendered !== null && tendered > dueCents
               ? { paidWith: tendered, change: tendered - dueCents }
               : {}),

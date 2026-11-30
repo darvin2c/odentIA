@@ -91,7 +91,7 @@ const SECTIONS: Record<ConfigSectionId, ConfigSection> = {
     id: "pagos",
     label: "Cobros",
     path: `${CONFIG_PATH}/payment-methods`,
-    needs: "settings",
+    needs: "payments.view",
     support: true,
   },
   entregas: {
@@ -214,7 +214,7 @@ export function notYoursText(
 
 /** A quien no configura la tienda (Ventas), por qué solo ve lo suyo. Repite la misma matriz. */
 export const ONLY_YOURS_TEXT =
-  "Aquí ves lo que cambias tú. Los datos de la tienda, los cobros, las entregas y el equipo los cambian el Dueño y el Administrador."
+  "Aquí ves tus avisos y puedes mirar Cobros. Los datos de la tienda, los cobros, las entregas y el equipo los cambian el Dueño y el Administrador."
 
 /** El apartado de una ruta de la tienda (`/settings/brand`), o null si no es uno. */
 export function configSectionOf(path: string): ConfigSection | null {
@@ -873,7 +873,7 @@ export const SEARCH_INDEX: readonly SearchEntry[] = [
   },
   {
     text: "Quién paga el viaje si no lo recibe o no paga",
-    section: "pagos",
+    section: "entregas",
     terms: ["viaje", "viaje fallido", "no lo recibe", "no quiso", "no pagó", "cargo", "saldo"],
   },
   {
