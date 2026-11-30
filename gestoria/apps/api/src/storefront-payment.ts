@@ -660,7 +660,11 @@ async function closeAttemptOrder(
     const tx = raw as unknown as Db
     const order = await findOrder(tx, link, token)
     const [attempt] = await tx
-      .select({ id: paymentAttempt.id, ref: paymentAttempt.providerRef, status: paymentAttempt.status })
+      .select({
+        id: paymentAttempt.id,
+        ref: paymentAttempt.providerRef,
+        status: paymentAttempt.status,
+      })
       .from(paymentAttempt)
       .where(and(eq(paymentAttempt.id, attemptId), eq(paymentAttempt.orderId, order.id)))
     return attempt?.ref && CULQI_ORDER_ID.test(attempt.ref) && attempt.status === "open"
@@ -677,7 +681,10 @@ async function closeAttemptOrder(
     .from(storePaymentLink)
     .where(and(eq(storePaymentLink.storeId, found.storeId), eq(storePaymentLink.provider, "culqi")))
   const deleted = connection
-    ? await adapter.deleteOrder(openSecret(deps.secretsKey!, found.storeId, connection.sealed), found.ref)
+    ? await adapter.deleteOrder(
+        openSecret(deps.secretsKey!, found.storeId, connection.sealed),
+        found.ref,
+      )
     : false
   if (!deleted) throw culqiPending()
   await db
@@ -690,7 +697,12 @@ async function closeAttemptOrder(
 /* ------------------------------------------- Culqi: billeteras, banca móvil, agentes y cuotas */
 
 /** Las que se pagan con una orden de Culqi (la clienta paga en su app o en un agente). */
-const ORDER_METHODS: readonly GatewayMethod[] = ["wallet", "mobile_banking", "agent", "installments"]
+const ORDER_METHODS: readonly GatewayMethod[] = [
+  "wallet",
+  "mobile_banking",
+  "agent",
+  "installments",
+]
 
 /**
  * Las formas encendidas que valen para este monto, según los límites que publica Culqi: la orden,
@@ -766,11 +778,16 @@ export async function openCulqiOrder(
     const [row] = await tx
       .select({ methods: storePaymentLink.methods })
       .from(storePaymentLink)
-      .where(and(eq(storePaymentLink.storeId, order.storeId), eq(storePaymentLink.provider, "culqi")))
+      .where(
+        and(eq(storePaymentLink.storeId, order.storeId), eq(storePaymentLink.provider, "culqi")),
+      )
     const methods = culqiMethodsFor(row?.methods ?? [], attempt.amountCents, attempt.currency)
     if (!methods.some((method) => ORDER_METHODS.includes(method)))
       throw new StoreError(409, "ORDER_CHANGED", "Este pedido se paga con tarjeta.")
-    const [shop] = await tx.select({ name: store.name }).from(store).where(eq(store.id, order.storeId))
+    const [shop] = await tx
+      .select({ name: store.name })
+      .from(store)
+      .where(eq(store.id, order.storeId))
     return {
       order,
       attempt,
@@ -782,7 +799,9 @@ export async function openCulqiOrder(
   const { order, attempt, sealed } = prepared
   const [firstName, ...rest] = order.customerName.trim().split(/\s+/)
   const soon = Date.now() + 10 * 60_000
-  const expiresAt = new Date(Math.max(attempt.expiresAt?.getTime() ?? Date.now() + 86_400_000, soon))
+  const expiresAt = new Date(
+    Math.max(attempt.expiresAt?.getTime() ?? Date.now() + 86_400_000, soon),
+  )
   const created = await withLinkToken(deps, order.storeId, sealed, () =>
     adapter.createOrder(openSecret(key, order.storeId, sealed), {
       amountCents: attempt.amountCents,
@@ -946,7 +965,8 @@ async function settleStaleCulqiOrder(db: Db, link: string, token: string, deps: 
  * responde lo mismo: el aviso no cuenta qué tiendas ni pedidos existen.
  */
 export async function receiveCulqiNotice(db: Db, storeId: string, body: string, deps: LinkDeps) {
-  if (!z.uuid().safeParse(storeId).success || !deps.secretsKey || !deps.adapters.culqi?.order) return
+  if (!z.uuid().safeParse(storeId).success || !deps.secretsKey || !deps.adapters.culqi?.order)
+    return
   const ids = [...new Set(body.match(/ord_(?:test|live)_[A-Za-z0-9]{1,80}/g) ?? [])].slice(0, 5)
   if (ids.length === 0) return
   const attempts = await db

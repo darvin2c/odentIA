@@ -277,7 +277,11 @@ export function culqi(fetcher: typeof fetch = fetch): CulqiAdapter {
         throw unreachable()
       }
       if (response.status === 401)
-        throw new StoreError(409, CULQI_REVOKED, "Culqi ya no reconoce la llave secreta de la tienda.")
+        throw new StoreError(
+          409,
+          CULQI_REVOKED,
+          "Culqi ya no reconoce la llave secreta de la tienda.",
+        )
       const body = (await response.json().catch(() => ({}))) as {
         id?: string
         user_message?: string
@@ -288,7 +292,10 @@ export function culqi(fetcher: typeof fetch = fetch): CulqiAdapter {
       if (response.status >= 500) throw unreachable()
       return {
         kind: "rejected",
-        message: (body.user_message ?? "Culqi no abrió ese pago. Prueba con tarjeta.").slice(0, 200),
+        message: (body.user_message ?? "Culqi no abrió ese pago. Prueba con tarjeta.").slice(
+          0,
+          200,
+        ),
       }
     },
     async order(secretKey, id) {
@@ -304,7 +311,11 @@ export function culqi(fetcher: typeof fetch = fetch): CulqiAdapter {
       }
       if (response.status === 404) return null
       if (response.status === 401)
-        throw new StoreError(409, CULQI_REVOKED, "Culqi ya no reconoce la llave secreta de la tienda.")
+        throw new StoreError(
+          409,
+          CULQI_REVOKED,
+          "Culqi ya no reconoce la llave secreta de la tienda.",
+        )
       if (!response.ok) throw unreachable()
       const body = (await response.json().catch(() => ({}))) as {
         id?: string

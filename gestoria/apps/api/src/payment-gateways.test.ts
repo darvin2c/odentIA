@@ -34,8 +34,37 @@ const culqi = {
   known: new Set([SK_TEST, SK_LIVE]),
   charges: [] as { secretKey: string; input: CulqiChargeInput }[],
   answer: "paid" as "paid" | "declined" | "in_doubt",
+  /** Las órdenes que «existen» en Culqi: su estado y lo que se pagó. */
+  orders: new Map<
+    string,
+    { state: string; amountCents: number; currency: string; orderNumber: string }
+  >(),
+  /** Si Culqi deja anular una orden. */
+  deletes: true,
 }
 const fakeCulqi: CulqiAdapter = {
+  async createOrder(_secretKey, input) {
+    if ([...culqi.orders.values()].some((o) => o.orderNumber === input.orderNumber))
+      return { kind: "rejected", message: "Ese número de orden ya existe." }
+    const id = `ord_test_${culqi.orders.size + 1}x`
+    culqi.orders.set(id, {
+      state: "pending",
+      amountCents: input.amountCents,
+      currency: input.currency,
+      orderNumber: input.orderNumber,
+    })
+    return { kind: "created", id }
+  },
+  async order(_secretKey, id) {
+    const found = culqi.orders.get(id)
+    return found ? { id, ...found } : null
+  },
+  async deleteOrder(_secretKey, id) {
+    const found = culqi.orders.get(id)
+    if (!found || !culqi.deletes || found.state !== "pending") return false
+    found.state = "deleted"
+    return true
+  },
   async check(secretKey) {
     return culqi.known.has(secretKey) ? "ok" : "sin_permiso"
   },
@@ -529,5 +558,136 @@ describe("pagar un pedido con Culqi desde su página (tablero 05 y 09)", () => {
     await db.ownerDb
       .insert(storeLink)
       .values({ name: "calzadosrosa", storeId, createdBy: "u-rosa" })
+  })
+
+  describe("con todas sus formas de pago, cada una con su interruptor", () => {
+    const methods = (who: Who, list: string[]) =>
+      call(who, "PUT", `${base}/payment-gateways/culqi/methods`, { methods: list })
+    const order = async (path: string, attemptId: string) => {
+      const response = await app.request(
+        `${SERVER}${path}/payment-attempts/${attemptId}/culqi-order`,
+        {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ email: "julia@example.com" }),
+        },
+      )
+      return { status: response.status, json: (await response.json()) as Json }
+    }
+    const check = async (path: string, attemptId: string) =>
+      (await (
+        await app.request(`${SERVER}${path}/payment-attempts/${attemptId}/culqi-order/check`, {
+          method: "POST",
+        })
+      ).json()) as Json
+
+    it("cada forma se enciende o apaga; Ventas no, otra tienda no, y queda al menos una", async () => {
+      expect((await methods("lucia", ["card", "wallet"])).status).toBe(403)
+      expect((await methods("ajena", ["card"])).status).toBe(404)
+      expect((await methods("rosa", [])).status).toBe(400)
+      expect((await methods("rosa", ["wallet", "card", "yape"])).json.methods).toEqual([
+        "card",
+        "yape",
+        "wallet",
+      ])
+      expect(
+        (await call("rosa", "GET", `${base}/payment-gateways/culqi`)).json.connection.methods,
+      ).toEqual(["card", "yape", "wallet"])
+    })
+
+    it("«Pagar ahora» ofrece solo las encendidas que valen para el monto", async () => {
+      await methods("rosa", ["card", "yape", "wallet", "installments"])
+      const { path } = await newOrder()
+      // S/ 139: Cuotéalo pide desde S/ 100, billeteras hasta S/ 500.
+      expect((await open(path)).json.checkout.methods).toEqual([
+        "card",
+        "yape",
+        "wallet",
+        "installments",
+      ])
+      await methods("rosa", ["card"])
+      expect((await open(path)).json.checkout.methods).toEqual(["card"])
+    })
+
+    it("billetera: la orden se abre con el número del intento y queda pagada al confirmarla Culqi", async () => {
+      await methods("rosa", ["card", "wallet"])
+      const { id, path } = await newOrder()
+      const { attemptId } = (await open(path)).json.checkout
+      const opened = await order(path, attemptId)
+      expect(opened.json.orderId).toMatch(/^ord_test_/)
+      // Pedirla otra vez devuelve la misma.
+      expect((await order(path, attemptId)).json.orderId).toBe(opened.json.orderId)
+      const inCulqi = culqi.orders.get(opened.json.orderId)!
+      expect(inCulqi).toMatchObject({ amountCents: 13900, currency: "PEN", orderNumber: attemptId })
+      // Todavía sin pagar: espera.
+      expect((await check(path, attemptId)).state).toBe("pending")
+      expect((await orderOf(id)).order.state).toBe("to_pay")
+      inCulqi.state = "paid"
+      expect((await check(path, attemptId)).state).toBe("paid")
+      expect((await check(path, attemptId)).state).toBe("paid")
+      const paid = await orderOf(id)
+      expect(paid.order.state).toBe("to_ship")
+      expect(paid.order.payments.filter((p: Json) => p.status === "confirmed")).toHaveLength(1)
+    })
+
+    it("el aviso de Culqi solo dice qué orden mirar: se le pregunta y se anota una vez", async () => {
+      const { id, path } = await newOrder()
+      const { attemptId } = (await open(path)).json.checkout
+      const { orderId } = (await order(path, attemptId)).json
+      culqi.orders.get(orderId)!.state = "paid"
+      const notice = () =>
+        app.request(`${SERVER}/webhooks/payments/culqi/${storeId}`, {
+          method: "POST",
+          body: JSON.stringify({ type: "order.status.changed", data: { id: orderId } }),
+        })
+      expect((await notice()).status).toBe(200)
+      expect((await notice()).status).toBe(200)
+      const paid = await orderOf(id)
+      expect(paid.order.state).toBe("to_ship")
+      expect(paid.order.payments.filter((p: Json) => p.status === "confirmed")).toHaveLength(1)
+      // Un aviso inventado (otra orden, otra tienda) no anota nada y responde igual.
+      expect(
+        (
+          await app.request(`${SERVER}/webhooks/payments/culqi/${otherStore}`, {
+            method: "POST",
+            body: JSON.stringify({ data: { id: orderId } }),
+          })
+        ).status,
+      ).toBe(200)
+    })
+
+    it("una orden pagada por otro monto no deja el pedido pagado: la revisa una persona", async () => {
+      const { id, path } = await newOrder()
+      const { attemptId } = (await open(path)).json.checkout
+      const { orderId } = (await order(path, attemptId)).json
+      Object.assign(culqi.orders.get(orderId)!, { state: "paid", amountCents: 5000 })
+      await check(path, attemptId)
+      const seen = await orderOf(id)
+      expect(seen.order.state).toBe("to_confirm")
+      expect(seen.order.payments.some((p: Json) => p.status === "to_confirm")).toBe(true)
+    })
+
+    it("pagar con tarjeta anula antes la orden abierta; si no se puede anular, no se cobra", async () => {
+      const { id, path } = await newOrder()
+      const { attemptId } = (await open(path)).json.checkout
+      const { orderId } = (await order(path, attemptId)).json
+      culqi.deletes = false
+      const before = culqi.charges.length
+      expect((await pay(path, attemptId, "tkn_live_t9")).json.error.code).toBe("PAYMENT_PENDING")
+      expect(culqi.charges.length).toBe(before)
+      culqi.deletes = true
+      expect((await pay(path, attemptId, "tkn_live_t9")).json.kind).toBe("paid")
+      expect(culqi.orders.get(orderId)!.state).toBe("deleted")
+      expect((await orderOf(id)).order.state).toBe("to_ship")
+    })
+
+    it("Yape se cobra con su código, como la tarjeta", async () => {
+      await methods("rosa", ["card", "yape"])
+      const { id, path } = await newOrder()
+      const { attemptId } = (await open(path)).json.checkout
+      expect((await pay(path, attemptId, "ype_live_codigo1")).json.kind).toBe("paid")
+      expect(culqi.charges.at(-1)!.input.sourceId).toBe("ype_live_codigo1")
+      expect((await orderOf(id)).order.state).toBe("to_ship")
+    })
   })
 })

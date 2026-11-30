@@ -142,10 +142,10 @@ import {
   connectCulqi,
   culqiChargeInput,
   culqiKeysInput,
-  culqiStatus,
-  startCulqiTrial,
   culqiMethodsInput,
+  culqiStatus,
   setCulqiMethods,
+  startCulqiTrial,
   tryCulqiKeys,
 } from "./culqi-gateway.js"
 import { createGroup, groupInput, listFilters, listGroups, removeGroup } from "./customer-groups.js"
@@ -441,11 +441,11 @@ import {
   chargePublicCulqi,
   checkPublicCulqiOrder,
   culqiOrderInput,
-  openCulqiOrder,
-  receiveCulqiNotice,
   culqiPayInput,
+  openCulqiOrder,
   publicOrder,
   publicOrderRef,
+  receiveCulqiNotice,
   settleCulqiAttempt,
   settleInput,
   startPublicPayment,
@@ -989,11 +989,14 @@ export function createApp(deps: AppDeps) {
     return c.json(await chargePublicCulqi(deps.ownerDb, name, token, attemptId, input, link))
   })
   // Billeteras, banca móvil, agentes y cuotas: la orden de Culqi del intento y «Ya pagué».
-  app.post("/public/stores/:link/orders/:token/payment-attempts/:attemptId/culqi-order", async (c) => {
-    const input = await bodyOf(c, culqiOrderInput)
-    const { link: name, token, attemptId } = c.req.param()
-    return c.json(await openCulqiOrder(deps.ownerDb, name, token, attemptId, input, link))
-  })
+  app.post(
+    "/public/stores/:link/orders/:token/payment-attempts/:attemptId/culqi-order",
+    async (c) => {
+      const input = await bodyOf(c, culqiOrderInput)
+      const { link: name, token, attemptId } = c.req.param()
+      return c.json(await openCulqiOrder(deps.ownerDb, name, token, attemptId, input, link))
+    },
+  )
   app.post(
     "/public/stores/:link/orders/:token/payment-attempts/:attemptId/culqi-order/check",
     async (c) => {

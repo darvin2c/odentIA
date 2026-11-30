@@ -171,7 +171,10 @@ export async function culqiStatus(
                 .select({ methods: storePaymentLink.methods })
                 .from(storePaymentLink)
                 .where(
-                  and(eq(storePaymentLink.storeId, storeId), eq(storePaymentLink.provider, "culqi")),
+                  and(
+                    eq(storePaymentLink.storeId, storeId),
+                    eq(storePaymentLink.provider, "culqi"),
+                  ),
                 )
             )[0]?.methods ?? ["card"],
           }
