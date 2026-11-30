@@ -20,6 +20,7 @@ import { fractionDigits } from "./money.js"
 import { type LinkDeps, linkNotificationURL, storeRow, withLinkToken } from "./orders.js"
 import { culqiModeOf } from "./payment-culqi.js"
 import type { LinkAdapter, LinkPayment } from "./payment-link.js"
+import { niubizCredentialsOf } from "./payment-niubiz.js"
 import { openSecret, sealSecret } from "./secrets.js"
 import { inStore, StoreError } from "./stores.js"
 
@@ -677,6 +678,17 @@ async function accountOf(
       )
       // Un rechazo que no es de las claves no dice nada: no se decide con eso.
       if (permit.kind === "rejected") return null
+      return permit.kind === "sin_permiso"
+        ? permit.kind
+        : { id: row.providerUserId, label: null, test: row.mode === "test" }
+    }
+    if (row.provider === "niubiz") {
+      // Niubiz tampoco tiene una consulta de la cuenta: si da el permiso de su API con el usuario y la
+      // contraseña guardados, los reconoce.
+      if (!deps.adapters.niubiz || !row.providerUserId || !row.mode) return null
+      const credentials = niubizCredentialsOf(secret, row.providerUserId, row.mode)
+      if (!credentials) return null
+      const permit = await deps.adapters.niubiz.accessToken(credentials)
       return permit.kind === "sin_permiso"
         ? permit.kind
         : { id: row.providerUserId, label: null, test: row.mode === "test" }

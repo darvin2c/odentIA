@@ -18,6 +18,7 @@ import type { CulqiAdapter, CulqiChargeInput } from "./payment-culqi.js"
 import { checkKeyLinks, linkTokenIn } from "./payment-gateway.js"
 import type { IzipayAdapter } from "./payment-izipay.js"
 import { mercadoPago } from "./payment-link.js"
+import type { NiubizAdapter } from "./payment-niubiz.js"
 import { openSecret } from "./secrets.js"
 
 const ACCOUNT = "https://api.gestoria.test"
@@ -102,6 +103,36 @@ const fakeIzipay: IzipayAdapter = {
     return found ? { orderNumber, ref: `U${orderNumber}`, ...found } : null
   },
 }
+/** Niubiz de mentira: el usuario y la contraseña que reconoce y las autorizaciones pedidas. */
+const NIU = { merchantId: "456879852", user: "api@calzadosrosa.pe", password: "clave-niubiz-01" }
+const niu = {
+  authorizations: [] as { transactionToken: string; purchaseNumber: string; amountCents: number }[],
+  answer: "authorized" as "authorized" | "declined" | "in_doubt",
+  /** Lo que «autoriza» Niubiz; null: lo pedido. */
+  amountCents: null as number | null,
+}
+const fakeNiubiz: NiubizAdapter = {
+  async accessToken(credentials) {
+    return credentials.user === NIU.user && credentials.password === NIU.password
+      ? { kind: "ok", token: "permiso-niubiz" }
+      : { kind: "sin_permiso" }
+  },
+  async session(_credentials, _token, input) {
+    return { kind: "ok", sessionKey: `sesion-${input.amountCents}-${"x".repeat(20)}` }
+  },
+  async authorize(_credentials, _token, input) {
+    niu.authorizations.push(input)
+    if (niu.answer === "declined") return { kind: "declined", message: "Niubiz no aprobó el pago." }
+    if (niu.answer === "in_doubt") return { kind: "in_doubt", message: "No respondió." }
+    return {
+      kind: "authorized",
+      ref: `TX${niu.authorizations.length}`,
+      purchaseNumber: input.purchaseNumber,
+      amountCents: niu.amountCents ?? input.amountCents,
+      currency: input.currency,
+    }
+  },
+}
 /** Mercado Pago de mentira: solo reconoce el token de producción de la tienda. */
 const fakeMercadoPago: typeof fetch = async (input, init) => {
   const url = new URL(String(input))
@@ -164,7 +195,12 @@ const gateways = async () => (await call("rosa", "GET", `${base}/payment-gateway
 beforeAll(async () => {
   db = await startTestDb()
   linkDeps = {
-    adapters: { mercadopago: mercadoPago(fakeMercadoPago), culqi: fakeCulqi, izipay: fakeIzipay },
+    adapters: {
+      mercadopago: mercadoPago(fakeMercadoPago),
+      culqi: fakeCulqi,
+      izipay: fakeIzipay,
+      niubiz: fakeNiubiz,
+    },
     secretsKey: KEY,
     apiURL: SERVER,
     app: null,
@@ -922,5 +958,214 @@ describe("Izipay: su ventana en la página del pedido, con todas sus formas de p
     izi.orders.set(first.orderNumber, { state: "Autorizado", amountCents: 13900, currency: "PEN" })
     await notice({ order: [{ orderNumber: first.orderNumber }] })
     expect((await orderOf(id)).order.state).toBe("to_ship")
+  })
+})
+
+describe("Niubiz: su ventana en la página del pedido y lo que no se puede comprobar", () => {
+  const keys = (who: Who, over: Record<string, string> = {}) =>
+    call(who, "POST", `${base}/payment-gateways/niubiz/keys`, { mode: "live", ...NIU, ...over })
+  const pathOf = async () => {
+    const product = await call("rosa", "POST", `${base}/products`, {
+      name: `Sandalia ${randomUUID().slice(0, 6)}`,
+      listPriceCents: 12900,
+    })
+    const variant = (await call("rosa", "GET", `${base}/products/${product.json.product.id}`)).json
+      .product.variants[0].id
+    await call("rosa", "POST", `${base}/variants/${variant}/movements`, {
+      kind: "entry",
+      quantity: 5,
+    })
+    const ship = (
+      await call("rosa", "POST", `${base}/delivery-methods`, {
+        name: `Reparto ${randomUUID().slice(0, 6)}`,
+        type: "DeliveryModeOwnFleet",
+        cost: "fixed",
+        priceCents: 1000,
+      })
+    ).json.method.id
+    const pay = (
+      await call("rosa", "POST", `${base}/payment-methods`, {
+        name: `Link ${randomUUID().slice(0, 6)}`,
+        typeCode: "48",
+        collection: "link",
+      })
+    ).json.method.id
+    const made = await call("rosa", "POST", `${base}/orders`, {
+      customerName: "Julia Ramos",
+      customerPhone: "+51 987 654 321",
+      channel: "whatsapp",
+      address: "Av. Primavera 123, Surco",
+      lines: [{ variantId: variant, quantity: 1 }],
+      deliveryMethodId: ship,
+      paymentMethodId: pay,
+    })
+    const id = made.json.order.id as string
+    const link = await call("rosa", "POST", `${base}/orders/${id}/link`)
+    return {
+      id,
+      path: `/public/stores/calzadosrosa/orders/${new URL(link.json.url).pathname.split("/").at(-1)}`,
+    }
+  }
+  const open = async (path: string) => {
+    const response = await app.request(`${SERVER}${path}/payment-attempts`, { method: "POST" })
+    return { status: response.status, json: (await response.json()) as Json }
+  }
+  let tokens = 0
+  const pay = async (
+    path: string,
+    checkout: { attemptId: string; purchaseNumber: string },
+    channel = "web",
+  ) => {
+    tokens++
+    const response = await app.request(
+      `${SERVER}${path}/payment-attempts/${checkout.attemptId}/niubiz`,
+      {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          transactionToken: `TOKEN${String(tokens).padStart(27, "0")}`,
+          purchaseNumber: checkout.purchaseNumber,
+          channel,
+        }),
+      },
+    )
+    return { status: response.status, json: (await response.json()) as Json }
+  }
+  const orderOf = async (id: string) => (await call("rosa", "GET", `${base}/orders/${id}`)).json
+
+  it("se conecta con sus tres datos, revisados con Niubiz; Ventas y otra tienda no", async () => {
+    expect((await keys("lucia")).status).toBe(403)
+    expect((await keys("ajena")).status).toBe(404)
+    const wrong = await keys("rosa", { merchantId: "12345" })
+    expect(wrong.status).toBe(400)
+    expect(wrong.json.error.fields.merchantId).toBeTruthy()
+    const bad = await keys("rosa", { password: "otra-clave" })
+    expect(bad.status).toBe(400)
+    expect(bad.json.error.fields.password).toMatch(/no reconoce/)
+    expect((await keys("rosa")).status).toBe(200)
+    const status = (await call("rosa", "GET", `${base}/payment-gateways/niubiz`)).json
+    expect(status.connection).toMatchObject({ mode: "live", merchantId: NIU.merchantId })
+    // Sin interruptores: cada forma dice si gestorIA la cobra sola.
+    expect(status.methods).toContainEqual({ id: "card", state: "works" })
+    expect(status.methods).toContainEqual({ id: "pagoefectivo", state: "blocked" })
+    expect(JSON.stringify(status)).not.toContain(NIU.password)
+    expect((await call("ajena", "GET", `${base}/payment-gateways/niubiz`)).status).toBe(404)
+  })
+
+  it("«Pagar ahora» abre su ventana con una sesión por el monto; la contraseña no sale", async () => {
+    const used = await call("rosa", "PUT", `${base}/payment-gateways/in-use`, {
+      provider: "niubiz",
+    })
+    expect(used.json.inUse).toBe("niubiz")
+    const { path } = await pathOf()
+    const opened = await open(path)
+    expect(opened.status).toBe(200)
+    expect(opened.json.checkout).toMatchObject({
+      provider: "niubiz",
+      merchantId: NIU.merchantId,
+      amount: 139,
+      currency: "PEN",
+      sessionToken: expect.stringContaining("sesion-13900-"),
+    })
+    expect(opened.json.checkout.purchaseNumber).toMatch(/^[0-9]{12}$/)
+    expect(JSON.stringify(opened.json)).not.toContain(NIU.password)
+    expect(JSON.stringify(opened.json)).not.toContain(NIU.user)
+  })
+
+  it("autorizado por lo que se pidió: pagado, una sola vez", async () => {
+    niu.answer = "authorized"
+    const { id, path } = await pathOf()
+    const checkout = (await open(path)).json.checkout
+    const before = niu.authorizations.length
+    expect((await pay(path, checkout)).json.kind).toBe("paid")
+    expect((await pay(path, checkout)).json.kind).toBe("paid")
+    expect(niu.authorizations.length - before).toBe(1)
+    const paid = await orderOf(id)
+    expect(paid.order.state).toBe("to_ship")
+    expect(paid.order.payments.filter((p: Json) => p.status === "confirmed")).toHaveLength(1)
+  })
+
+  it("rechazado: no cobra y se puede pagar otra vez", async () => {
+    const { id, path } = await pathOf()
+    const checkout = (await open(path)).json.checkout
+    niu.answer = "declined"
+    expect((await pay(path, checkout)).json.kind).toBe("declined")
+    expect((await orderOf(id)).order.state).toBe("to_pay")
+    niu.answer = "authorized"
+    const again = (await open(path)).json.checkout
+    expect((await pay(path, again)).json.kind).toBe("paid")
+  })
+
+  it("no se sabe si entró: queda en duda, no se abre otro pago y lo resuelve una persona", async () => {
+    const { id, path } = await pathOf()
+    const checkout = (await open(path)).json.checkout
+    niu.answer = "in_doubt"
+    expect((await pay(path, checkout)).json.kind).toBe("in_doubt")
+    niu.answer = "authorized"
+    const before = niu.authorizations.length
+    expect((await pay(path, checkout)).status).toBe(409)
+    expect(niu.authorizations.length).toBe(before)
+    const blocked = await open(path)
+    expect(blocked.status).toBe(409)
+    expect(blocked.json.error.code).toBe("PAYMENT_PENDING")
+    const doubt = (await orderOf(id)).order.cardInDoubt
+    expect(doubt).toMatchObject({ provider: "niubiz", purchaseNumber: checkout.purchaseNumber })
+    const settle = (who: Who, body: unknown) =>
+      call(who, "POST", `${base}/orders/${id}/payment-attempts/${doubt.attemptId}/settle`, body)
+    // El número de Culqi no es uno de Niubiz.
+    expect(
+      (await settle("rosa", { outcome: "charged", chargeRef: "chr_test_1", reason: "Lo vi" }))
+        .status,
+    ).toBe(400)
+    expect(
+      (await settle("rosa", { outcome: "not_charged", reason: "No está en el portal" })).status,
+    ).toBe(200)
+    expect((await open(path)).status).toBe(200)
+  })
+
+  it("«Revisé el pago»: con el número de la transacción de Niubiz queda pagado", async () => {
+    const { id, path } = await pathOf()
+    const checkout = (await open(path)).json.checkout
+    niu.answer = "in_doubt"
+    await pay(path, checkout)
+    niu.answer = "authorized"
+    const doubt = (await orderOf(id)).order.cardInDoubt
+    const settled = await call(
+      "lucia",
+      "POST",
+      `${base}/orders/${id}/payment-attempts/${doubt.attemptId}/settle`,
+      { outcome: "charged", chargeRef: "993201070000000", reason: "Lo vi en el portal de Niubiz" },
+    )
+    expect(settled.status).toBe(200)
+    expect((await orderOf(id)).order.state).toBe("to_ship")
+  })
+
+  it("PagoEfectivo no se da por pagado ni se autoriza: la clienta paga de otra forma", async () => {
+    const { id, path } = await pathOf()
+    const checkout = (await open(path)).json.checkout
+    const before = niu.authorizations.length
+    const result = await pay(path, checkout, "pagoefectivo")
+    expect(result.json.kind).toBe("blocked")
+    expect(niu.authorizations.length).toBe(before)
+    expect((await orderOf(id)).order.state).toBe("to_pay")
+    expect((await pay(path, checkout)).json.kind).toBe("paid")
+  })
+
+  it("un número de compra que no es de ese pago no se autoriza", async () => {
+    const { path } = await pathOf()
+    const checkout = (await open(path)).json.checkout
+    const before = niu.authorizations.length
+    const result = await pay(path, { ...checkout, purchaseNumber: "999999999999" })
+    expect(result.status).toBe(404)
+    expect(niu.authorizations.length).toBe(before)
+  })
+
+  it("autorizado por otro monto no deja el pedido pagado: lo revisa una persona", async () => {
+    const { id, path } = await pathOf()
+    const checkout = (await open(path)).json.checkout
+    niu.amountCents = 5000
+    await pay(path, checkout)
+    niu.amountCents = null
+    expect((await orderOf(id)).order.state).toBe("to_confirm")
   })
 })
