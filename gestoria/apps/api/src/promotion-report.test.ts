@@ -310,6 +310,8 @@ describe("el ejemplo del lienzo: Cyber zapatillas", () => {
     const rows = Object.fromEntries(cyber.products.map((p: Json) => [p.name, p]))
     expect(rows.urban).toMatchObject({ units: 17, soldCents: 175_440, costCents: 115_600 })
     expect(rows.urban.keptCents).toBe(59_840)
+    expect(rows.urban.keptPerUnitCents).toBe(3520)
+    expect(rows.canvas.keptPerUnitCents).toBe(-280)
     expect(rows.canvas).toMatchObject({ units: 3, soldCents: 28_560, costCents: 29_400 })
     expect(rows.canvas.keptCents).toBe(-840)
   })

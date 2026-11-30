@@ -300,6 +300,8 @@ export async function promotionProfitsIn(
         soldCents: p.sold,
         costCents: p.costed ? p.cost : null,
         keptCents: p.costed && !p.missing ? p.sold - p.cost : null,
+        /** Lo que queda por unidad, redondeado al céntimo: negativo, está bajo el costo. */
+        keptPerUnitCents: p.costed && !p.missing ? Math.round((p.sold - p.cost) / p.units) : null,
         missingCost: p.missing,
       })),
       costs: {
