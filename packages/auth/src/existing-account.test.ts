@@ -28,7 +28,17 @@ function memoryAuth() {
         body: JSON.stringify({ name: "Rosa Quispe", email, password: "una-clave-larga-123" }),
       }),
     )
-  return { db, sent, signUp }
+  const status = async (email: string) => {
+    const response = await auth.handler(
+      new Request("https://api.gestoria.test/api/auth/email-status", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ email }),
+      }),
+    )
+    return ((await response.json()) as { status?: string }).status
+  }
+  return { db, sent, signUp, status }
 }
 
 describe("crear una cuenta con un correo que ya tiene una", () => {
@@ -59,5 +69,17 @@ describe("crear una cuenta con un correo que ya tiene una", () => {
       message: EXISTING_ACCOUNT_MESSAGE,
     })
     expect(sent).toEqual(["rosa@tienda.test"])
+  })
+})
+
+describe("al salir del campo del correo", () => {
+  it("dice si está libre, con cuenta o con cuenta sin confirmar", async () => {
+    const { db, status, signUp } = memoryAuth()
+    expect(await status("nueva@tienda.test")).toBe("free")
+    await signUp("rosa@tienda.test")
+    expect(await status(" Rosa@Tienda.test ")).toBe("unverified")
+    const user = db.user[0]
+    if (user) user.emailVerified = true
+    expect(await status("rosa@tienda.test")).toBe("taken")
   })
 })
