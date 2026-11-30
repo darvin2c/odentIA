@@ -15,6 +15,20 @@ STORE = "http://127.0.0.1:4710/api/stores/4f9a3c2e-8b1d-4e6f-9a7c-2d5b8e1f3a60"
 PACKAGE = "com.gestoria24.reparto.preview"
 
 
+SCREENS = Path("android-screens")
+
+
+def shot(name):
+    """Guarda cómo se ve la pantalla, para revisarla. Nunca hace fallar el recorrido."""
+    try:
+        SCREENS.mkdir(exist_ok=True)
+        time.sleep(1)
+        picture = subprocess.check_output(["adb", "exec-out", "screencap", "-p"], timeout=15)
+        (SCREENS / f"{name}.png").write_bytes(picture)
+    except (OSError, subprocess.SubprocessError):
+        print(f"No se pudo guardar la pantalla {name}", flush=True)
+
+
 def adb(*args):
     return subprocess.check_output(["adb", *args], text=True, timeout=35).strip()
 
@@ -141,15 +155,18 @@ def main():
     adb("shell", "wm", "dismiss-keyguard")
     adb("shell", "am", "start", "-n", PACKAGE + "/.MainActivity")
     wait("Entra a repartir", timeout=90)
+    shot("01-entrar")
     type_into("Correo", "kevin@reparto.test")
     type_into("Contraseña", "clave-de-prueba")
     tap("Entrar", scroll=True)
     wait("Completa tu perfil de repartidor")
+    shot("02-perfil")
     tap("Guardar perfil")
     tap("Mostrar mi QR", scroll=True)
     node = wait(r"(?-i:[23456789ABCDEFGHJKMNPQRSTUVWXYZ]{8})")
     code = node.get("text") or node.get("content-desc")
     print("Android muestra el QR; comprobando la lectura desde la pantalla.", flush=True)
+    shot("03-mi-qr")
     picture = subprocess.check_output(["adb", "exec-out", "screencap", "-p"], timeout=15)
     Path("android-test-qr.png").write_bytes(picture)
     scanned = subprocess.check_output(["node", str(Path(__file__).with_name("read-qr.mjs"))],
@@ -163,6 +180,7 @@ def main():
     adb("shell", "input", "swipe", "480", "650", "480", "1900", "300")
     # «Te agregó…» sube como hoja con un solo botón, que lleva a «Hoy».
     wait("Te agregó Calzados Rosa")
+    shot("04-te-agrego")
     tap("Ver mis entregas")
     complete_order(owner)
     for _ in range(30):
@@ -174,6 +192,7 @@ def main():
             send(ACCOUNT + "/__como/nadie", {})
             adb("shell", "am", "start", "-n", PACKAGE + "/.MainActivity")
             wait("Entra a repartir", timeout=90)
+            shot("10-entrar-otra-vez")
             print("Verificados en Android: entrada, perfil, QR, alta por tienda, salida, cobro, entrega y cierre con la sesión vencida.")
             updates.main(sys.argv[1])
             return
@@ -186,9 +205,12 @@ def main():
 def complete_order(owner):
     # En «Hoy», lo de la tienda por salir abre la revisión de paquetes; marcarlos es opcional y
     # «Salí con…» sigue encendido sin marcar (lo dice el pie).
+    wait(r"Revisar y salir", scroll=True)
+    shot("05-hoy-antes")
     tap(r"Revisar y salir", scroll=True)
     wait(r".*Zapatilla del reparto.*")
     wait(r"Sin marcar: .*Puedes salir igual\.")
+    shot("06-salir")
     tap(r"Salí con .*", button=True)
     # Android recibe coordenadas de ensayo. La tienda debe ver el punto que envió la app.
     until = time.monotonic() + 150
@@ -207,15 +229,27 @@ def complete_order(owner):
         raise AssertionError("La tienda no recibió la ubicación de ensayo de Android")
     # La parada de ahora va fija abajo, con «Llamar», «Abrir el mapa» y su acción.
     wait("Abrir el mapa")
+    shot("07-hoy-en-la-calle")
     tap(r"Cobrar y entregar", button=True)
     tap(r"Efectivo", button=True)
+    shot("08-cobrar")
     # Los montos rápidos («Justo», dos billetes) se prueban en `day.test.ts`; aquí, «Otro» con el
     # teclado abierto: el vuelto y el botón siguen a la vista.
     tap("Otro", button=True)
     type_into(r"¿Cuánto te dio\? .*", "150")
     wait(r"Dale de vuelto .*21(?:[,.]00)?")
+    shot("08-cobrar-teclado")
     tap(r"Recibí .*Entregado", button=True)
     wait(r"Listo: entregaste a .*")
+    shot("09-entregado")
+    # Las otras dos pestañas, solo para verlas.
+    try:
+        for tab, name in (("Mi plata", "09-mi-plata"), ("Yo", "09-yo"), ("Hoy", "09-hoy-despues")):
+            tap(tab, timeout=15)
+            time.sleep(2)
+            shot(name)
+    except AssertionError as error:
+        print(f"No se pudieron recorrer las pestañas: {error}", flush=True)
 
 
 if __name__ == "__main__":
