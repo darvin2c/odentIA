@@ -221,6 +221,7 @@ export function configSectionOf(path: string): ConfigSection | null {
   const sectionPath =
     path === "/settings/integrations/mercado-pago" ||
     path === "/settings/integrations/culqi" ||
+    path === "/settings/integrations/izipay" ||
     path === "/settings/integrations/whatsapp"
       ? SECTIONS.integraciones.path
       : path
@@ -270,7 +271,7 @@ export interface ConfigOverview {
   payments: { name: string; typeCode: PaymentTypeCode; collection: PaymentCollection }[]
   /** La pasarela del link de pago: con qué, en qué modo y si sirve (sin cuenta ni llaves). */
   paymentLink: {
-    provider: "mercadopago" | "culqi"
+    provider: "mercadopago" | "culqi" | "izipay"
     mode: "test" | "live"
     state: "conectada" | "vencida" | "sin_permiso"
   } | null
@@ -327,6 +328,7 @@ export const PROVIDER_NAMES: Record<
 > = {
   mercadopago: "Mercado Pago",
   culqi: "Culqi",
+  izipay: "Izipay",
 }
 
 /** «Yape», «Yape y Plin», «Yape, Plin y BCP». */
@@ -490,7 +492,9 @@ export function toDoItems(
       path:
         gateway?.provider === "culqi"
           ? "/settings/integrations/culqi"
-          : "/settings/integrations/mercado-pago",
+          : gateway?.provider === "izipay"
+            ? "/settings/integrations/izipay"
+            : "/settings/integrations/mercado-pago",
     },
   })
   return { selling, more }

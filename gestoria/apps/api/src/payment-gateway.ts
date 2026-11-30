@@ -121,7 +121,7 @@ export function chargesOrders(link: Awaited<ReturnType<typeof linkStateIn>>): bo
   return Boolean(
     link?.usable &&
       link.mode === "live" &&
-      (link.row.provider === "mercadopago" || (link.row.provider === "culqi" && link.row.onPage)),
+      (link.row.provider === "mercadopago" || link.row.onPage),
   )
 }
 
@@ -142,7 +142,7 @@ export function linkAdapterOf(
     throw new StoreError(
       409,
       "LINK_ON_PAGE",
-      "Culqi cobra en su ventana desde la página del pedido: guarda el link de tu tienda en Configuración › Tu marca para cobrar con Culqi.",
+      "Esta pasarela cobra en su ventana desde la página del pedido: guarda el link de tu tienda en Configuración › Tu marca para cobrar con ella.",
     )
   return adapters.mercadopago
 }
@@ -653,10 +653,34 @@ const notDemo = or(
 async function accountOf(
   deps: LinkDeps,
   key: Buffer,
-  row: { storeId: string; provider: PaymentLinkProvider; accessTokenEnc: string },
+  row: {
+    storeId: string
+    provider: PaymentLinkProvider
+    accessTokenEnc: string
+    providerUserId?: string | null
+    mode?: PaymentLinkMode
+  },
 ) {
   try {
     const secret = openSecret(key, row.storeId, row.accessTokenEnc)
+    if (row.provider === "izipay") {
+      // Izipay no tiene una consulta de la cuenta: se le pide un permiso sin monto con el código de
+      // comercio y la Clave API; si lo da, las reconoce.
+      if (!deps.adapters.izipay || !row.providerUserId || !row.mode) return null
+      const permit = await deps.adapters.izipay.token(
+        { mode: row.mode, merchantCode: row.providerUserId, apiKey: secret },
+        {
+          transactionId: `CHK${Date.now()}`,
+          orderNumber: `CHK${Date.now() % 1e9}`,
+          amountCents: 0,
+        },
+      )
+      // Un rechazo que no es de las claves no dice nada: no se decide con eso.
+      if (permit.kind === "rejected") return null
+      return permit.kind === "sin_permiso"
+        ? permit.kind
+        : { id: row.providerUserId, label: null, test: row.mode === "test" }
+    }
     if (row.provider === "culqi") {
       // Culqi no dice de qué cuenta es la llave: solo si la reconoce.
       if (!deps.adapters.culqi) return null
@@ -688,7 +712,11 @@ export async function revokeLinkIn(
   const key = deps.secretsKey
   if (!key) return
   const [known] = await ownerDb
-    .select({ provider: storePaymentLink.provider })
+    .select({
+      provider: storePaymentLink.provider,
+      providerUserId: storePaymentLink.providerUserId,
+      mode: storePaymentLink.mode,
+    })
     .from(storePaymentLink)
     .where(
       and(
@@ -699,8 +727,7 @@ export async function revokeLinkIn(
   if (!known) return
   if (
     !confirmed &&
-    (await accountOf(deps, key, { storeId, provider: known.provider, accessTokenEnc })) !==
-      "sin_permiso"
+    (await accountOf(deps, key, { storeId, accessTokenEnc, ...known })) !== "sin_permiso"
   )
     return
   await ownerDb.transaction(async (tx) => {
@@ -755,6 +782,8 @@ export async function checkKeyLinks(ownerDb: Db, deps: LinkDeps, now = new Date(
       storeId: storePaymentLink.storeId,
       provider: storePaymentLink.provider,
       accessTokenEnc: storePaymentLink.accessTokenEnc,
+      providerUserId: storePaymentLink.providerUserId,
+      mode: storePaymentLink.mode,
     })
     .from(storePaymentLink)
     .where(

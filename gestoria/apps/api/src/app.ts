@@ -147,6 +147,7 @@ import {
   culqiMethodsInput,
   culqiStatus,
   setCulqiMethods,
+  setGatewayMethods,
   startCulqiTrial,
   tryCulqiKeys,
 } from "./culqi-gateway.js"
@@ -210,6 +211,13 @@ import {
   storeTemplates,
 } from "./industries.js"
 import { invoiceInput, invoicePdf, issueInvoice, saveInvoice } from "./invoices.js"
+import {
+  confirmIzipayTrial,
+  connectIzipay,
+  izipayKeysInput,
+  izipayStatus,
+  startIzipayTrial,
+} from "./izipay-gateway.js"
 import {
   addPhoto,
   addVideo,
@@ -438,10 +446,12 @@ import { setStoreData, storeDataInput, storeProfile } from "./store-details.js"
 import { previewShowcase, publicCatalog, publicShowcase } from "./storefront.js"
 import { registerStorefrontCartRoutes } from "./storefront-cart-routes.js"
 import { chatHistory, redeemChat } from "./storefront-chat.js"
+import { receiveIzipayNotice } from "./storefront-izipay.js"
 import { registerStorefrontMessageRoutes } from "./storefront-messages.js"
 import {
   chargePublicCulqi,
   checkPublicCulqiOrder,
+  checkPublicIzipay,
   culqiOrderInput,
   culqiPayInput,
   openCulqiOrder,
@@ -932,6 +942,15 @@ export function createApp(deps: AppDeps) {
     )
     return c.json({ message: result.message }, result.status)
   })
+  // El aviso de Izipay: firmado con la Clave Hash de la tienda; aun así solo dice qué número mirar y
+  // se le pregunta a Izipay. Siempre responde lo mismo.
+  app.post("/webhooks/payments/izipay/:storeId", async (c) => {
+    const storeId = c.req.param("storeId")
+    if (!noticesBy.hit(storeId))
+      return c.json(errorBody(c, "TOO_MANY", "Demasiados avisos; reintenta en un minuto"), 429)
+    await receiveIzipayNotice(deps.ownerDb, storeId, (await c.req.text()).slice(0, 50_000), link)
+    return c.json({ message: "Recibido" })
+  })
   // El aviso de Culqi (órdenes de billeteras, banca móvil, agentes y cuotas): solo dice qué orden
   // mirar; se le pregunta a Culqi con la llave de la tienda. Siempre responde lo mismo.
   app.post("/webhooks/payments/culqi/:storeId", async (c) => {
@@ -997,6 +1016,14 @@ export function createApp(deps: AppDeps) {
     const { link: name, token, attemptId } = c.req.param()
     return c.json(await chargePublicCulqi(deps.ownerDb, name, token, attemptId, input, link))
   })
+  // Izipay: «Ya pagué» al volver de su ventana (gestorIA le pregunta a Izipay por la orden).
+  app.post(
+    "/public/stores/:link/orders/:token/payment-attempts/:attemptId/izipay/check",
+    async (c) => {
+      const { link: name, token, attemptId } = c.req.param()
+      return c.json(await checkPublicIzipay(deps.ownerDb, name, token, attemptId, link))
+    },
+  )
   // Billeteras, banca móvil, agentes y cuotas: la orden de Culqi del intento y «Ya pagué».
   app.post(
     "/public/stores/:link/orders/:token/payment-attempts/:attemptId/culqi-order",
@@ -2788,6 +2815,42 @@ export function createApp(deps: AppDeps) {
       await chargeCulqiTrial(deps.appDb, deps.ownerDb, c.get("person"), id, trialId, input, link),
     )
   })
+  // Izipay (tablero 04): sus cuatro datos revisados al guardar, cada forma de pago con su interruptor y
+  // el pago de prueba en su ventana.
+  app.get("/api/stores/:id/payment-gateways/izipay", async (c) =>
+    c.json(await izipayStatus(deps.appDb, c.get("person"), c.req.param("id"), link)),
+  )
+  app.post("/api/stores/:id/payment-gateways/izipay/keys", async (c) => {
+    const input = await bodyOf(c, izipayKeysInput)
+    return c.json(await connectIzipay(deps.appDb, c.get("person"), c.req.param("id"), input, link))
+  })
+  app.put("/api/stores/:id/payment-gateways/izipay/methods", async (c) => {
+    const input = await bodyOf(c, culqiMethodsInput)
+    return c.json(
+      await setGatewayMethods(
+        deps.appDb,
+        deps.ownerDb,
+        c.get("person"),
+        c.req.param("id"),
+        "izipay",
+        input,
+      ),
+    )
+  })
+  app.post("/api/stores/:id/payment-gateways/izipay/trial", async (c) =>
+    c.json(
+      await startIzipayTrial(deps.appDb, deps.ownerDb, c.get("person"), c.req.param("id"), link),
+    ),
+  )
+  app.post("/api/stores/:id/payment-gateways/izipay/trial/:trialId/confirm", async (c) => {
+    const { id, trialId } = c.req.param()
+    return c.json(
+      await confirmIzipayTrial(deps.appDb, deps.ownerDb, c.get("person"), id, trialId, link),
+    )
+  })
+  app.delete("/api/stores/:id/payment-gateways/izipay", async (c) =>
+    c.json(await disconnectPaymentLink(deps.appDb, c.get("person"), c.req.param("id"), "izipay")),
+  )
   // Cada forma de pago de Culqi con su interruptor: la ventana muestra solo las encendidas.
   app.put("/api/stores/:id/payment-gateways/culqi/methods", async (c) => {
     const input = await bodyOf(c, culqiMethodsInput)

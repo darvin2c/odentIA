@@ -31,6 +31,12 @@ import {
 } from "./payment-culqi.js"
 import { chargesOrders, linkAdapterOf, linkStateIn, linkTokenIn } from "./payment-gateway.js"
 import { openSecret, sealSecret } from "./secrets.js"
+import {
+  confirmIzipayNumbers,
+  izipayMethodsFor,
+  izipayMethodsIn,
+  openIzipayWindow,
+} from "./storefront-izipay.js"
 import { inStore, StoreError } from "./stores.js"
 
 const missing = () => new StoreError(404, "NOT_FOUND", "No encontramos ese pedido.")
@@ -224,6 +230,56 @@ export async function startPublicPayment(db: Db, link: string, token: string, de
     if (previous?.provider === "culqi" && previous.status === "unknown") throw culqiPending()
     // Culqi (tablero 05): no hay link; la página abre su ventana con la llave pública y gestorIA
     // cobra con el código de la tarjeta (`chargePublicCulqi`). El intento queda abierto hasta ahí.
+    // Izipay (tablero 04): su ventana se abre en nuestra página; el permiso se pide fuera de esta
+    // transacción (`openIzipayWindow`). El intento queda abierto con su número.
+    if (gateway.row.provider === "izipay") {
+      const reuse =
+        previous &&
+        alive &&
+        sameAmount &&
+        previous.provider === "izipay" &&
+        previous.status === "open"
+      if (previous && !reuse)
+        await tx
+          .update(paymentAttempt)
+          .set({ status: alive ? "cancelled" : "expired", updatedAt: now })
+          .where(eq(paymentAttempt.id, previous.id))
+      const methods = izipayMethodsFor(
+        await izipayMethodsIn(tx, order.storeId),
+        amount,
+        shop!.currency,
+      )
+      if (methods.length === 0)
+        throw new StoreError(
+          409,
+          "LINK_NOT_CONNECTED",
+          "El pago en línea no está disponible para este monto. Usa otra forma de pagar.",
+        )
+      const [attempt] = reuse
+        ? [{ id: previous.id }]
+        : await tx
+            .insert(paymentAttempt)
+            .values({
+              storeId: order.storeId,
+              orderId: order.id,
+              amountCents: amount,
+              currency: shop!.currency,
+              provider: "izipay",
+              status: "open",
+              expiresAt: order.heldUntil ?? order.priceExpiresAt,
+            })
+            .returning({ id: paymentAttempt.id })
+      return {
+        izipay: {
+          storeId: order.storeId,
+          attemptId: attempt!.id,
+          amountCents: amount,
+          currency: shop!.currency,
+          methods,
+          previousNumber: reuse ? previous.providerRef : null,
+        },
+      }
+    }
     if (gateway.row.provider === "culqi") {
       const reuse =
         previous &&
@@ -323,6 +379,13 @@ export async function startPublicPayment(db: Db, link: string, token: string, de
   })
   if ("url" in prepared) return { url: prepared.url! }
   if ("checkout" in prepared) return { checkout: prepared.checkout }
+  if ("izipay" in prepared && prepared.izipay) {
+    const izi = prepared.izipay
+    const opened = await openIzipayWindow(db, izi, deps)
+    if ("paid" in opened)
+      throw new StoreError(409, "ORDER_NOT_PAYABLE", "Este pedido ya está pagado.")
+    return { checkout: { ...opened.window, attemptId: izi.attemptId } }
+  }
   const { order, sealed } = prepared
   const created = await withLinkToken(deps, order.storeId, sealed, () =>
     linkAdapterOf(deps.adapters, prepared.provider).create(openSecret(key, order.storeId, sealed), {
@@ -1063,4 +1126,47 @@ export async function checkOpenCulqiOrders(db: Db, deps: LinkDeps) {
     if (state === "paid") paid++
   }
   return { checked: open.length, paid }
+}
+
+/** «Ya pagué» con Izipay: la clienta vuelve de su ventana y gestorIA le pregunta a Izipay. */
+export async function checkPublicIzipay(
+  db: Db,
+  link: string,
+  token: string,
+  attemptId: string,
+  deps: LinkDeps,
+) {
+  if (!z.uuid().safeParse(attemptId).success) throw missing()
+  const found = await db.transaction(async (raw) => {
+    const tx = raw as unknown as Db
+    const order = await findOrder(tx, link, token)
+    const [attempt] = await tx
+      .select({
+        id: paymentAttempt.id,
+        ref: paymentAttempt.providerRef,
+        previous: paymentAttempt.previousRefs,
+        status: paymentAttempt.status,
+      })
+      .from(paymentAttempt)
+      .where(
+        and(
+          eq(paymentAttempt.id, attemptId),
+          eq(paymentAttempt.orderId, order.id),
+          eq(paymentAttempt.provider, "izipay"),
+        ),
+      )
+    if (!attempt) throw missing()
+    return { storeId: order.storeId, attempt }
+  })
+  if (found.attempt.status === "paid") return { state: "paid" as const }
+  if (!found.attempt.ref) return { state: "pending" as const }
+  return {
+    state: await confirmIzipayNumbers(
+      db,
+      found.storeId,
+      attemptId,
+      [found.attempt.ref, ...found.attempt.previous],
+      deps,
+    ),
+  }
 }

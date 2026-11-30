@@ -1,6 +1,7 @@
 import {
   type Db,
   GATEWAY_METHODS,
+  type GatewayMethod,
   storeEvent,
   storePaymentLink,
   storePaymentLinkTrial,
@@ -342,35 +343,58 @@ export const culqiMethodsInput = z.object({
   methods: z.array(z.enum(GATEWAY_METHODS)).min(1).max(GATEWAY_METHODS.length),
 })
 
+/** Lo que cada pasarela ofrece en su ventana: lo demás no se puede encender en ella. */
+export const PROVIDER_METHODS: Record<"culqi" | "izipay", readonly GatewayMethod[]> = {
+  culqi: ["card", "yape", "wallet", "mobile_banking", "agent", "installments"],
+  izipay: ["card", "yape", "wallet", "plin", "apple_pay"],
+}
+
 /**
- * Enciende o apaga cada forma de pago de Culqi (lienzo de pasarelas: una integración trae todo lo
- * del proveedor y la tienda elige). La ventana de Culqi muestra solo las encendidas; las que tu
- * cuenta de Culqi no tenga activadas, Culqi no las cobra. Lo escribe el sistema tras revisar el
+ * Enciende o apaga cada forma de pago de una pasarela (lienzo de pasarelas: una integración trae
+ * todo lo del proveedor y la tienda elige). Su ventana muestra solo las encendidas; las que la cuenta
+ * de la tienda no tenga activadas, el proveedor no las cobra. Lo escribe el sistema tras revisar el
  * permiso: la conexión puede ser de otra persona del equipo.
  */
-export async function setCulqiMethods(
+export async function setGatewayMethods(
   appDb: Db,
   ownerDb: Db,
   person: Person,
   storeId: string,
+  provider: "culqi" | "izipay",
   input: z.infer<typeof culqiMethodsInput>,
 ) {
   await inStore(appDb, person, storeId, "settings", async () => {})
-  const methods = GATEWAY_METHODS.filter((method) => input.methods.includes(method))
+  const offered = PROVIDER_METHODS[provider]
+  const methods = offered.filter((method) => input.methods.includes(method))
+  if (methods.length === 0)
+    throw new StoreError(400, "BAD_INPUT", "Deja al menos una forma de pago encendida.")
   return ownerDb.transaction(async (tx) => {
     const [row] = await tx
       .update(storePaymentLink)
-      .set({ methods })
-      .where(and(eq(storePaymentLink.storeId, storeId), eq(storePaymentLink.provider, "culqi")))
+      .set({ methods: [...methods] })
+      .where(and(eq(storePaymentLink.storeId, storeId), eq(storePaymentLink.provider, provider)))
       .returning({ methods: storePaymentLink.methods })
-    if (!row) throw new StoreError(409, "LINK_NOT_CONNECTED", "Primero conecta Culqi.")
+    if (!row)
+      throw new StoreError(
+        409,
+        "LINK_NOT_CONNECTED",
+        `Primero conecta ${provider === "culqi" ? "Culqi" : "Izipay"}.`,
+      )
     await tx.insert(storeEvent).values({
       storeId,
       actorUserId: person.userId,
       action: "settings.payment",
       subject: "Link de pago",
-      detail: { culqiMethods: methods },
+      detail: { provider, methods },
     })
     return { methods: row.methods }
   })
 }
+
+export const setCulqiMethods = (
+  appDb: Db,
+  ownerDb: Db,
+  person: Person,
+  storeId: string,
+  input: z.infer<typeof culqiMethodsInput>,
+) => setGatewayMethods(appDb, ownerDb, person, storeId, "culqi", input)

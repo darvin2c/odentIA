@@ -5,7 +5,7 @@
  * (cobra la otra), los permisos y el aislamiento entre tiendas. No prueba que Culqi responda así:
  * no hay cuenta de prueba de Culqi; lo que falta probar lo dice el PR.
  */
-import { randomBytes, randomUUID } from "node:crypto"
+import { createHmac, randomBytes, randomUUID } from "node:crypto"
 import { store, storeLink, storeMember, storePaymentLink } from "@gestoria/db"
 import { startTestDb, type TestDb } from "@gestoria/db/testing"
 import { eq } from "drizzle-orm"
@@ -16,6 +16,7 @@ import { memoryBuckets } from "./files.js"
 import type { LinkDeps } from "./orders.js"
 import type { CulqiAdapter, CulqiChargeInput } from "./payment-culqi.js"
 import { checkKeyLinks, linkTokenIn } from "./payment-gateway.js"
+import type { IzipayAdapter } from "./payment-izipay.js"
 import { mercadoPago } from "./payment-link.js"
 import { openSecret } from "./secrets.js"
 
@@ -80,6 +81,27 @@ const fakeCulqi: CulqiAdapter = {
     }
   },
 }
+/** Izipay de mentira: la Clave API que reconoce y las órdenes que «existen». */
+const IZI = {
+  merchantCode: "4001834",
+  apiKey: "VErethUtraQuxas57wuMuquprADrAHAb",
+  hashKey: "clave-hash-de-la-tienda-rosa-01",
+  publicKey: `-----BEGIN PUBLIC KEY-----${"A".repeat(120)}-----END PUBLIC KEY-----`,
+}
+const izi = {
+  orders: new Map<string, { state: string; amountCents: number; currency: string }>(),
+}
+const fakeIzipay: IzipayAdapter = {
+  async token(credentials, input) {
+    if (credentials.apiKey !== IZI.apiKey || credentials.merchantCode !== IZI.merchantCode)
+      return { kind: "sin_permiso" }
+    return { kind: "ok", token: `permiso-${input.orderNumber}` }
+  },
+  async order(_credentials, orderNumber) {
+    const found = izi.orders.get(orderNumber)
+    return found ? { orderNumber, ref: `U${orderNumber}`, ...found } : null
+  },
+}
 /** Mercado Pago de mentira: solo reconoce el token de producción de la tienda. */
 const fakeMercadoPago: typeof fetch = async (input, init) => {
   const url = new URL(String(input))
@@ -142,7 +164,7 @@ const gateways = async () => (await call("rosa", "GET", `${base}/payment-gateway
 beforeAll(async () => {
   db = await startTestDb()
   linkDeps = {
-    adapters: { mercadopago: mercadoPago(fakeMercadoPago), culqi: fakeCulqi },
+    adapters: { mercadopago: mercadoPago(fakeMercadoPago), culqi: fakeCulqi, izipay: fakeIzipay },
     secretsKey: KEY,
     apiURL: SERVER,
     app: null,
@@ -157,6 +179,8 @@ beforeAll(async () => {
     webURL: WEB,
     link: linkDeps,
     attachments: memoryBuckets().attachments,
+    // Estas pruebas abren muchas veces la página pública en un minuto: sin el tope de visitas.
+    showcaseLimits: { perIp: 10_000, perStore: 10_000 },
   })
   for (const who of Object.keys(people) as Who[]) await call(who, "GET", "/api/me")
   await db.ownerDb.insert(store).values([
@@ -722,5 +746,181 @@ describe("pagar un pedido con Culqi desde su página (tablero 05 y 09)", () => {
       expect(culqi.charges.at(-1)!.input.sourceId).toBe("ype_live_codigo1")
       expect((await orderOf(id)).order.state).toBe("to_ship")
     })
+  })
+})
+
+describe("Izipay: su ventana en la página del pedido, con todas sus formas de pago", () => {
+  const keys = (who: Who, over: Record<string, string> = {}) =>
+    call(who, "POST", `${base}/payment-gateways/izipay/keys`, { mode: "live", ...IZI, ...over })
+  const pathOf = async () => {
+    const product = await call("rosa", "POST", `${base}/products`, {
+      name: `Botín ${randomUUID().slice(0, 6)}`,
+      listPriceCents: 12900,
+    })
+    const variant = (await call("rosa", "GET", `${base}/products/${product.json.product.id}`)).json
+      .product.variants[0].id
+    await call("rosa", "POST", `${base}/variants/${variant}/movements`, {
+      kind: "entry",
+      quantity: 5,
+    })
+    const ship = (
+      await call("rosa", "POST", `${base}/delivery-methods`, {
+        name: `Reparto ${randomUUID().slice(0, 6)}`,
+        type: "DeliveryModeOwnFleet",
+        cost: "fixed",
+        priceCents: 1000,
+      })
+    ).json.method.id
+    const pay = (
+      await call("rosa", "POST", `${base}/payment-methods`, {
+        name: `Link ${randomUUID().slice(0, 6)}`,
+        typeCode: "48",
+        collection: "link",
+      })
+    ).json.method.id
+    const made = await call("rosa", "POST", `${base}/orders`, {
+      customerName: "Julia Ramos",
+      customerPhone: "+51 987 654 321",
+      channel: "whatsapp",
+      address: "Av. Primavera 123, Surco",
+      lines: [{ variantId: variant, quantity: 1 }],
+      deliveryMethodId: ship,
+      paymentMethodId: pay,
+    })
+    const id = made.json.order.id as string
+    const link = await call("rosa", "POST", `${base}/orders/${id}/link`)
+    return {
+      id,
+      path: `/public/stores/calzadosrosa/orders/${new URL(link.json.url).pathname.split("/").at(-1)}`,
+    }
+  }
+  const open = async (path: string) => {
+    const response = await app.request(`${SERVER}${path}/payment-attempts`, { method: "POST" })
+    return { status: response.status, json: (await response.json()) as Json }
+  }
+  const check = async (path: string, attemptId: string) =>
+    (await (
+      await app.request(`${SERVER}${path}/payment-attempts/${attemptId}/izipay/check`, {
+        method: "POST",
+      })
+    ).json()) as Json
+  const orderOf = async (id: string) => (await call("rosa", "GET", `${base}/orders/${id}`)).json
+  const notice = (body: unknown, hashKey = IZI.hashKey) => {
+    const payloadHttp = JSON.stringify(body)
+    const signature = createHmac("sha256", hashKey).update(payloadHttp).digest("base64")
+    return app.request(`${SERVER}/webhooks/payments/izipay/${storeId}`, {
+      method: "POST",
+      body: JSON.stringify({ payloadHttp, signature, response: body }),
+    })
+  }
+
+  it("se conecta con sus cuatro datos, revisados con Izipay; Ventas y otra tienda no", async () => {
+    expect((await keys("lucia")).status).toBe(403)
+    expect((await keys("ajena")).status).toBe(404)
+    const wrong = await keys("rosa", { merchantCode: "abc" })
+    expect(wrong.status).toBe(400)
+    expect(wrong.json.error.fields.merchantCode).toBeTruthy()
+    const twice = await keys("rosa", { hashKey: IZI.apiKey })
+    expect(twice.json.error.fields.hashKey).toMatch(/otra vez la Clave API/)
+    expect((await keys("rosa", { apiKey: "OtraClaveQueNoExiste1234" })).status).toBe(400)
+    expect((await keys("rosa")).status).toBe(200)
+    const status = (await call("rosa", "GET", `${base}/payment-gateways/izipay`)).json
+    expect(status.connection).toMatchObject({
+      mode: "live",
+      merchantCode: "4001834",
+      methods: ["card"],
+    })
+    for (const secret of [IZI.apiKey, IZI.hashKey, IZI.publicKey])
+      expect(JSON.stringify(status)).not.toContain(secret)
+  })
+
+  it("cada forma de pago con su interruptor; lo que Izipay no tiene no se enciende", async () => {
+    const put = (who: Who, methods: string[]) =>
+      call(who, "PUT", `${base}/payment-gateways/izipay/methods`, { methods })
+    expect((await put("lucia", ["card"])).status).toBe(403)
+    expect((await put("rosa", ["agent"])).status).toBe(400)
+    expect((await put("rosa", ["plin", "card", "yape", "agent", "wallet"])).json.methods).toEqual([
+      "card",
+      "yape",
+      "wallet",
+      "plin",
+    ])
+  })
+
+  it("«Pagar ahora» abre su ventana con un permiso de un solo uso y las formas encendidas", async () => {
+    const used = await call("rosa", "PUT", `${base}/payment-gateways/in-use`, {
+      provider: "izipay",
+    })
+    expect(used.json.inUse).toBe("izipay")
+    const { path } = await pathOf()
+    const opened = await open(path)
+    expect(opened.status).toBe(200)
+    expect(opened.json.checkout).toMatchObject({
+      provider: "izipay",
+      merchantCode: "4001834",
+      amount: "139.00",
+      currency: "PEN",
+      payMethod: "CARD,YAPE_CODE,QR,PAGO_PUSH",
+      keyRSA: IZI.publicKey,
+    })
+    expect(opened.json.checkout.token).toBe(`permiso-${opened.json.checkout.orderNumber}`)
+    expect(JSON.stringify(opened.json)).not.toContain(IZI.apiKey)
+    expect(JSON.stringify(opened.json)).not.toContain(IZI.hashKey)
+  })
+
+  it("queda pagado solo cuando Izipay dice «Autorizado», y una sola vez", async () => {
+    const { id, path } = await pathOf()
+    const { attemptId, orderNumber } = (await open(path)).json.checkout
+    expect((await check(path, attemptId)).state).toBe("pending")
+    izi.orders.set(orderNumber, { state: "Denegado", amountCents: 13900, currency: "PEN" })
+    expect((await check(path, attemptId)).state).toBe("pending")
+    izi.orders.set(orderNumber, { state: "Autorizado", amountCents: 13900, currency: "PEN" })
+    expect((await check(path, attemptId)).state).toBe("paid")
+    expect((await check(path, attemptId)).state).toBe("paid")
+    const paid = await orderOf(id)
+    expect(paid.order.state).toBe("to_ship")
+    expect(paid.order.payments.filter((p: Json) => p.status === "confirmed")).toHaveLength(1)
+  })
+
+  it("el aviso firmado solo dice qué mirar; sin la firma de la tienda no hace nada", async () => {
+    const { id, path } = await pathOf()
+    const { orderNumber } = (await open(path)).json.checkout
+    izi.orders.set(orderNumber, { state: "Autorizado", amountCents: 13900, currency: "PEN" })
+    const body = { code: "00", order: [{ orderNumber }] }
+    expect((await notice(body, "otra-clave-hash-cualquiera-00")).status).toBe(200)
+    expect((await orderOf(id)).order.state).toBe("to_pay")
+    expect((await notice(body)).status).toBe(200)
+    expect((await notice(body)).status).toBe(200)
+    const paid = await orderOf(id)
+    expect(paid.order.state).toBe("to_ship")
+    expect(paid.order.payments.filter((p: Json) => p.status === "confirmed")).toHaveLength(1)
+  })
+
+  it("un pago autorizado por otro monto no deja el pedido pagado: lo revisa una persona", async () => {
+    const { id, path } = await pathOf()
+    const { attemptId, orderNumber } = (await open(path)).json.checkout
+    izi.orders.set(orderNumber, { state: "Autorizado", amountCents: 5000, currency: "PEN" })
+    await check(path, attemptId)
+    expect((await orderOf(id)).order.state).toBe("to_confirm")
+  })
+
+  it("pagó en la ventana vieja y el aviso no llegó: «Ya pagué» la encuentra igual", async () => {
+    const { id, path } = await pathOf()
+    const first = (await open(path)).json.checkout
+    await open(path)
+    izi.orders.set(first.orderNumber, { state: "Autorizado", amountCents: 13900, currency: "PEN" })
+    expect((await check(path, first.attemptId)).state).toBe("paid")
+    expect((await orderOf(id)).order.state).toBe("to_ship")
+  })
+
+  it("volver a tocar «Pagar ahora» abre otro número; uno viejo que se pagó igual se anota", async () => {
+    const { id, path } = await pathOf()
+    const first = (await open(path)).json.checkout
+    const second = (await open(path)).json.checkout
+    expect(second.attemptId).toBe(first.attemptId)
+    expect(second.orderNumber).not.toBe(first.orderNumber)
+    izi.orders.set(first.orderNumber, { state: "Autorizado", amountCents: 13900, currency: "PEN" })
+    await notice({ order: [{ orderNumber: first.orderNumber }] })
+    expect((await orderOf(id)).order.state).toBe("to_ship")
   })
 })

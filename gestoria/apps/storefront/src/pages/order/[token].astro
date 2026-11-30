@@ -33,6 +33,9 @@ let message = ""
 /** Culqi no tiene link: la página abre su ventana con estos datos (tablero 05). */
 interface CulqiCheckout { attemptId: string; publicKey: string; amountCents: number; currency: string; title: string; methods: string[]; orderId: string | null }
 let culqi: CulqiCheckout | null = null
+/** Izipay tampoco tiene link: su ventana se abre dentro de esta página con estos datos. */
+interface IzipayCheckout { attemptId: string; sdkURL: string; token: string; keyRSA: string; merchantCode: string; transactionId: string; orderNumber: string; amount: string; currency: string; payMethod: string; urlIPN: string }
+let izipay: IzipayCheckout | null = null
 try {
   if (!endpoint) Astro.response.status = 404
   else if (Astro.request.method === "POST" && Astro.request.headers.get("origin") !== Astro.url.origin) {
@@ -42,13 +45,16 @@ try {
     if (Astro.request.method === "POST") {
       // En Workers solo existen «follow» y «manual»: no se sigue ninguna redirección.
       const attempt = await withVisitor(fetch, Astro.request)(`${endpoint}/payment-attempts`, { method: "POST", redirect: "manual" })
-      const data = await attempt.json() as { url?: string; checkout?: CulqiCheckout & { provider: string }; error?: { message: string } }
+      const data = await attempt.json() as { url?: string; checkout?: (CulqiCheckout & IzipayCheckout) & { provider: string }; error?: { message: string } }
       if (attempt.ok && data.url && new URL(data.url).protocol === "https:") {
         return new Response(null, { status: 303, headers: { Location: data.url, "Cache-Control": "no-store", "Referrer-Policy": "no-referrer" } })
       }
       if (attempt.ok && data.checkout?.provider === "culqi" && /^pk_(test|live)_[A-Za-z0-9]+$/.test(data.checkout.publicKey)) {
         const { attemptId, publicKey, amountCents, currency, title, methods, orderId } = data.checkout
         culqi = { attemptId, publicKey, amountCents, currency, title, methods: Array.isArray(methods) ? methods.filter(m => typeof m === "string") : ["card"], orderId: typeof orderId === "string" ? orderId : null }
+      } else if (attempt.ok && data.checkout?.provider === "izipay" && /^https:\/\/(sandbox-)?checkout\.izipay\.pe\//.test(data.checkout.sdkURL ?? "") && typeof data.checkout.token === "string" && typeof data.checkout.keyRSA === "string") {
+        const { attemptId, sdkURL, token: authorization, keyRSA, merchantCode, transactionId, orderNumber, amount, currency, payMethod, urlIPN } = data.checkout
+        izipay = { attemptId, sdkURL, token: authorization, keyRSA, merchantCode: String(merchantCode), transactionId, orderNumber, amount: String(amount), currency, payMethod, urlIPN }
       } else {
         message = data.error?.message ?? "No pudimos abrir el pago. Revisa el estado de tu pedido."
         Astro.response.status = attempt.ok ? 502 : attempt.status
@@ -105,7 +111,110 @@ const status = summary?.state === "cancelled" ? "Pedido anulado" : summary?.paid
     <button id="culqi-again" type="button" hidden>Probar con otra forma de pago</button>
     <button id="culqi-paid" type="button" hidden>Ya pagué</button>
   </div>}
+  {izipay && <div class="culqi">
+    <p id="izipay-status" role="status" aria-live="polite">Escribe tu correo para abrir el pago de Izipay.</p>
+    <form id="izipay-email">
+      <label for="izipay-email-input">Tu correo, para el comprobante de Izipay</label>
+      <input id="izipay-email-input" type="email" autocomplete="email" required />
+      <button id="izipay-email-go">Continuar</button>
+    </form>
+    <button id="izipay-again" type="button" hidden>Abrir otra vez el pago</button>
+    <button id="izipay-paid" type="button" hidden>Ya pagué</button>
+  </div>}
 </main>
+{izipay && <script is:inline define:vars={{ izipay, buyerName: summary?.name ?? "", checkUrl: `/api/order/${token}/izipay-check` }}>
+  // La ventana de Izipay se abre dentro de esta página (no hay link de Izipay). La tarjeta y los
+  // datos de pago los toma Izipay; esta página solo le pregunta a gestorIA si ya entró. No se
+  // cobra dos veces: preguntar es seguro y se puede repetir.
+  {
+  const status = document.getElementById("izipay-status")
+  const emailForm = document.getElementById("izipay-email")
+  const emailInput = document.getElementById("izipay-email-input")
+  const again = document.getElementById("izipay-again")
+  const alreadyPaid = document.getElementById("izipay-paid")
+  const say = (text) => { status.textContent = text }
+  const names = buyerName.trim().split(/\s+/).filter(Boolean)
+  const firstName = names[0] || "Cliente"
+  const lastName = names.slice(1).join(" ") || "-"
+  let polling = null
+  let checking = false
+  const stopPolling = () => { if (polling) clearInterval(polling); polling = null }
+  const check = async () => {
+    if (checking) return
+    checking = true
+    try {
+      const response = await fetch(checkUrl, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ attemptId: izipay.attemptId }) })
+      const data = await response.json().catch(() => ({}))
+      if (data.state === "paid") {
+        stopPolling()
+        alreadyPaid.hidden = true
+        say("¡Listo! Tu pago entró.")
+        location.assign(location.pathname)
+      }
+    } catch {
+      // Sin respuesta: se vuelve a preguntar en 5 segundos o con «Ya pagué».
+    } finally {
+      checking = false
+    }
+  }
+  const waitForPayment = () => {
+    say("Estamos confirmando tu pago con Izipay. Esta página se actualiza sola.")
+    alreadyPaid.hidden = false
+    again.hidden = false
+    stopPolling()
+    void check()
+    const until = Date.now() + 10 * 60 * 1000
+    polling = setInterval(() => {
+      if (Date.now() > until) {
+        stopPolling()
+        say("Seguimos sin ver tu pago. Si ya pagaste, toca «Ya pagué»; si no, vuelve a abrir el pago.")
+        return
+      }
+      void check()
+    }, 5000)
+  }
+  const loadScript = () => new Promise((resolve, reject) => {
+    if (window.Izipay) return resolve()
+    const script = document.createElement("script")
+    script.src = izipay.sdkURL
+    script.onload = () => window.Izipay ? resolve() : reject(new Error("sin ventana"))
+    script.onerror = () => reject(new Error("sin conexión"))
+    document.head.appendChild(script)
+  })
+  const open = async (email) => {
+    emailForm.hidden = true
+    again.hidden = true
+    say("Abriendo el pago de Izipay…")
+    try {
+      await loadScript()
+      const checkout = new window.Izipay({ config: {
+        transactionId: izipay.transactionId,
+        action: "pay",
+        merchantCode: izipay.merchantCode,
+        order: { orderNumber: izipay.orderNumber, currency: izipay.currency, amount: izipay.amount, processType: "AT", merchantBuyerId: izipay.merchantCode, dateTimeTransaction: String(Date.now()) + "000", payMethod: izipay.payMethod },
+        billing: { firstName, lastName, email, phoneNumber: "999999999", street: "-", city: "Lima", state: "Lima", country: "PE", postalCode: "15000", documentType: "DNI", document: "00000000" },
+        render: { typeForm: "pop-up" },
+        urlIPN: izipay.urlIPN,
+      } })
+      checkout.LoadForm({ authorization: izipay.token, keyRSA: izipay.keyRSA, callbackResponse: () => waitForPayment() })
+      say("Paga en la ventana de Izipay.")
+      again.hidden = false
+    } catch {
+      say("No se pudo abrir el pago de Izipay. Revisa tu conexión e inténtalo de nuevo.")
+      emailForm.hidden = false
+    }
+  }
+  emailForm.addEventListener("submit", (event) => {
+    event.preventDefault()
+    const email = emailInput.value.trim()
+    if (email) void open(email)
+  })
+  // El permiso de Izipay sirve una vez: abrir otra vez es pedir uno nuevo, como «Pagar ahora».
+  again.addEventListener("click", () => { again.hidden = true; say("Abriendo el pago otra vez…"); document.querySelector('form[method="post"]')?.submit() })
+  alreadyPaid.addEventListener("click", () => void check())
+  emailInput.focus()
+  }
+</script>}
 {culqi && <script is:inline define:vars={{ culqi, payUrl: `/api/order/${token}/culqi`, orderUrl: `/api/order/${token}/culqi-order`, checkUrl: `/api/order/${token}/culqi-order-check` }}>
   // La ventana de Culqi (Checkout Custom): con tarjeta o Yape entrega un código y gestorIA cobra desde
   // su servidor; con billeteras, banca móvil, agentes y cuotas la clienta termina en su app o en el
@@ -282,6 +391,6 @@ const status = summary?.state === "cancelled" ? "Pedido anulado" : summary?.paid
   article{padding:1.4rem 0;border-bottom:1px solid #ddd}article p{margin:.25rem 0;color:#555}.columns{display:grid;gap:2rem;margin-top:2rem}.total{padding:1.4rem;background:white;border-radius:1rem;align-self:start}.total p{margin-top:0}.total h2{font-size:1.3rem}
   button{width:100%;font:inherit;font-weight:700;background:color-mix(in srgb,var(--brand,#97374d) 65%,#171717);color:white;border:0;border-radius:2rem;padding:.85rem;cursor:pointer}
   .llega{color:#555;margin:.2rem 0 0}.pasos{display:flex;flex-wrap:wrap;gap:.5rem 1.2rem;list-style:none;padding:0;margin:1.2rem 0 0}.pasos li{display:flex;align-items:center;gap:.45rem;color:#888}.pasos li::before{content:"";width:.8rem;height:.8rem;border-radius:50%;border:2px solid #ccc}.pasos li.hecho{color:#202020}.pasos li.hecho::before{background:#16a34a;border-color:#16a34a}.pasos li.ahora{color:#202020;font-weight:700}.pasos li.ahora::before{border:3px solid var(--brand,#97374d)}
-  .culqi{display:grid;gap:.6rem;margin-top:1rem;max-width:26rem}.culqi form{display:grid;gap:.5rem}.culqi input{font:inherit;padding:.75rem;border:1px solid #ccc;border-radius:.6rem;min-height:2.75rem}.culqi button{min-height:2.75rem}
+  .culqi{display:grid;gap:.6rem;margin-top:1rem;max-width:26rem}.culqi form{display:grid;gap:.5rem}.culqi input{font:inherit;padding:.75rem;border:1px solid #ccc;border-radius:.6rem;min-height:2.75rem}.culqi button{min-height:2.75rem}.culqi button[hidden],.culqi form[hidden]{display:none}
   @media(min-width:48rem){.columns{grid-template-columns:1.6fr 1fr}}
 </style>

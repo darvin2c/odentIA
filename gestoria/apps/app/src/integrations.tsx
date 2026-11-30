@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { Link } from "@tanstack/react-router"
 import { type ReactNode, useState } from "react"
 import { CULQI_KEY, type CulqiMethod, culqiMethodsLine } from "./culqi"
+import { IZIPAY_KEY, type IzipayMethod, izipayMethodsLine } from "./izipay"
 import { api } from "./lib/api"
 import {
   GATEWAY_NAMES,
@@ -83,20 +84,22 @@ export function IntegrationsPage() {
 
 const GATEWAY_PATHS: Record<
   GatewayProvider,
-  "/s/$storeId/settings/integrations/mercado-pago" | "/s/$storeId/settings/integrations/culqi"
+  | "/s/$storeId/settings/integrations/mercado-pago"
+  | "/s/$storeId/settings/integrations/culqi"
+  | "/s/$storeId/settings/integrations/izipay"
 > = {
   mercadopago: "/s/$storeId/settings/integrations/mercado-pago",
   culqi: "/s/$storeId/settings/integrations/culqi",
+  izipay: "/s/$storeId/settings/integrations/izipay",
 }
 
 /** Las pasarelas que todavía no se pueden conectar, con el porqué. */
 const SOON_GATEWAYS = [
-  { name: "Izipay", reason: "Falta probarla con una cuenta de prueba de Izipay." },
   { name: "Niubiz", reason: "Falta probarla con una cuenta de prueba de Niubiz." },
 ]
 
 /**
- * «Cobras el link con» (la pasarela en uso, sola) y «Otras pasarelas» (cada una una vez). Con
+ * «Cobras en línea con» (la pasarela en uso, sola) y «Otras pasarelas» (cada una una vez). Con
  * cuál se cobra se elige aquí; cada pasarela se conecta en su página.
  */
 function GatewayGroups({
@@ -121,10 +124,14 @@ function GatewayGroups({
     queryKey: ["culqi", storeId],
     queryFn: () => api<{ available: boolean }>(`/api/stores/${storeId}/payment-gateways/culqi`),
   })
+  const izipay = useQuery({
+    queryKey: IZIPAY_KEY(storeId),
+    queryFn: () => api<{ available: boolean }>(`/api/stores/${storeId}/payment-gateways/izipay`),
+  })
   const [using, setUsing] = useState<GatewayProvider | null>(null)
   if (gateways.isPending || gateways.isError)
     return (
-      <IntegrationGroup title="Cobras el link con">
+      <IntegrationGroup title="Cobras en línea con">
         <li className="border-t px-4 py-3">
           {gateways.isPending ? (
             <LoadingState message="Consultando tus pasarelas…" />
@@ -143,6 +150,7 @@ function GatewayGroups({
   const availability: Record<GatewayProvider, boolean> = {
     mercadopago: Boolean(mercadoPago.data?.available),
     culqi: Boolean(culqi.data?.available),
+    izipay: Boolean(izipay.data?.available),
   }
   const rowOf = (provider: GatewayProvider) => {
     const gateway = connected.find((item) => item.provider === provider)
@@ -163,12 +171,12 @@ function GatewayGroups({
   )
   return (
     <>
-      <IntegrationGroup title="Cobras el link con">
+      <IntegrationGroup title="Cobras en línea con">
         {inUse ? (
           <li className="border-t px-4 py-3">{rowOf(inUse)}</li>
         ) : (
           <li className="border-t px-4 py-3 text-sm text-muted-foreground">
-            Todavía no cobras con link. Conecta una pasarela abajo.
+            Todavía no cobras en línea. Conecta una pasarela abajo.
           </li>
         )}
       </IntegrationGroup>
@@ -218,6 +226,16 @@ function GatewayRowItem({
       ),
     enabled: provider === "culqi" && Boolean(gateway),
   })
+  const izipayStatus = useQuery({
+    queryKey: IZIPAY_KEY(storeId),
+    queryFn: () =>
+      api<{ connection: { methods?: IzipayMethod[]; merchantCode?: string } | null }>(
+        `/api/stores/${storeId}/payment-gateways/izipay`,
+      ),
+    enabled: provider === "izipay" && Boolean(gateway),
+  })
+  const izipayMethods = izipayStatus.data?.connection?.methods
+  const izipayLine = izipayMethods?.length ? izipayMethodsLine(izipayMethods) : "Tarjeta y más"
   const culqiMethods = culqiStatus.data?.connection?.methods
   const culqiLine = culqiMethods?.length ? culqiMethodsLine(culqiMethods) : "Tarjeta y más"
   let detail: string
@@ -227,13 +245,19 @@ function GatewayRowItem({
       detail =
         provider === "culqi"
           ? "Tarjeta, Yape, billeteras y más"
-          : "Cobra con tu cuenta de Mercado Pago."
+          : provider === "izipay"
+            ? "Tarjeta, Yape, Plin, QR y más"
+            : "Cobra con tu cuenta de Mercado Pago."
   } else if (state === "Falta un paso") {
     detail = `Modo prueba · falta probar con ${money(trialCents(currency), currency)}`
   } else {
     detail = [
-      gateway.account ? `Cuenta ${gateway.account}` : `Llave terminada en ••${gateway.hint}`,
-      provider === "culqi" ? culqiLine : null,
+      gateway.account
+        ? provider === "izipay"
+          ? gateway.account
+          : `Cuenta ${gateway.account}`
+        : `Llave terminada en ••${gateway.hint}`,
+      provider === "culqi" ? culqiLine : provider === "izipay" ? izipayLine : null,
     ]
       .filter(Boolean)
       .join(" · ")
@@ -281,7 +305,7 @@ function UseGatewayDrawer({
       className="[&_input]:min-h-11 [&_button]:min-h-11 [&_button]:min-w-11"
       open
       dock={false}
-      title={`¿Cobrar el link con ${name}?`}
+      title={`¿Cobrar con ${name}?`}
       onClose={onClose}
       submitLabel={`Cobrar con ${name}`}
       isSubmitting={choose.isPending}
@@ -291,7 +315,7 @@ function UseGatewayDrawer({
         choose.mutate(provider, {
           onSuccess: async ({ before }) => {
             await refresh()
-            toast.success(`Tus links cobran con ${name}`, {
+            toast.success(`Ahora cobras con ${name}`, {
               action: before
                 ? {
                     label: "Deshacer",
@@ -309,8 +333,9 @@ function UseGatewayDrawer({
       }}
     >
       <p className="text-sm">
-        Desde ahora, los links nuevos cobran con {name}. Los que ya enviaste se siguen pagando con
-        la pasarela con que se crearon.
+        Desde ahora, «Pagar ahora» de tus pedidos abre {name}, también en los links que ya enviaste:
+        el link es tuyo y no cambia. Un pago que una clienta ya empezó con la otra se sigue
+        revisando.
       </p>
     </FormDrawer>
   )
@@ -464,6 +489,7 @@ export function IntegrationRow({
     | "/s/$storeId/settings/integrations/whatsapp"
     | "/s/$storeId/settings/integrations/mercado-pago"
     | "/s/$storeId/settings/integrations/culqi"
+    | "/s/$storeId/settings/integrations/izipay"
   storeId?: string
   available?: boolean
   /** La pasarela con que se cobran los links nuevos. */

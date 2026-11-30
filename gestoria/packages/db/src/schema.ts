@@ -101,9 +101,9 @@ export type TaxRegime = (typeof TAX_REGIMES)[number]
 
 /**
  * Las pasarelas que se pueden conectar (adaptadores intercambiables). Mercado Pago crea su link;
- * Culqi cobra con su ventana (Checkout Custom) y gestorIA crea el cargo desde el servidor.
+ * Culqi e Izipay cobran con su ventana dentro de la página del pedido.
  */
-export const PAYMENT_LINK_PROVIDERS = ["mercadopago", "culqi"] as const
+export const PAYMENT_LINK_PROVIDERS = ["mercadopago", "culqi", "izipay"] as const
 export type PaymentLinkProvider = (typeof PAYMENT_LINK_PROVIDERS)[number]
 
 /**
@@ -118,6 +118,9 @@ export const GATEWAY_METHODS = [
   "mobile_banking",
   "agent",
   "installments",
+  // Izipay: Plin (su «PAGO_PUSH») y Apple Pay.
+  "plin",
+  "apple_pay",
 ] as const
 export type GatewayMethod = (typeof GATEWAY_METHODS)[number]
 
@@ -2863,6 +2866,11 @@ export const paymentAttempt = pgTable(
     orderId: uuid("order_id").notNull(),
     provider: text("provider").$type<PaymentLinkProvider>().notNull(),
     providerRef: text("provider_ref"),
+    /**
+     * Los números anteriores del mismo intento (Izipay abre cada ventana con su número): se siguen
+     * consultando, por si la clienta pagó en una ventana vieja y el aviso no llegó.
+     */
+    previousRefs: text("previous_refs").array().notNull().default(sql`'{}'::text[]`),
     checkoutUrl: text("checkout_url"),
     amountCents: integer("amount_cents").notNull(),
     currency: text("currency").notNull(),
@@ -2959,7 +2967,7 @@ export const storePaymentLink = pgTable(
     check("store_payment_link_provider_check", inList("provider", PAYMENT_LINK_PROVIDERS)),
     check(
       "store_payment_link_public_key_check",
-      sql`(${table.provider} = 'culqi') = (${table.publicKeyEnc} is not null)`,
+      sql`(${table.provider} in ('culqi', 'izipay')) = (${table.publicKeyEnc} is not null)`,
     ),
     check("store_payment_link_mode_check", inList("mode", PAYMENT_LINK_MODES)),
     check(
@@ -3043,7 +3051,7 @@ export const storePaymentLinkTrial = pgTable(
     check("store_payment_link_trial_amount_check", sql`${table.amountCents} > 0`),
     check(
       "store_payment_link_trial_url_check",
-      sql`(${table.provider} = 'culqi' and ${table.url} is null and ${table.ref} is null) or (${table.provider} <> 'culqi' and ${table.url} ~ '^https://' and ${table.ref} is not null)`,
+      sql`(${table.provider} in ('culqi', 'izipay') and ${table.url} is null and ${table.ref} is null) or (${table.provider} = 'mercadopago' and ${table.url} ~ '^https://' and ${table.ref} is not null)`,
     ),
     foreignKey({
       name: "store_payment_link_trial_store_id_fkey",

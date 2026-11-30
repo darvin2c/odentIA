@@ -1,9 +1,9 @@
-import { RELEASE_FILES, urlSource } from "./android-updates.js"
 import { createAppDb, createOwnerDb, withSessionLock } from "@gestoria/db"
 import { serve } from "@hono/node-server"
 import { configureMetaGraphVersion } from "@odentia/channels"
 import { reviewAccountCopies } from "./account.js"
 import { photosModelFromEnv } from "./ai-photos.js"
+import { RELEASE_FILES, urlSource } from "./android-updates.js"
 import { createApp } from "./app.js"
 import { runOrderRound } from "./automations.js"
 import { moveStoredFiles } from "./bucket-move.js"
@@ -30,6 +30,7 @@ import { sendSocial } from "./social-channels.js"
 import { runArgos } from "./sofi/argos.js"
 import { jevFromEnv } from "./sofi/jev.js"
 import { modelFromEnv } from "./sofi/model.js"
+import { checkOpenIzipayAttempts } from "./storefront-izipay.js"
 import { checkOpenCulqiOrders } from "./storefront-payment.js"
 import { sendWhatsApp, type WhatsAppDeps } from "./whatsapp.js"
 
@@ -214,14 +215,17 @@ async function orders() {
 setTimeout(() => void orders(), 45_000).unref()
 setInterval(() => void orders(), 5 * 60_000).unref()
 
-// Las órdenes de Culqi que esperan pago (billeteras, banca móvil, agentes y cuotas, tablero 09): si
-// su aviso no llegó, cada 5 minutos se le pregunta a Culqi. Un solo servidor a la vez.
+// Los pagos de Culqi (sus órdenes) y de Izipay que esperan confirmación (tablero 09): si su aviso no
+// llegó, cada 5 minutos se le pregunta a cada pasarela. Un solo servidor a la vez.
 async function culqiOrders() {
   try {
-    const run = await withSessionLock(workerLocks, "gestoria_ordenes_culqi", () =>
-      checkOpenCulqiOrders(ownerDb, link),
-    )
-    if (run?.paid) console.log(`gestoria-api: ${run.paid} orden(es) de Culqi pagada(s)`)
+    const run = await withSessionLock(workerLocks, "gestoria_ordenes_culqi", async () => {
+      const culqi = await checkOpenCulqiOrders(ownerDb, link)
+      // Izipay: el último número de cada intento abierto (si su aviso no llegó).
+      const izipay = await checkOpenIzipayAttempts(ownerDb, link)
+      return { paid: culqi.paid + izipay.paid }
+    })
+    if (run?.paid) console.log(`gestoria-api: ${run.paid} pago(s) de Culqi o Izipay confirmados`)
   } catch (error) {
     console.error("gestoria-api: la revisión de las órdenes de Culqi falló", error)
   }

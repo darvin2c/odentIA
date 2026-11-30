@@ -1,6 +1,7 @@
 import { createHmac, timingSafeEqual } from "node:crypto"
 import { fractionDigits } from "./money.js"
 import { type CulqiAdapter, culqi } from "./payment-culqi.js"
+import { type IzipayAdapter, izipay } from "./payment-izipay.js"
 import { StoreError } from "./stores.js"
 
 /**
@@ -127,6 +128,7 @@ export interface LinkAdapter {
 export interface LinkAdapters {
   mercadopago: LinkAdapter
   culqi?: CulqiAdapter
+  izipay?: IzipayAdapter
 }
 
 /** Lo que dura una llamada al proveedor antes de rendirse. */
@@ -429,5 +431,5 @@ export function mercadoPago(fetcher: typeof fetch = fetch): LinkAdapter {
 }
 
 export function defaultLinkAdapters(): LinkAdapters {
-  return { mercadopago: mercadoPago(), culqi: culqi() }
+  return { mercadopago: mercadoPago(), culqi: culqi(), izipay: izipay() }
 }
