@@ -416,7 +416,7 @@ export const HELP_SCREENS = {
     path: "/settings/integrations",
     opens: "settings",
     purpose:
-      "Las cuentas de la tienda en un solo lugar: Chats (WhatsApp, Instagram y Messenger) y Cobros con link (Mercado Pago; Culqi, Izipay y Niubiz pronto). Cada conexión disponible tiene su página para ver y cambiar sus datos.",
+      "Las cuentas de la tienda en un solo lugar: Chats (WhatsApp, Instagram y Messenger) y las pasarelas: arriba «Cobras el link con», la que cobra, y abajo «Otras pasarelas» (Mercado Pago, Culqi; Izipay y Niubiz pronto), con «Usar esta» para cambiar. Cada conexión disponible tiene su página para ver y cambiar sus datos.",
     terms: [
       "integraciones",
       "WhatsApp",
@@ -432,7 +432,17 @@ export const HELP_SCREENS = {
       "Culqi",
       "Izipay",
       "Niubiz",
+      "usar esta",
+      "pasarela",
     ],
+  },
+  culqi: {
+    label: "Culqi",
+    path: "/settings/integrations/culqi",
+    opens: "settings",
+    purpose:
+      "Conectar Culqi con sus dos llaves (la pública y la secreta), probar con S/ 1 en su ventana, cobrar de verdad, volver a conectar o desconectar.",
+    terms: ["Culqi", "llave pública", "llave secreta", "pk_", "sk_", "prueba", "desconectar"],
   },
   mercadoPago: {
     label: "Mercado Pago",
@@ -1632,11 +1642,33 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
         id: "integraciones",
         q: "¿Dónde veo las cuentas conectadas de mi tienda?",
         a: [
-          "En Configuración, en Integraciones. En Chats puedes conectar WhatsApp, Instagram y Messenger. Para Instagram, usa la página vinculada a la cuenta profesional. Cobros con link reúne Mercado Pago; Culqi, Izipay y Niubiz dicen Pronto. El dueño o un administrador puede comprobar la conexión de cada cuenta.",
-          "El estado viene de la conexión: Sin conectar, Conectado, Modo prueba o Se cayó. Si no se pudo consultar, reintenta: eso no significa que se haya caído. Las agencias siguen en Entregas y Despachos.",
+          "En Configuración, en Integraciones. En Chats puedes conectar WhatsApp, Instagram y Messenger. Para Instagram, usa la página vinculada a la cuenta profesional. Las pasarelas van en dos grupos: «Cobras el link con», la que cobra, y «Otras pasarelas», con Mercado Pago y Culqi; Izipay y Niubiz dicen Pronto y por qué. El dueño o un administrador puede comprobar la conexión de cada cuenta.",
+          "El estado viene de la conexión: Sin conectar, Falta un paso (falta el pago de prueba), Modo prueba, Conectado o Se cayó. Si no se pudo consultar, reintenta: eso no significa que se haya caído. Las agencias siguen en Entregas y Despachos.",
         ],
         needs: "settings",
         screen: "integraciones",
+      },
+      {
+        id: "pasarela-en-uso",
+        q: "¿Con cuál pasarela se cobra el link si tengo dos?",
+        a: [
+          "Con una a la vez. La primera que conectas se usa sola. Si conectas otra, en Integraciones aparece en «Otras pasarelas» con «Usar esta»: al tocarla te pide confirmar y, si te equivocaste, el aviso trae «Deshacer». Solo se puede usar una que ya cobra de verdad (no en modo prueba).",
+          "Si desconectas la que cobra, o deja de funcionar («Se cayó»), cobra la otra que tengas conectada. Si no hay otra, los pedidos se cobran a tu número o al recibir.",
+          "Con Culqi, el link que manda Sofi es la página del pedido de tu web: al tocar «Pagar ahora», la clienta paga con tarjeta en la ventana de Culqi y queda pagado solo. Por eso Culqi cobra solo si tu tienda tiene su link en Tu marca; si no, los pedidos se cobran a tu número o al recibir. Lo que falta de un pago en partes se pide por el mismo medio.",
+        ],
+        needs: "settings",
+        screen: "integraciones",
+      },
+      {
+        id: "culqi",
+        q: "¿Cómo conecto Culqi?",
+        a: [
+          "En Configuración, en Integraciones, toca «Conectar» en Culqi. En CulqiPanel abre Desarrollo › API Keys y copia dos llaves: la pública (empieza con pk_) y la secreta (toca «Ver» y copia la que empieza con sk_). Las pegas en gestorIA y tocas «Probar y guardar»: gestorIA pregunta a Culqi si la llave secreta sirve y las guarda cifradas. Nunca se vuelven a mostrar enteras.",
+          "Prueba o de verdad lo dicen las llaves: las que llevan «test» son de prueba y las que llevan «live», de verdad. Empieza en modo prueba: «Probar con S/ 1» abre la ventana de Culqi, pagas con su tarjeta de prueba y ves cómo queda pagado solo, sin cobrar dinero de verdad. Cuando te guste, «Cobrar de verdad» y pegas las llaves de producción.",
+          "Por ahora Culqi cobra con tarjeta; Yape con Culqi llega después. Si Culqi no responde si un pago entró, no se cobra otra vez: el pedido lo dice en su seguimiento y lo revisas en CulqiPanel. Si queda en duda, en el pedido, en el menú ⋯, toca «Revisé el pago con tarjeta» y di lo que viste en CulqiPanel: si no entró, la clienta puede volver a pagar; si entró, escribe el número del cargo y queda anotado. Lo que cobra Culqi lo ves en su página de tarifas: gestorIA no lo calcula. Si Culqi deja de reconocer tu llave (por ejemplo, la renovaste), la fila dice «Se cayó»: toca «Volver a conectar».",
+        ],
+        needs: "settings",
+        screen: "culqi",
       },
       {
         id: "mercado-pago",

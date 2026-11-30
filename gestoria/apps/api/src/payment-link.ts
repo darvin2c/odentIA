@@ -1,6 +1,6 @@
 import { createHmac, timingSafeEqual } from "node:crypto"
-import type { PaymentLinkProvider } from "@gestoria/db"
 import { fractionDigits } from "./money.js"
+import { type CulqiAdapter, culqi } from "./payment-culqi.js"
 import { StoreError } from "./stores.js"
 
 /**
@@ -120,7 +120,14 @@ export interface LinkAdapter {
   ): Promise<LinkRefund>
 }
 
-export type LinkAdapters = Record<PaymentLinkProvider, LinkAdapter>
+/**
+ * Los adaptadores de cada pasarela. Mercado Pago crea links; Culqi cobra en su ventana y gestorIA
+ * crea el cargo (`payment-culqi.ts`). Sin Culqi (en pruebas que no lo usan), no se conecta.
+ */
+export interface LinkAdapters {
+  mercadopago: LinkAdapter
+  culqi?: CulqiAdapter
+}
 
 /** Lo que dura una llamada al proveedor antes de rendirse. */
 const TIMEOUT_MS = 10_000
@@ -422,5 +429,5 @@ export function mercadoPago(fetcher: typeof fetch = fetch): LinkAdapter {
 }
 
 export function defaultLinkAdapters(): LinkAdapters {
-  return { mercadopago: mercadoPago() }
+  return { mercadopago: mercadoPago(), culqi: culqi() }
 }

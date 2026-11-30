@@ -24,6 +24,7 @@ import { BulkLoadPage } from "./bulk-load"
 import { CashPage } from "./cash"
 import { CatalogPage } from "./catalog"
 import { OrderPageSkeleton } from "./components/skeletons/order"
+import { CulqiPage } from "./culqi"
 import { CustomerPage, CustomersIndex, CustomersLayout } from "./customers"
 import { DeliveriesPage } from "./delivery-settings/page"
 import { DispatchPage } from "./dispatch"
@@ -289,6 +290,11 @@ const storeChildren = [
     getParentRoute: () => storeRoute,
     path: "/settings/integrations/mercado-pago",
     component: inConfig(MercadoPagoPage),
+  }),
+  createRoute({
+    getParentRoute: () => storeRoute,
+    path: "/settings/integrations/culqi",
+    component: inConfig(CulqiPage),
   }),
   createRoute({
     getParentRoute: () => storeRoute,

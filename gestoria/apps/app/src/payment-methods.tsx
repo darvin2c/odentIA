@@ -22,7 +22,7 @@ import { z } from "zod"
 import { ToggleField } from "./fields"
 import { api } from "./lib/api"
 import { HOME_KEY } from "./lib/home"
-import { paymentLinkSummary } from "./lib/integrations"
+import { GATEWAY_NAMES, GATEWAYS_KEY, type GatewaysStatus } from "./lib/integrations"
 import {
   type Bank,
   cciCheck,
@@ -319,32 +319,51 @@ function LinkCard({
   currency: string
   canEdit: boolean
 }) {
+  // La pasarela con que se cobra el link se elige y se conecta en Integraciones; aquí solo se dice.
   const status = useQuery({
     queryKey: LINK_KEY(storeId),
     queryFn: () => api<LinkStatus>(`/api/stores/${storeId}/payment-link`),
   })
+  const gateways = useQuery({
+    queryKey: GATEWAYS_KEY(storeId),
+    queryFn: () => api<GatewaysStatus>(`/api/stores/${storeId}/payment-gateways`),
+  })
   const fee = feeText(currency)
+  const list = gateways.data?.gateways ?? []
+  const gateway = list.find((item) => item.inUse) ?? list[0]
+  const name = gateway ? GATEWAY_NAMES[gateway.provider] : null
+  const ready = gateway?.state === "conectada"
+  const pending = status.isPending || gateways.isPending
+  const failed = status.isError ? status : gateways.isError ? gateways : null
   return (
     <section aria-label="Link de pago" className="rounded-xl border bg-card px-5 py-4">
-      {status.isPending ? (
-        <LoadingState message="Mirando cómo está tu Mercado Pago…" />
-      ) : status.isError ? (
-        <ErrorState error={status.error} onRetry={() => void status.refetch()} />
+      {pending && !failed ? (
+        <LoadingState message="Mirando cómo está tu pasarela…" />
+      ) : failed ? (
+        <ErrorState error={failed.error} onRetry={() => void failed.refetch()} />
       ) : (
         <>
-          <p className="text-sm">{status.data ? paymentLinkSummary(status.data) : null}</p>
-          {status.data?.connection?.state !== "conectada" ? (
+          <p className="text-sm">
+            {gateway && name
+              ? `Link de pago: ${name} · ${
+                  !ready
+                    ? "Se cayó"
+                    : gateway.mode === "test"
+                      ? "Conectado · Modo prueba"
+                      : "Conectado"
+                }`
+              : "Link de pago: sin pasarela conectada"}
+          </p>
+          {!ready ? (
             <p className="mt-2 text-sm text-muted-foreground">
               Mientras tanto, cobra a tu número o al recibir.
             </p>
-          ) : status.data.connection.mode === "test" ? (
+          ) : gateway.mode === "test" ? (
             <p className="mt-2 text-sm text-muted-foreground">
               Sofi no ofrece links en modo prueba. Los pedidos se cobran a tu número o al recibir.
             </p>
           ) : null}
-          {status.data?.connection?.state === "conectada" &&
-          status.data.connection.mode === "live" &&
-          status.data.method ? (
+          {ready && gateway.mode === "live" && status.data?.method ? (
             <div className="mt-3 flex items-center justify-between gap-3 text-sm">
               <span>Sofi ofrece el link de pago</span>
               <ActiveSwitch
@@ -356,18 +375,16 @@ function LinkCard({
           ) : null}
         </>
       )}
-      {fee &&
-      status.isSuccess &&
-      (!status.data.connection || status.data.connection.state === "conectada") ? (
+      {fee && ready && gateway?.provider === "mercadopago" ? (
         <p className="mt-2 text-sm text-muted-foreground">{fee}.</p>
       ) : null}
       {canEdit ? (
         <Button
           className="mt-2 min-h-11"
           variant="outline"
-          render={<Link to="/s/$storeId/settings/integrations/mercado-pago" params={{ storeId }} />}
+          render={<Link to="/s/$storeId/settings/integrations" params={{ storeId }} />}
         >
-          Ver Mercado Pago
+          Ver pasarelas en Integraciones
         </Button>
       ) : null}
     </section>

@@ -138,6 +138,15 @@ import {
 } from "./courier-pairing.js"
 import { setDeliverySlots, slotsInput } from "./couriers.js"
 import { liveCouriers } from "./couriers-live.js"
+import {
+  chargeCulqiTrial,
+  connectCulqi,
+  culqiChargeInput,
+  culqiKeysInput,
+  culqiStatus,
+  startCulqiTrial,
+  tryCulqiKeys,
+} from "./culqi-gateway.js"
 import { createGroup, groupInput, listFilters, listGroups, removeGroup } from "./customer-groups.js"
 import { correctFact, factInput } from "./customer-profile.js"
 import {
@@ -290,11 +299,14 @@ import {
   finishConnect,
   finishInput,
   keysInput,
+  paymentGateways,
   paymentLinkStatus,
   receiveConnectNotice,
   revokeLinkIn,
   startConnect,
   tryKeys,
+  useGateway,
+  useGatewayInput,
 } from "./payment-gateway.js"
 import { defaultLinkAdapters } from "./payment-link.js"
 import {
@@ -425,8 +437,12 @@ import { registerStorefrontCartRoutes } from "./storefront-cart-routes.js"
 import { chatHistory, redeemChat } from "./storefront-chat.js"
 import { registerStorefrontMessageRoutes } from "./storefront-messages.js"
 import {
+  chargePublicCulqi,
+  culqiPayInput,
   publicOrder,
   publicOrderRef,
+  settleCulqiAttempt,
+  settleInput,
   startPublicPayment,
   storefrontOrderUrl,
 } from "./storefront-payment.js"
@@ -954,6 +970,12 @@ export function createApp(deps: AppDeps) {
   app.post("/public/stores/:link/orders/:token/payment-attempts", async (c) =>
     c.json(await startPublicPayment(deps.ownerDb, c.req.param("link"), c.req.param("token"), link)),
   )
+  // Culqi (tablero 05): la página manda el código de la tarjeta de su ventana y gestorIA cobra.
+  app.post("/public/stores/:link/orders/:token/payment-attempts/:attemptId/culqi", async (c) => {
+    const input = await bodyOf(c, culqiPayInput)
+    const { link: name, token, attemptId } = c.req.param()
+    return c.json(await chargePublicCulqi(deps.ownerDb, name, token, attemptId, input, link))
+  })
 
   // La conversación privada de la clienta (`storefront-chat.ts`): la pide el servidor de la vitrina,
   // nunca otra web (sin CORS) ni con cookies. Canjear es solo POST; el secreto no va en la dirección.
@@ -2655,6 +2677,57 @@ export function createApp(deps: AppDeps) {
     await disconnectPaymentLink(deps.appDb, c.get("person"), c.req.param("id"))
     return c.body(null, 204)
   })
+
+  // Las pasarelas de la tienda (lienzo de pasarelas, tableros 03 y 07): cuál cobra el link y
+  // «Usar esta», una a la vez.
+  app.get("/api/stores/:id/payment-gateways", async (c) =>
+    c.json(await paymentGateways(deps.appDb, c.get("person"), c.req.param("id"))),
+  )
+  app.put("/api/stores/:id/payment-gateways/in-use", async (c) => {
+    const input = await bodyOf(c, useGatewayInput)
+    return c.json(await useGateway(deps.appDb, c.get("person"), c.req.param("id"), input))
+  })
+  // «Revisé el pago con tarjeta» (dinero): lo que vio quien confirma pagos de un cobro en duda.
+  app.post("/api/stores/:id/orders/:orderId/payment-attempts/:attemptId/settle", async (c) => {
+    const input = await bodyOf(c, settleInput)
+    const { id, orderId, attemptId } = c.req.param()
+    return c.json(
+      await settleCulqiAttempt(
+        deps.appDb,
+        deps.ownerDb,
+        c.get("person"),
+        id,
+        orderId,
+        attemptId,
+        input,
+      ),
+    )
+  })
+  // Culqi (tablero 05): sus dos llaves, revisadas al guardar, y el pago de prueba en su ventana.
+  app.get("/api/stores/:id/payment-gateways/culqi", async (c) =>
+    c.json(await culqiStatus(deps.appDb, c.get("person"), c.req.param("id"), link)),
+  )
+  app.post("/api/stores/:id/payment-gateways/culqi/keys/test", async (c) => {
+    const input = await bodyOf(c, culqiKeysInput)
+    return c.json(await tryCulqiKeys(deps.appDb, c.get("person"), c.req.param("id"), input, link))
+  })
+  app.post("/api/stores/:id/payment-gateways/culqi/keys", async (c) => {
+    const input = await bodyOf(c, culqiKeysInput)
+    return c.json(await connectCulqi(deps.appDb, c.get("person"), c.req.param("id"), input, link))
+  })
+  app.post("/api/stores/:id/payment-gateways/culqi/trial", async (c) =>
+    c.json(await startCulqiTrial(deps.appDb, c.get("person"), c.req.param("id"), link)),
+  )
+  app.post("/api/stores/:id/payment-gateways/culqi/trial/:trialId/charge", async (c) => {
+    const input = await bodyOf(c, culqiChargeInput)
+    const { id, trialId } = c.req.param()
+    return c.json(
+      await chargeCulqiTrial(deps.appDb, deps.ownerDb, c.get("person"), id, trialId, input, link),
+    )
+  })
+  app.delete("/api/stores/:id/payment-gateways/culqi", async (c) =>
+    c.json(await disconnectPaymentLink(deps.appDb, c.get("person"), c.req.param("id"), "culqi")),
+  )
 
   // El WhatsApp de la tienda (Integraciones): se conecta con sus datos de Meta; la clave no vuelve.
   app.get("/api/stores/:id/whatsapp", async (c) =>

@@ -120,4 +120,22 @@ export async function seedDemoPayments(
       connectedBy: OWNER,
     })
     .onConflictDoNothing()
+  // Culqi en modo prueba, conectada después (lienzo de pasarelas, tablero 03): sale en «Otras
+  // pasarelas», con el pago de prueba por hacer. Las llaves son inventadas y, como la cuenta de la
+  // demo, nunca se revisan: su ventana no abre con ellas.
+  const culqiSecret = "sk_test_semillacalzadosrosa"
+  await tx
+    .insert(storePaymentLink)
+    .values({
+      storeId,
+      provider: "culqi",
+      accessTokenEnc: sealSecret(secretsKey, storeId, culqiSecret),
+      publicKeyEnc: sealSecret(secretsKey, storeId, "pk_test_semillacalzadosrosa"),
+      connectedWith: "keys",
+      mode: "test",
+      providerUserId: DEMO_PROVIDER_USER,
+      hint: culqiSecret.slice(-4),
+      connectedBy: OWNER,
+    })
+    .onConflictDoNothing()
 }
