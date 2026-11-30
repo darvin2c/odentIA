@@ -4,6 +4,7 @@ import {
   type Db,
   paymentAttempt,
   product,
+  promotionPost,
   type StorefrontCartDelivery,
   type StorefrontCartLine,
   saleOrder,
@@ -87,7 +88,11 @@ const linesInput = z
 
 const text = (max: number) => z.string().trim().max(max, `Máximo ${max} caracteres`).default("")
 
-export const newCartInput = z.object({ lines: linesInput.default([]) })
+export const newCartInput = z.object({
+  lines: linesInput.default([]),
+  /** La publicación de Meta por la que entró (`?p=` del link): solo cuenta de dónde vino. */
+  promotionPostId: z.uuid().optional(),
+})
 export const cartLinesInput = z.object({ version, lines: linesInput })
 export const cartDeliveryInput = z.object({
   version,
@@ -651,9 +656,23 @@ export async function createCart(
   return withAgent(deps.appDb, STOREFRONT_ACTOR, storeId, async (tx) => {
     await mustBeShownIn(tx, storeId, input.lines, deps.now?.() ?? new Date())
     const key = newKey()
+    // Una publicación que no es de esta tienda se ignora: el carrito sigue sin origen.
+    const [post] = input.promotionPostId
+      ? await tx
+          .select({ id: promotionPost.id })
+          .from(promotionPost)
+          .where(
+            and(eq(promotionPost.storeId, storeId), eq(promotionPost.id, input.promotionPostId)),
+          )
+      : []
     const [cart] = await tx
       .insert(storefrontCart)
-      .values({ storeId, keyHash: hashOf(key), lines: input.lines })
+      .values({
+        storeId,
+        keyHash: hashOf(key),
+        lines: input.lines,
+        promotionPostId: post?.id ?? null,
+      })
       .returning()
     return { key, ...(await viewIn(deps, tx, storeId, cart!)) }
   })
@@ -774,6 +793,7 @@ export async function orderCart(
         now,
         conversationId: cart.conversationId,
         cartCustomerId: previous?.customerId,
+        promotionPostId: cart.promotionPostId,
       })
     } catch (error) {
       // La regla de la tienda para pagar al recibir se escribe para el equipo: aquí va en simple.

@@ -1,4 +1,3 @@
-import { createPromotion, storePromotions, promotionInput } from "./promotions.js"
 import {
   type Db,
   MAX_MEDIA_PHOTO_BYTES,
@@ -341,6 +340,8 @@ import {
 } from "./payment-methods.js"
 import { pilotFor, pilotInput, preparePilot, removePilot } from "./pilot-meta.js"
 import { gridInput, saveGrid, simulateInput, simulatePrice } from "./product-sheet.js"
+import { registerPromotionMetaRoutes } from "./promotion-meta-routes.js"
+import { createPromotion, promotionInput, storePromotions } from "./promotions.js"
 import {
   aiCap,
   applyAll,
@@ -1991,6 +1992,13 @@ export function createApp(deps: AppDeps) {
   app.get("/api/stores/:id/promotions", async (c) =>
     c.json({ promotions: await storePromotions(deps.appDb, c.get("person"), c.req.param("id")) }),
   )
+  // Publicar y anunciar en Meta, y el balance (`promotion-meta-routes.ts`).
+  registerPromotionMetaRoutes(app, {
+    appDb: deps.appDb,
+    ownerDb: deps.ownerDb,
+    meta: whatsapp,
+    storefrontKey: deps.storefrontKey,
+  })
   app.post("/api/stores/:id/promotions", async (c) => {
     const input = await bodyOf(c, promotionInput)
     return c.json(

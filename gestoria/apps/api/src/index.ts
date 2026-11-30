@@ -5,7 +5,7 @@ import { reviewAccountCopies } from "./account.js"
 import { photosModelFromEnv } from "./ai-photos.js"
 import { RELEASE_FILES, urlSource } from "./android-updates.js"
 import { createApp } from "./app.js"
-import { runOrderRound } from "./automations.js"
+import { runOrderRound, runPromotionMetaRound } from "./automations.js"
 import { moveStoredFiles } from "./bucket-move.js"
 import { discardStaleLoads } from "./bulk-loads.js"
 import {
@@ -214,6 +214,25 @@ async function orders() {
 }
 setTimeout(() => void orders(), 45_000).unref()
 setInterval(() => void orders(), 5 * 60_000).unref()
+
+// Publicar y anunciar en Meta (tablero 07): cada 5 minutos publica lo programado, lee los números de
+// las publicaciones y los anuncios y pausa el anuncio de una promoción que terminó o se agotó. Un
+// solo servidor a la vez; lo que Meta no contesta queda «en duda» y no se repite solo.
+async function promotionMeta() {
+  try {
+    const run = await withSessionLock(workerLocks, "gestoria_meta_promociones", () =>
+      runPromotionMetaRound(ownerDb, whatsapp),
+    )
+    if (run && (run.published || run.paused || run.unknown))
+      console.log(
+        `gestoria-api: Meta, ${run.published} publicación(es) programada(s), ${run.paused} anuncio(s) pausado(s) solos, ${run.unknown} envío(s) en duda`,
+      )
+  } catch (error) {
+    console.error("gestoria-api: la vuelta de Meta falló", error)
+  }
+}
+setTimeout(() => void promotionMeta(), 75_000).unref()
+setInterval(() => void promotionMeta(), 5 * 60_000).unref()
 
 // Los pagos de Culqi (sus órdenes) y de Izipay que esperan confirmación (tablero 09): si su aviso no
 // llegó, cada 5 minutos se le pregunta a cada pasarela. Un solo servidor a la vez.
