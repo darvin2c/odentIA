@@ -912,6 +912,7 @@ export async function paymentGateways(
         accountLabel: storePaymentLink.accountLabel,
         hint: storePaymentLink.hint,
         connectedAt: storePaymentLink.connectedAt,
+        methods: storePaymentLink.methods,
       })
       .from(storePaymentLink)
       .where(eq(storePaymentLink.storeId, storeId))
@@ -938,6 +939,8 @@ export async function paymentGateways(
         account: row.accountLabel,
         hint: row.hint,
         inUse: inUse === row.provider,
+        /** Las formas de pago encendidas en la pasarela (para Culqi e Izipay). */
+        methods: row.methods,
         /** Ya pagó el pedido de prueba con esta conexión (en modo prueba, «Falta un paso» si no). */
         trialPaid: trials.some(
           (trial) => trial.provider === row.provider && trial.createdAt > row.connectedAt,

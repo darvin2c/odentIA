@@ -28,6 +28,7 @@ import { districtInText, plain } from "./districts.js"
 import { districtAt, districtFeature, isPoint, type LngLat, nearOtherDistrict } from "./geo/geo.js"
 import { googleMapsLink, type LinkPoint, pointFromLink } from "./maps-link.js"
 import { formatMoney } from "./money.js"
+import { checkOnDelivery, DEFAULT_ON_DELIVERY } from "./on-delivery.js"
 import { inStore } from "./stores.js"
 
 /**
@@ -191,12 +192,12 @@ const zoneAdjust = (zone: DeliveryZone): Pick<Reason, "adjust" | "label"> => ({
 const lower = (s: string) => s.charAt(0).toLowerCase() + s.slice(1)
 const upper = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)
 
-function pickupLine(m: Method): string {
+function pickupLine(m: Method, canPayOnPickup: boolean): string {
   const hours = m.openingHours.map(hoursWords).join(" y ")
   return [
     `Puedes recogerlo en ${m.details || m.name}${hours ? `, ${hours}` : ""}.`,
     m.readyIn ? `Está listo ${READY_WORDS[m.readyIn]}.` : "",
-    m.acceptsPayOnDelivery ? "Puedes pagar al recoger." : "Se paga antes de recoger.",
+    canPayOnPickup ? "Puedes pagar al recoger." : "Se paga antes de recoger.",
   ]
     .filter(Boolean)
     .join(" ")
@@ -277,9 +278,22 @@ export function answerOf(config: DeliveryConfig, question: string, currency: str
           },
         ],
       )
-    return answer(pickupLine(pickup), [
+    const onDeliveryPolicy = config.onDeliveryPolicy ?? DEFAULT_ON_DELIVERY
+    const pickupCheck = checkOnDelivery(
+      onDeliveryPolicy,
       {
-        text: `Lo dice porque en Recojo en tienda pusiste ${pickup.details || pickup.name}${pickup.openingHours.length ? `, ${pickup.openingHours.map(hoursWords).join(" y ")}` : ""}${pickup.readyIn ? `, listo ${READY_WORDS[pickup.readyIn]}` : ""} y ${pickup.acceptsPayOnDelivery ? "pago al recoger" : "pago antes"}.`,
+        deliveryType: "OnSitePickup",
+        place: pickup.name,
+        placeAccepts: pickup.acceptsPayOnDelivery,
+        totalCents: 0,
+        deliveryCents: 0,
+        purchases: 1,
+      },
+      currency,
+    )
+    return answer(pickupLine(pickup, pickupCheck.ok), [
+      {
+        text: `Lo dice porque en Recojo en tienda pusiste ${pickup.details || pickup.name}${pickup.openingHours.length ? `, ${pickup.openingHours.map(hoursWords).join(" y ")}` : ""}${pickup.readyIn ? `, listo ${READY_WORDS[pickup.readyIn]}` : ""} y ${pickup.acceptsPayOnDelivery ? (pickupCheck.ok ? "pago al recoger" : "pago al recoger (apagado en Cobros)") : "pago antes"}.`,
         ...PICKUP,
       },
     ])
@@ -384,10 +398,31 @@ export function answerOf(config: DeliveryConfig, question: string, currency: str
     text: `Lo dice porque ${name} está en la zona «${zone.name}»: ${money(reach.listCents)}, ${lower(leadWords(zone))}.`,
     ...zoneAdjust(zone),
   }
-  if (topic === "pay_on_delivery")
+  if (topic === "pay_on_delivery") {
+    const onDeliveryPolicy = config.onDeliveryPolicy ?? DEFAULT_ON_DELIVERY
+    const check = checkOnDelivery(
+      onDeliveryPolicy,
+      {
+        deliveryType: "DeliveryModeOwnFleet",
+        place: name,
+        placeAccepts: reach.payOnDelivery,
+        totalCents: 0,
+        deliveryCents: reach.listCents,
+        purchases: 1,
+      },
+      currency,
+    )
+    if (!check.ok && check.code === "apagado")
+      return answer("Por ahora la tienda no cobra al recibir: se paga antes de la entrega.", [
+        { text: "Lo dice porque el pago al recibir está apagado en Cobros." },
+      ])
+    const cap = onDeliveryPolicy.maxCents
+      ? `, hasta ${money(onDeliveryPolicy.maxCents)}`
+      : ""
+    const who = onDeliveryPolicy.onlyReturning ? " (solo para clientas que ya compraron)" : ""
     return answer(
-      reach.payOnDelivery
-        ? `En ${name} sí puedes pagar al recibir.`
+      check.ok
+        ? `En ${name} sí puedes pagar al recibir${cap}${who}.`
         : `En ${name} se paga antes de la entrega. Si quieres, te paso cómo pagar.`,
       [
         {
@@ -396,6 +431,7 @@ export function answerOf(config: DeliveryConfig, question: string, currency: str
         },
       ],
     )
+  }
   if (topic === "free") {
     const amount = amountOf(question)
     if (reach.method.freeFromCents === null)
@@ -754,6 +790,35 @@ export async function tryAddress(
     const near = inside && !input.district ? nearOtherDistrict(found, inside) : null
     const reach = facts.reach[0]
     const fleet = reach?.method
+    const onDeliveryPolicy = config.onDeliveryPolicy ?? DEFAULT_ON_DELIVERY
+    // «Probar una dirección» usa la misma regla del servidor que Sofi (`checkOnDelivery`).
+    const onDeliveryCheck = reach
+      ? checkOnDelivery(
+          onDeliveryPolicy,
+          {
+            deliveryType: "DeliveryModeOwnFleet",
+            place: facts.where.name ?? reach.zone.name,
+            placeAccepts: reach.payOnDelivery,
+            totalCents: 0,
+            deliveryCents: reach.listCents,
+            purchases: 1,
+          },
+          currency,
+        )
+      : facts.where.kind === "elsewhere"
+        ? checkOnDelivery(
+            onDeliveryPolicy,
+            {
+              deliveryType: "ParcelService",
+              place: facts.where.province ?? facts.where.name,
+              placeAccepts: false,
+              totalCents: 0,
+              deliveryCents: 0,
+              purchases: 1,
+            },
+            currency,
+          )
+        : null
     return {
       ok: true as const,
       point: found,
@@ -776,11 +841,21 @@ export async function tryAddress(
             cutoff: reach.zone.cutoff,
             weekdays: reach.zone.weekdays,
             slots: reach.zone.slots,
-            payOnDelivery: reach.payOnDelivery,
+            payOnDelivery: Boolean(onDeliveryCheck?.ok),
+            zonePayOnDelivery: reach.payOnDelivery,
             freeFromCents: reach.freeFrom,
             dayText: reach.dayText,
           }
         : null,
+      /** El resultado de `checkOnDelivery` (Cobros + Entregas), para que no se duplique en la UI. */
+      onDelivery: {
+        ok: Boolean(onDeliveryCheck?.ok),
+        code: onDeliveryCheck && !onDeliveryCheck.ok ? onDeliveryCheck.code : null,
+        rule: onDeliveryCheck?.rule ?? null,
+        policyEnabled: onDeliveryPolicy.enabled,
+        maxCents: onDeliveryPolicy.maxCents,
+        onlyReturning: onDeliveryPolicy.onlyReturning,
+      },
       notHere: facts.notHere,
       /** Lo que Sofi le ofrece si no llega el reparto. */
       offers: {

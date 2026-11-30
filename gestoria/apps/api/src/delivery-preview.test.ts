@@ -7,6 +7,7 @@ import { describe, expect, it } from "vitest"
 import { proposeZones } from "./delivery.js"
 import { type DeliveryConfig, limaCity, type Method, placeFacts } from "./delivery-facts.js"
 import { amountOf, answerOf, samplesOf, topicOf, withDraft } from "./delivery-preview.js"
+import { DEFAULT_ON_DELIVERY } from "./on-delivery.js"
 import { cityArea, type LngLat } from "./geo/geo.js"
 
 const GAMARRA: LngLat = [-77.015, -12.0655]
@@ -119,6 +120,18 @@ describe("«Así lo dice Sofi»", () => {
     const facts = placeFacts(off, { words: "Lince" })
     expect(facts.notHere).toBe(true)
     expect(facts.pickups).toHaveLength(1)
+  })
+
+  it("con el pago al recibir apagado en Cobros, Sofi lo dice y el recojo no promete pago al recoger", () => {
+    const off: DeliveryConfig = {
+      ...config,
+      onDeliveryPolicy: { ...DEFAULT_ON_DELIVERY, enabled: false },
+    }
+    const door = say("¿puedo pagar al recibir en Lince?", off)
+    expect(door.text).toContain("no cobra al recibir")
+    expect(door.why[0]?.text).toContain("apagado en Cobros")
+    const pick = say("¿puedo recogerlo en tienda?", off)
+    expect(pick.text).toContain("Se paga antes de recoger")
   })
 
   it("las ocho preguntas de ejemplo salen de la ciudad y las zonas de la tienda", () => {
