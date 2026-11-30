@@ -370,3 +370,13 @@ export function lowestQuote(
   if (ok.length === 0) return tries[0]!
   return ok.reduce((best, t) => (t.quote.totalCents < best.quote.totalCents ? t : best))
 }
+
+/** Lo que vuelve junto por variante: una variante en dos líneas se dice una vez, con su cantidad total. */
+export function joinByVariant<T extends { variantId: string; quantity: number }>(lines: T[]): T[] {
+  const out = new Map<string, T>()
+  for (const line of lines) {
+    const had = out.get(line.variantId)
+    out.set(line.variantId, had ? { ...had, quantity: had.quantity + line.quantity } : { ...line })
+  }
+  return [...out.values()]
+}
