@@ -41,7 +41,7 @@ export function MercadoPagoPage() {
 /* ---------------------------------------------------------- el link: Mercado Pago */
 
 /** Lo que vale el link de prueba: una unidad de la moneda (S/ 1), como lo crea el servidor. */
-const trialCents = (currency: string) => 10 ** fractionDigits(currency)
+export const trialCents = (currency: string) => 10 ** fractionDigits(currency)
 
 function LinkCard({
   storeId,
@@ -188,6 +188,7 @@ function LinkCard({
           <div className="flex min-w-0 flex-1 flex-col gap-0.5">
             <span className="flex flex-wrap items-center gap-2 font-semibold">
               Mercado Pago
+              {connection.inUse ? <Badge variant="soft">En uso</Badge> : null}
               {broken ? (
                 <Badge variant="destructive">Se cayó</Badge>
               ) : test ? (

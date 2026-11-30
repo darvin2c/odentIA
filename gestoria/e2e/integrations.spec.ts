@@ -3,26 +3,37 @@ import { ACCOUNT, API_PORT, STORE_ID } from "./environment"
 
 const BASE = `/s/${STORE_ID}/settings`
 const MP = `${BASE}/integrations/mercado-pago`
+const CULQI = `${BASE}/integrations/culqi`
 test.describe.configure({ mode: "serial" })
-test("lista por grupos, estados reales y la misma conexión desde Cobros", async ({ page }) => {
+test("lista por grupos, estados reales, «Usar esta» y Cobros que lleva aquí", async ({ page }) => {
   await fetch(`${ACCOUNT}/__como/rosa`, { method: "POST" })
-  const connection = {
+  const mp = (over: Record<string, unknown> = {}) => ({
     provider: "mercadopago",
-    via: "keys",
     state: "conectada",
     mode: "test",
     account: "Cuenta QA",
-    connectedAt: new Date().toISOString(),
-    connectedByName: null,
-    expiresAt: null,
+    hint: "4512",
+    inUse: true,
+    trialPaid: true,
+    ...over,
+  })
+  // Lo que responde el servidor de las pasarelas de la tienda (cada estado, sin tocar la base).
+  let current: { inUse: string | null; gateways: Record<string, unknown>[] } = {
+    inUse: null,
+    gateways: [],
   }
-  let current: typeof connection | null = null
+  await page.route(/\/api\/stores\/[^/]+\/payment-gateways$/, (route) =>
+    route.fulfill({ json: current }),
+  )
+  await page.route(/\/api\/stores\/[^/]+\/payment-gateways\/culqi$/, (route) =>
+    route.fulfill({ json: { available: true, connection: null, trial: null } }),
+  )
   await page.route(/\/api\/stores\/[^/]+\/payment-link$/, (route) =>
     route.fulfill({
       json: {
         available: true,
         accountDoor: true,
-        connection: current,
+        connection: null,
         openLinks: 0,
         trial: null,
         method: null,
@@ -31,17 +42,18 @@ test("lista por grupos, estados reales y la misma conexión desde Cobros", async
   )
   for (const width of [1440, 390]) {
     await page.setViewportSize({ width, height: 900 })
-    for (const [state, mode, label, action] of [
-      [null, "test", "Sin conectar", "Conectar"],
-      ["conectada", "test", "Modo prueba", "Ver"],
-      ["conectada", "live", "Conectado", "Ver"],
-      ["vencida", "live", "Se cayó", "Reconectar"],
-      ["sin_permiso", "test", "Se cayó", "Reconectar"],
+    for (const [gateway, group, label, action] of [
+      [null, "Otras pasarelas", "Sin conectar", "Conectar"],
+      [mp({ trialPaid: false }), "Cobras el link con", "Falta un paso", "Terminar"],
+      [mp(), "Cobras el link con", "Modo prueba", "Ver"],
+      [mp({ mode: "live" }), "Cobras el link con", "Conectado", "Ver"],
+      [mp({ state: "vencida", mode: "live" }), "Cobras el link con", "Se cayó", "Reconectar"],
     ] as const) {
-      current = state ? { ...connection, state, mode } : null
+      current = gateway
+        ? { inUse: "mercadopago", gateways: [gateway] }
+        : { inUse: null, gateways: [] }
       await page.goto(`${BASE}/integrations`)
       const chats = page.getByRole("region", { name: "Chats", exact: true })
-      const payments = page.getByRole("region", { name: "Cobros con link", exact: true })
       await expect(chats.getByRole("heading", { name: "WhatsApp", exact: true })).toBeVisible()
       for (const name of ["Instagram", "Messenger"]) {
         const row = chats
@@ -50,14 +62,27 @@ test("lista por grupos, estados reales y la misma conexión desde Cobros", async
         await expect(row.getByText("Sin conectar", { exact: true })).toBeVisible()
         await expect(row.getByRole("button", { name: "Conectar", exact: true })).toBeEnabled()
       }
-      for (const name of ["Culqi", "Izipay", "Niubiz"]) {
-        const row = page
+      const others = page.getByRole("region", { name: "Otras pasarelas", exact: true })
+      // Culqi se conecta; Izipay y Niubiz dicen «Pronto» con su motivo y sin botón.
+      await expect(others.getByRole("link", { name: "Conectar Culqi" })).toHaveAttribute(
+        "href",
+        CULQI,
+      )
+      for (const name of ["Izipay", "Niubiz"]) {
+        const row = others
           .getByRole("listitem")
           .filter({ has: page.getByRole("heading", { name, exact: true }) })
         await expect(row.getByText("Pronto")).toBeVisible()
+        await expect(row.getByText(/Falta probarla/)).toBeVisible()
         await expect(row.getByRole("link")).toHaveCount(0)
         await expect(row.getByRole("button")).toHaveCount(0)
       }
+      // Cada pasarela una sola vez, en su grupo.
+      await expect(page.getByRole("heading", { name: "Mercado Pago", exact: true })).toHaveCount(1)
+      const payments = page
+        .getByRole("region", { name: group, exact: true })
+        .getByRole("listitem")
+        .filter({ has: page.getByRole("heading", { name: "Mercado Pago", exact: true }) })
       await expect(payments.getByText(label, { exact: true })).toBeVisible()
       const link = payments.getByRole("link", { name: `${action} Mercado Pago` })
       await expect(link).toHaveAttribute("href", MP)
@@ -73,8 +98,28 @@ test("lista por grupos, estados reales y la misma conexión desde Cobros", async
         .click()
       await expect(page).toHaveURL(new RegExp(`${BASE}/integrations$`))
     }
+    // Dos conectadas de verdad: la otra trae «Usar esta», que pide confirmar.
+    current = {
+      inUse: "mercadopago",
+      gateways: [
+        mp({ mode: "live" }),
+        mp({ provider: "culqi", mode: "live", account: null, inUse: false }),
+      ],
+    }
+    await page.goto(`${BASE}/integrations`)
+    const others = page.getByRole("region", { name: "Otras pasarelas", exact: true })
+    await others.getByRole("button", { name: "Usar Culqi para cobrar el link" }).click()
+    await expect(page.getByText("¿Cobrar el link con Culqi?")).toBeVisible()
+    await page.getByRole("button", { name: "Cancelar" }).click()
+    await expect(
+      page
+        .getByRole("region", { name: "Cobras el link con", exact: true })
+        .getByRole("button", { name: /Usar/ }),
+    ).toHaveCount(0)
     await page.goto(`${BASE}/payment-methods`)
-    await expect(page.getByRole("link", { name: "Ver Mercado Pago" })).toHaveAttribute("href", MP)
+    await expect(
+      page.getByRole("link", { name: "Ver pasarelas en Integraciones" }),
+    ).toHaveAttribute("href", `${BASE}/integrations`)
     await expect(page.getByRole("button", { name: /Conectar|Desconectar/ })).toHaveCount(0)
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
   }
@@ -86,6 +131,9 @@ test("Ventas no abre la lista ni las páginas de conexión", async ({ page }) =>
   for (const [resource, method] of [
     ["payment-link/connect", "POST"],
     ["payment-link", "DELETE"],
+    ["payment-gateways/culqi/keys", "POST"],
+    ["payment-gateways/culqi", "DELETE"],
+    ["payment-gateways/in-use", "PUT"],
     ["whatsapp", "GET"],
   ] as const) {
     const response = await fetch(
@@ -93,12 +141,26 @@ test("Ventas no abre la lista ni las páginas de conexión", async ({ page }) =>
       {
         method,
         headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
-        ...(method === "POST" ? { body: JSON.stringify({ mode: "test" }) } : {}),
+        ...(method === "POST" || method === "PUT"
+          ? {
+              body: JSON.stringify({
+                mode: "test",
+                provider: "culqi",
+                publicKey: "pk_test_abcdefgh",
+                secretKey: "sk_test_abcdefgh",
+              }),
+            }
+          : {}),
       },
     )
     expect(response.status).toBe(403)
   }
-  for (const path of ["integrations", "integrations/whatsapp", "integrations/mercado-pago"]) {
+  for (const path of [
+    "integrations",
+    "integrations/whatsapp",
+    "integrations/mercado-pago",
+    "integrations/culqi",
+  ]) {
     await page.goto(`${BASE}/${path}`)
     await expect(page.getByText("Esto lo cambian el Dueño y el Administrador")).toBeVisible()
     await expect(page.getByRole("button", { name: /Conectar|Desconectar/ })).toHaveCount(0)
@@ -107,11 +169,11 @@ test("Ventas no abre la lista ni las páginas de conexión", async ({ page }) =>
 
 test("un error de consulta permite reintentar sin inventar una caída", async ({ page }) => {
   await fetch(`${ACCOUNT}/__como/rosa`, { method: "POST" })
-  await page.route(/\/api\/stores\/[^/]+\/payment-link$/, (route) =>
-    route.fulfill({ status: 503, json: { error: "No se pudo consultar Mercado Pago" } }),
+  await page.route(/\/api\/stores\/[^/]+\/payment-gateways$/, (route) =>
+    route.fulfill({ status: 503, json: { error: "No se pudo consultar las pasarelas" } }),
   )
   await page.goto(`${BASE}/integrations`)
-  const payments = page.getByRole("region", { name: "Cobros con link", exact: true })
+  const payments = page.getByRole("region", { name: "Cobras el link con", exact: true })
   await expect(payments.getByRole("button", { name: /Reintentar/ })).toBeVisible({ timeout: 20000 })
   await expect(payments.getByText("Se cayó", { exact: true })).toHaveCount(0)
   await expect(payments.getByText("Conectado", { exact: true })).toHaveCount(0)

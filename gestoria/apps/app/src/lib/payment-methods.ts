@@ -208,6 +208,8 @@ export interface LinkStatus {
     connectedAt: string
     connectedByName: string | null
     expiresAt: string | null
+    /** Si es la pasarela con que se cobran los links nuevos. */
+    inUse?: boolean
   } | null
   openLinks: number
   trial: {

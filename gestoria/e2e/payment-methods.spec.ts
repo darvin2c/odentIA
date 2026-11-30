@@ -56,10 +56,11 @@ test("Yape con su QR y la transferencia con su CCI revisado", async ({ page }) =
   await page.setViewportSize(DESKTOP)
   await page.goto(PAYMENT_METHODS)
   await expect(page.getByRole("heading", { name: "Cobros", level: 1 })).toBeVisible()
-  await expect(page.getByText("Link de pago: Mercado Pago · Sin conectar")).toBeVisible()
-  await expect(page.getByRole("link", { name: "Ver Mercado Pago" })).toHaveAttribute(
+  await expect(page.getByText("Link de pago: sin pasarela conectada")).toBeVisible()
+  // Cobros no tiene su propia conexión: lleva a las pasarelas de Integraciones.
+  await expect(page.getByRole("link", { name: "Ver pasarelas en Integraciones" })).toHaveAttribute(
     "href",
-    INTEGRATION,
+    `/s/${STORE_ID}/settings/integrations`,
   )
   await expect(page.getByText("Los confirma una persona")).toBeVisible()
   await expect(page.getByRole("heading", { name: "Quién confirma cada pago" })).toBeVisible()
@@ -188,6 +189,7 @@ test("Mercado Pago entrando a la cuenta: modo prueba con S/ 1, cobrar de verdad 
   await page.goto(PAYMENT_METHODS)
   await expect(page.getByText("Sofi ofrece el link de pago")).toBeVisible()
   await expect(page.getByText(/Por cada S\/\s100 recibes S\/\s94[.,]70 al instante/)).toBeVisible()
+  await page.getByRole("link", { name: "Ver pasarelas en Integraciones" }).click()
   await page.getByRole("link", { name: "Ver Mercado Pago" }).click()
   await shot(page, "cobros-real-1440")
 
@@ -284,6 +286,7 @@ test("Mercado Pago con tus claves: sin la aplicación de gestorIA, probar, prueb
   await page.goto(PAYMENT_METHODS)
   await expect(page.getByText("Sofi ofrece el link de pago")).toBeVisible()
   await expect(page.getByText(/Por cada S\/\s100 recibes S\/\s94[.,]70 al instante/)).toBeVisible()
+  await page.getByRole("link", { name: "Ver pasarelas en Integraciones" }).click()
   await page.getByRole("link", { name: "Ver Mercado Pago" }).click()
   await shot(page, "mp-claves-conectada-real-1440")
   await page.setViewportSize(PHONE)

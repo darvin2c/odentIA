@@ -304,12 +304,14 @@ mientras no se encienda. Para encenderlo, en este orden:
       Secrets › Add › Secret*). Sin ella, la API cuenta a todas las clientas como una sola IP.
    2. DNS de `gestoria24.com`: un registro `*` proxied (AAAA `100::`). Los nombres fijos (`app`,
       `api`, `servidor`, `www` y la raíz) siguen con los suyos: el comodín no los pisa.
-   3. En el Worker `gestoria-storefront`, *Settings › Domains & Routes › Add › Route*:
-      `*.gestoria24.com/*`, zona `gestoria24.com`. Antes, en *Workers Routes* de la zona, dos rutas
-      sin Worker (*Worker: None*) para que el comodín no las tome: `servidor.gestoria24.com/*` (la
-      API, por el túnel) y `api.gestoria24.com/*` (la cuenta). `app.gestoria24.com/*` ya tiene la
-      suya (`gestoria-web`) y, por ser más precisa, gana. Esos nombres están reservados: ninguna
-      tienda puede tomarlos (`RESERVED_LINK_NAMES` de `brand.ts`).
+   3. En *Workers Routes* de la zona, primero las rutas sin Worker (*Worker: None*) para cada nombre
+      que no es de una tienda: `servidor.gestoria24.com/*` (la API, por el túnel),
+      `api.gestoria24.com/*` (la cuenta), `app.gestoria24.com/*` y `www.gestoria24.com/*`. Hacen
+      falta también para `app` y `www`: sin ellas, el comodín se los lleva aunque sean dominios
+      propios de un Worker (comprobado el 29 nov). Después, `*.gestoria24.com/*` al Worker
+      `gestoria-storefront`. Esos nombres están reservados: ninguna tienda puede tomarlos
+      (`RESERVED_LINK_NAMES` de `brand.ts`). Un nombre nuevo fuera del comodín lleva su ruta sin
+      Worker antes de publicarlo.
    4. Comprobar: `https://<link de una tienda>.gestoria24.com/` muestra su catálogo; un nombre que no
       existe responde «No encontramos esta tienda» (404).
 

@@ -29,3 +29,45 @@ export function integrationAction(state: IntegrationState): string {
         ? "Reconectar"
         : "Ver"
 }
+
+/** Las pasarelas con que se cobra el link; gestorIA cobra con una sola a la vez. */
+export type GatewayProvider = "mercadopago" | "culqi"
+
+export const GATEWAY_NAMES: Record<GatewayProvider, string> = {
+  mercadopago: "Mercado Pago",
+  culqi: "Culqi",
+}
+
+export const GATEWAYS_KEY = (storeId: string) => ["payment-gateways", storeId]
+
+export interface GatewayRow {
+  provider: GatewayProvider
+  state: "conectada" | "vencida" | "sin_permiso"
+  mode: "test" | "live"
+  account: string | null
+  hint: string
+  inUse: boolean
+  trialPaid: boolean
+}
+
+export interface GatewaysStatus {
+  inUse: GatewayProvider | null
+  gateways: GatewayRow[]
+}
+
+/** Lo que dice la fila de una pasarela; sin conectar no viene en la lista. */
+export function gatewayState(gateway: GatewayRow | undefined): IntegrationState {
+  if (!gateway) return "Sin conectar"
+  if (gateway.state !== "conectada") return "Se cayó"
+  if (gateway.mode === "live") return "Conectado"
+  return gateway.trialPaid ? "Modo prueba" : "Falta un paso"
+}
+
+/** Lo que se actualiza cuando cambia una pasarela: la lista, cada pantalla y los resúmenes. */
+export const GATEWAY_RELATED_KEYS = (storeId: string) => [
+  GATEWAYS_KEY(storeId),
+  ["culqi", storeId],
+  ["link-de-pago", storeId],
+  ["configuracion-resumen", storeId],
+  ["pagos-y-entregas", storeId],
+]

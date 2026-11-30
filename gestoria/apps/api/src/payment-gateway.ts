@@ -2,9 +2,11 @@ import { createHash, randomBytes, randomUUID } from "node:crypto"
 import {
   accountCopy,
   type Db,
+  PAYMENT_LINK_PROVIDERS,
   type PaymentLinkMode,
   type PaymentLinkProvider,
   saleOrder,
+  store,
   storeEvent,
   storePaymentLink,
   storePaymentLinkAttempt,
@@ -16,7 +18,8 @@ import { z } from "zod"
 import type { Person } from "./account.js"
 import { fractionDigits } from "./money.js"
 import { type LinkDeps, linkNotificationURL, storeRow, withLinkToken } from "./orders.js"
-import type { LinkPayment } from "./payment-link.js"
+import { culqiModeOf } from "./payment-culqi.js"
+import type { LinkAdapter, LinkPayment } from "./payment-link.js"
 import { openSecret, sealSecret } from "./secrets.js"
 import { inStore, StoreError } from "./stores.js"
 
@@ -44,8 +47,32 @@ export const RENEW_BEFORE_DAYS = 30
 const base64url = (bytes: Buffer) => bytes.toString("base64url")
 const sha256 = (text: string) => createHash("sha256").update(text).digest()
 
-/** Cómo está la pasarela: si se puede usar, en qué modo, y la fila con sus credenciales. */
-export async function linkStateIn(tx: Db, storeId: string, now = new Date()) {
+/**
+ * La fila de una pasarela de la tienda: la de ese proveedor o, sin decirlo, la que cobra el link
+ * (`store.payment_provider`; lienzo de pasarelas, tableros 03 y 07).
+ */
+function gatewayWhere(storeId: string, provider?: PaymentLinkProvider) {
+  return and(
+    eq(storePaymentLink.storeId, storeId),
+    provider
+      ? eq(storePaymentLink.provider, provider)
+      : eq(
+          storePaymentLink.provider,
+          sql`(select ${store.paymentProvider} from ${store} where ${store.id} = ${storeId})`,
+        ),
+  )
+}
+
+/**
+ * Cómo está la pasarela: si se puede usar, en qué modo, y la fila con sus credenciales. Sin
+ * `provider`, la que cobra el link; con él, esa.
+ */
+export async function linkStateIn(
+  tx: Db,
+  storeId: string,
+  now = new Date(),
+  provider?: PaymentLinkProvider,
+) {
   // Sin las credenciales cifradas: esto se lee en cada pedido y en cada turno de Sofi.
   const [row] = await tx
     .select({
@@ -57,9 +84,12 @@ export async function linkStateIn(tx: Db, storeId: string, now = new Date()) {
       connectedWith: storePaymentLink.connectedWith,
       connectedBy: storePaymentLink.connectedBy,
       connectedAt: storePaymentLink.connectedAt,
+      hint: storePaymentLink.hint,
+      // La tienda tiene su web (el link de Tu marca): ahí se abre la página del pedido.
+      onPage: sql<boolean>`exists (select 1 from store_link l where l.store_id = ${storeId} and l.current)`,
     })
     .from(storePaymentLink)
-    .where(eq(storePaymentLink.storeId, storeId))
+    .where(gatewayWhere(storeId, provider))
   if (!row) return null
   const state: "conectada" | "vencida" | "sin_permiso" = row.revokedAt
     ? "sin_permiso"
@@ -69,19 +99,52 @@ export async function linkStateIn(tx: Db, storeId: string, now = new Date()) {
   return { row, state, usable: state === "conectada", mode: row.mode }
 }
 
-/** El token cifrado de la pasarela, solo donde se usa (crear un link). */
-export async function linkTokenIn(tx: Db, storeId: string): Promise<string> {
+/** El token cifrado de la pasarela (la que cobra, o la de `provider`), solo donde se usa. */
+export async function linkTokenIn(
+  tx: Db,
+  storeId: string,
+  provider?: PaymentLinkProvider,
+): Promise<string> {
   const [row] = await tx
     .select({ token: storePaymentLink.accessTokenEnc })
     .from(storePaymentLink)
-    .where(eq(storePaymentLink.storeId, storeId))
-  if (!row) throw new StoreError(409, "LINK_NOT_CONNECTED", "Primero conecta Mercado Pago.")
+    .where(gatewayWhere(storeId, provider))
+  if (!row) throw new StoreError(409, "LINK_NOT_CONNECTED", "Primero conecta tu pasarela.")
   return row.token
 }
 
-/** Se cobran pedidos por link: conectada, al día y cobrando de verdad. */
+/**
+ * Se cobran pedidos por link: conectada, al día y cobrando de verdad. Culqi cobra en su ventana
+ * desde la página del pedido: solo si la tienda tiene su web (sin ella no hay dónde abrirla).
+ */
 export function chargesOrders(link: Awaited<ReturnType<typeof linkStateIn>>): boolean {
-  return Boolean(link?.usable && link.mode === "live")
+  return Boolean(
+    link?.usable &&
+      link.mode === "live" &&
+      (link.row.provider === "mercadopago" || (link.row.provider === "culqi" && link.row.onPage)),
+  )
+}
+
+/**
+ * La pasarela crea un link aparte por un monto (Mercado Pago): el resto de un pago en partes o el
+ * recordatorio del día. Con Culqi no hay link aparte: eso se pide por el mismo medio.
+ */
+export function createsLinks(link: Awaited<ReturnType<typeof linkStateIn>>): boolean {
+  return chargesOrders(link) && link?.row.provider === "mercadopago"
+}
+
+/** El adaptador que crea links: solo Mercado Pago. Culqi no tiene link (cobra en su ventana). */
+export function linkAdapterOf(
+  adapters: { mercadopago: LinkAdapter },
+  provider: PaymentLinkProvider,
+): LinkAdapter {
+  if (provider !== "mercadopago")
+    throw new StoreError(
+      409,
+      "LINK_ON_PAGE",
+      "Culqi cobra en su ventana desde la página del pedido: guarda el link de tu tienda en Configuración › Tu marca para cobrar con Culqi.",
+    )
+  return adapters.mercadopago
 }
 
 /** Los pedidos que pueden tener un link vigente: por pagar, o el link por lo que falta (el resto). */
@@ -159,7 +222,8 @@ export async function paymentLinkStatus(
   now = new Date(),
 ) {
   return inStore(appDb, person, storeId, "store.view", async (tx) => {
-    const link = await linkStateIn(tx, storeId, now)
+    const link = await linkStateIn(tx, storeId, now, "mercadopago")
+    const inUse = link ? await inUseIn(tx, storeId) : null
     const [by] = link
       ? await tx
           .select({ name: accountCopy.name })
@@ -173,6 +237,7 @@ export async function paymentLinkStatus(
           .where(
             and(
               eq(storePaymentLinkTrial.storeId, storeId),
+              eq(storePaymentLinkTrial.provider, "mercadopago"),
               gt(storePaymentLinkTrial.createdAt, link.row.connectedAt),
             ),
           )
@@ -200,6 +265,8 @@ export async function paymentLinkStatus(
             connectedAt: link.row.connectedAt,
             connectedByName: by?.name ?? null,
             expiresAt: link.row.expiresAt,
+            /** Cobra el link (`store.payment_provider`). */
+            inUse: inUse === "mercadopago",
           }
         : null,
       /** Los links enviados que se pueden pagar todavía (lo dice antes de desconectar). */
@@ -303,7 +370,8 @@ export async function finishConnect(
       "LINK_STATE",
       "El permiso venció o ya se usó (dura 10 minutos). Vuelve a tocar «Conectar con Mercado Pago».",
     )
-  const adapter = deps.adapters[attempt.provider]
+  // Entrar a la cuenta es solo de Mercado Pago (Culqi se conecta con sus llaves).
+  const adapter = linkAdapterOf(deps.adapters, attempt.provider)
   const tokens = await adapter.exchange(app, {
     code: input.code,
     verifier: attempt.verifier,
@@ -343,7 +411,7 @@ export async function finishConnect(
  * Guarda la conexión (con la cuenta o con las claves): los links abiertos de otra cuenta o de otro
  * modo se olvidan, cobrando de verdad la tienda tiene su medio «link» para Sofi, y queda anotado.
  */
-async function saveConnection(
+export async function saveConnection(
   tx: Db,
   person: Person,
   storeId: string,
@@ -352,13 +420,25 @@ async function saveConnection(
   const [before] = await tx
     .select({ providerUserId: storePaymentLink.providerUserId, mode: storePaymentLink.mode })
     .from(storePaymentLink)
-    .where(eq(storePaymentLink.storeId, storeId))
+    .where(gatewayWhere(storeId, values.provider))
   await tx
     .insert(storePaymentLink)
     .values({ storeId, ...values })
-    .onConflictDoUpdate({ target: storePaymentLink.storeId, set: values })
-  if (!before || before.providerUserId !== values.providerUserId || before.mode !== values.mode)
+    .onConflictDoUpdate({
+      target: [storePaymentLink.storeId, storePaymentLink.provider],
+      set: values,
+    })
+  // Los links que se guardan en el pedido son de Mercado Pago: de otra cuenta u otro modo, se olvidan.
+  if (
+    values.provider === "mercadopago" &&
+    (!before || before.providerUserId !== values.providerUserId || before.mode !== values.mode)
+  )
     await forgetOpenLinks(tx, storeId)
+  // La primera que se conecta se usa sola (tablero 07): nada que elegir.
+  await tx
+    .update(store)
+    .set({ paymentProvider: values.provider })
+    .where(and(eq(store.id, storeId), isNull(store.paymentProvider)))
   // Cobrando de verdad, Sofi ofrece el link: si la tienda no tenía su medio, se crea encendido.
   if (values.mode === "live") {
     const [method] = await tx
@@ -381,6 +461,50 @@ async function saveConnection(
     subject: "Link de pago",
     detail: { connected: values.provider, mode: values.mode, connectedWith: values.connectedWith },
   })
+}
+
+/**
+ * Toma la fila de la tienda mientras cambia con cuál cobra: dos cambios o desconexiones a la vez
+ * esperan su turno, y nadie deja en uso una pasarela que otro acaba de quitar o que se cayó.
+ */
+export async function lockGatewayChoice(tx: Db, storeId: string) {
+  await tx.select({ id: store.id }).from(store).where(eq(store.id, storeId)).for("update")
+}
+
+/** Con cuál cobra el link la tienda; null sin ninguna conectada. */
+export async function inUseIn(tx: Db, storeId: string): Promise<PaymentLinkProvider | null> {
+  const [row] = await tx
+    .select({ provider: store.paymentProvider })
+    .from(store)
+    .where(eq(store.id, storeId))
+  return row?.provider ?? null
+}
+
+/**
+ * La que sigue cobrando cuando la que cobraba se desconecta o se cae (tablero 09): otra conectada,
+ * al día y cobrando de verdad; si no hay, una al día en modo prueba (no cobra pedidos, pero sigue
+ * siendo la suya); si no hay ninguna, nula.
+ */
+export async function pickNextGatewayIn(tx: Db, storeId: string, leaving: PaymentLinkProvider) {
+  const rows = await tx
+    .select({
+      provider: storePaymentLink.provider,
+      mode: storePaymentLink.mode,
+      revokedAt: storePaymentLink.revokedAt,
+      expiresAt: storePaymentLink.expiresAt,
+    })
+    .from(storePaymentLink)
+    .where(and(eq(storePaymentLink.storeId, storeId), ne(storePaymentLink.provider, leaving)))
+  const now = Date.now()
+  const usable = rows.filter(
+    (row) => !row.revokedAt && (!row.expiresAt || row.expiresAt.getTime() > now),
+  )
+  const next = usable.find((row) => row.mode === "live") ?? usable[0] ?? null
+  await tx
+    .update(store)
+    .set({ paymentProvider: next?.provider ?? null })
+    .where(eq(store.id, storeId))
+  return next?.provider ?? null
 }
 
 /* ------------------------------------------------------- con las claves de la tienda */
@@ -422,7 +546,7 @@ export function keysProblem(token: string, mode: PaymentLinkMode): string | null
 
 /** Probar claves llama a Mercado Pago: a lo más 10 veces por minuto en cada tienda. */
 const keysTried = new Map<string, { since: number; count: number }>()
-function tryBudget(storeId: string, now: number) {
+export function tryBudget(storeId: string, now: number) {
   const seen = keysTried.get(storeId)
   if (!seen || now - seen.since > 60_000) {
     if (keysTried.size > 10_000) keysTried.clear()
@@ -532,9 +656,16 @@ async function accountOf(
   row: { storeId: string; provider: PaymentLinkProvider; accessTokenEnc: string },
 ) {
   try {
-    return await deps.adapters[row.provider].account(
-      openSecret(key, row.storeId, row.accessTokenEnc),
-    )
+    const secret = openSecret(key, row.storeId, row.accessTokenEnc)
+    if (row.provider === "culqi") {
+      // Culqi no dice de qué cuenta es la llave: solo si la reconoce.
+      if (!deps.adapters.culqi) return null
+      const known = await deps.adapters.culqi.check(secret)
+      return known === "sin_permiso"
+        ? known
+        : { id: "", label: null, test: culqiModeOf(secret) === "test" }
+    }
+    return await deps.adapters.mercadopago.account(secret)
   } catch {
     return null
   }
@@ -556,13 +687,25 @@ export async function revokeLinkIn(
 ) {
   const key = deps.secretsKey
   if (!key) return
+  const [known] = await ownerDb
+    .select({ provider: storePaymentLink.provider })
+    .from(storePaymentLink)
+    .where(
+      and(
+        eq(storePaymentLink.storeId, storeId),
+        eq(storePaymentLink.accessTokenEnc, accessTokenEnc),
+      ),
+    )
+  if (!known) return
   if (
     !confirmed &&
-    (await accountOf(deps, key, { storeId, provider: "mercadopago", accessTokenEnc })) !==
+    (await accountOf(deps, key, { storeId, provider: known.provider, accessTokenEnc })) !==
       "sin_permiso"
   )
     return
   await ownerDb.transaction(async (tx) => {
+    // La tienda primero, en el mismo orden que desconectar y «Usar esta»: sin esperas cruzadas.
+    await lockGatewayChoice(tx as unknown as Db, storeId)
     const [row] = await tx
       .update(storePaymentLink)
       .set({ revokedAt: new Date() })
@@ -576,13 +719,22 @@ export async function revokeLinkIn(
       )
       .returning({ provider: storePaymentLink.provider })
     if (!row) return
-    await forgetOpenLinks(tx as unknown as Db, storeId)
+    const db = tx as unknown as Db
+    if (row.provider === "mercadopago") await forgetOpenLinks(db, storeId)
+    // «Se cayó» (tablero 09): si cobraba el link y hay otra conectada, cobra la otra.
+    const switchedTo =
+      (await inUseIn(db, storeId)) === row.provider
+        ? await pickNextGatewayIn(db, storeId, row.provider)
+        : undefined
     await tx.insert(storeEvent).values({
       storeId,
       actorUserId: null,
       action: "settings.payment",
       subject: "Link de pago",
-      detail: { permissionDenied: row.provider },
+      detail: {
+        permissionDenied: row.provider,
+        ...(switchedTo ? { inUse: switchedTo } : {}),
+      },
     })
   })
 }
@@ -641,21 +793,128 @@ export async function checkKeyLinks(ownerDb: Db, deps: LinkDeps, now = new Date(
   return { checked, revoked }
 }
 
-export async function disconnectPaymentLink(appDb: Db, person: Person, storeId: string) {
+/**
+ * Desconecta una pasarela (tablero 09). Si cobraba el link, la base deja la tienda sin ninguna y
+ * aquí se elige otra conectada (`pickNextGatewayIn`): los links siguen cobrando con ella.
+ */
+export async function disconnectPaymentLink(
+  appDb: Db,
+  person: Person,
+  storeId: string,
+  provider: PaymentLinkProvider = "mercadopago",
+) {
   return inStore(appDb, person, storeId, "settings", async (tx) => {
+    await lockGatewayChoice(tx, storeId)
+    const wasInUse = (await inUseIn(tx, storeId)) === provider
     const [row] = await tx
       .delete(storePaymentLink)
-      .where(eq(storePaymentLink.storeId, storeId))
+      .where(gatewayWhere(storeId, provider))
       .returning({ provider: storePaymentLink.provider })
-    if (!row) throw new StoreError(404, "NOT_FOUND", "El link de pago ya estaba desconectado")
-    await forgetOpenLinks(tx, storeId)
+    if (!row) throw new StoreError(404, "NOT_FOUND", "Esa pasarela ya estaba desconectada")
+    if (row.provider === "mercadopago") await forgetOpenLinks(tx, storeId)
+    const inUse = wasInUse ? await pickNextGatewayIn(tx, storeId, row.provider) : undefined
     await tx.insert(storeEvent).values({
       storeId,
       actorUserId: person.userId,
       action: "settings.payment",
       subject: "Link de pago",
-      detail: { disconnected: row.provider },
+      detail: { disconnected: row.provider, ...(inUse ? { inUse } : {}) },
     })
+    return { inUse: inUse ?? (await inUseIn(tx, storeId)) }
+  })
+}
+
+export const useGatewayInput = z.object({ provider: z.enum(PAYMENT_LINK_PROVIDERS) })
+
+/**
+ * «Usar esta» (tablero 07): cambia con cuál pasarela cobra el link. Solo una conectada, al día y
+ * cobrando de verdad. Devuelve la de antes, para «Deshacer» (que vuelve a llamar aquí).
+ */
+export async function useGateway(
+  appDb: Db,
+  person: Person,
+  storeId: string,
+  input: z.infer<typeof useGatewayInput>,
+  now = new Date(),
+) {
+  return inStore(appDb, person, storeId, "settings", async (tx) => {
+    await lockGatewayChoice(tx, storeId)
+    const target = await linkStateIn(tx, storeId, now, input.provider)
+    if (!target) throw new StoreError(409, "LINK_NOT_CONNECTED", "Primero conecta esa pasarela.")
+    if (!target.usable)
+      throw new StoreError(409, "LINK_NOT_CONNECTED", "Esa pasarela se cayó: arréglala primero.")
+    if (target.mode !== "live")
+      throw new StoreError(
+        409,
+        "LINK_TEST_MODE",
+        "Esa pasarela está en modo prueba: primero toca «Cobrar de verdad».",
+      )
+    const before = await inUseIn(tx, storeId)
+    if (before === input.provider) return { inUse: before, before }
+    await tx.update(store).set({ paymentProvider: input.provider }).where(eq(store.id, storeId))
+    await tx.insert(storeEvent).values({
+      storeId,
+      actorUserId: person.userId,
+      action: "settings.payment",
+      subject: "Link de pago",
+      detail: { inUse: input.provider, before },
+    })
+    return { inUse: input.provider, before }
+  })
+}
+
+/**
+ * Las pasarelas de la tienda para Integraciones (tablero 03): cada una con su estado, su modo y
+ * con cuál cobra el link. Nunca sus llaves: solo sus últimos caracteres.
+ */
+export async function paymentGateways(
+  appDb: Db,
+  person: Person,
+  storeId: string,
+  now = new Date(),
+) {
+  return inStore(appDb, person, storeId, "store.view", async (tx) => {
+    const rows = await tx
+      .select({
+        provider: storePaymentLink.provider,
+        mode: storePaymentLink.mode,
+        revokedAt: storePaymentLink.revokedAt,
+        expiresAt: storePaymentLink.expiresAt,
+        accountLabel: storePaymentLink.accountLabel,
+        hint: storePaymentLink.hint,
+        connectedAt: storePaymentLink.connectedAt,
+      })
+      .from(storePaymentLink)
+      .where(eq(storePaymentLink.storeId, storeId))
+    const inUse = await inUseIn(tx, storeId)
+    const trials = await tx
+      .select({
+        provider: storePaymentLinkTrial.provider,
+        createdAt: storePaymentLinkTrial.createdAt,
+      })
+      .from(storePaymentLinkTrial)
+      .where(
+        and(eq(storePaymentLinkTrial.storeId, storeId), isNotNull(storePaymentLinkTrial.paidAt)),
+      )
+    return {
+      inUse,
+      gateways: rows.map((row) => ({
+        provider: row.provider,
+        state: (row.revokedAt
+          ? "sin_permiso"
+          : row.expiresAt && row.expiresAt.getTime() <= now.getTime()
+            ? "vencida"
+            : "conectada") as "conectada" | "vencida" | "sin_permiso",
+        mode: row.mode,
+        account: row.accountLabel,
+        hint: row.hint,
+        inUse: inUse === row.provider,
+        /** Ya pagó el pedido de prueba con esta conexión (en modo prueba, «Falta un paso» si no). */
+        trialPaid: trials.some(
+          (trial) => trial.provider === row.provider && trial.createdAt > row.connectedAt,
+        ),
+      })),
+    }
   })
 }
 
@@ -698,7 +957,7 @@ export async function createTrialLink(
   if (!key) throw unavailable()
   return inStore(appDb, person, storeId, "settings", async (tx) => {
     await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`link-de-prueba:${storeId}`}))`)
-    const link = await linkStateIn(tx, storeId, now)
+    const link = await linkStateIn(tx, storeId, now, "mercadopago")
     if (!link?.usable)
       throw new StoreError(409, "LINK_NOT_CONNECTED", "Primero conecta Mercado Pago.")
     if (link.mode !== "test")
@@ -713,6 +972,7 @@ export async function createTrialLink(
       .where(
         and(
           eq(storePaymentLinkTrial.storeId, storeId),
+          eq(storePaymentLinkTrial.provider, "mercadopago"),
           isNull(storePaymentLinkTrial.paidAt),
           gt(storePaymentLinkTrial.createdAt, link.row.connectedAt),
           gt(storePaymentLinkTrial.createdAt, new Date(now.getTime() - TRIAL_REUSE_MS)),
@@ -722,12 +982,12 @@ export async function createTrialLink(
       .limit(1)
     if (open) return open
     const { name, currency } = await storeRow(tx, storeId)
-    const sealed = await linkTokenIn(tx, storeId)
+    const sealed = await linkTokenIn(tx, storeId, "mercadopago")
     const token = openSecret(key, storeId, sealed)
     const id = randomUUID()
     const amountCents = trialCents(currency)
     const created = await withLinkToken(deps, storeId, sealed, () =>
-      deps.adapters[link.row.provider].create(
+      deps.adapters.mercadopago.create(
         token,
         {
           id,
@@ -878,7 +1138,8 @@ export async function renewPaymentLinks(ownerDb: Db, deps: LinkDeps, now = new D
   let failed = 0
   for (const row of rows) {
     try {
-      const tokens = await deps.adapters[row.provider].refresh(
+      // Solo Mercado Pago se conecta entrando a la cuenta y se renueva.
+      const tokens = await linkAdapterOf(deps.adapters, row.provider).refresh(
         app,
         openSecret(key, row.storeId, row.refreshTokenEnc!),
         row.mode === "test",
@@ -897,6 +1158,7 @@ export async function renewPaymentLinks(ownerDb: Db, deps: LinkDeps, now = new D
         .where(
           and(
             eq(storePaymentLink.storeId, row.storeId),
+            eq(storePaymentLink.provider, row.provider),
             eq(storePaymentLink.accessTokenEnc, row.accessTokenEnc),
           ),
         )
