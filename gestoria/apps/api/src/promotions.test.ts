@@ -966,7 +966,7 @@ describe("la demo de Calzados Rosa", () => {
     const flash = all.filter((p) => p.name === "Relámpago mocasines")
     expect(flash).toHaveLength(1)
     expect(flash[0]).toMatchObject({ state: "active", flash: true, unitLimit: 12, payMinutes: 30 })
-    expect(all.find((p) => p.name === "Cyber zapatillas")!.state).toBe("ended")
+    expect(all.find((p) => p.name === "Zapatillas de fiestas patrias")!.state).toBe("ended")
   })
 })
 

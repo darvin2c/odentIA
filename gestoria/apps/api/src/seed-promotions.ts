@@ -50,11 +50,12 @@ export async function seedDemoPromotions(tx: Db, storeId: string): Promise<void>
       .insert(promotion)
       .values({
         storeId,
-        name: "Cyber zapatillas",
+        // Terminada hace un mes: no pisa la semana anterior de «Cyber zapatillas» (Te quedó).
+        name: "Zapatillas de fiestas patrias",
         kind: "percent",
-        value: 20,
-        startsAt: new Date(now - 14 * 24 * HOUR),
-        endsAt: new Date(now - 8 * 24 * HOUR),
+        value: 15,
+        startsAt: new Date(now - 30 * 24 * HOUR),
+        endsAt: new Date(now - 24 * 24 * HOUR),
         createdBy: "semilla-rosa",
       })
       .returning({ id: promotion.id })
