@@ -31,6 +31,9 @@ test("lista por grupos, estados reales, «Usar esta» y Cobros que lleva aquí",
   await page.route(/\/api\/stores\/[^/]+\/payment-gateways\/izipay$/, (route) =>
     route.fulfill({ json: { available: true, connection: null, trial: null } }),
   )
+  await page.route(/\/api\/stores\/[^/]+\/payment-gateways\/niubiz$/, (route) =>
+    route.fulfill({ json: { available: true, methods: [], connection: null, trial: null } }),
+  )
   await page.route(/\/api\/stores\/[^/]+\/payment-link$/, (route) =>
     route.fulfill({
       json: {
@@ -66,25 +69,19 @@ test("lista por grupos, estados reales, «Usar esta» y Cobros que lleva aquí",
         await expect(row.getByRole("button", { name: "Conectar", exact: true })).toBeEnabled()
       }
       const others = page.getByRole("region", { name: "Otras pasarelas", exact: true })
-      // Culqi se conecta; Izipay y Niubiz dicen «Pronto» con su motivo y sin botón.
+      // Culqi, Izipay y Niubiz se conectan cada una desde su página.
       await expect(others.getByRole("link", { name: "Conectar Culqi" })).toHaveAttribute(
         "href",
         CULQI,
       )
-      // Izipay se conecta como Culqi; Niubiz dice «Pronto» con su motivo y sin botón.
       await expect(others.getByRole("link", { name: "Conectar Izipay" })).toHaveAttribute(
         "href",
         `${BASE}/integrations/izipay`,
       )
-      for (const name of ["Niubiz"]) {
-        const row = others
-          .getByRole("listitem")
-          .filter({ has: page.getByRole("heading", { name, exact: true }) })
-        await expect(row.getByText("Pronto")).toBeVisible()
-        await expect(row.getByText(/Falta probarla/)).toBeVisible()
-        await expect(row.getByRole("link")).toHaveCount(0)
-        await expect(row.getByRole("button")).toHaveCount(0)
-      }
+      await expect(others.getByRole("link", { name: "Conectar Niubiz" })).toHaveAttribute(
+        "href",
+        `${BASE}/integrations/niubiz`,
+      )
       // Cada pasarela una sola vez, en su grupo.
       await expect(page.getByRole("heading", { name: "Mercado Pago", exact: true })).toHaveCount(1)
       const payments = page

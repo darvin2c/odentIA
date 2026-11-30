@@ -43,6 +43,7 @@ import { startInstalledApp } from "./lib/notices"
 import { readUrl, toUrl } from "./lib/url-params"
 import { MercadoPagoPage } from "./mercado-pago"
 import { MercadoPagoReturnPage } from "./mercadopago-callback"
+import { NiubizPage } from "./niubiz"
 import { DeviceNoticesPage } from "./notices"
 import { orderDrawerSearch } from "./order/drawer"
 import { OrderPage } from "./order/page"
@@ -301,6 +302,11 @@ const storeChildren = [
     getParentRoute: () => storeRoute,
     path: "/settings/integrations/izipay",
     component: inConfig(IzipayPage),
+  }),
+  createRoute({
+    getParentRoute: () => storeRoute,
+    path: "/settings/integrations/niubiz",
+    component: inConfig(NiubizPage),
   }),
   createRoute({
     getParentRoute: () => storeRoute,

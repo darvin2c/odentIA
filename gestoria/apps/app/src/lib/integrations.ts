@@ -31,12 +31,13 @@ export function integrationAction(state: IntegrationState): string {
 }
 
 /** Las pasarelas con que se cobra el link; gestorIA cobra con una sola a la vez. */
-export type GatewayProvider = "mercadopago" | "culqi" | "izipay"
+export type GatewayProvider = "mercadopago" | "culqi" | "izipay" | "niubiz"
 
 export const GATEWAY_NAMES: Record<GatewayProvider, string> = {
   mercadopago: "Mercado Pago",
   culqi: "Culqi",
   izipay: "Izipay",
+  niubiz: "Niubiz",
 }
 
 export const GATEWAYS_KEY = (storeId: string) => ["payment-gateways", storeId]
@@ -66,6 +67,8 @@ const PROVIDER_OFFERED: Record<GatewayProvider, readonly GatewayMethod[]> = {
   mercadopago: ["card", "yape"],
   culqi: ["card", "yape", "wallet", "mobile_banking", "agent", "installments"],
   izipay: ["card", "yape", "wallet", "plin", "apple_pay"],
+  // Niubiz: sus formas las enciende el contrato del comercio; gestorIA solo cuenta la tarjeta.
+  niubiz: ["card"],
 }
 
 /** Formas encendidas y apagadas de una pasarela, en el orden en que se muestran en Cobros. */
@@ -96,6 +99,7 @@ export function gatewayMethodsOf(
 export function gatewayIntegrationPath(provider: GatewayProvider): string {
   if (provider === "culqi") return "/settings/integrations/culqi"
   if (provider === "izipay") return "/settings/integrations/izipay"
+  if (provider === "niubiz") return "/settings/integrations/niubiz"
   return "/settings/integrations/mercado-pago"
 }
 
@@ -128,6 +132,7 @@ export const GATEWAY_RELATED_KEYS = (storeId: string) => [
   GATEWAYS_KEY(storeId),
   ["culqi", storeId],
   ["izipay", storeId],
+  ["niubiz", storeId],
   ["link-de-pago", storeId],
   ["configuracion-resumen", storeId],
   ["pagos-y-entregas", storeId],

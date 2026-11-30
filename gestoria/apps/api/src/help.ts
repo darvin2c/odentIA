@@ -421,7 +421,7 @@ export const HELP_SCREENS = {
     path: "/settings/integrations",
     opens: "settings",
     purpose:
-      "Las cuentas de la tienda en un solo lugar: Chats (WhatsApp, Instagram y Messenger) y las pasarelas: arriba «Cobras en línea con», la que cobra, y abajo «Otras pasarelas» (Mercado Pago, Culqi, Izipay; Niubiz pronto), con «Usar esta» para cambiar. Cada conexión disponible tiene su página para ver y cambiar sus datos.",
+      "Las cuentas de la tienda en un solo lugar: Chats (WhatsApp, Instagram y Messenger) y las pasarelas: arriba «Cobras en línea con», la que cobra, y abajo «Otras pasarelas» (Mercado Pago, Culqi, Izipay y Niubiz), con «Usar esta» para cambiar. Cada conexión disponible tiene su página para ver y cambiar sus datos.",
     terms: [
       "integraciones",
       "WhatsApp",
@@ -465,6 +465,26 @@ export const HELP_SCREENS = {
       "Plin",
       "QR",
       "Apple Pay",
+      "prueba",
+      "desconectar",
+    ],
+  },
+  niubiz: {
+    label: "Niubiz",
+    path: "/settings/integrations/niubiz",
+    opens: "settings",
+    purpose:
+      "Conectar Niubiz con sus tres datos (código de comercio, usuario y contraseña de la API), probar con S/ 1 en su ventana, ver qué formas de pago cobra gestorIA sola y por qué, cobrar de verdad, volver a conectar o desconectar.",
+    terms: [
+      "Niubiz",
+      "código de comercio",
+      "usuario de la API",
+      "contraseña de la API",
+      "PagoEfectivo",
+      "Yape",
+      "Plin",
+      "cuotas",
+      "en duda",
       "prueba",
       "desconectar",
     ],
@@ -1667,7 +1687,7 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
         id: "integraciones",
         q: "¿Dónde veo las cuentas conectadas de mi tienda?",
         a: [
-          "En Configuración, en Integraciones. En Chats puedes conectar WhatsApp, Instagram y Messenger. Para Instagram, usa la página vinculada a la cuenta profesional. Las pasarelas van en dos grupos: «Cobras en línea con», la que cobra, y «Otras pasarelas», con Mercado Pago, Culqi e Izipay; Niubiz dice Pronto y por qué. El dueño o un administrador puede comprobar la conexión de cada cuenta.",
+          "En Configuración, en Integraciones. En Chats puedes conectar WhatsApp, Instagram y Messenger. Para Instagram, usa la página vinculada a la cuenta profesional. Las pasarelas van en dos grupos: «Cobras en línea con», la que cobra, y «Otras pasarelas», con Mercado Pago, Culqi, Izipay y Niubiz. El dueño o un administrador puede comprobar la conexión de cada cuenta.",
           "El estado viene de la conexión: Sin conectar, Falta un paso (falta el pago de prueba), Modo prueba, Conectado o Se cayó. Si no se pudo consultar, reintenta: eso no significa que se haya caído. Las agencias siguen en Entregas y Despachos.",
         ],
         needs: "settings",
@@ -1706,6 +1726,18 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
         ],
         needs: "settings",
         screen: "izipay",
+      },
+      {
+        id: "niubiz",
+        q: "¿Cómo conecto Niubiz?",
+        a: [
+          "En Configuración, en Integraciones, toca «Conectar» en Niubiz. Escribe los tres datos que te entregó Niubiz: el código de comercio (9 números), el usuario y la contraseña de la API. Tocas «Probar y guardar»: gestorIA le pregunta a Niubiz si sirven y guarda la contraseña cifrada. Nunca se vuelve a mostrar.",
+          "Primero elige «Prueba» con los datos del ambiente de pruebas de Niubiz. «Probar con S/ 1» abre la ventana de Niubiz y pagas con su tarjeta de prueba, sin cobrar dinero de verdad. Cuando te guste, «Cobrar de verdad» con los datos de producción.",
+          "Con Niubiz no hay interruptores de formas de pago: las enciende Niubiz en tu contrato. La tarjeta funciona sola: Niubiz responde al cobrar y gestorIA revisa el monto y la moneda. Yape, Plin, el QR y las cuotas aparecen si tu contrato las tiene y pasan por la misma aprobación. PagoEfectivo no funciona con gestorIA: Niubiz no deja comprobar ese pago, así que pídele a Niubiz que lo quite de tu ventana.",
+          "Si se corta al cobrar, Niubiz no deja consultar el pago: el pedido queda «en duda» y lo revisas en el portal de Niubiz con «Revisé el pago con tarjeta». No hay link de Niubiz: la clienta toca «Pagar ahora» en la página de su pedido de tu web y la ventana se abre ahí mismo. Lo que cobra Niubiz te lo da en tu contrato: gestorIA no lo calcula.",
+        ],
+        needs: "settings",
+        screen: "niubiz",
       },
       {
         id: "mercado-pago",
