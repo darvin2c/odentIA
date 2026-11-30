@@ -1,4 +1,10 @@
-import { type Db, storePaymentLink, storePaymentLinkTrial } from "@gestoria/db"
+import {
+  type Db,
+  GATEWAY_METHODS,
+  storeEvent,
+  storePaymentLink,
+  storePaymentLinkTrial,
+} from "@gestoria/db"
 import { and, desc, eq, gt, isNull } from "drizzle-orm"
 import { z } from "zod"
 import type { Person } from "./account.js"
@@ -147,6 +153,11 @@ export async function culqiStatus(
       : []
     return {
       available: Boolean(deps.secretsKey && deps.adapters.culqi),
+      /**
+       * Adónde avisa Culqi cuando se paga una orden (billeteras, agentes…): la tienda la pega en
+       * CulqiPanel › Eventos › Webhooks. Sin ella igual se confirma: gestorIA pregunta cada 5 minutos.
+       */
+      webhookURL: new URL(`/webhooks/payments/culqi/${storeId}`, deps.apiURL).toString(),
       connection: link
         ? {
             state: link.state,
@@ -154,6 +165,15 @@ export async function culqiStatus(
             hint: link.row.hint,
             connectedAt: link.row.connectedAt,
             inUse: (await inUseIn(tx, storeId)) === "culqi",
+            /** Las formas de pago encendidas en la ventana de Culqi. */
+            methods: (
+              await tx
+                .select({ methods: storePaymentLink.methods })
+                .from(storePaymentLink)
+                .where(
+                  and(eq(storePaymentLink.storeId, storeId), eq(storePaymentLink.provider, "culqi")),
+                )
+            )[0]?.methods ?? ["card"],
           }
         : null,
       trial: trial ?? null,
@@ -313,4 +333,41 @@ export async function chargeCulqiTrial(
     )
     .returning(trialColumns)
   return { kind: "paid" as const, trial: paid ?? trial }
+}
+
+export const culqiMethodsInput = z.object({
+  methods: z.array(z.enum(GATEWAY_METHODS)).min(1).max(GATEWAY_METHODS.length),
+})
+
+/**
+ * Enciende o apaga cada forma de pago de Culqi (lienzo de pasarelas: una integración trae todo lo
+ * del proveedor y la tienda elige). La ventana de Culqi muestra solo las encendidas; las que tu
+ * cuenta de Culqi no tenga activadas, Culqi no las cobra. Lo escribe el sistema tras revisar el
+ * permiso: la conexión puede ser de otra persona del equipo.
+ */
+export async function setCulqiMethods(
+  appDb: Db,
+  ownerDb: Db,
+  person: Person,
+  storeId: string,
+  input: z.infer<typeof culqiMethodsInput>,
+) {
+  await inStore(appDb, person, storeId, "settings", async () => {})
+  const methods = GATEWAY_METHODS.filter((method) => input.methods.includes(method))
+  return ownerDb.transaction(async (tx) => {
+    const [row] = await tx
+      .update(storePaymentLink)
+      .set({ methods })
+      .where(and(eq(storePaymentLink.storeId, storeId), eq(storePaymentLink.provider, "culqi")))
+      .returning({ methods: storePaymentLink.methods })
+    if (!row) throw new StoreError(409, "LINK_NOT_CONNECTED", "Primero conecta Culqi.")
+    await tx.insert(storeEvent).values({
+      storeId,
+      actorUserId: person.userId,
+      action: "settings.payment",
+      subject: "Link de pago",
+      detail: { culqiMethods: methods },
+    })
+    return { methods: row.methods }
+  })
 }

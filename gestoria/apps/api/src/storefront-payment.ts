@@ -1,13 +1,15 @@
 import { createHash, randomBytes } from "node:crypto"
 import {
   type Db,
+  GATEWAY_METHODS,
+  type GatewayMethod,
   paymentAttempt,
   saleOrderLine,
   store,
   storeLink,
   storePaymentLink,
 } from "@gestoria/db"
-import { and, asc, eq, inArray, sql } from "drizzle-orm"
+import { and, asc, eq, inArray, isNull, like, sql } from "drizzle-orm"
 import { z } from "zod"
 import type { Person } from "./account.js"
 import { balanceIn } from "./balance.js"
@@ -20,7 +22,13 @@ import {
   recordGatewayPaymentIn,
   withLinkToken,
 } from "./orders.js"
-import { CULQI_REVOKED } from "./payment-culqi.js"
+import {
+  CULQI_ORDER_ID,
+  CULQI_ORDER_MAX,
+  CULQI_ORDER_MIN,
+  CULQI_REVOKED,
+  type CulqiAdapter,
+} from "./payment-culqi.js"
 import { chargesOrders, linkAdapterOf, linkStateIn, linkTokenIn } from "./payment-gateway.js"
 import { openSecret, sealSecret } from "./secrets.js"
 import { inStore, StoreError } from "./stores.js"
@@ -158,6 +166,9 @@ export async function publicOrder(db: Db, link: string, token: string) {
 
 /** Reserva el intento antes de llamar a Mercado Pago. Un corte de red deja el intento incierto. */
 export async function startPublicPayment(db: Db, link: string, token: string, deps: LinkDeps) {
+  // Una orden de Culqi abierta de antes (otro monto, o vencida): se mira y se anula antes de abrir otro
+  // pago. Si ya se pagó, se anota; si no se puede anular, no se abre otro (tablero 09).
+  await settleStaleCulqiOrder(db, link, token, deps)
   const key = deps.secretsKey
   if (!key) throw new StoreError(409, "LINK_NOT_CONNECTED", "El pago en línea está desactivado.")
   const prepared = await db.transaction(async (raw) => {
@@ -226,10 +237,17 @@ export async function startPublicPayment(db: Db, link: string, token: string, de
           .set({ status: alive ? "cancelled" : "expired", updatedAt: now })
           .where(eq(paymentAttempt.id, previous.id))
       const [row] = await tx
-        .select({ publicKeyEnc: storePaymentLink.publicKeyEnc })
+        .select({ publicKeyEnc: storePaymentLink.publicKeyEnc, methods: storePaymentLink.methods })
         .from(storePaymentLink)
         .where(
           and(eq(storePaymentLink.storeId, order.storeId), eq(storePaymentLink.provider, "culqi")),
+        )
+      const methods = culqiMethodsFor(row?.methods ?? ["card"], amount, shop!.currency)
+      if (methods.length === 0)
+        throw new StoreError(
+          409,
+          "LINK_NOT_CONNECTED",
+          "El pago en línea no está disponible para este monto. Usa otra forma de pagar.",
         )
       const [attempt] = reuse
         ? [{ id: previous.id }]
@@ -253,6 +271,13 @@ export async function startPublicPayment(db: Db, link: string, token: string, de
           amountCents: amount,
           currency: shop!.currency,
           title: `Pedido ${order.code} · ${shop!.name}`.slice(0, 80),
+          /** Las formas de pago encendidas que valen para este monto. */
+          methods,
+          /** La orden de Culqi del intento, si ya se creó (billeteras, banca móvil, agentes y cuotas). */
+          orderId:
+            reuse && previous.providerRef && CULQI_ORDER_ID.test(previous.providerRef)
+              ? previous.providerRef
+              : null,
         },
       }
     }
@@ -356,7 +381,8 @@ export const culqiPayInput = z.object({
   sourceId: z
     .string()
     .trim()
-    .regex(/^tkn_(test|live)_[A-Za-z0-9]{1,80}$/),
+    // El de la tarjeta (`tkn_…`) o el de Yape (`ype_…`): los dos se cobran con un cargo.
+    .regex(/^(tkn|ype)_(test|live)_[A-Za-z0-9]{1,80}$/),
   /** El correo que la clienta escribió en la ventana: Culqi lo pide para cobrar. */
   email: z.email().max(120),
 })
@@ -381,6 +407,10 @@ export async function chargePublicCulqi(
   if (!key || !adapter)
     throw new StoreError(409, "LINK_NOT_CONNECTED", "El pago en línea está desactivado.")
   if (!z.uuid().safeParse(attemptId).success) throw missing()
+  // Si el intento ya abrió una orden de Culqi (billeteras, agentes…), primero se mira y se anula:
+  // pagada, ya no se cobra otra vez; sin anular, no se cobra con tarjeta (nunca dos pagos abiertos).
+  if ((await closeAttemptOrder(db, link, token, attemptId, deps)) === "paid")
+    return { kind: "paid" as const }
   const prepared = await db.transaction(async (raw) => {
     const tx = raw as unknown as Db
     const order = await findOrder(tx, link, token)
@@ -613,4 +643,349 @@ export async function settleCulqiAttempt(
     })
     return { outcome: input.outcome }
   })
+}
+
+/**
+ * La orden de Culqi de un intento, antes de cobrarlo con tarjeta o Yape: pagada → «paid»; abierta →
+ * se anula y se suelta del intento; si Culqi no la anula, no se cobra (`PAYMENT_PENDING`).
+ */
+async function closeAttemptOrder(
+  db: Db,
+  link: string,
+  token: string,
+  attemptId: string,
+  deps: LinkDeps,
+): Promise<"paid" | "none"> {
+  const found = await db.transaction(async (raw) => {
+    const tx = raw as unknown as Db
+    const order = await findOrder(tx, link, token)
+    const [attempt] = await tx
+      .select({ id: paymentAttempt.id, ref: paymentAttempt.providerRef, status: paymentAttempt.status })
+      .from(paymentAttempt)
+      .where(and(eq(paymentAttempt.id, attemptId), eq(paymentAttempt.orderId, order.id)))
+    return attempt?.ref && CULQI_ORDER_ID.test(attempt.ref) && attempt.status === "open"
+      ? { storeId: order.storeId, ref: attempt.ref }
+      : null
+  })
+  if (!found) return "none"
+  const state = await checkCulqiAttempt(db, found.storeId, attemptId, deps)
+  if (state === "paid") return "paid"
+  if (state === "expired") return "none"
+  const adapter = culqiOf(deps)
+  const [connection] = await db
+    .select({ sealed: storePaymentLink.accessTokenEnc })
+    .from(storePaymentLink)
+    .where(and(eq(storePaymentLink.storeId, found.storeId), eq(storePaymentLink.provider, "culqi")))
+  const deleted = connection
+    ? await adapter.deleteOrder(openSecret(deps.secretsKey!, found.storeId, connection.sealed), found.ref)
+    : false
+  if (!deleted) throw culqiPending()
+  await db
+    .update(paymentAttempt)
+    .set({ providerRef: null, updatedAt: new Date() })
+    .where(and(eq(paymentAttempt.id, attemptId), eq(paymentAttempt.providerRef, found.ref)))
+  return "none"
+}
+
+/* ------------------------------------------- Culqi: billeteras, banca móvil, agentes y cuotas */
+
+/** Las que se pagan con una orden de Culqi (la clienta paga en su app o en un agente). */
+const ORDER_METHODS: readonly GatewayMethod[] = ["wallet", "mobile_banking", "agent", "installments"]
+
+/**
+ * Las formas encendidas que valen para este monto, según los límites que publica Culqi: la orden,
+ * de S/ 6 a S/ 7 000; billeteras hasta S/ 500 y Yape hasta S/ 2 000, en soles; Cuotéalo desde S/ 100.
+ * Lo que no vale se esconde de la ventana, sin trabar las demás.
+ */
+export function culqiMethodsFor(
+  enabled: readonly GatewayMethod[],
+  amountCents: number,
+  currency: string,
+): GatewayMethod[] {
+  const soles = currency === "PEN"
+  const order = amountCents >= CULQI_ORDER_MIN && amountCents <= CULQI_ORDER_MAX
+  return GATEWAY_METHODS.filter((method) => {
+    if (!enabled.includes(method)) return false
+    if (method === "card") return true
+    if (method === "yape") return soles && amountCents <= 200_000
+    if (!order) return false
+    if (method === "wallet") return soles && amountCents <= 50_000
+    if (method === "installments") return soles && amountCents >= 10_000
+    return true
+  })
+}
+
+const culqiOf = (deps: LinkDeps): Required<CulqiAdapter> => {
+  const adapter = deps.adapters.culqi
+  if (!deps.secretsKey || !adapter?.createOrder || !adapter.order || !adapter.deleteOrder)
+    throw new StoreError(409, "LINK_NOT_CONNECTED", "El pago en línea está desactivado.")
+  return adapter as Required<CulqiAdapter>
+}
+
+export const culqiOrderInput = z.object({
+  /** Culqi pide un correo para la orden; la clienta lo escribe en la página. */
+  email: z.email().max(120),
+})
+
+/**
+ * Abre la orden de Culqi del intento (dinero): con su número = el id del intento (único en la cuenta
+ * de Culqi), el monto y la moneda del intento y su mismo vencimiento. Pedirla otra vez devuelve la
+ * misma. La ventana de Culqi muestra entonces billeteras, banca móvil, agentes y cuotas.
+ */
+export async function openCulqiOrder(
+  db: Db,
+  link: string,
+  token: string,
+  attemptId: string,
+  input: z.infer<typeof culqiOrderInput>,
+  deps: LinkDeps,
+) {
+  const adapter = culqiOf(deps)
+  const key = deps.secretsKey!
+  if (!z.uuid().safeParse(attemptId).success) throw missing()
+  const prepared = await db.transaction(async (raw) => {
+    const tx = raw as unknown as Db
+    const order = await findOrder(tx, link, token)
+    const [attempt] = await tx
+      .select()
+      .from(paymentAttempt)
+      .where(
+        and(
+          eq(paymentAttempt.id, attemptId),
+          eq(paymentAttempt.storeId, order.storeId),
+          eq(paymentAttempt.orderId, order.id),
+          eq(paymentAttempt.provider, "culqi"),
+        ),
+      )
+      .for("update")
+    if (!attempt) throw missing()
+    if (attempt.status !== "open")
+      throw new StoreError(409, "ORDER_CHANGED", "El pedido cambió. Vuelve a mirar su estado.")
+    if (attempt.providerRef && CULQI_ORDER_ID.test(attempt.providerRef))
+      return { orderId: attempt.providerRef }
+    const [row] = await tx
+      .select({ methods: storePaymentLink.methods })
+      .from(storePaymentLink)
+      .where(and(eq(storePaymentLink.storeId, order.storeId), eq(storePaymentLink.provider, "culqi")))
+    const methods = culqiMethodsFor(row?.methods ?? [], attempt.amountCents, attempt.currency)
+    if (!methods.some((method) => ORDER_METHODS.includes(method)))
+      throw new StoreError(409, "ORDER_CHANGED", "Este pedido se paga con tarjeta.")
+    const [shop] = await tx.select({ name: store.name }).from(store).where(eq(store.id, order.storeId))
+    return {
+      order,
+      attempt,
+      shopName: shop!.name,
+      sealed: await linkTokenIn(tx, order.storeId, "culqi"),
+    }
+  })
+  if ("orderId" in prepared) return { orderId: prepared.orderId }
+  const { order, attempt, sealed } = prepared
+  const [firstName, ...rest] = order.customerName.trim().split(/\s+/)
+  const soon = Date.now() + 10 * 60_000
+  const expiresAt = new Date(Math.max(attempt.expiresAt?.getTime() ?? Date.now() + 86_400_000, soon))
+  const created = await withLinkToken(deps, order.storeId, sealed, () =>
+    adapter.createOrder(openSecret(key, order.storeId, sealed), {
+      amountCents: attempt.amountCents,
+      currency: attempt.currency,
+      description: `Pedido ${order.code} · ${prepared.shopName}`,
+      orderNumber: attempt.id,
+      expiresAt,
+      client: {
+        firstName: firstName || "Clienta",
+        lastName: rest.join(" ") || firstName || "Clienta",
+        email: input.email,
+        phone: (order.customerPhone ?? "").replace(/\D/g, "").slice(-15) || "000000000",
+      },
+      metadata: { gestoria_attempt: attempt.id, gestoria_order: order.code },
+    }),
+  )
+  if (created.kind === "rejected") return { kind: "rejected" as const, message: created.message }
+  await db
+    .update(paymentAttempt)
+    .set({ providerRef: created.id, updatedAt: new Date() })
+    .where(and(eq(paymentAttempt.id, attempt.id), isNull(paymentAttempt.providerRef)))
+  return { orderId: created.id }
+}
+
+/**
+ * Mira en Culqi la orden de un intento y hace lo que dice (dinero): pagada por lo que se pidió, en su
+ * moneda y con el número de este intento → se anota con la misma operación que los demás pagos
+ * (`recordGatewayPaymentIn`); vencida o anulada → el intento deja de valer. Lo demás sigue esperando.
+ * Lo llaman la página al volver de Culqi, el aviso de Culqi y la vuelta de cada 5 minutos.
+ */
+export async function checkCulqiAttempt(
+  db: Db,
+  storeId: string,
+  attemptId: string,
+  deps: LinkDeps,
+): Promise<"paid" | "pending" | "expired"> {
+  const adapter = culqiOf(deps)
+  const key = deps.secretsKey!
+  const [attempt] = await db
+    .select()
+    .from(paymentAttempt)
+    .where(
+      and(
+        eq(paymentAttempt.id, attemptId),
+        eq(paymentAttempt.storeId, storeId),
+        eq(paymentAttempt.provider, "culqi"),
+      ),
+    )
+  if (!attempt?.providerRef || !CULQI_ORDER_ID.test(attempt.providerRef)) return "pending"
+  if (attempt.status === "paid") return "paid"
+  if (attempt.status !== "open") return "expired"
+  const orderRef = attempt.providerRef
+  const [connection] = await db
+    .select({ sealed: storePaymentLink.accessTokenEnc })
+    .from(storePaymentLink)
+    .where(and(eq(storePaymentLink.storeId, storeId), eq(storePaymentLink.provider, "culqi")))
+  if (!connection) return "pending"
+  const read = await withLinkToken(deps, storeId, connection.sealed, () =>
+    adapter.order(openSecret(key, storeId, connection.sealed), orderRef),
+  )
+  if (!read || read.orderNumber !== attempt.id) return "pending"
+  if (read.state === "paid") {
+    await db.transaction(async (raw) => {
+      await recordGatewayPaymentIn(
+        raw as unknown as Db,
+        storeId,
+        "culqi",
+        { ref: read.id, amountCents: read.amountCents, currency: read.currency },
+        { attemptId: attempt.id, orderId: null },
+      )
+    })
+    return "paid"
+  }
+  if (read.state === "expired" || read.state === "deleted") {
+    await db
+      .update(paymentAttempt)
+      .set({ status: read.state === "expired" ? "expired" : "cancelled", updatedAt: new Date() })
+      .where(and(eq(paymentAttempt.id, attempt.id), eq(paymentAttempt.status, "open")))
+    return "expired"
+  }
+  return "pending"
+}
+
+/** «Ya pagué» desde la página: la clienta vuelve de su app y gestorIA le pregunta a Culqi. */
+export async function checkPublicCulqiOrder(
+  db: Db,
+  link: string,
+  token: string,
+  attemptId: string,
+  deps: LinkDeps,
+) {
+  if (!z.uuid().safeParse(attemptId).success) throw missing()
+  const storeId = await db.transaction(async (raw) => {
+    const tx = raw as unknown as Db
+    const order = await findOrder(tx, link, token)
+    const [attempt] = await tx
+      .select({ id: paymentAttempt.id })
+      .from(paymentAttempt)
+      .where(and(eq(paymentAttempt.id, attemptId), eq(paymentAttempt.orderId, order.id)))
+    if (!attempt) throw missing()
+    return order.storeId
+  })
+  return { state: await checkCulqiAttempt(db, storeId, attemptId, deps) }
+}
+
+/**
+ * Antes de abrir otro pago: una orden de Culqi abierta que ya no sirve (el pedido cambió de monto o
+ * venció) se mira en Culqi. Pagada → se anota y el pedido ya no se cobra otra vez; sin pagar → se
+ * anula; si Culqi no la anula, no se abre otro pago (nunca dos pagos abiertos para un pedido).
+ */
+async function settleStaleCulqiOrder(db: Db, link: string, token: string, deps: LinkDeps) {
+  const deleteOrder = deps.adapters.culqi?.deleteOrder
+  if (!deps.secretsKey || !deleteOrder) return
+  const key = deps.secretsKey
+  const stale = await db.transaction(async (raw) => {
+    const tx = raw as unknown as Db
+    const order = await findOrder(tx, link, token)
+    const [attempt] = await tx
+      .select()
+      .from(paymentAttempt)
+      .where(
+        and(
+          eq(paymentAttempt.orderId, order.id),
+          eq(paymentAttempt.storeId, order.storeId),
+          eq(paymentAttempt.provider, "culqi"),
+          eq(paymentAttempt.status, "open"),
+        ),
+      )
+    if (!attempt?.providerRef || !CULQI_ORDER_ID.test(attempt.providerRef)) return null
+    const now = new Date()
+    const still =
+      order.state === "to_pay" &&
+      advanceDue(order) === attempt.amountCents &&
+      (!attempt.expiresAt || attempt.expiresAt > now)
+    return still ? null : { storeId: order.storeId, id: attempt.id, ref: attempt.providerRef }
+  })
+  if (!stale) return
+  const state = await checkCulqiAttempt(db, stale.storeId, stale.id, deps)
+  if (state !== "pending") return
+  const [connection] = await db
+    .select({ sealed: storePaymentLink.accessTokenEnc })
+    .from(storePaymentLink)
+    .where(and(eq(storePaymentLink.storeId, stale.storeId), eq(storePaymentLink.provider, "culqi")))
+  const deleted = connection
+    ? await deleteOrder.call(
+        deps.adapters.culqi,
+        openSecret(key, stale.storeId, connection.sealed),
+        stale.ref,
+      )
+    : false
+  if (!deleted) throw culqiPending()
+  await db
+    .update(paymentAttempt)
+    .set({ status: "cancelled", updatedAt: new Date() })
+    .where(and(eq(paymentAttempt.id, stale.id), eq(paymentAttempt.status, "open")))
+}
+
+/**
+ * El aviso de Culqi (`/webhooks/payments/culqi/:storeId`): no se cree por lo que trae, solo dice
+ * qué orden mirar. Se buscan sus órdenes de esta tienda y se le pregunta a Culqi por cada una. Siempre
+ * responde lo mismo: el aviso no cuenta qué tiendas ni pedidos existen.
+ */
+export async function receiveCulqiNotice(db: Db, storeId: string, body: string, deps: LinkDeps) {
+  if (!z.uuid().safeParse(storeId).success || !deps.secretsKey || !deps.adapters.culqi?.order) return
+  const ids = [...new Set(body.match(/ord_(?:test|live)_[A-Za-z0-9]{1,80}/g) ?? [])].slice(0, 5)
+  if (ids.length === 0) return
+  const attempts = await db
+    .select({ id: paymentAttempt.id })
+    .from(paymentAttempt)
+    .where(
+      and(
+        eq(paymentAttempt.storeId, storeId),
+        eq(paymentAttempt.provider, "culqi"),
+        inArray(paymentAttempt.providerRef, ids),
+      ),
+    )
+  for (const attempt of attempts)
+    await checkCulqiAttempt(db, storeId, attempt.id, deps).catch(() => undefined)
+}
+
+/**
+ * La vuelta (cada 5 minutos): si el aviso de Culqi no llega, gestorIA pregunta por cada orden abierta
+ * (tablero 09). Una que no responde se mira en la vuelta siguiente.
+ */
+export async function checkOpenCulqiOrders(db: Db, deps: LinkDeps) {
+  if (!deps.secretsKey || !deps.adapters.culqi?.order) return { checked: 0, paid: 0 }
+  const open = await db
+    .select({ id: paymentAttempt.id, storeId: paymentAttempt.storeId })
+    .from(paymentAttempt)
+    .where(
+      and(
+        eq(paymentAttempt.provider, "culqi"),
+        eq(paymentAttempt.status, "open"),
+        like(paymentAttempt.providerRef, "ord%"),
+      ),
+    )
+    .limit(200)
+  let paid = 0
+  for (const attempt of open) {
+    const state = await checkCulqiAttempt(db, attempt.storeId, attempt.id, deps).catch(
+      () => "pending" as const,
+    )
+    if (state === "paid") paid++
+  }
+  return { checked: open.length, paid }
 }
