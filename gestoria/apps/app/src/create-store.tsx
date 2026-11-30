@@ -46,18 +46,22 @@ import { useMe } from "./stores"
  * «Crea tu tienda» (lienzo «gestorIA · Crear tu tienda», tableros 01–07):
  * - Página completa sin el menú de la app, con la misma cabecera de odentIA y «‹ Elige tu tienda»
  *   para volver cuando ya tiene tiendas, invitaciones o es del equipo.
- * - Tres pasos cortos: Su nombre · Su dirección web · País y moneda. Si la cuenta no tiene nombre
+ * - Tres pasos cortos: Tienda · Dirección · País. Si la cuenta no tiene nombre
  *   (p. ej. entró con Google), pide «Tu nombre» y «Tus apellidos» en el paso 1.
  * - La tienda se crea recién en el paso 3, junto con su dirección web; lo escrito se guarda en
  *   este navegador por cuenta (`userId`) para retomarlo si cierra a medias.
  */
 
 const WIZARD_STEPS = [
-  { id: "name", label: "Su nombre" },
-  { id: "link", label: "Su dirección web" },
-  { id: "place", label: "País y moneda" },
+  { id: "name", label: "Tienda" },
+  { id: "link", label: "Dirección" },
+  { id: "place", label: "País" },
 ] as const
-const STEP_LABELS = ["Su nombre", "Su dirección web", "País y moneda"] as const
+/**
+ * De qué trata cada paso, en el subtítulo. Las etiquetas de la barra van de una palabra, como en
+ * el alta de odentIA («Clínica», «Datos», «Sede»): más largas se cortan a 390 px.
+ */
+const STEP_LABELS = ["el nombre de tu tienda", "su dirección web", "país y moneda"] as const
 type StepIndex = 0 | 1 | 2
 
 /** Espera a que la persona deje de escribir antes de comprobar la dirección en el servidor. */
@@ -174,7 +178,7 @@ function NewStoreWizard({ me }: { me: Me }) {
   // Al cambiar de paso: anuncia el paso nuevo y lleva el foco al primer campo (tablero 06).
   useEffect(() => {
     if (!stepChanged.current) return
-    setAnnouncement(`Paso ${step + 1} de 3 · ${STEP_LABELS[step]}`)
+    setAnnouncement(`Paso ${step + 1} de 3: ${STEP_LABELS[step]}`)
     const frame = window.requestAnimationFrame(() => {
       if (step === 0) (needsPersonName ? firstNameRef.current : nameRef.current)?.focus()
       else if (step === 1) linkRef.current?.focus()
@@ -373,7 +377,7 @@ function NewStoreWizard({ me }: { me: Me }) {
   const linkGood = !linkInvalid && currentCheck?.state === "available"
 
   return (
-    <main className="mx-auto flex w-full max-w-lg flex-1 flex-col gap-6 px-4 py-8 sm:py-14">
+    <main className="mx-auto flex w-full max-w-xl flex-1 flex-col gap-6 px-4 py-8 sm:py-12">
       <div className="sr-only" aria-live="polite" aria-atomic="true">
         {announcement}
       </div>
@@ -381,7 +385,7 @@ function NewStoreWizard({ me }: { me: Me }) {
       <div className="flex flex-col gap-1">
         <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">Crea tu tienda</h1>
         <p className="text-sm text-muted-foreground">
-          Paso {step + 1} de 3 · {STEP_LABELS[step]}
+          Paso {step + 1} de 3: {STEP_LABELS[step]}
         </p>
       </div>
 
