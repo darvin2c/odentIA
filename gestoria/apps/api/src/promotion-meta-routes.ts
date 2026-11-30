@@ -26,7 +26,7 @@ import {
   updatePost,
   visitInput,
 } from "./promotion-meta.js"
-import { clientIp, createRateLimit } from "./rate-limit.js"
+import { clientIp, createRateLimit, fromStorefront } from "./rate-limit.js"
 import { refreshMetaPermissions } from "./social-channels.js"
 import { storeOfLink } from "./storefront-cart.js"
 import { StoreError } from "./stores.js"
@@ -213,11 +213,14 @@ export function registerPromotionMetaRoutes(app: Hono<Env>, deps: PromotionMetaR
   })
 
   // La vitrina cuenta cada entrada por la promoción, sin datos de la persona. La llama el servidor
-  // de la vitrina; el tope va por tienda y por IP para que nadie infle los números.
-  const byIp = createRateLimit({ max: 600, windowMs: MINUTE })
+  // de la vitrina con su clave (`x-storefront-key`): sin ella no se cuenta nada. El tope va por
+  // tienda y por IP (la de la clienta, que la vitrina manda) para que nadie infle los números.
+  const byIp = createRateLimit({ max: 30, windowMs: MINUTE })
   const byStore = createRateLimit({ max: 3_000, windowMs: MINUTE })
   app.post("/public/stores/:link/promotions/:promotionId/visits", async (c) => {
     const link = c.req.param("link") ?? ""
+    if (!fromStorefront(c.req.raw.headers, deps.storefrontKey))
+      throw new StoreError(403, "FORBIDDEN", "Las visitas las cuenta la web de las tiendas.")
     if (!byIp.hit(clientIp(c.req.raw.headers, deps.storefrontKey)) || !byStore.hit(link))
       throw new StoreError(429, "TOO_MANY", "Demasiadas visitas seguidas.")
     const input = await bodyOf(c, visitInput)

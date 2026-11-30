@@ -39,6 +39,14 @@ function sameKey(given: string | null, expected: string): boolean {
 }
 
 /**
+ * Si el pedido viene de la web de las tiendas: lleva su clave compartida. Sin clave configurada
+ * (en local) no hay a quién exigírsela y vale como siempre.
+ */
+export function fromStorefront(headers: Headers, storefrontKey?: string | null): boolean {
+  return !storefrontKey || sameKey(headers.get("x-storefront-key"), storefrontKey)
+}
+
+/**
  * Quién pide, para el tope: la IP que pone Cloudflare (la API solo se publica por su túnel), o la
  * primera de `x-forwarded-for`; sin ninguna, el pedido cuenta como de un mismo lugar.
  */

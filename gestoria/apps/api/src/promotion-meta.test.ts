@@ -48,6 +48,7 @@ type Json = Record<string, any>
 
 let db: TestDb
 let app: ReturnType<typeof createApp>
+let appDeps: Parameters<typeof createApp>[0]
 let token = ""
 let clock = new Date()
 let paymentMethodId = ""
@@ -250,7 +251,7 @@ beforeAll(async () => {
   const jwk = { ...(await exportJWK(pair.publicKey)), alg: "EdDSA", kid: "k1" }
   const buckets = memoryBuckets()
   meta.storage = buckets.store
-  app = createApp({
+  appDeps = {
     appDb: db.appDb,
     ownerDb: db.ownerDb,
     account: { url: ACCOUNT, eventsSecret: "", keys: createLocalJWKSet({ keys: [jwk] }) },
@@ -258,7 +259,8 @@ beforeAll(async () => {
     storage: buckets.store,
     attachments: buckets.attachments,
     whatsapp: meta,
-  })
+  }
+  app = createApp(appDeps)
   const iat = Math.floor(Date.now() / 1000)
   token = await new SignJWT({
     email: "rosa@calzados.test",
@@ -719,6 +721,32 @@ describe("lo que cuenta gestorIA, sin datos de personas (D17)", () => {
     const view = await call("GET", metaPath(item.id))
     expect(view.json.balance.entered).toBe(4)
     expect(view.json.posts[0].stats.entered).toBe(2)
+  })
+
+  it("con la clave de la vitrina configurada, solo la vitrina cuenta visitas; y el tope por IP es de unas decenas", async () => {
+    const item = await promo("Visitas con clave")
+    const KEY_TEXT = "k".repeat(40)
+    const guarded = createApp({ ...appDeps, storefrontKey: KEY_TEXT })
+    const visit = (headers: Record<string, string>) =>
+      guarded.request(`${SERVER}/public/stores/calzadosrosa/promotions/${item.id}/visits`, {
+        method: "POST",
+        headers: { "content-type": "application/json", ...headers },
+        body: JSON.stringify({}),
+      })
+    // Sin la clave, o con otra, no se cuenta.
+    expect((await visit({})).status).toBe(403)
+    expect((await visit({ "x-storefront-key": "otra".repeat(10) })).status).toBe(403)
+    const none = await db.ownerDb
+      .select()
+      .from(promotionVisit)
+      .where(eq(promotionVisit.promotionId, item.id))
+    expect(none).toHaveLength(0)
+    // La vitrina entra con su clave y la IP de la clienta; a las 30 de esa IP en un minuto, frena.
+    const web = { "x-storefront-key": KEY_TEXT, "x-storefront-ip": "203.0.113.9" }
+    for (let i = 0; i < 30; i++) expect((await visit(web)).status).toBe(204)
+    expect((await visit(web)).status).toBe(429)
+    // Otra clienta no queda frenada por ésa.
+    expect((await visit({ ...web, "x-storefront-ip": "203.0.113.10" })).status).toBe(204)
   })
 
   it("la visita sin publicación toma la red del referer, y un `?p=` ajeno no la cambia", async () => {
