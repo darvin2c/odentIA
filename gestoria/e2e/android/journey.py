@@ -366,6 +366,7 @@ def main():
             wait("Entra a repartir", timeout=90)
             shot("10-entrar-otra-vez")
             print("Verificado en Android: cierre con la sesión vencida.")
+            waiting_and_no_signal()
             updates.main(sys.argv[1])
             return
         time.sleep(2)
@@ -388,11 +389,37 @@ def open_without_server():
         print(f"Apertura sin servidor: primera pantalla {total.group(1) if total else '?'} ms; "
               f"«Hoy» comprobado a los {seconds:.1f} s (incluye leer la pantalla).", flush=True)
         shot("34-abre-sin-servidor")
-        wait(r"Sin señal: .*|Actualizando.*", timeout=40)
+        wait(r"Sin señal.*|Actualizando.*", timeout=40)
         shot("35-abre-sin-servidor-aviso")
     finally:
         for port in ("4710", "4711"):
             adb("reverse", "tcp:" + port, "tcp:" + port)
+
+
+def waiting_and_no_signal():
+    """Sin nada guardado: Sofi en moto mientras el servidor demora y triste si no hay conexión."""
+    adb("shell", "am", "force-stop", PACKAGE)
+    send(ACCOUNT + "/__demora/16000", {})
+    try:
+        adb("shell", "am", "start", "-n", PACKAGE + "/.MainActivity")
+        # La moto se mueve: `uiautomator` no sirve aquí; se mira la pantalla por tiempo.
+        time.sleep(4)
+        shot("36-cargando-moto")
+        time.sleep(7)
+        shot("37-esta-tardando")
+    finally:
+        send(ACCOUNT + "/__demora/0", {})
+    adb("shell", "am", "force-stop", PACKAGE)
+    adb("reverse", "--remove", "tcp:4711")
+    try:
+        adb("shell", "am", "start", "-n", PACKAGE + "/.MainActivity")
+        wait("No hay conexión", timeout=40)
+        shot("38-sin-conexion")
+    finally:
+        adb("reverse", "tcp:4711", "tcp:4711")
+    # Vuelve a probar sola.
+    wait("Entra a repartir", timeout=60)
+    print("Verificado en Android: espera, sin conexión y reintento.", flush=True)
 
 
 def complete_order():

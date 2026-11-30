@@ -441,6 +441,7 @@ const readBody = async (request: import("node:http").IncomingMessage) => {
   for await (const chunk of request) chunks.push(chunk as Buffer)
   return JSON.parse(Buffer.concat(chunks).toString("utf8") || "{}") as Record<string, unknown>
 }
+let accountDelay = 0
 const account = createServer(async (request, response) => {
   const url = new URL(request.url ?? "/", ACCOUNT)
   const headers = {
@@ -456,6 +457,13 @@ const account = createServer(async (request, response) => {
     response.end(JSON.stringify(value))
   }
   if (request.method === "OPTIONS") return json(204, {})
+  // El ensayo de Android hace esperar a la cuenta para ver la pantalla de carga.
+  const slow = /^\/__demora\/(\d+)$/.exec(url.pathname)?.[1]
+  if (request.method === "POST" && slow) {
+    accountDelay = Math.min(Number(slow), 30_000)
+    return json(200, { demora: accountDelay })
+  }
+  if (accountDelay) await new Promise((resolve) => setTimeout(resolve, accountDelay))
   const actAs = /^\/__como\/(\w+)$/.exec(url.pathname)?.[1]
   if (request.method === "POST" && actAs && (actAs in PEOPLE || actAs === "nadie")) {
     current = actAs === "nadie" ? null : (actAs as Who)

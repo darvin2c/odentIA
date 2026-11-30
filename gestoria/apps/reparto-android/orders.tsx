@@ -86,6 +86,7 @@ import type { Reason, Trip } from "./device"
 import { Icon, type IconName } from "./icons"
 import { type NewAction, type Pending, UNDO_MS, useQueueView } from "./queue"
 import { BAND, BRAND, INK, mono, ORANGE, useTheme } from "./theme"
+import { NoSignal, SofiSad, useStill, Waiting } from "./waiting"
 import { API } from "./update"
 
 /**
@@ -348,22 +349,6 @@ function TripBand({
 }
 
 /** «Reducir movimiento» del celular: con él, nada late ni se mueve solo. */
-export function useStill(): boolean {
-  const [still, setStill] = useState(true)
-  useEffect(() => {
-    let alive = true
-    void AccessibilityInfo.isReduceMotionEnabled()
-      .then((reduce) => alive && setStill(reduce))
-      .catch(() => undefined)
-    const sub = AccessibilityInfo.addEventListener("reduceMotionChanged", (reduce) => setStill(reduce))
-    return () => {
-      alive = false
-      sub.remove()
-    }
-  }, [])
-  return still
-}
-
 /**
  * El punto de la franja: compartiendo, late (su anillo crece y se apaga, como `.loc .dt` con su
  * halo); quieto con «reducir movimiento» o sin compartir.
@@ -449,14 +434,42 @@ function PauseSheet({
  * `days` es lo que mandó el servidor: lo marcado y sin enviar, «Deshacer» y lo rechazado salen
  * aquí de la cola abierta con `useQueue`.
  */
-/** Mientras llega la lista del servidor se ve la guardada, con su hora. */
-function Updating({ savedAt }: { savedAt: number }) {
-  const at = new Date(savedAt).toLocaleTimeString("es-PE", { hour: "numeric", minute: "2-digit" })
-  return (
-    <Note icon="clock">
-      {`Actualizando… Ves la lista de las ${at.replace(/\.$/, "")}.`}
-    </Note>
-  )
+/** Cómo está la lista que se ve: sin señal, con error, o la guardada mientras llega la nueva. */
+function ListState({
+  error,
+  offline,
+  savedAt,
+  onRetry,
+}: {
+  error: string
+  offline: boolean
+  savedAt?: number | null
+  onRetry: () => void | Promise<void>
+}) {
+  const theme = useTheme()
+  const at = savedAt
+    ? new Date(savedAt).toLocaleTimeString("es-PE", { hour: "numeric", minute: "2-digit" }).replace(/\.$/, "")
+    : null
+  if (error && offline)
+    return (
+      <View
+        accessibilityRole="alert"
+        style={{ flexDirection: "row", alignItems: "center", gap: 10, backgroundColor: theme.amberBg, borderRadius: 14, padding: 10 }}
+      >
+        <SofiSad size={46} />
+        <T size={15} weight={600} color={theme.amber} style={{ flex: 1 }}>
+          {at ? `Sin señal. Ves la lista de las ${at}.` : "Sin señal: la lista puede estar atrasada."}
+        </T>
+        <Action label="Reintentar" kind="outline" small={44} onPress={onRetry} />
+      </View>
+    )
+  if (error)
+    return (
+      <Note tone="warn" icon="warn">
+        {`${error} La lista puede estar atrasada.`}
+      </Note>
+    )
+  return at ? <Note icon="clock">{`Actualizando… Ves la lista de las ${at}.`}</Note> : null
 }
 
 export function Today({
@@ -475,6 +488,7 @@ export function Today({
   onShowQR,
   refreshing,
   onRefresh,
+  onRetry,
 }: {
   days: CourierDay[]
   ready: boolean
@@ -493,6 +507,8 @@ export function Today({
   onShowQR: () => void
   refreshing: boolean
   onRefresh: () => void
+  /** «Volver a intentar»: corta lo que seguía esperando y lo pide de nuevo. */
+  onRetry: () => Promise<void>
 }) {
   const theme = useTheme()
   const queue = useQueueView()
@@ -547,43 +563,23 @@ export function Today({
         <Action label="Mostrar mi QR" icon="qr" onPress={onShowQR} />
       </Empty>
     )
+  // Sin nada guardado que mostrar: Sofi en su moto mientras llega, y triste si no hay conexión.
   if (!ready)
-    return error ? (
-      <Empty top={hero(offline ? "Sin señal, no hay lista" : "No pudimos traer tu lista")}>
-        <T size={17}>
-          {offline
-            ? "La lista del día no se guarda en el celular: se pide a la tienda cada vez. Busca señal y vuelve a intentar."
-            : error}
-        </T>
-        <Note tone="ok" icon="ok">
-          <T size={15} weight={500} color={theme.ok}>
-            Lo que ya marcaste{" "}
-            <T size={15} weight={700} color={theme.ok}>
-              no se pierde
-            </T>
-            : está guardado y se envía solo.
-          </T>
-        </Note>
-        <View style={{ flex: 1 }} />
-        <Action label="Volver a intentar" onPress={onRefresh} />
-      </Empty>
-    ) : (
-      <View style={{ flex: 1 }}>
-        {hero("Abriendo tu día…")}
-        <View
-          accessibilityLabel="Trayendo tus entregas"
-          accessibilityLiveRegion="polite"
-          style={{ paddingHorizontal: 16, paddingVertical: 12, gap: 10 }}
-        >
-          <Label>Trayendo tus entregas</Label>
-          {[0, 1, 2].map((n) => (
-            <Card key={n} style={{ paddingVertical: 13, gap: 10 }}>
-              <Bone width="45%" />
-              <Bone width="80%" height={22} />
-              <Bone width="65%" />
-            </Card>
-          ))}
-        </View>
+    return (
+      <View style={{ flex: 1, backgroundColor: INK }}>
+        <InkTop right={title} initials={initials} />
+        <ScrollView contentContainerStyle={{ flexGrow: 1, justifyContent: "center", padding: 22 }}>
+          {error ? (
+            <NoSignal
+              title={offline ? "No hay conexión" : "No pudimos traer tu lista"}
+              text={offline ? "Lo que ya marcaste no se pierde: se envía solo." : error}
+              onRetry={onRetry}
+              onAuto={onRefresh}
+            />
+          ) : (
+            <Waiting onRetry={onRetry} />
+          )}
+        </ScrollView>
       </View>
     )
 
@@ -595,13 +591,7 @@ export function Today({
           contentContainerStyle={{ flexGrow: 1, padding: 22, gap: 14, alignItems: "center", justifyContent: "center" }}
           refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
         >
-          {error ? (
-            <Note tone="warn" icon={offline ? "nosig" : "warn"}>
-              {offline ? "Sin señal: la lista puede estar atrasada." : `${error} La lista puede estar atrasada.`}
-            </Note>
-          ) : savedAt ? (
-            <Updating savedAt={savedAt} />
-          ) : null}
+          <ListState error={error} offline={offline} savedAt={savedAt} onRetry={onRetry} />
           <SofiAttentive size={112} />
           <T size={18} weight={600} style={{ textAlign: "center" }}>
             Cuando una tienda te asigne una entrega, aparece aquí y te avisamos.
@@ -632,13 +622,7 @@ export function Today({
         contentContainerStyle={{ padding: 16, paddingTop: 12, gap: 10 }}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
       >
-        {error ? (
-          <Note tone="warn" icon={offline ? "nosig" : "warn"}>
-            {offline ? "Sin señal: la lista puede estar atrasada." : `${error} La lista puede estar atrasada.`}
-          </Note>
-        ) : savedAt ? (
-          <Updating savedAt={savedAt} />
-        ) : null}
+        <ListState error={error} offline={offline} savedAt={savedAt} onRetry={onRetry} />
         {waiting.some((item) => item.tries > 0) ? (
           <Note tone="ink" icon="nosig" alert>
             Todavía no se envía: lo que marcaste sale en cuanto haya señal.
@@ -721,12 +705,6 @@ function Empty({ top, children }: { top: ReactNode; children: ReactNode }) {
       </ScrollView>
     </View>
   )
-}
-
-/** Un renglón de la lista mientras carga (`.sk`): la forma, sin saltos. */
-function Bone({ width, height = 16 }: { width: `${number}%`; height?: number }) {
-  const theme = useTheme()
-  return <View style={{ width, height, borderRadius: 10, backgroundColor: theme.dark ? "#26262a" : "#e4e4e7" }} />
 }
 
 /** Sofi atenta: acompaña cuando se espera (sin entregas, el correo). Solo adorno. */

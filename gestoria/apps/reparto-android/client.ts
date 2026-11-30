@@ -23,17 +23,27 @@ export const WAIT_MS = 20_000
 /** Una foto con poca señal tarda más. */
 export const UPLOAD_WAIT_MS = 90_000
 
+const pending = new Set<AbortController>()
+
+/** «Volver a intentar»: corta lo que sigue esperando para pedirlo de nuevo. */
+export function cancelPending() {
+  for (const abort of pending) abort.abort()
+  pending.clear()
+}
+
 async function send(url: string, init: RequestInit) {
   // Quien trae su propia señal (la cola) decide cuánto esperar.
   const abort = init.signal ? null : new AbortController()
   const upload = typeof FormData !== "undefined" && init.body instanceof FormData
   const timer = abort ? setTimeout(() => abort.abort(), upload ? UPLOAD_WAIT_MS : WAIT_MS) : null
+  if (abort) pending.add(abort)
   try {
     return await fetch(url, abort ? { ...init, signal: abort.signal } : init)
   } catch {
     throw new HttpError(0, "No hay conexión. Vuelve a intentarlo cuando tengas señal.")
   } finally {
     if (timer) clearTimeout(timer)
+    if (abort) pending.delete(abort)
   }
 }
 

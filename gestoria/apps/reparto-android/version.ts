@@ -54,5 +54,5 @@ export function updateStatus(state: {
   if (state.failed)
     return { step: "unknown", latest: "", note: "No pudimos comprobar si hay una más nueva." }
   if (!state.checked) return { step: "unknown", latest: "", note: "Aún sin comprobar." }
-  return { step: "current", latest: "Tienes la última publicada.", note: "Estás al día" }
+  return { step: "current", latest: "Tienes la última publicada.", note: "" }
 }
