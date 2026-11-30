@@ -25,7 +25,7 @@ Estos pasos los hace el dueño con **soporte@gestoria24.com**.
 - Esta versión suma módulos nativos (`expo-font`, `expo-image`, `expo-linking`, `expo-haptics`), el modo noche (`userInterfaceStyle`), el ícono nuevo (`icon.png` e `icon-foreground.png`, la R entre corchetes) y el App Link de `gestoria24.com/courier/email`: cambia la huella nativa, así que llega con un **APK nuevo** y «Actualizar», no por aire.
 - El App Link se verifica con `gestoria24.com/.well-known/assetlinks.json`: publica primero la web, luego la cuenta y al final el APK (ADR 0252). La versión de prueba (`.preview`) no reclama `gestoria24.com`; para probar el correo en ella, configura `EXPO_PUBLIC_PREVIEW_SITE` con el sitio de ensayo que sirva esa página y su `assetlinks.json`.
 - Al probar en celulares reales: tocar el botón del correo en Gmail y en el correo de Samsung o Xiaomi, con la app cerrada y abierta; un enlace de otra cuenta con la sesión abierta (debe preguntar); y la letra grande del sistema en «Cobrar» a 360 de ancho con el teclado abierto.
-- Las letras (Geist, Geist Mono e Instrument Serif, licencia OFL) van dentro del APK. Las imágenes de Sofi están en `assets/` (`sofi-moto.webp` animada, quieta si el celular reduce el movimiento).
+- Las letras (Geist, Geist Mono e Instrument Serif, licencia OFL) van dentro del APK. Las imágenes de Sofi están en `assets/` (`sofi-moto.webp` y `sofi-triste.webp` animadas, quietas si el celular reduce el movimiento).
 
 ## Actualizaciones por aire
 

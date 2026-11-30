@@ -1,6 +1,6 @@
 import { Image as MovingImage } from "expo-image"
 import { useEffect, useRef, useState } from "react"
-import { AccessibilityInfo, Image, View } from "react-native"
+import { AccessibilityInfo, View } from "react-native"
 import Svg, { Defs, RadialGradient, Rect, Stop } from "react-native-svg"
 import { Action, T } from "./controls"
 
@@ -90,13 +90,17 @@ export function Waiting({ onRetry }: { onRetry: () => void }) {
   )
 }
 
+/** Sofi triste, animada: flota, parpadea y se le cae una lágrima (quieta con «reducir movimiento»). */
 export function SofiSad({ size = 150 }: { size?: number }) {
+  const still = useStill()
   return (
-    <Image
-      accessible={false}
+    <MovingImage
+      key={still ? "still" : "moving"}
       source={require("./assets/sofi-triste.webp")}
+      autoplay={!still}
+      contentFit="contain"
+      accessible={false}
       style={{ width: size, height: size }}
-      resizeMode="contain"
     />
   )
 }
