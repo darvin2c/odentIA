@@ -47,6 +47,11 @@ function useCash() {
 export function MoneyTab({ initials }: { initials: string }) {
   const theme = useTheme()
   const { cash, failed, loading, retry } = useCash()
+  // El indicador de recarga solo cuando la persona desliza, no en cada vuelta de 10 s.
+  const [pulling, setPulling] = useState(false)
+  useEffect(() => {
+    if (!loading) setPulling(false)
+  }, [loading])
   const views = (cash ?? []).flatMap((one) => {
     const view = cashView(one)
     return view ? [{ one, view }] : []
@@ -60,7 +65,15 @@ export function MoneyTab({ initials }: { initials: string }) {
       </InkTop>
       <ScrollView
         contentContainerStyle={{ padding: 16, gap: 10 }}
-        refreshControl={<RefreshControl refreshing={loading && Boolean(cash)} onRefresh={retry} />}
+        refreshControl={
+          <RefreshControl
+            refreshing={pulling}
+            onRefresh={() => {
+              setPulling(true)
+              retry()
+            }}
+          />
+        }
       >
         {!cash && !failed ? <T size={16}>Contando tu plata…</T> : null}
         {failed ? (

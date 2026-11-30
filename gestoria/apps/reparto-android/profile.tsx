@@ -183,10 +183,13 @@ export function ProfileEdit({
   me,
   save,
   onBack,
+  signOut,
 }: {
   me: CourierMe
   save: (me: CourierMe) => void
   onBack?: () => void
+  /** La primera vez no hay «Yo»: se puede salir desde aquí (celular compartido, otra cuenta). */
+  signOut?: () => Promise<void>
 }) {
   const theme = useTheme()
   const insets = useSafeAreaInsets()
@@ -252,6 +255,9 @@ export function ProfileEdit({
         Lo llenas una vez y vale para todas tus tiendas. Cada tienda ve tu nombre y tu foto antes de
         agregarte.
       </T>
+      <T size={15} color={theme.muted}>
+        Entraste con {me.person.email}
+      </T>
       {me.profile ? (
         <View style={{ flexDirection: "row", alignItems: "center", gap: 14 }}>
           {photo.source ? (
@@ -294,6 +300,7 @@ export function ProfileEdit({
           onBack?.()
         }}
       />
+      {signOut ? <Action label="Cerrar sesión" kind="link" icon="out" onPress={signOut} /> : null}
     </ScrollView>
   )
 }

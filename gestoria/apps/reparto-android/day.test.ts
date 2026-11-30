@@ -2,7 +2,11 @@ import { describe, expect, it } from "vitest"
 import type { CourierCash, CourierDay, CourierOrder } from "../api/src/courier-view"
 import {
   agencyMissing,
+  cashInHand,
   cashView,
+  idleBandText,
+  leaveNote,
+  lineText,
   changeText,
   chargeText,
   groupsOf,
@@ -143,6 +147,13 @@ describe("«Hoy»", () => {
     expect(nextAfter(days, "1")).toBe("2")
     expect(nextAfter(days, "2")).toBe("3")
     expect(nextAfter(days, "3")).toBe("2")
+    // Recién marcada (la cola aún no se puso al día): nunca vuelve a ser la siguiente.
+    expect(nextAfter([day([order("1"), order("2", { step: "delivered" })])], "1")).toBeNull()
+  })
+
+  it("la franja sin calle: por salir, o nada que llevar (no con todo entregado)", () => {
+    expect(idleBandText(2)).toBe("2 por salir. Tu ubicación empieza con «Salí».")
+    expect(idleBandText(0)).toBe("No compartes tu ubicación: no llevas pedidos.")
   })
 
   it("lo marcado sin señal ya se ve hecho", () => {
@@ -224,6 +235,18 @@ describe("Salir", () => {
       "No marcaste ninguno. Puedes salir igual.",
     )
   })
+  it("cada paquete dice todos sus productos y qué cobra, sin «Cobra Espera…»", () => {
+    expect(
+      [
+        { name: "Sandalia Lima", variant: "37 Camel", quantity: 1, photoId: null },
+        { name: "Medias", variant: "Única", quantity: 3, photoId: null },
+      ].map(lineText),
+    ).toEqual(["Sandalia Lima · 37 Camel ×1", "Medias ×3"])
+    expect(leaveNote(order("1", { waitingStore: true }), "PEN")).toBe("Espera a la tienda")
+    expect(plain(leaveNote(order("1"), "PEN"))).toBe("Cobra S/ 152")
+    expect(leaveNote(order("1", { dueCents: 0, doorCents: 0 }), "PEN")).toBe("Pagado: no cobra")
+  })
+
   it("con todo marcado, dice quién lo verá", () => {
     expect(unmarkedText(orders, new Set(["1", "2", "3"]), "Calzados Rosa")).toEqual({
       text: "Llevas los 3. Al salir, Calzados Rosa puede ver dónde estás.",
@@ -267,12 +290,24 @@ describe("cobrar en la puerta", () => {
     expect(changeText(null, 15200, "PEN")).toBeNull()
   })
 
-  it("la captura no confirmada: esperaba, ya no espera y todavía falta cobrar", () => {
+  it("la captura no confirmada: el servidor esperaba, ya no espera y todavía falta cobrar", () => {
     const waiting = order("1", { waitingStore: true })
-    expect(proofNotConfirmed(waiting, order("1"))).toBe(true)
-    expect(proofNotConfirmed(waiting, order("1", { dueCents: 0 }))).toBe(false)
-    expect(proofNotConfirmed(null, order("1"))).toBe(false)
-    expect(proofNotConfirmed(order("1"), order("1"))).toBe(false)
+    expect(proofNotConfirmed(waiting, order("1"), false)).toBe(true)
+    expect(proofNotConfirmed(waiting, order("1", { dueCents: 0 }), false)).toBe(false)
+    expect(proofNotConfirmed(null, order("1"), false)).toBe(false)
+    expect(proofNotConfirmed(order("1"), order("1"), false)).toBe(false)
+    // Con una captura todavía en la cola (reabrir mientras se envía) no se dice nada.
+    expect(proofNotConfirmed(waiting, order("1"), true)).toBe(false)
+  })
+
+  it("el rechazo del servidor pide guardar la plata solo si fue en efectivo", () => {
+    const methods = [
+      { id: "c", name: "Efectivo", kind: "cash" as const },
+      { id: "p", name: "POS", kind: "pos" as const },
+    ]
+    expect(cashInHand({ payments: [{ methodId: "c", amountCents: 15200 }] }, methods)).toBe(15200)
+    expect(cashInHand({ payments: [{ methodId: "p", amountCents: 15200 }] }, methods)).toBe(0)
+    expect(cashInHand({}, methods)).toBe(0)
   })
 
   it("la agencia pide el número y la foto", () => {

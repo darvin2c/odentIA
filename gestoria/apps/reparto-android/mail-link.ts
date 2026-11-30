@@ -56,6 +56,11 @@ export type MailOutcome =
   | "already"
   | "expired"
   | "blocked"
+  /** La cuenta no pudo responder (muchos intentos o una falla suya): se puede volver a intentar. */
+  | "unavailable"
+
+/** Demasiados intentos o una falla del servidor: el enlace no se juzgó, sigue sirviendo. */
+const busy = (status: number) => status === 429 || status >= 500
 
 /**
  * Lo que respondió `/verify-email` sin `callbackURL` (Better Auth): 200 con la persona al confirmar,
@@ -66,20 +71,23 @@ export function verifyOutcome(status: number, body: unknown): MailOutcome {
   const code = data.code ?? data.error?.code
   if (status === 403 || code === "ACCOUNT_BLOCKED") return "blocked"
   if (status >= 200 && status < 300) return data.user ? "signed_in" : "already"
+  if (busy(status)) return "unavailable"
   return "expired"
 }
 
 /**
  * Lo que respondió `/access-link/verify`: siempre lleva a otra página (`packages/auth`,
- * `access-link.ts`), y esa página dice qué pasó.
+ * `access-link.ts`), y esa página dice qué pasó. Si se quedó en la misma ruta con un 429 o un 5xx,
+ * la cuenta no lo atendió.
  */
-export function accessOutcome(finalURL: string | null): MailOutcome {
+export function accessOutcome(finalURL: string | null, status = 200): MailOutcome {
   let url: URL
   try {
     url = new URL(finalURL ?? "")
   } catch {
-    return "signed_in"
+    return busy(status) ? "unavailable" : "signed_in"
   }
+  if (busy(status) && url.pathname.endsWith("/access-link/verify")) return "unavailable"
   if (url.pathname.endsWith("/two-factor")) return "factor"
   if (url.searchParams.has("bloqueada")) return "blocked"
   if (url.searchParams.has("vencido")) return "expired"

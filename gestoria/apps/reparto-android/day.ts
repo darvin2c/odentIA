@@ -137,7 +137,13 @@ export function nextAfter(days: CourierDay[], doneId: string | null): string | n
     const { route, agency } = groupsOf(day)
     return [...route, ...agency]
   })
-  const pending = new Set(days.flatMap(pendingOf).map((o) => o.id))
+  // Lo recién marcado todavía puede verse por hacer (la cola no se puso al día): no cuenta.
+  const pending = new Set(
+    days
+      .flatMap(pendingOf)
+      .map((o) => o.id)
+      .filter((id) => id !== doneId),
+  )
   const from = doneId ? order.findIndex((o) => o.id === doneId) : -1
   return (
     order.slice(from + 1).find((o) => pending.has(o.id))?.id ??
@@ -211,6 +217,27 @@ export function chargeText(order: CourierOrder, currency: string): string {
   if (isWaiting(order)) return "Espera a la tienda"
   if (isPaid(order)) return order.confirmedCents > 0 ? "Pagado" : "No cobra"
   return money(order.doorCents || order.dueCents, currency)
+}
+
+/** Lo que dice un paquete al salir: qué cobra, si ya está pagado o lo que recoge. */
+export function leaveNote(order: CourierOrder, currency: string): string {
+  if (toPick(order))
+    return order.pickup?.kind === "return" ? "Recoge una devolución" : "Recoge un cambio"
+  if (isWaiting(order)) return "Espera a la tienda"
+  if (isPaid(order)) return "Pagado: no cobra"
+  return `Cobra ${money(order.doorCents || order.dueCents, currency)}`
+}
+
+/** La franja sin pedidos en la calle: por salir, o nada que llevar. */
+export function idleBandText(toLeave: number): string {
+  if (toLeave === 0) return "No compartes tu ubicación: no llevas pedidos."
+  return `${toLeave === 1 ? "1 por salir" : `${toLeave} por salir`}. Tu ubicación empieza con «Salí».`
+}
+
+/** «Sandalia Lima · 37 Camel ×2»: cada producto con su talla y cantidad. */
+export function lineText(line: CourierOrder["lines"][number]): string {
+  const variant = line.variant === "Única" ? "" : line.variant
+  return `${[line.name, variant].filter(Boolean).join(" · ")} ×${line.quantity}`
 }
 
 /** La línea de debajo de una parada: la franja, el vuelto o lo que recoge. */
@@ -376,17 +403,39 @@ export function changeText(given: number | null, due: number, currency: string) 
 }
 
 /**
- * La captura que mandó y la tienda no confirmó: esperaba y ya no espera, y todavía falta cobrar.
- * El servidor no da el motivo; solo esto se puede saber.
+ * La captura que mandó y la tienda no confirmó. Se decide solo con lo que dijo el servidor: una
+ * respuesta anterior que esperaba (ya recibió la captura) y una posterior que ya no espera y todavía
+ * falta cobrar, sin otra captura en la cola. Lo que la cola muestra como hecho no cuenta. El
+ * servidor no da el motivo; solo esto se puede saber.
  */
 export function proofNotConfirmed(
   before: Pick<CourierOrder, "waitingStore" | "pendingCents"> | null,
   now: Pick<CourierOrder, "waitingStore" | "pendingCents" | "dueCents">,
+  queued: boolean,
 ): boolean {
-  return Boolean(before && (before.waitingStore || before.pendingCents > 0)) &&
+  return (
+    !queued &&
+    Boolean(before && (before.waitingStore || before.pendingCents > 0)) &&
     !now.waitingStore &&
     now.pendingCents === 0 &&
     now.dueCents > 0
+  )
+}
+
+/**
+ * Lo que cobró en efectivo una entrega que el servidor rechazó: solo esa plata la tiene él en la
+ * mano (POS y Yape van a la cuenta de la tienda).
+ */
+export function cashInHand(data: Record<string, unknown>, methods: DoorMethod[]): number {
+  const payments = Array.isArray(data.payments)
+    ? (data.payments as { methodId?: unknown; amountCents?: unknown }[])
+    : []
+  const cash = new Set(methods.filter((m) => m.kind === "cash").map((m) => m.id))
+  return payments.reduce(
+    (sum, p) =>
+      sum + (typeof p.amountCents === "number" && cash.has(String(p.methodId)) ? p.amountCents : 0),
+    0,
+  )
 }
 
 /** Qué falta para dejarlo en la agencia; null si está todo. */

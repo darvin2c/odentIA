@@ -98,7 +98,7 @@ export async function redeemMailLink(link: MailLink): Promise<MailOutcome> {
       credentials: "include",
       headers: { Origin: ACCOUNT },
     })
-    outcome = accessOutcome(res.url || null)
+    outcome = accessOutcome(res.url || null, res.status)
   }
   if (outcome === "factor") clearIdentity()
   if (outcome !== "signed_in") return outcome

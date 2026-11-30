@@ -45,12 +45,16 @@ import {
   actionOf,
   agencyMissing,
   amountText,
+  cashInHand,
   changeText,
   chargeText,
   doneText,
   firstName,
+  idleBandText,
   isPaid,
   isWaiting,
+  leaveNote,
+  lineText,
   mapURL,
   missedChoices,
   money,
@@ -93,6 +97,8 @@ interface Done {
   keys: string[]
   /** El pedido que se acaba de atender: «Ahora» sube el siguiente. */
   orderId: string | null
+  /** El que se queda en «Ahora» (una captura que espera a la tienda). */
+  keep?: string
 }
 
 /** Espera a la tienda (su Yape) o, con la pantalla de cobro abierta, al pago del link. */
@@ -210,18 +216,21 @@ export function InkTop({
 function TripBand({
   trip,
   stops,
-  total,
+  toLeave,
   outdated,
   onPause,
   onUpdate,
 }: {
   trip: Trip
   stops: number
-  total: number
+  /** Lo que todavía espera «Salí»: sin eso, no hay nada que compartir. */
+  toLeave: number
   outdated: boolean
   onPause: () => void
   onUpdate: () => Promise<void>
 }) {
+  /** Lo que salió mal al tocar «Actualizar» o «Activar»: se dice, no se traga. */
+  const [failed, setFailed] = useState("")
   let tone: keyof typeof BAND = "off"
   let text: string
   let button: { label: string; onPress: () => void | Promise<void> } | null = null
@@ -231,10 +240,7 @@ function TripBand({
     text = "Tu app es antigua y ya no comparte tu ubicación."
     button = { label: "Actualizar", onPress: onUpdate }
   } else if (!trip.names) {
-    text =
-      total === 0
-        ? "No compartes tu ubicación: no llevas pedidos."
-        : `${total === 1 ? "1 entrega" : `${total} entregas`}. Tu ubicación empieza con «Salí».`
+    text = idleBandText(toLeave)
   } else if (trip.mode === "on") {
     tone = "on"
     text = trip.offline ? "Sin señal. La tienda ve tu último punto." : `${paradas} · ${trip.names} te ve.`
@@ -278,7 +284,12 @@ function TripBand({
           <Pressable
             accessibilityRole="button"
             accessibilityLabel={button.label}
-            onPress={() => void Promise.resolve(button.onPress()).catch(() => undefined)}
+            onPress={() => {
+              setFailed("")
+              void Promise.resolve(button.onPress()).catch((e: unknown) =>
+                setFailed(e instanceof Error ? e.message : "No se pudo. Vuelve a intentarlo."),
+              )
+            }}
             style={({ pressed }) => ({
               minHeight: 48,
               borderRadius: 10,
@@ -295,9 +306,9 @@ function TripBand({
           </Pressable>
         ) : null}
       </View>
-      {trip.problem ? (
+      {failed || trip.problem ? (
         <T accessibilityRole="alert" size={15} color="#fde68a">
-          {trip.problem}
+          {failed || trip.problem}
         </T>
       ) : null}
     </View>
@@ -354,6 +365,7 @@ export function Today({
   days: given,
   ready,
   error,
+  offline,
   enqueue,
   photoHeaders,
   trip,
@@ -368,6 +380,8 @@ export function Today({
   days: CourierDay[]
   ready: boolean
   error: string
+  /** El error es la falta de señal; si no, se dice el error de verdad. */
+  offline: boolean
   enqueue: Enqueue
   photoHeaders?: Record<string, string>
   trip: Trip
@@ -388,8 +402,8 @@ export function Today({
   const fresh = useFresh(given, open)
   const waiting = useMemo(() => queue.pending.filter((i) => i.rejected === null), [queue.pending])
   const days = useMemo(() => withPending(fresh, waiting), [fresh, waiting])
-  const after = done ? nextAfter(days, done.orderId) : null
-  const plan = todayPlan(days, chosen ?? after)
+  const plan = todayPlan(days, chosen)
+  const toLeave = plan.sections.reduce((sum, s) => sum + s.toLeave.length, 0)
   const rejected = queue.pending.filter((item) => item.rejected !== null)
   const undoable = waiting.filter(
     (item) => done?.keys.includes(item.key) && Date.now() - item.at < UNDO_MS,
@@ -397,7 +411,9 @@ export function Today({
   const close = () => setOpen(null)
   const finish = (marked: Done) => {
     confirmed()
-    setChosen(null)
+    // «Ahora» queda fijo: la que sigue en la ruta tras la marcada, o la misma si espera a la tienda.
+    // No vuelve a la primera cuando se va el aviso.
+    setChosen((old) => marked.keep ?? (marked.orderId ? nextAfter(days, marked.orderId) : old))
     setDone(marked)
     close()
   }
@@ -408,7 +424,7 @@ export function Today({
         <TripBand
           trip={trip}
           stops={plan.stops}
-          total={plan.total}
+          toLeave={toLeave}
           outdated={outdated}
           onPause={() => setPausing(true)}
           onUpdate={onUpdate}
@@ -430,10 +446,11 @@ export function Today({
     )
   if (!ready)
     return error ? (
-      <Empty top={top} title="Sin señal, no hay lista">
+      <Empty top={top} title={offline ? "Sin señal, no hay lista" : "No pudimos traer tu lista"}>
         <T size={17}>
-          La lista del día no se guarda en el celular: se pide a la tienda cada vez. Busca señal y
-          vuelve a intentar.
+          {offline
+            ? "La lista del día no se guarda en el celular: se pide a la tienda cada vez. Busca señal y vuelve a intentar."
+            : error}
         </T>
         <Note tone="ok">Lo que ya marcaste no se pierde: está guardado y se envía solo.</Note>
         <View style={{ flex: 1 }} />
@@ -457,7 +474,11 @@ export function Today({
         contentContainerStyle={{ padding: 16, paddingTop: 12, gap: 10 }}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
       >
-        {error ? <Note tone="warn" icon="nosig">Sin señal: la lista puede estar atrasada.</Note> : null}
+        {error ? (
+          <Note tone="warn" icon={offline ? "nosig" : "warn"}>
+            {offline ? "Sin señal: la lista puede estar atrasada." : `${error} La lista puede estar atrasada.`}
+          </Note>
+        ) : null}
         {waiting.some((item) => item.tries > 0) ? (
           <Note tone="ink" icon="nosig" alert>
             Todavía no se envía: lo que marcaste sale en cuanto haya señal.
@@ -517,6 +538,8 @@ export function Today({
       <ActionScreen
         open={open}
         days={days}
+        server={fresh}
+        queued={waiting}
         enqueue={enqueue}
         photoHeaders={photoHeaders}
         onOpen={setOpen}
@@ -569,7 +592,8 @@ function Rejected({ item, days, onOk }: { item: Pending; days: CourierDay[]; onO
       </T>
       <T size={15} color={theme.bad}>
         {item.rejected}
-        {cents ? ` Guarda la plata y avisa a ${store}.` : ""}
+        {/* Solo el efectivo lo tiene él en la mano: POS y Yape ya están en la cuenta de la tienda. */}
+        {day && cashInHand(item.data, day.methods) > 0 ? ` Guarda la plata y avisa a ${store}.` : ""}
       </T>
       <Action label="Entendido" kind="ink" compact onPress={onOk} />
     </Note>
@@ -593,7 +617,8 @@ function StoreBlock({
   const theme = useTheme()
   const { day, street, toLeave, agency, done, packing } = section
   const { name, currency } = day.store
-  if (!street.length && !toLeave.length && !agency.length && !done.length && !packing)
+  // Lo de mañana se dice aunque la única parada de hoy esté en «Ahora» o no haya nada hoy.
+  if (!street.length && !toLeave.length && !agency.length && !done.length && !packing && !day.tomorrow)
     return null
   return (
     <View style={{ gap: 8 }}>
@@ -909,6 +934,8 @@ function DoneToast({
 function ActionScreen({
   open,
   days,
+  server,
+  queued,
   enqueue,
   photoHeaders,
   onOpen,
@@ -917,6 +944,9 @@ function ActionScreen({
 }: {
   open: Open | null
   days: CourierDay[]
+  /** Lo que dijo el servidor, sin lo marcado en la cola. */
+  server: CourierDay[]
+  queued: Pending[]
   enqueue: Enqueue
   photoHeaders?: Record<string, string>
   onOpen: (open: Open) => void
@@ -935,7 +965,16 @@ function ActionScreen({
   const props = { day, order, enqueue, photoHeaders, onBack, onDone }
   const missed = () => onOpen({ action: "not_delivered", orderId: order.id })
   const key = `${open.action}-${order.id}`
-  if (open.action === "deliver") return <DeliverScreen key={key} {...props} onMissed={missed} />
+  if (open.action === "deliver")
+    return (
+      <DeliverScreen
+        key={key}
+        {...props}
+        onMissed={missed}
+        served={server.flatMap((d) => d.orders).find((o) => o.id === order.id) ?? null}
+        proofQueued={queued.some((item) => item.orderId === order.id && item.kind === "proof")}
+      />
+    )
   if (open.action === "pickup") return <PickupScreen key={key} {...props} onMissed={missed} />
   if (open.action === "agency") return <AgencyScreen key={key} {...props} />
   return <MissedScreen key={key} {...props} />
@@ -1232,12 +1271,15 @@ function Products({
   )
 }
 
-/** El producto en una línea: en el cobro manda el monto. */
+/**
+ * Lo que entrega, debajo del monto: con un producto, una línea; con varios, todos con su talla y
+ * cantidad (los tiene que ver antes de entregar).
+ */
 function ProductLine({ day, order, photoHeaders }: { day: CourierDay; order: CourierOrder; photoHeaders?: Record<string, string> }) {
-  const theme = useTheme()
   const line = order.lines[0]
   if (!line) return null
-  const more = order.lines.length - 1
+  if (order.lines.length > 1)
+    return <Products title="Entregas" day={day} lines={order.lines} photoHeaders={photoHeaders} />
   return (
     <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
       <ProductImage
@@ -1251,8 +1293,8 @@ function ProductLine({ day, order, photoHeaders }: { day: CourierDay; order: Cou
       <T size={16} weight={600} numberOfLines={1} style={{ flex: 1 }}>
         {[line.name, variantOf(line)].filter(Boolean).join(" · ")}
       </T>
-      <T size={15} weight={700} color={more ? theme.text : undefined}>
-        {more ? `+${more} más` : `×${line.quantity}`}
+      <T size={15} weight={700}>
+        ×{line.quantity}
       </T>
     </View>
   )
@@ -1508,11 +1550,10 @@ function LeaveScreen({
       {orders.map((order) => {
         const on = marked.has(order.id)
         const line = order.lines[0]
-        const product = line ? [line.name, variantOf(line)].filter(Boolean).join(" · ") : ""
-        const chips = [
-          [order.zone, order.slot].filter(Boolean).join(" · "),
-          order.pickup && !order.pickup.done ? "Recoge un cambio" : isPaid(order) ? "Pagado: no cobra" : `Cobra ${chargeText(order, currency)}`,
-        ].filter(Boolean)
+        // Todos sus productos, con su talla y cantidad: es lo que tiene que tener en la mano.
+        const products = order.lines.map(lineText)
+        const product = products.join(", ")
+        const chips = [[order.zone, order.slot].filter(Boolean).join(" · "), leaveNote(order, currency)].filter(Boolean)
         return (
           <Pressable
             key={order.id}
@@ -1545,10 +1586,12 @@ function LeaveScreen({
                 <T size={16} weight={700}>
                   {shortName(order.customerName)}
                 </T>
-                <T size={15} color={theme.muted}>
-                  {product}
-                  {order.lines.length > 1 ? ` · +${order.lines.length - 1} más` : ""}
-                </T>
+                {products.map((text, index) => (
+                  // Las líneas del pedido no cambian de orden.
+                  <T key={index} size={15} color={theme.muted}>
+                    {text}
+                  </T>
+                ))}
               </View>
               <View
                 style={{
@@ -1587,7 +1630,14 @@ function DeliverScreen({
   onBack,
   onDone,
   onMissed,
-}: ScreenProps & { onMissed: () => void }) {
+  served,
+  proofQueued,
+}: ScreenProps & {
+  onMissed: () => void
+  /** El pedido como lo dijo el servidor (sin la cola): decide si la captura no se confirmó. */
+  served: CourierOrder | null
+  proofQueued: boolean
+}) {
   const theme = useTheme()
   const { currency, storeId, name: store } = day.store
   const name = firstName(order.customerName)
@@ -1611,17 +1661,20 @@ function DeliverScreen({
   const [pick, setPick] = useState<string | null>(said ? (saidQuick?.key ?? "other") : null)
   const [typed, setTyped] = useState(said && !saidQuick ? amountText(said, currency) : "")
   const [photo, setPhoto] = useState<string | null>(null)
-  // La captura que la tienda no confirmó: solo se sabe que esperaba y ya no espera.
+  // La captura que la tienda no confirmó: solo con respuestas del servidor (la cola no cuenta), una
+  // que esperaba y otra posterior que ya no espera.
   const before = useRef<CourierOrder | null>(null)
   const [refused, setRefused] = useState(false)
   useEffect(() => {
-    if (proofNotConfirmed(before.current, order)) {
+    if (!served) return
+    if (proofNotConfirmed(before.current, served, proofQueued)) {
       setRefused(true)
       setWay("yape")
       setPhoto(null)
     }
-    before.current = order
-  }, [order])
+    // Mientras hay una captura en la cola, lo de antes no sirve para comparar.
+    before.current = proofQueued ? null : served
+  }, [served, proofQueued])
   const chosen = ways.find((w) => w.value === way)
   const method = chosen?.method
   const quickPick = quick.find((q) => q.key === pick)
@@ -1755,6 +1808,7 @@ function DeliverScreen({
               text: `Listo: mandaste la captura de ${name}. Cuando ${store} la confirme, se activa «Entregado».`,
               keys: [item.key],
               orderId: null,
+              keep: order.id,
             })
           }}
         />

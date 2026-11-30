@@ -36,6 +36,19 @@ export async function forgetAsked() {
   await SecureStore.deleteItemAsync(ASKED).catch(() => undefined)
 }
 
+/**
+ * Un enlace canjeado que todavía no se confirmó como suyo: se anota ANTES de canjear (el canje deja
+ * la sesión). Si la app se cierra en «¿Es tu cuenta?», al abrir se vuelve a preguntar.
+ */
+const CONFIRM = "courier.mail-confirm"
+export async function pendingConfirm(): Promise<MailKind | null> {
+  const saved = await SecureStore.getItemAsync(CONFIRM).catch(() => null)
+  return saved === "verify" || saved === "password" ? saved : null
+}
+export async function clearConfirm() {
+  await SecureStore.deleteItemAsync(CONFIRM).catch(() => undefined)
+}
+
 const zone = () => Intl.DateTimeFormat().resolvedOptions().timeZone
 /** Lo que se espera para volver a pedir el correo. */
 const RESEND_S = 45
@@ -52,6 +65,7 @@ type Mode =
   | "blocked"
   | "confirm"
   | "welcome"
+  | "retry"
 
 /** Pide el correo que abre la app: confirmar la cuenta o elegir la contraseña. */
 async function requestMail(kind: MailKind, email: string) {
@@ -64,11 +78,17 @@ export function Entry({
   onEnter,
   link,
   onLinkUsed,
+  confirmAgain,
+  onNotMine,
 }: {
   onEnter: () => Promise<void>
   /** El enlace del correo que abrió la app, si llegó uno. */
   link: MailLink | null
   onLinkUsed: () => void
+  /** Quedó una sesión de un enlace sin confirmar como suya: se pregunta otra vez. */
+  confirmAgain: MailKind | null
+  /** «No es mía»: cierra esa sesión con el cierre pendiente, que se reintenta sin señal. */
+  onNotMine: () => Promise<void>
 }) {
   const theme = useTheme()
   const [mode, setMode] = useState<Mode>("login")
@@ -94,6 +114,7 @@ export function Entry({
   /** Lo que sigue cuando la cuenta ya es la suya: bienvenida o elegir la contraseña. */
   const proceed = async (which: MailKind) => {
     await forgetAsked()
+    await clearConfirm()
     go(which === "password" ? "password" : "welcome")
   }
 
@@ -107,28 +128,49 @@ export function Entry({
     else await proceed(which)
   }
 
+  /** El enlace en curso: solo en memoria, para volver a intentarlo sin señal. */
   const used = useRef<MailLink | null>(null)
+  const redeem = async (current: MailLink) => {
+    setKind(current.kind)
+    go("checking")
+    try {
+      const asked = await askedMail()
+      if (asked) setEmail(asked.email)
+      // Antes de canjear: si se cierra la app en «¿Es tu cuenta?», al abrir se pregunta otra vez.
+      await SecureStore.setItemAsync(CONFIRM, current.kind)
+      const outcome = await redeemMailLink(current)
+      if (outcome === "signed_in") return await check(current.kind)
+      if (outcome === "factor") return go("factor", "Tu cuenta tiene verificación en dos pasos.")
+      await clearConfirm()
+      used.current = outcome === "unavailable" ? current : null
+      if (outcome === "unavailable")
+        return go("retry", "La cuenta no respondió. Tu enlace sigue sirviendo: vuelve a intentar.")
+      if (outcome === "already")
+        return go("login", "Tu correo ya estaba confirmado. Entra con tu contraseña.")
+      go(outcome)
+    } catch (e) {
+      // Sin señal o sin respuesta, el enlace no se pierde: se vuelve a intentar con él.
+      go("retry", (e as Error).message)
+    }
+  }
   useEffect(() => {
-    if (!link || used.current === link) return
+    if (!link) return
     used.current = link
     onLinkUsed()
-    setKind(link.kind)
-    go("checking")
-    void (async () => {
-      try {
-        const outcome = await redeemMailLink(link)
-        const asked = await askedMail()
-        if (asked) setEmail(asked.email)
-        if (outcome === "signed_in") return await check(link.kind)
-        if (outcome === "factor") return go("factor", "Tu cuenta tiene verificación en dos pasos.")
-        if (outcome === "already")
-          return go("login", "Tu correo ya estaba confirmado. Entra con tu contraseña.")
-        go(outcome)
-      } catch (e) {
-        go("login", (e as Error).message)
-      }
-    })()
+    void redeem(link)
   }, [link])
+  /** Volver a intentar: si el canje ya dejó la sesión, solo falta confirmar; si no, se canjea. */
+  const again = async () => {
+    const which = await pendingConfirm()
+    if (which && (await getSession())?.user) return await check(which)
+    if (used.current) return await redeem(used.current)
+    go("login")
+  }
+  useEffect(() => {
+    if (!confirmAgain) return
+    setKind(confirmAgain)
+    void check(confirmAgain).catch((e: Error) => go("retry", e.message))
+  }, [confirmAgain])
 
   async function submit() {
     if (mode === "password") {
@@ -262,13 +304,34 @@ export function Entry({
           label="No es mía: salir"
           kind="outline"
           onPress={async () => {
-            try {
-              await account("/sign-out", {})
-            } finally {
-              clearIdentity()
-              await forgetAsked()
-              go("login", "Saliste de esa cuenta. Entra con la tuya.")
-            }
+            used.current = null
+            await forgetAsked()
+            await clearConfirm()
+            // El cierre pendiente: sin señal se reintenta hasta que la cuenta lo confirme.
+            await onNotMine()
+          }}
+        />
+      </Plain>
+    )
+  if (mode === "retry")
+    return (
+      <Plain>
+        <Title before="No pudimos abrir tu " word="enlace" />
+        <Note tone="warn" alert>
+          {notice || "Sin señal. Tu enlace sigue sirviendo: vuelve a intentar."}
+        </Note>
+        <View style={{ flex: 1 }} />
+        <Action label="Volver a intentar" onPress={again} />
+        <Action
+          label="Volver a entrar"
+          kind="link"
+          onPress={async () => {
+            // Si el canje ya dejó una sesión sin confirmar, no se entra con ella: se pregunta.
+            const which = await pendingConfirm()
+            if (which && (await getSession())?.user) return check(which)
+            await clearConfirm()
+            used.current = null
+            go("login")
           }}
         />
       </Plain>

@@ -48,6 +48,15 @@ describe("lo que respondió la cuenta", () => {
     expect(verifyOutcome(401, { code: "TOKEN_EXPIRED" })).toBe("expired")
     expect(verifyOutcome(401, { code: "INVALID_TOKEN" })).toBe("expired")
     expect(verifyOutcome(403, { code: "ACCOUNT_BLOCKED" })).toBe("blocked")
+    // Muchos intentos o una falla de la cuenta no juzgan el enlace: se puede volver a intentar.
+    expect(verifyOutcome(429, { code: "TOO_MANY_REQUESTS" })).toBe("unavailable")
+    expect(verifyOutcome(503, null)).toBe("unavailable")
+  })
+
+  it("contraseña: un 429 o 5xx en la misma ruta no es «vencido»", () => {
+    expect(accessOutcome("https://cuenta.test/api/auth/access-link/verify?token=x", 503)).toBe("unavailable")
+    expect(accessOutcome("https://cuenta.test/api/auth/access-link/verify?token=x", 429)).toBe("unavailable")
+    expect(accessOutcome("https://app.test/forgot-password?vencido=1", 200)).toBe("expired")
   })
 
   it("contraseña: la página a la que lleva dice qué pasó", () => {

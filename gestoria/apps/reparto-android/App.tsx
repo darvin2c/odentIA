@@ -25,9 +25,9 @@ import {
   useRelease,
   useTrip,
 } from "./device"
-import { Entry } from "./entry"
+import { clearConfirm, Entry, pendingConfirm } from "./entry"
 import { Icon, type IconName } from "./icons"
-import { type MailLink, readMailLink, withSession } from "./mail-link"
+import { type MailKind, type MailLink, readMailLink, withSession } from "./mail-link"
 import { Today } from "./orders"
 import { InkPage, initialsOf, MeTab, MyCode, ProfileEdit, Title, VersionLine } from "./profile"
 import { useQueue } from "./queue"
@@ -70,6 +70,7 @@ function Root() {
   const [link, setLink] = useState<MailLink | null>(null)
   /** Llegó con una sesión abierta: no se usa sin preguntar. */
   const [asking, setAsking] = useState<MailLink | null>(null)
+  const [confirmAgain, setConfirmAgain] = useState<MailKind | null>(null)
   const stateRef = useRef(state)
   stateRef.current = state
   const whoRef = useRef(who)
@@ -88,6 +89,16 @@ function Root() {
       await signOut()
       return
     }
+    // Un enlace canjeado y todavía sin confirmar como suyo: no se entra con esa sesión.
+    const unconfirmed = await pendingConfirm()
+    if (unconfirmed && session?.user) {
+      clearIdentity()
+      setWho(null)
+      setConfirmAgain(unconfirmed)
+      setState("entry")
+      return
+    }
+    if (unconfirmed) await clearConfirm()
     if (!session?.user) {
       clearIdentity()
       setWho(null)
@@ -108,7 +119,9 @@ function Root() {
     }
   }
   const finishLogout = useCallback(async () => {
-    await disableDevice()
+    // «account»: la cuenta de un enlace ajeno, que nunca entró a trabajar en este celular; no hay
+    // ubicación ni avisos que retirar.
+    if ((await SecureStore.getItemAsync(LOGOUT)) !== "account") await disableDevice()
     try {
       await account("/sign-out", {})
     } catch (e) {
@@ -118,6 +131,7 @@ function Root() {
     await SecureStore.deleteItemAsync(DEVICE_OWNER)
     await SecureStore.deleteItemAsync(LOGOUT)
     setMessage("")
+    setConfirmAgain(null)
     setState("entry")
   }, [])
   useEffect(() => {
@@ -147,21 +161,41 @@ function Root() {
     setWho(null)
     setState("logout")
   }
+  /** «No es mía»: sale de la cuenta del enlace con el mismo cierre pendiente, que se reintenta. */
+  async function leaveForeign() {
+    await SecureStore.setItemAsync(LOGOUT, "account")
+    clearIdentity()
+    setWho(null)
+    setState("logout")
+  }
+
+  // Con la app cerrada el enlace llega antes de saber si hay sesión: si la hay, se pregunta y el
+  // enlace no queda guardado para canjearse solo más tarde.
+  useEffect(() => {
+    if (state === "home" && link) {
+      setAsking(link)
+      setLink(null)
+    }
+  }, [state, link])
 
   // El correo abre la app (App Link), cerrada o abierta: se lee el enlace y se decide.
   useEffect(() => {
-    const take = (url: string | null) => {
-      if (!url || handled.has(url)) return
+    // El enlace con que se abrió la app se atiende una vez; volver a tocar el botón del correo
+    // (por ejemplo, tras fallar sin señal) siempre se atiende.
+    const take = (url: string | null, initial = false) => {
+      if (!url || (initial && handled.has(url))) return
       const found = readMailLink(url, SITE)
       if (!found) return
-      handled.add(url)
+      if (initial) handled.add(url)
       const current = whoRef.current
       if (stateRef.current === "home" && current) {
         // Con una sesión abierta nunca se cambia de cuenta en silencio.
         setAsking(found)
       } else setLink(found)
     }
-    void Linking.getInitialURL().then(take).catch(() => undefined)
+    void Linking.getInitialURL()
+      .then((url) => take(url, true))
+      .catch(() => undefined)
     const sub = Linking.addEventListener("url", ({ url }) => take(url))
     return () => sub.remove()
   }, [])
@@ -172,7 +206,13 @@ function Root() {
       {state === "home" && who ? (
         <Work key={who.id} identity={who} signOut={signOut} signedOut={() => void signOut()} />
       ) : state === "entry" ? (
-        <Entry onEnter={boot} link={link} onLinkUsed={() => setLink(null)} />
+        <Entry
+          onEnter={boot}
+          link={link}
+          onLinkUsed={() => setLink(null)}
+          confirmAgain={confirmAgain}
+          onNotMine={leaveForeign}
+        />
       ) : state === "retry" ? (
         <InkPage center>
           <Title before="No pudimos " word="abrir" after=" Reparto" color="#ffffff" />
@@ -229,8 +269,9 @@ function Root() {
               onPress={async () => {
                 const next = asking
                 setAsking(null)
-                setLink(next)
+                // Primero sale (ya no está «dentro»); después queda el enlace para la entrada.
                 await signOut()
+                setLink(next)
               }}
             />
           </>
@@ -260,6 +301,8 @@ function Work({
   const [days, setDays] = useState<CourierDay[]>([])
   const [headers, setHeaders] = useState<Record<string, string>>({})
   const [error, setError] = useState("")
+  /** El error es la falta de señal (y no otro): así se dice. */
+  const [offline, setOffline] = useState(false)
   const [ready, setReady] = useState(false)
   const [refreshing, setRefreshing] = useState(false)
   const [joined, setJoined] = useState<string[]>([])
@@ -293,6 +336,7 @@ function Work({
       setHeaders(freshHeaders)
       setReady(true)
       setError("")
+      setOffline(false)
     } catch (e) {
       if (!alive.current) return
       if (e instanceof HttpError && e.status === 401) {
@@ -300,6 +344,7 @@ function Work({
         return
       }
       setError((e as Error).message)
+      setOffline(e instanceof HttpError && e.status === 0)
     } finally {
       loading.current = false
       if (alive.current) setRefreshing(false)
@@ -338,7 +383,7 @@ function Work({
     void refresh()
   }
 
-  if (!me.profile) return <ProfileEdit me={me} save={save} />
+  if (!me.profile) return <ProfileEdit me={me} save={save} signOut={signOut} />
   if (over === "qr") return <MyCode onClose={() => setOver(null)} />
   if (over === "edit") return <ProfileEdit me={me} save={save} onBack={() => setOver(null)} />
   return (
@@ -349,6 +394,7 @@ function Work({
             days={days}
             ready={ready}
             error={error}
+            offline={offline}
             enqueue={enqueue}
             photoHeaders={headers}
             trip={trip}
