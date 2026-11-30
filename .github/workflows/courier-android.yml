@@ -203,7 +203,21 @@ jobs:
           fi
           pnpm exec expo prebuild --platform android --no-install
           cd android
-          bash gradlew :app:assembleRelease --no-daemon --max-workers=2
+          # Igual que en la prueba: si Gradle no cierra tras armar el APK, se sigue con él.
+          apk=app/build/outputs/apk/release/app-release.apk
+          bash gradlew :app:assembleRelease --no-daemon --max-workers=2 &
+          gradle=$!
+          while kill -0 "$gradle" 2>/dev/null; do
+            if [[ -f "$apk" && -z "${seen:-}" ]]; then seen=$(date +%s); fi
+            if [[ -n "${seen:-}" ]] && (( $(date +%s) - seen > 120 )); then
+              echo "::warning::Gradle no cerró tras armar el APK; se sigue con el APK armado."
+              pkill -P "$gradle" || true
+              kill "$gradle" || true
+              exit 0
+            fi
+            sleep 5
+          done
+          wait "$gradle"
       - name: Firmar con la llave del dueño y comprobar el certificado
         env:
           KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}

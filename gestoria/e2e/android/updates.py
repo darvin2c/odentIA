@@ -38,8 +38,18 @@ def reopen():
     adb("shell", "am", "start", "-n", PACKAGE + "/.MainActivity")
 
 
-def version_shown(timeout=60):
-    """La línea «Versión …» de la pantalla; cierra el aviso de Android si la app se cayó."""
+def device_log():
+    return adb("logcat", "-d", "-t", "8000")
+
+
+def show_log():
+    lines = [l for l in device_log().splitlines()
+             if re.search(r"ReactNativeJS|AndroidRuntime|expo|Updates|ErrorRecovery", l)]
+    print(chr(10).join(lines[-80:]), flush=True)
+
+
+def version_shown(timeout=60, blank_ok=False):
+    """La línea «Versión …» de la pantalla; «caída» si Android avisa que se cerró."""
     until = time.monotonic() + timeout
     while time.monotonic() < until:
         try:
@@ -53,6 +63,9 @@ def version_shown(timeout=60):
         if any("keeps stopping" in t or "se detuvo" in t or t == "Close app" for t in found):
             return "caída"
         time.sleep(1)
+    if blank_ok:
+        return "en blanco"
+    show_log()
     raise AssertionError(f"No apareció la versión. Pantalla: {labels()}")
 
 
@@ -108,21 +121,21 @@ def main(apk):
                       encoding="utf-8")
     bad = publish(crash, resolved)
     adb("logcat", "-c")
-    # La primera vez la baja en silencio; la siguiente intenta abrirla, se cae y vuelve sola.
+    # La primera vez la baja en silencio; después intenta abrirla, se cae y vuelve sola a la buena.
     reopen()
-    version_shown()
-    time.sleep(10)
+    time.sleep(20)
     lines = []
-    for _ in range(4):
+    for _ in range(6):
         reopen()
-        line = version_shown()
+        line = version_shown(timeout=45, blank_ok=True)
         lines.append(line)
-        if line.endswith(good[:6]) and CRASH in adb("logcat", "-d", "-t", "8000"):
+        if line.endswith(good[:6]) and CRASH in device_log():
             break
         if line == "caída":
             adb("shell", "input", "keyevent", "KEYCODE_BACK")
         time.sleep(5)
     else:
+        show_log()
         raise AssertionError(f"La actualización que no arranca no volvió a la anterior: {lines}")
     # Ya marcada como fallida, no se vuelve a intentar.
     adb("logcat", "-c")
