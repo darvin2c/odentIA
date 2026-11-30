@@ -7,11 +7,13 @@ import {
   storeEvent,
   storeInvitation,
   storeMember,
+  storeReturnPolicy,
   storeSupportAccess,
 } from "@gestoria/db"
 import type { AccountState } from "@odentia/contract"
 import { and, eq, isNull } from "drizzle-orm"
 import { saveState } from "./contract.js"
+import { faultDaysCopy, RECOMMENDED } from "./return-policy.js"
 import { recomputeStoreIn } from "./customer-groups.js"
 import type { Buckets } from "./files.js"
 import { seedDemoProposals } from "./seed-ai.js"
@@ -166,6 +168,18 @@ export async function seedDemoStore(
     await seedDemoOnDelivery(tx as unknown as Db, DEMO_STORE_ID)
     await seedDemoDispatchWeek(tx as unknown as Db, DEMO_STORE_ID)
     await seedDemoPaymentRules(tx as unknown as Db, DEMO_STORE_ID)
+    // Sus cambios y devoluciones con la garantía de la tienda (lienzo de productos, tablero 04):
+    // la recomendada para calzado, 30 días por fallas de fábrica.
+    await tx
+      .insert(storeReturnPolicy)
+      .values({
+        storeId: DEMO_STORE_ID,
+        ...RECOMMENDED.footwear,
+        warrantyCovers: "Fallas de fábrica.",
+        faultDays: faultDaysCopy(RECOMMENDED.footwear),
+        updatedBy: "semilla-rosa",
+      })
+      .onConflictDoNothing()
     await seedDemoPromotionProfit(tx as unknown as Db, DEMO_STORE_ID)
     await seedDemoPromotionMeta(tx as unknown as Db, DEMO_STORE_ID)
     await seedDemoSetupDone(tx as unknown as Db, DEMO_STORE_ID)
@@ -192,6 +206,8 @@ export async function seedDemoStore(
         guest?.userId,
       )
     }
+    // Las promociones al final: lo que se pidió antes no cambia de precio por una relámpago de hoy.
+    await seedDemoPromotions(tx as unknown as Db, DEMO_STORE_ID)
   })
 }
 
@@ -439,8 +455,6 @@ if (isMain) {
   }
   // Las campañas de Argos: la semana con lo que ya salió y cómo terminó, y el plan de hoy.
   await seedDemoCampaigns(db, DEMO_STORE_ID)
-  // Las promociones al final: lo que se pidió antes no cambia de precio por una relámpago de hoy.
-  await db.transaction((tx) => seedDemoPromotions(tx as unknown as Db, DEMO_STORE_ID))
   console.log("gestoria: Calzados Rosa lista")
   process.exit(0)
 }
