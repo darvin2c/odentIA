@@ -3,7 +3,9 @@ import { Lock } from "lucide-react"
 import { type CSSProperties, type ReactNode, useEffect, useRef, useState } from "react"
 import { initials } from "../lib/storefront"
 import "./storefront.css"
-import { SofiOrb } from "./sofi-orb"
+import { type SofiMood, SofiOrb } from "./sofi-orb"
+
+export { SofiOrb, type SofiMood }
 
 /**
  * Lo que enmarca la vitrina (prototipo aprobado, `storefront/frames.tsx`): la marca de la tienda,
@@ -12,12 +14,13 @@ import { SofiOrb } from "./sofi-orb"
 
 /** El color de «Tu marca» para la vitrina; sin color, el de gestorIA. */
 export function brandStyle(color: string | null): CSSProperties {
-  return { "--vv-brand": color ?? "#ea580c" } as CSSProperties
+  const brand = color ?? "#ea580c"
+  return { "--vv-brand": brand, "--brand": brand } as CSSProperties
 }
 
 /** El logo de la tienda; sin él, sus iniciales. */
 export function Logo(props: { name: string; size?: number; src?: string | null }) {
-  const { name, size = 36, src } = props
+  const { name, size = 38, src } = props
   return (
     <span className="logo" style={{ "--s": `${size}px` } as CSSProperties} aria-hidden>
       {src ? <img src={src} alt="" /> : initials(name)}
@@ -26,16 +29,16 @@ export function Logo(props: { name: string; size?: number; src?: string | null }
 }
 
 /** Sofi, la figura de la vitrina: el globo con ojos, del color de la tienda. */
-export function SofiFig({ className }: { className?: string }) {
+export function SofiFig({ className, mood }: { className?: string; mood?: SofiMood }) {
   return (
     <span className={cn("sofi", className)}>
-      <SofiOrb size={48} />
+      <SofiOrb size={46} mood={mood} />
     </span>
   )
 }
 
-export function SofiMini({ size = 18 }: { size?: number }) {
-  return <SofiOrb size={size} />
+export function SofiMini({ size = 18, mood }: { size?: number; mood?: SofiMood }) {
+  return <SofiOrb size={size} mood={mood} />
 }
 
 /**
