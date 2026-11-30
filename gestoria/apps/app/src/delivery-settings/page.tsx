@@ -6,7 +6,7 @@ import {
   LoadingState,
   submitErrorMessage,
 } from "@odentia/ui-patterns"
-import { useMutation, useQueryClient } from "@tanstack/react-query"
+import { useMutation } from "@tanstack/react-query"
 import { Bike, Info, Trash2 } from "lucide-react"
 import { useState } from "react"
 import { api } from "../lib/api"

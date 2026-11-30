@@ -206,8 +206,7 @@ function NewStoreWizard({ me }: { me: Me }) {
     if (check.state === "available") knownTaken.current.delete(check.name)
   }, [linkCheck.data])
 
-  const currentCheck =
-    settledValid && settledLink === cleanLink ? linkCheck.data?.check : undefined
+  const currentCheck = settledValid && settledLink === cleanLink ? linkCheck.data?.check : undefined
   const checkFailed = settledValid && settledLink === cleanLink && linkCheck.isError
   const isChecking =
     step === 1 &&
@@ -583,9 +582,16 @@ function NewStoreWizard({ me }: { me: Me }) {
                 </span>
               </div>
 
-              <div id={`${id}-link-status`} aria-live="polite" className="min-h-5 text-sm">
+              <div
+                id={`${id}-link-status`}
+                aria-live="polite"
+                className="min-h-5 min-w-0 text-sm [overflow-wrap:anywhere]"
+              >
                 {fieldErrors.link ? (
-                  <span role="alert" className="inline-flex items-center gap-1.5 font-medium text-danger">
+                  <span
+                    role="alert"
+                    className="inline-flex items-center gap-1.5 font-medium text-danger"
+                  >
                     <XCircle className="size-4 shrink-0" aria-hidden />
                     {fieldErrors.link}
                   </span>
@@ -642,7 +648,12 @@ function NewStoreWizard({ me }: { me: Me }) {
             </div>
 
             <div className="flex items-center justify-between gap-3 pt-1">
-              <Button type="button" variant="outline" className="min-h-11 px-4" onClick={() => goTo(0)}>
+              <Button
+                type="button"
+                variant="outline"
+                className="min-h-11 px-4"
+                onClick={() => goTo(0)}
+              >
                 Atrás
               </Button>
               <Button
@@ -811,7 +822,9 @@ function SearchableSelect({
           {(item: NamedOption) => (
             <ComboboxItem key={item.code} value={item} className="justify-between">
               <span className="truncate">{item.label}</span>
-              {item.code === value ? <Check className="size-4 shrink-0 text-primary" aria-hidden /> : null}
+              {item.code === value ? (
+                <Check className="size-4 shrink-0 text-primary" aria-hidden />
+              ) : null}
             </ComboboxItem>
           )}
         </ComboboxList>

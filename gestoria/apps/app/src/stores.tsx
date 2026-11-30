@@ -16,8 +16,8 @@ import {
   PageShell,
   type Place,
   PlaceSwitcher,
-  RowActions,
   type RowActionItem,
+  RowActions,
   SideDockProvider,
   SideDockSlot,
   type StripNotice,
@@ -66,7 +66,7 @@ import {
   useRef,
   useState,
 } from "react"
-import { AccountChrome, signOutAccount, StaffEntryCard, useAdminAccess } from "./account-chrome"
+import { AccountChrome, StaffEntryCard, signOutAccount, useAdminAccess } from "./account-chrome"
 import { HelpMenuItem, StoreHelpButton } from "./help"
 import { accountToken, authClient, forgetToken, forgetUser } from "./lib/account"
 import { ApiError, api, type Me, type MyStore, type MySupportState, ROLES } from "./lib/api"
@@ -666,7 +666,8 @@ function StoreRow({
   const logoUrl = useStoreLogoUrl(store.id, store.logo?.version ?? null)
   const initial = store.name.trim().charAt(0).toUpperCase() || "T"
   let serie = 0
-  for (const ch of store.name) serie = (serie * 31 + (ch.codePointAt(0) ?? 0)) % SERIES_INICIAL.length
+  for (const ch of store.name)
+    serie = (serie * 31 + (ch.codePointAt(0) ?? 0)) % SERIES_INICIAL.length
   const actions: RowActionItem[] = store.canLeave
     ? [
         {
@@ -690,7 +691,9 @@ function StoreRow({
     <li className="relative flex flex-wrap items-center gap-3 rounded-xl border bg-card p-4 transition-colors hover:bg-muted/50 has-[a:focus-visible]:ring-2 has-[a:focus-visible]:ring-ring">
       <Avatar className="size-11 shrink-0">
         {logoUrl ? <AvatarImage src={logoUrl} alt="" /> : null}
-        <AvatarFallback className={`bg-muted font-semibold ${SERIES_INICIAL[serie] ?? "text-series-1"}`}>
+        <AvatarFallback
+          className={`bg-muted font-semibold ${SERIES_INICIAL[serie] ?? "text-series-1"}`}
+        >
           {initial}
         </AvatarFallback>
       </Avatar>
@@ -708,7 +711,9 @@ function StoreRow({
       </div>
       <div className="relative flex shrink-0 items-center gap-1">
         <ChevronRight className="size-5 shrink-0 text-muted-foreground max-sm:hidden" aria-hidden />
-        {actions.length > 0 ? <RowActions label={`Acciones de ${store.name}`} items={actions} /> : null}
+        {actions.length > 0 ? (
+          <RowActions label={`Acciones de ${store.name}`} items={actions} />
+        ) : null}
       </div>
     </li>
   )

@@ -55,8 +55,8 @@ import {
   initialsOf,
   LINK_DOMAIN,
   type LinkCheck,
-  linkChangeWarning,
   LOGO_TYPES,
+  linkChangeWarning,
   linkFromText,
   MIN_LOGO_SIDE,
   pickProblem,
@@ -1242,7 +1242,9 @@ function LinkField({
               <span className="inline-flex items-center gap-1.5 text-success">
                 <CircleCheck aria-hidden className="size-4" />
                 Está libre.
-                {saved ? " Al guardar te confirmaremos qué links anteriores siguen funcionando." : ""}
+                {saved
+                  ? " Al guardar te confirmaremos qué links anteriores siguen funcionando."
+                  : ""}
               </span>
             ) : result.state === "owned" ? (
               <span className="inline-flex items-center gap-1.5 text-success">

@@ -24,6 +24,7 @@ import { BulkLoadPage } from "./bulk-load"
 import { CashPage } from "./cash"
 import { CatalogPage } from "./catalog"
 import { OrderPageSkeleton } from "./components/skeletons/order"
+import { NewStorePage } from "./create-store"
 import { CulqiPage } from "./culqi"
 import { CustomerPage, CustomersIndex, CustomersLayout } from "./customers"
 import { DeliveriesPage } from "./delivery-settings/page"
@@ -58,7 +59,6 @@ import {
   TwoFactorPage,
   VerifyEmailSentPage,
 } from "./sign-in"
-import { NewStorePage } from "./create-store"
 import { SofiPage, sofiSearch } from "./sofi"
 import { InvitationPage, StoreLayout, StoresPage } from "./stores"
 import "./styles.css"

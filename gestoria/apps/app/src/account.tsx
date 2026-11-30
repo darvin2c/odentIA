@@ -111,7 +111,10 @@ function AccountFrame({ children }: { children: (me: Me) => ReactNode }) {
       </div>
     )
   return (
-    <AccountChrome me={me.data} backToStores={me.data.stores.length > 0 || me.data.invitations.length > 0}>
+    <AccountChrome
+      me={me.data}
+      backToStores={me.data.stores.length > 0 || me.data.invitations.length > 0}
+    >
       <GestoriaAccount>{children(me.data)}</GestoriaAccount>
     </AccountChrome>
   )

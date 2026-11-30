@@ -57,9 +57,7 @@ export function buildSetupChecklist(
       label: "Cómo cobras y entregas",
       done: facts.payments.length > 0 && facts.deliveries.length > 0,
       path:
-        facts.payments.length === 0
-          ? `${CONFIG_PATH}/payment-methods`
-          : `${CONFIG_PATH}/delivery`,
+        facts.payments.length === 0 ? `${CONFIG_PATH}/payment-methods` : `${CONFIG_PATH}/delivery`,
       activePaths: [`${CONFIG_PATH}/payment-methods`, `${CONFIG_PATH}/delivery`],
       hint:
         facts.payments.length === 0

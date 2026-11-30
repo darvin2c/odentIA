@@ -201,9 +201,7 @@ function ChecklistRow({
       aria-hidden
       className={cn(
         "flex size-4.5 shrink-0 items-center justify-center rounded-full border transition-colors",
-        item.done
-          ? "border-success bg-success text-white"
-          : "border-border bg-card",
+        item.done ? "border-success bg-success text-white" : "border-border bg-card",
       )}
     >
       {item.done ? <Check className="size-3" strokeWidth={3} /> : null}

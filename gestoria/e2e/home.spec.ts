@@ -6,9 +6,9 @@ import { ACCOUNT, API_PORT, STORE_ID, surface, WEB, type Who } from "./environme
 /**
  * Inicio y los primeros pasos en un navegador (lienzo «gestorIA como odentIA», tableros 5 y 16),
  * contra su servidor y su base de verdad:
- * - Carmen crea Tortas Carmen y la tienda abre en Inicio con «Tu tienda está casi lista»: cada
- *   paso se marca con lo guardado, abre su apartado con «Volver a Inicio», «No lo necesito» salta
- *   lo que no aplica y, cuando no falta ninguno, la lista se va y no vuelve.
+ * - Carmen crea su tienda en 3 pasos (lienzo «Crear tu tienda») y abre en Inicio; «Lo que falta»
+ *   vive en el menú en computadora (se comprime y se recuerda) y en Inicio en el celular, y cada
+ *   paso se marca con lo guardado.
  * - En Calzados Rosa, «Te toca»: el pago de Camila se confirma con «Ver y confirmar», que abre el
  *   cajón del pedido con su captura; lo que no se entregó lleva «Pasar a…». Ventas ve lo suyo, sin los
  *   totales de dinero.
@@ -82,20 +82,22 @@ test("una tienda nueva se crea en 3 pasos y «Lo que falta» vive en el menú", 
   await page.setViewportSize(DESKTOP)
   await page.goto("/s/new")
   // Paso 1: el nombre propone la dirección web.
-  await expect(page.getByText("Paso 1 de 3", { exact: false })).toBeVisible()
+  await expect(page.getByRole("paragraph").filter({ hasText: "Paso 1 de 3" })).toBeVisible()
   await page.getByLabel("Nombre de tu tienda").fill("Tortas Carmen Huanca")
   await page.getByRole("button", { name: "Continuar" }).click()
   // Paso 2: la dirección, comprobada en vivo.
-  await expect(page.getByText("Paso 2 de 3", { exact: false })).toBeVisible()
+  await expect(page.getByRole("paragraph").filter({ hasText: "Paso 2 de 3" })).toBeVisible()
   await expect(page.getByLabel("Dirección web de tu tienda")).toHaveValue("tortascarmenhuanca")
   await expect(page.getByLabel("Dirección web de tu tienda")).toBeFocused()
   await page.getByRole("button", { name: "Continuar" }).click()
   // Paso 3: Perú y soles por defecto.
-  await expect(page.getByText("Paso 3 de 3", { exact: false })).toBeVisible()
+  await expect(page.getByRole("paragraph").filter({ hasText: "Paso 3 de 3" })).toBeVisible()
   await page.getByRole("button", { name: "Crear mi tienda" }).click()
-  await expect(page).toHaveURL(/\/s\/[0-9a-f-]{36}\/?$/)
+  await expect(page).toHaveURL(/\/s\/[0-9a-f-]{36}\/?(\?created=1)?$/)
   const storeId = new URL(page.url()).pathname.split("/")[2] ?? ""
-  await expect(page.getByRole("heading", { name: /, Carmen$/ })).toBeVisible()
+  await expect(
+    page.getByRole("heading", { name: /^Hola, Carmen\. Tu tienda ya está creada/ }),
+  ).toBeVisible()
 
   // En computadora, en el menú y no en Inicio: crear la tienda ya cuenta; sin WhatsApp listo, 4.
   const menu = page.getByRole("region", { name: "Lo que falta", exact: true })
@@ -267,7 +269,8 @@ test.describe("«Te toca» en Calzados Rosa", () => {
     await expect(figures.getByText("Sale hoy", { exact: true })).toBeVisible()
     await expect(figures.getByText("Cobrado hoy", { exact: true })).toHaveCount(0)
     await expect(figures.getByText("Falta cobrar", { exact: true })).toHaveCount(0)
-    await expect(page.getByRole("region", { name: "Tu tienda está casi lista" })).toHaveCount(0)
+    // Ventas no ve los pasos de configuración.
+    await expect(page.getByRole("region", { name: /^Lo que falta/ })).toHaveCount(0)
     const toDo = page.getByRole("region", { name: "Te toca" })
     await expect(
       toDo.getByRole("listitem").filter({ hasText: "Martín Vega" }).getByRole("button", {

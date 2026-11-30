@@ -1182,7 +1182,10 @@ describe("crear tu tienda con su dirección web (lienzo «Crear tu tienda»)", (
         `https://servidor.gestoria.test/api/stores/${carmenStore}/brand`,
         {
           method: "POST",
-          headers: { origin: WEB, authorization: `Bearer ${await tokenFor(p.id, p.email, p.name)}` },
+          headers: {
+            origin: WEB,
+            authorization: `Bearer ${await tokenFor(p.id, p.email, p.name)}`,
+          },
           body: form,
         },
       )
@@ -1217,9 +1220,7 @@ describe("crear tu tienda con su dirección web (lienzo «Crear tu tienda»)", (
     expect(early.status).toBe(409)
     expect(early.json.error.fields).toHaveProperty("link")
     // La app no ve ni toca la tabla del bloqueo.
-    await expect(
-      db.appDb.execute(sql`select count(*) from store_link_cooldown`),
-    ).rejects.toThrow()
+    await expect(db.appDb.execute(sql`select count(*) from store_link_cooldown`)).rejects.toThrow()
     // Pasados los 90 días, sí.
     await db.ownerDb
       .update(storeLinkCooldown)

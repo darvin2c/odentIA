@@ -1437,7 +1437,11 @@ export function createApp(deps: AppDeps) {
   app.get("/api/stores/link-check", async (c) => {
     const person = c.get("person")
     if (!linkCheckLimit.hit(`${person.userId}:${clientIp(c.req.raw.headers)}`))
-      throw new StoreError(429, "TOO_MANY_REQUESTS", "Hiciste muchas consultas seguidas. Espera un momento.")
+      throw new StoreError(
+        429,
+        "TOO_MANY_REQUESTS",
+        "Hiciste muchas consultas seguidas. Espera un momento.",
+      )
     const rawCountry = queryOf(c, "country", "pais")?.trim().toUpperCase() ?? null
     const country = rawCountry && /^[A-Z]{2}$/.test(rawCountry) ? rawCountry : "PE"
     c.header("Cache-Control", "no-store")
