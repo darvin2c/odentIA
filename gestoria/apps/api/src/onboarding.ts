@@ -147,7 +147,7 @@ export async function chargingPaymentsIn(tx: Db, storeId: string) {
     .where(
       and(
         eq(storePaymentLink.storeId, storeId),
-        sql`(${storePaymentLink.provider} <> 'culqi' or exists (select 1 from store_link l where l.store_id = ${storeId} and l.current))`,
+        sql`(${storePaymentLink.provider} = 'mercadopago' or exists (select 1 from store_link l where l.store_id = ${storeId} and l.current))`,
       ),
     )
   const payments = await tx
