@@ -7,3 +7,57 @@ html.cart-open .sf-page {
   background: var(--lowsoft);
   color: var(--low);
 }
+/* Distrito o zona con búsqueda (`PlacePicker`): la lista bajo el campo, con el precio a la derecha. */
+.vp .vp-field.place label {
+  font: inherit;
+}
+.vp .place-box {
+  position: relative;
+}
+.vp .place-list {
+  position: absolute;
+  z-index: 30;
+  left: 0;
+  right: 0;
+  top: calc(100% + 4px);
+  max-height: 264px;
+  overflow-y: auto;
+  margin: 0;
+  padding: 4px;
+  list-style: none;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.14);
+}
+.vp .place-list li[role="option"] {
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 0 10px;
+  border-radius: 9px;
+  font-weight: 500;
+  cursor: pointer;
+}
+.vp .place-list li[role="option"].on {
+  background: var(--soft);
+}
+.vp .place-list li[role="option"][aria-selected="true"] span {
+  font-weight: 700;
+}
+.vp .place-list li b {
+  font-weight: 600;
+  color: var(--ink2);
+  text-align: right;
+  font-size: 13.5px;
+}
+.vp .place-list li b.gratis-t {
+  color: var(--ok);
+}
+.vp .place-none {
+  padding: 10px;
+  color: var(--ink2);
+  font-weight: 500;
+}

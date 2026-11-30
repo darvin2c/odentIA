@@ -1,5 +1,6 @@
 import type { OrderState } from "./orders"
 import type { SaleState } from "./product"
+import { money } from "./store"
 
 /** El tipo de un medio de pago de la tienda (`PAYMENT_KINDS` de la base). */
 export type PaymentKind = "yape" | "plin" | "transfer" | "cash" | "pos" | "link" | "other"
@@ -269,47 +270,77 @@ export function tierFor(page: Showcase, choice: Choice) {
 
 /**
  * Lo que dice Sofi junto a la foto, en la vitrina: lo que hay en su talla, la promoción o un dato
- * de la ficha. Sale solo de la ficha: si no hay qué decir, invita a preguntarle.
+ * de la ficha. Sale solo de la ficha: si no hay qué decir, invita a preguntarle. La promoción y la
+ * liquidación las dice con ganas y con lo que es verdad (el precio, lo que ahorra, lo que queda y
+ * hasta cuándo vale), nunca con una urgencia inventada; `promo` pide invitar a llevarlo.
  */
 export function bubble(
   page: Showcase,
   choice: Choice,
-): { text: string; action: { label: string; color: string } | null } {
+): { text: string; action: { label: string; color: string } | null; promo: boolean } {
   const { product } = page
-  if (choice.size) {
-    const here = variantOf(page, choice)
-    if (here && !here.available) {
-      const other = product.variants.find(
-        (v) => same(v.size, choice.size) && v.available && !same(v.color, choice.color),
-      )
-      if (other?.color)
-        return {
-          text: `En ${other.color} sí hay ${choice.size}.`,
-          action: { label: `Ver en ${other.color}`, color: other.color },
-        }
+  const m = (cents: number) => money(cents, page.store.currency)
+  const here = choice.size ? variantOf(page, choice) : null
+  if (choice.size && here && !here.available) {
+    const other = product.variants.find(
+      (v) => same(v.size, choice.size) && v.available && !same(v.color, choice.color),
+    )
+    if (other?.color)
       return {
-        text: `Se agotó la ${choice.size}. Pregúntame y te aviso cuando vuelva.`,
-        action: null,
+        text: `En ${other.color} sí hay ${choice.size}.`,
+        action: { label: `Ver en ${other.color}`, color: other.color },
+        promo: false,
       }
+    return {
+      text: `Se agotó la ${choice.size}. Pregúntame y te aviso cuando vuelva.`,
+      action: null,
+      promo: false,
     }
-    if (here?.left)
-      return {
-        text: `${here.left === 1 ? "Queda 1" : `Quedan ${here.left}`} en tu ${choice.size}${choice.color && product.colors.length > 1 ? ` en ${choice.color}` : ""}.`,
-        action: null,
-      }
   }
-  if (product.stateText) return { text: `${product.stateText}.`, action: null }
+  const left = here?.left
+    ? `${here.left === 1 ? "queda 1" : `quedan ${here.left}`} en tu ${choice.size}${choice.color && product.colors.length > 1 ? ` en ${choice.color}` : ""}`
+    : null
+  const andLeft = left ? ` y ${left}` : ""
+  const shown = shownPrice(page, choice)
+  if (product.state === "clearance" && shown)
+    return {
+      text: `¡Está en Liquidación! ${m(shown.priceCents)} precio final${andLeft}.`,
+      action: null,
+      promo: true,
+    }
   const promo = promotionFor(page, choice)
   if (promo) {
     const { name, percentOff, until } = promo.promotion
-    const where = promo.sizes?.length
-      ? ` en ${promo.sizes.length === 1 ? "la" : "las"} ${listOf(promo.sizes)}`
-      : ""
-    return { text: `${name}: ${percentOff} % menos${where} hasta el ${until}.`, action: null }
+    const untilText = until ? ` hasta el ${until}` : ""
+    if (promo.sizes?.length)
+      return {
+        text: `¡${name}! ${percentOff} % menos en ${promo.sizes.length === 1 ? "la" : "las"} ${listOf(promo.sizes)}${untilText}.`,
+        action: null,
+        promo: true,
+      }
+    if (shown && shown.priceCents < shown.listCents)
+      return {
+        text: `¡${name}! Hoy está ${m(shown.priceCents)} en vez de ${m(shown.listCents)}: te ahorras ${m(shown.listCents - shown.priceCents)}${andLeft}.`,
+        action: null,
+        promo: true,
+      }
+    return {
+      text: `¡${name}! ${percentOff} % menos${untilText}${andLeft}.`,
+      action: null,
+      promo: true,
+    }
   }
+  if (left)
+    return { text: `${left[0]!.toUpperCase()}${left.slice(1)}.`, action: null, promo: false }
+  if (product.stateText) return { text: `${product.stateText}.`, action: null, promo: false }
   const fact = product.facts[0]
-  if (fact) return { text: `${fact.label}: ${fact.value.toLowerCase()}.`, action: null }
-  return { text: `Pregúntame lo que quieras de ${product.name.toLowerCase()}.`, action: null }
+  if (fact)
+    return { text: `${fact.label}: ${fact.value.toLowerCase()}.`, action: null, promo: false }
+  return {
+    text: `Pregúntame lo que quieras de ${product.name.toLowerCase()}.`,
+    action: null,
+    promo: false,
+  }
 }
 
 /** «35, 36 y 37». */
@@ -377,12 +408,15 @@ export function storeBenefits(
 ): { title: string; sub: string }[] {
   const out: { title: string; sub: string }[] = []
   const primary = store.deliveries[0]
-  const parcel = store.deliveries.find((d) => d.type === "ParcelService" || /agencia|provincia/i.test(d.name))
+  const parcel = store.deliveries.find(
+    (d) => d.type === "ParcelService" || /agencia|provincia/i.test(d.name),
+  )
   const freeFrom = storeFreeFrom(store)
   if (primary) {
     out.push({
       title: primaryDeliveryTitle(primary) ?? primary.name,
-      sub: primary.eta && !/mañana|hoy/i.test(primary.eta) ? primary.eta : "Eliges el día y la hora",
+      sub:
+        primary.eta && !/mañana|hoy/i.test(primary.eta) ? primary.eta : "Eliges el día y la hora",
     })
   }
   if (freeFrom) {
@@ -426,7 +460,9 @@ function openingSummary(hours: NonNullable<ShowcaseDelivery["openingHours"]>[num
 
 /** La línea de dirección y horario del pie de la tienda, con lo guardado en Entregas y Datos. */
 export function storeFooterInfo(store: Showcase["store"]): string {
-  const pickup = store.deliveries.find((d) => d.type === "OnSitePickup" || /recojo|tienda/i.test(d.name))
+  const pickup = store.deliveries.find(
+    (d) => d.type === "OnSitePickup" || /recojo|tienda/i.test(d.name),
+  )
   const parts = [store.name]
   if (pickup?.details) parts.push(pickup.details)
   if (pickup?.openingHours?.[0]) parts.push(openingSummary(pickup.openingHours[0]))

@@ -8,6 +8,8 @@
  * - El carrito cuenta lo que lleva con `cartState` y `cartLive`. La página avisa `ready` al
  *   montarse: quien ya estaba escuchando vuelve a mandar su estado.
  */
+import type { FreeNote } from "@gestoria/app/storefront/product"
+
 export const EVENTS = {
   add: "gestoria:storefront:add",
   added: "gestoria:storefront:added",
@@ -42,8 +44,9 @@ export interface AddedResultDetail {
   size: string | null
   totalCents: number | null
   holdHours: number
-  freeMissingCents: number | null
-  freeRatio: number | null
+  /** El total todavía no lleva el envío: falta elegir el distrito o la zona. */
+  deliveryPending: boolean
+  free: FreeNote | null
   problem: string | null
 }
 
@@ -65,6 +68,8 @@ export interface CartDetail {
 
 export interface WhatsAppDetail {
   store: string
+  /** El producto que mira, para el mensaje si todavía no lleva nada. */
+  looking?: string | null
 }
 
 export interface CartState {
@@ -94,8 +99,7 @@ export interface CartLiveDetail {
   customerName: string | null
   orderCode: string | null
   orderUrl: string | null
-  freeMissingCents: number | null
-  freeRatio: number | null
+  free: FreeNote | null
   lines: CartLiveLine[]
 }
 

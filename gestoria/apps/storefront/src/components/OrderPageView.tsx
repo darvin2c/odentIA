@@ -13,7 +13,7 @@ import { type ChangeEvent, useEffect, useRef, useState } from "react"
 import { homeHref } from "../lib/catalog"
 import { request } from "../lib/events"
 import { InvoiceSheet } from "./cart/CartSheets"
-import { WhatsAppSheet } from "./useStorefront"
+import { openWhatsApp } from "./useStorefront"
 
 export interface PublicOrderInvoice {
   offered: boolean
@@ -172,7 +172,7 @@ function ManualProofSheet({
   if (!chosen) return null
   const isBank = chosen.kind === "transfer"
   const copyTarget = isBank
-    ? (chosen.cci || chosen.accountNumber || "")
+    ? chosen.cci || chosen.accountNumber || ""
     : (chosen.phone?.replace(/^\+51/, "") ?? "")
 
   const handleFile = async (e: ChangeEvent<HTMLInputElement>) => {
@@ -339,8 +339,10 @@ export function OrderPageView({
   const [manualOpenId, setManualOpenId] = useState<string | null>(null)
   const [lessWarning, setLessWarning] = useState(false)
   const [startingPay, setStartingPay] = useState(false)
-  const [waOpen, setWaOpen] = useState(false)
   const [search, setSearch] = useState("")
+  // Desde el pedido, WhatsApp abre con su número de pedido ya escrito (sin el carrito).
+  const orderWhatsApp = () =>
+    void openWhatsApp(storeObj, `Hola, es sobre mi pedido ${summary.code}.`, { withCart: false })
 
   // Abrir hoja manual si llega con `?manual=<id>` desde «Otras formas de pagar» del carrito.
   useEffect(() => {
@@ -350,7 +352,11 @@ export function OrderPageView({
       setManualOpenId(manual)
       params.delete("manual")
       const q = params.toString()
-      window.history.replaceState(null, "", q ? `${window.location.pathname}?${q}` : window.location.pathname)
+      window.history.replaceState(
+        null,
+        "",
+        q ? `${window.location.pathname}?${q}` : window.location.pathname,
+      )
     }
   }, [summary.manualMethods, summary.paid, summary.state])
 
@@ -369,19 +375,12 @@ export function OrderPageView({
   const lastProof = proofs.at(-1)
   const showLessWarning = lessWarning || Boolean(lastProof?.looksLess)
   const inReview =
-    summary.state === "to_confirm" ||
-    pendingCents > 0 ||
-    lastProof?.status === "in_review"
+    summary.state === "to_confirm" || pendingCents > 0 || lastProof?.status === "in_review"
   const proofRejected =
-    !summary.paid &&
-    !inReview &&
-    summary.state === "to_pay" &&
-    lastProof?.status === "not_arrived"
+    !summary.paid && !inReview && summary.state === "to_pay" && lastProof?.status === "not_arrived"
   const isConfirmedOrder =
     summary.paid ||
-    (summary.state !== "to_pay" &&
-      summary.state !== "to_confirm" &&
-      summary.state !== "cancelled")
+    (summary.state !== "to_pay" && summary.state !== "to_confirm" && summary.state !== "cancelled")
   const isConfirmingGateway = gatewayActive || startingPay
 
   const openSofi = () => {
@@ -420,8 +419,7 @@ export function OrderPageView({
     summary.delivery.zone && !RING_TIERS.has(summary.delivery.zone.trim().toLowerCase())
       ? summary.delivery.zone
       : null
-  const shippingLabel =
-    publicZone ? `Envío a ${publicZone}` : (summary.delivery.name || "Envío")
+  const shippingLabel = publicZone ? `Envío a ${publicZone}` : summary.delivery.name || "Envío"
 
   const summaryRows = (
     <>
@@ -463,10 +461,7 @@ export function OrderPageView({
             <div>
               <b>{line.name}</b>
               <p className="vp-muted">
-                {[
-                  line.variant,
-                  line.quantity === 1 ? "1 par" : `${line.quantity} unidades`,
-                ]
+                {[line.variant, line.quantity === 1 ? "1 par" : `${line.quantity} unidades`]
                   .filter(Boolean)
                   .join(" · ")}
               </p>
@@ -498,18 +493,14 @@ export function OrderPageView({
         </b>
         <br />
         <span className="vp-muted">
-          {[summary.name, publicZone ?? summary.delivery.name]
-            .filter(Boolean)
-            .join(" · ")}
+          {[summary.name, publicZone ?? summary.delivery.name].filter(Boolean).join(" · ")}
         </span>
       </p>
     </section>
   )
 
   const canEditInvoice =
-    invoiceState.offered &&
-    summary.state !== "cancelled" &&
-    !invoiceState.requested?.issued
+    invoiceState.offered && summary.state !== "cancelled" && !invoiceState.requested?.issued
 
   const invoiceBox = invoiceState.offered ? (
     invoiceState.requested ? (
@@ -640,11 +631,7 @@ export function OrderPageView({
     "Entregado",
   ]
   const currentStepIndex =
-    summary.state === "delivered"
-      ? 5
-      : summary.state === "on_the_way"
-        ? 3
-        : 2
+    summary.state === "delivered" ? 5 : summary.state === "on_the_way" ? 3 : 2
 
   const showPayBar =
     !isConfirmingGateway &&
@@ -910,9 +897,9 @@ export function OrderPageView({
                     ¿Dudas? Pregúntale a Sofi
                   </button>
 
-                  <button type="button" className="wsp" onClick={() => setWaOpen(true)}>
-                    <VpWhatsAppIcon />
-                    Seguir por WhatsApp
+                  <button type="button" className="vp-link wa-link" onClick={orderWhatsApp}>
+                    <VpWhatsAppIcon size={18} />
+                    Escribir por WhatsApp
                   </button>
                 </section>
               </div>
@@ -920,7 +907,7 @@ export function OrderPageView({
           )}
         </main>
 
-        <VpFooter store={storeObj} onWhatsApp={() => setWaOpen(true)} />
+        <VpFooter store={storeObj} onWhatsApp={orderWhatsApp} />
       </div>
 
       {showPayBar ? (
@@ -938,11 +925,7 @@ export function OrderPageView({
             <b className="disp">{m(summary.payNowCents)}</b>
           </span>
           {!expired ? (
-            <form
-              method="post"
-              style={{ flex: 1, display: "flex" }}
-              onSubmit={handlePaySubmit}
-            >
+            <form method="post" style={{ flex: 1, display: "flex" }} onSubmit={handlePaySubmit}>
               <button type="submit" className="vp-btn">
                 Pagar ahora
               </button>
@@ -1023,8 +1006,6 @@ export function OrderPageView({
           }}
         />
       ) : null}
-
-      <WhatsAppSheet open={waOpen} store={storeObj} onClose={() => setWaOpen(false)} />
     </div>
   )
 }

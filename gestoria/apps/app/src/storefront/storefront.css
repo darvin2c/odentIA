@@ -1410,7 +1410,11 @@
   --low: #8a4300;
   --lowsoft: #fff0dc;
   --chat: #efece7;
-  font: 15px / 1.45 "Figtree Variable", Figtree, system-ui, sans-serif;
+  font:
+    15px / 1.45 "Figtree Variable",
+    Figtree,
+    system-ui,
+    sans-serif;
   color: var(--ink);
   background: var(--screen);
   position: relative;
@@ -1765,6 +1769,18 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
+}
+/* Pedir por WhatsApp: un enlace discreto, que no compite con «Pagar ahora». */
+.vp .vp-link.wa-link {
+  gap: 7px;
+  color: var(--ink2);
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.vp .vp-link.wa-link svg {
+  color: #1f9d55;
+  flex: none;
 }
 .vp .vp-link.en {
   padding: 11px 4px;
@@ -2386,6 +2402,17 @@
   object-fit: cover;
   display: block;
 }
+/* La oferta del inicio con Sofi al lado, que salta como en el prototipo. */
+.vp .stage .tag.con-sofi {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 12px 4px 6px;
+}
+.vp .stage .tag.con-sofi .sofi-orb {
+  animation: sofi-hop 14s ease-in-out 1s infinite;
+  transform-origin: 50% 100%;
+}
 .vp .vp-big .tag {
   position: absolute;
   left: 12px;
@@ -2514,6 +2541,71 @@
 }
 .vp .datos-e b {
   font-weight: 700;
+}
+/* «Detalles» de la ficha: tarjeta blanca, un dato por línea (bajo la descripción en computadora,
+   tras «Agregar» en celular). */
+.vp .vp-det {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.vp .vp-det h2 {
+  font-size: 17px;
+}
+.vp .vp-det .datos-e {
+  margin: 0;
+  gap: 8px;
+}
+.vp .vp-det.web {
+  display: none;
+}
+.vp.web .vp-det.web {
+  display: flex;
+}
+.vp.web .vp-det.cel {
+  display: none;
+}
+@media (min-width: 900px) {
+  .vp.flow .vp-det.web {
+    display: flex;
+  }
+  .vp.flow .vp-det.cel {
+    display: none;
+  }
+}
+/* La descripción con su formato: párrafos y listas. */
+.vp .vp-side .desc {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.vp .vp-side .desc ul {
+  margin: 0;
+  padding-left: 20px;
+  list-style: disc;
+}
+/* Sofi salta una vez al contar algo bueno (una promoción): el mismo salto de `sofi-hop`. */
+.vp .globo.hop1 .sofi-orb {
+  animation: sofi-hop-once 1.4s ease-in-out 0.5s 1 both;
+  transform-origin: 50% 100%;
+}
+@keyframes sofi-hop-once {
+  0%,
+  100% {
+    transform: none;
+  }
+  28% {
+    transform: translateY(-7px);
+  }
+  50% {
+    transform: translateY(0) scale(1.05, 0.95);
+  }
+  67% {
+    transform: translateY(-2.5px);
+  }
+  84% {
+    transform: none;
+  }
 }
 .vp .vp-sec {
   padding: 0 12px;

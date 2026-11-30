@@ -1,3 +1,5 @@
+import type { FreeNote } from "@gestoria/app/storefront/product"
+
 /**
  * El carrito de la vitrina como lo da la API (`apps/api/src/storefront-cart.ts`) y las cuentas de
  * pantalla que no son de dinero: lo que cuesta al pedir lo dice siempre el servidor.
@@ -14,6 +16,8 @@ export interface CartLineView {
   variantName: string | null
   unitCents: number | null
   listUnitCents: number | null
+  /** La promoción de hoy que baja su precio (su nombre), si hay. */
+  promotion?: string | null
   problem: { code: string; message: string } | null
 }
 
@@ -95,6 +99,8 @@ export interface Cart {
   id: string
   version: number
   state: "ordered" | "editing"
+  /** Llegó desde su chat de WhatsApp con la tienda. */
+  fromWhatsapp?: boolean
   currency: string
   lines: CartLineView[]
   subtotalCents?: number | null
@@ -136,6 +142,10 @@ export interface DeliveryOption {
     name: string
     priceCents: number
     freeFromCents?: number | null
+    /** Lo que pagaría de envío ahí con este carrito (la cuenta del servidor); 0: gratis. */
+    cents?: number | null
+    /** La tienda da envío gratis, pero esta zona no cuenta. */
+    freeNotHere?: boolean
     districts: { code: string; name: string }[]
   }[]
   agencies: string[]
@@ -199,11 +209,7 @@ export function setQuantity(
 }
 
 /** Cambiar de talla o color; si esa ya estaba, se juntan en su línea. */
-export function changeVariant(
-  lines: CartLineInput[],
-  from: string,
-  to: string,
-): CartLineInput[] {
+export function changeVariant(lines: CartLineInput[], from: string, to: string): CartLineInput[] {
   const moved = lines.find((l) => l.variantId === from)
   if (!moved || from === to) return lines
   if (!lines.some((l) => l.variantId === to))
@@ -220,6 +226,32 @@ export const countOf = (cart: Cart | null): number =>
 /** El total que dio el servidor (del pedido, de la cotización o del subtotal de líneas). */
 export const totalOf = (cart: Cart | null): number | null =>
   cart?.order?.totalCents ?? cart?.quote?.totalCents ?? cart?.subtotalCents ?? null
+
+/**
+ * Lo que se dice del envío gratis, siempre con lo que dio el servidor: «gratis» o «te faltan» solo
+ * con un lugar elegido que cuenta; sin lugar, «gratis desde» sin prometerlo; donde no cuenta, nada.
+ */
+export function freeNoteOf(
+  quote: Cart["quote"],
+  placeChosen: boolean,
+  storeFromCents: number | null,
+): FreeNote | null {
+  if (placeChosen) {
+    const free = freeDelivery(quote)
+    return free ? { kind: "missing", ...free } : null
+  }
+  return storeFromCents ? { kind: "from", fromCents: storeFromCents } : null
+}
+
+/** «Gratis», «S/ 10» o «S/ 10 · aquí no hay envío gratis»: lo que pagaría en esa zona. */
+export function placePriceText(
+  zone: DeliveryOption["zones"][number],
+  money: (cents: number) => string,
+): string {
+  const cents = zone.cents ?? zone.priceCents
+  if (cents === 0) return "Gratis"
+  return zone.freeNotHere ? `${money(cents)} · aquí no hay envío gratis` : money(cents)
+}
 
 /** La barra del envío gratis; null si en su zona no hay o no hay cotización. */
 export function freeDelivery(quote: Cart["quote"]): { missingCents: number; ratio: number } | null {

@@ -2,6 +2,7 @@ import { money } from "@gestoria/app/money"
 import { brandStyle, SofiOrb } from "@gestoria/app/storefront/frames"
 import { mediaFor, type Showcase, storeFreeFrom } from "@gestoria/app/storefront/lib"
 import {
+  type FreeNote,
   VpFooter,
   VpFreeBar,
   VpHeader,
@@ -9,18 +10,20 @@ import {
   VpWhatsAppIcon,
 } from "@gestoria/app/storefront/product"
 import { ShoppingBag } from "lucide-react"
-import { useCallback, useEffect, useMemo, useState } from "react"
+import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import {
+  type Cart,
   type CartDelivery,
   type CartLineView,
   type CartPreviewQuote,
   changeVariant,
   countOf,
   type DeliveryOption,
-  freeDelivery,
+  freeNoteOf,
   hoursText,
   orderPath,
   type PaymentOption,
+  placePriceText,
   setQuantity,
 } from "../../lib/cart"
 import { homeHref } from "../../lib/catalog"
@@ -32,12 +35,8 @@ import {
   EVENTS,
   request,
 } from "../../lib/events"
-import {
-  type InvoiceDraft,
-  readInvoiceDraft,
-  writeInvoiceDraft,
-} from "../../lib/invoice"
-import { WhatsAppSheet } from "../useStorefront"
+import { type InvoiceDraft, readInvoiceDraft, writeInvoiceDraft } from "../../lib/invoice"
+import { openWhatsApp, whatsappMessage } from "../useStorefront"
 import {
   type AbandonReason,
   ChangeItemSheet,
@@ -46,8 +45,57 @@ import {
   RescueSheet,
   WhyLeaveSheet,
 } from "./CartSheets"
+import { PlacePicker } from "./PlacePicker"
 import { useCart } from "./useCart"
 import "./cart.css"
+
+/** Lo que el servidor cotizó con el lugar ya elegido (o sin lugar que elegir); null si falta. */
+function placedQuote(view: Cart | null | undefined): Cart["quote"] {
+  if (view?.quote) return view.quote
+  const def = view?.defaultQuote
+  return def && def.deliveryCents !== null
+    ? {
+        subtotalCents: def.subtotalCents,
+        deliveryCents: def.deliveryCents,
+        totalCents: def.totalCents ?? def.subtotalCents,
+        freeFromCents: def.freeFromCents,
+      }
+    : null
+}
+
+/** El envío gratis del carrito: con su lugar, su regla; sin lugar, «gratis desde» sin prometer. */
+function viewFreeNote(view: Cart | null | undefined, storeFree: number | null): FreeNote | null {
+  if (view?.order) return null
+  const quote = placedQuote(view)
+  return freeNoteOf(quote, quote !== null, storeFree)
+}
+
+/**
+ * Lo que ahorra con las promociones de hoy, con su nombre si es una sola: solo lo que es verdad
+ * (lista menos el precio que dio el servidor), nunca una urgencia.
+ */
+function promoSavingOf(lines: CartLineView[]): { name: string | null; cents: number } | null {
+  const promoted = lines.filter(
+    (l) =>
+      l.promotion &&
+      !l.problem &&
+      l.unitCents !== null &&
+      l.listUnitCents !== null &&
+      l.listUnitCents > l.unitCents,
+  )
+  const cents = promoted.reduce(
+    (sum, l) => sum + ((l.listUnitCents ?? 0) - (l.unitCents ?? 0)) * l.quantity,
+    0,
+  )
+  if (cents <= 0) return null
+  const names = [...new Set(promoted.map((l) => l.promotion))]
+  return { name: names.length === 1 ? (names[0] ?? null) : null, cents }
+}
+
+/** El total todavía no lleva el envío: falta elegir el distrito o la zona. */
+function deliveryPendingOf(view: Cart | null): boolean {
+  return Boolean(view && !view.order && view.lines.length > 0 && !placedQuote(view))
+}
 
 function cn(...parts: (string | false | null | undefined)[]) {
   return parts.filter(Boolean).join(" ")
@@ -81,7 +129,10 @@ function untilWords(iso: string): string {
   return `${day} ${time}`
 }
 
-function dayWords(isoDate: string | null | undefined, days?: { date: string; label: string }[]): string | null {
+function dayWords(
+  isoDate: string | null | undefined,
+  days?: { date: string; label: string }[],
+): string | null {
   if (!isoDate) return null
   const found = days?.find((d) => d.date === isoDate)
   if (found) return found.label
@@ -198,7 +249,10 @@ const FIELD_DOM_ID: Record<MissingFieldKey, string> = {
   pickupDocument: "d-dni",
 }
 
-function firstMissingField(form: CartDelivery, method: DeliveryOption | undefined): MissingFieldKey | null {
+function firstMissingField(
+  form: CartDelivery,
+  method: DeliveryOption | undefined,
+): MissingFieldKey | null {
   if (!method) return null
   if (form.customerName.trim().length < 2) return "customerName"
   if (form.customerPhone.replace(/\D/g, "").length < 6) return "customerPhone"
@@ -248,7 +302,6 @@ export function CartCheckout({ store }: { store: Showcase["store"] }) {
   const [invoiceOpen, setInvoiceOpen] = useState(false)
   const [invoiceDraft, setInvoiceDraft] = useState<InvoiceDraft | null>(null)
   const [otherPayOpen, setOtherPayOpen] = useState<{ initialMethodId?: string | null } | null>(null)
-  const [waOpen, setWaOpen] = useState(false)
   const [search, setSearch] = useState("")
   const [localDone, setLocalDone] = useState<{ code: string; onDelivery: boolean } | null>(null)
   const [form, setForm] = useState<CartDelivery>(EMPTY_DELIVERY)
@@ -325,20 +378,12 @@ export function CartCheckout({ store }: { store: Showcase["store"] }) {
     const saved = data?.delivery
     const draft = readDraft(link)
     const base = draft ?? saved ?? EMPTY_DELIVERY
-    const chosenMethod =
-      orderable.find((d) => d.id === base.deliveryMethodId) ?? orderable[0]
-    const defaultDistrict =
-      chosenMethod?.zoneBy === "district"
-        ? (base.district ?? chosenMethod.zones[0]?.districts[0]?.code ?? null)
-        : null
-    const defaultZone =
-      chosenMethod?.zoneBy === "zone"
-        ? (base.zone ?? chosenMethod.zones[0]?.name ?? null)
-        : null
+    const chosenMethod = orderable.find((d) => d.id === base.deliveryMethodId) ?? orderable[0]
+    // El distrito o la zona los elige ella: sin elegir, no se cotiza ni se promete un envío.
+    const defaultDistrict = chosenMethod?.zoneBy === "district" ? (base.district ?? null) : null
+    const defaultZone = chosenMethod?.zoneBy === "zone" ? (base.zone ?? null) : null
     const validBaseDay =
-      base.deliverOn && options.days?.some((d) => d.date === base.deliverOn)
-        ? base.deliverOn
-        : null
+      base.deliverOn && options.days?.some((d) => d.date === base.deliverOn) ? base.deliverOn : null
     const defaultDay = validBaseDay ?? options.days?.[0]?.date ?? null
     const defaultSlot =
       base.slot ??
@@ -440,86 +485,85 @@ export function CartCheckout({ store }: { store: Showcase["store"] }) {
     return null
   }, [data?.order?.heldUntil, count, holdHours, holdAnchorMs])
 
+  // Lo que lleva, con su foto y su talla en palabras: para la portada, la ficha, Sofi y WhatsApp.
+  const liveLines = useMemo<CartLiveDetail["lines"]>(
+    () =>
+      data?.order
+        ? data.order.lines.map((l, idx) => {
+            const matching = l.variantId
+              ? data.lines.find((x) => x.variantId === l.variantId)
+              : data.lines.find((x) => x.productName === l.productName)
+            const prodId = l.productId ?? matching?.productId ?? null
+            const varId = l.variantId ?? matching?.variantId ?? null
+            const page = prodId ? pages[prodId] : undefined
+            const v = varId ? page?.product.variants.find((item) => item.id === varId) : undefined
+            const photo = page
+              ? (mediaFor(page, v?.color ?? null).photos[0]?.thumbnail ?? null)
+              : null
+            return {
+              variantId: varId ?? `${idx}`,
+              productId: prodId,
+              productName: l.productName,
+              variantName: l.variantName || null,
+              quantity: l.quantity,
+              unitCents: l.unitCents,
+              photo,
+            }
+          })
+        : (data?.lines ?? []).map((l) => {
+            const page = l.productId ? pages[l.productId] : undefined
+            const v = page?.product.variants.find((item) => item.id === l.variantId)
+            const photo = page
+              ? (mediaFor(page, v?.color ?? null).photos[0]?.thumbnail ?? null)
+              : null
+            const formattedVariant = v
+              ? [v.color, v.size ? `${page?.product.columnLabel ?? "Talla"} ${v.size}` : null]
+                  .filter(Boolean)
+                  .join(" · ") || l.variantName
+              : l.variantName
+            return {
+              variantId: l.variantId,
+              productId: l.productId,
+              productName: l.productName ?? "Producto",
+              variantName: formattedVariant,
+              quantity: l.quantity,
+              unitCents: l.unitCents,
+              photo,
+            }
+          }),
+    [data, pages],
+  )
+
+  // Un toque abre WhatsApp con lo que quiere ya escrito (y el código del carrito, si hay).
+  const startWhatsApp = useRef((_looking: string | null) => {})
+  startWhatsApp.current = (looking) => {
+    const message = whatsappMessage(liveLines, data?.currency ?? store.currency, {
+      orderCode: data?.order?.code ?? null,
+      looking,
+    })
+    void openWhatsApp(store, message).then((error) => {
+      if (error) setAviso(error)
+    })
+  }
+
   useEffect(() => {
     if (!cart.loaded) return
     const sub = data?.subtotalCents ?? null
-    const serverQuote =
-      data?.quote ??
-      (data?.defaultQuote && data.defaultQuote.deliveryCents !== null
-        ? {
-            subtotalCents: data.defaultQuote.subtotalCents,
-            deliveryCents: data.defaultQuote.deliveryCents,
-            totalCents: data.defaultQuote.totalCents ?? data.defaultQuote.subtotalCents,
-            freeFromCents: data.defaultQuote.freeFromCents,
-          }
-        : null)
-    const free = freeDelivery(serverQuote)
-    const fallbackMissing =
-      !free && storeFree && count > 0 && sub !== null ? Math.max(0, storeFree - sub) : null
-    const fallbackRatio =
-      fallbackMissing !== null && storeFree
-        ? Math.min(1, (storeFree - fallbackMissing) / storeFree)
-        : null
-    const liveLines: CartLiveDetail["lines"] = data?.order
-      ? data.order.lines.map((l, idx) => {
-          const matching = l.variantId
-            ? data.lines.find((x) => x.variantId === l.variantId)
-            : data.lines.find((x) => x.productName === l.productName)
-          const prodId = l.productId ?? matching?.productId ?? null
-          const varId = l.variantId ?? matching?.variantId ?? null
-          const page = prodId ? pages[prodId] : undefined
-          const v = varId ? page?.product.variants.find((item) => item.id === varId) : undefined
-          const photo = page ? mediaFor(page, v?.color ?? null).photos[0]?.thumbnail ?? null : null
-          return {
-            variantId: varId ?? `${idx}`,
-            productId: prodId,
-            productName: l.productName,
-            variantName: l.variantName || null,
-            quantity: l.quantity,
-            unitCents: l.unitCents,
-            photo,
-          }
-        })
-      : (data?.lines ?? []).map((l) => {
-          const page = l.productId ? pages[l.productId] : undefined
-          const v = page?.product.variants.find((item) => item.id === l.variantId)
-          const photo = page ? mediaFor(page, v?.color ?? null).photos[0]?.thumbnail ?? null : null
-          const formattedVariant = v
-            ? [v.color, v.size ? `${page?.product.columnLabel ?? "Talla"} ${v.size}` : null]
-                .filter(Boolean)
-                .join(" · ") || l.variantName
-            : l.variantName
-          return {
-            variantId: l.variantId,
-            productId: l.productId,
-            productName: l.productName ?? "Producto",
-            variantName: formattedVariant,
-            quantity: l.quantity,
-            unitCents: l.unitCents,
-            photo,
-          }
-        })
-
+    const free = viewFreeNote(data, storeFree)
     const detail: CartLiveDetail = {
       store: link,
       count,
       totalCents:
-        data?.order?.totalCents ??
-        data?.quote?.totalCents ??
-        data?.defaultQuote?.totalCents ??
-        sub,
+        data?.order?.totalCents ?? data?.quote?.totalCents ?? data?.defaultQuote?.totalCents ?? sub,
       currency: data?.currency ?? store.currency,
       cartOpen: open,
       holdHours,
       heldUntil: data?.order?.heldUntil ?? (count > 0 ? cartHoldUntil : null),
       customerName:
-        data?.order?.customerName ||
-        data?.delivery?.customerName?.split(/\s+/)[0] ||
-        null,
+        data?.order?.customerName || data?.delivery?.customerName?.split(/\s+/)[0] || null,
       orderCode: data?.order?.code ?? null,
       orderUrl: data?.order?.url ?? null,
-      freeMissingCents: free ? free.missingCents : fallbackMissing,
-      freeRatio: free ? free.ratio : fallbackRatio,
+      free,
       lines: liveLines,
     }
     const tell = () =>
@@ -537,8 +581,8 @@ export function CartCheckout({ store }: { store: Showcase["store"] }) {
     data,
     holdHours,
     link,
+    liveLines,
     open,
-    pages,
     store.currency,
     storeFree,
   ])
@@ -562,30 +606,6 @@ export function CartCheckout({ store }: { store: Showcase["store"] }) {
           return
         }
         const sub = now?.cart.subtotalCents ?? null
-        const def = now?.cart.defaultQuote
-        const free = freeDelivery(
-          now?.cart.quote ??
-            (def && def.deliveryCents !== null
-              ? {
-                  subtotalCents: def.subtotalCents,
-                  deliveryCents: def.deliveryCents,
-                  totalCents: def.totalCents ?? def.subtotalCents,
-                  freeFromCents: def.freeFromCents,
-                }
-              : null),
-        )
-        const freeMissing =
-          free
-            ? free.missingCents
-            : storeFree && sub !== null
-              ? Math.max(0, storeFree - sub)
-              : null
-        const freeRatio =
-          free
-            ? free.ratio
-            : freeMissing !== null && storeFree
-              ? Math.min(1, (storeFree - freeMissing) / storeFree)
-              : null
         const addedDetail: AddedResultDetail = {
           store: link,
           ok,
@@ -597,11 +617,13 @@ export function CartCheckout({ store }: { store: Showcase["store"] }) {
             now?.cart.defaultQuote?.totalCents ??
             sub,
           holdHours: now?.options.holdHours ?? store.holdHours ?? 24,
-          freeMissingCents: freeMissing,
-          freeRatio,
+          deliveryPending: deliveryPendingOf(now?.cart ?? null),
+          free: viewFreeNote(now?.cart ?? null, storeFree),
           problem: ok ? null : (prob?.message ?? "No pudimos agregar ese producto."),
         }
-        window.dispatchEvent(new CustomEvent<AddedResultDetail>(EVENTS.added, { detail: addedDetail }))
+        window.dispatchEvent(
+          new CustomEvent<AddedResultDetail>(EVENTS.added, { detail: addedDetail }),
+        )
       })()
     }
     const onCart = (event: Event) => {
@@ -618,10 +640,10 @@ export function CartCheckout({ store }: { store: Showcase["store"] }) {
       void refresh()
     }
     const onWhatsApp = (event: Event) => {
-      const detail = (event as CustomEvent<{ store?: string }>).detail
+      const detail = (event as CustomEvent<{ store?: string; looking?: string | null }>).detail
       if (detail?.store !== link) return
       event.preventDefault()
-      setWaOpen(true)
+      startWhatsApp.current(detail.looking ?? null)
     }
     const onRefresh = (event: Event) => {
       const detail = (event as CustomEvent<{ store?: string }>).detail
@@ -638,7 +660,18 @@ export function CartCheckout({ store }: { store: Showcase["store"] }) {
       window.removeEventListener(EVENTS.whatsapp, onWhatsApp)
       window.removeEventListener("gestoria:storefront:cart-refresh", onRefresh)
     }
-  }, [add, cart.lastProblem, cart.latest, clearProblem, closeCart, link, openCart, refresh, store.holdHours, storeFree])
+  }, [
+    add,
+    cart.lastProblem,
+    cart.latest,
+    clearProblem,
+    closeCart,
+    link,
+    openCart,
+    refresh,
+    store.holdHours,
+    storeFree,
+  ])
 
   if (!open) return null
 
@@ -647,8 +680,7 @@ export function CartCheckout({ store }: { store: Showcase["store"] }) {
   const orderableDeliveries = options?.deliveries.filter((d) => d.orderable) ?? []
   const method =
     orderableDeliveries.find((d) => d.id === form.deliveryMethodId) ?? orderableDeliveries[0]
-  const districts =
-    method?.zones.flatMap((z) => z.districts.map((d) => ({ ...d, zone: z }))) ?? []
+  const districts = method?.zones.flatMap((z) => z.districts.map((d) => ({ ...d, zone: z }))) ?? []
 
   const pending = data?.order ?? null
   const currentZone = method?.zoneBy === "zone" ? form.zone : null
@@ -668,35 +700,32 @@ export function CartCheckout({ store }: { store: Showcase["store"] }) {
         ? data.defaultQuote
         : null
 
-  const activeQuote =
-    !editingDelivery && data?.quote ? data.quote : matchingPreview
+  const activeQuote = !editingDelivery && data?.quote ? data.quote : matchingPreview
 
   const subtotalCents = pending
     ? (pending.subtotalCents ?? null)
     : (activeQuote?.subtotalCents ?? data?.subtotalCents ?? null)
   const discountCents = pending?.discountCents ?? 0
-  const deliveryCents = pending
-    ? pending.deliveryCents
-    : (activeQuote?.deliveryCents ?? null)
+  const deliveryCents = pending ? pending.deliveryCents : (activeQuote?.deliveryCents ?? null)
   const totalCents = pending
     ? pending.totalCents
     : (activeQuote?.totalCents ?? data?.subtotalCents ?? null)
-  const payNowCents = pending
-    ? (pending.advanceCents || pending.totalCents)
-    : totalCents
+  const payNowCents = pending ? pending.advanceCents || pending.totalCents : totalCents
 
-  const freeBar = pending
-    ? null
-    : freeDelivery(
-        activeQuote && activeQuote.deliveryCents !== null
-          ? {
-              subtotalCents: activeQuote.subtotalCents,
-              deliveryCents: activeQuote.deliveryCents,
-              totalCents: activeQuote.totalCents ?? activeQuote.subtotalCents,
-              freeFromCents: activeQuote.freeFromCents,
-            }
-          : null,
-      )
+  // Con el lugar ya cotizado (o una entrega sin zonas), su regla; sin lugar, «gratis desde».
+  const placedPreview =
+    activeQuote && activeQuote.deliveryCents !== null
+      ? {
+          subtotalCents: activeQuote.subtotalCents,
+          deliveryCents: activeQuote.deliveryCents,
+          totalCents: activeQuote.totalCents ?? activeQuote.subtotalCents,
+          freeFromCents: activeQuote.freeFromCents,
+        }
+      : null
+  const freeNote = pending ? null : freeNoteOf(placedPreview, placedPreview !== null, storeFree)
+
+  // Lo que ahorra con las promociones de hoy (precio de lista menos el que da el servidor).
+  const promoSaving = pending ? null : promoSavingOf(data?.lines ?? [])
 
   const placeName = pending
     ? pending.deliveryZone
@@ -717,12 +746,11 @@ export function CartCheckout({ store }: { store: Showcase["store"] }) {
   const linkMethod = options?.payments.find((p) => p.collection === "link")
   const primaryPayment = linkMethod ?? options?.payments[0]
   const otherMethods =
-    options?.payments.filter((p) => (linkMethod ? p.collection !== "link" : p.id !== primaryPayment?.id)) ??
-    []
+    options?.payments.filter((p) =>
+      linkMethod ? p.collection !== "link" : p.id !== primaryPayment?.id,
+    ) ?? []
   const hasOnDelivery = Boolean(options?.payments.some((p) => p.collection === "on_delivery"))
-  const onlineNames = linkMethod
-    ? "Yape, tarjeta o Plin"
-    : (primaryPayment?.name ?? "Pago")
+  const onlineNames = linkMethod ? "Yape, tarjeta o Plin" : (primaryPayment?.name ?? "Pago")
 
   const firstName =
     pending?.customerName ||
@@ -833,9 +861,7 @@ export function CartCheckout({ store }: { store: Showcase["store"] }) {
         return
       }
       window.location.assign(
-        payment.collection === "proof"
-          ? `${path}?manual=${encodeURIComponent(payment.id)}`
-          : path,
+        payment.collection === "proof" ? `${path}?manual=${encodeURIComponent(payment.id)}` : path,
       )
       return
     }
@@ -918,7 +944,11 @@ export function CartCheckout({ store }: { store: Showcase["store"] }) {
         <span>{shippingLabel}</span>
         <span>
           {deliveryCents === null
-            ? "Según tu entrega"
+            ? method?.zoneBy === "district"
+              ? "Elige tu distrito"
+              : method?.zoneBy === "zone"
+                ? "Elige tu zona"
+                : "Según tu entrega"
             : deliveryCents === 0
               ? "Gratis"
               : m(deliveryCents)}
@@ -997,9 +1027,7 @@ export function CartCheckout({ store }: { store: Showcase["store"] }) {
                   {localDone.onDelivery ? " Pagas al recibir." : ""}
                 </p>
               </div>
-              <VpSofiBubble mood="happy">
-                ¡Listo! Te avisamos cuando salga tu pedido.
-              </VpSofiBubble>
+              <VpSofiBubble mood="happy">¡Listo! Te avisamos cuando salga tu pedido.</VpSofiBubble>
             </div>
             <div className="vp-col">
               <section className="vp-box">
@@ -1120,13 +1148,14 @@ export function CartCheckout({ store }: { store: Showcase["store"] }) {
                 </p>
               ) : null}
 
-              {freeBar ? (
-                <VpFreeBar
-                  currency={currency}
-                  missingCents={freeBar.missingCents}
-                  ratio={freeBar.ratio}
-                />
+              {promoSaving ? (
+                <VpSofiBubble mood="happy">
+                  {promoSaving.name ? `Con la ${promoSaving.name}` : "Con las ofertas de hoy"} te
+                  ahorras <b>{m(promoSaving.cents)}</b>.
+                </VpSofiBubble>
               ) : null}
+
+              {freeNote ? <VpFreeBar currency={currency} note={freeNote} /> : null}
 
               {/* Caja 1: Productos del carrito / pedido */}
               <section className="vp-box">
@@ -1195,7 +1224,9 @@ export function CartCheckout({ store }: { store: Showcase["store"] }) {
                           : null
                         const detailParts = [
                           v?.color ?? null,
-                          v?.size ? `${page?.product.columnLabel ?? "Talla"} ${v.size}` : line.variantName,
+                          v?.size
+                            ? `${page?.product.columnLabel ?? "Talla"} ${v.size}`
+                            : line.variantName,
                           line.quantity === 1 ? "1 par" : `${line.quantity} unidades`,
                         ].filter(Boolean)
                         return (
@@ -1210,9 +1241,7 @@ export function CartCheckout({ store }: { store: Showcase["store"] }) {
                             <div>
                               <b>{line.productName ?? "Producto ya no disponible"}</b>
                               <p className="vp-muted">{detailParts.join(" · ")}</p>
-                              {line.problem ? (
-                                <p className="mal">{line.problem.message}</p>
-                              ) : null}
+                              {line.problem ? <p className="mal">{line.problem.message}</p> : null}
                             </div>
                             <span className="der">
                               {line.unitCents !== null ? (
@@ -1316,8 +1345,7 @@ export function CartCheckout({ store }: { store: Showcase["store"] }) {
                   {slots.length > 0 && method.type !== "ParcelService" ? (
                     <div className="chips2">
                       {slots.map((s) => {
-                        const on =
-                          form.slot?.start === s.start && form.slot?.end === s.end
+                        const on = form.slot?.start === s.start && form.slot?.end === s.end
                         return (
                           <button
                             key={`${s.start}-${s.end}`}
@@ -1387,11 +1415,8 @@ export function CartCheckout({ store }: { store: Showcase["store"] }) {
                             onClick={() =>
                               updateForm({
                                 deliveryMethodId: d.id,
-                                district:
-                                  d.zoneBy === "district"
-                                    ? (d.zones[0]?.districts[0]?.code ?? null)
-                                    : null,
-                                zone: d.zoneBy === "zone" ? (d.zones[0]?.name ?? null) : null,
+                                district: null,
+                                zone: null,
                               })
                             }
                           >
@@ -1402,7 +1427,8 @@ export function CartCheckout({ store }: { store: Showcase["store"] }) {
                     </div>
                   ) : null}
 
-                  {method.type === "OnSitePickup" && (method.details || method.openingHours.length > 0) ? (
+                  {method.type === "OnSitePickup" &&
+                  (method.details || method.openingHours.length > 0) ? (
                     <p className="vp-muted">
                       {[method.details, ...method.openingHours.map(hoursText)]
                         .filter(Boolean)
@@ -1439,44 +1465,35 @@ export function CartCheckout({ store }: { store: Showcase["store"] }) {
                   </label>
 
                   {method.zoneBy === "district" ? (
-                    <label className="vp-field" htmlFor="d-distrito">
-                      Distrito
-                      <select
-                        id="d-distrito"
-                        className={cn(missingField === "district" && "falta")}
-                        value={form.district ?? ""}
-                        onChange={(e) => updateForm({ district: e.target.value || null })}
-                      >
-                        <option value="">Elige tu distrito</option>
-                        {districts
-                          .slice()
-                          .sort((a, b) => a.name.localeCompare(b.name, "es"))
-                          .map((d) => (
-                            <option key={d.code} value={d.code}>
-                              {d.name} · {m(d.zone.priceCents)}
-                            </option>
-                          ))}
-                      </select>
-                    </label>
+                    <PlacePicker
+                      id="d-distrito"
+                      label="Distrito"
+                      placeholder="Escribe tu distrito"
+                      invalid={missingField === "district"}
+                      value={form.district}
+                      onChange={(district) => updateForm({ district })}
+                      options={districts.map((d) => ({
+                        value: d.code,
+                        name: d.name,
+                        price: placePriceText(d.zone, m),
+                      }))}
+                    />
                   ) : null}
 
                   {method.zoneBy === "zone" ? (
-                    <label className="vp-field" htmlFor="d-zona">
-                      Distrito / Zona
-                      <select
-                        id="d-zona"
-                        className={cn(missingField === "zone" && "falta")}
-                        value={form.zone ?? ""}
-                        onChange={(e) => updateForm({ zone: e.target.value || null })}
-                      >
-                        <option value="">Elige tu zona</option>
-                        {method.zones.map((z) => (
-                          <option key={z.name} value={z.name}>
-                            {z.name} · {m(z.priceCents)}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
+                    <PlacePicker
+                      id="d-zona"
+                      label="Distrito / Zona"
+                      placeholder="Escribe tu zona"
+                      invalid={missingField === "zone"}
+                      value={form.zone}
+                      onChange={(zone) => updateForm({ zone })}
+                      options={method.zones.map((z) => ({
+                        value: z.name,
+                        name: z.name,
+                        price: placePriceText(z, m),
+                      }))}
+                    />
                   ) : null}
 
                   {method.type === "ParcelService" ? (
@@ -1590,8 +1607,7 @@ export function CartCheckout({ store }: { store: Showcase["store"] }) {
                   {slots.length > 0 && method.type !== "ParcelService" ? (
                     <div className="chips2">
                       {slots.map((s) => {
-                        const on =
-                          form.slot?.start === s.start && form.slot?.end === s.end
+                        const on = form.slot?.start === s.start && form.slot?.end === s.end
                         return (
                           <button
                             key={`${s.start}-${s.end}`}
@@ -1614,11 +1630,7 @@ export function CartCheckout({ store }: { store: Showcase["store"] }) {
                   <section className="vp-box">
                     <div className="cab">
                       <h2>Factura</h2>
-                      <button
-                        type="button"
-                        className="edit"
-                        onClick={() => setInvoiceOpen(true)}
-                      >
+                      <button type="button" className="edit" onClick={() => setInvoiceOpen(true)}>
                         Cambiar
                       </button>
                     </div>
@@ -1646,11 +1658,7 @@ export function CartCheckout({ store }: { store: Showcase["store"] }) {
                         <h2>¿Necesitas factura?</h2>
                         <p className="vp-muted">Si no, recibes boleta.</p>
                       </div>
-                      <button
-                        type="button"
-                        className="edit"
-                        onClick={() => setInvoiceOpen(true)}
-                      >
+                      <button type="button" className="edit" onClick={() => setInvoiceOpen(true)}>
                         Pedir factura
                       </button>
                     </div>
@@ -1703,9 +1711,13 @@ export function CartCheckout({ store }: { store: Showcase["store"] }) {
                   ¿Dudas? Pregúntale a Sofi
                 </button>
 
-                <button type="button" className="wsp" onClick={() => setWaOpen(true)}>
-                  <VpWhatsAppIcon />
-                  Seguir por WhatsApp
+                <button
+                  type="button"
+                  className="vp-link wa-link"
+                  onClick={() => startWhatsApp.current(null)}
+                >
+                  <VpWhatsAppIcon size={18} />
+                  {data?.fromWhatsapp ? "Seguir por WhatsApp" : "Prefiero pedir por WhatsApp"}
                 </button>
 
                 {!pending || pending.canAbandon ? (
@@ -1723,7 +1735,7 @@ export function CartCheckout({ store }: { store: Showcase["store"] }) {
           </main>
         )}
 
-        <VpFooter store={store} onWhatsApp={() => setWaOpen(true)} />
+        <VpFooter store={store} onWhatsApp={() => startWhatsApp.current(null)} />
       </div>
 
       {/* Barra fija inferior en celular cuando hay carrito activo */}
@@ -1881,8 +1893,6 @@ export function CartCheckout({ store }: { store: Showcase["store"] }) {
           }}
         />
       ) : null}
-
-      <WhatsAppSheet open={waOpen} store={store} onClose={() => setWaOpen(false)} />
     </div>
   )
 }

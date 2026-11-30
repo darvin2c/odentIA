@@ -9,10 +9,10 @@ import {
   conversation,
   paymentAttempt,
   saleOrder,
-  storefrontCart,
-  storefrontCartOrder,
   store,
   storeAgent,
+  storefrontCart,
+  storefrontCartOrder,
   storeHoliday,
   storeLink,
   storeMember,
@@ -91,11 +91,9 @@ async function product(name: string, sizes: Record<string, number>) {
 
 /** Lo que se puede vender de una variante ahora: su stock menos lo separado. */
 async function available(variantId: string) {
-  const detail = (
-    await db.ownerDb.query.productVariant.findFirst({
-      where: (v, { eq: is }) => is(v.id, variantId),
-    })
-  )!
+  const detail = (await db.ownerDb.query.productVariant.findFirst({
+    where: (v, { eq: is }) => is(v.id, variantId),
+  }))!
   const held = await heldIn(db.ownerDb, storeId, new Date(), { variantIds: [variantId] })
   return availableOf(detail.stock, held.get(variantId) ?? 0)
 }
@@ -384,11 +382,24 @@ describe("tope de pedidos abiertos", () => {
       ...copy,
       number: 100_000 + i,
     }))
-    const inserted = await db.ownerDb.insert(saleOrder).values(clones).returning({ id: saleOrder.id })
+    const inserted = await db.ownerDb
+      .insert(saleOrder)
+      .values(clones)
+      .returning({ id: saleOrder.id })
     try {
       const cart = await newCart()
-      await call("PUT", `${cart.path}/lines`, { version: 1, lines: [{ variantId, quantity: 1 }] }, cart.key)
-      await call("PUT", `${cart.path}/delivery`, { version: 2, deliveryMethodId, ...DELIVERY }, cart.key)
+      await call(
+        "PUT",
+        `${cart.path}/lines`,
+        { version: 1, lines: [{ variantId, quantity: 1 }] },
+        cart.key,
+      )
+      await call(
+        "PUT",
+        `${cart.path}/delivery`,
+        { version: 2, deliveryMethodId, ...DELIVERY },
+        cart.key,
+      )
       const blocked = await call(
         "POST",
         `${cart.path}/orders`,
@@ -405,8 +416,7 @@ describe("tope de pedidos abiertos", () => {
           .where(eq(storefrontCartOrder.cartId, cart.id)),
       ).toHaveLength(0)
     } finally {
-      for (const { id } of inserted)
-        await db.ownerDb.delete(saleOrder).where(eq(saleOrder.id, id))
+      for (const { id } of inserted) await db.ownerDb.delete(saleOrder).where(eq(saleOrder.id, id))
     }
     expect(
       await db.ownerDb
@@ -476,6 +486,13 @@ describe("día de entrega y cotización en servidor", () => {
     )
     expect(putLines.status).toBe(200)
     expect(putLines.json.cart.subtotalCents).toBe(25800)
+    // Cada zona dice lo que pagaría con este carrito: gratis donde cuenta, su precio donde no.
+    const zoned = (putLines.json.options.deliveries as Json[]).find((d) => d.id === zonedId)!
+    expect(zoned.zones).toMatchObject([
+      { name: "Cerca", cents: 0, freeNotHere: false },
+      { name: "Lejana", cents: 2200, freeNotHere: true },
+    ])
+    expect(putLines.json.cart.fromWhatsapp).toBe(false)
 
     // Zona con envío gratis encendido: desde 200 soles sale gratis (0).
     const nearQuote = await call(

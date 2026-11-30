@@ -11,6 +11,7 @@ import {
   variantOf,
 } from "@gestoria/app/storefront/lib"
 import {
+  type FreeNote,
   VpFooter,
   VpFreeBar,
   VpHeader,
@@ -36,7 +37,7 @@ import {
   storyTagOf,
 } from "../lib/catalog"
 import { ambiguousVariant, choiceQuery } from "../lib/choice"
-import { AddedSheet, Notice, useStorefront, WhatsAppSheet } from "./useStorefront"
+import { AddedSheet, Notice, useStorefront, whatsapp } from "./useStorefront"
 
 function cn(...parts: (string | false | null | undefined)[]) {
   return parts.filter(Boolean).join(" ")
@@ -281,7 +282,6 @@ export function CatalogView({ catalog, initial }: { catalog: Catalog; initial: F
   const [filters, setFilters] = useState(initial)
   const [storyIndex, setStoryIndex] = useState(0)
   const [quickProduct, setQuickProduct] = useState<CatalogProduct | null>(null)
-  const [waOpen, setWaOpen] = useState(false)
   const { cart, live, added, clearAdded, notice, ask, dismiss } = useStorefront(link)
 
   useEffect(() => {
@@ -326,19 +326,14 @@ export function CatalogView({ catalog, initial }: { catalog: Catalog; initial: F
       size: filters.size || null,
     })
 
+  // Feliz cuando ya agregó algo (como en el prototipo); si no, atenta.
+  const sofiMood = cart.count > 0 ? "happy" : "attentive"
   const freeFrom = storeFreeFrom(store)
-  const freeMissing =
-    live?.freeMissingCents !== undefined && live.freeMissingCents !== null
-      ? live.freeMissingCents
-      : freeFrom && cart.count > 0 && cart.totalCents !== null
-        ? Math.max(0, freeFrom - cart.totalCents)
-        : null
-  const freeRatio =
-    live?.freeRatio !== undefined && live.freeRatio !== null
-      ? live.freeRatio
-      : freeFrom && freeMissing !== null
-        ? Math.min(1, (freeFrom - freeMissing) / freeFrom)
-        : 0
+  const freeNote: FreeNote | null = live
+    ? live.free
+    : freeFrom
+      ? { kind: "from", fromCents: freeFrom }
+      : null
 
   return (
     <div className="sf-page">
@@ -364,6 +359,7 @@ export function CatalogView({ catalog, initial }: { catalog: Catalog; initial: F
             searchQuery={filters.q}
             onSearch={(q) => go({ ...filters, q }, "replace")}
             sofiContext="Te ayudo a elegir"
+            sofiMood={sofiMood}
             onChat={() => chat(null)}
             cartCount={cart.count}
             cartTotalCents={cart.totalCents}
@@ -384,12 +380,8 @@ export function CatalogView({ catalog, initial }: { catalog: Catalog; initial: F
                 </VpSofiBubble>
               ) : null}
 
-              {cart.count > 0 && freeMissing !== null ? (
-                <VpFreeBar
-                  currency={store.currency}
-                  missingCents={freeMissing}
-                  ratio={freeRatio}
-                />
+              {cart.count > 0 && freeNote ? (
+                <VpFreeBar currency={store.currency} note={freeNote} />
               ) : null}
 
               {hero ? (
@@ -409,16 +401,22 @@ export function CatalogView({ catalog, initial }: { catalog: Catalog; initial: F
                         ))}
                       </span>
                     ) : null}
-                    <span className="tag">{storyTagOf(hero)}</span>
+                    {hero.sale || hero.state === "clearance" ? (
+                      // Con una oferta de verdad, Sofi la anuncia junto a la etiqueta.
+                      <span className="tag con-sofi" key={hero.id}>
+                        <SofiOrb size={22} mood="happy" />
+                        {storyTagOf(hero)}
+                      </span>
+                    ) : (
+                      <span className="tag">{storyTagOf(hero)}</span>
+                    )}
                     {storyItems.length > 1 ? (
                       <span className="pasos">
                         <button
                           type="button"
                           aria-label="Historia anterior"
                           onClick={() =>
-                            setStoryIndex(
-                              (storyIndex - 1 + storyItems.length) % storyItems.length,
-                            )
+                            setStoryIndex((storyIndex - 1 + storyItems.length) % storyItems.length)
                           }
                         >
                           ‹
@@ -491,8 +489,7 @@ export function CatalogView({ catalog, initial }: { catalog: Catalog; initial: F
                         className="vp-btn line"
                         href={`/${hero.slug}${choiceQuery({
                           color: null,
-                          size:
-                            filters.size && hasSize(hero, filters.size) ? filters.size : null,
+                          size: filters.size && hasSize(hero, filters.size) ? filters.size : null,
                         })}`}
                       >
                         Ver detalle
@@ -537,7 +534,9 @@ export function CatalogView({ catalog, initial }: { catalog: Catalog; initial: F
                               className={photo ? "" : "bare"}
                               onGo={go}
                             >
-                              {photo ? <img src={photo.thumbnail} alt="" width={38} height={38} /> : null}
+                              {photo ? (
+                                <img src={photo.thumbnail} alt="" width={38} height={38} />
+                              ) : null}
                               {g.label}
                             </FilterLink>
                           )
@@ -657,7 +656,7 @@ export function CatalogView({ catalog, initial }: { catalog: Catalog; initial: F
             </div>
           </main>
 
-          <VpFooter store={store} onWhatsApp={() => setWaOpen(true)} />
+          <VpFooter store={store} onWhatsApp={() => whatsapp(store, link)} />
         </div>
 
         <div className="vp-bar">
@@ -672,13 +671,15 @@ export function CatalogView({ catalog, initial }: { catalog: Catalog; initial: F
                 aria-label="Pregúntale a Sofi"
                 onClick={() => chat(null)}
               >
-                <SofiOrb size={46} />
+                <SofiOrb size={46} mood={sofiMood} />
               </button>
               <button type="button" className="sofi-tap ancho" onClick={openCart}>
                 <span>
                   <small>Tu carrito ({cart.count})</small>
                   <b className="disp" style={{ fontSize: 19 }}>
-                    {cart.totalCents !== null ? money(cart.totalCents, store.currency) : "Ver carrito"}
+                    {cart.totalCents !== null
+                      ? money(cart.totalCents, store.currency)
+                      : "Ver carrito"}
                   </b>
                 </span>
               </button>
@@ -739,7 +740,6 @@ export function CatalogView({ catalog, initial }: { catalog: Catalog; initial: F
           onOpenCart={openCart}
         />
 
-        <WhatsAppSheet open={waOpen} store={store} onClose={() => setWaOpen(false)} />
         <Notice text={notice} store={store} onClose={dismiss} />
       </div>
     </div>

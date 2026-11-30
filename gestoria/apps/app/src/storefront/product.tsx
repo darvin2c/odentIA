@@ -40,7 +40,7 @@ export interface ProductPageProps {
   /** «Agregar al carrito» con la variante y la cantidad elegidas. */
   onWant?: (variantId: string, quantity?: number) => void
   /** El carrito: cuántos lleva y el total; sin nada, la barra invita a preguntarle a Sofi. */
-  cart?: { count: number; totalCents: number | null; freeMissingCents?: number | null; freeRatio?: number | null }
+  cart?: { count: number; totalCents: number | null; free?: FreeNote | null }
   /** Lo acordado o separado que vence (se muestra en la barra con su reloj). */
   deal?: { label: string; expiresAt: string } | null
   /** El pedido ya pagado: la barra lo sigue. */
@@ -112,15 +112,116 @@ export function VpSearchIcon() {
   )
 }
 
+/** `**negrita**` y `*cursiva*` dentro de una línea, como texto (nunca HTML). */
+function inline(text: string): ReactNode[] {
+  return text
+    .split(/(\*\*[^*]+\*\*|\*[^*\s][^*]*\*)/g)
+    .map((part, i) =>
+      part.startsWith("**") && part.endsWith("**") && part.length > 4 ? (
+        <b key={i}>{part.slice(2, -2)}</b>
+      ) : part.startsWith("*") && part.endsWith("*") && part.length > 2 ? (
+        <em key={i}>{part.slice(1, -1)}</em>
+      ) : (
+        part
+      ),
+    )
+}
+
+/**
+ * La descripción con el formato que trae: párrafos, listas («- » o «• ») y negrita o cursiva con
+ * asteriscos. Se arma con elementos de React, así nada de lo escrito se interpreta como HTML.
+ */
+export function VpDescription({ text }: { text: string }) {
+  const blocks: ReactNode[] = []
+  let items: string[] = []
+  let para: string[] = []
+  const flush = () => {
+    if (para.length) {
+      const lines = para
+      blocks.push(
+        <p key={`p${blocks.length}`}>
+          {lines.flatMap((line, i) => (i ? [<br key={`b${i}`} />, ...inline(line)] : inline(line)))}
+        </p>,
+      )
+      para = []
+    }
+    if (items.length) {
+      blocks.push(
+        <ul key={`u${blocks.length}`}>
+          {items.map((item, i) => (
+            <li key={i}>{inline(item)}</li>
+          ))}
+        </ul>,
+      )
+      items = []
+    }
+  }
+  for (const raw of text.split(/\r?\n/)) {
+    const line = raw.trim()
+    const item = /^[-•*]\s+(.*)$/.exec(line)
+    if (!line) flush()
+    else if (item) {
+      if (para.length) {
+        const keep = items
+        items = []
+        flush()
+        items = keep
+      }
+      items.push(item[1]!)
+    } else {
+      if (items.length) {
+        const keep = para
+        para = []
+        flush()
+        para = keep
+      }
+      para.push(line)
+    }
+  }
+  flush()
+  return <div className="vp-muted desc">{blocks}</div>
+}
+
+/**
+ * Los datos del rubro que la tienda llenó, uno por línea («Material: Cuero»). Sin datos no sale.
+ * Va dos veces en la ficha (bajo la descripción en computadora, tras «Agregar» en celular) y el
+ * CSS muestra solo una, así el lector de pantalla la oye una vez.
+ */
+export function VpDetails({
+  facts,
+  where,
+}: {
+  facts: { label: string; value: string }[]
+  where: "web" | "cel"
+}) {
+  const filled = facts.filter((f) => f.value.trim())
+  if (filled.length === 0) return null
+  return (
+    <section className={`vp-det ${where}`} aria-label="Detalles">
+      <h2>Detalles</h2>
+      <ul className="datos-e">
+        {filled.map((f) => (
+          <li key={f.label}>
+            <b>{f.label}:</b> {f.value}
+          </li>
+        ))}
+      </ul>
+    </section>
+  )
+}
+
 export function VpSofiBubble({
   children,
   mood = "attentive",
+  hop = false,
 }: {
   children: ReactNode
   mood?: SofiMood
+  /** Salta una vez al aparecer (cuando tiene algo bueno que contar). */
+  hop?: boolean
 }) {
   return (
-    <div className="globo">
+    <div className={hop ? "globo hop1" : "globo"}>
       <SofiOrb size={46} mood={mood} />
       <div className="bub">
         <small>Sofi</small>
@@ -130,23 +231,31 @@ export function VpSofiBubble({
   )
 }
 
-export function VpFreeBar({
-  currency,
-  missingCents,
-  ratio,
-}: {
-  currency: string
-  missingCents: number
-  ratio: number
-}) {
-  if (missingCents <= 0) return <div className="gratis ok">✓ Tu envío es gratis</div>
+/**
+ * Lo que se dice del envío gratis: «te faltan» (o «es gratis») solo con un lugar elegido que
+ * cuenta; antes de elegirlo, «gratis desde» sin prometerlo (la tienda decide qué zonas cuentan).
+ */
+export type FreeNote =
+  | { kind: "missing"; missingCents: number; ratio: number }
+  | { kind: "from"; fromCents: number }
+
+export function VpFreeBar({ currency, note }: { currency: string; note: FreeNote }) {
+  if (note.kind === "from")
+    return (
+      <div className="gratis">
+        <span>
+          <b>Envío gratis</b> desde {money(note.fromCents, currency)} en las zonas que cuentan
+        </span>
+      </div>
+    )
+  if (note.missingCents <= 0) return <div className="gratis ok">✓ Tu envío es gratis</div>
   return (
     <div className="gratis">
       <span>
-        Te faltan <b>{money(missingCents, currency)}</b> para el <b>envío gratis</b>
+        Te faltan <b>{money(note.missingCents, currency)}</b> para el <b>envío gratis</b>
       </span>
       <i aria-hidden="true">
-        <b style={{ width: `${Math.max(4, Math.min(100, Math.round(ratio * 100)))}%` }} />
+        <b style={{ width: `${Math.max(4, Math.min(100, Math.round(note.ratio * 100)))}%` }} />
       </i>
     </div>
   )
@@ -517,7 +626,11 @@ export function VpProductOptions({
                   className={cn(on && "on")}
                   onClick={() => onChoose({ ...choice, color: c.value })}
                 >
-                  <span className="pt" style={{ background: swatch(c.hex, c.hex2) }} aria-hidden="true" />
+                  <span
+                    className="pt"
+                    style={{ background: swatch(c.hex, c.hex2) }}
+                    aria-hidden="true"
+                  />
                   {c.value}
                 </button>
               )
@@ -617,7 +730,10 @@ function defaultProductFaqs(page: Showcase): { question: string; answer: string 
   if (!list.some((q) => /llega|env[ií]o|entrega/i.test(q.question)) && store.deliveries.length) {
     const lines = store.deliveries
       .slice(0, 2)
-      .map((d) => `${d.name}${d.eta ? `: ${d.eta}` : ""}${d.freeFromCents ? ` (gratis desde ${m(d.freeFromCents)})` : ""}`)
+      .map(
+        (d) =>
+          `${d.name}${d.eta ? `: ${d.eta}` : ""}${d.freeFromCents ? ` (gratis desde ${m(d.freeFromCents)})` : ""}`,
+      )
     list.push({
       question: "¿Cuándo llega?",
       answer: `${lines.join(". ")}.`,
@@ -662,15 +778,27 @@ function ProductSurface(props: ProductPageProps & { forceWeb?: boolean }) {
 
   const { photos, videos } = mediaFor(page, choice.color)
   const mediaItems = [
-    ...photos
-      .slice(0, 1)
-      .map((p) => ({ id: p.id, thumb: p.thumbnail, big: p.storefront, video: false, durationMs: 0 })),
-    ...videos
-      .slice(0, 1)
-      .map((v) => ({ id: v.id, thumb: v.poster, big: v.video, video: true, durationMs: v.durationMs })),
-    ...photos
-      .slice(1)
-      .map((p) => ({ id: p.id, thumb: p.thumbnail, big: p.storefront, video: false, durationMs: 0 })),
+    ...photos.slice(0, 1).map((p) => ({
+      id: p.id,
+      thumb: p.thumbnail,
+      big: p.storefront,
+      video: false,
+      durationMs: 0,
+    })),
+    ...videos.slice(0, 1).map((v) => ({
+      id: v.id,
+      thumb: v.poster,
+      big: v.video,
+      video: true,
+      durationMs: v.durationMs,
+    })),
+    ...photos.slice(1).map((p) => ({
+      id: p.id,
+      thumb: p.thumbnail,
+      big: p.storefront,
+      video: false,
+      durationMs: 0,
+    })),
   ]
   const current = mediaItems[selectedMedia] ?? mediaItems[0]
   const colorObj = product.colors.find((c) => c.value === choice.color)
@@ -698,19 +826,12 @@ function ProductSurface(props: ProductPageProps & { forceWeb?: boolean }) {
   }
 
   const said = bubble(page, choice)
+  // Feliz al elegir su talla o al agregar (como en el prototipo); si no, atenta.
+  const mood: SofiMood = choice.size || count > 0 ? "happy" : "attentive"
+  const holds = (store.holdHours ?? 24) > 0
   const freeFrom = storeFreeFrom(store)
-  const freeMissing =
-    cart?.freeMissingCents !== undefined
-      ? cart.freeMissingCents
-      : freeFrom && count && cart?.totalCents != null
-        ? Math.max(0, freeFrom - cart.totalCents)
-        : null
-  const freeRatio =
-    cart?.freeRatio !== undefined && cart.freeRatio !== null
-      ? cart.freeRatio
-      : freeFrom && freeMissing !== null
-        ? Math.min(1, (freeFrom - freeMissing) / freeFrom)
-        : 0
+  const freeNote: FreeNote | null =
+    cart?.free !== undefined ? cart.free : freeFrom ? { kind: "from", fromCents: freeFrom } : null
 
   const faqs = defaultProductFaqs(page)
   const primaryDelivery = store.deliveries[0]
@@ -718,7 +839,10 @@ function ProductSurface(props: ProductPageProps & { forceWeb?: boolean }) {
   return (
     <div
       className={cn("vv vp con-barra", props.flow && "flow", props.forceWeb && "web")}
-      style={{ ...brandStyle(store.color), height: props.flow || props.forceWeb ? undefined : "100%" }}
+      style={{
+        ...brandStyle(store.color),
+        height: props.flow || props.forceWeb ? undefined : "100%",
+      }}
     >
       <div
         className="tienda"
@@ -741,6 +865,7 @@ function ProductSurface(props: ProductPageProps & { forceWeb?: boolean }) {
           searchQuery={props.searchQuery}
           onSearch={props.onSearch}
           sofiContext="¿Dudas de talla?"
+          sofiMood={mood}
           onChat={onChat}
           cartCount={count}
           cartTotalCents={cart?.totalCents ?? null}
@@ -816,7 +941,7 @@ function ProductSurface(props: ProductPageProps & { forceWeb?: boolean }) {
                       {shown.priceCents < shown.listCents ? <s>{m(shown.listCents)}</s> : null}
                     </span>
                   ) : null}
-                  {product.description ? <p className="vp-muted">{product.description}</p> : null}
+                  {product.description ? <VpDescription text={product.description} /> : null}
                   {tier ? (
                     <p className="quedan">
                       {tier.minQuantity} o más: {m(tier.unitCents)} cada uno
@@ -824,9 +949,21 @@ function ProductSurface(props: ProductPageProps & { forceWeb?: boolean }) {
                   ) : null}
                 </div>
 
-                <VpSofiBubble>
+                <VpDetails facts={product.facts} where="web" />
+
+                <VpSofiBubble mood={mood} hop={said.promo}>
                   {said.text}{" "}
-                  {said.action ? (
+                  {said.promo ? (
+                    readyToAdd ? (
+                      <button type="button" className="vp-link en" onClick={triggerAdd}>
+                        {holds ? "¿Te lo separo?" : "¿Lo agrego a tu carrito?"}
+                      </button>
+                    ) : (
+                      <>
+                        Elige tu {colLabel} y {holds ? "te lo separo" : "lo agregas"}.
+                      </>
+                    )
+                  ) : said.action ? (
                     <button
                       type="button"
                       className="vp-link en"
@@ -865,13 +1002,9 @@ function ProductSurface(props: ProductPageProps & { forceWeb?: boolean }) {
                     : `Elige tu ${colLabel}`}
                 </button>
 
-                {freeMissing !== null ? (
-                  <VpFreeBar
-                    currency={store.currency}
-                    missingCents={freeMissing}
-                    ratio={freeRatio}
-                  />
-                ) : null}
+                <VpDetails facts={product.facts} where="cel" />
+
+                {freeNote ? <VpFreeBar currency={store.currency} note={freeNote} /> : null}
 
                 <ul className="datos-e">
                   {primaryDelivery ? (
@@ -891,11 +1024,6 @@ function ProductSurface(props: ProductPageProps & { forceWeb?: boolean }) {
                       <b>{store.returnHeadline}</b>
                     </li>
                   ) : null}
-                  {product.facts.slice(0, 3).map((f) => (
-                    <li key={f.label}>
-                      <b>{f.label}:</b> {f.value}
-                    </li>
-                  ))}
                 </ul>
               </div>
             </div>
@@ -910,11 +1038,7 @@ function ProductSurface(props: ProductPageProps & { forceWeb?: boolean }) {
                   </details>
                 ))}
                 {onChat ? (
-                  <button
-                    type="button"
-                    className="vp-btn line"
-                    onClick={onChat}
-                  >
+                  <button type="button" className="vp-btn line" onClick={onChat}>
                     Hazle otra pregunta a Sofi
                   </button>
                 ) : null}
@@ -996,7 +1120,7 @@ function ProductSurface(props: ProductPageProps & { forceWeb?: boolean }) {
                   aria-label="Pregúntale a Sofi"
                   onClick={onChat}
                 >
-                  <SofiOrb size={46} />
+                  <SofiOrb size={46} mood={mood} />
                 </button>
               ) : null}
               <button type="button" className="sofi-tap ancho" onClick={onOpenCart}>
@@ -1025,7 +1149,7 @@ function ProductSurface(props: ProductPageProps & { forceWeb?: boolean }) {
                   aria-label="Pregúntale a Sofi"
                   onClick={onChat}
                 >
-                  <SofiOrb size={46} />
+                  <SofiOrb size={46} mood={mood} />
                 </button>
               ) : null}
               <span className="tot">

@@ -3,7 +3,7 @@ import { ProductPhone } from "@gestoria/app/storefront/product"
 import { useEffect, useState } from "react"
 import { homeHref } from "../lib/catalog"
 import { ambiguousVariant, choiceOf, choiceQuery } from "../lib/choice"
-import { AddedSheet, Notice, useStorefront, WhatsAppSheet } from "./useStorefront"
+import { AddedSheet, Notice, useStorefront, whatsapp } from "./useStorefront"
 
 /**
  * La página pública de un producto, con las mismas piezas de la vista previa (`.vp.flow`): pasa a
@@ -22,7 +22,6 @@ export function ProductView({
   const link = store.link ?? ""
   const [choice, setChoice] = useState(initial)
   const [search, setSearch] = useState("")
-  const [waOpen, setWaOpen] = useState(false)
   const { cart, live, added, clearAdded, notice, ask, dismiss } = useStorefront(link)
 
   useEffect(() => {
@@ -84,21 +83,16 @@ export function ProductView({
         onChoose={choose}
         onWant={want}
         onChat={() => chat()}
-        onWhatsApp={() => setWaOpen(true)}
+        onWhatsApp={() => whatsapp(store, link, product.name)}
         onOpenCart={openCart}
         searchQuery={search}
         onSearch={handleSearch}
         cart={{
           count: cart.count,
           totalCents: cart.totalCents,
-          freeMissingCents: live?.freeMissingCents,
-          freeRatio: live?.freeRatio,
+          free: live ? live.free : undefined,
         }}
-        deal={
-          live?.heldUntil
-            ? { label: "Te lo separamos", expiresAt: live.heldUntil }
-            : null
-        }
+        deal={live?.heldUntil ? { label: "Te lo separamos", expiresAt: live.heldUntil } : null}
         homeHref="/"
         productHref={(slugOrId: string) => `/${slugOrId}`}
         categoryHref={(category: string) => homeHref({ category })}
@@ -111,7 +105,6 @@ export function ProductView({
               onClose={clearAdded}
               onOpenCart={openCart}
             />
-            <WhatsAppSheet open={waOpen} store={store} onClose={() => setWaOpen(false)} />
             <Notice text={notice} store={store} onClose={dismiss} />
           </>
         }

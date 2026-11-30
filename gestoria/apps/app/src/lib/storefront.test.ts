@@ -130,16 +130,35 @@ describe("la página del producto en la vitrina", () => {
     expect(bubble(p, { color: "blanca", size: "35" })).toEqual({
       text: "En negra sí hay 35.",
       action: { label: "Ver en negra", color: "negra" },
+      promo: false,
     })
     // La promoción de una sola talla se dice con su talla y con el mes, nunca para todo el color.
     expect(bubble(p, { color: "negra", size: null }).text).toBe(
-      "Liquidación talla 35: 30 % menos en la 35 hasta el 7 de diciembre.",
+      "¡Liquidación talla 35! 30 % menos en la 35 hasta el 7 de diciembre.",
     )
     expect(bubble(p, { color: "blanca", size: null }).text).toBe("Cómo calza: normal.")
     expect(
       bubble(page({ stateText: "Por encargo · llega en 5 días" }), { color: "blanca", size: null })
         .text,
     ).toBe("Por encargo · llega en 5 días.")
+  })
+
+  it("con promoción Sofi dice el precio, lo que ahorra y lo que queda, sin inventar", () => {
+    const p = page()
+    // Con la talla de la promoción elegida: el precio de hoy, el de siempre y el ahorro.
+    const promo = bubble(p, { color: "negra", size: "35" })
+    expect(promo.promo).toBe(true)
+    expect(promo.text).toMatch(
+      /^¡Liquidación talla 35! Hoy está S\/\s?90\.30 en vez de S\/\s?129: te ahorras S\/\s?38\.70/,
+    )
+    // La liquidación de la tienda: precio final y lo que queda en su talla.
+    const clearance = bubble(page({ state: "clearance" }), { color: "negra", size: "38" })
+    expect(clearance).toMatchObject({ promo: true })
+    expect(clearance.text).toMatch(
+      /^¡Está en Liquidación! S\/\s?119 precio final y quedan 2 en tu 38/,
+    )
+    // Sin promoción, tranquila.
+    expect(bubble(p, { color: "blanca", size: null }).promo).toBe(false)
   })
 
   it("la muestra bicolor va en diagonal", () => {

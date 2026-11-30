@@ -4,13 +4,14 @@ import {
   type Db,
   paymentAttempt,
   product,
+  productVariant,
   type StorefrontCartDelivery,
   type StorefrontCartLine,
   saleOrder,
   saleOrderLine,
+  storeDeliveryMethod,
   storefrontCart,
   storefrontCartOrder,
-  storeDeliveryMethod,
   storeLink,
   storePaymentMethod,
 } from "@gestoria/db"
@@ -23,6 +24,7 @@ import { checkSlotIn, slotInput, storeSlotsIn } from "./couriers.js"
 import { deliveryPriceOf, freeFromOf } from "./delivery.js"
 import { districtNameOf } from "./geo/geo.js"
 import { issuesInvoicesIn } from "./invoices.js"
+import { formatMoney } from "./money.js"
 import {
   cancelOrderIn,
   comboPercents,
@@ -35,7 +37,7 @@ import {
   todayIn,
   variantPrices,
 } from "./orders.js"
-import { autoUnitCents } from "./pricing.js"
+import { autoUnitCents, freeByPolicy } from "./pricing.js"
 import { COLLECTION_RANK } from "./settings.js"
 import { agencyOf, documentOf, pickupLine } from "./sofi/tools.js"
 import { holdHoursIn } from "./stock-holds.js"
@@ -315,12 +317,7 @@ async function abandonBlockIn(
 /* ------------------------------------------------------------------------ lo que se ve */
 
 /** Cada línea con su precio de hoy y, si no se puede pedir así, por qué (sin decir de más). */
-async function checkLinesIn(
-  tx: Db,
-  storeId: string,
-  lines: StorefrontCartLine[],
-  now: Date,
-) {
+async function checkLinesIn(tx: Db, storeId: string, lines: StorefrontCartLine[], now: Date) {
   if (lines.length === 0) return []
   const today = await todayIn(tx, storeId, now)
   const rows = await variantPrices(
@@ -371,6 +368,7 @@ async function checkLinesIn(
         variantName: null,
         unitCents: null,
         listUnitCents: null,
+        promotion: null,
         problem: { code: "unavailable", message: "Ese producto ya no está en la web de la tienda" },
       }
     const short = !row.sellsWithoutStock && row.stock < line.quantity
@@ -384,6 +382,8 @@ async function checkLinesIn(
         bought.get(row.productId)!,
       ),
       listUnitCents: row.pricing.listUnitCents,
+      /** La promoción de hoy que baja su precio, para que la vitrina lo diga con su nombre. */
+      promotion: row.promotion,
       problem: !short
         ? null
         : row.stock === 0
@@ -462,7 +462,9 @@ export function friendlySlot(slot: { start: number; end: number }): string {
   }
   const a = part(slot.start)
   const b = part(slot.end)
-  return a.period === b.period ? `${a.num} a ${b.num} ${b.period}` : `${a.num} ${a.period} a ${b.num} ${b.period}`
+  return a.period === b.period
+    ? `${a.num} a ${b.num} ${b.period}`
+    : `${a.num} ${a.period} a ${b.num} ${b.period}`
 }
 
 /** Los próximos 3 días hábiles desde mañana (sin feriados de la tienda), con su nombre corto. */
@@ -543,8 +545,7 @@ async function previewQuoteIn(
   today: string,
   conversationId: string | null,
 ) {
-  if (!method || method.cost === "negotiated" || lines.length === 0 || !paymentMethodId)
-    return null
+  if (!method || method.cost === "negotiated" || lines.length === 0 || !paymentMethodId) return null
   const by = zoneKindOf(method)
   const district = by === "district" ? selection.district : null
   const zone = by === "zone" ? selection.zone : null
@@ -651,16 +652,8 @@ async function viewIn(deps: StorefrontCartDeps, tx: Db, storeId: string, cart: C
           storeId,
           chosen,
           firstOrderable,
-          {
-            district:
-              zoneKindOf(firstOrderable) === "district"
-                ? (firstOrderable.zones[0]?.districts?.[0] ?? null)
-                : null,
-            zone:
-              zoneKindOf(firstOrderable) === "zone"
-                ? (firstOrderable.zones[0]?.name ?? null)
-                : null,
-          },
+          // Sin lugar elegido no se cotiza el envío de un distrito al azar: solo lo que lleva.
+          { district: null, zone: null },
           payments[0].id,
           today,
           cart.conversationId,
@@ -725,6 +718,13 @@ async function viewIn(deps: StorefrontCartDeps, tx: Db, storeId: string, cart: C
   const holidays = await holidaysIn(tx, storeId, today, addDays(today, 30))
   const holdHours = await holdHoursIn(tx, storeId)
   const issuesInvoices = await issuesInvoicesIn(tx, storeId)
+  // Llegó desde su chat de WhatsApp con la tienda: la vitrina le ofrece seguir ahí.
+  const [chat] = cart.conversationId
+    ? await tx
+        .select({ channel: conversation.channel })
+        .from(conversation)
+        .where(and(eq(conversation.id, cart.conversationId), eq(conversation.storeId, storeId)))
+    : []
   const lastOrderUrl =
     !pending && rows[0]?.order.createdBy === STOREFRONT_ACTOR
       ? ((await deps.orderUrl?.(tx, storeId, rows[0].order.id)) ?? null)
@@ -734,6 +734,7 @@ async function viewIn(deps: StorefrontCartDeps, tx: Db, storeId: string, cart: C
       id: cart.id,
       version: cart.version,
       state: pending ? ("ordered" as const) : ("editing" as const),
+      fromWhatsapp: chat?.channel === "whatsapp",
       currency,
       lines,
       subtotalCents,
@@ -778,6 +779,21 @@ async function viewIn(deps: StorefrontCartDeps, tx: Db, storeId: string, cart: C
                   name: z.name,
                   priceCents: z.priceCents,
                   freeFromCents: freeFromOf(m, z),
+                  /**
+                   * Lo que pagaría de envío con este carrito (la regla de `quote`): 0 si ya sale
+                   * gratis ahí. Null mientras no se sabe cuánto lleva.
+                   */
+                  cents:
+                    subtotalCents === null
+                      ? null
+                      : freeByPolicy(
+                            { listCents: z.priceCents, freeFromCents: freeFromOf(m, z) },
+                            subtotalCents,
+                          )
+                        ? 0
+                        : z.priceCents,
+                  /** La tienda da envío gratis, pero esta zona no cuenta. */
+                  freeNotHere: m.freeFromCents !== null && freeFromOf(m, z) === null,
                   districts: (z.districts ?? []).map((code) => ({
                     code,
                     name: districtNameOf(code),
@@ -811,8 +827,7 @@ async function mustBeShownIn(
   for (const line of before) had.set(line.variantId, (had.get(line.variantId) ?? 0) + line.quantity)
   const fields: Record<string, string> = {}
   checked.forEach((line, i) => {
-    if (line.problem?.code === "unavailable")
-      fields[`lines.${i}.variantId`] = line.problem.message
+    if (line.problem?.code === "unavailable") fields[`lines.${i}.variantId`] = line.problem.message
     else if (line.problem && line.quantity > (had.get(line.variantId) ?? 0))
       fields[`lines.${i}.${had.has(line.variantId) ? "quantity" : "variantId"}`] =
         line.problem.code === "sold_out" ? "Esa no hay: elige otra" : line.problem.message
@@ -895,6 +910,75 @@ export async function setCartDelivery(
     const saved = await saveIn(tx, cart, { delivery, ...(consumed ? { lines: [] } : {}) })
     return viewIn(deps, tx, storeId, saved)
   })
+}
+
+/**
+ * Lo que lleva el carrito (o su pedido por pagar) en palabras, una línea por producto, con el
+ * precio que da el servidor: «Botín de cuero marrón talla 40 (S/ 219)». El color va como valor y
+ * las demás opciones con su nombre («talla 40»). Es lo que dice el mensaje de WhatsApp.
+ */
+export async function cartWordsIn(
+  tx: Db,
+  storeId: string,
+  cart: CartRow,
+): Promise<{ orderCode: string | null; items: string[] }> {
+  const { pending, consumed } = await cartOrdersIn(tx, storeId, cart)
+  const { currency } = await storeRow(tx, storeId)
+  const lines: {
+    variantId: string | null
+    productName: string
+    variantName: string | null
+    quantity: number
+    unitCents: number | null
+  }[] = pending
+    ? await tx
+        .select({
+          variantId: saleOrderLine.variantId,
+          productName: saleOrderLine.productName,
+          variantName: saleOrderLine.variantName,
+          quantity: saleOrderLine.quantity,
+          unitCents: saleOrderLine.unitCents,
+        })
+        .from(saleOrderLine)
+        .where(and(eq(saleOrderLine.storeId, storeId), eq(saleOrderLine.orderId, pending.order.id)))
+        .orderBy(asc(saleOrderLine.position))
+    : consumed
+      ? []
+      : (await checkLinesIn(tx, storeId, cart.lines, new Date())).flatMap((l) =>
+          l.productName ? [{ ...l, productName: l.productName }] : [],
+        )
+  const ids = lines.flatMap((l) => (l.variantId ? [l.variantId] : []))
+  const shapes = ids.length
+    ? await tx
+        .select({
+          id: productVariant.id,
+          values: productVariant.optionValues,
+          options: product.options,
+          colorOption: product.colorOption,
+        })
+        .from(productVariant)
+        .innerJoin(product, eq(product.id, productVariant.productId))
+        .where(and(eq(productVariant.storeId, storeId), inArray(productVariant.id, ids)))
+    : []
+  const shapeOf = new Map(shapes.map((s) => [s.id, s]))
+  const items = lines.map((l) => {
+    const shape = l.variantId ? shapeOf.get(l.variantId) : undefined
+    const variant = shape
+      ? shape.values
+          .map((value, i) =>
+            i === shape.colorOption || !shape.options[i]?.name
+              ? value.toLowerCase()
+              : `${shape.options[i]!.name.toLowerCase()} ${value}`,
+          )
+          .join(" ")
+      : (l.variantName ?? "").replace(/\s*·\s*/g, " ").toLowerCase()
+    const name = [l.productName, variant && variant !== "única" ? variant : ""]
+      .filter(Boolean)
+      .join(" ")
+    const price = l.unitCents !== null ? ` (${formatMoney(l.unitCents, currency)})` : ""
+    return `${l.quantity > 1 ? `${l.quantity} × ` : ""}${name}${price}`
+  })
+  return { orderCode: pending?.order.code ?? null, items }
 }
 
 /** Cotización de envío y total en el servidor mientras la clienta elige método, zona o distrito. */
@@ -989,9 +1073,8 @@ export async function orderCart(
     const fields: Record<string, string> = {}
     ;(await checkLinesIn(tx, storeId, cart.lines, now)).forEach((line, i) => {
       if (line.problem)
-        fields[
-          `lines.${i}.${line.problem.code === "unavailable" ? "variantId" : "quantity"}`
-        ] = line.problem.message
+        fields[`lines.${i}.${line.problem.code === "unavailable" ? "variantId" : "quantity"}`] =
+          line.problem.message
     })
     const first = Object.values(fields)[0]
     if (first) throw new StoreError(409, "CART_UNAVAILABLE", first, fields)
@@ -1091,10 +1174,7 @@ export async function conversationCartLinesIn(
     .select()
     .from(storefrontCart)
     .where(
-      and(
-        eq(storefrontCart.storeId, storeId),
-        eq(storefrontCart.conversationId, conversationId),
-      ),
+      and(eq(storefrontCart.storeId, storeId), eq(storefrontCart.conversationId, conversationId)),
     )
     .orderBy(desc(storefrontCart.updatedAt))
     .limit(1)

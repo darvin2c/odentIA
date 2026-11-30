@@ -160,9 +160,7 @@ export function SofiPanel({ store }: { store: Showcase["store"] }) {
         setView(data as View)
         say(data as View)
       } catch (error) {
-        setStatus(
-          (error instanceof Error && error.message) || "No pudimos cargar tu conversación.",
-        )
+        setStatus((error instanceof Error && error.message) || "No pudimos cargar tu conversación.")
       }
     })()
   }, [open, loaded])
@@ -280,7 +278,7 @@ export function SofiPanel({ store }: { store: Showcase["store"] }) {
           >
             ‹ Vitrina
           </button>
-          <SofiOrb size={54} />
+          <SofiOrb size={54} mood={(live?.count ?? 0) > 0 ? "happy" : "attentive"} />
           <div>
             <b className="disp">Sofi</b>
             <small>de {store.name}</small>
@@ -339,10 +337,7 @@ export function SofiPanel({ store }: { store: Showcase["store"] }) {
                     <b>{line.productName}</b>
                     {line.variantName || line.quantity > 1 ? (
                       <p className="vp-muted">
-                        {[
-                          line.variantName,
-                          line.quantity > 1 ? `${line.quantity} unidades` : null,
-                        ]
+                        {[line.variantName, line.quantity > 1 ? `${line.quantity} unidades` : null]
                           .filter(Boolean)
                           .join(" · ")}
                       </p>
@@ -417,7 +412,13 @@ export function SofiPanel({ store }: { store: Showcase["store"] }) {
               }}
             />
             <button type="submit" disabled={busy} aria-label="Enviar">
-              <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+              <svg
+                width="20"
+                height="20"
+                viewBox="0 0 24 24"
+                fill="currentColor"
+                aria-hidden="true"
+              >
                 <path d="M3 20.5 22 12 3 3.5v6.6L15 12 3 13.9z" />
               </svg>
             </button>

@@ -346,8 +346,11 @@ export async function showcaseIn(
           label: field.label,
           value: valueText(field, row.industryData[field.key]),
         }))
-        .filter((f): f is { label: string; value: string } => !!f.value && f.value !== "No aplica")
-        .slice(0, 6),
+        // Todos los que la tienda llenó: la ficha los muestra en «Detalles», uno por línea.
+        .filter(
+          (f): f is { label: string; value: string } =>
+            !!f.value?.trim() && f.value !== "No aplica",
+        ),
       combina: await Promise.all(
         others.map(async (o) => {
           const key = firstPhotos.find((p) => p.productId === o.id)?.objectKey
