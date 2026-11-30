@@ -21,6 +21,7 @@ import { type ReactNode, useEffect, useId, useMemo, useRef, useState } from "rea
 import { z } from "zod"
 import { ToggleField } from "./fields"
 import { api } from "./lib/api"
+import { HOME_KEY } from "./lib/home"
 import { GATEWAY_NAMES, GATEWAYS_KEY, type GatewaysStatus } from "./lib/integrations"
 import {
   type Bank,
@@ -283,6 +284,7 @@ function ActiveSwitch({
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: LISTS_KEY(storeId) }),
         queryClient.invalidateQueries({ queryKey: LINK_KEY(storeId) }),
+        queryClient.invalidateQueries({ queryKey: HOME_KEY(storeId) }),
       ])
       toast.success(
         isActive ? `${method.name}: encendido` : `${method.name}: apagado, Sofi ya no lo ofrece`,
@@ -534,7 +536,10 @@ function PaymentForm({
     validators: { onSubmit: schema },
     onSubmit: async ({ value }) => {
       await save.mutateAsync(value)
-      await queryClient.invalidateQueries({ queryKey: LISTS_KEY(storeId) })
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: LISTS_KEY(storeId) }),
+        queryClient.invalidateQueries({ queryKey: HOME_KEY(storeId) }),
+      ])
       toast.success(method ? "Guardado" : `${KINDS[value.kind].name}: agregado`)
       onClose()
     },
@@ -992,7 +997,10 @@ function DeleteDrawer({
         event.preventDefault()
         remove.mutate(undefined, {
           onSuccess: async () => {
-            await queryClient.invalidateQueries({ queryKey: LISTS_KEY(storeId) })
+            await Promise.all([
+              queryClient.invalidateQueries({ queryKey: LISTS_KEY(storeId) }),
+              queryClient.invalidateQueries({ queryKey: HOME_KEY(storeId) }),
+            ])
             toast.success(`${method.name}: borrado`)
             onClose()
             onDone()

@@ -13,6 +13,7 @@ import {
   store,
   storeEvent,
   storeLink,
+  storeLinkCooldown,
   storeMember,
 } from "@gestoria/db"
 import { startTestDb, type TestDb } from "@gestoria/db/testing"
@@ -106,6 +107,8 @@ const people = {
   dueno: { id: "u-dueno", email: "dueno@polos.test", name: "Dueño Único" },
   admin: { id: "u-admin", email: "admin@polos.test", name: "Admin Polos" },
   nueva: { id: "u-nueva", email: "nueva@polos.test", name: "Nueva" },
+  carmen: { id: "u-carmen", email: "carmen@tortas.test", name: "Carmen Huanca" },
+  pedro: { id: "u-pedro", email: "pedro@panes.test", name: "Pedro Ríos" },
 }
 type Who = keyof typeof people
 
@@ -196,18 +199,32 @@ describe("entrar con la cuenta", () => {
 describe("crear la tienda e invitar al equipo", () => {
   it("quien crea la tienda es su Dueño y la elige al entrar", async () => {
     expect(
-      (await call("rosa", "POST", "/api/stores", { name: " ", currency: "PEN" })).json.error.fields,
+      (
+        await call("rosa", "POST", "/api/stores", {
+          name: " ",
+          link: "calzados-rosa",
+          currency: "PEN",
+        })
+      ).json.error.fields,
     ).toHaveProperty("name")
     expect(
-      (await call("rosa", "POST", "/api/stores", { name: "Calzados", currency: "XYZ" })).status,
+      (
+        await call("rosa", "POST", "/api/stores", {
+          name: "Calzados",
+          link: "calzados-rosa",
+          currency: "XYZ",
+        })
+      ).status,
     ).toBe(400)
     const created = await call("rosa", "POST", "/api/stores", {
       name: "Calzados Rosa",
+      link: "calzados-rosa",
       currency: "pen",
     })
     expect(created.status).toBe(201)
     expect(created.json.store).toMatchObject({
       name: "Calzados Rosa",
+      link: "calzados-rosa",
       currency: "PEN",
       role: "owner",
     })
@@ -578,7 +595,7 @@ describe("Configuración: Datos de la tienda y Tu marca (tablero 10)", () => {
     expect((await checkLink("zapatos-ana")).json.check).toEqual({
       name: "zapatos-ana",
       state: "taken",
-      message: "Ese nombre ya es de otra tienda.",
+      message: "Ya la usa otra tienda.",
       suggestion: "zapatos-ana-lima",
     })
     expect((await checkLink("zapatos-rosa")).json.check.state).toBe("available")
@@ -798,7 +815,11 @@ describe("la copia de las cuentas", () => {
 
 describe("cuando quien manda deja de poder", () => {
   it("al cerrar su cuenta el único Dueño, el Administrador más antiguo pasa a Dueño y sus invitaciones se anulan", async () => {
-    const created = await call("dueno", "POST", "/api/stores", { name: "Polos", currency: "PEN" })
+    const created = await call("dueno", "POST", "/api/stores", {
+      name: "Polos",
+      link: "polos-lima",
+      currency: "PEN",
+    })
     const polos = created.json.store.id as string
     const toAdmin = await call("dueno", "POST", `/api/stores/${polos}/invitations`, {
       email: "admin@polos.test",
@@ -1082,6 +1103,7 @@ describe("antes de cerrar la cuenta", () => {
   it("con dos Dueños, ninguno es el único; con uno solo, sí", async () => {
     const created = await call("ajena", "POST", "/api/stores", {
       name: "Dos Dueños",
+      link: "dos-duenos",
       currency: "PEN",
     })
     const id = created.json.store.id as string
@@ -1099,5 +1121,157 @@ describe("antes de cerrar la cuenta", () => {
     ).toBe(200)
     expect(await onlyOwner("ajena")).toBe(false)
     expect(await onlyOwner("nueva")).toBe(false)
+  })
+})
+
+describe("crear tu tienda con su dirección web (lienzo «Crear tu tienda»)", () => {
+  const check = (who: Who, name: string) =>
+    call(who, "GET", `/api/stores/link-check?name=${encodeURIComponent(name)}`)
+
+  it("antes de tener tienda se comprueba la dirección sin saber nada de la otra tienda", async () => {
+    expect((await call(null, "GET", "/api/stores/link-check?name=tortas")).status).toBe(401)
+    expect((await check("carmen", "pago")).json.check.state).toBe("invalid")
+    expect((await check("carmen", "tortas-carmen")).json.check).toEqual({
+      name: "tortas-carmen",
+      state: "available",
+    })
+    const created = await call("carmen", "POST", "/api/stores", {
+      name: "Tortas Carmen",
+      link: "tortas-carmen",
+      currency: "PEN",
+      country: "PE",
+    })
+    expect(created.status).toBe(201)
+    // Para otra persona ya está en uso: solo eso y una sugerencia, nunca de qué tienda es.
+    const taken = (await check("pedro", "tortas-carmen")).json.check
+    expect(taken).toEqual({
+      name: "tortas-carmen",
+      state: "taken",
+      message: "Ya la usa otra tienda.",
+      suggestion: expect.any(String),
+    })
+    expect(JSON.stringify(taken)).not.toContain(created.json.store.id)
+    // Sin dirección no se crea; con una ocupada no se crea nada.
+    expect(
+      (await call("pedro", "POST", "/api/stores", { name: "Panes", currency: "PEN" })).json.error
+        .fields,
+    ).toHaveProperty("link")
+    const clash = await call("pedro", "POST", "/api/stores", {
+      name: "Panes Pedro",
+      link: "tortas-carmen",
+      currency: "PEN",
+    })
+    expect(clash.status).toBe(409)
+    expect(clash.json.error.fields).toHaveProperty("link")
+    expect((await call("pedro", "GET", "/api/me")).json.stores).toEqual([])
+    const me = await call("carmen", "GET", "/api/me")
+    expect(me.json.stores).toEqual([
+      expect.objectContaining({ name: "Tortas Carmen", link: "tortas-carmen", canLeave: false }),
+    ])
+  })
+
+  it("guarda 3 direcciones anteriores; la cuarta suelta la más antigua y queda bloqueada 90 días", async () => {
+    const carmenStore = (await call("carmen", "GET", "/api/me")).json.stores[0].id as string
+    const p = people.carmen
+    const save = async (link: string) => {
+      const form = new FormData()
+      form.set("publicName", "")
+      form.set("brandColor", "")
+      form.set("link", link)
+      const response = await app.request(
+        `https://servidor.gestoria.test/api/stores/${carmenStore}/brand`,
+        {
+          method: "POST",
+          headers: {
+            origin: WEB,
+            authorization: `Bearer ${await tokenFor(p.id, p.email, p.name)}`,
+          },
+          body: form,
+        },
+      )
+      return { status: response.status, json: (await response.json()) as Record<string, any> }
+    }
+    for (const link of ["tortas-carmen-2", "tortas-carmen-3", "tortas-carmen-4"])
+      expect((await save(link)).status).toBe(200)
+    const third = (await call("carmen", "GET", `/api/stores/${carmenStore}/brand`)).json.brand
+    expect(third.link).toBe("tortas-carmen-4")
+    expect(third.previousLinks).toEqual(["tortas-carmen", "tortas-carmen-2", "tortas-carmen-3"])
+    // La cuarta vez se suelta la más antigua, y queda anotado cuál.
+    const fourth = await save("tortas-carmen-5")
+    expect(fourth.json.brand.previousLinks).toEqual([
+      "tortas-carmen-2",
+      "tortas-carmen-3",
+      "tortas-carmen-4",
+    ])
+    const [blocked] = await db.ownerDb
+      .select()
+      .from(storeLinkCooldown)
+      .where(eq(storeLinkCooldown.name, "tortas-carmen"))
+    expect(blocked?.storeId).toBe(carmenStore)
+    const days = (blocked!.blockedUntil.getTime() - blocked!.releasedAt.getTime()) / 86_400_000
+    expect(Math.round(days)).toBe(90)
+    // Otra tienda no la toma en esos 90 días, y la respuesta es la misma que «en uso».
+    expect((await check("pedro", "tortas-carmen")).json.check.state).toBe("taken")
+    const early = await call("pedro", "POST", "/api/stores", {
+      name: "Panes Pedro",
+      link: "tortas-carmen",
+      currency: "PEN",
+    })
+    expect(early.status).toBe(409)
+    expect(early.json.error.fields).toHaveProperty("link")
+    // La app no ve ni toca la tabla del bloqueo.
+    await expect(db.appDb.execute(sql`select count(*) from store_link_cooldown`)).rejects.toThrow()
+    // Pasados los 90 días, sí.
+    await db.ownerDb
+      .update(storeLinkCooldown)
+      .set({
+        releasedAt: new Date(Date.now() - 91 * 86_400_000),
+        blockedUntil: new Date(Date.now() - 86_400_000),
+      })
+      .where(eq(storeLinkCooldown.name, "tortas-carmen"))
+    expect((await check("pedro", "tortas-carmen")).json.check.state).toBe("available")
+    const later = await call("pedro", "POST", "/api/stores", {
+      name: "Panes Pedro",
+      link: "tortas-carmen",
+      currency: "PEN",
+    })
+    expect(later.status).toBe(201)
+    expect(
+      await db.ownerDb
+        .select()
+        .from(storeLinkCooldown)
+        .where(eq(storeLinkCooldown.name, "tortas-carmen")),
+    ).toEqual([])
+  })
+
+  it("una invitación se rechaza y quien no es Dueño sale de la tienda desde Elige tu tienda", async () => {
+    const carmenStore = (await call("carmen", "GET", "/api/me")).json.stores.find(
+      (s: { name: string }) => s.name === "Tortas Carmen",
+    ).id as string
+    const invite = async () =>
+      (
+        await call("carmen", "POST", `/api/stores/${carmenStore}/invitations`, {
+          email: people.pedro.email,
+          role: "sales",
+        })
+      ).json.invitation.id as string
+    const first = await invite()
+    expect((await call("rosa", "POST", `/api/invitations/${first}/reject`)).status).toBe(404)
+    expect((await call("pedro", "POST", `/api/invitations/${first}/reject`)).status).toBe(204)
+    expect((await call("pedro", "GET", "/api/me")).json.invitations).toEqual([])
+    expect((await call("pedro", "POST", `/api/invitations/${first}/accept`)).status).toBe(404)
+    const second = await invite()
+    expect((await call("pedro", "POST", `/api/invitations/${second}/accept`)).status).toBe(200)
+    const mine = (await call("pedro", "GET", "/api/me")).json.stores
+    expect(mine).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ id: carmenStore, role: "sales", canLeave: true }),
+      ]),
+    )
+    expect((await call("carmen", "POST", `/api/stores/${carmenStore}/leave`)).status).toBe(403)
+    expect((await call("pedro", "POST", `/api/stores/${carmenStore}/leave`)).status).toBe(204)
+    expect(
+      (await call("pedro", "GET", "/api/me")).json.stores.map((s: { id: string }) => s.id),
+    ).not.toContain(carmenStore)
   })
 })

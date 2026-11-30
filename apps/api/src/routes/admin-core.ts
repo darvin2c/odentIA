@@ -798,7 +798,9 @@ export function createAdminCoreRoute(deps: CoreDeps) {
  * `registered` cuenta también a quien se desactivó: es lo que mira la frontera
  * de factor, y con ella Mi perfil dice que su verificación no se maneja ahí.
  */
-export function createAccountAdminAccessRoute(deps: Pick<CoreDeps, "auth" | "ownerDb">) {
+export function createAccountAdminAccessRoute(
+  deps: Pick<CoreDeps, "auth" | "ownerDb"> & { adminUrl?: string },
+) {
   const app = new Hono()
   app.get("/", async (c) => {
     const session = await deps.auth.api.getSession({ headers: c.req.raw.headers })
@@ -808,7 +810,17 @@ export function createAccountAdminAccessRoute(deps: Pick<CoreDeps, "auth" | "own
       .from(adminStaff)
       .where(eq(adminStaff.userId, session.user.id))
       .limit(1)
-    return c.json({ data: { staff: row?.active === true, registered: Boolean(row) } }, 200)
+    const staff = row?.active === true
+    return c.json(
+      {
+        data: {
+          staff,
+          registered: Boolean(row),
+          ...(staff && deps.adminUrl ? { url: deps.adminUrl } : {}),
+        },
+      },
+      200,
+    )
   })
   return app
 }

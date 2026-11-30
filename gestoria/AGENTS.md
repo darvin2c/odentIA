@@ -49,8 +49,18 @@ La app del Grupo Sallca para quien vende productos con envío por WhatsApp, Inst
 
 ## Tiendas y permisos
 
-- Una persona puede tener o atender varias tiendas y elige al entrar (decisión 8). Cada tienda
-  vende en una sola moneda (ISO 4217): la elige al crearla y la cambia solo sin ventas (abajo).
+- Una persona puede tener o atender varias tiendas y elige al entrar en «Elige tu tienda»
+  (`apps/app/src/stores.tsx`, con la misma cabecera de cuenta que odentIA y acceso a la
+  administración solo para personal interno vía `/api/account/admin-access`, ADR 0251). Quien no
+  es Dueño puede salir de una tienda (`POST /api/stores/:id/leave`) y cualquier invitado puede
+  rechazar una invitación (`POST /api/invitations/:id/reject`).
+- Crear una tienda («Crea tu tienda», `/s/new`, `apps/app/src/create-store.tsx`) toma 3 pasos:
+  nombre, dirección web (`<nombre>.gestoria24.com`, comprobada antes de crear con
+  `GET /api/stores/link-check` bajo límite por cuenta e IP y sin revelar nada de otra tienda) y
+  país con moneda en palabras (ISO 4217; Perú y soles por defecto, editable solo sin ventas). La
+  tienda y su dirección nacen en la misma transacción (`POST /api/stores`). Si la cuenta no trae
+  nombre (p. ej. entró con Google), pide nombre y apellidos en el paso 1. Lo escrito se guarda como
+  borrador por cuenta en el navegador.
 - Roles (decisión 7): Dueño, con todo y el plan; Administrador, todo menos el plan; Ventas atiende,
   confirma pagos y entrega, sin tocar la configuración ni el equipo. La matriz única es
   `apps/api/src/permissions.ts`; el servidor la aplica en cada pedido. Solo un Dueño da, quita o toca
@@ -375,9 +385,14 @@ La app del Grupo Sallca para quien vende productos con envío por WhatsApp, Inst
   apartado.
 - «Tu marca» (`apps/api/src/brand.ts`): el color pinta la app con `brandColorCss` de
   `@odentia/ui/lib/brand-color`, la cuenta común con las clínicas; no se copia aquí. El nombre del
-  link es único entre tiendas (`store_link`), el de antes se queda con su tienda y los reservados
-  los bloquea `linkNameProblem`. Si está libre se dice al escribirlo (`checkLinkName`); de otra
-  tienda solo se sabe si tiene el nombre (`store_link_taken`, `0052`), nunca cuál.
+  link es único entre tiendas (`store_link`), los reservados los bloquea `linkNameProblem`
+  (`link-rules.ts`) y al cambiarlo en Tu marca se pide confirmación avisando qué direcciones viejas
+  siguen redirigiendo: se guardan hasta 3 direcciones anteriores (`current = false`) y, en el
+  cuarto cambio, la más antigua se libera y queda bloqueada 90 días en `store_link_cooldown`
+  (disparadores `0135_store_links_and_setup.sql`, ADR 0251; tabla cerrada a `gestoria_app`). Si
+  está libre se dice al escribirlo (`checkLinkName` / `checkAvailableLinkName`); de otra tienda
+  nunca se revela cuál ni si el nombre está activo, redirigiendo o en bloqueo de 90 días
+  (`store_link_taken`).
 - Tu marca se guarda una sola vez (`saveStoreBrand`): el nombre, el color, el link, el logo y la
   portada en una transacción; si algo no se puede, no queda nada a medias. El logo se suelta, se
   elige o se pega (arrastrar nunca es la única forma), se recorta con `ImageAdjust` y sube como
@@ -432,9 +447,12 @@ La app del Grupo Sallca para quien vende productos con envío por WhatsApp, Inst
   («Comparar», «Responder» lo que Sofi no supo, «Ir a Caja», «Registrar una entrada»), en su línea. Una línea que depende de una
   pantalla que no existe va en `waiting` y no se dibuja.
 - Los primeros pasos (`onboarding.ts`) se marcan con lo guardado en cada apartado, nunca a
-  mano; `store_setup` guarda solo lo saltado y cuándo quedó lista, y la lista no vuelve. Se saltan
-  solo los pasos que no aplican a toda tienda (`SKIPPABLE_STEPS`). Los ve quien tiene
-  `configuracion`.
+  mano; `store_setup` guarda solo lo saltado y cuándo quedó lista, y la lista no vuelve. En
+  computadora, «Lo que falta» vive en el espacio libre del menú lateral (`setup-menu.tsx`,
+  comprimible a una línea `▾`/`▸` recordado por persona, sin repetirse en Inicio); en el celular,
+  en Inicio (`MobileSetupChecklist`), y al tocar un pendiente muestra una línea corta de ayuda en
+  el apartado (`?setup=`). Lo ve quien tiene `settings`. Mientras `CHATS_READY` siga en falso, no
+  se muestra el paso de WhatsApp (4 pasos en Perú, 3 fuera de Perú; ADR 0251).
 
 ## Los pedidos (B4)
 

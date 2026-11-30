@@ -259,6 +259,7 @@ describe("gestorIA avisa a la administración", () => {
   it("al crear la tienda le abre su cuenta, con su país y su Dueño, en la misma transacción", async () => {
     const created = await call("rosa", "POST", "/api/stores", {
       name: "Calzados Rosa",
+      link: "calzados-rosa-ct",
       currency: "PEN",
       country: "pe",
     })
@@ -273,6 +274,7 @@ describe("gestorIA avisa a la administración", () => {
     // Un país que no es ISO 3166-1 no entra.
     const wrong = await call("rosa", "POST", "/api/stores", {
       name: "Otra",
+      link: "otra-pais",
       currency: "PEN",
       country: "Perú",
     })
@@ -742,6 +744,7 @@ describe("Argos se detiene con Sofi", () => {
     // Otra tienda, con Sofi encendida y un cliente que espera que vuelva una talla que ya entró.
     const created = await call("rosa", "POST", "/api/stores", {
       name: "Tienda de Argos",
+      link: "tienda-argos",
       currency: "PEN",
     })
     const shopId = created.json.store.id as string
@@ -832,6 +835,7 @@ describe("el orden de cada tienda", () => {
   it("lo demás de una tienda espera a que salga el aviso de que se abrió, también entre vueltas", async () => {
     const created = await call("rosa", "POST", "/api/stores", {
       name: "Tienda nueva",
+      link: "tienda-nueva-ct",
       currency: "PEN",
     })
     const shopId = created.json.store.id as string
@@ -885,6 +889,7 @@ describe("gestorIA avisa a la cuenta quién está en cada tienda (ADR 0217)", ()
   it("avisa el equipo entero al crear la tienda y en cada cambio, y nada si no cambió", async () => {
     const created = await call("rosa", "POST", "/api/stores", {
       name: "Equipo Rosa",
+      link: "equipo-rosa-ct",
       currency: "PEN",
     })
     const shopId = created.json.store.id as string
@@ -914,6 +919,7 @@ describe("gestorIA avisa a la cuenta quién está en cada tienda (ADR 0217)", ()
   it("la revisión avisa lo que no coincide (la carga inicial) y nada más; la limpieza deja el último", async () => {
     const created = await call("rosa", "POST", "/api/stores", {
       name: "De antes",
+      link: "de-antes-ct",
       currency: "PEN",
     })
     const shopId = created.json.store.id as string

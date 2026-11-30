@@ -6,6 +6,10 @@ export type StoreRole = "owner" | "admin" | "sales"
 export interface MyStore {
   id: string
   name: string
+  /** Dirección web vigente (`calzadosrosa` → `calzadosrosa.gestoria24.com`); null si aún no tiene. */
+  link: string | null
+  /** Versión del logo guardado, si tiene; null muestra la inicial en «Elige tu tienda». */
+  logo: { version: number } | null
   currency: string
   /** La hora de la tienda (IANA, «America/Lima»): con ella se cuenta «hoy». */
   timeZone: string
@@ -20,6 +24,8 @@ export interface MyStore {
   supportUntil: string | null
   /** Es la única persona con el rol de Dueño: antes de cerrar su cuenta, se lo da a otra. */
   onlyOwner: boolean
+  /** Puede salir de esta tienda desde «Elige tu tienda» (no es Dueño ni soporte). */
+  canLeave: boolean
 }
 
 /** Cómo terminó una entrada de soporte (ADR 0219). */

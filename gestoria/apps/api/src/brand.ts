@@ -7,83 +7,49 @@ import {
   storeEvent,
   storeImage,
   storeLink,
+  withPerson,
 } from "@gestoria/db"
-import { and, eq, sql } from "drizzle-orm"
+import { and, asc, eq, inArray, sql } from "drizzle-orm"
 import { z } from "zod"
 import type { Person } from "./account.js"
 import { imageType } from "./catalog.js"
 import { type Storage, storedBytes } from "./files.js"
 import { brandImageKey } from "./keys.js"
+import {
+  LINK_COOLDOWN_DAYS,
+  LINK_NAME_MAX,
+  LINK_NAME_MIN,
+  linkNameProblem,
+  MAX_PREVIOUS_LINKS,
+  RESERVED_LINK_NAMES,
+} from "./link-rules.js"
 import { MediaOff } from "./media.js"
 import { inStore, StoreError } from "./stores.js"
+import { DEFAULT_TIME_ZONE } from "./time.js"
+
+export {
+  LINK_COOLDOWN_DAYS,
+  LINK_NAME_MAX,
+  LINK_NAME_MIN,
+  linkNameProblem,
+  MAX_PREVIOUS_LINKS,
+  RESERVED_LINK_NAMES,
+}
 
 /**
- * Tu marca (lienzo «gestorIA como odentIA», tablero 10); Datos de la tienda va en `store-details.ts`.
+ * Tu marca (lienzo «gestorIA como odentIA», tablero 10; lienzo «Crear tu tienda», decisión 3);
+ * Datos de la tienda va en `store-details.ts`.
  *
  * - Tu marca, el kit básico de la tienda: el nombre que ve el cliente, el color de marca (cualquier
  *   color vale: los tonos legibles se calculan al mostrarlo, ADR 0162), el logo, la foto de
- *   portada y el nombre del link. Lo usa la app del equipo (su color) y, más adelante, el catálogo.
+ *   portada y el nombre del link.
+ * - Dirección web: se conservan hasta 3 direcciones anteriores (`current = false`) que siguen
+ *   llevando a la nueva; al cambiar una cuarta vez se suelta la más antigua y la base la bloquea
+ *   90 días antes de que otra tienda pueda tomarla.
  *
  * Lo ve todo el equipo (`store.view`, el color pinta su app); lo cambia quien tiene
- * `configuracion`. Cada cambio queda en el registro de la tienda con quién lo hizo.
+ * `settings`. Cada cambio queda en el registro de la tienda con quién lo hizo.
  */
-
-/**
- * Los nombres que no puede tomar una tienda (tablero 21): los de gestorIA y los que se usan para
- * engañar (entrar, pagar, verificar). También los que se les parecen: con números en lugar de
- * letras («adm1n»), con guiones o con algo más pegado («pago-facil», «soporte24»).
- */
-export const RESERVED_LINK_NAMES = [
-  "app",
-  "api",
-  "servidor",
-  "www",
-  "admin",
-  "acceso",
-  "login",
-  "cuenta",
-  "pago",
-  "pagos",
-  "soporte",
-  "ayuda",
-  "seguridad",
-  "verificar",
-  "gestoria",
-] as const
-
-/** Lo más corto y lo más largo que puede ser (lo que cabe en un nombre de dominio). */
-export const LINK_NAME_MIN = 3
-export const LINK_NAME_MAX = 63
-
-/** Las cifras que se usan por letras: «4dm1n» se lee «admin». */
-const LOOKALIKE: Record<string, string> = {
-  "0": "o",
-  "1": "i",
-  "3": "e",
-  "4": "a",
-  "5": "s",
-  "7": "t",
-}
-
-/** Qué tiene mal un nombre del link, dicho a la persona; null si vale. */
-export function linkNameProblem(name: string): string | null {
-  if (name.length < LINK_NAME_MIN) return `Usa al menos ${LINK_NAME_MIN} letras o números`
-  if (name.length > LINK_NAME_MAX) return `Hasta ${LINK_NAME_MAX} letras o números`
-  if (!/^[a-z0-9-]+$/.test(name))
-    return "Solo letras sin tildes, números y guiones: sin espacios, eñes ni mayúsculas"
-  if (name.startsWith("-") || name.endsWith("-") || name.includes("--"))
-    return "Un guion va solo y entre letras o números"
-  const read = name.replace(/[0-9]/g, (digit) => LOOKALIKE[digit] ?? digit)
-  const parts = [name, read, ...name.split("-"), ...read.split("-")]
-  const bare = (part: string) => part.replace(/[0-9]+$/, "")
-  const reserved = RESERVED_LINK_NAMES.some(
-    (word) =>
-      parts.some((part) => part === word || bare(part) === word) ||
-      // gestorIA no se presta, ni pegado a otra palabra.
-      (word === "gestoria" && read.replaceAll("-", "").includes(word)),
-  )
-  return reserved ? "Ese nombre está reservado. Prueba con el de tu tienda." : null
-}
 
 const link = z
   .string()
@@ -127,15 +93,25 @@ async function brandIn(tx: Db, storeId: string) {
     .select({ kind: storeImage.kind, updatedAt: storeImage.updatedAt })
     .from(storeImage)
     .where(eq(storeImage.storeId, storeId))
-  const [current] = await tx
-    .select({ name: storeLink.name })
+  const links = await tx
+    .select({
+      name: storeLink.name,
+      current: storeLink.current,
+      replacedAt: storeLink.replacedAt,
+      createdAt: storeLink.createdAt,
+    })
     .from(storeLink)
-    .where(and(eq(storeLink.storeId, storeId), eq(storeLink.current, true)))
+    .where(eq(storeLink.storeId, storeId))
+    .orderBy(asc(storeLink.replacedAt), asc(storeLink.createdAt), asc(storeLink.name))
+  const current = links.find((item) => item.current)
+  const previousLinks = links.filter((item) => !item.current).map((item) => item.name)
   return {
     storeName: row.name,
     publicName: row.publicName,
     brandColor: row.brandColor,
     link: current?.name ?? null,
+    /** Direcciones anteriores activas (de la más antigua a la más reciente; como mucho 3). */
+    previousLinks,
     logo: imageRef(images.find((image) => image.kind === "logo")),
     cover: imageRef(images.find((image) => image.kind === "cover")),
   }
@@ -227,20 +203,49 @@ async function brandSaveIn(
       if (before.brandColor !== input.brandColor)
         changes.brandColor = { before: before.brandColor, after: input.brandColor }
     }
-    // Un link puesto no se quita: se cambia por otro.
+    // Un link puesto no se quita: se cambia por otro. Se guardan las 3 direcciones anteriores; al
+    // cambiar una cuarta vez se suelta la más antigua y la base la bloquea 90 días (decisión 3).
     if (input.link && input.link !== before.link) {
       await tx
+        .select({ name: storeLink.name })
+        .from(storeLink)
+        .where(eq(storeLink.storeId, storeId))
+        .for("update")
+      const changedAt = new Date()
+      await tx
         .update(storeLink)
-        .set({ current: false })
+        .set({ current: false, replacedAt: changedAt })
         .where(and(eq(storeLink.storeId, storeId), eq(storeLink.current, true)))
       const [own] = await tx
         .update(storeLink)
-        .set({ current: true })
+        .set({ current: true, replacedAt: null })
         .where(and(eq(storeLink.storeId, storeId), eq(storeLink.name, input.link)))
         .returning({ name: storeLink.name })
       if (!own)
-        await tx.insert(storeLink).values({ name: input.link, storeId, createdBy: person.userId })
-      changes.link = { before: before.link, after: input.link }
+        await tx.insert(storeLink).values({
+          name: input.link,
+          storeId,
+          current: true,
+          replacedAt: null,
+          createdBy: person.userId,
+        })
+      const previous = await tx
+        .select({ name: storeLink.name })
+        .from(storeLink)
+        .where(and(eq(storeLink.storeId, storeId), eq(storeLink.current, false)))
+        .orderBy(asc(storeLink.replacedAt), asc(storeLink.createdAt), asc(storeLink.name))
+      const excess = previous.length - MAX_PREVIOUS_LINKS
+      const released = excess > 0 ? previous.slice(0, excess).map((row) => row.name) : []
+      if (released.length > 0) {
+        await tx
+          .delete(storeLink)
+          .where(and(eq(storeLink.storeId, storeId), inArray(storeLink.name, released)))
+      }
+      changes.link = {
+        before: before.link,
+        after: input.link,
+        ...(released.length > 0 ? { released } : {}),
+      }
     }
     for (const [kind, image] of checked) {
       if (image) {
@@ -300,9 +305,36 @@ export type LinkCheck =
   | { name: string; state: "taken"; message: string; suggestion: string | null }
 
 /**
- * Lo que la pantalla dice del nombre del link mientras se escribe: si vale, si es el vigente, si
- * es uno propio de antes, si está libre o si ya es de otra tienda, con un nombre libre parecido.
- * De otras tiendas solo se sabe si tienen el nombre (`store_link_taken`), nunca cuál.
+ * Comprueba si un nombre (y sus sugerencias) están ocupados por otra tienda o bloqueados tras
+ * soltarse. `store_link_taken` nunca revela a qué tienda pertenece ni si está en bloqueo de 90 días.
+ */
+async function checkTakenIn(
+  tx: Db,
+  name: string,
+  timeZone: string,
+  country: string | null,
+): Promise<LinkCheck> {
+  const candidates = [name, ...linkSuggestions(name, timeZone, country)]
+  const [row] = (await tx.execute(
+    sql`select store_link_taken(array[${sql.join(
+      candidates.map((candidate) => sql`${candidate}`),
+      sql`, `,
+    )}]::text[]) as taken`,
+  )) as unknown as Array<{ taken: string[] }>
+  const taken = new Set(row?.taken ?? [])
+  if (!taken.has(name)) return { name, state: "available" }
+  return {
+    name,
+    state: "taken",
+    message: "Ya la usa otra tienda.",
+    suggestion: candidates.slice(1).find((candidate) => !taken.has(candidate)) ?? null,
+  }
+}
+
+/**
+ * Lo que la pantalla dice del nombre del link mientras se escribe en Tu marca: si vale, si es el
+ * vigente, si es uno propio de antes, si está libre o si ya es de otra tienda, con un nombre libre
+ * parecido. De otras tiendas solo se sabe si tienen el nombre (`store_link_taken`), nunca cuál.
  */
 export async function checkLinkName(appDb: Db, person: Person, storeId: string, raw: string) {
   const name = raw.trim().toLowerCase()
@@ -318,22 +350,27 @@ export async function checkLinkName(appDb: Db, person: Person, storeId: string, 
       .select({ timeZone: store.timeZone, country: store.country })
       .from(store)
       .where(eq(store.id, storeId))
-    const candidates = [name, ...linkSuggestions(name, shop?.timeZone ?? "", shop?.country ?? null)]
-    const [row] = (await tx.execute(
-      sql`select store_link_taken(array[${sql.join(
-        candidates.map((candidate) => sql`${candidate}`),
-        sql`, `,
-      )}]::text[]) as taken`,
-    )) as unknown as Array<{ taken: string[] }>
-    const taken = new Set(row?.taken ?? [])
-    if (!taken.has(name)) return { name, state: "available" }
-    return {
-      name,
-      state: "taken",
-      message: "Ese nombre ya es de otra tienda.",
-      suggestion: candidates.slice(1).find((candidate) => !taken.has(candidate)) ?? null,
-    }
+    return checkTakenIn(tx, name, shop?.timeZone ?? "", shop?.country ?? null)
   })
+}
+
+/**
+ * Comprueba si una dirección web está libre antes de que la tienda exista (alta «Crear tu tienda»,
+ * paso 2). Requiere sesión (`withPerson`, sin `storeId`) y usa `store_link_taken`, que nunca
+ * revela datos de otras tiendas ni distingue entre en uso, anterior o en bloqueo de 90 días.
+ */
+export async function checkAvailableLinkName(
+  appDb: Db,
+  person: Person,
+  raw: string,
+  country: string | null = "PE",
+): Promise<LinkCheck> {
+  const name = raw.trim().toLowerCase()
+  const problem = linkNameProblem(name)
+  if (problem) return { name, state: "invalid", message: problem }
+  return withPerson(appDb, person, (tx) =>
+    checkTakenIn(tx, name, DEFAULT_TIME_ZONE, country ?? "PE"),
+  )
 }
 
 /** El logo o la portada, para quien ve la tienda: de su bucket o, si no se mudó, de la base. */

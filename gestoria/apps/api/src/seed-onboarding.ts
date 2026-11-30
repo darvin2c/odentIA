@@ -3,17 +3,19 @@ import {
   type Db,
   store,
   storeEvent,
+  storeLink,
   storeMember,
   storePaymentMethod,
   storeSetup,
 } from "@gestoria/db"
 
 /**
- * Tortas Carmen, la tienda que recién empieza (lienzo «gestorIA como odentIA», tablero 16): para
- * ver «Tu tienda está casi lista» en Inicio. Tiene sus datos y su Yape; le faltan el catálogo, las
- * entregas, probar a Sofi y su equipo. Solo para desarrollo y demostraciones, como el resto de
- * `seed.ts`: quien usa la demo la recibe como invitación de Dueño, igual que Calzados Rosa. Se
- * agrega una vez: si la tienda ya existe, no la toca.
+ * Tortas Carmen, la tienda que recién empieza (lienzo «gestorIA · Crear tu tienda», tablero 09):
+ * para ver «Lo que falta» en el menú lateral (y en Inicio en celular). Tiene sus datos, su link
+ * (`tortascarmen`) y su Yape; le faltan el catálogo, las entregas y su régimen de impuestos. Solo
+ * para desarrollo y demostraciones, como el resto de `seed.ts`: quien usa la demo la recibe como
+ * invitación de Dueño, igual que Calzados Rosa. Se agrega una vez: si la tienda ya existe, no la
+ * toca.
  */
 export const DEMO_NEW_STORE_ID = "6a1d6b52-6f73-4a5c-9b3a-5c0a1d0e2402"
 export const DEMO_NEW_STORE_OWNER = "semilla-carmen"
@@ -42,6 +44,15 @@ export async function seedDemoNewStore(tx: Db): Promise<void> {
   await tx
     .insert(storeMember)
     .values({ storeId: DEMO_NEW_STORE_ID, userId: DEMO_NEW_STORE_OWNER, role: "owner" })
+  await tx
+    .insert(storeLink)
+    .values({
+      storeId: DEMO_NEW_STORE_ID,
+      name: "tortascarmen",
+      current: true,
+      createdBy: DEMO_NEW_STORE_OWNER,
+    })
+    .onConflictDoNothing()
   await tx.insert(storeEvent).values({
     storeId: DEMO_NEW_STORE_ID,
     actorUserId: DEMO_NEW_STORE_OWNER,

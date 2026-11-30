@@ -1,12 +1,11 @@
-import { Button, toast } from "@odentia/ui"
+import { Avatar, AvatarFallback, AvatarImage, Button, Input, toast } from "@odentia/ui"
 import { brandColorCss } from "@odentia/ui/lib/brand-color"
 import {
   AppShell,
   type AppShellNavEntry,
   type AppShellNavItem,
   Brand,
-  type CountryCode,
-  CountrySelect,
+  ConfirmDialog,
   EmptyState,
   ErrorState,
   HeaderUtilitiesProvider,
@@ -17,29 +16,41 @@ import {
   PageShell,
   type Place,
   PlaceSwitcher,
-  regionCountry,
+  type RowActionItem,
+  RowActions,
   SideDockProvider,
   SideDockSlot,
   type StripNotice,
   SubmitButton,
-  useAppForm,
-  useFormSurface,
+  submitErrorMessage,
 } from "@odentia/ui-patterns"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
-import { Link, Navigate, Outlet, useLocation, useNavigate, useParams } from "@tanstack/react-router"
+import {
+  Link,
+  Navigate,
+  Outlet,
+  useLocation,
+  useNavigate,
+  useParams,
+  useSearch,
+} from "@tanstack/react-router"
 import {
   ArrowLeft,
+  ArrowLeftRight,
   Banknote,
   ChartColumn,
+  ChevronRight,
   CreditCard,
   House,
   KeyRound,
+  LogOut,
   MailOpen,
   Megaphone,
   MessageCircle,
   Package,
   Plus,
   ReceiptText,
+  Search,
   Settings,
   Store,
   Truck,
@@ -52,20 +63,29 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
 } from "react"
-import { z } from "zod"
+import { AccountChrome, StaffEntryCard, signOutAccount, useAdminAccess } from "./account-chrome"
 import { HelpMenuItem, StoreHelpButton } from "./help"
 import { accountToken, authClient, forgetToken, forgetUser } from "./lib/account"
 import { ApiError, api, type Me, type MyStore, type MySupportState, ROLES } from "./lib/api"
 import { ARGOS_KEY, type ArgosView } from "./lib/argos"
+import { LINK_DOMAIN } from "./lib/brand"
+import {
+  markSelectorSeen,
+  openedAgoText,
+  readLastStore,
+  rememberLastStore,
+  selectorSeenBefore,
+} from "./lib/create-store"
 import { DraftGuard } from "./lib/draft-guard"
-import { device } from "./lib/notices"
 import { configEntryFor, sectionById, seesSection } from "./lib/settings"
 import { atTime, endedMessage, sentence, stripMessage } from "./lib/support"
 import { readUrl } from "./lib/url-params"
 import { OrderDrawerHost } from "./order/drawer"
 import { NoShowHost } from "./order/not-coming"
+import { SetupStepHint, SidebarSetupChecklist } from "./setup-menu"
 import type { Team } from "./team"
 
 /** Lo que la persona ve al entrar: sus tiendas y sus invitaciones. */
@@ -73,16 +93,7 @@ export function useMe() {
   return useQuery({ queryKey: ["yo"], queryFn: () => api<Me>("/api/me") })
 }
 
-/**
- * Cierra la sesión de la cuenta en este navegador. La entrada sigue recordando quién era. Antes,
- * este celular deja de recibir los avisos de quien sale (tablero 15); nunca frena el cierre.
- */
-async function signOut() {
-  await device.forgetOnSignOut()
-  forgetToken()
-  await authClient.signOut().catch(() => undefined)
-  window.location.assign("/login")
-}
+const signOut = signOutAccount
 
 /**
  * El enlace del router con lo que le pasan el armazón y el selector (`aria-current`, `title`,
@@ -250,14 +261,19 @@ function StoreSwitcher({ me, store }: { me: Me; store: MyStore }) {
                 label:
                   invitations === 1 ? "Ver tu invitación" : `Ver tus ${invitations} invitaciones`,
                 icon: <MailOpen aria-hidden />,
-                onSelect: () => void navigate({ to: "/" }),
+                onSelect: () => void navigate({ to: "/", search: { change: 1 } }),
               },
             ]
           : []),
-        // Soporte mirando una tienda ajena no viene a crear la suya.
+        // Soporte mirando una tienda ajena no viene a cambiar ni a crear su tienda.
         ...(store.role === "support"
           ? []
           : [
+              {
+                label: "Cambiar de tienda",
+                icon: <ArrowLeftRight aria-hidden />,
+                onSelect: () => void navigate({ to: "/", search: { change: 1 } }),
+              },
               {
                 label: "Crear otra tienda",
                 icon: <Plus aria-hidden />,
@@ -344,6 +360,9 @@ export function Shell({
               },
             ]
       }
+      sidebarFooter={
+        store ? <SidebarSetupChecklist store={store} userId={me.person.userId} /> : undefined
+      }
       footerItems={store ? storeFooter(store) : undefined}
       brand={<Brand />}
       brandIcon={<Brand compact />}
@@ -386,131 +405,387 @@ export function Shell({
   )
 }
 
+/** Con este número de tiendas aparece el buscador (igual que odentIA, tablero 05). */
+const SEARCH_FROM = 6
+
+/** Inicial con color estable: los mismos tokens de «Elige tu clínica» de odentIA. */
+const SERIES_INICIAL = ["text-series-1", "text-series-2", "text-series-3"] as const
+
 /**
- * «Tus tiendas» (decisión 8: una persona puede tener o atender varias y elige al entrar). Con
- * una sola tienda y nada pendiente, entra directo a ella.
+ * «Elige tu tienda» (lienzo «gestorIA · Crear tu tienda», tablero 05): igual a «Elige tu clínica»
+ * de odentIA (`apps/panel/src/routes/_app/index.tsx`). Página completa sin el menú de la app, con
+ * la tarjeta de Administración para el equipo, invitaciones con Aceptar/Rechazar, filas con logo o
+ * inicial, buscador desde 6, salir con «⋯» (no Dueño), «Crear otra tienda» y soporte.
+ *
+ * - Sin tiendas ni invitaciones (y no equipo): entra directo al paso 1 de «Crea tu tienda».
+ * - Con una sola tienda y sin invitaciones (y no equipo): entra directo a ella, salvo `?change=1`
+ *   o cuando el selector ya se mostró en esta pestaña.
  */
 export function StoresPage() {
   const me = useMe()
+  const admin = useAdminAccess()
+  const search = useSearch({ strict: false }) as { change?: number; cambiar?: number }
   const navigate = useNavigate()
-  const only =
-    me.data && me.data.stores.length === 1 && me.data.invitations.length === 0
-      ? me.data.stores[0]
-      : null
+  const queryClient = useQueryClient()
+  const [query, setQuery] = useState("")
+  const [leaving, setLeaving] = useState<MyStore | null>(null)
+  const userId = me.data?.person.userId ?? ""
+  const [blockAuto, setBlockAuto] = useState(false)
+  const [lastOpened, setLastOpened] = useState<{ storeId: string; at: number | null } | null>(null)
+  const seenInit = useRef(false)
+
   useEffect(() => {
-    if (only) void navigate({ to: "/s/$id", params: { id: only.id }, replace: true })
-  }, [only, navigate])
+    if (!userId) return
+    setLastOpened(readLastStore(userId))
+    if (!seenInit.current) {
+      seenInit.current = true
+      if (selectorSeenBefore(userId)) setBlockAuto(true)
+      markSelectorSeen(userId)
+    }
+  }, [userId])
 
-  if (me.isPending || only)
-    return <Opening message={only ? "Abriendo tu tienda…" : "Cargando tus tiendas…"} />
-  if (me.isError) return <OpeningFailed error={me.error} onRetry={() => void me.refetch()} />
-  const { stores, invitations, person } = me.data
-  const nothing = stores.length === 0 && invitations.length === 0
+  const leave = useMutation({
+    mutationFn: (item: MyStore) => api(`/api/stores/${item.id}/leave`, { method: "POST" }),
+    onSuccess: async () => {
+      setBlockAuto(true)
+      setLeaving(null)
+      await queryClient.invalidateQueries({ queryKey: ["yo"] })
+      toast.success("Saliste de la tienda")
+    },
+    onError: (error) => toast.error(submitErrorMessage(error)),
+  })
 
-  return (
-    <Shell me={me.data}>
-      <PageHeader
-        title={`Hola, ${person.name.split(" ")[0]}`}
-        subtitle={
-          nothing ? "Crea tu tienda para empezar a vender." : "Elige con qué tienda vas a trabajar."
+  const stores = me.data?.stores ?? []
+  const invitations = me.data?.invitations ?? []
+  const isStaff = admin.data?.staff === true
+  const wantsPicker = search.change === 1 || search.cambiar === 1
+
+  const only =
+    me.isSuccess &&
+    !admin.isPending &&
+    !wantsPicker &&
+    !blockAuto &&
+    !isStaff &&
+    stores.length === 1 &&
+    invitations.length === 0
+      ? stores[0]
+      : null
+
+  const autoCreate =
+    me.isSuccess &&
+    !admin.isPending &&
+    !wantsPicker &&
+    !blockAuto &&
+    !isStaff &&
+    stores.length === 0 &&
+    invitations.length === 0
+
+  const autoNavigated = useRef(false)
+  useEffect(() => {
+    if (autoNavigated.current) return
+    if (only) {
+      autoNavigated.current = true
+      rememberLastStore(userId, only.id)
+      void navigate({ to: "/s/$id", params: { id: only.id }, replace: true })
+    } else if (autoCreate) {
+      autoNavigated.current = true
+      void navigate({ to: "/s/new", replace: true })
+    }
+  }, [only, autoCreate, navigate, userId])
+
+  const lastId = lastOpened?.storeId ?? null
+  const ordered = useMemo(() => {
+    const list = [...stores]
+    list.sort((a, b) => (a.id === lastId ? -1 : b.id === lastId ? 1 : 0))
+    const q = query.trim().toLowerCase()
+    if (!q) return list
+    return list.filter(
+      (item) =>
+        item.name.toLowerCase().includes(q) ||
+        (item.link?.toLowerCase().includes(q) ?? false) ||
+        (item.link ? `${item.link}${LINK_DOMAIN}`.toLowerCase().includes(q) : false),
+    )
+  }, [stores, lastId, query])
+
+  if (me.isPending || admin.isPending || only || autoCreate)
+    return (
+      <Opening
+        message={
+          only
+            ? "Abriendo tu tienda…"
+            : autoCreate
+              ? "Preparando tu tienda…"
+              : "Cargando tus tiendas…"
         }
       />
+    )
+  if (me.isError) return <OpeningFailed error={me.error} onRetry={() => void me.refetch()} />
 
-      {invitations.length > 0 ? (
-        <section aria-labelledby="invitaciones" className="flex flex-col gap-3">
-          <h2 id="invitaciones" className="text-sm font-semibold">
-            Te invitaron
-          </h2>
-          {invitations.map((invitation) => (
-            <InvitationCard key={invitation.id} invitation={invitation} />
-          ))}
+  const { person } = me.data
+
+  return (
+    <AccountChrome me={me.data}>
+      <main className="mx-auto flex w-full max-w-xl flex-1 flex-col gap-6 px-4 py-10 sm:py-14">
+        <div className="flex flex-col items-center gap-1 text-center">
+          <h1 className="text-xl font-semibold">Elige tu tienda</h1>
+          <p className="text-sm text-muted-foreground">Entraste como {person.email}</p>
+        </div>
+
+        <StaffEntryCard />
+
+        {invitations.length > 0 ? (
+          <section aria-labelledby="invitations-title" className="space-y-3">
+            <h2 id="invitations-title" className="text-sm font-semibold">
+              Invitaciones pendientes
+            </h2>
+            <ul className="space-y-3">
+              {invitations.map((invitation) => (
+                <InvitationItem
+                  key={invitation.id}
+                  invitation={invitation}
+                  onRespond={() => setBlockAuto(true)}
+                />
+              ))}
+            </ul>
+          </section>
+        ) : null}
+
+        <section aria-label="Tiendas" className="space-y-3">
+          {stores.length === 0 ? (
+            <EmptyState
+              title="Todavía no perteneces a una tienda"
+              description={
+                invitations.length > 0
+                  ? "Acepta una invitación o crea tu propia tienda."
+                  : `Crea tu tienda para empezar hoy. Si trabajas en una que ya usa gestorIA, pide a quien la administra que te invite a ${person.email}.`
+              }
+            />
+          ) : (
+            <>
+              {stores.length >= SEARCH_FROM ? (
+                <div className="relative">
+                  <Search
+                    className="absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"
+                    aria-hidden
+                  />
+                  <Input
+                    value={query}
+                    onChange={(event) => setQuery(event.target.value)}
+                    placeholder="Buscar tienda…"
+                    aria-label="Buscar tienda"
+                    className="pl-9"
+                  />
+                </div>
+              ) : null}
+              {ordered.length === 0 ? (
+                <p className="rounded-xl border bg-card p-4 text-center text-sm text-muted-foreground">
+                  Ninguna tienda coincide con «{query.trim()}».
+                </p>
+              ) : (
+                <ul className="space-y-3">
+                  {ordered.map((item) => (
+                    <StoreRow
+                      key={item.id}
+                      store={item}
+                      openedAt={item.id === lastId ? (lastOpened?.at ?? null) : undefined}
+                      userId={person.userId}
+                      onLeave={() => setLeaving(item)}
+                    />
+                  ))}
+                </ul>
+              )}
+            </>
+          )}
         </section>
-      ) : null}
 
-      {stores.length > 0 ? (
-        <section aria-labelledby="tiendas" className="flex flex-col gap-3">
-          <h2 id="tiendas" className="text-sm font-semibold">
-            Tus tiendas
-          </h2>
-          <ul className="grid gap-3 sm:grid-cols-2">
-            {stores.map((store) => (
-              <li key={store.id}>
-                <Link
-                  to="/s/$id"
-                  params={{ id: store.id }}
-                  className="flex items-center gap-3 rounded-xl border bg-card p-4 transition-colors hover:border-primary focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/30"
-                >
-                  <span className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-primary-soft text-primary-soft-foreground">
-                    <Store className="size-5" aria-hidden />
-                  </span>
-                  <span className="flex min-w-0 flex-col">
-                    <span className="truncate font-semibold">{store.name}</span>
-                    <span className="text-sm text-muted-foreground">{ROLES[store.role].name}</span>
-                  </span>
-                </Link>
-              </li>
-            ))}
-          </ul>
-        </section>
-      ) : null}
-
-      {nothing ? (
-        <EmptyState
-          icon={Store}
-          title="Todavía no tienes una tienda"
-          description="Si alguien de tu equipo ya la creó, pídele que te invite con este mismo correo."
-        >
-          <Button render={<Link to="/s/new" />}>
-            <Plus aria-hidden />
-            Crear mi tienda
-          </Button>
-        </EmptyState>
-      ) : (
-        <div>
-          <Button variant="outline" render={<Link to="/s/new" />}>
-            <Plus aria-hidden />
+        <footer className="flex flex-col items-center gap-3 border-t pt-6">
+          <Button
+            variant={stores.length > 0 || invitations.length > 0 ? "outline" : "default"}
+            render={<Link to="/s/new" />}
+          >
+            <Plus className="size-4" aria-hidden />
             {stores.length > 0 ? "Crear otra tienda" : "Crear mi tienda"}
           </Button>
-        </div>
-      )}
-    </Shell>
+          <p className="text-sm text-muted-foreground">
+            ¿Necesitas ayuda?{" "}
+            <Link to="/account/support" search={{ store: "" }} className="underline">
+              Contacta con soporte
+            </Link>
+          </p>
+        </footer>
+
+        <ConfirmDialog
+          open={leaving !== null}
+          title={`Salir de ${leaving?.name ?? "la tienda"}`}
+          description="Perderás el acceso a esta tienda. Lo que registraste se conserva con tu autoría; para volver necesitarás una invitación."
+          confirmLabel="Salir de la tienda"
+          pending={leave.isPending}
+          onClose={() => setLeaving(null)}
+          onConfirm={() => {
+            if (leaving) leave.mutate(leaving)
+          }}
+        />
+      </main>
+    </AccountChrome>
   )
 }
 
-function InvitationCard({ invitation }: { invitation: Me["invitations"][number] }) {
+/** Carga el logo de la tienda con la sesión si tiene uno; si no, null (se muestra su inicial). */
+function useStoreLogoUrl(storeId: string, version: number | null): string | null {
+  const blob = useQuery({
+    queryKey: ["marca-imagen", storeId, "logo", version],
+    queryFn: () => api<Blob>(`/api/stores/${storeId}/brand/logo?v=${version}`, { as: "blob" }),
+    enabled: version !== null,
+    staleTime: Number.POSITIVE_INFINITY,
+    retry: false,
+  })
+  const [url, setUrl] = useState<string | null>(null)
+  useEffect(() => {
+    if (!blob.data) {
+      setUrl(null)
+      return
+    }
+    const next = URL.createObjectURL(blob.data)
+    setUrl(next)
+    return () => URL.revokeObjectURL(next)
+  }, [blob.data])
+  return url
+}
+
+function StoreRow({
+  store,
+  openedAt,
+  userId,
+  onLeave,
+}: {
+  store: MyStore
+  openedAt?: number | null
+  userId: string
+  onLeave: () => void
+}) {
+  const logoUrl = useStoreLogoUrl(store.id, store.logo?.version ?? null)
+  const initial = store.name.trim().charAt(0).toUpperCase() || "T"
+  let serie = 0
+  for (const ch of store.name)
+    serie = (serie * 31 + (ch.codePointAt(0) ?? 0)) % SERIES_INICIAL.length
+  const actions: RowActionItem[] = store.canLeave
+    ? [
+        {
+          key: "salir",
+          label: "Salir de esta tienda",
+          tone: "danger",
+          icon: <LogOut className="size-4" aria-hidden />,
+          onSelect: onLeave,
+        },
+      ]
+    : []
+  const roleLabel = store.role === "support" ? "Soporte" : ROLES[store.role].name
+  const subtitle = [
+    store.link ? `${store.link}${LINK_DOMAIN}` : null,
+    roleLabel,
+    openedAt !== undefined ? openedAgoText(openedAt) : null,
+  ]
+    .filter(Boolean)
+    .join(" · ")
+  return (
+    <li className="relative flex flex-wrap items-center gap-3 rounded-xl border bg-card p-4 transition-colors hover:bg-muted/50 has-[a:focus-visible]:ring-2 has-[a:focus-visible]:ring-ring">
+      <Avatar className="size-11 shrink-0">
+        {logoUrl ? <AvatarImage src={logoUrl} alt="" /> : null}
+        <AvatarFallback
+          className={`bg-muted font-semibold ${SERIES_INICIAL[serie] ?? "text-series-1"}`}
+        >
+          {initial}
+        </AvatarFallback>
+      </Avatar>
+      <div className="min-w-0 flex-1 basis-48">
+        <Link
+          to="/s/$id"
+          params={{ id: store.id }}
+          onClick={() => rememberLastStore(userId, store.id)}
+          aria-label={`Entrar a ${store.name}`}
+          className="font-medium break-words before:absolute before:inset-0 before:rounded-xl focus-visible:outline-none"
+        >
+          {store.name}
+        </Link>
+        <p className="mt-0.5 text-sm text-muted-foreground [overflow-wrap:anywhere]">{subtitle}</p>
+      </div>
+      <div className="relative flex shrink-0 items-center gap-1">
+        <ChevronRight className="size-5 shrink-0 text-muted-foreground max-sm:hidden" aria-hidden />
+        {actions.length > 0 ? (
+          <RowActions label={`Acciones de ${store.name}`} items={actions} />
+        ) : null}
+      </div>
+    </li>
+  )
+}
+
+function InvitationItem({
+  invitation,
+  onRespond,
+}: {
+  invitation: Me["invitations"][number]
+  onRespond?: () => void
+}) {
   const navigate = useNavigate()
   const queryClient = useQueryClient()
+  const [rejecting, setRejecting] = useState(false)
   const accept = useMutation({
     mutationFn: () =>
       api<{ storeId: string }>(`/api/invitations/${invitation.id}/accept`, { method: "POST" }),
     onSuccess: async ({ storeId }) => {
+      onRespond?.()
       await queryClient.invalidateQueries({ queryKey: ["yo"] })
       toast.success(`Ya eres parte de ${invitation.storeName}`)
       await navigate({ to: "/s/$id", params: { id: storeId } })
     },
+    onError: (error) => toast.error(submitErrorMessage(error)),
   })
+  const reject = useMutation({
+    mutationFn: () => api(`/api/invitations/${invitation.id}/reject`, { method: "POST" }),
+    onSuccess: async () => {
+      setRejecting(false)
+      onRespond?.()
+      await queryClient.invalidateQueries({ queryKey: ["yo"] })
+      toast.success("Invitación rechazada")
+    },
+    onError: (error) => toast.error(submitErrorMessage(error)),
+  })
+  const initial = invitation.storeName.trim().charAt(0).toUpperCase() || "T"
+  const pending = accept.isPending || reject.isPending
   return (
-    <div className="flex flex-col gap-3 rounded-xl border border-primary/40 bg-card p-4 sm:flex-row sm:items-center">
-      <div className="flex min-w-0 flex-1 flex-col">
-        <span className="font-semibold">{invitation.storeName}</span>
-        <span className="text-sm text-muted-foreground">
-          {invitation.invitedBy ? `${invitation.invitedBy} te invitó` : "Te invitaron"} como{" "}
-          {ROLES[invitation.role].name}. {ROLES[invitation.role].can}
-        </span>
-        {accept.isError ? (
-          <span role="alert" className="mt-1 text-sm text-danger">
-            {accept.error.message}
-          </span>
-        ) : null}
+    <li className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-primary/30 bg-card p-4">
+      <div className="flex min-w-0 flex-1 items-center gap-3">
+        <Avatar className="size-11 shrink-0">
+          <AvatarFallback className="bg-muted font-semibold text-series-3">
+            {initial}
+          </AvatarFallback>
+        </Avatar>
+        <div className="min-w-0">
+          <p className="font-medium break-words">{invitation.storeName}</p>
+          <p className="text-sm text-muted-foreground">
+            {invitation.invitedBy ? `${invitation.invitedBy} te invita` : "Te invita"} como{" "}
+            {ROLES[invitation.role].name}
+          </p>
+        </div>
       </div>
-      <SubmitButton
-        pending={accept.isPending}
-        onClick={() => accept.mutate()}
-        className="sm:shrink-0"
-      >
-        Aceptar
-      </SubmitButton>
-    </div>
+      <div className="flex shrink-0 gap-2 max-sm:w-full max-sm:justify-end">
+        <Button variant="ghost" disabled={pending} onClick={() => setRejecting(true)}>
+          Rechazar
+        </Button>
+        <SubmitButton pending={accept.isPending} disabled={pending} onClick={() => accept.mutate()}>
+          Aceptar
+        </SubmitButton>
+      </div>
+      <ConfirmDialog
+        open={rejecting}
+        title="Rechazar invitación"
+        description={`No entrarás a ${invitation.storeName}. Si cambias de opinión, tendrán que invitarte de nuevo.`}
+        confirmLabel="Rechazar invitación"
+        pending={reject.isPending}
+        onClose={() => setRejecting(false)}
+        onConfirm={() => reject.mutate()}
+      />
+    </li>
   )
 }
 
@@ -526,113 +801,6 @@ export function useCurrencies() {
       ...all.filter((code) => !first.includes(code)).map((code) => ({ code, label: label(code) })),
     ]
   }, [])
-}
-
-/** Crear la tienda: el nombre y la moneda en que vende (decisión 9: una sola). */
-export function NewStorePage() {
-  const me = useMe()
-  if (me.isPending) return <Opening message="Cargando…" />
-  if (me.isError) return <OpeningFailed error={me.error} onRetry={() => void me.refetch()} />
-  return (
-    <Shell me={me.data}>
-      <NewStoreForm />
-    </Shell>
-  )
-}
-
-const newStoreSchema = z.object({
-  name: z.string().trim().min(1, "Escribe el nombre de tu tienda").max(80, "Máximo 80 caracteres"),
-  currency: z.string().min(1, "Elige la moneda en que vendes"),
-  country: z.string().min(1, "Elige el país de tu tienda"),
-})
-
-function NewStoreForm() {
-  const navigate = useNavigate()
-  const queryClient = useQueryClient()
-  const currencies = useCurrencies()
-  const form = useAppForm({
-    // El país, el de la región del navegador, como en el teléfono: se cambia buscando en la lista.
-    defaultValues: { name: "", currency: "PEN", country: regionCountry() as string },
-    validators: { onSubmit: newStoreSchema },
-    onSubmit: async ({ value }) => {
-      const { store } = await api<{ store: MyStore }>("/api/stores", {
-        method: "POST",
-        body: { name: value.name.trim(), currency: value.currency, country: value.country },
-      })
-      await queryClient.invalidateQueries({ queryKey: ["yo"] })
-      await navigate({ to: "/s/$id", params: { id: store.id } })
-    },
-  })
-  const surface = useFormSurface(form)
-  return (
-    <>
-      <PageHeader
-        title="Crea tu tienda"
-        subtitle="Quedas como su dueño. Después invitas a tu equipo."
-      />
-      <form
-        noValidate
-        onSubmit={surface.onSubmit}
-        className="flex max-w-md flex-col gap-5 rounded-xl border bg-card p-5"
-        aria-label="Crea tu tienda"
-      >
-        <form.AppField name="name">
-          {(field) => (
-            <field.TextField
-              label="Nombre de la tienda"
-              id="store-name"
-              autoFocus
-              maxLength={80}
-              placeholder="Por ejemplo, Calzados Rosa"
-              description="Como lo ven tus clientes."
-            />
-          )}
-        </form.AppField>
-        <form.AppField name="currency">
-          {(field) => (
-            <field.SelectField
-              label="Moneda en que vendes"
-              id="currency"
-              options={currencies.map((option) => ({ value: option.code, label: option.label }))}
-              description="Todos tus precios y pedidos van en esta moneda."
-            />
-          )}
-        </form.AppField>
-        <form.AppField name="country">
-          {(field) => (
-            <field.Control
-              label="País de tu tienda"
-              id="country"
-              description="Con él te cobramos el plan con el impuesto que corresponde."
-            >
-              {(control) => (
-                <CountrySelect
-                  id={control.id}
-                  value={field.state.value as CountryCode}
-                  onChange={(next) => field.handleChange(next)}
-                  invalid={control.invalid}
-                  aria-describedby={control.describedBy}
-                />
-              )}
-            </field.Control>
-          )}
-        </form.AppField>
-        {surface.error ? (
-          <p role="alert" className="text-sm text-danger">
-            {surface.error}
-          </p>
-        ) : null}
-        <div className="flex flex-wrap gap-2">
-          <SubmitButton type="submit" pending={surface.isSubmitting}>
-            Crear la tienda
-          </SubmitButton>
-          <Button variant="ghost" render={<Link to="/" />}>
-            Cancelar
-          </Button>
-        </div>
-      </form>
-    </>
-  )
 }
 
 /** La tienda en la que se trabaja, para cada pantalla de dentro. */
@@ -751,6 +919,11 @@ export function StoreLayout() {
   const { pathname } = useLocation()
   const me = useMe()
   const store = me.data?.stores.find((s) => s.id === id)
+  const userId = me.data?.person.userId
+
+  useEffect(() => {
+    if (userId && store) rememberLastStore(userId, store.id)
+  }, [userId, store])
 
   if (me.isPending) return <Opening message="Abriendo tu tienda…" />
   if (me.isError) return <OpeningFailed error={me.error} onRetry={() => void me.refetch()} />
@@ -878,10 +1051,12 @@ function NotYours({ me, id }: { me: Me; id: string }) {
  * repartidores. Si se llegó desde los primeros pasos de Inicio, arriba va «Volver a Inicio».
  */
 export function StoreHeader(props: PageHeaderProps) {
-  const { store } = useStoreContext()
+  const { store, meId } = useStoreContext()
   const { search } = useLocation()
+  const query = search as Record<string, unknown>
   // Abierto desde los primeros pasos de Inicio (`?from=home`; el de antes, `?desde=inicio`, lo cambia `lib/legacy-paths.ts`): un toque para volver a la lista.
-  const fromHome = readUrl("from", (search as Record<string, unknown>).from) === "home"
+  const fromHome = readUrl("from", query.from) === "home"
+  const setupStep = typeof query.setup === "string" ? query.setup : null
   return (
     <>
       {fromHome ? (
@@ -895,6 +1070,7 @@ export function StoreHeader(props: PageHeaderProps) {
         </Link>
       ) : null}
       <PageHeader {...props} />
+      {setupStep ? <SetupStepHint store={store} userId={meId} stepId={setupStep} /> : null}
     </>
   )
 }
@@ -912,38 +1088,46 @@ export function InvitationPage() {
   if (me.isError) return <OpeningFailed error={me.error} onRetry={() => void me.refetch()} />
   if (invitation)
     return (
-      <Shell me={me.data}>
-        <PageHeader
-          title={`Te invitaron a ${invitation.storeName}`}
-          subtitle="Al aceptar, entras a su equipo con tu cuenta."
-        />
-        <InvitationCard invitation={invitation} />
-      </Shell>
+      <AccountChrome me={me.data} backToStores={me.data.stores.length > 0}>
+        <main className="mx-auto flex w-full max-w-xl flex-1 flex-col gap-6 px-4 py-10 sm:py-14">
+          <div className="flex flex-col gap-1">
+            <h1 className="text-xl font-semibold">Te invitaron a {invitation.storeName}</h1>
+            <p className="text-sm text-muted-foreground">
+              Al aceptar, entras a su equipo con tu cuenta.
+            </p>
+          </div>
+          <ul className="space-y-3">
+            <InvitationItem invitation={invitation} />
+          </ul>
+        </main>
+      </AccountChrome>
     )
   return (
-    <Shell me={me.data}>
-      <PageHeader title="Invitación" />
-      <ErrorState
-        title="Esta invitación no está disponible"
-        message={`Ya no está vigente, ya la aceptaste o es para otro correo. Entraste como ${me.data.person.email}.`}
-      />
-      <div className="flex flex-wrap gap-2">
-        <Button variant="outline" render={<Link to="/" />}>
-          Ver tus tiendas
-        </Button>
-        <Button
-          variant="ghost"
-          onClick={async () => {
-            // Otra cuenta: la entrada ya no saluda a esta persona.
-            forgetUser()
-            forgetToken()
-            await authClient.signOut().catch(() => undefined)
-            window.location.assign(`/login?next=${encodeURIComponent(`/invitation/${id}`)}`)
-          }}
-        >
-          Entrar con otra cuenta
-        </Button>
-      </div>
-    </Shell>
+    <AccountChrome me={me.data} backToStores={me.data.stores.length > 0}>
+      <main className="mx-auto flex w-full max-w-xl flex-1 flex-col gap-6 px-4 py-10 sm:py-14">
+        <h1 className="text-xl font-semibold">Invitación</h1>
+        <ErrorState
+          title="Esta invitación no está disponible"
+          message={`Ya no está vigente, ya la aceptaste o es para otro correo. Entraste como ${me.data.person.email}.`}
+        />
+        <div className="flex flex-wrap gap-2">
+          <Button variant="outline" render={<Link to="/" search={{ change: 1 }} />}>
+            Ver tus tiendas
+          </Button>
+          <Button
+            variant="ghost"
+            onClick={async () => {
+              // Otra cuenta: la entrada ya no saluda a esta persona.
+              forgetUser()
+              forgetToken()
+              await authClient.signOut().catch(() => undefined)
+              window.location.assign(`/login?next=${encodeURIComponent(`/invitation/${id}`)}`)
+            }}
+          >
+            Entrar con otra cuenta
+          </Button>
+        </div>
+      </main>
+    </AccountChrome>
   )
 }

@@ -8,7 +8,9 @@ import {
   store,
   storeCourier,
   storeEvent,
+  storeImage,
   storeInvitation,
+  storeLink,
   storeMember,
   withPerson,
 } from "@gestoria/db"
@@ -19,6 +21,7 @@ import { GESTORIA_ACTOR } from "./agent.js"
 import { e164, personName } from "./contact.js"
 import { noteStoreAccount, noteStoreTeam } from "./contract.js"
 import { unassignCourierIn } from "./courier-unassign.js"
+import { linkNameProblem } from "./link-rules.js"
 import {
   can,
   canAssign,
@@ -98,10 +101,15 @@ const CONSTRAINT_ERRORS: Record<string, () => StoreError> = {
     new StoreError(409, "NAME_TAKEN", "Ya tienes un repartidor con ese nombre", {
       name: "Ya tienes un repartidor con ese nombre",
     }),
-  // El nombre del link es de una sola tienda, aunque cada una vea solo los suyos.
+  // El nombre del link es de una sola tienda, aunque cada una vea solo los suyos. Un nombre
+  // soltado en bloqueo de 90 días responde igual, sin revelar datos ni distinguir el motivo.
   store_link_pkey: () =>
     new StoreError(409, "LINK_TAKEN", "Ese nombre ya lo usa otra tienda", {
-      link: "Ese nombre ya lo usa otra tienda. Prueba con otro.",
+      link: "Ya la usa otra tienda. Prueba con otro.",
+    }),
+  store_link_cooldown_pkey: () =>
+    new StoreError(409, "LINK_TAKEN", "Ese nombre ya lo usa otra tienda", {
+      link: "Ya la usa otra tienda. Prueba con otro.",
     }),
   // Dos personas aprueban a la vez cómo calza un producto: vale la primera.
   product_fit_note_said_uidx: () =>
@@ -127,6 +135,16 @@ export function isCurrency(code: string): boolean {
 
 export const newStoreInput = z.object({
   name: z.string().trim().min(1, "Escribe el nombre de tu tienda").max(80, "Máximo 80 caracteres"),
+  /** Dirección web obligatoria al crear (`<link>.gestoria24.com`, decisión 4). */
+  link: z
+    .string({ error: "Escribe la dirección web de tu tienda" })
+    .trim()
+    .toLowerCase()
+    .transform((name, ctx) => {
+      const problem = linkNameProblem(name)
+      if (problem) ctx.addIssue({ code: "custom", message: problem })
+      return name
+    }),
   currency: z.string().trim().toUpperCase().refine(isCurrency, "Elige una moneda de la lista"),
   /** ISO 3166-1 alfa-2; opcional (la administración cobra con su impuesto). */
   country: z
@@ -202,36 +220,59 @@ export async function myStores(appDb: Db, person: Person) {
     const support = (
       await supportStoresOf(tx, person.userId, person.staffVerified === true)
     ).filter((s) => !mine.has(s.id))
-    // Las tiendas donde es el único Dueño: antes de cerrar su cuenta, que le dé el rol a otra
-    // persona (la cuenta no conoce las tiendas; se lo pregunta a gestorIA). El equipo de una
-    // tienda solo se ve dentro de ella: se entra a cada una a contar, y se sale al terminar.
+    // Las tiendas donde es el único Dueño, su dirección web y su logo: cada tabla de tienda exige
+    // entrar a la tienda (`enterStore`), así que recorremos las suyas y salimos al terminar.
     const ownersOf = new Map<string, number>()
-    for (const s of stores) {
-      if (s.role !== "owner") continue
+    const linkOf = new Map<string, string | null>()
+    const logoOf = new Map<string, { version: number } | null>()
+    const allIds = [...stores.map((s) => s.id), ...support.map((s) => s.id)]
+    const ownerStoreIds = new Set(stores.filter((s) => s.role === "owner").map((s) => s.id))
+    for (const storeId of allIds) {
       // eslint-disable-next-line no-await-in-loop
-      await enterStore(tx, s.id)
+      await enterStore(tx, storeId)
+      if (ownerStoreIds.has(storeId)) {
+        // eslint-disable-next-line no-await-in-loop
+        const [row] = await tx
+          .select({ owners: count() })
+          .from(storeMember)
+          .where(and(eq(storeMember.storeId, storeId), eq(storeMember.role, "owner")))
+        ownersOf.set(storeId, row?.owners ?? 0)
+      }
       // eslint-disable-next-line no-await-in-loop
-      const [row] = await tx
-        .select({ owners: count() })
-        .from(storeMember)
-        .where(and(eq(storeMember.storeId, s.id), eq(storeMember.role, "owner")))
-      ownersOf.set(s.id, row?.owners ?? 0)
+      const [currentLink] = await tx
+        .select({ name: storeLink.name })
+        .from(storeLink)
+        .where(and(eq(storeLink.storeId, storeId), eq(storeLink.current, true)))
+      linkOf.set(storeId, currentLink?.name ?? null)
+      // eslint-disable-next-line no-await-in-loop
+      const [logoRow] = await tx
+        .select({ updatedAt: storeImage.updatedAt })
+        .from(storeImage)
+        .where(and(eq(storeImage.storeId, storeId), eq(storeImage.kind, "logo")))
+      logoOf.set(storeId, logoRow ? { version: logoRow.updatedAt.getTime() } : null)
     }
-    if (ownersOf.size > 0) await enterStore(tx, "")
+    if (allIds.length > 0) await enterStore(tx, "")
     return {
       stores: [
         ...stores.map((s) => ({
           ...s,
+          link: linkOf.get(s.id) ?? null,
+          logo: logoOf.get(s.id) ?? null,
           permissions: ROLE_PERMISSIONS[s.role],
           supportUntil: null as Date | null,
           onlyOwner: s.role === "owner" && (ownersOf.get(s.id) ?? 0) <= 1,
+          /** En «Elige tu tienda», el «⋯» solo sirve para salir de una tienda de la que no es dueña. */
+          canLeave: s.role !== "owner",
         })),
         ...support.map(({ until, ...s }) => ({
           ...s,
+          link: linkOf.get(s.id) ?? null,
+          logo: logoOf.get(s.id) ?? null,
           role: "support" as const,
           permissions: ROLE_PERMISSIONS.support,
           supportUntil: until,
           onlyOwner: false,
+          canLeave: false,
         })),
       ],
       // Una invitación a una tienda donde ya está no se ofrece.
@@ -242,14 +283,16 @@ export async function myStores(appDb: Db, person: Person) {
 
 /** Crea una tienda: quien la crea es su Dueño. */
 /**
- * Abre una tienda con su Dueño, lo anota y se lo avisa a la administración (el acuerdo, B7). La
- * usan quien la crea y la administración cuando la abre para un cliente (ADR 0214).
+ * Abre una tienda con su Dueño, su dirección web (si llega), lo anota y se lo avisa a la
+ * administración (el acuerdo, B7). La usan quien la crea y la administración cuando la abre para
+ * un cliente (ADR 0214). Todo en una transacción: si la dirección ya está en uso, no se crea nada.
  */
 export async function openStoreIn(
   tx: Db,
   input: {
     id: string
     name: string
+    link?: string | null
     currency: string
     country: string | null
     ownerId: string
@@ -266,6 +309,14 @@ export async function openStoreIn(
     createdBy: input.ownerId,
   })
   await tx.insert(storeMember).values({ storeId: input.id, userId: input.ownerId, role: "owner" })
+  if (input.link) {
+    await tx.insert(storeLink).values({
+      name: input.link,
+      storeId: input.id,
+      current: true,
+      createdBy: input.ownerId,
+    })
+  }
   await tx.insert(storeEvent).values({
     storeId: input.id,
     actorUserId: input.actorUserId,
@@ -285,6 +336,7 @@ export async function createStore(appDb: Db, person: Person, input: z.infer<type
     await openStoreIn(tx, {
       id,
       name: input.name,
+      link: input.link,
       currency: input.currency,
       country: input.country ?? null,
       ownerId: person.userId,
@@ -295,10 +347,17 @@ export async function createStore(appDb: Db, person: Person, input: z.infer<type
   return {
     id,
     name: input.name,
+    link: input.link,
+    logo: null,
     currency: input.currency,
+    country: input.country ?? null,
     timeZone: DEFAULT_TIME_ZONE,
+    brandColor: null,
     role: "owner" as const,
     permissions: ROLE_PERMISSIONS.owner,
+    supportUntil: null,
+    onlyOwner: true,
+    canLeave: false,
   }
 }
 
@@ -887,6 +946,78 @@ export async function removeMemberIn(
   })
   if (target.role === "owner") await noteStoreAccount(tx, storeId)
   await noteStoreTeam(tx, storeId)
+}
+
+/**
+ * Rechaza una invitación pendiente: solo quien entró con la cuenta del correo invitado.
+ * Queda anotada en `store_event` y ya no se ofrece.
+ */
+export async function rejectInvitation(
+  appDb: Db,
+  person: Person,
+  invitationId: string,
+  now = new Date(),
+): Promise<void> {
+  if (!z.uuid().safeParse(invitationId).success)
+    throw new StoreError(
+      404,
+      "NOT_FOUND",
+      "Esta invitación ya no está vigente o es para otro correo",
+    )
+  await withPerson(appDb, person, async (tx) => {
+    const [invitation] = await tx
+      .select({
+        id: storeInvitation.id,
+        storeId: storeInvitation.storeId,
+        role: storeInvitation.role,
+      })
+      .from(storeInvitation)
+      .where(
+        and(
+          eq(storeInvitation.id, invitationId),
+          eq(storeInvitation.email, person.email),
+          isNull(storeInvitation.acceptedAt),
+          isNull(storeInvitation.revokedAt),
+          gt(storeInvitation.expiresAt, now),
+        ),
+      )
+    if (!invitation)
+      throw new StoreError(
+        404,
+        "NOT_FOUND",
+        "Esta invitación ya no está vigente o es para otro correo",
+      )
+    await enterStore(tx, invitation.storeId)
+    await tx
+      .update(storeInvitation)
+      .set({ revokedAt: now, revokedBy: person.userId })
+      .where(eq(storeInvitation.id, invitationId))
+    await tx.insert(storeEvent).values({
+      storeId: invitation.storeId,
+      actorUserId: person.userId,
+      action: "invitation.canceled",
+      subject: person.email,
+      detail: { role: invitation.role, source: "rejected" },
+    })
+  })
+}
+
+/**
+ * Salir de una tienda desde «Elige tu tienda» (tablero 05): solo para quien no es Dueño. Reutiliza
+ * `removeMemberIn` (quita también su repartidor, anota en el historial y avisa a la cuenta).
+ */
+export async function leaveMyStore(appDb: Db, person: Person, storeId: string): Promise<void> {
+  await inStore(appDb, person, storeId, "store.view", async (tx, seat) => {
+    if (seat === "support")
+      throw new StoreError(403, "FORBIDDEN", "Para dejar de mirar esta tienda, usa «Salir» arriba")
+    if (seat === "owner")
+      throw new StoreError(
+        403,
+        "FORBIDDEN",
+        "Como dueño no puedes salir desde aquí. Primero pasa el rol de dueño en Equipo y repartidores.",
+      )
+    await removeMemberIn(tx, storeId, person.userId, person.userId, { self: true })
+  })
 }
 
 export async function removeMember(appDb: Db, person: Person, storeId: string, userId: string) {

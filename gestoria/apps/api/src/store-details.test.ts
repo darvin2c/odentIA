@@ -383,6 +383,7 @@ describe("la moneda", () => {
     const id = (
       await call("rosa", "POST", "/api/stores", {
         name: "Zapatos QA",
+        link: "zapatos-qa",
         currency: "PEN",
         country: "PE",
       })

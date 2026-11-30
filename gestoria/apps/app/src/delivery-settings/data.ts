@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { useEffect, useState } from "react"
 import { api } from "../lib/api"
+import { HOME_KEY } from "../lib/home"
 import type { DeliveryMethod, DeliveryZone, OpeningHours, ReadyIn } from "../lib/store"
 import type { DeliverySetup, FailedTrip, LngLat, ZoneChange } from "../lib/zones"
 
@@ -92,6 +93,7 @@ export function useRefresh(storeId: string) {
   return async () => {
     await queryClient.invalidateQueries({ queryKey: LISTS_PREFIX(storeId) })
     await queryClient.invalidateQueries({ queryKey: ["configuracion-resumen", storeId] })
+    await queryClient.invalidateQueries({ queryKey: HOME_KEY(storeId) })
     await queryClient.invalidateQueries({ queryKey: PREVIEW_KEY(storeId) })
   }
 }
