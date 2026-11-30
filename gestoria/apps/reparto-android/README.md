@@ -25,7 +25,7 @@ Estos pasos los hace el dueño con **soporte@gestoria24.com**.
 - Esta versión suma módulos nativos (`expo-font`, `expo-image`, `expo-linking`, `expo-haptics`), el modo noche (`userInterfaceStyle`), el ícono nuevo (`icon.png` e `icon-foreground.png`, la R entre corchetes) y el App Link de `gestoria24.com/courier/email`: cambia la huella nativa, así que llega con un **APK nuevo** y «Actualizar», no por aire.
 - El App Link se verifica con `gestoria24.com/.well-known/assetlinks.json`: publica primero la web, luego la cuenta y al final el APK (ADR 0252). La versión de prueba (`.preview`) no reclama `gestoria24.com`; para probar el correo en ella, configura `EXPO_PUBLIC_PREVIEW_SITE` con el sitio de ensayo que sirva esa página y su `assetlinks.json`.
 - Al probar en celulares reales: tocar el botón del correo en Gmail y en el correo de Samsung o Xiaomi, con la app cerrada y abierta; un enlace de otra cuenta con la sesión abierta (debe preguntar); y la letra grande del sistema en «Cobrar» a 360 de ancho con el teclado abierto.
-- Las letras (Geist, Geist Mono e Instrument Serif, licencia OFL) van dentro del APK. Las imágenes de Sofi están en `assets/` (`sofi-moto.webp` animada, quieta si el celular reduce el movimiento).
+- Las letras (Geist, Geist Mono e Instrument Serif, licencia OFL) van dentro del APK. Las imágenes de Sofi están en `assets/` (`sofi-moto.webp` y `sofi-triste.webp` animadas, quietas si el celular reduce el movimiento).
 
 ## Actualizaciones por aire
 
@@ -48,7 +48,9 @@ No hay que guardar nada más: GitHub sube a su propio repositorio.
 1. Une el cambio a `main` y espera su despliegue.
 2. En Actions abre **APK de prueba de Reparto**, elige `main` y marca **Publicar por aire el JavaScript de main**. Corre el recorrido del emulador y, al aprobar el entorno, exporta, firma y sube a **reparto-updates**. Esa publicación no se toca a mano.
 3. Si la huella nativa de `main` no es la del APK que hoy se ofrece en `/android`, se detiene sin subir nada y dice que hace falta un APK nuevo. Publica primero ese APK (pasos de arriba) y después la actualización.
-4. «Mi perfil» y la pantalla de entrada dicen al pie «Versión 2 · actualizada el 29 nov. · a1b2c3»: así se sabe qué corre cada celular.
+4. La pantalla de entrada y «Yo» dicen «Versión 2.1.0 · 30 nov.»: así se sabe qué corre cada celular. «Yo» dice además cuál es la última publicada, la baja y ofrece «Reiniciar».
+
+Antes de cada publicación sube el número en `app-version.json` (mayor.menor.fix): el menor para mejoras y el fix para correcciones; el mayor cambia solo con un APK nuevo y coincide con su número. Sin un número mayor que el publicado, la publicación se detiene.
 
 ## Qué faltaría para Google Play
 

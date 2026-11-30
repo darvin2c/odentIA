@@ -9,10 +9,19 @@ import { useFonts } from "expo-font"
 import * as Linking from "expo-linking"
 import * as SecureStore from "expo-secure-store"
 import { useCallback, useEffect, useRef, useState } from "react"
-import { ActivityIndicator, AppState, Pressable, View } from "react-native"
+import { AppState, Pressable, View } from "react-native"
 import { SafeAreaProvider, useSafeAreaInsets } from "react-native-safe-area-context"
 import { type CourierDay, type CourierMe, type CourierToday, dayTitle } from "../api/src/courier-view"
-import { account, authHeaders, clearIdentity, getSession, HttpError, request } from "./client"
+import {
+  account,
+  authHeaders,
+  cancelPending,
+  clearIdentity,
+  getSession,
+  HttpError,
+  request,
+  requireCheck,
+} from "./client"
 import { Action, Sheet, StoreTag, T } from "./controls"
 import { MoneyTab } from "./cash"
 import {
@@ -33,12 +42,16 @@ import { type MailKind, type MailLink, readMailLink, withSession } from "./mail-
 import { Today } from "./orders"
 import { InkPage, initialsOf, MeTab, MyCode, ProfileEdit, Title, VersionLine } from "./profile"
 import { useQueue } from "./queue"
+import { forgetDays, type Opening, rememberDays, remembered, rememberIdentity } from "./startup"
+import { wipeVault } from "./vault"
+import { NoSignal, Waiting } from "./waiting"
 import { ORANGE, setFontsReady, useTheme } from "./theme"
 import { installUpdate, SITE } from "./update"
 
-type Identity = { id: string; me: CourierMe }
 const LOGOUT = "courier.pending-logout"
 const DEVICE_OWNER = "courier.session-owner"
+/** Siempre la misma lista vacía: una nueva en cada dibujo repetiría lo de la ubicación. */
+const NO_DAYS: CourierDay[] = []
 
 /** Los enlaces ya atendidos: al volver a montar no se canjean otra vez. */
 const handled = new Set<string>()
@@ -65,9 +78,13 @@ export default function App() {
 
 function Root() {
   const theme = useTheme()
-  const [who, setWho] = useState<Identity | null>(null)
+  const [who, setWho] = useState<Opening | null>(null)
   const [state, setState] = useState<"loading" | "entry" | "home" | "retry" | "logout">("loading")
   const [message, setMessage] = useState("")
+  /** No abrió porque no hay conexión. */
+  const [unreachable, setUnreachable] = useState(false)
+  const attempt = useRef(0)
+  const opening = useRef(false)
   /** El enlace del correo que abrió la app, mientras se decide qué hacer con él. */
   const [link, setLink] = useState<MailLink | null>(null)
   /** Llegó con una sesión abierta: no se usa sin preguntar. */
@@ -79,6 +96,7 @@ function Root() {
   whoRef.current = who
 
   const boot = async () => {
+    requireCheck(null)
     if (await SecureStore.getItemAsync(LOGOUT)) {
       setState("logout")
       return
@@ -109,15 +127,53 @@ function Root() {
     }
     const me = await request<CourierMe>("/api/courier/me")
     await SecureStore.setItemAsync(DEVICE_OWNER, session.user.id)
+    void rememberIdentity({ id: session.user.id, me })
     setWho({ id: session.user.id, me })
     setState("home")
   }
-  const load = async () => {
+  /**
+   * Abre al instante con la cuenta y la lista de la última vez, y comprueba por detrás que la
+   * sesión sigue siendo de esa cuenta antes de pedir nada. Sin nada guardado, o con un cierre o un
+   * enlace pendiente, se abre esperando al servidor.
+   */
+  const openRemembered = async () => {
+    if (await SecureStore.getItemAsync(LOGOUT)) return false
+    const owner = await SecureStore.getItemAsync(DEVICE_OWNER)
+    if (!owner || (await pendingConfirm())) return false
+    const found = await remembered(owner)
+    if (!found) return false
+    requireCheck(async () => {
+      let same = false
+      try {
+        same = (await getSession())?.user?.id === owner
+      } catch (e) {
+        // Sin señal o con el servidor caído se comprueba después; lo guardado sigue a la vista.
+        if (!(e instanceof HttpError && (e.status === 401 || e.status === 403))) throw e
+      }
+      if (same) return
+      // Venció, se bloqueó o cambió con la app cerrada: se sale sin usar esa sesión.
+      requireCheck(null)
+      await signOut()
+    })
+    setWho(found)
+    setState("home")
+    return true
+  }
+  /** Con `again` corta lo que seguía esperando; sin él, no se pisa un intento en camino. */
+  const load = async (again = false) => {
+    if (opening.current && !again) return
+    if (again) cancelPending()
+    const turn = ++attempt.current
+    opening.current = true
     try {
-      await boot()
+      if (!(await openRemembered())) await boot()
     } catch (e) {
+      if (turn !== attempt.current) return
       setMessage((e as Error).message)
+      setUnreachable(e instanceof HttpError && e.status === 0)
       setState("retry")
+    } finally {
+      if (turn === attempt.current) opening.current = false
     }
   }
   const finishLogout = useCallback(async () => {
@@ -130,6 +186,7 @@ function Root() {
       if (!(e instanceof HttpError && e.status === 401)) throw e
     }
     clearIdentity()
+    await wipeVault()
     await SecureStore.deleteItemAsync(DEVICE_OWNER)
     await SecureStore.deleteItemAsync(LOGOUT)
     setMessage("")
@@ -159,14 +216,18 @@ function Root() {
   }, [state, finishLogout])
   async function signOut() {
     await SecureStore.setItemAsync(LOGOUT, "1")
+    requireCheck(null)
     clearIdentity()
+    await wipeVault()
     setWho(null)
     setState("logout")
   }
   /** «No es mía»: sale de la cuenta del enlace con el mismo cierre pendiente, que se reintenta. */
   async function leaveForeign() {
     await SecureStore.setItemAsync(LOGOUT, "account")
+    requireCheck(null)
     clearIdentity()
+    await wipeVault()
     setWho(null)
     setState("logout")
   }
@@ -217,11 +278,12 @@ function Root() {
         />
       ) : state === "retry" ? (
         <InkPage center>
-          <Title before="No pudimos " word="abrir" after=" Reparto" color="#ffffff" />
-          <T size={16} color="#c9c9d1">
-            {message}
-          </T>
-          <Action label="Volver a intentar" onPress={load} />
+          <NoSignal
+            title={unreachable ? "No hay conexión" : "No pudimos abrir Reparto"}
+            text={unreachable ? "Revisa tus datos o el wifi. Vuelvo a probar sola." : message}
+            onRetry={() => load(true)}
+            onAuto={() => load()}
+          />
           <VersionLine color="#c9c9d1" />
         </InkPage>
       ) : (
@@ -240,12 +302,7 @@ function Root() {
               ) : null}
             </>
           ) : (
-            <>
-              <ActivityIndicator size="large" color={ORANGE} />
-              <T size={16} color="#c9c9d1" style={{ textAlign: "center" }}>
-                Abriendo Reparto…
-              </T>
-            </>
+            <Waiting onRetry={() => void load(true)} />
           )}
           <VersionLine color="#c9c9d1" />
         </InkPage>
@@ -291,7 +348,7 @@ function Work({
   signOut,
   signedOut,
 }: {
-  identity: Identity
+  identity: Opening
   signOut: () => Promise<void>
   signedOut: () => void
 }) {
@@ -302,24 +359,30 @@ function Work({
   const [me, setMe] = useState(identity.me)
   const [tab, setTab] = useState<Tab>("today")
   const [over, setOver] = useState<Over>(null)
-  const [days, setDays] = useState<CourierDay[]>([])
+  const [days, setDays] = useState<CourierDay[]>(identity.saved?.days ?? [])
+  /** De cuándo es la lista guardada que se ve mientras no llega la del servidor. */
+  const [savedAt, setSavedAt] = useState(identity.saved?.savedAt ?? null)
   const [headers, setHeaders] = useState<Record<string, string>>({})
   const [error, setError] = useState("")
   /** El error es la falta de señal (y no otro): así se dice. */
   const [offline, setOffline] = useState(false)
-  const [ready, setReady] = useState(false)
+  const [ready, setReady] = useState(Boolean(identity.saved))
   const [refreshing, setRefreshing] = useState(false)
   const [joined, setJoined] = useState<CourierMe["stores"]>([])
   const [laterUpdate, setLaterUpdate] = useState(false)
   const stores = useRef(new Set(identity.me.stores.map((s) => s.storeId)))
   const alive = useRef(true)
   const loading = useRef(false)
+  const asked = useRef(0)
   const refresh = useCallback(async () => {
     if (loading.current || !alive.current) return
     loading.current = true
+    const turn = ++asked.current
+    // Lo de un intento que ya se dejó de esperar no cambia la pantalla.
+    const gone = () => !alive.current || turn !== asked.current
     try {
       const next = await request<CourierMe>("/api/courier/me")
-      if (!alive.current) return
+      if (gone()) return
       const added = next.stores.filter((s) => !stores.current.has(s.storeId))
       // «Te agregó…» se ve enseguida, también si estaba mostrando su QR.
       if (added.length) {
@@ -327,6 +390,9 @@ function Work({
         setOver(null)
       }
       const allowed = new Set(next.stores.map((s) => s.storeId))
+      // Dejó de repartir para una tienda: lo guardado de ella se va ya.
+      if ([...stores.current].some((id) => !allowed.has(id))) forgetDays()
+      void rememberIdentity({ id: identity.id, me: next })
       stores.current = allowed
       setMe(next)
       setDays((old) => old.filter((day) => allowed.has(day.store.storeId)))
@@ -335,14 +401,16 @@ function Work({
         request<CourierToday>("/api/courier/today"),
         authHeaders(),
       ])
-      if (!alive.current) return
+      if (gone()) return
       setDays(today.days)
+      setSavedAt(null)
+      void rememberDays(identity.id, today.days)
       setHeaders(freshHeaders)
       setReady(true)
       setError("")
       setOffline(false)
     } catch (e) {
-      if (!alive.current) return
+      if (gone()) return
       if (e instanceof HttpError && e.status === 401) {
         signedOut()
         return
@@ -350,10 +418,17 @@ function Work({
       setError((e as Error).message)
       setOffline(e instanceof HttpError && e.status === 0)
     } finally {
-      loading.current = false
-      if (alive.current) setRefreshing(false)
+      if (turn === asked.current) {
+        loading.current = false
+        if (alive.current) setRefreshing(false)
+      }
     }
   }, [])
+  const retry = async () => {
+    cancelPending()
+    loading.current = false
+    await refresh()
+  }
   const { enqueue } = useQueue(identity.id, refresh)
   useEffect(() => {
     alive.current = true
@@ -372,7 +447,8 @@ function Work({
   }, [refresh])
 
   // Siempre montado, se vea la pestaña que se vea: la ubicación, los avisos y la versión.
-  const trip = useTrip(days)
+  // La ubicación se decide solo con la lista del servidor, nunca con la guardada.
+  const trip = useTrip(savedAt === null ? days : NO_DAYS)
   const release = useRelease()
   const notices = useNotices(Boolean(release?.notices))
   const update = updateState(release)
@@ -419,6 +495,7 @@ function Work({
             ready={ready}
             error={error}
             offline={offline}
+            savedAt={savedAt}
             enqueue={enqueue}
             photoHeaders={headers}
             trip={trip}
@@ -427,6 +504,7 @@ function Work({
             initials={initials}
             hasStores={me.stores.length > 0}
             onShowQR={() => setOver("qr")}
+            onRetry={retry}
             refreshing={refreshing}
             onRefresh={() => {
               setRefreshing(true)

@@ -30,12 +30,12 @@ export interface InstagramLoginApp {
 /** Lo que pide la ventana: leer la cuenta y sus mensajes directos. */
 export const INSTAGRAM_LOGIN_SCOPES = ["instagram_business_basic", "instagram_business_manage_messages"]
 
-export function buildInstagramLoginUrl(app: Pick<InstagramLoginApp, "appId">, input: { redirectUri: string; state: string }): string {
+export function buildInstagramLoginUrl(app: Pick<InstagramLoginApp, "appId">, input: { redirectUri: string; state: string; publish?: boolean; insights?: boolean }): string {
   const query = new URLSearchParams({
     client_id: app.appId,
     redirect_uri: input.redirectUri,
     response_type: "code",
-    scope: INSTAGRAM_LOGIN_SCOPES.join(","),
+    scope: [...INSTAGRAM_LOGIN_SCOPES, ...(input.publish ? ["instagram_business_content_publish"] : []), ...(input.insights ? ["instagram_business_manage_insights"] : [])].join(","),
     state: input.state,
   })
   return `https://www.instagram.com/oauth/authorize?${query.toString()}`
@@ -58,6 +58,15 @@ async function call(step: MetaSignupStep, url: string, init: RequestInit, deps: 
   return { status: res.status, json, raw }
 }
 
+/** Conserva el código y la explicación de Meta sin repetir credenciales del pedido. */
+function loginFailure(step: MetaSignupStep, answer: GraphAnswer, secrets: string[]) {
+  const error = failure(step, answer)
+  let detail = error.detail
+  for (const secret of secrets.filter(Boolean)) {
+    detail = detail.replaceAll(secret, "[oculto]").replaceAll(encodeURIComponent(secret), "[oculto]")
+  }
+  return new MetaSignupError(step, error.httpStatus, error.code, detail)
+}
 const field = (json: unknown, key: string): unknown => (json && typeof json === "object" ? (json as Record<string, unknown>)[key] : undefined)
 
 /** La cuenta conectada: su identificador (el que traen los avisos), su usuario y la clave larga. */
@@ -65,6 +74,7 @@ export interface InstagramLoginAccount {
   userId: string
   username: string | null
   accessToken: string
+  grantedPermissions?: string[]
   expiresInSeconds: number | null
 }
 
@@ -91,22 +101,22 @@ export async function completeInstagramLoginCode(
   // La respuesta llega sola o dentro de `data: [ … ]`, según la versión.
   const data = field(first.json, "data")
   const shortBody = Array.isArray(data) ? data[0] : first.json
+  const permissions = field(shortBody, "permissions")
   const shortToken = field(shortBody, "access_token")
-  if (first.status >= 400 || typeof shortToken !== "string" || !shortToken) throw failure("canjear", first)
+  if (first.status >= 400 || typeof shortToken !== "string" || !shortToken) throw loginFailure("canjear", first, [app.appSecret, input.code.replace(/#_$/, "")])
   const long = new URLSearchParams({ grant_type: "ig_exchange_token", client_secret: app.appSecret, access_token: shortToken })
   // La guía la muestra sin versión; si Instagram no la acepta así, con la versión del Graph.
   let second = await call("canjear", `${IG_GRAPH}/access_token?${long.toString()}`, { method: "GET" }, deps)
   if (second.status >= 400) {
-    // Sin la clave: solo su tipo (las primeras letras) y lo que respondió Instagram.
-    console.warn(
-      `[instagram] la clave larga no salió sin versión (clave corta ${shortToken.slice(0, 4)}…, ${second.status}): ${second.raw.slice(0, 300)}`,
-    )
+    const error = loginFailure("canjear", second, [app.appSecret, shortToken])
+    console.warn(`[instagram] la clave larga no salió sin versión (${second.status}): ${error.detail.slice(0, 300)}`)
     second = await call("canjear", `${IG_GRAPH}/${app.graphVersion}/access_token?${long.toString()}`, { method: "GET" }, deps)
   }
   const longToken = field(second.json, "access_token")
   if (second.status >= 400 || typeof longToken !== "string" || !longToken) {
-    console.warn(`[instagram] la clave larga tampoco salió con versión (${second.status}): ${second.raw.slice(0, 300)}`)
-    throw failure("canjear", second)
+    const error = loginFailure("canjear", second, [app.appSecret, shortToken])
+    console.warn(`[instagram] la clave larga tampoco salió con versión (${second.status}): ${error.detail.slice(0, 300)}`)
+    throw error
   }
   const expires = field(second.json, "expires_in")
   const me = await call(
@@ -116,10 +126,11 @@ export async function completeInstagramLoginCode(
     deps,
   )
   const userId = field(me.json, "user_id") ?? field(me.json, "id")
-  if (me.status >= 400 || (typeof userId !== "string" && typeof userId !== "number")) throw failure("leer", me)
+  if (me.status >= 400 || (typeof userId !== "string" && typeof userId !== "number")) throw loginFailure("leer", me, [app.appSecret, longToken, shortToken])
   const username = field(me.json, "username")
   return {
     userId: String(userId),
+    ...(typeof permissions === "string" && { grantedPermissions: permissions.split(",").map(p => p.trim()).filter(Boolean) }),
     username: typeof username === "string" && username ? username : null,
     accessToken: longToken,
     expiresInSeconds: typeof expires === "number" ? expires : null,
@@ -142,5 +153,5 @@ export async function subscribeAppToInstagram(
     { method: "POST", headers: { Authorization: `Bearer ${accessToken}` } },
     deps,
   )
-  if (answer.status >= 400 || !succeeded(answer.json)) throw failure("suscribir", answer)
+  if (answer.status >= 400 || !succeeded(answer.json)) throw loginFailure("suscribir", answer, [accessToken])
 }

@@ -110,3 +110,7 @@ export function requireChannelAdapter(provider: ChannelProvider): ChannelAdapter
   if (!adapter) throw new Error(`Proveedor no registrado: ${provider}`)
   return adapter
 }
+export * from "./meta-publishing.js"
+export * from "./meta-ads.js"
+export * from "./meta-permissions.js"
+export type { InstagramLoginKind, MetaConnection, MetaWriteResult } from "./meta-promotion-graph.js"

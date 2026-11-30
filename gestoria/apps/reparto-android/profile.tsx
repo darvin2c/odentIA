@@ -1,4 +1,3 @@
-import { nativeBuildVersion } from "expo-application"
 import { File } from "expo-file-system"
 import { manipulateAsync, SaveFormat } from "expo-image-manipulator"
 import * as Picker from "expo-image-picker"
@@ -16,11 +15,11 @@ import { Icon, type IconName } from "./icons"
 import { InkTop, Logo } from "./orders"
 import { INK, mono, ORANGE, serif, useTheme } from "./theme"
 import { API } from "./update"
-import { versionLabel } from "./version"
+import { updateStatus, versionLabel, versionOf } from "./version"
 
-/** El número del APK y, si llegó, la actualización por aire que corre (para soporte). */
+/** La versión que corre y, si llegó por aire, de cuándo es. */
 export function versionText() {
-  return versionLabel(nativeBuildVersion, Updates)
+  return versionLabel(Updates)
 }
 
 export function VersionLine({ color }: { color?: string }) {
@@ -453,6 +452,69 @@ function Line({
   )
 }
 
+const found = (update: Updates.UpdateInfo | undefined) =>
+  update ? { version: versionOf(update.manifest), createdAt: update.createdAt } : null
+
+/**
+ * La ventana de versión: cuál corre, cuál es la última publicada y en qué va. Al abrir «Yo» se
+ * pregunta y, si hay una nueva, se baja por detrás. La app nunca se reinicia sola.
+ */
+function VersionRow({ apk, onInstall }: { apk: "none" | "new" | "old"; onInstall: () => Promise<void> }) {
+  const theme = useTheme()
+  const updates = Updates.useUpdates()
+  const [asked, setAsked] = useState({ checked: false, failed: false })
+  const look = async () => {
+    if (!Updates.isEnabled) return
+    try {
+      const result = await Updates.checkForUpdateAsync()
+      if (result.isAvailable) await Updates.fetchUpdateAsync()
+      setAsked({ checked: true, failed: false })
+    } catch {
+      setAsked({ checked: true, failed: true })
+    }
+  }
+  // biome-ignore lint/correctness/useExhaustiveDependencies: se pregunta una vez, al abrir «Yo».
+  useEffect(() => {
+    void look()
+  }, [])
+  const ready = updates.isUpdatePending ? found(updates.downloadedUpdate) : null
+  const status = updateStatus({
+    checking: updates.isChecking,
+    downloading: updates.isDownloading,
+    ready,
+    available: !ready && updates.isUpdateAvailable ? found(updates.availableUpdate) : null,
+    checked: asked.checked,
+    failed: asked.failed,
+  })
+  const installer =
+    apk === "old" ? "Tu app es antigua: actualízala" : apk === "new" ? "Hay un instalador nuevo" : null
+  return (
+    <Line
+      icon="down"
+      title={versionText()}
+      sub={
+        installer ??
+        (Updates.isEnabled ? [status.latest, status.note].filter(Boolean).join("\n") : "Estás al día")
+      }
+      right={
+        installer ? (
+          <Action label="Actualizar" compact onPress={onInstall} />
+        ) : !Updates.isEnabled || status.step === "current" ? (
+          <View style={{ backgroundColor: theme.okBg, borderRadius: 8, paddingHorizontal: 9, paddingVertical: 3 }}>
+            <T size={15} weight={600} color={theme.ok}>
+              Al día
+            </T>
+          </View>
+        ) : status.step === "ready" ? (
+          <Action label="Reiniciar" compact onPress={() => Updates.reloadAsync()} />
+        ) : status.step === "unknown" ? (
+          <Action label="Buscar" kind="outline" compact onPress={look} />
+        ) : undefined
+      }
+    />
+  )
+}
+
 /** «Yo»: su perfil, «Mi QR», sus tiendas, avisos, ubicación, versión y cerrar sesión. */
 export function MeTab({
   me,
@@ -554,22 +616,7 @@ export function MeTab({
             </T>
           ) : null}
           <Line icon="pin" title="Ubicación" sub="Solo desde «Salí» hasta tu última entrega" />
-          <Line
-            icon="down"
-            title={versionText()}
-            sub={update === "none" ? "Estás al día" : update === "old" ? "Tu app es antigua: actualízala" : "Hay una versión nueva"}
-            right={
-              update === "none" ? (
-                <View style={{ backgroundColor: theme.okBg, borderRadius: 8, paddingHorizontal: 9, paddingVertical: 3 }}>
-                  <T size={15} weight={600} color={theme.ok}>
-                    Al día
-                  </T>
-                </View>
-              ) : (
-                <Action label="Actualizar" compact onPress={onUpdate} />
-              )
-            }
-          />
+          <VersionRow apk={update} onInstall={onUpdate} />
         </Card>
         <Action label="Cerrar sesión" kind="link" icon="out" onPress={signOut} />
       </ScrollView>

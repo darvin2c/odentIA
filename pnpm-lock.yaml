@@ -1064,6 +1064,9 @@ importers:
       '@expo-google-fonts/instrument-serif':
         specifier: 0.4.1
         version: 0.4.1
+      '@noble/ciphers':
+        specifier: 2.4.0
+        version: 2.4.0
       '@noble/hashes':
         specifier: 1.8.0
         version: 1.8.0
