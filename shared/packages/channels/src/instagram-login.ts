@@ -16,7 +16,7 @@
  * Sin probar contra Meta real: las respuestas son las que publica Meta.
  */
 import type { ChannelAdapterDeps } from "./protocol.js"
-import { failure, type GraphAnswer, MetaSignupError, type MetaSignupStep, succeeded } from "./whatsapp-embedded-signup.js"
+import { type GraphAnswer, MetaSignupError, type MetaSignupStep, succeeded } from "./whatsapp-embedded-signup.js"
 
 const IG_GRAPH = "https://graph.instagram.com"
 
@@ -113,7 +113,7 @@ export async function completeInstagramLoginCode(
     deps,
   )
   const userId = field(me.json, "user_id") ?? field(me.json, "id")
-  if (me.status >= 400 || (typeof userId !== "string" && typeof userId !== "number")) throw failure("leer", me)
+  if (me.status >= 400 || (typeof userId !== "string" && typeof userId !== "number")) throw new MetaSignupError("leer", me.status, null, "Instagram no confirmó la cuenta")
   const username = field(me.json, "username")
   return {
     userId: String(userId),
@@ -140,5 +140,5 @@ export async function subscribeAppToInstagram(
     { method: "POST", headers: { Authorization: `Bearer ${accessToken}` } },
     deps,
   )
-  if (answer.status >= 400 || !succeeded(answer.json)) throw failure("suscribir", answer)
+  if (answer.status >= 400 || !succeeded(answer.json)) throw new MetaSignupError("suscribir", answer.status, null, "Instagram no confirmó la suscripción")
 }
