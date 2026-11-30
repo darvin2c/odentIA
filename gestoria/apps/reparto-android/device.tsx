@@ -232,6 +232,17 @@ function tellInterrupted() {
   })
 }
 
+/**
+ * Cuando el servidor no abre el viaje (pasadas las 23:00 de la tienda, o sin pedidos en la calle
+ * todavía), no se vuelve a pedir en cada vuelta: se espera este rato.
+ */
+export const TRIP_RETRY_MS = 2 * 60_000
+
+/** Si ya toca volver a pedir el viaje que el servidor no abrió. */
+export function mayRetryTrip(refusedAt: number | null, now: number): boolean {
+  return refusedAt === null || now - refusedAt >= TRIP_RETRY_MS
+}
+
 /** Lee la batería sin frenar nada: sin respuesta, no se dice que está baja. */
 async function batteryLow(): Promise<boolean> {
   const level = await getBatteryLevelAsync().catch(() => -1)
@@ -282,6 +293,8 @@ export function useTrip(days: CourierDay[]): Trip {
   now.current.names = names
   now.current.today = today
   const busy = useRef(false)
+  /** Cuándo el servidor no abrió el viaje: no se vuelve a pedir en cada vuelta. */
+  const refused = useRef<number | null>(null)
   /** Mientras la persona activa, este celular todavía no dice «on»: no se revisa nada. */
   const activating = useRef(false)
   /** Las tiendas que dice el aviso fijo de Android. */
@@ -314,9 +327,13 @@ export function useTrip(days: CourierDay[]): Trip {
         const trip = await changeTrip(action)
         if (stale()) return
         if (!trip.active || !trip.token || !trip.expires || !trip.stores) {
-          setProblem("Tu salida está pendiente. La ubicación se activa cuando llegue a la tienda.")
+          refused.current = Date.now()
+          setProblem(
+            "Ahora no se comparte tu ubicación: la tienda la recibe con pedidos en camino y hasta las 11 p. m. Tus entregas siguen disponibles.",
+          )
           return
         }
+        refused.current = null
         await startLocation({ token: trip.token, expires: trip.expires, stores: trip.stores })
         if (stale()) return await stopLocation()
         shared.current = now.current.names
@@ -380,6 +397,8 @@ export function useTrip(days: CourierDay[]): Trip {
       if (closed || turn !== tripTurn) return
       const step = nextTripStep(now.current.mode, server)
       if (step === "auto") {
+        // El servidor no abrió el viaje hace poco: no se insiste en cada vuelta.
+        if (!mayRetryTrip(refused.current, Date.now())) return
         const permission = await Location.getForegroundPermissionsAsync()
         const wants = permission.granted || (await explain(now.current.names))
         const granted = wants && (await locationPermission())

@@ -135,8 +135,10 @@ export async function locationPermission() {
     !(await Location.getBackgroundPermissionsAsync()).granted
   ) {
     await SecureStore.setItemAsync("courier.backgroundAsked", "1")
-    if (await ask({ kind: "background" }))
-      await Location.requestBackgroundPermissionsAsync().catch(() => undefined)
+    // No se espera la respuesta: compartir empieza ya; la hoja solo ofrece ir a los ajustes.
+    void ask({ kind: "background" }).then((yes) => {
+      if (yes) void Location.requestBackgroundPermissionsAsync().catch(() => undefined)
+    })
   }
   if (
     !(await SecureStore.getItemAsync("courier.batteryAsked")) &&

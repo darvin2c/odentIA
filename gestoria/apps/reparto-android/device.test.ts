@@ -137,6 +137,13 @@ describe("la ubicación", () => {
     expect(device.savedTrip(null, "2026-11-28")).toEqual({ mode: "ask", reason: "none" })
   })
 
+  it("si el servidor no abre el viaje (pasadas las 23:00), no se vuelve a pedir en cada vuelta", () => {
+    const at = 1_000_000
+    expect(device.mayRetryTrip(null, at)).toBe(true)
+    expect(device.mayRetryTrip(at, at + 20_000)).toBe(false)
+    expect(device.mayRetryTrip(at, at + device.TRIP_RETRY_MS)).toBe(true)
+  })
+
   it("la hora de la pausa vale solo en pausa y solo ese día", () => {
     const at = "2026-11-27T20:20:00.000Z"
     const paused = JSON.stringify({ mode: "paused", day: "2026-11-27", reason: "none", since: at })

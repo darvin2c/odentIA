@@ -183,7 +183,8 @@ def type_into(label, value, *, scroll_first=False):
         if focused is None:
             adb("shell", "input", "swipe", "480", "1350", "480", "420", "350")
             continue
-        adb("shell", "input", "text", value)
+        # `input text` corta en los espacios: Android los recibe como «%s».
+        adb("shell", "input", "text", value.replace(" ", "%s"))
         if focused.get("password") != "true":
             entered = wait(label, widget="android.widget.EditText")
             if entered.get("text") != value:

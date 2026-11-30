@@ -29,6 +29,7 @@ import {
   conversationMessage,
   conversationTopic,
   socialConnection,
+  store,
   storeMember,
   storeSupportAccess,
 } from "@gestoria/db"
@@ -43,7 +44,7 @@ import {
   type HelpAskQuestion,
 } from "@odentia/contract"
 import { signMessage } from "@odentia/contract/signing"
-import { eq } from "drizzle-orm"
+import { eq, inArray } from "drizzle-orm"
 import { createLocalJWKSet, exportJWK, generateKeyPair, type JWK, SignJWT } from "jose"
 import { GenericContainer, Wait } from "testcontainers"
 import { fakePhotosModel } from "../apps/api/src/ai-photos.js"
@@ -301,6 +302,15 @@ if (ANDROID)
       owner: { userId: rosa.id, name: rosa.name, email: rosa.email },
     },
   })
+if (ANDROID) {
+  // El viaje de Reparto se cierra a las 23:00 de la tienda (`courier-location.ts`): pasada esa hora
+  // no se comparte la ubicación. El ensayo puede correr a cualquier hora, así que sus dos tiendas
+  // van en la zona donde ahora es mediodía (POSIX: «Etc/GMT-8» es UTC+8) y el recorrido entero cabe
+  // en su día.
+  const offset = Math.max(-12, Math.min(14, 12 - new Date().getUTCHours()))
+  const zone = offset === 0 ? "Etc/GMT" : `Etc/GMT${offset > 0 ? "-" : "+"}${Math.abs(offset)}`
+  await db.ownerDb.update(store).set({ timeZone: zone }).where(inArray(store.id, [STORE_ID, HOJA_ID]))
+}
 // Lucía atiende con el rol de Ventas: la Ayuda le dice lo que su rol no hace.
 const lucia = PEOPLE.lucia
 await db.ownerDb
