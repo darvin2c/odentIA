@@ -394,8 +394,8 @@ function Returns({ order }: { order: OrderDetail }) {
   if (order.returns.length === 0) return null
   return (
     <ul className="flex flex-col gap-2 border-t pt-2">
-      {order.returns.map((r) => (
-        <li key={r.variantId} className="flex items-start justify-between gap-3 text-sm">
+      {order.returns.map((r, i) => (
+        <li key={`${r.variantId}:${i}`} className="flex items-start justify-between gap-3 text-sm">
           <span className="flex min-w-0 flex-col">
             <span className="font-medium">Vuelve: {itemText(r)}</span>
             <span className="text-xs text-muted-foreground">

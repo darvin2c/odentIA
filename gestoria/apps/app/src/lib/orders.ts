@@ -252,6 +252,27 @@ export interface OrderLine {
   photoId: string | null
 }
 
+/**
+ * Una variante puede ir en dos líneas del pedido (lo anotado y lo añadido a otro precio, tras un
+ * «Cambiar»). Lo que escribe la persona es una fila por variante: aquí se juntan, con la cantidad
+ * total y cuántas líneas eran.
+ */
+export function joinLines<T extends { variantId: string; quantity: number }>(
+  lines: T[],
+): (T & { parts: number })[] {
+  const out = new Map<string, T & { parts: number }>()
+  for (const line of lines) {
+    const had = out.get(line.variantId)
+    out.set(
+      line.variantId,
+      had
+        ? { ...had, quantity: had.quantity + line.quantity, parts: had.parts + 1 }
+        : { ...line, parts: 1 },
+    )
+  }
+  return [...out.values()]
+}
+
 export interface OrderPayment {
   id: string
   kind: PaymentCollection
