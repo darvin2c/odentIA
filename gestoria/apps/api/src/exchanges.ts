@@ -34,6 +34,7 @@ import {
   variantPrices,
 } from "./orders.js"
 import { autoUnitCents, floorOf, MAX_ORDER_CENTS } from "./pricing.js"
+import { lastEntryCost } from "./stock.js"
 import { inStore, StoreError } from "./stores.js"
 
 /**
@@ -527,7 +528,10 @@ export async function createExchangeIn(
       returnCreditCents: totals.creditCents,
     })
     .returning()
-  if (takes.length > 0)
+  if (takes.length > 0) {
+    const costs = new Map<string, number | null>()
+    for (const id of new Set(takes.map((t) => t.productId)))
+      costs.set(id, await lastEntryCost(tx, id))
     await tx.insert(saleOrderLine).values(
       takes.map((t, position) => ({
         storeId,
@@ -543,9 +547,12 @@ export async function createExchangeIn(
         autoUnitCents: t.autoUnitCents,
         floorUnitCents: t.floorUnitCents,
         unitCents: t.unitCents,
+        unitCostCents: costs.get(t.productId) ?? null,
+        costCaptured: true,
         gift: false,
       })),
     )
+  }
   await tx.insert(saleOrderReturn).values(
     back.map((b, position) => ({
       storeId,
