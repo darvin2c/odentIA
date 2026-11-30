@@ -37,6 +37,7 @@ import {
   izipayMethodsIn,
   openIzipayWindow,
 } from "./storefront-izipay.js"
+import { openNiubizWindow } from "./storefront-niubiz.js"
 import { inStore, StoreError } from "./stores.js"
 
 const missing = () => new StoreError(404, "NOT_FOUND", "No encontramos ese pedido.")
@@ -115,7 +116,7 @@ export async function publicOrderRef(
   return row ? { storeId: row.store_id, orderId: row.order_id } : null
 }
 
-async function findOrder(tx: Db, link: string, token: string) {
+export async function findOrder(tx: Db, link: string, token: string) {
   if (!/^[A-Za-z0-9_-]{22}$/.test(token)) throw missing()
   const [row] = await tx.execute<{ store_id: string; order_id: string }>(sql`
     select k.store_id, k.order_id from storefront_order_link k
@@ -171,7 +172,14 @@ export async function publicOrder(db: Db, link: string, token: string) {
 }
 
 /** Reserva el intento antes de llamar a Mercado Pago. Un corte de red deja el intento incierto. */
-export async function startPublicPayment(db: Db, link: string, token: string, deps: LinkDeps) {
+export async function startPublicPayment(
+  db: Db,
+  link: string,
+  token: string,
+  deps: LinkDeps,
+  /** La IP de la clienta: Niubiz la pide para su revisión antifraude. */
+  clientIp = "local",
+) {
   // Una orden de Culqi abierta de antes (otro monto, o vencida): se mira y se anula antes de abrir otro
   // pago. Si ya se pagó, se anota; si no se puede anular, no se abre otro (tablero 09).
   await settleStaleCulqiOrder(db, link, token, deps)
@@ -225,9 +233,52 @@ export async function startPublicPayment(db: Db, link: string, token: string, de
     const alive = previous && (!previous.expiresAt || previous.expiresAt > now)
     if (previous && alive && sameAmount && previous.status === "open" && previous.checkoutUrl)
       return { url: previous.checkoutUrl }
-    // Un cobro de Culqi que no se sabe si entró (tablero 09): no se abre otro pago, con ninguna
-    // pasarela, hasta que la tienda lo revise.
-    if (previous?.provider === "culqi" && previous.status === "unknown") throw culqiPending()
+    // Un cobro de Culqi o Niubiz que no se sabe si entró (tablero 09): no se abre otro pago, con
+    // ninguna pasarela, hasta que la tienda lo revise.
+    if (
+      (previous?.provider === "culqi" || previous?.provider === "niubiz") &&
+      previous.status === "unknown"
+    )
+      throw culqiPending()
+    // Niubiz: su ventana se abre en nuestra página con una sesión por el monto; el permiso y la sesión
+    // se piden fuera de esta transacción (`openNiubizWindow`). Sus formas de pago las decide su
+    // contrato: no hay nada que filtrar aquí.
+    if (gateway.row.provider === "niubiz") {
+      const reuse =
+        previous &&
+        alive &&
+        sameAmount &&
+        previous.provider === "niubiz" &&
+        previous.status === "open"
+      if (previous && !reuse)
+        await tx
+          .update(paymentAttempt)
+          .set({ status: alive ? "cancelled" : "expired", updatedAt: now })
+          .where(eq(paymentAttempt.id, previous.id))
+      const [attempt] = reuse
+        ? [{ id: previous.id }]
+        : await tx
+            .insert(paymentAttempt)
+            .values({
+              storeId: order.storeId,
+              orderId: order.id,
+              amountCents: amount,
+              currency: shop!.currency,
+              provider: "niubiz",
+              status: "open",
+              expiresAt: order.heldUntil ?? order.priceExpiresAt,
+            })
+            .returning({ id: paymentAttempt.id })
+      return {
+        niubiz: {
+          storeId: order.storeId,
+          attemptId: attempt!.id,
+          amountCents: amount,
+          currency: shop!.currency,
+          clientIp,
+        },
+      }
+    }
     // Culqi (tablero 05): no hay link; la página abre su ventana con la llave pública y gestorIA
     // cobra con el código de la tarjeta (`chargePublicCulqi`). El intento queda abierto hasta ahí.
     // Izipay (tablero 04): su ventana se abre en nuestra página; el permiso se pide fuera de esta
@@ -379,6 +430,11 @@ export async function startPublicPayment(db: Db, link: string, token: string, de
   })
   if ("url" in prepared) return { url: prepared.url! }
   if ("checkout" in prepared) return { checkout: prepared.checkout }
+  if ("niubiz" in prepared && prepared.niubiz) {
+    const niu = prepared.niubiz
+    const window = await openNiubizWindow(db, niu, deps)
+    return { checkout: { ...window, attemptId: niu.attemptId } }
+  }
   if ("izipay" in prepared && prepared.izipay) {
     const izi = prepared.izipay
     const opened = await openIzipayWindow(db, izi, deps)
@@ -646,14 +702,18 @@ async function inDoubt(
   }
 }
 
+/** El número del cargo de Culqi (`chr_…`) y el de la transacción de Niubiz. */
+const CULQI_CHARGE_REF = /^chr_(test|live)_[A-Za-z0-9]{1,80}$/
+const NIUBIZ_TRANSACTION_REF = /^[A-Za-z0-9-]{4,40}$/
+
 export const settleInput = z.object({
-  /** Lo que vio la persona en CulqiPanel. */
+  /** Lo que vio la persona en el panel de la pasarela (CulqiPanel o el portal de Niubiz). */
   outcome: z.enum(["not_charged", "charged"]),
-  /** El número del cargo en CulqiPanel, si entró. */
+  /** El número del cargo (Culqi) o de la transacción (Niubiz), si entró. */
   chargeRef: z
     .string()
     .trim()
-    .regex(/^chr_(test|live)_[A-Za-z0-9]{1,80}$/)
+    .regex(/^[A-Za-z0-9_-]{4,100}$/)
     .optional(),
   /** Motivo escrito, siempre. */
   reason: z.string().trim().min(3).max(300),
@@ -676,8 +736,8 @@ export async function settleCulqiAttempt(
   if (!z.uuid().safeParse(orderId).success || !z.uuid().safeParse(attemptId).success)
     throw missing()
   if (input.outcome === "charged" && !input.chargeRef)
-    throw new StoreError(400, "BAD_INPUT", "Escribe el número del cargo que ves en CulqiPanel.", {
-      chargeRef: "Escribe el número del cargo que ves en CulqiPanel (empieza con chr_).",
+    throw new StoreError(400, "BAD_INPUT", "Escribe el número del pago que ves en el panel.", {
+      chargeRef: "Escribe el número del pago que ves en el panel de la pasarela.",
     })
   // El permiso y la tienda, con la persona; lo escribe el sistema, como el aviso del proveedor.
   await inStore(appDb, person, storeId, "payments.confirm", async () => {})
@@ -692,11 +752,26 @@ export async function settleCulqiAttempt(
           eq(paymentAttempt.id, attemptId),
           eq(paymentAttempt.storeId, storeId),
           eq(paymentAttempt.orderId, orderId),
-          eq(paymentAttempt.provider, "culqi"),
+          inArray(paymentAttempt.provider, ["culqi", "niubiz"]),
         ),
       )
       .for("update")
     if (!attempt) throw missing()
+    const provider = attempt.provider as "culqi" | "niubiz"
+    if (
+      input.chargeRef &&
+      !(provider === "culqi" ? CULQI_CHARGE_REF : NIUBIZ_TRANSACTION_REF).test(input.chargeRef)
+    )
+      throw new StoreError(
+        400,
+        "BAD_INPUT",
+        provider === "culqi"
+          ? "El número del cargo de Culqi empieza con chr_."
+          : "Escribe el número de la transacción como lo ves en el portal de Niubiz.",
+        {
+          chargeRef: provider === "culqi" ? "Empieza con chr_." : "Solo letras, números y guiones.",
+        },
+      )
     if (attempt.status !== "unknown")
       throw new StoreError(409, "NOT_IN_DOUBT", "Ese pago ya no está en duda.")
     if (input.outcome === "not_charged") {
@@ -712,13 +787,13 @@ export async function settleCulqiAttempt(
       await recordGatewayPaymentIn(
         tx,
         storeId,
-        "culqi",
+        provider,
         { ref: input.chargeRef!, amountCents: attempt.amountCents, currency: attempt.currency },
         { attemptId: attempt.id, orderId: null },
       )
     }
     await logEvent(tx, storeId, orderId, person.userId, "payment_link", {
-      provider: "culqi",
+      provider,
       attemptId: attempt.id,
       settled: input.outcome,
       ...(input.chargeRef ? { chargeRef: input.chargeRef } : {}),

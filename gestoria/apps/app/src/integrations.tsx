@@ -20,6 +20,7 @@ import {
 import type { LinkStatus } from "./lib/payment-methods"
 import { money } from "./lib/store"
 import { trialCents } from "./mercado-pago"
+import { NIUBIZ_KEY, NIUBIZ_METHODS_LINE } from "./niubiz"
 import { StoreHeader, useStoreContext } from "./stores"
 import type { WhatsAppStatus } from "./whatsapp"
 
@@ -87,16 +88,13 @@ const GATEWAY_PATHS: Record<
   | "/s/$storeId/settings/integrations/mercado-pago"
   | "/s/$storeId/settings/integrations/culqi"
   | "/s/$storeId/settings/integrations/izipay"
+  | "/s/$storeId/settings/integrations/niubiz"
 > = {
   mercadopago: "/s/$storeId/settings/integrations/mercado-pago",
   culqi: "/s/$storeId/settings/integrations/culqi",
   izipay: "/s/$storeId/settings/integrations/izipay",
+  niubiz: "/s/$storeId/settings/integrations/niubiz",
 }
-
-/** Las pasarelas que todavía no se pueden conectar, con el porqué. */
-const SOON_GATEWAYS = [
-  { name: "Niubiz", reason: "Falta probarla con una cuenta de prueba de Niubiz." },
-]
 
 /**
  * «Cobras en línea con» (la pasarela en uso, sola) y «Otras pasarelas» (cada una una vez). Con
@@ -128,6 +126,10 @@ function GatewayGroups({
     queryKey: IZIPAY_KEY(storeId),
     queryFn: () => api<{ available: boolean }>(`/api/stores/${storeId}/payment-gateways/izipay`),
   })
+  const niubiz = useQuery({
+    queryKey: NIUBIZ_KEY(storeId),
+    queryFn: () => api<{ available: boolean }>(`/api/stores/${storeId}/payment-gateways/niubiz`),
+  })
   const [using, setUsing] = useState<GatewayProvider | null>(null)
   if (gateways.isPending || gateways.isError)
     return (
@@ -151,6 +153,7 @@ function GatewayGroups({
     mercadopago: Boolean(mercadoPago.data?.available),
     culqi: Boolean(culqi.data?.available),
     izipay: Boolean(izipay.data?.available),
+    niubiz: Boolean(niubiz.data?.available),
   }
   const rowOf = (provider: GatewayProvider) => {
     const gateway = connected.find((item) => item.provider === provider)
@@ -184,11 +187,6 @@ function GatewayGroups({
         {others.map((provider) => (
           <li key={provider} className="border-t px-4 py-3">
             {rowOf(provider)}
-          </li>
-        ))}
-        {SOON_GATEWAYS.map(({ name, reason }) => (
-          <li key={name} className="border-t px-4 py-3">
-            <IntegrationRow name={name} state="Pronto" detail={reason} />
           </li>
         ))}
       </IntegrationGroup>
@@ -247,17 +245,25 @@ function GatewayRowItem({
           ? "Tarjeta, Yape, billeteras y más"
           : provider === "izipay"
             ? "Tarjeta, Yape, Plin, QR y más"
-            : "Cobra con tu cuenta de Mercado Pago."
+            : provider === "niubiz"
+              ? NIUBIZ_METHODS_LINE
+              : "Cobra con tu cuenta de Mercado Pago."
   } else if (state === "Falta un paso") {
     detail = `Modo prueba · falta probar con ${money(trialCents(currency), currency)}`
   } else {
     detail = [
       gateway.account
-        ? provider === "izipay"
+        ? provider === "izipay" || provider === "niubiz"
           ? gateway.account
           : `Cuenta ${gateway.account}`
         : `Llave terminada en ••${gateway.hint}`,
-      provider === "culqi" ? culqiLine : provider === "izipay" ? izipayLine : null,
+      provider === "culqi"
+        ? culqiLine
+        : provider === "izipay"
+          ? izipayLine
+          : provider === "niubiz"
+            ? NIUBIZ_METHODS_LINE
+            : null,
     ]
       .filter(Boolean)
       .join(" · ")
@@ -490,6 +496,7 @@ export function IntegrationRow({
     | "/s/$storeId/settings/integrations/mercado-pago"
     | "/s/$storeId/settings/integrations/culqi"
     | "/s/$storeId/settings/integrations/izipay"
+    | "/s/$storeId/settings/integrations/niubiz"
   storeId?: string
   available?: boolean
   /** La pasarela con que se cobran los links nuevos. */

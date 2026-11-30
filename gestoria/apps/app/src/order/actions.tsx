@@ -834,15 +834,27 @@ function RefundOrder({ order }: { order: OrderDetail }) {
 /* ------------------------------------------------------------- el pago con tarjeta en duda */
 
 const CHARGE_REF = /^chr_(test|live)_[A-Za-z0-9]+$/
+/** El número de una transacción de Niubiz: solo letras, números y guiones. */
+const NIUBIZ_REF = /^[A-Za-z0-9-]+$/
+const NIUBIZ_PORTAL = "https://comercio.niubiz.com.pe/"
 
 const settleSchema = z
   .object({
+    provider: z.enum(["culqi", "niubiz"]),
     outcome: z.enum(["not_charged", "charged"]),
     chargeRef: z.string().trim(),
     reason: z.string().trim().min(3, "Escribe lo que viste, con al menos 3 letras"),
   })
   .superRefine((value, ctx) => {
-    if (value.outcome === "charged" && !CHARGE_REF.test(value.chargeRef))
+    if (value.outcome !== "charged") return
+    if (value.provider === "niubiz") {
+      if (!NIUBIZ_REF.test(value.chargeRef))
+        ctx.addIssue({
+          code: "custom",
+          path: ["chargeRef"],
+          message: "Escribe el número de la transacción que ves en el portal de Niubiz",
+        })
+    } else if (!CHARGE_REF.test(value.chargeRef))
       ctx.addIssue({
         code: "custom",
         path: ["chargeRef"],
@@ -851,9 +863,10 @@ const settleSchema = z
   })
 
 /**
- * «Revisé el pago con tarjeta»: Culqi no respondió si un cobro entró. La persona lo busca en
- * CulqiPanel y dice lo que vio: «No entró» deja pagar otra vez; «Sí entró» lo anota con el número
- * del cargo. Siempre con su motivo escrito, a su nombre.
+ * «Revisé el pago con tarjeta»: la pasarela no respondió si un cobro entró. La persona lo busca en
+ * su panel (CulqiPanel o el portal de Niubiz) y dice lo que vio: «No entró» deja pagar otra vez;
+ * «Sí entró» lo anota con el número del cargo o de la transacción. Siempre con su motivo escrito, a
+ * su nombre.
  */
 function SettleCard({ order }: { order: OrderDetail }) {
   const { store } = useStoreContext()
@@ -868,7 +881,12 @@ function SettleCard({ order }: { order: OrderDetail }) {
       ),
   })
   const form = useAppForm({
-    defaultValues: { outcome: "not_charged", chargeRef: "", reason: "" },
+    defaultValues: {
+      provider: (doubt?.provider ?? "culqi") as "culqi" | "niubiz",
+      outcome: "not_charged",
+      chargeRef: "",
+      reason: "",
+    },
     validators: { onSubmit: settleSchema },
     onSubmit: async ({ value }) => {
       const charged = value.outcome === "charged"
@@ -886,22 +904,27 @@ function SettleCard({ order }: { order: OrderDetail }) {
   })
   const surface = useFormSurface(form)
   const charged = useStore(form.store, (s) => s.values.outcome) === "charged"
+  const niubiz = doubt?.provider === "niubiz"
   if (!doubt) return <Gone text="Ese pago ya no está en duda. Cierra y vuelve a abrir el pedido." />
   return (
     <ActionForm
       {...surface}
       title="Revisé el pago con tarjeta"
-      description={`Culqi no respondió si este pago de ${money(doubt.amountCents, order.currency)} entró. Entra a CulqiPanel › Transacciones y búscalo por la hora y el monto.`}
+      description={
+        niubiz
+          ? `Niubiz no respondió si este pago de ${money(doubt.amountCents, order.currency)} entró. Entra al portal de Niubiz y búscalo por ${doubt.purchaseNumber ? `el número de compra ${doubt.purchaseNumber} (o por la hora y el monto)` : "la hora y el monto"}.`
+          : `Culqi no respondió si este pago de ${money(doubt.amountCents, order.currency)} entró. Entra a CulqiPanel › Transacciones y búscalo por la hora y el monto.`
+      }
       submitLabel="Guardar lo que vi"
     >
       <FieldGroup>
         <a
-          href="https://culqipanel.culqi.com/login"
+          href={niubiz ? NIUBIZ_PORTAL : "https://culqipanel.culqi.com/login"}
           target="_blank"
           rel="noopener noreferrer"
           className="self-start text-sm font-medium text-primary underline underline-offset-2"
         >
-          Abrir CulqiPanel
+          {niubiz ? "Abrir el portal de Niubiz" : "Abrir CulqiPanel"}
         </a>
         <form.AppField name="outcome">
           {(field) => (
@@ -927,10 +950,14 @@ function SettleCard({ order }: { order: OrderDetail }) {
           <form.AppField name="chargeRef">
             {(field) => (
               <field.TextField
-                label="Número del cargo"
-                placeholder="chr_live_…"
+                label={niubiz ? "Número de la transacción" : "Número del cargo"}
+                placeholder={niubiz ? "" : "chr_live_…"}
                 maxLength={100}
-                description="Lo ves en CulqiPanel, en el detalle del cargo."
+                description={
+                  niubiz
+                    ? "Lo ves en el portal de Niubiz, en el detalle de la venta."
+                    : "Lo ves en CulqiPanel, en el detalle del cargo."
+                }
               />
             )}
           </form.AppField>
@@ -941,7 +968,7 @@ function SettleCard({ order }: { order: OrderDetail }) {
               label="Motivo"
               maxLength={300}
               rows={3}
-              placeholder="Lo vi en CulqiPanel"
+              placeholder={niubiz ? "Lo vi en el portal de Niubiz" : "Lo vi en CulqiPanel"}
               description="Queda escrito en el pedido, con tu nombre."
             />
           )}
