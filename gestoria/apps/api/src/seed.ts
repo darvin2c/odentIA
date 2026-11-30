@@ -43,6 +43,7 @@ import { seedDemoCorrections, seedDemoOrders, seedDemoPartPayment } from "./seed
 import { seedDemoPayments } from "./seed-payment-methods.js"
 import { seedDemoPaymentRules } from "./seed-payment-rules.js"
 import { seedDemoSheet } from "./seed-product-sheet.js"
+import { seedDemoPromotions } from "./seed-promotions.js"
 import { seedDemoProfiles } from "./seed-profile.js"
 import { seedDemoReturns } from "./seed-return-cases.js"
 import { seedDemoSofi, seedDemoSofiKnows } from "./seed-sofi.js"
@@ -434,6 +435,8 @@ if (isMain) {
   }
   // Las campañas de Argos: la semana con lo que ya salió y cómo terminó, y el plan de hoy.
   await seedDemoCampaigns(db, DEMO_STORE_ID)
+  // Las promociones al final: lo que se pidió antes no cambia de precio por una relámpago de hoy.
+  await db.transaction((tx) => seedDemoPromotions(tx as unknown as Db, DEMO_STORE_ID))
   console.log("gestoria: Calzados Rosa lista")
   process.exit(0)
 }

@@ -38,6 +38,7 @@ import {
   recordGatewayPaymentIn,
   variantPrices,
 } from "./orders.js"
+import { seedDemoPromotions } from "./seed-promotions.js"
 import { campaignInputIn } from "./sofi/campaigns-loop.js"
 import { DEFAULT_CHOICES } from "./sofi/options.js"
 import { bargainOf, newTrace, runTool } from "./sofi/tools.js"
@@ -901,6 +902,20 @@ describe("Argos y Sofi con la relámpago (D20)", () => {
     const zapatilla = input.products.find((p) => p.id === plain.id)!
     expect(zapatilla.promotions.map((x) => x.name)).toEqual(["Cyber Argos"])
     expect(zapatilla.variants[0]!.autoCents).toBe(12900)
+  })
+})
+
+describe("la demo de Calzados Rosa", () => {
+  it("siembra la relámpago con tope y la terminada, y no se duplica", async () => {
+    await newProduct("Mocasín azul", 14900)
+    await newProduct("Zapatilla urbana", 12900)
+    await db.ownerDb.transaction((tx) => seedDemoPromotions(tx as unknown as Db, storeId))
+    await db.ownerDb.transaction((tx) => seedDemoPromotions(tx as unknown as Db, storeId))
+    const all = await listPromos()
+    const flash = all.filter((p) => p.name === "Relámpago mocasines")
+    expect(flash).toHaveLength(1)
+    expect(flash[0]).toMatchObject({ state: "active", flash: true, unitLimit: 12, payMinutes: 30 })
+    expect(all.find((p) => p.name === "Cyber zapatillas")!.state).toBe("ended")
   })
 })
 
