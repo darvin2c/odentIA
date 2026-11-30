@@ -87,6 +87,35 @@ export function autoUnit(
   return options.reduce((best, o) => (o.cents < best.cents ? o : best))
 }
 
+type PricedPromotion = NonNullable<PricedVariant["promotion"]>
+
+/** El porcentaje de una promoción, para `PricedVariant.percentOff`. */
+export function percentOffOf(promotion: PricedPromotion | null): number | null {
+  return promotion?.kind === "percent" ? promotion.value : null
+}
+
+/**
+ * De varias promociones que cruzan una variante (las heredadas, que se respetan hasta vencer), la
+ * que deja el precio más bajo para esa cantidad: la misma cuenta de `autoUnit`, sin repetirla. Con
+ * el mismo precio, la de más valor.
+ */
+export function bestPromotionFor<P extends PricedPromotion>(
+  variant: PricedVariant,
+  candidates: P[],
+  productQuantity: number,
+): P | null {
+  let best: { promotion: P; cents: number } | null = null
+  for (const promotion of candidates) {
+    const cents = autoUnit(
+      { ...variant, promotion, percentOff: percentOffOf(promotion) },
+      productQuantity,
+    ).cents
+    if (!best || cents < best.cents || (cents === best.cents && promotion.value > best.promotion.value))
+      best = { promotion, cents }
+  }
+  return best?.promotion ?? null
+}
+
 /** El mejor precio sin negociar (`autoUnit`), solo el importe. */
 export function autoUnitCents(variant: PricedVariant, productQuantity: number): number {
   return autoUnit(variant, productQuantity).cents

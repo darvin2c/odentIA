@@ -27,6 +27,7 @@ import {
 import {
   cancelOrderIn,
   dayText,
+  EXPIRED_REASON,
   type LinkDeps,
   linkNotificationURL,
   lockOrder,
@@ -85,8 +86,7 @@ import { dayIn, momentWords, storeClockIn, zoneOr } from "./time.js"
  */
 export const CANCEL_GRACE_MS = 10 * 60_000
 
-/** Lo que dice un pedido que gestorIA anuló porque lo separado venció. */
-export const EXPIRED_REASON = "Venció lo separado sin pago: se liberó lo que llevaba"
+export { EXPIRED_REASON }
 
 /** A cuántos días mira gestorIA para saber quién es el repartidor de siempre de una zona. */
 const USUAL_DAYS = 60

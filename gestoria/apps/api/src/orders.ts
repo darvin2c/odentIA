@@ -137,8 +137,10 @@ import { can, type StorePermission, type StoreSeat } from "./permissions.js"
 import {
   autoUnit,
   autoUnitCents,
+  bestPromotionFor,
   floorOf,
   negotiatedUntil,
+  percentOffOf,
   type PricedVariant,
   type Quote,
   type QuoteLine,
@@ -720,16 +722,25 @@ export async function variantPrices(
   return rows.map((row) => {
     // La mejor promoción de hoy para esta variante: la de todo el producto, la de su color o la de
     // su talla. Nunca se suman.
-    const promotion =
-      (promosBy.get(row.productId) ?? [])
-        .filter(
-          (p) =>
-            p.optionIndex === null ||
-            sameText(row.optionValues[p.optionIndex] ?? "", p.optionValue ?? ""),
-        )
-        .sort((a, b) => b.value - a.value)[0] ?? null
+    const promotions = (promosBy.get(row.productId) ?? []).filter(
+      (p) =>
+        p.optionIndex === null ||
+        sameText(row.optionValues[p.optionIndex] ?? "", p.optionValue ?? ""),
+    )
+    const base = {
+      listUnitCents: row.priceCents ?? row.listPriceCents,
+      minPriceCents: row.minPriceCents,
+      percentOff: null,
+      quantityPrices: tiersBy.get(row.productId) ?? [],
+      wholesale: wholesaleOf(row),
+      clearance: row.status === "clearance",
+    } satisfies PricedVariant
+    // Con varias cruzadas, la que deja el precio más bajo; el pedido la vuelve a elegir con su
+    // cantidad (`priceOrder`).
+    const promotion = bestPromotionFor(base, promotions, 1)
     return {
       ...row,
+      promotions,
       onHand: row.stock,
       held: held.get(row.id) ?? 0,
       stock: availableOf(row.stock, held.get(row.id) ?? 0),
@@ -740,7 +751,7 @@ export async function variantPrices(
       pricing: {
         listUnitCents: row.priceCents ?? row.listPriceCents,
         minPriceCents: row.minPriceCents,
-        percentOff: promotion?.kind === "percent" ? promotion.value : null,
+        percentOff: percentOffOf(promotion),
         promotion,
         quantityPrices: tiersBy.get(row.productId) ?? [],
         wholesale: wholesaleOf(row),
@@ -834,7 +845,26 @@ async function priceOrder(
   change: { collection: PaymentCollection } | null = null,
   /** Lo cotiza Sofi: solo cede lo que cada producto deja ofrecer. */
   byAgent = false,
-  options: { now?: Date; exceptOrderId?: string } = {},
+  options: {
+    now?: Date
+    exceptOrderId?: string
+    /**
+     * Al cambiar un pedido: lo que ya tenía cada variante. La que sigue igual (misma cantidad y
+     * misma compra del producto) conserva su precio sin negociar y su promoción: cambiar la
+     * dirección de un pedido de relámpago vencida no sube el precio. Lo nuevo o lo que cambió de
+     * cantidad se vuelve a cotizar con lo de hoy.
+     */
+    frozen?: Map<
+      string,
+      {
+        quantity: number
+        productQuantity: number
+        autoUnitCents: number
+        promotionId: string | null
+        promotionName: string | null
+      }
+    >
+  } = {},
 ): Promise<{ ok: true; priced: Priced } | { ok: false; fields: Record<string, string> }> {
   const fields: Record<string, string> = {}
   const ids = input.lines.map((line) => line.variantId)
@@ -853,6 +883,24 @@ async function priceOrder(
   }
   const combo = await comboPercents(tx, [...bought.keys()])
   const requested = new Map<string, number>()
+  // Lo que sigue igual en un cambio: sus unidades de relámpaga ya estaban pedidas y cuentan antes
+  // que las nuevas contra el tope.
+  const keeps = input.lines.map((line) => {
+    const row = byId.get(line.variantId)
+    const was = options.frozen?.get(line.variantId)
+    return !!(
+      row &&
+      was &&
+      !line.gift &&
+      was.quantity === line.quantity &&
+      was.productQuantity === (bought.get(row.productId) ?? 0)
+    )
+  })
+  input.lines.forEach((line, i) => {
+    const was = options.frozen?.get(line.variantId)
+    if (keeps[i] && was?.promotionId)
+      requested.set(was.promotionId, (requested.get(was.promotionId) ?? 0) + line.quantity)
+  })
   const lines: QuoteLine[] = []
   input.lines.forEach((line, i) => {
     const row = byId.get(line.variantId)
@@ -874,9 +922,29 @@ async function priceOrder(
             ? "Está agotado"
             : `Quedan ${row.stock}: registra una entrada si hay más`
     const pricing = { ...row.pricing, comboPercentOff: combo.get(row.productId) ?? null }
-    const selected = autoUnit(pricing, bought.get(row.productId) ?? 0)
+    const was = options.frozen?.get(line.variantId)
+    if (keeps[i] && was) {
+      lines.push({
+        promotionId: was.promotionId,
+        promotionName: was.promotionName,
+        payMinutes: null,
+        quantity: line.quantity,
+        listUnitCents: row.pricing.listUnitCents,
+        autoUnitCents: was.autoUnitCents,
+        floorUnitCents: floorOf(pricing, was.autoUnitCents),
+        unitCents: line.unitCents,
+        gift: line.gift,
+        offers: row.offers,
+      })
+      return
+    }
+    const bestPromotion = bestPromotionFor(pricing, row.promotions, bought.get(row.productId) ?? 0)
+    const selected = autoUnit(
+      { ...pricing, promotion: bestPromotion, percentOff: percentOffOf(bestPromotion) },
+      bought.get(row.productId) ?? 0,
+    )
     const auto = selected.cents
-    const applied = selected.reason === "promocion" && !line.gift ? pricing.promotion : null
+    const applied = selected.reason === "promocion" && !line.gift ? bestPromotion : null
     if (applied && applied.remaining !== null) {
       const units = (requested.get(applied.id) ?? 0) + line.quantity
       requested.set(applied.id, units)
@@ -1922,6 +1990,61 @@ export async function returnableIn(
     .filter((line) => line.quantity > 0)
 }
 
+/** Lo que dice un pedido que gestorIA anuló porque lo separado venció (`automations.ts`). */
+export const EXPIRED_REASON = "Venció lo separado sin pago: se liberó lo que llevaba"
+
+/**
+ * El pedido venció en una relámpago y gestorIA lo anuló (D15): un pago que llegue se acepta a ese
+ * precio o se devuelve. Uno anulado a mano no: ahí el pago se confirma como siempre.
+ */
+export async function flashExpiredIn(
+  tx: Db,
+  order: { id: string; state: string; cancelReason: string | null },
+): Promise<boolean> {
+  return (
+    order.state === "cancelled" &&
+    order.cancelReason === EXPIRED_REASON &&
+    (await flashLinesIn(tx, order.id))
+  )
+}
+
+/**
+ * Si aceptar a ese precio un pedido vencido pasa el tope de su relámpago: cuántas quedan y cuántas
+ * lleva el pedido. Avisa, no frena: lo decide la persona. Null si no se pasa o no hay tope.
+ */
+export async function flashOverIn(
+  tx: Db,
+  storeId: string,
+  orderId: string,
+  now = new Date(),
+): Promise<{ name: string; left: number; units: number } | null> {
+  const lines = await tx
+    .select({
+      id: storePromotion.id,
+      name: storePromotion.name,
+      unitLimit: storePromotion.unitLimit,
+      units: sql<number>`sum(${saleOrderLine.quantity})::int`,
+    })
+    .from(saleOrderLine)
+    .innerJoin(storePromotion, eq(storePromotion.id, saleOrderLine.promotionId))
+    .where(and(eq(saleOrderLine.orderId, orderId), eq(storePromotion.flash, true)))
+    .groupBy(storePromotion.id, storePromotion.name, storePromotion.unitLimit)
+  const limited = lines.filter((l) => l.unitLimit !== null)
+  if (limited.length === 0) return null
+  const used = await promotionUnitsUsed(
+    tx,
+    storeId,
+    limited.map((l) => l.id),
+    now,
+    orderId,
+  )
+  for (const l of limited) {
+    const left = Math.max(0, l.unitLimit! - (used.get(l.id) ?? 0))
+    if (l.units > left) return { name: l.name, left, units: l.units }
+  }
+  return null
+}
+
 /** Si el pedido lleva algo que se ganó en una relámpago (D15: lo que venció con ella se decide a mano). */
 export async function flashLinesIn(tx: Db, orderId: string): Promise<boolean> {
   const [row] = await tx.execute<{ flash: boolean }>(sql`
@@ -2225,6 +2348,7 @@ export async function orderDetailIn(
         eq(paymentAttempt.status, "unknown"),
       ),
     )
+  const flashExpired = await flashExpiredIn(tx, order)
   return {
     ...rest,
     number: order.code,
@@ -2237,7 +2361,9 @@ export async function orderDetailIn(
      * Anulado porque venció lo separado de una relámpago: si llega un pago, una persona decide
      * (aceptarlo a ese precio o devolver, D15).
      */
-    flashExpired: order.state === "cancelled" && (await flashLinesIn(tx, order.id)),
+    flashExpired,
+    /** Aceptarlo pasaría el tope de su relámpago: cuántas quedan y cuántas lleva (avisa, no frena). */
+    flashOver: flashExpired ? await flashOverIn(tx, storeId, order.id) : null,
     currency,
     /** El IGV de su total, según el régimen de la tienda cuando nació; null: no se separa. */
     tax: orderTaxOf(taxRegime, order.totalCents),
@@ -2901,7 +3027,7 @@ async function reviewPaymentIn(
     // el stock alcanza; si no, se devuelve. Nunca se cobra la diferencia ni se acepta solo.
     let revived = false
     if (input.acceptExpired) {
-      if (order.state !== "cancelled" || !(await flashLinesIn(tx, order.id)))
+      if (!(await flashExpiredIn(tx, order)))
         throw new StoreError(
           409,
           "NOT_EXPIRED",
@@ -3775,6 +3901,31 @@ export async function changeOrderIn(
     throw new StoreError(400, "VALIDATION_ERROR", "Elige hoy o un día que viene", {
       deliverOn: "Elige hoy o un día que viene",
     })
+  // Lo que el pedido ya tenía: lo que sigue igual conserva su precio y su promoción (si no, cambiar
+  // solo la dirección de uno de relámpago ya vencida le subiría el precio).
+  const before = await tx
+    .select()
+    .from(saleOrderLine)
+    .where(eq(saleOrderLine.orderId, orderId))
+    .orderBy(asc(saleOrderLine.position))
+  const boughtBefore = new Map<string, number>()
+  for (const line of before)
+    if (!line.gift)
+      boughtBefore.set(line.productId, (boughtBefore.get(line.productId) ?? 0) + line.quantity)
+  const frozen = new Map(
+    before
+      .filter((line) => !line.gift)
+      .map((line) => [
+        line.variantId,
+        {
+          quantity: line.quantity,
+          productQuantity: boughtBefore.get(line.productId) ?? 0,
+          autoUnitCents: line.autoUnitCents,
+          promotionId: line.promotionId,
+          promotionName: line.promotionName,
+        },
+      ]),
+  )
   const result = await priceOrder(
     tx,
     storeId,
@@ -3792,7 +3943,7 @@ export async function changeOrderIn(
     today,
     { collection: order.paymentCollection },
     false,
-    { now, exceptOrderId: orderId },
+    { now, exceptOrderId: orderId, frozen },
   )
   if (!result.ok)
     throw new StoreError(
@@ -3832,11 +3983,6 @@ export async function changeOrderIn(
     throw new StoreError(400, "VALIDATION_ERROR", onDelivery.rule, {
       deliveryMethodId: onDelivery.rule,
     })
-  const before = await tx
-    .select()
-    .from(saleOrderLine)
-    .where(eq(saleOrderLine.orderId, orderId))
-    .orderBy(asc(saleOrderLine.position))
   // Al corregir un pedido conservamos el costo original, incluso si estaba sin informar.
   const costs = new Map(
     before.map((line) => [

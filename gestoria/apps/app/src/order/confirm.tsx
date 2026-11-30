@@ -360,6 +360,15 @@ function Confirm({
           {first} pagó cuando el pedido ya había vencido. «Aceptarlo a ese precio» lo revive si hay
           stock; «Devolver» deja el dinero anotado para devolverlo. No se cobra la diferencia ni se
           acepta solo.
+          {order.flashOver
+            ? ` De «${order.flashOver.name}» ${
+                order.flashOver.left === 0
+                  ? "ya no queda ninguna"
+                  : order.flashOver.left === 1
+                    ? "queda 1"
+                    : `quedan ${order.flashOver.left}`
+              } y este pedido lleva ${order.flashOver.units}: aceptarlo pasa del tope. Lo decides tú.`
+            : ""}
         </p>
       ) : null}
       <Evidence

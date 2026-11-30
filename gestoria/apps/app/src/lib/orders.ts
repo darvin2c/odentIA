@@ -423,6 +423,8 @@ export interface OrderDetail {
   cancelReason: string | null
   /** Anulado al vencer una relámpago: un pago que llegue se acepta a ese precio o se devuelve. */
   flashExpired: boolean
+  /** Aceptarlo pasaría el tope de la relámpago: cuántas quedan y cuántas lleva; avisa, no frena. */
+  flashOver: { name: string; left: number; units: number } | null
   createdAt: string
   balance: Balance
   /** «Pagado»: no falta cobrar y todo está confirmado. */

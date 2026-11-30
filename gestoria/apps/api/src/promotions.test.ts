@@ -19,6 +19,7 @@ import {
   promotion,
   promotionItem,
   saleOrder,
+  saleOrderLine,
   store,
   storeAgent,
   storeEvent,
@@ -33,6 +34,8 @@ import { createApp } from "./app.js"
 import { CANCEL_GRACE_MS, cancelExpiredIn, EXPIRED_REASON } from "./automations.js"
 import { memoryBuckets } from "./files.js"
 import {
+  changeInput,
+  changeOrderIn,
   createOrderIn,
   orderInput,
   promotionUnitsUsed,
@@ -715,6 +718,87 @@ describe("relámpago: el precio se gana al pedir (D12 a D14)", () => {
   })
 })
 
+describe("cambiar un pedido de relámpago y varias promociones cruzadas", () => {
+  it("cambiar solo la dirección de un pedido de relámpago vencida no le sube el precio", async () => {
+    const p = await newProduct("Sandalia cambio", 8900, { stock: 30 })
+    const flash = (
+      await createPromo({
+        name: "Relámpago cambio",
+        kind: "price",
+        value: 6900,
+        flash: true,
+        unitLimit: 5,
+        payMinutes: 30,
+        endsAt: iso(Date.now() + 3 * HOUR),
+        items: [{ productId: p.id }],
+      })
+    ).json.promotion
+    const order = await place(p.variantId, 2, new Date())
+    expect(order.totalCents).toBe(6900 * 2 + 1000)
+    // La relámpago vence antes de que la clienta cambie su dirección.
+    await db.ownerDb
+      .update(promotion)
+      .set({ endsAt: new Date(Date.now() - 60_000), startsAt: new Date(Date.now() - 2 * HOUR) })
+      .where(eq(promotion.id, flash.id))
+    const changed = await db.ownerDb.transaction((tx) =>
+      changeOrderIn(
+        tx as unknown as Db,
+        storeId,
+        "u-rosa",
+        order.id,
+        changeInput.parse({
+          lines: [{ variantId: p.variantId, quantity: 2 }],
+          deliveryMethodId,
+          address: "Jr. Otra dirección 99, Surco",
+        }),
+      ),
+    )
+    expect(changed).toBeDefined()
+    const [row] = await db.ownerDb.select().from(saleOrder).where(eq(saleOrder.id, order.id))
+    expect(row!.totalCents).toBe(6900 * 2 + 1000)
+    const [line] = await db.ownerDb
+      .select()
+      .from(saleOrderLine)
+      .where(eq(saleOrderLine.orderId, order.id))
+    expect(line).toMatchObject({
+      autoUnitCents: 6900,
+      unitCents: 6900,
+      promotionId: flash.id,
+      promotionName: "Relámpago cambio",
+    })
+  })
+
+  it("con dos promociones cruzadas en un producto, gana la que deja el precio más bajo, no la de mayor valor", async () => {
+    const p = await newProduct("Zapatilla cruzada", 12900, { stock: 30 })
+    const other = await newProduct("Zapatilla de paso", 12900, { stock: 30 })
+    const a = (
+      await createPromo({ name: "Precio alto", kind: "price", value: 12000, items: [{ productId: p.id }] })
+    ).json.promotion
+    const b = (
+      await createPromo({ name: "Treinta por ciento", kind: "percent", value: 30, items: [{ productId: other.id }] })
+    ).json.promotion
+    // Cruzadas de antes (se respetan hasta vencer): la segunda se pasa al mismo producto.
+    await db.ownerDb
+      .update(promotionItem)
+      .set({ productId: p.id })
+      .where(eq(promotionItem.promotionId, b.id))
+    expect(a.id).not.toBe(b.id)
+    const order = await place(p.variantId, 1, new Date())
+    // 30 % de 129.00 = 90.30; la otra dejaba 120.00.
+    expect(order.totalCents).toBe(9030 + 1000)
+    const [line] = await db.ownerDb
+      .select()
+      .from(saleOrderLine)
+      .where(eq(saleOrderLine.orderId, order.id))
+    expect(line).toMatchObject({ promotionId: b.id, promotionName: "Treinta por ciento" })
+    // Se retira la cruzada para no ensuciar la prueba de que ninguna corre a la vez.
+    await db.ownerDb
+      .update(promotion)
+      .set({ startsAt: new Date(Date.now() - 3 * 24 * HOUR), endsAt: new Date(Date.now() - 2 * 24 * HOUR) })
+      .where(eq(promotion.id, b.id))
+  })
+})
+
 describe("un pago que llega con la relámpago vencida (D15)", () => {
   /** Un pedido de relámpago por pagar que venció y gestorIA anuló. */
   async function expiredOrder(name: string, stock = 10) {
@@ -842,6 +926,73 @@ describe("un pago que llega con la relámpago vencida (D15)", () => {
     )
     expect(refused.status).toBe(409)
     expect(refused.json.error.code).toBe("NOT_EXPIRED")
+  })
+
+  it("uno anulado a mano no se ofrece como vencido; y si las unidades ya se vendieron, avisa cuántas quedan sin frenar", async () => {
+    // Anulado a mano: el pago se confirma como siempre.
+    const p = await newProduct("Anulado a mano", 8900, { stock: 10 })
+    const flash = (
+      await createPromo({
+        name: "Relámpago a mano",
+        kind: "price",
+        value: 6900,
+        flash: true,
+        unitLimit: 1,
+        payMinutes: 15,
+        endsAt: iso(Date.now() + 3 * HOUR),
+        items: [{ productId: p.id }],
+      })
+    ).json.promotion
+    const manual = await place(p.variantId, 1, new Date())
+    await call("rosa", "POST", `${base}/orders/${manual.id}/cancel`, { reason: "Ya no lo quiso" })
+    await arrive(manual.id, "mp-manual-1")
+    const [mine] = await toDo(manual.id)
+    expect(mine).toMatchObject({ expired: false })
+    expect(await detail(manual.id)).toMatchObject({ flashExpired: false, flashOver: null })
+    const refused = await call(
+      "rosa",
+      "POST",
+      `${base}/orders/${manual.id}/payments/${mine!.paymentId}/review`,
+      { decision: "confirm", acceptExpired: true, notify: false },
+    )
+    expect(refused.status).toBe(409)
+    expect(refused.json.error.code).toBe("NOT_EXPIRED")
+
+    // Vencido de verdad, pero el único par de la oferta ya lo tiene otro pedido.
+    const q = await newProduct("Vencido y vendido", 8900, { stock: 10 })
+    await createPromo({
+      name: "Relámpago vendida",
+      kind: "price",
+      value: 6900,
+      flash: true,
+      unitLimit: 1,
+      payMinutes: 15,
+      endsAt: iso(Date.now() + 3 * HOUR),
+      items: [{ productId: q.id }],
+    })
+    const late = await place(q.variantId, 1, new Date())
+    await db.ownerDb
+      .update(saleOrder)
+      .set({ heldUntil: new Date(Date.now() - 60_000) })
+      .where(eq(saleOrder.id, late.id))
+    await cancelExpiredIn(db.ownerDb, storeId, new Date(Date.now() + CANCEL_GRACE_MS))
+    expect(await detail(late.id)).toMatchObject({ flashExpired: true, flashOver: null })
+    await place(q.variantId, 1, new Date())
+    expect(await detail(late.id)).toMatchObject({
+      flashExpired: true,
+      flashOver: { name: "Relámpago vendida", left: 0, units: 1 },
+    })
+    // Avisa, no frena: aceptarlo sigue siendo decisión de la persona.
+    await arrive(late.id, "mp-vendida-1")
+    const [item] = await toDo(late.id)
+    const accepted = await call(
+      "rosa",
+      "POST",
+      `${base}/orders/${late.id}/payments/${item!.paymentId}/review`,
+      { decision: "confirm", acceptExpired: true, notify: false },
+    )
+    expect(accepted.status, JSON.stringify(accepted.json)).toBe(200)
+    expect(flash.id).toBeTruthy()
   })
 
   it("el mismo aviso dos veces no cobra dos veces; un segundo pago distinto queda por devolver", async () => {
