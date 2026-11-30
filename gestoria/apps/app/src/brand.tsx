@@ -331,7 +331,16 @@ function BrandEditor({ store, brand }: { store: MyStore; brand: BrandView }) {
   const handleFormSubmit = (event: React.FormEvent<HTMLFormElement>) => {
     const nextLink = payloadOf(form.state.values, brand.link).link
     const warning = linkChangeWarning(brand.link, brand.previousLinks ?? [], nextLink)
-    if (warning && !linkChangeApproved.current) {
+    // El aviso sale solo cuando lo demás ya vale: con un campo mal o una dirección que la
+    // comprobación ya dio por ocupada, se envía igual para que diga qué corregir.
+    const known = nextLink
+      ? queryClient.getQueryData<{ check: LinkCheck }>(["marca-link", store.id, nextLink])?.check
+      : undefined
+    const valid =
+      brandSchema.safeParse(form.state.values).success &&
+      known?.state !== "taken" &&
+      known?.state !== "invalid"
+    if (warning && valid && !linkChangeApproved.current) {
       event.preventDefault()
       setConfirmLinkChange(warning)
       return

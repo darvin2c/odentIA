@@ -38,15 +38,16 @@ export function useStoreChecklist(store: MyStore, userId: string) {
   const facts = home.data?.setup?.facts ?? null
   const items = facts ? buildSetupChecklist(facts, store) : []
   const progress = checklistProgress(items)
-  const hadPending = useRef(false)
+  // La tienda que se vio con pendientes: al cambiar de tienda no se avisa por la anterior.
+  const hadPending = useRef<string | null>(null)
 
   useEffect(() => {
     if (!canConfigure || !facts) return
     if (!progress.complete) {
-      hadPending.current = true
+      hadPending.current = store.id
       return
     }
-    if (hadPending.current && !wasReadyToastShown(userId, store.id)) {
+    if (hadPending.current === store.id && !wasReadyToastShown(userId, store.id)) {
       markReadyToastShown(userId, store.id)
       toast.success("Tu tienda está lista para vender")
     }

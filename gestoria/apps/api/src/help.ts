@@ -1470,7 +1470,7 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
         id: "lo-que-falta",
         q: "¿Qué me falta para vender y cómo está cada parte?",
         a: [
-          "Configuración abre en «Lo que falta»: arriba, lo que falta para vender, cada cosa con su botón para hacerla (como «Probar a Sofi»); lo que ya está lleva su ✓. Se marca solo con lo que guardas en cada parte: nadie lo marca a mano, y en el menú lateral ves también los pasos esenciales mientras te quede alguno.",
+          "Configuración abre en «Lo que falta»: arriba, lo que falta para vender, cada cosa con su botón para hacerla (como «Probar a Sofi»); lo que ya está lleva su ✓. Se marca solo con lo que guardas en cada parte: nadie lo marca a mano. Aquí está todo lo que conviene revisar; «Lo que falta» del menú (y de Inicio en el celular) lleva solo los pasos básicos para empezar a vender, por eso puede contar distinto.",
           "Debajo, en «Para vender más», lo que ayuda pero no frena la venta, como tu logo o «Conectar pasarela» para cobrar por link: no se cuenta como falta. Cuando no falta nada, lo dice en una línea.",
           "Debajo, en «Cómo está cada parte», cada parte dice en una línea cómo está, y la que tiene algo pendiente lleva un punto y lo dice, como «Sin probar» o «Por pagar». Toca la línea para abrirla.",
         ],
