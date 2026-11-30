@@ -17,7 +17,7 @@ Al abrir una tienda nueva en gestorIA el alta era un solo formulario técnico (`
    - «Elige tu tienda» (`/`, `apps/app/src/stores.tsx`) usa la misma cabecera de cuenta que odentIA (`AccountChrome`), con salida voluntaria de tiendas para no-dueños (`POST /api/stores/:id/leave`), rechazo de invitaciones (`POST /api/invitations/:id/reject`) y enlace a Administración solo para personal interno mediante `/api/account/admin-access` en el dominio de la cuenta (devuelve `url` únicamente cuando `staff === true`, sin revelar nada al resto).
 
 2. **Comprobación previa sin fugas (`GET /api/stores/link-check`) e historial de 3 direcciones + 90 días de bloqueo.**
-   - `store_link_taken(text[])` (`0134_store_links_and_setup.sql`) se amplía para responder a cualquier persona autenticada que no sea agente ni repartidor (`app_user_id() IS NOT NULL AND NOT app_is_agent() AND app_courier_id() IS NULL`), consultando tanto `store_link` como `store_link_cooldown` vigentes y devolviendo solo el conjunto de nombres ocupados, sin indicar tienda ni motivo. La ruta `GET /api/stores/link-check` aplica límite por usuario e IP.
+   - `store_link_taken(text[])` (`0135_store_links_and_setup.sql`) se amplía para responder a cualquier persona autenticada que no sea agente ni repartidor (`app_user_id() IS NOT NULL AND NOT app_is_agent() AND app_courier_id() IS NULL`), consultando tanto `store_link` como `store_link_cooldown` vigentes y devolviendo solo el conjunto de nombres ocupados, sin indicar tienda ni motivo. La ruta `GET /api/stores/link-check` aplica límite por usuario e IP.
    - Al cambiar la dirección en «Tu marca» (`saveStoreBrand`), se muestra confirmación previa avisando qué direcciones siguen redirigiendo. Se conservan hasta **3 direcciones anteriores** (`store_link` con `current = false`). Al realizar un cuarto cambio, la más antigua se elimina de `store_link` y un disparador `SECURITY DEFINER` registra un bloqueo de **90 días** en `store_link_cooldown` (cerrada a `gestoria_app`, con regla restrictiva de repartidor). Durante esos 90 días otra tienda recibe `409 LINK_TAKEN` con el mismo mensaje genérico; la misma tienda puede recuperarla si lo desea.
 
 3. **«Lo que falta» en el espacio libre del menú lateral (tablero 09).**
@@ -39,6 +39,6 @@ Al abrir una tienda nueva en gestorIA el alta era un solo formulario técnico (`
 ## Referencias
 
 - Lienzo aprobado: `gestorIA · Crear tu tienda` (tableros 01–09).
-- Migración y reglas RLS: `gestoria/packages/db/drizzle/0134_store_links_and_setup.sql`.
+- Migración y reglas RLS: `gestoria/packages/db/drizzle/0135_store_links_and_setup.sql`.
 - API: `gestoria/apps/api/src/link-rules.ts`, `gestoria/apps/api/src/brand.ts`, `gestoria/apps/api/src/stores.ts`, `apps/api/src/routes/admin-core.ts`.
 - App: `gestoria/apps/app/src/create-store.tsx`, `gestoria/apps/app/src/stores.tsx`, `gestoria/apps/app/src/account-chrome.tsx`, `gestoria/apps/app/src/setup-menu.tsx`.

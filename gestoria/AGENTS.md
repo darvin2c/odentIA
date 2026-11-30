@@ -362,7 +362,7 @@ La app del Grupo Sallca para quien vende productos con envío por WhatsApp, Inst
   (`link-rules.ts`) y al cambiarlo en Tu marca se pide confirmación avisando qué direcciones viejas
   siguen redirigiendo: se guardan hasta 3 direcciones anteriores (`current = false`) y, en el
   cuarto cambio, la más antigua se libera y queda bloqueada 90 días en `store_link_cooldown`
-  (disparadores `0134_store_links_and_setup.sql`, ADR 0251; tabla cerrada a `gestoria_app`). Si
+  (disparadores `0135_store_links_and_setup.sql`, ADR 0251; tabla cerrada a `gestoria_app`). Si
   está libre se dice al escribirlo (`checkLinkName` / `checkAvailableLinkName`); de otra tienda
   nunca se revela cuál ni si el nombre está activo, redirigiendo o en bloqueo de 90 días
   (`store_link_taken`).

@@ -1,4 +1,5 @@
 import { Badge, Button, FieldGroup, Input, Label, toast } from "@odentia/ui"
+import { Switch } from "@odentia/ui/components/switch"
 import {
   ErrorState,
   FormDrawer,
@@ -20,18 +21,39 @@ import { money } from "./lib/store"
 import { trialCents } from "./mercado-pago"
 import { StoreHeader, useStoreContext } from "./stores"
 
-const CULQI_KEY = (storeId: string) => ["culqi", storeId]
+export const CULQI_KEY = (storeId: string) => ["culqi", storeId]
 const CULQI_PANEL = "https://culqipanel.culqi.com/login"
 const CULQI_SCRIPT = "https://js.culqi.com/checkout-js"
 
+export type CulqiMethod = "card" | "yape" | "wallet" | "mobile_banking" | "agent" | "installments"
+
+/** Las formas de pago de Culqi, en el orden en que se muestran, con su nombre para la persona. */
+export const CULQI_METHODS: { id: CulqiMethod; label: string; short: string }[] = [
+  { id: "card", label: "Tarjeta de crédito o débito", short: "Tarjeta" },
+  { id: "yape", label: "Yape", short: "Yape" },
+  { id: "wallet", label: "Billeteras con QR (Yape, Plin y otras)", short: "Billeteras" },
+  { id: "mobile_banking", label: "Banca móvil", short: "Banca móvil" },
+  { id: "agent", label: "Agentes y bodegas (efectivo)", short: "Agentes" },
+  { id: "installments", label: "Cuotas con Cuotéalo", short: "Cuotas" },
+]
+
+/** Los nombres cortos de las formas encendidas, para la línea de la fila. */
+export function culqiMethodsLine(methods: CulqiMethod[]): string {
+  return CULQI_METHODS.filter((method) => methods.includes(method.id))
+    .map((method) => method.short)
+    .join(" · ")
+}
+
 interface CulqiStatus {
   available: boolean
+  webhookURL?: string
   connection: {
     state: "conectada" | "vencida" | "sin_permiso"
     mode: "test" | "live"
     hint: string
     connectedAt: string
     inUse: boolean
+    methods: CulqiMethod[]
   } | null
   trial: {
     id: string
@@ -318,7 +340,7 @@ function CulqiCard({
               )}
             </span>
             <span className="text-sm text-muted-foreground">
-              Llave terminada en ••{connection.hint} · Tarjeta · Yape: pronto
+              Llave terminada en ••{connection.hint} · {culqiMethodsLine(connection.methods ?? [])}
             </span>
           </div>
           {canEdit ? (
@@ -356,6 +378,14 @@ function CulqiCard({
             trial={data?.trial ?? null}
             currency={currency}
             flow={trial}
+            canEdit={canEdit}
+          />
+        ) : null}
+        {!broken ? (
+          <MethodsPanel
+            storeId={storeId}
+            methods={connection.methods ?? ["card"]}
+            webhookURL={data?.webhookURL}
             canEdit={canEdit}
           />
         ) : null}
@@ -404,6 +434,132 @@ function CulqiCard({
         />
       ) : null}
     </section>
+  )
+}
+
+/* ------------------------------------------------------------ las formas de pago */
+
+/**
+ * Cada forma de pago de Culqi con su interruptor. Guarda al momento con la lista completa; si
+ * falla, vuelve como estaba y lo dice. Siempre queda al menos una encendida.
+ */
+function MethodsPanel({
+  storeId,
+  methods,
+  webhookURL,
+  canEdit,
+}: {
+  storeId: string
+  methods: CulqiMethod[]
+  webhookURL: string | undefined
+  canEdit: boolean
+}) {
+  const queryClient = useQueryClient()
+  const save = useMutation({
+    mutationFn: (next: CulqiMethod[]) =>
+      api<{ methods: CulqiMethod[] }>(`/api/stores/${storeId}/payment-gateways/culqi/methods`, {
+        method: "PUT",
+        body: { methods: next },
+      }),
+    onMutate: async (next) => {
+      await queryClient.cancelQueries({ queryKey: CULQI_KEY(storeId) })
+      const before = queryClient.getQueryData<CulqiStatus>(CULQI_KEY(storeId))
+      queryClient.setQueryData<CulqiStatus>(CULQI_KEY(storeId), (old) =>
+        old?.connection ? { ...old, connection: { ...old.connection, methods: next } } : old,
+      )
+      return { before }
+    },
+    onError: (error, _next, context) => {
+      queryClient.setQueryData(CULQI_KEY(storeId), context?.before)
+      toast.error(submitErrorMessage(error))
+    },
+    onSettled: () => queryClient.invalidateQueries({ queryKey: CULQI_KEY(storeId) }),
+  })
+  const toggle = (id: CulqiMethod, on: boolean) => {
+    const next = CULQI_METHODS.map((method) => method.id).filter((candidate) =>
+      candidate === id ? on : methods.includes(candidate),
+    )
+    if (next.length > 0) save.mutate(next)
+  }
+  const lastOne = methods.length === 1
+  const [copied, setCopied] = useState(false)
+  const copy = async () => {
+    if (!webhookURL) return
+    try {
+      await navigator.clipboard.writeText(webhookURL)
+      setCopied(true)
+      setTimeout(() => setCopied(false), 2000)
+    } catch {
+      toast.error("No se pudo copiar. Selecciona la dirección y cópiala a mano.")
+    }
+  }
+  return (
+    <div className="flex flex-col gap-3 rounded-lg border px-4 py-3">
+      <b className="text-sm">Formas de pago</b>
+      <ul className="flex flex-col">
+        {CULQI_METHODS.map((method) => {
+          const on = methods.includes(method.id)
+          const locked = on && lastOne
+          const hintId = `culqi-method-${method.id}-hint`
+          return (
+            <li
+              key={method.id}
+              className="flex min-h-11 items-center justify-between gap-3 border-t py-1 first:border-t-0"
+            >
+              <span className="min-w-0 text-sm">{method.label}</span>
+              {canEdit ? (
+                <>
+                  <Switch
+                    className="after:-inset-y-3.5"
+                    checked={on}
+                    disabled={locked}
+                    title={locked ? "Deja al menos una encendida" : undefined}
+                    aria-label={`${method.label}: ${on ? "encendido" : "apagado"}`}
+                    aria-describedby={locked ? hintId : undefined}
+                    onCheckedChange={(next) => toggle(method.id, next)}
+                  />
+                  {locked ? (
+                    <span id={hintId} className="sr-only">
+                      Deja al menos una encendida
+                    </span>
+                  ) : null}
+                </>
+              ) : (
+                <Badge variant="outline">{on ? "Encendido" : "Apagado"}</Badge>
+              )}
+            </li>
+          )
+        })}
+      </ul>
+      <p className="text-xs text-muted-foreground">
+        Enciende solo las que tu cuenta de Culqi tiene activadas. La clienta verá estas en la
+        ventana de Culqi.
+      </p>
+      {webhookURL ? (
+        <div className="flex flex-col gap-2 border-t pt-3">
+          <b className="text-sm">
+            Para que los pagos con billeteras, banca móvil, agentes y cuotas se confirmen al
+            instante
+          </b>
+          <div className="flex flex-wrap gap-2">
+            <Input
+              readOnly
+              aria-label="Dirección para los avisos de Culqi"
+              className="min-h-11 min-w-0 flex-1 font-mono text-xs"
+              value={webhookURL}
+              onFocus={(event) => event.currentTarget.select()}
+            />
+            <Button className="min-h-11" variant="outline" onClick={() => void copy()}>
+              {copied ? "Copiado" : "Copiar"}
+            </Button>
+          </div>
+          <p className="text-xs text-muted-foreground">
+            En CulqiPanel › Eventos › Webhooks, toca «Añadir», pega esta dirección y marca los
+            eventos de órdenes. Sin esto también se confirman, pero pueden tardar unos minutos.
+          </p>
+        </div>
+      ) : null}
+    </div>
   )
 }
 

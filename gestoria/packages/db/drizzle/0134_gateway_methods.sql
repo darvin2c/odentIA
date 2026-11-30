@@ -1,0 +1,2 @@
+ALTER TABLE "store_payment_link" ADD COLUMN "methods" text[] DEFAULT '{card}'::text[] NOT NULL;--> statement-breakpoint
+ALTER TABLE "store_payment_link" ADD CONSTRAINT "store_payment_link_methods_check" CHECK (cardinality("store_payment_link"."methods") >= 1 and "store_payment_link"."methods" <@ array['card','yape','wallet','mobile_banking','agent','installments']::text[]);

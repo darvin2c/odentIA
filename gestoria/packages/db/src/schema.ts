@@ -107,6 +107,21 @@ export const PAYMENT_LINK_PROVIDERS = ["mercadopago", "culqi"] as const
 export type PaymentLinkProvider = (typeof PAYMENT_LINK_PROVIDERS)[number]
 
 /**
+ * Las formas de pago que una pasarela puede ofrecer en su ventana; la tienda enciende las que su
+ * cuenta tiene (`store_payment_link.methods`). Culqi: tarjeta y Yape se cobran con su código; las
+ * billeteras (QR: Yape, Plin…), la banca móvil, los agentes y las cuotas (Cuotéalo), con una orden.
+ */
+export const GATEWAY_METHODS = [
+  "card",
+  "yape",
+  "wallet",
+  "mobile_banking",
+  "agent",
+  "installments",
+] as const
+export type GatewayMethod = (typeof GATEWAY_METHODS)[number]
+
+/**
  * Una tienda (decisión 8: una persona puede tener o atender varias y elige al entrar). Vende
  * en una sola moneda (ISO 4217): la elige al crearla y la cambia solo mientras no tenga ventas.
  */
@@ -2913,6 +2928,12 @@ export const storePaymentLink = pgTable(
      * página: no se muestra entera en la pantalla. Solo Culqi la tiene.
      */
     publicKeyEnc: text("public_key_enc"),
+    /** Las formas de pago encendidas en la ventana de la pasarela; al conectar, solo la tarjeta. */
+    methods: text("methods")
+      .array()
+      .$type<GatewayMethod[]>()
+      .notNull()
+      .default(sql`'{card}'::text[]`),
     webhookSecretEnc: text("webhook_secret_enc"),
     refreshTokenEnc: text("refresh_token_enc"),
     expiresAt: timestamp("expires_at", { withTimezone: true }),
@@ -2941,6 +2962,10 @@ export const storePaymentLink = pgTable(
       sql`(${table.provider} = 'culqi') = (${table.publicKeyEnc} is not null)`,
     ),
     check("store_payment_link_mode_check", inList("mode", PAYMENT_LINK_MODES)),
+    check(
+      "store_payment_link_methods_check",
+      sql`cardinality(${table.methods}) >= 1 and ${table.methods} <@ array[${sql.raw(GATEWAY_METHODS.map((m) => `'${m}'`).join(","))}]::text[]`,
+    ),
     check(
       "store_payment_link_connected_with_check",
       inList("connected_with", PAYMENT_LINK_CONNECTIONS),

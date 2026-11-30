@@ -1,5 +1,5 @@
 {
-  "id": "c9afb8ee-c75e-442a-8124-d2879fbf5ef6",
+  "id": "f96ea396-c387-4115-a090-93c01b0c0788",
   "prevId": "3bca9cf8-e4a2-4fed-a2b1-c7b6d3af5d24",
   "version": "7",
   "dialect": "postgresql",
@@ -12474,12 +12474,6 @@
           "notNull": true,
           "default": true
         },
-        "replaced_at": {
-          "name": "replaced_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
         "created_by": {
           "name": "created_by",
           "type": "text",
@@ -12534,67 +12528,6 @@
         "store_link_name_check": {
           "name": "store_link_name_check",
           "value": "\"store_link\".\"name\" ~ '^[a-z0-9](-?[a-z0-9]){2,62}$' and char_length(\"store_link\".\"name\") <= 63"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "public.store_link_cooldown": {
-      "name": "store_link_cooldown",
-      "schema": "",
-      "columns": {
-        "name": {
-          "name": "name",
-          "type": "text",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "store_id": {
-          "name": "store_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "released_at": {
-          "name": "released_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "blocked_until": {
-          "name": "blocked_until",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {
-        "store_link_cooldown_store_id_fkey": {
-          "name": "store_link_cooldown_store_id_fkey",
-          "tableFrom": "store_link_cooldown",
-          "tableTo": "store",
-          "columnsFrom": [
-            "store_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "store_link_cooldown_name_check": {
-          "name": "store_link_cooldown_name_check",
-          "value": "\"store_link_cooldown\".\"name\" ~ '^[a-z0-9](-?[a-z0-9]){2,62}$' and char_length(\"store_link_cooldown\".\"name\") <= 63"
-        },
-        "store_link_cooldown_window_check": {
-          "name": "store_link_cooldown_window_check",
-          "value": "\"store_link_cooldown\".\"blocked_until\" > \"store_link_cooldown\".\"released_at\""
         }
       },
       "isRLSEnabled": false
@@ -12894,6 +12827,13 @@
           "primaryKey": false,
           "notNull": false
         },
+        "methods": {
+          "name": "methods",
+          "type": "text[]",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'{card}'::text[]"
+        },
         "webhook_secret_enc": {
           "name": "webhook_secret_enc",
           "type": "text",
@@ -13031,6 +12971,10 @@
         "store_payment_link_mode_check": {
           "name": "store_payment_link_mode_check",
           "value": "mode IN ('test','live')"
+        },
+        "store_payment_link_methods_check": {
+          "name": "store_payment_link_methods_check",
+          "value": "cardinality(\"store_payment_link\".\"methods\") >= 1 and \"store_payment_link\".\"methods\" <@ array['card','yape','wallet','mobile_banking','agent','installments']::text[]"
         },
         "store_payment_link_connected_with_check": {
           "name": "store_payment_link_connected_with_check",
