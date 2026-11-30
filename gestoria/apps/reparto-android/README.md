@@ -20,11 +20,34 @@ Estos pasos los hace el dueño con **soporte@gestoria24.com**.
    Abre `https://gestoria24.com/android`, pública y sin cuenta. La página ofrece descargar solo cuando el servidor encuentra el manifiesto y el archivo; hasta entonces dice que aún no está disponible. En versiones futuras, sube `minimum` solo si el servidor deja de entender la ubicación de versiones anteriores.
 7. En Android se entra por correo y contraseña. Quien creó la cuenta con Google puede usar «¿Olvidaste tu contraseña?», abrir su correo, elegir una contraseña y volver a Reparto. La entrada con Google dentro de Android queda pendiente.
 
+## Actualizaciones por aire
+
+Lo que es solo JavaScript (pantallas, textos, lógica) llega solo: la app lo baja al abrirse y lo usa la próxima vez que se abre, nunca a media entrega. El repartidor no toca nada. Lo nativo (permisos, módulos, plugins) sigue con un APK nuevo y «Actualizar».
+
+Cómo funciona: cada actualización va firmada con tu llave y se guarda en la publicación **reparto-updates** del repositorio en GitHub. Cuando el repartidor abre la app, la API le dice si hay algo nuevo y el celular lo baja de GitHub. El APK trae `updates-certificate.pem` y rechaza lo que no esté firmado con tu llave. Solo recibe JavaScript hecho para su misma base nativa (la huella de lo nativo, `runtimeVersion`, sin el número de versión). Si una actualización no arranca, la app vuelve sola a la anterior. Si GitHub no responde, abre con lo que tiene.
+
+### Preparar una vez
+
+1. La llave ya está creada: la privada es el secreto `REPARTO_UPDATES_PRIVATE_KEY` del entorno `android-distribution`, y la copia está en `Documents\gestoria-llaves-actualizaciones\` del equipo del dueño. Guárdala en tu copia cifrada junto a la del APK y borra ese archivo suelto. Si se pierde, se hace otra con openssl (abajo) y se publica un APK nuevo con el certificado nuevo: los celulares con el anterior ya no aceptarán actualizaciones hasta instalarlo.
+   ```sh
+   openssl req -x509 -newkey rsa:2048 -nodes -sha256 -days 10950 -keyout updates-private-key.pem -out updates-certificate.pem -subj "/CN=gestorIA Reparto actualizaciones/O=SALLCA GROUP E.I.R.L." -addext "keyUsage=critical,digitalSignature" -addext "extendedKeyUsage=critical,codeSigning" -addext "basicConstraints=critical,CA:FALSE"
+   ```
+2. Los APK desde la versión 2 traen las actualizaciones por aire. La versión 1 no: se pasa a la 2 una vez con «Actualizar».
+
+No hay que guardar nada más: GitHub sube a su propio repositorio.
+
+### Publicar una actualización
+
+1. Une el cambio a `main` y espera su despliegue.
+2. En Actions abre **APK de prueba de Reparto**, elige `main` y marca **Publicar por aire el JavaScript de main**. Corre el recorrido del emulador y, al aprobar el entorno, exporta, firma y sube a **reparto-updates**. Esa publicación no se toca a mano.
+3. Si la huella nativa de `main` no es la del APK que hoy se ofrece en `/android`, se detiene sin subir nada y dice que hace falta un APK nuevo. Publica primero ese APK (pasos de arriba) y después la actualización.
+4. «Mi perfil» y la pantalla de entrada dicen al pie «Versión 2 · actualizada el 29 nov. · a1b2c3»: así se sabe qué corre cada celular.
+
 ## Qué faltaría para Google Play
 
 Estudio para más adelante: no se ha creado ninguna cuenta ni enviado nada. Los requisitos cambian; revisarlos en Play Console antes de empezar.
 
-Ya está preparado: el perfil `play` de `eas.json` arma el AAB con `EXPO_PUBLIC_DISTRIBUTION=play`, sin el permiso `REQUEST_INSTALL_PACKAGES` y con la actualización propia apagada (Google Play no admite que una app se actualice por fuera de la tienda).
+Ya está preparado: el perfil `play` de `eas.json` arma el AAB con `EXPO_PUBLIC_DISTRIBUTION=play`, sin el permiso `REQUEST_INSTALL_PACKAGES` y con la actualización propia apagada (Google Play no admite que una app se actualice por fuera de la tienda). Las actualizaciones por aire también van apagadas en ese perfil hasta revisar las reglas de Play.
 
 Falta:
 

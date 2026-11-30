@@ -8,6 +8,8 @@ import time
 import urllib.request
 import xml.etree.ElementTree as ET
 
+import updates
+
 ACCOUNT = "http://127.0.0.1:4711"
 STORE = "http://127.0.0.1:4710/api/stores/4f9a3c2e-8b1d-4e6f-9a7c-2d5b8e1f3a60"
 PACKAGE = "com.gestoria24.reparto.preview"
@@ -172,6 +174,7 @@ def main():
             adb("shell", "am", "start", "-n", PACKAGE + "/.MainActivity")
             wait("Entra a repartir", timeout=90)
             print("Verificados en Android: entrada, perfil, QR, alta por tienda, salida, cobro, entrega y cierre con la sesión vencida.")
+            updates.main(sys.argv[1])
             return
         time.sleep(2)
     print("Estado del pedido de ensayo:", result.get("state"), flush=True)

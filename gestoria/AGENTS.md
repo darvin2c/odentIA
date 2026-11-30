@@ -94,6 +94,12 @@ La app del Grupo Sallca para quien vende productos con envío por WhatsApp, Inst
   llama a ningún servidor ni carga nada de otro sitio (así no gasta ni filtra el enlace), va con
   `noindex` y fuera del mapa, y `public/.well-known/assetlinks.json` lleva la huella de la llave que
   firma el APK: con otra llave se suma antes de publicar.
+- Lo que es solo JavaScript le llega por aire (ADR 0250, `android-updates.ts`): `expo-updates` con
+  nuestro servidor, firmado con la llave del entorno `android-distribution` y solo para la base
+  nativa (huella) del APK publicado. Lo firmado vive en la publicación `reparto-updates` del
+  repositorio; `/api/courier/updates` no pide cuenta, lee solo el puntero de esa base y sirve los
+  bytes firmados tal cual; el celular baja los archivos de la publicación. Un cambio nativo
+  (módulo, permiso, plugin) sigue siendo un APK nuevo con «Actualizar».
 - `/api/courier/app-version` y `/api/courier/delivery-status` no piden cuenta y responden a
   cualquier origen, sin cookies (`PUBLIC_PATHS` de `app.ts`); una ruta nueva no entra ahí sola.
 - El lugar «Reparto» (`courier` en `permissions.ts`) no es un rol del equipo: es quien es repartidor

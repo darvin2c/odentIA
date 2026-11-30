@@ -19,7 +19,9 @@
  */
 
 import { createECDH, randomBytes, randomUUID } from "node:crypto"
+import { readFileSync } from "node:fs"
 import { createServer } from "node:http"
+import { join } from "node:path"
 import {
   accountCopy,
   agentGap,
@@ -179,7 +181,32 @@ const mercadoPago = fakeMercadoPago({
 })
 /** La llave de las credenciales; la demo la usa también para conectar sus pasarelas de prueba. */
 const SECRETS_KEY = randomBytes(32)
+// El ensayo de Android (`android/updates.py`) deja sus actualizaciones por aire en una carpeta,
+// como la publicación de GitHub: la API lee de ahí el puntero y el celular baja los archivos de
+// un servidor de archivos en el puerto 4712.
+const updatesDir = process.env.E2E_UPDATES_DIR
+const updates = updatesDir
+  ? async (name: string) => {
+      try {
+        return new Uint8Array(readFileSync(join(updatesDir, name)))
+      } catch {
+        return null
+      }
+    }
+  : null
+if (updatesDir)
+  createServer((request, response) => {
+    const hash = /^\/([a-f0-9]{64})$/.exec(request.url ?? "")?.[1]
+    try {
+      if (!hash) throw new Error("sin huella")
+      response.writeHead(200, { "content-type": "application/octet-stream" })
+      response.end(readFileSync(join(updatesDir, "files", hash)))
+    } catch {
+      response.writeHead(404).end()
+    }
+  }).listen(4712, "127.0.0.1")
 const app = createApp({
+  updates,
   appDb: db.appDb,
   ownerDb: db.ownerDb,
   account: { url: ACCOUNT, eventsSecret: "", keys: createLocalJWKSet({ keys: [jwk] }) },

@@ -1,14 +1,26 @@
+import { nativeBuildVersion } from "expo-application"
+import { File } from "expo-file-system"
+import { manipulateAsync, SaveFormat } from "expo-image-manipulator"
+import * as Picker from "expo-image-picker"
+import * as Updates from "expo-updates"
 import QRCode from "qrcode"
-import Svg, { Path, Rect } from "react-native-svg"
 import { useEffect, useMemo, useState } from "react"
 import { Alert, Image, Text, View } from "react-native"
-import * as Picker from "expo-image-picker"
-import { manipulateAsync, SaveFormat } from "expo-image-manipulator"
-import { File } from "expo-file-system"
+import Svg, { Path, Rect } from "react-native-svg"
 import type { CourierMe } from "../api/src/courier-view"
 import { authHeaders, request } from "./client"
 import { Action, Field, styles } from "./controls"
 import { API } from "./update"
+import { versionLabel } from "./version"
+
+/** El número del APK y, si llegó, la actualización por aire que corre (para soporte). */
+export function VersionLine() {
+  return (
+    <Text style={{ color: "#6b5f57", textAlign: "center" }}>
+      {versionLabel(nativeBuildVersion, Updates)}
+    </Text>
+  )
+}
 
 type Pairing = { code: string; expiresAt: string }
 export function MyCode({ onClose }: { onClose: () => void }) {
@@ -214,6 +226,7 @@ export function Profile({
         </View>
       )}
       <Action label="Cerrar sesión" onPress={signOut} secondary />
+      <VersionLine />
     </>
   )
 }
