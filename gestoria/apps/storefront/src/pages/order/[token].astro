@@ -219,6 +219,16 @@ const sofiStore = summary
     }
   : null
 ---
+
+{
+  summary && sofiStore ? (
+    <Base
+      title={`${statusTitle} · ${summary.shop.name}`}
+      siteName={summary.shop.name}
+      color={summary.shop.color}
+      icon={summary.shop.hasLogo ? "/brand/logo" : null}
+      noindex
+    >
       <OrderPageView
         client:load
         token={token}
