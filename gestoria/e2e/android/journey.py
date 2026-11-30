@@ -359,18 +359,69 @@ def main():
             assert not send(STORE + "/dispatch/couriers-live", token=token("rosa")), "La tienda aún ve el viaje terminado"
             print("Verificados en Android: entrada, perfil, QR, alta por tienda, salida, cobro y entrega.", flush=True)
             gallery(seed)
+            open_without_server()
             adb("shell", "am", "force-stop", PACKAGE)
             send(ACCOUNT + "/__como/nadie", {})
             adb("shell", "am", "start", "-n", PACKAGE + "/.MainActivity")
             wait("Entra a repartir", timeout=90)
             shot("10-entrar-otra-vez")
             print("Verificado en Android: cierre con la sesión vencida.")
+            waiting_and_no_signal()
             updates.main(sys.argv[1])
             return
         time.sleep(2)
     print("Estado del pedido de ensayo:", result.get("state"), flush=True)
     print("Pantalla:", [n.get("text") or n.get("content-desc") for n in screen() if n.get("text") or n.get("content-desc")], flush=True)
     raise AssertionError("La tienda no recibió el pago y la entrega")
+
+
+def open_without_server():
+    """Cerrada del todo y sin servidor, abre en «Hoy» con lo guardado (ADR 0253)."""
+    adb("shell", "am", "force-stop", PACKAGE)
+    for port in ("4710", "4711"):
+        adb("reverse", "--remove", "tcp:" + port)
+    try:
+        started = time.monotonic()
+        launch = adb("shell", "am", "start", "-W", "-n", PACKAGE + "/.MainActivity")
+        wait(r"HOY · .*", timeout=15)
+        seconds = time.monotonic() - started
+        total = re.search(r"TotalTime: (\d+)", launch)
+        print(f"Apertura sin servidor: primera pantalla {total.group(1) if total else '?'} ms; "
+              f"«Hoy» comprobado a los {seconds:.1f} s (incluye leer la pantalla).", flush=True)
+        # Con la lista guardada, la franja no dice que falta salir ni que no lleva pedidos.
+        wait(r"Tu ubicación se revisa cuando llegue la lista.", timeout=15)
+        shot("34-abre-sin-servidor")
+        wait(r"Sin señal.*|Actualizando.*", timeout=40)
+        shot("35-abre-sin-servidor-aviso")
+    finally:
+        for port in ("4710", "4711"):
+            adb("reverse", "tcp:" + port, "tcp:" + port)
+
+
+def waiting_and_no_signal():
+    """Sin nada guardado: Sofi en moto mientras el servidor demora y triste si no hay conexión."""
+    adb("shell", "am", "force-stop", PACKAGE)
+    send(ACCOUNT + "/__demora/16000", {})
+    try:
+        adb("shell", "am", "start", "-n", PACKAGE + "/.MainActivity")
+        # La moto se mueve: `uiautomator` no sirve aquí; se mira la pantalla por tiempo.
+        time.sleep(4)
+        shot("36-cargando-moto")
+        time.sleep(7)
+        shot("37-esta-tardando")
+    finally:
+        send(ACCOUNT + "/__demora/0", {})
+    adb("shell", "am", "force-stop", PACKAGE)
+    adb("reverse", "--remove", "tcp:4711")
+    try:
+        adb("shell", "am", "start", "-n", PACKAGE + "/.MainActivity")
+        wait("No hay conexión", timeout=40)
+        shot("38-sin-conexion")
+    finally:
+        adb("reverse", "tcp:4711", "tcp:4711")
+    # Vuelve a probar sola.
+    wait("Entra a repartir", timeout=60)
+    print("Verificado en Android: espera, sin conexión y reintento.", flush=True)
 
 
 def complete_order():

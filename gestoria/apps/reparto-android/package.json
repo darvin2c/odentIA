@@ -12,6 +12,7 @@
     "@expo-google-fonts/geist": "0.4.2",
     "@expo-google-fonts/geist-mono": "0.4.3",
     "@expo-google-fonts/instrument-serif": "0.4.1",
+    "@noble/ciphers": "2.4.0",
     "@noble/hashes": "1.8.0",
     "expo": "54.0.38",
     "expo-application": "~7.0.8",

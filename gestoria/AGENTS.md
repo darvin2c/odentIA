@@ -148,8 +148,12 @@ La app del Grupo Sallca para quien vende productos con envío por WhatsApp, Inst
 - Poca señal: lo marcado y sus fotos se guardan en el celular (`queue.ts` de la app) y se envían en
   orden a los 5 segundos (lo que dura «Deshacer») o al volver la señal, cada uno con su clave
   (`courier_action`): reenviarlo no lo repite. Lo que el servidor rechaza se dice y no se reintenta;
-  si el servidor no puede, espera solo lo de ese pedido y a los 5 intentos lo dice. La lista del día
-  no se guarda en el celular.
+  si el servidor no puede, espera solo lo de ese pedido y a los 5 intentos lo dice.
+- Abre al instante (ADR 0253): quién entró y la lista del día quedan cifrados en el celular
+  (`vault.ts`), atados a su cuenta, y se borran al cerrar sesión, al cambiar de cuenta y de día.
+  Antes de pedir un permiso se comprueba la sesión (`requireCheck`), la ubicación usa solo la lista
+  del servidor y toda consulta tiene límite de espera. La versión es mayor.menor.fix
+  (`app-version.json`) y se sube en cada publicación por aire.
 - Se le agrega en persona (Equipo y repartidores, `team.manage`; `courier-pairing.ts`): muestra
   «Mi QR» y la tienda lo escanea o escribe su código, ve su nombre y su foto y toca «Agregar», sin
   un segundo paso de él. El código vence en 5 minutos, sirve una vez, no lleva datos de nadie, se

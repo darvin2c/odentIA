@@ -228,8 +228,12 @@ export function leaveNote(order: CourierOrder, currency: string): string {
   return `Cobra ${money(order.doorCents || order.dueCents, currency)}`
 }
 
-/** La franja sin pedidos en la calle: por salir, o nada que llevar. */
-export function idleBandText(toLeave: number): string {
+/**
+ * La franja sin pedidos en la calle: por salir, o nada que llevar. Con la lista guardada (`saved`)
+ * la ubicación todavía no se revisó: no se dice ni lo uno ni lo otro.
+ */
+export function idleBandText(toLeave: number, saved = false): string {
+  if (saved) return "Tu ubicación se revisa cuando llegue la lista."
   if (toLeave === 0) return "No compartes tu ubicación: no llevas pedidos."
   return `${toLeave === 1 ? "1 por salir" : `${toLeave} por salir`}. Tu ubicación empieza con «Salí».`
 }
