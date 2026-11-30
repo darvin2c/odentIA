@@ -31,11 +31,12 @@ export function integrationAction(state: IntegrationState): string {
 }
 
 /** Las pasarelas con que se cobra el link; gestorIA cobra con una sola a la vez. */
-export type GatewayProvider = "mercadopago" | "culqi"
+export type GatewayProvider = "mercadopago" | "culqi" | "izipay"
 
 export const GATEWAY_NAMES: Record<GatewayProvider, string> = {
   mercadopago: "Mercado Pago",
   culqi: "Culqi",
+  izipay: "Izipay",
 }
 
 export const GATEWAYS_KEY = (storeId: string) => ["payment-gateways", storeId]
@@ -67,6 +68,7 @@ export function gatewayState(gateway: GatewayRow | undefined): IntegrationState 
 export const GATEWAY_RELATED_KEYS = (storeId: string) => [
   GATEWAYS_KEY(storeId),
   ["culqi", storeId],
+  ["izipay", storeId],
   ["link-de-pago", storeId],
   ["configuracion-resumen", storeId],
   ["pagos-y-entregas", storeId],

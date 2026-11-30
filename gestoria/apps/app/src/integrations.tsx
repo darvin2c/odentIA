@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { Link } from "@tanstack/react-router"
 import { type ReactNode, useState } from "react"
 import { CULQI_KEY, type CulqiMethod, culqiMethodsLine } from "./culqi"
+import { IZIPAY_KEY, type IzipayMethod, izipayMethodsLine } from "./izipay"
 import { api } from "./lib/api"
 import {
   GATEWAY_NAMES,
@@ -83,15 +84,17 @@ export function IntegrationsPage() {
 
 const GATEWAY_PATHS: Record<
   GatewayProvider,
-  "/s/$storeId/settings/integrations/mercado-pago" | "/s/$storeId/settings/integrations/culqi"
+  | "/s/$storeId/settings/integrations/mercado-pago"
+  | "/s/$storeId/settings/integrations/culqi"
+  | "/s/$storeId/settings/integrations/izipay"
 > = {
   mercadopago: "/s/$storeId/settings/integrations/mercado-pago",
   culqi: "/s/$storeId/settings/integrations/culqi",
+  izipay: "/s/$storeId/settings/integrations/izipay",
 }
 
 /** Las pasarelas que todavía no se pueden conectar, con el porqué. */
 const SOON_GATEWAYS = [
-  { name: "Izipay", reason: "Falta probarla con una cuenta de prueba de Izipay." },
   { name: "Niubiz", reason: "Falta probarla con una cuenta de prueba de Niubiz." },
 ]
 
@@ -121,6 +124,10 @@ function GatewayGroups({
     queryKey: ["culqi", storeId],
     queryFn: () => api<{ available: boolean }>(`/api/stores/${storeId}/payment-gateways/culqi`),
   })
+  const izipay = useQuery({
+    queryKey: IZIPAY_KEY(storeId),
+    queryFn: () => api<{ available: boolean }>(`/api/stores/${storeId}/payment-gateways/izipay`),
+  })
   const [using, setUsing] = useState<GatewayProvider | null>(null)
   if (gateways.isPending || gateways.isError)
     return (
@@ -143,6 +150,7 @@ function GatewayGroups({
   const availability: Record<GatewayProvider, boolean> = {
     mercadopago: Boolean(mercadoPago.data?.available),
     culqi: Boolean(culqi.data?.available),
+    izipay: Boolean(izipay.data?.available),
   }
   const rowOf = (provider: GatewayProvider) => {
     const gateway = connected.find((item) => item.provider === provider)
@@ -218,6 +226,16 @@ function GatewayRowItem({
       ),
     enabled: provider === "culqi" && Boolean(gateway),
   })
+  const izipayStatus = useQuery({
+    queryKey: IZIPAY_KEY(storeId),
+    queryFn: () =>
+      api<{ connection: { methods?: IzipayMethod[]; merchantCode?: string } | null }>(
+        `/api/stores/${storeId}/payment-gateways/izipay`,
+      ),
+    enabled: provider === "izipay" && Boolean(gateway),
+  })
+  const izipayMethods = izipayStatus.data?.connection?.methods
+  const izipayLine = izipayMethods?.length ? izipayMethodsLine(izipayMethods) : "Tarjeta y más"
   const culqiMethods = culqiStatus.data?.connection?.methods
   const culqiLine = culqiMethods?.length ? culqiMethodsLine(culqiMethods) : "Tarjeta y más"
   let detail: string
@@ -227,13 +245,19 @@ function GatewayRowItem({
       detail =
         provider === "culqi"
           ? "Tarjeta, Yape, billeteras y más"
-          : "Cobra con tu cuenta de Mercado Pago."
+          : provider === "izipay"
+            ? "Tarjeta, Yape, Plin, QR y más"
+            : "Cobra con tu cuenta de Mercado Pago."
   } else if (state === "Falta un paso") {
     detail = `Modo prueba · falta probar con ${money(trialCents(currency), currency)}`
   } else {
     detail = [
-      gateway.account ? `Cuenta ${gateway.account}` : `Llave terminada en ••${gateway.hint}`,
-      provider === "culqi" ? culqiLine : null,
+      gateway.account
+        ? provider === "izipay"
+          ? gateway.account
+          : `Cuenta ${gateway.account}`
+        : `Llave terminada en ••${gateway.hint}`,
+      provider === "culqi" ? culqiLine : provider === "izipay" ? izipayLine : null,
     ]
       .filter(Boolean)
       .join(" · ")
@@ -464,6 +488,7 @@ export function IntegrationRow({
     | "/s/$storeId/settings/integrations/whatsapp"
     | "/s/$storeId/settings/integrations/mercado-pago"
     | "/s/$storeId/settings/integrations/culqi"
+    | "/s/$storeId/settings/integrations/izipay"
   storeId?: string
   available?: boolean
   /** La pasarela con que se cobran los links nuevos. */

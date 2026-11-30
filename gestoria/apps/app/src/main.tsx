@@ -32,6 +32,7 @@ import { DispatchPage } from "./dispatch"
 import { HomePage } from "./home"
 import { InboxPage } from "./inbox"
 import { IntegrationsPage } from "./integrations"
+import { IzipayPage } from "./izipay"
 import { authFetch, hasSession, safeNext } from "./lib/account"
 import { ApiError, SignedOut } from "./lib/api"
 import { argosTabOf } from "./lib/argos"
@@ -295,6 +296,11 @@ const storeChildren = [
     getParentRoute: () => storeRoute,
     path: "/settings/integrations/culqi",
     component: inConfig(CulqiPage),
+  }),
+  createRoute({
+    getParentRoute: () => storeRoute,
+    path: "/settings/integrations/izipay",
+    component: inConfig(IzipayPage),
   }),
   createRoute({
     getParentRoute: () => storeRoute,

@@ -416,7 +416,7 @@ export const HELP_SCREENS = {
     path: "/settings/integrations",
     opens: "settings",
     purpose:
-      "Las cuentas de la tienda en un solo lugar: Chats (WhatsApp, Instagram y Messenger) y las pasarelas: arriba «Cobras el link con», la que cobra, y abajo «Otras pasarelas» (Mercado Pago, Culqi; Izipay y Niubiz pronto), con «Usar esta» para cambiar. Cada conexión disponible tiene su página para ver y cambiar sus datos.",
+      "Las cuentas de la tienda en un solo lugar: Chats (WhatsApp, Instagram y Messenger) y las pasarelas: arriba «Cobras el link con», la que cobra, y abajo «Otras pasarelas» (Mercado Pago, Culqi, Izipay; Niubiz pronto), con «Usar esta» para cambiar. Cada conexión disponible tiene su página para ver y cambiar sus datos.",
     terms: [
       "integraciones",
       "WhatsApp",
@@ -443,6 +443,26 @@ export const HELP_SCREENS = {
     purpose:
       "Conectar Culqi con sus dos llaves (la pública y la secreta), probar con S/ 1 en su ventana, cobrar de verdad, volver a conectar o desconectar.",
     terms: ["Culqi", "llave pública", "llave secreta", "pk_", "sk_", "prueba", "desconectar"],
+  },
+  izipay: {
+    label: "Izipay",
+    path: "/settings/integrations/izipay",
+    opens: "settings",
+    purpose:
+      "Conectar Izipay con sus cuatro datos (código de comercio, Clave API, Clave Hash y Clave pública), probar con S/ 1 en su ventana, encender o apagar cada forma de pago, cobrar de verdad, volver a conectar o desconectar.",
+    terms: [
+      "Izipay",
+      "código de comercio",
+      "Clave API",
+      "Clave Hash",
+      "Clave pública",
+      "Yape",
+      "Plin",
+      "QR",
+      "Apple Pay",
+      "prueba",
+      "desconectar",
+    ],
   },
   mercadoPago: {
     label: "Mercado Pago",
@@ -1642,7 +1662,7 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
         id: "integraciones",
         q: "¿Dónde veo las cuentas conectadas de mi tienda?",
         a: [
-          "En Configuración, en Integraciones. En Chats puedes conectar WhatsApp, Instagram y Messenger. Para Instagram, usa la página vinculada a la cuenta profesional. Las pasarelas van en dos grupos: «Cobras el link con», la que cobra, y «Otras pasarelas», con Mercado Pago y Culqi; Izipay y Niubiz dicen Pronto y por qué. El dueño o un administrador puede comprobar la conexión de cada cuenta.",
+          "En Configuración, en Integraciones. En Chats puedes conectar WhatsApp, Instagram y Messenger. Para Instagram, usa la página vinculada a la cuenta profesional. Las pasarelas van en dos grupos: «Cobras el link con», la que cobra, y «Otras pasarelas», con Mercado Pago, Culqi e Izipay; Niubiz dice Pronto y por qué. El dueño o un administrador puede comprobar la conexión de cada cuenta.",
           "El estado viene de la conexión: Sin conectar, Falta un paso (falta el pago de prueba), Modo prueba, Conectado o Se cayó. Si no se pudo consultar, reintenta: eso no significa que se haya caído. Las agencias siguen en Entregas y Despachos.",
         ],
         needs: "settings",
@@ -1669,6 +1689,18 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
         ],
         needs: "settings",
         screen: "culqi",
+      },
+      {
+        id: "izipay",
+        q: "¿Cómo conecto Izipay?",
+        a: [
+          "En Configuración, en Integraciones, toca «Conectar» en Izipay. En tu panel de Izipay abre Desarrolladores › Claves y copia cuatro datos: el «Código de comercio», la «Clave API» (la del nuevo botón de pagos), la «Clave Hash» y la «Clave pública». Los pegas en gestorIA y tocas «Probar y guardar»: gestorIA le pregunta a Izipay si sirven y guarda las claves cifradas. Nunca se vuelven a mostrar enteras.",
+          "Primero elige «Prueba» y usa el panel de pruebas (sandbox-panel.izipay.pe). «Probar con S/ 1» abre la ventana de Izipay, pagas con su tarjeta de prueba y ves cómo queda pagado solo, sin cobrar dinero de verdad. Cuando te guste, «Cobrar de verdad» y pegas los datos del panel de producción (panel.izipay.pe).",
+          "Izipay cobra con lo que enciendas en «Formas de pago»: tarjeta, Yape, QR (billeteras), Plin y Apple Pay. Enciende solo las que tu cuenta de Izipay tiene activadas; siempre queda al menos una encendida.",
+          "No hay link de Izipay: la clienta toca «Pagar ahora» en la página de su pedido de tu web y la ventana de Izipay se abre ahí mismo. Por eso Izipay cobra solo si tu tienda tiene su link en Tu marca. Si Izipay deja de reconocer tus claves, la fila dice «Se cayó»: toca «Volver a conectar». Lo que cobra Izipay lo ves en «Ver las tarifas de Izipay»: gestorIA no lo calcula.",
+        ],
+        needs: "settings",
+        screen: "izipay",
       },
       {
         id: "mercado-pago",
