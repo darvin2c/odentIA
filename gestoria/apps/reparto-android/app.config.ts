@@ -36,7 +36,7 @@ if (preview) {
 }
 
 /**
- * El correo de la cuenta abre la app (ADR 0251): `https://gestoria24.com/courier/email` es un App
+ * El correo de la cuenta abre la app (ADR 0252): `https://gestoria24.com/courier/email` es un App
  * Link verificado con `/.well-known/assetlinks.json`. La de prueba no reclama el dominio de
  * producción: solo el sitio de ensayo, si se configuró.
  */

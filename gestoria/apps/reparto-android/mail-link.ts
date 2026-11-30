@@ -1,5 +1,5 @@
 /**
- * El correo que abre la app (ADR 0251): `https://gestoria24.com/courier/email#verify=…` o
+ * El correo que abre la app (ADR 0252): `https://gestoria24.com/courier/email#verify=…` o
  * `#password=…`. La página «Abrir la app» lo pasa con `?` (un intent de Android). Aquí, sin nada del
  * celular, se lee el enlace y se entiende lo que respondió la cuenta. El token nunca se escribe en
  * registros ni se guarda: solo vive mientras se canjea.

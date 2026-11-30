@@ -1,4 +1,4 @@
-// La página a la que llevan los correos de gestorIA Reparto (ADR 0251):
+// La página a la que llevan los correos de gestorIA Reparto (ADR 0252):
 // `gestoria24.com/courier/email#verify=<token>` o `#password=<token>`. Aquí se decide qué mostrar y
 // con qué enlace se abre la app; sin DOM ni red, así se prueba aparte. El token no se manda a ningún
 // servidor: lo canjea la app.

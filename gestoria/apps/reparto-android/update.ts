@@ -8,7 +8,7 @@ const preview = process.env.EXPO_PUBLIC_PREVIEW === "1"
 export const ACCOUNT = (preview && process.env.EXPO_PUBLIC_PREVIEW_ACCOUNT) || "https://api.gestoria24.com"
 export const API = (preview && process.env.EXPO_PUBLIC_PREVIEW_API) || "https://servidor.gestoria24.com"
 /**
- * El sitio cuyos enlaces de correo abre la app (`/courier/email`, ADR 0251). La versión de prueba
+ * El sitio cuyos enlaces de correo abre la app (`/courier/email`, ADR 0252). La versión de prueba
  * no reclama el de producción: solo el de ensayo, si se configuró.
  */
 export const SITE = preview

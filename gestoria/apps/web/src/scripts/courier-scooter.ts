@@ -1,4 +1,4 @@
-// Sofi en su moto de reparto, para la página donde la clienta sigue su entrega (ADR 0251): el globo
+// Sofi en su moto de reparto, para la página donde la clienta sigue su entrega (ADR 0252): el globo
 // de vidrio de la web (`sofi-shader.ts`) montado en una moto hecha con piezas de three.js, con la
 // caja, el halo y las luces del color de la tienda. Rueda en su sitio y cada tanto mira a quien la
 // ve; si la tocan, se aplasta y rebota.

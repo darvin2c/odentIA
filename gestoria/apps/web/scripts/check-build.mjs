@@ -33,7 +33,7 @@ const PAGINAS = [
 ]
 // El seguimiento de una entrega: existe, no se indexa y no va en el mapa.
 const SEGUIMIENTO = "delivery.html"
-// Los correos de gestorIA Reparto llevan aquí (ADR 0251), y Android lo reconoce como de la app.
+// Los correos de gestorIA Reparto llevan aquí (ADR 0252), y Android lo reconoce como de la app.
 const COURIER_EMAIL = "courier/email.html"
 const ASSET_LINKS = ".well-known/assetlinks.json"
 for (const file of [

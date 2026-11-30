@@ -1,4 +1,4 @@
-# 0251 · El correo de la cuenta pedido desde Reparto abre la app
+# 0252 · El correo de la cuenta pedido desde Reparto abre la app
 
 Fecha: 2026-11-29 · Estado: aceptada · Decisión del dueño (completa
 [0249](0249-gestoria-reparto-es-una-app-android.md))

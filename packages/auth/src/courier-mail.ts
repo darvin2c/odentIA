@@ -2,7 +2,7 @@ import { type MailBrand, type MailTemplate, renderEmail } from "@odentia/mail"
 import type { AccountApp } from "./apps.js"
 
 /**
- * Los correos de la cuenta que se piden desde gestorIA Reparto (ADR 0251): en vez del enlace al
+ * Los correos de la cuenta que se piden desde gestorIA Reparto (ADR 0252): en vez del enlace al
  * servidor llevan a una página de la web de la app, que no llama a nadie y entrega el token a la
  * app del repartidor. Así tocarlo en un navegador no lo gasta. El token va tras `#`, que no viaja
  * a ningún servidor; la app lo canjea en las rutas de siempre (`/verify-email` y

@@ -46,7 +46,7 @@ export interface AccessLinkOptions {
   /** La marca de los correos: la del dominio de la instancia (issue 229). */
   brand?: MailBrand
   /**
-   * La página que entrega el enlace a la app del repartidor (ADR 0251, `courierEmailPage`): lo que
+   * La página que entrega el enlace a la app del repartidor (ADR 0252, `courierEmailPage`): lo que
    * pide esa app lleva ahí en vez de a `/access-link/verify`. Sin ella, nada cambia.
    */
   courierPage?: string | null

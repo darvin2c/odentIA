@@ -61,7 +61,7 @@ function account(app: AccountApp, domain: string) {
 const COURIER = { [COURIER_APP_HEADER]: "1" }
 const gestoria = () => account("gestoria", "gestoria24.test")
 
-describe("los correos pedidos desde gestorIA Reparto (ADR 0251)", () => {
+describe("los correos pedidos desde gestorIA Reparto (ADR 0252)", () => {
   it("la página sale del dominio de la instancia, y solo en la app que tiene repartidor", () => {
     expect(courierEmailPage("gestoria", "gestoria24.com")).toBe(
       "https://gestoria24.com/courier/email",

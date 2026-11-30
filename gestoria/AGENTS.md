@@ -95,10 +95,10 @@ La app del Grupo Sallca para quien vende productos con envío por WhatsApp, Inst
   pedido la monta, no la repite. Esa página va con `noindex`, fuera del mapa del sitio y sin dar
   su dirección a otros.
 - Mientras va en camino, esa página muestra a Sofi en su moto (`scripts/courier-scooter.ts`, ADR
-  0251) con el color de la tienda (`lib/sofi-palette.ts`; sin color, el naranja). Es un adorno:
+  0252) con el color de la tienda (`lib/sofi-palette.ts`; sin color, el naranja). Es un adorno:
   three.js se carga solo entonces y, sin WebGL o si falla, no se muestra y el seguimiento sigue
   igual. Quieta con «reducir movimiento», no dibuja sin verse y suelta el contexto al quitarse.
-- Los correos de la cuenta que pide la app abren la app (ADR 0251): con `x-courier-app: 1`, solo la
+- Los correos de la cuenta que pide la app abren la app (ADR 0252): con `x-courier-app: 1`, solo la
   cuenta de gestorIA manda `gestoria24.com/courier/email#verify=…` o `#password=…`
   (`packages/auth/src/courier-mail.ts`); el cambio de correo y los demás no cambian. Esa página no
   llama a ningún servidor ni carga nada de otro sitio (así no gasta ni filtra el enlace), va con

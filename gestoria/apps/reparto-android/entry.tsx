@@ -14,7 +14,7 @@ import { INK, ORANGE, useTheme } from "./theme"
 
 /**
  * Entrar, registrarse y el correo (tablero 04). Ya no se pega ningún enlace: el botón del correo
- * abre la app (ADR 0251) y ella misma canjea el token en la cuenta. Un enlace que llega de fuera
+ * abre la app (ADR 0252) y ella misma canjea el token en la cuenta. Un enlace que llega de fuera
  * nunca deja al repartidor en una cuenta ajena sin preguntar: si la app no pidió ese correo, dice
  * qué cuenta quedó y pide confirmar.
  */

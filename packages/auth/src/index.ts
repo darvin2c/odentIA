@@ -153,7 +153,7 @@ export function createAuth({
   tokenClaims,
 }: CreateAuthOptions) {
   const { name: appName, mailBrand: brand } = ACCOUNT_APP_INFO[app]
-  // Solo la cuenta de gestorIA tiene app del repartidor (ADR 0251).
+  // Solo la cuenta de gestorIA tiene app del repartidor (ADR 0252).
   const courierPage = courierEmailPage(app, cookieDomain)
   return betterAuth({
     appName,

@@ -8,7 +8,7 @@ import {
   withSession,
 } from "./mail-link"
 
-/** El correo que abre la app (ADR 0251): leer el enlace y entender lo que respondió la cuenta. */
+/** El correo que abre la app (ADR 0252): leer el enlace y entender lo que respondió la cuenta. */
 
 const SITE = "https://gestoria24.com"
 const payload = (data: object) =>

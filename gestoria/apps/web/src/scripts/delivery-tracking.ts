@@ -2,7 +2,7 @@
 // elemento que recibe, así el link del pedido puede sumarlo sin duplicarlo (con sus estilos,
 // `styles/delivery-tracking.css`). Lleva el logo y el color de la tienda, el primer nombre de quien
 // reparte y si está cerca. Sin mapa: el punto nunca llega al navegador. Mientras va en camino,
-// Sofi en su moto (`courier-scooter.ts`, con three.js cargado aparte; ADR 0251).
+// Sofi en su moto (`courier-scooter.ts`, con three.js cargado aparte; ADR 0252).
 import { brandPalette, normalizeBrandColor } from "@odentia/ui/lib/brand-color"
 import { readTracking, type Tracking } from "../lib/courier"
 import { sofiPalette, storeInitials } from "../lib/sofi-palette"

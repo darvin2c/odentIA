@@ -59,7 +59,7 @@ async function read<T>(response: Response): Promise<T> {
 
 /**
  * Android conserva la cookie HttpOnly de la cuenta. Solo el token firmado viaja a gestorIA. Con
- * `courier`, el correo que se pide trae el botón que abre la app (ADR 0251).
+ * `courier`, el correo que se pide trae el botón que abre la app (ADR 0252).
  */
 export async function account<T>(path: string, data?: object, courier = false): Promise<T> {
   return read<T>(
