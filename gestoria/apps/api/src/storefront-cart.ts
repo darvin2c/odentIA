@@ -18,8 +18,11 @@ import { and, asc, desc, eq, gt, gte, inArray, isNotNull, isNull, or, sql } from
 import { z } from "zod"
 import { STOREFRONT_ACTOR, withAgent } from "./agent.js"
 import { balanceIn } from "./balance.js"
+import { holidaysIn } from "./courier-availability.js"
+import { checkSlotIn, slotInput, storeSlotsIn } from "./couriers.js"
 import { deliveryPriceOf } from "./delivery.js"
 import { districtNameOf } from "./geo/geo.js"
+import { issuesInvoicesIn } from "./invoices.js"
 import {
   cancelOrderIn,
   comboPercents,
@@ -35,8 +38,10 @@ import {
 import { autoUnitCents } from "./pricing.js"
 import { COLLECTION_RANK } from "./settings.js"
 import { agencyOf, documentOf, pickupLine } from "./sofi/tools.js"
+import { holdHoursIn } from "./stock-holds.js"
 import { FEW } from "./storefront.js"
 import { StoreError } from "./stores.js"
+import { addDays } from "./time.js"
 
 /**
  * El carrito de la vitrina pública (`/public/stores/:link/carts`): guardado en la base, sin cuenta.
@@ -111,6 +116,12 @@ export const cartDeliveryInput = z.object({
     .regex(/^[+\d\s()-]*$/, "Escribe solo el número")
     .refine((value) => value.replace(/\D/g, "").length >= 6, "Escribe tu celular"),
   notes: text(500),
+  deliverOn: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/, "Elige el día")
+    .nullable()
+    .default(null),
+  slot: slotInput.nullable().default(null),
 })
 export const cartOrderInput = z.object({
   version,
@@ -415,7 +426,35 @@ async function resolveDeliveryIn(tx: Db, storeId: string, input: StorefrontCartD
     if (input.address.length < 5) fail("address", "Escribe tu dirección")
     address = district ? `${input.address}, ${districtNameOf(district)}` : input.address
   }
+  if (input.slot) await checkSlotIn(tx, storeId, input.slot, null)
   return { method, zone, district, address: address.slice(0, 300) }
+}
+
+/** «10 a. m. a 2 p. m.» o «2 a 7 p. m.», como en el prototipo. */
+export function friendlySlot(slot: { start: number; end: number }): string {
+  const part = (minutes: number) => {
+    const h24 = Math.floor(minutes / 60) % 24
+    const m = minutes % 60
+    const period = h24 < 12 ? "a. m." : "p. m."
+    const h12 = h24 % 12 || 12
+    return { num: m ? `${h12}:${String(m).padStart(2, "0")}` : String(h12), period }
+  }
+  const a = part(slot.start)
+  const b = part(slot.end)
+  return a.period === b.period ? `${a.num} a ${b.num} ${b.period}` : `${a.num} ${a.period} a ${b.num} ${b.period}`
+}
+
+/** Los próximos 3 días hábiles desde mañana (sin feriados de la tienda), con su nombre corto. */
+function openDaysOf(today: string, holidays: ReadonlyMap<string, string>) {
+  const out: { date: string; label: string }[] = []
+  const fmt = new Intl.DateTimeFormat("es-PE", { weekday: "long", timeZone: "UTC" })
+  for (let i = 1; i <= 21 && out.length < 3; i++) {
+    const date = addDays(today, i)
+    if (holidays.has(date)) continue
+    const word = i === 1 ? "Mañana" : fmt.format(new Date(`${date}T12:00:00Z`))
+    out.push({ date, label: word.charAt(0).toUpperCase() + word.slice(1) })
+  }
+  return out
 }
 
 /** Qué se elige para saber el precio del envío: el distrito, el nombre de la zona o nada. */
@@ -433,6 +472,11 @@ async function paymentMethodsIn(tx: Db, storeId: string) {
         name: storePaymentMethod.name,
         kind: storePaymentMethod.kind,
         collection: storePaymentMethod.collection,
+        phone: storePaymentMethod.phone,
+        holder: storePaymentMethod.holder,
+        cci: storePaymentMethod.cci,
+        accountNumber: storePaymentMethod.accountNumber,
+        details: storePaymentMethod.details,
       })
       .from(storePaymentMethod)
       .where(and(eq(storePaymentMethod.storeId, storeId), eq(storePaymentMethod.isActive, true)))
@@ -457,6 +501,8 @@ function orderInputOf(
     deliveryMethodId: delivery.deliveryMethodId,
     zone: resolved.zone,
     district: resolved.district,
+    deliverOn: delivery.deliverOn ?? null,
+    slot: delivery.slot ?? null,
     paymentMethodId,
     paysWithCents,
   })
@@ -465,6 +511,7 @@ function orderInputOf(
 async function viewIn(deps: StorefrontCartDeps, tx: Db, storeId: string, cart: CartRow) {
   const now = deps.now?.() ?? new Date()
   const { currency } = await storeRow(tx, storeId)
+  const today = await todayIn(tx, storeId, now)
   const { rows, pending, consumed } = await cartOrdersIn(tx, storeId, cart)
   const chosen = consumed ? [] : cart.lines
   // Con un pedido por pagar, lo suyo ya está separado: el stock no se vuelve a revisar contra él.
@@ -489,7 +536,10 @@ async function viewIn(deps: StorefrontCartDeps, tx: Db, storeId: string, cart: C
     else {
       try {
         const resolved = await resolveDeliveryIn(tx, storeId, cart.delivery)
-        const today = await todayIn(tx, storeId, now)
+        if (cart.delivery.deliverOn && cart.delivery.deliverOn < today)
+          throw new StoreError(400, "VALIDATION_ERROR", "Elige un día que viene", {
+            deliverOn: "Elige un día que viene",
+          })
         const result = await quoteOrderIn(
           tx,
           storeId,
@@ -534,13 +584,29 @@ async function viewIn(deps: StorefrontCartDeps, tx: Db, storeId: string, cart: C
       id: o.id,
       code: o.code,
       state: o.state,
+      customerName: o.customerName.split(/\s+/)[0] ?? "",
+      subtotalCents: o.subtotalCents,
+      discountCents: o.discountCents,
       totalCents: o.totalCents,
       deliveryCents: o.deliveryCents,
       advanceCents: o.advanceCents,
+      deliveryName: o.deliveryName,
+      deliveryZone: o.deliveryZone,
+      deliverOn: o.deliverOn,
+      slot:
+        o.slotStart !== null && o.slotEnd !== null
+          ? {
+              start: o.slotStart,
+              end: o.slotEnd,
+              label: friendlySlot({ start: o.slotStart, end: o.slotEnd }),
+            }
+          : null,
+      paymentName: o.paymentName,
+      paymentCollection: o.paymentCollection,
       // «Pagar ahora» va solo si se pidió con el link o hay un adelanto por pagar con él.
       paysOnline: o.paymentCollection === "link" || o.advanceCents > 0,
       heldUntil: o.heldUntil,
-      lines: orderLines,
+      lines: orderLines.map((l) => ({ ...l })),
       canAbandon: !(await abandonBlockIn(tx, o, now)),
       url:
         o.createdBy === STOREFRONT_ACTOR
@@ -548,6 +614,14 @@ async function viewIn(deps: StorefrontCartDeps, tx: Db, storeId: string, cart: C
           : null,
     }
   }
+  const slots = await storeSlotsIn(tx, storeId)
+  const holidays = await holidaysIn(tx, storeId, today, addDays(today, 30))
+  const holdHours = await holdHoursIn(tx, storeId)
+  const issuesInvoices = await issuesInvoicesIn(tx, storeId)
+  const lastOrderUrl =
+    !pending && rows[0]?.order.createdBy === STOREFRONT_ACTOR
+      ? ((await deps.orderUrl?.(tx, storeId, rows[0].order.id)) ?? null)
+      : null
   return {
     cart: {
       id: cart.id,
@@ -559,15 +633,20 @@ async function viewIn(deps: StorefrontCartDeps, tx: Db, storeId: string, cart: C
       quote,
       problem,
       order,
-      orders: rows.map(({ order: o }) => ({
+      orders: rows.map(({ order: o }, i) => ({
         id: o.id,
         code: o.code,
         state: o.state,
         totalCents: o.totalCents,
         createdAt: o.createdAt,
+        url: i === 0 ? lastOrderUrl : null,
       })),
     },
     options: {
+      holdHours,
+      issuesInvoices,
+      days: openDaysOf(today, holidays),
+      slots: slots.map((s) => ({ start: s.start, end: s.end, label: friendlySlot(s) })),
       deliveries: methods.map((m) => ({
         id: m.id,
         name: m.name,

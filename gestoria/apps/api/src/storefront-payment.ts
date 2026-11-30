@@ -4,15 +4,20 @@ import {
   GATEWAY_METHODS,
   type GatewayMethod,
   paymentAttempt,
+  product,
   saleOrderLine,
   store,
+  storeDeliveryMethod,
+  storeImage,
   storeLink,
   storePaymentLink,
+  storePaymentMethod,
 } from "@gestoria/db"
-import { and, asc, eq, inArray, isNull, like, sql } from "drizzle-orm"
+import { and, asc, eq, inArray, isNotNull, isNull, like, sql } from "drizzle-orm"
 import { z } from "zod"
 import type { Person } from "./account.js"
 import { balanceIn } from "./balance.js"
+import { pageInvoiceIn } from "./invoices.js"
 import {
   advanceDue,
   type LinkDeps,
@@ -22,6 +27,7 @@ import {
   recordGatewayPaymentIn,
   withLinkToken,
 } from "./orders.js"
+import { pageProofsIn } from "./page-payments.js"
 import {
   CULQI_ORDER_ID,
   CULQI_ORDER_MAX,
@@ -31,6 +37,8 @@ import {
 } from "./payment-culqi.js"
 import { chargesOrders, linkAdapterOf, linkStateIn, linkTokenIn } from "./payment-gateway.js"
 import { openSecret, sealSecret } from "./secrets.js"
+import { contactLinks } from "./store-rules.js"
+import { friendlySlot } from "./storefront-cart.js"
 import {
   confirmIzipayNumbers,
   izipayMethodsFor,
@@ -137,35 +145,156 @@ export async function publicOrder(db: Db, link: string, token: string) {
         name: sql<string>`coalesce(${store.publicName}, ${store.name})`,
         currency: store.currency,
         color: store.brandColor,
+        issuesInvoices: store.issuesInvoices,
+        contactWhatsapp: store.contactWhatsapp,
+        contactEmail: store.contactEmail,
+        socialInstagram: store.socialInstagram,
+        socialTiktok: store.socialTiktok,
+        socialFacebook: store.socialFacebook,
       })
       .from(store)
       .where(eq(store.id, order.storeId))
+    const [logo] = await tx
+      .select({ kind: storeImage.kind })
+      .from(storeImage)
+      .where(and(eq(storeImage.storeId, order.storeId), eq(storeImage.kind, "logo")))
+    const paymentRows = await tx
+      .select({
+        id: storePaymentMethod.id,
+        name: storePaymentMethod.name,
+        kind: storePaymentMethod.kind,
+        collection: storePaymentMethod.collection,
+        phone: storePaymentMethod.phone,
+        holder: storePaymentMethod.holder,
+        cci: storePaymentMethod.cci,
+        accountNumber: storePaymentMethod.accountNumber,
+        details: storePaymentMethod.details,
+      })
+      .from(storePaymentMethod)
+      .where(
+        and(eq(storePaymentMethod.storeId, order.storeId), eq(storePaymentMethod.isActive, true)),
+      )
+      .orderBy(asc(storePaymentMethod.createdAt))
     const lines = await tx
       .select({
         name: saleOrderLine.productName,
         variant: saleOrderLine.variantName,
         quantity: saleOrderLine.quantity,
         unitCents: saleOrderLine.unitCents,
+        slug: sql<string | null>`case when ${product.webVisible} then coalesce(${product.webSlug}, ${product.id}::text) else null end`,
       })
       .from(saleOrderLine)
+      .leftJoin(
+        product,
+        and(eq(product.storeId, saleOrderLine.storeId), eq(product.id, saleOrderLine.productId)),
+      )
       .where(and(eq(saleOrderLine.storeId, order.storeId), eq(saleOrderLine.orderId, order.id)))
       .orderBy(asc(saleOrderLine.position))
+    const categoryRows = await tx
+      .select({ category: product.category })
+      .from(product)
+      .where(
+        and(
+          eq(product.storeId, order.storeId),
+          eq(product.webVisible, true),
+          isNotNull(product.category),
+          sql`${product.status} is distinct from 'discontinued'`,
+        ),
+      )
+    const seenCat = new Map<string, string>()
+    for (const { category } of categoryRows) {
+      if (!category) continue
+      const key = category.normalize("NFD").replace(/\p{M}/gu, "").toLocaleLowerCase("es").trim()
+      if (key && !seenCat.has(key)) seenCat.set(key, category)
+    }
+    const deliveryRows = await tx
+      .select({
+        id: storeDeliveryMethod.id,
+        name: storeDeliveryMethod.name,
+        type: storeDeliveryMethod.type,
+        details: storeDeliveryMethod.details,
+        openingHours: storeDeliveryMethod.openingHours,
+        eta: storeDeliveryMethod.eta,
+        cost: storeDeliveryMethod.cost,
+        priceCents: storeDeliveryMethod.priceCents,
+        zones: storeDeliveryMethod.zones,
+        freeFromCents: storeDeliveryMethod.freeFromCents,
+      })
+      .from(storeDeliveryMethod)
+      .where(
+        and(eq(storeDeliveryMethod.storeId, order.storeId), eq(storeDeliveryMethod.isActive, true)),
+      )
+      .orderBy(asc(storeDeliveryMethod.createdAt))
     const balance = await balanceIn(tx, order)
+    const invoice = await pageInvoiceIn(tx, order.storeId, order.id)
+    const proofs = await pageProofsIn(tx, order.storeId, order.id)
     return {
-      shop,
+      shop: {
+        name: shop!.name,
+        currency: shop!.currency,
+        color: shop!.color,
+        issuesInvoices: shop!.issuesInvoices,
+        link,
+        hasLogo: Boolean(logo),
+        categories: [...seenCat.values()].sort((a, b) => a.localeCompare(b, "es")),
+        contact: contactLinks(shop!),
+        deliveries: deliveryRows.map((d) => ({
+          id: d.id,
+          name: d.name,
+          type: d.type,
+          details: d.details,
+          openingHours: d.openingHours,
+          eta: d.eta,
+          cost: d.cost,
+          priceCents: d.cost === "fixed" ? (d.priceCents ?? 0) : null,
+          zones: d.cost === "by_zone" ? d.zones.map((z) => ({ name: z.name, priceCents: z.priceCents })) : [],
+          freeFromCents: d.freeFromCents,
+        })),
+        payments: paymentRows.map((p) => p.name),
+        hasOnDelivery: paymentRows.some((p) => p.collection === "on_delivery"),
+      },
       code: order.code,
       state: order.state,
       name: order.customerName.split(/\s+/)[0],
       lines,
+      subtotalCents: order.subtotalCents,
+      discountCents: order.discountCents,
       totalCents: order.totalCents,
       deliveryCents: order.deliveryCents,
-      // Cómo y cuándo llega, sin la dirección: el método, la zona y el día.
-      delivery: { name: order.deliveryName, zone: order.deliveryZone, on: order.deliverOn },
+      // Cómo y cuándo llega, sin la dirección: el método, la zona, el día y la franja.
+      delivery: {
+        name: order.deliveryName,
+        type: order.deliveryType,
+        zone: order.deliveryZone,
+        on: order.deliverOn,
+        slot:
+          order.slotStart !== null && order.slotEnd !== null
+            ? friendlySlot({ start: order.slotStart, end: order.slotEnd })
+            : null,
+      },
+      paymentName: order.paymentName,
+      paymentCollection: order.paymentCollection,
       heldUntil: order.heldUntil,
       paid: balance.paid && order.state !== "cancelled",
+      confirmedCents: balance.confirmedCents,
+      pendingCents: balance.pendingCents,
       dueCents: balance.dueCents,
       // Lo que cobra «Pagar ahora»: el total o, si paga al recibir con adelanto, solo el adelanto.
       payNowCents: advanceDue(order),
+      invoice,
+      proofs,
+      manualMethods: paymentRows
+        .filter((p) => p.collection === "proof")
+        .map((p) => ({
+          id: p.id,
+          name: p.name,
+          kind: p.kind,
+          phone: p.phone,
+          holder: p.holder,
+          cci: p.cci,
+          accountNumber: p.accountNumber,
+          details: p.details,
+        })),
     }
   })
 }

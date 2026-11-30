@@ -5481,6 +5481,9 @@ export interface StorefrontCartDelivery {
   customerName: string
   customerPhone: string
   notes: string
+  /** El día y la franja que eligió en la vitrina, si la entrega los ofrece. */
+  deliverOn?: string | null
+  slot?: DeliverySlot | null
 }
 
 /**
