@@ -383,3 +383,46 @@ body {
   font-variant-numeric: tabular-nums;
   font-weight: 800;
 }
+/* La franja de varias o una relámpago es oscura, con el contador en cajas (tablero 06). */
+.vv a.sf-flash-band {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 8px 12px;
+  background: #17171a;
+  color: #fff;
+}
+.vv .sf-clock {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.vv .sf-clock > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.vv .sf-clock i {
+  font-style: normal;
+  font-weight: 800;
+}
+.vv .sf-clock b {
+  min-width: 2.1em;
+  padding: 3px 6px;
+  border-radius: 6px;
+  background: #17171a;
+  color: #fff;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 13px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.vv a.sf-flash-band .sf-clock b {
+  background: #fff;
+  color: #17171a;
+}
+.vv .gal-chip.sale[data-flash] {
+  background: #17171a;
+  color: #fff;
+}

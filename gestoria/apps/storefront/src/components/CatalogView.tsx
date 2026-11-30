@@ -1,5 +1,5 @@
 import { money } from "@gestoria/app/money"
-import { clockText, remainingText, useFlashLeft } from "@gestoria/app/storefront/flash"
+import { ClockBoxes, clockText, remainingText, useFlashLeft } from "@gestoria/app/storefront/flash"
 import { brandStyle, Logo, SofiMini } from "@gestoria/app/storefront/frames"
 import { swatch } from "@gestoria/app/storefront/lib"
 import { Contact } from "@gestoria/app/storefront/product"
@@ -85,9 +85,11 @@ function FlashBandBody({
       className="sf-flash-band"
       onGo={go}
     >
-      ⚡ {count === 1 ? "Oferta relámpago ahora" : `${count} ofertas relámpago ahora`} ·{" "}
-      {count === 1 ? "termina en" : "la primera termina en"}{" "}
-      <time dateTime={first.endsAt}>{clockText(left)}</time>
+      <span className="sf-band-text">
+        ⚡ {count === 1 ? "Oferta relámpago ahora" : `${count} ofertas relámpago ahora`} ·{" "}
+        {count === 1 ? "termina en" : "la primera termina en"}
+      </span>
+      <ClockBoxes endsAt={first.endsAt} left={left} />
     </FilterLink>
   )
 }
@@ -104,9 +106,7 @@ function PromoBanner({ promotion }: { promotion: PromotionInfo }) {
     <section className="sf-flash-band sf-promo" data-state={over ? "ended" : promotion.state}>
       <h2>{promotion.name}</h2>
       {over ? (
-        <p>
-          Esta promoción terminó el {promotion.endsOn}. Los precios que ves son los de hoy.
-        </p>
+        <p>Esta promoción terminó el {promotion.endsOn}. Los precios que ves son los de hoy.</p>
       ) : promotion.state === "scheduled" ? (
         <p>Empieza el {promotion.startsOn}.</p>
       ) : (
@@ -124,6 +124,17 @@ function PromoBanner({ promotion }: { promotion: PromotionInfo }) {
       </a>
     </section>
   )
+}
+
+/** El contador propio de cada producto en relámpago, a la hora del servidor. */
+function CardClock({
+  flash,
+}: {
+  flash: NonNullable<NonNullable<CatalogProduct["sale"]>["flash"]>
+}) {
+  const left = useFlashLeft(flash)
+  if (left <= 0) return null
+  return <ClockBoxes endsAt={flash.endsAt} left={left} />
 }
 
 function Card({
@@ -159,7 +170,7 @@ function Card({
             <ShoppingBag className="size-12 opacity-30" aria-hidden />
           )}
           {product.sale && product.available ? (
-            <span className="gal-chip sale">
+            <span className="gal-chip sale" data-flash={product.sale.flash ? "" : undefined}>
               {product.sale.flash
                 ? "⚡ Relámpago"
                 : product.sale.percentOff
@@ -179,7 +190,12 @@ function Card({
           ) : null}
         </span>
         {product.available && product.sale?.flash ? (
-          <span className="sold">{remainingText(product.sale.flash) ?? product.sale.flash.endsText}</span>
+          <>
+            <CardClock flash={product.sale.flash} />
+            <span className="sold">
+              {remainingText(product.sale.flash) ?? product.sale.flash.endsText}
+            </span>
+          </>
         ) : null}
         {!product.available ? (
           <span className="sf-out">Agotado</span>
@@ -289,7 +305,11 @@ export function CatalogView({
 
       <main className="sf-main gut">
         {store.cover ? <img className="sf-cover" src={store.cover} alt="" /> : null}
-        {promotion ? <PromoBanner promotion={promotion} /> : <FlashBand products={products} go={go} />}
+        {promotion ? (
+          <PromoBanner promotion={promotion} />
+        ) : (
+          <FlashBand products={products} go={go} />
+        )}
 
         {products.length && !promotion ? (
           <>

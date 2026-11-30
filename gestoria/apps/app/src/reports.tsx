@@ -312,7 +312,7 @@ function PromotionsReport() {
                     const difference = p.costs?.previousWeek.differenceCents ?? null
                     return (
                       <tr key={p.promotionId}>
-                        <td className="px-4 py-2 font-medium">{p.name}</td>
+                        <td className="px-4 py-2 font-bold">{p.name}</td>
                         <td className="px-4 py-2 text-right tabular-nums">{p.sold.orders}</td>
                         <td className="px-4 py-2 text-right tabular-nums">{m(p.sold.cents)}</td>
                         {seesCosts && p.costs ? (
@@ -322,13 +322,27 @@ function PromotionsReport() {
                             </td>
                             <td className="px-4 py-2 text-right tabular-nums">
                               {kept === null ? (
-                                <span className="text-muted-foreground">
-                                  {p.sold.orders === 0 ? "—" : "Sin costo: no se sabe"}
-                                </span>
+                                <>
+                                  <span className="text-muted-foreground">
+                                    {p.sold.orders === 0 ? "—" : "Sin costo: no se sabe"}
+                                  </span>
+                                  {p.sold.orders > 0 && missing.length > 0 ? (
+                                    <Link
+                                      to="/s/$storeId/catalog/$productId"
+                                      params={{
+                                        storeId: store.id,
+                                        productId: missing[0].productId,
+                                      }}
+                                      className="block text-xs text-primary hover:underline"
+                                    >
+                                      Ponerlo ›
+                                    </Link>
+                                  ) : null}
+                                </>
                               ) : kept < 0 ? (
                                 <span className="font-semibold text-destructive">−{m(-kept)}</span>
                               ) : (
-                                <span className="font-semibold">{m(kept)}</span>
+                                <span className="font-semibold text-success">{m(kept)}</span>
                               )}
                               {missing.length > 0 && kept !== null ? (
                                 <span className="block text-xs text-muted-foreground">
@@ -365,7 +379,7 @@ function PromotionsReport() {
           <p className="border-t px-4 py-3 text-xs text-muted-foreground">
             Solo pedidos pagados.{" "}
             {seesCosts
-              ? "«Te quedó» es lo vendido menos lo que costaron esos productos, el anuncio y el envío que cubriste; todavía sin la comisión del cobro. «Antes, sin promo» es la semana anterior con los mismos productos."
+              ? "«Te quedó» es lo vendido menos lo que costaron esos productos, el anuncio y el envío que cubriste; todavía sin la comisión del cobro. «Antes, sin promo» es la semana anterior con los mismos productos a su precio de siempre. El costo y lo que quedó solo los ven el Dueño y el Administrador."
               : "El costo y lo que quedó solo los ven quienes pueden ver los costos."}
           </p>
         </section>

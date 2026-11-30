@@ -14,10 +14,11 @@ import {
   serverClock,
   unitWord,
 } from "./lib/promotions"
+import { money } from "./lib/store"
 import { Photo } from "./parts"
 import { PromotionForm } from "./promotion-form"
 import { PromotionMeta } from "./promotion-meta"
-import { PromotionProfit } from "./promotion-profit"
+import { PromotionProfit, type PromotionProfitData } from "./promotion-profit"
 import { StoreHeader, useStoreContext } from "./stores"
 
 /**
@@ -34,7 +35,11 @@ const TITLES: Record<PromoState, string> = {
 }
 const queryOf = (storeId: string) => ["promociones", storeId] as const
 
-type View = { kind: "list" } | { kind: "new"; productId: string | null } | { kind: "detail"; id: string } | { kind: "edit"; id: string }
+type View =
+  | { kind: "list" }
+  | { kind: "new"; productId: string | null }
+  | { kind: "detail"; id: string }
+  | { kind: "edit"; id: string }
 
 /** Desde la ficha de un producto («Poner en promoción») llega `?product=`; con `?id=`, abre una. */
 function initialView(): View {
@@ -86,8 +91,44 @@ function StateBadge({ promo, now }: { promo: Promo; now: number }) {
 function sellingText(promo: Promo) {
   const unit = unitWord(promo.items[0]?.industry ?? null, true)
   if (promo.unitLimit !== null) return `${promo.unitsSold} de ${promo.unitLimit} ${unit}`
-  if (promo.unitsSold === 0) return promo.state === "scheduled" ? "Aún no empieza" : "Sin ventas todavía"
+  if (promo.unitsSold === 0)
+    return promo.state === "scheduled" ? "Aún no empieza" : "Sin ventas todavía"
   return `${promo.unitsSold} ${unitWord(promo.items[0]?.industry ?? null, promo.unitsSold !== 1)}`
+}
+
+/** Lo que va vendiendo con dinero (Dueño y Administrador): pedidos o pares, lo vendido y lo que queda. */
+function SellingCell({
+  promo,
+  profit,
+  currency,
+}: {
+  promo: Promo
+  profit: PromotionProfitData | undefined
+  currency: string
+}) {
+  if (!profit || profit.sold.orders === 0)
+    return <span className="text-sm">{sellingText(promo)}</span>
+  const count =
+    promo.unitLimit !== null
+      ? sellingText(promo)
+      : `${profit.sold.orders} ${profit.sold.orders === 1 ? "pedido" : "pedidos"}`
+  const kept = profit.costs?.keptCents
+  return (
+    <span className="flex flex-col text-sm">
+      <span>
+        {count} · {money(profit.sold.cents, currency)}
+      </span>
+      {profit.costs ? (
+        <span className="text-muted-foreground">
+          {kept === null || kept === undefined
+            ? "Sin costo: no se sabe"
+            : kept < 0
+              ? `Pierdes ${money(-kept, currency)}`
+              : `Te quedan ${money(kept, currency)}`}
+        </span>
+      ) : null}
+    </span>
+  )
 }
 
 export function PromotionsPage() {
@@ -98,6 +139,14 @@ export function PromotionsPage() {
   const [search, setSearch] = useState("")
   const { list, clock } = usePromotions()
   useTick()
+  const seesMoney = store.permissions.includes("reports.view")
+  const profits = useQuery({
+    queryKey: ["promotion-profits", store.id],
+    queryFn: () =>
+      api<{ promotions: PromotionProfitData[] }>(`/api/stores/${store.id}/promotions/profit`),
+    enabled: seesMoney,
+  })
+  const profitOf = new Map((profits.data?.promotions ?? []).map((p) => [p.promotionId, p]))
   const canEdit = store.permissions.includes("settings")
   const rows = list.data ?? []
   const now = clock()
@@ -108,7 +157,8 @@ export function PromotionsPage() {
 
   if ((view.kind === "new" || view.kind === "edit") && canEdit) {
     const editing = view.kind === "edit" ? (rows.find((p) => p.id === view.id) ?? null) : null
-    if (view.kind === "edit" && !editing) return list.isPending ? <LoadingState message="Cargando promoción" /> : null
+    if (view.kind === "edit" && !editing)
+      return list.isPending ? <LoadingState message="Cargando promoción" /> : null
     return (
       <PromotionForm
         promo={editing}
@@ -116,7 +166,9 @@ export function PromotionsPage() {
         onClose={() => (editing ? setView({ kind: "detail", id: editing.id }) : back())}
         onSaved={(id, publish) => {
           if (location.search) history.replaceState(null, "", location.pathname)
-          setView(publish ? { kind: "detail", id } : editing ? { kind: "detail", id } : { kind: "list" })
+          setView(
+            publish ? { kind: "detail", id } : editing ? { kind: "detail", id } : { kind: "list" },
+          )
         }}
       />
     )
@@ -129,7 +181,12 @@ export function PromotionsPage() {
       return (
         <>
           <StoreHeader title="Promociones" />
-          <EmptyState icon={Tags} title="Esa promoción ya no está" actionLabel="Ver las promociones" onAction={back} />
+          <EmptyState
+            icon={Tags}
+            title="Esa promoción ya no está"
+            actionLabel="Ver las promociones"
+            onAction={back}
+          />
         </>
       )
     return (
@@ -151,7 +208,13 @@ export function PromotionsPage() {
       <StoreHeader
         title="Promociones"
         primary={
-          canEdit ? { label: "Nueva promoción", icon: <Plus />, onClick: () => setView({ kind: "new", productId: null }) } : undefined
+          canEdit
+            ? {
+                label: "Nueva promoción",
+                icon: <Plus />,
+                onClick: () => setView({ kind: "new", productId: null }),
+              }
+            : undefined
         }
       />
       <ViewTabs
@@ -196,10 +259,17 @@ export function PromotionsPage() {
                   onClick={() => setView({ kind: "detail", id: p.id })}
                   className="grid w-full gap-2 px-4 py-3 text-left hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/30 md:grid-cols-[3rem_2fr_1.5fr_1.4fr_1.2fr_1.4fr_1rem] md:items-center md:gap-4"
                 >
-                  <Photo storeId={store.id} photoId={p.items[0]?.photoId ?? null} alt="" className="hidden size-12 rounded-md md:block" />
+                  <Photo
+                    storeId={store.id}
+                    photoId={p.items[0]?.photoId ?? null}
+                    alt=""
+                    className="hidden size-12 rounded-md md:block"
+                  />
                   <span className="flex flex-col">
                     <strong className="text-sm">{p.name}</strong>
-                    <span className="text-sm text-muted-foreground">{promoSummary(p, store.currency)}</span>
+                    <span className="text-sm text-muted-foreground">
+                      {promoSummary(p, store.currency)}
+                    </span>
                   </span>
                   <span className="text-sm">
                     {p.items[0]?.name ?? "Sin productos"}
@@ -211,8 +281,11 @@ export function PromotionsPage() {
                   <span>
                     <StateBadge promo={p} now={now} />
                   </span>
-                  <span className="text-sm">{sellingText(p)}</span>
-                  <ChevronRight aria-hidden className="hidden size-4 text-muted-foreground md:block" />
+                  <SellingCell promo={p} profit={profitOf.get(p.id)} currency={store.currency} />
+                  <ChevronRight
+                    aria-hidden
+                    className="hidden size-4 text-muted-foreground md:block"
+                  />
                 </button>
               ))}
             </div>
@@ -221,12 +294,15 @@ export function PromotionsPage() {
               icon={Tags}
               title={`Sin promociones ${TITLES[tab].toLowerCase()}`}
               description={
-                tab === "active" && canEdit ? "Crea una para bajar el precio de varios productos a la vez." : undefined
+                tab === "active" && canEdit
+                  ? "Crea una para bajar el precio de varios productos a la vez."
+                  : undefined
               }
             />
           )}
           <p className="text-sm text-muted-foreground">
-            Puede haber varias a la vez, también varias relámpago. Cada producto está en una sola por vez.
+            Puede haber varias a la vez, también varias relámpago. Cada producto está en una sola
+            por vez.
             {canEdit
               ? " Ventas ve esta lista para saber qué ofrecer, sin los montos ni lo que queda."
               : " Crear y cambiar una promoción es del Dueño y del Administrador, como los precios."}
@@ -255,16 +331,27 @@ function PromotionDetail({
   const { store } = useStoreContext()
   const [ending, setEnding] = useState(false)
   const end = useMutation({
-    mutationFn: () => api<{ removed: boolean }>(`/api/stores/${store.id}/promotions/${promo.id}/end`, { method: "POST" }),
+    mutationFn: () =>
+      api<{ removed: boolean }>(`/api/stores/${store.id}/promotions/${promo.id}/end`, {
+        method: "POST",
+      }),
     onSuccess: async (result) => {
       await onChanged()
-      toast.success(result.removed ? "Se quitó la promoción." : "Terminó: los productos vuelven a su precio.")
+      toast.success(
+        result.removed ? "Se quitó la promoción." : "Terminó: los productos vuelven a su precio.",
+      )
       setEnding(false)
       if (result.removed) onBack()
     },
     onError: (e) => toast.error(e instanceof Error ? e.message : "No se pudo terminar."),
   })
   const live = promo.state !== "ended"
+  /** «día 3 de 7» mientras corre una promoción de varios días. */
+  const totalDays = Math.round((Date.parse(promo.endsAt) - Date.parse(promo.startsAt)) / 86_400_000)
+  const dayCount =
+    promo.state === "active" && !promo.flash && totalDays > 1
+      ? `día ${Math.min(totalDays, Math.floor((now - Date.parse(promo.startsAt)) / 86_400_000) + 1)} de ${totalDays}`
+      : null
   const unit = unitWord(promo.items[0]?.industry ?? null, true)
   return (
     <>
@@ -273,20 +360,37 @@ function PromotionDetail({
         subtitle={
           <span className="flex flex-wrap items-center gap-2">
             <StateBadge promo={promo} now={now} />
-            <span>{promo.flash ? flashWindow(promo, store.timeZone, now) : daysWindow(promo, store.timeZone)}</span>
+            <span>
+              {promo.flash
+                ? flashWindow(promo, store.timeZone, now)
+                : daysWindow(promo, store.timeZone)}
+              {dayCount ? ` · ${dayCount}` : ""}
+            </span>
           </span>
         }
-        primary={canEdit && live ? { label: "Cambiar", icon: <Pencil />, onClick: onEdit } : undefined}
+        primary={
+          canEdit && live ? { label: "Cambiar", icon: <Pencil />, onClick: onEdit } : undefined
+        }
         secondary={
           canEdit && live
-            ? { label: promo.state === "scheduled" ? "Quitar" : "Terminar ahora", icon: <Square />, onClick: () => setEnding(true) }
+            ? {
+                label: promo.state === "scheduled" ? "Quitar" : "Terminar ahora",
+                icon: <Square />,
+                onClick: () => setEnding(true),
+              }
             : { label: "Volver", icon: <ChevronRight className="rotate-180" />, onClick: onBack }
         }
       />
-      <button type="button" onClick={onBack} className="-mt-3 w-fit text-sm text-primary hover:underline">
+      <button
+        type="button"
+        onClick={onBack}
+        className="-mt-3 w-fit text-sm text-primary hover:underline"
+      >
         ← Promociones
       </button>
 
+      {/* Lo que dejó y su publicación en Meta las arman otras partes del lienzo (tableros 05 y 07). */}
+      <PromotionProfit promotionId={promo.id} industry={promo.items[0]?.industry ?? null} />
       <section className="grid gap-5 rounded-xl border bg-card p-5 md:grid-cols-2">
         <div className="flex flex-col gap-1 text-sm">
           <h2 className="text-base font-semibold">La promoción</h2>
@@ -299,8 +403,9 @@ function PromotionDetail({
                   : "Sin tope de unidades."}
               </p>
               <p className="text-muted-foreground">
-                La clienta tiene {promo.payMinutes === 60 ? "1 hora" : `${promo.payMinutes} minutos`} para pagar después de
-                pedir; sus {unit} quedan separados a ese precio.
+                La clienta tiene{" "}
+                {promo.payMinutes === 60 ? "1 hora" : `${promo.payMinutes} minutos`} para pagar
+                después de pedir; sus {unit} quedan separados a ese precio.
               </p>
             </>
           ) : null}
@@ -311,25 +416,36 @@ function PromotionDetail({
           <ul className="flex flex-col gap-2">
             {promo.items.map((i) => (
               <li key={i.productId} className="flex items-center gap-3">
-                <Photo storeId={store.id} photoId={i.photoId} alt="" className="size-9 rounded-md" />
+                <Photo
+                  storeId={store.id}
+                  photoId={i.photoId}
+                  alt=""
+                  className="size-9 rounded-md"
+                />
                 <span>
                   {i.name}
-                  {i.optionValue ? <span className="text-muted-foreground"> · solo {i.optionValue}</span> : null}
+                  {i.optionValue ? (
+                    <span className="text-muted-foreground"> · solo {i.optionValue}</span>
+                  ) : null}
                 </span>
               </li>
             ))}
-            {promo.items.length === 0 ? <li className="text-muted-foreground">Sin productos: pasaron a otra promoción.</li> : null}
+            {promo.items.length === 0 ? (
+              <li className="text-muted-foreground">Sin productos: pasaron a otra promoción.</li>
+            ) : null}
           </ul>
         </div>
       </section>
 
-      {/* Lo que dejó y su publicación en Meta las arman otras partes del lienzo (tableros 05 y 07). */}
-      <PromotionProfit promotionId={promo.id} />
-      <PromotionMeta promotionId={promo.id} />
+      {canEdit ? <PromotionMeta promotionId={promo.id} /> : null}
 
       <ConfirmDialog
         open={ending}
-        title={promo.state === "scheduled" ? "¿Quitar esta promoción?" : "¿Terminar esta promoción ahora?"}
+        title={
+          promo.state === "scheduled"
+            ? "¿Quitar esta promoción?"
+            : "¿Terminar esta promoción ahora?"
+        }
         description={
           promo.state === "scheduled"
             ? "Todavía no empezó: se quita y sus productos siguen a su precio de siempre."

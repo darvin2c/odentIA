@@ -297,6 +297,29 @@ export function PromotionMeta({ promotionId }: { promotionId: string }) {
     }
   }
 
+  /** La imagen de la promoción: por su enlace firmado, o por la foto del producto si no lo hay. */
+  const download = async () => {
+    const photo = data.draft.photos[0]
+    if (!photo) return
+    try {
+      let href = photo.url
+      let temporary = false
+      if (!href) {
+        const blob = await api<Blob>(`/api/stores/${store.id}/photos/${photo.id}`, { as: "blob" })
+        href = URL.createObjectURL(blob)
+        temporary = true
+      }
+      const link = document.createElement("a")
+      link.href = href
+      link.download = `${photo.productName}.jpg`
+      link.rel = "noreferrer"
+      link.click()
+      if (temporary) setTimeout(() => URL.revokeObjectURL(href), 10_000)
+    } catch {
+      toast.error("No se pudo descargar la imagen.")
+    }
+  }
+
   return (
     <div className="space-y-4" data-testid="promotion-meta">
       <Card
@@ -339,35 +362,28 @@ export function PromotionMeta({ promotionId }: { promotionId: string }) {
           </p>
         )}
         <div className="flex flex-wrap gap-2">
-          {canPublish && (
+          {data.promotion.over ? null : (
             <Button
               className="min-h-11"
+              disabled={!canPublish}
               onClick={() => setMode(mode === "publish" ? null : "publish")}
             >
               Publicar
             </Button>
           )}
-          {can.ads && (
-            <Button
-              className="min-h-11"
-              variant="outline"
-              disabled={!data.canAdvertise || data.openAd || published.length === 0}
-              onClick={() => setMode(mode === "ad" ? null : "ad")}
-            >
-              Crear un anuncio
-            </Button>
-          )}
+          <Button
+            className="min-h-11"
+            variant="outline"
+            disabled={!can.ads || !data.canAdvertise || data.openAd || published.length === 0}
+            onClick={() => setMode(mode === "ad" ? null : "ad")}
+          >
+            Crear un anuncio
+          </Button>
           <Button className="min-h-11" variant="outline" onClick={() => void copy()}>
             Copiar el texto
           </Button>
-          {data.draft.photos[0]?.url && (
-            <Button
-              className="min-h-11"
-              variant="outline"
-              render={
-                <a href={data.draft.photos[0].url} download target="_blank" rel="noreferrer" />
-              }
-            >
+          {data.draft.photos[0] && (
+            <Button className="min-h-11" variant="outline" onClick={() => void download()}>
               Descargar la imagen
             </Button>
           )}

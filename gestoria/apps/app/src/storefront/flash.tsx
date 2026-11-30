@@ -42,6 +42,35 @@ export function clockText(ms: number): string {
   return `${two(Math.floor(total / 3600))} : ${two(Math.floor((total % 3600) / 60))} : ${two(total % 60)}`
 }
 
+/** Horas, minutos y segundos en dos cifras, para dibujarlos en cajas. */
+export function clockParts(ms: number): [string, string, string] {
+  const total = Math.max(0, Math.floor(ms / 1000))
+  return [two(Math.floor(total / 3600)), two(Math.floor((total % 3600) / 60)), two(total % 60)]
+}
+
+/** El contador en cajas «02 : 14 : 36»; para leerlo en voz alta dice el tiempo corrido, una vez. */
+export function ClockBoxes({
+  endsAt,
+  left,
+  label,
+}: {
+  endsAt: string
+  left: number
+  label?: string
+}) {
+  const [h, m, sec] = clockParts(left)
+  return (
+    <time dateTime={endsAt} className="sf-clock" aria-label={label ?? clockText(left)}>
+      {[h, m, sec].map((part, i) => (
+        <span key={["h", "m", "s"][i]} aria-hidden>
+          {i > 0 ? <i>:</i> : null}
+          <b>{part}</b>
+        </span>
+      ))}
+    </time>
+  )
+}
+
 /** «Quedan 7 de 20 a este precio», solo si la oferta tiene tope. */
 export function remainingText(flash: Pick<FlashView, "remaining" | "unitLimit">): string | null {
   if (flash.remaining === null || flash.unitLimit === null) return null
@@ -64,12 +93,15 @@ export function FlashNote({ flash }: { flash: FlashView }) {
         </p>
       ) : (
         <>
-          <p>
-            <b>⚡ Relámpago</b> · termina en{" "}
-            <time dateTime={flash.endsAt} className="flash-clock">
-              {clockText(left)}
-            </time>
+          <p className="flash-bar">
+            <b>⚡ Termina en</b>
+            <ClockBoxes endsAt={flash.endsAt} left={left} />
           </p>
+          {flash.remaining !== null && flash.unitLimit ? (
+            <span className="flash-meter" aria-hidden>
+              <i style={{ width: `${Math.round((flash.remaining * 100) / flash.unitLimit)}%` }} />
+            </span>
+          ) : null}
           <p className="fine">
             {quota ? `${quota} · ` : ""}
             {flash.endsText}

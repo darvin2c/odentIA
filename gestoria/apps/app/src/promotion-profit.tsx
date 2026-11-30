@@ -3,6 +3,7 @@ import { ErrorState, LoadingState } from "@odentia/ui-patterns"
 import { useQuery } from "@tanstack/react-query"
 import { Link } from "@tanstack/react-router"
 import { api } from "./lib/api"
+import { unitWord } from "./lib/promotions"
 import { money } from "./lib/store"
 import { Row } from "./order/parts"
 import { useStoreContext } from "./stores"
@@ -104,7 +105,13 @@ function costWords(products: ProfitProduct[], m: (cents: number) => string) {
 const negative = (cents: number, m: (cents: number) => string) =>
   cents === 0 ? m(0) : `−${m(cents)}`
 
-export function PromotionProfit({ promotionId }: { promotionId: string }) {
+export function PromotionProfit({
+  promotionId,
+  industry = null,
+}: {
+  promotionId: string
+  industry?: string | null
+}) {
   const { store } = useStoreContext()
   const sees = store.permissions.includes("reports.view")
   const seesCosts = store.permissions.includes("costs.view")
@@ -123,7 +130,7 @@ export function PromotionProfit({ promotionId }: { promotionId: string }) {
   const p = profit.data.promotion
   const costs = seesCosts ? p.costs : null
   const m = (cents: number) => money(cents, store.currency)
-  const units = (count: number) => `${count} ${count === 1 ? "unidad" : "unidades"}`
+  const units = (count: number) => `${count} ${unitWord(industry, count !== 1)}`
   const orders = (count: number) => `${count} ${count === 1 ? "pedido" : "pedidos"}`
   const percent =
     costs?.keptCents != null && p.sold.cents > 0
@@ -131,7 +138,7 @@ export function PromotionProfit({ promotionId }: { promotionId: string }) {
       : null
   const withoutCost = costs?.missingCost.products ?? []
   return (
-    <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_22rem]">
+    <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_22rem]">
       <div className="flex flex-col gap-4">
         <Card title={costs ? "Te quedó" : "Lo que vendió"} aside="Solo pedidos pagados">
           {costs ? (
@@ -263,7 +270,7 @@ export function PromotionProfit({ promotionId }: { promotionId: string }) {
                       Producto
                     </th>
                     <th scope="col" className="px-2 py-2 text-right font-semibold">
-                      Unidades
+                      {unitWord(industry, true).replace(/^./, (c) => c.toUpperCase())}
                     </th>
                     <th scope="col" className="px-2 py-2 text-right font-semibold">
                       Vendido
@@ -290,8 +297,8 @@ export function PromotionProfit({ promotionId }: { promotionId: string }) {
                             className={`block text-xs ${row.keptPerUnitCents < 0 ? "text-destructive" : "text-muted-foreground"}`}
                           >
                             {row.keptPerUnitCents < 0
-                              ? `−${m(-row.keptPerUnitCents)} por unidad: bajo el costo`
-                              : `${m(row.keptPerUnitCents)} por unidad`}
+                              ? `−${m(-row.keptPerUnitCents)} por ${unitWord(industry, false)}: bajo el costo`
+                              : `${m(row.keptPerUnitCents)} por ${unitWord(industry, false)}`}
                           </span>
                         ) : null}
                       </td>
