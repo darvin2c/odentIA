@@ -21,6 +21,7 @@ import {
 const SALES = [
   "store.view",
   "team.view",
+  "payments.view",
   "catalog.view",
   "sales.handle",
   "payments.confirm",
@@ -30,7 +31,7 @@ const SALES = [
 ]
 const ADMIN = [...SALES, "team.manage", "settings", "costs.view", "reports.view", "cash"]
 const OWNER = [...ADMIN, "plan"]
-const SUPPORT = ["store.view", "team.view", "catalog.view"]
+const SUPPORT = ["store.view", "team.view", "payments.view", "catalog.view"]
 
 type Seat = Parameters<typeof configGroupsFor>[0]
 const owner: Seat = { role: "owner", permissions: OWNER }
@@ -77,10 +78,10 @@ describe("qué ve cada rol en Configuración", () => {
     expect(labels(support)).not.toContain("Integraciones")
   })
 
-  it("Configuración abre en «Lo que falta»; Ventas, que no la ve, llega directo a sus avisos", () => {
+  it("Configuración abre en «Lo que falta»; Ventas ve Cobros (solo mirar) y sus avisos", () => {
     expect(configEntryFor(owner)?.path).toBe(CONFIG_HOME_PATH)
-    expect(labels(sales)).toEqual(["Avisos al celular"])
-    expect(configEntryFor(sales)?.label).toBe("Avisos al celular")
+    expect(labels(sales)).toEqual(["Cobros", "Avisos al celular"])
+    expect(configEntryFor(sales)?.label).toBe("Cobros")
   })
 
   it("soporte mira lo que falta, la tienda, su equipo, cobros y entregas; sin Sofi ni el plan", () => {

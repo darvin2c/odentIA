@@ -3,7 +3,6 @@ import { Switch } from "@odentia/ui/components/switch"
 import {
   addSubmitErrors,
   clearSubmitErrors,
-  EmptyState,
   ErrorState,
   FormDrawer,
   LoadingState,
@@ -16,42 +15,58 @@ import {
 import { useStore } from "@tanstack/react-form"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { Link } from "@tanstack/react-router"
-import { Check, Clipboard, CreditCard, ImageUp, Plus, Trash2 } from "lucide-react"
+import { AlertTriangle, Check, Clipboard, ImageUp, Plus, Trash2 } from "lucide-react"
 import { type ReactNode, useEffect, useId, useMemo, useRef, useState } from "react"
 import { z } from "zod"
 import { ToggleField } from "./fields"
 import { api } from "./lib/api"
 import { HOME_KEY } from "./lib/home"
-import { GATEWAY_NAMES, GATEWAYS_KEY, type GatewaysStatus } from "./lib/integrations"
 import {
+  GATEWAY_NAMES,
+  GATEWAYS_KEY,
+  type GatewaysStatus,
+  gatewayIntegrationPath,
+  gatewayMethodsOf,
+} from "./lib/integrations"
+import {
+  ADVANCE_ON_FAILURE_OPTIONS,
+  type OnDeliveryBody,
+  type OnDeliveryScreen,
+} from "./lib/on-delivery"
+import {
+  advanceSummaryText,
   type Bank,
+  type CobrosWarning,
   cciCheck,
   cciDigits,
   cciIssue,
   cciReady,
   cciText,
+  cobrosWarnings,
   KINDS,
   type LinkStatus,
-  MERCADO_PAGO_FEE,
-  netOf,
   type PaymentKind,
   type PaymentMethod,
   phoneText,
+  placesSummaryText,
   walletPreview,
   whoConfirms,
 } from "./lib/payment-methods"
 import { money, PAYMENT_TYPES, type PaymentTypeCode } from "./lib/store"
-import { OnDeliverySection } from "./on-delivery"
+import { FAILED_TRIP_TEXT } from "./lib/zones"
+import { ON_DELIVERY_KEY, OnDeliveryRulesDrawer } from "./on-delivery"
 import { shrinkPhoto } from "./parts"
 import { StoreHeader, useStoreContext } from "./stores"
 
 /**
- * Configuración › Cobros (lienzo «gestorIA · Configuración, de nuevo», tablero 6): las dos formas
- * de cobrar, una debajo de la otra. Arriba, el link que la clienta paga con Yape o tarjeta y que la
- * pasarela confirma sola. Su conexión se administra en Integraciones. Abajo, lo que confirma una persona: Yape y Plin con su celular, su titular y su QR, la
- * transferencia con su banco y su CCI, y lo que se cobra al recibir. Al pie, la regla de siempre:
- * quién confirma cada pago y cuándo se entrega. Lo cambia quien tiene `configuracion`; soporte lo
- * mira sin cambiarlo.
+ * Configuración › Cobros (lienzo «gestorIA · Cobros en tres formas»): tres bloques numerados en el
+ * mismo orden en que Sofi ofrece:
+ * 1. En línea (se confirma solo) — la clienta paga en la vitrina con la pasarela de la tienda.
+ * 2. Con captura (lo confirma una persona) — Yape, Plin o transferencia a los datos de la tienda.
+ * 3. Al recibir (lo anota quien entrega) — efectivo, POS o Yape/Plin en la puerta, más las reglas.
+ *
+ * Dueño y Administrador editan (`settings`). Ventas y Soporte abren la pantalla solo para mirar
+ * («Encendido»/«Apagado» en texto, sin interruptores ni botones de configuración).
  */
 
 interface Lists {
@@ -62,6 +77,8 @@ interface Lists {
 const LISTS_KEY = (storeId: string) => ["pagos-y-entregas", storeId]
 const LINK_KEY = (storeId: string) => ["link-de-pago", storeId]
 
+type EditingTarget = { method: PaymentMethod } | { kind: Exclude<PaymentKind, "link"> } | null
+
 export function PaymentMethodsPage() {
   const { store } = useStoreContext()
   const canEdit = store.permissions.includes("settings")
@@ -69,105 +86,945 @@ export function PaymentMethodsPage() {
     queryKey: LISTS_KEY(store.id),
     queryFn: () => api<Lists>(`/api/stores/${store.id}/payments-and-delivery`),
   })
-  const [editing, setEditing] = useState<PaymentMethod | "new" | null>(null)
-  const byPerson = lists.data?.payments.filter((m) => m.kind !== "link") ?? []
+  const linkStatus = useQuery({
+    queryKey: LINK_KEY(store.id),
+    queryFn: () => api<LinkStatus>(`/api/stores/${store.id}/payment-link`),
+  })
+  const gateways = useQuery({
+    queryKey: GATEWAYS_KEY(store.id),
+    queryFn: () => api<GatewaysStatus>(`/api/stores/${store.id}/payment-gateways`),
+  })
+  const onDelivery = useQuery({
+    queryKey: ON_DELIVERY_KEY(store.id),
+    queryFn: () => api<OnDeliveryScreen>(`/api/stores/${store.id}/on-delivery-policy`),
+  })
+
+  const [editing, setEditing] = useState<EditingTarget>(null)
+  const [configuringRules, setConfiguringRules] = useState(false)
+
+  const payments = lists.data?.payments ?? []
+  const banks = lists.data?.banks ?? []
+
+  // Estado del bloque 1 (En línea)
+  const gatewayList = gateways.data?.gateways ?? []
+  const activeGateway = gatewayList.find((item) => item.inUse) ?? gatewayList[0] ?? null
+  const gatewayReady = activeGateway?.state === "conectada"
+  const gatewayLive = Boolean(gatewayReady && activeGateway?.mode === "live")
+  const linkMethod = linkStatus.data?.method ?? null
+  const onlineActive = Boolean(gatewayLive && (linkMethod ? linkMethod.isActive : true))
+  const gatewayMethodLists = activeGateway
+    ? gatewayMethodsOf(activeGateway.provider, activeGateway.methods)
+    : null
+  const yapeOnlineActive = Boolean(
+    onlineActive && gatewayMethodLists?.enabled.some((m) => m.id === "yape"),
+  )
+
+  // Estado del bloque 2 (Con captura)
+  const proofMethods = payments.filter((m) => m.collection === "proof")
+  const proofActive = proofMethods.some((m) => m.isActive)
+  const hasActiveWallet = proofMethods.some(
+    (m) => m.isActive && (m.kind === "yape" || m.kind === "plin"),
+  )
+
+  // Estado del bloque 3 (Al recibir)
+  const cashMethod = payments.find((m) => m.kind === "cash") ?? null
+  const posMethod = payments.find((m) => m.kind === "pos") ?? null
+  const otherDoorMethods = payments.filter(
+    (m) => m.collection === "on_delivery" && m.kind !== "cash" && m.kind !== "pos",
+  )
+  const hasCashOrPos = Boolean(cashMethod?.isActive || posMethod?.isActive)
+
+  const warnings = onDelivery.data
+    ? cobrosWarnings({
+        policy: onDelivery.data.policy,
+        failedTrip: onDelivery.data.failedTrip,
+        places: onDelivery.data.places,
+        onlineActive,
+        proofActive,
+        hasCashOrPos,
+      })
+    : []
 
   return (
     <>
       <StoreHeader title="Cobros" />
-      <LinkCard storeId={store.id} currency={store.currency} canEdit={canEdit} />
-      <section
-        aria-labelledby="cobros-persona"
-        className="elevated overflow-hidden rounded-xl border bg-card"
-      >
-        <CardHead
-          id="cobros-persona"
-          title="A tu número o al recibir"
-          hint="Sin pasarela de por medio. Sofi los ofrece si la clienta no quiere el link."
-          pill={<Badge variant="warning">Los confirma una persona</Badge>}
-        />
-        {lists.isPending ? (
-          <SkeletonRegion message="Cargando tus formas de cobro">
-            <div className="flex flex-col gap-3 px-5 py-4">
-              {[0, 1, 2].map((i) => (
-                <div key={i} className="h-12 animate-pulse rounded-lg bg-muted" />
-              ))}
-            </div>
-          </SkeletonRegion>
-        ) : lists.isError ? (
-          <div className="px-5 py-4">
-            <ErrorState error={lists.error} onRetry={() => void lists.refetch()} />
-          </div>
-        ) : byPerson.length === 0 ? (
-          <div className="px-5 py-4">
-            <EmptyState
-              icon={CreditCard}
-              title="Todavía no cobras a tu número"
-              description="Agrega tu Yape o Plin con su QR, tu cuenta para transferencias o el pago al recibir."
-            />
-          </div>
-        ) : (
-          <ul className="flex flex-col divide-y border-t">
-            {byPerson.map((method) => (
-              <MethodRow
-                key={method.id}
-                storeId={store.id}
-                method={method}
-                banks={lists.data.banks}
-                canEdit={canEdit}
-                onOpen={() => setEditing(method)}
-              />
-            ))}
-          </ul>
-        )}
-        {canEdit && lists.data ? (
-          <div className="border-t px-3 py-2">
-            <Button variant="ghost" onClick={() => setEditing("new")}>
-              <Plus aria-hidden />
-              Agregar otra forma de cobro
-            </Button>
-          </div>
-        ) : null}
-      </section>
-      {/* La política de pago al recibir es de quien cambia la configuración (soporte no la abre). */}
-      {canEdit ? <OnDeliverySection /> : null}
-      <ConfirmTable />
+
+      <OnlineBlock
+        storeId={store.id}
+        canEdit={canEdit}
+        pending={linkStatus.isPending || gateways.isPending}
+        error={linkStatus.isError ? linkStatus.error : gateways.isError ? gateways.error : null}
+        onRetry={() => {
+          void linkStatus.refetch()
+          void gateways.refetch()
+        }}
+        gateway={activeGateway}
+        gatewayReady={Boolean(gatewayReady)}
+        gatewayLive={gatewayLive}
+        methods={gatewayMethodLists}
+        linkMethod={linkMethod}
+      />
+
+      <ProofBlock
+        storeId={store.id}
+        canEdit={canEdit}
+        pending={lists.isPending}
+        error={lists.isError ? lists.error : null}
+        onRetry={() => void lists.refetch()}
+        methods={proofMethods}
+        banks={banks}
+        yapeOnlineActive={yapeOnlineActive}
+        onConfigure={(target) => setEditing(target)}
+      />
+
+      <OnDeliveryBlock
+        storeId={store.id}
+        currency={store.currency}
+        canEdit={canEdit}
+        listsPending={lists.isPending}
+        listsError={lists.isError ? lists.error : null}
+        onRetryLists={() => void lists.refetch()}
+        screenQuery={onDelivery}
+        cashMethod={cashMethod}
+        posMethod={posMethod}
+        otherDoorMethods={otherDoorMethods}
+        hasActiveWallet={hasActiveWallet}
+        warnings={warnings}
+        onConfigureMethod={(method) => setEditing({ method })}
+        onConfigureRules={() => setConfiguringRules(true)}
+      />
+
+      <p className="text-sm text-muted-foreground">
+        En las tres formas, el pedido se entrega solo con el pago completo confirmado.
+      </p>
+
       {editing && lists.data ? (
         <PaymentForm
           storeId={store.id}
           currency={store.currency}
-          banks={lists.data.banks}
-          method={editing === "new" ? null : editing}
+          banks={banks}
+          method={"method" in editing ? editing.method : null}
+          initialKind={"kind" in editing ? editing.kind : undefined}
           onClose={() => setEditing(null)}
+        />
+      ) : null}
+
+      {configuringRules && onDelivery.data ? (
+        <OnDeliveryRulesDrawer
+          key={JSON.stringify([
+            onDelivery.data.policy,
+            onDelivery.data.failedTrip,
+            onDelivery.data.places,
+          ])}
+          screen={onDelivery.data}
+          onClose={() => setConfiguringRules(false)}
         />
       ) : null}
     </>
   )
 }
 
-function CardHead({
+/* ------------------------------------------------------------------- estructura de bloque */
+
+function BlockFrame({
   id,
+  headingId,
+  number,
   title,
-  hint,
   pill,
+  description,
+  footer,
+  children,
 }: {
   id: string
+  headingId: string
+  number: 1 | 2 | 3
   title: string
-  hint: string
   pill: ReactNode
+  description?: string
+  footer: string
+  children: ReactNode
 }) {
   return (
-    <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2 px-5 py-4">
-      <div className="flex min-w-0 flex-col gap-0.5">
-        <h2 id={id} className="text-base font-semibold">
-          {title}
-        </h2>
-        <p className="text-sm text-muted-foreground">{hint}</p>
+    <section
+      id={id}
+      aria-labelledby={headingId}
+      className="elevated overflow-hidden rounded-xl border bg-card"
+    >
+      <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2 px-5 py-4">
+        <div className="flex min-w-0 flex-1 items-start gap-3">
+          <span
+            aria-hidden
+            className="flex size-7 shrink-0 items-center justify-center rounded-full bg-surface-muted text-sm font-semibold text-foreground"
+          >
+            {number}
+          </span>
+          <div className="flex min-w-0 flex-col gap-0.5">
+            <h2 id={headingId} className="text-base font-semibold">
+              {title}
+            </h2>
+            {description ? <p className="text-sm text-muted-foreground">{description}</p> : null}
+          </div>
+        </div>
+        {pill}
       </div>
-      {pill}
-    </div>
+      <div className="border-t">{children}</div>
+      <p className="border-t bg-surface-muted/40 px-5 py-3 text-xs text-muted-foreground">
+        {footer}
+      </p>
+    </section>
   )
 }
+
+/* ------------------------------------------------------------------- bloque 1: En línea */
+
+function OnlineBlock({
+  storeId,
+  canEdit,
+  pending,
+  error,
+  onRetry,
+  gateway,
+  gatewayReady,
+  gatewayLive,
+  methods,
+  linkMethod,
+}: {
+  storeId: string
+  canEdit: boolean
+  pending: boolean
+  error: Error | null
+  onRetry: () => void
+  gateway: GatewaysStatus["gateways"][number] | null
+  gatewayReady: boolean
+  gatewayLive: boolean
+  methods: ReturnType<typeof gatewayMethodsOf> | null
+  linkMethod: LinkStatus["method"]
+}) {
+  const name = gateway ? GATEWAY_NAMES[gateway.provider] : null
+  const providerPath = gateway ? gatewayIntegrationPath(gateway.provider) : null
+  const stateLabel = !gateway
+    ? null
+    : !gatewayReady
+      ? "Se cayó"
+      : gateway.mode === "test"
+        ? "Modo prueba"
+        : "Conectado"
+
+  return (
+    <BlockFrame
+      id="bloque-en-linea"
+      headingId="cobro-en-linea"
+      number={1}
+      title="En línea"
+      pill={<Badge variant="success">Se confirma solo</Badge>}
+      footer='La clienta ve: su pedido en tu vitrina, con el botón "Pagar ahora". En la misma vitrina ve tus productos, arma su carrito y puede pedir más.'
+    >
+      <div className="flex flex-col gap-4 px-5 py-4">
+        {pending && !error ? (
+          <LoadingState message="Mirando cómo está tu pasarela…" />
+        ) : error ? (
+          <ErrorState error={error} onRetry={onRetry} />
+        ) : !gateway || !name ? (
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex flex-col gap-0.5">
+              <p className="text-sm font-medium">Todavía no cobras en línea</p>
+              <p className="text-sm text-muted-foreground">
+                Conecta una pasarela para que el pago quede confirmado solo.
+              </p>
+            </div>
+            {canEdit ? (
+              <Button
+                variant="outline"
+                className="min-h-11"
+                render={<Link to="/s/$storeId/settings/integrations" params={{ storeId }} />}
+              >
+                Conectar una pasarela en Integraciones
+              </Button>
+            ) : (
+              <Badge variant="outline">Apagado</Badge>
+            )}
+          </div>
+        ) : (
+          <>
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex flex-col gap-1">
+                <p className="text-sm font-medium">
+                  {gatewayLive ? `Cobras con: ${name} · Conectado` : `${name} · ${stateLabel}`}
+                </p>
+                {!gatewayLive ? (
+                  <p className="text-sm text-muted-foreground">
+                    Mientras tanto, cobras con captura o al recibir.
+                  </p>
+                ) : null}
+              </div>
+              {canEdit ? (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="min-h-11"
+                  render={<Link to="/s/$storeId/settings/integrations" params={{ storeId }} />}
+                >
+                  Cambiar de pasarela en Integraciones
+                </Button>
+              ) : !gatewayLive ? (
+                <Badge variant="outline">Apagado</Badge>
+              ) : null}
+            </div>
+
+            {methods ? (
+              <div className="flex flex-col gap-2 rounded-lg bg-surface-muted/50 px-4 py-3 text-sm">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-muted-foreground">La clienta puede pagar con:</span>
+                  {methods.enabled.map((item) => (
+                    <Badge key={item.id} variant="outline">
+                      {item.label}
+                    </Badge>
+                  ))}
+                </div>
+                {methods.disabled.length > 0 ? (
+                  <p className="text-xs text-muted-foreground">
+                    Apagadas: {methods.disabled.map((item) => item.label).join(", ")}
+                  </p>
+                ) : null}
+                {canEdit && providerPath ? (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className="-ml-2 min-h-11 w-fit px-2"
+                    render={<Link to={`/s/${storeId}${providerPath}`} />}
+                  >
+                    Elegir formas de pago
+                  </Button>
+                ) : null}
+              </div>
+            ) : null}
+
+            {gatewayLive && linkMethod ? (
+              <div className="flex items-center justify-between gap-3 border-t pt-3 text-sm">
+                <span className="font-medium">Ofrecer el pago en línea</span>
+                <ActiveSwitch
+                  storeId={storeId}
+                  method={{ ...linkMethod, name: "Ofrecer el pago en línea" }}
+                  canEdit={canEdit}
+                />
+              </div>
+            ) : null}
+          </>
+        )}
+      </div>
+    </BlockFrame>
+  )
+}
+
+/* ------------------------------------------------------------------- bloque 2: Con captura */
+
+function ProofBlock({
+  storeId,
+  canEdit,
+  pending,
+  error,
+  onRetry,
+  methods,
+  banks,
+  yapeOnlineActive,
+  onConfigure,
+}: {
+  storeId: string
+  canEdit: boolean
+  pending: boolean
+  error: Error | null
+  onRetry: () => void
+  methods: PaymentMethod[]
+  banks: Bank[]
+  yapeOnlineActive: boolean
+  onConfigure: (target: EditingTarget) => void
+}) {
+  const yapes = methods.filter((m) => m.kind === "yape")
+  const plins = methods.filter((m) => m.kind === "plin")
+  const transfers = methods.filter((m) => m.kind === "transfer")
+  const others = methods.filter(
+    (m) => m.kind !== "yape" && m.kind !== "plin" && m.kind !== "transfer",
+  )
+
+  return (
+    <BlockFrame
+      id="bloque-con-captura"
+      headingId="cobro-con-captura"
+      number={2}
+      title="Con captura"
+      pill={<Badge variant="warning">Lo confirma una persona</Badge>}
+      footer="La clienta recibe: tus datos y tu QR, y envía su captura."
+    >
+      {pending ? (
+        <SkeletonRegion message="Cargando tus formas de cobro con captura">
+          <div className="flex flex-col gap-3 px-5 py-4">
+            {[0, 1, 2].map((i) => (
+              <div key={i} className="h-12 animate-pulse rounded-lg bg-muted" />
+            ))}
+          </div>
+        </SkeletonRegion>
+      ) : error ? (
+        <div className="px-5 py-4">
+          <ErrorState error={error} onRetry={onRetry} />
+        </div>
+      ) : (
+        <>
+          <ul className="flex flex-col divide-y">
+            {yapes.length > 0 ? (
+              yapes.map((method) => (
+                <ProofRow
+                  key={method.id}
+                  storeId={storeId}
+                  title="Yape a tu número"
+                  method={method}
+                  banks={banks}
+                  canEdit={canEdit}
+                  onConfigure={() => onConfigure({ method })}
+                  notice={
+                    yapeOnlineActive && method.isActive
+                      ? "También cobras Yape en línea, que se confirma solo. Sofi ofrece primero el pago en línea en tu vitrina, como hoy; este queda de respaldo, con captura. Tú decides si dejas los dos."
+                      : null
+                  }
+                />
+              ))
+            ) : (
+              <PlaceholderProofRow
+                kind="yape"
+                title="Yape a tu número"
+                canEdit={canEdit}
+                onConfigure={() => onConfigure({ kind: "yape" })}
+              />
+            )}
+
+            {plins.length > 0 ? (
+              plins.map((method) => (
+                <ProofRow
+                  key={method.id}
+                  storeId={storeId}
+                  title="Plin a tu número"
+                  method={method}
+                  banks={banks}
+                  canEdit={canEdit}
+                  onConfigure={() => onConfigure({ method })}
+                />
+              ))
+            ) : (
+              <PlaceholderProofRow
+                kind="plin"
+                title="Plin a tu número"
+                canEdit={canEdit}
+                onConfigure={() => onConfigure({ kind: "plin" })}
+              />
+            )}
+
+            {transfers.length > 0 ? (
+              transfers.map((method) => (
+                <ProofRow
+                  key={method.id}
+                  storeId={storeId}
+                  title="Transferencia a tu cuenta"
+                  method={method}
+                  banks={banks}
+                  canEdit={canEdit}
+                  onConfigure={() => onConfigure({ method })}
+                />
+              ))
+            ) : (
+              <PlaceholderProofRow
+                kind="transfer"
+                title="Transferencia a tu cuenta"
+                canEdit={canEdit}
+                onConfigure={() => onConfigure({ kind: "transfer" })}
+              />
+            )}
+
+            {others.map((method) => (
+              <ProofRow
+                key={method.id}
+                storeId={storeId}
+                title={method.name}
+                method={method}
+                banks={banks}
+                canEdit={canEdit}
+                onConfigure={() => onConfigure({ method })}
+              />
+            ))}
+          </ul>
+
+          {canEdit ? (
+            <div className="border-t px-3 py-2">
+              <Button
+                variant="ghost"
+                className="min-h-11"
+                onClick={() => onConfigure({ kind: "yape" })}
+              >
+                <Plus aria-hidden />
+                Agregar otra cuenta o número
+              </Button>
+            </div>
+          ) : null}
+        </>
+      )}
+    </BlockFrame>
+  )
+}
+
+function ProofRow({
+  storeId,
+  title,
+  method,
+  banks,
+  canEdit,
+  onConfigure,
+  notice,
+}: {
+  storeId: string
+  title: string
+  method: PaymentMethod
+  banks: Bank[]
+  canEdit: boolean
+  onConfigure: () => void
+  notice?: string | null
+}) {
+  const mark = markOf(method, banks)
+  const bankShort =
+    method.kind === "transfer" ? banks.find((b) => b.code === method.bankCode)?.short : null
+  const label = bankShort ? `${title} · ${bankShort}` : title
+  return (
+    <li className="flex flex-col gap-2.5 px-5 py-3.5">
+      <div
+        className={cn(
+          "flex flex-wrap items-center gap-3",
+          method.isActive ? null : "text-muted-foreground",
+        )}
+      >
+        <Mark
+          text={mark.badge}
+          tone={mark.tone}
+          className={method.isActive ? undefined : "opacity-50"}
+        />
+        <div className="flex min-w-0 flex-1 basis-44 flex-col">
+          <span className="font-semibold">{label}</span>
+          <span className="truncate text-sm text-muted-foreground">{lineOf(method, banks)}</span>
+        </div>
+        <div className="flex items-center gap-3">
+          {canEdit ? (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="min-h-11"
+              onClick={onConfigure}
+              aria-label={`Configurar ${label}`}
+            >
+              Configurar
+            </Button>
+          ) : null}
+          <ActiveSwitch storeId={storeId} method={{ ...method, name: label }} canEdit={canEdit} />
+        </div>
+      </div>
+      {notice ? (
+        <p
+          role="status"
+          className="flex items-start gap-2 rounded-lg border border-warning/40 bg-warning-soft px-3 py-2 text-xs text-warning-soft-foreground"
+        >
+          <AlertTriangle aria-hidden className="mt-0.5 size-4 shrink-0" />
+          <span>{notice}</span>
+        </p>
+      ) : null}
+    </li>
+  )
+}
+
+function PlaceholderProofRow({
+  kind,
+  title,
+  canEdit,
+  onConfigure,
+}: {
+  kind: "yape" | "plin" | "transfer"
+  title: string
+  canEdit: boolean
+  onConfigure: () => void
+}) {
+  const mark = KINDS[kind]
+  return (
+    <li className="flex flex-wrap items-center gap-3 px-5 py-3.5 text-muted-foreground">
+      <Mark text={mark.badge} tone={mark.tone} className="opacity-45" />
+      <div className="flex min-w-0 flex-1 basis-44 flex-col">
+        <span className="font-semibold text-foreground">{title}</span>
+        <span className="text-sm text-muted-foreground">Sin configurar</span>
+      </div>
+      <div className="flex items-center gap-3">
+        {canEdit ? (
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            className="min-h-11"
+            onClick={onConfigure}
+            aria-label={`Configurar ${title}`}
+          >
+            Configurar
+          </Button>
+        ) : null}
+        <Badge variant="outline">Apagado</Badge>
+      </div>
+    </li>
+  )
+}
+
+/* ------------------------------------------------------------------- bloque 3: Al recibir */
+
+function OnDeliveryBlock({
+  storeId,
+  currency,
+  canEdit,
+  listsPending,
+  listsError,
+  onRetryLists,
+  screenQuery,
+  cashMethod,
+  posMethod,
+  otherDoorMethods,
+  hasActiveWallet,
+  warnings,
+  onConfigureMethod,
+  onConfigureRules,
+}: {
+  storeId: string
+  currency: string
+  canEdit: boolean
+  listsPending: boolean
+  listsError: Error | null
+  onRetryLists: () => void
+  screenQuery: ReturnType<typeof useQuery<OnDeliveryScreen>>
+  cashMethod: PaymentMethod | null
+  posMethod: PaymentMethod | null
+  otherDoorMethods: PaymentMethod[]
+  hasActiveWallet: boolean
+  warnings: CobrosWarning[]
+  onConfigureMethod: (method: PaymentMethod) => void
+  onConfigureRules: () => void
+}) {
+  const queryClient = useQueryClient()
+  const togglePolicy = useMutation({
+    mutationFn: (enabled: boolean) => {
+      const current = screenQuery.data?.policy
+      if (!current) throw new Error("Aún cargando la política")
+      const body: OnDeliveryBody = { ...current, enabled }
+      return api<OnDeliveryScreen>(`/api/stores/${storeId}/on-delivery-policy`, {
+        method: "PUT",
+        body,
+      })
+    },
+    onSuccess: async (result, enabled) => {
+      queryClient.setQueryData(ON_DELIVERY_KEY(storeId), result)
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: LISTS_KEY(storeId) }),
+        queryClient.invalidateQueries({ queryKey: ["configuracion-resumen", storeId] }),
+        queryClient.invalidateQueries({ queryKey: ["entregas-sofi", storeId] }),
+      ])
+      toast.success(
+        enabled
+          ? "Pago al recibir: encendido"
+          : "Pago al recibir: apagado, Sofi pide el pago antes",
+      )
+    },
+    onError: (error) => toast.error(submitErrorMessage(error)),
+  })
+
+  const screen = screenQuery.data
+  const enabledShown = togglePolicy.isPending
+    ? Boolean(togglePolicy.variables)
+    : (screen?.policy.enabled ?? true)
+
+  const failureLabel = screen
+    ? (ADVANCE_ON_FAILURE_OPTIONS.find((o) => o.value === screen.policy.advanceOnFailure)?.label ??
+      screen.policy.advanceOnFailure)
+    : null
+
+  return (
+    <BlockFrame
+      id="bloque-al-recibir"
+      headingId="cobro-al-recibir"
+      number={3}
+      title="Al recibir"
+      description="La clienta paga en la puerta. Quien entrega anota lo que cobró y con qué. Con tu reparto o al recoger en tienda; por agencia no se cobra al recibir."
+      pill={<Badge variant="outline">Lo anota quien entrega</Badge>}
+      footer="La clienta sabe: cuánto paga en la puerta y, si pides adelanto, cuánto paga antes."
+    >
+      {screenQuery.isPending || listsPending ? (
+        <SkeletonRegion message="Cargando el pago al recibir">
+          <div className="flex flex-col gap-3 px-5 py-4">
+            {[0, 1, 2].map((i) => (
+              <div key={i} className="h-12 animate-pulse rounded-lg bg-muted" />
+            ))}
+          </div>
+        </SkeletonRegion>
+      ) : screenQuery.isError || listsError ? (
+        <div className="px-5 py-4">
+          <ErrorState
+            error={screenQuery.error ?? listsError}
+            onRetry={() => {
+              void screenQuery.refetch()
+              onRetryLists()
+            }}
+          />
+        </div>
+      ) : screen ? (
+        <div className="flex flex-col divide-y">
+          <div className="flex items-center justify-between gap-3 px-5 py-4">
+            <span className="text-sm font-semibold">Aceptar pago al recibir</span>
+            {canEdit ? (
+              <Switch
+                className="after:-inset-y-3.5"
+                checked={enabledShown}
+                disabled={togglePolicy.isPending}
+                onCheckedChange={(next) => togglePolicy.mutate(next)}
+                aria-label={`Aceptar pago al recibir: ${enabledShown ? "encendido" : "apagado"}`}
+              />
+            ) : (
+              <Badge variant="outline">{enabledShown ? "Encendido" : "Apagado"}</Badge>
+            )}
+          </div>
+
+          {warnings.length > 0 ? (
+            <div className="flex flex-col gap-2 px-5 py-3.5">
+              {warnings.map((w) => (
+                <div
+                  key={w.id}
+                  role="status"
+                  className="flex flex-wrap items-start gap-2 rounded-lg border border-warning/40 bg-warning-soft px-3 py-2.5 text-sm text-warning-soft-foreground"
+                >
+                  <AlertTriangle aria-hidden className="mt-0.5 size-4 shrink-0" />
+                  <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-1">
+                    <span>{w.message}</span>
+                    {w.linkTo === "delivery" && canEdit ? (
+                      <Link
+                        to="/s/$storeId/settings/delivery"
+                        params={{ storeId }}
+                        className="font-medium underline underline-offset-2"
+                      >
+                        Ir a Entregas
+                      </Link>
+                    ) : null}
+                    {w.linkTo === "online_and_proof" ? (
+                      <span className="inline-flex flex-wrap gap-3">
+                        <a href="#bloque-en-linea" className="font-medium underline underline-offset-2">
+                          Ver En línea
+                        </a>
+                        <a
+                          href="#bloque-con-captura"
+                          className="font-medium underline underline-offset-2"
+                        >
+                          Ver Con captura
+                        </a>
+                      </span>
+                    ) : null}
+                  </div>
+                </div>
+              ))}
+            </div>
+          ) : null}
+
+          <div className={cn("flex flex-col gap-3 px-5 py-4", !enabledShown && "opacity-70")}>
+            <h3 className="text-sm font-semibold">Con qué se paga en la puerta</h3>
+            <ul className="flex flex-col divide-y rounded-lg border">
+              <DoorMethodRow
+                storeId={storeId}
+                kind="cash"
+                title="Efectivo"
+                description="Se le pregunta con cuánto paga, para llevar su vuelto."
+                method={cashMethod}
+                canEdit={canEdit}
+              />
+              <DoorMethodRow
+                storeId={storeId}
+                kind="pos"
+                title="Tarjeta con tu POS"
+                description='La app le pide la foto del voucher. Si no puede tomarla, entrega igual y Caja ve "Sin foto del voucher" para revisarlo con tu POS.'
+                method={posMethod}
+                canEdit={canEdit}
+              />
+              <li className="flex flex-wrap items-center gap-3 px-4 py-3">
+                <Mark text="Y/P" tone="bg-surface-muted text-foreground" />
+                <div className="flex min-w-0 flex-1 basis-44 flex-col gap-0.5">
+                  <span className="font-medium">Yape o Plin en la puerta</span>
+                  <span className="text-xs text-muted-foreground">
+                    Usa los números del bloque 2. Quien entrega toma la foto de la captura y una
+                    persona la confirma antes de entregar.
+                  </span>
+                </div>
+                <Badge variant="outline">{hasActiveWallet ? "Encendido" : "Apagado"}</Badge>
+              </li>
+              {otherDoorMethods.map((method) => (
+                <li key={method.id} className="flex flex-wrap items-center gap-3 px-4 py-3">
+                  <Mark text="+" tone="bg-surface-muted text-foreground" />
+                  <div className="flex min-w-0 flex-1 basis-44 flex-col gap-0.5">
+                    <span className="font-medium">{method.name}</span>
+                    <span className="text-xs text-muted-foreground">
+                      {method.details || "Sin nota"}
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-3">
+                    {canEdit ? (
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        className="min-h-11"
+                        onClick={() => onConfigureMethod(method)}
+                      >
+                        Configurar
+                      </Button>
+                    ) : null}
+                    <ActiveSwitch storeId={storeId} method={method} canEdit={canEdit} />
+                  </div>
+                </li>
+              ))}
+            </ul>
+          </div>
+
+          <div className={cn("flex flex-col gap-3 px-5 py-4", !enabledShown && "opacity-70")}>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h3 className="text-sm font-semibold">Tus reglas del pago al recibir</h3>
+              {canEdit ? (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="min-h-11"
+                  onClick={onConfigureRules}
+                >
+                  Configurar reglas
+                </Button>
+              ) : null}
+            </div>
+            <dl className="grid gap-x-4 gap-y-2.5 text-sm sm:grid-cols-[11rem_minmax(0,1fr)]">
+              <dt className="text-muted-foreground max-sm:-mb-1.5">Adelanto</dt>
+              <dd className="min-w-0">{advanceSummaryText(screen.policy)}</dd>
+
+              <dt className="text-muted-foreground max-sm:-mb-1.5">Monto máximo</dt>
+              <dd className="min-w-0">
+                {screen.policy.maxCents !== null
+                  ? `Hasta ${money(screen.policy.maxCents, currency)}`
+                  : "Sin tope"}
+              </dd>
+
+              <dt className="text-muted-foreground max-sm:-mb-1.5">Para quién</dt>
+              <dd className="min-w-0">
+                {screen.policy.onlyReturning
+                  ? "Solo para clientas con compras anteriores"
+                  : "Para todas"}
+              </dd>
+
+              <dt className="text-muted-foreground max-sm:-mb-1.5">Zonas</dt>
+              <dd className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
+                <span>{placesSummaryText(screen.places)}</span>
+                {canEdit ? (
+                  <Link
+                    to="/s/$storeId/settings/delivery"
+                    params={{ storeId }}
+                    className="inline-flex min-h-11 items-center text-sm font-medium text-primary hover:underline sm:min-h-0"
+                  >
+                    Cambiar en Entregas
+                  </Link>
+                ) : null}
+              </dd>
+
+              <dt className="text-muted-foreground max-sm:-mb-1.5">Si no lo recibe o no paga</dt>
+              <dd className="flex min-w-0 flex-col gap-1">
+                <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                  <span>Viaje: {FAILED_TRIP_TEXT[screen.failedTrip]}</span>
+                  {canEdit ? (
+                    <Link
+                      to="/s/$storeId/settings/delivery"
+                      params={{ storeId }}
+                      className="inline-flex min-h-11 items-center text-sm font-medium text-primary hover:underline sm:min-h-0"
+                    >
+                      Cambiar en Entregas
+                    </Link>
+                  ) : null}
+                </span>
+                {failureLabel ? (
+                  <span className="text-muted-foreground">Adelanto: {failureLabel}</span>
+                ) : null}
+              </dd>
+            </dl>
+          </div>
+        </div>
+      ) : null}
+    </BlockFrame>
+  )
+}
+
+/** Efectivo o POS en la puerta: si la tienda todavía no tiene esa fila, encenderlo la crea. */
+function DoorMethodRow({
+  storeId,
+  kind,
+  title,
+  description,
+  method,
+  canEdit,
+}: {
+  storeId: string
+  kind: "cash" | "pos"
+  title: string
+  description: string
+  method: PaymentMethod | null
+  canEdit: boolean
+}) {
+  const queryClient = useQueryClient()
+  const mark = KINDS[kind]
+  const create = useMutation({
+    mutationFn: () =>
+      api(`/api/stores/${storeId}/payment-methods`, {
+        method: "POST",
+        body: { kind, details: "", isActive: true },
+      }),
+    onSuccess: async () => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: LISTS_KEY(storeId) }),
+        queryClient.invalidateQueries({ queryKey: ON_DELIVERY_KEY(storeId) }),
+        queryClient.invalidateQueries({ queryKey: HOME_KEY(storeId) }),
+      ])
+      toast.success(`${title}: encendido`)
+    },
+    onError: (error) => toast.error(submitErrorMessage(error)),
+  })
+  return (
+    <li className="flex flex-wrap items-center gap-3 px-4 py-3">
+      <Mark
+        text={mark.badge}
+        tone={mark.tone}
+        className={method?.isActive ? undefined : "opacity-50"}
+      />
+      <div className="flex min-w-0 flex-1 basis-44 flex-col gap-0.5">
+        <span className="font-medium">{title}</span>
+        <span className="text-xs text-muted-foreground">{description}</span>
+      </div>
+      {method ? (
+        <ActiveSwitch storeId={storeId} method={{ ...method, name: title }} canEdit={canEdit} />
+      ) : canEdit ? (
+        <Switch
+          className="after:-inset-y-3.5"
+          checked={create.isPending}
+          disabled={create.isPending}
+          onCheckedChange={(next) => {
+            if (next) create.mutate()
+          }}
+          aria-label={`${title}: ${create.isPending ? "encendido" : "apagado"}`}
+        />
+      ) : (
+        <Badge variant="outline">Apagado</Badge>
+      )}
+    </li>
+  )
+}
+
+/* ------------------------------------------------------------------- piezas compartidas */
 
 /** La marca de cada forma: una sigla en su color, como la reconoce la clienta. */
 function Mark({ text, tone, className }: { text: string; tone: string; className?: string }) {
@@ -211,58 +1068,6 @@ function lineOf(method: PaymentMethod, banks: Bank[]): string {
   return method.details || "Sin nota"
 }
 
-function MethodRow({
-  storeId,
-  method,
-  banks,
-  canEdit,
-  onOpen,
-}: {
-  storeId: string
-  method: PaymentMethod
-  banks: Bank[]
-  canEdit: boolean
-  onOpen: () => void
-}) {
-  const mark = markOf(method, banks)
-  return (
-    <li
-      className={cn(
-        "@container flex items-center gap-3 px-5 py-3",
-        method.isActive ? null : "text-muted-foreground",
-      )}
-    >
-      <Mark
-        text={mark.badge}
-        tone={mark.tone}
-        className={method.isActive ? undefined : "opacity-50"}
-      />
-      <button
-        type="button"
-        onClick={onOpen}
-        disabled={!canEdit}
-        className="flex min-w-0 flex-1 flex-col items-start gap-0.5 rounded-md text-left focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/30 disabled:cursor-default @xl:flex-row @xl:items-center @xl:gap-4"
-      >
-        <span className="flex w-full min-w-0 flex-1 flex-col">
-          <span className="flex flex-wrap items-center gap-x-2 font-semibold">
-            {method.name}
-            {method.isActive ? null : (
-              <Badge variant="outline" className="font-normal">
-                Apagado
-              </Badge>
-            )}
-          </span>
-          <span className="truncate text-sm text-muted-foreground">{lineOf(method, banks)}</span>
-        </span>
-        <span className="text-sm text-muted-foreground @xl:w-56 @xl:shrink-0 @xl:text-right">
-          {whoConfirms(method)}
-        </span>
-      </button>
-      <ActiveSwitch storeId={storeId} method={method} canEdit={canEdit} />
-    </li>
-  )
-}
-
 /** Encender o apagar guarda al momento; si falla, vuelve como estaba y lo dice. */
 function ActiveSwitch({
   storeId,
@@ -284,6 +1089,7 @@ function ActiveSwitch({
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: LISTS_KEY(storeId) }),
         queryClient.invalidateQueries({ queryKey: LINK_KEY(storeId) }),
+        queryClient.invalidateQueries({ queryKey: ON_DELIVERY_KEY(storeId) }),
         queryClient.invalidateQueries({ queryKey: HOME_KEY(storeId) }),
       ])
       toast.success(
@@ -305,97 +1111,13 @@ function ActiveSwitch({
   )
 }
 
-function feeText(currency: string): string | null {
-  if (currency !== MERCADO_PAGO_FEE.currency) return null
-  return `Por cada ${money(10000, currency)} recibes ${money(netOf(10000), currency)} al instante · ${MERCADO_PAGO_FEE.percent} % + ${money(MERCADO_PAGO_FEE.fixedCents, currency)} + IGV, la comisión que publica Mercado Pago`
-}
-
-function LinkCard({
-  storeId,
-  currency,
-  canEdit,
-}: {
-  storeId: string
-  currency: string
-  canEdit: boolean
-}) {
-  // La pasarela con que se cobra el link se elige y se conecta en Integraciones; aquí solo se dice.
-  const status = useQuery({
-    queryKey: LINK_KEY(storeId),
-    queryFn: () => api<LinkStatus>(`/api/stores/${storeId}/payment-link`),
-  })
-  const gateways = useQuery({
-    queryKey: GATEWAYS_KEY(storeId),
-    queryFn: () => api<GatewaysStatus>(`/api/stores/${storeId}/payment-gateways`),
-  })
-  const fee = feeText(currency)
-  const list = gateways.data?.gateways ?? []
-  const gateway = list.find((item) => item.inUse) ?? list[0]
-  const name = gateway ? GATEWAY_NAMES[gateway.provider] : null
-  const ready = gateway?.state === "conectada"
-  const pending = status.isPending || gateways.isPending
-  const failed = status.isError ? status : gateways.isError ? gateways : null
-  return (
-    <section aria-label="Link de pago" className="rounded-xl border bg-card px-5 py-4">
-      {pending && !failed ? (
-        <LoadingState message="Mirando cómo está tu pasarela…" />
-      ) : failed ? (
-        <ErrorState error={failed.error} onRetry={() => void failed.refetch()} />
-      ) : (
-        <>
-          <p className="text-sm">
-            {gateway && name
-              ? `Link de pago: ${name} · ${
-                  !ready
-                    ? "Se cayó"
-                    : gateway.mode === "test"
-                      ? "Conectado · Modo prueba"
-                      : "Conectado"
-                }`
-              : "Link de pago: sin pasarela conectada"}
-          </p>
-          {!ready ? (
-            <p className="mt-2 text-sm text-muted-foreground">
-              Mientras tanto, cobra a tu número o al recibir.
-            </p>
-          ) : gateway.mode === "test" ? (
-            <p className="mt-2 text-sm text-muted-foreground">
-              Sofi no ofrece links en modo prueba. Los pedidos se cobran a tu número o al recibir.
-            </p>
-          ) : null}
-          {ready && gateway.mode === "live" && status.data?.method ? (
-            <div className="mt-3 flex items-center justify-between gap-3 text-sm">
-              <span>Sofi ofrece el link de pago</span>
-              <ActiveSwitch
-                storeId={storeId}
-                method={{ ...status.data.method, name: "El link de pago" }}
-                canEdit={canEdit}
-              />
-            </div>
-          ) : null}
-        </>
-      )}
-      {fee && ready && gateway?.provider === "mercadopago" ? (
-        <p className="mt-2 text-sm text-muted-foreground">{fee}.</p>
-      ) : null}
-      {canEdit ? (
-        <Button
-          className="mt-2 min-h-11"
-          variant="outline"
-          render={<Link to="/s/$storeId/settings/integrations" params={{ storeId }} />}
-        >
-          Ver pasarelas en Integraciones
-        </Button>
-      ) : null}
-    </section>
-  )
-}
-
-/* ------------------------------------------------------ las formas que confirma una persona */
+/* ------------------------------------------------------ formulario de cuenta o número */
 
 type Kind = Exclude<PaymentKind, "link">
 
-const KIND_OPTIONS = (Object.keys(KINDS) as Kind[]).map((kind) => ({
+const PROOF_KIND_OPTIONS: { value: Kind; label: string }[] = (
+  ["yape", "plin", "transfer", "other"] as const
+).map((kind) => ({
   value: kind,
   label: KINDS[kind].name,
 }))
@@ -474,12 +1196,14 @@ function PaymentForm({
   currency,
   banks,
   method,
+  initialKind: requestedKind,
   onClose,
 }: {
   storeId: string
   currency: string
   banks: Bank[]
   method: PaymentMethod | null
+  initialKind?: Kind
   onClose: () => void
 }) {
   const queryClient = useQueryClient()
@@ -511,7 +1235,8 @@ function PaymentForm({
       return saved.method
     },
   })
-  const initialKind: Kind = method && method.kind !== "link" ? method.kind : "yape"
+  const initialKind: Kind =
+    method && method.kind !== "link" ? method.kind : (requestedKind ?? "yape")
   const schema = useMemo(() => formSchemaOf(banks), [banks])
   const form = useAppForm({
     defaultValues: {
@@ -538,6 +1263,7 @@ function PaymentForm({
       await save.mutateAsync(value)
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: LISTS_KEY(storeId) }),
+        queryClient.invalidateQueries({ queryKey: ON_DELIVERY_KEY(storeId) }),
         queryClient.invalidateQueries({ queryKey: HOME_KEY(storeId) }),
       ])
       toast.success(method ? "Guardado" : `${KINDS[value.kind].name}: agregado`)
@@ -562,8 +1288,8 @@ function PaymentForm({
     <FormDrawer
       {...surface}
       open
-      title={method ? method.name : "Agregar forma de cobro"}
-      description={method ? whoConfirms(method) : "Lo que confirma una persona de tu equipo."}
+      title={method ? method.name : "Agregar cuenta o número"}
+      description={method ? whoConfirms(method) : "Lo confirma una persona con la captura."}
       onClose={onClose}
       submitLabel="Guardar"
     >
@@ -574,11 +1300,12 @@ function PaymentForm({
               <field.Group legend="¿Cómo te paga?">
                 {(control) => (
                   <RadioChips
+                    className="[&_label]:min-h-11"
                     id={control.id}
                     aria-label="¿Cómo te paga?"
                     aria-describedby={control.describedBy}
                     value={field.state.value}
-                    options={KIND_OPTIONS}
+                    options={PROOF_KIND_OPTIONS}
                     onChange={(next) => field.handleChange(next)}
                   />
                 )}
@@ -727,6 +1454,7 @@ function PaymentForm({
                 <field.Group legend="Cuándo paga">
                   {(control) => (
                     <RadioChips
+                      className="[&_label]:min-h-11"
                       id={control.id}
                       aria-label="Cuándo paga"
                       value={field.state.value}
@@ -773,7 +1501,7 @@ function PaymentForm({
           <Button
             type="button"
             variant="ghost"
-            className="self-start text-danger"
+            className="min-h-11 self-start text-danger"
             onClick={() => setRemoving(true)}
           >
             <Trash2 aria-hidden />
@@ -938,7 +1666,13 @@ function QrPicker({
             : "Suelta la imagen aquí o pégala."}
         </p>
         <div className="flex flex-wrap gap-2">
-          <Button type="button" variant="outline" size="sm" onClick={() => input.current?.click()}>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            className="min-h-11"
+            onClick={() => input.current?.click()}
+          >
             {shown ? "Cambiar" : "Elegir imagen"}
           </Button>
           {shown ? (
@@ -946,6 +1680,7 @@ function QrPicker({
               type="button"
               variant="ghost"
               size="sm"
+              className="min-h-11"
               onClick={() => onChange(current ? "quitar" : null)}
             >
               Quitar
@@ -999,6 +1734,7 @@ function DeleteDrawer({
           onSuccess: async () => {
             await Promise.all([
               queryClient.invalidateQueries({ queryKey: LISTS_KEY(storeId) }),
+              queryClient.invalidateQueries({ queryKey: ON_DELIVERY_KEY(storeId) }),
               queryClient.invalidateQueries({ queryKey: HOME_KEY(storeId) }),
             ])
             toast.success(`${method.name}: borrado`)
@@ -1013,77 +1749,5 @@ function DeleteDrawer({
         un tiempo, mejor apágalo. Los pedidos que ya se cobraron así no cambian.
       </p>
     </FormDrawer>
-  )
-}
-
-/* -------------------------------------------------------------------- la regla, al pie */
-
-const RULES: { how: string; who: string; when: string }[] = [
-  {
-    how: "Con su link (Yape o tarjeta), antes o en la puerta",
-    who: "La pasarela, sola",
-    when: "Al instante",
-  },
-  { how: "Efectivo en la puerta", who: "El repartidor, al recibirlo", when: "Al instante" },
-  {
-    how: "Tarjeta con el POS de la tienda",
-    who: "El repartidor, con la foto del voucher",
-    when: "Al instante",
-  },
-  {
-    how: "Yape, Plin o transferencia a la tienda",
-    who: "Una persona de la tienda, con la captura",
-    when: "Cuando la tienda confirma",
-  },
-]
-
-function ConfirmTable() {
-  return (
-    <section
-      aria-labelledby="cobros-regla"
-      className="@container elevated overflow-hidden rounded-xl border bg-card"
-    >
-      <div className="px-5 py-4">
-        <h2 id="cobros-regla" className="text-base font-semibold">
-          Quién confirma cada pago
-        </h2>
-        <p className="text-sm text-muted-foreground">
-          Sin pago confirmado no se entrega. Sofi ofrece primero el link, después Yape o Plin a tu
-          número y al final pagar al recibir, solo donde tu entrega lo acepta.
-        </p>
-      </div>
-      <table className="w-full border-t text-sm">
-        <thead className="hidden bg-surface-muted text-left text-xs font-semibold uppercase tracking-wide text-muted-foreground @2xl:table-header-group">
-          <tr>
-            <th scope="col" className="px-5 py-2.5">
-              Cómo paga la clienta
-            </th>
-            <th scope="col" className="px-5 py-2.5">
-              Quién lo confirma
-            </th>
-            <th scope="col" className="px-5 py-2.5">
-              Cuándo se puede entregar
-            </th>
-          </tr>
-        </thead>
-        <tbody className="divide-y">
-          {RULES.map((rule) => (
-            <tr key={rule.how} className="flex flex-col gap-0.5 px-5 py-3 @2xl:table-row @2xl:p-0">
-              <th scope="row" className="text-left font-medium @2xl:px-5 @2xl:py-3">
-                {rule.how}
-              </th>
-              <td className="text-muted-foreground @2xl:px-5 @2xl:py-3 @2xl:text-foreground">
-                <span className="@2xl:hidden">Lo confirma: </span>
-                {rule.who}
-              </td>
-              <td className="text-muted-foreground @2xl:px-5 @2xl:py-3 @2xl:text-foreground">
-                <span className="@2xl:hidden">Se entrega: </span>
-                {rule.when}
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </section>
   )
 }

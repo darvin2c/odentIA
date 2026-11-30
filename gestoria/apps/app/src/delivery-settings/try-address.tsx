@@ -3,6 +3,7 @@ import { submitErrorMessage } from "@odentia/ui-patterns"
 import { useMutation } from "@tanstack/react-query"
 import { ChevronDown, ExternalLink, Map as MapIcon, MapPin, MapPinned } from "lucide-react"
 import { useId, useMemo, useState } from "react"
+import { onDeliverySummaryLine } from "../lib/payment-methods"
 import { money } from "../lib/store"
 import { type DeliverySetup, type LngLat, leadText, zoneOfDistrict } from "../lib/zones"
 import { useStoreContext } from "../stores"
@@ -168,7 +169,18 @@ export function TryAddress({
                   <span className="text-sm">
                     Si pide ahora, le llega {zone.dayText}
                     {result.slotText ? `, ${result.slotText}` : ""}
-                    {zone.payOnDelivery ? " · puede pagar al recibir" : " · paga antes"}
+                    {!result.onDelivery.policyEnabled
+                      ? " · Pago al recibir: apagado en Cobros"
+                      : result.onDelivery.ok
+                        ? ` · ${onDeliverySummaryLine(
+                            {
+                              enabled: true,
+                              maxCents: result.onDelivery.maxCents,
+                              onlyReturning: result.onDelivery.onlyReturning,
+                            },
+                            store.currency,
+                          )}`
+                        : " · paga antes"}
                   </span>
                   <span className="text-xs text-muted-foreground">
                     La regla de «{zone.name}»: {leadText(zone)}

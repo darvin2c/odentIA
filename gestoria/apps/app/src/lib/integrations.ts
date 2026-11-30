@@ -41,6 +41,61 @@ export const GATEWAY_NAMES: Record<GatewayProvider, string> = {
 
 export const GATEWAYS_KEY = (storeId: string) => ["payment-gateways", storeId]
 
+export type GatewayMethod =
+  | "card"
+  | "yape"
+  | "wallet"
+  | "mobile_banking"
+  | "agent"
+  | "installments"
+  | "plin"
+  | "apple_pay"
+
+export const GATEWAY_METHOD_LABELS: Record<GatewayMethod, string> = {
+  card: "Tarjeta",
+  yape: "Yape",
+  wallet: "Billeteras con QR",
+  mobile_banking: "Banca móvil",
+  agent: "Agentes",
+  installments: "Cuotas",
+  plin: "Plin",
+  apple_pay: "Apple Pay",
+}
+
+const PROVIDER_OFFERED: Record<GatewayProvider, readonly GatewayMethod[]> = {
+  mercadopago: ["card", "yape"],
+  culqi: ["card", "yape", "wallet", "mobile_banking", "agent", "installments"],
+  izipay: ["card", "yape", "wallet", "plin", "apple_pay"],
+}
+
+/** Formas encendidas y apagadas de una pasarela, en el orden en que se muestran en Cobros. */
+export function gatewayMethodsOf(
+  provider: GatewayProvider,
+  methods?: readonly GatewayMethod[],
+): { enabled: { id: GatewayMethod; label: string }[]; disabled: { id: GatewayMethod; label: string }[] } {
+  const offered = PROVIDER_OFFERED[provider]
+  // Mercado Pago en Perú cobra con tarjeta y Yape sin interruptores por forma.
+  const activeIds =
+    provider === "mercadopago"
+      ? offered
+      : offered.filter((id) => (methods && methods.length > 0 ? methods : ["card"]).includes(id))
+  const activeSet = new Set(activeIds)
+  return {
+    enabled: offered
+      .filter((id) => activeSet.has(id))
+      .map((id) => ({ id, label: GATEWAY_METHOD_LABELS[id] })),
+    disabled: offered
+      .filter((id) => !activeSet.has(id))
+      .map((id) => ({ id, label: GATEWAY_METHOD_LABELS[id] })),
+  }
+}
+
+export function gatewayIntegrationPath(provider: GatewayProvider): string {
+  if (provider === "culqi") return "/settings/integrations/culqi"
+  if (provider === "izipay") return "/settings/integrations/izipay"
+  return "/settings/integrations/mercado-pago"
+}
+
 export interface GatewayRow {
   provider: GatewayProvider
   state: "conectada" | "vencida" | "sin_permiso"
@@ -48,6 +103,7 @@ export interface GatewayRow {
   account: string | null
   hint: string
   inUse: boolean
+  methods?: GatewayMethod[]
   trialPaid: boolean
 }
 
