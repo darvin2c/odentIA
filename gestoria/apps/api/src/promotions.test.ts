@@ -1,0 +1,843 @@
+/**
+ * Las promociones de la tienda y la relámpago (lienzo «Crear productos y promociones», tableros 05
+ * y 06; decisiones D8 a D15), contra una base real y por la API HTTP: los tres tipos, un producto
+ * en una sola promoción por vez («Pasarla a esta»), lo que te queda por par solo para quien ve
+ * costos, alargar y terminar, y lo que toca dinero de la relámpago: el precio se gana al pedir, el
+ * tope de unidades se cuenta al pedir (dos pedidos por el último par), un pedido anulado o vencido
+ * devuelve sus pares a la oferta, el fin de la oferta no cambia un pedido ya hecho y un pago que
+ * llega después de que el pedido venció va a «Te toca» (aceptarlo a ese precio o devolver).
+ *
+ * Los relojes se controlan pasando `now` a la operación (`createOrderIn`, `showcaseIn`,
+ * `variantPrices`) o moviendo a mano las horas de la base, como si hubiera pasado el tiempo.
+ */
+import { randomUUID } from "node:crypto"
+import {
+  type Db,
+  orderPayment,
+  product,
+  productVariant,
+  promotion,
+  promotionItem,
+  saleOrder,
+  store,
+  storeAgent,
+  storeLink,
+  storeMember,
+} from "@gestoria/db"
+import { startTestDb, type TestDb } from "@gestoria/db/testing"
+import { eq, sql } from "drizzle-orm"
+import { createLocalJWKSet, exportJWK, generateKeyPair, SignJWT } from "jose"
+import { afterAll, beforeAll, describe, expect, it } from "vitest"
+import { createApp } from "./app.js"
+import { CANCEL_GRACE_MS, cancelExpiredIn, EXPIRED_REASON } from "./automations.js"
+import { memoryBuckets } from "./files.js"
+import {
+  createOrderIn,
+  orderInput,
+  promotionUnitsUsed,
+  recordGatewayPaymentIn,
+  variantPrices,
+} from "./orders.js"
+import { showcaseIn } from "./storefront.js"
+
+const ACCOUNT = "https://api.gestoria.test"
+const WEB = "https://app.gestoria.test"
+const SERVER = "https://servidor.gestoria.test"
+const storeId = randomUUID()
+const base = `/api/stores/${storeId}`
+// biome-ignore lint/suspicious/noExplicitAny: las pruebas leen respuestas JSON de forma libre
+type Json = Record<string, any>
+
+let db: TestDb
+let app: ReturnType<typeof createApp>
+const buckets = memoryBuckets()
+const tokens = { rosa: "", lucia: "" }
+type Who = keyof typeof tokens
+let paymentMethodId = ""
+let deliveryMethodId = ""
+
+async function call(who: Who, method: string, path: string, body?: unknown) {
+  const response = await app.request(`${SERVER}${path}`, {
+    method,
+    headers: {
+      "content-type": "application/json",
+      origin: WEB,
+      authorization: `Bearer ${tokens[who]}`,
+    },
+    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+  })
+  const text = await response.text()
+  return { status: response.status, json: (text ? JSON.parse(text) : {}) as Json }
+}
+
+const HOUR = 3_600_000
+const iso = (ms: number) => new Date(ms).toISOString()
+
+/** Un producto con una sola talla, su stock, su costo y su mínimo; devuelve su id y el de su variante. */
+async function newProduct(
+  name: string,
+  listPriceCents: number,
+  options: { stock?: number; costCents?: number | null; minPriceCents?: number | null } = {},
+) {
+  const made = await call("rosa", "POST", `${base}/products`, {
+    name,
+    listPriceCents,
+    minPriceCents: options.minPriceCents ?? null,
+    options: [{ name: "Talla", values: ["38"] }],
+  })
+  expect(made.status, JSON.stringify(made.json)).toBe(201)
+  const id = made.json.product.id as string
+  const detail = await call("rosa", "GET", `${base}/products/${id}`)
+  const variantId = detail.json.product.variants[0].id as string
+  const stock = options.stock ?? 20
+  if (stock > 0)
+    await call("rosa", "POST", `${base}/variants/${variantId}/movements`, {
+      kind: "entry",
+      quantity: stock,
+    })
+  if (options.costCents != null)
+    await db.ownerDb
+      .update(product)
+      .set({ costCents: options.costCents })
+      .where(eq(product.id, id))
+  return { id, variantId }
+}
+
+const createPromo = (body: Json) =>
+  call("rosa", "POST", `${base}/promotions`, {
+    kind: "percent",
+    value: 20,
+    minQuantity: 1,
+    startsAt: iso(Date.now() - HOUR),
+    endsAt: iso(Date.now() + 48 * HOUR),
+    ...body,
+  })
+const listPromos = async (who: Who = "rosa") =>
+  (await call(who, "GET", `${base}/promotions`)).json.promotions as Json[]
+
+/** Un pedido de Rosa por la operación de siempre, con el reloj que se le pase. */
+const place = (variantId: string, quantity: number, now: Date, over: Json = {}) =>
+  db.ownerDb.transaction((tx) =>
+    createOrderIn(
+      tx as unknown as Db,
+      storeId,
+      "u-rosa",
+      orderInput.parse({
+        customerName: "Julia Ramos",
+        customerPhone: "+51 912 345 507",
+        address: "Av. Caminos del Inca 1450, Surco",
+        lines: [{ variantId, quantity }],
+        deliveryMethodId,
+        paymentMethodId,
+        ...over,
+      }),
+      { now },
+    ),
+  )
+
+const unitsUsed = async (promotionId: string, now = new Date()) =>
+  (await promotionUnitsUsed(db.ownerDb, storeId, [promotionId], now)).get(promotionId) ?? 0
+
+beforeAll(async () => {
+  db = await startTestDb()
+  const pair = await generateKeyPair("EdDSA", { crv: "Ed25519" })
+  const jwk = { ...(await exportJWK(pair.publicKey)), alg: "EdDSA", kid: "k1" }
+  app = createApp({
+    appDb: db.appDb,
+    ownerDb: db.ownerDb,
+    account: { url: ACCOUNT, eventsSecret: "", keys: createLocalJWKSet({ keys: [jwk] }) },
+    webURL: WEB,
+    storage: buckets.store,
+    attachments: buckets.attachments,
+  })
+  const iat = Math.floor(Date.now() / 1000)
+  const people = {
+    rosa: { id: "u-rosa", email: "rosa@calzados.test", name: "Rosa Quispe" },
+    lucia: { id: "u-lucia", email: "lucia@calzados.test", name: "Lucía Torres" },
+  }
+  for (const who of Object.keys(people) as Who[]) {
+    const p = people[who]
+    tokens[who] = await new SignJWT({
+      email: p.email,
+      emailVerified: true,
+      name: p.name,
+      image: null,
+    })
+      .setProtectedHeader({ alg: "EdDSA", kid: "k1" })
+      .setSubject(p.id)
+      .setIssuer(ACCOUNT)
+      .setAudience("gestoria")
+      .setIssuedAt(iat)
+      .setExpirationTime(iat + 900)
+      .sign(pair.privateKey)
+    await call(who, "GET", "/api/me")
+  }
+  await db.ownerDb
+    .insert(store)
+    .values({ id: storeId, name: "Calzados Rosa", currency: "PEN", createdBy: "u-rosa" })
+  await db.ownerDb.insert(storeMember).values([
+    { storeId, userId: "u-rosa", role: "owner" },
+    { storeId, userId: "u-lucia", role: "sales", addedBy: "u-rosa" },
+  ])
+  await db.ownerDb.insert(storeLink).values({ name: "calzadosrosa", storeId, createdBy: "u-rosa" })
+  await db.ownerDb.insert(storeAgent).values({ storeId, enabled: true, updatedBy: "u-rosa" })
+  paymentMethodId = (
+    await call("rosa", "POST", `${base}/payment-methods`, {
+      name: "Yape",
+      typeCode: "68",
+      collection: "proof",
+      details: "Yape al 987 654 321, a nombre de Rosa Quispe",
+    })
+  ).json.method.id
+  deliveryMethodId = (
+    await call("rosa", "POST", `${base}/delivery-methods`, {
+      name: "Reparto",
+      type: "DeliveryModeOwnFleet",
+      cost: "fixed",
+      priceCents: 1000,
+    })
+  ).json.method.id
+}, 120_000)
+
+afterAll(async () => {
+  await db?.stop()
+})
+
+describe("crear, ver y terminar", () => {
+  it("crea los tres tipos y la lista las separa en activas, programadas y terminadas", async () => {
+    const a = await newProduct("Zapatilla lista", 12900)
+    const b = await newProduct("Botín lista", 21900)
+    const c = await newProduct("Mocasín lista", 14900)
+    const active = await createPromo({
+      name: "Cyber lista",
+      items: [{ productId: a.id }],
+    })
+    expect(active.status, JSON.stringify(active.json)).toBe(201)
+    const scheduled = await createPromo({
+      name: "Precio especial lista",
+      kind: "price",
+      value: 17900,
+      startsAt: iso(Date.now() + 24 * HOUR),
+      endsAt: iso(Date.now() + 72 * HOUR),
+      items: [{ productId: b.id }],
+    })
+    expect(scheduled.status).toBe(201)
+    const quantity = await createPromo({
+      name: "Lleva dos lista",
+      kind: "quantity",
+      minQuantity: 2,
+      value: 12000,
+      items: [{ productId: c.id }],
+    })
+    expect(quantity.status).toBe(201)
+    const ended = await createPromo({
+      name: "Terminada lista",
+      items: [{ productId: (await newProduct("Sandalia lista", 8900)).id }],
+    })
+    const done = await call("rosa", "POST", `${base}/promotions/${ended.json.promotion.id}/end`)
+    expect(done.status).toBe(200)
+
+    const all = await listPromos()
+    const byName = (name: string) => all.find((p) => p.name === name)!
+    expect(byName("Cyber lista")).toMatchObject({ state: "active", kind: "percent", value: 20 })
+    expect(byName("Precio especial lista")).toMatchObject({ state: "scheduled", kind: "price" })
+    expect(byName("Lleva dos lista")).toMatchObject({ state: "active", minQuantity: 2 })
+    expect(byName("Terminada lista").state).toBe("ended")
+    // Un tipo mal escrito se dice en el campo.
+    const bad = await createPromo({ name: "Mal", value: 95, items: [{ productId: a.id }] })
+    expect(bad.status).toBe(400)
+  })
+
+  it("Ventas ve la lista, sin crear ni cambiar; solo se cambia lo que está al alcance", async () => {
+    const p = await newProduct("Zapatilla ventas", 12900)
+    const made = await createPromo({ name: "De Ventas", items: [{ productId: p.id }] })
+    const sales = await listPromos("lucia")
+    expect(sales.some((x) => x.name === "De Ventas")).toBe(true)
+    const denied = await call("lucia", "POST", `${base}/promotions`, {
+      name: "No",
+      kind: "percent",
+      value: 10,
+      startsAt: iso(Date.now()),
+      endsAt: iso(Date.now() + HOUR),
+      items: [{ productId: p.id }],
+    })
+    expect(denied.status).toBe(403)
+    const id = made.json.promotion.id
+    expect((await call("lucia", "PATCH", `${base}/promotions/${id}`, { name: "Otro" })).status).toBe(
+      403,
+    )
+    expect((await call("lucia", "POST", `${base}/promotions/${id}/end`)).status).toBe(403)
+  })
+
+  it("se alarga, se cambia y se termina; una programada que no empezó se quita", async () => {
+    const p = await newProduct("Zapatilla alargar", 12900)
+    const promo = (
+      await createPromo({ name: "Alargar", endsAt: iso(Date.now() + 2 * HOUR), items: [{ productId: p.id }] })
+    ).json.promotion
+    const longer = iso(Date.now() + 72 * HOUR)
+    const patched = await call("rosa", "PATCH", `${base}/promotions/${promo.id}`, {
+      endsAt: longer,
+      name: "Alargada",
+      value: 25,
+    })
+    expect(patched.status, JSON.stringify(patched.json)).toBe(200)
+    expect(patched.json.promotion).toMatchObject({ name: "Alargada", value: 25 })
+    expect(Date.parse(patched.json.promotion.endsAt)).toBe(Date.parse(longer))
+    // Una que ya empezó no cambia su inicio.
+    const moved = await call("rosa", "PATCH", `${base}/promotions/${promo.id}`, {
+      startsAt: iso(Date.now() - 5 * HOUR),
+    })
+    expect(moved.status).toBe(409)
+    // Terminar ahora: queda terminada y su producto vuelve a su precio.
+    const ended = await call("rosa", "POST", `${base}/promotions/${promo.id}/end`)
+    expect(ended.json).toMatchObject({ removed: false })
+    expect((await listPromos()).find((x) => x.id === promo.id)!.state).toBe("ended")
+    const prices = await variantPrices(db.ownerDb, storeId, "2026-12-01", [
+      (await db.ownerDb.select().from(productVariant).where(eq(productVariant.productId, p.id)))[0]!
+        .id,
+    ])
+    expect(prices[0]!.pricing.promotion).toBeNull()
+    expect((await call("rosa", "PATCH", `${base}/promotions/${promo.id}`, { name: "x" })).status).toBe(
+      409,
+    )
+    // Programada: «Terminar ahora» la quita.
+    const later = (
+      await createPromo({
+        name: "Mañana",
+        startsAt: iso(Date.now() + 24 * HOUR),
+        endsAt: iso(Date.now() + 48 * HOUR),
+        items: [{ productId: p.id }],
+      })
+    ).json.promotion
+    expect((await call("rosa", "POST", `${base}/promotions/${later.id}/end`)).json.removed).toBe(
+      true,
+    )
+    expect((await listPromos()).some((x) => x.id === later.id)).toBe(false)
+  })
+})
+
+describe("un producto en una sola promoción por vez (D11)", () => {
+  it("al elegirlo, su fila dice en cuál está; «Pasarla a esta» lo saca de la otra en la misma transacción", async () => {
+    const p = await newProduct("Sandalia D11", 8900)
+    const q = await newProduct("Botín D11", 21900)
+    const first = (
+      await createPromo({ name: "Primera D11", items: [{ productId: p.id }, { productId: q.id }] })
+    ).json.promotion
+    const preview = await call("rosa", "POST", `${base}/promotions/preview`, {
+      kind: "percent",
+      value: 10,
+      startsAt: iso(Date.now()),
+      endsAt: iso(Date.now() + 24 * HOUR),
+      items: [{ productId: p.id }],
+    })
+    expect(preview.json.products[0].conflict).toMatchObject({
+      promotionId: first.id,
+      name: "Primera D11",
+    })
+    const body = {
+      name: "Segunda D11",
+      value: 10,
+      items: [{ productId: p.id }],
+      startsAt: iso(Date.now()),
+      endsAt: iso(Date.now() + 24 * HOUR),
+    }
+    // Sin decidir, no entra: nunca queda en las dos.
+    const refused = await createPromo(body)
+    expect(refused.status).toBe(409)
+    expect(refused.json.error).toMatchObject({ code: "PROMOTION_CONFLICT" })
+    expect(refused.json.error.fields).toMatchObject({ [p.id]: "Primera D11" })
+    expect((await listPromos()).some((x) => x.name === "Segunda D11")).toBe(false)
+    // «Pasarla a esta».
+    const moved = await createPromo({ ...body, moveProductIds: [p.id] })
+    expect(moved.status, JSON.stringify(moved.json)).toBe(201)
+    const all = await listPromos()
+    const old = all.find((x) => x.id === first.id)!
+    expect(old.items.map((i: Json) => i.productId)).toEqual([q.id])
+    expect(all.find((x) => x.name === "Segunda D11")!.items.map((i: Json) => i.productId)).toEqual([
+      p.id,
+    ])
+    // Con fechas que no se cruzan, entra sin aviso.
+    const apart = await createPromo({
+      ...body,
+      name: "Después D11",
+      startsAt: iso(Date.now() + 100 * HOUR),
+      endsAt: iso(Date.now() + 120 * HOUR),
+    })
+    expect(apart.status).toBe(201)
+  })
+
+  it("alargar una promoción hasta cruzar otra se frena; ya cruzadas, no se tocan", async () => {
+    const p = await newProduct("Zapatilla alargar D11", 12900)
+    const soon = (
+      await createPromo({
+        name: "Ahora D11",
+        endsAt: iso(Date.now() + 2 * HOUR),
+        items: [{ productId: p.id }],
+      })
+    ).json.promotion
+    await createPromo({
+      name: "Luego D11",
+      startsAt: iso(Date.now() + 3 * HOUR),
+      endsAt: iso(Date.now() + 30 * HOUR),
+      items: [{ productId: p.id }],
+    })
+    const clash = await call("rosa", "PATCH", `${base}/promotions/${soon.id}`, {
+      endsAt: iso(Date.now() + 10 * HOUR),
+    })
+    expect(clash.status).toBe(409)
+    expect(clash.json.error.code).toBe("PROMOTION_CONFLICT")
+    // Un cambio de nombre no vuelve a mirar nada.
+    expect(
+      (await call("rosa", "PATCH", `${base}/promotions/${soon.id}`, { name: "Ahora D11 b" })).status,
+    ).toBe(200)
+  })
+})
+
+describe("lo que te queda por par (solo con costos)", () => {
+  it("dice cuánto queda, cuándo se pierde y cuándo falta el costo; Ventas no lo recibe", async () => {
+    const zapatilla = await newProduct("Zapatilla margen", 12900, {
+      costCents: 6800,
+      minPriceCents: 11000,
+    })
+    const lona = await newProduct("Lona margen", 11900, { costCents: 9800 })
+    const sandalia = await newProduct("Sandalia margen", 8900)
+    const window = { startsAt: iso(Date.now()), endsAt: iso(Date.now() + 24 * HOUR) }
+    const seen = await call("rosa", "POST", `${base}/promotions/preview`, {
+      kind: "percent",
+      value: 20,
+      ...window,
+      items: [{ productId: zapatilla.id }, { productId: lona.id }, { productId: sandalia.id }],
+    })
+    expect(seen.status, JSON.stringify(seen.json)).toBe(200)
+    const [z, l, s] = seen.json.products as Json[]
+    // 129 − 20 % = 103.20; costo 68: quedan 35.20; bajo el mínimo (110) por 6.80.
+    expect(z).toMatchObject({
+      listCents: 12900,
+      priceCents: 10320,
+      costCents: 6800,
+      leftCents: 3520,
+      belowMinCents: 680,
+    })
+    // 119 − 20 % = 95.20; costo 98: pierde 2.80.
+    expect(l).toMatchObject({ priceCents: 9520, costCents: 9800, leftCents: -280 })
+    // Sin costo: no se inventa uno.
+    expect(s).toMatchObject({ priceCents: 7120, costCents: null, leftCents: null })
+    // Con precio especial y «lleva más», el mismo cálculo.
+    const price = await call("rosa", "POST", `${base}/promotions/preview`, {
+      kind: "price",
+      value: 9900,
+      ...window,
+      items: [{ productId: zapatilla.id }],
+    })
+    expect(price.json.products[0]).toMatchObject({ priceCents: 9900, leftCents: 3100 })
+    // Ventas no puede preparar una promoción, y la lista que ve no trae costos.
+    const sales = await call("lucia", "POST", `${base}/promotions/preview`, {
+      kind: "percent",
+      value: 20,
+      ...window,
+      items: [{ productId: zapatilla.id }],
+    })
+    expect(sales.status).toBe(403)
+    expect(JSON.stringify(await listPromos("lucia"))).not.toMatch(/cost|leftCents/i)
+  })
+})
+
+describe("relámpago: el precio se gana al pedir (D12 a D14)", () => {
+  it("separa lo que pide con el plazo para pagar y cuenta sus pares contra el tope", async () => {
+    const p = await newProduct("Sandalia relámpago", 8900, { stock: 30 })
+    const flash = (
+      await createPromo({
+        name: "Relámpago sandalias",
+        kind: "price",
+        value: 6900,
+        flash: true,
+        unitLimit: 5,
+        payMinutes: 30,
+        startsAt: iso(Date.now() - HOUR),
+        endsAt: iso(Date.now() + 3 * HOUR),
+        items: [{ productId: p.id }],
+      })
+    ).json.promotion
+    const now = new Date()
+    // La vitrina: hora de fin, hora del servidor y cuántas quedan (el tope de la oferta, no el stock).
+    const seen = await showcaseIn(db.ownerDb, buckets.store, storeId, p.id, 60, now)
+    expect(seen.product.variants[0]!.promotion).toMatchObject({
+      flash: {
+        endsAt: flash.endsAt,
+        serverNow: now.toISOString(),
+        remaining: 5,
+        unitLimit: 5,
+      },
+    })
+    expect(seen.product.variants[0]!.priceCents).toBe(6900)
+
+    const first = await place(p.variantId, 2, now)
+    expect(first.totalCents).toBe(6900 * 2 + 1000)
+    // Separó sus pares y le dio 30 minutos, no las 24 horas de siempre.
+    expect(first.heldUntil!.getTime()).toBe(now.getTime() + 30 * 60_000)
+    expect(await unitsUsed(flash.id, now)).toBe(2)
+    const after = await showcaseIn(db.ownerDb, buckets.store, storeId, p.id, 60, now)
+    expect(after.product.variants[0]!.promotion!.flash!.remaining).toBe(3)
+
+    // Pide más de las que quedan: no se mezclan dos precios en una línea.
+    await expect(place(p.variantId, 4, now)).rejects.toMatchObject({ code: "VALIDATION_ERROR" })
+    await expect(place(p.variantId, 4, now)).rejects.toThrow(/Solo quedan 3 a S\/\s69/)
+    expect(await unitsUsed(flash.id, now)).toBe(2)
+  })
+
+  it("dos pedidos por el último par: uno se lo lleva, el otro vuelve al precio de siempre", async () => {
+    const p = await newProduct("Botín último par", 21900, { stock: 10 })
+    const flash = (
+      await createPromo({
+        name: "Último par",
+        kind: "price",
+        value: 17900,
+        flash: true,
+        unitLimit: 1,
+        payMinutes: 15,
+        endsAt: iso(Date.now() + 3 * HOUR),
+        items: [{ productId: p.id }],
+      })
+    ).json.promotion
+    const now = new Date()
+    const results = await Promise.allSettled([place(p.variantId, 1, now), place(p.variantId, 1, now)])
+    const ok = results.filter((r) => r.status === "fulfilled")
+    const failed = results.filter((r) => r.status === "rejected")
+    // Uno se lleva el par a S/ 179; el otro pidió justo a la vez y ya no hay oferta: su precio es el de lista.
+    expect(ok.length).toBe(2)
+    const totals = ok
+      .map((r) => (r as PromiseFulfilledResult<{ totalCents: number }>).value.totalCents)
+      .sort()
+    expect(failed.length).toBe(0)
+    expect(totals).toEqual([17900 + 1000, 21900 + 1000])
+    expect(await unitsUsed(flash.id, now)).toBe(1)
+    const seen = await showcaseIn(db.ownerDb, buckets.store, storeId, p.id, 60, now)
+    // Se acabaron las de oferta: la vitrina vuelve al precio de siempre y el contador se va.
+    expect(seen.product.variants[0]!.promotion).toBeNull()
+    expect(seen.product.variants[0]!.priceCents).toBe(21900)
+  })
+
+  it("un pedido anulado o vencido devuelve sus pares a la oferta", async () => {
+    const p = await newProduct("Sandalia anulada", 8900, { stock: 10 })
+    const flash = (
+      await createPromo({
+        name: "Anulada",
+        kind: "price",
+        value: 6900,
+        flash: true,
+        unitLimit: 2,
+        payMinutes: 30,
+        endsAt: iso(Date.now() + 3 * HOUR),
+        items: [{ productId: p.id }],
+      })
+    ).json.promotion
+    const now = new Date()
+    const one = await place(p.variantId, 1, now)
+    const two = await place(p.variantId, 1, now)
+    expect(await unitsUsed(flash.id, now)).toBe(2)
+    // Vence lo separado: sus pares vuelven aunque gestorIA todavía no lo anule.
+    expect(await unitsUsed(flash.id, new Date(now.getTime() + 31 * 60_000))).toBe(0)
+    // Anulado a mano: vuelve la oferta si todavía corre.
+    expect((await call("rosa", "POST", `${base}/orders/${one.id}/cancel`, { reason: "Ya no lo quiso" })).status).toBe(200)
+    expect(await unitsUsed(flash.id, now)).toBe(1)
+    const again = await place(p.variantId, 1, now)
+    expect(again.totalCents).toBe(6900 + 1000)
+    expect(two.id).not.toBe(again.id)
+  })
+
+  it("el fin de la oferta en medio de un pedido no lo cambia: conserva su precio hasta que vence lo separado", async () => {
+    const p = await newProduct("Sandalia fin", 8900, { stock: 10 })
+    const flash = (
+      await createPromo({
+        name: "Fin en medio",
+        kind: "price",
+        value: 6900,
+        flash: true,
+        payMinutes: 30,
+        endsAt: iso(Date.now() + 3 * HOUR),
+        items: [{ productId: p.id }],
+      })
+    ).json.promotion
+    const now = new Date()
+    const order = await place(p.variantId, 1, now)
+    expect(order.totalCents).toBe(7900)
+    // La oferta termina.
+    await db.ownerDb
+      .update(promotion)
+      .set({ startsAt: new Date(now.getTime() - 5 * HOUR), endsAt: new Date(now.getTime() - 1000) })
+      .where(eq(promotion.id, flash.id))
+    const prices = await variantPrices(db.ownerDb, storeId, "2026-12-01", [p.variantId])
+    expect(prices[0]!.pricing.promotion).toBeNull()
+    const [row] = await db.ownerDb.select().from(saleOrder).where(eq(saleOrder.id, order.id))
+    expect(row).toMatchObject({ totalCents: 7900, state: "to_pay" })
+    // Quien pide ahora paga el de siempre.
+    const late = await place(p.variantId, 1, new Date())
+    expect(late.totalCents).toBe(8900 + 1000)
+    // Paga con la oferta ya terminada, dentro de sus 30 minutos: queda pagado a S/ 69.
+    const form = new FormData()
+    form.set("amountCents", "7900")
+    form.set("operation", "1234567")
+    const receipt = await app.request(`${SERVER}${base}/orders/${order.id}/receipt`, {
+      method: "POST",
+      headers: { origin: WEB, authorization: `Bearer ${tokens.rosa}` },
+      body: form,
+    })
+    expect(receipt.status).toBe(200)
+    const orderJson = ((await receipt.json()) as Json).order
+    const pay = orderJson.payments.find((x: Json) => x.status === "to_confirm")
+    const reviewed = await call("rosa", "POST", `${base}/orders/${order.id}/payments/${pay.id}/review`, {
+      decision: "confirm",
+      notify: false,
+    })
+    expect(reviewed.status, JSON.stringify(reviewed.json)).toBe(200)
+    expect(reviewed.json.order).toMatchObject({ state: "to_ship", paid: true, totalCents: 7900 })
+  })
+
+  it("la vitrina lo cuenta a la hora del servidor y el carrito avisa si el precio cambió antes de pedir (CART_CHANGED)", async () => {
+    const p = await newProduct("Sandalia carrito", 8900, { stock: 10 })
+    const flash = (
+      await createPromo({
+        name: "Carrito relámpago",
+        kind: "price",
+        value: 6900,
+        flash: true,
+        payMinutes: 30,
+        endsAt: iso(Date.now() + 3 * HOUR),
+        items: [{ productId: p.id }],
+      })
+    ).json.promotion
+    const make = await call("rosa", "POST", "/public/stores/calzadosrosa/carts", {})
+    const path = `/public/stores/calzadosrosa/carts/${make.json.cart.id}`
+    const key = make.json.key as string
+    const cart = (method: string, sub: string, body: unknown) =>
+      app.request(`${SERVER}${path}${sub}`, {
+        method,
+        headers: { "content-type": "application/json", origin: WEB, authorization: `Bearer ${key}` },
+        body: JSON.stringify(body),
+      })
+    const lines = await cart("PUT", "/lines", {
+      version: 1,
+      lines: [{ variantId: p.variantId, quantity: 1 }],
+    })
+    const withLines = (await lines.json()) as Json
+    expect(withLines.cart.lines[0].promotion).toMatchObject({
+      name: "Carrito relámpago",
+      flash: { endsAt: flash.endsAt, remaining: null },
+    })
+    expect(withLines.cart.lines[0].unitCents).toBe(6900)
+    expect(typeof withLines.cart.lines[0].promotion.flash.serverNow).toBe("string")
+    const delivery = await cart("PUT", "/delivery", {
+      version: 2,
+      deliveryMethodId,
+      address: "Av. Los Olivos 123",
+      customerName: "Ana",
+      customerPhone: "987654321",
+    })
+    expect(delivery.status).toBe(200)
+    // La oferta termina mientras la clienta mira el carrito.
+    await db.ownerDb
+      .update(promotion)
+      .set({ startsAt: new Date(Date.now() - 5 * HOUR), endsAt: new Date(Date.now() - 1000) })
+      .where(eq(promotion.id, flash.id))
+    const stale = await cart("POST", "/orders", {
+      version: 3,
+      paymentMethodId,
+      seenTotalCents: 7900,
+    })
+    expect(stale.status).toBe(409)
+    expect(((await stale.json()) as Json).error.code).toBe("CART_CHANGED")
+    // No se pidió nada a ciegas; con el total nuevo a la vista, sí.
+    const view = (await (await cart("GET", "", undefined)).json()) as Json
+    expect(view.cart.state).toBe("editing")
+    expect(view.cart.quote.totalCents).toBe(9900)
+    const fresh = await cart("POST", "/orders", {
+      version: 3,
+      paymentMethodId,
+      seenTotalCents: 9900,
+    })
+    expect(fresh.status).toBe(201)
+    expect(((await fresh.json()) as Json).cart.order.totalCents).toBe(9900)
+  })
+})
+
+describe("un pago que llega con la relámpago vencida (D15)", () => {
+  /** Un pedido de relámpago por pagar que venció y gestorIA anuló. */
+  async function expiredOrder(name: string, stock = 10) {
+    const p = await newProduct(name, 8900, { stock })
+    const flash = (
+      await createPromo({
+        name: `Relámpago ${name}`,
+        kind: "price",
+        value: 6900,
+        flash: true,
+        unitLimit: 5,
+        payMinutes: 15,
+        endsAt: iso(Date.now() + 3 * HOUR),
+        items: [{ productId: p.id }],
+      })
+    ).json.promotion
+    const order = await place(p.variantId, 1, new Date())
+    await db.ownerDb
+      .update(saleOrder)
+      .set({ heldUntil: new Date(Date.now() - 60_000) })
+      .where(eq(saleOrder.id, order.id))
+    expect(
+      await cancelExpiredIn(db.ownerDb, storeId, new Date(Date.now() + CANCEL_GRACE_MS)),
+    ).toBeGreaterThanOrEqual(1)
+    const [row] = await db.ownerDb.select().from(saleOrder).where(eq(saleOrder.id, order.id))
+    expect(row).toMatchObject({ state: "cancelled", cancelReason: EXPIRED_REASON })
+    return { p, flash, order }
+  }
+  const arrive = (orderId: string, ref: string, amountCents = 7900) =>
+    db.ownerDb.transaction((tx) =>
+      recordGatewayPaymentIn(
+        tx as unknown as Db,
+        storeId,
+        "mercadopago",
+        { ref, amountCents, currency: "PEN" },
+        { attemptId: null, orderId },
+      ),
+    )
+  const toDo = async (orderId: string) =>
+    ((await call("rosa", "GET", `${base}/home`)).json.toDo as Json[]).filter(
+      (x) => x.kind === "payment" && x.orderId === orderId,
+    )
+  const detail = async (id: string) => (await call("rosa", "GET", `${base}/orders/${id}`)).json.order as Json
+
+  it("va a «Te toca» sin confirmarse ni cobrarse sola, y aceptarlo a ese precio revive el pedido", async () => {
+    const { order, flash } = await expiredOrder("Aceptar")
+    await arrive(order.id, "mp-aceptar-1")
+    const items = await toDo(order.id)
+    expect(items).toHaveLength(1)
+    expect(items[0]).toMatchObject({ expired: true, amountCents: 7900, byLink: true })
+    // Sigue anulado y sus pares siguen fuera de la oferta: nada se aceptó solo.
+    expect(await detail(order.id)).toMatchObject({ state: "cancelled", flashExpired: true })
+    expect(await unitsUsed(flash.id)).toBe(0)
+
+    const accepted = await call(
+      "rosa",
+      "POST",
+      `${base}/orders/${order.id}/payments/${items[0]!.paymentId}/review`,
+      { decision: "confirm", acceptExpired: true, notify: false },
+    )
+    expect(accepted.status, JSON.stringify(accepted.json)).toBe(200)
+    expect(accepted.json.order).toMatchObject({
+      state: "to_ship",
+      paid: true,
+      totalCents: 7900,
+      cancelReason: null,
+    })
+    // Sus pares vuelven a contar en la oferta, a lo que se vendió.
+    expect(await unitsUsed(flash.id)).toBe(1)
+    expect(await toDo(order.id)).toHaveLength(0)
+    // No quedó nada por devolver.
+    const home = (await call("rosa", "GET", `${base}/home`)).json.toDo as Json[]
+    expect(home.some((x) => x.kind === "refund_due" && x.orderId === order.id)).toBe(false)
+  })
+
+  it("devolver confirma que el dinero llegó y queda por devolver; el pedido sigue anulado", async () => {
+    const { order, flash } = await expiredOrder("Devolver")
+    await arrive(order.id, "mp-devolver-1")
+    const [item] = await toDo(order.id)
+    const back = await call(
+      "rosa",
+      "POST",
+      `${base}/orders/${order.id}/payments/${item!.paymentId}/review`,
+      { decision: "confirm", notify: false },
+    )
+    expect(back.status, JSON.stringify(back.json)).toBe(200)
+    expect(back.json.order.state).toBe("cancelled")
+    const home = (await call("rosa", "GET", `${base}/home`)).json.toDo as Json[]
+    expect(home.find((x) => x.kind === "refund_due" && x.orderId === order.id)).toMatchObject({
+      cents: 7900,
+      cancelled: true,
+    })
+    expect(await unitsUsed(flash.id)).toBe(0)
+  })
+
+  it("si ya no hay stock no se revive: se devuelve; decir «aceptar» en uno que no venció en relámpago no vale", async () => {
+    const { order, p } = await expiredOrder("Sin stock", 1)
+    await arrive(order.id, "mp-sin-stock-1")
+    // Se vendió el único par que quedaba mientras tanto.
+    await db.ownerDb.execute(sql`update product_variant set stock = 0 where id = ${p.variantId}`)
+    const [item] = await toDo(order.id)
+    const denied = await call(
+      "rosa",
+      "POST",
+      `${base}/orders/${order.id}/payments/${item!.paymentId}/review`,
+      { decision: "confirm", acceptExpired: true, notify: false },
+    )
+    expect(denied.status).toBe(409)
+    expect(denied.json.error.code).toBe("NOT_ENOUGH_STOCK")
+    // El pago sigue esperando a una persona y el pedido, anulado.
+    expect(await detail(order.id)).toMatchObject({ state: "cancelled" })
+    expect(await toDo(order.id)).toHaveLength(1)
+    // Un pedido común nunca se revive así.
+    const plain = await newProduct("Zapatilla común", 12900)
+    const normal = await place(plain.variantId, 1, new Date())
+    await call("rosa", "POST", `${base}/orders/${normal.id}/cancel`, { reason: "Ya no lo quiso" })
+    await arrive(normal.id, "mp-comun-1", 13900)
+    const [common] = await toDo(normal.id)
+    expect(common!.expired).toBe(false)
+    const refused = await call(
+      "rosa",
+      "POST",
+      `${base}/orders/${normal.id}/payments/${common!.paymentId}/review`,
+      { decision: "confirm", acceptExpired: true, notify: false },
+    )
+    expect(refused.status).toBe(409)
+    expect(refused.json.error.code).toBe("NOT_EXPIRED")
+  })
+
+  it("el mismo aviso dos veces no cobra dos veces; un segundo pago distinto queda por devolver", async () => {
+    const { order } = await expiredOrder("Pago doble")
+    await arrive(order.id, "mp-doble-1")
+    await arrive(order.id, "mp-doble-1")
+    const rows = await db.ownerDb
+      .select()
+      .from(orderPayment)
+      .where(eq(orderPayment.orderId, order.id))
+    expect(rows).toHaveLength(1)
+    // Lo acepta; si la clienta vuelve a pagar con otro pago, no se confirma solo ni se cobra otra vez.
+    const [item] = await toDo(order.id)
+    await call("rosa", "POST", `${base}/orders/${order.id}/payments/${item!.paymentId}/review`, {
+      decision: "confirm",
+      acceptExpired: true,
+      notify: false,
+    })
+    await arrive(order.id, "mp-doble-2")
+    const second = (await detail(order.id)).payments.filter((x: Json) => x.status === "to_confirm")
+    expect(second).toHaveLength(1)
+    const confirmed = await call(
+      "rosa",
+      "POST",
+      `${base}/orders/${order.id}/payments/${second[0].id}/review`,
+      { decision: "confirm", notify: false },
+    )
+    expect(confirmed.status).toBe(200)
+    const home = (await call("rosa", "GET", `${base}/home`)).json.toDo as Json[]
+    expect(home.find((x) => x.kind === "refund_due" && x.orderId === order.id)).toMatchObject({
+      cents: 7900,
+    })
+  })
+})
+
+it("no deja huérfano ningún producto en dos promociones que corran a la vez", async () => {
+  const rows = await db.ownerDb
+    .select({
+      productId: promotionItem.productId,
+      id: promotion.id,
+      startsAt: promotion.startsAt,
+      endsAt: sql<Date>`least(${promotion.endsAt}, coalesce(${promotion.endedAt}, ${promotion.endsAt}))`,
+    })
+    .from(promotionItem)
+    .innerJoin(promotion, eq(promotion.id, promotionItem.promotionId))
+  const by = Map.groupBy(rows, (r) => r.productId)
+  for (const [, list] of by)
+    for (const a of list)
+      for (const b of list)
+        if (a.id !== b.id)
+          expect(a.startsAt < new Date(b.endsAt) && new Date(b.startsAt) < new Date(a.endsAt)).toBe(
+            false,
+          )
+})

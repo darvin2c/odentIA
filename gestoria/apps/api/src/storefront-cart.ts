@@ -32,7 +32,7 @@ import {
   todayIn,
   variantPrices,
 } from "./orders.js"
-import { autoUnitCents } from "./pricing.js"
+import { autoUnit } from "./pricing.js"
 import { COLLECTION_RANK } from "./settings.js"
 import { agencyOf, documentOf, pickupLine } from "./sofi/tools.js"
 import { FEW } from "./storefront.js"
@@ -116,6 +116,11 @@ export const cartOrderInput = z.object({
   version,
   paymentMethodId: z.uuid("Elige cómo pagas"),
   paysWithCents: z.int().min(1, "Escribe con cuánto pagas").max(100_000_000).nullish(),
+  /**
+   * El total que la clienta tenía a la vista al tocar «Pedir» (D12): si la oferta cambió antes
+   * (terminó, se acabaron las unidades), el precio nuevo se le muestra y no se pide a ciegas.
+   */
+  seenTotalCents: z.int().min(0).max(1_000_000_000).nullish(),
 })
 export const cartAbandonInput = z.object({ orderId: z.uuid() })
 
@@ -145,8 +150,8 @@ const orderOpen = () =>
     "ORDER_OPEN",
     "Ya tienes un pedido por pagar: págalo o déjalo para cambiar tu carrito.",
   )
-const cartChanged = () =>
-  new StoreError(409, "CART_CHANGED", "Tu carrito cambió. Míralo otra vez antes de seguir.")
+const cartChanged = (message = "Tu carrito cambió. Míralo otra vez antes de seguir.") =>
+  new StoreError(409, "CART_CHANGED", message)
 
 export async function storeOfLink(ownerDb: Db, link: string): Promise<string> {
   const [row] = /^[a-z0-9-]{3,63}$/.test(link)
@@ -351,18 +356,40 @@ async function checkLinesIn(
         variantName: null,
         unitCents: null,
         listUnitCents: null,
+        promotion: null,
         problem: { code: "unavailable", message: "Ese producto ya no está en la web de la tienda" },
       }
     const short = !row.sellsWithoutStock && row.stock < line.quantity
+    const picked = autoUnit(
+      { ...row.pricing, comboPercentOff: combo.get(row.productId) ?? null },
+      bought.get(row.productId)!,
+    )
+    const offer = picked.reason === "promocion" ? row.pricing.promotion : null
     return {
       ...line,
       productId: row.productId,
       productName: row.productName,
       variantName: row.variantName,
-      unitCents: autoUnitCents(
-        { ...row.pricing, comboPercentOff: combo.get(row.productId) ?? null },
-        bought.get(row.productId)!,
-      ),
+      unitCents: picked.cents,
+      /**
+       * La promoción con que sale hoy. En una relámpago, su hora de fin, cuántas quedan y la hora
+       * del servidor (D14): el contador no se apoya en el reloj del celular.
+       */
+      promotion: offer
+        ? {
+            name: offer.name,
+            ...(offer.flash
+              ? {
+                  flash: {
+                    endsAt: offer.endsAt.toISOString(),
+                    serverNow: now.toISOString(),
+                    remaining: offer.remaining,
+                    unitLimit: offer.unitLimit,
+                  },
+                }
+              : {}),
+          }
+        : null,
       listUnitCents: row.pricing.listUnitCents,
       problem: !short
         ? null
@@ -495,6 +522,7 @@ async function viewIn(deps: StorefrontCartDeps, tx: Db, storeId: string, cart: C
           storeId,
           orderInputOf(cart, resolved, payments[0].id),
           today,
+          { now },
         )
         if (result.quote)
           quote = {
@@ -761,6 +789,15 @@ export async function orderCart(
     if (first) throw new StoreError(409, "CART_UNAVAILABLE", first, fields)
     const resolved = await resolveDeliveryIn(tx, storeId, cart.delivery)
     const order = orderInputOf(cart, resolved, input.paymentMethodId, input.paysWithCents ?? null)
+    // D12: el precio lo pone el servidor al pedir. Si lo que la clienta tenía a la vista ya no vale
+    // (terminó la oferta, se acabaron las unidades), se le muestra el nuevo total antes de pedir.
+    if (input.seenTotalCents != null) {
+      const quoted = await quoteOrderIn(tx, storeId, order, await todayIn(tx, storeId, now), {
+        now,
+      })
+      if (quoted.quote && quoted.quote.totalCents !== input.seenTotalCents)
+        throw cartChanged("Cambió el precio de algo de tu carrito (una oferta terminó). Revisa tu total.")
+    }
     const [previous] = await tx
       .select({ customerId: saleOrder.customerId })
       .from(storefrontCartOrder)
