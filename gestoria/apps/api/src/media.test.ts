@@ -509,6 +509,25 @@ describe("el video corto", () => {
       ).toBe(200)
   })
 
+  it("un producto con el slug «promo» conserva su /media, y /promo/<id> sigue siendo la promoción", async () => {
+    const [was] = await db.ownerDb
+      .select({ slug: product.webSlug })
+      .from(product)
+      .where(eq(product.id, zapatilla))
+    await db.ownerDb.update(product).set({ webSlug: "promo" }).where(eq(product.id, zapatilla))
+    try {
+      const media = await call(null, "GET", "/storefront/calzadosrosa/promo/media")
+      expect(media.status).toBe(200)
+      expect(media.json.videos).toHaveLength(1)
+      // La página de una promoción es otra cosa: un id que no existe da 404 como siempre.
+      expect(
+        (await call(null, "GET", `/storefront/calzadosrosa/promo/${randomUUID()}`)).status,
+      ).toBe(404)
+    } finally {
+      await db.ownerDb.update(product).set({ webSlug: was!.slug }).where(eq(product.id, zapatilla))
+    }
+  })
+
   it("la vitrina no muestra lo que no está en la web ni lo de un link que no es", async () => {
     await db.ownerDb.update(product).set({ webVisible: false }).where(eq(product.id, zapatilla))
     expect(

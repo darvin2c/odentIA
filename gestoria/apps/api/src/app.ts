@@ -1118,24 +1118,6 @@ export function createApp(deps: AppDeps) {
     return c.json(catalog)
   })
 
-  // La página de una promoción (`/promo/<id>`): lo que lleva el link de las publicaciones de Meta.
-  // Sin caché compartida: la hora y lo que queda de la oferta salen del servidor.
-  app.get("/storefront/:link/promo/:promotionId", async (c) => {
-    c.header("access-control-allow-origin", "*")
-    const limited = showcaseTooMany(c)
-    if (limited) return limited
-    const page = await publicPromotion(
-      deps.ownerDb,
-      deps.storage,
-      c.req.param("link"),
-      c.req.param("promotionId"),
-    )
-    c.header("x-content-type-options", "nosniff")
-    if (!page) return c.json(errorBody(c, "NOT_FOUND", "No encontramos esa promoción"), 404)
-    c.header("cache-control", "no-store")
-    return c.json(page)
-  })
-
   app.get("/storefront/:link/:producto/media", async (c) => {
     c.header("access-control-allow-origin", "*")
     const limited = showcaseTooMany(c)
@@ -1152,6 +1134,25 @@ export function createApp(deps: AppDeps) {
     // Menos que lo que valen los enlaces: lo guardado nunca trae uno vencido.
     c.header("cache-control", "public, max-age=300")
     return c.json(media)
+  })
+
+  // La página de una promoción (`/promo/<id>`): lo que lleva el link de las publicaciones de Meta.
+  // Va después de `/:producto/media`: un producto con el slug «promo» no pierde su `/media`.
+  // Sin caché compartida: la hora y lo que queda de la oferta salen del servidor.
+  app.get("/storefront/:link/promo/:promotionId", async (c) => {
+    c.header("access-control-allow-origin", "*")
+    const limited = showcaseTooMany(c)
+    if (limited) return limited
+    const page = await publicPromotion(
+      deps.ownerDb,
+      deps.storage,
+      c.req.param("link"),
+      c.req.param("promotionId"),
+    )
+    c.header("x-content-type-options", "nosniff")
+    if (!page) return c.json(errorBody(c, "NOT_FOUND", "No encontramos esa promoción"), 404)
+    c.header("cache-control", "no-store")
+    return c.json(page)
   })
 
   // La captura que sube la clienta en la página de su pedido (lienzo de pasarelas, decisión 29): una
