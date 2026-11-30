@@ -449,11 +449,22 @@ function PauseSheet({
  * `days` es lo que mandó el servidor: lo marcado y sin enviar, «Deshacer» y lo rechazado salen
  * aquí de la cola abierta con `useQueue`.
  */
+/** Mientras llega la lista del servidor se ve la guardada, con su hora. */
+function Updating({ savedAt }: { savedAt: number }) {
+  const at = new Date(savedAt).toLocaleTimeString("es-PE", { hour: "numeric", minute: "2-digit" })
+  return (
+    <Note icon="clock">
+      {`Actualizando… Ves la lista de las ${at.replace(/\.$/, "")}.`}
+    </Note>
+  )
+}
+
 export function Today({
   days: given,
   ready,
   error,
   offline,
+  savedAt,
   enqueue,
   photoHeaders,
   trip,
@@ -470,6 +481,8 @@ export function Today({
   error: string
   /** El error es la falta de señal; si no, se dice el error de verdad. */
   offline: boolean
+  /** De cuándo es la lista guardada que se ve; null si es la del servidor. */
+  savedAt?: number | null
   enqueue: Enqueue
   photoHeaders?: Record<string, string>
   trip: Trip
@@ -586,6 +599,8 @@ export function Today({
             <Note tone="warn" icon={offline ? "nosig" : "warn"}>
               {offline ? "Sin señal: la lista puede estar atrasada." : `${error} La lista puede estar atrasada.`}
             </Note>
+          ) : savedAt ? (
+            <Updating savedAt={savedAt} />
           ) : null}
           <SofiAttentive size={112} />
           <T size={18} weight={600} style={{ textAlign: "center" }}>
@@ -621,6 +636,8 @@ export function Today({
           <Note tone="warn" icon={offline ? "nosig" : "warn"}>
             {offline ? "Sin señal: la lista puede estar atrasada." : `${error} La lista puede estar atrasada.`}
           </Note>
+        ) : savedAt ? (
+          <Updating savedAt={savedAt} />
         ) : null}
         {waiting.some((item) => item.tries > 0) ? (
           <Note tone="ink" icon="nosig" alert>

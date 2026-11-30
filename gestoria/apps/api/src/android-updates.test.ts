@@ -5,7 +5,9 @@ import { join } from "node:path"
 import { describe, expect, it, vi } from "vitest"
 import {
   buildUpdate,
+  isNewerVersion,
   pointerName,
+  publishedVersion,
   type UpdateSource,
   updateFor,
   urlSource,
@@ -55,6 +57,27 @@ function manifestPart(body: string, boundary: string) {
 }
 
 describe("actualizaciones por aire de Reparto", () => {
+  it("lleva la versión que ve la gente y no deja repetirla ni bajarla", () => {
+    const update = buildUpdate({
+      metadata,
+      read,
+      runtimeVersion: RUNTIME,
+      filesBase: FILES,
+      privateKey: pem,
+      courierVersion: "2.1.0",
+    })
+    const pointer = new TextEncoder().encode(JSON.stringify(update.published))
+    expect(publishedVersion(pointer)).toBe("2.1.0")
+    expect(publishedVersion(new TextEncoder().encode(JSON.stringify(build().published)))).toBeNull()
+    expect(isNewerVersion("2.1.0", null)).toBe(true)
+    expect(isNewerVersion("2.1.1", "2.1.0")).toBe(true)
+    expect(isNewerVersion("2.10.0", "2.9.5")).toBe(true)
+    expect(isNewerVersion("3.0.0", "2.9.5")).toBe(true)
+    expect(isNewerVersion("2.1.0", "2.1.0")).toBe(false)
+    expect(isNewerVersion("2.0.9", "2.1.0")).toBe(false)
+    expect(() => isNewerVersion("2.1", null)).toThrow()
+  })
+
   it("sirve el manifiesto firmado tal cual, con la huella de cada archivo", async () => {
     const update = build()
     const reply = await updateFor(sourceOf(update), headers)

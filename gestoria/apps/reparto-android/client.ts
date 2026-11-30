@@ -18,12 +18,49 @@ export function clearIdentity() {
   cached = null
 }
 
+/** Android no corta solo una consulta sin respuesta: sin límite, la app se quedaba esperando. */
+export const WAIT_MS = 20_000
+/** Una foto con poca señal tarda más. */
+export const UPLOAD_WAIT_MS = 90_000
+
 async function send(url: string, init: RequestInit) {
+  // Quien trae su propia señal (la cola) decide cuánto esperar.
+  const abort = init.signal ? null : new AbortController()
+  const upload = typeof FormData !== "undefined" && init.body instanceof FormData
+  const timer = abort ? setTimeout(() => abort.abort(), upload ? UPLOAD_WAIT_MS : WAIT_MS) : null
   try {
-    return await fetch(url, init)
+    return await fetch(url, abort ? { ...init, signal: abort.signal } : init)
   } catch {
     throw new HttpError(0, "No hay conexión. Vuelve a intentarlo cuando tengas señal.")
+  } finally {
+    if (timer) clearTimeout(timer)
   }
+}
+
+/**
+ * La app abre con la cuenta de la última vez y la comprueba por detrás: hasta que la cuenta
+ * responda, no se pide ningún permiso de gestorIA. Si no responde, se vuelve a comprobar con el
+ * siguiente pedido.
+ */
+let check: (() => Promise<void>) | null = null
+let checking: Promise<void> | null = null
+
+export function requireCheck(next: (() => Promise<void>) | null) {
+  check = next
+  checking = null
+}
+
+async function checked() {
+  const pending = check
+  if (!pending) return
+  checking ??= pending()
+    .then(() => {
+      if (check === pending) check = null
+    })
+    .finally(() => {
+      checking = null
+    })
+  await checking
 }
 
 export const BLOCKED = "Tu cuenta está bloqueada. Escribe a soporte@gestoria24.com."
@@ -111,6 +148,10 @@ export async function redeemMailLink(link: MailLink): Promise<MailOutcome> {
 }
 
 export async function authHeaders(refresh = false) {
+  const asked = generation
+  await checked()
+  // La comprobación encontró otra cuenta (o ninguna): lo pedido antes no sale.
+  if (asked !== generation) throw new HttpError(401, "La cuenta ha cambiado.")
   if (!cached || refresh || cached.until < Date.now()) {
     const owner = generation
     const result = await account<{ token: string }>("/token")

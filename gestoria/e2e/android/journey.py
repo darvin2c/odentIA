@@ -359,6 +359,7 @@ def main():
             assert not send(STORE + "/dispatch/couriers-live", token=token("rosa")), "La tienda aún ve el viaje terminado"
             print("Verificados en Android: entrada, perfil, QR, alta por tienda, salida, cobro y entrega.", flush=True)
             gallery(seed)
+            open_without_server()
             adb("shell", "am", "force-stop", PACKAGE)
             send(ACCOUNT + "/__como/nadie", {})
             adb("shell", "am", "start", "-n", PACKAGE + "/.MainActivity")
@@ -371,6 +372,27 @@ def main():
     print("Estado del pedido de ensayo:", result.get("state"), flush=True)
     print("Pantalla:", [n.get("text") or n.get("content-desc") for n in screen() if n.get("text") or n.get("content-desc")], flush=True)
     raise AssertionError("La tienda no recibió el pago y la entrega")
+
+
+def open_without_server():
+    """Cerrada del todo y sin servidor, abre en «Hoy» con lo guardado (ADR 0253)."""
+    adb("shell", "am", "force-stop", PACKAGE)
+    for port in ("4710", "4711"):
+        adb("reverse", "--remove", "tcp:" + port)
+    try:
+        started = time.monotonic()
+        launch = adb("shell", "am", "start", "-W", "-n", PACKAGE + "/.MainActivity")
+        wait(r"HOY · .*", timeout=15)
+        seconds = time.monotonic() - started
+        total = re.search(r"TotalTime: (\d+)", launch)
+        print(f"Apertura sin servidor: primera pantalla {total.group(1) if total else '?'} ms; "
+              f"«Hoy» comprobado a los {seconds:.1f} s (incluye leer la pantalla).", flush=True)
+        shot("34-abre-sin-servidor")
+        wait(r"Sin señal: .*|Actualizando.*", timeout=40)
+        shot("35-abre-sin-servidor-aviso")
+    finally:
+        for port in ("4710", "4711"):
+            adb("reverse", "tcp:" + port, "tcp:" + port)
 
 
 def complete_order():
