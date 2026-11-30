@@ -809,6 +809,43 @@ describe("cambiar un pedido de relámpago y varias promociones cruzadas", () => 
     })
   })
 
+  it("bajar la cantidad de un pedido de relámpago vencida quita lo que sobra al precio con que se anotó", async () => {
+    const p = await newProduct("Sandalia baja", 8900, { stock: 30 })
+    const flash = (
+      await createPromo({
+        name: "Relámpago baja",
+        kind: "price",
+        value: 6900,
+        flash: true,
+        unitLimit: 5,
+        payMinutes: 30,
+        endsAt: iso(Date.now() + 3 * HOUR),
+        items: [{ productId: p.id }],
+      })
+    ).json.promotion
+    const order = await place(p.variantId, 3, new Date())
+    await db.ownerDb
+      .update(promotion)
+      .set({ endsAt: new Date(Date.now() - 60_000), startsAt: new Date(Date.now() - 2 * HOUR) })
+      .where(eq(promotion.id, flash.id))
+    await db.ownerDb.transaction((tx) =>
+      changeOrderIn(
+        tx as unknown as Db,
+        storeId,
+        "u-rosa",
+        order.id,
+        changeInput.parse({ lines: [{ variantId: p.variantId, quantity: 1 }], deliveryMethodId }),
+      ),
+    )
+    const [row] = await db.ownerDb.select().from(saleOrder).where(eq(saleOrder.id, order.id))
+    expect(row!.totalCents).toBe(6900 + 1000)
+    const [line] = await db.ownerDb
+      .select()
+      .from(saleOrderLine)
+      .where(eq(saleOrderLine.orderId, order.id))
+    expect(line).toMatchObject({ quantity: 1, autoUnitCents: 6900, promotionId: flash.id })
+  })
+
   it("con dos promociones cruzadas en un producto, gana la que deja el precio más bajo, no la de mayor valor", async () => {
     const p = await newProduct("Zapatilla cruzada", 12900, { stock: 30 })
     const other = await newProduct("Zapatilla de paso", 12900, { stock: 30 })

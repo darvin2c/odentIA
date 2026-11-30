@@ -893,8 +893,10 @@ async function priceOrder(
       row &&
       was &&
       !line.gift &&
-      was.quantity === line.quantity &&
-      was.productQuantity === (bought.get(row.productId) ?? 0)
+      // Si baja la cantidad, lo que se quita sale al precio con que se anotó: lo que queda
+      // conserva su precio. Si sube, la línea se vuelve a cotizar (una línea lleva un solo precio).
+      line.quantity <= was.quantity &&
+      (bought.get(row.productId) ?? 0) <= was.productQuantity
     )
   })
   input.lines.forEach((line, i) => {
