@@ -5,7 +5,8 @@ import * as Location from "expo-location"
 import * as Notifications from "expo-notifications"
 import * as SecureStore from "expo-secure-store"
 import * as TaskManager from "expo-task-manager"
-import { Alert, AppState, Linking } from "react-native"
+import { AppState, Linking } from "react-native"
+import { ask } from "./ask"
 import { HttpError, request } from "./client"
 import { API } from "./update"
 
@@ -78,7 +79,7 @@ async function sendPoint(point: Location.LocationObject | undefined, owner: numb
   if (!trip || Date.parse(trip.expires) <= Date.now()) return stopLocation()
   if (!point || Date.now() - point.timestamp > 60000 || point.coords.accuracy == null) return
   const battery = await getBatteryLevelAsync().catch(() => -1)
-  const low = battery >= 0 && battery < 0.15
+  const low = battery >= 0 && battery < LOW_BATTERY
   if (low !== lowMode && AppState.currentState === "active") {
     lowMode = low
     await options(low, trip.stores)
@@ -116,14 +117,17 @@ TaskManager.defineTask<{ locations: Location.LocationObject[] }>(TASK, async ({ 
   sendPoint(data?.locations.at(-1), turn),
 )
 
+/** Con la batería baja (menos de 15 %) el punto va cada 2 minutos: la franja lo dice. */
+export const LOW_BATTERY = 0.15
+
 export async function locationPermission() {
   const result = await Location.requestForegroundPermissionsAsync()
   if (!result.granted) {
+    // Las explicaciones son hojas de la app (`asks.tsx`), no avisos del sistema.
     if (!result.canAskAgain)
-      Alert.alert("Ubicación apagada", "Puedes activarla en los ajustes de Reparto.", [
-        { text: "Ahora no" },
-        { text: "Abrir ajustes", onPress: () => void Linking.openSettings() },
-      ])
+      void ask({ kind: "settings" }).then((yes) => {
+    if (yes) void Linking.openSettings()
+  })
     return false
   }
   if (
@@ -131,41 +135,23 @@ export async function locationPermission() {
     !(await Location.getBackgroundPermissionsAsync()).granted
   ) {
     await SecureStore.setItemAsync("courier.backgroundAsked", "1")
-    await new Promise<void>((resolve) =>
-      Alert.alert(
-        "Para seguir con el celular en el bolsillo",
-        "En Ajustes puedes permitir la ubicación todo el tiempo durante tu reparto.",
-        [
-          { text: "Ahora no", onPress: () => resolve() },
-          {
-            text: "Ir a Ajustes",
-            onPress: () => {
-              void Location.requestBackgroundPermissionsAsync().finally(resolve)
-            },
-          },
-        ],
-      ),
-    )
+    // No se espera la respuesta: compartir empieza ya; la hoja solo ofrece ir a los ajustes.
+    void ask({ kind: "background" }).then((yes) => {
+      if (yes) void Location.requestBackgroundPermissionsAsync().catch(() => undefined)
+    })
   }
   if (
     !(await SecureStore.getItemAsync("courier.batteryAsked")) &&
     (await isBatteryOptimizationEnabledAsync())
   ) {
     await SecureStore.setItemAsync("courier.batteryAsked", "1")
-    Alert.alert(
-      "Batería durante el reparto",
-      "Para que Android siga compartiendo con la pantalla apagada, puedes ajustar el ahorro de batería de Reparto.",
-      [
-        { text: "Ahora no" },
-        {
-          text: "Abrir ajustes",
-          onPress: () =>
-            void startActivityAsync("android.settings.IGNORE_BATTERY_OPTIMIZATION_SETTINGS").catch(
-              () => Linking.openSettings(),
-            ),
-        },
-      ],
-    )
+    // No se espera: compartir empieza igual.
+    void ask({ kind: "battery" }).then((yes) => {
+      if (yes)
+        void startActivityAsync("android.settings.IGNORE_BATTERY_OPTIMIZATION_SETTINGS").catch(() =>
+          Linking.openSettings(),
+        )
+    })
   }
   return true
 }

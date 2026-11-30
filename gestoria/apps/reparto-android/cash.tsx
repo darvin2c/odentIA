@@ -44,7 +44,8 @@ function useCash() {
   return { cash, failed, loading, retry: () => setAgain((n) => n + 1) }
 }
 
-export function MoneyTab({ initials }: { initials: string }) {
+/** `day`: «Hoy · lunes 30», la misma fecha que en «Hoy» (tablero 10). */
+export function MoneyTab({ initials, day }: { initials: string; day: string }) {
   const theme = useTheme()
   const { cash, failed, loading, retry } = useCash()
   // El indicador de recarga solo cuando la persona desliza, no en cada vuelta de 10 s.
@@ -58,7 +59,7 @@ export function MoneyTab({ initials }: { initials: string }) {
   })
   return (
     <View style={{ flex: 1 }}>
-      <InkTop initials={initials}>
+      <InkTop right={day} initials={initials}>
         <T accessibilityRole="header" size={26} weight={700} color="#ffffff" style={{ letterSpacing: -0.6 }}>
           Mi plata hoy
         </T>

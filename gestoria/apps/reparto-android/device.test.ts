@@ -40,7 +40,12 @@ vi.mock("expo-secure-store", () => ({
 }))
 vi.mock("./client", () => ({ HttpError, request: send }))
 vi.mock("./controls", () => ({ styles: {} }))
-vi.mock("./location", () => ({ stopLocation: stop, clearReminder: async () => undefined }))
+vi.mock("expo-battery", () => ({ getBatteryLevelAsync: async () => 1 }))
+vi.mock("./location", () => ({
+  LOW_BATTERY: 0.15,
+  stopLocation: stop,
+  clearReminder: async () => undefined,
+}))
 vi.mock("./notices", () => ({ disableNotices: silence, bindNotices: bind }))
 vi.mock("./orders", () => ({}))
 vi.mock("./update", () => ({}))
@@ -130,6 +135,22 @@ describe("la ubicación", () => {
     expect(device.savedTrip(raw, "2026-11-27")).toEqual({ mode: "paused", reason: "lunch" })
     expect(device.savedTrip(raw, "2026-11-28")).toEqual({ mode: "ask", reason: "none" })
     expect(device.savedTrip(null, "2026-11-28")).toEqual({ mode: "ask", reason: "none" })
+  })
+
+  it("si el servidor no abre el viaje (pasadas las 23:00), no se vuelve a pedir en cada vuelta", () => {
+    const at = 1_000_000
+    expect(device.mayRetryTrip(null, at)).toBe(true)
+    expect(device.mayRetryTrip(at, at + 20_000)).toBe(false)
+    expect(device.mayRetryTrip(at, at + device.TRIP_RETRY_MS)).toBe(true)
+  })
+
+  it("la hora de la pausa vale solo en pausa y solo ese día", () => {
+    const at = "2026-11-27T20:20:00.000Z"
+    const paused = JSON.stringify({ mode: "paused", day: "2026-11-27", reason: "none", since: at })
+    expect(device.savedSince(paused, "2026-11-27")).toBe(at)
+    expect(device.savedSince(paused, "2026-11-28")).toBeNull()
+    expect(device.savedSince(JSON.stringify({ mode: "on", day: "2026-11-27", since: at }), "2026-11-27")).toBeNull()
+    expect(device.savedSince(null, "2026-11-27")).toBeNull()
   })
 })
 
