@@ -268,8 +268,19 @@ def register_and_welcome():
     # Con el teclado abierto, la casilla y el botón quedan debajo: se cierra antes de tocarlos.
     hide_keyboard()
     tap(r"Acepto los términos de uso y la política de privacidad", scroll=True)
-    tap("Crear mi cuenta", scroll=True)
-    wait(r"Revisa tu correo")
+    shot("01b-registro-lleno")
+    tap("Crear mi cuenta", scroll=True, button=True)
+    try:
+        wait(r"Revisa tu correo", timeout=20)
+    except AssertionError:
+        # Para saber por qué no avanza: lo que se ve y cómo quedó cada control.
+        shot("01x-registro-no-avanza")
+        for node in screen():
+            if node.get("clickable") == "true":
+                print("Registro:", node.get("content-desc") or node.get("text"), node.get("checked"),
+                      node.get("enabled"), node.get("bounds"), flush=True)
+        tap("Crear mi cuenta", button=True)
+        wait(r"Revisa tu correo", timeout=30)
     shot("01c-revisa-tu-correo")
     # El botón del correo: un enlace https de la página de Reparto con el token de confirmar.
     payload = base64.urlsafe_b64encode(json.dumps({"email": "kevin@reparto.test"}).encode()).decode().rstrip("=")

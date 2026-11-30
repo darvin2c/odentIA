@@ -2,7 +2,7 @@ import { File } from "expo-file-system"
 import * as Haptics from "expo-haptics"
 import { ImageManipulator, SaveFormat } from "expo-image-manipulator"
 import * as ImagePicker from "expo-image-picker"
-import { type ReactNode, type RefObject, useEffect, useMemo, useRef, useState } from "react"
+import { Fragment, type ReactNode, type RefObject, useEffect, useMemo, useRef, useState } from "react"
 import {
   AccessibilityInfo,
   Animated,
@@ -2019,7 +2019,9 @@ function DeliverScreen({
           alt={{ label: "No se entregó", onPress: onMissed }}
         />
       }
-      footer={footer}
+      // Cada forma de pago y estado monta sus botones de nuevo: reusar uno dejaba el botón
+      // apagado sin rayado ni texto al volver de «por confirmar».
+      footer={<Fragment key={`${way ?? "none"}-${paid}-${Boolean(waiting)}-${refused}`}>{footer}</Fragment>}
     >
       <View style={{ gap: 4 }}>
         <Label>{paid && !waiting ? "Ya está pagado" : waiting ? "Por confirmar" : "Cobra"}</Label>
