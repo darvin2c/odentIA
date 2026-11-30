@@ -142,7 +142,9 @@ import {
   connectCulqi,
   culqiChargeInput,
   culqiKeysInput,
+  culqiMethodsInput,
   culqiStatus,
+  setCulqiMethods,
   startCulqiTrial,
   tryCulqiKeys,
 } from "./culqi-gateway.js"
@@ -437,9 +439,13 @@ import { chatHistory, redeemChat } from "./storefront-chat.js"
 import { registerStorefrontMessageRoutes } from "./storefront-messages.js"
 import {
   chargePublicCulqi,
+  checkPublicCulqiOrder,
+  culqiOrderInput,
   culqiPayInput,
+  openCulqiOrder,
   publicOrder,
   publicOrderRef,
+  receiveCulqiNotice,
   settleCulqiAttempt,
   settleInput,
   startPublicPayment,
@@ -917,6 +923,15 @@ export function createApp(deps: AppDeps) {
     )
     return c.json({ message: result.message }, result.status)
   })
+  // El aviso de Culqi (órdenes de billeteras, banca móvil, agentes y cuotas): solo dice qué orden
+  // mirar; se le pregunta a Culqi con la llave de la tienda. Siempre responde lo mismo.
+  app.post("/webhooks/payments/culqi/:storeId", async (c) => {
+    const storeId = c.req.param("storeId")
+    if (!noticesBy.hit(storeId))
+      return c.json(errorBody(c, "TOO_MANY", "Demasiados avisos; reintenta en un minuto"), 429)
+    await receiveCulqiNotice(deps.ownerDb, storeId, (await c.req.text()).slice(0, 20_000), link)
+    return c.json({ message: "Recibido" })
+  })
 
   // La vitrina pública (`<tienda>.gestoria24.com/<producto>`): las fotos y los videos de un producto
   // que se ve en la web, con enlaces que vencen en una hora. Sin cuenta: es lo público de la tienda.
@@ -973,6 +988,22 @@ export function createApp(deps: AppDeps) {
     const { link: name, token, attemptId } = c.req.param()
     return c.json(await chargePublicCulqi(deps.ownerDb, name, token, attemptId, input, link))
   })
+  // Billeteras, banca móvil, agentes y cuotas: la orden de Culqi del intento y «Ya pagué».
+  app.post(
+    "/public/stores/:link/orders/:token/payment-attempts/:attemptId/culqi-order",
+    async (c) => {
+      const input = await bodyOf(c, culqiOrderInput)
+      const { link: name, token, attemptId } = c.req.param()
+      return c.json(await openCulqiOrder(deps.ownerDb, name, token, attemptId, input, link))
+    },
+  )
+  app.post(
+    "/public/stores/:link/orders/:token/payment-attempts/:attemptId/culqi-order/check",
+    async (c) => {
+      const { link: name, token, attemptId } = c.req.param()
+      return c.json(await checkPublicCulqiOrder(deps.ownerDb, name, token, attemptId, link))
+    },
+  )
 
   // La conversación privada de la clienta (`storefront-chat.ts`): la pide el servidor de la vitrina,
   // nunca otra web (sin CORS) ni con cookies. Canjear es solo POST; el secreto no va en la dirección.
@@ -2691,6 +2722,13 @@ export function createApp(deps: AppDeps) {
     const { id, trialId } = c.req.param()
     return c.json(
       await chargeCulqiTrial(deps.appDb, deps.ownerDb, c.get("person"), id, trialId, input, link),
+    )
+  })
+  // Cada forma de pago de Culqi con su interruptor: la ventana muestra solo las encendidas.
+  app.put("/api/stores/:id/payment-gateways/culqi/methods", async (c) => {
+    const input = await bodyOf(c, culqiMethodsInput)
+    return c.json(
+      await setCulqiMethods(deps.appDb, deps.ownerDb, c.get("person"), c.req.param("id"), input),
     )
   })
   app.delete("/api/stores/:id/payment-gateways/culqi", async (c) =>
