@@ -1391,3 +1391,29 @@
   flex: none;
   cursor: pointer;
 }
+
+/* Relámpago: el contador y cuántas quedan (D14); el servidor es el que sabe la hora. */
+.vv .flash-note {
+  margin: 8px 0 0;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: color-mix(in oklab, var(--vv-brand) 10%, white);
+  color: var(--vv-ink);
+  font-size: 14px;
+}
+.vv .flash-note p {
+  margin: 0;
+}
+.vv .flash-note .fine {
+  opacity: 0.8;
+  font-size: 13px;
+}
+.vv .flash-clock {
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+  color: var(--vv-brand);
+}
+.vv .flash-reload {
+  text-decoration: underline;
+  font-weight: 600;
+}

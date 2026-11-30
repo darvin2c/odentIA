@@ -144,7 +144,25 @@ export const HELP_SCREENS = {
       "preventa",
       "código de barras",
     ],
+  },  promociones: {
+    label: "Promociones",
+    path: "/promotions",
+    opens: "catalog.view",
+    purpose:
+      "Todas las promociones de la tienda en una lista (activas, programadas y terminadas), con su detalle: crear una con porcentaje, precio especial o «lleva más, paga menos», en varios productos a la vez y con fechas, y la relámpago con contador y unidades contadas.",
+    terms: [
+      "promociones",
+      "promoción",
+      "oferta",
+      "descuento",
+      "relámpago",
+      "contador",
+      "cyber",
+      "precio especial",
+      "rebaja",
+    ],
   },
+
   // «Agregar desde fotos» es un panel del catálogo, sin dirección propia: comparte la del
   // catálogo (que gana al buscar la pantalla, por ir antes) y su enlace lleva allí, al botón.
   agregar: {
@@ -1397,7 +1415,7 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
         a: [
           "En la ficha, «Precio y ofertas de Sofi»: pon el «Mínimo». Es el piso de lo que negocia Sofi: su oferta nunca queda por debajo y lo que cede queda escrito en el pedido. Sin mínimo, ese producto no se negocia.",
           "En «Lo que Sofi puede ofrecer» eliges qué puede dar de este producto: envío gratis, unos soles, precio en la 2.ª unidad o un regalo. Sofi primero dice el precio completo y lo bueno del producto, y ofrece algo solo si después el cliente duda: dice que está caro, que lo va a pensar, que en otra tienda está más barato o pide rebaja. A quien solo pregunta el precio no le rebaja ni le regala el envío. Ofrece una sola vez, con como mucho la mitad de lo que hay entre tu precio y tu mínimo, sin mejorarlo si el cliente insiste, y siempre a cambio de pagar dentro de 24 horas, con la hora exacta. Con pago al recibir no hay rebaja.",
-          "En «Precio por cantidad y promociones» van el precio por cantidad, el de revendedora («Por mayor») y las promociones con fecha, de todo el producto, de un color o de una talla. No se suman: a cada variante le toca la mejor.",
+          "En «Precio por cantidad y promociones» van el precio por cantidad, el de revendedora («Por mayor») y las promociones con fecha, que aquí se ven y se crean en Promociones con «Poner en promoción». No se suman: a cada variante le toca la mejor.",
           "Esos precios, y el de una variante en «Variantes», los pones tú y pueden quedar bajo el mínimo: la ficha lo avisa en su fila y se guarda igual. A ese precio vende Sofi, sin rebajar más. Quien ve los costos también ve el aviso si queda bajo el costo.",
         ],
         needs: "settings",
@@ -1504,6 +1522,49 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
         ],
         needs: "settings",
         screen: "producto",
+      },
+      {
+        id: "crear-promocion",
+        q: "¿Cómo creo una promoción?",
+        a: [
+          "En Promociones, toca «Nueva promoción» (o, en la ficha de un producto, «Poner en promoción»: abre la misma pantalla con ese producto ya elegido). Escribe el nombre, que ve la clienta y dice Sofi, y elige qué productos: «Los que elijo», «Una categoría» o «Todo el catálogo». De un producto puedes elegir solo un color o una talla.",
+          "Elige qué promoción: «Un porcentaje menos», «Precio especial» (el precio final que tú pones) o «Lleva más, paga menos» (desde cierta cantidad, cada uno a tu precio). Después, desde y hasta qué día: rige todo ese día, hasta la medianoche. Al terminar, el precio vuelve solo al de siempre.",
+          "En cada producto la pantalla dice cuánto te queda por unidad con ese precio; si queda bajo el costo, dice cuánto pierdes, y si falta el costo, lo dice. Solo lo ven quienes ven costos, y es un aviso: la promoción se guarda igual y la decides tú.",
+          "Un producto está en una sola promoción por vez. Si ya está en otra en esas fechas, su fila dice en cuál y ofrece «Dejarla fuera» o «Pasarla a esta» (sale de la otra desde ese momento). Con «Una categoría» o «Todo el catálogo», los que ya están en otra quedan fuera y se listan antes de guardar.",
+        ],
+        needs: "settings",
+        screen: "promociones",
+      },
+      {
+        id: "promocion-relampago",
+        q: "¿Cómo hago una promoción relámpago?",
+        a: [
+          "En «Nueva promoción», enciende «Relámpago»: eliges cuándo empieza y cuánto dura (o hasta cuándo), cuántas unidades se venden a ese precio (opcional) y el «Tiempo para pagar después de pedir»: 15 min, 30 min o 1 hora. Puede haber varias relámpago a la vez, cada una con sus productos.",
+          "La vitrina muestra el contador, que marca gestorIA y no el celular de la clienta, la hora en que termina y, si hay tope, cuántas quedan a ese precio: es el tope de la oferta, no el stock de la tienda. Si se acaban las unidades o llega la hora, vuelve el precio de siempre.",
+          "El precio se gana al pedir: quien pidió a tiempo lo conserva durante su plazo para pagar, aunque la oferta ya haya terminado, y sus pares quedan separados. Si el pedido se anula o vence, sus pares vuelven a la oferta mientras siga corriendo.",
+        ],
+        needs: "settings",
+        screen: "promociones",
+      },
+      {
+        id: "cambiar-terminar-promocion",
+        q: "¿Cómo cambio, alargo o termino una promoción?",
+        a: [
+          "En Promociones, abre la promoción y toca «Cambiar»: puedes ajustar el nombre, el precio, hasta cuándo corre y los productos. Una que ya empezó no cambia su inicio. «Terminar ahora» la termina en este momento; una programada que todavía no empezó se quita.",
+          "Lo nuevo vale para los pedidos que lleguen. Los pedidos ya hechos conservan su precio hasta que vence lo separado, y lo que se vendió queda en la promoción con la que salió.",
+        ],
+        needs: "settings",
+        screen: "promociones",
+      },
+      {
+        id: "pago-tarde-relampago",
+        q: "¿Qué hago si una clienta paga cuando su pedido de relámpago ya venció?",
+        a: [
+          "El pedido se anuló al vencer lo separado y el pago llega después: va a «Te toca» como un pago de un pedido que venció. Nada se confirma ni se cobra solo.",
+          "Ábrelo y decide: «Aceptarlo a ese precio» revive el pedido si todavía hay stock, y queda pagado a lo que ella pagó. «Devolver» confirma que el dinero llegó y lo deja para devolverle. gestorIA no le cobra la diferencia ni lo acepta sola.",
+        ],
+        needs: "payments.confirm",
+        screen: "pedidos",
       },
     ],
   },

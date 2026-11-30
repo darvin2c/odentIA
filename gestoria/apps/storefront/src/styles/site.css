@@ -347,3 +347,20 @@ body {
     white-space: nowrap;
   }
 }
+
+/* La franja de la relámpago: lo que termina primero, con su contador (D14). */
+.vv .sf-flash-band {
+  display: block;
+  margin: 0 0 12px;
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: var(--vv-brand);
+  color: var(--vv-on);
+  font-weight: 600;
+  font-size: 14px;
+  text-decoration: none;
+}
+.vv .sf-flash-band time {
+  font-variant-numeric: tabular-nums;
+  font-weight: 800;
+}

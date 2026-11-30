@@ -421,6 +421,8 @@ export interface OrderDetail {
   /** Conectada, pero ya no deja cobrar: venció su permiso o se quitó. */
   linkBroken: boolean
   cancelReason: string | null
+  /** Anulado al vencer una relámpago: un pago que llegue se acepta a ese precio o se devuelve. */
+  flashExpired: boolean
   createdAt: string
   balance: Balance
   /** «Pagado»: no falta cobrar y todo está confirmado. */

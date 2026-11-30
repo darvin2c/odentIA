@@ -33,6 +33,14 @@ export interface PricedVariant {
     kind: "percent" | "price" | "quantity"
     value: number
     minQuantity: number
+    /** Cuándo termina (la vitrina, Sofi y el carrito lo dicen). */
+    endsAt?: Date
+    /** Relámpago: con hora, tope de unidades (`unitLimit`) y plazo para pagar (`payMinutes`). */
+    flash?: boolean
+    unitLimit?: number | null
+    /** Cuántas quedan de la oferta; null: sin tope. */
+    remaining?: number | null
+    payMinutes?: number | null
   } | null
   /** El precio por cantidad del producto: desde N unidades, cada una a X. */
   quantityPrices: { minQuantity: number; unitPriceCents: number }[]

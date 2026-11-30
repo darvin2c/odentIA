@@ -19,6 +19,7 @@ import {
   tint,
   variantOf,
 } from "../lib/storefront"
+import { FlashNote } from "./flash"
 import { brandStyle, Logo, SofiFig, SofiMini } from "./frames"
 
 /**
@@ -326,10 +327,13 @@ function PriceLine({ page, choice }: { page: Showcase; choice: Choice }) {
   const shown = shownPrice(page, choice)
   if (!shown) return null
   return (
-    <p className="price">
-      <b>{money(shown.priceCents, currency)}</b>
-      {shown.priceCents < shown.listCents ? <s>{money(shown.listCents, currency)}</s> : null}
-    </p>
+    <>
+      <p className="price">
+        <b>{money(shown.priceCents, currency)}</b>
+        {shown.priceCents < shown.listCents ? <s>{money(shown.listCents, currency)}</s> : null}
+      </p>
+      {shown.promotion?.flash ? <FlashNote flash={shown.promotion.flash} /> : null}
+    </>
   )
 }
 

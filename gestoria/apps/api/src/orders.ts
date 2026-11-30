@@ -358,6 +358,11 @@ export const reviewInput = z.discriminatedUnion("decision", [
      * confirma solo con este segundo sí (lienzo de pasarelas, decisión 30).
      */
     confirmRepeated: z.boolean().optional(),
+    /**
+     * Un pago llegó cuando el pedido de una relámpago ya venció y se anuló (D15): «Aceptarlo a ese
+     * precio» lo revive si hay stock. Sin esto, el dinero se confirma y queda por devolver.
+     */
+    acceptExpired: z.boolean().optional(),
     notify,
   }),
   z.object({ decision: z.literal("mismatch"), reason, notify }),
@@ -568,6 +573,40 @@ interface Priced {
 }
 
 /**
+ * Cuántas unidades de cada relámpago con tope ya se pidieron (D12, D14): las de pedidos vivos y
+ * no de prueba. Uno por pagar solo cuenta mientras lo separado vale; al vencer o anularse, sus
+ * pares vuelven a la oferta. La misma cuenta para la vitrina, el pedido y la lista de promociones.
+ */
+export async function promotionUnitsUsed(
+  tx: Db,
+  storeId: string,
+  promotionIds: string[],
+  now: Date,
+  exceptOrderId?: string,
+): Promise<Map<string, number>> {
+  if (promotionIds.length === 0) return new Map()
+  const used = await tx
+    .select({
+      id: saleOrderLine.promotionId,
+      units: sql<number>`sum(${saleOrderLine.quantity})::int`,
+    })
+    .from(saleOrderLine)
+    .innerJoin(saleOrder, eq(saleOrder.id, saleOrderLine.orderId))
+    .where(
+      and(
+        eq(saleOrder.storeId, storeId),
+        inArray(saleOrderLine.promotionId, promotionIds),
+        eq(saleOrder.test, false),
+        ne(saleOrder.state, "cancelled"),
+        sql`(${saleOrder.state} <> 'to_pay' or ${saleOrder.heldUntil} > ${now.toISOString()}::timestamptz)`,
+        exceptOrderId ? ne(saleOrder.id, exceptOrderId) : undefined,
+      ),
+    )
+    .groupBy(saleOrderLine.promotionId)
+  return new Map(used.map((r) => [r.id!, r.units]))
+}
+
+/**
  * Las variantes con lo que hace falta para su precio de hoy: lista, mínimo, la promoción vigente
  * y el precio por cantidad. Lo usan el pedido y la lista para venderlo: el mismo precio en los dos.
  * Con `ids`, solo esas (también las quitadas, para decir que ya no se venden); sin ellos, las que
@@ -583,7 +622,7 @@ export async function variantPrices(
   ids?: string[],
   /** Solo las de un producto (la ficha): así no se lee toda la tienda. */
   productId?: string,
-  options: { now?: Date; exceptOrderId?: string } = {},
+  options: { now?: Date; exceptOrderId?: string; excludeFlash?: boolean } = {},
 ) {
   const rows = await tx
     .select({
@@ -647,33 +686,17 @@ export async function variantPrices(
         eq(storePromotion.storeId, storeId),
         lte(storePromotion.startsAt, now),
         sql`least(${storePromotion.endsAt}, ${storePromotion.endedAt}) > ${now.toISOString()}::timestamptz`,
+        // Argos nunca ofrece una relámpago (D20): sus campañas la dejan fuera.
+        options.excludeFlash ? eq(storePromotion.flash, false) : undefined,
       ),
     )
-  const capped = promotions.filter((p) => p.unitLimit !== null)
-  const used = capped.length
-    ? await tx
-        .select({
-          id: saleOrderLine.promotionId,
-          units: sql<number>`sum(${saleOrderLine.quantity})::int`,
-        })
-        .from(saleOrderLine)
-        .innerJoin(saleOrder, eq(saleOrder.id, saleOrderLine.orderId))
-        .where(
-          and(
-            eq(saleOrder.storeId, storeId),
-            inArray(
-              saleOrderLine.promotionId,
-              capped.map((p) => p.id),
-            ),
-            eq(saleOrder.test, false),
-            ne(saleOrder.state, "cancelled"),
-            sql`(${saleOrder.state} <> 'to_pay' or ${saleOrder.heldUntil} > ${now.toISOString()}::timestamptz)`,
-            options.exceptOrderId ? ne(saleOrder.id, options.exceptOrderId) : undefined,
-          ),
-        )
-        .groupBy(saleOrderLine.promotionId)
-    : []
-  const unitsUsed = new Map(used.map((r) => [r.id, r.units]))
+  const unitsUsed = await promotionUnitsUsed(
+    tx,
+    storeId,
+    promotions.filter((p) => p.unitLimit !== null).map((p) => p.id),
+    now,
+    options.exceptOrderId,
+  )
   const tiers = await tx
     .select({
       productId: productQuantityPrice.productId,
@@ -858,7 +881,8 @@ async function priceOrder(
       const units = (requested.get(applied.id) ?? 0) + line.quantity
       requested.set(applied.id, units)
       if (units > applied.remaining)
-        fields[`lines.${i}.quantity`] = `Quedan ${applied.remaining} unidades en «${applied.name}»`
+        fields[`lines.${i}.quantity`] =
+          `Solo quedan ${applied.remaining} a ${formatMoney(auto, currency)} en «${applied.name}»: elige ${applied.remaining}, o el resto va en otro pedido a su precio de siempre`
     }
     lines.push({
       promotionId: applied?.id ?? null,
@@ -964,10 +988,12 @@ export async function quoteOrderIn(
    * De quién es: la conversación de Sofi, para saber sus compras (el pago al recibir), y si lo cotiza
    * Sofi (`byAgent`).
    */
-  who: { conversationId?: string | null; byAgent?: boolean } = {},
+  who: { conversationId?: string | null; byAgent?: boolean; now?: Date } = {},
 ) {
   const { currency } = await storeRow(tx, storeId)
-  const result = await priceOrder(tx, storeId, currency, input, today, null, who.byAgent)
+  const result = await priceOrder(tx, storeId, currency, input, today, null, who.byAgent, {
+    now: who.now,
+  })
   if (!result.ok)
     return {
       quote: null,
@@ -1893,6 +1919,15 @@ export async function returnableIn(
     .filter((line) => line.quantity > 0)
 }
 
+/** Si el pedido lleva algo que se ganó en una relámpago (D15: lo que venció con ella se decide a mano). */
+export async function flashLinesIn(tx: Db, orderId: string): Promise<boolean> {
+  const [row] = await tx.execute<{ flash: boolean }>(sql`
+    select exists (
+      select 1 from sale_order_line l join promotion p on p.id = l.promotion_id
+      where l.order_id = ${orderId} and p.flash) as flash`)
+  return Boolean(row?.flash)
+}
+
 /**
  * El pedido, en la transacción de la tienda. Con `seat` (al abrirlo), también lo que le toca a quien
  * lo mira: el botón principal. Lo que devuelve cada operación no lo lleva: la pantalla vuelve a
@@ -2195,6 +2230,11 @@ export async function orderDetailIn(
      * va su número de compra, para buscarlo en su portal.
      */
     cardInDoubt: cardInDoubt ?? null,
+    /**
+     * Anulado porque venció lo separado de una relámpago: si llega un pago, una persona decide
+     * (aceptarlo a ese precio o devolver, D15).
+     */
+    flashExpired: order.state === "cancelled" && (await flashLinesIn(tx, order.id)),
     currency,
     /** El IGV de su total, según el régimen de la tienda cuando nació; null: no se separa. */
     tax: orderTaxOf(taxRegime, order.totalCents),
@@ -2854,6 +2894,25 @@ async function reviewPaymentIn(
   const { currency } = await storeRow(tx, storeId)
   const now = new Date()
   if (input.decision === "confirm") {
+    // D15: aceptar a su precio un pago que llegó tarde a una relámpago. Revive el pedido solo si
+    // el stock alcanza; si no, se devuelve. Nunca se cobra la diferencia ni se acepta solo.
+    let revived = false
+    if (input.acceptExpired) {
+      if (order.state !== "cancelled" || !(await flashLinesIn(tx, order.id)))
+        throw new StoreError(
+          409,
+          "NOT_EXPIRED",
+          "Este pedido no venció en una relámpago: el pago se confirma como siempre.",
+        )
+      if (!(await trySale(tx, order, person.userId)))
+        throw new StoreError(
+          409,
+          "NOT_ENOUGH_STOCK",
+          "Ya no alcanza el stock de lo que llevaba: devuélvelo, o registra la entrada y vuelve a aceptarlo.",
+        )
+      await setState(tx, order, "to_ship", { cancelReason: null, heldUntil: null })
+      revived = true
+    }
     // Si se confirma con un aviso de la captura a la vista, queda la constancia en la historia.
     const seen = (await receiptChecksIn(tx, storeId, orderId)).get(paymentId)
     // Una captura repetida pide una segunda confirmación, diciendo en qué pedido se usó.
@@ -2894,7 +2953,7 @@ async function reviewPaymentIn(
       amountCents: received,
     })
     const extra =
-      order.state === "cancelled"
+      order.state === "cancelled" && !revived
         ? "Pago sobre un pedido anulado: revisa si hay que devolverlo"
         : over > 0
           ? `Pago doble: con este pago se cobró ${formatMoney(over, currency)} más que el total. Revisa si hay que devolverlo`
@@ -2943,7 +3002,8 @@ async function reviewPaymentIn(
       ...(short ? { noted: payment.amountCents } : {}),
       ...(after.dueCents > 0 ? { dueCents: after.dueCents } : {}),
       ...(stockPending ? { stockPending: true } : {}),
-      ...(order.state !== "to_confirm" ? { state: order.state } : {}),
+      ...(order.state !== "to_confirm" ? { state: revived ? "to_ship" : order.state } : {}),
+      ...(revived ? { revived: true } : {}),
       ...(extra ? { reviewNote: extra } : {}),
       ...(warned.length ? { proofWarnings: warned } : {}),
       // Esta confirmación, con su id: Sofi cobra lo que falta una vez por ella (`collectRestIn`).

@@ -29,6 +29,8 @@ export type ToDoItem =
       atDoor?: string | null
       /** Espera hace más de 30 minutos: se destaca (nunca se anula sola). */
       late?: boolean
+      /** Llegó a un pedido de una relámpago que ya venció y se anuló: se decide a mano. */
+      expired?: boolean
     }
   /** Lo pagado que falta devolver: un pago doble o de más, o lo de un pedido anulado. */
   | {

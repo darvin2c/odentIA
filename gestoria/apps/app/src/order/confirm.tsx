@@ -233,6 +233,9 @@ function Confirm({
   // La captura ya se usó en otro pedido: el servidor lo dice y pide un segundo sí (`confirmRepeated`).
   const [repeated, setRepeated] = useState<string | null>(null)
   const askedAgain = useRef(false)
+  // D15: un pago que llegó a un pedido de relámpago vencido se acepta a ese precio o se devuelve.
+  const expired = order.flashExpired
+  const giveBack = useRef(false)
   const form = useAppForm({
     defaultValues: { received: moneyInput(payment.amountCents, cur), notify: true },
     validators: {
@@ -252,6 +255,8 @@ function Confirm({
     },
     onSubmit: async ({ value }) => {
       const received = readMoney(value.received, cur) ?? payment.amountCents
+      const returning = giveBack.current
+      giveBack.current = false
       let saved: Awaited<ReturnType<typeof action.mutateAsync>>
       try {
         saved = await action.mutateAsync({
@@ -261,6 +266,7 @@ function Confirm({
             ...(received < payment.amountCents ? { receivedCents: received } : {}),
             notify: value.notify,
             ...(askedAgain.current ? { confirmRepeated: true } : {}),
+            ...(expired && !returning ? { acceptExpired: true } : {}),
           },
         })
       } catch (error) {
@@ -328,11 +334,34 @@ function Confirm({
       {...surface}
       title="Ver y confirmar el pago"
       description={`Pedido ${order.number} · ${order.customerName}`}
-      submitLabel={repeated ? "Sí llegó, confirmar de nuevo" : `Confirmar ${m(received)}`}
+      submitLabel={
+        repeated
+          ? "Sí llegó, confirmar de nuevo"
+          : expired
+            ? `Aceptarlo a ese precio · ${m(received)}`
+            : `Confirmar ${m(received)}`
+      }
       error={repeated ?? surface.error}
-      secondaryAction={{ label: "No coincide", onClick: onMismatch }}
+      secondaryAction={
+        expired
+          ? {
+              label: "Devolver",
+              onClick: () => {
+                giveBack.current = true
+                void form.handleSubmit()
+              },
+            }
+          : { label: "No coincide", onClick: onMismatch }
+      }
       focusTitle={focusTitle}
     >
+      {expired ? (
+        <p className="text-sm text-warning">
+          {first} pagó cuando el pedido ya había vencido. «Aceptarlo a ese precio» lo revive si hay
+          stock; «Devolver» deja el dinero anotado para devolverlo. No se cobra la diferencia ni se
+          acepta solo.
+        </p>
+      ) : null}
       <Evidence
         order={order}
         payment={payment}

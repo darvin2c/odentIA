@@ -80,6 +80,11 @@ export type ToDoItem =
        * gestorIA se lo recordó a quien confirma pagos. Nunca se anula sola.
        */
       late: boolean
+      /**
+       * Llegó cuando el pedido de una relámpago ya había vencido y se anuló (D15): una persona
+       * decide, aceptarlo a ese precio o devolver.
+       */
+      expired: boolean
     }
   /**
    * Lo pagado que falta devolver (lienzo de pasarelas, tablero 16; dinero): un pago doble o de más,
@@ -396,6 +401,9 @@ async function paymentsToConfirm(tx: Db, storeId: string, orderId?: string): Pro
       courier: sql<string | null>`(select e.detail->>'atDoor' from order_event e
         where e.order_id = ${saleOrder.id} and e.action = 'proof'
           and e.detail->>'paymentId' = ${orderPayment.id}::text limit 1)`,
+      expired: sql<boolean>`(${saleOrder.state} = 'cancelled' and exists (
+        select 1 from sale_order_line l join promotion p on p.id = l.promotion_id
+        where l.order_id = ${saleOrder.id} and p.flash))`,
     })
     .from(orderPayment)
     .innerJoin(saleOrder, eq(saleOrder.id, orderPayment.orderId))
@@ -425,6 +433,7 @@ async function paymentsToConfirm(tx: Db, storeId: string, orderId?: string): Pro
     confirmedCents: p.confirmedCents,
     atDoor: p.courier,
     late: p.at.getTime() <= late,
+    expired: Boolean(p.expired),
   }))
 }
 

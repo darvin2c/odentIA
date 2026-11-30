@@ -1,4 +1,5 @@
 import { money } from "@gestoria/app/money"
+import { clockText, type FlashView, useFlashLeft } from "@gestoria/app/storefront/flash"
 import { mediaFor, type Showcase } from "@gestoria/app/storefront/lib"
 import { Minus, Plus, ShoppingBag, Trash2 } from "lucide-react"
 import { useEffect, useState } from "react"
@@ -49,6 +50,19 @@ const optionNames = ({ product }: Showcase) =>
     .filter(Boolean)
     .join(" y ") || "Opción"
 
+/** En el carrito cada línea de relámpago dice su propia hora (D14): el contador es del servidor. */
+function LineFlash({ flash }: { flash: FlashView }) {
+  const left = useFlashLeft(flash)
+  if (left <= 0)
+    return <p className="fine">La oferta relámpago terminó: tu total se actualiza al pedir.</p>
+  return (
+    <p className="fine">
+      ⚡ Pide antes de que termine ({flash.endsText.replace("hoy hasta", "hoy a")}) para llevarla a este
+      precio. Quedan <time dateTime={flash.endsAt}>{clockText(left)}</time>
+    </p>
+  )
+}
+
 function Line({
   line,
   page,
@@ -87,6 +101,7 @@ function Line({
         <div>
           <p className="sf-line-name">{name}</p>
           {line.variantName ? <p className="muted">{line.variantName}</p> : null}
+          {line.promotion?.flash ? <LineFlash flash={line.promotion.flash} /> : null}
           {line.unitCents !== null ? (
             <p className="price">
               <b>{money(line.unitCents, currency)}</b>

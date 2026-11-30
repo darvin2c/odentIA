@@ -1,4 +1,15 @@
 import {
+  createPromotion,
+  endPromotion,
+  previewPromotion,
+  promotionDetail,
+  promotionInput,
+  promotionPatch,
+  promotionPreviewInput,
+  storePromotions,
+  updatePromotion,
+} from "./promotions.js"
+import {
   type Db,
   MAX_MEDIA_PHOTO_BYTES,
   MAX_PHOTO_BYTES,
@@ -341,7 +352,6 @@ import {
 import { pilotFor, pilotInput, preparePilot, removePilot } from "./pilot-meta.js"
 import { gridInput, saveGrid, simulateInput, simulatePrice } from "./product-sheet.js"
 import { promotionProfit, promotionProfits } from "./promotion-report.js"
-import { createPromotion, promotionInput, storePromotions } from "./promotions.js"
 import {
   aiCap,
   applyAll,
@@ -2007,6 +2017,36 @@ export function createApp(deps: AppDeps) {
       201,
     )
   })
+  app.post("/api/stores/:id/promotions/preview", async (c) => {
+    const input = await bodyOf(c, promotionPreviewInput)
+    return c.json(await previewPromotion(deps.appDb, c.get("person"), c.req.param("id"), input))
+  })
+  app.get("/api/stores/:id/promotions/:promotionId", async (c) =>
+    c.json({
+      promotion: await promotionDetail(
+        deps.appDb,
+        c.get("person"),
+        c.req.param("id"),
+        c.req.param("promotionId"),
+      ),
+    }),
+  )
+  app.patch("/api/stores/:id/promotions/:promotionId", async (c) => {
+    const input = await bodyOf(c, promotionPatch)
+    const { id, promotionId } = c.req.param()
+    await updatePromotion(deps.appDb, c.get("person"), id, promotionId, input)
+    return c.json({ promotion: await promotionDetail(deps.appDb, c.get("person"), id, promotionId) })
+  })
+  app.post("/api/stores/:id/promotions/:promotionId/end", async (c) =>
+    c.json(
+      await endPromotion(
+        deps.appDb,
+        c.get("person"),
+        c.req.param("id"),
+        c.req.param("promotionId"),
+      ),
+    ),
+  )
   app.post("/api/stores/:id/products", async (c) => {
     const input = await bodyOf(c, productInput)
     const product = await createProduct(deps.appDb, c.get("person"), c.req.param("id"), input)

@@ -25,7 +25,7 @@ import {
   shownMediaIn,
 } from "./media.js"
 import { variantPrices } from "./orders.js"
-import { autoUnitCents } from "./pricing.js"
+import { autoUnit, autoUnitCents } from "./pricing.js"
 import { COLLECTION_RANK } from "./settings.js"
 import { dateWords, valueText } from "./sofi/product-sheet.js"
 import { contactLinks } from "./store-rules.js"
@@ -69,6 +69,31 @@ function stateText(row: {
   }
 }
 
+/** Cuándo termina una relámpago, en palabras y a la hora de la tienda (no la del celular). */
+export function flashEndsText(timeZone: string, endsAt: Date, now: Date): string {
+  const time = new Intl.DateTimeFormat("es-PE", {
+    hour: "numeric",
+    minute: "2-digit",
+    hour12: true,
+    timeZone,
+  }).format(endsAt)
+  const day = dayIn(timeZone, endsAt)
+  return day === dayIn(timeZone, now)
+    ? `hoy hasta las ${time}`
+    : `hasta el ${dateWords(day)} a las ${time}`
+}
+
+/** Una relámpago a la vista: el contador sale de la hora del servidor, no del celular (D14). */
+export interface FlashOffer {
+  endsAt: string
+  /** La hora de fin en palabras, a la hora de la tienda: «hoy hasta las 9:00 p. m.». */
+  endsText: string
+  serverNow: string
+  /** Cuántas quedan de la oferta (el tope de la oferta, no el stock); null: sin tope. */
+  remaining: number | null
+  unitLimit: number | null
+}
+
 export interface ShowcaseVariant {
   id: string
   color: string | null
@@ -85,12 +110,7 @@ export interface ShowcaseVariant {
     percentOff: number | null
     endsOn: string
     until: string
-    flash?: {
-      endsAt: string
-      serverNow: string
-      remaining: number | null
-      unitLimit: number | null
-    }
+    flash?: FlashOffer
   } | null
   /**
    * El precio por cantidad de esta variante, con la misma regla del pedido (`autoUnitCents`): desde
@@ -192,17 +212,18 @@ export async function showcaseIn(
   storeId: string,
   productId: string,
   seconds: number,
+  now = new Date(),
 ) {
   const row = await productRow(db, storeId, productId)
-  const { today, timeZone } = await storeClockIn(db, storeId)
-  const variants = await variantPrices(db, storeId, today, undefined, productId)
+  const { today, timeZone } = await storeClockIn(db, storeId, now)
+  const variants = await variantPrices(db, storeId, today, undefined, productId, { now })
   const colorIndex = row.colorOption
   const colors = await colorsIn(db, row)
   const sizeIndex = row.options.findIndex((_, i) => i !== colorIndex)
   const shown: ShowcaseVariant[] = variants.map((v) => {
     const price = autoUnitCents(v.pricing, 1)
     const available = v.stock > 0 || v.sellsWithoutStock
-    const offer = v.pricing.promotion
+    const offer = autoUnit(v.pricing, 1).reason === "promocion" ? v.pricing.promotion : null
     const endsOn = offer ? dayIn(timeZone, new Date(offer.endsAt.getTime() - 1)) : today
     return {
       id: v.id,
@@ -221,7 +242,8 @@ export async function showcaseIn(
                 ? {
                     flash: {
                       endsAt: offer.endsAt.toISOString(),
-                      serverNow: new Date().toISOString(),
+                      endsText: flashEndsText(timeZone, offer.endsAt, now),
+                      serverNow: now.toISOString(),
                       remaining: offer.remaining,
                       unitLimit: offer.unitLimit,
                     },
@@ -384,7 +406,14 @@ export interface CatalogProduct {
   /** Sus variantes cuestan distinto: se dice «Desde». */
   from: boolean
   /** La promoción de hoy; `all`: vale para todo lo que se puede pedir (si no, solo en algunas). */
-  sale: { percentOff: number; all: boolean } | null
+  sale: {
+    /** Solo si es «un porcentaje menos»; con precio especial, null (la web dice su nombre). */
+    percentOff: number | null
+    all: boolean
+    name: string
+    /** Una relámpago: hasta cuándo, cuántas quedan y la hora del servidor (D14). */
+    flash: FlashOffer | null
+  } | null
   available: boolean
   colors: { value: string; hex: string | null; hex2: string | null }[]
   /** Las tallas que se pueden pedir; vacío si el producto no va por talla. */
@@ -416,8 +445,9 @@ async function catalogIn(
   storage: Storage | null | undefined,
   storeId: string,
   seconds: number,
+  now = new Date(),
 ) {
-  const { today } = await storeClockIn(db, storeId)
+  const { today, timeZone } = await storeClockIn(db, storeId, now)
   const rows = await db
     .select({
       id: product.id,
@@ -443,7 +473,10 @@ async function catalogIn(
     // Lo último que entró al catálogo, primero.
     .orderBy(desc(product.createdAt), asc(product.name))
   const ids = rows.map((r) => r.id)
-  const variantsBy = Map.groupBy(await variantPrices(db, storeId, today), (v) => v.productId)
+  const variantsBy = Map.groupBy(
+    await variantPrices(db, storeId, today, undefined, undefined, { now }),
+    (v) => v.productId,
+  )
   const looks = ids.length
     ? await db
         .select()
@@ -484,7 +517,14 @@ async function catalogIn(
       const orderable = variants.filter((v) => v.available)
       const pool = orderable.length ? orderable : variants
       const cheapest = pool.reduce((a, b) => (b.priceCents < a.priceCents ? b : a))
-      const promoted = pool.filter((v) => v.promotion && v.pricing.percentOff)
+      // En promoción: la que de verdad baja el precio de una unidad (D14: solo si queda oferta).
+      const promoted = pool.filter(
+        (v) => v.pricing.promotion && autoUnit(v.pricing, 1).reason === "promocion",
+      )
+      const flashes = promoted.flatMap((v) =>
+        v.pricing.promotion?.flash ? [v.pricing.promotion] : [],
+      )
+      const firstFlash = flashes.sort((a, b) => a.endsAt.getTime() - b.endsAt.getTime())[0]
       const sizeIndex = sizeOptionOf(row)
       const withSize = new Set(orderable.map((v) => v.optionValues[sizeIndex]))
       const stock = variants.reduce((n, v) => n + v.stock, 0)
@@ -506,10 +546,22 @@ async function catalogIn(
         from: pool.some((v) => v.priceCents !== cheapest.priceCents),
         sale: promoted.length
           ? {
-              percentOff: Math.max(...promoted.map((v) => v.pricing.percentOff!)),
+              percentOff: promoted.every((v) => v.pricing.percentOff)
+                ? Math.max(...promoted.map((v) => v.pricing.percentOff!))
+                : null,
               all:
                 promoted.length === pool.length &&
-                new Set(promoted.map((v) => v.pricing.percentOff)).size === 1,
+                new Set(promoted.map((v) => v.priceCents)).size === 1,
+              name: promoted[0]!.pricing.promotion!.name,
+              flash: firstFlash
+                ? {
+                    endsAt: firstFlash.endsAt.toISOString(),
+                    endsText: flashEndsText(timeZone, firstFlash.endsAt, now),
+                    serverNow: now.toISOString(),
+                    remaining: firstFlash.remaining,
+                    unitLimit: firstFlash.unitLimit,
+                  }
+                : null,
             }
           : null,
         available: orderable.length > 0,
