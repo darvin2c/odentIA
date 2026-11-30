@@ -1134,7 +1134,7 @@ export function createApp(deps: AppDeps) {
   // foto o el PDF del banco, al mismo sitio que la que manda por WhatsApp. Sin cuenta: el enlace del
   // pedido es la llave, y uno que no existe da 404 sin decir más. Con su tope por IP.
   app.post("/public/stores/:link/orders/:token/proofs", async (c) => {
-    if (!pageProofsByIp.hit(clientIp(c.req.raw.headers))) {
+    if (!pageProofsByIp.hit(clientIp(c.req.raw.headers, deps.storefrontKey))) {
       c.header("retry-after", "60")
       return c.json(
         errorBody(c, "TOO_MANY", "Demasiados intentos seguidos. Prueba en un minuto."),

@@ -28,12 +28,24 @@ function check(
   }
 }
 
+const MAX_BODY = 8_000
+
 /** Guarda o corrige los datos de la factura del pedido desde la página del pedido. */
 export const PUT: APIRoute = async ({ request, params, url }) => {
   const checked = check(request, params, url)
   if (!checked.ok) return checked.error
-  const body = await request.json().catch(() => null)
-  if (!body || typeof body !== "object") return fail("Revisa los datos de la factura.", 400)
+  if (!request.headers.get("content-type")?.toLowerCase().startsWith("application/json"))
+    return fail("Revisa los datos de la factura.", 415)
+  const raw = await request.text().catch(() => "")
+  if (raw.length > MAX_BODY) return fail("Los datos de la factura son demasiado largos.", 413)
+  let body: unknown = null
+  try {
+    body = raw ? JSON.parse(raw) : null
+  } catch {
+    body = null
+  }
+  if (!body || typeof body !== "object" || Array.isArray(body))
+    return fail("Revisa los datos de la factura.", 400)
   try {
     const response = await withVisitor(fetch, request)(checked.endpoint, {
       method: "PUT",

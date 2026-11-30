@@ -13,6 +13,7 @@ import {
   storefrontCartOrder,
   store,
   storeAgent,
+  storeHoliday,
   storeLink,
   storeMember,
 } from "@gestoria/db"
@@ -442,5 +443,86 @@ describe("reglas de la base (0130)", () => {
     const vitrina = await idsAs(STOREFRONT_ACTOR)
     expect(vitrina).toContain(loose.id)
     expect(vitrina).toContain(linked.id)
+  })
+})
+
+describe("día de entrega y cotización en servidor", () => {
+  it("rechaza fechas pasadas y feriados de la tienda en entrega, y cotiza con deliveryPriceOf/freeFromOf", async () => {
+    const sizes = await product("Zapatilla cotizar", { "38": 5 })
+    const variantId = sizes["38"]!
+    const zonedId = (
+      await call("POST", `${base}/delivery-methods`, {
+        name: "Reparto por zona",
+        type: "DeliveryModeOwnFleet",
+        cost: "by_zone",
+        freeFromCents: 20000,
+        zones: [
+          { name: "Cerca", priceCents: 1000, freeShipping: true },
+          { name: "Lejana", priceCents: 2200, freeShipping: false },
+        ],
+      })
+    ).json.method.id as string
+    const holidayDate = "2099-12-25"
+    await db.ownerDb
+      .insert(storeHoliday)
+      .values({ storeId, day: holidayDate, name: "Navidad", createdBy: "u-rosa" })
+
+    const cart = await newCart()
+    const putLines = await call(
+      "PUT",
+      `${cart.path}/lines`,
+      { version: 1, lines: [{ variantId, quantity: 2 }] },
+      cart.key,
+    )
+    expect(putLines.status).toBe(200)
+    expect(putLines.json.cart.subtotalCents).toBe(25800)
+
+    // Zona con envío gratis encendido: desde 200 soles sale gratis (0).
+    const nearQuote = await call(
+      "POST",
+      `${cart.path}/quote`,
+      { deliveryMethodId: zonedId, zone: "Cerca", district: null },
+      cart.key,
+    )
+    expect(nearQuote.status).toBe(200)
+    expect(nearQuote.json.quote).toMatchObject({
+      subtotalCents: 25800,
+      deliveryCents: 0,
+      totalCents: 25800,
+      freeFromCents: 20000,
+    })
+
+    // Zona sin envío gratis (`freeShipping: false`): cobra sus S/ 22 y `freeFromCents` es null.
+    const farQuote = await call(
+      "POST",
+      `${cart.path}/quote`,
+      { deliveryMethodId: zonedId, zone: "Lejana", district: null },
+      cart.key,
+    )
+    expect(farQuote.status).toBe(200)
+    expect(farQuote.json.quote).toMatchObject({
+      subtotalCents: 25800,
+      deliveryCents: 2200,
+      totalCents: 28000,
+      freeFromCents: null,
+    })
+
+    // Fecha pasada: se rechaza en PUT /delivery.
+    const past = await call(
+      "PUT",
+      `${cart.path}/delivery`,
+      { version: 2, deliveryMethodId, ...DELIVERY, deliverOn: "2020-01-01" },
+      cart.key,
+    )
+    expect(past.status).toBe(400)
+
+    // Feriado de la tienda: también se rechaza.
+    const holiday = await call(
+      "PUT",
+      `${cart.path}/delivery`,
+      { version: 2, deliveryMethodId, ...DELIVERY, deliverOn: holidayDate },
+      cart.key,
+    )
+    expect(holiday.status).toBe(400)
   })
 })

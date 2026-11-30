@@ -20,7 +20,7 @@ import { STOREFRONT_ACTOR, withAgent } from "./agent.js"
 import { balanceIn } from "./balance.js"
 import { holidaysIn } from "./courier-availability.js"
 import { checkSlotIn, slotInput, storeSlotsIn } from "./couriers.js"
-import { deliveryPriceOf } from "./delivery.js"
+import { deliveryPriceOf, freeFromOf } from "./delivery.js"
 import { districtNameOf } from "./geo/geo.js"
 import { issuesInvoicesIn } from "./invoices.js"
 import {
@@ -127,6 +127,15 @@ export const cartOrderInput = z.object({
   version,
   paymentMethodId: z.uuid("Elige cómo pagas"),
   paysWithCents: z.int().min(1, "Escribe con cuánto pagas").max(100_000_000).nullish(),
+})
+export const cartQuoteInput = z.object({
+  deliveryMethodId: z.uuid("Elige cómo te llega"),
+  zone: z.string().trim().max(60).nullable().default(null),
+  district: z
+    .string()
+    .regex(/^[0-9]{6}$/, "Elige el distrito")
+    .nullable()
+    .default(null),
 })
 export const cartAbandonInput = z.object({ orderId: z.uuid() })
 
@@ -387,8 +396,13 @@ async function checkLinesIn(
   })
 }
 
-/** La forma de entrega elegida, revisada contra la de hoy: su zona y lo que va como dirección. */
-async function resolveDeliveryIn(tx: Db, storeId: string, input: StorefrontCartDelivery) {
+/** La forma de entrega elegida, revisada contra la de hoy: su zona, fecha/franja y dirección. */
+async function resolveDeliveryIn(
+  tx: Db,
+  storeId: string,
+  input: StorefrontCartDelivery,
+  today: string,
+) {
   const fail = (field: string, message: string): never => {
     throw new StoreError(400, "VALIDATION_ERROR", message, { [field]: message })
   }
@@ -426,8 +440,15 @@ async function resolveDeliveryIn(tx: Db, storeId: string, input: StorefrontCartD
     if (input.address.length < 5) fail("address", "Escribe tu dirección")
     address = district ? `${input.address}, ${districtNameOf(district)}` : input.address
   }
-  if (input.slot) await checkSlotIn(tx, storeId, input.slot, null)
-  return { method, zone, district, address: address.slice(0, 300) }
+  const deliverOn = method.type === "ParcelService" ? null : (input.deliverOn ?? null)
+  const slot = method.type === "ParcelService" ? null : (input.slot ?? null)
+  if (deliverOn) {
+    if (deliverOn < today) fail("deliverOn", "Elige hoy o un día que viene")
+    const holiday = await holidaysIn(tx, storeId, deliverOn, deliverOn)
+    if (holiday.has(deliverOn)) fail("deliverOn", "Ese día la tienda no reparte: elige otro")
+  }
+  if (slot) await checkSlotIn(tx, storeId, slot, null)
+  return { method, zone, district, deliverOn, slot, address: address.slice(0, 300) }
 }
 
 /** «10 a. m. a 2 p. m.» o «2 a 7 p. m.», como en el prototipo. */
@@ -501,11 +522,69 @@ function orderInputOf(
     deliveryMethodId: delivery.deliveryMethodId,
     zone: resolved.zone,
     district: resolved.district,
-    deliverOn: delivery.deliverOn ?? null,
-    slot: delivery.slot ?? null,
+    deliverOn: resolved.deliverOn,
+    slot: resolved.slot,
     paymentMethodId,
     paysWithCents,
   })
+}
+
+/**
+ * Cotiza en el servidor (`quoteOrderIn`, la misma cuenta de «Pagar ahora») la forma de entrega y
+ * zona/distrito elegidos mientras la clienta todavía no termina de escribir su nombre o dirección.
+ */
+async function previewQuoteIn(
+  tx: Db,
+  storeId: string,
+  lines: StorefrontCartLine[],
+  method: typeof storeDeliveryMethod.$inferSelect | undefined,
+  selection: { zone: string | null; district: string | null },
+  paymentMethodId: string | undefined,
+  today: string,
+  conversationId: string | null,
+) {
+  if (!method || method.cost === "negotiated" || lines.length === 0 || !paymentMethodId)
+    return null
+  const by = zoneKindOf(method)
+  const district = by === "district" ? selection.district : null
+  const zone = by === "zone" ? selection.zone : null
+  const missingChoice = (by === "district" && !district) || (by === "zone" && !zone)
+  const fallbackDistrict =
+    missingChoice && by === "district" ? (method.zones[0]?.districts?.[0] ?? null) : district
+  const fallbackZone = missingChoice && by === "zone" ? (method.zones[0]?.name ?? null) : zone
+  if ((by === "district" && !fallbackDistrict) || (by === "zone" && !fallbackZone)) return null
+  const parsed = orderInput.safeParse({
+    customerName: "Clienta",
+    customerPhone: "",
+    channel: "other",
+    address: "",
+    notes: "",
+    lines: lines.map((l) => ({ ...l, unitCents: null, gift: false })),
+    deliveryMethodId: method.id,
+    zone: fallbackZone,
+    district: fallbackDistrict,
+    paymentMethodId,
+  })
+  if (!parsed.success) return null
+  const result = await quoteOrderIn(tx, storeId, parsed.data, today, { conversationId })
+  if (!result.quote) return null
+  const placeLabel = missingChoice
+    ? null
+    : by === "district" && district
+      ? districtNameOf(district)
+      : by === "zone"
+        ? (result.zone?.name ?? zone)
+        : null
+  return {
+    deliveryMethodId: method.id,
+    zone,
+    district,
+    placeLabel,
+    subtotalCents: result.quote.subtotalCents,
+    deliveryCents: missingChoice ? null : result.quote.deliveryCents,
+    totalCents: missingChoice ? null : result.quote.totalCents,
+    freeFromCents: missingChoice ? null : result.freeFromCents,
+  }
 }
 
 async function viewIn(deps: StorefrontCartDeps, tx: Db, storeId: string, cart: CartRow) {
@@ -519,6 +598,11 @@ async function viewIn(deps: StorefrontCartDeps, tx: Db, storeId: string, cart: C
     pending && line.problem?.code !== "unavailable" ? { ...line, problem: null } : line,
   )
   const payments = await paymentMethodsIn(tx, storeId)
+  const methods = await tx
+    .select()
+    .from(storeDeliveryMethod)
+    .where(and(eq(storeDeliveryMethod.storeId, storeId), eq(storeDeliveryMethod.isActive, true)))
+    .orderBy(asc(storeDeliveryMethod.createdAt))
   let quote: {
     subtotalCents: number
     deliveryCents: number
@@ -527,24 +611,21 @@ async function viewIn(deps: StorefrontCartDeps, tx: Db, storeId: string, cart: C
   } | null = null
   /** Lo que falta para poder pedir; null si está todo (o ya está pedido). */
   let problem: string | null = null
+  const wrong = lines.find((l) => l.problem)?.problem
   if (!pending) {
-    const wrong = lines.find((l) => l.problem)?.problem
     if (lines.length === 0) problem = "Tu carrito está vacío"
     else if (wrong) problem = wrong.message
     else if (!cart.delivery) problem = "Elige cómo te llega"
     else if (!payments[0]) problem = "La tienda todavía no recibe pedidos por la web: escríbele"
     else {
       try {
-        const resolved = await resolveDeliveryIn(tx, storeId, cart.delivery)
-        if (cart.delivery.deliverOn && cart.delivery.deliverOn < today)
-          throw new StoreError(400, "VALIDATION_ERROR", "Elige un día que viene", {
-            deliverOn: "Elige un día que viene",
-          })
+        const resolved = await resolveDeliveryIn(tx, storeId, cart.delivery, today)
         const result = await quoteOrderIn(
           tx,
           storeId,
           orderInputOf(cart, resolved, payments[0].id),
           today,
+          { conversationId: cart.conversationId },
         )
         if (result.quote)
           quote = {
@@ -562,16 +643,42 @@ async function viewIn(deps: StorefrontCartDeps, tx: Db, storeId: string, cart: C
       }
     }
   }
-  const methods = await tx
-    .select()
-    .from(storeDeliveryMethod)
-    .where(and(eq(storeDeliveryMethod.storeId, storeId), eq(storeDeliveryMethod.isActive, true)))
-    .orderBy(asc(storeDeliveryMethod.createdAt))
+  const firstOrderable = methods.find((m) => m.cost !== "negotiated")
+  const defaultQuote =
+    !pending && !quote && !wrong && chosen.length > 0 && payments[0] && firstOrderable
+      ? await previewQuoteIn(
+          tx,
+          storeId,
+          chosen,
+          firstOrderable,
+          {
+            district:
+              zoneKindOf(firstOrderable) === "district"
+                ? (firstOrderable.zones[0]?.districts?.[0] ?? null)
+                : null,
+            zone:
+              zoneKindOf(firstOrderable) === "zone"
+                ? (firstOrderable.zones[0]?.name ?? null)
+                : null,
+          },
+          payments[0].id,
+          today,
+          cart.conversationId,
+        )
+      : null
+  const subtotalCents =
+    quote?.subtotalCents ??
+    defaultQuote?.subtotalCents ??
+    (lines.length > 0 && lines.every((l) => l.unitCents !== null)
+      ? lines.reduce((sum, l) => sum + (l.unitCents ?? 0) * l.quantity, 0)
+      : null)
   let order = null
   if (pending) {
     const o = pending.order
     const orderLines = await tx
       .select({
+        productId: saleOrderLine.productId,
+        variantId: saleOrderLine.variantId,
         productName: saleOrderLine.productName,
         variantName: saleOrderLine.variantName,
         quantity: saleOrderLine.quantity,
@@ -629,8 +736,10 @@ async function viewIn(deps: StorefrontCartDeps, tx: Db, storeId: string, cart: C
       state: pending ? ("ordered" as const) : ("editing" as const),
       currency,
       lines,
+      subtotalCents,
       delivery: cart.delivery,
       quote,
+      defaultQuote,
       problem,
       order,
       orders: rows.map(({ order: o }, i) => ({
@@ -647,32 +756,37 @@ async function viewIn(deps: StorefrontCartDeps, tx: Db, storeId: string, cart: C
       issuesInvoices,
       days: openDaysOf(today, holidays),
       slots: slots.map((s) => ({ start: s.start, end: s.end, label: friendlySlot(s) })),
-      deliveries: methods.map((m) => ({
-        id: m.id,
-        name: m.name,
-        type: m.type,
-        details: m.details,
-        eta: m.eta,
-        openingHours: m.openingHours,
-        cost: m.cost,
-        priceCents: m.cost === "fixed" ? (m.priceCents ?? 0) : null,
-        freeFromCents: m.freeFromCents,
-        /** Lo que se acuerda en el chat no se pide desde la web. */
-        orderable: m.cost !== "negotiated",
-        zoneBy: zoneKindOf(m),
-        zones:
-          m.cost === "by_zone"
-            ? m.zones.map((z) => ({
-                name: z.name,
-                priceCents: z.priceCents,
-                districts: (z.districts ?? []).map((code) => ({
-                  code,
-                  name: districtNameOf(code),
-                })),
-              }))
-            : [],
-        agencies: m.agencies,
-      })),
+      deliveries: methods.map((m) => {
+        const directPrice =
+          m.cost === "free" || m.cost === "fixed" ? deliveryPriceOf(m, { zone: null }) : null
+        return {
+          id: m.id,
+          name: m.name,
+          type: m.type,
+          details: m.details,
+          eta: m.eta,
+          openingHours: m.openingHours,
+          cost: m.cost,
+          priceCents: directPrice?.ok ? directPrice.listCents : null,
+          freeFromCents: freeFromOf(m, null),
+          /** Lo que se acuerda en el chat no se pide desde la web. */
+          orderable: m.cost !== "negotiated",
+          zoneBy: zoneKindOf(m),
+          zones:
+            m.cost === "by_zone"
+              ? m.zones.map((z) => ({
+                  name: z.name,
+                  priceCents: z.priceCents,
+                  freeFromCents: freeFromOf(m, z),
+                  districts: (z.districts ?? []).map((code) => ({
+                    code,
+                    name: districtNameOf(code),
+                  })),
+                }))
+              : [],
+          agencies: m.agencies,
+        }
+      }),
       payments,
     },
   }
@@ -775,10 +889,52 @@ export async function setCartDelivery(
     if (pending) throw orderOpen()
     const { version: seen, ...delivery } = input
     if (seen !== cart.version) throw cartChanged()
-    await resolveDeliveryIn(tx, storeId, delivery)
+    const today = await todayIn(tx, storeId, deps.now?.() ?? new Date())
+    await resolveDeliveryIn(tx, storeId, delivery, today)
     // Cambiar la entrega después de pedir no devuelve al carrito lo ya pedido.
     const saved = await saveIn(tx, cart, { delivery, ...(consumed ? { lines: [] } : {}) })
     return viewIn(deps, tx, storeId, saved)
+  })
+}
+
+/** Cotización de envío y total en el servidor mientras la clienta elige método, zona o distrito. */
+export async function quoteCart(
+  deps: StorefrontCartDeps,
+  link: string,
+  cartId: string,
+  key: string,
+  input: z.infer<typeof cartQuoteInput>,
+) {
+  return inCart(deps, link, cartId, key, async (tx, storeId, cart) => {
+    const now = deps.now?.() ?? new Date()
+    const today = await todayIn(tx, storeId, now)
+    const { pending, consumed } = await cartOrdersIn(tx, storeId, cart)
+    const chosen = pending || consumed ? [] : cart.lines
+    const lines = await checkLinesIn(tx, storeId, chosen, now)
+    if (lines.length === 0 || lines.some((l) => l.problem)) return { quote: null }
+    const [method] = await tx
+      .select()
+      .from(storeDeliveryMethod)
+      .where(
+        and(
+          eq(storeDeliveryMethod.id, input.deliveryMethodId),
+          eq(storeDeliveryMethod.storeId, storeId),
+          eq(storeDeliveryMethod.isActive, true),
+        ),
+      )
+    const payments = await paymentMethodsIn(tx, storeId)
+    return {
+      quote: await previewQuoteIn(
+        tx,
+        storeId,
+        chosen,
+        method,
+        { zone: input.zone, district: input.district },
+        payments[0]?.id,
+        today,
+        cart.conversationId,
+      ),
+    }
   })
 }
 
@@ -810,6 +966,7 @@ export async function orderCart(
         deliveryMethodId: "Elige cómo te llega",
       })
     const now = deps.now?.() ?? new Date()
+    const today = await todayIn(tx, storeId, now)
     // Cada pedido de la web separa stock: con demasiados por pagar a la vez, se frena (que nadie
     // deje a la tienda sin nada que vender abriendo carritos).
     const [open] = await tx
@@ -838,7 +995,7 @@ export async function orderCart(
     })
     const first = Object.values(fields)[0]
     if (first) throw new StoreError(409, "CART_UNAVAILABLE", first, fields)
-    const resolved = await resolveDeliveryIn(tx, storeId, cart.delivery)
+    const resolved = await resolveDeliveryIn(tx, storeId, cart.delivery, today)
     const order = orderInputOf(cart, resolved, input.paymentMethodId, input.paysWithCents ?? null)
     const [previous] = await tx
       .select({ customerId: saleOrder.customerId })

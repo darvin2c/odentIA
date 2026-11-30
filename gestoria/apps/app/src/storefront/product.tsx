@@ -734,7 +734,6 @@ function ProductSurface(props: ProductPageProps & { forceWeb?: boolean }) {
           categories={
             props.categories ?? store.categories ?? (product.category ? [product.category] : [])
           }
-          activeCategory={product.category}
           homeHref={homeHref}
           onGoHome={props.onGoHome}
           categoryHref={categoryHref}
@@ -914,7 +913,6 @@ function ProductSurface(props: ProductPageProps & { forceWeb?: boolean }) {
                   <button
                     type="button"
                     className="vp-btn line"
-                    style={{ alignSelf: "flex-start", width: "auto" }}
                     onClick={onChat}
                   >
                     Hazle otra pregunta a Sofi

@@ -8,6 +8,7 @@ import {
   hoursText,
   orderPath,
   setQuantity,
+  totalOf,
 } from "../src/lib/cart.ts"
 
 const lines = [
@@ -46,4 +47,20 @@ test("montos, horarios y dirección del pedido", () => {
   assert.equal(orderPath(`https://rosa.gestoria24.com${path}`), path)
   assert.equal(orderPath("https://otro.ejemplo.com/cobro"), null)
   assert.equal(orderPath(null), null)
+})
+
+test("el total sale solo de lo calculado por el servidor", () => {
+  assert.equal(totalOf(null), null)
+  assert.equal(
+    totalOf({ subtotalCents: 15900, quote: null, order: null }),
+    15900,
+  )
+  assert.equal(
+    totalOf({
+      subtotalCents: 15900,
+      quote: { subtotalCents: 15900, deliveryCents: 1200, totalCents: 17100, freeFromCents: 20000 },
+      order: null,
+    }),
+    17100,
+  )
 })

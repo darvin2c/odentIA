@@ -2257,7 +2257,6 @@
   gap: 4px;
   align-items: center;
   text-align: center;
-  background: var(--surface);
 }
 .vp .pie-t .wsp {
   color: var(--ink);
@@ -2342,6 +2341,7 @@
   width: calc(100% + 28px);
 }
 .vp .otras-bar {
+  display: block;
   width: 100%;
   padding: 6px 0 0;
   font-size: 13px;

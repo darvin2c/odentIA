@@ -367,6 +367,7 @@ export function OrderPageView({
   const isAdvance = summary.payNowCents < summary.totalCents
   const manualMethods = summary.manualMethods ?? []
   const lastProof = proofs.at(-1)
+  const showLessWarning = lessWarning || Boolean(lastProof?.looksLess)
   const inReview =
     summary.state === "to_confirm" ||
     pendingCents > 0 ||
@@ -393,6 +394,11 @@ export function OrderPageView({
     })
   }
 
+  // Diferir un tick para que el `<form method="post">` siga conectado al despachar el envío nativo.
+  const handlePaySubmit = () => {
+    setTimeout(() => setStartingPay(true), 0)
+  }
+
   const totalUnits = summary.lines.reduce((s, l) => s + l.quantity, 0)
 
   const headerSubtitle = isConfirmingGateway
@@ -409,8 +415,13 @@ export function OrderPageView({
               : `Pedido ${summary.code} · confirmado`
           : `Pedido ${summary.code} · por pagar`
 
+  const RING_TIERS = new Set(["cerca", "media", "lejos", "muy lejos"])
+  const publicZone =
+    summary.delivery.zone && !RING_TIERS.has(summary.delivery.zone.trim().toLowerCase())
+      ? summary.delivery.zone
+      : null
   const shippingLabel =
-    [summary.delivery.name, summary.delivery.zone].filter(Boolean).join(" · ") || "Envío"
+    publicZone ? `Envío a ${publicZone}` : (summary.delivery.name || "Envío")
 
   const summaryRows = (
     <>
@@ -487,7 +498,7 @@ export function OrderPageView({
         </b>
         <br />
         <span className="vp-muted">
-          {[summary.name, summary.delivery.zone ?? summary.delivery.name]
+          {[summary.name, publicZone ?? summary.delivery.name]
             .filter(Boolean)
             .join(" · ")}
         </span>
@@ -659,7 +670,7 @@ export function OrderPageView({
             setSearch(q)
             if (q.trim().length >= 2) window.location.assign(homeHref({ q: q.trim() }))
           }}
-          sofiContext={isConfirmedOrder ? "Pregúntame" : "¿Dudas antes de pagar?"}
+          sofiContext={showPayBar ? "¿Dudas antes de pagar?" : "Pregúntame"}
           sofiMood={isConfirmedOrder ? "happy" : "attentive"}
           onChat={openSofi}
           cartCount={isConfirmedOrder ? 0 : totalUnits}
@@ -717,11 +728,11 @@ export function OrderPageView({
                     {summary.shop.name} la revisa y te avisamos por WhatsApp.
                   </p>
                 </div>
-                {lessWarning ? (
+                {showLessWarning ? (
                   <div className="cambio" role="status">
-                    En tu captura parece verse un monto menor a {m(summary.payNowCents)}. Puede que
-                    hayamos leído mal: una persona de la tienda la revisa igual, o puedes escribirle
-                    a Sofi.
+                    En tu captura parece verse un monto menor a{" "}
+                    {m(lastProof?.amountCents ?? summary.payNowCents)}. Puede que hayamos leído mal:
+                    una persona de la tienda la revisa igual, o puedes escribirle a Sofi.
                   </div>
                 ) : null}
                 <VpSofiBubble>
@@ -762,7 +773,7 @@ export function OrderPageView({
                     </button>
                   ) : null}
                   {!expired ? (
-                    <form method="post" onSubmit={() => setStartingPay(true)}>
+                    <form method="post" onSubmit={handlePaySubmit}>
                       <button type="submit" className="vp-btn line">
                         Pagar en línea
                       </button>
@@ -873,7 +884,7 @@ export function OrderPageView({
                   </div>
 
                   {!expired ? (
-                    <form method="post" className="solo" onSubmit={() => setStartingPay(true)}>
+                    <form method="post" className="solo" onSubmit={handlePaySubmit}>
                       <button type="submit" className="vp-btn">
                         Pagar ahora · {m(summary.payNowCents)}
                       </button>
@@ -930,7 +941,7 @@ export function OrderPageView({
             <form
               method="post"
               style={{ flex: 1, display: "flex" }}
-              onSubmit={() => setStartingPay(true)}
+              onSubmit={handlePaySubmit}
             >
               <button type="submit" className="vp-btn">
                 Pagar ahora

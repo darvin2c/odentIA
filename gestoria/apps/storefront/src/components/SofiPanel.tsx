@@ -132,7 +132,6 @@ export function SofiPanel({ store }: { store: Showcase["store"] }) {
     }
     if (!open) return
     setText((now) => now || stored()?.text || "")
-    requestAnimationFrame(() => input.current?.focus())
     const close = (event: KeyboardEvent) => {
       if (event.key === "Escape") hide()
     }
@@ -413,7 +412,7 @@ export function SofiPanel({ store }: { store: Showcase["store"] }) {
                   keep(now.trim() ? { id: crypto.randomUUID(), text: now.trim() } : null)
               }}
             />
-            <button type="submit" disabled={busy || !text.trim()} aria-label="Enviar">
+            <button type="submit" disabled={busy} aria-label="Enviar">
               <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
                 <path d="M3 20.5 22 12 3 3.5v6.6L15 12 3 13.9z" />
               </svg>

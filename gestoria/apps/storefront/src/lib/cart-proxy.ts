@@ -9,8 +9,10 @@ import { storeOf } from "./store"
 
 /** `__Host-`: solo el dominio de su tienda, por HTTPS y en «/». */
 export const CART_COOKIE = "__Host-gestoria_cart"
+const LOCAL_HTTP_COOKIE = "gestoria_cart"
 
 const COOKIE_OPTIONS = { path: "/", httpOnly: true, secure: true, sameSite: "lax" } as const
+const LOCAL_HTTP_OPTIONS = { path: "/", httpOnly: true, secure: false, sameSite: "lax" } as const
 const MAX_AGE = 30 * 24 * 60 * 60
 /** El carrito más grande que se manda es mucho menor. */
 const MAX_BODY = 8_000
@@ -45,8 +47,22 @@ const unavailable = () =>
 
 type Context = Pick<APIContext, "request" | "url" | "cookies">
 
-export function save(context: Context, { id, key }: CartKey) {
-  context.cookies.set(CART_COOKIE, `${id}.${key}`, { ...COOKIE_OPTIONS, maxAge: MAX_AGE })
+function cookieJar(context: Context, local = false) {
+  const httpDev = local && context.url.protocol === "http:"
+  return {
+    name: httpDev ? LOCAL_HTTP_COOKIE : CART_COOKIE,
+    options: httpDev ? LOCAL_HTTP_OPTIONS : COOKIE_OPTIONS,
+  }
+}
+
+export function readHeldCart(context: Context, local = false): CartKey | null {
+  const { name } = cookieJar(context, local)
+  return cartKeyOf(context.cookies.get(name)?.value)
+}
+
+export function save(context: Context, { id, key }: CartKey, local = false) {
+  const { name, options } = cookieJar(context, local)
+  context.cookies.set(name, `${id}.${key}`, { ...options, maxAge: MAX_AGE })
 }
 
 async function call(path: string, init: RequestInit, send: typeof fetch) {
@@ -72,7 +88,8 @@ export async function readCart(
   send = withVisitor(send, context.request)
   const link = storeOf(context.url.hostname, local)
   if (!link) return failed(404, "NOT_FOUND", "No encontramos esa tienda.")
-  const held = cartKeyOf(context.cookies.get(CART_COOKIE)?.value)
+  const { name: cookieName, options: cookieOptions } = cookieJar(context, local)
+  const held = readHeldCart(context, local)
   if (!held) return reply(200, { cart: null })
   try {
     const { response, data } = await call(
@@ -82,11 +99,11 @@ export async function readCart(
     )
     // Solo la respuesta de la API de que no existe lo olvida; una caída no.
     if (response.status === 404 && data.error?.code === "NOT_FOUND") {
-      context.cookies.delete(CART_COOKIE, COOKIE_OPTIONS)
+      context.cookies.delete(cookieName, cookieOptions)
       return reply(200, { cart: null })
     }
     // Se renueva mientras se usa.
-    if (response.ok) save(context, held)
+    if (response.ok) save(context, held, local)
     return reply(response.status, data)
   } catch {
     return unavailable()
@@ -96,6 +113,7 @@ export async function readCart(
 const ACTIONS = {
   lines: "PUT",
   delivery: "PUT",
+  quote: "POST",
   orders: "POST",
   abandon: "POST",
 } as const
@@ -121,7 +139,7 @@ export async function writeCart(
   const body = await context.request.text()
   if (body.length > MAX_BODY)
     return failed(413, "VALIDATION_ERROR", "El pedido es demasiado grande")
-  const held = cartKeyOf(context.cookies.get(CART_COOKIE)?.value)
+  const held = readHeldCart(context, local)
   if (action && !held) return failed(404, "NOT_FOUND", "No encontramos ese carrito.")
   try {
     const { response, data } = await call(
@@ -142,8 +160,8 @@ export async function writeCart(
     const { key, ...view } = data
     if (!action) {
       if (!key || !view.cart || !cartKeyOf(`${view.cart.id}.${key}`)) return unavailable()
-      save(context, { id: view.cart.id, key })
-    } else save(context, held!)
+      save(context, { id: view.cart.id, key }, local)
+    } else save(context, held!, local)
     return reply(response.status, view)
   } catch {
     return unavailable()

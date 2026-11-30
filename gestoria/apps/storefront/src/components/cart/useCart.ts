@@ -3,6 +3,7 @@ import {
   addLine,
   type CartDelivery,
   type CartLineInput,
+  type CartPreviewQuote,
   type CartView,
   countOf,
   linesOf,
@@ -186,6 +187,23 @@ export function useCart(link: string) {
     [change, keep],
   )
 
+  const quoteDelivery = useCallback(
+    async (choice: {
+      deliveryMethodId: string
+      zone: string | null
+      district: string | null
+    }): Promise<CartPreviewQuote | null> => {
+      if (!latest.current) return null
+      try {
+        const res = await ask<{ quote: CartPreviewQuote | null }>("/api/cart/quote", choice)
+        return res.quote
+      } catch {
+        return null
+      }
+    },
+    [],
+  )
+
   useEffect(() => {
     void refresh()
     const back = () => {
@@ -232,6 +250,7 @@ export function useCart(link: string) {
     add,
     edit,
     saveDelivery,
+    quoteDelivery,
     order,
     abandon,
   }
