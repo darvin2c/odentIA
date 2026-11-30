@@ -2,9 +2,11 @@ import { File } from "expo-file-system"
 import * as Haptics from "expo-haptics"
 import { ImageManipulator, SaveFormat } from "expo-image-manipulator"
 import * as ImagePicker from "expo-image-picker"
-import { type ReactNode, useEffect, useMemo, useRef, useState } from "react"
+import { Fragment, type ReactNode, type RefObject, useEffect, useMemo, useRef, useState } from "react"
 import {
+  AccessibilityInfo,
   Animated,
+  Easing,
   Image,
   Keyboard,
   KeyboardAvoidingView,
@@ -31,6 +33,7 @@ import {
   Amount,
   Bar,
   Card,
+  Chip,
   Choices,
   Field,
   Label,
@@ -49,22 +52,30 @@ import {
   changeText,
   chargeText,
   doneText,
+  doneTitle,
   firstName,
   idleBandText,
   isPaid,
+  isSaved,
   isWaiting,
+  leaveLabel,
   leaveNote,
   lineText,
   mapURL,
   missedChoices,
   money,
   nextAfter,
+  pausedText,
   proofNotConfirmed,
   qrRows,
   quickAmounts,
+  quickWithSaid,
+  sharingText,
   stopLine,
   type StoreSection,
+  streetLabel,
   telURL,
+  toPick,
   todayPlan,
   unmarkedText,
   type Way,
@@ -158,23 +169,30 @@ export function Logo({ dark }: { dark?: boolean }) {
 export function InkTop({
   right,
   initials,
+  title,
   children,
 }: {
   right?: string
   initials?: string
+  /**
+   * El título grande en blanco de los estados de «Hoy» (vacío, cargando, sin tiendas, sin señal):
+   * la cabecera crece (`.hero`, tablero 06) y lo demás va debajo del título.
+   */
+  title?: string
   children?: ReactNode
 }) {
   const insets = useSafeAreaInsets()
+  const hero = Boolean(title)
   return (
     <View
       style={{
         backgroundColor: INK,
         paddingTop: insets.top + 6,
-        paddingHorizontal: 16,
-        paddingBottom: 14,
-        gap: 10,
-        borderBottomLeftRadius: 24,
-        borderBottomRightRadius: 24,
+        paddingHorizontal: hero ? 20 : 16,
+        paddingBottom: hero ? 20 : 14,
+        gap: hero ? 13 : 10,
+        borderBottomLeftRadius: hero ? 30 : 24,
+        borderBottomRightRadius: hero ? 30 : 24,
       }}
     >
       <Bar onInk />
@@ -190,9 +208,9 @@ export function InkTop({
             <View
               accessible={false}
               style={{
-                width: 44,
-                height: 44,
-                borderRadius: 22,
+                width: hero ? 40 : 48,
+                height: hero ? 40 : 48,
+                borderRadius: 24,
                 backgroundColor: "#26262a",
                 borderWidth: 2,
                 borderColor: ORANGE,
@@ -207,6 +225,18 @@ export function InkTop({
           ) : null}
         </View>
       </View>
+      {title ? (
+        <T
+          accessibilityRole="header"
+          size={34}
+          weight={700}
+          color="#ffffff"
+          maxFontSizeMultiplier={1.3}
+          style={{ lineHeight: 36, letterSpacing: -1.2 }}
+        >
+          {title}
+        </T>
+      ) : null}
       {children}
     </View>
   )
@@ -234,20 +264,22 @@ function TripBand({
   let tone: keyof typeof BAND = "off"
   let text: string
   let button: { label: string; onPress: () => void | Promise<void> } | null = null
-  const paradas = stops === 1 ? "1 parada" : `${stops} paradas`
   if (outdated) {
     tone = "paused"
     text = "Tu app es antigua y ya no comparte tu ubicación."
     button = { label: "Actualizar", onPress: onUpdate }
   } else if (!trip.names) {
     text = idleBandText(toLeave)
+  } else if (trip.mode === "on" && trip.offline) {
+    // Sin señal no se ve si llega: la franja va en gris y sin botón (tablero 06, paso 7).
+    text = "Sin señal. La tienda ve tu último punto."
   } else if (trip.mode === "on") {
     tone = "on"
-    text = trip.offline ? "Sin señal. La tienda ve tu último punto." : `${paradas} · ${trip.names} te ve.`
+    text = sharingText(stops, trip.names, trip.lowBattery)
     button = { label: "Pausar", onPress: onPause }
   } else if (trip.mode === "paused") {
     tone = "paused"
-    text = "Tu ubicación está en pausa."
+    text = pausedText(trip.pausedSince)
     button = { label: "Reanudar", onPress: trip.activate }
   } else if (trip.mode === "other") {
     text = "Compartes desde otro celular."
@@ -275,8 +307,8 @@ function TripBand({
           gap: 10,
         }}
       >
-        <View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: look.dot }} />
-        <T size={15} weight={500} color={look.text} style={{ flex: 1 }}>
+        <Dot color={look.dot} beating={tone === "on"} />
+        <T size={15} weight={500} color={look.text} style={{ flex: 1, lineHeight: 19.5 }}>
           {text}
         </T>
         {button ? (
@@ -311,6 +343,62 @@ function TripBand({
           {failed || trip.problem}
         </T>
       ) : null}
+    </View>
+  )
+}
+
+/** «Reducir movimiento» del celular: con él, nada late ni se mueve solo. */
+export function useStill(): boolean {
+  const [still, setStill] = useState(true)
+  useEffect(() => {
+    let alive = true
+    void AccessibilityInfo.isReduceMotionEnabled()
+      .then((reduce) => alive && setStill(reduce))
+      .catch(() => undefined)
+    const sub = AccessibilityInfo.addEventListener("reduceMotionChanged", (reduce) => setStill(reduce))
+    return () => {
+      alive = false
+      sub.remove()
+    }
+  }, [])
+  return still
+}
+
+/**
+ * El punto de la franja: compartiendo, late (su anillo crece y se apaga, como `.loc .dt` con su
+ * halo); quieto con «reducir movimiento» o sin compartir.
+ */
+function Dot({ color, beating }: { color: string; beating: boolean }) {
+  const still = useStill()
+  const beat = useRef(new Animated.Value(0)).current
+  const moving = beating && !still
+  useEffect(() => {
+    if (!moving) {
+      beat.setValue(0)
+      return
+    }
+    const loop = Animated.loop(
+      Animated.timing(beat, { toValue: 1, duration: 1600, easing: Easing.out(Easing.quad), useNativeDriver: true }),
+    )
+    loop.start()
+    return () => loop.stop()
+  }, [moving, beat])
+  return (
+    <View accessible={false} style={{ width: 18, height: 18, alignItems: "center", justifyContent: "center" }}>
+      {beating ? (
+        <Animated.View
+          style={{
+            position: "absolute",
+            width: 18,
+            height: 18,
+            borderRadius: 9,
+            backgroundColor: color,
+            opacity: moving ? beat.interpolate({ inputRange: [0, 1], outputRange: [0.45, 0] }) : 0.25,
+            transform: [{ scale: moving ? beat.interpolate({ inputRange: [0, 1], outputRange: [0.6, 1.25] }) : 1 }],
+          }}
+        />
+      ) : null}
+      <View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: color }} />
     </View>
   )
 }
@@ -418,24 +506,26 @@ export function Today({
     close()
   }
   const title = days[0] ? dayTitle(days[0].today) : "Hoy"
-  const top = (
-    <InkTop right={title} initials={initials}>
-      {hasStores && ready ? (
-        <TripBand
-          trip={trip}
-          stops={plan.stops}
-          toLeave={toLeave}
-          outdated={outdated}
-          onPause={() => setPausing(true)}
-          onUpdate={onUpdate}
-        />
-      ) : null}
+  const band = (
+    <TripBand
+      trip={trip}
+      stops={plan.stops}
+      toLeave={toLeave}
+      outdated={outdated}
+      onPause={() => setPausing(true)}
+      onUpdate={onUpdate}
+    />
+  )
+  /** Los estados sin lista: el título grande en blanco dentro de la cabecera (tablero 06). */
+  const hero = (text: string, extra?: ReactNode) => (
+    <InkTop right={title} initials={initials} title={text}>
+      {extra}
     </InkTop>
   )
 
   if (!hasStores)
     return (
-      <Empty top={top} title="Todavía no repartes para ninguna tienda">
+      <Empty top={hero("Todavía no repartes para ninguna tienda")}>
         <T size={17}>
           Muestra tu código de «Mi QR» a quien administra la tienda. Te agrega en el momento y sus
           entregas aparecen aquí.
@@ -446,29 +536,82 @@ export function Today({
     )
   if (!ready)
     return error ? (
-      <Empty top={top} title={offline ? "Sin señal, no hay lista" : "No pudimos traer tu lista"}>
+      <Empty top={hero(offline ? "Sin señal, no hay lista" : "No pudimos traer tu lista")}>
         <T size={17}>
           {offline
             ? "La lista del día no se guarda en el celular: se pide a la tienda cada vez. Busca señal y vuelve a intentar."
             : error}
         </T>
-        <Note tone="ok">Lo que ya marcaste no se pierde: está guardado y se envía solo.</Note>
+        <Note tone="ok" icon="ok">
+          <T size={15} weight={500} color={theme.ok}>
+            Lo que ya marcaste{" "}
+            <T size={15} weight={700} color={theme.ok}>
+              no se pierde
+            </T>
+            : está guardado y se envía solo.
+          </T>
+        </Note>
         <View style={{ flex: 1 }} />
         <Action label="Volver a intentar" onPress={onRefresh} />
       </Empty>
     ) : (
-      <Empty top={top} title="Abriendo tu día…">
-        <Label>Trayendo tus entregas</Label>
-        {[0, 1, 2].map((n) => (
-          <View key={n} style={{ height: 84, borderRadius: 20, backgroundColor: theme.card, opacity: 0.7 }} />
-        ))}
-      </Empty>
+      <View style={{ flex: 1 }}>
+        {hero("Abriendo tu día…")}
+        <View
+          accessibilityLabel="Trayendo tus entregas"
+          accessibilityLiveRegion="polite"
+          style={{ paddingHorizontal: 16, paddingVertical: 12, gap: 10 }}
+        >
+          <Label>Trayendo tus entregas</Label>
+          {[0, 1, 2].map((n) => (
+            <Card key={n} style={{ paddingVertical: 13, gap: 10 }}>
+              <Bone width="45%" />
+              <Bone width="80%" height={22} />
+              <Bone width="65%" />
+            </Card>
+          ))}
+        </View>
+      </View>
     )
 
-  const tomorrow = days.filter((day) => day.tomorrow > 0)
+  if (plan.total === 0 && !rejected.length)
+    return (
+      <View style={{ flex: 1 }}>
+        {hero("Hoy no tienes entregas", band)}
+        <ScrollView
+          contentContainerStyle={{ flexGrow: 1, padding: 22, gap: 14, alignItems: "center", justifyContent: "center" }}
+          refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
+        >
+          {error ? (
+            <Note tone="warn" icon={offline ? "nosig" : "warn"}>
+              {offline ? "Sin señal: la lista puede estar atrasada." : `${error} La lista puede estar atrasada.`}
+            </Note>
+          ) : null}
+          <SofiAttentive size={112} />
+          <T size={18} weight={600} style={{ textAlign: "center" }}>
+            Cuando una tienda te asigne una entrega, aparece aquí y te avisamos.
+          </T>
+          {days
+            .filter((day) => day.tomorrow > 0)
+            .map((day) => (
+              <T key={day.store.storeId} size={16} color={theme.muted} style={{ textAlign: "center" }}>
+                Mañana: {day.tomorrow === 1 ? "1 entrega" : `${day.tomorrow} entregas`} de {day.store.name}.
+              </T>
+            ))}
+        </ScrollView>
+        <PauseSheet trip={trip} visible={pausing} onClose={() => setPausing(false)} />
+      </View>
+    )
+
+  const onStreet = plan.stops > 0
+  const manyStreets = plan.sections.filter((s) => s.street.length > 0).length > 1
+  const firstLeave = plan.sections.findIndex((s) => s.toLeave.length > 0)
+  const agencyRows = plan.sections.flatMap((s) => s.agency.map((order) => ({ order, day: s.day })))
   return (
     <View style={{ flex: 1 }}>
-      {top}
+      <InkTop right={title} initials={initials}>
+        {band}
+      </InkTop>
       <ScrollView
         style={{ flex: 1 }}
         contentContainerStyle={{ padding: 16, paddingTop: 12, gap: 10 }}
@@ -487,33 +630,34 @@ export function Today({
         {rejected.map((item) => (
           <Rejected key={item.key} item={item} days={given} onOk={() => queue.undo([item.key])} />
         ))}
-        {plan.total === 0 ? (
-          <View style={{ alignItems: "center", gap: 12, paddingVertical: 24 }}>
-            <SofiAttentive size={112} />
-            <T size={22} weight={700} style={{ textAlign: "center" }}>
-              Hoy no tienes entregas
-            </T>
-            <T size={17} weight={600} style={{ textAlign: "center" }}>
-              Cuando una tienda te asigne una entrega, aparece aquí y te avisamos.
-            </T>
-            {tomorrow.map((day) => (
-              <T key={day.store.storeId} size={15} color={theme.muted} style={{ textAlign: "center" }}>
-                Mañana: {day.tomorrow === 1 ? "1 entrega" : `${day.tomorrow} entregas`} de {day.store.name}.
-              </T>
+        {plan.sections.map((section, n) => (
+          <StoreBlock
+            key={section.day.store.storeId}
+            section={section}
+            onStreet={onStreet}
+            manyStreets={manyStreets}
+            firstLeave={n === firstLeave}
+            lead={!plan.now && n === firstLeave}
+            onChoose={(id) => setChosen(id)}
+            onOpen={setOpen}
+          />
+        ))}
+        {agencyRows.length ? (
+          <View style={{ gap: 8 }}>
+            <Label>{`Agencia · ${agencyRows.length}`}</Label>
+            {agencyRows.map(({ order, day }) => (
+              <Row
+                key={order.id}
+                color={day.store.color}
+                title={`${shortName(order.customerName)} · agencia`}
+                sub={`Dejar en ${order.agency ?? "la agencia"}${order.zone ? ` · va a ${order.zone}` : ""}`}
+                right="No cobra"
+                onPress={() => setChosen(order.id)}
+                hint="La pone abajo, en «Ahora»"
+              />
             ))}
           </View>
-        ) : (
-          plan.sections.map((section, n) => (
-            <StoreBlock
-              key={section.day.store.storeId}
-              section={section}
-              nowHere={plan.now?.day.store.storeId === section.day.store.storeId}
-              lead={!plan.now && n === plan.sections.findIndex((s) => s.toLeave.length > 0)}
-              onChoose={(id) => setChosen(id)}
-              onOpen={setOpen}
-            />
-          ))
-        )}
+        ) : null}
       </ScrollView>
       {done ? (
         <DoneToast
@@ -550,18 +694,22 @@ export function Today({
   )
 }
 
-function Empty({ top, title, children }: { top: ReactNode; title: string; children: ReactNode }) {
+/** Un estado sin lista: la cabecera con su título y, debajo, qué hacer (`.full`). */
+function Empty({ top, children }: { top: ReactNode; children: ReactNode }) {
   return (
     <View style={{ flex: 1 }}>
       {top}
-      <ScrollView contentContainerStyle={{ flexGrow: 1, padding: 22, gap: 14 }}>
-        <T accessibilityRole="header" size={28} weight={700} style={{ letterSpacing: -0.8 }}>
-          {title}
-        </T>
+      <ScrollView contentContainerStyle={{ flexGrow: 1, paddingHorizontal: 22, paddingTop: 18, paddingBottom: 14, gap: 14 }}>
         {children}
       </ScrollView>
     </View>
   )
+}
+
+/** Un renglón de la lista mientras carga (`.sk`): la forma, sin saltos. */
+function Bone({ width, height = 16 }: { width: `${number}%`; height?: number }) {
+  const theme = useTheme()
+  return <View style={{ width, height, borderRadius: 10, backgroundColor: theme.dark ? "#26262a" : "#e4e4e7" }} />
 }
 
 /** Sofi atenta: acompaña cuando se espera (sin entregas, el correo). Solo adorno. */
@@ -603,33 +751,51 @@ function Rejected({ item, days, onOk }: { item: Pending; days: CourierDay[]; onO
 /** Lo de una tienda: en la calle, por salir, la agencia y lo listo, con los datos de hoy. */
 function StoreBlock({
   section,
-  nowHere,
+  onStreet,
+  manyStreets,
+  firstLeave,
   lead,
   onChoose,
   onOpen,
 }: {
   section: StoreSection
-  nowHere: boolean
+  /** Ya hay paradas en la calle: lo que falta salir va como «Por salir · N». */
+  onStreet: boolean
+  /** Más de una tienda con calle: «Después, de Calzados Rosa · 2». */
+  manyStreets: boolean
+  /** El primer «por salir» de la lista lleva «Recoge en la tienda». */
+  firstLeave: boolean
   lead: boolean
   onChoose: (id: string) => void
   onOpen: (open: Open) => void
 }) {
   const theme = useTheme()
-  const { day, street, toLeave, agency, done, packing } = section
+  const { day, street, toLeave, done, packing } = section
   const { name, currency } = day.store
+  const saved = done.filter(isSaved)
+  const listo = done.filter((order) => !isSaved(order))
   // Lo de mañana se dice aunque la única parada de hoy esté en «Ahora» o no haya nada hoy.
-  if (!street.length && !toLeave.length && !agency.length && !done.length && !packing && !day.tomorrow)
-    return null
+  if (!street.length && !toLeave.length && !done.length && !packing && !day.tomorrow) return null
+  const doneRows = (orders: CourierOrder[]) =>
+    orders.map((order) => (
+      <Row key={order.id} color={day.store.color} title={doneTitle(order)} sub={doneText(order)} dim />
+    ))
   return (
     <View style={{ gap: 8 }}>
+      {saved.length ? (
+        <>
+          <Label>{`Guardado · ${saved.length}`}</Label>
+          {doneRows(saved)}
+        </>
+      ) : null}
       {street.length ? (
         <>
-          <Label>{nowHere ? `Después, de ${name} · ${street.length}` : `${name} · en la calle · ${street.length}`}</Label>
+          <Label>{streetLabel(street.length, name, manyStreets)}</Label>
           {street.map((order) => (
             <Row
               key={order.id}
               color={day.store.color}
-              title={`${shortName(order.customerName)}${order.pickup && !order.pickup.done ? " · recoger" : ""}`}
+              title={`${shortName(order.customerName)}${toPick(order) ? " · recoger" : ""}`}
               sub={[order.zone ?? order.address, order.slot].filter(Boolean).join(" · ")}
               right={chargeText(order, currency)}
               onPress={() => onChoose(order.id)}
@@ -638,15 +804,21 @@ function StoreBlock({
           ))}
         </>
       ) : null}
+      {listo.length ? (
+        <>
+          <Label>{`Listo · ${listo.length}`}</Label>
+          {doneRows(listo)}
+        </>
+      ) : null}
       {toLeave.length ? (
         <>
-          <Label>{`${name} · por salir · ${toLeave.length}`}</Label>
+          {onStreet || firstLeave ? <Label>{leaveLabel(toLeave.length, onStreet)}</Label> : null}
           <View style={{ flexDirection: "row", backgroundColor: theme.card, borderRadius: 20, borderWidth: 1, borderColor: theme.line, overflow: "hidden" }}>
             <View style={{ width: 8, backgroundColor: day.store.color ?? BRAND }} />
-            <View style={{ flex: 1, padding: 14, gap: 8 }}>
+            <View style={{ flex: 1, paddingHorizontal: 14, paddingVertical: 12, gap: 8 }}>
               <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
                 <StoreTag name={name} color={day.store.color} />
-                <T size={19} weight={700}>
+                <T size={19} weight={700} style={{ letterSpacing: -0.4 }}>
                   {toLeave.length} por salir
                 </T>
               </View>
@@ -654,11 +826,7 @@ function StoreBlock({
                 {toLeave.map((o) => shortName(o.customerName)).join(" · ")}
               </T>
               {day.sencilloCents > 0 ? (
-                <View style={{ alignSelf: "flex-start", backgroundColor: theme.amberBg, borderRadius: 8, paddingHorizontal: 9, paddingVertical: 3 }}>
-                  <T size={15} weight={600} color={theme.amber}>
-                    Sal con {money(day.sencilloCents, currency)} de sencillo
-                  </T>
-                </View>
+                <Chip tone="warn" text={`Sal con ${money(day.sencilloCents, currency)} de sencillo`} />
               ) : null}
               <Action
                 label="Revisar y salir"
@@ -671,40 +839,10 @@ function StoreBlock({
           </View>
         </>
       ) : null}
-      {agency.length ? (
-        <>
-          <Label>{`${name} · agencia · ${agency.length}`}</Label>
-          {agency.map((order) => (
-            <Row
-              key={order.id}
-              color={day.store.color}
-              title={`${shortName(order.customerName)} · agencia`}
-              sub={`Dejar en ${order.agency ?? "la agencia"}${order.zone ? ` · va a ${order.zone}` : ""}`}
-              right="No cobra"
-              onPress={() => onChoose(order.id)}
-              hint="La pone abajo, en «Ahora»"
-            />
-          ))}
-        </>
-      ) : null}
       {packing > 0 ? (
         <T size={15} color={theme.muted}>
           {packing === 1 ? "1 más se está empacando" : `${packing} más se están empacando`} en {name}.
         </T>
-      ) : null}
-      {done.length ? (
-        <>
-          <Label>{`${name} · listo · ${done.length}`}</Label>
-          {done.map((order) => (
-            <Row
-              key={order.id}
-              color={day.store.color}
-              title={shortName(order.customerName)}
-              sub={doneText(order)}
-              dim
-            />
-          ))}
-        </>
       ) : null}
       {day.tomorrow > 0 ? (
         <T size={15} color={theme.muted}>
@@ -807,14 +945,14 @@ function NowCard({
         }}
       >
         <View style={{ width: 8, backgroundColor: day.store.color ?? BRAND }} />
-        <View style={{ flex: 1, padding: 14, paddingTop: 12, gap: 6 }}>
+        <View style={{ flex: 1, paddingHorizontal: 14, paddingTop: 12, paddingBottom: 14, gap: 7 }}>
           <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
             <StoreTag name={day.store.name} color={day.store.color} />
             {charge ? (
               <Amount
                 symbol={currencySymbol(currency)}
                 value={amountText(order.doorCents || order.dueCents, currency)}
-                size={40}
+                size={42}
               />
             ) : (
               <T size={19} weight={700}>
@@ -841,6 +979,7 @@ function NowCard({
                   icon="tel"
                   kind="outline"
                   compact
+                  tight
                   style={{ flex: 1 }}
                   onPress={() => Linking.openURL(telURL(order.phone ?? ""))}
                 />
@@ -851,6 +990,7 @@ function NowCard({
                   icon="map"
                   kind="outline"
                   compact
+                  tight
                   style={{ flex: 1 }}
                   onPress={() => Linking.openURL(mapURL(order))}
                 />
@@ -900,7 +1040,7 @@ function DoneToast({
         backgroundColor: INK,
         borderRadius: 16,
         marginHorizontal: 12,
-        marginBottom: 8,
+        marginBottom: 10,
         minHeight: 58,
         paddingLeft: 14,
         paddingRight: 6,
@@ -910,10 +1050,11 @@ function DoneToast({
         overflow: "hidden",
       }}
     >
-      <T size={15} color="#ffffff" style={{ flex: 1, paddingVertical: 8 }}>
+      <T size={15} color="#ffffff" style={{ flex: 1, paddingVertical: 8, lineHeight: 19.5 }}>
         {text}
       </T>
-      {canUndo ? <Action label="Deshacer" compact onPress={onUndo} /> : null}
+      {/* El botón chico del aviso (`.toast b`): 44 de alto, el toque llega a 48. */}
+      {canUndo ? <Action label="Deshacer" small={44} onPress={onUndo} /> : null}
       <Animated.View
         style={{
           position: "absolute",
@@ -1005,6 +1146,7 @@ function Frame({
   footer,
   children,
   compact,
+  scroll,
 }: {
   head: ReactNode
   onBack: () => void
@@ -1012,11 +1154,13 @@ function Frame({
   children: ReactNode
   /** Con el teclado abierto: solo una barra con lo esencial. */
   compact?: ReactNode
+  /** El medio, para bajarlo cuando el pie crece y taparía lo elegido. */
+  scroll?: RefObject<ScrollView | null>
 }) {
   return (
     <Modal visible animationType="slide" onRequestClose={onBack} statusBarTranslucent>
       <SafeAreaProvider>
-        <FrameBody head={head} footer={footer} compact={compact}>
+        <FrameBody head={head} footer={footer} compact={compact} scroll={scroll}>
           {children}
         </FrameBody>
       </SafeAreaProvider>
@@ -1029,11 +1173,13 @@ function FrameBody({
   footer,
   children,
   compact,
+  scroll,
 }: {
   head: ReactNode
   footer: ReactNode
   children: ReactNode
   compact?: ReactNode
+  scroll?: RefObject<ScrollView | null>
 }) {
   const theme = useTheme()
   const insets = useSafeAreaInsets()
@@ -1050,6 +1196,7 @@ function FrameBody({
       ) : (
         <ScrollView
           key="body"
+          ref={scroll}
           style={{ flex: 1 }}
           contentContainerStyle={{ padding: 16, gap: 12 }}
           keyboardShouldPersistTaps="handled"
@@ -1090,7 +1237,8 @@ function TopBar({ onBack, alt }: { onBack: () => void; alt?: { label: string; on
           Hoy
         </T>
       </Pressable>
-      {alt ? <Action label={alt.label} kind="onInk" compact onPress={alt.onPress} style={{ flexShrink: 1 }} /> : null}
+      {/* La salida, chica y lejos del botón que confirma (`NOSE` del lienzo: 46 de alto, borde 1,5). */}
+      {alt ? <Action label={alt.label} kind="onInk" small={46} onPress={alt.onPress} style={{ flexShrink: 1 }} /> : null}
     </View>
   )
 }
@@ -1102,7 +1250,7 @@ function IconButton({ icon, label, onPress, a11y }: { icon: IconName; label: str
       accessibilityLabel={a11y}
       onPress={onPress}
       style={({ pressed }) => ({
-        width: 62,
+        width: 60,
         minHeight: 62,
         borderRadius: 16,
         backgroundColor: "#2c2c31",
@@ -1327,6 +1475,7 @@ function PhotoTaker({
   photo,
   onPhoto,
   ready,
+  sub = "O elegir de la galería",
 }: {
   /** «de su captura», «del voucher». */
   what: string
@@ -1334,6 +1483,8 @@ function PhotoTaker({
   onPhoto: (uri: string) => void
   /** Lo que dice la foto lista. */
   ready: string
+  /** Lo de abajo, en chico, antes de tomarla («La tienda lo revisa después»). */
+  sub?: string
 }) {
   const theme = useTheme()
   const [problem, setProblem] = useState<"camera" | "ask" | "error" | null>(null)
@@ -1395,11 +1546,13 @@ function PhotoTaker({
             {label}
           </T>
           <T size={15} color={photo ? theme.ok : theme.muted}>
-            {photo ? "Volver a tomar" : "Con la cámara"}
+            {photo ? "Volver a tomar" : sub}
           </T>
         </View>
       </Pressable>
-      <Action label="Elegir de la galería" kind="link" onPress={() => take("gallery")} />
+      {problem === "camera" ? null : (
+        <Action label="Elegir de la galería" kind="link" onPress={() => take("gallery")} />
+      )}
       {problem ? (
         <Note tone="bad" alert>
           <T size={15} weight={500} color={theme.bad}>
@@ -1410,7 +1563,11 @@ function PhotoTaker({
                 : "No pudimos abrir la foto. Tómala otra vez."}
           </T>
           {problem === "camera" ? (
-            <Action label="Abrir ajustes" kind="ink" compact onPress={() => Linking.openSettings()} />
+            // Los dos caminos, uno al lado del otro (tablero 11, paso 7).
+            <View style={{ flexDirection: "row", gap: 10 }}>
+              <Action label="Abrir ajustes" kind="ink" compact tight style={{ flex: 1 }} onPress={() => Linking.openSettings()} />
+              <Action label="De la galería" kind="outline" compact tight style={{ flex: 1 }} onPress={() => take("gallery")} />
+            </View>
           ) : null}
         </Note>
       ) : null}
@@ -1534,17 +1691,19 @@ function LeaveScreen({
     >
       {day.sencilloCents > 0 ? (
         <Note tone="warn" icon="cash">
-          <T size={15} weight={700} color={theme.amber}>
-            Sal con {money(day.sencilloCents, currency)} de sencillo.
+          {/* Una sola frase, como el lienzo: lo que lleva y por qué. */}
+          <T size={15} weight={500} color={theme.amber}>
+            <T size={15} weight={700} color={theme.amber}>
+              Sal con {money(day.sencilloCents, currency)} de sencillo.
+            </T>
+            {orders
+              .filter((order) => order.changeCents)
+              .map(
+                (order) =>
+                  ` ${firstName(order.customerName)} paga con ${money(order.paysWithCents ?? 0, currency)} · vuelto ${money(order.changeCents ?? 0, currency)}.`,
+              )
+              .join("")}
           </T>
-          {orders
-            .filter((order) => order.changeCents)
-            .map((order) => (
-              <T key={order.id} size={15} color={theme.amber}>
-                {firstName(order.customerName)} paga con {money(order.paysWithCents ?? 0, currency)} · vuelto{" "}
-                {money(order.changeCents ?? 0, currency)}
-              </T>
-            ))}
         </Note>
       ) : null}
       {orders.map((order) => {
@@ -1553,7 +1712,9 @@ function LeaveScreen({
         // Todos sus productos, con su talla y cantidad: es lo que tiene que tener en la mano.
         const products = order.lines.map(lineText)
         const product = products.join(", ")
-        const chips = [[order.zone, order.slot].filter(Boolean).join(" · "), leaveNote(order, currency)].filter(Boolean)
+        const place = [order.zone, order.slot].filter(Boolean).join(" · ")
+        const note = leaveNote(order, currency)
+        const tone = toPick(order) ? "bare" : isWaiting(order) ? "warn" : isPaid(order) ? "ok" : "orange"
         return (
           <Pressable
             key={order.id}
@@ -1564,9 +1725,10 @@ function LeaveScreen({
             style={{
               backgroundColor: theme.card,
               borderRadius: 20,
-              borderWidth: on ? 3 : 1,
-              borderColor: on ? theme.chosenLine : theme.line,
-              padding: 12,
+              borderWidth: 1,
+              borderColor: theme.line,
+              paddingHorizontal: 12,
+              paddingVertical: 9,
               gap: 8,
             }}
           >
@@ -1580,7 +1742,7 @@ function LeaveScreen({
                 color={day.store.color}
               />
               <View style={{ flex: 1 }}>
-                <T size={15} weight={700} color={theme.link}>
+                <T size={13} color={theme.link} style={mono()} maxFontSizeMultiplier={1.3}>
                   {order.number}
                 </T>
                 <T size={16} weight={700}>
@@ -1608,9 +1770,10 @@ function LeaveScreen({
                 {on ? <Icon name="ok" color={theme.chosenLine} /> : null}
               </View>
             </View>
-            <T size={15} color={theme.muted}>
-              {chips.join(" · ")}
-            </T>
+            <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
+              {place ? <Chip text={place} /> : null}
+              <Chip text={note} tone={tone} />
+            </View>
           </Pressable>
         )
       })}
@@ -1647,9 +1810,9 @@ function DeliverScreen({
   const ways = waysOf(order, day.methods)
   // Lo que cobra en la puerta lo dice el servidor (`doorCentsOf`), no esta pantalla.
   const due = order.doorCents || order.dueCents
-  const quick = quickAmounts(due, currency)
   // Si Sofi ya supo con cuánto paga en efectivo, parte de ahí: lo cambia si en la puerta es otro.
   const said = order.paysWithCents
+  const quick = quickWithSaid(quickAmounts(due, currency), said, due, currency)
   const saidQuick = quick.find((q) => q.cents !== null && q.cents === said)
   const [way, setWay] = useState<Way | null>(
     (said && ways.some((w) => w.value === "cash")) || (ways.length === 1 && ways[0]?.value === "cash")
@@ -1723,17 +1886,23 @@ function DeliverScreen({
   else if (way === "cash" && method)
     footer = (
       <>
-        <Label>¿Cuánto te dio?</Label>
+        {/* Una pregunta, no un rótulo: sin mayúsculas (`PREG` del lienzo). */}
+        <T accessibilityRole="header" size={15} weight={700}>
+          ¿Cuánto te dio?
+        </T>
         <Segments
           label="¿Cuánto te dio?"
           value={pick}
           columns={4}
+          height={56}
           options={quick.map((q) => ({ value: q.key, label: q.label, small: q.small }))}
           onChange={setPick}
         />
         {pick === "other" ? (
           <Field
             label={`¿Cuánto te dio? (${currencySymbol(currency)})`}
+            bare
+            prefix={currencySymbol(currency)}
             big
             keyboardType="decimal-pad"
             autoComplete="off"
@@ -1741,7 +1910,8 @@ function DeliverScreen({
             value={typed}
             onChangeText={setTyped}
             placeholder={amountText(due, currency)}
-            error={change && !change.ok && typed ? " " : undefined}
+            placeholderTextColor="#8b8b93"
+            invalid={Boolean(change && !change.ok && typed)}
           />
         ) : null}
         {change?.ok ? (
@@ -1867,7 +2037,9 @@ function DeliverScreen({
           alt={{ label: "No se entregó", onPress: onMissed }}
         />
       }
-      footer={footer}
+      // Cada forma de pago y estado monta sus botones de nuevo: reusar uno dejaba el botón
+      // apagado sin rayado ni texto al volver de «por confirmar».
+      footer={<Fragment key={`${way ?? "none"}-${paid}-${Boolean(waiting)}-${refused}`}>{footer}</Fragment>}
     >
       <View style={{ gap: 4 }}>
         <Label>{paid && !waiting ? "Ya está pagado" : waiting ? "Por confirmar" : "Cobra"}</Label>
@@ -1904,7 +2076,6 @@ function DeliverScreen({
         </>
       ) : (
         <>
-          <ProductLine day={day} order={order} photoHeaders={photoHeaders} />
           {refused ? (
             <Note tone="bad" alert>
               No se confirmó el Yape. Toma otra foto o cobra de otra forma.
@@ -1923,6 +2094,9 @@ function DeliverScreen({
               }}
             />
           )}
+          {/* Arriba el monto y las formas de pago, siempre a la vista sobre el pie (que crece al
+              elegir); lo que entrega, debajo: queda un deslizamiento más abajo en un celular chico. */}
+          <ProductLine day={day} order={order} photoHeaders={photoHeaders} />
           {way === "cash" && said ? (
             <T size={15} color={theme.muted}>
               {name} dijo que paga con {money(said, currency)}.
@@ -2000,7 +2174,7 @@ function AgencyScreen({ day, order, enqueue, photoHeaders, onBack, onDone }: Scr
         </>
       }
     >
-      <Note tone="ok">{isPaid(order) ? "No cobras nada: ya está pagado." : "No cobras nada."}</Note>
+      <Chip tone="ok" icon="ok" text={isPaid(order) ? "No cobras nada: ya está pagado" : "No cobras nada"} />
       <Products title="Llevas a la agencia" day={day} lines={order.lines} photoHeaders={photoHeaders} />
       <Field
         label={`N.º de envío de ${agency}`}
@@ -2030,7 +2204,6 @@ function PickupScreen({
   onDone,
   onMissed,
 }: ScreenProps & { onMissed: () => void }) {
-  const theme = useTheme()
   const pickup = order.pickup
   const name = firstName(order.customerName)
   const [photo, setPhoto] = useState<string | null>(null)
@@ -2082,7 +2255,7 @@ function PickupScreen({
         </>
       }
     >
-      <Note tone="ok">No cobras nada.</Note>
+      <Chip tone="ok" icon="ok" text="No cobras nada" />
       {pickup.said ? (
         <Note>
           <T size={15}>
@@ -2099,10 +2272,13 @@ function PickupScreen({
           <Products title="Dejas" day={day} lines={order.lines} photoHeaders={photoHeaders} />
         ) : null}
       </Card>
-      <PhotoTaker what="de cómo está" ready="Foto de cómo está lista" photo={photo} onPhoto={setPhoto} />
-      <T size={15} color={theme.muted}>
-        La tienda lo revisa después.
-      </T>
+      <PhotoTaker
+        what="de cómo está"
+        ready="Foto de cómo está lista"
+        sub="La tienda lo revisa después"
+        photo={photo}
+        onPhoto={setPhoto}
+      />
       <Label>¿Cómo está?</Label>
       <Segments label="¿Cómo está?" value={condition} options={PICKUP_CONDITIONS} onChange={setCondition} />
     </Frame>

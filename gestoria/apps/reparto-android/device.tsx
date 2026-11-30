@@ -4,11 +4,14 @@ import * as Location from "expo-location"
 import * as Notifications from "expo-notifications"
 import * as SecureStore from "expo-secure-store"
 import { useCallback, useEffect, useRef, useState } from "react"
-import { Alert, AppState, Linking, Platform } from "react-native"
+import { getBatteryLevelAsync } from "expo-battery"
+import { AppState, Linking, Platform } from "react-native"
 import type { CourierDay } from "../api/src/courier-view"
+import { ask } from "./ask"
 import { HttpError, request } from "./client"
 import {
   clearReminder,
+  LOW_BATTERY,
   locationPermission,
   pauseReminder,
   startLocation,
@@ -81,6 +84,18 @@ export function savedTrip(raw: string | null, today: string): { mode: TripMode; 
     // Sin nada guardado.
   }
   return { mode: "ask", reason: "none" }
+}
+
+/** Desde cuándo está en pausa, si se pausó hoy en este celular. */
+export function savedSince(raw: string | null, today: string): string | null {
+  try {
+    const saved = JSON.parse(raw ?? "") as { mode?: TripMode; day?: string; since?: string }
+    if (saved.day === today && saved.mode === "paused" && typeof saved.since === "string")
+      return saved.since
+  } catch {
+    // Sin nada guardado.
+  }
+  return null
 }
 
 /** Cambia al pausar, activar o salir: lo que estaba en camino ya no enciende nada. */
@@ -200,29 +215,38 @@ export async function disableDevice(): Promise<void> {
 
 /* ------------------------------------------------------------------------ ubicación */
 
-/** La primera vez, antes de que Android pregunte, se dice quién la ve (como hasta ahora). */
+/**
+ * La primera vez, antes de que Android pregunte, la pantalla «Tu ubicación, solo durante el
+ * reparto» dice quién la ve (`asks.tsx`).
+ */
 function explain(names: string): Promise<boolean> {
-  return new Promise((resolve) =>
-    Alert.alert(
-      "Tu ubicación durante el reparto",
-      `Mientras llevas sus pedidos, ${names} puede ver tu ubicación. Solo desde «Salí» hasta tu última entrega, y puedes pausarla cuando quieras.`,
-      [
-        { text: "Ahora no", onPress: () => resolve(false) },
-        { text: "Continuar", onPress: () => resolve(true) },
-      ],
-    ),
-  )
+  return ask({ kind: "location", names })
 }
 
 /** Algunos celulares cortan la ubicación con la pantalla apagada. */
 function tellInterrupted() {
   const brand = Platform.OS === "android" ? Platform.constants.Brand : ""
   if (!/xiaomi|redmi|poco|huawei|honor|oppo|vivo|samsung/i.test(brand)) return
-  Alert.alert(
-    `Ubicación en tu ${brand}`,
-    "Si se cortó con la pantalla apagada, abre los ajustes de Reparto y revisa Batería. Según el modelo puede aparecer «Sin restricciones» o «Inicio automático».",
-    [{ text: "Cerrar" }, { text: "Abrir ajustes", onPress: () => void Linking.openSettings() }],
-  )
+  void ask({ kind: "interrupted", brand }).then((yes) => {
+    if (yes) void Linking.openSettings()
+  })
+}
+
+/**
+ * Cuando el servidor no abre el viaje (pasadas las 23:00 de la tienda, o sin pedidos en la calle
+ * todavía), no se vuelve a pedir en cada vuelta: se espera este rato.
+ */
+export const TRIP_RETRY_MS = 2 * 60_000
+
+/** Si ya toca volver a pedir el viaje que el servidor no abrió. */
+export function mayRetryTrip(refusedAt: number | null, now: number): boolean {
+  return refusedAt === null || now - refusedAt >= TRIP_RETRY_MS
+}
+
+/** Lee la batería sin frenar nada: sin respuesta, no se dice que está baja. */
+async function batteryLow(): Promise<boolean> {
+  const level = await getBatteryLevelAsync().catch(() => -1)
+  return level >= 0 && level < LOW_BATTERY
 }
 
 export interface Trip {
@@ -233,6 +257,10 @@ export interface Trip {
   offline: boolean
   problem: string
   reason: Reason
+  /** Desde cuándo está en pausa (ISO), si se sabe: «en pausa desde las 3:20 p. m.». */
+  pausedSince: string | null
+  /** Batería bajo el 15 %: el punto va cada 2 minutos y la franja lo dice. */
+  lowBattery: boolean
   setReason: (reason: Reason) => void
   pause: () => Promise<void>
   activate: () => Promise<void>
@@ -251,31 +279,43 @@ export function useTrip(days: CourierDay[]): Trip {
   const [offline, setOffline] = useState(false)
   const [problem, setProblem] = useState("")
   const [reason, setReason] = useState<Reason>("none")
+  const [pausedSince, setPausedSince] = useState<string | null>(null)
+  const [lowBattery, setLowBattery] = useState(false)
   /** Lo último, para lo que corre solo (sin esperar a volver a dibujar). */
   const now = useRef({
     names,
     today,
     mode: "ask" as TripMode,
     reason: "none" as Reason,
+    since: null as string | null,
     loaded: false,
   })
   now.current.names = names
   now.current.today = today
   const busy = useRef(false)
+  /** Cuándo el servidor no abrió el viaje: no se vuelve a pedir en cada vuelta. */
+  const refused = useRef<number | null>(null)
   /** Mientras la persona activa, este celular todavía no dice «on»: no se revisa nada. */
   const activating = useRef(false)
   /** Las tiendas que dice el aviso fijo de Android. */
   const shared = useRef<string | null>(null)
 
-  const save = useCallback(async (next: TripMode, why: Reason = "none") => {
-    now.current.mode = next
-    now.current.reason = why
-    setMode(next)
-    await SecureStore.setItemAsync(
-      MODE,
-      JSON.stringify({ mode: next, day: now.current.today, reason: why }),
-    )
-  }, [])
+  const save = useCallback(
+    async (next: TripMode, why: Reason = "none", since: string | null = null) => {
+      // La hora de la pausa se queda mientras siga en pausa; otro modo la borra.
+      const at = next === "paused" ? (since ?? now.current.since ?? new Date().toISOString()) : null
+      now.current.mode = next
+      now.current.reason = why
+      now.current.since = at
+      setMode(next)
+      setPausedSince(at)
+      await SecureStore.setItemAsync(
+        MODE,
+        JSON.stringify({ mode: next, day: now.current.today, reason: why, since: at }),
+      )
+    },
+    [],
+  )
 
   /** Pide el viaje al servidor y enciende la ubicación; quien llama ya tiene el permiso. */
   const start = useCallback(
@@ -287,9 +327,13 @@ export function useTrip(days: CourierDay[]): Trip {
         const trip = await changeTrip(action)
         if (stale()) return
         if (!trip.active || !trip.token || !trip.expires || !trip.stores) {
-          setProblem("Tu salida está pendiente. La ubicación se activa cuando llegue a la tienda.")
+          refused.current = Date.now()
+          setProblem(
+            "Ahora no se comparte tu ubicación: la tienda la recibe con pedidos en camino y hasta las 11 p. m. Tus entregas siguen disponibles.",
+          )
           return
         }
+        refused.current = null
         await startLocation({ token: trip.token, expires: trip.expires, stores: trip.stores })
         if (stale()) return await stopLocation()
         shared.current = now.current.names
@@ -335,17 +379,26 @@ export function useTrip(days: CourierDay[]): Trip {
       // Lo que ya va en camino llega antes de preguntar cómo está.
       await tripQueue(async () => undefined)
       let server: ServerMode
+      /** Desde cuándo la pausa, si el servidor lo dice (la pausa pudo hacerse en otra sesión). */
+      let since: string | null = null
       try {
-        server = (await timed<{ mode: ServerMode }>(`/api/courier/trip/status?device=${device}`))
-          .mode
+        const status = await timed<{ mode: ServerMode; pausedAt?: string | null }>(
+          `/api/courier/trip/status?device=${device}`,
+        )
+        server = status.mode
+        since = status.pausedAt ?? null
       } catch (error) {
         setOffline(error instanceof HttpError && error.status === 0)
         return
       }
       setOffline(false)
+      // Con poca batería el punto va cada 2 minutos (`location.ts`): la franja lo dice.
+      setLowBattery(server === "on" && (await batteryLow()))
       if (closed || turn !== tripTurn) return
       const step = nextTripStep(now.current.mode, server)
       if (step === "auto") {
+        // El servidor no abrió el viaje hace poco: no se insiste en cada vuelta.
+        if (!mayRetryTrip(refused.current, Date.now())) return
         const permission = await Location.getForegroundPermissionsAsync()
         const wants = permission.granted || (await explain(now.current.names))
         const granted = wants && (await locationPermission())
@@ -370,8 +423,9 @@ export function useTrip(days: CourierDay[]): Trip {
         }
       } else if (step) {
         await stopLocation()
-        await save(step.adopt)
-      }
+        await save(step.adopt, "none", since)
+      } else if (now.current.mode === "paused" && since && !now.current.since)
+        await save("paused", now.current.reason, since)
     } catch {
       setProblem("No pudimos revisar tu ubicación. Tus entregas siguen disponibles.")
     } finally {
@@ -389,8 +443,10 @@ export function useTrip(days: CourierDay[]): Trip {
         const found = savedTrip(raw, today)
         now.current.mode = found.mode
         now.current.reason = found.reason
+        now.current.since = savedSince(raw, today)
         now.current.loaded = true
         setMode(found.mode)
+        setPausedSince(now.current.since)
         void cycle()
       })
     return () => {
@@ -444,7 +500,19 @@ export function useTrip(days: CourierDay[]): Trip {
     await save("off")
   }, [save])
 
-  return { names, mode, offline, problem, reason, setReason, pause, activate, later }
+  return {
+    names,
+    mode,
+    offline,
+    problem,
+    reason,
+    pausedSince,
+    lowBattery,
+    setReason,
+    pause,
+    activate,
+    later,
+  }
 }
 
 /* ------------------------------------------------------------------------ versión */

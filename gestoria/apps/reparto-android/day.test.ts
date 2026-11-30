@@ -4,7 +4,15 @@ import {
   agencyMissing,
   cashInHand,
   cashView,
+  doneText,
+  doneTitle,
   idleBandText,
+  isSaved,
+  leaveLabel,
+  pausedText,
+  quickWithSaid,
+  sharingText,
+  streetLabel,
   leaveNote,
   lineText,
   changeText,
@@ -391,5 +399,51 @@ describe("«Mi plata»", () => {
 
   it("una tienda sin nada hoy no ocupa lugar", () => {
     expect(cashView(cash())).toBeNull()
+  })
+})
+
+describe("la franja y los rótulos de «Hoy» (tablero 06 y 11)", () => {
+  it("compartiendo: nunca «0 paradas», y con la batería baja dice cada cuánto va el punto", () => {
+    expect(sharingText(3, "Calzados Rosa", false)).toBe("3 paradas · Calzados Rosa te ve.")
+    expect(sharingText(1, "Calzados Rosa", false)).toBe("1 parada · Calzados Rosa te ve.")
+    expect(sharingText(0, "Calzados Rosa", false)).toBe("Sin paradas por hacer · Calzados Rosa te ve.")
+    expect(sharingText(3, "Calzados Rosa", true)).toBe("Batería baja: mandamos tu punto cada 2 minutos.")
+  })
+
+  it("en pausa dice desde qué hora, si se sabe", () => {
+    const at = new Date(2026, 10, 30, 15, 20).toISOString()
+    expect(plain(pausedText(at))).toMatch(/^Tu ubicación está en pausa desde las 3:20 p\. m\.$/)
+    expect(plain(pausedText(new Date(2026, 10, 30, 13, 5).toISOString()))).toMatch(/desde la 1:05/)
+    expect(pausedText(null)).toBe("Tu ubicación está en pausa.")
+  })
+
+  it("el monto que dijo la clienta va entre los rápidos, sin abrir el teclado", () => {
+    const quick = quickAmounts(12900, "PEN")
+    const keys = (q: { key: string }[]) => q.map((one) => one.key)
+    const withSaid = quickWithSaid(quick, 20000, 12900, "PEN")
+    expect(keys(withSaid)).toEqual(["exact", "a", "said", "other"])
+    expect(withSaid[2]?.cents).toBe(20000)
+    expect(quickWithSaid(quick, 15000, 12900, "PEN")).toBe(quick)
+    expect(quickWithSaid(quick, null, 12900, "PEN")).toBe(quick)
+    expect(quickWithSaid(quick, 10000, 12900, "PEN")).toBe(quick)
+  })
+
+  it("los rótulos no repiten la tienda que ya dice la tarjeta", () => {
+    expect(streetLabel(2, "Calzados Rosa", false)).toBe("Después · 2")
+    expect(streetLabel(2, "Calzados Rosa", true)).toBe("Después, de Calzados Rosa · 2")
+    expect(leaveLabel(3, false)).toBe("Recoge en la tienda")
+    expect(leaveLabel(2, true)).toBe("Por salir · 2")
+  })
+
+  it("lo hecho dice qué fue y cuándo; lo de la cola, que está guardado", () => {
+    const sent = order("1", { step: "delivered", doneAt: "2026-11-30T20:10:00.000Z" })
+    const queued = order("2", { step: "delivered" })
+    expect(doneTitle(sent)).toBe("Rocío P. · entregado")
+    expect(isSaved(sent)).toBe(false)
+    expect(isSaved(queued)).toBe(true)
+    expect(doneText(queued)).toBe("Guardado en el celular: se envía solo")
+    expect(doneTitle(order("3", { step: "returning", missed: { reason: "No estaba", back: false } }))).toBe(
+      "Rocío P. · no se entregó",
+    )
   })
 })

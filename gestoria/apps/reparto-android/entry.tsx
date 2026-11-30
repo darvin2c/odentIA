@@ -2,15 +2,16 @@ import { Image as MovingImage } from "expo-image"
 import { startActivityAsync } from "expo-intent-launcher"
 import * as SecureStore from "expo-secure-store"
 import { type ReactNode, useEffect, useRef, useState } from "react"
-import { AccessibilityInfo, ActivityIndicator, Linking, Pressable, ScrollView, View } from "react-native"
+import { ActivityIndicator, Linking, Pressable, ScrollView, TextInput, View } from "react-native"
 import { useSafeAreaInsets } from "react-native-safe-area-context"
+import Svg, { Defs, RadialGradient, Rect, Stop } from "react-native-svg"
 import { account, BLOCKED, clearIdentity, getSession, redeemMailLink } from "./client"
 import { Action, Bar, Field, Note, T } from "./controls"
 import { Icon } from "./icons"
 import { type AskedMail, type MailKind, type MailLink, mustConfirm } from "./mail-link"
-import { Logo, SofiAttentive } from "./orders"
+import { Logo, SofiAttentive, useStill } from "./orders"
 import { InkPage, Title, VersionLine } from "./profile"
-import { INK, ORANGE, useTheme } from "./theme"
+import { INK, mono, ORANGE, useTheme } from "./theme"
 
 /**
  * Entrar, registrarse y el correo (tablero 04). Ya no se pega ningún enlace: el botón del correo
@@ -401,19 +402,25 @@ export function Entry({
               ? "Escribe uno de tus códigos de respaldo."
               : "Tu cuenta tiene verificación en dos pasos. Escribe el código de 6 dígitos de tu aplicación de códigos."}
           </T>
-          <Field
-            label={backup ? "Código de respaldo" : "Código de la aplicación"}
-            value={code}
-            onChangeText={setCode}
-            keyboardType={backup ? "default" : "number-pad"}
-            autoComplete="one-time-code"
-            big
-          />
+          {backup ? (
+            <Field
+              label="Código de respaldo"
+              value={code}
+              onChangeText={setCode}
+              autoComplete="one-time-code"
+              autoCapitalize="none"
+              big
+            />
+          ) : (
+            <Boxes label="Código de la aplicación" value={code} onChange={setCode} />
+          )}
         </>
       ) : null}
       <View style={{ flex: 1, minHeight: 8 }} />
       <Action
         key={mode}
+        // Los seis dígitos completos, o el de respaldo escrito: antes, apagado (rayado).
+        disabled={mode === "factor" && (backup ? !code.trim() : code.length < 6)}
         label={
           {
             login: "Entrar",
@@ -460,8 +467,8 @@ function Hero({ before, word, children }: { before: string; word: string; childr
           backgroundColor: INK,
           paddingTop: insets.top + 8,
           paddingHorizontal: 20,
-          paddingBottom: 24,
-          gap: 16,
+          paddingBottom: 26,
+          gap: 18,
           borderBottomLeftRadius: 30,
           borderBottomRightRadius: 30,
         }}
@@ -475,7 +482,7 @@ function Hero({ before, word, children }: { before: string; word: string; childr
         </View>
         <View style={{ flexDirection: "row", alignItems: "flex-end", gap: 10 }}>
           <View style={{ flex: 1 }}>
-            <Title before={before} word={word} color="#ffffff" size={36} />
+            <Title before={before} word={word} color="#ffffff" size={38} wordSize={41} />
           </View>
           <SofiAttentive />
         </View>
@@ -524,14 +531,26 @@ function Badge({ text }: { text: string }) {
 
 function Terms({ accepted, onChange }: { accepted: boolean; onChange: (on: boolean) => void }) {
   const theme = useTheme()
+  const link = (label: string, url: string) => (
+    <T
+      size={15}
+      accessibilityRole="link"
+      accessibilityHint="Se abre en el navegador"
+      onPress={() => void Linking.openURL(url)}
+      style={{ textDecorationLine: "underline" }}
+    >
+      {label}
+    </T>
+  )
   return (
-    <View style={{ gap: 6 }}>
+    <View style={{ flexDirection: "row", alignItems: "center", gap: 12, minHeight: 56 }}>
       <Pressable
         accessibilityRole="checkbox"
-        accessibilityLabel="Acepto las condiciones"
+        accessibilityLabel="Acepto los términos de uso y la política de privacidad"
         accessibilityState={{ checked: accepted }}
         onPress={() => onChange(!accepted)}
-        style={{ minHeight: 56, flexDirection: "row", alignItems: "center", gap: 12 }}
+        hitSlop={8}
+        style={{ minHeight: 48, minWidth: 48, alignItems: "center", justifyContent: "center" }}
       >
         <View
           style={{
@@ -547,15 +566,65 @@ function Terms({ accepted, onChange }: { accepted: boolean; onChange: (on: boole
         >
           {accepted ? <Icon name="ok" color={theme.chosenLine} /> : null}
         </View>
-        <T size={15} style={{ flex: 1 }}>
-          Acepto los términos de uso y la política de privacidad.
-        </T>
       </Pressable>
-      <View style={{ flexDirection: "row", gap: 16, flexWrap: "wrap" }}>
-        <Action label="Leer los términos" kind="link" onPress={() => Linking.openURL("https://gestoria24.com/terminos")} />
-        <Action label="Leer la privacidad" kind="link" onPress={() => Linking.openURL("https://gestoria24.com/privacidad")} />
-      </View>
+      <T size={15} style={{ flex: 1, lineHeight: 20 }} onPress={() => onChange(!accepted)} accessible={false}>
+        Acepto los {link("términos de uso", "https://gestoria24.com/terminos")} y la{" "}
+        {link("política de privacidad", "https://gestoria24.com/privacidad")}.
+      </T>
     </View>
+  )
+}
+
+/**
+ * El código de 6 dígitos en seis casillas (`.pin`), escrito en un solo campo que no se ve: el
+ * teclado numérico y el autocompletar del celular siguen funcionando.
+ */
+function Boxes({ label, value, onChange }: { label: string; value: string; onChange: (code: string) => void }) {
+  const theme = useTheme()
+  const input = useRef<TextInput>(null)
+  const [focused, setFocused] = useState(false)
+  const digits = value.replace(/\D/g, "").slice(0, 6)
+  return (
+    <Pressable accessible={false} onPress={() => input.current?.focus()} style={{ gap: 6 }}>
+      <TextInput
+        ref={input}
+        accessibilityLabel={label}
+        value={digits}
+        onChangeText={(text) => onChange(text.replace(/\D/g, "").slice(0, 6))}
+        onFocus={() => setFocused(true)}
+        onBlur={() => setFocused(false)}
+        keyboardType="number-pad"
+        autoComplete="one-time-code"
+        textContentType="oneTimeCode"
+        maxLength={6}
+        caretHidden
+        style={{ position: "absolute", opacity: 0, width: 1, height: 1 }}
+      />
+      <View accessible={false} style={{ flexDirection: "row", gap: 8 }}>
+        {[0, 1, 2, 3, 4, 5].map((n) => {
+          const current = focused && n === Math.min(digits.length, 5)
+          return (
+            <View
+              key={n}
+              style={{
+                flex: 1,
+                height: 62,
+                borderRadius: 14,
+                borderWidth: 2,
+                borderColor: current ? theme.chosenLine : theme.line,
+                backgroundColor: theme.card,
+                alignItems: "center",
+                justifyContent: "center",
+              }}
+            >
+              <T size={26} style={mono()} maxFontSizeMultiplier={1.2}>
+                {digits[n] ?? (current ? "|" : "")}
+              </T>
+            </View>
+          )
+        })}
+      </View>
+    </Pressable>
   )
 }
 
@@ -630,30 +699,34 @@ function MailWait({
 
 /** La bienvenida tras confirmar el correo: Sofi llega en su moto (quieta si reduce movimiento). */
 function Welcome({ name, onNext }: { name: string; onNext: () => Promise<void> }) {
-  const [still, setStill] = useState(true)
-  useEffect(() => {
-    let alive = true
-    void AccessibilityInfo.isReduceMotionEnabled()
-      .then((reduce) => alive && setStill(reduce))
-      .catch(() => undefined)
-    return () => {
-      alive = false
-    }
-  }, [])
+  const still = useStill()
   return (
-    <InkPage center>
-      <MovingImage
-        source={require("./assets/sofi-moto.webp")}
-        autoplay={!still}
-        contentFit="contain"
-        accessible={false}
-        style={{ width: "100%", aspectRatio: 4 / 3 }}
-      />
-      <Title before={name ? `Listo, ${name}.\nYa estás ` : "Listo.\nYa estás "} word="dentro" color="#ffffff" />
-      <T size={16} color="#c9c9d1">
-        Tu correo quedó confirmado. Falta un paso para que una tienda te pueda agregar.
-      </T>
-      <View style={{ height: 12 }} />
+    <InkPage>
+      <View style={{ flex: 1, justifyContent: "center", gap: 14 }}>
+        {/* Un halo claro detrás (`radial-gradient` del lienzo): sobre tinta Sofi se ve luminosa. */}
+        <View style={{ marginHorizontal: -14, aspectRatio: 4 / 3 }}>
+          <Svg accessible={false} style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0 }} width="100%" height="100%">
+            <Defs>
+              <RadialGradient id="halo" cx="50%" cy="50%" r="50%">
+                <Stop offset="0" stopColor="#ffffff" stopOpacity={0.17} />
+                <Stop offset="1" stopColor="#ffffff" stopOpacity={0} />
+              </RadialGradient>
+            </Defs>
+            <Rect x={0} y={0} width="100%" height="100%" fill="url(#halo)" />
+          </Svg>
+          <MovingImage
+            source={require("./assets/sofi-moto.webp")}
+            autoplay={!still}
+            contentFit="contain"
+            accessible={false}
+            style={{ width: "100%", height: "100%" }}
+          />
+        </View>
+        <Title before={name ? `Listo, ${name}.\nYa estás ` : "Listo.\nYa estás "} word="dentro" color="#ffffff" />
+        <T size={16} color="#c9c9d1">
+          Tu correo quedó confirmado. Falta un paso para que una tienda te pueda agregar.
+        </T>
+      </View>
       <Action label="Completar mi perfil" onPress={onNext} />
     </InkPage>
   )

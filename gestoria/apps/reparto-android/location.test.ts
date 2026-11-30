@@ -11,12 +11,18 @@ const stopUpdates = vi.hoisted(() => vi.fn(async () => undefined))
 
 vi.mock("react-native", () => ({ AppState: { currentState: "background" } }))
 vi.mock("expo-application", () => ({ nativeBuildVersion: "7" }))
-vi.mock("expo-battery", () => ({ getBatteryLevelAsync: async () => 1 }))
+vi.mock("expo-battery", () => ({
+  getBatteryLevelAsync: async () => 1,
+  isBatteryOptimizationEnabledAsync: async () => true,
+}))
 vi.mock("expo-intent-launcher", () => ({}))
 vi.mock("expo-notifications", () => ({}))
 vi.mock("expo-location", () => ({
   Accuracy: { Balanced: 3 },
   hasStartedLocationUpdatesAsync: async () => true,
+  requestForegroundPermissionsAsync: async () => ({ granted: true, canAskAgain: true }),
+  getBackgroundPermissionsAsync: async () => ({ granted: false }),
+  requestBackgroundPermissionsAsync: async () => ({ granted: true }),
   startLocationUpdatesAsync: async () => undefined,
   stopLocationUpdatesAsync: stopUpdates,
 }))
@@ -44,7 +50,8 @@ vi.mock("./client", () => ({
 vi.mock("./update", () => ({ API: "https://api.test" }))
 
 import { HttpError } from "./client"
-import { stopLocation } from "./location"
+import { currentAsk, dismissAll } from "./ask"
+import { locationPermission, stopLocation } from "./location"
 
 const OLD = "a".repeat(43)
 const NEW = "b".repeat(43)
@@ -163,5 +170,18 @@ describe("el token de ubicación", () => {
     expect(send).not.toHaveBeenCalled()
     expect(renewal).not.toHaveBeenCalled()
     expect(saved.has(KEY)).toBe(false)
+  })
+})
+
+describe("los permisos no frenan compartir", () => {
+  it("con la ubicación permitida sigue sin esperar las hojas de «todo el tiempo» y de la batería", async () => {
+    saved.clear()
+    // Ninguna hoja se responde: igual devuelve que puede compartir.
+    expect(await locationPermission()).toBe(true)
+    expect(currentAsk()?.kind).toBe("background")
+    expect(saved.get("courier.backgroundAsked")).toBe("1")
+    expect(saved.get("courier.batteryAsked")).toBe("1")
+    dismissAll()
+    expect(currentAsk()).toBeNull()
   })
 })
