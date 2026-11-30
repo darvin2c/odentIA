@@ -26,12 +26,17 @@ import { ROLE_NAMES, ROLE_PERMISSIONS } from "./permissions.js"
 const faqs = HELP_GUIDE.flatMap((group) => group.faqs)
 
 /** Lo que muestra la app del equipo (`apps/app/src`), sin sus pruebas. */
+/** Lo que dicen las pantallas: la app de la tienda y, para lo del repartidor, gestorIA Reparto. */
 function webSource(): string {
-  const root = fileURLToPath(new URL("../../app/src/", import.meta.url))
-  return readdirSync(root, { recursive: true, encoding: "utf8" })
-    .filter((file) => /\.tsx?$/.test(file) && !file.includes(".test."))
-    .map((file) => readFileSync(join(root, file), "utf8"))
-    .join("\n")
+  const read = (root: string, recursive: boolean) =>
+    readdirSync(root, { recursive, encoding: "utf8" })
+      .filter((file) => /\.tsx?$/.test(file) && !file.includes(".test."))
+      .map((file) => readFileSync(join(root, file), "utf8"))
+  return [
+    ...read(fileURLToPath(new URL("../../app/src/", import.meta.url)), true),
+    // Solo sus archivos de arriba: `node_modules` no cuenta.
+    ...read(fileURLToPath(new URL("../../reparto-android/", import.meta.url)), false),
+  ].join("\n")
 }
 
 describe("la guía", () => {

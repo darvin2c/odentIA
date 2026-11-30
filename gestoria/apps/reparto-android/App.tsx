@@ -1,38 +1,86 @@
+import { Geist_400Regular } from "@expo-google-fonts/geist/400Regular"
+import { Geist_500Medium } from "@expo-google-fonts/geist/500Medium"
+import { Geist_600SemiBold } from "@expo-google-fonts/geist/600SemiBold"
+import { Geist_700Bold } from "@expo-google-fonts/geist/700Bold"
+import { Geist_800ExtraBold } from "@expo-google-fonts/geist/800ExtraBold"
+import { GeistMono_600SemiBold } from "@expo-google-fonts/geist-mono/600SemiBold"
+import { InstrumentSerif_400Regular_Italic } from "@expo-google-fonts/instrument-serif/400Regular_Italic"
+import { useFonts } from "expo-font"
+import * as Linking from "expo-linking"
 import * as SecureStore from "expo-secure-store"
 import { useCallback, useEffect, useRef, useState } from "react"
-import {
-  ActivityIndicator,
-  AppState,
-  Pressable,
-  RefreshControl,
-  ScrollView,
-  Text,
-  View,
-} from "react-native"
-import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context"
+import { ActivityIndicator, AppState, Pressable, View } from "react-native"
+import { SafeAreaProvider, useSafeAreaInsets } from "react-native-safe-area-context"
 import type { CourierDay, CourierMe, CourierToday } from "../api/src/courier-view"
-import { account, authHeaders, clearIdentity, HttpError, request } from "./client"
-import { Action, styles } from "./controls"
-import { DeviceTools, disableDevice } from "./device"
+import { account, authHeaders, clearIdentity, getSession, HttpError, request } from "./client"
+import { Action, Sheet, T } from "./controls"
+import { MoneyTab } from "./cash"
+import {
+  BUILD,
+  disableDevice,
+  getRelease,
+  openDevice,
+  updateState,
+  useNotices,
+  useRelease,
+  useTrip,
+} from "./device"
 import { Entry } from "./entry"
-import { Orders } from "./orders"
-import { MyCode, Profile, VersionLine } from "./profile"
+import { Icon, type IconName } from "./icons"
+import { type MailLink, readMailLink, withSession } from "./mail-link"
+import { Today } from "./orders"
+import { InkPage, initialsOf, MeTab, MyCode, ProfileEdit, Title, VersionLine } from "./profile"
 import { useQueue } from "./queue"
+import { ORANGE, setFontsReady, useTheme } from "./theme"
+import { installUpdate, SITE } from "./update"
 
 type Identity = { id: string; me: CourierMe }
 const LOGOUT = "courier.pending-logout"
 const DEVICE_OWNER = "courier.session-owner"
 
+/** Los enlaces ya atendidos: al volver a montar no se canjean otra vez. */
+const handled = new Set<string>()
+
 export default function App() {
+  const [loaded, failed] = useFonts({
+    "Geist-400": Geist_400Regular,
+    "Geist-500": Geist_500Medium,
+    "Geist-600": Geist_600SemiBold,
+    "Geist-700": Geist_700Bold,
+    "Geist-800": Geist_800ExtraBold,
+    "GeistMono-600": GeistMono_600SemiBold,
+    "Serif-Italic": InstrumentSerif_400Regular_Italic,
+  })
+  // Sin las letras, la app sigue con las del sistema: nunca se queda en blanco.
+  if (failed) setFontsReady(false)
+  if (!loaded && !failed) return null
+  return (
+    <SafeAreaProvider>
+      <Root />
+    </SafeAreaProvider>
+  )
+}
+
+function Root() {
+  const theme = useTheme()
   const [who, setWho] = useState<Identity | null>(null)
   const [state, setState] = useState<"loading" | "entry" | "home" | "retry" | "logout">("loading")
   const [message, setMessage] = useState("")
+  /** El enlace del correo que abrió la app, mientras se decide qué hacer con él. */
+  const [link, setLink] = useState<MailLink | null>(null)
+  /** Llegó con una sesión abierta: no se usa sin preguntar. */
+  const [asking, setAsking] = useState<MailLink | null>(null)
+  const stateRef = useRef(state)
+  stateRef.current = state
+  const whoRef = useRef(who)
+  whoRef.current = who
+
   const boot = async () => {
     if (await SecureStore.getItemAsync(LOGOUT)) {
       setState("logout")
       return
     }
-    const session = await account<{ user: { id: string } } | null>("/get-session")
+    const session = await getSession()
     const previous = await SecureStore.getItemAsync(DEVICE_OWNER)
     if (previous && previous !== session?.user?.id) {
       // La sesión venció o cambió con la app cerrada. Retira los avisos y la ubicación
@@ -99,41 +147,102 @@ export default function App() {
     setWho(null)
     setState("logout")
   }
+
+  // El correo abre la app (App Link), cerrada o abierta: se lee el enlace y se decide.
+  useEffect(() => {
+    const take = (url: string | null) => {
+      if (!url || handled.has(url)) return
+      const found = readMailLink(url, SITE)
+      if (!found) return
+      handled.add(url)
+      const current = whoRef.current
+      if (stateRef.current === "home" && current) {
+        // Con una sesión abierta nunca se cambia de cuenta en silencio.
+        setAsking(found)
+      } else setLink(found)
+    }
+    void Linking.getInitialURL().then(take).catch(() => undefined)
+    const sub = Linking.addEventListener("url", ({ url }) => take(url))
+    return () => sub.remove()
+  }, [])
+
+  const sameAccount = asking && who ? withSession(asking, who.me.person.email) === "same" : false
   return (
-    <SafeAreaProvider>
-      <SafeAreaView style={{ flex: 1, backgroundColor: "#f8f6f3" }}>
-        {state === "home" && who ? (
-          <Work key={who.id} identity={who} signOut={signOut} signedOut={() => void signOut()} />
+    <View style={{ flex: 1, backgroundColor: theme.bg }}>
+      {state === "home" && who ? (
+        <Work key={who.id} identity={who} signOut={signOut} signedOut={() => void signOut()} />
+      ) : state === "entry" ? (
+        <Entry onEnter={boot} link={link} onLinkUsed={() => setLink(null)} />
+      ) : state === "retry" ? (
+        <InkPage center>
+          <Title before="No pudimos " word="abrir" after=" Reparto" color="#ffffff" />
+          <T size={16} color="#c9c9d1">
+            {message}
+          </T>
+          <Action label="Volver a intentar" onPress={load} />
+          <VersionLine color="#c9c9d1" />
+        </InkPage>
+      ) : (
+        <InkPage center>
+          {state === "logout" ? (
+            <>
+              <Title before="Cerrando " word="sesión" color="#ffffff" />
+              <T size={16} color="#c9c9d1">
+                Si estás sin señal, se completará al reconectar. Tu ubicación y tus avisos ya se
+                apagaron en este celular.
+              </T>
+              {message ? (
+                <T size={15} color="#c9c9d1">
+                  {message}
+                </T>
+              ) : null}
+            </>
+          ) : (
+            <>
+              <ActivityIndicator size="large" color={ORANGE} />
+              <T size={16} color="#c9c9d1" style={{ textAlign: "center" }}>
+                Abriendo Reparto…
+              </T>
+            </>
+          )}
+          <VersionLine color="#c9c9d1" />
+        </InkPage>
+      )}
+      <Sheet
+        visible={Boolean(asking)}
+        onClose={() => setAsking(null)}
+        title={sameAccount ? "Tu correo ya está confirmado" : "Ya estás dentro"}
+        text={
+          sameAccount
+            ? "No hace falta usar ese enlace: ya entraste con esta cuenta."
+            : `Entraste como ${who?.me.person.email ?? ""}. Ese enlace es de otra cuenta o para elegir otra contraseña: no cambiamos de cuenta sin preguntarte.`
+        }
+      >
+        {sameAccount ? (
+          <Action label="Entendido" onPress={() => setAsking(null)} />
         ) : (
-          <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.page}>
-            <Text style={styles.heading}>gestorIA Reparto</Text>
-            {state === "entry" ? (
-              <Entry onEnter={boot} />
-            ) : state === "retry" ? (
-              <>
-                <Text style={styles.error}>{message}</Text>
-                <Action label="Volver a intentar" onPress={load} />
-              </>
-            ) : (
-              <>
-                <ActivityIndicator />
-                <Text>
-                  {state === "logout"
-                    ? "Cerrando sesión. Si estás sin señal, se completará al reconectar."
-                    : "Abriendo Reparto…"}
-                </Text>
-                {state === "logout" && message ? <Text>{message}</Text> : null}
-              </>
-            )}
-            <VersionLine />
-          </ScrollView>
+          <>
+            <Action label={`Seguir como ${who?.me.person.email ?? "ahora"}`} onPress={() => setAsking(null)} />
+            <Action
+              label="Cerrar sesión y usar el enlace"
+              kind="outline"
+              onPress={async () => {
+                const next = asking
+                setAsking(null)
+                setLink(next)
+                await signOut()
+              }}
+            />
+          </>
         )}
-      </SafeAreaView>
-    </SafeAreaProvider>
+      </Sheet>
+    </View>
   )
 }
 
-type Tab = "Hoy" | "Mi perfil" | "Mi QR"
+type Tab = "today" | "money" | "me"
+type Over = "qr" | "edit" | null
+
 function Work({
   identity,
   signOut,
@@ -143,19 +252,18 @@ function Work({
   signOut: () => Promise<void>
   signedOut: () => void
 }) {
+  // Antes que los efectos de adentro: con la pantalla de nuevo abierta, vuelve a funcionar.
+  useState(() => openDevice())
   const [me, setMe] = useState(identity.me)
-  const [tab, setTab] = useState<Tab>(me.profile ? "Hoy" : "Mi perfil")
-  const scroll = useRef<ScrollView>(null)
-  useEffect(() => {
-    scroll.current?.scrollTo({ y: 0, animated: false })
-  }, [tab])
+  const [tab, setTab] = useState<Tab>("today")
+  const [over, setOver] = useState<Over>(null)
   const [days, setDays] = useState<CourierDay[]>([])
-
   const [headers, setHeaders] = useState<Record<string, string>>({})
   const [error, setError] = useState("")
   const [ready, setReady] = useState(false)
   const [refreshing, setRefreshing] = useState(false)
-  const [joined, setJoined] = useState("")
+  const [joined, setJoined] = useState<string[]>([])
+  const [laterUpdate, setLaterUpdate] = useState(false)
   const stores = useRef(new Set(identity.me.stores.map((s) => s.storeId)))
   const alive = useRef(true)
   const loading = useRef(false)
@@ -166,9 +274,10 @@ function Work({
       const next = await request<CourierMe>("/api/courier/me")
       if (!alive.current) return
       const added = next.stores.filter((s) => !stores.current.has(s.storeId))
+      // «Te agregó…» se ve enseguida, también si estaba mostrando su QR.
       if (added.length) {
-        setJoined(added.map((s) => "Te agregó " + s.name).join(". "))
-        setTab("Mi perfil")
+        setJoined(added.map((s) => s.name))
+        setOver(null)
       }
       const allowed = new Set(next.stores.map((s) => s.storeId))
       stores.current = allowed
@@ -212,79 +321,135 @@ function Work({
       listener.remove()
     }
   }, [refresh])
+
+  // Siempre montado, se vea la pestaña que se vea: la ubicación, los avisos y la versión.
+  const trip = useTrip(days)
+  const release = useRelease()
+  const notices = useNotices(Boolean(release?.notices))
+  const update = updateState(release)
+  const install = async () => {
+    const latest = await getRelease()
+    if (latest.latest > BUILD) await installUpdate(latest)
+  }
+  const play = process.env.EXPO_PUBLIC_DISTRIBUTION === "play"
+  const initials = initialsOf(me.profile?.name ?? me.person.name)
+  const save = (value: CourierMe) => {
+    setMe(value)
+    void refresh()
+  }
+
+  if (!me.profile) return <ProfileEdit me={me} save={save} />
+  if (over === "qr") return <MyCode onClose={() => setOver(null)} />
+  if (over === "edit") return <ProfileEdit me={me} save={save} onBack={() => setOver(null)} />
   return (
-    <ScrollView
-      ref={scroll}
-      keyboardShouldPersistTaps="handled"
-      contentContainerStyle={styles.page}
-      refreshControl={
-        <RefreshControl
-          refreshing={refreshing}
-          onRefresh={() => {
-            setRefreshing(true)
-            void refresh()
+    <View style={{ flex: 1 }}>
+      <View style={{ flex: 1 }}>
+        {tab === "today" ? (
+          <Today
+            days={days}
+            ready={ready}
+            error={error}
+            enqueue={enqueue}
+            photoHeaders={headers}
+            trip={trip}
+            outdated={update === "old"}
+            onUpdate={install}
+            initials={initials}
+            hasStores={me.stores.length > 0}
+            onShowQR={() => setOver("qr")}
+            refreshing={refreshing}
+            onRefresh={() => {
+              setRefreshing(true)
+              void refresh()
+            }}
+          />
+        ) : tab === "money" ? (
+          <MoneyTab initials={initials} />
+        ) : (
+          <MeTab
+            me={me}
+            save={save}
+            showQR={() => setOver("qr")}
+            edit={() => setOver("edit")}
+            signOut={signOut}
+            notices={notices}
+            update={play ? "none" : update}
+            onUpdate={install}
+          />
+        )}
+      </View>
+      <Tabs tab={tab} onTab={setTab} />
+      <Sheet
+        visible={joined.length > 0}
+        onClose={() => setJoined([])}
+        title={`Te agregó ${joined.join(" y ")}`}
+        text="Ya puedes recibir sus entregas. Si no vas a repartir para esta tienda, sal de ella en «Yo»."
+      >
+        <Action
+          label="Ver mis entregas"
+          onPress={() => {
+            setJoined([])
+            setTab("today")
           }}
         />
-      }
+      </Sheet>
+      <Sheet
+        visible={update === "new" && !laterUpdate && !play}
+        onClose={() => setLaterUpdate(true)}
+        title="Hay una versión nueva de Reparto"
+        text={`${release?.notes ? release.notes + " " : ""}Se descarga, se comprueba y Android te pide instalarla.`}
+      >
+        <Action label="Actualizar" icon="down" onPress={install} />
+        <Action label="Ahora no" kind="link" onPress={() => setLaterUpdate(true)} />
+      </Sheet>
+    </View>
+  )
+}
+
+const TABS: { tab: Tab; label: string; icon: IconName }[] = [
+  { tab: "today", label: "Hoy", icon: "hoy" },
+  { tab: "money", label: "Mi plata", icon: "plata" },
+  { tab: "me", label: "Yo", icon: "yo" },
+]
+
+/** Tres pestañas abajo: Hoy, Mi plata y Yo. */
+function Tabs({ tab, onTab }: { tab: Tab; onTab: (tab: Tab) => void }) {
+  const theme = useTheme()
+  const insets = useSafeAreaInsets()
+  return (
+    <View
+      accessibilityRole="tablist"
+      style={{
+        flexDirection: "row",
+        backgroundColor: theme.card,
+        borderTopWidth: 1,
+        borderColor: theme.line,
+        paddingHorizontal: 10,
+        paddingBottom: insets.bottom,
+      }}
     >
-      {me.profile && (
-        <View accessibilityRole="tablist" style={{ flexDirection: "row", gap: 6 }}>
-          {(["Hoy", "Mi perfil"] as const).map((t) => (
-            <Pressable
-              key={t}
-              accessibilityRole="tab"
-              accessibilityState={{ selected: tab === t }}
-              onPress={() => setTab(t)}
-              style={{
-                flex: 1,
-                minHeight: 46,
-                alignItems: "center",
-                justifyContent: "center",
-                borderBottomWidth: tab === t ? 3 : 1,
-                borderColor: tab === t ? "#a63e10" : "#ccc",
-              }}
-            >
-              <Text style={styles.fieldLabel}>{t}</Text>
-            </Pressable>
-          ))}
-        </View>
-      )}
-      {error ? (
-        <Text style={styles.error} accessibilityRole="alert">
-          {error}
-        </Text>
-      ) : null}
-      {joined ? <Text accessibilityLiveRegion="polite">{joined}</Text> : null}
-      {tab === "Mi QR" ? (
-        <MyCode onClose={() => setTab("Mi perfil")} />
-      ) : !me.profile || tab === "Mi perfil" ? (
-        <Profile
-          me={me}
-          save={(value) => {
-            setMe(value)
-            void refresh()
-          }}
-          showQR={() => setTab("Mi QR")}
-          signOut={signOut}
-        />
-      ) : (
-        <>
-          <Text style={styles.title}>Hoy</Text>
-          {!me.stores.length ? (
-            <View style={styles.card}>
-              <Text>
-                Todavía no tienes tiendas. Muestra tu código a quien administra la tienda.
-              </Text>
-              <Action label="Mostrar mi QR" onPress={() => setTab("Mi QR")} />
-            </View>
-          ) : ready ? (
-            <Orders days={days} enqueue={enqueue} photoHeaders={headers} />
-          ) : (
-            <ActivityIndicator />
-          )}
-        </>
-      )}
-      {me.profile && <DeviceTools days={days} />}
-    </ScrollView>
+      {TABS.map((one) => {
+        const on = one.tab === tab
+        const color = on ? theme.text : theme.muted
+        return (
+          <Pressable
+            key={one.tab}
+            accessibilityRole="tab"
+            accessibilityLabel={one.label}
+            accessibilityState={{ selected: on }}
+            onPress={() => onTab(one.tab)}
+            style={{ flex: 1, minHeight: 64, alignItems: "center", justifyContent: "center", gap: 3 }}
+          >
+            {on ? (
+              <View style={{ position: "absolute", top: 0, width: 36, height: 4, borderBottomLeftRadius: 3, borderBottomRightRadius: 3, backgroundColor: ORANGE }} />
+            ) : null}
+            <Icon name={one.icon} color={color} />
+            <T size={14} weight={600} color={color} maxFontSizeMultiplier={1.3}>
+              {one.label}
+            </T>
+          </Pressable>
+        )
+      })}
+    </View>
   )
 }

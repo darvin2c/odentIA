@@ -35,16 +35,39 @@ if (preview) {
   }
 }
 
+/**
+ * El correo de la cuenta abre la app (ADR 0251): `https://gestoria24.com/courier/email` es un App
+ * Link verificado con `/.well-known/assetlinks.json`. La de prueba no reclama el dominio de
+ * producción: solo el sitio de ensayo, si se configuró.
+ */
+const site = preview ? process.env.EXPO_PUBLIC_PREVIEW_SITE : "https://gestoria24.com"
+const mailHost = site ? new URL(site).host : null
+if (preview && mailHost && /(^|\.)gestoria24\.com$/.test(mailHost))
+  throw new Error("La versión de prueba no puede abrir los correos de producción.")
+
 const config: ExpoConfig = {
   name: preview ? "Reparto de prueba" : "gestorIA Reparto",
   slug: "gestoria-reparto",
   version: preview ? `${version}-test.${build}.${process.env.GITHUB_SHA?.slice(0, 8)}` : version,
   icon: "./icon.png",
   platforms: ["android"],
+  // De noche, oscuro: sigue al celular (tablero 12).
+  userInterfaceStyle: "automatic",
   android: {
     package: preview ? "com.gestoria24.reparto.preview" : "com.gestoria24.reparto",
     versionCode: build,
     allowBackup: false,
+    adaptiveIcon: { foregroundImage: "./icon-foreground.png", backgroundColor: "#111113" },
+    intentFilters: mailHost
+      ? [
+          {
+            action: "VIEW",
+            autoVerify: true,
+            data: [{ scheme: "https", host: mailHost, pathPrefix: "/courier/email" }],
+            category: ["BROWSABLE", "DEFAULT"],
+          },
+        ]
+      : [],
     googleServicesFile: process.env.GOOGLE_SERVICES_JSON,
     permissions: play ? ["CAMERA"] : ["CAMERA", "REQUEST_INSTALL_PACKAGES"],
     blockedPermissions: play ? ["android.permission.REQUEST_INSTALL_PACKAGES"] : [],

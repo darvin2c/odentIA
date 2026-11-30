@@ -161,8 +161,9 @@ def main():
     courier = next(c["id"] for c in couriers if c["name"] == "Kevin Rojas")
     order = seed_order(owner, courier)
     adb("shell", "input", "swipe", "480", "650", "480", "1900", "300")
+    # «Te agregó…» sube como hoja con un solo botón, que lleva a «Hoy».
     wait("Te agregó Calzados Rosa")
-    tap("Hoy")
+    tap("Ver mis entregas")
     complete_order(owner)
     for _ in range(30):
         result = send(STORE + "/orders/" + order, token=owner)["order"]
@@ -183,9 +184,12 @@ def main():
 
 
 def complete_order(owner):
-    tap(r"Salí con el pedido", scroll=True)
+    # En «Hoy», lo de la tienda por salir abre la revisión de paquetes; marcarlos es opcional y
+    # «Salí con…» sigue encendido sin marcar (lo dice el pie).
+    tap(r"Revisar y salir", scroll=True)
     wait(r".*Zapatilla del reparto.*")
-    tap(r"Salí con .*", scroll=True)
+    wait(r"Sin marcar: .*Puedes salir igual\.")
+    tap(r"Salí con .*", button=True)
     # Android recibe coordenadas de ensayo. La tienda debe ver el punto que envió la app.
     until = time.monotonic() + 150
     while time.monotonic() < until:
@@ -201,12 +205,17 @@ def complete_order(owner):
         print("Viajes en la tienda:", [(bool(r.get("pausedAt")), r.get("lat"), r.get("accuracy")) for r in live], flush=True)
         print(adb("logcat", "-d", "-t", "5000", "-s", "AndroidRuntime:E", "ReactNativeJS", "ExpoLocation", "LocationModule")[-3500:], flush=True)
         raise AssertionError("La tienda no recibió la ubicación de ensayo de Android")
-    tap(r"Cobrar y entregar(?: .*)?", scroll=True)
-    tap(r"(?:[○●] )?Efectivo(?: .*)?", scroll=True)
-    type_into(r"¿Cuánto te dio\? .*", "150", scroll_first=True)
-    wait(r"Dale de vuelto .*21(?:[,.]00)?", scroll=True)
+    # La parada de ahora va fija abajo, con «Llamar», «Abrir el mapa» y su acción.
+    wait("Abrir el mapa")
+    tap(r"Cobrar y entregar", button=True)
+    tap(r"Efectivo", button=True)
+    # Los montos rápidos («Justo», dos billetes) se prueban en `day.test.ts`; aquí, «Otro» con el
+    # teclado abierto: el vuelto y el botón siguen a la vista.
+    tap("Otro", button=True)
+    type_into(r"¿Cuánto te dio\? .*", "150")
+    wait(r"Dale de vuelto .*21(?:[,.]00)?")
     tap(r"Recibí .*Entregado", button=True)
-    wait(r"Listo: entregaste el pedido de .*", scroll=True)
+    wait(r"Listo: entregaste a .*")
 
 
 if __name__ == "__main__":

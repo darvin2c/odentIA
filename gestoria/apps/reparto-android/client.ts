@@ -1,3 +1,4 @@
+import { accessOutcome, type MailLink, type MailOutcome, verifyOutcome } from "./mail-link"
 import { API, ACCOUNT } from "./update"
 
 export class HttpError extends Error {
@@ -25,6 +26,8 @@ async function send(url: string, init: RequestInit) {
   }
 }
 
+export const BLOCKED = "Tu cuenta está bloqueada. Escribe a soporte@gestoria24.com."
+
 async function read<T>(response: Response): Promise<T> {
   if (response.status === 204) return undefined as T
   const data = await response.json().catch(() => null)
@@ -38,10 +41,14 @@ async function read<T>(response: Response): Promise<T> {
       PASSWORD_TOO_SHORT: "Elige una contraseña más larga.",
       INVALID_TWO_FACTOR_CODE: "El código no coincide.",
       PASSWORD_COMPROMISED: "Elige otra contraseña.",
+      ACCOUNT_BLOCKED: BLOCKED,
+      ACCESS_LINK_TOO_MANY: "Ya te enviamos varios enlaces. Espera unos minutos.",
+      ACCESS_LINK_REQUIRED: "Pide otro correo para elegir tu contraseña.",
     }
     throw new HttpError(
       response.status,
       messages[code] ??
+        (response.status === 429 ? "Ya lo pediste varias veces. Espera unos minutos." : null) ??
         data?.error?.message ??
         "No pudimos completar la operación. Revisa los datos e inténtalo otra vez.",
       code,
@@ -50,38 +57,57 @@ async function read<T>(response: Response): Promise<T> {
   return data as T
 }
 
-/** Android conserva la cookie HttpOnly de la cuenta. Solo el token firmado viaja a gestorIA. */
-export async function account<T>(path: string, data?: object): Promise<T> {
+/**
+ * Android conserva la cookie HttpOnly de la cuenta. Solo el token firmado viaja a gestorIA. Con
+ * `courier`, el correo que se pide trae el botón que abre la app (ADR 0251).
+ */
+export async function account<T>(path: string, data?: object, courier = false): Promise<T> {
   return read<T>(
     await send(ACCOUNT + "/api/auth" + path, {
       method: data ? "POST" : "GET",
       credentials: "include",
-      headers: { Origin: ACCOUNT, ...(data && { "Content-Type": "application/json" }) },
+      headers: {
+        Origin: ACCOUNT,
+        ...(data && { "Content-Type": "application/json" }),
+        ...(courier && { "x-courier-app": "1" }),
+      },
       ...(data && { body: JSON.stringify(data) }),
     }),
   )
 }
 
-/** La persona copia el enlace de su propio correo. La app consulta exclusivamente a la cuenta. */
-export async function verifyMailLink(value: string, recovery: boolean) {
-  const path = recovery ? "/api/auth/access-link/verify" : "/api/auth/verify-email"
-  let token: string | null = null
-  try {
-    const url = new URL(value.trim())
-    if (url.origin === ACCOUNT && url.pathname === path) token = url.searchParams.get("token")
-  } catch {}
-  if (!token || token.length > 4096)
-    throw new Error("Copia el enlace completo del último correo de gestorIA.")
-  const res = await send(ACCOUNT + path + "?token=" + encodeURIComponent(token), {
-    credentials: "include",
-  })
-  if (res.url && new URL(res.url).pathname === "/two-factor") return "factor"
-  const session = await account<{ user?: { id: string } } | null>("/get-session")
-  if (!session?.user) throw new Error("El enlace venció o ya se usó. Pide otro correo.")
-  if (recovery && !(await account<{ pending: boolean }>("/access-link/status")).pending)
-    throw new Error("Pide otro enlace para elegir tu contraseña.")
+export type Session = { user: { id: string; email: string; name?: string } } | null
+
+export const getSession = () => account<Session>("/get-session")
+
+/**
+ * Canjea el enlace del correo en la cuenta, la misma que configura la app y nunca otra: confirmar
+ * (`/verify-email`) o elegir contraseña (`/access-link/verify`). El token no se guarda ni se anota.
+ */
+export async function redeemMailLink(link: MailLink): Promise<MailOutcome> {
+  const token = encodeURIComponent(link.token)
+  let outcome: MailOutcome
+  if (link.kind === "verify") {
+    const res = await send(`${ACCOUNT}/api/auth/verify-email?token=${token}`, {
+      credentials: "include",
+      headers: { Origin: ACCOUNT },
+    })
+    outcome = verifyOutcome(res.status, await res.json().catch(() => null))
+  } else {
+    const res = await send(`${ACCOUNT}/api/auth/access-link/verify?token=${token}`, {
+      credentials: "include",
+      headers: { Origin: ACCOUNT },
+    })
+    outcome = accessOutcome(res.url || null)
+  }
+  if (outcome === "factor") clearIdentity()
+  if (outcome !== "signed_in") return outcome
   clearIdentity()
-  return recovery ? "password" : "verified"
+  const session = await getSession()
+  if (!session?.user) return "expired"
+  if (link.kind === "password" && !(await account<{ pending: boolean }>("/access-link/status")).pending)
+    return "expired"
+  return "signed_in"
 }
 
 export async function authHeaders(refresh = false) {

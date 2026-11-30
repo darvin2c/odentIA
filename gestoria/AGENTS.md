@@ -120,10 +120,21 @@ La app del Grupo Sallca para quien vende productos con envío por WhatsApp, Inst
   N.º de envío con `markShipped` o `setShipping`, y la foto del comprobante en el bucket,
   `order_photo`). La app no repite reglas: recibe del servidor el paso, lo que falta cobrar y las
   formas de cobro de la puerta (`courier-view.ts`, que la app importa).
-- Cada acción en su pantalla completa: arriba la clienta con «Llamar» y «Abrir el mapa», en el
-  medio lo que cobra y entrega con su foto, abajo el botón que confirma, apagado hasta que está
-  todo y diciendo qué falta. En la puerta, primero el código del link (si el pedido tiene uno
-  vigente), luego efectivo, POS con la foto del voucher y Yape o Plin a la tienda.
+- La interfaz es «Tinta» (lienzo «Reparto: la interfaz nueva»): cabecera de tinta, naranja solo
+  para la acción principal, toques de 56 o más, texto desde 15, Geist (la cursiva solo al entrar y
+  en la bienvenida) y noche según el celular; tres pestañas: Hoy, Mi plata y Yo. «Hoy» va por
+  tienda, nunca mezclada por hora (eso necesita servidor); la parada de ahora va fija abajo y
+  tocar otra la cambia, sin marcar nada. Las cuentas de la pantalla son puras, en `day.ts`.
+- Cada acción en su pantalla completa: arriba la clienta, compacta, con «Llamar» y «Mapa» y la
+  salida («No se entregó»; en un recojo, «No se pudo recoger»), en el medio lo que cobra y entrega,
+  abajo lo que falta y el botón que confirma, apagado hasta que está todo. En la puerta, primero el
+  código del link (si el pedido tiene uno vigente), luego efectivo (montos rápidos con billetes de
+  la moneda y el vuelto sobre el botón), POS con la foto del voucher y Yape o Plin a la tienda. Al
+  salir, marcar paquetes es opcional: «Salí» nunca se apaga por eso. De una captura no confirmada
+  la API no da el motivo: la app solo dice que no se confirmó.
+- El enlace del correo lo lee la app (`mail-link.ts`, de `#` o de `?`) y lo canjea solo en su
+  cuenta configurada. Nunca cambia de cuenta en silencio: con una sesión abierta pregunta, y si la
+  app no pidió ese correo (lo guarda sin el token) dice qué cuenta quedó antes de seguir.
 - Poca señal: lo marcado y sus fotos se guardan en el celular (`queue.ts` de la app) y se envían en
   orden a los 5 segundos (lo que dura «Deshacer») o al volver la señal, cada uno con su clave
   (`courier_action`): reenviarlo no lo repite. Lo que el servidor rechaza se dice y no se reintenta;
