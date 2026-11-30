@@ -272,19 +272,32 @@ export async function recordReturn(
   lines: ReturnLine[],
 ) {
   return stockGuard(async () => {
+    // Una variante puede volver en dos filas (dos líneas del pedido entregado, a precios distintos):
+    // el kardex lleva un solo movimiento por variante, tipo y referencia (índice único).
+    const joined = new Map<string, ReturnLine & { kind: NonNullable<ReturnLine["kind"]> }>()
     for (const line of lines) {
       const kind = line.kind ?? "return"
+      const key = `${line.variantId}|${kind}`
+      const had = joined.get(key)
+      joined.set(key, {
+        ...line,
+        kind,
+        quantity: (had?.quantity ?? 0) + line.quantity,
+        reason: had && had.reason !== line.reason ? `${had.reason}; ${line.reason}` : line.reason,
+      })
+    }
+    for (const line of joined.values()) {
       await tx.insert(stockMovement).values({
         storeId,
         variantId: line.variantId,
-        kind,
-        quantity: kind === "return" ? line.quantity : -line.quantity,
+        kind: line.kind,
+        quantity: line.kind === "return" ? line.quantity : -line.quantity,
         reason: line.reason,
         reference,
         actorUserId,
       })
     }
-    return lines.length
+    return joined.size
   })
 }
 

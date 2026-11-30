@@ -1,3 +1,4 @@
+import { joinByVariant } from "./pricing.js"
 import {
   type CaseLine,
   customerCredit,
@@ -386,7 +387,7 @@ async function priceCase(
     fields.takes = "Elige lo que se lleva, o anótalo como devolución"
   // Se vendió con promoción u oferta: su precio de ese día era menor que el de lista.
   const onSale = priced.back.some((b) => {
-    const line = lines.find((l) => l.variantId === b.variantId)
+    const line = lines.find((l) => (b.lineId ? l.id === b.lineId : l.variantId === b.variantId))
     return line !== undefined && line.autoUnitCents < line.listUnitCents
   })
   const back = priced.back
@@ -558,7 +559,7 @@ function cardText(
       ? take.productName === back.productName
         ? `${back.variantName.split(" · ").at(-1)} → ${take.variantName.split(" · ").at(-1)}`
         : `${back.productName} → ${take.productName}`
-      : priced.back.map((b) => itemName(b.productName, b.variantName, b.quantity)).join(", ")
+      : joinByVariant(priced.back).map((b) => itemName(b.productName, b.variantName, b.quantity)).join(", ")
   const plata =
     check.dueCents > 0
       ? `${money(check.dueCents)} por cobrar`
@@ -1921,9 +1922,14 @@ export async function reviewCaseIn(
     .from(saleOrderReturn)
     .where(eq(saleOrderReturn.orderId, exchange.id))
     .orderBy(asc(saleOrderReturn.position))
+  // La revisión es de cada variante: si volvió en dos filas (dos líneas del pedido), vale para ambas.
   const byVariant = new Map(input.lines.map((l) => [l.variantId, l]))
   const missing = back.find((b) => !byVariant.has(b.variantId))
-  if (missing || input.lines.length !== back.length)
+  if (
+    missing ||
+    input.lines.length !== byVariant.size ||
+    byVariant.size !== new Set(back.map((b) => b.variantId)).size
+  )
     throw new StoreError(400, "VALIDATION_ERROR", "Revisa cada cosa que volvió", {
       lines: "Revisa cada cosa que volvió",
     })
@@ -1969,7 +1975,7 @@ export async function reviewCaseIn(
     .set({ state: "reviewed", reviewedBy: actor, reviewedAt: sql`now()`, updatedAt: new Date() })
     .where(eq(returnCase.id, kase.id))
   await logStep(tx, kase, actor, "reviewed", {
-    review: back.map((b) => ({
+    review: joinByVariant(back).map((b) => ({
       item: itemName(b.productName, b.variantName, b.quantity),
       how: OUTCOME_WORDS[byVariant.get(b.variantId)!.outcome],
       ...(byVariant.get(b.variantId)!.note ? { reason: byVariant.get(b.variantId)!.note } : {}),

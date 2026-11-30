@@ -20,6 +20,7 @@ import {
   promotionItem,
   saleOrder,
   saleOrderLine,
+  saleOrderReturn,
   store,
   storeAgent,
   storeEvent,
@@ -39,11 +40,16 @@ import {
   changeOrderIn,
   createOrderIn,
   orderInput,
+  lockOrder,
   promotionUnitsUsed,
   recordGatewayPaymentIn,
+  trySale,
   variantPrices,
 } from "./orders.js"
+import { promotionProfitsIn } from "./promotion-report.js"
 import { seedDemoPromotions } from "./seed-promotions.js"
+import { recordReturn } from "./stock.js"
+import { heldIn } from "./stock-holds.js"
 import { campaignInputIn } from "./sofi/campaigns-loop.js"
 import { DEFAULT_CHOICES } from "./sofi/options.js"
 import { bargainOf, newTrace, runTool } from "./sofi/tools.js"
@@ -1334,4 +1340,260 @@ it("no deja huérfano ningún producto en dos promociones que corran a la vez", 
           expect(a.startsAt < new Date(b.endsAt) && new Date(b.startsAt) < new Date(a.endsAt)).toBe(
             false,
           )
+})
+
+describe("una variante en dos líneas del pedido: lo anotado y lo añadido a otro precio", () => {
+  /** Una relámpago de 50 sobre 80, que vence después de anotar un par. */
+  async function expiredFlash(name: string) {
+    const p = await newProduct(name, 8000, { stock: 30 })
+    const flash = (
+      await createPromo({
+        name: `Relámpago ${name}`,
+        kind: "price",
+        value: 5000,
+        flash: true,
+        unitLimit: 5,
+        payMinutes: 30,
+        endsAt: iso(Date.now() + 3 * HOUR),
+        items: [{ productId: p.id }],
+      })
+    ).json.promotion
+    const order = await place(p.variantId, 1, new Date())
+    expect(order.totalCents).toBe(5000 + 1000)
+    await db.ownerDb
+      .update(promotion)
+      .set({ endsAt: new Date(Date.now() - 60_000), startsAt: new Date(Date.now() - 2 * HOUR) })
+      .where(eq(promotion.id, flash.id))
+    return { p, flash, order }
+  }
+  const change = (orderId: string, variantId: string, quantity: number) =>
+    db.ownerDb.transaction((tx) =>
+      changeOrderIn(
+        tx as unknown as Db,
+        storeId,
+        "u-rosa",
+        orderId,
+        changeInput.parse({ lines: [{ variantId, quantity }], deliveryMethodId }),
+      ),
+    )
+  const linesOf = (orderId: string) =>
+    db.ownerDb
+      .select()
+      .from(saleOrderLine)
+      .where(eq(saleOrderLine.orderId, orderId))
+      .orderBy(saleOrderLine.position)
+  const totalOf = async (orderId: string) =>
+    (await db.ownerDb.select().from(saleOrder).where(eq(saleOrder.id, orderId)))[0]!.totalCents
+
+  it("sube de 1 a 2 con la relámpago vencida: la anotada se queda a 50 y el par nuevo va aparte a 80", async () => {
+    const { p, flash, order } = await expiredFlash("Dos líneas")
+    await change(order.id, p.variantId, 2)
+    const lines = await linesOf(order.id)
+    expect(lines).toHaveLength(2)
+    expect(lines[0]).toMatchObject({
+      quantity: 1,
+      autoUnitCents: 5000,
+      unitCents: 5000,
+      promotionId: flash.id,
+    })
+    expect(lines[1]).toMatchObject({
+      quantity: 1,
+      autoUnitCents: 8000,
+      unitCents: 8000,
+      promotionId: null,
+    })
+    // 50 + 80 + envío, no 2 × 80.
+    expect(await totalOf(order.id)).toBe(5000 + 8000 + 1000)
+    // Lo separado cuenta las dos líneas; las unidades de la relámpago siguen en 1.
+    const held = await heldIn(db.ownerDb, storeId, new Date(), { variantIds: [p.variantId] })
+    expect(held.get(p.variantId)).toBe(2)
+    expect(await unitsUsed(flash.id)).toBe(1)
+  })
+
+  it("Te quedó y Reportes cuentan cada línea con su promoción", async () => {
+    const { p, flash, order } = await expiredFlash("Dos líneas reporte")
+    await change(order.id, p.variantId, 2)
+    await db.ownerDb.insert(orderPayment).values({
+      storeId,
+      orderId: order.id,
+      kind: "proof",
+      status: "confirmed",
+      amountCents: 14_000,
+      methodName: "Yape",
+      methodType: "48",
+      reviewedAt: new Date(),
+    })
+    const report = (await promotionProfitsIn(db.ownerDb, storeId, { withCosts: false })).find(
+      (r) => r.promotionId === flash.id,
+    )!
+    // Solo el par de la relámpago cuenta para ella, a lo que se vendió.
+    expect(report.sold).toMatchObject({ orders: 1, units: 1, cents: 5000 })
+  })
+
+  it("si el precio vigente es el mismo, sube la cantidad de la misma línea", async () => {
+    const p = await newProduct("Misma línea", 8000, { stock: 30 })
+    const order = await place(p.variantId, 1, new Date())
+    await change(order.id, p.variantId, 2)
+    const lines = await linesOf(order.id)
+    expect(lines).toHaveLength(1)
+    expect(lines[0]).toMatchObject({ quantity: 2, autoUnitCents: 8000, promotionId: null })
+    expect(await totalOf(order.id)).toBe(16_000 + 1000)
+  })
+
+  it("con la relámpago vigente, lo añadido suma a su línea y respeta el tope", async () => {
+    const p = await newProduct("Vigente tope", 8000, { stock: 30 })
+    await createPromo({
+      name: "Relámpago vigente tope",
+      kind: "price",
+      value: 5000,
+      flash: true,
+      unitLimit: 2,
+      payMinutes: 30,
+      endsAt: iso(Date.now() + 3 * HOUR),
+      items: [{ productId: p.id }],
+    })
+    const order = await place(p.variantId, 1, new Date())
+    await change(order.id, p.variantId, 2)
+    const lines = await linesOf(order.id)
+    expect(lines).toHaveLength(1)
+    expect(lines[0]).toMatchObject({ quantity: 2, autoUnitCents: 5000 })
+    // Un tercero ya no cabe en el tope de 2: se dice y no se cambia.
+    await expect(change(order.id, p.variantId, 3)).rejects.toThrow(/Solo quedan 2/)
+  })
+
+  it("bajar la cantidad total quita primero de la línea nueva; subir otra vez no repite precios", async () => {
+    const { p, flash, order } = await expiredFlash("Dos líneas baja")
+    await change(order.id, p.variantId, 2)
+    await change(order.id, p.variantId, 1)
+    let lines = await linesOf(order.id)
+    expect(lines).toHaveLength(1)
+    expect(lines[0]).toMatchObject({ quantity: 1, autoUnitCents: 5000, promotionId: flash.id })
+    expect(await totalOf(order.id)).toBe(5000 + 1000)
+    // Otra vez a 3: la anotada a 50 y dos a 80 en una sola línea.
+    await change(order.id, p.variantId, 3)
+    lines = await linesOf(order.id)
+    expect(lines.map((l) => [l.quantity, l.autoUnitCents])).toEqual([
+      [1, 5000],
+      [2, 8000],
+    ])
+    // Con dos líneas ya anotadas, cambiar solo la dirección no mueve ningún precio.
+    await db.ownerDb.transaction((tx) =>
+      changeOrderIn(
+        tx as unknown as Db,
+        storeId,
+        "u-rosa",
+        order.id,
+        changeInput.parse({
+          lines: [{ variantId: p.variantId, quantity: 3 }],
+          deliveryMethodId,
+          address: "Jr. Nueva 5, Surco",
+        }),
+      ),
+    )
+    expect((await linesOf(order.id)).map((l) => [l.quantity, l.autoUnitCents])).toEqual([
+      [1, 5000],
+      [2, 8000],
+    ])
+    expect(await totalOf(order.id)).toBe(5000 + 16_000 + 1000)
+  })
+
+  it("anular el pedido de dos líneas libera todo lo que tenía fuera del stock", async () => {
+    const { p, order } = await expiredFlash("Dos líneas anula")
+    await change(order.id, p.variantId, 2)
+    const onHand = async () =>
+      (await variantPrices(db.ownerDb, storeId, "2026-11-30", [p.variantId]))[0]!.onHand
+    expect(await onHand()).toBe(30)
+    await db.ownerDb.transaction(async (tx) => {
+      const row = await lockOrder(tx as unknown as Db, storeId, order.id)
+      expect(await trySale(tx as unknown as Db, row, "u-rosa")).toBe(true)
+    })
+    expect(await onHand()).toBe(28)
+    const done = await call("rosa", "POST", `${base}/orders/${order.id}/cancel`, {
+      reason: "Ya no lo quiso",
+    })
+    expect(done.status, JSON.stringify(done.json)).toBe(200)
+    expect(await onHand()).toBe(30)
+  })
+
+  it("devolver 1 de un pedido entregado con 50 + 80 devuelve S/ 80, lo más nuevo primero", async () => {
+    const { p, order } = await expiredFlash("Dos líneas devuelve")
+    await change(order.id, p.variantId, 2)
+    await db.ownerDb.update(saleOrder).set({ state: "delivered" }).where(eq(saleOrder.id, order.id))
+    const give = (quantity: number) =>
+      db.ownerDb.transaction((tx) =>
+        createExchangeIn(
+          tx as unknown as Db,
+          storeId,
+          "u-rosa",
+          order.id,
+          exchangeInput.parse({
+            reason: "Le quedó chica",
+            returns: [{ variantId: p.variantId, quantity }],
+            deliveryMethodId,
+            address: "Av. Primavera 123",
+            storePaysDelivery: true,
+          }),
+        ),
+      )
+    const first = (await give(1)) as { id: string }
+    const rows = await db.ownerDb
+      .select()
+      .from(saleOrderReturn)
+      .where(eq(saleOrderReturn.orderId, first.id))
+    expect(rows.map((r) => [r.quantity, r.unitCents])).toEqual([[1, 8000]])
+    expect(await totalOf(first.id)).toBe(-8000)
+    // El segundo cambio ve lo que queda: el par a 50.
+    const second = (await give(1)) as { id: string }
+    const left = await db.ownerDb
+      .select()
+      .from(saleOrderReturn)
+      .where(eq(saleOrderReturn.orderId, second.id))
+    expect(left.map((r) => [r.quantity, r.unitCents])).toEqual([[1, 5000]])
+    expect(await totalOf(second.id)).toBe(-5000)
+  })
+
+  it("devolver los dos en un solo cambio guarda una fila por línea, a su precio, y un solo movimiento de stock", async () => {
+    const { p, order } = await expiredFlash("Dos líneas devuelve todo")
+    await change(order.id, p.variantId, 2)
+    await db.ownerDb.update(saleOrder).set({ state: "delivered" }).where(eq(saleOrder.id, order.id))
+    const made = (await db.ownerDb.transaction((tx) =>
+      createExchangeIn(
+        tx as unknown as Db,
+        storeId,
+        "u-rosa",
+        order.id,
+        exchangeInput.parse({
+          reason: "No le gustó",
+          returns: [{ variantId: p.variantId, quantity: 2 }],
+          deliveryMethodId,
+          address: "Av. Primavera 123",
+          storePaysDelivery: true,
+        }),
+      ),
+    )) as { id: string }
+    const rows = await db.ownerDb
+      .select()
+      .from(saleOrderReturn)
+      .where(eq(saleOrderReturn.orderId, made.id))
+      .orderBy(saleOrderReturn.position)
+    expect(rows.map((r) => [r.quantity, r.unitCents])).toEqual([
+      [1, 8000],
+      [1, 5000],
+    ])
+    expect(await totalOf(made.id)).toBe(-13_000)
+    // El kardex lleva un solo movimiento por variante y referencia.
+    await db.ownerDb.transaction((tx) =>
+      recordReturn(
+        tx as unknown as Db,
+        storeId,
+        "u-rosa",
+        "Pedido de prueba dos líneas",
+        rows.map((r) => ({ variantId: r.variantId, quantity: r.quantity, reason: r.reason })),
+      ),
+    )
+    const moved = await db.ownerDb.execute<{ quantity: number }>(
+      sql`select quantity from stock_movement where reference = 'Pedido de prueba dos líneas'`,
+    )
+    expect([...moved].map((m) => Number(m.quantity))).toEqual([2])
+  })
 })

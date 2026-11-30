@@ -27,13 +27,14 @@ import {
   type OrderRow,
   orderDetailIn,
   returnableIn,
+  returnedIn,
   storeRow,
   todayIn,
   trySale,
   uuidOr404,
   variantPrices,
 } from "./orders.js"
-import { autoUnitWithPromotion, floorOf, MAX_ORDER_CENTS } from "./pricing.js"
+import { autoUnitWithPromotion, floorOf, joinByVariant, MAX_ORDER_CENTS } from "./pricing.js"
 import { lastEntryCost } from "./stock.js"
 import { inStore, StoreError } from "./stores.js"
 import { warrantiesIn } from "./warranty.js"
@@ -105,6 +106,8 @@ export interface TakeLine {
 
 export interface BackLine {
   productId: string
+  /** La línea del pedido entregado de la que vuelve (una variante puede ir en dos, a precios distintos). */
+  lineId?: string
   quantity: number
   /** Lo que pagó por cada una (0 si fue de regalo). */
   unitCents: number
@@ -278,10 +281,11 @@ export async function priceLinesIn(
   )
   for (const [variantId, quantity] of options.reserved ?? [])
     free.set(variantId, (free.get(variantId) ?? 0) - quantity)
+  const returned = await returnedIn(tx, storeId, original.id)
   const back: PricedExchange["back"] = []
   input.returns.forEach((ret, i) => {
-    const line = lines.find((l) => l.variantId === ret.variantId)
-    if (!line) {
+    const ofVariant = lines.filter((l) => l.variantId === ret.variantId)
+    if (ofVariant.length === 0) {
       fields[`returns.${i}.variantId`] = `Eso no va en el pedido ${original.code}`
       return
     }
@@ -294,14 +298,28 @@ export async function priceLinesIn(
     else if (ret.quantity > left)
       fields[`returns.${i}.quantity`] =
         left === 1 ? "Vuelve 1 como máximo" : `Vuelven ${left} como máximo`
-    back.push({
-      variantId: line.variantId,
-      productId: line.productId,
-      productName: line.productName,
-      variantName: line.variantName,
-      sku: line.sku,
-      quantity: ret.quantity,
-      unitCents: line.gift ? 0 : line.unitCents,
+    // Lo devuelto sale de las líneas de la más nueva a la más vieja, cada unidad a lo que se pagó
+    // por ella: lo que ya volvió en otros cambios se cuenta primero, así cada cambio ve su parte.
+    let skip = returned.get(ret.variantId) ?? 0
+    let rest = ret.quantity
+    const newestFirst = [...ofVariant].reverse()
+    newestFirst.forEach((line, k) => {
+      const room = Math.max(0, line.quantity - skip)
+      skip = Math.max(0, skip - line.quantity)
+      // Si sobra (la cantidad ya tiene su error), el resto va en la última línea que se mira.
+      const take = k === newestFirst.length - 1 ? rest : Math.min(rest, room)
+      rest -= take
+      if (take <= 0) return
+      back.push({
+        variantId: line.variantId,
+        lineId: line.id,
+        productId: line.productId,
+        productName: line.productName,
+        variantName: line.variantName,
+        sku: line.sku,
+        quantity: take,
+        unitCents: line.gift ? 0 : line.unitCents,
+      })
     })
   })
 
@@ -587,7 +605,7 @@ export async function createExchangeIn(
       reason: input.reason,
     })),
   )
-  const backNames = back.map(itemName)
+  const backNames = joinByVariant(back).map(itemName)
   const takeNames = takes.map(itemName)
   const n = order!.code
   await logEvent(tx, storeId, order!.id, actorUserId, "created", {

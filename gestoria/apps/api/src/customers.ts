@@ -1,3 +1,4 @@
+import { joinByVariant } from "./pricing.js"
 import {
   accountCopy,
   type CustomerEventAction,
@@ -809,14 +810,15 @@ export async function customerDetail(
         ? {
             number: last.code,
             channel: last.channel,
-            lines: (linesBy.get(last.id) ?? [])
-              .filter((line) => !line.gift)
-              .map(({ variantId, productName, variantName, quantity }) => ({
+            // Una variante que iba en dos líneas (a precios distintos) se repite como una sola.
+            lines: joinByVariant((linesBy.get(last.id) ?? []).filter((line) => !line.gift)).map(
+              ({ variantId, productName, variantName, quantity }) => ({
                 variantId,
                 productName,
                 variantName,
                 quantity,
-              })),
+              }),
+            ),
             deliveryMethodId: last.deliveryMethodId,
             zone: last.deliveryZone,
             address: last.address,
