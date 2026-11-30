@@ -36,7 +36,14 @@ interface Post {
   error: string | null
   insights: Record<string, number> | null
   insightsAt: string | null
-  stats: { entered: number; wrote: number; bought: number; soldCents: number } | null
+  stats: {
+    /** Nulo si hay más de una publicación de esa red: las entradas se cuentan por red. */
+    entered: number | null
+    enteredByNetwork: number | null
+    wrote: number
+    bought: number
+    soldCents: number
+  } | null
 }
 interface Ad {
   id: string
@@ -678,7 +685,9 @@ function PostsTable({
                 <td className="pr-3 tabular-nums">
                   {p.insights?.reactions === undefined ? "—" : nf.format(p.insights.reactions)}
                 </td>
-                <td className="pr-3 tabular-nums">{p.stats ? nf.format(p.stats.entered) : "—"}</td>
+                <td className="pr-3 tabular-nums">
+                  {p.stats && p.stats.entered !== null ? nf.format(p.stats.entered) : "—"}
+                </td>
                 <td className="pr-3 tabular-nums">{p.stats ? nf.format(p.stats.bought) : "—"}</td>
                 <td className="text-right">
                   {["draft", "scheduled", "failed"].includes(p.state) && (
@@ -708,6 +717,16 @@ function PostsTable({
           </tbody>
         </table>
       </div>
+      {[...new Set(data.posts.filter((p) => p.stats?.entered === null).map((p) => p.network))].map(
+        (network) => (
+          <p key={network} className="text-sm text-muted-foreground">
+            Entraron{" "}
+            {nf.format(data.posts.find((p) => p.network === network)?.stats?.enteredByNetwork ?? 0)}{" "}
+            desde {NETWORK[network]} en total: hay más de una publicación en esa red y las entradas
+            no se reparten entre ellas.
+          </p>
+        ),
+      )}
       {data.posts
         .filter((p) => p.state === "failed" && p.error)
         .map((p) => (

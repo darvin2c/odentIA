@@ -25,8 +25,19 @@ import { inStore } from "./stores.js"
  */
 type Rows<T> = T[]
 
-/** Lo vendido y pagado de unos pedidos: cuántos, cuánto cobró la tienda y cuánto costaron. */
-async function soldBy(tx: Db, storeId: string, condition: ReturnType<typeof sql>) {
+/**
+ * Lo vendido y pagado de unos pedidos que llegaron por una publicación o un anuncio, pero solo de
+ * esta promoción: las líneas que llevan su `promotion_id`, de pedidos hechos dentro de sus fechas.
+ * Un carrito con `?p=` que además lleva otras cosas no suma lo demás. Lo devuelto en parte resta en
+ * proporción de las líneas del pedido, como en el reporte de promociones.
+ */
+async function soldBy(
+  tx: Db,
+  storeId: string,
+  promo: { id: string; startsAt: Date; endsAt: Date; endedAt: Date | null },
+  condition: ReturnType<typeof sql>,
+) {
+  const until = lastMoment(promo)
   const [row] = (await tx.execute<{
     orders: string
     sold: string
@@ -34,17 +45,27 @@ async function soldBy(tx: Db, storeId: string, condition: ReturnType<typeof sql>
     without_cost: string
   }>(sql`
     with attributed as (
-      select o.id, (b.confirmed_cents - b.refunded_cents) as cents
-      from sale_order o join order_balance b on b.order_id = o.id
-      where o.store_id = ${storeId} and o.test = false and b.paid and (${condition})
+      select o.id, l.quantity, l.unit_cost_cents, l.cost_captured,
+        (l.unit_cents::bigint * l.quantity) as line_cents, b.refunded_cents,
+        (select coalesce(sum(a.unit_cents::bigint * a.quantity), 0) from sale_order_line a
+          where a.order_id = o.id and a.store_id = o.store_id) as all_cents
+      from sale_order_line l
+      join sale_order o on o.id = l.order_id and o.store_id = l.store_id
+      join order_balance b on b.order_id = o.id
+      where o.store_id = ${storeId} and o.test = false and b.paid
+        and l.promotion_id = ${promo.id}::uuid
+        and o.created_at >= ${promo.startsAt.toISOString()}::timestamptz
+        and o.created_at <= ${until.toISOString()}::timestamptz
+        and (${condition})
     )
     select
-      (select count(*) from attributed) as orders,
-      (select coalesce(sum(cents), 0) from attributed) as sold,
-      (select coalesce(sum(l.unit_cost_cents::bigint * l.quantity), 0) from sale_order_line l
-        join attributed a on a.id = l.order_id where l.cost_captured and l.unit_cost_cents is not null) as cost,
-      (select coalesce(sum(l.quantity), 0) from sale_order_line l
-        join attributed a on a.id = l.order_id where not (l.cost_captured and l.unit_cost_cents is not null)) as without_cost
+      count(distinct id) as orders,
+      coalesce(sum(line_cents - case when all_cents > 0
+        then least(line_cents, round(refunded_cents::numeric * line_cents / all_cents)) else 0 end), 0) as sold,
+      coalesce(sum(case when cost_captured and unit_cost_cents is not null
+        then unit_cost_cents::bigint * quantity else 0 end), 0) as cost,
+      coalesce(sum(case when cost_captured and unit_cost_cents is not null then 0 else quantity end), 0) as without_cost
+    from attributed
   `)) as Rows<{ orders: string; sold: string; cost: string; without_cost: string }>
   return {
     orders: Number(row?.orders ?? 0),
@@ -130,13 +151,25 @@ export async function promotionMetaView(
       .where(eq(promotionVisit.promotionId, promotionId))
       .groupBy(promotionVisit.source)
     const entered = new Map(visits.map((v) => [v.source, v.visits]))
+    const sharedNetworks = new Set(
+      [...Map.groupBy(posts, (p) => p.network)].filter(([, own]) => own.length > 1).map(([n]) => n),
+    )
     const perPost = new Map<string, { orders: number; soldCents: number; wrote: number }>()
     if (postIds.length) {
       const sold = (await tx.execute<{ post_id: string; orders: string; sold: string }>(sql`
-        select o.promotion_post_id as post_id, count(*) as orders,
-          coalesce(sum(b.confirmed_cents - b.refunded_cents), 0) as sold
-        from sale_order o join order_balance b on b.order_id = o.id
+        select o.promotion_post_id as post_id, count(distinct o.id) as orders,
+          coalesce(sum(l.unit_cents::bigint * l.quantity - case when x.all_cents > 0
+            then least(l.unit_cents::bigint * l.quantity,
+              round(b.refunded_cents::numeric * l.unit_cents * l.quantity / x.all_cents)) else 0 end), 0) as sold
+        from sale_order o
+        join order_balance b on b.order_id = o.id
+        join sale_order_line l on l.order_id = o.id and l.store_id = o.store_id
+        cross join lateral (select coalesce(sum(a.unit_cents::bigint * a.quantity), 0) as all_cents
+          from sale_order_line a where a.order_id = o.id and a.store_id = o.store_id) x
         where o.store_id = ${storeId} and o.test = false and b.paid
+          and l.promotion_id = ${promotionId}::uuid
+          and o.created_at >= ${promo.startsAt.toISOString()}::timestamptz
+          and o.created_at <= ${lastMoment(promo).toISOString()}::timestamptz
           and o.promotion_post_id in (${idsSql(postIds)})
         group by o.promotion_post_id`)) as Rows<{ post_id: string; orders: string; sold: string }>
       const chats = (await tx.execute<{ post_id: string; chats: string }>(sql`
@@ -169,7 +202,7 @@ export async function promotionMetaView(
         ? sql`o.conversation_id in (select id from conversation where store_id = ${storeId} and ad_source_id = ${ad.adId})`
         : sql`false`,
     ]
-    const total = await soldBy(tx, storeId, sql`${postOrAd[0]} or ${postOrAd[1]}`)
+    const total = await soldBy(tx, storeId, promo, sql`${postOrAd[0]} or ${postOrAd[1]}`)
     const viewed = posts.reduce<number | null>(
       (sum, p) => (p.insights?.views === undefined ? sum : (sum ?? 0) + p.insights.views),
       null,
@@ -180,6 +213,7 @@ export async function promotionMetaView(
       const sold = await soldBy(
         tx,
         storeId,
+        promo,
         sql`${
           ad.adId
             ? sql`o.conversation_id in (select id from conversation where store_id = ${storeId} and ad_source_id = ${ad.adId})`
@@ -223,7 +257,10 @@ export async function promotionMetaView(
         ...p,
         demo: p.createdBy === DEMO_MARK,
         stats: {
-          entered: entered.get(p.network) ?? 0,
+          // Las entradas se cuentan por red, no por publicación: con dos de la misma red no se
+          // reparten (cada una mostraría el total de la red) y se dicen por red.
+          entered: sharedNetworks.has(p.network) ? null : (entered.get(p.network) ?? 0),
+          enteredByNetwork: sharedNetworks.has(p.network) ? (entered.get(p.network) ?? 0) : null,
           wrote: perPost.get(p.id)?.wrote ?? 0,
           bought: perPost.get(p.id)?.orders ?? 0,
           soldCents: perPost.get(p.id)?.soldCents ?? 0,

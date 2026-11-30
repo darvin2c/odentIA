@@ -14,6 +14,7 @@ import {
   promotionPost,
   promotionVisit,
   saleOrder,
+  saleOrderLine,
   socialConnection,
   store,
   storeAgent,
@@ -662,14 +663,15 @@ describe("anunciar", () => {
       reviewedAt: clock,
     })
     const view = await call("GET", metaPath(item.id))
-    expect(view.json.balance).toMatchObject({ bought: 1, soldCents: order!.totalCents })
-    expect(view.json.posts[0].stats).toMatchObject({ bought: 1, soldCents: order!.totalCents })
+    // Lo vendido de la promoción son sus líneas: sin el envío ni lo que no es de ella.
+    expect(view.json.balance).toMatchObject({ bought: 1, soldCents: order!.subtotalCents })
+    expect(view.json.posts[0].stats).toMatchObject({ bought: 1, soldCents: order!.subtotalCents })
     expect(view.json.balance.ad).toMatchObject({
       spendCents: 2000,
       spendCurrency: "PEN",
       impressions: 4100,
     })
-    expect(view.json.balance.ad.perUnitCents).toBe(Math.round((order!.totalCents * 100) / 2000))
+    expect(view.json.balance.ad.perUnitCents).toBe(Math.round((order!.subtotalCents * 100) / 2000))
   })
 
   it("«por cada S/ 1 de anuncio» solo si el gasto viene en la moneda de la tienda", async () => {
@@ -747,6 +749,103 @@ describe("lo que cuenta gestorIA, sin datos de personas (D17)", () => {
     expect((await visit(web)).status).toBe(429)
     // Otra clienta no queda frenada por ésa.
     expect((await visit({ ...web, "x-storefront-ip": "203.0.113.10" })).status).toBe(204)
+  })
+
+  it("con dos publicaciones de la misma red, las entradas se dicen por red y no se repiten en cada una", async () => {
+    const item = await promo("Dos en Facebook")
+    const first = await published(item.id, "facebook")
+    const second = await published(item.id, "facebook")
+    const ig = await published(item.id, "instagram", [item.photoId])
+    const visit = (body: unknown) =>
+      app.request(`${SERVER}/public/stores/calzadosrosa/promotions/${item.id}/visits`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(body),
+      })
+    for (const body of [{ postId: first.id }, { postId: first.id }, { postId: second.id }])
+      expect((await visit(body)).status).toBe(204)
+    expect((await visit({ postId: ig.id })).status).toBe(204)
+    const view = await call("GET", metaPath(item.id))
+    const byId = new Map<string, Json>(view.json.posts.map((p: Json) => [p.id, p]))
+    // Facebook tiene dos: ninguna muestra el total de la red como suyo.
+    expect(byId.get(first.id)!.stats).toMatchObject({ entered: null, enteredByNetwork: 3 })
+    expect(byId.get(second.id)!.stats).toMatchObject({ entered: null, enteredByNetwork: 3 })
+    // Instagram tiene una sola: sus entradas son de su publicación.
+    expect(byId.get(ig.id)!.stats).toMatchObject({ entered: 1, enteredByNetwork: null })
+    expect(view.json.balance).toMatchObject({ entered: 4, enteredBySource: { facebook: 3, instagram: 1 } })
+  })
+
+  it("lo vendido cuenta solo las líneas de la promoción y dentro de sus fechas, no el carrito entero", async () => {
+    const item = await promo("Vendido por línea")
+    const post = await published(item.id, "facebook")
+    const other = await product("Lo que no era de la promoción")
+    const orderOf = async (
+      lines: { productId: string; variantId: string; promotionId: string | null; unit: number }[],
+      createdAt?: Date,
+    ) => {
+      const total = lines.reduce((sum, l) => sum + l.unit, 0) + 1000
+      const [order] = await db.ownerDb
+        .insert(saleOrder)
+        .values({
+          storeId,
+          number: Math.floor(Math.random() * 1_000_000) + 1000,
+          state: "to_ship",
+          channel: "whatsapp",
+          customerName: "Carla Mendoza",
+          deliveryName: "Reparto",
+          deliveryType: "DeliveryModeOwnFleet",
+          deliveryListCents: 1000,
+          deliveryCents: 1000,
+          paymentName: "Yape",
+          paymentCollection: "proof",
+          itemsAutoCents: total - 1000,
+          subtotalCents: total - 1000,
+          totalCents: total,
+          promotionPostId: post.id,
+          createdBy: "u-rosa",
+          ...(createdAt ? { createdAt } : {}),
+        })
+        .returning()
+      await db.ownerDb.insert(saleOrderLine).values(
+        lines.map((l, position) => ({
+          storeId,
+          orderId: order!.id,
+          position,
+          productId: l.productId,
+          variantId: l.variantId,
+          productName: "x",
+          variantName: "38",
+          sku: `SKU-${position}`,
+          quantity: 1,
+          listUnitCents: 10_000,
+          autoUnitCents: l.unit,
+          floorUnitCents: l.unit,
+          unitCents: l.unit,
+          promotionId: l.promotionId,
+          costCaptured: true,
+          unitCostCents: 3000,
+        })),
+      )
+      await db.ownerDb.insert(orderPayment).values({
+        storeId,
+        orderId: order!.id,
+        kind: "proof",
+        status: "confirmed",
+        amountCents: total,
+        methodName: "Yape",
+        methodType: "68",
+        reviewedAt: new Date(),
+      })
+    }
+    const mine = { productId: item.productId, variantId: item.variantId, promotionId: item.id, unit: 8000 }
+    const notMine = { productId: other.id, variantId: other.variantId, promotionId: null, unit: 5000 }
+    // Un carrito con `?p=` que lleva su producto y otro que no era de la promoción.
+    await orderOf([mine, notMine])
+    // Un pedido de antes de que empezara: ni se cuenta.
+    await orderOf([mine], new Date(Date.now() - 3 * DAY))
+    const view = await call("GET", metaPath(item.id))
+    expect(view.json.balance).toMatchObject({ bought: 1, soldCents: 8000 })
+    expect(view.json.posts[0].stats).toMatchObject({ bought: 1, soldCents: 8000 })
   })
 
   it("la visita sin publicación toma la red del referer, y un `?p=` ajeno no la cambia", async () => {

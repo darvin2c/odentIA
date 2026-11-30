@@ -346,30 +346,46 @@ async function previousWeekIn(
   keptCents: number | null,
 ) {
   const from = new Date(startsAt.getTime() - WEEK)
+  // Sin promoción de ninguna: las líneas que se vendieron a su precio, no las de otra promoción.
   const rows = await tx.execute<LineRow>(sql`
     select l.promotion_id, l.order_id, l.product_id, l.product_name, l.quantity, l.list_unit_cents,
       l.unit_cents, l.unit_cost_cents, l.cost_captured, o.total_cents, o.delivery_list_cents,
-      o.delivery_cents, b.confirmed_cents, b.refunded_cents, '0' as all_cents
+      o.delivery_cents, b.confirmed_cents, b.refunded_cents,
+      (select coalesce(sum(a.unit_cents * a.quantity), 0) from sale_order_line a
+        where a.order_id = o.id and a.store_id = o.store_id) as all_cents
     from sale_order_line l
     join sale_order o on o.id = l.order_id and o.store_id = l.store_id
     join order_balance b on b.order_id = o.id
     where l.store_id = ${storeId} and o.test = false and o.state <> 'cancelled'
       and o.exchange_of_id is null and b.confirmed_cents > 0 and b.confirmed_cents >= o.total_cents
       and not (b.refunded_cents > 0 and b.refunded_cents >= o.total_cents)
-      and l.promotion_id is distinct from ${promotionId}
+      and l.promotion_id is null
       and o.created_at >= ${from.toISOString()} and o.created_at < ${startsAt.toISOString()}
-      and l.product_id in (select product_id from promotion_item where promotion_id = ${promotionId})`)
+      and l.product_id in (select product_id from promotion_item where promotion_id = ${promotionId})
+    order by o.created_at, l.order_id, l.position`)
   let units = 0
   let soldCents = 0
   let costCents = 0
   let costedSold = 0
-  for (const row of rows) {
-    units += row.quantity
-    soldCents += row.unit_cents * row.quantity
-    const cost = await costOf(tx, row, today)
-    if (cost) {
-      costCents += cost.cents * row.quantity
-      costedSold += row.unit_cents * row.quantity
+  // Lo devuelto en parte resta en proporción de las líneas del pedido, como en lo vendido.
+  for (const orderRows of Map.groupBy(rows, (row) => row.order_id).values()) {
+    const first = orderRows[0]!
+    const refunded = first.refunded_cents
+    const own = new Map(orderRows.map((row, i) => [String(i), row.unit_cents * row.quantity]))
+    const others = n(first.all_cents) - [...own.values()].reduce((a, b) => a + b, 0)
+    const shareMap = new Map(own)
+    if (others > 0) shareMap.set(OTHER, others)
+    const refundShares = refunded > 0 ? allocateCoveredShipping(refunded, shareMap) : new Map()
+    for (const [i, row] of orderRows.entries()) {
+      const amount = row.unit_cents * row.quantity
+      const net = amount - (refundShares.get(String(i)) ?? 0)
+      units += row.quantity
+      soldCents += net
+      const cost = await costOf(tx, row, today)
+      if (cost) {
+        costCents += cost.cents * row.quantity
+        costedSold += net
+      }
     }
   }
   const previous = costedSold > 0 ? costedSold - costCents : null

@@ -526,3 +526,26 @@ describe("quién lo ve", () => {
     expect((await call("rosa", `${base}/promotions/no-es-un-id/profit`)).status).toBe(404)
   })
 })
+
+describe("la semana anterior sin promoción", () => {
+  it("solo cuenta lo vendido sin ninguna promoción y resta lo devuelto en parte", async () => {
+    const before = new Date(STARTS.getTime() - 86_400_000)
+    // Sin promoción, con S/ 50 devueltos de S/ 200: queda S/ 150.
+    await addOrder({
+      createdAt: before,
+      lines: [{ product: "sandal", promotion: null, quantity: 2, unit: 10_000, list: 10_000, cost: 4000 }],
+      refunded: 5000,
+    })
+    // Una línea de otra promoción del mismo producto: no es «sin promoción».
+    await addOrder({
+      createdAt: before,
+      lines: [{ product: "sandal", promotion: "flash", unit: 8000, list: 10_000, cost: 4000 }],
+    })
+    const sandals = await profitOf("Relámpago sandalias")
+    expect(sandals.costs.previousWeek).toMatchObject({
+      units: 2,
+      soldCents: 15_000,
+      keptCents: 15_000 - 8000,
+    })
+  })
+})
