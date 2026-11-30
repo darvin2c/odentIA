@@ -137,6 +137,7 @@ import { can, type StorePermission, type StoreSeat } from "./permissions.js"
 import {
   autoUnit,
   autoUnitCents,
+  autoUnitWithPromotion,
   bestPromotionFor,
   floorOf,
   negotiatedUntil,
@@ -938,13 +939,9 @@ async function priceOrder(
       })
       return
     }
-    const bestPromotion = bestPromotionFor(pricing, row.promotions, bought.get(row.productId) ?? 0)
-    const selected = autoUnit(
-      { ...pricing, promotion: bestPromotion, percentOff: percentOffOf(bestPromotion) },
-      bought.get(row.productId) ?? 0,
-    )
+    const selected = autoUnitWithPromotion(pricing, row.promotions, bought.get(row.productId) ?? 0)
     const auto = selected.cents
-    const applied = selected.reason === "promocion" && !line.gift ? bestPromotion : null
+    const applied = line.gift ? null : selected.promotion
     if (applied && applied.remaining !== null) {
       const units = (requested.get(applied.id) ?? 0) + line.quantity
       requested.set(applied.id, units)

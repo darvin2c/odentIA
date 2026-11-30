@@ -32,6 +32,7 @@ import { createLocalJWKSet, exportJWK, generateKeyPair, SignJWT } from "jose"
 import { afterAll, beforeAll, describe, expect, it } from "vitest"
 import { createApp } from "./app.js"
 import { CANCEL_GRACE_MS, cancelExpiredIn, EXPIRED_REASON } from "./automations.js"
+import { createExchangeIn, exchangeInput } from "./exchanges.js"
 import { memoryBuckets } from "./files.js"
 import {
   changeInput,
@@ -796,6 +797,65 @@ describe("cambiar un pedido de relámpago y varias promociones cruzadas", () => 
       .update(promotion)
       .set({ startsAt: new Date(Date.now() - 3 * 24 * HOUR), endsAt: new Date(Date.now() - 2 * 24 * HOUR) })
       .where(eq(promotion.id, b.id))
+  })
+})
+
+describe("un cambio no usa la relámpago y guarda la promoción normal", () => {
+  it("lo que se lleva en un cambio va a precio de lista si estaba en relámpago, y con su promoción normal si la tiene", async () => {
+    const bought = await newProduct("Comprada de cambio", 10000, { stock: 10 })
+    const inFlash = await newProduct("Con relámpago de cambio", 10000, { stock: 10 })
+    const inSale = await newProduct("Con rebaja de cambio", 10000, { stock: 10 })
+    const flash = (
+      await createPromo({
+        name: "Relámpago no vale en cambios",
+        kind: "price",
+        value: 5000,
+        flash: true,
+        unitLimit: 3,
+        payMinutes: 30,
+        endsAt: iso(Date.now() + 3 * HOUR),
+        items: [{ productId: inFlash.id }],
+      })
+    ).json.promotion
+    const sale = (
+      await createPromo({ name: "Rebaja normal", kind: "percent", value: 20, items: [{ productId: inSale.id }] })
+    ).json.promotion
+    const order = await place(bought.variantId, 1, new Date())
+    await db.ownerDb.update(saleOrder).set({ state: "delivered" }).where(eq(saleOrder.id, order.id))
+    const made = await db.ownerDb.transaction((tx) =>
+      createExchangeIn(
+        tx as unknown as Db,
+        storeId,
+        "u-rosa",
+        order.id,
+        exchangeInput.parse({
+          reason: "Le quedó chica",
+          returns: [{ variantId: bought.variantId, quantity: 1 }],
+          takes: [
+            { variantId: inFlash.variantId, quantity: 1 },
+            { variantId: inSale.variantId, quantity: 1 },
+          ],
+          deliveryMethodId,
+          address: "Av. Primavera 123",
+          storePaysDelivery: true,
+        }),
+      ),
+    )
+    const lines = await db.ownerDb
+      .select()
+      .from(saleOrderLine)
+      .where(eq(saleOrderLine.orderId, (made as { id: string }).id))
+      .orderBy(saleOrderLine.position)
+    expect(lines).toHaveLength(2)
+    // La relámpago no vale: a su precio de siempre, sin promoción ni unidades gastadas.
+    expect(lines[0]).toMatchObject({ autoUnitCents: 10000, promotionId: null })
+    expect(await unitsUsed(flash.id)).toBe(0)
+    // La normal sí, y queda anotada en la línea.
+    expect(lines[1]).toMatchObject({
+      autoUnitCents: 8000,
+      promotionId: sale.id,
+      promotionName: "Rebaja normal",
+    })
   })
 })
 

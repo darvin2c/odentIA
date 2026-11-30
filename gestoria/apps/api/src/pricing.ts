@@ -116,6 +116,24 @@ export function bestPromotionFor<P extends PricedPromotion>(
   return best?.promotion ?? null
 }
 
+/**
+ * El precio sin negociar de una variante con las promociones que la cruzan: elige la de precio más
+ * bajo para esa cantidad (`bestPromotionFor`) y devuelve la promoción solo si es la que fija el
+ * precio. Es la cuenta única de pedidos, cambios y Sofi.
+ */
+export function autoUnitWithPromotion<P extends PricedPromotion>(
+  variant: PricedVariant,
+  candidates: P[],
+  productQuantity: number,
+): { cents: number; reason: AutoReason; promotion: P | null } {
+  const best = bestPromotionFor(variant, candidates, productQuantity)
+  const selected = autoUnit(
+    { ...variant, promotion: best, percentOff: percentOffOf(best) },
+    productQuantity,
+  )
+  return { ...selected, promotion: selected.reason === "promocion" ? best : null }
+}
+
 /** El mejor precio sin negociar (`autoUnit`), solo el importe. */
 export function autoUnitCents(variant: PricedVariant, productQuantity: number): number {
   return autoUnit(variant, productQuantity).cents

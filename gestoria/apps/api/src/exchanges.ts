@@ -33,7 +33,7 @@ import {
   uuidOr404,
   variantPrices,
 } from "./orders.js"
-import { autoUnitCents, floorOf, MAX_ORDER_CENTS } from "./pricing.js"
+import { autoUnitWithPromotion, floorOf, MAX_ORDER_CENTS } from "./pricing.js"
 import { lastEntryCost } from "./stock.js"
 import { inStore, StoreError } from "./stores.js"
 import { warrantiesIn } from "./warranty.js"
@@ -222,6 +222,9 @@ interface PricedExchange {
     sku: string
     stock: number
     unitCents: number
+    /** La promoción que fijó el precio, si fue una normal. */
+    promotionId: string | null
+    promotionName: string | null
   })[]
   totals: ExchangeTotals
   delivery: typeof storeDeliveryMethod.$inferSelect
@@ -304,7 +307,11 @@ export async function priceLinesIn(
 
   const ids = input.takes.map((t) => t.variantId)
   const rows = ids.length
-    ? await variantPrices(tx, storeId, options.today, ids, undefined, { now: options.now })
+    ? // Una relámpago no vale en un cambio: no se cuentan sus unidades ni su tope (D20).
+      await variantPrices(tx, storeId, options.today, ids, undefined, {
+        now: options.now,
+        excludeFlash: true,
+      })
     : []
   const byId = new Map(rows.map((row) => [row.id, row]))
   // El precio por cantidad cuenta lo que se lleva del producto, sumando sus variantes.
@@ -328,8 +335,11 @@ export async function priceLinesIn(
       fields[`takes.${i}.variantId`] = "Esa variante ya no se vende"
       return
     }
-    const auto = autoUnitCents(row.pricing, bought.get(row.productId) ?? 0)
+    const selected = autoUnitWithPromotion(row.pricing, row.promotions, bought.get(row.productId) ?? 0)
+    const auto = selected.cents
     takeLines.push({
+      promotionId: selected.promotion?.id ?? null,
+      promotionName: selected.promotion?.name ?? null,
       variantId: row.id,
       productId: row.productId,
       productName: row.productName,
@@ -552,6 +562,8 @@ export async function createExchangeIn(
         quantity: t.quantity,
         listUnitCents: t.listUnitCents,
         autoUnitCents: t.autoUnitCents,
+        promotionId: t.promotionId,
+        promotionName: t.promotionName,
         floorUnitCents: t.floorUnitCents,
         unitCents: t.unitCents,
         unitCostCents: costs.get(t.productId) ?? null,
