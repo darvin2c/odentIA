@@ -108,6 +108,14 @@ jobs:
           echo "filename=$file" >> "$GITHUB_OUTPUT"
           echo "version=$version" >> "$GITHUB_OUTPUT"
           (cd "$RUNNER_TEMP" && sha256sum "$file") >> "$GITHUB_STEP_SUMMARY"
+      # Temporal (PR #826): el dueño mira la app en un simulador de su computadora. Se quita antes
+      # de unir. Va firmado con la llave de este corredor y solo habla con 127.0.0.1.
+      - name: Guardar el APK de ensayo para el simulador del dueño
+        uses: actions/upload-artifact@v7
+        with:
+          name: android-preview-apk
+          path: ${{ steps.verify.outputs.file }}
+          retention-days: 3
       - name: Levantar el servidor y la base de ensayo del recorrido
         working-directory: gestoria/e2e
         run: |
