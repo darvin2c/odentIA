@@ -259,6 +259,7 @@ export const versionInput = z.iso.datetime({ offset: true })
 export const productPatch = z
   .object({
     ...productFields,
+    unitCostCents: z.number().int().min(0).max(100_000_000).nullable(),
     quantityPrices: z
       .array(
         z.object({
@@ -1087,9 +1088,11 @@ export async function updateProduct(
   productId: string,
   patch: z.infer<typeof productPatch>,
 ) {
-  return inStore(appDb, person, storeId, "settings", (tx) =>
-    updateProductIn(tx, person, storeId, productId, patch),
-  )
+  return inStore(appDb, person, storeId, "settings", (tx, role) => {
+    if (patch.unitCostCents !== undefined && !can(role, "costs.view"))
+      throw new StoreError(403, "FORBIDDEN", "No tienes permiso para cambiar el costo")
+    return updateProductIn(tx, person, storeId, productId, patch)
+  })
 }
 
 /**
@@ -1167,6 +1170,13 @@ export async function updateProductIn(
         },
       )
   const changes = {
+    ...(patch.unitCostCents !== undefined
+      ? {
+          costCents: patch.unitCostCents,
+          costSetAt: sql`clock_timestamp()`,
+          costSetBy: person.userId,
+        }
+      : {}),
     ...(patch.name !== undefined ? { name: patch.name } : {}),
     ...(patch.category !== undefined ? { category: patch.category } : {}),
     ...(patch.description !== undefined ? { description: patch.description } : {}),
@@ -1357,6 +1367,7 @@ export function sheetOf(detail: ProductDetail) {
     description: detail.description,
     listPriceCents: detail.listPriceCents,
     minPriceCents: detail.minPriceCents,
+    unitCostCents: detail.lastCostCents,
     options: detail.options,
     quantityPrices: detail.quantityPrices,
     promotions: detail.promotions,

@@ -793,6 +793,9 @@ export const product = pgTable(
     description: text("description").notNull().default(""),
     listPriceCents: integer("list_price_cents").notNull(),
     minPriceCents: integer("min_price_cents"),
+    costCents: integer("cost_cents"),
+    costSetAt: timestamp("cost_set_at", { withTimezone: true }),
+    costSetBy: text("cost_set_by"),
     options: jsonb("options").$type<ProductOption[]>().notNull().default([]),
     /**
      * Cuál de sus opciones es el color (o el tono, o el acabado): su índice en `options`. Los

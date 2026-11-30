@@ -1396,7 +1396,7 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
         id: "margen",
         q: "¿Cuánto gano con cada producto?",
         a: [
-          "En «Precio y ofertas de Sofi», con el costo (de lo último que entró de cada variante, el más alto), la barra dice cuánto ganas al precio de hoy, cuánto puede ceder Sofi (del precio al mínimo) y cuánto ganas en el mínimo, sin contar el envío. Si el precio de hoy (una promoción, por ejemplo) queda bajo el mínimo o bajo el costo, lo dice ahí. La cuenta la hace gestorIA con lo guardado: se pone al día al guardarse el precio o el mínimo.",
+          "El Dueño y el Administrador pueden cambiar el costo en «Precio y ofertas de Sofi». Vale el último costo anotado en la ficha o en una entrada de stock. Cambiarlo conserva los movimientos del kardex y el costo de los pedidos ya anotados. La barra dice cuánto ganas al precio de hoy, cuánto puede ceder Sofi (del precio al mínimo) y cuánto ganas en el mínimo, sin contar el envío. Si el precio de hoy (una promoción, por ejemplo) queda bajo el mínimo o bajo el costo, lo dice ahí. La cuenta la hace gestorIA con lo guardado: se pone al día al guardarse el precio o el mínimo.",
           "Lo que ganas en el peor caso, con el envío que pone la tienda, lo dice «Probar cuánto cobraría Sofi».",
         ],
         needs: "costs.view",

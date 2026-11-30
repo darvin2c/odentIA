@@ -653,14 +653,21 @@ describe("el stock y su kardex (decisión 3)", () => {
 
 describe("el precio mínimo y el aviso del costo (tablero 14)", () => {
   it("avisa si queda cerca o bajo el último costo del kardex, y deja guardar igual", async () => {
-    // La negra entró después y más barata: el aviso usa la variante que más costó.
+    // La entrada más reciente sigue a la ficha, aunque sea de otra variante y cueste menos.
     const detail = (await call("rosa", "GET", `${base}/products/${zapatilla}`)).json.product
     await call("rosa", "POST", `${base}/variants/${variantOf(detail, "negra", "38")}/movements`, {
       kind: "entry",
       quantity: 1,
       unitCostCents: 5500,
     })
+    const afterEntry = await call("rosa", "GET", `${base}/products/${zapatilla}`)
+    expect(afterEntry.json.product.lastCostCents).toBe(5500)
+    expect(
+      (await call("lucia", "PATCH", `${base}/products/${zapatilla}`, { unitCostCents: 6800 }))
+        .status,
+    ).toBe(403)
     const near = await call("rosa", "PATCH", `${base}/products/${zapatilla}`, {
+      unitCostCents: 6800,
       minPriceCents: 7000,
     })
     expect(near.status).toBe(200)

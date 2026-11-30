@@ -1,5 +1,5 @@
 import { accountCopy, type Db, productVariant, stockMovement } from "@gestoria/db"
-import { and, desc, eq, inArray, isNotNull, like, or, sql } from "drizzle-orm"
+import { and, desc, eq, inArray, like, or, sql } from "drizzle-orm"
 import { z } from "zod"
 import type { Person } from "./account.js"
 import { can } from "./permissions.js"
@@ -288,25 +288,17 @@ export async function recordReturn(
   })
 }
 
-/**
- * Lo que costó un producto según su kardex: la última entrada con costo de cada variante y, de
- * esas, la más cara. Así el aviso del mínimo no se queda corto cuando una variante costó más
- * (la blanca a 68 y la negra a 55: avisa con 68).
- */
+/** El último costo escrito en la ficha o en una entrada, incluidas las variantes retiradas. */
 export async function lastEntryCost(tx: Db, productId: string): Promise<number | null> {
-  // También las variantes quitadas: su costo sigue siendo lo que costó el producto.
-  const rows = await tx
-    .selectDistinctOn([stockMovement.variantId], { cost: stockMovement.unitCostCents })
-    .from(stockMovement)
-    .innerJoin(productVariant, eq(productVariant.id, stockMovement.variantId))
-    .where(
-      and(
-        eq(productVariant.productId, productId),
-        eq(stockMovement.kind, "entry"),
-        isNotNull(stockMovement.unitCostCents),
-      ),
-    )
-    .orderBy(stockMovement.variantId, desc(stockMovement.createdAt), desc(stockMovement.id))
-  const costs = rows.map((row) => row.cost).filter((cost): cost is number => cost !== null)
-  return costs.length > 0 ? Math.max(...costs) : null
+  const [row] = await tx.execute<{ cost: number | null }>(sql`
+    select cost from (
+      select cost_cents as cost, cost_set_at as at, id from product
+      where id = ${productId} and cost_set_at is not null
+      union all
+      select m.unit_cost_cents, m.created_at, m.id from stock_movement m
+      join product_variant v on v.id = m.variant_id
+      where v.product_id = ${productId} and m.kind = 'entry' and m.unit_cost_cents is not null
+    ) costs order by at desc, id desc limit 1
+  `)
+  return row?.cost ?? null
 }

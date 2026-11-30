@@ -218,6 +218,7 @@ export interface Draft {
   description: string
   code: string | null
   listPriceCents: number
+  unitCostCents: number | null
   minPriceCents: number | null
   status: StatusDraft
   industry: ProductIndustry | null
@@ -366,6 +367,7 @@ export function draftOf(sheet: Sheet, grid: Grid | null = gridOf(sheet)): Draft 
     code: sheet.code,
     listPriceCents: sheet.listPriceCents,
     minPriceCents: sheet.minPriceCents,
+    unitCostCents: sheet.lastCostCents,
     status: statusOf(sheet),
     industry: sheet.industry,
     industryData: { ...sheet.industryData },
@@ -399,6 +401,7 @@ export const PATCH_FIELDS = [
   "code",
   "listPriceCents",
   "minPriceCents",
+  "unitCostCents",
   "status",
   "industry",
   "industryData",
@@ -761,6 +764,7 @@ export const FIELD_NAMES: Record<string, string> = {
   code: "el código",
   listPriceCents: "el precio",
   minPriceCents: "el mínimo",
+  unitCostCents: "el costo",
   status: "el estado",
   industry: "el rubro",
   industryData: "los datos del rubro",

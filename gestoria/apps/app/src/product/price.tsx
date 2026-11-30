@@ -56,6 +56,7 @@ export function Amount({
   placeholder,
   className,
   invalid,
+  allowZero,
 }: {
   cents: number | null
   onChange: (cents: number | null) => void
@@ -64,6 +65,7 @@ export function Amount({
   disabled?: boolean
   placeholder?: string
   className?: string
+  allowZero?: boolean
   invalid?: boolean
 }) {
   const { store } = useProductSheetContext()
@@ -92,7 +94,7 @@ export function Amount({
           if (next.trim() === "") onChange(null)
           else {
             const value = readMoney(next, store.currency)
-            if (value !== null && value > 0) onChange(value)
+            if (value !== null && (value > 0 || (allowZero && value === 0))) onChange(value)
           }
         }}
       />
@@ -833,15 +835,21 @@ export function PriceCard() {
           </div>
           {costs ? (
             <div className="col-span-2 flex flex-col gap-1.5 @md/precio:col-span-1">
-              <span className="text-sm font-medium">Costo</span>
-              <div className="flex h-9 items-center rounded-3xl bg-muted px-3 text-sm whitespace-nowrap">
-                <span className="tabular-nums">{cost !== null ? fmt(cost) : "Sin costo"}</span>
-              </div>
-              {cost !== null ? (
-                <p className="text-xs text-muted-foreground">
-                  De lo último que entró de cada variante, el más alto.
-                </p>
-              ) : null}
+              <label htmlFor="campo-costo" className="text-sm font-medium">
+                Costo
+              </label>
+              <Amount
+                id="campo-costo"
+                cents={draft.unitCostCents}
+                disabled={!edit}
+                allowZero
+                placeholder="Sin costo"
+                invalid={!!errors.unitCostCents}
+                onChange={(v) =>
+                  change("Cambiaste el costo", (d) => (d.unitCostCents = v), { group: "costo" })
+                }
+              />
+              <FieldProblem message={errors.unitCostCents} />
             </div>
           ) : null}
         </div>
