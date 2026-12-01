@@ -78,9 +78,10 @@ async function enqueue(
   app: SaasAccountExternalApp,
   accountId: string,
   actor: AdminActor,
-  request: AdminRequest,
+  request: Extract<AdminRequest, { type: AppContractRequestType }>,
 ): Promise<string> {
-  const payload = adminRequest.parse(request)
+  // Solo los pedidos que esta bandeja sabe guardar (`APP_CONTRACT_REQUEST_TYPES`).
+  const payload = adminRequest.parse(request) as typeof request
   const id = randomUUID()
   await tx.insert(appContractRequest).values({
     id,
