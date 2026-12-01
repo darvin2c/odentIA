@@ -24,6 +24,7 @@ import {
   demoLine,
   demoRecipe,
   isDemoOpenable,
+  isDemoReady,
   isGestoriaDemo,
   useDemoById,
   useDemoOfOrganization,
@@ -79,7 +80,7 @@ function DemosPage() {
       ignoreBlocker: true,
     })
   // Se arma o falló: su avance. Una que se borra no tiene nada que abrir ni que ver.
-  const building = (demo: DemoItem) => !isDemoOpenable(demo) && demo.status !== "borrando"
+  const building = (demo: DemoItem) => !isDemoReady(demo) && demo.status !== "borrando"
 
   return (
     <PageShell className="flex flex-col gap-6">
@@ -102,7 +103,9 @@ function DemosPage() {
         onChange={(next) => setSearch({ producto: next === "todos" ? undefined : next })}
         withGestoria
         counts={{
-          ...countByProduct(all, (demo) => (isGestoriaDemo(demo) ? undefined : (demo.product as ClinicalProduct))),
+          ...countByProduct(all, (demo) =>
+            isGestoriaDemo(demo) ? undefined : (demo.product as ClinicalProduct),
+          ),
           gestoria: all.filter(isGestoriaDemo).length,
         }}
       />
@@ -117,7 +120,7 @@ function DemosPage() {
           title="Todavía no hay demos"
           description={
             isAdmin
-              ? "Una demo es una clínica inventada, con su historia, para presentar el producto. Se arma sola en un par de minutos."
+              ? "Una demo es una clínica o una tienda inventada, con su historia, para presentar el producto. Se arma sola en un par de minutos."
               : "Las crea Administración. Cuando haya una, sale aquí para abrirla en una presentación."
           }
           {...(isAdmin ? { actionLabel: "Crear demo", onAction: () => setCreating(true) } : {})}
@@ -233,9 +236,12 @@ function ReadyDemoDrawer({
       closeLabel="Cerrar"
       isLoading={detail.isPending}
       actions={
-        <Button type="button" onClick={() => openDemo.mutate(demo)}>
-          Abrir la demo
-        </Button>
+        // Sin el dominio de gestorIA no hay a dónde abrir su tienda: el botón no aparece.
+        !isDemoOpenable(demo) ? undefined : (
+          <Button type="button" onClick={() => openDemo.mutate(demo)}>
+            Abrir la demo
+          </Button>
+        )
       }
     >
       {detail.isPending ? (

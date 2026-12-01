@@ -37,6 +37,8 @@ export type HarnessRuntime = {
   medicalDomain?: string
   /** El dominio de vistIA (`vistia.<tld>`, ADR 0169), como el de latidIA: solo cuando corren sus recorridos. */
   opticalDomain?: string
+  /** El de gestorIA (su entrada a la cuenta y su acuerdo con la administración), solo con un recorrido suyo. */
+  gestoriaDomain?: string
   postgres?: { host: string; port: number }
   storage?: { host: string; port: number }
   mailpit?: { host: string; httpPort: number; smtpPort: number }
@@ -206,6 +208,15 @@ export function stackEnv(runtime: HarnessRuntime): Record<string, string> {
           VITE_DENTAL_DOMAIN: runtime.baseDomain,
           VITE_MEDICAL_DOMAIN: runtime.medicalDomain,
           E2E_MEDICAL_DOMAIN: runtime.medicalDomain,
+        }
+      : {}),
+    ...(runtime.gestoriaDomain
+      ? {
+          // gestorIA en el suyo: ahí llegan firmados sus avisos (`/api/contract/events`) y la
+          // administración arma la dirección de sus tiendas.
+          GESTORIA_DOMAIN: runtime.gestoriaDomain,
+          VITE_GESTORIA_DOMAIN: runtime.gestoriaDomain,
+          E2E_GESTORIA_DOMAIN: runtime.gestoriaDomain,
         }
       : {}),
     ...(runtime.opticalDomain

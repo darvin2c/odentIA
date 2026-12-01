@@ -1,4 +1,9 @@
-import { CLINICAL_PRODUCTS, type ClinicalProduct, isClinicalProduct, productWords } from "@odentia/clinical"
+import {
+  CLINICAL_PRODUCTS,
+  type ClinicalProduct,
+  isClinicalProduct,
+  productWords,
+} from "@odentia/clinical"
 import {
   Badge,
   Button,
@@ -120,7 +125,11 @@ const optionsSchema = z.object({
 })
 
 /** Cómo se llaman las salas de la demo de cada producto, en plural (las arma `buildDemo`). */
-const DEMO_ROOMS: Record<ClinicalProduct, string> = { dental: "unidades", medical: "consultorios", optical: "salas de examen" }
+const DEMO_ROOMS: Record<ClinicalProduct, string> = {
+  dental: "unidades",
+  medical: "consultorios",
+  optical: "salas de examen",
+}
 
 /** Los pasos del armado de una tienda de gestorIA, con las claves que manda la app en `step`. */
 const GESTORIA_STEPS: Array<{ key: string; title: string; detail: (demo: DemoItem) => string }> = [
@@ -218,9 +227,16 @@ export function demoRecipe(demo: DemoItem, withCountry = true): string {
 }
 
 /** ¿Se puede abrir? Lista, con su clínica o, en una tienda, con su dirección. */
-export function isDemoOpenable(demo: DemoItem): boolean {
+/** Ya armada: su clínica o su tienda existe (se pueda abrir desde aquí o no). */
+export function isDemoReady(demo: DemoItem): boolean {
   if (demo.status !== "lista") return false
-  return isGestoriaDemo(demo) ? Boolean(demo.storeId && gestoriaStoreUrl(demo.storeId)) : Boolean(demo.organizationId)
+  return isGestoriaDemo(demo) ? Boolean(demo.storeId) : Boolean(demo.organizationId)
+}
+
+/** Lista y con dónde abrirla: una de gestorIA necesita el dominio de gestorIA. */
+export function isDemoOpenable(demo: DemoItem): boolean {
+  if (!isDemoReady(demo)) return false
+  return isGestoriaDemo(demo) ? Boolean(demo.storeId && gestoriaStoreUrl(demo.storeId)) : true
 }
 
 /** «Pediatría · mediano · 12 meses · al día», la línea de una demo en su tarjeta. */
@@ -372,7 +388,9 @@ export function CreateDemoDrawer({
       kind: kind?.key ?? "",
       name: pickName(kind?.names[EMPTY_DEMO.countryCode]),
       presenterUserId:
-        data.presenters.find((item) => item.id === currentUserId)?.id ?? data.presenters[0]?.id ?? "",
+        data.presenters.find((item) => item.id === currentUserId)?.id ??
+        data.presenters[0]?.id ??
+        "",
     })
   }, [options.data, currentUserId, form])
   const product = useStore(form.store, (state) => state.values.product)
@@ -505,64 +523,64 @@ export function CreateDemoDrawer({
           </form.AppField>
 
           {gestoria ? null : (
-          <form.AppField name="size">
-            {(field) => (
-              <field.Group legend="Tamaño">
-                {(control) => (
-                  <RadioGroup
-                    aria-label="Tamaño"
-                    name={control.name}
-                    aria-invalid={control.invalid || undefined}
-                    aria-describedby={control.describedBy}
-                    value={field.state.value}
-                    onValueChange={(value) => {
-                      field.handleChange(value == null ? "" : String(value))
-                      field.handleBlur()
-                    }}
-                    className="grid gap-2"
-                  >
-                    {(options.data?.sizes ?? []).map((option) => (
-                      <Label
-                        key={option.key}
-                        className="flex cursor-pointer items-start gap-2 rounded-lg border px-3 py-2.5 font-normal has-data-checked:border-foreground"
-                      >
-                        <RadioGroupItem
-                          value={option.key}
-                          className="mt-0.5"
-                          aria-invalid={control.invalid || undefined}
-                        />
-                        <span className="flex flex-wrap items-baseline gap-x-2">
-                          <span className="text-sm font-medium">{option.name}</span>
-                          <span className="text-xs text-muted-foreground">
-                            {option.professionals}{" "}
-                            {option.professionals === 1 ? "profesional" : "profesionales"}
-                            {option.branches > 1 ? ` · ${option.branches} sedes` : ""} · unos{" "}
-                            {option.patients.toLocaleString("es")} pacientes
+            <form.AppField name="size">
+              {(field) => (
+                <field.Group legend="Tamaño">
+                  {(control) => (
+                    <RadioGroup
+                      aria-label="Tamaño"
+                      name={control.name}
+                      aria-invalid={control.invalid || undefined}
+                      aria-describedby={control.describedBy}
+                      value={field.state.value}
+                      onValueChange={(value) => {
+                        field.handleChange(value == null ? "" : String(value))
+                        field.handleBlur()
+                      }}
+                      className="grid gap-2"
+                    >
+                      {(options.data?.sizes ?? []).map((option) => (
+                        <Label
+                          key={option.key}
+                          className="flex cursor-pointer items-start gap-2 rounded-lg border px-3 py-2.5 font-normal has-data-checked:border-foreground"
+                        >
+                          <RadioGroupItem
+                            value={option.key}
+                            className="mt-0.5"
+                            aria-invalid={control.invalid || undefined}
+                          />
+                          <span className="flex flex-wrap items-baseline gap-x-2">
+                            <span className="text-sm font-medium">{option.name}</span>
+                            <span className="text-xs text-muted-foreground">
+                              {option.professionals}{" "}
+                              {option.professionals === 1 ? "profesional" : "profesionales"}
+                              {option.branches > 1 ? ` · ${option.branches} sedes` : ""} · unos{" "}
+                              {option.patients.toLocaleString("es")} pacientes
+                            </span>
                           </span>
-                        </span>
-                      </Label>
-                    ))}
-                  </RadioGroup>
-                )}
-              </field.Group>
-            )}
-          </form.AppField>
+                        </Label>
+                      ))}
+                    </RadioGroup>
+                  )}
+                </field.Group>
+              )}
+            </form.AppField>
           )}
 
           <div className="grid grid-cols-2 gap-3">
             {gestoria ? null : (
-            <form.AppField name="months">
-              {(field) => (
-                <field.SelectField
-                  id="demo-months"
-                  label="Historia"
-                  options={(options.data?.months ?? []).map((value) => ({
-                    value: String(value),
-                    label: `${value} meses`,
-                  }))}
-                />
-              )}
-            </form.AppField>
+              <form.AppField name="months">
+                {(field) => (
+                  <field.SelectField
+                    id="demo-months"
+                    label="Historia"
+                    options={(options.data?.months ?? []).map((value) => ({
+                      value: String(value),
+                      label: `${value} meses`,
+                    }))}
+                  />
+                )}
+              </form.AppField>
             )}
             <form.AppField
               name="countryCode"
@@ -671,7 +689,7 @@ export function DemoProgressDrawer({
   const steps = demo && isGestoriaDemo(demo) ? GESTORIA_STEPS : STEPS
   const total = demo?.progress?.total ?? steps.length
   const percent = Math.round((done / Math.max(1, total)) * 100)
-  const ready = demo ? isDemoOpenable(demo) : false
+  const ready = demo ? isDemoReady(demo) : false
   return (
     <DetailDrawer
       open={Boolean(demoId)}
@@ -693,7 +711,11 @@ export function DemoProgressDrawer({
             Intentar de nuevo
           </Button>
         ) : (
-          <Button type="button" disabled={!ready} onClick={() => demo && openDemo.mutate(demo)}>
+          <Button
+            type="button"
+            disabled={!demo || !isDemoOpenable(demo)}
+            onClick={() => demo && openDemo.mutate(demo)}
+          >
             Abrir la demo
           </Button>
         )
@@ -779,12 +801,15 @@ export function useDemoOfOrganization(organizationId: string, enabled = true) {
         .demo,
     // Mientras se vuelve a armar, la franja dice cómo va y se pone al día sola.
     refetchInterval: (state) =>
-      state.state.data?.status === "pendiente" || state.state.data?.status === "creando" ? 3_000 : false,
+      state.state.data?.status === "pendiente" || state.state.data?.status === "creando"
+        ? 3_000
+        : false,
   })
   const status = query.data?.status
   useEffect(() => {
     // Ya armada de nuevo: lo demás de la ficha (miembros, pacientes, gastos) es otro.
-    if (status === "lista") void queryClient.invalidateQueries({ queryKey: ["admin-organization", organizationId] })
+    if (status === "lista")
+      void queryClient.invalidateQueries({ queryKey: ["admin-organization", organizationId] })
   }, [status, organizationId, queryClient])
   return query
 }
@@ -794,8 +819,7 @@ export function useDemoById(id: string, enabled = true) {
   return useQuery({
     queryKey: ["admin-demo-by-id", id],
     enabled,
-    queryFn: async () =>
-      demoDetailSchema.parse(await api<unknown>(`/api/admin/demos/${id}`)).demo,
+    queryFn: async () => demoDetailSchema.parse(await api<unknown>(`/api/admin/demos/${id}`)).demo,
     refetchInterval: (state) =>
       state.state.data?.status === "pendiente" ||
       state.state.data?.status === "creando" ||
@@ -846,7 +870,10 @@ export function DemoBand({
       onSubmit: z.object({
         confirmName: z
           .string()
-          .refine((value) => value.trim() === demo.name, "Escribe el nombre de la demo para borrarla"),
+          .refine(
+            (value) => value.trim() === demo.name,
+            "Escribe el nombre de la demo para borrarla",
+          ),
       }),
     },
     onSubmit: async ({ value, formApi }) => {

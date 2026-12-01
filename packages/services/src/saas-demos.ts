@@ -667,6 +667,8 @@ export async function expireGestoriaDemo(
   if (
     row.product !== GESTORIA_DEMO_PRODUCT ||
     row.status !== "lista" ||
+    // Un borrado que la app no aceptó no se repite en cada vuelta: lo decide una persona.
+    row.error !== null ||
     !view ||
     view.expiresAt >= now
   )
