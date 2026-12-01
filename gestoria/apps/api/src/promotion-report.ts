@@ -29,7 +29,7 @@ import { inStore, StoreError } from "./stores.js"
  */
 
 const n = (value: unknown) => Number(value ?? 0)
-const WEEK = 7 * 86_400_000
+const HOUR = 3_600_000
 /** Lo que no es de ninguna promoción dentro de un pedido, para repartir lo devuelto en proporción. */
 const OTHER = "~other"
 
@@ -76,7 +76,7 @@ async function costOf(
 export async function promotionProfitsIn(
   tx: Db,
   storeId: string,
-  options: { withCosts: boolean; only?: string[] },
+  options: { withCosts: boolean; only?: string[]; now?: Date },
 ) {
   const [shop] = await tx.execute<{ currency: string }>(
     sql`select currency from store where id = ${storeId}`,
@@ -324,6 +324,11 @@ export async function promotionProfitsIn(
           storeId,
           promo.id,
           new Date(promo.starts_at),
+          comparisonHours(
+            new Date(promo.starts_at),
+            promo.ended_at ? new Date(promo.ended_at) : new Date(promo.ends_at),
+            options.now ?? new Date(),
+          ),
           today,
           keptCents,
         ),
@@ -334,18 +339,30 @@ export async function promotionProfitsIn(
 }
 
 /**
- * La semana anterior sin promoción (tablero 05): los mismos productos, los 7 días antes del inicio,
- * con la misma cuenta y al precio que se cobró; sin anuncio ni envío cubierto.
+ * El largo con que se compara: lo que duró la promoción (o lleva, si sigue), en horas enteras; si pasa
+ * de dos días, en días enteros. Una de 1 hora se compara con la hora de antes, no con 7 días.
+ */
+export function comparisonHours(startsAt: Date, endsAt: Date, now: Date) {
+  const upTo = now.getTime() > startsAt.getTime() ? Math.min(now.getTime(), endsAt.getTime()) : endsAt.getTime()
+  const hours = Math.max(1, Math.ceil((upTo - startsAt.getTime()) / HOUR))
+  return hours > 48 ? Math.ceil(hours / 24) * 24 : hours
+}
+
+/**
+ * Lo de antes sin promoción (tablero 05): los mismos productos, el mismo largo que duró o lleva la
+ * promoción justo antes del inicio, con la misma cuenta y al precio que se cobró; sin anuncio ni
+ * envío cubierto.
  */
 async function previousWeekIn(
   tx: Db,
   storeId: string,
   promotionId: string,
   startsAt: Date,
+  hours: number,
   today: Map<string, number | null>,
   keptCents: number | null,
 ) {
-  const from = new Date(startsAt.getTime() - WEEK)
+  const from = new Date(startsAt.getTime() - hours * HOUR)
   // Sin promoción de ninguna: las líneas que se vendieron a su precio, no las de otra promoción.
   const rows = await tx.execute<LineRow>(sql`
     select l.promotion_id, l.order_id, l.product_id, l.product_name, l.quantity, l.list_unit_cents,
@@ -392,6 +409,8 @@ async function previousWeekIn(
   return {
     from: from,
     to: startsAt,
+    /** Cuántas horas antes del inicio se comparan (las que duró o lleva la promoción). */
+    hours,
     units,
     soldCents,
     keptCents: previous,

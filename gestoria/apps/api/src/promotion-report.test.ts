@@ -21,10 +21,10 @@ import {
 import { startTestDb, type TestDb } from "@gestoria/db/testing"
 import { eq } from "drizzle-orm"
 import { createLocalJWKSet, exportJWK, generateKeyPair, type JWK, SignJWT } from "jose"
-import { afterAll, beforeAll, describe, expect, it } from "vitest"
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest"
 import { createApp } from "./app.js"
 import { memoryBuckets } from "./files.js"
-import { promotionProfitsIn } from "./promotion-report.js"
+import { comparisonHours, promotionProfitsIn } from "./promotion-report.js"
 
 const ACCOUNT = "https://api.gestoria.test"
 const WEB = "https://app.gestoria.test"
@@ -255,9 +255,13 @@ beforeAll(async () => {
     { storeId, promotionId: promos.flash, productId: ids.boot },
     { storeId, promotionId: promos.sandals, productId: ids.sandal },
   ])
+  // La comparación toma lo que duró la promoción: el reloj queda al cierre de la semana de la demo.
+  vi.useFakeTimers({ toFake: ["Date"] })
+  vi.setSystemTime(ENDS)
 }, 120_000)
 
 afterAll(async () => {
+  vi.useRealTimers()
   await db?.stop()
 })
 
@@ -524,6 +528,33 @@ describe("quién lo ve", () => {
     expect(one.json.promotion.name).toBe("Cyber zapatillas")
     expect((await call("rosa", `${base}/promotions/${randomUUID()}/profit`)).status).toBe(404)
     expect((await call("rosa", `${base}/promotions/no-es-un-id/profit`)).status).toBe(404)
+  })
+})
+
+describe("el largo de la comparación", () => {
+  const at = (iso: string) => new Date(iso)
+  it("una promoción de 1 hora se compara con la hora de antes, no con 7 días", () => {
+    const start = at("2026-11-30T18:00:00Z")
+    expect(comparisonHours(start, at("2026-11-30T19:00:00Z"), at("2026-11-30T23:00:00Z"))).toBe(1)
+  })
+  it("una de 3 horas, con las 3 horas antes", () => {
+    const start = at("2026-11-30T18:00:00Z")
+    expect(comparisonHours(start, at("2026-11-30T21:00:00Z"), at("2026-12-01T10:00:00Z"))).toBe(3)
+  })
+  it("una que sigue en curso compara lo que lleva, no lo que durará", () => {
+    const start = at("2026-11-30T18:00:00Z")
+    expect(comparisonHours(start, at("2026-12-07T18:00:00Z"), at("2026-11-30T20:30:00Z"))).toBe(3)
+  })
+  it("una de 7 días se compara con los 7 días antes", () => {
+    expect(comparisonHours(STARTS, ENDS, ENDS)).toBe(7 * 24)
+  })
+  it("una terminada antes de tiempo compara lo que duró", () => {
+    expect(
+      comparisonHours(STARTS, ENDS, at("2026-12-20T00:00:00Z")),
+    ).toBe(7 * 24)
+  })
+  it("el informe dice cuántas horas compara", async () => {
+    expect((await profitOf("Relámpago sandalias")).costs.previousWeek.hours).toBe(7 * 24)
   })
 })
 

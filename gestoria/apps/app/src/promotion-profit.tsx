@@ -49,6 +49,7 @@ export interface PromotionProfitData {
     previousWeek: {
       from: string
       to: string
+      hours: number
       units: number
       soldCents: number
       keptCents: number | null
@@ -70,6 +71,12 @@ function weekWords(from: string, to: string, timeZone: string) {
     parts.find((p) => p.type === type)?.value ?? ""
   const sameMonth = part(start, "month") === part(end, "month")
   return `${part(start, "day")}${sameMonth ? "" : ` ${part(start, "month")}`} al ${part(end, "day")} ${part(end, "month")}`
+}
+
+/** El periodo con que se compara: «la hora antes», «las 3 horas antes», «los 7 días antes». */
+function beforeWords(hours: number) {
+  if (hours <= 48) return hours === 1 ? "la hora antes" : `las ${hours} horas antes`
+  return `los ${Math.round(hours / 24)} días antes`
 }
 
 function Card({
@@ -131,6 +138,7 @@ export function PromotionProfit({
   const costs = seesCosts ? p.costs : null
   const m = (cents: number) => money(cents, store.currency)
   const units = (count: number) => `${count} ${unitWord(industry, count !== 1)}`
+  const before = beforeWords(costs?.previousWeek.hours ?? 168)
   const orders = (count: number) => `${count} ${count === 1 ? "pedido" : "pedidos"}`
   const percent =
     costs?.keptCents != null && p.sold.cents > 0
@@ -154,7 +162,11 @@ export function PromotionProfit({
                 </span>
               </p>
             ) : (
-              <p className="text-lg font-bold">Sin costo: no se sabe lo que te quedó</p>
+              <p className="text-lg font-bold">
+                {p.sold.orders === 0
+                  ? "Todavía no hay ventas pagadas"
+                  : "Sin costo: no se sabe lo que te quedó"}
+              </p>
             )
           ) : (
             <p className="text-4xl font-bold tabular-nums">{m(p.sold.cents)}</p>
@@ -179,7 +191,7 @@ export function PromotionProfit({
             </p>
           ) : null}
           <div className="flex flex-col gap-2">
-            <Row label={`Vendiste ${units(p.sold.units)} en ${orders(p.sold.orders)}`} strong>
+            <Row label={`Vendiste ${units(p.sold.units)} en ${orders(p.sold.orders)} pagados`} strong>
               {m(p.sold.cents)}
             </Row>
             {costs ? (
@@ -337,9 +349,9 @@ export function PromotionProfit({
       </div>
       <div className="flex flex-col gap-4">
         {costs ? (
-          <Card title="Frente a la semana anterior">
+          <Card title={`Frente a ${before}`}>
             <Row
-              label={`Sin promoción ${weekWords(costs.previousWeek.from, costs.previousWeek.to, store.timeZone)}`}
+              label={`Sin promoción, ${before}${costs.previousWeek.hours > 24 ? ` (${weekWords(costs.previousWeek.from, costs.previousWeek.to, store.timeZone)})` : ""}`}
             >
               {costs.previousWeek.keptCents === null
                 ? "Sin ventas con costo"
@@ -353,8 +365,8 @@ export function PromotionProfit({
                 className={`rounded-lg px-3 py-2 text-sm font-medium ${costs.previousWeek.differenceCents >= 0 ? "bg-success-soft text-success" : "bg-danger-soft text-danger"}`}
               >
                 {costs.previousWeek.differenceCents === 0
-                  ? "Te quedó lo mismo que la semana anterior"
-                  : `Te quedaron ${m(Math.abs(costs.previousWeek.differenceCents))} ${costs.previousWeek.differenceCents > 0 ? "más" : "menos"} que la semana anterior`}
+                  ? `Te quedó lo mismo que ${before}`
+                  : `Te quedaron ${m(Math.abs(costs.previousWeek.differenceCents))} ${costs.previousWeek.differenceCents > 0 ? "más" : "menos"} que ${before}`}
               </p>
             ) : null}
             <p className="text-xs text-muted-foreground">
