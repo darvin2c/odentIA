@@ -6,6 +6,7 @@ export type IntegrationState =
   | "Conectado"
   | "Modo prueba"
   | "Se cayó"
+  | "Revisar conexión"
   | "Pronto"
 
 /** Solo los estados confirmados por el servidor; un error de consulta no prueba una caída. */
@@ -17,7 +18,13 @@ export function paymentLinkState(data: LinkStatus): IntegrationState {
 
 export function paymentLinkSummary(data: LinkStatus): string {
   const state = paymentLinkState(data)
-  return `Link de pago: Mercado Pago · ${state === "Modo prueba" ? "Conectado · Modo prueba" : state}`
+  const said =
+    state === "Conectado"
+      ? "Conectada"
+      : state === "Modo prueba"
+        ? "Conectada · Modo prueba"
+        : state
+  return `Cobro en línea: Mercado Pago · ${said}`
 }
 
 export function integrationAction(state: IntegrationState): string {
@@ -30,7 +37,7 @@ export function integrationAction(state: IntegrationState): string {
         : "Ver"
 }
 
-/** Las pasarelas con que se cobra el link; gestorIA cobra con una sola a la vez. */
+/** Las pasarelas con que se cobra en línea; gestorIA cobra con una sola a la vez. */
 export type GatewayProvider = "mercadopago" | "culqi" | "izipay" | "niubiz"
 
 export const GATEWAY_NAMES: Record<GatewayProvider, string> = {
@@ -38,6 +45,22 @@ export const GATEWAY_NAMES: Record<GatewayProvider, string> = {
   culqi: "Culqi",
   izipay: "Izipay",
   niubiz: "Niubiz",
+}
+
+/** Dónde cobra cada una; son las mismas para todas las tiendas, sin lista por país. */
+export const GATEWAY_COVERAGE: Record<GatewayProvider, string> = {
+  mercadopago: "Cobra en Argentina, Brasil, Chile, Colombia, México, Perú y Uruguay.",
+  culqi: "Cobra en Perú.",
+  izipay: "Cobra en Perú.",
+  niubiz: "Cobra en Perú.",
+}
+
+/** Con qué cobra cada una (lo que ve la tienda antes de conectarla). */
+export const GATEWAY_OFFERS: Record<GatewayProvider, string> = {
+  mercadopago: "Tarjeta y Yape",
+  culqi: "Tarjeta, Yape, billeteras y más",
+  izipay: "Tarjeta, Yape, Plin, QR y más",
+  niubiz: "Tarjeta y lo que tu contrato con Niubiz tenga",
 }
 
 export const GATEWAYS_KEY = (storeId: string) => ["payment-gateways", storeId]
@@ -117,6 +140,28 @@ export interface GatewayRow {
 export interface GatewaysStatus {
   inUse: GatewayProvider | null
   gateways: GatewayRow[]
+}
+
+/**
+ * La única pasarela que se ve en Integraciones: la que está en uso. Si hay dos conectadas, la otra
+ * queda guardada sin mostrarse y vuelve a salir en «Agregar conexión». Sin ninguna en uso (no
+ * debería pasar con una conectada), la primera.
+ */
+export function gatewayShown(status: GatewaysStatus): GatewayRow | undefined {
+  return status.gateways.find((row) => row.provider === status.inUse) ?? status.gateways[0]
+}
+
+/**
+ * El aviso de la página de una pasarela cuando hay otra en uso: «ready» si esta ya cobra de verdad
+ * (se puede cambiar), «test» si sigue en prueba. Sin otra en uso, sin esta conectada o caída, nada.
+ */
+export function gatewaySwitchOf(
+  status: GatewaysStatus,
+  provider: GatewayProvider,
+): { kind: "ready" | "test"; current: GatewayProvider } | null {
+  const row = status.gateways.find((item) => item.provider === provider)
+  if (!row || row.state !== "conectada" || !status.inUse || status.inUse === provider) return null
+  return { kind: row.mode === "live" ? "ready" : "test", current: status.inUse }
 }
 
 /** Lo que dice la fila de una pasarela; sin conectar no viene en la lista. */

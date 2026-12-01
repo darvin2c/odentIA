@@ -450,7 +450,7 @@ export async function saveConnection(
       await tx.insert(storePaymentMethod).values({
         storeId,
         kind: "link",
-        name: "Link de pago (Yape o tarjeta)",
+        name: "Pago en línea",
         typeCode: "68",
         collection: "link",
       })

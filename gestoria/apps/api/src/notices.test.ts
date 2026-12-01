@@ -99,13 +99,13 @@ describe("lo que dice cada aviso", () => {
     expect(push?.body).toBe("Ver y confirmar · Pedido 0142")
   })
 
-  it("un pago por link que entró es lo de dinero; el que no coincide espera a una persona", () => {
+  it("un pago en línea que entró es lo de dinero; el que no coincide espera a una persona", () => {
     expect(
       orderPush(
         step({ action: "payment_link", actorUserId: null, detail: { amountCents: 13900 } }),
         "PEN",
       ),
-    ).toMatchObject({ kind: "money", title: "Entró un pago por link", urgency: "normal" })
+    ).toMatchObject({ kind: "money", title: "Entró un pago en línea", urgency: "normal" })
     expect(
       orderPush(
         step({
@@ -115,7 +115,7 @@ describe("lo que dice cada aviso", () => {
         }),
         "PEN",
       ),
-    ).toMatchObject({ kind: "payments", title: "El pago por link de Carla Mendoza no coincide" })
+    ).toMatchObject({ kind: "payments", title: "El pago en línea de Carla Mendoza no coincide" })
   })
 
   it("lo que no se entregó dice el pedido, el motivo y cuándo vuelve a salir", () => {

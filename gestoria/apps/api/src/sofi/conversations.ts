@@ -1108,6 +1108,7 @@ export const testPayInput = z.object({
  * la tienda (lo que escribe la tienda no va como instrucción).
  */
 const KIND_WORDS: Record<PaymentKind, string> = {
+  wallet: "una billetera",
   yape: "Yape",
   plin: "Plin",
   transfer: "una transferencia",

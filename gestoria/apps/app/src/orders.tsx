@@ -68,6 +68,7 @@ import {
   chargeLabel,
   dayName,
   facetOptions,
+  joinLines,
   type OnDeliveryCheck,
   type OrderChannel,
   type OrderDetail,
@@ -76,7 +77,6 @@ import {
   type OrderRow,
   type OrderView,
   type Quote,
-  joinLines,
   REP_LABELS,
   type SellableVariant,
   sellableLabel,
@@ -1443,7 +1443,7 @@ export function NewOrderSheet({
                   description={
                     payment?.collection === "on_delivery" && onDoor?.ok
                       ? onDoor.advanceCents > 0
-                        ? `Adelanta ${money(onDoor.advanceCents, cur)} con su link y el resto se cobra en la puerta.`
+                        ? `Adelanta ${money(onDoor.advanceCents, cur)} en línea y el resto se cobra en la puerta.`
                         : "Se cobra en la puerta: el pedido queda listo para salir."
                       : undefined
                   }

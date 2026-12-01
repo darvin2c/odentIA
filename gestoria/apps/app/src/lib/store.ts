@@ -93,8 +93,8 @@ export const PAYMENT_TYPES: Record<PaymentTypeCode, string> = {
 /** Cómo se confirma el pago, en el orden en que cobra Sofi. */
 export const COLLECTIONS: Record<PaymentCollection, { name: string; hint: string }> = {
   link: {
-    name: "Link de pago",
-    hint: "Paga en línea y se confirma solo. La cuenta del proveedor se conecta en «Link de pago».",
+    name: "En línea",
+    hint: "Paga en línea y se confirma solo. Tu pasarela se conecta en Integraciones.",
   },
   proof: {
     name: "Pide comprobante",

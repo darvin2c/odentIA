@@ -166,6 +166,7 @@ export async function publicOrder(db: Db, link: string, token: string) {
         kind: storePaymentMethod.kind,
         collection: storePaymentMethod.collection,
         phone: storePaymentMethod.phone,
+        alias: storePaymentMethod.alias,
         holder: storePaymentMethod.holder,
         cci: storePaymentMethod.cci,
         accountNumber: storePaymentMethod.accountNumber,
@@ -182,7 +183,9 @@ export async function publicOrder(db: Db, link: string, token: string) {
         variant: saleOrderLine.variantName,
         quantity: saleOrderLine.quantity,
         unitCents: saleOrderLine.unitCents,
-        slug: sql<string | null>`case when ${product.webVisible} then coalesce(${product.webSlug}, ${product.id}::text) else null end`,
+        slug: sql<
+          string | null
+        >`case when ${product.webVisible} then coalesce(${product.webSlug}, ${product.id}::text) else null end`,
       })
       .from(saleOrderLine)
       .leftJoin(
@@ -248,7 +251,10 @@ export async function publicOrder(db: Db, link: string, token: string) {
           eta: d.eta,
           cost: d.cost,
           priceCents: d.cost === "fixed" ? (d.priceCents ?? 0) : null,
-          zones: d.cost === "by_zone" ? d.zones.map((z) => ({ name: z.name, priceCents: z.priceCents })) : [],
+          zones:
+            d.cost === "by_zone"
+              ? d.zones.map((z) => ({ name: z.name, priceCents: z.priceCents }))
+              : [],
           freeFromCents: d.freeFromCents,
         })),
         payments: paymentRows.map((p) => p.name),
@@ -291,6 +297,7 @@ export async function publicOrder(db: Db, link: string, token: string) {
           name: p.name,
           kind: p.kind,
           phone: p.phone,
+          alias: p.alias,
           holder: p.holder,
           cci: p.cci,
           accountNumber: p.accountNumber,

@@ -600,7 +600,7 @@ describe("Sofi vende con las reglas de la tienda", () => {
 
   it("un link de pago sin pasarela no cobra: Sofi no lo ofrece ni arma un pedido con él", async () => {
     const link = await call("rosa", "POST", `${base}/payment-methods`, {
-      name: "Link de pago",
+      name: "Pago en línea",
       typeCode: "68",
       collection: "link",
     })

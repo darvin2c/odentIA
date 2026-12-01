@@ -58,6 +58,7 @@ import {
   type ReturnCase,
   refundText,
   requestBody,
+  viaOf,
   WANTS_OPTIONS,
   WAY_OPTIONS,
 } from "../lib/return-cases"
@@ -951,7 +952,7 @@ function Refund({
   )
   const say =
     via === "original_method"
-      ? `Devuélvele ${m(cents)} a ${n} por ${chosen?.name ?? kase.paymentName} desde tu app y toca «Ya lo devolví».`
+      ? `Devuélvele ${m(cents)} a ${n} ${viaOf(chosen?.name ?? kase.paymentName)} desde tu app y toca «Ya lo devolví».`
       : refund
         ? refundText(refund, m)
         : `Al aprobarla, la pasarela le devuelve ${m(cents)} a ${n} por el mismo medio con que pagó. Puede tardar unos días en verse.`

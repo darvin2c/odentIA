@@ -489,7 +489,7 @@ describe("Configuración: lo que falta para vender", () => {
   it("un link de pago sin pasarela no cobra: no cuenta como forma de pago, ni aquí ni en Inicio", async () => {
     const base = `/api/stores/${storeId}`
     const link = await call("rosa", "POST", `${base}/payment-methods`, {
-      name: "Link de pago",
+      name: "Pago en línea",
       typeCode: "68",
       collection: "link",
     })

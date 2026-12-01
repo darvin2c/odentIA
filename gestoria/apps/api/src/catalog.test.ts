@@ -199,26 +199,36 @@ describe("cada forma de cobro con sus datos (Cobros, tablero 6)", () => {
   )
   let yape = ""
 
-  it("Yape pide un celular del Perú en E.164 y su titular; Sofi envía lo que arma el servidor", async () => {
+  it("la billetera lleva el nombre que escribe la tienda, su celular de cualquier país o su alias, y su titular", async () => {
     const bad = await call("rosa", "POST", `${base}/payment-methods`, {
-      kind: "yape",
-      phone: "+5198765432",
+      kind: "wallet",
+      name: "",
+      phone: "+5198",
       holder: "",
     })
     expect(bad.status).toBe(400)
+    expect(bad.json.error.fields).toHaveProperty("name")
     expect(bad.json.error.fields).toHaveProperty("phone")
     expect(bad.json.error.fields).toHaveProperty("holder")
+    // Sin celular ni alias no se puede pagar.
+    const nothing = await call("rosa", "POST", `${base}/payment-methods`, {
+      kind: "wallet",
+      name: "Yape",
+      holder: "Rosa",
+    })
+    expect(nothing.json.error.fields).toHaveProperty("phone")
     const ok = await call("rosa", "POST", `${base}/payment-methods`, {
-      kind: "yape",
+      kind: "wallet",
+      name: "Yape",
       phone: "+51987654321",
       holder: "Rosa Quispe M.",
-      // Lo que no es de Yape no se guarda: el tipo y cómo se confirma son los suyos.
+      // Lo que no es de una billetera no se guarda: el tipo y cómo se confirma son los suyos.
       typeCode: "48",
       collection: "link",
     })
     expect(ok.status).toBe(201)
     expect(ok.json.method).toMatchObject({
-      kind: "yape",
+      kind: "wallet",
       name: "Yape",
       typeCode: "68",
       collection: "proof",
@@ -226,38 +236,60 @@ describe("cada forma de cobro con sus datos (Cobros, tablero 6)", () => {
       details: "Yape al 987 654 321 a nombre de Rosa Quispe M.",
     })
     yape = ok.json.method.id
+    // Otra billetera, de otro país y con alias: el mismo campo, sin listas.
+    const nequi = await call("rosa", "POST", `${base}/payment-methods`, {
+      kind: "wallet",
+      name: "Nequi",
+      phone: "+573001234567",
+      alias: "rosa.tienda",
+      holder: "Rosa",
+    })
+    expect(nequi.json.method.details).toBe(
+      "Nequi al +573001234567 (alias rosa.tienda) a nombre de Rosa",
+    )
+    const bizum = await call("rosa", "POST", `${base}/payment-methods`, {
+      kind: "wallet",
+      name: "Bizum",
+      alias: "rosa.tienda",
+      holder: "Rosa",
+    })
+    expect(bizum.json.method).toMatchObject({ phone: null, alias: "rosa.tienda" })
+    expect(bizum.json.method.details).toBe("Bizum, alias rosa.tienda a nombre de Rosa")
+    // Lo que manda una pantalla de antes («yape») se guarda como billetera Yape.
+    const old = await call("rosa", "POST", `${base}/payment-methods`, {
+      kind: "plin",
+      phone: "+51987654321",
+      holder: "Rosa",
+    })
+    expect(old.json.method).toMatchObject({ kind: "wallet", name: "Plin" })
+    for (const id of [nequi.json.method.id, bizum.json.method.id, old.json.method.id])
+      await call("rosa", "DELETE", `${base}/payment-methods/${id}`)
   })
 
-  it("la transferencia: banco de la lista, cuenta y CCI con sus dígitos de control y de ese banco", async () => {
-    const transfer = (cci: string) =>
+  it("la transferencia: banco escrito, cuenta y, en el Perú, el CCI con sus dígitos de control", async () => {
+    const transfer = (cci: string, bankName = "BCP") =>
       call("rosa", "POST", `${base}/payment-methods`, {
         kind: "transfer",
-        bankCode: "002",
+        bankName,
         accountNumber: "191-2345678-0-12",
         cci,
         holder: "Rosa Quispe Mamani",
       })
+    // La tienda no tiene país y vende en soles: su CCI se revisa como en el Perú.
     const wrongDigit = await transfer("002 191 002345678012 55")
     expect(wrongDigit.status).toBe(400)
     expect(wrongDigit.json.error.fields.cci).toContain("dígitos de control")
     const short = await transfer("0021910023456780125")
     expect(short.json.error.fields.cci).toContain("20 números")
-    // El CCI publicado por la Cámara de Comercio de Lima es del BCP: con Interbank, no.
-    const otherBank = await call("rosa", "POST", `${base}/payment-methods`, {
-      kind: "transfer",
-      bankCode: "003",
-      accountNumber: "200-300-400",
-      cci: "00219310305421606614",
-      holder: "Rosa",
+    const noBank = await transfer("", "")
+    expect(noBank.json.error.fields).toHaveProperty("bankName")
+    // Cualquier banco escrito vale: ninguna lista lo rechaza.
+    const caja = await transfer("", "Caja Cusco")
+    expect(caja.json.method).toMatchObject({
+      name: "Transferencia Caja Cusco",
+      bankName: "Caja Cusco",
     })
-    expect(otherBank.json.error.fields.cci).toBe("Ese CCI es de BCP, no de Interbank")
-    const noBank = await call("rosa", "POST", `${base}/payment-methods`, {
-      kind: "transfer",
-      bankCode: "999",
-      accountNumber: "200-300-400",
-      holder: "Rosa",
-    })
-    expect(noBank.json.error.fields).toHaveProperty("bankCode")
+    await call("rosa", "DELETE", `${base}/payment-methods/${caja.json.method.id}`)
     const ok = await transfer("002-191-002345678012-53")
     expect(ok.status).toBe(201)
     expect(ok.json.method).toMatchObject({
@@ -267,6 +299,32 @@ describe("cada forma de cobro con sus datos (Cobros, tablero 6)", () => {
       details:
         "BCP · cuenta 191-2345678-0-12 · CCI 002 191 002345678012 53 · a nombre de Rosa Quispe Mamani",
     })
+    // En otro país no se revisa: se guarda como lo escriben, con letras si las lleva.
+    await db.ownerDb.update(store).set({ country: "ES" }).where(eq(store.id, storeId))
+    try {
+      const iban = await call("rosa", "POST", `${base}/payment-methods`, {
+        kind: "transfer",
+        bankName: "Santander",
+        accountNumber: "ES91 2100 0418 4502 0005 1332",
+        cci: "es91 2100 0418 4502 0005 1332",
+        holder: "Rosa",
+      })
+      expect(iban.status).toBe(201)
+      expect(iban.json.method.cci).toBe("ES9121000418450200051332")
+      expect(iban.json.method.details).toContain("código interbancario ES9121000418450200051332")
+      const loose = await call("rosa", "POST", `${base}/payment-methods`, {
+        kind: "transfer",
+        bankName: "BCP",
+        accountNumber: "191-2345678-0-12",
+        cci: "00219100234567801255",
+        holder: "Rosa",
+      })
+      expect(loose.status).toBe(201)
+      for (const id of [iban.json.method.id, loose.json.method.id])
+        await call("rosa", "DELETE", `${base}/payment-methods/${id}`)
+    } finally {
+      await db.ownerDb.update(store).set({ country: null }).where(eq(store.id, storeId))
+    }
   })
 
   it("el POS se cobra al recibir con tarjeta (48), con su nota", async () => {
@@ -282,7 +340,7 @@ describe("cada forma de cobro con sus datos (Cobros, tablero 6)", () => {
     })
   })
 
-  it("el QR de Yape se sube por su contenido, solo a Yape o Plin, y Ventas lo ve sin cambiarlo", async () => {
+  it("el QR de la billetera se sube por su contenido, solo a una billetera, y Ventas lo ve sin cambiarlo", async () => {
     const qr = `${base}/payment-methods/${yape}/qr`
     const fake = await call("rosa", "POST", qr, undefined, {
       type: "image/png",
@@ -314,7 +372,7 @@ describe("cada forma de cobro con sus datos (Cobros, tablero 6)", () => {
       { type: "image/png", data: png },
     )
     expect(notWallet.json.error.code).toBe("NOT_A_WALLET")
-    // Si Yape pasa a ser otra cosa, su QR se va.
+    // Si la billetera pasa a ser otra cosa, su QR se va.
     await call("rosa", "PATCH", `${base}/payment-methods/${yape}`, {
       kind: "other",
       name: "Yape",
@@ -329,7 +387,7 @@ describe("cada forma de cobro con sus datos (Cobros, tablero 6)", () => {
     await expect(
       db.ownerDb.insert(storePaymentMethod).values({
         storeId,
-        kind: "yape",
+        kind: "wallet",
         name: "Yape",
         typeCode: "30",
         collection: "proof",
@@ -344,7 +402,7 @@ describe("cada forma de cobro con sus datos (Cobros, tablero 6)", () => {
         name: "Transferencia",
         typeCode: "30",
         collection: "proof",
-        bankCode: "002",
+        bankName: "BCP",
         accountNumber: "191-2",
         holder: "Rosa",
         cci: "0021",

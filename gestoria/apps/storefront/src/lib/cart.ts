@@ -159,6 +159,7 @@ export interface PaymentOption {
   kind: string
   collection: "link" | "proof" | "on_delivery"
   phone?: string | null
+  alias?: string | null
   holder?: string | null
   cci?: string | null
   accountNumber?: string | null

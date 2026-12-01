@@ -803,7 +803,7 @@ export function CartCheckout({ store }: { store: Showcase["store"] }) {
       linkMethod ? p.collection !== "link" : p.id !== primaryPayment?.id,
     ) ?? []
   const hasOnDelivery = Boolean(options?.payments.some((p) => p.collection === "on_delivery"))
-  const onlineNames = linkMethod ? "Yape, tarjeta o Plin" : (primaryPayment?.name ?? "Pago")
+  const onlineNames = linkMethod ? "Tarjeta o billetera" : (primaryPayment?.name ?? "Pago")
 
   const firstName =
     pending?.customerName ||

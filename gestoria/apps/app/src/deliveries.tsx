@@ -900,7 +900,7 @@ function DeliverDialog({ target, onClose }: { target: DeliveryTarget; onClose: (
             </form.AppField>
           ) : null}
           <p className="text-xs text-muted-foreground">
-            ¿Pagó con Yape o Plin al número de la tienda? Anota su captura en el pedido y
+            ¿Pagó con una billetera al número de la tienda? Anota su captura en el pedido y
             confírmala: así queda el pago confirmado antes de entregar.
           </p>
         </FieldGroup>
