@@ -9,7 +9,7 @@ import {
 } from "@odentia/ui-patterns"
 import { useStore } from "@tanstack/react-form"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
-import { Link } from "@tanstack/react-router"
+import { Link, useNavigate } from "@tanstack/react-router"
 import { Banknote, ChevronLeft, ChevronRight } from "lucide-react"
 import { type ReactNode, useId, useState } from "react"
 import { z } from "zod"
@@ -36,7 +36,27 @@ function previousDay(day: string): string {
   return date.toISOString().slice(0, 10)
 }
 
+/** Caja la ven el Dueño y el Administrador: a Ventas se le dice que no le toca, no es un error. */
 export function CashPage() {
+  const { store } = useStoreContext()
+  const navigate = useNavigate()
+  if (!store.permissions.includes("cash"))
+    return (
+      <>
+        <StoreHeader title="Caja" />
+        <EmptyState
+          icon={Banknote}
+          title="Caja la ven el Dueño y el Administrador"
+          description="Lo que tú atiendes está en Pedidos y en Despachos."
+          actionLabel="Ir a Pedidos"
+          onAction={() => void navigate({ to: "/s/$id/orders", params: { id: store.id } })}
+        />
+      </>
+    )
+  return <CashView />
+}
+
+function CashView() {
   const { store } = useStoreContext()
   const [day, setDay] = useState<string | null>(null)
   const box = useQuery({

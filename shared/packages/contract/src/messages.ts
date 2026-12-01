@@ -288,12 +288,50 @@ export const teamChangedEvent = z.object({
   }),
 })
 
+/**
+ * Los tipos de tienda de demo que sabe armar la app (gestorIA): zapatería, ropa (tallas y colores)
+ * y belleza y cuidado personal (tonos o presentaciones, sin tallas). Las palabras las pone quien
+ * los muestra.
+ */
+export const DEMO_STORE_KINDS = ["footwear", "clothing", "beauty"] as const
+export type DemoStoreKind = (typeof DEMO_STORE_KINDS)[number]
+
+/** Cómo va el armado de una demo: armándose, lista o no se pudo. */
+export const DEMO_BUILD_STATUSES = ["building", "ready", "failed"] as const
+/** Lo más que dura el armado en pasos: la app dice cuántos tiene. */
+export const DEMO_BUILD_MAX_STEPS = 20
+
+/**
+ * Cómo va el armado de una demo que pidió la administración (`demo.build`): la app lo avisa al
+ * empezar, en cada paso y al terminar. Llegan en desorden si se reintentan: manda el de
+ * `timestamp` más nuevo. `step` es la clave del paso (la app y la administración se ponen de
+ * acuerdo en sus palabras); `message`, solo al fallar, el motivo para el equipo.
+ */
+export const demoProgressEvent = z.object({
+  type: z.literal("demo.progress"),
+  timestamp: instant,
+  data: z
+    .object({
+      account: accountRef,
+      status: z.enum(DEMO_BUILD_STATUSES),
+      step: z
+        .string()
+        .regex(/^[a-z][a-z0-9_]{0,39}$/, "El paso va como clave, p. ej. catalog")
+        .nullable(),
+      done: z.number().int().min(0).max(DEMO_BUILD_MAX_STEPS),
+      total: z.number().int().min(1).max(DEMO_BUILD_MAX_STEPS),
+      message: z.string().trim().min(1).max(500).nullable(),
+    })
+    .refine((data) => data.done <= data.total, "No van más pasos hechos que los que hay"),
+})
+
 const appEventStrict = z.discriminatedUnion("type", [
   accountOpenedEvent,
   usageEvent,
   supportEvent,
   receiptEvent,
   teamChangedEvent,
+  demoProgressEvent,
 ])
 export const appEvent = z.preprocess(normalizeLegacyAppEvent, appEventStrict)
 export type AppEvent = z.infer<typeof appEventStrict>
@@ -460,10 +498,42 @@ export const removePersonRequest = z.object({
   data: z.object({ account: accountRef, userId, reason }),
 })
 
+/**
+ * Armar una demo para presentar (ADR 0096, como las de las clínicas): la administración ya la
+ * anotó de su lado con el id que manda, y la app arma con ese id una cuenta inventada del tipo
+ * pedido, marcada demo, sin cobro y sin nada que salga a una persona real. Quien la presenta
+ * (alguien del equipo de la administración) entra como dueño. La app responde «done» al
+ * aceptarla y avisa su avance con `demo.progress`; repetido, no arma otra.
+ */
+export const demoBuildRequest = z.object({
+  type: z.literal("demo.build"),
+  timestamp: instant,
+  data: z.object({
+    account: z.uuid(),
+    name: z.string().trim().min(3).max(80),
+    kind: z.enum(DEMO_STORE_KINDS),
+    currency,
+    country,
+    presenter: person,
+  }),
+})
+
+/**
+ * Borrar una demo con todo lo suyo. La app solo borra una cuenta que armó como demo: una de
+ * verdad responde «failed» y no toca nada. Repetido, o si ya no estaba, «done».
+ */
+export const demoDeleteRequest = z.object({
+  type: z.literal("demo.delete"),
+  timestamp: instant,
+  data: z.object({ account: z.uuid() }),
+})
+
 const adminRequestStrict = z.discriminatedUnion("type", [
   openAccountRequest,
   supportAccessRequest,
   removePersonRequest,
+  demoBuildRequest,
+  demoDeleteRequest,
 ])
 /** Los nombres de antes de lo que pide la administración: la app los acepta y los pasa al inglés. */
 const LEGACY_REQUEST_TYPES: Record<string, string> = {

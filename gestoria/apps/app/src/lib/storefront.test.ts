@@ -46,7 +46,7 @@ function page(over: Partial<Showcase["product"]> = {}): Showcase {
       ],
       payments: ["Yape", "Tarjeta con enlace"],
       payNow: [
-        { id: "m1", name: "Yape", kind: "yape" },
+        { id: "m1", name: "Yape", kind: "wallet" },
         { id: "m2", name: "Tarjeta con enlace", kind: "link" },
       ],
     },

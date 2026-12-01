@@ -11,7 +11,10 @@ import { ACCOUNT, API_PORT, STORE_ID, surface, WEB, type Who } from "./environme
  *   elige: la misma pieza de «Probar como clienta» de la ficha, nunca un chat suelto.
  * - Lo que Sofi no supo en un chat de verdad está en «Lo que aprendió»; respondido, pasa a «Lo
  *   que sabe» y deja de proponerse. En el teléfono, lo pendiente se ve sin deslizar las pestañas.
- * - El horario del equipo se elige con días y horas, y lo dice como lo dirá Sofi.
+ * - El horario de atención se pone en Datos de la tienda, y Sofi lo dice como lo dirá en el chat.
+ * - «Probar a Sofi» es un botón arriba que abre la prueba en un panel (lienzo «gestorIA · Sofi, solo
+ *   lo suyo»): al lado en la pantalla ancha y a pantalla completa en el teléfono; la conversación
+ *   sigue al cerrarlo y abrirlo.
  * En escritorio y a 390 px, sin desborde. Las capturas van a `gestoria/e2e/capturas/`.
  */
 
@@ -24,6 +27,12 @@ async function shot(page: Page, name: string) {
   mkdirSync(SHOTS, { recursive: true })
   await page.screenshot({ path: resolve(SHOTS, `${name}.png`), fullPage: true })
 }
+
+/** La prueba: al lado en la pantalla ancha (una región) o encima, a pantalla completa (un cuadro). */
+const testPanel = (page: Page) =>
+  page
+    .getByRole("region", { name: "Probar a Sofi" })
+    .or(page.getByRole("dialog", { name: "Probar a Sofi" }))
 
 async function noSideScroll(page: Page) {
   const fits = await page.evaluate(
@@ -66,13 +75,14 @@ test.describe.configure({ mode: "serial" })
 test("Sofi se elige con ejemplos y la prueba dice por qué respondió así", async ({ page }) => {
   await as("rosa")
   await aProduct()
-  // El ancho de la laptop de la tienda: la prueba queda al lado, también con el cajón abierto.
+  // El ancho de la laptop de la tienda.
   await page.setViewportSize({ width: 1280, height: 800 })
   await page.goto(`${BASE}/sofi`)
   await expect(page.getByRole("heading", { name: "Sofi", level: 1 })).toBeVisible()
   await expect(page.getByText("Su tono: Cercana")).toBeVisible()
-  const chat = page.getByRole("region", { name: "Probar a Sofi" })
-  await expect(chat).toBeInViewport()
+  const chat = testPanel(page)
+  // La prueba no ocupa la página: se abre con su botón.
+  await expect(chat).toHaveCount(0)
 
   // Apagada: guardar cómo habla no la vuelve a encender.
   const status = page.getByRole("region", { name: "Si Sofi atiende" })
@@ -83,7 +93,6 @@ test("Sofi se elige con ejemplos y la prueba dice por qué respondió así", asy
     .getByRole("button", { name: "Cambiar" })
     .click()
   const talk = surface(page, "Cambiar cómo habla")
-  await expect(chat).toBeInViewport()
   await talk.getByRole("radio", { name: /^Directa/ }).check()
   await talk.getByRole("radio", { name: "Usted" }).click()
   await talk.getByRole("button", { name: "Guardar" }).click()
@@ -97,7 +106,9 @@ test("Sofi se elige con ejemplos y la prueba dice por qué respondió así", asy
   await status.getByRole("button", { name: "Pausar" }).click()
   await expect(status.getByText("Apagada")).toBeVisible()
 
-  // Es la prueba de la clienta: se elige el producto y están el chat y la vitrina.
+  // Es la prueba de la clienta, en su panel: se elige el producto y están el chat y la vitrina.
+  await page.getByRole("button", { name: "Probar a Sofi" }).click()
+  await expect(chat).toBeInViewport()
   await expect(chat.getByRole("combobox")).toBeVisible()
   await expect(chat.getByRole("log", { name: "El chat de la prueba" })).toBeVisible()
   await expect(
@@ -113,6 +124,13 @@ test("Sofi se elige con ejemplos y la prueba dice por qué respondió así", asy
     chat.getByText("Habló directa, de usted, con pocos emojis, como elegiste."),
   ).toBeVisible()
   await shot(page, "sofi-como-habla")
+  // Cerrar y abrir el panel no pierde la conversación.
+  await page.keyboard.press("Escape")
+  await expect(chat).toHaveCount(0)
+  await page.getByRole("button", { name: "Probar a Sofi" }).click()
+  await expect(
+    chat.getByRole("log", { name: "El chat de la prueba" }).getByText("hola, ¿tienen zapatillas?"),
+  ).toBeVisible()
 })
 
 test("lo que no supo se responde una vez y pasa a «Lo que sabe»", async ({ page }) => {
@@ -150,25 +168,23 @@ test("lo que no supo se responde una vez y pasa a «Lo que sabe»", async ({ pag
   await expect(page.getByText("Por ahora no: solo zapatillas, botines y mocasines.")).toBeVisible()
 })
 
-test("el horario del equipo se elige con días y horas, y en el teléfono no se desborda", async ({
+test("el horario de atención se pone en Datos de la tienda, y en el teléfono la prueba es un panel", async ({
   page,
 }) => {
   await as("rosa")
   await page.setViewportSize(DESKTOP)
-  await page.goto(`${BASE}/sofi`)
-  await page.getByRole("tab", { name: "Cuándo te pasa el chat" }).click()
-  await page
-    .getByRole("region", { name: "Horario de tu equipo" })
-    .getByRole("button", { name: "Cambiar" })
-    .click()
-  const form = surface(page, "Cuándo te pasa el chat")
-  await form.getByRole("switch", { name: "Tu equipo tiene horario" }).click()
-  await expect(form.getByRole("button", { name: "Domingo" })).toHaveAttribute(
+  // El horario es de la tienda: se pone en Datos de la tienda (decisión 10).
+  await page.goto(`${BASE}/settings/details`)
+  await page.getByRole("switch", { name: "Horario de atención" }).click()
+  await expect(page.getByRole("button", { name: "Domingo" })).toHaveAttribute(
     "aria-pressed",
     "false",
   )
-  await form.getByRole("button", { name: "Guardar" }).click()
-  await expect(form).toBeHidden()
+  const bar = page.getByRole("region", { name: "Cambios sin guardar" })
+  await bar.getByRole("button", { name: "Guardar" }).click()
+  await expect(bar).toBeHidden()
+  await page.goto(`${BASE}/sofi`)
+  await page.getByRole("tab", { name: "Cuándo te pasa el chat" }).click()
   await expect(page.getByText("Lunes a sábado, de 9 a. m. a 7 p. m.")).toBeVisible()
   await expect(
     page.getByText(
@@ -181,10 +197,48 @@ test("el horario del equipo se elige con días y horas, y en el teléfono no se 
   await expect(page.getByRole("heading", { name: "Sofi", level: 1 })).toBeVisible()
   await noSideScroll(page)
   await shot(page, "sofi-telefono")
-  // En el teléfono la prueba queda abajo: «Probar a Sofi», arriba, lleva a ella.
-  const chat = page.getByRole("region", { name: "Probar a Sofi" })
-  await expect(chat).not.toBeInViewport()
+  // En el teléfono, «Probar a Sofi» abre la prueba a pantalla completa.
+  const chat = testPanel(page)
   await page.getByRole("button", { name: "Probar a Sofi" }).click()
   await expect(chat).toBeInViewport()
-  await expect(chat.getByRole("textbox", { name: "Mensaje de la clienta (prueba)" })).toBeFocused()
+  await expect(chat.getByRole("textbox", { name: "Mensaje de la clienta (prueba)" })).toBeVisible()
+  await shot(page, "sofi-prueba-telefono")
+})
+
+test("«Lo que sabe» muestra lo que Sofi lee de cada página, y «Después de la venta» está en Argos", async ({
+  page,
+}) => {
+  await as("rosa")
+  await page.setViewportSize(DESKTOP)
+  await page.goto(`${BASE}/sofi`)
+  await page.getByRole("tab", { name: "Lo que sabe" }).click()
+  for (const group of [
+    "Cómo entregas",
+    "Cómo cobras",
+    "Cambios, devoluciones y garantía",
+    "Tu tienda y cómo te contactan",
+    "Tus productos",
+    "Promociones",
+    "De cada clienta",
+    "Lo que tú le enseñaste",
+  ])
+    await expect(page.getByRole("region", { name: group })).toBeVisible()
+  await expect(page.getByRole("link", { name: /Cambiar en Cobros/ })).toBeVisible()
+  await noSideScroll(page)
+  await shot(page, "sofi-lo-que-sabe")
+  // «Después de la venta» ya no está en Sofi: está en Argos › Reglas, con su «Cambiar».
+  await page.getByRole("tab", { name: "Qué ofrece" }).click()
+  await expect(page.getByText("Después de la venta", { exact: true })).toHaveCount(0)
+  await page.getByRole("link", { name: "Argos › Reglas" }).click()
+  const tasks = page.getByRole("region", { name: "Qué le encarga a Sofi después de una venta" })
+  await expect(tasks).toBeVisible()
+  await expect(tasks.getByText("Recordar el pago a quien no pagó")).toBeVisible()
+  await tasks.getByRole("button", { name: "Cambiar" }).click()
+  const form = surface(page, "Qué le encarga a Sofi")
+  await expect(
+    form.getByRole("switch", { name: "Agradecer y preguntar si llegó bien" }),
+  ).toBeVisible()
+  await form.getByRole("button", { name: "Cancelar" }).click()
+  await page.setViewportSize(PHONE)
+  await noSideScroll(page)
 })

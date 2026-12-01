@@ -168,7 +168,12 @@ beforeAll(async () => {
   ])
   const pay = async (body: Json) =>
     (await call("rosa", "POST", `${base}/payment-methods`, body)).json.method.id as string
-  ids.yape = await pay({ kind: "yape", phone: "+51987654321", holder: "Rosa Quispe" })
+  ids.yape = await pay({
+    kind: "wallet",
+    name: "Yape",
+    phone: "+51987654321",
+    holder: "Rosa Quispe",
+  })
   ids.efectivo = await pay({ kind: "cash" })
   ids.pos = await pay({ kind: "pos" })
   const deliver = async (body: Json) =>

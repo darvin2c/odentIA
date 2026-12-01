@@ -505,20 +505,9 @@ export type PaymentCollection = (typeof PAYMENT_COLLECTIONS)[number]
  * UN/CEFACT 4461 (`type_code`) sigue diciendo con qué se paga: cada forma lleva el suyo fijo, menos
  * «otro».
  *
- * «yape» y «plin» son los de antes: la migración 0145 los pasó a «wallet» con su nombre. Siguen
- * aceptados solo para que la imagen anterior no falle mientras se despliega; se quitan en la entrega
- * siguiente, junto con `bank_code`.
+ * «yape» y «plin» eran los de antes: la 0145 los pasó a «wallet» con su nombre y la 0146 los quitó.
  */
-export const PAYMENT_KINDS = [
-  "wallet",
-  "transfer",
-  "cash",
-  "pos",
-  "link",
-  "other",
-  "yape",
-  "plin",
-] as const
+export const PAYMENT_KINDS = ["wallet", "transfer", "cash", "pos", "link", "other"] as const
 export type PaymentKind = (typeof PAYMENT_KINDS)[number]
 
 export const storePaymentMethod = pgTable(
@@ -546,7 +535,8 @@ export const storePaymentMethod = pgTable(
     bankName: text("bank_name"),
     /**
      * El código de entidad del Perú (los tres primeros números del CCI) de la lista de antes. Ya no
-     * se escribe ni se lee: `bank_name` lo reemplaza. Se quita en la entrega siguiente.
+     * se escribe ni se lee: `bank_name` lo reemplaza. La columna se borra en otra entrega, cuando la
+     * imagen que todavía la nombra (#831 y la de la 0146) ya no esté en producción.
      */
     bankCode: text("bank_code"),
     accountNumber: text("account_number"),
@@ -579,21 +569,18 @@ export const storePaymentMethod = pgTable(
       "store_payment_method_kind_type_check",
       sql`case ${table.kind}
         when 'wallet' then ${table.typeCode} = '68' and ${table.collection} = 'proof'
-        when 'yape' then ${table.typeCode} = '68' and ${table.collection} = 'proof'
-        when 'plin' then ${table.typeCode} = '68' and ${table.collection} = 'proof'
         when 'transfer' then ${table.typeCode} = '30' and ${table.collection} = 'proof'
         when 'cash' then ${table.typeCode} = '10' and ${table.collection} = 'on_delivery'
         when 'pos' then ${table.typeCode} = '48' and ${table.collection} = 'on_delivery'
         when 'link' then ${table.collection} = 'link'
         else ${table.collection} <> 'link' end`,
     ),
-    // La billetera, con su celular o su alias y su titular; la transferencia, con su banco, cuenta
-    // y titular. El banco de antes (`bank_code`) vale mientras se despliega.
+    // La billetera, con su celular o su alias y su titular; la transferencia, con su banco escrito,
+    // cuenta y titular.
     check(
       "store_payment_method_kind_data_check",
       sql`(${table.kind} <> 'wallet' or ((${table.phone} is not null or ${table.alias} is not null) and ${table.holder} is not null))
-        and (${table.kind} not in ('yape', 'plin') or (${table.phone} is not null and ${table.holder} is not null))
-        and (${table.kind} <> 'transfer' or ((${table.bankName} is not null or ${table.bankCode} is not null) and ${table.accountNumber} is not null and ${table.holder} is not null))`,
+        and (${table.kind} <> 'transfer' or (${table.bankName} is not null and ${table.accountNumber} is not null and ${table.holder} is not null))`,
     ),
     check("store_payment_method_phone_check", sql`${table.phone} ~ '^[+][1-9][0-9]{7,14}$'`),
     check(

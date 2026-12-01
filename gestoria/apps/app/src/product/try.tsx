@@ -675,17 +675,29 @@ export function TryPanel({ onClose }: { onClose: () => void }) {
 }
 
 /**
- * «Probar a Sofi» de Tus agentes › Sofi: la misma pieza, en la página, con el producto que se
- * elige. Lo que usó Sofi lleva a la ficha de ese producto.
+ * A pantalla completa en el teléfono, como los formularios (`FormDrawer`): «Probar a Sofi» es para
+ * conversar, y el campo para escribir queda fijo abajo.
  */
-export function ClientTestPiece({
+export const TEST_DRAWER_FULL =
+  "data-[swipe-axis=y]:[--drawer-content-height:calc(100dvh-1rem-env(safe-area-inset-top))] data-[swipe-axis=y]:[--drawer-content-max-height:calc(100dvh-1rem-env(safe-area-inset-top))]"
+
+/**
+ * «Probar a Sofi» de Tus agentes › Sofi (lienzo «gestorIA · Sofi, solo lo suyo», tablero 05): la
+ * misma pieza de la ficha, en un panel como el de «Probar como clienta» (al lado si la columna está
+ * libre; si no, encima; en el teléfono, a pantalla completa), con el producto que se elige arriba y
+ * el campo para escribir fijo abajo. Lo que usó Sofi lleva a la ficha de ese producto.
+ */
+export function ClientTestDrawer({
   storeId,
   productId,
   readiness,
   extraQuick,
   onGo,
   edit,
+  chooser,
   title,
+  description,
+  onClose,
 }: {
   storeId: string
   productId: string
@@ -693,9 +705,13 @@ export function ClientTestPiece({
   extraQuick?: string[]
   onGo: (target: string) => void
   edit: boolean
-  /** El selector de producto y el título, arriba de la pieza. */
-  title: ReactNode
+  /** El selector de producto, arriba de la pieza. */
+  chooser: ReactNode
+  title: string
+  description: string
+  onClose: () => void
 }) {
+  const isMobile = useIsMobile()
   const { header, body, footer } = useClientTest({
     storeId,
     productId,
@@ -703,15 +719,28 @@ export function ClientTestPiece({
     edit,
     onGo,
     extraQuick,
-    phoneClassName:
-      "h-[calc(100dvh-14rem)] min-h-[30rem] max-h-[46rem] @3xl:h-[min(640px,calc(100dvh-26rem))] @3xl:min-h-[24rem]",
+    phoneClassName: PHONE_IN_DRAWER,
+    compact: isMobile,
   })
   return (
-    <div className="flex flex-col gap-3" data-draft-ignore>
-      {title}
-      {header}
-      {body}
-      {footer}
-    </div>
+    <DetailDrawer
+      open
+      onClose={onClose}
+      size="lg"
+      title={title}
+      // En el teléfono el alto es para la conversación: lo que es lo dice «Cómo funciona la prueba».
+      description={isMobile ? undefined : description}
+      className={TEST_DRAWER_FULL}
+      // Escribir como clienta o elegir un producto no es un dato que se pierda: cerrar no pregunta.
+      headerContent={
+        <div data-draft-ignore className="flex flex-col gap-2">
+          {chooser}
+          {header}
+        </div>
+      }
+      footer={<div data-draft-ignore>{footer}</div>}
+    >
+      <div data-draft-ignore>{body}</div>
+    </DetailDrawer>
   )
 }
