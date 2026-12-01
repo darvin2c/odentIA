@@ -33,7 +33,7 @@ import { useStore } from "@tanstack/react-form"
 import { type UseQueryResult, useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { Link, useNavigate, useSearch } from "@tanstack/react-router"
 import { Check, Lightbulb, MessageCircle, Minus, Pause, Play, Plus, Trash2 } from "lucide-react"
-import { createContext, type ReactNode, useContext, useId, useState } from "react"
+import { createContext, type ReactNode, useContext, useEffect, useId, useState } from "react"
 import { z } from "zod"
 import { MoneyInput, ToggleField } from "./fields"
 import { api } from "./lib/api"
@@ -51,7 +51,7 @@ import {
   TONES,
 } from "./lib/sofi"
 import { type CatalogItem, money, moneyInput, readMoney } from "./lib/store"
-import { ClientTestPiece } from "./product/try"
+import { ClientTestDrawer, TEST_DRAWER_FULL } from "./product/try"
 import { StoreHeader, useStoreContext } from "./stores"
 
 /**
@@ -112,6 +112,27 @@ function learnedWords(questions: number, fits: number): string {
     .join(" y ")
 }
 
+const PARTS: Part[] = ["habla", "ofrece", "persona", "sabe", "aprendio"]
+const partKey = (storeId: string) => `gestoria.sofi-part.${storeId}`
+
+/** La pestaña que tenía abierta en esta pestaña del navegador; si no se puede leer, ninguna. */
+function readPart(storeId: string): Part | null {
+  try {
+    const saved = window.sessionStorage.getItem(partKey(storeId))
+    return PARTS.find((p) => p === saved) ?? null
+  } catch {
+    return null
+  }
+}
+
+function keepPart(storeId: string, part: Part) {
+  try {
+    window.sessionStorage.setItem(partKey(storeId), part)
+  } catch {
+    // Sin almacenamiento, la pestaña vuelve a «Cómo habla»: no se pierde nada.
+  }
+}
+
 /** Abre la prueba: el aviso de «Guardado» la ofrece para probar el cambio. */
 const OpenTestContext = createContext<() => void>(() => {})
 
@@ -160,16 +181,29 @@ function SofiContent() {
     queryFn: () => api<SofiSources>(`/api/stores/${store.id}/sofi/sources`),
   })
   const search = useSearch({ strict: false }) as { part?: string; test?: string }
-  const [part, setPart] = useState<Part>(search.part === "learned" ? "aprendio" : "habla")
+  // La pestaña se recuerda en la pestaña del navegador: al volver de «Cambiar en Cobros», sigue
+  // en «Lo que sabe».
+  const [part, setPartState] = useState<Part>(() =>
+    search.part === "learned" ? "aprendio" : (readPart(store.id) ?? "habla"),
+  )
+  const setPart = (next: Part) => {
+    setPartState(next)
+    keepPart(store.id, next)
+  }
   // El producto elegido en la prueba sigue elegido al cerrar y abrir el panel.
   const [picked, setPicked] = useState<string | null>(null)
-  const testing = search.test === "open"
-  const setTesting = (open: boolean) =>
-    void navigate({
-      to: ".",
-      search: (prev: Record<string, unknown>) => ({ ...prev, test: open ? "open" : undefined }),
-      replace: true,
-    })
+  // Abrir o cerrar la prueba no cambia la dirección: un formulario a medio llenar al lado no
+  // pregunta «¿Salir sin guardar?». Un enlace con «?test=open» la abre al llegar.
+  const [testing, setTestingState] = useState(search.test === "open")
+  const setTesting = (open: boolean) => setTestingState(open)
+  useEffect(() => {
+    if (search.test === "open")
+      void navigate({
+        to: ".",
+        search: (prev: Record<string, unknown>) => ({ ...prev, test: undefined }),
+        replace: true,
+      })
+  }, [search.test, navigate])
   const questions = knows.data?.gaps.length ?? 0
   const fits = knows.data?.fits.length ?? 0
   const toAnswer = questions + fits
@@ -261,16 +295,14 @@ function SofiContent() {
       ) : null}
       {/* Como los formularios: al lado en una ventana ancha (si la columna está libre; si no,
           encima) y a pantalla completa en el teléfono. */}
-      <DetailDrawer
-        open={testing}
-        onClose={() => setTesting(false)}
-        size="lg"
-        title="Probar a Sofi"
-        description="Como clienta, con un producto: el chat, la vitrina y el pago de prueba. No es una venta: no se envía, no se cobra ni mueve stock."
-        className="data-[swipe-axis=y]:[--drawer-content-height:100dvh]"
-      >
-        <TestAsClient picked={picked} onPick={setPicked} sizes={sizesRubro(rubro)} />
-      </DetailDrawer>
+      {testing ? (
+        <TestAsClient
+          picked={picked}
+          onPick={setPicked}
+          sizes={sizesRubro(rubro)}
+          onClose={() => setTesting(false)}
+        />
+      ) : null}
     </OpenTestContext.Provider>
   )
 }
@@ -1774,21 +1806,27 @@ function GapForm({ gap, onClose }: { gap: Gap; onClose: () => void }) {
 
 /* ------------------------------------------------------------------- probar a Sofi */
 
+const TEST_TITLE = "Probar a Sofi"
+const TEST_DESCRIPTION =
+  "Como clienta, con un producto: el chat, la vitrina y el pago de prueba. No es una venta: no se envía, no se cobra ni mueve stock."
+
 /**
- * «Probar a Sofi», dentro de su panel: lo mismo que vive la clienta, siempre con el flujo de verdad
- * (el chat de WhatsApp, la vitrina por link, el mismo carrito, la oferta con plazo y «Pagar ahora»
- * de prueba), con el producto que se elige. Es la pieza de «Probar como clienta» de la ficha
- * (`ClientTestPiece`): nunca un chat suelto de preguntas y respuestas.
+ * «Probar a Sofi», en su panel: lo mismo que vive la clienta, siempre con el flujo de verdad (el
+ * chat de WhatsApp, la vitrina por link, el mismo carrito, la oferta con plazo y «Pagar ahora» de
+ * prueba), con el producto que se elige. Es la pieza de «Probar como clienta» de la ficha
+ * (`ClientTestDrawer`): nunca un chat suelto de preguntas y respuestas.
  */
 function TestAsClient({
   picked,
   onPick,
   sizes,
+  onClose,
 }: {
   picked: string | null
   onPick: (id: string) => void
   /** La tienda habla de tallas: la sugerencia de la prueba lo pregunta así. */
   sizes: boolean
+  onClose: () => void
 }) {
   const { store } = useStoreContext()
   const navigate = useNavigate()
@@ -1805,8 +1843,35 @@ function TestAsClient({
     null
   const selectId = useId()
 
+  if (!product)
+    return (
+      <DetailDrawer
+        open
+        onClose={onClose}
+        size="lg"
+        title={TEST_TITLE}
+        description={TEST_DESCRIPTION}
+        className={TEST_DRAWER_FULL}
+      >
+        {catalog.isError ? (
+          <ErrorState
+            error={catalog.error instanceof Error ? catalog.error : "No se pudo cargar"}
+            onRetry={() => void catalog.refetch()}
+          />
+        ) : catalog.isPending ? (
+          <LoadingState message="Cargando tus productos" />
+        ) : (
+          <EmptyState
+            title="Agrega un producto para probar"
+            description="La prueba es la de la clienta: pregunta por un producto, lo ve en la vitrina y lo paga de prueba."
+            actionLabel="Ir al catálogo"
+            onAction={() => void navigate({ to: "/s/$id/catalog", params: { id: store.id } })}
+          />
+        )}
+      </DetailDrawer>
+    )
   const chooser =
-    products.length > 1 && product ? (
+    products.length > 1 ? (
       <div className="flex flex-col gap-1">
         <label htmlFor={selectId} className="text-xs font-medium text-muted-foreground">
           Producto
@@ -1829,46 +1894,29 @@ function TestAsClient({
         </Select>
       </div>
     ) : null
-
-  if (catalog.isError)
-    return (
-      <ErrorState
-        error={catalog.error instanceof Error ? catalog.error : "No se pudo cargar"}
-        onRetry={() => void catalog.refetch()}
-      />
-    )
-  if (catalog.isPending) return <LoadingState message="Cargando tus productos" />
-  if (!product)
-    return (
-      <EmptyState
-        title="Agrega un producto para probar"
-        description="La prueba es la de la clienta: pregunta por un producto, lo ve en la vitrina y lo paga de prueba."
-        actionLabel="Ir al catálogo"
-        onAction={() => void navigate({ to: "/s/$id/catalog", params: { id: store.id } })}
-      />
-    )
   return (
-    <div id="probar-a-sofi" className="@container min-w-0">
-      <ClientTestPiece
-        key={product.id}
-        storeId={store.id}
-        productId={product.id}
-        readiness={product.readiness}
-        edit={store.permissions.includes("settings")}
-        extraQuick={[
-          sizes ? "¿Hacen cambios de talla?" : "¿Hacen cambios?",
-          "Quiero hablar con una persona",
-        ]}
-        // A la ficha, en el dato del que salió (`#dato-<clave>`, `#precio`, `#variantes`…).
-        onGo={(target) =>
-          void navigate({
-            to: "/s/$id/catalog/$productId",
-            params: { id: store.id, productId: product.id },
-            hash: anchorOf(target),
-          })
-        }
-        title={chooser}
-      />
-    </div>
+    <ClientTestDrawer
+      key={product.id}
+      storeId={store.id}
+      productId={product.id}
+      readiness={product.readiness}
+      edit={store.permissions.includes("settings")}
+      extraQuick={[
+        sizes ? "¿Hacen cambios de talla?" : "¿Hacen cambios?",
+        "Quiero hablar con una persona",
+      ]}
+      // A la ficha, en el dato del que salió (`#dato-<clave>`, `#precio`, `#variantes`…).
+      onGo={(target) =>
+        void navigate({
+          to: "/s/$id/catalog/$productId",
+          params: { id: store.id, productId: product.id },
+          hash: anchorOf(target),
+        })
+      }
+      chooser={chooser}
+      title={TEST_TITLE}
+      description={TEST_DESCRIPTION}
+      onClose={onClose}
+    />
   )
 }

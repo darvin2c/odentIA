@@ -366,7 +366,11 @@ async function saveTeamHoursIn(
   const plain = (h: z.infer<typeof teamHoursInput> | null | undefined) =>
     h ? JSON.stringify([h.days, h.from, h.to]) : null
   if (plain(before?.teamHours) === plain(hours)) return
-  await tx.update(storeAgent).set({ teamHours: hours }).where(eq(storeAgent.storeId, storeId))
+  // Quien lo cambia queda anotado (la regla de la base lo exige, `0007`).
+  await tx
+    .update(storeAgent)
+    .set({ teamHours: hours, updatedBy: person.userId })
+    .where(eq(storeAgent.storeId, storeId))
   await tx.insert(storeEvent).values({
     storeId,
     actorUserId: person.userId,

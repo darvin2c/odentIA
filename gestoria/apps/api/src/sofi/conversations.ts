@@ -255,9 +255,11 @@ export async function setAgentEnabled(
   return inStore(appDb, person, storeId, "settings", async (tx) => {
     const before = await lockedAgent(tx, storeId, person)
     if (before.enabled === input.enabled) return input
+    // Quien la enciende o la pausa queda anotado (la regla de la base lo exige, `0007`): sin esto,
+    // otra persona del equipo no podía encenderla después de que alguien la cambió.
     await tx
       .update(storeAgent)
-      .set({ enabled: input.enabled })
+      .set({ enabled: input.enabled, updatedBy: person.userId })
       .where(eq(storeAgent.storeId, storeId))
     await tx.insert(storeEvent).values({
       storeId,
@@ -309,9 +311,13 @@ export async function saveSofiTasks(
       ...(input.payment === undefined ? {} : { followPayment: input.payment }),
       ...(input.comeBack === undefined ? {} : { followReturn: input.comeBack }),
     }
-    // Sin tocar `updatedAt`: es la versión de las opciones de Sofi, que esto no cambia.
+    // Sin tocar `updatedAt`: es la versión de las opciones de Sofi, que esto no cambia. Quien
+    // cambia la fila queda anotado (la regla de la base lo exige, `0007`).
     if (Object.keys(own).length > 0)
-      await tx.update(storeAgent).set(own).where(eq(storeAgent.storeId, before.storeId))
+      await tx
+        .update(storeAgent)
+        .set({ ...own, updatedBy: person.userId })
+        .where(eq(storeAgent.storeId, before.storeId))
     // Con candado: un «Pedirme permiso» puesto a la vez en Argos no se pisa al encender.
     const modes = await tx
       .select({ action: argosActionSetting.action, mode: argosActionSetting.mode })

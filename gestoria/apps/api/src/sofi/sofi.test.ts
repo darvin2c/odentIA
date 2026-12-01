@@ -2438,6 +2438,23 @@ describe("Sofi, solo lo suyo (lienzo «gestorIA · Sofi, solo lo suyo»)", () =>
     await call("rosa", "PATCH", `${base}/sofi/tasks`, { restock: false })
     expect((await call("rosa", "GET", `${base}/sofi`)).json.version).toBe(before)
     await call("rosa", "PATCH", `${base}/sofi/tasks`, { restock: true })
+    // Otra persona del equipo (el Administrador) también lo cambia, y enciende o pausa a Sofi,
+    // después de que la Dueña tocó la fila (la base pide que quede anotado quién la cambió).
+    expect((await call("mario", "PATCH", `${base}/sofi/tasks`, { thanks: false })).status).toBe(200)
+    expect((await call("mario", "PATCH", `${base}/sofi/tasks`, { thanks: true })).status).toBe(200)
+    const was = (await call("mario", "GET", `${base}/sofi`)).json.settings.enabled as boolean
+    expect((await call("mario", "PATCH", `${base}/sofi/status`, { enabled: !was })).status).toBe(
+      200,
+    )
+    await call("rosa", "PATCH", `${base}/sofi/status`, { enabled: was })
+    expect(
+      (
+        await call("mario", "PATCH", `${base}/details`, {
+          teamHours: { days: [1], from: "09:00", to: "10:00" },
+        })
+      ).status,
+    ).toBe(200)
+    await call("rosa", "PATCH", `${base}/details`, { teamHours: null })
     // Ventas no cambia la configuración.
     expect((await call("lucia", "PATCH", `${base}/sofi/tasks`, { thanks: false })).status).toBe(403)
   })
