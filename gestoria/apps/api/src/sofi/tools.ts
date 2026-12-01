@@ -2032,8 +2032,18 @@ async function showProducts(ctx: SofiToolContext, args: z.infer<typeof SCHEMAS.s
         skipped.push({ product: name, why: size ? `no queda en ${args.size}` : "está agotado" })
         continue
       }
+      // La foto de portada; la que sigue en la base (de antes del almacenamiento) también sirve:
+      // WhatsApp la baja con el enlace firmado de gestorIA.
       const media = await sofiMediaIn(tx, ctx.storage, ctx.storeId, id, null)
-      if (!media.photo || media.photo.kind !== "photo") {
+      const [first] = media.photo
+        ? [{ id: media.photo.id }]
+        : await tx
+            .select({ id: productPhoto.id })
+            .from(productPhoto)
+            .where(and(eq(productPhoto.storeId, ctx.storeId), eq(productPhoto.productId, id)))
+            .orderBy(asc(productPhoto.position), asc(productPhoto.createdAt))
+            .limit(1)
+      if (!first) {
         skipped.push({ product: name, why: "no tiene foto" })
         continue
       }
@@ -2049,7 +2059,7 @@ async function showProducts(ctx: SofiToolContext, args: z.infer<typeof SCHEMAS.s
         name: name.slice(0, 120),
         priceCents,
         listCents: listCents > priceCents ? listCents : null,
-        photoId: media.photo.id,
+        photoId: first.id,
       })
       ctx.trace.amounts.add(priceCents)
     }

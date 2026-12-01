@@ -114,10 +114,24 @@ function metaAsUsual() {
   })
 }
 
+/** El modelo controlado: lo que cada prueba le pone, o un saludo. */
+const script: { content: string; toolCalls?: { name: string; args: Json }[] }[] = []
+const toolResults: string[] = []
 const model = {
   name: "gpt-6-luna",
-  async complete() {
-    return { content: "¡Hola! Ya te ayudo.", toolCalls: [], usage: { input: 1, cached: 0, output: 1 } }
+  async complete(input: { messages: { role: string; content?: unknown }[] }) {
+    const last = input.messages.at(-1)
+    if (last?.role === "tool") toolResults.push(String(last.content))
+    const next = script.shift()
+    return {
+      content: next?.content ?? "¡Hola! Ya te ayudo.",
+      toolCalls: (next?.toolCalls ?? []).map((call, i) => ({
+        id: `t${i}`,
+        type: "function" as const,
+        function: { name: call.name, arguments: JSON.stringify(call.args) },
+      })),
+      usage: { input: 1, cached: 0, output: 1 },
+    }
   },
 }
 
@@ -570,6 +584,34 @@ describe("lo que sale por WhatsApp", () => {
     expect(out?.body?.interactive.type).toBe("location_request_message")
     const [after] = await db.ownerDb.select().from(conversation).where(eq(conversation.id, chat.id))
     expect(after?.handler).toBe("person")
+  })
+})
+
+describe("el carrusel de Sofi, de punta a punta", () => {
+  it("con su herramienta: sin foto o agotado no entra, y sale un carrusel por WhatsApp", async () => {
+    await ensureChat()
+    // El Botín Cusco no tiene stock: no entra. El Botín Lima sí (con foto y stock).
+    script.push(
+      {
+        content: "",
+        toolCalls: [{ name: "show_products", args: { product_ids: [productId, secondProduct] } }],
+      },
+      { content: "¡Mira este! 👇" },
+    )
+    toolResults.length = 0
+    asked.length = 0
+    await fromCustomer({ id: "wamid.botines", type: "text", text: { body: "¿Tienes botines?" } })
+    await settle()
+    expect(toolResults[0]).toContain("Botín Lima")
+    expect(toolResults[0]).toContain("está agotado")
+    // Uno solo: su foto con «Lo quiero» y «Ver otros».
+    const out = asked.find((a) => a.url.pathname.endsWith("/messages") && a.body?.type === "interactive")
+    expect(out?.body?.interactive.type).toBe("button")
+    expect(out?.body?.interactive.header.type).toBe("image")
+    expect(out?.body?.interactive.action.buttons.map((b: Json) => b.reply.title)).toEqual([
+      "Lo quiero",
+      "Ver otros",
+    ])
   })
 })
 
