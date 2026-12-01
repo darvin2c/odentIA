@@ -1,3 +1,4 @@
+import type { ClinicalProduct } from "@odentia/clinical"
 import { Button } from "@odentia/ui"
 import {
   DetailDrawer,
@@ -21,6 +22,10 @@ import {
   DemoProgressDrawer,
   DemoShowcase,
   demoLine,
+  demoRecipe,
+  isDemoOpenable,
+  isGestoriaDemo,
+  useDemoById,
   useDemoOfOrganization,
   useDemos,
   useOpenDemo,
@@ -55,7 +60,7 @@ function DemosPage() {
   const myUserId = useAdminUserId()
   const search = Route.useSearch()
   const navigate = Route.useNavigate()
-  const product: ProductChoice = search.producto ?? "todos"
+  const product: ProductChoice | "gestoria" = search.producto ?? "todos"
   const demos = useDemos()
   const openDemo = useOpenDemo()
   const [creating, setCreating] = useState(false)
@@ -73,7 +78,8 @@ function DemosPage() {
       replace: true,
       ignoreBlocker: true,
     })
-  const building = (demo: DemoItem) => demo.status !== "lista" || !demo.organizationId
+  // Se arma o falló: su avance. Una que se borra no tiene nada que abrir ni que ver.
+  const building = (demo: DemoItem) => !isDemoOpenable(demo) && demo.status !== "borrando"
 
   return (
     <PageShell className="flex flex-col gap-6">
@@ -94,7 +100,11 @@ function DemosPage() {
       <ProductFilter
         value={product}
         onChange={(next) => setSearch({ producto: next === "todos" ? undefined : next })}
-        counts={countByProduct(all, (demo) => demo.product)}
+        withGestoria
+        counts={{
+          ...countByProduct(all, (demo) => (isGestoriaDemo(demo) ? undefined : (demo.product as ClinicalProduct))),
+          gestoria: all.filter(isGestoriaDemo).length,
+        }}
       />
       {demos.isPending ? (
         <SkeletonRegion message="Consultando las demos…">
@@ -132,25 +142,27 @@ function DemosPage() {
               }
               product={demo.product}
               action={
-                <>
-                  {building(demo) ? null : (
-                    <Button type="button" size="sm" onClick={() => openDemo.mutate(demo)}>
-                      Abrir la demo
+                demo.status === "borrando" ? null : (
+                  <>
+                    {building(demo) || !isDemoOpenable(demo) ? null : (
+                      <Button type="button" size="sm" onClick={() => openDemo.mutate(demo)}>
+                        Abrir la demo
+                      </Button>
+                    )}
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      onClick={() => setSearch({ demo: demo.id })}
+                    >
+                      {building(demo)
+                        ? demo.status === "fallida"
+                          ? "Ver qué pasó"
+                          : "Ver el avance"
+                        : "Ver"}
                     </Button>
-                  )}
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="outline"
-                    onClick={() => setSearch({ demo: demo.id })}
-                  >
-                    {building(demo)
-                      ? demo.status === "fallida"
-                        ? "Ver qué pasó"
-                        : "Ver el avance"
-                      : "Ver"}
-                  </Button>
-                </>
+                  </>
+                )
               }
             >
               <Line
@@ -205,7 +217,11 @@ function ReadyDemoDrawer({
   onClose: () => void
   onDeleted: () => void
 }) {
-  const detail = useDemoOfOrganization(demo.organizationId ?? "")
+  const gestoria = isGestoriaDemo(demo)
+  // La clínica se pide por su organización; la tienda de gestorIA, por el id de la demo.
+  const ofClinic = useDemoOfOrganization(demo.organizationId ?? "", !gestoria)
+  const ofStore = useDemoById(demo.id, gestoria)
+  const detail = gestoria ? ofStore : ofClinic
   const openDemo = useOpenDemo()
   return (
     <DetailDrawer
@@ -213,7 +229,7 @@ function ReadyDemoDrawer({
       onClose={onClose}
       size="lg"
       title={demo.name}
-      description={`${demo.kindName} · ${demo.sizeName.toLowerCase()} · ${demo.months} meses · ${demo.countryName}`}
+      description={demoRecipe(demo)}
       closeLabel="Cerrar"
       isLoading={detail.isPending}
       actions={

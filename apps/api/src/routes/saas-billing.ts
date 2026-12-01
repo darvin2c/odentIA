@@ -375,7 +375,7 @@ export function createSaasBillingRoute(deps: SaasBillingAdminDeps) {
         requestFormat: current ? 2 : 1,
         requests: current ? requests : requests.map((request) => ({
           ...request,
-          type: ({ "account.open": "cuenta.abrir", "support.enter": "soporte.entrar", "team.remove": "equipo.quitar" } as const)[request.type],
+          type: (({ "account.open": "cuenta.abrir", "support.enter": "soporte.entrar", "team.remove": "equipo.quitar" }) as Record<string, string>)[request.type] ?? request.type,
           status: ({ pending: "pendiente", done: "hecho", failed: "fallo" } as const)[request.status],
         })),
         // ¿Se le puede pedir algo a su app? Sin su dirección y su secreto, los botones lo dicen.

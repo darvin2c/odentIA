@@ -27,7 +27,7 @@ import { Check } from "lucide-react"
 import { useEffect, useMemo, useRef, useState } from "react"
 import { z } from "zod"
 import { api } from "../lib/api"
-import { platformUrl } from "../lib/host"
+import { gestoriaStoreUrl, platformUrl } from "../lib/host"
 import { ProductMark } from "./product"
 
 /**
@@ -38,23 +38,31 @@ import { ProductMark } from "./product"
  * administración, y el servidor lo exige.
  */
 
+/** El producto de una demo: una clínica, o una tienda de gestorIA (otro sistema, sin tamaño ni historia). */
+const DEMO_PRODUCTS = [...CLINICAL_PRODUCTS, "gestoria"] as const
+export type DemoProduct = (typeof DEMO_PRODUCTS)[number]
+export const isDemoProduct = (value: unknown): value is DemoProduct =>
+  typeof value === "string" && (DEMO_PRODUCTS as readonly string[]).includes(value)
+
 const progressSchema = z.object({ step: z.string(), done: z.number(), total: z.number() })
 
 export const demoSchema = z.object({
   id: z.string(),
   organizationId: z.string().nullable(),
-  product: z.enum(CLINICAL_PRODUCTS),
+  product: z.enum(DEMO_PRODUCTS),
   kind: z.string(),
   kindName: z.string(),
-  size: z.string(),
-  sizeName: z.string(),
-  months: z.number(),
+  size: z.string().nullable(),
+  sizeName: z.string().nullable(),
+  months: z.number().nullable(),
+  /** La tienda de gestorIA, para abrirla; nulo en una clínica. */
+  storeId: z.string().nullable(),
   countryCode: z.string(),
   countryName: z.string(),
   name: z.string(),
   slug: z.string(),
   presenter: z.object({ id: z.string(), name: z.string() }),
-  status: z.enum(["pendiente", "creando", "lista", "fallida"]),
+  status: z.enum(["pendiente", "creando", "lista", "fallida", "borrando"]),
   progress: progressSchema.nullable(),
   error: z.string().nullable(),
   createdAt: z.string(),
@@ -77,14 +85,16 @@ const showcaseSchema = z.object({
 })
 
 const demoDetailSchema = z.object({
-  demo: demoSchema.extend({ showcase: showcaseSchema.nullable() }).nullable(),
+  demo: demoSchema.extend({ showcase: showcaseSchema.nullish() }).nullable(),
 })
 export type DemoDetail = NonNullable<z.infer<typeof demoDetailSchema>["demo"]>
 
 const optionsSchema = z.object({
   products: z.array(
     z.object({
-      product: z.enum(CLINICAL_PRODUCTS),
+      product: z.enum(DEMO_PRODUCTS),
+      /** Los países que ofrece este producto; nulo, todos (gestorIA solo es de Perú). */
+      onlyCountries: z.array(z.string()).nullish(),
       kinds: z.array(
         z.object({
           key: z.string(),
@@ -112,13 +122,47 @@ const optionsSchema = z.object({
 /** Cómo se llaman las salas de la demo de cada producto, en plural (las arma `buildDemo`). */
 const DEMO_ROOMS: Record<ClinicalProduct, string> = { dental: "unidades", medical: "consultorios", optical: "salas de examen" }
 
+/** Los pasos del armado de una tienda de gestorIA, con las claves que manda la app en `step`. */
+const GESTORIA_STEPS: Array<{ key: string; title: string; detail: (demo: DemoItem) => string }> = [
+  {
+    key: "store",
+    title: "La tienda y su equipo",
+    detail: () => "Su nombre, su marca, cómo cobra y cómo entrega",
+  },
+  {
+    key: "catalog",
+    title: "El catálogo",
+    detail: () => "Productos con sus variantes, precios, stock y fotos",
+  },
+  {
+    key: "orders",
+    title: "Clientas y pedidos",
+    detail: () => "Pedidos en cada estado, con sus pagos y entregas",
+  },
+  {
+    key: "sofi",
+    title: "Sofi",
+    detail: () => "Lo que sabe y sus conversaciones de ejemplo",
+  },
+  {
+    key: "argos",
+    title: "Argos",
+    detail: () => "Las campañas de la semana y lo que planea hoy",
+  },
+  {
+    key: "photos",
+    title: "Las fotos",
+    detail: () => "Las fotos del catálogo, en su almacenamiento",
+  },
+]
+
 /** Los pasos del armado, como los dice el avance (tablero 4). */
 const STEPS: Array<{ key: string; title: string; detail: (demo: DemoItem) => string }> = [
   {
     key: "equipo",
     title: "La clínica y su equipo",
     detail: (demo) =>
-      `${demo.sizeName}: sedes, ${DEMO_ROOMS[demo.product]}, quien atiende y su horario`,
+      `${demo.sizeName}: sedes, ${DEMO_ROOMS[demo.product as ClinicalProduct]}, quien atiende y su horario`,
   },
   {
     key: "tarifario",
@@ -163,9 +207,33 @@ export function useDemos(enabled = true) {
   })
 }
 
+/** ¿Es la demo de una tienda de gestorIA? No tiene tamaño, historia ni clínica. */
+export const isGestoriaDemo = (demo: { product: DemoProduct }) => demo.product === "gestoria"
+
+/** «Pediatría · mediano · 12 meses · Perú», o «Ropa · Perú» en una tienda: con qué se armó. */
+export function demoRecipe(demo: DemoItem, withCountry = true): string {
+  return isGestoriaDemo(demo)
+    ? `${demo.kindName} · ${demo.countryName}`
+    : `${demo.kindName} · ${(demo.sizeName ?? "").toLowerCase()} · ${demo.months} meses${withCountry ? ` · ${demo.countryName}` : ""}`
+}
+
+/** ¿Se puede abrir? Lista, con su clínica o, en una tienda, con su dirección. */
+export function isDemoOpenable(demo: DemoItem): boolean {
+  if (demo.status !== "lista") return false
+  return isGestoriaDemo(demo) ? Boolean(demo.storeId && gestoriaStoreUrl(demo.storeId)) : Boolean(demo.organizationId)
+}
+
 /** «Pediatría · mediano · 12 meses · al día», la línea de una demo en su tarjeta. */
 export function demoLine(demo: DemoItem): string {
-  return `${demo.kindName} · ${demo.sizeName.toLowerCase()} · ${demo.months} meses · ${demo.status === "lista" ? "al día" : demo.status === "fallida" ? "no se pudo crear" : "creándose"}`
+  const state =
+    demo.status === "lista"
+      ? "al día"
+      : demo.status === "fallida"
+        ? "no se pudo crear"
+        : demo.status === "borrando"
+          ? "borrándose"
+          : "creándose"
+  return `${demoRecipe(demo, false)} · ${state}`
 }
 
 const shortDay = (iso: string) =>
@@ -181,6 +249,7 @@ export function DemoBadge({ demo }: { demo: DemoItem }) {
       : 0
     return <Badge variant="secondary">Creando… {percent} %</Badge>
   }
+  if (demo.status === "borrando") return <Badge variant="secondary">Borrando…</Badge>
   if (demo.status === "fallida") return <Badge variant="destructive">No se pudo crear</Badge>
   if (demo.expiresSoon)
     return <Badge variant="warning">Se borra el {shortDay(demo.expiresAt)}</Badge>
@@ -201,8 +270,7 @@ export function PendingDemoCard({ demo, onOpen }: { demo: DemoItem; onOpen: () =
         <DemoBadge demo={demo} />
       </span>
       <span className="text-xs text-muted-foreground">
-        {demo.kindName} · {demo.sizeName.toLowerCase()} · {demo.months} meses · la presenta{" "}
-        {demo.presenter.name}
+        {demoRecipe(demo, false)} · la presenta {demo.presenter.name}
       </span>
     </button>
   )
@@ -215,7 +283,7 @@ const pickName = (names: string[] | undefined) =>
 type DemoOptions = z.infer<typeof optionsSchema>
 type DemoKindOption = DemoOptions["products"][number]["kinds"][number]
 
-const kindsOf = (options: DemoOptions | undefined, product: ClinicalProduct) =>
+const kindsOf = (options: DemoOptions | undefined, product: DemoProduct) =>
   options?.products.find((item) => item.product === product)?.kinds ?? []
 /** El tipo que se propone para un producto: el segundo de la lista, o el único. */
 const proposedKind = (kinds: DemoKindOption[]) => kinds[1] ?? kinds[0]
@@ -224,7 +292,7 @@ const DEMO_NAME_WORDS = "El nombre va de 3 a 80 letras"
 
 /** La receta de una demo, con los mismos límites que la ruta (`admin-demos.ts`). */
 const createDemoSchema = z.object({
-  product: z.enum(CLINICAL_PRODUCTS),
+  product: z.enum(DEMO_PRODUCTS),
   kind: z.string().trim().min(1, "Elige el tipo de demo"),
   size: z.string().min(1, "Elige el tamaño"),
   months: z.string().min(1, "Elige cuántos meses de historia"),
@@ -234,7 +302,7 @@ const createDemoSchema = z.object({
 })
 
 interface CreateDemoValues {
-  product: ClinicalProduct
+  product: DemoProduct
   kind: string
   size: string
   months: string
@@ -272,18 +340,20 @@ export function CreateDemoDrawer({
     queryFn: async () => optionsSchema.parse(await api<unknown>("/api/admin/demos/options")),
   })
   const create = useMutation({
-    mutationFn: async (body: Omit<CreateDemoValues, "months"> & { months: number }) =>
+    // Una tienda de gestorIA no lleva tamaño ni meses: no se mandan.
+    mutationFn: async (body: Record<string, unknown>) =>
       api<{ id: string }>("/api/admin/demos", { method: "POST", body: JSON.stringify(body) }),
   })
   const form = useAppForm({
     defaultValues: EMPTY_DEMO,
     validators: { onSubmit: createDemoSchema },
     onSubmit: async ({ value, formApi }) => {
-      const created = await create.mutateAsync({
-        ...value,
-        name: value.name.trim(),
-        months: Number(value.months),
-      })
+      const { size, months, ...store } = value
+      const created = await create.mutateAsync(
+        value.product === "gestoria"
+          ? { ...store, name: value.name.trim() }
+          : { ...value, size, name: value.name.trim(), months: Number(months) },
+      )
       void queryClient.invalidateQueries({ queryKey: ["admin-demos"] })
       toast.success("La demo se está armando")
       formApi.reset(value)
@@ -307,11 +377,19 @@ export function CreateDemoDrawer({
   }, [options.data, currentUserId, form])
   const product = useStore(form.store, (state) => state.values.product)
   const kinds = useMemo(() => kindsOf(options.data, product), [options.data, product])
-  const kindWord = `Tipo de ${productWords(product).place.one}`
+  const gestoria = product === "gestoria"
+  const kindWord = gestoria ? "Tipo de tienda" : `Tipo de ${productWords(product).place.one}`
+  // gestorIA solo ofrece los países que dice el servidor (Perú); las clínicas, todos.
+  const countries = useMemo(() => {
+    const only = options.data?.products.find((item) => item.product === product)?.onlyCountries
+    return (options.data?.countries ?? []).filter((item) => !only || only.includes(item.code))
+  }, [options.data, product])
   const kindOptionOf = (key: string) => kinds.find((item) => item.key === key)
   // El tipo y el nombre siguen al producto y al país: el nombre sale del tipo, y se puede cambiar.
-  const followProduct = (next: ClinicalProduct) => {
+  const followProduct = (next: DemoProduct) => {
     const nextKinds = kindsOf(options.data, next)
+    // Una tienda es solo de Perú: el país sigue al producto.
+    if (next === "gestoria") form.setFieldValue("countryCode", "PE", { dontRunListeners: true })
     const kind =
       nextKinds.find((item) => item.key === form.getFieldValue("kind")) ?? proposedKind(nextKinds)
     // El nombre se elige aquí con el tipo nuevo: el aviso del tipo leería los del producto anterior.
@@ -325,7 +403,11 @@ export function CreateDemoDrawer({
       open={open}
       onClose={onClose}
       title="Crear demo"
-      description="Una clínica inventada, con historia, para presentar el producto. Se arma sola en menos de un par de minutos y puedes cerrar esto."
+      description={
+        gestoria
+          ? "Una tienda inventada, con su catálogo, clientas y pedidos, para presentar gestorIA. Se arma sola en un par de minutos y puedes cerrar esto."
+          : "Una clínica inventada, con historia, para presentar el producto. Se arma sola en menos de un par de minutos y puedes cerrar esto."
+      }
       // Sin las opciones no hay receta que pedir: se espera a que lleguen.
       submitDisabled={!options.data}
       submitLabel="Crear demo"
@@ -355,12 +437,12 @@ export function CreateDemoDrawer({
                     aria-describedby={control.describedBy}
                     value={field.state.value}
                     onValueChange={(value) => {
-                      if (isClinicalProduct(value)) field.handleChange(value)
+                      if (isDemoProduct(value)) field.handleChange(value)
                       field.handleBlur()
                     }}
                     className="grid grid-cols-2 gap-2"
                   >
-                    {CLINICAL_PRODUCTS.map((option) => (
+                    {DEMO_PRODUCTS.map((option) => (
                       <Label
                         key={option}
                         className="flex cursor-pointer items-center gap-2 rounded-lg border px-3 py-2.5 font-normal has-data-checked:border-foreground"
@@ -422,6 +504,7 @@ export function CreateDemoDrawer({
             )}
           </form.AppField>
 
+          {gestoria ? null : (
           <form.AppField name="size">
             {(field) => (
               <field.Group legend="Tamaño">
@@ -464,8 +547,10 @@ export function CreateDemoDrawer({
               </field.Group>
             )}
           </form.AppField>
+          )}
 
           <div className="grid grid-cols-2 gap-3">
+            {gestoria ? null : (
             <form.AppField name="months">
               {(field) => (
                 <field.SelectField
@@ -478,6 +563,7 @@ export function CreateDemoDrawer({
                 />
               )}
             </form.AppField>
+            )}
             <form.AppField
               name="countryCode"
               listeners={{
@@ -492,7 +578,7 @@ export function CreateDemoDrawer({
                 <field.SelectField
                   id="demo-country"
                   label="País"
-                  options={(options.data?.countries ?? []).map((item) => ({
+                  options={countries.map((item) => ({
                     value: item.code,
                     label: item.name,
                   }))}
@@ -506,7 +592,11 @@ export function CreateDemoDrawer({
               <field.Control
                 id="demo-name"
                 label="Nombre"
-                description="Sale del tipo. Puedes poner el de la clínica que visitas: «Pediatría del Dr. Ruiz». Su dirección sale del nombre, sin «demo»."
+                description={
+                  gestoria
+                    ? "Sale del tipo. Puedes poner el de la tienda que visitas."
+                    : "Sale del tipo. Puedes poner el de la clínica que visitas: «Pediatría del Dr. Ruiz». Su dirección sale del nombre, sin «demo»."
+                }
               >
                 {(control) => (
                   <div className="flex gap-2">
@@ -542,7 +632,11 @@ export function CreateDemoDrawer({
               <field.SelectField
                 id="demo-presenter"
                 label="La presenta"
-                description="Alguien del equipo de la administración. Entra como propietario y la ve en «Elige tu clínica»; el resto del equipo de la demo no tiene cuenta."
+                description={
+                  gestoria
+                    ? "Alguien del equipo de la administración. Entra como Dueño y la ve en «Elige tu tienda»; el resto del equipo de la demo no tiene cuenta."
+                    : "Alguien del equipo de la administración. Entra como propietario y la ve en «Elige tu clínica»; el resto del equipo de la demo no tiene cuenta."
+                }
                 options={(options.data?.presenters ?? []).map((item) => ({
                   value: item.id,
                   label: item.id === currentUserId ? `${item.name} (tú)` : item.name,
@@ -574,9 +668,10 @@ export function DemoProgressDrawer({
     onError: (error) => toast.error(submitErrorMessage(error)),
   })
   const done = demo?.progress?.done ?? 0
-  const total = demo?.progress?.total ?? STEPS.length
+  const steps = demo && isGestoriaDemo(demo) ? GESTORIA_STEPS : STEPS
+  const total = demo?.progress?.total ?? steps.length
   const percent = Math.round((done / Math.max(1, total)) * 100)
-  const ready = demo?.status === "lista" && demo.organizationId
+  const ready = demo ? isDemoOpenable(demo) : false
   return (
     <DetailDrawer
       open={Boolean(demoId)}
@@ -590,11 +685,7 @@ export function DemoProgressDrawer({
               : `Creando ${demo.name}`
           : "Creando la demo"
       }
-      description={
-        demo
-          ? `${demo.kindName} · ${demo.sizeName.toLowerCase()} · ${demo.months} meses · ${demo.countryName}`
-          : undefined
-      }
+      description={demo ? demoRecipe(demo) : undefined}
       closeLabel="Cerrar"
       actions={
         demo?.status === "fallida" ? (
@@ -641,7 +732,7 @@ export function DemoProgressDrawer({
             </div>
           )}
           <ol className="flex flex-col gap-1">
-            {STEPS.map((step, index) => {
+            {steps.map((step, index) => {
               const state =
                 ready || index < done
                   ? "hecho"
@@ -678,10 +769,11 @@ export function DemoProgressDrawer({
 }
 
 /** La demo de una clínica, para su ficha. */
-export function useDemoOfOrganization(organizationId: string) {
+export function useDemoOfOrganization(organizationId: string, enabled = true) {
   const queryClient = useQueryClient()
   const query = useQuery({
     queryKey: ["admin-demo-of", organizationId],
+    enabled,
     queryFn: async () =>
       demoDetailSchema.parse(await api<unknown>(`/api/admin/demos/organization/${organizationId}`))
         .demo,
@@ -695,6 +787,22 @@ export function useDemoOfOrganization(organizationId: string) {
     if (status === "lista") void queryClient.invalidateQueries({ queryKey: ["admin-organization", organizationId] })
   }, [status, organizationId, queryClient])
   return query
+}
+
+/** La demo de una tienda de gestorIA por su id: no tiene clínica por la que pedirla. */
+export function useDemoById(id: string, enabled = true) {
+  return useQuery({
+    queryKey: ["admin-demo-by-id", id],
+    enabled,
+    queryFn: async () =>
+      demoDetailSchema.parse(await api<unknown>(`/api/admin/demos/${id}`)).demo,
+    refetchInterval: (state) =>
+      state.state.data?.status === "pendiente" ||
+      state.state.data?.status === "creando" ||
+      state.state.data?.status === "borrando"
+        ? 3_000
+        : false,
+  })
 }
 
 /**
@@ -712,6 +820,7 @@ export function DemoBand({
   onDeleted: () => void
 }) {
   const queryClient = useQueryClient()
+  const gestoria = isGestoriaDemo(demo)
   const [confirm, setConfirm] = useState<"reset" | "delete" | null>(null)
   const reset = useMutation({
     mutationFn: async () => api(`/api/admin/demos/${demo.id}/reset`, { method: "POST" }),
@@ -720,6 +829,7 @@ export function DemoBand({
       toast.success("Se vuelve a armar")
       void queryClient.invalidateQueries({ queryKey: ["admin-demos"] })
       void queryClient.invalidateQueries({ queryKey: ["admin-demo-of", demo.organizationId] })
+      void queryClient.invalidateQueries({ queryKey: ["admin-demo-by-id", demo.id] })
     },
   })
   const remove = useMutation({
@@ -743,7 +853,8 @@ export function DemoBand({
       await remove.mutateAsync(value.confirmName)
       formApi.reset()
       setConfirm(null)
-      toast.success(`«${demo.name}» se borró`)
+      toast.success(gestoria ? `«${demo.name}» se está borrando` : `«${demo.name}» se borró`)
+      void queryClient.invalidateQueries({ queryKey: ["admin-demo-by-id", demo.id] })
       void queryClient.invalidateQueries({ queryKey: ["admin-demos"] })
       void queryClient.invalidateQueries({ queryKey: ["admin-organizations"] })
       onDeleted()
@@ -752,20 +863,25 @@ export function DemoBand({
   const deleteError = useFormSubmitError(deleteForm)
   const deleting = useStore(deleteForm.store, (state) => state.isSubmitting)
   const building = demo.status === "pendiente" || demo.status === "creando"
+  const removing = demo.status === "borrando"
   return (
     <section
       aria-label="Demo"
       className="flex flex-wrap items-center gap-3 rounded-xl border bg-card p-4"
     >
       <div className="flex min-w-72 flex-1 flex-col gap-1">
-        <p className="text-sm font-medium">
-          Demo de {demo.kindName} · {demo.sizeName.toLowerCase()} · {demo.months} meses ·{" "}
-          {demo.countryName}
-        </p>
+        <p className="text-sm font-medium">Demo de {demoRecipe(demo)}</p>
         <p className="text-sm text-muted-foreground">
-          {building
-            ? "Se está volviendo a armar: la clínica de antes sigue hasta que termine."
-            : `La presenta ${demo.presenter.name}. Al día hoy: cada noche suma el día que pasó. Sin cobro; sus mensajes no salen a nadie.`}
+          {removing
+            ? "Se está borrando: en un momento no queda nada de ella."
+            : building
+              ? "Se está volviendo a armar: la clínica de antes sigue hasta que termine."
+              : gestoria
+                ? `La presenta ${demo.presenter.name}. Sin cobro; sus clientas y pedidos son de ejemplo y nada sale a nadie.`
+                : `La presenta ${demo.presenter.name}. Al día hoy: cada noche suma el día que pasó. Sin cobro; sus mensajes no salen a nadie.`}
+          {gestoria && demo.status === "lista" && demo.error
+            ? ` No se pudo borrar: ${demo.error}`
+            : ""}
           {demo.expiresSoon
             ? ` Nadie la abre desde el ${shortDay(demo.lastUsedAt)}: se borra el ${shortDay(demo.expiresAt)} si nadie la abre.`
             : ""}
@@ -773,19 +889,21 @@ export function DemoBand({
       </div>
       {isAdmin ? (
         <div className="flex flex-wrap gap-2">
-          <Button
-            type="button"
-            variant="outline"
-            disabled={building}
-            onClick={() => setConfirm("reset")}
-          >
-            Volver a empezar
-          </Button>
+          {gestoria ? null : (
+            <Button
+              type="button"
+              variant="outline"
+              disabled={building}
+              onClick={() => setConfirm("reset")}
+            >
+              Volver a empezar
+            </Button>
+          )}
           <Button
             type="button"
             variant="outline"
             className="text-destructive"
-            disabled={building}
+            disabled={building || removing}
             onClick={() => {
               deleteForm.reset()
               setConfirm("delete")
@@ -798,7 +916,7 @@ export function DemoBand({
       <ConfirmDialog
         open={confirm === "reset"}
         title={`¿Volver a empezar «${demo.name}»?`}
-        description={`Se borra lo que se hizo en las presentaciones (citas reservadas, cobros, mensajes a Sofi) y se arma otra vez: ${demo.kindName}, ${demo.sizeName.toLowerCase()}, ${demo.months} meses, hasta hoy. La dirección y quien la presenta siguen iguales.`}
+        description={`Se borra lo que se hizo en las presentaciones (citas reservadas, cobros, mensajes a Sofi) y se arma otra vez: ${demo.kindName}, ${(demo.sizeName ?? "").toLowerCase()}, ${demo.months} meses, hasta hoy. La dirección y quien la presenta siguen iguales.`}
         confirmLabel="Volver a empezar"
         variant="default"
         pending={reset.isPending}
@@ -812,7 +930,11 @@ export function DemoBand({
       <ConfirmDialog
         open={confirm === "delete"}
         title={`¿Borrar «${demo.name}»?`}
-        description="Se borran sus pacientes inventados, su historia y su dirección. No se puede deshacer."
+        description={
+          gestoria
+            ? "Se borran la tienda, su catálogo, sus clientas inventadas y sus pedidos. No se puede deshacer."
+            : "Se borran sus pacientes inventados, su historia y su dirección. No se puede deshacer."
+        }
         confirmLabel="Borrar demo"
         pending={deleting}
         error={deleteError}
@@ -890,9 +1012,21 @@ export function DemoShowcase({ demo }: { demo: DemoDetail }) {
 /** «Abrir la demo»: cuenta como uso (así no se borra sola) y abre la clínica en su dominio. */
 export function useOpenDemo() {
   return useMutation({
-    mutationFn: async (demo: { id: string; slug: string; product: ClinicalProduct }) => {
+    mutationFn: async (demo: {
+      id: string
+      slug: string
+      product: DemoProduct
+      storeId?: string | null
+    }) => {
       // La pestaña se abre en el clic, antes de esperar al servidor: así el navegador no la bloquea.
-      const tab = window.open(platformUrl(demo.slug, "/home", demo.product), "_blank", "noopener")
+      // La tienda de gestorIA se abre por su id; sin su dirección, no hay nada que abrir.
+      const url =
+        demo.product === "gestoria"
+          ? demo.storeId
+            ? gestoriaStoreUrl(demo.storeId)
+            : null
+          : platformUrl(demo.slug, "/home", demo.product)
+      const tab = url ? window.open(url, "_blank", "noopener") : null
       await api(`/api/admin/demos/${demo.id}/open`, { method: "POST" }).catch(() => undefined)
       return tab
     },

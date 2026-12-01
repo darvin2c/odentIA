@@ -112,7 +112,13 @@ export const appContractMessage = adminSchema.table(
 )
 
 /** Lo que la administración le pide a una app (los `type` de `adminRequest` de `@odentia/contract`). */
-export const APP_CONTRACT_REQUEST_TYPES = ["account.open", "support.enter", "team.remove"] as const
+export const APP_CONTRACT_REQUEST_TYPES = [
+  "account.open",
+  "support.enter",
+  "team.remove",
+  "demo.build",
+  "demo.delete",
+] as const
 export type AppContractRequestType = (typeof APP_CONTRACT_REQUEST_TYPES)[number]
 /** Pendiente hasta que la app responde; hecho o falló es lo que respondió (no cambia después). */
 export const APP_CONTRACT_REQUEST_STATUSES = ["pending", "done", "failed"] as const
@@ -158,7 +164,8 @@ export const appContractRequest = adminSchema.table(
     ),
     check(
       "app_contract_request_type_check",
-      sql`${table.legacyType} IN ('cuenta.abrir','soporte.entrar','equipo.quitar')`,
+      // Los pedidos de demo nacieron después de los nombres en español: su columna de antes lleva el mismo nombre.
+      sql`${table.legacyType} IN ('cuenta.abrir','soporte.entrar','equipo.quitar','demo.build','demo.delete')`,
     ),
     check(
       "app_contract_request_request_type_check",

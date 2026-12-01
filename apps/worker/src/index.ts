@@ -451,6 +451,7 @@ queues.push(
         fetch,
         deleteObject: (key) => storage.deleteAttachment(key),
         clinicHosts,
+        appContractSenders: appRequests.senders,
       })
       return result.started || result.advanced > 0 || result.expired > 0
     },

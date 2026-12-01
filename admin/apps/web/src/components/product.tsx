@@ -37,7 +37,9 @@ export function ProductDot({ product, className }: { product: ClinicalProduct; c
 }
 
 /** «● odentIA», o con `kind` «● latidIA · consultorio médico». */
-export function ProductMark({ product, kind = false, className }: { product: ClinicalProduct; kind?: boolean; className?: string }) {
+export function ProductMark({ product, kind = false, className }: { product: ClinicalProduct | "gestoria"; kind?: boolean; className?: string }) {
+  // gestorIA no es una clínica: va con el trazo de las apps que son otro sistema.
+  if (product === "gestoria") return <AppMark app="gestoria" {...(className ? { className } : {})} />
   return (
     <span className={cn("inline-flex items-center gap-1.5 text-xs font-semibold", INK[product], className)}>
       <ProductDot product={product} />
@@ -103,18 +105,21 @@ export function countByProduct<T>(rows: readonly T[], productOf: (row: T) => Cli
 }
 
 /** Todos, odentIA o latidIA, con cuántas hay de cada uno. Empieza en «Todos». */
-export function ProductFilter({
+export function ProductFilter<T extends ProductChoice | "gestoria" = ProductChoice>({
   value,
   onChange,
   counts,
   className,
+  withGestoria = false,
 }: {
-  value: ProductChoice
-  onChange: (value: ProductChoice) => void
-  counts?: Partial<Record<ProductChoice, number>>
+  value: T
+  onChange: (value: T) => void
+  counts?: Partial<Record<T, number>>
   className?: string
+  /** Suma «gestorIA» (otro sistema): solo donde la lista también tiene cosas de esa app, como las demos. */
+  withGestoria?: boolean
 }) {
-  const options: ProductChoice[] = ["todos", ...CLINICAL_PRODUCTS]
+  const options = ["todos", ...CLINICAL_PRODUCTS, ...(withGestoria ? ["gestoria"] : [])] as T[]
   return (
     <ToggleGroup
       aria-label="Producto"
@@ -122,7 +127,8 @@ export function ProductFilter({
       onValueChange={(next: unknown[]) => {
         const picked = next[0]
         // Tocar otra vez lo elegido no deja el filtro vacío.
-        if (picked === "todos" || isClinicalProduct(picked)) onChange(picked)
+        if (picked === "todos" || isClinicalProduct(picked) || (withGestoria && picked === "gestoria"))
+          onChange(picked as T)
       }}
       spacing={1}
       className={cn("flex-wrap rounded-3xl border bg-muted p-1", className)}
@@ -133,10 +139,15 @@ export function ProductFilter({
           value={option}
           className="h-auto min-h-9 gap-1.5 rounded-3xl px-3.5 py-1.5 font-semibold text-foreground hover:bg-background/60 aria-pressed:bg-background aria-pressed:shadow-xs aria-pressed:hover:bg-background"
         >
-          {option === "todos" ? "Todos" : (
+          {option === "todos" ? "Todos" : option === "gestoria" ? (
             <>
-              <ProductDot product={option} />
-              {productWords(option).name}
+              <span aria-hidden className="inline-block size-2 shrink-0 rounded-full border border-foreground" />
+              {APP_NAMES.gestoria}
+            </>
+          ) : (
+            <>
+              <ProductDot product={option as ClinicalProduct} />
+              {productWords(option as ClinicalProduct).name}
             </>
           )}
           {counts?.[option] !== undefined ? <span className="font-medium text-muted-foreground tabular-nums">{counts[option]}</span> : null}

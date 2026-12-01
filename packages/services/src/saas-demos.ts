@@ -1,6 +1,8 @@
-import { randomInt } from "node:crypto"
+import { randomInt, randomUUID } from "node:crypto"
 import { CLINICAL_PRODUCTS, type ClinicalProduct } from "@odentia/clinical"
+import { DEMO_STORE_KINDS } from "@odentia/contract"
 import type { Db } from "@odentia/db"
+import { saasAccount } from "@odentia/db/schema/admin-accounts"
 import { adminStaff } from "@odentia/db/schema/admin-core"
 import {
   DEMO_MONTHS,
@@ -16,6 +18,11 @@ import { clinicalFollowUp } from "@odentia/db/schema/clinical"
 import { conversation, crmTask } from "@odentia/db/schema/crm"
 import { and, desc, eq, gte, inArray, lt, or, sql } from "drizzle-orm"
 import { type AdminActor, writeAdminAudit } from "./admin-core.js"
+import {
+  type AppContractSender,
+  enqueueAppRequest,
+  requireSender,
+} from "./app-contract-requests.js"
 import { RESERVED_ORG_SLUGS } from "./admin-organizations.js"
 import {
   DEMO_BUILD_STEPS,
@@ -29,6 +36,7 @@ import { invalidField, ServiceError } from "./errors.js"
 import { getOrgLocale } from "./locale.js"
 import { demoKindsFor } from "./products.js"
 import { dayStart, reportDayOf } from "./report-periods.js"
+import { GESTORIA_DEMO_SILENCE_MS, GESTORIA_DEMO_STEPS } from "./saas-demos-gestoria.js"
 
 /**
  * Las demos para presentar desde la administración (ADR 0096): pedirlas,
@@ -47,6 +55,33 @@ function requireManager(actor: AdminActor): void {
     throw new ServiceError("FORBIDDEN", 403, "Solo la administración crea y borra demos")
 }
 
+/** El producto de las demos de las tiendas de gestorIA: otro sistema, solo en Perú y sin tamaño ni historia. */
+export const GESTORIA_DEMO_PRODUCT = "gestoria"
+export type DemoProduct = ClinicalProduct | typeof GESTORIA_DEMO_PRODUCT
+const GESTORIA_DEMO_COUNTRY = { code: "PE", currency: "PEN" } as const
+
+/** Los tipos de tienda de gestorIA con sus palabras y nombres de ejemplo (solo de Perú). */
+const GESTORIA_DEMO_KINDS: Record<
+  (typeof DEMO_STORE_KINDS)[number],
+  { name: string; hint: string; names: string[] }
+> = {
+  footwear: {
+    name: "Zapatería",
+    hint: "Zapatillas, sandalias, botines y mocasines, con tallas y colores",
+    names: ["Calzados Rosa", "Zapatería Andina", "Pisa Bonito"],
+  },
+  clothing: {
+    name: "Ropa",
+    hint: "Polos, jeans, vestidos y casacas, con tallas y colores",
+    names: ["Moda Valeria", "Boutique Camila", "Estilo Lima"],
+  },
+  beauty: {
+    name: "Belleza y cuidado personal",
+    hint: "Labiales, bases, cremas y sérum, con tonos o presentaciones; sin tallas",
+    names: ["Belleza Andina", "Glow Perú", "Bella Piel"],
+  },
+}
+
 /** Lo que se elige al crear una demo: tipos por producto, tamaños, meses, países y quién presenta. */
 export async function getDemoOptions(tx: Db) {
   const presenters = await tx
@@ -55,9 +90,10 @@ export async function getDemoOptions(tx: Db) {
     .innerJoin(user, eq(user.id, adminStaff.userId))
     .where(eq(adminStaff.active, true))
     .orderBy(user.name)
-  return {
-    products: CLINICAL_PRODUCTS.map((product) => ({
-      product,
+  const clinicProducts = CLINICAL_PRODUCTS.map((product) => ({
+      product: product as DemoProduct,
+      // Solo gestorIA limita los países; en las clínicas va la lista entera.
+      onlyCountries: null as string[] | null,
       kinds: demoKindsFor(product).map((kind) => ({
         key: kind.key,
         name: kind.name,
@@ -72,7 +108,24 @@ export async function getDemoOptions(tx: Db) {
           ]),
         ) as Record<string, string[]>,
       })),
-    })),
+  }))
+  return {
+    products: [
+      ...clinicProducts,
+      {
+        product: GESTORIA_DEMO_PRODUCT as DemoProduct,
+        onlyCountries: [GESTORIA_DEMO_COUNTRY.code] as string[] | null,
+        kinds: DEMO_STORE_KINDS.map((key) => ({
+          key: key as string,
+          name: GESTORIA_DEMO_KINDS[key].name,
+          hint: GESTORIA_DEMO_KINDS[key].hint,
+          names: { [GESTORIA_DEMO_COUNTRY.code]: GESTORIA_DEMO_KINDS[key].names } as Record<
+            string,
+            string[]
+          >,
+        })),
+      },
+    ],
     sizes: DEMO_SIZES.map((size) => ({ key: size, ...DEMO_SIZE_RECIPES[size] })),
     months: [...DEMO_MONTHS],
     countries: Object.values(DEMO_COUNTRIES).map((country) => ({
@@ -84,17 +137,18 @@ export async function getDemoOptions(tx: Db) {
 }
 
 export interface DemoRequestInput {
-  product: ClinicalProduct
+  product: DemoProduct
   kind: string
-  size: DemoSize
-  months: number
+  /** Solo las clínicas; una tienda de gestorIA no los lleva. */
+  size?: DemoSize | undefined
+  months?: number | undefined
   countryCode: string
   name: string
   presenterUserId: string
 }
 
 /** El subdominio sale del nombre y nunca dice «demo» (decisión 10); si ya existe, lleva un número. */
-async function freeSlug(tx: Db, name: string): Promise<string> {
+async function freeSlug(tx: Db, name: string, fallback = "clinica"): Promise<string> {
   const base =
     name
       .normalize("NFD")
@@ -103,7 +157,7 @@ async function freeSlug(tx: Db, name: string): Promise<string> {
       .replace(/[^a-z0-9]+/g, "-")
       .replace(/^-+|-+$/g, "")
       .slice(0, 50)
-      .replace(/-+$/g, "") || "clinica"
+      .replace(/-+$/g, "") || fallback
   for (let index = 1; index < 200; index += 1) {
     const slug = index === 1 ? base : `${base}-${index}`
     if (RESERVED_ORG_SLUGS[slug] || slug.length < 2) continue
@@ -124,13 +178,21 @@ async function freeSlug(tx: Db, name: string): Promise<string> {
 }
 
 /** Pide una demo: queda «pendiente» y el worker la arma. */
-export async function requestDemo(tx: Db, actor: AdminActor, input: DemoRequestInput) {
+export async function requestDemo(
+  tx: Db,
+  actor: AdminActor,
+  input: DemoRequestInput,
+  senders: readonly AppContractSender[] = [],
+  now = new Date(),
+) {
   requireManager(actor)
+  if (input.product === GESTORIA_DEMO_PRODUCT)
+    return requestGestoriaDemo(tx, actor, input, senders, now)
   if (!CLINICAL_PRODUCTS.includes(input.product)) throw invalidField("product", "Elige el producto")
   demoKindOf(input.product, input.kind)
   demoCountryOf(input.countryCode)
-  if (!DEMO_SIZES.includes(input.size)) throw invalidField("size", "Elige el tamaño")
-  if (!(DEMO_MONTHS as readonly number[]).includes(input.months))
+  if (!input.size || !DEMO_SIZES.includes(input.size)) throw invalidField("size", "Elige el tamaño")
+  if (!input.months || !(DEMO_MONTHS as readonly number[]).includes(input.months))
     throw invalidField("months", "La historia es de 6, 12 o 24 meses")
   const name = input.name.trim().replace(/\s+/g, " ")
   if (name.length < 3 || name.length > 80) throw invalidField("name", "El nombre va de 3 a 80 letras")
@@ -174,15 +236,94 @@ export async function requestDemo(tx: Db, actor: AdminActor, input: DemoRequestI
   return row as { id: string; slug: string }
 }
 
+/**
+ * Pide la demo de una tienda de gestorIA: la cuenta (sin plan: una demo nunca se cobra), la
+ * receta y el pedido `demo.build` se anotan juntos; la tienda la arma gestorIA y avisa su avance.
+ */
+async function requestGestoriaDemo(
+  tx: Db,
+  actor: AdminActor,
+  input: DemoRequestInput,
+  senders: readonly AppContractSender[],
+  now: Date,
+) {
+  if (!(DEMO_STORE_KINDS as readonly string[]).includes(input.kind))
+    throw invalidField("kind", "Elige el tipo de tienda")
+  if (input.countryCode !== GESTORIA_DEMO_COUNTRY.code)
+    throw invalidField("countryCode", "Las demos de gestorIA son de Perú")
+  const name = input.name.trim().replace(/\s+/g, " ")
+  if (name.length < 3 || name.length > 80) throw invalidField("name", "El nombre va de 3 a 80 letras")
+  requireSender(senders, "gestoria")
+  const [presenter] = await tx
+    .select({ id: adminStaff.userId, name: user.name, email: user.email })
+    .from(adminStaff)
+    .innerJoin(user, eq(user.id, adminStaff.userId))
+    .where(and(eq(adminStaff.userId, input.presenterUserId), eq(adminStaff.active, true)))
+    .limit(1)
+  if (!presenter)
+    throw invalidField("presenterUserId", "Quien presenta es alguien del equipo de la administración")
+  const slug = await freeSlug(tx, name, "tienda")
+  // Su id nunca es el de una clínica; la tienda es el `external_ref` (el id que recibe la app).
+  const accountId = randomUUID()
+  const storeId = randomUUID()
+  await tx.insert(saasAccount).values({
+    id: accountId,
+    app: "gestoria",
+    externalRef: storeId,
+    name,
+    country: GESTORIA_DEMO_COUNTRY.code,
+    ownerUserId: presenter.id,
+  })
+  const [row] = await tx
+    .insert(saasDemo)
+    .values({
+      product: GESTORIA_DEMO_PRODUCT,
+      kind: input.kind,
+      size: null,
+      months: null,
+      countryCode: GESTORIA_DEMO_COUNTRY.code,
+      accountId,
+      name,
+      slug,
+      presenterUserId: presenter.id,
+      createdBy: actor.userId,
+      seed: randomInt(1, 2_147_483_647),
+      status: "pendiente",
+      progress: { step: "pendiente", done: 0, total: GESTORIA_DEMO_STEPS.length },
+    })
+    .returning({ id: saasDemo.id, slug: saasDemo.slug })
+  await enqueueAppRequest(tx, "gestoria", accountId, actor, {
+    type: "demo.build",
+    timestamp: now.toISOString(),
+    data: {
+      account: storeId,
+      name,
+      kind: input.kind as (typeof DEMO_STORE_KINDS)[number],
+      currency: GESTORIA_DEMO_COUNTRY.currency,
+      country: GESTORIA_DEMO_COUNTRY.code,
+      presenter: { userId: presenter.id, name: presenter.name || presenter.email, email: presenter.email },
+    },
+  })
+  await writeAdminAudit(tx, actor, {
+    action: "demo.requested",
+    entityId: row?.id,
+    metadata: { product: GESTORIA_DEMO_PRODUCT, kind: input.kind, country: input.countryCode, slug },
+  })
+  return row as { id: string; slug: string }
+}
+
 export interface DemoView {
   id: string
   organizationId: string | null
-  product: ClinicalProduct
+  product: DemoProduct
   kind: string
   kindName: string
-  size: DemoSize
-  sizeName: string
-  months: number
+  /** Sin tamaño ni meses en una tienda de gestorIA. */
+  size: DemoSize | null
+  sizeName: string | null
+  months: number | null
+  /** El id de la tienda en gestorIA, para abrirla; nulo en una clínica. */
+  storeId: string | null
   countryCode: string
   countryName: string
   name: string
@@ -212,6 +353,17 @@ async function viewsOf(tx: Db, rows: DemoRow[]): Promise<DemoView[]> {
         .where(inArray(user.id, [...new Set(rows.map((row) => row.presenterUserId))]))
     ).map((row) => [row.id, row.name]),
   )
+  const accountIds = rows.flatMap((row) => (row.accountId ? [row.accountId] : []))
+  const stores = new Map(
+    accountIds.length === 0
+      ? []
+      : (
+          await tx
+            .select({ id: saasAccount.id, ref: saasAccount.externalRef })
+            .from(saasAccount)
+            .where(inArray(saasAccount.id, accountIds))
+        ).map((row) => [row.id, row.ref]),
+  )
   const orgIds = rows.flatMap((row) => (row.organizationId ? [row.organizationId] : []))
   const sessions = new Map(
     orgIds.length === 0
@@ -229,8 +381,11 @@ async function viewsOf(tx: Db, rows: DemoRow[]): Promise<DemoView[]> {
   )
   const now = Date.now()
   return rows.map((row) => {
-    const product = row.product as ClinicalProduct
-    const kind = demoKindsFor(product).find((item) => item.key === row.kind)
+    const product = row.product as DemoProduct
+    const kind =
+      product === GESTORIA_DEMO_PRODUCT
+        ? GESTORIA_DEMO_KINDS[row.kind as keyof typeof GESTORIA_DEMO_KINDS]
+        : demoKindsFor(product).find((item) => item.key === row.kind)
     const country = DEMO_COUNTRIES[row.countryCode as keyof typeof DEMO_COUNTRIES]
     const used = [
       row.openedAt,
@@ -247,9 +402,10 @@ async function viewsOf(tx: Db, rows: DemoRow[]): Promise<DemoView[]> {
       product,
       kind: row.kind,
       kindName: kind?.name ?? row.kind,
-      size: row.size as DemoSize,
-      sizeName: DEMO_SIZE_RECIPES[row.size as DemoSize]?.name ?? row.size,
+      size: row.size as DemoSize | null,
+      sizeName: row.size ? (DEMO_SIZE_RECIPES[row.size as DemoSize]?.name ?? row.size) : null,
       months: row.months,
+      storeId: row.accountId ? (stores.get(row.accountId) ?? null) : null,
       countryCode: row.countryCode,
       countryName: country?.name ?? row.countryCode,
       name: row.name,
@@ -374,12 +530,27 @@ export async function getDemoOfOrganization(tx: Db, organizationId: string) {
   return { ...(view as DemoView), showcase }
 }
 
+/** Una demo por su id, con su vista (la de gestorIA no tiene clínica por la que pedirla). */
+export async function getDemoById(tx: Db, id: string): Promise<DemoView> {
+  const [view] = await viewsOf(tx, [await requireDemo(tx, id)])
+  return view as DemoView
+}
+
 /** Volver a empezar: el worker la arma de nuevo con la misma receta y la misma semilla. */
-export async function resetDemo(tx: Db, actor: AdminActor, id: string) {
+export async function resetDemo(
+  tx: Db,
+  actor: AdminActor,
+  id: string,
+  senders: readonly AppContractSender[] = [],
+  now = new Date(),
+) {
   requireManager(actor)
   const row = await requireDemo(tx, id, true)
   if (row.status === "pendiente" || row.status === "creando")
     throw new ServiceError("CONFLICT", 409, "La demo se está armando: espera a que termine")
+  if (row.status === "borrando")
+    throw new ServiceError("CONFLICT", 409, "La demo se está borrando")
+  if (row.product === GESTORIA_DEMO_PRODUCT) return retryGestoriaDemo(tx, actor, row, senders, now)
   await tx
     .update(saasDemo)
     .set({
@@ -400,6 +571,114 @@ export async function resetDemo(tx: Db, actor: AdminActor, id: string) {
   return { id }
 }
 
+/** «Intentar de nuevo» de una tienda que no se pudo armar: otro pedido igual, con el mismo id de tienda. */
+async function retryGestoriaDemo(
+  tx: Db,
+  actor: AdminActor,
+  row: DemoRow,
+  senders: readonly AppContractSender[],
+  now: Date,
+) {
+  if (row.status !== "fallida")
+    throw new ServiceError(
+      "CONFLICT",
+      409,
+      "Las demos de gestorIA no se vuelven a armar: bórrala y crea otra.",
+    )
+  requireSender(senders, "gestoria")
+  const [account] = row.accountId
+    ? await tx.select().from(saasAccount).where(eq(saasAccount.id, row.accountId)).limit(1)
+    : []
+  const [presenter] = await tx
+    .select({ id: user.id, name: user.name, email: user.email })
+    .from(user)
+    .where(eq(user.id, row.presenterUserId))
+    .limit(1)
+  if (!account?.externalRef || !presenter) throw new ServiceError("NOT_FOUND", 404, "Esa demo no existe")
+  await tx
+    .update(saasDemo)
+    .set({
+      status: "pendiente",
+      openedAt: now,
+      progress: { step: "pendiente", done: 0, total: GESTORIA_DEMO_STEPS.length },
+      error: null,
+      updatedAt: now,
+    })
+    .where(eq(saasDemo.id, row.id))
+  await enqueueAppRequest(tx, "gestoria", account.id, actor, {
+    type: "demo.build",
+    timestamp: now.toISOString(),
+    data: {
+      account: account.externalRef,
+      name: row.name,
+      kind: row.kind as (typeof DEMO_STORE_KINDS)[number],
+      currency: GESTORIA_DEMO_COUNTRY.currency,
+      country: GESTORIA_DEMO_COUNTRY.code,
+      presenter: { userId: presenter.id, name: presenter.name || presenter.email, email: presenter.email },
+    },
+  })
+  await writeAdminAudit(tx, actor, {
+    action: "demo.reset",
+    entityId: row.id,
+    metadata: { slug: row.slug },
+  })
+  return { id: row.id }
+}
+
+/** Pide a gestorIA borrar la tienda y deja la demo «borrando»; la fila se va cuando responde «hecho». */
+async function requestGestoriaDemoDelete(
+  tx: Db,
+  requestedBy: string,
+  row: DemoRow,
+  senders: readonly AppContractSender[],
+  now: Date,
+): Promise<void> {
+  requireSender(senders, "gestoria")
+  const [account] = row.accountId
+    ? await tx.select().from(saasAccount).where(eq(saasAccount.id, row.accountId)).limit(1)
+    : []
+  if (!account?.externalRef) {
+    // Sin cuenta no hay tienda que pedir borrar: solo queda la fila.
+    await tx.delete(saasDemo).where(eq(saasDemo.id, row.id))
+    return
+  }
+  await tx
+    .update(saasDemo)
+    .set({ status: "borrando", error: null, updatedAt: now })
+    .where(eq(saasDemo.id, row.id))
+  await enqueueAppRequest(
+    tx,
+    "gestoria",
+    account.id,
+    { userId: requestedBy },
+    { type: "demo.delete", timestamp: now.toISOString(), data: { account: account.externalRef } },
+  )
+}
+
+/** La de gestorIA que nadie abrió en 60 días: pide borrarla (la borra la app, no el trabajador). */
+export async function expireGestoriaDemo(
+  tx: Db,
+  id: string,
+  senders: readonly AppContractSender[],
+  now = new Date(),
+): Promise<void> {
+  const row = await requireDemo(tx, id, true)
+  const [view] = await viewsOf(tx, [row])
+  if (
+    row.product !== GESTORIA_DEMO_PRODUCT ||
+    row.status !== "lista" ||
+    !view ||
+    view.expiresAt >= now
+  )
+    throw new ServiceError("CONFLICT", 409, "La demo se usó: ya no vence")
+  await requestGestoriaDemoDelete(tx, row.createdBy, row, senders, now)
+  await writeAdminAudit(tx, null, {
+    action: "demo.expired",
+    entityId: id,
+    metadata: { slug: row.slug, name: row.name },
+  })
+}
+
 /**
  * Borra la demo y su clínica entera. Pide el nombre escrito (tablero 4b). Lo
  * que haya en el almacenamiento lo quita quien llama, ya confirmada la transacción.
@@ -409,11 +688,15 @@ export async function deleteDemo(
   actor: AdminActor | null,
   id: string,
   confirmName: string | null,
+  senders: readonly AppContractSender[] = [],
+  now = new Date(),
 ): Promise<DemoPurgeResult> {
   if (actor) requireManager(actor)
   const row = await requireDemo(tx, id, true)
   if (actor && (confirmName ?? "").trim() !== row.name)
     throw invalidField("confirmName", "Escribe el nombre de la demo para borrarla")
+  if (row.status === "borrando")
+    throw new ServiceError("CONFLICT", 409, "La demo ya se está borrando")
   // Pendiente también: el worker podría tomarla en cualquier momento. Una que
   // falló sí se borra (lo que quedó es la clínica de antes, entera).
   if (row.status === "creando" || row.status === "pendiente")
@@ -423,6 +706,16 @@ export async function deleteDemo(
     const [view] = await viewsOf(tx, [row])
     if (row.status !== "lista" || !view || view.expiresAt.getTime() >= Date.now())
       throw new ServiceError("CONFLICT", 409, "La demo se usó: ya no vence")
+  }
+  if (row.product === GESTORIA_DEMO_PRODUCT) {
+    // La tienda es de gestorIA: se le pide borrarla y la demo se va cuando responde.
+    await requestGestoriaDemoDelete(tx, actor?.userId ?? row.createdBy, row, senders, now)
+    await writeAdminAudit(tx, actor, {
+      action: actor ? "demo.deleted" : "demo.expired",
+      entityId: id,
+      metadata: { slug: row.slug, name: row.name },
+    })
+    return { storageKeys: [] }
   }
   const purged = row.organizationId
     ? await purgeDemoOrganization(tx, id, row.organizationId)
@@ -449,7 +742,7 @@ export async function markDemoOpened(tx: Db, id: string): Promise<void> {
 export async function claimPendingDemo(tx: Db): Promise<DemoRow | null> {
   const rows = (await tx.execute(sql`
     update admin.saas_demo set status = 'creando', heartbeat_at = now(), updated_at = now()
-    where id = (select id from admin.saas_demo where status = 'pendiente' order by created_at for update skip locked limit 1)
+    where id = (select id from admin.saas_demo where status = 'pendiente' and product <> 'gestoria' order by created_at for update skip locked limit 1)
     returning id`)) as unknown as Array<{ id: string }>
   const id = rows[0]?.id
   return id ? requireDemo(tx, id) : null
@@ -463,6 +756,8 @@ export async function failStaleDemos(tx: Db, staleMs = 5 * 60_000): Promise<numb
     .where(
       and(
         eq(saasDemo.status, "creando"),
+        // Las de gestorIA las arma la app: ver `failSilentGestoriaDemos`.
+        sql`${saasDemo.product} <> 'gestoria'`,
         or(
           lt(saasDemo.heartbeatAt, new Date(Date.now() - staleMs)),
           sql`${saasDemo.heartbeatAt} is null`,
@@ -478,7 +773,7 @@ export async function demosToAdvance(tx: Db, limit = 1): Promise<DemoRow[]> {
   const rows = (await tx.execute(sql`
     select d.id from admin.saas_demo d
     join org_profile p on p.organization_id = d.organization_id
-    where d.status = 'lista' and (d.advanced_on is null or d.advanced_on < (now() at time zone p.timezone)::date)
+    where d.status = 'lista' and d.product <> 'gestoria' and (d.advanced_on is null or d.advanced_on < (now() at time zone p.timezone)::date)
     order by d.advanced_on nulls first
     limit ${limit}`)) as unknown as Array<{ id: string }>
   if (rows.length === 0) return []
@@ -497,4 +792,28 @@ export async function demosToAdvance(tx: Db, limit = 1): Promise<DemoRow[]> {
 export async function expiredDemos(tx: Db): Promise<DemoView[]> {
   const ready = await tx.select().from(saasDemo).where(eq(saasDemo.status, "lista"))
   return (await viewsOf(tx, ready)).filter((view) => view.expiresAt.getTime() < Date.now())
+}
+
+/** Una demo de gestorIA que lleva mucho sin que la app avise cómo va: fallida, con «Intentar de nuevo». */
+export async function failSilentGestoriaDemos(
+  tx: Db,
+  silenceMs = GESTORIA_DEMO_SILENCE_MS,
+  now = new Date(),
+): Promise<number> {
+  const rows = await tx
+    .update(saasDemo)
+    .set({
+      status: "fallida",
+      error: "gestorIA no avisó cómo va: intenta de nuevo",
+      updatedAt: now,
+    })
+    .where(
+      and(
+        eq(saasDemo.product, GESTORIA_DEMO_PRODUCT),
+        inArray(saasDemo.status, ["pendiente", "creando"]),
+        lt(saasDemo.updatedAt, new Date(now.getTime() - silenceMs)),
+      ),
+    )
+    .returning({ id: saasDemo.id })
+  return rows.length
 }
