@@ -12,16 +12,7 @@ import type { FailedTrip } from "./zones"
  * aquí, cómo se dice y los avisos cuando chocan Cobros y Entregas.
  */
 
-/** «yape» y «plin» son los de antes: la base ya los pasó a «wallet» (migración 0145). */
-export type PaymentKind =
-  | "wallet"
-  | "transfer"
-  | "cash"
-  | "pos"
-  | "link"
-  | "other"
-  | "yape"
-  | "plin"
+export type PaymentKind = "wallet" | "transfer" | "cash" | "pos" | "link" | "other"
 
 export interface PaymentMethod {
   id: string
@@ -43,9 +34,8 @@ export interface PaymentMethod {
   qrAt: string | null
 }
 
-/** Una billetera: la de ahora o Yape y Plin de antes. */
 export function isWallet(kind: PaymentKind): boolean {
-  return kind === "wallet" || kind === "yape" || kind === "plin"
+  return kind === "wallet"
 }
 
 /** Los tipos que se agregan, en el orden en que se preguntan («Agregar forma de pago»). */

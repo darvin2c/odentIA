@@ -37,31 +37,9 @@ import { inStore, StoreError } from "./stores.js"
 /** Lo más que una tienda puede tener de cada lista (también las formas de entrega). */
 export const MAX_METHODS = 30
 
-/**
- * Los nombres de los bancos de la lista de antes, por su código de entidad del CCI. Solo para lo
- * que todavía llega con `bankCode` (una pantalla abierta antes del cambio); la migración 0145 pasó
- * lo guardado. Se quita con `bank_code`, en la entrega siguiente.
- */
-const LEGACY_BANK_NAMES: Record<string, string> = {
-  "002": "BCP",
-  "003": "Interbank",
-  "011": "BBVA",
-  "009": "Scotiabank",
-  "018": "Banco de la Nación",
-  "038": "BanBif",
-  "035": "Pichincha",
-  "023": "Banco de Comercio",
-  "053": "GNB",
-  "056": "Santander",
-  "007": "Citibank",
-  "803": "Caja Arequipa",
-  "802": "Caja Trujillo",
-  "805": "Caja Sullana",
-}
-
-/** «wallet», o «yape» y «plin» de antes (los puede escribir la imagen anterior al desplegar). */
+/** Una billetera (la 0146 quitó «yape» y «plin» de antes). */
 export function isWallet(kind: string): boolean {
-  return kind === "wallet" || kind === "yape" || kind === "plin"
+  return kind === "wallet"
 }
 
 /** Cada forma con su tipo de 4461 y su manera de confirmarse (lo mismo exige la base). */
@@ -131,21 +109,6 @@ const walletInput = z
     path: ["phone"],
   })
 
-/** Yape y Plin como llegan de una pantalla de antes: una billetera con ese nombre. */
-const legacyWalletInput = (kind: "yape" | "plin") =>
-  z
-    .object({ kind: z.literal(kind), phone: walletPhone, holder, isActive })
-    .refine((input) => input.phone, {
-      message: "Escribe el celular con el que cobras",
-      path: ["phone"],
-    })
-    .transform((input) => ({
-      ...input,
-      kind: "wallet" as const,
-      name: kind === "yape" ? "Yape" : "Plin",
-      alias: null,
-    }))
-
 /** Letras y números, sin espacios ni guiones, en mayúsculas: «002-191…» → «002191…». */
 function codeDigits(text: string): string {
   return text.replace(/[\s.-]/g, "").toUpperCase()
@@ -155,8 +118,6 @@ const transferInput = z
   .object({
     kind: z.literal("transfer"),
     bankName: optional(80),
-    /** El banco de la lista de antes; solo de una pantalla abierta antes del cambio. */
-    bankCode: z.string().nullish(),
     accountNumber: z
       .string("Escribe el número de cuenta")
       .trim()
@@ -172,10 +133,6 @@ const transferInput = z
     holder,
     isActive,
   })
-  .transform(({ bankCode, ...input }) => ({
-    ...input,
-    bankName: input.bankName ?? (bankCode ? (LEGACY_BANK_NAMES[bankCode] ?? null) : null),
-  }))
   .superRefine((input, ctx) => {
     if (!input.bankName)
       ctx.addIssue({ code: "custom", path: ["bankName"], message: "Escribe el nombre de tu banco" })
@@ -212,8 +169,6 @@ const otherInput = z
 
 const anyInput = z.union([
   walletInput,
-  legacyWalletInput("yape"),
-  legacyWalletInput("plin"),
   transferInput,
   atDeliveryInput("cash"),
   atDeliveryInput("pos"),
@@ -230,8 +185,6 @@ export interface PaymentValues {
   alias: string | null
   holder: string | null
   bankName: string | null
-  /** Siempre null al guardar: el banco de antes ya no se escribe. */
-  bankCode: null
   accountNumber: string | null
   cci: string | null
   isActive: boolean
@@ -241,10 +194,7 @@ export interface PaymentValues {
  * Lo que Sofi envía para pagar, armado con los datos de cada forma. En una tienda del Perú el
  * código de 20 números es el CCI, como lo conoce la clienta; en otra, el código interbancario.
  */
-export function detailsOf(
-  values: Omit<PaymentValues, "details" | "bankCode">,
-  peru: boolean,
-): string {
+export function detailsOf(values: Omit<PaymentValues, "details">, peru: boolean): string {
   if (isWallet(values.kind) && values.holder && (values.phone || values.alias)) {
     const where = values.phone
       ? `${values.name} al ${phoneText(values.phone)}${values.alias ? ` (alias ${values.alias})` : ""}`
@@ -289,7 +239,6 @@ export const paymentInput = z
       alias: null,
       holder: null,
       bankName: null,
-      bankCode: null,
       accountNumber: null,
       cci: null,
       details: "",
