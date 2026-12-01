@@ -81,7 +81,8 @@ test("«Nuevo producto»: la IA propone, el precio lo pone la persona y se crea 
   await expect(name).toHaveValue("Zapatilla de lona", { timeout: 30_000 })
   await expect(page.getByLabel("Categoría", { exact: true })).toHaveValue("Zapatillas")
   await expect(page.getByText(/La IA propone \d+ cosas/)).toBeVisible()
-  await expect(page.getByRole("listitem").filter({ hasText: /^negra/ })).toBeVisible()
+  // El color propuesto sale en su campo y debajo de sus fotos: basta con verlo una vez.
+  await expect(page.getByRole("listitem").filter({ hasText: /^negra/ }).first()).toBeVisible()
   await expect(page.getByText("Lo pones tú. La IA nunca propone precios.")).toBeVisible()
   // Lo que no se ve, con sus opciones, ahí mismo.
   const fit = page.getByRole("radiogroup", { name: "Cómo calza" })
@@ -91,7 +92,7 @@ test("«Nuevo producto»: la IA propone, el precio lo pone la persona y se crea 
   await expect(fit).toBeVisible()
   await page.getByRole("button", { name: "Aceptar todo" }).click()
   await name.fill("Zapatilla de lona negra")
-  await page.getByLabel("Precio", { exact: true }).fill("129")
+  await page.getByRole("textbox", { name: "Precio", exact: true }).fill("129")
   await page.getByLabel(/^Tallas/).fill("38 a 40")
   await shot(page, "ia-3-lo-que-falta-1440")
 
