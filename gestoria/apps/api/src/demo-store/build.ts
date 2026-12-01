@@ -52,11 +52,10 @@ import {
   reviewPayment,
 } from "../orders.js"
 import { faultDaysCopy, RECOMMENDED } from "../return-policy.js"
-import { demoQrPng } from "../seed-payment-methods.js"
 import { runCampaignsIn } from "../sofi/campaigns-loop.js"
 import { questionKey } from "../sofi/knowledge.js"
 import { addDays, storeClockIn } from "../time.js"
-import { badgePng, demoPhoto, receiptJpeg, solidPng } from "./images.js"
+import { badgePng, demoPhoto, demoQrPng, receiptJpeg, solidPng } from "./images.js"
 import type { DemoProduct, DemoRecipe, Line, Pick } from "./recipe.js"
 
 /**
@@ -80,8 +79,16 @@ export interface DemoStoreInput {
 }
 
 /** El equipo inventado: copias de cuentas que no existen (nadie entra con ellas). */
-const ADMIN: Person = { userId: "demo-equipo-admin", name: "Mario Huamán", email: "mario@equipo.demo" }
-const SALES: Person = { userId: "demo-equipo-ventas", name: "Lucía Torres", email: "lucia@equipo.demo" }
+const ADMIN: Person = {
+  userId: "demo-equipo-admin",
+  name: "Mario Huamán",
+  email: "mario@equipo.demo",
+}
+const SALES: Person = {
+  userId: "demo-equipo-ventas",
+  name: "Lucía Torres",
+  email: "lucia@equipo.demo",
+}
 
 const DAY = 86_400_000
 const HOUR = 3_600_000
@@ -148,7 +155,12 @@ export async function fillDemoStoreIn(
     .where(eq(store.id, storeId))
   await tx
     .insert(storeLink)
-    .values({ name: demoLinkName(input.name, storeId), storeId, current: true, createdBy: owner.userId })
+    .values({
+      name: demoLinkName(input.name, storeId),
+      storeId,
+      current: true,
+      createdBy: owner.userId,
+    })
   await tx.insert(storeImage).values([
     {
       storeId,
@@ -290,17 +302,15 @@ export async function fillDemoStoreIn(
       .returning({ id: product.id })
     const productId = row!.id
     products.set(item.name, productId)
-    await tx
-      .insert(productPhoto)
-      .values(
-        photosOf(item).map((photo, position) => ({
-          storeId,
-          productId,
-          position,
-          ...photo,
-          createdBy: owner.userId,
-        })),
-      )
+    await tx.insert(productPhoto).values(
+      photosOf(item).map((photo, position) => ({
+        storeId,
+        productId,
+        position,
+        ...photo,
+        createdBy: owner.userId,
+      })),
+    )
     for (const values of combinations(item.options)) {
       const own = item.priceBy?.[values[0] ?? ""]
       const [variant] = await tx
@@ -483,7 +493,11 @@ export async function fillDemoStoreIn(
     address: "Av. Primavera 123, Surco",
     notes: "Llamar antes de llegar",
     lines: [
-      { variantId: variant(orders.toConfirm.pick), quantity: 1, unitCents: orders.toConfirm.unitCents },
+      {
+        variantId: variant(orders.toConfirm.pick),
+        quantity: 1,
+        unitCents: orders.toConfirm.unitCents,
+      },
     ],
     deliveryCents: 0,
     deliverOn: tomorrow,
@@ -512,7 +526,12 @@ export async function fillDemoStoreIn(
     ],
     paymentMethodId: method("cash"),
   })
-  const partPaid = await receipt(part.id, orders.partPayment.advanceCents, "00556677", method("yape"))
+  const partPaid = await receipt(
+    part.id,
+    orders.partPayment.advanceCents,
+    "00556677",
+    method("yape"),
+  )
   await reviewPayment(tx, owner, storeId, part.id, partPaid.payments.at(-1)!.id, {
     decision: "confirm",
   })
@@ -633,7 +652,8 @@ export async function fillDemoStoreIn(
         author,
         text,
         delivery: author === "customer" ? null : "unsent",
-        actorUserId: author === "sofi" ? SOFI_ACTOR : author === "customer" ? "canal" : SALES.userId,
+        actorUserId:
+          author === "sofi" ? SOFI_ACTOR : author === "customer" ? "canal" : SALES.userId,
         createdAt: new Date(start + i * 60_000),
         ...(author === "sofi" && i === lines.length - 1 && extra.waitingReason
           ? { detail: { handoff: extra.waitingReason } }

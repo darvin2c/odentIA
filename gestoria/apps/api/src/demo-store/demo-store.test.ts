@@ -134,10 +134,14 @@ describe("armar y borrar una tienda de demo", () => {
   const request = (body: AdminRequest) => {
     const text = JSON.stringify(body)
     const id = `msg_demo_${++seq}`
-    return receiveAdminRequest(db.ownerDb, { secret: SECRET }, {
-      headers: new Headers(signMessage({ secret: SECRET, id, body: text })),
-      body: text,
-    })
+    return receiveAdminRequest(
+      db.ownerDb,
+      { secret: SECRET },
+      {
+        headers: new Headers(signMessage({ secret: SECRET, id, body: text })),
+        body: text,
+      },
+    )
   }
   const build = (account: string, kind: (typeof DEMO_STORE_KINDS)[number], name = "Tienda demo") =>
     request({
@@ -160,7 +164,9 @@ describe("armar y borrar una tienda de demo", () => {
     const tables = (await db.ownerDb.execute(sql`
       select c.table_name as name from information_schema.columns c
       join information_schema.tables t on t.table_schema = c.table_schema and t.table_name = c.table_name
-      where c.table_schema = current_schema() and c.column_name = 'store_id' and t.table_type = 'BASE TABLE'`)) as unknown as Array<{ name: string }>
+      where c.table_schema = current_schema() and c.column_name = 'store_id' and t.table_type = 'BASE TABLE'`)) as unknown as Array<{
+      name: string
+    }>
     const found: string[] = []
     for (const { name } of tables) {
       const [row] = (await db.ownerDb.execute(
@@ -183,7 +189,9 @@ describe("armar y borrar una tienda de demo", () => {
       })
       const [empty] = await db.ownerDb.select().from(store).where(eq(store.id, account))
       expect(empty?.demoKind).toBe(kind)
-      expect(await db.ownerDb.select().from(storeMember).where(eq(storeMember.storeId, account))).toEqual([])
+      expect(
+        await db.ownerDb.select().from(storeMember).where(eq(storeMember.storeId, account)),
+      ).toEqual([])
 
       const run = await runDemoBuilds(db.ownerDb as unknown as Db, { files: null })
       expect(run).toEqual({ built: 1, failed: 0 })
@@ -208,9 +216,11 @@ describe("armar y borrar una tienda de demo", () => {
       expect(orders.length).toBeGreaterThanOrEqual(15)
       expect(new Set(orders.map((one) => one.state)).size).toBeGreaterThanOrEqual(4)
       // Ningún teléfono es de una persona real: todos del rango de ficción.
-      for (const { phone } of orders) if (phone) expect(phone.replace(/\D/g, "")).toMatch(/^447700900\d{3}$/)
+      for (const { phone } of orders)
+        if (phone) expect(phone.replace(/\D/g, "")).toMatch(/^447700900\d{3}$/)
       expect(
-        (await db.ownerDb.select().from(conversation).where(eq(conversation.storeId, account))).length,
+        (await db.ownerDb.select().from(conversation).where(eq(conversation.storeId, account)))
+          .length,
       ).toBeGreaterThanOrEqual(10)
       const steps = await progress(account)
       expect(steps[0]).toMatchObject({ status: "building", step: null })
@@ -223,14 +233,35 @@ describe("armar y borrar una tienda de demo", () => {
       expect(links?.n).toBe(0)
 
       // Borrarla se lleva todo lo suyo; lo que pidió la administración queda anotado.
-      expect((await request({ type: "demo.delete", timestamp: new Date().toISOString(), data: { account } })).body).toMatchObject({ status: "done" })
+      expect(
+        (
+          await request({
+            type: "demo.delete",
+            timestamp: new Date().toISOString(),
+            data: { account },
+          })
+        ).body,
+      ).toMatchObject({ status: "done" })
       expect(await db.ownerDb.select().from(store).where(eq(store.id, account))).toEqual([])
       expect(await leftovers(account)).toEqual([])
       expect(
-        (await db.ownerDb.select().from(contractRequestReceipt).where(eq(contractRequestReceipt.storeId, account))).length,
+        (
+          await db.ownerDb
+            .select()
+            .from(contractRequestReceipt)
+            .where(eq(contractRequestReceipt.storeId, account))
+        ).length,
       ).toBeGreaterThan(0)
       // Repetido, ya no estaba.
-      expect((await request({ type: "demo.delete", timestamp: new Date().toISOString(), data: { account } })).body).toMatchObject({ status: "done", message: "La tienda de demo ya no estaba." })
+      expect(
+        (
+          await request({
+            type: "demo.delete",
+            timestamp: new Date().toISOString(),
+            data: { account },
+          })
+        ).body,
+      ).toMatchObject({ status: "done", message: "La tienda de demo ya no estaba." })
     })
   }
 
@@ -240,12 +271,30 @@ describe("armar y borrar una tienda de demo", () => {
       .insert(accountCopy)
       .values({ userId: "u-real", name: "Real", email: "real@tienda.test" })
       .onConflictDoNothing()
-    await db.ownerDb.insert(store).values({ id: account, name: "Real", currency: "PEN", createdBy: "u-real" })
+    await db.ownerDb
+      .insert(store)
+      .values({ id: account, name: "Real", currency: "PEN", createdBy: "u-real" })
     expect((await build(account, "clothing")).body).toMatchObject({ status: "failed" })
-    expect((await request({ type: "demo.delete", timestamp: new Date().toISOString(), data: { account } })).body).toMatchObject({ status: "failed", message: "Esa tienda no es de demo: no se borra." })
+    expect(
+      (
+        await request({
+          type: "demo.delete",
+          timestamp: new Date().toISOString(),
+          data: { account },
+        })
+      ).body,
+    ).toMatchObject({ status: "failed", message: "Esa tienda no es de demo: no se borra." })
     // Aunque alguien le pusiera un tipo de demo, sin su armado no se borra.
     await db.ownerDb.update(store).set({ demoKind: "clothing" }).where(eq(store.id, account))
-    expect((await request({ type: "demo.delete", timestamp: new Date().toISOString(), data: { account } })).body).toMatchObject({ status: "failed" })
+    expect(
+      (
+        await request({
+          type: "demo.delete",
+          timestamp: new Date().toISOString(),
+          data: { account },
+        })
+      ).body,
+    ).toMatchObject({ status: "failed" })
     expect((await db.ownerDb.select().from(store).where(eq(store.id, account))).length).toBe(1)
   })
 
@@ -255,18 +304,42 @@ describe("armar y borrar una tienda de demo", () => {
     DEMO_RECIPES.beauty = { ...good, orders: { ...good.orders, missed: ["No existe", []] } }
     try {
       await build(account, "beauty")
-      expect(await runDemoBuilds(db.ownerDb as unknown as Db, { files: null })).toEqual({ built: 0, failed: 1 })
+      expect(await runDemoBuilds(db.ownerDb as unknown as Db, { files: null })).toEqual({
+        built: 0,
+        failed: 1,
+      })
     } finally {
       DEMO_RECIPES.beauty = good
     }
-    const [job] = await db.ownerDb.select().from(storeDemoBuild).where(eq(storeDemoBuild.storeId, account))
+    const [job] = await db.ownerDb
+      .select()
+      .from(storeDemoBuild)
+      .where(eq(storeDemoBuild.storeId, account))
     expect(job?.state).toBe("failed")
     expect(await db.ownerDb.select().from(product).where(eq(product.storeId, account))).toEqual([])
-    expect(await db.ownerDb.select().from(storeMember).where(eq(storeMember.storeId, account))).toEqual([])
+    expect(
+      await db.ownerDb.select().from(storeMember).where(eq(storeMember.storeId, account)),
+    ).toEqual([])
     expect((await progress(account)).at(-1)).toMatchObject({ status: "failed" })
 
     expect((await build(account, "beauty")).body).toMatchObject({ status: "done" })
-    expect(await runDemoBuilds(db.ownerDb as unknown as Db, { files: null })).toEqual({ built: 1, failed: 0 })
+    expect(await runDemoBuilds(db.ownerDb as unknown as Db, { files: null })).toEqual({
+      built: 1,
+      failed: 0,
+    })
     expect((await progress(account)).at(-1)).toMatchObject({ status: "ready" })
+
+    // Cortado después de llenarla y antes de terminar: el reintento no la llena otra vez.
+    await db.ownerDb
+      .update(storeDemoBuild)
+      .set({ state: "failed" })
+      .where(eq(storeDemoBuild.storeId, account))
+    expect((await build(account, "beauty")).body).toMatchObject({ status: "done" })
+    expect(await runDemoBuilds(db.ownerDb as unknown as Db, { files: null })).toEqual({
+      built: 1,
+      failed: 0,
+    })
+    const products = await db.ownerDb.select().from(product).where(eq(product.storeId, account))
+    expect(products.length).toBe(DEMO_RECIPES.beauty.catalog.length)
   })
 })

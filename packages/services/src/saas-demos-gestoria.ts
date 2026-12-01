@@ -4,7 +4,6 @@ import { type SaasAccountExternalApp, saasAccount } from "@odentia/db/schema/adm
 import { type DemoProgress, saasDemo } from "@odentia/db/schema/admin-demos"
 import { type AppPlaceApp, appPlace, appPlaceMember } from "@odentia/db/schema/auth"
 import { and, eq } from "drizzle-orm"
-import { ServiceError } from "./errors.js"
 
 /**
  * Lo que la administración sabe de una demo de gestorIA (ADR 0096 y 0211): la tienda la arma y la
@@ -40,15 +39,15 @@ export async function isDemoAccount(tx: Db, accountId: string): Promise<boolean>
 /**
  * El avance de una demo (`demo.progress`): `building` la deja «creando», `ready` «lista» y
  * `failed` «fallida» con el motivo de la app. Llegan en desorden si se reintentan: uno más viejo
- * que el último aplicado no pisa. Una que se está borrando no vuelve atrás. Sin demo pedida, es
- * un rechazo (409): la app no lo reintenta.
+ * que el último aplicado no pisa. Una que se está borrando no vuelve atrás. Sin demo pedida (ya
+ * se borró), se recibe sin efecto: así la app no lo reintenta.
  */
 export async function applyDemoProgress(
   tx: Db,
   app: SaasAccountExternalApp,
   event: Extract<AppEvent, { type: "demo.progress" }>,
   now: Date,
-): Promise<string> {
+): Promise<string | null> {
   const { data } = event
   const [account] = await tx
     .select({ id: saasAccount.id })
@@ -63,7 +62,7 @@ export async function applyDemoProgress(
         .limit(1)
         .for("update")
     : []
-  if (!account || !demo) throw new ServiceError("CONFLICT", 409, "La administración no pidió esa demo")
+  if (!account || !demo) return account?.id ?? null
   const at = new Date(event.timestamp)
   if (demo.status === "borrando") return account.id
   if (demo.progressAt && demo.progressAt > at) return account.id
@@ -105,7 +104,8 @@ export async function finishGestoriaDemoDelete(tx: Db, accountId: string): Promi
     .from(saasAccount)
     .where(eq(saasAccount.id, accountId))
     .limit(1)
-  if (!account) return
+  // Solo la cuenta de una demo: una de un cliente nunca se borra por aquí.
+  if (!account || !(await demoOfAccount(tx, accountId))) return
   await tx.delete(saasDemo).where(eq(saasDemo.accountId, accountId))
   if (account.app && account.ref) {
     await tx
@@ -119,16 +119,22 @@ export async function finishGestoriaDemoDelete(tx: Db, accountId: string): Promi
   await tx.delete(saasAccount).where(eq(saasAccount.id, accountId))
 }
 
-/** La app no pudo borrarla (no es demo): vuelve a «lista» con el motivo a la vista. */
+/**
+ * La app no pudo borrarla (no es demo, o se está armando): vuelve a como estaba, «lista» si se
+ * terminó de armar o «fallida» si no, con el motivo a la vista. Con el motivo, ya no vence sola:
+ * la borra una persona.
+ */
 export async function failGestoriaDemoDelete(
   tx: Db,
   accountId: string,
   message: string | null,
 ): Promise<void> {
+  const demo = await demoOfAccount(tx, accountId)
+  const built = demo?.readyAt != null
   await tx
     .update(saasDemo)
     .set({
-      status: "lista",
+      status: built ? "lista" : "fallida",
       error: message ?? "gestorIA no pudo borrar la tienda",
       updatedAt: new Date(),
     })

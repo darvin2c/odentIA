@@ -150,7 +150,10 @@ export const BEAUTY: DemoRecipe = {
           "¡Hola! Soy Sofi. El Corrector líquido en tono claro cuesta S/ 59. Es de cobertura media y viene con aplicador. ¿Te lo envío?",
         ],
         ["customer", "Sí, a Miraflores. Jorge Salinas, Calle Las Flores 140"],
-        ["sofi", "Listo, Jorge: Corrector líquido tono claro con reparto a Miraflores. ¿Lo confirmo?"],
+        [
+          "sofi",
+          "Listo, Jorge: Corrector líquido tono claro con reparto a Miraflores. ¿Lo confirmo?",
+        ],
         ["customer", "Sí"],
         ["sofi", "Anotado. Puedes pagar por Yape y me mandas la captura."],
       ],
@@ -186,8 +189,16 @@ export const BEAUTY: DemoRecipe = {
       ["¿Cuánto dura el sérum abierto?", "Unos 45 días: guárdalo cerrado y lejos del sol."],
     ],
     gaps: [
-      ["Camila Torres", "Hola, ¿el corrector sirve para piel grasa?", "¿El corrector sirve para piel grasa?"],
-      ["Daniela Ruiz", "¿el corrector líquido es para piel grasa?", "¿El corrector sirve para piel grasa?"],
+      [
+        "Camila Torres",
+        "Hola, ¿el corrector sirve para piel grasa?",
+        "¿El corrector sirve para piel grasa?",
+      ],
+      [
+        "Daniela Ruiz",
+        "¿el corrector líquido es para piel grasa?",
+        "¿El corrector sirve para piel grasa?",
+      ],
       ["Paola Vega", "corrector para piel grasa?", "¿El corrector sirve para piel grasa?"],
       ["Sofía Lara", "¿El labial mate reseca los labios?", "¿El labial mate reseca los labios?"],
       ["Mónica Díaz", "¿Ese labial reseca?", "¿El labial mate reseca los labios?"],

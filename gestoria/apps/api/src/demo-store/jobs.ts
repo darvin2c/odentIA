@@ -1,4 +1,11 @@
-import { accountCopy, DEMO_STORE_KINDS, type Db, store, storeDemoBuild } from "@gestoria/db"
+import {
+  accountCopy,
+  DEMO_STORE_KINDS,
+  type Db,
+  store,
+  storeDemoBuild,
+  storeMember,
+} from "@gestoria/db"
 import type { AdminRequest } from "@odentia/contract"
 import { and, asc, eq, inArray, lt, sql } from "drizzle-orm"
 import { moveStoredFiles } from "../bucket-move.js"
@@ -44,7 +51,10 @@ export async function acceptDemoBuild(
       message: build.state === "ready" ? "La tienda de demo ya está lista." : "Ya se está armando.",
     }
   if (!isCurrency(data.currency))
-    return { status: "failed", message: `gestorIA no vende en ${data.currency}: elige otra moneda.` }
+    return {
+      status: "failed",
+      message: `gestorIA no vende en ${data.currency}: elige otra moneda.`,
+    }
   // La copia de la cuenta de quien la presenta: la de la administración hasta que entre.
   await tx
     .insert(accountCopy)
@@ -190,26 +200,38 @@ export async function runDemoBuilds(ownerDb: Db, deps: DemoRunDeps, now = new Da
   }
   try {
     const recipe = DEMO_RECIPES[job.kind]
-    await ownerDb.transaction(async (raw) => {
-      await fillDemoStoreIn(
-        raw as unknown as Db,
-        {
-          storeId: job.storeId,
-          name: job.name,
-          presenter: { userId: job.presenterUserId, name: job.presenterName, email: job.presenterEmail },
-        },
-        recipe,
-        deps.files,
-        async (step) => {
-          await report(ownerDb, job.storeId, {
-            state: "building",
-            step,
-            done: DEMO_STEPS.indexOf(step),
-          })
-          await nudge()
-        },
-      )
-    })
+    // Ya llena (se cortó después de llenarla, antes de terminar): no se llena otra vez, se sigue
+    // con las fotos. Su equipo nace en el mismo llenado, así que con equipo, está llena.
+    const [filled] = await ownerDb
+      .select({ userId: storeMember.userId })
+      .from(storeMember)
+      .where(eq(storeMember.storeId, job.storeId))
+      .limit(1)
+    if (!filled)
+      await ownerDb.transaction(async (raw) => {
+        await fillDemoStoreIn(
+          raw as unknown as Db,
+          {
+            storeId: job.storeId,
+            name: job.name,
+            presenter: {
+              userId: job.presenterUserId,
+              name: job.presenterName,
+              email: job.presenterEmail,
+            },
+          },
+          recipe,
+          deps.files,
+          async (step) => {
+            await report(ownerDb, job.storeId, {
+              state: "building",
+              step,
+              done: DEMO_STEPS.indexOf(step),
+            })
+            await nudge()
+          },
+        )
+      })
     // Las fotos a su bucket, como las de cualquier tienda: sin buckets, se quedan en la base.
     await report(ownerDb, job.storeId, {
       state: "building",
@@ -257,10 +279,12 @@ export async function deleteDemoStore(tx: Db, storeId: string): Promise<Result> 
     .from(store)
     .where(eq(store.id, storeId))
   if (!shop) return { status: "done", message: "La tienda de demo ya no estaba." }
+  // Con candado: el trabajo no la toma para armarla mientras se borra (y si la está armando, espera).
   const [build] = await tx
     .select({ state: storeDemoBuild.state })
     .from(storeDemoBuild)
     .where(eq(storeDemoBuild.storeId, storeId))
+    .for("update")
   if (!shop.demoKind || !build)
     return { status: "failed", message: "Esa tienda no es de demo: no se borra." }
   if (build.state === "building")
@@ -294,6 +318,8 @@ export async function deleteDemoStore(tx: Db, storeId: string): Promise<Result> 
   }
   if (pending.length > 0)
     throw new Error(`demo: no se pudo borrar lo de ${pending.join(", ")} de la tienda ${storeId}`)
-  await tx.delete(store).where(and(eq(store.id, storeId), inArray(store.demoKind, [...DEMO_STORE_KINDS])))
+  await tx
+    .delete(store)
+    .where(and(eq(store.id, storeId), inArray(store.demoKind, [...DEMO_STORE_KINDS])))
   return { status: "done", message: "Tienda de demo borrada." }
 }

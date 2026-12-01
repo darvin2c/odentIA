@@ -203,14 +203,25 @@ export const FOOTWEAR: DemoRecipe = {
     },
     answers: [
       ["¿Hacen cambios?", "Sí, de talla dentro de 7 días, con la caja y sin usar."],
-      ["¿Dónde están?", "En Jr. Gamarra 650, La Victoria, stand 214. Puedes recoger de lunes a sábado."],
+      [
+        "¿Dónde están?",
+        "En Jr. Gamarra 650, La Victoria, stand 214. Puedes recoger de lunes a sábado.",
+      ],
       ["¿Cómo se limpian las zapatillas blancas?", "Con un paño húmedo, sin lavadora."],
     ],
     gaps: [
-      ["Camila Torres", "Hola, ¿la zapatilla blanca es de cuero?", "¿La zapatilla blanca es de cuero?"],
+      [
+        "Camila Torres",
+        "Hola, ¿la zapatilla blanca es de cuero?",
+        "¿La zapatilla blanca es de cuero?",
+      ],
       ["Daniela Ruiz", "¿Es de cuero la blanca o sintética?", "¿La zapatilla blanca es de cuero?"],
       ["Paola Vega", "la blanca es cuero?", "¿La zapatilla blanca es de cuero?"],
-      ["Sofía Lara", "¿El botín marrón viene en horma chica?", "¿La horma del botín marrón es chica?"],
+      [
+        "Sofía Lara",
+        "¿El botín marrón viene en horma chica?",
+        "¿La horma del botín marrón es chica?",
+      ],
       ["Mónica Díaz", "¿La horma del botín es chica?", "¿La horma del botín marrón es chica?"],
       ["Rocío Salas", "¿Dan boleta o factura?", "¿Dan boleta o factura?"],
     ],

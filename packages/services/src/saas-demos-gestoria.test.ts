@@ -217,16 +217,17 @@ describe("el avance que avisa gestorIA", () => {
     expect(still?.status).toBe("pendiente")
   })
 
-  it("una demo lista no se vuelve a armar; sin demo pedida el aviso se rechaza", async () => {
+  it("una demo lista no se vuelve a armar; sin demo pedida (ya borrada) el aviso se recibe sin efecto", async () => {
     const { demo, store } = await ask("Estilo Lima", { kind: "clothing" })
     await receiveAppEvent(ownerDb, "gestoria", "l1", progress(store, at(1), { status: "ready", done: 6 }), at(1))
     await expect(resetDemo(ownerDb, admin, demo.id, [SENDER])).rejects.toMatchObject({
       status: 409,
       message: "Las demos de gestorIA no se vuelven a armar: bórrala y crea otra.",
     })
+    // Así la app no lo reintenta para siempre.
     await expect(
       receiveAppEvent(ownerDb, "gestoria", "x1", progress("00000000-0000-4000-8000-000000000000", at(1), { status: "building" }), at(1)),
-    ).rejects.toMatchObject({ status: 409 })
+    ).resolves.toEqual({ repeated: false })
   })
 })
 
@@ -339,6 +340,21 @@ describe("borrar la demo de una tienda", () => {
     await deliverAppContractRequests(ownerDb, [SENDER], { fetch, now: soon(1) })
     const [row] = await ownerDb.select().from(saasDemo).where(eq(saasDemo.id, demo.id))
     expect(row).toMatchObject({ status: "lista", error: "No es una demo" })
+  })
+
+  it("si no se pudo borrar una que no terminó de armarse, vuelve a «fallida», no a «lista»", async () => {
+    const { demo, store, account } = await ask("Pisa Bonito", { kind: "footwear" })
+    await receiveAppEvent(ownerDb, "gestoria", "pb1", progress(store, at(1), { status: "failed", message: "Se cortó" }), at(1))
+    await ownerDb
+      .update(appContractRequest)
+      .set({ status: "done", doneAt: at(1) })
+      .where(and(eq(appContractRequest.accountId, account.id), eq(appContractRequest.type, "demo.build")))
+    await ownerDb.transaction((tx) => deleteDemo(tx, admin, demo.id, "Pisa Bonito", [SENDER], at(2)))
+    const fetch = (async () =>
+      Response.json({ status: "failed", message: "Se está armando: bórrala cuando termine." })) as typeof globalThis.fetch
+    await deliverAppContractRequests(ownerDb, [SENDER], { fetch, now: soon(1) })
+    const [row] = await ownerDb.select().from(saasDemo).where(eq(saasDemo.id, demo.id))
+    expect(row?.status).toBe("fallida")
   })
 })
 

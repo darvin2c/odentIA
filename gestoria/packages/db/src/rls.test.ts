@@ -174,6 +174,15 @@ describe("las reglas de cada tienda", () => {
         tx.update(store).set({ demoKind: "clothing" }).where(sql`true`),
       ),
     ).rejects.toThrow()
+    const fake = randomUUID()
+    await expect(
+      withPerson(db.appDb, rosa, async (tx) => {
+        await enterStore(tx, fake)
+        await tx
+          .insert(store)
+          .values({ id: fake, name: "Falsa", currency: "PEN", createdBy: rosa.userId, demoKind: "beauty" })
+      }),
+    ).rejects.toThrow()
     // Una invitación no cambia de correo ni de rol.
     await expect(
       withPerson(db.appDb, { ...rosa, storeId: calzados }, (tx) =>

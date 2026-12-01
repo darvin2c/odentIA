@@ -25,4 +25,8 @@ ALTER TABLE "contract_outbox" DROP CONSTRAINT "contract_outbox_type_check";--> s
 ALTER TABLE "store" ADD COLUMN "demo_kind" text;--> statement-breakpoint
 CREATE INDEX "store_demo_build_state_idx" ON "store_demo_build" USING btree ("state","created_at");--> statement-breakpoint
 ALTER TABLE "contract_outbox" ADD CONSTRAINT "contract_outbox_type_check" CHECK (type IN ('account.opened','usage.counted','support.requested','payment.receipt','team.changed','demo.progress'));--> statement-breakpoint
-ALTER TABLE "store" ADD CONSTRAINT "store_demo_kind_check" CHECK (demo_kind IN ('footwear','clothing','beauty'));
+ALTER TABLE "store" ADD CONSTRAINT "store_demo_kind_check" CHECK (demo_kind IN ('footwear','clothing','beauty'));--> statement-breakpoint
+-- Una tienda de demo la marca solo el sistema (ADR 0254): la aplicación no crea una con su tipo.
+DROP POLICY store_create ON store;--> statement-breakpoint
+CREATE POLICY store_create ON store FOR INSERT TO gestoria_app
+  WITH CHECK (id = app_store_id() AND created_by = app_user_id() AND demo_kind IS NULL);
