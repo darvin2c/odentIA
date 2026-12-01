@@ -97,7 +97,7 @@ const lookReply = () => ({
     datos: [{ clave: "material", valor: "lona", de: "foto", porque: "Se ve la trama" }],
     palabras: ["zapatilla", "lona"],
     descripcion:
-      "**Para la que camina todo el día.**\nSales temprano y vuelves tarde.\n\n- En negro\n_Escríbenos tu talla._",
+      "Zapatilla de lona negra, de caña baja y con suela blanca.",
   }),
   usage: { input: 2000, cached: 0, output: 300 },
 })
@@ -132,7 +132,7 @@ const FULL = {
   name: "Zapatilla urbana",
   category: "Zapatillas",
   description:
-    "**Para la que camina todo el día.**\nSales temprano y vuelves tarde.\n\n- En negro\n_Escríbenos tu talla._",
+    "Zapatilla de lona negra, de caña baja y con suela blanca.",
   listPriceCents: 12900,
   minPriceCents: 11000,
   costCents: 6800,
