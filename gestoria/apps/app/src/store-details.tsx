@@ -1,14 +1,17 @@
 import { Badge, Button, cn, Skeleton, toast } from "@odentia/ui"
+import { ToggleGroup, ToggleGroupItem } from "@odentia/ui/components/toggle-group"
 import {
   ConfirmDialog,
   type CountryCode,
   countryOptions,
   ErrorState,
   FormDrawer,
+  FormFieldGroup,
   normalizeCountry,
   openSupportRequest,
   RadioChips,
   SkeletonRegion,
+  TimeSelect,
   useAppForm,
   useFormSurface,
 } from "@odentia/ui-patterns"
@@ -142,6 +145,17 @@ export function StoreDataPage() {
     </>
   )
 }
+
+/** Los días de la semana, ISO 8601: 1 = lunes … 7 = domingo. */
+const WEEK = [
+  { value: 1, short: "Lun", label: "Lunes" },
+  { value: 2, short: "Mar", label: "Martes" },
+  { value: 3, short: "Mié", label: "Miércoles" },
+  { value: 4, short: "Jue", label: "Jueves" },
+  { value: 5, short: "Vie", label: "Viernes" },
+  { value: 6, short: "Sáb", label: "Sábado" },
+  { value: 7, short: "Dom", label: "Domingo" },
+]
 
 function InlineLink({ to, children }: { to: string; children: ReactNode }) {
   return (
@@ -670,19 +684,95 @@ function DataForm({
               </p>
             )}
           </Row>
-          <Row label="Horario de atención">
-            <p>
-              {profile.hours ? (
-                <>
-                  <b className="text-foreground">{profile.hours.replace(/\.$/, "")}</b>. Es el que
-                  usa Sofi para decir cuándo responde una persona. Se cambia en{" "}
-                </>
-              ) : (
-                <>Sin horario todavía. Con él, Sofi dice cuándo responde una persona. Ponlo en </>
-              )}
-              <InlineLink to={`${base}/settings/sofi`}>Sofi</InlineLink>
-            </p>
-          </Row>
+          {/* El horario de atención (decisión 10 de «gestorIA · Sofi, solo lo suyo»): es un dato de
+              la tienda y se cambia aquí. Sofi lo usa para decir cuándo responde una persona; qué
+              hace fuera de él se elige en Sofi. No es el horario en que Sofi escribe primero
+              (ese es de Argos). */}
+          <form.AppField name="hoursOn">
+            {() => (
+              <ToggleField
+                label="Horario de atención"
+                description={
+                  <>
+                    Con él, Sofi dice cuándo responde una persona. Qué hace fuera de él se elige en{" "}
+                    <InlineLink to={`${base}/sofi`}>Sofi</InlineLink>.
+                  </>
+                }
+              />
+            )}
+          </form.AppField>
+          {values.hoursOn ? (
+            <>
+              <form.AppField name="days" validators={check("days")}>
+                {(field) => (
+                  <FormFieldGroup legend="Días de atención">
+                    {(control) => (
+                      <ToggleGroup
+                        aria-label="Días de atención"
+                        aria-describedby={control.describedBy}
+                        multiple
+                        spacing={1}
+                        className="flex-wrap"
+                        value={field.state.value.map(String)}
+                        onValueChange={(next: unknown[]) =>
+                          field.handleChange(
+                            next
+                              .map(Number)
+                              .filter((d) => d >= 1 && d <= 7)
+                              .sort((a, b) => a - b),
+                          )
+                        }
+                      >
+                        {WEEK.map((day) => (
+                          <ToggleGroupItem
+                            key={day.value}
+                            value={String(day.value)}
+                            aria-label={day.label}
+                            variant="outline"
+                            className="min-h-11 min-w-12 rounded-full aria-pressed:border-primary aria-pressed:bg-primary aria-pressed:text-primary-foreground sm:min-h-9"
+                          >
+                            {day.short}
+                          </ToggleGroupItem>
+                        ))}
+                      </ToggleGroup>
+                    )}
+                  </FormFieldGroup>
+                )}
+              </form.AppField>
+              <div className="grid grid-cols-2 gap-3 sm:max-w-sm">
+                <form.AppField name="from">
+                  {(field) => (
+                    <field.Control label="Desde">
+                      {(control) => (
+                        <TimeSelect
+                          id={control.id}
+                          aria-describedby={control.describedBy}
+                          invalid={control.invalid}
+                          value={field.state.value}
+                          onChange={(next) => field.handleChange(next)}
+                        />
+                      )}
+                    </field.Control>
+                  )}
+                </form.AppField>
+                <form.AppField name="to" validators={check("to")}>
+                  {(field) => (
+                    <field.Control label="Hasta">
+                      {(control) => (
+                        <TimeSelect
+                          id={control.id}
+                          aria-describedby={control.describedBy}
+                          invalid={control.invalid}
+                          value={field.state.value}
+                          onChange={(next) => field.handleChange(next)}
+                        />
+                      )}
+                    </field.Control>
+                  )}
+                </form.AppField>
+              </div>
+            </>
+          ) : null}
         </FormSection>
 
         <FormSection title="Pedidos" className="gap-5 sm:gap-5">
