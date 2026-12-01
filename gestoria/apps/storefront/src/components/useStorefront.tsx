@@ -3,6 +3,7 @@ import type { Showcase } from "@gestoria/app/storefront/lib"
 import { VpFreeBar, VpSheet, VpSofiBubble } from "@gestoria/app/storefront/product"
 import { X } from "lucide-react"
 import { useEffect, useState } from "react"
+import { holdWords } from "../lib/cart"
 import {
   type AddedResultDetail,
   type CartLiveDetail,
@@ -77,7 +78,8 @@ export function AddedSheet({
       <VpSofiBubble mood="happy">
         {added.productName}
         {added.size ? ` talla ${added.size}` : ""} está en tu carrito.
-        {hours > 0 ? ` Te lo separo ${hours === 1 ? "1 hora" : `${hours} horas`}.` : ""}
+        {/* Agregar no separa (lo separa el pedido): se dice lo que pasará al pedir. */}
+        {hours > 0 ? ` Al pedir, te lo separamos ${holdWords(hours)}.` : ""}
       </VpSofiBubble>
       {added.free ? <VpFreeBar currency={currency} note={added.free} /> : null}
       <button

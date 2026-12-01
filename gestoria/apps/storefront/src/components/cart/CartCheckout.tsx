@@ -21,6 +21,7 @@ import {
   countOf,
   type DeliveryOption,
   freeNoteOf,
+  holdWords,
   hoursText,
   orderPath,
   type PaymentOption,
@@ -490,22 +491,8 @@ export function CartCheckout({ store }: { store: Showcase["store"] }) {
 
   // Emitir estado enriquecido (`cartLive`) para portada, producto y panel de Sofi.
   const count = countOf(data)
-  const [holdAnchorMs, setHoldAnchorMs] = useState<number | null>(null)
-  useEffect(() => {
-    if (count > 0 && holdHours > 0 && !data?.order?.heldUntil) {
-      setHoldAnchorMs((prev) => prev ?? Date.now())
-    } else if (count === 0) {
-      setHoldAnchorMs(null)
-    }
-  }, [count, holdHours, data?.order?.heldUntil])
-
-  const cartHoldUntil = useMemo(() => {
-    if (data?.order?.heldUntil) return data.order.heldUntil
-    if (count > 0 && holdHours > 0 && holdAnchorMs !== null) {
-      return new Date(holdAnchorMs + holdHours * 3_600_000).toISOString()
-    }
-    return null
-  }, [data?.order?.heldUntil, count, holdHours, holdAnchorMs])
+  // El carrito no separa (lo separa el pedido, con su `held_until`): la hora sale solo del pedido.
+  const heldUntil = data?.order?.heldUntil ?? null
 
   // Lo que lleva, con su foto y su talla en palabras: para la portada, la ficha, Sofi y WhatsApp.
   const liveLines = useMemo<CartLiveDetail["lines"]>(
@@ -600,7 +587,7 @@ export function CartCheckout({ store }: { store: Showcase["store"] }) {
       currency: data?.currency ?? store.currency,
       cartOpen: open,
       holdHours,
-      heldUntil: data?.order?.heldUntil ?? (count > 0 ? cartHoldUntil : null),
+      heldUntil,
       customerName:
         data?.order?.customerName || data?.delivery?.customerName?.split(/\s+/)[0] || null,
       orderCode: data?.order?.code ?? null,
@@ -618,8 +605,8 @@ export function CartCheckout({ store }: { store: Showcase["store"] }) {
     return () => window.removeEventListener(EVENTS.ready, onReady)
   }, [
     cart.loaded,
-    cartHoldUntil,
     count,
+    heldUntil,
     data,
     editingDelivery,
     holdHours,
@@ -969,7 +956,7 @@ export function CartCheckout({ store }: { store: Showcase["store"] }) {
   }
 
   const hasItems = Boolean(pending ? pending.lines.length : data?.lines.length)
-  const activeHeldUntil = pending ? pending.heldUntil : hasItems ? cartHoldUntil : null
+  const activeHeldUntil = pending ? pending.heldUntil : null
   const expired = Boolean(pending?.heldUntil && Date.parse(pending.heldUntil) <= Date.now())
   const headerSubtitle = released
     ? "Tu carrito"
@@ -1183,6 +1170,9 @@ export function CartCheckout({ store }: { store: Showcase["store"] }) {
                     ? "El separado venció"
                     : `Te lo separamos hasta ${untilWords(activeHeldUntil)}`}
                 </p>
+              ) : hasItems && holdHours > 0 ? (
+                // Antes de pedir no hay nada separado: se dice lo que pasará al pedir.
+                <p className="reloj">⏱ Al pedir, te lo separamos {holdWords(holdHours)}</p>
               ) : null}
 
               {aviso ? (
@@ -1291,7 +1281,9 @@ export function CartCheckout({ store }: { store: Showcase["store"] }) {
                               <b>{line.productName ?? "Producto ya no disponible"}</b>
                               <p className="vp-muted">{detailParts.join(" · ")}</p>
                               {line.problem ? <p className="mal">{line.problem.message}</p> : null}
-                              {line.promotion?.flash ? <LineFlash flash={line.promotion.flash} /> : null}
+                              {line.promotion?.flash ? (
+                                <LineFlash flash={line.promotion.flash} />
+                              ) : null}
                             </div>
                             <span className="der">
                               {line.unitCents !== null ? (
