@@ -17,7 +17,7 @@ type Correction = "void" | "credit_note"
 type CorrectionView = {
   kind: Correction
   alreadyPartial: boolean
-  lines: Array<{ index: number; label: string; quantity: number }>
+  lines: Array<{ index: number; label: string; quantity: number; unitCents: number }>
 }
 type Document = {
   id: string
@@ -51,6 +51,7 @@ export function TaxOrder({ order }: { order: OrderDetail }) {
   const { store } = useStoreContext()
   const [confirm, setConfirm] = useState(false)
   const [reason, setReason] = useState("")
+  const [reasonCode, setReasonCode] = useState<"06" | "01">("06")
   const [saleForm, setSaleForm] = useState(false)
   const [dni, setDni] = useState("")
   const [name, setName] = useState("")
@@ -76,7 +77,9 @@ export function TaxOrder({ order }: { order: OrderDetail }) {
         body: kind
           ? {
               kind,
-              reason,
+              reason:
+                partial || query.data?.correction?.alreadyPartial ? "Devolución parcial" : reason,
+              ...(kind === "credit_note" ? { reasonCode } : {}),
               ...(partial || query.data?.correction?.alreadyPartial
                 ? {
                     items: Object.entries(quantities)
@@ -158,6 +161,16 @@ export function TaxOrder({ order }: { order: OrderDetail }) {
         ? "Emitir factura"
         : "Emitir boleta"
   const correctionLabel = correction === "void" ? "Dar de baja" : "Emitir nota de crédito"
+  const source = data.documents.find((doc) => doc.kind === "receipt" || doc.kind === "invoice")
+  const documentType = source?.kind === "invoice" ? "factura" : "boleta"
+  const customerFirstName = order.customerName.trim().split(/\s+/)[0] || "la clienta"
+  const fiscalMoney = (cents: number) =>
+    `${order.currency === "PEN" ? "S/" : order.currency} ${(cents / 100).toFixed(2)}`
+  const selectedTotal =
+    data.correction?.lines.reduce(
+      (sum, line) => sum + (quantities[line.index] ?? 0) * line.unitCents,
+      0,
+    ) ?? 0
   return (
     <Block title="Comprobantes">
       {data.documents.map((doc) => (
@@ -270,85 +283,154 @@ export function TaxOrder({ order }: { order: OrderDetail }) {
         </Button>
       ) : null}
       {correction && confirm ? (
-        <Dialog open={confirm} onOpenChange={setConfirm}>
-          <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-md">
-            <DialogTitle>{correctionLabel}</DialogTitle>
-            <DialogDescription>
-              {
-                data.documents.find((doc) => doc.kind === "receipt" || doc.kind === "invoice")
-                  ?.number
-              }
-              {" · "}
-              {money(order.totalCents, order.currency)}
+        <Dialog
+          open={confirm}
+          onOpenChange={(open) => {
+            if (!open) setPartial(false)
+            setConfirm(open)
+          }}
+        >
+          <DialogContent
+            showCloseButton={false}
+            className="max-h-[90dvh] gap-0 overflow-y-auto rounded-xl p-0 sm:max-w-md"
+          >
+            <DialogTitle className="px-5 pt-5 text-base font-bold">{correctionLabel}</DialogTitle>
+            <DialogDescription className="px-5 pt-3 text-sm text-foreground">
+              {correction === "credit_note" && !isPartial ? (
+                <>
+                  Deja sin efecto la {documentType} <strong>{source?.number}</strong> de{" "}
+                  {order.customerName} por <strong>{fiscalMoney(order.totalCents)}</strong>.
+                </>
+              ) : isPartial ? (
+                <>
+                  De la {documentType} <strong>{source?.number}</strong> por{" "}
+                  {fiscalMoney(order.totalCents)}, ¿qué devolvió?
+                </>
+              ) : (
+                <>
+                  {source?.number} · {money(order.totalCents, order.currency)}
+                </>
+              )}
             </DialogDescription>
             <form
-              className="grid gap-2"
+              className="grid gap-3 px-5 pt-3"
               onSubmit={(event) => {
                 event.preventDefault()
                 action.mutate(correction)
               }}
             >
-              <p className="text-sm">Al confirmar, se enviará la solicitud a SUNAT.</p>
-              {correction === "credit_note" && !data.correction?.alreadyPartial ? (
-                <label className="flex items-center gap-2 text-sm">
-                  <input
-                    type="checkbox"
-                    checked={partial}
-                    onChange={(event) => setPartial(event.currentTarget.checked)}
-                  />
-                  Devolución parcial
+              {correction === "credit_note" && !isPartial ? (
+                <label className="grid gap-1 text-sm font-medium">
+                  Motivo
+                  <select
+                    className="h-10 rounded-lg border bg-background px-3 font-normal"
+                    value={partial ? "07" : reasonCode}
+                    onChange={(event) => {
+                      const value = event.currentTarget.value
+                      setPartial(value === "07")
+                      if (value === "06" || value === "01") setReasonCode(value)
+                    }}
+                  >
+                    <option value="06">Devolución total</option>
+                    <option value="07">Devolución parcial</option>
+                    <option value="01">Anulación de la operación</option>
+                  </select>
                 </label>
               ) : null}
               {isPartial
                 ? data.correction?.lines.map((line) => (
                     <label
                       key={line.index}
-                      className="flex items-center justify-between gap-2 text-sm"
+                      className={`flex min-h-11 items-center gap-2 rounded-lg border px-3 py-2 text-sm ${quantities[line.index] ? "border-primary bg-primary/5" : ""}`}
                     >
-                      <span>
-                        {line.label}{" "}
-                        <span className="text-muted-foreground">· quedan {line.quantity}</span>
-                      </span>
-                      <Input
-                        type="number"
-                        inputMode="numeric"
-                        min={0}
-                        max={line.quantity}
-                        className="w-20"
-                        value={quantities[line.index] ?? 0}
+                      <input
+                        type="checkbox"
+                        className="size-4 shrink-0 appearance-none rounded-full border-2 border-muted-foreground checked:border-[5px] checked:border-primary focus-visible:outline-2 focus-visible:outline-ring"
+                        checked={Boolean(quantities[line.index])}
                         onChange={(event) =>
                           setQuantities({
                             ...quantities,
-                            [line.index]: Number(event.currentTarget.value),
+                            [line.index]: event.currentTarget.checked ? line.quantity : 0,
                           })
                         }
                       />
+                      <span>
+                        {line.quantity} {line.label}{" "}
+                        <strong>{fiscalMoney(line.quantity * line.unitCents)}</strong>
+                      </span>
+                      {line.quantity > 1 && (
+                        <Input
+                          aria-label={`Cantidad de ${line.label}`}
+                          type="number"
+                          inputMode="numeric"
+                          min={0}
+                          max={line.quantity}
+                          className="w-20"
+                          value={quantities[line.index] ?? 0}
+                          onChange={(event) =>
+                            setQuantities({
+                              ...quantities,
+                              [line.index]: Number(event.currentTarget.value),
+                            })
+                          }
+                        />
+                      )}
                     </label>
                   ))
                 : null}
-              <label className="grid gap-1 text-sm">
-                Motivo
-                <Input
-                  value={reason}
-                  onChange={(event) => setReason(event.currentTarget.value)}
-                  minLength={3}
-                  maxLength={100}
-                  required
-                />
-              </label>
-              <div className="flex flex-wrap gap-2">
-                <Button type="button" variant="outline" onClick={() => setConfirm(false)}>
-                  Cancelar
-                </Button>
+              {isPartial && (
+                <p className="text-xs text-muted-foreground">
+                  La nota sale solo por lo marcado: {fiscalMoney(selectedTotal)}.
+                </p>
+              )}
+              {!isPartial && (
+                <label className="grid gap-1 text-sm font-medium">
+                  {correction === "credit_note" ? "Detalle (sale impreso)" : "Motivo"}
+                  <Input
+                    className="rounded-lg bg-background font-normal"
+                    value={reason}
+                    onChange={(event) => setReason(event.currentTarget.value)}
+                    minLength={3}
+                    maxLength={100}
+                    required
+                  />
+                </label>
+              )}
+              {correction === "credit_note" && !isPartial && (
+                <p className="text-xs text-muted-foreground">
+                  Se envía a SUNAT y le llega a {customerFirstName}. La devolución del dinero se
+                  anota aparte, en Pagos.
+                </p>
+              )}
+              {action.error && (
+                <p role="alert" className="text-sm text-destructive">
+                  {action.error.message}
+                </p>
+              )}
+              <div className="-mx-5 mt-1 flex flex-wrap justify-end gap-2 border-t px-5 py-3">
+                {!isPartial && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    className="rounded-lg border-border bg-background"
+                    onClick={() => {
+                      setPartial(false)
+                      setConfirm(false)
+                    }}
+                  >
+                    Ahora no
+                  </Button>
+                )}
                 <Button
                   type="submit"
+                  className="rounded-lg"
                   disabled={
                     action.isPending ||
-                    reason.trim().length < 3 ||
+                    (!isPartial && reason.trim().length < 3) ||
                     (isPartial && !Object.values(quantities).some((quantity) => quantity > 0))
                   }
                 >
-                  {correctionLabel}
+                  {isPartial ? `Emitir por ${fiscalMoney(selectedTotal)}` : correctionLabel}
                 </Button>
               </div>
             </form>

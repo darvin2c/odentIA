@@ -40,6 +40,7 @@ import {
   taxCredentialsInput,
   taxSettings,
   taxSettingsInput,
+  taxTrialPdf,
   taxpayerLookupInput,
   trialTaxInput,
 } from "./tax/settings.js"
@@ -2003,6 +2004,22 @@ export function createApp(deps: AppDeps) {
           "No pudimos comprobar la boleta de prueba. Inténtalo de nuevo.",
         )
       }
+    })
+  })
+  app.get("/api/stores/:id/settings/tax/trial/:docId/pdf", async (c) => {
+    const { id, docId } = c.req.param()
+    return inStore(deps.appDb, c.get("person"), id, "settings", async () => {
+      if (!deps.tax || !/^[\w-]{1,100}$/.test(docId))
+        throw new StoreError(404, "NOT_FOUND", "No encontramos esa prueba.")
+      const pdf = await taxTrialPdf(deps.ownerDb, deps.tax, id, docId).catch(() => {
+        throw new StoreError(404, "NOT_FOUND", "El PDF de la prueba todavía no está disponible.")
+      })
+      return c.body(new Uint8Array(pdf), 200, {
+        "content-type": "application/pdf",
+        "content-disposition": 'attachment; filename="boleta-de-prueba.pdf"',
+        "cache-control": "private, no-store",
+        "x-content-type-options": "nosniff",
+      })
     })
   })
   app.get("/api/stores/:id/orders/:orderId/tax-documents", async (c) => {

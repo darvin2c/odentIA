@@ -277,6 +277,19 @@ export async function issueTaxTrial(
   return { id: result.id, number: result.full_number, state: result.status }
 }
 
+export async function taxTrialPdf(db: Db, deps: TaxDeps, storeId: string, id: string) {
+  const [connection] = await db
+    .select({ token: taxConnection.testToken })
+    .from(taxConnection)
+    .where(eq(taxConnection.storeId, storeId))
+  if (!connection?.token) throw new StoreError(404, "NOT_FOUND", "No encontramos esa prueba.")
+  const issuer = emitayDocuments(openSecret(deps.key, storeId, connection.token))
+  const document = await issuer.fetch(id)
+  if (document.livemode || !["accepted", "observed"].includes(document.status))
+    throw new StoreError(404, "NOT_FOUND", "El PDF de la prueba todavía no está disponible.")
+  return issuer.pdf(id)
+}
+
 export async function saveTaxCredentials(
   db: Db,
   deps: TaxDeps,

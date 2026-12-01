@@ -1,4 +1,5 @@
 import { Badge, Button, Input } from "@odentia/ui"
+import { Switch } from "@odentia/ui/components/switch"
 import { ErrorState, LoadingState } from "@odentia/ui-patterns"
 import { useMutation, useQuery } from "@tanstack/react-query"
 import { Link } from "@tanstack/react-router"
@@ -142,7 +143,7 @@ export function TaxSettingsPage() {
   })
   const details = useQuery({
     queryKey: ["tax-store-details", store.id],
-    queryFn: () => api<StoreProfile>(`${base}/details`),
+    queryFn: async () => (await api<{ details: StoreProfile }>(`${base}/details`)).details,
   })
   const settings = useMutation({
     mutationFn: (input: Partial<Settings>) =>
@@ -171,11 +172,25 @@ export function TaxSettingsPage() {
   })
   const trial = useMutation({
     mutationFn: () =>
-      api<{ number: string; state: string }>(`${base}/settings/tax/trial`, {
+      api<{ id: string; number: string; state: string }>(`${base}/settings/tax/trial`, {
         method: "POST",
         body: { ubigeo: trialCode, requestId: trialId },
       }),
-    onSuccess: () => setTrialId(crypto.randomUUID()),
+    onSuccess: () => {
+      setTrialId(crypto.randomUUID())
+      setTrialOpen(false)
+    },
+  })
+  const trialPdf = useMutation({
+    mutationFn: async (id: string) => {
+      const file = await api<Blob>(`${base}/settings/tax/trial/${id}/pdf`, { as: "blob" })
+      const url = URL.createObjectURL(file)
+      const link = document.createElement("a")
+      link.href = url
+      link.download = "boleta-de-prueba.pdf"
+      link.click()
+      setTimeout(() => URL.revokeObjectURL(url), 60_000)
+    },
   })
   const disconnect = useMutation({
     mutationFn: () => api(`${base}/settings/tax/disconnect`, { method: "POST" }),
@@ -191,7 +206,12 @@ export function TaxSettingsPage() {
   const state = query.data
   const tax = details.data?.tax
   const problem =
-    credentials.error ?? settings.error ?? documentChoice.error ?? trial.error ?? disconnect.error
+    credentials.error ??
+    settings.error ??
+    documentChoice.error ??
+    trial.error ??
+    trialPdf.error ??
+    disconnect.error
   const canInvoice = Boolean(tax && !tax.invoiceBlock)
   return (
     <>
@@ -213,17 +233,23 @@ export function TaxSettingsPage() {
                   ? state.firstLiveAccepted
                     ? "Solo salen comprobantes reales para pedidos nuevos."
                     : "El primer comprobante de una venta nueva confirmará tus claves."
-                  : "Faltan tus claves de SUNAT. Los comprobantes de prueba no tienen valor tributario.")}
+                  : "Ya puedes emitir boletas de prueba: van al ambiente de prueba de SUNAT y no valen. Para emitir de verdad faltan tus claves de SUNAT. Una vez revisadas, solo se emitirán comprobantes reales para pedidos nuevos.")}
             </p>
           </div>
           <div className="grid gap-4">
             <section className="hidden gap-2 rounded-xl border bg-card p-4 md:grid">
-              <h2 className="font-semibold">Tu empresa</h2>
+              <div className="flex justify-between">
+                <h2 className="font-semibold">Tu empresa</h2>
+                {tax?.taxId && <Badge variant="outline">Listo</Badge>}
+              </div>
               <span className="text-sm text-muted-foreground">RUC</span>
-              <p>{tax?.taxId ?? "Falta el RUC en Datos de la tienda"}</p>
+              <p className="rounded-lg border px-3 py-2">
+                {tax?.taxId ?? "Falta el RUC en Datos de la tienda"}
+              </p>
               <p className="text-sm text-muted-foreground">
                 {[tax?.legalName, tax?.fiscalAddress].filter(Boolean).join(" · ") || store.name}
               </p>
+              <p className="text-xs text-muted-foreground">Viene de Datos de la tienda.</p>
             </section>
             <form onSubmit={submit} className="grid gap-4 rounded-xl border bg-card p-4">
               <div>
@@ -231,9 +257,6 @@ export function TaxSettingsPage() {
                   <h2 className="font-semibold">Tus claves de SUNAT</h2>
                   <Badge variant="outline">{state.solUser ? "Guardadas" : "Falta"}</Badge>
                 </div>
-                <p className="hidden text-sm text-muted-foreground md:block">
-                  Sube tu certificado y escribe los datos de tu usuario secundario SOL.
-                </p>
               </div>
               <fieldset
                 disabled={credentials.isPending || !state.available}
@@ -255,13 +278,19 @@ export function TaxSettingsPage() {
                 <div
                   className={`gap-3 sm:col-span-2 sm:grid-cols-2 ${certificate ? "grid" : "hidden md:grid"}`}
                 >
-                  <label className="grid gap-1 text-sm">
-                    Clave del certificado{" "}
-                    <Input name="certificatePassword" type="password" autoComplete="off" />
+                  <label className="grid gap-1 text-sm sm:col-span-2">
+                    Contraseña del certificado{" "}
+                    <Input
+                      className="rounded-lg"
+                      name="certificatePassword"
+                      type="password"
+                      autoComplete="off"
+                    />
                   </label>
                   <label className="grid gap-1 text-sm">
-                    Usuario secundario SOL{" "}
+                    Usuario secundario{" "}
                     <Input
+                      className="rounded-lg"
                       name="solUser"
                       defaultValue={state.solUser ?? ""}
                       maxLength={50}
@@ -269,17 +298,47 @@ export function TaxSettingsPage() {
                     />
                   </label>
                   <label className="grid gap-1 text-sm">
-                    Clave SOL{" "}
-                    <Input name="solPassword" type="password" autoComplete="off" required />
+                    Clave{" "}
+                    <Input
+                      className="rounded-lg"
+                      name="solPassword"
+                      type="password"
+                      autoComplete="off"
+                      required
+                    />
                   </label>
-                  <label className="grid gap-1 text-sm">
+                  <label className="grid gap-1 text-sm sm:col-span-2">
                     Ubigeo fiscal{" "}
-                    <Input name="ubigeo" inputMode="numeric" pattern="[0-9]{6}" required />
+                    <Input
+                      className="rounded-lg"
+                      name="ubigeo"
+                      defaultValue={trialCode}
+                      inputMode="numeric"
+                      pattern="[0-9]{6}"
+                      required
+                    />
+                    <span className="text-xs text-muted-foreground">
+                      Emitay pide los seis dígitos del distrito de tu domicilio fiscal.
+                    </span>
                   </label>
                 </div>
-                <Button type="submit" className="min-h-11 rounded-lg sm:col-span-2">
-                  {credentials.isPending ? "Revisando…" : "Guardar y revisar"}
-                </Button>
+                <p className="text-xs text-muted-foreground sm:col-span-2">
+                  No es tu Clave SOL de siempre: SUNAT pide un usuario secundario. El certificado y
+                  las claves no se guardan en gestorIA: pasan directo al servicio que firma.
+                </p>
+                <div className="flex flex-wrap items-center justify-end gap-2 sm:col-span-2">
+                  <a
+                    className="text-sm font-medium text-primary hover:underline"
+                    href="https://cpe.sunat.gob.pe/certificado-digital"
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    ¿No tienes certificado?
+                  </a>
+                  <Button type="submit" className="min-h-11 grow rounded-lg sm:grow-0">
+                    {credentials.isPending ? "Revisando…" : "Guardar y revisar"}
+                  </Button>
+                </div>
               </fieldset>
               {!state.available ? (
                 <p className="text-sm text-muted-foreground">
@@ -293,14 +352,34 @@ export function TaxSettingsPage() {
                 <Badge variant="outline">En prueba</Badge>
               </div>
               {trial.data ? (
-                <p role="status" className="text-sm">
-                  Boleta de prueba {trial.data.number} ·{" "}
-                  {trial.data.state === "accepted" || trial.data.state === "observed"
-                    ? "Aceptada (prueba)"
-                    : trial.data.state === "rejected"
-                      ? "Rechazada (prueba)"
-                      : "En espera (prueba)"}
-                </p>
+                <div className="grid gap-2 rounded-lg border bg-muted/30 p-3 text-sm">
+                  <div className="flex justify-between gap-3">
+                    <span>Boleta de prueba</span>
+                    <span>
+                      <strong>{trial.data.number}</strong> · numeración de prueba, aparte
+                    </span>
+                  </div>
+                  <div className="flex justify-between gap-3" role="status">
+                    <span>Resultado</span>
+                    <span>
+                      {trial.data.state === "accepted" || trial.data.state === "observed"
+                        ? "Aceptada (prueba)"
+                        : trial.data.state === "rejected"
+                          ? "Rechazada (prueba)"
+                          : "En espera (prueba)"}
+                    </span>
+                  </div>
+                  {["accepted", "observed"].includes(trial.data.state) && (
+                    <Button
+                      variant="ghost"
+                      className="justify-self-end rounded-lg"
+                      disabled={trialPdf.isPending}
+                      onClick={() => trialPdf.mutate(trial.data.id)}
+                    >
+                      Ver el PDF de prueba ›
+                    </Button>
+                  )}
+                </div>
               ) : null}
               {trialOpen ? (
                 <form
@@ -326,29 +405,52 @@ export function TaxSettingsPage() {
                   </Button>
                 </form>
               ) : state.available ? (
-                <Button variant="outline" type="button" onClick={() => setTrialOpen(true)}>
-                  Emitir boleta de prueba
+                <Button
+                  variant="outline"
+                  className="justify-self-end rounded-lg"
+                  type="button"
+                  disabled={trial.isPending}
+                  onClick={() => (trialCode ? trial.mutate() : setTrialOpen(true))}
+                >
+                  {trial.isPending
+                    ? "Emitiendo…"
+                    : trial.data
+                      ? "Emitir otra de prueba"
+                      : "Emitir boleta de prueba"}
                 </Button>
               ) : null}
             </section>
           </div>
           <div className="grid gap-4">
             <TaxSettingsSection title="Qué emites">
-              <span>Boletas</span>
-              <label className="flex items-center gap-2">
-                <input
-                  type="checkbox"
+              <div className="flex items-start gap-3">
+                <Switch aria-label="Boletas" checked disabled />
+                <div>
+                  <strong>Boletas</strong>
+                  <p className="text-xs text-muted-foreground">Siempre, a toda clienta.</p>
+                </div>
+              </div>
+              <div className="flex items-start gap-3">
+                <Switch
+                  aria-label="Facturas"
                   checked={Boolean(tax?.issuesInvoices)}
                   disabled={!canInvoice || documentChoice.isPending}
-                  onChange={(event) => documentChoice.mutate(event.currentTarget.checked)}
+                  onCheckedChange={(checked) => documentChoice.mutate(checked)}
                 />
-                Facturas
-              </label>
-              {!canInvoice ? (
-                <p className="text-sm text-muted-foreground">
-                  Las facturas dependen del régimen de la tienda.
-                </p>
-              ) : null}
+                <div>
+                  <strong>Facturas</strong>
+                  <p className="text-xs text-muted-foreground">
+                    Solo si la clienta la pide con su RUC.{" "}
+                    {tax?.regime === "rmt"
+                      ? "Tu régimen (MYPE Tributario) permite dar factura."
+                      : tax?.invoiceBlock}
+                  </p>
+                </div>
+              </div>
+              <p className="rounded-lg bg-muted/40 p-2 text-xs text-muted-foreground">
+                En Nuevo RUS no se puede dar factura: el interruptor queda apagado y la clienta no
+                ve «¿Necesitas factura?».
+              </p>
             </TaxSettingsSection>
             <TaxSettingsSection title="Numeración">
               <div className="grid gap-3 sm:grid-cols-2">
@@ -356,6 +458,7 @@ export function TaxSettingsPage() {
                   <label key={name} className="grid gap-1 text-sm">
                     {label}
                     <Input
+                      className="rounded-lg"
                       key={state[name]}
                       defaultValue={state[name]}
                       maxLength={4}
@@ -368,6 +471,11 @@ export function TaxSettingsPage() {
                   </label>
                 ))}
               </div>
+              <p className="text-xs text-muted-foreground">
+                Cada serie tiene 4 caracteres: las de boletas y sus notas empiezan con B; las de
+                facturas y sus notas, con F. Emitay asigna el correlativo (hasta 8 dígitos). Si ya
+                emites en otro sistema, usa series distintas para que los números no se crucen.
+              </p>
             </TaxSettingsSection>
             <TaxSettingsSection title="Cuándo sale">
               <fieldset className="grid gap-3" disabled={settings.isPending}>
@@ -377,9 +485,13 @@ export function TaxSettingsPage() {
                     [false, "Cuando yo la emita"],
                   ] as const
                 ).map(([automatic, label]) => (
-                  <label key={label} className="flex min-h-11 items-center gap-2">
+                  <label
+                    key={label}
+                    className={`flex min-h-11 items-center gap-2 rounded-lg border px-3 text-sm font-semibold ${state.issueAutomatically === automatic ? "border-primary bg-primary/5" : ""}`}
+                  >
                     <input
                       type="radio"
+                      className="accent-primary"
                       name="issueWhen"
                       checked={state.issueAutomatically === automatic}
                       onChange={() => settings.mutate({ issueAutomatically: automatic })}
@@ -388,6 +500,9 @@ export function TaxSettingsPage() {
                   </label>
                 ))}
               </fieldset>
+              <p className="text-xs text-muted-foreground">
+                Tus precios ya incluyen el IGV; el comprobante lo separa solo.
+              </p>
             </TaxSettingsSection>
           </div>
           {problem ? (

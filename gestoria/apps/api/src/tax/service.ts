@@ -233,6 +233,7 @@ export async function queuePaidSales(db: Db) {
 export const correctionInput = z.strictObject({
   kind: z.enum(["void", "credit_note"]),
   reason: z.string().trim().min(3).max(100),
+  reasonCode: z.enum(["01", "06"]).optional(),
   items: z
     .array(
       z.strictObject({
@@ -360,7 +361,7 @@ export async function queueCorrection(
               original.kind === "invoice"
                 ? connection.creditInvoiceSeries
                 : connection.creditReceiptSeries,
-            reason_code: partialItems ? "07" : "01",
+            reason_code: partialItems ? "07" : (input.reasonCode ?? "01"),
             ...(partialItems ? { items: partialItems } : {}),
             reason_description: input.reason,
             affected_document: { series, number: Number(number) },
@@ -510,6 +511,7 @@ export async function correctionOf(db: Db, storeId: string, orderId: string) {
         index: line.index,
         quantity: line.available,
         label: line.item.description,
+        unitCents: Math.round(Number(line.item.unit_price) * 100),
       })),
   }
 }
@@ -797,7 +799,7 @@ export async function runTaxDocuments(
             .set({ state: "voided" })
             .where(and(eq(taxDocument.id, row.parentId), eq(taxDocument.storeId, row.storeId)))
         }
-        if (!pdfKey || !sale || !row.live) return
+        if (!pdfKey || !row.live || (!sale && row.kind !== "credit_note")) return
         const order = await lockOrder(tx, row.storeId, row.orderId)
         if (row.kind === "invoice") {
           await tx
@@ -816,7 +818,12 @@ export async function runTaxDocuments(
         )
         if (link) {
           const url = await storefrontOrderUrl(tx, row.storeId, row.orderId, deps.key)
-          const label = row.kind === "invoice" ? "factura" : "boleta"
+          const label =
+            row.kind === "credit_note"
+              ? "nota de crédito"
+              : row.kind === "invoice"
+                ? "factura"
+                : "boleta"
           await notifyCustomer(tx, order, null, order.currency ?? "PEN", "invoice", {
             text: `Ya está lista la ${label} ${result.full_number} de tu pedido ${order.code}. Puedes descargarla aquí: ${url}`,
           })

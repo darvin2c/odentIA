@@ -264,7 +264,10 @@ export function IntegrationsPage() {
               aria-label="Comprobantes"
             >
               <h2 className="bg-muted/30 px-4 py-3 text-xs font-semibold uppercase tracking-wide">
-                Comprobantes
+                Comprobantes{" "}
+                <span className="ms-1 rounded bg-orange-800 px-1.5 py-0.5 text-[10px] text-white">
+                  NUEVO
+                </span>
               </h2>
               <TaxIntegrationRow storeId={storeId} />
             </section>
