@@ -119,6 +119,12 @@ interface WaMessage {
   /** Reacción a un mensaje: `emoji` vacío es que la quitó. */
   reaction?: { message_id?: string; emoji?: string }
   location?: { latitude?: number; longitude?: number; name?: string; address?: string }
+  /** El carrito que la persona envió desde el catálogo de la empresa (`type: "order"`). */
+  order?: {
+    catalog_id?: string
+    text?: string
+    product_items?: { product_retailer_id?: string; quantity?: number | string; item_price?: number | string; currency?: string }[]
+  }
 }
 
 /** Error de un envío, en la respuesta o en el aviso de estado `failed`. */
@@ -969,6 +975,59 @@ interface WaChange {
   /** Coexistencia: la agenda del celular y si la clínica no compartió el historial. */
   appContacts?: NormalizedAppContact[]
   historyDeclined?: boolean
+  /** Los carritos que llegaron desde el catálogo de WhatsApp. */
+  orders?: WhatsAppOrder[]
+}
+
+/**
+ * Un carrito que la persona envió desde el catálogo de la empresa en WhatsApp
+ * (`messages[].type = "order"`). No es un pedido: es lo que eligió, con el
+ * precio que vio en el catálogo. Quien lo recibe decide qué hace con él.
+ * https://developers.facebook.com/documentation/business-messaging/whatsapp/webhooks/reference/messages/order
+ * (forma publicada por Meta; sin probar contra un catálogo real)
+ */
+export interface WhatsAppOrder {
+  externalMessageId: string
+  externalThreadId: string
+  senderUserId?: string
+  senderDisplayName?: string
+  /** ISO-8601 del instante de envío según el proveedor. */
+  sentAt: string
+  catalogId: string | null
+  /** Lo que escribió junto al carrito, si escribió algo. */
+  text: string | null
+  items: { retailerId: string; quantity: number; itemPrice: number | null; currency: string | null }[]
+}
+
+/** El carrito de un mensaje `order`, o nulo si no trae a quién responder ni productos. */
+function orderOf(m: WaMessage, displayName: string | undefined): WhatsAppOrder | null {
+  if (m.type !== "order" || !m.order) return null
+  const person = personOf(m.from, m.from_user_id)
+  if (!person) return null
+  const items: WhatsAppOrder["items"] = []
+  for (const item of m.order.product_items ?? []) {
+    const retailerId = text(item?.product_retailer_id)
+    const quantity = Number(item?.quantity)
+    if (!retailerId || !Number.isInteger(quantity) || quantity < 1) continue
+    const price = Number(item?.item_price)
+    items.push({
+      retailerId: retailerId.slice(0, 200),
+      quantity: Math.min(quantity, 999),
+      itemPrice: Number.isFinite(price) && price >= 0 ? price : null,
+      currency: text(item?.currency),
+    })
+  }
+  if (items.length === 0) return null
+  return {
+    externalMessageId: m.id,
+    externalThreadId: person.address,
+    ...(person.userId ? { senderUserId: person.userId } : {}),
+    ...(displayName ? { senderDisplayName: displayName } : {}),
+    sentAt: new Date(Number(m.timestamp) * 1000).toISOString(),
+    catalogId: text(m.order.catalog_id),
+    text: text(m.order.text),
+    items: items.slice(0, 100),
+  }
 }
 
 /** Recorre `entry[].changes[]` de un aviso y normaliza cada cambio por separado. */
@@ -1012,7 +1071,13 @@ function readChanges(rawBody: string): WaChange[] {
       if (!value || typeof value !== "object") continue
       const messages: NormalizedInbound[] = []
       const statuses: NormalizedStatus[] = []
+      const orders: WhatsAppOrder[] = []
       for (const m of value.messages ?? []) {
+        const order = orderOf(m, displayNameOf(value, m))
+        if (order) {
+          orders.push(order)
+          continue
+        }
         const n = messageToNormalized(m, displayNameOf(value, m))
         if (n) messages.push(n)
       }
@@ -1031,6 +1096,7 @@ function readChanges(rawBody: string): WaChange[] {
         templateCategory: null,
         ...(coexistence.appContacts.length > 0 ? { appContacts: coexistence.appContacts } : {}),
         ...(coexistence.historyDeclined ? { historyDeclined: true } : {}),
+        ...(orders.length > 0 ? { orders } : {}),
       })
     }
   }
@@ -1048,6 +1114,8 @@ export interface WhatsAppNumberDelivery {
   appContacts: NormalizedAppContact[]
   /** Coexistencia: la clínica no compartió el historial del celular. */
   historyDeclined: boolean
+  /** Los carritos enviados desde el catálogo de WhatsApp (`order`). Solo los lee quien los usa. */
+  orders: WhatsAppOrder[]
 }
 
 /**
@@ -1095,7 +1163,11 @@ export function splitWhatsAppWebhook(rawBody: string): WhatsAppDelivery[] {
       continue
     }
     const empty =
-      change.messages.length === 0 && change.statuses.length === 0 && !change.appContacts?.length && !change.historyDeclined
+      change.messages.length === 0 &&
+      change.statuses.length === 0 &&
+      !change.appContacts?.length &&
+      !change.historyDeclined &&
+      !change.orders?.length
     if (!change.phoneNumberId || empty) continue
     const number = numbers.get(change.phoneNumberId) ?? {
       kind: "number",
@@ -1105,14 +1177,60 @@ export function splitWhatsAppWebhook(rawBody: string): WhatsAppDelivery[] {
       statuses: [],
       appContacts: [],
       historyDeclined: false,
+      orders: [],
     }
     number.messages.push(...change.messages)
+    number.orders.push(...(change.orders ?? []))
     number.statuses.push(...change.statuses)
     number.appContacts.push(...(change.appContacts ?? []))
     if (change.historyDeclined) number.historyDeclined = true
     numbers.set(change.phoneNumberId, number)
   }
   return [...numbers.values(), ...accounts.values()]
+}
+
+/**
+ * Pide a Meta un envío ya armado (`POST /<PHONE_NUMBER_ID>/messages`). Meta
+ * contestó con su error: no lo aceptó (`ProviderRejectedError`). Un 5xx o una
+ * respuesta sin id no dicen si salió y se lanzan como error común: ambiguo.
+ */
+export async function postWhatsAppMessage(
+  config: Record<string, unknown> | WhatsAppCloudConfig,
+  body: Record<string, unknown>,
+  deps: ChannelAdapterDeps,
+): Promise<{ externalId: string }> {
+  const cfg = getConfig(config as Record<string, unknown>)
+  const { status, json } = await graphFetch(cfg, `${cfg.phoneNumberId}/messages`, { method: "POST", body }, deps)
+  const id = sentMessageId(json)
+  if (status >= 400 || !id) {
+    const error = graphErrorOf(json)
+    const words = typeof error?.code === "number" ? WHATSAPP_SEND_ERROR_WORDS[error.code] : undefined
+    // Su `details` dice qué dato rechazó: sin él, un #131009 no dice nada.
+    const details = text(error?.error_data?.details)
+    const detail = words ?? `WhatsApp send falló: ${status} ${graphError(status, json)}${details ? `: ${details}` : ""}`
+    if (status >= 400 && status < 500 && error) {
+      if (typeof error.code === "number" && THROTTLE_CODES.has(error.code)) throw new ProviderThrottledError(detail)
+      throw new ProviderRejectedError(detail, typeof error.code === "number" ? error.code : null)
+    }
+    throw new Error(detail)
+  }
+  return { externalId: id }
+}
+
+/**
+ * Una llamada al Graph API con la clave de la conexión, para lo que no es un
+ * envío (marcar leído, el perfil del número, las frases para empezar).
+ */
+export async function whatsappGraph(
+  config: Record<string, unknown>,
+  path: (cfg: WhatsAppCloudConfig) => string,
+  init: { method?: string; body?: unknown },
+  deps: ChannelAdapterDeps,
+): Promise<{ status: number; json: unknown; error: string | null }> {
+  const cfg = getConfig(config)
+  const { status, json } = await graphFetch(cfg, path(cfg), init, deps)
+  const failed = status >= 400 || Boolean(graphErrorOf(json))
+  return { status, json, error: failed ? (graphUserMessage(json) ?? graphError(status, json)) : null }
 }
 
 import {sendPrivateMetaFile} from "./meta-private-files.js"
@@ -1178,28 +1296,7 @@ export const whatsappCloudApiAdapter: ChannelAdapter = {
       // Vuelve en los estados de ese envío; Meta lo limita a 512 caracteres.
       ...(msg.callbackData ? { biz_opaque_callback_data: msg.callbackData.slice(0, 512) } : {}),
     }
-    const { status, json } = await graphFetch(
-      cfg,
-      `${cfg.phoneNumberId}/messages`,
-      { method: "POST", body },
-      deps,
-    )
-    const id = sentMessageId(json)
-    if (status >= 400 || !id) {
-      const error = graphErrorOf(json)
-      const words = typeof error?.code === "number" ? WHATSAPP_SEND_ERROR_WORDS[error.code] : undefined
-      // Su `details` dice qué dato rechazó: sin él, un #131009 no dice nada.
-      const details = text(error?.error_data?.details)
-      const detail = words ?? `WhatsApp send falló: ${status} ${graphError(status, json)}${details ? `: ${details}` : ""}`
-      // Meta contestó con su error: no lo aceptó. Un 5xx o una respuesta sin
-      // id no dicen si salió, y se tratan como ambiguos.
-      if (status >= 400 && status < 500 && error) {
-        if (typeof error.code === "number" && THROTTLE_CODES.has(error.code)) throw new ProviderThrottledError(detail)
-        throw new ProviderRejectedError(detail, typeof error.code === "number" ? error.code : null)
-      }
-      throw new Error(detail)
-    }
-    return { externalId: id }
+    return postWhatsAppMessage(cfg, body, deps)
   },
 
   async fetchMedia(config, mediaExternalId, deps) {

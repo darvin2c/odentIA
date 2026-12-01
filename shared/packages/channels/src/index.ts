@@ -10,6 +10,8 @@ export {
   type WhatsAppDelivery,
   type WhatsAppNumberDelivery,
   isWhatsAppAccountFailure,
+  postWhatsAppMessage,
+  type WhatsAppOrder,
   whatsappCloudApiAdapter,
   whatsappFailureWords,
   whatsappHiddenAddress,
@@ -31,6 +33,20 @@ export {
   subscribeAppToAccount,
   unsubscribeAppFromAccount,
 } from "./whatsapp-embedded-signup.js"
+export {
+  CAROUSEL_MAX_CARDS,
+  CAROUSEL_MIN_CARDS,
+  ICE_BREAKER_LENGTH_MAX,
+  ICE_BREAKERS_MAX,
+  interactiveBody,
+  markWhatsAppRead,
+  sendWhatsAppInteractive,
+  setWhatsAppIceBreakers,
+  updateWhatsAppProfile,
+  type WhatsAppInteractive,
+  type WhatsAppProfile,
+  type WhatsAppReply,
+} from "./whatsapp-interactive.js"
 export {
   buildPagesLoginUrl,
   exchangePagesCode,
