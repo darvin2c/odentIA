@@ -24,11 +24,13 @@ import { type ColumnDef, getCoreRowModel, useReactTable } from "@tanstack/react-
 import {
   ArrowRight,
   CalendarHeart,
+  Check,
   Crown,
   HeartHandshake,
   Lock,
   type LucideIcon,
   Megaphone,
+  Minus,
   PackagePlus,
   RefreshCw,
   ShoppingCart,
@@ -38,7 +40,7 @@ import {
 } from "lucide-react"
 import { type ReactNode, useMemo, useState } from "react"
 import { z } from "zod"
-import { MoneyInput } from "./fields"
+import { MoneyInput, ToggleField } from "./fields"
 import { api } from "./lib/api"
 import {
   ARGOS_ACTIONS,
@@ -1160,6 +1162,7 @@ function RulesTab({ view }: { view: ArgosView }) {
       </div>
       <div className="grid items-start gap-5 lg:grid-cols-2">
         <div className="flex min-w-0 flex-col gap-5">
+          <SofiTasksCard view={view} titleOf={titleOf} />
           <Card
             title="Cuántos mensajes por clienta"
             subtitle="En todas las campañas. Si entra en dos, va la primera de la lista. Los avisos de sus pedidos no cuentan."
@@ -1176,8 +1179,8 @@ function RulesTab({ view }: { view: ArgosView }) {
             </dl>
           </Card>
           <Card
-            title="Horario"
-            subtitle={`Hora de la tienda (${store.timeZone}). Lo que toca fuera de hora espera al siguiente horario; nunca de noche.`}
+            title="Horario para escribir primero"
+            subtitle={`Cuándo Sofi le escribe primero a una clienta. Hora de la tienda (${store.timeZone}). Lo que toca fuera de hora espera al siguiente horario; nunca de noche.`}
           >
             <p className="text-sm font-medium">{scheduleText(r.hours)}</p>
           </Card>
@@ -1231,6 +1234,228 @@ function RulesTab({ view }: { view: ArgosView }) {
         <RulesForm view={view} titleOf={titleOf} onClose={() => setEditing(false)} />
       ) : null}
     </div>
+  )
+}
+
+/** Las campañas que son un encargo de después de la venta: su línea es el modo de la campaña. */
+const TASK_CAMPAIGNS = {
+  payment: ["cart"],
+  comeBack: ["win_back", "wake_up"],
+} as const satisfies Record<string, readonly ArgosAction[]>
+
+type ModeBadge = { label: string; variant: "success" | "warning" | "secondary" }
+
+/** El modo de una o dos campañas, en una palabra; si van distinto, cada una con el suyo. */
+function modesText(
+  actions: readonly ArgosAction[],
+  modes: ArgosView["rules"]["modes"],
+  titleOf: Map<ArgosAction, string>,
+): { on: boolean; badge: ModeBadge | null; text: string | null } {
+  const all = actions.map((a) => modes[a] ?? "auto")
+  const on = all.some((m) => m !== "paused")
+  const first = all[0] ?? "auto"
+  if (all.every((m) => m === first)) return { on, badge: MODE_STATE[first], text: null }
+  return {
+    on,
+    badge: null,
+    text: actions
+      .map((a) => `${titleOf.get(a) ?? a}: ${MODE_STATE[modes[a] ?? "auto"].label.toLowerCase()}`)
+      .join(" · "),
+  }
+}
+
+/**
+ * «Qué le encarga a Sofi después de una venta» (lienzo «gestorIA · Sofi, solo lo suyo», tablero
+ * 03): antes vivía en Sofi › Qué ofrece. Agradecer y avisar lo que volvió son ajustes; recordar el
+ * pago e invitar a volver son campañas, y su línea dice el modo de la campaña (el mismo de «Cómo
+ * sale cada campaña»): si se pausa ahí, aquí también. Con Sofi en pausa no sale ninguno.
+ */
+function SofiTasksCard({ view, titleOf }: { view: ArgosView; titleOf: Map<ArgosAction, string> }) {
+  const { store } = useStoreContext()
+  const [editing, setEditing] = useState(false)
+  const t = view.sofiTasks
+  const payment = modesText(TASK_CAMPAIGNS.payment, view.rules.modes, titleOf)
+  const comeBack = modesText(TASK_CAMPAIGNS.comeBack, view.rules.modes, titleOf)
+  const names = (actions: readonly ArgosAction[]) =>
+    actions.map((a) => `«${titleOf.get(a) ?? a}»`).join(" y ")
+  const rows: {
+    key: string
+    on: boolean
+    title: string
+    detail: string
+    badge?: ModeBadge | null
+  }[] = [
+    {
+      key: "thanks",
+      on: t.thanks,
+      title: "Agradecer y preguntar si llegó bien",
+      detail: "Al día siguiente de la entrega.",
+    },
+    {
+      key: "restock",
+      on: t.restock,
+      title: "Avisar que volvió lo que alguien pidió agotado",
+      detail: "A quien pidió que le avisen.",
+    },
+    {
+      key: "payment",
+      on: payment.on,
+      title: "Recordar el pago a quien no pagó",
+      detail: payment.text ?? `Es la campaña ${names(TASK_CAMPAIGNS.payment)}.`,
+      badge: payment.badge,
+    },
+    {
+      key: "comeBack",
+      on: comeBack.on,
+      title: "Invitar a volver a quien dejó de comprar",
+      detail: comeBack.text ?? `Son las campañas ${names(TASK_CAMPAIGNS.comeBack)}.`,
+      badge: comeBack.badge,
+    },
+  ]
+  return (
+    <Card
+      title="Qué le encarga a Sofi después de una venta"
+      subtitle="Mensajes que salen solos, una vez cada uno. Sofi los escribe; Argos decide a quién y cuándo."
+      action={
+        t.canChange ? (
+          <Button variant="outline" size="sm" onClick={() => setEditing(true)}>
+            Cambiar
+          </Button>
+        ) : null
+      }
+    >
+      {t.sofiOn ? null : (
+        <p className="rounded-lg bg-warning-soft p-3 text-sm text-warning-soft-foreground">
+          Sofi está en pausa: estos mensajes no salen.{" "}
+          <Link
+            to="/s/$id/sofi"
+            params={{ id: store.id }}
+            className="font-medium underline underline-offset-4"
+          >
+            Ir a Sofi
+          </Link>
+        </p>
+      )}
+      <ul className="flex flex-col">
+        {rows.map((r) => (
+          <li
+            key={r.key}
+            className="flex items-start gap-3 border-t py-2.5 first:border-t-0 first:pt-0"
+          >
+            <span
+              aria-hidden
+              className={cn(
+                "mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-full",
+                r.on
+                  ? "bg-primary text-primary-foreground"
+                  : "bg-surface-muted text-muted-foreground",
+              )}
+            >
+              {r.on ? <Check className="size-3.5" /> : <Minus className="size-3.5" />}
+            </span>
+            <span className="flex min-w-0 flex-1 flex-col">
+              <span className={cn("text-sm font-medium", !r.on && "text-muted-foreground")}>
+                {r.title}
+                <span className="sr-only">{r.on ? ": sí" : ": no"}</span>
+              </span>
+              <span className="text-xs text-muted-foreground">{r.detail}</span>
+            </span>
+            {r.badge ? <Badge variant={r.badge.variant}>{r.badge.label}</Badge> : null}
+          </li>
+        ))}
+      </ul>
+      {editing ? (
+        <SofiTasksForm
+          view={view}
+          payment={payment.on}
+          comeBack={comeBack.on}
+          onClose={() => setEditing(false)}
+        />
+      ) : null}
+    </Card>
+  )
+}
+
+/** «Cambiar» de «Qué le encarga a Sofi»: manda solo lo que la persona cambió. */
+function SofiTasksForm({
+  view,
+  payment,
+  comeBack,
+  onClose,
+}: {
+  view: ArgosView
+  payment: boolean
+  comeBack: boolean
+  onClose: () => void
+}) {
+  const { store } = useStoreContext()
+  const refresh = useArgosRefresh()
+  const queryClient = useQueryClient()
+  const [seen] = useState(() => ({
+    thanks: view.sofiTasks.thanks,
+    restock: view.sofiTasks.restock,
+    payment,
+    comeBack,
+  }))
+  const form = useAppForm({
+    defaultValues: seen,
+    onSubmit: async ({ value }) => {
+      const changed = Object.fromEntries(
+        Object.entries(value).filter(([key, on]) => seen[key as keyof typeof seen] !== on),
+      )
+      if (Object.keys(changed).length > 0)
+        await api(`/api/stores/${store.id}/sofi/tasks`, { method: "PATCH", body: changed })
+      await refresh()
+      await queryClient.invalidateQueries({ queryKey: ["sofi", store.id] })
+      toast.success("Guardado")
+      onClose()
+    },
+  })
+  const surface = useFormSurface(form)
+  return (
+    <FormDrawer
+      {...surface}
+      open
+      title="Qué le encarga a Sofi"
+      description="Cada mensaje sale una vez, con un texto fijo."
+      submitLabel="Guardar"
+      onClose={onClose}
+    >
+      <FieldGroup className="gap-4">
+        <form.AppField name="thanks">
+          {() => (
+            <ToggleField
+              label="Agradecer y preguntar si llegó bien"
+              description="Al día siguiente de la entrega."
+            />
+          )}
+        </form.AppField>
+        <form.AppField name="restock">
+          {() => <ToggleField label="Avisar que volvió lo que alguien pidió agotado" />}
+        </form.AppField>
+        <form.AppField name="payment">
+          {() => (
+            <ToggleField
+              label="Recordar el pago a quien no pagó"
+              description="Enciende o pausa la campaña «Carrito sin pagar». Si te pide permiso, lo sigue pidiendo."
+            />
+          )}
+        </form.AppField>
+        <form.AppField name="comeBack">
+          {() => (
+            <ToggleField
+              label="Invitar a volver a quien dejó de comprar"
+              description="Enciende o pausa «Recuperar en riesgo» y «Despertar a las dormidas»."
+            />
+          )}
+        </form.AppField>
+        <p className="text-sm text-muted-foreground">
+          {view.sofiTasks.sofiOn
+            ? "Sofi está encendida. Si la pausas, ninguno de estos mensajes sale."
+            : "Sofi está en pausa: estos mensajes no salen hasta que la enciendas."}
+        </p>
+      </FieldGroup>
+    </FormDrawer>
   )
 }
 

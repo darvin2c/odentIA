@@ -9,6 +9,7 @@ import {
   argosSettings,
   type Db,
   store,
+  storeAgent,
 } from "@gestoria/db"
 import { and, eq, inArray, sql } from "drizzle-orm"
 import { z } from "zod"
@@ -159,6 +160,8 @@ export interface ArgosView {
   plan: ArgosPlanCampaign[]
   campaigns: ArgosCampaignStats[]
   rules: ArgosRules
+  /** «Qué le encarga a Sofi después de una venta» (Reglas). */
+  sofiTasks: { sofiOn: boolean; thanks: boolean; restock: boolean; canChange: boolean }
 }
 
 /** Lo de Argos en la ficha de la clienta, para quien atiende. */
@@ -360,6 +363,29 @@ export async function argosViewIn(
       hours: { fromHour: settings.fromHour, untilHour: settings.untilHour, days: settings.days },
       saved: settings.saved,
     },
+    sofiTasks: await sofiTasksIn(tx, storeId, seat),
+  }
+}
+
+/**
+ * Lo que Argos le encarga a Sofi después de una venta que no es una campaña: agradecer y avisar lo
+ * que volvió (la tarjeta de Reglas; las otras dos líneas son el modo de su campaña). Si Sofi está
+ * en pausa no sale ninguno, y la tarjeta lo dice. Lo cambia quien cambia la configuración.
+ */
+async function sofiTasksIn(tx: Db, storeId: string, seat: StoreSeat) {
+  const [row] = await tx
+    .select({
+      enabled: storeAgent.enabled,
+      thanks: storeAgent.followThanks,
+      restock: storeAgent.followRestock,
+    })
+    .from(storeAgent)
+    .where(eq(storeAgent.storeId, storeId))
+  return {
+    sofiOn: row?.enabled ?? false,
+    thanks: row?.thanks ?? true,
+    restock: row?.restock ?? true,
+    canChange: can(seat, "settings"),
   }
 }
 
