@@ -40,7 +40,7 @@ export const POST: APIRoute = async ({ request, params, url }) => {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: raw,
-      redirect: "error",
+      redirect: "manual",
     })
     return json(await response.json().catch(() => ({})), response.status)
   } catch {

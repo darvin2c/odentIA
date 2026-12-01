@@ -41,6 +41,8 @@ export const saleInput = z
 
 type SaleOptions = z.infer<typeof saleInput>
 const PROVIDER_VALIDATION = "Emitay pidió corregir los datos del comprobante."
+const FILES_PROBLEM = "El emisor confirmó el comprobante, pero falta recuperar sus archivos."
+const CHECK_PROBLEM = "Falta confirmar el resultado de la operación en Emitay."
 
 export async function queueSale(
   db: Db,
@@ -92,6 +94,12 @@ export async function queueSale(
       (previous.attempts === 0 || previous.problem === PROVIDER_VALIDATION)
     const reissue =
       options.retryRejected && previous?.state === "rejected" && previous.live === live
+    if (options.retryRejected && previous?.state === "rejected" && !reissue)
+      throw new StoreError(
+        409,
+        "TAX_MODE_CHANGED",
+        "La tienda cambió de modo. El siguiente comprobante real corresponde a un pedido nuevo.",
+      )
     if (previous && (automatic || (!repair && !reissue))) return previous.id
     if (live && !connection.firstLiveAccepted) {
       const [inFlight] = await tx
@@ -394,6 +402,8 @@ export async function taxDocumentsOf(db: Db, storeId: string, orderId: string) {
       hasPdf: sql<boolean>`${taxDocument.pdfKey} is not null`,
       issueDate: taxDocument.issueDate,
       sentToIssuer: sql<boolean>`${taxDocument.remoteId} is not null`,
+      canRecover: sql<boolean>`${taxDocument.state} = 'blocked' and ${taxDocument.remoteId} is not null
+        and ${taxDocument.problem} in (${FILES_PROBLEM}, ${CHECK_PROBLEM})`,
       partial: sql<boolean>`${taxDocument.adjustment} is not null`,
       emailState: taxDocument.emailState,
       canRetry: sql<boolean>`${taxDocument.state} = 'blocked' and ${taxDocument.remoteId} is null
@@ -572,6 +582,29 @@ export async function resendTaxSale(
   })
 }
 
+export async function recoverTaxDocument(db: Db, storeId: string, orderId: string, id: string) {
+  const [row] = await db
+    .update(taxDocument)
+    .set({ state: "pending", problem: null, retryAt: new Date(), attempts: 0 })
+    .where(
+      and(
+        eq(taxDocument.storeId, storeId),
+        eq(taxDocument.orderId, orderId),
+        eq(taxDocument.id, id),
+        eq(taxDocument.state, "blocked"),
+        inArray(taxDocument.problem, [FILES_PROBLEM, CHECK_PROBLEM]),
+        sql`${taxDocument.remoteId} is not null`,
+      ),
+    )
+    .returning({ id: taxDocument.id })
+  if (!row)
+    throw new StoreError(
+      409,
+      "TAX_NOT_RECOVERABLE",
+      "Recarga el pedido para ver el estado del comprobante.",
+    )
+}
+
 export async function runTaxDocuments(
   db: Db,
   deps: TaxDeps,
@@ -622,15 +655,21 @@ export async function runTaxDocuments(
     if (sale && !connection?.enabledSince && row.attempts === 0 && !row.remoteId) {
       await update({
         state: "blocked",
+        attempts: row.attempts,
         problem: "La emisión electrónica de la tienda está desconectada.",
       })
       continue
     }
     if (!sealed) {
-      await update({ state: "blocked", problem: "Revisa las claves en Boletas y facturas." })
+      await update({
+        state: "blocked",
+        attempts: row.attempts,
+        problem: "Revisa las claves en Boletas y facturas.",
+      })
       continue
     }
     let sentToIssuer = Boolean(row.remoteId)
+    let retrievingFiles = false
     try {
       const issuer = issuerOf(openSecret(deps.key, row.storeId, sealed))
       const key = `gestoria-${row.id}`
@@ -674,15 +713,14 @@ export async function runTaxDocuments(
       let xmlKey = row.xmlKey
       let cdrKey = row.cdrKey
       let emailState = row.emailState
-      if (
-        (state === "accepted" || state === "observed") &&
-        row.live &&
-        row.kind !== "void" &&
-        files
-      ) {
+      if ((state === "accepted" || state === "observed") && row.live && row.kind !== "void") {
+        retrievingFiles = true
+        if (!files) throw new Error("No está disponible el almacenamiento de comprobantes.")
         const [order] = await db.select().from(saleOrder).where(eq(saleOrder.id, row.orderId))
         const pdf = await issuer.pdf(result.id)
-        if (order && Buffer.from(pdf.subarray(0, 5)).toString() === "%PDF-") {
+        if (!order || Buffer.from(pdf.subarray(0, 5)).toString() !== "%PDF-")
+          throw new Error("No se recibió un PDF válido.")
+        {
           const owner = paymentOwnerOf(order)
           pdfKey = orderInvoiceKey(row.storeId, owner, row.orderId, row.id)
           await files.put(pdfKey, pdf, "application/pdf")
@@ -747,6 +785,7 @@ export async function runTaxDocuments(
               .set({
                 liveSince: null,
                 liveToken: null,
+                resetPending: Boolean(connection.companyId),
                 problem: `SUNAT rechazó el primer comprobante real. ${problem ?? "Revisa los datos antes de volver a emitir."}`,
               })
               .where(scope)
@@ -784,6 +823,14 @@ export async function runTaxDocuments(
         }
       })
     } catch (error) {
+      if (
+        sentToIssuer &&
+        claim.attempts >= 8 &&
+        !(error instanceof EmitayError && error.status === 429)
+      ) {
+        await update({ state: "blocked", problem: retrievingFiles ? FILES_PROBLEM : CHECK_PROBLEM })
+        continue
+      }
       if (error instanceof EmitayError && error.status === 429 && error.retryAfterSeconds > 0) {
         await update({
           retryAt: new Date(Date.now() + Math.max(15, error.retryAfterSeconds) * 1_000),

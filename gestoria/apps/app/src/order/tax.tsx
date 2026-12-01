@@ -28,6 +28,7 @@ type Document = {
   problem: string | null
   canRetry: boolean
   hasPdf: boolean
+  canRecover: boolean
 }
 const labels = {
   receipt: "Boleta",
@@ -120,6 +121,10 @@ export function TaxOrder({ order }: { order: OrderDetail }) {
     mutationFn: () => api(`${base}/resend`, { method: "POST", body: { requestId: resendId } }),
     onSuccess: () => setResendId(crypto.randomUUID()),
   })
+  const recover = useMutation({
+    mutationFn: (id: string) => api(`${base}/${id}/recover`, { method: "POST" }),
+    onSuccess: () => query.refetch(),
+  })
   const data = query.data
   if (
     !data ||
@@ -173,6 +178,15 @@ export function TaxOrder({ order }: { order: OrderDetail }) {
               onClick={() => pdf.mutate(doc.id)}
             >
               Ver PDF
+            </Button>
+          ) : null}
+          {doc.canRecover ? (
+            <Button
+              variant="outline"
+              disabled={recover.isPending}
+              onClick={() => recover.mutate(doc.id)}
+            >
+              Volver a consultar
             </Button>
           ) : null}
         </div>
@@ -340,9 +354,9 @@ export function TaxOrder({ order }: { order: OrderDetail }) {
           </DialogContent>
         </Dialog>
       ) : null}
-      {action.error || pdf.error || resend.error ? (
+      {action.error || pdf.error || resend.error || recover.error ? (
         <p role="alert" className="text-sm text-destructive">
-          {(action.error ?? pdf.error ?? resend.error)?.message}
+          {(action.error ?? pdf.error ?? resend.error ?? recover.error)?.message}
         </p>
       ) : null}
     </Block>

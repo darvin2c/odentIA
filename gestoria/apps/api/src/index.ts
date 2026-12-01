@@ -35,6 +35,7 @@ import { checkOpenCulqiOrders } from "./storefront-payment.js"
 import { sendWhatsApp, type WhatsAppDeps } from "./whatsapp.js"
 import { emitayPlatform } from "./tax/emitay.js"
 import { queuePaidSales, runTaxDocuments } from "./tax/service.js"
+import { runTaxResets } from "./tax/settings.js"
 
 const env = readEnv()
 const ownerDb = createOwnerDb(env.GESTORIA_DATABASE_URL)
@@ -87,20 +88,28 @@ const contract = { url: env.GESTORIA_ACCOUNT_URL, secret: env.GESTORIA_CONTRACT_
 const buckets = bucketsFromEnv(env)
 const storage = buckets?.store ?? null
 const attachments = buckets?.attachments ?? null
-const tax = secretsKey && env.GESTORIA_EMITAY_TEST_KEY ? {
-  key: secretsKey,
-  test: emitayPlatform(`Bearer ${env.GESTORIA_EMITAY_TEST_KEY}`),
-  live: env.GESTORIA_EMITAY_LIVE_KEY ? emitayPlatform(`Bearer ${env.GESTORIA_EMITAY_LIVE_KEY}`) : null,
-} : undefined
+const tax =
+  secretsKey && env.GESTORIA_EMITAY_TEST_KEY
+    ? {
+        key: secretsKey,
+        test: emitayPlatform(`Bearer ${env.GESTORIA_EMITAY_TEST_KEY}`),
+        live: env.GESTORIA_EMITAY_LIVE_KEY
+          ? emitayPlatform(`Bearer ${env.GESTORIA_EMITAY_LIVE_KEY}`)
+          : null,
+      }
+    : undefined
 if (tax) {
   let running = false
   setInterval(() => {
     if (running) return
     running = true
-    void queuePaidSales(ownerDb)
+    void runTaxResets(ownerDb, tax)
+      .then(() => queuePaidSales(ownerDb))
       .then(() => runTaxDocuments(ownerDb, tax, attachments))
       .catch(() => console.warn("gestoria-api: no se pudo revisar la cola de comprobantes."))
-      .finally(() => { running = false })
+      .finally(() => {
+        running = false
+      })
   }, 15_000).unref()
 }
 if (!buckets)

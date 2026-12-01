@@ -45,6 +45,7 @@ describe("a cada rol lo suyo", () => {
       "questions",
       // «Kevin se unió»: solo quien gestiona el equipo.
       "team",
+      "tax",
     ])
     expect(kindsFor("owner")).toEqual(kindsFor("admin"))
     // Soporte de gestorIA no es del equipo: no recibe nada.

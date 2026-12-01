@@ -121,6 +121,38 @@ export async function saveTaxSettings(
   })
 }
 
+export async function runTaxResets(db: Db, deps: TaxDeps) {
+  const platform = deps.live
+  if (!platform) return
+  const rows = await db
+    .select({ storeId: taxConnection.storeId })
+    .from(taxConnection)
+    .where(eq(taxConnection.resetPending, true))
+    .limit(5)
+  for (const { storeId } of rows) {
+    await db
+      .transaction(async (raw) => {
+        const tx = raw as unknown as Db
+        await tx.execute(
+          sql`select pg_advisory_xact_lock(hashtextextended(${`tax:${storeId}`}, 0))`,
+        )
+        const [row] = await tx
+          .select()
+          .from(taxConnection)
+          .where(eq(taxConnection.storeId, storeId))
+        if (!row?.resetPending || !row.companyId || row.liveSince) return
+        await platform.backToTest(row.companyId)
+        await tx
+          .update(taxConnection)
+          .set({ resetPending: false })
+          .where(eq(taxConnection.storeId, storeId))
+      })
+      .catch(() => {
+        // Emitay permite repetir esta operación. Seguimos en prueba hasta poder conciliar el cambio.
+      })
+  }
+}
+
 export async function disconnectTax(db: Db, storeId: string) {
   await db.transaction(async (raw) => {
     const tx = raw as unknown as Db
@@ -265,6 +297,7 @@ export async function saveTaxCredentials(
         "Todavía no está disponible la revisión de las claves de SUNAT.",
       )
     const { current, companyId, testToken } = await managedCompany(tx, deps, storeId, input.ubigeo)
+    if (current?.resetPending) await platform.backToTest(companyId)
     const certificateExpiresAt = await platform.putCertificate(
       companyId,
       Buffer.from(input.pfx, "base64"),
@@ -277,6 +310,7 @@ export async function saveTaxCredentials(
       testToken,
       certificateExpiresAt,
       solUser: input.solUser,
+      resetPending: false,
       enabledSince: current?.enabledSince ?? new Date(),
       problem: result.configured ? null : "Revisa el certificado y el usuario SOL.",
     }

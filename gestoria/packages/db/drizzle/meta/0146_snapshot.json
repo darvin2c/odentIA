@@ -1,5 +1,5 @@
 {
-  "id": "42dee68e-029c-4c2a-946f-0fe5a6485803",
+  "id": "9b62bfe4-3095-4db9-854d-63eae609f1e2",
   "prevId": "98291546-bd6e-4ecc-9523-74cf92c53359",
   "version": "7",
   "dialect": "postgresql",
@@ -9454,6 +9454,12 @@
           "type": "uuid[]",
           "primaryKey": false,
           "notNull": false
+        },
+        "tax_seen": {
+          "name": "tax_seen",
+          "type": "text[]",
+          "primaryKey": false,
+          "notNull": false
         }
       },
       "indexes": {},
@@ -9488,7 +9494,7 @@
       "checkConstraints": {
         "push_choice_kinds_check": {
           "name": "push_choice_kinds_check",
-          "value": "\"push_choice\".\"kinds\" is null or \"push_choice\".\"kinds\" <@ array['payments','chats','undelivered','sofi_order','money','questions','team']::text[]"
+          "value": "\"push_choice\".\"kinds\" is null or \"push_choice\".\"kinds\" <@ array['payments','chats','undelivered','sofi_order','money','questions','team','tax']::text[]"
         }
       },
       "isRLSEnabled": false
@@ -15727,6 +15733,13 @@
         },
         "first_live_accepted": {
           "name": "first_live_accepted",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
+        "reset_pending": {
+          "name": "reset_pending",
           "type": "boolean",
           "primaryKey": false,
           "notNull": true,

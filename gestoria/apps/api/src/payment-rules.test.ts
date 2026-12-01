@@ -38,7 +38,7 @@ import { heldIn } from "./stock-holds.js"
 import { sealSecret } from "./secrets.js"
 import { storefrontOrderUrl } from "./storefront-payment.js"
 import { queueCorrection, queuePaidSales, queueSale, runTaxDocuments } from "./tax/service.js"
-import type { TaxDeps } from "./tax/settings.js"
+import { runTaxResets, type TaxDeps } from "./tax/settings.js"
 import { dayIn } from "./time.js"
 
 const ACCOUNT = "https://api.gestoria.test"
@@ -784,6 +784,7 @@ describe("la factura", () => {
     const key = randomBytes(32)
     await db.ownerDb.insert(taxConnection).values({
       storeId,
+      companyId: "co_prueba",
       enabledSince,
       liveSince,
       testToken: sealSecret(key, storeId, "ck_test_ejemplo"),
@@ -807,7 +808,16 @@ describe("la factura", () => {
     ])
     expect(firstId ?? duplicate).toBeTruthy()
     await expect(queueSale(db.ownerDb, storeId, second.id)).rejects.toThrow()
-    const deps = { key, test: {}, live: null } as TaxDeps
+    const resets: string[] = []
+    const deps = {
+      key,
+      test: {},
+      live: {
+        backToTest: async (id: string) => {
+          resets.push(id)
+        },
+      },
+    } as TaxDeps
     const sent: string[] = []
     await runTaxDocuments(db.ownerDb, deps, null, (token) => ({
       issue: async (_kind, payload, operationKey) => {
@@ -850,8 +860,19 @@ describe("la factura", () => {
       .select()
       .from(taxConnection)
       .where(eq(taxConnection.storeId, storeId))
-    expect(connection).toMatchObject({ liveSince: null, liveToken: null, firstLiveAccepted: false })
+    expect(connection).toMatchObject({
+      liveSince: null,
+      liveToken: null,
+      firstLiveAccepted: false,
+      resetPending: true,
+    })
     expect(connection?.problem).toContain("Revisa el usuario SOL")
+    await expect(
+      queueSale(db.ownerDb, storeId, first.id, false, { retryRejected: true }),
+    ).rejects.toThrow("corresponde a un pedido nuevo")
+    await runTaxResets(db.ownerDb, deps)
+    await runTaxResets(db.ownerDb, deps)
+    expect(resets).toEqual(["co_prueba"])
     await queueSale(db.ownerDb, storeId, second.id)
     const [after] = await db.ownerDb
       .select()

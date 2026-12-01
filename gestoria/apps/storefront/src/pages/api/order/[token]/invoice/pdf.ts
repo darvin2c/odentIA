@@ -21,8 +21,8 @@ export const GET: APIRoute = async ({ request, params, url }) => {
     const endpoint = new URL(`/public/stores/${link}/orders/${token}/invoice/pdf`, API_ORIGIN)
     if (url.searchParams.get("kind") === "credit-note")
       endpoint.searchParams.set("kind", "credit-note")
-    const response = await withVisitor(fetch, request)(endpoint, { redirect: "error" })
-    if (response.ok && response.headers.get("content-type") === "application/pdf") {
+    const response = await withVisitor(fetch, request)(endpoint, { redirect: "manual" })
+    if (response.ok && response.headers.get("content-type")?.split(";")[0] === "application/pdf") {
       return new Response(response.body, {
         headers: {
           ...privateHeaders,

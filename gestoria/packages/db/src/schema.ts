@@ -4563,6 +4563,7 @@ export const PUSH_KINDS = [
   "money",
   "questions",
   "team",
+  "tax",
 ] as const
 export type PushKind = (typeof PUSH_KINDS)[number]
 
@@ -4674,6 +4675,7 @@ export const pushChoice = pgTable(
     chatsSeen: uuid("chats_seen").array(),
     /** Lo que Sofi no supo y ya se avisó (`product_question.id`): lo escribe el sistema. */
     questionsSeen: uuid("questions_seen").array(),
+    taxSeen: text("tax_seen").array(),
   },
   (table) => [
     primaryKey({ name: "push_choice_pkey", columns: [table.storeId, table.userId] }),
@@ -5992,6 +5994,7 @@ export const taxConnection = pgTable("tax_connection", {
   liveSince: timestamp("live_since", { withTimezone: true }),
   enabledSince: timestamp("enabled_since", { withTimezone: true }),
   firstLiveAccepted: boolean("first_live_accepted").notNull().default(false),
+  resetPending: boolean("reset_pending").notNull().default(false),
   issueAutomatically: boolean("issue_automatically").notNull().default(true),
   receiptSeries: text("receipt_series").notNull().default("B001"),
   invoiceSeries: text("invoice_series").notNull().default("F001"),

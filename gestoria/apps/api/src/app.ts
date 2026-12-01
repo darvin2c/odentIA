@@ -22,6 +22,7 @@ import {
   correctionOf,
   queueCorrection,
   queueSale,
+  recoverTaxDocument,
   resendTaxSale,
   saleInput,
   salePdfKey,
@@ -2090,6 +2091,15 @@ export function createApp(deps: AppDeps) {
         throw new StoreError(503, "TAX_UNAVAILABLE", "No se puede generar el enlace del pedido.")
       const { requestId } = await bodyOf(c, zod.strictObject({ requestId: zod.uuid() }))
       await resendTaxSale(deps.ownerDb, link.secretsKey, id, orderId, person.userId, requestId)
+      return c.json({ queued: true }, 202)
+    })
+  })
+  app.post("/api/stores/:id/orders/:orderId/tax-documents/:docId/recover", async (c) => {
+    const { id, orderId, docId } = c.req.param()
+    if (!zod.uuid().safeParse(orderId).success || !zod.uuid().safeParse(docId).success)
+      throw new StoreError(404, "NOT_FOUND", "No encontramos ese comprobante.")
+    return inStore(deps.appDb, c.get("person"), id, "sales.handle", async () => {
+      await recoverTaxDocument(deps.ownerDb, id, orderId, docId)
       return c.json({ queued: true }, 202)
     })
   })
