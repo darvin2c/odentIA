@@ -1,15 +1,4 @@
 import {
-  createPromotion,
-  endPromotion,
-  previewPromotion,
-  promotionDetail,
-  promotionInput,
-  promotionPatch,
-  promotionPreviewInput,
-  storePromotions,
-  updatePromotion,
-} from "./promotions.js"
-import {
   type Db,
   MAX_MEDIA_PHOTO_BYTES,
   MAX_PHOTO_BYTES,
@@ -363,8 +352,19 @@ import {
 } from "./payment-methods.js"
 import { pilotFor, pilotInput, preparePilot, removePilot } from "./pilot-meta.js"
 import { gridInput, saveGrid, simulateInput, simulatePrice } from "./product-sheet.js"
-import { promotionProfit, promotionProfits } from "./promotion-report.js"
 import { registerPromotionMetaRoutes } from "./promotion-meta-routes.js"
+import { promotionProfit, promotionProfits } from "./promotion-report.js"
+import {
+  createPromotion,
+  endPromotion,
+  previewPromotion,
+  promotionDetail,
+  promotionInput,
+  promotionPatch,
+  promotionPreviewInput,
+  storePromotions,
+  updatePromotion,
+} from "./promotions.js"
 import {
   aiCap,
   applyAll,
@@ -452,7 +452,9 @@ import {
   quoteTestCart,
   returnToSofi,
   saveAgentSettings,
+  saveSofiTasks,
   setAgentEnabled,
+  sofiTasksInput,
   tellAnswer,
   testCart,
   testOrderInput,
@@ -473,6 +475,7 @@ import {
 } from "./sofi/knowledge.js"
 import type { ChatModel } from "./sofi/model.js"
 import { reportPeriod, storeReport } from "./sofi/reports.js"
+import { sofiSources } from "./sofi/sources.js"
 import { exampleSheet, MAX_SHEET_BYTES, uploadSheet } from "./spreadsheet.js"
 import { addMovement, kardex, movementInput } from "./stock.js"
 import { setStoreData, storeDataInput, storeProfile } from "./store-details.js"
@@ -2130,7 +2133,9 @@ export function createApp(deps: AppDeps) {
     const input = await bodyOf(c, promotionPatch)
     const { id, promotionId } = c.req.param()
     await updatePromotion(deps.appDb, c.get("person"), id, promotionId, input)
-    return c.json({ promotion: await promotionDetail(deps.appDb, c.get("person"), id, promotionId) })
+    return c.json({
+      promotion: await promotionDetail(deps.appDb, c.get("person"), id, promotionId),
+    })
   })
   app.post("/api/stores/:id/promotions/:promotionId/end", async (c) =>
     c.json(
@@ -3200,6 +3205,15 @@ export function createApp(deps: AppDeps) {
     const input = await bodyOf(c, agentStateInput)
     return c.json(await setAgentEnabled(deps.appDb, c.get("person"), c.req.param("id"), input))
   })
+  // «Qué le encarga a Sofi después de una venta»: se ve y se cambia en Argos › Reglas.
+  app.patch("/api/stores/:id/sofi/tasks", async (c) => {
+    const input = await bodyOf(c, sofiTasksInput)
+    return c.json(await saveSofiTasks(deps.appDb, c.get("person"), c.req.param("id"), input))
+  })
+  // «Lo que sabe»: todo lo de cara a la clienta que Sofi lee, por de dónde sale.
+  app.get("/api/stores/:id/sofi/sources", async (c) =>
+    c.json(await sofiSources(deps.appDb, c.get("person"), c.req.param("id"))),
+  )
   // «Lo que sabe» y «Lo que aprendió» (ADR 0234): de quien cambia la configuración.
   app.get("/api/stores/:id/sofi/knowledge", async (c) =>
     c.json(await knowledgeView(deps.appDb, c.get("person"), c.req.param("id"))),

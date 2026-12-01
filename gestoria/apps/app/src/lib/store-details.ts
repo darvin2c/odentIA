@@ -59,8 +59,10 @@ export interface StoreProfile {
   wallets: boolean
   example: { name: string; priceCents: number } | null
   pickups: { name: string; details: string; openingHours: unknown[] }[]
-  /** El horario del equipo en palabras; null si no lo puso. */
+  /** El horario de atención en palabras; null si no lo puso. */
   hours: string | null
+  /** El horario de atención como se guarda (días ISO, «HH:MM»); null si no lo puso. */
+  teamHours: { days: number[]; from: string; to: string } | null
 }
 
 export interface DataValues {
@@ -82,6 +84,11 @@ export interface DataValues {
   facebook: string
   prefix: string
   holdHours: string
+  /** «Horario de atención» (decisión 10 de «gestorIA · Sofi, solo lo suyo»): se cambia aquí. */
+  hoursOn: boolean
+  days: number[]
+  from: string
+  to: string
 }
 
 const at = (handle: string | null) => (handle ? `@${handle}` : "")
@@ -106,7 +113,16 @@ export function valuesOf(profile: StoreProfile): DataValues {
     facebook: at(contact.facebook),
     prefix: profile.orderPrefix ?? "",
     holdHours: String(profile.holdHours),
+    hoursOn: profile.teamHours !== null,
+    days: profile.teamHours?.days ?? [1, 2, 3, 4, 5, 6],
+    from: profile.teamHours?.from ?? "09:00",
+    to: profile.teamHours?.to ?? "19:00",
   }
+}
+
+/** El horario como se guarda; null sin horario. */
+function teamHoursOf(values: DataValues) {
+  return values.hoursOn ? { days: values.days, from: values.from, to: values.to } : null
 }
 
 /** Los impuestos tal como se guardarían. */
@@ -153,7 +169,9 @@ function fieldsOf(values: DataValues) {
  * razón social y su dirección, aunque digan lo mismo que las de antes.
  */
 export function payloadOf(values: DataValues, saved: DataValues) {
-  const payload: Record<string, string | number | boolean | null> = {}
+  const payload: Record<string, string | number | boolean | null | object> = {}
+  const hours = teamHoursOf(values)
+  if (JSON.stringify(hours) !== JSON.stringify(teamHoursOf(saved))) payload.teamHours = hours
   const now = fieldsOf(values)
   const before = fieldsOf(saved)
   // `Object.is`: unas horas mal escritas (NaN) en los dos lados no son un cambio.
@@ -199,6 +217,9 @@ export function problemsOf(values: DataValues): Partial<Record<keyof DataValues,
   const prefix = values.prefix.trim().toUpperCase()
   if (prefix && !ORDER_PREFIX_PATTERN.test(prefix)) problems.prefix = ORDER_PREFIX_PROBLEM
   if (!validHoldHours(Number(values.holdHours.trim()))) problems.holdHours = HOLD_HOURS_PROBLEM
+  if (values.hoursOn && values.days.length === 0) problems.days = "Elige al menos un día"
+  if (values.hoursOn && values.from >= values.to)
+    problems.to = "La hora de cierre va después de la de apertura"
   return problems
 }
 
@@ -215,4 +236,7 @@ export const SERVER_FIELDS: Record<string, keyof DataValues> = {
   socialFacebook: "facebook",
   orderPrefix: "prefix",
   holdHours: "holdHours",
+  "teamHours.days": "days",
+  "teamHours.from": "from",
+  "teamHours.to": "to",
 }
