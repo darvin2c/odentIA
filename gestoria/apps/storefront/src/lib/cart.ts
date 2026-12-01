@@ -1,6 +1,8 @@
+import type { FreeNote } from "@gestoria/app/storefront/product"
+
 /**
  * El carrito de la vitrina como lo da la API (`apps/api/src/storefront-cart.ts`) y las cuentas de
- * pantalla que no son de dinero: lo que cuesta lo dice siempre el servidor.
+ * pantalla que no son de dinero: lo que cuesta al pedir lo dice siempre el servidor.
  */
 
 import type { FlashView } from "@gestoria/app/storefront/flash"
@@ -21,6 +23,11 @@ export interface CartLineView {
   problem: { code: string; message: string } | null
 }
 
+export interface CartSlot {
+  start: number
+  end: number
+}
+
 export interface CartDelivery {
   deliveryMethodId: string
   zone: string | null
@@ -33,6 +40,8 @@ export interface CartDelivery {
   customerName: string
   customerPhone: string
   notes: string
+  deliverOn?: string | null
+  slot?: CartSlot | null
 }
 
 export type OrderState =
@@ -48,24 +57,55 @@ export interface PendingOrder {
   id: string
   code: string
   state: OrderState
+  customerName?: string
+  subtotalCents?: number
+  discountCents?: number
   totalCents: number
   deliveryCents: number
   advanceCents: number
+  deliveryName?: string
+  deliveryZone?: string | null
+  deliverOn?: string | null
+  slot?: { start: number; end: number; label: string } | null
+  paymentName?: string
+  paymentCollection?: "link" | "proof" | "on_delivery"
   /** Si se paga con «Pagar ahora» (pidió con el link o adelanta con él). */
   paysOnline: boolean
   heldUntil: string | null
-  lines: { productName: string; variantName: string; quantity: number; unitCents: number }[]
+  lines: {
+    productId?: string | null
+    variantId?: string | null
+    productName: string
+    variantName: string
+    quantity: number
+    unitCents: number
+  }[]
   canAbandon: boolean
   /** La dirección del pedido para pagarlo; null si lo anotó la tienda o no hay. */
   url: string | null
+}
+
+/** Cotización de envío y total calculada por el servidor (`quoteOrderIn`) antes de pedir. */
+export interface CartPreviewQuote {
+  deliveryMethodId: string
+  zone: string | null
+  district: string | null
+  placeLabel: string | null
+  subtotalCents: number
+  deliveryCents: number | null
+  totalCents: number | null
+  freeFromCents: number | null
 }
 
 export interface Cart {
   id: string
   version: number
   state: "ordered" | "editing"
+  /** Llegó desde su chat de WhatsApp con la tienda. */
+  fromWhatsapp?: boolean
   currency: string
   lines: CartLineView[]
+  subtotalCents?: number | null
   delivery: CartDelivery | null
   quote: {
     subtotalCents: number
@@ -73,6 +113,7 @@ export interface Cart {
     totalCents: number
     freeFromCents: number | null
   } | null
+  defaultQuote?: CartPreviewQuote | null
   problem: string | null
   order: PendingOrder | null
   /** Del más nuevo al más viejo. */
@@ -82,6 +123,7 @@ export interface Cart {
     state: OrderState
     totalCents: number
     createdAt: string
+    url?: string | null
   }[]
 }
 
@@ -98,7 +140,16 @@ export interface DeliveryOption {
   freeFromCents: number | null
   orderable: boolean
   zoneBy: "district" | "zone" | null
-  zones: { name: string; priceCents: number; districts: { code: string; name: string }[] }[]
+  zones: {
+    name: string
+    priceCents: number
+    freeFromCents?: number | null
+    /** Lo que pagaría de envío ahí con este carrito (la cuenta del servidor); 0: gratis. */
+    cents?: number | null
+    /** La tienda da envío gratis, pero esta zona no cuenta. */
+    freeNotHere?: boolean
+    districts: { code: string; name: string }[]
+  }[]
   agencies: string[]
 }
 
@@ -106,10 +157,19 @@ export interface PaymentOption {
   id: string
   name: string
   kind: string
-  collection: "link" | "receipt" | "on_delivery"
+  collection: "link" | "proof" | "on_delivery"
+  phone?: string | null
+  holder?: string | null
+  cci?: string | null
+  accountNumber?: string | null
+  details?: string
 }
 
 export interface CartOptions {
+  holdHours?: number
+  issuesInvoices?: boolean
+  days?: { date: string; label: string }[]
+  slots?: { start: number; end: number; label: string }[]
   deliveries: DeliveryOption[]
   payments: PaymentOption[]
 }
@@ -151,11 +211,7 @@ export function setQuantity(
 }
 
 /** Cambiar de talla o color; si esa ya estaba, se juntan en su línea. */
-export function changeVariant(
-  lines: CartLineInput[],
-  from: string,
-  to: string,
-): CartLineInput[] {
+export function changeVariant(lines: CartLineInput[], from: string, to: string): CartLineInput[] {
   const moved = lines.find((l) => l.variantId === from)
   if (!moved || from === to) return lines
   if (!lines.some((l) => l.variantId === to))
@@ -169,9 +225,35 @@ export function changeVariant(
 export const countOf = (cart: Cart | null): number =>
   (cart?.order?.lines ?? cart?.lines ?? []).reduce((sum, l) => sum + l.quantity, 0)
 
-/** El total que dio el servidor; null si todavía no hay uno. */
+/** El total que dio el servidor (del pedido, de la cotización o del subtotal de líneas). */
 export const totalOf = (cart: Cart | null): number | null =>
-  cart?.order?.totalCents ?? cart?.quote?.totalCents ?? null
+  cart?.order?.totalCents ?? cart?.quote?.totalCents ?? cart?.subtotalCents ?? null
+
+/**
+ * Lo que se dice del envío gratis, siempre con lo que dio el servidor: «gratis» o «te faltan» solo
+ * con un lugar elegido que cuenta; sin lugar, «gratis desde» sin prometerlo; donde no cuenta, nada.
+ */
+export function freeNoteOf(
+  quote: Cart["quote"],
+  placeChosen: boolean,
+  storeFromCents: number | null,
+): FreeNote | null {
+  if (placeChosen) {
+    const free = freeDelivery(quote)
+    return free ? { kind: "missing", ...free } : null
+  }
+  return storeFromCents ? { kind: "from", fromCents: storeFromCents } : null
+}
+
+/** «Gratis», «S/ 10» o «S/ 10 · aquí no hay envío gratis»: lo que pagaría en esa zona. */
+export function placePriceText(
+  zone: DeliveryOption["zones"][number],
+  money: (cents: number) => string,
+): string {
+  const cents = zone.cents ?? zone.priceCents
+  if (cents === 0) return "Gratis"
+  return zone.freeNotHere ? `${money(cents)} · aquí no hay envío gratis` : money(cents)
+}
 
 /** La barra del envío gratis; null si en su zona no hay o no hay cotización. */
 export function freeDelivery(quote: Cart["quote"]): { missingCents: number; ratio: number } | null {

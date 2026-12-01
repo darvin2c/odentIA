@@ -4,7 +4,7 @@
  * (`apps/api/src/storefront-messages.ts`).
  */
 import type { APIContext } from "astro"
-import { CART_COOKIE, type CartKey, cartKeyOf, save } from "./cart-proxy"
+import { type CartKey, cartKeyOf, readHeldCart, save } from "./cart-proxy"
 import { API_ORIGIN, withVisitor } from "./origin"
 import { CHAT_COOKIE, CHAT_COOKIE_OPTIONS, CHAT_SECRET } from "./private-chat"
 import { storeOf } from "./store"
@@ -69,7 +69,7 @@ export async function readWebChat(
   const link = storeOf(context.url.hostname, local)
   if (!link) return noStore()
   const empty = () => reply(200, { status: "ready", whatsapp: false, messages: [] })
-  const held = cartKeyOf(context.cookies.get(CART_COOKIE)?.value)
+  const held = readHeldCart(context, local)
   if (!held) return empty()
   try {
     const { response, data } = await call(
@@ -103,7 +103,7 @@ export async function writeWebChat(
   const post = (cart: CartKey) =>
     call(send, `/public/stores/${link}/carts/${cart.id}/${action}`, cart.key, body)
   try {
-    let held = cartKeyOf(context.cookies.get(CART_COOKIE)?.value)
+    let held = readHeldCart(context, local)
     let sent = held ? await post(held) : null
     if (!sent || (sent.response.status === 404 && sent.data.error?.code === "NOT_FOUND")) {
       const opened = await call(send, `/public/stores/${link}/carts`, "", "{}")
@@ -111,9 +111,9 @@ export async function writeWebChat(
       held = cartKeyOf(`${opened.data.cart?.id}.${opened.data.key}`)
       if (!held) return unavailable()
       // Antes de enviar: si el envío se corta, el reintento usa el mismo carrito.
-      save(context, held)
+      save(context, held, local)
       sent = await post(held)
-    } else if (sent.response.ok) save(context, held!)
+    } else if (sent.response.ok) save(context, held!, local)
     return reply(sent.response.status, sent.data)
   } catch {
     return unavailable()

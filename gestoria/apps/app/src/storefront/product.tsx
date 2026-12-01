@@ -2,8 +2,16 @@
 
 import { cn } from "@odentia/ui/lib/utils"
 import { internationalText } from "@odentia/ui-patterns/src/phone/phone.ts"
-import { Clock, Play, ShoppingBag, Truck } from "lucide-react"
-import { type ReactNode, useEffect, useRef, useState, useSyncExternalStore } from "react"
+import { Play, ShoppingBag } from "lucide-react"
+import {
+  type FormEvent,
+  type MouseEvent,
+  type ReactNode,
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react"
 import { money } from "../lib/store"
 import {
   bubble,
@@ -11,841 +19,145 @@ import {
   clock,
   type DescriptionBlock,
   type DescriptionSpan,
-  deliveryFrom,
+  initials,
   mediaFor,
   promotionFor,
   type Showcase,
   shownPrice,
+  storeFooterInfo,
+  storeFreeFrom,
+  storeTagline,
   swatch,
   tierFor,
   tint,
   variantOf,
 } from "../lib/storefront"
 import { FlashNote } from "./flash"
-import { brandStyle, Logo, SofiFig, SofiMini } from "./frames"
-
-/**
- * La página de un producto en la vitrina de la tienda («Vitrina viva»; prototipo aprobado,
- * `vitrina/tienda.tsx`), en el celular y en la web. Es una pieza: la usan la vista previa y
- * «Probar como clienta» de la ficha, y la usará el catálogo por link. Todo sale de la página que
- * da el servidor (`Showcase`, solo lo vendible); quien la usa decide qué hace «Agregar al carrito», el
- * carrito y el chat. La web pública (`apps/storefront`) la arma en el servidor.
- */
+import { brandStyle, type SofiMood } from "./frames"
+import { SofiOrb } from "./sofi-orb"
 
 export interface ProductPageProps {
   page: Showcase
   choice: Choice
   onChoose: (choice: Choice) => void
-  /** «Agregar al carrito» con la variante elegida. */
-  onWant?: (variantId: string) => void
+  /** «Agregar al carrito» con la variante y la cantidad elegidas. */
+  onWant?: (variantId: string, quantity?: number) => void
   /** El carrito: cuántos lleva y el total; sin nada, la barra invita a preguntarle a Sofi. */
-  cart?: { count: number; totalCents: number | null }
-  /** Lo acordado con Sofi que vence (el carrito lo muestra con su reloj). */
+  cart?: {
+    count: number
+    totalCents: number | null
+    free?: FreeNote | null
+    /** El total todavía no lleva el envío. */
+    deliveryPending?: boolean
+  }
+  /** Lo acordado o separado que vence (se muestra en la barra con su reloj). */
   deal?: { label: string; expiresAt: string } | null
   /** El pedido ya pagado: la barra lo sigue. */
   order?: { number: string } | null
   onOpenCart?: () => void
   onOpenOrder?: () => void
-  /** Ir al chat con Sofi (en la prueba, la pestaña de WhatsApp). */
+  /** Abrir el chat con Sofi. */
   onChat?: () => void
-  /** Las hojas del carrito, el pago y el pedido, dentro del celular. */
+  /** Abrir WhatsApp con lo que lleva (un toque, sin ventana de por medio). */
+  onWhatsApp?: () => void
+  /** Buscar desde la cabecera en computadora. */
+  searchQuery?: string
+  onSearch?: (query: string) => void
+  categories?: string[]
+  /** Las hojas dentro del celular (en «Probar como clienta» o en la web pública). */
   sheets?: ReactNode
-  /** En la web pública: la portada de la tienda, otro producto y una categoría, como enlaces. */
   homeHref?: string
+  onGoHome?: () => void
   productHref?: (slugOrId: string) => string
   categoryHref?: (category: string) => string
-  /** El celular es la página entera: se desplaza con ella y la barra queda fija abajo. */
+  onSelectCategory?: (category: string) => void
+  /** En la web pública la página ocupa toda la ventana y pasa a computadora desde 900 px. */
   flow?: boolean
 }
 
-/** El reloj de lo acordado, cada segundo. */
-function useNow(active: boolean) {
-  const [now, setNow] = useState(() => Date.now())
-  useEffect(() => {
-    if (!active) return
-    const id = setInterval(() => setNow(Date.now()), 1000)
-    return () => clearInterval(id)
-  }, [active])
-  return now
-}
-
-const fmtTime = (ms: number) => {
-  const s = Math.round(ms / 1000)
-  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`
-}
-
-const REDUCED = "(prefers-reduced-motion: reduce)"
-const watchMotion = (changed: () => void) => {
-  const media = window.matchMedia(REDUCED)
-  media.addEventListener("change", changed)
-  return () => media.removeEventListener("change", changed)
-}
-/** Con «reducir movimiento», el video no arranca solo: se da play. */
-const useStill = () =>
-  useSyncExternalStore(
-    watchMotion,
-    () => window.matchMedia(REDUCED).matches,
-    // Armada en el servidor, la página todavía no sabe qué prefiere: el video espera.
-    () => true,
-  )
-
-/** El video del producto, sin sonido; arranca solo salvo con «reducir movimiento». */
-function Clip({ src, poster, controls }: { src: string; poster: string; controls?: boolean }) {
-  const still = useStill()
-  const video = useRef<HTMLVideoElement>(null)
-  // `autoPlay` puesto después de cargar no arranca solo: se pide.
-  useEffect(() => {
-    if (!still) video.current?.play()?.catch(() => {})
-  }, [still])
+export function VpWhatsAppIcon({ size = 20 }: { size?: number }) {
   return (
-    <video
-      ref={video}
-      src={src}
-      poster={poster}
-      muted
-      loop
-      playsInline
-      autoPlay={!still}
-      controls={controls || still}
-      aria-label="Video del producto"
-    />
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+      <path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5.1-1.3A10 10 0 1 0 12 2zm0 1.8a8.2 8.2 0 1 1-4.2 15.3l-.3-.2-3 .8.8-2.9-.2-.3A8.2 8.2 0 0 1 12 3.8zM8.5 7.3c-.2 0-.5.1-.7.4-.3.3-1 1-1 2.3s1 2.7 1.2 2.9c.1.2 2 3.1 4.9 4.2 2.4.9 2.9.7 3.4.7.5-.1 1.7-.7 1.9-1.4.2-.6.2-1.2.2-1.3-.1-.1-.3-.2-.6-.4l-1.9-.9c-.3-.1-.5-.1-.7.2l-.9 1.1c-.2.2-.3.2-.6.1-.3-.2-1.2-.5-2.3-1.4-.9-.8-1.4-1.7-1.6-2-.2-.3 0-.5.1-.6l.4-.5.3-.5c.1-.2 0-.4 0-.5L9.6 7.7c-.2-.4-.4-.4-.6-.4h-.5z" />
+    </svg>
   )
 }
 
-/** La galería que se pasa con el dedo: al cambiar de color, entra la foto de ese color. */
-function Gallery({ page, choice }: { page: Showcase; choice: Choice }) {
-  const { photos, videos } = mediaFor(page, choice.color)
-  const color = page.product.colors.find((c) => c.value === choice.color)
-  const slides = [
-    ...photos
-      .slice(0, 1)
-      .map((p) => ({ kind: "photo" as const, id: p.id, src: p.storefront, poster: "" })),
-    ...videos
-      .slice(0, 1)
-      .map((v) => ({ kind: "video" as const, id: v.id, src: v.video, poster: v.poster })),
-    ...photos
-      .slice(1)
-      .map((p) => ({ kind: "photo" as const, id: p.id, src: p.storefront, poster: "" })),
-  ]
-  const [index, setIndex] = useState(0)
-  const track = useRef<HTMLDivElement>(null)
-  // biome-ignore lint/correctness/useExhaustiveDependencies: al cambiar de color vuelve a la primera
-  useEffect(() => {
-    track.current?.scrollTo({ left: 0 })
-    setIndex(0)
-  }, [choice.color])
-  // La insignia solo si la promoción vale para lo elegido (la talla, o todo el color).
-  const promoFor = promotionFor(page, choice)
-  const promo = promoFor && !promoFor.sizes ? promoFor.promotion : null
+export function VpCartIcon() {
   return (
-    <div className="gal" style={{ backgroundColor: tint(color?.hex ?? null) }}>
-      <div
-        ref={track}
-        className="gal-track"
-        onScroll={(e) =>
-          setIndex(Math.round(e.currentTarget.scrollLeft / e.currentTarget.clientWidth))
-        }
-      >
-        {slides.length === 0 ? (
-          <div className="gal-slide">
-            <ShoppingBag className="size-16 opacity-30" aria-hidden />
-          </div>
-        ) : null}
-        {slides.map((m) => (
-          <div key={`${choice.color}-${m.id}`} className="gal-slide">
-            {m.kind === "video" ? (
-              <Clip src={m.src} poster={m.poster} />
-            ) : (
-              <img
-                src={m.src}
-                alt={`${page.product.name}${choice.color ? ` ${choice.color}` : ""}`}
-              />
-            )}
-          </div>
-        ))}
-      </div>
-      {promo ? (
-        <span className="gal-chip sale">
-          {promo.percentOff ? `−${promo.percentOff} %` : promo.name}
-        </span>
-      ) : videos.length ? (
-        <span className="gal-chip">
-          <Play className="mr-1 inline size-3 fill-current" aria-hidden />
-          Con video
-        </span>
-      ) : null}
-      {slides.length > 1 ? (
-        <div className="gal-dots" aria-hidden>
-          {slides.map((m, j) => (
-            <i key={m.id} className={cn(j === index && "on")} />
-          ))}
-        </div>
-      ) : null}
-    </div>
-  )
-}
-
-/** Los colores y las tallas, con lo que hay en cada una. */
-function Options({
-  page,
-  choice,
-  onChoose,
-  web,
-}: {
-  page: Showcase
-  choice: Choice
-  onChoose: (choice: Choice) => void
-  web?: boolean
-}) {
-  const { product } = page
-  const chosen = variantOf(page, choice)
-  return (
-    <>
-      {product.colors.length ? (
-        <div>
-          <p className="opt-l">
-            {product.rowLabel}: <b>{choice.color}</b>
-          </p>
-          <div className="tones" role="radiogroup" aria-label={product.rowLabel}>
-            {product.colors.map((c) => (
-              // biome-ignore lint/a11y/useSemanticElements: la muestra del color es un botón dibujado con su hex (como el prototipo); se anuncia como opción de un grupo
-              <button
-                key={c.value}
-                type="button"
-                role="radio"
-                aria-checked={c.value === choice.color}
-                aria-label={c.value}
-                className={cn("tone", c.value === choice.color && "on")}
-                style={{ background: swatch(c.hex, c.hex2) }}
-                onClick={() => onChoose({ ...choice, color: c.value })}
-              />
-            ))}
-          </div>
-        </div>
-      ) : null}
-      {product.sizes.length > 1 ? (
-        <div>
-          <p className="opt-l">
-            {product.columnLabel ?? "Talla"}
-            {choice.size ? (
-              <>
-                : <b>{choice.size}</b>
-              </>
-            ) : null}
-          </p>
-          <div
-            className="sizes"
-            style={
-              web
-                ? { gridTemplateColumns: "repeat(8, minmax(0,1fr))" }
-                : product.sizes.some((z) => z.length > 3)
-                  ? { gridTemplateColumns: "repeat(3, minmax(0,1fr))" }
-                  : undefined
-            }
-          >
-            {product.sizes.map((size) => {
-              const variant = variantOf(page, { color: choice.color, size })
-              const out = !variant?.available
-              return (
-                <button
-                  key={size}
-                  type="button"
-                  className={cn("sz", out && "out", choice.size === size && "on")}
-                  aria-pressed={choice.size === size}
-                  aria-label={`${product.columnLabel ?? "Talla"} ${size}${out ? ", agotada" : ""}`}
-                  onClick={() => onChoose({ ...choice, size })}
-                >
-                  {size}
-                </button>
-              )
-            })}
-          </div>
-          {chosen ? (
-            <p className={cn("avail mt-2", !chosen.available ? "" : chosen.left ? "low" : "ok")}>
-              {!chosen.available
-                ? `Se agotó la ${choice.size}${choice.color ? ` en ${choice.color}` : ""}.`
-                : chosen.left
-                  ? `${chosen.left === 1 ? "Queda 1" : `Quedan ${chosen.left}`} en tu ${choice.size}.`
-                  : `Hay en tu ${choice.size}.`}
-            </p>
-          ) : null}
-        </div>
-      ) : null}
-    </>
-  )
-}
-
-/** Lo que diría Sofi junto a la foto, con la ficha de ahora (no es el chat: no inventa nada). */
-function Bubble({
-  page,
-  choice,
-  onChoose,
-}: {
-  page: Showcase
-  choice: Choice
-  onChoose: (choice: Choice) => void
-}) {
-  const said = bubble(page, choice)
-  return (
-    <div className="say" key={said.text}>
-      <SofiFig />
-      <div className="say-b">
-        <p className="say-who">Sofi de {page.store.name}</p>
-        <p className="say-t">{said.text}</p>
-        {said.action ? (
-          <div className="say-a">
-            <button
-              type="button"
-              className="btn sm"
-              onClick={() => onChoose({ ...choice, color: said.action!.color })}
-            >
-              {said.action.label}
-            </button>
-          </div>
-        ) : null}
-      </div>
-    </div>
-  )
-}
-
-/** «Agregar al carrito»: sin talla o sin stock, dice qué falta en vez de agregar. */
-function useWant(page: Showcase, choice: Choice, onWant?: (variantId: string) => void) {
-  const [missing, setMissing] = useState<string | null>(null)
-  // biome-ignore lint/correctness/useExhaustiveDependencies: lo que falta se recalcula al elegir
-  useEffect(() => setMissing(null), [choice.color, choice.size])
-  const want = () => {
-    const variant = variantOf(page, choice)
-    if (!variant)
-      return setMissing(`Elige tu ${(page.product.columnLabel ?? "talla").toLowerCase()}`)
-    if (!variant.available) return setMissing("Esa no hay: elige otra")
-    setMissing(null)
-    onWant?.(variant.id)
-  }
-  return { missing, want }
-}
-
-function PriceLine({ page, choice }: { page: Showcase; choice: Choice }) {
-  const { currency } = page.store
-  const shown = shownPrice(page, choice)
-  if (!shown) return null
-  return (
-    <>
-      <p className="price">
-        <b>{money(shown.priceCents, currency)}</b>
-        {shown.priceCents < shown.listCents ? <s>{money(shown.listCents, currency)}</s> : null}
-      </p>
-      {shown.promotion?.flash ? <FlashNote flash={shown.promotion.flash} /> : null}
-    </>
-  )
-}
-
-function Deliveries({ page }: { page: Showcase }) {
-  const { currency } = page.store
-  if (!page.store.deliveries.length) return null
-  const free = page.store.deliveries.find((d) => d.freeFromCents)
-  return (
-    <section className="box">
-      <h3>Cuándo llega</h3>
-      {page.store.deliveries.slice(0, 3).map((d) => {
-        const from = deliveryFrom(d)
-        return (
-          <div key={d.id} className="row">
-            <span>
-              <Truck
-                className="mr-2 inline size-4 align-[-3px]"
-                style={{ color: "var(--vv-brand-ink)" }}
-                aria-hidden
-              />
-              {d.name}
-              {d.eta ? <span className="fine"> · {d.eta}</span> : null}
-            </span>
-            <b>
-              {from === null
-                ? "Se acuerda"
-                : from === 0
-                  ? "Gratis"
-                  : `${d.cost === "by_zone" ? "desde " : ""}${money(from, currency)}`}
-            </b>
-          </div>
-        )
-      })}
-      {free?.freeFromCents ? (
-        // El nombre va como lo escribió la tienda («Reparto en Lima»): nunca en minúsculas.
-        <p className="fine">
-          {free.name}: gratis desde {money(free.freeFromCents, currency)}.
-        </p>
-      ) : null}
-    </section>
-  )
-}
-
-/** La vitrina en el celular de la clienta: la tienda con su marca, el producto y la barra de abajo. */
-/** Cómo escribirle o encontrar a la tienda (Datos de la tienda); nada si no puso nada. */
-export function Contact({ store }: { store: Showcase["store"] }) {
-  if (store.contact.length === 0) return null
-  return (
-    <ul aria-label={`Escríbele a ${store.name}`} className="contact">
-      {store.contact.map((link) => (
-        <li key={link.id}>
-          <a href={link.href} target="_blank" rel="noopener noreferrer">
-            {link.id === "whatsapp"
-              ? `WhatsApp ${internationalText(link.label.replace("WhatsApp ", ""))}`
-              : link.label}
-          </a>
-        </li>
-      ))}
-    </ul>
-  )
-}
-
-export function ProductPhone(props: ProductPageProps) {
-  const { page, choice, onChoose, cart, deal, order } = props
-  const { product, store } = page
-  const now = useNow(Boolean(deal))
-  const { missing, want } = useWant(page, choice, props.onWant)
-  const barPrice = shownPrice(page, choice)
-  const picked = variantOf(page, choice)
-  const hint = useRef<HTMLParagraphElement>(null)
-  // Lo que falta se ve aunque haya tocado el botón de abajo.
-  useEffect(() => {
-    if (missing) hint.current?.scrollIntoView({ behavior: "smooth", block: "center" })
-  }, [missing])
-  const count = cart?.count ?? 0
-  const [pulse, setPulse] = useState(0)
-  const previous = useRef(count)
-  useEffect(() => {
-    if (count > previous.current) setPulse((v) => v + 1)
-    previous.current = count
-  }, [count])
-  // El precio por cantidad de la variante elegida, sobre su propio precio (lo calcula el servidor).
-  const tier = tierFor(page, choice)
-  const Name = props.flow ? "h1" : "h2"
-  return (
-    <div
-      className={cn("vv", props.flow && "flow")}
-      style={{ ...brandStyle(store.color), height: props.flow ? undefined : "100%" }}
+    <svg
+      width="22"
+      height="22"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
     >
-      <div
-        style={
-          props.flow
-            ? undefined
-            : { position: "absolute", inset: 0, overflowY: "auto", scrollbarWidth: "none" }
-        }
-      >
-        <header className="hd gut">
-          <Logo name={store.name} src={store.logo} />
-          <div className="grow" style={{ minWidth: 0 }}>
-            <p className="hd-name">
-              {props.homeHref ? <a href={props.homeHref}>{store.name}</a> : store.name}
-            </p>
-            {store.payments.length ? (
-              <p className="hd-sub">Pagas con {store.payments.slice(0, 3).join(", ")}</p>
-            ) : null}
-          </div>
-          <button
-            type="button"
-            className="icon-btn"
-            aria-label={`Tu carrito, ${count} ${count === 1 ? "producto" : "productos"}`}
-            onClick={props.onOpenCart}
-          >
-            <ShoppingBag className="size-5" aria-hidden />
-            {count ? (
-              <span key={pulse} className={cn("badge", pulse && "pulse")}>
-                {count}
-              </span>
-            ) : null}
-          </button>
-        </header>
-        <Gallery page={page} choice={choice} />
-        <div className="gut" style={{ marginTop: -34, position: "relative", zIndex: 2 }}>
-          <Bubble page={page} choice={choice} onChoose={onChoose} />
-        </div>
-        <div className="gut flex flex-col" style={{ gap: 18, paddingTop: 14, paddingBottom: 140 }}>
-          <div className="flex flex-col" style={{ gap: 6 }}>
-            <Name className="name">{product.name || "Producto sin nombre"}</Name>
-            <PriceLine page={page} choice={choice} />
-            {product.stateText ? <p className="sold">{product.stateText}</p> : null}
-            {tier ? (
-              <span className="tier" style={{ alignSelf: "flex-start" }}>
-                {tier.minQuantity} o más: {money(tier.unitCents, store.currency)} cada uno
-              </span>
-            ) : null}
-          </div>
-          <Options page={page} choice={choice} onChoose={onChoose} />
-          {missing ? (
-            <p className="hint" ref={hint}>
-              {missing}
-            </p>
-          ) : null}
-          <div className="acts">
-            <button type="button" className="btn grow" onClick={want}>
-              Agregar al carrito
-            </button>
-            <button
-              type="button"
-              className="btn line"
-              onClick={() =>
-                document
-                  .getElementById(`vv-det-${product.id}`)
-                  ?.scrollIntoView({ behavior: "smooth", block: "start" })
-              }
-            >
-              Ver detalle
-            </button>
-          </div>
-          <div
-            id={`vv-det-${product.id}`}
-            className="flex flex-col"
-            style={{ gap: 14, scrollMarginTop: 70 }}
-          >
-            {product.descriptionBlocks.length ? (
-              <Description blocks={product.descriptionBlocks} style={{ fontSize: 15.5 }} />
-            ) : null}
-            {product.warranty ? (
-              <p className="warranty" style={{ fontSize: 14.5, fontWeight: 600 }}>
-                {product.warranty}
-              </p>
-            ) : null}
-            {product.facts.length ? (
-              <section className="box">
-                <h3>Cómo es</h3>
-                {product.facts.map((f) => (
-                  <div key={f.label} className="row fact">
-                    <span>{f.label}</span>
-                    <b>{f.value}</b>
-                  </div>
-                ))}
-              </section>
-            ) : null}
-            {product.answers.length ? (
-              <section className="flex flex-col" style={{ gap: 12 }}>
-                <h3>Lo que más preguntan</h3>
-                {product.answers.map((a) => (
-                  <div key={a.question}>
-                    <p className="qa-q">{a.question}</p>
-                    <div className="qa-a">
-                      <SofiMini size={26} />
-                      <p>{a.answer}</p>
-                    </div>
-                  </div>
-                ))}
-              </section>
-            ) : null}
-            <Deliveries page={page} />
-            {store.payments.length ? (
-              <section className="box">
-                <h3>Cómo pagas</h3>
-                <div className="pay">
-                  {store.payments.map((p) => (
-                    <span key={p}>{p}</span>
-                  ))}
-                </div>
-              </section>
-            ) : null}
-            {store.contact.length ? (
-              <section className="box">
-                <h3>Contacto</h3>
-                <Contact store={store} />
-              </section>
-            ) : null}
-            <p className="fine" style={{ textAlign: "center", paddingTop: 8 }}>
-              Hecho con <b>gestorIA</b>
-            </p>
-          </div>
-        </div>
-      </div>
-      <div className="bar">
-        {deal && count && !order ? (
-          <div className="bar-up gut">
-            <Clock
-              className="size-[18px] shrink-0"
-              style={{ color: "var(--vv-brand-ink)" }}
-              aria-hidden
-            />
-            <p>
-              {deal.label} · vence en{" "}
-              <span className="cd">{clock(new Date(deal.expiresAt).getTime() - now)}</span>
-            </p>
-            <button type="button" className="btn sm" onClick={props.onOpenCart}>
-              Pagar
-            </button>
-          </div>
-        ) : null}
-        <div className="bar-main gut">
-          {order ? (
-            <>
-              <button type="button" className="bar-mid" onClick={props.onOpenOrder}>
-                <small>Tu pedido {order.number}</small>
-                <strong>Pagado</strong>
-              </button>
-              <button type="button" className="btn" onClick={props.onOpenOrder}>
-                <Truck className="size-[18px]" aria-hidden />
-                Sigue tu pedido
-              </button>
-            </>
-          ) : count ? (
-            <>
-              <button type="button" className="bar-mid" onClick={props.onOpenCart}>
-                <small>
-                  Tu carrito{" "}
-                  <span key={pulse} className={cn("inline-block", pulse && "pulse")}>
-                    ({count})
-                  </span>
-                </small>
-                {cart?.totalCents != null ? <b>{money(cart.totalCents, store.currency)}</b> : null}
-              </button>
-              <button type="button" className="btn" onClick={props.onOpenCart}>
-                Pagar ahora
-              </button>
-            </>
-          ) : (
-            // Sin carrito: «Agregar al carrito» queda fijo abajo, con Sofi al lado (tablero 16).
-            <>
-              <button
-                type="button"
-                className="bar-sofi sofi-hop"
-                onClick={props.onChat}
-                aria-label="Pregúntale a Sofi"
-              >
-                <SofiMini size={42} />
-              </button>
-              <span className="bar-mid">
-                <small>{product.name}</small>
-                {barPrice ? <b>{money(barPrice.priceCents, store.currency)}</b> : null}
-              </span>
-              <button type="button" className="btn" onClick={want}>
-                {picked
-                  ? "Agregar al carrito"
-                  : `Elige tu ${(product.columnLabel ?? "talla").toLowerCase()}`}
-              </button>
-            </>
-          )}
-        </div>
-      </div>
-      {props.sheets}
-    </div>
+      <circle cx="9" cy="20" r="1.4" />
+      <circle cx="18" cy="20" r="1.4" />
+      <path d="M2 3h3l2.6 12.4a2 2 0 0 0 2 1.6h7.8a2 2 0 0 0 2-1.6L21 7H6" />
+    </svg>
   )
 }
 
-/** La misma página en la web de la tienda, en computadora, con «Tu marca». */
-export function ProductWeb(props: ProductPageProps) {
-  const { page, choice, onChoose, onWant, cart, homeHref, productHref, categoryHref } = props
-  const { product, store } = page
-  const { missing, want } = useWant(page, choice, onWant)
-  const { photos, videos } = mediaFor(page, choice.color)
-  const thumbs = [
-    ...photos
-      .slice(0, 1)
-      .map((p) => ({ id: p.id, thumb: p.thumbnail, big: p.storefront, video: false })),
-    ...videos.slice(0, 1).map((v) => ({ id: v.id, thumb: v.poster, big: v.video, video: true })),
-    ...photos
-      .slice(1)
-      .map((p) => ({ id: p.id, thumb: p.thumbnail, big: p.storefront, video: false })),
-  ]
-  const [selected, setSelected] = useState(0)
-  // biome-ignore lint/correctness/useExhaustiveDependencies: al cambiar de color vuelve a la primera
-  useEffect(() => setSelected(0), [choice.color])
-  const current = thumbs[selected] ?? thumbs[0]
-  const color = product.colors.find((c) => c.value === choice.color)
-  const promoFor = promotionFor(page, choice)
-  const promo = promoFor && !promoFor.sizes ? promoFor.promotion : null
-  const count = cart?.count ?? 0
+export function VpSearchIcon() {
   return (
-    <div className="vv vvw" style={brandStyle(store.color)}>
-      <header className="top">
-        <Logo name={store.name} size={40} src={store.logo} />
-        <span className="hd-name" style={{ fontSize: 22 }}>
-          {homeHref ? <a href={homeHref}>{store.name}</a> : store.name}
-        </span>
-        <nav className="nav" aria-label="Categorías">
-          {product.category ? (
-            categoryHref ? (
-              <a
-                href={categoryHref(product.category)}
-                style={{ color: "var(--vv-ink)", fontWeight: 700 }}
-              >
-                {product.category}
-              </a>
-            ) : (
-              <span style={{ color: "var(--vv-ink)", fontWeight: 700 }}>{product.category}</span>
-            )
-          ) : null}
-        </nav>
-        <span className="grow" />
-        <span
-          className="flex items-center gap-2 text-sm"
-          style={{ color: "var(--vv-ink-2)", fontWeight: 600 }}
-        >
-          <SofiMini size={22} />
-          Sofi responde por chat
-        </span>
-        {props.onOpenCart ? (
-          <button
-            type="button"
-            className="icon-btn"
-            aria-label={`Tu carrito, ${count} ${count === 1 ? "producto" : "productos"}`}
-            onClick={props.onOpenCart}
-          >
-            <ShoppingBag className="size-5" aria-hidden />
-            {count ? <span className="badge">{count}</span> : null}
-          </button>
-        ) : (
-          <span className="icon-btn" role="img" aria-label={`Tu carrito, ${count}`}>
-            <ShoppingBag className="size-5" aria-hidden />
-            {count ? <span className="badge">{count}</span> : null}
-          </span>
-        )}
-      </header>
-      <div className="cover">
-        <div style={{ position: "relative", zIndex: 1, maxWidth: 560 }}>
-          <p className="disp" style={{ fontSize: 34, lineHeight: 1 }}>
-            {store.name}
-          </p>
-          {product.category ? (
-            <p style={{ marginTop: 8, opacity: 0.92 }}>{product.category}</p>
-          ) : null}
-        </div>
-      </div>
-      <p className="crumbs">
-        {homeHref ? <a href={homeHref}>Inicio</a> : "Inicio"}
-        {product.category ? (
-          <>
-            {" / "}
-            {categoryHref ? (
-              <a href={categoryHref(product.category)}>{product.category}</a>
-            ) : (
-              product.category
-            )}
-          </>
-        ) : null}{" "}
-        / <span style={{ color: "var(--vv-ink)" }}>{product.name}</span>
-      </p>
-      <div className="pdp">
-        <div className="thumbs" role="tablist" aria-label="Fotos">
-          {thumbs.map((m, j) => (
-            <button
-              key={m.id}
-              type="button"
-              role="tab"
-              aria-selected={j === selected}
-              className={cn(j === selected && "on")}
-              onClick={() => setSelected(j)}
-              aria-label={m.video ? "Video" : `Foto ${j + 1}`}
-            >
-              <img src={m.thumb} alt="" />
-            </button>
-          ))}
-        </div>
-        <div className="big gal" style={{ backgroundColor: tint(color?.hex ?? null) }}>
-          <div
-            className="gal-slide"
-            key={`${choice.color}-${current?.id}`}
-            style={{ width: "100%" }}
-          >
-            {current?.video ? (
-              <Clip src={current.big} poster={current.thumb} controls />
-            ) : current ? (
-              <img src={current.big} alt={product.name} />
-            ) : (
-              <ShoppingBag className="size-24 opacity-30" aria-hidden />
-            )}
-          </div>
-          {promo ? (
-            <span className="gal-chip sale">
-              {promo.percentOff ? `−${promo.percentOff} %` : promo.name}
-            </span>
-          ) : null}
-          {current?.video ? (
-            <span className="gal-chip" style={{ left: "auto", right: 16 }}>
-              {fmtTime(videos[0]?.durationMs ?? 0)}
-            </span>
-          ) : null}
-        </div>
-        <div className="side">
-          <div className="flex flex-col" style={{ gap: 8 }}>
-            <h1 className="name" style={{ margin: 0 }}>
-              {product.name}
-            </h1>
-            <PriceLine page={page} choice={choice} />
-            {product.stateText ? <p className="sold">{product.stateText}</p> : null}
-          </div>
-          <Bubble page={page} choice={choice} onChoose={onChoose} />
-          <Options page={page} choice={choice} onChoose={onChoose} web />
-          {missing ? <p className="hint">{missing}</p> : null}
-          <div className="acts">
-            <button type="button" className="btn grow" onClick={want}>
-              Agregar al carrito
-            </button>
-            {props.onChat ? (
-              <button type="button" className="btn line" onClick={props.onChat}>
-                <SofiMini size={20} />
-                Pregúntale a Sofi
-              </button>
-            ) : (
-              <span className="btn line">
-                <SofiMini size={20} />
-                Pregúntale a Sofi
-              </span>
-            )}
-          </div>
-          <Deliveries page={page} />
-          {product.descriptionBlocks.length ? (
-            <Description blocks={product.descriptionBlocks} className="muted" />
-          ) : null}
-        </div>
-      </div>
-      {product.combina.length ? (
-        <>
-          <h3 style={{ padding: "0 48px", fontSize: 24 }}>Combina con</h3>
-          <div className="more">
-            {product.combina.slice(0, 4).map((other) => {
-              const body = (
-                <>
-                  {other.photo ? <img src={other.photo} alt="" /> : <span className="card-empty" />}
-                  <span style={{ fontWeight: 600 }}>{other.name}</span>
-                  <b className="disp" style={{ fontSize: 18, fontWeight: 700 }}>
-                    {money(other.priceCents, store.currency)}
-                  </b>
-                </>
-              )
-              return productHref ? (
-                <a
-                  key={other.id}
-                  href={productHref(other.slug ?? other.id)}
-                  className="card flex flex-col gap-2"
-                >
-                  {body}
-                </a>
-              ) : (
-                <div key={other.id} className="card flex flex-col gap-2">
-                  {body}
-                </div>
-              )
-            })}
-          </div>
-        </>
-      ) : null}
-      <footer className="foot">
-        <Logo name={store.name} size={28} src={store.logo} />
-        <span>
-          <b style={{ color: "var(--vv-ink)" }}>{store.name}</b> · Hecho con gestorIA
-        </span>
-        <Contact store={store} />
-      </footer>
-    </div>
+    <svg
+      width="18"
+      height="18"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2.2"
+      strokeLinecap="round"
+      aria-hidden="true"
+    >
+      <circle cx="11" cy="11" r="7" />
+      <path d="m20 20-3.8-3.8" />
+    </svg>
   )
 }
 
 const spansOf = (list: DescriptionSpan[]) =>
-  list.map((s, i) => {
-    const text = s.italic ? <em>{s.text}</em> : s.text
+  list.map((span, i) => {
+    const text = span.italic ? <em>{span.text}</em> : span.text
     // biome-ignore lint/suspicious/noArrayIndexKey: los tramos no cambian de lugar
-    return s.bold ? <strong key={i}>{text}</strong> : <span key={i}>{text}</span>
+    return span.bold ? <b key={i}>{text}</b> : <span key={i}>{text}</span>
   })
 
 /**
  * La descripción con su negrita, cursiva y lista. Llega en bloques de texto (`description.ts` del
  * servidor): React los pinta como texto, así que nada de lo escrito se ejecuta como HTML.
+ */
+export function VpDescription({ blocks }: { blocks: DescriptionBlock[] }) {
+  return (
+    <div className="vp-muted desc">
+      {blocks.map((block, i) =>
+        block.type === "paragraph" ? (
+          // biome-ignore lint/suspicious/noArrayIndexKey: los bloques no cambian de lugar
+          <p key={i} style={{ whiteSpace: "pre-line" }}>
+            {spansOf(block.spans)}
+          </p>
+        ) : (
+          // biome-ignore lint/suspicious/noArrayIndexKey: los bloques no cambian de lugar
+          <ul key={i}>
+            {block.items.map((item, j) => (
+              // biome-ignore lint/suspicious/noArrayIndexKey: los puntos no cambian de lugar
+              <li key={j}>{spansOf(item)}</li>
+            ))}
+          </ul>
+        ),
+      )}
+    </div>
+  )
+}
+
+/**
+ * La misma descripción para el panel (vista previa de «Nuevo producto»), fuera de la vitrina: sin
+ * las clases `vp`, con las de Tailwind.
  */
 export function Description({
   blocks,
@@ -876,4 +188,1009 @@ export function Description({
       )}
     </div>
   )
+}
+
+/**
+ * Los datos del rubro que la tienda llenó, uno por línea («Material: Cuero»). Sin datos no sale.
+ * Va dos veces en la ficha (bajo la descripción en computadora, tras «Agregar» en celular) y el
+ * CSS muestra solo una, así el lector de pantalla la oye una vez.
+ */
+export function VpDetails({
+  facts,
+  where,
+}: {
+  facts: { label: string; value: string }[]
+  where: "web" | "cel"
+}) {
+  const filled = facts.filter((f) => f.value.trim())
+  if (filled.length === 0) return null
+  return (
+    <section className={`vp-det ${where}`} aria-label="Detalles">
+      <h2>Detalles</h2>
+      <ul className="datos-e">
+        {filled.map((f) => (
+          <li key={f.label}>
+            <b>{f.label}:</b> {f.value}
+          </li>
+        ))}
+      </ul>
+    </section>
+  )
+}
+
+export function VpSofiBubble({
+  children,
+  mood = "attentive",
+  hop = false,
+}: {
+  children: ReactNode
+  mood?: SofiMood
+  /** Salta una vez al aparecer (cuando tiene algo bueno que contar). */
+  hop?: boolean
+}) {
+  return (
+    <div className={hop ? "globo hop1" : "globo"}>
+      <SofiOrb size={46} mood={mood} />
+      <div className="bub">
+        <small>Sofi</small>
+        {children}
+      </div>
+    </div>
+  )
+}
+
+/**
+ * Lo que se dice del envío gratis: «te faltan» (o «es gratis») solo con un lugar elegido que
+ * cuenta; antes de elegirlo, «gratis desde» sin prometerlo (la tienda decide qué zonas cuentan).
+ */
+export type FreeNote =
+  | { kind: "missing"; missingCents: number; ratio: number }
+  | { kind: "from"; fromCents: number }
+
+export function VpFreeBar({ currency, note }: { currency: string; note: FreeNote }) {
+  if (note.kind === "from")
+    return (
+      <div className="gratis">
+        <span>
+          <b>Envío gratis</b> desde {money(note.fromCents, currency)} en las zonas que cuentan
+        </span>
+      </div>
+    )
+  if (note.missingCents <= 0) return <div className="gratis ok">✓ Tu envío es gratis</div>
+  return (
+    <div className="gratis">
+      <span>
+        Te faltan <b>{money(note.missingCents, currency)}</b> para el <b>envío gratis</b>
+      </span>
+      <i aria-hidden="true">
+        <b style={{ width: `${Math.max(4, Math.min(100, Math.round(note.ratio * 100)))}%` }} />
+      </i>
+    </div>
+  )
+}
+
+export function VpSheet({
+  title,
+  onClose,
+  children,
+}: {
+  title: string
+  onClose: () => void
+  children: ReactNode
+}) {
+  const closer = useRef<HTMLButtonElement>(null)
+  useEffect(() => {
+    const before = document.activeElement as HTMLElement | null
+    closer.current?.focus()
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.stopPropagation()
+        onClose()
+      }
+    }
+    window.addEventListener("keydown", onKey)
+    return () => {
+      window.removeEventListener("keydown", onKey)
+      before?.focus?.()
+    }
+  }, [onClose])
+  return (
+    <div
+      className="vp-scrim"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose()
+      }}
+    >
+      <div className="vp-sheet" role="dialog" aria-modal="true" aria-label={title}>
+        <div className="cab">
+          <h2>{title}</h2>
+          <button ref={closer} type="button" className="vp-x" aria-label="Cerrar" onClick={onClose}>
+            ×
+          </button>
+        </div>
+        {children}
+      </div>
+    </div>
+  )
+}
+
+export interface VpHeaderProps {
+  store: Showcase["store"]
+  subtitle?: string
+  longSubtitle?: boolean
+  categories?: string[]
+  activeCategory?: string | null
+  homeActive?: boolean
+  homeHref?: string
+  onGoHome?: () => void
+  categoryHref?: (category: string) => string
+  onSelectCategory?: (category: string) => void
+  searchQuery?: string
+  searchPlaceholder?: string
+  onSearch?: (query: string) => void
+  sofiContext?: string
+  sofiMood?: SofiMood
+  onChat?: () => void
+  cartCount?: number
+  cartTotalCents?: number | null
+  onOpenCart?: () => void
+}
+
+export function VpHeader({
+  store,
+  subtitle,
+  longSubtitle,
+  categories = [],
+  activeCategory,
+  homeActive,
+  homeHref,
+  onGoHome,
+  categoryHref,
+  onSelectCategory,
+  searchQuery = "",
+  searchPlaceholder,
+  onSearch,
+  sofiContext = "Te ayudo a elegir",
+  sofiMood = "attentive",
+  onChat,
+  cartCount = 0,
+  cartTotalCents = null,
+  onOpenCart,
+}: VpHeaderProps) {
+  const sub = subtitle ?? storeTagline(store)
+  const placeholder =
+    searchPlaceholder ??
+    (categories.length >= 2
+      ? `Busca ${categories[0]!.toLowerCase()}, ${categories[1]!.toLowerCase()}…`
+      : "Buscar en la tienda…")
+  const handleHome = (e: MouseEvent) => {
+    if (!onGoHome) return
+    if (e.button || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return
+    e.preventDefault()
+    onGoHome()
+  }
+  const brandInner = (
+    <>
+      <span className="vp-logo" aria-hidden="true">
+        {store.logo ? <img src={store.logo} alt="" /> : initials(store.name)}
+      </span>
+      <span>
+        <b className="disp">{store.name}</b>
+        {sub ? <small className={cn("hd-sub2", longSubtitle && "larga")}>{sub}</small> : null}
+      </span>
+    </>
+  )
+  return (
+    <header className="vp-hd">
+      {homeHref ? (
+        <a
+          href={homeHref}
+          className="marca"
+          aria-label={`${store.name}, ir al inicio`}
+          onClick={handleHome}
+        >
+          {brandInner}
+        </a>
+      ) : (
+        <button
+          type="button"
+          className="marca"
+          aria-label={`${store.name}, ir al inicio`}
+          onClick={onGoHome}
+        >
+          {brandInner}
+        </button>
+      )}
+      {categories.length > 0 ? (
+        <nav className="vp-nav" aria-label="Categorías">
+          {homeHref ? (
+            <a
+              href={homeHref}
+              className={cn(homeActive && !activeCategory && "on")}
+              onClick={handleHome}
+            >
+              Inicio
+            </a>
+          ) : (
+            <button
+              type="button"
+              className={cn(homeActive && !activeCategory && "on")}
+              onClick={onGoHome}
+            >
+              Inicio
+            </button>
+          )}
+          {categories.slice(0, 6).map((c) => {
+            const on =
+              Boolean(activeCategory) &&
+              activeCategory!.localeCompare(c, "es", { sensitivity: "base" }) === 0
+            if (categoryHref) {
+              return (
+                <a
+                  key={c}
+                  href={categoryHref(c)}
+                  className={cn(on && "on")}
+                  onClick={(e) => {
+                    if (!onSelectCategory) return
+                    if (e.button || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return
+                    e.preventDefault()
+                    onSelectCategory(c)
+                  }}
+                >
+                  {c}
+                </a>
+              )
+            }
+            return (
+              <button
+                key={c}
+                type="button"
+                className={cn(on && "on")}
+                onClick={() => onSelectCategory?.(c)}
+              >
+                {c}
+              </button>
+            )
+          })}
+        </nav>
+      ) : null}
+      {onSearch ? (
+        <form
+          className="busca"
+          action={homeHref ?? "/"}
+          method="get"
+          onSubmit={(e: FormEvent) => e.preventDefault()}
+        >
+          <VpSearchIcon />
+          <input
+            type="search"
+            name="q"
+            value={searchQuery}
+            maxLength={80}
+            placeholder={placeholder}
+            aria-label="Buscar en la tienda"
+            autoComplete="off"
+            onChange={(e) => onSearch(e.target.value)}
+          />
+        </form>
+      ) : (
+        <span style={{ flex: 1 }} />
+      )}
+      {onChat ? (
+        <button
+          type="button"
+          className="sofi-cab salta"
+          aria-label={`Pregúntale a Sofi. ${sofiContext}`}
+          onClick={onChat}
+        >
+          <SofiOrb size={36} mood={sofiMood} />
+          <span>
+            <b>Sofi</b>
+            <small>{sofiContext}</small>
+          </span>
+        </button>
+      ) : null}
+      <button
+        type="button"
+        className="carrito"
+        aria-label={
+          cartCount
+            ? `Tu carrito, ${cartCount} ${cartCount === 1 ? "producto" : "productos"}`
+            : "Ver carrito"
+        }
+        onClick={onOpenCart}
+      >
+        <VpCartIcon />
+        <span className="c-t">
+          {cartCount && cartTotalCents != null ? money(cartTotalCents, store.currency) : "Carrito"}
+        </span>
+        {cartCount > 0 ? <i>{cartCount}</i> : null}
+      </button>
+    </header>
+  )
+}
+
+export function VpFooter({
+  store,
+  onWhatsApp,
+}: {
+  store: Showcase["store"]
+  onWhatsApp?: () => void
+}) {
+  const whatsappLink = store.contact.find((c) => c.id === "whatsapp")
+  return (
+    <footer className="pie-t">
+      {onWhatsApp ? (
+        <button type="button" className="wsp" onClick={onWhatsApp}>
+          <VpWhatsAppIcon />
+          Escríbenos por WhatsApp
+        </button>
+      ) : whatsappLink ? (
+        <a className="wsp" href={whatsappLink.href} target="_blank" rel="noopener noreferrer">
+          <VpWhatsAppIcon />
+          Escríbenos por WhatsApp
+        </a>
+      ) : null}
+      <span>{storeFooterInfo(store)}</span>
+      <span>Hecho con gestorIA</span>
+    </footer>
+  )
+}
+
+/** Cómo escribirle o encontrar a la tienda (Datos de la tienda); nada si no puso nada. */
+export function Contact({ store }: { store: Showcase["store"] }) {
+  if (store.contact.length === 0) return null
+  return (
+    <ul aria-label={`Escríbele a ${store.name}`} className="contact">
+      {store.contact.map((link) => (
+        <li key={link.id}>
+          <a href={link.href} target="_blank" rel="noopener noreferrer">
+            {link.id === "whatsapp"
+              ? `WhatsApp ${internationalText(link.label.replace("WhatsApp ", ""))}`
+              : link.label}
+          </a>
+        </li>
+      ))}
+    </ul>
+  )
+}
+
+const REDUCED = "(prefers-reduced-motion: reduce)"
+const watchMotion = (changed: () => void) => {
+  const media = window.matchMedia(REDUCED)
+  media.addEventListener("change", changed)
+  return () => media.removeEventListener("change", changed)
+}
+const useStill = () =>
+  useSyncExternalStore(
+    watchMotion,
+    () => window.matchMedia(REDUCED).matches,
+    () => true,
+  )
+
+function Clip({ src, poster, controls }: { src: string; poster: string; controls?: boolean }) {
+  const still = useStill()
+  const video = useRef<HTMLVideoElement>(null)
+  useEffect(() => {
+    if (!still) video.current?.play()?.catch(() => {})
+  }, [still])
+  return (
+    <video
+      ref={video}
+      src={src}
+      poster={poster}
+      muted
+      loop
+      playsInline
+      autoPlay={!still}
+      controls={controls || still}
+      aria-label="Video del producto"
+    />
+  )
+}
+
+const fmtTime = (ms: number) => {
+  const s = Math.round(ms / 1000)
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`
+}
+
+/** Opciones de color, talla y cantidad reutilizadas en la ficha y en las hojas «Lo quiero» y «Cambiar». */
+export function VpProductOptions({
+  page,
+  choice,
+  quantity,
+  onChoose,
+  onQuantity,
+  onChat,
+  sizesRef,
+}: {
+  page: Showcase
+  choice: Choice
+  quantity: number
+  onChoose: (choice: Choice) => void
+  onQuantity: (next: number) => void
+  onChat?: () => void
+  sizesRef?: React.RefObject<HTMLDivElement | null>
+}) {
+  const { product } = page
+  const chosen = variantOf(page, choice)
+  const colLabel = product.columnLabel ?? "Talla"
+  return (
+    <div className="opc">
+      {product.colors.length > 0 ? (
+        <>
+          <p className="t">
+            {product.rowLabel}: {choice.color}
+          </p>
+          <div className="chips2" role="radiogroup" aria-label={product.rowLabel}>
+            {product.colors.map((c) => {
+              const on = c.value === choice.color
+              return (
+                <button
+                  key={c.value}
+                  type="button"
+                  role="radio"
+                  aria-checked={on}
+                  className={cn(on && "on")}
+                  onClick={() => onChoose({ ...choice, color: c.value })}
+                >
+                  <span
+                    className="pt"
+                    style={{ background: swatch(c.hex, c.hex2) }}
+                    aria-hidden="true"
+                  />
+                  {c.value}
+                </button>
+              )
+            })}
+          </div>
+        </>
+      ) : null}
+
+      {product.sizes.length > 1 ? (
+        <>
+          <p className="t">{colLabel}</p>
+          <div className="tallas" ref={sizesRef} role="group" aria-label={colLabel}>
+            {product.sizes.map((size) => {
+              const variant = variantOf(page, { color: choice.color, size })
+              const out = !variant?.available
+              const on = choice.size === size
+              return (
+                <button
+                  key={size}
+                  type="button"
+                  disabled={out}
+                  className={cn(on && "on")}
+                  aria-pressed={on}
+                  aria-label={`${colLabel} ${size}${out ? ", agotada" : ""}`}
+                  onClick={() => onChoose({ ...choice, size })}
+                >
+                  {size}
+                </button>
+              )
+            })}
+          </div>
+          {chosen?.available ? (
+            <p className={cn("quedan", chosen.left ? "pocas" : undefined)}>
+              {chosen.left
+                ? `${chosen.left === 1 ? "Queda 1" : `Quedan ${chosen.left}`} en ${colLabel.toLowerCase()} ${choice.size}`
+                : `Hay en ${colLabel.toLowerCase()} ${choice.size}`}
+            </p>
+          ) : (
+            <p className="vp-muted">
+              Elige tu {colLabel.toLowerCase()}.{" "}
+              {onChat ? (
+                <button type="button" className="vp-link en" onClick={onChat}>
+                  ¿No sabes cuál? Pregúntale a Sofi
+                </button>
+              ) : null}
+            </p>
+          )}
+        </>
+      ) : null}
+
+      <div className="cab">
+        <p className="t">Cantidad</p>
+        <div className="cant" role="group" aria-label="Cantidad">
+          <button
+            type="button"
+            disabled={quantity <= 1}
+            aria-label="Quitar uno"
+            onClick={() => onQuantity(Math.max(1, quantity - 1))}
+          >
+            −
+          </button>
+          <b>{quantity}</b>
+          <button
+            type="button"
+            disabled={quantity >= 20}
+            aria-label="Agregar uno"
+            onClick={() => onQuantity(Math.min(20, quantity + 1))}
+          >
+            +
+          </button>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+function useNow(active: boolean) {
+  const [now, setNow] = useState(() => Date.now())
+  useEffect(() => {
+    if (!active) return
+    const id = setInterval(() => setNow(Date.now()), 1000)
+    return () => clearInterval(id)
+  }, [active])
+  return now
+}
+
+function defaultProductFaqs(page: Showcase): { question: string; answer: string }[] {
+  const { product, store } = page
+  const list = [...product.answers]
+  const m = (c: number) => money(c, store.currency)
+  if (!list.some((q) => /pago|pagar/i.test(q.question)) && store.payments.length) {
+    list.push({
+      question: "¿Cómo pago?",
+      answer: `Puedes pagar con ${store.payments.join(", ")}.`,
+    })
+  }
+  if (!list.some((q) => /llega|env[ií]o|entrega/i.test(q.question)) && store.deliveries.length) {
+    const lines = store.deliveries
+      .slice(0, 2)
+      .map(
+        (d) =>
+          `${d.name}${d.eta ? `: ${d.eta}` : ""}${d.freeFromCents ? ` (gratis desde ${m(d.freeFromCents)})` : ""}`,
+      )
+    list.push({
+      question: "¿Cuándo llega?",
+      answer: `${lines.join(". ")}.`,
+    })
+  }
+  if (!list.some((q) => /cambio|queda|devol/i.test(q.question)) && store.returnLine) {
+    list.push({
+      question: "¿Y si quiero cambiarlo?",
+      answer: store.returnLine,
+    })
+  }
+  return list.slice(0, 4)
+}
+
+function ProductSurface(props: ProductPageProps & { forceWeb?: boolean }) {
+  const {
+    page,
+    choice,
+    onChoose,
+    cart,
+    deal,
+    order,
+    homeHref,
+    productHref,
+    categoryHref,
+    onChat,
+    onOpenCart,
+    onOpenOrder,
+    onWhatsApp,
+  } = props
+  const { product, store } = page
+  const now = useNow(Boolean(deal))
+  const [quantity, setQuantity] = useState(1)
+  const [selectedMedia, setSelectedMedia] = useState(0)
+  const sizesRef = useRef<HTMLDivElement>(null)
+
+  // Al cambiar de color o de producto vuelve a la primera foto.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: reinicia al cambiar color o producto
+  useEffect(() => {
+    setSelectedMedia(0)
+  }, [product.id, choice.color])
+
+  const { photos, videos } = mediaFor(page, choice.color)
+  const mediaItems = [
+    ...photos.slice(0, 1).map((p) => ({
+      id: p.id,
+      thumb: p.thumbnail,
+      big: p.storefront,
+      video: false,
+      durationMs: 0,
+    })),
+    ...videos.slice(0, 1).map((v) => ({
+      id: v.id,
+      thumb: v.poster,
+      big: v.video,
+      video: true,
+      durationMs: v.durationMs,
+    })),
+    ...photos.slice(1).map((p) => ({
+      id: p.id,
+      thumb: p.thumbnail,
+      big: p.storefront,
+      video: false,
+      durationMs: 0,
+    })),
+  ]
+  const current = mediaItems[selectedMedia] ?? mediaItems[0]
+  const colorObj = product.colors.find((c) => c.value === choice.color)
+  const promoFor = promotionFor(page, choice)
+  const promo = promoFor && !promoFor.sizes ? promoFor.promotion : null
+  const shown = shownPrice(page, choice)
+  const picked = variantOf(page, choice)
+  const readyToAdd = Boolean(picked?.available)
+  const tier = tierFor(page, choice)
+  const count = cart?.count ?? 0
+  const m = (c: number) => money(c, store.currency)
+  const colLabel = (product.columnLabel ?? "talla").toLowerCase()
+
+  const triggerAdd = () => {
+    const v = variantOf(page, choice)
+    if (!v || !v.available) {
+      const box = sizesRef.current
+      if (box) {
+        box.scrollIntoView({ behavior: "smooth", block: "center" })
+        box.querySelector<HTMLButtonElement>("button:not(:disabled)")?.focus()
+      }
+      return
+    }
+    props.onWant?.(v.id, quantity)
+  }
+
+  const said = bubble(page, choice)
+  // Feliz al elegir su talla o al agregar (como en el prototipo); si no, atenta.
+  const mood: SofiMood = choice.size || count > 0 ? "happy" : "attentive"
+  const freeFrom = storeFreeFrom(store)
+  const freeNote: FreeNote | null =
+    cart?.free !== undefined ? cart.free : freeFrom ? { kind: "from", fromCents: freeFrom } : null
+
+  const faqs = defaultProductFaqs(page)
+  const primaryDelivery = store.deliveries[0]
+
+  return (
+    <div
+      className={cn("vv vp con-barra", props.flow && "flow", props.forceWeb && "web")}
+      style={{
+        ...brandStyle(store.color),
+        height: props.flow || props.forceWeb ? undefined : "100%",
+      }}
+    >
+      <div
+        className="tienda"
+        style={
+          props.flow || props.forceWeb
+            ? undefined
+            : { position: "absolute", inset: 0, overflowY: "auto", scrollbarWidth: "none" }
+        }
+      >
+        <VpHeader
+          store={store}
+          longSubtitle
+          categories={
+            props.categories ?? store.categories ?? (product.category ? [product.category] : [])
+          }
+          homeHref={homeHref}
+          onGoHome={props.onGoHome}
+          categoryHref={categoryHref}
+          onSelectCategory={props.onSelectCategory}
+          searchQuery={props.searchQuery}
+          onSearch={props.onSearch}
+          sofiContext="¿Dudas de talla?"
+          sofiMood={mood}
+          onChat={onChat}
+          cartCount={count}
+          cartTotalCents={cart?.totalCents ?? null}
+          onOpenCart={onOpenCart}
+        />
+
+        <main className="vp-main">
+          <div className="pp">
+            <p className="vp-crumbs">
+              {homeHref ? <a href={homeHref}>Inicio</a> : <span>Inicio</span>}
+              {product.category ? (
+                <>
+                  {" / "}
+                  {categoryHref ? (
+                    <a href={categoryHref(product.category)}>{product.category}</a>
+                  ) : (
+                    <span>{product.category}</span>
+                  )}
+                </>
+              ) : null}
+              {" / "}
+              <span>{product.name}</span>
+            </p>
+
+            <div className="vp-pdp">
+              {mediaItems.length > 1 ? (
+                <div className="vp-thumbs" role="group" aria-label="Fotos">
+                  {mediaItems.map((item, j) => (
+                    <button
+                      key={item.id}
+                      type="button"
+                      className={cn(j === selectedMedia && "on")}
+                      aria-label={item.video ? "Video" : `Foto ${j + 1}`}
+                      onClick={() => setSelectedMedia(j)}
+                    >
+                      <img src={item.thumb} alt="" />
+                    </button>
+                  ))}
+                </div>
+              ) : (
+                <div className="vp-thumbs" aria-hidden="true" />
+              )}
+
+              <div className="vp-big" style={{ backgroundColor: tint(colorObj?.hex ?? null) }}>
+                {current?.video ? (
+                  <Clip src={current.big} poster={current.thumb} controls />
+                ) : current ? (
+                  <img
+                    src={current.big}
+                    alt={`${product.name}${choice.color ? ` ${choice.color}` : ""}`}
+                  />
+                ) : (
+                  <ShoppingBag className="size-20 opacity-30" aria-hidden="true" />
+                )}
+                {promo ? (
+                  <span className="tag">
+                    {promo.percentOff ? `Oferta −${promo.percentOff} %` : promo.name}
+                  </span>
+                ) : product.stateText ? (
+                  <span className="tag">{product.stateText}</span>
+                ) : current?.video ? (
+                  <span className="tag">
+                    <Play className="mr-1 inline size-3 fill-current" aria-hidden="true" />
+                    {fmtTime(current.durationMs)}
+                  </span>
+                ) : null}
+              </div>
+
+              <div className="vp-side">
+                <div className="vp-col" style={{ gap: 6 }}>
+                  <h1>{product.name || "Producto sin nombre"}</h1>
+                  {shown ? (
+                    <span className="vp-price">
+                      {m(shown.priceCents)}
+                      {shown.priceCents < shown.listCents ? <s>{m(shown.listCents)}</s> : null}
+                    </span>
+                  ) : null}
+                  {shown?.promotion?.flash ? <FlashNote flash={shown.promotion.flash} /> : null}
+                  {product.descriptionBlocks.length ? (
+                    <VpDescription blocks={product.descriptionBlocks} />
+                  ) : null}
+                  {product.warranty ? <p className="vp-warranty">{product.warranty}</p> : null}
+                  {tier ? (
+                    <p className="quedan">
+                      {tier.minQuantity} o más: {m(tier.unitCents)} cada uno
+                    </p>
+                  ) : null}
+                </div>
+
+                <VpDetails facts={product.facts} where="web" />
+
+                <VpSofiBubble mood={mood} hop={said.promo}>
+                  {said.text}{" "}
+                  {said.promo ? (
+                    readyToAdd ? (
+                      <button type="button" className="vp-link en" onClick={triggerAdd}>
+                        {/* Agregar no separa el stock (lo separa el pedido): la invitación no lo promete. */}
+                        ¿Lo agrego a tu carrito?
+                      </button>
+                    ) : (
+                      <>Elige tu {colLabel} y lo agrego a tu carrito.</>
+                    )
+                  ) : said.action ? (
+                    <button
+                      type="button"
+                      className="vp-link en"
+                      onClick={() => onChoose({ ...choice, color: said.action!.color })}
+                    >
+                      {said.action.label}
+                    </button>
+                  ) : onChat ? (
+                    <>
+                      Si dudas,{" "}
+                      <button type="button" className="vp-link en" onClick={onChat}>
+                        pregúntame
+                      </button>
+                      .
+                    </>
+                  ) : null}
+                </VpSofiBubble>
+
+                <VpProductOptions
+                  page={page}
+                  choice={choice}
+                  quantity={quantity}
+                  onChoose={onChoose}
+                  onQuantity={setQuantity}
+                  onChat={onChat}
+                  sizesRef={sizesRef}
+                />
+
+                <button
+                  type="button"
+                  className={cn("vp-btn", !readyToAdd && "floja")}
+                  onClick={triggerAdd}
+                >
+                  {readyToAdd && shown
+                    ? `Agregar al carrito · ${m(shown.priceCents * quantity)}`
+                    : `Elige tu ${colLabel}`}
+                </button>
+
+                <VpDetails facts={product.facts} where="cel" />
+
+                {freeNote ? <VpFreeBar currency={store.currency} note={freeNote} /> : null}
+
+                <ul className="datos-e">
+                  {primaryDelivery ? (
+                    <li>
+                      <b>{primaryDelivery.name}</b>
+                      {primaryDelivery.eta ? ` · ${primaryDelivery.eta}` : ""}
+                      {freeFrom ? ` · envío gratis desde ${m(freeFrom)}` : ""}
+                    </li>
+                  ) : null}
+                  {store.payments.length ? (
+                    <li>
+                      <b>Paga</b> con {store.payments.join(", ")}
+                    </li>
+                  ) : null}
+                  {store.returnHeadline ? (
+                    <li>
+                      <b>{store.returnHeadline}</b>
+                    </li>
+                  ) : null}
+                </ul>
+              </div>
+            </div>
+
+            {faqs.length > 0 ? (
+              <section className="vp-sec faq">
+                <h2>Preguntas frecuentes</h2>
+                {faqs.map((item, idx) => (
+                  <details key={item.question} open={idx === 0}>
+                    <summary>{item.question}</summary>
+                    <VpSofiBubble>{item.answer}</VpSofiBubble>
+                  </details>
+                ))}
+                {onChat ? (
+                  <button type="button" className="vp-btn line" onClick={onChat}>
+                    Hazle otra pregunta a Sofi
+                  </button>
+                ) : null}
+              </section>
+            ) : null}
+
+            {product.combina.length > 0 ? (
+              <section className="vp-sec">
+                <h2>Combina con</h2>
+                <div className="cat">
+                  {product.combina.slice(0, 4).map((other) => {
+                    const cardInner = (
+                      <>
+                        <span className="ph">
+                          {other.photo ? (
+                            <img src={other.photo} alt="" loading="lazy" />
+                          ) : (
+                            <ShoppingBag className="size-10 opacity-30" aria-hidden="true" />
+                          )}
+                        </span>
+                        <b className="card2-name">{other.name}</b>
+                        <span className="pr">{m(other.priceCents)}</span>
+                      </>
+                    )
+                    return productHref ? (
+                      <a
+                        key={other.id}
+                        href={productHref(other.slug ?? other.id)}
+                        className="card2"
+                      >
+                        {cardInner}
+                      </a>
+                    ) : (
+                      <div key={other.id} className="card2">
+                        {cardInner}
+                      </div>
+                    )
+                  })}
+                </div>
+              </section>
+            ) : null}
+          </div>
+        </main>
+
+        <VpFooter store={store} onWhatsApp={onWhatsApp} />
+      </div>
+
+      {!props.forceWeb ? (
+        <div className="vp-bar">
+          {deal && count && !order ? (
+            <div className="bar-up2">
+              ⏱ {deal.label} · vence en{" "}
+              <span className="cd">{clock(new Date(deal.expiresAt).getTime() - now)}</span>
+            </div>
+          ) : null}
+          {order ? (
+            <>
+              <button type="button" className="sofi-tap ancho" onClick={onOpenOrder}>
+                <span>
+                  <small>Tu pedido {order.number}</small>
+                  <b>Pagado</b>
+                </span>
+              </button>
+              <button
+                type="button"
+                className="vp-btn"
+                style={{ flex: "none", width: "auto" }}
+                onClick={onOpenOrder}
+              >
+                Sigue tu pedido
+              </button>
+            </>
+          ) : count > 0 ? (
+            <>
+              {onChat ? (
+                <button
+                  type="button"
+                  className="sofi-tap salta"
+                  aria-label="Pregúntale a Sofi"
+                  onClick={onChat}
+                >
+                  <SofiOrb size={46} mood={mood} />
+                </button>
+              ) : null}
+              <button type="button" className="sofi-tap ancho" onClick={onOpenCart}>
+                <span>
+                  <small>
+                    Tu carrito ({count}){cart?.deliveryPending ? " · sin envío" : ""}
+                  </small>
+                  <b className="disp" style={{ fontSize: 19 }}>
+                    {cart?.totalCents != null ? m(cart.totalCents) : "Ver carrito"}
+                  </b>
+                </span>
+              </button>
+              <button
+                type="button"
+                className="vp-btn"
+                style={{ flex: "none", width: "auto" }}
+                onClick={onOpenCart}
+              >
+                Pagar ahora
+              </button>
+            </>
+          ) : (
+            <>
+              {onChat ? (
+                <button
+                  type="button"
+                  className="sofi-tap salta"
+                  aria-label="Pregúntale a Sofi"
+                  onClick={onChat}
+                >
+                  <SofiOrb size={46} mood={mood} />
+                </button>
+              ) : null}
+              <span className="tot">
+                <small>{product.name}</small>
+                {shown ? <b className="disp">{m(shown.priceCents * quantity)}</b> : null}
+              </span>
+              <button
+                type="button"
+                className={cn("vp-btn", !readyToAdd && "floja")}
+                onClick={triggerAdd}
+              >
+                {readyToAdd ? "Agregar al carrito" : `Elige tu ${colLabel}`}
+              </button>
+            </>
+          )}
+        </div>
+      ) : null}
+
+      {props.sheets}
+    </div>
+  )
+}
+
+export function ProductPhone(props: ProductPageProps) {
+  return <ProductSurface {...props} />
+}
+
+export function ProductWeb(props: ProductPageProps) {
+  return <ProductSurface {...props} forceWeb />
 }

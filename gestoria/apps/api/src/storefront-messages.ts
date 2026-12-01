@@ -14,7 +14,14 @@ import { z } from "zod"
 import { WEB_CHANNEL_ACTOR } from "./agent.js"
 import { createRateLimit } from "./rate-limit.js"
 import { answer, type SofiDeps } from "./sofi/sofi.js"
-import { type CartRow, cartOfKeyIn, cartOrdersIn, hashOf, storeOfLink } from "./storefront-cart.js"
+import {
+  type CartRow,
+  cartOfKeyIn,
+  cartOrdersIn,
+  cartWordsIn,
+  hashOf,
+  storeOfLink,
+} from "./storefront-cart.js"
 import { publicMessages, sessionChat } from "./storefront-chat.js"
 import { StoreError } from "./stores.js"
 
@@ -85,19 +92,22 @@ async function openWebChatIn(tx: Db, storeId: string, cart: CartRow): Promise<st
     .set({ conversationId: created!.id })
     .where(eq(storefrontCart.id, cart.id))
   // Así Sofi ve el pedido por pagar (no arma otro) y sigue en la ficha que ya abrió.
-  await tx.update(saleOrder).set({ conversationId: created!.id }).where(
-    and(
-      eq(saleOrder.storeId, storeId),
-      isNull(saleOrder.conversationId),
-      inArray(
-        saleOrder.id,
-        tx
-          .select({ id: storefrontCartOrder.orderId })
-          .from(storefrontCartOrder)
-          .where(eq(storefrontCartOrder.cartId, cart.id)),
+  await tx
+    .update(saleOrder)
+    .set({ conversationId: created!.id })
+    .where(
+      and(
+        eq(saleOrder.storeId, storeId),
+        isNull(saleOrder.conversationId),
+        inArray(
+          saleOrder.id,
+          tx
+            .select({ id: storefrontCartOrder.orderId })
+            .from(storefrontCartOrder)
+            .where(eq(storefrontCartOrder.cartId, cart.id)),
+        ),
       ),
-    ),
-  )
+    )
   return created!.id
 }
 
@@ -152,10 +162,7 @@ async function saveMessageIn(tx: Db, thread: Thread, input: WebMessage, allow: (
     .select({ seq: conversationMessage.seq, text: conversationMessage.text })
     .from(conversationMessage)
     .where(
-      and(
-        eq(conversationMessage.storeId, storeId),
-        eq(conversationMessage.externalId, externalId),
-      ),
+      and(eq(conversationMessage.storeId, storeId), eq(conversationMessage.externalId, externalId)),
     )
   if (sent) {
     if (sent.text !== input.text)
@@ -314,8 +321,7 @@ export async function followByWhatsapp(
     const db = tx as unknown as Db
     const cart = await cartOfKeyIn(db, storeId, cartId, key)
     const { digits, receives } = await storeWhatsappIn(db, storeId)
-    if (!digits)
-      throw new StoreError(409, "NO_WHATSAPP", "La tienda todavía no tiene WhatsApp.")
+    if (!digits) throw new StoreError(409, "NO_WHATSAPP", "La tienda todavía no tiene WhatsApp.")
     const own = await webChatIn(db, storeId, cart).then(
       () => true,
       (error: unknown) => {
@@ -323,14 +329,25 @@ export async function followByWhatsapp(
         throw error
       },
     )
-    let text = "Hola, sigo con mi compra de la web."
-    if (own && receives) {
+    // Siempre dice lo que quiere: sin código (la tienda aún no recibe por WhatsApp) es lo único
+    // que le cuenta a la tienda qué eligió.
+    const { orderCode, items } = await cartWordsIn(db, storeId, cart)
+    const intro = orderCode ? `Hola, es sobre mi pedido ${orderCode}` : "Hola, quiero"
+    let text =
+      items.length === 0
+        ? "Hola, vi tu tienda en la web."
+        : items.length === 1
+          ? `${intro}: ${items[0]}`
+          : `${intro}:\n${items.map((item) => `- ${item}`).join("\n")}`
+    // Sin nada en el carrito no hay qué cargar: no se gasta un código.
+    if (own && receives && items.length > 0) {
       const code = randomBytes(18).toString("base64url")
       await db
         .update(storefrontCart)
         .set({ followHash: hashOf(code), followExpiresAt: new Date(Date.now() + FOLLOW_MS) })
         .where(eq(storefrontCart.id, cart.id))
-      text = `Hola, sigo con mi compra de la web. Mi código: VT-${code}`
+      // El código hace que Sofi cargue este mismo carrito (`claimWebCartIn`).
+      text += `\nCódigo de tu carrito: VT-${code}`
     }
     return { url: `https://wa.me/${digits}?text=${encodeURIComponent(text)}` }
   })
@@ -386,8 +403,7 @@ export function registerStorefrontMessageRoutes<E extends Env>(
       throw new StoreError(400, "VALIDATION_ERROR", "El mensaje es demasiado grande")
     },
   })
-  const inputOf = async (c: Context) =>
-    webMessageInput.parse(await c.req.json().catch(() => null))
+  const inputOf = async (c: Context) => webMessageInput.parse(await c.req.json().catch(() => null))
   const bearer = (c: Context) =>
     /^Bearer (\S+)$/.exec(c.req.header("authorization") ?? "")?.[1] ?? ""
   const of = (c: Context) =>
@@ -397,9 +413,7 @@ export function registerStorefrontMessageRoutes<E extends Env>(
   app.get(`${cart}/messages`, async (c) => c.json(await readCartMessages(deps, ...of(c))))
   app.post(`${cart}/messages`, small, async (c) => {
     const [link, cartId, key] = of(c)
-    return c.json(
-      await sendCartMessage(deps, link, cartId, key, await inputOf(c), allow(cartId)),
-    )
+    return c.json(await sendCartMessage(deps, link, cartId, key, await inputOf(c), allow(cartId)))
   })
   app.post(`${cart}/whatsapp`, async (c) => c.json(await followByWhatsapp(deps, ...of(c))))
   app.post("/public/stores/:link/chat/messages", small, async (c) => {

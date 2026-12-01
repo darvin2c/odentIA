@@ -720,8 +720,8 @@ describe("el link de pago (Mercado Pago entrando a la cuenta, con un proveedor c
     expect(summary.headers.get("cache-control")).toContain("no-store")
     const shown = (await summary.json()) as Json
     expect(shown).not.toHaveProperty("address")
-    // Cómo llega sin la dirección: el método, la zona y el día; nunca el teléfono.
-    expect(Object.keys(shown.delivery as Json).sort()).toEqual(["name", "on", "zone"])
+    // Cómo llega sin la dirección: el método, el tipo, la zona, el día y la franja; nunca el teléfono.
+    expect(Object.keys(shown.delivery as Json).sort()).toEqual(["name", "on", "slot", "type", "zone"])
     expect(JSON.stringify(shown)).not.toMatch(/9\d{8}/)
     expect((await app.request(SERVER + path.replace("calzadosrosa", "otratienda"))).status).toBe(
       404,

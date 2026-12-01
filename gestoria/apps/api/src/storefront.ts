@@ -31,6 +31,8 @@ import {
 import { variantPrices } from "./orders.js"
 import { autoUnit, autoUnitCents } from "./pricing.js"
 import { promotionStateOf } from "./promotions.js"
+import { returnPolicyIn } from "./return-cases.js"
+import { policyLines } from "./return-policy.js"
 import { COLLECTION_RANK } from "./settings.js"
 import { dateWords, valueText } from "./sofi/product-sheet.js"
 import { contactLinks } from "./store-rules.js"
@@ -141,6 +143,8 @@ export async function storefrontStoreIn(
       publicName: store.publicName,
       brandColor: store.brandColor,
       currency: store.currency,
+      holdHours: store.holdHours,
+      issuesInvoices: store.issuesInvoices,
       contactWhatsapp: store.contactWhatsapp,
       contactEmail: store.contactEmail,
       socialInstagram: store.socialInstagram,
@@ -179,10 +183,37 @@ export async function storefrontStoreIn(
       .where(and(eq(storePaymentMethod.storeId, storeId), eq(storePaymentMethod.isActive, true)))
       .orderBy(asc(storePaymentMethod.createdAt))
   ).sort((a, b) => COLLECTION_RANK[a.collection] - COLLECTION_RANK[b.collection])
+  const { policy } = await returnPolicyIn(db, storeId)
+  const returnHeadline = policy.exchanges
+    ? policy.freeExchanges > 0 || policy.returnShipping === "store"
+      ? "Cambio de talla gratis"
+      : `Cambios hasta ${policy.exchangeDays} días`
+    : null
+  const categoryRows = await db
+    .select({ category: product.category })
+    .from(product)
+    .where(
+      and(
+        eq(product.storeId, storeId),
+        eq(product.webVisible, true),
+        isNotNull(product.category),
+        sql`${product.status} is distinct from 'discontinued'`,
+      ),
+    )
+  const seenCat = new Map<string, string>()
+  for (const { category } of categoryRows) {
+    if (!category) continue
+    const key = category.normalize("NFD").replace(/\p{M}/gu, "").toLocaleLowerCase("es").trim()
+    if (key && !seenCat.has(key)) seenCat.set(key, category)
+  }
+  const categories = [...seenCat.values()].sort((a, b) => a.localeCompare(b, "es"))
   return {
     name: shop!.publicName ?? shop!.name,
     color: shop!.brandColor,
     currency: shop!.currency,
+    holdHours: shop!.holdHours,
+    issuesInvoices: shop!.issuesInvoices,
+    categories,
     link: link?.name ?? null,
     logo: await image("logo"),
     cover: await image("cover"),
@@ -191,6 +222,9 @@ export async function storefrontStoreIn(
     deliveries: deliveries.map((d) => ({
       id: d.id,
       name: d.name,
+      type: d.type,
+      details: d.details,
+      openingHours: d.openingHours,
       eta: d.eta,
       /** Gratis, fijo, por zona o se acuerda en el chat. */
       cost: d.cost,
@@ -203,6 +237,9 @@ export async function storefrontStoreIn(
       freeFromCents: d.freeFromCents,
     })),
     payments: payments.map((p) => p.name),
+    hasOnDelivery: payments.some((p) => p.collection === "on_delivery"),
+    returnHeadline,
+    returnLine: policyLines(policy)[0] ?? null,
     /** Con qué se paga ya, al tocar «Pagar ahora» (no lo que se paga al recibir). */
     payNow: payments
       .filter((p) => p.collection !== "on_delivery")
@@ -356,8 +393,11 @@ export async function showcaseIn(
           label: field.label,
           value: valueText(field, row.industryData[field.key]),
         }))
-        .filter((f): f is { label: string; value: string } => !!f.value && f.value !== "No aplica")
-        .slice(0, 6),
+        // Todos los que la tienda llenó: la ficha los muestra en «Detalles», uno por línea.
+        .filter(
+          (f): f is { label: string; value: string } =>
+            !!f.value?.trim() && f.value !== "No aplica",
+        ),
       combina: await Promise.all(
         others.map(async (o) => {
           const key = firstPhotos.find((p) => p.productId === o.id)?.objectKey
@@ -401,6 +441,7 @@ export interface CatalogProduct {
   /** Su dirección en la web de la tienda: el nombre en el link o, si no tiene, su id. */
   slug: string
   name: string
+  description: string
   category: string | null
   /** Las palabras con que lo buscan las clientas: el buscador las lee. */
   keywords: string[]
@@ -422,9 +463,12 @@ export interface CatalogProduct {
     flash: FlashOffer | null
   } | null
   available: boolean
+  arrivedToday?: boolean
   colors: { value: string; hex: string | null; hex2: string | null }[]
   /** Las tallas que se pueden pedir; vacío si el producto no va por talla. */
   sizes: string[]
+  /** Todas las tallas de la opción (incluidas las agotadas, para tacharlas en la historia). */
+  allSizes: string[]
   photo: { thumbnail: string; storefront: string } | null
 }
 
@@ -457,10 +501,12 @@ async function catalogIn(
   only?: string[],
 ) {
   const { today, timeZone } = await storeClockIn(db, storeId, now)
+  const dayFmt = new Intl.DateTimeFormat("en-CA", { timeZone })
   const rows = await db
     .select({
       id: product.id,
       name: product.name,
+      description: product.description,
       category: product.category,
       keywords: product.keywords,
       slug: product.webSlug,
@@ -470,6 +516,7 @@ async function catalogIn(
       options: product.options,
       colorOption: product.colorOption,
       industry: product.industry,
+      createdAt: product.createdAt,
     })
     .from(product)
     .where(
@@ -547,6 +594,7 @@ async function catalogIn(
         id: row.id,
         slug: row.slug ?? row.id,
         name: row.name,
+        description: row.description,
         category: row.category,
         keywords: row.keywords,
         state: saleStateOf(row.status, stock),
@@ -575,6 +623,7 @@ async function catalogIn(
             }
           : null,
         available: orderable.length > 0,
+        arrivedToday: dayFmt.format(row.createdAt) === today,
         colors: colorValues.map((value) => {
           const look = looks.find(
             (l) =>
@@ -584,6 +633,7 @@ async function catalogIn(
           return { value, hex: look?.hex ?? null, hex2: look?.hex2 ?? null }
         }),
         sizes: sizeIndex < 0 ? [] : row.options[sizeIndex]!.values.filter((s) => withSize.has(s)),
+        allSizes: sizeIndex < 0 ? [] : row.options[sizeIndex]!.values,
         photo: photo
           ? { thumbnail: await sign("thumbnail"), storefront: await sign("storefront") }
           : null,

@@ -225,7 +225,15 @@ import {
   saveTemplate,
   storeTemplates,
 } from "./industries.js"
-import { invoiceInput, invoicePdf, issueInvoice, saveInvoice } from "./invoices.js"
+import {
+  dropInvoiceIn,
+  invoiceInput,
+  invoicePdf,
+  issueInvoice,
+  pageInvoiceIn,
+  saveInvoice,
+  saveInvoiceIn,
+} from "./invoices.js"
 import {
   confirmIzipayTrial,
   connectIzipay,
@@ -324,7 +332,7 @@ import {
   waiveCharge,
   waiveInput,
 } from "./orders.js"
-import { addPageProof, pageProofsIn } from "./page-payments.js"
+import { addPageProof, PAGE_ACTOR, pageProofsIn } from "./page-payments.js"
 import {
   connectInput,
   connectWithKeys,
@@ -1033,6 +1041,33 @@ export function createApp(deps: AppDeps) {
   app.get("/public/stores/:link/orders/:token", async (c) =>
     c.json(await publicOrder(deps.ownerDb, c.req.param("link"), c.req.param("token"))),
   )
+  app.put("/public/stores/:link/orders/:token/invoice", async (c) => {
+    const input = await bodyOf(c, invoiceInput)
+    const { link: storeLink, token } = c.req.param()
+    const found = deps.publicOrders
+      ? await deps.publicOrders(storeLink, token)
+      : await publicOrderRef(deps.ownerDb, storeLink, token)
+    if (!found) return c.json(errorBody(c, "NOT_FOUND", "No encontramos ese pedido."), 404)
+    const invoice = await deps.ownerDb.transaction(async (raw) => {
+      const tx = raw as unknown as Db
+      await saveInvoiceIn(tx, found.storeId, found.orderId, PAGE_ACTOR, input)
+      return pageInvoiceIn(tx, found.storeId, found.orderId)
+    })
+    return c.json({ invoice })
+  })
+  app.delete("/public/stores/:link/orders/:token/invoice", async (c) => {
+    const { link: storeLink, token } = c.req.param()
+    const found = deps.publicOrders
+      ? await deps.publicOrders(storeLink, token)
+      : await publicOrderRef(deps.ownerDb, storeLink, token)
+    if (!found) return c.json(errorBody(c, "NOT_FOUND", "No encontramos ese pedido."), 404)
+    const invoice = await deps.ownerDb.transaction(async (raw) => {
+      const tx = raw as unknown as Db
+      await dropInvoiceIn(tx, found.storeId, found.orderId, PAGE_ACTOR)
+      return pageInvoiceIn(tx, found.storeId, found.orderId)
+    })
+    return c.json({ invoice })
+  })
   app.post("/public/stores/:link/orders/:token/payment-attempts", async (c) =>
     c.json(
       await startPublicPayment(
@@ -1159,7 +1194,7 @@ export function createApp(deps: AppDeps) {
   // foto o el PDF del banco, al mismo sitio que la que manda por WhatsApp. Sin cuenta: el enlace del
   // pedido es la llave, y uno que no existe da 404 sin decir más. Con su tope por IP.
   app.post("/public/stores/:link/orders/:token/proofs", async (c) => {
-    if (!pageProofsByIp.hit(clientIp(c.req.raw.headers))) {
+    if (!pageProofsByIp.hit(clientIp(c.req.raw.headers, deps.storefrontKey))) {
       c.header("retry-after", "60")
       return c.json(
         errorBody(c, "TOO_MANY", "Demasiados intentos seguidos. Prueba en un minuto."),

@@ -51,7 +51,11 @@ const {
     <meta name="twitter:card" content={image ? "summary_large_image" : "summary"} />
     {jsonLd && <script type="application/ld+json" is:inline set:html={scriptJson(jsonLd)} />}
   </head>
-  <body>
+  <body
+    style={
+      color?.match(/^#[a-f\d]{6}$/i) ? `--brand:${color};--vv-brand:${color}` : undefined
+    }
+  >
     <slot />
   </body>
 </html>

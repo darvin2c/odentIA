@@ -10,6 +10,7 @@ export interface CatalogProduct {
   id: string
   slug: string
   name: string
+  description?: string
   category: string | null
   keywords: string[]
   state: Showcase["product"]["state"]
@@ -26,8 +27,10 @@ export interface CatalogProduct {
     flash: FlashView | null
   } | null
   available: boolean
+  arrivedToday?: boolean
   colors: Showcase["product"]["colors"]
   sizes: string[]
+  allSizes?: string[]
   photo: { thumbnail: string; storefront: string } | null
 }
 
@@ -56,9 +59,10 @@ export interface PromotionPage extends Catalog {
   promotion: PromotionInfo
 }
 
-/** Los grupos salen del estado y las promociones de hoy; no son listas hechas a mano. */
+/** Los grupos salen del estado, la fecha de entrada y las promociones de hoy; no son listas hechas a mano. */
 export const GROUPS = [
-  { id: "sale", label: "En oferta", has: (p: CatalogProduct) => p.sale !== null },
+  { id: "new", label: "Llegó hoy", has: (p: CatalogProduct) => Boolean(p.arrivedToday) },
+  { id: "sale", label: "Oferta de hoy", has: (p: CatalogProduct) => p.sale !== null },
   { id: "clearance", label: "Liquidación", has: (p: CatalogProduct) => p.state === "clearance" },
   { id: "presale", label: "Preventa", has: (p: CatalogProduct) => p.state === "presale" },
   {
@@ -97,12 +101,17 @@ export function homeHref(filters: Partial<Filters> = {}): string {
 const plain = (text: string) =>
   text.normalize("NFD").replace(/\p{M}/gu, "").toLocaleLowerCase("es").trim()
 
+export function hasSize(product: CatalogProduct, size: string): boolean {
+  if (!size) return true
+  return product.sizes.some((s) => plain(s) === plain(size))
+}
+
 export function filterProducts(products: CatalogProduct[], filters: Filters): CatalogProduct[] {
   const words = plain(filters.q).split(/\s+/).filter(Boolean)
   const group = GROUPS.find((g) => g.id === filters.group)
   return products.filter((product) => {
     if (filters.category && plain(product.category ?? "") !== plain(filters.category)) return false
-    if (filters.size && !product.sizes.some((s) => plain(s) === plain(filters.size))) return false
+    if (filters.size && !hasSize(product, filters.size)) return false
     if (group && !group.has(product)) return false
     if (!words.length) return true
     const text = plain(
@@ -115,6 +124,28 @@ export function filterProducts(products: CatalogProduct[], filters: Filters): Ca
     )
     return words.every((word) => text.includes(word))
   })
+}
+
+/** Etiqueta corta en la foto del estante («Oferta», «Nuevo», «Agotado»…). */
+export function cardBadgeOf(product: CatalogProduct): string | null {
+  if (!product.available) return "Agotado"
+  if (product.sale?.flash) return "⚡ Relámpago"
+  if (product.sale) return "Oferta"
+  if (product.arrivedToday) return "Nuevo"
+  if (product.state === "clearance") return "Liquidación"
+  if (product.state === "presale") return "Preventa"
+  if (product.state === "made_to_order" || product.state === "limited_capacity") return "A pedido"
+  return null
+}
+
+/** Nombre del grupo para la historia destacada («Oferta de hoy», «Llegó hoy»…). */
+export function storyTagOf(product: CatalogProduct): string {
+  if (product.sale) return "Oferta de hoy"
+  if (product.arrivedToday) return "Llegó hoy"
+  if (product.state === "clearance") return "Liquidación"
+  if (product.state === "presale") return "Preventa"
+  if (product.state === "made_to_order" || product.state === "limited_capacity") return "A pedido"
+  return product.category ?? "Destacado"
 }
 
 /** Las categorías de la tienda, una vez cada una aunque se hayan escrito distinto. */

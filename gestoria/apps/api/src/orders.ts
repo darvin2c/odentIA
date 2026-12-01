@@ -313,6 +313,8 @@ export const orderInput = z.object({
   deliveryCents: cents.nullable().default(null),
   paymentMethodId: z.uuid("Elige cómo paga"),
   deliverOn: dateOnly.nullable().default(null),
+  /** La franja de entrega elegida al armar el pedido, de las de la tienda; null: sin franja. */
+  slot: slotInput.nullish(),
   /**
    * Con cuánto dijo que paga en efectivo al recibir («pago con 300», decisión 5 del lienzo de
    * Pedidos): para el vuelto. Null: no lo dijo.
@@ -1501,6 +1503,7 @@ export async function createOrderIn(
   // saldo a favor, hasta que gestorIA lo pasa). Uno de prueba no separa stock real.
   const flashMinutes = q.lines.flatMap((line) => (line.payMinutes ? [line.payMinutes] : []))
   const holdHours = state === "to_pay" && !options.test ? await holdHoursIn(tx, storeId) : 0
+  if (input.slot) await checkSlotIn(tx, storeId, input.slot, null)
   const heldUntil =
     state === "to_pay" && !options.test
       ? holdUntil(now, Math.min(holdHours, ...flashMinutes.map((n) => n / 60)), expiresAt)
@@ -1542,6 +1545,8 @@ export async function createOrderIn(
       marginUsedCents: q.marginUsedCents,
       priceExpiresAt: expiresAt,
       deliverOn: input.deliverOn,
+      slotStart: input.slot?.start ?? null,
+      slotEnd: input.slot?.end ?? null,
       paysWithCents: input.paysWithCents ?? null,
       advanceCents,
       test: options.test ?? false,
