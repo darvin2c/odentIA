@@ -1177,6 +1177,13 @@
       "when": 1795959295870,
       "tag": "0167_termina_fundadores",
       "breakpoints": true
+    },
+    {
+      "idx": 168,
+      "version": "7",
+      "when": 1796149943148,
+      "tag": "0168_demos_de_tiendas_de_gestoria",
+      "breakpoints": true
     }
   ]
 }

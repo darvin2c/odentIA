@@ -67,14 +67,14 @@ export function reportsSearchOf(search: Record<string, unknown>): ReportsSearch 
 }
 
 export interface DemosSearch {
-  producto?: ClinicalProduct | undefined
+  producto?: ClinicalProduct | "gestoria" | undefined
   /** La demo abierta en su cajón. */
   demo?: string | undefined
 }
 
 export function demosSearchOf(search: Record<string, unknown>): DemosSearch {
   return {
-    producto: productOf(search.producto),
+    producto: search.producto === "gestoria" ? "gestoria" : productOf(search.producto),
     demo: typeof search.demo === "string" && search.demo ? search.demo : undefined,
   }
 }

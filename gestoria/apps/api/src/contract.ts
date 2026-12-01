@@ -163,6 +163,23 @@ export async function noteStoreAccount(
   await enqueue(tx, storeId, { type: "account.opened", timestamp: now.toISOString(), data })
 }
 
+/**
+ * Cómo va el armado de una tienda de demo (`demo.progress`, ADR 0254), en su propia transacción:
+ * el armado corre en otra y el avance sale mientras tanto.
+ */
+export async function noteDemoProgress(
+  tx: Db,
+  storeId: string,
+  data: Omit<Extract<AppEvent, { type: "demo.progress" }>["data"], "account">,
+  now = new Date(),
+): Promise<void> {
+  await enqueue(tx, storeId, {
+    type: "demo.progress",
+    timestamp: now.toISOString(),
+    data: { account: storeId, ...data },
+  })
+}
+
 /** El equipo entero de la tienda para la cuenta: su nombre y cada persona con su rol, en orden estable. */
 async function teamOf(tx: Db, storeId: string) {
   const [shop] = await tx.select({ name: store.name }).from(store).where(eq(store.id, storeId))

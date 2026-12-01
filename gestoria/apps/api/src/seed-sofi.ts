@@ -15,9 +15,9 @@ import {
   storePaymentMethod,
 } from "@gestoria/db"
 import { and, desc, eq } from "drizzle-orm"
-import sharp from "sharp"
 import { ARGOS_ACTOR, SOFI_ACTOR } from "./agent.js"
 import { saveMessagePhoto } from "./attachments.js"
+import { receiptJpeg } from "./demo-store/images.js"
 import type { Buckets } from "./files.js"
 import { addReceiptIn, createOrderIn, orderInput } from "./orders.js"
 import { questionKey } from "./sofi/knowledge.js"
@@ -399,22 +399,7 @@ export async function seedDemoSofiKnows(tx: Db, storeId: string): Promise<void> 
   }
 }
 
-/**
- * Una captura de Yape de ejemplo, hecha aquí (no se guardan imágenes en el repositorio): el monto,
- * a quién y el número de operación del pago de Valeria. Se ve como una captura; no es un pago.
- */
-export async function demoReceiptJpeg(): Promise<Uint8Array> {
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="540" height="960" viewBox="0 0 540 960">
-  <rect width="540" height="960" fill="#742284"/>
-  <rect x="40" y="200" width="460" height="560" rx="28" fill="#ffffff"/>
-  <circle cx="270" cy="200" r="56" fill="#10b981"/>
-  <path d="M243 200 l18 18 l36 -38" stroke="#ffffff" stroke-width="12" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
-  <text x="270" y="320" font-family="Arial, sans-serif" font-size="30" fill="#374151" text-anchor="middle">¡Yapeaste!</text>
-  <text x="270" y="410" font-family="Arial, sans-serif" font-size="72" font-weight="700" fill="#111827" text-anchor="middle">S/ 120</text>
-  <text x="270" y="480" font-family="Arial, sans-serif" font-size="28" fill="#374151" text-anchor="middle">Rosa Quispe</text>
-  <text x="270" y="560" font-family="Arial, sans-serif" font-size="22" fill="#6b7280" text-anchor="middle">Nro. de operación</text>
-  <text x="270" y="600" font-family="Arial, sans-serif" font-size="30" fill="#111827" text-anchor="middle">55667788</text>
-  <text x="270" y="690" font-family="Arial, sans-serif" font-size="20" fill="#9ca3af" text-anchor="middle">Ejemplo de la demo · no es un pago</text>
-</svg>`
-  return new Uint8Array(await sharp(Buffer.from(svg)).jpeg({ quality: 82 }).toBuffer())
+/** La captura de Yape del pago de Valeria (`receiptJpeg`, la misma de las demos). */
+export function demoReceiptJpeg(): Promise<Uint8Array> {
+  return receiptJpeg("S/ 120", "Rosa Quispe", "55667788")
 }

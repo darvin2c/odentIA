@@ -152,8 +152,9 @@ export interface DemoRecipeRef {
   id: string
   product: ClinicalProduct
   kind: string
-  size: DemoSize
-  months: number
+  /** Nulos solo en una demo de gestorIA, que nunca se arma aquí (`buildDemo` lo exige). */
+  size: DemoSize | null
+  months: number | null
   countryCode: string
   name: string
   slug: string
@@ -296,7 +297,11 @@ export async function buildDemo(
 ): Promise<{ organizationId: string; historyThrough: string; slug: string }> {
   const kind = demoKindOf(demo.product, demo.kind)
   const country = demoCountryOf(demo.countryCode)
-  const size = DEMO_SIZE_RECIPES[demo.size]
+  if (demo.size === null || demo.months === null)
+    throw new Error("Esta demo no es de una clínica: no lleva tamaño ni meses de historia")
+  const demoSize = demo.size
+  const demoMonths = demo.months
+  const size = DEMO_SIZE_RECIPES[demoSize]
   const random = generator(demo.seed)
   const step = async (done: number, name: string) =>
     deps.onProgress?.({ step: name, done, total: DEMO_BUILD_STEPS })
@@ -418,7 +423,7 @@ export async function buildDemo(
       given: random.pick(country.given.M),
       family: random.pick(country.surnames),
     })
-  if (demo.size !== "pequeno")
+  if (demoSize !== "pequeno")
     people.push({
       id: `${prefix}caja`,
       role: "cashier",
@@ -457,7 +462,7 @@ export async function buildDemo(
   for (const [index, person] of people.filter((item) => item.role === "clinician").entries()) {
     const branchId = (branches[index % branches.length] as { id: string }).id
     // En las grandes, uno de cada cuatro atiende solo martes y jueves por la tarde.
-    const afternoonOnly = demo.size === "grande" && index % 4 === 3
+    const afternoonOnly = demoSize === "grande" && index % 4 === 3
     const weekdays = afternoonOnly ? [2, 4] : [1, 2, 3, 4, 5, 6]
     const registration = String(random.int(10_000, 99_999))
     const title = kind.professional.title[person.sex]
@@ -645,13 +650,13 @@ export async function buildDemo(
     services,
     patientIds: [],
     recipe: {
-      months: demo.months,
+      months: demoMonths,
       seed: demo.seed,
       holidays: country.holidays,
       // Visitas de la historia ≈ meses × 26 días × profesionales × 5 citas: de ahí, cuántas son de alguien nuevo.
       firstVisitShare: Math.min(
         0.24,
-        size.patients / (demo.months * 26 * Math.max(1, team.length) * 5),
+        size.patients / (demoMonths * 26 * Math.max(1, team.length) * 5),
       ),
       person: (r) => kind.person(r, country),
       note: kind.note,
@@ -690,12 +695,12 @@ export async function buildDemo(
   await seedReportsAgent(tx, {
     orgId,
     planCode: plan.code,
-    months: demo.months,
+    months: demoMonths,
     // Clío solo dicta donde su producto dicta: una óptica de vistIA no tiene consultas dictadas.
     dictating: dictationFor(demo.product)
       ? team.slice(0, 3).map((item, index) => ({
           userId: item.userId,
-          fromMonthsAgo: Math.max(1, Math.min(demo.months, [10, 6, 3][index] ?? 3)),
+          fromMonthsAgo: Math.max(1, Math.min(demoMonths, [10, 6, 3][index] ?? 3)),
           share: [0.25, 0.6] as [number, number],
         }))
       : [],

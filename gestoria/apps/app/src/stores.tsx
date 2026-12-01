@@ -183,6 +183,15 @@ function StoreStrip({ store }: { store: MyStore }) {
     onError: (error) => toast.error(error.message),
   })
   const notices: StripNotice[] = []
+  // Una tienda de demo (ADR 0254) lo dice siempre, arriba: lo que se ve es de ejemplo.
+  if (store.demo)
+    notices.push({
+      id: "tienda-demo",
+      tone: "aviso",
+      message:
+        "Tienda de demo: sus clientas, pedidos y conversaciones son de ejemplo, y no se cobra nada.",
+      short: "Tienda de demo",
+    })
   if (watching)
     notices.push({
       id: "soporte-mirando",
@@ -216,7 +225,14 @@ function StoreStrip({ store }: { store: MyStore }) {
       })
   }
   if (notices.length === 0) return null
-  return <NoticeStrip label="Soporte de gestorIA" notices={notices} LinkComponent={RouterLink} />
+  const onlyDemo = notices.every((notice) => notice.id === "tienda-demo")
+  return (
+    <NoticeStrip
+      label={onlyDemo ? "Tienda de demo" : "Soporte de gestorIA"}
+      notices={notices}
+      LinkComponent={RouterLink}
+    />
+  )
 }
 
 /**

@@ -193,6 +193,7 @@ export async function myStores(appDb: Db, person: Person) {
         timeZone: store.timeZone,
         country: store.country,
         brandColor: store.brandColor,
+        demoKind: store.demoKind,
         role: storeMember.role,
       })
       .from(storeMember)
@@ -260,8 +261,10 @@ export async function myStores(appDb: Db, person: Person) {
     if (allIds.length > 0) await enterStore(tx, "")
     return {
       stores: [
-        ...stores.map((s) => ({
+        ...stores.map(({ demoKind, ...s }) => ({
           ...s,
+          /** Una tienda de demo que armó la administración (ADR 0254): la franja lo dice. */
+          demo: demoKind !== null,
           link: linkOf.get(s.id) ?? null,
           logo: logoOf.get(s.id) ?? null,
           permissions: ROLE_PERMISSIONS[s.role],
@@ -272,6 +275,7 @@ export async function myStores(appDb: Db, person: Person) {
         })),
         ...support.map(({ until, ...s }) => ({
           ...s,
+          demo: false,
           link: linkOf.get(s.id) ?? null,
           logo: logoOf.get(s.id) ?? null,
           role: "support" as const,
@@ -359,6 +363,7 @@ export async function createStore(appDb: Db, person: Person, input: z.infer<type
     country: input.country ?? null,
     timeZone: DEFAULT_TIME_ZONE,
     brandColor: null,
+    demo: false,
     role: "owner" as const,
     permissions: ROLE_PERMISSIONS.owner,
     supportUntil: null,

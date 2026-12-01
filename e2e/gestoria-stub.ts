@@ -5,7 +5,7 @@ import { createServer, type IncomingMessage } from "node:http"
  * gestorIA de mentira para lo que la administración le pide (ADR 0214; solo el harness): la API
  * y el worker le mandan los pedidos a este servidor (`GESTORIA_CONTRACT_URL`, con un secreto de
  * la corrida). Responde como respondería gestorIA: dejar entrar a soporte y abrir una cuenta,
- * «hecho»; quitar a una persona, «falló» porque es el único Dueño. `GET /__pedidos` devuelve lo
+ * «hecho»; armar y borrar una tienda de demo, «hecho» (su avance lo manda el recorrido); quitar a una persona, «falló» porque es el único Dueño. `GET /__pedidos` devuelve lo
  * que recibió. No acredita el gestorIA real: ese se prueba con su propio recorrido.
  */
 export interface GestoriaStub {
@@ -26,6 +26,8 @@ const ANSWERS: Record<string, { status: "done" | "failed"; message: string }> = 
     message: "Pedido a la tienda: su Dueño o un Administrador decide si entras.",
   },
   "account.open": { status: "done", message: "Tienda abierta: su dueño ya puede entrar." },
+  "demo.build": { status: "done", message: "La tienda de demo se está armando." },
+  "demo.delete": { status: "done", message: "Tienda de demo borrada." },
   "team.remove": {
     status: "failed",
     message: "Es el único Dueño de la tienda: antes, la tienda tiene que tener otro Dueño.",
