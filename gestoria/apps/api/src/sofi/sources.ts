@@ -1,4 +1,12 @@
-import { type Db, product, promotion, store, storeAgent, storeDeliveryMethod } from "@gestoria/db"
+import {
+  type Db,
+  product,
+  promotion,
+  promotionItem,
+  store,
+  storeAgent,
+  storeDeliveryMethod,
+} from "@gestoria/db"
 import { and, asc, count, eq, gt, isNull, lte, ne, or } from "drizzle-orm"
 import type { Person } from "../account.js"
 import { deliveryPriceOf } from "../delivery.js"
@@ -111,15 +119,19 @@ export async function sofiSources(appDb: Db, person: Person, storeId: string, no
           or(isNull(product.status), ne(product.status, "discontinued")),
         ),
       )
+    // Las vigentes con algún producto que se vende: las mismas que aplica el precio que lee Sofi.
     const promotions = await tx
-      .select({ id: promotion.id, name: promotion.name })
+      .selectDistinct({ id: promotion.id, name: promotion.name, endsAt: promotion.endsAt })
       .from(promotion)
+      .innerJoin(promotionItem, eq(promotionItem.promotionId, promotion.id))
+      .innerJoin(product, eq(product.id, promotionItem.productId))
       .where(
         and(
           eq(promotion.storeId, storeId),
           lte(promotion.startsAt, now),
           gt(promotion.endsAt, now),
           or(isNull(promotion.endedAt), gt(promotion.endedAt, now)),
+          or(isNull(product.status), ne(product.status, "discontinued")),
         ),
       )
       .orderBy(asc(promotion.endsAt))
@@ -145,7 +157,7 @@ export async function sofiSources(appDb: Db, person: Person, storeId: string, no
         issuesInvoices: shop!.issuesInvoices,
       },
       catalog: { onSale: onSale?.n ?? 0 },
-      promotions,
+      promotions: promotions.map(({ id, name }) => ({ id, name })),
       missing,
     }
   })

@@ -312,10 +312,15 @@ export async function saveSofiTasks(
     // Sin tocar `updatedAt`: es la versión de las opciones de Sofi, que esto no cambia.
     if (Object.keys(own).length > 0)
       await tx.update(storeAgent).set(own).where(eq(storeAgent.storeId, before.storeId))
+    // Con candado: un «Pedirme permiso» puesto a la vez en Argos no se pisa al encender.
     const modes = await tx
       .select({ action: argosActionSetting.action, mode: argosActionSetting.mode })
       .from(argosActionSetting)
       .where(eq(argosActionSetting.storeId, storeId))
+      .for("update")
+    let changed = Object.entries(own).some(
+      ([key, value]) => before[key as keyof typeof before] !== value,
+    )
     const modeOf = (action: ArgosAction) => modes.find((m) => m.action === action)?.mode ?? "auto"
     for (const key of ["payment", "comeBack"] as const) {
       const on = input[key]
@@ -324,6 +329,7 @@ export async function saveSofiTasks(
         const now = modeOf(action)
         const mode = on ? (now === "paused" ? "auto" : now) : "paused"
         if (mode === now) continue
+        changed = true
         await tx
           .insert(argosActionSetting)
           .values({ storeId, action, mode, updatedBy: person.userId })
@@ -333,7 +339,8 @@ export async function saveSofiTasks(
           })
       }
     }
-    if (Object.keys(input).length > 0)
+    // Solo lo que de verdad cambió queda en el registro (un doble toque no deja dos).
+    if (changed)
       await tx.insert(storeEvent).values({
         storeId,
         actorUserId: person.userId,

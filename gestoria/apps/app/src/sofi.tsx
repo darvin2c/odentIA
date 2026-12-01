@@ -1429,9 +1429,9 @@ function WhatSheKnows({
         >
           <p className="font-semibold">
             {data.missing.length === 1
-              ? "A Sofi le falta 1 cosa para atender bien."
-              : `A Sofi le faltan ${data.missing.length} cosas para atender bien.`}{" "}
-            Sin ellas no inventa: te pasa el chat.
+              ? "A Sofi le falta 1 cosa para vender bien."
+              : `A Sofi le faltan ${data.missing.length} cosas para vender bien.`}{" "}
+            Cada grupo dice qué hace mientras falte.
           </p>
           <p>{data.missing.map((m) => MISSING_NAMES[m]).join(" · ")}</p>
         </div>
