@@ -22,6 +22,7 @@ import {
   whatsappSend,
 } from "@gestoria/db"
 import { and, asc, desc, eq, inArray, sql } from "drizzle-orm"
+import { whatsappViewOf } from "../whatsapp-chat.js"
 import { z } from "zod"
 import type { Person } from "../account.js"
 import { agentName, SOFI_ACTOR } from "../agent.js"
@@ -679,6 +680,10 @@ async function viewIn(
             }
           : {}),
         ...(m.author === "customer" && Array.isArray(m.detail.cart) ? { fromCart: true } : {}),
+        // Lo que solo existe en WhatsApp, dibujado como lo que es (lienzo de WhatsApp, tablero 05).
+        ...(channelByChat.get(m.conversationId) === "whatsapp"
+          ? { whatsapp: whatsappViewOf(m.author, m.text, m.detail) }
+          : {}),
       })),
     ),
     orders: orders.map((o) => ({

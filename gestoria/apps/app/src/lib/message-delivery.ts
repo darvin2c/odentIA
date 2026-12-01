@@ -1,5 +1,5 @@
 export const receiptWords = {
-  waiting_template: "Esperando una plantilla aprobada",
+  waiting_template: "Esperando un mensaje aprobado",
   sending: "Envío sin confirmar",
   sent: "Enviado",
   rejected: "No se entregó",

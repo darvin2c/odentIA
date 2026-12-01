@@ -70,6 +70,7 @@ import { InvitationPage, StoreLayout, StoresPage } from "./stores"
 import "./styles.css"
 import { TeamPage } from "./team"
 import { WhatsAppPage } from "./whatsapp"
+import { WhatsAppNoticesPage, WhatsAppProfilePage } from "./whatsapp-settings"
 
 // El tema que eligió la persona en «Apariencia» (el mismo de las clínicas), o el de su equipo.
 // Dentro de la tienda lo lleva el menú de la persona; aquí vale también para la entrada.
@@ -302,6 +303,16 @@ const storeChildren = [
     getParentRoute: () => storeRoute,
     path: "/settings/integrations/whatsapp",
     component: inConfig(WhatsAppPage),
+  }),
+  createRoute({
+    getParentRoute: () => storeRoute,
+    path: "/settings/integrations/whatsapp/profile",
+    component: inConfig(WhatsAppProfilePage),
+  }),
+  createRoute({
+    getParentRoute: () => storeRoute,
+    path: "/settings/integrations/whatsapp/notices",
+    component: inConfig(WhatsAppNoticesPage),
   }),
   createRoute({
     getParentRoute: () => storeRoute,

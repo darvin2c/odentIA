@@ -166,6 +166,8 @@ export interface ConversationMessage {
   byArgos: boolean
   /** La clienta mandó una foto con este mensaje (se pide aparte). */
   hasPhoto?: boolean
+  /** Lo que solo existe en WhatsApp, para dibujarlo como lo que es (lienzo de WhatsApp, tablero 05). */
+  whatsapp?: WhatsAppBit | null
   /** Las fotos de productos que Sofi mandó con su respuesta. */
   /** `costMicros` llega solo a quien ve Reportes. */
   basis?: {
@@ -308,3 +310,17 @@ export function usd(micros: number): string {
   const value = micros / 1_000_000
   return `US$ ${value < 0.01 && value > 0 ? value.toFixed(4) : value.toFixed(2)}`
 }
+
+/** Un mensaje de WhatsApp que no es solo texto (`whatsappViewOf` del servidor). */
+export type WhatsAppBit =
+  | { kind: "location"; mapUrl: string }
+  | {
+      kind: "cart"
+      kept: number
+      lines: { name: string | null; code: string; quantity: number; soldOut: boolean }[]
+    }
+  | { kind: "tapped"; title: string }
+  | { kind: "products"; currency: string; cards: { name: string; priceCents: number }[] }
+  | { kind: "choices"; button: string; options: { title: string; note: string | null }[] }
+  | { kind: "location_request" }
+  | { kind: "order_button"; body: string }

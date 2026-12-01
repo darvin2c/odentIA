@@ -289,3 +289,47 @@ export async function putLinesIn(
     .where(eq(storefrontCart.id, cart.id))
   return next.slice(0, 10)
 }
+
+/* ------------------------------------------------------------------ lo que ve la Bandeja */
+
+/**
+ * Lo que la Bandeja dibuja de un mensaje de WhatsApp como lo que es (tablero 05): el carrusel en
+ * miniaturas, la lista, el botón del pedido, «Enviar ubicación», lo que tocó la clienta, su
+ * ubicación con el mapa y el carrito que mandó. Nulo si es un mensaje de texto común.
+ */
+export function whatsappViewOf(author: string, text: string, detail: Record<string, unknown>) {
+  if (author === "customer") {
+    const location = detail.location as { latitude?: unknown; longitude?: unknown } | undefined
+    if (location && typeof location.latitude === "number" && typeof location.longitude === "number")
+      return { kind: "location" as const, mapUrl: mapsLink(location.latitude, location.longitude) }
+    if (Array.isArray(detail.whatsappCart)) {
+      const lines = (detail.whatsappCart as WhatsAppCartLine[]).map((line) => ({
+        name: line.name,
+        code: line.retailerId,
+        quantity: line.quantity,
+        soldOut: line.soldOut,
+      }))
+      const kept = Array.isArray(detail.cart) ? (detail.cart as unknown[]).length : 0
+      return { kind: "cart" as const, lines, kept }
+    }
+    if (typeof detail.tapped === "string") return { kind: "tapped" as const, title: detail.tapped }
+    return null
+  }
+  const extra = extraOf(detail)
+  if (extra?.type === "products")
+    return {
+      kind: "products" as const,
+      currency: extra.currency,
+      cards: extra.cards.map((c) => ({ name: c.name, priceCents: c.priceCents })),
+    }
+  if (extra?.type === "choices")
+    return {
+      kind: "choices" as const,
+      button: extra.button,
+      options: extra.options.map((o) => ({ title: o.title, note: o.note ?? null })),
+    }
+  if (extra?.type === "location_request") return { kind: "location_request" as const }
+  const button = orderButtonOf(text)
+  if (button) return { kind: "order_button" as const, body: button.body }
+  return null
+}

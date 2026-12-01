@@ -8,6 +8,7 @@ import {
   messageAttachment,
   saleOrder,
   storeEvent,
+  storeWhatsapp,
 } from "@gestoria/db"
 import { and, desc, eq, inArray, isNull, ne, sql } from "drizzle-orm"
 import { z } from "zod"
@@ -48,9 +49,14 @@ export async function inbox(db: Db, person: Person, storeId: string) {
         handler: conversation.handler,
         assignedTo: accountCopy.name,
         assignedToMe: sql<boolean>`coalesce(${conversation.assignedUserId}=${person.userId},false)`,
+        // Lo último dice qué llegó: la ubicación, el carrito o lo que tocó (lienzo de WhatsApp).
         preview: sql<
           string | null
-        >`(select left(m.text,120) from conversation_message m where m.store_id=${storeId} and m.conversation_id=${conversation.id} order by m.seq desc limit 1)`,
+        >`(select case when m.detail ? 'location' then '📍 Ubicación'
+            when m.detail ? 'whatsappCart' then '🛒 Carrito de WhatsApp'
+            when m.detail ? 'tapped' then 'Tocó «' || left(m.detail->>'tapped',40) || '»'
+            else left(m.text,120) end
+          from conversation_message m where m.store_id=${storeId} and m.conversation_id=${conversation.id} order by m.seq desc limit 1)`,
         reason: conversation.waitingReason,
         closedAt: conversation.closedAt,
         updatedAt: conversation.updatedAt,
@@ -68,7 +74,16 @@ export async function inbox(db: Db, person: Person, storeId: string) {
     const [status] = await tx.execute<{ connected: boolean }>(
       sql`select public.inbox_has_connection() as connected`,
     )
-    return { chats, connected: status?.connected === true }
+    // «WhatsApp está desconectado» arriba de la Bandeja, para todo el equipo (decisión 15).
+    const [line] = await tx
+      .select({ lostAt: storeWhatsapp.lostAt })
+      .from(storeWhatsapp)
+      .where(eq(storeWhatsapp.storeId, storeId))
+    return {
+      chats,
+      connected: status?.connected === true,
+      whatsappLostAt: line?.lostAt ? line.lostAt.toISOString() : null,
+    }
   })
 }
 
