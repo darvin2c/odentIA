@@ -1170,7 +1170,7 @@ export function CartCheckout({ store }: { store: Showcase["store"] }) {
                     ? "El separado venció"
                     : `Te lo separamos hasta ${untilWords(activeHeldUntil)}`}
                 </p>
-              ) : hasItems && holdHours > 0 ? (
+              ) : !pending && hasItems && holdHours > 0 ? (
                 // Antes de pedir no hay nada separado: se dice lo que pasará al pedir.
                 <p className="reloj">⏱ Al pedir, te lo separamos {holdWords(holdHours)}</p>
               ) : null}

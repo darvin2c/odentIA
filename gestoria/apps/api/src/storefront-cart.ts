@@ -424,7 +424,7 @@ async function checkLinesIn(tx: Db, storeId: string, lines: StorefrontCartLine[]
         ? null
         : row.stock === 0
           ? // El carrito no separa: si otra lo pidió antes, se agotó estando aquí (antes de pagar).
-            { code: "sold_out", message: "Se acaba de agotar: toca «Cambiar» y elige otra" }
+            { code: "sold_out", message: "Se acaba de agotar: cámbialo o quítalo" }
           : {
               code: "not_enough",
               message: row.stock <= FEW ? `Quedan ${row.stock}` : "No hay tantas: elige menos",
@@ -445,7 +445,7 @@ function lineProblemText(line: {
   if (!line.problem) return ""
   if (line.problem.code !== "sold_out" || !line.productName) return line.problem.message
   const what = [line.productName, line.variantName].filter(Boolean).join(" · ")
-  return `${what} se acaba de agotar. Toca «Cambiar» y elige otra.`
+  return `${what} se acaba de agotar. Cámbialo o quítalo de tu carrito.`
 }
 
 /** La forma de entrega elegida, revisada contra la de hoy: su zona, fecha/franja y dirección. */

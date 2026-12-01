@@ -447,7 +447,7 @@ export function OtherPaymentsSheet({
     if (!m) return ""
     if (m.collection === "on_delivery") {
       return deliveryType === "OnSitePickup"
-        ? "Queda separado para que recojas y pagues en la tienda."
+        ? "Al pedir, queda separado para que recojas y pagues en la tienda."
         : "Pagas al recibir tu pedido."
     }
     if (m.kind === "transfer") {
