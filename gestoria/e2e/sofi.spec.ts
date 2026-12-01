@@ -128,7 +128,9 @@ test("Sofi se elige con ejemplos y la prueba dice por qué respondió así", asy
   await page.keyboard.press("Escape")
   await expect(chat).toHaveCount(0)
   await page.getByRole("button", { name: "Probar a Sofi" }).click()
-  await expect(chat.getByText("hola, ¿tienen zapatillas?")).toBeVisible()
+  await expect(
+    chat.getByRole("log", { name: "El chat de la prueba" }).getByText("hola, ¿tienen zapatillas?"),
+  ).toBeVisible()
 })
 
 test("lo que no supo se responde una vez y pasa a «Lo que sabe»", async ({ page }) => {
