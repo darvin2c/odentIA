@@ -119,6 +119,8 @@ test("Cobros por tipo: En línea, billetera con su nombre y QR, transferencia co
     .filter({ hasText: "987 654 321 · Rosa Quispe M. · con tu QR" })
   await expect(row).toHaveCount(1)
   await expect(row.getByText("Billetera", { exact: true })).toBeVisible()
+  // En la puerta, la misma billetera con su nombre y su número.
+  await expect(page.getByText("Yape a tu número · 987 654 321").first()).toBeVisible()
 
   await page.getByRole("button", { name: "Agregar forma de pago" }).first().click()
   await surface(page, "Agregar forma de pago")

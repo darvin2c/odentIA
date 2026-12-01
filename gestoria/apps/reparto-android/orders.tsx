@@ -79,6 +79,7 @@ import {
   todayPlan,
   unmarkedText,
   type Way,
+  isWalletWay,
   waysOf,
   withPending,
 } from "./day"
@@ -1782,7 +1783,14 @@ function LeaveScreen({
 
 /* ------------------------------------------------------------- «Cobrar y entregar» */
 
-const WAY_ICONS: Record<Way, IconName> = { link: "link", cash: "cash", pos: "pos", yape: "wal" }
+/** «yapea», «plinea» o «paga por Nequi». */
+const payVerb = (wallet?: string) => {
+  const key = wallet?.trim().toLowerCase()
+  return key === "yape" ? "yapea" : key === "plin" ? "plinea" : `paga por ${wallet ?? "su billetera"}`
+}
+
+const wayIcon = (way: Way): IconName =>
+  way === "link" ? "link" : way === "cash" ? "cash" : way === "pos" ? "pos" : "wal"
 
 function DeliverScreen({
   day,
@@ -1827,11 +1835,13 @@ function DeliverScreen({
   // que esperaba y otra posterior que ya no espera.
   const before = useRef<CourierOrder | null>(null)
   const [refused, setRefused] = useState(false)
+  const lastWallet = useRef<Way | null>(null)
   useEffect(() => {
     if (!served) return
     if (proofNotConfirmed(before.current, served, proofQueued)) {
       setRefused(true)
-      setWay("yape")
+      // La billetera que usó; si no se sabe, la primera.
+      setWay(lastWallet.current ?? ways.find((w) => isWalletWay(w.value))?.value ?? null)
       setPhoto(null)
     }
     // Mientras hay una captura en la cola, lo de antes no sirve para comparar.
@@ -1877,7 +1887,7 @@ function DeliverScreen({
   else if (waiting)
     footer = (
       <>
-        <Missing text="Falta que la tienda confirme el Yape." />
+        <Missing text="Falta que la tienda confirme la captura." />
         <Action label="Volver a Hoy" kind="outline" compact onPress={onBack} />
         <Action label="Entregado" disabled onPress={() => undefined} />
       </>
@@ -1971,7 +1981,7 @@ function DeliverScreen({
         ) : null}
       </>
     )
-  else if (way === "yape" && method)
+  else if (isWalletWay(way) && method)
     footer = (
       <>
         <Missing
@@ -1982,6 +1992,7 @@ function DeliverScreen({
           label="Mandar la captura a la tienda"
           disabled={!photo}
           onPress={async () => {
+            lastWallet.current = way
             const item = await enqueue({
               kind: "proof",
               storeId,
@@ -2086,7 +2097,7 @@ function DeliverScreen({
             <Segments
               label="¿Cómo pagó?"
               value={way}
-              options={ways.map((w) => ({ value: w.value, label: w.label, icon: WAY_ICONS[w.value] }))}
+              options={ways.map((w) => ({ value: w.value, label: w.label, icon: wayIcon(w.value) }))}
               onChange={(value) => {
                 setWay(value)
                 setPhoto(null)
@@ -2108,9 +2119,9 @@ function DeliverScreen({
               <PhotoTaker what="del voucher" ready="Foto del voucher lista" photo={photo} onPhoto={setPhoto} />
             </>
           ) : null}
-          {way === "yape" ? (
+          {isWalletWay(way) ? (
             <>
-              <Note icon="wal">{`${name} yapea al número de ${store}. Tú no recibes esa plata: solo tomas la foto de su captura.`}</Note>
+              <Note icon="wal">{`${name} ${payVerb(chosen?.label)} al número de ${store}. Tú no recibes esa plata: solo tomas la foto de su captura.`}</Note>
               <PhotoTaker
                 what={refused ? "nueva de su captura" : "de su captura"}
                 ready="Foto de su captura lista"

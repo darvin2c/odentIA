@@ -9,7 +9,7 @@ import { MIGRATIONS_FOLDER } from "./migrate.js"
 import { startTestDb, type TestDb } from "./testing.js"
 
 /**
- * Cobros sin país (0145): lo que las tiendas ya guardaron pasa solo. Yape y Plin pasan a billetera
+ * Cobros sin país (0145 y 0146): lo que las tiendas ya guardaron pasa solo. Yape y Plin pasan a billetera
  * con su nombre y sus datos; la transferencia, al nombre de su banco. Se deja la base como estaba
  * antes (hasta la 0144), se cargan filas de cada forma y recién entonces se aplica la 0145.
  */
@@ -17,12 +17,15 @@ const BEFORE = "0144_devolucion_por_linea"
 
 let dir: string
 let db: TestDb
+let dir2: string
+let db2: TestDb
 
 afterAll(async () => {
   try {
     await db?.stop()
+    await db2?.stop()
   } finally {
-    if (dir) rmSync(dir, { recursive: true, force: true })
+    for (const d of [dir, dir2]) if (d) rmSync(d, { recursive: true, force: true })
   }
 })
 
@@ -96,10 +99,12 @@ it("Yape y Plin pasan a billetera con su nombre y la transferencia conserva su b
     }),
   ])
 
-  // La imagen anterior, mientras se despliega, todavía puede guardar «yape» con su celular.
-  await owner.execute(sql`insert into store_payment_method
-    (store_id, name, type_code, collection, kind, phone, holder)
-    values (${storeId}, 'Yape', '68', 'proof', 'yape', '+51987654321', 'Rosa')`)
+  // La 0146 ya no acepta «yape»: lo de antes pasó a billetera.
+  await expect(
+    owner.execute(sql`insert into store_payment_method
+      (store_id, name, type_code, collection, kind, phone, holder)
+      values (${storeId}, 'Yape', '68', 'proof', 'yape', '+51987654321', 'Rosa')`),
+  ).rejects.toThrow()
   // Una billetera de cualquier país con alias y sin celular, y una cuenta con letras (IBAN).
   await owner.execute(sql`insert into store_payment_method
     (store_id, name, type_code, collection, kind, alias, holder)
@@ -114,4 +119,35 @@ it("Yape y Plin pasan a billetera con su nombre y la transferencia conserva su b
       (store_id, name, type_code, collection, kind, holder)
       values (${storeId}, 'Nequi', '68', 'proof', 'wallet', 'Rosa')`),
   ).rejects.toThrow()
+})
+
+it("la 0146 pasa lo que la imagen anterior guardó tras la 0145 y deja solo la billetera", async () => {
+  dir2 = migrationsUpTo("0145_cobros_sin_pais")
+  db2 = await startTestDb(dir2)
+  const owner = db2.ownerDb
+  const storeId = randomUUID()
+  await owner.execute(
+    sql`insert into account_copy (user_id, name, email) values ('equipo', 'Equipo', 'equipo@example.test')`,
+  )
+  await owner.execute(
+    sql`insert into store (id, name, currency, created_by) values (${storeId}, 'Tienda', 'PEN', 'equipo')`,
+  )
+  // Lo que la 0145 todavía aceptaba: un «plin» y una transferencia con solo el código del banco.
+  await owner.execute(sql`insert into store_payment_method
+    (store_id, name, type_code, collection, kind, phone, holder, bank_code, account_number)
+    values
+    (${storeId}, 'Plin', '68', 'proof', 'plin', '+51987654321', 'Rosa', null, null),
+    (${storeId}, 'Transferencia Interbank', '30', 'proof', 'transfer', null, 'Rosa', '003', '200-300-400')`)
+
+  await migrate(owner, { migrationsFolder: MIGRATIONS_FOLDER })
+
+  const rows = (await owner.execute(sql`select name, kind, phone, bank_name
+    from store_payment_method where store_id = ${storeId} order by name`)) as unknown as Record<
+    string,
+    unknown
+  >[]
+  expect(rows).toEqual([
+    { name: "Plin", kind: "wallet", phone: "+51987654321", bank_name: null },
+    { name: "Transferencia Interbank", kind: "transfer", phone: null, bank_name: "Interbank" },
+  ])
 })

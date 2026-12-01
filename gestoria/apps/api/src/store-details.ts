@@ -423,8 +423,7 @@ export async function storeProfile(appDb: Db, person: Person, storeId: string) {
         ),
       )
       .orderBy(asc(storeDeliveryMethod.createdAt))
-    // Yape y Plin cobran en soles: se avisa al elegir otra moneda. Son billeteras con ese nombre
-    // (o las de antes, «yape» y «plin»).
+    // Yape y Plin cobran en soles: se avisa al elegir otra moneda. Son billeteras con ese nombre.
     const [wallets] = await tx
       .select({ n: count() })
       .from(storePaymentMethod)
@@ -432,7 +431,7 @@ export async function storeProfile(appDb: Db, person: Person, storeId: string) {
         and(
           eq(storePaymentMethod.storeId, storeId),
           eq(storePaymentMethod.isActive, true),
-          inArray(storePaymentMethod.kind, ["wallet", "yape", "plin"]),
+          eq(storePaymentMethod.kind, "wallet"),
           sql`lower(btrim(${storePaymentMethod.name})) in ('yape', 'plin')`,
         ),
       )

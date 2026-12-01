@@ -915,8 +915,15 @@
     {
       "idx": 146,
       "version": "7",
-      "when": 1796153874645,
-      "tag": "0146_tiendas_de_demo",
+      "when": 1796153120059,
+      "tag": "0146_cobros_sin_lo_de_antes",
+      "breakpoints": true
+    },
+    {
+      "idx": 147,
+      "version": "7",
+      "when": 1796160985921,
+      "tag": "0147_tiendas_de_demo",
       "breakpoints": true
     }
   ]
