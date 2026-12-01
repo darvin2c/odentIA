@@ -30,3 +30,10 @@ ALTER TABLE "store" ADD CONSTRAINT "store_demo_kind_check" CHECK (demo_kind IN (
 DROP POLICY store_create ON store;--> statement-breakpoint
 CREATE POLICY store_create ON store FOR INSERT TO gestoria_app
   WITH CHECK (id = app_store_id() AND created_by = app_user_id() AND demo_kind IS NULL);
+--> statement-breakpoint
+-- Nace cerrada (ADR 0203): con reglas y sin ninguna para la aplicación, solo la toca el dueño.
+ALTER TABLE store_demo_build ENABLE ROW LEVEL SECURITY;
+--> statement-breakpoint
+-- Y cerrada también en el modo repartidor, como toda tabla con reglas.
+CREATE POLICY store_demo_build_courier_closed ON store_demo_build AS RESTRICTIVE FOR ALL TO gestoria_app
+  USING (app_courier_id() IS NULL) WITH CHECK (app_courier_id() IS NULL);
