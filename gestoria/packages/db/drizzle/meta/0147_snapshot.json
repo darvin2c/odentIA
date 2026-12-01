@@ -1,5 +1,5 @@
 {
-  "id": "3bb3edb0-b62a-4f13-92f3-88d6fbd6d9b8",
+  "id": "5159ae54-c114-4217-b4e2-5630b4adb3fd",
   "prevId": "9f0989f5-e11f-4ff6-825c-0603a4edc323",
   "version": "7",
   "dialect": "postgresql",
@@ -2203,7 +2203,7 @@
       "checkConstraints": {
         "contract_outbox_type_check": {
           "name": "contract_outbox_type_check",
-          "value": "type IN ('account.opened','usage.counted','support.requested','payment.receipt','team.changed')"
+          "value": "type IN ('account.opened','usage.counted','support.requested','payment.receipt','team.changed','demo.progress')"
         },
         "contract_outbox_rejected_check": {
           "name": "contract_outbox_rejected_check",
@@ -9454,12 +9454,6 @@
           "type": "uuid[]",
           "primaryKey": false,
           "notNull": false
-        },
-        "whatsapp_lost_seen": {
-          "name": "whatsapp_lost_seen",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
         }
       },
       "indexes": {},
@@ -9494,7 +9488,7 @@
       "checkConstraints": {
         "push_choice_kinds_check": {
           "name": "push_choice_kinds_check",
-          "value": "\"push_choice\".\"kinds\" is null or \"push_choice\".\"kinds\" <@ array['payments','chats','undelivered','sofi_order','money','questions','team','whatsapp']::text[]"
+          "value": "\"push_choice\".\"kinds\" is null or \"push_choice\".\"kinds\" <@ array['payments','chats','undelivered','sofi_order','money','questions','team']::text[]"
         }
       },
       "isRLSEnabled": false
@@ -12038,6 +12032,12 @@
           "primaryKey": false,
           "notNull": false
         },
+        "demo_kind": {
+          "name": "demo_kind",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
         "created_by": {
           "name": "created_by",
           "type": "text",
@@ -12151,6 +12151,10 @@
         "store_hold_hours_check": {
           "name": "store_hold_hours_check",
           "value": "\"store\".\"hold_hours\" between 1 and 72"
+        },
+        "store_demo_kind_check": {
+          "name": "store_demo_kind_check",
+          "value": "demo_kind IN ('footwear','clothing','beauty')"
         },
         "store_ship_from_point_check": {
           "name": "store_ship_from_point_check",
@@ -12846,6 +12850,162 @@
         "store_delivery_method_texts_check": {
           "name": "store_delivery_method_texts_check",
           "value": "char_length(\"store_delivery_method\".\"details\") <= 300 and char_length(\"store_delivery_method\".\"eta\") <= 120"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.store_demo_build": {
+      "name": "store_demo_build",
+      "schema": "",
+      "columns": {
+        "store_id": {
+          "name": "store_id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "kind": {
+          "name": "kind",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "currency": {
+          "name": "currency",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "country": {
+          "name": "country",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "presenter_user_id": {
+          "name": "presenter_user_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "presenter_name": {
+          "name": "presenter_name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "presenter_email": {
+          "name": "presenter_email",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "state": {
+          "name": "state",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'pending'"
+        },
+        "step": {
+          "name": "step",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "done": {
+          "name": "done",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "total": {
+          "name": "total",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 1
+        },
+        "error": {
+          "name": "error",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "attempts": {
+          "name": "attempts",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "heartbeat_at": {
+          "name": "heartbeat_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "store_demo_build_state_idx": {
+          "name": "store_demo_build_state_idx",
+          "columns": [
+            {
+              "expression": "state",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "created_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "store_demo_build_kind_check": {
+          "name": "store_demo_build_kind_check",
+          "value": "kind IN ('footwear','clothing','beauty')"
+        },
+        "store_demo_build_state_check": {
+          "name": "store_demo_build_state_check",
+          "value": "state IN ('pending','building','ready','failed')"
+        },
+        "store_demo_build_progress_check": {
+          "name": "store_demo_build_progress_check",
+          "value": "\"store_demo_build\".\"done\" between 0 and \"store_demo_build\".\"total\" and \"store_demo_build\".\"total\" between 1 and 20"
         }
       },
       "isRLSEnabled": false
@@ -15111,38 +15271,6 @@
           "primaryKey": false,
           "notNull": true,
           "default": "now()"
-        },
-        "connected_with": {
-          "name": "connected_with",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'keys'"
-        },
-        "business_app": {
-          "name": "business_app",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": false
-        },
-        "token_expires_at": {
-          "name": "token_expires_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "lost_at": {
-          "name": "lost_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "lost_reason": {
-          "name": "lost_reason",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
         }
       },
       "indexes": {
@@ -15181,14 +15309,6 @@
       "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {
-        "store_whatsapp_with_check": {
-          "name": "store_whatsapp_with_check",
-          "value": "connected_with IN ('facebook','keys')"
-        },
-        "store_whatsapp_lost_check": {
-          "name": "store_whatsapp_lost_check",
-          "value": "(\"store_whatsapp\".\"lost_at\" is null) = (\"store_whatsapp\".\"lost_reason\" is null) and (\"store_whatsapp\".\"lost_reason\" is null or lost_reason in ('access_removed','disconnected_in_app','primary_inactivity','companion_inactivity','business_downgrade','number_changed','re_registered','token','unknown'))"
-        },
         "store_whatsapp_ids_check": {
           "name": "store_whatsapp_ids_check",
           "value": "\"store_whatsapp\".\"phone_number_id\" ~ '^[0-9]{5,30}$' and \"store_whatsapp\".\"waba_id\" ~ '^[0-9]{5,30}$'"
@@ -15196,172 +15316,6 @@
         "store_whatsapp_texts_check": {
           "name": "store_whatsapp_texts_check",
           "value": "char_length(\"store_whatsapp\".\"display_number\") between 1 and 40 and (\"store_whatsapp\".\"verified_name\" is null or char_length(\"store_whatsapp\".\"verified_name\") between 1 and 200) and char_length(\"store_whatsapp\".\"hint\") between 1 and 8"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "public.store_whatsapp_notice": {
-      "name": "store_whatsapp_notice",
-      "schema": "",
-      "columns": {
-        "store_id": {
-          "name": "store_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "notice": {
-          "name": "notice",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "enabled": {
-          "name": "enabled",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": true
-        },
-        "custom_body": {
-          "name": "custom_body",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "version": {
-          "name": "version",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 0
-        },
-        "updated_by": {
-          "name": "updated_by",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {
-        "store_whatsapp_notice_store_id_store_id_fk": {
-          "name": "store_whatsapp_notice_store_id_store_id_fk",
-          "tableFrom": "store_whatsapp_notice",
-          "tableTo": "store",
-          "columnsFrom": [
-            "store_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {
-        "store_whatsapp_notice_pkey": {
-          "name": "store_whatsapp_notice_pkey",
-          "columns": [
-            "store_id",
-            "notice"
-          ]
-        }
-      },
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "store_whatsapp_notice_kind_check": {
-          "name": "store_whatsapp_notice_kind_check",
-          "value": "notice IN ('confirmed','payment','shipped','delivered')"
-        },
-        "store_whatsapp_notice_body_check": {
-          "name": "store_whatsapp_notice_body_check",
-          "value": "\"store_whatsapp_notice\".\"custom_body\" is null or char_length(\"store_whatsapp_notice\".\"custom_body\") between 10 and 600"
-        },
-        "store_whatsapp_notice_version_check": {
-          "name": "store_whatsapp_notice_version_check",
-          "value": "\"store_whatsapp_notice\".\"version\" >= 0"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "public.store_whatsapp_profile": {
-      "name": "store_whatsapp_profile",
-      "schema": "",
-      "columns": {
-        "store_id": {
-          "name": "store_id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "ice_breakers": {
-          "name": "ice_breakers",
-          "type": "text[]",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "applied_at": {
-          "name": "applied_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "problem": {
-          "name": "problem",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "updated_by": {
-          "name": "updated_by",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {
-        "store_whatsapp_profile_store_id_store_id_fk": {
-          "name": "store_whatsapp_profile_store_id_store_id_fk",
-          "tableFrom": "store_whatsapp_profile",
-          "tableTo": "store",
-          "columnsFrom": [
-            "store_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "store_whatsapp_profile_ice_check": {
-          "name": "store_whatsapp_profile_ice_check",
-          "value": "\"store_whatsapp_profile\".\"ice_breakers\" is null or (cardinality(\"store_whatsapp_profile\".\"ice_breakers\") <= 4 and array_position(\"store_whatsapp_profile\".\"ice_breakers\", null) is null)"
-        },
-        "store_whatsapp_profile_problem_check": {
-          "name": "store_whatsapp_profile_problem_check",
-          "value": "\"store_whatsapp_profile\".\"problem\" is null or char_length(\"store_whatsapp_profile\".\"problem\") <= 300"
         }
       },
       "isRLSEnabled": false

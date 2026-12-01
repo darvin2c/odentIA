@@ -922,8 +922,15 @@
     {
       "idx": 147,
       "version": "7",
-      "when": 1796160749677,
-      "tag": "0147_whatsapp_conectado",
+      "when": 1796160985921,
+      "tag": "0147_tiendas_de_demo",
+      "breakpoints": true
+    },
+    {
+      "idx": 148,
+      "version": "7",
+      "when": 1796163285734,
+      "tag": "0148_whatsapp_conectado",
       "breakpoints": true
     }
   ]

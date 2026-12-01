@@ -6,7 +6,7 @@ import { PageLoading, ProductFilterSkeleton, TextBase, TextSm } from "./page-loa
 
 export const DEMOS_TITLE = "Demos"
 export const DEMOS_SUBTITLE =
-  "Clínicas inventadas para presentar cada producto. Nunca son clientes."
+  "Clínicas y tiendas inventadas para presentar cada producto. Nunca son clientes."
 
 export function DemosListSkeleton() {
   return (

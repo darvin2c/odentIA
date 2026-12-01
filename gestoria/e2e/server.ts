@@ -49,6 +49,7 @@ import { createLocalJWKSet, exportJWK, generateKeyPair, type JWK, SignJWT } from
 import { GenericContainer, Wait } from "testcontainers"
 import { fakePhotosModel } from "../apps/api/src/ai-photos.js"
 import { createApp } from "../apps/api/src/app.js"
+import { runDemoBuilds } from "../apps/api/src/demo-store/jobs.js"
 import { createS3Buckets } from "../apps/api/src/files.js"
 import { defaultLinkAdapters } from "../apps/api/src/payment-link.js"
 import { fakeModel } from "../apps/api/src/sofi/model.js"
@@ -639,6 +640,35 @@ const account = createServer(async (request, response) => {
   if (request.method === "POST" && url.pathname === "/__soporte") {
     await askSupport()
     return json(200, { asked: true })
+  }
+  // Las tiendas de demo que pide la administración (ADR 0254). `POST /__demo/pedir` manda el
+  // pedido `demo.build` firmado, como lo manda ella, con quien presenta; `POST /__demo/armar` corre
+  // una vuelta del trabajo que la arma (el servidor del recorrido no lo corre solo, sin buckets:
+  // las fotos se quedan en la base); `POST /__demo/borrar` manda `demo.delete`.
+  if (request.method === "POST" && url.pathname === "/__demo/pedir") {
+    const body = (await readBody(request)) as { kind?: string; name?: string; presenter?: Who }
+    const presenter = PEOPLE[body.presenter ?? "nora"]
+    const storeId = randomUUID()
+    await ask({
+      type: "demo.build",
+      timestamp: now(),
+      data: {
+        account: storeId,
+        name: body.name ?? "Brillo de demo",
+        kind: (body.kind ?? "beauty") as "footwear" | "clothing" | "beauty",
+        currency: "PEN",
+        country: "PE",
+        presenter: { userId: presenter.id, name: presenter.name, email: presenter.email },
+      },
+    })
+    return json(200, { storeId })
+  }
+  if (request.method === "POST" && url.pathname === "/__demo/armar")
+    return json(200, await runDemoBuilds(db.ownerDb, { files: null }))
+  if (request.method === "POST" && url.pathname === "/__demo/borrar") {
+    const body = (await readBody(request)) as { storeId?: string }
+    await ask({ type: "demo.delete", timestamp: now(), data: { account: String(body.storeId) } })
+    return json(200, { borrada: true })
   }
   const code = /^\/__codigo\/(si|no)$/.exec(url.pathname)?.[1]
   if (request.method === "POST" && code) {

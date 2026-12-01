@@ -1,7 +1,9 @@
-import { crc32, deflateSync } from "node:zlib"
 import { type Db, storePaymentLink, storePaymentMethod, storePaymentQr } from "@gestoria/db"
 import { and, eq, inArray } from "drizzle-orm"
+import { demoQrPng } from "./demo-store/images.js"
 import { DEMO_PROVIDER_USER } from "./payment-gateway.js"
+
+export { demoQrPng } from "./demo-store/images.js"
 import { readSecretsKey, sealSecret } from "./secrets.js"
 
 /**
@@ -12,68 +14,6 @@ import { readSecretsKey, sealSecret } from "./secrets.js"
  */
 
 const OWNER = "semilla-rosa"
-
-/**
- * Un QR de ejemplo, hecho aquí: los tres cuadros de las esquinas y módulos al azar (siempre los
- * mismos). Se ve como un QR, pero no lleva a ninguna parte.
- */
-export function demoQrPng(): Buffer {
-  const modules = 29
-  const scale = 8
-  const quiet = 4
-  const size = (modules + quiet * 2) * scale
-  let seed = 7
-  const random = () => {
-    seed = (seed * 1103515245 + 12345) % 2147483648
-    return seed / 2147483648
-  }
-  const dark: boolean[][] = Array.from({ length: modules }, () =>
-    Array.from({ length: modules }, () => random() < 0.48),
-  )
-  const finder = (top: number, left: number) => {
-    for (let y = -1; y <= 7; y++)
-      for (let x = -1; x <= 7; x++) {
-        const row = top + y
-        const col = left + x
-        if (row < 0 || col < 0 || row >= modules || col >= modules) continue
-        const ring = Math.max(Math.abs(y - 3), Math.abs(x - 3))
-        dark[row]![col] = ring !== 2 && ring !== 4
-      }
-  }
-  finder(0, 0)
-  finder(0, modules - 7)
-  finder(modules - 7, 0)
-  const rows: Buffer[] = []
-  for (let py = 0; py < size; py++) {
-    const row = Buffer.alloc(size + 1, 255)
-    row[0] = 0
-    const my = Math.floor(py / scale) - quiet
-    for (let px = 0; px < size; px++) {
-      const mx = Math.floor(px / scale) - quiet
-      if (my >= 0 && mx >= 0 && my < modules && mx < modules && dark[my]![mx]) row[1 + px] = 24
-    }
-    rows.push(row)
-  }
-  const chunk = (type: string, data: Buffer) => {
-    const length = Buffer.alloc(4)
-    length.writeUInt32BE(data.length)
-    const body = Buffer.concat([Buffer.from(type, "ascii"), data])
-    const crc = Buffer.alloc(4)
-    crc.writeUInt32BE(crc32(body) >>> 0)
-    return Buffer.concat([length, body, crc])
-  }
-  const header = Buffer.alloc(13)
-  header.writeUInt32BE(size, 0)
-  header.writeUInt32BE(size, 4)
-  header.writeUInt8(8, 8) // 8 bits
-  header.writeUInt8(0, 9) // escala de grises
-  return Buffer.concat([
-    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
-    chunk("IHDR", header),
-    chunk("IDAT", deflateSync(Buffer.concat(rows))),
-    chunk("IEND", Buffer.alloc(0)),
-  ])
-}
 
 export async function seedDemoPayments(
   tx: Db,

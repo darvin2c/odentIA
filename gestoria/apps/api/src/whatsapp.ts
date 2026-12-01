@@ -5,6 +5,7 @@ import {
   type Db,
   MAX_PHOTO_BYTES,
   productPhoto,
+  storeDemoBuild,
   storeEvent,
   storeLink,
   storeMetaApp,
@@ -283,11 +284,18 @@ export function facebookSignupOf(deps: WhatsAppDeps) {
 }
 
 /**
- * Pegar los datos del número queda solo para la tienda demo (el número de prueba de Meta) y para
- * cuando gestorIA todavía no tiene «Conectar con Facebook» (desarrollo y pruebas).
+ * Pegar los datos del número queda solo para una tienda demo (el número de prueba de Meta,
+ * decisiones 2 y 18): la de la semilla y las que arma la administración (`store_demo_build`), y
+ * para cuando gestorIA todavía no tiene «Conectar con Facebook» (desarrollo y pruebas).
  */
-export const pasteAllowed = (storeId: string, deps: WhatsAppDeps) =>
-  storeId === DEMO_STORE || !facebookSignupOf(deps)
+export async function pasteAllowed(ownerDb: Db, storeId: string, deps: WhatsAppDeps) {
+  if (storeId === DEMO_STORE || !facebookSignupOf(deps)) return true
+  const [demo] = await ownerDb
+    .select({ id: storeDemoBuild.storeId })
+    .from(storeDemoBuild)
+    .where(eq(storeDemoBuild.storeId, storeId))
+  return Boolean(demo)
+}
 
 /** Anota que se cayó el WhatsApp de la tienda (lo anota el sistema). Solo la primera vez. */
 export async function markLost(ownerDb: Db, storeId: string, reason: WhatsappLostReason) {
@@ -306,7 +314,10 @@ export async function whatsappStatus(
   ownerDb?: Db,
 ) {
   const facebook = facebookSignupOf(deps)
-  const paste = pasteAllowed(storeId, deps)
+  // Sin la base del sistema, solo la tienda de la semilla.
+  const paste = ownerDb
+    ? await pasteAllowed(ownerDb, storeId, deps)
+    : storeId === DEMO_STORE || !facebook
   const result = await inStore(appDb, person, storeId, "settings", async (tx) => {
     const [row] = await tx
       .select({
@@ -434,7 +445,7 @@ export async function connectWhatsApp(
 ) {
   // Primero el permiso: quien no conecta no usa esto para preguntarle a Meta por claves.
   await inStore(appDb, person, storeId, "settings", async () => {})
-  if (!pasteAllowed(storeId, deps))
+  if (!(await pasteAllowed(ownerDb, storeId, deps)))
     throw new StoreError(
       403,
       "USE_FACEBOOK",

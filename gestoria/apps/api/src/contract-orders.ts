@@ -3,13 +3,15 @@ import { type AdminRequest, type AdminRequestResult, adminRequest } from "@odent
 import { and, eq, sql } from "drizzle-orm"
 import { z } from "zod"
 import type { ContractConfig } from "./contract.js"
+import { acceptDemoBuild, deleteDemoStore } from "./demo-store/jobs.js"
 import { verifyMessage } from "./signature.js"
 import { isCurrency, openStoreIn, removeMemberIn, StoreError } from "./stores.js"
 import { receiveSupportRequest } from "./support.js"
 
 /**
  * Lo que la administración le pide a gestorIA por el acuerdo (ADR 0214, tablero 3 del lienzo A):
- * abrir la tienda de un cliente con su plan, dejar entrar a soporte y quitar a una persona. Lo
+ * abrir la tienda de un cliente con su plan, dejar entrar a soporte, quitar a una persona y armar
+ * o borrar una tienda de demo (ADR 0254, `demo-store/jobs.ts`). Lo
  * de cada app se queda en la app: aquí se decide cómo, con las reglas de la tienda.
  *
  * Llega firmado con el secreto del acuerdo (`GESTORIA_CONTRACT_SECRET`); sin él no existe. La
@@ -142,9 +144,11 @@ export async function receiveAdminRequest(
         ? await openStore(tx, parsed.data)
         : parsed.type === "team.remove"
           ? await removePerson(tx, parsed.data)
-          : parsed.type === "demo.build" || parsed.type === "demo.delete"
-            ? { status: "failed" as const, message: "gestorIA todavía no arma demos." }
-            : await receiveSupportRequest(tx, parsed.data, now)
+          : parsed.type === "demo.build"
+            ? await acceptDemoBuild(tx, parsed.data)
+            : parsed.type === "demo.delete"
+              ? await deleteDemoStore(tx, parsed.data.account)
+              : await receiveSupportRequest(tx, parsed.data, now)
     await tx.insert(contractRequestReceipt).values({
       webhookId: id,
       type: parsed.type,

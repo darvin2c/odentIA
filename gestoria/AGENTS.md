@@ -942,7 +942,8 @@ La app del Grupo Sallca para quien vende productos con envío por WhatsApp, Inst
 
 - Se conecta con «Conectar con Facebook» (registro insertado, `connectWhatsAppWithFacebook`) en el
   modo que conserva la app WhatsApp Business del celular; pegar los datos (`connectWhatsApp`) queda
-  solo para la tienda demo (`DEMO_STORE`) y cuando el servidor no tiene `GESTORIA_META_CONFIG_ID`.
+  solo para una tienda demo (`DEMO_STORE` y las de `store_demo_build`, con el número de prueba de
+  Meta) y cuando el servidor no tiene `GESTORIA_META_CONFIG_ID`.
   gestorIA no escribe la ruta dentro de la app: «Meta te dice dónde tocar en tu app». No trae los
   chats de antes. El paso «Conecta tu WhatsApp» cuenta solo con «Conectar con Facebook» en el
   servidor (`configureChats`).
@@ -1217,6 +1218,12 @@ La app del Grupo Sallca para quien vende productos con envío por WhatsApp, Inst
 - La tienda de ejemplo es Calzados Rosa (`apps/api/src/seed.ts`, `seed:dev`), con Tortas Carmen
   para los primeros pasos de una tienda que empieza: cada entrega le suma lo suyo. Nunca se importa
   en pruebas ni corre en producción.
+- Las demos de producción las pide la administración por el acuerdo (`demo.build`, `demo.delete`;
+  ADR 0254) y las arma `apps/api/src/demo-store/`: una receta por tipo de tienda (zapatería, ropa,
+  belleza) y un solo armado, con las operaciones de siempre. Un tipo nuevo es una receta nueva; sus
+  fotos van en `seed-photos/` con su licencia en `CREDITS.txt`. Solo se borra una tienda con su
+  `demo_kind` y su armado; nada de una demo sale a una persona real (teléfonos de ficción, sin
+  canales ni pasarela).
 - Local: `gestoria/infra/dev/.env` (desde `.env.example`), `pnpm --filter @gestoria/db migrate`,
   `pnpm --filter @gestoria/api local` y `pnpm --filter @gestoria/app local` (la web pública:
   `pnpm --filter @gestoria/web local`; la app del repartidor se arma como dice su README). La
