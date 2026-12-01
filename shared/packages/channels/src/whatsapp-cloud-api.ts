@@ -1,4 +1,5 @@
 import { createHmac, timingSafeEqual } from "node:crypto"
+import { graphRejectedPart, mediaSignal, metaGraphVersion, readMediaBody } from "./meta-graph.js"
 import type {
   AccountRemovalReason,
   ChannelAdapter,
@@ -18,8 +19,11 @@ import type {
   TemplateUnsupported,
   WebhookParseResult,
 } from "./protocol.js"
-import { ConnectionRejectedError, ProviderRejectedError, ProviderThrottledError } from "./protocol.js"
-import { graphRejectedPart, mediaSignal, metaGraphVersion, readMediaBody } from "./meta-graph.js"
+import {
+  ConnectionRejectedError,
+  ProviderRejectedError,
+  ProviderThrottledError,
+} from "./protocol.js"
 
 export interface WhatsAppTemplateRef {
   name: string
@@ -43,7 +47,6 @@ export interface WhatsAppCloudConfig {
    */
   templates: WhatsAppTemplateRef[]
 }
-
 
 function getConfig(config: Record<string, unknown>): WhatsAppCloudConfig {
   const pick = (k: string): string => {
@@ -123,7 +126,12 @@ interface WaMessage {
   order?: {
     catalog_id?: string
     text?: string
-    product_items?: { product_retailer_id?: string; quantity?: number | string; item_price?: number | string; currency?: string }[]
+    product_items?: {
+      product_retailer_id?: string
+      quantity?: number | string
+      item_price?: number | string
+      currency?: string
+    }[]
   }
 }
 
@@ -265,13 +273,22 @@ function coexistenceOf(value: WaValue): {
         const n = messageToNormalized(m, displayNameOf(value, m), customer)
         if (!n) continue
         const status = m.history_context?.status?.toLowerCase()
-        const historyStatus = status === "read" || status === "played" ? "read" : status === "delivered" ? "delivered" : "sent"
+        const historyStatus =
+          status === "read" || status === "played"
+            ? "read"
+            : status === "delivered"
+              ? "delivered"
+              : "sent"
         // Lo de la empresa trae su número; lo de la persona, el suyo o su BSUID.
         const fromPerson =
           (customer.userId !== null && waUserId(m.from_user_id) === customer.userId) ||
           waDigits(m.from) === null ||
           waDigits(m.from) === customerPhone
-        messages.push(fromPerson ? { ...n, history: true } : { ...fromBusiness(n, customer), history: true, historyStatus })
+        messages.push(
+          fromPerson
+            ? { ...n, history: true }
+            : { ...fromBusiness(n, customer), history: true, historyStatus },
+        )
       }
     }
   }
@@ -289,7 +306,9 @@ function coexistenceOf(value: WaValue): {
 /** El nombre de perfil de quien escribió: su contacto por teléfono o, sin él, por BSUID. */
 function displayNameOf(value: WaValue, m: WaMessage): string | undefined {
   const contact = value.contacts?.find(
-    (c) => (m.from !== undefined && c.wa_id === m.from) || (m.from_user_id !== undefined && c.user_id === m.from_user_id),
+    (c) =>
+      (m.from !== undefined && c.wa_id === m.from) ||
+      (m.from_user_id !== undefined && c.user_id === m.from_user_id),
   )
   return contact?.profile?.name
 }
@@ -412,7 +431,12 @@ function statusToNormalized(s: WaStatus): NormalizedStatus | null {
   if (!status) return null
   const error = status === "failed" ? sendFailureText(s.errors?.[0]) : null
   const notOnWhatsApp = status === "failed" && s.errors?.[0]?.code === NOT_ON_WHATSAPP_CODE
-  return { externalMessageId: s.id, status, ...(error ? { error } : {}), ...(notOnWhatsApp ? { notOnWhatsApp } : {}) }
+  return {
+    externalMessageId: s.id,
+    status,
+    ...(error ? { error } : {}),
+    ...(notOnWhatsApp ? { notOnWhatsApp } : {}),
+  }
 }
 
 /**
@@ -435,7 +459,8 @@ const ACCOUNT_THROTTLE_WORDS =
 export const WHATSAPP_TOKEN_REJECTED_CODE = 190
 
 const WHATSAPP_SEND_ERROR_WORDS: Record<number, string> = {
-  [NOT_ON_WHATSAPP_CODE]: "WhatsApp no pudo entregarlo: lo más probable es que este número no tenga WhatsApp.",
+  [NOT_ON_WHATSAPP_CODE]:
+    "WhatsApp no pudo entregarlo: lo más probable es que este número no tenga WhatsApp.",
   // «Business eligibility payment issue»: la cuenta de WhatsApp Business no
   // tiene una forma de pago válida (o su línea de crédito no está activa).
   131042:
@@ -448,7 +473,8 @@ const WHATSAPP_SEND_ERROR_WORDS: Record<number, string> = {
   80007: ACCOUNT_THROTTLE_WORDS,
   130429: ACCOUNT_THROTTLE_WORDS,
   // «Pair rate limit»: demasiados mensajes seguidos a la misma persona.
-  131056: "WhatsApp frenó el envío porque se le mandaron demasiados mensajes seguidos a esta persona. Envíalo de nuevo en unos minutos.",
+  131056:
+    "WhatsApp frenó el envío porque se le mandaron demasiados mensajes seguidos a esta persona. Envíalo de nuevo en unos minutos.",
   // Lo que WhatsApp aún no deja enviar a quien oculta su número (ADR 0110).
   131062: "WhatsApp no deja enviar este tipo de mensaje a quien oculta su número.",
 }
@@ -468,7 +494,10 @@ const SEND_FAILURE_WORDS = new Set(Object.values(WHATSAPP_SEND_ERROR_WORDS))
  * El de ritmo no: no hay nada que arreglar en la conexión, y a quien no le llegó
  * su aviso hay que llamarle.
  */
-const ACCOUNT_FAILURE_WORDS = new Set([WHATSAPP_SEND_ERROR_WORDS[131042], WHATSAPP_SEND_ERROR_WORDS[190]])
+const ACCOUNT_FAILURE_WORDS = new Set([
+  WHATSAPP_SEND_ERROR_WORDS[131042],
+  WHATSAPP_SEND_ERROR_WORDS[190],
+])
 
 /**
  * El envío no salió por la cuenta de WhatsApp de la clínica: se arregla una vez
@@ -538,7 +567,9 @@ function graphError(status: number, json: unknown): string {
 /** La explicación de Meta pensada para la persona, si la manda. */
 function graphUserMessage(json: unknown): string | null {
   const err = graphErrorOf(json) as { error_user_msg?: unknown } | undefined
-  return typeof err?.error_user_msg === "string" && err.error_user_msg.trim() ? err.error_user_msg.trim() : null
+  return typeof err?.error_user_msg === "string" && err.error_user_msg.trim()
+    ? err.error_user_msg.trim()
+    : null
 }
 
 function sentMessageId(json: unknown): string | null {
@@ -564,7 +595,11 @@ const MAX_REPLY_BUTTONS = 3
 const MAX_REPLY_TITLE = 20
 
 /** Cuerpo del envío; con `replyTo`, sale como respuesta citada (`context.message_id`). */
-export function buildBody(to: string, kind: OutboundMessage["kind"], replyTo?: string): Record<string, unknown> {
+export function buildBody(
+  to: string,
+  kind: OutboundMessage["kind"],
+  replyTo?: string,
+): Record<string, unknown> {
   const body = bodyOf(to, kind)
   return replyTo ? { ...body, context: { message_id: replyTo } } : body
 }
@@ -620,7 +655,10 @@ function bodyOf(to: string, kind: OutboundMessage["kind"]): Record<string, unkno
                 {
                   type: "header",
                   parameters: [
-                    { type: "document", document: { link: kind.document.url, filename: kind.document.filename } },
+                    {
+                      type: "document",
+                      document: { link: kind.document.url, filename: kind.document.filename },
+                    },
                   ],
                 },
               ]
@@ -631,7 +669,14 @@ function bodyOf(to: string, kind: OutboundMessage["kind"]): Record<string, unkno
             : []),
           // El botón que abre un enlace va primero: su dato es lo que completa la dirección.
           ...(kind.link
-            ? [{ type: "button", sub_type: "url", index: "0", parameters: [{ type: "text", text: kind.link }] }]
+            ? [
+                {
+                  type: "button",
+                  sub_type: "url",
+                  index: "0",
+                  parameters: [{ type: "text", text: kind.link }],
+                },
+              ]
             : []),
           ...(kind.buttons ?? []).map((button, index) => ({
             type: "button",
@@ -714,7 +759,8 @@ export async function uploadTemplateSample(
     headers: { Authorization: `OAuth ${cfg.accessToken}` },
   })
   const session: unknown = await opened.json().catch(() => null)
-  const sessionId = session && typeof session === "object" && "id" in session ? text(session.id) : null
+  const sessionId =
+    session && typeof session === "object" && "id" in session ? text(session.id) : null
   if (!opened.ok || !sessionId) return fail("sesión", opened.status, session)
   const sent = await deps.fetch(`${base}/${sessionId}`, {
     method: "POST",
@@ -722,12 +768,17 @@ export async function uploadTemplateSample(
     body: new Blob([new Uint8Array(file.bytes)], { type: "application/pdf" }),
   })
   const uploaded: unknown = await sent.json().catch(() => null)
-  const handle = uploaded && typeof uploaded === "object" && "h" in uploaded ? text(uploaded.h) : null
+  const handle =
+    uploaded && typeof uploaded === "object" && "h" in uploaded ? text(uploaded.h) : null
   if (!sent.ok || !handle) return fail("archivo", sent.status, uploaded)
   return handle
 }
 
-function connectionInfo(json: unknown): { id?: string; displayName?: string; account: ProviderAccount } {
+function connectionInfo(json: unknown): {
+  id?: string
+  displayName?: string
+  account: ProviderAccount
+} {
   if (!json || typeof json !== "object") return { account: { name: null, number: null } }
   const id = "id" in json && typeof json.id === "string" ? json.id : undefined
   const verified =
@@ -821,18 +872,25 @@ function toProviderTemplate(raw: unknown): ProviderTemplate | null {
   for (const component of components) {
     if (!component || typeof component !== "object" || !("type" in component)) continue
     const type = typeof component.type === "string" ? component.type.toUpperCase() : ""
-    if (type === "BODY" && "text" in component && typeof component.text === "string") body = component.text
+    if (type === "BODY" && "text" in component && typeof component.text === "string")
+      body = component.text
     if (type === "HEADER") {
-      const format = "format" in component && typeof component.format === "string" ? component.format.toUpperCase() : "TEXT"
-      const headerText = "text" in component && typeof component.text === "string" ? component.text : ""
+      const format =
+        "format" in component && typeof component.format === "string"
+          ? component.format.toUpperCase()
+          : "TEXT"
+      const headerText =
+        "text" in component && typeof component.text === "string" ? component.text : ""
       if (format === "DOCUMENT") documentHeader = true
       else if (format !== "TEXT" || /\{\{[^{}]+\}\}/.test(headerText)) header = true
     }
     if (type === "BUTTONS" && "buttons" in component && Array.isArray(component.buttons)) {
       for (const button of component.buttons) {
         if (!button || typeof button !== "object") continue
-        const kind = "type" in button && typeof button.type === "string" ? button.type.toUpperCase() : ""
-        if (kind === "QUICK_REPLY" && "text" in button && typeof button.text === "string") buttons.push(button.text)
+        const kind =
+          "type" in button && typeof button.type === "string" ? button.type.toUpperCase() : ""
+        if (kind === "QUICK_REPLY" && "text" in button && typeof button.text === "string")
+          buttons.push(button.text)
         if (
           kind === "URL" &&
           !link &&
@@ -848,7 +906,9 @@ function toProviderTemplate(raw: unknown): ProviderTemplate | null {
   const positions = [...body.matchAll(/\{\{(\d+)\}\}/g)].map((match) => Number(match[1]))
   // Datos por nombre (`{{nombre}}`, `parameter_format: NAMED`): odentIA los manda por posición.
   const named =
-    ("parameter_format" in raw && typeof raw.parameter_format === "string" && raw.parameter_format.toUpperCase() === "NAMED") ||
+    ("parameter_format" in raw &&
+      typeof raw.parameter_format === "string" &&
+      raw.parameter_format.toUpperCase() === "NAMED") ||
     /\{\{\s*[^{}\d\s][^{}]*\}\}/.test(body)
   const unsupported: TemplateUnsupported | null = header
     ? "encabezado"
@@ -881,7 +941,8 @@ function toProviderTemplate(raw: unknown): ProviderTemplate | null {
 function toTemplateCategory(value: unknown): NormalizedTemplateCategory | null {
   if (!value || typeof value !== "object") return null
   const name = "message_template_name" in value ? text(value.message_template_name) : null
-  const language = "message_template_language" in value ? text(value.message_template_language) : null
+  const language =
+    "message_template_language" in value ? text(value.message_template_language) : null
   const next =
     "new_category" in value && typeof value.new_category === "string"
       ? value.new_category
@@ -890,7 +951,10 @@ function toTemplateCategory(value: unknown): NormalizedTemplateCategory | null {
         : null
   if (!name || !language || !next) return null
   const id = "message_template_id" in value ? value.message_template_id : null
-  const previous = "previous_category" in value && typeof value.previous_category === "string" ? value.previous_category : null
+  const previous =
+    "previous_category" in value && typeof value.previous_category === "string"
+      ? value.previous_category
+      : null
   return {
     externalId: typeof id === "string" || typeof id === "number" ? String(id) : null,
     name,
@@ -903,7 +967,8 @@ function toTemplateCategory(value: unknown): NormalizedTemplateCategory | null {
 function toTemplateStatus(value: unknown): NormalizedTemplateStatus | null {
   if (!value || typeof value !== "object") return null
   const name = "message_template_name" in value ? text(value.message_template_name) : null
-  const language = "message_template_language" in value ? text(value.message_template_language) : null
+  const language =
+    "message_template_language" in value ? text(value.message_template_language) : null
   if (!name || !language) return null
   const id = "message_template_id" in value ? value.message_template_id : null
   const event = "event" in value && typeof value.event === "string" ? value.event.toUpperCase() : ""
@@ -937,19 +1002,37 @@ const META_REMOVAL_REASONS: Record<string, AccountRemovalReason> = {
  * https://developers.facebook.com/documentation/business-messaging/whatsapp/webhooks/reference/account_update
  */
 function toAccountEvent(value: unknown, time: unknown): NormalizedAccountEvent | null {
-  if (!value || typeof value !== "object" || !("event" in value) || typeof value.event !== "string") return null
+  if (!value || typeof value !== "object" || !("event" in value) || typeof value.event !== "string")
+    return null
   const event = value.event.toUpperCase()
-  const at = typeof time === "number" && Number.isFinite(time) ? new Date(time * 1000).toISOString() : null
-  if (event === "ACCOUNT_RECONNECTED") return { kind: "reconnected", reason: null, initiatedBy: null, at }
-  if (event === "ACCOUNT_OFFBOARDED") return { kind: "removed", reason: "re_registered", initiatedBy: null, at }
+  const at =
+    typeof time === "number" && Number.isFinite(time) ? new Date(time * 1000).toISOString() : null
+  if (event === "ACCOUNT_RECONNECTED")
+    return { kind: "reconnected", reason: null, initiatedBy: null, at }
+  if (event === "ACCOUNT_OFFBOARDED")
+    return { kind: "removed", reason: "re_registered", initiatedBy: null, at }
   if (event !== "PARTNER_REMOVED") return null
-  const info = "disconnection_info" in value && value.disconnection_info && typeof value.disconnection_info === "object"
-    ? value.disconnection_info
-    : null
+  const info =
+    "disconnection_info" in value &&
+    value.disconnection_info &&
+    typeof value.disconnection_info === "object"
+      ? value.disconnection_info
+      : null
   if (!info) return { kind: "removed", reason: "access_removed", initiatedBy: null, at }
-  const reason = "reason" in info && typeof info.reason === "string" ? (META_REMOVAL_REASONS[info.reason.toUpperCase()] ?? null) : null
-  const by = "initiated_by" in info && typeof info.initiated_by === "string" ? info.initiated_by.toUpperCase() : ""
-  return { kind: "removed", reason, initiatedBy: by === "USER" ? "user" : by === "SYSTEM" ? "system" : null, at }
+  const reason =
+    "reason" in info && typeof info.reason === "string"
+      ? (META_REMOVAL_REASONS[info.reason.toUpperCase()] ?? null)
+      : null
+  const by =
+    "initiated_by" in info && typeof info.initiated_by === "string"
+      ? info.initiated_by.toUpperCase()
+      : ""
+  return {
+    kind: "removed",
+    reason,
+    initiatedBy: by === "USER" ? "user" : by === "SYSTEM" ? "system" : null,
+    at,
+  }
 }
 
 const EXT_BY_MIME: Record<string, string> = {
@@ -996,7 +1079,12 @@ export interface WhatsAppOrder {
   catalogId: string | null
   /** Lo que escribió junto al carrito, si escribió algo. */
   text: string | null
-  items: { retailerId: string; quantity: number; itemPrice: number | null; currency: string | null }[]
+  items: {
+    retailerId: string
+    quantity: number
+    itemPrice: number | null
+    currency: string | null
+  }[]
 }
 
 /** El carrito de un mensaje `order`, o nulo si no trae a quién responder ni productos. */
@@ -1038,10 +1126,16 @@ function readChanges(rawBody: string): WaChange[] {
   } catch {
     return []
   }
-  if (!body || typeof body !== "object" || !("entry" in body) || !Array.isArray(body.entry)) return []
+  if (!body || typeof body !== "object" || !("entry" in body) || !Array.isArray(body.entry))
+    return []
   const found: WaChange[] = []
   for (const entry of body.entry) {
-    if (!entry || typeof entry !== "object" || !("changes" in entry) || !Array.isArray(entry.changes))
+    if (
+      !entry ||
+      typeof entry !== "object" ||
+      !("changes" in entry) ||
+      !Array.isArray(entry.changes)
+    )
       continue
     const accountId = "id" in entry ? text(entry.id) : null
     for (const change of entry.changes) {
@@ -1049,21 +1143,43 @@ function readChanges(rawBody: string): WaChange[] {
       if ("field" in change && change.field === "message_template_status_update") {
         const update = toTemplateStatus(change.value)
         if (update) {
-          found.push({ accountId, phoneNumberId: null, messages: [], statuses: [], templateStatus: update, templateCategory: null })
+          found.push({
+            accountId,
+            phoneNumberId: null,
+            messages: [],
+            statuses: [],
+            templateStatus: update,
+            templateCategory: null,
+          })
         }
         continue
       }
       if ("field" in change && change.field === "template_category_update") {
         const update = toTemplateCategory(change.value)
         if (update) {
-          found.push({ accountId, phoneNumberId: null, messages: [], statuses: [], templateStatus: null, templateCategory: update })
+          found.push({
+            accountId,
+            phoneNumberId: null,
+            messages: [],
+            statuses: [],
+            templateStatus: null,
+            templateCategory: update,
+          })
         }
         continue
       }
       if ("field" in change && change.field === "account_update") {
         const accountEvent = toAccountEvent(change.value, "time" in entry ? entry.time : null)
         if (accountEvent) {
-          found.push({ accountId, phoneNumberId: null, messages: [], statuses: [], templateStatus: null, templateCategory: null, accountEvent })
+          found.push({
+            accountId,
+            phoneNumberId: null,
+            messages: [],
+            statuses: [],
+            templateStatus: null,
+            templateCategory: null,
+            accountEvent,
+          })
         }
         continue
       }
@@ -1200,16 +1316,25 @@ export async function postWhatsAppMessage(
   deps: ChannelAdapterDeps,
 ): Promise<{ externalId: string }> {
   const cfg = getConfig(config as Record<string, unknown>)
-  const { status, json } = await graphFetch(cfg, `${cfg.phoneNumberId}/messages`, { method: "POST", body }, deps)
+  const { status, json } = await graphFetch(
+    cfg,
+    `${cfg.phoneNumberId}/messages`,
+    { method: "POST", body },
+    deps,
+  )
   const id = sentMessageId(json)
   if (status >= 400 || !id) {
     const error = graphErrorOf(json)
-    const words = typeof error?.code === "number" ? WHATSAPP_SEND_ERROR_WORDS[error.code] : undefined
+    const words =
+      typeof error?.code === "number" ? WHATSAPP_SEND_ERROR_WORDS[error.code] : undefined
     // Su `details` dice qué dato rechazó: sin él, un #131009 no dice nada.
     const details = text(error?.error_data?.details)
-    const detail = words ?? `WhatsApp send falló: ${status} ${graphError(status, json)}${details ? `: ${details}` : ""}`
+    const detail =
+      words ??
+      `WhatsApp send falló: ${status} ${graphError(status, json)}${details ? `: ${details}` : ""}`
     if (status >= 400 && status < 500 && error) {
-      if (typeof error.code === "number" && THROTTLE_CODES.has(error.code)) throw new ProviderThrottledError(detail)
+      if (typeof error.code === "number" && THROTTLE_CODES.has(error.code))
+        throw new ProviderThrottledError(detail)
       throw new ProviderRejectedError(detail, typeof error.code === "number" ? error.code : null)
     }
     throw new Error(detail)
@@ -1230,14 +1355,28 @@ export async function whatsappGraph(
   const cfg = getConfig(config)
   const { status, json } = await graphFetch(cfg, path(cfg), init, deps)
   const failed = status >= 400 || Boolean(graphErrorOf(json))
-  return { status, json, error: failed ? (graphUserMessage(json) ?? graphError(status, json)) : null }
+  return {
+    status,
+    json,
+    error: failed ? (graphUserMessage(json) ?? graphError(status, json)) : null,
+  }
 }
 
-import {sendPrivateMetaFile} from "./meta-private-files.js"
+import { sendPrivateMetaFile } from "./meta-private-files.js"
 export const whatsappCloudApiAdapter: ChannelAdapter = {
-  async sendFile(config,to,file,deps) {
-    const cfg=getConfig(config)
-    return sendPrivateMetaFile({channel:"whatsapp",host:"graph.facebook.com",account:cfg.phoneNumberId,token:cfg.accessToken,recipient:to.replace(/^wa:/,"")},file,deps)
+  async sendFile(config, to, file, deps) {
+    const cfg = getConfig(config)
+    return sendPrivateMetaFile(
+      {
+        channel: "whatsapp",
+        host: "graph.facebook.com",
+        account: cfg.phoneNumberId,
+        token: cfg.accessToken,
+        recipient: to.replace(/^wa:/, ""),
+      },
+      file,
+      deps,
+    )
   },
   provider: "whatsapp_cloud_api",
   capabilities: {
@@ -1323,17 +1462,28 @@ export const whatsappCloudApiAdapter: ChannelAdapter = {
       `${cfg.wabaId}/message_templates?fields=id,name,language,status,category,components,rejected_reason,parameter_format&limit=100`
     // Tope de páginas: una cuenta no tiene miles de plantillas y el cursor no debe colgar la lectura.
     for (let page = 0; path && page < 10; page++) {
-      const { status, json }: { status: number; json: unknown } = await graphFetch(cfg, path, {}, deps)
+      const { status, json }: { status: number; json: unknown } = await graphFetch(
+        cfg,
+        path,
+        {},
+        deps,
+      )
       if (status >= 400) throw new Error(`WhatsApp plantillas falló: ${graphError(status, json)}`)
-      const data = json && typeof json === "object" && "data" in json && Array.isArray(json.data) ? json.data : []
+      const data =
+        json && typeof json === "object" && "data" in json && Array.isArray(json.data)
+          ? json.data
+          : []
       for (const raw of data) {
         const template = toProviderTemplate(raw)
         if (template) found.push(template)
       }
       const paging = json && typeof json === "object" && "paging" in json ? json.paging : null
-      const cursors = paging && typeof paging === "object" && "cursors" in paging ? paging.cursors : null
-      const after = cursors && typeof cursors === "object" && "after" in cursors ? text(cursors.after) : null
-      const more = paging && typeof paging === "object" && "next" in paging && typeof paging.next === "string"
+      const cursors =
+        paging && typeof paging === "object" && "cursors" in paging ? paging.cursors : null
+      const after =
+        cursors && typeof cursors === "object" && "after" in cursors ? text(cursors.after) : null
+      const more =
+        paging && typeof paging === "object" && "next" in paging && typeof paging.next === "string"
       path =
         more && after
           ? `${cfg.wabaId}/message_templates?fields=id,name,language,status,category,components,rejected_reason,parameter_format&limit=100&after=${encodeURIComponent(after)}`
@@ -1365,7 +1515,9 @@ export const whatsappCloudApiAdapter: ChannelAdapter = {
               type: "BODY",
               text: request.body,
               // Meta exige un valor de ejemplo por cada variable del cuerpo.
-              ...(request.examples.length > 0 ? { example: { body_text: [request.examples] } } : {}),
+              ...(request.examples.length > 0
+                ? { example: { body_text: [request.examples] } }
+                : {}),
             },
             ...(request.buttons.length > 0 || request.link
               ? [
@@ -1374,7 +1526,14 @@ export const whatsappCloudApiAdapter: ChannelAdapter = {
                     buttons: [
                       // Meta pide la dirección con su dato al final y un ejemplo completo.
                       ...(request.link
-                        ? [{ type: "URL", text: request.link.title, url: request.link.url, example: [request.link.example] }]
+                        ? [
+                            {
+                              type: "URL",
+                              text: request.link.title,
+                              url: request.link.url,
+                              example: [request.link.example],
+                            },
+                          ]
                         : []),
                       ...request.buttons.map((title) => ({ type: "QUICK_REPLY", text: title })),
                     ],
@@ -1438,21 +1597,33 @@ export const whatsappCloudApiAdapter: ChannelAdapter = {
       `${cfg.phoneNumberId}/block_users`,
       {
         method: input.blocked ? "POST" : "DELETE",
-        body: { messaging_product: "whatsapp", block_users: users.map((user) => (/^\d+$/.test(user) ? { user } : { user_id: user })) },
+        body: {
+          messaging_product: "whatsapp",
+          block_users: users.map((user) => (/^\d+$/.test(user) ? { user } : { user_id: user })),
+        },
       },
       deps,
     )
-    const result = json && typeof json === "object" && "block_users" in json ? (json.block_users as Record<string, unknown>) : null
+    const result =
+      json && typeof json === "object" && "block_users" in json
+        ? (json.block_users as Record<string, unknown>)
+        : null
     const inputsOf = (key: string): string[] => {
       const list = result?.[key]
       if (!Array.isArray(list)) return []
       return list
-        .map((item) => (item && typeof item === "object" && "input" in item && typeof item.input === "string" ? item.input : null))
+        .map((item) =>
+          item && typeof item === "object" && "input" in item && typeof item.input === "string"
+            ? item.input
+            : null,
+        )
         .filter((value): value is string => value !== null)
     }
     const confirmed = new Set(inputsOf(input.blocked ? "added_users" : "removed_users"))
     if (status >= 400 && confirmed.size === 0) {
-      throw new Error(`WhatsApp no ${input.blocked ? "bloqueó" : "desbloqueó"} el número: ${graphError(status, json)}`)
+      throw new Error(
+        `WhatsApp no ${input.blocked ? "bloqueó" : "desbloqueó"} el número: ${graphError(status, json)}`,
+      )
     }
     const done = input.users.filter((user) => confirmed.has(plain(user)))
     const failed = input.users.filter((user) => !confirmed.has(plain(user)))
@@ -1467,9 +1638,13 @@ export const whatsappCloudApiAdapter: ChannelAdapter = {
       {},
       deps,
     )
-    if (status >= 500) throw new Error(`WhatsApp no respondió al comprobar el número: ${graphError(status, json)}`)
+    if (status >= 500)
+      throw new Error(`WhatsApp no respondió al comprobar el número: ${graphError(status, json)}`)
     if (status >= 400) {
-      throw new ConnectionRejectedError("WhatsApp validate falló: token o phone_number_id inválido", graphRejectedPart(json))
+      throw new ConnectionRejectedError(
+        "WhatsApp validate falló: token o phone_number_id inválido",
+        graphRejectedPart(json),
+      )
     }
     const info = connectionInfo(json)
     return {
@@ -1497,11 +1672,14 @@ export const whatsappCloudApiAdapter: ChannelAdapter = {
     if (status >= 400 || !json || typeof json !== "object") {
       throw new Error(`WhatsApp no entregó la salud del número: ${graphError(status, json)}`)
     }
-    const rating = "quality_rating" in json && typeof json.quality_rating === "string" ? json.quality_rating : ""
+    const rating =
+      "quality_rating" in json && typeof json.quality_rating === "string" ? json.quality_rating : ""
     return {
       quality: META_QUALITY[rating.toUpperCase()] ?? null,
       ...messagingLimit(
-        "whatsapp_business_manager_messaging_limit" in json ? json.whatsapp_business_manager_messaging_limit : null,
+        "whatsapp_business_manager_messaging_limit" in json
+          ? json.whatsapp_business_manager_messaging_limit
+          : null,
       ),
     }
   },
