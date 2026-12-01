@@ -71,7 +71,9 @@ export function ChangeItemSheet({
   const shown = page ? shownPrice(page, choice) : null
   const photo = page ? mediaFor(page, choice.color).photos[0]?.thumbnail : null
   const unitCents = shown?.priceCents ?? line.unitCents ?? 0
-  const ready = page ? Boolean(picked && (picked.available || picked.id === line.variantId)) : true
+  // La misma variante se puede dejar como está, salvo que se haya agotado estando en el carrito.
+  const keeps = (id: string) => id === line.variantId && line.problem?.code !== "sold_out"
+  const ready = page ? Boolean(picked && (picked.available || keeps(picked.id))) : true
 
   return (
     <VpSheet title="Cambiar" onClose={onClose}>
@@ -134,7 +136,7 @@ export function ChangeItemSheet({
           disabled={busy}
           onClick={() => {
             if (page) {
-              if (!picked || (!picked.available && picked.id !== line.variantId)) {
+              if (!picked || (!picked.available && !keeps(picked.id))) {
                 const box = sizesRef.current
                 if (box) {
                   box.scrollIntoView({ behavior: "smooth", block: "center" })

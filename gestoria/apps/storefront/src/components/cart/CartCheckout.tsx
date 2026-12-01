@@ -65,6 +65,23 @@ function placedQuote(view: Cart | null | undefined): Cart["quote"] {
     : null
 }
 
+/**
+ * La ficha para «Cambiar» con lo que dijo el servidor de esa línea: la ficha se cargó antes y no
+ * sabe que su talla se agotó estando en el carrito, así que no la ofrece como disponible.
+ */
+function withLineStock(page: Showcase | undefined, line: CartLineView): Showcase | undefined {
+  if (!page || line.problem?.code !== "sold_out") return page
+  return {
+    ...page,
+    product: {
+      ...page.product,
+      variants: page.product.variants.map((v) =>
+        v.id === line.variantId ? { ...v, available: false, left: 0 } : v,
+      ),
+    },
+  }
+}
+
 /** El envío gratis del carrito: con su lugar, su regla; sin lugar, «gratis desde» sin prometer. */
 function viewFreeNote(view: Cart | null | undefined, storeFree: number | null): FreeNote | null {
   if (view?.order) return null
@@ -1820,7 +1837,10 @@ export function CartCheckout({ store }: { store: Showcase["store"] }) {
       {changingLine ? (
         <ChangeItemSheet
           line={changingLine}
-          page={changingLine.productId ? pages[changingLine.productId] : undefined}
+          page={withLineStock(
+            changingLine.productId ? pages[changingLine.productId] : undefined,
+            changingLine,
+          )}
           currency={currency}
           busy={busy}
           onClose={() => setChangingLine(null)}
