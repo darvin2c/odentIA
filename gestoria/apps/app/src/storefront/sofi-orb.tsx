@@ -128,6 +128,16 @@ export function SofiOrb({ size = 40, mood = "attentive" }: { size?: number; mood
             transform="rotate(-24 100 36)"
             filter={ref("b1")}
           />
+          <ellipse
+            cx="18"
+            cy="96"
+            rx="5"
+            ry="2.4"
+            fill="#fff"
+            opacity=".4"
+            transform="rotate(-48 18 96)"
+            filter={ref("b1")}
+          />
         </g>
         <path d={BODY} fill="none" stroke={ref("rim")} strokeWidth="1.3" />
         {eyes}

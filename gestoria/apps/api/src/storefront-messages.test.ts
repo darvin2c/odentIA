@@ -13,6 +13,7 @@ import {
   storefrontCart,
   storeLink,
   storeMember,
+  storeWhatsapp,
 } from "@gestoria/db"
 import { startTestDb, type TestDb } from "@gestoria/db/testing"
 import { asc, eq } from "drizzle-orm"
@@ -195,19 +196,83 @@ describe("sin cuenta, con la clave del carrito", () => {
     )
     const path = `/public/stores/calzadosrosa/carts/${linked.id}/messages`
     expect((await call("GET", path, undefined, linked.key)).json.error.code).toBe("CHAT_ELSEWHERE")
-    expect(
-      (await call("POST", path, { id: randomUUID(), text: "hola" }, linked.key)).status,
-    ).toBe(409)
+    expect((await call("POST", path, { id: randomUUID(), text: "hola" }, linked.key)).status).toBe(
+      409,
+    )
     expect(await messagesOf(chat!.id)).toHaveLength(0)
   })
 })
 
+/** Un botín con color y talla, y stock en cada una; devuelve sus variantes por «color talla». */
+async function makeBoot() {
+  const made = await call("POST", `${base}/products`, {
+    name: "Botín de cuero",
+    listPriceCents: 21900,
+    options: [
+      { name: "Color", values: ["Marrón"] },
+      { name: "Talla", values: ["39", "40"] },
+    ],
+  })
+  expect(made.status, JSON.stringify(made.json)).toBe(201)
+  const detail = await call("GET", `${base}/products/${made.json.product.id}`)
+  const ids: Record<string, string> = {}
+  for (const variant of detail.json.product.variants as Json[]) {
+    ids[(variant.optionValues as string[]).join(" ")] = variant.id
+    await call("POST", `${base}/variants/${variant.id}/movements`, { kind: "entry", quantity: 3 })
+  }
+  return ids
+}
+let booted: Promise<Record<string, string>> | null = null
+/** El mismo botín para las pruebas que lo usan (el nombre no se repite en una tienda). */
+const boot = () => {
+  booted ??= makeBoot()
+  return booted
+}
+
+// El formato de la moneda separa «S/» del monto con un espacio duro.
+const textOf = (url: string) => (new URL(url).searchParams.get("text") ?? "").replace(/ /g, " ")
+
 describe("«Seguir por WhatsApp»", () => {
-  it("sin número conectado no lleva código", async () => {
+  it("sin número conectado no lleva código, pero dice lo que quiere", async () => {
+    const ids = await boot()
     const cart = await newCart()
+    const lines = [{ variantId: ids["Marrón 40"]!, quantity: 1 }]
+    expect((await call("PUT", `${cart.path}/lines`, { version: 1, lines }, cart.key)).status).toBe(
+      200,
+    )
     const { json } = await call("POST", `${cart.path}/whatsapp`, undefined, cart.key)
-    expect(decodeURIComponent(json.url)).not.toContain("VT-")
+    expect(textOf(json.url)).toBe("Hola, quiero: Botín de cuero marrón talla 40 (S/ 219)")
     expect((await cartRow(cart.id)).followHash).toBeNull()
+  })
+
+  it("con el número conectado, cada producto en su línea y el código al final", async () => {
+    const ids = await boot()
+    const cart = await newCart()
+    const lines = [
+      { variantId: ids["Marrón 39"]!, quantity: 2 },
+      { variantId: ids["Marrón 40"]!, quantity: 1 },
+    ]
+    await call("PUT", `${cart.path}/lines`, { version: 1, lines }, cart.key)
+    await db.ownerDb.insert(storeWhatsapp).values({
+      storeId,
+      phoneNumberId: "100200300",
+      wabaId: "400500600",
+      displayNumber: "+51 987 654 321",
+      accessTokenEnc: "x",
+      hint: "4321",
+      connectedBy: "u-rosa",
+    })
+    try {
+      const { json } = await call("POST", `${cart.path}/whatsapp`, undefined, cart.key)
+      const text = textOf(json.url)
+      expect(text).toMatch(
+        /^Hola, quiero:\n- 2 × Botín de cuero marrón talla 39 \(S\/ 219\)\n- Botín de cuero marrón talla 40 \(S\/ 219\)\nCódigo de tu carrito: VT-[A-Za-z0-9_-]{24}$/,
+      )
+      // El código del mensaje es el que carga este carrito en Sofi.
+      expect(await claimWebCartIn(db.ownerDb, storeId, text)).toEqual({ cart: lines })
+    } finally {
+      await db.ownerDb.delete(storeWhatsapp).where(eq(storeWhatsapp.storeId, storeId))
+    }
   })
 
   it("el código pasa lo elegido una sola vez y solo en su tienda", async () => {

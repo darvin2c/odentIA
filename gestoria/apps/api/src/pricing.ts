@@ -161,6 +161,21 @@ export function negotiatedUntil(now: Date, promised?: Date | null): Date | null 
 export const MAX_ORDER_CENTS = 1_000_000_000
 
 /**
+ * Si el envío sale gratis por la regla de la tienda con esta compra: la misma cuenta del pedido
+ * (`quote`) y de lo que la vitrina dice de cada distrito.
+ */
+export function freeByPolicy(
+  delivery: Pick<QuoteDelivery, "listCents" | "freeFromCents">,
+  subtotalCents: number,
+): boolean {
+  return (
+    delivery.listCents > 0 &&
+    delivery.freeFromCents !== null &&
+    subtotalCents >= delivery.freeFromCents
+  )
+}
+
+/**
  * Arma el precio de un pedido o dice qué no se puede, campo por campo (`lines.0.unitCents`,
  * `deliveryCents`), con el monto en palabras de la persona.
  */
@@ -211,10 +226,7 @@ export function quote(
   )
   const marginCents = sum(sold, (l) => l.autoUnitCents - l.floorUnitCents)
 
-  const free =
-    delivery.listCents > 0 &&
-    delivery.freeFromCents !== null &&
-    subtotalCents >= delivery.freeFromCents
+  const free = freeByPolicy(delivery, subtotalCents)
   const deliveryCents = delivery.chargedCents ?? (free ? 0 : delivery.listCents)
   const absorbed = delivery.listCents - deliveryCents
   if (deliveryCents < 0 || absorbed < 0)

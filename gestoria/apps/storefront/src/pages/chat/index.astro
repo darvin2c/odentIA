@@ -4,6 +4,7 @@
  * entera en el celular. Muestra lo hablado por WhatsApp y sigue allá, con el código de su pedido.
  * No se guarda en cachés, no se indexa y no usa nada de las páginas públicas.
  */
+import "@gestoria/app/storefront/frames"
 import ChatComposer from "../../components/ChatComposer.astro"
 import { API_ORIGIN, withVisitor } from "../../lib/origin"
 import { CHAT_COOKIE, CHAT_COOKIE_OPTIONS, CHAT_SECRET } from "../../lib/private-chat"
@@ -20,7 +21,6 @@ interface History {
 
 const headers = Astro.response.headers
 headers.set("Cache-Control", "private, no-store")
-// `same-origin` y no `no-referrer`: con este último el formulario llega sin su origen.
 headers.set("Referrer-Policy", "same-origin")
 headers.set("X-Robots-Tag", "noindex, nofollow")
 headers.set("Content-Security-Policy", "frame-ancestors 'none'; form-action 'self'")
@@ -39,10 +39,13 @@ let message =
 if (!link) Astro.response.status = 404
 else if (session && CHAT_SECRET.test(session)) {
   try {
-    const response = await withVisitor(fetch, Astro.request)(new URL(`/public/stores/${link}/chat/history`, API_ORIGIN), {
-      headers: { Authorization: `Bearer ${session}` },
-      redirect: "manual",
-    })
+    const response = await withVisitor(fetch, Astro.request)(
+      new URL(`/public/stores/${link}/chat/history`, API_ORIGIN),
+      {
+        headers: { Authorization: `Bearer ${session}` },
+        redirect: "manual",
+      },
+    )
     if (response.ok) history = (await response.json()) as History
     else if (response.status === 401) {
       Astro.cookies.delete(CHAT_COOKIE, CHAT_COOKIE_OPTIONS)
@@ -86,13 +89,32 @@ const color = history?.shop.color?.match(/^#[a-f\d]{6}$/i)?.[0]
   <body style={color ? `--brand:${color}` : undefined}>
     <main>
       <header>
-        <div>
+        <a class="back" href="/">‹ Vitrina</a>
+        <svg class="orb" width="46" height="44" viewBox="0 0 122 116" aria-hidden="true">
+          <defs>
+            <linearGradient id="cb" x1=".12" y1="0" x2=".88" y2="1">
+              <stop offset="0" style="stop-color:color-mix(in oklab,var(--brand,#d6246e) 58%,white)" />
+              <stop offset=".42" style="stop-color:color-mix(in oklab,var(--brand,#d6246e) 92%,white)" />
+              <stop offset="1" style="stop-color:color-mix(in oklab,var(--brand,#d6246e) 82%,black)" />
+            </linearGradient>
+          </defs>
+          <path
+            d="M63 6C92.5 6 115 25.6 115 50.5S92.5 95 63 95c-8 0-15.6-1.4-22.4-3.9C33.5 97.3 22.5 104.6 11.3 107c-3.3.7-5.5-2.1-4.1-5 4.7-9.7 7.3-18.2 8.2-25.8C10.7 68.8 8 60 8 50.5 8 25.6 33.5 6 63 6z"
+            fill="url(#cb)"
+          />
+          <ellipse cx="42" cy="29" rx="9.5" ry="5" fill="#fff" opacity=".9" transform="rotate(-20 42 29)" />
+          <ellipse cx="48" cy="48.5" rx="5" ry="7.6" fill="#170b09" />
+          <ellipse cx="78" cy="48.5" rx="5" ry="7.6" fill="#170b09" />
+          <circle cx="49.8" cy="45.2" r="1.6" fill="#fff" opacity=".9" />
+          <circle cx="79.8" cy="45.2" r="1.6" fill="#fff" opacity=".9" />
+        </svg>
+        <div class="who">
           <h1>Sofi</h1>
-          {history && <p>{history.shop.name}</p>}
+          {history && <p>de {history.shop.name}</p>}
         </div>
-        <a href="/">Volver a la tienda</a>
       </header>
 
+      {history && <p class="nota">Tu misma conversación de WhatsApp</p>}
       {message && <p class="notice" role="alert">{message}</p>}
 
       <form id="open" method="post" action="/chat/open" hidden>
@@ -125,7 +147,6 @@ const color = history?.shop.color?.match(/^#[a-f\d]{6}$/i)?.[0]
         )
       }
 
-      {/* Si no se pudo cargar su conversación privada, no se abre otra aparte. */}
       {
         link && Astro.response.status !== 503 && (
           <ChatComposer
@@ -153,7 +174,6 @@ const color = history?.shop.color?.match(/^#[a-f\d]{6}$/i)?.[0]
 <script>
   const form = document.querySelector<HTMLFormElement>("#open")
   const field = form?.querySelector<HTMLInputElement>("input[name=token]")
-  // El secreto llega tras «#»: se lee aquí y viaja solo cuando la clienta toca el botón.
   const read = () => {
     const token = location.hash.slice(1)
     if (!form || !field || !/^[A-Za-z0-9_-]{43}$/.test(token)) return
@@ -163,7 +183,6 @@ const color = history?.shop.color?.match(/^#[a-f\d]{6}$/i)?.[0]
   }
   read()
   addEventListener("hashchange", read)
-  // Un segundo toque gastaría el enlace sin guardar la sesión.
   form?.addEventListener("submit", () => {
     const button = form.querySelector("button")
     if (button) button.disabled = true
@@ -175,27 +194,115 @@ const color = history?.shop.color?.match(/^#[a-f\d]{6}$/i)?.[0]
 <style>
   * { box-sizing: border-box }
   [hidden] { display: none !important }
-  body { margin: 0; background: #ece9e5; color: #202020; font: 1rem/1.5 system-ui, sans-serif; --ink: color-mix(in srgb, var(--brand, #97374d) 65%, #171717) }
-  main { position: fixed; inset: 0; display: flex; flex-direction: column; background: #faf9f7; padding-bottom: env(safe-area-inset-bottom) }
-  header { display: flex; justify-content: space-between; align-items: center; gap: 1rem; padding: .75rem 1rem; border-bottom: 1px solid #ddd; background: white }
-  h1 { margin: 0; font-size: 1.2rem }
-  header p { margin: 0; color: #555; font-size: .9rem }
-  header a { display: inline-flex; align-items: center; min-height: 2.75rem; color: var(--ink); font-weight: 700 }
-  .notice { margin: 0; padding: .75rem 1rem; background: #fff4d6 }
-  form { padding: 1rem; text-align: center }
-  ol { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: .75rem; margin: 0; padding: 1rem; list-style: none }
-  li { align-self: flex-start; max-width: 85% }
-  li p { margin: 0; padding: .6rem .85rem; border-radius: 1rem; background: white; box-shadow: 0 0 0 1px #e2e0dc inset; white-space: pre-wrap; overflow-wrap: anywhere }
-  li small { display: block; margin-top: .2rem; color: #555 }
+  body {
+    margin: 0;
+    background: #e9e6e7;
+    color: #141414;
+    font: 15px/1.45 "Figtree Variable", Figtree, system-ui, sans-serif;
+    --ink: color-mix(in oklab, var(--brand, #d6246e) 80%, black);
+  }
+  main {
+    position: fixed;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    background: #efece7;
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+  header {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 10px 14px;
+    border-bottom: 1px solid #e3e3e3;
+    background: #fff;
+  }
+  .back {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    padding: 0 12px;
+    border-radius: 14px;
+    background: #f6f6f6;
+    color: #141414;
+    font-weight: 700;
+    text-decoration: none;
+  }
+  .orb { flex: none }
+  .who { min-width: 0 }
+  h1 {
+    margin: 0;
+    font-family: "Bricolage Grotesque Variable", "Bricolage Grotesque", system-ui, sans-serif;
+    font-weight: 800;
+    font-size: 20px;
+    line-height: 1.1;
+  }
+  header p { margin: 0; color: #555; font-size: 12.5px }
+  .nota {
+    margin: 0;
+    padding: 8px 12px;
+    text-align: center;
+    font-size: 12.5px;
+    color: #555;
+    background: #efece7;
+    border-bottom: 1px solid #e3e3e3;
+  }
+  .notice { margin: 0; padding: 10px 14px; background: #fff0dc; color: #8a4300; font-weight: 700; font-size: 14px }
+  form { padding: 16px; text-align: center; background: #fff; border-bottom: 1px solid #e3e3e3 }
+  ol {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin: 0;
+    padding: 12px;
+    list-style: none;
+  }
+  li { align-self: flex-start; max-width: 86% }
+  li p {
+    margin: 0;
+    padding: 9px 12px;
+    border-radius: 16px 16px 16px 6px;
+    background: #fff;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+  li small { display: block; margin-top: 3px; color: #555; font-size: 11.5px }
   li.mine { align-self: flex-end; text-align: right }
-  li.mine p { background: var(--ink); color: white; box-shadow: none; text-align: left }
-  .empty { flex: 1; display: grid; place-content: center; padding: 2rem; text-align: center }
-  footer { margin-top: auto; padding: .75rem 1rem; border-top: 1px solid #ddd; background: white; text-align: center }
-  footer small { display: block; margin-top: .35rem; color: #555 }
-  button, footer a { display: block; width: 100%; min-height: 3rem; border: 0; border-radius: 2rem; padding: .75rem; background: var(--ink); color: white; font: inherit; font-weight: 700; text-decoration: none; cursor: pointer }
-  button:disabled { opacity: .6; cursor: default }
-  /* En el escritorio, un panel alto a la derecha. */
-  @media (min-width: 48rem) {
-    main { inset: 1rem 1rem 1rem auto; width: 27rem; overflow: hidden; border-radius: 1.25rem; box-shadow: 0 1rem 3rem rgb(0 0 0 / .15) }
+  li.mine p {
+    background: #dce6ed;
+    color: #141414;
+    border-radius: 16px 16px 6px 16px;
+    text-align: left;
+  }
+  .empty { flex: 1; display: grid; place-content: center; padding: 2rem; text-align: center; color: #555 }
+  footer { margin-top: auto; padding: 10px 14px; border-top: 1px solid #e3e3e3; background: #fff; text-align: center }
+  footer small { display: block; margin-top: 4px; color: #555; font-size: 12.5px }
+  button, footer a {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+    min-height: 48px;
+    border: 0;
+    border-radius: 16px;
+    padding: 0 18px;
+    background: var(--brand, #d6246e);
+    color: #fff;
+    font: inherit;
+    font-weight: 700;
+    text-decoration: none;
+    cursor: pointer;
+  }
+  button:disabled { opacity: 0.6; cursor: default }
+  @media (min-width: 900px) {
+    main {
+      inset: 0 0 0 auto;
+      width: 400px;
+      border-left: 1px solid #e3e3e3;
+      box-shadow: -12px 0 30px -24px rgba(0, 0, 0, 0.25);
+    }
   }
 </style>

@@ -9,10 +9,11 @@ import {
   conversation,
   paymentAttempt,
   saleOrder,
-  storefrontCart,
-  storefrontCartOrder,
   store,
   storeAgent,
+  storefrontCart,
+  storefrontCartOrder,
+  storeHoliday,
   storeLink,
   storeMember,
 } from "@gestoria/db"
@@ -90,11 +91,9 @@ async function product(name: string, sizes: Record<string, number>) {
 
 /** Lo que se puede vender de una variante ahora: su stock menos lo separado. */
 async function available(variantId: string) {
-  const detail = (
-    await db.ownerDb.query.productVariant.findFirst({
-      where: (v, { eq: is }) => is(v.id, variantId),
-    })
-  )!
+  const detail = (await db.ownerDb.query.productVariant.findFirst({
+    where: (v, { eq: is }) => is(v.id, variantId),
+  }))!
   const held = await heldIn(db.ownerDb, storeId, new Date(), { variantIds: [variantId] })
   return availableOf(detail.stock, held.get(variantId) ?? 0)
 }
@@ -383,11 +382,24 @@ describe("tope de pedidos abiertos", () => {
       ...copy,
       number: 100_000 + i,
     }))
-    const inserted = await db.ownerDb.insert(saleOrder).values(clones).returning({ id: saleOrder.id })
+    const inserted = await db.ownerDb
+      .insert(saleOrder)
+      .values(clones)
+      .returning({ id: saleOrder.id })
     try {
       const cart = await newCart()
-      await call("PUT", `${cart.path}/lines`, { version: 1, lines: [{ variantId, quantity: 1 }] }, cart.key)
-      await call("PUT", `${cart.path}/delivery`, { version: 2, deliveryMethodId, ...DELIVERY }, cart.key)
+      await call(
+        "PUT",
+        `${cart.path}/lines`,
+        { version: 1, lines: [{ variantId, quantity: 1 }] },
+        cart.key,
+      )
+      await call(
+        "PUT",
+        `${cart.path}/delivery`,
+        { version: 2, deliveryMethodId, ...DELIVERY },
+        cart.key,
+      )
       const blocked = await call(
         "POST",
         `${cart.path}/orders`,
@@ -404,8 +416,7 @@ describe("tope de pedidos abiertos", () => {
           .where(eq(storefrontCartOrder.cartId, cart.id)),
       ).toHaveLength(0)
     } finally {
-      for (const { id } of inserted)
-        await db.ownerDb.delete(saleOrder).where(eq(saleOrder.id, id))
+      for (const { id } of inserted) await db.ownerDb.delete(saleOrder).where(eq(saleOrder.id, id))
     }
     expect(
       await db.ownerDb
@@ -442,5 +453,93 @@ describe("reglas de la base (0130)", () => {
     const vitrina = await idsAs(STOREFRONT_ACTOR)
     expect(vitrina).toContain(loose.id)
     expect(vitrina).toContain(linked.id)
+  })
+})
+
+describe("día de entrega y cotización en servidor", () => {
+  it("rechaza fechas pasadas y feriados de la tienda en entrega, y cotiza con deliveryPriceOf/freeFromOf", async () => {
+    const sizes = await product("Zapatilla cotizar", { "38": 5 })
+    const variantId = sizes["38"]!
+    const zonedId = (
+      await call("POST", `${base}/delivery-methods`, {
+        name: "Reparto por zona",
+        type: "DeliveryModeOwnFleet",
+        cost: "by_zone",
+        freeFromCents: 20000,
+        zones: [
+          { name: "Cerca", priceCents: 1000, freeShipping: true },
+          { name: "Lejana", priceCents: 2200, freeShipping: false },
+        ],
+      })
+    ).json.method.id as string
+    const holidayDate = "2099-12-25"
+    await db.ownerDb
+      .insert(storeHoliday)
+      .values({ storeId, day: holidayDate, name: "Navidad", createdBy: "u-rosa" })
+
+    const cart = await newCart()
+    const putLines = await call(
+      "PUT",
+      `${cart.path}/lines`,
+      { version: 1, lines: [{ variantId, quantity: 2 }] },
+      cart.key,
+    )
+    expect(putLines.status).toBe(200)
+    expect(putLines.json.cart.subtotalCents).toBe(25800)
+    // Cada zona dice lo que pagaría con este carrito: gratis donde cuenta, su precio donde no.
+    const zoned = (putLines.json.options.deliveries as Json[]).find((d) => d.id === zonedId)!
+    expect(zoned.zones).toMatchObject([
+      { name: "Cerca", cents: 0, freeNotHere: false },
+      { name: "Lejana", cents: 2200, freeNotHere: true },
+    ])
+    expect(putLines.json.cart.fromWhatsapp).toBe(false)
+
+    // Zona con envío gratis encendido: desde 200 soles sale gratis (0).
+    const nearQuote = await call(
+      "POST",
+      `${cart.path}/quote`,
+      { deliveryMethodId: zonedId, zone: "Cerca", district: null },
+      cart.key,
+    )
+    expect(nearQuote.status).toBe(200)
+    expect(nearQuote.json.quote).toMatchObject({
+      subtotalCents: 25800,
+      deliveryCents: 0,
+      totalCents: 25800,
+      freeFromCents: 20000,
+    })
+
+    // Zona sin envío gratis (`freeShipping: false`): cobra sus S/ 22 y `freeFromCents` es null.
+    const farQuote = await call(
+      "POST",
+      `${cart.path}/quote`,
+      { deliveryMethodId: zonedId, zone: "Lejana", district: null },
+      cart.key,
+    )
+    expect(farQuote.status).toBe(200)
+    expect(farQuote.json.quote).toMatchObject({
+      subtotalCents: 25800,
+      deliveryCents: 2200,
+      totalCents: 28000,
+      freeFromCents: null,
+    })
+
+    // Fecha pasada: se rechaza en PUT /delivery.
+    const past = await call(
+      "PUT",
+      `${cart.path}/delivery`,
+      { version: 2, deliveryMethodId, ...DELIVERY, deliverOn: "2020-01-01" },
+      cart.key,
+    )
+    expect(past.status).toBe(400)
+
+    // Feriado de la tienda: también se rechaza.
+    const holiday = await call(
+      "PUT",
+      `${cart.path}/delivery`,
+      { version: 2, deliveryMethodId, ...DELIVERY, deliverOn: holidayDate },
+      cart.key,
+    )
+    expect(holiday.status).toBe(400)
   })
 })

@@ -255,7 +255,7 @@ test("la vitrina anuncia lo de la variante elegida y su carrito cobra lo que arm
     await panel.getByRole("radio", { name: "negra" }).click()
     await expect(panel.getByText("−30 %")).toHaveCount(0)
     await expect(
-      panel.getByText(/Cyber: 30 % menos en la 39 hasta el 8 de diciembre/),
+      panel.getByText(/¡Cyber! 30 % menos en la 39 hasta el 8 de diciembre/),
     ).toBeVisible()
     // En la 39 sí, y ahí no se anuncia «2 o más» (ya cuesta menos).
     await panel.getByRole("button", { name: "Talla 39" }).click()
@@ -342,7 +342,7 @@ test("en el teléfono la prueba es un cajón, y la vista previa muestra celular 
     .or(panel.getByRole("button", { name: "Vitrina" }))
     .first()
     .click()
-  await expect(panel.getByRole("button", { name: "Agregar al carrito" }).first()).toBeVisible()
+  await expect(panel.getByRole("button", { name: "Elige tu talla" }).first()).toBeVisible()
   await noSideScroll(page)
   await shot(page, "probar-vitrina-390")
   await page.keyboard.press("Escape")

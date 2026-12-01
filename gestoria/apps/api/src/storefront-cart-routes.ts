@@ -7,9 +7,11 @@ import {
   cartDeliveryInput,
   cartLinesInput,
   cartOrderInput,
+  cartQuoteInput,
   createCart,
   newCartInput,
   orderCart,
+  quoteCart,
   readCart,
   type StorefrontCartDeps,
   setCartDelivery,
@@ -81,6 +83,9 @@ export function registerStorefrontCartRoutes<E extends Env>(
   )
   app.put(`${base}/:cartId/delivery`, async (c) =>
     c.json(await setCartDelivery(deps, ...of(c), await bodyOf(c, cartDeliveryInput))),
+  )
+  app.post(`${base}/:cartId/quote`, async (c) =>
+    c.json(await quoteCart(deps, ...of(c), await bodyOf(c, cartQuoteInput))),
   )
   app.post(`${base}/:cartId/orders`, async (c) => {
     const input = await bodyOf(c, cartOrderInput)

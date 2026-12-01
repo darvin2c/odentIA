@@ -1,5 +1,6 @@
 import type { OrderState } from "./orders"
 import type { SaleState } from "./product"
+import { money } from "./store"
 
 /** El tipo de un medio de pago de la tienda (`PAYMENT_KINDS` de la base). */
 export type PaymentKind = "yape" | "plin" | "transfer" | "cash" | "pos" | "link" | "other"
@@ -46,6 +47,9 @@ export interface ShowcaseVideo {
 export interface ShowcaseDelivery {
   id: string
   name: string
+  type?: string
+  details?: string
+  openingHours?: { days: number[]; opens: number; closes: number }[]
   eta: string
   cost: "free" | "fixed" | "by_zone" | "negotiated"
   priceCents: number | null
@@ -58,6 +62,9 @@ export interface Showcase {
     name: string
     color: string | null
     currency: string
+    holdHours?: number
+    issuesInvoices?: boolean
+    categories?: string[]
     link: string | null
     /** El logo y la portada de «Tu marca», con enlaces que vencen; null si no puso. */
     logo?: string | null
@@ -66,6 +73,9 @@ export interface Showcase {
     contact: { id: string; label: string; href: string }[]
     deliveries: ShowcaseDelivery[]
     payments: string[]
+    hasOnDelivery?: boolean
+    returnHeadline?: string | null
+    returnLine?: string | null
     /** Con qué se paga ya al tocar «Pagar ahora», en el orden de la tienda. */
     payNow: { id: string; name: string; kind: PaymentKind }[]
   }
@@ -260,47 +270,77 @@ export function tierFor(page: Showcase, choice: Choice) {
 
 /**
  * Lo que dice Sofi junto a la foto, en la vitrina: lo que hay en su talla, la promoción o un dato
- * de la ficha. Sale solo de la ficha: si no hay qué decir, invita a preguntarle.
+ * de la ficha. Sale solo de la ficha: si no hay qué decir, invita a preguntarle. La promoción y la
+ * liquidación las dice con ganas y con lo que es verdad (el precio, lo que ahorra, lo que queda y
+ * hasta cuándo vale), nunca con una urgencia inventada; `promo` pide invitar a llevarlo.
  */
 export function bubble(
   page: Showcase,
   choice: Choice,
-): { text: string; action: { label: string; color: string } | null } {
+): { text: string; action: { label: string; color: string } | null; promo: boolean } {
   const { product } = page
-  if (choice.size) {
-    const here = variantOf(page, choice)
-    if (here && !here.available) {
-      const other = product.variants.find(
-        (v) => same(v.size, choice.size) && v.available && !same(v.color, choice.color),
-      )
-      if (other?.color)
-        return {
-          text: `En ${other.color} sí hay ${choice.size}.`,
-          action: { label: `Ver en ${other.color}`, color: other.color },
-        }
+  const m = (cents: number) => money(cents, page.store.currency)
+  const here = choice.size ? variantOf(page, choice) : null
+  if (choice.size && here && !here.available) {
+    const other = product.variants.find(
+      (v) => same(v.size, choice.size) && v.available && !same(v.color, choice.color),
+    )
+    if (other?.color)
       return {
-        text: `Se agotó la ${choice.size}. Pregúntame y te aviso cuando vuelva.`,
-        action: null,
+        text: `En ${other.color} sí hay ${choice.size}.`,
+        action: { label: `Ver en ${other.color}`, color: other.color },
+        promo: false,
       }
+    return {
+      text: `Se agotó la ${choice.size}. Pregúntame y te aviso cuando vuelva.`,
+      action: null,
+      promo: false,
     }
-    if (here?.left)
-      return {
-        text: `${here.left === 1 ? "Queda 1" : `Quedan ${here.left}`} en tu ${choice.size}${choice.color && product.colors.length > 1 ? ` en ${choice.color}` : ""}.`,
-        action: null,
-      }
   }
-  if (product.stateText) return { text: `${product.stateText}.`, action: null }
+  const left = here?.left
+    ? `${here.left === 1 ? "queda 1" : `quedan ${here.left}`} en tu ${choice.size}${choice.color && product.colors.length > 1 ? ` en ${choice.color}` : ""}`
+    : null
+  const andLeft = left ? ` y ${left}` : ""
+  const shown = shownPrice(page, choice)
+  if (product.state === "clearance" && shown)
+    return {
+      text: `¡Está en Liquidación! ${m(shown.priceCents)} precio final${andLeft}.`,
+      action: null,
+      promo: true,
+    }
   const promo = promotionFor(page, choice)
   if (promo) {
     const { name, percentOff, until } = promo.promotion
-    const where = promo.sizes?.length
-      ? ` en ${promo.sizes.length === 1 ? "la" : "las"} ${listOf(promo.sizes)}`
-      : ""
-    return { text: `${name}: ${percentOff} % menos${where} hasta el ${until}.`, action: null }
+    const untilText = until ? ` hasta el ${until}` : ""
+    if (promo.sizes?.length)
+      return {
+        text: `¡${name}! ${percentOff} % menos en ${promo.sizes.length === 1 ? "la" : "las"} ${listOf(promo.sizes)}${untilText}.`,
+        action: null,
+        promo: true,
+      }
+    if (shown && shown.priceCents < shown.listCents)
+      return {
+        text: `¡${name}! Hoy está ${m(shown.priceCents)} en vez de ${m(shown.listCents)}: te ahorras ${m(shown.listCents - shown.priceCents)}${andLeft}.`,
+        action: null,
+        promo: true,
+      }
+    return {
+      text: `¡${name}! ${percentOff} % menos${untilText}${andLeft}.`,
+      action: null,
+      promo: true,
+    }
   }
+  if (left)
+    return { text: `${left[0]!.toUpperCase()}${left.slice(1)}.`, action: null, promo: false }
+  if (product.stateText) return { text: `${product.stateText}.`, action: null, promo: false }
   const fact = product.facts[0]
-  if (fact) return { text: `${fact.label}: ${fact.value.toLowerCase()}.`, action: null }
-  return { text: `Pregúntame lo que quieras de ${product.name.toLowerCase()}.`, action: null }
+  if (fact)
+    return { text: `${fact.label}: ${fact.value.toLowerCase()}.`, action: null, promo: false }
+  return {
+    text: `Pregúntame lo que quieras de ${product.name.toLowerCase()}.`,
+    action: null,
+    promo: false,
+  }
 }
 
 /** «35, 36 y 37». */
@@ -321,4 +361,110 @@ export function clock(ms: number): string {
   return [Math.floor(s / 3600), Math.floor((s % 3600) / 60), s % 60]
     .map((x) => String(x).padStart(2, "0"))
     .join(":")
+}
+
+/** Desde cuánto es gratis el envío en la tienda; null si ninguna entrega lo ofrece. */
+export function storeFreeFrom(store: Showcase["store"]): number | null {
+  for (const d of store.deliveries) {
+    if (d.freeFromCents && d.freeFromCents > 0) return d.freeFromCents
+  }
+  return null
+}
+
+function primaryDeliveryTitle(d: ShowcaseDelivery | undefined): string | null {
+  if (!d) return null
+  const inPlace = /\ben\s+[A-ZÁÉÍÓÚÑ][\wáéíóúñ ]+/i.exec(d.name)?.[0] ?? ""
+  if (/mañana|24\s*h/i.test(d.eta)) return `Llega mañana${inPlace ? ` ${inPlace}` : ""}`
+  if (/hoy|mismo día/i.test(d.eta)) return `Llega hoy${inPlace ? ` ${inPlace}` : ""}`
+  if (d.eta) return `${d.name} · ${d.eta}`
+  return d.name
+}
+
+function shortPayments(payments: string[]): string {
+  const clean = payments
+    .filter((p) => !/recibir|contra\s*entrega/i.test(p))
+    .slice(0, 3)
+    .map((p) => (/mercado\s*pago|link|tarjeta|culqi|izipay|niubiz/i.test(p) ? "tarjeta" : p))
+  const uniq = [...new Set(clean)]
+  if (!uniq.length) return payments.slice(0, 2).join(" o ")
+  return uniq.length === 1 ? uniq[0]! : `${uniq.slice(0, -1).join(", ")} o ${uniq.at(-1)}`
+}
+
+/** La línea corta bajo el nombre de la tienda en la cabecera. */
+export function storeTagline(store: Showcase["store"]): string {
+  const first = primaryDeliveryTitle(store.deliveries[0])
+  const pay = store.hasOnDelivery
+    ? "Pagas al recibir."
+    : store.payments.length
+      ? `Pagas con ${shortPayments(store.payments)}.`
+      : ""
+  return [first ? `${first}.` : "", pay].filter(Boolean).join(" ")
+}
+
+/** Las 4 cajas de beneficios de la portada en computadora, solo con lo que la tienda configuró. */
+export function storeBenefits(
+  store: Showcase["store"],
+  formatMoney: (cents: number) => string,
+): { title: string; sub: string }[] {
+  const out: { title: string; sub: string }[] = []
+  const primary = store.deliveries[0]
+  const parcel = store.deliveries.find(
+    (d) => d.type === "ParcelService" || /agencia|provincia/i.test(d.name),
+  )
+  const freeFrom = storeFreeFrom(store)
+  if (primary) {
+    out.push({
+      title: primaryDeliveryTitle(primary) ?? primary.name,
+      sub:
+        primary.eta && !/mañana|hoy/i.test(primary.eta) ? primary.eta : "Eliges el día y la hora",
+    })
+  }
+  if (freeFrom) {
+    out.push({
+      title: `Envío gratis desde ${formatMoney(freeFrom)}`,
+      sub: parcel ? `${parcel.name}${parcel.eta ? ` · ${parcel.eta}` : ""}` : "En zonas de reparto",
+    })
+  } else if (parcel && parcel !== primary) {
+    out.push({ title: parcel.name, sub: parcel.eta || "Envíos por agencia" })
+  }
+  if (store.payments.length) {
+    const label = shortPayments(store.payments)
+    out.push({
+      title: label.charAt(0).toUpperCase() + label.slice(1),
+      sub: store.hasOnDelivery ? "También al recibir" : "Pago directo y seguro",
+    })
+  }
+  out.push({
+    title: store.returnHeadline ?? "Atención con Sofi",
+    sub: "Sofi lo coordina contigo",
+  })
+  return out.slice(0, 4)
+}
+
+const WEEKDAYS = ["lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo"]
+function openingSummary(hours: NonNullable<ShowcaseDelivery["openingHours"]>[number]): string {
+  const days = [...hours.days].sort((a, b) => a - b)
+  const span =
+    days.length > 2 && days.every((d, i) => i === 0 || d === days[i - 1]! + 1)
+      ? `${WEEKDAYS[days[0]! - 1]} a ${WEEKDAYS[days.at(-1)! - 1]}`
+      : days.map((d) => WEEKDAYS[d - 1]).join(", ")
+  const fmt = (mins: number) => {
+    const h = Math.floor(mins / 60) % 24
+    const m = mins % 60
+    const p = h < 12 ? "a. m." : "p. m."
+    const h12 = h % 12 || 12
+    return `${m ? `${h12}:${String(m).padStart(2, "0")}` : h12} ${p}`
+  }
+  return `${span}, ${fmt(hours.opens)} a ${fmt(hours.closes)}`
+}
+
+/** La línea de dirección y horario del pie de la tienda, con lo guardado en Entregas y Datos. */
+export function storeFooterInfo(store: Showcase["store"]): string {
+  const pickup = store.deliveries.find(
+    (d) => d.type === "OnSitePickup" || /recojo|tienda/i.test(d.name),
+  )
+  const parts = [store.name]
+  if (pickup?.details) parts.push(pickup.details)
+  if (pickup?.openingHours?.[0]) parts.push(openingSummary(pickup.openingHours[0]))
+  return parts.join(" · ")
 }

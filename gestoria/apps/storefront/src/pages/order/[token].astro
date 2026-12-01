@@ -1,26 +1,19 @@
 ---
+import { OrderPageView, type PublicOrderSummary } from "../../components/OrderPageView"
+import { SofiPanel } from "../../components/SofiPanel"
+import Unavailable from "../../components/Unavailable.astro"
+import Base from "../../layouts/Base.astro"
 import { API_ORIGIN, withVisitor } from "../../lib/origin"
 import { storeOf } from "../../lib/store"
 
 export const prerender = false
-interface Summary {
-  shop: { name: string; currency: string; color: string | null }
-  code: string
-  state: string
-  name: string
-  lines: { name: string; variant: string; quantity: number; unitCents: number }[]
-  totalCents: number
-  deliveryCents: number
-  delivery: { name: string; zone: string | null; on: string | null }
-  heldUntil: string | null
-  paid: boolean
-  dueCents: number
-  /** Lo que cobra «Pagar ahora»: el total o, si paga al recibir con adelanto, solo el adelanto. */
-  payNowCents: number
-}
+
 const link = storeOf(Astro.url.hostname, import.meta.env.DEV)
 const token = Astro.params.token ?? ""
-const endpoint = link && /^[A-Za-z0-9_-]{22}$/.test(token) ? new URL(`/public/stores/${link}/orders/${token}`, API_ORIGIN) : null
+const endpoint =
+  link && /^[A-Za-z0-9_-]{22}$/.test(token)
+    ? new URL(`/public/stores/${link}/orders/${token}`, API_ORIGIN)
+    : null
 const headers = Astro.response.headers
 headers.set("Cache-Control", "private, no-store")
 // «same-origin» y no «no-referrer»: con ese, el navegador manda `Origin: null` en el formulario de
@@ -28,437 +21,740 @@ headers.set("Cache-Control", "private, no-store")
 headers.set("Referrer-Policy", "same-origin")
 headers.set("X-Robots-Tag", "noindex, nofollow")
 headers.set("Content-Security-Policy", "frame-ancestors 'none'; form-action 'self' https:")
-let summary: Summary | null = null
+
+let summary: PublicOrderSummary | null = null
 let message = ""
-/** Culqi no tiene link: la página abre su ventana con estos datos (tablero 05). */
-interface CulqiCheckout { attemptId: string; publicKey: string; amountCents: number; currency: string; title: string; methods: string[]; orderId: string | null }
+
+interface CulqiCheckout {
+  attemptId: string
+  publicKey: string
+  amountCents: number
+  currency: string
+  title: string
+  methods: string[]
+  orderId: string | null
+}
 let culqi: CulqiCheckout | null = null
-/** Izipay tampoco tiene link: su ventana se abre dentro de esta página con estos datos. */
-interface IzipayCheckout { attemptId: string; sdkURL: string; token: string; keyRSA: string; merchantCode: string; transactionId: string; orderNumber: string; amount: string; currency: string; payMethod: string; urlIPN: string }
+
+interface IzipayCheckout {
+  attemptId: string
+  sdkURL: string
+  token: string
+  keyRSA: string
+  merchantCode: string
+  transactionId: string
+  orderNumber: string
+  amount: string
+  currency: string
+  payMethod: string
+  urlIPN: string
+}
 let izipay: IzipayCheckout | null = null
+
 /** Niubiz: su ventana (`checkout.js`) se abre aquí; al terminar vuelve a `/api/order/<clave>/niubiz`. */
-interface NiubizCheckout { attemptId: string; sdkURL: string; sessionToken: string; merchantId: string; purchaseNumber: string; amount: number; currency: string }
+interface NiubizCheckout {
+  attemptId: string
+  sdkURL: string
+  sessionToken: string
+  merchantId: string
+  purchaseNumber: string
+  amount: number
+  currency: string
+}
 let niubiz: (NiubizCheckout & { action: string }) | null = null
 /** Lo que dice la página al volver de la ventana de Niubiz (frases fijas). */
 const NIUBIZ_RESULT: Record<string, string> = {
   ok: "Recibimos tu pago. Gracias.",
   rejected: "Niubiz no aprobó el pago. Prueba con otra tarjeta u otra forma de pagar.",
-  doubt: "No sabemos todavía si tu pago entró. La tienda lo está revisando y te escribe: no vuelvas a pagar.",
-  pagoefectivo: "Ese código de PagoEfectivo no lo podemos confirmar. No lo pagues: elige otra forma de pago.",
+  doubt:
+    "No sabemos todavía si tu pago entró. La tienda lo está revisando y te escribe: no vuelvas a pagar.",
+  pagoefectivo:
+    "Ese código de PagoEfectivo no lo podemos confirmar. No lo pagues: elige otra forma de pago.",
   error: "No pudimos confirmar tu pago. Mira el estado de tu pedido en un momento.",
 }
 const niubizSaid = NIUBIZ_RESULT[Astro.url.searchParams.get("niubiz") ?? ""] ?? ""
+
 try {
   if (!endpoint) Astro.response.status = 404
-  else if (Astro.request.method === "POST" && Astro.request.headers.get("origin") !== Astro.url.origin) {
+  else if (
+    Astro.request.method === "POST" &&
+    Astro.request.headers.get("origin") !== Astro.url.origin
+  ) {
     Astro.response.status = 403
     message = "Abre el pedido desde el enlace de tu tienda."
   } else {
     if (Astro.request.method === "POST") {
       // En Workers solo existen «follow» y «manual»: no se sigue ninguna redirección.
-      const attempt = await withVisitor(fetch, Astro.request)(`${endpoint}/payment-attempts`, { method: "POST", redirect: "manual" })
-      const data = await attempt.json() as { url?: string; checkout?: (CulqiCheckout & IzipayCheckout & NiubizCheckout) & { provider: string }; error?: { message: string } }
-      if (attempt.ok && data.url && new URL(data.url).protocol === "https:") {
-        return new Response(null, { status: 303, headers: { Location: data.url, "Cache-Control": "no-store", "Referrer-Policy": "no-referrer" } })
+      const attempt = await withVisitor(fetch, Astro.request)(`${endpoint}/payment-attempts`, {
+        method: "POST",
+        redirect: "manual",
+      })
+      const data = (await attempt.json()) as {
+        url?: string
+        checkout?: (CulqiCheckout & IzipayCheckout & NiubizCheckout) & { provider: string }
+        error?: { message: string }
       }
-      if (attempt.ok && data.checkout?.provider === "culqi" && /^pk_(test|live)_[A-Za-z0-9]+$/.test(data.checkout.publicKey)) {
-        const { attemptId, publicKey, amountCents, currency, title, methods, orderId } = data.checkout
-        culqi = { attemptId, publicKey, amountCents, currency, title, methods: Array.isArray(methods) ? methods.filter(m => typeof m === "string") : ["card"], orderId: typeof orderId === "string" ? orderId : null }
-      } else if (attempt.ok && data.checkout?.provider === "niubiz" && /^https:\/\/static-content(-qas)?\.vnforapps\.com\//.test(data.checkout.sdkURL ?? "") && typeof data.checkout.sessionToken === "string" && /^[0-9]{12}$/.test(data.checkout.purchaseNumber ?? "") && /^[0-9a-f-]{36}$/.test(data.checkout.attemptId ?? "")) {
-        const { attemptId, sdkURL, sessionToken, merchantId, purchaseNumber, amount, currency } = data.checkout
-        const action = new URL(`/api/order/${token}/niubiz?attempt=${attemptId}&n=${purchaseNumber}`, Astro.url.origin).toString()
-        niubiz = { attemptId, sdkURL, sessionToken, merchantId: String(merchantId), purchaseNumber, amount: Number(amount), currency, action }
-      } else if (attempt.ok && data.checkout?.provider === "izipay" && /^https:\/\/(sandbox-)?checkout\.izipay\.pe\//.test(data.checkout.sdkURL ?? "") && typeof data.checkout.token === "string" && typeof data.checkout.keyRSA === "string") {
-        const { attemptId, sdkURL, token: authorization, keyRSA, merchantCode, transactionId, orderNumber, amount, currency, payMethod, urlIPN } = data.checkout
-        izipay = { attemptId, sdkURL, token: authorization, keyRSA, merchantCode: String(merchantCode), transactionId, orderNumber, amount: String(amount), currency, payMethod, urlIPN }
+      if (attempt.ok && data.url && new URL(data.url).protocol === "https:") {
+        return new Response(null, {
+          status: 303,
+          headers: {
+            Location: data.url,
+            "Cache-Control": "no-store",
+            "Referrer-Policy": "no-referrer",
+          },
+        })
+      }
+      if (
+        attempt.ok &&
+        data.checkout?.provider === "culqi" &&
+        /^pk_(test|live)_[A-Za-z0-9]+$/.test(data.checkout.publicKey)
+      ) {
+        const { attemptId, publicKey, amountCents, currency, title, methods, orderId } =
+          data.checkout
+        culqi = {
+          attemptId,
+          publicKey,
+          amountCents,
+          currency,
+          title,
+          methods: Array.isArray(methods) ? methods.filter((m) => typeof m === "string") : ["card"],
+          orderId: typeof orderId === "string" ? orderId : null,
+        }
+      } else if (
+        attempt.ok &&
+        data.checkout?.provider === "niubiz" &&
+        /^https:\/\/static-content(-qas)?\.vnforapps\.com\//.test(data.checkout.sdkURL ?? "") &&
+        typeof data.checkout.sessionToken === "string" &&
+        /^[0-9]{12}$/.test(data.checkout.purchaseNumber ?? "") &&
+        /^[0-9a-f-]{36}$/.test(data.checkout.attemptId ?? "")
+      ) {
+        const { attemptId, sdkURL, sessionToken, merchantId, purchaseNumber, amount, currency } =
+          data.checkout
+        const action = new URL(
+          `/api/order/${token}/niubiz?attempt=${attemptId}&n=${purchaseNumber}`,
+          Astro.url.origin,
+        ).toString()
+        niubiz = {
+          attemptId,
+          sdkURL,
+          sessionToken,
+          merchantId: String(merchantId),
+          purchaseNumber,
+          amount: Number(amount),
+          currency,
+          action,
+        }
+      } else if (
+        attempt.ok &&
+        data.checkout?.provider === "izipay" &&
+        /^https:\/\/(sandbox-)?checkout\.izipay\.pe\//.test(data.checkout.sdkURL ?? "") &&
+        typeof data.checkout.token === "string" &&
+        typeof data.checkout.keyRSA === "string"
+      ) {
+        const {
+          attemptId,
+          sdkURL,
+          token: authorization,
+          keyRSA,
+          merchantCode,
+          transactionId,
+          orderNumber,
+          amount,
+          currency,
+          payMethod,
+          urlIPN,
+        } = data.checkout
+        izipay = {
+          attemptId,
+          sdkURL,
+          token: authorization,
+          keyRSA,
+          merchantCode: String(merchantCode),
+          transactionId,
+          orderNumber,
+          amount: String(amount),
+          currency,
+          payMethod,
+          urlIPN,
+        }
       } else {
-        message = data.error?.message ?? "No pudimos abrir el pago. Revisa el estado de tu pedido."
+        message =
+          data.error?.message ?? "No pudimos abrir el pago. Revisa el estado de tu pedido."
         Astro.response.status = attempt.ok ? 502 : attempt.status
       }
     }
     const response = await withVisitor(fetch, Astro.request)(endpoint, { redirect: "manual" })
-    if (response.ok) summary = await response.json() as Summary
+    if (response.ok) summary = (await response.json()) as PublicOrderSummary
     else Astro.response.status = response.status
   }
 } catch {
   Astro.response.status = 503
   message = "No pudimos consultar tu pedido. Vuelve a abrir este enlace en un momento."
 }
-const money = (cents: number) => new Intl.NumberFormat("es-PE", { style: "currency", currency: summary!.shop.currency }).format(cents / 100)
+
 const expired = summary?.heldUntil && Date.parse(summary.heldUntil) <= Date.now()
-// Cómo va: el mismo link lo dice una vez confirmado (pagado o para pagar al recibir).
-const STEPS = ["Confirmado", "Preparando", "En camino", "Entregado"]
-const STEP_OF: Record<string, number> = { to_ship: 1, on_the_way: 2, delivered: 3 }
-const reached = summary ? (STEP_OF[summary.state] ?? (summary.paid ? 1 : -1)) : -1
-const stepClass = (i: number) =>
-  i < reached || summary?.state === "delivered" ? "hecho" : i === reached ? "ahora" : ""
-const day = summary?.delivery.on
-  ? new Intl.DateTimeFormat("es-PE", { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" }).format(new Date(`${summary.delivery.on}T12:00:00Z`))
+const statusTitle =
+  summary?.state === "cancelled"
+    ? "Pedido anulado"
+    : summary?.paid
+      ? "Pago confirmado"
+      : summary?.state === "to_confirm"
+        ? "Pago en revisión"
+        : expired && summary?.state === "to_pay"
+          ? "El separado venció"
+          : "Tu pedido"
+
+const sofiStore = summary
+  ? {
+      name: summary.shop.name,
+      color: summary.shop.color,
+      currency: summary.shop.currency,
+      link: summary.shop.link,
+      logo: summary.shop.hasLogo ? "/brand/logo" : null,
+      cover: null,
+      contact: summary.shop.contact,
+      deliveries: summary.shop.deliveries ?? [],
+      payments: summary.shop.payments,
+      payNow: [],
+    }
   : null
-const status = summary?.state === "cancelled" ? "Pedido anulado" : summary?.paid ? "Pago confirmado" : summary?.state === "to_confirm" ? "Pago en revisión" : expired && summary?.state === "to_pay" ? "El separado venció" : "Tu pedido"
 ---
-<!doctype html>
-<html lang="es">
-<head><meta charset="utf-8"/><meta name="viewport" content="width=device-width"/><title>{summary ? `${status} · ${summary.shop.name}` : "Pedido"}</title></head>
-<body style={summary?.shop.color?.match(/^#[a-f\d]{6}$/i) ? `--brand:${summary.shop.color}` : undefined}>
-<main>
-  {summary ? <>
-    <header><a href="/">{summary.shop.name}</a><span>Pedido {summary.code}</span></header>
-    <h1>{status}</h1>
-    {summary.name && <p>{summary.name}, este es el detalle de tu compra.</p>}
-    <p class="llega">{[summary.delivery.name, summary.delivery.zone, day].filter(Boolean).join(" · ")}</p>
-    {reached >= 1 && summary.state !== "cancelled" && <ol class="pasos" aria-label="Cómo va tu pedido">{STEPS.map((step, i) => <li class={stepClass(i)}>{step}</li>)}</ol>}
-    <div class="columns">
-      <section aria-label="Productos">{summary.lines.map(line => <article><div><strong>{line.name}</strong><p>{line.variant} · Cantidad {line.quantity}</p></div><b>{money(line.unitCents * line.quantity)}</b></article>)}</section>
-      <section class="total" aria-label="Resumen del pedido"><p>Envío <b>{summary.deliveryCents ? money(summary.deliveryCents) : "Gratis"}</b></p><h2>Total <span>{money(summary.totalCents)}</span></h2>
-        {summary.payNowCents < summary.totalCents && !summary.paid && <p>Adelanto que pagas ahora <b>{money(summary.payNowCents)}</b></p>}
-        {summary.payNowCents < summary.totalCents && !summary.paid && <p>Al recibir <b>{money(summary.totalCents - summary.payNowCents)}</b></p>}
-        {summary.state === "to_pay" && !expired && !summary.paid && <form method="post"><button>Pagar ahora · {money(summary.payNowCents)}</button></form>}
-      </section>
-    </div></> : <h1>{Astro.response.status === 404 ? "No encontramos ese pedido" : "No pudimos abrir tu pedido"}</h1>}
-  {message && <p role="alert">{message}</p>}
-  {niubizSaid && !message && <p role="status">{niubizSaid}</p>}
-  {culqi && <div class="culqi">
-    <p id="culqi-status" role="status" aria-live="polite">Abriendo el pago de Culqi…</p>
-    <form id="culqi-email" hidden>
-      <label for="culqi-email-input">Tu correo, para el comprobante de Culqi</label>
-      <input id="culqi-email-input" type="email" autocomplete="email" required />
-      <button id="culqi-email-go">Pagar</button>
-    </form>
-    <button id="culqi-again" type="button" hidden>Probar con otra forma de pago</button>
-    <button id="culqi-paid" type="button" hidden>Ya pagué</button>
-  </div>}
-  {niubiz && <div class="culqi">
-    <p id="niubiz-status" role="status" aria-live="polite">Abriendo el pago de Niubiz…</p>
-    <button id="niubiz-again" type="button" hidden>Abrir otra vez el pago</button>
-  </div>}
-  {izipay && <div class="culqi">
-    <p id="izipay-status" role="status" aria-live="polite">Escribe tu correo para abrir el pago de Izipay.</p>
-    <form id="izipay-email">
-      <label for="izipay-email-input">Tu correo, para el comprobante de Izipay</label>
-      <input id="izipay-email-input" type="email" autocomplete="email" required />
-      <button id="izipay-email-go">Continuar</button>
-    </form>
-    <button id="izipay-again" type="button" hidden>Abrir otra vez el pago</button>
-    <button id="izipay-paid" type="button" hidden>Ya pagué</button>
-  </div>}
-</main>
-{niubiz && <script is:inline define:vars={{ niubiz, buyerName: summary?.name ?? "" }}>
-  // La ventana de Niubiz se abre dentro de esta página (no hay link de Niubiz). Al terminar, Niubiz
-  // envía el código del pago a nuestra ruta de vuelta (`action`), que le pide a gestorIA autorizarlo
-  // una vez. Esta página no toca la tarjeta ni el dinero.
-  {
-  const status = document.getElementById("niubiz-status")
-  const again = document.getElementById("niubiz-again")
-  const say = (text) => { status.textContent = text }
-  const loadScript = () => new Promise((resolve, reject) => {
-    if (window.VisanetCheckout) return resolve()
-    const script = document.createElement("script")
-    script.src = niubiz.sdkURL
-    script.onload = () => window.VisanetCheckout ? resolve() : reject(new Error("sin ventana"))
-    script.onerror = () => reject(new Error("sin ventana"))
-    document.head.append(script)
-  })
-  const [firstName, ...rest] = buyerName.trim().split(/\s+/)
-  const open = async () => {
-    try {
-      await loadScript()
-      window.VisanetCheckout.configure({
-        sessiontoken: niubiz.sessionToken,
-        channel: "web",
-        merchantid: niubiz.merchantId,
-        purchasenumber: niubiz.purchaseNumber,
-        amount: niubiz.amount.toFixed(2),
-        expirationminutes: "20",
-        timeouturl: location.href,
-        merchantlogo: "",
-        formbuttoncolor: "#000000",
-        cardholdername: firstName ?? "",
-        cardholderlastname: rest.join(" "),
-        action: niubiz.action,
-      })
-      window.VisanetCheckout.open()
-      say("Paga en la ventana de Niubiz. Al terminar volverás aquí.")
-      again.hidden = false
-    } catch {
-      say("No se pudo abrir el pago de Niubiz. Revisa tu conexión e inténtalo de nuevo.")
-      again.hidden = false
-    }
-  }
-  // La sesión de Niubiz sirve una vez: abrir otra vez es pedir una nueva, como «Pagar ahora».
-  again.addEventListener("click", () => { again.hidden = true; say("Abriendo el pago otra vez…"); document.querySelector('form[method="post"]')?.submit() })
-  void open()
-  }
-</script>}
-{izipay && <script is:inline define:vars={{ izipay, buyerName: summary?.name ?? "", checkUrl: `/api/order/${token}/izipay-check` }}>
-  // La ventana de Izipay se abre dentro de esta página (no hay link de Izipay). La tarjeta y los
-  // datos de pago los toma Izipay; esta página solo le pregunta a gestorIA si ya entró. No se
-  // cobra dos veces: preguntar es seguro y se puede repetir.
-  {
-  const status = document.getElementById("izipay-status")
-  const emailForm = document.getElementById("izipay-email")
-  const emailInput = document.getElementById("izipay-email-input")
-  const again = document.getElementById("izipay-again")
-  const alreadyPaid = document.getElementById("izipay-paid")
-  const say = (text) => { status.textContent = text }
-  const names = buyerName.trim().split(/\s+/).filter(Boolean)
-  const firstName = names[0] || "Cliente"
-  const lastName = names.slice(1).join(" ") || "-"
-  let polling = null
-  let checking = false
-  const stopPolling = () => { if (polling) clearInterval(polling); polling = null }
-  const check = async () => {
-    if (checking) return
-    checking = true
-    try {
-      const response = await fetch(checkUrl, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ attemptId: izipay.attemptId }) })
-      const data = await response.json().catch(() => ({}))
-      if (data.state === "paid") {
-        stopPolling()
-        alreadyPaid.hidden = true
-        say("¡Listo! Tu pago entró.")
-        location.assign(location.pathname)
+
+{
+  summary && sofiStore ? (
+    <Base
+      title={`${statusTitle} · ${summary.shop.name}`}
+      siteName={summary.shop.name}
+      color={summary.shop.color}
+      icon={summary.shop.hasLogo ? "/brand/logo" : null}
+      noindex
+    >
+      <OrderPageView
+        client:load
+        token={token}
+        summary={summary}
+        message={message || niubizSaid}
+        gatewayActive={Boolean(culqi || izipay || niubiz)}
+      />
+
+      {culqi && (
+        <div class="vv vp sf-gateway-dock">
+          <section class="vp-box">
+            <p id="culqi-status" role="status" aria-live="polite">
+              Abriendo el pago de Culqi…
+            </p>
+            <form id="culqi-email" class="vp-col" hidden>
+              <label class="vp-field" for="culqi-email-input">
+                Tu correo, para el comprobante de Culqi
+                <input id="culqi-email-input" type="email" autocomplete="email" required />
+              </label>
+              <button id="culqi-email-go" class="vp-btn">
+                Pagar
+              </button>
+            </form>
+            <button id="culqi-again" type="button" class="vp-btn line" hidden>
+              Probar con otra forma de pago
+            </button>
+            <button id="culqi-paid" type="button" class="vp-btn" hidden>
+              Ya pagué
+            </button>
+          </section>
+        </div>
+      )}
+
+      {niubiz && (
+        <div class="vv vp sf-gateway-dock">
+          <section class="vp-box">
+            <p id="niubiz-status" role="status" aria-live="polite">
+              Abriendo el pago de Niubiz…
+            </p>
+            <button id="niubiz-again" type="button" class="vp-btn line" hidden>
+              Abrir otra vez el pago
+            </button>
+          </section>
+        </div>
+      )}
+
+      {izipay && (
+        <div class="vv vp sf-gateway-dock">
+          <section class="vp-box">
+            <p id="izipay-status" role="status" aria-live="polite">
+              Escribe tu correo para abrir el pago de Izipay.
+            </p>
+            <form id="izipay-email" class="vp-col">
+              <label class="vp-field" for="izipay-email-input">
+                Tu correo, para el comprobante de Izipay
+                <input id="izipay-email-input" type="email" autocomplete="email" required />
+              </label>
+              <button id="izipay-email-go" class="vp-btn">
+                Continuar
+              </button>
+            </form>
+            <button id="izipay-again" type="button" class="vp-btn line" hidden>
+              Abrir otra vez el pago
+            </button>
+            <button id="izipay-paid" type="button" class="vp-btn" hidden>
+              Ya pagué
+            </button>
+          </section>
+        </div>
+      )}
+
+      <SofiPanel client:load store={sofiStore} />
+
+        {niubiz && (
+        <div class="vv vp sf-gateway-dock">
+          <section class="vp-box">
+            <p id="niubiz-status" role="status" aria-live="polite">
+              Abriendo el pago de Niubiz…
+            </p>
+            <button id="niubiz-again" type="button" class="vp-btn line" hidden>
+              Abrir otra vez el pago
+            </button>
+          </section>
+        </div>
+      )}
+
+      {izipay && (
+          <script
+            is:inline
+            define:vars={{
+              izipay,
+              buyerName: summary.name ?? "",
+              checkUrl: `/api/order/${token}/izipay-check`,
+            }}
+          >
+            {
+              const status = document.getElementById("izipay-status")
+              const emailForm = document.getElementById("izipay-email")
+              const emailInput = document.getElementById("izipay-email-input")
+              const again = document.getElementById("izipay-again")
+              const alreadyPaid = document.getElementById("izipay-paid")
+              const say = (text) => {
+                status.textContent = text
+              }
+              const names = buyerName.trim().split(/\s+/).filter(Boolean)
+              const firstName = names[0] || "Cliente"
+              const lastName = names.slice(1).join(" ") || "-"
+              let polling = null
+              let checking = false
+              const stopPolling = () => {
+                if (polling) clearInterval(polling)
+                polling = null
+              }
+              const check = async () => {
+                if (checking) return
+                checking = true
+                try {
+                  const response = await fetch(checkUrl, {
+                    method: "POST",
+                    headers: { "content-type": "application/json" },
+                    body: JSON.stringify({ attemptId: izipay.attemptId }),
+                  })
+                  const data = await response.json().catch(() => ({}))
+                  if (data.state === "paid") {
+                    stopPolling()
+                    alreadyPaid.hidden = true
+                    say("¡Listo! Tu pago entró.")
+                    location.assign(location.pathname)
+                  }
+                } catch {
+                  // Sin respuesta: se vuelve a preguntar en 5 segundos o con «Ya pagué».
+                } finally {
+                  checking = false
+                }
+              }
+              const waitForPayment = () => {
+                say("Estamos confirmando tu pago con Izipay. Esta página se actualiza sola.")
+                alreadyPaid.hidden = false
+                again.hidden = false
+                stopPolling()
+                void check()
+                const until = Date.now() + 10 * 60 * 1000
+                polling = setInterval(() => {
+                  if (Date.now() > until) {
+                    stopPolling()
+                    say(
+                      "Seguimos sin ver tu pago. Si ya pagaste, toca «Ya pagué»; si no, vuelve a abrir el pago.",
+                    )
+                    return
+                  }
+                  void check()
+                }, 5000)
+              }
+              const loadScript = () =>
+                new Promise((resolve, reject) => {
+                  if (window.Izipay) return resolve()
+                  const script = document.createElement("script")
+                  script.src = izipay.sdkURL
+                  script.onload = () =>
+                    window.Izipay ? resolve() : reject(new Error("sin ventana"))
+                  script.onerror = () => reject(new Error("sin conexión"))
+                  document.head.appendChild(script)
+                })
+              const open = async (email) => {
+                emailForm.hidden = true
+                again.hidden = true
+                say("Abriendo el pago de Izipay…")
+                try {
+                  await loadScript()
+                  const checkout = new window.Izipay({
+                    config: {
+                      transactionId: izipay.transactionId,
+                      action: "pay",
+                      merchantCode: izipay.merchantCode,
+                      order: {
+                        orderNumber: izipay.orderNumber,
+                        currency: izipay.currency,
+                        amount: izipay.amount,
+                        processType: "AT",
+                        merchantBuyerId: izipay.merchantCode,
+                        dateTimeTransaction: String(Date.now()) + "000",
+                        payMethod: izipay.payMethod,
+                      },
+                      billing: {
+                        firstName,
+                        lastName,
+                        email,
+                        phoneNumber: "999999999",
+                        street: "-",
+                        city: "Lima",
+                        state: "Lima",
+                        country: "PE",
+                        postalCode: "15000",
+                        documentType: "DNI",
+                        document: "00000000",
+                      },
+                      render: { typeForm: "pop-up" },
+                      urlIPN: izipay.urlIPN,
+                    },
+                  })
+                  checkout.LoadForm({
+                    authorization: izipay.token,
+                    keyRSA: izipay.keyRSA,
+                    callbackResponse: () => waitForPayment(),
+                  })
+                  say("Paga en la ventana de Izipay.")
+                  again.hidden = false
+                } catch {
+                  say("No se pudo abrir el pago de Izipay. Revisa tu conexión e inténtalo de nuevo.")
+                  emailForm.hidden = false
+                }
+              }
+              emailForm.addEventListener("submit", (event) => {
+                event.preventDefault()
+                const email = emailInput.value.trim()
+                if (email) void open(email)
+              })
+              again.addEventListener("click", () => {
+                again.hidden = true
+                say("Abriendo el pago otra vez…")
+                document.querySelector('form[method="post"]')?.submit()
+              })
+              alreadyPaid.addEventListener("click", () => void check())
+              emailInput.focus()
+            }
+          </script>
+        )}
+
+        {culqi && (
+          <script
+            is:inline
+            define:vars={{
+              culqi,
+              payUrl: `/api/order/${token}/culqi`,
+              orderUrl: `/api/order/${token}/culqi-order`,
+              checkUrl: `/api/order/${token}/culqi-order-check`,
+            }}
+          >
+            const status = document.getElementById("culqi-status")
+            const emailForm = document.getElementById("culqi-email")
+            const emailInput = document.getElementById("culqi-email-input")
+            const emailGo = document.getElementById("culqi-email-go")
+            const again = document.getElementById("culqi-again")
+            const alreadyPaid = document.getElementById("culqi-paid")
+            const say = (text) => {
+              status.textContent = text
+            }
+            const ORDER_METHODS = ["wallet", "mobile_banking", "agent", "installments"]
+            const KEYS = {
+              card: "tarjeta",
+              yape: "yape",
+              wallet: "billetera",
+              mobile_banking: "bancaMovil",
+              agent: "agente",
+              installments: "cuotealo",
+            }
+            const methods =
+              Array.isArray(culqi.methods) && culqi.methods.length ? culqi.methods : ["card"]
+            let orderId = culqi.orderId
+            let rememberedEmail = ""
+            let formFor = "charge"
+            let sending = false
+            let checkout = null
+            let sourceId = ""
+            const askEmail = (purpose, text, button) => {
+              formFor = purpose
+              emailGo.textContent = button
+              emailForm.hidden = false
+              say(text)
+              emailInput.focus()
+            }
+            const post = async (url, body) => {
+              const response = await fetch(url, {
+                method: "POST",
+                headers: { "content-type": "application/json" },
+                body: JSON.stringify(body),
+              })
+              return { response, data: await response.json().catch(() => ({})) }
+            }
+            const charge = async (email) => {
+              if (sending) return
+              sending = true
+              emailForm.hidden = true
+              again.hidden = true
+              say("Cobrando… no cierres esta página.")
+              try {
+                const { response, data } = await post(payUrl, {
+                  attemptId: culqi.attemptId,
+                  sourceId,
+                  email,
+                })
+                if (data.kind === "paid") {
+                  say("¡Listo! Tu pago entró.")
+                  location.assign(location.pathname)
+                  return
+                }
+                say(
+                  data.message ||
+                    data.error?.message ||
+                    "No pudimos cobrar. Revisa el estado de tu pedido.",
+                )
+                if (data.kind === "declined" || response.status === 400) again.hidden = false
+              } catch {
+                say("No sabemos si tu pago entró. La tienda lo está revisando y te escribe.")
+              } finally {
+                sending = false
+              }
+            }
+            const createOrder = async (email) => {
+              if (sending) return
+              sending = true
+              emailForm.hidden = true
+              say("Preparando tu pago…")
+              try {
+                const { response, data } = await post(orderUrl, {
+                  attemptId: culqi.attemptId,
+                  email,
+                })
+                if (typeof data.orderId === "string" && data.orderId) {
+                  orderId = data.orderId
+                  rememberedEmail = email
+                  sending = false
+                  openWindow()
+                  return
+                }
+                say(
+                  data.message ||
+                    data.error?.message ||
+                    "No pudimos preparar tu pago. Vuelve a tocar «Pagar ahora».",
+                )
+                if (data.kind === "rejected" || response.status === 400)
+                  askEmail(
+                    "order",
+                    data.message || "Revisa tu correo y vuelve a intentar.",
+                    "Continuar",
+                  )
+              } catch {
+                say("No pudimos preparar tu pago. Vuelve a tocar «Pagar ahora».")
+              } finally {
+                sending = false
+              }
+            }
+            let polling = null
+            let checking = false
+            const stopPolling = () => {
+              if (polling) clearInterval(polling)
+              polling = null
+            }
+            const checkOrder = async () => {
+              if (checking) return
+              checking = true
+              try {
+                const { data } = await post(checkUrl, { attemptId: culqi.attemptId })
+                if (data.state === "paid") {
+                  stopPolling()
+                  alreadyPaid.hidden = true
+                  say("¡Listo! Tu pago entró.")
+                  location.assign(location.pathname)
+                } else if (data.state === "expired") {
+                  stopPolling()
+                  alreadyPaid.hidden = true
+                  say("Ese pago venció. Vuelve a tocar «Pagar ahora».")
+                }
+              } catch {
+                // Sin respuesta: se vuelve a preguntar en 5 segundos o con «Ya pagué».
+              } finally {
+                checking = false
+              }
+            }
+            const waitForOrder = () => {
+              say(
+                "Termina el pago en tu app o en el agente. Esta página se actualiza sola cuando Culqi lo confirme.",
+              )
+              alreadyPaid.hidden = false
+              stopPolling()
+              const until = Date.now() + 10 * 60 * 1000
+              polling = setInterval(() => {
+                if (Date.now() > until) {
+                  stopPolling()
+                  say(
+                    "Seguimos sin ver tu pago. Si ya pagaste, toca «Ya pagué»; si no, vuelve a tocar «Pagar ahora».",
+                  )
+                  return
+                }
+                void checkOrder()
+              }, 5000)
+            }
+            emailForm.addEventListener("submit", (event) => {
+              event.preventDefault()
+              const email = emailInput.value.trim()
+              if (!email) return
+              if (formFor === "order") void createOrder(email)
+              else void charge(email)
+            })
+            again.addEventListener("click", () => {
+              again.hidden = true
+              openWindow()
+            })
+            alreadyPaid.addEventListener("click", () => void checkOrder())
+            let builtWithOrder = null
+            const build = () => {
+              const paymentMethods = {}
+              for (const [name, key] of Object.entries(KEYS))
+                paymentMethods[key] = methods.includes(name)
+              const settings = {
+                title: culqi.title,
+                currency: culqi.currency,
+                amount: culqi.amountCents,
+              }
+              if (orderId) settings.order = orderId
+              builtWithOrder = orderId
+              checkout = new window.CulqiCheckout(culqi.publicKey, {
+                settings,
+                options: { lang: "auto", paymentMethods },
+              })
+              checkout.culqi = () => {
+                if (checkout.token) {
+                  sourceId = checkout.token.id
+                  checkout.close()
+                  const email = (checkout.token.email || rememberedEmail || "").trim()
+                  if (email) return void charge(email)
+                  askEmail("charge", "Falta tu correo para terminar el pago.", "Pagar")
+                } else if (checkout.order) {
+                  checkout.close()
+                  waitForOrder()
+                } else if (checkout.error) {
+                  say(checkout.error.user_message || "Culqi no pudo leer el pago. Prueba otra vez.")
+                  again.hidden = false
+                }
+              }
+            }
+            const openWindow = () => {
+              if (!window.CulqiCheckout)
+                return say(
+                  "No se pudo abrir el pago de Culqi. Vuelve a tocar «Pagar ahora».",
+                )
+              if (!checkout || builtWithOrder !== orderId) build()
+              checkout.open()
+              say("Paga en la ventana de Culqi.")
+            }
+            const script = document.createElement("script")
+            script.src = "https://js.culqi.com/checkout-js"
+            script.onerror = () =>
+              say(
+                "No se pudo abrir el pago de Culqi. Revisa tu conexión y vuelve a tocar «Pagar ahora».",
+              )
+            script.onload = () => {
+              if (!window.CulqiCheckout)
+                return say(
+                  "No se pudo abrir el pago de Culqi. Vuelve a tocar «Pagar ahora».",
+                )
+              const needsOrder =
+                methods.some((name) => ORDER_METHODS.includes(name)) && !orderId
+              if (needsOrder)
+                askEmail("order", "Escribe tu correo para abrir el pago de Culqi.", "Continuar")
+              else openWindow()
+            }
+            document.head.appendChild(script)
+          </script>
+        )}
+
+        {niubiz && (
+          <script is:inline define:vars={{ niubiz, buyerName: summary.name ?? "" }}>
+            // La ventana de Niubiz se abre dentro de esta página (no hay link de Niubiz). Al terminar, Niubiz
+            // envía el código del pago a nuestra ruta de vuelta (`action`), que le pide a gestorIA autorizarlo
+            // una vez. Esta página no toca la tarjeta ni el dinero.
+            {
+              const status = document.getElementById("niubiz-status")
+              const again = document.getElementById("niubiz-again")
+              const say = (text) => {
+                status.textContent = text
+              }
+              const loadScript = () =>
+                new Promise((resolve, reject) => {
+                  if (window.VisanetCheckout) return resolve()
+                  const script = document.createElement("script")
+                  script.src = niubiz.sdkURL
+                  script.onload = () =>
+                    window.VisanetCheckout ? resolve() : reject(new Error("sin ventana"))
+                  script.onerror = () => reject(new Error("sin ventana"))
+                  document.head.append(script)
+                })
+              const [firstName, ...rest] = buyerName.trim().split(/\s+/)
+              const open = async () => {
+                try {
+                  await loadScript()
+                  window.VisanetCheckout.configure({
+                    sessiontoken: niubiz.sessionToken,
+                    channel: "web",
+                    merchantid: niubiz.merchantId,
+                    purchasenumber: niubiz.purchaseNumber,
+                    amount: niubiz.amount.toFixed(2),
+                    expirationminutes: "20",
+                    timeouturl: location.href,
+                    merchantlogo: "",
+                    formbuttoncolor: "#000000",
+                    cardholdername: firstName ?? "",
+                    cardholderlastname: rest.join(" "),
+                    action: niubiz.action,
+                  })
+                  window.VisanetCheckout.open()
+                  say("Paga en la ventana de Niubiz. Al terminar volverás aquí.")
+                  again.hidden = false
+                } catch {
+                  say("No se pudo abrir el pago de Niubiz. Revisa tu conexión e inténtalo de nuevo.")
+                  again.hidden = false
+                }
+              }
+              // La sesión de Niubiz sirve una vez: abrir otra vez es pedir una nueva, como «Pagar ahora».
+              again.addEventListener("click", () => {
+                again.hidden = true
+                say("Abriendo el pago otra vez…")
+                document.querySelector('form[method="post"]')?.submit()
+              })
+              void open()
+            }
+          </script>
+        )}
+    </Base>
+  ) : (
+    <Unavailable
+      title={
+        Astro.response.status === 404 ? "No encontramos ese pedido" : "No pudimos abrir tu pedido"
       }
-    } catch {
-      // Sin respuesta: se vuelve a preguntar en 5 segundos o con «Ya pagué».
-    } finally {
-      checking = false
-    }
-  }
-  const waitForPayment = () => {
-    say("Estamos confirmando tu pago con Izipay. Esta página se actualiza sola.")
-    alreadyPaid.hidden = false
-    again.hidden = false
-    stopPolling()
-    void check()
-    const until = Date.now() + 10 * 60 * 1000
-    polling = setInterval(() => {
-      if (Date.now() > until) {
-        stopPolling()
-        say("Seguimos sin ver tu pago. Si ya pagaste, toca «Ya pagué»; si no, vuelve a abrir el pago.")
-        return
-      }
-      void check()
-    }, 5000)
-  }
-  const loadScript = () => new Promise((resolve, reject) => {
-    if (window.Izipay) return resolve()
-    const script = document.createElement("script")
-    script.src = izipay.sdkURL
-    script.onload = () => window.Izipay ? resolve() : reject(new Error("sin ventana"))
-    script.onerror = () => reject(new Error("sin conexión"))
-    document.head.appendChild(script)
-  })
-  const open = async (email) => {
-    emailForm.hidden = true
-    again.hidden = true
-    say("Abriendo el pago de Izipay…")
-    try {
-      await loadScript()
-      const checkout = new window.Izipay({ config: {
-        transactionId: izipay.transactionId,
-        action: "pay",
-        merchantCode: izipay.merchantCode,
-        order: { orderNumber: izipay.orderNumber, currency: izipay.currency, amount: izipay.amount, processType: "AT", merchantBuyerId: izipay.merchantCode, dateTimeTransaction: String(Date.now()) + "000", payMethod: izipay.payMethod },
-        billing: { firstName, lastName, email, phoneNumber: "999999999", street: "-", city: "Lima", state: "Lima", country: "PE", postalCode: "15000", documentType: "DNI", document: "00000000" },
-        render: { typeForm: "pop-up" },
-        urlIPN: izipay.urlIPN,
-      } })
-      checkout.LoadForm({ authorization: izipay.token, keyRSA: izipay.keyRSA, callbackResponse: () => waitForPayment() })
-      say("Paga en la ventana de Izipay.")
-      again.hidden = false
-    } catch {
-      say("No se pudo abrir el pago de Izipay. Revisa tu conexión e inténtalo de nuevo.")
-      emailForm.hidden = false
-    }
-  }
-  emailForm.addEventListener("submit", (event) => {
-    event.preventDefault()
-    const email = emailInput.value.trim()
-    if (email) void open(email)
-  })
-  // El permiso de Izipay sirve una vez: abrir otra vez es pedir uno nuevo, como «Pagar ahora».
-  again.addEventListener("click", () => { again.hidden = true; say("Abriendo el pago otra vez…"); document.querySelector('form[method="post"]')?.submit() })
-  alreadyPaid.addEventListener("click", () => void check())
-  emailInput.focus()
-  }
-</script>}
-{culqi && <script is:inline define:vars={{ culqi, payUrl: `/api/order/${token}/culqi`, orderUrl: `/api/order/${token}/culqi-order`, checkUrl: `/api/order/${token}/culqi-order-check` }}>
-  // La ventana de Culqi (Checkout Custom): con tarjeta o Yape entrega un código y gestorIA cobra desde
-  // su servidor; con billeteras, banca móvil, agentes y cuotas la clienta termina en su app o en el
-  // agente y esta página le pregunta a Culqi si entró. Un solo envío a la vez; si no se sabe si
-  // entró, no se reintenta.
-  const status = document.getElementById("culqi-status")
-  const emailForm = document.getElementById("culqi-email")
-  const emailInput = document.getElementById("culqi-email-input")
-  const emailGo = document.getElementById("culqi-email-go")
-  const again = document.getElementById("culqi-again")
-  const alreadyPaid = document.getElementById("culqi-paid")
-  const say = (text) => { status.textContent = text }
-  const ORDER_METHODS = ["wallet", "mobile_banking", "agent", "installments"]
-  const KEYS = { card: "tarjeta", yape: "yape", wallet: "billetera", mobile_banking: "bancaMovil", agent: "agente", installments: "cuotealo" }
-  const methods = Array.isArray(culqi.methods) && culqi.methods.length ? culqi.methods : ["card"]
-  let orderId = culqi.orderId
-  let rememberedEmail = ""
-  let formFor = "charge"
-  let sending = false
-  let checkout = null
-  let sourceId = ""
-  const askEmail = (purpose, text, button) => {
-    formFor = purpose
-    emailGo.textContent = button
-    emailForm.hidden = false
-    say(text)
-    emailInput.focus()
-  }
-  const post = async (url, body) => {
-    const response = await fetch(url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) })
-    return { response, data: await response.json().catch(() => ({})) }
-  }
-  const charge = async (email) => {
-    if (sending) return
-    sending = true
-    emailForm.hidden = true
-    again.hidden = true
-    say("Cobrando… no cierres esta página.")
-    try {
-      const { response, data } = await post(payUrl, { attemptId: culqi.attemptId, sourceId, email })
-      if (data.kind === "paid") {
-        say("¡Listo! Tu pago entró.")
-        // Sin volver a enviar «Pagar ahora»: se abre la página del pedido.
-        location.assign(location.pathname)
-        return
-      }
-      say(data.message || data.error?.message || "No pudimos cobrar. Revisa el estado de tu pedido.")
-      // Rechazada o un dato mal escrito: se puede probar otra vez. En duda: no.
-      if (data.kind === "declined" || response.status === 400) again.hidden = false
-    } catch {
-      say("No sabemos si tu pago entró. La tienda lo está revisando y te escribe.")
-    } finally {
-      sending = false
-    }
-  }
-  // Billeteras, banca móvil, agentes y cuotas: Culqi necesita una orden antes de abrir la ventana.
-  const createOrder = async (email) => {
-    if (sending) return
-    sending = true
-    emailForm.hidden = true
-    say("Preparando tu pago…")
-    try {
-      const { response, data } = await post(orderUrl, { attemptId: culqi.attemptId, email })
-      if (typeof data.orderId === "string" && data.orderId) {
-        orderId = data.orderId
-        rememberedEmail = email
-        sending = false
-        openWindow()
-        return
-      }
-      say(data.message || data.error?.message || "No pudimos preparar tu pago. Vuelve a tocar «Pagar ahora».")
-      if (data.kind === "rejected" || response.status === 400) askEmail("order", data.message || "Revisa tu correo y vuelve a intentar.", "Continuar")
-    } catch {
-      say("No pudimos preparar tu pago. Vuelve a tocar «Pagar ahora».")
-    } finally {
-      sending = false
-    }
-  }
-  let polling = null
-  let checking = false
-  const stopPolling = () => { if (polling) clearInterval(polling); polling = null }
-  const checkOrder = async () => {
-    if (checking) return
-    checking = true
-    try {
-      const { data } = await post(checkUrl, { attemptId: culqi.attemptId })
-      if (data.state === "paid") {
-        stopPolling()
-        alreadyPaid.hidden = true
-        say("¡Listo! Tu pago entró.")
-        location.assign(location.pathname)
-      } else if (data.state === "expired") {
-        stopPolling()
-        alreadyPaid.hidden = true
-        say("Ese pago venció. Vuelve a tocar «Pagar ahora».")
-      }
-    } catch {
-      // Sin respuesta: se vuelve a preguntar en 5 segundos o con «Ya pagué».
-    } finally {
-      checking = false
-    }
-  }
-  const waitForOrder = () => {
-    say("Termina el pago en tu app o en el agente. Esta página se actualiza sola cuando Culqi lo confirme.")
-    alreadyPaid.hidden = false
-    stopPolling()
-    const until = Date.now() + 10 * 60 * 1000
-    polling = setInterval(() => {
-      if (Date.now() > until) {
-        stopPolling()
-        say("Seguimos sin ver tu pago. Si ya pagaste, toca «Ya pagué»; si no, vuelve a tocar «Pagar ahora».")
-        return
-      }
-      void checkOrder()
-    }, 5000)
-  }
-  emailForm.addEventListener("submit", (event) => {
-    event.preventDefault()
-    const email = emailInput.value.trim()
-    if (!email) return
-    if (formFor === "order") void createOrder(email)
-    else void charge(email)
-  })
-  again.addEventListener("click", () => { again.hidden = true; openWindow() })
-  alreadyPaid.addEventListener("click", () => void checkOrder())
-  // La orden va dentro de la ventana al crearla: con la orden lista se arma de nuevo.
-  let builtWithOrder = null
-  const build = () => {
-    const paymentMethods = {}
-    for (const [name, key] of Object.entries(KEYS)) paymentMethods[key] = methods.includes(name)
-    const settings = { title: culqi.title, currency: culqi.currency, amount: culqi.amountCents }
-    if (orderId) settings.order = orderId
-    builtWithOrder = orderId
-    checkout = new window.CulqiCheckout(culqi.publicKey, { settings, options: { lang: "auto", paymentMethods } })
-    checkout.culqi = () => {
-      if (checkout.token) {
-        sourceId = checkout.token.id
-        checkout.close()
-        const email = (checkout.token.email || rememberedEmail || "").trim()
-        if (email) return void charge(email)
-        // Culqi no dio el correo: se pide aquí, sin ventanas del navegador.
-        askEmail("charge", "Falta tu correo para terminar el pago.", "Pagar")
-      } else if (checkout.order) {
-        // Eligió billetera, banca móvil, agente o cuotas: termina fuera de esta página.
-        checkout.close()
-        waitForOrder()
-      } else if (checkout.error) {
-        say(checkout.error.user_message || "Culqi no pudo leer el pago. Prueba otra vez.")
-        again.hidden = false
-      }
-    }
-  }
-  const openWindow = () => {
-    if (!window.CulqiCheckout) return say("No se pudo abrir el pago de Culqi. Vuelve a tocar «Pagar ahora».")
-    if (!checkout || builtWithOrder !== orderId) build()
-    checkout.open()
-    say("Paga en la ventana de Culqi.")
-  }
-  const script = document.createElement("script")
-  script.src = "https://js.culqi.com/checkout-js"
-  script.onerror = () => say("No se pudo abrir el pago de Culqi. Revisa tu conexión y vuelve a tocar «Pagar ahora».")
-  script.onload = () => {
-    if (!window.CulqiCheckout) return say("No se pudo abrir el pago de Culqi. Vuelve a tocar «Pagar ahora».")
-    const needsOrder = methods.some((name) => ORDER_METHODS.includes(name)) && !orderId
-    if (needsOrder) askEmail("order", "Escribe tu correo para abrir el pago de Culqi.", "Continuar")
-    else openWindow()
-  }
-  document.head.appendChild(script)
-</script>}
-</body></html>
-<style>
-  *{box-sizing:border-box}body{margin:0;color:#202020;background:#faf9f7;font:1rem/1.5 system-ui,sans-serif}main{max-width:66rem;margin:auto;padding:clamp(1rem,4vw,4rem)}
-  header,article,.total p,.total h2{display:flex;justify-content:space-between;align-items:baseline;gap:1rem}header{padding:1rem 0;border-bottom:1px solid #ddd}header a{font-weight:700;color:inherit}h1{font-size:clamp(2rem,6vw,3.8rem);line-height:1.1;margin-bottom:.4rem}
-  article{padding:1.4rem 0;border-bottom:1px solid #ddd}article p{margin:.25rem 0;color:#555}.columns{display:grid;gap:2rem;margin-top:2rem}.total{padding:1.4rem;background:white;border-radius:1rem;align-self:start}.total p{margin-top:0}.total h2{font-size:1.3rem}
-  button{width:100%;font:inherit;font-weight:700;background:color-mix(in srgb,var(--brand,#97374d) 65%,#171717);color:white;border:0;border-radius:2rem;padding:.85rem;cursor:pointer}
-  .llega{color:#555;margin:.2rem 0 0}.pasos{display:flex;flex-wrap:wrap;gap:.5rem 1.2rem;list-style:none;padding:0;margin:1.2rem 0 0}.pasos li{display:flex;align-items:center;gap:.45rem;color:#888}.pasos li::before{content:"";width:.8rem;height:.8rem;border-radius:50%;border:2px solid #ccc}.pasos li.hecho{color:#202020}.pasos li.hecho::before{background:#16a34a;border-color:#16a34a}.pasos li.ahora{color:#202020;font-weight:700}.pasos li.ahora::before{border:3px solid var(--brand,#97374d)}
-  .culqi{display:grid;gap:.6rem;margin-top:1rem;max-width:26rem}.culqi form{display:grid;gap:.5rem}.culqi input{font:inherit;padding:.75rem;border:1px solid #ccc;border-radius:.6rem;min-height:2.75rem}.culqi button{min-height:2.75rem}.culqi button[hidden],.culqi form[hidden]{display:none}
-  @media(min-width:48rem){.columns{grid-template-columns:1.6fr 1fr}}
-</style>
+      text={message || "Revisa que el enlace esté completo o vuelve a intentarlo en un momento."}
+      action={link ? { href: "/", label: "Ver la tienda" } : undefined}
+    />
+  )
+}
