@@ -1089,7 +1089,7 @@ async function saveWhatsAppCart(
   return ownerDb.transaction(async (raw) => {
     const tx = raw as unknown as Db
     const lines = await readWhatsAppCart(tx, storeId, order)
-    const count = lines.reduce((sum, line) => sum + line.quantity, 0)
+    const count = lines.length
     const text = `(Mandó un carrito de WhatsApp con ${count} ${count === 1 ? "producto" : "productos"})${order.text ? ` ${order.text}` : ""}`
     const [saved] = await tx
       .insert(conversationMessage)

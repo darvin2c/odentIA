@@ -138,9 +138,9 @@ export function customBodyProblem(notice: WhatsappOrderNotice, body: string): st
     return "Usa solo {nombre}, {pedido}, {tienda} y {monto}."
   if (!text.includes("{pedido}")) return "Deja {pedido}: así la clienta sabe de qué pedido es."
   if (text.includes("{monto}") && notice !== "payment") return "{monto} va solo en «Recordar pago»."
+  if (/https?:\/\/|www\./i.test(text)) return "Sin enlaces: el botón ya abre la página del pedido."
   if (/^\s*\{/.test(text) || /\}\s*$/.test(text))
     return "WhatsApp no deja empezar ni terminar con un dato: agrega una palabra antes o después."
-  if (/https?:\/\/|www\./i.test(text)) return "Sin enlaces: el botón ya abre la página del pedido."
   return null
 }
 

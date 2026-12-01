@@ -347,7 +347,14 @@ export function whatsappViewOf(author: string, text: string, detail: Record<stri
       const kept = Array.isArray(detail.cart) ? (detail.cart as unknown[]).length : 0
       return { kind: "cart" as const, lines, kept }
     }
-    if (typeof detail.tapped === "string") return { kind: "tapped" as const, title: detail.tapped }
+    if (typeof detail.tapped === "string") {
+      // «Lo quiero: Botín Lima»: el producto de la tarjeta que tocó.
+      const product =
+        typeof detail.wantedProductId === "string" && text.includes(": ")
+          ? text.slice(text.indexOf(": ") + 2)
+          : null
+      return { kind: "tapped" as const, title: detail.tapped, product }
+    }
     return null
   }
   const extra = extraOf(detail)

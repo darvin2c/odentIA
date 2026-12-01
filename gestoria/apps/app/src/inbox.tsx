@@ -864,6 +864,7 @@ function WhatsAppPiece({ bit, currency }: { bit: WhatsAppBit; currency: string }
     return (
       <p>
         <span className="text-muted-foreground">Tocó</span> «{bit.title}»
+        {bit.product ? ` · ${bit.product}` : ""}
       </p>
     )
   if (bit.kind === "location")

@@ -122,12 +122,22 @@ export async function seedDemoWhatsApp(tx: Db, storeId: string): Promise<void> {
 
   // María: un carrito de WhatsApp con algo agotado (tablero 05, pantalla D).
   const maria = await chat("María Torres", "wa:51987333444", 20)
+  // La zapatilla blanca 38 se reconoce y pasa al carrito; el mocasín se agotó.
+  const zapatilla = products.find((p) => p.name === "Zapatilla urbana")
+  const [blanca38] = zapatilla
+    ? (
+        await tx
+          .select({ id: productVariant.id, values: productVariant.optionValues })
+          .from(productVariant)
+          .where(eq(productVariant.productId, zapatilla.id))
+      ).filter((v) => v.values.join(" ") === "blanca 38")
+    : []
   const lines: WhatsAppCartLine[] = [
     {
       retailerId: "ZAP-URB-38",
       quantity: 1,
       seenCents: 18900,
-      variantId: null,
+      variantId: blanca38?.id ?? null,
       name: "Zapatilla urbana blanca 38",
       soldOut: false,
     },
@@ -145,7 +155,10 @@ export async function seedDemoWhatsApp(tx: Db, storeId: string): Promise<void> {
     20,
     "customer",
     "(Mandó un carrito de WhatsApp con 2 productos) ¿Llega el sábado?",
-    { whatsappCart: lines },
+    {
+      whatsappCart: lines,
+      ...(blanca38 ? { cart: [{ variantId: blanca38.id, quantity: 1 }] } : {}),
+    },
   )
 
   // Las frases sugeridas, elegidas por la tienda, y un aviso con su texto ajustado.

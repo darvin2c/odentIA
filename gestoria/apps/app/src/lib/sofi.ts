@@ -319,7 +319,7 @@ export type WhatsAppBit =
       kept: number
       lines: { name: string | null; code: string; quantity: number; soldOut: boolean }[]
     }
-  | { kind: "tapped"; title: string }
+  | { kind: "tapped"; title: string; product?: string | null }
   | { kind: "products"; currency: string; cards: { name: string; priceCents: number }[] }
   | { kind: "choices"; button: string; options: { title: string; note: string | null }[] }
   | { kind: "location_request" }

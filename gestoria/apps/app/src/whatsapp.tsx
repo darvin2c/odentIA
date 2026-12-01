@@ -316,6 +316,11 @@ const BEFORE_CONNECT: { ok: boolean; text: ReactNode }[] = [
 function BeforeConnect() {
   return (
     <div className="flex flex-col gap-3 text-sm">
+      <p>
+        <b>Lo que ganas:</b> tus chats de WhatsApp llegan a la Bandeja junto a cada pedido, Sofi
+        responde desde tu número a cualquier hora, muestra tus productos con foto y precio, y tu
+        clienta recibe los avisos de su pedido.
+      </p>
       <div className="rounded-lg border px-4 py-3">
         <h3 className="font-semibold">Antes de conectar: lo que cambia en tu celular</h3>
         <ul className="mt-2 flex flex-col gap-1.5">
@@ -416,7 +421,10 @@ function Connected({
           <p>
             {week.received === 0
               ? "Todavía no llegó ningún mensaje."
-              : `${plural(week.received, "mensaje recibido", "mensajes recibidos")}${week.lastReceivedAt ? `, el último ${when(week.lastReceivedAt)}` : ""}.`}{" "}
+              : `${plural(week.received, "mensaje recibido", "mensajes recibidos")}${week.lastReceivedAt ? `, el último ${when(week.lastReceivedAt)}` : ""}`.replace(
+                  /\.?$/,
+                  ".",
+                )}{" "}
             {plural(week.sent, "respuesta enviada", "respuestas enviadas")}.
           </p>
           {week.late > 0 ? (

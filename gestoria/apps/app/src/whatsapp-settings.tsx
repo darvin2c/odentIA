@@ -121,7 +121,7 @@ export function WhatsAppProfilePage() {
             <p className="mt-2 text-muted-foreground">
               Sale de lo que ya guardaste. Si lo cambias allá, cambia aquí.{" "}
               <Link
-                className="font-medium text-primary hover:underline"
+                className="inline-flex min-h-11 items-center font-medium text-primary hover:underline"
                 to="/s/$id/settings/details"
                 params={{ id: store.id }}
               >
@@ -305,7 +305,8 @@ function Sample({ text }: { text: string }) {
 function lineOf(row: NoticeRow) {
   if (!row.enabled) return "Apagado por ti: este aviso no sale por WhatsApp."
   const button = row.button ? `Botón «${row.button}»` : "Sin botón"
-  if (row.custom && row.customState === "pending")
+  // Recién enviado, WhatsApp puede no listarlo todavía: también está en revisión.
+  if (row.custom && (row.customState === "pending" || row.customState === "missing"))
     return `${button} · tu texto está en revisión; mientras, sale el sugerido`
   if (row.custom && row.customState === "rejected")
     return `${button} · WhatsApp rechazó tu texto${row.reason ? `: ${row.reason}` : ""}; sale el sugerido`
