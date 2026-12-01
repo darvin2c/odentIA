@@ -83,12 +83,7 @@ export async function seedDemoPayments(
   const wallets = await tx
     .select({ id: storePaymentMethod.id })
     .from(storePaymentMethod)
-    .where(
-      and(
-        eq(storePaymentMethod.storeId, storeId),
-        inArray(storePaymentMethod.kind, ["wallet", "yape", "plin"]),
-      ),
-    )
+    .where(and(eq(storePaymentMethod.storeId, storeId), eq(storePaymentMethod.kind, "wallet")))
   const qr = demoQrPng()
   for (const wallet of wallets)
     await tx

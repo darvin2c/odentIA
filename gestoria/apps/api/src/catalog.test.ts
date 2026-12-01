@@ -255,14 +255,14 @@ describe("cada forma de cobro con sus datos (Cobros, tablero 6)", () => {
     })
     expect(bizum.json.method).toMatchObject({ phone: null, alias: "rosa.tienda" })
     expect(bizum.json.method.details).toBe("Bizum, alias rosa.tienda a nombre de Rosa")
-    // Lo que manda una pantalla de antes («yape») se guarda como billetera Yape.
+    // «yape» ya no es un tipo: la billetera lleva su nombre.
     const old = await call("rosa", "POST", `${base}/payment-methods`, {
       kind: "plin",
       phone: "+51987654321",
       holder: "Rosa",
     })
-    expect(old.json.method).toMatchObject({ kind: "wallet", name: "Plin" })
-    for (const id of [nequi.json.method.id, bizum.json.method.id, old.json.method.id])
+    expect(old.status).toBe(400)
+    for (const id of [nequi.json.method.id, bizum.json.method.id])
       await call("rosa", "DELETE", `${base}/payment-methods/${id}`)
   })
 
