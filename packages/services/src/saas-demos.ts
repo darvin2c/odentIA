@@ -77,7 +77,7 @@ const GESTORIA_DEMO_KINDS: Record<
   },
   beauty: {
     name: "Belleza y cuidado personal",
-    hint: "Labiales, bases, cremas y sérum, con tonos o presentaciones; sin tallas",
+    hint: "Labiales, correctores, cremas y sérum, con tonos o presentaciones; sin tallas",
     names: ["Belleza Andina", "Glow Perú", "Bella Piel"],
   },
 }

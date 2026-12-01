@@ -1,7 +1,7 @@
 import type { DemoRecipe } from "./recipe.js"
 
 /**
- * Belleza y cuidado personal: sin tallas. Labiales y bases por tono, una crema por presentación, un
+ * Belleza y cuidado personal: sin tallas. Labiales y correctores por tono, una crema por presentación, un
  * sérum que se acaba y un delineador que acaba de entrar. Despacha desde Miraflores.
  */
 export const BEAUTY: DemoRecipe = {
@@ -32,9 +32,9 @@ export const BEAUTY: DemoRecipe = {
       photos: ["beauty-lipstick"],
     },
     {
-      name: "Base líquida",
+      name: "Corrector líquido",
       category: "Rostro",
-      description: "Cobertura media y acabado mate. 30 ml.",
+      description: "Cobertura media, con aplicador. 7 ml.",
       listPriceCents: 5900,
       minPriceCents: 5200,
       options: [{ name: "Tono", values: ["claro", "medio", "trigueño"] }],
@@ -88,29 +88,29 @@ export const BEAUTY: DemoRecipe = {
     },
   ],
   quantityPrice: { product: "Labial líquido mate", minQuantity: 2, unitPriceCents: 3000 },
-  promotion: { product: "Base líquida", name: "Semana de la base", percentOff: 10 },
+  promotion: { product: "Corrector líquido", name: "Semana del corrector", percentOff: 10 },
   links: [
-    ["Base líquida", "Labial líquido mate", "matches"],
+    ["Corrector líquido", "Labial líquido mate", "matches"],
     ["Crema hidratante facial", "Sérum de vitamina C", "matches"],
     ["Labial líquido mate", "Delineador líquido negro", "matches"],
   ],
   orders: {
     delivered: ["Sérum de vitamina C", []],
     canceled: ["Labial líquido mate", ["nude"]],
-    paid: ["Base líquida", ["medio"]],
+    paid: ["Corrector líquido", ["medio"]],
     paidToo: ["Crema hidratante facial", ["100 ml"]],
     onTheWay: ["Labial líquido mate", ["rojo carmín"]],
-    toProvince: ["Base líquida", ["trigueño"]],
+    toProvince: ["Corrector líquido", ["trigueño"]],
     pickupTwo: ["Labial líquido mate", ["rojo carmín"]],
     toConfirm: { pick: ["Crema hidratante facial", ["100 ml"]], unitCents: 7200 },
     partPayment: { pick: ["Sérum de vitamina C", []], unitCents: 6500, advanceCents: 4000 },
-    corrected: { from: ["Base líquida", ["claro"]], to: ["Base líquida", ["medio"]] },
+    corrected: { from: ["Corrector líquido", ["claro"]], to: ["Corrector líquido", ["medio"]] },
     missed: ["Crema hidratante facial", ["50 ml"]],
   },
   customers: {
-    first: ["Base líquida", ["claro"]],
-    second: ["Base líquida", ["medio"]],
-    note: "Usa la base en tono claro. Prefiere Shalom y paga el envío en destino.",
+    first: ["Corrector líquido", ["claro"]],
+    second: ["Corrector líquido", ["medio"]],
+    note: "Usa el corrector en tono claro. Prefiere Shalom y paga el envío en destino.",
     mergedA: ["Labial líquido mate", ["nude"]],
     mergedB: ["Sérum de vitamina C", []],
   },
@@ -142,15 +142,15 @@ export const BEAUTY: DemoRecipe = {
       ],
     },
     unpaid: {
-      pick: ["Base líquida", ["claro"]],
+      pick: ["Corrector líquido", ["claro"]],
       lines: [
-        ["customer", "Hola, ¿cuánto la base líquida en tono claro?"],
+        ["customer", "Hola, ¿cuánto el corrector líquido en tono claro?"],
         [
           "sofi",
-          "¡Hola! Soy Sofi. La Base líquida en tono claro cuesta S/ 59. Es de cobertura media y acabado mate. ¿Te la envío?",
+          "¡Hola! Soy Sofi. El Corrector líquido en tono claro cuesta S/ 59. Es de cobertura media y viene con aplicador. ¿Te lo envío?",
         ],
         ["customer", "Sí, a Miraflores. Jorge Salinas, Calle Las Flores 140"],
-        ["sofi", "Listo, Jorge: Base líquida tono claro con reparto a Miraflores. ¿La confirmo?"],
+        ["sofi", "Listo, Jorge: Corrector líquido tono claro con reparto a Miraflores. ¿Lo confirmo?"],
         ["customer", "Sí"],
         ["sofi", "Anotado. Puedes pagar por Yape y me mandas la captura."],
       ],
@@ -186,9 +186,9 @@ export const BEAUTY: DemoRecipe = {
       ["¿Cuánto dura el sérum abierto?", "Unos 45 días: guárdalo cerrado y lejos del sol."],
     ],
     gaps: [
-      ["Camila Torres", "Hola, ¿la base sirve para piel grasa?", "¿La base sirve para piel grasa?"],
-      ["Daniela Ruiz", "¿la base líquida es para piel grasa?", "¿La base sirve para piel grasa?"],
-      ["Paola Vega", "base para piel grasa?", "¿La base sirve para piel grasa?"],
+      ["Camila Torres", "Hola, ¿el corrector sirve para piel grasa?", "¿El corrector sirve para piel grasa?"],
+      ["Daniela Ruiz", "¿el corrector líquido es para piel grasa?", "¿El corrector sirve para piel grasa?"],
+      ["Paola Vega", "corrector para piel grasa?", "¿El corrector sirve para piel grasa?"],
       ["Sofía Lara", "¿El labial mate reseca los labios?", "¿El labial mate reseca los labios?"],
       ["Mónica Díaz", "¿Ese labial reseca?", "¿El labial mate reseca los labios?"],
       ["Rocío Salas", "¿Dan boleta o factura?", "¿Dan boleta o factura?"],
