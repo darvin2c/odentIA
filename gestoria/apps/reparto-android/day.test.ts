@@ -280,7 +280,21 @@ describe("cobrar en la puerta", () => {
     expect(waysOf(order("1", { link: "https://pago.test" }), methods).map((w) => w.value)).toEqual([
       "link",
       "cash",
-      "yape",
+      "wallet:y",
+    ])
+  })
+
+  it("cada billetera es una forma con su nombre y su método", () => {
+    const methods = [
+      { id: "n", name: "Nequi", kind: "yape" as const },
+      { id: "c", name: "Efectivo", kind: "cash" as const },
+      { id: "y", name: "Yape", kind: "yape" as const },
+    ]
+    const ways = waysOf(order("1"), methods)
+    expect(ways.map((w) => [w.value, w.label, w.method?.id])).toEqual([
+      ["cash", "Efectivo", "c"],
+      ["wallet:n", "Nequi", "n"],
+      ["wallet:y", "Yape", "y"],
     ])
   })
 
@@ -399,7 +413,7 @@ describe("«Mi plata»", () => {
     expect(view.amount).toBeNull()
     expect(view.rows).toEqual([])
     expect(plain(view.received[0]!)).toMatch(/^La tienda recibió S\/ 75 a las? .*Faltaron S\/ 5: quedó anotado en Caja\.$/)
-    expect(plain(view.direct!)).toBe("Con Yape o Plin cobraste S/ 89: ya está en la cuenta de la tienda.")
+    expect(plain(view.direct!)).toBe("Con billetera cobraste S/ 89: ya está en la cuenta de la tienda.")
   })
 
   it("una tienda sin nada hoy no ocupa lugar", () => {
