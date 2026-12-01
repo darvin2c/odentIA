@@ -52,7 +52,10 @@ export interface CourierMe {
   stores: CourierStore[]
 }
 
-/** Cómo se paga en la puerta: la forma de cobro de la tienda (Configuración › Cobros). */
+/**
+ * Cómo se paga en la puerta: la forma de cobro de la tienda (Configuración › Cobros). «yape» es
+ * cualquier billetera (su nombre va en `name`): así lo lee también la app ya instalada.
+ */
 export type DoorKind = "cash" | "pos" | "yape" | "plin"
 
 export interface DoorMethod {

@@ -142,7 +142,7 @@ export function DoorBlock({ order }: { order: OrderDetail }) {
       <p className="flex items-start gap-2 rounded-xl bg-success-soft px-3 py-2.5 text-sm">
         <Check aria-hidden className="mt-0.5 size-4 shrink-0 text-success" />
         <span>
-          <b>Era al recibir y pagó antes con su link.</b> {order.courierName ?? "Quien lo lleva"} ya
+          <b>Era al recibir y pagó antes en línea.</b> {order.courierName ?? "Quien lo lleva"} ya
           no cobra en la puerta.
         </span>
       </p>
@@ -185,7 +185,7 @@ export function DoorBlock({ order }: { order: OrderDetail }) {
       ) : null}
       <span className="text-xs text-muted-foreground">
         El día de la entrega, Sofi le recuerda el monto
-        {order.linkConnected ? " y le ofrece pagar ya con su link, para no esperar el vuelto" : ""}.
+        {order.linkConnected ? " y le ofrece pagar ya en línea, para no esperar el vuelto" : ""}.
       </span>
       {canNote ? (
         <Button

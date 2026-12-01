@@ -632,10 +632,10 @@ export function Balance({
             ? "No hay nada que cobrar."
             : onDoor
               ? paidBefore(order)
-                ? "Era al recibir y pagó antes con su link: ya no se cobra en la puerta."
-                : `Se paga al recibir: quien lo entrega anota lo que cobró y con qué (efectivo, o POS con la foto del voucher). El día de la entrega, Sofi le recuerda el monto${order.linkConnected ? " y le ofrece pagar ya con su link" : ""}.`
-              : order.paymentName.toLowerCase().includes("link")
-                ? "Paga en su link: la pasarela lo confirma sola."
+                ? "Era al recibir y pagó antes en línea: ya no se cobra en la puerta."
+                : `Se paga al recibir: quien lo entrega anota lo que cobró y con qué (efectivo, o POS con la foto del voucher). El día de la entrega, Sofi le recuerda el monto${order.linkConnected ? " y le ofrece pagar ya en línea" : ""}.`
+              : /link|en línea/i.test(order.paymentName)
+                ? "Paga en línea: la pasarela lo confirma sola."
                 : `${order.paymentName}: una persona mira la captura y confirma lo que llegó. Si falta algo, queda en el saldo y Sofi deja el aviso para cobrarlo.`}{" "}
           Sin pago confirmado no se entrega.
         </p>
@@ -881,11 +881,11 @@ const EVENT_TEXT: Record<
   string
 > = {
   created: "Anotó el pedido",
-  link: "Creó el link de pago",
+  link: "Envió el pedido para pagar en línea",
   proof: "Mandó la captura de un pago",
   payment_confirmed: "Confirmó el pago",
   payment_mismatch: "Anotó que el pago no coincide",
-  payment_link: "Confirmó el pago del link",
+  payment_link: "Confirmó el pago en línea",
   shipped: "Salió",
   delivered: "Entregado",
   cancelled: "Anuló el pedido",
@@ -947,7 +947,7 @@ function eventText(event: OrderEvent, currency: string): string {
     d.unpacked ? "ya no está empacado" : null,
     d.auto ? "lo hizo sola" : null,
     d.rest ? "por lo que falta" : null,
-    d.previousLink ? "el link de pago de antes ya no vale" : null,
+    d.previousLink ? "el enlace de pago de antes ya no vale" : null,
     typeof d.before === "number" ? `antes ${m(d.before)}` : null,
     typeof d.amountCents === "number" ? m(d.amountCents) : null,
     event.action === "pays_with" && d.amountCents === null ? "ya no lo dijo" : null,

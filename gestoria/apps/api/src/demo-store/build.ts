@@ -183,7 +183,7 @@ export async function fillDemoStoreIn(
     .values([
       {
         storeId,
-        kind: "yape",
+        kind: "wallet",
         name: "Yape",
         typeCode: "68",
         collection: "proof",
@@ -197,7 +197,7 @@ export async function fillDemoStoreIn(
         name: "Transferencia",
         typeCode: "30",
         collection: "proof",
-        bankCode: "002",
+        bankName: "BCP",
         accountNumber: "191-2345678-0-12",
         cci: "00219100234567801253",
         holder,
@@ -216,7 +216,7 @@ export async function fillDemoStoreIn(
   const method = (kind: string) => methods.find((one) => one.kind === kind)!.id
   await tx.insert(storePaymentQr).values({
     storeId,
-    methodId: method("yape"),
+    methodId: method("wallet"),
     contentType: "image/png",
     content: demoQrPng(),
     updatedBy: owner.userId,
@@ -392,7 +392,7 @@ export async function fillDemoStoreIn(
         channel: "whatsapp",
         deliveryMethodId: reparto,
         zone: "Cerca",
-        paymentMethodId: method("yape"),
+        paymentMethodId: method("wallet"),
         deliverOn: today,
         customerPhone: fictionPhone(phone++),
         ...input,
@@ -530,7 +530,7 @@ export async function fillDemoStoreIn(
     part.id,
     orders.partPayment.advanceCents,
     "00556677",
-    method("yape"),
+    method("wallet"),
   )
   await reviewPayment(tx, owner, storeId, part.id, partPaid.payments.at(-1)!.id, {
     decision: "confirm",
@@ -674,7 +674,7 @@ export async function fillDemoStoreIn(
         channel: "whatsapp",
         deliveryMethodId: reparto,
         zone: "Cerca",
-        paymentMethodId: method("yape"),
+        paymentMethodId: method("wallet"),
         customerPhone: fictionPhone(phone++),
         ...input,
       }),

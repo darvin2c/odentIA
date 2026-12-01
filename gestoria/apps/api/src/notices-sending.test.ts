@@ -229,7 +229,7 @@ describe("el envío", () => {
     expect(titlesFor(deliveries, "rosa")).toEqual(
       [
         "Carla Mendoza envió su Plin de S/ 149",
-        "Entró un pago por link",
+        "Entró un pago en línea",
         "No se entregó el 0005 de Carla Mendoza",
         "Sofi armó un pedido",
       ].sort(),

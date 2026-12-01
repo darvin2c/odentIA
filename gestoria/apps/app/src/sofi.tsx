@@ -824,7 +824,7 @@ function WhenToPerson({ overview }: { overview: SofiOverview }) {
           </DetailField>
           <DetailField label="Fuera de ese horario">
             {settings.afterHoursSells
-              ? "Sofi sigue vendiendo: cobra con link y arma pedidos"
+              ? "Sofi sigue vendiendo: cobra en línea y arma pedidos"
               : "Sofi solo avisa cuándo le responden y te pasa el chat"}
           </DetailField>
         </DetailList>

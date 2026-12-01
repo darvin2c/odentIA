@@ -54,13 +54,14 @@ export async function seedDemoConfiguration(tx: Db, storeId: string): Promise<vo
     .where(eq(storePaymentMethod.storeId, storeId))
     .limit(1)
   if (!anyPayment)
-    // Cobros (tablero 6): Yape y Plin con su celular y su titular (el QR lo suma seed-payment-methods.ts),
-    // la transferencia con su banco, su cuenta y un CCI con sus dígitos de control, y lo de al
-    // recibir con su nota. Lo que envía Sofi lo arma el servidor igual que aquí.
+    // Cobros (tableros 6 y «Cobros sin país»): Yape y Plin son billeteras con su nombre, su celular y
+    // su titular (el QR lo suma seed-payment-methods.ts), la transferencia con su banco escrito, su
+    // cuenta y un CCI con sus dígitos de control, y lo de al recibir con su nota. Lo que envía Sofi
+    // lo arma el servidor igual que aquí.
     await tx.insert(storePaymentMethod).values([
       {
         storeId,
-        kind: "yape",
+        kind: "wallet",
         name: "Yape",
         typeCode: "68",
         collection: "proof",
@@ -70,7 +71,7 @@ export async function seedDemoConfiguration(tx: Db, storeId: string): Promise<vo
       },
       {
         storeId,
-        kind: "plin",
+        kind: "wallet",
         name: "Plin",
         typeCode: "68",
         collection: "proof",
@@ -84,7 +85,7 @@ export async function seedDemoConfiguration(tx: Db, storeId: string): Promise<vo
         name: "Transferencia BCP",
         typeCode: "30",
         collection: "proof",
-        bankCode: "002",
+        bankName: "BCP",
         accountNumber: "191-2345678-0-12",
         cci: "00219100234567801253",
         holder: "Rosa Quispe Mamani",
@@ -110,7 +111,7 @@ export async function seedDemoConfiguration(tx: Db, storeId: string): Promise<vo
       {
         storeId,
         kind: "link",
-        name: "Link de pago (Yape o tarjeta)",
+        name: "Pago en línea",
         typeCode: "68",
         collection: "link",
         details: "",

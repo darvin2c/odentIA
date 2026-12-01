@@ -142,8 +142,8 @@ import {
   floorOf,
   joinByVariant,
   negotiatedUntil,
-  percentOffOf,
   type PricedVariant,
+  percentOffOf,
   type Quote,
   type QuoteLine,
   quote,
@@ -1976,7 +1976,7 @@ export async function listOrders(
           slot: slot ? { ...slot, label: slotLabel(slot) } : null,
           courierName: row.courierId ? (couriers.get(row.courierId) ?? null) : null,
           lines: own.map(({ orderId: _, productId: _p, ...line }) => line),
-          confirmedBy: paid ? (paid.kind === "link" ? "el link" : paid.name) : null,
+          confirmedBy: paid ? (paid.kind === "link" ? "el pago en línea" : paid.name) : null,
           balance,
           paid: balance.paid,
           /** El vuelto que lleva quien entrega: «Lleva vuelto de S/ 71». */
@@ -2048,9 +2048,13 @@ export async function returnableIn(
 ): Promise<{ variantId: string; quantity: number }[]> {
   const used = await returnedIn(tx, storeId, orderId)
   const total = new Map<string, number>()
-  for (const line of lines) total.set(line.variantId, (total.get(line.variantId) ?? 0) + line.quantity)
+  for (const line of lines)
+    total.set(line.variantId, (total.get(line.variantId) ?? 0) + line.quantity)
   return [...total]
-    .map(([variantId, quantity]) => ({ variantId, quantity: quantity - (used.get(variantId) ?? 0) }))
+    .map(([variantId, quantity]) => ({
+      variantId,
+      quantity: quantity - (used.get(variantId) ?? 0),
+    }))
     .filter((line) => line.quantity > 0)
 }
 
@@ -2878,7 +2882,7 @@ type MethodCopy = { methodName: string; methodType: PaymentTypeCode }
  * El medio de un pago, copiado del de la tienda como se copia en el pedido. Con `methodId`, ese
  * (de la tienda y que se cobre de esa forma); si no, el del pedido si se cobra así, o el primero
  * encendido que se cobre así. Si la tienda ya no tiene ninguno, el nombre del pedido con su tipo
- * (o «1», otro, si ya no se sabe); por el link, «Link de pago».
+ * (o «1», otro, si ya no se sabe); por el pago en línea, «Pago en línea».
  */
 async function methodFor(
   tx: Db,
@@ -2913,7 +2917,7 @@ async function methodFor(
   }
   const found = usable.find((m) => m.id === order.paymentMethodId) ?? usable.find((m) => m.isActive)
   if (found) return copy(found)
-  if (collection === "link") return { methodName: "Link de pago", methodType: "68" }
+  if (collection === "link") return { methodName: "Pago en línea", methodType: "68" }
   const own = methods.find((m) => m.id === order.paymentMethodId)
   return { methodName: order.paymentName, methodType: own?.typeCode ?? "1" }
 }
@@ -3139,7 +3143,7 @@ async function reviewPaymentIn(
       throw new StoreError(
         409,
         "PAYMENT_AMOUNT",
-        "Lo que llegó por el link lo dice el link: se confirma o se dice que no coincide.",
+        "Lo que llegó por el pago en línea lo dice la pasarela: se confirma o se dice que no coincide.",
       )
     const short = received < payment.amountCents
     const over = overIfConfirmed(await balanceIn(tx, order), order.totalCents, {
@@ -3521,7 +3525,7 @@ export async function undoPayment(
         409,
         "PAYMENT_UNDO",
         payment.kind === "link"
-          ? "Un pago por el link lo confirmó el link: no se deshace."
+          ? "Un pago en línea lo confirmó la pasarela: no se deshace."
           : "Lo cobrado en la puerta no se deshace.",
       )
     if (order.state === "delivered" || order.state === "cancelled") throw stateError(order)
@@ -5247,7 +5251,7 @@ export async function createPaymentLinkWith(
       throw new StoreError(
         409,
         "TEST_ORDER",
-        "En una prueba no se crea un link de pago real: en una conversación de verdad, aquí iría el link.",
+        "En una prueba no se crea un enlace de pago real: en una conversación de verdad, aquí iría el enlace del pedido.",
       )
     const now = Date.now()
     if (order.priceExpiresAt && order.priceExpiresAt.getTime() <= now)
@@ -5267,7 +5271,7 @@ export async function createPaymentLinkWith(
       throw new StoreError(
         409,
         "LINK_NOT_CONNECTED",
-        "La tienda todavía no conectó su link de pago. Se conecta en Configuración › Integraciones › Mercado Pago.",
+        "La tienda todavía no conectó una pasarela para cobrar en línea. Se conecta en Configuración › Integraciones.",
       )
     if (!link.usable)
       throw new StoreError(
@@ -5495,9 +5499,9 @@ export async function recordGatewayPaymentIn(
     payment.amountCents === (rest ? order.linkCents : advanceDue(order))
   const note = !waiting
     ? // Con el pago en partes, «ya sale» no quiere decir «ya pagó todo»: se dice solo lo cierto.
-      `Llegó por el link cuando el pedido ${order.state === "cancelled" ? "ya estaba anulado" : "ya no estaba por pagar"}: revisa si hay que devolverlo`
+      `Llegó por el pago en línea cuando el pedido ${order.state === "cancelled" ? "ya estaba anulado" : "ya no estaba por pagar"}: revisa si hay que devolverlo`
     : !matches
-      ? `El monto pagado por el link (${formatMoney(payment.amountCents, /^[A-Z]{3}$/.test(payment.currency) ? payment.currency : currency)}) no coincide con el total`
+      ? `El monto pagado en línea (${formatMoney(payment.amountCents, /^[A-Z]{3}$/.test(payment.currency) ? payment.currency : currency)}) no coincide con el total`
       : null
   const now = new Date()
   const db = tx as unknown as Db

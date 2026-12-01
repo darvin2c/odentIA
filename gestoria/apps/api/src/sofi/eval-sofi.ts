@@ -221,7 +221,7 @@ async function buildStore(
     {
       storeId,
       name: "Yape",
-      kind: "yape",
+      kind: "wallet",
       phone: "+51987654321",
       holder: "Rosa Quispe",
       typeCode: "68",

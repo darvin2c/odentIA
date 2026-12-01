@@ -1,5 +1,5 @@
 {
-  "id": "01649e78-ef07-44d6-b50b-5bab0b07179f",
+  "id": "98291546-bd6e-4ecc-9523-74cf92c53359",
   "prevId": "aa0d2b9d-ac63-498d-9814-43125e78c6f9",
   "version": "7",
   "dialect": "postgresql",
@@ -2203,7 +2203,7 @@
       "checkConstraints": {
         "contract_outbox_type_check": {
           "name": "contract_outbox_type_check",
-          "value": "type IN ('account.opened','usage.counted','support.requested','payment.receipt','team.changed','demo.progress')"
+          "value": "type IN ('account.opened','usage.counted','support.requested','payment.receipt','team.changed')"
         },
         "contract_outbox_rejected_check": {
           "name": "contract_outbox_rejected_check",
@@ -12032,12 +12032,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "demo_kind": {
-          "name": "demo_kind",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
         "created_by": {
           "name": "created_by",
           "type": "text",
@@ -12151,10 +12145,6 @@
         "store_hold_hours_check": {
           "name": "store_hold_hours_check",
           "value": "\"store\".\"hold_hours\" between 1 and 72"
-        },
-        "store_demo_kind_check": {
-          "name": "store_demo_kind_check",
-          "value": "demo_kind IN ('footwear','clothing','beauty')"
         },
         "store_ship_from_point_check": {
           "name": "store_ship_from_point_check",
@@ -12850,162 +12840,6 @@
         "store_delivery_method_texts_check": {
           "name": "store_delivery_method_texts_check",
           "value": "char_length(\"store_delivery_method\".\"details\") <= 300 and char_length(\"store_delivery_method\".\"eta\") <= 120"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "public.store_demo_build": {
-      "name": "store_demo_build",
-      "schema": "",
-      "columns": {
-        "store_id": {
-          "name": "store_id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "name": {
-          "name": "name",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "kind": {
-          "name": "kind",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "currency": {
-          "name": "currency",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "country": {
-          "name": "country",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "presenter_user_id": {
-          "name": "presenter_user_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "presenter_name": {
-          "name": "presenter_name",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "presenter_email": {
-          "name": "presenter_email",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "state": {
-          "name": "state",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'pending'"
-        },
-        "step": {
-          "name": "step",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "done": {
-          "name": "done",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 0
-        },
-        "total": {
-          "name": "total",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 1
-        },
-        "error": {
-          "name": "error",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "attempts": {
-          "name": "attempts",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 0
-        },
-        "heartbeat_at": {
-          "name": "heartbeat_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "store_demo_build_state_idx": {
-          "name": "store_demo_build_state_idx",
-          "columns": [
-            {
-              "expression": "state",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "created_at",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {},
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "store_demo_build_kind_check": {
-          "name": "store_demo_build_kind_check",
-          "value": "kind IN ('footwear','clothing','beauty')"
-        },
-        "store_demo_build_state_check": {
-          "name": "store_demo_build_state_check",
-          "value": "state IN ('pending','building','ready','failed')"
-        },
-        "store_demo_build_progress_check": {
-          "name": "store_demo_build_progress_check",
-          "value": "\"store_demo_build\".\"done\" between 0 and \"store_demo_build\".\"total\" and \"store_demo_build\".\"total\" between 1 and 20"
         }
       },
       "isRLSEnabled": false
@@ -14371,8 +14205,20 @@
           "primaryKey": false,
           "notNull": false
         },
+        "alias": {
+          "name": "alias",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
         "holder": {
           "name": "holder",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "bank_name": {
+          "name": "bank_name",
           "type": "text",
           "primaryKey": false,
           "notNull": false
@@ -14484,15 +14330,15 @@
         },
         "store_payment_method_kind_check": {
           "name": "store_payment_method_kind_check",
-          "value": "kind IN ('yape','plin','transfer','cash','pos','link','other')"
+          "value": "kind IN ('wallet','transfer','cash','pos','link','other','yape','plin')"
         },
         "store_payment_method_kind_type_check": {
           "name": "store_payment_method_kind_type_check",
-          "value": "case \"store_payment_method\".\"kind\"\n        when 'yape' then \"store_payment_method\".\"type_code\" = '68' and \"store_payment_method\".\"collection\" = 'proof'\n        when 'plin' then \"store_payment_method\".\"type_code\" = '68' and \"store_payment_method\".\"collection\" = 'proof'\n        when 'transfer' then \"store_payment_method\".\"type_code\" = '30' and \"store_payment_method\".\"collection\" = 'proof'\n        when 'cash' then \"store_payment_method\".\"type_code\" = '10' and \"store_payment_method\".\"collection\" = 'on_delivery'\n        when 'pos' then \"store_payment_method\".\"type_code\" = '48' and \"store_payment_method\".\"collection\" = 'on_delivery'\n        when 'link' then \"store_payment_method\".\"collection\" = 'link'\n        else \"store_payment_method\".\"collection\" <> 'link' end"
+          "value": "case \"store_payment_method\".\"kind\"\n        when 'wallet' then \"store_payment_method\".\"type_code\" = '68' and \"store_payment_method\".\"collection\" = 'proof'\n        when 'yape' then \"store_payment_method\".\"type_code\" = '68' and \"store_payment_method\".\"collection\" = 'proof'\n        when 'plin' then \"store_payment_method\".\"type_code\" = '68' and \"store_payment_method\".\"collection\" = 'proof'\n        when 'transfer' then \"store_payment_method\".\"type_code\" = '30' and \"store_payment_method\".\"collection\" = 'proof'\n        when 'cash' then \"store_payment_method\".\"type_code\" = '10' and \"store_payment_method\".\"collection\" = 'on_delivery'\n        when 'pos' then \"store_payment_method\".\"type_code\" = '48' and \"store_payment_method\".\"collection\" = 'on_delivery'\n        when 'link' then \"store_payment_method\".\"collection\" = 'link'\n        else \"store_payment_method\".\"collection\" <> 'link' end"
         },
         "store_payment_method_kind_data_check": {
           "name": "store_payment_method_kind_data_check",
-          "value": "(\"store_payment_method\".\"kind\" not in ('yape', 'plin') or (\"store_payment_method\".\"phone\" is not null and \"store_payment_method\".\"holder\" is not null))\n        and (\"store_payment_method\".\"kind\" <> 'transfer' or (\"store_payment_method\".\"bank_code\" is not null and \"store_payment_method\".\"account_number\" is not null and \"store_payment_method\".\"holder\" is not null))"
+          "value": "(\"store_payment_method\".\"kind\" <> 'wallet' or ((\"store_payment_method\".\"phone\" is not null or \"store_payment_method\".\"alias\" is not null) and \"store_payment_method\".\"holder\" is not null))\n        and (\"store_payment_method\".\"kind\" not in ('yape', 'plin') or (\"store_payment_method\".\"phone\" is not null and \"store_payment_method\".\"holder\" is not null))\n        and (\"store_payment_method\".\"kind\" <> 'transfer' or ((\"store_payment_method\".\"bank_name\" is not null or \"store_payment_method\".\"bank_code\" is not null) and \"store_payment_method\".\"account_number\" is not null and \"store_payment_method\".\"holder\" is not null))"
         },
         "store_payment_method_phone_check": {
           "name": "store_payment_method_phone_check",
@@ -14506,13 +14352,21 @@
           "name": "store_payment_method_bank_check",
           "value": "\"store_payment_method\".\"bank_code\" ~ '^[0-9]{3}$'"
         },
+        "store_payment_method_bank_name_check": {
+          "name": "store_payment_method_bank_name_check",
+          "value": "char_length(btrim(\"store_payment_method\".\"bank_name\")) between 1 and 80"
+        },
+        "store_payment_method_alias_check": {
+          "name": "store_payment_method_alias_check",
+          "value": "char_length(btrim(\"store_payment_method\".\"alias\")) between 1 and 80"
+        },
         "store_payment_method_account_check": {
           "name": "store_payment_method_account_check",
-          "value": "\"store_payment_method\".\"account_number\" ~ '^[0-9][0-9 -]{4,28}[0-9]$'"
+          "value": "\"store_payment_method\".\"account_number\" ~ '^[0-9A-Za-z][0-9A-Za-z -]{3,32}[0-9A-Za-z]$'"
         },
         "store_payment_method_cci_check": {
           "name": "store_payment_method_cci_check",
-          "value": "\"store_payment_method\".\"cci\" ~ '^[0-9]{20}$'"
+          "value": "\"store_payment_method\".\"cci\" ~ '^[0-9A-Z]{5,34}$'"
         }
       },
       "isRLSEnabled": false

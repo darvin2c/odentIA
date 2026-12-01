@@ -120,7 +120,7 @@ export function taskOf(item: CardToDo, money: (cents: number) => string, today: 
         text:
           late +
           (item.byLink
-            ? `${who} pagó ${money(item.amountCents)} por el link y no coincide con el pedido: revísalo.`
+            ? `${who} pagó ${money(item.amountCents)} en línea y no coincide con el pedido: revísalo.`
             : item.atDoor
               ? `${first(item.atDoor)} está en la puerta de ${who}: confirma el ${item.method} de ${money(item.amountCents)}.`
               : exact

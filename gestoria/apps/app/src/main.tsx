@@ -24,9 +24,7 @@ import { ArgosPage } from "./argos"
 import { BrandPage } from "./brand"
 import { BulkLoadPage } from "./bulk-load"
 import { CashPage } from "./cash"
-import { PromotionsPage } from "./promotions"
 import { CatalogPage } from "./catalog"
-import { NewProductPage } from "./new-product"
 import { OrderPageSkeleton } from "./components/skeletons/order"
 import { NewStorePage } from "./create-store"
 import { CulqiPage } from "./culqi"
@@ -47,6 +45,7 @@ import { startInstalledApp } from "./lib/notices"
 import { readUrl, toUrl } from "./lib/url-params"
 import { MercadoPagoPage } from "./mercado-pago"
 import { MercadoPagoReturnPage } from "./mercadopago-callback"
+import { NewProductPage } from "./new-product"
 import { NiubizPage } from "./niubiz"
 import { DeviceNoticesPage } from "./notices"
 import { orderDrawerSearch } from "./order/drawer"
@@ -55,6 +54,7 @@ import { OrdersPage, ordersSearch } from "./orders"
 import { PaymentMethodsPage } from "./payment-methods"
 import { PlanPage } from "./plan"
 import { ProductPage } from "./product/product"
+import { PromotionsPage } from "./promotions"
 import { ReportsPage } from "./reports"
 import { ReturnPolicyPage } from "./return-policy"
 import { ConfigFrame, ConfigHomePage, StoreDataPage } from "./settings"
@@ -293,6 +293,9 @@ const storeChildren = [
   createRoute({
     getParentRoute: () => storeRoute,
     path: "/settings/integrations",
+    // `?connect=gateway` abre «Agregar conexión» en «Para cobrar en línea» (lo usa Cobros).
+    validateSearch: (s: Record<string, unknown>): { connect?: "gateway" } =>
+      s.connect === "gateway" ? { connect: "gateway" } : {},
     component: inConfig(IntegrationsPage),
   }),
   createRoute({

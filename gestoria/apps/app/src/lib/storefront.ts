@@ -13,7 +13,15 @@ export type DescriptionBlock =
   | { type: "list"; items: DescriptionSpan[][] }
 
 /** El tipo de un medio de pago de la tienda (`PAYMENT_KINDS` de la base). */
-export type PaymentKind = "yape" | "plin" | "transfer" | "cash" | "pos" | "link" | "other"
+export type PaymentKind =
+  | "wallet"
+  | "transfer"
+  | "cash"
+  | "pos"
+  | "link"
+  | "other"
+  | "yape"
+  | "plin"
 
 /**
  * La página de un producto en la vitrina (`apps/api/src/storefront.ts`): solo lo vendible, como lo

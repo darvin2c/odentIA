@@ -37,6 +37,7 @@ import { Logo } from "./frames"
 
 /** El ícono de cada tipo de medio de pago. */
 const PAY_ICON: Record<PaymentKind, typeof Smartphone> = {
+  wallet: Smartphone,
   yape: Smartphone,
   plin: Smartphone,
   transfer: Banknote,

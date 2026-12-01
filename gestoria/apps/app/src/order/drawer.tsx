@@ -377,7 +377,7 @@ export function correctionsOf(order: OrderDetail, can: (permission: string) => b
   )
   add("not_delivered", "No se entregó", order.state === "on_the_way" && deliveries)
   add("notify", "Avisarle desde tu WhatsApp", going && deliveries)
-  add("link", "Crear link de pago", order.state === "to_pay" && order.linkConnected)
+  add("link", "Copiar enlace del pedido", order.state === "to_pay" && order.linkConnected)
   add(
     "proof",
     order.payments.length > 0 ? "Anotar otro pago" : "Anotar una captura",

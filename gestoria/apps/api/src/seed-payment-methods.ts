@@ -26,7 +26,7 @@ export async function seedDemoPayments(
     .where(
       and(
         eq(storePaymentMethod.storeId, storeId),
-        inArray(storePaymentMethod.kind, ["yape", "plin"]),
+        inArray(storePaymentMethod.kind, ["wallet", "yape", "plin"]),
       ),
     )
   const qr = demoQrPng()
