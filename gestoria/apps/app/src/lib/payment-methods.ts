@@ -1,3 +1,4 @@
+import { internationalText } from "@odentia/ui-patterns"
 import type { OnDeliveryPlace, OnDeliveryPolicy } from "./on-delivery"
 import { money, type PaymentCollection, type PaymentTypeCode } from "./store"
 import type { FailedTrip } from "./zones"
@@ -91,10 +92,10 @@ export function whoConfirms(method: Pick<PaymentMethod, "kind" | "collection">):
   }
 }
 
-/** «+51987654321» → «987 654 321». Otro país, tal cual. */
+/** «+51987654321» → «987 654 321»; otro país, con su código y sus espacios («+57 300 1234567»). */
 export function phoneText(e164: string | null): string {
   const peru = e164 ? /^\+51(9\d{2})(\d{3})(\d{3})$/.exec(e164) : null
-  return peru ? `${peru[1]} ${peru[2]} ${peru[3]}` : (e164 ?? "")
+  return peru ? `${peru[1]} ${peru[2]} ${peru[3]}` : e164 ? internationalText(e164) : ""
 }
 
 /** «002 191 002345678012 53», como lo muestran los bancos. Otro código, tal cual. */

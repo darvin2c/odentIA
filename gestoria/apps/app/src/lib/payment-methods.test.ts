@@ -56,7 +56,7 @@ describe("Cobros en tres formas", () => {
       "Puedes yapear S/ 141 al 987 654 321 (Rosa Quispe M.). Mándame la captura y te confirmo.",
     )
     expect(walletPreview("Nequi", "+573001234567", null, "Rosa", "$ 50.000")).toBe(
-      "Puedes pagar $ 50.000 por Nequi al +573001234567 (Rosa). Mándame la captura y te confirmo.",
+      "Puedes pagar $ 50.000 por Nequi al +57 300 1234567 (Rosa). Mándame la captura y te confirmo.",
     )
     expect(walletPreview("Bizum", null, "rosa.tienda", "Rosa", "€ 20")).toBe(
       "Puedes pagar € 20 por Bizum al alias rosa.tienda (Rosa). Mándame la captura y te confirmo.",

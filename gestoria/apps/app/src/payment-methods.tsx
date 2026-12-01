@@ -92,6 +92,14 @@ interface Lists {
 const LISTS_KEY = (storeId: string) => ["pagos-y-entregas", storeId]
 const LINK_KEY = (storeId: string) => ["link-de-pago", storeId]
 
+/** La sigla de cada pasarela en el bloque 1. */
+const GATEWAY_BADGES: Record<GatewaysStatus["gateways"][number]["provider"], string> = {
+  mercadopago: "MP",
+  culqi: "CQ",
+  izipay: "IZ",
+  niubiz: "NB",
+}
+
 /** Abre «Agregar conexión» de Integraciones en las pasarelas. */
 const CHOOSE_GATEWAY_SEARCH = { connect: "gateway" } as const
 
@@ -413,7 +421,7 @@ function OnlineBlock({
         ) : (
           <>
             <div className="flex flex-wrap items-center gap-3">
-              <Mark text={name.slice(0, 2).toUpperCase()} />
+              <Mark text={GATEWAY_BADGES[gateway.provider]} />
               <div className="flex min-w-0 flex-1 basis-56 flex-col gap-0.5">
                 <p className="font-semibold">{name}</p>
                 <p className="text-sm text-muted-foreground">

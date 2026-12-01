@@ -1,10 +1,5 @@
 import { Button, Input, toast } from "@odentia/ui"
-import {
-  DetailDrawer,
-  ErrorState,
-  LoadingState,
-  submitErrorMessage,
-} from "@odentia/ui-patterns"
+import { DetailDrawer, ErrorState, LoadingState, submitErrorMessage } from "@odentia/ui-patterns"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { Link, useNavigate, useSearch } from "@tanstack/react-router"
 import { Plus } from "lucide-react"
@@ -417,11 +412,12 @@ function AddSections({
                   <div className="min-w-0">
                     <p className="text-sm font-semibold">{name}</p>
                     <p className="text-sm text-muted-foreground">{GATEWAY_OFFERS[provider]}</p>
-                    <p className="text-sm text-muted-foreground">
-                      {reachable
-                        ? GATEWAY_COVERAGE[provider]
-                        : "La conexión todavía no está disponible."}
-                    </p>
+                    <p className="text-sm text-muted-foreground">{GATEWAY_COVERAGE[provider]}</p>
+                    {reachable ? null : (
+                      <p className="text-sm text-muted-foreground">
+                        La conexión todavía no está disponible.
+                      </p>
+                    )}
                   </div>
                   {reachable ? (
                     usable ? (
