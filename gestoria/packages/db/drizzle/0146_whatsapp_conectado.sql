@@ -57,3 +57,9 @@ CREATE POLICY store_whatsapp_notice_store ON store_whatsapp_notice FOR ALL TO ge
   WITH CHECK (store_id = app_store_id() AND updated_by = app_user_id());--> statement-breakpoint
 CREATE POLICY store_whatsapp_notice_agent ON store_whatsapp_notice AS RESTRICTIVE FOR ALL TO gestoria_app
   USING (NOT app_is_agent()) WITH CHECK (NOT app_is_agent());
+--> statement-breakpoint
+-- El repartidor no ve nada de esto (como toda tabla con reglas).
+CREATE POLICY store_whatsapp_profile_courier ON store_whatsapp_profile AS RESTRICTIVE FOR ALL TO gestoria_app
+  USING (app_courier_id() IS NULL) WITH CHECK (app_courier_id() IS NULL);--> statement-breakpoint
+CREATE POLICY store_whatsapp_notice_courier ON store_whatsapp_notice AS RESTRICTIVE FOR ALL TO gestoria_app
+  USING (app_courier_id() IS NULL) WITH CHECK (app_courier_id() IS NULL);
