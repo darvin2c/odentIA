@@ -22,7 +22,6 @@ import {
   whatsappSend,
 } from "@gestoria/db"
 import { and, asc, desc, eq, inArray, sql } from "drizzle-orm"
-import { whatsappViewOf } from "../whatsapp-chat.js"
 import { z } from "zod"
 import type { Person } from "../account.js"
 import { agentName, SOFI_ACTOR } from "../agent.js"
@@ -41,6 +40,7 @@ import { can, type StoreSeat } from "../permissions.js"
 import { COLLECTION_RANK } from "../settings.js"
 import { inStore, StoreError } from "../stores.js"
 import { momentWords, storeClockIn } from "../time.js"
+import { whatsappViewOf } from "../whatsapp-chat.js"
 import { briefLineIn } from "./assignment.js"
 import {
   choicesInput,

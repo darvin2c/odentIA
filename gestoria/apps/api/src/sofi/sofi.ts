@@ -730,7 +730,9 @@ async function arrivalIn(
   // Mandó un carrito desde el catálogo de WhatsApp (decisión 6): lo que no se reconoció o se agotó.
   const waCart = mine.at(-1)?.detail.whatsappCart
   if (Array.isArray(waCart)) {
-    const odd = (waCart as { retailerId: string; quantity: number; name: string | null; soldOut: boolean }[])
+    const odd = (
+      waCart as { retailerId: string; quantity: number; name: string | null; soldOut: boolean }[]
+    )
       .filter((line) => !line.name || line.soldOut)
       .map((line) =>
         line.name

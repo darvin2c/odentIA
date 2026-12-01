@@ -539,12 +539,12 @@ import { fromUrl, type UrlKind } from "./url-params.js"
 import {
   afterWhatsApp,
   connectWhatsApp,
+  connectWhatsAppWithFacebook,
   disconnectWhatsApp,
   inboxTemplates,
   productPhotoByLink,
   receiveWhatsApp,
   type WhatsAppDeps,
-  connectWhatsAppWithFacebook,
   whatsappChallenge,
   whatsappConnectInput,
   whatsappSignupInput,
@@ -3134,7 +3134,13 @@ export function createApp(deps: AppDeps) {
   })
   app.post("/api/stores/:id/whatsapp/setup", async (c) =>
     c.json(
-      await retryWhatsappSetup(deps.appDb, deps.ownerDb, c.get("person"), c.req.param("id"), whatsapp),
+      await retryWhatsappSetup(
+        deps.appDb,
+        deps.ownerDb,
+        c.get("person"),
+        c.req.param("id"),
+        whatsapp,
+      ),
     ),
   )
   app.get("/api/stores/:id/social-channels", async (c) =>

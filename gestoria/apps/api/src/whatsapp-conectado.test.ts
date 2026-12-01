@@ -32,7 +32,6 @@ import { createApp } from "./app.js"
 import { DEMO_STORE_ID } from "./seed.js"
 import { DEMO_STORE, sendWhatsApp, type WhatsAppDeps } from "./whatsapp.js"
 
-
 const ACCOUNT = "https://api.gestoria.test"
 const WEB = "https://app.gestoria.test"
 const SERVER = "https://servidor.gestoria.test"
@@ -86,7 +85,14 @@ const approved = (name: string, text: string, link: boolean) => ({
   components: [
     { type: "BODY", text },
     ...(link
-      ? [{ type: "BUTTONS", buttons: [{ type: "URL", text: "Ver", url: "https://calzadosrosa.gestoria24.com/order/{{1}}" }] }]
+      ? [
+          {
+            type: "BUTTONS",
+            buttons: [
+              { type: "URL", text: "Ver", url: "https://calzadosrosa.gestoria24.com/order/{{1}}" },
+            ],
+          },
+        ]
       : []),
   ],
 })
@@ -94,10 +100,16 @@ const approved = (name: string, text: string, link: boolean) => ({
 function metaAsUsual() {
   meta.clear()
   templates = []
-  meta.set("GET /v25.0/oauth/access_token", () => json({ access_token: TOKEN, expires_in: 5184000 }))
+  meta.set("GET /v25.0/oauth/access_token", () =>
+    json({ access_token: TOKEN, expires_in: 5184000 }),
+  )
   meta.set(`GET /v25.0/${WABA_ID}/phone_numbers`, () => json({ data: [{ id: NUMBER_ID }] }))
   meta.set(`GET /v25.0/${NUMBER_ID}`, () =>
-    json({ id: NUMBER_ID, display_phone_number: "+51 987 654 321", verified_name: "Calzados Rosa" }),
+    json({
+      id: NUMBER_ID,
+      display_phone_number: "+51 987 654 321",
+      verified_name: "Calzados Rosa",
+    }),
   )
   meta.set(`POST /v25.0/${WABA_ID}/subscribed_apps`, () => json({ success: true }))
   meta.set(`POST /v25.0/${NUMBER_ID}/whatsapp_business_profile`, () => json({ success: true }))
@@ -184,7 +196,10 @@ async function call(who: Who, method: string, path: string, body?: unknown) {
 
 /** Un aviso de Meta firmado como lo firma Meta. */
 function webhook(changes: Json[]) {
-  const body = JSON.stringify({ object: "whatsapp_business_account", entry: [{ id: WABA_ID, changes }] })
+  const body = JSON.stringify({
+    object: "whatsapp_business_account",
+    entry: [{ id: WABA_ID, changes }],
+  })
   const signature = `sha256=${createHmac("sha256", APP_SECRET).update(body, "utf8").digest("hex")}`
   return app.request(`${SERVER}/webhooks/whatsapp`, {
     method: "POST",
@@ -251,29 +266,46 @@ beforeAll(async () => {
   ])
   await db.ownerDb.insert(storeAgent).values({ storeId, enabled: true, updatedBy: "u-rosa" })
   await db.ownerDb.insert(storeLink).values({ name: "calzadosrosa", storeId, createdBy: "u-rosa" })
-  const made = await call("rosa", "POST", `${base}/products`, { name: "Botín Lima", listPriceCents: 18900 })
+  const made = await call("rosa", "POST", `${base}/products`, {
+    name: "Botín Lima",
+    listPriceCents: 18900,
+  })
   productId = made.json.product.id
-  const other = await call("rosa", "POST", `${base}/products`, { name: "Botín Cusco", listPriceCents: 19900 })
+  const other = await call("rosa", "POST", `${base}/products`, {
+    name: "Botín Cusco",
+    listPriceCents: 19900,
+  })
   secondProduct = other.json.product.id
   const [variant] = await db.ownerDb
     .select({ id: productVariant.id })
     .from(productVariant)
     .where(eq(productVariant.productId, productId))
   variantId = variant!.id
-  await db.ownerDb.update(productVariant).set({ sku: "BOT-LIMA-37" }).where(eq(productVariant.id, variantId))
+  await db.ownerDb
+    .update(productVariant)
+    .set({ sku: "BOT-LIMA-37" })
+    .where(eq(productVariant.id, variantId))
   const entry = await call("rosa", "POST", `${base}/variants/${variantId}/movements`, {
     kind: "entry",
     quantity: 4,
     unitCostCents: 9000,
   })
   expect(entry.status).toBe(201)
-  const webp = await sharp({ create: { width: 400, height: 400, channels: 3, background: "#222222" } })
+  const webp = await sharp({
+    create: { width: 400, height: 400, channels: 3, background: "#222222" },
+  })
     .webp()
     .toBuffer()
   for (const id of [productId, secondProduct]) {
     const [photo] = await db.ownerDb
       .insert(productPhoto)
-      .values({ storeId, productId: id, contentType: "image/webp", content: webp, createdBy: "u-rosa" })
+      .values({
+        storeId,
+        productId: id,
+        contentType: "image/webp",
+        content: webp,
+        createdBy: "u-rosa",
+      })
       .returning({ id: productPhoto.id })
     if (id === productId) photoId = photo!.id
   }
@@ -316,8 +348,15 @@ describe("conectar con Facebook", () => {
     expect(sent.status).toBe(200)
     expect(sent.json).toEqual({ displayNumber: "+51 987 654 321", verifiedName: "Calzados Rosa" })
     await settle()
-    const [row] = await db.ownerDb.select().from(storeWhatsapp).where(eq(storeWhatsapp.storeId, storeId))
-    expect(row).toMatchObject({ connectedWith: "facebook", businessApp: true, phoneNumberId: NUMBER_ID })
+    const [row] = await db.ownerDb
+      .select()
+      .from(storeWhatsapp)
+      .where(eq(storeWhatsapp.storeId, storeId))
+    expect(row).toMatchObject({
+      connectedWith: "facebook",
+      businessApp: true,
+      phoneNumberId: NUMBER_ID,
+    })
     expect(row?.tokenExpiresAt).not.toBeNull()
     expect(row?.accessTokenEnc).not.toContain(TOKEN)
     // Meta solo prometió la cuenta: el número lo buscó el servidor.
@@ -372,10 +411,16 @@ describe("conectar con Facebook", () => {
 describe("se cayó", () => {
   it("Meta avisa que se cortó: «Se cayó» con su motivo, no sale nada y volver a conectar lo limpia", async () => {
     const res = await webhook([
-      { field: "account_update", value: { event: "PARTNER_REMOVED", waba_info: { waba_id: WABA_ID } } },
+      {
+        field: "account_update",
+        value: { event: "PARTNER_REMOVED", waba_info: { waba_id: WABA_ID } },
+      },
     ])
     expect(res.status).toBe(200)
-    const [row] = await db.ownerDb.select().from(storeWhatsapp).where(eq(storeWhatsapp.storeId, storeId))
+    const [row] = await db.ownerDb
+      .select()
+      .from(storeWhatsapp)
+      .where(eq(storeWhatsapp.storeId, storeId))
     expect(row?.lostAt).not.toBeNull()
     const status = await call("rosa", "GET", `${base}/whatsapp`)
     expect(status.json.lost).not.toBeNull()
@@ -395,7 +440,10 @@ describe("se cayó", () => {
     // Volver a conectar limpia «Se cayó» y lo que esperaba sale.
     expect((await signup()).status).toBe(200)
     await settle()
-    const [after] = await db.ownerDb.select().from(storeWhatsapp).where(eq(storeWhatsapp.storeId, storeId))
+    const [after] = await db.ownerDb
+      .select()
+      .from(storeWhatsapp)
+      .where(eq(storeWhatsapp.storeId, storeId))
     expect(after?.lostAt).toBeNull()
   })
 })
@@ -413,7 +461,11 @@ async function ensureChat() {
       .where(eq(conversation.id, found.id))
     return found
   }
-  const res = await fromCustomer({ id: `wamid.${randomUUID()}`, type: "text", text: { body: "Hola" } })
+  const res = await fromCustomer({
+    id: `wamid.${randomUUID()}`,
+    type: "text",
+    text: { body: "Hola" },
+  })
   expect(res.status).toBe(200)
   await settle()
   return theChat()
@@ -425,7 +477,10 @@ describe("lo que manda la clienta", () => {
     const res = await fromCustomer({
       id: "wamid.loquiero",
       type: "interactive",
-      interactive: { type: "button_reply", button_reply: { id: `want:${productId}`, title: "Lo quiero" } },
+      interactive: {
+        type: "button_reply",
+        button_reply: { id: `want:${productId}`, title: "Lo quiero" },
+      },
     })
     expect(res.status).toBe(200)
     await settle()
@@ -465,7 +520,11 @@ describe("lo que manda la clienta", () => {
       .where(eq(storefrontCart.conversationId, chat.id))
     expect(cart?.lines).toEqual([{ variantId, quantity: 1 }])
     // Llega dos veces (Meta reintenta): entra una sola.
-    await fromCustomer({ id: "wamid.carrito", type: "order", order: { product_items: [{ product_retailer_id: "BOT-LIMA-37", quantity: 3 }] } })
+    await fromCustomer({
+      id: "wamid.carrito",
+      type: "order",
+      order: { product_items: [{ product_retailer_id: "BOT-LIMA-37", quantity: 3 }] },
+    })
     await settle()
     const again = await db.ownerDb
       .select()
@@ -510,9 +569,15 @@ describe("lo que manda la clienta", () => {
       .where(eq(conversationMessage.externalId, "wamid.ubicacion"))
     expect(message?.text).toContain("https://www.google.com/maps?q=-12.139100,-76.991900")
     const [saved] = await db.ownerDb.select().from(saleOrder).where(eq(saleOrder.id, order!.id))
-    expect(saved?.address).toBe("Av. Primavera 120 · https://www.google.com/maps?q=-12.139100,-76.991900")
+    expect(saved?.address).toBe(
+      "Av. Primavera 120 · https://www.google.com/maps?q=-12.139100,-76.991900",
+    )
     // Una segunda ubicación no se suma: la dirección ya trae su punto.
-    await fromCustomer({ id: "wamid.ubicacion2", type: "location", location: { latitude: -12.2, longitude: -77 } })
+    await fromCustomer({
+      id: "wamid.ubicacion2",
+      type: "location",
+      location: { latitude: -12.2, longitude: -77 },
+    })
     await settle()
     const [same] = await db.ownerDb.select().from(saleOrder).where(eq(saleOrder.id, order!.id))
     expect(same?.address).toBe(saved?.address)
@@ -535,14 +600,22 @@ describe("lo que sale por WhatsApp", () => {
           currency: "PEN",
           cards: [
             { productId, name: "Botín Lima", priceCents: 18900, listCents: null, photoId },
-            { productId: secondProduct, name: "Botín Cusco", priceCents: 19900, listCents: null, photoId },
+            {
+              productId: secondProduct,
+              name: "Botín Cusco",
+              priceCents: 19900,
+              listCents: null,
+              photoId,
+            },
           ],
         },
       },
     })
     asked.length = 0
     expect(await sendWhatsApp(db.ownerDb, deps)).toMatchObject({ sent: 1 })
-    const out = asked.find((a) => a.url.pathname.endsWith("/messages") && a.body?.type === "interactive")
+    const out = asked.find(
+      (a) => a.url.pathname.endsWith("/messages") && a.body?.type === "interactive",
+    )
     expect(out?.body?.interactive.type).toBe("carousel")
     const cards = out?.body?.interactive.action.cards as Json[]
     expect(cards).toHaveLength(2)
@@ -575,14 +648,23 @@ describe("lo que sale por WhatsApp", () => {
             currency: "PEN",
             cards: [
               { productId, name: "Botín Lima", priceCents: 18900, listCents: null, photoId },
-              { productId: secondProduct, name: "Botín Cusco", priceCents: 19900, listCents: null, photoId },
+              {
+                productId: secondProduct,
+                name: "Botín Cusco",
+                priceCents: 19900,
+                listCents: null,
+                photoId,
+              },
             ],
           },
         },
       })
       .returning({ id: conversationMessage.id })
     await sendWhatsApp(db.ownerDb, deps)
-    const [send] = await db.ownerDb.select().from(whatsappSend).where(eq(whatsappSend.messageId, saved!.id))
+    const [send] = await db.ownerDb
+      .select()
+      .from(whatsappSend)
+      .where(eq(whatsappSend.messageId, saved!.id))
     expect(send).toMatchObject({ state: "sent", externalId: "wamid.texto" })
   })
 
@@ -598,7 +680,9 @@ describe("lo que sale por WhatsApp", () => {
     })
     asked.length = 0
     await sendWhatsApp(db.ownerDb, deps)
-    const out = asked.find((a) => a.url.pathname.endsWith("/messages") && a.body?.type === "interactive")
+    const out = asked.find(
+      (a) => a.url.pathname.endsWith("/messages") && a.body?.type === "interactive",
+    )
     expect(out?.body?.interactive).toMatchObject({
       type: "cta_url",
       action: {
@@ -621,7 +705,9 @@ describe("lo que sale por WhatsApp", () => {
     })
     expect(res.status).toBe(200)
     await settle()
-    const out = asked.find((a) => a.url.pathname.endsWith("/messages") && a.body?.type === "interactive")
+    const out = asked.find(
+      (a) => a.url.pathname.endsWith("/messages") && a.body?.type === "interactive",
+    )
     expect(out?.body?.interactive.type).toBe("location_request_message")
     const [after] = await db.ownerDb.select().from(conversation).where(eq(conversation.id, chat.id))
     expect(after?.handler).toBe("person")
@@ -646,7 +732,9 @@ describe("el carrusel de Sofi, de punta a punta", () => {
     expect(toolResults[0]).toContain("Botín Lima")
     expect(toolResults[0]).toContain("está agotado")
     // Uno solo: su foto con «Lo quiero» y «Ver otros».
-    const out = asked.find((a) => a.url.pathname.endsWith("/messages") && a.body?.type === "interactive")
+    const out = asked.find(
+      (a) => a.url.pathname.endsWith("/messages") && a.body?.type === "interactive",
+    )
     expect(out?.body?.interactive.type).toBe("button")
     expect(out?.body?.interactive.header.type).toBe("image")
     expect(out?.body?.interactive.action.buttons.map((b: Json) => b.reply.title)).toEqual([
@@ -690,7 +778,9 @@ describe("los avisos del pedido", () => {
     const messageId = await lateNotice("reminder", order!.id)
     asked.length = 0
     expect(await sendWhatsApp(db.ownerDb, deps)).toMatchObject({ sent: 1 })
-    const out = asked.find((a) => a.url.pathname.endsWith("/messages") && a.body?.type === "template")
+    const out = asked.find(
+      (a) => a.url.pathname.endsWith("/messages") && a.body?.type === "template",
+    )
     expect(out?.body?.template.name).toBe("gestoria_recordar_pago")
     const components = out?.body?.template.components as Json[]
     expect(components[0]?.parameters.map((p: Json) => p.text).slice(0, 3)).toEqual([
@@ -700,17 +790,31 @@ describe("los avisos del pedido", () => {
     ])
     expect(components[1]).toMatchObject({ type: "button", sub_type: "url" })
     expect(components[1]?.parameters[0].text).toMatch(/^[A-Za-z0-9_-]{22}$/)
-    const [send] = await db.ownerDb.select().from(whatsappSend).where(eq(whatsappSend.messageId, messageId))
+    const [send] = await db.ownerDb
+      .select()
+      .from(whatsappSend)
+      .where(eq(whatsappSend.messageId, messageId))
     expect(send?.state).toBe("sent")
   })
 
   it("un aviso que la tienda apagó no sale, y los demás siguen", async () => {
     const [order] = await db.ownerDb.select().from(saleOrder).where(eq(saleOrder.storeId, storeId))
     templates = [
-      approved("gestoria_recordar_pago", "Hola, {{1}}. Tu pedido {{2}} en {{3}} está esperando tu pago de {{4}}. Puedes pagarlo aquí.", true),
-      approved("gestoria_salio_envio", "Hola, {{1}}. Tu pedido {{2}} de {{3}} salió hoy. Aquí sigues tu envío.", true),
+      approved(
+        "gestoria_recordar_pago",
+        "Hola, {{1}}. Tu pedido {{2}} en {{3}} está esperando tu pago de {{4}}. Puedes pagarlo aquí.",
+        true,
+      ),
+      approved(
+        "gestoria_salio_envio",
+        "Hola, {{1}}. Tu pedido {{2}} de {{3}} salió hoy. Aquí sigues tu envío.",
+        true,
+      ),
     ]
-    const off = await call("rosa", "PUT", `${base}/whatsapp/notices`, { notice: "payment", enabled: false })
+    const off = await call("rosa", "PUT", `${base}/whatsapp/notices`, {
+      notice: "payment",
+      enabled: false,
+    })
     expect(off.status).toBe(200)
     expect(off.json.notices.find((n: Json) => n.notice === "payment").state).toBe("off")
     const stopped = await lateNotice("reminder", order!.id)
@@ -738,11 +842,16 @@ describe("los avisos del pedido", () => {
       body: "Hola, {nombre}. Te guardamos tu pedido {pedido} de {tienda}. Aquí ves cómo va.",
     })
     expect(ok.status).toBe(200)
-    const requested = asked.filter((a) => a.method === "POST" && a.url.pathname.endsWith("/message_templates"))
+    const requested = asked.filter(
+      (a) => a.method === "POST" && a.url.pathname.endsWith("/message_templates"),
+    )
     const custom = requested.find((a) => a.body?.name === "gestoria_pedido_confirmado_t1")
     expect(custom?.body?.components).toEqual(
       expect.arrayContaining([
-        expect.objectContaining({ type: "BODY", text: "Hola, {{1}}. Te guardamos tu pedido {{2}} de {{3}}. Aquí ves cómo va." }),
+        expect.objectContaining({
+          type: "BODY",
+          text: "Hola, {{1}}. Te guardamos tu pedido {{2}} de {{3}}. Aquí ves cómo va.",
+        }),
       ]),
     )
     // El botón sigue abriendo la página del pedido.
@@ -750,7 +859,9 @@ describe("los avisos del pedido", () => {
     const [saved] = await db.ownerDb
       .select()
       .from(storeWhatsappNotice)
-      .where(and(eq(storeWhatsappNotice.storeId, storeId), eq(storeWhatsappNotice.notice, "confirmed")))
+      .where(
+        and(eq(storeWhatsappNotice.storeId, storeId), eq(storeWhatsappNotice.notice, "confirmed")),
+      )
     expect(saved).toMatchObject({ notice: "confirmed", version: 1 })
     // Mientras WhatsApp revisa el texto de la tienda, sale el sugerido.
     const row = ok.json.notices.find((n: Json) => n.notice === "confirmed")
@@ -774,16 +885,25 @@ describe("perfil y frases", () => {
     })
     const back = await call("rosa", "PUT", `${base}/whatsapp/profile`, { iceBreakers: null })
     expect(back.json.iceBreakers).toEqual(back.json.suggested)
-    const twice = await call("rosa", "PUT", `${base}/whatsapp/profile`, { iceBreakers: ["Hola", "hola"] })
+    const twice = await call("rosa", "PUT", `${base}/whatsapp/profile`, {
+      iceBreakers: ["Hola", "hola"],
+    })
     expect(twice.status).toBe(400)
-    expect((await call("lucia", "PUT", `${base}/whatsapp/profile`, { iceBreakers: [] })).status).toBe(403)
+    expect(
+      (await call("lucia", "PUT", `${base}/whatsapp/profile`, { iceBreakers: [] })).status,
+    ).toBe(403)
   })
 
   it("si Meta no deja escribirlo (la app del celular), queda dicho y se puede copiar", async () => {
     meta.set(`POST /v25.0/${NUMBER_ID}/conversational_automation`, () =>
-      json({ error: { code: 100, message: "Not allowed", error_user_msg: "Cámbialo en tu app" } }, 400),
+      json(
+        { error: { code: 100, message: "Not allowed", error_user_msg: "Cámbialo en tu app" } },
+        400,
+      ),
     )
-    const res = await call("rosa", "PUT", `${base}/whatsapp/profile`, { iceBreakers: ["¿Tienen mi talla?"] })
+    const res = await call("rosa", "PUT", `${base}/whatsapp/profile`, {
+      iceBreakers: ["¿Tienen mi talla?"],
+    })
     expect(res.status).toBe(200)
     expect(res.json).toMatchObject({ problem: "Cámbialo en tu app", applied: null })
   })

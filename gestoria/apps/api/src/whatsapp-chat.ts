@@ -49,7 +49,13 @@ export const whatsappExtra = z.discriminatedUnion("type", [
     type: z.literal("choices"),
     button: z.string().max(20),
     options: z
-      .array(z.object({ id: z.string().max(100), title: z.string().max(24), note: z.string().max(72).optional() }))
+      .array(
+        z.object({
+          id: z.string().max(100),
+          title: z.string().max(24),
+          note: z.string().max(72).optional(),
+        }),
+      )
       .min(1)
       .max(10),
   }),
@@ -65,9 +71,11 @@ export function extraOf(detail: Record<string, unknown>): WhatsAppExtra | null {
 }
 
 const money = (cents: number, currency: string) =>
-  new Intl.NumberFormat("es", { style: "currency", currency, currencyDisplay: "narrowSymbol" }).format(
-    cents / 100,
-  )
+  new Intl.NumberFormat("es", {
+    style: "currency",
+    currency,
+    currencyDisplay: "narrowSymbol",
+  }).format(cents / 100)
 
 /** Hasta 3 botones de respuesta bajo el texto: van con el envío de texto de siempre. */
 export interface ReplyButtons {
@@ -87,7 +95,8 @@ export async function interactiveOf(
 ): Promise<WhatsAppInteractive | ReplyButtons | null> {
   if (extra.type === "location_request") return { type: "location_request", body: text }
   if (extra.type === "choices") {
-    const short = extra.options.length <= 3 && extra.options.every((o) => o.title.length <= 20 && !o.note)
+    const short =
+      extra.options.length <= 3 && extra.options.every((o) => o.title.length <= 20 && !o.note)
     if (short)
       return {
         type: "buttons",
@@ -111,7 +120,9 @@ export async function interactiveOf(
     if (!url) continue
     const price = money(card.priceCents, extra.currency)
     const before =
-      card.listCents && card.listCents > card.priceCents ? `${money(card.listCents, extra.currency)} → ` : ""
+      card.listCents && card.listCents > card.priceCents
+        ? `${money(card.listCents, extra.currency)} → `
+        : ""
     cards.push({
       imageUrl: url,
       body: `${card.name}\n${card.from ? "Desde " : ""}${before}${price}`,
@@ -152,7 +163,10 @@ export function wantedOf(
   replyId: string | undefined,
 ): { kind: "want" | "more"; productId: string } | { kind: "choice"; id: string } | null {
   if (!replyId) return null
-  const [kind, rest] = [replyId.slice(0, replyId.indexOf(":")), replyId.slice(replyId.indexOf(":") + 1)]
+  const [kind, rest] = [
+    replyId.slice(0, replyId.indexOf(":")),
+    replyId.slice(replyId.indexOf(":") + 1),
+  ]
   if ((kind === "want" || kind === "more") && z.uuid().safeParse(rest).success)
     return { kind, productId: rest }
   if (kind === "choice" && rest) return { kind: "choice", id: rest.slice(0, 100) }
@@ -270,7 +284,9 @@ export async function putLinesIn(
   const [last] = await tx
     .select()
     .from(storefrontCart)
-    .where(and(eq(storefrontCart.storeId, storeId), eq(storefrontCart.conversationId, conversationId)))
+    .where(
+      and(eq(storefrontCart.storeId, storeId), eq(storefrontCart.conversationId, conversationId)),
+    )
     .orderBy(desc(storefrontCart.updatedAt))
     .limit(1)
   let cart: typeof last | undefined = last

@@ -73,9 +73,11 @@ import { autoUnitCents, floorOf, type PricedVariant, type Quote } from "../prici
 import { addQuestionIn } from "../questions.js"
 import { COLLECTION_RANK } from "../settings.js"
 import { availableOf, heldIn } from "../stock-holds.js"
+import { conversationCartLinesIn } from "../storefront-cart.js"
 import { personalChatUrlIn } from "../storefront-chat.js"
 import { StoreError } from "../stores.js"
 import { momentWords } from "../time.js"
+import { CAROUSEL_CARDS, putLinesIn, type WhatsAppExtra } from "../whatsapp-chat.js"
 import { noteGapIn } from "./knowledge.js"
 import type { ToolDef } from "./model.js"
 import {
@@ -99,8 +101,6 @@ import {
 } from "./return-tools.js"
 import { amountsIn, percentsIn } from "./review.js"
 import { ToolProblem } from "./tool-problem.js"
-import { conversationCartLinesIn } from "../storefront-cart.js"
-import { CAROUSEL_CARDS, putLinesIn, type WhatsAppExtra } from "../whatsapp-chat.js"
 
 /**
  * Las herramientas de Sofi (paso B5, tablero 8). Cada una llama a la misma operación de negocio
@@ -1997,7 +1997,10 @@ function onlyWhatsApp(ctx: SofiToolContext) {
       "CANAL",
     )
   if (ctx.trace.whatsapp)
-    throw new ToolProblem("Ya mandas tarjetas, opciones o la ubicación en esta respuesta: una sola cosa", "DATOS")
+    throw new ToolProblem(
+      "Ya mandas tarjetas, opciones o la ubicación en esta respuesta: una sola cosa",
+      "DATOS",
+    )
 }
 
 /**
@@ -2127,7 +2130,9 @@ async function addToCart(ctx: SofiToolContext, args: z.infer<typeof SCHEMAS.add_
     if (!z.uuid().safeParse(args.variant_id).success)
       throw new ToolProblem("Usa el variant_id que devolvió search_products", "DATOS")
     const [variant] = (
-      await variantPrices(tx, ctx.storeId, ctx.today, [args.variant_id], undefined, { now: ctx.now })
+      await variantPrices(tx, ctx.storeId, ctx.today, [args.variant_id], undefined, {
+        now: ctx.now,
+      })
     ).filter((v) => v.id === args.variant_id)
     if (!variant || variant.status === "discontinued")
       throw new ToolProblem("Esa variante no está en el catálogo", "DATOS")
@@ -2138,7 +2143,9 @@ async function addToCart(ctx: SofiToolContext, args: z.infer<typeof SCHEMAS.add_
       return {
         ok: false,
         problem:
-          variant.stock > 0 ? `Solo quedan ${variant.stock}` : "Se agotó: ofrécele otra talla o avisarle cuando vuelva",
+          variant.stock > 0
+            ? `Solo quedan ${variant.stock}`
+            : "Se agotó: ofrécele otra talla o avisarle cuando vuelva",
       }
     const lines = await putLinesIn(
       tx,

@@ -116,13 +116,9 @@ export async function seedDemoWhatsApp(tx: Db, storeId: string): Promise<void> {
   await say(carla, 5, "sofi", "Para que el repartidor llegue sin perderse, mándame tu ubicación.", {
     whatsapp: { type: "location_request" },
   })
-  await say(
-    carla,
-    2,
-    "customer",
-    `(Mandó su ubicación) ${mapsLink(-12.1391, -76.9919)}`,
-    { location: { latitude: -12.1391, longitude: -76.9919 } },
-  )
+  await say(carla, 2, "customer", `(Mandó su ubicación) ${mapsLink(-12.1391, -76.9919)}`, {
+    location: { latitude: -12.1391, longitude: -76.9919 },
+  })
 
   // María: un carrito de WhatsApp con algo agotado (tablero 05, pantalla D).
   const maria = await chat("María Torres", "wa:51987333444", 20)

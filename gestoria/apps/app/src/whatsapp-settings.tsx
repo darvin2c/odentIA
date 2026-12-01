@@ -111,8 +111,12 @@ export function WhatsAppProfilePage() {
             </h2>
             <dl className="mt-2 grid gap-2 sm:grid-cols-2">
               <Row label="Nombre">{view.data.profile.name}</Row>
-              <Row label="Rubro">{view.data.profile.industry ?? "Lo dice tu catálogo cuando subas productos"}</Row>
-              <Row label="Página">{view.data.profile.website ?? "Todavía no tienes página: elígela en Tu marca"}</Row>
+              <Row label="Rubro">
+                {view.data.profile.industry ?? "Lo dice tu catálogo cuando subas productos"}
+              </Row>
+              <Row label="Página">
+                {view.data.profile.website ?? "Todavía no tienes página: elígela en Tu marca"}
+              </Row>
             </dl>
             <p className="mt-2 text-muted-foreground">
               Sale de lo que ya guardaste. Si lo cambias allá, cambia aquí.{" "}
@@ -140,7 +144,10 @@ export function WhatsAppProfilePage() {
             ) : (
               <ul className="mt-3 flex flex-col gap-2">
                 {list.map((phrase, index) => (
-                  <li key={phrase} className="flex items-center justify-between gap-2 rounded-lg border px-3 py-2">
+                  <li
+                    key={phrase}
+                    className="flex items-center justify-between gap-2 rounded-lg border px-3 py-2"
+                  >
                     <span className="min-w-0 break-words">{phrase}</span>
                     <Button
                       variant="ghost"
@@ -173,15 +180,26 @@ export function WhatsAppProfilePage() {
                     placeholder="¿Hacen envíos?"
                   />
                 </div>
-                <Button type="submit" variant="outline" className="min-h-11" disabled={!draft.trim()}>
+                <Button
+                  type="submit"
+                  variant="outline"
+                  className="min-h-11"
+                  disabled={!draft.trim()}
+                >
                   Agregar
                 </Button>
               </form>
             ) : (
-              <p className="mt-3 text-muted-foreground">Ya tienes {MAX_PHRASES}. Quita una para escribir otra.</p>
+              <p className="mt-3 text-muted-foreground">
+                Ya tienes {MAX_PHRASES}. Quita una para escribir otra.
+              </p>
             )}
             <div className="mt-4 flex flex-wrap gap-2">
-              <Button className="min-h-11" disabled={!changed || save.isPending} onClick={() => save.mutate(list)}>
+              <Button
+                className="min-h-11"
+                disabled={!changed || save.isPending}
+                onClick={() => save.mutate(list)}
+              >
                 {save.isPending ? "Guardando…" : "Guardar"}
               </Button>
               <Button
@@ -247,7 +265,10 @@ interface NoticesView {
   notices: NoticeRow[]
 }
 
-const STATE_WORDS: Record<NoticeState, { label: string; variant: "success" | "outline" | "destructive" }> = {
+const STATE_WORDS: Record<
+  NoticeState,
+  { label: string; variant: "success" | "outline" | "destructive" }
+> = {
   approved: { label: "Aprobado", variant: "success" },
   pending: { label: "En revisión", variant: "outline" },
   rejected: { label: "Rechazado", variant: "destructive" },
@@ -268,10 +289,12 @@ function Sample({ text }: { text: string }) {
     <>
       {text.split(/(\{nombre\}|\{pedido\}|\{tienda\}|\{monto\})/).map((part, i) =>
         FIELD_WORDS[part] ? (
+          // biome-ignore lint/suspicious/noArrayIndexKey: los trozos de un texto no tienen otro nombre
           <span key={i} className="rounded bg-muted px-1 text-muted-foreground">
             {FIELD_WORDS[part]}
           </span>
         ) : (
+          // biome-ignore lint/suspicious/noArrayIndexKey: los trozos de un texto no tienen otro nombre
           <span key={i}>{part}</span>
         ),
       )}
@@ -308,7 +331,8 @@ export function WhatsAppNoticesPage() {
     onError: (error) => toast.error(submitErrorMessage(error)),
   })
   const retry = useMutation({
-    mutationFn: () => api<NoticesView>(`/api/stores/${store.id}/whatsapp/setup`, { method: "POST" }),
+    mutationFn: () =>
+      api<NoticesView>(`/api/stores/${store.id}/whatsapp/setup`, { method: "POST" }),
     onSuccess: (saved) => queryClient.setQueryData(key, saved),
     onError: (error) => toast.error(submitErrorMessage(error)),
   })
@@ -336,14 +360,18 @@ export function WhatsAppNoticesPage() {
             </p>
           ) : !view.data.checked ? (
             <p className="rounded-lg bg-muted px-4 py-3">
-              Ahora no pudimos preguntarle a WhatsApp cómo van. Vuelve a abrir esta página en un rato.
+              Ahora no pudimos preguntarle a WhatsApp cómo van. Vuelve a abrir esta página en un
+              rato.
             </p>
           ) : null}
           <ul className="flex flex-col divide-y rounded-xl border bg-card">
             {view.data.notices.map((row) => {
               const state = STATE_WORDS[row.state]
               return (
-                <li key={row.notice} className="flex flex-col gap-2 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
+                <li
+                  key={row.notice}
+                  className="flex flex-col gap-2 px-4 py-3 sm:flex-row sm:items-center sm:justify-between"
+                >
                   <div className="min-w-0">
                     <p className="flex flex-wrap items-center gap-2 font-medium">
                       {row.label}
@@ -357,15 +385,17 @@ export function WhatsAppNoticesPage() {
                     ) : null}
                   </div>
                   <div className="flex shrink-0 items-center gap-3">
-                    <label className="flex min-h-11 items-center gap-2">
+                    <div className="flex min-h-11 items-center gap-2">
                       <Switch
                         checked={row.enabled}
                         disabled={toggle.isPending}
-                        onCheckedChange={(enabled: boolean) => toggle.mutate({ notice: row.notice, enabled })}
+                        onCheckedChange={(enabled: boolean) =>
+                          toggle.mutate({ notice: row.notice, enabled })
+                        }
                         aria-label={`${row.enabled ? "Apagar" : "Encender"} «${row.label}»`}
                       />
                       <span>{row.enabled ? "Encendido" : "Apagado"}</span>
-                    </label>
+                    </div>
                     <Button variant="outline" className="min-h-11" onClick={() => setEditing(row)}>
                       Ajustar
                     </Button>
@@ -377,7 +407,12 @@ export function WhatsAppNoticesPage() {
           {missing && view.data.connected ? (
             <div className="flex flex-wrap items-center gap-2">
               <p>Algún aviso no se pudo crear en tu WhatsApp.</p>
-              <Button variant="outline" className="min-h-11" disabled={retry.isPending} onClick={() => retry.mutate()}>
+              <Button
+                variant="outline"
+                className="min-h-11"
+                disabled={retry.isPending}
+                onClick={() => retry.mutate()}
+              >
                 {retry.isPending ? "Creando…" : "Volver a crearlos"}
               </Button>
             </div>
@@ -421,13 +456,14 @@ function AdjustNotice({
         body: { notice: row.notice, body: next },
       }),
   })
-  const fieldError =
-    save.error instanceof ApiError ? (save.error.fields.body ?? null) : null
+  const fieldError = save.error instanceof ApiError ? (save.error.fields.body ?? null) : null
   const finish = (next: string | null) =>
     save.mutate(next, {
       onSuccess: (view) => {
         onSaved(view)
-        toast.success(next ? "Lo mandamos a revisión de WhatsApp" : "Vuelve a salir el texto sugerido")
+        toast.success(
+          next ? "Lo mandamos a revisión de WhatsApp" : "Vuelve a salir el texto sugerido",
+        )
         onClose()
       },
     })
@@ -484,7 +520,12 @@ function AdjustNotice({
           rechaza.
         </p>
         {row.custom ? (
-          <Button type="button" variant="ghost" disabled={save.isPending} onClick={() => finish(null)}>
+          <Button
+            type="button"
+            variant="ghost"
+            disabled={save.isPending}
+            onClick={() => finish(null)}
+          >
             Volver al texto sugerido
           </Button>
         ) : null}

@@ -231,7 +231,10 @@ const fakeMeta = (async (input: string | URL | Request, init: RequestInit = {}) 
           status: "APPROVED",
           category: "UTILITY",
           components: [
-            { type: "BODY", text: "Hola, {{1}}. Tu pedido {{2}} en {{3}} quedó confirmado. Aquí ves cómo va." },
+            {
+              type: "BODY",
+              text: "Hola, {{1}}. Tu pedido {{2}} en {{3}} quedó confirmado. Aquí ves cómo va.",
+            },
           ],
         },
         {
@@ -261,13 +264,23 @@ const fakeMeta = (async (input: string | URL | Request, init: RequestInit = {}) 
           language: "es",
           status: "APPROVED",
           category: "UTILITY",
-          components: [{ type: "BODY", text: "Hola, {{1}}. Tu pedido {{2}} de {{3}} salió hoy. Aquí sigues tu envío." }],
+          components: [
+            {
+              type: "BODY",
+              text: "Hola, {{1}}. Tu pedido {{2}} de {{3}} salió hoy. Aquí sigues tu envío.",
+            },
+          ],
         },
       ],
     })
-  if (url.pathname.endsWith("/messages")) return reply({ messages: [{ id: `wamid.${randomUUID()}` }] })
+  if (url.pathname.endsWith("/messages"))
+    return reply({ messages: [{ id: `wamid.${randomUUID()}` }] })
   if (/\/\d+$/.test(url.pathname))
-    return reply({ id: "1379498931910941", display_phone_number: "+51 987 654 321", verified_name: "Calzados Rosa" })
+    return reply({
+      id: "1379498931910941",
+      display_phone_number: "+51 987 654 321",
+      verified_name: "Calzados Rosa",
+    })
   return reply({ success: true })
 }) as typeof fetch
 const demoWhatsApp =
@@ -380,7 +393,10 @@ if (ANDROID) {
   // en su día.
   const offset = Math.max(-12, Math.min(14, 12 - new Date().getUTCHours()))
   const zone = offset === 0 ? "Etc/GMT" : `Etc/GMT${offset > 0 ? "-" : "+"}${Math.abs(offset)}`
-  await db.ownerDb.update(store).set({ timeZone: zone }).where(inArray(store.id, [STORE_ID, HOJA_ID]))
+  await db.ownerDb
+    .update(store)
+    .set({ timeZone: zone })
+    .where(inArray(store.id, [STORE_ID, HOJA_ID]))
 }
 // Lucía atiende con el rol de Ventas: la Ayuda le dice lo que su rol no hace.
 const lucia = PEOPLE.lucia
@@ -706,9 +722,11 @@ const account = createServer(async (request, response) => {
   // Registrarse y pedir un correo desde la app (tablero 04): la cuenta de mentira no envía nada.
   if (
     request.method === "POST" &&
-    ["/api/auth/sign-up/email", "/api/auth/send-verification-email", "/api/auth/access-link/request"].includes(
-      url.pathname,
-    )
+    [
+      "/api/auth/sign-up/email",
+      "/api/auth/send-verification-email",
+      "/api/auth/access-link/request",
+    ].includes(url.pathname)
   )
     return json(200, { status: true })
   // El botón del correo abre la app con su enlace (`adb … VIEW`): la cuenta lo da por confirmado y
@@ -718,7 +736,10 @@ const account = createServer(async (request, response) => {
     if (request.headers.origin === ACCOUNT)
       response.setHeader("set-cookie", "reparto_qa=kevin; Path=/api/auth; HttpOnly; SameSite=Lax")
     const k = PEOPLE.kevin
-    return json(200, { status: true, user: { id: k.id, email: k.email, name: k.name, emailVerified: true } })
+    return json(200, {
+      status: true,
+      user: { id: k.id, email: k.email, name: k.name, emailVerified: true },
+    })
   }
   // La prueba Android comprueba que la cookie vuelve con la petición de sesión y del token.
   if (

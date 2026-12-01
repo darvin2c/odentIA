@@ -6,7 +6,12 @@ import {
   WHATSAPP_ORDER_NOTICES,
   type WhatsappOrderNotice,
 } from "@gestoria/db"
-import type { ChannelAdapterDeps, OutboundMessage, ProviderTemplate, TemplateRequest } from "@odentia/channels"
+import type {
+  ChannelAdapterDeps,
+  OutboundMessage,
+  ProviderTemplate,
+  TemplateRequest,
+} from "@odentia/channels"
 import { whatsappCloudApiAdapter } from "@odentia/channels"
 import { and, eq } from "drizzle-orm"
 import { z } from "zod"
@@ -132,12 +137,10 @@ export function customBodyProblem(notice: WhatsappOrderNotice, body: string): st
   if (/\{(?!(nombre|pedido|tienda|monto)\})[^}]*\}/.test(text))
     return "Usa solo {nombre}, {pedido}, {tienda} y {monto}."
   if (!text.includes("{pedido}")) return "Deja {pedido}: así la clienta sabe de qué pedido es."
-  if (text.includes("{monto}") && notice !== "payment")
-    return "{monto} va solo en «Recordar pago»."
+  if (text.includes("{monto}") && notice !== "payment") return "{monto} va solo en «Recordar pago»."
   if (/^\s*\{/.test(text) || /\}\s*$/.test(text))
     return "WhatsApp no deja empezar ni terminar con un dato: agrega una palabra antes o después."
-  if (/https?:\/\/|www\./i.test(text))
-    return "Sin enlaces: el botón ya abre la página del pedido."
+  if (/https?:\/\/|www\./i.test(text)) return "Sin enlaces: el botón ya abre la página del pedido."
   return null
 }
 
@@ -223,7 +226,8 @@ export function noticeRows(
     const custom = mine?.customBody ? find(customName(notice, mine.version)) : undefined
     const customState = mine?.customBody ? (templates ? stateOf(custom) : null) : null
     const enabled = mine?.enabled ?? true
-    const live = customState === "approved" ? "approved" : templates ? stateOf(suggested) : "missing"
+    const live =
+      customState === "approved" ? "approved" : templates ? stateOf(suggested) : "missing"
     return {
       notice,
       label: spec.label,
@@ -259,7 +263,8 @@ export async function ensureNoticeTemplates(
     const spec = NOTICE_SPECS[notice]
     const mine = saved.find((row) => row.notice === notice)
     const wanted = [{ name: spec.name, body: spec.body }]
-    if (mine?.customBody) wanted.push({ name: customName(notice, mine.version), body: mine.customBody })
+    if (mine?.customBody)
+      wanted.push({ name: customName(notice, mine.version), body: mine.customBody })
     for (const want of wanted) {
       if (existing.some((t) => t.name === want.name && t.language === NOTICE_LANGUAGE)) continue
       // Un aviso con botón necesita la página de la tienda (su link de Tu marca).
@@ -311,7 +316,9 @@ export async function noticeMessage(
   if (mine && !mine.enabled) return { kind: null, reason: "off" }
   const spec = NOTICE_SPECS[notice]
   const approved = (name: string) =>
-    templates.find((t) => t.name === name && t.language === NOTICE_LANGUAGE && t.status === "aprobada")
+    templates.find(
+      (t) => t.name === name && t.language === NOTICE_LANGUAGE && t.status === "aprobada",
+    )
   const custom = mine?.customBody ? approved(customName(notice, mine.version)) : undefined
   const template = custom ?? approved(spec.name)
   if (!template) return { kind: null, reason: "not_approved" }
@@ -384,7 +391,8 @@ export async function saveNotice(
       .where(
         and(eq(storeWhatsappNotice.storeId, storeId), eq(storeWhatsappNotice.notice, input.notice)),
       )
-    const changesBody = input.body !== undefined && (input.body ?? null) !== (before?.customBody ?? null)
+    const changesBody =
+      input.body !== undefined && (input.body ?? null) !== (before?.customBody ?? null)
     const row = {
       enabled: input.enabled ?? before?.enabled ?? true,
       customBody: input.body === undefined ? (before?.customBody ?? null) : input.body,

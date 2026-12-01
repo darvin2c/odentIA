@@ -50,9 +50,7 @@ export async function inbox(db: Db, person: Person, storeId: string) {
         assignedTo: accountCopy.name,
         assignedToMe: sql<boolean>`coalesce(${conversation.assignedUserId}=${person.userId},false)`,
         // Lo último dice qué llegó: la ubicación, el carrito o lo que tocó (lienzo de WhatsApp).
-        preview: sql<
-          string | null
-        >`(select case when m.detail ? 'location' then '📍 Ubicación'
+        preview: sql<string | null>`(select case when m.detail ? 'location' then '📍 Ubicación'
             when m.detail ? 'whatsappCart' then '🛒 Carrito de WhatsApp'
             when m.detail ? 'tapped' then 'Tocó «' || left(m.detail->>'tapped',40) || '»'
             else left(m.text,120) end

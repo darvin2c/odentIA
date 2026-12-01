@@ -576,7 +576,14 @@ export const HELP_SCREENS = {
     opens: "settings",
     purpose:
       "Ver los cuatro avisos del pedido que salen por WhatsApp pasadas las 24 horas (pedido confirmado, recordar pago, salió el envío y pedido entregado), si WhatsApp los aprobó, ajustar sus palabras o apagar uno.",
-    terms: ["avisos del pedido", "mensaje aprobado", "plantilla", "recordar pago", "apagar aviso", "ajustar"],
+    terms: [
+      "avisos del pedido",
+      "mensaje aprobado",
+      "plantilla",
+      "recordar pago",
+      "apagar aviso",
+      "ajustar",
+    ],
   },
   avisos: {
     label: "Avisos al celular",

@@ -885,8 +885,8 @@ function WhatsAppPiece({ bit, currency }: { bit: WhatsAppBit; currency: string }
       <div className="mt-1 flex flex-col gap-1">
         <p className="font-medium">🛒 Carrito de WhatsApp</p>
         <ul className="flex flex-col gap-0.5">
-          {bit.lines.map((line, i) => (
-            <li key={i}>
+          {bit.lines.map((line) => (
+            <li key={line.code}>
               {line.quantity} × {line.name ?? `Código «${line.code}» que no está en tu catálogo`}
               {line.soldOut ? " · se agotó" : ""}
             </li>
@@ -906,8 +906,8 @@ function WhatsAppPiece({ bit, currency }: { bit: WhatsAppBit; currency: string }
           «Lo quiero»
         </p>
         <ul className="mt-1 flex gap-2 overflow-x-auto pb-1">
-          {bit.cards.map((card, i) => (
-            <li key={i} className="min-w-28 shrink-0 rounded-lg border bg-card px-2 py-1">
+          {bit.cards.map((card) => (
+            <li key={card.name} className="min-w-28 shrink-0 rounded-lg border bg-card px-2 py-1">
               <span className="block truncate">{card.name}</span>
               <span className="font-medium">{money(card.priceCents, currency)}</span>
             </li>

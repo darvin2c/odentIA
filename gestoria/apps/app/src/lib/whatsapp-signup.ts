@@ -32,7 +32,9 @@ const text = (value: unknown): string | null =>
   typeof value === "string" && value.trim() ? value.trim() : null
 
 const id = (value: unknown): string | null =>
-  typeof value === "number" && Number.isSafeInteger(value) && value > 0 ? String(value) : text(value)
+  typeof value === "number" && Number.isSafeInteger(value) && value > 0
+    ? String(value)
+    : text(value)
 
 /** `{ type: "WA_EMBEDDED_SIGNUP", event, data }`, o nulo si no es un aviso de la ventana. */
 export function readSessionEvent(raw: unknown): SessionEvent | null {

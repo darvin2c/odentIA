@@ -59,7 +59,8 @@ export type WhatsAppInteractive =
   /** Una foto con hasta 3 botones de respuesta. */
   | { type: "photo_buttons"; imageUrl: string; body: string; replies: WhatsAppReply[] }
 
-const cut = (value: string, max: number) => (value.length > max ? `${value.slice(0, max - 1)}…` : value)
+const cut = (value: string, max: number) =>
+  value.length > max ? `${value.slice(0, max - 1)}…` : value
 
 const reply = (r: WhatsAppReply) => ({
   type: "reply",
@@ -88,7 +89,10 @@ export function interactiveBody(to: string, message: WhatsAppInteractive): Recor
         ...footer(message.footer),
         action: {
           name: "cta_url",
-          parameters: { display_text: cut(message.button.title, BUTTON_TITLE_MAX), url: url.toString() },
+          parameters: {
+            display_text: cut(message.button.title, BUTTON_TITLE_MAX),
+            url: url.toString(),
+          },
         },
       },
     }
@@ -110,7 +114,9 @@ export function interactiveBody(to: string, message: WhatsAppInteractive): Recor
               rows: rows.map((row) => ({
                 id: row.id.slice(0, 200),
                 title: cut(row.title, LIST_ROW_TITLE_MAX),
-                ...(row.description ? { description: cut(row.description, LIST_ROW_DESCRIPTION_MAX) } : {}),
+                ...(row.description
+                  ? { description: cut(row.description, LIST_ROW_DESCRIPTION_MAX) }
+                  : {}),
               })),
             },
           ],
@@ -131,7 +137,8 @@ export function interactiveBody(to: string, message: WhatsAppInteractive): Recor
   }
   if (message.type === "carousel") {
     const cards = message.cards.slice(0, CAROUSEL_MAX_CARDS)
-    if (cards.length < CAROUSEL_MIN_CARDS) throw new Error("WhatsApp: un carrusel necesita al menos 2 tarjetas")
+    if (cards.length < CAROUSEL_MIN_CARDS)
+      throw new Error("WhatsApp: un carrusel necesita al menos 2 tarjetas")
     return {
       ...base,
       type: "interactive",
@@ -162,7 +169,8 @@ export function interactiveBody(to: string, message: WhatsAppInteractive): Recor
     }
   }
   const replies = message.replies.slice(0, 3)
-  if (replies.length === 0) throw new Error("WhatsApp: la foto con botones necesita al menos un botón")
+  if (replies.length === 0)
+    throw new Error("WhatsApp: la foto con botones necesita al menos un botón")
   return {
     ...base,
     type: "interactive",
@@ -246,7 +254,9 @@ export async function updateWhatsAppProfile(
       method: "POST",
       body: {
         messaging_product: "whatsapp",
-        ...(profile.description !== undefined ? { description: cut(profile.description, 512) } : {}),
+        ...(profile.description !== undefined
+          ? { description: cut(profile.description, 512) }
+          : {}),
         ...(profile.websites ? { websites: profile.websites.slice(0, 2) } : {}),
         ...(profile.vertical ? { vertical: profile.vertical } : {}),
       },
@@ -276,7 +286,9 @@ export async function setWhatsAppIceBreakers(
     (cfg) => `${cfg.phoneNumberId}/conversational_automation`,
     {
       method: "POST",
-      body: { prompts: prompts.slice(0, ICE_BREAKERS_MAX).map((p) => cut(p, ICE_BREAKER_LENGTH_MAX)) },
+      body: {
+        prompts: prompts.slice(0, ICE_BREAKERS_MAX).map((p) => cut(p, ICE_BREAKER_LENGTH_MAX)),
+      },
     },
     deps,
   )

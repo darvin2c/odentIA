@@ -6,8 +6,8 @@ import {
   MAX_PHOTO_BYTES,
   productPhoto,
   storeEvent,
-  storeMetaApp,
   storeLink,
+  storeMetaApp,
   storeWhatsapp,
   storeWhatsappNotice,
   type WhatsappLostReason,
@@ -19,15 +19,15 @@ import {
   type InboundContent,
   inspectOwnAppToken,
   listAccountNumbers,
-  markWhatsAppRead,
   MetaSignupError,
+  markWhatsAppRead,
   type OutboundMessage,
   OwnAppTokenError,
-  type ProviderTemplate,
   ProviderRejectedError,
+  type ProviderTemplate,
+  sendWhatsAppInteractive,
   splitWhatsAppWebhook,
   subscribeAppToAccount,
-  sendWhatsAppInteractive,
   verifyMetaChallenge,
   WHATSAPP_TOKEN_REJECTED_CODE,
   type WhatsAppInteractive,
@@ -47,11 +47,11 @@ import type { Storage } from "./files.js"
 import { matchingTemplate, usableTemplate } from "./inbox-templates.js"
 import { whatsappPhotoUrl } from "./media.js"
 import { saveChannelMedia } from "./message-attachments.js"
-import { storefrontOrderUrl } from "./storefront-payment.js"
 import { checkPilotVersion, lockSettings, pilotFor } from "./pilot-meta.js"
 import { openSecret, sealSecret } from "./secrets.js"
 import { answer, type SofiDeps } from "./sofi/sofi.js"
 import { claimWebCartIn } from "./storefront-messages.js"
+import { storefrontOrderUrl } from "./storefront-payment.js"
 import { inStore, StoreError } from "./stores.js"
 import {
   cartFromWhatsAppIn,
@@ -553,7 +553,10 @@ export async function connectWhatsApp(
 export const whatsappSignupInput = z.object({
   /** Lo que devuelve la ventana de Meta: vive 30 segundos y sirve una vez. */
   code: z.string().trim().min(10).max(2000),
-  wabaId: z.string().trim().regex(/^\d{5,30}$/),
+  wabaId: z
+    .string()
+    .trim()
+    .regex(/^\d{5,30}$/),
   phoneNumberId: z
     .string()
     .trim()
@@ -887,8 +890,7 @@ export async function receiveWhatsApp(
         continue
       }
       // «Lo quiero» de una tarjeta: llega el producto exacto, no una frase que interpretar.
-      const tapped =
-        message.content.type === "text" ? wantedOf(message.content.replyId) : null
+      const tapped = message.content.type === "text" ? wantedOf(message.content.replyId) : null
       const tappedName =
         tapped && tapped.kind !== "choice"
           ? await productNameIn(ownerDb, storeId, tapped.productId)
@@ -916,7 +918,9 @@ export async function receiveWhatsApp(
                 },
               }
             : {}),
-          ...(message.externalMessageId ? { inboundId: message.externalMessageId.slice(0, 200) } : {}),
+          ...(message.externalMessageId
+            ? { inboundId: message.externalMessageId.slice(0, 200) }
+            : {}),
         }
         const [saved] = await tx
           .insert(conversationMessage)
@@ -1096,7 +1100,11 @@ async function saveWhatsAppCart(
         text: text.slice(0, 4000),
         externalId: order.externalMessageId.slice(0, 200),
         actorUserId: WHATSAPP_ACTOR,
-        detail: { inboundReview: "message", whatsappCart: lines, inboundId: order.externalMessageId.slice(0, 200) },
+        detail: {
+          inboundReview: "message",
+          whatsappCart: lines,
+          inboundId: order.externalMessageId.slice(0, 200),
+        },
       })
       .onConflictDoNothing()
       .returning({ id: conversationMessage.id })
@@ -1128,7 +1136,12 @@ async function saveWhatsAppCart(
 /** Una dirección que ya trae un punto (un enlace de mapa o coordenadas). */
 const POINT_IN_ADDRESS = String.raw`google\.[a-z.]+/maps|maps\.app\.goo\.gl|-?[0-9]{1,3}\.[0-9]+,\s*-?[0-9]{1,3}\.[0-9]+`
 
-async function locationOnOrderIn(ownerDb: Db, storeId: string, conversationId: string, link: string) {
+async function locationOnOrderIn(
+  ownerDb: Db,
+  storeId: string,
+  conversationId: string,
+  link: string,
+) {
   await ownerDb.execute(sql`
     update sale_order set address = left(case when btrim(address) = '' then ${link}
         else address || ' · ' || ${link} end, 500), updated_at = now()
@@ -1452,9 +1465,18 @@ export async function sendWhatsApp(
         kind = template
         // Un mensaje aprobado con botón a la página del pedido: el último pedido de este chat.
         if (kind.type === "template" && !kind.link) {
-          const link = await templateLinkIn(ownerDb, rows ?? [], kind, message.storeId, message.chatId, mediaKey)
+          const link = await templateLinkIn(
+            ownerDb,
+            rows ?? [],
+            kind,
+            message.storeId,
+            message.chatId,
+            mediaKey,
+          )
           if (link === false) {
-            await finish("waiting_template", { error: "Ese mensaje lleva el botón del pedido y este chat no tiene uno" })
+            await finish("waiting_template", {
+              error: "Ese mensaje lleva el botón del pedido y este chat no tiene uno",
+            })
             run.late++
             return
           }
@@ -1473,7 +1495,11 @@ export async function sendWhatsApp(
           kind = { type: "text", text: shaped.body, buttons: shaped.replies }
         else if (shaped) interactive = shaped
         else if (button)
-          interactive = { type: "link", body: button.body, button: { title: "Ver mi pedido", url: button.url } }
+          interactive = {
+            type: "link",
+            body: button.body,
+            button: { title: "Ver mi pedido", url: button.url },
+          }
       }
       try {
         const plain = () =>
@@ -1490,9 +1516,15 @@ export async function sendWhatsApp(
             await sendWhatsAppInteractive(line.config, message.thread, interactive, {
               fetch: deps.fetch,
             }).catch((error: unknown) => {
-              if (!(error instanceof ProviderRejectedError) || error.code === WHATSAPP_TOKEN_REJECTED_CODE)
+              if (
+                !(error instanceof ProviderRejectedError) ||
+                error.code === WHATSAPP_TOKEN_REJECTED_CODE
+              )
                 throw error
-              console.warn("gestoria-api: WhatsApp no aceptó el mensaje interactivo; sale el texto", error.message)
+              console.warn(
+                "gestoria-api: WhatsApp no aceptó el mensaje interactivo; sale el texto",
+                error.message,
+              )
               return plain()
             })
           : await sendContent(
@@ -1507,7 +1539,10 @@ export async function sendWhatsApp(
         run.sent++
         // La foto del producto que mandó Sofi (`send_photo`), después del texto. Si no sale, el
         // texto ya salió: no se reintenta ni se marca el mensaje.
-        for (const photo of (kind.type === "text" && !interactive ? photosOf(message.detail) : []).slice(0, 3)) {
+        for (const photo of (kind.type === "text" && !interactive
+          ? photosOf(message.detail)
+          : []
+        ).slice(0, 3)) {
           const url = await photoUrlFor(ownerDb, deps, mediaKey, photo, now)
           if (!url) continue
           await whatsappCloudApiAdapter
@@ -1566,9 +1601,9 @@ async function templateLinkIn(
     select id from sale_order where store_id = ${storeId} and conversation_id = ${chatId}
       and not test and state <> 'cancelled' order by created_at desc limit 1`)
   if (!order) return false
-  const url = await ownerDb.transaction((tx) =>
-    storefrontOrderUrl(tx as unknown as Db, storeId, order.id, key),
-  ).catch(() => null)
+  const url = await ownerDb
+    .transaction((tx) => storefrontOrderUrl(tx as unknown as Db, storeId, order.id, key))
+    .catch(() => null)
   return url ? url.slice(url.lastIndexOf("/") + 1) : false
 }
 

@@ -1,10 +1,10 @@
 import {
   type Db,
-  product,
   type ProductIndustry,
-  storeReturnPolicy,
+  product,
   store,
   storeLink,
+  storeReturnPolicy,
   storeWhatsappProfile,
 } from "@gestoria/db"
 import {
@@ -85,7 +85,7 @@ export async function profileFactsIn(tx: Db, storeId: string): Promise<StoreProf
     .where(and(eq(storeLink.storeId, storeId), eq(storeLink.current, true)))
   const [policy] = await tx
     .select({ n: count() })
-    
+
     .from(storeReturnPolicy)
     .where(eq(storeReturnPolicy.storeId, storeId))
   const [saved] = await tx
@@ -198,4 +198,3 @@ export async function applyProfile(
     .onConflictDoUpdate({ target: storeWhatsappProfile.storeId, set: row })
   return { ok: !problem, problem }
 }
-

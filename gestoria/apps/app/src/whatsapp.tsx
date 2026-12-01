@@ -1,5 +1,4 @@
 import { Badge, Button, FieldGroup, toast } from "@odentia/ui"
-import { Link } from "@tanstack/react-router"
 import {
   ErrorState,
   FormDrawer,
@@ -9,13 +8,19 @@ import {
   useFormSurface,
 } from "@odentia/ui-patterns"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
+import { Link } from "@tanstack/react-router"
 import { MessageCircle } from "lucide-react"
 import { type ReactNode, useCallback, useEffect, useRef, useState } from "react"
 import { z } from "zod"
 import { IntegrationsCrumb } from "./integrations-crumb"
 import { API_URL, ApiError, api } from "./lib/api"
 import { when } from "./lib/orders"
-import { fromFacebook, LOST_WORDS, readSessionEvent, type SessionEvent } from "./lib/whatsapp-signup"
+import {
+  fromFacebook,
+  LOST_WORDS,
+  readSessionEvent,
+  type SessionEvent,
+} from "./lib/whatsapp-signup"
 import { StoreHeader, useStoreContext } from "./stores"
 
 /**
@@ -288,13 +293,23 @@ export function WhatsAppPage() {
  * pantalla A). Lo de los «!» lo dice Meta de la coexistencia con la app WhatsApp Business.
  */
 const BEFORE_CONNECT: { ok: boolean; text: ReactNode }[] = [
-  { ok: true, text: <>Sigues usando tu <b>WhatsApp Business</b> del celular, con el mismo número.</> },
+  {
+    ok: true,
+    text: (
+      <>
+        Sigues usando tu <b>WhatsApp Business</b> del celular, con el mismo número.
+      </>
+    ),
+  },
   { ok: true, text: "Lo que escribas desde el celular también se ve en la Bandeja." },
   { ok: true, text: "Tus chats de antes se quedan en tu celular. A gestorIA llegan los nuevos." },
   { ok: false, text: "Tus listas de difusión quedan solo para leer." },
   { ok: false, text: "Se apagan los mensajes temporales y los de «ver una vez»." },
   { ok: false, text: "Los grupos no pasan a gestorIA." },
-  { ok: false, text: "WhatsApp Web y tus otros equipos se desenlazan: los vuelves a enlazar después." },
+  {
+    ok: false,
+    text: "WhatsApp Web y tus otros equipos se desenlazan: los vuelves a enlazar después.",
+  },
   { ok: false, text: "Abre la app del celular al menos cada dos semanas. Si no, se desconecta." },
 ]
 
@@ -305,6 +320,7 @@ function BeforeConnect() {
         <h3 className="font-semibold">Antes de conectar: lo que cambia en tu celular</h3>
         <ul className="mt-2 flex flex-col gap-1.5">
           {BEFORE_CONNECT.map((line, i) => (
+            // biome-ignore lint/suspicious/noArrayIndexKey: una lista fija, que no cambia de orden
             <li key={i} className="flex gap-2">
               <span
                 aria-hidden
@@ -387,7 +403,11 @@ function Connected({
         <Fact label="Nombre en WhatsApp">{line.verifiedName ?? "Meta no lo dijo"}</Fact>
         <Fact label="Conectado desde">{when(line.connectedAt)}</Fact>
         <Fact label="Tu app del celular">
-          {line.businessApp ? "Sigue funcionando" : line.connectedWith === "keys" ? "Número de prueba" : "No la usa"}
+          {line.businessApp
+            ? "Sigue funcionando"
+            : line.connectedWith === "keys"
+              ? "Número de prueba"
+              : "No la usa"}
         </Fact>
       </dl>
       {week ? (
@@ -466,7 +486,9 @@ function SubLine({
   storeId: string
   title: string
   detail: string
-  to: "/s/$id/settings/integrations/whatsapp/profile" | "/s/$id/settings/integrations/whatsapp/notices"
+  to:
+    | "/s/$id/settings/integrations/whatsapp/profile"
+    | "/s/$id/settings/integrations/whatsapp/notices"
   action: string
 }) {
   return (
@@ -501,14 +523,21 @@ function Lost({
   const lost = status.lost!
   return (
     <div className="flex flex-col gap-4 text-sm">
-      <div role="alert" className="rounded-lg border border-destructive/40 bg-destructive/5 px-4 py-3">
+      <div
+        role="alert"
+        className="rounded-lg border border-destructive/40 bg-destructive/5 px-4 py-3"
+      >
         <p className="font-semibold">Tu WhatsApp se desconectó {when(lost.at)}.</p>
         <p>{LOST_WORDS[lost.reason ?? "unknown"] ?? LOST_WORDS.unknown}</p>
       </div>
       <dl className="grid gap-3 sm:grid-cols-3">
         <Fact label="Los chats que ya llegaron">Se quedan en la Bandeja.</Fact>
-        <Fact label="Lo que te escriban ahora">Llega solo a tu celular. Sofi no responde por WhatsApp.</Fact>
-        <Fact label="Los avisos del pedido">Quedan esperando y salen al reconectar, si todavía sirven.</Fact>
+        <Fact label="Lo que te escriban ahora">
+          Llega solo a tu celular. Sofi no responde por WhatsApp.
+        </Fact>
+        <Fact label="Los avisos del pedido">
+          Quedan esperando y salen al reconectar, si todavía sirven.
+        </Fact>
       </dl>
       <div className="flex flex-wrap items-center gap-2">
         {status.facebook ? (
@@ -565,7 +594,12 @@ function loadFacebookSdk(config: { appId: string; graphVersion: string }): Promi
     host.fbAsyncInit = () => {
       const sdk = host.FB
       if (!sdk) return fail()
-      sdk.init({ appId: config.appId, autoLogAppEvents: true, xfbml: true, version: config.graphVersion })
+      sdk.init({
+        appId: config.appId,
+        autoLogAppEvents: true,
+        xfbml: true,
+        version: config.graphVersion,
+      })
       resolve(sdk)
     }
     const script = document.createElement("script")
@@ -604,14 +638,24 @@ function FacebookConnect({
   const [phase, setPhase] = useState<Phase>("idle")
   const [problem, setProblem] = useState<string | null>(null)
   const attempt = useRef(0)
-  const session = useRef<{ code: string | null; event: SessionEvent | null; timer: number | null }>({
-    code: null,
-    event: null,
-    timer: null,
-  })
+  const session = useRef<{ code: string | null; event: SessionEvent | null; timer: number | null }>(
+    {
+      code: null,
+      event: null,
+      timer: null,
+    },
+  )
   const save = useMutation({
-    mutationFn: (body: { code: string; wabaId: string; phoneNumberId?: string; businessApp: boolean }) =>
-      api<{ displayNumber: string }>(`/api/stores/${storeId}/whatsapp/signup`, { method: "POST", body }),
+    mutationFn: (body: {
+      code: string
+      wabaId: string
+      phoneNumberId?: string
+      businessApp: boolean
+    }) =>
+      api<{ displayNumber: string }>(`/api/stores/${storeId}/whatsapp/signup`, {
+        method: "POST",
+        body,
+      }),
   })
   const saveRef = useRef(save.mutateAsync)
   saveRef.current = save.mutateAsync
@@ -639,11 +683,16 @@ function FacebookConnect({
     const { code, event } = session.current
     if (event?.kind === "error")
       return fail(
-        event.message ? `No se conectó nada. Meta dijo: «${event.message}». Vuelve a intentarlo.` : NOTHING,
+        event.message
+          ? `No se conectó nada. Meta dijo: «${event.message}». Vuelve a intentarlo.`
+          : NOTHING,
       )
-    if (event?.kind === "cancelled") return fail(`Cerraste la ventana de Meta sin terminar. ${NOTHING}`)
+    if (event?.kind === "cancelled")
+      return fail(`Cerraste la ventana de Meta sin terminar. ${NOTHING}`)
     if (event?.kind === "no-number")
-      return fail("Terminaste sin elegir un número. Vuelve a intentarlo y elige el número de tu tienda.")
+      return fail(
+        "Terminaste sin elegir un número. Vuelve a intentarlo y elige el número de tu tienda.",
+      )
     if (!code || event?.kind !== "finished") return
     const mine = attempt.current
     stopWaiting()
@@ -664,7 +713,11 @@ function FacebookConnect({
       })
       .catch((error: unknown) => {
         if (attempt.current !== mine) return
-        fail(error instanceof ApiError ? error.message : "No pudimos terminar de conectar. Vuelve a intentarlo.")
+        fail(
+          error instanceof ApiError
+            ? error.message
+            : "No pudimos terminar de conectar. Vuelve a intentarlo.",
+        )
       })
   }, [fail, stopWaiting, queryClient, storeId])
 
@@ -711,7 +764,9 @@ function FacebookConnect({
         session.current.code = code
         session.current.timer = window.setTimeout(() => {
           if (attempt.current !== mine) return
-          fail("Meta no dijo qué número elegiste. Vuelve a intentarlo y termina la ventana de Meta.")
+          fail(
+            "Meta no dijo qué número elegiste. Vuelve a intentarlo y termina la ventana de Meta.",
+          )
         }, WAIT_FOR_NUMBER_MS)
         settle()
       },
@@ -720,7 +775,11 @@ function FacebookConnect({
         response_type: "code",
         override_default_response_type: true,
         // El número sigue en la app WhatsApp Business del celular (coexistencia).
-        extras: { setup: {}, featureType: "whatsapp_business_app_onboarding", sessionInfoVersion: "3" },
+        extras: {
+          setup: {},
+          featureType: "whatsapp_business_app_onboarding",
+          sessionInfoVersion: "3",
+        },
       },
     )
   }
@@ -741,7 +800,9 @@ function FacebookConnect({
       })
       .catch(() => {
         if (attempt.current !== mine) return
-        fail(`No pudimos abrir la ventana de Meta. Revisa tu conexión o si tu navegador bloquea facebook.com. ${NOTHING}`)
+        fail(
+          `No pudimos abrir la ventana de Meta. Revisa tu conexión o si tu navegador bloquea facebook.com. ${NOTHING}`,
+        )
       })
   }
 
@@ -764,7 +825,11 @@ function FacebookConnect({
           {phase === "ready" ? "Abrir la ventana de Meta" : problem ? "Volver a intentar" : label}
         </Button>
         {phase === "window" ? (
-          <Button className="min-h-11" variant="ghost" onClick={() => fail(`Cancelaste la conexión. ${NOTHING}`)}>
+          <Button
+            className="min-h-11"
+            variant="ghost"
+            onClick={() => fail(`Cancelaste la conexión. ${NOTHING}`)}
+          >
             Cancelar
           </Button>
         ) : null}
@@ -774,7 +839,11 @@ function FacebookConnect({
           Se abre la ventana de Meta encima de gestorIA. Al terminar, sigues aquí.
         </p>
       ) : null}
-      <p role="status" aria-live="polite" className={busy || phase === "ready" ? "text-muted-foreground" : "sr-only"}>
+      <p
+        role="status"
+        aria-live="polite"
+        className={busy || phase === "ready" ? "text-muted-foreground" : "sr-only"}
+      >
         {phase === "loading"
           ? "Abriendo la ventana de Meta…"
           : phase === "ready"

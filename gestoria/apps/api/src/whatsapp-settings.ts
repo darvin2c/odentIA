@@ -14,11 +14,16 @@ import { linkedChatsIn } from "./conversation-history.js"
 import { storefrontOrderUrl } from "./storefront-payment.js"
 import { inStore, StoreError } from "./stores.js"
 import { lineConfigOf, sendWhatsApp, setUpLine, type WhatsAppDeps } from "./whatsapp.js"
-import { ensureNoticeTemplates, noticeInput, noticeRows, saveNotice } from "./whatsapp-notices.js"
+import {
+  ensureNoticeTemplates,
+  type noticeInput,
+  noticeRows,
+  saveNotice,
+} from "./whatsapp-notices.js"
 import {
   applyProfile,
   profileFactsIn,
-  profileInput,
+  type profileInput,
   profileView,
   saveProfile,
 } from "./whatsapp-profile.js"
@@ -66,7 +71,11 @@ export async function whatsappNotices(
   const templates = config
     ? await whatsappCloudApiAdapter.listTemplates?.(config, { fetch: deps.fetch }).catch(() => null)
     : null
-  return { connected: Boolean(config), checked: Boolean(templates), notices: noticeRows(saved, templates ?? null) }
+  return {
+    connected: Boolean(config),
+    checked: Boolean(templates),
+    notices: noticeRows(saved, templates ?? null),
+  }
 }
 
 /** Apaga, enciende o ajusta un aviso; el texto nuevo va a revisión de WhatsApp. */
@@ -133,16 +142,31 @@ export async function inboxShortcut(
   input: z.infer<typeof shortcutInput>,
   deps: WhatsAppDeps,
 ) {
-  if (!z.uuid().safeParse(chatId).success) throw new StoreError(404, "NOT_FOUND", "Ese chat ya no está")
+  if (!z.uuid().safeParse(chatId).success)
+    throw new StoreError(404, "NOT_FOUND", "Ese chat ya no está")
   const key = deps.secretsKey
   await inStore(appDb, person, storeId, "sales.handle", async (tx) => {
     const [chat] = await tx
-      .select({ id: conversation.id, channel: conversation.channel, closedAt: conversation.closedAt })
+      .select({
+        id: conversation.id,
+        channel: conversation.channel,
+        closedAt: conversation.closedAt,
+      })
       .from(conversation)
-      .where(and(eq(conversation.storeId, storeId), eq(conversation.id, chatId), ne(conversation.channel, "test")))
+      .where(
+        and(
+          eq(conversation.storeId, storeId),
+          eq(conversation.id, chatId),
+          ne(conversation.channel, "test"),
+        ),
+      )
     if (!chat) throw new StoreError(404, "NOT_FOUND", "Ese chat ya no está")
     if (chat.channel !== "whatsapp" || chat.closedAt)
-      throw new StoreError(409, "NOT_WHATSAPP", "Este atajo es solo para un chat de WhatsApp abierto")
+      throw new StoreError(
+        409,
+        "NOT_WHATSAPP",
+        "Este atajo es solo para un chat de WhatsApp abierto",
+      )
     let text: string
     let detail: Record<string, unknown>
     if (input.kind === "location") {
@@ -152,7 +176,13 @@ export async function inboxShortcut(
       const [order] = await tx
         .select({ id: saleOrder.id, code: saleOrder.code, state: saleOrder.state })
         .from(saleOrder)
-        .where(and(eq(saleOrder.storeId, storeId), eq(saleOrder.conversationId, chatId), eq(saleOrder.test, false)))
+        .where(
+          and(
+            eq(saleOrder.storeId, storeId),
+            eq(saleOrder.conversationId, chatId),
+            eq(saleOrder.test, false),
+          ),
+        )
         .orderBy(desc(saleOrder.createdAt))
         .limit(1)
       if (!order || order.state === "cancelled")
