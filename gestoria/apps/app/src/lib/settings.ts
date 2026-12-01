@@ -410,7 +410,7 @@ export function toDoItems(
     id: "pagos",
     state: stateOf("payments"),
     title: "Cómo te pagan",
-    detail: paid && names.length > 0 ? listText(names) : "Yape, Plin, transferencia o al recibir.",
+    detail: paid && names.length > 0 ? listText(names) : "Billetera, transferencia o al recibir.",
     action: { label: paid ? "Ver" : "Agregar un medio", path: SECTIONS.pagos.path },
   })
   const deliveries = overview.deliveries.map((d) => d.name)

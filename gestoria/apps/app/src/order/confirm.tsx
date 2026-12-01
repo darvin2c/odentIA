@@ -113,7 +113,7 @@ function Evidence({
           <legend className="sr-only">La comparación</legend>
           <span className="text-xs font-medium text-muted-foreground">
             {payment.methodName} ·{" "}
-            {byLink ? "por el link" : `lo anotó ${payment.createdByName ?? "alguien del equipo"}`}
+            {byLink ? "en línea" : `lo anotó ${payment.createdByName ?? "alguien del equipo"}`}
           </span>
           <dl className="flex flex-col divide-y rounded-xl border">
             <div className="flex flex-col px-3 py-2">

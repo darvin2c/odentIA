@@ -1294,7 +1294,9 @@ function PaymentForm({
       phone: method?.phone ?? null,
       alias: method?.alias ?? "",
       holder: method?.holder ?? "",
-      bankName: method?.bankName ?? "",
+      // Una transferencia guardada por la imagen anterior mientras se desplegaba trae su banco solo
+      // en el nombre («Transferencia BCP»).
+      bankName: method?.bankName ?? method?.name.replace(/^Transferencia\s*/, "") ?? "",
       accountNumber: method?.accountNumber ?? "",
       cci: method?.cci ? cciText(method.cci) : "",
       collection: (kind === "other" && method?.collection === "on_delivery"

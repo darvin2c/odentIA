@@ -16,6 +16,9 @@ UPDATE "store_payment_method" SET "bank_name" = CASE "bank_code"
   WHEN '056' THEN 'Santander' WHEN '007' THEN 'Citibank' WHEN '803' THEN 'Caja Arequipa'
   WHEN '802' THEN 'Caja Trujillo' WHEN '805' THEN 'Caja Sullana' ELSE "bank_code" END
   WHERE "bank_code" IS NOT NULL AND "bank_name" IS NULL;--> statement-breakpoint
+-- El medio de la pasarela se dice «Pago en línea», nunca «link» (los pedidos ya hechos conservan
+-- el nombre que copiaron).
+UPDATE "store_payment_method" SET "name" = 'Pago en línea' WHERE "kind" = 'link' AND "name" = 'Link de pago (Yape o tarjeta)';--> statement-breakpoint
 -- La aplicación escribe los dos datos nuevos (como los de 0054).
 GRANT UPDATE (alias, bank_name) ON TABLE store_payment_method TO gestoria_app;--> statement-breakpoint
 ALTER TABLE "store_payment_method" ADD CONSTRAINT "store_payment_method_bank_name_check" CHECK (char_length(btrim("store_payment_method"."bank_name")) between 1 and 80);--> statement-breakpoint

@@ -872,7 +872,7 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
         q: "¿Cómo se cobra un pedido que paga al recibir?",
         a: [
           "En el pedido, «En la puerta» dice lo que cobra quien lo lleva y, si la clienta dijo con cuánto paga en efectivo, el vuelto que lleva («Lleva vuelto de»). Si lo dice después, «Anotar con cuánto paga». Si tu regla pide adelantar el envío, la mitad o un porcentaje, eso lo paga antes con su link o su captura y sale cuando entra. Por agencia no hay pago al recibir y no se marca «Enviado» sin el total pagado.",
-          "El día de la entrega, desde las 8 a. m., Sofi le recuerda el monto y, si tu link está conectado, le ofrece pagar ya (sin enviar mientras WhatsApp no esté conectado: queda escrito en el pedido). Si paga antes, el pedido dice «Era al recibir y pagó antes con su link.» y ya no se cobra en la puerta.",
+          "El día de la entrega, desde las 8 a. m., Sofi le recuerda el monto y, si tu link está conectado, le ofrece pagar ya (sin enviar mientras WhatsApp no esté conectado: queda escrito en el pedido). Si paga antes, el pedido dice «Era al recibir y pagó antes en línea.» y ya no se cobra en la puerta.",
         ],
         needs: "sales.handle",
         screen: "pedidos",

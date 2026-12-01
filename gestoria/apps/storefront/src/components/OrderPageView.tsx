@@ -890,7 +890,7 @@ export function OrderPageView({
                   {manualMethods.length > 0 && !expired ? (
                     <div className="solo vp-col">
                       <p className="vp-muted" style={{ textAlign: "center" }}>
-                        Yape, tarjeta o Plin
+                        Tarjeta o billetera, en línea
                       </p>
                       <button
                         type="button"
@@ -950,7 +950,7 @@ export function OrderPageView({
               className="vp-link otras-bar"
               onClick={() => setManualOpenId(manualMethods[0]!.id)}
             >
-              Yape, tarjeta o Plin · <u>otras formas de pagar</u>
+              Tarjeta o billetera · <u>otras formas de pagar</u>
             </button>
           ) : null}
         </div>

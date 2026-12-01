@@ -58,7 +58,8 @@ it("Yape y Plin pasan a billetera con su nombre y la transferencia conserva su b
     (${storeId}, 'Yape', '68', 'proof', 'yape', 'Yape al 987 654 321 a nombre de Rosa', '+51987654321', 'Rosa', null, null, null, true),
     (${storeId}, 'Plin', '68', 'proof', 'plin', 'Plin al 987 654 321 a nombre de Rosa', '+51987654321', 'Rosa', null, null, null, false),
     (${storeId}, 'Transferencia BCP', '30', 'proof', 'transfer', 'BCP · cuenta 191', null, 'Rosa', '002', '191-02345678-0-12', '00219100234567801253', true),
-    (${storeId}, 'Agente BCP', '1', 'proof', 'other', 'Deposita en un agente', null, null, null, null, null, true)`)
+    (${storeId}, 'Agente BCP', '1', 'proof', 'other', 'Deposita en un agente', null, null, null, null, null, true),
+    (${storeId}, 'Link de pago (Yape o tarjeta)', '68', 'link', 'link', '', null, null, null, null, null, true)`)
 
   await migrate(owner, { migrationsFolder: MIGRATIONS_FOLDER })
 
@@ -70,6 +71,7 @@ it("Yape y Plin pasan a billetera con su nombre y la transferencia conserva su b
   >[]
   expect(rows).toEqual([
     expect.objectContaining({ name: "Agente BCP", kind: "other", type_code: "1" }),
+    expect.objectContaining({ name: "Pago en línea", kind: "link" }),
     expect.objectContaining({
       name: "Plin",
       kind: "wallet",
