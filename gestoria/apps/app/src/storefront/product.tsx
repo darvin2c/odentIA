@@ -1023,7 +1023,7 @@ function ProductSurface(props: ProductPageProps & { forceWeb?: boolean }) {
                     <li>
                       <b>{primaryDelivery.name}</b>
                       {primaryDelivery.eta ? ` · ${primaryDelivery.eta}` : ""}
-                      {freeFrom ? ` · envío gratis desde ${m(freeFrom)}` : ""}
+                      {/* El envío gratis lo dice solo la barra de arriba (`VpFreeBar`): no se repite. */}
                     </li>
                   ) : null}
                   {store.payments.length ? (

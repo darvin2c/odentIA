@@ -423,13 +423,29 @@ async function checkLinesIn(tx: Db, storeId: string, lines: StorefrontCartLine[]
       problem: !short
         ? null
         : row.stock === 0
-          ? { code: "sold_out", message: "Está agotado" }
+          ? // El carrito no separa: si otra lo pidió antes, se agotó estando aquí (antes de pagar).
+            { code: "sold_out", message: "Se acaba de agotar: cámbialo o quítalo" }
           : {
               code: "not_enough",
               message: row.stock <= FEW ? `Quedan ${row.stock}` : "No hay tantas: elige menos",
             },
     }
   })
+}
+
+/**
+ * El problema de una línea dicho para todo el carrito, con lo que es: «Zapatilla urbana · 39 se
+ * acaba de agotar…». Bajo la línea basta su mensaje; arriba hay que decir cuál.
+ */
+function lineProblemText(line: {
+  productName: string | null
+  variantName: string | null
+  problem: { code: string; message: string } | null
+}): string {
+  if (!line.problem) return ""
+  if (line.problem.code !== "sold_out" || !line.productName) return line.problem.message
+  const what = [line.productName, line.variantName].filter(Boolean).join(" · ")
+  return `${what} se acaba de agotar. Cámbialo o quítalo de tu carrito.`
 }
 
 /** La forma de entrega elegida, revisada contra la de hoy: su zona, fecha/franja y dirección. */
@@ -651,7 +667,7 @@ async function viewIn(deps: StorefrontCartDeps, tx: Db, storeId: string, cart: C
   const wrong = lines.find((l) => l.problem)?.problem
   if (!pending) {
     if (lines.length === 0) problem = "Tu carrito está vacío"
-    else if (wrong) problem = wrong.message
+    else if (wrong) problem = lineProblemText(lines.find((l) => l.problem)!)
     else if (!cart.delivery) problem = "Elige cómo te llega"
     else if (!payments[0]) problem = "La tienda todavía no recibe pedidos por la web: escríbele"
     else {
@@ -1137,7 +1153,7 @@ export async function orderCart(
     ;(await checkLinesIn(tx, storeId, cart.lines, now)).forEach((line, i) => {
       if (line.problem)
         fields[`lines.${i}.${line.problem.code === "unavailable" ? "variantId" : "quantity"}`] =
-          line.problem.message
+          lineProblemText(line)
     })
     const first = Object.values(fields)[0]
     if (first) throw new StoreError(409, "CART_UNAVAILABLE", first, fields)

@@ -225,6 +225,12 @@ export function changeVariant(lines: CartLineInput[], from: string, to: string):
 export const countOf = (cart: Cart | null): number =>
   (cart?.order?.lines ?? cart?.lines ?? []).reduce((sum, l) => sum + l.quantity, 0)
 
+/**
+ * Las horas que la tienda separa un pedido, en palabras («1 hora», «24 horas»). El carrito no
+ * separa: se dice antes de pedir como lo que pasará al pedir, nunca como algo ya separado.
+ */
+export const holdWords = (hours: number): string => (hours === 1 ? "1 hora" : `${hours} horas`)
+
 /** El total que dio el servidor (del pedido, de la cotización o del subtotal de líneas). */
 export const totalOf = (cart: Cart | null): number | null =>
   cart?.order?.totalCents ?? cart?.quote?.totalCents ?? cart?.subtotalCents ?? null

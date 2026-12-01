@@ -247,6 +247,49 @@ describe("pedir", () => {
   })
 })
 
+describe("el carrito no separa", () => {
+  it("si otra pide la última, quien la tenía en el carrito se entera antes de pagar y no puede pedirla", async () => {
+    const sizes = await product("Zapatilla última", { "39": 1, "40": 2 })
+    const variantId = sizes["39"]!
+    const mine = await newCart()
+    const put = await call(
+      "PUT",
+      `${mine.path}/lines`,
+      { version: 1, lines: [{ variantId, quantity: 1 }] },
+      mine.key,
+    )
+    expect(put.status, JSON.stringify(put.json)).toBe(200)
+    // Tenerla en el carrito no la separa: se sigue pudiendo vender.
+    expect(await available(variantId)).toBe(1)
+    const set = await call(
+      "PUT",
+      `${mine.path}/delivery`,
+      { version: 2, deliveryMethodId, ...DELIVERY },
+      mine.key,
+    )
+    expect(set.status, JSON.stringify(set.json)).toBe(200)
+
+    // Otra clienta la pide primero: su pedido sí la separa.
+    await order(await newCart(), [{ variantId, quantity: 1 }])
+    expect(await available(variantId)).toBe(0)
+
+    const seen = await call("GET", mine.path, undefined, mine.key)
+    expect(seen.status).toBe(200)
+    expect(seen.json.cart.lines[0].problem).toMatchObject({ code: "sold_out" })
+    expect(seen.json.cart.lines[0].problem.message).toMatch(/se acaba de agotar/i)
+    expect(seen.json.cart.problem).toMatch(/^Zapatilla última · .*39.* se acaba de agotar/)
+
+    const placed = await call(
+      "POST",
+      `${mine.path}/orders`,
+      { version: 3, paymentMethodId },
+      mine.key,
+    )
+    expect(placed.status).toBe(409)
+    expect(placed.json.error.message).toMatch(/se acaba de agotar/)
+  })
+})
+
 describe("cambiar de talla sin stock", () => {
   it("una talla agotada o más de lo que hay se rechaza (400) y el carrito queda como estaba", async () => {
     const sizes = await product("Zapatilla tallas", { "38": 3, "39": 0, "40": 2 })
