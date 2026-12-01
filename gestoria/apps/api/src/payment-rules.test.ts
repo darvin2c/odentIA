@@ -790,6 +790,11 @@ describe("la factura", () => {
       testToken: sealSecret(key, storeId, "ck_test_ejemplo"),
       liveToken: sealSecret(key, storeId, "ck_live_ejemplo"),
     })
+    const ownerSettings = await call("rosa", "GET", `${base}/settings/tax`)
+    expect(ownerSettings.status).toBe(200)
+    expect(ownerSettings.json).not.toHaveProperty("liveToken")
+    expect(ownerSettings.json).not.toHaveProperty("testToken")
+    expect((await call("lucia", "GET", `${base}/settings/tax`)).status).toBe(403)
     const first = await create({ customerName: "Primera venta real" })
     await receipt(first.id, first.totalCents)
     await confirmAll(first.id)

@@ -1,4 +1,4 @@
-import { type Db, saleOrder, taxConnection, taxDocument } from "@gestoria/db"
+import { type Db, saleOrder, saleOrderLine, taxConnection, taxDocument } from "@gestoria/db"
 import { and, asc, eq } from "drizzle-orm"
 import { dayIn } from "./time.js"
 
@@ -25,6 +25,28 @@ export async function seedDemoTax(tx: Db, storeId: string) {
     .orderBy(asc(saleOrder.number))
     .limit(1)
   if (!order) return
+  const lines = await tx
+    .select()
+    .from(saleOrderLine)
+    .where(eq(saleOrderLine.orderId, order.id))
+    .orderBy(asc(saleOrderLine.position))
+  const items = lines
+    .filter((line) => line.unitCents > 0)
+    .map((line) => ({
+      description: [line.productName, line.variantName].filter(Boolean).join(" · "),
+      quantity: line.quantity,
+      unit_price: (line.unitCents / 100).toFixed(2),
+      price_includes_tax: true,
+      tax_affectation: "10",
+    }))
+  if (order.deliveryCents > 0)
+    items.push({
+      description: "Envío",
+      quantity: 1,
+      unit_price: (order.deliveryCents / 100).toFixed(2),
+      price_includes_tax: true,
+      tax_affectation: "10",
+    })
   await tx
     .insert(taxDocument)
     .values({
@@ -41,15 +63,7 @@ export async function seedDemoTax(tx: Db, storeId: string) {
       payload: {
         series: "B001",
         currency: "PEN",
-        items: [
-          {
-            description: "Calzado · ejemplo",
-            quantity: 1,
-            unit_price: (order.totalCents / 100).toFixed(2),
-            price_includes_tax: true,
-            tax_affectation: "10",
-          },
-        ],
+        items,
       },
     })
     .onConflictDoNothing()

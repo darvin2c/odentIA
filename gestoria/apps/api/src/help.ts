@@ -1851,6 +1851,16 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
         screen: "integraciones",
       },
       {
+        id: "habilitar-facturas",
+        q: "¿Cómo habilito las facturas?",
+        a: [
+          "En Configuración, entra en Integraciones y abre «Boletas y facturas». En «Qué emites», enciende «Facturas» si tu régimen lo permite.",
+          "En «Tus claves de SUNAT», sube el certificado y completa el usuario secundario SOL. Toca «Guardar y revisar». La primera venta nueva confirma las claves.",
+        ],
+        needs: "settings",
+        screen: "integraciones",
+      },
+      {
         id: "culqi",
         q: "¿Cómo conecto Culqi?",
         a: [

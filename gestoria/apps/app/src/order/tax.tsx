@@ -344,6 +344,7 @@ export function TaxOrder({ order }: { order: OrderDetail }) {
                   type="submit"
                   disabled={
                     action.isPending ||
+                    reason.trim().length < 3 ||
                     (isPartial && !Object.values(quantities).some((quantity) => quantity > 0))
                   }
                 >

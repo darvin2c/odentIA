@@ -398,6 +398,12 @@ describe("lo que respondió Ariadna, hecho texto", () => {
     expect(
       helpReplyWithoutAriadna("¿Cómo subo un producto?", "owner", STORE, "local-2"),
     ).toMatchObject({ kind: "nada", say: "Ahora no puedo buscar bien en la guía.", answers: [] })
+    expect(
+      helpReplyWithoutAriadna("¿Cómo habilito las facturas?", "owner", STORE, "local-3"),
+    ).toMatchObject({
+      kind: "guia",
+      answers: [{ where: "Integraciones", path: `/s/${STORE}/settings/integrations` }],
+    })
   })
 })
 

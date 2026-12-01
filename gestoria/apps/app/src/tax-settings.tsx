@@ -115,7 +115,13 @@ function TaxSettingsSection({ title, children }: { title: string; children: Reac
     >
       <summary className="flex min-h-14 cursor-pointer items-center justify-between px-4 font-semibold">
         {title}
-        <Badge variant="outline">Se guarda solo</Badge>
+        <Badge
+          variant="outline"
+          className="border-emerald-200 bg-emerald-50 text-emerald-800 md:border-border md:bg-transparent md:text-foreground"
+        >
+          <span className="md:hidden">Listo</span>
+          <span className="hidden md:inline">Se guarda solo</span>
+        </Badge>
       </summary>
       <div className="grid gap-3 border-t p-4">{children}</div>
     </details>
@@ -213,16 +219,17 @@ export function TaxSettingsPage() {
           <div className="grid gap-4">
             <section className="hidden gap-2 rounded-xl border bg-card p-4 md:grid">
               <h2 className="font-semibold">Tu empresa</h2>
-              <p>
-                {tax?.legalName ?? store.name} {tax?.taxId ? `· ${tax.taxId}` : ""}
+              <span className="text-sm text-muted-foreground">RUC</span>
+              <p>{tax?.taxId ?? "Falta el RUC en Datos de la tienda"}</p>
+              <p className="text-sm text-muted-foreground">
+                {[tax?.legalName, tax?.fiscalAddress].filter(Boolean).join(" · ") || store.name}
               </p>
-              <p className="text-sm text-muted-foreground">{tax?.fiscalAddress}</p>
             </section>
             <form onSubmit={submit} className="grid gap-4 rounded-xl border bg-card p-4">
               <div>
                 <div className="flex items-center justify-between gap-2">
                   <h2 className="font-semibold">Tus claves de SUNAT</h2>
-                  <Badge variant="outline">{state.enabledSince ? "Guardadas" : "Falta"}</Badge>
+                  <Badge variant="outline">{state.solUser ? "Guardadas" : "Falta"}</Badge>
                 </div>
                 <p className="hidden text-sm text-muted-foreground md:block">
                   Sube tu certificado y escribe los datos de tu usuario secundario SOL.
@@ -270,7 +277,7 @@ export function TaxSettingsPage() {
                     <Input name="ubigeo" inputMode="numeric" pattern="[0-9]{6}" required />
                   </label>
                 </div>
-                <Button type="submit" className="min-h-11 sm:col-span-2">
+                <Button type="submit" className="min-h-11 rounded-lg sm:col-span-2">
                   {credentials.isPending ? "Revisando…" : "Guardar y revisar"}
                 </Button>
               </fieldset>
@@ -370,7 +377,7 @@ export function TaxSettingsPage() {
                     [false, "Cuando yo la emita"],
                   ] as const
                 ).map(([automatic, label]) => (
-                  <label key={label} className="flex items-center gap-2">
+                  <label key={label} className="flex min-h-11 items-center gap-2">
                     <input
                       type="radio"
                       name="issueWhen"
@@ -388,7 +395,7 @@ export function TaxSettingsPage() {
               {problem.message}
             </p>
           ) : null}
-          {state.enabledSince ? (
+          {state.enabledSince && state.solUser ? (
             <div className="grid gap-2 md:col-span-2">
               {confirmDisconnect ? (
                 <>
@@ -412,7 +419,7 @@ export function TaxSettingsPage() {
               ) : (
                 <Button
                   variant="outline"
-                  className="justify-self-start"
+                  className="min-h-11 justify-self-start"
                   onClick={() => setConfirmDisconnect(true)}
                 >
                   Desconectar
