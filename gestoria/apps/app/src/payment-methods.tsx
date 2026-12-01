@@ -1312,15 +1312,24 @@ function PaymentForm({
   const kindRef = useRef(kind)
   kindRef.current = kind
   const body = useRef<HTMLDivElement>(null)
-  // Al elegir el tipo, el foco va a su primer campo.
+  // Al elegir el tipo, el foco va a su primer campo; al volver a elegirlo, al primer tipo.
   useEffect(() => {
-    if (!kind || method) return
-    body.current?.querySelector<HTMLElement>("input:not([type=file]), textarea")?.focus()
+    if (method) return
+    body.current
+      ?.querySelector<HTMLElement>(kind ? "input:not([type=file]), textarea" : "button")
+      ?.focus()
   }, [kind, method])
   const pick = (next: AddKind) => {
     const existing = existingFor(next)
     if (existing) onEditExisting(existing)
     else setKind(next)
+  }
+  // Los avisos de un tipo no siguen en otro (un CCI mal escrito no frena guardar una billetera).
+  const changeKind = () => {
+    clearSubmitErrors(form, () => true)
+    for (const name of Object.keys(form.fieldInfo) as (keyof FormValues)[])
+      form.setFieldMeta(name, (meta) => ({ ...meta, errorMap: {} }))
+    setKind(null)
   }
   const queryClient = useQueryClient()
   const [removing, setRemoving] = useState(false)
@@ -1417,7 +1426,7 @@ function PaymentForm({
             variant="ghost"
             size="sm"
             className="-ml-2 min-h-11 w-fit px-2"
-            onClick={() => setKind(null)}
+            onClick={changeKind}
           >
             <ChevronLeft aria-hidden />
             Cambiar de tipo
