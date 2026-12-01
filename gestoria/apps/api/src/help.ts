@@ -1841,7 +1841,7 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
         id: "pago-al-recibir",
         q: "¿Cómo decido dónde y hasta cuánto se paga al recibir?",
         a: [
-          "En Configuración, en Cobros, en el bloque 3 «Al recibir»: enciendes o apagas «Aceptar pago al recibir», eliges «Con qué se paga en la puerta» (efectivo, tarjeta con tu POS o la billetera del bloque 2) y tocas «Configurar reglas» para el monto máximo, si pides adelantar antes de salir (el envío, la mitad o «Un porcentaje», en línea o con captura), si es solo para clientas con compras anteriores y qué pasa con el adelanto si no lo recibe o no paga: «Cubre el viaje y le devuelves el resto», «Te lo quedas» o «Se lo devuelves todo».",
+          "En Configuración, en Cobros, en el bloque 3 «Al recibir»: enciendes o apagas «Aceptar pago al recibir», eliges «Con qué se paga en la puerta» (efectivo, tarjeta con tu POS y cada billetera del bloque 2, con su nombre y su número; si no tienes ninguna, «Agregar billetera») y tocas «Configurar reglas» para el monto máximo, si pides adelantar antes de salir (el envío, la mitad o «Un porcentaje», en línea o con captura), si es solo para clientas con compras anteriores y qué pasa con el adelanto si no lo recibe o no paga: «Cubre el viaje y le devuelves el resto», «Te lo quedas» o «Se lo devuelves todo».",
           "Las zonas donde se cobra al recibir, el pago al recoger en tienda y quién paga el viaje que no se entregó se cambian en Entregas («Cambiar en Entregas»); por agencia nunca se cobra al recibir. En «Configurar reglas», «Así lo dice Sofi con estas reglas» muestra lo que diría mientras cambias algo. Nada cambia hasta «Guardar reglas».",
           "Con el POS, la app del repartidor y Despachos piden primero la foto del voucher; si no se puede tomar, se entrega igual y Caja ve «Sin foto del voucher» para revisarlo con el POS. Si el viaje lo paga la clienta, cuando no lo recibe o no paga queda como cargo en su saldo; quien confirma pagos puede perdonarlo con su motivo.",
         ],
@@ -1883,7 +1883,7 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
         id: "pasarela-en-uso",
         q: "¿Con cuál pasarela cobro si tengo dos?",
         a: [
-          "Con una sola. La primera que conectas se usa sola. Para cambiar, en Integraciones, «Agregar conexión»: las otras dicen «Cambiar a esta». Si ya estaba conectada, te pide confirmar y, si te equivocaste, el aviso trae «Deshacer»; si no, la conectas en su página y ahí, cuando cobra de verdad (no en modo prueba), «Cambiar a esta». La que dejas queda guardada sin mostrarse: si vuelves a ella no te pide las claves otra vez.",
+          "Con una sola. La primera que conectas se usa sola. Para cambiar, en Cobros, «Cambiar de pasarela», que abre solo las pasarelas (o en Integraciones, «Agregar conexión»): las otras dicen «Cambiar a esta». Si ya estaba conectada, te pide confirmar y, si te equivocaste, el aviso trae «Deshacer»; si no, la conectas en su página y ahí, cuando cobra de verdad (no en modo prueba), «Cambiar a esta». La que dejas queda guardada sin mostrarse: si vuelves a ella no te pide las claves otra vez.",
           "Si desconectas la que cobra, o deja de funcionar («Se cayó»), cobra la otra que tengas conectada. Si no hay otra, los pedidos se cobran a tu número o al recibir.",
           "Con Culqi, el link que manda Sofi es la página del pedido de tu web: al tocar «Pagar ahora», la clienta paga con tarjeta en la ventana de Culqi y queda pagado solo. Por eso Culqi cobra solo si tu tienda tiene su link en Tu marca; si no, los pedidos se cobran a tu número o al recibir. Lo que falta de un pago en partes se pide por el mismo medio.",
         ],
@@ -2009,7 +2009,7 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
         a: [
           "Con él delante: en su app toca «Mostrar mi QR». Tú, en Configuración, en Equipo y repartidores, «Agregar repartidor» y «Escanear con la cámara»; sin cámara, escribe el código que sale debajo de su QR. «Ver quién es» muestra su nombre y su foto, y «Agregar» lo suma: él no tiene que aceptar nada. El código vence en pocos minutos y sirve una vez; tras muchos intentos seguidos hay que esperar unos minutos. No se invita por correo, link ni WhatsApp.",
           "Si ya lo tenías anotado sin app, usa «Escanear su QR» en su fila, o elígelo en «¿Ya lo tenías anotado?»: queda con su pago y sus entregas. Le llega el aviso de que lo agregaste, si tiene los avisos activos, y puede salir de tu tienda desde su app. Si lo sacas, deja de ver lo de tu tienda al instante.",
-          "En su app ve solo lo que le asignas, de hoy y de mañana, y cada tienda por separado: ninguna sabe para qué otras reparte. Marca cuando sale, cobra en la puerta (con el link de la clienta, en efectivo, con el POS y la foto del voucher, o con un Yape o Plin al número de tu tienda, que confirmas en «Te toca» mientras él espera en la puerta) y entrega: sin pago confirmado no puede entregar. Es lo mismo que marcar en Despachos, a su nombre.",
+          "En su app ve solo lo que le asignas, de hoy y de mañana, y cada tienda por separado: ninguna sabe para qué otras reparte. Marca cuando sale, cobra en la puerta (con el link de la clienta, en efectivo, con el POS y la foto del voucher, o con una billetera al número de tu tienda, que confirmas en «Te toca» mientras él espera en la puerta) y entrega: sin pago confirmado no puede entregar. Es lo mismo que marcar en Despachos, a su nombre.",
         ],
         needs: "team.manage",
         screen: "equipo",
@@ -2069,7 +2069,7 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
         id: "reparto-cobrar-vuelto",
         q: "¿Cómo cobra el repartidor en la puerta, y qué es el vuelto que ve?",
         a: [
-          "Si el pedido se paga al recibir, la pantalla de cobro le dice cuánto cobrar: lo que falta por pagar, menos el adelanto que la clienta todavía no pagó con su link. Elige cómo pagó (efectivo, con el POS, Yape o Plin a la tienda) y, si es efectivo, toca con cuánto le pagó («Justo», dos montos con billetes comunes, u «Otro» para escribirlo) y ve en grande cuánto dar de vuelto. Si Sofi ya supo con cuánto paga, parte de ahí.",
+          "Si el pedido se paga al recibir, la pantalla de cobro le dice cuánto cobrar: lo que falta por pagar, menos el adelanto que la clienta todavía no pagó con su link. Elige cómo pagó (efectivo, con el POS o con una de las billeteras de la tienda, cada una con su nombre) y, si es efectivo, toca con cuánto le pagó («Justo», dos montos con billetes comunes, u «Otro» para escribirlo) y ve en grande cuánto dar de vuelto. Si Sofi ya supo con cuánto paga, parte de ahí.",
           "Antes de salir, en «Revisar y salir», donde confirma que sale con sus pedidos (marcar cada paquete es opcional), le dice cuánto sencillo llevar para esos vueltos. Cobrar y entregar es la misma operación de Despachos: nada se entrega sin pago confirmado, y lo que no sale de la tienda por agencia nunca se cobra al recibir.",
         ],
         needs: "team.manage",
@@ -2079,7 +2079,7 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
         id: "reparto-mi-plata",
         q: "¿Qué ve el repartidor en su pantalla Mi plata hoy y cómo se relaciona con Caja?",
         a: [
-          "En su app, abajo, la pestaña Mi plata: por tienda, lo que le falta entregar (lo cobrado hoy, pedido por pedido, más lo de otros días) y lo que la tienda ya le recibió. Lo cobrado con POS y con Yape o Plin lo ve aparte, porque va a la cuenta de la tienda y no se entrega.",
+          "En su app, abajo, la pestaña Mi plata: por tienda, lo que le falta entregar (lo cobrado hoy, pedido por pedido, más lo de otros días) y lo que la tienda ya le recibió. Lo cobrado con POS y con billetera lo ve aparte, porque va a la cuenta de la tienda y no se entrega.",
           "Las cifras las cuenta el servidor con las mismas definiciones de Caja: lo que le falta entregar es lo que Caja muestra como lo que trae ese repartidor, y lo entregado es lo que tu equipo anotó con «Recibí», con la diferencia si no cuadró. Su app solo lo muestra: no recibe nada ni cambia cómo lo recibes tú.",
         ],
         needs: "team.manage",

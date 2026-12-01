@@ -383,7 +383,11 @@ export function unmarkedText(
 
 /* ------------------------------------------------------------------- Cobrar en la puerta */
 
-export type Way = "link" | "cash" | "pos" | "yape"
+/** Cada billetera (Yape, Nequi…) es su propia forma: `wallet:<id del método>`. */
+export type Way = "link" | "cash" | "pos" | `wallet:${string}`
+
+export const isWalletWay = (way: Way | null | undefined): way is `wallet:${string}` =>
+  Boolean(way?.startsWith("wallet:"))
 
 /** Las formas de cobrar en la puerta, en su orden (decisión 33): primero el link. */
 export function waysOf(order: CourierOrder, methods: DoorMethod[]) {
@@ -393,8 +397,10 @@ export function waysOf(order: CourierOrder, methods: DoorMethod[]) {
   if (cash) ways.push({ value: "cash", label: "Efectivo", method: cash })
   const pos = methods.find((m) => m.kind === "pos")
   if (pos) ways.push({ value: "pos", label: "Tarjeta, POS", method: pos })
-  const transfer = methods.find((m) => m.kind === "yape" || m.kind === "plin")
-  if (transfer) ways.push({ value: "yape", label: "Yape o Plin", method: transfer })
+  // La API manda toda billetera como «yape» (o «plin» lo de antes) con su nombre real en `name`.
+  for (const m of methods) {
+    if (m.kind === "yape" || m.kind === "plin") ways.push({ value: `wallet:${m.id}`, label: m.name, method: m })
+  }
   return ways
 }
 
@@ -488,7 +494,7 @@ export function proofNotConfirmed(
 
 /**
  * Lo que cobró en efectivo una entrega que el servidor rechazó: solo esa plata la tiene él en la
- * mano (POS y Yape van a la cuenta de la tienda).
+ * mano (POS y billeteras van a la cuenta de la tienda).
  */
 export function cashInHand(data: Record<string, unknown>, methods: DoorMethod[]): number {
   const payments = Array.isArray(data.payments)
@@ -541,7 +547,7 @@ export interface CashView {
   rows: { label: string; detail: string[]; cents: number | null }[]
   /** Lo que la tienda ya recibió hoy. */
   received: string[]
-  /** POS y Yape o Plin: van a la cuenta de la tienda, no se entregan. */
+  /** POS y billeteras: van a la cuenta de la tienda, no se entregan. */
   direct: string | null
 }
 
@@ -560,7 +566,7 @@ export function cashView(cash: CourierCash): CashView | null {
   const last = cash.handovers.at(-1)
   const direct = [
     cash.posCents > 0 ? `Con POS cobraste ${money(cash.posCents, currency)}` : "",
-    cash.walletCents > 0 ? `Con Yape o Plin cobraste ${money(cash.walletCents, currency)}` : "",
+    cash.walletCents > 0 ? `Con billetera cobraste ${money(cash.walletCents, currency)}` : "",
   ].filter(Boolean)
   const received = cash.handovers.map(
     (one) =>

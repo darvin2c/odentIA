@@ -1,5 +1,5 @@
 {
-  "id": "802b4ffe-2807-4748-acc7-705eea479660",
+  "id": "9f0989f5-e11f-4ff6-825c-0603a4edc323",
   "prevId": "98291546-bd6e-4ecc-9523-74cf92c53359",
   "version": "7",
   "dialect": "postgresql",
@@ -9454,12 +9454,6 @@
           "type": "uuid[]",
           "primaryKey": false,
           "notNull": false
-        },
-        "whatsapp_lost_seen": {
-          "name": "whatsapp_lost_seen",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
         }
       },
       "indexes": {},
@@ -9494,7 +9488,7 @@
       "checkConstraints": {
         "push_choice_kinds_check": {
           "name": "push_choice_kinds_check",
-          "value": "\"push_choice\".\"kinds\" is null or \"push_choice\".\"kinds\" <@ array['payments','chats','undelivered','sofi_order','money','questions','team','whatsapp']::text[]"
+          "value": "\"push_choice\".\"kinds\" is null or \"push_choice\".\"kinds\" <@ array['payments','chats','undelivered','sofi_order','money','questions','team']::text[]"
         }
       },
       "isRLSEnabled": false
@@ -14336,15 +14330,15 @@
         },
         "store_payment_method_kind_check": {
           "name": "store_payment_method_kind_check",
-          "value": "kind IN ('wallet','transfer','cash','pos','link','other','yape','plin')"
+          "value": "kind IN ('wallet','transfer','cash','pos','link','other')"
         },
         "store_payment_method_kind_type_check": {
           "name": "store_payment_method_kind_type_check",
-          "value": "case \"store_payment_method\".\"kind\"\n        when 'wallet' then \"store_payment_method\".\"type_code\" = '68' and \"store_payment_method\".\"collection\" = 'proof'\n        when 'yape' then \"store_payment_method\".\"type_code\" = '68' and \"store_payment_method\".\"collection\" = 'proof'\n        when 'plin' then \"store_payment_method\".\"type_code\" = '68' and \"store_payment_method\".\"collection\" = 'proof'\n        when 'transfer' then \"store_payment_method\".\"type_code\" = '30' and \"store_payment_method\".\"collection\" = 'proof'\n        when 'cash' then \"store_payment_method\".\"type_code\" = '10' and \"store_payment_method\".\"collection\" = 'on_delivery'\n        when 'pos' then \"store_payment_method\".\"type_code\" = '48' and \"store_payment_method\".\"collection\" = 'on_delivery'\n        when 'link' then \"store_payment_method\".\"collection\" = 'link'\n        else \"store_payment_method\".\"collection\" <> 'link' end"
+          "value": "case \"store_payment_method\".\"kind\"\n        when 'wallet' then \"store_payment_method\".\"type_code\" = '68' and \"store_payment_method\".\"collection\" = 'proof'\n        when 'transfer' then \"store_payment_method\".\"type_code\" = '30' and \"store_payment_method\".\"collection\" = 'proof'\n        when 'cash' then \"store_payment_method\".\"type_code\" = '10' and \"store_payment_method\".\"collection\" = 'on_delivery'\n        when 'pos' then \"store_payment_method\".\"type_code\" = '48' and \"store_payment_method\".\"collection\" = 'on_delivery'\n        when 'link' then \"store_payment_method\".\"collection\" = 'link'\n        else \"store_payment_method\".\"collection\" <> 'link' end"
         },
         "store_payment_method_kind_data_check": {
           "name": "store_payment_method_kind_data_check",
-          "value": "(\"store_payment_method\".\"kind\" <> 'wallet' or ((\"store_payment_method\".\"phone\" is not null or \"store_payment_method\".\"alias\" is not null) and \"store_payment_method\".\"holder\" is not null))\n        and (\"store_payment_method\".\"kind\" not in ('yape', 'plin') or (\"store_payment_method\".\"phone\" is not null and \"store_payment_method\".\"holder\" is not null))\n        and (\"store_payment_method\".\"kind\" <> 'transfer' or ((\"store_payment_method\".\"bank_name\" is not null or \"store_payment_method\".\"bank_code\" is not null) and \"store_payment_method\".\"account_number\" is not null and \"store_payment_method\".\"holder\" is not null))"
+          "value": "(\"store_payment_method\".\"kind\" <> 'wallet' or ((\"store_payment_method\".\"phone\" is not null or \"store_payment_method\".\"alias\" is not null) and \"store_payment_method\".\"holder\" is not null))\n        and (\"store_payment_method\".\"kind\" <> 'transfer' or (\"store_payment_method\".\"bank_name\" is not null and \"store_payment_method\".\"account_number\" is not null and \"store_payment_method\".\"holder\" is not null))"
         },
         "store_payment_method_phone_check": {
           "name": "store_payment_method_phone_check",
@@ -15111,38 +15105,6 @@
           "primaryKey": false,
           "notNull": true,
           "default": "now()"
-        },
-        "connected_with": {
-          "name": "connected_with",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'keys'"
-        },
-        "business_app": {
-          "name": "business_app",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": false
-        },
-        "token_expires_at": {
-          "name": "token_expires_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "lost_at": {
-          "name": "lost_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "lost_reason": {
-          "name": "lost_reason",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
         }
       },
       "indexes": {
@@ -15181,14 +15143,6 @@
       "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {
-        "store_whatsapp_with_check": {
-          "name": "store_whatsapp_with_check",
-          "value": "connected_with IN ('facebook','keys')"
-        },
-        "store_whatsapp_lost_check": {
-          "name": "store_whatsapp_lost_check",
-          "value": "(\"store_whatsapp\".\"lost_at\" is null) = (\"store_whatsapp\".\"lost_reason\" is null) and (\"store_whatsapp\".\"lost_reason\" is null or lost_reason in ('access_removed','disconnected_in_app','primary_inactivity','companion_inactivity','business_downgrade','number_changed','re_registered','token','unknown'))"
-        },
         "store_whatsapp_ids_check": {
           "name": "store_whatsapp_ids_check",
           "value": "\"store_whatsapp\".\"phone_number_id\" ~ '^[0-9]{5,30}$' and \"store_whatsapp\".\"waba_id\" ~ '^[0-9]{5,30}$'"
@@ -15196,172 +15150,6 @@
         "store_whatsapp_texts_check": {
           "name": "store_whatsapp_texts_check",
           "value": "char_length(\"store_whatsapp\".\"display_number\") between 1 and 40 and (\"store_whatsapp\".\"verified_name\" is null or char_length(\"store_whatsapp\".\"verified_name\") between 1 and 200) and char_length(\"store_whatsapp\".\"hint\") between 1 and 8"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "public.store_whatsapp_notice": {
-      "name": "store_whatsapp_notice",
-      "schema": "",
-      "columns": {
-        "store_id": {
-          "name": "store_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "notice": {
-          "name": "notice",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "enabled": {
-          "name": "enabled",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": true
-        },
-        "custom_body": {
-          "name": "custom_body",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "version": {
-          "name": "version",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 0
-        },
-        "updated_by": {
-          "name": "updated_by",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {
-        "store_whatsapp_notice_store_id_store_id_fk": {
-          "name": "store_whatsapp_notice_store_id_store_id_fk",
-          "tableFrom": "store_whatsapp_notice",
-          "tableTo": "store",
-          "columnsFrom": [
-            "store_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {
-        "store_whatsapp_notice_pkey": {
-          "name": "store_whatsapp_notice_pkey",
-          "columns": [
-            "store_id",
-            "notice"
-          ]
-        }
-      },
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "store_whatsapp_notice_kind_check": {
-          "name": "store_whatsapp_notice_kind_check",
-          "value": "notice IN ('confirmed','payment','shipped','delivered')"
-        },
-        "store_whatsapp_notice_body_check": {
-          "name": "store_whatsapp_notice_body_check",
-          "value": "\"store_whatsapp_notice\".\"custom_body\" is null or char_length(\"store_whatsapp_notice\".\"custom_body\") between 10 and 600"
-        },
-        "store_whatsapp_notice_version_check": {
-          "name": "store_whatsapp_notice_version_check",
-          "value": "\"store_whatsapp_notice\".\"version\" >= 0"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "public.store_whatsapp_profile": {
-      "name": "store_whatsapp_profile",
-      "schema": "",
-      "columns": {
-        "store_id": {
-          "name": "store_id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "ice_breakers": {
-          "name": "ice_breakers",
-          "type": "text[]",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "applied_at": {
-          "name": "applied_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "problem": {
-          "name": "problem",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "updated_by": {
-          "name": "updated_by",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {
-        "store_whatsapp_profile_store_id_store_id_fk": {
-          "name": "store_whatsapp_profile_store_id_store_id_fk",
-          "tableFrom": "store_whatsapp_profile",
-          "tableTo": "store",
-          "columnsFrom": [
-            "store_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "store_whatsapp_profile_ice_check": {
-          "name": "store_whatsapp_profile_ice_check",
-          "value": "\"store_whatsapp_profile\".\"ice_breakers\" is null or (cardinality(\"store_whatsapp_profile\".\"ice_breakers\") <= 4 and array_position(\"store_whatsapp_profile\".\"ice_breakers\", null) is null)"
-        },
-        "store_whatsapp_profile_problem_check": {
-          "name": "store_whatsapp_profile_problem_check",
-          "value": "\"store_whatsapp_profile\".\"problem\" is null or char_length(\"store_whatsapp_profile\".\"problem\") <= 300"
         }
       },
       "isRLSEnabled": false

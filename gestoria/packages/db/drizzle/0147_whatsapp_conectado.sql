@@ -34,7 +34,8 @@ ALTER TABLE "store_whatsapp_notice" ADD CONSTRAINT "store_whatsapp_notice_store_
 ALTER TABLE "store_whatsapp_profile" ADD CONSTRAINT "store_whatsapp_profile_store_id_store_id_fk" FOREIGN KEY ("store_id") REFERENCES "public"."store"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "push_choice" ADD CONSTRAINT "push_choice_kinds_check" CHECK ("push_choice"."kinds" is null or "push_choice"."kinds" <@ array['payments','chats','undelivered','sofi_order','money','questions','team','whatsapp']::text[]);--> statement-breakpoint
 ALTER TABLE "store_whatsapp" ADD CONSTRAINT "store_whatsapp_with_check" CHECK (connected_with IN ('facebook','keys'));--> statement-breakpoint
-ALTER TABLE "store_whatsapp" ADD CONSTRAINT "store_whatsapp_lost_check" CHECK (("store_whatsapp"."lost_at" is null) = ("store_whatsapp"."lost_reason" is null) and ("store_whatsapp"."lost_reason" is null or lost_reason in ('access_removed','disconnected_in_app','primary_inactivity','companion_inactivity','business_downgrade','number_changed','re_registered','token','unknown')));--> statement-breakpoint
+ALTER TABLE "store_whatsapp" ADD CONSTRAINT "store_whatsapp_lost_check" CHECK (("store_whatsapp"."lost_at" is null) = ("store_whatsapp"."lost_reason" is null) and ("store_whatsapp"."lost_reason" is null or lost_reason in ('access_removed','disconnected_in_app','primary_inactivity','companion_inactivity','business_downgrade','number_changed','re_registered','token','unknown')));
+--> statement-breakpoint
 -- Lienzo «WhatsApp: lo que nos falta». Volver a conectar reemplaza todo lo del número (también
 -- limpia «Se cayó»): lo hace quien cambia la configuración, a su nombre. La caída la anota el
 -- sistema con el dueño de la base.

@@ -87,7 +87,11 @@ test("lo conectado arriba, «Agregar conexión» con lo demás, «Cambiar a esta
       }
       // «Agregar conexión» trae las pasarelas que faltan, cada una con dónde cobra.
       await page.goto(`${BASE}/integrations?connect=gateway`)
-      const add = page.getByRole("dialog", { name: "Agregar conexión" })
+      // Desde Cobros se abren solo las pasarelas, con su título.
+      const add = page.getByRole("dialog", {
+        name: gateway ? "Cambiar de pasarela" : "Elige tu pasarela",
+      })
+      await expect(add.getByText("Para conversar con tus clientas")).toHaveCount(0)
       const gateways = add.getByRole("region", { name: "Para cobrar en línea" })
       const verb = gateway ? "Cambiar a esta" : "Conectar"
       await expect(gateways.getByRole("link", { name: `${verb} Culqi` })).toHaveAttribute(
@@ -132,7 +136,7 @@ test("lo conectado arriba, «Agregar conexión» con lo demás, «Cambiar a esta
     ).toHaveCount(0)
     await page.goto(`${BASE}/integrations?connect=gateway`)
     await page
-      .getByRole("dialog", { name: "Agregar conexión" })
+      .getByRole("dialog", { name: "Cambiar de pasarela" })
       .getByRole("button", { name: "Cambiar a esta Culqi" })
       .click()
     await expect(page.getByText("¿Cobrar con Culqi?")).toBeVisible()
