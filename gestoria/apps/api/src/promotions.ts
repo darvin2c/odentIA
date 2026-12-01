@@ -195,6 +195,9 @@ async function conflictsIn(
         sql`${promotion.startsAt} < ${endsAt.toISOString()}::timestamptz and least(${promotion.endsAt},${promotion.endedAt}) > greatest(${promotion.startsAt},${startsAt.toISOString()}::timestamptz)`,
       ),
     )
+    // Un producto puede cruzarse con dos (una de todo y otra de una talla): siempre sale primero la
+    // que empieza antes, no la que devuelva la base primero.
+    .orderBy(promotion.startsAt, promotion.name)
   return rows.map((r) => ({
     ...r,
     startsAt: r.startsAt.toISOString(),
@@ -206,7 +209,7 @@ const conflictError = (conflicts: PromotionConflict[]) =>
   new StoreError(
     409,
     "PROMOTION_CONFLICT",
-    `Un producto ya está en «${conflicts[0]!.name}» durante esas fechas`,
+    `Un producto ya está en ${[...new Set(conflicts.map((c) => `«${c.name}»`))].join(" y ")} durante esas fechas`,
     Object.fromEntries(conflicts.map((c) => [c.productId, c.name])),
   )
 

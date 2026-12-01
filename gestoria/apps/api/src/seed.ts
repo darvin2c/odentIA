@@ -175,8 +175,9 @@ export async function seedDemoStore(
       .values({
         storeId: DEMO_STORE_ID,
         ...RECOMMENDED.footwear,
+        warrantyDuration: "P30D",
         warrantyCovers: "Fallas de fábrica.",
-        faultDays: faultDaysCopy(RECOMMENDED.footwear),
+        faultDays: faultDaysCopy({ ...RECOMMENDED.footwear, warrantyDuration: "P30D" }),
         updatedBy: "semilla-rosa",
       })
       .onConflictDoNothing()

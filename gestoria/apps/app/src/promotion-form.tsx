@@ -75,6 +75,18 @@ function wallClock(zone: string, at = new Date()) {
   return { day: `${parts.year}-${parts.month}-${parts.day}`, time: `${parts.hour}:${parts.minute}` }
 }
 
+/** La próxima franja de 15 minutos desde ahora: lo que propone «Empieza» en una relámpago nueva. */
+function nextSlot(now: { day: string; time: string }) {
+  const minutes = Number(now.time.slice(0, 2)) * 60 + Number(now.time.slice(3, 5))
+  const slot = Math.ceil(minutes / 15) * 15
+  const day = slot >= 24 * 60 ? followingDay(now.day) : now.day
+  const at = slot % (24 * 60)
+  return {
+    day,
+    time: `${String(Math.floor(at / 60)).padStart(2, "0")}:${String(at % 60).padStart(2, "0")}`,
+  }
+}
+
 const localOf = (iso: string, zone: string) => wallClock(zone, new Date(iso))
 
 const dayWords = (iso: string, zone: string) =>
@@ -152,10 +164,11 @@ export function PromotionForm({
       : "20",
   )
   const [min, setMin] = useState(promo?.kind === "quantity" ? String(promo.minQuantity) : "2")
+  const firstSlot = nextSlot(now)
   const [start, setStart] = useState(startLocal?.day ?? now.day)
   const [end, setEnd] = useState(endLocal?.day ?? weekAfter(now.day))
   const [flash, setFlash] = useState(promo?.flash ?? false)
-  const [startTime, setStartTime] = useState(startLocal?.time ?? `${now.time.slice(0, 2)}:00`)
+  const [startTime, setStartTime] = useState(startLocal?.time ?? firstSlot.time)
   const [duration, setDuration] = useState<Duration>(promo?.flash ? "until" : "3")
   const [untilTime, setUntilTime] = useState(endLocal?.time ?? "21:00")
   const [limit, setLimit] = useState(promo?.unitLimit ? String(promo.unitLimit) : "")
@@ -288,7 +301,7 @@ export function PromotionForm({
   const first = byId.get(final[0]?.productId ?? "")
   const firstRow = first ? rows.get(first.id) : undefined
   const sofiSays = first
-    ? `Está en promoción ${name.trim() || "…"}: ${firstRow?.priceCents != null ? money(firstRow.priceCents, store.currency) : "…"} en vez de ${money(first.listPriceCents, store.currency)}, hasta ${untilWords(lastDay, false)}.`
+    ? `Está en promoción ${name.trim() || "…"}: ${firstRow?.priceCents != null ? `${firstRow.varies ? "desde " : ""}${money(firstRow.priceCents, store.currency)}` : "…"} en vez de ${money(firstRow?.listCents ?? first.listPriceCents, store.currency)}, hasta ${untilWords(lastDay, false)}.`
     : null
 
   const flashSwitch = (
@@ -299,7 +312,15 @@ export function PromotionForm({
         disabled={Boolean(promo)}
         onCheckedChange={(on) => {
           setFlash(on)
-          if (on) setEnd(start)
+          if (on) {
+            setEnd(start)
+            if (!promo) {
+              // Una relámpago nueva empieza en la próxima franja, no en una hora que ya pasó.
+              setStart(firstSlot.day)
+              setEnd(firstSlot.day)
+              setStartTime(firstSlot.time)
+            }
+          }
         }}
       />
       <label htmlFor={flashId}>
@@ -566,6 +587,7 @@ export function PromotionForm({
                   <Button
                     variant="outline"
                     size="sm"
+                    className="max-sm:min-h-11"
                     onClick={() => setPicking((v) => !v)}
                     aria-expanded={picking}
                   >
@@ -656,6 +678,7 @@ export function PromotionForm({
                   <div className="flex gap-2">
                     <DatePickerButton
                       aria-label="Día en que empieza"
+                      className="max-sm:min-h-11"
                       value={start}
                       disabled={started}
                       onChange={setStart}
@@ -683,7 +706,15 @@ export function PromotionForm({
                         key={value}
                         type="button"
                         aria-pressed={duration === value}
-                        onClick={() => setDuration(value)}
+                        onClick={() => {
+                          if (value === "until" && duration !== "until") {
+                            // «Hasta…» parte de lo que ya proponía la duración (3 h por defecto).
+                            const proposed = plusHours(startsAt, Number(duration))
+                            setEnd(proposed.slice(0, 10))
+                            setUntilTime(proposed.slice(11, 16))
+                          }
+                          setDuration(value)
+                        }}
                         className={cn(
                           "min-h-10 px-3 text-sm first:rounded-l-lg last:rounded-r-lg",
                           duration === value
@@ -701,6 +732,7 @@ export function PromotionForm({
                     <div className="flex gap-2">
                       <DatePickerButton
                         aria-label="Día en que termina"
+                        className="max-sm:min-h-11"
                         value={end}
                         min={start}
                         onChange={setEnd}
@@ -719,19 +751,36 @@ export function PromotionForm({
                 <Field label="Desde">
                   <DatePickerButton
                     aria-label="Desde"
+                    className="max-sm:min-h-11"
                     value={start}
                     disabled={started}
                     onChange={setStart}
                   />
                 </Field>
                 <Field label="Hasta">
-                  <DatePickerButton aria-label="Hasta" value={end} min={start} onChange={setEnd} />
+                  <DatePickerButton
+                    aria-label="Hasta"
+                    className="max-sm:min-h-11"
+                    value={end}
+                    min={start}
+                    onChange={setEnd}
+                  />
                 </Field>
                 <p className="col-span-2 text-sm text-muted-foreground">
                   Todo ese día, hasta la medianoche.
                 </p>
               </div>
             )}
+            {flash && !started && startsAt.slice(0, 16) < `${now.day}T${now.time}` ? (
+              <p role="status" className="text-sm text-warning">
+                Esa hora ya pasó: la promoción empezaría en cuanto la publiques.
+              </p>
+            ) : null}
+            {flash && endsAt.slice(0, 16) <= `${now.day}T${now.time}` ? (
+              <p role="status" className="text-sm text-warning">
+                Esa hora de fin ya pasó: la promoción quedaría terminada.
+              </p>
+            ) : null}
             {flash ? (
               <p className="text-sm text-muted-foreground">
                 Termina{" "}
@@ -820,11 +869,11 @@ export function PromotionForm({
                     <strong>{first.name}</strong>
                     <p className="tabular-nums">
                       <s className="text-muted-foreground">
-                        {money(first.listPriceCents, store.currency)}
+                        {money(firstRow?.listCents ?? first.listPriceCents, store.currency)}
                       </s>{" "}
                       <strong className="text-primary">
                         {firstRow?.priceCents != null
-                          ? money(firstRow.priceCents, store.currency)
+                          ? `${firstRow.varies ? "desde " : ""}${money(firstRow.priceCents, store.currency)}`
                           : "…"}
                       </strong>
                     </p>

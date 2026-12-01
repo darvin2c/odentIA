@@ -128,6 +128,12 @@ interface LoadDetail {
 }
 
 /** Una tarjeta de la página, con su título y lo que va a la derecha del título. */
+/** «Cuántos pares», «cuántas prendas»: el género del sustantivo del rubro. */
+function howMany(unit: string, capital: boolean) {
+  const word = unit === "pares" ? "cuántos" : "cuántas"
+  return capital ? `${word[0]!.toUpperCase()}${word.slice(1)}` : word
+}
+
 function Card({
   title,
   aside,
@@ -373,7 +379,7 @@ function ColorChips({
         return (
           <li
             key={color}
-            className="inline-flex h-9 items-center gap-2 rounded-full border bg-card pr-1 pl-2 text-sm font-medium"
+            className="inline-flex h-9 items-center gap-2 rounded-full border bg-card pr-1 pl-2 text-sm font-medium max-sm:h-11"
           >
             <Swatch hex={hex?.hex ?? null} hex2={hex?.hex2 ?? null} className="size-5" />
             {color}
@@ -381,7 +387,7 @@ function ColorChips({
               type="button"
               aria-label={`Quitar el color ${color}`}
               onClick={() => onRemove(color)}
-              className="flex size-7 items-center justify-center rounded-full outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/40"
+              className="flex size-7 items-center justify-center rounded-full outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/40 max-sm:size-11"
             >
               <X className="size-3.5" aria-hidden />
             </button>
@@ -459,7 +465,7 @@ function StockGrid({
         ) : (
           <span className="inline-flex items-center gap-2">
             <label htmlFor={`${grid}-fill`} className="sr-only">
-              Cuántas {unit} en cada una
+              {howMany(unit, true)} {unit} en cada una
             </label>
             <Input
               id={`${grid}-fill`}
@@ -532,7 +538,7 @@ function StockGrid({
                       <td key={size || "unica"}>
                         <Input
                           inputMode="numeric"
-                          aria-label={`${[color, size].filter(Boolean).join(" ") || "Cantidad"}: cuántas ${unit}`}
+                          aria-label={`${[color, size].filter(Boolean).join(" ") || "Cantidad"}: ${howMany(unit, false)} ${unit}`}
                           placeholder="0"
                           value={form.stock[cell.key] ?? ""}
                           className="h-9 w-16 px-1 text-center tabular-nums touch:h-11"
@@ -666,9 +672,11 @@ function Tile({
           type="button"
           aria-label={`Quitar la foto ${tile.name}`}
           onClick={onRemove}
-          className="absolute -top-1.5 -right-1.5 flex size-6 items-center justify-center rounded-full border bg-card shadow-xs outline-none focus-visible:ring-3 focus-visible:ring-ring/40"
+          className="absolute -top-1.5 -right-1.5 flex size-6 items-center justify-center rounded-full outline-none focus-visible:ring-3 focus-visible:ring-ring/40 max-sm:-top-3.5 max-sm:-right-3.5 max-sm:size-11"
         >
-          <X className="size-3.5" aria-hidden />
+          <span className="flex size-6 items-center justify-center rounded-full border bg-card shadow-xs">
+            <X className="size-3.5" aria-hidden />
+          </span>
         </button>
       </div>
       {tile.state === "failed" ? (
@@ -1299,7 +1307,7 @@ export function NewProductPage() {
                 setPhase("form")
                 focusOn(ids.name)
               }}
-              className="rounded-sm text-xs font-semibold text-primary underline-offset-2 hover:underline focus-visible:ring-3 focus-visible:ring-ring/40"
+              className="inline-flex rounded-sm text-xs font-semibold text-primary underline-offset-2 hover:underline focus-visible:ring-3 focus-visible:ring-ring/40 max-sm:min-h-11 max-sm:items-center max-sm:px-2 max-sm:text-sm"
             >
               Seguir sin fotos
             </button>

@@ -297,7 +297,10 @@ export function Cart({ order }: { order: OrderDetail }) {
             <span className="min-w-0 flex-1">
               <span className="block truncate font-medium">{line.productName}</span>
               <span className="block truncate text-muted-foreground">
-                {line.variantName === "Única" ? "" : `${line.variantName} · `}× {line.quantity}
+                {line.variantName === "Única" ? "" : `${line.variantName} · `}
+                {line.promotionName && !line.gift
+                  ? `${line.quantity} × ${money(line.unitCents, cur)} · ${line.promotionName}`
+                  : `× ${line.quantity}`}
                 {line.gift ? " · regalo" : ""}
               </span>
             </span>

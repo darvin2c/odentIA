@@ -2,14 +2,15 @@ import { Badge, Button, Collapsible, CollapsibleContent, CollapsibleTrigger } fr
 import {
   AgentMark,
   AgentSurface,
+  EmptyState,
   ErrorState,
   KpiCard,
   LoadingState,
   ViewTabs,
 } from "@odentia/ui-patterns"
 import { useQuery } from "@tanstack/react-query"
-import { Link } from "@tanstack/react-router"
-import { ChevronDown } from "lucide-react"
+import { Link, useNavigate } from "@tanstack/react-router"
+import { BarChart3, ChevronDown } from "lucide-react"
 import { useState } from "react"
 import { api } from "./lib/api"
 import { CHANNELS, when } from "./lib/orders"
@@ -42,7 +43,27 @@ const PERIOD_WORDS: Record<Period, string> = {
   today: "hoy",
 }
 
+/** Reportes lo ven el Dueño y el Administrador: a Ventas se le dice que no le toca, no es un error. */
 export function ReportsPage() {
+  const { store } = useStoreContext()
+  const navigate = useNavigate()
+  if (!store.permissions.includes("reports.view"))
+    return (
+      <>
+        <StoreHeader title="Reportes" />
+        <EmptyState
+          icon={BarChart3}
+          title="Reportes lo ven el Dueño y el Administrador"
+          description="Lo que tú atiendes está en Pedidos y en Clientes."
+          actionLabel="Ir a Pedidos"
+          onAction={() => void navigate({ to: "/s/$id/orders", params: { id: store.id } })}
+        />
+      </>
+    )
+  return <ReportsView />
+}
+
+function ReportsView() {
   const { store } = useStoreContext()
   const [period, setPeriod] = useState<Period>("month")
   // Los periodos los cuenta el servidor con la hora de la tienda.

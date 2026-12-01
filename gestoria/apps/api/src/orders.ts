@@ -2144,6 +2144,7 @@ export async function orderDetailIn(
       floorUnitCents: saleOrderLine.floorUnitCents,
       unitCents: saleOrderLine.unitCents,
       gift: saleOrderLine.gift,
+      promotionName: saleOrderLine.promotionName,
     })
     .from(saleOrderLine)
     .where(eq(saleOrderLine.orderId, orderId))

@@ -152,6 +152,7 @@ function DraftList({ drafts, storeId }: { drafts: DraftRow[]; storeId: string })
           <Button
             size="sm"
             variant="secondary"
+            className="max-sm:min-h-11 max-sm:px-4"
             aria-label={`Seguir con el borrador ${d.name || "sin nombre"}`}
             onClick={() =>
               void navigate({

@@ -249,6 +249,8 @@ export interface OrderLine {
   floorUnitCents: number
   unitCents: number
   gift: boolean
+  /** La promoción con que se vendió la línea; null si no llevó ninguna. */
+  promotionName?: string | null
   photoId: string | null
 }
 

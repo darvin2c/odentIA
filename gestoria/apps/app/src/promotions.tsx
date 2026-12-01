@@ -384,7 +384,7 @@ function PromotionDetail({
       <button
         type="button"
         onClick={onBack}
-        className="-mt-3 w-fit text-sm text-primary hover:underline"
+        className="-mt-3 inline-flex w-fit items-center text-sm text-primary hover:underline max-sm:min-h-11"
       >
         ← Promociones
       </button>
@@ -398,9 +398,11 @@ function PromotionDetail({
           {promo.flash ? (
             <>
               <p className="text-muted-foreground">
-                {promo.unitLimit !== null
-                  ? `Quedan ${promo.remaining} de ${promo.unitLimit} ${unit} a este precio.`
-                  : "Sin tope de unidades."}
+                {promo.unitLimit === null
+                  ? "Sin tope de unidades."
+                  : promo.state === "ended"
+                    ? `Se pidieron ${promo.unitsSold} de ${promo.unitLimit} ${unit} a este precio.`
+                    : `Quedan ${promo.remaining} de ${promo.unitLimit} ${unit} a este precio.`}
               </p>
               <p className="text-muted-foreground">
                 La clienta tiene{" "}
@@ -409,7 +411,11 @@ function PromotionDetail({
               </p>
             </>
           ) : null}
-          <p className="text-muted-foreground">Va vendiendo: {sellingText(promo)}.</p>
+          <p className="text-muted-foreground">
+            {promo.unitsSold > 0 && promo.unitLimit === null
+              ? `Pedidos: ${sellingText(promo)}. «Te quedó» cuenta solo los pagados.`
+              : `Va vendiendo: ${sellingText(promo)}.`}
+          </p>
         </div>
         <div className="flex flex-col gap-2 text-sm">
           <h2 className="text-base font-semibold">Productos</h2>
