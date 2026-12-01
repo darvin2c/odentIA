@@ -98,8 +98,11 @@ function metaAsUsual() {
   )
   meta.set(`POST /v25.0/${WABA_ID}/subscribed_apps`, () => json({ success: true }))
   let n = 0
-  meta.set(`POST /v25.0/${NUMBER_ID}/messages`, () =>
-    json({ messages: [{ id: `wamid.salio${++n}` }] }),
+  meta.set(`POST /v25.0/${NUMBER_ID}/messages`, (_url, init) =>
+    // Marcar leído con «escribiendo…» no es un envío: no lleva id.
+    (JSON.parse(String(init.body)) as { status?: string }).status === "read"
+      ? json({ success: true })
+      : json({ messages: [{ id: `wamid.salio${++n}` }] }),
   )
 }
 
@@ -331,7 +334,14 @@ describe("lo que llega por WhatsApp", () => {
       .where(eq(conversationMessage.conversationId, conv.id))
     expect(messages.map((m) => m.author)).toEqual(["customer", "sofi"])
     expect(messages[0]?.externalId).toBe("wamid.uno")
-    const outs = asked.filter((a) => a.method === "POST" && a.url.pathname.endsWith("/messages"))
+    const posts = asked.filter((a) => a.method === "POST" && a.url.pathname.endsWith("/messages"))
+    // Sofi va a responder: primero leído con «escribiendo…» (decisión 14), después su respuesta.
+    expect(posts[0]?.body).toMatchObject({
+      status: "read",
+      message_id: "wamid.uno",
+      typing_indicator: { type: "text" },
+    })
+    const outs = posts.filter((a) => (a.body as { status?: string }).status !== "read")
     expect(outs).toHaveLength(1)
     expect(outs[0]?.body).toMatchObject({ to: CUSTOMER, type: "text" })
     const [sent] = await db.ownerDb

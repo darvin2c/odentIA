@@ -45,6 +45,8 @@ describe("a cada rol lo suyo", () => {
       "questions",
       // «Kevin se unió»: solo quien gestiona el equipo.
       "team",
+      // «Tu WhatsApp se desconectó»: quien puede volver a conectarlo (decisión 15).
+      "whatsapp",
     ])
     expect(kindsFor("owner")).toEqual(kindsFor("admin"))
     // Soporte de gestorIA no es del equipo: no recibe nada.
