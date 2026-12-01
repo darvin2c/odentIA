@@ -25,19 +25,17 @@ describe("el CCI mientras se escribe", () => {
     expect(cciCheck("00219A")).toBe("numeros")
   })
 
-  it("dice como error un CCI de otro banco que el elegido, aunque sus dígitos cuadren", () => {
-    const banks = [
-      { code: "002", short: "BCP", name: "Banco de Crédito del Perú (BCP)" },
-      { code: "003", short: "Interbank", name: "Interbank" },
-    ]
-    expect(cciIssue("002 191 002345678012 53", "002", banks)).toBeNull()
-    expect(cciIssue("003 200 003012345678 39", "002", banks)).toBe(
-      "Ese CCI es de Interbank, no de BCP: revisa el banco o el CCI.",
+  it("revisa el CCI solo si es del Perú; en otro país, solo letras y números", () => {
+    expect(cciIssue("002 191 002345678012 53", true)).toBeNull()
+    expect(cciIssue("002 191 002345678012 55", true)).toMatch(/dígitos de control/)
+    expect(cciIssue("0021931030", true)).toBe("Faltan números: el CCI tiene 20.")
+    expect(cciIssue("", true)).toBeNull()
+    // Otro país: se guarda como lo escriben.
+    expect(cciIssue("002 191 002345678012 55", false)).toBeNull()
+    expect(cciIssue("ES91 2100 0418 4502 0005 1332", false)).toBeNull()
+    expect(cciIssue("ES91 · 2100", false)).toBe(
+      "El código interbancario lleva solo letras y números.",
     )
-    expect(cciIssue("003 200 003012345678 39", "", banks)).toBeNull()
-    expect(cciIssue("002 191 002345678012 55", "002", banks)).toMatch(/dígitos de control/)
-    expect(cciIssue("0021931030", "002", banks)).toBe("Faltan números: el CCI tiene 20.")
-    expect(cciIssue("", "002", banks)).toBeNull()
     expect(cciReady("0021931030")).toBe(false)
     expect(cciReady("002 191 002345678012 55")).toBe(true)
     expect(cciReady("00219A")).toBe(true)
@@ -46,16 +44,22 @@ describe("el CCI mientras se escribe", () => {
 
 describe("Cobros en tres formas", () => {
   it("quién confirma cada forma", () => {
-    expect(whoConfirms({ kind: "yape", collection: "proof" })).toBe("Tú o Ventas, con la captura")
+    expect(whoConfirms({ kind: "wallet", collection: "proof" })).toBe("Tú o Ventas, con la captura")
     expect(whoConfirms({ kind: "pos", collection: "on_delivery" })).toBe(
       "El repartidor, con la foto del voucher",
     )
   })
 
-  it("así le llega a la clienta el dato de Yape", () => {
+  it("así le llega a la clienta el dato de su billetera, con el nombre que escribió la tienda", () => {
     // Sin «escanear este QR»: hoy ningún canal manda la imagen.
-    expect(walletPreview("yape", "+51987654321", "Rosa Quispe M.", "S/ 141")).toBe(
+    expect(walletPreview("Yape", "+51987654321", null, "Rosa Quispe M.", "S/ 141")).toBe(
       "Puedes yapear S/ 141 al 987 654 321 (Rosa Quispe M.). Mándame la captura y te confirmo.",
+    )
+    expect(walletPreview("Nequi", "+573001234567", null, "Rosa", "$ 50.000")).toBe(
+      "Puedes pagar $ 50.000 por Nequi al +573001234567 (Rosa). Mándame la captura y te confirmo.",
+    )
+    expect(walletPreview("Bizum", null, "rosa.tienda", "Rosa", "€ 20")).toBe(
+      "Puedes pagar € 20 por Bizum al alias rosa.tienda (Rosa). Mándame la captura y te confirmo.",
     )
   })
 

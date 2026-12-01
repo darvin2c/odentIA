@@ -411,7 +411,7 @@ export function ReceiveCashDrawer({
               ) : null}
             </span>
           </FactRow>
-          <FactRow label="Con Yape o Plin a la tienda">{m(group.walletCents)}</FactRow>
+          <FactRow label="Con billetera a la tienda">{m(group.walletCents)}</FactRow>
           <FactRow label="Tendría que entregar a Caja" strong>
             {m(group.cents)}
           </FactRow>

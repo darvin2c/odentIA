@@ -15,8 +15,17 @@ import {
 import { useStore } from "@tanstack/react-form"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { Link } from "@tanstack/react-router"
-import { AlertTriangle, Check, Clipboard, ImageUp, Plus, Trash2 } from "lucide-react"
-import { type ReactNode, useEffect, useId, useMemo, useRef, useState } from "react"
+import {
+  AlertTriangle,
+  Check,
+  ChevronLeft,
+  ChevronRight,
+  Clipboard,
+  ImageUp,
+  Plus,
+  Trash2,
+} from "lucide-react"
+import { type ReactNode, useEffect, useId, useRef, useState } from "react"
 import { z } from "zod"
 import { ToggleField } from "./fields"
 import { api } from "./lib/api"
@@ -27,6 +36,7 @@ import {
   type GatewaysStatus,
   gatewayIntegrationPath,
   gatewayMethodsOf,
+  gatewayState,
 } from "./lib/integrations"
 import {
   ADVANCE_ON_FAILURE_OPTIONS,
@@ -34,8 +44,9 @@ import {
   type OnDeliveryScreen,
 } from "./lib/on-delivery"
 import {
+  type AddKind,
+  addKindOf,
   advanceSummaryText,
-  type Bank,
   type CobrosWarning,
   cciCheck,
   cciDigits,
@@ -43,41 +54,48 @@ import {
   cciReady,
   cciText,
   cobrosWarnings,
+  isWallet,
   KINDS,
   type LinkStatus,
-  type PaymentKind,
   type PaymentMethod,
   phoneText,
   placesSummaryText,
   walletPreview,
   whoConfirms,
 } from "./lib/payment-methods"
-import { money, PAYMENT_TYPES, type PaymentTypeCode } from "./lib/store"
+import { money } from "./lib/store"
 import { FAILED_TRIP_TEXT } from "./lib/zones"
 import { ON_DELIVERY_KEY, OnDeliveryRulesDrawer } from "./on-delivery"
 import { shrinkPhoto } from "./parts"
 import { StoreHeader, useStoreContext } from "./stores"
 
 /**
- * Configuración › Cobros (lienzo «gestorIA · Cobros en tres formas»): tres bloques numerados en el
- * mismo orden en que Sofi ofrece:
- * 1. En línea (se confirma solo) — la clienta paga en la vitrina con la pasarela de la tienda.
- * 2. Con captura (lo confirma una persona) — Yape, Plin o transferencia a los datos de la tienda.
- * 3. Al recibir (lo anota quien entrega) — efectivo, POS o Yape/Plin en la puerta, más las reglas.
+ * Configuración › Cobros (lienzos «gestorIA · Cobros en tres formas» y «gestorIA · Cobros sin
+ * país»): tres bloques numerados en el mismo orden en que Sofi ofrece:
+ * 1. En línea (se confirma solo) — la clienta paga en la vitrina con la pasarela de la tienda: una
+ *    sola, con su estado, o «Elige tu pasarela».
+ * 2. Con captura (lo confirma una persona) — lo que agregó la tienda, por tipo: billetera (con el
+ *    nombre que ella escribe), transferencia u otra. Sin filas fijas ni listas por país.
+ * 3. Al recibir (lo anota quien entrega) — efectivo, POS o la billetera en la puerta, más las reglas.
  *
- * Dueño y Administrador editan (`settings`). Ventas y Soporte abren la pantalla solo para mirar
- * («Encendido»/«Apagado» en texto, sin interruptores ni botones de configuración).
+ * «Agregar forma de pago» pregunta primero el tipo. Dueño y Administrador editan (`settings`).
+ * Ventas y Soporte abren la pantalla solo para mirar («Encendido»/«Apagado» en texto, sin
+ * interruptores ni botones de configuración).
  */
 
 interface Lists {
   payments: PaymentMethod[]
-  banks: Bank[]
+  /** Si el código interbancario es un CCI del Perú, que se revisa con sus dígitos. */
+  checksCci: boolean
 }
 
 const LISTS_KEY = (storeId: string) => ["pagos-y-entregas", storeId]
 const LINK_KEY = (storeId: string) => ["link-de-pago", storeId]
 
-type EditingTarget = { method: PaymentMethod } | { kind: Exclude<PaymentKind, "link"> } | null
+/** Abre «Agregar conexión» de Integraciones en las pasarelas. */
+const CHOOSE_GATEWAY_SEARCH = { connect: "gateway" } as const
+
+type EditingTarget = { method: PaymentMethod } | { kind: AddKind } | "choose" | null
 
 export function PaymentMethodsPage() {
   const { store } = useStoreContext()
@@ -103,9 +121,8 @@ export function PaymentMethodsPage() {
   const [configuringRules, setConfiguringRules] = useState(false)
 
   const payments = lists.data?.payments ?? []
-  const banks = lists.data?.banks ?? []
 
-  // Estado del bloque 1 (En línea)
+  // Estado del bloque 1 (En línea): una sola pasarela, la que está en uso.
   const gatewayList = gateways.data?.gateways ?? []
   const activeGateway = gatewayList.find((item) => item.inUse) ?? gatewayList[0] ?? null
   const gatewayReady = activeGateway?.state === "conectada"
@@ -115,16 +132,15 @@ export function PaymentMethodsPage() {
   const gatewayMethodLists = activeGateway
     ? gatewayMethodsOf(activeGateway.provider, activeGateway.methods)
     : null
-  const yapeOnlineActive = Boolean(
-    onlineActive && gatewayMethodLists?.enabled.some((m) => m.id === "yape"),
+  // Las billeteras que la pasarela cobra en línea, por su nombre («yape», «plin»).
+  const onlineWallets = new Set(
+    onlineActive ? (gatewayMethodLists?.enabled.map((m) => m.id as string) ?? []) : [],
   )
 
   // Estado del bloque 2 (Con captura)
   const proofMethods = payments.filter((m) => m.collection === "proof")
   const proofActive = proofMethods.some((m) => m.isActive)
-  const hasActiveWallet = proofMethods.some(
-    (m) => m.isActive && (m.kind === "yape" || m.kind === "plin"),
-  )
+  const activeWallets = proofMethods.filter((m) => m.isActive && isWallet(m.kind))
 
   // Estado del bloque 3 (Al recibir): detecta por tipo además de `kind` para no duplicar filas
   // creadas por la API solo con `typeCode` ("10" efectivo, "48" POS), priorizando la fila activa.
@@ -153,9 +169,28 @@ export function PaymentMethodsPage() {
         })
       : []
 
+  // Efectivo y POS son uno de cada uno: elegirlos otra vez abre el que ya está.
+  const openKind = (kind: AddKind) => {
+    const existing = kind === "cash" ? cashMethod : kind === "pos" ? posMethod : null
+    setEditing(existing ? { method: existing } : { kind })
+  }
+
   return (
     <>
-      <StoreHeader title="Cobros" />
+      <StoreHeader
+        title="Cobros"
+        subtitle="Cómo te pagan tus clientas. Tú decides cuáles usas."
+        primary={
+          canEdit
+            ? {
+                label: "Agregar forma de pago",
+                icon: <Plus aria-hidden />,
+                onClick: () => setEditing("choose"),
+                disabled: !lists.data,
+              }
+            : undefined
+        }
+      />
 
       <OnlineBlock
         storeId={store.id}
@@ -167,7 +202,6 @@ export function PaymentMethodsPage() {
           void gateways.refetch()
         }}
         gateway={activeGateway}
-        gatewayReady={Boolean(gatewayReady)}
         gatewayLive={gatewayLive}
         methods={gatewayMethodLists}
         linkMethod={linkMethod}
@@ -180,9 +214,9 @@ export function PaymentMethodsPage() {
         error={lists.isError ? lists.error : null}
         onRetry={() => void lists.refetch()}
         methods={proofMethods}
-        banks={banks}
-        yapeOnlineActive={yapeOnlineActive}
-        onConfigure={(target) => setEditing(target)}
+        onlineWallets={onlineWallets}
+        onConfigure={(method) => setEditing({ method })}
+        onAdd={() => setEditing("choose")}
       />
 
       <OnDeliveryBlock
@@ -196,7 +230,7 @@ export function PaymentMethodsPage() {
         cashMethod={cashMethod}
         posMethod={posMethod}
         otherDoorMethods={otherDoorMethods}
-        hasActiveWallet={hasActiveWallet}
+        activeWallets={activeWallets}
         warnings={warnings}
         onConfigureMethod={(method) => setEditing({ method })}
         onConfigureRules={() => setConfiguringRules(true)}
@@ -206,13 +240,18 @@ export function PaymentMethodsPage() {
         En las tres formas, el pedido se entrega solo con el pago completo confirmado.
       </p>
 
-      {editing && lists.data ? (
+      {editing === "choose" ? (
+        <KindPicker storeId={store.id} onPick={openKind} onClose={() => setEditing(null)} />
+      ) : editing && lists.data ? (
         <PaymentForm
+          key={"method" in editing ? editing.method.id : editing.kind}
           storeId={store.id}
           currency={store.currency}
-          banks={banks}
+          country={store.country}
+          checksCci={lists.data.checksCci}
           method={"method" in editing ? editing.method : null}
-          initialKind={"kind" in editing ? editing.kind : undefined}
+          kind={"method" in editing ? addKindOf(editing.method.kind) : editing.kind}
+          onChangeKind={"kind" in editing ? () => setEditing("choose") : undefined}
           onClose={() => setEditing(null)}
         />
       ) : null}
@@ -288,6 +327,11 @@ function BlockFrame({
 
 /* ------------------------------------------------------------------- bloque 1: En línea */
 
+/**
+ * La pasarela con que cobra la tienda y su estado, o «Elige tu pasarela» (lienzo «Cobros sin
+ * país», tablero 04): una sola, sin pasarela de reserva ni dos listas. Elegir y cambiar se hace en
+ * «Agregar conexión» de Integraciones.
+ */
 function OnlineBlock({
   storeId,
   canEdit,
@@ -295,7 +339,6 @@ function OnlineBlock({
   error,
   onRetry,
   gateway,
-  gatewayReady,
   gatewayLive,
   methods,
   linkMethod,
@@ -306,20 +349,40 @@ function OnlineBlock({
   error: Error | null
   onRetry: () => void
   gateway: GatewaysStatus["gateways"][number] | null
-  gatewayReady: boolean
   gatewayLive: boolean
   methods: ReturnType<typeof gatewayMethodsOf> | null
   linkMethod: LinkStatus["method"]
 }) {
   const name = gateway ? GATEWAY_NAMES[gateway.provider] : null
   const providerPath = gateway ? gatewayIntegrationPath(gateway.provider) : null
-  const stateLabel = !gateway
-    ? null
-    : !gatewayReady
-      ? "Se cayó"
-      : gateway.mode === "test"
-        ? "Modo prueba"
-        : "Conectado"
+  const state = gateway ? gatewayState(gateway) : null
+  const choose = (label: string, variant: "outline" | "ghost" = "outline") => (
+    <Button
+      variant={variant}
+      size="sm"
+      className="min-h-11"
+      render={
+        <Link
+          to="/s/$id/settings/integrations"
+          params={{ id: storeId }}
+          search={CHOOSE_GATEWAY_SEARCH}
+        />
+      }
+    >
+      {label}
+    </Button>
+  )
+  const page = (label: string) =>
+    providerPath ? (
+      <Button
+        variant="outline"
+        size="sm"
+        className="min-h-11"
+        render={<Link to={`/s/${storeId}${providerPath}`} />}
+      >
+        {label}
+      </Button>
+    ) : null
 
   return (
     <BlockFrame
@@ -336,90 +399,89 @@ function OnlineBlock({
         ) : error ? (
           <ErrorState error={error} onRetry={onRetry} />
         ) : !gateway || !name ? (
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex flex-col gap-0.5">
-              <p className="text-sm font-medium">Todavía no cobras en línea</p>
+          <div className="flex flex-wrap items-center gap-3">
+            <Mark text="?" />
+            <div className="flex min-w-0 flex-1 basis-56 flex-col gap-0.5">
+              <p className="font-semibold">Elige tu pasarela</p>
               <p className="text-sm text-muted-foreground">
-                Conecta una pasarela para que el pago quede confirmado solo.
+                Es la empresa que cobra por ti con tarjeta o billetera, y el pago queda confirmado
+                solo. Mientras tanto, cobras con captura o al recibir.
               </p>
             </div>
-            {canEdit ? (
-              <Button
-                variant="outline"
-                className="min-h-11"
-                render={<Link to="/s/$storeId/settings/integrations" params={{ storeId }} />}
-              >
-                Conectar una pasarela en Integraciones
-              </Button>
-            ) : (
-              <Badge variant="outline">Apagado</Badge>
-            )}
+            {canEdit ? choose("Elegir pasarela") : <Badge variant="outline">Apagado</Badge>}
           </div>
         ) : (
           <>
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div className="flex flex-col gap-1">
-                <p className="text-sm font-medium">
-                  {gatewayLive ? `Cobras con: ${name} · Conectado` : `${name} · ${stateLabel}`}
+            <div className="flex flex-wrap items-center gap-3">
+              <Mark text={name.slice(0, 2).toUpperCase()} />
+              <div className="flex min-w-0 flex-1 basis-56 flex-col gap-0.5">
+                <p className="font-semibold">{name}</p>
+                <p className="text-sm text-muted-foreground">
+                  {state === "Se cayó"
+                    ? "Dejó de responder."
+                    : !gatewayLive
+                      ? "Todavía no cobra de verdad: los pagos son de ensayo."
+                      : methods && methods.enabled.length > 0
+                        ? `La clienta puede pagar con: ${methods.enabled.map((m) => m.label).join(", ")}`
+                        : "Cobra en línea."}
                 </p>
-                {!gatewayLive ? (
-                  <p className="text-sm text-muted-foreground">
-                    Mientras tanto, cobras con captura o al recibir.
-                  </p>
-                ) : null}
               </div>
-              {canEdit ? (
-                <Button
-                  variant="outline"
-                  size="sm"
-                  className="min-h-11"
-                  render={<Link to="/s/$storeId/settings/integrations" params={{ storeId }} />}
+              <div className="flex flex-wrap items-center gap-3">
+                <Badge
+                  variant={
+                    state === "Se cayó" ? "destructive" : gatewayLive ? "success" : "warning"
+                  }
                 >
-                  Cambiar de pasarela en Integraciones
-                </Button>
-              ) : !gatewayLive ? (
-                <Badge variant="outline">Apagado</Badge>
-              ) : !linkMethod ? (
-                <Badge variant="outline">Encendido</Badge>
-              ) : null}
+                  {state === "Se cayó" ? "Se cayó" : gatewayLive ? "Conectada" : "En prueba"}
+                </Badge>
+                {canEdit
+                  ? page(
+                      state === "Se cayó"
+                        ? "Reconectar"
+                        : gatewayLive
+                          ? "Ver"
+                          : "Terminar de conectar",
+                    )
+                  : null}
+              </div>
             </div>
 
-            {gatewayLive && methods ? (
-              <div className="flex flex-col gap-2 rounded-lg bg-surface-muted/50 px-4 py-3 text-sm">
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="text-muted-foreground">La clienta puede pagar con:</span>
-                  {methods.enabled.map((item) => (
-                    <Badge key={item.id} variant="outline">
-                      {item.label}
-                    </Badge>
-                  ))}
-                </div>
-                {methods.disabled.length > 0 ? (
-                  <p className="text-xs text-muted-foreground">
-                    Apagadas: {methods.disabled.map((item) => item.label).join(", ")}
-                  </p>
-                ) : null}
-                {canEdit && providerPath ? (
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    className="-ml-2 min-h-11 w-fit px-2"
-                    render={<Link to={`/s/${storeId}${providerPath}`} />}
-                  >
-                    Elegir formas de pago
-                  </Button>
-                ) : null}
-              </div>
+            {state === "Se cayó" ? (
+              <p
+                role="status"
+                className="flex items-start gap-2 rounded-lg border border-danger/30 bg-danger/10 px-3 py-2 text-sm text-danger"
+              >
+                <AlertTriangle aria-hidden className="mt-0.5 size-4 shrink-0" />
+                <span>
+                  Ahora no se puede pagar en línea. Sofi cobra con captura o al recibir hasta que la
+                  reconectes. Los pedidos ya pagados no cambian.
+                </span>
+              </p>
+            ) : !gatewayLive ? (
+              <p className="text-sm text-muted-foreground">
+                Sofi no ofrece el pago en línea hasta que salga de prueba. Mientras tanto, cobra con
+                captura o al recibir.
+              </p>
             ) : null}
 
             {gatewayLive && linkMethod ? (
               <div className="flex items-center justify-between gap-3 border-t pt-3 text-sm">
-                <span className="font-medium">Ofrecer el pago en línea</span>
+                <div className="flex flex-col">
+                  <span className="font-medium">Ofrecer el pago en línea</span>
+                  <span className="text-muted-foreground">Sofi lo ofrece primero.</span>
+                </div>
                 <ActiveSwitch
                   storeId={storeId}
                   method={{ ...linkMethod, name: "Ofrecer el pago en línea" }}
                   canEdit={canEdit}
                 />
+              </div>
+            ) : null}
+
+            {canEdit && gatewayLive ? (
+              <div className="flex flex-wrap items-center gap-x-2 border-t pt-2 text-sm text-muted-foreground">
+                <span>¿Quieres otra?</span>
+                {choose("Cambiar de pasarela", "ghost")}
               </div>
             ) : null}
           </>
@@ -438,9 +500,9 @@ function ProofBlock({
   error,
   onRetry,
   methods,
-  banks,
-  yapeOnlineActive,
+  onlineWallets,
   onConfigure,
+  onAdd,
 }: {
   storeId: string
   canEdit: boolean
@@ -448,17 +510,10 @@ function ProofBlock({
   error: Error | null
   onRetry: () => void
   methods: PaymentMethod[]
-  banks: Bank[]
-  yapeOnlineActive: boolean
-  onConfigure: (target: EditingTarget) => void
+  onlineWallets: ReadonlySet<string>
+  onConfigure: (method: PaymentMethod) => void
+  onAdd: () => void
 }) {
-  const yapes = methods.filter((m) => m.kind === "yape")
-  const plins = methods.filter((m) => m.kind === "plin")
-  const transfers = methods.filter((m) => m.kind === "transfer")
-  const others = methods.filter(
-    (m) => m.kind !== "yape" && m.kind !== "plin" && m.kind !== "transfer",
-  )
-
   return (
     <BlockFrame
       id="bloque-con-captura"
@@ -482,97 +537,37 @@ function ProofBlock({
         </div>
       ) : (
         <>
-          <ul className="flex flex-col divide-y">
-            {yapes.length > 0 ? (
-              yapes.map((method) => (
+          {methods.length > 0 ? (
+            <ul className="flex flex-col divide-y">
+              {methods.map((method) => (
                 <ProofRow
                   key={method.id}
                   storeId={storeId}
-                  title="Yape a tu número"
                   method={method}
-                  banks={banks}
                   canEdit={canEdit}
-                  onConfigure={() => onConfigure({ method })}
+                  onConfigure={() => onConfigure(method)}
                   notice={
-                    yapeOnlineActive && method.isActive
-                      ? "También cobras Yape en línea, que se confirma solo. Sofi ofrece primero el pago en línea en tu vitrina, como hoy; este queda de respaldo, con captura. Tú decides si dejas los dos."
+                    isWallet(method.kind) &&
+                    method.isActive &&
+                    onlineWallets.has(method.name.trim().toLowerCase())
+                      ? "También cobras con esta billetera en línea, que se confirma sola. Sofi ofrece primero el pago en línea en tu vitrina; esta queda de respaldo, con captura. Tú decides si dejas las dos."
                       : null
                   }
                 />
-              ))
-            ) : (
-              <PlaceholderProofRow
-                kind="yape"
-                title="Yape a tu número"
-                canEdit={canEdit}
-                onConfigure={() => onConfigure({ kind: "yape" })}
-              />
-            )}
-
-            {plins.length > 0 ? (
-              plins.map((method) => (
-                <ProofRow
-                  key={method.id}
-                  storeId={storeId}
-                  title="Plin a tu número"
-                  method={method}
-                  banks={banks}
-                  canEdit={canEdit}
-                  onConfigure={() => onConfigure({ method })}
-                />
-              ))
-            ) : (
-              <PlaceholderProofRow
-                kind="plin"
-                title="Plin a tu número"
-                canEdit={canEdit}
-                onConfigure={() => onConfigure({ kind: "plin" })}
-              />
-            )}
-
-            {transfers.length > 0 ? (
-              transfers.map((method) => (
-                <ProofRow
-                  key={method.id}
-                  storeId={storeId}
-                  title="Transferencia a tu cuenta"
-                  method={method}
-                  banks={banks}
-                  canEdit={canEdit}
-                  onConfigure={() => onConfigure({ method })}
-                />
-              ))
-            ) : (
-              <PlaceholderProofRow
-                kind="transfer"
-                title="Transferencia a tu cuenta"
-                canEdit={canEdit}
-                onConfigure={() => onConfigure({ kind: "transfer" })}
-              />
-            )}
-
-            {others.map((method) => (
-              <ProofRow
-                key={method.id}
-                storeId={storeId}
-                title={method.name}
-                method={method}
-                banks={banks}
-                canEdit={canEdit}
-                onConfigure={() => onConfigure({ method })}
-              />
-            ))}
-          </ul>
+              ))}
+            </ul>
+          ) : (
+            <p className="px-5 py-4 text-sm text-muted-foreground">
+              Todavía no agregas ninguna. Agrega tu billetera o tu cuenta de banco: tú escribes su
+              nombre.
+            </p>
+          )}
 
           {canEdit ? (
             <div className="border-t px-3 py-2">
-              <Button
-                variant="ghost"
-                className="min-h-11"
-                onClick={() => onConfigure({ kind: "yape" })}
-              >
+              <Button variant="ghost" className="min-h-11" onClick={onAdd}>
                 <Plus aria-hidden />
-                Agregar otra cuenta o número
+                Agregar forma de pago
               </Button>
             </div>
           ) : null}
@@ -584,25 +579,19 @@ function ProofBlock({
 
 function ProofRow({
   storeId,
-  title,
   method,
-  banks,
   canEdit,
   onConfigure,
   notice,
 }: {
   storeId: string
-  title: string
   method: PaymentMethod
-  banks: Bank[]
   canEdit: boolean
   onConfigure: () => void
   notice?: string | null
 }) {
-  const mark = markOf(method, banks)
-  const bankShort =
-    method.kind === "transfer" ? banks.find((b) => b.code === method.bankCode)?.short : null
-  const label = bankShort ? `${title} · ${bankShort}` : title
+  const type = KINDS[addKindOf(method.kind)].name
+  const label = method.kind === "transfer" ? (method.bankName ?? method.name) : method.name
   return (
     <li className="flex flex-col gap-2.5 px-5 py-3.5">
       <div
@@ -611,14 +600,15 @@ function ProofRow({
           method.isActive ? null : "text-muted-foreground",
         )}
       >
-        <Mark
-          text={mark.badge}
-          tone={mark.tone}
-          className={method.isActive ? undefined : "opacity-50"}
-        />
+        <Mark text={markOf(method)} className={method.isActive ? undefined : "opacity-50"} />
         <div className="flex min-w-0 flex-1 basis-44 flex-col">
-          <span className="font-semibold">{label}</span>
-          <span className="truncate text-sm text-muted-foreground">{lineOf(method, banks)}</span>
+          <span>
+            <span className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+              {type}
+            </span>{" "}
+            <span className="font-semibold">{label}</span>
+          </span>
+          <span className="truncate text-sm text-muted-foreground">{lineOf(method)}</span>
         </div>
         <div className="flex items-center gap-3">
           {canEdit ? (
@@ -628,12 +618,16 @@ function ProofRow({
               size="sm"
               className="min-h-11"
               onClick={onConfigure}
-              aria-label={`Configurar ${label}`}
+              aria-label={`Editar ${type} ${label}`}
             >
-              Configurar
+              Editar
             </Button>
           ) : null}
-          <ActiveSwitch storeId={storeId} method={{ ...method, name: label }} canEdit={canEdit} />
+          <ActiveSwitch
+            storeId={storeId}
+            method={{ ...method, name: `${type} ${label}` }}
+            canEdit={canEdit}
+          />
         </div>
       </div>
       {notice ? (
@@ -645,44 +639,6 @@ function ProofRow({
           <span>{notice}</span>
         </p>
       ) : null}
-    </li>
-  )
-}
-
-function PlaceholderProofRow({
-  kind,
-  title,
-  canEdit,
-  onConfigure,
-}: {
-  kind: "yape" | "plin" | "transfer"
-  title: string
-  canEdit: boolean
-  onConfigure: () => void
-}) {
-  const mark = KINDS[kind]
-  return (
-    <li className="flex flex-wrap items-center gap-3 px-5 py-3.5 text-muted-foreground">
-      <Mark text={mark.badge} tone={mark.tone} className="opacity-45" />
-      <div className="flex min-w-0 flex-1 basis-44 flex-col">
-        <span className="font-semibold text-foreground">{title}</span>
-        <span className="text-sm text-muted-foreground">Sin configurar</span>
-      </div>
-      <div className="flex items-center gap-3">
-        {canEdit ? (
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            className="min-h-11"
-            onClick={onConfigure}
-            aria-label={`Configurar ${title}`}
-          >
-            Configurar
-          </Button>
-        ) : null}
-        <Badge variant="outline">Apagado</Badge>
-      </div>
     </li>
   )
 }
@@ -700,7 +656,7 @@ function OnDeliveryBlock({
   cashMethod,
   posMethod,
   otherDoorMethods,
-  hasActiveWallet,
+  activeWallets,
   warnings,
   onConfigureMethod,
   onConfigureRules,
@@ -715,7 +671,7 @@ function OnDeliveryBlock({
   cashMethod: PaymentMethod | null
   posMethod: PaymentMethod | null
   otherDoorMethods: PaymentMethod[]
-  hasActiveWallet: boolean
+  activeWallets: PaymentMethod[]
   warnings: CobrosWarning[]
   onConfigureMethod: (method: PaymentMethod) => void
   onConfigureRules: () => void
@@ -864,19 +820,22 @@ function OnDeliveryBlock({
                 canEdit={canEdit}
               />
               <li className="flex flex-wrap items-center gap-3 px-4 py-3">
-                <Mark text="Y/P" tone="bg-surface-muted text-foreground" />
+                <Mark text={KINDS.wallet.badge} />
                 <div className="flex min-w-0 flex-1 basis-44 flex-col gap-0.5">
-                  <span className="font-medium">Yape o Plin en la puerta</span>
+                  <span className="font-medium">Billetera a tu número</span>
                   <span className="text-xs text-muted-foreground">
-                    Usa los números del bloque 2. Quien entrega toma la foto de la captura y una
-                    persona la confirma antes de entregar.
+                    {activeWallets.length > 0
+                      ? `${activeWallets.map((m) => m.name).join(", ")}: ${activeWallets.length > 1 ? "las que tienes encendidas" : "la que tienes encendida"} en el bloque 2. Quien entrega toma la foto de la captura y una persona la confirma antes de entregar.`
+                      : "Enciende una billetera en el bloque 2 para cobrarla también en la puerta."}
                   </span>
                 </div>
-                <Badge variant="outline">{hasActiveWallet ? "Encendido" : "Apagado"}</Badge>
+                <Badge variant="outline">
+                  {activeWallets.length > 0 ? "Encendido" : "Apagado"}
+                </Badge>
               </li>
               {otherDoorMethods.map((method) => (
                 <li key={method.id} className="flex flex-wrap items-center gap-3 px-4 py-3">
-                  <Mark text="+" tone="bg-surface-muted text-foreground" />
+                  <Mark text={KINDS.other.badge} />
                   <div className="flex min-w-0 flex-1 basis-44 flex-col gap-0.5">
                     <span className="font-medium">{method.name}</span>
                     <span className="text-xs text-muted-foreground">
@@ -891,8 +850,9 @@ function OnDeliveryBlock({
                         size="sm"
                         className="min-h-11"
                         onClick={() => onConfigureMethod(method)}
+                        aria-label={`Editar ${method.name}`}
                       >
-                        Configurar
+                        Editar
                       </Button>
                     ) : null}
                     <ActiveSwitch storeId={storeId} method={method} canEdit={canEdit} />
@@ -1011,11 +971,7 @@ function DoorMethodRow({
   })
   return (
     <li className="flex flex-wrap items-center gap-3 px-4 py-3">
-      <Mark
-        text={mark.badge}
-        tone={mark.tone}
-        className={method?.isActive ? undefined : "opacity-50"}
-      />
+      <Mark text={mark.badge} className={method?.isActive ? undefined : "opacity-50"} />
       <div className="flex min-w-0 flex-1 basis-44 flex-col gap-0.5">
         <span className="font-medium">{title}</span>
         <span className="text-xs text-muted-foreground">{description}</span>
@@ -1041,14 +997,13 @@ function DoorMethodRow({
 
 /* ------------------------------------------------------------------- piezas compartidas */
 
-/** La marca de cada forma: una sigla en su color, como la reconoce la clienta. */
-function Mark({ text, tone, className }: { text: string; tone: string; className?: string }) {
+/** La marca de cada forma: una sigla, sin colores de marca (los nombres los escribe la tienda). */
+function Mark({ text, className }: { text: string; className?: string }) {
   return (
     <span
       aria-hidden
       className={cn(
-        "flex size-10 shrink-0 items-center justify-center rounded-lg text-[11px] font-bold tracking-wide",
-        tone,
+        "flex size-10 shrink-0 items-center justify-center rounded-lg bg-surface-muted text-[11px] font-bold tracking-wide text-foreground",
         className,
       )}
     >
@@ -1057,26 +1012,30 @@ function Mark({ text, tone, className }: { text: string; tone: string; className
   )
 }
 
-function markOf(method: PaymentMethod, banks: Bank[]) {
-  const kind = method.kind === "link" ? "other" : method.kind
-  if (method.kind === "transfer") {
-    const bank = banks.find((b) => b.code === method.bankCode)
-    return { ...KINDS.transfer, badge: bank?.short.slice(0, 3).toUpperCase() ?? "BAN" }
-  }
-  return KINDS[kind]
+/** La sigla de una forma guardada: la inicial de la billetera, o la del tipo. */
+function markOf(method: PaymentMethod): string {
+  if (isWallet(method.kind)) return method.name.trim().charAt(0).toUpperCase() || KINDS.wallet.badge
+  return KINDS[addKindOf(method.kind)].badge
 }
 
 /** La línea de datos de cada forma: lo que verá la clienta, sin tener que abrirla. */
-function lineOf(method: PaymentMethod, banks: Bank[]): string {
-  if (method.kind === "yape" || method.kind === "plin")
-    return [phoneText(method.phone), method.holder, method.qrAt ? "con tu QR" : "sin QR"]
+function lineOf(method: PaymentMethod): string {
+  if (isWallet(method.kind))
+    return [
+      method.phone ? phoneText(method.phone) : null,
+      method.alias ? `alias ${method.alias}` : null,
+      method.holder,
+      method.qrAt ? "con tu QR" : "sin QR",
+    ]
       .filter(Boolean)
       .join(" · ")
   if (method.kind === "transfer")
     return [
-      banks.find((b) => b.code === method.bankCode)?.short,
-      method.accountNumber ? `cuenta ${method.accountNumber}` : null,
-      method.cci ? `CCI ${cciText(method.cci)}` : "sin CCI",
+      method.accountNumber ? `Cuenta ${method.accountNumber}` : null,
+      method.cci
+        ? `${/^\d{20}$/.test(method.cci) ? "CCI" : "Código"} ${cciText(method.cci)}`
+        : "sin código interbancario",
+      method.holder,
     ]
       .filter(Boolean)
       .join(" · ")
@@ -1126,26 +1085,83 @@ function ActiveSwitch({
   )
 }
 
-/* ------------------------------------------------------ formulario de cuenta o número */
+/* ------------------------------------------------------ agregar: primero el tipo */
 
-type Kind = Exclude<PaymentKind, "link">
+const PICK_ORDER: AddKind[] = ["wallet", "transfer", "cash", "pos", "other"]
 
-const PROOF_KIND_OPTIONS: { value: Kind; label: string }[] = (
-  ["yape", "plin", "transfer", "other"] as const
-).map((kind) => ({
-  value: kind,
-  label: KINDS[kind].name,
-}))
+/**
+ * «Agregar forma de pago», paso 1: qué tipo de pago es. Una lista de botones (con teclado y
+ * lector de pantalla); el pago que se confirma solo es la pasarela, en Integraciones.
+ */
+function KindPicker({
+  storeId,
+  onPick,
+  onClose,
+}: {
+  storeId: string
+  onPick: (kind: AddKind) => void
+  onClose: () => void
+}) {
+  const headingId = useId()
+  return (
+    <FormDrawer
+      open
+      title="Agregar forma de pago"
+      description="Primero elige el tipo."
+      onClose={onClose}
+      onSubmit={(event) => event.preventDefault()}
+      hideSubmit
+      cancelLabel="Cancelar"
+    >
+      <section aria-labelledby={headingId} className="flex flex-col gap-3">
+        <h3 id={headingId} className="text-sm font-semibold">
+          ¿Qué tipo de pago es?
+        </h3>
+        <ul className="flex flex-col divide-y rounded-lg border">
+          {PICK_ORDER.map((kind) => (
+            <li key={kind}>
+              <button
+                type="button"
+                onClick={() => onPick(kind)}
+                className="flex min-h-14 w-full items-center gap-3 px-4 py-3 text-left hover:bg-surface-muted focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/30"
+              >
+                <Mark text={KINDS[kind].badge} />
+                <span className="flex min-w-0 flex-1 flex-col">
+                  <span className="font-medium">{KINDS[kind].name}</span>
+                  <span className="text-sm text-muted-foreground">{KINDS[kind].hint}</span>
+                </span>
+                <ChevronRight aria-hidden className="size-4 shrink-0 text-muted-foreground" />
+              </button>
+            </li>
+          ))}
+        </ul>
+        <p className="text-sm text-muted-foreground">
+          ¿Tarjeta o billetera que se confirma sola? Eso es el pago en línea:{" "}
+          <Link
+            to="/s/$id/settings/integrations"
+            params={{ id: storeId }}
+            search={CHOOSE_GATEWAY_SEARCH}
+            className="font-medium text-primary underline underline-offset-2"
+          >
+            elige tu pasarela
+          </Link>
+          .
+        </p>
+      </section>
+    </FormDrawer>
+  )
+}
+
+/* ------------------------------------------------------ el formulario de cada tipo */
 
 const formShape = z.object({
-  kind: z.custom<Kind>(),
+  name: z.string(),
   phone: z.string().nullable(),
+  alias: z.string(),
   holder: z.string(),
-  bankCode: z.string(),
+  bankName: z.string(),
   accountNumber: z.string(),
   cci: z.string(),
-  name: z.string(),
-  typeCode: z.custom<PaymentTypeCode>(),
   collection: z.enum(["proof", "on_delivery"]),
   details: z.string(),
   isActive: z.boolean(),
@@ -1153,39 +1169,47 @@ const formShape = z.object({
 })
 type FormValues = z.infer<typeof formShape>
 
-/** Lo que falta o está mal, dicho en su campo al guardar (el CCI, contra la lista de bancos). */
-function formSchemaOf(banks: Bank[]) {
+/** Lo que falta o está mal, dicho en su campo al guardar (el CCI, solo si es del Perú). */
+function formSchemaOf(kind: AddKind, checksCci: boolean) {
   return formShape.superRefine((v, ctx) => {
     const need = (path: string, message: string) =>
       ctx.addIssue({ code: "custom", path: [path], message })
-    if (v.kind === "yape" || v.kind === "plin") {
-      if (!v.phone) need("phone", "Escribe el celular con el que cobras")
+    if (kind === "wallet") {
+      if (!v.name.trim()) need("name", "Escribe el nombre de tu billetera")
+      if (!v.phone && !v.alias.trim())
+        need("phone", "Escribe el celular o el alias con el que cobras")
       if (!v.holder.trim()) need("holder", "Escribe a nombre de quién está, como aparece en la app")
     }
-    if (v.kind === "transfer") {
-      if (!v.bankCode) need("bankCode", "Elige tu banco de la lista")
+    if (kind === "transfer") {
+      if (!v.bankName.trim()) need("bankName", "Escribe el nombre de tu banco")
       if (!v.accountNumber.trim()) need("accountNumber", "Escribe el número de cuenta")
       if (!v.holder.trim()) need("holder", "Escribe a nombre de quién está la cuenta")
-      const issue = cciIssue(v.cci, v.bankCode, banks)
+      const issue = cciIssue(v.cci, checksCci)
       if (issue) need("cci", issue)
     }
-    if (v.kind === "other" && !v.name.trim()) need("name", "Escribe cómo lo dirá Sofi")
+    if (kind === "other" && !v.name.trim()) need("name", "Escribe cómo lo dirá Sofi")
   })
 }
 
 /** El QR elegido: una imagen nueva, quitar el que había, o dejarlo como está. */
 type QrChoice = { blob: Blob; url: string } | "quitar" | null
 
-/** Lo que va al servidor según la forma: solo sus datos. */
-function bodyOf(v: FormValues) {
-  switch (v.kind) {
-    case "yape":
-    case "plin":
-      return { kind: v.kind, phone: v.phone, holder: v.holder, isActive: v.isActive }
+/** Lo que va al servidor según el tipo: solo sus datos. «Otra» conserva su código de antes. */
+function bodyOf(kind: AddKind, v: FormValues, method: PaymentMethod | null) {
+  switch (kind) {
+    case "wallet":
+      return {
+        kind,
+        name: v.name,
+        phone: v.phone,
+        alias: v.alias,
+        holder: v.holder,
+        isActive: v.isActive,
+      }
     case "transfer":
       return {
-        kind: v.kind,
-        bankCode: v.bankCode,
+        kind,
+        bankName: v.bankName,
         accountNumber: v.accountNumber,
         cci: cciDigits(v.cci),
         holder: v.holder,
@@ -1193,12 +1217,13 @@ function bodyOf(v: FormValues) {
       }
     case "cash":
     case "pos":
-      return { kind: v.kind, details: v.details, isActive: v.isActive }
+      return { kind, details: v.details, isActive: v.isActive }
     default:
       return {
         kind: "other",
         name: v.name,
-        typeCode: v.typeCode,
+        // Decisión 8: el código de «Con qué paga» queda por dentro; lo nuevo es «otro» (1).
+        ...(method?.kind === "other" ? { typeCode: method.typeCode } : {}),
         collection: v.collection,
         details: v.details,
         isActive: v.isActive,
@@ -1206,28 +1231,42 @@ function bodyOf(v: FormValues) {
   }
 }
 
+const SUBTITLES: Record<AddKind, string> = {
+  wallet: "Lo confirma una persona con la captura.",
+  transfer: "Lo confirma una persona con la constancia.",
+  cash: "Lo cobra quien entrega.",
+  pos: "Lo cobra quien entrega, con tu POS.",
+  other: "Con tu propio texto.",
+}
+
 function PaymentForm({
   storeId,
   currency,
-  banks,
+  country,
+  checksCci,
   method,
-  initialKind: requestedKind,
+  kind,
+  onChangeKind,
   onClose,
 }: {
   storeId: string
   currency: string
-  banks: Bank[]
+  country: string | null
+  checksCci: boolean
   method: PaymentMethod | null
-  initialKind?: Kind
+  kind: AddKind
+  /** Solo al agregar: vuelve a «¿Qué tipo de pago es?». Editar no cambia el tipo. */
+  onChangeKind?: () => void
   onClose: () => void
 }) {
   const queryClient = useQueryClient()
   const [removing, setRemoving] = useState(false)
   // Si se creó y falló después (subir el QR), el reintento cambia la misma: no crea otra.
   const created = useRef<string | null>(null)
+  const wallet = kind === "wallet"
   const save = useMutation({
     mutationFn: async (value: FormValues) => {
-      const body = bodyOf(value)
+      const body = bodyOf(kind, value, method)
       const id = method?.id ?? created.current
       const saved = id
         ? await api<{ method: PaymentMethod }>(`/api/stores/${storeId}/payment-methods/${id}`, {
@@ -1239,7 +1278,6 @@ function PaymentForm({
             body,
           })
       created.current = saved.method.id
-      const wallet = value.kind === "yape" || value.kind === "plin"
       const qrPath = `/api/stores/${storeId}/payment-methods/${saved.method.id}/qr`
       if (wallet && value.qr && value.qr !== "quitar")
         await api(qrPath, {
@@ -1250,94 +1288,102 @@ function PaymentForm({
       return saved.method
     },
   })
-  const initialKind: Kind =
-    method && method.kind !== "link" ? method.kind : (requestedKind ?? "yape")
-  const schema = useMemo(() => formSchemaOf(banks), [banks])
   const form = useAppForm({
     defaultValues: {
-      kind: initialKind,
+      name: method && (wallet || kind === "other") ? method.name : "",
       phone: method?.phone ?? null,
+      alias: method?.alias ?? "",
       holder: method?.holder ?? "",
-      bankCode: method?.bankCode ?? "",
+      bankName: method?.bankName ?? "",
       accountNumber: method?.accountNumber ?? "",
       cci: method?.cci ? cciText(method.cci) : "",
-      name: method?.kind === "other" ? method.name : "",
-      typeCode: (method?.kind === "other" ? method.typeCode : "68") as PaymentTypeCode,
-      collection: (method?.kind === "other" && method.collection === "on_delivery"
+      collection: (kind === "other" && method?.collection === "on_delivery"
         ? "on_delivery"
         : "proof") as "proof" | "on_delivery",
-      details:
-        method?.kind === "other" || method?.kind === "cash" || method?.kind === "pos"
-          ? method.details
-          : "",
+      details: kind === "other" || kind === "cash" || kind === "pos" ? (method?.details ?? "") : "",
       isActive: method?.isActive ?? true,
       qr: null as QrChoice,
     },
-    validators: { onSubmit: schema },
+    validators: { onSubmit: formSchemaOf(kind, checksCci) },
     onSubmit: async ({ value }) => {
-      await save.mutateAsync(value)
+      const saved = await save.mutateAsync(value)
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: LISTS_KEY(storeId) }),
         queryClient.invalidateQueries({ queryKey: ON_DELIVERY_KEY(storeId) }),
         queryClient.invalidateQueries({ queryKey: HOME_KEY(storeId) }),
       ])
-      toast.success(method ? "Guardado" : `${KINDS[value.kind].name}: agregado`)
+      toast.success(method ? "Guardado" : `${saved.name}: agregada`)
       onClose()
     },
   })
   const surface = useFormSurface(form)
   const values = useStore(form.store, (s) => s.values)
-  const kind = values.kind
-  const wallet = kind === "yape" || kind === "plin"
 
-  // El CCI completo se juzga mientras se escribe (y al cambiar de banco), como error del campo: rojo
-  // y `aria-invalid`. Uno a medias se dice al salir del campo o al guardar.
+  // El CCI completo se juzga mientras se escribe, como error del campo: rojo y `aria-invalid`.
+  // Uno a medias se dice al salir del campo o al guardar. Solo en el Perú.
   useEffect(() => {
-    if (kind !== "transfer" || !cciReady(values.cci)) return
-    const issue = cciIssue(values.cci, values.bankCode, banks)
+    if (kind !== "transfer" || !checksCci || !cciReady(values.cci)) return
+    const issue = cciIssue(values.cci, checksCci)
     if (issue) addSubmitErrors(form, { cci: issue })
     else clearSubmitErrors(form, (name) => name === "cci")
-  }, [form, kind, values.cci, values.bankCode, banks])
+  }, [form, kind, values.cci, checksCci])
+
+  const title = method
+    ? `${KINDS[kind].name} · ${kind === "transfer" ? (method.bankName ?? method.name) : method.name}`
+    : KINDS[kind].name
 
   return (
     <FormDrawer
       {...surface}
       open
-      title={method ? method.name : "Agregar cuenta o número"}
-      description={method ? whoConfirms(method) : "Lo confirma una persona con la captura."}
+      title={title}
+      description={method ? whoConfirms(method) : SUBTITLES[kind]}
       onClose={onClose}
       submitLabel="Guardar"
+      cancelLabel="Cancelar"
+      headerContent={
+        onChangeKind ? (
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            className="-ml-2 min-h-11 w-fit px-2"
+            onClick={onChangeKind}
+          >
+            <ChevronLeft aria-hidden />
+            Cambiar de tipo
+          </Button>
+        ) : undefined
+      }
     >
       <FieldGroup className="gap-5">
-        {method ? null : (
-          <form.AppField name="kind">
-            {(field) => (
-              <field.Group legend="¿Cómo te paga?">
-                {(control) => (
-                  <RadioChips
-                    className="[&_label]:min-h-11"
-                    id={control.id}
-                    aria-label="¿Cómo te paga?"
-                    aria-describedby={control.describedBy}
-                    value={field.state.value}
-                    options={PROOF_KIND_OPTIONS}
-                    onChange={(next) => field.handleChange(next)}
-                  />
-                )}
-              </field.Group>
-            )}
-          </form.AppField>
-        )}
-
         {wallet ? (
           <>
+            <form.AppField name="name">
+              {(field) => (
+                <field.TextField
+                  label="Nombre de la billetera"
+                  maxLength={40}
+                  placeholder="Por ejemplo: Yape"
+                  description="Escríbelo como lo conocen tus clientas. Así lo dirá Sofi."
+                />
+              )}
+            </form.AppField>
             <form.AppField name="phone">
               {(field) => (
                 <field.PhoneField
-                  label="Celular"
-                  defaultCountry="PE"
-                  countries={["PE"]}
-                  description={`El número con el que cobras en ${KINDS[kind].name}.`}
+                  label="Celular con el que cobras"
+                  defaultCountry={(country ?? "PE") as "PE"}
+                  description="Con el código de su país."
+                />
+              )}
+            </form.AppField>
+            <form.AppField name="alias">
+              {(field) => (
+                <field.TextField
+                  label="Alias (opcional)"
+                  maxLength={80}
+                  description="Si tu billetera cobra con un alias. Basta el celular o el alias."
                 />
               )}
             </form.AppField>
@@ -1346,20 +1392,15 @@ function PaymentForm({
                 <field.TextField
                   label="A nombre de"
                   maxLength={80}
-                  placeholder="Rosa Quispe M."
-                  description={`Como aparece en ${KINDS[kind].name}: la clienta lo compara antes de pagar.`}
+                  description="Como aparece en la app: la clienta lo compara antes de pagar."
                 />
               )}
             </form.AppField>
             <form.AppField name="qr">
               {(field) => (
                 <field.Control
-                  label="Tu QR"
-                  description={
-                    kind === "yape"
-                      ? "Lo bajas en Yape › Mi QR. Suéltalo aquí o pégalo con Ctrl+V."
-                      : "Lo bajas en tu app de Plin. Suéltalo aquí o pégalo con Ctrl+V."
-                  }
+                  label="Tu QR (opcional)"
+                  description="La descargas en la app de tu billetera. Suéltala aquí o pégala con Ctrl+V."
                 >
                   {(control) => (
                     <QrPicker
@@ -1373,59 +1414,47 @@ function PaymentForm({
                 </field.Control>
               )}
             </form.AppField>
-            <div className="flex flex-col gap-1.5 rounded-lg bg-surface-muted px-4 py-3">
-              <span className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                Así lo recibe la clienta
-              </span>
-              <p className="text-sm">
-                {walletPreview(kind, values.phone, values.holder, money(14100, currency))}
-              </p>
-              <p className="text-xs text-muted-foreground">
-                Tu QR queda guardado: Sofi lo enviará cuando el chat por WhatsApp esté conectado.
-              </p>
-            </div>
+            <Preview>
+              {walletPreview(
+                values.name,
+                values.phone,
+                values.alias,
+                values.holder,
+                money(14100, currency),
+              )}
+            </Preview>
           </>
         ) : null}
 
         {kind === "transfer" ? (
           <>
-            <form.AppField name="bankCode">
+            <form.AppField name="bankName">
               {(field) => (
-                <field.SelectField
+                <field.TextField
                   label="Banco"
-                  placeholder="Elige tu banco"
-                  options={banks.map((bank) => ({ value: bank.code, label: bank.name }))}
+                  maxLength={80}
+                  description="Escribe el nombre de tu banco."
                 />
               )}
             </form.AppField>
             <form.AppField name="accountNumber">
-              {(field) => (
-                <field.TextField
-                  label="Número de cuenta"
-                  inputMode="numeric"
-                  maxLength={30}
-                  placeholder="191-2345678-0-12"
-                />
-              )}
+              {(field) => <field.TextField label="Número de cuenta" maxLength={34} />}
             </form.AppField>
             <form.AppField
               name="cci"
               listeners={{
                 onBlur: ({ value }) => {
-                  const issue = cciIssue(value, form.getFieldValue("bankCode"), banks)
+                  const issue = cciIssue(value, checksCci)
                   if (issue) addSubmitErrors(form, { cci: issue })
                 },
               }}
             >
               {(field) => (
                 <field.TextField
-                  label="CCI (opcional)"
-                  inputMode="numeric"
-                  maxLength={26}
-                  placeholder="002 191 002345678012 53"
-                  description={
-                    <CciHint value={field.state.value} bankCode={values.bankCode} banks={banks} />
-                  }
+                  label="Código interbancario (opcional)"
+                  maxLength={42}
+                  inputMode={checksCci ? "numeric" : undefined}
+                  description={<CciHint value={field.state.value} checksCci={checksCci} />}
                 />
               )}
             </form.AppField>
@@ -1434,11 +1463,23 @@ function PaymentForm({
                 <field.TextField
                   label="A nombre de"
                   maxLength={80}
-                  placeholder="Rosa Quispe Mamani"
                   description="Como figura en el banco."
                 />
               )}
             </form.AppField>
+            <Preview>
+              {[
+                values.bankName.trim() || "Tu banco",
+                `cuenta ${values.accountNumber.trim() || "…"}`,
+                values.cci.trim()
+                  ? `${checksCci ? "CCI" : "código interbancario"} ${values.cci.trim()}`
+                  : null,
+                values.holder.trim() ? `a nombre de ${values.holder.trim()}` : null,
+              ]
+                .filter(Boolean)
+                .join(" · ")}
+              . Mándame la constancia y te confirmo.
+            </Preview>
           </>
         ) : null}
 
@@ -1450,17 +1491,6 @@ function PaymentForm({
                   label="Nombre"
                   maxLength={80}
                   description="Como lo dirá Sofi a la clienta, por ejemplo «Agente BCP»."
-                />
-              )}
-            </form.AppField>
-            <form.AppField name="typeCode">
-              {(field) => (
-                <field.SelectField
-                  label="Con qué paga"
-                  options={(Object.keys(PAYMENT_TYPES) as PaymentTypeCode[]).map((code) => ({
-                    value: code,
-                    label: PAYMENT_TYPES[code],
-                  }))}
                 />
               )}
             </form.AppField>
@@ -1497,7 +1527,7 @@ function PaymentForm({
                   kind === "pos"
                     ? "Kevin lleva el POS de la tienda"
                     : kind === "cash"
-                      ? "Solo en tus zonas de Lima, con tu repartidor"
+                      ? "Solo en tus zonas, con tu repartidor"
                       : ""
                 }
               />
@@ -1536,17 +1566,32 @@ function PaymentForm({
   )
 }
 
+/** Lo que recibe la clienta, mientras se escribe. */
+function Preview({ children }: { children: ReactNode }) {
+  return (
+    <div className="flex flex-col gap-1.5 rounded-lg bg-surface-muted px-4 py-3">
+      <span className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+        Lo que recibe la clienta
+      </span>
+      <p className="text-sm">{children}</p>
+    </div>
+  )
+}
+
 /**
- * La ayuda del CCI mientras se escribe: cuántos números lleva, o que está revisado. Lo que está mal
- * no va aquí: es el error del campo (`cciIssue`).
+ * La ayuda del código interbancario mientras se escribe. En el Perú, cuántos números lleva o que
+ * está revisado; lo que está mal no va aquí: es el error del campo (`cciIssue`). En otro país no
+ * se revisa.
  */
-function CciHint({ value, bankCode, banks }: { value: string; bankCode: string; banks: Bank[] }) {
+function CciHint({ value, checksCci }: { value: string; checksCci: boolean }) {
+  if (!checksCci)
+    return "Para que te transfieran desde otro banco. Revísalo bien: así lo recibirá tu clienta."
   const digits = cciDigits(value).length
-  if (cciCheck(value) === "ok" && !cciIssue(value, bankCode, banks))
+  if (cciCheck(value) === "ok")
     return (
       <span className="inline-flex items-center gap-1 text-success">
         <Check aria-hidden className="size-3.5" />
-        20 números, con sus dígitos de control revisados.
+        Los dígitos están bien. Para que te transfieran desde otro banco.
       </span>
     )
   if (digits > 0 && digits < 20)

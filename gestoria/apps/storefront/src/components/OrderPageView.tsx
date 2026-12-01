@@ -45,6 +45,8 @@ export interface ManualMethodInfo {
   name: string
   kind: string
   phone: string | null
+  /** El alias de la billetera, si cobra con uno (puede no traerlo una API de antes). */
+  alias?: string | null
   holder: string | null
   cci: string | null
   accountNumber: string | null
@@ -134,6 +136,11 @@ function formatDay(on: string | null): string | null {
   return word.charAt(0).toUpperCase() + word.slice(1)
 }
 
+/** El CCI del Perú son 20 números; otro código interbancario se nombra así, sin país. */
+function codeLabel(code: string): string {
+  return /^\d{20}$/.test(code) ? "CCI" : "Código interbancario"
+}
+
 function phoneDisplay(phone: string | null): string | null {
   if (!phone) return null
   const m = /^\+51(9\d{2})(\d{3})(\d{3})$/.exec(phone)
@@ -173,7 +180,7 @@ function ManualProofSheet({
   const isBank = chosen.kind === "transfer"
   const copyTarget = isBank
     ? chosen.cci || chosen.accountNumber || ""
-    : (chosen.phone?.replace(/^\+51/, "") ?? "")
+    : (chosen.phone?.replace(/^\+51/, "") ?? chosen.alias ?? "")
 
   const handleFile = async (e: ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0]
@@ -239,17 +246,19 @@ function ManualProofSheet({
         <b className="disp">{money(amountCents, currency)}</b>
       </div>
 
-      {chosen.accountNumber || chosen.cci || chosen.phone ? (
+      {chosen.accountNumber || chosen.cci || chosen.phone || chosen.alias ? (
         <p>
           <b>
             {isBank
               ? [
                   chosen.accountNumber ? `Cuenta ${chosen.accountNumber}` : null,
-                  chosen.cci ? `CCI ${chosen.cci}` : null,
+                  chosen.cci ? `${codeLabel(chosen.cci)} ${chosen.cci}` : null,
                 ]
                   .filter(Boolean)
                   .join(" · ")
-              : phoneDisplay(chosen.phone)}
+              : [phoneDisplay(chosen.phone), chosen.alias ? `Alias ${chosen.alias}` : null]
+                  .filter(Boolean)
+                  .join(" · ")}
           </b>
           {chosen.holder ? (
             <>
