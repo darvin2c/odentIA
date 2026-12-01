@@ -44,7 +44,7 @@ import {
   type HelpAskQuestion,
 } from "@odentia/contract"
 import { signMessage } from "@odentia/contract/signing"
-import { eq, inArray } from "drizzle-orm"
+import { eq, inArray, sql } from "drizzle-orm"
 import { createLocalJWKSet, exportJWK, generateKeyPair, type JWK, SignJWT } from "jose"
 import { GenericContainer, Wait } from "testcontainers"
 import { fakePhotosModel } from "../apps/api/src/ai-photos.js"
@@ -212,8 +212,79 @@ if (updatesDir)
       response.writeHead(404).end()
     }
   }).listen(4712, "127.0.0.1")
+/**
+ * Meta simulado para WhatsApp, solo con `E2E_DEMO=1` (la demo local de la QA): responde lo que pide
+ * la pantalla de un número conectado (el número, los mensajes aprobados, el perfil y los envíos).
+ * Nunca la red. «Conectar con Facebook» se ve, pero su ventana es de Meta y aquí no se abre.
+ */
+const fakeMeta = (async (input: string | URL | Request, init: RequestInit = {}) => {
+  const url = new URL(typeof input === "string" ? input : input instanceof URL ? input : input.url)
+  const reply = (body: unknown) =>
+    new Response(JSON.stringify(body), { headers: { "content-type": "application/json" } })
+  if (url.pathname.endsWith("/message_templates") && (init.method ?? "GET") === "GET")
+    return reply({
+      data: [
+        {
+          id: "1",
+          name: "gestoria_pedido_confirmado",
+          language: "es",
+          status: "APPROVED",
+          category: "UTILITY",
+          components: [
+            { type: "BODY", text: "Hola, {{1}}. Tu pedido {{2}} en {{3}} quedó confirmado. Aquí ves cómo va." },
+          ],
+        },
+        {
+          id: "2",
+          name: "gestoria_recordar_pago",
+          language: "es",
+          status: "APPROVED",
+          category: "UTILITY",
+          components: [
+            {
+              type: "BODY",
+              text: "Hola, {{1}}. Tu pedido {{2}} en {{3}} está esperando tu pago de {{4}}. Puedes pagarlo aquí.",
+            },
+          ],
+        },
+        {
+          id: "3",
+          name: "gestoria_recordar_pago_t1",
+          language: "es",
+          status: "PENDING",
+          category: "UTILITY",
+          components: [{ type: "BODY", text: "Hola, {{1}}." }],
+        },
+        {
+          id: "4",
+          name: "gestoria_salio_envio",
+          language: "es",
+          status: "APPROVED",
+          category: "UTILITY",
+          components: [{ type: "BODY", text: "Hola, {{1}}. Tu pedido {{2}} de {{3}} salió hoy. Aquí sigues tu envío." }],
+        },
+      ],
+    })
+  if (url.pathname.endsWith("/messages")) return reply({ messages: [{ id: `wamid.${randomUUID()}` }] })
+  if (/\/\d+$/.test(url.pathname))
+    return reply({ id: "1379498931910941", display_phone_number: "+51 987 654 321", verified_name: "Calzados Rosa" })
+  return reply({ success: true })
+}) as typeof fetch
+const demoWhatsApp =
+  process.env.E2E_DEMO === "1"
+    ? {
+        app: { appId: "1470990151803975", appSecret: "secreto-e2e", graphVersion: "v25.0" },
+        signupConfigId: "123456789012",
+        verifyToken: "token-e2e",
+        secretsKey: SECRETS_KEY,
+        fetch: fakeMeta,
+        apiURL: `http://127.0.0.1:${API_PORT}`,
+      }
+    : undefined
+
 const app = createApp({
   updates,
+  ...(demoWhatsApp ? { whatsapp: demoWhatsApp } : {}),
   appDb: db.appDb,
   ownerDb: db.ownerDb,
   account: { url: ACCOUNT, eventsSecret: "", keys: createLocalJWKSet({ keys: [jwk] }) },
@@ -388,6 +459,18 @@ if (process.env.E2E_DEMO === "1") {
     GESTORIA_S3_ATTACHMENTS_BUCKET: "gestoria-attachments-e2e",
   })
   console.log(`e2e: demo, ${await seedDemoMedia(db.ownerDb, DEMO_STORE_ID)}`)
+  // El WhatsApp de la demo, «Conectado» con Facebook y conservando la app (Meta simulado).
+  const { sealSecret } = await import("../apps/api/src/secrets.js")
+  await db.ownerDb.execute(sql`insert into store_whatsapp
+      (store_id, phone_number_id, waba_id, display_number, verified_name, access_token_enc, hint,
+       connected_by, connected_at, connected_with, business_app)
+    values (${DEMO_STORE_ID}, '1379498931910941', '1120609920548058', '+51 987 654 321',
+      'Calzados Rosa', ${sealSecret(SECRETS_KEY, DEMO_STORE_ID, "EAAdemo" + "x".repeat(40))}, 'xxxx',
+      ${rosa.id}, now() - interval '3 days', 'facebook', true)
+    on conflict (store_id) do nothing`)
+  // Los chats de WhatsApp de la demo (`seed-whatsapp.ts`) son de ese número: se les puede responder.
+  await db.ownerDb.execute(sql`update conversation set channel_account_id = '1379498931910941'
+    where store_id = ${DEMO_STORE_ID} and channel = 'whatsapp' and external_thread_id is not null`)
 }
 
 serve({

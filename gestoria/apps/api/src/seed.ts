@@ -51,6 +51,7 @@ import { seedDemoProfiles } from "./seed-profile.js"
 import { seedDemoPromotionMeta } from "./seed-promotion-meta.js"
 import { seedDemoReturns } from "./seed-return-cases.js"
 import { seedDemoSofi, seedDemoSofiKnows } from "./seed-sofi.js"
+import { seedDemoWhatsApp } from "./seed-whatsapp.js"
 import { seedDemoStoreData } from "./seed-store-details.js"
 import { seedDemoTeam } from "./seed-team.js"
 import { profileStore } from "./sofi/profiling.js"
@@ -152,6 +153,7 @@ export async function seedDemoStore(
     await seedDemoStoreData(tx as unknown as Db, DEMO_STORE_ID)
     await seedDemoSofi(tx as unknown as Db, DEMO_STORE_ID, files)
     await seedDemoSofiKnows(tx as unknown as Db, DEMO_STORE_ID)
+    await seedDemoWhatsApp(tx as unknown as Db, DEMO_STORE_ID)
     await seedDemoCustomers(tx as unknown as Db, DEMO_STORE_ID)
     await seedDemoExchanges(tx as unknown as Db, DEMO_STORE_ID)
     await seedDemoPushChoices(tx as unknown as Db, DEMO_STORE_ID)
