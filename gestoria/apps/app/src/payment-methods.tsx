@@ -490,7 +490,7 @@ function OnlineBlock({
               </div>
             ) : null}
 
-            {canEdit && gatewayLive ? (
+            {canEdit ? (
               <div className="flex flex-wrap items-center gap-x-2 border-t pt-2 text-sm text-muted-foreground">
                 <span>¿Quieres otra?</span>
                 {choose("Cambiar de pasarela", "ghost")}
