@@ -40,6 +40,7 @@ import { ToDoCards } from "./orders"
 import { PRODUCT_KEY } from "./product/details"
 import { MobileSetupChecklist } from "./setup-menu"
 import { StoreHeader, useMe, useStoreContext } from "./stores"
+import { TaxOwnerNotice } from "./tax-settings"
 
 /**
  * Inicio (lienzo «gestorIA como odentIA», tableros 5 y 16): abro y sé qué me toca. Lo ve todo el
@@ -110,6 +111,7 @@ export function HomePage() {
       {/* «Lo que falta» en celular (decisión B del tablero 09); en computadora vive en el menú. */}
       <MobileSetupChecklist store={store} userId={meId} />
       {/* Una tienda que recién empieza, sin nada todavía, no ve cifras en cero. */}
+      <TaxOwnerNotice />
       {/* «Te toca» es lo principal (lienzo de Pedidos, tablero 6): arriba de las cifras. */}
       {data ? <ToDo items={data.toDo} argos={argos} today={data.today} /> : null}
       {data && !quiet ? <Figures figures={data.figures} /> : null}

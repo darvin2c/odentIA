@@ -467,7 +467,7 @@ export const HELP_SCREENS = {
     path: "/settings/integrations",
     opens: "settings",
     purpose:
-      "Lo que la tienda tiene conectado, en un solo lugar: los chats (WhatsApp, Instagram y Messenger) y la pasarela con que cobra en línea, cada uno con su estado y su página. «Agregar conexión» abre lo que falta: los chats y las pasarelas (Mercado Pago, Culqi, Izipay y Niubiz), cada una con los países donde cobra. Se cobra con una sola pasarela: «Cambiar a esta» la reemplaza.",
+      "Desde Integraciones se configuran los chats, la pasarela de cobro y, para tiendas de Perú, Boletas y facturas. Ahí se guardan las claves de SUNAT y se elige si el comprobante sale al completar el pago o si lo emite el equipo.",
     terms: [
       "integraciones",
       "WhatsApp",
@@ -486,6 +486,9 @@ export const HELP_SCREENS = {
       "cambiar a esta",
       "agregar conexión",
       "pasarela",
+      "boletas",
+      "facturas",
+      "SUNAT",
     ],
   },
   culqi: {
@@ -961,6 +964,7 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
         a: [
           "Primero, en Configuración, en Datos de la tienda, en «Impuestos», enciende «Doy factura» (necesita tu RUC y un régimen que factura; en Nuevo RUS no se emiten facturas). Si no, todo es boleta y la clienta no llena nada.",
           "En el pedido, en el menú ⋯, «Pide factura»: su RUC (se revisa al escribirlo), la razón social, la dirección fiscal y el correo. Si ya pidió factura antes en tu tienda, lo que dejes vacío se llena con eso. Pagado, el pedido sale en «Te toca» como «Falta facturar»: copia sus datos, factura en tu sistema y toca «Subir factura (PDF)», o «Ya facturé, sin PDF». Antes de facturar puedes «Corregir la factura» o «Volver a boleta».",
+          "Si subes el PDF, la clienta lo encuentra en el enlace de su pedido con «Ver mi factura (PDF)».",
         ],
         needs: "sales.handle",
         screen: "pedidos",

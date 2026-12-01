@@ -135,6 +135,14 @@ export const orderInvoiceKey = (
   id: string,
 ) => `${orderOwnerFolder(storeId, owner)}/invoices/${orderId}/${id}`
 
+export const taxArchiveKey = (
+  storeId: string,
+  owner: PaymentOwner,
+  orderId: string,
+  id: string,
+  kind: "xml" | "cdr",
+) => `${orderOwnerFolder(storeId, owner)}/invoices/${orderId}/${id}/${kind}`
+
 /** La foto que deja el repartidor de un pedido (hoy, el comprobante de la agencia). */
 export const orderPhotoFolder = (storeId: string, owner: PaymentOwner, photoId: string) =>
   `${orderOwnerFolder(storeId, owner)}/delivery-photos/${photoId}`

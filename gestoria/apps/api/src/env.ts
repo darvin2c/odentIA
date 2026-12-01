@@ -48,6 +48,8 @@ const schema = z.object({
    * La llave de las credenciales que pone cada tienda (el link de pago), 32 bytes en base64.
    * Vacía: el link de pago no está disponible; lo demás funciona.
    */
+  GESTORIA_EMITAY_TEST_KEY: z.string().optional(),
+  GESTORIA_EMITAY_LIVE_KEY: z.string().optional(),
   GESTORIA_SECRETS_KEY: z
     .string()
     .trim()

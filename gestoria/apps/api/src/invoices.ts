@@ -228,7 +228,7 @@ export async function issueInvoice(
   storeId: string,
   orderId: string,
   pdf: Uint8Array | null,
-  options: { notify?: boolean } = {},
+  options: { notify?: boolean; beforeIssue?: () => Promise<void> } = {},
 ) {
   uuidOr404(orderId)
   if (pdf) {
@@ -245,6 +245,7 @@ export async function issueInvoice(
       throw new StoreError(409, "INVOICE_ISSUED", "La factura ya está anotada. Recarga para verla.")
     if (!(await balanceIn(tx, order)).paid)
       throw new StoreError(409, "NOT_PAID", "Se factura cuando el pedido está pagado.")
+    await options.beforeIssue?.()
     const key = pdf
       ? orderInvoiceKey(storeId, paymentOwnerOf(order), orderId, crypto.randomUUID())
       : null
@@ -360,7 +361,11 @@ export async function pageInvoiceIn(tx: Db, storeId: string, orderId: string) {
     offered: true as const,
     /** Lo que pidió en este pedido (tapado) y si ya se emitió; null: boleta. */
     requested: current
-      ? { ...maskedInvoiceOf(current), issued: current.status === "issued" }
+      ? {
+          ...maskedInvoiceOf(current),
+          issued: current.status === "issued",
+          hasPdf: current.status === "issued" && Boolean(current.pdfKey),
+        }
       : null,
     /** Lo de su última factura en esta tienda, tapado, para «Usar estos datos». */
     saved: last ? maskedInvoiceOf(last) : null,

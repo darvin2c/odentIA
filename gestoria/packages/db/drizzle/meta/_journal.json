@@ -911,6 +911,20 @@
       "when": 1796142273506,
       "tag": "0145_cobros_sin_pais",
       "breakpoints": true
+    },
+    {
+      "idx": 146,
+      "version": "7",
+      "when": 1796156294795,
+      "tag": "0146_comprobantes_emitay",
+      "breakpoints": true
+    },
+    {
+      "idx": 147,
+      "version": "7",
+      "when": 1796157254580,
+      "tag": "0147_archivos_comprobantes",
+      "breakpoints": true
     }
   ]
 }

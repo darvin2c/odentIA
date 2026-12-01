@@ -9,7 +9,18 @@
  * Sin pasarela ni almacenamiento reales: los archivos van a un bucket en memoria.
  */
 import { randomBytes, randomUUID } from "node:crypto"
-import { orderEvent, orderInvoice, saleOrder, store, storeMember, withPerson } from "@gestoria/db"
+import {
+  type Db,
+  orderEvent,
+  orderInvoice,
+  saleOrder,
+  store,
+  storeLink,
+  storeMember,
+  taxConnection,
+  taxDocument,
+  withPerson,
+} from "@gestoria/db"
 import { startTestDb, type TestDb } from "@gestoria/db/testing"
 import { eq, sql } from "drizzle-orm"
 import { createLocalJWKSet, exportJWK, generateKeyPair, type JWK, SignJWT } from "jose"
@@ -24,6 +35,10 @@ import { orderPush } from "./notices.js"
 import { advanceOf, keptOnCancelOf } from "./on-delivery.js"
 import { addPageProof, pageProofsIn, receiptTypeOf } from "./page-payments.js"
 import { heldIn } from "./stock-holds.js"
+import { sealSecret } from "./secrets.js"
+import { storefrontOrderUrl } from "./storefront-payment.js"
+import { queueSale, runTaxDocuments } from "./tax/service.js"
+import type { TaxDeps } from "./tax/settings.js"
 import { dayIn } from "./time.js"
 
 const ACCOUNT = "https://api.gestoria.test"
@@ -684,6 +699,26 @@ describe("la factura", () => {
     })
     expect(pdf.status).toBe(200)
     expect(pdf.headers.get("content-type")).toBe("application/pdf")
+    const linkName = "calzados-factura"
+    await db.ownerDb.insert(storeLink).values({ name: linkName, storeId, createdBy: "u-rosa" })
+    const link = await db.ownerDb.transaction((tx) =>
+      storefrontOrderUrl(tx as unknown as Db, storeId, made.id, randomBytes(32)),
+    )
+    const token = new URL(link).pathname.split("/").at(-1)
+    const pagePath = `/public/stores/${linkName}/orders/${token}`
+    const page = await app.request(`${SERVER}${pagePath}`)
+    expect(page.status).toBe(200)
+    expect(await page.json()).toMatchObject({
+      invoice: { requested: { issued: true, hasPdf: true } },
+    })
+    const publicPdf = await app.request(`${SERVER}${pagePath}/invoice/pdf`)
+    expect(publicPdf.status).toBe(200)
+    expect(publicPdf.headers.get("cache-control")).toBe("private, no-store")
+    expect(new Uint8Array(await publicPdf.arrayBuffer())).toEqual(PDF)
+    const wrongStore = await app.request(
+      `${SERVER}/public/stores/otra-tienda/orders/${token}/invoice/pdf`,
+    )
+    expect(wrongStore.status).toBe(404)
     const again = await call("lucia", "PUT", `${base}/orders/${made.id}/invoice`, {
       email: "x@y.pe",
     })
@@ -738,5 +773,62 @@ describe("la factura", () => {
       "requested",
       "dropped",
     ])
+  })
+
+  it("el primer comprobante real rechazado devuelve la tienda a prueba", async () => {
+    const enabledSince = new Date(Date.now() - 120_000)
+    const older = await create({ customerName: "Pedido de prueba fiscal" })
+    await receipt(older.id, older.totalCents)
+    await confirmAll(older.id)
+    const liveSince = new Date(Date.now() + 1)
+    const key = randomBytes(32)
+    await db.ownerDb.insert(taxConnection).values({
+      storeId, enabledSince, liveSince,
+      testToken: sealSecret(key, storeId, "ck_test_ejemplo"),
+      liveToken: sealSecret(key, storeId, "ck_live_ejemplo"),
+    })
+    const first = await create({ customerName: "Primera venta real" })
+    await receipt(first.id, first.totalCents)
+    await confirmAll(first.id)
+    const second = await create({ customerName: "Segunda venta real" })
+    await receipt(second.id, second.totalCents)
+    await confirmAll(second.id)
+    const baseline = await queueSale(db.ownerDb, storeId, older.id)
+    const [firstId, duplicate] = await Promise.all([
+      queueSale(db.ownerDb, storeId, first.id),
+      queueSale(db.ownerDb, storeId, first.id).catch(() => null),
+    ])
+    expect(firstId ?? duplicate).toBeTruthy()
+    await expect(queueSale(db.ownerDb, storeId, second.id)).rejects.toThrow()
+    const deps = { key, test: {}, live: null } as TaxDeps
+    const sent: string[] = []
+    await runTaxDocuments(db.ownerDb, deps, null, (token) => ({
+      issue: async (_kind, payload, operationKey) => {
+        sent.push(operationKey)
+        const live = token.startsWith("ck_live")
+        const items = (payload as { items: { unit_price: string; quantity: number }[] }).items
+        const total = items.reduce((sum, item) => sum + Number(item.unit_price) * item.quantity, 0)
+        return {
+          id: operationKey, livemode: live, status: live ? "rejected" : "accepted",
+          full_number: "B001-1", total: total.toFixed(2), issue_date: today,
+          sunat: live ? { code: "0001", description: "Revisa el usuario SOL.", simulated: false } : null,
+          void: null,
+        }
+      },
+      fetch: async () => { throw new Error("No se esperaba consultar") },
+      void: async () => { throw new Error("No se esperaba dar de baja") },
+      pdf: async () => { throw new Error("No se esperaba descargar") },
+      archive: async () => { throw new Error("No se esperaba descargar la constancia") },
+      email: async () => { throw new Error("No se esperaba encolar un correo") },
+    }))
+    expect(sent).toHaveLength(2)
+    expect(sent).toContain(`gestoria-${baseline}`)
+    const [connection] = await db.ownerDb.select().from(taxConnection).where(eq(taxConnection.storeId, storeId))
+    expect(connection).toMatchObject({ liveSince: null, liveToken: null, firstLiveAccepted: false })
+    expect(connection?.problem).toContain("Revisa el usuario SOL")
+    await queueSale(db.ownerDb, storeId, second.id)
+    const [after] = await db.ownerDb.select().from(taxDocument).where(eq(taxDocument.orderId, second.id))
+    expect(after?.live).toBe(false)
+    await expect(db.appDb.select().from(taxConnection)).rejects.toThrow()
   })
 })

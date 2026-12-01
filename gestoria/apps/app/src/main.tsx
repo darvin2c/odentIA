@@ -34,6 +34,7 @@ import { DispatchPage } from "./dispatch"
 import { HomePage } from "./home"
 import { InboxPage } from "./inbox"
 import { IntegrationsPage } from "./integrations"
+import { TaxSettingsPage } from "./tax-settings"
 import { IzipayPage } from "./izipay"
 import { authFetch, hasSession, safeNext } from "./lib/account"
 import { ApiError, SignedOut } from "./lib/api"
@@ -297,6 +298,11 @@ const storeChildren = [
     validateSearch: (s: Record<string, unknown>): { connect?: "gateway" } =>
       s.connect === "gateway" ? { connect: "gateway" } : {},
     component: inConfig(IntegrationsPage),
+  }),
+  createRoute({
+    getParentRoute: () => storeRoute,
+    path: "/settings/integrations/tax",
+    component: inConfig(TaxSettingsPage),
   }),
   createRoute({
     getParentRoute: () => storeRoute,

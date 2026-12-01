@@ -24,6 +24,7 @@ import {
 import type { LinkStatus } from "./lib/payment-methods"
 import { money } from "./lib/store"
 import { trialCents } from "./mercado-pago"
+import { TaxIntegrationRow } from "./tax-settings"
 import { NIUBIZ_KEY, NIUBIZ_METHODS_LINE } from "./niubiz"
 import { StoreHeader, useStoreContext } from "./stores"
 import type { WhatsAppStatus } from "./whatsapp"
@@ -197,6 +198,7 @@ export function IntegrationsPage() {
             : undefined
         }
       />
+      {canEdit && store.country === "PE" ? <TaxIntegrationRow storeId={storeId} /> : null}
       {pending ? (
         <LoadingState message="Consultando tus conexiones…" />
       ) : (

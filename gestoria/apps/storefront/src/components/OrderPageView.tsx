@@ -17,12 +17,14 @@ import { openWhatsApp } from "./useStorefront"
 
 export interface PublicOrderInvoice {
   offered: boolean
+  receiptPdf?: boolean
   requested?: {
     taxId: string
     legalName: string
     taxAddress: string
     email: string
     issued: boolean
+    hasPdf?: boolean
   } | null
   saved?: {
     taxId: string
@@ -511,7 +513,12 @@ export function OrderPageView({
   const canEditInvoice =
     invoiceState.offered && summary.state !== "cancelled" && !invoiceState.requested?.issued
 
-  const invoiceBox = invoiceState.offered ? (
+  const invoiceBox = invoiceState.receiptPdf ? (
+    <section className="vp-box">
+      <div className="cab"><h2>Boleta</h2></div>
+      <a className="vp-link" href={`/api/order/${token}/invoice/pdf`}>Ver mi boleta (PDF)</a>
+    </section>
+  ) : invoiceState.offered ? (
     invoiceState.requested ? (
       <section className="vp-box">
         <div className="cab">
@@ -541,6 +548,11 @@ export function OrderPageView({
               : ""}
           </span>
         </p>
+        {invoiceState.requested.hasPdf ? (
+          <a className="vp-link" href={`/api/order/${token}/invoice/pdf`}>
+            Ver mi factura (PDF)
+          </a>
+        ) : null}
         {canEditInvoice && !isConfirmedOrder ? (
           <button
             type="button"
