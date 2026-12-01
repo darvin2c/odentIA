@@ -17,6 +17,11 @@ export interface MyStore {
   country: string | null
   /** El color de «Tu marca» (`#be185d`): pinta la app de todo el equipo. Null: el de gestorIA. */
   brandColor: string | null
+  /**
+   * Una tienda de demo que armó la administración para presentar gestorIA (ADR 0254): sus
+   * clientas y pedidos son de ejemplo. La franja de arriba lo dice.
+   */
+  demo?: boolean
   /** «support»: soporte de gestorIA con una entrada aceptada, solo a mirar. */
   role: StoreRole | "support"
   permissions: string[]

@@ -1,6 +1,6 @@
-Fotos de la tienda de ejemplo (Calzados Rosa), las del prototipo aprobado de la ficha del producto
-(rama darvin2c/gestoria-proto-producto, prototipo/public/fotos). Son de Wikimedia Commons,
-recortadas a cuadrado. Solo para desarrollo y demostraciones: nunca van a producción.
+Fotos de las tiendas de ejemplo (Calzados Rosa en desarrollo y las demos que arma la administración).
+Son de Wikimedia Commons y se usan con su licencia y estos créditos; las de calzado son las del prototipo
+aprobado de la ficha del producto (rama darvin2c/gestoria-proto-producto, prototipo/public/fotos), recortadas a cuadrado.
 
 white-1.jpg, white-2.jpg, black-1.jpg
   Superga 2750 Canvas weiß (1) y (3), y Superga 2750 Microfiber schwarz (1)
@@ -17,3 +17,43 @@ platform-1.jpg
 
 loafer-2.jpg
   Black loafers · Normal Phobic · CC BY-SA 2.5
+
+Ropa (todas a 640x640)
+
+clothing-tee-white.jpg
+  Crew neck T-shirt · GlennD09 · CC BY 2.0 (con fondo extendido a cuadrado)
+  https://commons.wikimedia.org/wiki/File:Crew_neck_T-shirt.jpg
+
+clothing-tee-black.jpg
+  Ironed black T-shirt (003) · Juan de Vojníkov · CC BY-SA 3.0 (con fondo extendido a cuadrado)
+  https://commons.wikimedia.org/wiki/File:Ironed_black_T-shirt_(003).JPG
+
+clothing-jeans.jpg
+  Denimjeans · Amanda Isch · dominio público (con fondo extendido a cuadrado)
+  https://commons.wikimedia.org/wiki/File:Denimjeans.JPG
+
+clothing-dress.jpg
+  Dress, evening, woman's (AM 8283-1) · Auckland Museum (Tāmaki Paenga Hira) · CC BY 4.0 (con fondo extendido a cuadrado)
+  https://commons.wikimedia.org/wiki/File:Dress,_evening,_woman%27s_(AM_8283-1).jpg
+
+clothing-jacket.jpg
+  Jean jacket · NikosLikomitros · CC0 (recortada a cuadrado)
+  https://commons.wikimedia.org/wiki/File:Jean_jacket.jpg
+
+Belleza y cuidado personal (todas a 640x640)
+
+beauty-lipstick.jpg
+  Red lipstick gold case · Doll Joints · CC BY 2.0 (con fondo extendido a cuadrado)
+  https://commons.wikimedia.org/wiki/File:Red_lipstick_gold_case.jpg
+
+beauty-foundation.jpg
+  Concealer (maquillaje líquido) · Jen · CC BY-SA 3.0 (con fondo extendido a cuadrado)
+  https://commons.wikimedia.org/wiki/File:Concealer.jpg
+
+beauty-cream.jpg
+  Day cream 02 · Benff · CC BY-SA 4.0 (recortada a cuadrado)
+  https://commons.wikimedia.org/wiki/File:Day_cream_02.jpg
+
+beauty-serum.jpg
+  Dropper with vial · Cjp24 · CC BY-SA 3.0 (con fondo extendido a cuadrado)
+  https://commons.wikimedia.org/wiki/File:Dropper_with_vial.jpg

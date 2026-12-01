@@ -3,7 +3,7 @@ import type { Db } from "@odentia/db"
 import { saasDemo } from "@odentia/db/schema/admin-demos"
 import { organization } from "@odentia/db/schema/auth"
 import { orgProfile } from "@odentia/db/schema/org"
-import { eq, sql } from "drizzle-orm"
+import { eq, ne, sql } from "drizzle-orm"
 import { cloudflareHostsFirewall } from "./cloudflare-waf.js"
 import { type PublicLinkConfig, productDomainOf } from "./public-links.js"
 
@@ -149,7 +149,11 @@ async function listClinicHosts(tx: Db): Promise<ClinicHost[]> {
     .select({ slug: organization.slug, product: orgProfile.product })
     .from(organization)
     .leftJoin(orgProfile, eq(orgProfile.organizationId, organization.id))
-  const demos = await tx.select({ slug: saasDemo.slug, product: saasDemo.product }).from(saasDemo)
+  // Las demos de gestorIA son tiendas en su dominio: no abren un host de clínica.
+  const demos = await tx
+    .select({ slug: saasDemo.slug, product: saasDemo.product })
+    .from(saasDemo)
+    .where(ne(saasDemo.product, "gestoria"))
   return [...clinics, ...demos].map((row) => ({
     slug: row.slug,
     product: isClinicalProduct(row.product) ? row.product : null,

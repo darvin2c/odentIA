@@ -1089,6 +1089,8 @@ export async function main(args: string[]): Promise<number> {
   const medicalDomain = specs.length === 0 || specs.some((spec) => /latidia/i.test(spec)) ? `latidia.${tld}` : undefined
   // vistIA en el suyo (ADR 0169), con la misma regla.
   const opticalDomain = specs.length === 0 || specs.some((spec) => /vistia/i.test(spec)) ? `vistia.${tld}` : undefined
+  // gestorIA en el suyo, solo para un recorrido suyo: su acuerdo con la administración llega por ahí.
+  const gestoriaDomain = specs.some((spec) => /gestoria/i.test(spec)) ? `gestoria.${tld}` : undefined
   const stateDir = await mkdtemp(join(tmpdir(), "odentia-e2e-"))
   const portlessDir = join(stateDir, "portless")
   const metaPath = runtimeMetaPath(runId)
@@ -1201,6 +1203,7 @@ export async function main(args: string[]): Promise<number> {
       appPorts,
       ...(medicalDomain ? { medicalDomain } : {}),
       ...(opticalDomain ? { opticalDomain } : {}),
+      ...(gestoriaDomain ? { gestoriaDomain } : {}),
     }
     let stack: HarnessStack
     try {
@@ -1224,6 +1227,8 @@ export async function main(args: string[]): Promise<number> {
     childEnv.GESTORIA_CONTRACT_URL = gestoria.url
     childEnv.GESTORIA_CONTRACT_SECRET = gestoria.secret
     childEnv.E2E_GESTORIA_URL = gestoria.url
+    // El mismo secreto del par, para que un recorrido firme lo que gestorIA le avisa a la API.
+    childEnv.E2E_GESTORIA_SECRET = gestoria.secret
 
     const tDb = performance.now()
     for (const script of DB_SETUP_SCRIPTS) {
@@ -1416,6 +1421,7 @@ export async function main(args: string[]): Promise<number> {
       await registerAlias(state, "app.latidia", appPorts.latidiaPanel)
       await registerAlias(state, "latidia", appPorts.latidia)
     }
+    if (gestoriaDomain) await registerAlias(state, "api.gestoria", appPorts.api)
     if (appPorts.vistiaPanel && appPorts.vistia) {
       // vistIA: la misma API en su dominio, su panel y sus ópticas.
       await registerAlias(state, "api.vistia", appPorts.api)

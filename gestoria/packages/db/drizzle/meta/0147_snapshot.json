@@ -1,5 +1,5 @@
 {
-  "id": "206616cf-d38a-4e57-a24e-4627a13425b6",
+  "id": "5159ae54-c114-4217-b4e2-5630b4adb3fd",
   "prevId": "9f0989f5-e11f-4ff6-825c-0603a4edc323",
   "version": "7",
   "dialect": "postgresql",
@@ -2203,7 +2203,7 @@
       "checkConstraints": {
         "contract_outbox_type_check": {
           "name": "contract_outbox_type_check",
-          "value": "type IN ('account.opened','usage.counted','support.requested','payment.receipt','team.changed')"
+          "value": "type IN ('account.opened','usage.counted','support.requested','payment.receipt','team.changed','demo.progress')"
         },
         "contract_outbox_rejected_check": {
           "name": "contract_outbox_rejected_check",
@@ -9454,12 +9454,6 @@
           "type": "uuid[]",
           "primaryKey": false,
           "notNull": false
-        },
-        "tax_seen": {
-          "name": "tax_seen",
-          "type": "text[]",
-          "primaryKey": false,
-          "notNull": false
         }
       },
       "indexes": {},
@@ -9494,7 +9488,7 @@
       "checkConstraints": {
         "push_choice_kinds_check": {
           "name": "push_choice_kinds_check",
-          "value": "\"push_choice\".\"kinds\" is null or \"push_choice\".\"kinds\" <@ array['payments','chats','undelivered','sofi_order','money','questions','team','tax']::text[]"
+          "value": "\"push_choice\".\"kinds\" is null or \"push_choice\".\"kinds\" <@ array['payments','chats','undelivered','sofi_order','money','questions','team']::text[]"
         }
       },
       "isRLSEnabled": false
@@ -12038,6 +12032,12 @@
           "primaryKey": false,
           "notNull": false
         },
+        "demo_kind": {
+          "name": "demo_kind",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
         "created_by": {
           "name": "created_by",
           "type": "text",
@@ -12151,6 +12151,10 @@
         "store_hold_hours_check": {
           "name": "store_hold_hours_check",
           "value": "\"store\".\"hold_hours\" between 1 and 72"
+        },
+        "store_demo_kind_check": {
+          "name": "store_demo_kind_check",
+          "value": "demo_kind IN ('footwear','clothing','beauty')"
         },
         "store_ship_from_point_check": {
           "name": "store_ship_from_point_check",
@@ -12846,6 +12850,162 @@
         "store_delivery_method_texts_check": {
           "name": "store_delivery_method_texts_check",
           "value": "char_length(\"store_delivery_method\".\"details\") <= 300 and char_length(\"store_delivery_method\".\"eta\") <= 120"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.store_demo_build": {
+      "name": "store_demo_build",
+      "schema": "",
+      "columns": {
+        "store_id": {
+          "name": "store_id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "kind": {
+          "name": "kind",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "currency": {
+          "name": "currency",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "country": {
+          "name": "country",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "presenter_user_id": {
+          "name": "presenter_user_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "presenter_name": {
+          "name": "presenter_name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "presenter_email": {
+          "name": "presenter_email",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "state": {
+          "name": "state",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'pending'"
+        },
+        "step": {
+          "name": "step",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "done": {
+          "name": "done",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "total": {
+          "name": "total",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 1
+        },
+        "error": {
+          "name": "error",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "attempts": {
+          "name": "attempts",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "heartbeat_at": {
+          "name": "heartbeat_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "store_demo_build_state_idx": {
+          "name": "store_demo_build_state_idx",
+          "columns": [
+            {
+              "expression": "state",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "created_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "store_demo_build_kind_check": {
+          "name": "store_demo_build_kind_check",
+          "value": "kind IN ('footwear','clothing','beauty')"
+        },
+        "store_demo_build_state_check": {
+          "name": "store_demo_build_state_check",
+          "value": "state IN ('pending','building','ready','failed')"
+        },
+        "store_demo_build_progress_check": {
+          "name": "store_demo_build_progress_check",
+          "value": "\"store_demo_build\".\"done\" between 0 and \"store_demo_build\".\"total\" and \"store_demo_build\".\"total\" between 1 and 20"
         }
       },
       "isRLSEnabled": false
@@ -15677,357 +15837,6 @@
           "value": "token_hash ~ '^[0-9a-f]{64}$'"
         }
       },
-      "isRLSEnabled": false
-    },
-    "public.tax_connection": {
-      "name": "tax_connection",
-      "schema": "",
-      "columns": {
-        "store_id": {
-          "name": "store_id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "company_id": {
-          "name": "company_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "test_token": {
-          "name": "test_token",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "live_token": {
-          "name": "live_token",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "certificate_expires_at": {
-          "name": "certificate_expires_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "sol_user": {
-          "name": "sol_user",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "live_since": {
-          "name": "live_since",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "enabled_since": {
-          "name": "enabled_since",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "first_live_accepted": {
-          "name": "first_live_accepted",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": false
-        },
-        "reset_pending": {
-          "name": "reset_pending",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": false
-        },
-        "issue_automatically": {
-          "name": "issue_automatically",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": true
-        },
-        "receipt_series": {
-          "name": "receipt_series",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'B001'"
-        },
-        "invoice_series": {
-          "name": "invoice_series",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'F001'"
-        },
-        "credit_receipt_series": {
-          "name": "credit_receipt_series",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'BC01'"
-        },
-        "credit_invoice_series": {
-          "name": "credit_invoice_series",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'FC01'"
-        },
-        "problem": {
-          "name": "problem",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {
-        "tax_connection_store_id_store_id_fk": {
-          "name": "tax_connection_store_id_store_id_fk",
-          "tableFrom": "tax_connection",
-          "tableTo": "store",
-          "columnsFrom": [
-            "store_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
-    "public.tax_document": {
-      "name": "tax_document",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "store_id": {
-          "name": "store_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "order_id": {
-          "name": "order_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "live": {
-          "name": "live",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "kind": {
-          "name": "kind",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "payload": {
-          "name": "payload",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "total_cents": {
-          "name": "total_cents",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "state": {
-          "name": "state",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'queued'"
-        },
-        "parent_id": {
-          "name": "parent_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "adjustment": {
-          "name": "adjustment",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "requested_by": {
-          "name": "requested_by",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "remote_id": {
-          "name": "remote_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "number": {
-          "name": "number",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "issue_date": {
-          "name": "issue_date",
-          "type": "date",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "problem": {
-          "name": "problem",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "pdf_key": {
-          "name": "pdf_key",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "attempts": {
-          "name": "attempts",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 0
-        },
-        "xml_key": {
-          "name": "xml_key",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "cdr_key": {
-          "name": "cdr_key",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "email_state": {
-          "name": "email_state",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "retry_at": {
-          "name": "retry_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "tax_document_active_sale_idx": {
-          "name": "tax_document_active_sale_idx",
-          "columns": [
-            {
-              "expression": "order_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "live",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "where": "kind in ('receipt', 'invoice') and state not in ('rejected', 'voided')",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "tax_document_active_correction_idx": {
-          "name": "tax_document_active_correction_idx",
-          "columns": [
-            {
-              "expression": "parent_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "where": "kind in ('void', 'credit_note') and state <> 'rejected' and (adjustment is null or state not in ('accepted', 'observed'))",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "tax_document_work_idx": {
-          "name": "tax_document_work_idx",
-          "columns": [
-            {
-              "expression": "retry_at",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "where": "state in ('queued', 'sending', 'pending')",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "tax_document_order_fkey": {
-          "name": "tax_document_order_fkey",
-          "tableFrom": "tax_document",
-          "tableTo": "sale_order",
-          "columnsFrom": [
-            "store_id",
-            "order_id"
-          ],
-          "columnsTo": [
-            "store_id",
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
       "isRLSEnabled": false
     },
     "public.whatsapp_send": {

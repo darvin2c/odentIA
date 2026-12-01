@@ -18,6 +18,7 @@ import { cleanTrips } from "./courier-location.js"
 import { runCourierPushRound } from "./courier-notices.js"
 import { runNightlyProfiles } from "./customer-groups.js"
 import { readEnv } from "./env.js"
+import { runDemoBuilds } from "./demo-store/jobs.js"
 import { bucketsFromEnv } from "./files.js"
 import { firebaseSender } from "./firebase.js"
 import { emptyMediaTrash } from "./media.js"
@@ -353,6 +354,23 @@ else
   console.warn(
     "gestoria-api: sin GESTORIA_CONTRACT_SECRET no se avisa ni se pregunta nada a la administración.",
   )
+
+// Las tiendas de demo que pide la administración (ADR 0254): cada 10 segundos, en un solo servidor
+// a la vez, arma la siguiente por tomar y avisa su avance al momento.
+async function demos() {
+  try {
+    const run = await withSessionLock(ownerDb, "gestoria_demos", () =>
+      runDemoBuilds(ownerDb, {
+        files: buckets,
+        ...(contract.secret ? { nudge: () => agreement() } : {}),
+      }),
+    )
+    if (run?.built) console.log("gestoria-api: una tienda de demo quedó lista")
+  } catch (error) {
+    console.error("gestoria-api: el armado de demos falló", error)
+  }
+}
+setInterval(() => void demos(), 10_000).unref()
 
 // Los avisos al celular (tablero 15): cada 20 segundos, en un solo servidor a la vez, anota lo que
 // toca y lo envía. Sin las tres claves VAPID no se ofrecen ni se envía nada.

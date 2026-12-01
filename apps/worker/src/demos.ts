@@ -2,6 +2,7 @@ import type { ClinicalProduct } from "@odentia/clinical"
 import type { Db } from "@odentia/db"
 import { saasDemo } from "@odentia/db/schema/admin-demos"
 import {
+  type AppContractSender,
   advanceDemo,
   buildDemo,
   type ClinicHosts,
@@ -10,7 +11,9 @@ import {
   type DemoRecipeRef,
   deleteDemo,
   demosToAdvance,
+  expireGestoriaDemo,
   expiredDemos,
+  failSilentGestoriaDemos,
   failStaleDemos,
   purgeDemoOrganization,
   syncClinicHosts,
@@ -23,7 +26,9 @@ import { eq, sql } from "drizzle-orm"
  * tanto). La fila late cada 30 s; si el worker se reinicia a medias, la demo
  * queda fallida con «Intentar de nuevo» y nada a medias en la base (todo va en
  * una transacción). Cada día de su zona se pone al día, y la que nadie abrió en
- * 60 días se borra sola.
+ * 60 días se borra sola. Las demos de tiendas de gestorIA nunca se arman, avanzan ni
+ * purgan aquí: las arma y borra la app (pedidos `demo.build` y `demo.delete`); el worker solo
+ * da por fallida la que lleva 30 minutos sin avisos y pide borrar la que venció.
  */
 export interface DemosDeps {
   ownerDb: Db
@@ -33,6 +38,8 @@ export interface DemosDeps {
   deleteObject?: (key: string) => Promise<void>
   /** La regla de hosts permitidos de Cloudflare (ADR 0193): se pone al día al armar o borrar una demo. */
   clinicHosts?: ClinicHosts | null
+  /** Adónde se le pide a gestorIA borrar una demo vencida; sin él, la vencida espera. */
+  appContractSenders?: readonly AppContractSender[]
 }
 
 let building: Promise<void> | null = null
@@ -125,6 +132,7 @@ export async function runDemosTick(
   deps: DemosDeps,
 ): Promise<{ started: boolean; advanced: number; expired: number }> {
   let started = false
+  await deps.ownerDb.transaction((tx) => failSilentGestoriaDemos(tx as Db))
   if (!building) {
     await deps.ownerDb.transaction((tx) => failStaleDemos(tx as Db))
     const row = await deps.ownerDb.transaction((tx) => claimPendingDemo(tx as Db))
@@ -171,6 +179,13 @@ export async function runDemosTick(
   if (!building) {
     for (const view of await deps.ownerDb.transaction((tx) => expiredDemos(tx as Db))) {
       try {
+        if (view.product === "gestoria") {
+          // La tienda es de gestorIA: se le pide borrarla y la demo se va cuando responde.
+          const senders = deps.appContractSenders ?? []
+          if (senders.length === 0) continue
+          await deps.ownerDb.transaction((tx) => expireGestoriaDemo(tx as Db, view.id, senders))
+          continue
+        }
         const purged = await deps.ownerDb.transaction((tx) =>
           deleteDemo(tx as Db, null, view.id, null),
         )

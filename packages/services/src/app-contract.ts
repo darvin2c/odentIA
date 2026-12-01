@@ -38,6 +38,7 @@ import {
   setNewClinicSpendCap,
   submitSaasReceipt,
 } from "./saas-billing.js"
+import { applyDemoProgress, isDemoAccount } from "./saas-demos-gestoria.js"
 import { addMonth, listSaasChargeLines } from "./saas-invoicing.js"
 import { getSaasAlerts } from "./saas-terms.js"
 import type { Storage } from "./storage.js"
@@ -260,6 +261,9 @@ async function applyUsage(
   event: Extract<AppEvent, { type: "usage.counted" }>,
 ): Promise<string> {
   const { data } = event
+  // Una demo nunca se cobra: el uso se recibe (la app no lo reintenta) y no se cuenta.
+  const demoAccount = await findAccount(tx, app, data.account)
+  if (demoAccount && (await isDemoAccount(tx, demoAccount.id))) return demoAccount.id
   // Lo que miró la IA de fotos de gestorIA todavía no se cobra aquí: se rechaza sin guardar la
   // clave y la app lo vuelve a enviar, así no se pierde ni se cuenta dos veces cuando se cobre.
   if (data.kind !== "conversation")
@@ -418,14 +422,6 @@ async function applyTeam(
 }
 
 /**
- * El avance de una demo (`demo.progress`): la administración todavía no pide demos a las apps,
- * así que no hay ninguna que poner al día. Es un rechazo (409): la app no lo reintenta.
- */
-function rejectDemoProgress(): never {
-  throw new ServiceError("CONFLICT", 409, "La administración no pidió esa demo")
-}
-
-/**
  * Recibe un aviso de una app. La clave (`messageId`, el `webhook-id` firmado) y su efecto van
  * juntos: si la clave ya estaba, no hace nada y lo dice. Si el efecto falla (una cuenta que no
  * existe), no queda la clave y la app puede reintentar con la misma.
@@ -455,7 +451,7 @@ export async function receiveAppEvent(
             : event.type === "payment.receipt"
               ? await applyReceipt(tx, app, messageId, event, deps, now)
               : event.type === "demo.progress"
-                ? rejectDemoProgress()
+                ? await applyDemoProgress(tx, app, event, now)
                 : await applySupport(tx, app, event)
     await tx
       .update(appContractMessage)
@@ -467,48 +463,8 @@ export async function receiveAppEvent(
 
 const iso = (date: Date | null | undefined): string | null => (date ? date.toISOString() : null)
 
-/**
- * El estado de una cuenta para la app: si puede seguir y su tope, su plan, sus cargos y pagos,
- * los avisos que debe mostrar y las respuestas de soporte. Solo lectura.
- */
-export async function answerAppState(
-  ownerDb: Db,
-  app: SaasAccountExternalApp,
-  ref: string,
-  now = new Date(),
-): Promise<AccountState> {
-  const empty: AccountState = {
-    account: ref,
-    found: false,
-    at: now.toISOString(),
-    access: null,
-    agents: null,
-    budget: null,
-    plan: null,
-    charges: [],
-    payments: [],
-    notices: [],
-    paymentMethods: [],
-    support: [],
-  }
-  const account = await findAccount(ownerDb, app, ref)
-  if (!account) return empty
-  const id = account.id
-  const sub = await getSaasSubscription(ownerDb, id)
-  const decision = await decideSaasAccess(ownerDb, id, "operar")
-  const [plan] = sub?.planId
-    ? await ownerDb.select().from(saasPlan).where(eq(saasPlan.id, sub.planId)).limit(1)
-    : []
-  const consumption = plan ? await getSaasConsumption(ownerDb, id, now) : null
-  const alerts = sub ? await getSaasAlerts(ownerDb, id, now) : []
-  const charges = await listSaasCharges(ownerDb, id, 24)
-  const lines = await listSaasChargeLines(
-    ownerDb,
-    id,
-    charges.map((charge) => charge.id),
-  )
-  const payments = await listSaasPayments(ownerDb, id, 50)
-  const methods = await listSaasPaymentMethods(ownerDb)
+/** Los casos de soporte de la cuenta con las respuestas del equipo (lo que la app le muestra a cada persona). */
+async function supportOfAccount(ownerDb: Db, id: string): Promise<AccountState["support"]> {
   const cases = await ownerDb
     .select({
       id: supportCase.id,
@@ -542,6 +498,71 @@ export async function answerAppState(
         )
         .orderBy(asc(supportMessage.createdAt))
     : []
+  return cases.map((kase) => ({
+    id: kase.id,
+    status: kase.status,
+    question: kase.question,
+    createdAt: kase.createdAt.toISOString(),
+    // Quién lo abrió: la app le muestra a cada persona solo sus preguntas.
+    userId: kase.openedBy,
+    replies: replies
+      .filter((reply) => reply.caseId === kase.id)
+      .map((reply) => ({ body: reply.body, at: reply.createdAt.toISOString() })),
+  }))
+}
+
+/**
+ * El estado de una cuenta para la app: si puede seguir y su tope, su plan, sus cargos y pagos,
+ * los avisos que debe mostrar y las respuestas de soporte. Solo lectura.
+ */
+export async function answerAppState(
+  ownerDb: Db,
+  app: SaasAccountExternalApp,
+  ref: string,
+  now = new Date(),
+): Promise<AccountState> {
+  const empty: AccountState = {
+    account: ref,
+    found: false,
+    at: now.toISOString(),
+    access: null,
+    agents: null,
+    budget: null,
+    plan: null,
+    charges: [],
+    payments: [],
+    notices: [],
+    paymentMethods: [],
+    support: [],
+  }
+  const account = await findAccount(ownerDb, app, ref)
+  if (!account) return empty
+  const id = account.id
+  const support = await supportOfAccount(ownerDb, id)
+  // Una demo no tiene plan ni cargos: siempre puede operar, sin saldo que se agote.
+  if (await isDemoAccount(ownerDb, id))
+    return {
+      ...empty,
+      found: true,
+      access: { allowed: true, status: "active", reason: null, readOnlyAt: null, trialEndsAt: null },
+      agents: { trialExhausted: false, capReached: false },
+      support,
+    }
+  const sub = await getSaasSubscription(ownerDb, id)
+  const decision = await decideSaasAccess(ownerDb, id, "operar")
+  const [plan] = sub?.planId
+    ? await ownerDb.select().from(saasPlan).where(eq(saasPlan.id, sub.planId)).limit(1)
+    : []
+  const consumption = plan ? await getSaasConsumption(ownerDb, id, now) : null
+  const alerts = sub ? await getSaasAlerts(ownerDb, id, now) : []
+  const charges = await listSaasCharges(ownerDb, id, 24)
+  const lines = await listSaasChargeLines(
+    ownerDb,
+    id,
+    charges.map((charge) => charge.id),
+  )
+  const payments = await listSaasPayments(ownerDb, id, 50)
+  const methods = await listSaasPaymentMethods(ownerDb)
   return {
     ...empty,
     found: true,
@@ -611,17 +632,7 @@ export async function answerAppState(
       level: alert.level,
       action: alert.action,
     })),
-    support: cases.map((kase) => ({
-      id: kase.id,
-      status: kase.status,
-      question: kase.question,
-      createdAt: kase.createdAt.toISOString(),
-      // Quién lo abrió: la app le muestra a cada persona solo sus preguntas.
-      userId: kase.openedBy,
-      replies: replies
-        .filter((reply) => reply.caseId === kase.id)
-        .map((reply) => ({ body: reply.body, at: reply.createdAt.toISOString() })),
-    })),
+    support,
   }
 }
 
@@ -652,7 +663,10 @@ export async function listAppAccounts(
     .leftJoin(saasSubscription, eq(saasSubscription.organizationId, saasAccount.id))
     .leftJoin(saasPlan, eq(saasPlan.id, saasSubscription.planId))
     .leftJoin(user, eq(user.id, saasAccount.ownerUserId))
-    .where(sql`${saasAccount.organizationId} is null`)
+    // Una demo de gestorIA no es un cliente: se ve en Demos.
+    .where(
+      sql`${saasAccount.organizationId} is null and not exists (select 1 from admin.saas_demo d where d.account_id = ${saasAccount.id})`,
+    )
     .orderBy(desc(saasAccount.createdAt))
     .limit(Math.min(Math.max(query.limit ?? 100, 1), 200))
   return rows.flatMap((row) => {

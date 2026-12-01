@@ -22,6 +22,11 @@ import { accountEventBackoffSeconds } from "./account-events.js"
 import type { AdminActor } from "./admin-core.js"
 import { assignAppAccountPlan, requireAppAccount } from "./app-contract.js"
 import { invalidField, ServiceError } from "./errors.js"
+import {
+  failGestoriaDemoBuild,
+  failGestoriaDemoDelete,
+  finishGestoriaDemoDelete,
+} from "./saas-demos-gestoria.js"
 
 /**
  * Lo que la administración le pide a una app que es otro sistema (ADR 0214, tablero 3 del
@@ -73,14 +78,13 @@ export function appContractSendersFromEnv(env: {
 
 
 /** Anota un pedido, comprobado contra el acuerdo: lo que sale es lo que la app lee. */
-async function enqueue(
+export async function enqueueAppRequest(
   tx: Db,
   app: SaasAccountExternalApp,
   accountId: string,
-  actor: AdminActor,
-  request: Extract<AdminRequest, { type: AppContractRequestType }>,
+  actor: Pick<AdminActor, "userId">,
+  request: AdminRequest,
 ): Promise<string> {
-  // Solo los pedidos que esta bandeja sabe guardar (`APP_CONTRACT_REQUEST_TYPES`).
   const payload = adminRequest.parse(request) as typeof request
   const id = randomUUID()
   await tx.insert(appContractRequest).values({
@@ -106,7 +110,7 @@ async function personByEmail(tx: Db, email: string, field: string) {
 }
 
 /** Sin quién lo lleve, no se pide nada: el botón lo dice. */
-function requireSender(senders: readonly AppContractSender[], app: SaasAccountExternalApp) {
+export function requireSender(senders: readonly AppContractSender[], app: SaasAccountExternalApp) {
   if (!senders.some((sender) => sender.app === app))
     throw new ServiceError(
       "NOT_CONNECTED",
@@ -135,7 +139,7 @@ export async function requestAppSupportAccess(
     .where(eq(user.id, actor.userId))
     .limit(1)
   if (!staff) throw new ServiceError("FORBIDDEN", 403, "Tu cuenta no está completa")
-  return enqueue(tx, account.app, account.id, actor, {
+  return enqueueAppRequest(tx, account.app, account.id, actor, {
     type: "support.enter",
     timestamp: now.toISOString(),
     data: {
@@ -159,7 +163,7 @@ export async function requestAppPersonRemoval(
   const account = await requireAppAccount(tx, accountId)
   requireSender(senders, account.app)
   const person = await personByEmail(tx, input.email, "email")
-  return enqueue(tx, account.app, account.id, actor, {
+  return enqueueAppRequest(tx, account.app, account.id, actor, {
     type: "team.remove",
     timestamp: now.toISOString(),
     data: { account: account.externalRef, userId: person.userId, reason: input.reason },
@@ -202,7 +206,7 @@ export async function openAppAccountForClient(
     ownerUserId: owner.userId,
   })
   await assignAppAccountPlan(tx, accountId, actor.userId, input.planCode, now)
-  const requestId = await enqueue(tx, input.app, accountId, actor, {
+  const requestId = await enqueueAppRequest(tx, input.app, accountId, actor, {
     type: "account.open",
     timestamp: now.toISOString(),
     data: {
@@ -244,7 +248,7 @@ function detailOf(
   }
   if (type === "team.remove")
     return `${emails.get(String(data.userId)) ?? String(data.userId ?? "")} · ${String(data.reason ?? "")}`
-  if (type === "account.open") return String(data.name ?? "")
+  if (type === "account.open" || type === "demo.build") return String(data.name ?? "")
   return null
 }
 
@@ -303,6 +307,21 @@ export async function listAppContractRequests(
   }))
 }
 
+/** Lo que la respuesta final de la app a un pedido de demo cambia de este lado. */
+async function applyDemoRequestResult(
+  tx: Db,
+  type: AppContractRequestType,
+  accountId: string,
+  result: AdminRequestResult,
+): Promise<void> {
+  if (type === "demo.delete") {
+    if (result.status === "done") await finishGestoriaDemoDelete(tx, accountId)
+    else await failGestoriaDemoDelete(tx, accountId, result.message)
+  } else if (type === "demo.build" && result.status === "failed") {
+    await failGestoriaDemoBuild(tx, accountId, result.message)
+  }
+}
+
 /** Lo más que se espera la respuesta de una app. */
 const REQUEST_TIMEOUT_MS = 10_000
 /**
@@ -338,6 +357,8 @@ export async function deliverAppContractRequests(
       const rows = await tx
         .select({
           id: appContractRequest.id,
+          accountId: appContractRequest.accountId,
+          type: appContractRequest.type,
           payload: appContractRequest.payload,
           attempts: appContractRequest.attempts,
         })
@@ -401,31 +422,39 @@ export async function deliverAppContractRequests(
             ? "La app no respondió a tiempo"
             : "No se pudo llamar a la app"
       }
+      const final: AdminRequestResult | null =
+        answer ??
+        (row.attempts + 1 >= APP_REQUEST_MAX_ATTEMPTS
+          ? {
+              status: "failed",
+              message:
+                `La app no respondió tras ${APP_REQUEST_MAX_ATTEMPTS} intentos: ${error ?? ""}`.slice(
+                  0,
+                  500,
+                ),
+            }
+          : null)
       // eslint-disable-next-line no-await-in-loop
-      await ownerDb
-        .update(appContractRequest)
-        .set(
-          answer
-            ? {
-                status: answer.status,
-                resultMessage: answer.message?.slice(0, 500) ?? null,
-                doneAt: new Date(),
-                lastError: null,
-              }
-            : row.attempts + 1 >= APP_REQUEST_MAX_ATTEMPTS
+      await ownerDb.transaction(async (tx) => {
+        const [saved] = await tx
+          .update(appContractRequest)
+          .set(
+            final
               ? {
-                  status: "failed" as const,
-                  resultMessage:
-                    `La app no respondió tras ${APP_REQUEST_MAX_ATTEMPTS} intentos: ${error ?? ""}`.slice(
-                      0,
-                      500,
-                    ),
+                  status: final.status,
+                  resultMessage: final.message?.slice(0, 500) ?? null,
                   doneAt: new Date(),
+                  lastError: null,
                 }
               : { lastError: error?.slice(0, 500) ?? null },
-        )
-        // Uno ya respondido no vuelve a cambiar.
-        .where(and(eq(appContractRequest.id, row.id), eq(appContractRequest.status, "pending")))
+          )
+          // Uno ya respondido no vuelve a cambiar.
+          .where(and(eq(appContractRequest.id, row.id), eq(appContractRequest.status, "pending")))
+          .returning({ id: appContractRequest.id })
+        // Lo que la respuesta final cambia en la demo de gestorIA; al borrarla, la cuenta se lleva
+        // en cascada este pedido, por eso va después de anotarlo.
+        if (saved && final) await applyDemoRequestResult(tx as Db, row.type, row.accountId, final)
+      })
       if (answer) result.delivered += 1
       else result.failed += 1
     }

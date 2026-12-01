@@ -46,7 +46,7 @@ export function HomeRow({
   rowRef,
 }: {
   name: ReactNode
-  product: ClinicalProduct | null
+  product: ClinicalProduct | "gestoria" | null
   children: ReactNode
   action: ReactNode
   /** Para `useFocusOnLeave`: la fila que se va al cerrarla deja el foco en su vecina. */

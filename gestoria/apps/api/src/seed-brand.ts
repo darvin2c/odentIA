@@ -1,27 +1,8 @@
 import { type Db, store, storeImage, storeLink } from "@gestoria/db"
 import { eq } from "drizzle-orm"
-import { pngOf, solidPng } from "./seed-catalog.js"
+import { badgePng, solidPng } from "./demo-store/images.js"
 
-type Rgb = [number, number, number]
-
-/**
- * El logo de ejemplo: un sello redondo de dos colores sobre fondo transparente (PNG RGBA), hecho
- * aquí para no guardar imágenes en el repositorio. Sus dos colores son los que «Tu marca» sugiere.
- */
-export function badgePng(outer: Rgb, inner: Rgb, size = 640): Buffer {
-  const center = size / 2
-  const rows = Array.from({ length: size }, (_, y) => {
-    const row = Buffer.alloc(size * 4)
-    for (let x = 0; x < size; x++) {
-      const r = Math.hypot(x + 0.5 - center, y + 0.5 - center) / center
-      // Sello: borde de color, un anillo claro y el centro de color.
-      const color = r > 1 ? null : r > 0.78 ? outer : r > 0.66 ? inner : r > 0.3 ? outer : inner
-      if (color) row.set([...color, 255], x * 4)
-    }
-    return row
-  })
-  return pngOf(size, 4, rows)
-}
+export { badgePng } from "./demo-store/images.js"
 
 /**
  * «Tu marca» de Calzados Rosa (tablero 04 del lienzo «gestorIA · Configuración, de nuevo»): su rosa, el nombre que
