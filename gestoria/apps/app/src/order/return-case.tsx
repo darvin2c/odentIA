@@ -31,6 +31,7 @@ import { ApiError, api } from "../lib/api"
 import { firstName } from "../lib/home"
 import {
   itemText,
+  joinLines,
   type OrderDetail,
   type SellableVariant,
   sellableLabel,
@@ -745,10 +746,12 @@ function Review({ kase }: { kase: ReturnCase }) {
   const act = useCaseAction(kase.id)
   const fault = Boolean(kase.check?.fault)
   const m = (cents: number) => money(cents, store.currency)
+  // Una variante que volvió en dos filas (dos líneas del pedido) se revisa una vez.
+  const reviewed = joinLines(kase.returns)
   const form = useAppForm({
     defaultValues: {
       // Lo que vino con falla lo elige la persona: no se propone nada.
-      lines: kase.returns.map((r) => ({
+      lines: reviewed.map((r) => ({
         variantId: r.variantId,
         outcome: (r.outcome ?? (fault ? "" : "sellable")) as "" | CaseOutcome,
         note: r.outcomeNote ?? "",
@@ -802,7 +805,7 @@ function Review({ kase }: { kase: ReturnCase }) {
   })
   const surface = useFormSurface(form, { fieldMap: reviewField })
   const preview = useNoticePreview({ caseId: kase.id }, { action: "review" })
-  const many = kase.returns.length > 1
+  const many = reviewed.length > 1
   return (
     <ActionForm
       {...surface}
@@ -815,7 +818,7 @@ function Review({ kase }: { kase: ReturnCase }) {
         <form.AppField name="lines" mode="array">
           {(list) =>
             list.state.value.map((line, i) => {
-              const back = kase.returns[i]
+              const back = reviewed[i]
               if (!back) return null
               const legend = many ? `¿Cómo está ${back.name}?` : "¿Cómo está?"
               return (
@@ -1075,7 +1078,9 @@ export function RequestCase({ order }: { order: OrderDetail }) {
   })
   const variants = sellable.data?.variants ?? []
   const left = new Map(order.returnable.map((r) => [r.variantId, r.quantity]))
-  const returnable = order.lines.filter((l) => left.has(l.variantId))
+  // Una variante en dos líneas (a precios distintos) se elige junta; el servidor reparte lo que
+  // vuelve entre sus líneas, de la más nueva a la más vieja.
+  const returnable = joinLines(order.lines).filter((l) => left.has(l.variantId))
   const nextKey = useRef(1)
   const defaultValues: RequestValues = {
     kind: "exchange",
@@ -1246,7 +1251,7 @@ export function RequestCase({ order }: { order: OrderDetail }) {
                           {(field) => (
                             <field.CheckboxField
                               className="min-w-0 flex-1"
-                              label={`${itemText({ ...line, quantity: most })} · ${line.gift ? "de regalo" : `${m(line.unitCents)} c/u`}`}
+                              label={`${itemText({ ...line, quantity: most })} · ${line.gift ? "de regalo" : line.parts > 1 ? "a precios distintos: se devuelve lo último que se añadió primero" : `${m(line.unitCents)} c/u`}`}
                             />
                           )}
                         </form.AppField>

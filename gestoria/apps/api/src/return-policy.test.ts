@@ -7,7 +7,9 @@ import { describe, expect, it } from "vitest"
 import {
   type CaseFacts,
   checkPolicy,
+  faultDaysCopy,
   policyExamples,
+  policyFaultDays,
   policyInput,
   policyLines,
   policyProblem,
@@ -102,7 +104,7 @@ describe("la política recomendada por rubro", () => {
     })
     expect(RECOMMENDED.technology).toMatchObject({
       refunds: "fault",
-      faultDays: 180,
+      warrantyDuration: "P6M",
       notExchanged: ["broken_seal"],
     })
     expect(RECOMMENDED.home).toMatchObject({
@@ -159,6 +161,44 @@ describe("la evaluación", () => {
     const gabriela = { ...andrea, motive: "fault" as const, days: 40, exchangesBefore: 3 }
     const check = checkPolicy({ ...calzado, exchanges: false }, gabriela)
     expect(check).toMatchObject({ inside: true, fault: true, limitDays: 90, shippingCents: 0 })
+  })
+
+  it("el reclamo por falla se revisa con la garantía copiada en la línea vendida", () => {
+    const fault = { ...andrea, motive: "fault" as const }
+    // Un audífono vendido con 1 año en una tienda con 30 días: vale el del producto, no hay dos plazos.
+    const audifono = { ...fault, days: 100, warrantyDays: 365 }
+    expect(checkPolicy({ ...calzado, warrantyDuration: "P30D" }, audifono)).toMatchObject({
+      inside: true,
+      limitDays: 365,
+    })
+    // Pasado el año ya no, con el plazo de ese pedido (no el de la tienda de hoy).
+    expect(
+      checkPolicy({ ...calzado, warrantyDuration: "P5Y" }, { ...audifono, days: 400 }).outside,
+    ).toEqual({ code: "past_deadline", text: "Pasó la garantía: 400 días de 365" })
+    // Una venta sin garantía no entra, aunque la tienda dé garantía hoy.
+    expect(checkPolicy(calzado, { ...fault, warrantyDays: 0 }).outside).toEqual({
+      code: "no_warranty",
+      text: "Este producto se vende sin garantía",
+    })
+    // Un pedido anterior (sin copia) vale con la de la tienda de hoy; sin garantía de tienda, no entra.
+    expect(checkPolicy(calzado, { ...fault, days: 60, warrantyDays: null }).limitDays).toBe(90)
+    expect(
+      checkPolicy({ ...calzado, warranty: "none", warrantyDuration: null }, fault).outside?.code,
+    ).toBe("no_warranty")
+  })
+
+  it("la garantía de la tienda se guarda con plazo, y sin garantía no lleva plazo", () => {
+    expect(policyProblem({ ...calzado, warrantyDuration: null })).toHaveProperty("warrantyDuration")
+    expect(policyProblem({ ...calzado, warranty: "none", warrantyDuration: null })).toBeNull()
+    expect(policyInput.safeParse({ ...calzado, warrantyDuration: "P11Y" }).success).toBe(false)
+    expect(policyInput.safeParse({ ...calzado, warrantyDuration: "30 días" }).success).toBe(false)
+    expect(policyFaultDays({ ...calzado, warrantyDuration: "P18M" })).toBe(540)
+    // La copia en días para la versión anterior del servidor cabe en lo que acepta su regla.
+    expect(faultDaysCopy({ ...calzado, warrantyDuration: "P5Y" })).toBe(730)
+    expect(faultDaysCopy({ ...calzado, warranty: "none", warrantyDuration: null })).toBe(1)
+    expect(policyLines({ ...calzado, warrantyDuration: "P18M" })).toContain(
+      "Si vino con falla, la garantía es de 18 meses y el envío lo pone la tienda.",
+    )
   })
 
   it("lo de oferta solo se cambia: la devolución queda fuera", () => {

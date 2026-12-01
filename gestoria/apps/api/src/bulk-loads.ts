@@ -9,18 +9,32 @@ import {
   MAX_BULK_ITEMS,
   MAX_BULK_PHOTOS,
   MAX_PRODUCT_PHOTOS,
+  PRODUCT_INDUSTRIES,
   type ProductOption,
   productPhoto,
   storeEvent,
 } from "@gestoria/db"
-import { and, asc, eq, inArray, lt, sql } from "drizzle-orm"
+import { and, asc, eq, inArray, lt, ne, sql } from "drizzle-orm"
 import { z } from "zod"
 import type { Person } from "./account.js"
-import { MAX_PRODUCTS, money, namesOf, productInput, uuidOr404 } from "./catalog.js"
+import {
+  MAX_PRODUCTS,
+  money,
+  namesOf,
+  productInput,
+  updateProductIn,
+  uuidOr404,
+  warrantyInput,
+} from "./catalog.js"
 import type { Storage } from "./files.js"
 import { importPhotoFolder, photoFile } from "./keys.js"
 import { APP_LINK_SECONDS, MediaOff, storePhoto } from "./media.js"
-import { carryProposalsIn } from "./proposals.js"
+import { can, type StoreSeat } from "./permissions.js"
+import {
+  carryProposalsIn,
+  settleItemProposalsIn,
+  settleProductProposalsIn,
+} from "./proposals.js"
 import {
   createPlanned,
   type PlannedProduct,
@@ -179,6 +193,78 @@ export async function storeLoads(appDb: Db, person: Person, storeId: string) {
   })
 }
 
+/**
+ * «Nuevo producto» abre un borrador (D3): una carga abierta con un solo producto, vacío, al que van
+ * las fotos y lo que se escribe. No sale en la vitrina ni lo ofrece Sofi (no está en el catálogo
+ * hasta «Crear producto») y, si nadie lo toca, se descarta con el mismo plazo de «Cargar muchos».
+ */
+export async function openDraft(appDb: Db, person: Person, storeId: string) {
+  return inStore(appDb, person, storeId, "settings", async (tx) => {
+    const [load] = await tx
+      .insert(bulkLoad)
+      .values({ storeId, createdBy: person.userId })
+      .returning({ id: bulkLoad.id, createdAt: bulkLoad.createdAt })
+    const item = await newItem(tx, storeId, load!.id)
+    return { loadId: load!.id, itemId: item.id }
+  })
+}
+
+/**
+ * Los borradores de la tienda, para «Seguir» en Catálogo: las cargas abiertas con un solo producto
+ * armado a mano o con fotos (no el de una hoja), con su nombre, su foto y cuándo se descartan
+ * solas. Una carga de varios productos es de «Cargar muchos».
+ */
+export async function storeDrafts(
+  appDb: Db,
+  storage: Storage | null | undefined,
+  person: Person,
+  storeId: string,
+) {
+  const rows = await inStore(appDb, person, storeId, "settings", async (tx) => {
+    const found = await tx.execute<{
+      id: string
+      item_id: string
+      name: string
+      created_by: string
+      touched_at: string
+      photos: number
+      object_key: string | null
+    }>(sql`
+      select l.id, i.id as item_id, i.name, l.created_by, l.touched_at,
+        (select count(*)::int from bulk_load_photo p where p.load_id = l.id) as photos,
+        (select p.object_key from bulk_load_photo p where p.load_id = l.id
+          order by p.position, p.created_at limit 1) as object_key
+      from bulk_load l
+      join bulk_load_item i on i.load_id = l.id and i.state <> 'removed'
+      where l.store_id = ${storeId} and l.state = 'open'
+        and i.sheet_row is null
+        and (select count(*) from bulk_load_item o where o.load_id = l.id and o.state <> 'removed') = 1
+      order by l.touched_at desc limit 20`)
+    const who = await namesOf(
+      tx,
+      [...found].map((r) => r.created_by),
+    )
+    return [...found].map((r) => ({ ...r, who: who.get(r.created_by) ?? null }))
+  })
+  return {
+    drafts: await Promise.all(
+      rows.map(async (r) => ({
+        loadId: r.id,
+        itemId: r.item_id,
+        name: r.name,
+        photos: r.photos,
+        createdByName: r.who,
+        touchedAt: new Date(r.touched_at).toISOString(),
+        discardsAt: discardsAt(r.touched_at),
+        photoUrl:
+          storage && r.object_key
+            ? await storage.signedUrl(photoFile(r.object_key, "thumbnail"), APP_LINK_SECONDS)
+            : null,
+      })),
+    ),
+  }
+}
+
 export const colorsOf = (options: ProductOption[]) =>
   options.find((o) => sameText(o.name, "Color"))?.values ?? []
 const sizesOf = (options: ProductOption[]) =>
@@ -193,7 +279,7 @@ export async function loadDetail(
   loadId: string,
 ) {
   uuidOr404(loadId, "Esa carga ya no está")
-  const data = await inStore(appDb, person, storeId, "settings", async (tx) => {
+  const data = await inStore(appDb, person, storeId, "settings", async (tx, role) => {
     const [load] = await tx
       .select()
       .from(bulkLoad)
@@ -210,7 +296,7 @@ export async function loadDetail(
       .where(eq(bulkLoadPhoto.loadId, loadId))
       .orderBy(asc(bulkLoadPhoto.position), asc(bulkLoadPhoto.createdAt))
     const who = await namesOf(tx, [load.createdBy])
-    return { load, items, photos, createdByName: who.get(load.createdBy) ?? null }
+    return { load, items, photos, createdByName: who.get(load.createdBy) ?? null, role }
   })
   const photoView = async (p: (typeof data.photos)[number]) => ({
     id: p.id,
@@ -253,6 +339,7 @@ export async function loadDetail(
       variants: item.variants,
       doubt: item.doubt,
       sheetRow: item.sheetRow,
+      draft: readDraftExtras(item.draft, data.role),
       photos: photos.filter((p) => p.itemId === item.id),
     })),
     /** Las fotos que no van con ningún producto («Foto sin producto»). */
@@ -411,7 +498,49 @@ const itemFields = {
   doubt: z.string().trim().max(200).nullable(),
 }
 
-export const loadItemPatch = z.object(itemFields).partial()
+/**
+ * Lo demás de «Nuevo producto» mientras es borrador (`bulk_load_item.draft`): lo que no cabe en el
+ * producto de la carga y «Seguir» retoma desde cualquier equipo. Cada dato va ya normalizado (el
+ * dinero en céntimos) y el costo solo lo guarda y lo devuelve quien tiene `costs.view`.
+ */
+export const draftExtras = z
+  .object({
+    industry: z.enum(PRODUCT_INDUSTRIES).nullable(),
+    /** El stock de cada color y talla, como en «Crear producto». */
+    stock: z
+      .array(
+        z.object({
+          values: z.array(z.string().trim().min(1).max(30)).max(3),
+          stock: itemFields.stock,
+        }),
+      )
+      .max(200),
+    minPriceCents: money.nullable(),
+    costCents: z.number().int().min(0).max(100_000_000).nullable(),
+    /** Las respuestas del rubro, como se escriben. */
+    answers: z.record(z.string().max(60), z.string().max(500)).refine((a) => Object.keys(a).length <= 60),
+    mode: z.enum(["stock", "order"]),
+    /** Los días de «Por encargo», como se escriben. */
+    days: z.string().max(3),
+    webVisible: z.boolean(),
+    /** La garantía de este producto: la de la tienda, otra con su plazo o ninguna. */
+    warranty: warrantyInput,
+    /** Las propuestas de la IA que la persona ya aceptó (lo punteado que quitó). */
+    accepted: z.array(z.string().max(80)).max(100),
+  })
+  .partial()
+  .strict()
+export type DraftExtras = z.infer<typeof draftExtras>
+
+/** Lo guardado de un borrador, leído sin fiarse: lo que no valga se ignora. */
+export function readDraftExtras(raw: unknown, role: StoreSeat): DraftExtras {
+  const parsed = draftExtras.safeParse(raw)
+  if (!parsed.success) return {}
+  const { costCents: _hidden, ...rest } = parsed.data
+  return can(role, "costs.view") ? parsed.data : rest
+}
+
+export const loadItemPatch = z.object({ ...itemFields, draft: draftExtras }).partial()
 
 export const loadBulkPatch = z.object({
   ids: z.array(z.uuid()).min(1, "Elige al menos un producto").max(MAX_BULK_ITEMS),
@@ -429,7 +558,7 @@ export const loadBulkPatch = z.object({
 /** Lo que cambia de un producto de la carga, con sus variantes armadas de nuevo si cambian colores o tallas. */
 export function applyItem(
   item: typeof bulkLoadItem.$inferSelect,
-  patch: z.infer<typeof loadItemPatch>,
+  patch: Omit<z.infer<typeof loadItemPatch>, "draft">,
 ): Partial<typeof bulkLoadItem.$inferInsert> {
   const out: Partial<typeof bulkLoadItem.$inferInsert> = { updatedAt: new Date() }
   if (patch.name !== undefined) out.name = patch.name
@@ -501,15 +630,31 @@ export async function updateLoadItem(
   itemId: string,
   patch: z.infer<typeof loadItemPatch>,
 ) {
-  return inStore(appDb, person, storeId, "settings", async (tx) => {
+  return inStore(appDb, person, storeId, "settings", async (tx, role) => {
     await openLoadRow(tx, person, storeId, loadId)
     const item = await itemRow(tx, loadId, itemId)
+    const { draft, ...fields } = patch
+    if (draft?.costCents != null && !can(role, "costs.view"))
+      throw new StoreError(403, "FORBIDDEN", "No tienes permiso para poner el costo")
     const [row] = await tx
       .update(bulkLoadItem)
-      .set(applyItem(item, patch))
+      .set({
+        ...applyItem(item, fields),
+        // El borrador se guarda completo, y el costo que ya había no se pierde si quien guarda no lo ve.
+        ...(draft
+          ? {
+              draft: {
+                ...draft,
+                ...(can(role, "costs.view") || (item.draft as DraftExtras).costCents === undefined
+                  ? {}
+                  : { costCents: (item.draft as DraftExtras).costCents }),
+              },
+            }
+          : {}),
+      })
       .where(eq(bulkLoadItem.id, itemId))
       .returning()
-    return row!
+    return { ...row!, draft: readDraftExtras(row!.draft, role) }
   })
 }
 
@@ -694,8 +839,215 @@ export interface LoadError {
  * producto. Una duda no frena (decisión 2).
  */
 export async function createFromLoad(appDb: Db, person: Person, storeId: string, loadId: string) {
-  return inStore(appDb, person, storeId, "settings", async (tx) => {
+  return inStore(appDb, person, storeId, "settings", (tx, role) =>
+    createLoadIn(tx, person, storeId, loadId),
+  )
+}
+
+/**
+ * «Crear producto» del borrador de «Nuevo producto» (tablero 03, D1 y D3): el borrador es una
+ * carga de un solo producto, y este es el único paso que lo pasa al catálogo, con todo lo que se ve
+ * en pantalla en una transacción: lo escrito, las propuestas de la IA (lo punteado que sigue
+ * cuenta como aceptado), las respuestas, el stock de cada color y talla, el mínimo, el costo, si se
+ * vende por encargo y si sale en el catálogo web. Todo o nada: si algo no vale, no queda nada y
+ * vuelve el error de ese dato (ni el producto, ni sus propuestas decididas, ni el stock).
+ */
+export async function createFromDraft(
+  appDb: Db,
+  person: Person,
+  storeId: string,
+  loadId: string,
+  input: DraftProduct,
+  /** Las claves que el pedido no trajo: las completa el borrador guardado en el servidor. */
+  omitted: readonly string[] = [],
+) {
+  return inStore(appDb, person, storeId, "settings", async (tx, role) => {
+    const draft = await withSaved(tx, loadId, input, omitted)
+    if (draft.costCents != null && !can(role, "costs.view"))
+      throw new StoreError(403, "FORBIDDEN", "No tienes permiso para poner el costo")
+    try {
+      return await tx.transaction(async (sp) => {
+        const done = await createLoadIn(sp, person, storeId, loadId, draft)
+        // Con un error se deshace todo, también lo que se escribió en el borrador para crearlo.
+        if (done.errors.length > 0) throw new DraftRejected(done.errors)
+        return done
+      })
+    } catch (error) {
+      if (error instanceof DraftRejected) return { created: 0, errors: error.errors }
+      throw error
+    }
+  })
+}
+
+/** Lo que el pedido no trae sale de lo guardado en el borrador (`bulk_load_item.draft`). */
+async function withSaved(
+  tx: Db,
+  loadId: string,
+  input: DraftProduct,
+  omitted: readonly string[],
+): Promise<DraftProduct> {
+  if (omitted.length === 0) return input
+  const [row] = await tx
+    .select({ draft: bulkLoadItem.draft })
+    .from(bulkLoadItem)
+    .where(and(eq(bulkLoadItem.loadId, loadId), ne(bulkLoadItem.state, "removed")))
+    .limit(1)
+  const saved = draftExtras.safeParse(row?.draft)
+  if (!saved.success) return input
+  const d = saved.data
+  const has = (key: string) => omitted.includes(key)
+  const days = Number(d.days)
+  return {
+    ...input,
+    ...(has("minPriceCents") && d.minPriceCents !== undefined ? { minPriceCents: d.minPriceCents } : {}),
+    ...(has("costCents") && d.costCents !== undefined ? { costCents: d.costCents } : {}),
+    ...(has("industry") && d.industry !== undefined ? { industry: d.industry } : {}),
+    ...(has("answers") && d.answers ? { answers: d.answers } : {}),
+    ...(has("stock") && d.stock ? { stock: d.stock } : {}),
+    ...(has("webVisible") && d.webVisible !== undefined ? { webVisible: d.webVisible } : {}),
+    ...(has("warranty") && d.warranty !== undefined ? { warranty: d.warranty } : {}),
+    ...(has("madeToOrderDays") && d.mode !== undefined
+      ? { madeToOrderDays: d.mode === "order" && days >= 1 && days <= 365 ? days : null }
+      : {}),
+  }
+}
+
+class DraftRejected extends Error {
+  constructor(public readonly errors: LoadError[]) {
+    super("borrador rechazado")
+  }
+}
+
+/** Lo que se ve en pantalla del producto nuevo al tocar «Crear producto». */
+export const draftProduct = z
+  .object({
+    name: itemFields.name,
+    category: itemFields.category.default(null),
+    description: itemFields.description.default(""),
+    listPriceCents: money,
+    /** Hasta dónde puede bajar Sofi; nulo: no rebaja. */
+    minPriceCents: money.nullable().default(null),
+    /** Lo que le cuesta a la tienda; solo con `costs.view`. */
+    costCents: z.number().int().min(0).max(100_000_000).nullable().default(null),
+    colors: itemFields.colors.default([]),
+    sizes: itemFields.sizes.default([]),
+    /** El stock de cada color y talla (la cuadrícula); lo que no se escribe queda en 0. */
+    stock: z
+      .array(
+        z.object({
+          values: z.array(z.string().trim().min(1).max(30)).max(3),
+          stock: itemFields.stock,
+        }),
+      )
+      .max(200)
+      .default([]),
+    /** «Por encargo», con sus días; nulo: lo tiene ahora (disponible o agotado, por su stock). */
+    madeToOrderDays: z.number().int().min(1, "Al menos 1 día").max(365).nullable().default(null),
+    /** Si sale en el catálogo web (encendido de entrada). */
+    webVisible: z.boolean().default(true),
+    /** La garantía de este producto; de entrada, la de la tienda (sin plazo ni cobertura propios). */
+    warranty: warrantyInput.default({ kind: "store", duration: null, covers: null }),
+    industry: z.enum(PRODUCT_INDUSTRIES).nullable().default(null),
+    /** Las respuestas y los datos del rubro, por su clave («horma», «material»). */
+    answers: z.record(z.string(), z.unknown()).default({}),
+  })
+  .refine((d) => d.minPriceCents == null || d.minPriceCents <= d.listPriceCents, {
+    message: "El precio mínimo no puede ser mayor que el de lista",
+    path: ["minPriceCents"],
+  })
+export type DraftProduct = z.infer<typeof draftProduct>
+
+/** Escribe en el producto del borrador lo que quedó en pantalla y decide sus propuestas (D1). */
+async function applyDraftIn(
+  tx: Db,
+  person: Person,
+  storeId: string,
+  loadId: string,
+  draft: DraftProduct,
+) {
+  const live = (
+    await tx.select().from(bulkLoadItem).where(eq(bulkLoadItem.loadId, loadId))
+  ).filter((i) => i.state !== "removed")
+  if (live.length > 1)
+    throw new StoreError(
+      409,
+      "NOT_A_DRAFT",
+      "Esta carga tiene varios productos: créalos desde «Cargar muchos»",
+    )
+  // Si se quitó su única foto, el producto vacío se fue con ella: se arma de nuevo con lo de la pantalla.
+  const item = live[0] ?? (await newItem(tx, storeId, loadId))
+  const patch = applyItem(item, {
+    name: draft.name,
+    category: draft.category,
+    description: draft.description,
+    listPriceCents: draft.listPriceCents,
+    colors: draft.colors,
+    sizes: draft.sizes,
+    state: "ready",
+  })
+  const variants = (patch.variants ?? item.variants).map((v) => ({
+    ...v,
+    stock: draft.stock.find((s) => sameValues(s.values, v.values))?.stock ?? v.stock,
+  }))
+  // Sin opciones hay una sola celda: la cuadrícula la manda sin valores.
+  const single = draft.stock.find((s) => s.values.length === 0)
+  await tx
+    .update(bulkLoadItem)
+    .set({
+      ...patch,
+      variants: variants.length === 0 && single ? [{ values: [], stock: single.stock }] : variants,
+    })
+    .where(eq(bulkLoadItem.id, item.id))
+  await settleItemProposalsIn(tx, person, storeId, item.id, {
+    name: draft.name,
+    category: draft.category,
+    description: draft.description,
+    colors: draft.colors,
+  })
+}
+
+const sameValues = (a: string[], b: string[]) =>
+  a.length === b.length && a.every((v, i) => sameText(v, b[i]!))
+
+/** Lo que va a la ficha del producto recién creado: mínimo, costo, estado, catálogo web y rubro. */
+async function finishDraftIn(
+  tx: Db,
+  person: Person,
+  storeId: string,
+  productId: string,
+  draft: DraftProduct,
+) {
+  await settleProductProposalsIn(tx, person, storeId, productId, {
+    industry: draft.industry,
+    answers: draft.answers,
+  })
+  const answers = Object.fromEntries(
+    Object.entries(draft.answers).filter(([, v]) => v !== undefined && v !== null && v !== ""),
+  )
+  await updateProductIn(tx, person, storeId, productId, {
+    ...(draft.minPriceCents != null ? { minPriceCents: draft.minPriceCents } : {}),
+    ...(draft.costCents != null ? { unitCostCents: draft.costCents } : {}),
+    ...(draft.madeToOrderDays != null
+      ? { status: { kind: "made_to_order" as const, days: draft.madeToOrderDays } }
+      : {}),
+    ...(draft.webVisible ? {} : { web: { visible: false } }),
+    // La de la tienda es lo que el producto ya trae: solo se escribe una propia o «sin garantía».
+    ...(draft.warranty.kind !== "store" ? { warranty: draft.warranty } : {}),
+    ...(draft.industry ? { industry: draft.industry } : {}),
+    ...(Object.keys(answers).length > 0 ? { industryData: answers } : {}),
+  })
+}
+
+async function createLoadIn(
+  tx: Db,
+  person: Person,
+  storeId: string,
+  loadId: string,
+  draft?: DraftProduct,
+) {
+  {
     await openLoadRow(tx, person, storeId, loadId)
+    if (draft) await applyDraftIn(tx, person, storeId, loadId, draft)
     const items = (
       await tx
         .select()
@@ -810,6 +1162,8 @@ export async function createFromLoad(appDb: Db, person: Person, storeId: string,
     )
     for (const p of planned)
       await carryProposalsIn(tx, storeId, p.itemId, idOf.get(sheetNameKey(p.name))!, photoOf)
+    if (draft)
+      await finishDraftIn(tx, person, storeId, idOf.get(sheetNameKey(planned[0]!.name))!, draft)
     await tx.delete(bulkLoadPhoto).where(eq(bulkLoadPhoto.loadId, loadId))
     await tx
       .update(bulkLoad)
@@ -832,7 +1186,7 @@ export async function createFromLoad(appDb: Db, person: Person, storeId: string,
       },
     })
     return { created: planned.length, errors: [] as LoadError[], productIds: [...idOf.values()] }
-  })
+  }
 }
 
 /** «Descartar»: la carga se cierra sin pasar nada al catálogo; sus fotos se borran. */

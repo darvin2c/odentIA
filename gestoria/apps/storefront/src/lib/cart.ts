@@ -5,6 +5,8 @@ import type { FreeNote } from "@gestoria/app/storefront/product"
  * pantalla que no son de dinero: lo que cuesta al pedir lo dice siempre el servidor.
  */
 
+import type { FlashView } from "@gestoria/app/storefront/flash"
+
 export const MAX_QUANTITY = 20
 
 export interface CartLineView {
@@ -16,8 +18,8 @@ export interface CartLineView {
   variantName: string | null
   unitCents: number | null
   listUnitCents: number | null
-  /** La promoción de hoy que baja su precio (su nombre), si hay. */
-  promotion?: string | null
+  /** La promoción con que sale hoy; en una relámpago, su hora de fin y cuántas quedan. */
+  promotion?: { name: string; flash?: FlashView } | null
   problem: { code: string; message: string } | null
 }
 

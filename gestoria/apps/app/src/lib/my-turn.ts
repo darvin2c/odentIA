@@ -107,6 +107,15 @@ export function taskOf(item: CardToDo, money: (cents: number) => string, today: 
       const exact = item.amountCents === item.totalCents - item.confirmedCents
       // Lo que espera hace más de 30 minutos se dice primero: nadie lo revisó todavía.
       const late = item.late && !item.atDoor ? "Espera hace más de 30 minutos. " : ""
+      // D15: pagó a un precio de relámpago cuando el pedido ya venció. Nada se acepta ni se cobra solo.
+      if (item.expired)
+        return {
+          text:
+            late +
+            `${who} pagó ${money(item.amountCents)} por un pedido que venció: acéptalo a ese precio o devuélvelo.`,
+          button: "Ver y decidir",
+          action: "confirm",
+        }
       return {
         text:
           late +

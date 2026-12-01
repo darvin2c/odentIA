@@ -21,9 +21,9 @@ import {
   product,
   productLink,
   productPhoto,
-  productPromotion,
   productQuantityPrice,
   productVariant,
+  promotionItem,
   type ReceiptType,
   returnCase,
   saleOrder,
@@ -35,6 +35,7 @@ import {
   storeEvent,
   storePaymentLink,
   storePaymentMethod,
+  promotion as storePromotion,
   whatsappSend,
 } from "@gestoria/db"
 import {
@@ -134,9 +135,14 @@ import {
 import { LINK_REVOKED, type LinkAdapters, type LinkApp } from "./payment-link.js"
 import { can, type StorePermission, type StoreSeat } from "./permissions.js"
 import {
+  autoUnit,
   autoUnitCents,
+  autoUnitWithPromotion,
+  bestPromotionFor,
   floorOf,
+  joinByVariant,
   negotiatedUntil,
+  percentOffOf,
   type PricedVariant,
   type Quote,
   type QuoteLine,
@@ -154,7 +160,7 @@ import {
 import { openSecret } from "./secrets.js"
 import { campaignTitleIn } from "./sofi/assignment.js"
 import { orderCampaignIn } from "./sofi/campaigns-money.js"
-import { cancelSale, heldBy, recordReturn, recordSale } from "./stock.js"
+import { cancelSale, heldBy, lastEntryCost, recordReturn, recordSale } from "./stock.js"
 import { availableOf, HOLD_MS, heldIn, holdHoursIn, holdsSql, holdUntil } from "./stock-holds.js"
 import { creditForOrderIn } from "./store-credit.js"
 import { orderTaxOf } from "./store-rules.js"
@@ -162,6 +168,7 @@ import { existingOrderUrl, hasStoreLinkIn, storefrontOrderUrl } from "./storefro
 import { inStore, StoreError } from "./stores.js"
 import { sameText } from "./text.js"
 import { dayIn, storeClockIn } from "./time.js"
+import { warrantiesIn } from "./warranty.js"
 
 /**
  * Los pedidos de una tienda (paso B4 del lienzo B, tableros 2, 5 y 14): armarlos, cobrarlos y
@@ -357,6 +364,11 @@ export const reviewInput = z.discriminatedUnion("decision", [
      * confirma solo con este segundo sí (lienzo de pasarelas, decisión 30).
      */
     confirmRepeated: z.boolean().optional(),
+    /**
+     * Un pago llegó cuando el pedido de una relámpago ya venció y se anuló (D15): «Aceptarlo a ese
+     * precio» lo revive si hay stock. Sin esto, el dinero se confirma y queda por devolver.
+     */
+    acceptExpired: z.boolean().optional(),
     notify,
   }),
   z.object({ decision: z.literal("mismatch"), reason, notify }),
@@ -564,6 +576,46 @@ interface Priced {
   zone: DeliveryZone | null
   /** Nulo al cambiar un pedido: su medio de pago no se vuelve a elegir. */
   payment: typeof storePaymentMethod.$inferSelect | null
+  /**
+   * De qué línea de lo que escribió la persona sale cada línea del precio (`quote.lines[j]` viene
+   * de `input.lines[lineOf[j]]`). Una variante puede salir en dos líneas con precios distintos
+   * cuando se cambia un pedido (`priceOrder`); al anotarlo es una línea por cada una escrita.
+   */
+  lineOf: number[]
+}
+
+/**
+ * Cuántas unidades de cada relámpago con tope ya se pidieron (D12, D14): las de pedidos vivos y
+ * no de prueba. Uno por pagar solo cuenta mientras lo separado vale; al vencer o anularse, sus
+ * pares vuelven a la oferta. La misma cuenta para la vitrina, el pedido y la lista de promociones.
+ */
+export async function promotionUnitsUsed(
+  tx: Db,
+  storeId: string,
+  promotionIds: string[],
+  now: Date,
+  exceptOrderId?: string,
+): Promise<Map<string, number>> {
+  if (promotionIds.length === 0) return new Map()
+  const used = await tx
+    .select({
+      id: saleOrderLine.promotionId,
+      units: sql<number>`sum(${saleOrderLine.quantity})::int`,
+    })
+    .from(saleOrderLine)
+    .innerJoin(saleOrder, eq(saleOrder.id, saleOrderLine.orderId))
+    .where(
+      and(
+        eq(saleOrder.storeId, storeId),
+        inArray(saleOrderLine.promotionId, promotionIds),
+        eq(saleOrder.test, false),
+        ne(saleOrder.state, "cancelled"),
+        sql`(${saleOrder.state} <> 'to_pay' or ${saleOrder.heldUntil} > ${now.toISOString()}::timestamptz)`,
+        exceptOrderId ? ne(saleOrder.id, exceptOrderId) : undefined,
+      ),
+    )
+    .groupBy(saleOrderLine.promotionId)
+  return new Map(used.map((r) => [r.id!, r.units]))
 }
 
 /**
@@ -582,7 +634,7 @@ export async function variantPrices(
   ids?: string[],
   /** Solo las de un producto (la ficha): así no se lee toda la tienda. */
   productId?: string,
-  options: { now?: Date } = {},
+  options: { now?: Date; exceptOrderId?: string; excludeFlash?: boolean } = {},
 ) {
   const rows = await tx
     .select({
@@ -622,22 +674,41 @@ export async function variantPrices(
     .orderBy(asc(product.name), asc(productVariant.optionValues))
   const productIds = [...new Set(rows.map((row) => row.productId))]
   if (productIds.length === 0) return []
+  const now = options.now ?? new Date()
   const promotions = await tx
     .select({
-      productId: productPromotion.productId,
-      name: productPromotion.name,
-      percentOff: productPromotion.percentOff,
-      optionIndex: productPromotion.optionIndex,
-      optionValue: productPromotion.optionValue,
+      productId: promotionItem.productId,
+      optionIndex: promotionItem.optionIndex,
+      optionValue: promotionItem.optionValue,
+      id: storePromotion.id,
+      name: storePromotion.name,
+      kind: storePromotion.kind,
+      value: storePromotion.value,
+      minQuantity: storePromotion.minQuantity,
+      endsAt: storePromotion.endsAt,
+      flash: storePromotion.flash,
+      unitLimit: storePromotion.unitLimit,
+      payMinutes: storePromotion.payMinutes,
     })
-    .from(productPromotion)
+    .from(promotionItem)
+    .innerJoin(storePromotion, eq(storePromotion.id, promotionItem.promotionId))
     .where(
       and(
-        inArray(productPromotion.productId, productIds),
-        lte(productPromotion.startsOn, today),
-        gte(productPromotion.endsOn, today),
+        inArray(promotionItem.productId, productIds),
+        eq(storePromotion.storeId, storeId),
+        lte(storePromotion.startsAt, now),
+        sql`least(${storePromotion.endsAt}, ${storePromotion.endedAt}) > ${now.toISOString()}::timestamptz`,
+        // Argos nunca ofrece una relámpago (D20): sus campañas la dejan fuera.
+        options.excludeFlash ? eq(storePromotion.flash, false) : undefined,
       ),
     )
+  const unitsUsed = await promotionUnitsUsed(
+    tx,
+    storeId,
+    promotions.filter((p) => p.unitLimit !== null).map((p) => p.id),
+    now,
+    options.exceptOrderId,
+  )
   const tiers = await tx
     .select({
       productId: productQuantityPrice.productId,
@@ -646,22 +717,40 @@ export async function variantPrices(
     })
     .from(productQuantityPrice)
     .where(inArray(productQuantityPrice.productId, productIds))
-  const promosBy = Map.groupBy(promotions, (p) => p.productId)
+  const promosBy = Map.groupBy(
+    promotions
+      .map((p) => ({
+        ...p,
+        remaining:
+          p.unitLimit === null ? null : Math.max(0, p.unitLimit - (unitsUsed.get(p.id) ?? 0)),
+      }))
+      .filter((p) => p.remaining !== 0),
+    (p) => p.productId,
+  )
   const tiersBy = Map.groupBy(tiers, (t) => t.productId)
   const held = await heldIn(tx, storeId, options.now ?? new Date(), { variantIds: ids })
   return rows.map((row) => {
     // La mejor promoción de hoy para esta variante: la de todo el producto, la de su color o la de
     // su talla. Nunca se suman.
-    const promotion =
-      (promosBy.get(row.productId) ?? [])
-        .filter(
-          (p) =>
-            p.optionIndex === null ||
-            sameText(row.optionValues[p.optionIndex] ?? "", p.optionValue ?? ""),
-        )
-        .sort((a, b) => b.percentOff - a.percentOff)[0] ?? null
+    const promotions = (promosBy.get(row.productId) ?? []).filter(
+      (p) =>
+        p.optionIndex === null ||
+        sameText(row.optionValues[p.optionIndex] ?? "", p.optionValue ?? ""),
+    )
+    const base = {
+      listUnitCents: row.priceCents ?? row.listPriceCents,
+      minPriceCents: row.minPriceCents,
+      percentOff: null,
+      quantityPrices: tiersBy.get(row.productId) ?? [],
+      wholesale: wholesaleOf(row),
+      clearance: row.status === "clearance",
+    } satisfies PricedVariant
+    // Con varias cruzadas, la que deja el precio más bajo; el pedido la vuelve a elegir con su
+    // cantidad (`priceOrder`).
+    const promotion = bestPromotionFor(base, promotions, 1)
     return {
       ...row,
+      promotions,
       onHand: row.stock,
       held: held.get(row.id) ?? 0,
       stock: availableOf(row.stock, held.get(row.id) ?? 0),
@@ -672,7 +761,8 @@ export async function variantPrices(
       pricing: {
         listUnitCents: row.priceCents ?? row.listPriceCents,
         minPriceCents: row.minPriceCents,
-        percentOff: promotion?.percentOff ?? null,
+        percentOff: percentOffOf(promotion),
+        promotion,
         quantityPrices: tiersBy.get(row.productId) ?? [],
         wholesale: wholesaleOf(row),
         clearance: row.status === "clearance",
@@ -747,6 +837,18 @@ export function deliveryListOf(
   return 0
 }
 
+/** Una línea ya anotada de un pedido que se cambia (`priceOrder`, `options.frozen`). */
+export interface FrozenLine {
+  quantity: number
+  /** Lo que el pedido llevaba del producto (todas sus variantes), para el precio por cantidad. */
+  productQuantity: number
+  autoUnitCents: number
+  /** El precio acordado con que se anotó. */
+  unitCents: number
+  promotionId: string | null
+  promotionName: string | null
+}
+
 /**
  * Arma el precio de un pedido con lo que la tienda tiene hoy: variantes que se venden y con
  * stock, la forma de entrega y el medio de pago encendidos. Devuelve el precio o lo que falta,
@@ -765,7 +867,18 @@ async function priceOrder(
   change: { collection: PaymentCollection } | null = null,
   /** Lo cotiza Sofi: solo cede lo que cada producto deja ofrecer. */
   byAgent = false,
-  options: { now?: Date } = {},
+  options: {
+    now?: Date
+    exceptOrderId?: string
+    /**
+     * Al cambiar un pedido: las líneas que ya tenía cada variante, de la primera a la última. Lo
+     * anotado conserva su cantidad, su precio sin negociar y su promoción (cambiar la dirección de un
+     * pedido de relámpago vencida no sube el precio; bajar la cantidad quita primero de la línea más
+     * nueva). Si sube la cantidad, lo añadido va en una línea nueva de la misma variante con el
+     * precio y la promoción de hoy; si ese precio es el mismo de una línea anotada, suma a ella.
+     */
+    frozen?: Map<string, FrozenLine[]>
+  } = {},
 ): Promise<{ ok: true; priced: Priced } | { ok: false; fields: Record<string, string> }> {
   const fields: Record<string, string> = {}
   const ids = input.lines.map((line) => line.variantId)
@@ -773,7 +886,7 @@ async function priceOrder(
     if (ids.indexOf(line.variantId) !== i)
       fields[`lines.${i}.variantId`] = "Ya está en el pedido: cambia su cantidad"
   })
-  const rows = await variantPrices(tx, storeId, today, ids, undefined, { now: options.now })
+  const rows = await variantPrices(tx, storeId, today, ids, undefined, options)
   const byId = new Map(rows.map((row) => [row.id, row]))
   // El precio por cantidad cuenta lo que se compra del producto, sumando sus variantes.
   const bought = new Map<string, number>()
@@ -783,7 +896,33 @@ async function priceOrder(
       bought.set(row.productId, (bought.get(row.productId) ?? 0) + line.quantity)
   }
   const combo = await comboPercents(tx, [...bought.keys()])
+  const requested = new Map<string, number>()
+  // Lo anotado que se conserva de cada variante en un cambio: lo que llevaba, sin pasar de la
+  // cantidad de ahora (si baja, se quita primero de la línea más nueva). Si la persona agregó más
+  // unidades de otras variantes del producto, el precio por cantidad cambia y se vuelve a cotizar.
+  const keptOf = input.lines.map((line) => {
+    const row = byId.get(line.variantId)
+    const was = options.frozen?.get(line.variantId)
+    if (!row || !was?.length || line.gift) return null
+    const wasQuantity = was.reduce((total, l) => total + l.quantity, 0)
+    const added = Math.max(0, line.quantity - wasQuantity)
+    if ((bought.get(row.productId) ?? 0) - added > was[0]!.productQuantity) return null
+    let drop = Math.max(0, wasQuantity - line.quantity)
+    const kept: FrozenLine[] = []
+    for (const l of [...was].reverse()) {
+      const take = Math.min(drop, l.quantity)
+      drop -= take
+      if (l.quantity - take > 0) kept.unshift({ ...l, quantity: l.quantity - take })
+    }
+    return kept
+  })
+  // Sus unidades de relámpago ya estaban pedidas y cuentan antes que las nuevas contra el tope.
+  for (const kept of keptOf)
+    for (const l of kept ?? [])
+      if (l.promotionId)
+        requested.set(l.promotionId, (requested.get(l.promotionId) ?? 0) + l.quantity)
   const lines: QuoteLine[] = []
+  const lineOf: number[] = []
   input.lines.forEach((line, i) => {
     const row = byId.get(line.variantId)
     if (!row) {
@@ -804,13 +943,64 @@ async function priceOrder(
             ? "Está agotado"
             : `Quedan ${row.stock}: registra una entrada si hay más`
     const pricing = { ...row.pricing, comboPercentOff: combo.get(row.productId) ?? null }
-    const auto = autoUnitCents(pricing, bought.get(row.productId) ?? 0)
-    lines.push({
-      quantity: line.quantity,
+    const kept = keptOf[i] ?? []
+    const wasLines = options.frozen?.get(line.variantId) ?? []
+    const keptQuantity = kept.reduce((total, l) => total + l.quantity, 0)
+    const add = (quoted: QuoteLine) => {
+      lines.push(quoted)
+      lineOf.push(i)
+      return quoted
+    }
+    // Lo anotado, con su precio y su promoción. Si la variante ya iba en dos líneas, cada una
+    // conserva el precio acordado con que se anotó; con una sola, vale el que se ve en pantalla.
+    const keptQuotes = kept.map((k) =>
+      add({
+        promotionId: k.promotionId,
+        promotionName: k.promotionName,
+        payMinutes: null,
+        quantity: k.quantity,
+        listUnitCents: row.pricing.listUnitCents,
+        autoUnitCents: k.autoUnitCents,
+        floorUnitCents: floorOf(pricing, k.autoUnitCents),
+        unitCents: wasLines.length > 1 ? k.unitCents : line.unitCents,
+        gift: line.gift,
+        offers: row.offers,
+      }),
+    )
+    // Lo que no estaba anotado, al precio de hoy.
+    const quantity = line.quantity - keptQuantity
+    if (quantity <= 0) return
+    const selected = autoUnitWithPromotion(pricing, row.promotions, bought.get(row.productId) ?? 0)
+    const auto = selected.cents
+    const applied = line.gift ? null : selected.promotion
+    if (applied && applied.remaining !== null) {
+      const already = requested.get(applied.id) ?? 0
+      requested.set(applied.id, already + quantity)
+      if (already + quantity > applied.remaining) {
+        const allowed = Math.max(0, applied.remaining - already) + keptQuantity
+        fields[`lines.${i}.quantity`] =
+          `Solo quedan ${allowed} a ${formatMoney(auto, currency)} en «${applied.name}»: elige ${allowed}, o el resto va en otro pedido a su precio de siempre`
+      }
+    }
+    // El mismo precio y la misma promoción que una línea anotada: suma a ella.
+    const same = keptQuotes.findLast(
+      (q) => q.autoUnitCents === auto && (q.promotionId ?? null) === (applied?.id ?? null),
+    )
+    if (same) {
+      same.quantity += quantity
+      return
+    }
+    add({
+      promotionId: applied?.id ?? null,
+      promotionName: applied?.name ?? null,
+      payMinutes: applied?.payMinutes ?? null,
+      quantity,
       listUnitCents: row.pricing.listUnitCents,
       autoUnitCents: auto,
       floorUnitCents: floorOf(pricing, auto),
-      unitCents: line.unitCents,
+      // Un precio escrito sobre lo añadido no pasa del precio de hoy.
+      unitCents:
+        line.unitCents === null || line.gift ? line.unitCents : Math.min(line.unitCents, auto),
       gift: line.gift,
       offers: row.offers,
     })
@@ -868,10 +1058,20 @@ async function priceOrder(
     currency,
     { byAgent },
   )
-  if (!result.ok) return result
+  if (!result.ok) {
+    // Los errores de una línea del precio van a la línea que escribió la persona.
+    const mapped: Record<string, string> = {}
+    for (const [key, message] of Object.entries(result.fields)) {
+      const at = /^lines\.(\d+)\.(.+)$/.exec(key)
+      const target = at ? `lines.${lineOf[Number(at[1])] ?? at[1]}.${at[2]}` : key
+      mapped[mapped[target] ? key : target] = message
+    }
+    return { ok: false, fields: mapped }
+  }
   return {
     ok: true,
     priced: {
+      lineOf,
       quote: result.quote,
       variants: new Map(
         rows.map((row) => [
@@ -906,10 +1106,12 @@ export async function quoteOrderIn(
    * De quién es: la conversación de Sofi, para saber sus compras (el pago al recibir), y si lo cotiza
    * Sofi (`byAgent`).
    */
-  who: { conversationId?: string | null; byAgent?: boolean } = {},
+  who: { conversationId?: string | null; byAgent?: boolean; now?: Date } = {},
 ) {
   const { currency } = await storeRow(tx, storeId)
-  const result = await priceOrder(tx, storeId, currency, input, today, null, who.byAgent)
+  const result = await priceOrder(tx, storeId, currency, input, today, null, who.byAgent, {
+    now: who.now,
+  })
   if (!result.ok)
     return {
       quote: null,
@@ -1218,14 +1420,16 @@ export async function createOrderIn(
     argosBriefId?: string | null
     /** La ficha del carrito de la vitrina que ya pidió antes (`customerForOrderIn`). */
     cartCustomerId?: string | null
+    /** La publicación de Meta de la que vino la clienta (el carrito de la vitrina la trae). */
+    promotionPostId?: string | null
   } = {},
 ) {
-  const now = options.now ?? new Date()
   const { currency } = await storeRow(tx, storeId)
-  const today = options.today ?? (await todayIn(tx, storeId, now))
   // Dos pedidos a la vez esperan su turno desde aquí: lo que queda libre (el stock menos lo
   // separado) se cuenta y se separa sin que otro se meta entre medio. Uno de prueba no separa.
   await lockOrderNumbers(tx, storeId, options.test ?? false)
+  const now = options.now ?? new Date()
+  const today = options.today ?? (await todayIn(tx, storeId, now))
   // Lo que anota Sofi solo cede lo que cada producto deja ofrecer, como al cotizarlo.
   const byAgent = isAgent(actorUserId)
   const result = await priceOrder(tx, storeId, currency, input, today, null, byAgent, { now })
@@ -1297,10 +1501,12 @@ export async function createOrderIn(
   // Por pagar, separa lo suyo las horas de la tienda (o lo que vale su precio negociado, si vence
   // antes): no se le vende a otra clienta mientras tanto (también lo que Sofi armó pagado con su
   // saldo a favor, hasta que gestorIA lo pasa). Uno de prueba no separa stock real.
+  const flashMinutes = q.lines.flatMap((line) => (line.payMinutes ? [line.payMinutes] : []))
+  const holdHours = state === "to_pay" && !options.test ? await holdHoursIn(tx, storeId) : 0
   if (input.slot) await checkSlotIn(tx, storeId, input.slot, null)
   const heldUntil =
     state === "to_pay" && !options.test
-      ? holdUntil(now, await holdHoursIn(tx, storeId), expiresAt)
+      ? holdUntil(now, Math.min(holdHours, ...flashMinutes.map((n) => n / 60)), expiresAt)
       : null
   const [order] = await tx
     .insert(saleOrder)
@@ -1344,14 +1550,24 @@ export async function createOrderIn(
       paysWithCents: input.paysWithCents ?? null,
       advanceCents,
       test: options.test ?? false,
+      promotionPostId: options.promotionPostId ?? null,
       createdBy: actorUserId,
     })
     .returning()
+  const costs = new Map<string, number | null>()
+  for (const v of variants.values())
+    if (!costs.has(v.productId)) costs.set(v.productId, await lastEntryCost(tx, v.productId))
+  const warranties = await warrantiesIn(
+    tx,
+    storeId,
+    [...variants.values()].map((v) => v.productId),
+  )
   await tx.insert(saleOrderLine).values(
     input.lines.map((line, i) => {
       const v = variants.get(line.variantId)!
       const priced = q.lines[i]!
       return {
+        warranty: warranties.get(v.productId) ?? null,
         storeId,
         orderId: order!.id,
         position: i,
@@ -1363,6 +1579,10 @@ export async function createOrderIn(
         quantity: line.quantity,
         listUnitCents: priced.listUnitCents,
         autoUnitCents: priced.autoUnitCents,
+        promotionId: priced.promotionId,
+        promotionName: priced.promotionName,
+        unitCostCents: costs.get(v.productId) ?? null,
+        costCaptured: true,
         floorUnitCents: priced.floorUnitCents,
         unitCents: priced.unitCents,
         gift: priced.gift,
@@ -1789,16 +2009,14 @@ export async function listOrders(
 }
 
 /**
- * Lo que todavía puede volver de un pedido entregado (tablero 17): cada variante de sus líneas,
- * menos lo que ya vuelve en sus cambios que no se anularon. Una variante va una sola vez en un
- * pedido, así que la variante dice la línea.
+ * Lo que ya vuelve de un pedido entregado en sus cambios que no se anularon, por variante (todas
+ * las filas de esa variante: una por línea del pedido).
  */
-export async function returnableIn(
+export async function returnedIn(
   tx: Db,
   storeId: string,
   orderId: string,
-  lines: { variantId: string; quantity: number }[],
-): Promise<{ variantId: string; quantity: number }[]> {
+): Promise<Map<string, number>> {
   const back = await tx
     .select({
       variantId: saleOrderReturn.variantId,
@@ -1814,13 +2032,90 @@ export async function returnableIn(
       ),
     )
     .groupBy(saleOrderReturn.variantId)
-  const used = new Map(back.map((row) => [row.variantId, Number(row.quantity)]))
-  return lines
-    .map((line) => ({
-      variantId: line.variantId,
-      quantity: line.quantity - (used.get(line.variantId) ?? 0),
-    }))
+  return new Map(back.map((row) => [row.variantId, Number(row.quantity)]))
+}
+
+/**
+ * Lo que todavía puede volver de un pedido entregado (tablero 17): cada variante de sus líneas,
+ * menos lo que ya vuelve en sus cambios que no se anularon. Una variante puede ir en dos líneas (a
+ * precios distintos, tras un «Cambiar»): se cuenta junta, con su cantidad total.
+ */
+export async function returnableIn(
+  tx: Db,
+  storeId: string,
+  orderId: string,
+  lines: { variantId: string; quantity: number }[],
+): Promise<{ variantId: string; quantity: number }[]> {
+  const used = await returnedIn(tx, storeId, orderId)
+  const total = new Map<string, number>()
+  for (const line of lines) total.set(line.variantId, (total.get(line.variantId) ?? 0) + line.quantity)
+  return [...total]
+    .map(([variantId, quantity]) => ({ variantId, quantity: quantity - (used.get(variantId) ?? 0) }))
     .filter((line) => line.quantity > 0)
+}
+
+/** Lo que dice un pedido que gestorIA anuló porque lo separado venció (`automations.ts`). */
+export const EXPIRED_REASON = "Venció lo separado sin pago: se liberó lo que llevaba"
+
+/**
+ * El pedido venció en una relámpago y gestorIA lo anuló (D15): un pago que llegue se acepta a ese
+ * precio o se devuelve. Uno anulado a mano no: ahí el pago se confirma como siempre.
+ */
+export async function flashExpiredIn(
+  tx: Db,
+  order: { id: string; state: string; cancelReason: string | null },
+): Promise<boolean> {
+  return (
+    order.state === "cancelled" &&
+    order.cancelReason === EXPIRED_REASON &&
+    (await flashLinesIn(tx, order.id))
+  )
+}
+
+/**
+ * Si aceptar a ese precio un pedido vencido pasa el tope de su relámpago: cuántas quedan y cuántas
+ * lleva el pedido. Avisa, no frena: lo decide la persona. Null si no se pasa o no hay tope.
+ */
+export async function flashOverIn(
+  tx: Db,
+  storeId: string,
+  orderId: string,
+  now = new Date(),
+): Promise<{ name: string; left: number; units: number } | null> {
+  const lines = await tx
+    .select({
+      id: storePromotion.id,
+      name: storePromotion.name,
+      unitLimit: storePromotion.unitLimit,
+      units: sql<number>`sum(${saleOrderLine.quantity})::int`,
+    })
+    .from(saleOrderLine)
+    .innerJoin(storePromotion, eq(storePromotion.id, saleOrderLine.promotionId))
+    .where(and(eq(saleOrderLine.orderId, orderId), eq(storePromotion.flash, true)))
+    .groupBy(storePromotion.id, storePromotion.name, storePromotion.unitLimit)
+  const limited = lines.filter((l) => l.unitLimit !== null)
+  if (limited.length === 0) return null
+  const used = await promotionUnitsUsed(
+    tx,
+    storeId,
+    limited.map((l) => l.id),
+    now,
+    orderId,
+  )
+  for (const l of limited) {
+    const left = Math.max(0, l.unitLimit! - (used.get(l.id) ?? 0))
+    if (l.units > left) return { name: l.name, left, units: l.units }
+  }
+  return null
+}
+
+/** Si el pedido lleva algo que se ganó en una relámpago (D15: lo que venció con ella se decide a mano). */
+export async function flashLinesIn(tx: Db, orderId: string): Promise<boolean> {
+  const [row] = await tx.execute<{ flash: boolean }>(sql`
+    select exists (
+      select 1 from sale_order_line l join promotion p on p.id = l.promotion_id
+      where l.order_id = ${orderId} and p.flash) as flash`)
+  return Boolean(row?.flash)
 }
 
 /**
@@ -1854,6 +2149,7 @@ export async function orderDetailIn(
       floorUnitCents: saleOrderLine.floorUnitCents,
       unitCents: saleOrderLine.unitCents,
       gift: saleOrderLine.gift,
+      promotionName: saleOrderLine.promotionName,
     })
     .from(saleOrderLine)
     .where(eq(saleOrderLine.orderId, orderId))
@@ -2117,6 +2413,7 @@ export async function orderDetailIn(
         eq(paymentAttempt.status, "unknown"),
       ),
     )
+  const flashExpired = await flashExpiredIn(tx, order)
   return {
     ...rest,
     number: order.code,
@@ -2125,6 +2422,13 @@ export async function orderDetailIn(
      * va su número de compra, para buscarlo en su portal.
      */
     cardInDoubt: cardInDoubt ?? null,
+    /**
+     * Anulado porque venció lo separado de una relámpago: si llega un pago, una persona decide
+     * (aceptarlo a ese precio o devolver, D15).
+     */
+    flashExpired,
+    /** Aceptarlo pasaría el tope de su relámpago: cuántas quedan y cuántas lleva (avisa, no frena). */
+    flashOver: flashExpired ? await flashOverIn(tx, storeId, order.id) : null,
     currency,
     /** El IGV de su total, según el régimen de la tienda cuando nació; null: no se separa. */
     tax: orderTaxOf(taxRegime, order.totalCents),
@@ -2784,6 +3088,25 @@ async function reviewPaymentIn(
   const { currency } = await storeRow(tx, storeId)
   const now = new Date()
   if (input.decision === "confirm") {
+    // D15: aceptar a su precio un pago que llegó tarde a una relámpago. Revive el pedido solo si
+    // el stock alcanza; si no, se devuelve. Nunca se cobra la diferencia ni se acepta solo.
+    let revived = false
+    if (input.acceptExpired) {
+      if (!(await flashExpiredIn(tx, order)))
+        throw new StoreError(
+          409,
+          "NOT_EXPIRED",
+          "Este pedido no venció en una relámpago: el pago se confirma como siempre.",
+        )
+      if (!(await trySale(tx, order, person.userId)))
+        throw new StoreError(
+          409,
+          "NOT_ENOUGH_STOCK",
+          "Ya no alcanza el stock de lo que llevaba: devuélvelo, o registra la entrada y vuelve a aceptarlo.",
+        )
+      await setState(tx, order, "to_ship", { cancelReason: null, heldUntil: null })
+      revived = true
+    }
     // Si se confirma con un aviso de la captura a la vista, queda la constancia en la historia.
     const seen = (await receiptChecksIn(tx, storeId, orderId)).get(paymentId)
     // Una captura repetida pide una segunda confirmación, diciendo en qué pedido se usó.
@@ -2824,7 +3147,7 @@ async function reviewPaymentIn(
       amountCents: received,
     })
     const extra =
-      order.state === "cancelled"
+      order.state === "cancelled" && !revived
         ? "Pago sobre un pedido anulado: revisa si hay que devolverlo"
         : over > 0
           ? `Pago doble: con este pago se cobró ${formatMoney(over, currency)} más que el total. Revisa si hay que devolverlo`
@@ -2873,7 +3196,8 @@ async function reviewPaymentIn(
       ...(short ? { noted: payment.amountCents } : {}),
       ...(after.dueCents > 0 ? { dueCents: after.dueCents } : {}),
       ...(stockPending ? { stockPending: true } : {}),
-      ...(order.state !== "to_confirm" ? { state: order.state } : {}),
+      ...(order.state !== "to_confirm" ? { state: revived ? "to_ship" : order.state } : {}),
+      ...(revived ? { revived: true } : {}),
       ...(extra ? { reviewNote: extra } : {}),
       ...(warned.length ? { proofWarnings: warned } : {}),
       // Esta confirmación, con su id: Sofi cobra lo que falta una vez por ella (`collectRestIn`).
@@ -3340,7 +3664,7 @@ async function takeBack(
       .where(eq(saleOrderReturn.orderId, order.id))
       .orderBy(asc(saleOrderReturn.position))
     await arrivedIn(tx, kase, order, actor, "Lo recogió al entregar, en el mismo viaje")
-    return { names: back.map(lineName), pickupOnly: kase.kind === "return" }
+    return { names: joinByVariant(back).map(lineName), pickupOnly: kase.kind === "return" }
   }
   const back = await tx
     .select()
@@ -3360,7 +3684,7 @@ async function takeBack(
     .update(saleOrderReturn)
     .set({ returnedAt: new Date() })
     .where(and(eq(saleOrderReturn.orderId, order.id), isNull(saleOrderReturn.returnedAt)))
-  return { names: back.map(lineName), pickupOnly: false }
+  return { names: joinByVariant(back).map(lineName), pickupOnly: false }
 }
 
 /**
@@ -3547,6 +3871,19 @@ export interface ChangeView {
  */
 export function describeChange(before: ChangeView, after: ChangeView, currency: string): string[] {
   const changes: string[] = []
+  // Una variante en dos líneas (a precios distintos) se dice como una sola, con su cantidad total.
+  const joined = (lines: LineView[]) => {
+    const out = new Map<string, LineView>()
+    for (const l of lines) {
+      const key = `${l.productId}|${l.variantName}|${l.gift}`
+      const had = out.get(key)
+      out.set(key, had ? { ...had, quantity: had.quantity + l.quantity } : { ...l })
+    }
+    return [...out.values()]
+  }
+  const prices = { before: before.lines, after: after.lines }
+  before = { ...before, lines: joined(before.lines) }
+  after = { ...after, lines: joined(after.lines) }
   const once = (lines: LineView[], productId: string) =>
     lines.filter((l) => l.productId === productId).length === 1
   const paired = new Set<string>()
@@ -3581,9 +3918,12 @@ export function describeChange(before: ChangeView, after: ChangeView, currency: 
     changes.push(`día: ${dayText(before.deliverOn)} → ${dayText(after.deliverOn)}`)
   // El precio acordado de lo que se queda también cuenta: otro descuento es un cambio.
   const samePrices =
-    before.lines.length === after.lines.length &&
-    before.lines.every(
-      (l, i) => l.unitCents === after.lines[i]!.unitCents && l.gift === after.lines[i]!.gift,
+    prices.before.length === prices.after.length &&
+    prices.before.every(
+      (l, i) =>
+        l.unitCents === prices.after[i]!.unitCents &&
+        l.gift === prices.after[i]!.gift &&
+        l.quantity === prices.after[i]!.quantity,
     )
   if (changes.length === 0 && !samePrices)
     changes.push(
@@ -3623,6 +3963,7 @@ export async function changeOrderIn(
   input: ChangeInput,
   now = new Date(),
 ) {
+  await lockOrderNumbers(tx, storeId)
   const order = await lockOrder(tx, storeId, orderId)
   if (!NOT_SHIPPED.includes(order.state)) throw notShippedError(order)
   // Lo que volvió a la tienda: con otro día, sale otra vez (como «Pasar a…»).
@@ -3641,6 +3982,31 @@ export async function changeOrderIn(
     throw new StoreError(400, "VALIDATION_ERROR", "Elige hoy o un día que viene", {
       deliverOn: "Elige hoy o un día que viene",
     })
+  // Lo que el pedido ya tenía: lo que sigue igual conserva su precio y su promoción (si no, cambiar
+  // solo la dirección de uno de relámpago ya vencida le subiría el precio).
+  const before = await tx
+    .select()
+    .from(saleOrderLine)
+    .where(eq(saleOrderLine.orderId, orderId))
+    .orderBy(asc(saleOrderLine.position))
+  const boughtBefore = new Map<string, number>()
+  for (const line of before)
+    if (!line.gift)
+      boughtBefore.set(line.productId, (boughtBefore.get(line.productId) ?? 0) + line.quantity)
+  const frozen = new Map<string, FrozenLine[]>()
+  for (const line of before) {
+    if (line.gift) continue
+    const list = frozen.get(line.variantId) ?? []
+    list.push({
+      quantity: line.quantity,
+      productQuantity: boughtBefore.get(line.productId) ?? 0,
+      autoUnitCents: line.autoUnitCents,
+      unitCents: line.unitCents,
+      promotionId: line.promotionId,
+      promotionName: line.promotionName,
+    })
+    frozen.set(line.variantId, list)
+  }
   const result = await priceOrder(
     tx,
     storeId,
@@ -3657,6 +4023,8 @@ export async function changeOrderIn(
     },
     today,
     { collection: order.paymentCollection },
+    false,
+    { now, exceptOrderId: orderId, frozen },
   )
   if (!result.ok)
     throw new StoreError(
@@ -3665,7 +4033,7 @@ export async function changeOrderIn(
       Object.values(result.fields)[0] ?? "Revisa el pedido",
       result.fields,
     )
-  const { quote: q, variants, delivery, zone: pricedZone } = result.priced
+  const { quote: q, variants, delivery, zone: pricedZone, lineOf } = result.priced
   // El saldo a favor que usaba (dinero): el mismo, hasta lo que cuesta ahora; lo que ya no usa vuelve
   // a ser de la clienta.
   const creditCents = Math.min(order.creditCents, q.totalCents)
@@ -3696,15 +4064,36 @@ export async function changeOrderIn(
     throw new StoreError(400, "VALIDATION_ERROR", onDelivery.rule, {
       deliveryMethodId: onDelivery.rule,
     })
-  const before = await tx
-    .select()
-    .from(saleOrderLine)
-    .where(eq(saleOrderLine.orderId, orderId))
-    .orderBy(asc(saleOrderLine.position))
-  const lines = input.lines.map((line, i) => {
+  // Al corregir un pedido conservamos el costo original, incluso si estaba sin informar.
+  const costs = new Map(
+    before.map((line) => [
+      line.productId,
+      {
+        unitCostCents: line.unitCostCents,
+        costCaptured: line.costCaptured,
+      },
+    ]),
+  )
+  for (const v of variants.values())
+    if (!costs.has(v.productId))
+      costs.set(v.productId, {
+        unitCostCents: await lastEntryCost(tx, v.productId),
+        costCaptured: true,
+      })
+  // La garantía con que se vendió se conserva; la de un producto que se suma es la de hoy.
+  const kept = new Map(before.map((line) => [line.productId, line.warranty]))
+  const fresh = await warrantiesIn(
+    tx,
+    storeId,
+    [...variants.values()].map((v) => v.productId).filter((id) => !kept.has(id)),
+  )
+  // Una variante puede salir en dos líneas (lo anotado y lo añadido a otro precio): una línea por
+  // cada línea del precio, no por cada una que escribió la persona.
+  const lines = q.lines.map((priced, i) => {
+    const line = input.lines[lineOf[i]!]!
     const v = variants.get(line.variantId)!
-    const priced = q.lines[i]!
     return {
+      warranty: kept.get(v.productId) ?? fresh.get(v.productId) ?? null,
       storeId,
       orderId,
       position: i,
@@ -3713,9 +4102,12 @@ export async function changeOrderIn(
       productName: v.productName,
       variantName: v.variantName,
       sku: v.sku,
-      quantity: line.quantity,
+      quantity: priced.quantity,
       listUnitCents: priced.listUnitCents,
       autoUnitCents: priced.autoUnitCents,
+      promotionId: priced.promotionId,
+      promotionName: priced.promotionName,
+      ...costs.get(v.productId)!,
       floorUnitCents: priced.floorUnitCents,
       unitCents: priced.unitCents,
       gift: priced.gift,

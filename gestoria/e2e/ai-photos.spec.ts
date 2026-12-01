@@ -60,56 +60,43 @@ test.describe.configure({ mode: "serial" })
 
 let productId = ""
 
-test("«Agregar desde fotos»: la IA propone, el precio lo pone la persona y se abre la ficha", async ({
+test("«Nuevo producto»: la IA propone, el precio lo pone la persona y se crea todo de una vez", async ({
   page,
 }) => {
   await as("rosa")
   await page.setViewportSize(DESKTOP)
   await page.goto(`${BASE}/catalog`)
-  await page.getByRole("button", { name: "Agregar desde fotos" }).first().click()
-  const drawer = page
-    .getByRole("dialog", { name: "Agregar desde fotos" })
-    .or(page.getByRole("region", { name: "Agregar desde fotos" }))
-  await expect(drawer.getByText("Suelta o elige tus fotos")).toBeVisible()
-  await drawer
-    .locator('input[type="file"]')
+  await page.getByRole("button", { name: "Nuevo producto" }).first().click()
+  await expect(page).toHaveURL(/\/catalog\/new$/)
+  // Las fotos primero; el resto de la página aparece al subirlas.
+  await expect(page.getByText("Empieza por las fotos")).toBeVisible()
+  await shot(page, "ia-1-elegir-1440")
+  await page
+    .getByLabel("Elegir fotos de la galería")
     .first()
     .setInputFiles([real("black-2"), real("black-3")])
-  await expect(drawer.getByRole("img", { name: "Foto 2" })).toBeVisible()
-  await shot(page, "ia-1-elegir-1440")
-  await drawer.getByRole("button", { name: "Mirar 2 fotos" }).click()
 
-  // Lo propuesto va punteado, con ✦ y «Usar»; el precio, vacío: lo pone la persona.
-  const name = drawer.getByLabel("Nombre", { exact: true })
+  // Lo propuesto va punteado, con ✦ ✓ ✕; el precio, vacío: lo pone la persona.
+  const name = page.getByLabel("Nombre", { exact: true })
   await expect(name).toHaveValue("Zapatilla de lona", { timeout: 30_000 })
-  // El foco va a lo que vio la IA, no al principio de la página.
-  const results = drawer.getByRole("group", { name: "Lo que vio la IA" })
-  await expect(results).toBeFocused()
-  await expect(drawer.getByLabel("Categoría", { exact: true })).toHaveValue("Zapatillas")
-  await expect(drawer.getByText(/La IA propone \d+ cosas y pregunta lo que no ve/)).toBeVisible()
-  await expect(drawer.getByRole("listitem").filter({ hasText: /^negra/ })).toBeVisible()
-  await expect(drawer.getByText("Lo pones tú. La IA nunca propone precios.")).toBeVisible()
-  // Lo que no se ve, en amarillo y con sus opciones; el material que se ve, propuesto.
-  const fit = drawer.getByRole("group", { name: "¿Cómo calza? No se ve en las fotos." })
-  await expect(fit).toBeVisible()
+  await expect(page.getByLabel("Categoría", { exact: true })).toHaveValue("Zapatillas")
+  await expect(page.getByText(/La IA propone \d+ cosas/)).toBeVisible()
+  // El color propuesto sale en su campo y debajo de sus fotos: basta con verlo una vez.
+  await expect(page.getByRole("listitem").filter({ hasText: /^negra/ }).first()).toBeVisible()
+  await expect(page.getByText("Lo pones tú. La IA nunca propone precios.")).toBeVisible()
+  // Lo que no se ve, con sus opciones, ahí mismo.
+  const fit = page.getByRole("radiogroup", { name: "Cómo calza" })
+  await expect(page.getByText("¿Cómo calza? No se ve en las fotos.")).toBeVisible()
   await shot(page, "ia-2-propuesta-1440")
-  await fit.getByRole("button", { name: "Normal" }).click()
-  await expect(fit.getByText(/Respondiste «Normal»/)).toBeVisible()
-  await drawer.getByRole("button", { name: "Aplicar todos" }).click()
-  // La barra se va con «Aplicar todos»: el foco no cae al principio, vuelve a lo que vio la IA.
-  await expect(results).toBeFocused()
+  await page.getByRole("radio", { name: "Normal" }).click()
+  await expect(fit).toBeVisible()
+  await page.getByRole("button", { name: "Aceptar todo" }).click()
   await name.fill("Zapatilla de lona negra")
-  await drawer.getByLabel("Precio").fill("129")
-  await drawer.getByLabel(/Tallas/).fill("38 a 40")
+  await page.getByRole("textbox", { name: "Precio", exact: true }).fill("129")
+  await page.getByLabel(/^Tallas/).fill("38 a 40")
+  await shot(page, "ia-3-lo-que-falta-1440")
 
-  await drawer.getByRole("button", { name: "Ver cómo queda" }).click()
-  const preview = page.getByRole("dialog", { name: "Así quedaría en tu vitrina" })
-  await expect(preview.getByText("Zapatilla de lona negra").first()).toBeVisible()
-  await expect(preview.getByText(/S\/\s?129/).first()).toBeVisible()
-  await shot(page, "ia-3-ver-como-queda-1440")
-  await page.keyboard.press("Escape")
-
-  await drawer.getByRole("button", { name: "Guardar y abrir la ficha" }).click()
+  await page.getByRole("button", { name: "Crear producto" }).first().click()
   await expect(page).toHaveURL(/\/catalog\/[0-9a-f-]{36}$/, { timeout: 30_000 })
   productId = page.url().split("/").pop()!
   await expect(page.getByRole("heading", { name: "Zapatilla de lona negra" })).toBeVisible()

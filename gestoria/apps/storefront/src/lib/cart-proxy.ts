@@ -5,6 +5,7 @@
  */
 import type { APIContext } from "astro"
 import { API_ORIGIN, withVisitor } from "./origin"
+import { POST_COOKIE, withPost } from "./promo"
 import { storeOf } from "./store"
 
 /** `__Host-`: solo el dominio de su tienda, por HTTPS y en «/». */
@@ -136,11 +137,13 @@ export async function writeCart(
     return failed(403, "FORBIDDEN", "Abre el carrito desde la web de la tienda.")
   if (!context.request.headers.get("content-type")?.startsWith("application/json"))
     return failed(415, "VALIDATION_ERROR", "El pedido no se pudo leer")
-  const body = await context.request.text()
+  let body = await context.request.text()
   if (body.length > MAX_BODY)
     return failed(413, "VALIDATION_ERROR", "El pedido es demasiado grande")
   const held = readHeldCart(context, local)
   if (action && !held) return failed(404, "NOT_FOUND", "No encontramos ese carrito.")
+  // La publicación de Meta por la que entró viaja al abrir el carrito y al cambiar sus líneas.
+  if (!action || action === "lines") body = withPost(body, context.cookies.get(POST_COOKIE)?.value)
   try {
     const { response, data } = await call(
       action

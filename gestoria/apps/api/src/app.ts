@@ -1,4 +1,15 @@
 import {
+  createPromotion,
+  endPromotion,
+  previewPromotion,
+  promotionDetail,
+  promotionInput,
+  promotionPatch,
+  promotionPreviewInput,
+  storePromotions,
+  updatePromotion,
+} from "./promotions.js"
+import {
   type Db,
   MAX_MEDIA_PHOTO_BYTES,
   MAX_PHOTO_BYTES,
@@ -49,8 +60,10 @@ import {
 } from "./brand.js"
 import {
   addLoadPhoto,
+  createFromDraft,
   createFromLoad,
   discardLoad,
+  draftProduct,
   joinLoadItems,
   loadBulkPatch,
   loadDetail,
@@ -58,8 +71,10 @@ import {
   loadPhotoPatch,
   loadSheet,
   moveLoadPhoto,
+  openDraft,
   openLoad,
   removeLoadPhoto,
+  storeDrafts,
   storeLoads,
   updateLoadItem,
   updateLoadItems,
@@ -348,6 +363,8 @@ import {
 } from "./payment-methods.js"
 import { pilotFor, pilotInput, preparePilot, removePilot } from "./pilot-meta.js"
 import { gridInput, saveGrid, simulateInput, simulatePrice } from "./product-sheet.js"
+import { promotionProfit, promotionProfits } from "./promotion-report.js"
+import { registerPromotionMetaRoutes } from "./promotion-meta-routes.js"
 import {
   aiCap,
   applyAll,
@@ -459,7 +476,7 @@ import { reportPeriod, storeReport } from "./sofi/reports.js"
 import { exampleSheet, MAX_SHEET_BYTES, uploadSheet } from "./spreadsheet.js"
 import { addMovement, kardex, movementInput } from "./stock.js"
 import { setStoreData, storeDataInput, storeProfile } from "./store-details.js"
-import { previewShowcase, publicCatalog, publicShowcase } from "./storefront.js"
+import { previewShowcase, publicCatalog, publicPromotion, publicShowcase } from "./storefront.js"
 import { registerStorefrontCartRoutes } from "./storefront-cart-routes.js"
 import { chatHistory, redeemChat } from "./storefront-chat.js"
 import { receiveIzipayNotice } from "./storefront-izipay.js"
@@ -1152,6 +1169,25 @@ export function createApp(deps: AppDeps) {
     // Menos que lo que valen los enlaces: lo guardado nunca trae uno vencido.
     c.header("cache-control", "public, max-age=300")
     return c.json(media)
+  })
+
+  // La página de una promoción (`/promo/<id>`): lo que lleva el link de las publicaciones de Meta.
+  // Va después de `/:producto/media`: un producto con el slug «promo» no pierde su `/media`.
+  // Sin caché compartida: la hora y lo que queda de la oferta salen del servidor.
+  app.get("/storefront/:link/promo/:promotionId", async (c) => {
+    c.header("access-control-allow-origin", "*")
+    const limited = showcaseTooMany(c)
+    if (limited) return limited
+    const page = await publicPromotion(
+      deps.ownerDb,
+      deps.storage,
+      c.req.param("link"),
+      c.req.param("promotionId"),
+    )
+    c.header("x-content-type-options", "nosniff")
+    if (!page) return c.json(errorBody(c, "NOT_FOUND", "No encontramos esa promoción"), 404)
+    c.header("cache-control", "no-store")
+    return c.json(page)
   })
 
   // La captura que sube la clienta en la página de su pedido (lienzo de pasarelas, decisión 29): una
@@ -2012,6 +2048,22 @@ export function createApp(deps: AppDeps) {
     const item = await joinLoadItems(deps.appDb, c.get("person"), id, loadId, itemId, from)
     return c.json({ item })
   })
+  // «Nuevo producto» (tablero 03): el borrador es una carga de un solo producto; «Crear producto»
+  // lo pasa al catálogo con todo lo de la pantalla, todo o nada.
+  app.get("/api/stores/:id/product-drafts", async (c) =>
+    c.json(await storeDrafts(deps.appDb, deps.storage, c.get("person"), c.req.param("id"))),
+  )
+  app.post("/api/stores/:id/product-drafts", async (c) =>
+    c.json(await openDraft(deps.appDb, c.get("person"), c.req.param("id")), 201),
+  )
+  app.post("/api/stores/:id/imports/:loadId/create-product", async (c) => {
+    const draft = await bodyOf(c, draftProduct)
+    const { id, loadId } = c.req.param()
+    // Lo que el pedido no trae lo completa el borrador guardado en el servidor.
+    const sent = Object.keys((await c.req.json()) as object)
+    const omitted = Object.keys(draftProduct.shape).filter((key) => !sent.includes(key))
+    return c.json(await createFromDraft(deps.appDb, c.get("person"), id, loadId, draft, omitted))
+  })
   app.post("/api/stores/:id/imports/:loadId/create", async (c) => {
     const { id, loadId } = c.req.param()
     const result = await createFromLoad(deps.appDb, c.get("person"), id, loadId)
@@ -2022,6 +2074,61 @@ export function createApp(deps: AppDeps) {
     await discardLoad(deps.appDb, c.get("person"), id, loadId)
     return c.body(null, 204)
   })
+  app.get("/api/stores/:id/promotions", async (c) =>
+    c.json({ promotions: await storePromotions(deps.appDb, c.get("person"), c.req.param("id")) }),
+  )
+  // Lo que dejó cada promoción (`reports.view`); el costo y «Te quedó», solo con `costs.view`.
+  app.get("/api/stores/:id/promotions/profit", async (c) =>
+    c.json(await promotionProfits(deps.appDb, c.get("person"), c.req.param("id"))),
+  )
+  app.get("/api/stores/:id/promotions/:promotionId/profit", async (c) => {
+    const { id, promotionId } = c.req.param()
+    return c.json(await promotionProfit(deps.appDb, c.get("person"), id, promotionId))
+  })
+  // Publicar y anunciar en Meta, y el balance (`promotion-meta-routes.ts`).
+  registerPromotionMetaRoutes(app, {
+    appDb: deps.appDb,
+    ownerDb: deps.ownerDb,
+    meta: whatsapp,
+    storefrontKey: deps.storefrontKey,
+  })
+  app.post("/api/stores/:id/promotions", async (c) => {
+    const input = await bodyOf(c, promotionInput)
+    return c.json(
+      { promotion: await createPromotion(deps.appDb, c.get("person"), c.req.param("id"), input) },
+      201,
+    )
+  })
+  app.post("/api/stores/:id/promotions/preview", async (c) => {
+    const input = await bodyOf(c, promotionPreviewInput)
+    return c.json(await previewPromotion(deps.appDb, c.get("person"), c.req.param("id"), input))
+  })
+  app.get("/api/stores/:id/promotions/:promotionId", async (c) =>
+    c.json({
+      promotion: await promotionDetail(
+        deps.appDb,
+        c.get("person"),
+        c.req.param("id"),
+        c.req.param("promotionId"),
+      ),
+    }),
+  )
+  app.patch("/api/stores/:id/promotions/:promotionId", async (c) => {
+    const input = await bodyOf(c, promotionPatch)
+    const { id, promotionId } = c.req.param()
+    await updatePromotion(deps.appDb, c.get("person"), id, promotionId, input)
+    return c.json({ promotion: await promotionDetail(deps.appDb, c.get("person"), id, promotionId) })
+  })
+  app.post("/api/stores/:id/promotions/:promotionId/end", async (c) =>
+    c.json(
+      await endPromotion(
+        deps.appDb,
+        c.get("person"),
+        c.req.param("id"),
+        c.req.param("promotionId"),
+      ),
+    ),
+  )
   app.post("/api/stores/:id/products", async (c) => {
     const input = await bodyOf(c, productInput)
     const product = await createProduct(deps.appDb, c.get("person"), c.req.param("id"), input)

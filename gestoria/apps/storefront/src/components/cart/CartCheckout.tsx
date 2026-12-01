@@ -1,4 +1,5 @@
 import { money } from "@gestoria/app/money"
+import { clockText, type FlashView, useFlashLeft } from "@gestoria/app/storefront/flash"
 import { brandStyle, SofiOrb } from "@gestoria/app/storefront/frames"
 import { mediaFor, type Showcase, storeFreeFrom } from "@gestoria/app/storefront/lib"
 import {
@@ -88,13 +89,26 @@ function promoSavingOf(lines: CartLineView[]): { name: string | null; cents: num
     0,
   )
   if (cents <= 0) return null
-  const names = [...new Set(promoted.map((l) => l.promotion))]
+  const names = [...new Set(promoted.map((l) => l.promotion?.name ?? null))]
   return { name: names.length === 1 ? (names[0] ?? null) : null, cents }
 }
 
 /** El total todavía no lleva el envío: falta elegir el distrito o la zona. */
 function deliveryPendingOf(view: Cart | null): boolean {
   return Boolean(view && !view.order && view.lines.length > 0 && !placedQuote(view))
+}
+
+/** En el carrito cada línea de relámpago dice su propia hora (D14): el contador es del servidor. */
+function LineFlash({ flash }: { flash: FlashView }) {
+  const left = useFlashLeft(flash)
+  if (left <= 0)
+    return <p className="vp-muted">La oferta relámpago terminó: tu total se actualiza al pedir.</p>
+  return (
+    <p className="vp-muted">
+      ⚡ Pide antes de que termine ({flash.endsText.replace("hoy hasta", "hoy a")}) para llevarla a
+      este precio. Quedan <time dateTime={flash.endsAt}>{clockText(left)}</time>
+    </p>
+  )
 }
 
 function cn(...parts: (string | false | null | undefined)[]) {
@@ -1277,6 +1291,7 @@ export function CartCheckout({ store }: { store: Showcase["store"] }) {
                               <b>{line.productName ?? "Producto ya no disponible"}</b>
                               <p className="vp-muted">{detailParts.join(" · ")}</p>
                               {line.problem ? <p className="mal">{line.problem.message}</p> : null}
+                              {line.promotion?.flash ? <LineFlash flash={line.promotion.flash} /> : null}
                             </div>
                             <span className="der">
                               {line.unitCents !== null ? (

@@ -27,6 +27,7 @@ import { countConversation } from "../contract.js"
 import { searchHistoryIn } from "../conversation-history.js"
 import { familyIn, lastConsentIn } from "../customer-profile.js"
 import { conversationRecordsIn, shownCustomerId } from "../customers.js"
+import { descriptionForWhatsApp, plainDescription } from "../description.js"
 import { deliveryPriceOf, FAILED_TRIP_WORDS, leadWords, slotWords } from "../delivery.js"
 import {
   cityName,
@@ -68,7 +69,7 @@ import {
 } from "../orders.js"
 import { chargesOrders, linkStateIn } from "../payment-gateway.js"
 import { LINK_REVOKED } from "../payment-link.js"
-import { autoUnitCents, floorOf, type Quote } from "../pricing.js"
+import { autoUnitCents, floorOf, type PricedVariant, type Quote } from "../pricing.js"
 import { addQuestionIn } from "../questions.js"
 import { COLLECTION_RANK } from "../settings.js"
 import { availableOf, heldIn } from "../stock-holds.js"
@@ -1155,7 +1156,9 @@ function noteFacts(
 
 async function search(ctx: SofiToolContext, args: z.infer<typeof SCHEMAS.search_products>) {
   return withAgent(ctx.appDb, SOFI_ACTOR, ctx.storeId, async (tx) => {
-    const variants = await variantPrices(tx, ctx.storeId, ctx.today)
+    const variants = await variantPrices(tx, ctx.storeId, ctx.today, undefined, undefined, {
+      now: ctx.now,
+    })
     const productIds = [...new Set(variants.map((v) => v.productId))]
     if (productIds.length === 0) return { products: [], note: "La tienda no tiene productos" }
     const products = await tx
@@ -1175,7 +1178,7 @@ async function search(ctx: SofiToolContext, args: z.infer<typeof SCHEMAS.search_
           [
             p.name,
             p.category ?? "",
-            p.description,
+            plainDescription(p.description),
             ...(byProduct.get(p.id) ?? []).map((v) => v.variantName),
           ].join(" "),
         )
@@ -1264,11 +1267,14 @@ async function search(ctx: SofiToolContext, args: z.infer<typeof SCHEMAS.search_
           product_id: p.id,
           name: p.name,
           category: p.category,
-          description: p.description.slice(0, 400),
+          // Con el formato de WhatsApp: si Sofi lo copia, sale como se ve en el chat.
+          description: descriptionForWhatsApp(p.description).slice(0, 400),
           ...(fit ? { fit } : {}),
           price: `${price.varies ? "desde " : ""}${money(price.low)}`,
           ...(wholeProduct
-            ? { promocion: `${first.promotion} (${first.pricing.percentOff} % menos, ya incluido)` }
+            ? {
+                promocion: promotionWords(ctx, first.pricing, money),
+              }
             : {}),
           ...(first.pricing.quantityPrices.length
             ? {
@@ -1293,7 +1299,9 @@ async function search(ctx: SofiToolContext, args: z.infer<typeof SCHEMAS.search_
               stock: v.stock,
               ...(v.stock === 0 && !v.sellsWithoutStock ? { agotada: true } : {}),
               ...(v.promotion && !wholeProduct
-                ? { promocion: `${v.promotion} (${v.pricing.percentOff} % menos, ya incluido)` }
+                ? {
+                    promocion: promotionWords(ctx, v.pricing, money),
+                  }
                 : {}),
             }
           }),
@@ -1309,6 +1317,7 @@ async function search(ctx: SofiToolContext, args: z.infer<typeof SCHEMAS.search_
                   : {}),
                 ...(ficha.colors.length ? { colors: ficha.colors } : {}),
                 ...(ficha.video ? { video: ficha.video } : {}),
+                warranty: ficha.warranty,
                 can_offer: ficha.can_offer.length
                   ? ficha.can_offer
                   : ["nada: este producto va a su precio"],
@@ -1321,6 +1330,34 @@ async function search(ctx: SofiToolContext, args: z.infer<typeof SCHEMAS.search_
         : {}),
     }
   })
+}
+
+/**
+ * Lo que Sofi dice de la promoción de un precio: su nombre, lo que baja (ya incluido) y hasta cuándo
+ * corre, con su hora de fin en palabras (un mensaje no se pone al día solo: nunca «quedan 12
+ * minutos»). Una relámpago con tope dice cuántas quedan a ese precio. Argos no ofrece relámpago
+ * (D20): ésta solo la dice quien pregunta por ella.
+ */
+function promotionWords(
+  ctx: Pick<SofiToolContext, "timeZone" | "now">,
+  pricing: Pick<PricedVariant, "percentOff" | "promotion">,
+  money: (cents: number) => string,
+): string {
+  const promo = pricing.promotion
+  if (!promo?.endsAt) return promo?.name ?? ""
+  // Una por cantidad no está en el precio de 1 unidad: se dice qué se lleva y a cómo sale cada una.
+  const what =
+    promo.kind === "quantity"
+      ? `llevando ${promo.minQuantity}, cada uno a ${money(promo.value)}`
+      : pricing.percentOff
+        ? `${pricing.percentOff} % menos, ya incluido`
+        : "precio especial, ya incluido"
+  const ends = momentWords(ctx.timeZone, promo.endsAt, ctx.now)
+  const left =
+    promo.flash && promo.remaining !== null && promo.unitLimit !== null
+      ? `; quedan ${promo.remaining} de ${promo.unitLimit} a ese precio (puede cambiar: dilo como «quedan pocas», no como un número fijo)`
+      : ""
+  return `${promo.name} (${what}), hasta ${ends}${left}`
 }
 
 async function quote(ctx: SofiToolContext, args: z.infer<typeof quoteSchema>) {

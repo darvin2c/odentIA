@@ -5,6 +5,7 @@ import {
   paymentAttempt,
   product,
   productVariant,
+  promotionPost,
   type StorefrontCartDelivery,
   type StorefrontCartLine,
   saleOrder,
@@ -37,11 +38,12 @@ import {
   todayIn,
   variantPrices,
 } from "./orders.js"
-import { autoUnitCents, freeByPolicy } from "./pricing.js"
+import { autoUnit, autoUnitCents, freeByPolicy } from "./pricing.js"
 import { COLLECTION_RANK } from "./settings.js"
 import { agencyOf, documentOf, pickupLine } from "./sofi/tools.js"
 import { holdHoursIn } from "./stock-holds.js"
-import { FEW } from "./storefront.js"
+import { FEW, flashEndsText } from "./storefront.js"
+import { storeClockIn } from "./time.js"
 import { StoreError } from "./stores.js"
 import { addDays } from "./time.js"
 
@@ -94,8 +96,17 @@ const linesInput = z
 
 const text = (max: number) => z.string().trim().max(max, `Máximo ${max} caracteres`).default("")
 
-export const newCartInput = z.object({ lines: linesInput.default([]) })
-export const cartLinesInput = z.object({ version, lines: linesInput })
+export const newCartInput = z.object({
+  lines: linesInput.default([]),
+  /** La publicación de Meta por la que entró (`?p=` del link): solo cuenta de dónde vino. */
+  promotionPostId: z.uuid().optional(),
+})
+export const cartLinesInput = z.object({
+  version,
+  lines: linesInput,
+  /** La publicación de Meta de la sesión (`?p=`): si es de esta tienda, el carrito queda con ella. */
+  promotionPostId: z.uuid().optional(),
+})
 export const cartDeliveryInput = z.object({
   version,
   deliveryMethodId: z.uuid("Elige cómo te llega"),
@@ -129,6 +140,11 @@ export const cartOrderInput = z.object({
   version,
   paymentMethodId: z.uuid("Elige cómo pagas"),
   paysWithCents: z.int().min(1, "Escribe con cuánto pagas").max(100_000_000).nullish(),
+  /**
+   * El total que la clienta tenía a la vista al tocar «Pedir» (D12): si la oferta cambió antes
+   * (terminó, se acabaron las unidades), el precio nuevo se le muestra y no se pide a ciegas.
+   */
+  seenTotalCents: z.int().min(0).max(1_000_000_000).nullish(),
 })
 export const cartQuoteInput = z.object({
   deliveryMethodId: z.uuid("Elige cómo te llega"),
@@ -167,8 +183,8 @@ const orderOpen = () =>
     "ORDER_OPEN",
     "Ya tienes un pedido por pagar: págalo o déjalo para cambiar tu carrito.",
   )
-const cartChanged = () =>
-  new StoreError(409, "CART_CHANGED", "Tu carrito cambió. Míralo otra vez antes de seguir.")
+const cartChanged = (message = "Tu carrito cambió. Míralo otra vez antes de seguir.") =>
+  new StoreError(409, "CART_CHANGED", message)
 
 export async function storeOfLink(ownerDb: Db, link: string): Promise<string> {
   const [row] = /^[a-z0-9-]{3,63}$/.test(link)
@@ -319,7 +335,7 @@ async function abandonBlockIn(
 /** Cada línea con su precio de hoy y, si no se puede pedir así, por qué (sin decir de más). */
 async function checkLinesIn(tx: Db, storeId: string, lines: StorefrontCartLine[], now: Date) {
   if (lines.length === 0) return []
-  const today = await todayIn(tx, storeId, now)
+  const { today, timeZone } = await storeClockIn(tx, storeId, now)
   const rows = await variantPrices(
     tx,
     storeId,
@@ -372,18 +388,38 @@ async function checkLinesIn(tx: Db, storeId: string, lines: StorefrontCartLine[]
         problem: { code: "unavailable", message: "Ese producto ya no está en la web de la tienda" },
       }
     const short = !row.sellsWithoutStock && row.stock < line.quantity
+    const picked = autoUnit(
+      { ...row.pricing, comboPercentOff: combo.get(row.productId) ?? null },
+      bought.get(row.productId)!,
+    )
+    const offer = picked.reason === "promocion" ? row.pricing.promotion : null
     return {
       ...line,
       productId: row.productId,
       productName: row.productName,
       variantName: row.variantName,
-      unitCents: autoUnitCents(
-        { ...row.pricing, comboPercentOff: combo.get(row.productId) ?? null },
-        bought.get(row.productId)!,
-      ),
+      unitCents: picked.cents,
+      /**
+       * La promoción con que sale hoy. En una relámpago, su hora de fin, cuántas quedan y la hora
+       * del servidor (D14): el contador no se apoya en el reloj del celular.
+       */
+      promotion: offer
+        ? {
+            name: offer.name,
+            ...(offer.flash
+              ? {
+                  flash: {
+                    endsAt: offer.endsAt.toISOString(),
+                    endsText: flashEndsText(timeZone, offer.endsAt, now),
+                    serverNow: now.toISOString(),
+                    remaining: offer.remaining,
+                    unitLimit: offer.unitLimit,
+                  },
+                }
+              : {}),
+          }
+        : null,
       listUnitCents: row.pricing.listUnitCents,
-      /** La promoción de hoy que baja su precio, para que la vitrina lo diga con su nombre. */
-      promotion: row.promotion,
       problem: !short
         ? null
         : row.stock === 0
@@ -626,7 +662,7 @@ async function viewIn(deps: StorefrontCartDeps, tx: Db, storeId: string, cart: C
           storeId,
           orderInputOf(cart, resolved, payments[0].id),
           today,
-          { conversationId: cart.conversationId },
+          { now, conversationId: cart.conversationId },
         )
         if (result.quote)
           quote = {
@@ -839,7 +875,7 @@ async function mustBeShownIn(
 async function saveIn(
   tx: Db,
   cart: CartRow,
-  change: Partial<Pick<CartRow, "lines" | "delivery">>,
+  change: Partial<Pick<CartRow, "lines" | "delivery" | "promotionPostId">>,
 ): Promise<CartRow> {
   const [saved] = await tx
     .update(storefrontCart)
@@ -847,6 +883,16 @@ async function saveIn(
     .where(eq(storefrontCart.id, cart.id))
     .returning()
   return saved!
+}
+
+/** El id de la publicación si es de esa tienda; si no existe o es de otra, null. */
+async function postOfStore(tx: Db, storeId: string, postId: string | undefined) {
+  if (!postId) return null
+  const [post] = await tx
+    .select({ id: promotionPost.id })
+    .from(promotionPost)
+    .where(and(eq(promotionPost.storeId, storeId), eq(promotionPost.id, postId)))
+  return post?.id ?? null
 }
 
 /** Alta sin cuenta: la clave se devuelve solo aquí. */
@@ -859,9 +905,16 @@ export async function createCart(
   return withAgent(deps.appDb, STOREFRONT_ACTOR, storeId, async (tx) => {
     await mustBeShownIn(tx, storeId, input.lines, deps.now?.() ?? new Date())
     const key = newKey()
+    // Una publicación que no es de esta tienda se ignora: el carrito sigue sin origen.
+    const post = await postOfStore(tx, storeId, input.promotionPostId)
     const [cart] = await tx
       .insert(storefrontCart)
-      .values({ storeId, keyHash: hashOf(key), lines: input.lines })
+      .values({
+        storeId,
+        keyHash: hashOf(key),
+        lines: input.lines,
+        promotionPostId: post,
+      })
       .returning()
     return { key, ...(await viewIn(deps, tx, storeId, cart!)) }
   })
@@ -888,7 +941,17 @@ export async function setCartLines(
     if ((await cartOrdersIn(tx, storeId, cart)).pending) throw orderOpen()
     if (input.version !== cart.version) throw cartChanged()
     await mustBeShownIn(tx, storeId, input.lines, deps.now?.() ?? new Date(), cart.lines)
-    return viewIn(deps, tx, storeId, await saveIn(tx, cart, { lines: input.lines }))
+    const post = await postOfStore(tx, storeId, input.promotionPostId)
+    return viewIn(
+      deps,
+      tx,
+      storeId,
+      await saveIn(tx, cart, {
+        lines: input.lines,
+        // Una publicación ajena se ignora; sin `?p=` queda la que el carrito ya tenía.
+        ...(post ? { promotionPostId: post } : {}),
+      }),
+    )
   })
 }
 
@@ -1080,6 +1143,15 @@ export async function orderCart(
     if (first) throw new StoreError(409, "CART_UNAVAILABLE", first, fields)
     const resolved = await resolveDeliveryIn(tx, storeId, cart.delivery, today)
     const order = orderInputOf(cart, resolved, input.paymentMethodId, input.paysWithCents ?? null)
+    // D12: el precio lo pone el servidor al pedir. Si lo que la clienta tenía a la vista ya no vale
+    // (terminó la oferta, se acabaron las unidades), se le muestra el nuevo total antes de pedir.
+    if (input.seenTotalCents != null) {
+      const quoted = await quoteOrderIn(tx, storeId, order, await todayIn(tx, storeId, now), {
+        now,
+      })
+      if (quoted.quote && quoted.quote.totalCents !== input.seenTotalCents)
+        throw cartChanged("Cambió el precio de algo de tu carrito (una oferta terminó). Revisa tu total.")
+    }
     const [previous] = await tx
       .select({ customerId: saleOrder.customerId })
       .from(storefrontCartOrder)
@@ -1093,6 +1165,7 @@ export async function orderCart(
         now,
         conversationId: cart.conversationId,
         cartCustomerId: previous?.customerId,
+        promotionPostId: cart.promotionPostId,
       })
     } catch (error) {
       // La regla de la tienda para pagar al recibir se escribe para el equipo: aquí va en simple.

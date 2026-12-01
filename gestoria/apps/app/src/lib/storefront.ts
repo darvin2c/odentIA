@@ -2,6 +2,16 @@ import type { OrderState } from "./orders"
 import type { SaleState } from "./product"
 import { money } from "./store"
 
+/** Un tramo de la descripción y sus marcas (`apps/api/src/description.ts`). */
+export interface DescriptionSpan {
+  text: string
+  bold?: true
+  italic?: true
+}
+export type DescriptionBlock =
+  | { type: "paragraph"; spans: DescriptionSpan[] }
+  | { type: "list"; items: DescriptionSpan[][] }
+
 /** El tipo de un medio de pago de la tienda (`PAYMENT_KINDS` de la base). */
 export type PaymentKind = "yape" | "plin" | "transfer" | "cash" | "pos" | "link" | "other"
 
@@ -21,7 +31,19 @@ export interface ShowcaseVariant {
   available: boolean
   left: number | null
   /** La promoción de esta variante; `until` es su último día en palabras («8 de diciembre»). */
-  promotion: { name: string; percentOff: number; endsOn: string; until: string } | null
+  promotion: {
+    name: string
+    percentOff: number | null
+    endsOn: string
+    until: string
+    flash?: {
+      endsAt: string
+      endsText: string
+      serverNow: string
+      remaining: number | null
+      unitLimit: number | null
+    }
+  } | null
   /** El precio por cantidad de esta variante (lo calcula el servidor con la regla del pedido). */
   tiers: { minQuantity: number; unitCents: number }[]
 }
@@ -84,6 +106,8 @@ export interface Showcase {
     name: string
     category: string | null
     description: string
+    /** La descripción con negrita, cursiva y lista, en bloques de texto (nunca HTML). */
+    descriptionBlocks: DescriptionBlock[]
     slug: string | null
     visible: boolean
     state: SaleState
@@ -94,6 +118,8 @@ export interface Showcase {
     sizes: string[]
     variants: ShowcaseVariant[]
     answers: { question: string; answer: string }[]
+    /** «Garantía: 18 meses»; nulo si el producto se vende sin garantía. */
+    warranty: string | null
     facts: { label: string; value: string }[]
     combina: {
       id: string
@@ -311,10 +337,11 @@ export function bubble(
   const promo = promotionFor(page, choice)
   if (promo) {
     const { name, percentOff, until } = promo.promotion
+    const cut = percentOff ? `${percentOff} % menos` : "precio especial"
     const untilText = until ? ` hasta el ${until}` : ""
     if (promo.sizes?.length)
       return {
-        text: `¡${name}! ${percentOff} % menos en ${promo.sizes.length === 1 ? "la" : "las"} ${listOf(promo.sizes)}${untilText}.`,
+        text: `¡${name}! ${cut} en ${promo.sizes.length === 1 ? "la" : "las"} ${listOf(promo.sizes)}${untilText}.`,
         action: null,
         promo: true,
       }
@@ -325,7 +352,7 @@ export function bubble(
         promo: true,
       }
     return {
-      text: `¡${name}! ${percentOff} % menos${untilText}${andLeft}.`,
+      text: `¡${name}! ${cut}${untilText}${andLeft}.`,
       action: null,
       promo: true,
     }

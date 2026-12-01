@@ -27,6 +27,21 @@ export interface PricedVariant {
   minPriceCents: number | null
   /** El porcentaje de la mejor promoción vigente hoy para esta variante (de todo el producto, de su color o de su talla). */
   percentOff: number | null
+  promotion?: {
+    id: string
+    name: string
+    kind: "percent" | "price" | "quantity"
+    value: number
+    minQuantity: number
+    /** Cuándo termina (la vitrina, Sofi y el carrito lo dicen). */
+    endsAt?: Date
+    /** Relámpago: con hora, tope de unidades (`unitLimit`) y plazo para pagar (`payMinutes`). */
+    flash?: boolean
+    unitLimit?: number | null
+    /** Cuántas quedan de la oferta; null: sin tope. */
+    remaining?: number | null
+    payMinutes?: number | null
+  } | null
   /** El precio por cantidad del producto: desde N unidades, cada una a X. */
   quantityPrices: { minQuantity: number; unitPriceCents: number }[]
   /** El precio para revendedoras: desde N unidades del producto, cada una a X. */
@@ -52,7 +67,14 @@ export function autoUnit(
   const options: { cents: number; reason: AutoReason }[] = [
     { cents: variant.listUnitCents, reason: "lista" },
   ]
-  if (variant.percentOff) options.push({ cents: off(variant.percentOff), reason: "promocion" })
+  const promotion = variant.promotion
+  if (promotion && productQuantity >= promotion.minQuantity) {
+    options.push({
+      cents: promotion.kind === "percent" ? off(promotion.value) : promotion.value,
+      reason: "promocion",
+    })
+  } else if (variant.percentOff)
+    options.push({ cents: off(variant.percentOff), reason: "promocion" })
   const tier = variant.quantityPrices
     .filter((q) => q.minQuantity <= productQuantity)
     .sort((a, b) => b.minQuantity - a.minQuantity)[0]
@@ -63,6 +85,53 @@ export function autoUnit(
     options.push({ cents: off(variant.comboPercentOff), reason: "combo" })
   // Con el mismo precio, el primero: así «lista» gana cuando nada baja.
   return options.reduce((best, o) => (o.cents < best.cents ? o : best))
+}
+
+type PricedPromotion = NonNullable<PricedVariant["promotion"]>
+
+/** El porcentaje de una promoción, para `PricedVariant.percentOff`. */
+export function percentOffOf(promotion: PricedPromotion | null): number | null {
+  return promotion?.kind === "percent" ? promotion.value : null
+}
+
+/**
+ * De varias promociones que cruzan una variante (las heredadas, que se respetan hasta vencer), la
+ * que deja el precio más bajo para esa cantidad: la misma cuenta de `autoUnit`, sin repetirla. Con
+ * el mismo precio, la de más valor.
+ */
+export function bestPromotionFor<P extends PricedPromotion>(
+  variant: PricedVariant,
+  candidates: P[],
+  productQuantity: number,
+): P | null {
+  let best: { promotion: P; cents: number } | null = null
+  for (const promotion of candidates) {
+    const cents = autoUnit(
+      { ...variant, promotion, percentOff: percentOffOf(promotion) },
+      productQuantity,
+    ).cents
+    if (!best || cents < best.cents || (cents === best.cents && promotion.value > best.promotion.value))
+      best = { promotion, cents }
+  }
+  return best?.promotion ?? null
+}
+
+/**
+ * El precio sin negociar de una variante con las promociones que la cruzan: elige la de precio más
+ * bajo para esa cantidad (`bestPromotionFor`) y devuelve la promoción solo si es la que fija el
+ * precio. Es la cuenta única de pedidos, cambios y Sofi.
+ */
+export function autoUnitWithPromotion<P extends PricedPromotion>(
+  variant: PricedVariant,
+  candidates: P[],
+  productQuantity: number,
+): { cents: number; reason: AutoReason; promotion: P | null } {
+  const best = bestPromotionFor(variant, candidates, productQuantity)
+  const selected = autoUnit(
+    { ...variant, promotion: best, percentOff: percentOffOf(best) },
+    productQuantity,
+  )
+  return { ...selected, promotion: selected.reason === "promocion" ? best : null }
 }
 
 /** El mejor precio sin negociar (`autoUnit`), solo el importe. */
@@ -93,6 +162,9 @@ export interface SofiOffers {
 }
 
 export interface QuoteLine {
+  promotionId?: string | null
+  promotionName?: string | null
+  payMinutes?: number | null
   quantity: number
   listUnitCents: number
   autoUnitCents: number
@@ -309,4 +381,14 @@ export function lowestQuote(
   const ok = tries.filter((t) => t.ok)
   if (ok.length === 0) return tries[0]!
   return ok.reduce((best, t) => (t.quote.totalCents < best.quote.totalCents ? t : best))
+}
+
+/** Lo que vuelve junto por variante: una variante en dos líneas se dice una vez, con su cantidad total. */
+export function joinByVariant<T extends { variantId: string; quantity: number }>(lines: T[]): T[] {
+  const out = new Map<string, T>()
+  for (const line of lines) {
+    const had = out.get(line.variantId)
+    out.set(line.variantId, had ? { ...had, quantity: had.quantity + line.quantity } : { ...line })
+  }
+  return [...out.values()]
 }

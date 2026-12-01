@@ -76,6 +76,7 @@ import {
   type OrderRow,
   type OrderView,
   type Quote,
+  joinLines,
   REP_LABELS,
   type SellableVariant,
   sellableLabel,
@@ -864,7 +865,8 @@ export function NewOrderSheet({
   const deliveries = (lists.data?.deliveries ?? []).filter((d) => d.isActive)
   const payments = (lists.data?.payments ?? []).filter((p) => p.isActive)
 
-  const nextKey = useRef(editing ? editing.lines.length : draft?.lines?.length || 1)
+  const editingLines = editing ? joinLines(editing.lines) : []
+  const nextKey = useRef(editing ? editingLines.length : draft?.lines?.length || 1)
   // Lo que trae al abrirse, una sola vez: el pedido que se cambia o lo de la ficha.
   const [initial] = useState<OrderValues>(() => ({
     chosen: draft?.customer ?? null,
@@ -874,11 +876,15 @@ export function NewOrderSheet({
     // Al cambiar, una línea negociada guarda su precio acordado; la que iba a su precio, o la que
     // cambia de variante, toma el de hoy.
     lines: editing
-      ? editing.lines.map((l, i) => ({
+      ? editingLines.map((l, i) => ({
           key: i,
           variantId: l.variantId,
           quantity: String(l.quantity),
-          price: l.gift || l.unitCents >= l.autoUnitCents ? "" : moneyInput(l.unitCents, cur),
+          // Una variante en dos líneas va sin precio: el servidor conserva el de cada una.
+          price:
+            l.gift || l.parts > 1 || l.unitCents >= l.autoUnitCents
+              ? ""
+              : moneyInput(l.unitCents, cur),
           gift: l.gift,
         }))
       : draft?.lines?.length

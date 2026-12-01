@@ -491,11 +491,21 @@ export function PhotosCard() {
       {edit ? (
         // En el celular, la cámara y la galería primero.
         <div className="mb-3 grid grid-cols-2 gap-2 md:hidden">
-          <Button variant="outline" disabled={busy || full} onClick={() => camera.current?.click()}>
+          <Button
+            variant="outline"
+            className="max-sm:min-h-11"
+            disabled={busy || full}
+            onClick={() => camera.current?.click()}
+          >
             <Camera aria-hidden />
             Tomar foto
           </Button>
-          <Button variant="outline" disabled={busy} onClick={() => input.current?.click()}>
+          <Button
+            variant="outline"
+            className="max-sm:min-h-11"
+            disabled={busy}
+            onClick={() => input.current?.click()}
+          >
             <ImagePlus aria-hidden />
             Galería
           </Button>
@@ -753,6 +763,7 @@ export function PhotosCard() {
                         <DropdownMenuSeparator />
                         <DropdownMenuItem
                           variant="destructive"
+                          className="max-sm:min-h-11"
                           disabled={remove.isPending}
                           onClick={() =>
                             remove.mutate({

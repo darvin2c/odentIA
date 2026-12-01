@@ -28,6 +28,7 @@ import { and, asc, count, eq, gte, inArray, isNull, or, sql } from "drizzle-orm"
 import sharp from "sharp"
 import { z } from "zod"
 import type { Person } from "./account.js"
+import { adSourcesOf, noteAdSource } from "./ad-source.js"
 import { imageType } from "./catalog.js"
 import { outboundContext, sendContent, withDeliveryLock } from "./channel-outbox.js"
 import { recordBusinessReply } from "./conversation-history.js"
@@ -557,6 +558,8 @@ export async function receiveWhatsApp(
     webhookSecret: "",
   })
   if (!signed) return { status: 401, pending }
+  // Un mensaje que llegó desde un anuncio de «clic a WhatsApp» trae cuál (`referral.source_id`).
+  const adSources = adSourcesOf(input.rawBody)
   for (const delivery of splitWhatsAppWebhook(input.rawBody)) {
     if (delivery.kind !== "number") continue
     const [line] = await ownerDb
@@ -588,6 +591,9 @@ export async function receiveWhatsApp(
         message.externalThreadId,
         message.senderDisplayName,
       )
+      const adSource = adSources.get(message.externalMessageId)
+      if (adSource && !message.fromBusinessApp)
+        await noteAdSource(ownerDb, storeId, conversationId, adSource)
       if (message.fromBusinessApp) {
         await recordBusinessReply(
           ownerDb,

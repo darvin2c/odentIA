@@ -17,6 +17,8 @@ import {
   bubble,
   type Choice,
   clock,
+  type DescriptionBlock,
+  type DescriptionSpan,
   initials,
   mediaFor,
   promotionFor,
@@ -30,6 +32,7 @@ import {
   tint,
   variantOf,
 } from "../lib/storefront"
+import { FlashNote } from "./flash"
 import { brandStyle, type SofiMood } from "./frames"
 import { SofiOrb } from "./sofi-orb"
 
@@ -118,74 +121,73 @@ export function VpSearchIcon() {
   )
 }
 
-/** `**negrita**` y `*cursiva*` dentro de una línea, como texto (nunca HTML). */
-function inline(text: string): ReactNode[] {
-  return text
-    .split(/(\*\*[^*]+\*\*|\*[^*\s][^*]*\*)/g)
-    .map((part, i) =>
-      part.startsWith("**") && part.endsWith("**") && part.length > 4 ? (
-        <b key={i}>{part.slice(2, -2)}</b>
-      ) : part.startsWith("*") && part.endsWith("*") && part.length > 2 ? (
-        <em key={i}>{part.slice(1, -1)}</em>
-      ) : (
-        part
-      ),
-    )
+const spansOf = (list: DescriptionSpan[]) =>
+  list.map((span, i) => {
+    const text = span.italic ? <em>{span.text}</em> : span.text
+    // biome-ignore lint/suspicious/noArrayIndexKey: los tramos no cambian de lugar
+    return span.bold ? <b key={i}>{text}</b> : <span key={i}>{text}</span>
+  })
+
+/**
+ * La descripción con su negrita, cursiva y lista. Llega en bloques de texto (`description.ts` del
+ * servidor): React los pinta como texto, así que nada de lo escrito se ejecuta como HTML.
+ */
+export function VpDescription({ blocks }: { blocks: DescriptionBlock[] }) {
+  return (
+    <div className="vp-muted desc">
+      {blocks.map((block, i) =>
+        block.type === "paragraph" ? (
+          // biome-ignore lint/suspicious/noArrayIndexKey: los bloques no cambian de lugar
+          <p key={i} style={{ whiteSpace: "pre-line" }}>
+            {spansOf(block.spans)}
+          </p>
+        ) : (
+          // biome-ignore lint/suspicious/noArrayIndexKey: los bloques no cambian de lugar
+          <ul key={i}>
+            {block.items.map((item, j) => (
+              // biome-ignore lint/suspicious/noArrayIndexKey: los puntos no cambian de lugar
+              <li key={j}>{spansOf(item)}</li>
+            ))}
+          </ul>
+        ),
+      )}
+    </div>
+  )
 }
 
 /**
- * La descripción con el formato que trae: párrafos, listas («- » o «• ») y negrita o cursiva con
- * asteriscos. Se arma con elementos de React, así nada de lo escrito se interpreta como HTML.
+ * La misma descripción para el panel (vista previa de «Nuevo producto»), fuera de la vitrina: sin
+ * las clases `vp`, con las de Tailwind.
  */
-export function VpDescription({ text }: { text: string }) {
-  const blocks: ReactNode[] = []
-  let items: string[] = []
-  let para: string[] = []
-  const flush = () => {
-    if (para.length) {
-      const lines = para
-      blocks.push(
-        <p key={`p${blocks.length}`}>
-          {lines.flatMap((line, i) => (i ? [<br key={`b${i}`} />, ...inline(line)] : inline(line)))}
-        </p>,
-      )
-      para = []
-    }
-    if (items.length) {
-      blocks.push(
-        <ul key={`u${blocks.length}`}>
-          {items.map((item, i) => (
-            <li key={i}>{inline(item)}</li>
-          ))}
-        </ul>,
-      )
-      items = []
-    }
-  }
-  for (const raw of text.split(/\r?\n/)) {
-    const line = raw.trim()
-    const item = /^[-•*]\s+(.*)$/.exec(line)
-    if (!line) flush()
-    else if (item) {
-      if (para.length) {
-        const keep = items
-        items = []
-        flush()
-        items = keep
-      }
-      items.push(item[1]!)
-    } else {
-      if (items.length) {
-        const keep = para
-        para = []
-        flush()
-        para = keep
-      }
-      para.push(line)
-    }
-  }
-  flush()
-  return <div className="vp-muted desc">{blocks}</div>
+export function Description({
+  blocks,
+  className,
+  style,
+}: {
+  blocks: DescriptionBlock[]
+  className?: string
+  style?: React.CSSProperties
+}) {
+  return (
+    <div className={cn("flex flex-col gap-2", className)} style={style}>
+      {blocks.map((block, i) =>
+        block.type === "paragraph" ? (
+          // biome-ignore lint/suspicious/noArrayIndexKey: los bloques no cambian de lugar
+          <p key={i} style={{ whiteSpace: "pre-line" }}>
+            {spansOf(block.spans)}
+          </p>
+        ) : (
+          // biome-ignore lint/suspicious/noArrayIndexKey: los bloques no cambian de lugar
+          <ul key={i} style={{ listStyle: "disc", paddingLeft: 20 }}>
+            {block.items.map((item, j) => (
+              // biome-ignore lint/suspicious/noArrayIndexKey: los puntos no cambian de lugar
+              <li key={j}>{spansOf(item)}</li>
+            ))}
+          </ul>
+        ),
+      )}
+    </div>
+  )
 }
 
 /**
@@ -926,7 +928,9 @@ function ProductSurface(props: ProductPageProps & { forceWeb?: boolean }) {
                   <ShoppingBag className="size-20 opacity-30" aria-hidden="true" />
                 )}
                 {promo ? (
-                  <span className="tag">Oferta −{promo.percentOff} %</span>
+                  <span className="tag">
+                    {promo.percentOff ? `Oferta −${promo.percentOff} %` : promo.name}
+                  </span>
                 ) : product.stateText ? (
                   <span className="tag">{product.stateText}</span>
                 ) : current?.video ? (
@@ -946,7 +950,11 @@ function ProductSurface(props: ProductPageProps & { forceWeb?: boolean }) {
                       {shown.priceCents < shown.listCents ? <s>{m(shown.listCents)}</s> : null}
                     </span>
                   ) : null}
-                  {product.description ? <VpDescription text={product.description} /> : null}
+                  {shown?.promotion?.flash ? <FlashNote flash={shown.promotion.flash} /> : null}
+                  {product.descriptionBlocks.length ? (
+                    <VpDescription blocks={product.descriptionBlocks} />
+                  ) : null}
+                  {product.warranty ? <p className="vp-warranty">{product.warranty}</p> : null}
                   {tier ? (
                     <p className="quedan">
                       {tier.minQuantity} o más: {m(tier.unitCents)} cada uno

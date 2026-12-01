@@ -55,9 +55,17 @@ import {
 import { costWarning } from "./money.js"
 import { can, type StoreSeat } from "./permissions.js"
 import { autoUnitCents } from "./pricing.js"
-import { lastEntryCost } from "./stock.js"
+import { costOriginIn } from "./stock.js"
 import { inStore, StoreError } from "./stores.js"
 import { sameText } from "./text.js"
+import {
+  durationInput,
+  resolveWarranty,
+  storeWarrantyIn,
+  warrantyDetail,
+  warrantyLine,
+  warrantyWords,
+} from "./warranty.js"
 
 /**
  * El catálogo de una tienda (paso B3, tableros 7 y 14): productos que agrupan sus variantes
@@ -256,9 +264,32 @@ const dateOnly = z.iso.date("Elige el día")
 /** La versión de la ficha que vio la pantalla: su `updatedAt` en ISO 8601. */
 export const versionInput = z.iso.datetime({ offset: true })
 
+/**
+ * La garantía del producto (decisión D5): la de la tienda, otra propia con su plazo (ISO 8601) y lo
+ * que cubre, o ninguna. Con «la de la tienda» o «sin garantía» no queda plazo ni cobertura.
+ */
+export const warrantyInput = z
+  .object({
+    kind: z.enum(["store", "custom", "none"]),
+    duration: durationInput.nullable().default(null),
+    covers: z
+      .string()
+      .trim()
+      .max(300, "Máximo 300 caracteres")
+      .nullish()
+      .transform((v) => v || null),
+  })
+  .refine((w) => w.kind !== "custom" || w.duration !== null || w.covers !== null, {
+    message: "Elige el plazo de la garantía",
+    path: ["duration"],
+  })
+  .transform((w) => (w.kind === "custom" ? w : { kind: w.kind, duration: null, covers: null }))
+
 export const productPatch = z
   .object({
     ...productFields,
+    unitCostCents: z.number().int().min(0).max(100_000_000).nullable(),
+    warranty: warrantyInput,
     quantityPrices: z
       .array(
         z.object({
@@ -352,20 +383,8 @@ export const productPatch = z
           path: ["promotions", i, "endsOn"],
           message: "Termina antes de empezar",
         })
-      // Dos del mismo alcance no se pisan; de alcances distintos, va la mejor para cada variante.
-      const sameScope = (other: typeof promo) =>
-        (promo.scope === null && other.scope === null) ||
-        (promo.scope !== null &&
-          other.scope !== null &&
-          promo.scope.optionIndex === other.scope.optionIndex &&
-          sameText(promo.scope.optionValue, other.scope.optionValue))
       promos.forEach((other, j) => {
-        if (
-          j < i &&
-          sameScope(other) &&
-          promo.startsOn <= other.endsOn &&
-          other.startsOn <= promo.endsOn
-        )
+        if (j < i && promo.startsOn <= other.endsOn && other.startsOn <= promo.endsOn)
           ctx.addIssue({
             code: "custom",
             path: ["promotions", i, "startsOn"],
@@ -751,7 +770,18 @@ export async function detailIn(tx: Db, storeId: string, productId: string) {
   )
   const colors = await colorsIn(tx, row)
   const template = row.industry ? await templateIn(tx, storeId, row.industry) : []
-  const lastCostCents = await lastEntryCost(tx, productId)
+  const costOrigin = await costOriginIn(tx, productId)
+  const lastCostCents = costOrigin?.cents ?? null
+  const costBy = costOrigin?.by
+    ? ((await namesOf(tx, [costOrigin.by])).get(costOrigin.by) ?? null)
+    : null
+  const ownWarranty = {
+    kind: row.warranty,
+    duration: row.warrantyDuration,
+    covers: row.warrantyCovers,
+  }
+  const storeWarranty = await storeWarrantyIn(tx, storeId)
+  const warranty = resolveWarranty(row, storeWarranty)
   const prices = variants.map((v) => v.priceCents ?? row.listPriceCents)
   const stock = variants.reduce((sum, v) => sum + v.stock, 0)
   const pkg = {
@@ -839,7 +869,21 @@ export async function detailIn(tx: Db, storeId: string, productId: string) {
     fromCents: prices.length ? Math.min(...prices) : row.listPriceCents,
     toCents: prices.length ? Math.max(...prices) : row.listPriceCents,
     lastCostCents,
+    costOrigin: costOrigin ? { kind: costOrigin.kind, at: costOrigin.at, by: costBy } : null,
     costWarning: costWarning(row.minPriceCents, lastCostCents),
+    warranty: ownWarranty,
+    // La que vale hoy para el producto, dicha igual que en Sofi y la vitrina, y lo que dice la de la
+    // tienda («30 días, fallas de fábrica»; nulo si no da garantía) para la línea de la ficha.
+    warrantyNow: {
+      kind: warranty?.kind ?? "store",
+      duration: warranty?.duration ?? null,
+      covers: warranty?.covers ?? null,
+      line: warrantyLine(warranty),
+      words: warrantyWords(warranty),
+    },
+    warrantyStore: warrantyDetail(resolveWarranty({ ...row, warranty: "store" }, storeWarranty)),
+    // Falso si la tienda aún no eligió su garantía (sin política guardada): no se afirma ninguna.
+    warrantyStoreChosen: storeWarranty != null,
     updatedAt: row.updatedAt,
   }
 }
@@ -847,11 +891,12 @@ export async function detailIn(tx: Db, storeId: string, productId: string) {
 export type ProductDetail = Awaited<ReturnType<typeof detailIn>>
 
 /** Lo que costó es del dueño: quien no puede ver costos no lo recibe, ni el aviso que lo nombra. */
-export function forRole<T extends { lastCostCents: number | null; costWarning: unknown }>(
-  detail: T,
-  role: StoreSeat,
-): T {
-  return can(role, "costs.view") ? detail : { ...detail, lastCostCents: null, costWarning: null }
+export function forRole<
+  T extends { lastCostCents: number | null; costWarning: unknown; costOrigin: unknown },
+>(detail: T, role: StoreSeat): T {
+  return can(role, "costs.view")
+    ? detail
+    : { ...detail, lastCostCents: null, costWarning: null, costOrigin: null }
 }
 
 export async function productDetail(appDb: Db, person: Person, storeId: string, productId: string) {
@@ -1087,9 +1132,11 @@ export async function updateProduct(
   productId: string,
   patch: z.infer<typeof productPatch>,
 ) {
-  return inStore(appDb, person, storeId, "settings", (tx) =>
-    updateProductIn(tx, person, storeId, productId, patch),
-  )
+  return inStore(appDb, person, storeId, "settings", (tx, role) => {
+    if (patch.unitCostCents !== undefined && !can(role, "costs.view"))
+      throw new StoreError(403, "FORBIDDEN", "No tienes permiso para cambiar el costo")
+    return updateProductIn(tx, person, storeId, productId, patch)
+  })
 }
 
 /**
@@ -1167,6 +1214,20 @@ export async function updateProductIn(
         },
       )
   const changes = {
+    ...(patch.unitCostCents !== undefined
+      ? {
+          costCents: patch.unitCostCents,
+          costSetAt: sql`clock_timestamp()`,
+          costSetBy: person.userId,
+        }
+      : {}),
+    ...(patch.warranty !== undefined
+      ? {
+          warranty: patch.warranty.kind,
+          warrantyDuration: patch.warranty.duration,
+          warrantyCovers: patch.warranty.covers,
+        }
+      : {}),
     ...(patch.name !== undefined ? { name: patch.name } : {}),
     ...(patch.category !== undefined ? { category: patch.category } : {}),
     ...(patch.description !== undefined ? { description: patch.description } : {}),
@@ -1357,6 +1418,8 @@ export function sheetOf(detail: ProductDetail) {
     description: detail.description,
     listPriceCents: detail.listPriceCents,
     minPriceCents: detail.minPriceCents,
+    unitCostCents: detail.lastCostCents,
+    warranty: detail.warranty,
     options: detail.options,
     quantityPrices: detail.quantityPrices,
     promotions: detail.promotions,

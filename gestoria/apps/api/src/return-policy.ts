@@ -15,6 +15,7 @@ import {
 import { z } from "zod"
 import { formatMoney, fractionDigits } from "./money.js"
 import { firstName } from "./order-steps.js"
+import { DEFAULT_STORE_WARRANTY, durationDays, durationInput, durationWords } from "./warranty.js"
 
 /**
  * La política de cambios y devoluciones de cada tienda (lienzo de Pedidos, tableros 10 y 11;
@@ -38,8 +39,13 @@ export interface ReturnPolicy {
   /** El plazo desde la entrega, en días, para cambiar y para devolver. */
   exchangeDays: number
   refundDays: number
-  /** La garantía por falla, en días (la ficha del producto todavía no la dice). */
-  faultDays: number
+  /**
+   * La garantía de la tienda (una sola, decisión D5): la que vale para todo producto que no diga
+   * otra. Plazo ISO 8601 (`P30D`); `none`: la tienda no da garantía.
+   */
+  warranty: "custom" | "none"
+  warrantyDuration: string | null
+  warrantyCovers: string | null
   /** Las condiciones: sin uso, con su etiqueta, con su caja. */
   unused: boolean
   withTag: boolean
@@ -74,7 +80,7 @@ const BASE: ReturnPolicy = {
   refunds: "yes",
   exchangeDays: 7,
   refundDays: 7,
-  faultDays: 90,
+  ...DEFAULT_STORE_WARRANTY,
   unused: true,
   withTag: false,
   withBox: true,
@@ -112,7 +118,7 @@ export const RECOMMENDED: Record<ReturnRubro, ReturnPolicy> = {
     money: "original_method",
     offerFirst: "original_method",
     freeExchanges: 0,
-    faultDays: 30,
+    warrantyDuration: "P30D",
   },
   technology: {
     ...BASE,
@@ -122,7 +128,7 @@ export const RECOMMENDED: Record<ReturnRubro, ReturnPolicy> = {
     money: "original_method",
     offerFirst: "original_method",
     freeExchanges: 0,
-    faultDays: 180,
+    warrantyDuration: "P6M",
   },
   home: {
     ...BASE,
@@ -161,6 +167,17 @@ export const MOTIVE_NAMES: Record<ReturnMotive, string> = {
 
 const days = z.number().int().min(1, "Al menos 1 día").max(365, "Hasta 365 días")
 
+/** Los días de la garantía de la tienda (0: sin garantía), para comparar con un reclamo. */
+export const policyFaultDays = (policy: Pick<ReturnPolicy, "warranty" | "warrantyDuration">) =>
+  policy.warranty === "none" || !policy.warrantyDuration ? 0 : durationDays(policy.warrantyDuration)
+
+/**
+ * La copia en días que sigue en `fault_days` mientras la versión anterior del servidor la lee
+ * (durante el despliegue): entre 1 y 730, que es lo que acepta su regla.
+ */
+export const faultDaysCopy = (policy: Pick<ReturnPolicy, "warranty" | "warrantyDuration">) =>
+  Math.min(Math.max(policyFaultDays(policy), 1), 730)
+
 /** Lo que guarda la pantalla de la política: cada cosa, elegida; nada escrito a mano. */
 export const policyInput = z.object({
   rubro: z.enum(RETURN_RUBROS),
@@ -168,7 +185,14 @@ export const policyInput = z.object({
   refunds: z.enum(REFUND_RULES),
   exchangeDays: days,
   refundDays: days,
-  faultDays: z.number().int().min(1).max(730),
+  warranty: z.enum(["custom", "none"]),
+  warrantyDuration: durationInput.nullable().default(null),
+  warrantyCovers: z
+    .string()
+    .trim()
+    .max(300, "Máximo 300 caracteres")
+    .nullish()
+    .transform((v) => v || null),
   unused: z.boolean(),
   withTag: z.boolean(),
   withBox: z.boolean(),
@@ -193,6 +217,8 @@ export const policyInput = z.object({
 export function policyProblem(policy: ReturnPolicy): Record<string, string> | null {
   if (!policy.byCourier && !policy.atStore && !policy.byAgency)
     return { byCourier: "Elige al menos una forma en que vuelve el producto" }
+  if (policy.warranty === "custom" && !policy.warrantyDuration)
+    return { warrantyDuration: "Elige el plazo de la garantía" }
   return null
 }
 
@@ -221,6 +247,11 @@ export interface CaseFacts {
   exchangesBefore: number
   /** Lo que pidió llevarse y no hay (en palabras). */
   short: string[]
+  /**
+   * El plazo de la garantía con que se vendió lo que vuelve, en días (copiada en su línea: 0 es que se
+   * vendió sin garantía). Nulo: el pedido es anterior y vale la de la tienda de hoy.
+   */
+  warrantyDays?: number | null
   /** La clienta tiene ficha: el saldo a favor va en ella. Sin ficha, el dinero vuelve por el medio. */
   hasCustomer: boolean
   /** Lo que eligió para su dinero, si la política la deja elegir. */
@@ -229,6 +260,7 @@ export interface CaseFacts {
 
 export type OutsideCode =
   | "past_deadline"
+  | "no_warranty"
   | "no_exchanges"
   | "no_refunds"
   | "fault_only"
@@ -290,7 +322,7 @@ const WAY_ALLOWED: Record<ReturnWay, keyof ReturnPolicy> = {
 export function checkPolicy(policy: ReturnPolicy, facts: CaseFacts): PolicyCheck {
   const fault = facts.motive === "fault"
   const limitDays = fault
-    ? policy.faultDays
+    ? (facts.warrantyDays ?? policyFaultDays(policy))
     : facts.kind === "exchange"
       ? policy.exchangeDays
       : policy.refundDays
@@ -353,6 +385,8 @@ function outsideOf(
 ): PolicyCheck["outside"] {
   if (!policy[WAY_ALLOWED[facts.way]] as boolean)
     return { code: "way_not_allowed", text: WAY_REFUSED[facts.way] }
+  if (fault && limitDays === 0)
+    return { code: "no_warranty", text: "Este producto se vende sin garantía" }
   if (facts.days > limitDays)
     return {
       code: "past_deadline",
@@ -565,7 +599,9 @@ export function policyLines(policy: ReturnPolicy): string[] {
       : policy.refunds === "fault"
         ? "Devolvemos el dinero solo si vino con falla."
         : "No devolvemos dinero, salvo por falla.",
-    `Si vino con falla, la garantía es de ${policy.faultDays} días y el envío lo pone la tienda.`,
+    policy.warranty === "none" || !policy.warrantyDuration
+      ? "No damos garantía, salvo lo que diga cada producto."
+      : `Si vino con falla, la garantía es de ${durationWords(policy.warrantyDuration)} y el envío lo pone la tienda.`,
     excluded.length
       ? `No se cambia: ${listOf(excluded)}.${policy.onSale === "exchange_only" ? " Lo de oferta solo se cambia." : ""}`
       : policy.onSale === "exchange_only"

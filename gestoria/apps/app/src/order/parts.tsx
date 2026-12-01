@@ -297,7 +297,10 @@ export function Cart({ order }: { order: OrderDetail }) {
             <span className="min-w-0 flex-1">
               <span className="block truncate font-medium">{line.productName}</span>
               <span className="block truncate text-muted-foreground">
-                {line.variantName === "Única" ? "" : `${line.variantName} · `}× {line.quantity}
+                {line.variantName === "Única" ? "" : `${line.variantName} · `}
+                {line.promotionName && !line.gift
+                  ? `${line.quantity} × ${money(line.unitCents, cur)} · ${line.promotionName}`
+                  : `× ${line.quantity}`}
                 {line.gift ? " · regalo" : ""}
               </span>
             </span>
@@ -394,8 +397,8 @@ function Returns({ order }: { order: OrderDetail }) {
   if (order.returns.length === 0) return null
   return (
     <ul className="flex flex-col gap-2 border-t pt-2">
-      {order.returns.map((r) => (
-        <li key={r.variantId} className="flex items-start justify-between gap-3 text-sm">
+      {order.returns.map((r, i) => (
+        <li key={`${r.variantId}:${i}`} className="flex items-start justify-between gap-3 text-sm">
           <span className="flex min-w-0 flex-col">
             <span className="font-medium">Vuelve: {itemText(r)}</span>
             <span className="text-xs text-muted-foreground">

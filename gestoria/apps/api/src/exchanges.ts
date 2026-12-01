@@ -27,14 +27,17 @@ import {
   type OrderRow,
   orderDetailIn,
   returnableIn,
+  returnedIn,
   storeRow,
   todayIn,
   trySale,
   uuidOr404,
   variantPrices,
 } from "./orders.js"
-import { autoUnitCents, floorOf, MAX_ORDER_CENTS } from "./pricing.js"
+import { autoUnitWithPromotion, floorOf, joinByVariant, MAX_ORDER_CENTS } from "./pricing.js"
+import { lastEntryCost } from "./stock.js"
 import { inStore, StoreError } from "./stores.js"
+import { warrantiesIn } from "./warranty.js"
 
 /**
  * Cambiar o devolver después de entregar (entrega 8 de «gestorIA como odentIA», tablero 17,
@@ -103,6 +106,8 @@ export interface TakeLine {
 
 export interface BackLine {
   productId: string
+  /** La línea del pedido entregado de la que vuelve (una variante puede ir en dos, a precios distintos). */
+  lineId?: string
   quantity: number
   /** Lo que pagó por cada una (0 si fue de regalo). */
   unitCents: number
@@ -220,6 +225,9 @@ interface PricedExchange {
     sku: string
     stock: number
     unitCents: number
+    /** La promoción que fijó el precio, si fue una normal. */
+    promotionId: string | null
+    promotionName: string | null
   })[]
   totals: ExchangeTotals
   delivery: typeof storeDeliveryMethod.$inferSelect
@@ -273,10 +281,11 @@ export async function priceLinesIn(
   )
   for (const [variantId, quantity] of options.reserved ?? [])
     free.set(variantId, (free.get(variantId) ?? 0) - quantity)
+  const returned = await returnedIn(tx, storeId, original.id)
   const back: PricedExchange["back"] = []
   input.returns.forEach((ret, i) => {
-    const line = lines.find((l) => l.variantId === ret.variantId)
-    if (!line) {
+    const ofVariant = lines.filter((l) => l.variantId === ret.variantId)
+    if (ofVariant.length === 0) {
       fields[`returns.${i}.variantId`] = `Eso no va en el pedido ${original.code}`
       return
     }
@@ -289,20 +298,38 @@ export async function priceLinesIn(
     else if (ret.quantity > left)
       fields[`returns.${i}.quantity`] =
         left === 1 ? "Vuelve 1 como máximo" : `Vuelven ${left} como máximo`
-    back.push({
-      variantId: line.variantId,
-      productId: line.productId,
-      productName: line.productName,
-      variantName: line.variantName,
-      sku: line.sku,
-      quantity: ret.quantity,
-      unitCents: line.gift ? 0 : line.unitCents,
+    // Lo devuelto sale de las líneas de la más nueva a la más vieja, cada unidad a lo que se pagó
+    // por ella: lo que ya volvió en otros cambios se cuenta primero, así cada cambio ve su parte.
+    let skip = returned.get(ret.variantId) ?? 0
+    let rest = ret.quantity
+    const newestFirst = [...ofVariant].reverse()
+    newestFirst.forEach((line, k) => {
+      const room = Math.max(0, line.quantity - skip)
+      skip = Math.max(0, skip - line.quantity)
+      // Si sobra (la cantidad ya tiene su error), el resto va en la última línea que se mira.
+      const take = k === newestFirst.length - 1 ? rest : Math.min(rest, room)
+      rest -= take
+      if (take <= 0) return
+      back.push({
+        variantId: line.variantId,
+        lineId: line.id,
+        productId: line.productId,
+        productName: line.productName,
+        variantName: line.variantName,
+        sku: line.sku,
+        quantity: take,
+        unitCents: line.gift ? 0 : line.unitCents,
+      })
     })
   })
 
   const ids = input.takes.map((t) => t.variantId)
   const rows = ids.length
-    ? await variantPrices(tx, storeId, options.today, ids, undefined, { now: options.now })
+    ? // Una relámpago no vale en un cambio: no se cuentan sus unidades ni su tope (D20).
+      await variantPrices(tx, storeId, options.today, ids, undefined, {
+        now: options.now,
+        excludeFlash: true,
+      })
     : []
   const byId = new Map(rows.map((row) => [row.id, row]))
   // El precio por cantidad cuenta lo que se lleva del producto, sumando sus variantes.
@@ -326,8 +353,11 @@ export async function priceLinesIn(
       fields[`takes.${i}.variantId`] = "Esa variante ya no se vende"
       return
     }
-    const auto = autoUnitCents(row.pricing, bought.get(row.productId) ?? 0)
+    const selected = autoUnitWithPromotion(row.pricing, row.promotions, bought.get(row.productId) ?? 0)
+    const auto = selected.cents
     takeLines.push({
+      promotionId: selected.promotion?.id ?? null,
+      promotionName: selected.promotion?.name ?? null,
       variantId: row.id,
       productId: row.productId,
       productName: row.productName,
@@ -527,9 +557,18 @@ export async function createExchangeIn(
       returnCreditCents: totals.creditCents,
     })
     .returning()
-  if (takes.length > 0)
+  if (takes.length > 0) {
+    const costs = new Map<string, number | null>()
+    for (const id of new Set(takes.map((t) => t.productId)))
+      costs.set(id, await lastEntryCost(tx, id))
+    const warranties = await warrantiesIn(
+      tx,
+      storeId,
+      takes.map((t) => t.productId),
+    )
     await tx.insert(saleOrderLine).values(
       takes.map((t, position) => ({
+        warranty: warranties.get(t.productId) ?? null,
         storeId,
         orderId: order!.id,
         position,
@@ -541,11 +580,16 @@ export async function createExchangeIn(
         quantity: t.quantity,
         listUnitCents: t.listUnitCents,
         autoUnitCents: t.autoUnitCents,
+        promotionId: t.promotionId,
+        promotionName: t.promotionName,
         floorUnitCents: t.floorUnitCents,
         unitCents: t.unitCents,
+        unitCostCents: costs.get(t.productId) ?? null,
+        costCaptured: true,
         gift: false,
       })),
     )
+  }
   await tx.insert(saleOrderReturn).values(
     back.map((b, position) => ({
       storeId,
@@ -561,7 +605,7 @@ export async function createExchangeIn(
       reason: input.reason,
     })),
   )
-  const backNames = back.map(itemName)
+  const backNames = joinByVariant(back).map(itemName)
   const takeNames = takes.map(itemName)
   const n = order!.code
   await logEvent(tx, storeId, order!.id, actorUserId, "created", {

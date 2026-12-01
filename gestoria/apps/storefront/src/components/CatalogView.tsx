@@ -1,4 +1,5 @@
 import { money } from "@gestoria/app/money"
+import { ClockBoxes, clockText, remainingText, useFlashLeft } from "@gestoria/app/storefront/flash"
 import { brandStyle, SofiOrb } from "@gestoria/app/storefront/frames"
 import {
   type Choice,
@@ -33,6 +34,7 @@ import {
   hasSize,
   homeHref,
   NO_FILTERS,
+  type PromotionInfo,
   sizesOf,
   storyTagOf,
 } from "../lib/catalog"
@@ -93,6 +95,87 @@ function FilterLink({
       {children}
     </a>
   )
+}
+
+/**
+ * La franja de arriba cuando hay relámpago: cuántas ofertas hay y cuánto falta para que termine la
+ * primera (la hora la dice el servidor). Al tocarla, la vitrina muestra solo las ofertas.
+ */
+function FlashBand({ products, go }: { products: CatalogProduct[]; go: (next: Filters) => void }) {
+  const flashes = products.flatMap((p) => (p.available && p.sale?.flash ? [p.sale.flash] : []))
+  const first = flashes.sort((a, b) => Date.parse(a.endsAt) - Date.parse(b.endsAt))[0]
+  if (!first) return null
+  return <FlashBandBody count={flashes.length} first={first} go={go} />
+}
+
+function FlashBandBody({
+  count,
+  first,
+  go,
+}: {
+  count: number
+  first: NonNullable<NonNullable<CatalogProduct["sale"]>["flash"]>
+  go: (next: Filters) => void
+}) {
+  const left = useFlashLeft(first)
+  if (left <= 0) return null
+  return (
+    <FilterLink
+      to={{ ...NO_FILTERS, group: "sale" }}
+      on={false}
+      className="sf-flash-band"
+      onGo={go}
+    >
+      <span className="sf-band-text">
+        ⚡ {count === 1 ? "Oferta relámpago ahora" : `${count} ofertas relámpago ahora`} ·{" "}
+        {count === 1 ? "termina en" : "la primera termina en"}
+      </span>
+      <ClockBoxes endsAt={first.endsAt} left={left} />
+    </FilterLink>
+  )
+}
+
+/**
+ * La cabecera de la página de una promoción (el link de Meta): su nombre y hasta cuándo, con el
+ * contador a la hora del servidor. Si terminó lo dice y los precios que se ven son los de hoy (D18).
+ */
+function PromoBanner({ promotion }: { promotion: PromotionInfo }) {
+  const left = useFlashLeft(promotion)
+  const over = promotion.state === "ended" || (promotion.state === "active" && left <= 0)
+  const countdown = promotion.state === "active" && promotion.flash && !over
+  return (
+    <section className="sf-flash-band sf-promo" data-state={over ? "ended" : promotion.state}>
+      <h2>{promotion.name}</h2>
+      {over ? (
+        <p>Esta promoción terminó el {promotion.endsOn}. Los precios que ves son los de hoy.</p>
+      ) : promotion.state === "scheduled" ? (
+        <p>Empieza el {promotion.startsOn}.</p>
+      ) : (
+        <p>
+          {countdown ? (
+            <>
+              ⚡ Termina en <time dateTime={promotion.endsAt}>{clockText(left)}</time> ·{" "}
+            </>
+          ) : null}
+          {promotion.endsText.charAt(0).toUpperCase() + promotion.endsText.slice(1)}
+        </p>
+      )}
+      <a href="/" className="sf-promo-all">
+        Ver toda la tienda
+      </a>
+    </section>
+  )
+}
+
+/** El contador propio de cada producto en relámpago, a la hora del servidor. */
+function CardClock({
+  flash,
+}: {
+  flash: NonNullable<NonNullable<CatalogProduct["sale"]>["flash"]>
+}) {
+  const left = useFlashLeft(flash)
+  if (left <= 0) return null
+  return <ClockBoxes endsAt={flash.endsAt} left={left} />
 }
 
 /** Hoja «Elige color y talla» al tocar «Lo quiero» en la historia de la portada. */
@@ -270,13 +353,30 @@ function ShelfCard({
           <s>{money(product.listCents, currency)}</s>
         ) : null}
       </span>
+      {product.available && product.sale?.flash ? (
+        <>
+          <CardClock flash={product.sale.flash} />
+          <span className="vp-muted">
+            {remainingText(product.sale.flash) ?? product.sale.flash.endsText}
+          </span>
+        </>
+      ) : null}
       {selectedSize && !sizeOk ? <span className="vp-muted">Sin talla {selectedSize}</span> : null}
     </a>
   )
 }
 
 /** La portada de la tienda: historia destacada, beneficios, grupos, talla, categorías y estante. */
-export function CatalogView({ catalog, initial }: { catalog: Catalog; initial: Filters }) {
+export function CatalogView({
+  catalog,
+  initial,
+  promotion,
+}: {
+  catalog: Catalog
+  initial: Filters
+  /** Es la página de una promoción: su cabecera y sus productos, sin la historia ni los filtros. */
+  promotion?: PromotionInfo
+}) {
   const { store, products } = catalog
   const link = store.link ?? ""
   const [filters, setFilters] = useState(initial)
@@ -368,6 +468,12 @@ export function CatalogView({ catalog, initial }: { catalog: Catalog; initial: F
 
           <main className="vp-main">
             <div className="vit">
+              {promotion ? (
+                <PromoBanner promotion={promotion} />
+              ) : (
+                <FlashBand products={products} go={go} />
+              )}
+
               {live?.heldUntil && cart.count > 0 ? (
                 <VpSofiBubble>
                   {live.customerName
@@ -384,7 +490,7 @@ export function CatalogView({ catalog, initial }: { catalog: Catalog; initial: F
                 <VpFreeBar currency={store.currency} note={freeNote} />
               ) : null}
 
-              {hero ? (
+              {hero && !promotion ? (
                 <section className="stage" aria-label="Destacados">
                   <div className="media">
                     {hero.photo ? (
@@ -497,7 +603,7 @@ export function CatalogView({ catalog, initial }: { catalog: Catalog; initial: F
                     </div>
                   </div>
                 </section>
-              ) : store.cover ? (
+              ) : store.cover && !promotion ? (
                 <section className="stage">
                   <div className="media">
                     <img src={store.cover} alt={store.name} />
@@ -508,7 +614,7 @@ export function CatalogView({ catalog, initial }: { catalog: Catalog; initial: F
                 </section>
               ) : null}
 
-              {benefits.length > 0 ? (
+              {benefits.length > 0 && !promotion ? (
                 <div className="benef" aria-label="Ventajas de la tienda">
                   {benefits.map((b) => (
                     <div key={b.title}>
@@ -521,7 +627,7 @@ export function CatalogView({ catalog, initial }: { catalog: Catalog; initial: F
 
               {products.length > 0 ? (
                 <>
-                  <div className="filtros">
+                  <div className="filtros" hidden={Boolean(promotion)}>
                     {groups.length > 0 ? (
                       <nav className="grupos" aria-label="Grupos">
                         {groups.map((g) => {
@@ -638,7 +744,11 @@ export function CatalogView({ catalog, initial }: { catalog: Catalog; initial: F
               ) : (
                 <div className="cat">
                   <div className="nada" role="status">
-                    <b>Pronto habrá productos aquí.</b>
+                    <b>
+                      {promotion
+                        ? "Los productos de esta promoción no están en la web."
+                        : "Pronto habrá productos aquí."}
+                    </b>
                     <span className="vp-muted">
                       Pregúntale a Sofi por lo que buscas o escríbele a {store.name}.
                     </span>

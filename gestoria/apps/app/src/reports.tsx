@@ -2,14 +2,15 @@ import { Badge, Button, Collapsible, CollapsibleContent, CollapsibleTrigger } fr
 import {
   AgentMark,
   AgentSurface,
+  EmptyState,
   ErrorState,
   KpiCard,
   LoadingState,
   ViewTabs,
 } from "@odentia/ui-patterns"
 import { useQuery } from "@tanstack/react-query"
-import { Link } from "@tanstack/react-router"
-import { ChevronDown } from "lucide-react"
+import { Link, useNavigate } from "@tanstack/react-router"
+import { BarChart3, ChevronDown } from "lucide-react"
 import { useState } from "react"
 import { api } from "./lib/api"
 import { CHANNELS, when } from "./lib/orders"
@@ -17,6 +18,7 @@ import { type ArgosBoard, type StoreReport, usd } from "./lib/sofi"
 import { money } from "./lib/store"
 import { toUrl } from "./lib/url-params"
 import { Row } from "./order/parts"
+import type { PromotionProfitData } from "./promotion-profit"
 import { StoreHeader, useStoreContext } from "./stores"
 
 /**
@@ -41,7 +43,27 @@ const PERIOD_WORDS: Record<Period, string> = {
   today: "hoy",
 }
 
+/** Reportes lo ven el Dueño y el Administrador: a Ventas se le dice que no le toca, no es un error. */
 export function ReportsPage() {
+  const { store } = useStoreContext()
+  const navigate = useNavigate()
+  if (!store.permissions.includes("reports.view"))
+    return (
+      <>
+        <StoreHeader title="Reportes" />
+        <EmptyState
+          icon={BarChart3}
+          title="Reportes lo ven el Dueño y el Administrador"
+          description="Lo que tú atiendes está en Pedidos y en Clientes."
+          actionLabel="Ir a Pedidos"
+          onAction={() => void navigate({ to: "/s/$id/orders", params: { id: store.id } })}
+        />
+      </>
+    )
+  return <ReportsView />
+}
+
+function ReportsView() {
   const { store } = useStoreContext()
   const [period, setPeriod] = useState<Period>("month")
   // Los periodos los cuenta el servidor con la hora de la tienda.
@@ -136,6 +158,7 @@ export function ReportsPage() {
             />
           </div>
           <Returns report={r.returns} period={period} />
+          <PromotionsReport />
           <section aria-labelledby="reporte-sofi" className="flex flex-col gap-3">
             <h2 id="reporte-sofi" className="flex items-center gap-2 text-lg font-bold">
               <AgentMark size="sm" />
@@ -243,6 +266,145 @@ function Returns({ report, period }: { report: StoreReport["returns"]; period: P
           </ul>
         )}
       </section>
+    </section>
+  )
+}
+
+/**
+ * «Promociones» (lienzo «Crear productos y promociones», tableros 05 y 10): cada promoción con lo
+ * vendido de sus pedidos pagados y, para quien ve los costos (`costs.view`), «Dejaste de cobrar» y
+ * «Te quedó». Las cuentas son del servidor (`promotion-report.ts`).
+ */
+function PromotionsReport() {
+  const { store } = useStoreContext()
+  const seesCosts = store.permissions.includes("costs.view")
+  const list = useQuery({
+    queryKey: ["promotion-profits", store.id],
+    queryFn: () =>
+      api<{ promotions: PromotionProfitData[] }>(`/api/stores/${store.id}/promotions/profit`),
+  })
+  const m = (cents: number) => money(cents, store.currency)
+  const promotions = list.data?.promotions ?? []
+  return (
+    <section aria-labelledby="reporte-promociones" className="flex flex-col gap-3">
+      <h2 id="reporte-promociones" className="text-lg font-bold">
+        Promociones
+      </h2>
+      {list.isPending ? <LoadingState message="Cargando las promociones…" /> : null}
+      {list.isError ? <ErrorState error={list.error} onRetry={() => void list.refetch()} /> : null}
+      {list.data ? (
+        <section className="elevated overflow-hidden rounded-xl border bg-card">
+          {promotions.length === 0 ? (
+            <p className="px-4 py-3 text-sm text-muted-foreground">Todavía no hay promociones.</p>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full text-sm">
+                <thead className="bg-surface-muted text-xs text-muted-foreground">
+                  <tr>
+                    <th scope="col" className="px-4 py-2 text-left font-semibold">
+                      Promoción
+                    </th>
+                    <th scope="col" className="px-4 py-2 text-right font-semibold">
+                      Pedidos
+                    </th>
+                    <th scope="col" className="px-4 py-2 text-right font-semibold">
+                      Vendido
+                    </th>
+                    {seesCosts ? (
+                      <>
+                        <th scope="col" className="px-4 py-2 text-right font-semibold">
+                          Dejaste de cobrar
+                        </th>
+                        <th scope="col" className="px-4 py-2 text-right font-semibold">
+                          Te quedó
+                        </th>
+                        <th scope="col" className="px-4 py-2 text-right font-semibold">
+                          Antes, sin promo
+                        </th>
+                      </>
+                    ) : null}
+                  </tr>
+                </thead>
+                <tbody className="divide-y">
+                  {promotions.map((p) => {
+                    const missing = p.costs?.missingCost.products ?? []
+                    const kept = p.costs?.keptCents ?? null
+                    const before = p.costs?.previousWeek.keptCents ?? null
+                    const difference = p.costs?.previousWeek.differenceCents ?? null
+                    return (
+                      <tr key={p.promotionId}>
+                        <td className="px-4 py-2 font-bold">{p.name}</td>
+                        <td className="px-4 py-2 text-right tabular-nums">{p.sold.orders}</td>
+                        <td className="px-4 py-2 text-right tabular-nums">{m(p.sold.cents)}</td>
+                        {seesCosts && p.costs ? (
+                          <>
+                            <td className="px-4 py-2 text-right tabular-nums">
+                              {m(p.leftUncollectedCents)}
+                            </td>
+                            <td className="px-4 py-2 text-right tabular-nums">
+                              {kept === null ? (
+                                <>
+                                  <span className="text-muted-foreground">
+                                    {p.sold.orders === 0 ? "—" : "Sin costo: no se sabe"}
+                                  </span>
+                                  {p.sold.orders > 0 && missing.length > 0 ? (
+                                    <Link
+                                      to="/s/$storeId/catalog/$productId"
+                                      params={{
+                                        storeId: store.id,
+                                        productId: missing[0].productId,
+                                      }}
+                                      className="block text-xs text-primary hover:underline"
+                                    >
+                                      Ponerlo ›
+                                    </Link>
+                                  ) : null}
+                                </>
+                              ) : kept < 0 ? (
+                                <span className="font-semibold text-destructive">−{m(-kept)}</span>
+                              ) : (
+                                <span className="font-semibold text-success">{m(kept)}</span>
+                              )}
+                              {missing.length > 0 && kept !== null ? (
+                                <span className="block text-xs text-muted-foreground">
+                                  sin contar {missing.map((one) => one.name).join(", ")}
+                                </span>
+                              ) : null}
+                            </td>
+                            <td className="px-4 py-2 text-right tabular-nums">
+                              {before === null ? (
+                                "—"
+                              ) : (
+                                <>
+                                  {m(before)}
+                                  {difference !== null ? (
+                                    <span
+                                      className={`block text-xs ${difference >= 0 ? "text-success" : "text-destructive"}`}
+                                    >
+                                      {difference >= 0 ? "+" : "−"}
+                                      {m(Math.abs(difference))}
+                                    </span>
+                                  ) : null}
+                                </>
+                              )}
+                            </td>
+                          </>
+                        ) : null}
+                      </tr>
+                    )
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
+          <p className="border-t px-4 py-3 text-xs text-muted-foreground">
+            Solo pedidos pagados.{" "}
+            {seesCosts
+              ? "«Te quedó» es lo vendido menos lo que costaron esos productos, el anuncio y el envío que cubriste; todavía sin la comisión del cobro. «Antes, sin promo» es la semana anterior con los mismos productos a su precio de siempre. El costo y lo que quedó solo los ven el Dueño y el Administrador."
+              : "El costo y lo que quedó solo los ven quienes pueden ver los costos."}
+          </p>
+        </section>
+      ) : null}
     </section>
   )
 }

@@ -225,15 +225,17 @@ export async function seedDemoSheet(tx: Db, storeId: string): Promise<void> {
       .set({ priceCents: 6500 })
       .where(eq(productVariant.id, blanca41.id))
 
-  // Una promoción solo de la talla 35 y otra solo de la negra (no se suman: va la mejor).
+  // Una promoción solo de la talla 35 y otra solo de la negra, una tras otra y después de
+  // «Cyber zapatillas» (que corre hasta dentro de 5 días): un producto está en una sola promoción
+  // por vez (D11).
   await tx.insert(productPromotion).values([
     {
       storeId,
       productId: zapatilla,
       name: "Liquidación talla 35",
       percentOff: 30,
-      startsOn: dateOnly(0),
-      endsOn: dateOnly(10),
+      startsOn: dateOnly(6),
+      endsOn: dateOnly(14),
       optionIndex: 1,
       optionValue: "35",
     },
@@ -242,8 +244,8 @@ export async function seedDemoSheet(tx: Db, storeId: string): Promise<void> {
       productId: zapatilla,
       name: "Negra de temporada",
       percentOff: 10,
-      startsOn: dateOnly(3),
-      endsOn: dateOnly(17),
+      startsOn: dateOnly(15),
+      endsOn: dateOnly(24),
       optionIndex: 0,
       optionValue: "negra",
     },

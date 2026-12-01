@@ -283,8 +283,14 @@ La app del Grupo Sallca para quien vende productos con envío por WhatsApp, Inst
 - Usar una propuesta pasa por la operación de siempre (`updateProductIn`, `saveGridIn`,
   `updatePhotoIn`; en la carga, `applyItem` y `joinPhotosIn`), con «Propuesta de la IA» en el
   historial. En un producto de una carga solo se usan el nombre, la categoría, la descripción y
-  el color; lo demás pasa a la ficha al «Crear» (`carryProposalsIn`). «Agregar desde fotos» es
-  una carga de un producto.
+  el color; lo demás pasa a la ficha al «Crear» (`carryProposalsIn`). «Nuevo producto» es una
+  carga de un producto (su borrador, `openDraft`/`storeDrafts`); «Crear producto»
+  (`createFromDraft`) lo pasa al catálogo con todo lo de la pantalla en una transacción, y lo
+  punteado que sigue en pantalla cuenta como aceptado (`settleItemProposalsIn`,
+  `settleProductProposalsIn`): nada pasa punteado a la ficha.
+- La descripción lleva solo `**negrita**`, `_cursiva_` y `- ` de lista (`description.ts`): una
+  función pasa lo guardado a WhatsApp y otra a la vitrina; Sofi y la vitrina no usan otra. La IA
+  la escribe como una historia corta en el tono de la tienda (`store_agent`), con sus categorías.
 - Nunca el precio, el peso ni las medidas, ni un dato que no se ve: la plantilla dice qué puede
   proponer (`visible` en `industries.ts`: «foto» o «etiqueta», que solo vale si está escrito en las
   fotos). Lo demás que la tienda necesita o tiene su pregunta se pregunta, desde la plantilla,
@@ -301,8 +307,9 @@ La app del Grupo Sallca para quien vende productos con envío por WhatsApp, Inst
 - Quitar el fondo no lo hace este modelo (solo lee imágenes): lo hace el navegador de la persona
   cuando lo pide, y el servidor recibe la propuesta ya hecha (`POST photos/:id/remove-background`).
 - En la pantalla, las propuestas usan las piezas comunes (`AiSuggestion`, `AiSuggestionBar`,
-  `AiSuggestionChips`, `AiQuestion` de `@odentia/ui-patterns`): «Agregar desde fotos»
-  (`apps/app/src/add-from-photos.tsx`; en el celular, «Tomar fotos» abre la cámara), los ✦ de la ficha
+  `AiSuggestionChips`, `AiQuestion` de `@odentia/ui-patterns`): «Nuevo producto»
+  (`apps/app/src/new-product.tsx`, con ✦ ✓ ✕ dentro de cada campo; en el celular, «Tomar fotos» abre
+  la cámara), los ✦ de la ficha
   (`product/ai.tsx`: «Completar», «Mejorar», «Aplicar todos») y «Juntar con IA» en «Cargar muchos»
   (`bulk-load-ai.tsx`). Usar en la ficha guarda antes el borrador. Una pregunta se responde en su
   campo de siempre. El tope y la IA apagada se dicen y nada se frena.

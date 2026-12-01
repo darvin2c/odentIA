@@ -862,6 +862,48 @@
       "when": 1796058226562,
       "tag": "0138_niubiz",
       "breakpoints": true
+    },
+    {
+      "idx": 139,
+      "version": "7",
+      "when": 1796072394889,
+      "tag": "0139_costo_al_pedir",
+      "breakpoints": true
+    },
+    {
+      "idx": 140,
+      "version": "7",
+      "when": 1796072519241,
+      "tag": "0140_costo_de_la_ficha",
+      "breakpoints": true
+    },
+    {
+      "idx": 141,
+      "version": "7",
+      "when": 1796072829010,
+      "tag": "0141_promociones_de_la_tienda",
+      "breakpoints": true
+    },
+    {
+      "idx": 142,
+      "version": "7",
+      "when": 1796073436850,
+      "tag": "0142_garantia_y_meta",
+      "breakpoints": true
+    },
+    {
+      "idx": 143,
+      "version": "7",
+      "when": 1796075629019,
+      "tag": "0143_borrador_y_alargar",
+      "breakpoints": true
+    },
+    {
+      "idx": 144,
+      "version": "7",
+      "when": 1796081537824,
+      "tag": "0144_devolucion_por_linea",
+      "breakpoints": true
     }
   ]
 }

@@ -65,6 +65,12 @@ export class StoreError extends Error {
  * pedidos a la vez incluidos) y aquí solo se traduce. Lo que no está en la tabla sigue su curso.
  */
 const CONSTRAINT_ERRORS: Record<string, () => StoreError> = {
+  promotion_item_no_overlap: () =>
+    new StoreError(
+      409,
+      "PROMOTION_CONFLICT",
+      "El producto ya está en otra promoción en esas fechas",
+    ),
   product_store_name_uidx: () =>
     new StoreError(409, "NAME_TAKEN", "Ya hay un producto con ese nombre", {
       name: "Ya hay un producto con ese nombre",

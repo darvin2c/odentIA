@@ -54,6 +54,7 @@ export async function seedDemoMedia(ownerDb: Db, storeId: string): Promise<strin
     .where(and(eq(product.storeId, storeId), eq(product.name, "Zapatilla urbana")))
   if (!zapatilla) return `${moved} archivo(s) al almacenamiento; falta la zapatilla para el video`
   await seedDemoLoad(ownerDb, storage, storeId)
+  await seedDraft(ownerDb, storage, storeId)
   const [black] = await ownerDb
     .select({ id: productColor.id })
     .from(productColor)
@@ -148,6 +149,69 @@ async function seedStaleLoad(ownerDb: Db, storage: Storage, storeId: string) {
 }
 
 const DAY_MS = 24 * 60 * 60 * 1000
+
+/**
+ * Un borrador de «Nuevo producto» (tablero 03): una carga abierta de un solo producto que se dejó
+ * a medias ayer, con su foto, su nombre, su descripción con formato y sus tallas. Sale en
+ * Catálogo con «Seguir»; no es del catálogo, así que ni la vitrina ni Sofi lo ven.
+ */
+async function seedDraft(ownerDb: Db, storage: Storage, storeId: string) {
+  const [open] = await ownerDb
+    .select({ id: bulkLoadItem.id })
+    .from(bulkLoadItem)
+    .innerJoin(bulkLoad, eq(bulkLoad.id, bulkLoadItem.loadId))
+    .where(
+      and(
+        eq(bulkLoad.storeId, storeId),
+        eq(bulkLoad.state, "open"),
+        eq(bulkLoadItem.name, "Zapatilla de lona negra"),
+      ),
+    )
+  if (open) return
+  const [load] = await ownerDb
+    .insert(bulkLoad)
+    .values({ storeId, createdBy: "semilla-lucia" })
+    .returning({ id: bulkLoad.id })
+  const sizes = ["38", "39", "40"]
+  const [item] = await ownerDb
+    .insert(bulkLoadItem)
+    .values({
+      storeId,
+      loadId: load!.id,
+      name: "Zapatilla de lona negra",
+      category: "Zapatillas",
+      description:
+        "**Para la que camina todo el día.**\nSales temprano y vuelves tarde: esta zapatilla va con el jean y con el vestido.\n\n- En negro o en blanco\n- Planta de goma\n_Escríbenos tu talla y te la separamos hoy._",
+      listPriceCents: 12900,
+      options: [
+        { name: "Color", values: ["negra", "blanca"] },
+        { name: "Talla", values: sizes },
+      ],
+      variants: ["negra", "blanca"].flatMap((color) =>
+        sizes.map((size) => ({ values: [color, size], stock: 0 })),
+      ),
+    })
+    .returning({ id: bulkLoadItem.id })
+  const bytes = new Uint8Array(await readFile(new URL("./seed-photos/black-1.jpg", import.meta.url)))
+  const id = crypto.randomUUID()
+  const folder = importPhotoFolder(storeId, load!.id, id)
+  const stored = await storePhoto(storage, folder, bytes)
+  await ownerDb.insert(bulkLoadPhoto).values({
+    id,
+    storeId,
+    loadId: load!.id,
+    itemId: item!.id,
+    fileName: "IMG_0431.jpg",
+    objectKey: folder,
+    ...stored,
+    createdBy: "semilla-lucia",
+  })
+  // La base la marca tocada al sumarle la foto: se deja como la tocó ayer.
+  await ownerDb
+    .update(bulkLoad)
+    .set({ touchedAt: new Date(Date.now() - DAY_MS) })
+    .where(eq(bulkLoad.id, load!.id))
+}
 
 /**
  * Una carga de ejemplo abierta (tablero 7): tres fotos, una zapatilla lista para revisar con su

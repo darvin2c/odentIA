@@ -4,17 +4,20 @@ import {
   productColor,
   productLink,
   productPhoto,
-  productPromotion,
   productQuestion,
+  promotion,
+  promotionItem,
   store,
   storeDeliveryMethod,
   storeImage,
   storeLink,
   storePaymentMethod,
 } from "@gestoria/db"
-import { and, asc, desc, eq, gte, inArray, isNotNull, lte, or, sql } from "drizzle-orm"
+import { and, asc, desc, eq, inArray, isNotNull, or, sql } from "drizzle-orm"
+import { z } from "zod"
 import type { Person } from "./account.js"
 import { colorsIn, productRow, type SaleState, saleStateOf } from "./catalog.js"
+import { descriptionForStorefront, plainDescription } from "./description.js"
 import type { Storage } from "./files.js"
 import { INDUSTRIES, templateIn } from "./industries.js"
 import { photoFile } from "./keys.js"
@@ -26,14 +29,16 @@ import {
   shownMediaIn,
 } from "./media.js"
 import { variantPrices } from "./orders.js"
-import { autoUnitCents } from "./pricing.js"
+import { autoUnit, autoUnitCents } from "./pricing.js"
+import { promotionStateOf } from "./promotions.js"
 import { returnPolicyIn } from "./return-cases.js"
 import { policyLines } from "./return-policy.js"
 import { COLLECTION_RANK } from "./settings.js"
 import { dateWords, valueText } from "./sofi/product-sheet.js"
 import { contactLinks } from "./store-rules.js"
 import { inStore } from "./stores.js"
-import { storeClockIn } from "./time.js"
+import { dayIn, storeClockIn } from "./time.js"
+import { resolveWarranty, storefrontWarranty, storeWarrantyIn } from "./warranty.js"
 
 /**
  * La página de un producto en la vitrina de la tienda (lienzo «La ficha del producto», «Vitrina
@@ -71,6 +76,31 @@ function stateText(row: {
   }
 }
 
+/** Cuándo termina una relámpago, en palabras y a la hora de la tienda (no la del celular). */
+export function flashEndsText(timeZone: string, endsAt: Date, now: Date): string {
+  const time = new Intl.DateTimeFormat("es-PE", {
+    hour: "numeric",
+    minute: "2-digit",
+    hour12: true,
+    timeZone,
+  }).format(endsAt)
+  const day = dayIn(timeZone, endsAt)
+  return day === dayIn(timeZone, now)
+    ? `hoy hasta las ${time}`
+    : `hasta el ${dateWords(day)} a las ${time}`
+}
+
+/** Una relámpago a la vista: el contador sale de la hora del servidor, no del celular (D14). */
+export interface FlashOffer {
+  endsAt: string
+  /** La hora de fin en palabras, a la hora de la tienda: «hoy hasta las 9:00 p. m.». */
+  endsText: string
+  serverNow: string
+  /** Cuántas quedan de la oferta (el tope de la oferta, no el stock); null: sin tope. */
+  remaining: number | null
+  unitLimit: number | null
+}
+
 export interface ShowcaseVariant {
   id: string
   color: string | null
@@ -82,7 +112,13 @@ export interface ShowcaseVariant {
   /** Cuántas quedan, solo si son pocas; null si hay más o se vende sin stock. */
   left: number | null
   /** La promoción de esta variante, con su último día en palabras («8 de diciembre»). */
-  promotion: { name: string; percentOff: number; endsOn: string; until: string } | null
+  promotion: {
+    name: string
+    percentOff: number | null
+    endsOn: string
+    until: string
+    flash?: FlashOffer
+  } | null
   /**
    * El precio por cantidad de esta variante, con la misma regla del pedido (`autoUnitCents`): desde
    * cuántas unidades del producto y a cuánto cada una. Solo lo que baja de su precio de una.
@@ -218,27 +254,19 @@ export async function showcaseIn(
   storeId: string,
   productId: string,
   seconds: number,
+  now = new Date(),
 ) {
   const row = await productRow(db, storeId, productId)
-  const { today } = await storeClockIn(db, storeId)
-  const variants = await variantPrices(db, storeId, today, undefined, productId)
+  const { today, timeZone } = await storeClockIn(db, storeId, now)
+  const variants = await variantPrices(db, storeId, today, undefined, productId, { now })
   const colorIndex = row.colorOption
   const colors = await colorsIn(db, row)
   const sizeIndex = row.options.findIndex((_, i) => i !== colorIndex)
-  const promotions = await db
-    .select({ name: productPromotion.name, endsOn: productPromotion.endsOn })
-    .from(productPromotion)
-    .where(
-      and(
-        eq(productPromotion.productId, productId),
-        lte(productPromotion.startsOn, today),
-        gte(productPromotion.endsOn, today),
-      ),
-    )
   const shown: ShowcaseVariant[] = variants.map((v) => {
     const price = autoUnitCents(v.pricing, 1)
     const available = v.stock > 0 || v.sellsWithoutStock
-    const endsOn = promotions.find((p) => p.name === v.promotion)?.endsOn ?? today
+    const offer = autoUnit(v.pricing, 1).reason === "promocion" ? v.pricing.promotion : null
+    const endsOn = offer ? dayIn(timeZone, new Date(offer.endsAt.getTime() - 1)) : today
     return {
       id: v.id,
       color: colorIndex === null ? null : (v.optionValues[colorIndex] ?? null),
@@ -248,15 +276,31 @@ export async function showcaseIn(
       available,
       left: !v.sellsWithoutStock && v.stock > 0 && v.stock <= FEW ? v.stock : null,
       promotion:
-        v.promotion && v.pricing.percentOff
+        v.promotion && offer
           ? {
               name: v.promotion,
               percentOff: v.pricing.percentOff,
+              ...(offer.flash
+                ? {
+                    flash: {
+                      endsAt: offer.endsAt.toISOString(),
+                      endsText: flashEndsText(timeZone, offer.endsAt, now),
+                      serverNow: now.toISOString(),
+                      remaining: offer.remaining,
+                      unitLimit: offer.unitLimit,
+                    },
+                  }
+                : {}),
               endsOn,
               until: dateWords(endsOn),
             }
           : null,
-      tiers: [...new Set(v.pricing.quantityPrices.map((q) => q.minQuantity))]
+      tiers: [
+        ...new Set([
+          ...v.pricing.quantityPrices.map((q) => q.minQuantity),
+          offer?.minQuantity ?? 1,
+        ]),
+      ]
         .filter((n) => n > 1)
         .sort((a, b) => a - b)
         .map((minQuantity) => ({ minQuantity, unitCents: autoUnitCents(v.pricing, minQuantity) }))
@@ -330,7 +374,9 @@ export async function showcaseIn(
       id: row.id,
       name: row.name,
       category: row.category,
-      description: row.description,
+      // Sin marcas para quien lee de corrido (SEO, búsqueda); con ellas, en bloques para pintar.
+      description: plainDescription(row.description),
+      descriptionBlocks: descriptionForStorefront(row.description),
       slug: row.webSlug,
       visible: row.webVisible,
       state,
@@ -341,6 +387,7 @@ export async function showcaseIn(
       sizes: sizeIndex < 0 ? [] : row.options[sizeIndex]!.values,
       variants: shown,
       answers: answers.map((a) => ({ question: a.question, answer: a.answer! })),
+      warranty: storefrontWarranty(resolveWarranty(row, await storeWarrantyIn(db, storeId))),
       facts: template
         .map((field) => ({
           label: field.label,
@@ -407,7 +454,14 @@ export interface CatalogProduct {
   /** Sus variantes cuestan distinto: se dice «Desde». */
   from: boolean
   /** La promoción de hoy; `all`: vale para todo lo que se puede pedir (si no, solo en algunas). */
-  sale: { percentOff: number; all: boolean } | null
+  sale: {
+    /** Solo si es «un porcentaje menos»; con precio especial, null (la web dice su nombre). */
+    percentOff: number | null
+    all: boolean
+    name: string
+    /** Una relámpago: hasta cuándo, cuántas quedan y la hora del servidor (D14). */
+    flash: FlashOffer | null
+  } | null
   available: boolean
   arrivedToday?: boolean
   colors: { value: string; hex: string | null; hex2: string | null }[]
@@ -442,8 +496,11 @@ async function catalogIn(
   storage: Storage | null | undefined,
   storeId: string,
   seconds: number,
+  now = new Date(),
+  /** Solo estos productos (la página de una promoción); sin lista, todo el catálogo. */
+  only?: string[],
 ) {
-  const { today, timeZone } = await storeClockIn(db, storeId)
+  const { today, timeZone } = await storeClockIn(db, storeId, now)
   const dayFmt = new Intl.DateTimeFormat("en-CA", { timeZone })
   const rows = await db
     .select({
@@ -467,12 +524,16 @@ async function catalogIn(
         eq(product.storeId, storeId),
         eq(product.webVisible, true),
         sql`${product.status} is distinct from 'discontinued'`,
+        only ? inArray(product.id, only) : undefined,
       ),
     )
     // Lo último que entró al catálogo, primero.
     .orderBy(desc(product.createdAt), asc(product.name))
   const ids = rows.map((r) => r.id)
-  const variantsBy = Map.groupBy(await variantPrices(db, storeId, today), (v) => v.productId)
+  const variantsBy = Map.groupBy(
+    await variantPrices(db, storeId, today, undefined, undefined, { now }),
+    (v) => v.productId,
+  )
   const looks = ids.length
     ? await db
         .select()
@@ -513,7 +574,14 @@ async function catalogIn(
       const orderable = variants.filter((v) => v.available)
       const pool = orderable.length ? orderable : variants
       const cheapest = pool.reduce((a, b) => (b.priceCents < a.priceCents ? b : a))
-      const promoted = pool.filter((v) => v.promotion && v.pricing.percentOff)
+      // En promoción: la que de verdad baja el precio de una unidad (D14: solo si queda oferta).
+      const promoted = pool.filter(
+        (v) => v.pricing.promotion && autoUnit(v.pricing, 1).reason === "promocion",
+      )
+      const flashes = promoted.flatMap((v) =>
+        v.pricing.promotion?.flash ? [v.pricing.promotion] : [],
+      )
+      const firstFlash = flashes.sort((a, b) => a.endsAt.getTime() - b.endsAt.getTime())[0]
       const sizeIndex = sizeOptionOf(row)
       const withSize = new Set(orderable.map((v) => v.optionValues[sizeIndex]))
       const stock = variants.reduce((n, v) => n + v.stock, 0)
@@ -536,10 +604,22 @@ async function catalogIn(
         from: pool.some((v) => v.priceCents !== cheapest.priceCents),
         sale: promoted.length
           ? {
-              percentOff: Math.max(...promoted.map((v) => v.pricing.percentOff!)),
+              percentOff: promoted.every((v) => v.pricing.percentOff)
+                ? Math.max(...promoted.map((v) => v.pricing.percentOff!))
+                : null,
               all:
                 promoted.length === pool.length &&
-                new Set(promoted.map((v) => v.pricing.percentOff)).size === 1,
+                new Set(promoted.map((v) => v.priceCents)).size === 1,
+              name: promoted[0]!.pricing.promotion!.name,
+              flash: firstFlash
+                ? {
+                    endsAt: firstFlash.endsAt.toISOString(),
+                    endsText: flashEndsText(timeZone, firstFlash.endsAt, now),
+                    serverNow: now.toISOString(),
+                    remaining: firstFlash.remaining,
+                    unitLimit: firstFlash.unitLimit,
+                  }
+                : null,
             }
           : null,
         available: orderable.length > 0,
@@ -584,6 +664,65 @@ export async function publicCatalog(
     .from(storeLink)
     .where(eq(storeLink.name, link))
   return found ? catalogIn(ownerDb, storage, found.storeId, PUBLIC_LINK_SECONDS) : null
+}
+
+/**
+ * La página de una promoción en la vitrina (`/promo/<id>`, el link de las publicaciones de Meta):
+ * su nombre, hasta cuándo (con la hora del servidor) y sus productos que se ven en la web, con el
+ * precio de promoción. Si ya terminó, lo dice y los productos salen con el precio de hoy (D18).
+ * Una promoción que no existe o es de otra tienda es null (404).
+ */
+export async function publicPromotion(
+  ownerDb: Db,
+  storage: Storage | null | undefined,
+  link: string,
+  promotionId: string,
+  now = new Date(),
+) {
+  if (!/^[a-z0-9-]{3,63}$/.test(link) || !z.uuid().safeParse(promotionId).success) return null
+  const [found] = await ownerDb
+    .select({ storeId: storeLink.storeId })
+    .from(storeLink)
+    .where(eq(storeLink.name, link))
+  if (!found) return null
+  const [promo] = await ownerDb
+    .select()
+    .from(promotion)
+    .where(and(eq(promotion.storeId, found.storeId), eq(promotion.id, promotionId)))
+  if (!promo) return null
+  const items = await ownerDb
+    .select({ productId: promotionItem.productId })
+    .from(promotionItem)
+    .where(and(eq(promotionItem.storeId, found.storeId), eq(promotionItem.promotionId, promo.id)))
+  const { timeZone } = await storeClockIn(ownerDb, found.storeId, now)
+  const state = promotionStateOf(promo, now)
+  // Terminada antes de lo previsto: la hora real de fin.
+  const endsAt = promo.endedAt && promo.endedAt < promo.endsAt ? promo.endedAt : promo.endsAt
+  const catalog = await catalogIn(
+    ownerDb,
+    storage,
+    found.storeId,
+    PUBLIC_LINK_SECONDS,
+    now,
+    items.map((i) => i.productId),
+  )
+  return {
+    store: catalog.store,
+    products: catalog.products,
+    promotion: {
+      id: promo.id,
+      name: promo.name,
+      state,
+      flash: promo.flash,
+      endsAt: endsAt.toISOString(),
+      /** «hoy hasta las 9:00 p. m.» o «hasta el 8 de diciembre a las 9:00 p. m.». */
+      endsText: flashEndsText(timeZone, endsAt, now),
+      /** El día del fin en palabras: «8 de diciembre». */
+      endsOn: dateWords(dayIn(timeZone, new Date(endsAt.getTime() - 1))),
+      startsOn: dateWords(dayIn(timeZone, promo.startsAt)),
+      serverNow: now.toISOString(),
+    },
+  }
 }
 
 /**

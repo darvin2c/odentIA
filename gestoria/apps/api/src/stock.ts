@@ -1,5 +1,5 @@
 import { accountCopy, type Db, productVariant, stockMovement } from "@gestoria/db"
-import { and, desc, eq, inArray, isNotNull, like, or, sql } from "drizzle-orm"
+import { and, desc, eq, inArray, like, or, sql } from "drizzle-orm"
 import { z } from "zod"
 import type { Person } from "./account.js"
 import { can } from "./permissions.js"
@@ -272,41 +272,69 @@ export async function recordReturn(
   lines: ReturnLine[],
 ) {
   return stockGuard(async () => {
+    // Una variante puede volver en dos filas (dos líneas del pedido entregado, a precios distintos):
+    // el kardex lleva un solo movimiento por variante, tipo y referencia (índice único).
+    const joined = new Map<string, ReturnLine & { kind: NonNullable<ReturnLine["kind"]> }>()
     for (const line of lines) {
       const kind = line.kind ?? "return"
+      const key = `${line.variantId}|${kind}`
+      const had = joined.get(key)
+      joined.set(key, {
+        ...line,
+        kind,
+        quantity: (had?.quantity ?? 0) + line.quantity,
+        reason: had && had.reason !== line.reason ? `${had.reason}; ${line.reason}` : line.reason,
+      })
+    }
+    for (const line of joined.values()) {
       await tx.insert(stockMovement).values({
         storeId,
         variantId: line.variantId,
-        kind,
-        quantity: kind === "return" ? line.quantity : -line.quantity,
+        kind: line.kind,
+        quantity: line.kind === "return" ? line.quantity : -line.quantity,
         reason: line.reason,
         reference,
         actorUserId,
       })
     }
-    return lines.length
+    return joined.size
   })
 }
 
+/** De dónde viene el costo de un producto: de lo puesto a mano en la ficha o de una entrada de stock. */
+export interface CostOrigin {
+  /** Nulo: se quitó a mano y no hay costo. */
+  cents: number | null
+  kind: "manual" | "entry"
+  at: Date
+  /** Quién lo puso a mano (cuenta de la persona); nulo en una entrada. */
+  by: string | null
+}
+
 /**
- * Lo que costó un producto según su kardex: la última entrada con costo de cada variante y, de
- * esas, la más cara. Así el aviso del mínimo no se queda corto cuando una variante costó más
- * (la blanca a 68 y la negra a 55: avisa con 68).
+ * El costo del producto es el más nuevo entre el puesto a mano en la ficha y la última entrada de
+ * stock con costo (incluidas las variantes retiradas), con su origen (lienzo de productos, D22).
  */
+export async function costOriginIn(tx: Db, productId: string): Promise<CostOrigin | null> {
+  const [row] = await tx.execute<{
+    cost: number | null
+    kind: "manual" | "entry"
+    at: Date | string
+    by: string | null
+  }>(sql`
+    select cost, kind, at, by from (
+      select cost_cents as cost, 'manual' as kind, cost_set_at as at, cost_set_by as by, id from product
+      where id = ${productId} and cost_set_at is not null
+      union all
+      select m.unit_cost_cents, 'entry', m.created_at, null, m.id from stock_movement m
+      join product_variant v on v.id = m.variant_id
+      where v.product_id = ${productId} and m.kind = 'entry' and m.unit_cost_cents is not null
+    ) costs order by at desc, id desc limit 1
+  `)
+  return row ? { cents: row.cost, kind: row.kind, at: new Date(row.at), by: row.by } : null
+}
+
+/** El último costo escrito en la ficha o en una entrada, incluidas las variantes retiradas. */
 export async function lastEntryCost(tx: Db, productId: string): Promise<number | null> {
-  // También las variantes quitadas: su costo sigue siendo lo que costó el producto.
-  const rows = await tx
-    .selectDistinctOn([stockMovement.variantId], { cost: stockMovement.unitCostCents })
-    .from(stockMovement)
-    .innerJoin(productVariant, eq(productVariant.id, stockMovement.variantId))
-    .where(
-      and(
-        eq(productVariant.productId, productId),
-        eq(stockMovement.kind, "entry"),
-        isNotNull(stockMovement.unitCostCents),
-      ),
-    )
-    .orderBy(stockMovement.variantId, desc(stockMovement.createdAt), desc(stockMovement.id))
-  const costs = rows.map((row) => row.cost).filter((cost): cost is number => cost !== null)
-  return costs.length > 0 ? Math.max(...costs) : null
+  return (await costOriginIn(tx, productId))?.cents ?? null
 }

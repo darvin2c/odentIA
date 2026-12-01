@@ -51,6 +51,10 @@ function sheet(stock: { "35": number; "36": number }): Sheet {
     fromCents: 12900,
     toCents: 12900,
     lastCostCents: null,
+    costOrigin: null,
+    warranty: { kind: "store", duration: null, covers: null },
+    warrantyStore: "30 días, fallas de fábrica",
+    warrantyStoreChosen: true,
     costWarning: null,
     updatedAt: "2026-11-27T00:00:00.000Z",
   }

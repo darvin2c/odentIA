@@ -19,7 +19,6 @@ import { api } from "./lib/api"
 import {
   CREDIT_OPTIONS,
   DAY_OPTIONS,
-  FAULT_OPTIONS,
   FIRST_OPTIONS,
   FREE_OPTIONS,
   MONEY_OPTIONS,
@@ -38,6 +37,7 @@ import {
 } from "./lib/return-policy"
 import { CONFIG_HOME_PATH } from "./lib/settings"
 import { StoreHeader, useStoreContext } from "./stores"
+import { DurationChips } from "./warranty-fields"
 
 /**
  * La política de cambios y devoluciones (lienzo de Pedidos, tablero 11; Configuración › Vender):
@@ -79,7 +79,9 @@ interface PolicyValues {
   refunds: ReturnPolicy["refunds"]
   exchangeDays: string
   refundDays: string
-  faultDays: string
+  warranty: ReturnPolicy["warranty"]
+  warrantyDuration: string | null
+  warrantyCovers: string
   unused: boolean
   withTag: boolean
   withBox: boolean
@@ -101,7 +103,7 @@ const valuesOf = (policy: ReturnPolicy): PolicyValues => ({
   ...policy,
   exchangeDays: String(policy.exchangeDays),
   refundDays: String(policy.refundDays),
-  faultDays: String(policy.faultDays),
+  warrantyCovers: policy.warrantyCovers ?? "",
   creditMonths: policy.creditMonths === null ? "no" : (String(policy.creditMonths) as "6" | "12"),
   freeExchanges: String(policy.freeExchanges),
 })
@@ -110,7 +112,7 @@ const policyOf = (values: PolicyValues): ReturnPolicy => ({
   ...values,
   exchangeDays: Number(values.exchangeDays),
   refundDays: Number(values.refundDays),
-  faultDays: Number(values.faultDays),
+  warrantyCovers: values.warrantyCovers.trim() || null,
   creditMonths: values.creditMonths === "no" ? null : (Number(values.creditMonths) as 6 | 12),
   freeExchanges: Number(values.freeExchanges),
 })
@@ -151,7 +153,6 @@ function PolicyForm({ screen }: { screen: PolicyScreen }) {
     name:
       | "exchangeDays"
       | "refundDays"
-      | "faultDays"
       | "onSale"
       | "offerFirst"
       | "creditMonths"
@@ -167,7 +168,7 @@ function PolicyForm({ screen }: { screen: PolicyScreen }) {
           label={label}
           description={description}
           options={
-            name === "exchangeDays" || name === "refundDays" || name === "faultDays"
+            name === "exchangeDays" || name === "refundDays"
               ? withCurrent(options, String(field.state.value), `${field.state.value} días`)
               : options
           }
@@ -242,12 +243,42 @@ function PolicyForm({ screen }: { screen: PolicyScreen }) {
             {chips("refunds", "Devoluciones de dinero", REFUND_OPTIONS)}
             {select("exchangeDays", "Plazo para cambios", DAY_OPTIONS, "Días desde la entrega.")}
             {select("refundDays", "Plazo para devoluciones", DAY_OPTIONS, "Días desde la entrega.")}
-            {select(
-              "faultDays",
-              "Si vino con falla",
-              FAULT_OPTIONS,
-              "La garantía: cuántos días desde la entrega se cambia o se devuelve lo que vino fallado.",
-            )}
+          </Group>
+          <Group title="Garantía de la tienda">
+            <form.AppField name="warrantyDuration">
+              {() => (
+                <FormFieldGroup
+                  legend="Cuánto dura"
+                  description="Vale para todos tus productos. Un producto puede tener otra o ninguna, en su ficha."
+                >
+                  {(control) => (
+                    <DurationChips
+                      label="Cuánto dura la garantía de la tienda"
+                      withNone
+                      none={values.warranty === "none"}
+                      value={values.warranty === "none" ? null : values.warrantyDuration}
+                      describedBy={control.describedBy}
+                      invalid={control.invalid || !!preview.fields.warrantyDuration}
+                      onChange={(duration) => {
+                        form.setFieldValue("warranty", duration === null ? "none" : "custom")
+                        form.setFieldValue("warrantyDuration", duration)
+                      }}
+                    />
+                  )}
+                </FormFieldGroup>
+              )}
+            </form.AppField>
+            {values.warranty === "custom" ? (
+              <form.AppField name="warrantyCovers">
+                {(field) => (
+                  <field.TextField
+                    label="Qué cubre (opcional)"
+                    description="Sofi lo dice con estas palabras, tal cual. Por ejemplo: Fallas de fábrica."
+                    maxLength={300}
+                  />
+                )}
+              </form.AppField>
+            ) : null}
           </Group>
           <Group title="Las condiciones">
             {toggle("unused", "Sin uso")}

@@ -1392,6 +1392,64 @@
   cursor: pointer;
 }
 
+/* Relámpago: el contador y cuántas quedan (D14); el servidor es el que sabe la hora. */
+.vv .flash-note {
+  margin: 8px 0 0;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: color-mix(in oklab, var(--vv-brand) 10%, white);
+  color: var(--vv-ink);
+  font-size: 14px;
+}
+.vv .flash-note p {
+  margin: 0;
+}
+.vv .flash-note .fine {
+  opacity: 0.8;
+  font-size: 13px;
+}
+.vv .flash-note .flash-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: -10px -12px 8px;
+  padding: 8px 12px;
+  border-radius: 12px 12px 0 0;
+  background: #17171a;
+  color: #fff;
+  font-size: 13px;
+}
+.vv .flash-note .sf-clock b {
+  background: #fff;
+  color: #17171a;
+}
+.vv .flash-note .sf-clock i {
+  color: #fff;
+}
+.vv .flash-meter {
+  display: block;
+  height: 6px;
+  margin: 0 0 6px;
+  border-radius: 999px;
+  background: color-mix(in oklab, var(--vv-brand) 15%, white);
+  overflow: hidden;
+}
+.vv .flash-meter i {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--vv-brand);
+}
+.vv .flash-clock {
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+  color: var(--vv-brand);
+}
+.vv .flash-reload {
+  text-decoration: underline;
+  font-weight: 600;
+}
 /* ============================================================================
  * Prototipo aprobado de la vitrina (`vitrina.src.html` + tablero 16 «La vitrina final»).
  * Reutiliza clases, medidas, colores, tipografía y animaciones del prototipo.
@@ -3627,4 +3685,11 @@ html.sofi-open .vp.web .sofi-cab {
     animation: none !important;
     transition: none !important;
   }
+}
+/* Garantía del producto («Garantía: 18 meses»); nada si la tienda no eligió. */
+.vp .vp-warranty {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--ink);
 }

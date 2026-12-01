@@ -7,11 +7,13 @@ import {
   storeEvent,
   storeInvitation,
   storeMember,
+  storeReturnPolicy,
   storeSupportAccess,
 } from "@gestoria/db"
 import type { AccountState } from "@odentia/contract"
 import { and, eq, isNull } from "drizzle-orm"
 import { saveState } from "./contract.js"
+import { faultDaysCopy, RECOMMENDED } from "./return-policy.js"
 import { recomputeStoreIn } from "./customer-groups.js"
 import type { Buckets } from "./files.js"
 import { seedDemoProposals } from "./seed-ai.js"
@@ -42,8 +44,11 @@ import { seedDemoOrderInside } from "./seed-order-detail.js"
 import { seedDemoCorrections, seedDemoOrders, seedDemoPartPayment } from "./seed-orders.js"
 import { seedDemoPayments } from "./seed-payment-methods.js"
 import { seedDemoPaymentRules } from "./seed-payment-rules.js"
+import { seedDemoPromotionProfit } from "./seed-promotion-profit.js"
 import { seedDemoSheet } from "./seed-product-sheet.js"
+import { seedDemoPromotions } from "./seed-promotions.js"
 import { seedDemoProfiles } from "./seed-profile.js"
+import { seedDemoPromotionMeta } from "./seed-promotion-meta.js"
 import { seedDemoReturns } from "./seed-return-cases.js"
 import { seedDemoSofi, seedDemoSofiKnows } from "./seed-sofi.js"
 import { seedDemoStoreData } from "./seed-store-details.js"
@@ -163,6 +168,21 @@ export async function seedDemoStore(
     await seedDemoOnDelivery(tx as unknown as Db, DEMO_STORE_ID)
     await seedDemoDispatchWeek(tx as unknown as Db, DEMO_STORE_ID)
     await seedDemoPaymentRules(tx as unknown as Db, DEMO_STORE_ID)
+    // Sus cambios y devoluciones con la garantía de la tienda (lienzo de productos, tablero 04):
+    // la recomendada para calzado, 30 días por fallas de fábrica.
+    await tx
+      .insert(storeReturnPolicy)
+      .values({
+        storeId: DEMO_STORE_ID,
+        ...RECOMMENDED.footwear,
+        warrantyDuration: "P30D",
+        warrantyCovers: "Fallas de fábrica.",
+        faultDays: faultDaysCopy({ ...RECOMMENDED.footwear, warrantyDuration: "P30D" }),
+        updatedBy: "semilla-rosa",
+      })
+      .onConflictDoNothing()
+    await seedDemoPromotionProfit(tx as unknown as Db, DEMO_STORE_ID)
+    await seedDemoPromotionMeta(tx as unknown as Db, DEMO_STORE_ID)
     await seedDemoSetupDone(tx as unknown as Db, DEMO_STORE_ID)
     await seedDemoNewStore(tx as unknown as Db)
     // Quien va a usar la demo, si ya entró alguna vez a gestorIA (su copia de la cuenta).
@@ -187,6 +207,8 @@ export async function seedDemoStore(
         guest?.userId,
       )
     }
+    // Las promociones al final: lo que se pidió antes no cambia de precio por una relámpago de hoy.
+    await seedDemoPromotions(tx as unknown as Db, DEMO_STORE_ID)
   })
 }
 

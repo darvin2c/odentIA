@@ -249,7 +249,30 @@ export interface OrderLine {
   floorUnitCents: number
   unitCents: number
   gift: boolean
+  /** La promoción con que se vendió la línea; null si no llevó ninguna. */
+  promotionName?: string | null
   photoId: string | null
+}
+
+/**
+ * Una variante puede ir en dos líneas del pedido (lo anotado y lo añadido a otro precio, tras un
+ * «Cambiar»). Lo que escribe la persona es una fila por variante: aquí se juntan, con la cantidad
+ * total y cuántas líneas eran.
+ */
+export function joinLines<T extends { variantId: string; quantity: number }>(
+  lines: T[],
+): (T & { parts: number })[] {
+  const out = new Map<string, T & { parts: number }>()
+  for (const line of lines) {
+    const had = out.get(line.variantId)
+    out.set(
+      line.variantId,
+      had
+        ? { ...had, quantity: had.quantity + line.quantity, parts: had.parts + 1 }
+        : { ...line, parts: 1 },
+    )
+  }
+  return [...out.values()]
 }
 
 export interface OrderPayment {
@@ -421,6 +444,10 @@ export interface OrderDetail {
   /** Conectada, pero ya no deja cobrar: venció su permiso o se quitó. */
   linkBroken: boolean
   cancelReason: string | null
+  /** Anulado al vencer una relámpago: un pago que llegue se acepta a ese precio o se devuelve. */
+  flashExpired: boolean
+  /** Aceptarlo pasaría el tope de la relámpago: cuántas quedan y cuántas lleva; avisa, no frena. */
+  flashOver: { name: string; left: number; units: number } | null
   createdAt: string
   balance: Balance
   /** «Pagado»: no falta cobrar y todo está confirmado. */

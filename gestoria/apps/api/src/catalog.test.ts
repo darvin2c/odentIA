@@ -653,14 +653,21 @@ describe("el stock y su kardex (decisión 3)", () => {
 
 describe("el precio mínimo y el aviso del costo (tablero 14)", () => {
   it("avisa si queda cerca o bajo el último costo del kardex, y deja guardar igual", async () => {
-    // La negra entró después y más barata: el aviso usa la variante que más costó.
+    // La entrada más reciente sigue a la ficha, aunque sea de otra variante y cueste menos.
     const detail = (await call("rosa", "GET", `${base}/products/${zapatilla}`)).json.product
     await call("rosa", "POST", `${base}/variants/${variantOf(detail, "negra", "38")}/movements`, {
       kind: "entry",
       quantity: 1,
       unitCostCents: 5500,
     })
+    const afterEntry = await call("rosa", "GET", `${base}/products/${zapatilla}`)
+    expect(afterEntry.json.product.lastCostCents).toBe(5500)
+    expect(
+      (await call("lucia", "PATCH", `${base}/products/${zapatilla}`, { unitCostCents: 6800 }))
+        .status,
+    ).toBe(403)
     const near = await call("rosa", "PATCH", `${base}/products/${zapatilla}`, {
+      unitCostCents: 6800,
       minPriceCents: 7000,
     })
     expect(near.status).toBe(200)
@@ -698,6 +705,44 @@ describe("el precio mínimo y el aviso del costo (tablero 14)", () => {
       (await call("lucia", "PATCH", `${base}/products/${zapatilla}`, { minPriceCents: 5000 }))
         .status,
     ).toBe(403)
+  })
+
+  it("el costo vale el más nuevo entre lo puesto a mano y la última entrada, dice de dónde viene y solo lo ve quien ve costos (D22)", async () => {
+    const url = `${base}/products/${zapatilla}`
+    const detail = (await call("rosa", "GET", url)).json.product
+    // Lo puesto a mano por Rosa: es el costo y la ficha dice quién lo puso.
+    const manual = await call("rosa", "PATCH", url, { unitCostCents: 7200 })
+    expect(manual.json.product).toMatchObject({
+      lastCostCents: 7200,
+      costOrigin: { kind: "manual", by: "Rosa Quispe" },
+    })
+    // Llega una entrada con otro costo: pasa a ser el del producto, y el kardex no se toca.
+    await call("rosa", "POST", `${base}/variants/${variantOf(detail, "negra", "38")}/movements`, {
+      kind: "entry",
+      quantity: 1,
+      unitCostCents: 7000,
+    })
+    const entry = (await call("rosa", "GET", url)).json.product
+    expect(entry).toMatchObject({ lastCostCents: 7000, costOrigin: { kind: "entry", by: null } })
+    // Lo puesto a mano después de la entrada vuelve a mandar.
+    const again = await call("mario", "PATCH", url, { unitCostCents: 7300 })
+    expect(again.json.product).toMatchObject({
+      lastCostCents: 7300,
+      costOrigin: { kind: "manual", by: "Mario Huamán" },
+    })
+    // Ventas no ve el costo ni de dónde viene, ni lo que costó en el historial, y no lo cambia.
+    const forSales = await call("lucia", "GET", url)
+    expect(forSales.json.product).toMatchObject({ lastCostCents: null, costOrigin: null })
+    expect((await call("lucia", "PATCH", url, { unitCostCents: 100 })).status).toBe(403)
+    const history = await call("lucia", "GET", `${url}/history`)
+    expect(JSON.stringify(history.json)).not.toContain("unitCostCents")
+    // Para quien lo ve, el cambio queda en «Quién cambió qué», con el antes y el después.
+    const seen = (await call("rosa", "GET", `${url}/history`)).json.events as {
+      changes: { field: string; from: unknown; to: unknown }[]
+    }[]
+    expect(seen[0]!.changes).toEqual([
+      expect.objectContaining({ field: "unitCostCents", from: 7000, to: 7300 }),
+    ])
   })
 
   it("precio por cantidad y promociones que no se pisan; lo parecido y lo que combina", async () => {

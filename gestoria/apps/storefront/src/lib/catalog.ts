@@ -3,6 +3,7 @@
  * filtra. Todo sale de lo que la tienda guardó: una categoría, una talla o un grupo que no tiene
  * productos no se ofrece. Corre igual en el servidor (la primera carga) y en el navegador.
  */
+import type { FlashView } from "@gestoria/app/storefront/flash"
 import type { Showcase } from "@gestoria/app/storefront/lib"
 
 export interface CatalogProduct {
@@ -17,7 +18,14 @@ export interface CatalogProduct {
   priceCents: number
   listCents: number
   from: boolean
-  sale: { percentOff: number; all: boolean } | null
+  sale: {
+    /** Solo con «un porcentaje menos»; con precio especial, null y se dice el nombre. */
+    percentOff: number | null
+    all: boolean
+    name: string
+    /** Una relámpago: su hora de fin, cuántas quedan y la hora del servidor. */
+    flash: FlashView | null
+  } | null
   available: boolean
   arrivedToday?: boolean
   colors: Showcase["product"]["colors"]
@@ -29,6 +37,26 @@ export interface CatalogProduct {
 export interface Catalog {
   store: Showcase["store"]
   products: CatalogProduct[]
+}
+
+/** La promoción de `GET /storefront/:link/promo/:id` (`apps/api/src/storefront.ts`). */
+export interface PromotionInfo {
+  id: string
+  name: string
+  state: "scheduled" | "active" | "ended"
+  flash: boolean
+  endsAt: string
+  /** «hoy hasta las 9:00 p. m.» o «hasta el 8 de diciembre a las 9:00 p. m.». */
+  endsText: string
+  /** El último día en palabras: «8 de diciembre». */
+  endsOn: string
+  startsOn: string
+  serverNow: string
+}
+
+/** La página de una promoción: el catálogo de sus productos y ella. */
+export interface PromotionPage extends Catalog {
+  promotion: PromotionInfo
 }
 
 /** Los grupos salen del estado, la fecha de entrada y las promociones de hoy; no son listas hechas a mano. */
@@ -101,6 +129,7 @@ export function filterProducts(products: CatalogProduct[], filters: Filters): Ca
 /** Etiqueta corta en la foto del estante («Oferta», «Nuevo», «Agotado»…). */
 export function cardBadgeOf(product: CatalogProduct): string | null {
   if (!product.available) return "Agotado"
+  if (product.sale?.flash) return "⚡ Relámpago"
   if (product.sale) return "Oferta"
   if (product.arrivedToday) return "Nuevo"
   if (product.state === "clearance") return "Liquidación"

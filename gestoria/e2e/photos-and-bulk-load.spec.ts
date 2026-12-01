@@ -173,7 +173,9 @@ test("cargar muchos: fotos, juntar, el precio a varios y «Crear»", async ({ pa
   await as("rosa")
   await page.setViewportSize(DESKTOP)
   await page.goto(`${BASE}/catalog`)
-  await page.getByRole("button", { name: "Cargar muchos" }).click()
+  // «Cargar muchos» vive en el menú ⋯ del catálogo (D2: un solo «Nuevo producto»).
+  await page.getByRole("button", { name: "Más opciones", exact: true }).click()
+  await page.getByRole("menuitem", { name: "Cargar muchos" }).click()
   await expect(page).toHaveURL(/\/catalog\/import$/)
   await expect(page.getByText("Suelta aquí todas tus fotos")).toBeVisible()
   await shot(page, "pr4-cargar-vacio-1440-claro")
