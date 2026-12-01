@@ -1,5 +1,3 @@
-import { readFileSync } from "node:fs"
-import { crc32, deflateSync } from "node:zlib"
 import {
   type Db,
   type ProductOption,
@@ -16,6 +14,10 @@ import {
 } from "@gestoria/db"
 import { eq } from "drizzle-orm"
 import { combinations, makeSku } from "./catalog.js"
+export { pngOf, solidPng } from "./demo-store/images.js"
+import { FOOTWEAR_CATALOG } from "./demo-store/footwear.js"
+import { demoPhoto, solidPng } from "./demo-store/images.js"
+import type { DemoProduct } from "./demo-store/recipe.js"
 import { proposeZones } from "./delivery.js"
 import type { LngLat } from "./geo/geo.js"
 
@@ -35,44 +37,6 @@ const SHIP_POINT: LngLat = [-77.015, -12.0655]
 const OWNER = "semilla-rosa"
 const ADMIN = "semilla-mario"
 
-/**
- * Un PNG hecho aquí, para no guardar imágenes en el repositorio: `rows` son las filas de píxeles
- * sin el byte de filtro; `channels`, 3 (RGB) o 4 (RGBA).
- */
-export function pngOf(size: number, channels: 3 | 4, rows: Buffer[]): Buffer {
-  const chunk = (type: string, data: Buffer) => {
-    const length = Buffer.alloc(4)
-    length.writeUInt32BE(data.length)
-    const body = Buffer.concat([Buffer.from(type, "ascii"), data])
-    const crc = Buffer.alloc(4)
-    crc.writeUInt32BE(crc32(body) >>> 0)
-    return Buffer.concat([length, body, crc])
-  }
-  const header = Buffer.alloc(13)
-  header.writeUInt32BE(size, 0)
-  header.writeUInt32BE(size, 4)
-  header.writeUInt8(8, 8) // 8 bits por canal
-  header.writeUInt8(channels === 4 ? 6 : 2, 9) // RGBA o RGB
-  const pixels = Buffer.concat(rows.map((row) => Buffer.concat([Buffer.from([0]), row])))
-  return Buffer.concat([
-    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
-    chunk("IHDR", header),
-    chunk("IDAT", deflateSync(pixels)),
-    chunk("IEND", Buffer.alloc(0)),
-  ])
-}
-
-/** Una foto de ejemplo: un PNG de un color. */
-export function solidPng(rgb: [number, number, number], size = 240): Buffer {
-  const row = Buffer.alloc(size * 3)
-  for (let x = 0; x < size; x++) row.set(rgb, x * 3)
-  return pngOf(
-    size,
-    3,
-    Array.from({ length: size }, () => row),
-  )
-}
-
 /** Hace tantos días, para que el kardex de ejemplo quede siempre en el pasado. */
 const daysAgo = (n: number) => new Date(Date.now() - n * 86_400_000)
 const dateOnly = (offsetDays: number) =>
@@ -80,107 +44,8 @@ const dateOnly = (offsetDays: number) =>
 const sizes = (from: number, to: number) =>
   Array.from({ length: to - from + 1 }, (_, i) => String(from + i))
 
-interface SeedProduct {
-  name: string
-  category: string
-  description: string
-  listPriceCents: number
-  minPriceCents?: number
-  options: ProductOption[]
-  /** El precio propio de algunas variantes, por su primer valor. */
-  priceBy?: Record<string, number>
-  /** Cuántas entraron de cada variante hace seis días, y a qué costo. */
-  stock: (values: string[]) => number
-  costCents: (values: string[]) => number
-  /** Su garantía propia (si no, vale la de la tienda): plazo ISO 8601 y lo que cubre, o ninguna. */
-  warranty?: { kind: "custom"; duration: string; covers: string } | { kind: "none" }
-  colors: [number, number, number][]
-  /**
-   * Sus fotos de verdad, en orden (las del prototipo, en `seed-photos/`, con sus créditos en
-   * `CREDITS.txt`); sin ellas, una de un color por cada uno de `colors`.
-   */
-  photos?: string[]
-}
-
-/** Una foto de la demo, guardada en la base como cualquier otra (bytea, JPEG). */
-function demoPhoto(name: string): Buffer {
-  return readFileSync(new URL(`./seed-photos/${name}.jpg`, import.meta.url))
-}
-
-const CATALOG: SeedProduct[] = [
-  {
-    name: "Zapatilla urbana",
-    category: "Zapatillas",
-    description: "Cuero sintético, planta de goma. Horma normal: pide tu talla de siempre.",
-    listPriceCents: 12900,
-    minPriceCents: 10000,
-    options: [
-      { name: "Color", values: ["blanca", "negra"] },
-      { name: "Talla", values: sizes(35, 42) },
-    ],
-    priceBy: { negra: 8900 },
-    stock: ([color, size]) =>
-      color === "blanca" ? (size === "42" ? 0 : 3) : size === "35" ? 0 : 2,
-    costCents: ([color]) => (color === "blanca" ? 6800 : 5500),
-    colors: [
-      [242, 240, 234],
-      [31, 31, 31],
-      [226, 223, 215],
-    ],
-    // La blanca, la negra (las de su muestra) y otra de la blanca.
-    photos: ["white-1", "black-1", "white-2"],
-  },
-  {
-    name: "Sandalia",
-    category: "Sandalias",
-    description: "Taco bajo de 3 cm, correa ajustable con hebilla. Suela antideslizante.",
-    listPriceCents: 8900,
-    options: [
-      { name: "Color", values: ["negra", "beige"] },
-      { name: "Talla", values: sizes(35, 39) },
-    ],
-    stock: ([color]) => (color === "negra" ? 2 : 2),
-    costCents: () => 4200,
-    colors: [
-      [28, 28, 28],
-      [231, 216, 195],
-    ],
-    // La negra y la beige, en ese orden (las de su muestra).
-    photos: ["gold-1", "platform-1"],
-  },
-  {
-    name: "Botín de cuero marrón",
-    category: "Botines",
-    description:
-      "Cuero natural, cierre lateral y forro térmico. Horma un poco ajustada: si dudas, una talla más.",
-    listPriceCents: 21900,
-    options: [{ name: "Talla", values: sizes(39, 43) }],
-    // La 40 la piden Sofi y Despachos en la demo: el pedido por pagar de Sofi la separa.
-    stock: ([size]) => (size === "43" ? 0 : size === "39" ? 3 : size === "40" ? 2 : 1),
-    costCents: () => 13500,
-    // Garantía propia: más larga que la de la tienda, con lo que no cubre.
-    warranty: {
-      kind: "custom",
-      duration: "P1Y",
-      covers: "Fallas de fábrica. No cubre golpes ni agua.",
-    },
-    colors: [[180, 120, 80]],
-    photos: ["ankle-boot-1", "ankle-boot-2"],
-  },
-  {
-    name: "Mocasín azul",
-    category: "Mocasines",
-    description: "Gamuza sintética, sin cordones. Ideal para oficina.",
-    listPriceCents: 14900,
-    options: [{ name: "Talla", values: sizes(38, 42) }],
-    stock: () => 1,
-    costCents: () => 7900,
-    // Se vende sin garantía: Sofi lo dice así y no promete otra cosa.
-    warranty: { kind: "none" },
-    colors: [[147, 197, 253]],
-    photos: ["loafer-2"],
-  },
-]
+type SeedProduct = DemoProduct
+const CATALOG: SeedProduct[] = FOOTWEAR_CATALOG
 
 export async function seedDemoConfiguration(tx: Db, storeId: string): Promise<void> {
   const [anyPayment] = await tx

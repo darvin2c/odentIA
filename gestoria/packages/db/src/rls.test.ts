@@ -165,6 +165,15 @@ describe("las reglas de cada tienda", () => {
         tx.delete(store).where(sql`true`),
       ),
     ).rejects.toThrow()
+    // El armado de una demo y el tipo de una tienda de demo son del sistema (ADR 0254).
+    await expect(
+      withPerson(db.appDb, rosa, (tx) => tx.execute(sql`select * from store_demo_build`)),
+    ).rejects.toThrow()
+    await expect(
+      withPerson(db.appDb, { ...rosa, storeId: calzados }, (tx) =>
+        tx.update(store).set({ demoKind: "clothing" }).where(sql`true`),
+      ),
+    ).rejects.toThrow()
     // Una invitación no cambia de correo ni de rol.
     await expect(
       withPerson(db.appDb, { ...rosa, storeId: calzados }, (tx) =>

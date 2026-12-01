@@ -41,6 +41,13 @@ export type StoreRole = (typeof STORE_ROLES)[number]
 export const ACCOUNT_COPY_STATES = ["active", "blocked", "closed"] as const
 export type AccountCopyState = (typeof ACCOUNT_COPY_STATES)[number]
 
+/**
+ * Los tipos de tienda de demo que gestorIA sabe armar (los `DEMO_STORE_KINDS` del acuerdo):
+ * zapatería, ropa y belleza y cuidado personal.
+ */
+export const DEMO_STORE_KINDS = ["footwear", "clothing", "beauty"] as const
+export type DemoStoreKind = (typeof DEMO_STORE_KINDS)[number]
+
 const inList = (column: string, values: readonly string[]) =>
   sql.raw(`${column} IN (${values.map((value) => `'${value}'`).join(",")})`)
 
@@ -214,6 +221,12 @@ export const store = pgTable(
      * «la primera se usa sola» están en la migración 0124: Drizzle no sabe escribirlos.
      */
     paymentProvider: text("payment_provider").$type<PaymentLinkProvider>(),
+    /**
+     * Una tienda de demo (ADR 0254): la arma la administración por el acuerdo (`demo.build`) con
+     * su tipo, para presentar gestorIA. Nula en una tienda de verdad. Solo una de demo se puede
+     * borrar entera (`demo.delete`); la aplicación nunca la escribe.
+     */
+    demoKind: text("demo_kind").$type<DemoStoreKind>(),
     createdBy: text("created_by").notNull(),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
@@ -277,6 +290,7 @@ export const store = pgTable(
       sql`${table.orderPrefix} is null or ${table.orderPrefix} ~ '^[A-Z]{2,4}$'`,
     ),
     check("store_hold_hours_check", sql`${table.holdHours} between 1 and 72`),
+    check("store_demo_kind_check", inList("demo_kind", DEMO_STORE_KINDS)),
     check(
       "store_ship_from_point_check",
       sql`(${table.shipFromLat} is null) = (${table.shipFromLng} is null) and (${table.shipFromLat} is null or (${table.shipFromLat} between -90 and 90 and ${table.shipFromLng} between -180 and 180))`,
@@ -4309,6 +4323,7 @@ export const CONTRACT_EVENT_TYPES = [
   "support.requested",
   "payment.receipt",
   "team.changed",
+  "demo.progress",
 ] as const
 export type ContractEventType = (typeof CONTRACT_EVENT_TYPES)[number]
 
@@ -4404,6 +4419,51 @@ export const contractRequestReceipt = pgTable("contract_request_receipt", {
   message: text("message"),
   receivedAt: timestamp("received_at", { withTimezone: true }).notNull().defaultNow(),
 })
+
+/** Cómo va el armado: por tomar, armándose, lista o no se pudo. */
+export const DEMO_BUILD_STATES = ["pending", "building", "ready", "failed"] as const
+export type DemoBuildState = (typeof DEMO_BUILD_STATES)[number]
+
+/**
+ * El armado de una tienda de demo que pidió la administración (`demo.build`, ADR 0254): lo que
+ * pidió y cómo va. La tienda vacía nace al recibir el pedido; un trabajo la llena en una sola
+ * transacción y avisa cada paso (`demo.progress`). Si falla, no queda nada a medias y un
+ * `demo.build` nuevo la vuelve a armar. Sin clave foránea: vive con la tienda y se borra con
+ * ella. Solo el dueño de la base la toca (sin `GRANT`).
+ */
+export const storeDemoBuild = pgTable(
+  "store_demo_build",
+  {
+    storeId: uuid("store_id").primaryKey(),
+    name: text("name").notNull(),
+    kind: text("kind").$type<DemoStoreKind>().notNull(),
+    currency: text("currency").notNull(),
+    country: text("country"),
+    /** Quien la presenta (alguien del equipo de la administración): entra como Dueño. */
+    presenterUserId: text("presenter_user_id").notNull(),
+    presenterName: text("presenter_name").notNull(),
+    presenterEmail: text("presenter_email").notNull(),
+    state: text("state").$type<DemoBuildState>().notNull().default("pending"),
+    step: text("step"),
+    done: integer("done").notNull().default(0),
+    total: integer("total").notNull().default(1),
+    error: text("error"),
+    attempts: integer("attempts").notNull().default(0),
+    /** Mientras se arma, late: si deja de latir, se da por fallida. */
+    heartbeatAt: timestamp("heartbeat_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    check("store_demo_build_kind_check", inList("kind", DEMO_STORE_KINDS)),
+    check("store_demo_build_state_check", inList("state", DEMO_BUILD_STATES)),
+    check(
+      "store_demo_build_progress_check",
+      sql`${table.done} between 0 and ${table.total} and ${table.total} between 1 and 20`,
+    ),
+    index("store_demo_build_state_idx").on(table.state, table.createdAt),
+  ],
+)
 
 /**
  * Cómo va la entrada de soporte: la pidió la administración, la aceptó o la rechazó el Dueño o
