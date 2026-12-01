@@ -12,9 +12,8 @@ import {
   product,
   productColor,
   productPhoto,
-  storeAgent,
 } from "@gestoria/db"
-import { and, asc, desc, eq, inArray, isNotNull, isNull, ne, or, sql } from "drizzle-orm"
+import { and, asc, desc, eq, inArray, isNull, ne, or, sql } from "drizzle-orm"
 import { z } from "zod"
 import type { Person } from "./account.js"
 import {
@@ -150,27 +149,6 @@ async function templatesIn(tx: Db, storeId: string) {
   const out = {} as Record<ProductIndustry, TemplateField[]>
   for (const industry of PRODUCT_INDUSTRIES) out[industry] = await templateIn(tx, storeId, industry)
   return out
-}
-
-/**
- * Lo que la IA necesita saber de la tienda para escribir como ella (D23): cómo habla (el tono, el
- * trato y los emojis que eligió para Sofi) y las categorías que ya tiene, para no crear
- * «Zapatilla» junto a «Zapatillas».
- */
-async function styleIn(tx: Db, storeId: string) {
-  const [agent] = await tx
-    .select({ tone: storeAgent.tone, address: storeAgent.address, emojis: storeAgent.emojis })
-    .from(storeAgent)
-    .where(eq(storeAgent.storeId, storeId))
-  const rows = await tx
-    .selectDistinct({ category: product.category })
-    .from(product)
-    .where(and(eq(product.storeId, storeId), isNotNull(product.category)))
-    .limit(200)
-  return {
-    style: agent ?? undefined,
-    categories: rows.flatMap((r) => (r.category ? [r.category] : [])),
-  }
 }
 
 /* -------------------------------------------------------------------------- mirar las fotos */
@@ -387,7 +365,6 @@ export async function proposeForProduct(
       ...look,
       industry: row.industry,
       templates: await templatesIn(tx, storeId),
-      ...(await styleIn(tx, storeId)),
       current: {
         name: detail.name,
         category: detail.category,
@@ -404,8 +381,6 @@ export async function proposeForProduct(
       industry: begun.industry,
       templates: begun.templates,
       current: begun.current,
-      style: begun.style,
-      categories: begun.categories,
     }),
   )
   await inStore(appDb, person, storeId, "settings", (tx) =>
@@ -449,7 +424,6 @@ export async function proposeForLoadItem(
     return {
       ...look,
       templates: await templatesIn(tx, storeId),
-      ...(await styleIn(tx, storeId)),
       current: {
         name: item.name,
         category: item.category,
@@ -464,8 +438,6 @@ export async function proposeForLoadItem(
       industry: null,
       templates: begun.templates,
       current: begun.current,
-      style: begun.style,
-      categories: begun.categories,
     }),
   )
   await inStore(appDb, person, storeId, "settings", (tx) =>
