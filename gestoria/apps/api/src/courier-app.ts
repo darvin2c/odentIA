@@ -731,8 +731,7 @@ function doorKindOf(method: {
 }): DoorKind | null {
   if (method.kind === "cash" || method.kind === "pos") return method.kind
   // La billetera (cualquier nombre) va como «yape»: así la lee gestorIA Reparto, también la versión
-  // ya instalada. «plin» queda para lo de antes.
-  if (method.kind === "plin") return "plin"
+  // ya instalada; su nombre va aparte.
   if (isWallet(method.kind)) return "yape"
   if (method.collection === "on_delivery" && method.typeCode === "10") return "cash"
   if (method.collection === "on_delivery" && method.typeCode === "48") return "pos"

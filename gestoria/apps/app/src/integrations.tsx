@@ -163,11 +163,17 @@ export function IntegrationsPage() {
   const connectedCount = (waState ? 1 : 0) + chatLines.length + (shown ? 1 : 0)
   const nothing = !pending && failed.length === 0 && connectedCount === 0
 
-  const sections = (heading: "h2" | "h3", done: () => void, gatewayRef?: Ref<HTMLElement>) => (
+  const sections = (
+    heading: "h2" | "h3",
+    done: () => void,
+    gatewayRef?: Ref<HTMLElement>,
+    onlyGateways = false,
+  ) => (
     <AddSections
       heading={heading}
       storeId={storeId}
-      missingChats={missingChats}
+      // Desde Cobros («Elegir pasarela»), solo las pasarelas: los chats no se buscan ahí.
+      missingChats={onlyGateways ? [] : missingChats}
       shown={shown}
       gateways={gateways.data}
       availability={availability}
@@ -279,11 +285,21 @@ export function IntegrationsPage() {
           dock={false}
           size="lg"
           onClose={closeAdding}
-          title="Agregar conexión"
-          description="Lo que gestorIA tiene para conectar."
+          title={
+            adding === "gateway"
+              ? shown
+                ? "Cambiar de pasarela"
+                : "Elige tu pasarela"
+              : "Agregar conexión"
+          }
+          description={
+            adding === "gateway"
+              ? "La empresa que cobra por ti con tarjeta o billetera: el pago queda confirmado solo. Se cobra con una sola."
+              : "Lo que gestorIA tiene para conectar."
+          }
           closeLabel="Listo"
         >
-          {sections("h3", closeAdding, adding === "gateway" ? scrollToSection : undefined)}
+          {sections("h3", closeAdding, undefined, adding === "gateway")}
         </DetailDrawer>
       ) : null}
       {using ? (
@@ -296,11 +312,6 @@ export function IntegrationsPage() {
       ) : null}
     </>
   )
-}
-
-/** Al abrir el cajón desde Cobros, lleva la vista a «Para cobrar en línea». */
-function scrollToSection(node: HTMLElement | null) {
-  node?.scrollIntoView({ block: "start" })
 }
 
 interface ChatMissing {

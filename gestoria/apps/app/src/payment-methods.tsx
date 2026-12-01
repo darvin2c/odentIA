@@ -103,7 +103,7 @@ const GATEWAY_BADGES: Record<GatewaysStatus["gateways"][number]["provider"], str
 /** Abre «Agregar conexión» de Integraciones en las pasarelas. */
 const CHOOSE_GATEWAY_SEARCH = { connect: "gateway" } as const
 
-type EditingTarget = { method: PaymentMethod } | { kind: AddKind } | "choose" | null
+type EditingTarget = { method: PaymentMethod } | "add" | "add-wallet" | null
 
 export function PaymentMethodsPage() {
   const { store } = useStoreContext()
@@ -148,7 +148,7 @@ export function PaymentMethodsPage() {
   // Estado del bloque 2 (Con captura)
   const proofMethods = payments.filter((m) => m.collection === "proof")
   const proofActive = proofMethods.some((m) => m.isActive)
-  const activeWallets = proofMethods.filter((m) => m.isActive && isWallet(m.kind))
+  const wallets = proofMethods.filter((m) => isWallet(m.kind))
 
   // Estado del bloque 3 (Al recibir): detecta por tipo además de `kind` para no duplicar filas
   // creadas por la API solo con `typeCode` ("10" efectivo, "48" POS), priorizando la fila activa.
@@ -178,10 +178,8 @@ export function PaymentMethodsPage() {
       : []
 
   // Efectivo y POS son uno de cada uno: elegirlos otra vez abre el que ya está.
-  const openKind = (kind: AddKind) => {
-    const existing = kind === "cash" ? cashMethod : kind === "pos" ? posMethod : null
-    setEditing(existing ? { method: existing } : { kind })
-  }
+  const existingFor = (kind: AddKind) =>
+    kind === "cash" ? cashMethod : kind === "pos" ? posMethod : null
 
   return (
     <>
@@ -193,7 +191,7 @@ export function PaymentMethodsPage() {
             ? {
                 label: "Agregar forma de pago",
                 icon: <Plus aria-hidden />,
-                onClick: () => setEditing("choose"),
+                onClick: () => setEditing("add"),
                 disabled: !lists.data,
               }
             : undefined
@@ -224,7 +222,7 @@ export function PaymentMethodsPage() {
         methods={proofMethods}
         onlineWallets={onlineWallets}
         onConfigure={(method) => setEditing({ method })}
-        onAdd={() => setEditing("choose")}
+        onAdd={() => setEditing("add")}
       />
 
       <OnDeliveryBlock
@@ -238,7 +236,8 @@ export function PaymentMethodsPage() {
         cashMethod={cashMethod}
         posMethod={posMethod}
         otherDoorMethods={otherDoorMethods}
-        activeWallets={activeWallets}
+        wallets={wallets}
+        onAddWallet={() => setEditing("add-wallet")}
         warnings={warnings}
         onConfigureMethod={(method) => setEditing({ method })}
         onConfigureRules={() => setConfiguringRules(true)}
@@ -248,18 +247,23 @@ export function PaymentMethodsPage() {
         En las tres formas, el pedido se entrega solo con el pago completo confirmado.
       </p>
 
-      {editing === "choose" ? (
-        <KindPicker storeId={store.id} onPick={openKind} onClose={() => setEditing(null)} />
-      ) : editing && lists.data ? (
+      {editing && lists.data ? (
         <PaymentForm
-          key={"method" in editing ? editing.method.id : editing.kind}
+          key={typeof editing === "string" ? editing : editing.method.id}
           storeId={store.id}
           currency={store.currency}
           country={store.country}
           checksCci={lists.data.checksCci}
-          method={"method" in editing ? editing.method : null}
-          kind={"method" in editing ? addKindOf(editing.method.kind) : editing.kind}
-          onChangeKind={"kind" in editing ? () => setEditing("choose") : undefined}
+          method={typeof editing === "string" ? null : editing.method}
+          initialKind={
+            editing === "add"
+              ? null
+              : editing === "add-wallet"
+                ? "wallet"
+                : addKindOf(editing.method.kind)
+          }
+          existingFor={existingFor}
+          onEditExisting={(method) => setEditing({ method })}
           onClose={() => setEditing(null)}
         />
       ) : null}
@@ -486,7 +490,7 @@ function OnlineBlock({
               </div>
             ) : null}
 
-            {canEdit && gatewayLive ? (
+            {canEdit ? (
               <div className="flex flex-wrap items-center gap-x-2 border-t pt-2 text-sm text-muted-foreground">
                 <span>¿Quieres otra?</span>
                 {choose("Cambiar de pasarela", "ghost")}
@@ -664,7 +668,8 @@ function OnDeliveryBlock({
   cashMethod,
   posMethod,
   otherDoorMethods,
-  activeWallets,
+  wallets,
+  onAddWallet,
   warnings,
   onConfigureMethod,
   onConfigureRules,
@@ -679,7 +684,9 @@ function OnDeliveryBlock({
   cashMethod: PaymentMethod | null
   posMethod: PaymentMethod | null
   otherDoorMethods: PaymentMethod[]
-  activeWallets: PaymentMethod[]
+  /** Las billeteras de «Con captura»: la clienta también les paga en la puerta. */
+  wallets: PaymentMethod[]
+  onAddWallet: () => void
   warnings: CobrosWarning[]
   onConfigureMethod: (method: PaymentMethod) => void
   onConfigureRules: () => void
@@ -827,20 +834,67 @@ function OnDeliveryBlock({
                 method={posMethod}
                 canEdit={canEdit}
               />
-              <li className="flex flex-wrap items-center gap-3 px-4 py-3">
-                <Mark text={KINDS.wallet.badge} />
-                <div className="flex min-w-0 flex-1 basis-44 flex-col gap-0.5">
-                  <span className="font-medium">Billetera a tu número</span>
-                  <span className="text-xs text-muted-foreground">
-                    {activeWallets.length > 0
-                      ? `${activeWallets.map((m) => m.name).join(", ")}: ${activeWallets.length > 1 ? "las que tienes encendidas" : "la que tienes encendida"} en el bloque 2. Quien entrega toma la foto de la captura y una persona la confirma antes de entregar.`
-                      : "Enciende una billetera en el bloque 2 para cobrarla también en la puerta."}
-                  </span>
-                </div>
-                <Badge variant="outline">
-                  {activeWallets.length > 0 ? "Encendido" : "Apagado"}
-                </Badge>
-              </li>
+              {wallets.length > 0 ? (
+                wallets.map((method) => (
+                  <li key={method.id} className="flex flex-wrap items-center gap-3 px-4 py-3">
+                    <Mark
+                      text={markOf(method)}
+                      className={method.isActive ? undefined : "opacity-50"}
+                    />
+                    <div className="flex min-w-0 flex-1 basis-44 flex-col gap-0.5">
+                      <span className="font-medium">
+                        {method.name} a tu número
+                        {method.phone ? ` · ${phoneText(method.phone)}` : ""}
+                      </span>
+                      <span className="text-xs text-muted-foreground">
+                        {method.isActive
+                          ? "La clienta te paga en la puerta con esta billetera; quien entrega toma la foto de su captura y una persona la confirma antes de entregar. Se enciende y se apaga en «Con captura»."
+                          : "Apagada en «Con captura»: tampoco se cobra en la puerta."}
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-3">
+                      {canEdit ? (
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          className="min-h-11"
+                          onClick={() => onConfigureMethod(method)}
+                          aria-label={`Editar ${method.name}`}
+                        >
+                          Editar
+                        </Button>
+                      ) : null}
+                      <Badge variant="outline">{method.isActive ? "Encendida" : "Apagada"}</Badge>
+                    </div>
+                  </li>
+                ))
+              ) : (
+                <li className="flex flex-wrap items-center gap-3 px-4 py-3">
+                  <Mark text={KINDS.wallet.badge} className="opacity-50" />
+                  <div className="flex min-w-0 flex-1 basis-44 flex-col gap-0.5">
+                    <span className="font-medium">Billetera a tu número</span>
+                    <span className="text-xs text-muted-foreground">
+                      Todavía no tienes una billetera. Agrégala y la clienta también podrá pagarte
+                      con ella en la puerta.
+                    </span>
+                  </div>
+                  {canEdit ? (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      className="min-h-11"
+                      onClick={onAddWallet}
+                    >
+                      <Plus aria-hidden />
+                      Agregar billetera
+                    </Button>
+                  ) : (
+                    <Badge variant="outline">Apagado</Badge>
+                  )}
+                </li>
+              )}
               {otherDoorMethods.map((method) => (
                 <li key={method.id} className="flex flex-wrap items-center gap-3 px-4 py-3">
                   <Mark text={KINDS.other.badge} />
@@ -1098,65 +1152,48 @@ function ActiveSwitch({
 const PICK_ORDER: AddKind[] = ["wallet", "transfer", "cash", "pos", "other"]
 
 /**
- * «Agregar forma de pago», paso 1: qué tipo de pago es. Una lista de botones (con teclado y
- * lector de pantalla); el pago que se confirma solo es la pasarela, en Integraciones.
+ * «Agregar forma de pago», paso 1: qué tipo de pago es, dentro del mismo cajón del formulario (así
+ * no se cierra uno y se abre otro). Una lista de botones (con teclado y lector de pantalla); el pago
+ * que se confirma solo es la pasarela, en Integraciones.
  */
-function KindPicker({
-  storeId,
-  onPick,
-  onClose,
-}: {
-  storeId: string
-  onPick: (kind: AddKind) => void
-  onClose: () => void
-}) {
+function KindPicker({ storeId, onPick }: { storeId: string; onPick: (kind: AddKind) => void }) {
   const headingId = useId()
   return (
-    <FormDrawer
-      open
-      title="Agregar forma de pago"
-      description="Primero elige el tipo."
-      onClose={onClose}
-      onSubmit={(event) => event.preventDefault()}
-      hideSubmit
-      cancelLabel="Cancelar"
-    >
-      <section aria-labelledby={headingId} className="flex flex-col gap-3">
-        <h3 id={headingId} className="text-sm font-semibold">
-          ¿Qué tipo de pago es?
-        </h3>
-        <ul className="flex flex-col divide-y rounded-lg border">
-          {PICK_ORDER.map((kind) => (
-            <li key={kind}>
-              <button
-                type="button"
-                onClick={() => onPick(kind)}
-                className="flex min-h-14 w-full items-center gap-3 px-4 py-3 text-left hover:bg-surface-muted focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/30"
-              >
-                <Mark text={KINDS[kind].badge} />
-                <span className="flex min-w-0 flex-1 flex-col">
-                  <span className="font-medium">{KINDS[kind].name}</span>
-                  <span className="text-sm text-muted-foreground">{KINDS[kind].hint}</span>
-                </span>
-                <ChevronRight aria-hidden className="size-4 shrink-0 text-muted-foreground" />
-              </button>
-            </li>
-          ))}
-        </ul>
-        <p className="text-sm text-muted-foreground">
-          ¿Tarjeta o billetera que se confirma sola? Eso es el pago en línea:{" "}
-          <Link
-            to="/s/$id/settings/integrations"
-            params={{ id: storeId }}
-            search={CHOOSE_GATEWAY_SEARCH}
-            className="font-medium text-primary underline underline-offset-2"
-          >
-            elige tu pasarela
-          </Link>
-          .
-        </p>
-      </section>
-    </FormDrawer>
+    <section aria-labelledby={headingId} className="flex flex-col gap-3">
+      <h3 id={headingId} className="text-sm font-semibold">
+        ¿Qué tipo de pago es?
+      </h3>
+      <ul className="flex flex-col divide-y rounded-lg border">
+        {PICK_ORDER.map((kind) => (
+          <li key={kind}>
+            <button
+              type="button"
+              onClick={() => onPick(kind)}
+              className="flex min-h-14 w-full items-center gap-3 px-4 py-3 text-left hover:bg-surface-muted focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/30"
+            >
+              <Mark text={KINDS[kind].badge} />
+              <span className="flex min-w-0 flex-1 flex-col">
+                <span className="font-medium">{KINDS[kind].name}</span>
+                <span className="text-sm text-muted-foreground">{KINDS[kind].hint}</span>
+              </span>
+              <ChevronRight aria-hidden className="size-4 shrink-0 text-muted-foreground" />
+            </button>
+          </li>
+        ))}
+      </ul>
+      <p className="text-sm text-muted-foreground">
+        ¿Tarjeta o billetera que se confirma sola? Eso es el pago en línea:{" "}
+        <Link
+          to="/s/$id/settings/integrations"
+          params={{ id: storeId }}
+          search={CHOOSE_GATEWAY_SEARCH}
+          className="font-medium text-primary underline underline-offset-2"
+        >
+          elige tu pasarela
+        </Link>
+        .
+      </p>
+    </section>
   )
 }
 
@@ -1178,8 +1215,9 @@ const formShape = z.object({
 type FormValues = z.infer<typeof formShape>
 
 /** Lo que falta o está mal, dicho en su campo al guardar (el CCI, solo si es del Perú). */
-function formSchemaOf(kind: AddKind, checksCci: boolean) {
+function formSchemaOf(kindOf: () => AddKind | null, checksCci: boolean) {
   return formShape.superRefine((v, ctx) => {
+    const kind = kindOf()
     const need = (path: string, message: string) =>
       ctx.addIssue({ code: "custom", path: [path], message })
     if (kind === "wallet") {
@@ -1253,8 +1291,9 @@ function PaymentForm({
   country,
   checksCci,
   method,
-  kind,
-  onChangeKind,
+  initialKind,
+  existingFor,
+  onEditExisting,
   onClose,
 }: {
   storeId: string
@@ -1262,11 +1301,36 @@ function PaymentForm({
   country: string | null
   checksCci: boolean
   method: PaymentMethod | null
-  kind: AddKind
-  /** Solo al agregar: vuelve a «¿Qué tipo de pago es?». Editar no cambia el tipo. */
-  onChangeKind?: () => void
+  /** null: al agregar, primero se elige el tipo en este mismo cajón. Editar no cambia el tipo. */
+  initialKind: AddKind | null
+  /** Efectivo y POS son uno de cada uno: si ya está, se edita ese. */
+  existingFor: (kind: AddKind) => PaymentMethod | null
+  onEditExisting: (method: PaymentMethod) => void
   onClose: () => void
 }) {
+  const [kind, setKind] = useState<AddKind | null>(initialKind)
+  const kindRef = useRef(kind)
+  kindRef.current = kind
+  const body = useRef<HTMLDivElement>(null)
+  // Al elegir el tipo, el foco va a su primer campo; al volver a elegirlo, al primer tipo.
+  useEffect(() => {
+    if (method) return
+    body.current
+      ?.querySelector<HTMLElement>(kind ? "input:not([type=file]), textarea" : "button")
+      ?.focus()
+  }, [kind, method])
+  const pick = (next: AddKind) => {
+    const existing = existingFor(next)
+    if (existing) onEditExisting(existing)
+    else setKind(next)
+  }
+  // Los avisos de un tipo no siguen en otro (un CCI mal escrito no frena guardar una billetera).
+  const changeKind = () => {
+    clearSubmitErrors(form, () => true)
+    for (const name of Object.keys(form.fieldInfo) as (keyof FormValues)[])
+      form.setFieldMeta(name, (meta) => ({ ...meta, errorMap: {} }))
+    setKind(null)
+  }
   const queryClient = useQueryClient()
   const [removing, setRemoving] = useState(false)
   // Si se creó y falló después (subir el QR), el reintento cambia la misma: no crea otra.
@@ -1274,6 +1338,7 @@ function PaymentForm({
   const wallet = kind === "wallet"
   const save = useMutation({
     mutationFn: async (value: FormValues) => {
+      if (!kind) throw new Error("Elige el tipo de pago")
       const body = bodyOf(kind, value, method)
       const id = method?.id ?? created.current
       const saved = id
@@ -1314,7 +1379,7 @@ function PaymentForm({
       isActive: method?.isActive ?? true,
       qr: null as QrChoice,
     },
-    validators: { onSubmit: formSchemaOf(kind, checksCci) },
+    validators: { onSubmit: formSchemaOf(() => kindRef.current, checksCci) },
     onSubmit: async ({ value }) => {
       const saved = await save.mutateAsync(value)
       await Promise.all([
@@ -1338,27 +1403,30 @@ function PaymentForm({
     else clearSubmitErrors(form, (name) => name === "cci")
   }, [form, kind, values.cci, checksCci])
 
-  const title = method
-    ? `${KINDS[kind].name} · ${kind === "transfer" ? (method.bankName ?? method.name) : method.name}`
-    : KINDS[kind].name
+  const title = !kind
+    ? "Agregar forma de pago"
+    : method
+      ? `${KINDS[kind].name} · ${kind === "transfer" ? (method.bankName ?? method.name) : method.name}`
+      : KINDS[kind].name
 
   return (
     <FormDrawer
       {...surface}
       open
       title={title}
-      description={method ? whoConfirms(method) : SUBTITLES[kind]}
+      description={method ? whoConfirms(method) : kind ? SUBTITLES[kind] : "Primero elige el tipo."}
+      hideSubmit={!kind}
       onClose={onClose}
       submitLabel="Guardar"
       cancelLabel="Cancelar"
       headerContent={
-        onChangeKind ? (
+        kind && !method ? (
           <Button
             type="button"
             variant="ghost"
             size="sm"
             className="-ml-2 min-h-11 w-fit px-2"
-            onClick={onChangeKind}
+            onClick={changeKind}
           >
             <ChevronLeft aria-hidden />
             Cambiar de tipo
@@ -1366,204 +1434,209 @@ function PaymentForm({
         ) : undefined
       }
     >
-      <FieldGroup className="gap-5">
-        {wallet ? (
-          <>
-            <form.AppField name="name">
-              {(field) => (
-                <field.TextField
-                  label="Nombre de la billetera"
-                  maxLength={40}
-                  placeholder="Por ejemplo: Yape"
-                  description="Escríbelo como lo conocen tus clientas. Así lo dirá Sofi."
-                />
-              )}
-            </form.AppField>
-            <form.AppField name="phone">
-              {(field) => (
-                <field.PhoneField
-                  label="Celular con el que cobras"
-                  defaultCountry={(country ?? "PE") as "PE"}
-                  description="Con el código de su país."
-                />
-              )}
-            </form.AppField>
-            <form.AppField name="alias">
-              {(field) => (
-                <field.TextField
-                  label="Alias (opcional)"
-                  maxLength={80}
-                  description="Si tu billetera cobra con un alias. Basta el celular o el alias."
-                />
-              )}
-            </form.AppField>
-            <form.AppField name="holder">
-              {(field) => (
-                <field.TextField
-                  label="A nombre de"
-                  maxLength={80}
-                  description="Como aparece en la app: la clienta lo compara antes de pagar."
-                />
-              )}
-            </form.AppField>
-            <form.AppField name="qr">
-              {(field) => (
-                <field.Control
-                  label="Tu QR (opcional)"
-                  description="La descargas en la app de tu billetera. Suéltala aquí o pégala con Ctrl+V."
+      <div ref={body} className="contents">
+        {kind ? null : <KindPicker storeId={storeId} onPick={pick} />}
+        {kind ? (
+          <FieldGroup className="gap-5">
+            {wallet ? (
+              <>
+                <form.AppField name="name">
+                  {(field) => (
+                    <field.TextField
+                      label="Nombre de la billetera"
+                      maxLength={40}
+                      placeholder="Por ejemplo: Yape"
+                      description="Escríbelo como lo conocen tus clientas. Así lo dirá Sofi."
+                    />
+                  )}
+                </form.AppField>
+                <form.AppField name="phone">
+                  {(field) => (
+                    <field.PhoneField
+                      label="Celular con el que cobras"
+                      defaultCountry={(country ?? "PE") as "PE"}
+                      description="Con el código de su país."
+                    />
+                  )}
+                </form.AppField>
+                <form.AppField name="alias">
+                  {(field) => (
+                    <field.TextField
+                      label="Alias (opcional)"
+                      maxLength={80}
+                      description="Si tu billetera cobra con un alias. Basta el celular o el alias."
+                    />
+                  )}
+                </form.AppField>
+                <form.AppField name="holder">
+                  {(field) => (
+                    <field.TextField
+                      label="A nombre de"
+                      maxLength={80}
+                      description="Como aparece en la app: la clienta lo compara antes de pagar."
+                    />
+                  )}
+                </form.AppField>
+                <form.AppField name="qr">
+                  {(field) => (
+                    <field.Control
+                      label="Tu QR (opcional)"
+                      description="La descargas en la app de tu billetera. Suéltala aquí o pégala con Ctrl+V."
+                    >
+                      {(control) => (
+                        <QrPicker
+                          control={control}
+                          storeId={storeId}
+                          current={method?.qrAt ? { id: method.id, at: method.qrAt } : null}
+                          value={field.state.value}
+                          onChange={(next) => field.handleChange(next)}
+                        />
+                      )}
+                    </field.Control>
+                  )}
+                </form.AppField>
+                <Preview>
+                  {walletPreview(
+                    values.name,
+                    values.phone,
+                    values.alias,
+                    values.holder,
+                    money(14100, currency),
+                  )}
+                </Preview>
+              </>
+            ) : null}
+
+            {kind === "transfer" ? (
+              <>
+                <form.AppField name="bankName">
+                  {(field) => (
+                    <field.TextField
+                      label="Banco"
+                      maxLength={80}
+                      description="Escribe el nombre de tu banco."
+                    />
+                  )}
+                </form.AppField>
+                <form.AppField name="accountNumber">
+                  {(field) => <field.TextField label="Número de cuenta" maxLength={34} />}
+                </form.AppField>
+                <form.AppField
+                  name="cci"
+                  listeners={{
+                    onBlur: ({ value }) => {
+                      const issue = cciIssue(value, checksCci)
+                      if (issue) addSubmitErrors(form, { cci: issue })
+                    },
+                  }}
                 >
-                  {(control) => (
-                    <QrPicker
-                      control={control}
-                      storeId={storeId}
-                      current={method?.qrAt ? { id: method.id, at: method.qrAt } : null}
-                      value={field.state.value}
-                      onChange={(next) => field.handleChange(next)}
+                  {(field) => (
+                    <field.TextField
+                      label="Código interbancario (opcional)"
+                      maxLength={42}
+                      inputMode={checksCci ? "numeric" : undefined}
+                      description={<CciHint value={field.state.value} checksCci={checksCci} />}
                     />
                   )}
-                </field.Control>
-              )}
-            </form.AppField>
-            <Preview>
-              {walletPreview(
-                values.name,
-                values.phone,
-                values.alias,
-                values.holder,
-                money(14100, currency),
-              )}
-            </Preview>
-          </>
-        ) : null}
-
-        {kind === "transfer" ? (
-          <>
-            <form.AppField name="bankName">
-              {(field) => (
-                <field.TextField
-                  label="Banco"
-                  maxLength={80}
-                  description="Escribe el nombre de tu banco."
-                />
-              )}
-            </form.AppField>
-            <form.AppField name="accountNumber">
-              {(field) => <field.TextField label="Número de cuenta" maxLength={34} />}
-            </form.AppField>
-            <form.AppField
-              name="cci"
-              listeners={{
-                onBlur: ({ value }) => {
-                  const issue = cciIssue(value, checksCci)
-                  if (issue) addSubmitErrors(form, { cci: issue })
-                },
-              }}
-            >
-              {(field) => (
-                <field.TextField
-                  label="Código interbancario (opcional)"
-                  maxLength={42}
-                  inputMode={checksCci ? "numeric" : undefined}
-                  description={<CciHint value={field.state.value} checksCci={checksCci} />}
-                />
-              )}
-            </form.AppField>
-            <form.AppField name="holder">
-              {(field) => (
-                <field.TextField
-                  label="A nombre de"
-                  maxLength={80}
-                  description="Como figura en el banco."
-                />
-              )}
-            </form.AppField>
-            <Preview>
-              {[
-                values.bankName.trim() || "Tu banco",
-                `cuenta ${values.accountNumber.trim() || "…"}`,
-                values.cci.trim()
-                  ? `${checksCci ? "CCI" : "código interbancario"} ${values.cci.trim()}`
-                  : null,
-                values.holder.trim() ? `a nombre de ${values.holder.trim()}` : null,
-              ]
-                .filter(Boolean)
-                .join(" · ")}
-              . Mándame la constancia y te confirmo.
-            </Preview>
-          </>
-        ) : null}
-
-        {kind === "other" ? (
-          <>
-            <form.AppField name="name">
-              {(field) => (
-                <field.TextField
-                  label="Nombre"
-                  maxLength={80}
-                  description="Como lo dirá Sofi a la clienta, por ejemplo «Agente BCP»."
-                />
-              )}
-            </form.AppField>
-            <form.AppField name="collection">
-              {(field) => (
-                <field.Group legend="Cuándo paga">
-                  {(control) => (
-                    <RadioChips
-                      className="[&_label]:min-h-11"
-                      id={control.id}
-                      aria-label="Cuándo paga"
-                      value={field.state.value}
-                      options={[
-                        { value: "proof", label: "Antes, con captura" },
-                        { value: "on_delivery", label: "Al recibir" },
-                      ]}
-                      onChange={(next) => field.handleChange(next)}
+                </form.AppField>
+                <form.AppField name="holder">
+                  {(field) => (
+                    <field.TextField
+                      label="A nombre de"
+                      maxLength={80}
+                      description="Como figura en el banco."
                     />
                   )}
-                </field.Group>
+                </form.AppField>
+                <Preview>
+                  {[
+                    values.bankName.trim() || "Tu banco",
+                    `cuenta ${values.accountNumber.trim() || "…"}`,
+                    values.cci.trim()
+                      ? `${checksCci ? "CCI" : "código interbancario"} ${values.cci.trim()}`
+                      : null,
+                    values.holder.trim() ? `a nombre de ${values.holder.trim()}` : null,
+                  ]
+                    .filter(Boolean)
+                    .join(" · ")}
+                  . Mándame la constancia y te confirmo.
+                </Preview>
+              </>
+            ) : null}
+
+            {kind === "other" ? (
+              <>
+                <form.AppField name="name">
+                  {(field) => (
+                    <field.TextField
+                      label="Nombre"
+                      maxLength={80}
+                      description="Como lo dirá Sofi a la clienta, por ejemplo «Agente BCP»."
+                    />
+                  )}
+                </form.AppField>
+                <form.AppField name="collection">
+                  {(field) => (
+                    <field.Group legend="Cuándo paga">
+                      {(control) => (
+                        <RadioChips
+                          className="[&_label]:min-h-11"
+                          id={control.id}
+                          aria-label="Cuándo paga"
+                          value={field.state.value}
+                          options={[
+                            { value: "proof", label: "Antes, con captura" },
+                            { value: "on_delivery", label: "Al recibir" },
+                          ]}
+                          onChange={(next) => field.handleChange(next)}
+                        />
+                      )}
+                    </field.Group>
+                  )}
+                </form.AppField>
+              </>
+            ) : null}
+
+            {kind === "other" || kind === "cash" || kind === "pos" ? (
+              <form.AppField name="details">
+                {(field) => (
+                  <field.TextareaField
+                    label={kind === "other" ? "Lo que envía Sofi para pagar" : "Nota para Sofi"}
+                    rows={2}
+                    maxLength={kind === "other" ? 500 : 300}
+                    placeholder={
+                      kind === "pos"
+                        ? "Kevin lleva el POS de la tienda"
+                        : kind === "cash"
+                          ? "Solo en tus zonas, con tu repartidor"
+                          : ""
+                    }
+                  />
+                )}
+              </form.AppField>
+            ) : null}
+
+            <form.AppField name="isActive">
+              {() => (
+                <ToggleField
+                  label={(on) => (on ? "Encendido: Sofi lo ofrece" : "Apagado: Sofi no lo ofrece")}
+                />
               )}
             </form.AppField>
-          </>
+            {method ? (
+              <Button
+                type="button"
+                variant="ghost"
+                className="min-h-11 self-start text-danger"
+                onClick={() => setRemoving(true)}
+              >
+                <Trash2 aria-hidden />
+                Borrar
+              </Button>
+            ) : null}
+          </FieldGroup>
         ) : null}
-
-        {kind === "other" || kind === "cash" || kind === "pos" ? (
-          <form.AppField name="details">
-            {(field) => (
-              <field.TextareaField
-                label={kind === "other" ? "Lo que envía Sofi para pagar" : "Nota para Sofi"}
-                rows={2}
-                maxLength={kind === "other" ? 500 : 300}
-                placeholder={
-                  kind === "pos"
-                    ? "Kevin lleva el POS de la tienda"
-                    : kind === "cash"
-                      ? "Solo en tus zonas, con tu repartidor"
-                      : ""
-                }
-              />
-            )}
-          </form.AppField>
-        ) : null}
-
-        <form.AppField name="isActive">
-          {() => (
-            <ToggleField
-              label={(on) => (on ? "Encendido: Sofi lo ofrece" : "Apagado: Sofi no lo ofrece")}
-            />
-          )}
-        </form.AppField>
-        {method ? (
-          <Button
-            type="button"
-            variant="ghost"
-            className="min-h-11 self-start text-danger"
-            onClick={() => setRemoving(true)}
-          >
-            <Trash2 aria-hidden />
-            Borrar
-          </Button>
-        ) : null}
-      </FieldGroup>
+      </div>
       {removing && method ? (
         <DeleteDrawer
           storeId={storeId}
@@ -1800,6 +1873,9 @@ function DeleteDrawer({
       error={remove.isError ? submitErrorMessage(remove.error) : null}
       onSubmit={(event) => {
         event.preventDefault()
+        // Va dentro del formulario de la forma de pago: sin esto, «Borrar» también lo enviaría
+        // (React lleva el submit por el portal) y pediría guardar lo que se acaba de borrar.
+        event.stopPropagation()
         remove.mutate(undefined, {
           onSuccess: async () => {
             await Promise.all([

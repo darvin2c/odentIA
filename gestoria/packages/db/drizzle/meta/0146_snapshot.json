@@ -1,5 +1,5 @@
 {
-  "id": "9b62bfe4-3095-4db9-854d-63eae609f1e2",
+  "id": "9f0989f5-e11f-4ff6-825c-0603a4edc323",
   "prevId": "98291546-bd6e-4ecc-9523-74cf92c53359",
   "version": "7",
   "dialect": "postgresql",
@@ -9454,12 +9454,6 @@
           "type": "uuid[]",
           "primaryKey": false,
           "notNull": false
-        },
-        "tax_seen": {
-          "name": "tax_seen",
-          "type": "text[]",
-          "primaryKey": false,
-          "notNull": false
         }
       },
       "indexes": {},
@@ -9494,7 +9488,7 @@
       "checkConstraints": {
         "push_choice_kinds_check": {
           "name": "push_choice_kinds_check",
-          "value": "\"push_choice\".\"kinds\" is null or \"push_choice\".\"kinds\" <@ array['payments','chats','undelivered','sofi_order','money','questions','team','tax']::text[]"
+          "value": "\"push_choice\".\"kinds\" is null or \"push_choice\".\"kinds\" <@ array['payments','chats','undelivered','sofi_order','money','questions','team']::text[]"
         }
       },
       "isRLSEnabled": false
@@ -14336,15 +14330,15 @@
         },
         "store_payment_method_kind_check": {
           "name": "store_payment_method_kind_check",
-          "value": "kind IN ('wallet','transfer','cash','pos','link','other','yape','plin')"
+          "value": "kind IN ('wallet','transfer','cash','pos','link','other')"
         },
         "store_payment_method_kind_type_check": {
           "name": "store_payment_method_kind_type_check",
-          "value": "case \"store_payment_method\".\"kind\"\n        when 'wallet' then \"store_payment_method\".\"type_code\" = '68' and \"store_payment_method\".\"collection\" = 'proof'\n        when 'yape' then \"store_payment_method\".\"type_code\" = '68' and \"store_payment_method\".\"collection\" = 'proof'\n        when 'plin' then \"store_payment_method\".\"type_code\" = '68' and \"store_payment_method\".\"collection\" = 'proof'\n        when 'transfer' then \"store_payment_method\".\"type_code\" = '30' and \"store_payment_method\".\"collection\" = 'proof'\n        when 'cash' then \"store_payment_method\".\"type_code\" = '10' and \"store_payment_method\".\"collection\" = 'on_delivery'\n        when 'pos' then \"store_payment_method\".\"type_code\" = '48' and \"store_payment_method\".\"collection\" = 'on_delivery'\n        when 'link' then \"store_payment_method\".\"collection\" = 'link'\n        else \"store_payment_method\".\"collection\" <> 'link' end"
+          "value": "case \"store_payment_method\".\"kind\"\n        when 'wallet' then \"store_payment_method\".\"type_code\" = '68' and \"store_payment_method\".\"collection\" = 'proof'\n        when 'transfer' then \"store_payment_method\".\"type_code\" = '30' and \"store_payment_method\".\"collection\" = 'proof'\n        when 'cash' then \"store_payment_method\".\"type_code\" = '10' and \"store_payment_method\".\"collection\" = 'on_delivery'\n        when 'pos' then \"store_payment_method\".\"type_code\" = '48' and \"store_payment_method\".\"collection\" = 'on_delivery'\n        when 'link' then \"store_payment_method\".\"collection\" = 'link'\n        else \"store_payment_method\".\"collection\" <> 'link' end"
         },
         "store_payment_method_kind_data_check": {
           "name": "store_payment_method_kind_data_check",
-          "value": "(\"store_payment_method\".\"kind\" <> 'wallet' or ((\"store_payment_method\".\"phone\" is not null or \"store_payment_method\".\"alias\" is not null) and \"store_payment_method\".\"holder\" is not null))\n        and (\"store_payment_method\".\"kind\" not in ('yape', 'plin') or (\"store_payment_method\".\"phone\" is not null and \"store_payment_method\".\"holder\" is not null))\n        and (\"store_payment_method\".\"kind\" <> 'transfer' or ((\"store_payment_method\".\"bank_name\" is not null or \"store_payment_method\".\"bank_code\" is not null) and \"store_payment_method\".\"account_number\" is not null and \"store_payment_method\".\"holder\" is not null))"
+          "value": "(\"store_payment_method\".\"kind\" <> 'wallet' or ((\"store_payment_method\".\"phone\" is not null or \"store_payment_method\".\"alias\" is not null) and \"store_payment_method\".\"holder\" is not null))\n        and (\"store_payment_method\".\"kind\" <> 'transfer' or (\"store_payment_method\".\"bank_name\" is not null and \"store_payment_method\".\"account_number\" is not null and \"store_payment_method\".\"holder\" is not null))"
         },
         "store_payment_method_phone_check": {
           "name": "store_payment_method_phone_check",
@@ -15677,357 +15671,6 @@
           "value": "token_hash ~ '^[0-9a-f]{64}$'"
         }
       },
-      "isRLSEnabled": false
-    },
-    "public.tax_connection": {
-      "name": "tax_connection",
-      "schema": "",
-      "columns": {
-        "store_id": {
-          "name": "store_id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "company_id": {
-          "name": "company_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "test_token": {
-          "name": "test_token",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "live_token": {
-          "name": "live_token",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "certificate_expires_at": {
-          "name": "certificate_expires_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "sol_user": {
-          "name": "sol_user",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "live_since": {
-          "name": "live_since",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "enabled_since": {
-          "name": "enabled_since",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "first_live_accepted": {
-          "name": "first_live_accepted",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": false
-        },
-        "reset_pending": {
-          "name": "reset_pending",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": false
-        },
-        "issue_automatically": {
-          "name": "issue_automatically",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": true
-        },
-        "receipt_series": {
-          "name": "receipt_series",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'B001'"
-        },
-        "invoice_series": {
-          "name": "invoice_series",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'F001'"
-        },
-        "credit_receipt_series": {
-          "name": "credit_receipt_series",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'BC01'"
-        },
-        "credit_invoice_series": {
-          "name": "credit_invoice_series",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'FC01'"
-        },
-        "problem": {
-          "name": "problem",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {
-        "tax_connection_store_id_store_id_fk": {
-          "name": "tax_connection_store_id_store_id_fk",
-          "tableFrom": "tax_connection",
-          "tableTo": "store",
-          "columnsFrom": [
-            "store_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
-    "public.tax_document": {
-      "name": "tax_document",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "store_id": {
-          "name": "store_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "order_id": {
-          "name": "order_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "live": {
-          "name": "live",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "kind": {
-          "name": "kind",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "payload": {
-          "name": "payload",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "total_cents": {
-          "name": "total_cents",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "state": {
-          "name": "state",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'queued'"
-        },
-        "parent_id": {
-          "name": "parent_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "adjustment": {
-          "name": "adjustment",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "requested_by": {
-          "name": "requested_by",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "remote_id": {
-          "name": "remote_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "number": {
-          "name": "number",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "issue_date": {
-          "name": "issue_date",
-          "type": "date",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "problem": {
-          "name": "problem",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "pdf_key": {
-          "name": "pdf_key",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "attempts": {
-          "name": "attempts",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 0
-        },
-        "xml_key": {
-          "name": "xml_key",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "cdr_key": {
-          "name": "cdr_key",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "email_state": {
-          "name": "email_state",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "retry_at": {
-          "name": "retry_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "tax_document_active_sale_idx": {
-          "name": "tax_document_active_sale_idx",
-          "columns": [
-            {
-              "expression": "order_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "live",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "where": "kind in ('receipt', 'invoice') and state not in ('rejected', 'voided')",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "tax_document_active_correction_idx": {
-          "name": "tax_document_active_correction_idx",
-          "columns": [
-            {
-              "expression": "parent_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "where": "kind in ('void', 'credit_note') and state <> 'rejected' and (adjustment is null or state not in ('accepted', 'observed'))",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "tax_document_work_idx": {
-          "name": "tax_document_work_idx",
-          "columns": [
-            {
-              "expression": "retry_at",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "where": "state in ('queued', 'sending', 'pending')",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "tax_document_order_fkey": {
-          "name": "tax_document_order_fkey",
-          "tableFrom": "tax_document",
-          "tableTo": "sale_order",
-          "columnsFrom": [
-            "store_id",
-            "order_id"
-          ],
-          "columnsTo": [
-            "store_id",
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
       "isRLSEnabled": false
     },
     "public.whatsapp_send": {
