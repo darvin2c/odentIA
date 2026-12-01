@@ -12,6 +12,7 @@ import {
   storePaymentLink,
   storePaymentMethod,
   storeSetup,
+  storeWhatsapp,
 } from "@gestoria/db"
 import { and, asc, count, countDistinct, eq, gt, isNull, ne, sql } from "drizzle-orm"
 import { z } from "zod"
@@ -26,7 +27,9 @@ import { inStore, StoreError } from "./stores.js"
  *
  * - Lo que no aplica a toda tienda se salta («No lo necesito»): trabajar sin equipo y vender sin
  *   Sofi. Lo demás lo necesita toda tienda para vender: no se salta, solo se deja para después.
- * - Los chats esperan la app de Meta: mientras tanto, el paso dice «Muy pronto» y no cuenta.
+ * - El paso de WhatsApp se marca solo al conectar el número. Mientras gestorIA no tenga
+ *   «Conectar con Facebook» (la aplicación de Meta y su configuración en el servidor), no se
+ *   muestra ni cuenta: una tienda no podría hacerlo sola.
  * - Con todos hechos o saltados, la lista queda lista (`store_setup.finished_at`) y no vuelve,
  *   aunque después se apague un medio de pago.
  */
@@ -42,11 +45,16 @@ export const SKIPPABLE_STEPS: readonly SetupStep[] = ["sofi", "team"]
 const NOT_SELLING_STEPS: readonly SetupStep[] = ["team"]
 
 /**
- * Si ya se pueden conectar los chats. Mientras la Bandeja espera la app de Meta, no: el paso dice
- * «Muy pronto» y no cuenta para terminar. La entrega de la Bandeja lo enciende y dice cuándo un
- * canal queda conectado (`chats` de `SetupFacts`).
+ * Si ya se pueden conectar los chats (lienzo «WhatsApp: lo que nos falta»): sí cuando el servidor
+ * tiene «Conectar con Facebook» (`GESTORIA_META_APP_ID`, `_APP_SECRET`, `_CONFIG_ID` y la llave de
+ * las credenciales); lo dice `index.ts` al arrancar. Sin eso el paso no se muestra ni cuenta.
  */
-export const CHATS_READY = false
+export let CHATS_READY = false
+
+/** Lo llama el arranque con lo que hay en el servidor (y las pruebas). */
+export function configureChats(ready: boolean) {
+  CHATS_READY = ready
+}
 
 /** Lo guardado que marca cada paso, y lo que la lista cuenta de él. */
 export interface SetupFacts {
@@ -215,13 +223,17 @@ export async function setupFactsIn(tx: Db, storeId: string, now: Date): Promise<
         gt(storeInvitation.expiresAt, now),
       ),
     )
+  const [whatsapp] = await tx
+    .select({ id: storeWhatsapp.storeId })
+    .from(storeWhatsapp)
+    .where(eq(storeWhatsapp.storeId, storeId))
   return {
     country: shop?.country ?? null,
     taxRegime: shop?.taxRegime ?? null,
     productsWithStock: Number(stocked?.n ?? 0),
     payments: payments.map((p) => p.name),
     deliveries: deliveries.map((d) => d.name),
-    chats: CHATS_READY ? false : null,
+    chats: CHATS_READY ? Boolean(whatsapp) : null,
     triedSofi: Number(tried?.n ?? 0) > 0,
     members: Number(members?.n ?? 0),
     invitations: Number(invited?.n ?? 0),

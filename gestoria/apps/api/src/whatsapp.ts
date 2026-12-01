@@ -7,20 +7,31 @@ import {
   productPhoto,
   storeEvent,
   storeMetaApp,
+  storeLink,
   storeWhatsapp,
+  storeWhatsappNotice,
+  type WhatsappLostReason,
   whatsappSend,
 } from "@gestoria/db"
 import {
   ConnectionRejectedError,
+  exchangeSignupCode,
   type InboundContent,
   inspectOwnAppToken,
+  isWhatsAppAccountFailure,
+  listAccountNumbers,
+  markWhatsAppRead,
   MetaSignupError,
   type OutboundMessage,
   OwnAppTokenError,
+  type ProviderTemplate,
   ProviderRejectedError,
   splitWhatsAppWebhook,
   subscribeAppToAccount,
+  sendWhatsAppInteractive,
   verifyMetaChallenge,
+  type WhatsAppInteractive,
+  type WhatsAppOrder,
   whatsappCloudApiAdapter,
   whatsappFailureWords,
 } from "@odentia/channels"
@@ -36,11 +47,24 @@ import type { Storage } from "./files.js"
 import { matchingTemplate, usableTemplate } from "./inbox-templates.js"
 import { whatsappPhotoUrl } from "./media.js"
 import { saveChannelMedia } from "./message-attachments.js"
+import { storefrontOrderUrl } from "./storefront-payment.js"
 import { checkPilotVersion, lockSettings, pilotFor } from "./pilot-meta.js"
 import { openSecret, sealSecret } from "./secrets.js"
 import { answer, type SofiDeps } from "./sofi/sofi.js"
 import { claimWebCartIn } from "./storefront-messages.js"
 import { inStore, StoreError } from "./stores.js"
+import {
+  cartFromWhatsAppIn,
+  extraOf,
+  interactiveOf,
+  mapsLink,
+  orderButtonOf,
+  productNameIn,
+  readWhatsAppCart,
+  wantedOf,
+} from "./whatsapp-chat.js"
+import { ensureNoticeTemplates, noticeFor, noticeMessage } from "./whatsapp-notices.js"
+import { applyProfile } from "./whatsapp-profile.js"
 
 /**
  * El WhatsApp de la tienda (B2): su número en la Cloud API de Meta, con la aplicación de gestorIA.
@@ -66,6 +90,11 @@ export interface WhatsAppDeps {
   graphVersion?: string
   /** Su id, su clave secreta (firma los avisos) y la versión del Graph (`v25.0`). Null: apagado. */
   app: { appId: string; appSecret: string; graphVersion: string } | null
+  /**
+   * La configuración de «Conectar con Facebook» de la aplicación (`GESTORIA_META_CONFIG_ID`): la
+   * ventana de Meta del registro insertado. Sin ella, el botón no se ofrece.
+   */
+  signupConfigId?: string | null
   /** Lo que Meta repite al suscribir la dirección de los avisos. */
   verifyToken: string
   /** La llave de las credenciales (`GESTORIA_SECRETS_KEY`); sin ella no se conecta. */
@@ -239,20 +268,56 @@ export const whatsappConnectInput = z.object({
     .max(1000, "Eso es demasiado largo para una clave de acceso"),
 })
 
+/**
+ * La tienda de ejemplo (`DEMO_STORE_ID` de `seed.ts`): conecta el número de prueba de Meta pegando
+ * sus datos (decisión 2). No se importa la semilla aquí: es una sola constante (la prueba la cuida).
+ * Cuando exista la marca de tienda demo de la administración, se mira esa marca.
+ */
+export const DEMO_STORE = "6a1d6b52-6f73-4a5c-9b3a-5c0a1d0e2401"
+
+/** La ventana de Meta de «Conectar con Facebook», si gestorIA la tiene configurada. */
+export function facebookSignupOf(deps: WhatsAppDeps) {
+  return deps.app && deps.signupConfigId && deps.secretsKey
+    ? { appId: deps.app.appId, configId: deps.signupConfigId, graphVersion: deps.app.graphVersion }
+    : null
+}
+
+/**
+ * Pegar los datos del número queda solo para la tienda demo (el número de prueba de Meta) y para
+ * cuando gestorIA todavía no tiene «Conectar con Facebook» (desarrollo y pruebas).
+ */
+export const pasteAllowed = (storeId: string, deps: WhatsAppDeps) =>
+  storeId === DEMO_STORE || !facebookSignupOf(deps)
+
+/** Anota que se cayó el WhatsApp de la tienda (lo anota el sistema). Solo la primera vez. */
+export async function markLost(ownerDb: Db, storeId: string, reason: WhatsappLostReason) {
+  await ownerDb
+    .update(storeWhatsapp)
+    .set({ lostAt: new Date(), lostReason: reason })
+    .where(and(eq(storeWhatsapp.storeId, storeId), isNull(storeWhatsapp.lostAt)))
+}
+
 /** Lo que la pantalla sabe del WhatsApp de la tienda: nunca la clave. */
 export async function whatsappStatus(
   appDb: Db,
   person: Person,
   storeId: string,
   deps: WhatsAppDeps,
+  ownerDb?: Db,
 ) {
-  return inStore(appDb, person, storeId, "settings", async (tx) => {
+  const facebook = facebookSignupOf(deps)
+  const paste = pasteAllowed(storeId, deps)
+  const result = await inStore(appDb, person, storeId, "settings", async (tx) => {
     const [row] = await tx
       .select({
         displayNumber: storeWhatsapp.displayNumber,
         verifiedName: storeWhatsapp.verifiedName,
         hint: storeWhatsapp.hint,
         connectedAt: storeWhatsapp.connectedAt,
+        connectedWith: storeWhatsapp.connectedWith,
+        businessApp: storeWhatsapp.businessApp,
+        lostAt: storeWhatsapp.lostAt,
+        lostReason: storeWhatsapp.lostReason,
       })
       .from(storeWhatsapp)
       .where(eq(storeWhatsapp.storeId, storeId))
@@ -265,22 +330,37 @@ export async function whatsappStatus(
         available: pilot ? Boolean(pilot.verifiedAt && deps.secretsKey) : available(deps),
         pilotAvailable: Boolean(deps.secretsKey),
         pilot: pilot ? (pilot.verifiedAt ? "verified" : "pending") : null,
+        facebook,
+        pasteAllowed: paste,
         connected: null,
+        lost: null,
+        revoked: false,
       }
     }
-    const active = await lineOf(tx, deps, storeId)
-    if (!active)
-      throw new StoreError(
-        503,
-        "CHANNEL_UNAVAILABLE",
-        "No se puede verificar el número de WhatsApp",
-      )
-    try {
-      await whatsappCloudApiAdapter.validateConnection(active.config, { fetch: deps.fetch })
-    } catch (error) {
-      if (error instanceof ConnectionRejectedError)
-        return { available: true, connected: null, revoked: true }
-      throw metaDown()
+    const connected = {
+      displayNumber: row.displayNumber,
+      verifiedName: row.verifiedName,
+      hint: row.hint,
+      connectedAt: row.connectedAt.toISOString(),
+      connectedWith: row.connectedWith,
+      businessApp: row.businessApp,
+    }
+    let lost = row.lostAt ? { at: row.lostAt.toISOString(), reason: row.lostReason } : null
+    if (!lost) {
+      const active = await lineOf(tx, deps, storeId)
+      if (!active)
+        throw new StoreError(
+          503,
+          "CHANNEL_UNAVAILABLE",
+          "No se puede verificar el número de WhatsApp",
+        )
+      try {
+        await whatsappCloudApiAdapter.validateConnection(active.config, { fetch: deps.fetch })
+      } catch (error) {
+        if (!(error instanceof ConnectionRejectedError)) throw metaDown()
+        // Meta ya no acepta la clave: se cayó. Lo anota el sistema (la persona solo mira).
+        lost = { at: new Date().toISOString(), reason: "token" as const }
+      }
     }
     // Lo de los últimos 7 días, para saber que llega y que sale.
     const since = new Date((deps.now?.() ?? new Date()).getTime() - 7 * 24 * 3_600_000)
@@ -303,22 +383,23 @@ export async function whatsappStatus(
       sends.filter((s) => states.includes(s.state)).reduce((sum, s) => sum + s.n, 0)
     return {
       available: true,
-      connected: {
-        displayNumber: row.displayNumber,
-        verifiedName: row.verifiedName,
-        hint: row.hint,
-        connectedAt: row.connectedAt.toISOString(),
-      },
+      facebook,
+      pasteAllowed: paste,
+      connected,
+      lost,
+      revoked: Boolean(lost),
       week: {
         received: received?.n ?? 0,
         lastReceivedAt: received?.last ? new Date(received.last).toISOString() : null,
         sent: of("sent", "delivered", "read"),
-        late: of("out_of_window"),
+        late: of("out_of_window", "waiting_template"),
         failed: of("rejected"),
         unsure: of("in_doubt", "sending"),
       },
     }
   })
+  if (result.lost?.reason === "token" && ownerDb) await markLost(ownerDb, storeId, "token")
+  return result
 }
 
 /** Probar la conexión llama a Meta: a lo más 10 veces por minuto en cada tienda. */
@@ -353,6 +434,12 @@ export async function connectWhatsApp(
 ) {
   // Primero el permiso: quien no conecta no usa esto para preguntarle a Meta por claves.
   await inStore(appDb, person, storeId, "settings", async () => {})
+  if (!pasteAllowed(storeId, deps))
+    throw new StoreError(
+      403,
+      "USE_FACEBOOK",
+      "Conecta tu WhatsApp con «Conectar con Facebook». Pegar los datos es solo para la tienda demo.",
+    )
   const pilot = await pilotFor(ownerDb, storeId, deps)
   if (pilot && !pilot.verifiedAt)
     throw new StoreError(
@@ -366,8 +453,10 @@ export async function connectWhatsApp(
   const now = deps.now?.() ?? new Date()
   tryBudget(storeId, now.getTime())
   const meta = { fetch: deps.fetch }
+  let tokenExpiresAt: Date | null = null
   try {
     const token = await inspectOwnAppToken(app, input.accessToken, app.appSecret, meta)
+    tokenExpiresAt = token.expiresAt ?? null
     if (token.appId !== app.appId)
       throw fieldError(
         "accessToken",
@@ -430,6 +519,11 @@ export async function connectWhatsApp(
     hint: input.accessToken.slice(-4),
     connectedBy: person.userId,
     connectedAt: now,
+    connectedWith: "keys" as const,
+    businessApp: false,
+    tokenExpiresAt,
+    lostAt: null,
+    lostReason: null,
   }
   try {
     await inStore(appDb, person, storeId, "settings", async (tx) => {
@@ -452,7 +546,183 @@ export async function connectWhatsApp(
       throw fieldError("phoneNumberId", "Ese número ya está conectado en otra tienda.")
     throw error
   }
+  startSetup(ownerDb, storeId, deps)
   return { displayNumber, verifiedName }
+}
+
+export const whatsappSignupInput = z.object({
+  /** Lo que devuelve la ventana de Meta: vive 30 segundos y sirve una vez. */
+  code: z.string().trim().min(10).max(2000),
+  wabaId: z.string().trim().regex(/^\d{5,30}$/),
+  phoneNumberId: z
+    .string()
+    .trim()
+    .regex(/^\d{5,30}$/)
+    .optional(),
+  /** El número sigue en la app WhatsApp Business del celular (coexistencia). */
+  businessApp: z.boolean().optional(),
+})
+
+const signupError = (code: string, message: string, status: 400 | 409 | 502 = 400) =>
+  new StoreError(status, code, message)
+
+const NOTHING = "No se conectó nada: vuelve a intentarlo."
+
+/**
+ * «Conectar con Facebook» (registro insertado de Meta, decisión 2): la tienda conecta su número
+ * en la ventana de Meta y conserva su app WhatsApp Business (decisión 3). Aquí se canjea lo que
+ * devolvió la ventana por la clave de la cuenta, se lee el número, se suscribe la aplicación de
+ * gestorIA a sus avisos y se guarda, igual que al pegar los datos. Los chats de antes no se traen
+ * (decisión 4). SIN PROBAR CONTRA META.
+ */
+export async function connectWhatsAppWithFacebook(
+  appDb: Db,
+  ownerDb: Db,
+  person: Person,
+  storeId: string,
+  input: z.infer<typeof whatsappSignupInput>,
+  deps: WhatsAppDeps,
+) {
+  await inStore(appDb, person, storeId, "settings", async () => {})
+  const app = deps.app
+  const key = deps.secretsKey
+  if (!app || !key || !facebookSignupOf(deps)) throw unavailable()
+  const now = deps.now?.() ?? new Date()
+  tryBudget(storeId, now.getTime())
+  const meta = { fetch: deps.fetch }
+  let token: string
+  let tokenExpiresAt: Date | null = null
+  try {
+    const exchanged = await exchangeSignupCode(app, input.code, meta)
+    token = exchanged.token
+    if (exchanged.expiresInSeconds)
+      tokenExpiresAt = new Date(now.getTime() + exchanged.expiresInSeconds * 1000)
+  } catch (error) {
+    if (error instanceof MetaSignupError && !error.transient)
+      throw signupError(
+        "SIGNUP_CODE_EXPIRED",
+        `El permiso de Facebook venció: dura unos segundos y sirve una vez. ${NOTHING}`,
+      )
+    throw metaDown()
+  }
+  let phoneNumberId = input.phoneNumberId ?? ""
+  if (!phoneNumberId) {
+    let numbers: string[]
+    try {
+      numbers = await listAccountNumbers(app, input.wabaId, token, meta)
+    } catch {
+      throw metaDown()
+    }
+    // Con más de uno no se adivina cuál es el de la tienda.
+    if (numbers.length !== 1)
+      throw signupError(
+        "SIGNUP_NO_NUMBER",
+        numbers.length === 0
+          ? `Meta no dijo qué número conectaste. ${NOTHING}`
+          : `La cuenta tiene varios números y Meta no dijo cuál elegiste. ${NOTHING}`,
+      )
+    phoneNumberId = numbers[0]!
+  }
+  const config = { phoneNumberId, wabaId: input.wabaId, accessToken: token, templates: [] }
+  let number: { displayName: string; account?: { name: string | null; number: string | null } }
+  try {
+    number = await whatsappCloudApiAdapter.validateConnection(config, meta)
+  } catch (error) {
+    if (error instanceof ConnectionRejectedError)
+      throw signupError("SIGNUP_REJECTED", `Meta no dejó leer ese número. ${NOTHING}`)
+    throw metaDown()
+  }
+  // Un número es de una sola tienda. De la otra no se dice cuál es.
+  const [taken] = await ownerDb
+    .select({ storeId: storeWhatsapp.storeId })
+    .from(storeWhatsapp)
+    .where(eq(storeWhatsapp.phoneNumberId, phoneNumberId))
+  if (taken && taken.storeId !== storeId)
+    throw signupError("NUMBER_TAKEN", "Ese número ya está conectado a otra tienda.", 409)
+  try {
+    await subscribeAppToAccount(app, input.wabaId, token, meta)
+  } catch {
+    throw signupError(
+      "SIGNUP_SUBSCRIBE",
+      `Meta no dejó que gestorIA reciba los mensajes de esa cuenta. ${NOTHING}`,
+      502,
+    )
+  }
+  const displayNumber = (number.account?.number ?? number.displayName).slice(0, 40)
+  const verifiedName = number.account?.name?.slice(0, 200) || null
+  const row = {
+    phoneNumberId,
+    wabaId: input.wabaId,
+    displayNumber,
+    verifiedName,
+    accessTokenEnc: sealSecret(key, storeId, token),
+    hint: token.slice(-4),
+    connectedBy: person.userId,
+    connectedAt: now,
+    connectedWith: "facebook" as const,
+    businessApp: input.businessApp === true,
+    tokenExpiresAt,
+    lostAt: null,
+    lostReason: null,
+  }
+  try {
+    await inStore(appDb, person, storeId, "settings", async (tx) => {
+      await lockSettings(tx, storeId)
+      await tx
+        .insert(storeWhatsapp)
+        .values({ storeId, ...row })
+        .onConflictDoUpdate({ target: storeWhatsapp.storeId, set: row })
+      await tx.insert(storeEvent).values({
+        storeId,
+        actorUserId: person.userId,
+        action: "settings.whatsapp",
+        subject: displayNumber,
+        detail: { connected: displayNumber, with: "facebook" },
+      })
+    })
+  } catch (error) {
+    if (uniqueViolation(error, "store_whatsapp_number_uidx"))
+      throw signupError("NUMBER_TAKEN", "Ese número ya está conectado a otra tienda.", 409)
+    throw error
+  }
+  startSetup(ownerDb, storeId, deps)
+  return { displayNumber, verifiedName }
+}
+
+/**
+ * Lo que sigue a conectar, sin hacer esperar a la tienda: escribe el perfil y las frases que eligió
+ * (o las sugeridas) y crea los avisos del pedido en su cuenta. Nada de esto deshace la conexión.
+ */
+function startSetup(ownerDb: Db, storeId: string, deps: WhatsAppDeps) {
+  const work = setUpLine(ownerDb, storeId, deps).catch((error: unknown) =>
+    console.warn(
+      "gestoria-api: no se terminó de preparar el WhatsApp de la tienda",
+      error instanceof Error ? error.message : error,
+    ),
+  )
+  deps.track?.(work)
+}
+
+/** Escribe el perfil y las frases, y crea los avisos del pedido que falten. */
+export async function setUpLine(ownerDb: Db, storeId: string, deps: WhatsAppDeps) {
+  const line = await lineOf(ownerDb, deps, storeId)
+  if (!line) return
+  const meta = { fetch: deps.fetch }
+  await applyProfile(ownerDb, storeId, line.config, meta)
+  const saved = await ownerDb
+    .select()
+    .from(storeWhatsappNotice)
+    .where(eq(storeWhatsappNotice.storeId, storeId))
+  const [link] = await ownerDb
+    .select({ name: storeLink.name })
+    .from(storeLink)
+    .where(and(eq(storeLink.storeId, storeId), eq(storeLink.current, true)))
+  await ensureNoticeTemplates(line.config, saved, link?.name ?? null, meta)
+}
+
+/** La clave y el número de la tienda, para lo que se hace con WhatsApp fuera de este archivo. */
+export async function lineConfigOf(ownerDb: Db, deps: WhatsAppDeps, storeId: string) {
+  return (await lineOf(ownerDb, deps, storeId))?.config ?? null
 }
 
 /** Si el error es la clave única `constraint` (código 23505), también envuelto por drizzle. */
@@ -529,7 +799,8 @@ function textOf(content: InboundContent): { text: string; mediaId: string | null
   }
   if (content.type === "location")
     return {
-      text: `(Mandó su ubicación${content.address ? `: ${content.address}` : content.name ? `: ${content.name}` : ""})`.slice(
+      // Con el enlace del mapa: Sofi lo usa para el envío (`view_shipping`) y el pedido lo guarda.
+      text: `(Mandó su ubicación${content.address ? `: ${content.address}` : content.name ? `: ${content.name}` : ""}) ${mapsLink(content.latitude, content.longitude)}`.slice(
         0,
         4000,
       ),
@@ -561,7 +832,10 @@ export async function receiveWhatsApp(
   // Un mensaje que llegó desde un anuncio de «clic a WhatsApp» trae cuál (`referral.source_id`).
   const adSources = adSourcesOf(input.rawBody)
   for (const delivery of splitWhatsAppWebhook(input.rawBody)) {
-    if (delivery.kind !== "number") continue
+    if (delivery.kind === "account") {
+      await accountEventsIn(ownerDb, deps, delivery.accountId, delivery.accountEvents)
+      continue
+    }
     const [line] = await ownerDb
       .select({ storeId: storeWhatsapp.storeId })
       .from(storeWhatsapp)
@@ -605,6 +879,15 @@ export async function receiveWhatsApp(
         )
         continue
       }
+      // «Lo quiero» de una tarjeta: llega el producto exacto, no una frase que interpretar.
+      const tapped =
+        message.content.type === "text" ? wantedOf(message.content.replyId) : null
+      const tappedName =
+        tapped && tapped.kind !== "choice"
+          ? await productNameIn(ownerDb, storeId, tapped.productId)
+          : null
+      if (tapped && tapped.kind !== "choice" && tappedName)
+        content.text = `${content.text}: ${tappedName}`.slice(0, 4000)
       const saved = await ownerDb.transaction(async (tx) => {
         // Trae una foto: si no se puede bajar o guardar, la nota a Sofi dice que no se pudo mirar.
         const detail = {
@@ -612,6 +895,21 @@ export async function receiveWhatsApp(
           ...(message.content.type === "media" && message.content.mimeType.startsWith("image/")
             ? { photo: true }
             : {}),
+          ...(message.content.type === "text" && message.content.replyId
+            ? { tapped: message.content.text.slice(0, 40) }
+            : {}),
+          ...(tapped && tapped.kind !== "choice" && tappedName
+            ? { [tapped.kind === "want" ? "wantedProductId" : "productId"]: tapped.productId }
+            : {}),
+          ...(message.content.type === "location"
+            ? {
+                location: {
+                  latitude: message.content.latitude,
+                  longitude: message.content.longitude,
+                },
+              }
+            : {}),
+          ...(message.externalMessageId ? { inboundId: message.externalMessageId.slice(0, 200) } : {}),
         }
         const [saved] = await tx
           .insert(conversationMessage)
@@ -648,6 +946,13 @@ export async function receiveWhatsApp(
         return saved
       })
       if (!saved) continue
+      if (message.content.type === "location")
+        await locationOnOrderIn(
+          ownerDb,
+          storeId,
+          conversationId,
+          mapsLink(message.content.latitude, message.content.longitude),
+        )
       if (content.mediaId)
         pending.photos.push({
           storeId,
@@ -657,6 +962,11 @@ export async function receiveWhatsApp(
         })
       if (!pending.conversations.some((c) => c.conversationId === conversationId))
         pending.conversations.push({ storeId, conversationId })
+    }
+    for (const order of delivery.orders) {
+      const saved = await saveWhatsAppCart(ownerDb, storeId, delivery.phoneNumberId, order)
+      if (saved && !pending.conversations.some((c) => c.conversationId === saved))
+        pending.conversations.push({ storeId, conversationId: saved })
     }
     // Meta dice que no pudo entregar algo que salió: queda rechazado, con lo que dijo.
     for (const status of delivery.statuses) {
@@ -696,6 +1006,123 @@ export async function receiveWhatsApp(
     }
   }
   return { status: 200, pending }
+}
+
+/**
+ * Meta avisó que la conexión de una cuenta se cortó o volvió (`account_update`): «Se cayó» con su
+ * motivo, o se limpia. El aviso al Dueño y al Administrador y la franja de la Bandeja salen de ahí.
+ */
+async function accountEventsIn(
+  ownerDb: Db,
+  deps: WhatsAppDeps,
+  wabaId: string,
+  events: { kind: "removed" | "reconnected"; reason: string | null }[],
+) {
+  const [line] = await ownerDb
+    .select({ storeId: storeWhatsapp.storeId })
+    .from(storeWhatsapp)
+    .where(eq(storeWhatsapp.wabaId, wabaId))
+  if (!line || (deps.storeId && deps.storeId !== line.storeId)) return
+  const last = events.at(-1)
+  if (!last) return
+  if (last.kind === "reconnected") {
+    await ownerDb
+      .update(storeWhatsapp)
+      .set({ lostAt: null, lostReason: null })
+      .where(eq(storeWhatsapp.storeId, line.storeId))
+    return
+  }
+  const known = [
+    "access_removed",
+    "disconnected_in_app",
+    "primary_inactivity",
+    "companion_inactivity",
+    "business_downgrade",
+    "number_changed",
+    "re_registered",
+  ]
+  await markLost(
+    ownerDb,
+    line.storeId,
+    (last.reason && known.includes(last.reason) ? last.reason : "unknown") as WhatsappLostReason,
+  )
+}
+
+/**
+ * El carrito que mandó desde el catálogo de WhatsApp: entra como su mensaje (lo que escribió y sus
+ * productos) y pasa a nuestro carrito con el precio de hoy (decisión 6). Nunca separa stock.
+ * Devuelve la conversación para que Sofi responda, o nulo si ya había llegado.
+ */
+async function saveWhatsAppCart(
+  ownerDb: Db,
+  storeId: string,
+  phoneNumberId: string,
+  order: WhatsAppOrder,
+): Promise<string | null> {
+  const conversationId = await conversationFor(
+    ownerDb,
+    storeId,
+    "whatsapp",
+    phoneNumberId,
+    order.externalThreadId,
+    order.senderDisplayName,
+  )
+  return ownerDb.transaction(async (raw) => {
+    const tx = raw as unknown as Db
+    const lines = await readWhatsAppCart(tx, storeId, order)
+    const count = lines.reduce((sum, line) => sum + line.quantity, 0)
+    const text = `(Mandó un carrito de WhatsApp con ${count} ${count === 1 ? "producto" : "productos"})${order.text ? ` ${order.text}` : ""}`
+    const [saved] = await tx
+      .insert(conversationMessage)
+      .values({
+        storeId,
+        conversationId,
+        author: "customer",
+        text: text.slice(0, 4000),
+        externalId: order.externalMessageId.slice(0, 200),
+        actorUserId: WHATSAPP_ACTOR,
+        detail: { inboundReview: "message", whatsappCart: lines, inboundId: order.externalMessageId.slice(0, 200) },
+      })
+      .onConflictDoNothing()
+      .returning({ id: conversationMessage.id })
+    if (!saved) return null
+    const cart = await cartFromWhatsAppIn(tx, storeId, conversationId, lines)
+    if (cart.length)
+      await tx
+        .update(conversationMessage)
+        .set({ detail: sql`${conversationMessage.detail} || ${JSON.stringify({ cart })}::jsonb` })
+        .where(eq(conversationMessage.id, saved.id))
+    await tx
+      .update(conversation)
+      .set({
+        lastCustomerAt: sql`greatest(${conversation.lastCustomerAt}, least(${order.sentAt}::timestamptz, now()))`,
+        handler: sql`case when ${conversation.closedAt} is null then ${conversation.handler} else 'sofi' end`,
+        closedAt: null,
+        updatedAt: sql`now()`,
+      })
+      .where(eq(conversation.id, conversationId))
+    return conversationId
+  })
+}
+
+/**
+ * La ubicación que mandó queda en su pedido con reparto que todavía no sale (el último de esa
+ * conversación), al final de la dirección: Despachos y el repartidor la leen de ahí
+ * (`pointInText`). Si la dirección ya trae un punto, no se toca. Lo hace el sistema.
+ */
+/** Una dirección que ya trae un punto (un enlace de mapa o coordenadas). */
+const POINT_IN_ADDRESS = String.raw`google\.[a-z.]+/maps|maps\.app\.goo\.gl|-?[0-9]{1,3}\.[0-9]+,\s*-?[0-9]{1,3}\.[0-9]+`
+
+async function locationOnOrderIn(ownerDb: Db, storeId: string, conversationId: string, link: string) {
+  await ownerDb.execute(sql`
+    update sale_order set address = left(case when btrim(address) = '' then ${link}
+        else address || ' · ' || ${link} end, 500), updated_at = now()
+    where id = (select id from sale_order
+      where store_id = ${storeId} and conversation_id = ${conversationId} and not test
+        and delivery_type = 'DeliveryModeOwnFleet'
+        and state not in ('on_the_way', 'delivered', 'cancelled')
+        and address !~ ${POINT_IN_ADDRESS}
+      order by created_at desc limit 1)`)
 }
 
 /** La conversación de esa persona en la tienda: la misma cada vez que escribe. */
@@ -751,6 +1178,7 @@ async function lineOf(ownerDb: Db, deps: WhatsAppDeps, storeId: string) {
   if (!row) return null
   return {
     connectedAt: row.connectedAt,
+    lostAt: row.lostAt,
     config: {
       phoneNumberId: row.phoneNumberId,
       wabaId: row.wabaId,
@@ -780,6 +1208,9 @@ export async function afterWhatsApp(
   for (const { storeId, conversationId } of pending.conversations) {
     // También las fotos que baja otro aviso de la misma conversación.
     await Promise.all([...(downloading.get(conversationId) ?? [])])
+    // «Escribiendo…» y leído, solo si Sofi va a responder (decisión 14): si el chat espera a una
+    // persona, marcarlo leído sería prometer una respuesta que no llega.
+    await typingIn(ownerDb, deps, storeId, conversationId)
     try {
       await answer(sofi, storeId, conversationId)
     } catch (error) {
@@ -787,6 +1218,22 @@ export async function afterWhatsApp(
     }
     await sendWhatsApp(ownerDb, deps, { storeId, conversationId })
   }
+}
+
+/** Marca leído el último mensaje de la clienta con «escribiendo…», si Sofi atiende ese chat. */
+async function typingIn(ownerDb: Db, deps: WhatsAppDeps, storeId: string, conversationId: string) {
+  const [row] = await ownerDb.execute<{ inbound: string | null }>(sql`
+    select (select m.external_id from conversation_message m
+        where m.store_id = c.store_id and m.conversation_id = c.id and m.author = 'customer'
+          and m.external_id is not null
+        order by m.seq desc limit 1) as inbound
+    from conversation c join store_agent a on a.store_id = c.store_id and a.enabled
+    where c.store_id = ${storeId} and c.id = ${conversationId} and c.channel = 'whatsapp'
+      and c.handler = 'sofi' and c.closed_at is null`)
+  if (!row?.inbound) return
+  const line = await lineOf(ownerDb, deps, storeId)
+  if (!line || line.lostAt) return
+  await markWhatsAppRead(line.config, row.inbound, true, { fetch: deps.fetch })
 }
 
 async function savePhoto(ownerDb: Db, deps: WhatsAppDeps, photo: Pending["photos"][number]) {
@@ -846,6 +1293,8 @@ async function unsentIn(ownerDb: Db, only: { storeId: string; conversationId: st
         eq(conversation.channel, "whatsapp"),
         eq(conversation.channelAccountId, storeWhatsapp.phoneNumberId),
         sql`${conversation.externalThreadId} is not null`,
+        // Con el WhatsApp caído no sale nada: queda esperando y sale al reconectar si sirve.
+        isNull(storeWhatsapp.lostAt),
         inArray(conversationMessage.author, ["sofi", "person"]),
         eq(conversationMessage.delivery, "unsent"),
         // Lo escrito antes de conectar este número no sale de golpe al conectarlo.
@@ -928,15 +1377,33 @@ export async function sendWhatsApp(
         return
       }
       let kind: OutboundMessage["kind"] = { type: "text", text: message.text }
+      let interactive: WhatsAppInteractive | null = null
       const selected =
         typeof message.detail.templateName === "string" ? message.detail.templateName : null
-      if (selected || !last || now.getTime() - last.getTime() >= SERVICE_WINDOW_MS) {
+      const late = !last || now.getTime() - last.getTime() >= SERVICE_WINDOW_MS
+      const orderNotice =
+        typeof message.detail.orderNotice === "string" ? message.detail.orderNotice : null
+      const notice = orderNotice ? noticeFor(orderNotice) : null
+      if (late && notice && typeof message.detail.orderId === "string" && !selected) {
+        // Un aviso del pedido pasadas las 24 horas: el aviso aprobado con su botón (tablero 06).
+        const rows = await whatsappCloudApiAdapter
+          .listTemplates?.(line.config, { fetch: deps.fetch })
+          .catch(() => null)
+        const ready = rows
+          ? await noticeMessage(ownerDb, message.storeId, message.detail.orderId, notice, rows, mediaKey)
+          : null
+        if (!ready?.kind) {
+          await finish(
+            ready?.reason === "off" ? "out_of_window" : "waiting_template",
+            ready?.reason === "off" ? { error: "La tienda apagó este aviso" } : {},
+          )
+          run.late++
+          return
+        }
+        kind = ready.kind
+      } else if (selected || late) {
         const name =
-          selected ??
-          current.templateName ??
-          (typeof message.detail.orderNotice === "string"
-            ? "order_" + message.detail.orderNotice
-            : null)
+          selected ?? current.templateName ?? (orderNotice ? "order_" + orderNotice : null)
         const rows = name
           ? await whatsappCloudApiAdapter
               .listTemplates?.(line.config, { fetch: deps.fetch })
@@ -956,21 +1423,47 @@ export async function sendWhatsApp(
           return
         }
         kind = template
+        // Un mensaje aprobado con botón a la página del pedido: el último pedido de este chat.
+        if (kind.type === "template" && !kind.link) {
+          const link = await templateLinkIn(ownerDb, rows ?? [], kind, message.storeId, message.chatId, mediaKey)
+          if (link === false) {
+            await finish("waiting_template", { error: "Ese mensaje lleva el botón del pedido y este chat no tiene uno" })
+            run.late++
+            return
+          }
+          if (link) kind = { ...kind, link }
+        }
+      } else if (!current.file) {
+        // Dentro de las 24 horas: lo que solo existe en WhatsApp (tableros 04 y 05).
+        const extra = extraOf(message.detail)
+        const shaped = extra
+          ? await interactiveOf(message.text, extra, (photoId) =>
+              photoUrlFor(ownerDb, deps, mediaKey, photoId, now),
+            )
+          : null
+        const button = shaped ? null : orderButtonOf(message.text)
+        if (shaped?.type === "buttons")
+          kind = { type: "text", text: shaped.body, buttons: shaped.replies }
+        else if (shaped) interactive = shaped
+        else if (button)
+          interactive = { type: "link", body: button.body, button: { title: "Ver mi pedido", url: button.url } }
       }
       try {
-        const { externalId } = await sendContent(
-          whatsappCloudApiAdapter,
-          line.config,
-          { to: message.thread, kind },
-          current.file,
-          deps.attachments,
-          { fetch: deps.fetch },
-        )
+        const { externalId } = interactive
+          ? await sendWhatsAppInteractive(line.config, message.thread, interactive, { fetch: deps.fetch })
+          : await sendContent(
+              whatsappCloudApiAdapter,
+              line.config,
+              { to: message.thread, kind },
+              current.file,
+              deps.attachments,
+              { fetch: deps.fetch },
+            )
         await finish("sent", { externalId: externalId.slice(0, 200) })
         run.sent++
         // La foto del producto que mandó Sofi (`send_photo`), después del texto. Si no sale, el
         // texto ya salió: no se reintenta ni se marca el mensaje.
-        for (const photo of (kind.type === "text" ? photosOf(message.detail) : []).slice(0, 3)) {
+        for (const photo of (kind.type === "text" && !interactive ? photosOf(message.detail) : []).slice(0, 3)) {
           const url = await photoUrlFor(ownerDb, deps, mediaKey, photo, now)
           if (!url) continue
           await whatsappCloudApiAdapter
@@ -995,6 +1488,8 @@ export async function sendWhatsApp(
       } catch (error) {
         if (error instanceof ProviderRejectedError) {
           await finish("rejected", { error: error.message })
+          // Meta ya no acepta la clave: se cayó (aviso al Dueño y franja en la Bandeja).
+          if (isWhatsAppAccountFailure(error.message)) await markLost(ownerDb, message.storeId, "token")
           run.failed++
         } else {
           await finish("in_doubt", {
@@ -1006,6 +1501,30 @@ export async function sendWhatsApp(
     })
   }
   return run
+}
+
+/**
+ * El botón de un mensaje aprobado que abre la página del pedido: la clave del último pedido de
+ * este chat. `null` si el mensaje no lleva botón; `false` si lo lleva y el chat no tiene pedido.
+ */
+async function templateLinkIn(
+  ownerDb: Db,
+  rows: ProviderTemplate[],
+  kind: Extract<OutboundMessage["kind"], { type: "template" }>,
+  storeId: string,
+  chatId: string,
+  key: Buffer,
+): Promise<string | null | false> {
+  const row = rows.find((t) => t.name === kind.name && t.language === kind.language)
+  if (!row?.link) return null
+  const [order] = await ownerDb.execute<{ id: string }>(sql`
+    select id from sale_order where store_id = ${storeId} and conversation_id = ${chatId}
+      and not test order by created_at desc limit 1`)
+  if (!order) return false
+  const url = await ownerDb.transaction((tx) =>
+    storefrontOrderUrl(tx as unknown as Db, storeId, order.id, key),
+  ).catch(() => null)
+  return url ? url.slice(url.lastIndexOf("/") + 1) : false
 }
 
 export async function inboxTemplates(

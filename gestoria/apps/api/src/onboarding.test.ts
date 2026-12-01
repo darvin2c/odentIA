@@ -76,6 +76,7 @@ describe("cómo va cada paso", () => {
   })
 
   it("con todo hecho o saltado queda lista; los chats, mientras no se pueden conectar, no cuentan", () => {
+    // Sin «Conectar con Facebook» en el servidor, los chats no se ofrecen (`configureChats`).
     expect(CHATS_READY).toBe(false)
     const ready: SetupFacts = {
       ...NEW,
