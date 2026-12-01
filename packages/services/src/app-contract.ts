@@ -418,6 +418,14 @@ async function applyTeam(
 }
 
 /**
+ * El avance de una demo (`demo.progress`): la administración todavía no pide demos a las apps,
+ * así que no hay ninguna que poner al día. Es un rechazo (409): la app no lo reintenta.
+ */
+function rejectDemoProgress(): never {
+  throw new ServiceError("CONFLICT", 409, "La administración no pidió esa demo")
+}
+
+/**
  * Recibe un aviso de una app. La clave (`messageId`, el `webhook-id` firmado) y su efecto van
  * juntos: si la clave ya estaba, no hace nada y lo dice. Si el efecto falla (una cuenta que no
  * existe), no queda la clave y la app puede reintentar con la misma.
@@ -446,7 +454,9 @@ export async function receiveAppEvent(
             ? await applyUsage(tx, app, event)
             : event.type === "payment.receipt"
               ? await applyReceipt(tx, app, messageId, event, deps, now)
-              : await applySupport(tx, app, event)
+              : event.type === "demo.progress"
+                ? rejectDemoProgress()
+                : await applySupport(tx, app, event)
     await tx
       .update(appContractMessage)
       .set({ accountId })

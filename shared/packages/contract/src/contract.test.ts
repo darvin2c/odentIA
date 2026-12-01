@@ -447,6 +447,46 @@ describe("los nombres de antes, en español", () => {
   })
 })
 
+describe("las demos de una app", () => {
+  const at = "2026-12-01T12:00:00.000Z"
+  const account = "7d0f1f6e-1d7b-4c43-9a3b-5f3e1d7b4c43"
+  const presenter = { userId: "u-1", name: "Ana", email: "Ana@Sallca.test" }
+
+  it("la administración pide armarla, de un tipo que la app conoce, y borrarla", () => {
+    const build = adminRequest.parse({
+      type: "demo.build",
+      timestamp: at,
+      data: { account, name: "Moda Lucía", kind: "clothing", currency: "PEN", country: "PE", presenter },
+    })
+    expect(build.type === "demo.build" && build.data.presenter.email).toBe("ana@sallca.test")
+    expect(adminRequest.parse({ type: "demo.delete", timestamp: at, data: { account } }).type).toBe(
+      "demo.delete",
+    )
+    for (const bad of [
+      // Un tipo que la app no sabe armar.
+      { type: "demo.build", timestamp: at, data: { account, name: "Ópticas", kind: "optical", currency: "PEN", country: "PE", presenter } },
+      // El id lo elige la administración: un uuid.
+      { type: "demo.build", timestamp: at, data: { account: "tienda", name: "Moda", kind: "clothing", currency: "PEN", country: "PE", presenter } },
+      { type: "demo.build", timestamp: at, data: { account, name: "M", kind: "beauty", currency: "PEN", country: "PE", presenter } },
+      { type: "demo.delete", timestamp: at, data: { account: "tienda" } },
+    ])
+      expect(adminRequest.safeParse(bad).success, JSON.stringify(bad)).toBe(false)
+  })
+
+  it("la app avisa cómo va el armado, con claves y sin pasarse de los pasos", () => {
+    const progress = (data: Record<string, unknown>) =>
+      appEvent.safeParse({ type: "demo.progress", timestamp: at, data: { account, ...data } })
+    expect(progress({ status: "building", step: "catalog", done: 2, total: 7, message: null }).success).toBe(true)
+    expect(progress({ status: "ready", step: null, done: 7, total: 7, message: null }).success).toBe(true)
+    expect(
+      progress({ status: "failed", step: "orders", done: 3, total: 7, message: "Faltó la foto" }).success,
+    ).toBe(true)
+    expect(progress({ status: "building", step: "El catálogo", done: 2, total: 7, message: null }).success).toBe(false)
+    expect(progress({ status: "building", step: "catalog", done: 8, total: 7, message: null }).success).toBe(false)
+    expect(progress({ status: "lista", step: null, done: 7, total: 7, message: null }).success).toBe(false)
+  })
+})
+
 describe("la app le pregunta a la Ayuda", () => {
   const topic = {
     id: "pedidos",

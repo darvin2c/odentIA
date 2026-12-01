@@ -267,7 +267,10 @@ describe("onboardingSteps", () => {
     expect(stepOf(result, "pacientes").detail).toContain("2 personas en la carga")
     // El informe que salió por correo aparte cuenta desde el día en que salió, no el del registro.
     expect(stepOf(result, "informe").detail).toContain("por correo aparte")
-    expect(stepOf(result, "primer_pago").detail).not.toMatch(/\d{3,}|USD|29/)
+    // Sin el monto (USD 29). La fecha («el 29 nov») se quita antes: según el día, también lleva un 29.
+    expect(
+      stepOf(result, "primer_pago").detail.replace(/\bel\s\d{1,2}\s\p{L}+\.?/iu, ""),
+    ).not.toMatch(/\d{3,}|USD|29/)
     expect(result).toMatchObject({
       done: 10,
       total: 11,

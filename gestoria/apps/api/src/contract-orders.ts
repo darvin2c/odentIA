@@ -142,7 +142,9 @@ export async function receiveAdminRequest(
         ? await openStore(tx, parsed.data)
         : parsed.type === "team.remove"
           ? await removePerson(tx, parsed.data)
-          : await receiveSupportRequest(tx, parsed.data, now)
+          : parsed.type === "demo.build" || parsed.type === "demo.delete"
+            ? { status: "failed" as const, message: "gestorIA todavía no arma demos." }
+            : await receiveSupportRequest(tx, parsed.data, now)
     await tx.insert(contractRequestReceipt).values({
       webhookId: id,
       type: parsed.type,
