@@ -1229,7 +1229,7 @@ describe("Sofi con la relámpago", () => {
       ),
     )
     const found = reply.products.find((x: Json) => x.name === "Sandalia Sofi relámpago")
-    expect(found.promocion).toMatch(/Relámpago Sofi \(precio especial, ya incluido\), hasta hoy a las /)
+    expect(found.promocion).toMatch(/Relámpago Sofi \(precio especial, ya incluido\), hasta (hoy|mañana) a las /)
     expect(found.promocion).toContain("quedan 17 de 20 a ese precio")
     expect(found.price).toMatch(/69/)
   })

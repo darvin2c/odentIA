@@ -10,6 +10,15 @@ import { and, eq } from "drizzle-orm"
  */
 const HOUR = 3_600_000
 
+/**
+ * El último minuto de hoy en Lima (UTC-5, sin horario de verano): la relámpago de la demo no pasa
+ * de medianoche, porque mañana empieza el «Adelanto de verano» de los mismos botines (D11).
+ */
+const endOfLimaDay = (now: number) => {
+  const lima = new Date(now - 5 * HOUR)
+  return Date.UTC(lima.getUTCFullYear(), lima.getUTCMonth(), lima.getUTCDate() + 1, 5) - 60_000
+}
+
 export async function seedDemoPromotions(tx: Db, storeId: string): Promise<void> {
   const [already] = await tx
     .select({ id: promotion.id })
@@ -36,7 +45,7 @@ export async function seedDemoPromotions(tx: Db, storeId: string): Promise<void>
         kind: "price",
         value: 17900,
         startsAt: new Date(now - HOUR),
-        endsAt: new Date(now + 3 * HOUR),
+        endsAt: new Date(Math.min(now + 3 * HOUR, endOfLimaDay(now))),
         flash: true,
         unitLimit: 6,
         payMinutes: 30,
