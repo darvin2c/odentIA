@@ -99,7 +99,7 @@ export async function seedDemoOnDelivery(tx: Db, storeId: string): Promise<void>
   const reparto = await method(storeDeliveryMethod, "Reparto en Lima")
   const efectivo = await method(storePaymentMethod, "Efectivo al recibir")
   const pos = await method(storePaymentMethod, "Tarjeta con tu POS")
-  const link = await method(storePaymentMethod, "Link de pago (Yape o tarjeta)")
+  const link = await method(storePaymentMethod, "Pago en línea")
   const botin = await variant("Botín de cuero marrón", "39")
   const blanca = await variant("Zapatilla urbana", "blanca 38")
   const negra = await variant("Zapatilla urbana", "negra 38")
@@ -346,7 +346,7 @@ export async function seedDemoOnDelivery(tx: Db, storeId: string): Promise<void>
     kind: "link",
     status: "confirmed",
     amountCents: brenda.totalCents,
-    methodName: "Link de pago",
+    methodName: "Pago en línea",
     methodType: "68",
     provider: "mercadopago",
     providerRef: "muestra-brenda",

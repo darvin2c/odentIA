@@ -19,6 +19,13 @@ export type CaseOutcome = "sellable" | "damaged" | "warranty"
 export type CaseStep = "approve" | "decide" | "receive" | "review" | "refund"
 
 /** La evaluación con la política (`checkPolicy`): la de hoy mientras espera, lo acordado después. */
+/** «por Yape», pero «en línea» (el pago de la pasarela no es «por En línea»). */
+export function viaOf(paymentName: string): string {
+  return paymentName === "En línea" || paymentName === "Pago en línea"
+    ? "en línea"
+    : `por ${paymentName}`
+}
+
 export interface CaseCheck {
   inside: boolean
   /** Por qué queda fuera, con sus números: «Pasó el plazo: 12 días de 7». */
@@ -126,7 +133,7 @@ export interface ReturnCase {
     note: string | null
     cents: number
   } | null
-  /** El medio con que se pagó el entregado («Yape», «Link de pago»). */
+  /** El medio con que se pagó el entregado («Yape», «Pago en línea»). */
   paymentName: string
   /** Ese medio, por su id: el que se propone al devolver, como el servidor. */
   paymentMethodId: string | null
@@ -348,13 +355,13 @@ export function caseRows(
       check.moneyChoice
         ? [
             "Su dinero",
-            `${money(check.moneyCents)} · ${n} elige: saldo a favor o por ${kase.paymentName}`,
+            `${money(check.moneyCents)} · ${n} elige: saldo a favor o ${viaOf(kase.paymentName)}`,
           ]
         : check.money === "store_credit"
           ? ["A su favor", `${money(check.moneyCents)} · saldo a favor para su próxima compra`]
           : [
               "Se le devuelve",
-              `${money(check.moneyCents)} · por ${kase.paymentName}, ${WHEN_WORDS[check.moneyWhen]}`,
+              `${money(check.moneyCents)} · ${viaOf(kase.paymentName)}, ${WHEN_WORDS[check.moneyWhen]}`,
             ],
     )
   rows.push(["Cómo vuelve", wayText(kase, today)])
@@ -394,7 +401,7 @@ export function afterReviewText(kase: ReturnCase, money: (cents: number) => stri
   const m = money(check.moneyCents)
   if (check.money === "store_credit")
     return `gestorIA deja ${m} a favor de ${n}: se descuenta solo en su próxima compra.`
-  return `Después toca devolverle ${m} por ${kase.paymentName}.`
+  return `Después toca devolverle ${m} ${viaOf(kase.paymentName)}.`
 }
 
 /**

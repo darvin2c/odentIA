@@ -407,15 +407,20 @@ export const HELP_SCREENS = {
     path: "/settings/payment-methods",
     opens: "payments.view",
     purpose:
-      "Las tres formas de cobrar en orden: 1. En línea (se confirma solo, con la pasarela en la vitrina), 2. Con captura (Yape, Plin y transferencias a los datos de la tienda) y 3. Al recibir (efectivo, POS y las reglas del pago al recibir). Ventas puede abrir Cobros solo para mirar.",
+      "Las tres formas de cobrar en orden: 1. En línea (se confirma solo, con la pasarela en la vitrina), 2. Con captura (las billeteras, con el nombre que escribe la tienda, y las transferencias a sus datos) y 3. Al recibir (efectivo, POS y las reglas del pago al recibir). «Agregar forma de pago» pregunta primero el tipo. Ventas puede abrir Cobros solo para mirar.",
     terms: [
       "cobros",
       "en línea",
       "medios de pago",
+      "agregar forma de pago",
+      "billetera",
       "Yape",
       "Plin",
       "transferencia",
       "cuenta bancaria",
+      "código interbancario",
+      "CCI",
+      "alias",
       "Mercado Pago",
       "Culqi",
       "Izipay",
@@ -456,7 +461,7 @@ export const HELP_SCREENS = {
     path: "/settings/integrations",
     opens: "settings",
     purpose:
-      "Las cuentas de la tienda en un solo lugar: Chats (WhatsApp, Instagram y Messenger) y las pasarelas: arriba «Cobras en línea con», la que cobra, y abajo «Otras pasarelas» (Mercado Pago, Culqi, Izipay y Niubiz), con «Usar esta» para cambiar. Cada conexión disponible tiene su página para ver y cambiar sus datos.",
+      "Lo que la tienda tiene conectado, en un solo lugar: los chats (WhatsApp, Instagram y Messenger) y la pasarela con que cobra en línea, cada uno con su estado y su página. «Agregar conexión» abre lo que falta: los chats y las pasarelas (Mercado Pago, Culqi, Izipay y Niubiz), cada una con los países donde cobra. Se cobra con una sola pasarela: «Cambiar a esta» la reemplaza.",
     terms: [
       "integraciones",
       "WhatsApp",
@@ -472,7 +477,8 @@ export const HELP_SCREENS = {
       "Culqi",
       "Izipay",
       "Niubiz",
-      "usar esta",
+      "cambiar a esta",
+      "agregar conexión",
       "pasarela",
     ],
   },
@@ -693,7 +699,7 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
         id: "sofi-confirma-pagos",
         q: "¿Sofi confirma pagos?",
         a: [
-          "No. Si el cliente paga con el link de pago, el pedido pasa a pagado solo. Si manda una captura, Sofi le agradece y le dice que una persona revisa el pago.",
+          "No. Si el cliente paga en línea, el pedido pasa a pagado solo. Si manda una captura, Sofi le agradece y le dice que una persona revisa el pago.",
           "El pedido queda en «Pago por confirmar» y lo confirma alguien del equipo que pueda confirmar pagos, después de mirar la cuenta de la tienda.",
         ],
         needs: "payments.confirm",
@@ -866,7 +872,7 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
         q: "¿Cómo se cobra un pedido que paga al recibir?",
         a: [
           "En el pedido, «En la puerta» dice lo que cobra quien lo lleva y, si la clienta dijo con cuánto paga en efectivo, el vuelto que lleva («Lleva vuelto de»). Si lo dice después, «Anotar con cuánto paga». Si tu regla pide adelantar el envío, la mitad o un porcentaje, eso lo paga antes con su link o su captura y sale cuando entra. Por agencia no hay pago al recibir y no se marca «Enviado» sin el total pagado.",
-          "El día de la entrega, desde las 8 a. m., Sofi le recuerda el monto y, si tu link está conectado, le ofrece pagar ya (sin enviar mientras WhatsApp no esté conectado: queda escrito en el pedido). Si paga antes, el pedido dice «Era al recibir y pagó antes con su link.» y ya no se cobra en la puerta.",
+          "El día de la entrega, desde las 8 a. m., Sofi le recuerda el monto y, si tu link está conectado, le ofrece pagar ya (sin enviar mientras WhatsApp no esté conectado: queda escrito en el pedido). Si paga antes, el pedido dice «Era al recibir y pagó antes en línea.» y ya no se cobra en la puerta.",
         ],
         needs: "sales.handle",
         screen: "pedidos",
@@ -956,7 +962,7 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
         id: "link-de-pago",
         q: "¿Cómo le mando un link de pago?",
         a: [
-          "En el pedido por pagar, en el menú ⋯, «Crear link de pago»: en el cajón, «Crear el link de pago» y después «Copiar el link», para pegarlo en la conversación. Cuando paga, el pedido pasa a pagado solo.",
+          "En el pedido por pagar, en el menú ⋯, «Copiar enlace del pedido»: es la página de su pedido en tu vitrina, donde paga en línea con tu pasarela. Pégalo en la conversación. Cuando paga, el pedido pasa a pagado solo.",
           "Si no aparece el botón, falta conectar Mercado Pago en Configuración, en Integraciones, o venció el precio acordado.",
         ],
         needs: "sales.handle",
@@ -968,7 +974,7 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
         a: [
           "En Despachos, «Cobrar y entregar» (en el pedido, en el menú ⋯, también «Cobrar y entregar»): con qué te pagaron (efectivo o el POS de la tienda, pidiendo primero la foto del voucher; si no puedes tomarla, puedes entregar igual y queda marcado «Sin foto del voucher» para revisarlo en Caja) y cuánto. Si pagó una parte con cada medio, «Agregar otro medio».",
           "En efectivo, «Recibí (opcional)» viene lleno con lo que dijo que paga: lo cobrado es lo que faltaba y el vuelto queda en su historia.",
-          "Sin pago confirmado no se entrega: lo cobrado tiene que ser todo lo que falta, sin el vuelto. Si pagó con Yape o Plin al número de la tienda, anota su captura en el pedido; si ya la mandó, al entregar ves la captura y «Ver y confirmar» en el mismo cajón. Lo cobrado queda a nombre de quien llevó el pedido y, el efectivo, por recibir en Caja.",
+          "Sin pago confirmado no se entrega: lo cobrado tiene que ser todo lo que falta, sin el vuelto. Si pagó con una billetera al número de la tienda, anota su captura en el pedido; si ya la mandó, al entregar ves la captura y «Ver y confirmar» en el mismo cajón. Lo cobrado queda a nombre de quien llevó el pedido y, el efectivo, por recibir en Caja.",
         ],
         needs: "deliveries",
         screen: "despachos",
@@ -1625,7 +1631,7 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
         q: "¿Qué me falta para vender y cómo está cada parte?",
         a: [
           "Configuración abre en «Lo que falta»: arriba, lo que falta para vender, cada cosa con su botón para hacerla (como «Probar a Sofi»); lo que ya está lleva su ✓. Se marca solo con lo que guardas en cada parte: nadie lo marca a mano. Aquí está todo lo que conviene revisar; «Lo que falta» del menú (y de Inicio en el celular) lleva solo los pasos básicos para empezar a vender, por eso puede contar distinto.",
-          "Debajo, en «Para vender más», lo que ayuda pero no frena la venta, como tu logo o «Conectar pasarela» para cobrar por link: no se cuenta como falta. Cuando no falta nada, lo dice en una línea.",
+          "Debajo, en «Para vender más», lo que ayuda pero no frena la venta, como tu logo o «Conectar pasarela» para cobrar en línea: no se cuenta como falta. Cuando no falta nada, lo dice en una línea.",
           "Debajo, en «Cómo está cada parte», cada parte dice en una línea cómo está, y la que tiene algo pendiente lleva un punto y lo dice, como «Sin probar» o «Por pagar». Toca la línea para abrirla.",
         ],
         needs: "settings",
@@ -1752,10 +1758,10 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
       },
       {
         id: "medios-de-pago",
-        q: "¿Cómo agrego Yape, Plin o una cuenta para transferencias?",
+        q: "¿Cómo agrego mi billetera (Yape, Plin…) o una cuenta para transferencias?",
         a: [
-          "En Configuración, en Cobros, tienes las tres formas de cobrar en orden: «En línea» (se confirma solo), «Con captura» (lo confirma una persona) y «Al recibir» (lo anota quien entrega). En el bloque 2 «Con captura» tocas «Configurar» en «Yape a tu número», «Plin a tu número» o «Transferencia a tu cuenta», o «Agregar otra cuenta o número». Yape y Plin piden tu celular, a nombre de quién está y tu QR (lo sueltas o lo pegas con Ctrl+V). Tu QR queda guardado: Sofi lo enviará cuando el chat por WhatsApp esté conectado. La transferencia pide tu banco de la lista, la cuenta y el CCI, que se revisa con sus dígitos de control.",
-          "Si también cobras Yape en línea con tu pasarela, Cobros te avisa que Sofi ofrece primero el pago en línea en tu vitrina y tu número queda de respaldo. Quien solo tiene permiso para mirar Cobros ve qué está encendido o apagado, sin cambiarlo.",
+          "En Configuración, en Cobros, tienes las tres formas de cobrar en orden: «En línea» (se confirma solo), «Con captura» (lo confirma una persona) y «Al recibir» (lo anota quien entrega). Toca «Agregar forma de pago» y elige primero el tipo: «Billetera», «Transferencia», «Efectivo», «Tarjeta con tu POS» u «Otra». La billetera pide su nombre, que escribes tú como lo conocen tus clientas (Yape, Plin o la que uses, en cualquier país), tu celular con el código de su país o tu alias, a nombre de quién está y tu QR (lo sueltas o lo pegas con Ctrl+V). Tu QR queda guardado: Sofi lo enviará cuando el chat por WhatsApp esté conectado. La transferencia pide tu banco, que también escribes, la cuenta y el «Código interbancario (opcional)»: si tu tienda es del Perú es el CCI y se revisa con sus dígitos de control; en otro país se guarda como lo escribes. Para cambiar una, «Editar» en su fila.",
+          "Si tu pasarela también cobra esa billetera en línea, Cobros te avisa que Sofi ofrece primero el pago en línea en tu vitrina y tu número queda de respaldo. Quien solo tiene permiso para mirar Cobros ve qué está encendido o apagado, sin cambiarlo.",
         ],
         needs: "settings",
         screen: "pagos",
@@ -1764,7 +1770,7 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
         id: "pago-al-recibir",
         q: "¿Cómo decido dónde y hasta cuánto se paga al recibir?",
         a: [
-          "En Configuración, en Cobros, en el bloque 3 «Al recibir»: enciendes o apagas «Aceptar pago al recibir», eliges «Con qué se paga en la puerta» (efectivo, tarjeta con tu POS o Yape y Plin del bloque 2) y tocas «Configurar reglas» para el monto máximo, si pides adelantar antes de salir (el envío, la mitad o «Un porcentaje», en línea o con captura), si es solo para clientas con compras anteriores y qué pasa con el adelanto si no lo recibe o no paga: «Cubre el viaje y le devuelves el resto», «Te lo quedas» o «Se lo devuelves todo».",
+          "En Configuración, en Cobros, en el bloque 3 «Al recibir»: enciendes o apagas «Aceptar pago al recibir», eliges «Con qué se paga en la puerta» (efectivo, tarjeta con tu POS o la billetera del bloque 2) y tocas «Configurar reglas» para el monto máximo, si pides adelantar antes de salir (el envío, la mitad o «Un porcentaje», en línea o con captura), si es solo para clientas con compras anteriores y qué pasa con el adelanto si no lo recibe o no paga: «Cubre el viaje y le devuelves el resto», «Te lo quedas» o «Se lo devuelves todo».",
           "Las zonas donde se cobra al recibir, el pago al recoger en tienda y quién paga el viaje que no se entregó se cambian en Entregas («Cambiar en Entregas»); por agencia nunca se cobra al recibir. En «Configurar reglas», «Así lo dice Sofi con estas reglas» muestra lo que diría mientras cambias algo. Nada cambia hasta «Guardar reglas».",
           "Con el POS, la app del repartidor y Despachos piden primero la foto del voucher; si no se puede tomar, se entrega igual y Caja ve «Sin foto del voucher» para revisarlo con el POS. Si el viaje lo paga la clienta, cuando no lo recibe o no paga queda como cargo en su saldo; quien confirma pagos puede perdonarlo con su motivo.",
         ],
@@ -1796,8 +1802,8 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
         id: "integraciones",
         q: "¿Dónde veo las cuentas conectadas de mi tienda?",
         a: [
-          "En Configuración, en Integraciones. En Chats puedes conectar WhatsApp, Instagram y Messenger. Para Instagram, usa la página vinculada a la cuenta profesional. Las pasarelas van en dos grupos: «Cobras en línea con», la que cobra, y «Otras pasarelas», con Mercado Pago, Culqi, Izipay y Niubiz. El dueño o un administrador puede comprobar la conexión de cada cuenta.",
-          "El estado viene de la conexión: Sin conectar, Falta un paso (falta el pago de prueba), Modo prueba, Conectado o Se cayó. Si no se pudo consultar, reintenta: eso no significa que se haya caído. Las agencias siguen en Entregas y Despachos.",
+          "En Configuración, en Integraciones. Arriba, «Conectado», con tus chats y la pasarela con que cobras en línea, cada uno con su estado y su página. «Agregar conexión» abre lo que falta: WhatsApp, Instagram y Messenger, y las pasarelas (Mercado Pago, Culqi, Izipay y Niubiz), cada una con los países donde cobra. Para Instagram, usa la página vinculada a la cuenta profesional. El dueño o un administrador conecta y cambia.",
+          "El estado viene de la conexión: Falta un paso (falta el pago de prueba), Modo prueba, Conectado, Revisar conexión o Se cayó. Si no se pudo consultar, reintenta: eso no significa que se haya caído. Las agencias siguen en Entregas y Despachos.",
         ],
         needs: "settings",
         screen: "integraciones",
@@ -1806,7 +1812,7 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
         id: "pasarela-en-uso",
         q: "¿Con cuál pasarela cobro si tengo dos?",
         a: [
-          "Con una a la vez. La primera que conectas se usa sola. Si conectas otra, en Integraciones aparece en «Otras pasarelas» con «Usar esta»: al tocarla te pide confirmar y, si te equivocaste, el aviso trae «Deshacer». Solo se puede usar una que ya cobra de verdad (no en modo prueba).",
+          "Con una sola. La primera que conectas se usa sola. Para cambiar, en Integraciones, «Agregar conexión»: las otras dicen «Cambiar a esta». Si ya estaba conectada, te pide confirmar y, si te equivocaste, el aviso trae «Deshacer»; si no, la conectas en su página y ahí, cuando cobra de verdad (no en modo prueba), «Cambiar a esta». La que dejas queda guardada sin mostrarse: si vuelves a ella no te pide las claves otra vez.",
           "Si desconectas la que cobra, o deja de funcionar («Se cayó»), cobra la otra que tengas conectada. Si no hay otra, los pedidos se cobran a tu número o al recibir.",
           "Con Culqi, el link que manda Sofi es la página del pedido de tu web: al tocar «Pagar ahora», la clienta paga con tarjeta en la ventana de Culqi y queda pagado solo. Por eso Culqi cobra solo si tu tienda tiene su link en Tu marca; si no, los pedidos se cobran a tu número o al recibir. Lo que falta de un pago en partes se pide por el mismo medio.",
         ],
@@ -1852,7 +1858,7 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
         id: "mercado-pago",
         q: "¿Cómo conecto Mercado Pago?",
         a: [
-          "En Configuración, en Integraciones, abre Mercado Pago dentro de Cobros con link. Si ves «Conectar con Mercado Pago», entras con la cuenta de la tienda y das permiso, sin copiar ninguna clave. Si prefieres usar tus propias claves, toca «¿Prefieres usar tus propias claves?»; si ese botón no está, es «Conectar con mis claves». De las dos formas, el dinero de cada link llega directo a tu cuenta.",
+          "En Configuración, en Integraciones, «Agregar conexión» y Mercado Pago (o su fila en «Conectado», si ya la tienes). Si ves «Conectar con Mercado Pago», entras con la cuenta de la tienda y das permiso, sin copiar ninguna clave. Si prefieres usar tus propias claves, toca «¿Prefieres usar tus propias claves?»; si ese botón no está, es «Conectar con mis claves». De las dos formas, el dinero de cada link llega directo a tu cuenta.",
           "Con tus claves: en tu panel de Mercado Pago Developers abres «Tus integraciones», eliges tu aplicación (si no tienes, la creas con el nombre de tu tienda), en «Credenciales» eliges «Prueba» y copias el «Access Token», no la «Public Key». Lo pegas en gestorIA, tocas «Probar» para ver de qué cuenta es y después «Conectar en modo prueba». Se guarda cifrado y no se vuelve a mostrar; no configuras nada más en tu panel.",
           "Empieza en modo prueba: «Probar con S/ 1» crea un link que pagas con la tarjeta de prueba de Mercado Pago, y ves cómo queda pagado solo. En modo prueba ningún pedido se cobra por link. Cuando te guste, «Cobrar de verdad»: entrando a tu cuenta, vuelve a pedir el permiso; con tus claves, pide el «Access Token» de «Producción» (el de prueba no sirve ahí).",
           "Si Mercado Pago deja de reconocer la conexión (quitaste el permiso, cambiaste tus claves o borraste tu aplicación), la página de Mercado Pago dice «Se cayó» y los pedidos se cobran a tu número o al recibir: toca «Volver a conectar». Si lo desconectas, los links ya enviados dejan de confirmarse solos: esos pagos los revisas tú.",
@@ -2002,7 +2008,7 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
         id: "caja",
         q: "¿Cómo recibo el efectivo que cobró un repartidor?",
         a: [
-          "En Caja, en «Efectivo por recibir»: lo que cobró en efectivo cada repartidor (y lo cobrado en la tienda), pedido por pedido, y lo que trae de vuelta porque no lo quisieron recibir o no pagaron. Al recibirlo, «Recibir»: ves lo que cobró en efectivo, con POS y con Yape o Plin (esos dos van a la cuenta: no te los entrega), lo que tendría que entregar, lo que le queda por entregar y lo que trae de vuelta.",
+          "En Caja, en «Efectivo por recibir»: lo que cobró en efectivo cada repartidor (y lo cobrado en la tienda), pedido por pedido, y lo que trae de vuelta porque no lo quisieron recibir o no pagaron. Al recibirlo, «Recibir»: ves lo que cobró en efectivo, con POS y con billetera (esos dos van a la cuenta: no te los entrega), lo que tendría que entregar, lo que le queda por entregar y lo que trae de vuelta.",
           "En «Contaste» escribes lo que te entregó. Si no cuadra, eliges el motivo (o escribes otro): la diferencia (falta o sobra) queda anotada a su nombre, con tu nombre y la hora. Lo que trajo de vuelta queda «De vuelta en la tienda».",
           "Caja también dice lo cobrado del día por medio, la misma cifra de Reportes, y lo que falta cobrar en las entregas del día, lo mismo que dice Despachos.",
         ],

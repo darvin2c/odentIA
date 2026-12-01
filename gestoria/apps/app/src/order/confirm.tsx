@@ -105,7 +105,7 @@ function Evidence({
         ) : (
           <p className="rounded-xl border border-dashed p-3 text-sm text-muted-foreground">
             {byLink
-              ? "Llegó por el link de pago: lo que dice es lo que mandó la pasarela."
+              ? "Llegó por el pago en línea: lo que dice es lo que mandó la pasarela."
               : "Llegó sin la imagen de la captura: mira el monto en tu app."}
           </p>
         )}
@@ -113,7 +113,7 @@ function Evidence({
           <legend className="sr-only">La comparación</legend>
           <span className="text-xs font-medium text-muted-foreground">
             {payment.methodName} ·{" "}
-            {byLink ? "por el link" : `lo anotó ${payment.createdByName ?? "alguien del equipo"}`}
+            {byLink ? "en línea" : `lo anotó ${payment.createdByName ?? "alguien del equipo"}`}
           </span>
           <dl className="flex flex-col divide-y rounded-xl border">
             <div className="flex flex-col px-3 py-2">
@@ -323,7 +323,7 @@ function Confirm({
       : !values.notify
         ? `Se confirma lo que llegó. Los ${m(rest.cents)} que faltan quedan en el saldo. A ${first} no le llega nada.`
         : rest.via === "link"
-          ? `Se confirma lo que llegó. Los ${m(rest.cents)} que faltan quedan en el saldo y Sofi deja el aviso para cobrárselos con su link.`
+          ? `Se confirma lo que llegó. Los ${m(rest.cents)} que faltan quedan en el saldo y Sofi deja el aviso para cobrárselos en línea.`
           : rest.via === "method"
             ? `Se confirma lo que llegó. Los ${m(rest.cents)} que faltan quedan en el saldo y Sofi deja el aviso para pedírselos por ${rest.method}.`
             : rest.via === "on_delivery"

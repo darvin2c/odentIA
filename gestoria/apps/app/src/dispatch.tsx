@@ -693,7 +693,7 @@ function CourierMoney({
   if (close && close.cents > 0) rows.push({ label: "Ya cobró en efectivo", value: m(close.cents) })
   if (close && (close.posCents > 0 || close.walletCents > 0))
     rows.push({
-      label: "Con POS · con Yape o Plin",
+      label: "Con POS · con billetera",
       value: `${m(close.posCents)} · ${m(close.walletCents)}`,
     })
   const receive = close && day && (close.payments.length > 0 || close.returning.length > 0)

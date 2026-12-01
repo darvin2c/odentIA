@@ -202,11 +202,18 @@ La app del Grupo Sallca para quien vende productos con envío por WhatsApp, Inst
 ## La configuración de la tienda (B3)
 
 - Medios de pago con los tipos de UN/CEFACT 4461 y cómo se confirma el pago, en el orden en que
-  cobrará Sofi: link, comprobante (lo confirma una persona) y al recibir. Cada forma lleva sus datos
-  (ADR 0232, `apps/api/src/payment-methods.ts`): Yape y Plin con su celular en E.164, su titular y su QR (en
-  la base, por su contenido); la transferencia con su banco de la lista y su CCI, revisado con sus
-  dígitos de control (`cci.ts`) y del mismo banco. Lo que Sofi envía (`details`) lo arma el
-  servidor con esos datos; nunca se pide un texto libre para lo que tiene campos. Formas de entrega con la
+  cobrará Sofi: en línea (la pasarela), con captura (lo confirma una persona) y al recibir. Cada
+  forma va por su tipo, sin atarse a un país (lienzo «Cobros sin país»; ADR 0232,
+  `apps/api/src/payment-methods.ts`): la billetera (`wallet`) con el nombre que escribe la tienda,
+  su celular en E.164 de cualquier país o su alias, su titular y su QR; la transferencia con su
+  banco escrito, su cuenta y su código interbancario, que se revisa con sus dígitos de control
+  (`cci.ts`) solo si es un CCI del Perú (`checksCci`: tienda del Perú o, sin país, en soles). No
+  hay listas por país (ni billeteras, ni bancos, ni pasarelas). «yape», «plin» y `bank_code` son
+  de antes: la 0145 los pasó y se quitan en la entrega siguiente; mientras, se leen con
+  `isWallet`. Lo que Sofi envía (`details`) lo arma el servidor con esos datos; nunca se pide un
+  texto libre para lo que tiene campos. En pantalla se dice «En línea», nunca «link»: lo que
+  recibe la clienta es la página de su pedido, y la pasarela cobra dentro. Se cobra en línea con
+  una sola pasarela; Integraciones muestra lo conectado y «Agregar conexión» para lo demás. Formas de entrega con la
   lista `DeliveryMethod` de Schema.org, su costo y lo que Sofi puede negociar del envío.
 - El catálogo: un producto agrupa hasta tres opciones (Schema.org `ProductGroup`); cada
   combinación es una variante con su código, su stock y, si quiere, su precio y su foto. Sin precio

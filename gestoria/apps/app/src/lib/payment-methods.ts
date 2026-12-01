@@ -1,3 +1,4 @@
+import { internationalText } from "@odentia/ui-patterns"
 import type { OnDeliveryPlace, OnDeliveryPolicy } from "./on-delivery"
 import { money, type PaymentCollection, type PaymentTypeCode } from "./store"
 import type { FailedTrip } from "./zones"
@@ -11,7 +12,16 @@ import type { FailedTrip } from "./zones"
  * aquí, cómo se dice y los avisos cuando chocan Cobros y Entregas.
  */
 
-export type PaymentKind = "yape" | "plin" | "transfer" | "cash" | "pos" | "link" | "other"
+/** «yape» y «plin» son los de antes: la base ya los pasó a «wallet» (migración 0145). */
+export type PaymentKind =
+  | "wallet"
+  | "transfer"
+  | "cash"
+  | "pos"
+  | "link"
+  | "other"
+  | "yape"
+  | "plin"
 
 export interface PaymentMethod {
   id: string
@@ -19,11 +29,13 @@ export interface PaymentMethod {
   kind: PaymentKind
   typeCode: PaymentTypeCode
   collection: PaymentCollection
-  /** Lo que Sofi envía para pagar (en Yape, Plin y la transferencia lo arma el servidor). */
+  /** Lo que Sofi envía para pagar (en la billetera y la transferencia lo arma el servidor). */
   details: string
   phone: string | null
+  alias: string | null
   holder: string | null
-  bankCode: string | null
+  /** El banco de la transferencia, como lo escribió la tienda. */
+  bankName: string | null
   accountNumber: string | null
   cci: string | null
   isActive: boolean
@@ -31,53 +43,35 @@ export interface PaymentMethod {
   qrAt: string | null
 }
 
-export interface Bank {
-  code: string
-  short: string
-  name: string
+/** Una billetera: la de ahora o Yape y Plin de antes. */
+export function isWallet(kind: PaymentKind): boolean {
+  return kind === "wallet" || kind === "yape" || kind === "plin"
 }
 
-/** Las formas que se agregan con sus datos, en el orden en que se ofrecen. */
-export const KINDS: Record<
-  Exclude<PaymentKind, "link">,
-  { name: string; hint: string; badge: string; tone: string }
-> = {
-  yape: {
-    name: "Yape",
-    hint: "A tu celular, con tu QR",
-    badge: "Y",
-    tone: "bg-[#742284] text-white",
+/** Los tipos que se agregan, en el orden en que se preguntan («Agregar forma de pago»). */
+export type AddKind = "wallet" | "transfer" | "cash" | "pos" | "other"
+
+/**
+ * Cada tipo, sin atarse a un país (lienzo «gestorIA · Cobros sin país»): el nombre de la
+ * billetera y el banco los escribe la tienda. Sin colores de marca: son nombres escritos.
+ */
+export const KINDS: Record<AddKind, { name: string; hint: string; badge: string }> = {
+  wallet: {
+    name: "Billetera",
+    hint: "A tu celular, con tu QR. Tú escribes su nombre.",
+    badge: "BIL",
   },
-  plin: {
-    name: "Plin",
-    hint: "A tu celular, con tu QR",
-    badge: "P",
-    tone: "bg-[#00b5c8] text-white",
-  },
-  transfer: {
-    name: "Transferencia",
-    hint: "A tu cuenta, con su CCI",
-    badge: "BAN",
-    tone: "bg-[#0a3d8f] text-white",
-  },
-  cash: {
-    name: "Efectivo al recibir",
-    hint: "Lo cobra quien entrega",
-    badge: "S/",
-    tone: "bg-success-soft text-success-strong",
-  },
-  pos: {
-    name: "Tarjeta con tu POS",
-    hint: "Al recibir, con tu POS",
-    badge: "POS",
-    tone: "bg-surface-muted text-foreground",
-  },
-  other: {
-    name: "Otra forma",
-    hint: "Con tu propio texto",
-    badge: "+",
-    tone: "bg-surface-muted text-foreground",
-  },
+  transfer: { name: "Transferencia", hint: "A tu cuenta de banco.", badge: "BAN" },
+  cash: { name: "Efectivo", hint: "Al recibir. Lo cobra quien entrega.", badge: "EFE" },
+  pos: { name: "Tarjeta con tu POS", hint: "Al recibir, con tu propio POS.", badge: "POS" },
+  other: { name: "Otra", hint: "La escribes con tus palabras.", badge: "+" },
+}
+
+/** El tipo de una forma guardada, como se agrega. */
+export function addKindOf(kind: PaymentKind): AddKind {
+  if (isWallet(kind)) return "wallet"
+  if (kind === "link") return "other"
+  return kind as AddKind
 }
 
 /** Quién confirma cada forma (tablero 6): sin pago confirmado no se entrega. */
@@ -98,20 +92,21 @@ export function whoConfirms(method: Pick<PaymentMethod, "kind" | "collection">):
   }
 }
 
-/** «+51987654321» → «987 654 321». */
+/** «+51987654321» → «987 654 321»; otro país, con su código y sus espacios («+57 300 1234567»). */
 export function phoneText(e164: string | null): string {
   const peru = e164 ? /^\+51(9\d{2})(\d{3})(\d{3})$/.exec(e164) : null
-  return peru ? `${peru[1]} ${peru[2]} ${peru[3]}` : (e164 ?? "")
+  return peru ? `${peru[1]} ${peru[2]} ${peru[3]}` : e164 ? internationalText(e164) : ""
 }
 
-/** «002 191 002345678012 53», como lo muestran los bancos. */
-export function cciText(digits: string): string {
-  return `${digits.slice(0, 3)} ${digits.slice(3, 6)} ${digits.slice(6, 18)} ${digits.slice(18)}`
+/** «002 191 002345678012 53», como lo muestran los bancos. Otro código, tal cual. */
+export function cciText(code: string): string {
+  if (!/^\d{20}$/.test(code)) return code
+  return `${code.slice(0, 3)} ${code.slice(3, 6)} ${code.slice(6, 18)} ${code.slice(18)}`
 }
 
-/** Solo los números del CCI. */
+/** Solo letras y números del código, en mayúsculas. */
 export function cciDigits(text: string): string {
-  return text.replace(/[\s.-]/g, "")
+  return text.replace(/[\s.-]/g, "").toUpperCase()
 }
 
 /**
@@ -140,11 +135,19 @@ export function cciCheck(text: string): CciCheck {
 }
 
 /**
- * Lo que está mal en el CCI, dicho como error del campo (null si está bien o vacío): sus números,
- * sus dígitos de control y que sea del banco elegido (sus 3 primeros números), lo mismo que
- * revisa el servidor al guardar (`apps/api/src/payment-methods.ts`).
+ * Lo que está mal en el código interbancario, dicho como error del campo (null si está bien o
+ * vacío). Solo si es un CCI del Perú (`checksCci`: la tienda es del Perú o, sin país, vende en
+ * soles) se revisan sus 20 números y sus dígitos de control, lo mismo que el servidor al guardar
+ * (`apps/api/src/payment-methods.ts`). En otro país solo se pide que sean letras y números.
  */
-export function cciIssue(text: string, bankCode: string, banks: Bank[]): string | null {
+export function cciIssue(text: string, checksCci: boolean): string | null {
+  if (!checksCci) {
+    const code = cciDigits(text)
+    if (!code) return null
+    return /^[0-9A-Z]{5,34}$/.test(code)
+      ? null
+      : "El código interbancario lleva solo letras y números."
+  }
   const check = cciCheck(text)
   const digits = cciDigits(text).length
   if (check === "vacio") return null
@@ -154,10 +157,6 @@ export function cciIssue(text: string, bankCode: string, banks: Bank[]): string 
       ? "Faltan números: el CCI tiene 20."
       : "El CCI tiene 20 números: sobran algunos."
   if (check === "control") return "Algún número no coincide con sus dígitos de control: revísalo."
-  const chosen = banks.find((bank) => bank.code === bankCode)
-  const own = cciDigits(text).slice(0, 3)
-  if (chosen && own !== chosen.code)
-    return `Ese CCI es de ${banks.find((bank) => bank.code === own)?.short ?? "otro banco"}, no de ${chosen.short}: revisa el banco o el CCI.`
   return null
 }
 
@@ -168,20 +167,33 @@ export function cciReady(text: string): boolean {
 }
 
 /**
- * Lo que recibe la clienta con el dato de Yape o Plin (la vista previa del formulario). El QR no va:
- * hoy ningún canal manda imágenes; se guarda y Sofi lo enviará cuando el chat por WhatsApp esté
- * conectado.
+ * Lo que recibe la clienta con el dato de la billetera (la vista previa del formulario): con Yape
+ * se «yapea» y con Plin se «plinea», como se dice allá; con cualquier otra, se paga por ella. El
+ * QR no va: hoy ningún canal manda imágenes; se guarda y Sofi lo enviará cuando el chat por
+ * WhatsApp esté conectado.
  */
 export function walletPreview(
-  kind: "yape" | "plin",
+  name: string,
   phone: string | null,
+  alias: string | null,
   holder: string,
   amount: string,
 ): string {
-  const verb = kind === "yape" ? "yapear" : "plinear"
+  const label = name.trim()
+  const lower = label.toLowerCase()
+  const verb =
+    lower === "yape"
+      ? `yapear ${amount}`
+      : lower === "plin"
+        ? `plinear ${amount}`
+        : `pagar ${amount}${label ? ` por ${label}` : ""}`
   const who = holder.trim() ? ` (${holder.trim()})` : ""
-  const number = phone ? phoneText(phone) : "tu número"
-  return `Puedes ${verb} ${amount} al ${number}${who}. Mándame la captura y te confirmo.`
+  const where = phone
+    ? ` al ${phoneText(phone)}`
+    : alias?.trim()
+      ? ` al alias ${alias.trim()}`
+      : " a tu número"
+  return `Puedes ${verb}${where}${who}. Mándame la captura y te confirmo.`
 }
 
 function joinList(items: readonly string[]): string {

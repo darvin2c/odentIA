@@ -5,7 +5,7 @@ const BASE = `/s/${STORE_ID}/settings`
 const MP = `${BASE}/integrations/mercado-pago`
 const CULQI = `${BASE}/integrations/culqi`
 test.describe.configure({ mode: "serial" })
-test("lista por grupos, estados reales, «Usar esta» y Cobros que lleva aquí", async ({ page }) => {
+test("lo conectado arriba, «Agregar conexión» con lo demás, «Cambiar a esta» y Cobros que lleva aquí", async ({ page }) => {
   await fetch(`${ACCOUNT}/__como/rosa`, { method: "POST" })
   const mp = (over: Record<string, unknown> = {}) => ({
     provider: "mercadopago",
@@ -48,62 +48,75 @@ test("lista por grupos, estados reales, «Usar esta» y Cobros que lleva aquí",
   )
   for (const width of [1440, 390]) {
     await page.setViewportSize({ width, height: 900 })
-    for (const [gateway, group, label, action] of [
-      [null, "Otras pasarelas", "Sin conectar", "Conectar"],
-      [mp({ trialPaid: false }), "Cobras en línea con", "Falta un paso", "Terminar"],
-      [mp(), "Cobras en línea con", "Modo prueba", "Ver"],
-      [mp({ mode: "live" }), "Cobras en línea con", "Conectado", "Ver"],
-      [mp({ state: "vencida", mode: "live" }), "Cobras en línea con", "Se cayó", "Reconectar"],
+    // Lienzo «Cobros sin país», tablero 05: arriba solo lo conectado; lo demás, en «Agregar conexión».
+    for (const [gateway, label, action] of [
+      [null, null, null],
+      [mp({ trialPaid: false }), "Falta un paso", "Terminar"],
+      [mp(), "Modo prueba", "Ver"],
+      [mp({ mode: "live" }), "Conectado", "Ver"],
+      [mp({ state: "vencida", mode: "live" }), "Se cayó", "Reconectar"],
     ] as const) {
       current = gateway
         ? { inUse: "mercadopago", gateways: [gateway] }
         : { inUse: null, gateways: [] }
       await page.goto(`${BASE}/integrations`)
-      const chats = page.getByRole("region", { name: "Chats", exact: true })
-      await expect(chats.getByRole("heading", { name: "WhatsApp", exact: true })).toBeVisible()
-      for (const name of ["Instagram", "Messenger"]) {
-        const row = chats
+      await expect(page.getByRole("heading", { name: "Integraciones", level: 1 })).toBeVisible()
+      // Sin cuadros vacíos ni dos listas de pasarelas.
+      await expect(page.getByText("Cobras en línea con")).toHaveCount(0)
+      await expect(page.getByText("Otras pasarelas")).toHaveCount(0)
+      await expect(page.getByText("Conectado · 0")).toHaveCount(0)
+      if (gateway && label && action) {
+        const connected = page.getByRole("region", { name: /^Conectado · \d+$/ })
+        const row = connected
           .getByRole("listitem")
-          .filter({ has: page.getByRole("heading", { name, exact: true }) })
-        await expect(row.getByText("Sin conectar", { exact: true })).toBeVisible()
-        await expect(row.getByRole("button", { name: "Conectar", exact: true })).toBeEnabled()
+          .filter({ has: page.getByRole("heading", { name: "Mercado Pago", exact: true }) })
+        await expect(row.getByText(label, { exact: true })).toBeVisible()
+        const link = row.getByRole("link", { name: `${action} Mercado Pago` })
+        await expect(link).toHaveAttribute("href", MP)
+        const size = await link.boundingBox()
+        expect(size?.height).toBeGreaterThanOrEqual(44)
+        await link.click()
+        await expect(
+          page.getByRole("heading", { name: "Mercado Pago", exact: true, level: 1 }),
+        ).toBeVisible()
+        await page
+          .getByRole("navigation", { name: "Ubicación" })
+          .getByRole("link", { name: "Integraciones", exact: true })
+          .click()
+        await expect(page).toHaveURL(new RegExp(`${BASE}/integrations$`))
       }
-      const others = page.getByRole("region", { name: "Otras pasarelas", exact: true })
-      // Culqi, Izipay y Niubiz se conectan cada una desde su página.
-      await expect(others.getByRole("link", { name: "Conectar Culqi" })).toHaveAttribute(
+      // «Agregar conexión» trae las pasarelas que faltan, cada una con dónde cobra.
+      await page.goto(`${BASE}/integrations?connect=gateway`)
+      const add = page.getByRole("dialog", { name: "Agregar conexión" })
+      const gateways = add.getByRole("region", { name: "Para cobrar en línea" })
+      const verb = gateway ? "Cambiar a esta" : "Conectar"
+      await expect(gateways.getByRole("link", { name: `${verb} Culqi` })).toHaveAttribute(
         "href",
         CULQI,
       )
-      await expect(others.getByRole("link", { name: "Conectar Izipay" })).toHaveAttribute(
+      await expect(gateways.getByRole("link", { name: `${verb} Izipay` })).toHaveAttribute(
         "href",
         `${BASE}/integrations/izipay`,
       )
-      await expect(others.getByRole("link", { name: "Conectar Niubiz" })).toHaveAttribute(
+      await expect(gateways.getByRole("link", { name: `${verb} Niubiz` })).toHaveAttribute(
         "href",
         `${BASE}/integrations/niubiz`,
       )
-      // Cada pasarela una sola vez, en su grupo.
-      await expect(page.getByRole("heading", { name: "Mercado Pago", exact: true })).toHaveCount(1)
-      const payments = page
-        .getByRole("region", { name: group, exact: true })
-        .getByRole("listitem")
-        .filter({ has: page.getByRole("heading", { name: "Mercado Pago", exact: true }) })
-      await expect(payments.getByText(label, { exact: true })).toBeVisible()
-      const link = payments.getByRole("link", { name: `${action} Mercado Pago` })
-      await expect(link).toHaveAttribute("href", MP)
-      const size = await link.boundingBox()
-      expect(size?.height).toBeGreaterThanOrEqual(44)
-      await link.click()
-      await expect(
-        page.getByRole("heading", { name: "Mercado Pago", exact: true, level: 1 }),
-      ).toBeVisible()
-      await page
-        .getByRole("navigation", { name: "Ubicación" })
-        .getByRole("link", { name: "Integraciones", exact: true })
-        .click()
-      await expect(page).toHaveURL(new RegExp(`${BASE}/integrations$`))
+      await expect(gateways.getByText("Cobra en Perú.").first()).toBeVisible()
+      if (gateway) {
+        await expect(gateways.getByText(/Ya cobras con Mercado Pago/)).toBeVisible()
+        await expect(gateways.getByText("Mercado Pago", { exact: true })).toHaveCount(0)
+      } else
+        await expect(gateways.getByRole("link", { name: "Conectar Mercado Pago" })).toHaveAttribute(
+          "href",
+          MP,
+        )
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
+        true,
+      )
     }
-    // Dos conectadas de verdad: la otra trae «Usar esta», que pide confirmar.
+    // Dos conectadas de verdad: se ve la que cobra; la otra, en «Agregar conexión», con
+    // «Cambiar a esta», que pide confirmar.
     current = {
       inUse: "mercadopago",
       gateways: [
@@ -112,19 +125,24 @@ test("lista por grupos, estados reales, «Usar esta» y Cobros que lleva aquí",
       ],
     }
     await page.goto(`${BASE}/integrations`)
-    const others = page.getByRole("region", { name: "Otras pasarelas", exact: true })
-    await others.getByRole("button", { name: "Usar Culqi para cobrar el link" }).click()
-    await expect(page.getByText("¿Cobrar con Culqi?")).toBeVisible()
-    await page.getByRole("button", { name: "Cancelar" }).click()
     await expect(
       page
-        .getByRole("region", { name: "Cobras en línea con", exact: true })
-        .getByRole("button", { name: /Usar/ }),
+        .getByRole("region", { name: /^Conectado · \d+$/ })
+        .getByRole("heading", { name: "Culqi", exact: true }),
     ).toHaveCount(0)
+    await page.goto(`${BASE}/integrations?connect=gateway`)
+    await page
+      .getByRole("dialog", { name: "Agregar conexión" })
+      .getByRole("button", { name: "Cambiar a esta Culqi" })
+      .click()
+    await expect(page.getByText("¿Cobrar con Culqi?")).toBeVisible()
+    await expect(page.getByText(/Dejas de cobrar con Mercado Pago y pasas a Culqi/)).toBeVisible()
+    await page.getByRole("button", { name: "Cancelar" }).click()
     await page.goto(`${BASE}/payment-methods`)
-    await expect(
-      page.getByRole("link", { name: "Cambiar de pasarela en Integraciones" }),
-    ).toHaveAttribute("href", `${BASE}/integrations`)
+    await expect(page.getByRole("link", { name: "Cambiar de pasarela" })).toHaveAttribute(
+      "href",
+      `${BASE}/integrations?connect=gateway`,
+    )
     await expect(page.getByRole("button", { name: /Conectar|Desconectar/ })).toHaveCount(0)
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
   }
@@ -178,8 +196,8 @@ test("un error de consulta permite reintentar sin inventar una caída", async ({
     route.fulfill({ status: 503, json: { error: "No se pudo consultar las pasarelas" } }),
   )
   await page.goto(`${BASE}/integrations`)
-  const payments = page.getByRole("region", { name: "Cobras en línea con", exact: true })
-  await expect(payments.getByRole("button", { name: /Reintentar/ })).toBeVisible({ timeout: 20000 })
-  await expect(payments.getByText("Se cayó", { exact: true })).toHaveCount(0)
-  await expect(payments.getByText("Conectado", { exact: true })).toHaveCount(0)
+  await expect(page.getByRole("button", { name: /Reintentar/ }).first()).toBeVisible({
+    timeout: 20000,
+  })
+  await expect(page.getByText("Se cayó", { exact: true })).toHaveCount(0)
 })

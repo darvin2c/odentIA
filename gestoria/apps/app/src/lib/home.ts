@@ -375,7 +375,7 @@ export function stepView(
         title: "Medios de pago",
         detail: done
           ? listText(facts.payments)
-          : "Cómo te pagan: Yape, Plin, transferencia o al recibir.",
+          : "Cómo te pagan: billetera, transferencia o al recibir.",
         action: go("Agregar un medio", `${CONFIG_PATH}/payment-methods`),
       }
     case "deliveries":

@@ -68,7 +68,7 @@ export const PUSH_KIND_INFO: Record<
   },
   money: {
     label: "Lo de dinero",
-    hint: "Cuando entra un pago por link.",
+    hint: "Cuando entra un pago en línea.",
     needs: "reports.view",
     byDefault: () => true,
   },
@@ -405,14 +405,14 @@ export function orderPush(step: OrderStep, currency: string): OrderPush | null {
       if (step.detail.reviewNote)
         return {
           kind: "payments",
-          title: `El pago por link de ${who} no coincide`,
+          title: `El pago en línea de ${who} no coincide`,
           body: `${money(step.detail.amountCents)} · Ver y revisar · Pedido ${step.code}`,
           ttlSeconds: 6 * HOUR,
           urgency: "high",
         }
       return {
         kind: "money",
-        title: "Entró un pago por link",
+        title: "Entró un pago en línea",
         body: `${who}, ${money(step.detail.amountCents)} · Pedido ${step.code}`,
         ttlSeconds: 24 * HOUR,
         urgency: "normal",

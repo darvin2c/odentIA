@@ -28,7 +28,7 @@ import { checkZonesIn, shipPointOf, type ZoneSent, zoneInput, zonesProblem } fro
 import { fitProposalsIn } from "./fit-learning.js"
 import { chargingPaymentsIn, setupFactsIn, setupSteps, skippedStepsIn } from "./onboarding.js"
 import { linkStateIn } from "./payment-gateway.js"
-import { BANKS, MAX_METHODS, patchOf, paymentMethodsIn } from "./payment-methods.js"
+import { checksCci, MAX_METHODS, patchOf, paymentMethodsIn } from "./payment-methods.js"
 import { can } from "./permissions.js"
 import { returnPolicyIn } from "./return-cases.js"
 import { inStore, StoreError } from "./stores.js"
@@ -184,6 +184,10 @@ function idOf(id: string, what: string): string {
 export async function paymentsAndDeliveries(appDb: Db, person: Person, storeId: string) {
   return inStore(appDb, person, storeId, "store.view", async (tx) => {
     const payments = await paymentMethodsIn(tx, storeId)
+    const [shop] = await tx
+      .select({ country: store.country, currency: store.currency })
+      .from(store)
+      .where(eq(store.id, storeId))
     const deliveries = await tx
       .select()
       .from(storeDeliveryMethod)
@@ -196,8 +200,8 @@ export async function paymentsAndDeliveries(appDb: Db, person: Person, storeId: 
       deliveries: deliveries.map(({ storeId: _, ...m }) => m),
       /** Las franjas de entrega (Despachos), opcionales: un pedido sin franja sale igual. */
       slots: (await storeSlotsIn(tx, storeId)).map((slot) => ({ ...slot, label: slotLabel(slot) })),
-      /** Los bancos para la transferencia (Cobros), con su código de entidad del CCI. */
-      banks: BANKS,
+      /** Si el código interbancario es un CCI del Perú, que la pantalla revisa mientras se escribe. */
+      checksCci: shop ? checksCci(shop) : false,
       /** A quién se le puede asignar una entrega: el equipo y los nombres externos que ya se usaron. */
       couriers: await couriersIn(tx, storeId),
     }

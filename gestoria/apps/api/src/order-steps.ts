@@ -603,7 +603,7 @@ export function missingOf(input: PathInput): StepNext[] {
       at: until?.toISOString() ?? null,
       when: until ? `Hasta ${momentWords(input.timeZone, until, input.now)}` : "Cuando pague",
       text: input.linkUrl
-        ? `${n} paga los ${due} que faltan en su link y la pasarela lo confirma sola.`
+        ? `${n} paga los ${due} que faltan en línea y la pasarela lo confirma sola.`
         : `${asked ? `Sofi se los pidió${by ? ` por ${by}` : ""}: ` : ""}${n} paga los ${due} que faltan y manda su captura; una persona la confirma.`,
       step: "paid",
     })
@@ -637,7 +637,7 @@ export function missingOf(input: PathInput): StepNext[] {
         name: "Sofi",
         at: remindAt.toISOString(),
         when: words(remindAt),
-        text: "Le recuerda el link una sola vez, 3 horas antes de que venza.",
+        text: "Le recuerda el pago en línea una sola vez, 3 horas antes de que venza.",
         step: null,
       })
     out.push({
@@ -648,10 +648,10 @@ export function missingOf(input: PathInput): StepNext[] {
       text: `${
         advance > 0
           ? input.linkUrl
-            ? `${n} adelanta ${money(advance)} en su link y la pasarela lo confirma sola; el resto, en la puerta.`
+            ? `${n} adelanta ${money(advance)} en línea y la pasarela lo confirma sola; el resto, en la puerta.`
             : `${n} adelanta ${money(advance)} y manda su captura; el resto, en la puerta.`
           : input.linkUrl
-            ? `${n} paga en su link y la pasarela lo confirma sola.`
+            ? `${n} paga en línea y la pasarela lo confirma sola.`
             : `${n} paga y manda su captura.`
       }${(input.linkUrl ? until : input.heldUntil) ? " Si no paga, se libera el producto y se anula solo." : ""}`,
       step: input.linkUrl ? "paid" : "to_confirm",
@@ -663,7 +663,7 @@ export function missingOf(input: PathInput): StepNext[] {
       name: "Una persona",
       at: null,
       when: "Ahora",
-      text: "Mira su app de Yape o Plin y confirma lo que llegó. Si falta algo, Sofi le cobra el resto.",
+      text: "Mira la app de tu billetera y confirma lo que llegó. Si falta algo, Sofi le cobra el resto.",
       step: "paid",
     })
   if (before("preparing") && day && input.holiday && day >= input.today)

@@ -9,23 +9,26 @@ import {
   storeEvent,
   storePaymentMethod,
   storePaymentQr,
+  store as storeTable,
 } from "@gestoria/db"
 import { and, count, eq, sql } from "drizzle-orm"
 import { z } from "zod"
 import type { Person } from "./account.js"
 import { imageType } from "./catalog.js"
-import { cciBank, cciDigits, cciProblem, cciText } from "./cci.js"
+import { cciProblem, cciText } from "./cci.js"
 import { type Storage, storedBytes } from "./files.js"
 import { paymentQrKey } from "./keys.js"
 import { MediaOff } from "./media.js"
 import { inStore, StoreError } from "./stores.js"
 
 /**
- * Cobros (lienzo «gestorIA · Configuración, de nuevo», tablero 6; ADR 0232): cada forma de cobro
- * con sus datos, no con un texto libre. Yape y Plin con su celular en E.164, su titular y su QR;
- * la transferencia con su banco de una lista, su cuenta y su CCI revisado con sus dígitos de
- * control; el efectivo y el POS al recibir, con una nota. Lo que Sofi envía para pagar
- * (`details`) lo arma el servidor con esos datos: Sofi lee lo mismo que antes.
+ * Cobros (lienzos «gestorIA · Configuración, de nuevo», tablero 6, y «gestorIA · Cobros sin país»;
+ * ADR 0232): cada forma de cobro por su tipo y con sus datos, sin atarse a un país. La billetera
+ * con el nombre que escribe la tienda, su celular (E.164, de cualquier país) o su alias, su
+ * titular y su QR; la transferencia con su banco escrito, su cuenta y su código interbancario, que
+ * se revisa con sus dígitos de control solo si es un CCI del Perú (`checksCci`); el efectivo y el
+ * POS al recibir, con una nota. Lo que Sofi envía para pagar (`details`) lo arma el servidor con
+ * esos datos: Sofi lee lo mismo que antes.
  *
  * Los tipos de UN/CEFACT 4461 y el orden de cobro de Sofi (link, captura, al recibir) no cambian:
  * cada forma lleva su tipo y su manera de confirmarse fijos (`KIND_RULES`), y «otro» elige.
@@ -35,44 +38,49 @@ import { inStore, StoreError } from "./stores.js"
 export const MAX_METHODS = 30
 
 /**
- * Los bancos y cajas del Perú que reciben transferencias con CCI, con su código de entidad de la
- * Cámara de Compensación Electrónica (los tres primeros números del CCI). Tomados de la lista de
- * «Bancos que validan CCI» del MEF (SIAF, 2015), con los nombres de hoy (Banco Financiero es hoy
- * Pichincha; Continental, BBVA). Una entidad que falte se suma aquí.
+ * Los nombres de los bancos de la lista de antes, por su código de entidad del CCI. Solo para lo
+ * que todavía llega con `bankCode` (una pantalla abierta antes del cambio); la migración 0145 pasó
+ * lo guardado. Se quita con `bank_code`, en la entrega siguiente.
  */
-export const BANKS = [
-  { code: "002", short: "BCP", name: "Banco de Crédito del Perú (BCP)" },
-  { code: "003", short: "Interbank", name: "Interbank" },
-  { code: "011", short: "BBVA", name: "BBVA" },
-  { code: "009", short: "Scotiabank", name: "Scotiabank" },
-  { code: "018", short: "Banco de la Nación", name: "Banco de la Nación" },
-  { code: "038", short: "BanBif", name: "BanBif" },
-  { code: "035", short: "Pichincha", name: "Banco Pichincha" },
-  { code: "023", short: "Banco de Comercio", name: "Banco de Comercio" },
-  { code: "053", short: "GNB", name: "Banco GNB" },
-  { code: "056", short: "Santander", name: "Banco Santander" },
-  { code: "007", short: "Citibank", name: "Citibank" },
-  { code: "803", short: "Caja Arequipa", name: "Caja Arequipa" },
-  { code: "802", short: "Caja Trujillo", name: "Caja Trujillo" },
-  { code: "805", short: "Caja Sullana", name: "Caja Sullana" },
-] as const
-export type BankCode = (typeof BANKS)[number]["code"]
-const BANK_CODES = BANKS.map((bank) => bank.code) as [BankCode, ...BankCode[]]
+const LEGACY_BANK_NAMES: Record<string, string> = {
+  "002": "BCP",
+  "003": "Interbank",
+  "011": "BBVA",
+  "009": "Scotiabank",
+  "018": "Banco de la Nación",
+  "038": "BanBif",
+  "035": "Pichincha",
+  "023": "Banco de Comercio",
+  "053": "GNB",
+  "056": "Santander",
+  "007": "Citibank",
+  "803": "Caja Arequipa",
+  "802": "Caja Trujillo",
+  "805": "Caja Sullana",
+}
 
-export function bankOf(code: string | null) {
-  return BANKS.find((bank) => bank.code === code) ?? null
+/** «wallet», o «yape» y «plin» de antes (los puede escribir la imagen anterior al desplegar). */
+export function isWallet(kind: string): boolean {
+  return kind === "wallet" || kind === "yape" || kind === "plin"
 }
 
 /** Cada forma con su tipo de 4461 y su manera de confirmarse (lo mismo exige la base). */
 export const KIND_RULES: Record<
-  Exclude<PaymentKind, "other" | "link">,
+  "wallet" | "transfer" | "cash" | "pos",
   { typeCode: PaymentTypeCode; collection: PaymentCollection; name: string }
 > = {
-  yape: { typeCode: "68", collection: "proof", name: "Yape" },
-  plin: { typeCode: "68", collection: "proof", name: "Plin" },
+  wallet: { typeCode: "68", collection: "proof", name: "Billetera" },
   transfer: { typeCode: "30", collection: "proof", name: "Transferencia" },
   cash: { typeCode: "10", collection: "on_delivery", name: "Efectivo al recibir" },
   pos: { typeCode: "48", collection: "on_delivery", name: "Tarjeta con tu POS" },
+}
+
+/**
+ * Si el código interbancario de la tienda es un CCI del Perú, que se revisa con sus dígitos: la
+ * tienda es del Perú o, sin país guardado, vende en soles (decisión 15). En otro país no se revisa.
+ */
+export function checksCci(store: { country: string | null; currency: string }): boolean {
+  return store.country ? store.country === "PE" : store.currency === "PEN"
 }
 
 /** «+51987654321» → «987 654 321». Otro país, tal cual. */
@@ -88,49 +96,94 @@ const holder = z
   .max(80, "Máximo 80 caracteres")
 const isActive = z.boolean().default(true)
 const note = z.string().trim().max(300, "Máximo 300 caracteres").default("")
+/** Un texto opcional: vacío es null. */
+const optional = (max: number) =>
+  z
+    .string()
+    .trim()
+    .max(max, `Máximo ${max} caracteres`)
+    .nullish()
+    .transform((value) => value || null)
 
-/** Yape y Plin funcionan con celulares del Perú: +51 y 9 números que empiezan con 9. */
+/** El celular de la billetera, en E.164 con el código de su país (ITU-T E.164). */
 const walletPhone = z
-  .string("Escribe el celular con el que cobras")
+  .string()
   .trim()
-  .regex(/^\+519\d{8}$/, "Escribe el celular de 9 números con el que cobras (empieza con 9)")
+  .regex(/^\+[1-9]\d{7,14}$/, "Escribe el celular con el código de su país")
+  .nullish()
+  .transform((value) => value || null)
 
-const walletInput = (kind: "yape" | "plin") =>
-  z.object({ kind: z.literal(kind), phone: walletPhone, holder, isActive })
+const walletInput = z
+  .object({
+    kind: z.literal("wallet"),
+    name: z
+      .string("Escribe el nombre de tu billetera")
+      .trim()
+      .min(1, "Escribe el nombre de tu billetera")
+      .max(40, "Máximo 40 caracteres"),
+    phone: walletPhone,
+    alias: optional(80),
+    holder,
+    isActive,
+  })
+  .refine((input) => input.phone || input.alias, {
+    message: "Escribe el celular o el alias con el que cobras",
+    path: ["phone"],
+  })
+
+/** Yape y Plin como llegan de una pantalla de antes: una billetera con ese nombre. */
+const legacyWalletInput = (kind: "yape" | "plin") =>
+  z
+    .object({ kind: z.literal(kind), phone: walletPhone, holder, isActive })
+    .refine((input) => input.phone, {
+      message: "Escribe el celular con el que cobras",
+      path: ["phone"],
+    })
+    .transform((input) => ({
+      ...input,
+      kind: "wallet" as const,
+      name: kind === "yape" ? "Yape" : "Plin",
+      alias: null,
+    }))
+
+/** Letras y números, sin espacios ni guiones, en mayúsculas: «002-191…» → «002191…». */
+function codeDigits(text: string): string {
+  return text.replace(/[\s.-]/g, "").toUpperCase()
+}
 
 const transferInput = z
   .object({
     kind: z.literal("transfer"),
-    bankCode: z.enum(BANK_CODES, "Elige tu banco de la lista"),
+    bankName: optional(80),
+    /** El banco de la lista de antes; solo de una pantalla abierta antes del cambio. */
+    bankCode: z.string().nullish(),
     accountNumber: z
       .string("Escribe el número de cuenta")
       .trim()
-      .regex(/^[0-9][0-9 -]{4,28}[0-9]$/, "Escribe el número de cuenta, con números y guiones"),
+      .regex(
+        /^[0-9A-Za-z][0-9A-Za-z -]{3,32}[0-9A-Za-z]$/,
+        "Escribe el número de cuenta, con números, letras o guiones",
+      ),
     cci: z
       .string()
       .trim()
       .default("")
-      .transform((value) => cciDigits(value)),
+      .transform((value) => codeDigits(value)),
     holder,
     isActive,
   })
+  .transform(({ bankCode, ...input }) => ({
+    ...input,
+    bankName: input.bankName ?? (bankCode ? (LEGACY_BANK_NAMES[bankCode] ?? null) : null),
+  }))
   .superRefine((input, ctx) => {
-    if (!input.cci) return
-    const problem = cciProblem(input.cci)
-    if (problem)
+    if (!input.bankName)
+      ctx.addIssue({ code: "custom", path: ["bankName"], message: "Escribe el nombre de tu banco" })
+    if (input.cci && !/^[0-9A-Z]{5,34}$/.test(input.cci))
       ctx.addIssue({
         code: "custom",
         path: ["cci"],
-        message:
-          problem === "control"
-            ? "Revisa el CCI: algún número no coincide con sus dígitos de control"
-            : "El CCI tiene 20 números",
-      })
-    else if (cciBank(input.cci) !== input.bankCode)
-      ctx.addIssue({
-        code: "custom",
-        path: ["cci"],
-        message: `Ese CCI es de ${bankOf(cciBank(input.cci))?.short ?? "otro banco"}, no de ${bankOf(input.bankCode)?.short}`,
+        message: "El código interbancario lleva solo letras y números",
       })
   })
 
@@ -142,7 +195,8 @@ const otherInput = z
   .object({
     kind: z.enum(["other", "link"]),
     name: z.string().trim().min(1, "Escribe cómo lo dirá Sofi").max(80, "Máximo 80 caracteres"),
-    typeCode: z.enum(PAYMENT_TYPE_CODES),
+    // Sin la lista en pantalla (decisión 8): lo de antes conserva el suyo y lo nuevo es «otro».
+    typeCode: z.enum(PAYMENT_TYPE_CODES).default("1"),
     collection: z.enum(PAYMENT_COLLECTIONS),
     details: z.string().trim().max(500, "Máximo 500 caracteres").default(""),
     isActive,
@@ -152,13 +206,14 @@ const otherInput = z
     path: ["collection"],
   })
   .refine((m) => (m.kind === "link") === (m.collection === "link"), {
-    message: "El link de pago se conecta en «Cobrar con link»",
+    message: "El pago en línea se conecta en Integraciones",
     path: ["collection"],
   })
 
-const anyInput = z.discriminatedUnion("kind", [
-  walletInput("yape"),
-  walletInput("plin"),
+const anyInput = z.union([
+  walletInput,
+  legacyWalletInput("yape"),
+  legacyWalletInput("plin"),
   transferInput,
   atDeliveryInput("cash"),
   atDeliveryInput("pos"),
@@ -172,22 +227,39 @@ export interface PaymentValues {
   collection: PaymentCollection
   details: string
   phone: string | null
+  alias: string | null
   holder: string | null
-  bankCode: string | null
+  bankName: string | null
+  /** Siempre null al guardar: el banco de antes ya no se escribe. */
+  bankCode: null
   accountNumber: string | null
   cci: string | null
   isActive: boolean
 }
 
-/** Lo que Sofi envía para pagar, armado con los datos de cada forma. */
-export function detailsOf(values: Omit<PaymentValues, "details" | "name">): string {
-  if ((values.kind === "yape" || values.kind === "plin") && values.phone && values.holder)
-    return `${KIND_RULES[values.kind].name} al ${phoneText(values.phone)} a nombre de ${values.holder}`
-  if (values.kind === "transfer" && values.bankCode && values.accountNumber && values.holder)
+/**
+ * Lo que Sofi envía para pagar, armado con los datos de cada forma. En una tienda del Perú el
+ * código de 20 números es el CCI, como lo conoce la clienta; en otra, el código interbancario.
+ */
+export function detailsOf(
+  values: Omit<PaymentValues, "details" | "bankCode">,
+  peru: boolean,
+): string {
+  if (isWallet(values.kind) && values.holder && (values.phone || values.alias)) {
+    const where = values.phone
+      ? `${values.name} al ${phoneText(values.phone)}${values.alias ? ` (alias ${values.alias})` : ""}`
+      : `${values.name}, alias ${values.alias}`
+    return `${where} a nombre de ${values.holder}`
+  }
+  if (values.kind === "transfer" && values.bankName && values.accountNumber && values.holder)
     return [
-      bankOf(values.bankCode)?.short ?? values.bankCode,
+      values.bankName,
       `cuenta ${values.accountNumber}`,
-      values.cci ? `CCI ${cciText(values.cci)}` : null,
+      values.cci
+        ? peru && /^\d{20}$/.test(values.cci)
+          ? `CCI ${cciText(values.cci)}`
+          : `código interbancario ${values.cci}`
+        : null,
       `a nombre de ${values.holder}`,
     ]
       .filter(Boolean)
@@ -197,7 +269,8 @@ export function detailsOf(values: Omit<PaymentValues, "details" | "name">): stri
 
 /**
  * Lo que manda la pantalla, en una forma de cobro completa. Sin `kind` (lo de antes y las
- * pruebas), es «otro», o el link si se confirma por link.
+ * pruebas), es «otro», o el link si se confirma por link. `details` de la billetera y la
+ * transferencia lo arman `createPayment` y `updatePayment` con el país de la tienda.
  */
 export const paymentInput = z
   .unknown()
@@ -211,24 +284,27 @@ export const paymentInput = z
   )
   .pipe(anyInput)
   .transform((input): PaymentValues => {
-    const empty = { phone: null, holder: null, bankCode: null, accountNumber: null, cci: null }
+    const empty = {
+      phone: null,
+      alias: null,
+      holder: null,
+      bankName: null,
+      bankCode: null,
+      accountNumber: null,
+      cci: null,
+      details: "",
+    }
     switch (input.kind) {
-      case "yape":
-      case "plin": {
-        const values = { ...empty, ...KIND_RULES[input.kind], ...input }
-        return { ...values, details: detailsOf(values) }
-      }
-      case "transfer": {
-        const bank = bankOf(input.bankCode)
-        const values = {
+      case "wallet":
+        return { ...empty, ...KIND_RULES.wallet, ...input }
+      case "transfer":
+        return {
           ...empty,
           ...KIND_RULES.transfer,
           ...input,
-          name: `Transferencia ${bank?.short ?? ""}`.trim(),
+          name: `Transferencia ${input.bankName ?? ""}`.trim(),
           cci: input.cci || null,
         }
-        return { ...values, details: detailsOf(values) }
-      }
       case "cash":
       case "pos":
         return { ...empty, ...KIND_RULES[input.kind], ...input }
@@ -236,6 +312,32 @@ export const paymentInput = z
         return { ...empty, ...input }
     }
   })
+
+/**
+ * Lo que solo se sabe con la tienda: en el Perú, el CCI se revisa con sus dígitos de control
+ * (`cci.ts`); y lo que Sofi envía, con el nombre del código de su país.
+ */
+async function completedIn(tx: Db, storeId: string, values: PaymentValues): Promise<PaymentValues> {
+  if (values.kind !== "transfer" && !isWallet(values.kind)) return values
+  const [store] = await tx
+    .select({ country: storeTable.country, currency: storeTable.currency })
+    .from(storeTable)
+    .where(eq(storeTable.id, storeId))
+  const peru = store ? checksCci(store) : false
+  if (values.kind === "transfer" && values.cci && peru) {
+    const problem = cciProblem(values.cci)
+    if (problem) {
+      const message =
+        problem === "control"
+          ? "Algún número no coincide con sus dígitos de control: revísalo"
+          : problem === "largo"
+            ? "El CCI tiene 20 números"
+            : "El CCI lleva solo números"
+      throw new StoreError(400, "VALIDATION_ERROR", message, { cci: message })
+    }
+  }
+  return { ...values, details: detailsOf(values, peru) }
+}
 
 /**
  * Un cambio es encender o apagar (solo `isActive`) o el medio entero. Se elige por lo que trae,
@@ -274,8 +376,9 @@ export async function paymentMethodsIn(tx: Db, storeId: string) {
       collection: storePaymentMethod.collection,
       details: storePaymentMethod.details,
       phone: storePaymentMethod.phone,
+      alias: storePaymentMethod.alias,
       holder: storePaymentMethod.holder,
-      bankCode: storePaymentMethod.bankCode,
+      bankName: storePaymentMethod.bankName,
       accountNumber: storePaymentMethod.accountNumber,
       cci: storePaymentMethod.cci,
       isActive: storePaymentMethod.isActive,
@@ -306,9 +409,10 @@ export async function createPayment(
         "TOO_MANY",
         `Hasta ${MAX_METHODS} por tienda. Borra los que ya no usas.`,
       )
+    const values = await completedIn(tx, storeId, input)
     const [row] = await tx
       .insert(storePaymentMethod)
-      .values({ storeId, ...input })
+      .values({ storeId, ...values })
       .returning()
     await tx.insert(storeEvent).values({
       storeId,
@@ -330,18 +434,19 @@ export async function updatePayment(
 ) {
   methodId(id)
   return inStore(appDb, person, storeId, "settings", async (tx) => {
+    const values = "kind" in patch ? await completedIn(tx, storeId, patch) : patch
     const [row] = await tx
       .update(storePaymentMethod)
-      .set({ ...patch, updatedAt: new Date() })
+      .set({ ...values, updatedAt: new Date() })
       .where(and(eq(storePaymentMethod.id, id), eq(storePaymentMethod.storeId, storeId)))
       .returning()
     if (!row) throw new StoreError(404, "NOT_FOUND", "Ese medio de pago ya no está")
-    // Un QR solo es de Yape o Plin: si pasó a otra forma, se quita.
-    if (row.kind !== "yape" && row.kind !== "plin")
-      await tx.delete(storePaymentQr).where(eq(storePaymentQr.methodId, id))
+    // Un QR solo es de una billetera: si pasó a otra forma, se quita.
+    if (!isWallet(row.kind)) await tx.delete(storePaymentQr).where(eq(storePaymentQr.methodId, id))
     // Lo que se anota no lleva el celular ni la cuenta: solo qué cambió.
     const {
       phone: _p,
+      alias: _al,
       accountNumber: _a,
       cci: _c,
       holder: _h,
@@ -377,7 +482,7 @@ export async function deletePayment(appDb: Db, person: Person, storeId: string, 
   })
 }
 
-/* ------------------------------------------------------------------ el QR de Yape o Plin */
+/* ------------------------------------------------------------------ el QR de la billetera */
 
 async function walletIn(tx: Db, storeId: string, id: string) {
   const [method] = await tx
@@ -385,8 +490,8 @@ async function walletIn(tx: Db, storeId: string, id: string) {
     .from(storePaymentMethod)
     .where(and(eq(storePaymentMethod.id, id), eq(storePaymentMethod.storeId, storeId)))
   if (!method) throw new StoreError(404, "NOT_FOUND", "Ese medio de pago ya no está")
-  if (method.kind !== "yape" && method.kind !== "plin")
-    throw new StoreError(409, "NOT_A_WALLET", "El QR va solo en Yape o Plin")
+  if (!isWallet(method.kind))
+    throw new StoreError(409, "NOT_A_WALLET", "El QR va solo en una billetera")
   return method
 }
 
