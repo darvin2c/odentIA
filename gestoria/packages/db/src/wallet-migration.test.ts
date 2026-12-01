@@ -9,7 +9,7 @@ import { MIGRATIONS_FOLDER } from "./migrate.js"
 import { startTestDb, type TestDb } from "./testing.js"
 
 /**
- * Cobros sin país (0145): lo que las tiendas ya guardaron pasa solo. Yape y Plin pasan a billetera
+ * Cobros sin país (0145 y 0146): lo que las tiendas ya guardaron pasa solo. Yape y Plin pasan a billetera
  * con su nombre y sus datos; la transferencia, al nombre de su banco. Se deja la base como estaba
  * antes (hasta la 0144), se cargan filas de cada forma y recién entonces se aplica la 0145.
  */
@@ -96,10 +96,12 @@ it("Yape y Plin pasan a billetera con su nombre y la transferencia conserva su b
     }),
   ])
 
-  // La imagen anterior, mientras se despliega, todavía puede guardar «yape» con su celular.
-  await owner.execute(sql`insert into store_payment_method
-    (store_id, name, type_code, collection, kind, phone, holder)
-    values (${storeId}, 'Yape', '68', 'proof', 'yape', '+51987654321', 'Rosa')`)
+  // La 0146 ya no acepta «yape»: lo de antes pasó a billetera.
+  await expect(
+    owner.execute(sql`insert into store_payment_method
+      (store_id, name, type_code, collection, kind, phone, holder)
+      values (${storeId}, 'Yape', '68', 'proof', 'yape', '+51987654321', 'Rosa')`),
+  ).rejects.toThrow()
   // Una billetera de cualquier país con alias y sin celular, y una cuenta con letras (IBAN).
   await owner.execute(sql`insert into store_payment_method
     (store_id, name, type_code, collection, kind, alias, holder)
