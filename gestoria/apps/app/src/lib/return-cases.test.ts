@@ -132,7 +132,7 @@ describe("el caso, como lo dice el cajón", () => {
       agencyCity: "Arequipa",
       tracking: "8830-1175",
       customer: { id: "k-2", name: "Renata Gil" },
-      paymentName: "Link de pago",
+      paymentName: "En línea",
       check: andrea.check && {
         ...andrea.check,
         shippingPayer: "customer",
@@ -142,10 +142,10 @@ describe("el caso, como lo dice el cajón", () => {
       },
     }
     const rows = Object.fromEntries(caseRows(renata, money, today, LIMA))
-    expect(rows["Se le devuelve"]).toBe("S/ 129 · por Link de pago, después de recibir y revisar")
+    expect(rows["Se le devuelve"]).toBe("S/ 129 · en línea, después de recibir y revisar")
     expect(rows["Cómo vuelve"]).toBe("Por Shalom desde Arequipa, N.º 8830-1175")
     expect(rows["Envío de vuelta"]).toBe("Lo paga Renata (S/ 15)")
-    expect(afterReviewText(renata, money)).toBe("Después toca devolverle S/ 129 por Link de pago.")
+    expect(afterReviewText(renata, money)).toBe("Después toca devolverle S/ 129 en línea.")
     expect(
       afterReviewText(
         { ...renata, check: renata.check && { ...renata.check, money: "store_credit" } },

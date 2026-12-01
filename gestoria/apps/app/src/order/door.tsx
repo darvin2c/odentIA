@@ -185,7 +185,7 @@ export function DoorBlock({ order }: { order: OrderDetail }) {
       ) : null}
       <span className="text-xs text-muted-foreground">
         El día de la entrega, Sofi le recuerda el monto
-        {order.linkConnected ? " y le ofrece pagar ya con su link, para no esperar el vuelto" : ""}.
+        {order.linkConnected ? " y le ofrece pagar ya en línea, para no esperar el vuelto" : ""}.
       </span>
       {canNote ? (
         <Button

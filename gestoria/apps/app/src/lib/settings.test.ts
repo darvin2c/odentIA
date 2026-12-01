@@ -271,7 +271,7 @@ describe("lo que falta para vender", () => {
     }
     const payments = toDoItems(onlyLink, STORE).selling.find((i) => i.id === "pagos")
     expect(payments).toMatchObject({ state: "falta", action: { label: "Agregar un medio" } })
-    expect(payments?.detail).not.toContain("Link de pago")
+    expect(payments?.detail).not.toContain("Pago en línea")
     expect(configLines(onlyLink, STORE).pagos).toMatchObject({ status: "Falta", pending: true })
   })
 
@@ -421,7 +421,7 @@ describe("el buscador de Configuración", () => {
       expect.arrayContaining([
         "Yape › Cobros",
         "Yape, Plin y transferencias › Cobros",
-        "Cobrar por link de pago › Integraciones",
+        "Cobrar en línea › Integraciones",
         "Pago al recibir por forma de entrega › Entregas",
       ]),
     )

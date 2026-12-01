@@ -109,7 +109,7 @@ const SECTIONS: Record<ConfigSectionId, ConfigSection> = {
     needs: "settings",
     support: false,
   },
-  // Las cuentas que conecta la tienda, agrupadas en chats y cobros con link.
+  // Las cuentas que conecta la tienda, agrupadas en chats y cobro en línea.
   integraciones: {
     id: "integraciones",
     label: "Integraciones",
@@ -479,7 +479,7 @@ export function toDoItems(
   more.push({
     id: "link",
     state: charging ? "hecho" : "opcional",
-    title: "Cobrar por link de pago",
+    title: "Cobrar en línea",
     detail: !gateway
       ? byCapture.length > 0
         ? `El pago se confirma solo. Ya cobras con ${listText(byCapture)} por captura.`
@@ -690,7 +690,7 @@ export function configLines(
           ? `Mercado Pago: ${overview.paymentLink.state !== "conectada" ? "Se cayó" : overview.paymentLink.mode === "test" ? "Modo prueba" : "Conectado"}`
           : "Mercado Pago: Sin conectar",
       ].join(" · "),
-      status: "Chats y cobros con link",
+      status: "Chats y cobro en línea",
       // Sin WhatsApp se vende igual (por «Probar a Sofi» y lo que anota el equipo): sin punto.
       pending: false,
     }
@@ -838,10 +838,10 @@ export const SEARCH_INDEX: readonly SearchEntry[] = [
     terms: ["yape", "plin", "transferencia", "banco", "cuenta", "cci", "qr", "número"],
   },
   {
-    text: "Cobrar por link de pago",
+    text: "Cobrar en línea",
     section: "integraciones",
     path: "/settings/integrations/mercado-pago",
-    terms: ["link", "pasarela", "mercado pago", "tarjeta", "yape", "enlace"],
+    terms: ["link", "link de pago", "pasarela", "mercado pago", "tarjeta", "yape", "enlace"],
   },
   {
     text: "Probar Mercado Pago con S/ 1",
