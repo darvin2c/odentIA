@@ -291,13 +291,17 @@ export const HELP_SCREENS = {
     path: "/argos",
     opens: "reports.view",
     purpose:
-      "Lo que Argos le encargó a Sofi y cómo terminó, lo que hará hoy con lo que espera tu sí, cómo le fue a cada campaña (mensajes, respuestas y ventas) y sus reglas: el tope por clienta, el horario y si cada campaña sale sola, pide permiso o está en pausa.",
+      "Lo que Argos le encargó a Sofi y cómo terminó, lo que hará hoy con lo que espera tu sí, cómo le fue a cada campaña (mensajes, respuestas y ventas) y sus reglas: qué le encarga a Sofi después de una venta (agradecer, avisar lo que volvió, recordar el pago, invitar a volver), el tope por clienta, el horario para escribir primero y si cada campaña sale sola, pide permiso o está en pausa.",
     terms: [
       "Argos",
       "campañas",
       "marketing",
       "promociones",
       "mensajes a clientas",
+      "después de la venta",
+      "seguimientos",
+      "recordar el pago",
+      "agradecer",
       "pausar campaña",
       "dar el sí",
       "carrito",
@@ -320,7 +324,7 @@ export const HELP_SCREENS = {
     path: "/settings/details",
     opens: "settings",
     purpose:
-      "El nombre, el país y la hora de la tienda, su RUC y su régimen de impuestos, su moneda, cómo la encuentran sus clientas, las letras del número de pedido y las horas que separa un pedido por pagar.",
+      "El nombre, el país y la hora de la tienda, su RUC y su régimen de impuestos, su moneda, cómo la encuentran sus clientas, su horario de atención, las letras del número de pedido y las horas que separa un pedido por pagar.",
     terms: [
       "datos de la tienda",
       "nombre",
@@ -337,6 +341,8 @@ export const HELP_SCREENS = {
       "redes",
       "número de pedido",
       "horas de separado",
+      "horario de atención",
+      "horario",
     ],
   },
   marca: {
@@ -378,8 +384,8 @@ export const HELP_SCREENS = {
     path: "/sofi",
     opens: "settings",
     purpose:
-      "En el menú, en Tus agentes. Cómo vende Sofi, la vendedora de la tienda: lo que debe saber, sus seguimientos y la prueba escribiéndole como cliente.",
-    terms: ["Sofi", "vendedora", "asistente", "bot", "probar", "seguimientos", "horario"],
+      "En el menú, en Tus agentes. Cómo vende Sofi, la vendedora de la tienda: cómo habla, qué ofrece, cuándo te pasa el chat, todo lo que sabe de tu negocio y lo que aprendió, y «Probar a Sofi», que abre la prueba en un panel.",
+    terms: ["Sofi", "vendedora", "asistente", "bot", "probar", "lo que sabe", "lo que aprendió"],
   },
   probar: {
     label: "Probar como clienta",
@@ -672,7 +678,7 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
         q: "¿Quién es Sofi y qué hace sola?",
         a: [
           "Sofi es la vendedora de tu tienda. Responde con tu catálogo y tus precios, recomienda, negocia sin bajar del precio mínimo que pusiste y arma el pedido con lo que el cliente ya vio. Le dice cómo pagar y, si paga por link, el pedido queda pagado solo.",
-          "Lo que no está en tu catálogo ni en «Lo que sabe», no lo inventa: si es de un producto, te lo pregunta en «Te toca» y sigue vendiendo; si no, pasa la conversación a una persona y la pregunta aparece en «Lo que aprendió». Por ahora la pruebas en el menú, en Tus agentes, en Sofi, con «Probar a Sofi» (eliges el producto), o desde la ficha de un producto con «Probar como clienta»: es lo mismo que vive la clienta, el chat y la vitrina, con el pago de prueba. En «Qué usó Sofi», «Por qué» dice por qué respondió así. En una pantalla ancha la prueba está al lado, también mientras cambias algo; en el celular queda abajo, y el botón «Probar a Sofi» de arriba te lleva a ella. Esos pedidos son de prueba: no son ventas, no mueven el stock ni entran a Pedidos.",
+          "Lo que no está en tu catálogo ni en «Lo que sabe», no lo inventa: si es de un producto, te lo pregunta en «Te toca» y sigue vendiendo; si no, pasa la conversación a una persona y la pregunta aparece en «Lo que aprendió». La pruebas en el menú, en Tus agentes, en Sofi, con el botón «Probar a Sofi» de arriba (eliges el producto), o desde la ficha de un producto con «Probar como clienta»: es lo mismo que vive la clienta, el chat y la vitrina, con el pago de prueba. En «Qué usó Sofi», «Por qué» dice por qué respondió así. La prueba se abre en un panel: al lado en una pantalla ancha y a pantalla completa en el celular. Si la cierras y la vuelves a abrir, la conversación sigue donde quedó (una por producto) hasta que tocas «Empezar de nuevo» o cierras la pestaña. Si tienes un formulario abierto al lado, la prueba se abre encima y, al cerrarla, el formulario sigue como estaba. Esos pedidos son de prueba: no son ventas, no mueven el stock ni entran a Pedidos.",
           "Probarla sirve al ajustarla: por eso la prueba quien cambia la configuración de la tienda.",
         ],
         needs: "settings",
@@ -703,8 +709,9 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
         id: "sofi-lo-que-sabe",
         q: "¿Cómo le enseño a Sofi lo que debe saber?",
         a: [
-          "En el menú, en Tus agentes, en Sofi, «Lo que sabe»: con «Agregar» escribes una pregunta como la haría una clienta («¿Hacen cambios?») y su respuesta. Sofi la lee cuando le preguntan eso y la cuenta así.",
-          "En «Lo que aprendió» ves lo que clientas preguntaron en tus chats y Sofi no supo: con «Responder» lo guardas en «Lo que sabe». En el celular, si hay preguntas por responder, una línea debajo de las pestañas dice cuántas y te lleva ahí. Nada se agrega solo. Tus productos, precios, medios de pago y formas de entrega los toma del catálogo y de Configuración: no hace falta repetirlos.",
+          "En el menú, en Tus agentes, en Sofi, «Lo que sabe» muestra todo lo que Sofi sabe de tu negocio para atender a una clienta, por de dónde sale: cómo entregas (de Entregas), cómo cobras y en qué orden (de Cobros), cambios, devoluciones y garantía (de Cambios y devoluciones), tu tienda y cómo te contactan, con tu horario de atención y si tienes local (de Datos de la tienda), tus productos (de Catálogo), las promociones vigentes, lo que mira de cada clienta (sin mostrar datos de nadie) y lo que tú le enseñaste. Aquí solo se ve: cada grupo tiene su enlace «Cambiar en …» a la página donde se cambia.",
+          "Lo que le falta para vender (sin formas de entrega, sin medios de pago, sin horario o sin tu política guardada) sale arriba y en naranja, con lo que pasa mientras falte: Sofi no inventa, te pasa el chat. No tener local no falta: Sofi dice que venden por internet y envían.",
+          "Lo único que se escribe aquí es «Lo que tú le enseñaste»: con «Agregar una pregunta» escribes una pregunta como la haría una clienta y su respuesta. Sofi la lee cuando le preguntan eso y la cuenta así. En «Lo que aprendió» ves lo que clientas preguntaron en tus chats y Sofi no supo: con «Responder» lo guardas ahí. En el celular, si hay preguntas por responder, una línea debajo de las pestañas dice cuántas y te lleva ahí. Nada se agrega solo.",
         ],
         needs: "settings",
         screen: "sofi",
@@ -714,7 +721,7 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
         q: "¿Cómo elijo cómo habla Sofi y qué puede ofrecer?",
         a: [
           "En el menú, en Tus agentes, en Sofi, cada parte tiene su «Cambiar». En «Cómo habla» eliges su tono viendo un ejemplo de cada uno (cercana, amable y formal o directa), si trata de tú o de usted, los emojis y cómo se presenta. En «Qué ofrece» marcas lo que puede ofrecer para cerrar: envío gratis, un descuento, un regalo o una rebaja si lleva dos.",
-          "En «Cuándo te pasa el chat» eliges si te lo pasa cuando la clienta está molesta o cuando el pedido pasa de un monto, quién aprueba un cambio o una devolución, y el horario de tu equipo: fuera de él, Sofi dice cuándo le responden y tú decides si sigue vendiendo. Con «Pausar» deja de atender y tus chats esperan a una persona; en pausa, ese botón dice «Encender» y la vuelve a poner a atender. Guardar un cambio no la enciende ni la pausa. Si otra persona cambió a Sofi mientras tenías un «Cambiar» abierto, al guardar te lo dice: ciérralo y vuelve a abrirlo para ver lo nuevo.",
+          "En «Cuándo te pasa el chat» eliges si te lo pasa cuando la clienta está molesta o cuando el pedido pasa de un monto, quién aprueba los cambios dentro de tu política (una persona o Sofi) y qué hace fuera de tu horario de atención: sigue vendiendo o espera a una persona. El horario se cambia en Configuración, en Datos de la tienda. Con «Pausar» deja de atender y tus chats esperan a una persona; en pausa, ese botón dice «Encender» y la vuelve a poner a atender. Guardar un cambio no la enciende ni la pausa. Si otra persona cambió a Sofi mientras tenías un «Cambiar» abierto, al guardar te lo dice: ciérralo y vuelve a abrirlo para ver lo nuevo.",
           "Lo que no se elige: ofrece una sola vez, a cambio de pagar en 24 horas (o en las horas de separado de tu tienda, si son menos), nunca baja del mínimo de cada producto y con pago al recibir no hay oferta.",
         ],
         needs: "settings",
@@ -743,11 +750,31 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
         screen: "politica",
       },
       {
+        id: "sofi-despues-de-la-venta",
+        q: "¿Dónde elijo los mensajes de después de la venta?",
+        a: [
+          "En el menú, en Tus agentes, en Argos, pestaña «Reglas», en «Qué le encarga a Sofi después de una venta». Con «Cambiar» enciendes o apagas cada uno: agradecer y preguntar si llegó bien (al día siguiente de la entrega), avisar que volvió lo que alguien pidió agotado, recordar el pago a quien no pagó e invitar a volver a quien dejó de comprar. Cada mensaje sale una vez, con un texto fijo.",
+          "Recordar el pago es la campaña «Carrito sin pagar», e invitar a volver son «Recuperar en riesgo» y «Despertar a las dormidas»: su línea dice cómo sale la campaña (sale sola, te pide permiso o en pausa), lo mismo que «Cómo sale cada campaña». Apagarlos las pausa; encenderlos pone a salir sola la que estaba en pausa, y la que te pide permiso lo sigue pidiendo. Si Sofi está en pausa, ninguno sale, y la tarjeta lo dice.",
+        ],
+        needs: "settings",
+        screen: "argos",
+      },
+      {
+        id: "horario-de-atencion",
+        q: "¿Dónde pongo el horario de atención?",
+        a: [
+          "En Configuración, en Datos de la tienda, en «Contacto»: enciende «Horario de atención» y elige los días y las horas. Sofi lo usa para decir cuándo responde una persona, y «Lo que sabe» lo muestra.",
+          "Qué hace Sofi fuera de ese horario (sigue vendiendo o espera a una persona) se elige en Tus agentes, en Sofi, «Cuándo te pasa el chat». No es el horario en que Sofi le escribe primero a una clienta: ese está en Argos, en «Reglas», «Horario para escribir primero».",
+        ],
+        needs: "settings",
+        screen: "datos",
+      },
+      {
         id: "sofi-cambios",
         q: "¿Sofi hace los cambios y devoluciones sola?",
         a: [
           "Sofi informa tu política y deja cada cambio o devolución armado según ella, como un tema para tu equipo, sin dejar de contestar lo demás. Un reclamo también te llega así.",
-          "En el menú, en Tus agentes, en Sofi, «Cuándo te pasa el chat», la casilla «Si es un reclamo, un cambio o una devolución» viene marcada: una persona aprueba cada cambio. Si la desmarcas, Sofi aprueba sola lo que está dentro de tu política, es un cambio con stock y cuesta lo mismo, y su pedido del cambio sale en ese momento; solo te pasa lo demás.",
+          "En el menú, en Tus agentes, en Sofi, «Cuándo te pasa el chat», el bloque «Lo revisa una persona y Sofi sigue atendiendo» dice quién aprueba los cambios dentro de tu política. Viene «Una persona»: alguien del equipo aprueba cada cambio. Con «Cambiar» eliges «Sofi»: aprueba sola lo que está dentro de tu política, es un cambio con stock y cuesta lo mismo, y su pedido del cambio sale en ese momento; solo te pasa lo demás.",
         ],
         needs: "settings",
         screen: "sofi",
@@ -757,7 +784,7 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
         q: "¿Qué aprende gestorIA de los cambios y devoluciones?",
         a: [
           "Cuenta por qué vuelve cada producto. En Reportes, «Cambios y devoluciones» dice, de lo que entregaste en el periodo, cuánto pidió cambio o devolución hasta hoy (por eso nunca pasa de 100 %) y, en «Lo que vuelve, por producto», cada uno con sus motivos. No cuenta lo de prueba ni lo que no se hizo.",
-          "Si un producto vuelve seguido porque le queda chico o grande (al menos 3 veces en 60 días, y un tercio de lo entregado), te lo propone en Tus agentes, en Sofi, «Lo que aprendió». Con «Que Sofi lo diga», Sofi lo dice al ofrecerlo con una frase fija que ves ahí mismo; con «Quitar», no lo dice. Nada se agrega solo. Lo que apruebas queda en «Lo que sabe», en «De tus productos», con «Dejar de decirlo».",
+          "Si un producto vuelve seguido porque le queda chico o grande (al menos 3 veces en 60 días, y un tercio de lo entregado), te lo propone en Tus agentes, en Sofi, «Lo que aprendió». Con «Que Sofi lo diga», Sofi lo dice al ofrecerlo con una frase fija que ves ahí mismo; con «Quitar», no lo dice. Nada se agrega solo. Lo que apruebas queda en «Lo que sabe», en «Tus productos», con «Dejar de decirlo».",
         ],
         needs: "settings",
         screen: "sofi",

@@ -27,7 +27,6 @@ import { countConversation } from "../contract.js"
 import { searchHistoryIn } from "../conversation-history.js"
 import { familyIn, lastConsentIn } from "../customer-profile.js"
 import { conversationRecordsIn, shownCustomerId } from "../customers.js"
-import { descriptionForWhatsApp, plainDescription } from "../description.js"
 import { deliveryPriceOf, FAILED_TRIP_WORDS, leadWords, slotWords } from "../delivery.js"
 import {
   cityName,
@@ -38,6 +37,7 @@ import {
   storeCityIn,
 } from "../delivery-facts.js"
 import { hoursWords, READY_WORDS } from "../delivery-preview.js"
+import { descriptionForWhatsApp, plainDescription } from "../description.js"
 import { districtFromWords } from "../districts.js"
 import type { Storage } from "../files.js"
 import { fitWordsIn } from "../fit-learning.js"
@@ -670,7 +670,7 @@ const DESCRIPTIONS: Record<SofiToolName, string> = {
   payment_link:
     "Crea el link de pago del pedido (primera forma de cobro). Si la tienda no tiene link, te lo dice.",
   record_payment:
-    "Anota la captura de un pago (Yape o transferencia) con el monto y el número de operación, y con la foto si la mandó. Queda por confirmar: una persona del equipo lo revisa. Nunca lo das por pagado.",
+    "Anota la captura de un pago (de una transferencia o una billetera) con el monto y el número de operación, y con la foto si la mandó. Queda por confirmar: una persona del equipo lo revisa. Nunca lo das por pagado.",
   view_shipping:
     "Lo que cuesta el envío y cuándo llega. A un distrito de la ciudad de la tienda: su zona, el precio, el día, la franja, si se paga al recibir, el envío gratis (cuánto le falta, o si no vale en su zona) y qué pasa si no hay nadie para recibir. Siempre trae el recojo en tienda (dirección, horario y cuándo está listo) si la tienda lo tiene. A otra ciudad, o donde no hay reparto: el envío por agencia y el recojo, con lo que hay que pedirle. Con location (su link de Google Maps o sus coordenadas) da el distrito exacto; si la tienda va por distancia, sin location no hay precio. Con lines, el precio es el de su compra. Lo que dice «setting» es de dónde sale el dato en la tienda: no se lo digas a la clienta. Úsala cuando pregunten por el envío o antes de cotizar.",
   view_orders: "Los pedidos de esta conversación, con su estado y su total.",
@@ -1561,7 +1561,7 @@ async function createOrder(ctx: SofiToolContext, args: z.infer<typeof orderSchem
     const open = mine.filter((o) => o.state === "to_pay")
     if (open.some((o) => o.linkUrl && (!o.linkExpiresAt || o.linkExpiresAt.getTime() > Date.now())))
       throw new ToolProblem(
-        "Ese pedido ya tiene un link de pago enviado: no lo rehagas. Si prefiere Yape o transferencia, anota su captura en el mismo pedido (record_payment); si quiere cambiarlo, pásalo a una persona",
+        "Ese pedido ya tiene un link de pago enviado: no lo rehagas. Si prefiere pagar con otro medio y mandar la captura, anota su captura en el mismo pedido (record_payment); si quiere cambiarlo, pásalo a una persona",
         "TIENE_LINK",
       )
     for (const old of open) {

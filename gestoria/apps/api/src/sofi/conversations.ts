@@ -18,6 +18,7 @@ import {
   storeDeliveryMethod,
   storeEvent,
   storePaymentMethod,
+  storeWhatsapp,
   whatsappSend,
 } from "@gestoria/db"
 import { and, asc, desc, eq, inArray, sql } from "drizzle-orm"
@@ -69,17 +70,17 @@ import type { SentMedia, Withheld } from "./tools.js"
  * cambio): sobre una versión vieja se rechaza, para que una pestaña abierta hace rato no pise lo
  * que otra persona cambió. Encender o pausar no va aquí: es su propia operación (`agentStateInput`),
  * y guardar opciones nunca la toca.
+ *
+ * Lo que no es de Sofi no se cambia aquí (lienzo «gestorIA · Sofi, solo lo suyo»): el horario de
+ * atención es un dato de la tienda (`store-details.ts`) y los mensajes de después de la venta son
+ * encargos de Argos (`saveSofiTasks`).
  */
-const optionsInput = choicesInput.extend({
+const optionsInput = choicesInput.omit({ teamHours: true }).extend({
   displayName: z
     .string()
     .trim()
     .max(60, "Máximo 60 caracteres")
     .transform((value) => value || null),
-  followPayment: z.boolean(),
-  followThanks: z.boolean(),
-  followRestock: z.boolean(),
-  followReturn: z.boolean(),
 })
 
 export const agentSettingsInput = optionsInput
@@ -115,10 +116,6 @@ const DEFAULTS = {
   ...DEFAULT_CHOICES,
   enabled: false,
   displayName: null,
-  followPayment: true,
-  followThanks: true,
-  followRestock: true,
-  followReturn: true,
 }
 
 /**
@@ -139,10 +136,6 @@ export async function agentSettings(
           ...choicesOf(row),
           enabled: row.enabled,
           displayName: row.displayName,
-          followPayment: row.followPayment,
-          followThanks: row.followThanks,
-          followRestock: row.followRestock,
-          followReturn: row.followReturn,
         }
       : DEFAULTS
     const tests = await tx
@@ -170,6 +163,16 @@ export async function agentSettings(
           ),
         }
       : null
+    // Lo que dice la tarjeta de arriba: si WhatsApp está conectado (no si llega cada mensaje) y
+    // con qué nombre se presenta (el público de Tu marca, si lo puso).
+    const [line] = await tx
+      .select({ id: storeWhatsapp.storeId })
+      .from(storeWhatsapp)
+      .where(eq(storeWhatsapp.storeId, storeId))
+    const [shop] = await tx
+      .select({ name: store.name, publicName: store.publicName })
+      .from(store)
+      .where(eq(store.id, storeId))
     return {
       settings,
       version: versionOf(row),
@@ -177,6 +180,8 @@ export async function agentSettings(
       modelReady,
       tests,
       agentStop: await agentStopIn(tx, storeId),
+      whatsapp: Boolean(line),
+      shopName: shop?.publicName?.trim() || shop?.name || "",
     }
   })
 }
@@ -233,24 +238,6 @@ export async function saveAgentSettings(
       .set({ ...change, updatedBy: person.userId, updatedAt: new Date() })
       .where(eq(storeAgent.storeId, storeId))
       .returning()
-    // «Recordar el pago» e «Invitar a volver» son hoy campañas de Argos: el interruptor mueve su
-    // modo (carrito; recuperar y despertar), y el modo de cada campaña sigue mandando.
-    const modes: [ArgosAction, boolean, boolean][] = [
-      ["cart", input.followPayment ?? before.followPayment, before.followPayment],
-      ["win_back", input.followReturn ?? before.followReturn, before.followReturn],
-      ["wake_up", input.followReturn ?? before.followReturn, before.followReturn],
-    ]
-    for (const [action, on, was] of modes) {
-      if (was === on) continue
-      const mode = on ? "auto" : "paused"
-      await tx
-        .insert(argosActionSetting)
-        .values({ storeId, action, mode, updatedBy: person.userId })
-        .onConflictDoUpdate({
-          target: [argosActionSetting.storeId, argosActionSetting.action],
-          set: { mode, updatedBy: person.userId, updatedAt: new Date() },
-        })
-    }
     return { version: versionOf(row) }
   })
 }
@@ -280,6 +267,81 @@ export async function setAgentEnabled(
       detail: { enabled: input.enabled },
     })
     return input
+  })
+}
+
+/**
+ * «Qué le encarga a Sofi después de una venta» (Argos › Reglas; lienzo «gestorIA · Sofi, solo lo
+ * suyo», decisiones 1 a 3). Agradecer y avisar lo que volvió son ajustes propios de la tienda;
+ * recordar el pago e invitar a volver SON campañas de Argos («Carrito sin pagar»; «Recuperar en
+ * riesgo» y «Despertar a las dormidas»): su línea es el modo de la campaña, una sola verdad.
+ *
+ * Llega solo lo que la persona cambió. Apagar pausa la campaña; encender pasa a «sale sola» solo
+ * lo que estaba en pausa: una campaña que pide permiso sigue pidiéndolo. Lo cambia quien cambia la
+ * configuración (`settings`), los mismos que hoy (Dueño y Administrador).
+ */
+export const sofiTasksInput = z
+  .object({
+    thanks: z.boolean(),
+    restock: z.boolean(),
+    payment: z.boolean(),
+    comeBack: z.boolean(),
+  })
+  .partial()
+
+const TASK_CAMPAIGNS = {
+  payment: ["cart"],
+  comeBack: ["win_back", "wake_up"],
+} as const satisfies Record<string, readonly ArgosAction[]>
+
+export async function saveSofiTasks(
+  appDb: Db,
+  person: Person,
+  storeId: string,
+  input: z.infer<typeof sofiTasksInput>,
+) {
+  return inStore(appDb, person, storeId, "settings", async (tx) => {
+    const before = await lockedAgent(tx, storeId, person)
+    const own = {
+      ...(input.thanks === undefined ? {} : { followThanks: input.thanks }),
+      ...(input.restock === undefined ? {} : { followRestock: input.restock }),
+      // Lo de antes sigue al día con la campaña, por si alguien lo lee.
+      ...(input.payment === undefined ? {} : { followPayment: input.payment }),
+      ...(input.comeBack === undefined ? {} : { followReturn: input.comeBack }),
+    }
+    // Sin tocar `updatedAt`: es la versión de las opciones de Sofi, que esto no cambia.
+    if (Object.keys(own).length > 0)
+      await tx.update(storeAgent).set(own).where(eq(storeAgent.storeId, before.storeId))
+    const modes = await tx
+      .select({ action: argosActionSetting.action, mode: argosActionSetting.mode })
+      .from(argosActionSetting)
+      .where(eq(argosActionSetting.storeId, storeId))
+    const modeOf = (action: ArgosAction) => modes.find((m) => m.action === action)?.mode ?? "auto"
+    for (const key of ["payment", "comeBack"] as const) {
+      const on = input[key]
+      if (on === undefined) continue
+      for (const action of TASK_CAMPAIGNS[key]) {
+        const now = modeOf(action)
+        const mode = on ? (now === "paused" ? "auto" : now) : "paused"
+        if (mode === now) continue
+        await tx
+          .insert(argosActionSetting)
+          .values({ storeId, action, mode, updatedBy: person.userId })
+          .onConflictDoUpdate({
+            target: [argosActionSetting.storeId, argosActionSetting.action],
+            set: { mode, updatedBy: person.userId, updatedAt: new Date() },
+          })
+      }
+    }
+    if (Object.keys(input).length > 0)
+      await tx.insert(storeEvent).values({
+        storeId,
+        actorUserId: person.userId,
+        action: "settings.sofi",
+        subject: "Qué le encarga a Sofi",
+        detail: input,
+      })
+    return { saved: true }
   })
 }
 

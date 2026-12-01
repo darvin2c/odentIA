@@ -43,7 +43,7 @@ import type { ChatModel, ChatRequest, ModelReply } from "./model.js"
 import { toolCall } from "./model.js"
 import { DEFAULT_CHOICES } from "./options.js"
 import { amountsIn, claimsPaid } from "./review.js"
-import { answer, SOFI_FALLBACK, SOFI_HANDOFF } from "./sofi.js"
+import { answer, SOFI_FALLBACK, SOFI_HANDOFF, SOFI_RULES, storeFacts } from "./sofi.js"
 
 /** Los dos buckets en memoria (ADR 0246): el de la tienda y el de las clientas. */
 const testBuckets = memoryBuckets()
@@ -2368,7 +2368,8 @@ describe("lo que elige la tienda, lo que sabe y lo que aprendió (ADR 0234)", ()
     // Domingo 29 de noviembre de 2026, 10 p. m. en Lima; el equipo atiende de lunes a sábado.
     const sunday = new Date("2026-11-30T03:00:00Z")
     const hours = { days: [1, 2, 3, 4, 5, 6], from: "09:00", to: "19:00" }
-    await saveSofi(settings({ teamHours: hours }))
+    // El horario es de la tienda: se pone en Datos de la tienda (decisión 10).
+    expect((await call("rosa", "PATCH", `${base}/details`, { teamHours: hours })).status).toBe(200)
     steps.push(use("hand_off_to_person", () => ({ reason: "Pide hablar con la dueña" })))
     const id = await realChat("Quiero hablar con la dueña")
     expect(await answer(deps(sunday), storeId, id)).toMatchObject({ handoff: true })
@@ -2382,7 +2383,7 @@ describe("lo que elige la tienda, lo que sabe y lo que aprendió (ADR 0234)", ()
       "Te paso con una persona del equipo: te escribe por aquí mañana desde las 9 a. m.",
     )
     expect(said!.text).not.toBe(SOFI_HANDOFF)
-    await saveSofi(settings({ teamHours: hours, afterHoursSells: false }))
+    await saveSofi(settings({ afterHoursSells: false }))
     const quiet = await realChat("Hola, ¿tienen sandalias?")
     expect(await answer(deps(sunday), storeId, quiet)).toEqual({ status: "outside_hours" })
     const waiting = await call("rosa", "GET", `${base}/conversations/${quiet}`)
@@ -2391,9 +2392,94 @@ describe("lo que elige la tienda, lo que sabe y lo que aprendió (ADR 0234)", ()
       waitingReason: "Fuera del horario del equipo",
     })
     // Una hora que no existe o un cierre antes de la apertura se dicen en su campo.
-    const wrong = await saveSofi(settings({ teamHours: { days: [1], from: "19:00", to: "09:00" } }))
+    const wrong = await call("rosa", "PATCH", `${base}/details`, {
+      teamHours: { days: [1], from: "19:00", to: "09:00" },
+    })
     expect(wrong.status).toBe(400)
+    // Sofi ya no lo cambia: lo que llega en sus opciones no toca el horario.
+    await saveSofi(settings({ teamHours: null }))
+    const [kept] = await db.ownerDb
+      .select({ teamHours: storeAgent.teamHours })
+      .from(storeAgent)
+      .where(eq(storeAgent.storeId, storeId))
+    expect(kept!.teamHours).toEqual(hours)
+    await call("rosa", "PATCH", `${base}/details`, { teamHours: null })
     await saveSofi(settings())
+  })
+})
+
+describe("Sofi, solo lo suyo (lienzo «gestorIA · Sofi, solo lo suyo»)", () => {
+  const modeOf = async (action: string) =>
+    (await call("rosa", "GET", `${base}/argos`)).json.rules.modes[action] as string
+
+  it("después de la venta se cambia en Argos: la línea de una campaña es el modo de la campaña", async () => {
+    // Apagar «Recordar el pago» pausa el carrito; encenderlo lo devuelve a «sale solo».
+    expect((await call("rosa", "PATCH", `${base}/sofi/tasks`, { payment: false })).status).toBe(200)
+    expect(await modeOf("cart")).toBe("paused")
+    await call("rosa", "PATCH", `${base}/sofi/tasks`, { payment: true })
+    expect(await modeOf("cart")).toBe("auto")
+    // Una campaña que pide permiso lo sigue pidiendo al encender: no pasa sola a «sale solo».
+    await call("rosa", "PATCH", `${base}/argos/campaigns/win_back`, { mode: "permission" })
+    await call("rosa", "PATCH", `${base}/sofi/tasks`, { comeBack: true })
+    expect(await modeOf("win_back")).toBe("permission")
+    // Apagar «Invitar a volver» pausa las dos campañas.
+    await call("rosa", "PATCH", `${base}/sofi/tasks`, { comeBack: false })
+    expect(await modeOf("win_back")).toBe("paused")
+    expect(await modeOf("wake_up")).toBe("paused")
+    await call("rosa", "PATCH", `${base}/sofi/tasks`, { comeBack: true })
+    expect(await modeOf("wake_up")).toBe("auto")
+    // Agradecer es un ajuste propio: la tarjeta de Argos lo trae, con si Sofi está encendida.
+    await call("rosa", "PATCH", `${base}/sofi/tasks`, { thanks: false })
+    const argos = await call("rosa", "GET", `${base}/argos`)
+    expect(argos.json.sofiTasks).toMatchObject({ thanks: false, restock: true, canChange: true })
+    await call("rosa", "PATCH", `${base}/sofi/tasks`, { thanks: true })
+    // Cambiarlo no toca la versión de las opciones de Sofi: una pestaña abierta guarda igual.
+    const before = (await call("rosa", "GET", `${base}/sofi`)).json.version
+    await call("rosa", "PATCH", `${base}/sofi/tasks`, { restock: false })
+    expect((await call("rosa", "GET", `${base}/sofi`)).json.version).toBe(before)
+    await call("rosa", "PATCH", `${base}/sofi/tasks`, { restock: true })
+    // Ventas no cambia la configuración.
+    expect((await call("lucia", "PATCH", `${base}/sofi/tasks`, { thanks: false })).status).toBe(403)
+  })
+
+  it("«Lo que sabe» trae lo que Sofi lee, por de dónde sale, y lo que falta para vender", async () => {
+    const seen = await call("rosa", "GET", `${base}/sofi/sources`)
+    expect(seen.status).toBe(200)
+    const sources = seen.json
+    // Los medios con que cobra, en el orden en que cobra, con el nombre que les puso la tienda.
+    const ranks = { link: 0, proof: 1, on_delivery: 2 } as Record<string, number>
+    const order = (sources.payments as { collection: string }[]).map((p) => ranks[p.collection]!)
+    expect(order).toEqual([...order].sort((a, b) => a - b))
+    expect(sources.deliveries.length).toBeGreaterThan(0)
+    expect(sources.policy.lines.length).toBeGreaterThan(0)
+    // Sin horario, falta; con horario, ya no.
+    expect(sources.missing).toContain("hours")
+    await call("rosa", "PATCH", `${base}/details`, {
+      teamHours: { days: [1, 2, 3, 4, 5], from: "09:00", to: "18:00" },
+    })
+    const after = (await call("rosa", "GET", `${base}/sofi/sources`)).json
+    expect(after.missing).not.toContain("hours")
+    expect(after.store.hours).toContain("9 a. m.")
+    await call("rosa", "PATCH", `${base}/details`, { teamHours: null })
+    // Es de quien cambia la configuración.
+    expect((await call("lucia", "GET", `${base}/sofi/sources`)).status).toBe(403)
+  })
+
+  it("sin local dice que vende por internet; la factura, solo si la tienda la da", () => {
+    expect(storeFacts({ pickup: false, issuesInvoices: false, country: "MX" })).toEqual([
+      "La tienda no tiene un local para recoger: vende por internet y envía. No des una dirección de la tienda.",
+    ])
+    const peru = storeFacts({ pickup: true, issuesInvoices: true, country: "PE" })
+    expect(peru).toHaveLength(1)
+    expect(peru[0]).toContain("FACTURA: la tienda da factura")
+    expect(storeFacts({ pickup: true, issuesInvoices: false, country: "PE" })).toEqual([
+      "FACTURA: la tienda no da factura. Si la pide, díselo con amabilidad.",
+    ])
+  })
+
+  it("las reglas de Sofi no traen ejemplos de un solo país", () => {
+    for (const word of ["S/", "Yape", "DNI", "provincia", "Miraflores"])
+      expect(SOFI_RULES).not.toContain(word)
   })
 })
 

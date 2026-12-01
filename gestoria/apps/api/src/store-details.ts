@@ -20,7 +20,7 @@ import { noteStoreAccount, noteStoreTeam } from "./contract.js"
 import { fractionDigits } from "./money.js"
 import { lockOrderNumbers, nextNumber } from "./orders.js"
 import { can } from "./permissions.js"
-import { hoursWords } from "./sofi/options.js"
+import { hoursWords, teamHoursInput } from "./sofi/options.js"
 import {
   cleanRuc,
   HOLD_HOURS_PROBLEM,
@@ -141,6 +141,12 @@ export const storeDataInput = z.object({
     .min(MIN_HOLD_HOURS, HOLD_HOURS_PROBLEM)
     .max(MAX_HOLD_HOURS, HOLD_HOURS_PROBLEM)
     .optional(),
+  /**
+   * El horario de atención (lienzo «gestorIA · Sofi, solo lo suyo», decisión 10): es un dato de la
+   * tienda y se cambia aquí. Se guarda donde lo lee Sofi (`store_agent.team_hours`); null: sin
+   * horario.
+   */
+  teamHours: teamHoursInput.nullable().optional(),
 })
 
 export type StoreDataInput = z.infer<typeof storeDataInput>
@@ -270,7 +276,10 @@ export async function setStoreData(
   storeId: string,
   input: StoreDataInput,
 ) {
+  const { teamHours, ...rest } = input
+  input = rest
   await inStore(appDb, person, storeId, "settings", async (tx) => {
+    if (teamHours !== undefined) await saveTeamHoursIn(tx, person, storeId, teamHours)
     const [seen] = await tx
       .select({ currency: store.currency })
       .from(store)
@@ -335,10 +344,42 @@ export async function setStoreData(
 }
 
 /**
+ * El horario de atención, solo si cambió. Sin tocar la versión de las opciones de Sofi
+ * (`updated_at`): una pestaña con sus opciones abiertas puede guardar igual. La fila de Sofi nace
+ * con la hora cero, como al encender (sin opciones elegidas).
+ */
+async function saveTeamHoursIn(
+  tx: Db,
+  person: Person,
+  storeId: string,
+  hours: z.infer<typeof teamHoursInput> | null,
+) {
+  await tx
+    .insert(storeAgent)
+    .values({ storeId, updatedBy: person.userId, updatedAt: new Date(0) })
+    .onConflictDoNothing({ target: storeAgent.storeId })
+  const [before] = await tx
+    .select({ teamHours: storeAgent.teamHours })
+    .from(storeAgent)
+    .where(eq(storeAgent.storeId, storeId))
+    .for("update")
+  const plain = (h: z.infer<typeof teamHoursInput> | null | undefined) =>
+    h ? JSON.stringify([h.days, h.from, h.to]) : null
+  if (plain(before?.teamHours) === plain(hours)) return
+  await tx.update(storeAgent).set({ teamHours: hours }).where(eq(storeAgent.storeId, storeId))
+  await tx.insert(storeEvent).values({
+    storeId,
+    actorUserId: person.userId,
+    action: "settings.store",
+    subject: "Datos de la tienda",
+    detail: { teamHours: { before: before?.teamHours ?? null, after: hours } },
+  })
+}
+
+/**
  * Lo que muestra Datos de la tienda: lo guardado, lo que hace falta saber para cambiarlo (las
  * ventas, los precios) y lo que vive en otras partes y aquí solo se ve (el recojo en tienda, en
- * Entregas; el horario del equipo, en Sofi). Quien tiene `settings`, y soporte, que solo
- * mira y no ve lo de Sofi.
+ * Entregas). Quien tiene `settings`, y soporte, que solo mira y no ve el horario.
  */
 export async function storeProfile(appDb: Db, person: Person, storeId: string) {
   return inStore(appDb, person, storeId, "store.view", async (tx, seat) => {
@@ -430,8 +471,9 @@ export async function storeProfile(appDb: Db, person: Person, storeId: string) {
       wallets: (wallets?.n ?? 0) > 0,
       example: example ?? null,
       pickups,
-      /** El horario del equipo, como lo dice Sofi; null: no lo puso (o soporte, que no la mira). */
+      /** El horario de atención, como lo dice Sofi; null: no lo puso (o soporte, que no lo mira). */
       hours: agent?.teamHours ? hoursWords(agent.teamHours) : null,
+      teamHours: agent?.teamHours ?? null,
     }
   })
 }

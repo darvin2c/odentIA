@@ -10,10 +10,10 @@ import {
   SelectValue,
   toast,
 } from "@odentia/ui"
-import { ToggleGroup, ToggleGroupItem } from "@odentia/ui/components/toggle-group"
 import {
   AgentMark,
   ConfirmDialog,
+  DetailDrawer,
   DetailField,
   DetailList,
   EmptyState,
@@ -24,19 +24,16 @@ import {
   PageNotice,
   RadioChips,
   submitErrorMessage,
-  TimeSelect,
   useAppForm,
   useFieldContext,
   useFormSurface,
-  useIconSidebarWhileMounted,
-  useSideDock,
   ViewTabs,
 } from "@odentia/ui-patterns"
 import { useStore } from "@tanstack/react-form"
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
+import { type UseQueryResult, useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { Link, useNavigate, useSearch } from "@tanstack/react-router"
 import { Check, Lightbulb, MessageCircle, Minus, Pause, Play, Plus, Trash2 } from "lucide-react"
-import { createContext, type ReactNode, useContext, useEffect, useId, useState } from "react"
+import { createContext, type ReactNode, useContext, useId, useState } from "react"
 import { z } from "zod"
 import { MoneyInput, ToggleField } from "./fields"
 import { api } from "./lib/api"
@@ -44,18 +41,32 @@ import { when } from "./lib/orders"
 import { AGENT_STOP_WORDS } from "./lib/plan"
 import { anchorOf } from "./lib/product"
 import { notYoursText, sectionById, seesSection } from "./lib/settings"
-import { type AgentSettings, DAYS, type KnowledgeView, type SofiOverview, TONES } from "./lib/sofi"
+import {
+  type AgentSettings,
+  type KnowledgeView,
+  type SofiMissing,
+  type SofiOverview,
+  type SofiSources,
+  type StoreRubro,
+  TONES,
+} from "./lib/sofi"
 import { type CatalogItem, money, moneyInput, readMoney } from "./lib/store"
 import { ClientTestPiece } from "./product/try"
 import { StoreHeader, useStoreContext } from "./stores"
 
 /**
- * «Sofi» (tablero 8 de «gestorIA · Configuración, de nuevo»; ADR 0234). La tienda elige, no
- * escribe instrucciones: cómo habla (con un ejemplo de cada tono), qué puede ofrecer para cerrar,
- * cuándo le pasa el chat y el horario de su equipo. «Lo que sabe» son preguntas y respuestas;
- * «Lo que aprendió» propone lo que Sofi no supo responder en conversaciones de verdad, y nada se
- * agrega solo. Al lado, «Probar a Sofi», con el «Por qué» de cada respuesta: solo lo que de
- * verdad le llegó (lo anota el servidor en cada respuesta).
+ * «Sofi» (tablero 8 de «gestorIA · Configuración, de nuevo», y lienzo «gestorIA · Sofi, solo lo
+ * suyo»; ADR 0234). La tienda elige, no escribe instrucciones: cómo habla (con un ejemplo de cada
+ * tono), qué puede ofrecer para cerrar y cuándo le pasa el chat. «Lo que sabe» muestra todo lo de
+ * cara a la clienta que Sofi lee, por de dónde sale, y lo que falta para vender; cada cosa se
+ * cambia en su página y aquí solo se escriben las preguntas que le enseña la tienda. «Lo que
+ * aprendió» propone lo que Sofi no supo responder en conversaciones de verdad, y nada se agrega
+ * solo. Lo que no es de Sofi vive en su página: los mensajes de después de la venta en Argos ›
+ * Reglas y el horario de atención en Datos de la tienda.
+ *
+ * «Probar a Sofi» es un botón arriba que abre un panel al lado, como los formularios (en el celular,
+ * a pantalla completa), con el «Por qué» de cada respuesta: solo lo que de verdad le llegó. La
+ * conversación de prueba se guarda por producto en la pestaña: cerrar y abrir el panel la conserva.
  *
  * Cada parte se ve resumida y se cambia con «Cambiar», en el formulario común de la columna
  * lateral. El mínimo y la oferta única no se eligen: los pone el servidor.
@@ -63,13 +74,24 @@ import { StoreHeader, useStoreContext } from "./stores"
 
 const SOFI_KEY = (storeId: string) => ["sofi", storeId]
 const KNOWS_KEY = (storeId: string) => ["sofi-sabe", storeId]
+const SOURCES_KEY = (storeId: string) => ["sofi-fuentes", storeId]
 const CONFIG_KEY = (storeId: string) => ["configuracion", storeId]
 
 type Part = "habla" | "ofrece" | "persona" | "sabe" | "aprendio"
 
-/** «?part=learned» abre «Lo que aprendió»: Reportes lleva ahí lo que gestorIA propone. */
-export function sofiSearch(search: Record<string, unknown>): { part?: "learned" } {
-  return search.part === "learned" ? { part: "learned" } : {}
+/**
+ * «?part=learned» abre «Lo que aprendió» (Reportes lleva ahí lo que gestorIA propone) y
+ * «?test=open» abre la prueba: un enlace «Probar a Sofi» desde otra página, como el paso de los
+ * primeros pasos de Inicio (`?setup=sofi`), llega con el panel ya abierto.
+ */
+export function sofiSearch(search: Record<string, unknown>): {
+  part?: "learned"
+  test?: "open"
+} {
+  return {
+    ...(search.part === "learned" ? { part: "learned" as const } : {}),
+    ...(search.test === "open" || search.setup === "sofi" ? { test: "open" as const } : {}),
+  }
 }
 
 /** Lo que espera en «Lo que aprendió», en una línea. */
@@ -90,20 +112,18 @@ function learnedWords(questions: number, fits: number): string {
     .join(" y ")
 }
 
-/**
- * Si hay un formulario de esta página abierto. En una ventana ancha va en la columna lateral, y
- * entonces el resumen de al lado repite lo mismo: se deja a la vista la prueba, para elegir y
- * probar a la vez (tablero 8: la prueba siempre a la vista).
- */
-const EditingContext = createContext<(editing: boolean) => void>(() => {})
+/** Abre la prueba: el aviso de «Guardado» la ofrece para probar el cambio. */
+const OpenTestContext = createContext<() => void>(() => {})
 
-function useMarkEditing() {
-  const mark = useContext(EditingContext)
-  useEffect(() => {
-    mark(true)
-    return () => mark(false)
-  }, [mark])
+/** «Guardado», con «Probar» para ver el cambio en la prueba. */
+function useSavedToast() {
+  const openTest = useContext(OpenTestContext)
+  return (message = "Guardado") =>
+    toast.success(message, { action: { label: "Probar", onClick: openTest } })
 }
+
+/** Una tienda de calzado o ropa habla de tallas; las demás, de cambios a secas (decisión 16). */
+const sizesRubro = (rubro: StoreRubro | undefined) => rubro === "footwear" || rubro === "clothing"
 
 export function SofiPage() {
   const { store } = useStoreContext()
@@ -125,6 +145,7 @@ export function SofiPage() {
 
 function SofiContent() {
   const { store } = useStoreContext()
+  const navigate = useNavigate()
   const overview = useQuery({
     queryKey: SOFI_KEY(store.id),
     queryFn: () => api<SofiOverview>(`/api/stores/${store.id}/sofi`),
@@ -133,23 +154,36 @@ function SofiContent() {
     queryKey: KNOWS_KEY(store.id),
     queryFn: () => api<KnowledgeView>(`/api/stores/${store.id}/sofi/knowledge`),
   })
-  const search = useSearch({ strict: false }) as { part?: string }
+  // Lo que lee de las otras páginas: se vuelve a pedir al volver, así lo cambiado allá ya se ve.
+  const sources = useQuery({
+    queryKey: SOURCES_KEY(store.id),
+    queryFn: () => api<SofiSources>(`/api/stores/${store.id}/sofi/sources`),
+  })
+  const search = useSearch({ strict: false }) as { part?: string; test?: string }
   const [part, setPart] = useState<Part>(search.part === "learned" ? "aprendio" : "habla")
+  // El producto elegido en la prueba sigue elegido al cerrar y abrir el panel.
+  const [picked, setPicked] = useState<string | null>(null)
+  const testing = search.test === "open"
+  const setTesting = (open: boolean) =>
+    void navigate({
+      to: ".",
+      search: (prev: Record<string, unknown>) => ({ ...prev, test: open ? "open" : undefined }),
+      replace: true,
+    })
   const questions = knows.data?.gaps.length ?? 0
   const fits = knows.data?.fits.length ?? 0
   const toAnswer = questions + fits
-  // El menú de la app en íconos mientras se ajusta a Sofi: la prueba cabe al lado en la laptop.
-  useIconSidebarWhileMounted()
-  const [editing, setEditing] = useState(false)
-  const dock = useSideDock()
-  // El formulario está en la columna lateral: el resumen se esconde (no se desmonta) y la prueba
-  // queda donde estaba, arriba y al lado del formulario.
-  const testOnly = editing && dock.occupied
+  const rubro = sources.data?.policy.rubro
   return (
-    <EditingContext.Provider value={setEditing}>
+    <OpenTestContext.Provider value={() => setTesting(true)}>
       <StoreHeader
         title="Sofi"
         subtitle="Tu vendedora: tú eliges cómo habla, qué ofrece y cuándo te pasa el chat."
+        primary={{
+          label: "Probar a Sofi",
+          icon: <MessageCircle aria-hidden />,
+          onClick: () => setTesting(true),
+        }}
       />
       {overview.isPending ? <LoadingState message="Cargando a Sofi" /> : null}
       {overview.isError ? (
@@ -176,14 +210,6 @@ function SofiContent() {
             </PageNotice>
           ) : null}
           <StatusCard overview={overview.data} />
-          {/* En el teléfono la prueba queda debajo: «Probar a Sofi» lleva a ella de un toque. Con
-              un formulario al lado, la prueba ya está arriba y el botón sobra. */}
-          {testOnly ? null : (
-            <Button variant="outline" className="w-full @3xl:hidden" onClick={goToTest}>
-              <MessageCircle aria-hidden />
-              Probar a Sofi
-            </Button>
-          )}
           <ViewTabs
             label="Qué ajustar de Sofi"
             value={part}
@@ -212,51 +238,41 @@ function SofiContent() {
               <span className="shrink-0 font-semibold">{fits > 0 ? "Revisar" : "Responder"}</span>
             </Button>
           ) : null}
-          <div
-            className={cn(
-              "grid grid-cols-1 items-start gap-4",
-              !testOnly && "@3xl:grid-cols-[minmax(0,1fr)_minmax(19rem,23rem)]",
-            )}
-          >
-            <section
-              aria-label="Cómo trabaja Sofi"
-              className={cn("flex min-w-0 flex-col gap-4", testOnly && "hidden")}
-            >
-              {part === "habla" ? <HowSheTalks overview={overview.data} /> : null}
-              {part === "ofrece" ? <WhatSheOffers overview={overview.data} /> : null}
-              {part === "persona" ? <WhenToPerson overview={overview.data} /> : null}
-              {part === "sabe" || part === "aprendio" ? (
-                knows.isError ? (
-                  <ErrorState
-                    error={knows.error instanceof Error ? knows.error : "No se pudo cargar"}
-                    onRetry={() => void knows.refetch()}
-                  />
-                ) : !knows.data ? (
-                  <LoadingState message="Cargando lo que sabe" />
-                ) : part === "sabe" ? (
-                  <WhatSheKnows view={knows.data} />
-                ) : (
-                  <WhatSheLearned view={knows.data} />
-                )
-              ) : null}
-            </section>
-            <TestAsClient />
-          </div>
+          <section aria-label="Cómo trabaja Sofi" className="flex min-w-0 flex-col gap-4">
+            {part === "habla" ? <HowSheTalks overview={overview.data} /> : null}
+            {part === "ofrece" ? <WhatSheOffers overview={overview.data} /> : null}
+            {part === "persona" ? <WhenToPerson overview={overview.data} /> : null}
+            {part === "sabe" || part === "aprendio" ? (
+              knows.isError ? (
+                <ErrorState
+                  error={knows.error instanceof Error ? knows.error : "No se pudo cargar"}
+                  onRetry={() => void knows.refetch()}
+                />
+              ) : !knows.data ? (
+                <LoadingState message="Cargando lo que sabe" />
+              ) : part === "sabe" ? (
+                <WhatSheKnows view={knows.data} sources={sources} />
+              ) : (
+                <WhatSheLearned view={knows.data} sizes={sizesRubro(rubro)} />
+              )
+            ) : null}
+          </section>
         </div>
       ) : null}
-    </EditingContext.Provider>
+      {/* Como los formularios: al lado en una ventana ancha (si la columna está libre; si no,
+          encima) y a pantalla completa en el teléfono. */}
+      <DetailDrawer
+        open={testing}
+        onClose={() => setTesting(false)}
+        size="lg"
+        title="Probar a Sofi"
+        description="Como clienta, con un producto: el chat, la vitrina y el pago de prueba. No es una venta: no se envía, no se cobra ni mueve stock."
+        className="data-[swipe-axis=y]:[--drawer-content-height:100dvh]"
+      >
+        <TestAsClient picked={picked} onPick={setPicked} sizes={sizesRubro(rubro)} />
+      </DetailDrawer>
+    </OpenTestContext.Provider>
   )
-}
-
-/** Lleva a la prueba y deja el cursor donde se escribe. */
-function goToTest() {
-  const test = document.getElementById("probar-a-sofi")
-  if (!test) return
-  const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches
-  test.scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "start" })
-  test
-    .querySelector<HTMLInputElement>('input[aria-label^="Mensaje de la clienta"]')
-    ?.focus({ preventScroll: true })
 }
 
 /* ------------------------------------------------------------------ guardar */
@@ -390,11 +406,15 @@ function Line({ on, title, detail }: { on: boolean; title: string; detail?: Reac
 
 /* ------------------------------------------------------------------ estado */
 
+/**
+ * Si Sofi atiende, con lo que de verdad pasa (decisión 15): con WhatsApp conectado atiende sus
+ * chats; sin él, lo dice y lleva a conectarlo.
+ */
 function StatusCard({ overview }: { overview: SofiOverview }) {
   const { store } = useStoreContext()
   const { settings } = overview
   const toggle = useSetEnabled()
-  const name = settings.displayName ?? `Sofi, de ${store.name}`
+  const name = settings.displayName ?? `Sofi, de ${overview.shopName}`
   return (
     <section
       aria-label="Si Sofi atiende"
@@ -409,9 +429,22 @@ function StatusCard({ overview }: { overview: SofiOverview }) {
           </Badge>
         </p>
         <p className="text-sm text-muted-foreground">
-          {settings.enabled
-            ? "Atenderá tus chats cuando conectes WhatsApp o Instagram. Mientras, pruébala aquí."
-            : "Tus chats esperan a una persona. La prueba de aquí funciona igual."}
+          {!settings.enabled ? (
+            "Tus chats esperan a una persona. La prueba funciona igual."
+          ) : overview.whatsapp ? (
+            "Atiende tus chats de WhatsApp. Pruébala cuando quieras."
+          ) : (
+            <>
+              Aún no conectas WhatsApp. Mientras, pruébala aquí.{" "}
+              <Link
+                to="/s/$id/settings/integrations/whatsapp"
+                params={{ id: store.id }}
+                className="font-medium text-primary underline-offset-4 hover:underline"
+              >
+                Conectar WhatsApp
+              </Link>
+            </>
+          )}
         </p>
       </div>
       <Button
@@ -456,7 +489,7 @@ function HowSheTalks({ overview }: { overview: SofiOverview }) {
         </DetailField>
         <DetailField label="Emojis">{settings.emojis === "none" ? "Ninguno" : "Pocos"}</DetailField>
         <DetailField label="Se presenta como">
-          {settings.displayName ?? `Sofi, de ${store.name}`}
+          {settings.displayName ?? `Sofi, de ${overview.shopName}`}
         </DetailField>
       </DetailList>
       {editing ? <TalkForm overview={overview} onClose={() => setEditing(false)} /> : null}
@@ -475,7 +508,7 @@ function TalkForm({ overview, onClose }: { overview: SofiOverview; onClose: () =
   const { settings } = overview
   const { store } = useStoreContext()
   const save = useSaveSettings(overview)
-  useMarkEditing()
+  const saved = useSavedToast()
   const form = useAppForm({
     defaultValues: {
       tone: settings.tone,
@@ -486,7 +519,7 @@ function TalkForm({ overview, onClose }: { overview: SofiOverview; onClose: () =
     validators: { onSubmit: talkSchema },
     onSubmit: async ({ value }) => {
       await save.mutateAsync(value)
-      toast.success("Guardado: pruébala al lado")
+      saved()
       onClose()
     },
   })
@@ -546,7 +579,7 @@ function TalkForm({ overview, onClose }: { overview: SofiOverview; onClose: () =
           {(field) => (
             <field.TextField
               label="Se presenta como"
-              placeholder={`Sofi, de ${store.name}`}
+              placeholder={`Sofi, de ${overview.shopName}`}
               maxLength={60}
             />
           )}
@@ -597,15 +630,30 @@ function ToneField() {
 
 /* --------------------------------------------------------------- qué ofrece */
 
+/**
+ * Hasta cuándo se dice, en «Qué ofrece», que los mensajes de después de la venta pasaron a Argos:
+ * un mes, para quien los buscaba aquí (lienzo «gestorIA · Sofi, solo lo suyo», tablero 03).
+ */
+const FOLLOW_UPS_MOVED_UNTIL = new Date("2027-01-01T00:00:00Z")
+
+/** Lo que Sofi hace siempre al ofrecer: no se elige, lo frena el servidor (ADR 0224). */
+const ALWAYS = [
+  "Dice primero el precio completo y ofrece solo si la clienta duda después.",
+  "Ofrece una sola vez, con como mucho la mitad de lo que hay sobre tu mínimo.",
+  "A cambio de pagar dentro de 24 horas (o de tus horas de separado, si son menos).",
+  "Nunca baja del mínimo de cada producto. Con pago al recibir, no hay oferta.",
+]
+
 function WhatSheOffers({ overview }: { overview: SofiOverview }) {
+  const { store } = useStoreContext()
   const { settings } = overview
-  const [editing, setEditing] = useState<"ofertas" | "seguimientos" | null>(null)
+  const [editing, setEditing] = useState(false)
   return (
     <>
       <Panel
         title="Qué puede ofrecer para cerrar una venta"
         description="Solo cuando ve que puede perder la venta, y solo lo que marques."
-        onChange={() => setEditing("ofertas")}
+        onChange={() => setEditing(true)}
       >
         <ul className="divide-y">
           <Line
@@ -623,52 +671,54 @@ function WhatSheOffers({ overview }: { overview: SofiOverview }) {
             title="Un regalo"
             detail="Algo que combina con su compra."
           />
-          <Line
-            on={settings.offerDiscount || settings.offerSecond}
-            title="Una rebaja si lleva dos o más"
-            detail={
-              settings.offerDiscount
-                ? "Va incluida en «Un descuento»."
-                : "Para quien duda entre dos."
-            }
-          />
+          {/* Con «Un descuento» ya va incluida: se muestra solo cuando se elige aparte. */}
+          {settings.offerDiscount ? null : (
+            <Line
+              on={settings.offerSecond}
+              title="Una rebaja si lleva dos o más"
+              detail="Para quien duda entre dos."
+            />
+          )}
         </ul>
         <div className="flex gap-3 rounded-lg bg-surface-muted p-3 text-sm">
           <Lightbulb aria-hidden className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
-          <p>
-            <span className="font-medium">Siempre igual, no se cambia: </span>
-            primero dice el precio completo, y ofrece solo si la clienta duda después de oírlo. Una
-            sola vez, con como mucho la mitad de lo que hay sobre tu mínimo, a cambio de pagar
-            dentro de 24 horas (o de tus horas de separado, si son menos), con la hora exacta. Nunca
-            baja del mínimo de cada producto (lo pones en Catálogo). Con pago al recibir, no hay
-            oferta.
-          </p>
+          <div className="flex min-w-0 flex-col gap-1">
+            <p className="font-medium">Siempre igual, no se cambia:</p>
+            <ul className="flex list-disc flex-col gap-0.5 pl-4">
+              {ALWAYS.map((line) => (
+                <li key={line}>{line}</li>
+              ))}
+            </ul>
+            <p className="text-muted-foreground">
+              El mínimo lo pones en{" "}
+              <Link
+                to="/s/$id/catalog"
+                params={{ id: store.id }}
+                className="font-medium text-primary underline-offset-4 hover:underline"
+              >
+                Catálogo
+              </Link>
+              .
+            </p>
+          </div>
         </div>
       </Panel>
-      <Panel
-        title="Después de la venta"
-        description="Los mensajes que Argos le encarga a Sofi, una vez cada uno."
-        onChange={() => setEditing("seguimientos")}
-      >
-        <ul className="divide-y">
-          <Line on={settings.followPayment} title="Recordar el pago a quien no pagó" />
-          <Line
-            on={settings.followThanks}
-            title="Agradecer y preguntar si llegó bien, al día siguiente"
-          />
-          <Line
-            on={settings.followRestock}
-            title="Avisar que volvió lo que alguien pidió agotado"
-          />
-          <Line on={settings.followReturn} title="Invitar a volver a quien compró hace dos meses" />
-        </ul>
-      </Panel>
-      {editing === "ofertas" ? (
-        <OffersForm overview={overview} onClose={() => setEditing(null)} />
+      {new Date() < FOLLOW_UPS_MOVED_UNTIL ? (
+        <p className="text-sm text-muted-foreground">
+          Los mensajes de después de la venta (agradecer, recordar el pago, avisar lo que volvió)
+          ahora están en{" "}
+          <Link
+            to="/s/$id/argos"
+            params={{ id: store.id }}
+            search={{ view: "rules" }}
+            className="font-medium text-primary underline-offset-4 hover:underline"
+          >
+            Argos › Reglas
+          </Link>
+          .
+        </p>
       ) : null}
-      {editing === "seguimientos" ? (
-        <FollowForm overview={overview} onClose={() => setEditing(null)} />
-      ) : null}
+      {editing ? <OffersForm overview={overview} onClose={() => setEditing(false)} /> : null}
     </>
   )
 }
@@ -676,7 +726,7 @@ function WhatSheOffers({ overview }: { overview: SofiOverview }) {
 function OffersForm({ overview, onClose }: { overview: SofiOverview; onClose: () => void }) {
   const { settings } = overview
   const save = useSaveSettings(overview)
-  useMarkEditing()
+  const saved = useSavedToast()
   const form = useAppForm({
     defaultValues: {
       offerShipping: settings.offerShipping,
@@ -686,7 +736,7 @@ function OffersForm({ overview, onClose }: { overview: SofiOverview; onClose: ()
     },
     onSubmit: async ({ value }) => {
       await save.mutateAsync(value)
-      toast.success("Guardado: pruébala al lado")
+      saved()
       onClose()
     },
   })
@@ -731,79 +781,40 @@ function OffersForm({ overview, onClose }: { overview: SofiOverview; onClose: ()
   )
 }
 
-function FollowForm({ overview, onClose }: { overview: SofiOverview; onClose: () => void }) {
-  const { settings } = overview
-  const save = useSaveSettings(overview)
-  useMarkEditing()
-  const form = useAppForm({
-    defaultValues: {
-      followPayment: settings.followPayment,
-      followThanks: settings.followThanks,
-      followRestock: settings.followRestock,
-      followReturn: settings.followReturn,
-    },
-    onSubmit: async ({ value }) => {
-      await save.mutateAsync(value)
-      toast.success("Guardado")
-      onClose()
-    },
-  })
-  const surface = useFormSurface(form)
-  return (
-    <FormDrawer
-      {...surface}
-      open
-      title="Después de la venta"
-      description="Cada mensaje sale una vez, con un texto fijo."
-      submitLabel="Guardar"
-      onClose={onClose}
-    >
-      <FieldGroup className="gap-4">
-        <form.AppField name="followPayment">
-          {() => <ToggleField label="Recordar el pago a quien no pagó" />}
-        </form.AppField>
-        <form.AppField name="followThanks">
-          {() => <ToggleField label="Agradecer y preguntar si llegó bien, al día siguiente" />}
-        </form.AppField>
-        <form.AppField name="followRestock">
-          {() => <ToggleField label="Avisar que volvió lo que alguien pidió agotado" />}
-        </form.AppField>
-        <form.AppField name="followReturn">
-          {() => <ToggleField label="Invitar a volver a quien compró hace dos meses" />}
-        </form.AppField>
-      </FieldGroup>
-    </FormDrawer>
-  )
-}
-
 /* ------------------------------------------------------ cuándo te pasa el chat */
 
+/**
+ * Dos bloques (decisión 18): lo que pasa el chat a una persona, y lo que revisa una persona
+ * mientras Sofi sigue atendiendo (cambios, devoluciones y reclamos son un tema, no pasan el chat).
+ * El horario es de la tienda: aquí se ve y se elige qué hace Sofi fuera de él; se cambia en Datos
+ * de la tienda (decisión 10).
+ */
 function WhenToPerson({ overview }: { overview: SofiOverview }) {
   const { store } = useStoreContext()
   const { settings, words } = overview
   const [editing, setEditing] = useState(false)
+  const link = "font-medium text-primary underline-offset-4 hover:underline"
   return (
     <>
       <Panel
-        title="Sofi te pasa el chat cuando…"
-        description="Te llega el aviso al celular y el chat espera a una persona."
+        title="Te pasa el chat cuando…"
+        description={
+          <>
+            El chat espera a una persona. Te llega el aviso al celular si lo tienes encendido en{" "}
+            <Link to="/s/$id/settings/notifications" params={{ id: store.id }} className={link}>
+              Avisos al celular
+            </Link>
+            .
+          </>
+        }
         onChange={() => setEditing(true)}
       >
         <ul className="divide-y">
           <Line on title="La clienta pide hablar con una persona" detail="Siempre." />
           <Line
-            on={settings.handoffReturns}
-            title="Es un reclamo, un cambio o una devolución"
-            detail={
-              settings.handoffReturns
-                ? "Sofi arma el cambio según tu política y te lo pasa para aprobarlo, sin dejar de contestar."
-                : "Sofi aprueba sola lo que está dentro de tu política y cuesta lo mismo; lo demás te lo pasa."
-            }
-          />
-          <Line
             on
             title="Sofi no sabe la respuesta"
-            detail="Siempre. Nunca inventa: avisa y te lo pasa. Lo verás en «Lo que aprendió»."
+            detail="Siempre. Nunca inventa: te lo pasa y lo verás en «Lo que aprendió»."
           />
           <Line on={settings.handoffUpset} title="La clienta está molesta" />
           <Line
@@ -817,14 +828,28 @@ function WhenToPerson({ overview }: { overview: SofiOverview }) {
           />
         </ul>
       </Panel>
-      <Panel title="Horario de tu equipo" onChange={() => setEditing(true)}>
+      <Panel
+        title="Lo revisa una persona y Sofi sigue atendiendo"
+        description="Cambios, devoluciones y reclamos: Sofi lo anota para tu equipo y sigue contestando lo demás."
+        onChange={() => setEditing(true)}
+      >
+        <DetailList>
+          <DetailField label="Los cambios dentro de tu política los aprueba">
+            {settings.handoffReturns ? "Una persona" : "Sofi"}
+          </DetailField>
+          <DetailField label="Lo demás">
+            Lo que sale de tu política, los reclamos y devolver dinero: siempre una persona.
+          </DetailField>
+        </DetailList>
+      </Panel>
+      <Panel title="Horario de atención" onChange={() => setEditing(true)}>
         <DetailList>
           <DetailField label="Atienden">
             {words ? capitalize(words.hours) : "Sin horario: Sofi no dice cuándo responden"}
           </DetailField>
           <DetailField label="Fuera de ese horario">
             {settings.afterHoursSells
-              ? "Sofi sigue vendiendo: cobra con link y arma pedidos"
+              ? "Sofi sigue vendiendo: cobra con tus medios de pago y arma pedidos"
               : "Sofi solo avisa cuándo le responden y te pasa el chat"}
           </DetailField>
         </DetailList>
@@ -834,6 +859,13 @@ function WhenToPerson({ overview }: { overview: SofiOverview }) {
             {words.afterHours}»
           </p>
         ) : null}
+        <p className="text-sm text-muted-foreground">
+          El horario es de tu tienda: {words ? "se cambia" : "ponlo"} en{" "}
+          <Link to="/s/$id/settings/details" params={{ id: store.id }} className={link}>
+            Datos de la tienda
+          </Link>
+          .
+        </p>
       </Panel>
       {editing ? <HandoffForm overview={overview} onClose={() => setEditing(false)} /> : null}
     </>
@@ -843,75 +875,47 @@ function WhenToPerson({ overview }: { overview: SofiOverview }) {
 const capitalize = (text: string) => text.charAt(0).toUpperCase() + text.slice(1)
 
 function HandoffForm({ overview, onClose }: { overview: SofiOverview; onClose: () => void }) {
-  const { settings } = overview
+  const { settings, words } = overview
   const { store } = useStoreContext()
   const save = useSaveSettings(overview)
-  const hours = settings.teamHours
-  useMarkEditing()
+  const saved = useSavedToast()
   const form = useAppForm({
     defaultValues: {
       handoffUpset: settings.handoffUpset,
-      handoffReturns: settings.handoffReturns,
+      returns: settings.handoffReturns ? "person" : "sofi",
       overOn: settings.handoffOverCents !== null,
       over: moneyInput(settings.handoffOverCents, store.currency),
-      hoursOn: hours !== null,
-      days: hours?.days ?? [1, 2, 3, 4, 5, 6],
-      from: hours?.from ?? "09:00",
-      to: hours?.to ?? "19:00",
       afterHours: settings.afterHoursSells ? "vende" : "espera",
     },
     validators: {
       onSubmit: z
         .object({
           handoffUpset: z.boolean(),
-          handoffReturns: z.boolean(),
+          returns: z.string(),
           overOn: z.boolean(),
           over: z.string(),
-          hoursOn: z.boolean(),
-          days: z.array(z.number()),
-          from: z.string(),
-          to: z.string(),
           afterHours: z.string(),
         })
         .superRefine((value, ctx) => {
           if (value.overOn && !readMoney(value.over, store.currency))
             ctx.addIssue({ code: "custom", path: ["over"], message: "Escribe el monto" })
-          if (value.hoursOn && value.days.length === 0)
-            ctx.addIssue({ code: "custom", path: ["days"], message: "Elige al menos un día" })
-          if (value.hoursOn && value.from >= value.to)
-            ctx.addIssue({
-              code: "custom",
-              path: ["to"],
-              message: "La hora de cierre va después de la de apertura",
-            })
         }),
     },
     onSubmit: async ({ value }) => {
       await save.mutateAsync({
         handoffUpset: value.handoffUpset,
-        handoffReturns: value.handoffReturns,
+        handoffReturns: value.returns === "person",
         handoffOverCents: value.overOn ? readMoney(value.over, store.currency) : null,
-        teamHours: value.hoursOn ? { days: value.days, from: value.from, to: value.to } : null,
         afterHoursSells: value.afterHours === "vende",
       })
-      toast.success("Guardado")
+      saved()
       onClose()
     },
   })
   const surface = useFormSurface(form, {
-    fieldMap: (key) =>
-      key === "handoffOverCents"
-        ? "over"
-        : key.startsWith("teamHours.days")
-          ? "days"
-          : key === "teamHours.to"
-            ? "to"
-            : key === "teamHours.from"
-              ? "from"
-              : undefined,
+    fieldMap: (key) => (key === "handoffOverCents" ? "over" : undefined),
   })
   const overOn = useStore(form.store, (s) => s.values.overOn)
-  const hoursOn = useStore(form.store, (s) => s.values.hoursOn)
   return (
     <FormDrawer
       {...surface}
@@ -922,14 +926,6 @@ function HandoffForm({ overview, onClose }: { overview: SofiOverview; onClose: (
       onClose={onClose}
     >
       <FieldGroup className="gap-5">
-        <form.AppField name="handoffReturns">
-          {() => (
-            <ToggleField
-              label="Si es un reclamo, un cambio o una devolución"
-              description="Marcada, Sofi arma cada cambio según tu política y una persona lo aprueba. Desmarcada, Sofi aprueba sola lo que está dentro de tu política y cuesta lo mismo, y solo te pasa lo demás. Revisar lo que volvió y devolver dinero siempre lo hace una persona."
-            />
-          )}
-        </form.AppField>
         <form.AppField name="handoffUpset">
           {() => <ToggleField label="Si la clienta está molesta" />}
         </form.AppField>
@@ -958,112 +954,58 @@ function HandoffForm({ overview, onClose }: { overview: SofiOverview; onClose: (
             )}
           </form.AppField>
         ) : null}
-        <form.AppField name="hoursOn">
-          {() => (
-            <ToggleField
-              label="Tu equipo tiene horario"
-              description="Fuera de él, Sofi dice cuándo le responden."
-            />
+        <form.AppField name="returns">
+          {(field) => (
+            <FormFieldGroup
+              legend="Los cambios dentro de tu política los aprueba"
+              description="Si los aprueba Sofi, solo los que cuestan lo mismo y tienen stock; lo demás te lo pasa. Revisar lo que volvió y devolver dinero siempre lo hace una persona."
+            >
+              {(control) => (
+                <RadioChips
+                  aria-label="Los cambios dentro de tu política los aprueba"
+                  aria-describedby={control.describedBy}
+                  invalid={control.invalid}
+                  onBlur={control.onBlur}
+                  value={field.state.value}
+                  onChange={(next) => field.handleChange(next)}
+                  options={[
+                    { value: "person", label: "Una persona" },
+                    { value: "sofi", label: "Sofi" },
+                  ]}
+                />
+              )}
+            </FormFieldGroup>
           )}
         </form.AppField>
-        {hoursOn ? (
-          <>
-            <form.AppField name="days">{() => <DaysField />}</form.AppField>
-            <div className="grid grid-cols-2 gap-3">
-              <form.AppField name="from">
-                {(field) => (
-                  <field.Control label="Desde">
-                    {(control) => (
-                      <TimeSelect
-                        id={control.id}
-                        aria-describedby={control.describedBy}
-                        invalid={control.invalid}
-                        value={field.state.value}
-                        onChange={(next) => field.handleChange(next)}
-                      />
-                    )}
-                  </field.Control>
-                )}
-              </form.AppField>
-              <form.AppField name="to">
-                {(field) => (
-                  <field.Control label="Hasta">
-                    {(control) => (
-                      <TimeSelect
-                        id={control.id}
-                        aria-describedby={control.describedBy}
-                        invalid={control.invalid}
-                        value={field.state.value}
-                        onChange={(next) => field.handleChange(next)}
-                      />
-                    )}
-                  </field.Control>
-                )}
-              </form.AppField>
-            </div>
-            <form.AppField name="afterHours">
-              {(field) => (
-                <FormFieldGroup legend="Fuera de ese horario">
-                  {(control) => (
-                    <RadioChips
-                      aria-label="Fuera de ese horario"
-                      aria-describedby={control.describedBy}
-                      invalid={control.invalid}
-                      onBlur={control.onBlur}
-                      value={field.state.value}
-                      onChange={(next) => field.handleChange(next)}
-                      options={[
-                        { value: "vende", label: "Sofi sigue vendiendo" },
-                        { value: "espera", label: "Espera a una persona" },
-                      ]}
-                    />
-                  )}
-                </FormFieldGroup>
+        <form.AppField name="afterHours">
+          {(field) => (
+            <FormFieldGroup
+              legend="Fuera de tu horario de atención"
+              description={
+                words
+                  ? `Atienden ${words.hours.replace(/\.$/, "")}. El horario se cambia en Datos de la tienda.`
+                  : "Todavía no pones tu horario: se pone en Datos de la tienda. Sin él, Sofi atiende como dentro del horario."
+              }
+            >
+              {(control) => (
+                <RadioChips
+                  aria-label="Fuera de tu horario de atención"
+                  aria-describedby={control.describedBy}
+                  invalid={control.invalid}
+                  onBlur={control.onBlur}
+                  value={field.state.value}
+                  onChange={(next) => field.handleChange(next)}
+                  options={[
+                    { value: "vende", label: "Sofi sigue vendiendo" },
+                    { value: "espera", label: "Espera a una persona" },
+                  ]}
+                />
               )}
-            </form.AppField>
-          </>
-        ) : null}
+            </FormFieldGroup>
+          )}
+        </form.AppField>
       </FieldGroup>
     </FormDrawer>
-  )
-}
-
-/** Los días del equipo, con el grupo de botones común: una parada de Tab y flechas. */
-function DaysField() {
-  const field = useFieldContext<number[]>()
-  return (
-    <FormFieldGroup legend="Días">
-      {(control) => (
-        <ToggleGroup
-          aria-label="Días"
-          aria-describedby={control.describedBy}
-          multiple
-          spacing={1}
-          className="flex-wrap"
-          value={field.state.value.map(String)}
-          onValueChange={(next: unknown[]) =>
-            field.handleChange(
-              next
-                .map(Number)
-                .filter((d) => d >= 1 && d <= 7)
-                .sort((a, b) => a - b),
-            )
-          }
-        >
-          {DAYS.map((day) => (
-            <ToggleGroupItem
-              key={day.value}
-              value={String(day.value)}
-              aria-label={day.label}
-              variant="outline"
-              className="min-h-11 min-w-12 rounded-full aria-pressed:border-primary aria-pressed:bg-primary aria-pressed:text-primary-foreground sm:min-h-9"
-            >
-              {day.short}
-            </ToggleGroupItem>
-          ))}
-        </ToggleGroup>
-      )}
-    </FormFieldGroup>
   )
 }
 
@@ -1073,7 +1015,105 @@ type AnswerTarget = { id: string; question: string; answer: string } | "nueva"
 
 type FitNote = KnowledgeView["fitNotes"][number]
 
-function WhatSheKnows({ view }: { view: KnowledgeView }) {
+/** Cuántas formas de entrega se ven en su grupo; las demás, «y N más». */
+const SHOWN_DELIVERIES = 3
+
+const MISSING_NAMES: Record<SofiMissing, string> = {
+  delivery: "Entregas",
+  payment: "Cobros",
+  hours: "Horario",
+  policy: "Cambios y devoluciones",
+}
+
+const COLLECTION_NOTE = {
+  link: "se paga en línea",
+  proof: "la clienta manda la captura y una persona la confirma",
+  on_delivery: "solo donde la entrega lo acepta",
+} as const
+
+/** Un grupo de «Lo que sabe»: de dónde sale, lo que Sofi sabe y dónde se cambia. */
+function Source({
+  id,
+  title,
+  from,
+  missing,
+  note,
+  link,
+  children,
+}: {
+  id: string
+  title: string
+  from: string
+  /** Lo que falta para vender, con lo que pasa mientras: va en naranja. */
+  missing?: ReactNode
+  /** Cómo lo usa Sofi en el chat, en una línea gris. */
+  note?: string
+  link?: ReactNode
+  children?: ReactNode
+}) {
+  const headingId = useId()
+  return (
+    <section
+      id={id}
+      aria-labelledby={headingId}
+      className={cn(
+        "elevated flex scroll-mt-4 flex-col gap-3 rounded-xl border bg-card p-4 sm:p-5",
+        missing && "border-warning/50",
+      )}
+    >
+      <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+        <h2 id={headingId} className="text-base font-semibold">
+          {title}
+        </h2>
+        <span className="text-xs text-muted-foreground">{from}</span>
+      </div>
+      {missing ? (
+        <p className="rounded-lg bg-warning-soft p-3 text-sm text-warning-soft-foreground">
+          {missing}
+        </p>
+      ) : null}
+      {children}
+      {note ? <p className="text-sm text-muted-foreground">{note}</p> : null}
+      {link ? <div className="text-sm">{link}</div> : null}
+    </section>
+  )
+}
+
+/** «Cambiar en …»: lleva a la página donde se cambia esa parte. */
+function GoTo({
+  to,
+  label,
+  search,
+}: {
+  to: string
+  label: string
+  search?: Record<string, string>
+}) {
+  const { store } = useStoreContext()
+  return (
+    <Link
+      to={`/s/${store.id}${to}`}
+      {...(search ? { search } : {})}
+      className="inline-flex min-h-11 items-center gap-1 font-medium text-primary underline-offset-4 hover:underline sm:min-h-0"
+    >
+      {label} →
+    </Link>
+  )
+}
+
+/**
+ * «Lo que sabe» (lienzo «gestorIA · Sofi, solo lo suyo», tablero 04): todo lo de cara a la
+ * clienta que Sofi lee, agrupado por de dónde sale, con su enlace para cambiarlo. Lo que falta
+ * para vender va primero y en naranja; no tener local no falta. Lo único que se escribe aquí son
+ * las preguntas que le enseña la tienda.
+ */
+function WhatSheKnows({
+  view,
+  sources,
+}: {
+  view: KnowledgeView
+  sources: UseQueryResult<SofiSources>
+}) {
   const { store } = useStoreContext()
   const queryClient = useQueryClient()
   const [editing, setEditing] = useState<AnswerTarget | null>(null)
@@ -1087,21 +1127,344 @@ function WhatSheKnows({ view }: { view: KnowledgeView }) {
       setStopping(null)
     },
   })
+  const data = sources.data
+  const missing = new Set(data?.missing ?? [])
+
+  const groups: { id: string; missing: boolean; node: ReactNode }[] = data
+    ? [
+        {
+          id: "sabe-entregas",
+          missing: missing.has("delivery"),
+          node: (
+            <Source
+              id="sabe-entregas"
+              title="Cómo entregas"
+              from="Sale de Entregas"
+              missing={
+                missing.has("delivery")
+                  ? "Sin formas de entrega encendidas. Si preguntan por el envío, Sofi te pasa el chat."
+                  : undefined
+              }
+              note={
+                missing.has("delivery")
+                  ? undefined
+                  : "Dice el costo exacto de cada pedido y a qué zonas llega."
+              }
+              link={
+                <GoTo
+                  to="/settings/delivery"
+                  label={missing.has("delivery") ? "Poner en Entregas" : "Cambiar en Entregas"}
+                />
+              }
+            >
+              {data.deliveries.length > 0 ? (
+                <ul className="flex flex-col gap-1 text-sm">
+                  {data.deliveries.slice(0, SHOWN_DELIVERIES).map((d) => (
+                    <li key={d.id} className="break-words">
+                      <span className="font-medium">
+                        {d.name === d.kind ? d.kind : `${d.kind} · ${d.name}`}
+                      </span>
+                      {d.words.length ? ` · ${d.words.join(" · ")}` : ""}
+                    </li>
+                  ))}
+                  {data.deliveries.length > SHOWN_DELIVERIES ? (
+                    <li className="text-muted-foreground">
+                      y {data.deliveries.length - SHOWN_DELIVERIES} más
+                    </li>
+                  ) : null}
+                </ul>
+              ) : null}
+            </Source>
+          ),
+        },
+        {
+          id: "sabe-cobros",
+          missing: missing.has("payment"),
+          node: (
+            <Source
+              id="sabe-cobros"
+              title="Cómo cobras"
+              from="Sale de Cobros"
+              missing={
+                missing.has("payment")
+                  ? "Sin medios de pago encendidos. Sofi arma el pedido pero no puede cobrarlo: te pasa el chat."
+                  : undefined
+              }
+              note={
+                missing.has("payment")
+                  ? undefined
+                  : "Cobra en ese orden. Nunca da un pago por recibido: lo confirma tu equipo."
+              }
+              link={
+                <GoTo
+                  to="/settings/payment-methods"
+                  label={missing.has("payment") ? "Poner en Cobros" : "Cambiar en Cobros"}
+                />
+              }
+            >
+              {data.payments.length > 0 ? (
+                <ol className="flex list-decimal flex-col gap-1 pl-5 text-sm">
+                  {data.payments.map((p) => (
+                    <li key={p.id} className="break-words">
+                      <span className="font-medium">{p.name}</span> ·{" "}
+                      {COLLECTION_NOTE[p.collection]}
+                    </li>
+                  ))}
+                </ol>
+              ) : null}
+            </Source>
+          ),
+        },
+        {
+          id: "sabe-politica",
+          missing: missing.has("policy"),
+          node: (
+            <Source
+              id="sabe-politica"
+              title="Cambios, devoluciones y garantía"
+              from="Sale de Cambios y devoluciones"
+              missing={
+                missing.has("policy")
+                  ? "Todavía no guardaste tu política. Sofi usa la de entrada de gestorIA: revísala."
+                  : undefined
+              }
+              note="La dice con esas palabras, también fuera del horario."
+              link={
+                <GoTo
+                  to="/settings/returns"
+                  label={
+                    missing.has("policy")
+                      ? "Revisar en Cambios y devoluciones"
+                      : "Cambiar en Cambios y devoluciones"
+                  }
+                />
+              }
+            >
+              <ul className="flex flex-col gap-1 text-sm">
+                {data.policy.lines.slice(0, 3).map((line) => (
+                  <li key={line}>{line}</li>
+                ))}
+              </ul>
+            </Source>
+          ),
+        },
+        {
+          id: "sabe-tienda",
+          missing: missing.has("hours"),
+          node: (
+            <Source
+              id="sabe-tienda"
+              title="Tu tienda y cómo te contactan"
+              from="Sale de Datos de la tienda"
+              missing={
+                missing.has("hours")
+                  ? "Sin horario. Sofi no dice cuándo responde una persona."
+                  : undefined
+              }
+              note="El contacto lo da solo si la clienta lo pide."
+              link={<GoTo to="/settings/details" label="Cambiar en Datos de la tienda" />}
+            >
+              <ul className="flex flex-col gap-1 text-sm">
+                {data.store.hours ? <li>Atienden {data.store.hours.replace(/\.$/, "")}.</li> : null}
+                <li className="break-words">
+                  {data.store.contact.length > 0
+                    ? data.store.contact.map((c) => c.label).join(" · ")
+                    : "Sin contacto puesto: no lo da."}
+                </li>
+                <li className="break-words">
+                  {data.store.pickups.length > 0
+                    ? `Local: ${data.store.pickups.map((p) => p.details || p.name).join(" · ")} (el de «Recojo en tienda», en Entregas).`
+                    : "Sin local: Sofi dice que venden por internet y envían."}
+                </li>
+                {data.store.issuesInvoices ? (
+                  <li>Das factura: la clienta la pide en la página de su pedido.</li>
+                ) : null}
+              </ul>
+            </Source>
+          ),
+        },
+        {
+          id: "sabe-productos",
+          missing: false,
+          node: (
+            <Source
+              id="sabe-productos"
+              title="Tus productos"
+              from="Sale de Catálogo"
+              note="No ofrece lo agotado ni lo que ya no vendes."
+              link={<GoTo to="/catalog" label="Cambiar en Catálogo" />}
+            >
+              <p className="text-sm">
+                {data.catalog.onSale === 1
+                  ? "1 producto a la venta."
+                  : `${data.catalog.onSale} productos a la venta.`}{" "}
+                De cada uno lee precio, opciones, stock, descripción, garantía y fotos.
+              </p>
+              {view.fitNotes.length > 0 ? (
+                <ul className="divide-y">
+                  {view.fitNotes.map((note) => (
+                    <li key={note.id} className="flex items-start justify-between gap-3 py-2.5">
+                      <div className="flex min-w-0 flex-col gap-0.5">
+                        <span className="text-sm font-medium">{note.name}</span>
+                        <span className="text-sm break-words">
+                          Sofi dice al ofrecerlo: «{note.words}».
+                        </span>
+                        <span className="text-sm text-muted-foreground">
+                          {note.decidedBy ? `Lo aprobó ${note.decidedBy}` : "Lo aprobó tu equipo"} ·{" "}
+                          {when(note.decidedAt)}
+                        </span>
+                      </div>
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        className="shrink-0"
+                        aria-label={`Dejar de decir lo de ${note.name}`}
+                        onClick={() => setStopping(note)}
+                      >
+                        Dejar de decirlo
+                      </Button>
+                    </li>
+                  ))}
+                </ul>
+              ) : null}
+              {view.productsWithoutDescription.length === 0 ? (
+                data.catalog.onSale > 0 ? (
+                  <p className="flex items-center gap-2 text-sm">
+                    <Check aria-hidden className="size-4 text-primary" />
+                    Todos tus productos tienen descripción.
+                  </p>
+                ) : null
+              ) : (
+                <ul className="divide-y">
+                  {view.productsWithoutDescription.map((p) => (
+                    <li key={p.id} className="flex items-center justify-between gap-3 py-2.5">
+                      <div className="flex min-w-0 flex-col">
+                        <span className="text-sm font-medium">{p.name}</span>
+                        <span className="text-sm text-muted-foreground">
+                          Le falta la descripción: sin ella, Sofi no sabe el material ni cómo se
+                          cuida.
+                        </span>
+                      </div>
+                      <Link
+                        to="/s/$id/catalog"
+                        params={{ id: store.id }}
+                        search={{ product: p.id }}
+                        className="shrink-0 text-sm font-medium text-primary underline-offset-4 hover:underline"
+                      >
+                        Completar
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </Source>
+          ),
+        },
+        {
+          id: "sabe-promociones",
+          missing: false,
+          node: (
+            <Source
+              id="sabe-promociones"
+              title="Promociones"
+              from="Sale de Promociones"
+              note={
+                data.promotions.length > 0
+                  ? "Ya van aplicadas en el precio que dice Sofi. No las suma entre sí ni con su oferta."
+                  : undefined
+              }
+              link={
+                <GoTo
+                  to="/promotions"
+                  label={data.promotions.length > 0 ? "Cambiar en Promociones" : "Ver Promociones"}
+                />
+              }
+            >
+              <p className="text-sm break-words">
+                {data.promotions.length === 0
+                  ? "Ninguna vigente. Sofi vende a tu precio."
+                  : `${data.promotions.length === 1 ? "1 vigente" : `${data.promotions.length} vigentes`}: ${data.promotions.map((p) => `«${p.name}»`).join(", ")}.`}
+              </p>
+            </Source>
+          ),
+        },
+        {
+          id: "sabe-clienta",
+          missing: false,
+          node: (
+            <Source
+              id="sabe-clienta"
+              title="De cada clienta"
+              from="Sofi lo ve sola"
+              note="Aquí no se ven datos de nadie: cada clienta está en Clientes."
+              link={<GoTo to="/customers" label="Ver Clientes" />}
+            >
+              <ul className="flex list-disc flex-col gap-1 pl-5 text-sm">
+                <li>Si es su primera compra o ya compró, y hace cuánto.</li>
+                <li>Si tiene saldo a favor, para recordárselo.</li>
+                <li>Si aceptó que le avisen de novedades, o pidió que no.</li>
+                <li>Sus pedidos de ese chat y cómo van, y lo que tiene en el carrito.</li>
+              </ul>
+            </Source>
+          ),
+        },
+      ]
+    : []
+  // Lo que tiene algo por poner va primero.
+  const ordered = [...groups.filter((g) => g.missing), ...groups.filter((g) => !g.missing)]
+
   return (
     <>
-      <Panel
-        title="De tu tienda"
-        description="Lo que una clienta pregunta y tú respondes una vez. Sofi lo cuenta así; lo que no está aquí no lo inventa."
-        onChange={() => setEditing("nueva")}
-        changeLabel="Agregar"
+      {sources.isError ? (
+        <ErrorState
+          error={sources.error instanceof Error ? sources.error : "No se pudo cargar"}
+          onRetry={() => void sources.refetch()}
+        />
+      ) : !data ? (
+        <LoadingState message="Cargando lo que sabe" />
+      ) : data.missing.length > 0 ? (
+        <div
+          role="status"
+          className="flex flex-col gap-1 rounded-xl border border-warning/50 bg-warning-soft p-4 text-sm text-warning-soft-foreground"
+        >
+          <p className="font-semibold">
+            {data.missing.length === 1
+              ? "A Sofi le falta 1 cosa para atender bien."
+              : `A Sofi le faltan ${data.missing.length} cosas para atender bien.`}{" "}
+            Sin ellas no inventa: te pasa el chat.
+          </p>
+          <p>{data.missing.map((m) => MISSING_NAMES[m]).join(" · ")}</p>
+        </div>
+      ) : (
+        <p className="flex items-start gap-2 rounded-xl border bg-card p-4 text-sm">
+          <Check aria-hidden className="mt-0.5 size-4 shrink-0 text-primary" />
+          <span>
+            Sofi tiene todo para atender. Aquí ves lo que sabe de tu negocio: cada cosa se cambia en
+            su página; aquí solo se agrega lo que tú le enseñas.
+          </span>
+        </p>
+      )}
+      {ordered.map((g) => (
+        <div key={g.id} className="contents">
+          {g.node}
+        </div>
+      ))}
+      <Source
+        id="sabe-ensenaste"
+        title="Lo que tú le enseñaste"
+        from="Se cambia aquí"
+        note="Lo que no está en ningún grupo y te preguntan seguido. Lo que Sofi no supo aparece en «Lo que aprendió»."
+        link={
+          <Button variant="outline" size="sm" onClick={() => setEditing("nueva")}>
+            <Plus aria-hidden />
+            Agregar una pregunta
+          </Button>
+        }
       >
         {view.answers.length === 0 ? (
-          <EmptyState
-            title="Todavía no le enseñaste nada"
-            description="Por ejemplo: «¿Hacen cambios?» o «¿Dónde están?». Lo que Sofi no sepa lo verás en «Lo que aprendió»."
-            actionLabel="Agregar una pregunta"
-            onAction={() => setEditing("nueva")}
-          />
+          <p className="text-sm text-muted-foreground">
+            Todavía no le enseñaste nada. Por ejemplo: «¿Hacen envíos los domingos?».
+          </p>
         ) : (
           <ul className="divide-y">
             {view.answers.map((a) => (
@@ -1125,71 +1488,12 @@ function WhatSheKnows({ view }: { view: KnowledgeView }) {
             ))}
           </ul>
         )}
-      </Panel>
-      <Panel
-        title="De tus productos"
-        description="Sofi lee la ficha de cada producto en Catálogo: precio, opciones, stock y descripción."
-      >
-        {view.fitNotes.length > 0 ? (
-          <ul className="divide-y">
-            {view.fitNotes.map((note) => (
-              <li key={note.id} className="flex items-start justify-between gap-3 py-2.5">
-                <div className="flex min-w-0 flex-col gap-0.5">
-                  <span className="text-sm font-medium">{note.name}</span>
-                  <span className="text-sm break-words">
-                    Sofi dice al ofrecerlo: «{note.words}».
-                  </span>
-                  <span className="text-sm text-muted-foreground">
-                    {note.decidedBy ? `Lo aprobó ${note.decidedBy}` : "Lo aprobó tu equipo"} ·{" "}
-                    {when(note.decidedAt)}
-                  </span>
-                </div>
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  className="shrink-0"
-                  aria-label={`Dejar de decir cómo calza ${note.name}`}
-                  onClick={() => setStopping(note)}
-                >
-                  Dejar de decirlo
-                </Button>
-              </li>
-            ))}
-          </ul>
-        ) : null}
-        {view.productsWithoutDescription.length === 0 ? (
-          <p className="flex items-center gap-2 text-sm">
-            <Check aria-hidden className="size-4 text-primary" />
-            Todos tus productos tienen descripción.
-          </p>
-        ) : (
-          <ul className="divide-y">
-            {view.productsWithoutDescription.map((p) => (
-              <li key={p.id} className="flex items-center justify-between gap-3 py-2.5">
-                <div className="flex min-w-0 flex-col">
-                  <span className="text-sm font-medium">{p.name}</span>
-                  <span className="text-sm text-muted-foreground">
-                    Le falta la descripción: el material, la horma, cómo se cuida.
-                  </span>
-                </div>
-                <Link
-                  to="/s/$id/catalog"
-                  params={{ id: store.id }}
-                  search={{ product: p.id }}
-                  className="shrink-0 text-sm font-medium text-primary underline-offset-4 hover:underline"
-                >
-                  Completar
-                </Link>
-              </li>
-            ))}
-          </ul>
-        )}
-      </Panel>
+      </Source>
       {editing ? <AnswerForm target={editing} onClose={() => setEditing(null)} /> : null}
       <ConfirmDialog
         open={stopping !== null}
-        title={`¿Dejar de decir cómo calza ${stopping?.name ?? ""}?`}
-        description="Sofi ya no lo dice al ofrecerlo. Si vuelve seguido por la talla, gestorIA te lo propone otra vez en «Lo que aprendió»."
+        title={`¿Dejar de decirlo de ${stopping?.name ?? ""}?`}
+        description="Sofi ya no lo dice al ofrecerlo. Si vuelve seguido por lo mismo, gestorIA te lo propone otra vez en «Lo que aprendió»."
         confirmLabel="Dejar de decirlo"
         pending={stop.isPending}
         error={stop.isError ? submitErrorMessage(stop.error) : null}
@@ -1232,7 +1536,6 @@ function AnswerForm({ target, onClose }: { target: AnswerTarget; onClose: () => 
       onClose()
     },
   })
-  useMarkEditing()
   const form = useAppForm({
     defaultValues: { question: existing?.question ?? "", answer: existing?.answer ?? "" },
     validators: { onSubmit: answerSchema },
@@ -1268,7 +1571,7 @@ function AnswerForm({ target, onClose }: { target: AnswerTarget; onClose: () => 
                 label="Respuesta"
                 rows={4}
                 maxLength={1000}
-                placeholder="Sí, de talla dentro de 7 días, con la caja y sin usar."
+                placeholder="Sí, dentro de 7 días, sin usar y en su empaque."
               />
             )}
           </form.AppField>
@@ -1295,7 +1598,7 @@ function AnswerForm({ target, onClose }: { target: AnswerTarget; onClose: () => 
 type Gap = KnowledgeView["gaps"][number]
 type Fit = KnowledgeView["fits"][number]
 
-function WhatSheLearned({ view }: { view: KnowledgeView }) {
+function WhatSheLearned({ view, sizes }: { view: KnowledgeView; sizes: boolean }) {
   const { store } = useStoreContext()
   const queryClient = useQueryClient()
   const [answering, setAnswering] = useState<Gap | null>(null)
@@ -1326,13 +1629,21 @@ function WhatSheLearned({ view }: { view: KnowledgeView }) {
   return (
     <Panel
       title="Lo que aprendió"
-      description="Lo que clientas preguntaron en tus chats y Sofi no supo responder, y lo que vuelve seguido por la talla. Lo decides una vez y Sofi ya lo sabe."
+      description={
+        sizes
+          ? "Lo que clientas preguntaron en tus chats y Sofi no supo responder, y lo que vuelve seguido por la talla. Lo decides una vez y Sofi ya lo sabe."
+          : "Lo que clientas preguntaron en tus chats y Sofi no supo responder. Lo decides una vez y Sofi ya lo sabe."
+      }
     >
       {view.gaps.length === 0 && view.fits.length === 0 ? (
         <EmptyState
           icon={Lightbulb}
           title="Nada por revisar"
-          description="Cuando Sofi no sepa algo en un chat, no lo inventa: te pasa el chat y la pregunta aparece aquí. Si un producto vuelve seguido porque le queda chico o grande, también."
+          description={
+            sizes
+              ? "Cuando Sofi no sepa algo en un chat, no lo inventa: te pasa el chat y la pregunta aparece aquí. Si un producto vuelve seguido porque le queda chico o grande, también."
+              : "Cuando Sofi no sepa algo en un chat, no lo inventa: te pasa el chat y la pregunta aparece aquí."
+          }
         />
       ) : (
         <ul className="flex flex-col gap-2">
@@ -1430,7 +1741,6 @@ function GapForm({ gap, onClose }: { gap: Gap; onClose: () => void }) {
       await queryClient.invalidateQueries({ queryKey: CONFIG_KEY(store.id) })
     },
   })
-  useMarkEditing()
   const form = useAppForm({
     defaultValues: { question: gap.question, answer: "" },
     validators: { onSubmit: answerSchema },
@@ -1465,12 +1775,21 @@ function GapForm({ gap, onClose }: { gap: Gap; onClose: () => void }) {
 /* ------------------------------------------------------------------- probar a Sofi */
 
 /**
- * «Probar a Sofi»: lo mismo que vive la clienta, siempre con el flujo de verdad (el chat de
- * WhatsApp, la vitrina por link, el mismo carrito, la oferta con plazo y «Pagar ahora» de
- * prueba), con el producto que se elige. Es la pieza de «Probar como clienta» de la ficha
+ * «Probar a Sofi», dentro de su panel: lo mismo que vive la clienta, siempre con el flujo de verdad
+ * (el chat de WhatsApp, la vitrina por link, el mismo carrito, la oferta con plazo y «Pagar ahora»
+ * de prueba), con el producto que se elige. Es la pieza de «Probar como clienta» de la ficha
  * (`ClientTestPiece`): nunca un chat suelto de preguntas y respuestas.
  */
-function TestAsClient() {
+function TestAsClient({
+  picked,
+  onPick,
+  sizes,
+}: {
+  picked: string | null
+  onPick: (id: string) => void
+  /** La tienda habla de tallas: la sugerencia de la prueba lo pregunta así. */
+  sizes: boolean
+}) {
   const { store } = useStoreContext()
   const navigate = useNavigate()
   const catalog = useQuery({
@@ -1479,7 +1798,6 @@ function TestAsClient() {
   })
   // Solo lo que se vende: lo que ya no se vende no lo ofrece Sofi.
   const products = (catalog.data?.products ?? []).filter((p) => p.state !== "discontinued")
-  const [picked, setPicked] = useState<string | null>(null)
   const product =
     products.find((p) => p.id === picked) ??
     products.find((p) => p.readiness.sellsAlone && p.stock > 0) ??
@@ -1487,91 +1805,70 @@ function TestAsClient() {
     null
   const selectId = useId()
 
-  const title = (
-    <div className="flex flex-col gap-2">
-      <div className="flex flex-col gap-0.5">
-        <h2 id="sofi-prueba" className="text-base font-semibold">
-          Probar a Sofi
-        </h2>
-        <p className="text-xs text-muted-foreground">
-          Como clienta, con un producto: el chat, la vitrina y el pago de prueba. No es una venta:
-          no se envía, no se cobra ni mueve stock.
-        </p>
+  const chooser =
+    products.length > 1 && product ? (
+      <div className="flex flex-col gap-1">
+        <label htmlFor={selectId} className="text-xs font-medium text-muted-foreground">
+          Producto
+        </label>
+        <Select
+          items={Object.fromEntries(products.map((p) => [p.id, p.name]))}
+          value={product.id}
+          onValueChange={(next) => next && onPick(String(next))}
+        >
+          <SelectTrigger id={selectId} className="w-full">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {products.map((p) => (
+              <SelectItem key={p.id} value={p.id}>
+                {p.name}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
       </div>
-      {products.length > 1 && product ? (
-        <div className="flex flex-col gap-1">
-          <label htmlFor={selectId} className="text-xs font-medium text-muted-foreground">
-            Producto
-          </label>
-          <Select
-            items={Object.fromEntries(products.map((p) => [p.id, p.name]))}
-            value={product.id}
-            onValueChange={(next) => next && setPicked(String(next))}
-          >
-            <SelectTrigger id={selectId} className="w-full">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {products.map((p) => (
-                <SelectItem key={p.id} value={p.id}>
-                  {p.name}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
-      ) : null}
-    </div>
-  )
+    ) : null
 
+  if (catalog.isError)
+    return (
+      <ErrorState
+        error={catalog.error instanceof Error ? catalog.error : "No se pudo cargar"}
+        onRetry={() => void catalog.refetch()}
+      />
+    )
+  if (catalog.isPending) return <LoadingState message="Cargando tus productos" />
+  if (!product)
+    return (
+      <EmptyState
+        title="Agrega un producto para probar"
+        description="La prueba es la de la clienta: pregunta por un producto, lo ve en la vitrina y lo paga de prueba."
+        actionLabel="Ir al catálogo"
+        onAction={() => void navigate({ to: "/s/$id/catalog", params: { id: store.id } })}
+      />
+    )
   return (
-    <section
-      id="probar-a-sofi"
-      aria-labelledby="sofi-prueba"
-      className="elevated flex min-w-0 flex-col gap-3 rounded-xl border bg-card p-4 @3xl:sticky @3xl:top-4"
-    >
-      {catalog.isError ? (
-        <>
-          {title}
-          <ErrorState
-            error={catalog.error instanceof Error ? catalog.error : "No se pudo cargar"}
-            onRetry={() => void catalog.refetch()}
-          />
-        </>
-      ) : catalog.isPending ? (
-        <>
-          {title}
-          <LoadingState message="Cargando tus productos" />
-        </>
-      ) : !product ? (
-        <>
-          {title}
-          <EmptyState
-            title="Agrega un producto para probar"
-            description="La prueba es la de la clienta: pregunta por un producto, lo ve en la vitrina y lo paga de prueba."
-            actionLabel="Ir al catálogo"
-            onAction={() => void navigate({ to: "/s/$id/catalog", params: { id: store.id } })}
-          />
-        </>
-      ) : (
-        <ClientTestPiece
-          key={product.id}
-          storeId={store.id}
-          productId={product.id}
-          readiness={product.readiness}
-          edit={store.permissions.includes("settings")}
-          extraQuick={["¿Hacen cambios de talla?", "Quiero hablar con una persona"]}
-          // A la ficha, en el dato del que salió (`#dato-<clave>`, `#precio`, `#variantes`…).
-          onGo={(target) =>
-            void navigate({
-              to: "/s/$id/catalog/$productId",
-              params: { id: store.id, productId: product.id },
-              hash: anchorOf(target),
-            })
-          }
-          title={title}
-        />
-      )}
-    </section>
+    <div id="probar-a-sofi" className="@container min-w-0">
+      <ClientTestPiece
+        key={product.id}
+        storeId={store.id}
+        productId={product.id}
+        readiness={product.readiness}
+        edit={store.permissions.includes("settings")}
+        extraQuick={[
+          sizes ? "¿Hacen cambios de talla?" : "¿Hacen cambios?",
+          "Quiero hablar con una persona",
+        ]}
+        // A la ficha, en el dato del que salió (`#dato-<clave>`, `#precio`, `#variantes`…).
+        onGo={(target) =>
+          void navigate({
+            to: "/s/$id/catalog/$productId",
+            params: { id: store.id, productId: product.id },
+            hash: anchorOf(target),
+          })
+        }
+        title={chooser}
+      />
+    </div>
   )
 }

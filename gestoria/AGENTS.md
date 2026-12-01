@@ -196,7 +196,9 @@ La app del Grupo Sallca para quien vende productos con envío por WhatsApp, Inst
 - El RUC es opcional: nunca frena una venta ni cuenta en «Lo que falta para vender» (va en «Para
   vender más»). La razón social y la dirección fiscal se escriben a mano: el RUC no se consulta a
   ningún servicio (decisión del dueño).
-- El recojo en tienda vive en Entregas y el horario en Sofi: Datos los muestra y enlaza.
+- El recojo en tienda vive en Entregas: Datos lo muestra y enlaza. El horario de atención se cambia
+  en Datos (`teamHours` del `PATCH`; se guarda en `store_agent.team_hours`, donde lo lee Sofi, sin
+  tocar la versión de sus opciones). Sofi solo elige qué hace fuera de él.
 - El contacto sale al pie de la página de la vitrina y Sofi lo da si se lo piden (como datos).
 
 ## La configuración de la tienda (B3)
@@ -881,6 +883,25 @@ La app del Grupo Sallca para quien vende productos con envío por WhatsApp, Inst
   build_order. «Lo que sabe» llega por `read_knowledge` (las preguntas, como JSON en los datos);
   «Lo que aprendió» lo anota solo Sofi, en chats de verdad, y lo cierra solo una persona: nada se
   agrega solo. «Por qué» en la prueba sale solo de lo anotado en su respuesta (`whyOf`).
+- Lo que no es de Sofi no se cambia en Sofi (lienzo «gestorIA · Sofi, solo lo suyo»): los mensajes
+  de después de la venta son «Qué le encarga a Sofi» en Argos › Reglas (`PATCH …/sofi/tasks`,
+  `saveSofiTasks`, `settings`). Agradecer y avisar lo que volvió son ajustes; recordar el pago e
+  invitar a volver SON campañas («Carrito sin pagar»; «Recuperar en riesgo» y «Despertar a las
+  dormidas») y su línea es el modo de la campaña: apagar pausa, encender pasa a «sale solo» solo lo
+  pausado (lo que pide permiso lo sigue pidiendo).
+- «Lo que sabe» muestra todo lo de cara a la clienta que Sofi lee, por de dónde sale
+  (`GET …/sofi/sources`, `sofi/sources.ts`, con las mismas consultas que `load`): entregas, cobros en
+  su orden y con el nombre que puso la tienda, política, horario, contacto, local, factura,
+  catálogo, promociones vigentes y lo que mira de cada clienta (sin datos de nadie). Aquí solo se
+  ve: cada grupo enlaza a su página. En naranja solo lo que falta para vender (entregas, medios de
+  pago, horario, política guardada); no tener local no falta: Sofi dice que vende por internet y
+  envía (`storeFacts`). Un dato nuevo que Sofi lea suma su línea aquí.
+- «Probar a Sofi» es un botón arriba que abre un `DetailDrawer` (al lado si la columna está libre,
+  encima si no, a pantalla completa en el teléfono; `?test=open` y `?setup=sofi` lo abren). Lo que
+  se ve no usa palabras de un solo rubro: «talla» solo con la política de calzado o ropa.
+- Las reglas fijas de Sofi (`SOFI_RULES`) no traen ejemplos de un solo país (moneda, medios de pago,
+  documentos, lugares): lo de la tienda le llega en sus datos. Se presenta con el nombre público de
+  Tu marca si existe.
 - Guardar opciones de Sofi manda solo lo que cambió y la versión que se vio (`version`); sobre una
   versión vieja la API responde 409. Encender o pausar es su propia operación
   (`PATCH …/sofi/estado`, `setAgentEnabled`), que no cambia esa versión: guardar opciones nunca
