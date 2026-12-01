@@ -19,6 +19,7 @@ import { ApiError, api } from "./lib/api"
 import { when } from "./lib/orders"
 import type { LinkStatus } from "./lib/payment-methods"
 import { fractionDigits, money } from "./lib/store"
+import { GatewaySwitchNotice } from "./gateway-switch"
 import { StoreHeader, useStoreContext } from "./stores"
 
 const LINK_KEY = (storeId: string) => ["link-de-pago", storeId]
@@ -29,6 +30,11 @@ export function MercadoPagoPage() {
     <>
       <IntegrationsCrumb name="Mercado Pago" />
       <StoreHeader title="Mercado Pago" />
+      <GatewaySwitchNotice
+        storeId={store.id}
+        provider="mercadopago"
+        canEdit={store.permissions.includes("settings")}
+      />
       <LinkCard
         storeId={store.id}
         currency={store.currency}
@@ -127,7 +133,7 @@ function LinkCard({
       <div className="flex flex-col gap-3">
         <div className="flex items-start gap-3">
           <div className="flex min-w-0 flex-col gap-0.5">
-            <span className="font-semibold">Cobrar con link</span>
+            <span className="font-semibold">Cobrar en línea</span>
             <span className="text-sm text-muted-foreground">
               El dinero llega a tu cuenta de Mercado Pago, no a gestorIA. Puedes desconectarla
               cuando quieras.
@@ -173,9 +179,9 @@ function LinkCard({
         )}
         <p className="text-xs text-muted-foreground">
           {data?.accountDoor
-            ? "Entras con tu cuenta y das permiso para crear links de pago y ver si se pagaron. No copias ninguna clave."
+            ? "Entras con tu cuenta y das permiso para crear los cobros y ver si se pagaron. No copias ninguna clave."
             : "Copias una clave de tu panel de Mercado Pago y la pegas aquí: te guiamos paso a paso, sin saber programar."}{" "}
-          Empieza en modo prueba, con un link de {money(trialCents(currency), currency)}.
+          Empieza en modo prueba, con un cobro de {money(trialCents(currency), currency)}.
         </p>
       </div>
     )
@@ -203,7 +209,7 @@ function LinkCard({
                   ? "Conectada con tus claves"
                   : "Conectada entrando a tu cuenta",
                 connection.account ? `Cuenta ${connection.account}` : null,
-                "Yape y tarjeta en el link",
+                "Yape y tarjeta en línea",
               ]
                 .filter(Boolean)
                 .join(" · ")}
@@ -229,7 +235,7 @@ function LinkCard({
                     onClick={tryLink}
                   >
                     {trial.isPending
-                      ? "Creando el link…"
+                      ? "Preparando la prueba…"
                       : `Probar con ${money(trialCents(currency), currency)}`}
                   </Button>
                   <Button
@@ -247,10 +253,10 @@ function LinkCard({
         {broken ? (
           <p role="status" className="rounded-lg bg-danger-soft px-3 py-2 text-sm">
             {connection.state === "vencida"
-              ? "Mercado Pago ya no deja usar la conexión: venció su permiso. Vuelve a conectar para seguir cobrando con link; mientras tanto, los pedidos se cobran a tu número o al recibir."
+              ? "Mercado Pago ya no deja usar la conexión: venció su permiso. Vuelve a conectar para seguir cobrando en línea; mientras tanto, los pedidos se cobran a tu número o al recibir."
               : connection.via === "keys"
                 ? "Mercado Pago ya no reconoce tus claves: pudiste cambiarlas o borrar tu aplicación en su panel. Toca «Volver a conectar» y pega el Access Token de nuevo; mientras tanto, cobra a tu número o al recibir."
-                : "Quitaste el permiso de gestorIA en Mercado Pago. Los links ya no se confirman solos: vuelve a conectar o cobra a tu número."}
+                : "Quitaste el permiso de gestorIA en Mercado Pago. Los pagos en línea ya no se confirman solos: vuelve a conectar o cobra a tu número."}
           </p>
         ) : test ? (
           <TrialPanel trial={data?.trial ?? null} currency={currency} />
@@ -277,7 +283,7 @@ function LinkCard({
     >
       <div className="px-5 py-4">
         <h2 id="cobros-link" className="font-semibold">
-          Tu cuenta para cobrar con link
+          Tu cuenta para cobrar en línea
         </h2>
         <p className="text-sm text-muted-foreground">
           La clienta paga con Yape o tarjeta y Mercado Pago confirma el pago.
@@ -380,8 +386,8 @@ function KeysDrawer({
       title={real ? "Cobrar de verdad con tus claves" : "Conectar con tus claves"}
       description={
         real
-          ? "Con el Access Token de producción, Sofi ofrece el link y cada pedido pagado queda pagado solo."
-          : `Con el Access Token de prueba nada se cobra de verdad: pruebas con un link de ${money(trialCents(currency), currency)}.`
+          ? "Con el Access Token de producción, Sofi ofrece el pago en línea y cada pedido pagado queda pagado solo."
+          : `Con el Access Token de prueba nada se cobra de verdad: pruebas con un cobro de ${money(trialCents(currency), currency)}.`
       }
       onClose={onClose}
       submitLabel={real ? "Cobrar de verdad" : "Conectar en modo prueba"}
@@ -421,7 +427,7 @@ function KeysDrawer({
               autoComplete="off"
               spellCheck={false}
               inputClassName="font-mono text-xs"
-              description="Lo guardamos cifrado y no se vuelve a mostrar. gestorIA lo usa solo para crear tus links de pago y ver si se pagaron."
+              description="Lo guardamos cifrado y no se vuelve a mostrar. gestorIA lo usa solo para crear tus cobros en línea y ver si se pagaron."
             />
           )}
         </form.AppField>
@@ -474,7 +480,7 @@ function KeysStep({ n, children }: { n: number; children: ReactNode }) {
 function TrialPanel({ trial, currency }: { trial: LinkStatus["trial"]; currency: string }) {
   const paid = Boolean(trial?.paidAt)
   const steps: { done: boolean; text: string }[] = [
-    { done: Boolean(trial), text: "Creamos el link en tu Mercado Pago" },
+    { done: Boolean(trial), text: "Creamos el cobro de prueba en tu Mercado Pago" },
     { done: paid, text: "Lo pagas con la tarjeta de prueba de Mercado Pago" },
     {
       done: paid,
@@ -488,7 +494,7 @@ function TrialPanel({ trial, currency }: { trial: LinkStatus["trial"]; currency:
     <div className="flex flex-col gap-3 rounded-lg border px-4 py-3">
       <div className="flex flex-wrap items-center gap-2">
         <b className="flex-1 text-sm">
-          {trial ? `Link de prueba · ${money(trial.amountCents, currency)}` : "La prueba"}
+          {trial ? `Cobro de prueba · ${money(trial.amountCents, currency)}` : "La prueba"}
         </b>
         {trial?.paidAt ? (
           <Badge variant="success">Pagado solo · {when(trial.paidAt)}</Badge>
@@ -519,12 +525,12 @@ function TrialPanel({ trial, currency }: { trial: LinkStatus["trial"]; currency:
           className="inline-flex min-h-11 w-fit items-center gap-1.5 text-sm font-medium text-primary hover:underline"
         >
           <ExternalLink aria-hidden className="size-4" />
-          Abrir el link de prueba
+          Abrir el cobro de prueba
         </a>
       ) : null}
       <p className="text-xs text-muted-foreground">
-        En modo prueba, Sofi no manda links a tus clientas y los pedidos se cobran a tu número o al
-        recibir. Cuando te guste, toca «Cobrar de verdad».
+        En modo prueba, Sofi no cobra en línea a tus clientas y los pedidos se cobran a tu número o
+        al recibir. Cuando te guste, toca «Cobrar de verdad».
       </p>
     </div>
   )
@@ -572,12 +578,12 @@ function DisconnectDrawer({
       <div className="flex flex-col gap-3 text-sm">
         <p>
           {openLinks > 0
-            ? `${openLinks === 1 ? "1 link enviado ya no se confirmará solo" : `${openLinks} links enviados ya no se confirmarán solos`}: si la clienta paga, el dinero llega a tu Mercado Pago y ese pago lo revisas tú.`
-            : "No hay links enviados esperando pago."}
+            ? `${openLinks === 1 ? "1 pedido enviado para pagar en línea ya no se confirmará solo" : `${openLinks} pedidos enviados para pagar en línea ya no se confirmarán solos`}: si la clienta paga, el dinero llega a tu Mercado Pago y ese pago lo revisas tú.`
+            : "No hay pedidos esperando pago en línea."}
         </p>
         <p className="text-muted-foreground">
-          Sofi deja de ofrecer el link. Tu cuenta de Mercado Pago no cambia: puedes volver a
-          conectarla cuando quieras.
+          Sofi deja de ofrecer el pago en línea. Tu cuenta de Mercado Pago no cambia: puedes volver
+          a conectarla cuando quieras.
         </p>
       </div>
     </FormDrawer>

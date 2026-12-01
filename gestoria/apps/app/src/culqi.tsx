@@ -19,6 +19,7 @@ import { GATEWAY_NAMES, GATEWAY_RELATED_KEYS, type GatewayProvider } from "./lib
 import { when } from "./lib/orders"
 import { money } from "./lib/store"
 import { trialCents } from "./mercado-pago"
+import { GatewaySwitchNotice } from "./gateway-switch"
 import { StoreHeader, useStoreContext } from "./stores"
 
 export const CULQI_KEY = (storeId: string) => ["culqi", storeId]
@@ -70,6 +71,11 @@ export function CulqiPage() {
     <>
       <IntegrationsCrumb name="Culqi" />
       <StoreHeader title="Culqi" />
+      <GatewaySwitchNotice
+        storeId={store.id}
+        provider="culqi"
+        canEdit={store.permissions.includes("settings")}
+      />
       <CulqiCard
         storeId={store.id}
         currency={store.currency}
@@ -293,7 +299,7 @@ function CulqiCard({
     body = (
       <div className="flex flex-col gap-3">
         <div className="flex min-w-0 flex-col gap-0.5">
-          <span className="font-semibold">Cobrar con link</span>
+          <span className="font-semibold">Cobrar en línea</span>
           <span className="text-sm text-muted-foreground">
             El dinero llega a tu cuenta de Culqi, no a gestorIA. Puedes desconectarla cuando
             quieras.
@@ -411,7 +417,7 @@ function CulqiCard({
     >
       <div className="px-5 py-4">
         <h2 id="culqi-link" className="font-semibold">
-          Tu cuenta para cobrar con link
+          Tu cuenta para cobrar en línea
         </h2>
         <p className="text-sm text-muted-foreground">
           La clienta paga con tarjeta y Culqi confirma el pago.
@@ -901,7 +907,7 @@ function DisconnectDrawer({
     >
       <div className="flex flex-col gap-3 text-sm">
         <p>
-          Sofi deja de cobrar con Culqi. Si Culqi cobraba tus links, desde ahora cobra la otra
+          Sofi deja de cobrar con Culqi. Si Culqi cobraba en línea, desde ahora cobra la otra
           pasarela conectada.
         </p>
         <p className="text-muted-foreground">
