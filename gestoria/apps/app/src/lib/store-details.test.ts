@@ -20,11 +20,29 @@ const saved: DataValues = {
   facebook: "",
   prefix: "",
   holdHours: "24",
+  hoursOn: false,
+  days: [1, 2, 3, 4, 5, 6],
+  from: "09:00",
+  to: "19:00",
 }
 
 describe("lo que se manda al guardar Datos de la tienda", () => {
   it("sin cambios no hay nada que mandar", () => {
     expect(isChanged(saved, saved)).toBe(false)
+  })
+
+  it("el horario de atención viaja entero solo si cambia, y se revisa (decisión 10)", () => {
+    const on = { ...saved, hoursOn: true }
+    expect(payloadOf(on, saved)).toEqual({
+      teamHours: { days: [1, 2, 3, 4, 5, 6], from: "09:00", to: "19:00" },
+    })
+    // Apagarlo manda null; cambiar las horas con el horario apagado no es un cambio.
+    expect(payloadOf(saved, on)).toEqual({ teamHours: null })
+    expect(isChanged({ ...saved, from: "10:00" }, saved)).toBe(false)
+    expect(problemsOf({ ...on, days: [] }).days).toBe("Elige al menos un día")
+    expect(problemsOf({ ...on, from: "19:00", to: "09:00" }).to).toBe(
+      "La hora de cierre va después de la de apertura",
+    )
   })
 
   it("las horas de separado viajan como número, solo si cambian, y se revisan", () => {

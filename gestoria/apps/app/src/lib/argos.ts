@@ -140,6 +140,8 @@ export interface ArgosView {
   plan: ArgosPlanCampaign[]
   campaigns: ArgosCampaignStats[]
   rules: ArgosRules
+  /** «Qué le encarga a Sofi después de una venta»: lo que no es una campaña, y si Sofi está encendida. */
+  sofiTasks: { sofiOn: boolean; thanks: boolean; restock: boolean; canChange: boolean }
 }
 
 /** Las pestañas, con su dirección (`?view=`): «Lo que hizo» es la de entrada. */
