@@ -2,9 +2,10 @@ import { type Db, store, taxConnection } from "@gestoria/db"
 import { eq, sql } from "drizzle-orm"
 import { z } from "zod"
 import { districtNameOf, isDistrictCode, provinceOf } from "../geo/geo.js"
-import { sealSecret } from "../secrets.js"
+import { openSecret, sealSecret } from "../secrets.js"
+import { rucProblem } from "../store-rules.js"
 import { StoreError } from "../stores.js"
-import { emitayPlatform } from "./emitay.js"
+import { emitayDocuments, emitayPlatform } from "./emitay.js"
 
 export const taxSettingsInput = z.strictObject({
   issueAutomatically: z.boolean().optional(),
@@ -47,6 +48,8 @@ export async function taxSettings(db: Db, storeId: string) {
       liveSince: taxConnection.liveSince,
       enabledSince: taxConnection.enabledSince,
       firstLiveAccepted: taxConnection.firstLiveAccepted,
+      certificateExpiresAt: taxConnection.certificateExpiresAt,
+      solUser: taxConnection.solUser,
       issueAutomatically: taxConnection.issueAutomatically,
       receiptSeries: taxConnection.receiptSeries,
       invoiceSeries: taxConnection.invoiceSeries,
@@ -66,6 +69,8 @@ export async function taxSettings(db: Db, storeId: string) {
       liveSince: null,
       enabledSince: null,
       firstLiveAccepted: false,
+      certificateExpiresAt: null,
+      solUser: null,
       problem: null,
       seriesLocked: false,
       issueAutomatically: true,
@@ -116,6 +121,130 @@ export async function saveTaxSettings(
   })
 }
 
+export async function disconnectTax(db: Db, storeId: string) {
+  await db.transaction(async (raw) => {
+    const tx = raw as unknown as Db
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${`tax:${storeId}`}, 0))`)
+    await tx
+      .update(taxConnection)
+      .set({
+        enabledSince: null,
+        liveSince: null,
+        firstLiveAccepted: false,
+        problem: null,
+      })
+      .where(eq(taxConnection.storeId, storeId))
+  })
+}
+
+async function managedCompany(tx: Db, deps: TaxDeps, storeId: string, ubigeo: string) {
+  const [shop] = await tx.select().from(store).where(eq(store.id, storeId))
+  if (!shop?.taxId || !shop.legalName || !shop.fiscalAddress || shop.country !== "PE")
+    throw new StoreError(
+      400,
+      "TAX_DETAILS",
+      "Completa el RUC, la razón social y la dirección fiscal en Datos de la tienda.",
+    )
+  const province = provinceOf(ubigeo)
+  if (!province || !isDistrictCode(ubigeo))
+    throw new StoreError(400, "TAX_ADDRESS", "Revisa el ubigeo del domicilio fiscal.")
+  const [current] = await tx.select().from(taxConnection).where(eq(taxConnection.storeId, storeId))
+  const companyId =
+    current?.companyId ??
+    (await deps.test.findCompany(storeId)) ??
+    (await deps.test.registerCompany({
+      reference: storeId,
+      taxId: shop.taxId,
+      legalName: shop.legalName,
+      address: {
+        line: shop.fiscalAddress,
+        ubigeo,
+        district: districtNameOf(ubigeo),
+        province: province.name,
+        department: province.department,
+      },
+    }))
+  const testToken =
+    current?.testToken ??
+    sealSecret(deps.key, storeId, await deps.test.createToken(companyId, false))
+  await tx.insert(taxConnection).values({ storeId, companyId, testToken }).onConflictDoUpdate({
+    target: taxConnection.storeId,
+    set: { companyId, testToken },
+  })
+  return { current, companyId, testToken }
+}
+
+export const trialTaxInput = z.strictObject({
+  ubigeo: z.string().regex(/^\d{6}$/),
+  requestId: z.uuid(),
+})
+
+export const taxpayerLookupInput = z.strictObject({
+  taxId: z
+    .string()
+    .regex(/^\d{11}$/)
+    .refine((value) => !rucProblem(value), "Revisa el RUC."),
+})
+
+export async function lookupTaxpayer(
+  db: Db,
+  deps: TaxDeps | undefined,
+  storeId: string,
+  taxId: string,
+) {
+  if (!deps) return null
+  const [row] = await db
+    .select({
+      testToken: taxConnection.testToken,
+      liveToken: taxConnection.liveToken,
+    })
+    .from(taxConnection)
+    .where(eq(taxConnection.storeId, storeId))
+  const sealed = row?.liveToken ?? row?.testToken
+  if (!sealed) return null
+  try {
+    return await emitayDocuments(openSecret(deps.key, storeId, sealed)).taxpayer(taxId)
+  } catch {
+    // Si el padrón no está disponible, la clienta puede seguir llenando su factura.
+    return null
+  }
+}
+
+export async function issueTaxTrial(
+  db: Db,
+  deps: TaxDeps,
+  storeId: string,
+  input: z.infer<typeof trialTaxInput>,
+) {
+  const token = await db.transaction(async (raw) => {
+    const tx = raw as unknown as Db
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${`tax:${storeId}`}, 0))`)
+    return (await managedCompany(tx, deps, storeId, input.ubigeo)).testToken
+  })
+  const settings = await taxSettings(db, storeId)
+  const issuer = emitayDocuments(openSecret(deps.key, storeId, token))
+  const result = await issuer.issue(
+    "receipt",
+    {
+      series: settings.receiptSeries,
+      currency: "PEN",
+      items: [
+        {
+          description: "Boleta de prueba",
+          quantity: 1,
+          unit_price: "10.00",
+          price_includes_tax: true,
+          tax_affectation: "10",
+        },
+      ],
+    },
+    `gestoria-test-${input.requestId}`,
+  )
+  if (result.livemode)
+    throw new StoreError(502, "TAX_MODE", "El emisor no devolvió una boleta de prueba.")
+  return { id: result.id, number: result.full_number, state: result.status }
+}
+
 export async function saveTaxCredentials(
   db: Db,
   deps: TaxDeps,
@@ -127,35 +256,6 @@ export async function saveTaxCredentials(
   return db.transaction(async (raw) => {
     const tx = raw as unknown as Db
     await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${`tax:${storeId}`}, 0))`)
-    const [shop] = await tx.select().from(store).where(eq(store.id, storeId))
-    if (!shop?.taxId || !shop.legalName || !shop.fiscalAddress || shop.country !== "PE")
-      throw new StoreError(
-        400,
-        "TAX_DETAILS",
-        "Completa el RUC, la razón social y la dirección fiscal en Datos de la tienda.",
-      )
-    const [current] = await tx
-      .select()
-      .from(taxConnection)
-      .where(eq(taxConnection.storeId, storeId))
-    const province = provinceOf(input.ubigeo)
-    if (!province || !isDistrictCode(input.ubigeo))
-      throw new StoreError(400, "TAX_ADDRESS", "Revisa el ubigeo del domicilio fiscal.")
-    const companyId =
-      current?.companyId ??
-      (await deps.test.findCompany(storeId)) ??
-      (await deps.test.registerCompany({
-        reference: storeId,
-        taxId: shop.taxId,
-        legalName: shop.legalName,
-        address: {
-          line: shop.fiscalAddress,
-          ubigeo: input.ubigeo,
-          district: districtNameOf(input.ubigeo),
-          province: province.name,
-          department: province.department,
-        },
-      }))
     // Las claves de SUNAT solo se pueden cambiar con la llave live de la plataforma.
     const platform = deps.live
     if (!platform)
@@ -164,19 +264,19 @@ export async function saveTaxCredentials(
         "TAX_UNAVAILABLE",
         "Todavía no está disponible la revisión de las claves de SUNAT.",
       )
-    await platform.putCertificate(
+    const { current, companyId, testToken } = await managedCompany(tx, deps, storeId, input.ubigeo)
+    const certificateExpiresAt = await platform.putCertificate(
       companyId,
       Buffer.from(input.pfx, "base64"),
       input.certificatePassword,
     )
     await platform.putSolCredentials(companyId, input.solUser, input.solPassword)
     const result = await platform.readiness(companyId)
-    const testToken =
-      current?.testToken ??
-      sealSecret(deps.key, storeId, await deps.test.createToken(companyId, false))
     const changes: Partial<typeof taxConnection.$inferInsert> = {
       companyId,
       testToken,
+      certificateExpiresAt,
+      solUser: input.solUser,
       enabledSince: current?.enabledSince ?? new Date(),
       problem: result.configured ? null : "Revisa el certificado y el usuario SOL.",
     }

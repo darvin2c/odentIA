@@ -18,6 +18,10 @@ import { openWhatsApp } from "./useStorefront"
 export interface PublicOrderInvoice {
   offered: boolean
   receiptPdf?: boolean
+  creditNotePdf?: boolean
+  voided?: boolean
+  processing?: "invoice" | "receipt" | null
+  number?: string | null
   requested?: {
     taxId: string
     legalName: string
@@ -511,18 +515,44 @@ export function OrderPageView({
   )
 
   const canEditInvoice =
-    invoiceState.offered && summary.state !== "cancelled" && !invoiceState.requested?.issued
+    invoiceState.offered &&
+    summary.state !== "cancelled" &&
+    !invoiceState.requested?.issued &&
+    !invoiceState.receiptPdf &&
+    !invoiceState.processing
 
-  const invoiceBox = invoiceState.receiptPdf ? (
+  const creditNoteLink = invoiceState.creditNotePdf ? (
+    <a className="vp-link" href={`/api/order/${token}/invoice/pdf?kind=credit-note`}>
+      Ver mi nota de crédito (PDF)
+    </a>
+  ) : null
+
+  const invoiceBox = invoiceState.processing ? (
+    <section className="vp-box" role="status">
+      <div className="cab">
+        <h2>{invoiceState.processing === "invoice" ? "Factura" : "Boleta"}</h2>
+      </div>
+      <p>Estamos emitiendo tu comprobante. Podrás descargarlo aquí.</p>
+    </section>
+  ) : invoiceState.receiptPdf ? (
     <section className="vp-box">
-      <div className="cab"><h2>Boleta</h2></div>
-      <a className="vp-link" href={`/api/order/${token}/invoice/pdf`}>Ver mi boleta (PDF)</a>
+      <div className="cab">
+        <h2>{invoiceState.voided ? "Boleta sin efecto" : "Tu boleta"}</h2>
+      </div>
+      <p className="flex justify-between gap-2 vp-muted">
+        <span>{invoiceState.number}</span>
+        <span>{m(summary.totalCents)}</span>
+      </p>
+      <a className="vp-btn line" href={`/api/order/${token}/invoice/pdf`}>
+        Ver mi boleta (PDF)
+      </a>
+      {creditNoteLink}
     </section>
   ) : invoiceState.offered ? (
     invoiceState.requested ? (
       <section className="vp-box">
         <div className="cab">
-          <h2>Factura</h2>
+          <h2>{invoiceState.voided ? "Factura sin efecto" : "Tu factura"}</h2>
           {canEditInvoice ? (
             <button
               type="button"
@@ -549,10 +579,11 @@ export function OrderPageView({
           </span>
         </p>
         {invoiceState.requested.hasPdf ? (
-          <a className="vp-link" href={`/api/order/${token}/invoice/pdf`}>
+          <a className="vp-btn line" href={`/api/order/${token}/invoice/pdf`}>
             Ver mi factura (PDF)
           </a>
         ) : null}
+        {creditNoteLink}
         {canEditInvoice && !isConfirmedOrder ? (
           <button
             type="button"
@@ -973,6 +1004,7 @@ export function OrderPageView({
 
       {invoiceSheetOpen ? (
         <InvoiceSheet
+          lookupUrl={`/api/order/${token}/invoice`}
           initial={null}
           maskedHint={invoiceState.requested ?? invoiceState.saved ?? null}
           saving={invoiceSaving}

@@ -5987,6 +5987,8 @@ export const taxConnection = pgTable("tax_connection", {
   companyId: text("company_id"),
   testToken: text("test_token"),
   liveToken: text("live_token"),
+  certificateExpiresAt: timestamp("certificate_expires_at", { withTimezone: true }),
+  solUser: text("sol_user"),
   liveSince: timestamp("live_since", { withTimezone: true }),
   enabledSince: timestamp("enabled_since", { withTimezone: true }),
   firstLiveAccepted: boolean("first_live_accepted").notNull().default(false),
@@ -6010,6 +6012,8 @@ export const taxDocument = pgTable(
     totalCents: integer("total_cents").notNull(),
     state: text("state").$type<"queued" | "sending" | "pending" | "accepted" | "observed" | "rejected" | "blocked" | "voided">().notNull().default("queued"),
     parentId: uuid("parent_id"),
+    adjustment: jsonb("adjustment").$type<Array<{ index: number; quantity: number }>>(),
+    requestedBy: text("requested_by"),
     remoteId: text("remote_id"),
     number: text("number"),
     issueDate: date("issue_date"),
@@ -6031,7 +6035,7 @@ export const taxDocument = pgTable(
     uniqueIndex("tax_document_active_sale_idx").on(table.orderId, table.live)
       .where(sql`kind in ('receipt', 'invoice') and state not in ('rejected', 'voided')`),
     uniqueIndex("tax_document_active_correction_idx").on(table.parentId)
-      .where(sql`kind in ('void', 'credit_note') and state <> 'rejected'`),
+      .where(sql`kind in ('void', 'credit_note') and state <> 'rejected' and (adjustment is null or state not in ('accepted', 'observed'))`),
     index("tax_document_work_idx").on(table.retryAt)
       .where(sql`state in ('queued', 'sending', 'pending')`),
   ],

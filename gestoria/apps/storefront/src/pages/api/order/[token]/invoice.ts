@@ -30,6 +30,24 @@ function check(
 
 const MAX_BODY = 8_000
 
+export const POST: APIRoute = async ({ request, params, url }) => {
+  const checked = check(request, params, url)
+  if (!checked.ok) return checked.error
+  const raw = await request.text().catch(() => "")
+  if (raw.length > 100) return fail("Revisa el RUC.", 400)
+  try {
+    const response = await withVisitor(fetch, request)(`${checked.endpoint}/taxpayer`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: raw,
+      redirect: "error",
+    })
+    return json(await response.json().catch(() => ({})), response.status)
+  } catch {
+    return json({ taxpayer: null }, 503)
+  }
+}
+
 /** Guarda o corrige los datos de la factura del pedido desde la página del pedido. */
 export const PUT: APIRoute = async ({ request, params, url }) => {
   const checked = check(request, params, url)

@@ -21,6 +21,8 @@ type Settings = Record<SeriesField, string> & {
   enabledSince: string | null
   liveSince: string | null
   firstLiveAccepted: boolean
+  certificateExpiresAt: string | null
+  solUser: string | null
   seriesLocked: boolean
   problem: string | null
 }
@@ -31,15 +33,24 @@ export function TaxOwnerNotice() {
   const { store } = useStoreContext()
   const query = useQuery({
     queryKey: ["tax-settings", store.id],
-    enabled: store.role === "owner" && store.country === "PE",
+    enabled: store.permissions.includes("settings") && store.country === "PE",
     queryFn: () => api<Settings>(`/api/stores/${store.id}/settings/tax`),
     refetchInterval: 30_000,
   })
-  if (store.role !== "owner" || !query.data?.problem) return null
+  const expiration = query.data?.certificateExpiresAt
+  const days = expiration ? Math.ceil((Date.parse(expiration) - Date.now()) / 86_400_000) : null
+  const warning =
+    days !== null && days <= 30
+      ? days <= 0
+        ? "Tu certificado digital venció."
+        : `Tu certificado digital vence en ${days} días.`
+      : null
+  const problem = (store.role === "owner" ? query.data?.problem : null) ?? warning
+  if (!problem) return null
   return (
     <div role="status" className="rounded-xl border bg-card p-4">
       <strong>Revisa tus comprobantes</strong>
-      <p className="text-sm text-muted-foreground">{query.data.problem}</p>
+      <p className="text-sm text-muted-foreground">{problem}</p>
       <Link
         to="/s/$storeId/settings/integrations/tax"
         params={{ storeId: store.id }}
@@ -57,24 +68,27 @@ export function TaxIntegrationRow({ storeId }: { storeId: string }) {
     queryFn: () => api<Settings>(`/api/stores/${storeId}/settings/tax`),
   })
   const state = query.data
-  const status = state?.problem ? "Por revisar" : state?.liveSince ? "Listo" : "Prueba"
+  const status = state?.problem ? "Por revisar" : state?.liveSince ? "Listo" : "En prueba"
   return (
     <Link
       to="/s/$storeId/settings/integrations/tax"
       params={{ storeId }}
-      className="flex items-center gap-3 rounded-xl border bg-card p-4 hover:bg-muted/40"
+      className="flex items-center gap-3 border-t p-4 hover:bg-muted/40"
     >
-      <span aria-hidden className="rounded-lg bg-primary/10 p-2 font-semibold text-primary">
+      <span aria-hidden className="rounded-lg bg-slate-900 p-2 font-semibold text-white">
         BF
       </span>
       <span className="grow">
         <span className="block font-semibold">
-          {title} <span className="text-xs text-muted-foreground">{status}</span>
+          {title}{" "}
+          <Badge variant="outline" className="ms-1">
+            {status}
+          </Badge>
         </span>
         <span className="block text-sm text-muted-foreground">
           {state?.liveSince
             ? `Emitiendo · ${state.receiptSeries} y ${state.invoiceSeries}`
-            : "Configura tus comprobantes"}
+            : "Faltan tus claves de SUNAT para emitir de verdad."}
         </span>
       </span>
       <span aria-hidden>›</span>
@@ -112,6 +126,10 @@ export function TaxSettingsPage() {
   const { store } = useStoreContext()
   const base = `/api/stores/${store.id}`
   const [certificate, setCertificate] = useState("")
+  const [trialOpen, setTrialOpen] = useState(false)
+  const [trialCode, setTrialCode] = useState("")
+  const [trialId, setTrialId] = useState(() => crypto.randomUUID())
+  const [confirmDisconnect, setConfirmDisconnect] = useState(false)
   const query = useQuery({
     queryKey: ["tax-settings", store.id],
     queryFn: () => api<Settings>(`${base}/settings/tax`),
@@ -145,13 +163,29 @@ export function TaxSettingsPage() {
     },
     onSuccess: () => query.refetch(),
   })
+  const trial = useMutation({
+    mutationFn: () =>
+      api<{ number: string; state: string }>(`${base}/settings/tax/trial`, {
+        method: "POST",
+        body: { ubigeo: trialCode, requestId: trialId },
+      }),
+    onSuccess: () => setTrialId(crypto.randomUUID()),
+  })
+  const disconnect = useMutation({
+    mutationFn: () => api(`${base}/settings/tax/disconnect`, { method: "POST" }),
+    onSuccess: async () => {
+      setConfirmDisconnect(false)
+      await query.refetch()
+    },
+  })
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     credentials.mutate(event.currentTarget)
   }
   const state = query.data
   const tax = details.data?.tax
-  const problem = credentials.error ?? settings.error ?? documentChoice.error
+  const problem =
+    credentials.error ?? settings.error ?? documentChoice.error ?? trial.error ?? disconnect.error
   const canInvoice = Boolean(tax && !tax.invoiceBlock)
   return (
     <>
@@ -170,7 +204,9 @@ export function TaxSettingsPage() {
             <p className="text-sm text-muted-foreground">
               {state.problem ??
                 (state.liveSince
-                  ? "Solo salen comprobantes reales para pedidos nuevos."
+                  ? state.firstLiveAccepted
+                    ? "Solo salen comprobantes reales para pedidos nuevos."
+                    : "El primer comprobante de una venta nueva confirmará tus claves."
                   : "Faltan tus claves de SUNAT. Los comprobantes de prueba no tienen valor tributario.")}
             </p>
           </div>
@@ -217,7 +253,13 @@ export function TaxSettingsPage() {
                     <Input name="certificatePassword" type="password" autoComplete="off" />
                   </label>
                   <label className="grid gap-1 text-sm">
-                    Usuario secundario SOL <Input name="solUser" maxLength={50} required />
+                    Usuario secundario SOL{" "}
+                    <Input
+                      name="solUser"
+                      defaultValue={state.solUser ?? ""}
+                      maxLength={50}
+                      required
+                    />
                   </label>
                   <label className="grid gap-1 text-sm">
                     Clave SOL{" "}
@@ -238,12 +280,50 @@ export function TaxSettingsPage() {
                 </p>
               ) : null}
             </form>
-            {!state.liveSince ? (
-              <section className="flex min-h-14 items-center justify-between rounded-xl border bg-card px-4">
+            <section className="grid gap-3 rounded-xl border bg-card p-4">
+              <div className="flex items-center justify-between">
                 <h2 className="font-semibold">Prueba</h2>
                 <Badge variant="outline">En prueba</Badge>
-              </section>
-            ) : null}
+              </div>
+              {trial.data ? (
+                <p role="status" className="text-sm">
+                  Boleta de prueba {trial.data.number} ·{" "}
+                  {trial.data.state === "accepted" || trial.data.state === "observed"
+                    ? "Aceptada (prueba)"
+                    : trial.data.state === "rejected"
+                      ? "Rechazada (prueba)"
+                      : "En espera (prueba)"}
+                </p>
+              ) : null}
+              {trialOpen ? (
+                <form
+                  className="grid gap-2"
+                  onSubmit={(event) => {
+                    event.preventDefault()
+                    trial.mutate()
+                  }}
+                >
+                  <label className="grid gap-1 text-sm">
+                    Ubigeo fiscal
+                    <Input
+                      value={trialCode}
+                      onChange={(event) => setTrialCode(event.currentTarget.value)}
+                      inputMode="numeric"
+                      pattern="[0-9]{6}"
+                      maxLength={6}
+                      required
+                    />
+                  </label>
+                  <Button type="submit" variant="outline" disabled={trial.isPending}>
+                    {trial.isPending ? "Emitiendo…" : "Emitir boleta de prueba"}
+                  </Button>
+                </form>
+              ) : state.available ? (
+                <Button variant="outline" type="button" onClick={() => setTrialOpen(true)}>
+                  Emitir boleta de prueba
+                </Button>
+              ) : null}
+            </section>
           </div>
           <div className="grid gap-4">
             <TaxSettingsSection title="Qué emites">
@@ -307,6 +387,38 @@ export function TaxSettingsPage() {
             <p role="alert" className="text-sm text-destructive md:col-span-2">
               {problem.message}
             </p>
+          ) : null}
+          {state.enabledSince ? (
+            <div className="grid gap-2 md:col-span-2">
+              {confirmDisconnect ? (
+                <>
+                  <p className="text-sm">
+                    Los próximos pedidos dejarán de emitir automáticamente. Conservas los
+                    comprobantes anteriores.
+                  </p>
+                  <div className="flex flex-wrap gap-2">
+                    <Button variant="outline" onClick={() => setConfirmDisconnect(false)}>
+                      Cancelar
+                    </Button>
+                    <Button
+                      variant="destructive"
+                      disabled={disconnect.isPending}
+                      onClick={() => disconnect.mutate()}
+                    >
+                      Desconectar emisión
+                    </Button>
+                  </div>
+                </>
+              ) : (
+                <Button
+                  variant="outline"
+                  className="justify-self-start"
+                  onClick={() => setConfirmDisconnect(true)}
+                >
+                  Desconectar
+                </Button>
+              )}
+            </div>
           ) : null}
         </div>
       ) : null}

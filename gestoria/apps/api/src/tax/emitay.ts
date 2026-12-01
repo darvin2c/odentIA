@@ -68,10 +68,14 @@ export function emitayPlatform(authorization: string, request: typeof fetch = fe
       return result.id
     },
     async putCertificate(id: string, pfx: Uint8Array, password: string) {
-      await send(`${pathOf(id)}/certificate`, "PUT", {
+      const result = await send(`${pathOf(id)}/certificate`, "PUT", {
         pfx: Buffer.from(pfx).toString("base64"),
         password,
       })
+      const company = z
+        .object({ certificate: z.object({ not_after: z.iso.datetime() }).optional() })
+        .parse(result)
+      return company.certificate ? new Date(company.certificate.not_after) : null
     },
     async putSolCredentials(id: string, user: string, password: string) {
       await send(`${pathOf(id)}/sol_credentials`, "PUT", { user, password })
@@ -160,6 +164,19 @@ export function emitayDocuments(secret: string, request: typeof fetch = fetch) {
     },
     async email(id: string, to: string, key: string) {
       await send(`${pathOf(id)}/emails`, "POST", { to: [to] }, key)
+    },
+    async taxpayer(taxId: string) {
+      const response = await send(`/v1/taxpayers/${encodeURIComponent(taxId)}`, "GET")
+      const result = z
+        .object({
+          ruc: z.string(),
+          name: z.string(),
+          address: z.string().nullable(),
+          status: z.string(),
+          simulated: z.boolean(),
+        })
+        .parse(await response.json())
+      return result.ruc === taxId && !result.simulated ? result : null
     },
   }
 }

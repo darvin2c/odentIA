@@ -19,13 +19,16 @@ export const GET: APIRoute = async ({ request, params, url }) => {
 
   try {
     const endpoint = new URL(`/public/stores/${link}/orders/${token}/invoice/pdf`, API_ORIGIN)
+    if (url.searchParams.get("kind") === "credit-note")
+      endpoint.searchParams.set("kind", "credit-note")
     const response = await withVisitor(fetch, request)(endpoint, { redirect: "error" })
     if (response.ok && response.headers.get("content-type") === "application/pdf") {
       return new Response(response.body, {
         headers: {
           ...privateHeaders,
           "content-type": "application/pdf",
-          "content-disposition": 'attachment; filename="factura.pdf"',
+          "content-disposition":
+            response.headers.get("content-disposition") ?? 'attachment; filename="comprobante.pdf"',
         },
       })
     }

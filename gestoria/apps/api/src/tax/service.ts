@@ -24,6 +24,8 @@ import type { TaxDeps } from "./settings.js"
 const noSale = () =>
   new StoreError(409, "TAX_NOT_READY", "Este pedido todavía no puede emitir un comprobante.")
 const cents = (value: number) => (value / 100).toFixed(2)
+const matchesTotal = (amount: string | null, total: number) =>
+  amount !== null && /^\d+(\.\d{1,2})?$/.test(amount) && Math.round(Number(amount) * 100) === total
 
 export const saleInput = z
   .strictObject({
@@ -46,6 +48,7 @@ export async function queueSale(
   orderId: string,
   automatic = false,
   options: SaleOptions = {},
+  requestedBy?: string,
 ) {
   return db.transaction(async (raw) => {
     const tx = raw as unknown as Db
@@ -188,6 +191,7 @@ export async function queueSale(
         live,
         payload,
         totalCents: order.totalCents,
+        requestedBy,
         state: problem ? "blocked" : "queued",
         problem,
       })
@@ -221,11 +225,53 @@ export async function queuePaidSales(db: Db) {
 export const correctionInput = z.strictObject({
   kind: z.enum(["void", "credit_note"]),
   reason: z.string().trim().min(3).max(100),
+  items: z
+    .array(
+      z.strictObject({
+        index: z.number().int().nonnegative(),
+        quantity: z.number().int().positive(),
+      }),
+    )
+    .min(1)
+    .max(1000)
+    .optional(),
 })
 
-function correctionKind(state: string, hasPdf: boolean, issued: string) {
+function correctionKind(state: string, hasPdf: boolean, issued: string, partial = false) {
   const elapsed = (Date.parse(dayIn("America/Lima")) - Date.parse(issued)) / 86_400_000
-  return state === "delivered" || hasPdf || elapsed > 7 ? "credit_note" : "void"
+  return state === "delivered" || hasPdf || elapsed > 7 || partial ? "credit_note" : "void"
+}
+
+const originalItems = z.array(
+  z.object({
+    description: z.string(),
+    quantity: z.number().int().positive(),
+    unit_price: z.string(),
+    price_includes_tax: z.literal(true),
+    tax_affectation: z.string(),
+  }),
+)
+
+async function creditLinesOf(db: Db, original: typeof taxDocument.$inferSelect) {
+  const items = originalItems.parse(original.payload.items)
+  const credited = await db
+    .select({ adjustment: taxDocument.adjustment })
+    .from(taxDocument)
+    .where(
+      and(
+        eq(taxDocument.parentId, original.id),
+        eq(taxDocument.storeId, original.storeId),
+        inArray(taxDocument.state, ["accepted", "observed"]),
+      ),
+    )
+  const used = new Map<number, number>()
+  for (const line of credited.flatMap((entry) => entry.adjustment ?? []))
+    used.set(line.index, (used.get(line.index) ?? 0) + line.quantity)
+  return items.map((item, index) => ({
+    item,
+    index,
+    available: item.quantity - (used.get(index) ?? 0),
+  }))
 }
 
 export async function queueCorrection(
@@ -233,6 +279,7 @@ export async function queueCorrection(
   storeId: string,
   orderId: string,
   input: z.infer<typeof correctionInput>,
+  requestedBy?: string,
 ) {
   return db.transaction(async (raw) => {
     const tx = raw as unknown as Db
@@ -255,7 +302,14 @@ export async function queueCorrection(
       .where(eq(taxConnection.storeId, storeId))
     if (!original?.remoteId || !original.number || !original.issueDate || !connection?.liveToken)
       throw noSale()
-    const kind = correctionKind(order.state, Boolean(original.pdfKey), original.issueDate)
+    const lines = await creditLinesOf(tx, original)
+    const alreadyPartial = lines.some((line) => line.available < line.item.quantity)
+    const kind = correctionKind(
+      order.state,
+      Boolean(original.pdfKey),
+      original.issueDate,
+      alreadyPartial || Boolean(input.items),
+    )
     if (input.kind !== kind)
       throw new StoreError(
         409,
@@ -264,6 +318,31 @@ export async function queueCorrection(
       )
     const [series, number] = original.number.split("-")
     if (!series || !number) throw noSale()
+    const adjustments = input.items
+    if (adjustments && new Set(adjustments.map((line) => line.index)).size !== adjustments.length)
+      throw new StoreError(400, "TAX_CREDIT_ITEMS", "Cada producto puede aparecer una sola vez.")
+    if (alreadyPartial && !adjustments)
+      throw new StoreError(
+        409,
+        "TAX_CREDIT_ITEMS",
+        "Elige los productos restantes. Ya hay una devolución parcial.",
+      )
+    const partialItems = adjustments?.map(({ index, quantity }) => {
+      const line = lines[index]
+      if (!line || quantity > line.available)
+        throw new StoreError(
+          409,
+          "TAX_CREDIT_ITEMS",
+          "La cantidad supera lo que queda por devolver.",
+        )
+      return { ...line.item, quantity }
+    })
+    const totalCents = partialItems
+      ? partialItems.reduce(
+          (sum, item) => sum + Math.round(Number(item.unit_price) * 100) * item.quantity,
+          0,
+        )
+      : original.totalCents
     const payload =
       kind === "void"
         ? { remoteId: original.remoteId, reason: input.reason }
@@ -273,7 +352,8 @@ export async function queueCorrection(
               original.kind === "invoice"
                 ? connection.creditInvoiceSeries
                 : connection.creditReceiptSeries,
-            reason_code: "01",
+            reason_code: partialItems ? "07" : "01",
+            ...(partialItems ? { items: partialItems } : {}),
             reason_description: input.reason,
             affected_document: { series, number: Number(number) },
           }
@@ -286,7 +366,9 @@ export async function queueCorrection(
         kind,
         payload,
         parentId: original.id,
-        totalCents: original.totalCents,
+        adjustment: adjustments,
+        requestedBy,
+        totalCents,
       })
       .onConflictDoNothing()
       .returning({ id: taxDocument.id })
@@ -311,6 +393,8 @@ export async function taxDocumentsOf(db: Db, storeId: string, orderId: string) {
       problem: taxDocument.problem,
       hasPdf: sql<boolean>`${taxDocument.pdfKey} is not null`,
       issueDate: taxDocument.issueDate,
+      sentToIssuer: sql<boolean>`${taxDocument.remoteId} is not null`,
+      partial: sql<boolean>`${taxDocument.adjustment} is not null`,
       emailState: taxDocument.emailState,
       canRetry: sql<boolean>`${taxDocument.state} = 'blocked' and ${taxDocument.remoteId} is null
       and (${taxDocument.attempts} = 0 or ${taxDocument.problem} = ${PROVIDER_VALIDATION})`,
@@ -320,11 +404,74 @@ export async function taxDocumentsOf(db: Db, storeId: string, orderId: string) {
     .orderBy(asc(taxDocument.createdAt))
 }
 
+export async function saleTaxInProgress(db: Db, storeId: string, orderId: string) {
+  const [row] = await db
+    .select({ kind: taxDocument.kind })
+    .from(taxDocument)
+    .where(
+      and(
+        eq(taxDocument.storeId, storeId),
+        eq(taxDocument.orderId, orderId),
+        eq(taxDocument.live, true),
+        inArray(taxDocument.kind, ["receipt", "invoice"]),
+        inArray(taxDocument.state, ["queued", "sending", "pending"]),
+      ),
+    )
+    .limit(1)
+  return row?.kind ?? null
+}
+
+export async function taxAttention(db: Db, storeId: string, canCorrect: boolean) {
+  return [
+    ...(await db.execute<{
+      order_id: string
+      code: string
+      state: string
+      problem: string | null
+    }>(sql`
+    select o.id as order_id, o.code, last.state, last.problem
+    from sale_order o
+    join lateral (
+      select d.state, d.problem, d.kind
+      from tax_document d where d.store_id = o.store_id and d.order_id = o.id and d.live
+      order by d.created_at desc limit 1
+    ) last on true
+    where o.store_id = ${storeId} and not o.test and (
+      last.state in ('blocked', 'rejected')
+      or (${canCorrect} and last.kind in ('invoice', 'receipt') and last.state in ('accepted', 'observed')
+        and (o.state = 'cancelled' or exists (
+          select 1 from return_case r where r.store_id = o.store_id and r.order_id = o.id
+            and r.state in ('reviewed', 'closed') and r.kind = 'return'
+        )))
+    )
+    order by o.created_at desc limit 15
+  `)),
+  ]
+}
+
+export async function assertTaxSnapshotMutable(db: Db, storeId: string, orderId: string) {
+  const docs = await taxDocumentsOf(db, storeId, orderId)
+  if (
+    docs.some(
+      (doc) =>
+        doc.live && doc.state !== "rejected" && (doc.state !== "blocked" || doc.sentToIssuer),
+    )
+  )
+    throw new StoreError(
+      409,
+      "TAX_IN_PROGRESS",
+      "Este pedido ya tiene un comprobante electrónico en trámite o emitido.",
+    )
+}
+
 export async function correctionOf(db: Db, storeId: string, orderId: string) {
   const documents = await taxDocumentsOf(db, storeId, orderId)
   if (
     documents.some(
-      (doc) => (doc.kind === "void" || doc.kind === "credit_note") && doc.state !== "rejected",
+      (doc) =>
+        (doc.kind === "void" || doc.kind === "credit_note") &&
+        doc.state !== "rejected" &&
+        !(doc.partial && (doc.state === "accepted" || doc.state === "observed")),
     )
   )
     return null
@@ -336,31 +483,102 @@ export async function correctionOf(db: Db, storeId: string, orderId: string) {
     .select({ state: saleOrder.state })
     .from(saleOrder)
     .where(and(eq(saleOrder.storeId, storeId), eq(saleOrder.id, orderId)))
-  return order ? correctionKind(order.state, original.hasPdf, original.issueDate) : null
+  if (!order) return null
+  const [source] = await db
+    .select()
+    .from(taxDocument)
+    .where(and(eq(taxDocument.id, original.id), eq(taxDocument.storeId, storeId)))
+  if (!source) return null
+  const lines = await creditLinesOf(db, source)
+  const alreadyPartial = lines.some((line) => line.available < line.item.quantity)
+  return {
+    kind: correctionKind(order.state, original.hasPdf, original.issueDate, alreadyPartial),
+    alreadyPartial,
+    lines: lines
+      .filter((line) => line.available > 0)
+      .map((line) => ({
+        index: line.index,
+        quantity: line.available,
+        label: line.item.description,
+      })),
+  }
 }
 
-export async function salePdfKey(db: Db, storeId: string, orderId: string) {
+export async function salePdfKey(db: Db, storeId: string, orderId: string, creditNote = false) {
   const [row] = await db
-    .select({ key: taxDocument.pdfKey, kind: taxDocument.kind })
+    .select({
+      key: taxDocument.pdfKey,
+      kind: taxDocument.kind,
+      state: taxDocument.state,
+      number: taxDocument.number,
+    })
     .from(taxDocument)
     .where(
       and(
         eq(taxDocument.storeId, storeId),
         eq(taxDocument.orderId, orderId),
         eq(taxDocument.live, true),
-        inArray(taxDocument.kind, ["invoice", "receipt"]),
-        inArray(taxDocument.state, ["accepted", "observed"]),
+        creditNote
+          ? eq(taxDocument.kind, "credit_note")
+          : inArray(taxDocument.kind, ["invoice", "receipt"]),
+        inArray(
+          taxDocument.state,
+          creditNote ? ["accepted", "observed"] : ["accepted", "observed", "voided"],
+        ),
       ),
     )
     .limit(1)
   return row?.key ? row : null
 }
 
+export async function taxDocumentPdf(db: Db, storeId: string, orderId: string, id: string) {
+  const [row] = await db
+    .select({ key: taxDocument.pdfKey })
+    .from(taxDocument)
+    .where(
+      and(
+        eq(taxDocument.storeId, storeId),
+        eq(taxDocument.orderId, orderId),
+        eq(taxDocument.id, id),
+      ),
+    )
+  return row?.key ?? null
+}
+
+export async function resendTaxSale(
+  db: Db,
+  key: Buffer,
+  storeId: string,
+  orderId: string,
+  userId: string,
+  requestId: string,
+) {
+  return db.transaction(async (raw) => {
+    const tx = raw as unknown as Db
+    const order = await lockOrder(tx, storeId, orderId)
+    const file = await salePdfKey(tx, storeId, orderId)
+    if (!file || file.state === "voided")
+      throw new StoreError(
+        404,
+        "NOT_FOUND",
+        "Este pedido todavía no tiene un comprobante vigente para reenviar.",
+      )
+    const url = await storefrontOrderUrl(tx, storeId, orderId, key)
+    const label = file.kind === "invoice" ? "factura" : "boleta"
+    await notifyCustomer(tx, order, userId, order.currency ?? "PEN", "invoice", {
+      autoKey: `tax-resend:${requestId}`,
+      text: `Aquí puedes descargar la ${label} de tu pedido ${order.code}: ${url}`,
+    })
+  })
+}
+
 export async function runTaxDocuments(
   db: Db,
   deps: TaxDeps,
   files: Storage | null,
-  issuerOf = emitayDocuments,
+  issuerOf: (
+    secret: string,
+  ) => Omit<ReturnType<typeof emitayDocuments>, "taxpayer"> = emitayDocuments,
 ) {
   const rows = await db
     .select()
@@ -400,10 +618,19 @@ export async function runTaxDocuments(
       .from(taxConnection)
       .where(eq(taxConnection.storeId, row.storeId))
     const sealed = row.live ? connection?.liveToken : connection?.testToken
+    const sale = row.kind === "receipt" || row.kind === "invoice"
+    if (sale && !connection?.enabledSince && row.attempts === 0 && !row.remoteId) {
+      await update({
+        state: "blocked",
+        problem: "La emisión electrónica de la tienda está desconectada.",
+      })
+      continue
+    }
     if (!sealed) {
       await update({ state: "blocked", problem: "Revisa las claves en Boletas y facturas." })
       continue
     }
+    let sentToIssuer = Boolean(row.remoteId)
     try {
       const issuer = issuerOf(openSecret(deps.key, row.storeId, sealed))
       const key = `gestoria-${row.id}`
@@ -423,7 +650,7 @@ export async function runTaxDocuments(
       if (
         result.livemode !== row.live ||
         (row.live && result.sunat?.simulated) ||
-        (row.kind !== "void" && result.total !== cents(row.totalCents))
+        (row.kind !== "void" && !matchesTotal(result.total, row.totalCents))
       ) {
         await update({
           state: "blocked",
@@ -431,6 +658,15 @@ export async function runTaxDocuments(
           problem: "Revisa el modo o importe informado por el emisor.",
         })
         continue
+      }
+      if (!sentToIssuer) {
+        await update({
+          state: "pending",
+          remoteId: result.id,
+          number: result.full_number,
+          issueDate: result.issue_date,
+        })
+        sentToIssuer = true
       }
       const problem =
         state === "rejected" ? (result.sunat?.description ?? "SUNAT rechazó el comprobante.") : null
@@ -498,7 +734,6 @@ export async function runTaxDocuments(
           .where(and(eq(taxDocument.id, row.id), eq(taxDocument.attempts, claim.attempts)))
           .returning({ id: taxDocument.id })
         if (!saved) return
-        const sale = row.kind === "receipt" || row.kind === "invoice"
         if (row.live && sale && !connection?.firstLiveAccepted && connection?.liveSince) {
           const scope = and(
             eq(taxConnection.storeId, row.storeId),
@@ -517,7 +752,7 @@ export async function runTaxDocuments(
               .where(scope)
           }
         }
-        if ((state === "accepted" || state === "observed") && row.parentId) {
+        if ((state === "accepted" || state === "observed") && row.parentId && !row.adjustment) {
           await tx
             .update(taxDocument)
             .set({ state: "voided" })
@@ -558,7 +793,8 @@ export async function runTaxDocuments(
         error instanceof EmitayError &&
         error.status >= 400 &&
         error.status < 500 &&
-        error.status !== 429
+        error.status !== 429 &&
+        !sentToIssuer
       ) {
         await update({
           state: "blocked",

@@ -198,7 +198,6 @@ export function IntegrationsPage() {
             : undefined
         }
       />
-      {canEdit && store.country === "PE" ? <TaxIntegrationRow storeId={storeId} /> : null}
       {pending ? (
         <LoadingState message="Consultando tus conexiones…" />
       ) : (
@@ -251,6 +250,17 @@ export function IntegrationsPage() {
                   </li>
                 ) : null}
               </ul>
+            </section>
+          ) : null}
+          {canEdit && store.country === "PE" ? (
+            <section
+              className="overflow-hidden rounded-xl border bg-card"
+              aria-label="Comprobantes"
+            >
+              <h2 className="bg-muted/30 px-4 py-3 text-xs font-semibold uppercase tracking-wide">
+                Comprobantes
+              </h2>
+              <TaxIntegrationRow storeId={storeId} />
             </section>
           ) : null}
           {nothing ? (

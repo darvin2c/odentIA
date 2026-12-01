@@ -962,7 +962,7 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
         id: "factura-pedido",
         q: "La clienta pide factura, ¿cómo se la doy?",
         a: [
-          "Primero, en Configuración, en Datos de la tienda, en «Impuestos», enciende «Doy factura» (necesita tu RUC y un régimen que factura; en Nuevo RUS no se emiten facturas). Si no, todo es boleta y la clienta no llena nada.",
+          "En Integraciones, abre «Boletas y facturas» y enciende «Facturas». Necesita tu RUC y un régimen que permita dar factura. En Nuevo RUS el control queda apagado.",
           "En el pedido, en el menú ⋯, «Pide factura»: su RUC (se revisa al escribirlo), la razón social, la dirección fiscal y el correo. Si ya pidió factura antes en tu tienda, lo que dejes vacío se llena con eso. Pagado, el pedido sale en «Te toca» como «Falta facturar»: copia sus datos, factura en tu sistema y toca «Subir factura (PDF)», o «Ya facturé, sin PDF». Antes de facturar puedes «Corregir la factura» o «Volver a boleta».",
           "Si subes el PDF, la clienta lo encuentra en el enlace de su pedido con «Ver mi factura (PDF)».",
         ],

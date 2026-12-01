@@ -1,5 +1,5 @@
 {
-  "id": "20ec7ed1-0808-4e73-8245-731da3d33167",
+  "id": "42dee68e-029c-4c2a-946f-0fe5a6485803",
   "prevId": "98291546-bd6e-4ecc-9523-74cf92c53359",
   "version": "7",
   "dialect": "postgresql",
@@ -15701,6 +15701,18 @@
           "primaryKey": false,
           "notNull": false
         },
+        "certificate_expires_at": {
+          "name": "certificate_expires_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "sol_user": {
+          "name": "sol_user",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
         "live_since": {
           "name": "live_since",
           "type": "timestamp with time zone",
@@ -15844,6 +15856,18 @@
           "primaryKey": false,
           "notNull": false
         },
+        "adjustment": {
+          "name": "adjustment",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "requested_by": {
+          "name": "requested_by",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
         "remote_id": {
           "name": "remote_id",
           "type": "text",
@@ -15880,6 +15904,24 @@
           "primaryKey": false,
           "notNull": true,
           "default": 0
+        },
+        "xml_key": {
+          "name": "xml_key",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "cdr_key": {
+          "name": "cdr_key",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "email_state": {
+          "name": "email_state",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
         },
         "retry_at": {
           "name": "retry_at",
@@ -15930,7 +15972,7 @@
             }
           ],
           "isUnique": true,
-          "where": "kind in ('void', 'credit_note') and state <> 'rejected'",
+          "where": "kind in ('void', 'credit_note') and state <> 'rejected' and (adjustment is null or state not in ('accepted', 'observed'))",
           "concurrently": false,
           "method": "btree",
           "with": {}
