@@ -66,6 +66,7 @@ import {
   uuidOr404,
 } from "./orders.js"
 import { linkStateIn } from "./payment-gateway.js"
+import { isWallet } from "./payment-methods.js"
 import {
   addCasePhotoIn,
   caseOfExchangeIn,
@@ -729,7 +730,10 @@ function doorKindOf(method: {
   collection: string
 }): DoorKind | null {
   if (method.kind === "cash" || method.kind === "pos") return method.kind
-  if (method.kind === "yape" || method.kind === "plin") return method.kind
+  // La billetera (cualquier nombre) va como «yape»: así la lee gestorIA Reparto, también la versión
+  // ya instalada. «plin» queda para lo de antes.
+  if (method.kind === "plin") return "plin"
+  if (isWallet(method.kind)) return "yape"
   if (method.collection === "on_delivery" && method.typeCode === "10") return "cash"
   if (method.collection === "on_delivery" && method.typeCode === "48") return "pos"
   if (method.collection === "proof" && method.typeCode === "68") return "yape"

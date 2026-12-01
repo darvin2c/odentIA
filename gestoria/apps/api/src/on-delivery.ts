@@ -304,11 +304,13 @@ export function onDeliveryWords(
 
 const upper = (text: string) => text.charAt(0).toUpperCase() + text.slice(1)
 
-/** Cómo se dice cada medio que se cobra en la puerta: por su tipo de UN/CEFACT 4461. */
+/**
+ * Cómo se dice cada medio que se cobra en la puerta: por su tipo de UN/CEFACT 4461. La billetera
+ * (68) va por el nombre que escribió la tienda, sin suponer un país.
+ */
 const DOOR_WORDS: Record<string, string> = {
   "10": "en efectivo",
   "48": "con tarjeta",
-  "68": "con Yape o Plin",
 }
 
 /** Con qué cobra la tienda hoy: sus medios encendidos y si la pasarela cobra de verdad. */

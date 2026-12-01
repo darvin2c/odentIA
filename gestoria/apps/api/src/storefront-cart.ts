@@ -43,9 +43,8 @@ import { COLLECTION_RANK } from "./settings.js"
 import { agencyOf, documentOf, pickupLine } from "./sofi/tools.js"
 import { holdHoursIn } from "./stock-holds.js"
 import { FEW, flashEndsText } from "./storefront.js"
-import { storeClockIn } from "./time.js"
 import { StoreError } from "./stores.js"
-import { addDays } from "./time.js"
+import { addDays, storeClockIn } from "./time.js"
 
 /**
  * El carrito de la vitrina pública (`/public/stores/:link/carts`): guardado en la base, sin cuenta.
@@ -548,6 +547,7 @@ async function paymentMethodsIn(tx: Db, storeId: string) {
         kind: storePaymentMethod.kind,
         collection: storePaymentMethod.collection,
         phone: storePaymentMethod.phone,
+        alias: storePaymentMethod.alias,
         holder: storePaymentMethod.holder,
         cci: storePaymentMethod.cci,
         accountNumber: storePaymentMethod.accountNumber,
@@ -1166,7 +1166,9 @@ export async function orderCart(
         now,
       })
       if (quoted.quote && quoted.quote.totalCents !== input.seenTotalCents)
-        throw cartChanged("Cambió el precio de algo de tu carrito (una oferta terminó). Revisa tu total.")
+        throw cartChanged(
+          "Cambió el precio de algo de tu carrito (una oferta terminó). Revisa tu total.",
+        )
     }
     const [previous] = await tx
       .select({ customerId: saleOrder.customerId })
