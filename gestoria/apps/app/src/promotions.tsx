@@ -92,7 +92,11 @@ function sellingText(promo: Promo) {
   const unit = unitWord(promo.items[0]?.industry ?? null, true)
   if (promo.unitLimit !== null) return `${promo.unitsSold} de ${promo.unitLimit} ${unit}`
   if (promo.unitsSold === 0)
-    return promo.state === "scheduled" ? "Aún no empieza" : "Sin ventas todavía"
+    return promo.state === "scheduled"
+      ? "Aún no empieza"
+      : promo.state === "ended"
+        ? "sin ventas"
+        : "Sin ventas todavía"
   return `${promo.unitsSold} ${unitWord(promo.items[0]?.industry ?? null, promo.unitsSold !== 1)}`
 }
 
@@ -414,7 +418,9 @@ function PromotionDetail({
           <p className="text-muted-foreground">
             {promo.unitsSold > 0 && promo.unitLimit === null
               ? `Pedidos: ${sellingText(promo)}. «Te quedó» cuenta solo los pagados.`
-              : `Va vendiendo: ${sellingText(promo)}.`}
+              : promo.state === "ended"
+                ? `Vendió: ${sellingText(promo)}.`
+                : `Va vendiendo: ${sellingText(promo)}.`}
           </p>
         </div>
         <div className="flex flex-col gap-2 text-sm">
