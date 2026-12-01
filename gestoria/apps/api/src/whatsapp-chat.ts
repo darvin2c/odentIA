@@ -6,7 +6,7 @@ import {
   storefrontCart,
 } from "@gestoria/db"
 import type { WhatsAppInteractive, WhatsAppOrder } from "@odentia/channels"
-import { and, desc, eq, inArray, sql } from "drizzle-orm"
+import { and, desc, eq, inArray, isNull, sql } from "drizzle-orm"
 import { z } from "zod"
 import { cartOrdersIn, createConversationCartIn } from "./storefront-cart.js"
 
@@ -35,6 +35,8 @@ export const whatsappExtra = z.discriminatedUnion("type", [
           name: z.string().max(120),
           priceCents: z.number().int().nonnegative(),
           listCents: z.number().int().nonnegative().nullable(),
+          /** Las variantes tienen precios distintos: la tarjeta dice «Desde». */
+          from: z.boolean().optional(),
           photoId: z.uuid(),
         }),
       )
@@ -112,7 +114,7 @@ export async function interactiveOf(
       card.listCents && card.listCents > card.priceCents ? `${money(card.listCents, extra.currency)} → ` : ""
     cards.push({
       imageUrl: url,
-      body: `${card.name}\n${before}${price}`,
+      body: `${card.name}\n${card.from ? "Desde " : ""}${before}${price}`,
       reply: { id: `want:${card.productId}`, title: "Lo quiero" },
     })
   }
@@ -205,8 +207,18 @@ export async function readWhatsAppCart(
         })
         .from(productVariant)
         .innerJoin(product, eq(product.id, productVariant.productId))
-        .where(and(eq(productVariant.storeId, storeId), inArray(productVariant.sku, codes)))
+        .where(
+          and(
+            eq(productVariant.storeId, storeId),
+            inArray(productVariant.sku, codes),
+            isNull(productVariant.removedAt),
+            sql`${product.status} is distinct from 'discontinued'`,
+          ),
+        )
     : []
+  const asked = new Map<string, number>()
+  for (const item of order.items)
+    asked.set(item.retailerId, (asked.get(item.retailerId) ?? 0) + item.quantity)
   return order.items.map((item) => {
     const row = rows.find((r) => r.sku === item.retailerId)
     return {
@@ -215,7 +227,7 @@ export async function readWhatsAppCart(
       seenCents: item.itemPrice === null ? null : Math.round(item.itemPrice * 100),
       variantId: row?.id ?? null,
       name: row ? `${row.name}${row.values.length ? ` ${row.values.join(" ")}` : ""}` : null,
-      soldOut: row ? row.stock < item.quantity : false,
+      soldOut: row ? row.stock < (asked.get(item.retailerId) ?? item.quantity) : false,
     }
   })
 }
@@ -253,7 +265,8 @@ export async function putLinesIn(
   conversationId: string,
   lines: StorefrontCartLine[],
   mode: "add" | "replace",
-) {
+  retry = true,
+): Promise<StorefrontCartLine[]> {
   const [last] = await tx
     .select()
     .from(storefrontCart)
@@ -283,10 +296,16 @@ export async function putLinesIn(
           },
           cart.lines.map((l) => ({ ...l })),
         )
-  await tx
+  const [saved] = await tx
     .update(storefrontCart)
     .set({ lines: next.slice(0, 10), version: cart.version + 1, updatedAt: sql`now()` })
-    .where(eq(storefrontCart.id, cart.id))
+    .where(and(eq(storefrontCart.id, cart.id), eq(storefrontCart.version, cart.version)))
+    .returning({ id: storefrontCart.id })
+  // La vitrina lo cambió a la vez: se vuelve a leer una vez, nunca se pisa lo suyo en silencio.
+  if (!saved) {
+    if (!retry) throw new Error("El carrito cambió mientras se actualizaba")
+    return putLinesIn(tx, storeId, conversationId, lines, mode, false)
+  }
   return next.slice(0, 10)
 }
 

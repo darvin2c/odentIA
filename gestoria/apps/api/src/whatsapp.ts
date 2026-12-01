@@ -18,7 +18,6 @@ import {
   exchangeSignupCode,
   type InboundContent,
   inspectOwnAppToken,
-  isWhatsAppAccountFailure,
   listAccountNumbers,
   markWhatsAppRead,
   MetaSignupError,
@@ -30,6 +29,7 @@ import {
   subscribeAppToAccount,
   sendWhatsAppInteractive,
   verifyMetaChallenge,
+  WHATSAPP_TOKEN_REJECTED_CODE,
   type WhatsAppInteractive,
   type WhatsAppOrder,
   whatsappCloudApiAdapter,
@@ -587,6 +587,13 @@ export async function connectWhatsAppWithFacebook(
   const app = deps.app
   const key = deps.secretsKey
   if (!app || !key || !facebookSignupOf(deps)) throw unavailable()
+  // gestorIA conecta el número que sigue en la app WhatsApp Business del celular (decisión 3). Un
+  // número nuevo pediría registrarlo con un PIN de la tienda: no se ofrece.
+  if (input.businessApp !== true)
+    throw signupError(
+      "SIGNUP_NOT_BUSINESS_APP",
+      `Conecta el número que usas en tu app WhatsApp Business del celular. ${NOTHING}`,
+    )
   const now = deps.now?.() ?? new Date()
   tryBudget(storeId, now.getTime())
   const meta = { fetch: deps.fetch }
@@ -1018,18 +1025,25 @@ async function accountEventsIn(
   wabaId: string,
   events: { kind: "removed" | "reconnected"; reason: string | null }[],
 ) {
-  const [line] = await ownerDb
-    .select({ storeId: storeWhatsapp.storeId })
-    .from(storeWhatsapp)
-    .where(eq(storeWhatsapp.wabaId, wabaId))
-  if (!line || (deps.storeId && deps.storeId !== line.storeId)) return
+  // Una cuenta puede tener varios números, cada uno en su tienda: el aviso es de la cuenta entera.
+  const lines = (
+    await ownerDb
+      .select({ storeId: storeWhatsapp.storeId })
+      .from(storeWhatsapp)
+      .where(eq(storeWhatsapp.wabaId, wabaId))
+  ).filter((line) => !deps.storeId || deps.storeId === line.storeId)
   const last = events.at(-1)
-  if (!last) return
+  if (!last || lines.length === 0) return
   if (last.kind === "reconnected") {
     await ownerDb
       .update(storeWhatsapp)
       .set({ lostAt: null, lostReason: null })
-      .where(eq(storeWhatsapp.storeId, line.storeId))
+      .where(
+        inArray(
+          storeWhatsapp.storeId,
+          lines.map((line) => line.storeId),
+        ),
+      )
     return
   }
   const known = [
@@ -1041,11 +1055,12 @@ async function accountEventsIn(
     "number_changed",
     "re_registered",
   ]
-  await markLost(
-    ownerDb,
-    line.storeId,
-    (last.reason && known.includes(last.reason) ? last.reason : "unknown") as WhatsappLostReason,
-  )
+  for (const line of lines)
+    await markLost(
+      ownerDb,
+      line.storeId,
+      (last.reason && known.includes(last.reason) ? last.reason : "unknown") as WhatsappLostReason,
+    )
 }
 
 /**
@@ -1390,12 +1405,24 @@ export async function sendWhatsApp(
           .listTemplates?.(line.config, { fetch: deps.fetch })
           .catch(() => null)
         const ready = rows
-          ? await noticeMessage(ownerDb, message.storeId, message.detail.orderId, notice, rows, mediaKey)
+          ? await noticeMessage(
+              ownerDb,
+              message.storeId,
+              message.detail.orderId,
+              notice,
+              rows,
+              mediaKey,
+            ).catch(() => null)
           : null
         if (!ready?.kind) {
+          const why = ready?.reason
           await finish(
-            ready?.reason === "off" ? "out_of_window" : "waiting_template",
-            ready?.reason === "off" ? { error: "La tienda apagó este aviso" } : {},
+            why === "off" || why === "no_order" ? "out_of_window" : "waiting_template",
+            why === "off"
+              ? { error: "La tienda apagó este aviso" }
+              : why === "no_order"
+                ? { error: "El pedido ya no está" }
+                : {},
           )
           run.late++
           return
@@ -1449,8 +1476,25 @@ export async function sendWhatsApp(
           interactive = { type: "link", body: button.body, button: { title: "Ver mi pedido", url: button.url } }
       }
       try {
+        const plain = () =>
+          sendContent(
+            whatsappCloudApiAdapter,
+            line.config,
+            { to: message.thread!, kind: { type: "text", text: message.text } },
+            null,
+            deps.attachments,
+            { fetch: deps.fetch },
+          )
         const { externalId } = interactive
-          ? await sendWhatsAppInteractive(line.config, message.thread, interactive, { fetch: deps.fetch })
+          ? // Meta dijo que no a la forma (no salió): sale el texto, que no se duplica.
+            await sendWhatsAppInteractive(line.config, message.thread, interactive, {
+              fetch: deps.fetch,
+            }).catch((error: unknown) => {
+              if (!(error instanceof ProviderRejectedError) || error.code === WHATSAPP_TOKEN_REJECTED_CODE)
+                throw error
+              console.warn("gestoria-api: WhatsApp no aceptó el mensaje interactivo; sale el texto", error.message)
+              return plain()
+            })
           : await sendContent(
               whatsappCloudApiAdapter,
               line.config,
@@ -1489,7 +1533,8 @@ export async function sendWhatsApp(
         if (error instanceof ProviderRejectedError) {
           await finish("rejected", { error: error.message })
           // Meta ya no acepta la clave: se cayó (aviso al Dueño y franja en la Bandeja).
-          if (isWhatsAppAccountFailure(error.message)) await markLost(ownerDb, message.storeId, "token")
+          if (error.code === WHATSAPP_TOKEN_REJECTED_CODE)
+            await markLost(ownerDb, message.storeId, "token")
           run.failed++
         } else {
           await finish("in_doubt", {
@@ -1519,7 +1564,7 @@ async function templateLinkIn(
   if (!row?.link) return null
   const [order] = await ownerDb.execute<{ id: string }>(sql`
     select id from sale_order where store_id = ${storeId} and conversation_id = ${chatId}
-      and not test order by created_at desc limit 1`)
+      and not test and state <> 'cancelled' order by created_at desc limit 1`)
   if (!order) return false
   const url = await ownerDb.transaction((tx) =>
     storefrontOrderUrl(tx as unknown as Db, storeId, order.id, key),

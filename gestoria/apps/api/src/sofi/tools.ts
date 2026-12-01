@@ -99,6 +99,7 @@ import {
 } from "./return-tools.js"
 import { amountsIn, percentsIn } from "./review.js"
 import { ToolProblem } from "./tool-problem.js"
+import { conversationCartLinesIn } from "../storefront-cart.js"
 import { CAROUSEL_CARDS, putLinesIn, type WhatsAppExtra } from "../whatsapp-chat.js"
 
 /**
@@ -2026,6 +2027,8 @@ async function showProducts(ctx: SofiToolContext, args: z.infer<typeof SCHEMAS.s
       const sellable = mine.filter(
         (v) =>
           v.stock > 0 &&
+          v.status !== "discontinued" &&
+          !v.removedAt &&
           (!size || v.optionValues.some((value) => plain(value) === size)),
       )
       if (sellable.length === 0) {
@@ -2058,6 +2061,7 @@ async function showProducts(ctx: SofiToolContext, args: z.infer<typeof SCHEMAS.s
         productId: id,
         name: name.slice(0, 120),
         priceCents,
+        ...(new Set(prices).size > 1 ? { from: true } : {}),
         listCents: listCents > priceCents ? listCents : null,
         photoId: first.id,
       })
@@ -2127,7 +2131,10 @@ async function addToCart(ctx: SofiToolContext, args: z.infer<typeof SCHEMAS.add_
     ).filter((v) => v.id === args.variant_id)
     if (!variant || variant.status === "discontinued")
       throw new ToolProblem("Esa variante no está en el catálogo", "DATOS")
-    if (variant.stock < args.quantity)
+    const inCart = (await conversationCartLinesIn(tx, ctx.storeId, ctx.conversationId)).find(
+      (line) => line.variantId === variant.id,
+    )
+    if (variant.stock < args.quantity + (inCart?.quantity ?? 0))
       return {
         ok: false,
         problem:

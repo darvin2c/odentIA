@@ -219,6 +219,16 @@ function SofiContent() {
           onClick: () => setTesting(true),
         }}
       />
+      {/* Las frases para empezar son del número de WhatsApp: se cambian allá (lienzo de WhatsApp, decisión 5). */}
+      {store.permissions.includes("settings") ? (
+        <Link
+          to="/s/$id/settings/integrations/whatsapp/profile"
+          params={{ id: store.id }}
+          className="inline-flex min-h-11 w-fit items-center text-sm font-medium text-primary hover:underline"
+        >
+          Frases para empezar en WhatsApp
+        </Link>
+      ) : null}
       {overview.isPending ? <LoadingState message="Cargando a Sofi" /> : null}
       {overview.isError ? (
         <ErrorState

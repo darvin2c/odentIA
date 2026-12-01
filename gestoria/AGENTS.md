@@ -938,6 +938,35 @@ La app del Grupo Sallca para quien vende productos con envío por WhatsApp, Inst
   `pnpm --filter @gestoria/api eval:sofi` (banco `apps/api/eval/sofi.json`), un solo juez para
   las dos versiones (`--juzgar=a.json,b.json`). Las pruebas usan un modelo controlado, nunca la red.
 
+## WhatsApp conectado (lienzo «WhatsApp: lo que nos falta»)
+
+- Se conecta con «Conectar con Facebook» (registro insertado, `connectWhatsAppWithFacebook`) en el
+  modo que conserva la app WhatsApp Business del celular; pegar los datos (`connectWhatsApp`) queda
+  solo para la tienda demo (`DEMO_STORE`) y cuando el servidor no tiene `GESTORIA_META_CONFIG_ID`.
+  gestorIA no escribe la ruta dentro de la app: «Meta te dice dónde tocar en tu app». No trae los
+  chats de antes. El paso «Conecta tu WhatsApp» cuenta solo con «Conectar con Facebook» en el
+  servidor (`configureChats`).
+- «Se cayó» es `store_whatsapp.lost_at` con su motivo: lo anota el sistema por `account_update` o
+  por una clave que Meta ya no acepta; volver a conectar lo limpia. Con el número caído no sale
+  nada: queda esperando. Avisa al celular de quien tiene `settings` (`whatsapp` de
+  `PUSH_KIND_INFO`) y la Bandeja lo dice a todo el equipo.
+- El perfil y las frases para empezar son de cada tienda (`store_whatsapp_profile`; nulo: las
+  sugeridas, vacío: ninguna) y se cambian en Integraciones › WhatsApp, no en Sofi. Si Meta no deja
+  escribirlos, se dice y nada falla.
+- Los cuatro avisos del pedido (`whatsapp-notices.ts`) llevan el mismo texto sugerido en todas las
+  tiendas, sin palabras de un país, y salen solo pasadas las 24 horas, con el botón a la página del
+  pedido. La tienda ajusta las palabras (otro mensaje aprobado, `_t<versión>`; mientras, sale el
+  sugerido) o apaga uno (`store_whatsapp_notice`). Nunca llevan una oferta.
+- Lo que solo existe en WhatsApp va en `detail.whatsapp` del mensaje (`whatsapp-chat.ts`), nunca
+  como texto para el modelo: el carrusel de Sofi (`show_products`, hasta 6 tarjetas con el precio
+  de la tienda, sin agotados ni sin foto, botón «Lo quiero»), las opciones (`offer_choices`) y
+  pedir la ubicación (`ask_location`). La página del pedido en un texto sale como «Ver mi pedido».
+  En Instagram, Messenger, la web y la prueba esas herramientas responden que no existen.
+- «Lo quiero» llega con el producto (`wantedProductId`) y `add_to_cart` lo pone en el carrito de
+  la conversación (el de la vitrina); el carrito de WhatsApp (`order`) pasa ahí con el precio de
+  hoy, por su código (`sku`). Ninguno separa stock: se separa al pedir.
+- «Escribiendo…» y leído salen solo si Sofi va a responder ese chat (`typingIn`).
+
 ## El perfil de la clienta (ADR 0240)
 
 - Argos perfila solo (`apps/api/src/sofi/profiling.ts`, en su vuelta) y la ficha lo muestra

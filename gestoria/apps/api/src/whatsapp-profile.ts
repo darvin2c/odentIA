@@ -172,15 +172,17 @@ export async function applyProfile(
   const facts = await profileFactsIn(ownerDb, storeId)
   let problem: string | null = null
   try {
-    const profile = await updateWhatsAppProfile(
-      config,
-      {
-        ...(facts.website ? { websites: [facts.website] } : {}),
-        ...(facts.industry ? { vertical: VERTICAL[facts.industry] } : {}),
-      },
-      deps,
-    )
-    if (!profile.ok) problem = profile.reason
+    if (facts.website || facts.industry) {
+      const profile = await updateWhatsAppProfile(
+        config,
+        {
+          ...(facts.website ? { websites: [facts.website] } : {}),
+          ...(facts.industry ? { vertical: VERTICAL[facts.industry] } : {}),
+        },
+        deps,
+      )
+      if (!profile.ok) problem = profile.reason
+    }
     const prompts = await setWhatsAppIceBreakers(config, iceBreakersOf(facts), deps)
     if (!prompts.ok) problem ??= prompts.reason
   } catch (error) {

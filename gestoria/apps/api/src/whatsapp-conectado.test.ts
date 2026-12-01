@@ -345,6 +345,14 @@ describe("conectar con Facebook", () => {
     expect(JSON.stringify(status.json)).not.toContain(TOKEN)
   })
 
+  it("un número que no está en la app WhatsApp Business no se conecta", async () => {
+    asked.length = 0
+    const sent = await signup("rosa", { businessApp: false, phoneNumberId: NUMBER_ID })
+    expect(sent.status).toBe(400)
+    expect(sent.json.error.code).toBe("SIGNUP_NOT_BUSINESS_APP")
+    expect(asked).toHaveLength(0)
+  })
+
   it("un número de otra tienda no se conecta, sin decir cuál", async () => {
     await db.ownerDb
       .update(storeWhatsapp)
@@ -543,6 +551,39 @@ describe("lo que sale por WhatsApp", () => {
       `want:${secondProduct}`,
     ])
     expect(cards[0]?.body.text).toContain("189")
+  })
+
+  it("si WhatsApp no acepta el carrusel, sale el texto y la clienta no se queda sin respuesta", async () => {
+    const chat = await ensureChat()
+    meta.set(`POST /v25.0/${NUMBER_ID}/messages`, (_url, init) => {
+      const body = JSON.parse(String(init.body)) as Json
+      if (body.type === "interactive") return json({ error: { code: 131009, message: "bad" } }, 400)
+      return json({ messages: [{ id: "wamid.texto" }] })
+    })
+    const [saved] = await db.ownerDb
+      .insert(conversationMessage)
+      .values({
+        storeId,
+        conversationId: chat.id,
+        author: "sofi",
+        actorUserId: "agente:sofi",
+        text: "Mira estos dos: Botín Lima y Botín Cusco.",
+        delivery: "unsent",
+        detail: {
+          whatsapp: {
+            type: "products",
+            currency: "PEN",
+            cards: [
+              { productId, name: "Botín Lima", priceCents: 18900, listCents: null, photoId },
+              { productId: secondProduct, name: "Botín Cusco", priceCents: 19900, listCents: null, photoId },
+            ],
+          },
+        },
+      })
+      .returning({ id: conversationMessage.id })
+    await sendWhatsApp(db.ownerDb, deps)
+    const [send] = await db.ownerDb.select().from(whatsappSend).where(eq(whatsappSend.messageId, saved!.id))
+    expect(send).toMatchObject({ state: "sent", externalId: "wamid.texto" })
   })
 
   it("la página del pedido sale como el botón «Ver mi pedido», sin la dirección a la vista", async () => {
