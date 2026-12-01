@@ -1,13 +1,12 @@
 import type { OutboundMessage, ProviderTemplate } from "@odentia/channels"
 
+/**
+ * Lo que gestorIA sabe enviar: aprobado, sin encabezado con datos y con hasta 10 datos. Lleva
+ * también los de botón de respuesta y los de botón que abre la página del pedido (lienzo «WhatsApp:
+ * lo que nos falta», tablero 06): ese botón se completa con el pedido del chat al enviar.
+ */
 export function usableTemplate(row: ProviderTemplate) {
-  return (
-    row.status === "aprobada" &&
-    !row.unsupported &&
-    !row.link &&
-    !row.buttons.length &&
-    row.variables <= 10
-  )
+  return row.status === "aprobada" && !row.unsupported && row.variables <= 10
 }
 
 /** Solo sale el cuerpo aprobado que reproduce el texto. Los importes y las referencias se conservan. */

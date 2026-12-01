@@ -1557,7 +1557,15 @@ export async function inboxTemplates(
     const rows = await whatsappCloudApiAdapter.listTemplates?.(line.config, { fetch: deps.fetch })
     return (rows ?? [])
       .filter(usableTemplate)
-      .map(({ name, language, body, variables }) => ({ name, language, body, variables }))
+      .map(({ name, language, body, variables, buttons, link }) => ({
+        name,
+        language,
+        body,
+        variables,
+        buttons,
+        // El botón abre la página del último pedido del chat: se ve antes de enviar.
+        link: link ? link.title : null,
+      }))
   } catch {
     throw new StoreError(
       503,
