@@ -251,7 +251,7 @@ const lowerFirst = (text: string) => text.charAt(0).toLowerCase() + text.slice(1
 /** Cómo paga antes si no se puede al recibir: su link, o la captura, o lo que diga una persona. */
 export function payBeforeWords(ways: Pick<OnDeliveryWays, "link" | "captures">): string {
   if (ways.link)
-    return "Te dejo tu link de pago: pagas con Yape, Plin o tarjeta y tu pedido sale igual en su día."
+    return "Te dejo tu link de pago: pagas en línea y tu pedido sale igual en su día."
   if (ways.captures.length > 0)
     return `Puedes pagarlo antes por ${listOf(ways.captures)} y me mandas la captura: tu pedido sale igual en su día.`
   return "Una persona de la tienda te dice cómo pagarlo antes, y tu pedido sale igual en su día."
@@ -304,11 +304,13 @@ export function onDeliveryWords(
 
 const upper = (text: string) => text.charAt(0).toUpperCase() + text.slice(1)
 
-/** Cómo se dice cada medio que se cobra en la puerta: por su tipo de UN/CEFACT 4461. */
+/**
+ * Cómo se dice cada medio que se cobra en la puerta: por su tipo de UN/CEFACT 4461. La billetera
+ * (68) va por el nombre que escribió la tienda, sin suponer un país.
+ */
 const DOOR_WORDS: Record<string, string> = {
   "10": "en efectivo",
   "48": "con tarjeta",
-  "68": "con Yape o Plin",
 }
 
 /** Con qué cobra la tienda hoy: sus medios encendidos y si la pasarela cobra de verdad. */

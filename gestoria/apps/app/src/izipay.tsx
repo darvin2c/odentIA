@@ -18,6 +18,7 @@ import { GATEWAY_NAMES, GATEWAY_RELATED_KEYS, type GatewayProvider } from "./lib
 import { when } from "./lib/orders"
 import { money } from "./lib/store"
 import { trialCents } from "./mercado-pago"
+import { GatewaySwitchNotice } from "./gateway-switch"
 import { StoreHeader, useMe, useStoreContext } from "./stores"
 
 export const IZIPAY_KEY = (storeId: string) => ["izipay", storeId]
@@ -71,6 +72,11 @@ export function IzipayPage() {
     <>
       <IntegrationsCrumb name="Izipay" />
       <StoreHeader title="Izipay" />
+      <GatewaySwitchNotice
+        storeId={store.id}
+        provider="izipay"
+        canEdit={store.permissions.includes("settings")}
+      />
       <IzipayCard
         storeId={store.id}
         currency={store.currency}
@@ -357,7 +363,7 @@ function IzipayCard({
     body = (
       <div className="flex flex-col gap-3">
         <div className="flex min-w-0 flex-col gap-0.5">
-          <span className="font-semibold">Cobrar con link</span>
+          <span className="font-semibold">Cobrar en línea</span>
           <span className="text-sm text-muted-foreground">
             El dinero llega a tu cuenta de Izipay, no a gestorIA. Puedes desconectarla cuando
             quieras.
@@ -474,7 +480,7 @@ function IzipayCard({
     >
       <div className="px-5 py-4">
         <h2 id="izipay-link" className="font-semibold">
-          Tu cuenta para cobrar con link
+          Tu cuenta para cobrar en línea
         </h2>
         <p className="text-sm text-muted-foreground">
           La clienta paga en la ventana de Izipay, dentro de la página de su pedido.
@@ -928,7 +934,7 @@ function DisconnectDrawer({
     >
       <div className="flex flex-col gap-3 text-sm">
         <p>
-          Sofi deja de cobrar con Izipay. Si Izipay cobraba tus links, desde ahora cobra la otra
+          Sofi deja de cobrar con Izipay. Si Izipay cobraba en línea, desde ahora cobra la otra
           pasarela conectada.
         </p>
         <p className="text-muted-foreground">

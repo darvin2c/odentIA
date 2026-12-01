@@ -61,7 +61,7 @@ export function buildSetupChecklist(
       activePaths: [`${CONFIG_PATH}/payment-methods`, `${CONFIG_PATH}/delivery`],
       hint:
         facts.payments.length === 0
-          ? "elige cómo te pagan (Yape, Plin, transferencia o al recibir) y tus formas de entrega."
+          ? "elige cómo te pagan (billetera, transferencia o al recibir) y tus formas de entrega."
           : "elige cómo entregas tus pedidos (reparto propio, recojo en tienda o agencia).",
     },
   ]

@@ -128,7 +128,7 @@ export async function seedDemoReturns(
   const reparto = await idOf(storeDeliveryMethod, "Reparto en Lima")
   const provincia = await idOf(storeDeliveryMethod, "Envío a provincia")
   const yape = await idOf(storePaymentMethod, "Yape")
-  const link = await idOf(storePaymentMethod, "Link de pago (Yape o tarjeta)")
+  const link = await idOf(storePaymentMethod, "Pago en línea")
   const [kevin] = await tx
     .select({ id: storeCourier.id })
     .from(storeCourier)
@@ -161,7 +161,7 @@ export async function seedDemoReturns(
         kind: "link",
         status: "confirmed",
         amountCents: order.totalCents,
-        methodName: "Link de pago (Yape o tarjeta)",
+        methodName: "Pago en línea",
         methodType: "68",
         provider: "mercadopago",
         providerRef: `demo-${order.number}`,

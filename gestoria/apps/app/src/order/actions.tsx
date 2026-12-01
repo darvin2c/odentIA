@@ -658,7 +658,7 @@ function Receipt({ order }: { order: OrderDetail }) {
 
 /* ---------------------------------------------------------------------- el link de pago */
 
-/** «Crear link de pago»: se crea al confirmar y se copia para pegarlo en la conversación. */
+/** «Copiar enlace del pedido»: se crea al confirmar y se copia para pegarlo en la conversación. */
 function PaymentLink({ order }: { order: OrderDetail }) {
   const { store } = useStoreContext()
   const drawer = useInDrawer()
@@ -677,29 +677,34 @@ function PaymentLink({ order }: { order: OrderDetail }) {
   const copy = async (text: string) => {
     try {
       await navigator.clipboard.writeText(text)
-      toast.success("Link copiado. Pégalo en la conversación con la clienta.")
+      toast.success("Enlace copiado. Pégalo en la conversación con la clienta.")
     } catch {
-      toast.error("No se pudo copiar: selecciona el link y cópialo.")
+      toast.error("No se pudo copiar: selecciona el enlace y cópialo.")
     }
   }
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-col gap-0.5">
-        <h3 className="font-heading text-base font-semibold">Link de pago</h3>
+        <h3 className="font-heading text-base font-semibold">Pago en línea</h3>
         <p className="text-sm text-muted-foreground">
-          Por {money(order.totalCents, order.currency)}. Cuando pague con el link, el pedido pasa a
-          pagado solo.
+          Por {money(order.totalCents, order.currency)}. Es la página de su pedido: cuando pague en
+          línea, el pedido pasa a pagado solo.
         </p>
       </div>
       {url ? (
-        <Input readOnly value={url} aria-label="Link de pago" onFocus={(e) => e.target.select()} />
+        <Input
+          readOnly
+          value={url}
+          aria-label="Enlace del pedido"
+          onFocus={(e) => e.target.select()}
+        />
       ) : null}
       {link.isError ? (
         <p role="alert" className="text-sm text-danger">
           {link.error.message}
         </p>
       ) : null}
-      {link.isPending ? <LoadingState message="Creando el link…" /> : null}
+      {link.isPending ? <LoadingState message="Preparando el enlace…" /> : null}
       <ActionButtons>
         {drawer.back ? (
           <Button type="button" variant="outline" onClick={drawer.back}>
@@ -718,7 +723,7 @@ function PaymentLink({ order }: { order: OrderDetail }) {
             </Button>
             <Button type="button" className="basis-40 grow-[2]" onClick={() => void copy(url)}>
               <Copy aria-hidden />
-              Copiar el link
+              Copiar el enlace
             </Button>
           </>
         ) : (
@@ -728,7 +733,7 @@ function PaymentLink({ order }: { order: OrderDetail }) {
             disabled={link.isPending || order.priceExpired}
             onClick={() => link.mutate(false)}
           >
-            Crear el link de pago
+            Copiar enlace del pedido
           </Button>
         )}
       </ActionButtons>
