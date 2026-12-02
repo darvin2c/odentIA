@@ -8,6 +8,8 @@ import {
   VpSofiBubble,
   VpWhatsAppIcon,
 } from "@gestoria/app/storefront/product"
+import type { CustomerPolicy } from "@gestoria/app/storefront/lib"
+import { CustomerReturns } from "@gestoria/app/storefront/returns"
 import { ShoppingBag } from "lucide-react"
 import { type ChangeEvent, useEffect, useRef, useState } from "react"
 import { homeHref } from "../lib/catalog"
@@ -87,6 +89,10 @@ export interface PublicOrderSummary {
   discountCents?: number
   totalCents: number
   deliveryCents: number
+  /** En el pedido de un cambio: el monto fijo por cambio de la tienda. */
+  exchangeFeeCents?: number
+  /** Cambios y devoluciones, completa y con su envío; nulo si la tienda todavía no eligió. */
+  returns?: CustomerPolicy | null
   delivery: {
     name: string
     type?: string
@@ -452,10 +458,23 @@ export function OrderPageView({
         <span>{shippingLabel}</span>
         <span>{summary.deliveryCents ? m(summary.deliveryCents) : "Gratis"}</span>
       </div>
+      {summary.exchangeFeeCents ? (
+        <div className="vp-row">
+          <span>Cargo por cambio</span>
+          <span>{m(summary.exchangeFeeCents)}</span>
+        </div>
+      ) : null}
     </>
   )
 
-  const orderItemsBox = (
+  // Cambios y devoluciones va con lo que pidió, completa (tablero 06, 3).
+  const returnsBox = summary.returns ? (
+    <div className="vp-box">
+      <CustomerReturns policy={summary.returns} open />
+    </div>
+  ) : null
+
+  const itemsBox = (
     <section className="vp-box" aria-label="Productos">
       <div className="cab">
         <h2>
@@ -495,6 +514,13 @@ export function OrderPageView({
         </div>
       </div>
     </section>
+  )
+
+  const orderItemsBox = (
+    <>
+      {itemsBox}
+      {returnsBox}
+    </>
   )
 
   const deliveryBox = (

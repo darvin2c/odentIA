@@ -57,7 +57,6 @@ export interface SofiOverview {
 /** Lo que falta para que Sofi venda: va en naranja, arriba de «Lo que sabe». */
 export type SofiMissing = "delivery" | "payment" | "hours" | "policy"
 
-
 /**
  * «Lo que sabe» (lienzo «gestorIA · Sofi, solo lo suyo», tablero 04): todo lo de cara a la clienta
  * que Sofi lee, por de dónde sale, como lo dice el servidor (`sofi/sources.ts`).

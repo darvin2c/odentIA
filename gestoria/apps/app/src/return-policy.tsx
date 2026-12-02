@@ -1,50 +1,66 @@
-import { Badge, Field, FieldGroup, FieldLabel, toast } from "@odentia/ui"
+import {
+  Badge,
+  Button,
+  cn,
+  FieldGroup,
+  Input,
+  RadioGroup,
+  RadioGroupItem,
+  Textarea,
+  toast,
+} from "@odentia/ui"
 import { Switch } from "@odentia/ui/components/switch"
 import {
+  AiSuggestion,
   ErrorState,
+  FormDrawer,
   FormFieldGroup,
-  FormPanel,
   RadioChips,
   SkeletonRegion,
   useAppForm,
   useFormSurface,
 } from "@odentia/ui-patterns"
 import { useStore } from "@tanstack/react-form"
-import { useQuery, useQueryClient } from "@tanstack/react-query"
-import { useNavigate } from "@tanstack/react-router"
-import { ScrollText, Sparkles } from "lucide-react"
-import { type ReactNode, useEffect, useId, useMemo, useState } from "react"
-import { ToggleField } from "./fields"
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
+import { Link } from "@tanstack/react-router"
+import { CircleCheck, Lock, Plus, ShoppingBag, Trash2, WandSparkles } from "lucide-react"
+import { type ReactNode, useEffect, useId, useMemo, useRef, useState } from "react"
+import { MoneyInput } from "./fields"
+import { improveText } from "./lib/ai"
 import { api } from "./lib/api"
 import {
-  CREDIT_OPTIONS,
-  DAY_OPTIONS,
-  FIRST_OPTIONS,
-  FREE_OPTIONS,
-  MONEY_OPTIONS,
-  NO_STOCK_OPTIONS,
-  NOT_EXCHANGED_OPTIONS,
-  type NotExchanged,
-  ON_SALE_OPTIONS,
-  type PolicyExample,
+  COST_OPTIONS,
+  CREDIT_MONTHS_OPTIONS,
+  type CustomerLine,
+  type CustomerPolicy,
+  DAY_PRESETS,
+  FAULT_OFFER_OPTIONS,
+  FAULT_SHIPPING_OPTIONS,
+  type PolicyPart,
   type PolicyPreview,
   type PolicyScreen,
-  REFUND_OPTIONS,
+  PRICE_DOWN_OPTIONS,
+  PRICE_UP_OPTIONS,
   type ReturnPolicy,
-  type ReturnRubro,
-  SHIPPING_OPTIONS,
+  type ReturnRule,
+  RULE_KIND_OPTIONS,
+  type RuleKind,
+  ruleTarget,
+  ruleText,
   WHEN_OPTIONS,
 } from "./lib/return-policy"
-import { CONFIG_HOME_PATH } from "./lib/settings"
+import { type CatalogItem, money, moneyInput, readMoney } from "./lib/store"
+import { PolicyText } from "./storefront/returns"
 import { StoreHeader, useStoreContext } from "./stores"
 import { DurationChips } from "./warranty-fields"
 
 /**
- * La política de cambios y devoluciones (lienzo de Pedidos, tablero 11; Configuración › Vender):
- * parte de la recomendada del rubro y la tienda la ajusta. Todo se elige. A la derecha, «Así lo dice
- * Sofi» cambia mientras se edita: son las frases que el servidor arma con esta política, las mismas
- * que Sofi le dirá a la clienta (nunca un texto de la pantalla). Sofi, «Te toca» y cada cambio la
- * siguen; los que esperan aprobación se vuelven a evaluar con la nueva.
+ * Cambios y devoluciones (lienzo «gestorIA · Cambios y devoluciones, de nuevo», tablero 03): la
+ * pantalla es lo que lee la clienta. Arriba, lo que pasa si no le quedó o no le gustó: cambio, saldo
+ * a favor y devolución de su dinero, cada uno con su interruptor. Apagar vale al momento, con
+ * «Deshacer»; encender abre sus detalles con la recomendada marcada. «Editar» abre solo los detalles
+ * de esa línea. Debajo, si vino fallado, cómo lo devuelve, los productos con otra regla y la nota.
+ * Hasta «Usar esta política», Sofi no promete cambios ni devoluciones.
  */
 export function ReturnPolicyPage() {
   const { store } = useStoreContext()
@@ -56,7 +72,7 @@ export function ReturnPolicyPage() {
     <>
       <StoreHeader
         title="Cambios y devoluciones"
-        subtitle="Tu política: Sofi la informa con estas palabras, arma cada cambio con ella y no promete nada fuera de ella."
+        subtitle="Así lo lee tu clienta. Cada cosa tiene su sí o no; «Editar» abre sus detalles."
       />
       {screen.isPending ? (
         <SkeletonRegion message="Cargando tu política…" className="h-96">
@@ -65,348 +81,1083 @@ export function ReturnPolicyPage() {
       ) : screen.isError ? (
         <ErrorState title="No pudimos cargar tu política" onRetry={() => screen.refetch()} />
       ) : (
-        // Lo guardado manda cuando cambia (al guardar o desde otra pestaña).
-        <PolicyForm key={JSON.stringify(screen.data.policy)} screen={screen.data} />
+        <PolicyView screen={screen.data} />
       )}
     </>
   )
 }
 
-/** Lo que edita la pantalla: los números como texto, para elegirlos de su lista. */
-interface PolicyValues {
-  rubro: ReturnRubro
-  exchanges: boolean
-  refunds: ReturnPolicy["refunds"]
-  exchangeDays: string
-  refundDays: string
-  warranty: ReturnPolicy["warranty"]
-  warrantyDuration: string | null
-  warrantyCovers: string
-  unused: boolean
-  withTag: boolean
-  withBox: boolean
-  notExchanged: NotExchanged[]
-  onSale: ReturnPolicy["onSale"]
-  money: ReturnPolicy["money"]
-  offerFirst: ReturnPolicy["offerFirst"]
-  creditMonths: "6" | "12" | "no"
-  returnShipping: ReturnPolicy["returnShipping"]
-  freeExchanges: string
-  byCourier: boolean
-  atStore: boolean
-  byAgency: boolean
-  refundWhen: ReturnPolicy["refundWhen"]
-  noStock: ReturnPolicy["noStock"]
+/** Lo que abre «Editar»: una línea de arriba o una parte de abajo. */
+type Drawer = "exchange" | "credit" | "refund" | "fault" | "how" | "rules" | "note"
+type LineKey = "exchange" | "credit" | "refund"
+
+/** El interruptor de cada línea de arriba. */
+const SWITCH: Record<LineKey, "exchanges" | "creditOn" | "refundOn"> = {
+  exchange: "exchanges",
+  credit: "creditOn",
+  refund: "refundOn",
 }
 
-const valuesOf = (policy: ReturnPolicy): PolicyValues => ({
-  ...policy,
-  exchangeDays: String(policy.exchangeDays),
-  refundDays: String(policy.refundDays),
-  warrantyCovers: policy.warrantyCovers ?? "",
-  creditMonths: policy.creditMonths === null ? "no" : (String(policy.creditMonths) as "6" | "12"),
-  freeExchanges: String(policy.freeExchanges),
-})
-
-const policyOf = (values: PolicyValues): ReturnPolicy => ({
-  ...values,
-  exchangeDays: Number(values.exchangeDays),
-  refundDays: Number(values.refundDays),
-  warrantyCovers: values.warrantyCovers.trim() || null,
-  creditMonths: values.creditMonths === "no" ? null : (Number(values.creditMonths) as 6 | 12),
-  freeExchanges: Number(values.freeExchanges),
-})
-
-/** Las opciones de una lista, con la guardada aunque no esté en ella (una que puso la API). */
-function withCurrent(
-  options: readonly { value: string; label: string }[],
-  value: string,
-  label: string,
-) {
-  return options.some((o) => o.value === value) ? [...options] : [...options, { value, label }]
+/** Lo que cambia cada cajón: para «Volver a la recomendada» y saber si ya no lo es. */
+const DRAWER_FIELDS: Record<Exclude<Drawer, "rules">, (keyof ReturnPolicy)[]> = {
+  exchange: [
+    "exchanges",
+    "exchangeDays",
+    "exchangeCost",
+    "exchangeFeeCents",
+    "exchangeFeeAtStore",
+    "freeExchanges",
+    "priceUp",
+    "priceDown",
+  ],
+  credit: ["creditOn", "creditDays", "creditPickup", "creditMonths"],
+  refund: ["refundOn", "refundDays", "refundPickup", "refundWhen"],
+  fault: [
+    "warranty",
+    "warrantyDuration",
+    "warrantyCovers",
+    "faultOffer",
+    "faultShipping",
+    "faultWhen",
+  ],
+  how: ["unused", "withTag", "withBox", "byCourier", "atStore", "byAgency"],
+  note: ["note"],
 }
 
-function PolicyForm({ screen }: { screen: PolicyScreen }) {
+const PART_OF: Record<Drawer, PolicyPart> = {
+  exchange: "lines",
+  credit: "lines",
+  refund: "lines",
+  fault: "fault",
+  how: "how",
+  rules: "rules",
+  note: "note",
+}
+
+const LINE_NAME: Record<LineKey, string> = {
+  exchange: "Cambio",
+  credit: "Saldo a favor",
+  refund: "Devolución de su dinero",
+}
+
+function useSavePolicy() {
   const { store } = useStoreContext()
-  const navigate = useNavigate()
   const queryClient = useQueryClient()
-  const saved = valuesOf(screen.policy)
+  return async (body: { policy: ReturnPolicy; part?: PolicyPart; adopt?: boolean }) => {
+    const result = await api<PolicyScreen>(`/api/stores/${store.id}/return-policy`, {
+      method: "PUT",
+      body,
+    })
+    queryClient.setQueryData(["politica-de-cambios", store.id], result)
+    void queryClient.invalidateQueries({ queryKey: ["configuracion-resumen", store.id] })
+    void queryClient.invalidateQueries({ queryKey: ["sofi-fuentes", store.id] })
+    return result
+  }
+}
+
+function PolicyView({ screen }: { screen: PolicyScreen }) {
+  const { store } = useStoreContext()
+  const save = useSavePolicy()
+  const [drawer, setDrawer] = useState<{ which: Drawer; turnOn?: boolean } | null>(null)
+  // Lo que cambió al guardar va en verde un momento (tablero 03, E).
+  const [changed, setChanged] = useState<string | null>(null)
+  useEffect(() => {
+    if (!changed) return
+    const timer = setTimeout(() => setChanged(null), 4000)
+    return () => clearTimeout(timer)
+  }, [changed])
+  // Al cerrar un cajón, el foco vuelve a su «Editar».
+  const opener = useRef<HTMLElement | null>(null)
+  const open = (which: Drawer, turnOn = false) => {
+    opener.current = document.activeElement as HTMLElement | null
+    setDrawer({ which, turnOn })
+  }
+  const close = () => {
+    setDrawer(null)
+    requestAnimationFrame(() => opener.current?.focus())
+  }
+  const [busy, setBusy] = useState<LineKey | "adopt" | null>(null)
+  const line = (key: CustomerLine["key"]) => screen.customer.lines.find((l) => l.key === key)!
+  const reviewed = (part: PolicyPart) => screen.reviewed.includes(part)
+  // Marca de revisada solo mientras no la usa: después ya no hace falta.
+  const mark = (part: PolicyPart) =>
+    screen.adopted ? null : reviewed(part) ? (
+      <Badge variant="success">
+        <CircleCheck aria-hidden />
+        Revisada
+      </Badge>
+    ) : (
+      <Badge variant="outline">Por revisar</Badge>
+    )
+
+  /** Apagar vale al momento, con «Deshacer»; encender abre sus detalles. */
+  const flip = async (key: LineKey, on: boolean) => {
+    if (on) return open(key, true)
+    const before = screen.policy
+    setBusy(key)
+    try {
+      await save({ policy: { ...before, [SWITCH[key]]: false }, part: "lines" })
+      setChanged(key)
+      toast.success(
+        screen.adopted
+          ? `Apagaste «${LINE_NAME[key]}». Sofi ya no lo ofrece.`
+          : `Apagaste «${LINE_NAME[key]}».`,
+        {
+          action: {
+            label: "Deshacer",
+            onClick: () => void save({ policy: before, part: "lines" }).then(() => setChanged(key)),
+          },
+        },
+      )
+    } catch (error) {
+      toast.error((error as Error).message)
+    } finally {
+      setBusy(null)
+    }
+  }
+
+  const adopt = async () => {
+    setBusy("adopt")
+    try {
+      await save({ policy: screen.policy, adopt: true })
+      toast.success("Desde ahora Sofi usa tu política.")
+    } catch (error) {
+      toast.error((error as Error).message)
+    } finally {
+      setBusy(null)
+    }
+  }
+
+  const done = POLICY_ORDER.filter(reviewed).length
+  const categories = screen.categories.slice(0, 3).map((c) => c.name.toLowerCase())
+
+  return (
+    <div className="flex max-w-3xl min-w-0 flex-col gap-4">
+      {screen.adopted ? (
+        <p className="flex items-center gap-2 text-sm">
+          <Badge variant="success">Sofi la usa</Badge>
+          <span className="text-muted-foreground">
+            Lo que cambies vale desde que lo guardas. Los cambios ya aprobados no cambian.
+          </span>
+        </p>
+      ) : (
+        <p className="rounded-xl border border-primary/30 bg-primary-soft px-4 py-3 text-sm text-primary-soft-foreground">
+          Te proponemos esta política
+          {categories.length ? ` según lo que vendes: ${categories.join(", ")}` : ""}. Tú la
+          confirmas o la cambias. Hasta que toques «Usar esta política», Sofi no promete cambios ni
+          devoluciones.
+        </p>
+      )}
+
+      <section
+        aria-labelledby="no-le-quedo"
+        className="elevated flex flex-col rounded-xl border bg-card"
+      >
+        <header className="flex items-center justify-between gap-2 px-4 pt-4">
+          <h2 id="no-le-quedo" className="text-base font-semibold">
+            Si no le quedó o no le gustó
+          </h2>
+          {mark("lines")}
+        </header>
+        <ul className="flex flex-col divide-y">
+          {(["exchange", "credit", "refund"] as const).map((key) => (
+            <LineRow
+              key={key}
+              line={line(key)}
+              name={LINE_NAME[key]}
+              busy={busy === key}
+              fresh={changed === key}
+              onFlip={(on) => void flip(key, on)}
+              onEdit={() => open(key)}
+            />
+          ))}
+        </ul>
+        <p className="px-4 pb-4 text-xs text-muted-foreground">
+          Los días cuentan desde que ella recibe su pedido.
+        </p>
+      </section>
+
+      <section className="elevated flex flex-col divide-y rounded-xl border bg-card">
+        <PartRow
+          title={
+            line("fault").until ? `Si vino fallado · ${line("fault").until}` : "Si vino fallado"
+          }
+          mark={mark("fault")}
+          fresh={changed === "fault"}
+          onEdit={() => open("fault")}
+        >
+          <PolicyText text={line("fault").text} />
+        </PartRow>
+        <PartRow
+          title="Cómo lo devuelve"
+          mark={mark("how")}
+          fresh={changed === "how"}
+          onEdit={() => open("how")}
+        >
+          {screen.customer.how}
+        </PartRow>
+        <PartRow
+          title="Productos con otra regla"
+          mark={mark("rules")}
+          fresh={changed === "rules"}
+          onEdit={() => open("rules")}
+        >
+          {screen.customer.rules ?? (
+            <span className="text-muted-foreground">Todos tus productos siguen esta política.</span>
+          )}
+        </PartRow>
+        <PartRow
+          title="Nota para tu clienta"
+          mark={mark("note")}
+          fresh={changed === "note"}
+          onEdit={() => open("note")}
+        >
+          {screen.noteProblem ? (
+            <span className="text-warning-foreground">{screen.noteProblem}</span>
+          ) : (
+            (screen.policy.note ?? <span className="text-muted-foreground">Sin nota.</span>)
+          )}
+        </PartRow>
+      </section>
+
+      {screen.adopted ? null : (
+        <div className="flex flex-col items-start gap-2 rounded-xl border bg-card p-4 sm:flex-row sm:items-center sm:justify-between">
+          <p className="text-sm text-muted-foreground">
+            Revisaste {done} de {POLICY_ORDER.length}.
+            {done < POLICY_ORDER.length ? " Puedes usarla ya y revisar el resto después." : ""}
+          </p>
+          <Button
+            type="button"
+            className="min-h-11"
+            disabled={busy === "adopt"}
+            onClick={() => void adopt()}
+          >
+            {busy === "adopt" ? "Guardando…" : "Usar esta política"}
+          </Button>
+        </div>
+      )}
+
+      <p className="text-sm text-muted-foreground">
+        Los cambios los aprueba: <b>{screen.approver === "person" ? "tú" : "Sofi sola"}</b>. Se
+        elige en{" "}
+        <Link to="/s/$id/sofi" params={{ id: store.id }} className="underline">
+          Tus agentes › Sofi
+        </Link>
+        .
+      </p>
+      <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
+        <ShoppingBag className="size-3.5" aria-hidden />
+        Tu clienta lo lee igual en tu tienda en línea, el carrito, su pedido y lo que dice Sofi en
+        el chat.
+      </p>
+
+      {drawer?.which === "rules" ? (
+        <RulesDrawer screen={screen} onClose={close} onSaved={() => setChanged("rules")} />
+      ) : drawer ? (
+        <PartDrawer
+          key={drawer.which}
+          which={drawer.which}
+          turnOn={drawer.turnOn ?? false}
+          screen={screen}
+          onClose={close}
+          onSaved={() => setChanged(drawer.which)}
+        />
+      ) : null}
+    </div>
+  )
+}
+
+const POLICY_ORDER: PolicyPart[] = ["lines", "fault", "how", "rules", "note"]
+
+function LineRow({
+  line,
+  name,
+  busy,
+  fresh,
+  onFlip,
+  onEdit,
+}: {
+  line: CustomerLine
+  name: string
+  busy: boolean
+  fresh: boolean
+  onFlip: (on: boolean) => void
+  onEdit: () => void
+}) {
+  const id = useId()
+  return (
+    <li className={cn("flex gap-3 px-4 py-3 transition-colors", fresh && "bg-success/10")}>
+      <div className="flex w-14 shrink-0 flex-col items-center gap-1 pt-0.5">
+        <Switch
+          id={id}
+          checked={line.on}
+          disabled={busy}
+          aria-label={`${name}: ${line.on ? "sí" : "no"}`}
+          className="min-h-6"
+          onCheckedChange={onFlip}
+        />
+        <span aria-hidden className="text-xs font-medium">
+          {line.on ? "Sí" : "No"}
+        </span>
+      </div>
+      <div className="flex min-w-0 flex-1 flex-col gap-1">
+        <div className="flex min-h-11 items-center justify-between gap-2">
+          <label htmlFor={id} className="font-semibold">
+            {name}
+            {line.until ? (
+              <span className="font-normal text-muted-foreground"> · {line.until}</span>
+            ) : null}
+          </label>
+          {/* Lo apagado no tiene nada que elegir: sin «Editar». */}
+          {line.on ? <EditButton name={name} onClick={onEdit} /> : null}
+        </div>
+        <p className="text-sm">
+          <PolicyText text={line.text} />
+        </p>
+        {line.more ? <p className="text-xs text-muted-foreground">{line.more}</p> : null}
+      </div>
+    </li>
+  )
+}
+
+function PartRow({
+  title,
+  mark,
+  fresh,
+  onEdit,
+  children,
+}: {
+  title: string
+  mark: ReactNode
+  fresh: boolean
+  onEdit: () => void
+  children: ReactNode
+}) {
+  return (
+    <div
+      className={cn("flex flex-col gap-1 px-4 py-3 transition-colors", fresh && "bg-success/10")}
+    >
+      <div className="flex min-h-11 items-center justify-between gap-2">
+        <h3 className="flex flex-wrap items-center gap-2 font-semibold">
+          {title}
+          {mark}
+        </h3>
+        <EditButton name={title.split(" · ")[0]!} onClick={onEdit} />
+      </div>
+      <p className="text-sm">{children}</p>
+    </div>
+  )
+}
+
+function EditButton({ name, onClick }: { name: string; onClick: () => void }) {
+  return (
+    <Button
+      type="button"
+      variant="outline"
+      size="sm"
+      className="min-h-11 min-w-11 md:min-h-9"
+      aria-label={`Editar: ${name}`}
+      onClick={onClick}
+    >
+      Editar
+    </Button>
+  )
+}
+
+/* ------------------------------------------------------------------------- los cajones */
+
+const DRAWER_TITLE: Record<Exclude<Drawer, "rules">, string> = {
+  exchange: "Cambio",
+  credit: "Saldo a favor",
+  refund: "Devolución de su dinero",
+  fault: "Si vino fallado",
+  how: "Cómo lo devuelve",
+  note: "Nota para tu clienta",
+}
+
+/** Lo que leerá la clienta de esta parte, con lo que se está eligiendo. */
+function customerPart(customer: CustomerPolicy, which: Exclude<Drawer, "rules">) {
+  if (which === "how") return { title: "Cómo lo devuelves", text: customer.how }
+  if (which === "note") return { title: "Nota de la tienda", text: customer.note ?? "" }
+  const line = customer.lines.find((l) => l.key === which)!
+  return {
+    title: `${line.key === "refund" ? "Devolución de tu dinero" : line.title}${line.until ? ` · ${line.until}` : ""}`,
+    text: line.text,
+    more: line.more,
+  }
+}
+
+function PartDrawer({
+  which,
+  turnOn,
+  screen,
+  onClose,
+  onSaved,
+}: {
+  which: Exclude<Drawer, "rules">
+  turnOn: boolean
+  screen: PolicyScreen
+  onClose: () => void
+  onSaved: () => void
+}) {
+  const { store } = useStoreContext()
+  const save = useSavePolicy()
+  const fields = DRAWER_FIELDS[which]
+  // Encender abre con la recomendada marcada (tablero 03, G).
+  const start = useMemo<ReturnPolicy>(() => {
+    if (!turnOn) return screen.policy
+    const recommended = Object.fromEntries(fields.map((f) => [f, screen.recommended[f]]))
+    return { ...screen.policy, ...recommended, [SWITCH[which as LineKey]]: true }
+  }, [turnOn, screen, fields, which])
   const form = useAppForm({
-    defaultValues: saved,
+    defaultValues: start,
     onSubmit: async ({ value }) => {
-      const result = await api<PolicyScreen>(`/api/stores/${store.id}/return-policy`, {
-        method: "PUT",
-        body: policyOf(value),
-      })
-      queryClient.setQueryData(["politica-de-cambios", store.id], result)
-      await queryClient.invalidateQueries({ queryKey: ["configuracion-resumen", store.id] })
-      toast.success("Guardada. Sofi ya la usa, y los cambios por aprobar se evalúan con ella.")
+      await save({ policy: value, part: PART_OF[which] })
+      onSaved()
+      toast.success(
+        screen.adopted
+          ? "Guardado. Desde ahora Sofi lo dice así. Los cambios ya aprobados no cambian."
+          : "Guardado.",
+      )
+      onClose()
     },
   })
   const surface = useFormSurface(form)
   const values = useStore(form.store, (s) => s.values)
   const preview = usePreview(store.id, values, screen)
-  const recommended = (rubro: ReturnRubro) => {
-    form.reset(valuesOf(screen.recommended[rubro]), { keepDefaultValues: true })
-  }
-  const select = (
-    name:
-      | "exchangeDays"
-      | "refundDays"
-      | "onSale"
-      | "offerFirst"
-      | "creditMonths"
-      | "freeExchanges"
-      | "noStock",
-    label: string,
-    options: readonly { value: string; label: string }[],
-    description?: string,
-  ) => (
-    <form.AppField name={name}>
-      {(field) => (
-        <field.SelectField
-          label={label}
-          description={description}
-          options={
-            name === "exchangeDays" || name === "refundDays"
-              ? withCurrent(options, String(field.state.value), `${field.state.value} días`)
-              : options
-          }
-        />
-      )}
-    </form.AppField>
+  const part = customerPart(preview.customer, which)
+  const isRecommended = fields.every(
+    (f) => JSON.stringify(values[f]) === JSON.stringify(screen.recommended[f]),
   )
-  const chips = <K extends "refunds" | "money" | "refundWhen" | "returnShipping" | "rubro">(
-    name: K,
-    legend: string,
-    options: readonly { value: string; label: string }[],
-    description?: ReactNode,
-    onPick?: (value: PolicyValues[K]) => void,
-  ) => (
-    <form.AppField name={name}>
-      {(field) => (
-        <FormFieldGroup legend={legend} description={description}>
-          {(control) => (
-            <RadioChips
-              aria-label={legend}
-              aria-describedby={control.describedBy}
-              invalid={control.invalid}
-              onBlur={control.onBlur}
-              value={String(field.state.value)}
-              options={[...options]}
-              onChange={(next) => {
-                if (onPick) onPick(next as PolicyValues[K])
-                else field.handleChange(next as never)
-              }}
-            />
-          )}
-        </FormFieldGroup>
-      )}
-    </form.AppField>
-  )
-  const toggle = (
-    name: "exchanges" | "unused" | "withTag" | "withBox" | "byCourier" | "atStore" | "byAgency",
-    label: string,
-    description?: string,
-  ) => (
-    <form.AppField name={name}>
-      {() => <ToggleField label={label} description={description} />}
-    </form.AppField>
-  )
+  const set = <K extends keyof ReturnPolicy>(key: K, value: ReturnPolicy[K]) =>
+    form.setFieldValue(key, value as never)
+  const cur = screen.currency
+  const range = screen.shippingRange
+  const tripWords = range
+    ? range.minCents === range.maxCents
+      ? `hoy, ${money(range.minCents, cur)}`
+      : `hoy, entre ${money(range.minCents, cur)} y ${money(range.maxCents, cur)} según la zona`
+    : null
+  const error = Object.values(preview.fields)[0] ?? null
+
   return (
-    <div className="grid min-w-0 items-start gap-5 @4xl:grid-cols-[minmax(0,1fr)_minmax(0,26rem)] lg:grid-cols-[minmax(0,1fr)_minmax(0,26rem)]">
-      <FormPanel
-        {...surface}
-        title="Tu política"
-        description={
-          screen.saved
-            ? "La que guardaste. Cámbiala como trabaja tu tienda."
-            : `Viene con la recomendada para ${screen.rubros[saved.rubro]}. Cámbiala como trabaja tu tienda.`
-        }
-        onClose={() => void navigate({ to: `/s/${store.id}${CONFIG_HOME_PATH}` })}
-        cancelLabel="Volver"
-        submitLabel="Guardar la política"
-        submitDisabled={Object.keys(preview.fields).length > 0}
-        error={surface.error ?? Object.values(preview.fields)[0] ?? null}
-        className="elevated h-auto rounded-xl border"
-      >
-        <FieldGroup className="gap-6">
-          {chips(
-            "rubro",
-            "Parte de la recomendada para",
-            Object.entries(screen.rubros).map(([value, label]) => ({ value, label })),
-            "Elegir un rubro pone su recomendada; después la ajustas.",
-            recommended,
-          )}
-          <Group title="Qué aceptas">
-            {toggle("exchanges", "Acepta cambios", "Si no, solo cambia lo que vino con falla.")}
-            {chips("refunds", "Devoluciones de dinero", REFUND_OPTIONS)}
-            {select("exchangeDays", "Plazo para cambios", DAY_OPTIONS, "Días desde la entrega.")}
-            {select("refundDays", "Plazo para devoluciones", DAY_OPTIONS, "Días desde la entrega.")}
-          </Group>
-          <Group title="Garantía de la tienda">
+    <FormDrawer
+      {...surface}
+      open
+      title={DRAWER_TITLE[which]}
+      onClose={onClose}
+      isDirty={surface.isDirty || turnOn}
+      submitLabel="Guardar"
+      submitDisabled={!!error}
+      error={surface.error ?? error}
+    >
+      <FieldGroup className="gap-6">
+        <div
+          aria-live="polite"
+          aria-busy={preview.loading}
+          className="flex flex-col gap-1 rounded-lg border border-success/40 bg-success/10 p-3 text-sm"
+        >
+          <span className="text-xs font-medium text-muted-foreground">Así lo leerá tu clienta</span>
+          <span>
+            <b>{part.title}.</b> {part.text ? <PolicyText text={part.text} /> : "Sin nota."}
+          </span>
+          {"more" in part && part.more ? (
+            <span className="text-xs text-muted-foreground">{part.more}</span>
+          ) : null}
+        </div>
+
+        {which === "exchange" ? (
+          <>
+            <DaysField
+              legend="¿Hasta cuándo puede cambiarlo ella?"
+              value={values.exchangeDays}
+              onChange={(d) => set("exchangeDays", d)}
+            />
+            <Choices
+              legend="¿Cuánto le cuesta a ella cada cambio?"
+              value={values.exchangeCost}
+              onChange={(v) => set("exchangeCost", v)}
+              options={COST_OPTIONS.map((o) =>
+                o.value === "shipping"
+                  ? {
+                      ...o,
+                      description: `Lo mismo que su envío normal${tripWords ? `: ${tripWords}` : ""}.${values.atStore ? " Si lo trae a la tienda, no paga nada" : ""}`,
+                    }
+                  : o,
+              )}
+            />
+            {values.exchangeCost === "fee" ? (
+              <>
+                <form.AppField name="exchangeFeeCents">
+                  {(field) => (
+                    <field.Control
+                      label="¿Cuánto?"
+                      description="Sofi se lo dice antes de armar el cambio y va en el enlace de pago del cambio."
+                    >
+                      {(control) => (
+                        <FeeInput
+                          control={control}
+                          currency={cur}
+                          cents={field.state.value}
+                          onChange={(c) => field.handleChange(c)}
+                        />
+                      )}
+                    </field.Control>
+                  )}
+                </form.AppField>
+                {values.atStore ? (
+                  <Choices
+                    legend="Si lo trae a tu tienda…"
+                    value={values.exchangeFeeAtStore ? "yes" : "no"}
+                    onChange={(v) => set("exchangeFeeAtStore", v === "yes")}
+                    options={[
+                      { value: "yes", label: "También lo paga" },
+                      { value: "no", label: "No paga nada" },
+                    ]}
+                  />
+                ) : null}
+              </>
+            ) : null}
+            {values.exchangeCost !== "free" ? (
+              <CheckRow
+                label="El primer cambio de cada pedido es gratis"
+                description={exampleOf(values, cur, range?.minCents ?? null)}
+                checked={values.freeExchanges > 0}
+                onChange={(on) => set("freeExchanges", on ? 1 : 0)}
+              />
+            ) : null}
+            <details className="rounded-lg border px-3 py-2" open={!isDefaultPrice(values)}>
+              <summary className="min-h-11 cursor-pointer content-center text-sm font-medium">
+                Si lo nuevo cuesta más o menos
+                <span className="block text-xs font-normal text-muted-foreground">
+                  {PRICE_UP_OPTIONS.find((o) => o.value === values.priceUp)!.label.split(".")[0]} ·{" "}
+                  si cuesta menos,{" "}
+                  {PRICE_DOWN_OPTIONS.find(
+                    (o) => o.value === values.priceDown,
+                  )!.label.toLowerCase()}
+                </span>
+              </summary>
+              <div className="flex flex-col gap-4 py-3">
+                <Choices
+                  legend="¿Por cuál lo puede cambiar ella?"
+                  value={values.priceUp}
+                  onChange={(v) => set("priceUp", v)}
+                  options={PRICE_UP_OPTIONS}
+                />
+                <Choices
+                  legend="Si lo nuevo cuesta menos, la diferencia…"
+                  value={values.priceDown}
+                  onChange={(v) => set("priceDown", v)}
+                  options={PRICE_DOWN_OPTIONS}
+                />
+              </div>
+            </details>
+          </>
+        ) : null}
+
+        {which === "credit" || which === "refund" ? (
+          <>
+            <DaysField
+              legend="¿Hasta cuándo puede devolverlo ella?"
+              value={which === "credit" ? values.creditDays : values.refundDays}
+              onChange={(d) => set(which === "credit" ? "creditDays" : "refundDays", d)}
+            />
+            {values.byCourier ? (
+              <Choices
+                legend="Si lo recoges en su casa, ¿quién paga ese envío?"
+                value={which === "credit" ? values.creditPickup : values.refundPickup}
+                onChange={(v) => set(which === "credit" ? "creditPickup" : "refundPickup", v)}
+                options={[
+                  {
+                    value: "customer",
+                    label:
+                      which === "credit"
+                        ? "Ella: se descuenta de su saldo"
+                        : "Ella: se descuenta de lo que se le devuelve",
+                    description: `Sofi se lo dice antes.${values.atStore ? " Si lo trae a la tienda, no paga nada" : ""}`,
+                  },
+                  {
+                    value: "store",
+                    label: "La tienda",
+                    description: "El recojo es gratis para ella",
+                  },
+                ]}
+              />
+            ) : null}
+            {which === "credit" ? (
+              <Choices
+                legend="¿Cuándo vence su saldo?"
+                description="Se descuenta solo en su próxima compra y sale en su ficha."
+                value={values.creditMonths === null ? "no" : String(values.creditMonths)}
+                onChange={(v) => set("creditMonths", v === "no" ? null : Number(v))}
+                options={CREDIT_MONTHS_OPTIONS}
+              />
+            ) : (
+              <>
+                <Choices
+                  legend="¿Cuándo le devuelves su dinero?"
+                  value={values.refundWhen === "fault_photo" ? "on_review" : values.refundWhen}
+                  onChange={(v) => set("refundWhen", v)}
+                  options={WHEN_OPTIONS}
+                />
+                <Locked>
+                  Se devuelve lo que pagó por el producto, por el mismo medio con que pagó. El envío
+                  de su compra no se devuelve.
+                </Locked>
+                <Locked>Devolver dinero siempre lo confirma una persona de tu equipo.</Locked>
+              </>
+            )}
+          </>
+        ) : null}
+
+        {which === "fault" ? (
+          <>
             <form.AppField name="warrantyDuration">
               {() => (
-                <FormFieldGroup
-                  legend="Cuánto dura"
-                  description="Vale para todos tus productos. Un producto puede tener otra o ninguna, en su ficha."
-                >
+                <FormFieldGroup legend="¿Hasta cuándo puede avisar ella?">
                   {(control) => (
                     <DurationChips
-                      label="Cuánto dura la garantía de la tienda"
+                      label="¿Hasta cuándo puede avisar ella?"
                       withNone
                       none={values.warranty === "none"}
                       value={values.warranty === "none" ? null : values.warrantyDuration}
                       describedBy={control.describedBy}
-                      invalid={control.invalid || !!preview.fields.warrantyDuration}
+                      invalid={!!preview.fields.warrantyDuration}
                       onChange={(duration) => {
-                        form.setFieldValue("warranty", duration === null ? "none" : "custom")
-                        form.setFieldValue("warrantyDuration", duration)
+                        set("warranty", duration === null ? "none" : "custom")
+                        set("warrantyDuration", duration)
                       }}
                     />
                   )}
                 </FormFieldGroup>
               )}
             </form.AppField>
-            {values.warranty === "custom" ? (
-              <form.AppField name="warrantyCovers">
-                {(field) => (
-                  <field.TextField
-                    label="Qué cubre (opcional)"
-                    description="Sofi lo dice con estas palabras, tal cual. Por ejemplo: Fallas de fábrica."
-                    maxLength={300}
+            {values.warranty === "none" ? (
+              <p className="text-sm text-muted-foreground">
+                Con «Sin garantía» no hay más que elegir aquí. Sofi no ofrece cambio ni devolución
+                de su dinero por falla; si ella insiste, lo pasa a una persona.
+              </p>
+            ) : (
+              <>
+                <Choices
+                  legend="¿Qué le ofreces?"
+                  value={values.faultOffer}
+                  onChange={(v) => set("faultOffer", v)}
+                  options={FAULT_OFFER_OPTIONS}
+                />
+                <Choices
+                  legend="¿Quién paga el envío?"
+                  value={values.faultShipping}
+                  onChange={(v) => set("faultShipping", v)}
+                  options={FAULT_SHIPPING_OPTIONS}
+                />
+                {values.faultOffer === "choice" ? (
+                  <Choices
+                    legend="¿Cuándo le devuelves su dinero?"
+                    value={values.faultWhen}
+                    onChange={(v) => set("faultWhen", v)}
+                    options={[
+                      ...WHEN_OPTIONS,
+                      { value: "fault_photo" as const, label: "Apenas manda la foto de la falla" },
+                    ]}
                   />
-                )}
-              </form.AppField>
-            ) : null}
-          </Group>
-          <Group title="Las condiciones">
-            {toggle("unused", "Sin uso")}
-            {toggle("withTag", "Con su etiqueta")}
-            {toggle("withBox", "Con su caja")}
-            <form.AppField name="notExchanged">
-              {(field) => (
-                <FormFieldGroup
-                  legend="Lo que no se cambia"
-                  description="Salvo que haya venido con falla."
-                >
-                  {() => (
-                    <div className="flex flex-col gap-2">
-                      {NOT_EXCHANGED_OPTIONS.map((option) => (
-                        <ExcludedToggle
-                          key={option.value}
-                          label={option.label}
-                          on={field.state.value.includes(option.value)}
-                          onChange={(on) =>
-                            field.handleChange(
-                              on
-                                ? [...field.state.value, option.value]
-                                : field.state.value.filter((x) => x !== option.value),
-                            )
-                          }
-                        />
-                      ))}
-                    </div>
-                  )}
-                </FormFieldGroup>
+                ) : null}
+                <ImprovedText
+                  label="¿Qué cubre la garantía? (opcional)"
+                  value={values.warrantyCovers ?? ""}
+                  max={300}
+                  onChange={(text) => set("warrantyCovers", text.trim() ? text : null)}
+                />
+                <Locked>Devolver dinero siempre lo confirma una persona de tu equipo.</Locked>
+              </>
+            )}
+          </>
+        ) : null}
+
+        {which === "how" ? (
+          <>
+            <FormFieldGroup
+              legend="¿Cómo tiene que estar el producto?"
+              description="Vale para cambio, saldo a favor y devolución de su dinero. Si vino fallado, no se pide."
+            >
+              {() => (
+                <div className="flex flex-col">
+                  <CheckRow
+                    label="Sin uso"
+                    checked={values.unused}
+                    onChange={(on) => set("unused", on)}
+                  />
+                  <CheckRow
+                    label="Con su etiqueta"
+                    checked={values.withTag}
+                    onChange={(on) => set("withTag", on)}
+                  />
+                  <CheckRow
+                    label="En su empaque original"
+                    checked={values.withBox}
+                    onChange={(on) => set("withBox", on)}
+                  />
+                </div>
               )}
-            </form.AppField>
-            {select("onSale", "Lo que está en liquidación u oferta", ON_SALE_OPTIONS)}
-          </Group>
-          <Group title="El dinero">
-            {chips("money", "Cómo vuelve el dinero", MONEY_OPTIONS)}
-            {values.money === "customer_choice"
-              ? select("offerFirst", "Sofi ofrece primero", FIRST_OPTIONS)
-              : null}
-            {select(
-              "creditMonths",
-              "El saldo a favor vence",
-              CREDIT_OPTIONS,
-              "Es dinero de la clienta: se descuenta solo en su próxima compra y sale en su ficha.",
-            )}
-            {chips(
-              "refundWhen",
-              "Cuándo se devuelve el dinero",
-              WHEN_OPTIONS,
-              "Recomendado: después de recibir y revisar. Revisar y devolver el dinero siempre lo hace una persona.",
-            )}
-          </Group>
-          <Group title="Cómo vuelve el producto">
-            {chips("returnShipping", "Quién paga el envío de vuelta", SHIPPING_OPTIONS)}
-            {values.returnShipping !== "store"
-              ? select(
-                  "freeExchanges",
-                  "Cambios sin costo de envío",
-                  FREE_OPTIONS,
-                  "Un cambio de talla sin costo ayuda a vender por chat.",
-                )
-              : null}
-            {toggle("byCourier", "Lo recoge tu repartidor")}
-            {toggle("atStore", "La clienta lo trae a la tienda")}
-            {toggle("byAgency", "Por agencia desde provincia")}
-            {select("noStock", "Si no hay stock para el cambio, Sofi ofrece", NO_STOCK_OPTIONS)}
-          </Group>
-        </FieldGroup>
-      </FormPanel>
-      <div className="flex min-w-0 flex-col gap-4">
-        <SofiSays examples={preview.examples} lines={preview.lines} loading={preview.loading} />
-        <section className="elevated flex flex-col gap-2 rounded-xl border bg-card p-4 text-sm">
-          <h2 className="flex items-center gap-2 font-semibold">
-            <ScrollText className="size-4 text-primary" aria-hidden />
-            Cómo la usa Sofi
-          </h2>
-          <p className="text-muted-foreground">
-            Sofi informa toda la política, también fuera de horario. Cada cambio o devolución lo
-            deja armado según la política y una persona lo aprueba, sin que Sofi deje de contestar
-            lo demás. Quién aprueba se elige en Tus agentes › Sofi, en «Sofi te pasa el chat
-            cuando…».
-          </p>
-        </section>
-      </div>
-    </div>
+            </FormFieldGroup>
+            <FormFieldGroup legend="¿Por dónde lo devuelve ella?">
+              {() => (
+                <div className="flex flex-col">
+                  <CheckRow
+                    label="La tienda lo recoge en su casa"
+                    description={
+                      screen.ways.courier
+                        ? "En un cambio, tu repartidor lleva lo nuevo y recoge lo anterior en el mismo viaje."
+                        : "No tienes reparto propio en Entregas."
+                    }
+                    checked={values.byCourier}
+                    disabled={!screen.ways.courier && !values.byCourier}
+                    onChange={(on) => set("byCourier", on)}
+                  />
+                  <CheckRow
+                    label="Lo trae a la tienda"
+                    checked={values.atStore}
+                    onChange={(on) => set("atStore", on)}
+                  />
+                  <CheckRow
+                    label="Lo manda por una empresa de envíos"
+                    description={screen.ways.parcel ? undefined : "No la tienes en Entregas."}
+                    checked={values.byAgency}
+                    disabled={!screen.ways.parcel && !values.byAgency}
+                    onChange={(on) => set("byAgency", on)}
+                  />
+                </div>
+              )}
+            </FormFieldGroup>
+            {!screen.ways.parcel || !screen.ways.courier ? (
+              <Link
+                to="/s/$id/settings/delivery"
+                params={{ id: store.id }}
+                className="min-h-11 content-center text-sm underline"
+              >
+                Agregar una forma de entrega en Entregas
+              </Link>
+            ) : null}
+            <Locked>Solo se ofrecen las formas de devolver que tienes en Entregas.</Locked>
+          </>
+        ) : null}
+
+        {which === "note" ? (
+          <>
+            <ImprovedText
+              label="Nota para tu clienta"
+              description="Opcional. Ella la lee tal cual, y Sofi la repite sin prometer nada más."
+              value={values.note ?? ""}
+              max={300}
+              onChange={(text) => set("note", text.trim() ? text : null)}
+            />
+            {preview.noteProblem ? (
+              <p
+                role="status"
+                className="rounded-lg border border-warning/50 bg-warning/10 p-3 text-sm"
+              >
+                {preview.noteProblem}
+              </p>
+            ) : null}
+          </>
+        ) : null}
+
+        {which !== "note" ? (
+          isRecommended ? (
+            <p className="flex items-center gap-2 text-sm text-muted-foreground">
+              <CircleCheck className="size-4 text-success" aria-hidden />
+              Así es la política recomendada para lo que vendes.
+            </p>
+          ) : (
+            <p className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
+              Ya no es la recomendada.
+              <Button
+                type="button"
+                variant="link"
+                className="min-h-11 px-0"
+                onClick={() => {
+                  for (const f of fields) set(f, screen.recommended[f] as never)
+                  if (turnOn) set(SWITCH[which as LineKey], true)
+                }}
+              >
+                Volver a la recomendada
+              </Button>
+            </p>
+          )
+        ) : null}
+      </FieldGroup>
+    </FormDrawer>
   )
 }
 
-function Group({ title, children }: { title: string; children: ReactNode }) {
+/** Con «el envío del cambio» o un monto: el lienzo lo explica con Andrea. */
+function exampleOf(values: ReturnPolicy, currency: string, tripCents: number | null): string {
+  const cost =
+    values.exchangeCost === "fee"
+      ? money(values.exchangeFeeCents, currency)
+      : tripCents
+        ? `${money(tripCents, currency)}, su envío normal`
+        : "su envío normal"
+  return values.freeExchanges > 0
+    ? `Ejemplo. Andrea cambia hoy: gratis. Si vuelve a cambiar el mismo pedido: ${cost}.`
+    : `Ejemplo. Andrea cambia hoy: ${cost}.`
+}
+
+const isDefaultPrice = (values: ReturnPolicy) =>
+  values.priceUp === "any" && values.priceDown === "credit"
+
+/** Lo que la tienda no elige (tablero 03, Q). */
+function Locked({ children }: { children: ReactNode }) {
   return (
-    <fieldset className="flex flex-col gap-4 border-t pt-5 first:border-t-0 first:pt-0">
-      <legend className="mb-1 text-sm font-semibold">{title}</legend>
-      {children}
+    <p className="flex gap-2 text-sm text-muted-foreground">
+      <Lock className="mt-0.5 size-4 shrink-0" aria-hidden />
+      <span>{children}</span>
+    </p>
+  )
+}
+
+/** Una opción entre pocas, cada una con su explicación debajo; cada fila mide 44 px. */
+function Choices<T extends string>({
+  legend,
+  description,
+  value,
+  onChange,
+  options,
+}: {
+  legend: string
+  description?: string
+  value: T
+  onChange: (value: T) => void
+  options: readonly { value: T; label: string; description?: string }[]
+}) {
+  const id = useId()
+  return (
+    <fieldset className="flex flex-col gap-2">
+      <legend className="mb-1 text-sm font-medium">{legend}</legend>
+      {description ? <p className="text-sm text-muted-foreground">{description}</p> : null}
+      <RadioGroup value={value} onValueChange={(next) => onChange(next as T)} className="gap-1">
+        {options.map((option) => (
+          <label
+            key={option.value}
+            htmlFor={`${id}-${option.value}`}
+            className="flex min-h-11 cursor-pointer items-start gap-3 rounded-lg px-2 py-2 hover:bg-muted/60"
+          >
+            <RadioGroupItem id={`${id}-${option.value}`} value={option.value} className="mt-0.5" />
+            <span className="flex flex-col text-sm">
+              {option.label}
+              {option.description ? (
+                <span className="text-xs text-muted-foreground">{option.description}</span>
+              ) : null}
+            </span>
+          </label>
+        ))}
+      </RadioGroup>
     </fieldset>
   )
 }
 
-/** Un «no se cambia» de la lista: su propio interruptor, con su nombre. */
-function ExcludedToggle({
+/** Una casilla con su nombre y su ayuda, de 44 px. */
+function CheckRow({
   label,
-  on,
+  description,
+  checked,
+  disabled,
   onChange,
 }: {
   label: string
-  on: boolean
+  description?: string
+  checked: boolean
+  disabled?: boolean
   onChange: (on: boolean) => void
 }) {
   const id = useId()
   return (
-    <Field orientation="horizontal" className="min-h-11 justify-between md:min-h-0">
-      <FieldLabel htmlFor={id} className="font-normal">
+    <label
+      htmlFor={id}
+      className={cn(
+        "flex min-h-11 cursor-pointer items-start gap-3 rounded-lg px-2 py-2 hover:bg-muted/60",
+        disabled && "cursor-not-allowed opacity-60",
+      )}
+    >
+      <input
+        id={id}
+        type="checkbox"
+        className="mt-0.5 size-4 accent-primary"
+        checked={checked}
+        disabled={disabled}
+        onChange={(e) => onChange(e.target.checked)}
+      />
+      <span className="flex flex-col text-sm">
         {label}
-      </FieldLabel>
-      <Switch id={id} checked={on} onCheckedChange={onChange} />
-    </Field>
+        {description ? <span className="text-xs text-muted-foreground">{description}</span> : null}
+      </span>
+    </label>
+  )
+}
+
+/** 3, 7, 15 o 30 días, u «Otro» con su número. */
+function DaysField({
+  legend,
+  value,
+  onChange,
+}: {
+  legend: string
+  value: number
+  onChange: (days: number) => void
+}) {
+  const preset = (DAY_PRESETS as readonly number[]).includes(value)
+  const [other, setOther] = useState(!preset)
+  const [text, setText] = useState(preset ? "" : String(value))
+  const inputId = useId()
+  return (
+    <div className="flex flex-col gap-2">
+      <span className="text-sm font-medium" id={`${inputId}-l`}>
+        {legend}
+      </span>
+      <RadioChips
+        aria-labelledby={`${inputId}-l`}
+        value={other ? "other" : String(value)}
+        options={[
+          ...DAY_PRESETS.map((d) => ({ value: String(d), label: `${d} días` })),
+          { value: "other", label: "Otro" },
+        ]}
+        onChange={(next) => {
+          if (next === "other") {
+            setOther(true)
+            setText(String(value))
+            return
+          }
+          setOther(false)
+          onChange(Number(next))
+        }}
+      />
+      {other ? (
+        <div className="flex items-center gap-2">
+          <Input
+            id={inputId}
+            inputMode="numeric"
+            aria-label="Cuántos días"
+            className="w-24"
+            value={text}
+            onChange={(e) => {
+              setText(e.target.value)
+              const n = Number(e.target.value)
+              if (Number.isInteger(n) && n >= 1 && n <= 365) onChange(n)
+            }}
+          />
+          <span className="text-sm">días</span>
+        </div>
+      ) : null}
+    </div>
+  )
+}
+
+/** El monto por cambio: lo escrito se lee como dinero de la tienda. */
+function FeeInput({
+  control,
+  currency,
+  cents,
+  onChange,
+}: {
+  control: Parameters<typeof MoneyInput>[0]["control"]
+  currency: string
+  cents: number
+  onChange: (cents: number) => void
+}) {
+  const [text, setText] = useState(cents ? moneyInput(cents, currency) : "")
+  return (
+    <MoneyInput
+      control={control}
+      currency={currency}
+      className="w-40"
+      value={text}
+      onChange={(next) => {
+        setText(next)
+        onChange(readMoney(next, currency) ?? 0)
+      }}
+    />
+  )
+}
+
+/** Un texto de la tienda con «✦ Mejorar»: la IA lo ordena sin cambiar sus reglas. */
+function ImprovedText({
+  label,
+  description,
+  value,
+  max,
+  onChange,
+}: {
+  label: string
+  description?: string
+  value: string
+  max: number
+  onChange: (text: string) => void
+}) {
+  const { store } = useStoreContext()
+  const id = useId()
+  const [better, setBetter] = useState<string | null>(null)
+  const improve = useMutation({
+    mutationFn: () => improveText(store.id, value),
+    onSuccess: (result) => {
+      if (result.text && result.text !== value) setBetter(result.text)
+      else toast("Tu texto ya se lee bien: queda como estaba.")
+    },
+    onError: (error) => toast.error(error.message),
+  })
+  return (
+    <div className="flex flex-col gap-1.5">
+      <label htmlFor={id} className="text-sm font-medium">
+        {label}
+      </label>
+      {description ? <p className="text-sm text-muted-foreground">{description}</p> : null}
+      <Textarea
+        id={id}
+        rows={3}
+        maxLength={max}
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+      />
+      <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
+        <span>
+          {value.length} de {max} · «✦ Mejorar» ordena tu texto con IA. No cambia tus reglas.
+        </span>
+        <Button
+          type="button"
+          size="sm"
+          variant="ghost"
+          className="min-h-11 text-primary md:min-h-9"
+          disabled={value.trim().length < 3 || improve.isPending}
+          onClick={() => improve.mutate()}
+        >
+          <WandSparkles aria-hidden />
+          {improve.isPending ? "Mejorando…" : "Mejorar"}
+        </Button>
+      </div>
+      {better ? (
+        <AiSuggestion
+          text={better}
+          title="Mejor escrito · no se guarda hasta que lo uses"
+          reason="Solo reescribe lo que escribiste: no suma nada."
+          onAccept={(text) => {
+            onChange((text ?? better).slice(0, max))
+            setBetter(null)
+          }}
+          onDiscard={() => setBetter(null)}
+        />
+      ) : null}
+    </div>
   )
 }
 
 /**
- * Lo que diría Sofi con lo que está a la izquierda, antes de guardar: el servidor lo arma con las
- * mismas frases que usa con la clienta. Se pide un momento después de dejar de tocar.
+ * Lo que leerá la clienta con lo que se está eligiendo, antes de guardar: el servidor lo arma con las
+ * mismas frases de la tienda en línea y de Sofi. Se pide un momento después de dejar de tocar.
  */
-function usePreview(storeId: string, values: PolicyValues, screen: PolicyScreen) {
-  const policy = useMemo(() => policyOf(values), [values])
-  const key = JSON.stringify(policy)
+function usePreview(storeId: string, values: ReturnPolicy, screen: PolicyScreen) {
+  const key = JSON.stringify(values)
   const [settled, setSettled] = useState(key)
   useEffect(() => {
-    const timer = setTimeout(() => setSettled(key), 350)
+    const timer = setTimeout(() => setSettled(key), 300)
     return () => clearTimeout(timer)
   }, [key])
   const same = settled === JSON.stringify(screen.policy)
@@ -420,66 +1171,305 @@ function usePreview(storeId: string, values: PolicyValues, screen: PolicyScreen)
     enabled: !same,
     placeholderData: (before) => before,
   })
-  if (same) return { examples: screen.examples, lines: screen.lines, fields: {}, loading: false }
+  if (same)
+    return {
+      customer: screen.customer,
+      fields: {},
+      noteProblem: screen.noteProblem,
+      loading: false,
+    }
   return {
-    examples: query.data?.examples ?? screen.examples,
-    lines: query.data?.lines ?? screen.lines,
+    customer: query.data?.customer ?? screen.customer,
     fields: query.data?.fields ?? {},
+    noteProblem: query.data?.noteProblem ?? null,
     loading: query.isFetching || settled !== key,
   }
 }
 
-function SofiSays({
-  examples,
-  lines,
-  loading,
+/* --------------------------------------------------------- productos con otra regla */
+
+const NEW_RULE = {
+  target: "category" as "category" | "product",
+  category: "",
+  productId: "",
+  kind: "none" as RuleKind,
+  days: 15,
+  condition: "",
+}
+
+/**
+ * «Productos con otra regla» (tablero 05): la lista, las que le proponemos por su catálogo
+ * («Sugerida», con de dónde sale) y agregar una categoría o un producto. Se guarda toda la lista.
+ */
+function RulesDrawer({
+  screen,
+  onClose,
+  onSaved,
 }: {
-  examples: PolicyExample[]
-  lines: string[]
-  loading: boolean
+  screen: PolicyScreen
+  onClose: () => void
+  onSaved: () => void
 }) {
+  const { store } = useStoreContext()
+  const queryClient = useQueryClient()
+  const [rules, setRules] = useState<ReturnRule[]>(screen.rules)
+  const [suggested, setSuggested] = useState(screen.suggestions)
+  const [adding, setAdding] = useState<typeof NEW_RULE | null>(null)
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const catalog = useQuery({
+    queryKey: ["catalogo", store.id],
+    queryFn: () => api<{ products: CatalogItem[] }>(`/api/stores/${store.id}/catalog`),
+    enabled: adding?.target === "product",
+  })
+  const dirty = JSON.stringify(rules) !== JSON.stringify(screen.rules)
+  const submit = async (event: React.FormEvent) => {
+    event.preventDefault()
+    setSaving(true)
+    setError(null)
+    try {
+      const result = await api<PolicyScreen>(`/api/stores/${store.id}/return-policy/rules`, {
+        method: "PUT",
+        body: {
+          rules: rules.map(({ productName: _, ...rule }) => rule),
+        },
+      })
+      queryClient.setQueryData(["politica-de-cambios", store.id], result)
+      void queryClient.invalidateQueries({ queryKey: ["configuracion-resumen", store.id] })
+      onSaved()
+      toast.success("Guardado. Lo que ya se vendió conserva la regla con que se vendió.")
+      onClose()
+    } catch (e) {
+      setError((e as Error).message)
+    } finally {
+      setSaving(false)
+    }
+  }
+  const addRule = () => {
+    if (!adding) return
+    const product = catalog.data?.products.find((p) => p.id === adding.productId)
+    setRules((list) => [
+      ...list,
+      {
+        target: adding.target,
+        category: adding.target === "category" ? adding.category : null,
+        productId: adding.target === "product" ? adding.productId : null,
+        productName: product?.name ?? null,
+        groupKey: null,
+        kind: adding.kind,
+        days: adding.kind === "days" ? adding.days : null,
+        condition: adding.kind === "condition" ? adding.condition.trim() : null,
+      },
+    ])
+    setAdding(null)
+  }
+  const canAdd =
+    !!adding &&
+    (adding.target === "category" ? !!adding.category : !!adding.productId) &&
+    (adding.kind !== "condition" || adding.condition.trim().length >= 3)
   return (
-    <section
-      aria-labelledby="asi-lo-dice"
-      aria-busy={loading}
-      className="elevated flex min-w-0 flex-col gap-3 rounded-xl border bg-card p-4"
+    <FormDrawer
+      open
+      title="Productos con otra regla"
+      description="Una regla para una categoría o un producto. Si vino fallado, vale «Si vino fallado», no estas reglas."
+      onClose={onClose}
+      onSubmit={(e) => void submit(e)}
+      isDirty={dirty}
+      isSubmitting={saving}
+      error={error}
+      submitLabel="Guardar"
     >
-      <h2 id="asi-lo-dice" className="flex items-center gap-2 text-base font-semibold">
-        <Sparkles className="size-4 text-primary" aria-hidden />
-        Así lo dice Sofi
-      </h2>
-      <p className="text-sm text-muted-foreground">
-        {/* El formulario va a la izquierda en dos columnas, y arriba cuando se apilan. */}
-        Tres ejemplos. Cambia algo <span className="@4xl:hidden lg:hidden">arriba</span>
-        <span className="hidden @4xl:inline lg:inline">a la izquierda</span> y mira cómo cambia lo
-        que dice Sofi y si el caso queda dentro o fuera de tu política.
-      </p>
-      <ul className="flex flex-col gap-4">
-        {examples.map((example) => (
-          <li key={example.id} className="flex flex-col gap-1.5 text-sm">
-            <span className="flex flex-wrap items-center gap-2 text-xs">
-              <b>{example.title}</b>
-              <span className="text-muted-foreground">
-                {example.customer} · «{example.said}»
+      <FieldGroup className="gap-5">
+        <ul className="flex flex-col gap-2">
+          {rules.length === 0 && suggested.length === 0 ? (
+            <li className="text-sm text-muted-foreground">
+              Todos tus productos siguen la política de la tienda.
+            </li>
+          ) : null}
+          {rules.map((rule, i) => (
+            <li
+              // biome-ignore lint/suspicious/noArrayIndexKey: la lista se edita en su orden
+              key={i}
+              className="flex items-start justify-between gap-2 rounded-lg border p-3 text-sm"
+            >
+              <span>
+                <b>{ruleTarget(rule)}</b>: {ruleText(rule)}
               </span>
-              <Badge variant={example.inside ? "success" : "outline"}>
-                {example.inside ? "Dentro" : example.outside}
-              </Badge>
-            </span>
-            <span className="self-start rounded-2xl rounded-tl-sm bg-primary-soft px-3 py-2 text-[13px] text-primary-soft-foreground">
-              {example.sofi}
-            </span>
-          </li>
-        ))}
-      </ul>
-      <div className="flex flex-col gap-1 border-t pt-3 text-sm">
-        <b>Lo que dice Sofi cuando le preguntan por tu política</b>
-        <ul className="ml-4 list-disc text-muted-foreground">
-          {lines.map((line) => (
-            <li key={line}>{line}</li>
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                className="size-11 shrink-0"
+                aria-label={`Quitar la regla de ${ruleTarget(rule)}`}
+                onClick={() => setRules((list) => list.filter((_, j) => j !== i))}
+              >
+                <Trash2 aria-hidden />
+              </Button>
+            </li>
+          ))}
+          {suggested.map((s, i) => (
+            <li
+              // biome-ignore lint/suspicious/noArrayIndexKey: las sugerencias no cambian de orden
+              key={`s${i}`}
+              className="flex flex-col gap-2 rounded-lg border border-dashed border-agent/70 bg-agent-soft p-3 text-sm"
+            >
+              <span className="flex flex-wrap items-center gap-2">
+                <b>
+                  {s.rules
+                    .map((r) =>
+                      r.target === "on_sale" ? "Lo que se vendió en oferta" : r.category,
+                    )
+                    .join(" y ")}
+                </b>
+                <Badge variant="outline">Sugerida</Badge>
+              </span>
+              <span className="text-muted-foreground">{s.why}</span>
+              <span>{ruleText({ ...s.rules[0]!, days: null })}</span>
+              <span className="flex gap-2">
+                <Button
+                  type="button"
+                  size="sm"
+                  className="min-h-11 md:min-h-9"
+                  onClick={() => {
+                    setRules((list) => [
+                      ...list,
+                      ...s.rules.map((r) => ({
+                        ...r,
+                        productId: null,
+                        groupKey: null,
+                        days: null,
+                      })),
+                    ])
+                    setSuggested((list) => list.filter((_, j) => j !== i))
+                  }}
+                >
+                  Usar
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="ghost"
+                  className="min-h-11 md:min-h-9"
+                  onClick={() => setSuggested((list) => list.filter((_, j) => j !== i))}
+                >
+                  Descartar
+                </Button>
+              </span>
+            </li>
           ))}
         </ul>
-      </div>
-    </section>
+        {suggested.length ? (
+          <p className="text-xs text-muted-foreground">
+            Te las proponemos por lo que tienes en tu catálogo.
+          </p>
+        ) : null}
+
+        {adding ? (
+          <fieldset className="flex flex-col gap-4 rounded-lg border p-3">
+            <legend className="px-1 text-sm font-semibold">Nueva regla</legend>
+            <Choices
+              legend="¿A qué productos?"
+              value={adding.target}
+              onChange={(v) => setAdding({ ...adding, target: v })}
+              options={[
+                { value: "category", label: "Una categoría" },
+                { value: "product", label: "Un producto" },
+              ]}
+            />
+            {adding.target === "category" ? (
+              screen.categories.length ? (
+                <Choices
+                  legend="Categoría"
+                  description="Las que ya pusiste en tus productos."
+                  value={adding.category}
+                  onChange={(v) => setAdding({ ...adding, category: v })}
+                  options={screen.categories.map((c) => ({
+                    value: c.name,
+                    label: c.name,
+                    description: `${c.products} productos`,
+                  }))}
+                />
+              ) : (
+                <p className="text-sm text-muted-foreground">
+                  Tus productos todavía no tienen categoría. Ponla en su ficha, o elige un producto.
+                </p>
+              )
+            ) : (
+              <label className="flex flex-col gap-1.5 text-sm font-medium">
+                Producto
+                <select
+                  className="min-h-11 rounded-md border bg-background px-3"
+                  value={adding.productId}
+                  onChange={(e) => setAdding({ ...adding, productId: e.target.value })}
+                >
+                  <option value="">{catalog.isPending ? "Cargando…" : "Elige el producto"}</option>
+                  {(catalog.data?.products ?? []).map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
+            <Choices
+              legend="¿Qué regla tienen?"
+              value={adding.kind}
+              onChange={(v) => setAdding({ ...adding, kind: v })}
+              options={RULE_KIND_OPTIONS}
+            />
+            {adding.kind === "days" ? (
+              <DaysField
+                legend="¿Hasta cuándo?"
+                value={adding.days}
+                onChange={(d) => setAdding({ ...adding, days: d })}
+              />
+            ) : null}
+            {adding.kind === "condition" ? (
+              <label className="flex flex-col gap-1.5 text-sm font-medium">
+                ¿Cuál condición?
+                <Input
+                  maxLength={200}
+                  placeholder="Solo cerrado y con su sello."
+                  value={adding.condition}
+                  onChange={(e) => setAdding({ ...adding, condition: e.target.value })}
+                />
+                <span className="text-xs font-normal text-muted-foreground">
+                  {adding.condition.length} de 200 · Sofi la repite tal cual y una persona la
+                  revisa.
+                </span>
+              </label>
+            ) : null}
+            <span className="flex gap-2">
+              <Button type="button" className="min-h-11" disabled={!canAdd} onClick={addRule}>
+                Agregar
+              </Button>
+              <Button
+                type="button"
+                variant="ghost"
+                className="min-h-11"
+                onClick={() => setAdding(null)}
+              >
+                Cancelar
+              </Button>
+            </span>
+          </fieldset>
+        ) : (
+          <Button
+            type="button"
+            variant="outline"
+            className="min-h-11 self-start"
+            onClick={() => setAdding({ ...NEW_RULE })}
+          >
+            <Plus aria-hidden />
+            Agregar una categoría o un producto
+          </Button>
+        )}
+        <p className="text-xs text-muted-foreground">
+          Si dos reglas tocan el mismo producto, vale la del producto, luego la de su categoría,
+          luego la de oferta. La regla se guarda en la venta, como la garantía: lo vendido conserva
+          la regla con que se vendió.
+        </p>
+      </FieldGroup>
+    </FormDrawer>
   )
 }

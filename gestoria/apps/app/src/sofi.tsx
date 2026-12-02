@@ -142,7 +142,6 @@ function useSavedToast() {
     toast.success(message, { action: { label: "Probar", onClick: openTest } })
 }
 
-
 export function SofiPage() {
   const { store } = useStoreContext()
   if (!seesSection(store, sectionById("sofi"))) {
