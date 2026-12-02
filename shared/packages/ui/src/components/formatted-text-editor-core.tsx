@@ -136,7 +136,7 @@ const TOOLS: readonly Tool[] = [
     label: "Lista numerada",
     shortcut: `${mod}+Mayús+7`,
     icon: <ListOrderedIcon aria-hidden />,
-    text: "Lista",
+    text: "Numerada",
     active: (e) => e.isActive("orderedList"),
     run: (e) => e.chain().focus().toggleOrderedList().run(),
     profiles: ["whatsapp"],
