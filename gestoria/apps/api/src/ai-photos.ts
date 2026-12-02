@@ -170,6 +170,7 @@ Reglas, sin excepción:
 1. Solo lo que se ve en las fotos o se lee escrito en ellas. Si dudas, no lo propongas: la tienda lo responde.
 2. Nunca propones el precio, el peso, las medidas, las tallas, cómo calza, la garantía, si es nuevo o usado, ni con qué equipos funciona si no está escrito.
 3. El material solo si se ve sin duda (la trama de una lona, el tejido de un jean). Cuero y sintético no se distinguen en una foto: no los propongas.
+3b. Si te pasan «Lo que la tienda ya llenó», es cierto: puedes usarlo al escribir (si marcó cuero, la descripción puede decir «de cuero»). No lo contradices, no lo vuelves a proponer y no sumas nada que no esté ahí o en las fotos.
 4. Nunca dices cualidades que una foto no muestra: cómodo, suave, resistente, duradero, impermeable, transpirable, liviano, fresco, abrigador, original, de calidad, hipoalergénico.
 5. Lo que se lee escrito (marca, etiqueta, caja) lo copias tal cual en «leido». Un dato que viene de un texto escrito va con de = «etiqueta» y solo si ese texto está en «leido». Una cifra solo si está escrita en la foto.
 6. Si las fotos parecen de productos distintos, «mismo_producto» es false y «aviso» dice cuál foto no va. Si en la foto hay otras cosas (personas, fondo, otros objetos), propones solo el producto principal y no describes lo demás.
@@ -360,6 +361,30 @@ const colorName = z
  * regla o se descarta. Las preguntas salen de la plantilla, no del modelo: todo dato que la tienda
  * necesita o que tiene su pregunta, y que no se propuso ni está respondido, se pregunta.
  */
+/**
+ * Lo que la tienda ya llenó, como lo lee el modelo (decisión 2 del lienzo de la ficha): es cierto
+ * y la IA puede usarlo al escribir. Solo los datos de un valor (no las tablas por talla ni «No
+ * aplica»), cada uno recortado. Nada: nulo.
+ */
+export function filledLines(input: LookInput): string | null {
+  const current = input.current ?? {}
+  const template = input.industry ? (input.templates[input.industry] ?? []) : []
+  const lines: string[] = []
+  if (current.name?.trim()) lines.push(`- Nombre: ${current.name.trim().slice(0, 120)}`)
+  if (current.category?.trim()) lines.push(`- Categoría: ${current.category.trim().slice(0, 60)}`)
+  for (const field of template) {
+    if (lines.length >= 20) break
+    const value = current.industryData?.[field.key]
+    if (typeof value === "string" && value.trim())
+      lines.push(`- ${field.label}: ${value.trim().replace(/\s+/g, " ").slice(0, 200)}`)
+    else if (typeof value === "number")
+      lines.push(`- ${field.label}: ${value}${field.unit ? ` ${field.unit}` : ""}`)
+  }
+  const colors = (current.colors ?? []).map((c) => c.value).filter(Boolean)
+  if (colors.length > 0) lines.push(`- Colores: ${colors.slice(0, 12).join(", ")}`)
+  return lines.length > 0 ? `Lo que la tienda ya llenó (es cierto):\n${lines.join("\n")}` : null
+}
+
 export async function lookAtProduct(model: ChatModel, input: LookInput): Promise<LookResult> {
   const photos = input.photos.slice(0, MAX_LOOK_PHOTOS)
   if (photos.length === 0) throw new LookError("Sube al menos una foto para que la IA la mire")
@@ -374,7 +399,12 @@ export async function lookAtProduct(model: ChatModel, input: LookInput): Promise
       {
         role: "user",
         content: [
-          { type: "text", text: `${intro}\n\nSon ${photos.length} foto(s) del mismo producto.` },
+          {
+            type: "text",
+            text: [intro, filledLines(input), `Son ${photos.length} foto(s) del mismo producto.`]
+              .filter(Boolean)
+              .join("\n\n"),
+          },
           ...photoParts(photos, photos.length > 4 ? "low" : "high"),
         ],
       },

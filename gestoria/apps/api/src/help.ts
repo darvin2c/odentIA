@@ -1365,7 +1365,7 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
         q: "¿Qué hace y qué no hace la IA con mis fotos?",
         a: [
           "Mira tus fotos y propone lo que se ve: el nombre, la categoría, el rubro, los colores, los datos que se ven (como la lona de una zapatilla) o se leen en la etiqueta, las palabras con que la buscan y una descripción. Nunca guarda sola: todo queda punteado (✦) hasta que una persona lo usa. «Aplicar todos» usa lo propuesto de una vez.",
-          "Nunca propone el precio, el peso ni las medidas, ni inventa un material o una cualidad que no se ve: eso lo pregunta. «Mejorar», dentro de cada texto, solo ordena lo que tú escribiste, sin sumar datos. En la ficha, «Escribir con IA», arriba, le pide que mire las fotos y proponga para toda la ficha.",
+          "Nunca propone el precio, el peso ni las medidas, ni inventa un material o una cualidad que no se ve: eso lo pregunta. «Mejorar», dentro de cada texto, solo ordena lo que tú escribiste, sin sumar datos. En la ficha, «Escribir con IA», arriba, le pide que mire las fotos y lo que ya llenaste (si marcaste cuero, puede escribir «de cuero») y proponga para toda la ficha. Nada se guarda hasta que tú lo usas.",
           "Mira un número de fotos por día y sale del saldo de tu plan. Si llega a su tope o no está, lo dice y sigues cargando a mano: nada se frena. En «Cargar muchos», «Juntar con IA» propone qué fotos son del mismo producto y tú confirmas cada grupo.",
         ],
         needs: "settings",

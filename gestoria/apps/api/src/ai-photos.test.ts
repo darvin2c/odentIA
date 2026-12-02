@@ -4,7 +4,13 @@
  */
 import { PRODUCT_INDUSTRIES, type ProductIndustry } from "@gestoria/db"
 import { describe, expect, it } from "vitest"
-import { addedFacts, lookAtProduct, photosModelFromEnv, reviewLook } from "./ai-photos.js"
+import {
+  addedFacts,
+  filledLines,
+  lookAtProduct,
+  photosModelFromEnv,
+  reviewLook,
+} from "./ai-photos.js"
 import { scoreGroups, scoreLook } from "./eval-photos.js"
 import { INDUSTRIES, type TemplateField } from "./industries.js"
 import { scriptedModel } from "./sofi/model.js"
@@ -65,20 +71,14 @@ describe("la revisión de lo propuesto", () => {
   it("lo que nunca se ve en una foto no se propone, aunque el modelo lo diga", () => {
     const out = reviewLook(
       reply({
-        datos: [
-          { clave: "estado_equipo", valor: "Nuevo", de: "foto", porque: "?" },
-        ],
+        datos: [{ clave: "estado_equipo", valor: "Nuevo", de: "foto", porque: "?" }],
         descripcion: "Audífonos con batería de 20 horas.",
         palabras: ["audífonos", "bluetooth 5.0"],
       }),
       { photos, industry: "technology", templates },
       photos,
     )
-    expect(fields(out)).toEqual([
-      "question:compatible",
-      "question:estado_equipo",
-      "keywords",
-    ])
+    expect(fields(out)).toEqual(["question:compatible", "question:estado_equipo", "keywords"])
     expect(out.proposals.at(-1)).toMatchObject({ value: ["audífonos"] })
   })
 
@@ -234,11 +234,7 @@ describe("la medición", () => {
       sameProduct: true,
       notice: null,
     })
-    expect(scored.inventados.map((i) => i.que)).toEqual([
-      "dato material",
-      "name",
-      "field:material",
-    ])
+    expect(scored.inventados.map((i) => i.que)).toEqual(["dato material", "name", "field:material"])
     expect(scored.preguntas).toEqual({ esperadas: 2, hechas: 1, faltan: ["material"] })
     expect(scored.aciertos).toMatchObject({ posibles: 3, logrados: 3 })
   })
@@ -250,5 +246,39 @@ describe("la medición", () => {
     )
     expect(scored.inventados).toHaveLength(2)
     expect(scored.aciertos).toMatchObject({ posibles: 1, logrados: 1 })
+  })
+})
+
+describe("lo que la tienda ya llenó (decisión 2)", () => {
+  const templates = Object.fromEntries(
+    PRODUCT_INDUSTRIES.map((r) => [r, INDUSTRIES[r].fields]),
+  ) as Record<ProductIndustry, TemplateField[]>
+
+  it("pasa los datos de un valor con su nombre, sin «No aplica» ni tablas por talla", () => {
+    const text = filledLines({
+      photos: [],
+      industry: "footwear",
+      templates,
+      current: {
+        name: "Botín Chelsea",
+        category: "Botines",
+        industryData: {
+          material: "Cuero",
+          ajuste: { noAplica: true },
+          plantilla_cm: { "38": 24 },
+        },
+        colors: [{ value: "negro", hex: null }],
+      },
+    })
+    expect(text).toContain("Lo que la tienda ya llenó (es cierto):")
+    expect(text).toContain("- Nombre: Botín Chelsea")
+    expect(text).toContain("- Material: Cuero")
+    expect(text).toContain("- Colores: negro")
+    expect(text).not.toContain("No aplica")
+    expect(text).not.toContain("24")
+  })
+
+  it("sin nada llenado no agrega nada", () => {
+    expect(filledLines({ photos: [], industry: null, templates })).toBeNull()
   })
 })
