@@ -95,6 +95,12 @@ export { Item, ItemActions, ItemContent, ItemDescription, ItemMedia, ItemTitle }
 export { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogOverlay, DialogPortal, DialogTitle, DialogTrigger } from "./components/dialog.js";
 export { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectScrollDownButton, SelectScrollUpButton, SelectSeparator, SelectTrigger, SelectValue } from "./components/select.js";
 export { Textarea } from "./components/textarea.js";
+export { FormattedText, type FormattedTextProps } from "./components/formatted-text.js";
+export {
+  FormattedTextEditor,
+  type FormattedTextEditorProps,
+  type FormattedTextProfile,
+} from "./components/formatted-text-editor.js";
 export { Checkbox } from "./components/checkbox.js";
 export { RadioGroup, RadioGroupItem } from "./components/radio-group.js";
 export {

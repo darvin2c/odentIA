@@ -21,6 +21,7 @@
     "@hono/node-server": "2.1.1",
     "@odentia/channels": "workspace:*",
     "@odentia/contract": "workspace:*",
+    "@odentia/text-format": "workspace:*",
     "drizzle-orm": "0.45.2",
     "fflate": "0.8.2",
     "hono": "4.13.7",

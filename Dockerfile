@@ -29,6 +29,7 @@ COPY packages/clinical/package.json packages/clinical/
 COPY packages/db/package.json packages/db/
 COPY packages/dental/package.json packages/dental/
 COPY shared/packages/mail/package.json shared/packages/mail/
+COPY shared/packages/text-format/package.json shared/packages/text-format/
 COPY packages/medical/package.json packages/medical/
 COPY packages/optical/package.json packages/optical/
 COPY packages/services/package.json packages/services/

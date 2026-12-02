@@ -3,6 +3,8 @@ import {
   cn,
   Field,
   FieldLabel,
+  FormattedTextEditor,
+  type FormattedTextEditorProps,
   Input,
   RadioGroup,
   RadioGroupItem,
@@ -45,16 +47,38 @@ interface FieldText {
 
 type InputProps = Omit<
   React.ComponentProps<typeof Input>,
-  "id" | "name" | "value" | "defaultValue" | "onChange" | "onBlur" | "aria-invalid" | "aria-describedby" | "className"
+  | "id"
+  | "name"
+  | "value"
+  | "defaultValue"
+  | "onChange"
+  | "onBlur"
+  | "aria-invalid"
+  | "aria-describedby"
+  | "className"
 >
 
 export type TextFieldProps = FieldText & InputProps & { inputClassName?: string }
 
 /** Texto de una línea (también correo, número escrito o código). */
-export function TextField({ label, description, hideLabel, id, className, inputClassName, ...input }: TextFieldProps) {
+export function TextField({
+  label,
+  description,
+  hideLabel,
+  id,
+  className,
+  inputClassName,
+  ...input
+}: TextFieldProps) {
   const field = useFieldContext<string>()
   return (
-    <FormField label={label} description={description} hideLabel={hideLabel} id={id} className={className}>
+    <FormField
+      label={label}
+      description={description}
+      hideLabel={hideLabel}
+      id={id}
+      className={className}
+    >
       {(control) => (
         <Input
           {...input}
@@ -70,7 +94,15 @@ export function TextField({ label, description, hideLabel, id, className, inputC
 
 type TextareaProps = Omit<
   React.ComponentProps<typeof Textarea>,
-  "id" | "name" | "value" | "defaultValue" | "onChange" | "onBlur" | "aria-invalid" | "aria-describedby" | "className"
+  | "id"
+  | "name"
+  | "value"
+  | "defaultValue"
+  | "onChange"
+  | "onBlur"
+  | "aria-invalid"
+  | "aria-describedby"
+  | "className"
 >
 
 export type TextareaFieldProps = FieldText & TextareaProps & { textareaClassName?: string }
@@ -87,7 +119,13 @@ export function TextareaField({
 }: TextareaFieldProps) {
   const field = useFieldContext<string>()
   return (
-    <FormField label={label} description={description} hideLabel={hideLabel} id={id} className={className}>
+    <FormField
+      label={label}
+      description={description}
+      hideLabel={hideLabel}
+      id={id}
+      className={className}
+    >
       {(control) => (
         <Textarea
           {...textarea}
@@ -95,6 +133,53 @@ export function TextareaField({
           className={textareaClassName}
           value={field.state.value ?? ""}
           onChange={(event) => field.handleChange(event.target.value)}
+        />
+      )}
+    </FormField>
+  )
+}
+
+export type FormattedTextFieldProps = FieldText &
+  Pick<
+    FormattedTextEditorProps,
+    "profile" | "maxLength" | "placeholder" | "disabled" | "tools" | "status"
+  > & {
+    editorClassName?: string
+  }
+
+/**
+ * Texto con formato (negrita, cursiva, tachado y listas; con `profile="list"`, solo lista). Guarda
+ * el texto con las marcas de WhatsApp; el tope cuenta lo que se ve. «Mejorar» va en `tools`.
+ */
+export function FormattedTextField({
+  label,
+  description,
+  hideLabel,
+  id,
+  className,
+  editorClassName,
+  ...editor
+}: FormattedTextFieldProps) {
+  const field = useFieldContext<string>()
+  return (
+    <FormField
+      label={label}
+      description={description}
+      hideLabel={hideLabel}
+      id={id}
+      className={className}
+    >
+      {(control) => (
+        <FormattedTextEditor
+          {...editor}
+          id={control.id}
+          name={control.name}
+          aria-invalid={control.invalid || undefined}
+          aria-describedby={control.describedBy}
+          onBlur={control.onBlur}
+          className={editorClassName}
+          value={field.state.value ?? ""}
+          onChange={(next) => field.handleChange(next)}
         />
       )}
     </FormField>
@@ -135,7 +220,13 @@ export function SelectField({
   const open = useRef(false)
   const empty = options.find((option) => option.value === "")?.label
   return (
-    <FormField label={label} description={description} hideLabel={hideLabel} id={id} className={className}>
+    <FormField
+      label={label}
+      description={description}
+      hideLabel={hideLabel}
+      id={id}
+      className={className}
+    >
       {(control) => (
         <Select
           items={Object.fromEntries(options.map((option) => [option.value, option.label]))}
@@ -160,7 +251,12 @@ export function SelectField({
           </SelectTrigger>
           <SelectContent>
             {options.map((option) => (
-              <SelectItem key={option.value} value={option.value} data-value={option.value} disabled={option.disabled}>
+              <SelectItem
+                key={option.value}
+                value={option.value}
+                data-value={option.value}
+                disabled={option.disabled}
+              >
                 {option.label}
               </SelectItem>
             ))}
@@ -202,7 +298,14 @@ export type RadioGroupFieldProps = Omit<FormFieldGroupProps, "children"> & {
 }
 
 /** Una opción entre pocas, todas a la vista. */
-export function RadioGroupField({ legend, description, id, className, options, disabled }: RadioGroupFieldProps) {
+export function RadioGroupField({
+  legend,
+  description,
+  id,
+  className,
+  options,
+  disabled,
+}: RadioGroupFieldProps) {
   const field = useFieldContext<string>()
   return (
     <FormFieldGroup legend={legend} description={description} id={id} className={className}>
@@ -263,14 +366,26 @@ export function isFictionalPhone(e164: string | null | undefined): boolean {
 export type PhoneFieldProps = FieldText &
   Pick<
     PhoneInputProps,
-    "defaultCountry" | "countries" | "showCountrySelect" | "placeholder" | "autoComplete" | "disabled"
+    | "defaultCountry"
+    | "countries"
+    | "showCountrySelect"
+    | "placeholder"
+    | "autoComplete"
+    | "disabled"
   >
 
 /**
  * Teléfono en E.164 (`null` si está vacío). Un número a medias deja el valor
  * vacío pero no pasa: el campo lo dice y el envío espera a que se corrija.
  */
-export function PhoneField({ label, description, hideLabel, id, className, ...phone }: PhoneFieldProps) {
+export function PhoneField({
+  label,
+  description,
+  hideLabel,
+  id,
+  className,
+  ...phone
+}: PhoneFieldProps) {
   const field = useFieldContext<string | null>()
   // Posible pero no válido para su país (un dígito de más, un rango reservado): se guarda y se avisa.
   // Vale para el número con que se calculó: si el valor cambia desde fuera (elegir a una persona
@@ -295,8 +410,10 @@ export function PhoneField({ label, description, hideLabel, id, className, ...ph
             field.handleChange(next)
             setDoubtfulFor(meta.e164 !== null && !meta.isValid ? meta.e164 : null)
             // Solo se toca el aviso propio: el de un validador de la pantalla se respeta.
-            if (meta.digits.length > 0 && !meta.e164) field.setErrorMap({ onChange: INCOMPLETE_PHONE })
-            else if (field.state.meta.errorMap.onChange === INCOMPLETE_PHONE) field.setErrorMap({ onChange: undefined })
+            if (meta.digits.length > 0 && !meta.e164)
+              field.setErrorMap({ onChange: INCOMPLETE_PHONE })
+            else if (field.state.meta.errorMap.onChange === INCOMPLETE_PHONE)
+              field.setErrorMap({ onChange: undefined })
           }}
         />
       )}
@@ -311,7 +428,13 @@ export type PasswordFieldProps = Omit<FieldText, "hideLabel"> & {
 }
 
 /** Contraseña con «Ver» y, si se pasan, sus requisitos a la vista. */
-export function PasswordField({ label, description, id, className, ...password }: PasswordFieldProps) {
+export function PasswordField({
+  label,
+  description,
+  id,
+  className,
+  ...password
+}: PasswordFieldProps) {
   const field = useFieldContext<string>()
   return (
     <FormField label={label} description={description} id={id} className={className}>
