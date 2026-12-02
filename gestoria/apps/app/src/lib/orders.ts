@@ -486,6 +486,8 @@ export interface OrderDetail {
   returns: OrderReturn[]
   /** Lo que vuelve, a lo que se pagó: se descuenta del total. */
   returnCreditCents: number
+  /** El monto fijo por cambio de la política (en el pedido de un cambio). */
+  exchangeFeeCents?: number
   /** Lo que todavía puede volver de este pedido entregado, por variante. */
   returnable: { variantId: string; quantity: number }[]
   /** El dinero que la tienda devolvió de lo que sobra. */

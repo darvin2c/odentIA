@@ -35,6 +35,7 @@ import {
   variantPrices,
 } from "./orders.js"
 import { autoUnitWithPromotion, floorOf, joinByVariant, MAX_ORDER_CENTS } from "./pricing.js"
+import { soldRulesIn } from "./return-rules.js"
 import { lastEntryCost } from "./stock.js"
 import { inStore, StoreError } from "./stores.js"
 import { warrantiesIn } from "./warranty.js"
@@ -139,7 +140,9 @@ export interface ExchangeTotals {
   creditCents: number
   deliveryListCents: number
   deliveryCents: number
-  /** Lo que se lleva + el envío que paga − lo que vuelve. Bajo cero: lo que la tienda devuelve. */
+  /** El monto fijo por cambio de la política. */
+  feeCents: number
+  /** Lo que se lleva + el envío que paga + el monto por cambio − lo que vuelve. Bajo cero: lo que la tienda devuelve. */
   totalCents: number
 }
 
@@ -148,13 +151,22 @@ export function exchangeTotals(
   takes: (TakeLine & { unitCents: number })[],
   back: BackLine[],
   delivery: { listCents: number; storePays: boolean },
+  /**
+   * De la política: el monto fijo por cambio y, con «la diferencia no se devuelve», lo que vuelve no
+   * pasa de lo que se cobra (el total no queda a favor de ella).
+   */
+  policy: { feeCents?: number; keepDifference?: boolean } = {},
 ): ExchangeTotals {
   const sum = <T extends { quantity: number }>(list: T[], of: (line: T) => number) =>
     list.reduce((total, line) => total + of(line) * line.quantity, 0)
   const subtotalCents = sum(takes, (l) => l.unitCents)
   const itemsAutoCents = sum(takes, (l) => l.autoUnitCents)
-  const creditCents = sum(back, (l) => l.unitCents)
   const deliveryCents = delivery.storePays ? 0 : delivery.listCents
+  const feeCents = policy.feeCents ?? 0
+  const backCents = sum(back, (l) => l.unitCents)
+  const creditCents = policy.keepDifference
+    ? Math.min(backCents, subtotalCents + deliveryCents + feeCents)
+    : backCents
   return {
     subtotalCents,
     itemsAutoCents,
@@ -163,7 +175,8 @@ export function exchangeTotals(
     creditCents,
     deliveryListCents: delivery.listCents,
     deliveryCents,
-    totalCents: subtotalCents + deliveryCents - creditCents,
+    feeCents,
+    totalCents: subtotalCents + deliveryCents + feeCents - creditCents,
   }
 }
 
@@ -387,6 +400,7 @@ async function priceExchange(
   input: ExchangeInput,
   today: string,
   currency: string,
+  policy: { feeCents?: number; keepDifference?: boolean } = {},
 ): Promise<{ ok: true; priced: PricedExchange } | { ok: false; fields: Record<string, string> }> {
   const money = (cents: number) => formatMoney(cents, currency)
   const { fields, back, takes } = await priceLinesIn(tx, storeId, original, input, { today })
@@ -413,10 +427,12 @@ async function priceExchange(
       zone = price.zone
     } else fields[price.field] = price.message
   }
-  const totals = exchangeTotals(takes, back, {
-    listCents,
-    storePays: input.storePaysDelivery,
-  })
+  const totals = exchangeTotals(
+    takes,
+    back,
+    { listCents, storePays: input.storePaysDelivery },
+    policy,
+  )
   if (totals.subtotalCents + totals.deliveryCents > MAX_ORDER_CENTS)
     fields.takes = "El cambio es demasiado grande: divídelo en dos"
 
@@ -495,7 +511,7 @@ export async function createExchangeIn(
    * Del caso de la política (`return-cases.ts`): el caso le avisa a la clienta con sus palabras, así que
    * el pedido no deja el suyo.
    */
-  options: { fromCase?: boolean } = {},
+  options: { fromCase?: boolean; feeCents?: number; keepDifference?: boolean } = {},
 ) {
   // El entregado, tomado: dos cambios a la vez no devuelven dos veces lo mismo.
   const original = await lockOrder(tx, storeId, orderId)
@@ -506,7 +522,10 @@ export async function createExchangeIn(
     throw new StoreError(400, "VALIDATION_ERROR", "Elige hoy o un día que viene", {
       deliverOn: "Elige hoy o un día que viene",
     })
-  const result = await priceExchange(tx, storeId, original, input, today, currency)
+  const result = await priceExchange(tx, storeId, original, input, today, currency, {
+    feeCents: options.feeCents,
+    keepDifference: options.keepDifference,
+  })
   if (!result.ok)
     throw new StoreError(
       400,
@@ -555,6 +574,7 @@ export async function createExchangeIn(
       createdBy: actorUserId,
       exchangeOfId: original.id,
       returnCreditCents: totals.creditCents,
+      exchangeFeeCents: totals.feeCents,
     })
     .returning()
   if (takes.length > 0) {
@@ -566,9 +586,15 @@ export async function createExchangeIn(
       storeId,
       takes.map((t) => t.productId),
     )
+    const returnRules = await soldRulesIn(
+      tx,
+      storeId,
+      takes.map((t) => t.productId),
+    )
     await tx.insert(saleOrderLine).values(
       takes.map((t, position) => ({
         warranty: warranties.get(t.productId) ?? null,
+        returnRule: returnRules.get(t.productId) ?? null,
         storeId,
         orderId: order!.id,
         position,

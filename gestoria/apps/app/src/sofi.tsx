@@ -47,7 +47,6 @@ import {
   type SofiMissing,
   type SofiOverview,
   type SofiSources,
-  type StoreRubro,
   TONES,
 } from "./lib/sofi"
 import { type CatalogItem, money, moneyInput, readMoney } from "./lib/store"
@@ -143,8 +142,6 @@ function useSavedToast() {
     toast.success(message, { action: { label: "Probar", onClick: openTest } })
 }
 
-/** Una tienda de calzado o ropa habla de tallas; las demás, de cambios a secas (decisión 16). */
-const sizesRubro = (rubro: StoreRubro | undefined) => rubro === "footwear" || rubro === "clothing"
 
 export function SofiPage() {
   const { store } = useStoreContext()
@@ -207,7 +204,8 @@ function SofiContent() {
   const questions = knows.data?.gaps.length ?? 0
   const fits = knows.data?.fits.length ?? 0
   const toAnswer = questions + fits
-  const rubro = sources.data?.policy.rubro
+  // Una tienda que vende por tallas habla de tallas; las demás, de cambios a secas (decisión 16).
+  const sizes = sources.data?.catalog.sizes ?? false
   return (
     <OpenTestContext.Provider value={() => setTesting(true)}>
       <StoreHeader
@@ -297,7 +295,7 @@ function SofiContent() {
               ) : part === "sabe" ? (
                 <WhatSheKnows view={knows.data} sources={sources} />
               ) : (
-                <WhatSheLearned view={knows.data} sizes={sizesRubro(rubro)} />
+                <WhatSheLearned view={knows.data} sizes={sizes} />
               )
             ) : null}
           </section>
@@ -309,7 +307,7 @@ function SofiContent() {
         <TestAsClient
           picked={picked}
           onPick={setPicked}
-          sizes={sizesRubro(rubro)}
+          sizes={sizes}
           onClose={() => setTesting(false)}
         />
       ) : null}

@@ -1,159 +1,186 @@
 import {
-  MONEY_BACK,
-  NO_STOCK_ORDERS,
+  EXCHANGE_COSTS,
+  FAULT_OFFERS,
   NOT_EXCHANGED,
   type NotExchanged,
-  ON_SALE_RULES,
-  REFUND_RULES,
+  PICKUP_PAYERS,
+  POLICY_PARTS,
+  type PolicyPart,
+  PRICE_DOWN_RULES,
+  PRICE_UP_RULES,
   REFUND_WHEN,
-  RETURN_RUBROS,
-  RETURN_SHIPPING,
+  RETURN_RULE_KINDS,
   type ReturnMotive,
   type ReturnRubro,
+  type ReturnRuleKind,
+  type ReturnRuleTarget,
   type ReturnWay,
+  type SoldReturnRule,
 } from "@gestoria/db"
 import { z } from "zod"
-import { formatMoney, fractionDigits } from "./money.js"
+import { formatMoney } from "./money.js"
 import { firstName } from "./order-steps.js"
 import { DEFAULT_STORE_WARRANTY, durationDays, durationInput, durationWords } from "./warranty.js"
 
 /**
- * La política de cambios y devoluciones de cada tienda (lienzo de Pedidos, tableros 10 y 11;
- * decisiones 15 a 22). Nada de esto es una regla fija de gestorIA: gestorIA trae una recomendada por
- * rubro y la tienda la ajusta. Sofi, «Te toca» y la página del cambio la siguen con UNA sola
- * evaluación (`checkPolicy`), y lo que Sofi le dice a la clienta son frases fijas de aquí
- * (`sofiWords`, `policyLines`): nada que escriba la tienda va como instrucción, como las opciones
- * de Sofi (`sofi/opciones.ts`). La pantalla «Así lo dice Sofi» muestra estas mismas frases.
+ * La política de cambios y devoluciones de cada tienda (lienzo «Cambios y devoluciones, de nuevo»).
+ * Si no le quedó o no le gustó, la tienda puede dar tres cosas, cada una con su sí o no, su plazo y lo
+ * que le cuesta a ella: **cambio**, **saldo a favor** y **devolución de su dinero**. Aparte, **si vino
+ * fallado**. Después, lo de todos los casos: cómo lo devuelve, los productos con otra regla y una nota.
+ *
+ * Nada de esto es una regla fija de gestorIA: le proponemos una según lo que vende y la tienda la
+ * cambia. Sofi la usa solo desde que la tienda toca «Usar esta política» (`adopted`). Sofi, «Te toca»
+ * y la página del cambio la siguen con UNA sola evaluación (`checkPolicy`), y lo que lee la clienta
+ * (`customerPolicy`: las mismas cuatro líneas en la tienda en línea, el carrito, el pedido y Sofi) y
+ * lo que Sofi le dice de su caso (`sofiWords`) son frases fijas de aquí. Lo único que la tienda
+ * escribe (qué cubre la garantía, la condición de una regla y la nota) se repite tal cual, entre
+ * comillas, nunca como instrucción.
  *
  * Lo que no es de la política: revisar lo que volvió y devolver el dinero siempre lo hace una
- * persona, y lo que vuelve con falla no vuelve al stock (`return-cases.ts`).
+ * persona, y lo que vuelve con falla no vuelve al stock (`return-cases.ts`). Hoy se devuelve lo pagado
+ * por el producto, no el envío de la compra, y un cambio es un solo viaje: lleva lo nuevo y recoge lo
+ * anterior (el recojo en otro viaje quedó para después).
  */
 
 export interface ReturnPolicy {
-  /** El rubro del que partió la recomendada. */
-  rubro: ReturnRubro
-  /** Acepta cambios (si no, solo por falla). */
+  /** Cambio: sí o no, hasta cuándo y lo que le cuesta a ella. */
   exchanges: boolean
-  /** Devuelve dinero: sí, solo por falla o no. */
-  refunds: (typeof REFUND_RULES)[number]
-  /** El plazo desde la entrega, en días, para cambiar y para devolver. */
   exchangeDays: number
+  exchangeCost: (typeof EXCHANGE_COSTS)[number]
+  exchangeFeeCents: number
+  /** Con un monto fijo: si también lo paga cuando lo trae a la tienda. */
+  exchangeFeeAtStore: boolean
+  /** Los primeros cambios de cada pedido que van gratis (con «el envío del cambio» o un monto). */
+  freeExchanges: number
+  priceUp: (typeof PRICE_UP_RULES)[number]
+  priceDown: (typeof PRICE_DOWN_RULES)[number]
+  /** Saldo a favor: sí o no, hasta cuándo, quién paga el recojo y cuándo vence (meses; null: no vence). */
+  creditOn: boolean
+  creditDays: number
+  creditPickup: (typeof PICKUP_PAYERS)[number]
+  creditMonths: number | null
+  /** Devolución de su dinero: sí o no, hasta cuándo, quién paga el recojo y cuándo se devuelve. */
+  refundOn: boolean
   refundDays: number
-  /**
-   * La garantía de la tienda (una sola, decisión D5): la que vale para todo producto que no diga
-   * otra. Plazo ISO 8601 (`P30D`); `none`: la tienda no da garantía.
-   */
+  refundPickup: (typeof PICKUP_PAYERS)[number]
+  refundWhen: (typeof REFUND_WHEN)[number]
+  /** Si vino fallado: la garantía de la tienda (ISO 8601; `none`: sin garantía) y lo demás. */
   warranty: "custom" | "none"
   warrantyDuration: string | null
   warrantyCovers: string | null
-  /** Las condiciones: sin uso, con su etiqueta, con su caja. */
+  faultOffer: (typeof FAULT_OFFERS)[number]
+  faultShipping: (typeof PICKUP_PAYERS)[number]
+  faultWhen: (typeof REFUND_WHEN)[number]
+  /** Cómo lo devuelve: cómo tiene que estar y por dónde vuelve. */
   unused: boolean
   withTag: boolean
   withBox: boolean
-  /** Lo que no se cambia (salvo por falla). */
-  notExchanged: NotExchanged[]
-  /** Lo de oferta o liquidación: igual que lo demás, solo cambio, o no se cambia. */
-  onSale: (typeof ON_SALE_RULES)[number]
-  /** Cómo vuelve el dinero: por el mismo medio, como saldo a favor, o que elija la clienta. */
-  money: (typeof MONEY_BACK)[number]
-  /** Si elige la clienta: lo que Sofi ofrece primero. */
-  offerFirst: "store_credit" | "original_method"
-  /** Cuántos meses dura el saldo a favor; null: no vence. */
-  creditMonths: number | null
-  /** Quién paga el envío de vuelta: la tienda, la clienta, o la tienda solo si es falla. */
-  returnShipping: (typeof RETURN_SHIPPING)[number]
-  /** Cuántos cambios de un pedido van sin costo de envío (cuando el envío no lo pone la tienda). */
-  freeExchanges: number
-  /** Cómo vuelve el producto: lo recoge el repartidor, lo trae a la tienda, o por agencia. */
   byCourier: boolean
   atStore: boolean
   byAgency: boolean
-  /** Cuándo se devuelve el dinero. Recomendado: después de recibir y revisar. */
-  refundWhen: (typeof REFUND_WHEN)[number]
-  /** Si no hay stock para el cambio, lo que Sofi ofrece, en orden. */
-  noStock: (typeof NO_STOCK_ORDERS)[number]
+  /** La nota para la clienta, tal cual. */
+  note: string | null
 }
 
-const BASE: ReturnPolicy = {
-  rubro: "footwear",
+/** Una regla de «Productos con otra regla». */
+export interface ReturnRule {
+  target: ReturnRuleTarget
+  category: string | null
+  productId: string | null
+  /** El nombre del producto (para decirlo), si es de un producto. */
+  productName?: string | null
+  groupKey: NotExchanged | null
+  kind: ReturnRuleKind
+  days: number | null
+  condition: string | null
+}
+
+/** La recomendada: el punto de partida que la tienda revisa y cambia (tablero 03, A). */
+export const RECOMMENDED: ReturnPolicy = {
   exchanges: true,
-  refunds: "yes",
   exchangeDays: 7,
-  refundDays: 7,
-  ...DEFAULT_STORE_WARRANTY,
-  unused: true,
-  withTag: false,
-  withBox: true,
-  notExchanged: [],
-  onSale: "exchange_only",
-  money: "customer_choice",
-  offerFirst: "store_credit",
-  creditMonths: 6,
-  returnShipping: "fault",
+  exchangeCost: "shipping",
+  exchangeFeeCents: 0,
+  exchangeFeeAtStore: true,
   freeExchanges: 1,
+  priceUp: "any",
+  priceDown: "credit",
+  creditOn: true,
+  creditDays: 7,
+  creditPickup: "customer",
+  creditMonths: 6,
+  refundOn: false,
+  refundDays: 7,
+  refundPickup: "customer",
+  refundWhen: "on_review",
+  ...DEFAULT_STORE_WARRANTY,
+  faultOffer: "choice",
+  faultShipping: "store",
+  faultWhen: "on_review",
+  unused: true,
+  withTag: true,
+  withBox: false,
   byCourier: true,
   atStore: true,
-  byAgency: true,
-  refundWhen: "on_review",
-  noStock: "other_credit_refund",
+  byAgency: false,
+  note: null,
 }
 
-/** La recomendada por rubro (la tabla del tablero 11): el punto de partida que la tienda ajusta. */
-export const RECOMMENDED: Record<ReturnRubro, ReturnPolicy> = {
-  footwear: BASE,
-  clothing: {
-    ...BASE,
-    rubro: "clothing",
-    withTag: true,
-    withBox: false,
-    notExchanged: ["underwear"],
+/**
+ * Las políticas de las tiendas de demo y de la semilla, por rubro: la zapatería cobra el envío del
+ * cambio desde el segundo y da saldo a favor o su dinero; la de ropa, la recomendada; la de belleza
+ * no recibe devoluciones sin falla.
+ */
+export const DEMO_POLICIES: Record<ReturnRubro, ReturnPolicy> = {
+  footwear: {
+    ...RECOMMENDED,
+    withTag: false,
+    withBox: true,
+    byAgency: true,
+    refundOn: true,
   },
+  clothing: { ...RECOMMENDED, byAgency: true },
   cosmetics: {
-    ...BASE,
-    rubro: "cosmetics",
-    refunds: "fault",
-    withBox: false,
-    notExchanged: ["opened"],
-    onSale: "no",
-    money: "original_method",
-    offerFirst: "original_method",
+    ...RECOMMENDED,
+    withTag: false,
+    withBox: true,
+    creditOn: false,
     freeExchanges: 0,
     warrantyDuration: "P30D",
   },
-  technology: {
-    ...BASE,
-    rubro: "technology",
-    refunds: "fault",
-    notExchanged: ["broken_seal"],
-    money: "original_method",
-    offerFirst: "original_method",
-    freeExchanges: 0,
-    warrantyDuration: "P6M",
-  },
-  home: {
-    ...BASE,
-    rubro: "home",
-    exchangeDays: 15,
-    refundDays: 15,
-    notExchanged: ["custom_made"],
-    returnShipping: "customer",
-    freeExchanges: 0,
-  },
+  technology: { ...RECOMMENDED, withTag: false, withBox: true, creditOn: false },
+  home: { ...RECOMMENDED, exchangeDays: 15, creditDays: 15, withTag: false, freeExchanges: 0 },
 }
 
-export const RUBRO_NAMES: Record<ReturnRubro, string> = {
-  footwear: "Calzado",
-  clothing: "Ropa",
-  cosmetics: "Cosmética",
-  technology: "Tecnología",
-  home: "Hogar",
+/** Lo que la tienda tiene en Entregas: solo se ofrecen las formas de devolver que existen. */
+export interface StoreWays {
+  courier: boolean
+  store: boolean
+  parcel: boolean
+}
+
+/**
+ * La que le proponemos a una tienda según lo que vende y cómo entrega: por dónde vuelve sale de
+ * Entregas, y «en su empaque original» si vende calzado o tecnología (por sus categorías).
+ */
+export function proposalFor(ways: StoreWays, categories: string[]): ReturnPolicy {
+  const boxed = categories.some((c) => /calzad|zapat|zapatill|tecnolog|celular|electr/i.test(c))
+  const anyWay = ways.courier || ways.store || ways.parcel
+  return {
+    ...RECOMMENDED,
+    withTag: !boxed,
+    withBox: boxed,
+    byCourier: anyWay ? ways.courier : true,
+    atStore: anyWay ? ways.store : true,
+    byAgency: ways.parcel,
+  }
 }
 
 export const NOT_EXCHANGED_NAMES: Record<NotExchanged, string> = {
   opened: "Cosmética abierta o usada",
   underwear: "Ropa interior y de baño",
   custom_made: "Lo hecho a medida",
-  broken_seal: "Lo que tiene el sello roto (sin falla)",
+  broken_seal: "Lo que tiene el sello roto",
 }
 
 export const MOTIVE_NAMES: Record<ReturnMotive, string> = {
@@ -165,7 +192,21 @@ export const MOTIVE_NAMES: Record<ReturnMotive, string> = {
   color: "Prefiere otro color",
 }
 
+/** Lo que dice cada regla, con las mismas palabras de la política. */
+export const RULE_WORDS: Record<Exclude<ReturnRuleKind, "days" | "condition">, string> = {
+  none: "no tiene cambio ni devolución",
+  exchange_only: "solo cambio",
+  exchange_or_credit: "solo cambio o saldo a favor",
+}
+
 const days = z.number().int().min(1, "Al menos 1 día").max(365, "Hasta 365 días")
+const optionalText = (max: number) =>
+  z
+    .string()
+    .trim()
+    .max(max, `Máximo ${max} caracteres`)
+    .nullish()
+    .transform((v) => v || null)
 
 /** Los días de la garantía de la tienda (0: sin garantía), para comparar con un reclamo. */
 export const policyFaultDays = (policy: Pick<ReturnPolicy, "warranty" | "warrantyDuration">) =>
@@ -178,48 +219,199 @@ export const policyFaultDays = (policy: Pick<ReturnPolicy, "warranty" | "warrant
 export const faultDaysCopy = (policy: Pick<ReturnPolicy, "warranty" | "warrantyDuration">) =>
   Math.min(Math.max(policyFaultDays(policy), 1), 730)
 
-/** Lo que guarda la pantalla de la política: cada cosa, elegida; nada escrito a mano. */
+/** Lo que guarda la pantalla: cada cosa elegida; lo escrito, solo en tres textos opcionales. */
 export const policyInput = z.object({
-  rubro: z.enum(RETURN_RUBROS),
   exchanges: z.boolean(),
-  refunds: z.enum(REFUND_RULES),
   exchangeDays: days,
+  exchangeCost: z.enum(EXCHANGE_COSTS),
+  exchangeFeeCents: z.number().int().min(0).max(100_000_000),
+  exchangeFeeAtStore: z.boolean(),
+  freeExchanges: z.number().int().min(0).max(3),
+  priceUp: z.enum(PRICE_UP_RULES),
+  priceDown: z.enum(PRICE_DOWN_RULES),
+  creditOn: z.boolean(),
+  creditDays: days,
+  creditPickup: z.enum(PICKUP_PAYERS),
+  creditMonths: z.union([z.literal(6), z.literal(12)]).nullable(),
+  refundOn: z.boolean(),
   refundDays: days,
+  refundPickup: z.enum(PICKUP_PAYERS),
+  refundWhen: z.enum(REFUND_WHEN),
   warranty: z.enum(["custom", "none"]),
   warrantyDuration: durationInput.nullable().default(null),
-  warrantyCovers: z
-    .string()
-    .trim()
-    .max(300, "Máximo 300 caracteres")
-    .nullish()
-    .transform((v) => v || null),
+  warrantyCovers: optionalText(300),
+  faultOffer: z.enum(FAULT_OFFERS),
+  faultShipping: z.enum(PICKUP_PAYERS),
+  faultWhen: z.enum(REFUND_WHEN),
   unused: z.boolean(),
   withTag: z.boolean(),
   withBox: z.boolean(),
-  notExchanged: z
-    .array(z.enum(NOT_EXCHANGED))
-    .max(NOT_EXCHANGED.length)
-    .transform((list) => NOT_EXCHANGED.filter((item) => list.includes(item))),
-  onSale: z.enum(ON_SALE_RULES),
-  money: z.enum(MONEY_BACK),
-  offerFirst: z.enum(["store_credit", "original_method"]),
-  creditMonths: z.union([z.literal(6), z.literal(12)]).nullable(),
-  returnShipping: z.enum(RETURN_SHIPPING),
-  freeExchanges: z.number().int().min(0).max(3),
   byCourier: z.boolean(),
   atStore: z.boolean(),
   byAgency: z.boolean(),
-  refundWhen: z.enum(REFUND_WHEN),
-  noStock: z.enum(NO_STOCK_ORDERS),
+  note: optionalText(300),
 })
 
-/** Que el producto pueda volver de alguna forma: sin ninguna, no hay cambio posible. */
+/** Guardar la política: toda, la parte que se revisó y si desde ahora la usa Sofi. */
+export const policySaveInput = z.object({
+  policy: policyInput,
+  part: z.enum(POLICY_PARTS).nullish(),
+  adopt: z.boolean().optional(),
+})
+
+/** Una regla de «Productos con otra regla», como la manda la pantalla. */
+export const ruleInput = z
+  .object({
+    target: z.enum(["category", "product", "on_sale", "group"]),
+    category: optionalText(60),
+    productId: z.uuid("Elige el producto").nullish().transform((v) => v ?? null),
+    groupKey: z
+      .enum(NOT_EXCHANGED)
+      .nullish()
+      .transform((v) => v ?? null),
+    kind: z.enum(RETURN_RULE_KINDS),
+    days: days.nullish().transform((v) => v ?? null),
+    condition: optionalText(200),
+  })
+  .superRefine((rule, ctx) => {
+    if (rule.target === "category" && !rule.category)
+      ctx.addIssue({ code: "custom", path: ["category"], message: "Elige la categoría" })
+    if (rule.target === "product" && !rule.productId)
+      ctx.addIssue({ code: "custom", path: ["productId"], message: "Elige el producto" })
+    if (rule.target === "group" && !rule.groupKey)
+      ctx.addIssue({ code: "custom", path: ["groupKey"], message: "Elige a qué aplica" })
+    if (rule.kind === "days" && !rule.days)
+      ctx.addIssue({ code: "custom", path: ["days"], message: "Elige el plazo" })
+    if (rule.kind === "condition" && (rule.condition?.length ?? 0) < 3)
+      ctx.addIssue({ code: "custom", path: ["condition"], message: "Escribe la condición" })
+  })
+  .transform((rule) => ({
+    ...rule,
+    category: rule.target === "category" ? rule.category : null,
+    productId: rule.target === "product" ? rule.productId : null,
+    groupKey: rule.target === "group" ? rule.groupKey : null,
+    days: rule.kind === "days" ? rule.days : null,
+    condition: rule.kind === "condition" ? rule.condition : null,
+  }))
+
+export const rulesInput = z.object({ rules: z.array(ruleInput).max(50, "Hasta 50 reglas") })
+
+/** Lo que no se puede guardar, campo por campo. */
 export function policyProblem(policy: ReturnPolicy): Record<string, string> | null {
   if (!policy.byCourier && !policy.atStore && !policy.byAgency)
-    return { byCourier: "Elige al menos una forma en que vuelve el producto" }
+    return { byCourier: "Elige al menos una forma en que lo devuelve" }
   if (policy.warranty === "custom" && !policy.warrantyDuration)
-    return { warrantyDuration: "Elige el plazo de la garantía" }
+    return { warrantyDuration: "Elige hasta cuándo puede avisar" }
+  if (policy.exchanges && policy.exchangeCost === "fee" && policy.exchangeFeeCents <= 0)
+    return { exchangeFeeCents: "Escribe cuánto cuesta cada cambio" }
   return null
+}
+
+/**
+ * Si la nota dice algo que la política no da (ofrece devolver dinero con «Devolución de su dinero»
+ * en «No», o cambios sin cambio): se avisa, guardar no se traba, vale lo elegido y esa nota no se
+ * muestra ni la dice Sofi hasta que se arregle (tablero 03, P).
+ */
+export function noteProblem(policy: ReturnPolicy): string | null {
+  const note = policy.note?.toLocaleLowerCase("es") ?? ""
+  if (!note) return null
+  if (!policy.refundOn && /devol\w*\s+(?:\w+\s+){0,2}(dinero|plata)|reembols/.test(note))
+    return "Tu nota ofrece devolver dinero, y «Devolución de su dinero» está en «No». Mientras tanto, esta nota no se muestra."
+  if (!policy.exchanges && /\bcambi(o|os|amos|ar|arlo|arla)\b/.test(note) && !/no (hacemos|aceptamos) cambios/.test(note))
+    return "Tu nota habla de cambios, y «Cambio» está en «No». Mientras tanto, esta nota no se muestra."
+  return null
+}
+
+/* ------------------------------------------------------------------- las reglas */
+
+/** Cómo la nombra la tienda: «Ropa interior», «Lo que se vendió en oferta». */
+export function ruleLabel(rule: ReturnRule): string {
+  if (rule.target === "on_sale") return "Lo que se vendió en oferta"
+  if (rule.target === "group" && rule.groupKey) return NOT_EXCHANGED_NAMES[rule.groupKey]
+  if (rule.target === "product") return rule.productName ?? "Un producto"
+  return rule.category ?? ""
+}
+
+/** Lo que dice la regla: «no tiene cambio ni devolución», «solo cambio», «hasta 15 días». */
+export function ruleWords(rule: Pick<ReturnRule, "kind" | "days" | "condition">): string {
+  if (rule.kind === "days") return `cambio y devolución hasta ${rule.days} días`
+  if (rule.kind === "condition") return `«${rule.condition}»`
+  return RULE_WORDS[rule.kind]
+}
+
+const normal = (text: string | null | undefined) =>
+  (text ?? "").normalize("NFD").replace(/\p{M}/gu, "").toLocaleLowerCase("es").trim()
+
+/**
+ * La regla de un producto el día que se vende (la que se copia en la línea): la suya, o la de su
+ * categoría. La de oferta y las de antes se miran en el caso.
+ */
+export function soldRuleOf(
+  rules: ReturnRule[],
+  item: { productId: string; productName: string; category: string | null },
+): SoldReturnRule {
+  const own = rules.find((r) => r.target === "product" && r.productId === item.productId)
+  const ofCategory = item.category
+    ? rules.find((r) => r.target === "category" && normal(r.category) === normal(item.category))
+    : undefined
+  const rule = own ?? ofCategory
+  if (!rule) return { kind: "store" }
+  return {
+    kind: rule.kind,
+    days: rule.days,
+    condition: rule.condition,
+    label: own ? item.productName : rule.category,
+  }
+}
+
+/** La regla que vale en un caso: la de la venta, o la de hoy si se vendió antes; después oferta y grupo. */
+export function caseRuleOf(
+  rules: ReturnRule[],
+  sold: SoldReturnRule | null,
+  facts: { onSale: boolean; notChangeable: NotExchanged | null },
+): AppliedRule | null {
+  if (sold && sold.kind !== "store")
+    return {
+      kind: sold.kind,
+      days: sold.days ?? null,
+      condition: sold.condition ?? null,
+      label: sold.label ?? "Este producto",
+    }
+  const onSale = facts.onSale ? rules.find((r) => r.target === "on_sale") : undefined
+  if (onSale) return { ...onSale, label: ruleLabel(onSale) }
+  const group = facts.notChangeable
+    ? rules.find((r) => r.target === "group" && r.groupKey === facts.notChangeable)
+    : undefined
+  if (group) return { ...group, label: ruleLabel(group) }
+  return null
+}
+
+/** La regla que se aplica a un caso, ya resuelta. */
+export interface AppliedRule {
+  kind: ReturnRuleKind
+  days: number | null
+  condition: string | null
+  label: string
+}
+
+const STRICT: Record<ReturnRuleKind, number> = {
+  none: 0,
+  exchange_only: 1,
+  exchange_or_credit: 2,
+  days: 3,
+  condition: 4,
+}
+
+/** Si vuelven varios productos con reglas distintas, vale la más estricta. */
+export function strictest(rules: (AppliedRule | null)[]): AppliedRule | null {
+  const list = rules.filter((r): r is AppliedRule => r !== null)
+  if (list.length === 0) return null
+  return list.reduce((a, b) =>
+    STRICT[b.kind] < STRICT[a.kind] ||
+    (a.kind === "days" && b.kind === "days" && (b.days ?? 0) < (a.days ?? 0))
+      ? b
+      : a,
+  )
 }
 
 /* ------------------------------------------------------------------- la evaluación */
@@ -232,41 +424,42 @@ export interface CaseFacts {
   photo: boolean
   /** Días desde la entrega, en la hora de la tienda. */
   days: number
-  /** Si lo que vuelve es de lo que la tienda no cambia (lo dice la clienta o la persona). */
-  notChangeable: NotExchanged | null
-  /** Se vendió con promoción u oferta (su precio de ese día era menor que el de lista). */
-  onSale: boolean
   way: ReturnWay
   /** Lo que vuelve, a lo que se pagó. */
   backCents: number
   /** Lo que se lleva, al precio del cambio (0 en una devolución). */
   takesCents: number
-  /** Lo que cuesta el viaje de vuelta (el mismo del envío de ida); 0 si lo trae a la tienda. */
+  /** Lo que cuesta el viaje (el mismo del envío de ida); 0 si lo trae a la tienda. */
   tripCents: number
-  /** Cuántos cambios tuvo ya este pedido (los primeros pueden ir sin costo de envío). */
+  /** Cuántos cambios tuvo ya este pedido (los primeros pueden ir gratis). */
   exchangesBefore: number
   /** Lo que pidió llevarse y no hay (en palabras). */
   short: string[]
+  /** La regla de «Productos con otra regla» que vale para lo que vuelve (sin falla). */
+  rule?: AppliedRule | null
   /**
    * El plazo de la garantía con que se vendió lo que vuelve, en días (copiada en su línea: 0 es que se
    * vendió sin garantía). Nulo: el pedido es anterior y vale la de la tienda de hoy.
    */
   warrantyDays?: number | null
-  /** La clienta tiene ficha: el saldo a favor va en ella. Sin ficha, el dinero vuelve por el medio. */
+  /** La clienta tiene ficha: el saldo a favor va en ella. */
   hasCustomer: boolean
-  /** Lo que eligió para su dinero, si la política la deja elegir. */
+  /** Lo que eligió: saldo a favor o su dinero. */
   wants: "original_method" | "store_credit" | null
 }
 
 export type OutsideCode =
+  | "no_policy"
   | "past_deadline"
   | "no_warranty"
   | "no_exchanges"
-  | "no_refunds"
-  | "fault_only"
+  | "no_returns"
   | "not_exchangeable"
-  | "sale_exchange_only"
-  | "no_on_sale"
+  | "rule_exchange_only"
+  | "lower_value"
+  | "fault_exchange_only"
+  | "fault_review"
+  | "no_customer_credit"
   | "way_not_allowed"
 
 export interface PolicyCheck {
@@ -274,39 +467,44 @@ export interface PolicyCheck {
   /** Por qué queda fuera, con sus números: «Pasó el plazo: 12 días de 7». */
   outside: { code: OutsideCode; text: string } | null
   days: number
-  /** El plazo que aplica: el de cambios, el de devoluciones o el de la garantía. */
+  /** El plazo que aplica: el del cambio, el del saldo, el de su dinero o el de la garantía. */
   limitDays: number
   fault: boolean
-  /** Quién paga el envío de vuelta (o del cambio). */
+  /** La línea de la política que vale: cambio, saldo a favor o su dinero (null: con falla o fuera). */
+  line?: "exchange" | "credit" | "refund" | null
+  /** Quién paga el envío (o el recojo). */
   shippingPayer: "store" | "customer"
   /** Lo que paga la clienta de envío: en un cambio se cobra; en una devolución se descuenta. */
   shippingCents: number
-  /** El envío que entra en el pedido del cambio (0: lo pone la tienda o lo paga ella a la agencia). */
+  /** El envío que entra en el pedido del cambio (0: lo pone la tienda o lo paga ella a la empresa). */
   chargedCents: number
-  /** Lo que se lleva menos lo que vuelve: más de 0 se cobra, menos de 0 vuelve a la clienta. */
+  /** El monto fijo por cambio que entra en el pedido del cambio. */
+  feeCents?: number
+  /** Lo que se lleva menos lo que vuelve: más de 0 se cobra, menos de 0 es a favor de ella. */
   differenceCents: number
-  /** Lo que la clienta paga: la diferencia y su envío. */
+  /** Lo que la clienta paga: la diferencia, su envío y el monto por cambio. */
   dueCents: number
-  /** Lo que vuelve a la clienta: la devolución (menos su envío) o lo que cuesta menos. */
+  /** Lo que vuelve a la clienta: la devolución (menos su recojo) o lo que cuesta menos. */
   moneyCents: number
-  /** Cómo vuelve, si vuelve dinero: por su medio o como saldo a favor. */
+  /** Lo que cuesta menos y la tienda eligió no devolver. */
+  keptCents?: number
+  /** Cómo vuelve, si vuelve algo: su dinero o saldo a favor. */
   money: "original_method" | "store_credit" | null
-  /** La política deja elegir y ella todavía no eligió: Sofi le ofrece las dos, primero `money`. */
+  /** Saldo a favor y su dinero están en «Sí» y ella no eligió: Sofi le ofrece las dos. */
   moneyChoice: boolean
+  /** Pidió lo que la tienda no da (su dinero) y se le ofrece lo que sí (saldo a favor). */
+  wantRefused?: boolean
   /** Cuándo vuelve el dinero en este caso. */
   moneyWhen: (typeof REFUND_WHEN)[number]
-  /** Lo que pidió no está: lo que Sofi ofrece, en el orden de la política. */
+  /** Lo que pidió no está: lo que Sofi ofrece, en el orden de la pantalla. */
   noStock: NoStockOffer[] | null
   creditMonths: number | null
+  /** La condición de la regla del producto, tal cual: la mira una persona al revisar. */
+  condition?: string | null
+  ruleLabel?: string | null
 }
 
 export type NoStockOffer = "other" | "store_credit" | "return"
-
-const NO_STOCK_ORDER: Record<ReturnPolicy["noStock"], NoStockOffer[]> = {
-  other_credit_refund: ["other", "store_credit", "return"],
-  credit_other_refund: ["store_credit", "other", "return"],
-  other_refund_credit: ["other", "return", "store_credit"],
-}
 
 const WAY_ALLOWED: Record<ReturnWay, keyof ReturnPolicy> = {
   pickup: "byCourier",
@@ -315,106 +513,429 @@ const WAY_ALLOWED: Record<ReturnWay, keyof ReturnPolicy> = {
 }
 
 /**
- * Evalúa un caso con la política: si está dentro o fuera (y por qué, con números), quién paga el
- * envío, la diferencia, lo que vuelve a la clienta y cómo, y qué ofrece si no hay stock. Es la
- * única cuenta: la usan Sofi, «Te toca», la página del caso y «Así lo dice Sofi».
+ * Evalúa un caso con la política: si está dentro o fuera (y por qué, con números), qué línea vale,
+ * quién paga el envío, el monto por cambio, la diferencia, lo que vuelve a la clienta y cómo, y qué
+ * se ofrece si no hay stock. Es la única cuenta: la usan Sofi, «Te toca» y la página del caso.
+ * `adopted` falso: la tienda todavía no tocó «Usar esta política» y nada se promete.
  */
-export function checkPolicy(policy: ReturnPolicy, facts: CaseFacts): PolicyCheck {
+export function checkPolicy(
+  policy: ReturnPolicy,
+  facts: CaseFacts,
+  adopted = true,
+): PolicyCheck {
   const fault = facts.motive === "fault"
+  const rule = fault ? null : (facts.rule ?? null)
+  const ruleDays = rule?.kind === "days" ? rule.days : null
+  const canCredit = facts.hasCustomer
+  // Una devolución sin falla: saldo a favor o su dinero, según lo que da la tienda, la regla y el plazo.
+  const creditOk =
+    policy.creditOn && (!rule || !["none", "exchange_only"].includes(rule.kind))
+  const refundOk =
+    policy.refundOn &&
+    (!rule || !["none", "exchange_only", "exchange_or_credit"].includes(rule.kind))
+  const creditDays = ruleDays ?? policy.creditDays
+  const refundDays = ruleDays ?? policy.refundDays
+  const creditOpen = creditOk && facts.days <= creditDays
+  const refundOpen = refundOk && facts.days <= refundDays
+  let line: PolicyCheck["line"] = null
+  let wantRefused = false
+  if (!fault && facts.kind === "exchange") line = "exchange"
+  else if (!fault) {
+    if (facts.wants === "original_method" && refundOpen) line = "refund"
+    else if (facts.wants === "store_credit" && creditOpen) line = "credit"
+    else if (creditOpen && refundOpen) line = facts.wants === "original_method" ? "refund" : "credit"
+    else if (creditOpen) line = "credit"
+    else if (refundOpen) line = "refund"
+    wantRefused =
+      facts.wants !== null &&
+      line !== null &&
+      (facts.wants === "original_method") !== (line === "refund")
+  }
   const limitDays = fault
     ? (facts.warrantyDays ?? policyFaultDays(policy))
     : facts.kind === "exchange"
-      ? policy.exchangeDays
-      : policy.refundDays
-  const outside = outsideOf(policy, facts, fault, limitDays)
-  const storePays =
-    fault ||
-    policy.returnShipping === "store" ||
-    (facts.kind === "exchange" && facts.exchangesBefore < policy.freeExchanges)
-  // El viaje de vuelta: el repartidor (lo recoge, y en un cambio lleva lo nuevo en el mismo viaje) o
-  // la agencia, que la clienta paga directo al mandarlo. Lo que trae a la tienda no tiene viaje.
+      ? (ruleDays ?? policy.exchangeDays)
+      : line === "refund"
+        ? refundDays
+        : line === "credit"
+          ? creditDays
+          : Math.max(creditOk ? creditDays : 0, refundOk ? refundDays : 0)
+  const outside = adopted
+    ? outsideOf(policy, facts, { fault, rule, line, limitDays, creditOk, refundOk, canCredit })
+    : { code: "no_policy" as const, text: "La tienda todavía no eligió su política de cambios" }
+  // El costo de un cambio sin falla: gratis, el envío del cambio o un monto fijo; los primeros de
+  // cada pedido pueden ir gratis.
+  const firstFree = facts.exchangesBefore < policy.freeExchanges
   const trip = facts.way === "store" ? 0 : facts.tripCents
+  let storePays: boolean
+  let feeCents = 0
+  if (fault) storePays = policy.faultShipping === "store"
+  else if (facts.kind === "exchange") {
+    storePays =
+      policy.exchangeCost === "free" || policy.exchangeCost === "fee" || firstFree
+    if (policy.exchangeCost === "fee" && !firstFree)
+      feeCents =
+        facts.way === "store" && !policy.exchangeFeeAtStore ? 0 : policy.exchangeFeeCents
+  } else
+    storePays = (line === "refund" ? policy.refundPickup : policy.creditPickup) === "store"
   const shippingCents = storePays ? 0 : trip
-  // Lo que entra en la cuenta del cambio: el envío por agencia de una devolución lo paga ella a la
-  // agencia, no a la tienda.
+  // Lo que entra en la cuenta del cambio: el envío por una empresa de envíos de una devolución lo
+  // paga ella a la empresa, no a la tienda.
   const charged = facts.way === "agency" && facts.kind === "return" ? 0 : shippingCents
+  const takes = facts.kind === "exchange" ? facts.takesCents : 0
   const differenceCents = facts.kind === "exchange" ? facts.takesCents - facts.backCents : 0
-  // Una sola cifra, la misma que el total del pedido del cambio: lo que se lleva más el envío que
-  // paga ella, menos lo que vuelve. Más de 0 lo paga; menos de 0 vuelve a ella.
-  const net = (facts.kind === "exchange" ? facts.takesCents : 0) + charged - facts.backCents
+  // Una sola cifra, la misma que el total del pedido del cambio: lo que se lleva, el envío que paga
+  // ella y el monto por cambio, menos lo que vuelve. Más de 0 lo paga; menos de 0 es a favor de ella.
+  let net = takes + charged + feeCents - facts.backCents
+  let keptCents = 0
+  if (facts.kind === "exchange" && !fault && net < 0 && policy.priceDown === "keep") {
+    keptCents = -net
+    net = 0
+  }
   const moneyCents = Math.max(-net, 0)
-  const lacking = facts.kind === "exchange" && facts.short.length > 0
-  // Sin ficha no hay dónde guardar el saldo a favor: el dinero vuelve por su medio.
-  const canCredit = facts.hasCustomer
-  // Lo que prefiere ella solo cuenta si la política la deja elegir; si no, manda la política.
-  const chosen =
-    policy.money === "customer_choice" ? (facts.wants ?? policy.offerFirst) : policy.money
-  const money: PolicyCheck["money"] =
-    moneyCents > 0 ? (chosen === "store_credit" && !canCredit ? "original_method" : chosen) : null
+  // Adónde va lo que vuelve: en un cambio más barato, como eligió la tienda; en una devolución, la
+  // línea que vale (o lo que eligió ella si vino fallado).
+  let money: PolicyCheck["money"] = null
+  if (moneyCents > 0) {
+    const wanted: "original_method" | "store_credit" =
+      facts.kind === "exchange" && !fault
+        ? policy.priceDown === "refund"
+          ? "original_method"
+          : "store_credit"
+        : fault
+          ? (facts.wants ?? "original_method")
+          : line === "credit"
+            ? "store_credit"
+            : "original_method"
+    // Sin ficha no hay dónde guardar el saldo: lo que cuesta menos vuelve por su medio (una
+    // devolución sin ficha y solo con saldo queda fuera: la ve una persona).
+    money = wanted === "store_credit" && !canCredit ? "original_method" : wanted
+  }
   const moneyChoice =
-    moneyCents > 0 && policy.money === "customer_choice" && !facts.wants && canCredit
-  const moneyWhen =
-    policy.refundWhen === "fault_photo" && !(fault && facts.photo) ? "on_review" : policy.refundWhen
+    moneyCents > 0 &&
+    !fault &&
+    facts.kind === "return" &&
+    creditOpen &&
+    refundOpen &&
+    !facts.wants &&
+    canCredit
+  const when = fault ? policy.faultWhen : policy.refundWhen
+  const moneyWhen = when === "fault_photo" && !(fault && facts.photo) ? "on_review" : when
+  const lacking = facts.kind === "exchange" && facts.short.length > 0
   return {
     inside: outside === null,
     outside,
     days: facts.days,
     limitDays,
     fault,
+    line,
     shippingPayer: storePays || trip === 0 ? "store" : "customer",
     shippingCents,
     chargedCents: charged,
+    feeCents,
     differenceCents,
     dueCents: Math.max(net, 0),
     moneyCents,
+    keptCents,
     money,
     moneyChoice,
+    wantRefused,
     moneyWhen,
     noStock: lacking
-      ? NO_STOCK_ORDER[policy.noStock].filter((o) => o !== "store_credit" || canCredit)
+      ? (
+          [
+            "other",
+            creditOk && canCredit ? "store_credit" : null,
+            refundOk ? "return" : null,
+          ] as (NoStockOffer | null)[]
+        ).filter((o): o is NoStockOffer => o !== null)
       : null,
     creditMonths: policy.creditMonths,
+    condition: rule?.kind === "condition" ? rule.condition : null,
+    ruleLabel: rule?.label ?? null,
   }
 }
 
 function outsideOf(
   policy: ReturnPolicy,
   facts: CaseFacts,
-  fault: boolean,
-  limitDays: number,
+  ctx: {
+    fault: boolean
+    rule: AppliedRule | null
+    line: PolicyCheck["line"]
+    limitDays: number
+    creditOk: boolean
+    refundOk: boolean
+    canCredit: boolean
+  },
 ): PolicyCheck["outside"] {
+  const { fault, rule, line, limitDays } = ctx
   if (!policy[WAY_ALLOWED[facts.way]] as boolean)
     return { code: "way_not_allowed", text: WAY_REFUSED[facts.way] }
-  if (fault && limitDays === 0)
-    return { code: "no_warranty", text: "Este producto se vende sin garantía" }
-  if (facts.days > limitDays)
+  if (fault) {
+    if (limitDays === 0) return { code: "no_warranty", text: "Este producto no tiene garantía de la tienda" }
+    if (facts.days > limitDays)
+      return { code: "past_deadline", text: `Pasó la garantía: ${facts.days} días de ${limitDays}` }
+    if (policy.faultOffer === "review")
+      return { code: "fault_review", text: "Si vino fallado, lo revisa una persona de la tienda" }
+    if (policy.faultOffer === "exchange_only" && facts.kind === "return")
+      return { code: "fault_exchange_only", text: "Si vino fallado, la tienda lo cambia" }
+    return null
+  }
+  if (rule?.kind === "none")
+    return { code: "not_exchangeable", text: `${rule.label}: no tiene cambio ni devolución` }
+  if (facts.kind === "exchange") {
+    if (!policy.exchanges) return { code: "no_exchanges", text: "La tienda no hace cambios" }
+    if (facts.days > limitDays)
+      return { code: "past_deadline", text: `Pasó el plazo: ${facts.days} días de ${limitDays}` }
+    if (policy.priceUp === "same_or_more" && facts.takesCents < facts.backCents)
+      return {
+        code: "lower_value",
+        text: "El cambio es por uno de igual o mayor valor",
+      }
+    return null
+  }
+  if (rule?.kind === "exchange_only")
+    return { code: "rule_exchange_only", text: `${rule.label}: solo cambio` }
+  if (!ctx.creditOk && !ctx.refundOk)
     return {
-      code: "past_deadline",
-      text: `${fault ? "Pasó la garantía" : "Pasó el plazo"}: ${facts.days} días de ${limitDays}`,
+      code: "no_returns",
+      text: "La tienda no devuelve dinero ni da saldo a favor por devolverlo",
     }
-  if (fault) return null
-  if (facts.kind === "exchange" && !policy.exchanges)
-    return { code: "no_exchanges", text: "La tienda no hace cambios, salvo por falla" }
-  if (facts.kind === "return" && policy.refunds === "fault")
-    return { code: "fault_only", text: "La tienda devuelve dinero solo por falla" }
-  if (facts.kind === "return" && policy.refunds === "no")
-    return { code: "no_refunds", text: "La tienda no devuelve dinero, salvo por falla" }
-  if (facts.notChangeable && policy.notExchanged.includes(facts.notChangeable))
+  if (line === null)
+    return { code: "past_deadline", text: `Pasó el plazo: ${facts.days} días de ${limitDays}` }
+  if (line === "credit" && !ctx.canCredit)
     return {
-      code: "not_exchangeable",
-      text: `${NOT_EXCHANGED_NAMES[facts.notChangeable]}: no se cambia`,
+      code: "no_customer_credit",
+      text: "Sin ficha de la clienta no hay dónde dejar su saldo a favor",
     }
-  if (facts.onSale && policy.onSale === "no")
-    return { code: "no_on_sale", text: "Lo de oferta no se cambia" }
-  if (facts.onSale && policy.onSale === "exchange_only" && facts.kind === "return")
-    return { code: "sale_exchange_only", text: "Lo de oferta solo se cambia" }
   return null
 }
 
 const WAY_REFUSED: Record<ReturnWay, string> = {
-  pickup: "La tienda no recoge: lo traen a la tienda o por agencia",
+  pickup: "La tienda no recoge: lo traen a la tienda o por una empresa de envíos",
   store: "La tienda no recibe en su local",
-  agency: "La tienda no recibe por agencia",
+  agency: "La tienda no recibe por una empresa de envíos",
+}
+
+/* ---------------------------------------------------------- lo que lee la clienta */
+
+export interface CustomerLine {
+  key: "exchange" | "credit" | "refund" | "fault"
+  on: boolean
+  /** «Cambio», «Saldo a favor», «Devolución de tu dinero», «Si vino fallado». */
+  title: string
+  /** «hasta 7 días», «hasta 3 meses»; null si está en «No». */
+  until: string | null
+  /** La frase, con lo que cuesta entre `**`. */
+  text: string
+  /** La segunda línea, más chica (la diferencia de precio). */
+  more: string | null
+}
+
+export interface CustomerPolicy {
+  /** El titular de la tienda en línea y del carrito: «Cambio hasta 7 días · el primero, gratis». */
+  headline: string | null
+  lines: CustomerLine[]
+  how: string
+  rules: string | null
+  note: string | null
+  footer: string
+}
+
+/** Lo que se sabe del envío al decirlo: en el pedido, su número; en la tienda en línea, nada. */
+export interface ShippingKnown {
+  currency: string
+  /** El envío normal de este pedido; null: aún no se sabe su zona. */
+  tripCents: number | null
+}
+
+const ORDINALS = ["primero", "segundo", "tercero", "cuarto"]
+
+function exchangeCostText(policy: ReturnPolicy, known: ShippingKnown): string {
+  const money = (cents: number) => formatMoney(cents, known.currency)
+  const trip = known.tripCents ? ` (${money(known.tripCents)})` : ""
+  const free = policy.freeExchanges
+  const first =
+    free === 1
+      ? "El primer cambio de cada pedido es gratis."
+      : `Los primeros ${free} cambios de cada pedido son gratis.`
+  const fromNext = `Desde el ${ORDINALS[free] ?? `${free + 1}.º`},`
+  if (policy.exchangeCost === "free") return "**Cambiar es gratis**: el envío lo ponemos nosotros."
+  if (policy.exchangeCost === "fee") {
+    const fee = `**${money(policy.exchangeFeeCents)}**`
+    const store = policy.atStore && !policy.exchangeFeeAtStore ? " Si lo traes a la tienda, no pagas nada." : ""
+    return free > 0
+      ? `${first} ${fromNext} cada cambio cuesta ${fee}; no pagas envío aparte.${store}`
+      : `Cada cambio cuesta ${fee}; no pagas envío aparte.${store}`
+  }
+  const store = policy.atStore ? " Si lo traes a la tienda, no pagas nada." : ""
+  return free > 0
+    ? `${first} ${fromNext} pagas el envío del cambio: lo mismo que tu envío normal${trip}.`
+    : `El envío del cambio lo pagas **tú**: lo mismo que tu envío normal${trip}.${store}`
+}
+
+function priceText(policy: ReturnPolicy): string {
+  if (policy.priceUp === "same_or_more")
+    return "Lo cambias por uno de igual o mayor valor; si cuesta más, pagas la diferencia."
+  const down = {
+    credit: "si cuesta menos, te queda saldo a favor",
+    refund: "si cuesta menos, te devolvemos la diferencia",
+    keep: "si cuesta menos, la diferencia no se devuelve",
+  }[policy.priceDown]
+  return `Si lo nuevo cuesta más, pagas la diferencia; ${down}.`
+}
+
+function pickupText(
+  policy: ReturnPolicy,
+  payer: ReturnPolicy["creditPickup"],
+  known: ShippingKnown,
+  of: string,
+): string {
+  if (!policy.byCourier) return ""
+  if (payer === "store") return " Si lo recogemos en tu casa, el recojo es gratis."
+  const trip = known.tripCents ? ` (${formatMoney(known.tripCents, known.currency)})` : ""
+  return ` Si lo recogemos en tu casa, el envío del recojo${trip} se descuenta${of}.`
+}
+
+/** «sin uso», «con su etiqueta», «en su empaque original». */
+function conditionsOf(policy: ReturnPolicy): string[] {
+  return [
+    policy.unused ? "sin uso" : null,
+    policy.withTag ? "con su etiqueta" : null,
+    policy.withBox ? "en su empaque original" : null,
+  ].filter((c): c is string => c !== null)
+}
+
+const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1)
+
+/** «Lo recogemos en tu casa o lo traes a la tienda.» */
+function waysText(policy: ReturnPolicy): string {
+  const ways = [
+    policy.byCourier ? "lo recogemos en tu casa" : null,
+    policy.atStore ? "lo traes a la tienda" : null,
+    policy.byAgency ? "lo mandas por una empresa de envíos" : null,
+  ].filter((w): w is string => w !== null)
+  return ways.length ? `${capital(listOf(ways, "o"))}.` : ""
+}
+
+/**
+ * Lo que lee la clienta: siempre las mismas cuatro líneas, en el mismo orden, con su sí o no, su plazo
+ * y lo que cuesta (en negrita). Igual en la tienda en línea, el carrito, el pedido y lo que dice Sofi.
+ * `who` cambia solo el nombre de la tercera línea en la pantalla de la tienda («su dinero»).
+ */
+export function customerPolicy(
+  policy: ReturnPolicy,
+  rules: ReturnRule[],
+  known: ShippingKnown,
+  who: "customer" | "store" = "customer",
+): CustomerPolicy {
+  const faultDays = policyFaultDays(policy)
+  const lines: CustomerLine[] = [
+    {
+      key: "exchange",
+      on: policy.exchanges,
+      title: "Cambio",
+      until: policy.exchanges ? `hasta ${policy.exchangeDays} días` : null,
+      text: policy.exchanges ? exchangeCostText(policy, known) : "No hacemos cambios.",
+      more: policy.exchanges ? priceText(policy) : null,
+    },
+    {
+      key: "credit",
+      on: policy.creditOn,
+      title: "Saldo a favor",
+      until: policy.creditOn ? `hasta ${policy.creditDays} días` : null,
+      text: policy.creditOn
+        ? `Lo devuelves y lo que pagaste por el producto te queda como saldo para otra compra (${policy.creditMonths ? `vale ${policy.creditMonths} meses` : "no vence"}).${pickupText(policy, policy.creditPickup, known, " de tu saldo")}`
+        : "No damos saldo a favor por devolverlo.",
+      more: null,
+    },
+    {
+      key: "refund",
+      on: policy.refundOn,
+      title: who === "store" ? "Devolución de su dinero" : "Devolución de tu dinero",
+      until: policy.refundOn ? `hasta ${policy.refundDays} días` : null,
+      text: policy.refundOn
+        ? `Lo devuelves y te devolvemos **lo que pagaste por el producto**. El envío de tu compra no se devuelve.${pickupText(policy, policy.refundPickup, known, "")}`
+        : "No devolvemos dinero.",
+      more: null,
+    },
+    {
+      key: "fault",
+      on: faultDays > 0,
+      title: "Si vino fallado",
+      until:
+        faultDays > 0 && policy.warrantyDuration
+          ? `hasta ${durationWords(policy.warrantyDuration)}`
+          : null,
+      text:
+        faultDays > 0
+          ? `${
+              {
+                choice: "Tú eliges: te lo cambiamos o **te devolvemos tu dinero**.",
+                exchange_only: "**Te lo cambiamos.**",
+                review: "Una persona de la tienda lo revisa y te responde.",
+              }[policy.faultOffer]
+            } ${
+              policy.faultShipping === "store"
+                ? "El envío lo ponemos nosotros."
+                : `El envío lo pagas **tú**${known.tripCents ? ` (${formatMoney(known.tripCents, known.currency)})` : ""}.`
+            }`
+          : "Estos productos no tienen garantía de la tienda.",
+      more: null,
+    },
+  ]
+  const conditions = conditionsOf(policy)
+  const how = [
+    conditions.length ? `${capital(listOf(conditions))}.` : "",
+    waysText(policy),
+    policy.exchanges && policy.byCourier
+      ? "En un cambio, recogemos lo anterior cuando te llevamos lo nuevo."
+      : "",
+  ]
+    .filter(Boolean)
+    .join(" ")
+  const ruleList = rules.map((r) => `${ruleLabel(r)}: ${ruleWords(r)}.`)
+  const free = policy.freeExchanges
+  const headline = policy.exchanges
+    ? `Cambio hasta ${policy.exchangeDays} días${
+        policy.exchangeCost === "free"
+          ? " · gratis"
+          : free === 1
+            ? " · el primero, gratis"
+            : free > 1
+              ? ` · los primeros ${free}, gratis`
+              : ""
+      }`
+    : null
+  return {
+    headline,
+    lines,
+    how,
+    rules: ruleList.length ? ruleList.join(" ") : null,
+    note: policy.note && !noteProblem(policy) ? policy.note : null,
+    footer: "Los días cuentan desde que recibes tu pedido.",
+  }
+}
+
+/** Las cuatro líneas en texto, sin negritas: lo que cita Sofi cuando le preguntan. */
+export function policyLines(policy: ReturnPolicy, rules: ReturnRule[], currency: string): string[] {
+  const read = customerPolicy(policy, rules, { currency, tripCents: null })
+  const plain = (text: string) => text.replaceAll("**", "")
+  return [
+    "Si no te quedó o no te gustó:",
+    ...read.lines.map(
+      (l) =>
+        `${l.on ? "✓" : "✕"} ${l.title}${l.until ? ` · ${l.until}` : ""}. ${plain(l.text)}${l.more ? ` ${l.more}` : ""}`,
+    ),
+    read.footer,
+    read.how ? `Cómo lo devuelves: ${read.how}` : null,
+    read.rules ? `Productos con otra regla: ${read.rules}` : null,
+    policy.warranty === "custom" && policy.warrantyCovers
+      ? `La garantía de la tienda cubre: «${policy.warrantyCovers}»`
+      : null,
+    read.note ? `Nota de la tienda: «${read.note}»` : null,
+  ].filter((line): line is string => line !== null)
 }
 
 /* -------------------------------------------------------------- lo que dice Sofi */
@@ -428,29 +949,14 @@ export interface WordsContext {
   takes: string | null
   /** «la 37», «lo que vuelve». */
   back: string
-  /** Cómo le devuelve el dinero por su medio: «Yape», «su tarjeta». */
+  /** Cómo le devuelve el dinero por su medio: «Yape», «tu tarjeta». */
   medium: string
   /** El viaje, si lo recoge el repartidor: quién, qué día y la franja. */
   pickup: { courier: string | null; day: string | null; slot: string | null } | null
-  /** Por agencia: cuál (si se sabe). */
+  /** Por una empresa de envíos: cuál (si se sabe). */
   agency: string | null
   /** La casilla de Configuración › Sofi: marcada, una persona lo confirma. */
   personApproves: boolean
-}
-
-const NO_STOCK_WORDS: Record<NoStockOffer, string> = {
-  other: "otra talla u otro color",
-  store_credit: "saldo a favor para tu próxima compra",
-  return: "la devolución de tu dinero",
-}
-
-/** Las condiciones de la política, en palabras: «sin uso y con su caja». */
-function conditionsOf(policy: ReturnPolicy): string[] {
-  return [
-    policy.unused ? "sin uso" : null,
-    policy.withTag ? "con su etiqueta" : null,
-    policy.withBox ? "con su caja" : null,
-  ].filter((c): c is string => c !== null)
 }
 
 /** «Pasó el plazo…» → «pasó el plazo…», para seguir una frase. */
@@ -460,39 +966,92 @@ export const lowerFirst = (text: string) => text.charAt(0).toLowerCase() + text.
 export const PERSON_WORDS = "Una persona del equipo lo confirma y te aviso por aquí."
 export const DONE_WORDS = "¡Listo, ya quedó!"
 
-export const listOf = (items: string[]) =>
-  items.length <= 1 ? (items[0] ?? "") : `${items.slice(0, -1).join(", ")} y ${items.at(-1)}`
+export const listOf = (items: string[], joiner = "y") =>
+  items.length <= 1
+    ? (items[0] ?? "")
+    : `${items.slice(0, -1).join(", ")} ${joiner} ${items.at(-1)}`
+
+const NO_STOCK_WORDS: Record<NoStockOffer, string> = {
+  other: "otra talla, otro color u otro producto",
+  store_credit: "dejarte lo que pagaste como saldo a favor",
+  return: "la devolución de tu dinero",
+}
+
+/** Lo que Sofi dice cuando queda fuera, con las palabras de la línea que no se da. */
+function outsideWords(policy: ReturnPolicy, check: PolicyCheck, ctx: WordsContext): string {
+  const n = firstName(ctx.customerName)
+  const code = check.outside?.code
+  if (code === "no_policy")
+    return `Gracias, ${n}. Lo consulto con la tienda y te aviso por aquí.`
+  if (code === "fault_review")
+    return `Qué pena, ${n}. Gracias por avisarnos. Una persona de la tienda lo revisa y te responde por aquí.`
+  // Lo que sí da la tienda, con las palabras de su política (tablero 06, chats 6 y 10).
+  const offers: string[] = []
+  if (code === "no_returns" || code === "no_customer_credit" || code === "rule_exchange_only")
+    if (policy.exchanges) offers.push("Sí te lo puedo cambiar.")
+  if (code === "no_exchanges") {
+    const give = [
+      policy.creditOn ? "dejarte lo que pagaste como saldo a favor para otra compra" : null,
+      policy.refundOn ? "devolverte tu dinero" : null,
+    ].filter((o): o is string => o !== null)
+    if (give.length) offers.push(`Si lo devuelves, te puedo ${listOf(give, "o")}.`)
+  }
+  const why =
+    code === "past_deadline"
+      ? `${check.fault ? "la garantía es" : "el plazo es"} hasta ${check.limitDays} días después de la entrega, y ya pasaron ${check.days}`
+      : code === "no_returns"
+        ? "no devolvemos dinero ni damos saldo a favor por devolverlo"
+        : code === "no_exchanges"
+          ? "no hacemos cambios"
+          : lowerFirst(check.outside?.text ?? "")
+  return [
+    `Te entiendo, ${n}. En ${ctx.storeName} ${why}.`,
+    offers.join(" "),
+    "Si quieres, le paso tu caso a una persona del equipo para que lo vea.",
+  ]
+    .filter(Boolean)
+    .join(" ")
+}
 
 /**
  * Lo que Sofi le dice a la clienta de su caso, según la política: frases fijas con los números de
- * la evaluación. Sofi lo dice con su tono, pero no agrega nada que no esté aquí.
+ * la evaluación, con las mismas palabras que lee en la tienda (cambio, saldo a favor, devolución de
+ * tu dinero, si vino fallado). Sofi lo dice con su tono, pero no agrega nada que no esté aquí.
  */
 export function sofiWords(policy: ReturnPolicy, check: PolicyCheck, ctx: WordsContext): string {
   const n = firstName(ctx.customerName)
   const money = (cents: number) => formatMoney(cents, ctx.currency)
-  if (check.outside) {
-    const why =
-      check.outside.code === "past_deadline"
-        ? `${check.fault ? "la garantía es" : "los cambios y devoluciones son"} hasta ${check.limitDays} días después de la entrega, y ya pasaron ${check.days}`
-        : lowerFirst(check.outside.text)
-    return `Te entiendo, ${n}. En ${ctx.storeName} ${why}. Si quieres, le paso tu caso a una persona del equipo para que lo vea.`
-  }
+  if (check.outside) return outsideWords(policy, check, ctx)
   const parts: string[] = []
   parts.push(check.fault ? `Qué pena, ${n}. Gracias por avisarnos.` : `¡Claro, ${n}!`)
+  if (check.wantRefused)
+    parts.push(`En ${ctx.storeName} no devolvemos dinero, pero te queda como saldo a favor.`)
   parts.push(
     check.fault
-      ? `Está en garantía (${check.limitDays} días).`
-      : `Está dentro de los ${check.limitDays} días.`,
+      ? `Vino fallado y estás dentro de los ${check.limitDays} días de la garantía.`
+      : `Estás dentro de los ${check.limitDays} días.`,
   )
+  if (check.fault && policy.warrantyCovers)
+    parts.push(`La garantía de la tienda cubre: «${policy.warrantyCovers}»`)
   const conditions = conditionsOf(policy)
   if (conditions.length && !check.fault) parts.push(`Tiene que estar ${listOf(conditions)}.`)
+  if (check.condition)
+    parts.push(
+      `${check.ruleLabel ?? "Este producto"} se cambia así: «${check.condition}». Una persona lo revisa cuando llegue.`,
+    )
   if (check.noStock)
     parts.push(
-      `No me queda lo que pediste. Te puedo ofrecer, en este orden: ${check.noStock.map((o) => NO_STOCK_WORDS[o]).join(", ")}.`,
+      `No me queda lo que pediste. Te puedo ofrecer ${listOf(check.noStock.map((o) => NO_STOCK_WORDS[o]), "o")}.`,
     )
+  const fee = check.feeCents ?? 0
+  const kept = check.keptCents ?? 0
   if (check.differenceCents > 0)
     parts.push(
-      `Cuesta ${money(check.differenceCents)} más${check.dueCents > check.differenceCents ? ` y el envío ${money(check.dueCents - check.differenceCents)}` : ""}: te mando tu link por ${money(check.dueCents)}.`,
+      `Cuesta ${money(check.differenceCents)} más${check.dueCents > check.differenceCents ? ` y ${money(check.dueCents - check.differenceCents)} ${fee > 0 ? "del cambio" : "del envío"}` : ""}: te mando tu enlace de pago por ${money(check.dueCents)}.`,
+    )
+  else if (kept > 0)
+    parts.push(
+      `Lo nuevo cuesta ${money(kept)} menos: esa diferencia no se devuelve.${check.dueCents > 0 ? ` Te mando tu enlace de pago por ${money(check.dueCents)}.` : ""}`,
     )
   else if (check.moneyCents > 0) {
     const back =
@@ -501,12 +1060,10 @@ export function sofiWords(policy: ReturnPolicy, check: PolicyCheck, ctx: WordsCo
         : check.moneyWhen === "on_pickup"
           ? "al recogerlo"
           : "al aprobarlo"
-    const credit = `${money(check.moneyCents)} a favor para tu próxima compra${check.creditMonths ? ` (vale ${check.creditMonths} meses)` : ""}`
+    const credit = `${money(check.moneyCents)} como saldo a favor para otra compra${check.creditMonths ? ` (vale ${check.creditMonths} meses)` : ""}`
     if (check.moneyChoice)
       parts.push(
-        check.money === "store_credit"
-          ? `Te puedo dejar ${credit} o, si prefieres, te los devolvemos por ${ctx.medium}.`
-          : `Te devolvemos ${money(check.moneyCents)} por ${ctx.medium} o, si prefieres, te los dejo a favor para tu próxima compra.`,
+        `Tú eliges: te quedan ${credit}, o te devolvemos ${money(check.moneyCents)} por ${ctx.medium}. ¿Qué prefieres?`,
       )
     else
       parts.push(
@@ -515,21 +1072,28 @@ export function sofiWords(policy: ReturnPolicy, check: PolicyCheck, ctx: WordsCo
           : `Te devolvemos ${money(check.moneyCents)} por ${ctx.medium} ${back}.`,
       )
   } else if (check.differenceCents === 0 && ctx.takes) parts.push("Cuesta lo mismo.")
+  if (fee > 0 && check.differenceCents <= 0 && check.dueCents > 0 && kept === 0)
+    parts.push(`El cambio cuesta ${money(fee)}: lo pagas en tu enlace de pago.`)
+  else if (ctx.takes && !check.fault && check.shippingCents === 0 && fee === 0 && check.differenceCents <= 0)
+    parts.push(
+      check.line === "exchange" && policy.exchangeCost !== "free"
+        ? "Es tu primer cambio de este pedido: es gratis."
+        : "Cambiar es gratis.",
+    )
   if (check.shippingPayer === "store") {
     if (check.fault && (ctx.pickup || ctx.agency !== null))
-      parts.push("El envío lo pone la tienda: no pagas nada.")
-    else if (ctx.agency !== null)
-      parts.push("El envío lo pone la tienda: mándalo con pago en destino.")
-    else if (ctx.pickup) parts.push("El envío lo pone la tienda.")
+      parts.push("El envío lo ponemos nosotros.")
+    else if (ctx.agency !== null && !ctx.takes)
+      parts.push("El envío lo ponemos nosotros: mándalo con pago en destino.")
   } else if (ctx.agency !== null)
     parts.push(
       `El envío${ctx.agency ? ` por ${ctx.agency}` : ""} lo pagas tú (unos ${money(check.shippingCents)}).`,
     )
-  else if (check.differenceCents <= 0)
+  else if (check.differenceCents <= 0 && fee === 0)
     parts.push(
       ctx.takes && check.moneyCents === 0
-        ? `El envío del cambio es ${money(check.shippingCents)}: lo pagas en tu link.`
-        : `El envío cuesta ${money(check.shippingCents)}: se descuenta de lo que vuelve.`,
+        ? `El envío del cambio cuesta ${money(check.shippingCents)}: lo pagas en tu enlace de pago.`
+        : `El envío del recojo cuesta ${money(check.shippingCents)}: se descuenta de lo que vuelve.`,
     )
   if (ctx.pickup) {
     const when = [
@@ -539,174 +1103,24 @@ export function sofiWords(policy: ReturnPolicy, check: PolicyCheck, ctx: WordsCo
       .filter(Boolean)
       .join(", ")
     const who = ctx.pickup.courier ?? "Nuestro repartidor"
+    // Sin día ni franja (la tienda no tiene reparto con horarios), Sofi no inventa una fecha.
     parts.push(
       ctx.takes
         ? `${who} te lleva ${ctx.takes} y recoge ${ctx.back} en el mismo viaje${when ? `, ${when}` : ""}.`
-        : `${who} pasa a recogerlo${when ? ` ${when}` : ""}.`,
+        : when
+          ? `${who} pasa a recogerlo ${when}.`
+          : "Pasamos a recogerlo.",
     )
+    if (!when) parts.push("Te escribimos para coordinar el recojo.")
   } else if (ctx.agency !== null)
     parts.push(
-      `Mándalo por ${ctx.agency || "agencia"} a nombre de ${ctx.storeName} y pásame el número de envío.`,
+      `Mándalo por ${ctx.agency || "una empresa de envíos"} a nombre de ${ctx.storeName} y pásame el número de envío.`,
     )
   else parts.push("Puedes traerlo a la tienda.")
   parts.push(ctx.personApproves ? PERSON_WORDS : DONE_WORDS)
   return parts.filter(Boolean).join(" ").replace(/\s+/g, " ").replace(/\.\./g, ".").trim()
 }
 
-/**
- * La política en pocas líneas: la que cita Sofi cuando le preguntan (también fuera de horario) y la
- * que verá la clienta en su link. Frases fijas por opción.
- */
-export function policyLines(policy: ReturnPolicy): string[] {
-  const conditions = conditionsOf(policy)
-  const ways = [
-    policy.byCourier ? "con nuestro repartidor" : null,
-    policy.atStore ? "en la tienda" : null,
-    policy.byAgency ? "por agencia desde provincia" : null,
-  ].filter((w): w is string => w !== null)
-  const excluded = [
-    ...policy.notExchanged.map((x) => NOT_EXCHANGED_NAMES[x].toLowerCase()),
-    policy.onSale === "no" ? "lo de oferta" : null,
-  ].filter((x): x is string => x !== null)
-  const shipping = {
-    store: "lo pone la tienda",
-    customer: "lo paga la clienta",
-    fault: "lo pone la tienda si es falla; si no, lo paga la clienta",
-  }[policy.returnShipping]
-  const free =
-    policy.returnShipping !== "store" && policy.freeExchanges > 0
-      ? policy.freeExchanges === 1
-        ? " El primer cambio va sin costo de envío."
-        : ` Los primeros ${policy.freeExchanges} cambios van sin costo de envío.`
-      : ""
-  const money = {
-    original_method: "por el mismo medio con que pagaste",
-    store_credit: "como saldo a favor para tu próxima compra",
-    customer_choice: "como prefieras: saldo a favor para tu próxima compra o por el mismo medio",
-  }[policy.money]
-  const when = {
-    on_review: "después de recibirlo y revisarlo",
-    on_pickup: "al recogerlo",
-    fault_photo:
-      "después de recibirlo y revisarlo (si vino con falla y mandaste la foto, al aprobarlo)",
-  }[policy.refundWhen]
-  return [
-    policy.exchanges
-      ? `Cambios hasta ${policy.exchangeDays} días después de la entrega${conditions.length ? `, ${listOf(conditions)}` : ""}.`
-      : "No hacemos cambios, salvo por falla.",
-    policy.refunds === "yes"
-      ? `Devoluciones de dinero hasta ${policy.refundDays} días: ${money}.`
-      : policy.refunds === "fault"
-        ? "Devolvemos el dinero solo si vino con falla."
-        : "No devolvemos dinero, salvo por falla.",
-    policy.warranty === "none" || !policy.warrantyDuration
-      ? "No damos garantía, salvo lo que diga cada producto."
-      : `Si vino con falla, la garantía es de ${durationWords(policy.warrantyDuration)} y el envío lo pone la tienda.`,
-    excluded.length
-      ? `No se cambia: ${listOf(excluded)}.${policy.onSale === "exchange_only" ? " Lo de oferta solo se cambia." : ""}`
-      : policy.onSale === "exchange_only"
-        ? "Lo de oferta o liquidación solo se cambia."
-        : null,
-    `El envío de vuelta ${shipping}.${free}`,
-    ways.length ? `Vuelve ${listOf(ways)}.` : null,
-    `El dinero vuelve ${when}.`,
-    policy.creditMonths ? `El saldo a favor dura ${policy.creditMonths} meses.` : null,
-  ].filter((line): line is string => line !== null)
-}
-
-/* --------------------------------------------------------------- «Así lo dice Sofi» */
-
-/**
- * Los tres ejemplos de «Así lo dice Sofi» en Configuración (tablero 11): quién paga el envío, el
- * plazo y cómo vuelve el dinero. Son casos inventados, con las mismas frases que usará Sofi.
- */
-export function policyExamples(policy: ReturnPolicy, storeName: string, currency: string) {
-  const amount = (whole: number) => whole * 10 ** fractionDigits(currency)
-  const facts: CaseFacts = {
-    kind: "exchange",
-    motive: "too_small",
-    photo: false,
-    days: 3,
-    notChangeable: null,
-    onSale: false,
-    way: "pickup",
-    backCents: amount(129),
-    takesCents: amount(129),
-    tripCents: amount(12),
-    exchangesBefore: 0,
-    short: [],
-    hasCustomer: true,
-    wants: null,
-  }
-  const ctx: WordsContext = {
-    customerName: "Andrea",
-    storeName,
-    currency,
-    takes: "la 38",
-    back: "la 37",
-    medium: "Yape",
-    pickup: { courier: "Nuestro repartidor", day: "viernes", slot: "2 a 6 p. m." },
-    agency: null,
-    personApproves: true,
-  }
-  const examples = [
-    {
-      id: "envio" as const,
-      title: "Quién paga el envío",
-      said: "me quedó chica, ¿la cambio por una 38?",
-      facts,
-      ctx,
-    },
-    {
-      id: "plazo" as const,
-      title: "El plazo",
-      said: "las usé una vez dentro de casa, ¿las puedo cambiar?",
-      facts: {
-        ...facts,
-        motive: "too_big" as const,
-        days: 12,
-        backCents: amount(99),
-        takesCents: amount(99),
-      },
-      ctx: {
-        ...ctx,
-        customerName: "Jimena",
-        takes: "la 36",
-        pickup: { courier: "Nuestro repartidor", day: "sábado", slot: null },
-      },
-    },
-    {
-      id: "dinero" as const,
-      title: "Cómo vuelve el dinero",
-      said: "prefiero las sandalias, que cuestan menos",
-      facts: {
-        ...facts,
-        motive: "other_model" as const,
-        days: 4,
-        way: "store" as const,
-        backCents: amount(149),
-        takesCents: amount(119),
-        tripCents: 0,
-      },
-      ctx: {
-        ...ctx,
-        customerName: "Sandra",
-        takes: "las sandalias",
-        back: "las zapatillas",
-        pickup: null,
-      },
-    },
-  ]
-  return examples.map((ex) => {
-    const check = checkPolicy(policy, ex.facts)
-    return {
-      id: ex.id,
-      title: ex.title,
-      customer: ex.ctx.customerName,
-      said: ex.said,
-      inside: check.inside,
-      outside: check.outside?.text ?? null,
-      sofi: sofiWords(policy, check, ex.ctx),
-    }
-  })
-}
+/** Las partes de la pantalla que ya se revisaron, sin repetir y en su orden. */
+export const reviewedWith = (before: PolicyPart[], part: PolicyPart | null | undefined) =>
+  POLICY_PARTS.filter((p) => before.includes(p) || p === part)

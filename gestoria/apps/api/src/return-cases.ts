@@ -11,6 +11,8 @@ import {
   type PaymentLinkProvider,
   PHOTO_TYPES,
   type PhotoType,
+  type PolicyPart,
+  product,
   RETURN_CASE_KINDS,
   RETURN_MOTIVES,
   RETURN_OUTCOMES,
@@ -20,6 +22,7 @@ import {
   type ReturnPhotoKind,
   returnCase,
   returnCasePhoto,
+  type SoldReturnRule,
   type SoldWarranty,
   saleOrder,
   saleOrderLine,
@@ -27,6 +30,7 @@ import {
   storeAgent,
   storeDeliveryMethod,
   storeReturnPolicy,
+  storeReturnRule,
 } from "@gestoria/db"
 import {
   and,
@@ -84,24 +88,33 @@ import { LINK_REVOKED, type LinkRefund } from "./payment-link.js"
 import { can, type StoreSeat } from "./permissions.js"
 import {
   type CaseFacts,
+  caseRuleOf,
   checkPolicy,
+  customerPolicy,
   faultDaysCopy,
   listOf,
   lowerFirst,
   MOTIVE_NAMES,
   type PolicyCheck,
-  policyExamples,
+  noteProblem,
   type policyInput,
   policyLines,
   policyProblem,
-  RECOMMENDED,
+  type policySaveInput,
+  proposalFor,
+  type ReturnRule,
+  type rulesInput,
+  reviewedWith,
+  soldRuleOf,
+  type StoreWays,
+  strictest,
   type ReturnPolicy,
-  RUBRO_NAMES,
   sofiWords,
   type WordsContext,
 } from "./return-policy.js"
 import { openSecret } from "./secrets.js"
 import { DEFAULT_CHOICES } from "./sofi/options.js"
+import { returnRulesIn, soldRulesIn } from "./return-rules.js"
 import { recordReturn } from "./stock.js"
 import { creditExpiry, creditWords, leaveCreditIn } from "./store-credit.js"
 import { inStore, StoreError } from "./stores.js"
@@ -128,37 +141,214 @@ import { claimDays } from "./warranty.js"
 
 /* ------------------------------------------------------------------------ la política */
 
-/** La política guardada de la tienda, o la recomendada de Calzado si todavía no eligió. */
-export async function returnPolicyIn(
-  tx: Db,
-  storeId: string,
-): Promise<{ policy: ReturnPolicy; saved: boolean }> {
+/** La política de la tienda (o la que le proponemos), sus reglas y si Sofi ya la usa. */
+export interface StorePolicy {
+  policy: ReturnPolicy
+  rules: ReturnRule[]
+  /** Tocó «Usar esta política»: Sofi la usa y la clienta la lee. */
+  adopted: boolean
+  /** Hay algo guardado (aunque todavía no la use). */
+  saved: boolean
+  reviewed: PolicyPart[]
+}
+
+/** Lo que la tienda tiene en Entregas (para proponer por dónde vuelve) y sus categorías. */
+async function storeWaysIn(tx: Db, storeId: string): Promise<StoreWays> {
+  const methods = await tx
+    .select({ type: storeDeliveryMethod.type })
+    .from(storeDeliveryMethod)
+    .where(and(eq(storeDeliveryMethod.storeId, storeId), eq(storeDeliveryMethod.isActive, true)))
+  return {
+    courier: methods.some((m) => m.type === "DeliveryModeOwnFleet"),
+    store: methods.some((m) => m.type === "OnSitePickup"),
+    parcel: methods.some((m) => m.type === "ParcelService"),
+  }
+}
+
+async function categoriesIn(tx: Db, storeId: string) {
+  return tx
+    .select({ category: product.category, n: sql<number>`count(*)::int` })
+    .from(product)
+    .where(
+      and(
+        eq(product.storeId, storeId),
+        isNotNull(product.category),
+        sql`${product.status} is distinct from 'discontinued'`,
+      ),
+    )
+    .groupBy(product.category)
+    .orderBy(asc(product.category))
+}
+
+/** Lo guardado de la política, o la que le proponemos si todavía no guardó nada. */
+export async function returnPolicyIn(tx: Db, storeId: string): Promise<StorePolicy> {
   const [row] = await tx
     .select()
     .from(storeReturnPolicy)
     .where(eq(storeReturnPolicy.storeId, storeId))
-  if (!row) return { policy: RECOMMENDED.footwear, saved: false }
-  const { storeId: _, updatedBy: __, updatedAt: ___, faultDays: ____, ...policy } = row
-  return { policy: policy as ReturnPolicy, saved: true }
-}
-
-/** La pantalla de la política: lo guardado (o la recomendada), las recomendadas y lo que dice Sofi. */
-export async function returnPolicyScreen(appDb: Db, person: Person, storeId: string) {
-  return inStore(appDb, person, storeId, "settings", async (tx) => {
-    const { policy, saved } = await returnPolicyIn(tx, storeId)
-    const { name, currency } = await storeRow(tx, storeId)
+  const rules = await returnRulesIn(tx, storeId)
+  if (!row) {
+    const [ways, categories] = await Promise.all([storeWaysIn(tx, storeId), categoriesIn(tx, storeId)])
     return {
-      policy,
-      saved,
-      recommended: RECOMMENDED,
-      rubros: RUBRO_NAMES,
-      examples: policyExamples(policy, name, currency),
-      lines: policyLines(policy),
+      policy: proposalFor(
+        ways,
+        categories.map((c) => c.category ?? ""),
+      ),
+      rules,
+      adopted: false,
+      saved: false,
+      reviewed: [],
     }
-  })
+  }
+  return {
+    policy: policyOfRow(row),
+    rules,
+    adopted: row.adoptedAt !== null,
+    saved: true,
+    reviewed: row.reviewed,
+  }
 }
 
-/** «Así lo dice Sofi» mientras se edita: lo mismo que diría con esa política, sin guardarla. */
+/** Solo lo de la forma nueva: las columnas de antes ya no se leen. */
+function policyOfRow(row: typeof storeReturnPolicy.$inferSelect): ReturnPolicy {
+  return {
+    exchanges: row.exchanges,
+    exchangeDays: row.exchangeDays,
+    exchangeCost: row.exchangeCost,
+    exchangeFeeCents: row.exchangeFeeCents,
+    exchangeFeeAtStore: row.exchangeFeeAtStore,
+    freeExchanges: row.freeExchanges,
+    priceUp: row.priceUp,
+    priceDown: row.priceDown,
+    creditOn: row.creditOn,
+    creditDays: row.creditDays,
+    creditPickup: row.creditPickup,
+    creditMonths: row.creditMonths,
+    refundOn: row.refundOn,
+    refundDays: row.refundDays,
+    refundPickup: row.refundPickup,
+    refundWhen: row.refundWhen,
+    warranty: row.warranty,
+    warrantyDuration: row.warrantyDuration,
+    warrantyCovers: row.warrantyCovers,
+    faultOffer: row.faultOffer,
+    faultShipping: row.faultShipping,
+    faultWhen: row.faultWhen,
+    unused: row.unused,
+    withTag: row.withTag,
+    withBox: row.withBox,
+    byCourier: row.byCourier,
+    atStore: row.atStore,
+    byAgency: row.byAgency,
+    note: row.note,
+  }
+}
+
+/** El envío normal de la tienda, de lo más barato a lo más caro (para «hoy, entre S/ 8 y S/ 15»). */
+async function shippingRangeIn(tx: Db, storeId: string) {
+  const methods = await tx
+    .select()
+    .from(storeDeliveryMethod)
+    .where(and(eq(storeDeliveryMethod.storeId, storeId), eq(storeDeliveryMethod.isActive, true)))
+  const prices = methods
+    .filter((m) => m.type !== "OnSitePickup")
+    .flatMap((m) =>
+      m.cost === "fixed"
+        ? [m.priceCents ?? 0]
+        : m.cost === "by_zone"
+          ? m.zones.map((z) => z.priceCents)
+          : [],
+    )
+    .filter((c) => c > 0)
+  return prices.length ? { minCents: Math.min(...prices), maxCents: Math.max(...prices) } : null
+}
+
+/** La pantalla de la política: lo guardado (o la propuesta), sus reglas y lo que lee la clienta. */
+export async function returnPolicyScreen(appDb: Db, person: Person, storeId: string) {
+  return inStore(appDb, person, storeId, "settings", (tx) => policyScreenIn(tx, storeId))
+}
+
+async function policyScreenIn(tx: Db, storeId: string) {
+  const current = await returnPolicyIn(tx, storeId)
+  const [{ currency }, ways, categories, range, approver, onSale] = await Promise.all([
+    storeRow(tx, storeId),
+    storeWaysIn(tx, storeId),
+    categoriesIn(tx, storeId),
+    shippingRangeIn(tx, storeId),
+    personApprovesIn(tx, storeId),
+    onSaleCountIn(tx, storeId),
+  ])
+  const cats = categories.map((c) => ({ name: c.category ?? "", products: Number(c.n) }))
+  return {
+    ...current,
+    recommended: proposalFor(
+      ways,
+      cats.map((c) => c.name),
+    ),
+    suggestions: ruleSuggestions(cats, onSale, current.rules),
+    categories: cats,
+    ways,
+    shippingRange: range,
+    currency,
+    /** Quién aprueba los cambios (Tus agentes › Sofi). */
+    approver: approver ? ("person" as const) : ("sofi" as const),
+    customer: customerPolicy(current.policy, current.rules, { currency, tripCents: null }, "store"),
+    noteProblem: noteProblem(current.policy),
+  }
+}
+
+/** Cuántos productos tienen hoy un precio de oferta (una promoción vigente). */
+async function onSaleCountIn(tx: Db, storeId: string): Promise<number> {
+  const [row] = await tx.execute<{ n: number }>(sql`
+    select count(distinct i.product_id)::int as n from promotion_item i
+    join promotion p on p.id = i.promotion_id
+    where p.store_id = ${storeId} and p.ended_at is null and now() between p.starts_at and p.ends_at`)
+  return Number(row?.n ?? 0)
+}
+
+/**
+ * Las reglas que le proponemos por su catálogo (tablero 05): ropa interior y de baño sin cambio ni
+ * devolución; maquillaje y cuidado de la piel, «solo cerrado y con su sello»; lo de oferta, solo
+ * cambio o saldo a favor. Cada una dice de dónde sale. Las que ya tiene no se proponen.
+ */
+function ruleSuggestions(
+  categories: { name: string; products: number }[],
+  onSale: number,
+  rules: ReturnRule[],
+) {
+  const has = (name: string) =>
+    rules.some((r) => r.target === "category" && r.category?.toLowerCase() === name.toLowerCase())
+  const pick = (pattern: RegExp) => categories.filter((c) => pattern.test(c.name) && !has(c.name))
+  const out: {
+    why: string
+    rules: { target: "category" | "on_sale"; category: string | null; kind: ReturnRule["kind"]; condition: string | null }[]
+  }[] = []
+  const intimate = pick(/interior|baño|bano|lencer|bikini|traje de baño/i)
+  if (intimate.length)
+    out.push({
+      why: `Tienes ${intimate.reduce((n, c) => n + c.products, 0)} productos en ${listOf(intimate.map((c) => `«${c.name}»`))}`,
+      rules: intimate.map((c) => ({ target: "category" as const, category: c.name, kind: "none" as const, condition: null })),
+    })
+  const beauty = pick(/maquill|cosm[eé]t|piel|crema|perfum|skin/i)
+  if (beauty.length)
+    out.push({
+      why: `Tienes ${beauty.reduce((n, c) => n + c.products, 0)} productos en ${listOf(beauty.map((c) => `«${c.name}»`))}`,
+      rules: beauty.map((c) => ({
+        target: "category" as const,
+        category: c.name,
+        kind: "condition" as const,
+        condition: "Solo cerrado y con su sello.",
+      })),
+    })
+  if (onSale > 0 && !rules.some((r) => r.target === "on_sale"))
+    out.push({
+      why: `Tienes ${onSale} ${onSale === 1 ? "producto" : "productos"} con precio de oferta`,
+      rules: [{ target: "on_sale", category: null, kind: "exchange_or_credit", condition: null }],
+    })
+  return out
+}
+
+/** Lo que leerá la clienta con lo que se está eligiendo, sin guardarlo. */
 export async function previewReturnPolicy(
   appDb: Db,
   person: Person,
@@ -166,45 +356,116 @@ export async function previewReturnPolicy(
   input: z.infer<typeof policyInput>,
 ) {
   return inStore(appDb, person, storeId, "settings", async (tx) => {
-    const { name, currency } = await storeRow(tx, storeId)
+    const [{ currency }, rules] = await Promise.all([storeRow(tx, storeId), returnRulesIn(tx, storeId)])
     return {
-      examples: policyExamples(input, name, currency),
-      lines: policyLines(input),
+      customer: customerPolicy(input, rules, { currency, tripCents: null }, "store"),
       fields: policyProblem(input) ?? {},
+      noteProblem: noteProblem(input),
     }
   })
 }
 
-/** Guarda la política: Sofi la usa desde ya y los casos por aprobar se evalúan con ella. */
+/**
+ * Guarda la política (toda; la pantalla manda una parte cambiada y el resto como estaba). Marca la
+ * parte como revisada y, con `adopt`, Sofi la usa desde ya. Apagar o cambiar algo de una política en
+ * uso vale al momento; los cambios ya aprobados no cambian (guardan lo acordado) y los que esperan
+ * aprobación se vuelven a evaluar con la nueva.
+ */
 export async function saveReturnPolicy(
   appDb: Db,
   person: Person,
   storeId: string,
-  input: z.infer<typeof policyInput>,
+  input: z.infer<typeof policySaveInput>,
 ) {
-  const problem = policyProblem(input)
+  const policy = input.policy
+  const problem = policyProblem(policy)
   if (problem) throw new StoreError(400, "VALIDATION_ERROR", Object.values(problem)[0]!, problem)
   return inStore(appDb, person, storeId, "settings", async (tx) => {
-    // `fault_days` es la copia en días para la versión anterior del servidor durante el despliegue:
-    // con «sin garantía» queda el último valor.
-    const values = { ...input, updatedBy: person.userId, updatedAt: new Date() }
-    const faultDays = faultDaysCopy(input)
+    const [before] = await tx
+      .select({ reviewed: storeReturnPolicy.reviewed, adoptedAt: storeReturnPolicy.adoptedAt })
+      .from(storeReturnPolicy)
+      .where(eq(storeReturnPolicy.storeId, storeId))
+    const reviewed = reviewedWith(before?.reviewed ?? [], input.part)
+    const adoptedAt = before?.adoptedAt ?? (input.adopt ? new Date() : null)
+    // La copia para la versión anterior del servidor durante el despliegue: `fault_days` y lo que
+    // leía de la forma de antes (con «sin garantía», `fault_days` queda en su último valor).
+    const legacy = {
+      refunds: policy.refundOn || policy.creditOn ? ("yes" as const) : ("no" as const),
+      money:
+        policy.refundOn && policy.creditOn
+          ? ("customer_choice" as const)
+          : policy.refundOn
+            ? ("original_method" as const)
+            : ("store_credit" as const),
+      returnShipping: policy.exchangeCost === "free" ? ("store" as const) : ("fault" as const),
+    }
+    const values = {
+      ...policy,
+      ...legacy,
+      reviewed,
+      adoptedAt,
+      updatedBy: person.userId,
+      updatedAt: new Date(),
+    }
+    const faultDays = faultDaysCopy(policy)
     await tx
       .insert(storeReturnPolicy)
-      .values({ storeId, ...values, faultDays: input.warranty === "none" ? 90 : faultDays })
+      .values({ storeId, ...values, faultDays: policy.warranty === "none" ? 90 : faultDays })
       .onConflictDoUpdate({
         target: storeReturnPolicy.storeId,
-        set: input.warranty === "none" ? values : { ...values, faultDays },
+        set: policy.warranty === "none" ? values : { ...values, faultDays },
       })
-    const { name, currency } = await storeRow(tx, storeId)
-    return {
-      policy: input,
-      saved: true,
-      recommended: RECOMMENDED,
-      rubros: RUBRO_NAMES,
-      examples: policyExamples(input, name, currency),
-      lines: policyLines(input),
+    return policyScreenIn(tx, storeId)
+  })
+}
+
+/**
+ * Cambia «Productos con otra regla» (toda la lista, en su orden). La regla se copia en cada venta
+ * desde ahora: lo ya vendido conserva la regla con que se vendió.
+ */
+export async function saveReturnRules(
+  appDb: Db,
+  person: Person,
+  storeId: string,
+  input: z.infer<typeof rulesInput>,
+) {
+  return inStore(appDb, person, storeId, "settings", async (tx) => {
+    const ids = input.rules.map((r) => r.productId).filter((id): id is string => id !== null)
+    if (ids.length) {
+      const found = await tx
+        .select({ id: product.id })
+        .from(product)
+        .where(and(eq(product.storeId, storeId), inArray(product.id, ids)))
+      if (found.length !== new Set(ids).size)
+        throw new StoreError(400, "VALIDATION_ERROR", "Ese producto ya no está en el catálogo")
     }
+    await tx.delete(storeReturnRule).where(eq(storeReturnRule.storeId, storeId))
+    if (input.rules.length)
+      await tx.insert(storeReturnRule).values(
+        input.rules.map((rule, position) => ({
+          storeId,
+          position,
+          ...rule,
+          createdBy: person.userId,
+        })),
+      )
+    // Si todavía no guardó nada, la política que le proponemos queda guardada con la lista revisada.
+    const current = await returnPolicyIn(tx, storeId)
+    const reviewed = reviewedWith(current.reviewed, "rules")
+    if (current.saved)
+      await tx
+        .update(storeReturnPolicy)
+        .set({ reviewed, updatedBy: person.userId, updatedAt: new Date() })
+        .where(eq(storeReturnPolicy.storeId, storeId))
+    else
+      await tx.insert(storeReturnPolicy).values({
+        storeId,
+        ...current.policy,
+        reviewed,
+        faultDays: faultDaysCopy(current.policy),
+        updatedBy: person.userId,
+      })
+    return policyScreenIn(tx, storeId)
   })
 }
 
@@ -385,11 +646,26 @@ async function priceCase(
   })
   if (input.kind === "exchange" && input.takes.length === 0)
     fields.takes = "Elige lo que se lleva, o anótalo como devolución"
-  // Se vendió con promoción u oferta: su precio de ese día era menor que el de lista.
-  const onSale = priced.back.some((b) => {
-    const line = lines.find((l) => (b.lineId ? l.id === b.lineId : l.variantId === b.variantId))
-    return line !== undefined && line.autoUnitCents < line.listUnitCents
-  })
+  // La regla de «Productos con otra regla» de cada cosa que vuelve: la copiada al venderla (o la de
+  // hoy, si se vendió antes de que existieran), después la de oferta (su precio de ese día era menor
+  // que el de lista) y la de los grupos de antes. Si vuelven varias, la más estricta.
+  const rules = await returnRulesIn(tx, storeId)
+  const missing = priced.back
+    .map((b) => lines.find((l) => (b.lineId ? l.id === b.lineId : l.variantId === b.variantId)))
+    .filter((l) => l && !l.returnRule)
+    .map((l) => l!.productId)
+  const today = missing.length ? await soldRulesIn(tx, storeId, missing) : new Map()
+  const rule = strictest(
+    priced.back.map((b) => {
+      const line = lines.find((l) => (b.lineId ? l.id === b.lineId : l.variantId === b.variantId))
+      const sold: SoldReturnRule | null =
+        line?.returnRule ?? (line ? (today.get(line.productId) ?? null) : null)
+      return caseRuleOf(rules, sold, {
+        onSale: line !== undefined && line.autoUnitCents < line.listUnitCents,
+        notChangeable: input.notChangeable,
+      })
+    }),
+  )
   const back = priced.back
   const takes = priced.takes.map((t) => ({ ...t, short: t.stock < t.quantity }))
   const method = await exchangeMethodIn(tx, storeId, original, input.way)
@@ -431,8 +707,7 @@ async function priceCase(
         motive: input.motive,
         photo: options.photo,
         days,
-        notChangeable: input.notChangeable,
-        onSale,
+        rule,
         way: input.way,
         backCents: sum(back),
         takesCents: sum(takes),
@@ -473,6 +748,9 @@ async function personApprovesIn(tx: Db, storeId: string): Promise<boolean> {
 /** Lo de la tienda que usa cada caso: su política, la casilla, su nombre, su moneda y su reloj. */
 interface CaseStore {
   policy: ReturnPolicy
+  rules: ReturnRule[]
+  /** La tienda tocó «Usar esta política»: si no, nada se promete. */
+  adopted: boolean
   personApproves: boolean
   name: string
   currency: string
@@ -482,7 +760,7 @@ interface CaseStore {
 }
 
 async function caseStoreIn(tx: Db, storeId: string, now: Date): Promise<CaseStore> {
-  const [{ policy }, personApproves, { name, currency }, { timeZone, today }, couriers] =
+  const [{ policy, rules, adopted }, personApproves, { name, currency }, { timeZone, today }, couriers] =
     await Promise.all([
       returnPolicyIn(tx, storeId),
       personApprovesIn(tx, storeId),
@@ -490,7 +768,7 @@ async function caseStoreIn(tx: Db, storeId: string, now: Date): Promise<CaseStor
       storeClockIn(tx, storeId, now),
       courierNamesIn(tx, storeId),
     ])
-  return { policy, personApproves, name, currency, timeZone, today, couriers }
+  return { policy, rules, adopted, personApproves, name, currency, timeZone, today, couriers }
 }
 
 /** Las palabras que necesita Sofi: nombres y montos del caso, nada inventado. */
@@ -627,7 +905,7 @@ async function evaluateIn(
       approver: "persona" as const,
     }
   const priced = result.priced
-  const check = checkPolicy(policy, priced.facts)
+  const check = checkPolicy(policy, priced.facts, store.adopted)
   // Lo aprueba una persona con la casilla marcada, o si Sofi no puede hacerlo sola.
   const approver: "persona" | "sofi" =
     personApproves || !agentMayApprove(kase.kind, check, priced.facts.short) ? "persona" : "sofi"
@@ -706,7 +984,9 @@ export function agentMayApprove(kind: CaseRow["kind"], check: PolicyCheck, short
     kind === "exchange" &&
     short.length === 0 &&
     check.dueCents === 0 &&
-    check.moneyCents === 0
+    check.moneyCents === 0 &&
+    // Una condición escrita por la tienda la mira una persona.
+    !check.condition
   )
 }
 
@@ -1046,7 +1326,7 @@ export async function caseDetailIn(
       : null,
     credit: credit ?? null,
     /** La política de la tienda, en sus frases fijas: «Según tu política…». */
-    policy: policyLines(store.policy),
+    policy: policyLines(store.policy, store.rules, currency),
     /** Con qué pagó el entregado: lo que dice «Ya lo devolví», y el medio que se propone. */
     paymentName: original.paymentName,
     paymentMethodId: original.paymentMethodId,
@@ -1566,7 +1846,8 @@ async function openExchangeIn(
       whatsapp: false,
     },
     now,
-    { fromCase: true },
+    // El monto fijo por cambio y la diferencia que la tienda eligió no devolver van en su pedido.
+    { fromCase: true, feeCents: check.feeCents ?? 0, keepDifference: (check.keptCents ?? 0) > 0 },
   )
   await tx
     .update(returnCase)
@@ -2344,7 +2625,7 @@ export async function previewCaseIn(
 ) {
   const original = await orderIn(tx, storeId, orderId)
   const store = await caseStoreIn(tx, storeId, now)
-  const policy = policyLines(store.policy)
+  const policy = policyLines(store.policy, store.rules, store.currency)
   const result = await priceCase(tx, storeId, original, input, {
     caseId: null,
     photo: false,
@@ -2361,7 +2642,7 @@ export async function previewCaseIn(
       approver: "persona" as const,
       policy,
     }
-  const check = checkPolicy(store.policy, result.priced.facts)
+  const check = checkPolicy(store.policy, result.priced.facts, store.adopted)
   const approver: "persona" | "sofi" =
     store.personApproves || !agentMayApprove(input.kind, check, result.priced.facts.short)
       ? "persona"

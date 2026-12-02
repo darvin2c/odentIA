@@ -1,3 +1,5 @@
+import { returnPolicyIn } from "./return-cases.js"
+import { customerPolicy } from "./return-policy.js"
 import { createHash, randomBytes } from "node:crypto"
 import {
   type Db,
@@ -236,6 +238,14 @@ export async function publicOrder(db: Db, link: string, token: string) {
     const note = await salePdfKey(tx, order.storeId, order.id, true)
     const processing = await saleTaxInProgress(tx, order.storeId, order.id)
     const proofs = await pageProofsIn(tx, order.storeId, order.id)
+    // Cambios y devoluciones, completa y, como ya se sabe su envío, con su número (tablero 06, 3).
+    const policy = await returnPolicyIn(tx, order.storeId)
+    const returns = policy.adopted
+      ? customerPolicy(policy.policy, policy.rules, {
+          currency: shop!.currency,
+          tripCents: order.deliveryListCents > 0 ? order.deliveryListCents : null,
+        })
+      : null
     return {
       shop: {
         name: shop!.name,
@@ -272,6 +282,9 @@ export async function publicOrder(db: Db, link: string, token: string) {
       discountCents: order.discountCents,
       totalCents: order.totalCents,
       deliveryCents: order.deliveryCents,
+      /** En el pedido de un cambio: el monto fijo por cambio. */
+      exchangeFeeCents: order.exchangeFeeCents,
+      returns,
       // Cómo y cuándo llega, sin la dirección: el método, la zona, el día y la franja.
       delivery: {
         name: order.deliveryName,

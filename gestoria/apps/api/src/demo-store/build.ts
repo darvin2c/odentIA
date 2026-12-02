@@ -25,7 +25,9 @@ import {
   storeMember,
   storePaymentMethod,
   storePaymentQr,
+  POLICY_PARTS,
   storeReturnPolicy,
+  storeReturnRule,
   storeSetup,
 } from "@gestoria/db"
 import { existsSync } from "node:fs"
@@ -51,7 +53,7 @@ import {
   orderInput,
   reviewPayment,
 } from "../orders.js"
-import { faultDaysCopy, RECOMMENDED } from "../return-policy.js"
+import { DEMO_POLICIES, faultDaysCopy } from "../return-policy.js"
 import { runCampaignsIn } from "../sofi/campaigns-loop.js"
 import { questionKey } from "../sofi/knowledge.js"
 import { addDays, storeClockIn } from "../time.js"
@@ -260,14 +262,25 @@ export async function fillDemoStoreIn(
     ])
     .returning({ id: storeDeliveryMethod.id, name: storeDeliveryMethod.name })
   const delivery = (name: string) => deliveries.find((one) => one.name === name)!.id
-  const policy = RECOMMENDED[recipe.returns]
+  // Su política de cambios, ya en uso (como una tienda que tocó «Usar esta política»), con la regla de
+  // lo vendido en oferta.
+  const policy = DEMO_POLICIES[recipe.returns]
   await tx.insert(storeReturnPolicy).values({
     storeId,
     ...policy,
     warrantyDuration: recipe.warranty.duration,
     warrantyCovers: recipe.warranty.covers,
     faultDays: faultDaysCopy({ ...policy, warrantyDuration: recipe.warranty.duration }),
+    adoptedAt: new Date(),
+    reviewed: [...POLICY_PARTS],
     updatedBy: owner.userId,
+  })
+  await tx.insert(storeReturnRule).values({
+    storeId,
+    position: 0,
+    target: "on_sale",
+    kind: "exchange_or_credit",
+    createdBy: owner.userId,
   })
   await tx.insert(storeSetup).values({ storeId, finishedAt: new Date() }).onConflictDoNothing()
 
