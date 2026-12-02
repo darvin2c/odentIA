@@ -19,17 +19,12 @@ import { Minus, Plus, Trash2, TriangleAlert } from "lucide-react"
 import { useId, useState } from "react"
 import { api } from "../lib/api"
 import { dayOf } from "../lib/customers"
-import {
-  alertText,
-  floorsOf,
-  type PriceAlert,
-  priceAlert,
-} from "../lib/price-alert"
+import { alertText, floorsOf, type PriceAlert, priceAlert } from "../lib/price-alert"
 import { axesOf, costOriginText, same, sameText } from "../lib/product"
 import { daysWindow, flashWindow, type Promo, promoSummary } from "../lib/promotions"
 import { currencySymbol, type DeliveryMethod, money, moneyInput, readMoney } from "../lib/store"
 import { useProductSheetContext } from "./context"
-import { FieldProblem, Fold, PriceAlertNote, Section, useTyped } from "./parts"
+import { FieldProblem, Fold, OnlyLabel, PriceAlertNote, Section, useTyped } from "./parts"
 
 /**
  * Precio y ofertas de Sofi (prototipo `ficha/precio-card.tsx`): el precio, el mínimo, el costo y
@@ -323,7 +318,6 @@ const shortDate = (iso: string) => {
   return `${Number(d)} ${months[Number(m) - 1] ?? ""}`
 }
 
-
 interface Simulation {
   variantName: string
   quantity: number
@@ -391,7 +385,10 @@ function ProductPromotions() {
           const item = promo.items.find((i) => i.productId === sheet.id)
           return (
             <div key={promo.id} className="flex flex-wrap items-center gap-2 px-3 py-2.5 text-sm">
-              <Link to={`/s/${store.id}/promotions?id=${promo.id}`} className="font-medium hover:underline">
+              <Link
+                to={`/s/${store.id}/promotions?id=${promo.id}`}
+                className="font-medium hover:underline"
+              >
                 {promo.name}
               </Link>
               <Badge variant={promo.state === "active" ? "success" : "outline"}>
@@ -683,6 +680,7 @@ export function PriceCard() {
       title="Precio y ofertas de Sofi"
       summary={`${fmt(draft.listPriceCents)}${draft.minPriceCents !== null ? ` · baja hasta ${fmt(draft.minPriceCents)}` : " · no negocia"}`}
       contains={["campo-minimo", "ofertas", "promos", "simulador"]}
+      note="Esto lo lee tu clienta y lo usa Sofi."
     >
       <div className="@container/precio">
         <div
@@ -705,8 +703,12 @@ export function PriceCard() {
             <FieldProblem message={errors.listPriceCents} />
           </div>
           <div className="flex flex-col gap-1.5">
-            <label htmlFor="campo-minimo" className="text-sm font-medium">
+            <label
+              htmlFor="campo-minimo"
+              className="flex flex-wrap items-baseline gap-x-2 text-sm font-medium"
+            >
               Mínimo
+              <OnlyLabel>No sale en tu tienda</OnlyLabel>
             </label>
             <Amount
               id="campo-minimo"
@@ -725,8 +727,12 @@ export function PriceCard() {
           </div>
           {costs ? (
             <div className="col-span-2 flex flex-col gap-1.5 @md/precio:col-span-1">
-              <label htmlFor="campo-costo" className="text-sm font-medium">
+              <label
+                htmlFor="campo-costo"
+                className="flex flex-wrap items-baseline gap-x-2 text-sm font-medium"
+              >
                 Costo
+                <OnlyLabel>Solo tú</OnlyLabel>
               </label>
               <Amount
                 id="campo-costo"

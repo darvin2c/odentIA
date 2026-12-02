@@ -26,6 +26,8 @@ const template: IndustryTemplate = {
   unit: "pares",
   unitOne: "par",
   adjusted: false,
+  products: 0,
+  suggestions: [],
   fields: [
     { key: "horma", label: "Cómo calza", type: "option", options: ["Normal"], needed: true },
     { key: "material", label: "Material", type: "option", options: ["Lona"], needed: true },

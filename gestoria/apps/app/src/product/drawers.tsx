@@ -401,7 +401,7 @@ export function SearchDialog({
         ["Catálogo web", "web"],
         ["Categoría, código y cómo la buscan", "organizacion"],
         ["Inventario y kardex", "inventario"],
-        ["Paquete para la agencia", "paquete"],
+        ["Más datos: peso y medidas para el envío", "paquete"],
         ["Venta cruzada", "cruzada"],
         ["Quién cambió qué", "actividad"],
       ],

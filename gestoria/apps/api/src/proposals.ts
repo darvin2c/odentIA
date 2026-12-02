@@ -490,6 +490,8 @@ export async function proposeGroups(
 
 export const rewriteInput = z.object({
   text: formattedText(DESCRIPTION_MAX).pipe(z.string().min(3, "Escribe algo para mejorar")),
+  /** El tope del campo: lo mejorado no pasa de lo que ese campo acepta (500 en un texto corto). */
+  max: z.number().int().min(50).max(DESCRIPTION_MAX).default(DESCRIPTION_MAX),
 })
 
 /**
@@ -512,7 +514,7 @@ export async function improveText(
   })
   let out: Awaited<ReturnType<typeof rewriteText>> | LookFailure
   try {
-    out = await rewriteText(ai.model!, input.text, begun.templates)
+    out = await rewriteText(ai.model!, input.text, begun.templates, undefined, input.max)
   } catch (error) {
     out = failureOf(error)
   }

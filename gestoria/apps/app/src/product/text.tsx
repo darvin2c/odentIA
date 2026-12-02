@@ -20,11 +20,11 @@ import { FieldProblem, Section } from "./parts"
 export const DESCRIPTION_MAX = 2000
 
 /** «Mejorar» de un texto: lo reescribe sin sumar datos, y la propuesta va debajo. */
-export function useImprove(storeId: string, text: string) {
+export function useImprove(storeId: string, text: string, max?: number) {
   const [better, setBetter] = useState<string | null>(null)
   const [short, setShort] = useState(false)
   const improve = useMutation({
-    mutationFn: () => improveText(storeId, text),
+    mutationFn: () => improveText(storeId, text, max),
     onSuccess: (result) => {
       if (result.text && result.text !== text) setBetter(result.text)
       else

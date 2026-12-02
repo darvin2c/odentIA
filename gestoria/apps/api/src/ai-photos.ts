@@ -681,6 +681,7 @@ export async function rewriteText(
   text: string,
   templates: Record<ProductIndustry, TemplateField[]>,
   signal?: AbortSignal,
+  max: number = DESCRIPTION_MAX,
 ): Promise<{ text: string | null; why: string | null; usage: Usage; model: string }> {
   const reply = await model.complete({
     messages: [
@@ -696,7 +697,7 @@ export async function rewriteText(
   const json = parseJson(z.object({ texto: z.string() }), reply)
   // Lo que se ve no pasa del tope del texto (cuenta sin marcas); si pasa, no se propone.
   const out = json.texto.trim().replace(/[ \t]+/g, " ")
-  if (out.length > DESCRIPTION_MAX * 2 || visibleLength(out) > DESCRIPTION_MAX)
+  if (out.length > max * 2 || visibleLength(out) > max)
     return { text: null, why: null, usage: reply.usage, model: model.name }
   const why = addedFacts(text, out, templates)
   return { text: why || !out ? null : out, why, usage: reply.usage, model: model.name }

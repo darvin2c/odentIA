@@ -34,10 +34,18 @@ export interface TemplateField {
   needed: boolean
   ask?: string
   keys?: string[]
+  /** Frases listas de un texto: se tocan y quedan como un punto de la lista. */
+  phrases?: string[]
+  /** La agregó la tienda: puede cambiarle el nombre. */
+  own?: true
 }
 
 export interface IndustryTemplate {
   id: ProductIndustry
+  /** A cuántos productos de la tienda toca cambiar sus preguntas. */
+  products: number
+  /** Otras cosas que suelen preguntar de este tipo. */
+  suggestions: { label: string; type: TemplateFieldType; options?: string[]; unit?: string }[]
   label: string
   rowLabel: string
   columnLabel: string | null

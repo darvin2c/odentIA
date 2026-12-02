@@ -3,12 +3,13 @@ import {
   type IndustryValue,
   PRODUCT_INDUSTRIES,
   type ProductIndustry,
+  product,
   storeEvent,
   storeTemplateField,
   TEMPLATE_FIELD_TYPES,
   type TemplateFieldType,
 } from "@gestoria/db"
-import { and, asc, eq } from "drizzle-orm"
+import { and, asc, eq, isNotNull, sql } from "drizzle-orm"
 import { z } from "zod"
 import type { Person } from "./account.js"
 import { formattedText } from "./description.js"
@@ -46,6 +47,10 @@ export interface TemplateField {
   visible?: "foto" | "etiqueta"
   /** Palabras con que lo pregunta una clienta (las usa Sofi para encontrarlo). */
   keys?: string[]
+  /** Frases listas de un texto: se tocan y quedan como un punto de la lista (tablero 04). */
+  phrases?: string[]
+  /** La agregó la tienda: puede cambiarle el nombre. */
+  own?: true
 }
 
 export interface Industry {
@@ -57,6 +62,8 @@ export interface Industry {
   unit: string
   unitOne: string
   fields: TemplateField[]
+  /** Otras cosas que suelen preguntar de este tipo: se agregan con un toque (tablero 06). */
+  suggestions: { label: string; type: TemplateFieldType; options?: string[]; unit?: string }[]
 }
 
 /** Las plantillas fijas, las del prototipo (`gestoria/apps/app/prototipo/datos.ts`). */
@@ -67,6 +74,13 @@ export const INDUSTRIES: Record<ProductIndustry, Industry> = {
     columnLabel: "Talla",
     unit: "pares",
     unitOne: "par",
+    suggestions: [
+      { label: "Altura del taco", type: "number", unit: "cm" },
+      { label: "Tipo de suela", type: "text" },
+      { label: "Forro", type: "text" },
+      { label: "Para qué ocasión", type: "text" },
+      { label: "Hecho en", type: "text" },
+    ],
     fields: [
       {
         key: "horma",
@@ -109,6 +123,13 @@ export const INDUSTRIES: Record<ProductIndustry, Industry> = {
         type: "text",
         needed: false,
         keys: ["lava", "limpia", "lavadora", "mancha", "destiñe"],
+        phrases: [
+          "Paño húmedo",
+          "No va a lavadora",
+          "Secar a la sombra",
+          "Con pasta para calzado",
+          "No remojar",
+        ],
       },
     ],
   },
@@ -118,6 +139,12 @@ export const INDUSTRIES: Record<ProductIndustry, Industry> = {
     columnLabel: "Talla",
     unit: "prendas",
     unitOne: "prenda",
+    suggestions: [
+      { label: "Transparenta", type: "option", options: ["Sí", "No"] },
+      { label: "Estira", type: "option", options: ["Sí", "Un poco", "No"] },
+      { label: "Para qué ocasión", type: "text" },
+      { label: "Hecho en", type: "text" },
+    ],
     fields: [
       {
         key: "tela",
@@ -163,6 +190,13 @@ export const INDUSTRIES: Record<ProductIndustry, Industry> = {
         needed: false,
         visible: "etiqueta",
         keys: ["lava", "encoge", "lavadora", "plancha", "destiñe"],
+        phrases: [
+          "Lavar a mano",
+          "Lavadora en agua fría",
+          "No usar lejía",
+          "Planchar al revés",
+          "Secar a la sombra",
+        ],
       },
     ],
   },
@@ -172,6 +206,12 @@ export const INDUSTRIES: Record<ProductIndustry, Industry> = {
     columnLabel: null,
     unit: "unidades",
     unitOne: "unidad",
+    suggestions: [
+      { label: "Modo de uso", type: "text" },
+      { label: "Aroma", type: "text" },
+      { label: "Cuánto dura", type: "text" },
+      { label: "Hecho en", type: "text" },
+    ],
     fields: [
       {
         key: "contenido",
@@ -227,6 +267,12 @@ export const INDUSTRIES: Record<ProductIndustry, Industry> = {
     columnLabel: "Modelo",
     unit: "unidades",
     unitOne: "unidad",
+    suggestions: [
+      { label: "Garantía del fabricante", type: "text" },
+      { label: "Conexión", type: "text" },
+      { label: "Peso", type: "number", unit: "g" },
+      { label: "Hecho en", type: "text" },
+    ],
     fields: [
       {
         key: "compatible",
@@ -253,6 +299,7 @@ export const INDUSTRIES: Record<ProductIndustry, Industry> = {
         needed: false,
         visible: "foto",
         keys: ["trae", "incluye", "cable", "caja", "viene con"],
+        phrases: ["Cable de carga", "Cargador", "Manual", "Funda"],
       },
       {
         key: "bateria",
@@ -270,6 +317,12 @@ export const INDUSTRIES: Record<ProductIndustry, Industry> = {
     columnLabel: "Tamaño",
     unit: "unidades",
     unitOne: "unidad",
+    suggestions: [
+      { label: "Cuántas piezas trae", type: "number" },
+      { label: "Para qué ambiente", type: "text" },
+      { label: "Aguanta peso", type: "number", unit: "kg" },
+      { label: "Hecho en", type: "text" },
+    ],
     fields: [
       {
         key: "medidas",
@@ -312,6 +365,7 @@ export const INDUSTRIES: Record<ProductIndustry, Industry> = {
         needed: false,
         visible: "etiqueta",
         keys: ["lava", "limpia", "funda", "mancha"],
+        phrases: ["Paño húmedo", "Funda lavable", "No usar lejía", "Secar a la sombra"],
       },
     ],
   },
@@ -335,6 +389,7 @@ export function mergeTemplate(
         label: row.label,
         type: row.type,
         needed: row.needed,
+        own: true,
         ...(row.options ? { options: row.options } : {}),
         ...(row.columns ? { columns: row.columns } : {}),
         ...(row.unit ? { unit: row.unit } : {}),
@@ -361,14 +416,24 @@ export async function storeTemplates(appDb: Db, person: Person, storeId: string)
       .select()
       .from(storeTemplateField)
       .where(eq(storeTemplateField.storeId, storeId))
+    // A cuántos productos toca cambiar las preguntas de un tipo («Se quita de 12 productos»).
+    const counts = await tx
+      .select({ industry: product.industry, count: sql<number>`count(*)::int` })
+      .from(product)
+      .where(and(eq(product.storeId, storeId), isNotNull(product.industry)))
+      .groupBy(product.industry)
     return {
       industries: PRODUCT_INDUSTRIES.map((id) => {
         const own = rows.filter((row) => row.industry === id)
-        const { fields: _fixed, ...rest } = INDUSTRIES[id]
+        const { fields: _fixed, suggestions, ...rest } = INDUSTRIES[id]
         return {
           id,
           ...rest,
           adjusted: own.length > 0,
+          products: counts.find((c) => c.industry === id)?.count ?? 0,
+          suggestions: suggestions.filter(
+            (sug) => !own.some((row) => row.label && sameText(row.label, sug.label) && !row.hidden),
+          ),
           fields: mergeTemplate(id, own),
         }
       }),
