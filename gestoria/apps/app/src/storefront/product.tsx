@@ -35,6 +35,7 @@ import {
 import { FlashNote } from "./flash"
 import { brandStyle, type SofiMood } from "./frames"
 import { SofiOrb } from "./sofi-orb"
+import { FormattedText } from "./formatted"
 
 export interface ProductPageProps {
   page: Showcase
@@ -258,25 +259,24 @@ export function VpSizeGuide({
     n === null ? "—" : `${String(n).replace(".", ",")}${unit ? ` ${unit}` : ""}`
   return (
     <div className="vp-guia">
+      {/* Una fila por talla: con muchas tallas crece hacia abajo y nunca se corta de lado. */}
       <table>
         <thead>
           <tr>
-            <th scope="row">{columnLabel}</th>
-            {guide.sizes.map((size) => (
-              <th key={size} scope="col" className={cn(size === chosen && "on")}>
-                {size}
+            <th scope="col">{columnLabel}</th>
+            {guide.rows.map((row) => (
+              <th key={row.label} scope="col">
+                {row.label}
               </th>
             ))}
           </tr>
         </thead>
         <tbody>
-          {guide.rows.map((row) => (
-            <tr key={row.label}>
-              <th scope="row">{row.label}</th>
-              {row.values.map((v, i) => (
-                <td key={guide.sizes[i]} className={cn(guide.sizes[i] === chosen && "on")}>
-                  {num(v, row.unit)}
-                </td>
+          {guide.sizes.map((size, i) => (
+            <tr key={size} className={cn(size === chosen && "on")}>
+              <th scope="row">{size}</th>
+              {guide.rows.map((row) => (
+                <td key={row.label}>{num(row.values[i] ?? null, row.unit)}</td>
               ))}
             </tr>
           ))}
@@ -1152,7 +1152,10 @@ function ProductSurface(props: ProductPageProps & { forceWeb?: boolean }) {
                 {faqs.map((item, idx) => (
                   <details key={item.question} open={idx === 0}>
                     <summary>{item.question}</summary>
-                    <VpSofiBubble>{item.answer}</VpSofiBubble>
+                    <VpSofiBubble>
+                      {/* La respuesta puede traer lista («•»): se muestra como lista. */}
+                      <FormattedText value={item.answer} className="space-y-1.5" />
+                    </VpSofiBubble>
                   </details>
                 ))}
                 {onChat ? (

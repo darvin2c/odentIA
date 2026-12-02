@@ -2,6 +2,7 @@ import {
   Button,
   cn,
   FieldGroup,
+  FormattedText,
   Input,
   InputGroup,
   InputGroupAddon,
@@ -711,7 +712,7 @@ function Questions() {
                 className="flex flex-col gap-2 rounded-xl bg-surface-muted px-3 py-2.5 text-sm"
               >
                 <span className="font-medium">{q.question}</span>
-                <span>{q.answer}</span>
+                <FormattedText value={q.answer} className="space-y-1" />
                 <span className="text-xs text-muted-foreground">
                   Propuso {q.answeredBy ?? "alguien del equipo"}
                   {edit ? "" : " · la guarda el Dueño o un Administrador"}
@@ -767,7 +768,7 @@ function Questions() {
             />
             <span className="flex min-w-0 flex-1 flex-col gap-0.5">
               <span className="font-medium">{q.question}</span>
-              <span>{q.answer}</span>
+              <FormattedText value={q.answer} className="space-y-1" />
               <span className="text-xs text-muted-foreground">
                 {q.savedBy ?? q.answeredBy ?? "La tienda"} · {q.savedAt ? when(q.savedAt) : ""}
               </span>

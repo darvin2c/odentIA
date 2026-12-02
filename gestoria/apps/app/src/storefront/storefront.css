@@ -3763,6 +3763,8 @@ html.sofi-open .vp.web .sofi-cab {
 /* La guía de tallas: una tabla que se desliza de lado si no entra, con la talla elegida. */
 .vp .vp-guia {
   overflow-x: auto;
+  max-height: 60vh;
+  overflow-y: auto;
   margin: 0 0 12px;
 }
 .vp .vp-guia table {
@@ -3777,12 +3779,16 @@ html.sofi-open .vp.web .sofi-cab {
   white-space: nowrap;
   border-bottom: 1px solid var(--line);
 }
-.vp .vp-guia th[scope="row"] {
-  text-align: left;
-  font-weight: 700;
+.vp .vp-guia table {
+  width: 100%;
+}
+.vp .vp-guia th[scope="col"] {
   position: sticky;
-  left: 0;
+  top: 0;
   background: var(--surface);
+}
+.vp .vp-guia th {
+  font-weight: 700;
 }
 .vp .vp-guia .on {
   background: var(--soft);
