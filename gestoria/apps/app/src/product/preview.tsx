@@ -69,7 +69,7 @@ export function PreviewDrawer({ onClose }: { onClose: () => void }) {
         <div className="grid gap-6 py-2 md:h-[min(840px,calc(100dvh-12rem))] md:grid-cols-2">
           <figure className="flex h-[min(720px,calc(100dvh-14rem))] min-h-0 flex-col items-center gap-2 md:h-auto">
             <figcaption className="text-sm font-medium text-muted-foreground">
-              En la vitrina, por link
+              En la tienda en línea
             </figcaption>
             <PhoneFrame height={800}>
               <ProductPhone page={page} choice={choice} onChoose={setChoice} />

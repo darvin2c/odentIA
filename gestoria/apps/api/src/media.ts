@@ -582,7 +582,9 @@ export async function productMedia(
               cutout: p.cutoutId
                 ? {
                     thumbnail: (await sign(photoFile(cutoutFolder(key, p.cutoutId), "thumbnail")))!,
-                    storefront: (await sign(photoFile(cutoutFolder(key, p.cutoutId), "storefront")))!,
+                    storefront: (await sign(
+                      photoFile(cutoutFolder(key, p.cutoutId), "storefront"),
+                    ))!,
                   }
                 : null,
             }
@@ -670,13 +672,12 @@ export async function sofiMediaIn(
     .orderBy(asc(productPhoto.position), asc(productPhoto.createdAt))
   const stored = photos.filter((p) => p.objectKey)
   const asked = Boolean(colorValue?.trim())
+  // La primera foto de ese color es la que manda Sofi (lienzo «La ficha del producto y la
+  // vitrina»): se cambia ordenando. La foto elegida en el color cuenta solo si ese color aún no
+  // tiene fotos suyas, y nunca una de otro color.
   const chosen = asked
-    ? // La ★ cuenta solo si es de ese color o para todos: nunca una foto de otro color.
-      (color &&
-        stored.find(
-          (p) => p.id === color.photoId && (p.colorId === color.id || p.colorId === null),
-        )) ||
-      (color && stored.find((p) => p.colorId === color.id)) ||
+    ? (color && stored.find((p) => p.colorId === color.id)) ||
+      (color && stored.find((p) => p.id === color.photoId && p.colorId === null)) ||
       stored.find((p) => p.colorId === null)
     : stored[0]
   const colorOf = (colorId: string | null) => colors.find((c) => c.id === colorId)?.value ?? null

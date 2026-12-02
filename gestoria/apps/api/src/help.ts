@@ -1353,7 +1353,7 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
         id: "agregar-desde-fotos",
         q: "¿Cómo agrego un producto desde sus fotos?",
         a: [
-          "En Catálogo, «Nuevo producto»: suelta o elige hasta 8 fotos del producto (de frente, de lado, el detalle, puesto), o en el celular toca «Tomar fotos» para abrir la cámara. Cada foto dice cómo va y, si una falla, «Reintentar». Mientras la IA mira ya puedes poner el precio.",
+          "En Catálogo, «Nuevo producto»: suelta o elige hasta 12 fotos del producto (de frente, de lado, el detalle, puesto), o en el celular toca «Tomar fotos» para abrir la cámara. Las fotos suben de a una y cada una dice cómo va; si una falla, se reintenta sola una vez y, si sigue, «Reintentar». Mientras la IA mira ya puedes poner el precio.",
           "La IA llena, con borde punteado, el nombre, la categoría, el rubro (lo ves y lo cambias: al cambiarlo cambian las preguntas), la descripción, los colores y el material si se ve. Cada dato lleva ✦ ✓ ✕: ✓ lo acepta, ✕ lo quita y, si escribes encima, queda lo tuyo. «Aceptar todo» acepta todo lo punteado. Lo que no se ve en una foto, como cómo calza, lo pregunta ahí mismo.",
           "El precio lo pones tú: la IA nunca lo propone. Lo punteado que siga en pantalla al tocar «Crear producto» cuenta como aceptado y queda anotado así: nada pasa punteado a la ficha. Si algo falla, no se crea nada.",
         ],
@@ -1365,7 +1365,7 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
         q: "¿Qué hace y qué no hace la IA con mis fotos?",
         a: [
           "Mira tus fotos y propone lo que se ve: el nombre, la categoría, el rubro, los colores, los datos que se ven (como la lona de una zapatilla) o se leen en la etiqueta, las palabras con que la buscan y una descripción. Nunca guarda sola: todo queda punteado (✦) hasta que una persona lo usa. «Aplicar todos» usa lo propuesto de una vez.",
-          "Nunca propone el precio, el peso ni las medidas, ni inventa un material o una cualidad que no se ve: eso lo pregunta. «Mejorar» solo reescribe lo que tú escribiste, sin sumar datos. En la ficha, «Completar» le pide que vuelva a mirar las fotos.",
+          "Nunca propone el precio, el peso ni las medidas, ni inventa un material o una cualidad que no se ve: eso lo pregunta. «Mejorar», dentro de cada texto, solo ordena lo que tú escribiste, sin sumar datos. En la ficha, «Escribir con IA», arriba, le pide que mire las fotos y proponga para toda la ficha.",
           "Mira un número de fotos por día y sale del saldo de tu plan. Si llega a su tope o no está, lo dice y sigues cargando a mano: nada se frena. En «Cargar muchos», «Juntar con IA» propone qué fotos son del mismo producto y tú confirmas cada grupo.",
         ],
         needs: "settings",
@@ -1447,7 +1447,8 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
         id: "descripcion-con-formato",
         q: "¿Puedo poner negrita o una lista en la descripción?",
         a: [
-          "Sí: la barra de la descripción tiene negrita (B), cursiva (I) y lista (• Lista), hasta 2000 letras. Nada más: ni títulos, ni links, ni colores. Así la ve la clienta en la vitrina y así la manda Sofi por WhatsApp (con *negrita* y _cursiva_).",
+          "Sí: la barra de la descripción tiene negrita, cursiva, tachado y lista, hasta 2000 letras (cuentan las que se ven, no las marcas). Nada más: ni títulos, ni enlaces, ni colores.",
+          "Al lado (o con «Cómo llega» en el celular) ves cómo le llega a cada lugar: por WhatsApp y en la tienda en línea igual que lo escribiste; por Instagram y Messenger, las mismas palabras sin las marcas y cada punto con «•». El tachado no se manda por Instagram ni Messenger: la ficha lo avisa una vez.",
           "La IA propone una pequeña historia que vende, en el tono que elegiste para Sofi: para quién es, en qué momento la usa y por qué ahora, y cierra invitando a comprar. Solo cuenta lo que se ve en las fotos; lo demás lo agregas tú.",
         ],
         needs: "settings",
@@ -1466,7 +1467,9 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
         id: "fotos-y-video",
         q: "¿Cómo subo las fotos y un video de un producto?",
         a: [
-          "En la ficha, en «Fotos y videos»: suelta las fotos, pégalas con Ctrl+V o toca «Agregar». En el celular, «Tomar foto» o «Galería». Hasta 8 fotos; la primera es la portada.",
+          "En la ficha, en «Fotos y videos»: suelta las fotos, pégalas con Ctrl+V o toca «Agregar». En el celular, «Tomar foto» o «Galería». Hasta 12 fotos; la primera es la portada.",
+          "Las fotos suben de a una, cada una con lo suyo: en cola, subiendo o «No subió». La que falla se reintenta sola una vez; si sigue, «Reintentar» o «Elegir otra». Si se corta la conexión, siguen al volver.",
+          "Con varios colores, arriba hay una pestaña por color: en la de un color, «Agregar» sube las fotos de ese color.",
           "Para ordenarlas, arrástralas, o en el menú de cada foto «Mover antes», «Mover después» o «Usar como portada» (también Alt y las flechas).",
           "Un video corto (hasta 30 segundos) se sube igual: se prepara solo para que WhatsApp lo acepte y en el menú pones «Qué muestra», como «Puesta, caminando». Sofi lo manda cuando la clienta pide verla puesta. Si el navegador no puede preparar tu video, te avisa y puedes seguir con las fotos.",
         ],
@@ -1510,8 +1513,8 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
         id: "color-y-foto",
         q: "¿Cómo pongo el color de cada variante y la foto que manda Sofi?",
         a: [
-          "En «Variantes», toca el chip del color: su nombre, el color sacado de sus fotos o escrito como código, con «Cuentagotas» sobre la foto, y si «Es de dos colores». Abajo eliges su foto: es la que manda Sofi cuando piden ese color.",
-          "También desde «Fotos y videos»: en el menú de cada foto, «Es del color» y «La que manda Sofi» (la ★).",
+          "En «Variantes», toca el chip del color: su nombre, el color sacado de sus fotos o escrito como código, con «Cuentagotas» sobre la foto, y si «Es de dos colores».",
+          "Sofi manda la primera foto de ese color cuando lo piden: en «Fotos y videos», entra a la pestaña del color y ordénalas. Para marcar de qué color es una foto, en su menú, «Es del color». La ★ es solo la portada.",
         ],
         needs: "settings",
         screen: "producto",
@@ -1573,9 +1576,18 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
         id: "datos-rubro",
         q: "¿Qué datos pide cada producto para que Sofi responda?",
         a: [
-          "En la ficha, elige su rubro (calzado, ropa…) y responde lo que preguntan sus clientas, como cómo calza o la tela. Lo que dice «Sofi lo necesita» le falta para venderlo sola; si no corresponde, «No aplica». Nada de esto frena una venta.",
+          "En la ficha, en «Cuéntale a tu clienta», elige su tipo (calzado, ropa…) y responde lo que preguntan sus clientas, como cómo calza o la tela. Esto lo lee tu clienta en la vitrina y lo usa Sofi. Si no corresponde, «No aplica». Nada de esto frena una venta.",
           "Arriba, la línea de Sofi dice si lo vende sola y qué le falta: «Ver» lo muestra y «Completar» te lleva a ese dato.",
-          "Con «Plantilla» ajustas qué pide cada producto de ese rubro en tu tienda: «Sofi lo necesita», «Suma» o «Quitar», y agregar un dato tuyo.",
+          "Con «Agregar o quitar preguntas» ajustas qué pide cada producto de ese tipo en tu tienda: «Dejar de pedirlo», «Volver a pedirlo», las que suelen preguntar con un toque y «Agregar otra con mi nombre». Antes de quitar una, dice de cuántos productos se quita.",
+        ],
+        needs: "settings",
+        screen: "producto",
+      },
+      {
+        id: "tipo-propio",
+        q: "Mi producto no es de ningún tipo de la lista, ¿qué elijo?",
+        a: [
+          "En «Cuéntale a tu clienta», «Otro tipo: ponle nombre»: escribe el tuyo, como «Velas», y «Usar este tipo». Queda en tu lista de tipos para tus otros productos y eliges qué preguntas lleva, con las que suelen preguntar o «Agregar otra con mi nombre».",
         ],
         needs: "settings",
         screen: "producto",
@@ -1584,7 +1596,8 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
         id: "sofi-no-supo",
         q: "Sofi no supo responder algo de un producto, ¿cómo se lo enseño?",
         a: [
-          "Cuando la ficha no dice algo, Sofi no lo inventa: le dice a la clienta que no lo tiene confirmado, que le pregunta a la tienda y le escribe, y sigue vendiendo. No promete una hora. La pregunta llega a Inicio, en «Te toca»: si varias clientas preguntan lo mismo, es una sola línea.",
+          "Cuando la ficha no dice algo, Sofi no lo inventa: le dice a la clienta que no lo tiene confirmado, que le pregunta a la tienda y le escribe, y sigue vendiendo. Te llega un aviso al celular (si los tienes encendidos) y la pregunta sale arriba en la Bandeja, en «Sofi espera tu respuesta», y en Inicio, en «Te toca»: si varias clientas preguntan lo mismo, es una sola línea.",
+          "En la Bandeja la respondes ahí mismo con «Responder y guardar en la ficha»: Sofi se lo dice a la clienta y queda en la ficha. Si pasan 2 horas sin respuesta, Sofi le escribe a la clienta, una vez, que aún no le confirman ese dato y que le avisa apenas lo tenga.",
           "Tócala con «Responder»: escribe la respuesta una vez. Con «Que Sofi se lo diga», Sofi se la escribe a cada clienta que preguntó; con «Guardarlo en la ficha», queda en «Preguntas respondidas» y Sofi la usa la próxima vez.",
           "Quien atiende y no cambia la ficha la propone para la ficha; quien cambia la ficha la guarda, también desde la ficha, en «Lo que Sofi no supo», con «Guardar en la ficha». Lo que preguntaste en una prueba queda solo en la ficha.",
         ],
@@ -1625,7 +1638,7 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
         id: "vista-previa",
         q: "¿Cómo se ve mi producto en la vitrina y en la web?",
         a: [
-          "En la ficha, «Vista previa», arriba a la derecha. En «Celular» ves la página del producto en la vitrina por link y cómo lo manda Sofi por WhatsApp cuando lo piden; en «Web», la misma página en una computadora, con el color de «Tu marca».",
+          "En la ficha, «Vista previa», arriba a la derecha. En «Celular» ves la página del producto en la tienda en línea y cómo lo manda Sofi por WhatsApp cuando lo piden; en «Web», la misma página en una computadora, con el color de «Tu marca».",
           "Sale de la ficha de ahora: fotos, colores, tallas que hay, precio y promoción. Nunca muestra el mínimo, el costo ni lo que Sofi puede ofrecer. En la web pública solo está si «Se muestra en tu catálogo» está encendido.",
         ],
         needs: "catalog.view",
@@ -1633,9 +1646,9 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
       },
       {
         id: "web-paquete-cruzada",
-        q: "¿Dónde pongo el link del producto, el paquete para la agencia y lo que combina?",
+        q: "¿Dónde pongo el enlace del producto, el peso y las medidas y lo que combina?",
         a: [
-          "Al costado de la ficha: en «Catálogo web», si se muestra y «Su nombre en el link»; en «Paquete para la agencia», el peso y las medidas, solo si envías por agencia; y en «Venta cruzada», lo que Sofi ofrece junto («Combina con», con su porcentaje si lo lleva junto) o como «Algo más barato».",
+          "Al costado de la ficha: en «Catálogo web», si se muestra y «Su nombre en el enlace»; en «Más datos», plegado, el peso y las medidas del paquete (solo tú los ves: hoy nada los usa para cobrar); y en «Venta cruzada», lo que Sofi ofrece junto («Combina con», con su porcentaje si lo lleva junto) o como «Algo más barato».",
           "El código del producto va en «Organización» y el código de barras de cada variante, en la cuadrícula, en «Código de barras».",
         ],
         needs: "settings",

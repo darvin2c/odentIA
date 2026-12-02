@@ -245,7 +245,7 @@ export function WebCard({ coverId }: { coverId: string | null }) {
         <>
           <div className="flex flex-col gap-1.5">
             <label htmlFor={slugId} className="text-xs font-medium text-muted-foreground">
-              Su nombre en el link
+              Su nombre en el enlace
             </label>
             <Input
               id={slugId}
@@ -263,7 +263,7 @@ export function WebCard({ coverId }: { coverId: string | null }) {
                   .replace(/^-+/, "")
                 setSlug(next)
                 const clean = next.replace(/-+$/, "")
-                change("Cambiaste el nombre en el link", (d) => (d.web.slug = clean || null), {
+                change("Cambiaste el nombre en el enlace", (d) => (d.web.slug = clean || null), {
                   group: "slug",
                 })
               }}

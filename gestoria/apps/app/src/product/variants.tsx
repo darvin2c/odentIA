@@ -413,7 +413,8 @@ function ColorEditor({ row, onClose }: { row: GridRow; onClose: () => void }) {
 
       <div className="flex flex-col gap-2 border-t pt-3">
         <span className="text-xs font-medium text-muted-foreground">
-          Su foto · Sofi manda esta cuando piden «{row.value}»
+          Su foto mientras no tenga fotos de «{row.value}» · después Sofi manda la primera de ese
+          color
         </span>
         {sheet.photos.length ? (
           <div className="flex flex-wrap gap-2">

@@ -77,9 +77,19 @@ import { QueuedPhotoTile } from "./queued-photo"
  * (`lib/background-removal.ts`): nunca sola.
  */
 
-/** El color de la foto que manda Sofi (★): el que la tiene como su foto en la cuadrícula. */
-function sofiRowOf(rows: GridRow[], photoId: string): GridRow | undefined {
-  return rows.find((r) => r.photoId === photoId)
+/**
+ * El color cuya foto manda Sofi: la primera de ese color, en el orden de las fotos. Un color sin
+ * fotos suyas manda la que se eligió en el color.
+ */
+function sofiRowOf(
+  rows: GridRow[],
+  photos: { id: string; colorId: string | null }[],
+  photoId: string,
+): GridRow | undefined {
+  return rows.find((r) => {
+    const own = photos.find((p) => p.colorId === r.id)
+    return own ? own.id === photoId : r.photoId === photoId
+  })
 }
 
 /** El color al que pertenece una foto (o un video): el que le puso la tienda. */
@@ -604,7 +614,11 @@ export function PhotosCard() {
               if (!saved) return null
               const m = byId.get(id)
               const color = colorOf(sheet, saved.colorId)
-              const sofi = sofiRowOf(rows, id)
+              const sofi = sofiRowOf(
+                rows,
+                order.flatMap((o) => sheet.photos.filter((p) => p.id === o)),
+                id,
+              )
               const cover = i === 0
               const label = `Foto ${i + 1}${cover ? ", portada" : ""}${color ? `, color ${color.value}` : ""}${sofi ? `, la que manda Sofi de ${sofi.value}` : ""}`
               return (
@@ -713,30 +727,6 @@ export function PhotosCard() {
                             )}
                           </DropdownMenuGroup>
                         ) : null}
-                        {rows.length ? (
-                          <DropdownMenuGroup>
-                            <DropdownMenuLabel>La que manda Sofi</DropdownMenuLabel>
-                            {rows.map((row) => (
-                              <DropdownMenuItem
-                                key={row.id}
-                                onClick={() =>
-                                  change(`La foto que manda Sofi de «${row.value}»`, (d) => {
-                                    for (const r of d.grid?.rows ?? []) {
-                                      if (r.id === row.id) r.photoId = id
-                                      else if (r.photoId === id) r.photoId = null
-                                    }
-                                  })
-                                }
-                              >
-                                <Swatch hex={row.hex} hex2={row.hex2} />
-                                Cuando pidan «{row.value}»
-                                {row.photoId === id ? (
-                                  <Star className="ml-auto fill-current" aria-hidden />
-                                ) : null}
-                              </DropdownMenuItem>
-                            ))}
-                          </DropdownMenuGroup>
-                        ) : null}
                         <DropdownMenuSeparator />
                         {at > 0 ? (
                           <DropdownMenuItem
@@ -842,6 +832,13 @@ export function PhotosCard() {
         {pick}
         {shoot}
       </div>
+      {colors.length && sheet.photos.length ? (
+        <p className="text-sm text-muted-foreground">
+          {viewColor
+            ? `La primera es la que manda Sofi cuando preguntan por «${viewColor.value}».`
+            : "★ es la portada. La primera de cada color es la que manda Sofi cuando preguntan por ese color."}
+        </p>
+      ) : null}
     </Section>
   )
 }
