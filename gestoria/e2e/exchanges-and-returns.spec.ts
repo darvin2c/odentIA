@@ -98,13 +98,6 @@ const made: string[] = []
 
 test.beforeAll(async () => {
   await as("rosa")
-  // La política que le proponemos, con «Devolución de su dinero» en «Sí» (Daniela la pide) y ya en
-  // uso: sin «Usar esta política» nada entra en ella.
-  const screen = await call("GET", "/return-policy")
-  await call("PUT", "/return-policy", {
-    policy: { ...screen.policy, refundOn: true },
-    adopt: true,
-  })
   setup.yape = (
     await call("POST", "/payment-methods", {
       name: "Yape de vueltas",
@@ -140,6 +133,14 @@ test.beforeAll(async () => {
   setup.t39 = variants.find((v) => v.optionValues[0] === "39")?.id
   for (const variant of [setup.t38, setup.t39])
     await call("POST", `/variants/${variant}/movements`, { kind: "entry", quantity: 4 })
+  // La política que le proponemos, ya en uso (sin «Usar esta política» nada entra en ella), con
+  // «Devolución de su dinero» en «Sí» (Daniela la pide) y lo que traen a la tienda: la propuesta
+  // depende de cómo entrega la tienda, y en la base compartida eso cambia con los otros recorridos.
+  const screen = await call("GET", "/return-policy")
+  await call("PUT", "/return-policy", {
+    policy: { ...screen.policy, refundOn: true, atStore: true, byCourier: true },
+    adopt: true,
+  })
 })
 
 test.afterAll(async () => {
