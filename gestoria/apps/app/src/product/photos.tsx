@@ -661,16 +661,10 @@ export function PhotosCard() {
                       <span className="flex h-6 min-w-0 items-center gap-1.5 rounded-full bg-background/90 pr-2 pl-1 text-xs font-medium backdrop-blur">
                         <Swatch hex={color.hex} hex2={color.hex2} />
                         <span className="truncate">{color.value}</span>
-                        {sofi ? (
-                          <Star
-                            className="size-3 fill-current text-primary"
-                            aria-label="La que manda Sofi"
-                          />
-                        ) : null}
                       </span>
                     ) : sofi ? (
+                      // Una foto para todos que se eligió para un color que aún no tiene fotos.
                       <span className="flex h-6 items-center gap-1 rounded-full bg-background/90 px-2 text-xs font-medium backdrop-blur">
-                        <Star className="size-3 fill-current text-primary" aria-hidden />
                         {sofi.value}
                       </span>
                     ) : null}
