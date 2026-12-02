@@ -312,7 +312,11 @@ export function SofiPanel({ store }: { store: Showcase["store"] }) {
                 // biome-ignore lint/suspicious/noArrayIndexKey: la conversación solo crece al final
                 <div key={i} className={m.author === "customer" ? "msg me" : "msg so"}>
                   {/* Lo de Sofi y del equipo, con su formato (negrita, listas); lo de la clienta, tal cual. */}
-                  {m.author === "customer" ? <Text text={m.text} /> : <FormattedText value={m.text} links className="space-y-1.5" />}
+                  {m.author === "customer" ? (
+                    <Text text={m.text} />
+                  ) : (
+                    <FormattedText value={m.text} links className="space-y-1.5" />
+                  )}
                 </div>
               ))}
             </>

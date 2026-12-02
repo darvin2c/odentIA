@@ -126,7 +126,11 @@ describe("lo que falta y lo que se envía", () => {
   it("«Para guardarlo» y «Para que Sofi lo venda sola» se marcan solos", () => {
     const empty = missingOf(EMPTY_FORM, 0, template, "PEN")
     expect(empty.toSave.map((i) => i.ok)).toEqual([false, false, false, false])
-    expect(empty.sofi.map((i) => i.label)).toEqual(["Cómo calza", "Material", "Mínimo para negociar"])
+    expect(empty.sofi.map((i) => i.label)).toEqual([
+      "Cómo calza",
+      "Material",
+      "Mínimo para negociar",
+    ])
     const form = {
       ...EMPTY_FORM,
       name: "Zapatilla",
@@ -199,7 +203,11 @@ describe("lo que falta y lo que se envía", () => {
   })
 
   it("dice la garantía de la tienda solo si la eligió", () => {
-    const policy = { warranty: "custom", warrantyDuration: "P30D", warrantyCovers: "fallas de fábrica." } as const
+    const policy = {
+      warranty: "custom",
+      warrantyDuration: "P30D",
+      warrantyCovers: "fallas de fábrica.",
+    } as const
     expect(storeWarrantyDetail(policy, true)).toBe("30 días, fallas de fábrica")
     expect(storeWarrantyDetail(policy, false)).toBeNull()
     expect(storeWarrantyDetail({ ...policy, warranty: "none" }, true)).toBeNull()

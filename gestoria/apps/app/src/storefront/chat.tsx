@@ -1,5 +1,4 @@
 import { cn } from "@odentia/ui"
-import { FormattedText } from "./formatted"
 import { useQuery } from "@tanstack/react-query"
 import { ArrowLeft, ImagePlus, SendHorizontal } from "lucide-react"
 import { type FormEvent, useEffect, useRef, useState } from "react"
@@ -8,6 +7,7 @@ import type { ConversationMessage, ConversationView } from "../lib/sofi"
 import { money } from "../lib/store"
 import { mediaFor, type Showcase, shownPrice, type TestCart, variantOf } from "../lib/storefront"
 import { Photo } from "../parts"
+import { FormattedText } from "./formatted"
 import { brandStyle, Logo, SofiMini } from "./frames"
 
 /**

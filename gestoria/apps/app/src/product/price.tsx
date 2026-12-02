@@ -13,8 +13,8 @@ import {
   SelectValue,
 } from "@odentia/ui"
 import { Switch } from "@odentia/ui/components/switch"
-import { Link } from "@tanstack/react-router"
 import { useQuery } from "@tanstack/react-query"
+import { Link } from "@tanstack/react-router"
 import { Minus, Plus, Trash2, TriangleAlert } from "lucide-react"
 import { useId, useState } from "react"
 import { api } from "../lib/api"
