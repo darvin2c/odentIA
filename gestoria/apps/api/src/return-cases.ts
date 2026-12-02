@@ -849,7 +849,7 @@ function cardText(
   const way = {
     pickup: "lo recoge el repartidor",
     store: `${n} lo trae a la tienda`,
-    agency: "vuelve por agencia",
+    agency: "vuelve por una empresa de envíos",
   }[kase.way]
   return check.outside
     ? `${title} de ${n}: ${what}. Fuera de tu política: ${lowerFirst(check.outside.text)}.`
@@ -1453,7 +1453,7 @@ function casePathOf(
           ? "Recogido"
           : kase.way === "store"
             ? "Lo trajo a la tienda"
-            : "Llegó por agencia"
+            : "Llegó por la empresa de envíos"
         : back,
       status: kase.receivedAt ? "done" : "pending",
       done: done(kase.receivedBy, kase.receivedAt, kase.receivedNote),
@@ -1800,7 +1800,7 @@ function approvedWords(
         : `Pasamos a recogerlo${day}.`
       : way === "store"
         ? "Te esperamos en la tienda."
-        : "Mándalo por agencia y pásanos el número de envío.",
+        : "Mándalo por una empresa de envíos y pásanos el número de envío.",
     check.dueCents > 0 ? `Falta pagar ${formatMoney(check.dueCents, currency)}.` : "",
   ]
   return parts.filter(Boolean).join(" ")

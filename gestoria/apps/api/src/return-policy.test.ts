@@ -311,6 +311,37 @@ describe("las cinco tiendas (tablero 11) y lo que lee su clienta", () => {
     expect(checkPolicy(d, { ...andrea, exchangesBefore: 1, motive: "fault" }).feeCents).toBe(0)
   })
 
+  it("D · con monto y lo nuevo más barato: se dicen los dos números y cuadran con lo que vuelve", () => {
+    const d: ReturnPolicy = { ...lia, exchangeCost: "fee", exchangeFeeCents: 1000, freeExchanges: 0 }
+    const store = { ...andrea, way: "store" as const }
+    // Vuelve 100, se lleva 80: le quedan 10 de saldo.
+    const credit = checkPolicy(d, { ...store, backCents: 10000, takesCents: 8000 })
+    expect(credit).toMatchObject({ moneyCents: 1000, dueCents: 0, feeCents: 1000 })
+    const said = sp(sofiWords(d, credit, words))
+    expect(said).toContain("Lo nuevo cuesta S/ 20 menos y el cambio cuesta S/ 10.")
+    expect(said).toContain("Te quedan S/ 10 como saldo a favor")
+    // Vuelve 100, se lleva 98: paga 8 en su enlace.
+    const pay = checkPolicy(d, { ...store, backCents: 10000, takesCents: 9800 })
+    expect(pay.dueCents).toBe(800)
+    expect(sp(sofiWords(d, pay, words))).toContain(
+      "Lo nuevo cuesta S/ 2 menos y el cambio cuesta S/ 10: te mando tu enlace de pago por S/ 8.",
+    )
+    // La diferencia no se devuelve: lo que sobra se queda.
+    const keep = { ...d, priceDown: "keep" as const }
+    const kept = checkPolicy(keep, { ...store, backCents: 10000, takesCents: 8000 })
+    expect(kept).toMatchObject({ moneyCents: 0, dueCents: 0 })
+    expect(sp(sofiWords(keep, kept, words))).toContain(
+      "Lo nuevo cuesta S/ 20 menos y el cambio cuesta S/ 10: lo que sobra no se devuelve.",
+    )
+  })
+
+  it("pide saldo y vale su dinero: no le dice que el dinero no se devuelve", () => {
+    const p: ReturnPolicy = { ...lia, creditOn: false, refundOn: true }
+    const check = checkPolicy(p, { ...devolver, wants: "store_credit" })
+    expect(check).toMatchObject({ line: "refund", wantRefused: false })
+    expect(sofiWords(p, check, { ...words, takes: null })).not.toContain("no devolvemos dinero")
+  })
+
   it("35 · monto fijo y lo trae a la tienda: «No paga nada»", () => {
     const d: ReturnPolicy = {
       ...lia,

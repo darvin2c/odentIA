@@ -334,7 +334,8 @@ export function ruleLabel(rule: ReturnRule): string {
 
 /** Lo que dice la regla: «no tiene cambio ni devolución», «solo cambio», «hasta 15 días». */
 export function ruleWords(rule: Pick<ReturnRule, "kind" | "days" | "condition">): string {
-  if (rule.kind === "days") return `cambio y devolución hasta ${rule.days} días`
+  // Otro plazo para lo que la política ya da (cambio, saldo a favor o su dinero): no suma líneas.
+  if (rule.kind === "days") return `su plazo es de ${rule.days} días`
   if (rule.kind === "condition") return `«${rule.condition}»`
   return RULE_WORDS[rule.kind]
 }
@@ -546,10 +547,8 @@ export function checkPolicy(
     else if (creditOpen && refundOpen) line = facts.wants === "original_method" ? "refund" : "credit"
     else if (creditOpen) line = "credit"
     else if (refundOpen) line = "refund"
-    wantRefused =
-      facts.wants !== null &&
-      line !== null &&
-      (facts.wants === "original_method") !== (line === "refund")
+    // Pidió su dinero y lo que vale es el saldo a favor: Sofi le dice que el dinero no.
+    wantRefused = facts.wants === "original_method" && line === "credit"
   }
   const limitDays = fault
     ? (facts.warrantyDays ?? policyFaultDays(policy))
@@ -1047,16 +1046,9 @@ export function sofiWords(policy: ReturnPolicy, check: PolicyCheck, ctx: WordsCo
     return parts.join(" ")
   }
   const fee = check.feeCents ?? 0
-  const kept = check.keptCents ?? 0
-  if (check.differenceCents > 0)
-    parts.push(
-      `Cuesta ${money(check.differenceCents)} más${check.dueCents > check.differenceCents ? ` y ${money(check.dueCents - check.differenceCents)} ${fee > 0 ? "del cambio" : "del envío"}` : ""}: te mando tu enlace de pago por ${money(check.dueCents)}.`,
-    )
-  else if (kept > 0)
-    parts.push(
-      `Lo nuevo cuesta ${money(kept)} menos: esa diferencia no se devuelve.${check.dueCents > 0 ? ` Te mando tu enlace de pago por ${money(check.dueCents)}.` : ""}`,
-    )
-  else if (check.moneyCents > 0) {
+  const cheaper = Math.max(0, -check.differenceCents)
+  const keep = policy.priceDown === "keep"
+  const moneyWords = (): string => {
     const back =
       check.moneyWhen === "on_review"
         ? "cuando lo recibamos y lo revisemos"
@@ -1065,17 +1057,27 @@ export function sofiWords(policy: ReturnPolicy, check: PolicyCheck, ctx: WordsCo
           : "al aprobarlo"
     const credit = `${money(check.moneyCents)} como saldo a favor para otra compra${check.creditMonths ? ` (vale ${check.creditMonths} meses)` : ""}`
     if (check.moneyChoice)
-      parts.push(
-        `Tú eliges: te quedan ${credit}, o te devolvemos ${money(check.moneyCents)} por ${ctx.medium}. ¿Qué prefieres?`,
-      )
-    else
-      parts.push(
-        check.money === "store_credit"
-          ? `Te quedan ${credit}.`
-          : `Te devolvemos ${money(check.moneyCents)} por ${ctx.medium} ${back}.`,
-      )
-  } else if (check.differenceCents === 0 && ctx.takes) parts.push("Cuesta lo mismo.")
-  if (fee > 0 && check.differenceCents <= 0 && check.dueCents > 0 && kept === 0)
+      return `Tú eliges: te quedan ${credit}, o te devolvemos ${money(check.moneyCents)} por ${ctx.medium}. ¿Qué prefieres?`
+    return check.money === "store_credit"
+      ? `Te quedan ${credit}.`
+      : `Te devolvemos ${money(check.moneyCents)} por ${ctx.medium} ${back}.`
+  }
+  if (check.differenceCents > 0)
+    parts.push(
+      `Cuesta ${money(check.differenceCents)} más${check.dueCents > check.differenceCents ? ` y ${money(check.dueCents - check.differenceCents)} ${fee > 0 ? "del cambio" : "del envío"}` : ""}: te mando tu enlace de pago por ${money(check.dueCents)}.`,
+    )
+  else if (cheaper > 0 && (fee > 0 || keep)) {
+    // Lo nuevo cuesta menos y hay monto por cambio, o la diferencia no se devuelve: se dicen los dos
+    // números, para que cuadre con lo que vuelve o con su enlace.
+    const head = `Lo nuevo cuesta ${money(cheaper)} menos${fee > 0 ? ` y el cambio cuesta ${money(fee)}` : ""}`
+    if (check.dueCents > 0)
+      parts.push(`${head}: te mando tu enlace de pago por ${money(check.dueCents)}.`)
+    else if (keep) parts.push(`${head}: ${fee > 0 ? "lo que sobra" : "esa diferencia"} no se devuelve.`)
+    else parts.push(`${head}.`)
+    if (!keep && check.moneyCents > 0) parts.push(moneyWords())
+  } else if (check.moneyCents > 0) parts.push(moneyWords())
+  else if (check.differenceCents === 0 && ctx.takes) parts.push("Cuesta lo mismo.")
+  if (fee > 0 && check.differenceCents === 0 && check.dueCents > 0)
     parts.push(`El cambio cuesta ${money(fee)}: lo pagas en tu enlace de pago.`)
   else if (ctx.takes && !check.fault && check.shippingCents === 0 && fee === 0 && check.differenceCents <= 0)
     parts.push(
