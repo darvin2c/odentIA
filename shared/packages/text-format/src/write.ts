@@ -166,7 +166,8 @@ export function writeText(blocks: readonly SpanBlock[]): string {
   const plain = writeBlocks(clean, { literal: keep, guard: guardLine, bullet: "-" })
   if (sameBlocks(readSpans(plain), clean)) return plain
   return writeBlocks(clean, {
-    literal: (text) => text.replace(/([*_~\\])/g, "\\$1"),
+    // Solo los signos de las marcas: una barra escrita queda como está (el lector no la toca).
+    literal: (text) => text.replace(/([*_~])/g, "\\$1"),
     guard: guardLine,
     bullet: "-",
   })
