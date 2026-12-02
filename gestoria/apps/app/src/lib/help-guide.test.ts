@@ -17,6 +17,10 @@ const courier = import.meta.glob<string>(
   ["../../../reparto-android/*.{ts,tsx}", "!../../../reparto-android/*.test.*"],
   { query: "?raw", import: "default", eager: true },
 )
+const storefront = import.meta.glob<string>(
+  ["../../../storefront/src/**/*.{ts,tsx}", "!../../../storefront/src/**/*.test.*"],
+  { query: "?raw", import: "default", eager: true },
+)
 const [guideSource] = Object.values(
   import.meta.glob<string>("../../../api/src/help.ts", {
     query: "?raw",
@@ -38,7 +42,7 @@ function section(name: string, end: RegExp): string {
 
 describe("lo que la guía de la Ayuda cita de esta app", () => {
   it("cada texto entre «» de sus respuestas está en la pantalla de hoy", () => {
-    const screens = [...Object.values(web), ...Object.values(courier)].join("\n")
+    const screens = [...Object.values(web), ...Object.values(courier), ...Object.values(storefront)].join("\n")
     const quoted = [...section("HELP_GUIDE", /\r?\n\]\r?\n/).matchAll(/«([^»]+)»/g)].map(
       ([, text]) => text as string,
     )

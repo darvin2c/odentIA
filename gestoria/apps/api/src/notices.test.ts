@@ -47,6 +47,7 @@ describe("a cada rol lo suyo", () => {
       "team",
       // «Tu WhatsApp se desconectó»: quien puede volver a conectarlo (decisión 15).
       "whatsapp",
+      "tax",
     ])
     expect(kindsFor("owner")).toEqual(kindsFor("admin"))
     // Soporte de gestorIA no es del equipo: no recibe nada.

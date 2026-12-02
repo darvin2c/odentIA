@@ -932,6 +932,13 @@
       "when": 1796163285734,
       "tag": "0148_whatsapp_conectado",
       "breakpoints": true
+    },
+    {
+      "idx": 149,
+      "version": "7",
+      "when": 1796177366750,
+      "tag": "0149_comprobantes_emitay",
+      "breakpoints": true
     }
   ]
 }

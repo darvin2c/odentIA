@@ -16,6 +16,7 @@ import {
   saleOrder,
   store,
   storeMember,
+  taxConnection,
 } from "@gestoria/db"
 import { startTestDb, type TestDb } from "@gestoria/db/testing"
 import { and, eq } from "drizzle-orm"
@@ -362,5 +363,24 @@ describe("el envío", () => {
     expect(titlesFor(await collectPushes(db.ownerDb), "rosa")).toEqual([
       "Carla Mendoza envió su Yape de S/ 30",
     ])
+  })
+
+  it("avisa una vez por plazo antes de que venza el certificado", async () => {
+    const now = new Date()
+    const day = 86_400_000
+    await db.ownerDb.insert(taxConnection).values({
+      storeId,
+      certificateExpiresAt: new Date(now.getTime() + 30 * day),
+    })
+    expect((await call("rosa", "PATCH", `${base}/notifications`, { kinds: ["tax"] })).status).toBe(
+      200,
+    )
+    for (const threshold of [30, 15, 7]) {
+      const date = new Date(now.getTime() + (30 - threshold) * day)
+      const deliveries = await collectPushes(db.ownerDb, date)
+      expect(titlesFor(deliveries, "rosa")).toEqual(["Boletas y facturas"])
+      expect(deliveries[0]?.message.body).toContain(`vence en ${threshold} días`)
+      expect(await collectPushes(db.ownerDb, date)).toEqual([])
+    }
   })
 })

@@ -39,6 +39,7 @@ import { useStoreContext } from "../stores"
 import { ActionPanel } from "./actions"
 import { DoorBlock, PickupBlock } from "./door"
 import { InvoiceBlock } from "./invoice"
+import { TaxOrder } from "./tax"
 import {
   Balance,
   Cart,
@@ -844,6 +845,7 @@ function OrderSide({ order }: { order: OrderDetail }) {
         />
       ) : null}
       <InvoiceBlock order={order} onIssue={() => drawer.go("invoice")} />
+      <TaxOrder order={order} />
       <Delivery order={order} />
       <Customer order={order} />
       <Origin order={order} />

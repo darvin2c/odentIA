@@ -4717,6 +4717,7 @@ export const PUSH_KINDS = [
   "questions",
   "team",
   "whatsapp",
+  "tax",
 ] as const
 export type PushKind = (typeof PUSH_KINDS)[number]
 
@@ -4830,6 +4831,7 @@ export const pushChoice = pgTable(
     questionsSeen: uuid("questions_seen").array(),
     /** La última caída del WhatsApp de la tienda ya avisada (`store_whatsapp.lost_at`). */
     whatsappLostSeen: timestamp("whatsapp_lost_seen", { withTimezone: true }),
+    taxSeen: text("tax_seen").array(),
   },
   (table) => [
     primaryKey({ name: "push_choice_pkey", columns: [table.storeId, table.userId] }),
@@ -6134,5 +6136,85 @@ export const orderInvoice = pgTable(
     }),
     index("order_invoice_customer_idx").on(table.storeId, table.customerId, table.createdAt),
     index("order_invoice_pending_idx").on(table.storeId).where(sql`status = 'pending'`),
+  ],
+)
+
+// Solo el servidor dueño tiene acceso a las credenciales y a la cola fiscal.
+export const taxConnection = pgTable("tax_connection", {
+  storeId: uuid("store_id")
+    .primaryKey()
+    .references(() => store.id, { onDelete: "cascade" }),
+  companyId: text("company_id"),
+  testToken: text("test_token"),
+  liveToken: text("live_token"),
+  certificateExpiresAt: timestamp("certificate_expires_at", { withTimezone: true }),
+  solUser: text("sol_user"),
+  liveSince: timestamp("live_since", { withTimezone: true }),
+  enabledSince: timestamp("enabled_since", { withTimezone: true }),
+  firstLiveAccepted: boolean("first_live_accepted").notNull().default(false),
+  resetPending: boolean("reset_pending").notNull().default(false),
+  issueAutomatically: boolean("issue_automatically").notNull().default(true),
+  receiptSeries: text("receipt_series").notNull().default("B001"),
+  invoiceSeries: text("invoice_series").notNull().default("F001"),
+  creditReceiptSeries: text("credit_receipt_series").notNull().default("BC01"),
+  creditInvoiceSeries: text("credit_invoice_series").notNull().default("FC01"),
+  problem: text("problem"),
+})
+
+export const taxDocument = pgTable(
+  "tax_document",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    storeId: uuid("store_id").notNull(),
+    orderId: uuid("order_id").notNull(),
+    live: boolean("live").notNull(),
+    kind: text("kind").$type<"receipt" | "invoice" | "void" | "credit_note">().notNull(),
+    payload: jsonb("payload").$type<Record<string, unknown>>().notNull(),
+    totalCents: integer("total_cents").notNull(),
+    state: text("state")
+      .$type<
+        | "queued"
+        | "sending"
+        | "pending"
+        | "accepted"
+        | "observed"
+        | "rejected"
+        | "blocked"
+        | "voided"
+      >()
+      .notNull()
+      .default("queued"),
+    parentId: uuid("parent_id"),
+    adjustment: jsonb("adjustment").$type<Array<{ index: number; quantity: number }>>(),
+    requestedBy: text("requested_by"),
+    remoteId: text("remote_id"),
+    number: text("number"),
+    issueDate: date("issue_date"),
+    problem: text("problem"),
+    pdfKey: text("pdf_key"),
+    attempts: integer("attempts").notNull().default(0),
+    xmlKey: text("xml_key"),
+    cdrKey: text("cdr_key"),
+    emailState: text("email_state"),
+    retryAt: timestamp("retry_at", { withTimezone: true }).notNull().defaultNow(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    foreignKey({
+      name: "tax_document_order_fkey",
+      columns: [table.storeId, table.orderId],
+      foreignColumns: [saleOrder.storeId, saleOrder.id],
+    }).onDelete("cascade"),
+    uniqueIndex("tax_document_active_sale_idx")
+      .on(table.orderId, table.live)
+      .where(sql`kind in ('receipt', 'invoice') and state not in ('rejected', 'voided')`),
+    uniqueIndex("tax_document_active_correction_idx")
+      .on(table.parentId)
+      .where(
+        sql`kind in ('void', 'credit_note') and state <> 'rejected' and (adjustment is null or state not in ('accepted', 'observed'))`,
+      ),
+    index("tax_document_work_idx")
+      .on(table.retryAt)
+      .where(sql`state in ('queued', 'sending', 'pending')`),
   ],
 )

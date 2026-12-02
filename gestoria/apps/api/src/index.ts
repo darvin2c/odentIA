@@ -17,8 +17,8 @@ import { deliverOutbox, purgeOutbox, refreshStates, reviewStoreTeams } from "./c
 import { cleanTrips } from "./courier-location.js"
 import { runCourierPushRound } from "./courier-notices.js"
 import { runNightlyProfiles } from "./customer-groups.js"
-import { readEnv } from "./env.js"
 import { runDemoBuilds } from "./demo-store/jobs.js"
+import { readEnv } from "./env.js"
 import { bucketsFromEnv } from "./files.js"
 import { firebaseSender } from "./firebase.js"
 import { emptyMediaTrash } from "./media.js"
@@ -34,6 +34,9 @@ import { jevFromEnv } from "./sofi/jev.js"
 import { modelFromEnv } from "./sofi/model.js"
 import { checkOpenIzipayAttempts } from "./storefront-izipay.js"
 import { checkOpenCulqiOrders } from "./storefront-payment.js"
+import { emitayPlatform } from "./tax/emitay.js"
+import { queuePaidSales, runTaxDocuments } from "./tax/service.js"
+import { runTaxResets } from "./tax/settings.js"
 import { facebookSignupOf, sendWhatsApp, type WhatsAppDeps } from "./whatsapp.js"
 
 const env = readEnv()
@@ -87,6 +90,30 @@ const contract = { url: env.GESTORIA_ACCOUNT_URL, secret: env.GESTORIA_CONTRACT_
 const buckets = bucketsFromEnv(env)
 const storage = buckets?.store ?? null
 const attachments = buckets?.attachments ?? null
+const tax =
+  secretsKey && env.GESTORIA_EMITAY_TEST_KEY
+    ? {
+        key: secretsKey,
+        test: emitayPlatform(`Bearer ${env.GESTORIA_EMITAY_TEST_KEY}`),
+        live: env.GESTORIA_EMITAY_LIVE_KEY
+          ? emitayPlatform(`Bearer ${env.GESTORIA_EMITAY_LIVE_KEY}`)
+          : null,
+      }
+    : undefined
+if (tax) {
+  let running = false
+  setInterval(() => {
+    if (running) return
+    running = true
+    void runTaxResets(ownerDb, tax)
+      .then(() => queuePaidSales(ownerDb))
+      .then(() => runTaxDocuments(ownerDb, tax, attachments))
+      .catch(() => console.warn("gestoria-api: no se pudo revisar la cola de comprobantes."))
+      .finally(() => {
+        running = false
+      })
+  }, 15_000).unref()
+}
 if (!buckets)
   console.warn("gestoria-api: sin GESTORIA_S3_* no se suben fotos, videos, logos, QR ni capturas.")
 // El WhatsApp de las tiendas (B2): con la aplicación de gestorIA en Meta y la llave de las
@@ -131,6 +158,7 @@ setInterval(() => {
 }, 60000).unref()
 const fcm = firebaseSender(env.GESTORIA_FCM_SERVICE_ACCOUNT)
 const app = createApp({
+  tax,
   storefrontKey: env.GESTORIA_STOREFRONT_KEY || null,
   firebaseEnabled: Boolean(fcm),
   // La publicación pública del repositorio (ADR 0250): no lleva llave ni variable.

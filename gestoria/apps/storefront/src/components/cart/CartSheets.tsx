@@ -6,24 +6,11 @@ import {
   shownPrice,
   variantOf,
 } from "@gestoria/app/storefront/lib"
-import {
-  VpProductOptions,
-  VpSheet,
-  VpSofiBubble,
-} from "@gestoria/app/storefront/product"
+import { VpProductOptions, VpSheet, VpSofiBubble } from "@gestoria/app/storefront/product"
 import { ShoppingBag } from "lucide-react"
 import { useEffect, useRef, useState } from "react"
-import {
-  type CartLineView,
-  centsOf,
-  MAX_QUANTITY,
-  type PaymentOption,
-} from "../../lib/cart"
-import {
-  cleanRuc,
-  type InvoiceDraft,
-  validateInvoiceForm,
-} from "../../lib/invoice"
+import { type CartLineView, centsOf, MAX_QUANTITY, type PaymentOption } from "../../lib/cart"
+import { cleanRuc, type InvoiceDraft, isValidRuc, validateInvoiceForm } from "../../lib/invoice"
 
 function cn(...parts: (string | false | null | undefined)[]) {
   return parts.filter(Boolean).join(" ")
@@ -275,6 +262,7 @@ export function InvoiceSheet({
   maskedHint,
   saving,
   serverError,
+  lookupUrl,
   onSave,
   onClose,
 }: {
@@ -282,6 +270,7 @@ export function InvoiceSheet({
   maskedHint?: { taxId: string; legalName: string; taxAddress: string; email: string } | null
   saving?: boolean
   serverError?: string | null
+  lookupUrl?: string
   onSave: (draft: InvoiceDraft) => void
   onClose: () => void
 }) {
@@ -292,6 +281,7 @@ export function InvoiceSheet({
     email: initial?.email ?? "",
   })
   const [errors, setErrors] = useState<Record<string, string>>({})
+  const [rucNotice, setRucNotice] = useState("")
 
   const set = (key: keyof InvoiceDraft, value: string) => {
     setForm((prev) => ({ ...prev, [key]: value }))
@@ -302,13 +292,41 @@ export function InvoiceSheet({
       return copy
     })
   }
+  async function lookup() {
+    const taxId = form.taxId
+    if (!lookupUrl || !isValidRuc(taxId)) return
+    try {
+      const response = await fetch(lookupUrl, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ taxId }),
+      })
+      if (!response.ok) return
+      const { taxpayer } = (await response.json()) as {
+        taxpayer: { legalName: string; taxAddress: string | null; active: boolean } | null
+      }
+      if (!taxpayer) return
+      setForm((previous) =>
+        previous.taxId === taxId
+          ? {
+              ...previous,
+              legalName: previous.legalName || taxpayer.legalName,
+              taxAddress: previous.taxAddress || taxpayer.taxAddress || "",
+            }
+          : previous,
+      )
+      if (!taxpayer.active) setRucNotice("Este RUC no figura como activo en el padrón.")
+    } catch {
+      // La consulta es una ayuda. Los campos manuales siguen disponibles.
+    }
+  }
 
   return (
     <VpSheet title="Datos para tu factura" onClose={onClose}>
       {maskedHint && !initial ? (
         <p className="vp-muted">
-          Tienes guardados los datos del RUC {maskedHint.taxId}. Escribe solo lo que quieras
-          cambiar o deja vacío para usar esos mismos.
+          Tienes guardados los datos del RUC {maskedHint.taxId}. Escribe solo lo que quieras cambiar
+          o deja vacío para usar esos mismos.
         </p>
       ) : null}
       <label className="vp-field" htmlFor="f-ruc">
@@ -319,11 +337,20 @@ export function InvoiceSheet({
           maxLength={11}
           placeholder={maskedHint?.taxId ?? "11 números"}
           value={form.taxId}
-          onChange={(e) => set("taxId", cleanRuc(e.target.value))}
+          onChange={(e) => {
+            setRucNotice("")
+            set("taxId", cleanRuc(e.target.value))
+          }}
+          onBlur={() => void lookup()}
         />
         {errors.taxId ? (
           <span className="mal" role="alert">
             {errors.taxId}
+          </span>
+        ) : null}
+        {rucNotice ? (
+          <span className="vp-muted" role="status">
+            {rucNotice}
           </span>
         ) : null}
       </label>
@@ -429,10 +456,7 @@ export function OtherPaymentsSheet({
   onClose: () => void
 }) {
   const [selectedId, setSelectedId] = useState(
-    () =>
-      methods.find((m) => m.id === initialMethodId)?.id ??
-      methods[0]?.id ??
-      "",
+    () => methods.find((m) => m.id === initialMethodId)?.id ?? methods[0]?.id ?? "",
   )
   const [paysWith, setPaysWith] = useState("")
   const [paysError, setPaysError] = useState<string | null>(null)

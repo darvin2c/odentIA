@@ -40,6 +40,7 @@ import { ToDoCards } from "./orders"
 import { PRODUCT_KEY } from "./product/details"
 import { MobileSetupChecklist } from "./setup-menu"
 import { StoreHeader, useMe, useStoreContext } from "./stores"
+import { TaxOwnerNotice } from "./tax-settings"
 
 /**
  * Inicio (lienzo «gestorIA como odentIA», tableros 5 y 16): abro y sé qué me toca. Lo ve todo el
@@ -110,6 +111,7 @@ export function HomePage() {
       {/* «Lo que falta» en celular (decisión B del tablero 09); en computadora vive en el menú. */}
       <MobileSetupChecklist store={store} userId={meId} />
       {/* Una tienda que recién empieza, sin nada todavía, no ve cifras en cero. */}
+      <TaxOwnerNotice />
       {/* «Te toca» es lo principal (lienzo de Pedidos, tablero 6): arriba de las cifras. */}
       {data ? <ToDo items={data.toDo} argos={argos} today={data.today} /> : null}
       {data && !quiet ? <Figures figures={data.figures} /> : null}
@@ -210,6 +212,16 @@ function ToDo({
 }) {
   const id = useId()
   const drawer = useOrderDrawer()
+  const { store } = useStoreContext()
+  const taxAttention = useQuery({
+    queryKey: ["tax-attention", store.id],
+    enabled: store.country === "PE" && store.permissions.includes("sales.handle"),
+    queryFn: () =>
+      api<{
+        items: Array<{ order_id: string; code: string; state: string; problem: string | null }>
+      }>(`/api/stores/${store.id}/home/tax-attention`),
+    refetchInterval: 30_000,
+  })
   // Lo de un pedido y los reclamos van en tarjetas de dos filas que abren su cajón; lo demás, en su
   // línea.
   const orders = items.filter(isCard)
@@ -220,16 +232,38 @@ function ToDo({
   }
   const [comparing, setComparing] = useState<string | null>(null)
   const [answering, setAnswering] = useState<Extract<ToDoItem, { kind: "question" }> | null>(null)
+  const taxItems = taxAttention.data?.items ?? []
   return (
     <section aria-labelledby={id} className="flex flex-col gap-3">
       <h2 id={id} className="text-lg font-bold">
         Te toca
       </h2>
-      {orders.length === 0 && groups.length === 0 ? (
+      {orders.length === 0 && groups.length === 0 && taxItems.length === 0 ? (
         <p className="rounded-xl border border-dashed px-4 py-5 text-sm text-muted-foreground">
           Nada por ahora. Cuando lleguen pedidos, aquí verás lo que te toca, con su botón.
         </p>
       ) : null}
+      {taxItems.map((item) => (
+        <div
+          key={item.order_id}
+          className="flex flex-wrap items-center justify-between gap-3 rounded-xl border bg-card p-4"
+        >
+          <div>
+            <p className="font-semibold">
+              {item.state === "rejected"
+                ? "SUNAT rechazó el comprobante"
+                : "Comprobante por revisar"}{" "}
+              · {item.code}
+            </p>
+            <p className="text-sm text-muted-foreground">
+              {item.problem ?? "Revisa la baja o la nota de crédito del pedido."}
+            </p>
+          </div>
+          <Button variant="outline" onClick={() => drawer.open(item.order_id)}>
+            Revisar
+          </Button>
+        </div>
+      ))}
       {orders.length ? (
         <ToDoCards
           items={orders}

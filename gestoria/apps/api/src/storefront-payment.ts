@@ -47,6 +47,7 @@ import {
 } from "./storefront-izipay.js"
 import { openNiubizWindow } from "./storefront-niubiz.js"
 import { inStore, StoreError } from "./stores.js"
+import { salePdfKey, saleTaxInProgress } from "./tax/service.js"
 
 const missing = () => new StoreError(404, "NOT_FOUND", "No encontramos ese pedido.")
 const hashOf = (token: string) => createHash("sha256").update(token).digest("hex")
@@ -231,6 +232,9 @@ export async function publicOrder(db: Db, link: string, token: string) {
       .orderBy(asc(storeDeliveryMethod.createdAt))
     const balance = await balanceIn(tx, order)
     const invoice = await pageInvoiceIn(tx, order.storeId, order.id)
+    const electronic = await salePdfKey(tx, order.storeId, order.id)
+    const note = await salePdfKey(tx, order.storeId, order.id, true)
+    const processing = await saleTaxInProgress(tx, order.storeId, order.id)
     const proofs = await pageProofsIn(tx, order.storeId, order.id)
     return {
       shop: {
@@ -288,7 +292,14 @@ export async function publicOrder(db: Db, link: string, token: string) {
       dueCents: balance.dueCents,
       // Lo que cobra «Pagar ahora»: el total o, si paga al recibir con adelanto, solo el adelanto.
       payNowCents: advanceDue(order),
-      invoice,
+      invoice: {
+        ...invoice,
+        receiptPdf: electronic?.kind === "receipt",
+        creditNotePdf: Boolean(note),
+        voided: electronic?.state === "voided",
+        processing,
+        number: electronic?.number ?? null,
+      },
       proofs,
       manualMethods: paymentRows
         .filter((p) => p.collection === "proof")

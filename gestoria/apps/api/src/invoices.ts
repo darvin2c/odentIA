@@ -15,6 +15,7 @@ import {
   storeRow,
   uuidOr404,
 } from "./orders.js"
+import { hasStoreLinkIn, storefrontOrderUrl } from "./storefront-payment.js"
 import { cleanRuc, rucProblem } from "./store-rules.js"
 import { inStore, StoreError } from "./stores.js"
 
@@ -151,8 +152,10 @@ export async function saveInvoiceIn(
   orderId: string,
   actorUserId: string,
   input: InvoiceInput,
+  beforeChange?: () => Promise<void>,
 ) {
   const order = await lockOrder(tx, storeId, orderId)
+  await beforeChange?.()
   if (order.test)
     throw new StoreError(409, "TEST_ORDER", "Es un pedido de prueba: no lleva factura.")
   if (order.state === "cancelled") throw new StoreError(409, "ORDER_CLOSED", "El pedido se anuló.")
@@ -184,8 +187,15 @@ export async function saveInvoiceIn(
 }
 
 /** Vuelve a boleta: quita la factura pedida mientras no se emitió. */
-export async function dropInvoiceIn(tx: Db, storeId: string, orderId: string, actorUserId: string) {
+export async function dropInvoiceIn(
+  tx: Db,
+  storeId: string,
+  orderId: string,
+  actorUserId: string,
+  beforeChange?: () => Promise<void>,
+) {
   await lockOrder(tx, storeId, orderId)
+  await beforeChange?.()
   const current = await invoiceOfIn(tx, orderId)
   if (!current) return
   if (current.status === "issued")
@@ -201,11 +211,12 @@ export async function saveInvoice(
   storeId: string,
   orderId: string,
   input: InvoiceInput | null,
+  beforeChange?: () => Promise<void>,
 ) {
   uuidOr404(orderId)
   return inStore(appDb, person, storeId, "sales.handle", async (tx) => {
-    if (input) await saveInvoiceIn(tx, storeId, orderId, person.userId, input)
-    else await dropInvoiceIn(tx, storeId, orderId, person.userId)
+    if (input) await saveInvoiceIn(tx, storeId, orderId, person.userId, input, beforeChange)
+    else await dropInvoiceIn(tx, storeId, orderId, person.userId, beforeChange)
     return orderDetailIn(tx, storeId, orderId)
   })
 }
@@ -228,7 +239,7 @@ export async function issueInvoice(
   storeId: string,
   orderId: string,
   pdf: Uint8Array | null,
-  options: { notify?: boolean } = {},
+  options: { notify?: boolean; beforeIssue?: () => Promise<void>; linkKey?: Buffer | null } = {},
 ) {
   uuidOr404(orderId)
   if (pdf) {
@@ -245,6 +256,7 @@ export async function issueInvoice(
       throw new StoreError(409, "INVOICE_ISSUED", "La factura ya está anotada. Recarga para verla.")
     if (!(await balanceIn(tx, order)).paid)
       throw new StoreError(409, "NOT_PAID", "Se factura cuando el pedido está pagado.")
+    await options.beforeIssue?.()
     const key = pdf
       ? orderInvoiceKey(storeId, paymentOwnerOf(order), orderId, crypto.randomUUID())
       : null
@@ -270,8 +282,14 @@ export async function issueInvoice(
     })
     if (key && (options.notify ?? true)) {
       const { currency } = await storeRow(tx, storeId)
+      const url =
+        options.linkKey && (await hasStoreLinkIn(tx, storeId))
+          ? await storefrontOrderUrl(tx, storeId, orderId, options.linkKey)
+          : null
       await notifyCustomer(tx, order, person.userId, currency, "invoice", {
-        text: `Ya emitimos la factura de tu pedido ${order.code}. ¡Gracias por tu compra!`,
+        text: url
+          ? `Ya emitimos la factura de tu pedido ${order.code}. Puedes descargarla aquí: ${url}`
+          : `Ya emitimos la factura de tu pedido ${order.code}. ¡Gracias por tu compra!`,
       })
     }
     return orderDetailIn(tx, storeId, orderId)
@@ -360,7 +378,11 @@ export async function pageInvoiceIn(tx: Db, storeId: string, orderId: string) {
     offered: true as const,
     /** Lo que pidió en este pedido (tapado) y si ya se emitió; null: boleta. */
     requested: current
-      ? { ...maskedInvoiceOf(current), issued: current.status === "issued" }
+      ? {
+          ...maskedInvoiceOf(current),
+          issued: current.status === "issued",
+          hasPdf: current.status === "issued" && Boolean(current.pdfKey),
+        }
       : null,
     /** Lo de su última factura en esta tienda, tapado, para «Usar estos datos». */
     saved: last ? maskedInvoiceOf(last) : null,

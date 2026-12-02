@@ -91,6 +91,12 @@ export const PUSH_KIND_INFO: Record<
     needs: "settings",
     byDefault: () => true,
   },
+  tax: {
+    label: "Boletas y facturas",
+    hint: "Cuando hay que revisar las claves o renovar el certificado.",
+    needs: "settings",
+    byDefault: () => true,
+  },
 }
 
 /**
@@ -516,13 +522,23 @@ export async function collectPushes(ownerDb: Db, now: Date = new Date()): Promis
       questionsSeen: string[] | null
       lostAt: string | null
       lostSeen: string | null
+      taxSeen: string[] | null
+      certExpiresAt: string | null
+      firstTaxRejected: string | null
     }>(sql`select m.store_id as "storeId", m.user_id as "userId", m.role, s.name as "storeName",
         s.currency, (c.store_id is not null) as "hasChoice", c.kinds,
         c.last_event_seq::text as "lastEventSeq", c.chats_seen as "chatsSeen",
         c.questions_seen as "questionsSeen", w.lost_at::text as "lostAt",
-        c.whatsapp_lost_seen::text as "lostSeen"
+        c.whatsapp_lost_seen::text as "lostSeen", c.tax_seen as "taxSeen",
+        t.certificate_expires_at::text as "certExpiresAt",
+        case when m.role = 'owner' and t.problem like 'SUNAT rechazó el primer comprobante real.%' then (
+          select d.id::text from tax_document d where d.store_id = m.store_id and d.live
+            and d.kind in ('receipt', 'invoice') and d.state = 'rejected'
+          order by d.created_at desc limit 1
+        ) end as "firstTaxRejected"
       from store_member m join store s on s.id = m.store_id
         left join push_choice c on c.store_id = m.store_id and c.user_id = m.user_id
+        left join tax_connection t on t.store_id = m.store_id and m.role in ('owner', 'admin')
         left join store_whatsapp w on w.store_id = m.store_id
       where m.user_id in (${sql.join(
         users.map((user) => sql`${user}`),
@@ -727,6 +743,34 @@ export async function collectPushes(ownerDb: Db, now: Date = new Date()): Promis
           "high",
         )
 
+      const taxSeen = new Set(seat.taxSeen ?? [])
+      if (kinds.has("tax")) {
+        const expires = seat.certExpiresAt ? Date.parse(seat.certExpiresAt) : NaN
+        const days = Math.ceil((expires - now.getTime()) / 86_400_000)
+        const window = days > 15 ? 30 : days > 7 ? 15 : 7
+        const expiryKey = days > 0 && days <= 30 ? `expiry:${expires}:${window}` : null
+        const rejectionKey = seat.firstTaxRejected ? `rejected:${seat.firstTaxRejected}` : null
+        const newRejection = rejectionKey && !taxSeen.has(rejectionKey)
+        const newExpiry = expiryKey && !taxSeen.has(expiryKey)
+        if (newRejection || newExpiry) {
+          if (newRejection) taxSeen.add(rejectionKey)
+          if (newExpiry) taxSeen.add(expiryKey)
+          send(
+            seat.userId,
+            {
+              title: "Boletas y facturas",
+              body: newRejection
+                ? `SUNAT rechazó el primer comprobante real. Revisa las claves${where}.`
+                : `Tu certificado digital vence en ${days} días${where}.`,
+              tag: `tax:${seat.storeId}`,
+              href: `/s/${seat.storeId}/settings/integrations/tax`,
+            },
+            pushTopic("tax", seat.storeId),
+            24 * HOUR,
+            "normal",
+          )
+        }
+      }
       const lastSeq = steps.at(-1)?.seq ?? seat.lastEventSeq
       await tx
         .update(pushChoice)
@@ -735,6 +779,7 @@ export async function collectPushes(ownerDb: Db, now: Date = new Date()): Promis
           chatsSeen: sql`${chatsArray}`,
           questionsSeen: sql`${askedArray}`,
           whatsappLostSeen: seat.lostAt === null ? null : sql`${seat.lostAt}::timestamptz`,
+          taxSeen: [...taxSeen].slice(-8),
         })
         .where(and(eq(pushChoice.storeId, seat.storeId), eq(pushChoice.userId, seat.userId)))
     }

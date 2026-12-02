@@ -467,7 +467,7 @@ export const HELP_SCREENS = {
     path: "/settings/integrations",
     opens: "settings",
     purpose:
-      "Lo que la tienda tiene conectado, en un solo lugar: los chats (WhatsApp, Instagram y Messenger) y la pasarela con que cobra en línea, cada uno con su estado y su página. «Agregar conexión» abre lo que falta: los chats y las pasarelas (Mercado Pago, Culqi, Izipay y Niubiz), cada una con los países donde cobra. Se cobra con una sola pasarela: «Cambiar a esta» la reemplaza.",
+      "Desde Integraciones se configuran los chats, la pasarela de cobro y, para tiendas de Perú, Boletas y facturas. Ahí se guardan las claves de SUNAT y se elige si el comprobante sale al completar el pago o si lo emite el equipo.",
     terms: [
       "integraciones",
       "WhatsApp",
@@ -486,6 +486,9 @@ export const HELP_SCREENS = {
       "cambiar a esta",
       "agregar conexión",
       "pasarela",
+      "boletas",
+      "facturas",
+      "SUNAT",
     ],
   },
   culqi: {
@@ -1003,8 +1006,9 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
         id: "factura-pedido",
         q: "La clienta pide factura, ¿cómo se la doy?",
         a: [
-          "Primero, en Configuración, en Datos de la tienda, en «Impuestos», enciende «Doy factura» (necesita tu RUC y un régimen que factura; en Nuevo RUS no se emiten facturas). Si no, todo es boleta y la clienta no llena nada.",
+          "En Integraciones, abre «Boletas y facturas» y enciende «Facturas». Necesita tu RUC y un régimen que permita dar factura. En Nuevo RUS el control queda apagado.",
           "En el pedido, en el menú ⋯, «Pide factura»: su RUC (se revisa al escribirlo), la razón social, la dirección fiscal y el correo. Si ya pidió factura antes en tu tienda, lo que dejes vacío se llena con eso. Pagado, el pedido sale en «Te toca» como «Falta facturar»: copia sus datos, factura en tu sistema y toca «Subir factura (PDF)», o «Ya facturé, sin PDF». Antes de facturar puedes «Corregir la factura» o «Volver a boleta».",
+          "Si subes el PDF, la clienta lo encuentra en el enlace de su pedido con «Ver mi factura (PDF)».",
         ],
         needs: "sales.handle",
         screen: "pedidos",
@@ -1886,6 +1890,16 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
           "Con una sola. La primera que conectas se usa sola. Para cambiar, en Cobros, «Cambiar de pasarela», que abre solo las pasarelas (o en Integraciones, «Agregar conexión»): las otras dicen «Cambiar a esta». Si ya estaba conectada, te pide confirmar y, si te equivocaste, el aviso trae «Deshacer»; si no, la conectas en su página y ahí, cuando cobra de verdad (no en modo prueba), «Cambiar a esta». La que dejas queda guardada sin mostrarse: si vuelves a ella no te pide las claves otra vez.",
           "Si desconectas la que cobra, o deja de funcionar («Se cayó»), cobra la otra que tengas conectada. Si no hay otra, los pedidos se cobran a tu número o al recibir.",
           "Con Culqi, el link que manda Sofi es la página del pedido de tu web: al tocar «Pagar ahora», la clienta paga con tarjeta en la ventana de Culqi y queda pagado solo. Por eso Culqi cobra solo si tu tienda tiene su link en Tu marca; si no, los pedidos se cobran a tu número o al recibir. Lo que falta de un pago en partes se pide por el mismo medio.",
+        ],
+        needs: "settings",
+        screen: "integraciones",
+      },
+      {
+        id: "habilitar-facturas",
+        q: "¿Cómo habilito las facturas?",
+        a: [
+          "En Configuración, entra en Integraciones y abre «Boletas y facturas». En «Qué emites», enciende «Facturas» si tu régimen lo permite.",
+          "En «Tus claves de SUNAT», sube el certificado y completa el usuario secundario SOL. Toca «Guardar y revisar». La primera venta nueva confirma las claves.",
         ],
         needs: "settings",
         screen: "integraciones",

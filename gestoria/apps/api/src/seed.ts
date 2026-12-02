@@ -52,6 +52,7 @@ import { seedDemoPromotions } from "./seed-promotions.js"
 import { seedDemoReturns } from "./seed-return-cases.js"
 import { seedDemoSofi, seedDemoSofiKnows } from "./seed-sofi.js"
 import { seedDemoStoreData } from "./seed-store-details.js"
+import { seedDemoTax } from "./seed-tax.js"
 import { seedDemoTeam } from "./seed-team.js"
 import { seedDemoWhatsApp } from "./seed-whatsapp.js"
 import { profileStore } from "./sofi/profiling.js"
@@ -170,6 +171,7 @@ export async function seedDemoStore(
     await seedDemoOnDelivery(tx as unknown as Db, DEMO_STORE_ID)
     await seedDemoDispatchWeek(tx as unknown as Db, DEMO_STORE_ID)
     await seedDemoPaymentRules(tx as unknown as Db, DEMO_STORE_ID)
+    await seedDemoTax(tx as unknown as Db, DEMO_STORE_ID)
     // Sus cambios y devoluciones con la garantía de la tienda (lienzo de productos, tablero 04):
     // la recomendada para calzado, 30 días por fallas de fábrica.
     await tx

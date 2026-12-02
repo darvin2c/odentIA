@@ -9,7 +9,18 @@
  * Sin pasarela ni almacenamiento reales: los archivos van a un bucket en memoria.
  */
 import { randomBytes, randomUUID } from "node:crypto"
-import { orderEvent, orderInvoice, saleOrder, store, storeMember, withPerson } from "@gestoria/db"
+import {
+  type Db,
+  orderEvent,
+  orderInvoice,
+  saleOrder,
+  store,
+  storeLink,
+  storeMember,
+  taxConnection,
+  taxDocument,
+  withPerson,
+} from "@gestoria/db"
 import { startTestDb, type TestDb } from "@gestoria/db/testing"
 import { eq, sql } from "drizzle-orm"
 import { createLocalJWKSet, exportJWK, generateKeyPair, type JWK, SignJWT } from "jose"
@@ -24,6 +35,10 @@ import { orderPush } from "./notices.js"
 import { advanceOf, keptOnCancelOf } from "./on-delivery.js"
 import { addPageProof, pageProofsIn, receiptTypeOf } from "./page-payments.js"
 import { heldIn } from "./stock-holds.js"
+import { sealSecret } from "./secrets.js"
+import { storefrontOrderUrl } from "./storefront-payment.js"
+import { queueCorrection, queuePaidSales, queueSale, runTaxDocuments } from "./tax/service.js"
+import { runTaxResets, type TaxDeps } from "./tax/settings.js"
 import { dayIn } from "./time.js"
 
 const ACCOUNT = "https://api.gestoria.test"
@@ -125,7 +140,7 @@ const order = (over: Json = {}) => ({
 })
 const create = async (over: Json = {}) => {
   const made = await call("lucia", "POST", `${base}/orders`, order(over))
-  expect(made.status).toBe(201)
+  expect(made.status, made.json.error?.message).toBe(201)
   return made.json.order as Json
 }
 const detail = async (id: string, who: Who = "lucia") =>
@@ -684,6 +699,26 @@ describe("la factura", () => {
     })
     expect(pdf.status).toBe(200)
     expect(pdf.headers.get("content-type")).toBe("application/pdf")
+    const linkName = "calzados-factura"
+    await db.ownerDb.insert(storeLink).values({ name: linkName, storeId, createdBy: "u-rosa" })
+    const link = await db.ownerDb.transaction((tx) =>
+      storefrontOrderUrl(tx as unknown as Db, storeId, made.id, randomBytes(32)),
+    )
+    const token = new URL(link).pathname.split("/").at(-1)
+    const pagePath = `/public/stores/${linkName}/orders/${token}`
+    const page = await app.request(`${SERVER}${pagePath}`)
+    expect(page.status).toBe(200)
+    expect(await page.json()).toMatchObject({
+      invoice: { requested: { issued: true, hasPdf: true } },
+    })
+    const publicPdf = await app.request(`${SERVER}${pagePath}/invoice/pdf`)
+    expect(publicPdf.status).toBe(200)
+    expect(publicPdf.headers.get("cache-control")).toBe("private, no-store")
+    expect(new Uint8Array(await publicPdf.arrayBuffer())).toEqual(PDF)
+    const wrongStore = await app.request(
+      `${SERVER}/public/stores/otra-tienda/orders/${token}/invoice/pdf`,
+    )
+    expect(wrongStore.status).toBe(404)
     const again = await call("lucia", "PUT", `${base}/orders/${made.id}/invoice`, {
       email: "x@y.pe",
     })
@@ -738,5 +773,223 @@ describe("la factura", () => {
       "requested",
       "dropped",
     ])
+  })
+
+  it("el primer comprobante real rechazado devuelve la tienda a prueba", async () => {
+    const enabledSince = new Date()
+    const older = await create({ customerName: "Pedido de prueba fiscal" })
+    await receipt(older.id, older.totalCents)
+    await confirmAll(older.id)
+    const liveSince = new Date(Date.now() + 1)
+    const key = randomBytes(32)
+    await db.ownerDb.insert(taxConnection).values({
+      storeId,
+      companyId: "co_prueba",
+      enabledSince,
+      liveSince,
+      testToken: sealSecret(key, storeId, "ck_test_ejemplo"),
+      liveToken: sealSecret(key, storeId, "ck_live_ejemplo"),
+    })
+    const ownerSettings = await call("rosa", "GET", `${base}/settings/tax`)
+    expect(ownerSettings.status).toBe(200)
+    expect(ownerSettings.json).not.toHaveProperty("liveToken")
+    expect(ownerSettings.json).not.toHaveProperty("testToken")
+    expect((await call("lucia", "GET", `${base}/settings/tax`)).status).toBe(403)
+    const first = await create({ customerName: "Primera venta real" })
+    await receipt(first.id, first.totalCents)
+    await confirmAll(first.id)
+    const second = await create({ customerName: "Segunda venta real" })
+    await receipt(second.id, second.totalCents)
+    await confirmAll(second.id)
+    await queuePaidSales(db.ownerDb)
+    const [baseline] = await db.ownerDb
+      .select()
+      .from(taxDocument)
+      .where(eq(taxDocument.orderId, older.id))
+    expect(baseline?.live).toBe(false)
+    const [firstId, duplicate] = await Promise.all([
+      queueSale(db.ownerDb, storeId, first.id),
+      queueSale(db.ownerDb, storeId, first.id).catch(() => null),
+    ])
+    expect(firstId ?? duplicate).toBeTruthy()
+    await expect(queueSale(db.ownerDb, storeId, second.id)).rejects.toThrow()
+    const resets: string[] = []
+    const deps = {
+      key,
+      test: {},
+      live: {
+        backToTest: async (id: string) => {
+          resets.push(id)
+        },
+      },
+    } as TaxDeps
+    const sent: string[] = []
+    await runTaxDocuments(db.ownerDb, deps, null, (token) => ({
+      issue: async (_kind, payload, operationKey) => {
+        sent.push(operationKey)
+        const live = token.startsWith("ck_live")
+        const items = (payload as { items: { unit_price: string; quantity: number }[] }).items
+        const total = items.reduce((sum, item) => sum + Number(item.unit_price) * item.quantity, 0)
+        return {
+          id: operationKey,
+          livemode: live,
+          status: live ? "rejected" : "accepted",
+          full_number: "B001-1",
+          total: total.toFixed(2),
+          issue_date: today,
+          sunat: live
+            ? { code: "0001", description: "Revisa el usuario SOL.", simulated: false }
+            : null,
+          void: null,
+        }
+      },
+      fetch: async () => {
+        throw new Error("No se esperaba consultar")
+      },
+      void: async () => {
+        throw new Error("No se esperaba dar de baja")
+      },
+      pdf: async () => {
+        throw new Error("No se esperaba descargar")
+      },
+      archive: async () => {
+        throw new Error("No se esperaba descargar la constancia")
+      },
+      email: async () => {
+        throw new Error("No se esperaba encolar un correo")
+      },
+    }))
+    expect(sent).toHaveLength(2)
+    expect(sent).toContain(`gestoria-${baseline?.id}`)
+    const [connection] = await db.ownerDb
+      .select()
+      .from(taxConnection)
+      .where(eq(taxConnection.storeId, storeId))
+    expect(connection).toMatchObject({
+      liveSince: null,
+      liveToken: null,
+      firstLiveAccepted: false,
+      resetPending: true,
+    })
+    expect(connection?.problem).toContain("Revisa el usuario SOL")
+    await expect(
+      queueSale(db.ownerDb, storeId, first.id, false, { retryRejected: true }),
+    ).rejects.toThrow("corresponde a un pedido nuevo")
+    await runTaxResets(db.ownerDb, deps)
+    await runTaxResets(db.ownerDb, deps)
+    expect(resets).toEqual(["co_prueba"])
+    await queueSale(db.ownerDb, storeId, second.id)
+    const [after] = await db.ownerDb
+      .select()
+      .from(taxDocument)
+      .where(eq(taxDocument.orderId, second.id))
+    expect(after?.live).toBe(false)
+    await expect(db.appDb.select().from(taxConnection)).rejects.toThrow()
+  })
+
+  it("una nota de crédito aceptada deja sin efecto el comprobante y queda en su historia", async () => {
+    await db.ownerDb.delete(taxDocument).where(eq(taxDocument.storeId, storeId))
+    const key = randomBytes(32)
+    await db.ownerDb
+      .update(taxConnection)
+      .set({
+        liveSince: new Date(Date.now() - 1_000),
+        firstLiveAccepted: true,
+        liveToken: sealSecret(key, storeId, "ck_live_ejemplo"),
+      })
+      .where(eq(taxConnection.storeId, storeId))
+    const order = await create({ customerName: "Clienta con nota de crédito" })
+    await receipt(order.id, order.totalCents)
+    await confirmAll(order.id)
+    const id = await queueSale(db.ownerDb, storeId, order.id)
+    expect(id).toBeTruthy()
+    const issued: Array<{ kind: string; payload: object }> = []
+    const deps = { key, test: {}, live: null } as TaxDeps
+    const fake = () => ({
+      issue: async (kind: string, payload: object, operationKey: string) => {
+        issued.push({ kind, payload })
+        const items = (payload as { items: { unit_price: string; quantity: number }[] }).items
+        const total = items.reduce((sum, item) => sum + Number(item.unit_price) * item.quantity, 0)
+        return {
+          id: operationKey,
+          livemode: true,
+          status: "accepted" as const,
+          full_number: kind === "credit_note" ? "BC01-2" : "B001-1",
+          total: total.toFixed(2),
+          issue_date: today,
+          sunat: { code: "0", description: "Aceptado en el simulador.", simulated: false },
+          void: null,
+        }
+      },
+      fetch: async () => {
+        throw new Error("No se esperaba consultar")
+      },
+      void: async () => {
+        throw new Error("No se esperaba dar de baja")
+      },
+      pdf: async () => PDF,
+      archive: async () => PDF,
+      email: async () => {
+        throw new Error("Una boleta anónima no tiene correo")
+      },
+    })
+    await runTaxDocuments(db.ownerDb, deps, files, fake)
+    await expect(
+      queueCorrection(db.ownerDb, storeId, order.id, { kind: "void", reason: "Devolución" }),
+    ).rejects.toThrow("Corresponde una nota")
+    const note = await queueCorrection(db.ownerDb, storeId, order.id, {
+      kind: "credit_note",
+      reason: "Devolución",
+    })
+    await expect(
+      queueCorrection(db.ownerDb, storeId, order.id, { kind: "credit_note", reason: "Devolución" }),
+    ).rejects.toThrow("Ya hay una corrección")
+    await runTaxDocuments(db.ownerDb, deps, files, fake)
+    expect(issued[1]).toMatchObject({
+      kind: "credit_note",
+      payload: {
+        series: "BC01",
+        reason_code: "01",
+        affected_document: { series: "B001", number: 1 },
+      },
+    })
+    const rows = await db.ownerDb
+      .select()
+      .from(taxDocument)
+      .where(eq(taxDocument.orderId, order.id))
+    expect(rows.find((doc) => doc.id === id)).toMatchObject({ state: "voided" })
+    expect(rows.find((doc) => doc.id === note)).toMatchObject({ state: "accepted", parentId: id })
+
+    const another = await create({
+      customerName: "Clienta con devolución parcial",
+      lines: [{ variantId: ids.t38, quantity: 2 }],
+    })
+    await receipt(another.id, another.totalCents)
+    await confirmAll(another.id)
+    const original = await queueSale(db.ownerDb, storeId, another.id)
+    await runTaxDocuments(db.ownerDb, deps, files, fake)
+    const part = {
+      kind: "credit_note" as const,
+      reason: "Devolución de un par",
+      items: [{ index: 0, quantity: 1 }],
+    }
+    const partial = await queueCorrection(db.ownerDb, storeId, another.id, part)
+    await runTaxDocuments(db.ownerDb, deps, files, fake)
+    const partialRows = await db.ownerDb
+      .select()
+      .from(taxDocument)
+      .where(eq(taxDocument.orderId, another.id))
+    expect(partialRows.find((doc) => doc.id === original)?.state).toBe("accepted")
+    expect(partialRows.find((doc) => doc.id === partial)).toMatchObject({
+      state: "accepted",
+      adjustment: part.items,
+      payload: { reason_code: "07" },
+    })
+    await expect(
+      queueCorrection(db.ownerDb, storeId, another.id, {
+        ...part,
+        items: [{ index: 0, quantity: 2 }],
+      }),
+    ).rejects.toThrow("La cantidad supera")
   })
 })

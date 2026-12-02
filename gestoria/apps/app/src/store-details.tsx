@@ -497,21 +497,13 @@ function DataForm({
                 }
               />
 
-              <form.AppField name="issuesInvoices">
-                {() => (
-                  <ToggleField
-                    label="Doy factura"
-                    disabled={invoiceBlock !== undefined}
-                    description={
-                      <>
-                        Tu clienta verá «¿Necesitas factura?» al pagar. Los pedidos que la pidan
-                        salen como «Falta facturar».
-                        {invoiceBlock ? <span className="mt-1 block">{invoiceBlock}</span> : null}
-                      </>
-                    }
-                  />
-                )}
-              </form.AppField>
+              <Link
+                to="/s/$storeId/settings/integrations/tax"
+                params={{ storeId: store.id }}
+                className="inline-flex min-h-11 items-center text-sm text-primary hover:underline"
+              >
+                Configurar boletas y facturas
+              </Link>
             </>
           )}
         </FormSection>

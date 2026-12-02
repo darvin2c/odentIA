@@ -24,6 +24,7 @@ import {
 import type { LinkStatus } from "./lib/payment-methods"
 import { money } from "./lib/store"
 import { trialCents } from "./mercado-pago"
+import { TaxIntegrationRow } from "./tax-settings"
 import { NIUBIZ_KEY, NIUBIZ_METHODS_LINE } from "./niubiz"
 import { StoreHeader, useStoreContext } from "./stores"
 import type { WhatsAppStatus } from "./whatsapp"
@@ -255,6 +256,20 @@ export function IntegrationsPage() {
                   </li>
                 ) : null}
               </ul>
+            </section>
+          ) : null}
+          {canEdit && store.country === "PE" ? (
+            <section
+              className="overflow-hidden rounded-xl border bg-card"
+              aria-label="Comprobantes"
+            >
+              <h2 className="bg-muted/30 px-4 py-3 text-xs font-semibold uppercase tracking-wide">
+                Comprobantes{" "}
+                <span className="ms-1 rounded bg-orange-800 px-1.5 py-0.5 text-[10px] text-white">
+                  NUEVO
+                </span>
+              </h2>
+              <TaxIntegrationRow storeId={storeId} />
             </section>
           ) : null}
           {nothing ? (

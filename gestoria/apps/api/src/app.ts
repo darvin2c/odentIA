@@ -17,6 +17,34 @@ import type { JWTVerifyGetKey } from "jose"
 import sharp from "sharp"
 import { ZodError, type z, z as zod } from "zod"
 import {
+  assertTaxSnapshotMutable,
+  correctionInput,
+  correctionOf,
+  queueCorrection,
+  queueSale,
+  recoverTaxDocument,
+  resendTaxSale,
+  saleInput,
+  salePdfKey,
+  taxAttention,
+  taxDocumentPdf,
+  taxDocumentsOf,
+} from "./tax/service.js"
+import {
+  disconnectTax,
+  issueTaxTrial,
+  lookupTaxpayer,
+  saveTaxCredentials,
+  saveTaxSettings,
+  type TaxDeps,
+  taxCredentialsInput,
+  taxSettings,
+  taxSettingsInput,
+  taxTrialPdf,
+  taxpayerLookupInput,
+  trialTaxInput,
+} from "./tax/settings.js"
+import {
   type AccountConfig,
   AccountError,
   accountKeys,
@@ -217,6 +245,7 @@ import {
 import {
   dropInvoiceIn,
   invoiceInput,
+  invoiceOfIn,
   invoicePdf,
   issueInvoice,
   pageInvoiceIn,
@@ -491,6 +520,7 @@ import {
   checkPublicIzipay,
   culqiOrderInput,
   culqiPayInput,
+  findOrder,
   openCulqiOrder,
   publicOrder,
   publicOrderRef,
@@ -563,6 +593,7 @@ import {
 } from "./whatsapp-settings.js"
 
 export interface AppDeps {
+  tax?: TaxDeps
   /** El rol de la aplicación: todo pedido de una persona, dentro de las reglas de su tienda. */
   appDb: Db
   /** El dueño de la base: la copia de las cuentas y los avisos. */
@@ -919,11 +950,17 @@ export function createApp(deps: AppDeps) {
     "La captura pesa demasiado. Prueba con otra más chica.",
   )
   const invoiceUpload = limit(2 * 1024 * 1024 + 16 * 1024, "El PDF pesa demasiado: hasta 2 MB.")
+  const taxCredentialsUpload = limit(210_000, "El certificado pesa demasiado: hasta 150 kB.")
   const planReceipt = limit(
     CONTRACT_MAX_RECEIPT_BYTES + 16 * 1024,
     "El archivo pesa demasiado: hasta 1,5 MB.",
   )
   app.use("*", (c, next) => {
+    if (
+      c.req.method === "PUT" &&
+      /^\/api\/stores\/[^/]+\/settings\/tax\/credentials$/.test(c.req.path)
+    )
+      return taxCredentialsUpload(c, next)
     if (
       c.req.method === "POST" &&
       /^\/api\/stores\/[^/]+\/inbox\/[^/]+\/attachments\/[^/]+$/.test(c.req.path)
@@ -1057,6 +1094,33 @@ export function createApp(deps: AppDeps) {
   app.get("/public/stores/:link/orders/:token", async (c) =>
     c.json(await publicOrder(deps.ownerDb, c.req.param("link"), c.req.param("token"))),
   )
+  app.get("/public/stores/:link/orders/:token/invoice/pdf", async (c) => {
+    const { link: storeLink, token } = c.req.param()
+    const creditNote = c.req.query("kind") === "credit-note"
+    const file = await deps.ownerDb.transaction(async (raw) => {
+      const tx = raw as unknown as Db
+      const order = await findOrder(tx, storeLink, token)
+      const invoice = await invoiceOfIn(tx, order.id)
+      const electronic = await salePdfKey(tx, order.storeId, order.id, creditNote)
+      if (electronic) return electronic
+      return !creditNote && invoice?.status === "issued" && invoice.issuedBy !== "tax-issuer"
+        ? { key: invoice.pdfKey, kind: "invoice" as const }
+        : null
+    })
+    const bytes = file?.key ? await deps.attachments?.get(file.key) : null
+    if (!bytes)
+      return c.json(errorBody(c, "NOT_FOUND", "No encontramos el PDF de la factura."), 404)
+    c.header("content-type", "application/pdf")
+    const name =
+      file?.kind === "credit_note"
+        ? "nota-de-credito"
+        : file?.kind === "receipt"
+          ? "boleta"
+          : "factura"
+    c.header("content-disposition", `attachment; filename="${name}.pdf"`)
+    c.header("x-content-type-options", "nosniff")
+    return c.body(new Uint8Array(bytes))
+  })
   app.put("/public/stores/:link/orders/:token/invoice", async (c) => {
     const input = await bodyOf(c, invoiceInput)
     const { link: storeLink, token } = c.req.param()
@@ -1066,10 +1130,33 @@ export function createApp(deps: AppDeps) {
     if (!found) return c.json(errorBody(c, "NOT_FOUND", "No encontramos ese pedido."), 404)
     const invoice = await deps.ownerDb.transaction(async (raw) => {
       const tx = raw as unknown as Db
-      await saveInvoiceIn(tx, found.storeId, found.orderId, PAGE_ACTOR, input)
+      await saveInvoiceIn(tx, found.storeId, found.orderId, PAGE_ACTOR, input, () =>
+        assertTaxSnapshotMutable(tx, found.storeId, found.orderId),
+      )
       return pageInvoiceIn(tx, found.storeId, found.orderId)
     })
     return c.json({ invoice })
+  })
+  const taxpayerLimit = createRateLimit({ max: 10, windowMs: 60_000 })
+  app.post("/public/stores/:link/orders/:token/invoice/taxpayer", async (c) => {
+    const { link: storeLink, token } = c.req.param()
+    const found = await publicOrderRef(deps.ownerDb, storeLink, token)
+    if (!found) return c.json(errorBody(c, "NOT_FOUND", "No encontramos ese pedido."), 404)
+    if (!taxpayerLimit.hit(found.orderId))
+      return c.json(errorBody(c, "TOO_MANY", "Inténtalo en un minuto."), 429)
+    const available = await pageInvoiceIn(deps.ownerDb, found.storeId, found.orderId)
+    if (!available.offered) return c.json({ taxpayer: null })
+    const { taxId } = await bodyOf(c, taxpayerLookupInput)
+    const taxpayer = await lookupTaxpayer(deps.ownerDb, deps.tax, found.storeId, taxId)
+    return c.json({
+      taxpayer: taxpayer
+        ? {
+            legalName: taxpayer.name,
+            taxAddress: taxpayer.address,
+            active: taxpayer.status === "ACTIVO",
+          }
+        : null,
+    })
   })
   app.delete("/public/stores/:link/orders/:token/invoice", async (c) => {
     const { link: storeLink, token } = c.req.param()
@@ -1079,7 +1166,9 @@ export function createApp(deps: AppDeps) {
     if (!found) return c.json(errorBody(c, "NOT_FOUND", "No encontramos ese pedido."), 404)
     const invoice = await deps.ownerDb.transaction(async (raw) => {
       const tx = raw as unknown as Db
-      await dropInvoiceIn(tx, found.storeId, found.orderId, PAGE_ACTOR)
+      await dropInvoiceIn(tx, found.storeId, found.orderId, PAGE_ACTOR, () =>
+        assertTaxSnapshotMutable(tx, found.storeId, found.orderId),
+      )
       return pageInvoiceIn(tx, found.storeId, found.orderId)
     })
     return c.json({ invoice })
@@ -1852,6 +1941,198 @@ export function createApp(deps: AppDeps) {
 
   // Configuración abre con «Lo que falta para vender» (lienzo «gestorIA · Configuración, de
   // nuevo», tablero 3): cómo está cada parte, con lo guardado en cada una.
+  app.get("/api/stores/:id/settings/tax", async (c) => {
+    const id = c.req.param("id")
+    return inStore(deps.appDb, c.get("person"), id, "settings", async () =>
+      c.json({ ...(await taxSettings(deps.ownerDb, id)), available: Boolean(deps.tax) }),
+    )
+  })
+  app.get("/api/stores/:id/home/tax-attention", async (c) => {
+    const id = c.req.param("id")
+    return inStore(deps.appDb, c.get("person"), id, "sales.handle", async (_tx, role) =>
+      c.json({ items: await taxAttention(deps.ownerDb, id, role === "owner" || role === "admin") }),
+    )
+  })
+  app.patch("/api/stores/:id/settings/tax", async (c) => {
+    const id = c.req.param("id")
+    return inStore(deps.appDb, c.get("person"), id, "settings", async () =>
+      c.json(await saveTaxSettings(deps.ownerDb, id, await bodyOf(c, taxSettingsInput))),
+    )
+  })
+  app.put("/api/stores/:id/settings/tax/credentials", async (c) => {
+    const id = c.req.param("id")
+    return inStore(deps.appDb, c.get("person"), id, "settings", async () => {
+      if (!deps.tax)
+        throw new StoreError(
+          503,
+          "TAX_UNAVAILABLE",
+          "La emisión electrónica todavía no está disponible.",
+        )
+      try {
+        return c.json(
+          await saveTaxCredentials(
+            deps.ownerDb,
+            deps.tax,
+            id,
+            await bodyOf(c, taxCredentialsInput),
+          ),
+        )
+      } catch (error) {
+        if (error instanceof StoreError) throw error
+        throw new StoreError(
+          400,
+          "TAX_CREDENTIALS",
+          "No se pudieron revisar las claves. Revisa el certificado y el usuario SOL.",
+        )
+      }
+    })
+  })
+  app.post("/api/stores/:id/settings/tax/disconnect", async (c) => {
+    const id = c.req.param("id")
+    return inStore(deps.appDb, c.get("person"), id, "settings", async () => {
+      await disconnectTax(deps.ownerDb, id)
+      return c.json({ disconnected: true })
+    })
+  })
+  const taxTrialLimit = createRateLimit({ max: 5, windowMs: 60_000 })
+  app.post("/api/stores/:id/settings/tax/trial", async (c) => {
+    const id = c.req.param("id")
+    return inStore(deps.appDb, c.get("person"), id, "settings", async () => {
+      if (!deps.tax)
+        throw new StoreError(
+          503,
+          "TAX_UNAVAILABLE",
+          "La emisión electrónica todavía no está disponible.",
+        )
+      if (!taxTrialLimit.hit(id))
+        throw new StoreError(429, "TOO_MANY", "Espera un minuto antes de emitir otra prueba.")
+      const input = await bodyOf(c, trialTaxInput)
+      try {
+        return c.json(await issueTaxTrial(deps.ownerDb, deps.tax, id, input))
+      } catch (error) {
+        if (error instanceof StoreError) throw error
+        throw new StoreError(
+          502,
+          "TAX_TRIAL",
+          "No pudimos comprobar la boleta de prueba. Inténtalo de nuevo.",
+        )
+      }
+    })
+  })
+  app.get("/api/stores/:id/settings/tax/trial/:docId/pdf", async (c) => {
+    const { id, docId } = c.req.param()
+    return inStore(deps.appDb, c.get("person"), id, "settings", async () => {
+      if (!deps.tax || !/^[\w-]{1,100}$/.test(docId))
+        throw new StoreError(404, "NOT_FOUND", "No encontramos esa prueba.")
+      const pdf = await taxTrialPdf(deps.ownerDb, deps.tax, id, docId).catch(() => {
+        throw new StoreError(404, "NOT_FOUND", "El PDF de la prueba todavía no está disponible.")
+      })
+      return c.body(new Uint8Array(pdf), 200, {
+        "content-type": "application/pdf",
+        "content-disposition": 'attachment; filename="boleta-de-prueba.pdf"',
+        "cache-control": "private, no-store",
+        "x-content-type-options": "nosniff",
+      })
+    })
+  })
+  app.get("/api/stores/:id/orders/:orderId/tax-documents", async (c) => {
+    const { id, orderId } = c.req.param()
+    if (!zod.uuid().safeParse(orderId).success)
+      throw new StoreError(404, "NOT_FOUND", "No encontramos ese pedido.")
+    return inStore(deps.appDb, c.get("person"), id, "sales.handle", async (_tx, role) => {
+      const settings = await taxSettings(deps.ownerDb, id)
+      return c.json({
+        documents: await taxDocumentsOf(deps.ownerDb, id, orderId),
+        enabledSince: settings.enabledSince,
+        correction:
+          role === "owner" || role === "admin"
+            ? await correctionOf(deps.ownerDb, id, orderId)
+            : null,
+      })
+    })
+  })
+  app.post("/api/stores/:id/orders/:orderId/tax-documents", async (c) => {
+    const { id, orderId } = c.req.param()
+    return inStore(deps.appDb, c.get("person"), id, "sales.handle", async (_tx, role) => {
+      if (!deps.tax)
+        throw new StoreError(
+          503,
+          "TAX_UNAVAILABLE",
+          "La emisión electrónica todavía no está disponible.",
+        )
+      const input = await bodyOf(c, saleInput)
+      if (input.retryRejected && role !== "owner" && role !== "admin")
+        throw new StoreError(
+          403,
+          "FORBIDDEN",
+          "Pídele al Dueño o al Administrador que vuelva a emitir.",
+        )
+      return c.json(
+        { id: await queueSale(deps.ownerDb, id, orderId, false, input, c.get("person").userId) },
+        202,
+      )
+    })
+  })
+  app.post("/api/stores/:id/orders/:orderId/tax-documents/correction", async (c) => {
+    const { id, orderId } = c.req.param()
+    return inStore(deps.appDb, c.get("person"), id, "settings", async () => {
+      if (!deps.tax)
+        throw new StoreError(
+          503,
+          "TAX_UNAVAILABLE",
+          "La emisión electrónica todavía no está disponible.",
+        )
+      return c.json(
+        {
+          id: await queueCorrection(
+            deps.ownerDb,
+            id,
+            orderId,
+            await bodyOf(c, correctionInput),
+            c.get("person").userId,
+          ),
+        },
+        202,
+      )
+    })
+  })
+  app.get("/api/stores/:id/orders/:orderId/tax-documents/:docId/pdf", async (c) => {
+    const { id, orderId, docId } = c.req.param()
+    if (!zod.uuid().safeParse(orderId).success || !zod.uuid().safeParse(docId).success)
+      throw new StoreError(404, "NOT_FOUND", "No encontramos ese comprobante.")
+    return inStore(deps.appDb, c.get("person"), id, "sales.handle", async () => {
+      const key = await taxDocumentPdf(deps.ownerDb, id, orderId, docId)
+      const bytes = key ? await deps.attachments?.get(key) : null
+      if (!bytes)
+        throw new StoreError(404, "NOT_FOUND", "No encontramos el PDF de ese comprobante.")
+      return c.body(new Uint8Array(bytes), 200, {
+        "content-type": "application/pdf",
+        "content-disposition": "inline",
+        "cache-control": "private, no-store",
+        "x-content-type-options": "nosniff",
+      })
+    })
+  })
+  app.post("/api/stores/:id/orders/:orderId/tax-documents/resend", async (c) => {
+    const { id, orderId } = c.req.param()
+    const person = c.get("person")
+    return inStore(deps.appDb, person, id, "sales.handle", async () => {
+      if (!link.secretsKey)
+        throw new StoreError(503, "TAX_UNAVAILABLE", "No se puede generar el enlace del pedido.")
+      const { requestId } = await bodyOf(c, zod.strictObject({ requestId: zod.uuid() }))
+      await resendTaxSale(deps.ownerDb, link.secretsKey, id, orderId, person.userId, requestId)
+      return c.json({ queued: true }, 202)
+    })
+  })
+  app.post("/api/stores/:id/orders/:orderId/tax-documents/:docId/recover", async (c) => {
+    const { id, orderId, docId } = c.req.param()
+    if (!zod.uuid().safeParse(orderId).success || !zod.uuid().safeParse(docId).success)
+      throw new StoreError(404, "NOT_FOUND", "No encontramos ese comprobante.")
+    return inStore(deps.appDb, c.get("person"), id, "sales.handle", async () => {
+      await recoverTaxDocument(deps.ownerDb, id, orderId, docId)
+      return c.json({ queued: true }, 202)
+    })
+  })
   app.get("/api/stores/:id/settings/summary", async (c) =>
     c.json(await configOverview(deps.appDb, c.get("person"), c.req.param("id"))),
   )
@@ -2764,11 +3045,19 @@ export function createApp(deps: AppDeps) {
   app.put("/api/stores/:id/orders/:orderId/invoice", async (c) => {
     const input = await bodyOf(c, invoiceInput)
     const { id, orderId } = c.req.param()
-    return c.json({ order: await saveInvoice(deps.appDb, c.get("person"), id, orderId, input) })
+    return c.json({
+      order: await saveInvoice(deps.appDb, c.get("person"), id, orderId, input, () =>
+        assertTaxSnapshotMutable(deps.ownerDb, id, orderId),
+      ),
+    })
   })
   app.delete("/api/stores/:id/orders/:orderId/invoice", async (c) => {
     const { id, orderId } = c.req.param()
-    return c.json({ order: await saveInvoice(deps.appDb, c.get("person"), id, orderId, null) })
+    return c.json({
+      order: await saveInvoice(deps.appDb, c.get("person"), id, orderId, null, () =>
+        assertTaxSnapshotMutable(deps.ownerDb, id, orderId),
+      ),
+    })
   })
   app.post("/api/stores/:id/orders/:orderId/invoice/issue", async (c) => {
     const { id, orderId } = c.req.param()
@@ -2789,7 +3078,24 @@ export function createApp(deps: AppDeps) {
       id,
       orderId,
       pdf,
-      { notify },
+      {
+        notify,
+        linkKey: link.secretsKey,
+        beforeIssue: async () => {
+          const documents = await taxDocumentsOf(deps.ownerDb, id, orderId)
+          if (
+            documents.some(
+              (document) =>
+                document.live && document.state !== "rejected" && document.state !== "voided",
+            )
+          )
+            throw new StoreError(
+              409,
+              "TAX_IN_PROGRESS",
+              "Este pedido ya tiene un comprobante electrónico en trámite o emitido.",
+            )
+        },
+      },
     )
     return c.json({ order })
   })
