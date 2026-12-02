@@ -2116,8 +2116,16 @@ export const productQuestion = pgTable(
     saveRequested: boolean("save_requested").notNull().default(false),
     savedBy: text("saved_by"),
     savedAt: timestamp("saved_at", { withTimezone: true }),
+    /**
+     * Cuándo Sofi le dijo a la clienta que el dato sigue pendiente (2 horas sin respuesta,
+     * `sofi/question-wait.ts`). Lo escribe solo el servidor (el dueño de la base): una vez.
+     */
+    waitToldAt: timestamp("wait_told_at", { withTimezone: true }),
   },
   (table) => [
+    index("product_question_waiting_idx")
+      .on(table.askedAt)
+      .where(sql`${table.answer} is null and ${table.waitToldAt} is null`),
     check(
       "product_question_texts_check",
       sql`char_length(btrim(${table.question})) between 3 and 500 and (${table.answer} is null or char_length(btrim(${table.answer})) between 1 and 1000)`,

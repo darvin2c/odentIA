@@ -280,7 +280,7 @@ describe("el envío", () => {
     expect(await collectPushes(db.ownerDb)).toEqual([])
   })
 
-  it("lo que Sofi no supo avisa una vez a quien atiende; lo de la prueba no", async () => {
+  it("«Sofi necesita un dato» avisa una vez a quien atiende y lleva a la Bandeja; lo de la prueba no", async () => {
     const created = await call("rosa", "POST", `${base}/products`, {
       name: "Zapatilla de lona",
       listPriceCents: 11900,
@@ -304,11 +304,11 @@ describe("el envío", () => {
     )
     const deliveries = await collectPushes(db.ownerDb)
     for (const who of ["rosa", "kevin"] as const)
-      expect(titlesFor(deliveries, who)).toEqual(["Sofi no supo: «¿Destiñe al lavarla?»"])
+      expect(titlesFor(deliveries, who)).toEqual(["Sofi necesita un dato"])
     // Lucía eligió sin este tipo: lo que elige manda.
     expect(titlesFor(deliveries, "lucia")).toEqual([])
-    expect(deliveries.find((d) => d.message.title.startsWith("Sofi no supo"))?.message.href).toBe(
-      `/s/${storeId}`,
+    expect(deliveries.find((d) => d.message.title.startsWith("Sofi necesita"))?.message.href).toBe(
+      `/s/${storeId}/inbox`,
     )
     expect(await collectPushes(db.ownerDb)).toEqual([])
   })

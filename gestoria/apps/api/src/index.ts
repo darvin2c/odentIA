@@ -376,6 +376,21 @@ async function demos() {
 }
 setInterval(() => void demos(), 10_000).unref()
 
+// Lo que Sofi no supo y nadie respondió en 2 horas (tablero 08): Sofi le avisa a la clienta que el
+// dato sigue pendiente, una vez. Cada 5 minutos, en un solo servidor a la vez.
+async function questionWait() {
+  try {
+    const run = await withSessionLock(workerLocks, "gestoria_espera_de_preguntas", () =>
+      app.questionWait(),
+    )
+    if (run?.told)
+      console.log(`gestoria-api: Sofi avisó a ${run.told} clienta(s) que el dato sigue pendiente`)
+  } catch (error) {
+    console.error("gestoria-api: el aviso de la espera falló", error)
+  }
+}
+setInterval(() => void questionWait(), 5 * 60_000).unref()
+
 // Los avisos al celular (tablero 15): cada 20 segundos, en un solo servidor a la vez, anota lo que
 // toca y lo envía. Sin las tres claves VAPID no se ofrecen ni se envía nada.
 const sender =

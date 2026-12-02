@@ -17,34 +17,6 @@ import type { JWTVerifyGetKey } from "jose"
 import sharp from "sharp"
 import { ZodError, type z, z as zod } from "zod"
 import {
-  assertTaxSnapshotMutable,
-  correctionInput,
-  correctionOf,
-  queueCorrection,
-  queueSale,
-  recoverTaxDocument,
-  resendTaxSale,
-  saleInput,
-  salePdfKey,
-  taxAttention,
-  taxDocumentPdf,
-  taxDocumentsOf,
-} from "./tax/service.js"
-import {
-  disconnectTax,
-  issueTaxTrial,
-  lookupTaxpayer,
-  saveTaxCredentials,
-  saveTaxSettings,
-  type TaxDeps,
-  taxCredentialsInput,
-  taxSettings,
-  taxSettingsInput,
-  taxTrialPdf,
-  taxpayerLookupInput,
-  trialTaxInput,
-} from "./tax/settings.js"
-import {
   type AccountConfig,
   AccountError,
   accountKeys,
@@ -421,6 +393,7 @@ import {
   saveInput,
   saveQuestion,
   unsaveQuestion,
+  waitingQuestions,
 } from "./questions.js"
 import { clientIp, createRateLimit } from "./rate-limit.js"
 import { receiptReaderOf } from "./receipt-check.js"
@@ -503,6 +476,7 @@ import {
   removeAnswer,
 } from "./sofi/knowledge.js"
 import type { ChatModel } from "./sofi/model.js"
+import { runQuestionWait } from "./sofi/question-wait.js"
 import { reportPeriod, storeReport } from "./sofi/reports.js"
 import { sofiSources } from "./sofi/sources.js"
 import { exampleSheet, MAX_SHEET_BYTES, uploadSheet } from "./spreadsheet.js"
@@ -555,6 +529,34 @@ import {
   storeSummary,
   storeTeam,
 } from "./stores.js"
+import {
+  assertTaxSnapshotMutable,
+  correctionInput,
+  correctionOf,
+  queueCorrection,
+  queueSale,
+  recoverTaxDocument,
+  resendTaxSale,
+  saleInput,
+  salePdfKey,
+  taxAttention,
+  taxDocumentPdf,
+  taxDocumentsOf,
+} from "./tax/service.js"
+import {
+  disconnectTax,
+  issueTaxTrial,
+  lookupTaxpayer,
+  saveTaxCredentials,
+  saveTaxSettings,
+  type TaxDeps,
+  taxCredentialsInput,
+  taxpayerLookupInput,
+  taxSettings,
+  taxSettingsInput,
+  taxTrialPdf,
+  trialTaxInput,
+} from "./tax/settings.js"
 import {
   addCourier,
   courierAddInput,
@@ -2613,6 +2615,9 @@ export function createApp(deps: AppDeps) {
     const { id, productId } = c.req.param()
     return c.json(await simulatePrice(deps.appDb, c.get("person"), id, productId, input))
   })
+  app.get("/api/stores/:id/questions/waiting", async (c) =>
+    c.json(await waitingQuestions(deps.appDb, c.get("person"), c.req.param("id"))),
+  )
   app.get("/api/stores/:id/questions", async (c) =>
     c.json(await openQuestions(deps.appDb, c.get("person"), c.req.param("id"))),
   )
@@ -3921,5 +3926,8 @@ export function createApp(deps: AppDeps) {
   })
 
   app.notFound((c) => c.json(errorBody(c, "NOT_FOUND", "Recurso no encontrado"), 404))
-  return app
+  // La vuelta de las 2 horas (tablero 08) usa a la misma Sofi que responde los chats.
+  return Object.assign(app, {
+    questionWait: (now?: Date) => runQuestionWait(deps.ownerDb, sofi, now),
+  })
 }

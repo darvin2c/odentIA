@@ -76,20 +76,22 @@ describe("a cada rol lo suyo", () => {
 })
 
 describe("lo que dice cada aviso", () => {
-  it("lo que Sofi no supo: la pregunta y de qué producto, o cuántas esperan", () => {
+  it("Sofi necesita un dato: quién pregunta, qué y de qué producto, o cuántos esperan", () => {
     expect(questionsPush([])).toBeNull()
     expect(
-      questionsPush([{ question: "¿Destiñe al lavarla?", product: "Zapatilla de lona" }]),
+      questionsPush([
+        { question: "¿Destiñe al lavarla?", product: "Zapatilla de lona", customer: "Andrea" },
+      ]),
     ).toEqual({
-      title: "Sofi no supo: «¿Destiñe al lavarla?»",
-      body: "Zapatilla de lona",
+      title: "Sofi necesita un dato",
+      body: "Andrea pregunta «¿Destiñe al lavarla?» de Zapatilla de lona. Toca para responder.",
     })
     expect(
       questionsPush([
         { question: "¿Destiñe?", product: "Zapatilla" },
         { question: "¿Es de cuero?", product: "Botín" },
       ])?.title,
-    ).toBe("2 preguntas esperan respuesta")
+    ).toBe("Sofi necesita 2 datos")
   })
 
   it("una captura: quién, con qué y cuánto, y lleva a confirmarla", () => {

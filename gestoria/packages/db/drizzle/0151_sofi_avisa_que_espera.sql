@@ -1,0 +1,2 @@
+ALTER TABLE "product_question" ADD COLUMN "wait_told_at" timestamp with time zone;--> statement-breakpoint
+CREATE INDEX "product_question_waiting_idx" ON "product_question" USING btree ("asked_at") WHERE "product_question"."answer" is null and "product_question"."wait_told_at" is null;
