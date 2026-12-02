@@ -1,4 +1,5 @@
 import { cn } from "@odentia/ui"
+import { FormattedText } from "./formatted"
 import { useQuery } from "@tanstack/react-query"
 import { ArrowLeft, ImagePlus, SendHorizontal } from "lucide-react"
 import { type FormEvent, useEffect, useRef, useState } from "react"
@@ -136,7 +137,7 @@ function Bubble({
           />
         ) : null,
       )}
-      <span>{message.text}</span>
+      <FormattedText value={message.text} className="space-y-1.5" />
       {orders.map((order) => {
         const live = cart?.id === order.id ? cart : null
         const open = order.state === "to_pay"

@@ -19,6 +19,7 @@ import { and, asc, eq, gte, inArray, isNull, sql } from "drizzle-orm"
 import { z } from "zod"
 import type { Person } from "./account.js"
 import { outboundContext, sendContent, withDeliveryLock } from "./channel-outbox.js"
+import { plainMessages } from "./channel-text.js"
 import { recordBusinessReply } from "./conversation-history.js"
 import { saveChannelMedia } from "./message-attachments.js"
 import { metaFeatures } from "./meta-features.js"
@@ -493,17 +494,28 @@ export async function sendSocial(db: Db, deps: WhatsAppDeps) {
             .where(where)
           return
         }
-        const sent = await sendContent(
-          adapters[channel],
-          config(active, key, channel),
-          { to: m.thread, kind: { type: "text", text: m.text } },
-          current.file,
-          deps.attachments,
-          deps,
-        )
+        // Instagram y Messenger no tienen formato: el texto va limpio y, si no entra, en partes
+        // seguidas. Con un archivo, el texto no se manda (como antes).
+        const parts = current.file ? [m.text] : plainMessages(m.text, channel)
+        let sent: { externalId: string } | null = null
+        try {
+          for (const text of parts.length ? parts : [m.text])
+            sent = await sendContent(
+              adapters[channel],
+              config(active, key, channel),
+              { to: m.thread, kind: { type: "text", text } },
+              current.file,
+              deps.attachments,
+              deps,
+            )
+        } catch (error) {
+          // Si ya salió una parte, no se sabe qué vio la clienta: no se reintenta como si nada.
+          if (sent) throw new Error("Se mandó solo una parte del mensaje", { cause: error })
+          throw error
+        }
         await db
           .update(whatsappSend)
-          .set({ state: "sent", externalId: sent.externalId })
+          .set({ state: "sent", externalId: sent?.externalId })
           .where(where)
       } catch (error) {
         await db

@@ -14,7 +14,7 @@
  * Nunca se arma otra salida a mano: Sofi y la vitrina pasan por estas.
  */
 
-import { readSpans, type TextSpan, toOneLine, toWhatsApp } from "@odentia/text-format"
+import { readSpans, type TextSpan, toOneLine, toPlain, toWhatsApp } from "@odentia/text-format"
 
 export const DESCRIPTION_MAX = 2000
 
@@ -78,3 +78,10 @@ export const plainDescription = (text: string): string => toOneLine(text)
 
 /** Lo que manda Sofi por WhatsApp: `*negrita*`, `_cursiva_`, `~tachado~` y «• » en cada punto. */
 export const descriptionForWhatsApp = (text: string): string => toWhatsApp(text)
+
+/**
+ * La descripción para el canal por donde responde Sofi: con el formato de WhatsApp en WhatsApp y
+ * la tienda en línea; limpia (sin signos ni lo tachado, «•» en cada punto) en Instagram y Messenger.
+ */
+export const descriptionForChannel = (text: string, channel: string): string =>
+  channel === "instagram" || channel === "messenger" ? toPlain(text, { dropStrike: true }) : toWhatsApp(text)

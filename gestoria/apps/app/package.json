@@ -6,6 +6,7 @@
   "exports": {
     "./money": "./src/lib/store.ts",
     "./storefront/flash": "./src/storefront/flash.tsx",
+    "./storefront/formatted": "./src/storefront/formatted.tsx",
     "./storefront/frames": "./src/storefront/frames.tsx",
     "./storefront/lib": "./src/lib/storefront.ts",
     "./storefront/product": "./src/storefront/product.tsx"
@@ -21,6 +22,7 @@
     "@fontsource-variable/figtree": "5.3.0",
     "@gestoria/sign-in": "workspace:*",
     "@odentia/contract": "workspace:*",
+    "@odentia/text-format": "workspace:*",
     "@odentia/ui": "workspace:*",
     "@odentia/ui-patterns": "workspace:*",
     "@tailwindcss/vite": "4.3.3",
