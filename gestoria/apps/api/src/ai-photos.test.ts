@@ -65,20 +65,14 @@ describe("la revisión de lo propuesto", () => {
   it("lo que nunca se ve en una foto no se propone, aunque el modelo lo diga", () => {
     const out = reviewLook(
       reply({
-        datos: [
-          { clave: "estado_equipo", valor: "Nuevo", de: "foto", porque: "?" },
-        ],
+        datos: [{ clave: "estado_equipo", valor: "Nuevo", de: "foto", porque: "?" }],
         descripcion: "Audífonos con batería de 20 horas.",
         palabras: ["audífonos", "bluetooth 5.0"],
       }),
       { photos, industry: "technology", templates },
       photos,
     )
-    expect(fields(out)).toEqual([
-      "question:compatible",
-      "question:estado_equipo",
-      "keywords",
-    ])
+    expect(fields(out)).toEqual(["question:compatible", "question:estado_equipo", "keywords"])
     expect(out.proposals.at(-1)).toMatchObject({ value: ["audífonos"] })
   })
 
@@ -234,11 +228,7 @@ describe("la medición", () => {
       sameProduct: true,
       notice: null,
     })
-    expect(scored.inventados.map((i) => i.que)).toEqual([
-      "dato material",
-      "name",
-      "field:material",
-    ])
+    expect(scored.inventados.map((i) => i.que)).toEqual(["dato material", "name", "field:material"])
     expect(scored.preguntas).toEqual({ esperadas: 2, hechas: 1, faltan: ["material"] })
     expect(scored.aciertos).toMatchObject({ posibles: 3, logrados: 3 })
   })

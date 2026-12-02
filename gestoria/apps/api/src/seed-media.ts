@@ -192,7 +192,9 @@ async function seedDraft(ownerDb: Db, storage: Storage, storeId: string) {
       ),
     })
     .returning({ id: bulkLoadItem.id })
-  const bytes = new Uint8Array(await readFile(new URL("./seed-photos/black-1.jpg", import.meta.url)))
+  const bytes = new Uint8Array(
+    await readFile(new URL("./seed-photos/black-1.jpg", import.meta.url)),
+  )
   const id = crypto.randomUUID()
   const folder = importPhotoFolder(storeId, load!.id, id)
   const stored = await storePhoto(storage, folder, bytes)

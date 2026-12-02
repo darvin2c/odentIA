@@ -5,7 +5,7 @@ import { districtNameOf, isDistrictCode, provinceOf } from "../geo/geo.js"
 import { openSecret, sealSecret } from "../secrets.js"
 import { rucProblem } from "../store-rules.js"
 import { StoreError } from "../stores.js"
-import { emitayDocuments, emitayPlatform } from "./emitay.js"
+import { emitayDocuments, type emitayPlatform } from "./emitay.js"
 
 export const taxSettingsInput = z.strictObject({
   issueAutomatically: z.boolean().optional(),

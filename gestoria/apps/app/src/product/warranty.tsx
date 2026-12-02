@@ -4,8 +4,8 @@ import { Link } from "@tanstack/react-router"
 import { ChevronDown } from "lucide-react"
 import { useEffect, useId, useState } from "react"
 import { type ProductWarranty, warrantyLine } from "../lib/warranty"
-import { DurationChips } from "../warranty-fields"
 import { useStoreContext } from "../stores"
+import { DurationChips } from "../warranty-fields"
 import { useProductSheetContext } from "./context"
 
 /**

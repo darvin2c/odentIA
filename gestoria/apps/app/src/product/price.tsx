@@ -13,18 +13,13 @@ import {
   SelectValue,
 } from "@odentia/ui"
 import { Switch } from "@odentia/ui/components/switch"
-import { Link } from "@tanstack/react-router"
 import { useQuery } from "@tanstack/react-query"
+import { Link } from "@tanstack/react-router"
 import { Minus, Plus, Trash2, TriangleAlert } from "lucide-react"
 import { useId, useState } from "react"
 import { api } from "../lib/api"
 import { dayOf } from "../lib/customers"
-import {
-  alertText,
-  floorsOf,
-  type PriceAlert,
-  priceAlert,
-} from "../lib/price-alert"
+import { alertText, floorsOf, type PriceAlert, priceAlert } from "../lib/price-alert"
 import { axesOf, costOriginText, same, sameText } from "../lib/product"
 import { daysWindow, flashWindow, type Promo, promoSummary } from "../lib/promotions"
 import { currencySymbol, type DeliveryMethod, money, moneyInput, readMoney } from "../lib/store"
@@ -323,7 +318,6 @@ const shortDate = (iso: string) => {
   return `${Number(d)} ${months[Number(m) - 1] ?? ""}`
 }
 
-
 interface Simulation {
   variantName: string
   quantity: number
@@ -391,7 +385,10 @@ function ProductPromotions() {
           const item = promo.items.find((i) => i.productId === sheet.id)
           return (
             <div key={promo.id} className="flex flex-wrap items-center gap-2 px-3 py-2.5 text-sm">
-              <Link to={`/s/${store.id}/promotions?id=${promo.id}`} className="font-medium hover:underline">
+              <Link
+                to={`/s/${store.id}/promotions?id=${promo.id}`}
+                className="font-medium hover:underline"
+              >
                 {promo.name}
               </Link>
               <Badge variant={promo.state === "active" ? "success" : "outline"}>

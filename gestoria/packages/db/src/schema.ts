@@ -958,7 +958,9 @@ export const product = pgTable(
       "product_category_check",
       sql`${table.category} is null or char_length(btrim(${table.category})) between 1 and 60`,
     ),
-    check("product_description_check", sql`char_length(${table.description}) <= 2000`),
+    // Lo guardado lleva las marcas del formato (`*`, «- »): el tope de 2000 letras visibles lo
+    // cuenta la API (`visibleLength`); aquí, un techo para el texto con sus marcas.
+    check("product_description_check", sql`char_length(${table.description}) <= 4000`),
     check("product_price_check", sql`${table.listPriceCents} > 0`),
     check(
       "product_min_price_check",
@@ -998,7 +1000,7 @@ export const RECEIPT_TYPES = [...PHOTO_TYPES, "application/pdf"] as const
 export type ReceiptType = (typeof RECEIPT_TYPES)[number]
 /** Lo más que pesa una foto (la pantalla la achica antes de subirla) y cuántas lleva un producto. */
 export const MAX_PHOTO_BYTES = 1_500_000
-export const MAX_PRODUCT_PHOTOS = 8
+export const MAX_PRODUCT_PHOTOS = 12
 
 /**
  * Las fotos y los videos del producto van al almacenamiento (ADR 0236), no a la base: la base
@@ -1382,7 +1384,7 @@ export const bulkLoadItem = pgTable(
   (table) => [
     check(
       "bulk_load_item_check",
-      sql`${inList("state", BULK_ITEM_STATES)} and char_length(${table.name}) <= 120 and (${table.category} is null or char_length(${table.category}) <= 60) and char_length(${table.description}) <= 2000 and (${table.doubt} is null or char_length(${table.doubt}) <= 200) and (${table.listPriceCents} is null or ${table.listPriceCents} between 1 and 100000000) and jsonb_typeof(${table.options}) = 'array' and jsonb_typeof(${table.variants}) = 'array' and jsonb_array_length(${table.variants}) <= 200`,
+      sql`${inList("state", BULK_ITEM_STATES)} and char_length(${table.name}) <= 120 and (${table.category} is null or char_length(${table.category}) <= 60) and char_length(${table.description}) <= 4000 and (${table.doubt} is null or char_length(${table.doubt}) <= 200) and (${table.listPriceCents} is null or ${table.listPriceCents} between 1 and 100000000) and jsonb_typeof(${table.options}) = 'array' and jsonb_typeof(${table.variants}) = 'array' and jsonb_array_length(${table.variants}) <= 200`,
     ),
     foreignKey({
       name: "bulk_load_item_load_fkey",

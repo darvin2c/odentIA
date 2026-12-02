@@ -26,7 +26,7 @@ export function PreviewDrawer({ onClose }: { onClose: () => void }) {
   }, [page, choice])
   const url = page?.store.link
     ? `${page.store.link}.gestoria24.com/${page.product.slug ?? sheet.id}`
-    : "Tu link todavía no tiene nombre"
+    : "Tu enlace todavía no tiene nombre"
   return (
     <DetailDrawer
       open

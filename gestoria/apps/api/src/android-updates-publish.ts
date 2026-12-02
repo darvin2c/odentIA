@@ -71,4 +71,6 @@ if (
 )
   throw new Error("La llave de firma no corresponde al certificado de la app.")
 writeUpdate(update, out)
-console.log(`Actualización ${version} (${update.published.id}) lista para la base ${runtimeVersion}.`)
+console.log(
+  `Actualización ${version} (${update.published.id}) lista para la base ${runtimeVersion}.`,
+)

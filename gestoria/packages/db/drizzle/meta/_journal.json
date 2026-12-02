@@ -939,6 +939,13 @@
       "when": 1796177366750,
       "tag": "0149_comprobantes_emitay",
       "breakpoints": true
+    },
+    {
+      "idx": 150,
+      "version": "7",
+      "when": 1796187992330,
+      "tag": "0150_descripcion_con_formato_y_12_fotos",
+      "breakpoints": true
     }
   ]
 }

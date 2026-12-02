@@ -173,10 +173,7 @@ async function pairedIn(tx: Db, storeId: string, value: string) {
     .select({ name: accountCopy.name, image: accountCopy.image })
     .from(accountCopy)
     .where(eq(accountCopy.userId, userId))
-  const [profile] = await tx
-    .select()
-    .from(courierProfile)
-    .where(eq(courierProfile.userId, userId))
+  const [profile] = await tx.select().from(courierProfile).where(eq(courierProfile.userId, userId))
   const name = (profile?.name ?? account?.name ?? "").trim().slice(0, 80).trim()
   return {
     usable,
@@ -248,8 +245,7 @@ export async function addPairedCourier(
           ),
         )
         .for("update")
-      if (!row)
-        throw new StoreError(404, "NOT_FOUND", "Ese repartidor ya no está o ya usa la app")
+      if (!row) throw new StoreError(404, "NOT_FOUND", "Ese repartidor ya no está o ya usa la app")
       existing = row.id
     }
     const courierId = existing ?? randomUUID()

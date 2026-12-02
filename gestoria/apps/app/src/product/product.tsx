@@ -366,7 +366,6 @@ function ProductSheet({
   const [deleting, setDeleting] = useState(false)
   const [trying, setTrying] = useState(false)
   const [previewing, setPreviewing] = useState(false)
-  const [asking, setAsking] = useState(false)
   const pending = fichaStore.pendingCount()
   const industry = templates.find((t) => t.id === draft.industry) ?? null
   const unit = industry?.unit ?? "unidades"
@@ -516,15 +515,6 @@ function ProductSheet({
   }
 
   const menu = [
-    ...(edit
-      ? [
-          {
-            label: "Completar con la IA",
-            icon: <Sparkles aria-hidden />,
-            onSelect: () => setAsking(true),
-          },
-        ]
-      : []),
     {
       label: "Buscar en la ficha",
       icon: <Search aria-hidden />,
@@ -626,7 +616,6 @@ function ProductSheet({
         edit={edit}
         store={fichaStore}
       >
-        {asking ? <AskNow onDone={() => setAsking(false)} /> : null}
         {/* El ancho de la ficha, no el de la ventana: con un panel al lado, las columnas se acomodan. */}
         <div
           className={cn(
@@ -711,7 +700,7 @@ function ProductSheet({
             </>
           )}
 
-          <IaBar />
+          <IaBar photoCount={sheet.photos.length} />
 
           {!edit ? (
             <PageNotice tone="aviso" label="Solo lectura">
@@ -816,17 +805,6 @@ function ProductSheet({
       </ProductSheetAiProvider>
     </ProductSheetContext.Provider>
   )
-}
-
-/** «Completar con la IA» desde el menú: pide una vez y se va. */
-function AskNow({ onDone }: { onDone: () => void }) {
-  const ia = useProductSheetAi()
-  // biome-ignore lint/correctness/useExhaustiveDependencies: una sola vez al abrir
-  useEffect(() => {
-    ia.ask()
-    onDone()
-  }, [])
-  return null
 }
 
 function DeleteProduct({ onClose }: { onClose: () => void }) {

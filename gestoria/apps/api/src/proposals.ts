@@ -45,6 +45,7 @@ import {
   uuidOr404,
 } from "./catalog.js"
 import { agentStopIn, countPhotoLook } from "./contract.js"
+import { DESCRIPTION_MAX, formattedText } from "./description.js"
 import type { Storage } from "./files.js"
 import { INDUSTRIES, type TemplateField, templateIn } from "./industries.js"
 import { photoFile } from "./keys.js"
@@ -488,7 +489,7 @@ export async function proposeGroups(
 }
 
 export const rewriteInput = z.object({
-  text: z.string().trim().min(3, "Escribe algo para mejorar").max(2000, "Máximo 2000 caracteres"),
+  text: formattedText(DESCRIPTION_MAX).pipe(z.string().min(3, "Escribe algo para mejorar")),
 })
 
 /**
@@ -908,7 +909,10 @@ async function useOnProductIn(
       person,
       storeId,
       productId,
-      patchOf({ ...(industry && reason === FROM_AI ? { industry } : {}), industryData: { [key]: value } }),
+      patchOf({
+        ...(industry && reason === FROM_AI ? { industry } : {}),
+        industryData: { [key]: value },
+      }),
       reason,
     )
   }

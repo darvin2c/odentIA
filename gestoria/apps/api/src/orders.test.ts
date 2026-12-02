@@ -721,7 +721,13 @@ describe("el link de pago (Mercado Pago entrando a la cuenta, con un proveedor c
     const shown = (await summary.json()) as Json
     expect(shown).not.toHaveProperty("address")
     // Cómo llega sin la dirección: el método, el tipo, la zona, el día y la franja; nunca el teléfono.
-    expect(Object.keys(shown.delivery as Json).sort()).toEqual(["name", "on", "slot", "type", "zone"])
+    expect(Object.keys(shown.delivery as Json).sort()).toEqual([
+      "name",
+      "on",
+      "slot",
+      "type",
+      "zone",
+    ])
     expect(JSON.stringify(shown)).not.toMatch(/9\d{8}/)
     expect((await app.request(SERVER + path.replace("calzadosrosa", "otratienda"))).status).toBe(
       404,

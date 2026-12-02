@@ -343,7 +343,10 @@ export async function promotionProfitsIn(
  * de dos días, en días enteros. Una de 1 hora se compara con la hora de antes, no con 7 días.
  */
 export function comparisonHours(startsAt: Date, endsAt: Date, now: Date) {
-  const upTo = now.getTime() > startsAt.getTime() ? Math.min(now.getTime(), endsAt.getTime()) : endsAt.getTime()
+  const upTo =
+    now.getTime() > startsAt.getTime()
+      ? Math.min(now.getTime(), endsAt.getTime())
+      : endsAt.getTime()
   const hours = Math.max(1, Math.ceil((upTo - startsAt.getTime()) / HOUR))
   return hours > 48 ? Math.ceil(hours / 24) * 24 : hours
 }

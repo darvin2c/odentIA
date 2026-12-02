@@ -110,7 +110,11 @@ export function bestPromotionFor<P extends PricedPromotion>(
       { ...variant, promotion, percentOff: percentOffOf(promotion) },
       productQuantity,
     ).cents
-    if (!best || cents < best.cents || (cents === best.cents && promotion.value > best.promotion.value))
+    if (
+      !best ||
+      cents < best.cents ||
+      (cents === best.cents && promotion.value > best.promotion.value)
+    )
       best = { promotion, cents }
   }
   return best?.promotion ?? null

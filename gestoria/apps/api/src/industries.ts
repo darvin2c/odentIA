@@ -11,6 +11,7 @@ import {
 import { and, asc, eq } from "drizzle-orm"
 import { z } from "zod"
 import type { Person } from "./account.js"
+import { formattedText } from "./description.js"
 import { inStore, StoreError } from "./stores.js"
 import { sameText } from "./text.js"
 
@@ -210,12 +211,13 @@ export const INDUSTRIES: Record<ProductIndustry, Industry> = {
       },
       {
         key: "nso",
-        label: "Registro sanitario (NSO de DIGEMID)",
+        // Sin país: cada tienda escribe el registro de su país (lienzo de la ficha y la vitrina, tablero 06).
+        label: "Registro sanitario",
         type: "text",
         needed: true,
         visible: "etiqueta",
-        ask: "¿Cuál es su NSO? Está en el envase.",
-        keys: ["registro", "nso", "digemid", "original", "sanitario"],
+        ask: "¿Cuál es su registro sanitario? Está en el envase.",
+        keys: ["registro", "original", "sanitario"],
       },
     ],
   },
@@ -241,7 +243,7 @@ export const INDUSTRIES: Record<ProductIndustry, Industry> = {
         type: "option",
         options: ["Nuevo", "Caja abierta", "Reacondicionado"],
         needed: true,
-        ask: "¿Es nuevo, de caja abierta o reacondicionado? La ley pide decirlo.",
+        ask: "¿Es nuevo, de caja abierta o reacondicionado?",
         keys: ["nuevo", "original", "usado", "reacondicionado", "caja"],
       },
       {
@@ -546,7 +548,8 @@ function valueSchema(field: TemplateField): z.ZodType<IndustryValue> {
       case "number":
         return measure
       case "text":
-        return z.string().trim().min(1).max(500, "Máximo 500 caracteres")
+        // Un texto corto puede llevar su lista («- Paño húmedo»): cuenta lo que se ve.
+        return formattedText(500).pipe(z.string().min(1))
       case "by_size":
         return z
           .record(z.string().trim().min(1).max(30), measure)
@@ -610,7 +613,7 @@ export function isAnswered(value: IndustryValue | undefined): boolean {
 /* ------------------------------------------------- qué tan lista está para Sofi */
 
 export interface ReadinessItem {
-  /** Lo que mira: `precio`, `stock`, `fotos`, `dato:<clave>`, `ofertas`, `palabras`, `paquete`. */
+  /** Lo que mira: `precio`, `stock`, `fotos`, `dato:<clave>`, `ofertas`, `palabras`. */
   id: string
   label: string
   ok: boolean
@@ -636,7 +639,6 @@ export interface ReadinessInput {
   /** Si Sofi puede ofrecer algo (envío, unos soles, un regalo, la 2.ª unidad). */
   offersSomething: boolean
   keywordCount: number
-  hasPackage: boolean
 }
 
 /**
@@ -673,7 +675,7 @@ export function readinessOf(input: ReadinessInput) {
     })),
     { id: "ofertas", label: "Lo que puede ofrecer", ok: input.offersSomething, needed: false },
     { id: "palabras", label: "Cómo la buscan", ok: input.keywordCount > 0, needed: false },
-    { id: "paquete", label: "Paquete para la agencia", ok: input.hasPackage, needed: false },
+    // El peso y las medidas para el envío no cuentan: hoy nada los usa (decisión 3 del lienzo).
   ]
   const neededMissing = items.filter((i) => i.needed && !i.ok)
   const extraMissing = items.filter((i) => !i.needed && !i.ok)

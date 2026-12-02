@@ -45,6 +45,7 @@ import {
 import { z } from "zod"
 import type { Person } from "./account.js"
 import { isAgent } from "./agent.js"
+import { descriptionText } from "./description.js"
 import {
   applyIndustryData,
   INDUSTRIES,
@@ -237,7 +238,7 @@ const productFields = {
     .max(60, "Máximo 60 caracteres")
     .nullable()
     .transform((c) => c || null),
-  description: z.string().trim().max(2000, "Máximo 2000 caracteres"),
+  description: descriptionText,
   listPriceCents: money,
   minPriceCents: money.nullable(),
   options,
@@ -568,7 +569,6 @@ export async function catalog(appDb: Db, person: Person, storeId: string) {
           industryData: p.industryData,
           offersSomething: p.offerDelivery || p.offerDiscount || p.offerSecondUnit || !!p.offerGift,
           keywordCount: p.keywords.length,
-          hasPackage: p.packageWeightG !== null && p.packageLengthMm !== null,
         })
         return {
           id: p.id,
@@ -864,7 +864,6 @@ export async function detailIn(tx: Db, storeId: string, productId: string) {
       industryData: row.industryData,
       offersSomething: offers.delivery || offers.discount || offers.secondUnit || !!offers.gift,
       keywordCount: row.keywords.length,
-      hasPackage: pkg.weightG !== null && pkg.lengthMm !== null,
     }),
     fromCents: prices.length ? Math.min(...prices) : row.listPriceCents,
     toCents: prices.length ? Math.max(...prices) : row.listPriceCents,

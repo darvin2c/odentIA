@@ -250,8 +250,7 @@ const lowerFirst = (text: string) => text.charAt(0).toLowerCase() + text.slice(1
 
 /** Cómo paga antes si no se puede al recibir: su link, o la captura, o lo que diga una persona. */
 export function payBeforeWords(ways: Pick<OnDeliveryWays, "link" | "captures">): string {
-  if (ways.link)
-    return "Te dejo tu link de pago: pagas en línea y tu pedido sale igual en su día."
+  if (ways.link) return "Te dejo tu link de pago: pagas en línea y tu pedido sale igual en su día."
   if (ways.captures.length > 0)
     return `Puedes pagarlo antes por ${listOf(ways.captures)} y me mandas la captura: tu pedido sale igual en su día.`
   return "Una persona de la tienda te dice cómo pagarlo antes, y tu pedido sale igual en su día."

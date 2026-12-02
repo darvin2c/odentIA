@@ -1,4 +1,3 @@
-import { joinByVariant } from "./pricing.js"
 import {
   accountCopy,
   type CustomerEventAction,
@@ -34,6 +33,7 @@ import {
 import { computedOf, whoLine } from "./customer-metrics.js"
 import { type ConsentView, customerProfileIn, measureCatalogIn } from "./customer-profile.js"
 import { type OrderStep, stepSql } from "./order-steps.js"
+import { joinByVariant } from "./pricing.js"
 import { creditLeft, creditsOfIn } from "./store-credit.js"
 import { inStore, StoreError } from "./stores.js"
 import { storeClockIn } from "./time.js"

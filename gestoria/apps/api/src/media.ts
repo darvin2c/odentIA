@@ -582,7 +582,9 @@ export async function productMedia(
               cutout: p.cutoutId
                 ? {
                     thumbnail: (await sign(photoFile(cutoutFolder(key, p.cutoutId), "thumbnail")))!,
-                    storefront: (await sign(photoFile(cutoutFolder(key, p.cutoutId), "storefront")))!,
+                    storefront: (await sign(
+                      photoFile(cutoutFolder(key, p.cutoutId), "storefront"),
+                    ))!,
                   }
                 : null,
             }

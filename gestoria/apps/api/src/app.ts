@@ -17,34 +17,6 @@ import type { JWTVerifyGetKey } from "jose"
 import sharp from "sharp"
 import { ZodError, type z, z as zod } from "zod"
 import {
-  assertTaxSnapshotMutable,
-  correctionInput,
-  correctionOf,
-  queueCorrection,
-  queueSale,
-  recoverTaxDocument,
-  resendTaxSale,
-  saleInput,
-  salePdfKey,
-  taxAttention,
-  taxDocumentPdf,
-  taxDocumentsOf,
-} from "./tax/service.js"
-import {
-  disconnectTax,
-  issueTaxTrial,
-  lookupTaxpayer,
-  saveTaxCredentials,
-  saveTaxSettings,
-  type TaxDeps,
-  taxCredentialsInput,
-  taxSettings,
-  taxSettingsInput,
-  taxTrialPdf,
-  taxpayerLookupInput,
-  trialTaxInput,
-} from "./tax/settings.js"
-import {
   type AccountConfig,
   AccountError,
   accountKeys,
@@ -555,6 +527,34 @@ import {
   storeSummary,
   storeTeam,
 } from "./stores.js"
+import {
+  assertTaxSnapshotMutable,
+  correctionInput,
+  correctionOf,
+  queueCorrection,
+  queueSale,
+  recoverTaxDocument,
+  resendTaxSale,
+  saleInput,
+  salePdfKey,
+  taxAttention,
+  taxDocumentPdf,
+  taxDocumentsOf,
+} from "./tax/service.js"
+import {
+  disconnectTax,
+  issueTaxTrial,
+  lookupTaxpayer,
+  saveTaxCredentials,
+  saveTaxSettings,
+  type TaxDeps,
+  taxCredentialsInput,
+  taxpayerLookupInput,
+  taxSettings,
+  taxSettingsInput,
+  taxTrialPdf,
+  trialTaxInput,
+} from "./tax/settings.js"
 import {
   addCourier,
   courierAddInput,

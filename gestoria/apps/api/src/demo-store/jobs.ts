@@ -1,7 +1,7 @@
 import {
   accountCopy,
-  DEMO_STORE_KINDS,
   type Db,
+  DEMO_STORE_KINDS,
   store,
   storeDemoBuild,
   storeMember,

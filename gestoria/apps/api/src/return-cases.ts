@@ -1,4 +1,3 @@
-import { joinByVariant } from "./pricing.js"
 import {
   type CaseLine,
   customerCredit,
@@ -82,6 +81,7 @@ import {
 import { linkStateIn, linkTokenIn } from "./payment-gateway.js"
 import { LINK_REVOKED, type LinkRefund } from "./payment-link.js"
 import { can, type StoreSeat } from "./permissions.js"
+import { joinByVariant } from "./pricing.js"
 import {
   type CaseFacts,
   checkPolicy,
@@ -559,7 +559,9 @@ function cardText(
       ? take.productName === back.productName
         ? `${back.variantName.split(" · ").at(-1)} → ${take.variantName.split(" · ").at(-1)}`
         : `${back.productName} → ${take.productName}`
-      : joinByVariant(priced.back).map((b) => itemName(b.productName, b.variantName, b.quantity)).join(", ")
+      : joinByVariant(priced.back)
+          .map((b) => itemName(b.productName, b.variantName, b.quantity))
+          .join(", ")
   const plata =
     check.dueCents > 0
       ? `${money(check.dueCents)} por cobrar`
