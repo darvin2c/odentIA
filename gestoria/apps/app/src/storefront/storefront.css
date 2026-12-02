@@ -3693,3 +3693,114 @@ html.sofi-open .vp.web .sofi-cab {
   font-weight: 600;
   color: var(--ink);
 }
+
+/* Lo que la tienda escribió, en secciones que se abren (tablero 07). */
+.vp .vp-sections {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.vp .vp-sections details {
+  background: var(--surface);
+  border-radius: 16px;
+  padding: 0 14px;
+  box-shadow: 0 0 0 1px var(--line);
+}
+.vp .vp-sections summary {
+  min-height: 48px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-weight: 700;
+  cursor: pointer;
+  list-style: none;
+}
+.vp .vp-sections summary::-webkit-details-marker {
+  display: none;
+}
+.vp .vp-sections summary::after {
+  content: "+";
+  font-size: 20px;
+  color: var(--ink2);
+}
+.vp .vp-sections details[open] summary::after {
+  content: "−";
+}
+.vp .vp-sections details > :not(summary) {
+  padding-bottom: 14px;
+}
+.vp .vp-sections .datos-e {
+  margin: 0;
+  gap: 8px;
+}
+.vp .vp-sections .puntos {
+  margin: 0;
+  padding-left: 20px;
+  list-style: disc;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+/* Junto a las tallas: el enlace a la guía y cómo calza. */
+.vp .opc .t.con-guia {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.vp .opc .t.con-guia .vp-link {
+  min-height: 44px;
+}
+.vp .opc .calce {
+  color: var(--ink2);
+  font-size: 14px;
+}
+/* La guía de tallas: una tabla que se desliza de lado si no entra, con la talla elegida. */
+.vp .vp-guia {
+  overflow-x: auto;
+  margin: 0 0 12px;
+}
+.vp .vp-guia table {
+  border-collapse: collapse;
+  font-size: 14px;
+  min-width: 100%;
+}
+.vp .vp-guia th,
+.vp .vp-guia td {
+  padding: 8px 10px;
+  text-align: center;
+  white-space: nowrap;
+  border-bottom: 1px solid var(--line);
+}
+.vp .vp-guia th[scope="row"] {
+  text-align: left;
+  font-weight: 700;
+  position: sticky;
+  left: 0;
+  background: var(--surface);
+}
+.vp .vp-guia .on {
+  background: var(--soft);
+  font-weight: 700;
+}
+/* Doce fotos: «1 / 12» sobre la grande y «+7» en la última miniatura. */
+.vp .vp-big .cuenta {
+  position: absolute;
+  right: 10px;
+  bottom: 10px;
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: rgb(0 0 0 / 0.55);
+  color: #fff;
+  font-size: 12.5px;
+  font-weight: 600;
+}
+.vp .vp-thumbs button.mas {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 700;
+  color: var(--ink2);
+  background: var(--soft);
+}

@@ -121,6 +121,16 @@ export interface Showcase {
     /** «Garantía: 18 meses»; nulo si el producto se vende sin garantía. */
     warranty: string | null
     facts: { label: string; value: string }[]
+    /** Cada dato en un solo lugar (tablero 07): cómo calza, la guía de tallas, cuidados, detalles. */
+    sections: {
+      fit: string | null
+      sizeGuide: {
+        sizes: string[]
+        rows: { label: string; unit: string | null; values: (number | null)[] }[]
+      } | null
+      care: string[]
+      details: { label: string; value: string }[]
+    }
     combina: {
       id: string
       name: string
@@ -360,7 +370,7 @@ export function bubble(
   if (left)
     return { text: `${left[0]!.toUpperCase()}${left.slice(1)}.`, action: null, promo: false }
   if (product.stateText) return { text: `${product.stateText}.`, action: null, promo: false }
-  const fact = product.facts[0]
+  const fact = product.sections.details[0]
   if (fact)
     return { text: `${fact.label}: ${fact.value.toLowerCase()}.`, action: null, promo: false }
   return {

@@ -35,6 +35,7 @@ import { returnPolicyIn } from "./return-cases.js"
 import { policyLines } from "./return-policy.js"
 import { COLLECTION_RANK } from "./settings.js"
 import { dateWords, valueText } from "./sofi/product-sheet.js"
+import { showcaseSections } from "./storefront-sections.js"
 import { contactLinks } from "./store-rules.js"
 import { inStore } from "./stores.js"
 import { dayIn, storeClockIn } from "./time.js"
@@ -398,6 +399,12 @@ export async function showcaseIn(
           (f): f is { label: string; value: string } =>
             !!f.value?.trim() && f.value !== "No aplica",
         ),
+      // Cada dato en un solo lugar (tablero 07): cómo calza, la guía de tallas, cuidados, detalles.
+      sections: showcaseSections(
+        template,
+        row.industryData,
+        sizeIndex < 0 ? [] : row.options[sizeIndex]!.values,
+      ),
       combina: await Promise.all(
         others.map(async (o) => {
           const key = firstPhotos.find((p) => p.productId === o.id)?.objectKey

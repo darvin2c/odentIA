@@ -191,30 +191,98 @@ export function Description({
 }
 
 /**
- * Los datos del rubro que la tienda llenó, uno por línea («Material: Cuero»). Sin datos no sale.
- * Va dos veces en la ficha (bajo la descripción en computadora, tras «Agregar» en celular) y el
- * CSS muestra solo una, así el lector de pantalla la oye una vez.
+ * Lo que la tienda escribió, en secciones que se abren (tablero 07): «Detalles» entra abierta,
+ * «Cuidados» y «Garantía y cambios» cerradas, igual en todas las tiendas. Solo sale la sección que
+ * tiene algo: nunca un título sin contenido.
  */
-export function VpDetails({
-  facts,
-  where,
+export function VpSections({
+  details,
+  care,
+  warranty,
+  returnLine,
 }: {
-  facts: { label: string; value: string }[]
-  where: "web" | "cel"
+  details: { label: string; value: string }[]
+  care: string[]
+  warranty: string | null
+  returnLine: string | null
 }) {
-  const filled = facts.filter((f) => f.value.trim())
-  if (filled.length === 0) return null
+  if (!details.length && !care.length && !warranty && !returnLine) return null
   return (
-    <section className={`vp-det ${where}`} aria-label="Detalles">
-      <h2>Detalles</h2>
-      <ul className="datos-e">
-        {filled.map((f) => (
-          <li key={f.label}>
-            <b>{f.label}:</b> {f.value}
-          </li>
-        ))}
-      </ul>
-    </section>
+    <div className="vp-sections">
+      {details.length ? (
+        <details open>
+          <summary>Detalles</summary>
+          <ul className="datos-e">
+            {details.map((f) => (
+              <li key={f.label}>
+                <b>{f.label}:</b> {f.value}
+              </li>
+            ))}
+          </ul>
+        </details>
+      ) : null}
+      {care.length ? (
+        <details>
+          <summary>Cuidados</summary>
+          <ul className="puntos">
+            {care.map((line) => (
+              <li key={line}>{line}</li>
+            ))}
+          </ul>
+        </details>
+      ) : null}
+      {warranty || returnLine ? (
+        <details>
+          <summary>Garantía y cambios</summary>
+          <div className="vp-col" style={{ gap: 6 }}>
+            {warranty ? <p>{warranty}</p> : null}
+            {returnLine ? <p>{returnLine}</p> : null}
+          </div>
+        </details>
+      ) : null}
+    </div>
+  )
+}
+
+/** «Guía de tallas»: una tabla de verdad, que no se sale de la pantalla, con la talla elegida. */
+export function VpSizeGuide({
+  guide,
+  chosen,
+  columnLabel,
+}: {
+  guide: NonNullable<Showcase["product"]["sections"]["sizeGuide"]>
+  chosen: string | null
+  columnLabel: string
+}) {
+  const num = (n: number | null, unit: string | null) =>
+    n === null ? "—" : `${String(n).replace(".", ",")}${unit ? ` ${unit}` : ""}`
+  return (
+    <div className="vp-guia">
+      <table>
+        <thead>
+          <tr>
+            <th scope="row">{columnLabel}</th>
+            {guide.sizes.map((size) => (
+              <th key={size} scope="col" className={cn(size === chosen && "on")}>
+                {size}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {guide.rows.map((row) => (
+            <tr key={row.label}>
+              <th scope="row">{row.label}</th>
+              {row.values.map((v, i) => (
+                <td key={guide.sizes[i]} className={cn(guide.sizes[i] === chosen && "on")}>
+                  {num(v, row.unit)}
+                </td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
   )
 }
 
@@ -602,6 +670,7 @@ export function VpProductOptions({
   onChoose,
   onQuantity,
   onChat,
+  onGuide,
   sizesRef,
 }: {
   page: Showcase
@@ -610,6 +679,8 @@ export function VpProductOptions({
   onChoose: (choice: Choice) => void
   onQuantity: (next: number) => void
   onChat?: () => void
+  /** Abre la hoja «Guía de tallas». */
+  onGuide?: () => void
   sizesRef?: React.RefObject<HTMLDivElement | null>
 }) {
   const { product } = page
@@ -649,7 +720,14 @@ export function VpProductOptions({
 
       {product.sizes.length > 1 ? (
         <>
-          <p className="t">{colLabel}</p>
+          <p className="t con-guia">
+            {colLabel}
+            {product.sections.sizeGuide && onGuide ? (
+              <button type="button" className="vp-link en" onClick={onGuide}>
+                Guía de tallas
+              </button>
+            ) : null}
+          </p>
           <div className="tallas" ref={sizesRef} role="group" aria-label={colLabel}>
             {product.sizes.map((size) => {
               const variant = variantOf(page, { color: choice.color, size })
@@ -670,6 +748,7 @@ export function VpProductOptions({
               )
             })}
           </div>
+          {product.sections.fit ? <p className="calce">{product.sections.fit}</p> : null}
           {chosen?.available ? (
             <p className={cn("quedan", chosen.left ? "pocas" : undefined)}>
               {chosen.left
@@ -747,12 +826,7 @@ function defaultProductFaqs(page: Showcase): { question: string; answer: string 
       answer: `${lines.join(". ")}.`,
     })
   }
-  if (!list.some((q) => /cambio|queda|devol/i.test(q.question)) && store.returnLine) {
-    list.push({
-      question: "¿Y si quiero cambiarlo?",
-      answer: store.returnLine,
-    })
-  }
+  // Los cambios ya no son una pregunta: se unen a «Garantía y cambios» (tablero 07).
   return list.slice(0, 4)
 }
 
@@ -776,6 +850,7 @@ function ProductSurface(props: ProductPageProps & { forceWeb?: boolean }) {
   const now = useNow(Boolean(deal))
   const [quantity, setQuantity] = useState(1)
   const [selectedMedia, setSelectedMedia] = useState(0)
+  const [guide, setGuide] = useState(false)
   const sizesRef = useRef<HTMLDivElement>(null)
 
   // Al cambiar de color o de producto vuelve a la primera foto.
@@ -900,7 +975,7 @@ function ProductSurface(props: ProductPageProps & { forceWeb?: boolean }) {
             <div className="vp-pdp">
               {mediaItems.length > 1 ? (
                 <div className="vp-thumbs" role="group" aria-label="Fotos">
-                  {mediaItems.map((item, j) => (
+                  {mediaItems.slice(0, mediaItems.length > 6 ? 5 : 6).map((item, j) => (
                     <button
                       key={item.id}
                       type="button"
@@ -911,6 +986,16 @@ function ProductSurface(props: ProductPageProps & { forceWeb?: boolean }) {
                       <img src={item.thumb} alt="" />
                     </button>
                   ))}
+                  {mediaItems.length > 6 ? (
+                    <button
+                      type="button"
+                      className={cn("mas", selectedMedia >= 5 && "on")}
+                      aria-label={`Ver ${mediaItems.length - 5} fotos más`}
+                      onClick={() => setSelectedMedia(selectedMedia >= 5 ? selectedMedia : 5)}
+                    >
+                      +{mediaItems.length - 5}
+                    </button>
+                  ) : null}
                 </div>
               ) : (
                 <div className="vp-thumbs" aria-hidden="true" />
@@ -939,7 +1024,25 @@ function ProductSurface(props: ProductPageProps & { forceWeb?: boolean }) {
                     {fmtTime(current.durationMs)}
                   </span>
                 ) : null}
+                {/* Con una sola foto no hay contador. */}
+                {mediaItems.length > 1 ? (
+                  <span className="cuenta" aria-hidden="true">
+                    {selectedMedia + 1} / {mediaItems.length}
+                  </span>
+                ) : null}
               </div>
+              {guide && product.sections.sizeGuide ? (
+                <VpSheet title="Guía de tallas" onClose={() => setGuide(false)}>
+                  <VpSizeGuide
+                    guide={product.sections.sizeGuide}
+                    chosen={choice.size}
+                    columnLabel={colLabel}
+                  />
+                  <button type="button" className="vp-btn" onClick={() => setGuide(false)}>
+                    Listo
+                  </button>
+                </VpSheet>
+              ) : null}
 
               <div className="vp-side">
                 <div className="vp-col" style={{ gap: 6 }}>
@@ -954,15 +1057,12 @@ function ProductSurface(props: ProductPageProps & { forceWeb?: boolean }) {
                   {product.descriptionBlocks.length ? (
                     <VpDescription blocks={product.descriptionBlocks} />
                   ) : null}
-                  {product.warranty ? <p className="vp-warranty">{product.warranty}</p> : null}
                   {tier ? (
                     <p className="quedan">
                       {tier.minQuantity} o más: {m(tier.unitCents)} cada uno
                     </p>
                   ) : null}
                 </div>
-
-                <VpDetails facts={product.facts} where="web" />
 
                 <VpSofiBubble mood={mood} hop={said.promo}>
                   {said.text}{" "}
@@ -1001,6 +1101,7 @@ function ProductSurface(props: ProductPageProps & { forceWeb?: boolean }) {
                   onChoose={onChoose}
                   onQuantity={setQuantity}
                   onChat={onChat}
+                  onGuide={() => setGuide(true)}
                   sizesRef={sizesRef}
                 />
 
@@ -1013,8 +1114,6 @@ function ProductSurface(props: ProductPageProps & { forceWeb?: boolean }) {
                     ? `Agregar al carrito · ${m(shown.priceCents * quantity)}`
                     : `Elige tu ${colLabel}`}
                 </button>
-
-                <VpDetails facts={product.facts} where="cel" />
 
                 {freeNote ? <VpFreeBar currency={store.currency} note={freeNote} /> : null}
 
@@ -1037,6 +1136,13 @@ function ProductSurface(props: ProductPageProps & { forceWeb?: boolean }) {
                     </li>
                   ) : null}
                 </ul>
+
+                <VpSections
+                  details={product.sections.details}
+                  care={product.sections.care}
+                  warranty={product.warranty}
+                  returnLine={store.returnLine ?? null}
+                />
               </div>
             </div>
 

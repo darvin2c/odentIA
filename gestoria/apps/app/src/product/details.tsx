@@ -508,9 +508,10 @@ function TemplateDrawer({
                             Personalizar
                           </span>
                           {row.own ? (
-                            <label className="flex flex-col gap-1.5 text-sm">
-                              Cambiar el nombre
+                            <div className="flex flex-col gap-1.5 text-sm">
+                              <span id={`nombre-${i}`}>Cambiar el nombre</span>
                               <Input
+                                aria-labelledby={`nombre-${i}`}
                                 value={row.label}
                                 maxLength={60}
                                 onChange={(e) =>
@@ -521,7 +522,7 @@ function TemplateDrawer({
                                   )
                                 }
                               />
-                            </label>
+                            </div>
                           ) : null}
                           <div className="flex flex-wrap items-center gap-2 text-sm">
                             Subir o bajar en la lista
