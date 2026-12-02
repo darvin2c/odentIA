@@ -953,6 +953,13 @@
       "when": 1796189210645,
       "tag": "0151_sofi_avisa_que_espera",
       "breakpoints": true
+    },
+    {
+      "idx": 152,
+      "version": "7",
+      "when": 1796189648718,
+      "tag": "0152_tipos_propios",
+      "breakpoints": true
     }
   ]
 }

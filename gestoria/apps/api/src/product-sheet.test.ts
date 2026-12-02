@@ -191,6 +191,67 @@ describe("la plantilla de cada rubro (decisión 1)", () => {
   })
 })
 
+describe("los tipos propios de la tienda (decisión 1 del lienzo «La ficha y la vitrina»)", () => {
+  it("«Velas» es un tipo suyo: con sus preguntas, en su lista, y un producto lo usa", async () => {
+    // Ventas no crea tipos; el Dueño sí, y escribir el nombre de nuevo usa el mismo.
+    expect((await call("lucia", "POST", `${base}/product-types`, { name: "Velas" })).status).toBe(
+      403,
+    )
+    const made = await call("rosa", "POST", `${base}/product-types`, { name: "Velas" })
+    expect(made.status).toBe(200)
+    expect(made.json).toEqual({ id: "own_velas", label: "Velas" })
+    expect((await call("rosa", "POST", `${base}/product-types`, { name: " velas " })).json.id).toBe(
+      "own_velas",
+    )
+    // El nombre de un tipo fijo usa el fijo: no se crea otro «Calzado».
+    expect((await call("rosa", "POST", `${base}/product-types`, { name: "Calzado" })).json.id).toBe(
+      "footwear",
+    )
+    // Sus preguntas son todas de la tienda.
+    const saved = await call("rosa", "PATCH", `${base}/templates/own_velas`, {
+      fields: [
+        { label: "Aroma", type: "text", needed: true },
+        { label: "Cuánto dura encendida", type: "text", needed: false },
+      ],
+    })
+    expect(saved.status).toBe(200)
+    expect(saved.json.template.fields.map((f: { key: string }) => f.key)).toEqual([
+      "aroma",
+      "cuanto_dura_encendida",
+    ])
+    const list = await call("lucia", "GET", `${base}/templates`)
+    const velas = list.json.industries.find((r: { id: string }) => r.id === "own_velas")
+    expect(velas).toMatchObject({ label: "Velas", ownType: true })
+    expect(velas.fields.map((f: { label: string }) => f.label)).toEqual([
+      "Aroma",
+      "Cuánto dura encendida",
+    ])
+    // Un producto lo usa y guarda sus datos contra esa plantilla.
+    const id = await newProduct("Vela de soya lavanda", 3500, null)
+    const product = await call("rosa", "GET", `${base}/products/${id}`)
+    const put = await call("rosa", "PATCH", `${base}/products/${id}`, {
+      version: product.json.product.version,
+      industry: "own_velas",
+      industryData: { aroma: "Lavanda" },
+    })
+    expect(put.status).toBe(200)
+    expect(put.json.product).toMatchObject({
+      industry: "own_velas",
+      industryData: { aroma: "Lavanda" },
+    })
+    // Un tipo que no es de esta tienda no entra.
+    const again = await call("rosa", "GET", `${base}/products/${id}`)
+    expect(
+      (
+        await call("rosa", "PATCH", `${base}/products/${id}`, {
+          version: again.json.product.version,
+          industry: "own_otra_cosa",
+        })
+      ).status,
+    ).toBe(400)
+  })
+})
+
 describe("los datos del rubro y qué tan lista está para Sofi (decisión 2)", () => {
   let id = ""
   it("se guardan contra la plantilla, con «No aplica»; lo que no está en ella no entra", async () => {

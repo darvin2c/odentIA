@@ -789,6 +789,20 @@ export const PRODUCT_INDUSTRIES = [
   "home",
 ] as const
 export type ProductIndustry = (typeof PRODUCT_INDUSTRIES)[number]
+/**
+ * Un tipo que creó la tienda («Velas»; lienzo «La ficha del producto y la vitrina», decisión 1):
+ * su clave empieza con `own_` y su nombre está en `store_product_type`. Sus preguntas son todas
+ * de la tienda (`store_template_field`).
+ */
+export type OwnIndustry = `own_${string}`
+export type IndustryKey = ProductIndustry | OwnIndustry
+export const OWN_INDUSTRY_KEY = /^own_[a-z0-9_]{1,36}$/
+export const isOwnIndustry = (key: string): key is OwnIndustry => OWN_INDUSTRY_KEY.test(key)
+/** Un tipo fijo o uno de la tienda, en un check de la base. */
+const industryCheck = (column: string) =>
+  sql.raw(
+    `(${column} in (${PRODUCT_INDUSTRIES.map((r) => `'${r}'`).join(",")}) or ${column} ~ '${OWN_INDUSTRY_KEY.source}')`,
+  )
 
 /**
  * Lo que la tienda dice del producto (decisión 8). «Disponible» y «agotado» no se guardan: salen
@@ -852,8 +866,8 @@ export const product = pgTable(
      */
     colorOption: smallint("color_option"),
     /** El rubro de su plantilla; nulo: sin datos del rubro. */
-    legacyIndustry: text("rubro").$type<ProductIndustry>(),
-    industry: text("industry").$type<ProductIndustry>(),
+    legacyIndustry: text("rubro").$type<IndustryKey>(),
+    industry: text("industry").$type<IndustryKey>(),
     /** Los datos del rubro, por la clave de cada dato de la plantilla (`IndustryValue`). */
     legacyIndustryData: jsonb("rubro_data")
       .$type<Record<string, IndustryValue>>()
@@ -928,10 +942,7 @@ export const product = pgTable(
       "product_color_option_check",
       sql`${table.colorOption} is null or ${table.colorOption} between 0 and 2`,
     ),
-    check(
-      "product_rubro_check",
-      sql`${table.legacyIndustry} is null or ${inList("rubro", PRODUCT_INDUSTRIES)}`,
-    ),
+    check("product_rubro_check", sql`${table.legacyIndustry} is null or ${industryCheck("rubro")}`),
     check("product_rubro_data_check", sql`jsonb_typeof(${table.legacyIndustryData}) = 'object'`),
     check(
       "product_code_check",
@@ -2054,8 +2065,8 @@ export const storeTemplateField = pgTable(
   "store_template_field",
   {
     storeId: uuid("store_id").notNull(),
-    legacyIndustry: text("rubro").$type<ProductIndustry>().notNull().default(sql`NULL`),
-    industry: text("industry").$type<ProductIndustry>().notNull(),
+    legacyIndustry: text("rubro").$type<IndustryKey>().notNull().default(sql`NULL`),
+    industry: text("industry").$type<IndustryKey>().notNull(),
     key: text("key").notNull(),
     position: smallint("position").notNull(),
     needed: boolean("needed").notNull(),
@@ -2074,7 +2085,7 @@ export const storeTemplateField = pgTable(
       name: "store_template_field_pkey",
       columns: [table.storeId, table.legacyIndustry, table.key],
     }),
-    check("store_template_field_rubro_check", inList("rubro", PRODUCT_INDUSTRIES)),
+    check("store_template_field_rubro_check", industryCheck("rubro")),
     check("store_template_field_key_check", sql`${table.key} ~ '^[a-z][a-z0-9_]{0,39}$'`),
     check(
       "store_template_field_own_check",
@@ -2086,6 +2097,34 @@ export const storeTemplateField = pgTable(
     ),
     foreignKey({
       name: "store_template_field_store_id_fkey",
+      columns: [table.storeId],
+      foreignColumns: [store.id],
+    }).onDelete("cascade"),
+  ],
+)
+
+/**
+ * Los tipos de producto que creó la tienda (lienzo «La ficha del producto y la vitrina», decisión
+ * 1): «Velas» es un tipo suyo, no un cajón «Otro». Sus preguntas van en `store_template_field`
+ * con la misma clave. Se crean desde la ficha («Otro tipo: ponle nombre») y no se borran: los
+ * productos que lo usan lo siguen nombrando.
+ */
+export const storeProductType = pgTable(
+  "store_product_type",
+  {
+    storeId: uuid("store_id").notNull(),
+    key: text("key").$type<OwnIndustry>().notNull(),
+    name: text("name").notNull(),
+    createdBy: text("created_by").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    primaryKey({ name: "store_product_type_pkey", columns: [table.storeId, table.key] }),
+    uniqueIndex("store_product_type_name_idx").on(table.storeId, sql`lower(btrim(${table.name}))`),
+    check("store_product_type_key_check", sql.raw(`key ~ '${OWN_INDUSTRY_KEY.source}'`)),
+    check("store_product_type_name_check", sql`char_length(btrim(${table.name})) between 1 and 40`),
+    foreignKey({
+      name: "store_product_type_store_id_fkey",
       columns: [table.storeId],
       foreignColumns: [store.id],
     }).onDelete("cascade"),

@@ -1,5 +1,6 @@
 import {
   type Db,
+  isOwnIndustry,
   type ProductIndustry,
   product,
   store,
@@ -92,7 +93,9 @@ export async function profileFactsIn(tx: Db, storeId: string): Promise<StoreProf
     .select()
     .from(storeWhatsappProfile)
     .where(eq(storeWhatsappProfile.storeId, storeId))
-  const industry = (main?.industry as ProductIndustry | null | undefined) ?? null
+  // Un tipo propio de la tienda («Velas») no es una categoría de WhatsApp: queda sin categoría.
+  const raw = (main?.industry as string | null | undefined) ?? null
+  const industry = raw && !isOwnIndustry(raw) ? (raw as ProductIndustry) : null
   return {
     name: shop?.publicName || shop?.name || "",
     industry,

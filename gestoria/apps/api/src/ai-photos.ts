@@ -1,9 +1,14 @@
-import { type IndustryValue, PRODUCT_INDUSTRIES, type ProductIndustry } from "@gestoria/db"
+import {
+  type IndustryKey,
+  type IndustryValue,
+  PRODUCT_INDUSTRIES,
+  type ProductIndustry,
+} from "@gestoria/db"
 import { visibleLength } from "@odentia/text-format"
 import { z } from "zod"
 import { samplePhotosModel } from "./ai-photos-sample.js"
 import { DESCRIPTION_MAX } from "./description.js"
-import { applyIndustryData, INDUSTRIES, type TemplateField } from "./industries.js"
+import { applyIndustryData, industryOf, type TemplateField } from "./industries.js"
 import {
   type ChatModel,
   type ContentPart,
@@ -284,7 +289,7 @@ const LOOK_SCHEMA = {
 } as const
 
 /** Lo que la IA puede proponer de un rubro, como lo lee el modelo. */
-function industryLines(industry: ProductIndustry, fields: TemplateField[]) {
+function industryLines(industry: IndustryKey, fields: TemplateField[]) {
   const can = fields.filter((f) => f.visible && (f.type === "option" || f.type === "text"))
   const list = can.length
     ? can
@@ -294,7 +299,7 @@ function industryLines(industry: ProductIndustry, fields: TemplateField[]) {
         )
         .join("\n")
     : "  (ninguno)"
-  return `${industry} (${INDUSTRIES[industry].label}), datos que puedes proponer:\n${list}`
+  return `${industry} (${industryOf(industry).label}), datos que puedes proponer:\n${list}`
 }
 
 function photoParts(photos: PhotoIn[], detail: "low" | "high"): ContentPart[] {
@@ -326,9 +331,9 @@ function parseJson<T>(schema: z.ZodType<T>, reply: { content: string | null; usa
 export interface LookInput {
   photos: PhotoIn[]
   /** El rubro del producto; nulo: la IA lo propone de los de la tienda. */
-  industry: ProductIndustry | null
-  /** La plantilla de cada rubro como la tiene la tienda (`templateIn`). */
-  templates: Record<ProductIndustry, TemplateField[]>
+  industry: IndustryKey | null
+  /** La plantilla de cada rubro como la tiene la tienda (`templateIn`), también uno propio. */
+  templates: Partial<Record<IndustryKey, TemplateField[]>>
   /** Lo que el producto ya tiene: no se propone lo mismo ni se pregunta lo que ya respondió. */
   current?: {
     name?: string
@@ -359,7 +364,7 @@ export async function lookAtProduct(model: ChatModel, input: LookInput): Promise
   const photos = input.photos.slice(0, MAX_LOOK_PHOTOS)
   if (photos.length === 0) throw new LookError("Sube al menos una foto para que la IA la mire")
   const industries = input.industry ? [input.industry] : [...PRODUCT_INDUSTRIES]
-  const lines = industries.map((r) => industryLines(r, input.templates[r])).join("\n")
+  const lines = industries.map((r) => industryLines(r, input.templates[r] ?? [])).join("\n")
   const intro = input.industry
     ? `El rubro del producto es ${input.industry}: no propongas otro (rubro = null).\n${lines}`
     : `Elige el rubro del producto entre estos:\n${lines}`
@@ -413,7 +418,7 @@ export function reviewLook(
       })
     } else drop("industry", "No es un rubro de la lista", json.rubro.valor)
   }
-  const template = industry ? input.templates[industry] : []
+  const template = industry ? (input.templates[industry] ?? []) : []
 
   /** Lo que una propuesta de texto no puede decir. */
   const textProblem = (text: string, askedOptions: string[]) => {

@@ -210,7 +210,9 @@ import { storeHome } from "./home.js"
 import { attend, inbox, inboxAction } from "./inbox.js"
 import { replyWithFile } from "./inbox-files.js"
 import {
+  createProductType,
   templateInput as industryTemplateInput,
+  productTypeInput,
   saveTemplate,
   storeTemplates,
 } from "./industries.js"
@@ -2614,6 +2616,11 @@ export function createApp(deps: AppDeps) {
     const input = await bodyOf(c, simulateInput)
     const { id, productId } = c.req.param()
     return c.json(await simulatePrice(deps.appDb, c.get("person"), id, productId, input))
+  })
+  // «Otro tipo: ponle nombre» (decisión 1): un tipo de producto de la tienda.
+  app.post("/api/stores/:id/product-types", async (c) => {
+    const input = await bodyOf(c, productTypeInput)
+    return c.json(await createProductType(deps.appDb, c.get("person"), c.req.param("id"), input))
   })
   app.get("/api/stores/:id/questions/waiting", async (c) =>
     c.json(await waitingQuestions(deps.appDb, c.get("person"), c.req.param("id"))),

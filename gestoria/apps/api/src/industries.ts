@@ -1,10 +1,14 @@
 import {
   type Db,
+  type IndustryKey,
   type IndustryValue,
+  isOwnIndustry,
+  type OwnIndustry,
   PRODUCT_INDUSTRIES,
   type ProductIndustry,
   product,
   storeEvent,
+  storeProductType,
   storeTemplateField,
   TEMPLATE_FIELD_TYPES,
   type TemplateFieldType,
@@ -371,12 +375,67 @@ export const INDUSTRIES: Record<ProductIndustry, Industry> = {
   },
 }
 
+/**
+ * Lo que suelen preguntar de cualquier producto: lo que se ofrece al crear un tipo propio
+ * («Velas»). Solo el nombre de la pregunta, nunca la respuesta.
+ */
+const OWN_SUGGESTIONS: Industry["suggestions"] = [
+  { label: "De qué está hecho", type: "text" },
+  { label: "Medidas", type: "text" },
+  { label: "Peso", type: "text" },
+  { label: "Cómo se usa", type: "text" },
+  { label: "Cómo se cuida", type: "text" },
+  { label: "Hecho en", type: "text" },
+]
+
+/**
+ * Un tipo fijo, o uno de la tienda (decisión 1): el de la tienda no trae preguntas fijas (todas
+ * son suyas) y se cuenta en unidades, con «Color» y «Tamaño» en la cuadrícula.
+ */
+export function industryOf(key: IndustryKey, name?: string | null): Industry {
+  if (!isOwnIndustry(key)) return INDUSTRIES[key]
+  return {
+    label: name?.trim() || "Tipo propio",
+    rowLabel: "Color",
+    columnLabel: "Tamaño",
+    unit: "unidades",
+    unitOne: "unidad",
+    fields: [],
+    suggestions: OWN_SUGGESTIONS,
+  }
+}
+
+/** Una clave de tipo que existe: fija, o creada por esta tienda. Si no, nulo. */
+export async function industryKeyIn(
+  tx: Db,
+  storeId: string,
+  key: string,
+): Promise<IndustryKey | null> {
+  const fixed = PRODUCT_INDUSTRIES.find((r) => r === key)
+  if (fixed) return fixed
+  if (!isOwnIndustry(key)) return null
+  const [row] = await tx
+    .select({ key: storeProductType.key })
+    .from(storeProductType)
+    .where(and(eq(storeProductType.storeId, storeId), eq(storeProductType.key, key)))
+  return row?.key ?? null
+}
+
+/** Los nombres de los tipos propios de la tienda, por su clave. */
+export async function ownTypeNames(tx: Db, storeId: string): Promise<Map<string, string>> {
+  const rows = await tx
+    .select({ key: storeProductType.key, name: storeProductType.name })
+    .from(storeProductType)
+    .where(eq(storeProductType.storeId, storeId))
+  return new Map(rows.map((r) => [r.key, r.name]))
+}
+
 /** La plantilla de un rubro para la tienda: la fija con lo que ella ajustó, en su orden. */
 export function mergeTemplate(
-  industry: ProductIndustry,
+  industry: IndustryKey,
   rows: Omit<typeof storeTemplateField.$inferSelect, "legacyIndustry">[],
 ): TemplateField[] {
-  const fixed = INDUSTRIES[industry].fields
+  const fixed = industryOf(industry).fields
   if (rows.length === 0) return fixed
   const out: TemplateField[] = []
   for (const row of [...rows].sort((a, b) => a.position - b.position)) {
@@ -400,7 +459,7 @@ export function mergeTemplate(
   return out
 }
 
-export async function templateIn(tx: Db, storeId: string, industry: ProductIndustry) {
+export async function templateIn(tx: Db, storeId: string, industry: IndustryKey) {
   const rows = await tx
     .select()
     .from(storeTemplateField)
@@ -422,13 +481,24 @@ export async function storeTemplates(appDb: Db, person: Person, storeId: string)
       .from(product)
       .where(and(eq(product.storeId, storeId), isNotNull(product.industry)))
       .groupBy(product.industry)
+    const types = await tx
+      .select({ key: storeProductType.key, name: storeProductType.name })
+      .from(storeProductType)
+      .where(eq(storeProductType.storeId, storeId))
+      .orderBy(asc(storeProductType.createdAt))
+    const ids: { id: IndustryKey; name: string | null }[] = [
+      ...PRODUCT_INDUSTRIES.map((id) => ({ id, name: null })),
+      ...types.map((t) => ({ id: t.key, name: t.name })),
+    ]
     return {
-      industries: PRODUCT_INDUSTRIES.map((id) => {
+      industries: ids.map(({ id, name }) => {
         const own = rows.filter((row) => row.industry === id)
-        const { fields: _fixed, suggestions, ...rest } = INDUSTRIES[id]
+        const { fields: _fixed, suggestions, ...rest } = industryOf(id, name)
         return {
           id,
           ...rest,
+          /** Lo creó la tienda («Velas»): sus preguntas son todas suyas. */
+          ownType: name !== null,
           adjusted: own.length > 0,
           products: counts.find((c) => c.industry === id)?.count ?? 0,
           suggestions: suggestions.filter(
@@ -499,10 +569,10 @@ export async function saveTemplate(
   industry: string,
   input: z.infer<typeof templateInput>,
 ) {
-  const id = PRODUCT_INDUSTRIES.find((r) => r === industry)
-  if (!id) throw new StoreError(404, "NOT_FOUND", "Ese rubro no existe")
   return inStore(appDb, person, storeId, "settings", async (tx) => {
-    const fixed = INDUSTRIES[id].fields
+    const id = await industryKeyIn(tx, storeId, industry)
+    if (!id) throw new StoreError(404, "NOT_FOUND", "Ese tipo no existe")
+    const fixed = industryOf(id).fields
     const current = await tx
       .select()
       .from(storeTemplateField)
@@ -585,10 +655,54 @@ export async function saveTemplate(
       storeId,
       actorUserId: person.userId,
       action: "catalog.template",
-      subject: INDUSTRIES[id].label,
+      subject: industryOf(id, (await ownTypeNames(tx, storeId)).get(id)).label,
       detail: { fields: rows.filter((r) => !r.hidden).map((r) => r.key) },
     })
     return { id, fields: mergeTemplate(id, rows) }
+  })
+}
+
+export const productTypeInput = z.object({
+  name: z.string().trim().min(1, "Escribe el nombre del tipo").max(40, "Máximo 40 caracteres"),
+})
+
+/**
+ * «Otro tipo: ponle nombre» (decisión 1): la tienda crea un tipo suyo («Velas») y queda en su
+ * lista, con las preguntas que ella elija. Si ya existe uno con ese nombre, se usa ese; si es
+ * el nombre de un tipo fijo, se usa el fijo. Lo hace quien cambia la ficha.
+ */
+export async function createProductType(
+  appDb: Db,
+  person: Person,
+  storeId: string,
+  input: z.infer<typeof productTypeInput>,
+): Promise<{ id: IndustryKey; label: string }> {
+  return inStore(appDb, person, storeId, "settings", async (tx) => {
+    const fixed = PRODUCT_INDUSTRIES.find((id) => sameText(INDUSTRIES[id].label, input.name))
+    if (fixed) return { id: fixed, label: INDUSTRIES[fixed].label }
+    const names = await ownTypeNames(tx, storeId)
+    for (const [key, name] of names)
+      if (sameText(name, input.name)) return { id: key as OwnIndustry, label: name }
+    if (names.size >= 30)
+      throw new StoreError(400, "VALIDATION_ERROR", "Hasta 30 tipos propios por tienda", {
+        name: "Hasta 30 tipos propios por tienda",
+      })
+    const taken = new Set([...names.keys()].map((k) => k.slice(4)))
+    const key = `own_${fieldKey(input.name, taken).slice(0, 36)}` as OwnIndustry
+    await tx.insert(storeProductType).values({
+      storeId,
+      key,
+      name: input.name,
+      createdBy: person.userId,
+    })
+    await tx.insert(storeEvent).values({
+      storeId,
+      actorUserId: person.userId,
+      action: "catalog.template",
+      subject: input.name,
+      detail: { key },
+    })
+    return { id: key, label: input.name }
   })
 }
 

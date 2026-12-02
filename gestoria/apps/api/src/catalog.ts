@@ -2,6 +2,8 @@ import {
   accountCopy,
   conversation,
   type Db,
+  type IndustryKey,
+  isOwnIndustry,
   MAX_PHOTO_BYTES,
   MAX_PRODUCT_KEYWORDS,
   MAX_PRODUCT_OPTIONS,
@@ -49,6 +51,8 @@ import { descriptionText } from "./description.js"
 import {
   applyIndustryData,
   INDUSTRIES,
+  industryKeyIn,
+  industryOf,
   mergeTemplate,
   readinessOf,
   templateIn,
@@ -351,7 +355,15 @@ export const productPatch = z
     links: z
       .array(z.object({ productId: z.uuid(), kind: z.enum(PRODUCT_RELATIONS) }))
       .max(30, "Hasta 30 productos relacionados"),
-    industry: z.enum(PRODUCT_INDUSTRIES).nullable(),
+    /** Un tipo fijo o uno que creó la tienda (`own_…`); se comprueba que exista al guardar. */
+    industry: z
+      .string()
+      .refine(
+        (v) => (PRODUCT_INDUSTRIES as readonly string[]).includes(v) || isOwnIndustry(v),
+        "Ese tipo no existe",
+      )
+      .transform((v) => v as IndustryKey)
+      .nullable(),
     /** Solo los datos que cambian: `null` borra uno; «No aplica» es `{ "noAplica": true }`. */
     industryData: z.record(z.string(), z.unknown()),
     code: codeInput.nullable(),
@@ -531,7 +543,9 @@ export async function catalog(appDb: Db, person: Person, storeId: string) {
     const photosOf = Map.groupBy(photos, (p) => p.productId)
     const looksOf = Map.groupBy(looks, (l) => l.productId)
     const templates = new Map(
-      PRODUCT_INDUSTRIES.map((industry) => [
+      [
+        ...new Set<IndustryKey>([...PRODUCT_INDUSTRIES, ...ownTemplates.map((r) => r.industry)]),
+      ].map((industry) => [
         industry,
         mergeTemplate(
           industry,
@@ -564,7 +578,7 @@ export async function catalog(appDb: Db, person: Person, storeId: string) {
           sellsWithoutStock: sellsWithoutStock(p.status),
           colors,
           photoCount: ownPhotos.length,
-          rowLabel: p.industry ? INDUSTRIES[p.industry].rowLabel : "Color",
+          rowLabel: p.industry ? industryOf(p.industry).rowLabel : "Color",
           template: p.industry ? (templates.get(p.industry) ?? []) : [],
           industryData: p.industryData,
           offersSomething: p.offerDelivery || p.offerDiscount || p.offerSecondUnit || !!p.offerGift,
@@ -859,7 +873,7 @@ export async function detailIn(tx: Db, storeId: string, productId: string) {
         hasPhoto: !!c.photoId || (!!c.id && photos.some((p) => p.colorId === c.id)),
       })),
       photoCount: photos.length,
-      rowLabel: row.industry ? INDUSTRIES[row.industry].rowLabel : "Color",
+      rowLabel: row.industry ? industryOf(row.industry).rowLabel : "Color",
       template,
       industryData: row.industryData,
       offersSomething: offers.delivery || offers.discount || offers.secondUnit || !!offers.gift,
@@ -1166,6 +1180,10 @@ export async function updateProductIn(
       },
     )
   if (patch.options) await applyOptions(tx, storeId, current, patch.options)
+  if (patch.industry && !(await industryKeyIn(tx, storeId, patch.industry)))
+    throw new StoreError(400, "VALIDATION_ERROR", "Ese tipo no existe", {
+      industry: "Ese tipo no existe",
+    })
   const industry = patch.industry !== undefined ? patch.industry : current.industry
   let industryData = current.industryData
   if (patch.industryData) {

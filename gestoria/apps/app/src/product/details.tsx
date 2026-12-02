@@ -855,6 +855,90 @@ function NewQuestion({
 }
 
 /**
+ * «Otro tipo: ponle nombre» (decisión 1): la tienda crea un tipo suyo («Velas») y queda en su
+ * lista, con las preguntas que elija. Si el nombre ya es un tipo, se usa ese.
+ */
+function NewType({
+  onCreated,
+  onCancel,
+}: {
+  onCreated: (id: ProductIndustry, fresh: boolean) => void
+  onCancel: () => void
+}) {
+  const { store } = useProductSheetContext()
+  const client = useQueryClient()
+  const [name, setName] = useState("")
+  const [error, setError] = useState<string | null>(null)
+  const inputId = useId()
+  const create = useMutation({
+    mutationFn: (value: string) =>
+      api<{ id: ProductIndustry; label: string }>(`/api/stores/${store.id}/product-types`, {
+        method: "POST",
+        body: { name: value },
+      }),
+    onSuccess: async (made) => {
+      const before = client.getQueryData<{ industries: IndustryTemplate[] }>(
+        TEMPLATES_KEY(store.id),
+      )
+      const known = before?.industries.find((t) => t.id === made.id)
+      await client.invalidateQueries({ queryKey: TEMPLATES_KEY(store.id) })
+      onCreated(made.id, !known || known.fields.length === 0)
+    },
+    onError: (e) => setError(e.message),
+  })
+  return (
+    <form
+      className="flex flex-col gap-1.5"
+      onSubmit={(event) => {
+        event.preventDefault()
+        event.stopPropagation()
+        const value = name.trim()
+        if (!value) {
+          setError("Escribe el nombre del tipo")
+          return
+        }
+        create.mutate(value)
+      }}
+    >
+      <label htmlFor={inputId} className="text-sm font-medium">
+        Nombre del tipo
+      </label>
+      <div className="flex flex-wrap items-center gap-2">
+        <Input
+          id={inputId}
+          value={name}
+          maxLength={40}
+          autoFocus
+          placeholder="Velas"
+          className="max-w-60 touch:h-11"
+          aria-invalid={error ? true : undefined}
+          aria-describedby={error ? `${inputId}-e` : `${inputId}-n`}
+          onChange={(e) => {
+            setName(e.target.value)
+            if (error) setError(null)
+          }}
+        />
+        <Button type="submit" size="sm" className="touch:h-11" disabled={create.isPending}>
+          Usar este tipo
+        </Button>
+        <Button type="button" size="sm" variant="ghost" className="touch:h-11" onClick={onCancel}>
+          Dejar como está
+        </Button>
+      </div>
+      {error ? (
+        <p id={`${inputId}-e`} role="alert" className="text-sm text-destructive">
+          {error}
+        </p>
+      ) : (
+        <p id={`${inputId}-n`} className="text-sm text-muted-foreground">
+          Queda en tu lista de tipos, con las preguntas que tú elijas.
+        </p>
+      )}
+    </form>
+  )
+}
+
+/**
  * «Cuéntale a tu clienta» (tablero 06): el tipo en una línea, «Tipo: Calzado · Cambiar», y debajo
  * lo que la ficha pregunta de ese tipo. Para quién es se dice una vez, arriba. Las preguntas se
  * agregan o se quitan con «Agregar o quitar preguntas», al final.
@@ -863,8 +947,10 @@ export function DataCard({ templates }: { templates: IndustryTemplate[] }) {
   const { draft, sheet, edit, change } = useProductSheetContext()
   const [adjusting, setAdjusting] = useState(false)
   const [choosing, setChoosing] = useState(false)
+  const [naming, setNaming] = useState(false)
   const choose = (v: ProductIndustry) => {
     setChoosing(false)
+    setNaming(false)
     if (v === draft.industry) return
     change(`Tipo: ${templates.find((t) => t.id === v)?.label ?? v}`, (d) => {
       // Lo del tipo de antes queda guardado sin mostrarse: si vuelve, vuelve con sus datos.
@@ -915,6 +1001,27 @@ export function DataCard({ templates }: { templates: IndustryTemplate[] }) {
               options={templates.map((t) => ({ value: t.id, label: t.label }))}
               onChange={(v) => (v ? choose(v as ProductIndustry) : undefined)}
             />
+            {naming ? (
+              <NewType
+                onCancel={() => setNaming(false)}
+                onCreated={(id, fresh) => {
+                  choose(id)
+                  // Un tipo recién creado no tiene preguntas: se eligen ahora (tablero 06, E).
+                  if (fresh) setAdjusting(true)
+                }}
+              />
+            ) : (
+              <Button
+                type="button"
+                size="sm"
+                variant="ghost"
+                className="touch:h-11 self-start text-primary"
+                onClick={() => setNaming(true)}
+              >
+                <Plus aria-hidden />
+                Otro tipo: ponle nombre
+              </Button>
+            )}
             {!industry ? (
               <p className="text-sm text-muted-foreground">
                 Sirve para saber qué preguntarte de este producto: cómo calza, la tela, el

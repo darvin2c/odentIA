@@ -7,6 +7,7 @@ import {
   bulkLoadItem,
   bulkLoadPhoto,
   type Db,
+  type IndustryKey,
   PRODUCT_INDUSTRIES,
   type ProductIndustry,
   product,
@@ -47,7 +48,7 @@ import {
 import { agentStopIn, countPhotoLook } from "./contract.js"
 import { DESCRIPTION_MAX, formattedText } from "./description.js"
 import type { Storage } from "./files.js"
-import { INDUSTRIES, type TemplateField, templateIn } from "./industries.js"
+import { INDUSTRIES, industryOf, type TemplateField, templateIn } from "./industries.js"
 import { photoFile } from "./keys.js"
 import { can } from "./permissions.js"
 import { type GridInput, hexInput, saveGridIn } from "./product-sheet.js"
@@ -146,9 +147,11 @@ async function reserveIn(tx: Db, storeId: string, ai: PhotoAi, wanted: number) {
 
 /* -------------------------------------------------------------------------- las plantillas */
 
-async function templatesIn(tx: Db, storeId: string) {
-  const out = {} as Record<ProductIndustry, TemplateField[]>
+/** Las plantillas de los tipos fijos y, si el producto es de un tipo propio, también la suya. */
+async function templatesIn(tx: Db, storeId: string, extra?: IndustryKey | null) {
+  const out = {} as Record<IndustryKey, TemplateField[]>
   for (const industry of PRODUCT_INDUSTRIES) out[industry] = await templateIn(tx, storeId, industry)
+  if (extra && !(extra in out)) out[extra] = await templateIn(tx, storeId, extra)
   return out
 }
 
@@ -365,7 +368,7 @@ export async function proposeForProduct(
     return {
       ...look,
       industry: row.industry,
-      templates: await templatesIn(tx, storeId),
+      templates: await templatesIn(tx, storeId, row.industry),
       current: {
         name: detail.name,
         category: detail.category,
@@ -742,7 +745,7 @@ async function applyColorIn(
   reason: string | null,
 ) {
   const detail = await detailIn(tx, storeId, productId)
-  const rowLabel = detail.industry ? INDUSTRIES[detail.industry].rowLabel : "Color"
+  const rowLabel = detail.industry ? industryOf(detail.industry).rowLabel : "Color"
   // El color es la opción del color, o la que se llama como él (la carga no lo marca).
   const colorIndex =
     detail.colorOption ??

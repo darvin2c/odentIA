@@ -1,3 +1,4 @@
+import type { IndustryKey } from "@gestoria/db"
 import {
   type Db,
   product,
@@ -19,7 +20,7 @@ import type { Person } from "./account.js"
 import { colorsIn, productRow, type SaleState, saleStateOf } from "./catalog.js"
 import { descriptionForStorefront, plainDescription } from "./description.js"
 import type { Storage } from "./files.js"
-import { INDUSTRIES, templateIn } from "./industries.js"
+import { industryOf, templateIn } from "./industries.js"
 import { photoFile } from "./keys.js"
 import {
   APP_LINK_SECONDS,
@@ -35,8 +36,8 @@ import { returnPolicyIn } from "./return-cases.js"
 import { policyLines } from "./return-policy.js"
 import { COLLECTION_RANK } from "./settings.js"
 import { dateWords, valueText } from "./sofi/product-sheet.js"
-import { showcaseSections } from "./storefront-sections.js"
 import { contactLinks } from "./store-rules.js"
+import { showcaseSections } from "./storefront-sections.js"
 import { inStore } from "./stores.js"
 import { dayIn, storeClockIn } from "./time.js"
 import { resolveWarranty, storefrontWarranty, storeWarrantyIn } from "./warranty.js"
@@ -367,7 +368,7 @@ export async function showcaseIn(
         )
         .orderBy(asc(productPhoto.position))
     : []
-  const industry = row.industry ? INDUSTRIES[row.industry] : null
+  const industry = row.industry ? industryOf(row.industry) : null
   const state: SaleState = saleStateOf(row.status, stock)
   return {
     store: await storefrontStoreIn(db, storage, storeId, seconds),
@@ -483,9 +484,9 @@ export interface CatalogProduct {
 function sizeOptionOf(row: {
   options: { name: string }[]
   colorOption: number | null
-  industry: keyof typeof INDUSTRIES | null
+  industry: IndustryKey | null
 }): number {
-  const columnLabel = row.industry ? INDUSTRIES[row.industry].columnLabel : null
+  const columnLabel = row.industry ? industryOf(row.industry).columnLabel : null
   const named = row.options.findIndex(
     (o, i) => i !== row.colorOption && /^tallas?\b/i.test(o.name.trim()),
   )

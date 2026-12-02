@@ -8,7 +8,14 @@ import type { ProductWarranty } from "./warranty"
  * `pricing.ts`). Aquí solo se arma lo que se envía y se compara lo escrito con lo guardado.
  */
 
-export type ProductIndustry = "footwear" | "clothing" | "cosmetics" | "technology" | "home"
+/** Un tipo fijo, o uno que creó la tienda («Velas»: `own_velas`; decisión 1). */
+export type ProductIndustry =
+  | "footwear"
+  | "clothing"
+  | "cosmetics"
+  | "technology"
+  | "home"
+  | `own_${string}`
 export type ProductStatus =
   | "made_to_order"
   | "limited_capacity"
@@ -52,6 +59,8 @@ export interface IndustryTemplate {
   unit: string
   unitOne: string
   adjusted: boolean
+  /** Lo creó la tienda: sus preguntas son todas suyas. */
+  ownType?: boolean
   fields: TemplateField[]
 }
 
