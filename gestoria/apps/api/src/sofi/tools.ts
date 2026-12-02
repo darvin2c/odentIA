@@ -73,9 +73,11 @@ import { autoUnitCents, floorOf, type PricedVariant, type Quote } from "../prici
 import { addQuestionIn } from "../questions.js"
 import { COLLECTION_RANK } from "../settings.js"
 import { availableOf, heldIn } from "../stock-holds.js"
+import { conversationCartLinesIn } from "../storefront-cart.js"
 import { personalChatUrlIn } from "../storefront-chat.js"
 import { StoreError } from "../stores.js"
 import { momentWords } from "../time.js"
+import { CAROUSEL_CARDS, putLinesIn, type WhatsAppExtra } from "../whatsapp-chat.js"
 import { noteGapIn } from "./knowledge.js"
 import type { ToolDef } from "./model.js"
 import {
@@ -156,6 +158,11 @@ export interface TurnTrace {
   fits: { name: string; words: string }[]
   /** Las fotos y el video que manda con su respuesta (`send_photo`). */
   media: SentMedia[]
+  /**
+   * Lo que solo existe en WhatsApp y va con su respuesta (`show_products`, `offer_choices`,
+   * `ask_location`): uno por respuesta. Va en `detail.whatsapp` del mensaje.
+   */
+  whatsapp?: WhatsAppExtra | null
   /** Los pedidos que anotó en este turno: van como tarjeta con su respuesta. */
   orders: string[]
   /** Lo que no supo y dejó a la tienda (`record_question`). */
@@ -653,6 +660,45 @@ const SCHEMAS = {
     quote: quoteText,
   }),
   record_unsubscribe: z.object({ quote: quoteText }),
+  show_products: z.object({
+    product_ids: z
+      .array(z.string())
+      .min(1)
+      .max(10)
+      .describe("Los product_id de search_products, del que mejor calza al que menos"),
+    size: z
+      .string()
+      .max(20)
+      .optional()
+      .describe("Si ya dijo su talla o su medida: solo entran los que la tienen"),
+  }),
+  offer_choices: z.object({
+    button: z
+      .string()
+      .trim()
+      .min(2)
+      .max(20)
+      .describe("El botón que abre la lista, corto: «Ver tallas», «Ver zonas»"),
+    options: z
+      .array(
+        z.object({
+          title: z.string().trim().min(1).max(24).describe("La opción como la verá: «37», «Surco»"),
+          note: z
+            .string()
+            .trim()
+            .max(72)
+            .optional()
+            .describe("Un dato corto de la opción: «Quedan 2», «Agotada»"),
+        }),
+      )
+      .min(2)
+      .max(10),
+  }),
+  ask_location: z.object({}),
+  add_to_cart: z.object({
+    variant_id: z.string().describe("El variant_id de search_products que eligió"),
+    quantity: z.number().int().min(1).max(20).default(1),
+  }),
   ...RETURN_SCHEMAS,
 } as const
 
@@ -685,6 +731,14 @@ const DESCRIPTIONS: Record<SofiToolName, string> = {
     "Lee la respuesta que escribió la tienda a una o más preguntas de LO QUE SABE. Úsala antes de responder algo de la tienda que no sale del catálogo: horario, cambios, cuidados, dónde están.",
   record_consent:
     "Anota lo que contestó cuando le preguntaste si quiere que le avises cuando llegue algo en su talla o algo nuevo: si o no, con sus palabras tal cual. También si después de una baja escribe que quiere promociones otra vez.",
+  show_products:
+    "Solo en WhatsApp. Manda con tu respuesta un carrusel: una tarjeta por producto con su foto, su precio de hoy y el botón «Lo quiero». Úsala cuando pregunta por algo y hay 2 o más que le sirven; con uno solo sale su foto con «Lo quiero» y «Ver otros». Como mucho 6: si hay más, manda los que mejor calzan y pregunta algo para afinar. Lo agotado y lo que no tiene foto no entra. Tu texto va arriba, corto: no repitas los nombres ni los precios.",
+  offer_choices:
+    "Solo en WhatsApp. Manda con tu respuesta las opciones para que elija con un toque: talla, color, zona. Hasta 10; si hay más, las más probables y «Otra». Con 2 o 3 cortas salen como botones. Escribir también vale: nunca es obligatorio tocar.",
+  ask_location:
+    "Solo en WhatsApp. Manda con tu respuesta el botón «Enviar ubicación». Úsala cuando el pedido va con reparto y no tienes su ubicación. Si prefiere escribir la dirección, vale igual: no insistas.",
+  add_to_cart:
+    "Pone en su carrito lo que eligió con su talla o color (después de «Lo quiero» o cuando lo pide). No separa stock: se separa al pedir. Si un producto tiene tallas o colores, primero pregúntale cuál.",
   record_unsubscribe:
     "Anota que pidió que no le escriban más promociones, con sus palabras tal cual. Solo si lo pidió claro; si dudas, no la uses. Te devuelve la frase que le respondes.",
   ...RETURN_DESCRIPTIONS,
@@ -1933,6 +1987,184 @@ async function sendMedia(ctx: SofiToolContext, args: z.infer<typeof SCHEMAS.send
   })
 }
 
+/* ------------------------------------------- lo que solo existe en WhatsApp (lienzo de WhatsApp) */
+
+/** Lo de WhatsApp va solo en una conversación de WhatsApp de verdad (decisión 17). */
+function onlyWhatsApp(ctx: SofiToolContext) {
+  if (ctx.channel !== "whatsapp" || ctx.web || ctx.test)
+    throw new ToolProblem(
+      "Esto solo existe en WhatsApp: aquí escribe los productos u opciones en el texto (y usa send_photo para una foto)",
+      "CANAL",
+    )
+  if (ctx.trace.whatsapp)
+    throw new ToolProblem(
+      "Ya mandas tarjetas, opciones o la ubicación en esta respuesta: una sola cosa",
+      "DATOS",
+    )
+}
+
+/**
+ * El carrusel de Sofi (tablero 04, decisiones 7 a 10): hasta 6 tarjetas con foto, el precio de la
+ * tienda de hoy (con su promoción) y «Lo quiero». Lo agotado y lo que no tiene foto no entra; una
+ * rebaja negociada nunca va en la tarjeta.
+ */
+async function showProducts(ctx: SofiToolContext, args: z.infer<typeof SCHEMAS.show_products>) {
+  onlyWhatsApp(ctx)
+  return withAgent(ctx.appDb, SOFI_ACTOR, ctx.storeId, async (tx) => {
+    const ids = [...new Set(args.product_ids)].filter((id) => z.uuid().safeParse(id).success)
+    if (ids.length === 0)
+      throw new ToolProblem("Usa los product_id que devolvió search_products", "DATOS")
+    const variants = (
+      await variantPrices(tx, ctx.storeId, ctx.today, undefined, undefined, { now: ctx.now })
+    ).filter((v) => ids.includes(v.productId))
+    const size = args.size ? plain(args.size) : null
+    const cards: Extract<WhatsAppExtra, { type: "products" }>["cards"] = []
+    const skipped: { product: string; why: string }[] = []
+    for (const id of ids) {
+      const mine = variants.filter((v) => v.productId === id)
+      const name = mine[0]?.productName
+      if (!name) {
+        skipped.push({ product: id, why: "no está en el catálogo" })
+        continue
+      }
+      const sellable = mine.filter(
+        (v) =>
+          v.stock > 0 &&
+          v.status !== "discontinued" &&
+          !v.removedAt &&
+          (!size || v.optionValues.some((value) => plain(value) === size)),
+      )
+      if (sellable.length === 0) {
+        skipped.push({ product: name, why: size ? `no queda en ${args.size}` : "está agotado" })
+        continue
+      }
+      // La foto de portada; la que sigue en la base (de antes del almacenamiento) también sirve:
+      // WhatsApp la baja con el enlace firmado de gestorIA.
+      const media = await sofiMediaIn(tx, ctx.storage, ctx.storeId, id, null)
+      const [first] = media.photo
+        ? [{ id: media.photo.id }]
+        : await tx
+            .select({ id: productPhoto.id })
+            .from(productPhoto)
+            .where(and(eq(productPhoto.storeId, ctx.storeId), eq(productPhoto.productId, id)))
+            .orderBy(asc(productPhoto.position), asc(productPhoto.createdAt))
+            .limit(1)
+      if (!first) {
+        skipped.push({ product: name, why: "no tiene foto" })
+        continue
+      }
+      if (cards.length >= CAROUSEL_CARDS) {
+        skipped.push({ product: name, why: "ya van 6 tarjetas" })
+        continue
+      }
+      const prices = sellable.map((v) => autoUnitCents(v.pricing, 1))
+      const priceCents = Math.min(...prices)
+      const listCents = Math.min(...sellable.map((v) => v.pricing.listUnitCents))
+      cards.push({
+        productId: id,
+        name: name.slice(0, 120),
+        priceCents,
+        ...(new Set(prices).size > 1 ? { from: true } : {}),
+        listCents: listCents > priceCents ? listCents : null,
+        photoId: first.id,
+      })
+      ctx.trace.amounts.add(priceCents)
+    }
+    if (cards.length === 0)
+      return {
+        ok: false,
+        problem: "Ninguno se puede mostrar en tarjeta",
+        skipped,
+        next: "Dilo en el texto: nombra lo que hay o pregunta algo para buscar otra cosa",
+      }
+    ctx.trace.whatsapp = { type: "products", cards, currency: ctx.currency }
+    return {
+      ok: true,
+      shows: cards.map((c) => ({ product: c.name, price: money(ctx, c.priceCents) })),
+      ...(skipped.length ? { skipped } : {}),
+      ...(cards.length === 1
+        ? { note: "Con uno solo sale su foto con «Lo quiero» y «Ver otros»" }
+        : {}),
+      write: "Un texto corto para acompañar las tarjetas, sin repetir nombres ni precios",
+    }
+  })
+}
+
+/** Las opciones para elegir con un toque (tablero 04, momentos 4 y 5). */
+async function offerChoices(ctx: SofiToolContext, args: z.infer<typeof SCHEMAS.offer_choices>) {
+  onlyWhatsApp(ctx)
+  const seen = new Set<string>()
+  const options = args.options.filter((o) => {
+    const key = plain(o.title)
+    if (seen.has(key)) return false
+    seen.add(key)
+    return true
+  })
+  ctx.trace.whatsapp = {
+    type: "choices",
+    button: args.button,
+    options: options.map((o, i) => ({
+      id: `o${i + 1}`,
+      title: o.title,
+      ...(o.note ? { note: o.note } : {}),
+    })),
+  }
+  return { ok: true, sends: options.length <= 3 ? "botones" : "una lista" }
+}
+
+/** «Enviar ubicación» (tablero 04, momento 7). */
+async function askLocation(ctx: SofiToolContext) {
+  onlyWhatsApp(ctx)
+  ctx.trace.whatsapp = { type: "location_request" }
+  return { ok: true, sends: "el botón «Enviar ubicación»" }
+}
+
+/**
+ * Pone lo que eligió en su carrito, el mismo de la vitrina, atado a esta conversación (decisión
+ * 11). No separa stock: se separa al pedir.
+ */
+async function addToCart(ctx: SofiToolContext, args: z.infer<typeof SCHEMAS.add_to_cart>) {
+  if (ctx.test || ctx.web)
+    throw new ToolProblem("Aquí no hay carrito del chat: cotiza lo que eligió", "CANAL")
+  return withAgent(ctx.appDb, SOFI_ACTOR, ctx.storeId, async (tx) => {
+    if (!z.uuid().safeParse(args.variant_id).success)
+      throw new ToolProblem("Usa el variant_id que devolvió search_products", "DATOS")
+    const [variant] = (
+      await variantPrices(tx, ctx.storeId, ctx.today, [args.variant_id], undefined, {
+        now: ctx.now,
+      })
+    ).filter((v) => v.id === args.variant_id)
+    if (!variant || variant.status === "discontinued")
+      throw new ToolProblem("Esa variante no está en el catálogo", "DATOS")
+    const inCart = (await conversationCartLinesIn(tx, ctx.storeId, ctx.conversationId)).find(
+      (line) => line.variantId === variant.id,
+    )
+    if (variant.stock < args.quantity + (inCart?.quantity ?? 0))
+      return {
+        ok: false,
+        problem:
+          variant.stock > 0
+            ? `Solo quedan ${variant.stock}`
+            : "Se agotó: ofrécele otra talla o avisarle cuando vuelva",
+      }
+    const lines = await putLinesIn(
+      tx,
+      ctx.storeId,
+      ctx.conversationId,
+      [{ variantId: variant.id, quantity: args.quantity }],
+      "add",
+    )
+    return {
+      ok: true,
+      added: `${args.quantity} × ${variant.productName} ${variant.optionValues.join(" ")}`.trim(),
+      in_cart: lines.length,
+      note: "No separa stock. Cuando diga que es todo, cotiza y arma el pedido como siempre",
+    }
+  })
+}
+
+const money = (ctx: SofiToolContext, cents: number) => intlMoney(cents, ctx.currency)
+
 /**
  * Lo que Sofi no supo (tablero 12): deja la pregunta en el producto y sigue vendiendo. La tienda la
  * responde en «Te toca»; la base solo le deja anotarla, sin respuesta (`0035`).
@@ -2419,6 +2651,10 @@ const RUN: Record<SofiToolName, (ctx: SofiToolContext, args: never) => Promise<u
     noteConsent(ctx, args.answer, args.quote),
   record_unsubscribe: (ctx, args: z.infer<typeof SCHEMAS.record_unsubscribe>) =>
     noteConsent(ctx, "unsubscribed", args.quote),
+  show_products: showProducts,
+  offer_choices: offerChoices,
+  ask_location: askLocation,
+  add_to_cart: addToCart,
   view_policy: readPolicy,
   request_return: requestReturn,
   record_complaint: noteComplaint,
@@ -2431,6 +2667,9 @@ const RUN: Record<SofiToolName, (ctx: SofiToolContext, args: never) => Promise<u
  * Sofi lo dice y sigue. Un error inesperado sube.
  */
 const NOT_ON_WEB: Partial<Record<SofiToolName, string>> = {
+  show_products: "En la web no hay tarjetas: nombra los productos con su precio",
+  offer_choices: "En la web no hay listas: escribe las opciones",
+  ask_location: "En la web no se pide la ubicación: pídele su dirección",
   send_photo: "En la web no se mandan fotos ni videos: dile que los ve en la página del producto",
   notify_when_back:
     "En la web no hay a dónde avisarle: dile que toque «Seguir por WhatsApp» y lo pida ahí",

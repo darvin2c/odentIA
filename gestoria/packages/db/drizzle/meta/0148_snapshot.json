@@ -1,5 +1,5 @@
 {
-  "id": "6fb521ca-d2a2-4645-8b2c-93602e5eae1f",
+  "id": "3f95abc4-65f8-4b95-97b7-098996ec3285",
   "prevId": "5159ae54-c114-4217-b4e2-5630b4adb3fd",
   "version": "7",
   "dialect": "postgresql",
@@ -9455,9 +9455,9 @@
           "primaryKey": false,
           "notNull": false
         },
-        "tax_seen": {
-          "name": "tax_seen",
-          "type": "text[]",
+        "whatsapp_lost_seen": {
+          "name": "whatsapp_lost_seen",
+          "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": false
         }
@@ -9494,7 +9494,7 @@
       "checkConstraints": {
         "push_choice_kinds_check": {
           "name": "push_choice_kinds_check",
-          "value": "\"push_choice\".\"kinds\" is null or \"push_choice\".\"kinds\" <@ array['payments','chats','undelivered','sofi_order','money','questions','team','tax']::text[]"
+          "value": "\"push_choice\".\"kinds\" is null or \"push_choice\".\"kinds\" <@ array['payments','chats','undelivered','sofi_order','money','questions','team','whatsapp']::text[]"
         }
       },
       "isRLSEnabled": false
@@ -15277,6 +15277,38 @@
           "primaryKey": false,
           "notNull": true,
           "default": "now()"
+        },
+        "connected_with": {
+          "name": "connected_with",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'keys'"
+        },
+        "business_app": {
+          "name": "business_app",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
+        "token_expires_at": {
+          "name": "token_expires_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "lost_at": {
+          "name": "lost_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "lost_reason": {
+          "name": "lost_reason",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
         }
       },
       "indexes": {
@@ -15315,6 +15347,14 @@
       "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {
+        "store_whatsapp_with_check": {
+          "name": "store_whatsapp_with_check",
+          "value": "connected_with IN ('facebook','keys')"
+        },
+        "store_whatsapp_lost_check": {
+          "name": "store_whatsapp_lost_check",
+          "value": "(\"store_whatsapp\".\"lost_at\" is null) = (\"store_whatsapp\".\"lost_reason\" is null) and (\"store_whatsapp\".\"lost_reason\" is null or lost_reason in ('access_removed','disconnected_in_app','primary_inactivity','companion_inactivity','business_downgrade','number_changed','re_registered','token','unknown'))"
+        },
         "store_whatsapp_ids_check": {
           "name": "store_whatsapp_ids_check",
           "value": "\"store_whatsapp\".\"phone_number_id\" ~ '^[0-9]{5,30}$' and \"store_whatsapp\".\"waba_id\" ~ '^[0-9]{5,30}$'"
@@ -15322,6 +15362,172 @@
         "store_whatsapp_texts_check": {
           "name": "store_whatsapp_texts_check",
           "value": "char_length(\"store_whatsapp\".\"display_number\") between 1 and 40 and (\"store_whatsapp\".\"verified_name\" is null or char_length(\"store_whatsapp\".\"verified_name\") between 1 and 200) and char_length(\"store_whatsapp\".\"hint\") between 1 and 8"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.store_whatsapp_notice": {
+      "name": "store_whatsapp_notice",
+      "schema": "",
+      "columns": {
+        "store_id": {
+          "name": "store_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "notice": {
+          "name": "notice",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "enabled": {
+          "name": "enabled",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": true
+        },
+        "custom_body": {
+          "name": "custom_body",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "version": {
+          "name": "version",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "updated_by": {
+          "name": "updated_by",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "store_whatsapp_notice_store_id_store_id_fk": {
+          "name": "store_whatsapp_notice_store_id_store_id_fk",
+          "tableFrom": "store_whatsapp_notice",
+          "tableTo": "store",
+          "columnsFrom": [
+            "store_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "store_whatsapp_notice_pkey": {
+          "name": "store_whatsapp_notice_pkey",
+          "columns": [
+            "store_id",
+            "notice"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "store_whatsapp_notice_kind_check": {
+          "name": "store_whatsapp_notice_kind_check",
+          "value": "notice IN ('confirmed','payment','shipped','delivered')"
+        },
+        "store_whatsapp_notice_body_check": {
+          "name": "store_whatsapp_notice_body_check",
+          "value": "\"store_whatsapp_notice\".\"custom_body\" is null or char_length(\"store_whatsapp_notice\".\"custom_body\") between 10 and 600"
+        },
+        "store_whatsapp_notice_version_check": {
+          "name": "store_whatsapp_notice_version_check",
+          "value": "\"store_whatsapp_notice\".\"version\" >= 0"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.store_whatsapp_profile": {
+      "name": "store_whatsapp_profile",
+      "schema": "",
+      "columns": {
+        "store_id": {
+          "name": "store_id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "ice_breakers": {
+          "name": "ice_breakers",
+          "type": "text[]",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "applied_at": {
+          "name": "applied_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "problem": {
+          "name": "problem",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "updated_by": {
+          "name": "updated_by",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "store_whatsapp_profile_store_id_store_id_fk": {
+          "name": "store_whatsapp_profile_store_id_store_id_fk",
+          "tableFrom": "store_whatsapp_profile",
+          "tableTo": "store",
+          "columnsFrom": [
+            "store_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "store_whatsapp_profile_ice_check": {
+          "name": "store_whatsapp_profile_ice_check",
+          "value": "\"store_whatsapp_profile\".\"ice_breakers\" is null or (cardinality(\"store_whatsapp_profile\".\"ice_breakers\") <= 4 and array_position(\"store_whatsapp_profile\".\"ice_breakers\", null) is null)"
+        },
+        "store_whatsapp_profile_problem_check": {
+          "name": "store_whatsapp_profile_problem_check",
+          "value": "\"store_whatsapp_profile\".\"problem\" is null or char_length(\"store_whatsapp_profile\".\"problem\") <= 300"
         }
       },
       "isRLSEnabled": false
@@ -15843,357 +16049,6 @@
           "value": "token_hash ~ '^[0-9a-f]{64}$'"
         }
       },
-      "isRLSEnabled": false
-    },
-    "public.tax_connection": {
-      "name": "tax_connection",
-      "schema": "",
-      "columns": {
-        "store_id": {
-          "name": "store_id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "company_id": {
-          "name": "company_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "test_token": {
-          "name": "test_token",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "live_token": {
-          "name": "live_token",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "certificate_expires_at": {
-          "name": "certificate_expires_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "sol_user": {
-          "name": "sol_user",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "live_since": {
-          "name": "live_since",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "enabled_since": {
-          "name": "enabled_since",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "first_live_accepted": {
-          "name": "first_live_accepted",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": false
-        },
-        "reset_pending": {
-          "name": "reset_pending",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": false
-        },
-        "issue_automatically": {
-          "name": "issue_automatically",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": true
-        },
-        "receipt_series": {
-          "name": "receipt_series",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'B001'"
-        },
-        "invoice_series": {
-          "name": "invoice_series",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'F001'"
-        },
-        "credit_receipt_series": {
-          "name": "credit_receipt_series",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'BC01'"
-        },
-        "credit_invoice_series": {
-          "name": "credit_invoice_series",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'FC01'"
-        },
-        "problem": {
-          "name": "problem",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {
-        "tax_connection_store_id_store_id_fk": {
-          "name": "tax_connection_store_id_store_id_fk",
-          "tableFrom": "tax_connection",
-          "tableTo": "store",
-          "columnsFrom": [
-            "store_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
-    "public.tax_document": {
-      "name": "tax_document",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "store_id": {
-          "name": "store_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "order_id": {
-          "name": "order_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "live": {
-          "name": "live",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "kind": {
-          "name": "kind",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "payload": {
-          "name": "payload",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "total_cents": {
-          "name": "total_cents",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "state": {
-          "name": "state",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'queued'"
-        },
-        "parent_id": {
-          "name": "parent_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "adjustment": {
-          "name": "adjustment",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "requested_by": {
-          "name": "requested_by",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "remote_id": {
-          "name": "remote_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "number": {
-          "name": "number",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "issue_date": {
-          "name": "issue_date",
-          "type": "date",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "problem": {
-          "name": "problem",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "pdf_key": {
-          "name": "pdf_key",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "attempts": {
-          "name": "attempts",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 0
-        },
-        "xml_key": {
-          "name": "xml_key",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "cdr_key": {
-          "name": "cdr_key",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "email_state": {
-          "name": "email_state",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "retry_at": {
-          "name": "retry_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "tax_document_active_sale_idx": {
-          "name": "tax_document_active_sale_idx",
-          "columns": [
-            {
-              "expression": "order_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "live",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "where": "kind in ('receipt', 'invoice') and state not in ('rejected', 'voided')",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "tax_document_active_correction_idx": {
-          "name": "tax_document_active_correction_idx",
-          "columns": [
-            {
-              "expression": "parent_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "where": "kind in ('void', 'credit_note') and state <> 'rejected' and (adjustment is null or state not in ('accepted', 'observed'))",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "tax_document_work_idx": {
-          "name": "tax_document_work_idx",
-          "columns": [
-            {
-              "expression": "retry_at",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "where": "state in ('queued', 'sending', 'pending')",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "tax_document_order_fkey": {
-          "name": "tax_document_order_fkey",
-          "tableFrom": "tax_document",
-          "tableTo": "sale_order",
-          "columnsFrom": [
-            "store_id",
-            "order_id"
-          ],
-          "columnsTo": [
-            "store_id",
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
       "isRLSEnabled": false
     },
     "public.whatsapp_send": {

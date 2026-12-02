@@ -1,19 +1,63 @@
 export * from "./contract.js"
-export * from "./protocol.js"
-export * from "./meta-graph.js"
-export { setTelegramWebhook, telegramBotApiAdapter } from "./telegram-bot-api.js"
 export * from "./gmail.js"
-export * from "./microsoft365.js"
 export {
+  buildInstagramLoginUrl,
+  completeInstagramLoginCode,
+  INSTAGRAM_LOGIN_FIELDS,
+  INSTAGRAM_LOGIN_SCOPES,
+  type InstagramLoginAccount,
+  type InstagramLoginApp,
+  subscribeAppToInstagram,
+} from "./instagram-login.js"
+export * from "./meta-graph.js"
+export {
+  instagramAdapter,
+  messengerAdapter,
+  refreshInstagramLoginToken,
+  verifyMetaChallenge,
+  verifyMetaSignature,
+} from "./meta-messaging.js"
+export {
+  buildPagesLoginUrl,
+  exchangePagesCode,
+  listSharedPages,
+  PAGE_FIELDS,
+  type SharedPage,
+  subscribeAppToPage,
+} from "./meta-pages-login.js"
+export * from "./microsoft365.js"
+export * from "./protocol.js"
+export { setTelegramWebhook, telegramBotApiAdapter } from "./telegram-bot-api.js"
+export {
+  assertValidWebchatConfig,
+  buildWebchatInbound,
+  createWebchatToken,
+  isWebchatPlaceholderName,
+  isWebchatSessionId,
+  isWebchatTestSession,
+  newWebchatSessionId,
+  normalizeOrigin,
+  signWebchatBody,
+  verifyWebchatToken,
+  WEBCHAT_CHANNEL,
+  WEBCHAT_PLACEHOLDER_NAMES,
+  WEBCHAT_TOKEN_TTL_MS,
+  type WebchatConnectionConfig,
+  type WebchatVisitorPayload,
+  webChatAdapter,
+} from "./web-chat.js"
+export {
+  isWhatsAppAccountFailure,
+  postWhatsAppMessage,
   splitWhatsAppWebhook,
+  WHATSAPP_TOKEN_REJECTED_CODE,
   type WhatsAppAccountDelivery,
   type WhatsAppDelivery,
   type WhatsAppNumberDelivery,
-  isWhatsAppAccountFailure,
+  type WhatsAppOrder,
   whatsappCloudApiAdapter,
   whatsappFailureWords,
   whatsappHiddenAddress,
-  WHATSAPP_TOKEN_REJECTED_CODE,
 } from "./whatsapp-cloud-api.js"
 export {
   exchangeSignupCode,
@@ -32,22 +76,19 @@ export {
   unsubscribeAppFromAccount,
 } from "./whatsapp-embedded-signup.js"
 export {
-  buildPagesLoginUrl,
-  exchangePagesCode,
-  listSharedPages,
-  PAGE_FIELDS,
-  type SharedPage,
-  subscribeAppToPage,
-} from "./meta-pages-login.js"
-export {
-  buildInstagramLoginUrl,
-  completeInstagramLoginCode,
-  INSTAGRAM_LOGIN_FIELDS,
-  INSTAGRAM_LOGIN_SCOPES,
-  type InstagramLoginAccount,
-  type InstagramLoginApp,
-  subscribeAppToInstagram,
-} from "./instagram-login.js"
+  CAROUSEL_MAX_CARDS,
+  CAROUSEL_MIN_CARDS,
+  ICE_BREAKER_LENGTH_MAX,
+  ICE_BREAKERS_MAX,
+  interactiveBody,
+  markWhatsAppRead,
+  sendWhatsAppInteractive,
+  setWhatsAppIceBreakers,
+  updateWhatsAppProfile,
+  type WhatsAppInteractive,
+  type WhatsAppProfile,
+  type WhatsAppReply,
+} from "./whatsapp-interactive.js"
 export {
   inspectOwnAppToken,
   type OwnAppNumber,
@@ -56,35 +97,11 @@ export {
   type OwnAppTokenProblem,
   readOwnAppNumber,
 } from "./whatsapp-own-app.js"
-export {
-  assertValidWebchatConfig,
-  buildWebchatInbound,
-  createWebchatToken,
-  isWebchatSessionId,
-  isWebchatTestSession,
-  newWebchatSessionId,
-  isWebchatPlaceholderName,
-  normalizeOrigin,
-  WEBCHAT_PLACEHOLDER_NAMES,
-  signWebchatBody,
-  verifyWebchatToken,
-  WEBCHAT_CHANNEL,
-  WEBCHAT_TOKEN_TTL_MS,
-  webChatAdapter,
-  type WebchatConnectionConfig,
-  type WebchatVisitorPayload,
-} from "./web-chat.js"
-export {
-  refreshInstagramLoginToken,
-  instagramAdapter,
-  messengerAdapter,
-  verifyMetaChallenge,
-  verifyMetaSignature,
-} from "./meta-messaging.js"
+
 import { gmailAdapter } from "./gmail.js"
+import { instagramAdapter, messengerAdapter } from "./meta-messaging.js"
 import { microsoft365Adapter } from "./microsoft365.js"
 import type { ChannelAdapter, ChannelProvider } from "./protocol.js"
-import { instagramAdapter, messengerAdapter } from "./meta-messaging.js"
 import { telegramBotApiAdapter } from "./telegram-bot-api.js"
 import { webChatAdapter } from "./web-chat.js"
 import { whatsappCloudApiAdapter } from "./whatsapp-cloud-api.js"
@@ -110,7 +127,7 @@ export function requireChannelAdapter(provider: ChannelProvider): ChannelAdapter
   if (!adapter) throw new Error(`Proveedor no registrado: ${provider}`)
   return adapter
 }
-export * from "./meta-publishing.js"
 export * from "./meta-ads.js"
 export * from "./meta-permissions.js"
 export type { InstagramLoginKind, MetaConnection, MetaWriteResult } from "./meta-promotion-graph.js"
+export * from "./meta-publishing.js"

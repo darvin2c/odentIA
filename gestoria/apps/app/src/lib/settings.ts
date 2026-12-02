@@ -224,7 +224,9 @@ export function configSectionOf(path: string): ConfigSection | null {
     path === "/settings/integrations/izipay" ||
     path === "/settings/integrations/niubiz" ||
     path === "/settings/integrations/tax" ||
-    path === "/settings/integrations/whatsapp"
+    path === "/settings/integrations/whatsapp" ||
+    path === "/settings/integrations/whatsapp/profile" ||
+    path === "/settings/integrations/whatsapp/notices"
       ? SECTIONS.integraciones.path
       : path
   return (

@@ -3871,6 +3871,26 @@ export const socialConnection = pgTable(
   ],
 )
 
+export const WHATSAPP_CONNECTED_WITH = ["facebook", "keys"] as const
+export type WhatsappConnectedWith = (typeof WHATSAPP_CONNECTED_WITH)[number]
+
+/**
+ * Por qué se cayó el WhatsApp de la tienda, en las palabras de `AccountRemovalReason` de
+ * `@odentia/channels` más `token`: Meta ya no acepta la clave (la quitaron en Facebook o venció).
+ */
+export const WHATSAPP_LOST_REASONS = [
+  "access_removed",
+  "disconnected_in_app",
+  "primary_inactivity",
+  "companion_inactivity",
+  "business_downgrade",
+  "number_changed",
+  "re_registered",
+  "token",
+  "unknown",
+] as const
+export type WhatsappLostReason = (typeof WHATSAPP_LOST_REASONS)[number]
+
 export const storeWhatsapp = pgTable(
   "store_whatsapp",
   {
@@ -3884,8 +3904,28 @@ export const storeWhatsapp = pgTable(
     hint: text("hint").notNull(),
     connectedBy: text("connected_by").notNull(),
     connectedAt: timestamp("connected_at", { withTimezone: true }).notNull().defaultNow(),
+    /**
+     * Cómo se conectó: con «Conectar con Facebook» (la ventana de Meta) o pegando los datos (solo
+     * la tienda demo con el número de prueba de Meta, y soporte).
+     */
+    connectedWith: text("connected_with").$type<WhatsappConnectedWith>().notNull().default("keys"),
+    /** El número sigue en la app WhatsApp Business del celular de la tienda (coexistencia). */
+    businessApp: boolean("business_app").notNull().default(false),
+    /** Cuándo vence la clave, si Meta lo dijo; nulo si no vence o no lo dijo. */
+    tokenExpiresAt: timestamp("token_expires_at", { withTimezone: true }),
+    /**
+     * Se cayó: Meta avisó que la conexión se cortó (`account_update`) o rechazó la clave. Lo anota
+     * el sistema; volver a conectar lo limpia.
+     */
+    lostAt: timestamp("lost_at", { withTimezone: true }),
+    lostReason: text("lost_reason").$type<WhatsappLostReason>(),
   },
   (table) => [
+    check("store_whatsapp_with_check", inList("connected_with", WHATSAPP_CONNECTED_WITH)),
+    check(
+      "store_whatsapp_lost_check",
+      sql`(${table.lostAt} is null) = (${table.lostReason} is null) and (${table.lostReason} is null or ${sql.raw(`lost_reason in (${WHATSAPP_LOST_REASONS.map((r) => `'${r}'`).join(",")})`)})`,
+    ),
     check(
       "store_whatsapp_ids_check",
       sql`${table.phoneNumberId} ~ '^[0-9]{5,30}$' and ${table.wabaId} ~ '^[0-9]{5,30}$'`,
@@ -3946,6 +3986,72 @@ export const whatsappSend = pgTable(
       foreignColumns: [conversationMessage.storeId, conversationMessage.id],
     }).onDelete("cascade"),
     index("whatsapp_send_store_idx").on(table.storeId, table.createdAt),
+  ],
+)
+
+/**
+ * El perfil y las frases para empezar del WhatsApp de la tienda (lienzo «WhatsApp: lo que nos
+ * falta», tablero 03, decisión 5): por tienda y solo si la tienda quiere. Sobrevive a desconectar:
+ * al volver a conectar se aplica lo mismo. `iceBreakers` nulo: nunca eligió, se proponen las
+ * sugeridas; vacío: no quiere ninguna. El perfil sale de «Datos de la tienda»: aquí solo queda si
+ * Meta dejó escribirlo (`appliedAt`) o por qué no (`problem`).
+ */
+export const storeWhatsappProfile = pgTable(
+  "store_whatsapp_profile",
+  {
+    storeId: uuid("store_id")
+      .primaryKey()
+      .references(() => store.id, { onDelete: "cascade" }),
+    iceBreakers: text("ice_breakers").array(),
+    appliedAt: timestamp("applied_at", { withTimezone: true }),
+    problem: text("problem"),
+    updatedBy: text("updated_by").notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    check(
+      "store_whatsapp_profile_ice_check",
+      sql`${table.iceBreakers} is null or (cardinality(${table.iceBreakers}) <= 4 and array_position(${table.iceBreakers}, null) is null)`,
+    ),
+    check(
+      "store_whatsapp_profile_problem_check",
+      sql`${table.problem} is null or char_length(${table.problem}) <= 300`,
+    ),
+  ],
+)
+
+/** Los cuatro avisos del pedido con botón (tablero 06, decisión 13). */
+export const WHATSAPP_ORDER_NOTICES = ["confirmed", "payment", "shipped", "delivered"] as const
+export type WhatsappOrderNotice = (typeof WHATSAPP_ORDER_NOTICES)[number]
+
+/**
+ * Lo que la tienda cambió de un aviso del pedido: apagarlo o ajustar sus palabras. Sin fila, sale
+ * el texto sugerido. El texto de la tienda va a revisión de WhatsApp con su propio nombre
+ * (`version`): mientras no lo aprueba, sale el sugerido. El estado lo dice Meta, no esta tabla.
+ */
+export const storeWhatsappNotice = pgTable(
+  "store_whatsapp_notice",
+  {
+    storeId: uuid("store_id")
+      .notNull()
+      .references(() => store.id, { onDelete: "cascade" }),
+    notice: text("notice").$type<WhatsappOrderNotice>().notNull(),
+    enabled: boolean("enabled").notNull().default(true),
+    /** Las palabras de la tienda, con `{nombre}`, `{pedido}`, `{tienda}` y `{monto}`; nulo: la sugerida. */
+    customBody: text("custom_body"),
+    /** Sube con cada texto que se manda a revisión: el nombre del mensaje aprobado lo lleva. */
+    version: integer("version").notNull().default(0),
+    updatedBy: text("updated_by").notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    primaryKey({ name: "store_whatsapp_notice_pkey", columns: [table.storeId, table.notice] }),
+    check("store_whatsapp_notice_kind_check", inList("notice", WHATSAPP_ORDER_NOTICES)),
+    check(
+      "store_whatsapp_notice_body_check",
+      sql`${table.customBody} is null or char_length(${table.customBody}) between 10 and 600`,
+    ),
+    check("store_whatsapp_notice_version_check", sql`${table.version} >= 0`),
   ],
 )
 
@@ -4610,6 +4716,7 @@ export const PUSH_KINDS = [
   "money",
   "questions",
   "team",
+  "whatsapp",
   "tax",
 ] as const
 export type PushKind = (typeof PUSH_KINDS)[number]
@@ -4722,6 +4829,8 @@ export const pushChoice = pgTable(
     chatsSeen: uuid("chats_seen").array(),
     /** Lo que Sofi no supo y ya se avisó (`product_question.id`): lo escribe el sistema. */
     questionsSeen: uuid("questions_seen").array(),
+    /** La última caída del WhatsApp de la tienda ya avisada (`store_whatsapp.lost_at`). */
+    whatsappLostSeen: timestamp("whatsapp_lost_seen", { withTimezone: true }),
     taxSeen: text("tax_seen").array(),
   },
   (table) => [
@@ -6032,7 +6141,9 @@ export const orderInvoice = pgTable(
 
 // Solo el servidor dueño tiene acceso a las credenciales y a la cola fiscal.
 export const taxConnection = pgTable("tax_connection", {
-  storeId: uuid("store_id").primaryKey().references(() => store.id, { onDelete: "cascade" }),
+  storeId: uuid("store_id")
+    .primaryKey()
+    .references(() => store.id, { onDelete: "cascade" }),
   companyId: text("company_id"),
   testToken: text("test_token"),
   liveToken: text("live_token"),
@@ -6060,7 +6171,19 @@ export const taxDocument = pgTable(
     kind: text("kind").$type<"receipt" | "invoice" | "void" | "credit_note">().notNull(),
     payload: jsonb("payload").$type<Record<string, unknown>>().notNull(),
     totalCents: integer("total_cents").notNull(),
-    state: text("state").$type<"queued" | "sending" | "pending" | "accepted" | "observed" | "rejected" | "blocked" | "voided">().notNull().default("queued"),
+    state: text("state")
+      .$type<
+        | "queued"
+        | "sending"
+        | "pending"
+        | "accepted"
+        | "observed"
+        | "rejected"
+        | "blocked"
+        | "voided"
+      >()
+      .notNull()
+      .default("queued"),
     parentId: uuid("parent_id"),
     adjustment: jsonb("adjustment").$type<Array<{ index: number; quantity: number }>>(),
     requestedBy: text("requested_by"),
@@ -6082,11 +6205,16 @@ export const taxDocument = pgTable(
       columns: [table.storeId, table.orderId],
       foreignColumns: [saleOrder.storeId, saleOrder.id],
     }).onDelete("cascade"),
-    uniqueIndex("tax_document_active_sale_idx").on(table.orderId, table.live)
+    uniqueIndex("tax_document_active_sale_idx")
+      .on(table.orderId, table.live)
       .where(sql`kind in ('receipt', 'invoice') and state not in ('rejected', 'voided')`),
-    uniqueIndex("tax_document_active_correction_idx").on(table.parentId)
-      .where(sql`kind in ('void', 'credit_note') and state <> 'rejected' and (adjustment is null or state not in ('accepted', 'observed'))`),
-    index("tax_document_work_idx").on(table.retryAt)
+    uniqueIndex("tax_document_active_correction_idx")
+      .on(table.parentId)
+      .where(
+        sql`kind in ('void', 'credit_note') and state <> 'rejected' and (adjustment is null or state not in ('accepted', 'observed'))`,
+      ),
+    index("tax_document_work_idx")
+      .on(table.retryAt)
       .where(sql`state in ('queued', 'sending', 'pending')`),
   ],
 )

@@ -49,7 +49,7 @@ ALTER TABLE "tax_document" ADD CONSTRAINT "tax_document_order_fkey" FOREIGN KEY 
 CREATE UNIQUE INDEX "tax_document_active_sale_idx" ON "tax_document" USING btree ("order_id","live") WHERE kind in ('receipt', 'invoice') and state not in ('rejected', 'voided');--> statement-breakpoint
 CREATE UNIQUE INDEX "tax_document_active_correction_idx" ON "tax_document" USING btree ("parent_id") WHERE kind in ('void', 'credit_note') and state <> 'rejected' and (adjustment is null or state not in ('accepted', 'observed'));--> statement-breakpoint
 CREATE INDEX "tax_document_work_idx" ON "tax_document" USING btree ("retry_at") WHERE state in ('queued', 'sending', 'pending');--> statement-breakpoint
-ALTER TABLE "push_choice" ADD CONSTRAINT "push_choice_kinds_check" CHECK ("push_choice"."kinds" is null or "push_choice"."kinds" <@ array['payments','chats','undelivered','sofi_order','money','questions','team','tax']::text[]);--> statement-breakpoint
+ALTER TABLE "push_choice" ADD CONSTRAINT "push_choice_kinds_check" CHECK ("push_choice"."kinds" is null or "push_choice"."kinds" <@ array['payments','chats','undelivered','sofi_order','money','questions','team','whatsapp','tax']::text[]);--> statement-breakpoint
 ALTER TABLE tax_connection ENABLE ROW LEVEL SECURITY;
 --> statement-breakpoint
 ALTER TABLE tax_document ENABLE ROW LEVEL SECURITY;

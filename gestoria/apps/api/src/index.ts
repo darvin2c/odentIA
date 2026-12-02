@@ -17,12 +17,13 @@ import { deliverOutbox, purgeOutbox, refreshStates, reviewStoreTeams } from "./c
 import { cleanTrips } from "./courier-location.js"
 import { runCourierPushRound } from "./courier-notices.js"
 import { runNightlyProfiles } from "./customer-groups.js"
-import { readEnv } from "./env.js"
 import { runDemoBuilds } from "./demo-store/jobs.js"
+import { readEnv } from "./env.js"
 import { bucketsFromEnv } from "./files.js"
 import { firebaseSender } from "./firebase.js"
 import { emptyMediaTrash } from "./media.js"
 import { runPushRound, webPushSender } from "./notices.js"
+import { configureChats } from "./onboarding.js"
 import { checkKeyLinks, renewPaymentLinks } from "./payment-gateway.js"
 import { defaultLinkAdapters } from "./payment-link.js"
 import { checkReceipts, receiptReaderOf } from "./receipt-check.js"
@@ -33,10 +34,10 @@ import { jevFromEnv } from "./sofi/jev.js"
 import { modelFromEnv } from "./sofi/model.js"
 import { checkOpenIzipayAttempts } from "./storefront-izipay.js"
 import { checkOpenCulqiOrders } from "./storefront-payment.js"
-import { sendWhatsApp, type WhatsAppDeps } from "./whatsapp.js"
 import { emitayPlatform } from "./tax/emitay.js"
 import { queuePaidSales, runTaxDocuments } from "./tax/service.js"
 import { runTaxResets } from "./tax/settings.js"
+import { facebookSignupOf, sendWhatsApp, type WhatsAppDeps } from "./whatsapp.js"
 
 const env = readEnv()
 const ownerDb = createOwnerDb(env.GESTORIA_DATABASE_URL)
@@ -132,12 +133,15 @@ const whatsapp: WhatsAppDeps = {
   graphVersion: env.GESTORIA_META_GRAPH_VERSION,
   app: metaApp,
   verifyToken: env.GESTORIA_META_VERIFY_TOKEN,
+  signupConfigId: env.GESTORIA_META_CONFIG_ID || null,
   secretsKey: readSecretsKey(env.GESTORIA_SECRETS_KEY),
   fetch,
   apiURL: env.GESTORIA_API_URL ?? null,
   storage,
   attachments,
 }
+// El paso «Conecta tu WhatsApp» y la Bandeja con WhatsApp, cuando una tienda puede conectar sola.
+configureChats(Boolean(facebookSignupOf(whatsapp)))
 if (!metaApp || !whatsapp.secretsKey)
   console.warn(
     "gestoria-api: sin GESTORIA_META_APP_ID, _APP_SECRET y GESTORIA_SECRETS_KEY no se conecta el WhatsApp de las tiendas.",

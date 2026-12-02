@@ -40,6 +40,7 @@ import { can, type StoreSeat } from "../permissions.js"
 import { COLLECTION_RANK } from "../settings.js"
 import { inStore, StoreError } from "../stores.js"
 import { momentWords, storeClockIn } from "../time.js"
+import { whatsappViewOf } from "../whatsapp-chat.js"
 import { briefLineIn } from "./assignment.js"
 import {
   choicesInput,
@@ -679,6 +680,10 @@ async function viewIn(
             }
           : {}),
         ...(m.author === "customer" && Array.isArray(m.detail.cart) ? { fromCart: true } : {}),
+        // Lo que solo existe en WhatsApp, dibujado como lo que es (lienzo de WhatsApp, tablero 05).
+        ...(channelByChat.get(m.conversationId) === "whatsapp"
+          ? { whatsapp: whatsappViewOf(m.author, m.text, m.detail) }
+          : {}),
       })),
     ),
     orders: orders.map((o) => ({
