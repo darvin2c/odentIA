@@ -441,8 +441,8 @@ async function careScenario() {
   )
   // Ya no se usa en las atenciones: no se descuenta.
   await ownerDb.update(product).set({ usedInCare: false, forSale: true }).where(eq(product.id, retired.id))
-  const later = await stockIn(f, { productId: gloves.id, warehouseId: store.id, quantity: 3, code: "L-2027", expiresAt: "2027-01-01" })
-  const sooner = await stockIn(f, { productId: gloves.id, warehouseId: store.id, quantity: 2, code: "L-2026", expiresAt: "2026-12-01" })
+  const later = await stockIn(f, { productId: gloves.id, warehouseId: store.id, quantity: 3, code: "L-2041", expiresAt: "2041-01-01" })
+  const sooner = await stockIn(f, { productId: gloves.id, warehouseId: store.id, quantity: 2, code: "L-2040", expiresAt: "2040-12-01" })
   await f.run((tx) => updateEncounterDraft(tx, ...f.args, f.encounter.id, { branchId: site.id }))
   await f.run((tx) => addEncounterProcedure(tx, ...f.args, f.encounter.id, { serviceId: f.service.id, quantity: 2 }))
   const wrong = await f.run((tx) => addEncounterProcedure(tx, ...f.args, f.encounter.id, { serviceId: f.service.id }))
