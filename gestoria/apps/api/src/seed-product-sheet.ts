@@ -9,6 +9,7 @@ import {
   productPromotion,
   productQuestion,
   productVariant,
+  storeProductType,
   storeTemplateField,
 } from "@gestoria/db"
 import { and, asc, eq, ne } from "drizzle-orm"
@@ -80,14 +81,52 @@ export async function seedDemoSheet(tx: Db, storeId: string): Promise<void> {
     },
   ])
 
+  // Un tipo propio de la tienda (lienzo «La ficha del producto y la vitrina», decisión 1): para lo
+  // que no es calzado, con sus dos preguntas. Sale en la lista al elegir el tipo.
+  await tx.insert(storeProductType).values({
+    storeId,
+    key: "own_cuidado_del_calzado",
+    name: "Cuidado del calzado",
+    createdBy: OWNER,
+    createdAt: daysAgo(5),
+  })
+  await tx.insert(storeTemplateField).values([
+    {
+      storeId,
+      industry: "own_cuidado_del_calzado" as const,
+      key: "para_que_materiales",
+      position: 0,
+      needed: true,
+      label: "Para qué materiales",
+      type: "text" as const,
+      updatedBy: OWNER,
+      updatedAt: daysAgo(5),
+    },
+    {
+      storeId,
+      industry: "own_cuidado_del_calzado" as const,
+      key: "contenido",
+      position: 1,
+      needed: false,
+      label: "Contenido",
+      type: "text" as const,
+      updatedBy: OWNER,
+      updatedAt: daysAgo(5),
+    },
+  ])
+
   const update = (id: string, values: Partial<typeof product.$inferInsert>) =>
     tx.update(product).set(values).where(eq(product.id, id))
   await update(zapatilla, {
+    // Con formato (tablero 04): negrita y una lista, como llega por WhatsApp y a la vitrina.
+    description:
+      "*Liviana y cómoda* para todo el día.\n\n- Cuero sintético que no se cuartea\n- Planta de goma antideslizante\n- Plantilla acolchada que se saca",
     industry: "footwear",
     industryData: {
       horma: "Normal",
       ancho: "Una talla más",
       material: "Sintético",
+      limpia: "- Paño húmedo\n- No va a lavadora\n- Secar a la sombra",
       plantilla: {
         "35": 22.5,
         "36": 23,
