@@ -3733,6 +3733,10 @@ html.sofi-open .vp.web .sofi-cab {
 .vp .vp-sections .datos-e {
   margin: 0;
   gap: 8px;
+  padding: 0 0 14px;
+  background: none;
+  border: 0;
+  box-shadow: none;
 }
 .vp .vp-sections .puntos {
   margin: 0;

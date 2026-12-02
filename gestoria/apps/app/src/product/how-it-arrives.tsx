@@ -31,7 +31,7 @@ export function HowItArrives({ text, name }: { text: string; name: string }) {
     <Tabs defaultValue="whatsapp" className="gap-3">
       <TabsList aria-label="Cómo llega" className="w-full">
         {CHANNELS.map((c) => (
-          <TabsTrigger key={c.id} value={c.id} className="touch:h-11 flex-1">
+          <TabsTrigger key={c.id} value={c.id} className="touch:h-11 min-w-0 flex-1 px-2">
             {c.label}
           </TabsTrigger>
         ))}

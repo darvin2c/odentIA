@@ -1036,7 +1036,7 @@ function ProductSurface(props: ProductPageProps & { forceWeb?: boolean }) {
                   <VpSizeGuide
                     guide={product.sections.sizeGuide}
                     chosen={choice.size}
-                    columnLabel={colLabel}
+                    columnLabel={product.columnLabel ?? "Talla"}
                   />
                   <button type="button" className="vp-btn" onClick={() => setGuide(false)}>
                     Listo

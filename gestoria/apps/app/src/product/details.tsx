@@ -436,7 +436,11 @@ function TemplateDrawer({
       {...surface}
       open
       title={`Las preguntas de ${template.label}`}
-      description={`¿Qué le quieres contar a tu clienta de este producto? Vale para tus ${many}.`}
+      description={`¿Qué le quieres contar a tu clienta de este producto? ${
+        template.products > 1
+          ? `Vale para tus ${many}.`
+          : `Vale para todos tus productos de ${template.label}.`
+      }`}
       onClose={onClose}
       submitLabel="Listo"
     >
@@ -987,6 +991,7 @@ export function DataCard({ templates }: { templates: IndustryTemplate[] }) {
               variant="ghost"
               className="touch:h-11 text-primary"
               aria-expanded={choosing}
+              aria-label={choosing ? undefined : "Cambiar el tipo"}
               onClick={() => setChoosing(!choosing)}
             >
               {choosing ? "Dejar como está" : "Cambiar"}
