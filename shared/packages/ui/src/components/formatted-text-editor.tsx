@@ -100,7 +100,7 @@ class LoadBoundary extends React.Component<{ fallback: React.ReactNode; children
 }
 
 /** El campo simple de respaldo, con el mismo valor y el mismo contador. */
-function PlainFallback(props: FormattedTextEditorProps) {
+function PlainFallback(props: FormattedTextEditorProps & { focused?: React.RefObject<boolean> }) {
   const { value, onChange, maxLength, placeholder, disabled, tools, status, id, name, onBlur, className } = props
   return (
     <EditorFrame
@@ -123,7 +123,13 @@ function PlainFallback(props: FormattedTextEditorProps) {
         aria-label={props["aria-label"]}
         aria-labelledby={props["aria-labelledby"]}
         onChange={(event) => onChange(event.target.value)}
-        onBlur={onBlur}
+        onFocus={() => {
+          if (props.focused) props.focused.current = true
+        }}
+        onBlur={() => {
+          if (props.focused) props.focused.current = false
+          onBlur?.()
+        }}
         className="field-sizing-content min-h-24 w-full resize-none bg-transparent px-3 py-3 outline-none placeholder:text-muted-foreground disabled:cursor-not-allowed"
       />
     </EditorFrame>
@@ -131,11 +137,13 @@ function PlainFallback(props: FormattedTextEditorProps) {
 }
 
 function FormattedTextEditor(props: FormattedTextEditorProps) {
-  const fallback = <PlainFallback {...props} />
+  // Si la persona escribía en el campo simple cuando llegó el editor, el foco pasa al editor.
+  const focused = React.useRef(false)
+  const fallback = <PlainFallback {...props} focused={focused} />
   return (
-    <LoadBoundary fallback={fallback}>
+    <LoadBoundary fallback={<PlainFallback {...props} />}>
       <React.Suspense fallback={fallback}>
-        <Core {...props} />
+        <Core {...props} takeFocus={focused.current} />
       </React.Suspense>
     </LoadBoundary>
   )

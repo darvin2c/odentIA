@@ -172,12 +172,26 @@ function Toolbar({ editor, profile, tools, disabled }: { editor: Editor; profile
     editor,
     selector: ({ editor: current }) => Object.fromEntries(shown.map((tool) => [tool.key, current ? tool.active(current) : false])),
   })
-  const [focus, setFocus] = React.useState(0)
   const ref = React.useRef<HTMLDivElement>(null)
-  const onKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
-    const buttons = [...(ref.current?.querySelectorAll<HTMLButtonElement>("button:not([disabled])") ?? [])].filter(
-      (button) => button.offsetParent !== null || button === document.activeElement,
+  // Los botones que se ven, también los de la pantalla («Mejorar»): una sola parada de Tab para
+  // todos, la del último que tuvo el foco.
+  const reachable = () =>
+    [...(ref.current?.querySelectorAll<HTMLButtonElement>("button:not([disabled])") ?? [])].filter(
+      // Sin los que esconde el ancho (deshacer en el teléfono).
+      (button) => button === document.activeElement || (typeof button.checkVisibility === "function" ? button.checkVisibility() : true),
     )
+  const [stop, setStop] = React.useState(0)
+  React.useEffect(() => {
+    const buttons = reachable()
+    const at = Math.min(stop, buttons.length - 1)
+    for (const [index, button] of buttons.entries()) button.tabIndex = index === at ? 0 : -1
+  })
+  const onFocus = (event: React.FocusEvent<HTMLDivElement>) => {
+    const at = reachable().indexOf(event.target as unknown as HTMLButtonElement)
+    if (at >= 0 && at !== stop) setStop(at)
+  }
+  const onKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
+    const buttons = reachable()
     const at = buttons.indexOf(document.activeElement as HTMLButtonElement)
     if (at < 0) return
     const next =
@@ -197,19 +211,18 @@ function Toolbar({ editor, profile, tools, disabled }: { editor: Editor; profile
       aria-label="Formato"
       aria-orientation="horizontal"
       onKeyDown={onKeyDown}
+      onFocus={onFocus}
       className="order-last flex flex-wrap items-center gap-0.5 border-t border-input-border/60 px-1.5 py-1 md:order-first md:border-t-0 md:border-b"
     >
-      {shown.map((tool, index) => (
+      {shown.map((tool) => (
         <button
           key={tool.key}
           type="button"
-          tabIndex={index === focus ? 0 : -1}
           disabled={disabled}
           aria-label={tool.label}
           aria-keyshortcuts={tool.shortcut.replace("Mayús", "Shift").replace("⌘", "Meta")}
           aria-pressed={PRESSABLE.has(tool.key) ? Boolean(active?.[tool.key]) : undefined}
           title={`${tool.label} (${tool.shortcut})`}
-          onFocus={() => setFocus(index)}
           // Que el clic no le quite el foco ni la selección al texto.
           onMouseDown={(event) => event.preventDefault()}
           onClick={() => tool.run(editor)}
@@ -239,7 +252,7 @@ function viewDom(editor: Editor | null): HTMLElement | null {
   }
 }
 
-export default function FormattedTextEditorCore(props: FormattedTextEditorProps) {
+export default function FormattedTextEditorCore(props: FormattedTextEditorProps & { takeFocus?: boolean }) {
   const { value, onChange, profile = "whatsapp", maxLength, placeholder, disabled, tools, status, id, onBlur, className } = props
   const emitted = React.useRef(value)
   const latest = React.useRef({ onChange, onBlur })
@@ -258,6 +271,8 @@ export default function FormattedTextEditorCore(props: FormattedTextEditorProps)
       ],
       content: allowed(toDoc(value), profile),
       editable: !disabled,
+      // Si la persona ya escribía en el campo simple mientras bajaba el editor, sigue aquí, al final.
+      autofocus: props.takeFocus ? "end" : false,
       editorProps: {
         attributes: {
           class: EDITABLE,

@@ -209,3 +209,31 @@ describe("guardar desde el editor", () => {
     expect(writeText(fromDoc(toDoc("")))).toBe("")
   })
 })
+
+describe("los bordes que encontró la revisión", () => {
+  it("una barra escrita queda como está (correo y descripciones de antes)", () => {
+    expect(toPlain("\\servidorcarpeta y C:(x) y a-b")).toBe("\\servidorcarpeta y C:(x) y a-b")
+  })
+
+  const doc = (...spans: { text: string; marks?: { type: string }[] }[]) => ({
+    type: "doc",
+    content: [{ type: "paragraph", content: spans.map((s) => ({ type: "text", ...s })) }],
+  })
+
+  it("un signo escrito al borde de una negrita vuelve igual", () => {
+    for (const d of [
+      doc({ text: "5*", marks: [{ type: "bold" }] }),
+      doc({ text: "a_", marks: [{ type: "italic" }] }),
+      doc({ text: "a " }, { text: "*", marks: [{ type: "bold" }] }, { text: " b" }),
+    ]) {
+      const saved = docToText(d)
+      expect(toDoc(saved)).toEqual(toDoc(docToText(toDoc(saved))))
+      expect(readSpans(saved)).toEqual(fromDoc(d))
+    }
+  })
+
+  it("una barra escrita junto a un signo vuelve igual", () => {
+    const d = doc({ text: "ver a*b y C:\\" })
+    expect(toPlain(docToText(d))).toBe("ver a*b y C:\\")
+  })
+})

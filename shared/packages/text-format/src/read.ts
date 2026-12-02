@@ -38,9 +38,16 @@ export interface ReadOptions {
 export const BULLET_LINE = /^\s{0,3}[-*+•]\s+(.*)$/
 export const NUMBERED_LINE = /^\s{0,3}(\d{1,9})[.)]\s+(.*)$/
 
-/** Los signos que la barra `\` vuelve letra. */
-const ESCAPABLE = /\\([*_~\\[\]().+•>-])/g
+/**
+ * Los signos que la barra `\` vuelve letra: solo los de las marcas. Cualquier otra barra es texto
+ * («\\servidor\carpeta», «C:\(x)» quedan como se escribieron).
+ */
+const ESCAPABLE = /\\([*_~])/g
 const unescapeSigns = (text: string) => text.replace(ESCAPABLE, "$1")
+
+/** Un renglón de párrafo guardado con `\` para no leerse como punto de lista («\- », «1\. »). */
+const unguardLine = (line: string) =>
+  line.replace(/^(\s*)\\([-*+•]\s)/, "$1$2").replace(/^(\s*\d{1,9})\\([.)]\s)/, "$1$2")
 
 /** Un enlace que se acepta: https con host, o mailto con una dirección. */
 export function safeHref(raw: string): string | null {
@@ -60,8 +67,8 @@ export function safeHref(raw: string): string | null {
  * («foto_1_final», «2*3*4» quedan como están); una marca con `\` delante es letra. Lo que no
  * cierra queda como texto, con sus marcas.
  */
-const MARKS = String.raw`\*\*(?=\S)(.+?)(?<=[^\s\\])\*\*|(?<![\p{L}\p{N}*\\])\*(?=[^\s*])(.+?)(?<=[^\s*\\])\*(?![\p{L}\p{N}*])|(?<![\p{L}\p{N}_\\])_(?=[^\s_])(.+?)(?<=[^\s_\\])_(?![\p{L}\p{N}_])|(?<![\p{L}\p{N}~\\])~(?=[^\s~])(.+?)(?<=[^\s~\\])~(?![\p{L}\p{N}~])`
-const LINK = String.raw`(?<!\\)\[([^\]\n]{1,500})\]\(((?:[^()\s]|\([^()\s]{0,500}\)){1,2000})\)`
+const MARKS = String.raw`\*\*(?=\S)(.+?)(?<=[^\s\\]|\\[*_~])\*\*|(?<![\p{L}\p{N}*\\])\*(?=[^\s*])(.+?)(?<=[^\s*\\]|\\[*_~])\*(?![\p{L}\p{N}*])|(?<![\p{L}\p{N}_\\])_(?=[^\s_])(.+?)(?<=[^\s_\\]|\\[*_~])_(?![\p{L}\p{N}_])|(?<![\p{L}\p{N}~\\])~(?=[^\s~])(.+?)(?<=[^\s~\\]|\\[*_~])~(?![\p{L}\p{N}~])`
+const LINK = String.raw`\[([^\]\n]{1,500})\]\(((?:[^()\s]|\([^()\s]{0,500}\)){1,2000})\)`
 const BARE = String.raw`((?:https:\/\/|mailto:)[^\s<>"]+)`
 const INLINE_WITH_LINKS = new RegExp(`${LINK}|${MARKS}|${BARE}`, "gu")
 const INLINE_MARKS = new RegExp(`()()${MARKS}()`, "gu")
@@ -165,7 +172,7 @@ export function readText(text: string | null | undefined, options: ReadOptions =
       continue
     }
     flushList()
-    paragraph.push(line.trim())
+    paragraph.push(unguardLine(line.trim()))
   }
   flushParagraph()
   flushList()
