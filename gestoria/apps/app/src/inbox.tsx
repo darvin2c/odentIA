@@ -8,7 +8,7 @@ import { api } from "./lib/api"
 import type { CustomerList } from "./lib/customers"
 import { receiptWords } from "./lib/message-delivery"
 import type { OrderDetail } from "./lib/orders"
-import type { ConversationView } from "./lib/sofi"
+import type { ConversationView, WhatsAppBit } from "./lib/sofi"
 import { money } from "./lib/store"
 import { useOrderDrawer } from "./order/drawer"
 import { CustomerPhoto } from "./storefront/chat"
@@ -71,7 +71,8 @@ function Inbox() {
   })
   const list = useQuery({
     queryKey: listKey,
-    queryFn: () => api<{ chats: Chat[]; connected: boolean }>(base + "/inbox"),
+    queryFn: () =>
+      api<{ chats: Chat[]; connected: boolean; whatsappLostAt?: string | null }>(base + "/inbox"),
     refetchInterval: 4000,
   })
   const chat = list.data?.chats.find((row) => row.id === selected)
@@ -119,6 +120,18 @@ function Inbox() {
           base + "/conversations/" + selected + "?history=linked",
         )
       ).conversation,
+  })
+  // «Enviar el pedido» y «Pedir ubicación» (decisión 12): una respuesta del equipo.
+  const shortcut = useMutation({
+    mutationFn: (input: { chatId: string; kind: "order" | "location" }) =>
+      api(base + "/inbox/" + input.chatId + "/shortcut", {
+        method: "POST",
+        body: { id: crypto.randomUUID(), kind: input.kind },
+      }),
+    onSuccess: async (_, input) => {
+      await client.invalidateQueries({ queryKey: listKey })
+      await client.invalidateQueries({ queryKey: ["inbox-thread", store.id, meId, input.chatId] })
+    },
   })
   const action = useMutation({
     mutationFn: (input: { chatId: string; action: string; text?: string; id?: string }) =>
@@ -178,6 +191,27 @@ function Inbox() {
   return (
     <>
       <StoreHeader title="Bandeja" />
+      {list.data?.whatsappLostAt ? (
+        <div
+          role="alert"
+          className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-destructive/40 bg-destructive/5 px-4 py-3 text-sm"
+        >
+          <p>
+            <b>WhatsApp está desconectado</b> desde {untilWords(list.data.whatsappLostAt, 0)}. Los
+            chats nuevos no están llegando.
+            {store.permissions.includes("settings") ? "" : " Avísale al dueño."}
+          </p>
+          {store.permissions.includes("settings") ? (
+            <Link
+              className="inline-flex min-h-11 items-center font-medium text-primary hover:underline"
+              to="/s/$id/settings/integrations/whatsapp"
+              params={{ id: store.id }}
+            >
+              Volver a conectar
+            </Link>
+          ) : null}
+        </div>
+      ) : null}
       <fieldset
         className={`mb-3 flex w-fit flex-wrap gap-1 rounded-full bg-muted p-1 ${chat ? "hidden lg:flex" : ""}`}
         aria-label="Filtrar chats"
@@ -357,7 +391,16 @@ function Inbox() {
                           ? "Equipo"
                           : (chat.name ?? "Clienta")}
                     </strong>
-                    <p className="whitespace-pre-wrap break-words">{m.text}</p>
+                    {m.whatsapp?.kind === "order_button" ? (
+                      <p className="whitespace-pre-wrap break-words">{m.whatsapp.body}</p>
+                    ) : m.whatsapp?.kind === "location" ||
+                      m.whatsapp?.kind === "cart" ||
+                      m.whatsapp?.kind === "tapped" ? null : (
+                      <p className="whitespace-pre-wrap break-words">{m.text}</p>
+                    )}
+                    {m.whatsapp ? (
+                      <WhatsAppPiece bit={m.whatsapp} currency={store.currency} />
+                    ) : null}
                     {m.hasPhoto && (
                       <CustomerPhoto
                         storeId={store.id}
@@ -405,8 +448,8 @@ function Inbox() {
             {!chat.closedAt && chat.canReply && outsideWindow && (
               <p className="p-3 text-sm">
                 {chat.channel === "whatsapp"
-                  ? "Terminó la ventana de 24 horas. Elige una plantilla aprobada para escribirle."
-                  : "Terminó la ventana de 24 horas. Podrás responder cuando la clienta vuelva a escribir."}
+                  ? "Pasaron 24 horas desde su último mensaje. Elige un mensaje aprobado para escribirle."
+                  : "Pasaron 24 horas desde su último mensaje. Podrás responder cuando la clienta vuelva a escribir."}
               </p>
             )}
             {chat.channel === "whatsapp" && chat.canReply && !chat.closedAt && (
@@ -451,6 +494,31 @@ function Inbox() {
             )}
             {chat.canReply && !chat.closedAt && !outsideWindow && (
               <div className="flex flex-wrap items-center gap-2 p-3">
+                {chat.channel === "whatsapp" ? (
+                  <>
+                    <Button
+                      variant="outline"
+                      className="min-h-11"
+                      disabled={shortcut.isPending}
+                      onClick={() => shortcut.mutate({ chatId: chat.id, kind: "order" })}
+                    >
+                      Enviar el pedido
+                    </Button>
+                    <Button
+                      variant="outline"
+                      className="min-h-11"
+                      disabled={shortcut.isPending}
+                      onClick={() => shortcut.mutate({ chatId: chat.id, kind: "location" })}
+                    >
+                      Pedir ubicación
+                    </Button>
+                  </>
+                ) : null}
+                {chat.lastCustomerAt ? (
+                  <span className="text-sm text-muted-foreground">
+                    Puedes escribirle hasta {untilWords(chat.lastCustomerAt)}
+                  </span>
+                ) : null}
                 <label className="inline-flex min-h-11 cursor-pointer items-center rounded border px-3 py-2 text-sm focus-within:outline">
                   Adjuntar archivo
                   <input
@@ -496,6 +564,11 @@ function Inbox() {
                 {upload.isError && upload.variables.chatId === chat.id && (
                   <p role="alert">{upload.error.message}</p>
                 )}
+                {shortcut.isError && shortcut.variables.chatId === chat.id && (
+                  <p role="alert" className="w-full text-sm text-destructive">
+                    {shortcut.error.message}
+                  </p>
+                )}
               </div>
             )}
           </section>
@@ -528,7 +601,10 @@ function TemplatePicker({
   const query = useQuery({
     queryKey: ["templates", path],
     enabled: open,
-    queryFn: () => api<{ name: string; language: string; body: string; variables: number }[]>(path),
+    queryFn: () =>
+      api<
+        { name: string; language: string; body: string; variables: number; link?: string | null }[]
+      >(path),
   })
   const row = query.data?.find((t) => t.name + "/" + t.language === selected)
   const preview = row?.body.replace(
@@ -583,6 +659,11 @@ function TemplatePicker({
                   </label>
                 ))}
                 <p>{preview}</p>
+                {row.link ? (
+                  <p className="font-medium text-primary">
+                    {row.link} · abre la página del último pedido de este chat
+                  </p>
+                ) : null}
                 <Button
                   size="sm"
                   disabled={!preview || /\{\{\d+\}\}/.test(preview)}
@@ -755,4 +836,94 @@ function OrderContext({ id, storeId }: { id: string; storeId: string }) {
       ))}
     </section>
   )
+}
+
+/**
+ * Hasta cuándo se le puede escribir sin mensaje aprobado (24 horas desde su último mensaje), o
+ * con `plus` 0 la hora misma, dicha como se dice: «hoy, 5:03 p. m.», «mañana, …».
+ */
+function untilWords(iso: string, plus = 86_400_000) {
+  const at = new Date(Date.parse(iso) + plus)
+  const day = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime()
+  const diff = Math.round((day(at) - day(new Date())) / 86_400_000)
+  const time = at.toLocaleTimeString("es", { hour: "numeric", minute: "2-digit" })
+  const label =
+    diff === 0
+      ? "hoy"
+      : diff === 1
+        ? "mañana"
+        : diff === -1
+          ? "ayer"
+          : at.toLocaleDateString("es", { day: "numeric", month: "long" })
+  return `${label}, ${time}`
+}
+
+/** Lo que solo existe en WhatsApp, dibujado como lo que es (tablero 05). */
+function WhatsAppPiece({ bit, currency }: { bit: WhatsAppBit; currency: string }) {
+  if (bit.kind === "tapped")
+    return (
+      <p>
+        <span className="text-muted-foreground">Tocó</span> «{bit.title}»
+        {bit.product ? ` · ${bit.product}` : ""}
+      </p>
+    )
+  if (bit.kind === "location")
+    return (
+      <p className="flex flex-wrap items-center gap-2">
+        <span aria-hidden>📍</span> Ubicación
+        <a
+          className="inline-flex min-h-11 items-center font-medium text-primary hover:underline"
+          href={bit.mapUrl}
+          target="_blank"
+          rel="noreferrer noopener"
+        >
+          Abrir en el mapa
+        </a>
+      </p>
+    )
+  if (bit.kind === "cart")
+    return (
+      <div className="mt-1 flex flex-col gap-1">
+        <p className="font-medium">🛒 Carrito de WhatsApp</p>
+        <ul className="flex flex-col gap-0.5">
+          {bit.lines.map((line) => (
+            <li key={line.code}>
+              {line.quantity} × {line.name ?? `Código «${line.code}» que no está en tu catálogo`}
+              {line.soldOut ? " · se agotó" : ""}
+            </li>
+          ))}
+        </ul>
+        <p className="text-muted-foreground">
+          Pasó a tu carrito: {bit.kept} de {bit.lines.length}{" "}
+          {bit.lines.length === 1 ? "producto" : "productos"}.
+        </p>
+      </div>
+    )
+  if (bit.kind === "products")
+    return (
+      <div className="mt-1">
+        <p className="text-muted-foreground">
+          Carrusel · {bit.cards.length} {bit.cards.length === 1 ? "producto" : "productos"} · botón
+          «Lo quiero»
+        </p>
+        <ul className="mt-1 flex gap-2 overflow-x-auto pb-1">
+          {bit.cards.map((card) => (
+            <li key={card.name} className="min-w-28 shrink-0 rounded-lg border bg-card px-2 py-1">
+              <span className="block truncate">{card.name}</span>
+              <span className="font-medium">{money(card.priceCents, currency)}</span>
+            </li>
+          ))}
+        </ul>
+      </div>
+    )
+  if (bit.kind === "choices")
+    return (
+      <div className="mt-1">
+        <p className="text-muted-foreground">Lista · {bit.button}</p>
+        <p>{bit.options.map((o) => (o.note ? `${o.title} (${o.note})` : o.title)).join(" · ")}</p>
+      </div>
+    )
+  if (bit.kind === "location_request")
+    return <p className="mt-1 font-medium text-primary">Enviar ubicación</p>
+  return <p className="mt-1 font-medium text-primary">Ver mi pedido · abre la página del pedido</p>
 }

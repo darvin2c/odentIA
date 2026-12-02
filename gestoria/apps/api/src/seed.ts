@@ -13,9 +13,9 @@ import {
 import type { AccountState } from "@odentia/contract"
 import { and, eq, isNull } from "drizzle-orm"
 import { saveState } from "./contract.js"
-import { faultDaysCopy, RECOMMENDED } from "./return-policy.js"
 import { recomputeStoreIn } from "./customer-groups.js"
 import type { Buckets } from "./files.js"
+import { faultDaysCopy, RECOMMENDED } from "./return-policy.js"
 import { seedDemoProposals } from "./seed-ai.js"
 import { seedDemoBrand } from "./seed-brand.js"
 import { seedDemoCampaigns } from "./seed-campaigns.js"
@@ -44,15 +44,16 @@ import { seedDemoOrderInside } from "./seed-order-detail.js"
 import { seedDemoCorrections, seedDemoOrders, seedDemoPartPayment } from "./seed-orders.js"
 import { seedDemoPayments } from "./seed-payment-methods.js"
 import { seedDemoPaymentRules } from "./seed-payment-rules.js"
-import { seedDemoPromotionProfit } from "./seed-promotion-profit.js"
 import { seedDemoSheet } from "./seed-product-sheet.js"
-import { seedDemoPromotions } from "./seed-promotions.js"
 import { seedDemoProfiles } from "./seed-profile.js"
 import { seedDemoPromotionMeta } from "./seed-promotion-meta.js"
+import { seedDemoPromotionProfit } from "./seed-promotion-profit.js"
+import { seedDemoPromotions } from "./seed-promotions.js"
 import { seedDemoReturns } from "./seed-return-cases.js"
 import { seedDemoSofi, seedDemoSofiKnows } from "./seed-sofi.js"
 import { seedDemoStoreData } from "./seed-store-details.js"
 import { seedDemoTeam } from "./seed-team.js"
+import { seedDemoWhatsApp } from "./seed-whatsapp.js"
 import { profileStore } from "./sofi/profiling.js"
 import { receiveSupportRequest } from "./support.js"
 
@@ -152,6 +153,7 @@ export async function seedDemoStore(
     await seedDemoStoreData(tx as unknown as Db, DEMO_STORE_ID)
     await seedDemoSofi(tx as unknown as Db, DEMO_STORE_ID, files)
     await seedDemoSofiKnows(tx as unknown as Db, DEMO_STORE_ID)
+    await seedDemoWhatsApp(tx as unknown as Db, DEMO_STORE_ID)
     await seedDemoCustomers(tx as unknown as Db, DEMO_STORE_ID)
     await seedDemoExchanges(tx as unknown as Db, DEMO_STORE_ID)
     await seedDemoPushChoices(tx as unknown as Db, DEMO_STORE_ID)

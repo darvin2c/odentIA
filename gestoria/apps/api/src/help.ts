@@ -549,8 +549,41 @@ export const HELP_SCREENS = {
     path: "/settings/integrations/whatsapp",
     opens: "settings",
     purpose:
-      "Conectar, cambiar los datos y desconectar el número de WhatsApp de la tienda; ver sus mensajes de los últimos 7 días.",
-    terms: ["WhatsApp", "número", "conectar", "desconectar"],
+      "Conectar el número de WhatsApp de la tienda con «Conectar con Facebook» sin perder la app WhatsApp Business del celular, ver si está conectado o se cayó, volver a conectarlo, cambiar de número o desconectarlo, y ver sus mensajes de los últimos 7 días.",
+    terms: [
+      "WhatsApp",
+      "número",
+      "conectar",
+      "conectar con Facebook",
+      "se cayó",
+      "volver a conectar",
+      "desconectar",
+      "WhatsApp Business",
+      "código",
+    ],
+  },
+  whatsappProfile: {
+    label: "Perfil y frases",
+    path: "/settings/integrations/whatsapp/profile",
+    opens: "settings",
+    purpose:
+      "Ver el perfil que ve la clienta en WhatsApp la primera vez que escribe y elegir las frases para empezar: cambiarlas, quitarlas o no poner ninguna.",
+    terms: ["perfil", "frases para empezar", "frases", "primer mensaje", "rompehielos"],
+  },
+  whatsappNotices: {
+    label: "Avisos del pedido",
+    path: "/settings/integrations/whatsapp/notices",
+    opens: "settings",
+    purpose:
+      "Ver los cuatro avisos del pedido que salen por WhatsApp pasadas las 24 horas (pedido confirmado, recordar pago, salió el envío y pedido entregado), si WhatsApp los aprobó, ajustar sus palabras o apagar uno.",
+    terms: [
+      "avisos del pedido",
+      "mensaje aprobado",
+      "plantilla",
+      "recordar pago",
+      "apagar aviso",
+      "ajustar",
+    ],
   },
   avisos: {
     label: "Avisos al celular",
@@ -632,6 +665,17 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
         a: [
           "Abre «Clienta y pedido». Si ya comprobaste quién te escribe, usa «Vincular con su ficha». Los chats de esa ficha quedan juntos y puedes elegir por qué canal responder. Sofi consulta fragmentos del historial cuando los necesita.",
           "Al conectar un canal, los mensajes escritos antes de la conexión quedan en el historial. Para un aviso nuevo se revisan la cuenta, el permiso que corresponda y la ventana del canal al enviarlo.",
+        ],
+        needs: "sales.handle",
+        screen: "inbox",
+      },
+      {
+        id: "whatsapp-chat",
+        q: "¿Qué veo en un chat de WhatsApp?",
+        a: [
+          "Cada cosa se ve como lo que es: el carrusel que mandó Sofi con sus productos y precios, la lista para elegir talla o zona, el botón «Ver mi pedido», «Tocó» con lo que la clienta tocó, su ubicación con «Abrir en el mapa» y el carrito de WhatsApp con sus productos y lo que se agotó. La ubicación queda en su pedido con reparto que todavía no sale.",
+          "Abajo tienes dos atajos: «Enviar el pedido» manda el botón «Ver mi pedido» del último pedido del chat, y «Pedir ubicación» manda el botón para que la clienta la envíe con un toque. Al usarlos, el chat queda a tu cargo. Ahí mismo dice hasta cuándo puedes escribirle sin un mensaje aprobado.",
+          "Pasadas 24 horas desde su último mensaje, WhatsApp solo deja escribirle con un mensaje aprobado: abre «Mensajes aprobados de WhatsApp» y elige uno; si lleva el botón del pedido, abre la página del último pedido del chat. Si WhatsApp está desconectado, arriba de la Bandeja lo dice: quien conectó el número lo vuelve a conectar.",
         ],
         needs: "sales.handle",
         screen: "inbox",
@@ -1897,19 +1941,40 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
         id: "whatsapp",
         q: "¿Cómo conecto el WhatsApp de mi tienda?",
         a: [
-          "En Configuración, en Integraciones, abre WhatsApp y toca «Conectar mi WhatsApp». Copias tres datos de «WhatsApp › Configuración de la API» en la aplicación gestorIA de Meta: el identificador del número, el de la cuenta de WhatsApp Business y la clave de acceso. gestorIA los revisa con Meta antes de guardarlos y la clave no se vuelve a mostrar. La clave de prueba de Meta vence en un día: después, «Cambiar los datos» y pegas otra.",
-          "Conectado, lo que te escriben llega a gestorIA y, si Sofi está encendida, ella responde desde tu número; si está apagada, la conversación espera a una persona. Las fotos que mandan se guardan con su mensaje. Sofi solo puede escribir dentro de las 24 horas del último mensaje de la clienta: después WhatsApp pide una plantilla aprobada, que puedes elegir en la Bandeja. Ahí ves si el mensaje salió, quedó en duda o espera una plantilla.",
-          "«Desconectar» deja de recibir y de responder por WhatsApp; las conversaciones que ya llegaron se quedan y tu número no cambia en Meta.",
+          "En Configuración, en Integraciones, abre WhatsApp. Antes del botón ves lo que cambia en tu celular: sigues usando tu app WhatsApp Business con el mismo número, lo que escribas desde el celular también se ve en la Bandeja y tus chats de antes se quedan en tu celular. Si tu número está en el WhatsApp normal, pásalo antes a WhatsApp Business.",
+          "Toca «Conectar con Facebook»: se abre la ventana de Meta encima de gestorIA. Entras con tu Facebook, eliges tu negocio y el número de tu tienda, y Meta te muestra un código y te dice dónde tocar en tu app. Al terminar, la página pasa sola a «Conectado». gestorIA nunca ve tu contraseña.",
+          "Conectado, lo que te escriben llega a gestorIA y, si Sofi está encendida, ella responde desde tu número; si está apagada, la conversación espera a una persona. Mientras Sofi prepara su respuesta, tu clienta ve que le están escribiendo. Sofi solo puede escribir dentro de las 24 horas del último mensaje de la clienta: después salen los avisos del pedido aprobados o eliges un mensaje aprobado en la Bandeja.",
+          "Si se cae (por ejemplo, si pasan dos semanas sin abrir la app del celular), la página dice «Se cayó» con el motivo, te llega un aviso al celular si lo activaste y la Bandeja lo muestra arriba. «Volver a conectar» son los mismos pasos y no pierdes nada. «Desconectar» deja de recibir y de responder por WhatsApp; las conversaciones que ya llegaron se quedan y tu número no cambia.",
         ],
         needs: "settings",
         screen: "whatsapp",
+      },
+      {
+        id: "whatsapp-perfil",
+        q: "¿Cómo cambio las frases para empezar de mi WhatsApp?",
+        a: [
+          "En Integraciones, en WhatsApp, «Perfil y frases para empezar» y «Cambiar». Ves cómo te ve tu clienta la primera vez que te escribe: tu perfil sale de lo que ya guardaste en gestorIA, y las frases para empezar te las proponemos. Tu clienta toca una y te llega como un mensaje suyo.",
+          "Puedes quitar las que no quieras, escribir otras (hasta 4) o no poner ninguna: entonces tu clienta ve tu perfil y el chat vacío, y Sofi responde igual. «Guardar» las cambia en tu WhatsApp y «Volver a las sugeridas» deja las que te proponemos. Si WhatsApp no deja cambiarlas desde gestorIA, la página te lo dice y las copias en tu app WhatsApp Business.",
+        ],
+        needs: "settings",
+        screen: "whatsappProfile",
+      },
+      {
+        id: "whatsapp-avisos",
+        q: "¿Qué avisos del pedido salen por WhatsApp y cómo los cambio?",
+        a: [
+          "Son cuatro: pedido confirmado, recordar pago, salió el envío y pedido entregado. Salen solos cuando pasaron 24 horas desde el último mensaje de tu clienta; antes, Sofi y tu equipo escriben normal. Los tres primeros llevan un botón que abre la página del pedido. gestorIA los crea en tu WhatsApp al conectar y WhatsApp revisa cada uno antes de dejarlo salir.",
+          "En Integraciones, en WhatsApp, «Avisos del pedido» y «Ver avisos»: ves si cada uno está aprobado, en revisión o rechazado. «Ajustar» cambia sus palabras (no el botón ni los datos del pedido): WhatsApp revisa el texto nuevo y, mientras, sale el sugerido. El interruptor apaga un aviso: deja de salir por WhatsApp y tu clienta sigue viendo su pedido en su página.",
+        ],
+        needs: "settings",
+        screen: "whatsappNotices",
       },
       {
         id: "avisos-al-celular",
         q: "¿Cómo me entero de un pago o de una entrega aunque gestorIA esté cerrada?",
         a: [
           "Instala gestorIA en tu celular y activa los avisos: en Inicio, la tarjeta «Recibe los avisos en este celular» te guía, o en Configuración, en Avisos al celular, «Activar en este celular». No cuesta nada. En iPhone, primero agrégala a la pantalla de inicio desde Safari y ábrela desde ese ícono.",
-          "Te llega lo que tu rol puede resolver: los pagos por confirmar, los chats que esperan a una persona, lo que Sofi no supo de un producto, lo que no se entregó, cuando otra persona del equipo agrega a un repartidor (si gestionas el equipo) y, si lo eliges, los pedidos que armó Sofi; a quien ve Reportes, también lo de dinero. Cada aviso abre lo que toca resolver, y el siguiente del mismo tipo reemplaza al anterior.",
+          "Te llega lo que tu rol puede resolver: los pagos por confirmar, los chats que esperan a una persona, lo que Sofi no supo de un producto, lo que no se entregó, cuando otra persona del equipo agrega a un repartidor (si gestionas el equipo), si el WhatsApp de la tienda se desconecta (si puedes volver a conectarlo) y, si lo eliges, los pedidos que armó Sofi; a quien ve Reportes, también lo de dinero. Cada aviso abre lo que toca resolver, y el siguiente del mismo tipo reemplaza al anterior.",
           "En Avisos al celular eliges qué te llega, y vale en todos tus celulares. «Apagar en este celular» los apaga solo en ese celular; al cerrar sesión también se apagan en él.",
         ],
         needs: "notices.receive",

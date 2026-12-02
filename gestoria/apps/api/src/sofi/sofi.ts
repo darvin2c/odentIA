@@ -727,6 +727,37 @@ async function arrivalIn(
       "",
       `DESDE LA WEB TIENE EL PEDIDO ${webOrder} POR PAGAR: no armes otro igual. Si quiere cambiarlo o no sabes cómo va, pásalo a una persona.`,
     )
+  // Mandó un carrito desde el catálogo de WhatsApp (decisión 6): lo que no se reconoció o se agotó.
+  const waCart = mine.at(-1)?.detail.whatsappCart
+  if (Array.isArray(waCart)) {
+    const odd = (
+      waCart as { retailerId: string; quantity: number; name: string | null; soldOut: boolean }[]
+    )
+      .filter((line) => !line.name || line.soldOut)
+      .map((line) =>
+        line.name
+          ? `- ${line.quantity} × ${line.name}: se agotó. Ofrécele otra talla o avisarle cuando vuelva.`
+          : `- ${line.quantity} × código «${line.retailerId}»: no está en el catálogo. Pregúntale qué quiso llevar; no lo anotes a ciegas.`,
+      )
+    lines.push(
+      "",
+      "MANDÓ UN CARRITO DE WHATSAPP: lo reconocido ya está en SU CARRITO con el precio de hoy de la tienda. Si un precio subió frente a lo que vio, díselo antes de mandar su pedido.",
+      ...odd,
+    )
+  }
+  // Tocó «Lo quiero» en una tarjeta del carrusel: el producto exacto, no una frase que interpretar.
+  const wanted = mine.at(-1)?.detail.wantedProductId
+  if (typeof wanted === "string") {
+    const [found] = await tx
+      .select({ id: product.id, name: product.name })
+      .from(product)
+      .where(and(eq(product.id, wanted), eq(product.storeId, storeId)))
+    if (found)
+      lines.push(
+        "",
+        `TOCÓ «LO QUIERO» EN: «${found.name}» (product_id ${found.id}). Revisa su precio y stock de hoy; si tiene tallas o colores, pregúntale cuál con offer_choices y ponlo en su carrito con add_to_cart.`,
+      )
+  }
   if (from) {
     const [found] = await tx
       .select({ id: product.id, name: product.name })
@@ -1139,6 +1170,8 @@ async function turn(
   const detail = {
     tools: trace.tools,
     ...(shown && trace.media.length ? { media: trace.media } : {}),
+    // Lo que solo existe en WhatsApp (el carrusel, las opciones, pedir la ubicación): datos.
+    ...(shown && trace.whatsapp ? { whatsapp: trace.whatsapp } : {}),
     ...(shown && trace.orders.length ? { orders: trace.orders } : {}),
     ...(shown ? { used: usedIn(trace, shown) } : {}),
     ...(trace.questions.length

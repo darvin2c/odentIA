@@ -539,6 +539,7 @@ import { fromUrl, type UrlKind } from "./url-params.js"
 import {
   afterWhatsApp,
   connectWhatsApp,
+  connectWhatsAppWithFacebook,
   disconnectWhatsApp,
   inboxTemplates,
   productPhotoByLink,
@@ -546,8 +547,20 @@ import {
   type WhatsAppDeps,
   whatsappChallenge,
   whatsappConnectInput,
+  whatsappSignupInput,
   whatsappStatus,
 } from "./whatsapp.js"
+import { noticeInput } from "./whatsapp-notices.js"
+import { profileInput } from "./whatsapp-profile.js"
+import {
+  inboxShortcut,
+  retryWhatsappSetup,
+  shortcutInput,
+  updateWhatsappNotice,
+  updateWhatsappProfile,
+  whatsappNotices,
+  whatsappProfile,
+} from "./whatsapp-settings.js"
 
 export interface AppDeps {
   /** El rol de la aplicación: todo pedido de una persona, dentro de las reglas de su tienda. */
@@ -3066,7 +3079,69 @@ export function createApp(deps: AppDeps) {
 
   // El WhatsApp de la tienda (Integraciones): se conecta con sus datos de Meta; la clave no vuelve.
   app.get("/api/stores/:id/whatsapp", async (c) =>
-    c.json(await whatsappStatus(deps.appDb, c.get("person"), c.req.param("id"), whatsapp)),
+    c.json(
+      await whatsappStatus(deps.appDb, c.get("person"), c.req.param("id"), whatsapp, deps.ownerDb),
+    ),
+  )
+  // «Conectar con Facebook»: lo que devolvió la ventana de Meta (lienzo «WhatsApp: lo que nos falta»).
+  app.post("/api/stores/:id/whatsapp/signup", async (c) => {
+    const input = await bodyOf(c, whatsappSignupInput)
+    c.header("Cache-Control", "no-store")
+    return c.json(
+      await connectWhatsAppWithFacebook(
+        deps.appDb,
+        deps.ownerDb,
+        c.get("person"),
+        c.req.param("id"),
+        input,
+        whatsapp,
+      ),
+    )
+  })
+  app.get("/api/stores/:id/whatsapp/profile", async (c) =>
+    c.json(await whatsappProfile(deps.appDb, c.get("person"), c.req.param("id"))),
+  )
+  app.put("/api/stores/:id/whatsapp/profile", async (c) => {
+    const input = await bodyOf(c, profileInput)
+    return c.json(
+      await updateWhatsappProfile(
+        deps.appDb,
+        deps.ownerDb,
+        c.get("person"),
+        c.req.param("id"),
+        input,
+        whatsapp,
+      ),
+    )
+  })
+  app.get("/api/stores/:id/whatsapp/notices", async (c) =>
+    c.json(
+      await whatsappNotices(deps.appDb, deps.ownerDb, c.get("person"), c.req.param("id"), whatsapp),
+    ),
+  )
+  app.put("/api/stores/:id/whatsapp/notices", async (c) => {
+    const input = await bodyOf(c, noticeInput)
+    return c.json(
+      await updateWhatsappNotice(
+        deps.appDb,
+        deps.ownerDb,
+        c.get("person"),
+        c.req.param("id"),
+        input,
+        whatsapp,
+      ),
+    )
+  })
+  app.post("/api/stores/:id/whatsapp/setup", async (c) =>
+    c.json(
+      await retryWhatsappSetup(
+        deps.appDb,
+        deps.ownerDb,
+        c.get("person"),
+        c.req.param("id"),
+        whatsapp,
+      ),
+    ),
   )
   app.get("/api/stores/:id/social-channels", async (c) =>
     c.json(await socialStatus(deps.appDb, c.get("person"), c.req.param("id"), whatsapp)),
@@ -3200,6 +3275,13 @@ export function createApp(deps: AppDeps) {
     const { id, chatId } = c.req.param()
     return c.json(
       await inboxTemplates(deps.appDb, deps.ownerDb, c.get("person"), id, chatId, whatsapp),
+    )
+  })
+  app.post("/api/stores/:id/inbox/:chatId/shortcut", async (c) => {
+    const { id, chatId } = c.req.param()
+    const input = await bodyOf(c, shortcutInput)
+    return c.json(
+      await inboxShortcut(deps.appDb, deps.ownerDb, c.get("person"), id, chatId, input, whatsapp),
     )
   })
   app.post("/api/stores/:id/inbox/:chatId", async (c) => {

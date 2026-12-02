@@ -84,6 +84,13 @@ export const PUSH_KIND_INFO: Record<
     needs: "team.manage",
     byDefault: () => true,
   },
+  // Lienzo «WhatsApp: lo que nos falta», decisión 15: lo arregla quien conectó.
+  whatsapp: {
+    label: "WhatsApp desconectado",
+    hint: "Cuando el WhatsApp de la tienda se cae y los chats dejan de llegar.",
+    needs: "settings",
+    byDefault: () => true,
+  },
 }
 
 /**
@@ -507,12 +514,16 @@ export async function collectPushes(ownerDb: Db, now: Date = new Date()): Promis
       lastEventSeq: string | null
       chatsSeen: string[] | null
       questionsSeen: string[] | null
+      lostAt: string | null
+      lostSeen: string | null
     }>(sql`select m.store_id as "storeId", m.user_id as "userId", m.role, s.name as "storeName",
         s.currency, (c.store_id is not null) as "hasChoice", c.kinds,
         c.last_event_seq::text as "lastEventSeq", c.chats_seen as "chatsSeen",
-        c.questions_seen as "questionsSeen"
+        c.questions_seen as "questionsSeen", w.lost_at::text as "lostAt",
+        c.whatsapp_lost_seen::text as "lostSeen"
       from store_member m join store s on s.id = m.store_id
         left join push_choice c on c.store_id = m.store_id and c.user_id = m.user_id
+        left join store_whatsapp w on w.store_id = m.store_id
       where m.user_id in (${sql.join(
         users.map((user) => sql`${user}`),
         sql`, `,
@@ -600,13 +611,14 @@ export async function collectPushes(ownerDb: Db, now: Date = new Date()): Promis
       const startsNow = devicesOf(seat.userId).every((device) => !device.welcomedAt)
       if (!seat.hasChoice || seat.lastEventSeq === null || startsNow) {
         await tx.execute(sql`insert into push_choice
-            (store_id, user_id, last_event_seq, chats_seen, questions_seen)
+            (store_id, user_id, last_event_seq, chats_seen, questions_seen, whatsapp_lost_seen)
           values (${seat.storeId}, ${seat.userId},
             (select coalesce(max(seq), 0) from order_event where store_id = ${seat.storeId}),
-            ${chatsArray}, ${askedArray})
+            ${chatsArray}, ${askedArray}, ${seat.lostAt}::timestamptz)
           on conflict (store_id, user_id) do update
             set last_event_seq = excluded.last_event_seq, chats_seen = excluded.chats_seen,
-              questions_seen = excluded.questions_seen`)
+              questions_seen = excluded.questions_seen,
+              whatsapp_lost_seen = excluded.whatsapp_lost_seen`)
         continue
       }
 
@@ -697,6 +709,24 @@ export async function collectPushes(ownerDb: Db, now: Date = new Date()): Promis
           "normal",
         )
 
+      // El WhatsApp de la tienda se cayó y no se había avisado esa caída (decisión 15).
+      const freshLoss =
+        seat.lostAt !== null &&
+        (seat.lostSeen === null || new Date(seat.lostAt) > new Date(seat.lostSeen))
+      if (freshLoss && kinds.has("whatsapp"))
+        send(
+          seat.userId,
+          {
+            title: "Tu WhatsApp se desconectó",
+            body: `Los chats nuevos no están llegando. Vuelve a conectarlo${where}`,
+            tag: `whatsapp:${seat.storeId}`,
+            href: `/s/${seat.storeId}/settings/integrations/whatsapp`,
+          },
+          pushTopic("whatsapp", seat.storeId),
+          24 * HOUR,
+          "high",
+        )
+
       const lastSeq = steps.at(-1)?.seq ?? seat.lastEventSeq
       await tx
         .update(pushChoice)
@@ -704,6 +734,7 @@ export async function collectPushes(ownerDb: Db, now: Date = new Date()): Promis
           lastEventSeq: sql`${lastSeq}::bigint`,
           chatsSeen: sql`${chatsArray}`,
           questionsSeen: sql`${askedArray}`,
+          whatsappLostSeen: seat.lostAt === null ? null : sql`${seat.lostAt}::timestamptz`,
         })
         .where(and(eq(pushChoice.storeId, seat.storeId), eq(pushChoice.userId, seat.userId)))
     }
