@@ -1,5 +1,5 @@
-import { toPlain } from "@odentia/text-format"
 import { describe, expect, it } from "vitest"
+import { toPlain } from "@odentia/text-format"
 import { plainMessages } from "./channel-text.js"
 
 const DESCRIPTION =

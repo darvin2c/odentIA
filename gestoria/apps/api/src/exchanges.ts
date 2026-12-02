@@ -353,11 +353,7 @@ export async function priceLinesIn(
       fields[`takes.${i}.variantId`] = "Esa variante ya no se vende"
       return
     }
-    const selected = autoUnitWithPromotion(
-      row.pricing,
-      row.promotions,
-      bought.get(row.productId) ?? 0,
-    )
+    const selected = autoUnitWithPromotion(row.pricing, row.promotions, bought.get(row.productId) ?? 0)
     const auto = selected.cents
     takeLines.push({
       promotionId: selected.promotion?.id ?? null,

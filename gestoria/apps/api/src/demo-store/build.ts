@@ -1,4 +1,3 @@
-import { existsSync } from "node:fs"
 import {
   accountCopy,
   agentGap,
@@ -29,6 +28,7 @@ import {
   storeReturnPolicy,
   storeSetup,
 } from "@gestoria/db"
+import { existsSync } from "node:fs"
 import { and, desc, eq } from "drizzle-orm"
 import type { z } from "zod"
 import type { Person } from "../account.js"
@@ -153,12 +153,14 @@ export async function fillDemoStoreIn(
       contactWhatsapp: fictionPhone(810).replace(/\s/g, ""),
     })
     .where(eq(store.id, storeId))
-  await tx.insert(storeLink).values({
-    name: demoLinkName(input.name, storeId),
-    storeId,
-    current: true,
-    createdBy: owner.userId,
-  })
+  await tx
+    .insert(storeLink)
+    .values({
+      name: demoLinkName(input.name, storeId),
+      storeId,
+      current: true,
+      createdBy: owner.userId,
+    })
   await tx.insert(storeImage).values([
     {
       storeId,

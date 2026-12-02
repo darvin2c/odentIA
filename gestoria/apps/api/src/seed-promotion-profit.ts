@@ -96,9 +96,7 @@ export async function seedDemoPromotionProfit(tx: Db, storeId: string): Promise<
     .from(productVariant)
     .where(and(eq(productVariant.storeId, storeId), eq(productVariant.productId, urban.id)))
   for (const [i, buyer] of BUYERS.entries()) {
-    const variantId = variants.find(
-      (v) => v.values.join(" ") === `${buyer.color} ${buyer.size}`,
-    )?.id
+    const variantId = variants.find((v) => v.values.join(" ") === `${buyer.color} ${buyer.size}`)?.id
     if (!variantId) continue
     const created = await createOrderIn(
       tx,

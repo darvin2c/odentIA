@@ -148,7 +148,6 @@ export async function tripState(db: Db, user: string, device: string) {
     from courier_trip t where user_id=${user} and ended_at is null and expires_at>now()
     and exists(select 1 from courier_live_order o where o.user_id=t.user_id)`)
   // Desde cuándo está en pausa: la app dice «en pausa desde las 3:20 p. m.».
-  const pausedAt =
-    trip?.mode === "paused" && trip.pausedAt ? new Date(trip.pausedAt).toISOString() : null
+  const pausedAt = trip?.mode === "paused" && trip.pausedAt ? new Date(trip.pausedAt).toISOString() : null
   return { mode: trip?.mode ?? "off", pausedAt }
 }

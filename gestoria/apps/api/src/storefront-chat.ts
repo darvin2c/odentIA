@@ -64,7 +64,8 @@ export async function personalChatUrlIn(
   return `https://${link.name}.gestoria24.com/chat#${token}`
 }
 
-const spent = () => new StoreError(410, "CHAT_LINK_SPENT", "Este enlace ya se usó o venció.")
+const spent = () =>
+  new StoreError(410, "CHAT_LINK_SPENT", "Este enlace ya se usó o venció.")
 
 /** Canjea el enlace en una sola sentencia: de dos intentos a la vez, entra uno. Con el dueño. */
 export async function redeemChat(ownerDb: Db, link: string, token: string) {

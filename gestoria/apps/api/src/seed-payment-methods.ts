@@ -4,7 +4,6 @@ import { demoQrPng } from "./demo-store/images.js"
 import { DEMO_PROVIDER_USER } from "./payment-gateway.js"
 
 export { demoQrPng } from "./demo-store/images.js"
-
 import { readSecretsKey, sealSecret } from "./secrets.js"
 
 /**

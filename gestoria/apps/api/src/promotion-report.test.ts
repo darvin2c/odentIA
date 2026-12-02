@@ -549,7 +549,9 @@ describe("el largo de la comparación", () => {
     expect(comparisonHours(STARTS, ENDS, ENDS)).toBe(7 * 24)
   })
   it("una terminada antes de tiempo compara lo que duró", () => {
-    expect(comparisonHours(STARTS, ENDS, at("2026-12-20T00:00:00Z"))).toBe(7 * 24)
+    expect(
+      comparisonHours(STARTS, ENDS, at("2026-12-20T00:00:00Z")),
+    ).toBe(7 * 24)
   })
   it("el informe dice cuántas horas compara", async () => {
     expect((await profitOf("Relámpago sandalias")).costs.previousWeek.hours).toBe(7 * 24)
@@ -562,9 +564,7 @@ describe("la semana anterior sin promoción", () => {
     // Sin promoción, con S/ 50 devueltos de S/ 200: queda S/ 150.
     await addOrder({
       createdAt: before,
-      lines: [
-        { product: "sandal", promotion: null, quantity: 2, unit: 10_000, list: 10_000, cost: 4000 },
-      ],
+      lines: [{ product: "sandal", promotion: null, quantity: 2, unit: 10_000, list: 10_000, cost: 4000 }],
       refunded: 5000,
     })
     // Una línea de otra promoción del mismo producto: no es «sin promoción».

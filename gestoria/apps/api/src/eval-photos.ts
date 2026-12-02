@@ -123,9 +123,7 @@ export function scoreLook(item: Case, look: Omit<LookResult, "usage" | "model">)
   }
 
   const asked = new Set(
-    props
-      .filter((p) => p.field.startsWith("question:"))
-      .map((p) => p.field.slice("question:".length)),
+    props.filter((p) => p.field.startsWith("question:")).map((p) => p.field.slice("question:".length)),
   )
   const missingQuestions = item.mustAsk.filter((k) => !asked.has(k))
 

@@ -12,10 +12,10 @@ import {
   type Db,
   product,
   productLink,
+  promotion as storePromotion,
   promotionItem,
   store,
   storeAgent,
-  promotion as storePromotion,
 } from "@gestoria/db"
 import { and, eq, gte, inArray, isNull, sql } from "drizzle-orm"
 import { ARGOS_ACTOR } from "../agent.js"
@@ -369,7 +369,10 @@ async function productsIn(
         now: startOfDay(timeZone, addDays(today, 1)),
         excludeFlash: true,
       })
-    ).map((v) => [v.id, autoUnitCents(v.pricing, 1)]),
+    ).map((v) => [
+      v.id,
+      autoUnitCents(v.pricing, 1),
+    ]),
   )
   const links = await tx
     .select({ a: productLink.productA, b: productLink.productB })

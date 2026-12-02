@@ -103,7 +103,9 @@ function bankReading(item: Pick<Case, "id" | "messages" | "address">): Reading {
     messages,
     cursor: 0,
     lastSeq: messages.length,
-    address: item.address ? { orderId: "pedido", customerId: "clienta", text: item.address } : null,
+    address: item.address
+      ? { orderId: "pedido", customerId: "clienta", text: item.address }
+      : null,
   }
 }
 

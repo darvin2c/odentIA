@@ -14,13 +14,11 @@ import {
 } from "@gestoria/db"
 import { eq } from "drizzle-orm"
 import { combinations, makeSku } from "./catalog.js"
-
 export { pngOf, solidPng } from "./demo-store/images.js"
-
-import { proposeZones } from "./delivery.js"
 import { FOOTWEAR_CATALOG } from "./demo-store/footwear.js"
 import { demoPhoto, solidPng } from "./demo-store/images.js"
 import type { DemoProduct } from "./demo-store/recipe.js"
+import { proposeZones } from "./delivery.js"
 import type { LngLat } from "./geo/geo.js"
 
 /** Calzados Rosa despacha desde Gamarra, en La Victoria (UBIGEO 150115). */

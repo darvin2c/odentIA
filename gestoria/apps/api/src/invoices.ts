@@ -15,8 +15,8 @@ import {
   storeRow,
   uuidOr404,
 } from "./orders.js"
-import { cleanRuc, rucProblem } from "./store-rules.js"
 import { hasStoreLinkIn, storefrontOrderUrl } from "./storefront-payment.js"
+import { cleanRuc, rucProblem } from "./store-rules.js"
 import { inStore, StoreError } from "./stores.js"
 
 /**

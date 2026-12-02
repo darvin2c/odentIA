@@ -15,8 +15,8 @@ import type { Person } from "./account.js"
 import { promotionUnitsUsed } from "./orders.js"
 import { can } from "./permissions.js"
 import { autoUnit, type PricedVariant } from "./pricing.js"
-import { lastEntryCost } from "./stock.js"
 import { inStore, StoreError } from "./stores.js"
+import { lastEntryCost } from "./stock.js"
 import { sameText } from "./text.js"
 
 /**

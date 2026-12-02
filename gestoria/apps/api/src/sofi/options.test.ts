@@ -88,9 +88,7 @@ describe("lo que Sofi puede ofrecer", () => {
     const kinds = offerKindsOf(two as typeof quote, noDiscount)
     expect(kinds).toEqual(["quantity_discount"])
     expect(offerNotAllowed(kinds, noDiscount)).toBeNull()
-    expect(offerNotAllowed(["delivery"], { ...DEFAULT_CHOICES, offerShipping: false })).toBe(
-      "delivery",
-    )
+    expect(offerNotAllowed(["delivery"], { ...DEFAULT_CHOICES, offerShipping: false })).toBe("delivery")
   })
 })
 

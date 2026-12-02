@@ -569,10 +569,7 @@ describe("«Cargar muchos» con la IA", () => {
     // El rubro y su dato se usan juntos.
     const material = carried.proposals.find((p: { field: string }) => p.field === "field:material")
     const used = await call("rosa", "POST", `${base}/ai/proposals/${material.id}/use`, {})
-    expect(used.json.result).toMatchObject({
-      industry: "footwear",
-      industryData: { material: "Lona" },
-    })
+    expect(used.json.result).toMatchObject({ industry: "footwear", industryData: { material: "Lona" } })
     const [look] = await db.ownerDb
       .select()
       .from(productColor)

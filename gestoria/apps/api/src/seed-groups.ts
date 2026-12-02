@@ -200,10 +200,7 @@ async function seedHistory(tx: Db, storeId: string) {
         lines: [{ variantId, quantity: 1, unitCents: unitCents ?? null }],
       }),
       // Con su precio de ese día: una promoción de hoy no cuenta para lo que se compró antes.
-      {
-        conversationId: options.conversationId ?? null,
-        now: new Date(Date.now() - days * 86_400_000),
-      },
+      { conversationId: options.conversationId ?? null, now: new Date(Date.now() - days * 86_400_000) },
     )
     await settle(order.id, order.totalCents)
     await moveBack(order.id, days)
