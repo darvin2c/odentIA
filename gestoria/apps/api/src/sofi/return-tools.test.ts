@@ -20,11 +20,13 @@ import {
   store,
   storeAgent,
   storeDeliveryMethod,
+  storeReturnPolicy,
 } from "@gestoria/db"
 import { startTestDb, type TestDb } from "@gestoria/db/testing"
 import { eq, sql } from "drizzle-orm"
 import { afterAll, beforeAll, describe, expect, it } from "vitest"
 import { SOFI_ACTOR } from "../agent.js"
+import { DEMO_POLICIES, faultDaysCopy } from "../return-policy.js"
 import { dayIn } from "../time.js"
 import { DEFAULT_CHOICES } from "./options.js"
 import { bargainOf, newTrace, runTool, type SofiToolContext } from "./tools.js"
@@ -46,6 +48,14 @@ beforeAll(async () => {
   await owner
     .insert(store)
     .values({ id: storeId, name: "Calzados Rosa", currency: "PEN", createdBy: "u-rosa" })
+  // La de calzado, ya en uso («Usar esta política»): sin usarla, Sofi no promete nada.
+  await owner.insert(storeReturnPolicy).values({
+    storeId,
+    ...DEMO_POLICIES.footwear,
+    faultDays: faultDaysCopy(DEMO_POLICIES.footwear),
+    adoptedAt: new Date(),
+    updatedBy: "u-rosa",
+  })
   await owner.insert(storeDeliveryMethod).values({
     storeId,
     name: "Reparto en Lima",
@@ -212,9 +222,9 @@ describe("Sofi y los cambios", () => {
   it("cita la política con frases fijas, también sin pedido", async () => {
     const reply = JSON.parse(await runTool(ctx(), "view_policy", "{}"))
     expect(reply.ok).toBe(true)
-    expect(reply.politica[0]).toBe(
-      "Cambios hasta 7 días después de la entrega, sin uso y con su caja.",
-    )
+    expect(reply.politica[0]).toBe("Si no te quedó o no te gustó:")
+    expect(reply.politica[1]).toMatch(/^✓ Cambio · hasta 7 días\. /)
+    expect(reply.politica.join(" ")).toContain("Sin uso y en su empaque original.")
   })
 
   it("view_orders dice lo que llevó lo entregado, con su variant_id", async () => {
@@ -231,7 +241,9 @@ describe("Sofi y los cambios", () => {
     const run = ctx()
     const reply = await ask(run, order.number, "37", "38")
     expect(reply).toMatchObject({ ok: true, inside: true })
-    expect(reply.say).toContain("Está dentro de los 7 días.")
+    expect(reply.say).toContain("Estás dentro de los 7 días.")
+    // Sin reparto con horarios, no inventa una fecha.
+    expect(reply.say).toContain("Te escribimos para coordinar el recojo.")
     expect(reply.say).toContain("Una persona del equipo lo confirma")
     expect(reply.approval).toContain("Una persona del equipo lo aprueba")
     expect(run.trace.topic).toBe(`Cambio del ${String(order.number).padStart(4, "0")}`)
@@ -253,8 +265,9 @@ describe("Sofi y los cambios", () => {
     const reply = await ask(ctx(), order.number, "38", "39")
     expect(reply.no_stock_offer_order).toEqual(["other", "store_credit", "return"])
     expect(reply.say).toContain(
-      "Te puedo ofrecer, en este orden: otra talla u otro color, saldo a favor para tu próxima compra, la devolución de tu dinero.",
+      "No me queda lo que pediste. Te puedo ofrecer otra talla, otro color u otro producto, dejarte lo que pagaste como saldo a favor o la devolución de tu dinero. ¿Qué prefieres?",
     )
+    expect(reply.say).not.toContain("te lleva la 39")
   })
 
   it("fuera del plazo lo explica; si insiste, lo decide una persona", async () => {

@@ -673,7 +673,7 @@ function outsideOf(
   if (!policy[WAY_ALLOWED[facts.way]] as boolean)
     return { code: "way_not_allowed", text: WAY_REFUSED[facts.way] }
   if (fault) {
-    if (limitDays === 0) return { code: "no_warranty", text: "Este producto no tiene garantía de la tienda" }
+    if (limitDays === 0) return { code: "no_warranty", text: "Este producto se vende sin garantía" }
     if (facts.days > limitDays)
       return { code: "past_deadline", text: `Pasó la garantía: ${facts.days} días de ${limitDays}` }
     if (policy.faultOffer === "review")
@@ -1039,10 +1039,13 @@ export function sofiWords(policy: ReturnPolicy, check: PolicyCheck, ctx: WordsCo
     parts.push(
       `${check.ruleLabel ?? "Este producto"} se cambia así: «${check.condition}». Una persona lo revisa cuando llegue.`,
     )
-  if (check.noStock)
+  // Sin stock no se promete el viaje ni el costo de algo que no hay: ofrece lo que da la política.
+  if (check.noStock) {
     parts.push(
-      `No me queda lo que pediste. Te puedo ofrecer ${listOf(check.noStock.map((o) => NO_STOCK_WORDS[o]), "o")}.`,
+      `No me queda lo que pediste. Te puedo ofrecer ${listOf(check.noStock.map((o) => NO_STOCK_WORDS[o]), "o")}. ¿Qué prefieres?`,
     )
+    return parts.join(" ")
+  }
   const fee = check.feeCents ?? 0
   const kept = check.keptCents ?? 0
   if (check.differenceCents > 0)

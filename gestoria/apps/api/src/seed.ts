@@ -158,23 +158,7 @@ export async function seedDemoStore(
     await seedDemoSofiKnows(tx as unknown as Db, DEMO_STORE_ID)
     await seedDemoWhatsApp(tx as unknown as Db, DEMO_STORE_ID)
     await seedDemoCustomers(tx as unknown as Db, DEMO_STORE_ID)
-    await seedDemoExchanges(tx as unknown as Db, DEMO_STORE_ID)
-    await seedDemoPushChoices(tx as unknown as Db, DEMO_STORE_ID)
-    await seedDemoDispatch(tx as unknown as Db, DEMO_STORE_ID)
-    await seedDemoSheet(tx as unknown as Db, DEMO_STORE_ID)
-    await seedDemoProposals(tx as unknown as Db, DEMO_STORE_ID)
-    await seedDemoTeam(tx as unknown as Db, DEMO_STORE_ID)
-    await seedDemoOrderInside(tx as unknown as Db, DEMO_STORE_ID, files)
-    await seedDemoCourier(tx as unknown as Db, DEMO_STORE_ID)
-    await seedDemoReturns(tx as unknown as Db, DEMO_STORE_ID, files)
-    await seedDemoCourierStreet(tx as unknown as Db, DEMO_STORE_ID)
-    await seedDemoCourierCash(tx as unknown as Db, DEMO_STORE_ID)
-    await seedDemoLocation(tx as unknown as Db)
-    await seedDemoOnDelivery(tx as unknown as Db, DEMO_STORE_ID)
-    await seedDemoDispatchWeek(tx as unknown as Db, DEMO_STORE_ID)
-    await seedDemoPaymentRules(tx as unknown as Db, DEMO_STORE_ID)
-    await seedDemoTax(tx as unknown as Db, DEMO_STORE_ID)
-    // Sus cambios y devoluciones (lienzo «Cambios y devoluciones, de nuevo»), ya en uso: cambio hasta
+    // Sus cambios y devoluciones (lienzo «Cambios y devoluciones, de nuevo»), ya en uso antes de sus cambios: cambio hasta
     // 7 días con el primero de cada pedido gratis, saldo a favor y devolución de su dinero, si vino
     // fallado 30 días por fallas de fábrica, y lo vendido en oferta solo con cambio o saldo a favor.
     const [newPolicy] = await tx
@@ -199,6 +183,22 @@ export async function seedDemoStore(
         kind: "exchange_or_credit",
         createdBy: "semilla-rosa",
       })
+    await seedDemoExchanges(tx as unknown as Db, DEMO_STORE_ID)
+    await seedDemoPushChoices(tx as unknown as Db, DEMO_STORE_ID)
+    await seedDemoDispatch(tx as unknown as Db, DEMO_STORE_ID)
+    await seedDemoSheet(tx as unknown as Db, DEMO_STORE_ID)
+    await seedDemoProposals(tx as unknown as Db, DEMO_STORE_ID)
+    await seedDemoTeam(tx as unknown as Db, DEMO_STORE_ID)
+    await seedDemoOrderInside(tx as unknown as Db, DEMO_STORE_ID, files)
+    await seedDemoCourier(tx as unknown as Db, DEMO_STORE_ID)
+    await seedDemoReturns(tx as unknown as Db, DEMO_STORE_ID, files)
+    await seedDemoCourierStreet(tx as unknown as Db, DEMO_STORE_ID)
+    await seedDemoCourierCash(tx as unknown as Db, DEMO_STORE_ID)
+    await seedDemoLocation(tx as unknown as Db)
+    await seedDemoOnDelivery(tx as unknown as Db, DEMO_STORE_ID)
+    await seedDemoDispatchWeek(tx as unknown as Db, DEMO_STORE_ID)
+    await seedDemoPaymentRules(tx as unknown as Db, DEMO_STORE_ID)
+    await seedDemoTax(tx as unknown as Db, DEMO_STORE_ID)
     await seedDemoPromotionProfit(tx as unknown as Db, DEMO_STORE_ID)
     await seedDemoPromotionMeta(tx as unknown as Db, DEMO_STORE_ID)
     await seedDemoSetupDone(tx as unknown as Db, DEMO_STORE_ID)
