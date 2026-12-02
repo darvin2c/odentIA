@@ -546,7 +546,9 @@ function PartDrawer({
       open
       title={DRAWER_TITLE[which]}
       onClose={onClose}
-      isDirty={surface.isDirty || turnOn}
+      // Encender con lo recomendado no es un cambio de ella: «Cancelar» cierra sin preguntar y la
+      // línea sigue en «No» (solo «Guardar» la enciende).
+      isDirty={surface.isDirty}
       submitLabel="Guardar"
       submitDisabled={!!error}
       error={surface.error ?? error}
