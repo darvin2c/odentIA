@@ -98,6 +98,13 @@ const made: string[] = []
 
 test.beforeAll(async () => {
   await as("rosa")
+  // La política que le proponemos, con «Devolución de su dinero» en «Sí» (Daniela la pide) y ya en
+  // uso: sin «Usar esta política» nada entra en ella.
+  const screen = await call("GET", "/return-policy")
+  await call("PUT", "/return-policy", {
+    policy: { ...screen.policy, refundOn: true },
+    adopt: true,
+  })
   setup.yape = (
     await call("POST", "/payment-methods", {
       name: "Yape de vueltas",
