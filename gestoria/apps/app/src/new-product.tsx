@@ -26,27 +26,12 @@ import {
 } from "@odentia/ui-patterns"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { useNavigate, useSearch } from "@tanstack/react-router"
-import {
-  Camera,
-  Eye,
-  Check,
-  ImagePlus,
-  Loader2,
-  Plus,
-  RotateCcw,
-  Sparkles,
-  X,
-} from "lucide-react"
+import { Camera, Check, Eye, ImagePlus, Loader2, Plus, RotateCcw, Sparkles, X } from "lucide-react"
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react"
 import { descriptionForWhatsApp, parseDescription } from "../../api/src/description"
 import { CATALOG_KEY, CatalogCrumbs, CategoryOptions } from "./catalog"
+import { type Cap, type LoadProposals, type Proposal, useCap } from "./lib/ai"
 import { ApiError, api } from "./lib/api"
-import {
-  type Cap,
-  type LoadProposals,
-  type Proposal,
-  useCap,
-} from "./lib/ai"
 import { LINK_DOMAIN, linkFromText } from "./lib/brand"
 import { applyMark, type DescriptionMark } from "./lib/description-format"
 import { HOME_KEY } from "./lib/home"
@@ -55,9 +40,9 @@ import {
   askedFields,
   cellsOf,
   createBody,
-  draftExtras,
   type DraftExtras,
   type DraftForm,
+  draftExtras,
   EMPTY_FORM,
   fillFromProposals,
   fillStock,
@@ -73,11 +58,11 @@ import {
 } from "./lib/new-product"
 import type { IndustryTemplate, ProductIndustry, TemplateField } from "./lib/product"
 import type { PolicyScreen } from "./lib/return-policy"
-import { storeWarrantyDetail } from "./lib/warranty"
 import { currencySymbol, money, moneyInput, readMoney, valuesSummary } from "./lib/store"
+import { storeWarrantyDetail } from "./lib/warranty"
 import { useTemplates } from "./product/details"
-import { WarrantyChoice } from "./product/warranty"
 import { Swatch } from "./product/parts"
+import { WarrantyChoice } from "./product/warranty"
 import { Description } from "./storefront/product"
 import { StoreHeader, useStoreContext } from "./stores"
 
@@ -92,7 +77,7 @@ import { StoreHeader, useStoreContext } from "./stores"
  * y no es del catálogo, así que ni la vitrina ni Sofi lo ven.
  */
 
-type PhotoState = "queued" | "sending" | "done" | "failed"
+type PhotoState = "queued" | "sending" | "retrying" | "done" | "failed"
 
 interface PhotoTile {
   key: string
@@ -306,18 +291,30 @@ function DescriptionEditor({
     })
   }
   const blocks = useMemo(() => parseDescription(value), [value])
-  const marked = blocks.some(
-    (b) => b.type === "list" || b.spans.some((s) => s.bold || s.italic),
-  )
+  const marked = blocks.some((b) => b.type === "list" || b.spans.some((s) => s.bold || s.italic))
   const button =
     "flex h-8 min-w-8 items-center justify-center rounded-md px-2 text-sm outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/40 touch:h-10 touch:min-w-10"
   return (
     <div className="flex flex-col gap-2">
-      <div className="flex items-center gap-1" role="toolbar" aria-label="Formato de la descripción">
-        <button type="button" className={cn(button, "font-bold")} aria-label="Negrita" onClick={() => mark("bold")}>
+      <div
+        className="flex items-center gap-1"
+        role="toolbar"
+        aria-label="Formato de la descripción"
+      >
+        <button
+          type="button"
+          className={cn(button, "font-bold")}
+          aria-label="Negrita"
+          onClick={() => mark("bold")}
+        >
           B
         </button>
-        <button type="button" className={cn(button, "italic")} aria-label="Cursiva" onClick={() => mark("italic")}>
+        <button
+          type="button"
+          className={cn(button, "italic")}
+          aria-label="Cursiva"
+          onClick={() => mark("italic")}
+        >
           I
         </button>
         <button type="button" className={button} aria-label="Lista" onClick={() => mark("list")}>
@@ -510,7 +507,11 @@ function StockGrid({
               <tr>
                 <td />
                 {columns.map((size) => (
-                  <th key={size} scope="col" className="text-center font-medium text-muted-foreground">
+                  <th
+                    key={size}
+                    scope="col"
+                    className="text-center font-medium text-muted-foreground"
+                  >
                     {size}
                   </th>
                 ))}
@@ -662,9 +663,12 @@ function Tile({
             tile.state !== "done" && "opacity-60",
           )}
         />
-        {tile.state === "sending" ? (
+        {tile.state === "sending" || tile.state === "retrying" ? (
           <span className="absolute inset-0 flex items-center justify-center" role="status">
-            <Loader2 className="size-5 animate-spin text-foreground motion-reduce:animate-none" aria-hidden />
+            <Loader2
+              className="size-5 animate-spin text-foreground motion-reduce:animate-none"
+              aria-hidden
+            />
             <span className="sr-only">Subiendo {tile.name}</span>
           </span>
         ) : null}
@@ -680,19 +684,26 @@ function Tile({
         </button>
       </div>
       {tile.state === "failed" ? (
-        <button
-          type="button"
-          onClick={onRetry}
-          title={tile.problem}
-          className="inline-flex items-center gap-1 font-semibold text-destructive underline-offset-2 hover:underline"
-        >
-          <RotateCcw className="size-3" aria-hidden />
-          Reintentar
-        </button>
+        <>
+          <span className="font-medium text-destructive" title={tile.problem}>
+            No subió
+          </span>
+          <button
+            type="button"
+            onClick={onRetry}
+            aria-label={`Reintentar ${tile.name}`}
+            className="inline-flex touch:min-h-11 items-center gap-1 font-semibold text-destructive underline-offset-2 hover:underline"
+          >
+            <RotateCcw className="size-3" aria-hidden />
+            Reintentar
+          </button>
+        </>
       ) : tile.state === "queued" ? (
         <span>En cola</span>
       ) : tile.state === "sending" ? (
         <span>Subiendo…</span>
+      ) : tile.state === "retrying" ? (
+        <span>Reintentando…</span>
       ) : label ? (
         <span className="truncate">
           {label}
@@ -808,8 +819,9 @@ export function NewProductPage() {
         const stock: Record<string, string> = {}
         for (const v of saved.stock ?? item.variants)
           if (v.stock > 0)
-            stock[`${colorAt >= 0 ? v.values[colorAt] : ""}|${sizeAt >= 0 ? v.values[sizeAt] : ""}`] =
-              String(v.stock)
+            stock[
+              `${colorAt >= 0 ? v.values[colorAt] : ""}|${sizeAt >= 0 ? v.values[sizeAt] : ""}`
+            ] = String(v.stock)
         const base: DraftForm = {
           ...EMPTY_FORM,
           name: item.name,
@@ -875,21 +887,32 @@ export function NewProductPage() {
       chain.current = chain.current.then(async () => {
         // Se quitó mientras esperaba su turno.
         if (!live.current.some((p) => p.key === tile.key) || !tile.file) return
-        patchPhoto(tile.key, { state: "sending", problem: undefined })
-        try {
-          const { loadId, itemId } = await ensureDraft()
-          const blob = await preparePhoto(tile.file)
-          const sent = await api<{ photo: { id: string } }>(
-            `/api/stores/${store.id}/imports/${loadId}/photos?filename=${encodeURIComponent(tile.file.name.slice(0, 200))}&product=${itemId}`,
-            { method: "POST", raw: { type: blob.type || "image/jpeg", data: blob } },
-          )
-          patchPhoto(tile.key, { state: "done", id: sent.photo.id })
-        } catch (error) {
-          patchPhoto(tile.key, {
-            state: "failed",
-            problem: error instanceof Error ? error.message : "No se pudo subir",
-          })
+        // La misma regla que en la ficha y en «Cargar muchos» (tablero 03): se reintenta sola una
+        // vez; si vuelve a fallar, queda en rojo con «Reintentar». Lo que no es una foto no se
+        // reintenta.
+        let problem = "No se pudo subir"
+        for (let attempt = 0; attempt < 2; attempt++) {
+          patchPhoto(tile.key, { state: attempt ? "retrying" : "sending", problem: undefined })
+          try {
+            const { loadId, itemId } = await ensureDraft()
+            const blob = await preparePhoto(tile.file)
+            const sent = await api<{ photo: { id: string } }>(
+              `/api/stores/${store.id}/imports/${loadId}/photos?filename=${encodeURIComponent(tile.file.name.slice(0, 200))}&product=${itemId}`,
+              { method: "POST", raw: { type: blob.type || "image/jpeg", data: blob } },
+            )
+            patchPhoto(tile.key, { state: "done", id: sent.photo.id })
+            return
+          } catch (error) {
+            problem = error instanceof Error ? error.message : problem
+            const final =
+              (error instanceof ApiError &&
+                ["PHOTO_TYPE", "PHOTO_TOO_LARGE", "MEDIA_OFF"].includes(error.code)) ||
+              !(error instanceof ApiError || error instanceof TypeError)
+            if (final) break
+            if (attempt === 0) await new Promise((r) => setTimeout(r, 1500))
+          }
         }
+        patchPhoto(tile.key, { state: "failed", problem })
       })
     },
     [ensureDraft, store.id],
@@ -900,7 +923,7 @@ export function NewProductPage() {
       const images = [...files].filter(isImageFile)
       if (!images.length) return
       const room = MAX_PHOTOS - live.current.length
-      if (room <= 0) return toast(`Hasta ${MAX_PHOTOS} fotos por producto.`)
+      if (room <= 0) return toast(`Ya son ${MAX_PHOTOS} fotos. Quita una para agregar otra.`)
       if (images.length > room)
         toast(`Hasta ${MAX_PHOTOS} fotos por producto: tomé las primeras ${room}.`)
       const tiles = images.slice(0, room).map<PhotoTile>((file) => ({
@@ -936,7 +959,9 @@ export function NewProductPage() {
   }
 
   // --- la IA mira --------------------------------------------------------------------------
-  const sending = photos.some((p) => p.state === "queued" || p.state === "sending")
+  const sending = photos.some(
+    (p) => p.state === "queued" || p.state === "sending" || p.state === "retrying",
+  )
   const done = photos.filter((p) => p.state === "done").length
 
   const look = useCallback(async () => {
@@ -1111,7 +1136,9 @@ export function NewProductPage() {
   const back = <CatalogCrumbs current="Producto nuevo" />
   const draftBadge = (text: string) => (
     <span role="status" className="inline-flex items-center gap-1.5">
-      <span className="rounded-full bg-muted px-2 py-0.5 text-xs font-medium text-foreground">Borrador</span>
+      <span className="rounded-full bg-muted px-2 py-0.5 text-xs font-medium text-foreground">
+        Borrador
+      </span>
       {text !== "Borrador" ? <span>{text}</span> : null}
     </span>
   )
@@ -1121,7 +1148,6 @@ export function NewProductPage() {
     onClick: () => setPreviewing(true),
   }
 
-
   // «Vista previa»: lo que ve la clienta con lo que hay escrito ahora, sin guardar nada.
   const previewPrice = readMoney(form.price, store.currency)
   const preview = (
@@ -1129,7 +1155,9 @@ export function NewProductPage() {
       <DialogContent className="max-h-[92dvh] gap-3 overflow-y-auto sm:max-w-md">
         <DialogHeader>
           <DialogTitle>Vista previa</DialogTitle>
-          <DialogDescription>En la vitrina y por WhatsApp, con lo que hay escrito ahora.</DialogDescription>
+          <DialogDescription>
+            En la vitrina y por WhatsApp, con lo que hay escrito ahora.
+          </DialogDescription>
         </DialogHeader>
         <p className="text-sm font-medium">En la vitrina</p>
         <div className="flex flex-col gap-3 rounded-xl border p-3">
@@ -1180,7 +1208,8 @@ export function NewProductPage() {
         {back}
         <StoreHeader title="Producto nuevo" />
         <PageNotice tone="aviso" label="Solo el Dueño y el Administrador">
-          Crear productos le toca al Dueño y al Administrador. Puedes ver el catálogo y los productos.
+          Crear productos le toca al Dueño y al Administrador. Puedes ver el catálogo y los
+          productos.
         </PageNotice>
       </>
     )
@@ -1199,7 +1228,10 @@ export function NewProductPage() {
       <>
         {back}
         <StoreHeader title="Producto nuevo" />
-        <ErrorState error={openError} onRetry={() => void navigate({ to: "/s/$id/catalog/new", params: { id: store.id } })} />
+        <ErrorState
+          error={openError}
+          onRetry={() => void navigate({ to: "/s/$id/catalog/new", params: { id: store.id } })}
+        />
       </>
     )
 
@@ -1356,11 +1388,21 @@ export function NewProductPage() {
             aside={
               photos.length < MAX_PHOTOS ? (
                 <span className="flex items-center gap-2">
-                  <Button type="button" size="sm" variant="outline" onClick={() => camera.current?.click()}>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={() => camera.current?.click()}
+                  >
                     <Camera aria-hidden />
                     Tomar
                   </Button>
-                  <Button type="button" size="sm" variant="outline" onClick={() => gallery.current?.click()}>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={() => gallery.current?.click()}
+                  >
                     <ImagePlus aria-hidden />
                     Galería
                   </Button>
@@ -1383,7 +1425,8 @@ export function NewProductPage() {
               </ul>
             ) : (
               <p className="text-sm text-muted-foreground">
-                Sin fotos todavía. Las puedes sumar cuando quieras: la IA las mira y propone lo que ve.
+                Sin fotos todavía. Las puedes sumar cuando quieras: la IA las mira y propone lo que
+                ve.
               </p>
             )}
             {proposed.colors.length ? (
@@ -1398,7 +1441,14 @@ export function NewProductPage() {
               </p>
             ) : null}
             {!looking && lookedAt > 0 && done !== lookedAt && !capNote ? (
-              <Button type="button" size="sm" variant="secondary" className="self-start" onClick={() => void look()} disabled={sending}>
+              <Button
+                type="button"
+                size="sm"
+                variant="secondary"
+                className="self-start"
+                onClick={() => void look()}
+                disabled={sending}
+              >
                 <Sparkles aria-hidden />
                 Que la IA vuelva a mirar
               </Button>
@@ -1424,10 +1474,8 @@ export function NewProductPage() {
             appliedLabel="Aceptaste lo que propuso la IA."
           >
             La IA propone {counts.proposed} {counts.proposed === 1 ? "cosa" : "cosas"}
-            {counts.questions
-              ? ` y pregunta ${counts.questions} que no ve`
-              : ""}
-            . Lo punteado es suyo: cámbialo o quítalo aquí mismo.
+            {counts.questions ? ` y pregunta ${counts.questions} que no ve` : ""}. Lo punteado es
+            suyo: cámbialo o quítalo aquí mismo.
           </AiSuggestionBar>
 
           <Card title="Lo que se ve en las fotos">
@@ -1491,7 +1539,10 @@ export function NewProductPage() {
                       setForm((f) => ({ ...f, industry: (value ?? "") as ProductIndustry | "" }))
                     }
                   >
-                    <SelectTrigger id={ids.industry} className={cn("w-full", pending.has("industry") && "pr-24")}>
+                    <SelectTrigger
+                      id={ids.industry}
+                      className={cn("w-full", pending.has("industry") && "pr-24")}
+                    >
                       <SelectValue placeholder="Elige el rubro" />
                     </SelectTrigger>
                     <SelectContent>
@@ -1503,7 +1554,9 @@ export function NewProductPage() {
                     </SelectContent>
                   </Select>
                 </Proposable>
-                <p className="text-sm text-muted-foreground">De aquí salen las preguntas de abajo.</p>
+                <p className="text-sm text-muted-foreground">
+                  De aquí salen las preguntas de abajo.
+                </p>
               </div>
             </div>
             <div className="flex flex-col gap-1.5">
@@ -1567,7 +1620,9 @@ export function NewProductPage() {
                 placeholder="35 a 42, o S, M, L"
                 onChange={(e) => setForm((f) => ({ ...f, sizes: e.target.value }))}
               />
-              <p className="text-sm text-muted-foreground">Las escribes tú: no se ven en las fotos.</p>
+              <p className="text-sm text-muted-foreground">
+                Las escribes tú: no se ven en las fotos.
+              </p>
             </div>
             <StockGrid form={form} setForm={setForm} unit={unit} />
           </Card>
@@ -1720,7 +1775,10 @@ export function NewProductPage() {
                       disabled={form.mode !== "order"}
                       className="h-8 w-16 text-center"
                       onChange={(e) =>
-                        setForm((f) => ({ ...f, days: e.target.value.replace(/\D/g, "").slice(0, 3) }))
+                        setForm((f) => ({
+                          ...f,
+                          days: e.target.value.replace(/\D/g, "").slice(0, 3),
+                        }))
                       }
                     />
                     días
