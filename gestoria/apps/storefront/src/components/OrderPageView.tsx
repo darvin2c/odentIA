@@ -91,6 +91,10 @@ export interface PublicOrderSummary {
   deliveryCents: number
   /** En el pedido de un cambio: el monto fijo por cambio de la tienda. */
   exchangeFeeCents?: number
+  /** En el pedido de un cambio: lo que ella devuelve, que se descuenta del total. */
+  returnCreditCents?: number
+  /** El saldo a favor que usó. */
+  creditCents?: number
   /** Cambios y devoluciones, completa y con su envío; nulo si la tienda todavía no eligió. */
   returns?: CustomerPolicy | null
   delivery: {
@@ -462,6 +466,18 @@ export function OrderPageView({
         <div className="vp-row">
           <span>Cargo por cambio</span>
           <span>{m(summary.exchangeFeeCents)}</span>
+        </div>
+      ) : null}
+      {summary.returnCreditCents ? (
+        <div className="vp-row">
+          <span>Lo que devuelves</span>
+          <span>−{m(summary.returnCreditCents)}</span>
+        </div>
+      ) : null}
+      {summary.creditCents ? (
+        <div className="vp-row">
+          <span>Tu saldo a favor</span>
+          <span>−{m(summary.creditCents)}</span>
         </div>
       ) : null}
     </>

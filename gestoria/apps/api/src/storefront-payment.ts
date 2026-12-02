@@ -284,6 +284,9 @@ export async function publicOrder(db: Db, link: string, token: string) {
       deliveryCents: order.deliveryCents,
       /** En el pedido de un cambio: el monto fijo por cambio. */
       exchangeFeeCents: order.exchangeFeeCents,
+      /** En el pedido de un cambio: lo que devuelve, que se descuenta; y el saldo a favor usado. */
+      returnCreditCents: order.returnCreditCents,
+      creditCents: order.creditCents,
       returns,
       // Cómo y cuándo llega, sin la dirección: el método, la zona, el día y la franja.
       delivery: {
