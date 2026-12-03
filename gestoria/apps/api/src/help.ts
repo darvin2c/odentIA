@@ -2086,7 +2086,7 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
       },
       {
         id: "app-propia-whatsapp",
-        q: "¿Qué es la app propia de Meta?",
+        q: "¿Qué es conectar WhatsApp con mi propia app de Meta?",
         a: [
           "Es otro camino para conectar WhatsApp, aparte del botón: usas tu propia app de Meta, tu cuenta y tus claves, y gestorIA solo recibe y responde los mensajes. Sirve si ya tienes tu app o no puedes esperar a que el botón esté listo. Se llega desde la página de WhatsApp, abajo, con «Conectar con tu propia app de Meta».",
           "Si es tu primera vez en Meta para desarrolladores, Soporte te ayuda a armarla, paso a paso: «Pedir ayuda a Soporte» abre un correo. El dueño o un administrador lo hace.",
@@ -2106,7 +2106,7 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
       },
       {
         id: "app-propia-instagram",
-        q: "¿Qué es la app propia de Meta?",
+        q: "¿Qué es conectar Instagram con mi propia app de Meta?",
         a: [
           "Es otro camino para conectar Instagram, aparte del botón: usas tu propia app de Meta, tu cuenta y tus claves, y gestorIA solo recibe y responde los mensajes. Sirve si ya tienes tu app o no puedes esperar a que el botón esté listo. Se llega desde la página de Instagram, abajo, con «Conectar con tu propia app de Meta».",
           "Si es tu primera vez en Meta para desarrolladores, Soporte te ayuda a armarla, paso a paso: «Pedir ayuda a Soporte» abre un correo. El dueño o un administrador lo hace. Para que lleguen los mensajes de tus clientas, tu app tiene que estar publicada: mientras está en desarrollo, solo llegan los de personas con un rol en tu app.",
@@ -2126,7 +2126,7 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
       },
       {
         id: "app-propia-messenger",
-        q: "¿Qué es la app propia de Meta?",
+        q: "¿Qué es conectar Messenger con mi propia app de Meta?",
         a: [
           "Es otro camino para conectar Messenger, aparte del botón: usas tu propia app de Meta, tu cuenta y tus claves, y gestorIA solo recibe y responde los mensajes. Sirve si ya tienes tu app o no puedes esperar a que el botón esté listo. Se llega desde la página de Messenger, abajo, con «Conectar con tu propia app de Meta».",
           "Si es tu primera vez en Meta para desarrolladores, Soporte te ayuda a armarla, paso a paso: «Pedir ayuda a Soporte» abre un correo. El dueño o un administrador lo hace. Para que lleguen los mensajes de tus clientas, tu app tiene que estar publicada: mientras está en desarrollo, solo llegan los de personas con un rol en tu app.",

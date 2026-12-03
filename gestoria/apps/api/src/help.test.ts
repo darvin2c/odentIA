@@ -431,3 +431,21 @@ describe("las preguntas de Argos", () => {
         expect(text, faq.id).not.toMatch(/se envi[óo]|\benviad[oa]s?\b/i)
   })
 })
+
+describe("las preguntas de la guía", () => {
+  // La Ayuda contesta por la pregunta exacta: dos iguales harían que una pantalla reciba la
+  // respuesta de otra (pasó con «¿Qué es la app propia de Meta?» en los tres canales).
+  it("no se repiten", () => {
+    const seen = new Map<string, string>()
+    for (const faq of HELP_GUIDE.flatMap((group) => group.faqs)) {
+      const key = faq.q
+        .normalize("NFD")
+        .replace(/\p{M}/gu, "")
+        .toLowerCase()
+        .replace(/[^\p{L}\p{N}]+/gu, " ")
+        .trim()
+      expect(seen.get(key), `${faq.id} repite la pregunta de ${seen.get(key)}`).toBeUndefined()
+      seen.set(key, faq.id)
+    }
+  })
+})
