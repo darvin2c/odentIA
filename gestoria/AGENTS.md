@@ -704,8 +704,13 @@ La app del Grupo Sallca para quien vende productos con envío por WhatsApp, Inst
 ## Cambios y devoluciones con la política de la tienda (lienzo de Pedidos, tableros 10 y 11; ADR 0243)
 
 - La política es de cada tienda (`store_return_policy`, Configuración › Vender › «Cambios y
-  devoluciones», `configuracion`): todo se elige, con la recomendada por rubro (`RECOMMENDED` de
-  `apps/api/src/return-policy.ts`); sin guardarla vale la de Calzado. Se evalúa en un solo lugar
+  devoluciones», `configuracion`): tres líneas con su sí o no (Cambio · Saldo a favor · Devolución de
+  su dinero) y «Si vino fallado» aparte, con la que le proponemos por rubro (`DEMO_POLICIES` de
+  `apps/api/src/return-policy.ts`) y «Productos con otra regla» (`store_return_rule`, copiada en
+  `sale_order_line.return_rule` al vender, como la garantía). Hasta «Usar esta política»
+  (`adopted_at`) Sofi no promete nada y lo pasa a una persona (`no_policy`). La clienta lee siempre
+  las mismas cuatro líneas (`customerPolicy`) en la tienda en línea, el carrito, su pedido y lo que
+  dice Sofi. El monto fijo por cambio va en `sale_order.exchange_fee_cents`. Se evalúa en un solo lugar
   (`checkPolicy`): Sofi, «Te toca», la página y «Así lo dice Sofi» la usan; lo que dice Sofi son
   frases fijas (`sofiWords`, `policyLines`), las mismas que muestra la pantalla al editar (el servidor
   las arma: `POST …/return-policy/preview`). Nada se escribe a mano.

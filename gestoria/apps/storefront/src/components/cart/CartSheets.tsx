@@ -211,7 +211,7 @@ export function RescueSheet({
       ],
     },
     "No sé mi talla": {
-      text: `¡Te ayudo! Cuéntame qué talla usas normalmente.${returnHeadline ? ` Si no te queda, tienes ${returnHeadline.toLowerCase()}.` : ""}`,
+      text: `¡Te ayudo! Cuéntame qué talla usas normalmente.${returnHeadline ? ` Si no te queda: ${returnHeadline.toLowerCase()}.` : ""}`,
       actions: [{ label: "Preguntarle a Sofi", id: "sofi" }],
     },
     "Lo compro después": {

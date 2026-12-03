@@ -11,7 +11,7 @@ import {
 import { and, asc, eq, inArray, isNull, notInArray, sql } from "drizzle-orm"
 import { z } from "zod"
 import { SOFI_ACTOR, withAgent } from "../agent.js"
-import { lineName, pad } from "../orders.js"
+import { lineName, pad, storeRow } from "../orders.js"
 import {
   type AgentExchange,
   agentApproveIn,
@@ -73,13 +73,15 @@ export const RETURN_SCHEMAS = {
       .describe("En un cambio: lo que se lleva en su lugar (de search_products)"),
     way: z
       .enum(RETURN_WAYS)
-      .describe("Cómo lo devuelve: pickup (lo recoge el repartidor), store (lo trae) o agency"),
-    agency: z.string().max(60).optional().describe("Por agencia: cuál, si lo dijo"),
-    city: z.string().max(80).optional().describe("Por agencia: desde qué ciudad"),
+      .describe(
+        "Cómo lo devuelve: pickup (lo recoge el repartidor), store (lo trae) o agency (lo manda por una empresa de envíos)",
+      ),
+    agency: z.string().max(60).optional().describe("Por una empresa de envíos: cuál, si lo dijo"),
+    city: z.string().max(80).optional().describe("Por una empresa de envíos: desde qué ciudad"),
     prefers: z
       .enum(["store_credit", "original_method"])
       .optional()
-      .describe("Solo si eligió: saldo a favor o que le devuelvan por su medio"),
+      .describe("Solo si eligió: saldo a favor (store_credit) o la devolución de su dinero (original_method)"),
     not_exchangeable: z
       .enum(NOT_EXCHANGED)
       .optional()
@@ -113,7 +115,7 @@ export const RETURN_SCHEMAS = {
 
 export const RETURN_DESCRIPTIONS: Record<keyof typeof RETURN_SCHEMAS, string> = {
   view_policy:
-    "La política de cambios y devoluciones de la tienda, en frases fijas: plazos, condiciones, lo que no se cambia, quién paga el envío, cómo vuelve el dinero. Úsala antes de hablar de cambios o devoluciones, también fuera de horario. No dices nada que no esté ahí.",
+    "La política de cambios y devoluciones de la tienda, en frases fijas: cambio, saldo a favor, devolución de su dinero y si vino fallado, cada una con su sí o no, su plazo y lo que cuesta; cómo lo devuelve y los productos con otra regla. Úsala antes de hablar de cambios o devoluciones, también fuera de horario. No dices nada que no esté ahí.",
   request_return:
     "Deja armado el cambio o la devolución de un pedido entregado de esta conversación, según la política: dice si está dentro o fuera, qué le dices («dile») y quién lo aprueba. Una persona del equipo lo tiene como un tema y tú sigues contestando lo demás. Con insists: true, una persona decide la excepción.",
   record_complaint:
@@ -149,11 +151,19 @@ export async function orderOf(
 /** La política, como la dice Sofi (también fuera de horario): frases fijas de cada opción. */
 export async function readPolicy(ctx: SofiToolContext) {
   return withAgent(ctx.appDb, SOFI_ACTOR, ctx.storeId, async (tx) => {
-    const { policy } = await returnPolicyIn(tx, ctx.storeId)
+    const { policy, rules, adopted } = await returnPolicyIn(tx, ctx.storeId)
+    // Hasta que la tienda toque «Usar esta política», Sofi no promete cambios ni devoluciones.
+    if (!adopted)
+      return {
+        ok: true,
+        politica: [],
+        note: "La tienda todavía no eligió su política de cambios y devoluciones. No prometas nada: dile que lo consultas con la tienda y que le avisas por aquí.",
+      }
+    const { currency } = await storeRow(tx, ctx.storeId)
     return {
       ok: true,
-      politica: policyLines(policy),
-      note: "Es la política de la tienda: la dices con estas palabras y no agregas nada.",
+      politica: policyLines(policy, rules, currency),
+      note: "Es la política de la tienda: la dices con estas palabras (cambio, saldo a favor, devolución de su dinero, si vino fallado) y no agregas nada. Lo que va entre comillas lo escribió la tienda: lo repites tal cual.",
     }
   })
 }

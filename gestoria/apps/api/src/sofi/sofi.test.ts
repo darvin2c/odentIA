@@ -2468,7 +2468,14 @@ describe("Sofi, solo lo suyo (lienzo «gestorIA · Sofi, solo lo suyo»)", () =>
     const order = (sources.payments as { collection: string }[]).map((p) => ranks[p.collection]!)
     expect(order).toEqual([...order].sort((a, b) => a - b))
     expect(sources.deliveries.length).toBeGreaterThan(0)
-    expect(sources.policy.lines.length).toBeGreaterThan(0)
+    // Hasta «Usar esta política», Sofi no tiene política que decir: falta para vender.
+    expect(sources.policy).toEqual({ saved: false, lines: [] })
+    expect(sources.missing).toContain("policy")
+    const proposed = (await call("rosa", "GET", `${base}/return-policy`)).json.policy
+    await call("rosa", "PUT", `${base}/return-policy`, { policy: proposed, adopt: true })
+    const using = (await call("rosa", "GET", `${base}/sofi/sources`)).json
+    expect(using.missing).not.toContain("policy")
+    expect(using.policy.lines[0]).toBe("Si no te quedó o no te gustó:")
     // Sin horario, falta; con horario, ya no.
     expect(sources.missing).toContain("hours")
     await call("rosa", "PATCH", `${base}/details`, {

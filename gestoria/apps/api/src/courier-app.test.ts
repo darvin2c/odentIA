@@ -20,6 +20,7 @@ import {
   store,
   storeCourier,
   storeMember,
+  storeReturnPolicy,
 } from "@gestoria/db"
 import { startTestDb, type TestDb } from "@gestoria/db/testing"
 import { and, eq, sql } from "drizzle-orm"
@@ -28,6 +29,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest"
 import { createApp } from "./app.js"
 import { asCourier, courierCash } from "./courier-app.js"
 import { memoryBuckets } from "./files.js"
+import { faultDaysCopy, RECOMMENDED } from "./return-policy.js"
 import { addDays, dayIn } from "./time.js"
 
 const ACCOUNT = "https://api.gestoria.test"
@@ -161,6 +163,14 @@ beforeAll(async () => {
     { id: storeId, name: "Calzados Rosa", currency: "PEN", createdBy: "u-rosa" },
     { id: hojaId, name: "Hoja Viva", currency: "PEN", createdBy: "u-ana" },
   ])
+  // Su política de cambios, ya en uso: sin «Usar esta política» nada se aprueba dentro de ella.
+  await db.ownerDb.insert(storeReturnPolicy).values({
+    storeId,
+    ...RECOMMENDED,
+    faultDays: faultDaysCopy(RECOMMENDED),
+    adoptedAt: new Date(),
+    updatedBy: "u-rosa",
+  })
   await db.ownerDb.insert(storeMember).values([
     { storeId, userId: "u-rosa", role: "owner" },
     { storeId, userId: "u-lucia", role: "sales", addedBy: "u-rosa" },

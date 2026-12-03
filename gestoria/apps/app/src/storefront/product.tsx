@@ -34,6 +34,7 @@ import {
 } from "../lib/storefront"
 import { FlashNote } from "./flash"
 import { brandStyle, type SofiMood } from "./frames"
+import { CustomerReturns } from "./returns"
 import { SofiOrb } from "./sofi-orb"
 
 export interface ProductPageProps {
@@ -1034,6 +1035,8 @@ function ProductSurface(props: ProductPageProps & { forceWeb?: boolean }) {
                   {store.returnHeadline ? (
                     <li>
                       <b>{store.returnHeadline}</b>
+                      {/* El producto con otra regla lo dice ahí mismo (tablero 06). */}
+                      {product.returnRule ? <span className="block">{product.returnRule}</span> : null}
                     </li>
                   ) : null}
                 </ul>
@@ -1055,6 +1058,12 @@ function ProductSurface(props: ProductPageProps & { forceWeb?: boolean }) {
                   </button>
                 ) : null}
               </section>
+            ) : null}
+
+            {store.returns ? (
+              <div className="vp-sec">
+                <CustomerReturns policy={store.returns} />
+              </div>
             ) : null}
 
             {product.combina.length > 0 ? (

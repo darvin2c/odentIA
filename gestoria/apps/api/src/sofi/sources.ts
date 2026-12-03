@@ -7,7 +7,7 @@ import {
   storeAgent,
   storeDeliveryMethod,
 } from "@gestoria/db"
-import { and, asc, count, eq, gt, isNull, lte, ne, or } from "drizzle-orm"
+import { and, asc, count, eq, gt, isNull, lte, ne, or, sql } from "drizzle-orm"
 import type { Person } from "../account.js"
 import { deliveryPriceOf } from "../delivery.js"
 import { formatMoney } from "../money.js"
@@ -108,7 +108,7 @@ export async function sofiSources(appDb: Db, person: Person, storeId: string, no
       .sort((a, b) => COLLECTION_RANK[a.collection] - COLLECTION_RANK[b.collection])
       .map((p) => ({ id: p.id, name: p.name, collection: p.collection }))
 
-    const { policy, saved } = await returnPolicyIn(tx, storeId)
+    const { policy, rules, adopted } = await returnPolicyIn(tx, storeId)
 
     const [onSale] = await tx
       .select({ n: count() })
@@ -136,6 +136,10 @@ export async function sofiSources(appDb: Db, person: Person, storeId: string, no
       )
       .orderBy(asc(promotion.endsAt))
 
+    // Si vende por tallas (algún producto tiene la opción «Talla»): la prueba habla de tallas.
+    const [sized] = await tx.execute<{ sizes: boolean }>(sql`
+      select exists (select 1 from product p, jsonb_array_elements(p.options) o
+        where p.store_id = ${storeId} and o->>'name' ilike 'talla%') as sizes`)
     const hours = agent?.teamHours ? hoursWords(agent.teamHours) : null
     const pickups = methods
       .filter((d) => d.type === "OnSitePickup")
@@ -144,19 +148,20 @@ export async function sofiSources(appDb: Db, person: Person, storeId: string, no
       ...(deliveries.length === 0 ? (["delivery"] as const) : []),
       ...(payments.length === 0 ? (["payment"] as const) : []),
       ...(hours ? [] : (["hours"] as const)),
-      ...(saved ? [] : (["policy"] as const)),
+      ...(adopted ? [] : (["policy"] as const)),
     ]
     return {
       deliveries,
       payments,
-      policy: { saved, rubro: policy.rubro, lines: policyLines(policy) },
+      // Sin «Usar esta política», Sofi no tiene política que decir.
+      policy: { saved: adopted, lines: adopted ? policyLines(policy, rules, shop!.currency) : [] },
       store: {
         hours,
         contact: contactLinks(shop!).map(({ id, label }) => ({ id, label })),
         pickups,
         issuesInvoices: shop!.issuesInvoices,
       },
-      catalog: { onSale: onSale?.n ?? 0 },
+      catalog: { onSale: onSale?.n ?? 0, sizes: Boolean(sized?.sizes) },
       promotions: promotions.map(({ id, name }) => ({ id, name })),
       missing,
     }
