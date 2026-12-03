@@ -3,8 +3,8 @@ import type { ReactNode } from "react"
 import type { CustomerLine, CustomerPolicy } from "../lib/return-policy"
 
 /**
- * Lo que lee la clienta de cambios y devoluciones (lienzo «Cambios y devoluciones, de nuevo», tablero
- * 06): siempre las mismas cuatro líneas, en el mismo orden, cada una con su sí o no, hasta cuándo y
+ * Lo que lee la clienta de cambios y devoluciones (lienzo «Cambios y devoluciones, en dos», tablero
+ * 06): siempre las mismas tres líneas (cambio, devolución y si vino fallado), en el mismo orden, cada una con su sí o no, hasta cuándo y
  * lo que cuesta en negrita. El texto lo arma el servidor; aquí solo se pinta. Lo usan la tienda en
  * línea, la página del pedido y la pantalla de la tienda («Así lo leerá tu clienta»).
  */
@@ -55,7 +55,7 @@ export function PolicyLine({ line, aside }: { line: CustomerLine; aside?: ReactN
 }
 
 /**
- * La política completa, como la lee la clienta: las cuatro líneas y, al tocar, cómo devolverlo, los
+ * La política completa, como la lee la clienta: las tres líneas y, al tocar, cómo devolverlo, los
  * productos con otra regla y la nota. `open` la muestra ya abierta (en el pedido).
  */
 export function CustomerReturns({
@@ -67,7 +67,8 @@ export function CustomerReturns({
   open?: boolean
   className?: string
 }) {
-  const [notFit, ...rest] = policy.lines
+  const notFit = policy.lines.filter((l) => l.key !== "fault")
+  const fault = policy.lines.find((l) => l.key === "fault")
   const extra = (
     <div className="flex flex-col gap-3">
       <p className="flex gap-3">
@@ -102,13 +103,15 @@ export function CustomerReturns({
       <h2 className="text-base font-semibold">Cambios y devoluciones</h2>
       <p className="font-medium opacity-80">Si no te quedó o no te gustó</p>
       <ul className="flex flex-col gap-3">
-        {[notFit!, ...rest.slice(0, 2)].map((line) => (
+        {notFit.map((line) => (
           <PolicyLine key={line.key} line={line} />
         ))}
       </ul>
-      <ul className="flex flex-col gap-3 border-t pt-3">
-        <PolicyLine line={rest[2]!} />
-      </ul>
+      {fault ? (
+        <ul className="flex flex-col gap-3 border-t pt-3">
+          <PolicyLine line={fault} />
+        </ul>
+      ) : null}
       {open ? (
         extra
       ) : (
@@ -124,9 +127,8 @@ export function CustomerReturns({
   )
 }
 
-/** El resumen del carrito: el titular y los otros dos sí o no, en una línea. */
+/** El resumen del carrito, después del titular del cambio: la devolución, en una línea. */
 export function returnsInBrief(policy: CustomerPolicy): string {
-  const yes = (key: CustomerLine["key"]) =>
-    policy.lines.find((l) => l.key === key)?.on ? "sí" : "no"
-  return `Saldo a favor: ${yes("credit")}. Devolución de tu dinero: ${yes("refund")}.`
+  const back = policy.lines.find((l) => l.key === "return")
+  return back?.on ? `Devolución ${back.until ?? ""}.`.replace(" .", ".") : "Sin devolución."
 }

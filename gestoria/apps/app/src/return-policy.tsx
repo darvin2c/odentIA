@@ -41,6 +41,7 @@ import {
   type PolicyScreen,
   PRICE_DOWN_OPTIONS,
   PRICE_UP_OPTIONS,
+  RETURN_MONEY_OPTIONS,
   type ReturnPolicy,
   type ReturnRule,
   RULE_KIND_OPTIONS,
@@ -55,12 +56,13 @@ import { StoreHeader, useStoreContext } from "./stores"
 import { DurationChips } from "./warranty-fields"
 
 /**
- * Cambios y devoluciones (lienzo «gestorIA · Cambios y devoluciones, de nuevo», tablero 03): la
- * pantalla es lo que lee la clienta. Arriba, lo que pasa si no le quedó o no le gustó: cambio, saldo
- * a favor y devolución de su dinero, cada uno con su interruptor. Apagar vale al momento, con
- * «Deshacer»; encender abre sus detalles con la recomendada marcada. «Editar» abre solo los detalles
- * de esa línea. Debajo, si vino fallado, cómo lo devuelve, los productos con otra regla y la nota.
- * Hasta «Usar esta política», Sofi no promete cambios ni devoluciones.
+ * Cambios y devoluciones (lienzo «gestorIA · Cambios y devoluciones, en dos», tablero 03): arriba,
+ * dos tarjetas con su interruptor: el **cambio** (se lleva otro producto) y la **devolución** (lo
+ * devuelve y recupera lo que pagó: saldo a favor, su dinero o lo elige ella). Cada una dice qué pasa,
+ * paso a paso, y lo que lee la clienta. Apagar vale al momento, con «Deshacer»; encender abre sus
+ * detalles con la recomendada marcada. Debajo, «Para los dos»: si vino fallado, cómo lo devuelve, los
+ * productos con otra regla y la nota. Hasta «Usar esta política», Sofi no promete cambios ni
+ * devoluciones.
  */
 export function ReturnPolicyPage() {
   const { store } = useStoreContext()
@@ -72,7 +74,7 @@ export function ReturnPolicyPage() {
     <>
       <StoreHeader
         title="Cambios y devoluciones"
-        subtitle="Así lo lee tu clienta. Cada cosa tiene su sí o no; «Editar» abre sus detalles."
+        subtitle="Un cambio es llevarse otro producto; una devolución, recuperar lo que pagó. Cada uno tiene su sí o no."
       />
       {screen.isPending ? (
         <SkeletonRegion message="Cargando tu política…" className="h-96">
@@ -88,14 +90,13 @@ export function ReturnPolicyPage() {
 }
 
 /** Lo que abre «Editar»: una línea de arriba o una parte de abajo. */
-type Drawer = "exchange" | "credit" | "refund" | "fault" | "how" | "rules" | "note"
-type LineKey = "exchange" | "credit" | "refund"
+type Drawer = "exchange" | "return" | "fault" | "how" | "rules" | "note"
+type LineKey = "exchange" | "return"
 
-/** El interruptor de cada línea de arriba. */
-const SWITCH: Record<LineKey, "exchanges" | "creditOn" | "refundOn"> = {
+/** El interruptor de cada tarjeta de arriba. */
+const SWITCH: Record<LineKey, "exchanges" | "returns"> = {
   exchange: "exchanges",
-  credit: "creditOn",
-  refund: "refundOn",
+  return: "returns",
 }
 
 /** Lo que cambia cada cajón: para «Volver a la recomendada» y saber si ya no lo es. */
@@ -110,8 +111,7 @@ const DRAWER_FIELDS: Record<Exclude<Drawer, "rules">, (keyof ReturnPolicy)[]> = 
     "priceUp",
     "priceDown",
   ],
-  credit: ["creditOn", "creditDays", "creditPickup", "creditMonths"],
-  refund: ["refundOn", "refundDays", "refundPickup", "refundWhen"],
+  return: ["returns", "returnDays", "returnPickup", "returnMoney", "creditMonths", "refundWhen"],
   fault: [
     "warranty",
     "warrantyDuration",
@@ -126,8 +126,7 @@ const DRAWER_FIELDS: Record<Exclude<Drawer, "rules">, (keyof ReturnPolicy)[]> = 
 
 const PART_OF: Record<Drawer, PolicyPart> = {
   exchange: "lines",
-  credit: "lines",
-  refund: "lines",
+  return: "lines",
   fault: "fault",
   how: "how",
   rules: "rules",
@@ -136,8 +135,54 @@ const PART_OF: Record<Drawer, PolicyPart> = {
 
 const LINE_NAME: Record<LineKey, string> = {
   exchange: "Cambio",
-  credit: "Saldo a favor",
-  refund: "Devolución de su dinero",
+  return: "Devolución",
+}
+
+/** Qué es cada una, en una línea. */
+const LINE_WHAT: Record<LineKey, string> = {
+  exchange: "Se lleva otro producto: otra talla, color o modelo.",
+  return: "Devuelve el producto y recupera lo que pagó.",
+}
+
+/** Por dónde vuelve, en palabras: «se recoge en su casa, lo trae a la tienda o lo manda». */
+function waysWords(policy: ReturnPolicy): string {
+  const ways = [
+    policy.byCourier ? "lo recoges en su casa" : null,
+    policy.atStore ? "lo trae a la tienda" : null,
+    policy.byAgency ? "lo manda por una empresa de envíos" : null,
+  ].filter((w): w is string => w !== null)
+  const text =
+    ways.length <= 1 ? (ways[0] ?? "") : `${ways.slice(0, -1).join(", ")} o ${ways.at(-1)}`
+  return text.charAt(0).toUpperCase() + text.slice(1)
+}
+
+/** Qué pasa, paso a paso, con lo que eligió la tienda (tablero 03). */
+function stepsOf(key: LineKey, policy: ReturnPolicy, approver: "person" | "sofi"): string[] {
+  if (key === "exchange")
+    return [
+      "Ella pide el cambio y elige lo que se lleva.",
+      approver === "sofi"
+        ? "Sofi lo aprueba si está dentro de tu política; si no, tú."
+        : "Tú lo apruebas.",
+      policy.byCourier
+        ? "Un solo viaje: el repartidor lleva lo nuevo y recoge lo anterior."
+        : `${waysWords(policy)}, y le envías lo nuevo.`,
+      "Revisas lo que volvió: lo que se puede vender vuelve a tu stock.",
+    ]
+  const money =
+    policy.returnMoney === "credit"
+      ? "le queda el saldo a favor en su ficha."
+      : policy.returnMoney === "refund"
+        ? "le devuelves su dinero (lo confirma una persona de tu equipo)."
+        : "recupera lo que pagó como elija: saldo a favor en su ficha o su dinero (lo confirma una persona de tu equipo)."
+  return [
+    "Ella pide la devolución.",
+    "Tú la apruebas.",
+    `${waysWords(policy)}.`,
+    policy.returnMoney !== "credit" && policy.refundWhen === "on_pickup"
+      ? "Al recogerlo, le devuelves su dinero; después revisas lo que volvió."
+      : `Revisas lo que volvió y ${money}`,
+  ]
 }
 
 function useSavePolicy() {
@@ -249,34 +294,32 @@ function PolicyView({ screen }: { screen: PolicyScreen }) {
         </p>
       )}
 
-      <section
-        aria-labelledby="no-le-quedo"
-        className="elevated flex flex-col rounded-xl border bg-card"
-      >
-        <header className="flex items-center justify-between gap-2 px-4 pt-4">
-          <h2 id="no-le-quedo" className="text-base font-semibold">
-            Si no le quedó o no le gustó
-          </h2>
-          {mark("lines")}
-        </header>
-        <ul className="flex flex-col divide-y">
-          {(["exchange", "credit", "refund"] as const).map((key) => (
-            <LineRow
-              key={key}
-              line={line(key)}
-              name={LINE_NAME[key]}
-              busy={busy === key}
-              fresh={changed === key}
-              onFlip={(on) => void flip(key, on)}
-              onEdit={() => open(key)}
-            />
-          ))}
-        </ul>
-        <p className="px-4 pb-4 text-xs text-muted-foreground">
-          Los días cuentan desde que ella recibe su pedido.
-        </p>
-      </section>
+      <div className="grid gap-4 md:grid-cols-2">
+        {(["exchange", "return"] as const).map((key) => (
+          <LineCard
+            key={key}
+            line={line(key)}
+            name={LINE_NAME[key]}
+            what={LINE_WHAT[key]}
+            steps={stepsOf(key, screen.policy, screen.approver)}
+            mark={
+              mark("lines") ??
+              (key === "return" && line("return").on && !reviewed("lines") ? (
+                <Badge variant="outline">Revisa tu plazo</Badge>
+              ) : null)
+            }
+            busy={busy === key}
+            fresh={changed === key}
+            onFlip={(on) => void flip(key, on)}
+            onEdit={() => open(key)}
+          />
+        ))}
+      </div>
+      <p className="-mt-2 text-xs text-muted-foreground">
+        Los días cuentan desde que ella recibe su pedido.
+      </p>
 
+      <h2 className="mt-2 text-base font-semibold">Para los dos</h2>
       <section className="elevated flex flex-col divide-y rounded-xl border bg-card">
         <PartRow
           title={
@@ -369,9 +412,12 @@ function PolicyView({ screen }: { screen: PolicyScreen }) {
 
 const POLICY_ORDER: PolicyPart[] = ["lines", "fault", "how", "rules", "note"]
 
-function LineRow({
+function LineCard({
   line,
   name,
+  what,
+  steps,
+  mark,
   busy,
   fresh,
   onFlip,
@@ -379,6 +425,9 @@ function LineRow({
 }: {
   line: CustomerLine
   name: string
+  what: string
+  steps: string[]
+  mark: ReactNode
   busy: boolean
   fresh: boolean
   onFlip: (on: boolean) => void
@@ -386,37 +435,70 @@ function LineRow({
 }) {
   const id = useId()
   return (
-    <li className={cn("flex gap-3 px-4 py-3 transition-colors", fresh && "bg-success/10")}>
-      <div className="flex w-14 shrink-0 flex-col items-center gap-1 pt-0.5">
-        <Switch
-          id={id}
-          checked={line.on}
-          disabled={busy}
-          aria-label={`${name}: ${line.on ? "sí" : "no"}`}
-          className="min-h-6"
-          onCheckedChange={onFlip}
-        />
-        <span aria-hidden className="text-xs font-medium">
-          {line.on ? "Sí" : "No"}
-        </span>
-      </div>
-      <div className="flex min-w-0 flex-1 flex-col gap-1">
-        <div className="flex min-h-11 items-center justify-between gap-2">
-          <label htmlFor={id} className="font-semibold">
-            {name}
-            {line.until ? (
-              <span className="font-normal text-muted-foreground"> · {line.until}</span>
-            ) : null}
-          </label>
-          {/* Lo apagado no tiene nada que elegir: sin «Editar». */}
-          {line.on ? <EditButton name={name} onClick={onEdit} /> : null}
+    <section
+      aria-labelledby={`${id}-name`}
+      className={cn(
+        "elevated flex flex-col gap-3 rounded-xl border bg-card p-4 transition-colors",
+        fresh && "bg-success/10",
+      )}
+    >
+      <div className="flex items-start gap-3">
+        <div className="flex w-12 shrink-0 flex-col items-center gap-1 pt-0.5">
+          <Switch
+            id={id}
+            checked={line.on}
+            disabled={busy}
+            aria-label={`${name}: ${line.on ? "sí" : "no"}`}
+            className="min-h-6"
+            onCheckedChange={onFlip}
+          />
+          <span aria-hidden className="text-xs font-medium">
+            {line.on ? "Sí" : "No"}
+          </span>
         </div>
+        <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+          <div className="flex min-h-11 items-center justify-between gap-2">
+            <h2 id={`${id}-name`} className="flex flex-wrap items-center gap-2 font-semibold">
+              <label htmlFor={id}>
+                {name}
+                {line.until ? (
+                  <span className="font-normal text-muted-foreground"> · {line.until}</span>
+                ) : null}
+              </label>
+              {mark}
+            </h2>
+            {/* Lo apagado no tiene nada que elegir: sin «Editar». */}
+            {line.on ? <EditButton name={name} onClick={onEdit} /> : null}
+          </div>
+          <p className="text-sm text-muted-foreground">{what}</p>
+        </div>
+      </div>
+      {line.on ? (
+        <div className="flex flex-col gap-2 rounded-lg bg-surface-muted p-3">
+          <h3 className="text-xs font-semibold text-muted-foreground">Qué pasa</h3>
+          <ol className="flex flex-col gap-1.5 text-sm">
+            {steps.map((step, i) => (
+              <li key={step} className="flex gap-2">
+                <span
+                  aria-hidden
+                  className="flex size-5 shrink-0 items-center justify-center rounded-full bg-primary-soft text-xs font-semibold text-primary-soft-foreground"
+                >
+                  {i + 1}
+                </span>
+                <span>{step}</span>
+              </li>
+            ))}
+          </ol>
+        </div>
+      ) : null}
+      <div className="flex flex-col gap-1">
+        <h3 className="text-xs font-semibold text-muted-foreground">Así lo lee tu clienta</h3>
         <p className="text-sm">
           <PolicyText text={line.text} />
         </p>
         {line.more ? <p className="text-xs text-muted-foreground">{line.more}</p> : null}
       </div>
-    </li>
+    </section>
   )
 }
 
@@ -468,8 +550,7 @@ function EditButton({ name, onClick }: { name: string; onClick: () => void }) {
 
 const DRAWER_TITLE: Record<Exclude<Drawer, "rules">, string> = {
   exchange: "Cambio",
-  credit: "Saldo a favor",
-  refund: "Devolución de su dinero",
+  return: "Devolución",
   fault: "Si vino fallado",
   how: "Cómo lo devuelve",
   note: "Nota para tu clienta",
@@ -481,7 +562,7 @@ function customerPart(customer: CustomerPolicy, which: Exclude<Drawer, "rules">)
   if (which === "note") return { title: "Nota de la tienda", text: customer.note ?? "" }
   const line = customer.lines.find((l) => l.key === which)!
   return {
-    title: `${line.key === "refund" ? "Devolución de tu dinero" : line.title}${line.until ? ` · ${line.until}` : ""}`,
+    title: `${line.title}${line.until ? ` · ${line.until}` : ""}`,
     text: line.text,
     more: line.more,
   }
@@ -545,6 +626,7 @@ function PartDrawer({
       {...surface}
       open
       title={DRAWER_TITLE[which]}
+      description={which === "exchange" || which === "return" ? LINE_WHAT[which] : undefined}
       onClose={onClose}
       // Encender con lo recomendado no es un cambio de ella: «Cancelar» cierra sin preguntar y la
       // línea sigue en «No» (solo «Guardar» la enciende).
@@ -657,25 +739,36 @@ function PartDrawer({
           </>
         ) : null}
 
-        {which === "credit" || which === "refund" ? (
+        {which === "return" ? (
           <>
             <DaysField
               legend="¿Hasta cuándo puede devolverlo ella?"
-              value={which === "credit" ? values.creditDays : values.refundDays}
-              onChange={(d) => set(which === "credit" ? "creditDays" : "refundDays", d)}
+              value={values.returnDays}
+              onChange={(d) => set("returnDays", d)}
             />
+            <Choices
+              legend="¿Cómo recupera lo que pagó?"
+              value={values.returnMoney}
+              onChange={(v) => set("returnMoney", v)}
+              options={RETURN_MONEY_OPTIONS}
+            />
+            {values.returnMoney !== "refund" ? (
+              <Choices
+                legend="¿Cuándo vence su saldo?"
+                value={values.creditMonths === null ? "no" : String(values.creditMonths)}
+                onChange={(v) => set("creditMonths", v === "no" ? null : Number(v))}
+                options={CREDIT_MONTHS_OPTIONS}
+              />
+            ) : null}
             {values.byCourier ? (
               <Choices
-                legend="Si lo recoges en su casa, ¿quién paga ese envío?"
-                value={which === "credit" ? values.creditPickup : values.refundPickup}
-                onChange={(v) => set(which === "credit" ? "creditPickup" : "refundPickup", v)}
+                legend="Si lo recoges en su casa, ¿quién paga el recojo?"
+                value={values.returnPickup}
+                onChange={(v) => set("returnPickup", v)}
                 options={[
                   {
                     value: "customer",
-                    label:
-                      which === "credit"
-                        ? "Ella: se descuenta de su saldo"
-                        : "Ella: se descuenta de lo que se le devuelve",
+                    label: "Ella: se descuenta de lo que recupera",
                     description: `Sofi se lo dice antes.${values.atStore ? " Si lo trae a la tienda, no paga nada" : ""}`,
                   },
                   {
@@ -686,15 +779,7 @@ function PartDrawer({
                 ]}
               />
             ) : null}
-            {which === "credit" ? (
-              <Choices
-                legend="¿Cuándo vence su saldo?"
-                description="Se descuenta solo en su próxima compra y sale en su ficha."
-                value={values.creditMonths === null ? "no" : String(values.creditMonths)}
-                onChange={(v) => set("creditMonths", v === "no" ? null : Number(v))}
-                options={CREDIT_MONTHS_OPTIONS}
-              />
-            ) : (
+            {values.returnMoney !== "credit" ? (
               <>
                 <Choices
                   legend="¿Cuándo le devuelves su dinero?"
@@ -708,7 +793,7 @@ function PartDrawer({
                 </Locked>
                 <Locked>Devolver dinero siempre lo confirma una persona de tu equipo.</Locked>
               </>
-            )}
+            ) : null}
           </>
         ) : null}
 
@@ -780,7 +865,7 @@ function PartDrawer({
           <>
             <FormFieldGroup
               legend="¿Cómo tiene que estar el producto?"
-              description="Vale para cambio, saldo a favor y devolución de su dinero. Si vino fallado, no se pide."
+              description="Vale para el cambio y la devolución. Si vino fallado, no se pide."
             >
               {() => (
                 <div className="flex flex-col">

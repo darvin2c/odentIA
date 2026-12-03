@@ -160,7 +160,14 @@ const ROSA: ConfigOverview = {
     },
   ],
   slots: 3,
-  returnPolicy: { saved: true, exchanges: true, exchangeDays: 7, creditOn: true, refundOn: false },
+  returnPolicy: {
+    saved: true,
+    exchanges: true,
+    exchangeDays: 7,
+    returns: true,
+    returnDays: 7,
+    returnMoney: "credit",
+  },
   team: {
     members: 3,
     invitations: 1,
@@ -198,7 +205,14 @@ const CARMEN: ConfigOverview = {
   payments: [{ name: "Yape", typeCode: "68", collection: "proof" }],
   deliveries: [],
   slots: 0,
-  returnPolicy: { saved: false, exchanges: true, exchangeDays: 7, creditOn: true, refundOn: false },
+  returnPolicy: {
+    saved: false,
+    exchanges: true,
+    exchangeDays: 7,
+    returns: true,
+    returnDays: 7,
+    returnMoney: "credit",
+  },
   team: { members: 1, invitations: 0, couriers: [], names: ["Carmen Huanca"], supportAsks: 0 },
   sofi: { enabled: false, tried: false, toAnswer: 0, toReview: 0 },
   whatsapp: null,
@@ -373,7 +387,7 @@ describe("cómo está cada parte", () => {
     expect(lines.sofi).toMatchObject({ summary: "Encendida", status: "Sin probar", pending: true })
     // La política de cambios: sus tres sí o no y si Sofi ya la usa.
     expect(lines.politica).toMatchObject({
-      summary: "Cambio hasta 7 días · saldo a favor: sí · devolución de su dinero: no",
+      summary: "Cambio hasta 7 días · devolución hasta 7 días, con saldo a favor",
       status: "Sofi la usa",
       pending: false,
     })

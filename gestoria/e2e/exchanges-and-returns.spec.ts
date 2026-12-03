@@ -134,11 +134,17 @@ test.beforeAll(async () => {
   for (const variant of [setup.t38, setup.t39])
     await call("POST", `/variants/${variant}/movements`, { kind: "entry", quantity: 4 })
   // La política que le proponemos, ya en uso (sin «Usar esta política» nada entra en ella), con
-  // «Devolución de su dinero» en «Sí» (Daniela la pide) y lo que traen a la tienda: la propuesta
+  // La devolución con «ella elige» (Daniela pide su dinero) y lo que traen a la tienda: la propuesta
   // depende de cómo entrega la tienda, y en la base compartida eso cambia con los otros recorridos.
   const screen = await call("GET", "/return-policy")
   await call("PUT", "/return-policy", {
-    policy: { ...screen.policy, refundOn: true, atStore: true, byCourier: true },
+    policy: {
+      ...screen.policy,
+      returns: true,
+      returnMoney: "choice",
+      atStore: true,
+      byCourier: true,
+    },
     adopt: true,
   })
 })

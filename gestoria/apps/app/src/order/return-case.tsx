@@ -1410,7 +1410,7 @@ export function RequestCase({ order }: { order: OrderDetail }) {
           </form.AppField>
         ) : null}
         {check?.moneyChoice || values.wants
-          ? chips("wants", "¿Cómo quiere su dinero?", WANTS_OPTIONS, true)
+          ? chips("wants", "¿Cómo recupera lo que pagó?", WANTS_OPTIONS, true)
           : null}
       </FieldGroup>
       <section
