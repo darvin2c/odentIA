@@ -1,5 +1,5 @@
-import { metaGraphVersion } from "./meta-graph.js"
-import { type ChannelAdapterDeps, ProviderRejectedError } from "./protocol.js"
+import { GRAPH_THROTTLE_CODES, metaGraphVersion, whatsappMediaType, whatsappRecipientOf } from "./meta-graph.js"
+import { type ChannelAdapterDeps, ProviderRejectedError, ProviderThrottledError } from "./protocol.js"
 
 type Destination = {
   channel: "whatsapp" | "messenger" | "instagram"
@@ -13,6 +13,9 @@ function fields(value: unknown): Record<string, unknown> {
   return typeof value === "object" && value !== null ? (value as Record<string, unknown>) : {}
 }
 
+/** Límites de ritmo propios de WhatsApp: del número (130429) y de pares de conversación (131056). */
+const WHATSAPP_THROTTLE_CODES = new Set([130429, 131056])
+
 /** La subida no escribe en el chat. Solo la segunda petición puede haber entregado un mensaje. */
 export async function sendPrivateMetaFile(
   destination: Destination,
@@ -21,14 +24,16 @@ export async function sendPrivateMetaFile(
 ) {
   const { channel, host, account, token, recipient } = destination
   const whatsapp = channel === "whatsapp"
-  const type = file.type.startsWith("image/")
-    ? "image"
-    : file.type.startsWith("audio/")
-      ? "audio"
-      : file.type.startsWith("video/")
-        ? "video"
-        : whatsapp
-          ? "document"
+  // WhatsApp solo admite como imagen, audio o video ciertos tipos; lo demás va como documento.
+  const mime = file.type.split(";")[0]?.trim().toLowerCase() ?? ""
+  const type = whatsapp
+    ? whatsappMediaType(mime)
+    : mime.startsWith("image/")
+      ? "image"
+      : mime.startsWith("audio/")
+        ? "audio"
+        : mime.startsWith("video/")
+          ? "video"
           : "file"
   const base = `https://${host}/${metaGraphVersion()}/${encodeURIComponent(account)}`
   const headers = { Authorization: `Bearer ${token}` }
@@ -60,7 +65,7 @@ export async function sendPrivateMetaFile(
   const body = whatsapp
     ? {
         messaging_product: "whatsapp",
-        to: recipient,
+        ...whatsappRecipientOf(recipient),
         type,
         [type]: { id: mediaId, ...(type === "document" ? { filename: file.name } : {}) },
       }
@@ -78,11 +83,13 @@ export async function sendPrivateMetaFile(
   })
   const result = fields(await sent.json().catch(() => null))
   const error = fields(result.error)
-  if (sent.status >= 400 && sent.status < 500 && result.error)
-    throw new ProviderRejectedError(
-      "El canal rechazó el archivo",
-      typeof error.code === "number" ? error.code : null,
-    )
+  if (sent.status >= 400 && sent.status < 500 && result.error) {
+    const code = typeof error.code === "number" ? error.code : null
+    // Por ritmo no salió y se reintenta más tarde sin duplicar.
+    if (code !== null && (GRAPH_THROTTLE_CODES.has(code) || (whatsapp && WHATSAPP_THROTTLE_CODES.has(code))))
+      throw new ProviderThrottledError("El canal frenó el envío del archivo por ritmo", code)
+    throw new ProviderRejectedError("El canal rechazó el archivo", code)
+  }
   const first = Array.isArray(result.messages) ? fields(result.messages[0]) : {}
   const id = whatsapp ? first.id : result.message_id
   if (!sent.ok || typeof id !== "string" || !id)

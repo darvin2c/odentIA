@@ -31,7 +31,7 @@ import type {
   WebhookParseResult,
 } from "./protocol.js"
 import { ConnectionRejectedError, ProviderRejectedError, ProviderThrottledError } from "./protocol.js"
-import { graphRejectedPart, mediaSignal, metaGraphVersion, readMediaBody } from "./meta-graph.js"
+import { fetchGraph, GRAPH_THROTTLE_CODES, graphRejectedPart, mediaSignal, metaGraphVersion, readMediaBody } from "./meta-graph.js"
 
 const GRAPH_HOST = "https://graph.facebook.com"
 const IG_HOST = "https://graph.instagram.com"
@@ -168,7 +168,8 @@ interface MetaMessaging {
   message?: MetaMessage
   postback?: { payload?: string; title?: string }
   delivery?: { mids?: string[] }
-  read?: { watermark?: number }
+  /** Messenger solo trae `watermark`; Instagram trae además el `mid` del mensaje leído. */
+  read?: { watermark?: number; mid?: string }
 }
 
 interface MetaEntry {
@@ -225,7 +226,12 @@ function toNormalized(
     }
     return
   }
-  // `read` solo trae watermark (sin mid): no se puede atribuir a un mensaje.
+  // Messenger manda `read.watermark` (sin mid): no se puede atribuir a un mensaje.
+  // Instagram manda además `read.mid`: ese mensaje queda leído.
+  if (typeof ev.read?.mid === "string" && ev.read.mid) {
+    statuses.push({ externalMessageId: ev.read.mid, status: "read" })
+    return
+  }
   const msg = ev.message
   if (msg) {
     // Ecos: lo enviado por la página. Lo que salió de odentIA ya está en la
@@ -235,34 +241,35 @@ function toNormalized(
     // Si el eco no dice de qué app salió, tampoco entra: podría ser uno nuestro.
     if (msg.is_echo && (!ownAppId || msg.app_id === undefined || String(msg.app_id) === ownAppId)) return
     if (typeof msg.mid !== "string" || !msg.mid) return
-    const base = {
-      externalEventId: msg.mid,
-      externalMessageId: msg.mid,
-      externalThreadId: `${prefix}:${senderId}`,
-      senderExternalId: `${prefix}:${senderId}`,
-      sentAt,
-      ...(echo ? { fromBusinessApp: true } : {}),
-    }
+    // Un aviso puede traer texto y varios adjuntos: cada uno es un mensaje. El
+    // primero conserva el `mid` de Meta (así la deduplicación de lo ya guardado
+    // no cambia); los siguientes llevan `mid#1`, `mid#2`…, estables entre reintentos.
+    const items: NormalizedInbound["content"][] = []
     const text = typeof msg.text === "string" ? msg.text : ""
     const quick = msg.quick_reply?.payload
-    if (text || quick) {
-      messages.push({ ...base, content: { type: "text", text: text || String(quick) } })
-      return
-    }
-    const [att] = msg.attachments ?? []
-    const url = att?.payload?.url
-    if (att && typeof url === "string" && url) {
-      const kind = att.type ?? "file"
-      messages.push({
-        ...base,
-        content: {
-          type: "media",
-          mediaExternalId: url,
-          mimeType: INBOUND_MIME[kind] ?? "application/octet-stream",
-        },
+    if (text || quick) items.push({ type: "text", text: text || String(quick) })
+    for (const att of msg.attachments ?? []) {
+      const url = att?.payload?.url
+      // Adjuntos sin URL o de tipos que no son archivo (ubicación, plantillas): se ignoran.
+      if (typeof url !== "string" || !url) continue
+      items.push({
+        type: "media",
+        mediaExternalId: url,
+        mimeType: INBOUND_MIME[att.type ?? "file"] ?? "application/octet-stream",
       })
     }
-    // Adjuntos sin URL o tipos no mensaje (stickers sin texto, etc.): se ignoran.
+    items.forEach((content, index) => {
+      const id = index === 0 ? msg.mid! : `${msg.mid}#${index}`
+      messages.push({
+        externalEventId: id,
+        externalMessageId: id,
+        externalThreadId: `${prefix}:${senderId}`,
+        senderExternalId: `${prefix}:${senderId}`,
+        sentAt,
+        ...(echo ? { fromBusinessApp: true } : {}),
+        content,
+      })
+    })
     return
   }
   if (ev.postback && typeof ev.postback.payload === "string" && ev.postback.payload) {
@@ -284,14 +291,19 @@ async function graphCall(
   deps: ChannelAdapterDeps,
   base: string = `${GRAPH_HOST}/${metaGraphVersion()}`,
 ): Promise<{ status: number; json: unknown }> {
-  const res = await deps.fetch(`${base}/${path}`, {
-    method: init.method ?? "GET",
-    headers: {
-      Authorization: `Bearer ${token}`,
-      ...(init.body !== undefined ? { "content-type": "application/json" } : {}),
+  const res = await fetchGraph(
+    deps.fetch,
+    `${base}/${path}`,
+    {
+      method: init.method ?? "GET",
+      headers: {
+        Authorization: `Bearer ${token}`,
+        ...(init.body !== undefined ? { "content-type": "application/json" } : {}),
+      },
+      ...(init.body !== undefined ? { body: JSON.stringify(init.body) } : {}),
     },
-    ...(init.body !== undefined ? { body: JSON.stringify(init.body) } : {}),
-  })
+    "Meta",
+  )
   const json: unknown = await res.json().catch(() => null)
   return { status: res.status, json }
 }
@@ -303,14 +315,6 @@ function graphError(status: number, json: unknown): string {
   }
   return String(status)
 }
-
-/**
- * Límites de ritmo del Graph de Meta: de la app (4), de quien usa la app (17),
- * de la página (32), del método (613) y por caso de uso de páginas, Instagram y
- * Messenger (80001, 80002, 80006). El envío no salió y se reintenta más tarde.
- * https://developers.facebook.com/docs/graph-api/overview/rate-limiting
- */
-const GRAPH_THROTTLE_CODES = new Set([4, 17, 32, 613, 80001, 80002, 80006])
 
 /** El `error` de una respuesta del Graph, si lo trae. */
 function graphErrorOf(json: unknown): { code?: unknown } | undefined {
@@ -385,8 +389,9 @@ async function sendViaGraph(
     // no dicen si salió, y se tratan como ambiguos.
     const error = graphErrorOf(json)
     if (status >= 400 && status < 500 && error) {
-      if (typeof error.code === "number" && GRAPH_THROTTLE_CODES.has(error.code)) throw new ProviderThrottledError(detail)
-      throw new ProviderRejectedError(detail)
+      const code = typeof error.code === "number" ? error.code : null
+      if (code !== null && GRAPH_THROTTLE_CODES.has(code)) throw new ProviderThrottledError(detail, code)
+      throw new ProviderRejectedError(detail, code)
     }
     throw new Error(detail)
   }

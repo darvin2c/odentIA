@@ -69,4 +69,22 @@ describe("Conectar con Facebook: páginas e Instagram", () => {
     expect(meta.calls[0]!.url.searchParams.get("subscribed_fields")).toContain("message_echoes")
     expect(meta.calls[0]!.auth).toBe("Bearer TP1")
   })
+
+  it("sigue el cursor de /me/accounts hasta la última parte, sin usar paging.next", async () => {
+    const meta = fakeFetch((url) => {
+      const after = url.searchParams.get("after")
+      return after
+        ? { json: { data: [{ id: "2", name: "Dos", access_token: "T2" }] } }
+        : {
+            json: {
+              data: [{ id: "1", name: "Uno", access_token: "T1" }],
+              paging: { cursors: { after: "CUR1" }, next: "https://graph.facebook.com/x?access_token=SECRETA" },
+            },
+          }
+    })
+    const pages = await listSharedPages(APP, "USER", { fetch: meta.fetch })
+    expect(pages.map((page) => page.id)).toEqual(["1", "2"])
+    expect(meta.calls.map((call) => call.url.searchParams.get("after"))).toEqual([null, "CUR1"])
+    expect(meta.calls.every((call) => !call.url.toString().includes("SECRETA"))).toBe(true)
+  })
 })

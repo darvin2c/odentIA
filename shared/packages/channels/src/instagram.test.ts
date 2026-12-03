@@ -183,3 +183,65 @@ it("instagram a mano: renueva la clave con ella misma; si ya no sirve, lo dice",
     new Response(JSON.stringify({ error: { message: "Error validating access token", code: 190 } }), { status: 400 })) as unknown as typeof fetch
   await expect(refreshInstagramLoginToken("VIEJA", { fetch: dead })).rejects.toBeInstanceOf(ConnectionRejectedError)
 })
+
+it("Instagram: cada adjunto es un mensaje (el primero conserva el mid), y read.mid marca leído", () => {
+  const raw = JSON.stringify({
+    object: "instagram",
+    entry: [
+      {
+        id: "IG1",
+        messaging: [
+          {
+            sender: { id: "IGSID9" },
+            recipient: { id: "IG1" },
+            timestamp: 1727440000000,
+            message: {
+              mid: "mid.fotos",
+              attachments: [
+                { type: "image", payload: { url: "https://scontent.cdninstagram.com/a.jpg" } },
+                { type: "image", payload: { url: "https://scontent.cdninstagram.com/b.jpg" } },
+                { type: "video", payload: { url: "https://scontent.cdninstagram.com/c.mp4" } },
+              ],
+            },
+          },
+          { sender: { id: "IGSID9" }, recipient: { id: "IG1" }, timestamp: 1727440001000, read: { mid: "mid.out1" } },
+        ],
+      },
+    ],
+  })
+  const parsed = instagramAdapter.parseWebhook({ headers: {}, rawBody: raw, config })
+  expect(parsed.messages.map((m) => [m.externalMessageId, m.externalEventId])).toEqual([
+    ["mid.fotos", "mid.fotos"],
+    ["mid.fotos#1", "mid.fotos#1"],
+    ["mid.fotos#2", "mid.fotos#2"],
+  ])
+  expect(parsed.messages.map((m) => (m.content.type === "media" ? m.content.mediaExternalId : ""))).toEqual([
+    "https://scontent.cdninstagram.com/a.jpg",
+    "https://scontent.cdninstagram.com/b.jpg",
+    "https://scontent.cdninstagram.com/c.mp4",
+  ])
+  expect(parsed.statuses).toEqual([{ externalMessageId: "mid.out1", status: "read" }])
+})
+
+it("un rechazo de Instagram lleva el código de Meta, y los límites de ritmo de WhatsApp y páginas se reintentan", async () => {
+  const send = (code: number) =>
+    instagramAdapter.sendMessage(config, { to: "ig:1", kind: { type: "text", text: "hola" } }, {
+      fetch: (async () => new Response(JSON.stringify({ error: { message: "x", code } }), { status: 400 })) as typeof fetch,
+    })
+  await expect(send(100)).rejects.toMatchObject({ name: "ProviderRejectedError", code: 100 })
+  for (const code of [4, 17, 32, 613, 80001, 80004, 80006, 80007]) {
+    await expect(send(code)).rejects.toMatchObject({ name: "ProviderThrottledError", code })
+  }
+})
+
+it("Instagram: si Meta no responde a tiempo el envío queda ambiguo, no rechazado", async () => {
+  let signal: AbortSignal | null | undefined
+  const stub = (async (_url: unknown, init?: RequestInit) => {
+    signal = init?.signal
+    throw new DOMException("timeout", "TimeoutError")
+  }) as unknown as typeof fetch
+  const sent = instagramAdapter.sendMessage(config, { to: "ig:1", kind: { type: "text", text: "hola" } }, { fetch: stub })
+  await expect(sent).rejects.toThrow(/no respondió a tiempo/)
+  await expect(sent).rejects.not.toBeInstanceOf(ProviderRejectedError)
+  expect(signal).toBeInstanceOf(AbortSignal)
+})
