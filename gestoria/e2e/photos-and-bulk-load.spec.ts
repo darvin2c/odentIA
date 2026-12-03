@@ -200,10 +200,10 @@ test("cargar muchos: fotos, juntar, el precio a varios y «Crear»", async ({ pa
       await photo("IMG_2.jpg", 248, 205, 225),
       await photo("IMG_3.jpg", 120, 90, 60),
     ])
-  await expect(page.getByText("Subiste 3 fotos")).toBeVisible({ timeout: 30_000 })
+  // Suben de a una, cada una con su estado: al final, una fila por foto.
   const rows = page.getByRole("row").filter({ has: page.getByRole("checkbox") })
   // La cabecera también tiene su casilla: tres productos y la cabecera.
-  await expect(rows).toHaveCount(4)
+  await expect(rows).toHaveCount(4, { timeout: 30_000 })
   // Dice de quién es la carga abierta y desde cuándo.
   await expect(page.getByText(/^Carga abierta por ti · /)).toBeVisible()
   // Nada pasó al catálogo todavía.
@@ -290,7 +290,10 @@ test("«Descartar la carga» pregunta antes de borrar sus fotos", async ({ page 
   await page
     .locator('input[type="file"][accept="image/*"]:not([capture])')
     .setInputFiles([await photo("IMG_9.jpg", 60, 120, 200)])
-  await expect(page.getByText("Subiste 1 foto")).toBeVisible({ timeout: 30_000 })
+  // Ya subió: su fila y la cabecera.
+  await expect(page.getByRole("row").filter({ has: page.getByRole("checkbox") })).toHaveCount(2, {
+    timeout: 30_000,
+  })
   await page.getByRole("button", { name: "Más opciones" }).click()
   await page.getByRole("menuitem", { name: "Descartar la carga" }).click()
   const ask = page.getByRole("alertdialog", { name: "¿Descartar la carga?" })
