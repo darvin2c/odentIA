@@ -199,7 +199,23 @@ function NotConnected({
             El botón de Facebook todavía no está listo. Mientras tanto, conéctalo con tu propia app
             de Meta: Soporte te ayuda.
           </p>
-          <OwnAppLink channel="whatsapp" />
+          {reconnect ? (
+            <div>
+              <Button
+                className="min-h-11"
+                render={
+                  <Link
+                    to="/s/$id/settings/integrations/whatsapp/own-app"
+                    params={{ id: storeId }}
+                  />
+                }
+              >
+                Volver a conectar con tu propia app de Meta
+              </Button>
+            </div>
+          ) : (
+            <OwnAppLink channel="whatsapp" />
+          )}
         </>
       ) : (
         <>

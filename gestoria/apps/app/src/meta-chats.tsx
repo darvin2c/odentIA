@@ -203,6 +203,9 @@ export function OwnAppLink({ channel }: { channel: MetaChannel }) {
   )
 }
 
+/** `when()` ya acaba en punto («11:21 a. m.»): no se le pone otro. */
+const endSentence = (text: string) => (text.endsWith(".") ? text : `${text}.`)
+
 /** «Se cayó»: arriba de la página del canal, qué pasó y el botón para arreglarlo. */
 export function LostBox({
   channel,
@@ -221,7 +224,7 @@ export function LostBox({
       className="flex flex-col gap-2 rounded-lg border border-destructive/40 bg-destructive/5 px-4 py-3 text-sm"
     >
       <p className="font-semibold">
-        Tu {CHANNEL_NAMES[channel]} se desconectó{at ? ` ${when(at)}` : ""}.
+        Tu {CHANNEL_NAMES[channel]} se desconectó{at ? ` ${endSentence(when(at))}` : "."}
       </p>
       <p>{lostWords(channel, reason)}</p>
       <p className="text-muted-foreground">
@@ -362,14 +365,40 @@ export function SocialChannelPage({ channel }: { channel: SocialChannel }) {
         <Button className="min-h-11" disabled={login.isPending} onClick={() => login.mutate(false)}>
           Volver a conectar
         </Button>
-      ) : null
+      ) : (
+        // Sin el botón de Meta no hay cómo volver a conectar desde aquí: queda la app propia.
+        <div className="flex flex-col gap-2">
+          <p className="text-muted-foreground">
+            Meta todavía no habilita este botón. Mientras tanto, vuelve a conectar con tu propia app
+            de Meta: Soporte te ayuda.
+          </p>
+          <div>
+            <Button
+              className="min-h-11"
+              render={
+                <Link
+                  to={`/s/$id/settings/integrations/${channel}/own-app`}
+                  params={{ id: storeId }}
+                />
+              }
+            >
+              Volver a conectar con tu propia app de Meta
+            </Button>
+          </div>
+        </div>
+      )
     ) : null
 
   return (
     <>
       <IntegrationsCrumb name={name} />
       <StoreHeader title={name} />
-      {notice ? (
+      {notice && line && !lost ? (
+        // Ya estaba conectado: el intento que falló no cambió nada.
+        <PageNotice tone="aviso" label="Sin cambios">
+          No cambió nada: tu {name} sigue conectado como estaba. {loginErrorWords(notice, channel)}
+        </PageNotice>
+      ) : notice ? (
         <PageNotice
           tone="alarma"
           label="No se conectó"
@@ -1022,7 +1051,13 @@ const appShape = z.object({
     .string()
     .trim()
     .regex(/^\d{5,}$/, "Solo números: el identificador de tu app."),
-  appSecret: z.string().trim().min(8, "Pega la clave secreta de tu app."),
+  appSecret: z
+    .string()
+    .trim()
+    .regex(
+      /^[A-Za-z0-9]{32}$/,
+      "Esa clave secreta no está completa: tiene 32 letras y números. Cópiala de nuevo desde Configuración › Básica.",
+    ),
 })
 
 const whatsappShape = z.object({
@@ -1124,8 +1159,8 @@ export function OwnAppPage({ channel }: { channel: MetaChannel }) {
         ¿Primera vez en Meta para desarrolladores? Soporte te ayuda a armarla, paso a paso.
       </PageNotice>
       <StoreHeader
-        title={`${name} con tu propia app de Meta`}
-        subtitle="Tu app, tu cuenta y tus claves. gestorIA solo recibe y responde los mensajes."
+        title="Con tu propia app de Meta"
+        subtitle={`${name}: tu app, tu cuenta y tus claves. gestorIA solo recibe y responde los mensajes.`}
       />
       {!canEdit ? (
         <p className="text-sm text-muted-foreground">Lo conecta el Dueño o un Administrador.</p>
@@ -1146,7 +1181,7 @@ export function OwnAppPage({ channel }: { channel: MetaChannel }) {
             done={progress.done[1]}
             open={progress.open === 1}
             title="Crea tu app en Meta"
-            summary="Hecho · tu app ya está creada en Meta."
+            summary="Guardado · Meta lo confirma en el paso 3, cuando verifique la dirección."
           >
             <p>
               En Meta para desarrolladores toca «Crear app», elige el tipo «Empresa» y agrega{" "}
@@ -1184,7 +1219,7 @@ export function OwnAppPage({ channel }: { channel: MetaChannel }) {
             title="Pega el identificador y la clave secreta de tu app"
             summary={
               data?.appId
-                ? `Hecho · App ${data.appId.length > 8 ? `${data.appId.slice(0, 4)}…${data.appId.slice(-4)}` : data.appId}. La clave secreta se guardó y no se vuelve a mostrar.`
+                ? `Guardado · App ${data.appId.length > 8 ? `${data.appId.slice(0, 4)}…${data.appId.slice(-4)}` : data.appId}. La clave secreta se guardó y no se vuelve a mostrar.`
                 : undefined
             }
             action={
@@ -1335,7 +1370,7 @@ function Step({
           </span>
           <span>
             {title}
-            {done ? <span className="sr-only"> (hecho)</span> : null}
+            {done ? <span className="sr-only"> (guardado)</span> : null}
           </span>
         </h2>
         {!locked && action ? <div className="shrink-0">{action}</div> : null}
