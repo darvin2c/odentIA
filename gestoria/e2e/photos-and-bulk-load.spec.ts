@@ -83,6 +83,23 @@ test("la ficha: subir, ordenar, la foto de cada color y el video", async ({ page
     ],
   })
   productId = created.product.id
+  // Con sus colores guardados, como queda al armarla en la ficha: cada uno con su pestaña de fotos.
+  await json("POST", `${STORE}/products/${productId}/grid`, {
+    rows: {
+      name: "Color",
+      values: [
+        { value: "blanca", hex: "#ffffff" },
+        { value: "negra", hex: "#1f1f1f" },
+      ],
+    },
+    columns: { name: "Talla", values: [{ value: "38" }, { value: "39" }] },
+    cells: [
+      { row: "blanca", column: "38", stock: 0, priceCents: null },
+      { row: "blanca", column: "39", stock: 0, priceCents: null },
+      { row: "negra", column: "38", stock: 0, priceCents: null },
+      { row: "negra", column: "39", stock: 0, priceCents: null },
+    ],
+  })
   await page.setViewportSize(DESKTOP)
   await page.goto(`${BASE}/catalog/${productId}`)
   const card = page.locator("#fotos")
