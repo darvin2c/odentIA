@@ -8,7 +8,8 @@
     "./storefront/flash": "./src/storefront/flash.tsx",
     "./storefront/frames": "./src/storefront/frames.tsx",
     "./storefront/lib": "./src/lib/storefront.ts",
-    "./storefront/product": "./src/storefront/product.tsx"
+    "./storefront/product": "./src/storefront/product.tsx",
+    "./storefront/returns": "./src/storefront/returns.tsx"
   },
   "scripts": {
     "local": "vite dev",

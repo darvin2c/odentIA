@@ -2428,6 +2428,8 @@ export const saleOrder = pgTable(
      * que la tienda devuelve (el saldo lo dice como «sobra» hasta que se anota la devolución).
      */
     returnCreditCents: integer("return_credit_cents").notNull().default(0),
+    /** En el pedido de un cambio: el monto fijo por cambio que eligió la tienda (se suma al total). */
+    exchangeFeeCents: integer("exchange_fee_cents").notNull().default(0),
     /**
      * El saldo a favor de la clienta que se usa en este pedido (lienzo de Pedidos, tablero 10;
      * dinero): sale de uno de sus saldos (`customer_credit`) y se descuenta del total, como lo que
@@ -2509,7 +2511,7 @@ export const saleOrder = pgTable(
     check("sale_order_payment_collection_check", inList("payment_collection", PAYMENT_COLLECTIONS)),
     check(
       "sale_order_amounts_check",
-      sql`${table.deliveryCents} between 0 and ${table.deliveryListCents} and ${table.subtotalCents} >= 0 and ${table.discountCents} >= 0 and ${table.giftCents} >= 0 and ${table.totalCents} = ${table.subtotalCents} + ${table.deliveryCents} - ${table.returnCreditCents} - ${table.creditCents} and ${table.marginUsedCents} between 0 and ${table.marginCents}`,
+      sql`${table.deliveryCents} between 0 and ${table.deliveryListCents} and ${table.subtotalCents} >= 0 and ${table.discountCents} >= 0 and ${table.giftCents} >= 0 and ${table.totalCents} = ${table.subtotalCents} + ${table.deliveryCents} + ${table.exchangeFeeCents} - ${table.returnCreditCents} - ${table.creditCents} and ${table.marginUsedCents} between 0 and ${table.marginCents}`,
     ),
     check(
       "sale_order_credit_check",
@@ -2518,7 +2520,7 @@ export const saleOrder = pgTable(
     // Solo un cambio descuenta lo que vuelve, y nunca sale de sí mismo.
     check(
       "sale_order_exchange_check",
-      sql`${table.returnCreditCents} >= 0 and (${table.exchangeOfId} is not null or ${table.returnCreditCents} = 0) and (${table.exchangeOfId} is null or ${table.exchangeOfId} <> ${table.id})`,
+      sql`${table.returnCreditCents} >= 0 and (${table.exchangeOfId} is not null or ${table.returnCreditCents} = 0) and ${table.exchangeFeeCents} >= 0 and (${table.exchangeOfId} is not null or ${table.exchangeFeeCents} = 0) and (${table.exchangeOfId} is null or ${table.exchangeOfId} <> ${table.id})`,
     ),
     check(
       "sale_order_cancel_check",
@@ -2624,6 +2626,8 @@ export const saleOrderLine = pgTable(
     promotionName: text("promotion_name"),
     /** La garantía con que se vendió, copiada: cambiarla después no toca lo vendido. */
     warranty: jsonb("warranty").$type<SoldWarranty>(),
+    /** La regla de cambios con que se vendió, copiada; nula en lo vendido antes de que existiera. */
+    returnRule: jsonb("return_rule").$type<SoldReturnRule>(),
     /** Lo más bajo a lo que se puede vender: el mínimo del producto, o el sin negociar si no hay. */
     floorUnitCents: integer("floor_unit_cents").notNull(),
     /** El acordado; 0 si va de regalo. */
@@ -5106,19 +5110,39 @@ export const NO_STOCK_ORDERS = [
   "credit_other_refund",
   "other_refund_credit",
 ] as const
+/** Lo que le cuesta a ella cada cambio: nada, el envío del cambio o un monto fijo por cambio. */
+export const EXCHANGE_COSTS = ["free", "shipping", "fee"] as const
+export type ExchangeCost = (typeof EXCHANGE_COSTS)[number]
+/** Por cuál lo puede cambiar: por cualquiera (paga la diferencia) o solo por uno de igual o mayor valor. */
+export const PRICE_UP_RULES = ["any", "same_or_more"] as const
+/** Si lo nuevo cuesta menos, la diferencia: queda como saldo a favor, se le devuelve o no se devuelve. */
+export const PRICE_DOWN_RULES = ["credit", "refund", "keep"] as const
+/** Quién paga el envío del recojo de una devolución (o el de lo fallado): ella o la tienda. */
+export const PICKUP_PAYERS = ["customer", "store"] as const
+/** Si vino fallado, qué se ofrece: elige ella (cambio o su dinero), solo cambio, o lo revisa una persona. */
+export const FAULT_OFFERS = ["choice", "exchange_only", "review"] as const
+/** Las partes de la pantalla que la tienda ya revisó (las tres líneas de arriba cuentan como una). */
+export const POLICY_PARTS = ["lines", "fault", "how", "rules", "note"] as const
+export type PolicyPart = (typeof POLICY_PARTS)[number]
 
 /**
- * La política de cambios y devoluciones de la tienda (decisión 15). Sin fila, vale la recomendada de
- * Calzado (`return-policy.ts` de la API). Todo se elige: nada escrito a mano, así nada que escriba la
- * tienda llega a Sofi como instrucción.
+ * La política de cambios y devoluciones de la tienda (lienzo «Cambios y devoluciones, de nuevo»):
+ * si no le quedó o no le gustó, tres líneas con su sí o no (cambio, saldo a favor y devolución de su
+ * dinero); aparte, si vino fallado; y cómo lo devuelve, los productos con otra regla
+ * (`store_return_rule`) y una nota. Sin fila, o sin `adopted_at`, Sofi no promete cambios ni
+ * devoluciones: la tienda ve la que le proponemos hasta que toca «Usar esta política».
+ *
+ * `rubro`, `refunds`, `money`, `offer_first`, `return_shipping`, `on_sale`, `not_exchanged` y
+ * `no_stock` son de la forma de antes: el servidor ya no los lee ni los escribe (quedan con su
+ * valor por defecto para la versión anterior durante el despliegue) y se borran en otro cambio.
  */
 export const storeReturnPolicy = pgTable(
   "store_return_policy",
   {
     storeId: uuid("store_id").primaryKey(),
-    rubro: text("rubro").$type<ReturnRubro>().notNull(),
+    rubro: text("rubro").$type<ReturnRubro>().notNull().default("footwear"),
     exchanges: boolean("exchanges").notNull(),
-    refunds: text("refunds").$type<(typeof REFUND_RULES)[number]>().notNull(),
+    refunds: text("refunds").$type<(typeof REFUND_RULES)[number]>().notNull().default("yes"),
     exchangeDays: smallint("exchange_days").notNull(),
     refundDays: smallint("refund_days").notNull(),
     faultDays: smallint("fault_days").notNull(),
@@ -5133,19 +5157,68 @@ export const storeReturnPolicy = pgTable(
     unused: boolean("unused").notNull(),
     withTag: boolean("with_tag").notNull(),
     withBox: boolean("with_box").notNull(),
-    notExchanged: text("not_exchanged").array().$type<NotExchanged[]>().notNull(),
-    onSale: text("on_sale").$type<(typeof ON_SALE_RULES)[number]>().notNull(),
-    money: text("money").$type<(typeof MONEY_BACK)[number]>().notNull(),
-    offerFirst: text("offer_first").$type<"store_credit" | "original_method">().notNull(),
+    notExchanged: text("not_exchanged")
+      .array()
+      .$type<NotExchanged[]>()
+      .notNull()
+      .default(sql`'{}'::text[]`),
+    onSale: text("on_sale").$type<(typeof ON_SALE_RULES)[number]>().notNull().default("normal"),
+    money: text("money").$type<(typeof MONEY_BACK)[number]>().notNull().default("customer_choice"),
+    offerFirst: text("offer_first")
+      .$type<"store_credit" | "original_method">()
+      .notNull()
+      .default("store_credit"),
     /** Cuántos meses dura el saldo a favor; nulo: no vence. */
     creditMonths: smallint("credit_months"),
-    returnShipping: text("return_shipping").$type<(typeof RETURN_SHIPPING)[number]>().notNull(),
+    returnShipping: text("return_shipping")
+      .$type<(typeof RETURN_SHIPPING)[number]>()
+      .notNull()
+      .default("fault"),
     freeExchanges: smallint("free_exchanges").notNull(),
     byCourier: boolean("by_courier").notNull(),
     atStore: boolean("at_store").notNull(),
     byAgency: boolean("by_agency").notNull(),
     refundWhen: text("refund_when").$type<(typeof REFUND_WHEN)[number]>().notNull(),
-    noStock: text("no_stock").$type<(typeof NO_STOCK_ORDERS)[number]>().notNull(),
+    noStock: text("no_stock")
+      .$type<(typeof NO_STOCK_ORDERS)[number]>()
+      .notNull()
+      .default("other_credit_refund"),
+    /** Cambio: lo que le cuesta (con `free_exchanges` primeros gratis por pedido) y la diferencia. */
+    exchangeCost: text("exchange_cost").$type<ExchangeCost>().notNull().default("shipping"),
+    exchangeFeeCents: integer("exchange_fee_cents").notNull().default(0),
+    /** Con un monto fijo: si también lo paga cuando lo trae a la tienda. */
+    exchangeFeeAtStore: boolean("exchange_fee_at_store").notNull().default(true),
+    priceUp: text("price_up").$type<(typeof PRICE_UP_RULES)[number]>().notNull().default("any"),
+    priceDown: text("price_down")
+      .$type<(typeof PRICE_DOWN_RULES)[number]>()
+      .notNull()
+      .default("credit"),
+    /** Saldo a favor: sí o no, su plazo y quién paga el recojo (`credit_months`: cuándo vence). */
+    creditOn: boolean("credit_on").notNull().default(true),
+    creditDays: smallint("credit_days").notNull().default(7),
+    creditPickup: text("credit_pickup")
+      .$type<(typeof PICKUP_PAYERS)[number]>()
+      .notNull()
+      .default("customer"),
+    /** Devolución de su dinero: sí o no y quién paga el recojo (con `refund_days` y `refund_when`). */
+    refundOn: boolean("refund_on").notNull().default(false),
+    refundPickup: text("refund_pickup")
+      .$type<(typeof PICKUP_PAYERS)[number]>()
+      .notNull()
+      .default("customer"),
+    /** Si vino fallado: qué se ofrece, quién paga el envío y cuándo se devuelve su dinero. */
+    faultOffer: text("fault_offer").$type<(typeof FAULT_OFFERS)[number]>().notNull().default("choice"),
+    faultShipping: text("fault_shipping")
+      .$type<(typeof PICKUP_PAYERS)[number]>()
+      .notNull()
+      .default("store"),
+    faultWhen: text("fault_when").$type<(typeof REFUND_WHEN)[number]>().notNull().default("on_review"),
+    /** La nota para la clienta, tal cual (opcional). */
+    note: text("note"),
+    /** Desde cuándo Sofi la usa («Usar esta política»); nulo: todavía no promete nada. */
+    adoptedAt: timestamp("adopted_at", { withTimezone: true }),
+    /** Las partes que la tienda ya revisó. */
+    reviewed: text("reviewed").array().$type<PolicyPart[]>().notNull().default(sql`'{}'::text[]`),
     updatedBy: text("updated_by").notNull(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
@@ -5158,6 +5231,10 @@ export const storeReturnPolicy = pgTable(
       "store_return_policy_numbers_check",
       sql`${table.exchangeDays} between 1 and 365 and ${table.refundDays} between 1 and 365 and ${table.faultDays} between 1 and 730 and (${table.creditMonths} is null or ${table.creditMonths} in (6, 12)) and ${table.freeExchanges} between 0 and 3 and (${table.byCourier} or ${table.atStore} or ${table.byAgency})`,
     ),
+    check(
+      "store_return_policy_lines_check",
+      sql`${inList("exchange_cost", EXCHANGE_COSTS)} and ${inList("price_up", PRICE_UP_RULES)} and ${inList("price_down", PRICE_DOWN_RULES)} and ${inList("credit_pickup", PICKUP_PAYERS)} and ${inList("refund_pickup", PICKUP_PAYERS)} and ${inList("fault_offer", FAULT_OFFERS)} and ${inList("fault_shipping", PICKUP_PAYERS)} and ${inList("fault_when", REFUND_WHEN)} and ${table.creditDays} between 1 and 365 and ${table.exchangeFeeCents} between 0 and 100000000 and (${table.exchangeCost} <> 'fee' or ${table.exchangeFeeCents} > 0) and (${table.note} is null or char_length(btrim(${table.note})) between 1 and 300) and ${table.reviewed} <@ ${sql.raw(`array[${POLICY_PARTS.map((x) => `'${x}'`).join(",")}]::text[]`)}`,
+    ),
     foreignKey({
       name: "store_return_policy_store_id_fkey",
       columns: [table.storeId],
@@ -5165,6 +5242,77 @@ export const storeReturnPolicy = pgTable(
     }).onDelete("cascade"),
   ],
 )
+
+/** A qué productos va una regla: una categoría, un producto, lo vendido en oferta o un grupo de antes. */
+export const RETURN_RULE_TARGETS = ["category", "product", "on_sale", "group"] as const
+export type ReturnRuleTarget = (typeof RETURN_RULE_TARGETS)[number]
+/**
+ * La regla: sin cambio ni devolución, solo cambio, solo cambio o saldo a favor, otro plazo, o como
+ * los demás con una condición escrita (la mira una persona al revisar lo que vuelve).
+ */
+export const RETURN_RULE_KINDS = [
+  "none",
+  "exchange_only",
+  "exchange_or_credit",
+  "days",
+  "condition",
+] as const
+export type ReturnRuleKind = (typeof RETURN_RULE_KINDS)[number]
+
+/**
+ * «Productos con otra regla» (lienzo «Cambios y devoluciones, de nuevo», tablero 05): una lista corta
+ * por categoría o por producto, más lo vendido en oferta. Si dos tocan el mismo producto, manda la
+ * del producto, después la de su categoría, después la de oferta. `group` es lo que la tienda tenía
+ * marcado en «Lo que no se cambia» de la forma de antes: vale cuando el caso dice que es de ese
+ * grupo (`return_case.not_changeable`), como hasta hoy, hasta que la tienda elija sus categorías.
+ * Si vino fallado, ninguna regla cuenta: vale «Si vino fallado».
+ */
+export const storeReturnRule = pgTable(
+  "store_return_rule",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    storeId: uuid("store_id").notNull(),
+    position: smallint("position").notNull(),
+    target: text("target").$type<ReturnRuleTarget>().notNull(),
+    category: text("category"),
+    productId: uuid("product_id"),
+    groupKey: text("group_key").$type<NotExchanged>(),
+    kind: text("kind").$type<ReturnRuleKind>().notNull(),
+    days: smallint("days"),
+    condition: text("condition"),
+    createdBy: text("created_by").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    check(
+      "store_return_rule_choices_check",
+      sql`${inList("target", RETURN_RULE_TARGETS)} and ${inList("kind", RETURN_RULE_KINDS)} and (${table.target} = 'category') = (${table.category} is not null) and (${table.target} = 'product') = (${table.productId} is not null) and (${table.target} = 'group') = (${table.groupKey} is not null) and (${table.groupKey} is null or ${inList("group_key", NOT_EXCHANGED)}) and (${table.category} is null or char_length(btrim(${table.category})) between 1 and 60) and (${table.kind} = 'days') = (${table.days} is not null) and (${table.days} is null or ${table.days} between 1 and 365) and (${table.kind} = 'condition') = (${table.condition} is not null) and (${table.condition} is null or char_length(btrim(${table.condition})) between 3 and 200) and ${table.position} between 0 and 49`,
+    ),
+    foreignKey({
+      name: "store_return_rule_store_id_fkey",
+      columns: [table.storeId],
+      foreignColumns: [store.id],
+    }).onDelete("cascade"),
+    foreignKey({
+      name: "store_return_rule_product_fkey",
+      columns: [table.storeId, table.productId],
+      foreignColumns: [product.storeId, product.id],
+    }).onDelete("cascade"),
+    index("store_return_rule_store_idx").on(table.storeId, table.position),
+  ],
+)
+
+/**
+ * La regla con que se vendió una línea (copiada al anotar el pedido, como la garantía): `store` es
+ * que se vendió con la política de la tienda, sin otra regla.
+ */
+export interface SoldReturnRule {
+  kind: ReturnRuleKind | "store"
+  days?: number | null
+  condition?: string | null
+  /** Cómo la nombra la tienda: «Ropa interior», «Crema Hidratante 50 ml». */
+  label?: string | null
+}
 
 export const RETURN_CASE_KINDS = ["exchange", "return"] as const
 export type ReturnCaseKind = (typeof RETURN_CASE_KINDS)[number]

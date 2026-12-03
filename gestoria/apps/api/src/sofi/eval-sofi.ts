@@ -64,11 +64,13 @@ import {
   storeOnDeliveryPolicy,
   storePaymentLink,
   storePaymentMethod,
+  storeReturnPolicy,
 } from "@gestoria/db"
 import { startTestDb } from "@gestoria/db/testing"
 import { and, asc, desc, eq, inArray, sql } from "drizzle-orm"
 import { plainZone, proposeZones } from "../delivery.js"
 import type { LinkAdapter } from "../payment-link.js"
+import { DEMO_POLICIES, faultDaysCopy } from "../return-policy.js"
 import { sealSecret } from "../secrets.js"
 import { restockHeldIn } from "../stock-holds.js"
 import { type ChatModel, costMicros, modelFromEnv, openAIModel, SOFI_MODEL } from "./model.js"
@@ -202,6 +204,15 @@ async function buildStore(
     .insert(store)
     .values({ id: storeId, name: "Calzados Rosa", currency: "PEN", createdBy: "banco" })
   await owner.insert(storeAgent).values({ storeId, enabled: true, updatedBy: "banco" })
+  // Su política de cambios, la de Calzado y ya en uso: es la que valía antes sin guardarla, así las
+  // dos versiones se miden con la misma tienda (sin «Usar esta política» Sofi no promete nada).
+  await owner.insert(storeReturnPolicy).values({
+    storeId,
+    ...DEMO_POLICIES.footwear,
+    faultDays: faultDaysCopy(DEMO_POLICIES.footwear),
+    adoptedAt: new Date(),
+    updatedBy: "banco",
+  })
   // «Lo que sabe» (ADR 0234): lo mismo que antes era el texto libre, como preguntas y respuestas.
   await owner.insert(storeAgentAnswer).values(
     [
@@ -660,7 +671,8 @@ async function previousPurchases(
         .where(
           and(
             eq(productVariant.storeId, storeId),
-            sql`${productVariant.optionValues} = ${purchase.takes}::text[]`,
+            // Un arreglo de JS se manda como fila: va como literal de arreglo de Postgres.
+            sql`${productVariant.optionValues} = ${`{${purchase.takes.join(",")}}`}::text[]`,
           ),
         )
       if (!variant) throw new Error(`El banco no tiene la zapatilla ${purchase.takes.join(" ")}`)

@@ -143,9 +143,18 @@ export async function queueSale(
         price_includes_tax: true,
         tax_affectation,
       })
+    // El monto fijo por cambio de la política va como su propio concepto.
+    if (order.exchangeFeeCents > 0)
+      items.push({
+        description: "Cargo por cambio",
+        quantity: 1,
+        unit_price: cents(order.exchangeFeeCents),
+        price_includes_tax: true,
+        tax_affectation,
+      })
     const total = lines.reduce(
       (sum, line) => sum + line.unitCents * line.quantity,
-      order.deliveryCents,
+      order.deliveryCents + order.exchangeFeeCents,
     )
     const problem =
       invoice && !taxable

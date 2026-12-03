@@ -208,12 +208,12 @@ export const MOTIVE_OPTIONS = [
 export const WAY_OPTIONS = [
   option("pickup", "Lo recoge el repartidor"),
   option("store", "Lo trae a la tienda"),
-  option("agency", "Por agencia"),
+  option("agency", "Por una empresa de envíos"),
 ] as const
 
 export const WANTS_OPTIONS = [
   option("store_credit", "Saldo a favor"),
-  option("original_method", "Por el mismo medio"),
+  option("original_method", "Devolución de su dinero"),
 ] as const
 
 /** Lo que pasa con cada cosa que volvió al revisarla, y lo que queda en el kardex. */
@@ -264,7 +264,7 @@ export function wayText(kase: ReturnCase, today: string): string {
   const n = firstName(kase.customer.name)
   if (kase.way === "store") return `${n} lo trae a la tienda`
   if (kase.way === "agency")
-    return `Por ${kase.agency ?? "agencia"}${kase.agencyCity ? ` desde ${kase.agencyCity}` : ""}${kase.tracking ? `, N.º ${kase.tracking}` : ""}`
+    return `Por ${kase.agency ?? "una empresa de envíos"}${kase.agencyCity ? ` desde ${kase.agencyCity}` : ""}${kase.tracking ? `, N.º ${kase.tracking}` : ""}`
   const when = [kase.pickup.on ? dayName(kase.pickup.on, today) : null, kase.pickup.slot]
     .filter(Boolean)
     .join(", ")

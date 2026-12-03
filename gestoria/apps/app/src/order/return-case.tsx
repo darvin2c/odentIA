@@ -632,7 +632,7 @@ function Decide({ kase, onDone }: { kase: ReturnCase; onDone: () => void }) {
   )
 }
 
-/** «Ya llegó»: lo trajo a la tienda o llegó por agencia. Todavía no entra al stock: eso es revisar. */
+/** «Ya llegó»: lo trajo a la tienda o llegó por una empresa de envíos. Todavía no entra al stock: eso es revisar. */
 function Receive({ kase }: { kase: ReturnCase }) {
   const { store } = useStoreContext()
   const drawer = useInDrawer()
@@ -680,7 +680,7 @@ function Receive({ kase }: { kase: ReturnCase }) {
       {...surface}
       title={
         agency
-          ? `Llegó por ${kase.agency ?? "la agencia"}`
+          ? `Llegó por ${kase.agency ?? "la empresa de envíos"}`
           : kase.way === "store"
             ? `${n} lo trajo a la tienda`
             : "Ya llegó"
@@ -1392,7 +1392,11 @@ export function RequestCase({ order }: { order: OrderDetail }) {
           <div className="grid gap-3 sm:grid-cols-2">
             <form.AppField name="agency">
               {(field) => (
-                <field.TextField label="Agencia" maxLength={60} placeholder="Shalom, Olva…" />
+                <field.TextField
+                  label="Empresa de envíos"
+                  maxLength={60}
+                  placeholder="Shalom, Olva…"
+                />
               )}
             </form.AppField>
             <form.AppField name="agencyCity">
