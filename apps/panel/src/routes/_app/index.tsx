@@ -1,6 +1,6 @@
 import { isClinicalProduct, productWords } from "@odentia/clinical"
-import { Avatar, AvatarFallback, AvatarImage, BRAND_PLACES, Button, buttonVariants, Input, toast } from "@odentia/ui"
-import { ConfirmDialog, EmptyState, ErrorState, RowActions, type RowActionItem, submitErrorMessage, SkeletonRegion } from "@odentia/ui-patterns"
+import { Avatar, AvatarFallback, AvatarImage, BRAND_PLACES, BRANDS, Button, buttonVariants, Input, toast } from "@odentia/ui"
+import { AlsoHave, type AlsoHaveGroup, ConfirmDialog, EmptyState, ErrorState, type Place, RowActions, type RowActionItem, submitErrorMessage, SkeletonRegion } from "@odentia/ui-patterns"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { createFileRoute, getRouteApi, Link, useNavigate } from "@tanstack/react-router"
 import { ChevronRight, LogOut, Plus, Search } from "lucide-react"
@@ -152,6 +152,14 @@ const TONO_CLASE: Record<Tono, string> = {
   neutro: "bg-muted text-muted-foreground",
 }
 
+/**
+ * Lo de esta app primero; las clínicas de las otras y las tiendas van en «También tienes»
+ * (lienzo «Una administración, una puerta en cada app», tableros 5 y 6).
+ */
+function deEstaApp(org: AccountOrganization): boolean {
+  return isClinicalProduct(org.product) && productWords(org.product).brand === panelWords.brand
+}
+
 function OrgsPage() {
   const { session } = appRouteApi.useRouteContext()
   const search = Route.useSearch()
@@ -201,15 +209,27 @@ function OrgsPage() {
     onError: (error) => toast.error(submitErrorMessage(error)),
   })
   const todas = useMemo(() => organizations.data ?? [], [organizations.data])
+  const propias = useMemo(() => todas.filter(deEstaApp), [todas])
   // Las tiendas de gestorIA que se pueden abrir desde aquí (sin el dominio de gestorIA, ninguna).
   const tiendas = (places.data ?? []).flatMap((place) => {
     const href = place.app === "gestoria" ? storeUrl(place.id) : null
     return href ? [{ ...place, href }] : []
   })
-  // Con clínicas de más de un tipo, cada fila dice qué es, como el selector de la clínica.
-  const variosTipos = new Set(todas.map((org) => org.product)).size > 1
+  const enOtras: AlsoHaveGroup[] = (() => {
+    const lugares: Place[] = [
+      ...todas.filter((org) => !deEstaApp(org)).map((org) => ({
+        id: org.organizationId,
+        name: org.organizationName,
+        brand: productWords(isClinicalProduct(org.product) ? org.product : undefined).brand,
+        role: org.roleLabel,
+        href: tenantUrl(org.slug, "/home", org.product),
+      })),
+      ...tiendas.map((store) => ({ id: store.id, name: store.name, brand: "gestoria" as const, role: store.roleLabel, href: store.href })),
+    ]
+    return BRANDS.filter((brand) => brand !== panelWords.brand).map((brand) => ({ brand, places: lugares.filter((lugar) => lugar.brand === brand) }))
+  })()
   const ordenadas = useMemo(() => {
-    const lista = [...todas]
+    const lista = [...propias]
     // La última clínica usada va primero; el resto conserva el orden del servidor.
     lista.sort((a, b) => (a.organizationId === ultima ? -1 : b.organizationId === ultima ? 1 : 0))
     const consulta = texto.trim().toLowerCase()
@@ -219,27 +239,29 @@ function OrgsPage() {
       || org.slug.toLowerCase().includes(consulta)
       || `${org.slug}.${domainOf(org.product)}`.toLowerCase().includes(consulta),
     )
-  }, [todas, ultima, texto])
+  }, [propias, ultima, texto])
 
   // Con una sola clínica lista y sin invitaciones se entra directo (issue 114).
   // `?cambiar=1` vuelve desde «Cambiar de clínica» e impide el bucle.
   // No autoentra al personal de odentIA (elige entre su clínica y
   // Administración), ni con las ventanas pendientes, ni sin saber las
   // invitaciones: ante la duda, la persona elige.
-  const unica = todas.length === 1 ? todas[0] : undefined
+  // Solo lo de esta app: con algo en otra app (una clínica o una tienda) la persona elige (ADR 0255).
+  const enOtrasCuantos = enOtras.reduce((total, grupo) => total + grupo.places.length, 0)
+  const unica = propias.length === 1 && enOtrasCuantos === 0 ? propias[0] : undefined
   const unicaLista = unica?.provisioning.hasProfile && unica.provisioning.hasBranch ? unica : undefined
   const autoIdo = useRef(false)
   useEffect(() => {
     if (autoIdo.current || search.cambiar === 1 || bloquearAuto || !unicaLista) return
     if (!invitations.isSuccess || (invitations.data?.length ?? 0) > 0) return
     if (!staff.isSuccess || staff.data.staff) return
-    // Con una tienda además de la clínica hay dónde elegir: no se autoentra. Si no responden, sí.
-    if (places.isPending || tiendas.length > 0) return
+    // Mientras no se saben las tiendas, espera; si no responden, se entra igual.
+    if (places.isPending) return
     if (!puertasListas) return
     autoIdo.current = true
     recordarClinica(session.userId, unicaLista.organizationId)
     window.location.replace(tenantUrl(unicaLista.slug, "/home", unicaLista.product))
-  }, [search.cambiar, bloquearAuto, unicaLista, invitations.isSuccess, invitations.data, staff.isSuccess, staff.data, places.isPending, tiendas.length, puertasListas, session.userId])
+  }, [search.cambiar, bloquearAuto, unicaLista, invitations.isSuccess, invitations.data, staff.isSuccess, staff.data, places.isPending, puertasListas, session.userId])
 
   // Sin clínicas, sin invitaciones pendientes ni tiendas, se sigue directo a abrir la clínica (el
   // alta es libre, ADR 0248): «Elige tu clínica» vacío no tiene nada que elegir.
@@ -266,9 +288,9 @@ function OrgsPage() {
       {invitations.isError && <ErrorState title="No se pudieron cargar tus invitaciones" error={invitations.error} onRetry={() => void invitations.refetch()} />}
       {pendientes.length > 0 && <section aria-labelledby="invitations-title" className="space-y-3"><h2 id="invitations-title" className="text-sm font-semibold">Invitaciones pendientes</h2><ul className="space-y-3">{pendientes.map((invitation) => <InvitationItem key={invitation.id} invitation={invitation} onRespond={() => setBloquearAuto(true)} />)}</ul></section>}
       <section aria-label="Clínicas" className="space-y-3">
-        {organizations.isPending ? <SkeletonRegion message="Cargando clínicas…"><OrganizationsSkeleton /></SkeletonRegion> : organizations.isError ? <ErrorState title="No se pudieron cargar tus clínicas" error={organizations.error} onRetry={() => void organizations.refetch()} /> : todas.length === 0 ? <EmptyState title="Todavía no perteneces a una clínica" description={pendientes.length > 0 ? "Acepta una invitación o crea la cuenta de tu clínica." : `Crea la cuenta de tu clínica: empieza hoy. Si trabajas en una que ya usa ${panelWords.name}, pide a quien la administra que te invite a ${session.email}.`} /> : (
+        {organizations.isPending ? <SkeletonRegion message="Cargando clínicas…"><OrganizationsSkeleton /></SkeletonRegion> : organizations.isError ? <ErrorState title="No se pudieron cargar tus clínicas" error={organizations.error} onRetry={() => void organizations.refetch()} /> : propias.length === 0 ? <EmptyState title={enOtrasCuantos > 0 ? `Todavía no tienes una ${BRAND_PLACES[panelWords.brand].one.toLowerCase()} en ${panelWords.name}` : "Todavía no perteneces a una clínica"} description={enOtrasCuantos > 0 ? `Lo que tienes en otras apps está abajo. Si trabajas en una que ya usa ${panelWords.name}, pide a quien la administra que te invite a ${session.email}.` : pendientes.length > 0 ? "Acepta una invitación o crea la cuenta de tu clínica." : `Crea la cuenta de tu clínica: empieza hoy. Si trabajas en una que ya usa ${panelWords.name}, pide a quien la administra que te invite a ${session.email}.`} /> : (
           <>
-            {todas.length >= BUSCADOR_DESDE && (
+            {propias.length >= BUSCADOR_DESDE && (
               <div className="relative">
                 <Search className="absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
                 <Input value={texto} onChange={(event) => setTexto(event.target.value)} placeholder="Buscar clínica…" aria-label="Buscar clínica" className="pl-9" />
@@ -277,19 +299,14 @@ function OrgsPage() {
             {ordenadas.length === 0 ? <p className="rounded-xl border bg-card p-4 text-center text-sm text-muted-foreground">Ninguna clínica coincide con «{texto.trim()}».</p> : (
               <ul className="space-y-3">
                 {ordenadas.map((org) => (
-                  <OrganizationItem key={org.organizationId} org={org} conTipo={variosTipos} abiertaEl={org.organizationId === ultima ? (ultimaGuardada?.at ?? null) : undefined} userId={session.userId} onLeave={() => setLeaving(org)} />
+                  <OrganizationItem key={org.organizationId} org={org} abiertaEl={org.organizationId === ultima ? (ultimaGuardada?.at ?? null) : undefined} userId={session.userId} onLeave={() => setLeaving(org)} />
                 ))}
               </ul>
             )}
           </>
         )}
       </section>
-      {tiendas.length > 0 && (
-        <section aria-labelledby="stores-title" className="space-y-3">
-          <h2 id="stores-title" className="text-sm font-semibold">{BRAND_PLACES.gestoria.many} · gestorIA</h2>
-          <ul className="space-y-3">{tiendas.map((store) => <StoreItem key={store.id} name={store.name} roleLabel={store.roleLabel} href={store.href} />)}</ul>
-        </section>
-      )}
+      <AlsoHave groups={enOtras} />
       <footer className="flex flex-col items-center gap-3 border-t pt-6">
         {salesToken ? (
           <Button render={<Link to="/onboarding" search={{ continue: undefined, invitacion: salesToken }} />}>Abrir mi clínica</Button>
@@ -304,12 +321,7 @@ function OrgsPage() {
   )
 }
 
-/** «Clínica dental», «Consultorio médico»: lo que es la clínica, con la misma etiqueta que el selector de lugares. */
-function tipoDe(product: string): string {
-  return BRAND_PLACES[isClinicalProduct(product) ? productWords(product).brand : panelWords.brand].one
-}
-
-function OrganizationItem({ org, conTipo, abiertaEl, userId, onLeave }: { org: AccountOrganization; conTipo: boolean; abiertaEl?: number | null; userId: string; onLeave: () => void }) {
+function OrganizationItem({ org, abiertaEl, userId, onLeave }: { org: AccountOrganization; abiertaEl?: number | null; userId: string; onLeave: () => void }) {
   const status = useQuery({
     queryKey: ["account", "billing-status", org.organizationId],
     queryFn: async () => z.object({ data: billingStatusSchema }).parse(await apiFetch<unknown>(`/api/account/billing/status?orgId=${encodeURIComponent(org.organizationId)}`)).data,
@@ -337,7 +349,7 @@ function OrganizationItem({ org, conTipo, abiertaEl, userId, onLeave }: { org: A
   const acciones: RowActionItem[] = org.canLeave
     ? [{ key: "salir", label: "Salir de esta clínica", tone: "danger", icon: <LogOut className="size-4" aria-hidden />, onSelect: onLeave }]
     : []
-  const linea = [conTipo ? tipoDe(org.product) : null, `${org.slug}.${domainOf(org.product)}`, org.roleLabel, sedesTexto(org.branches), abiertaEl !== undefined ? abriste(abiertaEl) : null]
+  const linea = [`${org.slug}.${domainOf(org.product)}`, org.roleLabel, sedesTexto(org.branches), abiertaEl !== undefined ? abriste(abiertaEl) : null]
     .filter(Boolean)
     .join(" · ")
   const enlace = "font-medium break-words before:absolute before:inset-0 before:rounded-xl focus-visible:outline-none"
@@ -377,23 +389,6 @@ function OrganizationItem({ org, conTipo, abiertaEl, userId, onLeave }: { org: A
         {!incomplete && <ChevronRight className="size-5 shrink-0 text-muted-foreground max-sm:hidden" aria-hidden />}
         {acciones.length > 0 && <RowActions label={`Acciones de ${org.organizationName}`} items={acciones} />}
       </div>
-    </li>
-  )
-}
-
-/** Una tienda de gestorIA: abre en su dominio con la misma sesión. Lo de la tienda se hace allá. */
-function StoreItem({ name, roleLabel, href }: { name: string; roleLabel: string; href: string }) {
-  const inicial = name.trim().charAt(0).toUpperCase() || "T"
-  return (
-    <li className="relative flex items-center gap-3 rounded-xl border bg-card p-4 transition-colors hover:bg-muted/50 has-[a:focus-visible]:ring-2 has-[a:focus-visible]:ring-ring">
-      <Avatar className="size-11 shrink-0">
-        <AvatarFallback className="bg-muted font-semibold text-series-2">{inicial}</AvatarFallback>
-      </Avatar>
-      <div className="min-w-0 flex-1">
-        <a href={href} aria-label={`Entrar a ${name}`} className="font-medium break-words before:absolute before:inset-0 before:rounded-xl focus-visible:outline-none">{name}</a>
-        <p className="mt-0.5 text-sm text-muted-foreground">{BRAND_PLACES.gestoria.one} · {roleLabel}</p>
-      </div>
-      <ChevronRight className="size-5 shrink-0 text-muted-foreground max-sm:hidden" aria-hidden />
     </li>
   )
 }

@@ -149,7 +149,7 @@ function AppLayout() {
                     }}
                   >
                     <ShieldCheck />
-                    Administración de odentIA
+                    Administración
                   </DropdownMenuItem>
                 ) : null}
                 <DropdownMenuSeparator />

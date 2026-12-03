@@ -20,7 +20,7 @@ import { device } from "./lib/notices"
  * tienda»), iguales a `apps/panel/src/routes/_app.tsx` y `staff-entry.tsx` de odentIA:
  * - Página completa, sin el menú lateral de la app.
  * - Cabecera con el logo de gestorIA y la foto de la persona con su menú (Mi perfil, Cambiar
- *   contraseña, Soporte, «Administración de gestorIA» solo para el equipo, Cerrar sesión).
+ *   contraseña, Soporte, «Administración» solo para el equipo, Cerrar sesión).
  * - Debajo, enlace «‹ Elige tu tienda» cuando corresponde.
  */
 
@@ -70,7 +70,7 @@ export async function signOutAccount() {
   window.location.assign("/login")
 }
 
-/** Tarjeta «Administración de gestorIA» en «Elige tu tienda», solo para el equipo (como `StaffEntry` de odentIA). */
+/** Tarjeta «Administración» en «Elige tu tienda», solo para el equipo (como `StaffEntry` de odentIA). */
 export function StaffEntryCard() {
   const { data } = useAdminAccess()
   if (!data?.staff || !data.url) return null
@@ -81,8 +81,8 @@ export function StaffEntryCard() {
     >
       <ShieldCheck className="size-5 shrink-0" aria-hidden />
       <div className="min-w-0">
-        <p className="font-medium">Administración de gestorIA</p>
-        <p className="text-sm text-muted-foreground">Tiendas clientes, cobros y soporte</p>
+        <p className="font-medium">Administración</p>
+        <p className="text-sm text-muted-foreground">Clientes de todas las apps, cobros y soporte</p>
       </div>
     </a>
   )
@@ -182,7 +182,7 @@ export function AccountChrome({
                     }}
                   >
                     <ShieldCheck />
-                    Administración de gestorIA
+                    Administración
                   </DropdownMenuItem>
                 ) : null}
                 <DropdownMenuSeparator />
