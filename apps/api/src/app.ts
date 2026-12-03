@@ -533,6 +533,23 @@ export function createApp(deps: AppDeps) {
   }
 
   /**
+   * Una clínica de la persona vista desde otra app del grupo (ADR 0255): se abre en el dominio
+   * de su producto con el pase de ADR 0215, que trae la sesión del dominio de esa app.
+   */
+  function externalClinicHref(fromDomain: string) {
+    const port = new URL(deps.adminURL).port
+    const suffix = port ? `:${port}` : ""
+    const from = fromDomain.trim().toLowerCase().replace(/^\./, "")
+    return (slug: string, product: ClinicalProduct): string => {
+      const domain = (domains[product] ?? deps.cookieDomain).replace(/^\./, "")
+      const pase = new URL(`https://api.${domain}${suffix}/api/auth/pase/ir`)
+      pase.searchParams.set("desde", from)
+      pase.searchParams.set("next", `https://${slug}.${domain}${suffix}/home`)
+      return pase.href
+    }
+  }
+
+  /**
    * Lo de la cuenta que la app de otro sistema sirve en su dominio (ADR 0218): los dos pasos,
    * cerrar la cuenta, la foto, los casos de soporte de la cuenta y si es personal activo (para
    * ofrecerle «Administración»). Con la sesión de su entrada y solo desde sus pantallas: una
@@ -567,7 +584,15 @@ export function createApp(deps: AppDeps) {
         screen: accountSupportScreen(entry.app),
       }),
     )
-    routes.route("/api/account", createAccountRoute({ ...deps, auth: entry.auth, personOnly: true }))
+    routes.route(
+      "/api/account",
+      createAccountRoute({
+        ...deps,
+        auth: entry.auth,
+        personOnly: true,
+        clinicHref: externalClinicHref(entry.domain),
+      }),
+    )
     routes.all("*", (c) => c.json(errorBody(c, "NOT_FOUND", "Recurso de cuenta no encontrado"), 404))
     return routes
   }

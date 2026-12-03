@@ -162,7 +162,7 @@ describe("el dominio de una app que es otro sistema (gestorIA, ADR 0201)", () =>
     expect((await preflight("https://app.odentia.test")).headers.get("access-control-allow-origin")).toBeNull()
   })
 
-  it("la cuenta de la persona también responde ahí, sin sus clínicas y solo desde sus pantallas (ADR 0218)", async () => {
+  it("la cuenta de la persona también responde ahí, solo desde sus pantallas (ADR 0218 y 0255)", async () => {
     const on = appWith(sessionOf("gestorIA"))
     const at = (path: string, init?: RequestInit) =>
       on.request(`https://api.gestoria.test${path}`, init)
@@ -181,6 +181,8 @@ describe("el dominio de una app que es otro sistema (gestorIA, ADR 0201)", () =>
       ).status,
     ).toBe(404)
     expect((await at("/api/account/billing/notices")).status).toBe(404)
+    // Sus clínicas sí, para «También tienes» (ADR 0255): con su sesión, como lo demás.
+    expect((await at("/api/account/clinics")).status).toBe(401)
     // El acceso a administración responde sin revelar nada cuando no hay sesión.
     const adminAccess = await at("/api/account/admin-access")
     expect(adminAccess.status).toBe(200)

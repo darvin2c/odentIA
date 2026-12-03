@@ -1,6 +1,7 @@
 import { Avatar, AvatarFallback, AvatarImage, Button, Input, toast } from "@odentia/ui"
 import { brandColorCss } from "@odentia/ui/lib/brand-color"
 import {
+  AlsoHave,
   AppShell,
   type AppShellNavEntry,
   type AppShellNavItem,
@@ -81,6 +82,7 @@ import {
   selectorSeenBefore,
 } from "./lib/create-store"
 import { DraftGuard } from "./lib/draft-guard"
+import { elsewhereGroups, useElsewhere } from "./lib/elsewhere"
 import { configEntryFor, sectionById, seesSection } from "./lib/settings"
 import { atTime, endedMessage, sentence, stripMessage } from "./lib/support"
 import { readUrl } from "./lib/url-params"
@@ -242,6 +244,8 @@ function StoreStrip({ store }: { store: MyStore }) {
  */
 function StoreSwitcher({ me, store }: { me: Me; store: MyStore }) {
   const navigate = useNavigate()
+  // Sus clínicas van en «También tienes» (ADR 0255). Soporte mirando una tienda ajena, no.
+  const elsewhere = useElsewhere()
   // Bajo el nombre cabe una palabra: «Soporte», no «Soporte de gestorIA» (lo dice la franja).
   const roleOf = (item: MyStore) => (item.role === "support" ? "Soporte" : ROLES[item.role].name)
   const places: Place[] = me.stores.map((item) => ({
@@ -251,6 +255,7 @@ function StoreSwitcher({ me, store }: { me: Me; store: MyStore }) {
     role: roleOf(item),
     href: `/s/${item.id}`,
   }))
+  if (store.role !== "support") places.push(...(elsewhere.data ?? []))
   const invitations = me.invitations.length
   return (
     <PlaceSwitcher
@@ -475,6 +480,12 @@ export function StoresPage() {
   const stores = me.data?.stores ?? []
   const invitations = me.data?.invitations ?? []
   const isStaff = admin.data?.staff === true
+  // Lo de la persona en las otras apps (ADR 0255). Si la cuenta no responde, sin el bloque:
+  // nunca traba entrar a sus tiendas.
+  const elsewhere = useElsewhere()
+  const otherPlaces = elsewhere.data ?? []
+  // Con algo en otra app hay dónde elegir: no se entra ni se crea solo. Mientras pregunta, espera.
+  const elsewhereSettled = !elsewhere.isPending && otherPlaces.length === 0
   const wantsPicker = search.change === 1 || search.cambiar === 1
 
   const only =
@@ -483,6 +494,7 @@ export function StoresPage() {
     !wantsPicker &&
     !blockAuto &&
     !isStaff &&
+    elsewhereSettled &&
     stores.length === 1 &&
     invitations.length === 0
       ? stores[0]
@@ -494,6 +506,7 @@ export function StoresPage() {
     !wantsPicker &&
     !blockAuto &&
     !isStaff &&
+    elsewhereSettled &&
     stores.length === 0 &&
     invitations.length === 0
 
@@ -524,7 +537,7 @@ export function StoresPage() {
     )
   }, [stores, lastId, query])
 
-  if (me.isPending || admin.isPending || only || autoCreate)
+  if (me.isPending || admin.isPending || elsewhere.isPending || only || autoCreate)
     return (
       <Opening
         message={
@@ -614,6 +627,8 @@ export function StoresPage() {
             </>
           )}
         </section>
+
+        <AlsoHave groups={elsewhereGroups(otherPlaces)} />
 
         <footer className="flex flex-col items-center gap-3 border-t pt-6">
           <Button
