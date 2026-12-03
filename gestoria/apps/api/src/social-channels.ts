@@ -29,7 +29,6 @@ import { checkPilotVersion, lockSettings, pilotFor } from "./pilot-meta.js"
 import { openSecret, sealSecret } from "./secrets.js"
 import { answer, type SofiDeps } from "./sofi/sofi.js"
 import { inStore, StoreError } from "./stores.js"
-import { staleNoticeReason } from "./whatsapp-notices.js"
 import {
   conversationFor,
   isDemoStore,
@@ -38,6 +37,7 @@ import {
   tokenExpiresError,
   type WhatsAppDeps,
 } from "./whatsapp.js"
+import { staleNoticeReason } from "./whatsapp-notices.js"
 
 export const socialChannel = z.enum(["instagram", "messenger"])
 type Channel = z.infer<typeof socialChannel>
@@ -63,6 +63,7 @@ export function socialButtons(deps: WhatsAppDeps) {
   return {
     instagram: ready && Boolean(deps.instagramApp),
     messenger: ready && Boolean(deps.app && deps.pagesConfigId),
+    messengerPublish: ready && Boolean(deps.app && deps.publishConfigId),
   }
 }
 
@@ -95,11 +96,14 @@ export async function socialStatus(
             const account = await adapters[channel].validateConnection(c, deps)
             verified = account.externalId === line.accountId
           } catch (error) {
-            // Meta ya no acepta la conexión: se cayó, con su motivo. Si no respondió, no se sabe.
+            // Se cayó solo si Meta lo dice con su código (190, permisos, 368, 492). Un límite de
+            // ritmo, otro error (100/803) o que no respondió: sin verificar, pero no caída.
             if (error instanceof ConnectionRejectedError) {
-              const reason = (await probeSocial(probeOf(line, c, deps), deps.fetch)) ?? "token"
-              await markSocialLost(owner, storeId, channel, reason, line.connectedAt)
-              lost = { at: new Date().toISOString(), reason }
+              const reason = await probeSocial(probeOf(line, c, deps), deps.fetch)
+              if (reason) {
+                await markSocialLost(owner, storeId, channel, reason, line.connectedAt)
+                lost = { at: new Date().toISOString(), reason }
+              }
             }
           }
         } catch {

@@ -23,12 +23,12 @@ import {
   MetaSignupError,
   markWhatsAppRead,
   newRegistrationPin,
-  ProviderThrottledError,
-  registerPhoneNumber,
   type OutboundMessage,
   OwnAppTokenError,
   ProviderRejectedError,
   type ProviderTemplate,
+  ProviderThrottledError,
+  registerPhoneNumber,
   sendWhatsAppInteractive,
   splitWhatsAppWebhook,
   subscribeAppToAccount,
@@ -520,8 +520,7 @@ export async function connectWhatsApp(
     if (token.expiresAt && token.expiresAt.getTime() <= now.getTime())
       throw fieldError("accessToken", "Esa clave ya venció. Crea otra y pégala.")
     // Una clave que vence cortaría el WhatsApp sola: se pide una que no venza.
-    if (token.expiresAt)
-      throw tokenExpiresError(token.expiresAt)
+    if (token.expiresAt) throw tokenExpiresError(token.expiresAt)
   } catch (error) {
     if (error instanceof StoreError) throw error
     if (error instanceof OwnAppTokenError)
@@ -736,17 +735,20 @@ export async function connectWhatsAppWithFacebook(
     connectedWith: "facebook" as const,
     businessApp: !fresh && input.businessApp === true,
     tokenExpiresAt,
-    lostAt: null,
-    lostReason: null,
+    lostAt: null as Date | null,
+    lostReason: null as WhatsappLostReason | null,
     registrationPinEnc: null as string | null,
   }
-  let pin: string | null = null
+  // Un número nuevo se registra ANTES de reemplazar lo conectado: si Meta dice que no, la conexión
+  // de antes sigue igual. Si no se sabe (Meta no respondió), queda guardado «por registrar»
+  // (`lost_reason = not_registered`, no sale nada) con su PIN, y la vuelta de cada hora reintenta.
+  let registered = true
   if (fresh) {
-    // El PIN se guarda antes de registrar: si Meta lo dejó puesto, se pide el mismo la próxima vez.
     const [before] = await ownerDb
       .select({ pin: storeWhatsapp.registrationPinEnc })
       .from(storeWhatsapp)
       .where(eq(storeWhatsapp.phoneNumberId, phoneNumberId))
+    let pin: string | null
     try {
       pin = before?.pin ? openSecret(key, storeId + ":whatsapp:pin", before.pin) : null
     } catch {
@@ -754,6 +756,15 @@ export async function connectWhatsAppWithFacebook(
     }
     pin ??= newRegistrationPin()
     row.registrationPinEnc = sealSecret(key, storeId + ":whatsapp:pin", pin)
+    try {
+      await registerPhoneNumber(app, phoneNumberId, token, pin, meta)
+    } catch (error) {
+      if (error instanceof MetaSignupError && !error.transient)
+        throw signupError("SIGNUP_REGISTER", `Meta no dejó registrar el número nuevo. ${NOTHING}`)
+      registered = false
+      row.lostAt = now
+      row.lostReason = "not_registered"
+    }
   }
   try {
     await inStore(appDb, person, storeId, "settings", async (tx) => {
@@ -775,28 +786,50 @@ export async function connectWhatsAppWithFacebook(
       throw signupError("NUMBER_TAKEN", "Ese número ya está conectado a otra tienda.", 409)
     throw error
   }
-  if (pin) {
+  if (!registered) return { displayNumber, verifiedName, registered }
+  startSetup(ownerDb, storeId, deps)
+  return { displayNumber, verifiedName, registered }
+}
+
+/**
+ * La vuelta de cada hora: registra los números nuevos que quedaron «por registrar» con el PIN
+ * guardado. Si Meta dice que no, queda caído para volver a conectar (`unknown`) y no se insiste
+ * (Meta permite pocos intentos).
+ */
+export async function retryRegistrations(ownerDb: Db, deps: WhatsAppDeps) {
+  const run = { registered: 0, failed: 0 }
+  const key = deps.secretsKey
+  const app = deps.app
+  if (!key || !app) return run
+  const rows = await ownerDb
+    .select()
+    .from(storeWhatsapp)
+    .where(
+      and(
+        eq(storeWhatsapp.lostReason, "not_registered"),
+        sql`${storeWhatsapp.registrationPinEnc} is not null`,
+      ),
+    )
+  for (const row of rows) {
+    const same = and(
+      eq(storeWhatsapp.storeId, row.storeId),
+      eq(storeWhatsapp.connectedAt, row.connectedAt),
+      eq(storeWhatsapp.lostReason, "not_registered"),
+    )
     try {
-      await registerPhoneNumber(app, phoneNumberId, token, pin, meta)
+      const pin = openSecret(key, row.storeId + ":whatsapp:pin", row.registrationPinEnc!)
+      const token = openSecret(key, row.storeId, row.accessTokenEnc)
+      await registerPhoneNumber(app, row.phoneNumberId, token, pin, { fetch: deps.fetch })
+      await ownerDb.update(storeWhatsapp).set({ lostAt: null, lostReason: null }).where(same)
+      startSetup(ownerDb, row.storeId, deps)
+      run.registered++
     } catch (error) {
-      if (error instanceof MetaSignupError && !error.transient) {
-        // Meta dijo que no: el número no quedó registrado y no sirve. Se quita (el PIN no quedó puesto).
-        await ownerDb
-          .delete(storeWhatsapp)
-          .where(
-            and(eq(storeWhatsapp.storeId, storeId), eq(storeWhatsapp.connectedAt, row.connectedAt)),
-          )
-        throw signupError(
-          "SIGNUP_REGISTER",
-          `Meta no dejó registrar el número nuevo. ${NOTHING}`,
-        )
-      }
-      // No se sabe si quedó registrado: queda con su PIN y volver a conectar usa el mismo.
-      throw metaDown()
+      if (error instanceof MetaSignupError && !error.transient)
+        await ownerDb.update(storeWhatsapp).set({ lostReason: "unknown" }).where(same)
+      run.failed++
     }
   }
-  startSetup(ownerDb, storeId, deps)
-  return { displayNumber, verifiedName }
+  return run
 }
 
 /**
@@ -1703,9 +1736,7 @@ export async function sendWhatsApp(
           // Meta frenó por ritmo: no salió. Se suelta y sale en la vuelta siguiente, igual.
           await ownerDb
             .delete(whatsappSend)
-            .where(
-              and(eq(whatsappSend.messageId, message.id), eq(whatsappSend.state, "sending")),
-            )
+            .where(and(eq(whatsappSend.messageId, message.id), eq(whatsappSend.state, "sending")))
           return
         }
         if (error instanceof ProviderRejectedError) {

@@ -53,6 +53,7 @@ const base = `/api/stores/${storeId}`
 const people = {
   rosa: { id: "u-rosa", email: "rosa@calzados.test", name: "Rosa Quispe" },
   lucia: { id: "u-lucia", email: "lucia@calzados.test", name: "Lucía Torres" },
+  ana: { id: "u-ana", email: "ana@otra.test", name: "Ana Pérez" },
 }
 type Who = keyof typeof people
 // biome-ignore lint/suspicious/noExplicitAny: las pruebas leen respuestas JSON de forma libre
@@ -175,6 +176,18 @@ async function callback(kind: "instagram" | "facebook-pages", query: Record<stri
 
 const stateOf = (url: string) => new URL(url).searchParams.get("state")!
 
+/** La app termina la conexión con la sesión de quien vuelve de Meta (`?finish=`). */
+async function finish(
+  who: Who,
+  channel: "instagram" | "messenger",
+  back: URL,
+  path = `/api/stores/${back.pathname.split("/")[2]}`,
+) {
+  return call(who, "POST", `${path}/social-channels/${channel}/login/finish`, {
+    loginId: back.searchParams.get("finish"),
+  })
+}
+
 beforeAll(async () => {
   db = await startTestDb()
   const pair = await generateKeyPair("EdDSA", { crv: "Ed25519" })
@@ -198,6 +211,7 @@ beforeAll(async () => {
     { storeId, userId: "u-rosa", role: "owner" },
     { storeId, userId: "u-lucia", role: "sales", addedBy: "u-rosa" },
     { storeId: keysStore, userId: "u-rosa", role: "owner" },
+    { storeId: otherStore, userId: "u-ana", role: "owner" },
   ])
 }, 180_000)
 
@@ -236,16 +250,19 @@ describe("conectar con Instagram", () => {
       ownerDb: db.ownerDb,
       account: { url: ACCOUNT, eventsSecret: "", keys },
       webURL: WEB,
-      whatsapp: { ...deps, instagramApp: null, pagesConfigId: null },
+      whatsapp: { ...deps, instagramApp: null, pagesConfigId: null, publishConfigId: null },
     })
     const off = await call("rosa", "POST", `${base}/social-channels/instagram/login`, {}, bare)
     expect(off.status).toBe(409)
     expect(off.json.error.code).toBe("BUTTON_OFF")
     expect(
       (await call("rosa", "GET", `${base}/social-channels`, undefined, bare)).json.buttons,
-    ).toEqual({ instagram: false, messenger: false })
+    ).toEqual({ instagram: false, messenger: false, messengerPublish: false })
     const status = await call("rosa", "GET", `${base}/social-channels`)
-    expect(status.json).toEqual({ buttons: { instagram: true, messenger: true }, lines: [] })
+    expect(status.json).toEqual({
+      buttons: { instagram: true, messenger: true, messengerPublish: true },
+      lines: [],
+    })
   })
 
   it("la ventana de Instagram vuelve con la cuenta conectada, sin secretos en la dirección", async () => {
@@ -257,7 +274,15 @@ describe("conectar con Instagram", () => {
     expect(url.searchParams.get("redirect_uri")).toBe(`${SERVER}/oauth/instagram/callback`)
     const state = stateOf(started.json.url)
     const back = await callback("instagram", { code: "codigo-de-instagram#_", state })
-    expect(back.toString()).toBe(`${WEB}/s/${storeId}/settings/integrations/instagram?connected=1`)
+    expect(back.pathname).toBe(`/s/${storeId}/settings/integrations/instagram`)
+    const loginId = back.searchParams.get("finish")!
+    expect(loginId).toMatch(/^[0-9a-f-]{36}$/)
+    expect(state).not.toContain(loginId)
+    // La vuelta no habla con Meta: el código se cambia cuando la app termina, con la sesión.
+    expect(asked.some((a) => a.url.host === "api.instagram.com")).toBe(false)
+    const done = await finish("rosa", "instagram", back)
+    expect(done.status).toBe(200)
+    expect(done.json).toEqual({ connected: ["instagram"] })
     const [row] = await db.ownerDb
       .select()
       .from(socialConnection)
@@ -273,9 +298,12 @@ describe("conectar con Instagram", () => {
     expect(row!.tokenExpiresAt!.getTime()).toBeGreaterThan(Date.now() + 50 * 86_400_000)
     expect(row!.accessTokenEnc).not.toContain(IG_LONG)
     expect(asked.some((a) => a.url.pathname.endsWith("/me/subscribed_apps"))).toBe(true)
-    // La vuelta sirve una vez.
+    // La vuelta y el id sirven una vez.
     const again = await callback("instagram", { code: "otro", state })
     expect(again.toString()).toBe(`${WEB}/`)
+    const twice = await finish("rosa", "instagram", back)
+    expect(twice.status).toBe(410)
+    expect(twice.json.error.code).toBe("EXPIRED")
     const status = await call("rosa", "GET", `${base}/social-channels`)
     expect(status.json.lines).toEqual([
       expect.objectContaining({
@@ -306,6 +334,42 @@ describe("conectar con Instagram", () => {
     expect(expired.searchParams.get("error")).toBe("expired")
     const forged = await callback("instagram", { code: "x", state: `${"a".repeat(43)}.firma` })
     expect(forged.toString()).toBe(`${WEB}/`)
+  })
+
+  it("la dirección de Meta abierta por otra persona no conecta su cuenta en una tienda ajena", async () => {
+    // Ana empieza en su tienda y le manda a Rosa la dirección de Instagram.
+    const started = await call(
+      "ana",
+      "POST",
+      `/api/stores/${otherStore}/social-channels/instagram/login`,
+      {},
+    )
+    expect(started.status).toBe(200)
+    // Rosa entra con su cuenta: la vuelta solo guarda el código y la lleva a la tienda de Ana.
+    const back = await callback("instagram", {
+      code: "codigo-de-rosa",
+      state: stateOf(started.json.url),
+    })
+    expect(back.pathname).toBe(`/s/${otherStore}/settings/integrations/instagram`)
+    // La app de Rosa intenta terminar: no es su tienda ni su conexión. No se gasta ni se cambia.
+    expect((await finish("rosa", "instagram", back)).status).toBe(404)
+    const notYours = await finish("rosa", "instagram", back, base)
+    expect(notYours.status).toBe(403)
+    expect(notYours.json.error.code).toBe("NOT_YOURS")
+    expect(asked.some((a) => a.url.host === "api.instagram.com")).toBe(false)
+    expect(
+      await db.ownerDb
+        .select()
+        .from(socialConnection)
+        .where(eq(socialConnection.storeId, otherStore)),
+    ).toHaveLength(0)
+    const [kept] = await db.ownerDb
+      .select({ codeEnc: socialLogin.codeEnc })
+      .from(socialLogin)
+      .where(eq(socialLogin.finishId, back.searchParams.get("finish")!))
+    expect(kept?.codeEnc).toBeTruthy()
+    expect(kept!.codeEnc).not.toContain("codigo-de-rosa")
+    await db.ownerDb.delete(socialLogin)
   })
 
   it("los mensajes de Instagram Login llegan firmados con la clave de la app de Instagram", async () => {
@@ -360,7 +424,20 @@ describe("conectar con Instagram", () => {
       .update(socialConnection)
       .set({ tokenExpiresAt: new Date(Date.now() + 86_400_000) })
       .where(eq(socialConnection.channel, "instagram"))
+    // Un límite de ritmo no es caída: se reintenta en la vuelta siguiente.
     meta.set(`GET ${IG}/refresh_access_token`, () =>
+      json({ error: { code: 4, message: "Application request limit reached" } }, 400),
+    )
+    meta.set(`GET ${IG}/v25.0/me`, () =>
+      json({ error: { code: 4, message: "Application request limit reached" } }, 400),
+    )
+    expect(await renewMetaTokens(db.ownerDb, deps)).toMatchObject({ lost: 0, failed: 1 })
+    const throttled = await call("rosa", "GET", `${base}/social-channels`)
+    expect(throttled.json.lines[0].lost).toBeNull()
+    meta.set(`GET ${IG}/refresh_access_token`, () =>
+      json({ error: { code: 190, message: "Session has expired" } }, 400),
+    )
+    meta.set(`GET ${IG}/v25.0/me`, () =>
       json({ error: { code: 190, message: "Session has expired" } }, 400),
     )
     expect((await renewMetaTokens(db.ownerDb, deps)).lost).toBe(1)
@@ -380,10 +457,12 @@ describe("conectar Messenger con Facebook", () => {
       code: "codigo",
       state: stateOf(started.json.url),
     })
-    const id = back.searchParams.get("choose")
     expect(back.pathname).toBe(`/s/${storeId}/settings/integrations/messenger`)
+    const done = await finish("rosa", "messenger", back)
+    expect(done.status).toBe(200)
+    const id = done.json.selectionId
     expect(id).toBeTruthy()
-    return id!
+    return id as string
   }
 
   it("se elige la página (sin ver claves), con su Instagram si la tienda no tiene el suyo", async () => {
@@ -460,7 +539,45 @@ describe("conectar Messenger con Facebook", () => {
     meta.set(`GET ${FB}/v25.0/me/accounts`, () => json({ data: [] }))
     const started = await call("rosa", "POST", `${base}/social-channels/messenger/login`, {})
     const back = await callback("facebook-pages", { code: "c", state: stateOf(started.json.url) })
-    expect(back.searchParams.get("error")).toBe("no_pages")
+    const done = await finish("rosa", "messenger", back)
+    expect(done.status).toBe(400)
+    expect(done.json.error.code).toBe("NO_PAGES")
+  })
+
+  it("sin el permiso de responder, la página no se conecta; si Meta no dice los permisos, tampoco", async () => {
+    meta.set(`GET ${FB}/v25.0/debug_token`, () =>
+      json({ data: { is_valid: true, scopes: ["pages_show_list"], expires_at: 0 } }),
+    )
+    const id = await choose()
+    const missing = await call(
+      "rosa",
+      "POST",
+      `${base}/social-channels/messenger/selection/${id}`,
+      {
+        pageId: PAGE,
+        alsoInstagram: false,
+      },
+    )
+    expect(missing.status).toBe(400)
+    expect(missing.json.error.code).toBe("MISSING_PERMISSION")
+    meta.set(`GET ${FB}/v25.0/debug_token`, () => json({ error: { code: 2, message: "x" } }, 500))
+    const down = await call("rosa", "POST", `${base}/social-channels/messenger/selection/${id}`, {
+      pageId: PAGE,
+      alsoInstagram: false,
+    })
+    expect(down.status).toBe(502)
+    expect(down.json.error.code).toBe("META_DOWN")
+    expect(asked.filter((a) => a.url.pathname.endsWith("/debug_token")).length).toBeGreaterThan(2)
+    // La selección sigue sirviendo: no se gastó.
+    metaAsUsual()
+    expect(
+      (
+        await call("rosa", "POST", `${base}/social-channels/messenger/selection/${id}`, {
+          pageId: PAGE,
+          alsoInstagram: false,
+        })
+      ).json,
+    ).toEqual({ connected: ["messenger"] })
   })
 
   it("dar permiso de publicar pone al día la página conectada y vuelve con connected=1", async () => {
@@ -469,7 +586,7 @@ describe("conectar Messenger con Facebook", () => {
     })
     expect(new URL(started.json.url).searchParams.get("config_id")).toBe("323456789012")
     const back = await callback("facebook-pages", { code: "c", state: stateOf(started.json.url) })
-    expect(back.searchParams.get("connected")).toBe("1")
+    expect((await finish("rosa", "messenger", back)).json).toEqual({ connected: ["messenger"] })
   })
 
   it("si Meta frena por ritmo, el mensaje queda para la vuelta siguiente", async () => {
@@ -618,5 +735,20 @@ describe("con la app propia de la tienda", () => {
     expect(sent.json.error.code).toBe("TOKEN_EXPIRES")
     expect(sent.json.error.message).toContain("vence el 2 de febrero")
     expect(sent.json.error.fields.expiresAt).toBe(new Date(at * 1000).toISOString())
+  })
+
+  it("las líneas del botón no impiden crear ni quitar la app propia", async () => {
+    const lines = await db.ownerDb
+      .select({ with: socialConnection.connectedWith })
+      .from(socialConnection)
+      .where(eq(socialConnection.storeId, storeId))
+    expect(lines.length).toBeGreaterThan(0)
+    expect(lines.every((l) => l.with === "button")).toBe(true)
+    const made = await call("rosa", "POST", `${base}/meta-app`, {
+      appId: "5550000033334444",
+      appSecret: "clave-secreta-de-otra-app-propia",
+    })
+    expect(made.status).toBe(200)
+    expect((await call("rosa", "DELETE", `${base}/meta-app`)).status).toBe(204)
   })
 })

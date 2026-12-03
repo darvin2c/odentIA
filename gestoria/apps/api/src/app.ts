@@ -17,34 +17,6 @@ import type { JWTVerifyGetKey } from "jose"
 import sharp from "sharp"
 import { ZodError, type z, z as zod } from "zod"
 import {
-  assertTaxSnapshotMutable,
-  correctionInput,
-  correctionOf,
-  queueCorrection,
-  queueSale,
-  recoverTaxDocument,
-  resendTaxSale,
-  saleInput,
-  salePdfKey,
-  taxAttention,
-  taxDocumentPdf,
-  taxDocumentsOf,
-} from "./tax/service.js"
-import {
-  disconnectTax,
-  issueTaxTrial,
-  lookupTaxpayer,
-  saveTaxCredentials,
-  saveTaxSettings,
-  type TaxDeps,
-  taxCredentialsInput,
-  taxSettings,
-  taxSettingsInput,
-  taxTrialPdf,
-  taxpayerLookupInput,
-  trialTaxInput,
-} from "./tax/settings.js"
-import {
   type AccountConfig,
   AccountError,
   accountKeys,
@@ -275,6 +247,16 @@ import {
 } from "./media.js"
 import { readAttachment } from "./message-attachments.js"
 import {
+  choiceInput,
+  choosePage,
+  finishSocialLogin,
+  loginFinishInput,
+  loginInput,
+  pageSelection,
+  returnFromMeta,
+  startSocialLogin,
+} from "./meta-login.js"
+import {
   confirmNiubizTrial,
   connectNiubiz,
   niubizKeysInput,
@@ -470,15 +452,6 @@ import {
   socialStatus,
 } from "./social-channels.js"
 import {
-  choiceInput,
-  choosePage,
-  finishInstagramLogin,
-  finishPagesLogin,
-  loginInput,
-  pageSelection,
-  startSocialLogin,
-} from "./meta-login.js"
-import {
   agentSettings,
   agentSettingsInput,
   agentStateInput,
@@ -565,6 +538,34 @@ import {
   storeSummary,
   storeTeam,
 } from "./stores.js"
+import {
+  assertTaxSnapshotMutable,
+  correctionInput,
+  correctionOf,
+  queueCorrection,
+  queueSale,
+  recoverTaxDocument,
+  resendTaxSale,
+  saleInput,
+  salePdfKey,
+  taxAttention,
+  taxDocumentPdf,
+  taxDocumentsOf,
+} from "./tax/service.js"
+import {
+  disconnectTax,
+  issueTaxTrial,
+  lookupTaxpayer,
+  saveTaxCredentials,
+  saveTaxSettings,
+  type TaxDeps,
+  taxCredentialsInput,
+  taxpayerLookupInput,
+  taxSettings,
+  taxSettingsInput,
+  taxTrialPdf,
+  trialTaxInput,
+} from "./tax/settings.js"
 import {
   addCourier,
   courierAddInput,
@@ -1418,10 +1419,13 @@ export function createApp(deps: AppDeps) {
       error: query.get("error"),
       errorReason: query.get("error_reason"),
     }
-    const finish = c.req.param("kind") === "instagram" ? finishInstagramLogin : finishPagesLogin
+    const channel = c.req.param("kind") === "instagram" ? "instagram" : "messenger"
     c.header("Cache-Control", "no-store")
     c.header("Referrer-Policy", "no-referrer")
-    return c.redirect(await finish(deps.appDb, deps.ownerDb, whatsapp, deps.webURL, input), 302)
+    return c.redirect(
+      await returnFromMeta(deps.ownerDb, whatsapp, deps.webURL, channel, input),
+      302,
+    )
   })
   app.get("/webhooks/meta/:storeId", async (c) => {
     const pilot = await pilotFor(deps.ownerDb, c.req.param("storeId"), whatsapp)
@@ -3493,6 +3497,24 @@ export function createApp(deps: AppDeps) {
     const input = await bodyOf(c, loginInput)
     return c.json(
       await startSocialLogin(
+        deps.appDb,
+        deps.ownerDb,
+        c.get("person"),
+        c.req.param("id"),
+        channel.data,
+        input,
+        whatsapp,
+      ),
+    )
+  })
+  // Termina la conexión con la sesión de quien la empezó (la vuelta de Meta solo la guardó).
+  app.post("/api/stores/:id/social-channels/:channel/login/finish", async (c) => {
+    const channel = socialChannel.safeParse(c.req.param("channel"))
+    if (!channel.success) return c.body(null, 404)
+    const input = await bodyOf(c, loginFinishInput)
+    c.header("Cache-Control", "no-store")
+    return c.json(
+      await finishSocialLogin(
         deps.appDb,
         deps.ownerDb,
         c.get("person"),

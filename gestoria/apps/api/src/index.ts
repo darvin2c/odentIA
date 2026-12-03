@@ -22,13 +22,13 @@ import { readEnv } from "./env.js"
 import { bucketsFromEnv } from "./files.js"
 import { firebaseSender } from "./firebase.js"
 import { emptyMediaTrash } from "./media.js"
+import { renewMetaTokens } from "./meta-tokens.js"
 import { runPushRound, webPushSender } from "./notices.js"
 import { configureChats } from "./onboarding.js"
 import { checkKeyLinks, renewPaymentLinks } from "./payment-gateway.js"
 import { defaultLinkAdapters } from "./payment-link.js"
 import { checkReceipts, receiptReaderOf } from "./receipt-check.js"
 import { readSecretsKey } from "./secrets.js"
-import { renewMetaTokens } from "./meta-tokens.js"
 import { sendSocial } from "./social-channels.js"
 import { runArgos } from "./sofi/argos.js"
 import { jevFromEnv } from "./sofi/jev.js"
@@ -38,7 +38,12 @@ import { checkOpenCulqiOrders } from "./storefront-payment.js"
 import { emitayPlatform } from "./tax/emitay.js"
 import { queuePaidSales, runTaxDocuments } from "./tax/service.js"
 import { runTaxResets } from "./tax/settings.js"
-import { facebookSignupOf, sendWhatsApp, type WhatsAppDeps } from "./whatsapp.js"
+import {
+  facebookSignupOf,
+  retryRegistrations,
+  sendWhatsApp,
+  type WhatsAppDeps,
+} from "./whatsapp.js"
 
 const env = readEnv()
 const ownerDb = createOwnerDb(env.GESTORIA_DATABASE_URL)
@@ -483,13 +488,17 @@ if (whatsapp.secretsKey) {
 if (whatsapp.secretsKey) {
   const metaTokens = async () => {
     try {
-      const run = await withSessionLock(workerLocks, "gestoria_meta_claves", () =>
-        renewMetaTokens(ownerDb, whatsapp),
-      )
-      if (run?.lost || run?.failed)
+      const run = await withSessionLock(workerLocks, "gestoria_meta_claves", async () => ({
+        tokens: await renewMetaTokens(ownerDb, whatsapp),
+        // Los números nuevos que Meta no confirmó haber registrado: con el PIN guardado.
+        numbers: await retryRegistrations(ownerDb, whatsapp),
+      }))
+      if (run?.tokens.lost || run?.tokens.failed)
         console.warn(
-          `gestoria-api: claves de Meta, ${run.renewed} renovada(s), ${run.lost} caída(s), ${run.failed} por reintentar`,
+          `gestoria-api: claves de Meta, ${run.tokens.renewed} renovada(s), ${run.tokens.lost} caída(s), ${run.tokens.failed} por reintentar`,
         )
+      if (run?.numbers.failed)
+        console.warn(`gestoria-api: ${run.numbers.failed} número(s) nuevo(s) sin registrar todavía`)
     } catch (error) {
       console.error("gestoria-api: la renovación de las claves de Meta falló", error)
     }

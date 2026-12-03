@@ -423,9 +423,9 @@ describe("las preguntas de Argos", () => {
     expect(whoCan("argos.decide")).toBe("Dueño y Administrador")
   })
 
-  it("explica la ventana de 24 horas y los mensajes en cola", () => {
+  it("explica la ventana de 24 horas y que lo escrito sin conexión no sale después", () => {
     const sending = argos.find((f) => f.id === "argos-como-salen")!
-    expect(sending.a.join(" ")).toMatch(/24 horas.*plantilla.*en cola/)
+    expect(sending.a.join(" ")).toMatch(/24 horas.*plantilla.*no se envía al volver a conectar/)
     for (const faq of argos)
       for (const text of [faq.q, ...faq.a])
         expect(text, faq.id).not.toMatch(/se envi[óo]|\benviad[oa]s?\b/i)

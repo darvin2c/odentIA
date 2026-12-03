@@ -69,6 +69,7 @@ import { SofiPage, sofiSearch } from "./sofi"
 import { InvitationPage, StoreLayout, StoresPage } from "./stores"
 import { TaxSettingsPage } from "./tax-settings"
 import "./styles.css"
+import { readLoginReturn } from "./lib/meta-channels"
 import { OwnAppPage, SocialChannelPage } from "./meta-chats"
 import { TeamPage } from "./team"
 import { WhatsAppPage } from "./whatsapp"
@@ -176,11 +177,15 @@ const inConfig = (Page: ComponentType) => () => (
 /** Lo que trae la vuelta de Meta en la dirección (`lib/meta-channels.ts`, `readLoginReturn`). */
 const loginReturnSearch = (
   s: Record<string, unknown>,
-): { connected?: "1"; choose?: string; error?: string } => ({
-  ...(s.connected === "1" || s.connected === 1 ? { connected: "1" as const } : {}),
-  ...(typeof s.choose === "string" && s.choose ? { choose: s.choose } : {}),
-  ...(typeof s.error === "string" && s.error ? { error: s.error } : {}),
-})
+): { connected?: "1"; choose?: string; finish?: string; error?: string } => {
+  const read = readLoginReturn(s)
+  return {
+    ...(read.connected ? { connected: "1" as const } : {}),
+    ...(read.choose ? { choose: read.choose } : {}),
+    ...(read.finish ? { finish: read.finish } : {}),
+    ...(read.error ? { error: read.error } : {}),
+  }
+}
 
 // Clientes (entrega 4): la lista y la ficha, cada una en su página. La dirección lleva lo que se
 // busca y los filtros de la lista («?q=…&segment=riesgo&measure=38&sort=gasto»): vale también en la
@@ -338,7 +343,7 @@ const storeChildren = [
   createRoute({
     getParentRoute: () => storeRoute,
     path: "/settings/integrations/instagram",
-    // La vuelta de Instagram trae `?connected=1` o `?error=<código>`.
+    // La vuelta de Instagram trae `?finish=<inicio de sesión>` o `?error=<código>`.
     validateSearch: loginReturnSearch,
     component: inConfig(() => <SocialChannelPage channel="instagram" />),
   }),
@@ -350,7 +355,7 @@ const storeChildren = [
   createRoute({
     getParentRoute: () => storeRoute,
     path: "/settings/integrations/messenger",
-    // La vuelta de Facebook trae `?choose=<selección>`, `?connected=1` o `?error=<código>`.
+    // La vuelta de Facebook trae `?finish=<inicio de sesión>` o `?error=<código>`.
     validateSearch: loginReturnSearch,
     component: inConfig(() => <SocialChannelPage channel="messenger" />),
   }),

@@ -1,5 +1,5 @@
 {
-  "id": "efb18136-9d52-4588-997f-0542e1b0a7c0",
+  "id": "c1536104-569c-428a-8194-7a5d83cbb5b6",
   "prevId": "d31658b0-cd61-463c-bfb9-94787945cafb",
   "version": "7",
   "dialect": "postgresql",
@@ -11680,9 +11680,36 @@
           "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": true
+        },
+        "code_enc": {
+          "name": "code_enc",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "finish_id": {
+          "name": "finish_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
         }
       },
       "indexes": {
+        "social_login_finish_uidx": {
+          "name": "social_login_finish_uidx",
+          "columns": [
+            {
+              "expression": "finish_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
         "social_login_expires_idx": {
           "name": "social_login_expires_idx",
           "columns": [
@@ -15857,7 +15884,7 @@
         },
         "store_whatsapp_lost_check": {
           "name": "store_whatsapp_lost_check",
-          "value": "(\"store_whatsapp\".\"lost_at\" is null) = (\"store_whatsapp\".\"lost_reason\" is null) and (\"store_whatsapp\".\"lost_reason\" is null or lost_reason in ('access_removed','disconnected_in_app','primary_inactivity','companion_inactivity','business_downgrade','number_changed','re_registered','token','unknown'))"
+          "value": "(\"store_whatsapp\".\"lost_at\" is null) = (\"store_whatsapp\".\"lost_reason\" is null) and (\"store_whatsapp\".\"lost_reason\" is null or lost_reason in ('access_removed','disconnected_in_app','primary_inactivity','companion_inactivity','business_downgrade','number_changed','re_registered','token','unknown','not_registered'))"
         },
         "store_whatsapp_ids_check": {
           "name": "store_whatsapp_ids_check",

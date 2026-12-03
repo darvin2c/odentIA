@@ -1008,6 +1008,8 @@ function noticeState(event: OrderEvent): string {
   if (d.sentByYou)
     return `enviado por usted desde su WhatsApp, por ${event.actorName ?? "alguien del equipo"}`
   if (d.opened) return "se abrió en el WhatsApp del celular para enviarlo"
+  // Si el servidor dice por qué no salió, se muestra eso y no un texto fijo que puede ser falso.
+  if (event.deliveryError) return event.deliveryError
   return event.deliveryStatus ? receiptWords[event.deliveryStatus] : "Sin enviar"
 }
 

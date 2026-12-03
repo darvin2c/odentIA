@@ -321,6 +321,8 @@ export interface RepeatedReceipt {
 
 export interface OrderEvent {
   deliveryStatus?: keyof typeof import("./message-delivery").receiptWords | null
+  /** Por qué no salió un aviso: «No se pudo avisar por WhatsApp: …» o «Ya no correspondía: …». */
+  deliveryError?: string | null
   id: string
   action:
     | "created"

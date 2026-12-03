@@ -30,7 +30,7 @@ import sharp from "sharp"
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest"
 import { createApp } from "./app.js"
 import { DEMO_STORE_ID } from "./seed.js"
-import { DEMO_STORE, sendWhatsApp, type WhatsAppDeps } from "./whatsapp.js"
+import { DEMO_STORE, retryRegistrations, sendWhatsApp, type WhatsAppDeps } from "./whatsapp.js"
 
 const ACCOUNT = "https://api.gestoria.test"
 const WEB = "https://app.gestoria.test"
@@ -346,7 +346,11 @@ describe("conectar con Facebook", () => {
   it("con lo que devuelve la ventana de Meta queda conectado, conserva su app y prepara el número", async () => {
     const sent = await signup()
     expect(sent.status).toBe(200)
-    expect(sent.json).toEqual({ displayNumber: "+51 987 654 321", verifiedName: "Calzados Rosa" })
+    expect(sent.json).toEqual({
+      displayNumber: "+51 987 654 321",
+      verifiedName: "Calzados Rosa",
+      registered: true,
+    })
     await settle()
     const [row] = await db.ownerDb
       .select()
@@ -418,17 +422,45 @@ describe("conectar con Facebook", () => {
     expect((await signup("rosa", { number: "new" })).status).toBe(200)
     await settle()
     expect(again).toBe(pin)
-    // Si Meta no deja registrarlo, no queda conectado.
+    const [connected] = await db.ownerDb
+      .select()
+      .from(storeWhatsapp)
+      .where(eq(storeWhatsapp.storeId, storeId))
+    // Si Meta no deja registrarlo, no se conecta y lo de antes sigue igual.
     meta.set(`POST /v25.0/${NUMBER_ID}/register`, () =>
       json({ error: { code: 100, message: "Invalid parameter" } }, 400),
     )
     const refused = await signup("rosa", { number: "new" })
     expect(refused.json.error.code).toBe("SIGNUP_REGISTER")
-    const left = await db.ownerDb
+    const [left] = await db.ownerDb
       .select()
       .from(storeWhatsapp)
       .where(eq(storeWhatsapp.storeId, storeId))
-    expect(left).toHaveLength(0)
+    expect(left).toMatchObject({ connectedAt: connected!.connectedAt, lostAt: null })
+    // Si Meta no responde, queda «por registrar» (no sale nada) y la vuelta de cada hora reintenta
+    // con el mismo PIN.
+    meta.set(`POST /v25.0/${NUMBER_ID}/register`, () =>
+      json({ error: { code: 2, message: "Service temporarily unavailable" } }, 503),
+    )
+    const pending = await signup("rosa", { number: "new" })
+    expect(pending.status).toBe(200)
+    expect(pending.json.registered).toBe(false)
+    const status = await call("rosa", "GET", `${base}/whatsapp`)
+    expect(status.json.lost).toMatchObject({ reason: "not_registered" })
+    let retried = ""
+    meta.set(`POST /v25.0/${NUMBER_ID}/register`, (_url, init) => {
+      retried = (JSON.parse(String(init.body)) as Json).pin
+      return json({ success: true })
+    })
+    expect(await retryRegistrations(db.ownerDb, deps)).toEqual({ registered: 1, failed: 0 })
+    await settle()
+    expect(retried).toBe(pin)
+    const [registered] = await db.ownerDb
+      .select()
+      .from(storeWhatsapp)
+      .where(eq(storeWhatsapp.storeId, storeId))
+    expect(registered?.lostAt).toBeNull()
+    await db.ownerDb.delete(storeWhatsapp).where(eq(storeWhatsapp.storeId, storeId))
     // Vuelve como estaba: el número de la app del celular.
     expect((await signup()).status).toBe(200)
     await settle()
@@ -862,7 +894,10 @@ describe("los avisos del pedido", () => {
     const stopped = await lateNotice("reminder", order!.id)
     const going = await lateNotice("on_the_way", order!.id)
     // «Salió el envío» sale solo si el pedido sigue en camino al enviarlo.
-    await db.ownerDb.update(saleOrder).set({ state: "on_the_way" }).where(eq(saleOrder.id, order!.id))
+    await db.ownerDb
+      .update(saleOrder)
+      .set({ state: "on_the_way" })
+      .where(eq(saleOrder.id, order!.id))
     await sendWhatsApp(db.ownerDb, deps)
     await db.ownerDb.update(saleOrder).set({ state: "to_pay" }).where(eq(saleOrder.id, order!.id))
     const sends = await db.ownerDb.select().from(whatsappSend)
@@ -883,7 +918,10 @@ describe("los avisos del pedido", () => {
         true,
       ),
     ]
-    await db.ownerDb.update(saleOrder).set({ state: "delivered" }).where(eq(saleOrder.id, order!.id))
+    await db.ownerDb
+      .update(saleOrder)
+      .set({ state: "delivered" })
+      .where(eq(saleOrder.id, order!.id))
     const stale = await lateNotice("on_the_way", order!.id)
     asked.length = 0
     await sendWhatsApp(db.ownerDb, deps)
@@ -897,6 +935,40 @@ describe("los avisos del pedido", () => {
     })
     expect(asked.filter((a) => a.url.pathname.endsWith("/messages"))).toHaveLength(0)
     await db.ownerDb.update(saleOrder).set({ state: "to_pay" }).where(eq(saleOrder.id, order!.id))
+  })
+
+  it("de un pedido anulado sí sale la devolución (y que se anuló, y su comprobante)", async () => {
+    const [order] = await db.ownerDb.select().from(saleOrder).where(eq(saleOrder.storeId, storeId))
+    const before = order!.state
+    await db.ownerDb
+      .update(saleOrder)
+      .set({ state: "cancelled", cancelReason: "La clienta se arrepintió" })
+      .where(eq(saleOrder.id, order!.id))
+    const chat = await ensureChat()
+    const [saved] = await db.ownerDb
+      .insert(conversationMessage)
+      .values({
+        storeId,
+        conversationId: chat.id,
+        author: "person",
+        actorUserId: "system:orders",
+        text: "Te devolvimos S/ 120 de tu pedido.",
+        delivery: "unsent",
+        detail: { orderNotice: "refunded", orderId: order!.id },
+      })
+      .returning({ id: conversationMessage.id })
+    asked.length = 0
+    await sendWhatsApp(db.ownerDb, deps)
+    const [send] = await db.ownerDb
+      .select()
+      .from(whatsappSend)
+      .where(eq(whatsappSend.messageId, saved!.id))
+    expect(send?.state).toBe("sent")
+    expect(asked.filter((a) => a.url.pathname.endsWith("/messages"))).toHaveLength(1)
+    await db.ownerDb
+      .update(saleOrder)
+      .set({ state: before, cancelReason: null })
+      .where(eq(saleOrder.id, order!.id))
   })
 
   it("pasadas 24 horas, un aviso sin mensaje aprobado no espera y queda en la historia del pedido", async () => {

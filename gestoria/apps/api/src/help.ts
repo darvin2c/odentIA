@@ -2251,7 +2251,7 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
         id: "argos-como-salen",
         q: "¿Cuándo salen los mensajes de Argos?",
         a: [
-          "Argos sigue el horario y los topes de la tienda. Si la clienta escribió en las últimas 24 horas, Sofi puede responder en el chat. Pasadas las 24 horas se necesita una plantilla. Mientras WhatsApp esté desconectado, los mensajes quedan escritos en su conversación, en cola.",
+          "Argos sigue el horario y los topes de la tienda. Si la clienta escribió en las últimas 24 horas, Sofi puede responder en el chat. Pasadas las 24 horas se necesita una plantilla. Mientras WhatsApp esté desconectado no sale nada, y lo escrito en ese tiempo no se envía al volver a conectar: revisa la Bandeja y escríbele de nuevo.",
         ],
         needs: "reports.view",
         screen: "argos",
@@ -2342,7 +2342,7 @@ export const ARGOS_HELP_WAITING: HelpGroup = {
       id: "argos-como-salen",
       q: "¿Cuándo salen los mensajes de Argos?",
       a: [
-        "Argos sigue el horario y los topes de la tienda. Si la clienta escribió en las últimas 24 horas, Sofi puede responder en el chat. Pasadas las 24 horas se necesita una plantilla. Mientras WhatsApp esté desconectado, los mensajes quedan escritos en su conversación, en cola.",
+        "Argos sigue el horario y los topes de la tienda. Si la clienta escribió en las últimas 24 horas, Sofi puede responder en el chat. Pasadas las 24 horas se necesita una plantilla. Mientras WhatsApp esté desconectado no sale nada, y lo escrito en ese tiempo no se envía al volver a conectar: revisa la Bandeja y escríbele de nuevo.",
       ],
       needs: "reports.view",
       screen: "reportes",

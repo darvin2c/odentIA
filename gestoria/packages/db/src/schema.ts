@@ -3892,10 +3892,7 @@ export const socialConnection = pgTable(
     adAccountId: text("ad_account_id"),
     /** Messenger va siempre por Facebook; Instagram, por Instagram Login o por su página. */
     via: text("via").$type<SocialVia>().notNull().default("facebook"),
-    connectedWith: text("connected_with")
-      .$type<SocialConnectedWith>()
-      .notNull()
-      .default("own_app"),
+    connectedWith: text("connected_with").$type<SocialConnectedWith>().notNull().default("own_app"),
     /** Cuándo vence la clave (la de Instagram Login dura 60 días y se renueva sola). */
     tokenExpiresAt: timestamp("token_expires_at", { withTimezone: true }),
     /** Se cayó: Meta ya no acepta la conexión. Lo anota el sistema; volver a conectar lo limpia. */
@@ -3935,9 +3932,17 @@ export const socialLogin = pgTable(
     channel: text("channel").$type<"instagram" | "messenger">().notNull(),
     publish: boolean("publish").notNull().default(false),
     expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    /**
+     * Lo que devolvió Meta, cifrado, hasta que quien empezó lo termine con su sesión: la vuelta no
+     * lo cambia (una URL de Meta mandada a otra persona no conecta su cuenta en otra tienda).
+     */
+    codeEnc: text("code_enc"),
+    /** El id con que la app termina la conexión (`?finish=`): no es el `state` firmado. */
+    finishId: uuid("finish_id"),
   },
   (table) => [
     check("social_login_channel_check", inList("channel", ["instagram", "messenger"])),
+    uniqueIndex("social_login_finish_uidx").on(table.finishId),
     index("social_login_expires_idx").on(table.expiresAt),
   ],
 )
@@ -3978,6 +3983,9 @@ export const WHATSAPP_LOST_REASONS = [
   "re_registered",
   "token",
   "unknown",
+  // Un número nuevo que Meta no confirmó haber registrado: no sale nada hasta registrarlo (la
+  // vuelta de cada hora lo reintenta con el PIN guardado).
+  "not_registered",
 ] as const
 export type WhatsappLostReason = (typeof WHATSAPP_LOST_REASONS)[number]
 
@@ -5298,12 +5306,18 @@ export const storeReturnPolicy = pgTable(
       .notNull()
       .default("customer"),
     /** Si vino fallado: qué se ofrece, quién paga el envío y cuándo se devuelve su dinero. */
-    faultOffer: text("fault_offer").$type<(typeof FAULT_OFFERS)[number]>().notNull().default("choice"),
+    faultOffer: text("fault_offer")
+      .$type<(typeof FAULT_OFFERS)[number]>()
+      .notNull()
+      .default("choice"),
     faultShipping: text("fault_shipping")
       .$type<(typeof PICKUP_PAYERS)[number]>()
       .notNull()
       .default("store"),
-    faultWhen: text("fault_when").$type<(typeof REFUND_WHEN)[number]>().notNull().default("on_review"),
+    faultWhen: text("fault_when")
+      .$type<(typeof REFUND_WHEN)[number]>()
+      .notNull()
+      .default("on_review"),
     /** La nota para la clienta, tal cual (opcional). */
     note: text("note"),
     /** Desde cuándo Sofi la usa («Usar esta política»); nulo: todavía no promete nada. */

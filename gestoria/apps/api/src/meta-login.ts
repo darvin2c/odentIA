@@ -1,4 +1,4 @@
-import { createHmac, randomBytes, timingSafeEqual } from "node:crypto"
+import { createHmac, randomBytes, randomUUID, timingSafeEqual } from "node:crypto"
 import { type Db, socialConnection, socialLogin, socialPageSelection } from "@gestoria/db"
 import {
   buildInstagramLoginUrl,
@@ -12,7 +12,7 @@ import {
   subscribeAppToInstagram,
   subscribeAppToPage,
 } from "@odentia/channels"
-import { and, eq, gt, inArray, lt, ne } from "drizzle-orm"
+import { and, eq, gt, inArray, isNull, lt, ne } from "drizzle-orm"
 import { z } from "zod"
 import type { Person } from "./account.js"
 import { lockSettings } from "./pilot-meta.js"
@@ -144,28 +144,37 @@ function backTo(webURL: string, channel: "instagram" | "messenger"): Back {
       : `${web}/`
 }
 
-/**
- * Toma la vuelta (una sola vez): la tienda, la persona y si vence. Devuelve también el error si no
- * se puede seguir.
- */
-async function takeLogin(
-  ownerDb: Db,
-  deps: WhatsAppDeps,
-  channel: "instagram" | "messenger",
-  state: string,
-) {
-  const key = deps.secretsKey
-  const nonce = key ? nonceOf(key, state) : null
-  if (!nonce) return null
-  const [row] = await ownerDb.delete(socialLogin).where(eq(socialLogin.nonce, nonce)).returning()
-  if (!row || row.channel !== channel) return null
-  const now = deps.now?.() ?? new Date()
-  return { ...row, expired: row.expiresAt.getTime() <= now.getTime() }
+/** Cada código del contrato con su estado HTTP y lo que lee la persona. */
+const LOGIN_ERRORS: Record<LoginErrorCode, [400 | 403 | 409 | 410 | 502, string]> = {
+  cancelled: [400, "Cancelaste la conexión en Meta. No se conectó nada."],
+  personal_account: [
+    400,
+    "Esa cuenta de Instagram es personal. Pásala a profesional en Instagram y vuelve a conectar.",
+  ],
+  taken: [409, "Esa cuenta ya está conectada en otra tienda."],
+  no_pages: [
+    400,
+    "No marcaste ninguna página en Facebook. Vuelve a conectar y marca la de tu tienda.",
+  ],
+  not_admin: [403, "No administras esa página. Pide a quien la administra que la conecte."],
+  missing_permission: [400, "Faltó dar un permiso en Meta. Vuelve a conectar y deja todo marcado."],
+  not_enabled: [
+    409,
+    "Meta todavía no habilita este botón para tu cuenta. Mientras tanto, conéctalo con tu propia app de Meta: Soporte te ayuda.",
+  ],
+  meta_down: [502, "Meta no respondió. Inténtalo de nuevo en un momento."],
+  expired: [410, "Pasaron más de 10 minutos o ya se usó esta conexión. Vuelve a conectar."],
+  failed: [400, "No se pudo conectar. Vuelve a intentarlo."],
+}
+
+/** El error del contrato: `error.code` en mayúsculas (CANCELLED, TAKEN…) y su mensaje. */
+export function loginError(code: LoginErrorCode) {
+  const [status, message] = LOGIN_ERRORS[code]
+  return new StoreError(status, code.toUpperCase(), message)
 }
 
 /** Lo que dijo Meta, en el código que lee la app. */
 function errorCodeOf(error: unknown): LoginErrorCode {
-  if (error instanceof StoreError) return error.code === "TAKEN" ? "taken" : "failed"
   if (error instanceof MetaSignupError) {
     if (error.transient) return "meta_down"
     if (error.code === 10 || (error.code !== null && error.code >= 200 && error.code <= 299))
@@ -181,86 +190,179 @@ function refusedCode(input: Callback): LoginErrorCode {
     : "not_enabled"
 }
 
-/** La persona de la vuelta, para entrar con las reglas de la tienda (sin sesión: viene del `nonce`). */
-const personOf = (userId: string): Person => ({ userId, email: "", name: "" })
+const codeContext = (storeId: string) => `${storeId}:meta:login-code`
 
 /**
- * La vuelta de Instagram Login: la cuenta profesional con la que entró queda conectada con el
- * botón (`via: "instagram"`), con su clave de 60 días (se renueva sola) y la app suscrita a sus
- * avisos. Reemplaza el Instagram que tenía la tienda.
+ * La vuelta de Meta, sin sesión. NO cambia el código con Meta: lo guarda cifrado en el intento y
+ * vuelve a la app con un id opaco (`?finish=<id>`, que no es el `state`). Lo termina
+ * `finishSocialLogin` con la sesión de quien lo empezó: así, una ventana de Meta abierta por otra
+ * persona (alguien le mandó la dirección) no conecta su cuenta en una tienda ajena.
  */
-export async function finishInstagramLogin(
-  appDb: Db,
+export async function returnFromMeta(
   ownerDb: Db,
   deps: WhatsAppDeps,
   webURL: string,
+  channel: "instagram" | "messenger",
   input: Callback,
 ): Promise<string> {
-  const back = backTo(webURL, "instagram")
-  const login = await takeLogin(ownerDb, deps, "instagram", input.state)
-  if (!login) return back(null, {})
-  const fail = (code: LoginErrorCode) => back(login.storeId, { error: code })
-  if (login.expired) return fail("expired")
-  if (input.error || !input.code) return fail(refusedCode(input))
-  const app = deps.instagramApp
+  const back = backTo(webURL, channel)
   const key = deps.secretsKey
-  if (!app || !key || !deps.apiURL) return fail("not_enabled")
-  const graphVersion = deps.app?.graphVersion ?? deps.graphVersion ?? "v25.0"
-  try {
-    // Antes de hablar con Meta: la persona sigue pudiendo cambiar la configuración.
-    await inStore(appDb, personOf(login.userId), login.storeId, "settings", async () => {})
-    const account = await completeInstagramLoginCode(
-      { ...app, graphVersion },
-      { code: input.code, redirectUri: redirectUri(deps, "instagram") },
-      deps,
+  const nonce = key ? nonceOf(key, input.state) : null
+  if (!key || !nonce) return back(null, {})
+  const [row] = await ownerDb
+    .select()
+    .from(socialLogin)
+    .where(
+      and(
+        eq(socialLogin.nonce, nonce),
+        eq(socialLogin.channel, channel),
+        isNull(socialLogin.finishId),
+      ),
     )
-    if (
-      account.grantedPermissions &&
-      !account.grantedPermissions.includes("instagram_business_manage_messages")
-    )
-      return fail("missing_permission")
-    const [taken] = await ownerDb
-      .select({ storeId: socialConnection.storeId })
-      .from(socialConnection)
-      .where(
-        and(
-          eq(socialConnection.channel, "instagram"),
-          eq(socialConnection.accountId, account.userId),
-          ne(socialConnection.storeId, login.storeId),
-        ),
-      )
-    if (taken) return fail("taken")
-    await subscribeAppToInstagram({ graphVersion }, account.accessToken, deps)
-    const now = deps.now?.() ?? new Date()
-    await inStore(appDb, personOf(login.userId), login.storeId, "settings", async (tx) => {
-      await lockSettings(tx, login.storeId)
-      await saveLine(tx, login.storeId, "instagram", {
-        accountId: account.userId,
-        appId: app.appId,
-        displayName: account.username ? `@${account.username}` : account.userId,
-        connectedBy: login.userId,
-        scopes: account.grantedPermissions ?? [],
-        accessTokenEnc: sealSecret(
-          key,
-          socialContext(login.storeId, "instagram"),
-          JSON.stringify({ accessToken: account.accessToken }),
-        ),
-        via: "instagram",
-        connectedWith: "button",
-        tokenExpiresAt: new Date(
-          now.getTime() + (account.expiresInSeconds ?? 60 * 24 * 3600) * 1000,
-        ),
-      })
+  if (!row) return back(null, {})
+  const now = deps.now?.() ?? new Date()
+  const drop = () => ownerDb.delete(socialLogin).where(eq(socialLogin.nonce, nonce))
+  if (row.expiresAt.getTime() <= now.getTime()) {
+    await drop()
+    return back(row.storeId, { error: "expired" })
+  }
+  if (input.error || !input.code) {
+    await drop()
+    return back(row.storeId, { error: refusedCode(input) })
+  }
+  const finishId = randomUUID()
+  const [saved] = await ownerDb
+    .update(socialLogin)
+    .set({
+      finishId,
+      codeEnc: sealSecret(key, codeContext(row.storeId), input.code),
+      expiresAt: new Date(now.getTime() + LOGIN_TTL_MS),
     })
-    return back(login.storeId, { connected: "1" })
+    .where(and(eq(socialLogin.nonce, nonce), isNull(socialLogin.finishId)))
+    .returning({ nonce: socialLogin.nonce })
+  if (!saved) return back(null, {})
+  return back(row.storeId, { finish: finishId })
+}
+
+export const loginFinishInput = z.object({ loginId: z.string().trim().min(1).max(64) })
+
+/**
+ * Termina la conexión con la sesión de quien la empezó, en su tienda: toma el intento una sola vez
+ * y recién ahí cambia el código con Meta. Instagram queda conectado; Messenger deja sus páginas
+ * para elegir (`selectionId`) o, si era dar permiso de publicar, pone al día la página conectada.
+ * Otra persona con el mismo id: 403 `NOT_YOURS`, sin gastar el intento.
+ */
+export async function finishSocialLogin(
+  appDb: Db,
+  ownerDb: Db,
+  person: Person,
+  storeId: string,
+  channel: "instagram" | "messenger",
+  input: z.infer<typeof loginFinishInput>,
+  deps: WhatsAppDeps,
+): Promise<{ connected: Array<"instagram" | "messenger"> } | { selectionId: string }> {
+  await inStore(appDb, person, storeId, "settings", async () => {})
+  const key = deps.secretsKey
+  if (!key || !z.uuid().safeParse(input.loginId).success) throw loginError("expired")
+  const [row] = await ownerDb
+    .select()
+    .from(socialLogin)
+    .where(eq(socialLogin.finishId, input.loginId))
+  if (!row || row.channel !== channel) throw loginError("expired")
+  if (row.userId !== person.userId || row.storeId !== storeId)
+    throw new StoreError(
+      403,
+      "NOT_YOURS",
+      "Esta conexión la empezó otra persona o es de otra tienda. Vuelve a conectar desde tu cuenta.",
+    )
+  const [taken] = await ownerDb
+    .delete(socialLogin)
+    .where(
+      and(
+        eq(socialLogin.finishId, input.loginId),
+        eq(socialLogin.userId, person.userId),
+        eq(socialLogin.storeId, storeId),
+      ),
+    )
+    .returning()
+  const now = deps.now?.() ?? new Date()
+  if (!taken?.codeEnc || taken.expiresAt.getTime() <= now.getTime()) throw loginError("expired")
+  const code = openSecret(key, codeContext(storeId), taken.codeEnc)
+  try {
+    if (channel === "instagram") {
+      await connectInstagram(appDb, ownerDb, person, storeId, code, deps)
+      return { connected: ["instagram"] }
+    }
+    return await connectPages(appDb, ownerDb, person, storeId, code, taken.publish, deps)
   } catch (error) {
-    if (uniqueViolation(error, "social_connection_account_key")) return fail("taken")
+    if (uniqueViolation(error, "social_connection_account_key")) throw loginError("taken")
+    if (error instanceof StoreError) throw error
     console.warn(
-      "gestoria-api: la vuelta de Instagram no conectó",
+      "gestoria-api: la conexión con Meta no terminó",
       error instanceof Error ? error.message : error,
     )
-    return fail(errorCodeOf(error))
+    throw loginError(errorCodeOf(error))
   }
+}
+
+/**
+ * Instagram Login: la cuenta profesional con la que entró queda conectada con el botón
+ * (`via: "instagram"`), con su clave de 60 días (se renueva sola) y la app suscrita a sus avisos.
+ * Reemplaza el Instagram que tenía la tienda.
+ */
+async function connectInstagram(
+  appDb: Db,
+  ownerDb: Db,
+  person: Person,
+  storeId: string,
+  code: string,
+  deps: WhatsAppDeps,
+) {
+  const app = deps.instagramApp
+  const key = deps.secretsKey
+  if (!app || !key || !deps.apiURL) throw loginError("not_enabled")
+  const graphVersion = deps.app?.graphVersion ?? deps.graphVersion ?? "v25.0"
+  const account = await completeInstagramLoginCode(
+    { ...app, graphVersion },
+    { code, redirectUri: redirectUri(deps, "instagram") },
+    deps,
+  )
+  if (
+    account.grantedPermissions &&
+    !account.grantedPermissions.includes("instagram_business_manage_messages")
+  )
+    throw loginError("missing_permission")
+  const [taken] = await ownerDb
+    .select({ storeId: socialConnection.storeId })
+    .from(socialConnection)
+    .where(
+      and(
+        eq(socialConnection.channel, "instagram"),
+        eq(socialConnection.accountId, account.userId),
+        ne(socialConnection.storeId, storeId),
+      ),
+    )
+  if (taken) throw loginError("taken")
+  await subscribeAppToInstagram({ graphVersion }, account.accessToken, deps)
+  const now = deps.now?.() ?? new Date()
+  await inStore(appDb, person, storeId, "settings", async (tx) => {
+    await lockSettings(tx, storeId)
+    await saveLine(tx, storeId, "instagram", {
+      accountId: account.userId,
+      appId: app.appId,
+      displayName: account.username ? `@${account.username}` : account.userId,
+      connectedBy: person.userId,
+      scopes: account.grantedPermissions ?? [],
+      accessTokenEnc: sealSecret(
+        key,
+        socialContext(storeId, "instagram"),
+        JSON.stringify({ accessToken: account.accessToken }),
+      ),
+      via: "instagram",
+      connectedWith: "button",
+      tokenExpiresAt: new Date(now.getTime() + (account.expiresInSeconds ?? 60 * 24 * 3600) * 1000),
+    })
+  })
 }
 
 const sharedPages = z.array(
@@ -274,58 +376,42 @@ const sharedPages = z.array(
 const selectionContext = (storeId: string) => `${storeId}:meta:selection`
 
 /**
- * La vuelta de Facebook (Messenger): las páginas que marcó quedan 10 minutos para elegir una
- * (`?choose=`). Si era dar permiso de publicar a la página que ya está conectada, se pone al día su
- * clave y sus permisos (`?connected=1`).
+ * Facebook (Messenger): las páginas que marcó quedan 10 minutos para elegir una (`selectionId`).
+ * Si era dar permiso de publicar a la página que ya está conectada, se pone al día su clave y sus
+ * permisos.
  */
-export async function finishPagesLogin(
+async function connectPages(
   appDb: Db,
   ownerDb: Db,
+  person: Person,
+  storeId: string,
+  code: string,
+  publish: boolean,
   deps: WhatsAppDeps,
-  webURL: string,
-  input: Callback,
-): Promise<string> {
-  const back = backTo(webURL, "messenger")
-  const login = await takeLogin(ownerDb, deps, "messenger", input.state)
-  if (!login) return back(null, {})
-  const fail = (code: LoginErrorCode) => back(login.storeId, { error: code })
-  if (login.expired) return fail("expired")
-  if (input.error || !input.code) return fail(refusedCode(input))
+): Promise<{ connected: Array<"messenger"> } | { selectionId: string }> {
   const app = deps.app
   const key = deps.secretsKey
-  if (!app || !key || !deps.apiURL) return fail("not_enabled")
-  const person = personOf(login.userId)
-  try {
-    await inStore(appDb, person, login.storeId, "settings", async () => {})
-    const userToken = await exchangePagesCode(
-      app,
-      { code: input.code, redirectUri: redirectUri(deps, "messenger") },
-      deps,
-    )
-    const pages = await listSharedPages(app, userToken, deps)
-    if (pages.length === 0) return fail("no_pages")
-    if (login.publish) {
-      const updated = await refreshPageLines(appDb, person, login.storeId, pages, deps)
-      if (updated) return back(login.storeId, { connected: "1" })
-    }
-    const now = deps.now?.() ?? new Date()
-    const [selection] = await ownerDb
-      .insert(socialPageSelection)
-      .values({
-        storeId: login.storeId,
-        userId: login.userId,
-        pagesEnc: sealSecret(key, selectionContext(login.storeId), JSON.stringify(pages)),
-        expiresAt: new Date(now.getTime() + LOGIN_TTL_MS),
-      })
-      .returning({ id: socialPageSelection.id })
-    return back(login.storeId, { choose: selection!.id })
-  } catch (error) {
-    console.warn(
-      "gestoria-api: la vuelta de Facebook no conectó",
-      error instanceof Error ? error.message : error,
-    )
-    return fail(errorCodeOf(error))
-  }
+  if (!app || !key || !deps.apiURL) throw loginError("not_enabled")
+  const userToken = await exchangePagesCode(
+    app,
+    { code, redirectUri: redirectUri(deps, "messenger") },
+    deps,
+  )
+  const pages = await listSharedPages(app, userToken, deps)
+  if (pages.length === 0) throw loginError("no_pages")
+  if (publish && (await refreshPageLines(appDb, person, storeId, pages, deps)))
+    return { connected: ["messenger"] }
+  const now = deps.now?.() ?? new Date()
+  const [selection] = await ownerDb
+    .insert(socialPageSelection)
+    .values({
+      storeId,
+      userId: person.userId,
+      pagesEnc: sealSecret(key, selectionContext(storeId), JSON.stringify(pages)),
+      expiresAt: new Date(now.getTime() + LOGIN_TTL_MS),
+    })
+    .returning({ id: socialPageSelection.id })
+  return { selectionId: selection!.id }
 }
 
 /**
@@ -525,25 +611,32 @@ export async function choosePage(
           "Meta no dejó que gestorIA reciba los mensajes de esa página.",
         )
   }
-  const read = (instagramId?: string) =>
-    readFacebookPermissions(
-      { fetch: deps.fetch, token: `${app.appId}|${app.appSecret}` },
-      page.accessToken,
-      { pageId: page.id, ...(instagramId && { instagramId }) },
-    )
-      .then((r) => r.granted)
-      .catch(() => [] as string[])
-  const [pageScopes, instagramScopes] = await Promise.all([
-    read(),
-    withInstagram ? read(page.instagram!.id) : Promise.resolve([] as string[]),
-  ])
-  // Un solo uso: se toma antes de guardar (si dos lo eligen a la vez, solo uno sigue).
+  // Los permisos que dio: de ellos depende responder, publicar y anunciar. Si Meta no los dice,
+  // se pregunta otra vez; si sigue sin decirlos, no se guarda en blanco: se dice que Meta no respondió.
+  const read = async (instagramId?: string) => {
+    for (let attempt = 0; attempt < 2; attempt++)
+      try {
+        return (
+          await readFacebookPermissions(
+            { fetch: deps.fetch, token: `${app.appId}|${app.appSecret}` },
+            page.accessToken,
+            { pageId: page.id, ...(instagramId && { instagramId }) },
+          )
+        ).granted
+      } catch {}
+    throw loginError("meta_down")
+  }
+  const pageScopes = await read()
+  if (!pageScopes.includes("pages_messaging")) throw loginError("missing_permission")
+  const instagramScopes = withInstagram ? await read(page.instagram!.id) : []
+  // Un solo uso: se toma antes de guardar (si dos lo eligen a la vez, solo uno sigue) y vuelve a
+  // quedar si el guardado falla (la base de la aplicación no ve esta tabla: van aparte).
   const [used] = await ownerDb
     .delete(socialPageSelection)
     .where(
       and(eq(socialPageSelection.id, selectionId), eq(socialPageSelection.userId, person.userId)),
     )
-    .returning({ id: socialPageSelection.id })
+    .returning()
   if (!used) throw goneError()
   const credentials = JSON.stringify({ pageId: page.id, pageAccessToken: page.accessToken })
   const connected: Array<"messenger" | "instagram"> = ["messenger"]
@@ -579,6 +672,11 @@ export async function choosePage(
       }
     })
   } catch (error) {
+    await ownerDb
+      .insert(socialPageSelection)
+      .values(used)
+      .onConflictDoNothing()
+      .catch(() => console.warn("gestoria-api: no se pudo devolver la selección de páginas"))
     if (uniqueViolation(error, "social_connection_account_key")) throw taken()
     throw error
   }

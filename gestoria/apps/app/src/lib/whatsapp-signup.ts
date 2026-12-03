@@ -92,5 +92,7 @@ export const LOST_WORDS: Record<string, string> = {
   number_changed: "Se cambió el número en la app del celular.",
   re_registered: "El número se registró de nuevo o pasó a otro celular.",
   token: "Meta ya no acepta el permiso que diste a gestorIA.",
+  not_registered:
+    "Meta todavía no terminó de registrar tu número nuevo. gestorIA lo vuelve a intentar sola cada hora; mientras tanto no salen mensajes.",
   unknown: "Meta avisó que se cortó la conexión.",
 }

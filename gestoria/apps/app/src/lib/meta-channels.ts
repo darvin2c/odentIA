@@ -60,7 +60,7 @@ export interface SocialLine {
 
 export interface SocialChannels {
   /** El servidor tiene la configuración de cada botón; sin ella no se ofrece. */
-  buttons: { instagram: boolean; messenger: boolean }
+  buttons: { instagram: boolean; messenger: boolean; messengerPublish?: boolean }
   lines: SocialLine[]
 }
 
@@ -178,7 +178,9 @@ export type LoginError =
 
 const NOTHING = "No se conectó nada."
 
-export function loginErrorWords(code: string, channel: SocialChannel): string {
+export function loginErrorWords(rawCode: string, channel: SocialChannel): string {
+  // `?error=` trae el código en minúsculas y `login/finish`, en mayúsculas: se leen igual.
+  const code = rawCode.toLowerCase()
   switch (code) {
     case "cancelled":
       return channel === "instagram"
@@ -195,7 +197,9 @@ export function loginErrorWords(code: string, channel: SocialChannel): string {
     case "not_admin":
       return "Para conectar la página tienes que ser su administradora. Pide a quien la administra que la conecte."
     case "missing_permission":
-      return "Facebook no conectó nada porque quitaste un permiso. Acepta todos."
+      return `${channel === "instagram" ? "Instagram" : "Facebook"} no conectó nada porque quitaste un permiso. Acepta todos.`
+    case "not_yours":
+      return "Este enlace lo empezó otra persona. Vuelve a conectar desde aquí."
     case "not_enabled":
       return "Meta todavía no habilita este botón para tu cuenta. Mientras tanto, conéctalo con tu propia app de Meta: Soporte te ayuda."
     case "meta_down":
@@ -209,20 +213,35 @@ export function loginErrorWords(code: string, channel: SocialChannel): string {
 
 /** Qué se recuerda al volver con un error: «Con tu propia app» en vez de «Volver a intentar». */
 export function loginErrorNeedsOwnApp(code: string): boolean {
-  return code === "not_enabled"
+  return code.toLowerCase() === "not_enabled"
+}
+
+/** Lo que pasa mientras un chat está caído, igual en los tres canales. */
+export const LOST_STILL =
+  "Mientras esté caído, no salen mensajes ni avisos. Al volver a conectar, revisa la Bandeja: lo que escribiste mientras tanto no se envió."
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
+/** Un identificador de la dirección (`finish`, `choose`) solo vale si es un uuid. */
+export function isUuid(value: unknown): value is string {
+  return typeof value === "string" && UUID.test(value)
 }
 
 /** La vuelta de Meta: lo que trae la dirección tras `?` (`connected`, `choose`, `error`). */
 export function readLoginReturn(search: Record<string, unknown>): {
   connected: boolean
+  /** La elección de página (uuid), si la hay. */
   choose: string | null
+  /** El inicio de sesión que la pantalla termina con `login/finish` (uuid). */
+  finish: string | null
   error: string | null
 } {
-  const text = (value: unknown) => (typeof value === "string" && value ? value : null)
+  const code = typeof search.error === "string" && /^[A-Za-z_]{1,40}$/.test(search.error)
   return {
     connected: search.connected === "1" || search.connected === 1 || search.connected === true,
-    choose: text(search.choose),
-    error: text(search.error),
+    choose: isUuid(search.choose) ? search.choose : null,
+    finish: isUuid(search.finish) ? search.finish : null,
+    error: code ? (search.error as string) : null,
   }
 }
 

@@ -21,14 +21,17 @@ export async function lockSettings(tx: Db, storeId: string) {
 
 async function requireDisconnected(tx: Db, storeId: string) {
   await lockSettings(tx, storeId)
+  // Solo lo conectado con la app propia (sus claves): lo del botón usa la app de gestorIA.
   const [line] = await tx
     .select({ id: storeWhatsapp.storeId })
     .from(storeWhatsapp)
-    .where(eq(storeWhatsapp.storeId, storeId))
+    .where(and(eq(storeWhatsapp.storeId, storeId), eq(storeWhatsapp.connectedWith, "keys")))
   const [social] = await tx
     .select({ channel: socialConnection.channel })
     .from(socialConnection)
-    .where(eq(socialConnection.storeId, storeId))
+    .where(
+      and(eq(socialConnection.storeId, storeId), eq(socialConnection.connectedWith, "own_app")),
+    )
     .limit(1)
   if (line || social)
     throw new StoreError(
@@ -117,9 +120,7 @@ export async function pilotStatus(
   return {
     state: row.verifiedAt ? "verified" : "pending",
     appId: row.appId,
-    webhookUrl: deps.apiURL
-      ? `${deps.apiURL.replace(/\/$/, "")}/webhooks/meta/${storeId}`
-      : null,
+    webhookUrl: deps.apiURL ? `${deps.apiURL.replace(/\/$/, "")}/webhooks/meta/${storeId}` : null,
     verifyToken,
   }
 }

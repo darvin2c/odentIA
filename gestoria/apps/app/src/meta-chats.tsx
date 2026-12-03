@@ -21,7 +21,7 @@ import {
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { Link, useNavigate, useSearch } from "@tanstack/react-router"
 import { Camera, Check, Copy, ExternalLink, MessageCircle, MessagesSquare } from "lucide-react"
-import { type ReactNode, useEffect, useState } from "react"
+import { type ReactNode, useEffect, useRef, useState } from "react"
 import { z } from "zod"
 import { IntegrationsCrumb } from "./integrations-crumb"
 import { ApiError, api } from "./lib/api"
@@ -31,6 +31,7 @@ import {
   canReconnect,
   defaultPage,
   handle,
+  LOST_STILL,
   loginErrorNeedsOwnApp,
   loginErrorWords,
   lostWords,
@@ -223,6 +224,9 @@ export function LostBox({
         Tu {CHANNEL_NAMES[channel]} se desconectó{at ? ` ${when(at)}` : ""}.
       </p>
       <p>{lostWords(channel, reason)}</p>
+      <p className="text-muted-foreground">
+        Los chats que ya llegaron se quedan en la Bandeja. {LOST_STILL}
+      </p>
       {action ? <div className="flex flex-wrap gap-2">{action}</div> : null}
     </div>
   )
@@ -283,33 +287,63 @@ export function SocialChannelPage({ channel }: { channel: SocialChannel }) {
     queryKey: SOCIAL_KEY(storeId),
     queryFn: () => api<SocialChannels>(`/api/stores/${storeId}/social-channels`),
   })
-  const login = useLogin(storeId, channel)
-  const [leaving, setLeaving] = useState(false)
-
-  // Lo que trajo la vuelta ya se leyó: la dirección queda limpia y un refresco no lo repite.
-  useEffect(() => {
-    if (back.connected || back.error)
-      void navigate({
-        to: `/s/$id/settings/integrations/${channel}`,
-        params: { id: storeId },
-        search: {},
-        replace: true,
-      })
-  }, [back.connected, back.error, channel, navigate, storeId])
-
+  const queryClient = useQueryClient()
   const data = social.data
   const line = data?.lines.find((item) => item.channel === channel)
   const lost = line?.lost ?? null
   const state = !data ? null : lost ? "lost" : line ? "connected" : "none"
-  const reconnectChannel: SocialChannel = line?.via === "facebook" ? "messenger" : channel
-  const buttonOn = data?.buttons[reconnectChannel] ?? false
+  // Un Instagram unido a la página entra, vuelve a entrar y publica por el login de Messenger.
+  const loginChannel: SocialChannel = line?.via === "facebook" ? "messenger" : channel
+  const login = useLogin(storeId, loginChannel)
+  const buttonOn = data?.buttons[loginChannel] ?? false
+  const publishOn = loginChannel === "messenger" && Boolean(data?.buttons.messengerPublish)
+  const [leaving, setLeaving] = useState(false)
+  // Lo que trajo la vuelta de Meta: el aviso de error, la elección de página y «quedó conectada».
+  const [notice, setNotice] = useState<string | null>(back.error)
+  const [justConnected, setJustConnected] = useState(back.connected)
+  const [selection, setSelection] = useState<string | null>(back.choose)
+  const [finishing, setFinishing] = useState(Boolean(back.finish && canEdit))
+  const started = useRef(false)
 
-  if (back.choose && channel === "messenger" && canEdit)
+  // La vuelta ya se leyó: la dirección queda limpia, y `finish` se manda una sola vez (el servidor
+  // lo toma una sola vez: recargar no lo repite porque ya no está en la dirección).
+  useEffect(() => {
+    if (!(back.finish || back.error || back.connected || back.choose)) return
+    void navigate({
+      to: `/s/$id/settings/integrations/${channel}`,
+      params: { id: storeId },
+      search: {},
+      replace: true,
+    })
+    if (!back.finish || !canEdit || started.current) return
+    started.current = true
+    api<{ connected?: string[]; selectionId?: string }>(`${BASE(storeId, channel)}/login/finish`, {
+      method: "POST",
+      body: { loginId: back.finish },
+    })
+      .then(async (done) => {
+        await queryClient.invalidateQueries({ queryKey: SOCIAL_KEY(storeId) })
+        if (done.selectionId) setSelection(done.selectionId)
+        else setJustConnected(true)
+      })
+      .catch((error: unknown) => setNotice(error instanceof ApiError ? error.code : "FAILED"))
+      .finally(() => setFinishing(false))
+  }, [back, canEdit, channel, navigate, queryClient, storeId])
+
+  if (selection && channel === "messenger" && canEdit)
     return (
       <>
         <IntegrationsCrumb name={name} />
         <StoreHeader title="Messenger" />
-        <PagePicker storeId={storeId} selectionId={back.choose} />
+        <PagePicker
+          storeId={storeId}
+          selectionId={selection}
+          onBack={() => setSelection(null)}
+          onDone={() => {
+            setSelection(null)
+            setJustConnected(true)
+          }}
+        />
       </>
     )
 
@@ -335,12 +369,12 @@ export function SocialChannelPage({ channel }: { channel: SocialChannel }) {
     <>
       <IntegrationsCrumb name={name} />
       <StoreHeader title={name} />
-      {back.error ? (
+      {notice ? (
         <PageNotice
           tone="alarma"
           label="No se conectó"
           action={
-            loginErrorNeedsOwnApp(back.error) ? (
+            loginErrorNeedsOwnApp(notice) ? (
               <Button
                 variant="outline"
                 className="min-h-11"
@@ -356,11 +390,15 @@ export function SocialChannelPage({ channel }: { channel: SocialChannel }) {
             ) : undefined
           }
         >
-          {loginErrorWords(back.error, channel)}
+          {loginErrorWords(notice, channel)}
         </PageNotice>
       ) : null}
       <ChannelCard channel={channel} state={state}>
-        {social.isPending ? (
+        {finishing ? (
+          <SkeletonRegion message="Conectando…">
+            <p className="text-sm text-muted-foreground">Conectando…</p>
+          </SkeletonRegion>
+        ) : social.isPending ? (
           <SkeletonRegion message={`Cargando tu ${name}`}>
             <div className="h-16 animate-pulse rounded-lg bg-muted" />
           </SkeletonRegion>
@@ -376,10 +414,11 @@ export function SocialChannelPage({ channel }: { channel: SocialChannel }) {
             channel={channel}
             line={line}
             lines={data?.lines ?? []}
-            justConnected={back.connected}
+            justConnected={justConnected}
             canEdit={canEdit}
             reconnect={reconnect}
             buttonOn={buttonOn}
+            publishOn={publishOn}
             onLoginPublish={() => login.mutate(true)}
             onChangePage={() => login.mutate(false)}
             busy={login.isPending}
@@ -503,6 +542,7 @@ function ConnectedSocial({
   canEdit,
   reconnect,
   buttonOn,
+  publishOn,
   onLoginPublish,
   onChangePage,
   busy,
@@ -516,6 +556,7 @@ function ConnectedSocial({
   canEdit: boolean
   reconnect: ReactNode
   buttonOn: boolean
+  publishOn: boolean
   onLoginPublish: () => void
   onChangePage: () => void
   busy: boolean
@@ -554,7 +595,7 @@ function ConnectedSocial({
           channel={channel}
           line={line}
           canEdit={canEdit}
-          buttonOn={buttonOn}
+          publishOn={publishOn}
           busy={busy}
           onPublish={onLoginPublish}
         />
@@ -588,7 +629,7 @@ function PermissionsBox({
   channel,
   line,
   canEdit,
-  buttonOn,
+  publishOn,
   busy,
   onPublish,
 }: {
@@ -596,10 +637,20 @@ function PermissionsBox({
   channel: SocialChannel
   line: SocialLine
   canEdit: boolean
-  buttonOn: boolean
+  /** Se puede pedir el permiso de publicar: por el login de Messenger con su configuración. */
+  publishOn: boolean
   busy: boolean
   onPublish: () => void
 }) {
+  const queryClient = useQueryClient()
+  const review = useMutation({
+    mutationFn: () => api(`/api/stores/${storeId}/meta/permissions`, { method: "POST" }),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: SOCIAL_KEY(storeId) })
+      toast.success("Permisos revisados.")
+    },
+    onError: (error) => toast.error(submitErrorMessage(error)),
+  })
   const permissions = line.permissions
   const publish =
     channel === "instagram" ? permissions.instagramPublish : permissions.facebookPublish
@@ -620,7 +671,7 @@ function PermissionsBox({
               ? "Lo que te escriben a tu Instagram llega a la Bandeja."
               : "Lo que te escriben a la página llega a la Bandeja."
           }
-          allowed
+          allowed={line.verified}
         />
         <PermissionRow
           title={
@@ -631,7 +682,7 @@ function PermissionsBox({
           detail="Desde cada promoción, con un toque. Sin este permiso, copias el texto y bajas la imagen."
           allowed={publish}
           action={
-            !publish && canEdit && buttonOn && line.connectedWith === "button" ? (
+            !publish && canEdit && publishOn && line.connectedWith === "button" ? (
               <Button variant="outline" className="min-h-11" disabled={busy} onClick={onPublish}>
                 Permitir publicar
               </Button>
@@ -659,6 +710,21 @@ function PermissionsBox({
           />
         ) : null}
       </ul>
+      {line.connectedWith === "own_app" && canEdit ? (
+        <div className="border-t px-4 py-3">
+          <Button
+            variant="outline"
+            className="min-h-11"
+            disabled={review.isPending}
+            onClick={() => review.mutate()}
+          >
+            Revisar permisos
+          </Button>
+          <p className="mt-1 text-muted-foreground">
+            Con tu app, los permisos los das en Meta. Si los cambiaste, revísalos aquí.
+          </p>
+        </div>
+      ) : null}
       {choosing ? (
         <AdAccountDrawer
           storeId={storeId}
@@ -808,8 +874,17 @@ function DisconnectSocial({
 }
 
 /** Al volver de Facebook: elegir cuál de las páginas es la de la tienda. */
-function PagePicker({ storeId, selectionId }: { storeId: string; selectionId: string }) {
-  const navigate = useNavigate()
+function PagePicker({
+  storeId,
+  selectionId,
+  onBack,
+  onDone,
+}: {
+  storeId: string
+  selectionId: string
+  onBack: () => void
+  onDone: () => void
+}) {
   const queryClient = useQueryClient()
   const social = useQuery({
     queryKey: SOCIAL_KEY(storeId),
@@ -819,7 +894,7 @@ function PagePicker({ storeId, selectionId }: { storeId: string; selectionId: st
     queryKey: ["messenger-selection", storeId, selectionId],
     queryFn: () =>
       api<{ expiresAt: string; pages: PickPage[] }>(
-        `/api/stores/${storeId}/social-channels/messenger/selection/${selectionId}`,
+        `/api/stores/${storeId}/social-channels/messenger/selection/${encodeURIComponent(selectionId)}`,
       ),
     retry: false,
   })
@@ -833,32 +908,16 @@ function PagePicker({ storeId, selectionId }: { storeId: string; selectionId: st
   const connect = useMutation({
     mutationFn: () =>
       api<{ connected: string[] }>(
-        `/api/stores/${storeId}/social-channels/messenger/selection/${selectionId}`,
+        `/api/stores/${storeId}/social-channels/messenger/selection/${encodeURIComponent(selectionId)}`,
         { method: "POST", body: { pageId: chosen, alsoInstagram: offer && !alsoOff } },
       ),
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: SOCIAL_KEY(storeId) })
-      void navigate({
-        to: "/s/$id/settings/integrations/messenger",
-        params: { id: storeId },
-        search: { connected: "1" },
-        replace: true,
-      })
+      onDone()
     },
   })
   const back = (
-    <Button
-      variant="outline"
-      className="min-h-11"
-      render={
-        <Link
-          to="/s/$id/settings/integrations/messenger"
-          params={{ id: storeId }}
-          search={{}}
-          replace
-        />
-      }
-    >
+    <Button variant="outline" className="min-h-11" onClick={onBack}>
       Volver a intentar
     </Button>
   )
@@ -1356,7 +1415,12 @@ function AppDrawer({
       onClose()
     },
   })
-  const surface = useFormSurface(form)
+  const surface = useFormSurface(form, {
+    formMessage: (error) =>
+      error instanceof ApiError && error.code === "CONNECTED"
+        ? "Hay un canal conectado con tu app de antes. Para cambiar la app, abre ese canal (WhatsApp, Instagram o Messenger), toca «Desconectar» y vuelve a intentarlo."
+        : null,
+  })
   return (
     <FormDrawer
       className="[&_input]:min-h-11 [&_button]:min-h-11 [&_button]:min-w-11"

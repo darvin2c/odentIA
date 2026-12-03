@@ -6,7 +6,7 @@ import {
   refreshSignupToken,
 } from "@odentia/channels"
 import { and, eq, isNotNull, isNull, lt } from "drizzle-orm"
-import { markSocialLost } from "./meta-lost.js"
+import { markSocialLost, probeSocial } from "./meta-lost.js"
 import { openSecret, sealSecret } from "./secrets.js"
 import { socialContext } from "./social-channels.js"
 import { markLost, type WhatsAppDeps } from "./whatsapp.js"
@@ -42,10 +42,12 @@ export async function renewMetaTokens(ownerDb: Db, deps: WhatsAppDeps) {
     )
   for (const row of instagram) {
     const context = socialContext(row.storeId, "instagram")
+    let currentToken = ""
     try {
       const { accessToken } = JSON.parse(openSecret(key, context, row.accessTokenEnc)) as {
         accessToken: string
       }
+      currentToken = accessToken
       const fresh = await refreshInstagramLoginToken(accessToken, { fetch: deps.fetch })
       await ownerDb
         .update(socialConnection)
@@ -68,8 +70,25 @@ export async function renewMetaTokens(ownerDb: Db, deps: WhatsAppDeps) {
         )
       run.renewed++
     } catch (error) {
-      if (error instanceof ConnectionRejectedError) {
-        await markSocialLost(ownerDb, row.storeId, "instagram", "token", row.connectedAt)
+      // Se cayó solo si Meta lo dice con su código o si la clave ya venció: un límite de ritmo
+      // u otro error se reintenta en la vuelta siguiente.
+      const expired = Boolean(row.tokenExpiresAt && row.tokenExpiresAt <= now)
+      const reason =
+        error instanceof ConnectionRejectedError && currentToken
+          ? ((await probeSocial(
+              {
+                host: "instagram",
+                graphVersion: deps.app?.graphVersion ?? deps.graphVersion ?? "v25.0",
+                path: "me?fields=user_id",
+                token: currentToken,
+              },
+              deps.fetch,
+            )) ?? (expired ? "token" : null))
+          : expired
+            ? "token"
+            : null
+      if (reason) {
+        await markSocialLost(ownerDb, row.storeId, "instagram", reason, row.connectedAt)
         run.lost++
       } else run.failed++
     }

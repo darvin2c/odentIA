@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest"
 import {
   canReconnect,
   defaultPage,
+  isUuid,
+  loginErrorNeedsOwnApp,
   loginErrorWords,
   lostWords,
   offerInstagram,
@@ -85,18 +87,35 @@ describe("la fila de cada chat en Integraciones", () => {
 })
 
 describe("los textos de la vuelta de Meta", () => {
-  it("lee connected, choose y error de la dirección", () => {
-    expect(readLoginReturn({ connected: "1" })).toEqual({
-      connected: true,
-      choose: null,
-      error: null,
-    })
-    expect(readLoginReturn({ choose: "abc", error: "" })).toEqual({
+  const ID = "6a1d2401-9c3b-4f0e-8a77-1b2c3d4e5f60"
+
+  it("lee finish, choose y error de la dirección, y solo acepta uuid", () => {
+    expect(readLoginReturn({ finish: ID })).toEqual({
       connected: false,
-      choose: "abc",
+      choose: null,
+      finish: ID,
       error: null,
     })
+    expect(readLoginReturn({ choose: ID, error: "" }).choose).toBe(ID)
     expect(readLoginReturn({ error: "taken" }).error).toBe("taken")
+    // Lo que no es uuid no pasa, ni se manda al servidor.
+    expect(readLoginReturn({ finish: "../x", choose: "123" })).toMatchObject({
+      finish: null,
+      choose: null,
+    })
+    expect(readLoginReturn({ error: "<script>" }).error).toBeNull()
+    expect(isUuid(ID)).toBe(true)
+    expect(isUuid("abc")).toBe(false)
+  })
+
+  it("los errores de login/finish en mayúsculas dicen lo mismo que ?error=", () => {
+    expect(loginErrorWords("TAKEN", "messenger")).toBe(loginErrorWords("taken", "messenger"))
+    expect(loginErrorWords("NOT_YOURS", "instagram")).toBe(
+      "Este enlace lo empezó otra persona. Vuelve a conectar desde aquí.",
+    )
+    expect(loginErrorWords("MISSING_PERMISSION", "instagram")).toContain("Instagram no conectó")
+    expect(loginErrorWords("MISSING_PERMISSION", "messenger")).toContain("Facebook no conectó")
+    expect(loginErrorNeedsOwnApp("NOT_ENABLED")).toBe(true)
   })
 
   it("cada código tiene su texto sin códigos de Meta", () => {

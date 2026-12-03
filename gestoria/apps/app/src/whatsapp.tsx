@@ -173,15 +173,6 @@ function NotConnected({
       {lost ? (
         <>
           <LostBox channel="whatsapp" at={lost.at} reason={lost.reason} />
-          <dl className="grid gap-3 sm:grid-cols-3">
-            <Fact label="Los chats que ya llegaron">Se quedan en la Bandeja.</Fact>
-            <Fact label="Lo que te escriban ahora">
-              Llega solo a tu celular. Sofi no responde por WhatsApp.
-            </Fact>
-            <Fact label="Los avisos del pedido">
-              Quedan esperando y salen al reconectar, si todavía sirven.
-            </Fact>
-          </dl>
         </>
       ) : null}
       {!canEdit ? (
