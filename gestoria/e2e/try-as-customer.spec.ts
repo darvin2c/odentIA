@@ -363,7 +363,7 @@ test("en el teléfono la prueba es un cajón, y la vista previa muestra celular 
   await page.goto(`${BASE}/catalog/${product.id}`)
   await page.getByRole("button", { name: "Vista previa" }).click()
   const preview = page.getByRole("dialog", { name: "Vista previa" })
-  await expect(preview.getByText("En la vitrina, por link")).toBeVisible()
+  await expect(preview.getByText("En la tienda en línea")).toBeVisible()
   await expect(preview.getByText("En WhatsApp, cuando la piden")).toBeVisible()
   await shot(page, "vista-previa-celular-1440")
   await preview

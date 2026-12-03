@@ -9,7 +9,7 @@ import { ACCOUNT, API_PORT, STORE_ID, WEB, type Who } from "./environment"
  * RustFS (`server.ts`):
  * - «Agregar desde fotos»: elegir fotos reales, «Mirar», lo punteado (✦), el precio que pone la
  *   persona, «Ver cómo queda» y «Guardar y abrir la ficha».
- * - En la ficha, «Completar»: la pregunta en amarillo se responde a un toque y queda guardada.
+ * - En la ficha, «Escribir con IA»: la pregunta en amarillo se responde a un toque y queda guardada.
  * - «Cargar muchos»: «Juntar con IA» dice lo que vio, sin frenar nada.
  * - Ventas ve la ficha sin propuestas para usar.
  * Escritorio y 390 px, claro y oscuro. Las capturas van a `gestoria/e2e/capturas/`.
@@ -82,7 +82,12 @@ test("«Nuevo producto»: la IA propone, el precio lo pone la persona y se crea 
   await expect(page.getByLabel("Categoría", { exact: true })).toHaveValue("Zapatillas")
   await expect(page.getByText(/La IA propone \d+ cosas/)).toBeVisible()
   // El color propuesto sale en su campo y debajo de sus fotos: basta con verlo una vez.
-  await expect(page.getByRole("listitem").filter({ hasText: /^negra/ }).first()).toBeVisible()
+  await expect(
+    page
+      .getByRole("listitem")
+      .filter({ hasText: /^negra/ })
+      .first(),
+  ).toBeVisible()
   await expect(page.getByText("Lo pones tú. La IA nunca propone precios.")).toBeVisible()
   // Lo que no se ve, con sus opciones, ahí mismo.
   const fit = page.getByRole("radiogroup", { name: "Cómo calza" })
@@ -122,12 +127,12 @@ test("«Nuevo producto»: la IA propone, el precio lo pone la persona y se crea 
   expect(events.map((e: { action: string }) => e.action)).toContain("created")
 })
 
-test("en la ficha, «Completar» vuelve a mirar y pregunta lo que falta", async ({ page }) => {
+test("en la ficha, «Escribir con IA» vuelve a mirar y pregunta lo que falta", async ({ page }) => {
   await as("rosa")
   await json("PATCH", `${STORE}/products/${productId}`, { industryData: { horma: null } })
   await page.setViewportSize(DESKTOP)
   await page.goto(`${BASE}/catalog/${productId}`)
-  await page.locator("#texto").getByRole("button", { name: "Completar" }).click()
+  await page.getByRole("button", { name: "Escribir", exact: true }).click()
   const question = page.getByRole("group", { name: "¿Cómo calza? No se ve en las fotos." })
   await expect(question).toBeVisible({ timeout: 30_000 })
   await shot(page, "ia-4-ficha-pregunta-1440")
@@ -198,7 +203,7 @@ test("Ventas ve la ficha y no tiene propuestas para usar", async ({ page }) => {
   await page.setViewportSize(DESKTOP)
   await page.goto(`${BASE}/catalog/${productId}`)
   await expect(page.getByRole("heading", { name: "Zapatilla de lona negra" })).toBeVisible()
-  await expect(page.getByRole("button", { name: "Completar" })).toHaveCount(0)
+  await expect(page.getByRole("button", { name: "Escribir", exact: true })).toHaveCount(0)
   await expect(page.getByRole("button", { name: "Aplicar todos" })).toHaveCount(0)
   await as("rosa")
 })

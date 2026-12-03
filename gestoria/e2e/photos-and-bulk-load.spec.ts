@@ -96,14 +96,15 @@ test("la ficha: subir, ordenar, la foto de cada color y el video", async ({ page
       await photo("negra.jpg", 30, 30, 30),
       await photo("caja.jpg", 200, 170, 120),
     ])
-  await expect(page.getByText("Agregaste 3 fotos")).toBeVisible({ timeout: 30_000 })
-  const items = card.getByRole("listitem")
-  await expect(items.filter({ hasText: "Portada" })).toHaveCount(1)
-  await expect(card.getByRole("listitem", { name: /^Foto \d/ })).toHaveCount(3)
   const ids = async () =>
     ((await json("GET", `${STORE}/products/${productId}/media`)).photos as { id: string }[]).map(
       (p) => p.id,
     )
+  // Suben de a una, cada una con su estado: al final quedan las tres.
+  await expect.poll(async () => (await ids()).length, { timeout: 30_000 }).toBe(3)
+  const items = card.getByRole("listitem")
+  await expect(items.filter({ hasText: "Portada" })).toHaveCount(1)
+  await expect(card.getByRole("listitem", { name: /^Foto \d/ })).toHaveCount(3)
   const [first, second, third] = await ids()
 
   // Con el teclado: Alt y la flecha mueven la tercera antes de la segunda.
@@ -124,18 +125,13 @@ test("la ficha: subir, ordenar, la foto de cada color y el video", async ({ page
   await expect(page.getByText("Cambiaste la portada")).toBeVisible()
   await expect.poll(ids).toEqual([third, first, second])
 
-  // La que manda Sofi cuando piden la negra: desde el menú de la foto.
-  await card.getByRole("button", { name: "Opciones de la foto 3" }).click()
-  await page.getByRole("menuitem", { name: /Cuando pidan «negra»/ }).click()
-  await expect(card.getByRole("listitem", { name: /la que manda Sofi de negra/ })).toBeVisible()
+  // La que manda Sofi: la primera de cada color; la ★ es solo la portada. Una pestaña por color.
+  await expect(card.getByText(/La primera de cada color es la que manda Sofi/)).toBeVisible()
+  await card.getByRole("tab", { name: "negra" }).click()
   await expect(
-    page
-      .getByRole("status")
-      .filter({ hasText: /^Guardado$/ })
-      .first(),
-  ).toBeVisible({
-    timeout: 15_000,
-  })
+    card.getByText("La primera es la que manda Sofi cuando preguntan por «negra»."),
+  ).toBeVisible()
+  await card.getByRole("tab", { name: "Todas" }).click()
 
   // El video corto: se prepara en el navegador y queda con su duración.
   await card.locator('input[type="file"]:not([capture])').setInputFiles({
