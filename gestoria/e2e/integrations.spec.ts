@@ -5,7 +5,9 @@ const BASE = `/s/${STORE_ID}/settings`
 const MP = `${BASE}/integrations/mercado-pago`
 const CULQI = `${BASE}/integrations/culqi`
 test.describe.configure({ mode: "serial" })
-test("lo conectado arriba, «Agregar conexión» con lo demás, «Cambiar a esta» y Cobros que lleva aquí", async ({ page }) => {
+test("lo conectado arriba, «Agregar conexión» con lo demás, «Cambiar a esta» y Cobros que lleva aquí", async ({
+  page,
+}) => {
   await fetch(`${ACCOUNT}/__como/rosa`, { method: "POST" })
   const mp = (over: Record<string, unknown> = {}) => ({
     provider: "mercadopago",
@@ -46,6 +48,36 @@ test("lo conectado arriba, «Agregar conexión» con lo demás, «Cambiar a esta
       },
     }),
   )
+  // Instagram y Messenger de la tienda: Messenger se cayó porque cambió la contraseña de Facebook.
+  const permissions = {
+    facebookPublish: false,
+    instagramPublish: false,
+    facebookInsights: false,
+    instagramInsights: false,
+    ads: false,
+    adAccountId: null,
+  }
+  await page.route(/\/api\/stores\/[^/]+\/social-channels$/, (route) =>
+    route.fulfill({
+      json: {
+        buttons: { instagram: true, messenger: true, messengerPublish: false },
+        lines: [
+          {
+            channel: "messenger",
+            name: "Calzados Rosa",
+            accountId: "100200300",
+            via: "facebook",
+            connectedWith: "button",
+            connectedAt: "2026-11-20T15:00:00.000Z",
+            connectedByName: "Rosa",
+            verified: false,
+            lost: { at: "2026-12-01T16:21:00.000Z", reason: "password_changed" },
+            permissions,
+          },
+        ],
+      },
+    }),
+  )
   for (const width of [1440, 390]) {
     await page.setViewportSize({ width, height: 900 })
     // Lienzo «Cobros sin país», tablero 05: arriba solo lo conectado; lo demás, en «Agregar conexión».
@@ -65,8 +97,16 @@ test("lo conectado arriba, «Agregar conexión» con lo demás, «Cambiar a esta
       await expect(page.getByText("Cobras en línea con")).toHaveCount(0)
       await expect(page.getByText("Otras pasarelas")).toHaveCount(0)
       await expect(page.getByText("Conectado · 0")).toHaveCount(0)
+      // Lienzo «Conectar WhatsApp, Instagram y Messenger», tablero 03: las tres filas siempre.
+      const chats = page.getByRole("region", { name: "Tus chats con clientas" })
+      for (const channel of ["WhatsApp", "Instagram", "Messenger"])
+        await expect(chats.getByRole("heading", { name: channel, exact: true })).toBeVisible()
+      await expect(chats.getByText("Se cayó", { exact: true })).toBeVisible()
+      await expect(
+        chats.getByRole("link", { name: "Volver a conectar Messenger" }),
+      ).toHaveAttribute("href", `${BASE}/integrations/messenger`)
       if (gateway && label && action) {
-        const connected = page.getByRole("region", { name: /^Conectado · \d+$/ })
+        const connected = page.getByRole("region", { name: "Para cobrar en línea" })
         const row = connected
           .getByRole("listitem")
           .filter({ has: page.getByRole("heading", { name: "Mercado Pago", exact: true }) })
@@ -131,7 +171,7 @@ test("lo conectado arriba, «Agregar conexión» con lo demás, «Cambiar a esta
     await page.goto(`${BASE}/integrations`)
     await expect(
       page
-        .getByRole("region", { name: /^Conectado · \d+$/ })
+        .getByRole("region", { name: "Para cobrar en línea" })
         .getByRole("heading", { name: "Culqi", exact: true }),
     ).toHaveCount(0)
     await page.goto(`${BASE}/integrations?connect=gateway`)
@@ -162,6 +202,9 @@ test("Ventas no abre la lista ni las páginas de conexión", async ({ page }) =>
     ["payment-gateways/culqi", "DELETE"],
     ["payment-gateways/in-use", "PUT"],
     ["whatsapp", "GET"],
+    ["social-channels", "GET"],
+    ["meta-app", "GET"],
+    ["social-channels/instagram/login", "POST"],
   ] as const) {
     const response = await fetch(
       `http://127.0.0.1:${API_PORT}/api/stores/${STORE_ID}/${resource}`,
@@ -185,6 +228,9 @@ test("Ventas no abre la lista ni las páginas de conexión", async ({ page }) =>
   for (const path of [
     "integrations",
     "integrations/whatsapp",
+    "integrations/instagram",
+    "integrations/messenger",
+    "integrations/instagram/own-app",
     "integrations/mercado-pago",
     "integrations/culqi",
   ]) {
