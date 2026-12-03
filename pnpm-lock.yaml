@@ -973,6 +973,9 @@ importers:
       '@odentia/contract':
         specifier: workspace:*
         version: link:../../../shared/packages/contract
+      '@odentia/text-format':
+        specifier: workspace:*
+        version: link:../../../shared/packages/text-format
       '@odentia/ui':
         specifier: workspace:*
         version: link:../../../shared/packages/ui

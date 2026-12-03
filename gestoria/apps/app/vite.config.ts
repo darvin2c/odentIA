@@ -17,6 +17,9 @@ export default defineConfig({
     // «Quitar el fondo» (`src/lib/background-removal.ts`): ONNX Runtime sin su motor dentro, que pesa más
     // que el tope por archivo del hosting; el motor se baja de su versión fija al pedirlo.
     conditions: ["onnxruntime-web-use-extern-wasm", ...defaultClientConditions],
+    // La app usa archivos de la API (`../api/src/description.ts`): lo que ellos importan se resuelve
+    // desde la app, porque al armarla solo se instalan las dependencias de la app.
+    dedupe: ["@odentia/text-format"],
   },
   // El worker de «Quitar el fondo» carga ONNX Runtime recién al usarlo: va como módulo.
   worker: { format: "es" },
