@@ -1098,7 +1098,8 @@ async function judge(
     const json = JSON.parse((reply.content ?? "").replace(/^```(?:json)?|```$/g, "").trim()) as {
       versiones: (Judged & { etiqueta: string })[]
     }
-    for (const v of json.versiones) judged.set(v.etiqueta, v)
+    // La etiqueta vuelve como «1», 1, «VERSIÓN 1» o «Versión 1»: cuenta solo su número.
+    for (const v of json.versiones) judged.set(String(v.etiqueta).replace(/\D/g, ""), v)
   } catch {
     // Sin JSON: el caso queda sin juez y se dice en el resumen.
   }
