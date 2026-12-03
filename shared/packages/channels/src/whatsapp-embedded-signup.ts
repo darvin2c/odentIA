@@ -10,6 +10,7 @@
 // Las formas de las respuestas son las que publica la documentación; donde esta
 // no las muestra completas se aceptan las variantes razonables y se dice.
 import { randomInt } from "node:crypto"
+import { GRAPH_TIMEOUT_MS } from "./meta-graph.js"
 import type { ChannelAdapterDeps } from "./protocol.js"
 
 /** La app de odentIA en Meta: la misma para todas las clínicas. */
@@ -80,6 +81,8 @@ export async function graph(
         ...(init.body !== undefined ? { "content-type": "application/json" } : {}),
       },
       ...(init.body !== undefined ? { body: JSON.stringify(init.body) } : {}),
+      // Sin respuesta a tiempo es el mismo «Meta no respondió» (transitorio) de una caída de la red.
+      signal: AbortSignal.timeout(GRAPH_TIMEOUT_MS),
     })
   } catch {
     // El motivo de la red no se copia: podría arrastrar la dirección con sus claves.

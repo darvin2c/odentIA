@@ -1,4 +1,4 @@
-import { metaGraphVersion } from "./meta-graph.js"
+import { GRAPH_THROTTLE_CODES, metaGraphVersion } from "./meta-graph.js"
 import type { ChannelAdapterDeps } from "./protocol.js"
 import { graph } from "./whatsapp-embedded-signup.js"
 
@@ -64,6 +64,14 @@ export async function rows(
   }
 }
 
+/**
+ * Códigos con que Meta dice que no hizo nada: 10 y 200 (permisos), 100 (dato
+ * inválido), 190 (clave), 803 (identificador que no existe) y 368 (bloqueo
+ * temporal por infringir normas de la plataforma). Con ellos la persona corrige
+ * y manda de nuevo; no queda en duda.
+ */
+const REJECTED_CODES = new Set([10, 100, 190, 200, 368, 803])
+
 export type MetaWriteResult = {
   /** Ruta, referencia local y hora permiten cotejar con Meta si falta el id. */
   path: string
@@ -96,6 +104,10 @@ export async function write(
   const row = answer.json && typeof answer.json === "object" ? (answer.json as GraphRow) : {}
   const code =
     row.error && typeof row.error === "object" && "code" in row.error ? row.error.code : null
+  // Por ritmo (o bloqueo temporal, 368) Meta no hizo nada aunque diga que es transitorio: no es duda, se
+  // rechaza y se manda de nuevo más tarde. Va antes de `is_transient`.
+  if (answer.status >= 400 && typeof code === "number" && (GRAPH_THROTTLE_CODES.has(code) || code === 368))
+    return { ...request, state: "rejected", code }
   if (
     row.error &&
     typeof row.error === "object" &&
@@ -103,7 +115,7 @@ export async function write(
     row.error.is_transient === true
   )
     return { ...request, state: "unknown" }
-  if (answer.status >= 400 && typeof code === "number" && [10, 100, 190, 200, 803].includes(code))
+  if (answer.status >= 400 && typeof code === "number" && REJECTED_CODES.has(code))
     return { ...request, state: "rejected", code }
   if (
     path.endsWith("/photos") &&

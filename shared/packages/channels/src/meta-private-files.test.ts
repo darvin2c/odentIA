@@ -1,6 +1,6 @@
 import { expect, it } from "vitest"
 import { instagramAdapter, messengerAdapter } from "./meta-messaging.js"
-import { ProviderRejectedError } from "./protocol.js"
+import { ProviderRejectedError, ProviderThrottledError } from "./protocol.js"
 import { whatsappCloudApiAdapter } from "./whatsapp-cloud-api.js"
 
 const file = new File(["%PDF-1.4"], "pedido.pdf", { type: "application/pdf" })
@@ -52,4 +52,51 @@ it("distingue una subida rechazada de un envío que perdió su confirmación", a
     })
   await expect(send(true)).rejects.toBeInstanceOf(ProviderRejectedError)
   await expect(send(false)).rejects.not.toBeInstanceOf(ProviderRejectedError)
+})
+
+it("a quien oculta su número se le envía el archivo por su BSUID, no por `to`", async () => {
+  const bodies: Record<string, unknown>[] = []
+  await whatsappCloudApiAdapter.sendFile!(config, "wa:PE.1349", file, {
+    fetch: async (_, init) => {
+      if (init?.body instanceof FormData) return Response.json({ id: "17" })
+      bodies.push(JSON.parse(String(init?.body)))
+      return Response.json({ messages: [{ id: "18" }] })
+    },
+  })
+  expect(bodies[0]).toMatchObject({ recipient: "PE.1349" })
+  expect(bodies[0]).not.toHaveProperty("to")
+})
+
+it("en WhatsApp solo jpeg y png salen como imagen y mp4 como video; lo demás, como documento", async () => {
+  const typeOf = async (mime: string) => {
+    let type = ""
+    await whatsappCloudApiAdapter.sendFile!(config, "wa:500", new File(["x"], "a.bin", { type: mime }), {
+      fetch: async (_, init) => {
+        if (init?.body instanceof FormData) return Response.json({ id: "17" })
+        type = JSON.parse(String(init?.body)).type
+        return Response.json({ messages: [{ id: "18" }] })
+      },
+    })
+    return type
+  }
+  expect(await typeOf("image/jpeg")).toBe("image")
+  expect(await typeOf("image/webp")).toBe("document")
+  expect(await typeOf("image/gif")).toBe("document")
+  expect(await typeOf("video/mp4")).toBe("video")
+  expect(await typeOf("video/webm")).toBe("document")
+})
+
+it("un límite de ritmo al enviar el archivo se puede reintentar; otro rechazo no", async () => {
+  const send = (code: number) =>
+    whatsappCloudApiAdapter.sendFile!(config, "wa:500", file, {
+      fetch: async (_, init) =>
+        init?.body instanceof FormData
+          ? Response.json({ id: "17" })
+          : Response.json({ error: { code, message: "x" } }, { status: 400 }),
+    })
+  await expect(send(130429)).rejects.toBeInstanceOf(ProviderThrottledError)
+  await expect(send(80007)).rejects.toBeInstanceOf(ProviderThrottledError)
+  const rejected = send(100)
+  await expect(rejected).rejects.toBeInstanceOf(ProviderRejectedError)
+  await expect(rejected).rejects.not.toBeInstanceOf(ProviderThrottledError)
 })

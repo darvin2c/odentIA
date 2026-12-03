@@ -1,3 +1,4 @@
+import { cutText } from "./meta-graph.js"
 import type { ChannelAdapterDeps } from "./protocol.js"
 import { postWhatsAppMessage, whatsappGraph } from "./whatsapp-cloud-api.js"
 
@@ -59,8 +60,7 @@ export type WhatsAppInteractive =
   /** Una foto con hasta 3 botones de respuesta. */
   | { type: "photo_buttons"; imageUrl: string; body: string; replies: WhatsAppReply[] }
 
-const cut = (value: string, max: number) =>
-  value.length > max ? `${value.slice(0, max - 1)}…` : value
+const cut = cutText
 
 const reply = (r: WhatsAppReply) => ({
   type: "reply",

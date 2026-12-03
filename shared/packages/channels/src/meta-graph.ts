@@ -34,6 +34,66 @@ export function graphRejectedPart(json: unknown): ConnectionRejectedPart | null 
   return null
 }
 
+/**
+ * Cuánto se espera la respuesta del Graph en una llamada (los archivos tienen su
+ * propio tope). Es holgado porque un envío con archivo hace que Meta baje la
+ * URL antes de responder: cortar antes dejaría en duda envíos que sí salieron.
+ */
+export const GRAPH_TIMEOUT_MS = 30_000
+
+/**
+ * Una llamada al Graph con tiempo límite. Si no responde a tiempo se lanza un
+ * `Error` común (no un rechazo): en un envío es un efecto ambiguo, que pudo
+ * salir o no, y quien lo recibe no lo reintenta como si fuera seguro.
+ */
+export async function fetchGraph(
+  fetchFn: typeof fetch,
+  url: string,
+  init: RequestInit,
+  what: string,
+): Promise<Response> {
+  try {
+    return await fetchFn(url, { ...init, signal: AbortSignal.timeout(GRAPH_TIMEOUT_MS) })
+  } catch (error) {
+    if (error instanceof Error && (error.name === "TimeoutError" || error.name === "AbortError")) {
+      throw new Error(`${what} no respondió a tiempo (${GRAPH_TIMEOUT_MS / 1000} s): no se sabe si llegó a hacerse`)
+    }
+    throw error
+  }
+}
+
+/**
+ * Códigos de error del Graph por límite de ritmo: de la app (4), de quien usa la
+ * app (17), de la página (32), del método (613) y por caso de uso de WhatsApp,
+ * páginas, Instagram y Messenger (80001, 80002, 80004, 80006, 80007). Meta no
+ * hizo nada: se puede intentar de nuevo más tarde sin duplicar.
+ * https://developers.facebook.com/docs/graph-api/overview/rate-limiting
+ */
+export const GRAPH_THROTTLE_CODES: ReadonlySet<number> = new Set([4, 17, 32, 613, 80001, 80002, 80004, 80006, 80007])
+
+/** Corta a `max` caracteres con «…» al final si se pasa (los límites de WhatsApp son por caracteres). */
+export const cutText = (value: string, max: number): string =>
+  value.length > max ? `${value.slice(0, max - 1)}…` : value
+
+/**
+ * El tipo con que WhatsApp recibe un archivo: imagen solo jpeg y png; audio
+ * aac, mp4, mpeg, amr y ogg; video mp4 y 3gpp. Todo lo demás (webp, gif, wav,
+ * webm…) va como documento: de otro modo Meta rechaza el envío.
+ * https://developers.facebook.com/docs/whatsapp/cloud-api/reference/media
+ */
+export function whatsappMediaType(mimeType: string): "image" | "audio" | "video" | "document" {
+  const mime = mimeType.split(";")[0]?.trim().toLowerCase() ?? ""
+  if (mime === "image/jpeg" || mime === "image/png") return "image"
+  if (["audio/aac", "audio/mp4", "audio/mpeg", "audio/amr", "audio/ogg"].includes(mime)) return "audio"
+  if (mime === "video/mp4" || mime === "video/3gpp") return "video"
+  return "document"
+}
+
+/** A quién va un mensaje de WhatsApp: el número en `to` o, si la persona lo oculta, su BSUID en `recipient` (ADR 0110). */
+export function whatsappRecipientOf(to: string): { to: string } | { recipient: string } {
+  return /^\d+$/.test(to) ? { to } : { recipient: to }
+}
+
 /** Lo que se pasa a `fetch` para respetar el tiempo límite (nada si no hay topes). */
 export function mediaSignal(limits: MediaDownloadLimits | undefined): { signal?: AbortSignal } {
   return limits ? { signal: AbortSignal.timeout(limits.timeoutMs) } : {}
