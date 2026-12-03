@@ -1,6 +1,9 @@
 import type { OrderState } from "./orders"
 import type { SaleState } from "./product"
+import type { CustomerPolicy } from "./return-policy"
 import { money } from "./store"
+
+export type { CustomerPolicy }
 
 /** Un tramo de la descripción y sus marcas (`apps/api/src/description.ts`). */
 export interface DescriptionSpan {
@@ -98,6 +101,8 @@ export interface Showcase {
     hasOnDelivery?: boolean
     returnHeadline?: string | null
     returnLine?: string | null
+    /** Las cuatro líneas que lee la clienta; nulo: la tienda todavía no eligió su política. */
+    returns?: CustomerPolicy | null
     /** Con qué se paga ya al tocar «Pagar ahora», en el orden de la tienda. */
     payNow: { id: string; name: string; kind: PaymentKind }[]
   }
@@ -120,6 +125,8 @@ export interface Showcase {
     answers: { question: string; answer: string }[]
     /** «Garantía: 18 meses»; nulo si el producto se vende sin garantía. */
     warranty: string | null
+    /** «Este producto: “solo cerrada y con su sello”», si tiene otra regla de cambios. */
+    returnRule?: string | null
     facts: { label: string; value: string }[]
     /** Cada dato en un solo lugar (tablero 07): cómo calza, la guía de tallas, cuidados, detalles. */
     sections: {

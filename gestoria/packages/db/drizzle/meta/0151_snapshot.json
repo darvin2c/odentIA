@@ -1,6 +1,6 @@
 {
-  "id": "023471c6-5301-4383-bd5a-7189eb9b4513",
-  "prevId": "11822854-517d-4a28-a478-53fb21fbdb8e",
+  "id": "6fe18c33-3814-47ec-b402-8636b113aded",
+  "prevId": "d31658b0-cd61-463c-bfb9-94787945cafb",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -7190,7 +7190,7 @@
         },
         "product_rubro_check": {
           "name": "product_rubro_check",
-          "value": "\"product\".\"rubro\" is null or rubro IN ('footwear','clothing','cosmetics','technology','home')"
+          "value": "\"product\".\"rubro\" is null or (rubro in ('footwear','clothing','cosmetics','technology','home') or rubro ~ '^own_[a-z0-9_]{1,36}$')"
         },
         "product_rubro_data_check": {
           "name": "product_rubro_data_check",
@@ -10619,6 +10619,13 @@
           "notNull": true,
           "default": 0
         },
+        "exchange_fee_cents": {
+          "name": "exchange_fee_cents",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
         "credit_id": {
           "name": "credit_id",
           "type": "uuid",
@@ -11035,7 +11042,7 @@
         },
         "sale_order_amounts_check": {
           "name": "sale_order_amounts_check",
-          "value": "\"sale_order\".\"delivery_cents\" between 0 and \"sale_order\".\"delivery_list_cents\" and \"sale_order\".\"subtotal_cents\" >= 0 and \"sale_order\".\"discount_cents\" >= 0 and \"sale_order\".\"gift_cents\" >= 0 and \"sale_order\".\"total_cents\" = \"sale_order\".\"subtotal_cents\" + \"sale_order\".\"delivery_cents\" - \"sale_order\".\"return_credit_cents\" - \"sale_order\".\"credit_cents\" and \"sale_order\".\"margin_used_cents\" between 0 and \"sale_order\".\"margin_cents\""
+          "value": "\"sale_order\".\"delivery_cents\" between 0 and \"sale_order\".\"delivery_list_cents\" and \"sale_order\".\"subtotal_cents\" >= 0 and \"sale_order\".\"discount_cents\" >= 0 and \"sale_order\".\"gift_cents\" >= 0 and \"sale_order\".\"total_cents\" = \"sale_order\".\"subtotal_cents\" + \"sale_order\".\"delivery_cents\" + \"sale_order\".\"exchange_fee_cents\" - \"sale_order\".\"return_credit_cents\" - \"sale_order\".\"credit_cents\" and \"sale_order\".\"margin_used_cents\" between 0 and \"sale_order\".\"margin_cents\""
         },
         "sale_order_credit_check": {
           "name": "sale_order_credit_check",
@@ -11043,7 +11050,7 @@
         },
         "sale_order_exchange_check": {
           "name": "sale_order_exchange_check",
-          "value": "\"sale_order\".\"return_credit_cents\" >= 0 and (\"sale_order\".\"exchange_of_id\" is not null or \"sale_order\".\"return_credit_cents\" = 0) and (\"sale_order\".\"exchange_of_id\" is null or \"sale_order\".\"exchange_of_id\" <> \"sale_order\".\"id\")"
+          "value": "\"sale_order\".\"return_credit_cents\" >= 0 and (\"sale_order\".\"exchange_of_id\" is not null or \"sale_order\".\"return_credit_cents\" = 0) and \"sale_order\".\"exchange_fee_cents\" >= 0 and (\"sale_order\".\"exchange_of_id\" is not null or \"sale_order\".\"exchange_fee_cents\" = 0) and (\"sale_order\".\"exchange_of_id\" is null or \"sale_order\".\"exchange_of_id\" <> \"sale_order\".\"id\")"
         },
         "sale_order_cancel_check": {
           "name": "sale_order_cancel_check",
@@ -11180,6 +11187,12 @@
         },
         "warranty": {
           "name": "warranty",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "return_rule": {
+          "name": "return_rule",
           "type": "jsonb",
           "primaryKey": false,
           "notNull": false
@@ -14663,6 +14676,103 @@
       },
       "isRLSEnabled": false
     },
+    "public.store_product_type": {
+      "name": "store_product_type",
+      "schema": "",
+      "columns": {
+        "store_id": {
+          "name": "store_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "key": {
+          "name": "key",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_by": {
+          "name": "created_by",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "store_product_type_name_idx": {
+          "name": "store_product_type_name_idx",
+          "columns": [
+            {
+              "expression": "store_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "lower(btrim(\"name\"))",
+              "asc": true,
+              "isExpression": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "store_product_type_store_id_fkey": {
+          "name": "store_product_type_store_id_fkey",
+          "tableFrom": "store_product_type",
+          "tableTo": "store",
+          "columnsFrom": [
+            "store_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "store_product_type_pkey": {
+          "name": "store_product_type_pkey",
+          "columns": [
+            "store_id",
+            "key"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "store_product_type_key_check": {
+          "name": "store_product_type_key_check",
+          "value": "key ~ '^own_[a-z0-9_]{1,36}$'"
+        },
+        "store_product_type_name_check": {
+          "name": "store_product_type_name_check",
+          "value": "char_length(btrim(\"store_product_type\".\"name\")) between 1 and 40"
+        }
+      },
+      "isRLSEnabled": false
+    },
     "public.store_return_policy": {
       "name": "store_return_policy",
       "schema": "",
@@ -14677,7 +14787,8 @@
           "name": "rubro",
           "type": "text",
           "primaryKey": false,
-          "notNull": true
+          "notNull": true,
+          "default": "'footwear'"
         },
         "exchanges": {
           "name": "exchanges",
@@ -14689,7 +14800,8 @@
           "name": "refunds",
           "type": "text",
           "primaryKey": false,
-          "notNull": true
+          "notNull": true,
+          "default": "'yes'"
         },
         "exchange_days": {
           "name": "exchange_days",
@@ -14750,25 +14862,29 @@
           "name": "not_exchanged",
           "type": "text[]",
           "primaryKey": false,
-          "notNull": true
+          "notNull": true,
+          "default": "'{}'::text[]"
         },
         "on_sale": {
           "name": "on_sale",
           "type": "text",
           "primaryKey": false,
-          "notNull": true
+          "notNull": true,
+          "default": "'normal'"
         },
         "money": {
           "name": "money",
           "type": "text",
           "primaryKey": false,
-          "notNull": true
+          "notNull": true,
+          "default": "'customer_choice'"
         },
         "offer_first": {
           "name": "offer_first",
           "type": "text",
           "primaryKey": false,
-          "notNull": true
+          "notNull": true,
+          "default": "'store_credit'"
         },
         "credit_months": {
           "name": "credit_months",
@@ -14780,7 +14896,8 @@
           "name": "return_shipping",
           "type": "text",
           "primaryKey": false,
-          "notNull": true
+          "notNull": true,
+          "default": "'fault'"
         },
         "free_exchanges": {
           "name": "free_exchanges",
@@ -14816,7 +14933,118 @@
           "name": "no_stock",
           "type": "text",
           "primaryKey": false,
-          "notNull": true
+          "notNull": true,
+          "default": "'other_credit_refund'"
+        },
+        "exchange_cost": {
+          "name": "exchange_cost",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'shipping'"
+        },
+        "exchange_fee_cents": {
+          "name": "exchange_fee_cents",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "exchange_fee_at_store": {
+          "name": "exchange_fee_at_store",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": true
+        },
+        "price_up": {
+          "name": "price_up",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'any'"
+        },
+        "price_down": {
+          "name": "price_down",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'credit'"
+        },
+        "credit_on": {
+          "name": "credit_on",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": true
+        },
+        "credit_days": {
+          "name": "credit_days",
+          "type": "smallint",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 7
+        },
+        "credit_pickup": {
+          "name": "credit_pickup",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'customer'"
+        },
+        "refund_on": {
+          "name": "refund_on",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
+        "refund_pickup": {
+          "name": "refund_pickup",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'customer'"
+        },
+        "fault_offer": {
+          "name": "fault_offer",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'choice'"
+        },
+        "fault_shipping": {
+          "name": "fault_shipping",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'store'"
+        },
+        "fault_when": {
+          "name": "fault_when",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'on_review'"
+        },
+        "note": {
+          "name": "note",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "adopted_at": {
+          "name": "adopted_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "reviewed": {
+          "name": "reviewed",
+          "type": "text[]",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'{}'::text[]"
         },
         "updated_by": {
           "name": "updated_by",
@@ -14859,6 +15087,153 @@
         "store_return_policy_numbers_check": {
           "name": "store_return_policy_numbers_check",
           "value": "\"store_return_policy\".\"exchange_days\" between 1 and 365 and \"store_return_policy\".\"refund_days\" between 1 and 365 and \"store_return_policy\".\"fault_days\" between 1 and 730 and (\"store_return_policy\".\"credit_months\" is null or \"store_return_policy\".\"credit_months\" in (6, 12)) and \"store_return_policy\".\"free_exchanges\" between 0 and 3 and (\"store_return_policy\".\"by_courier\" or \"store_return_policy\".\"at_store\" or \"store_return_policy\".\"by_agency\")"
+        },
+        "store_return_policy_lines_check": {
+          "name": "store_return_policy_lines_check",
+          "value": "exchange_cost IN ('free','shipping','fee') and price_up IN ('any','same_or_more') and price_down IN ('credit','refund','keep') and credit_pickup IN ('customer','store') and refund_pickup IN ('customer','store') and fault_offer IN ('choice','exchange_only','review') and fault_shipping IN ('customer','store') and fault_when IN ('on_review','on_pickup','fault_photo') and \"store_return_policy\".\"credit_days\" between 1 and 365 and \"store_return_policy\".\"exchange_fee_cents\" between 0 and 100000000 and (\"store_return_policy\".\"exchange_cost\" <> 'fee' or \"store_return_policy\".\"exchange_fee_cents\" > 0) and (\"store_return_policy\".\"note\" is null or char_length(btrim(\"store_return_policy\".\"note\")) between 1 and 300) and \"store_return_policy\".\"reviewed\" <@ array['lines','fault','how','rules','note']::text[]"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.store_return_rule": {
+      "name": "store_return_rule",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "store_id": {
+          "name": "store_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "position": {
+          "name": "position",
+          "type": "smallint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "target": {
+          "name": "target",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "category": {
+          "name": "category",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "product_id": {
+          "name": "product_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "group_key": {
+          "name": "group_key",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "kind": {
+          "name": "kind",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "days": {
+          "name": "days",
+          "type": "smallint",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "condition": {
+          "name": "condition",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_by": {
+          "name": "created_by",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "store_return_rule_store_idx": {
+          "name": "store_return_rule_store_idx",
+          "columns": [
+            {
+              "expression": "store_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "position",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "store_return_rule_store_id_fkey": {
+          "name": "store_return_rule_store_id_fkey",
+          "tableFrom": "store_return_rule",
+          "tableTo": "store",
+          "columnsFrom": [
+            "store_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "store_return_rule_product_fkey": {
+          "name": "store_return_rule_product_fkey",
+          "tableFrom": "store_return_rule",
+          "tableTo": "product",
+          "columnsFrom": [
+            "store_id",
+            "product_id"
+          ],
+          "columnsTo": [
+            "store_id",
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "store_return_rule_choices_check": {
+          "name": "store_return_rule_choices_check",
+          "value": "target IN ('category','product','on_sale','group') and kind IN ('none','exchange_only','exchange_or_credit','days','condition') and (\"store_return_rule\".\"target\" = 'category') = (\"store_return_rule\".\"category\" is not null) and (\"store_return_rule\".\"target\" = 'product') = (\"store_return_rule\".\"product_id\" is not null) and (\"store_return_rule\".\"target\" = 'group') = (\"store_return_rule\".\"group_key\" is not null) and (\"store_return_rule\".\"group_key\" is null or group_key IN ('opened','underwear','custom_made','broken_seal')) and (\"store_return_rule\".\"category\" is null or char_length(btrim(\"store_return_rule\".\"category\")) between 1 and 60) and (\"store_return_rule\".\"kind\" = 'days') = (\"store_return_rule\".\"days\" is not null) and (\"store_return_rule\".\"days\" is null or \"store_return_rule\".\"days\" between 1 and 365) and (\"store_return_rule\".\"kind\" = 'condition') = (\"store_return_rule\".\"condition\" is not null) and (\"store_return_rule\".\"condition\" is null or char_length(btrim(\"store_return_rule\".\"condition\")) between 3 and 200) and \"store_return_rule\".\"position\" between 0 and 49"
         }
       },
       "isRLSEnabled": false
@@ -15230,7 +15605,7 @@
       "checkConstraints": {
         "store_template_field_rubro_check": {
           "name": "store_template_field_rubro_check",
-          "value": "rubro IN ('footwear','clothing','cosmetics','technology','home')"
+          "value": "(rubro in ('footwear','clothing','cosmetics','technology','home') or rubro ~ '^own_[a-z0-9_]{1,36}$')"
         },
         "store_template_field_key_check": {
           "name": "store_template_field_key_check",

@@ -57,9 +57,6 @@ export interface SofiOverview {
 /** Lo que falta para que Sofi venda: va en naranja, arriba de «Lo que sabe». */
 export type SofiMissing = "delivery" | "payment" | "hours" | "policy"
 
-/** El rubro de la política de cambios: dice las palabras de la prueba y de «Lo que sabe». */
-export type StoreRubro = "footwear" | "clothing" | "cosmetics" | "technology" | "home"
-
 /**
  * «Lo que sabe» (lienzo «gestorIA · Sofi, solo lo suyo», tablero 04): todo lo de cara a la clienta
  * que Sofi lee, por de dónde sale, como lo dice el servidor (`sofi/sources.ts`).
@@ -67,14 +64,16 @@ export type StoreRubro = "footwear" | "clothing" | "cosmetics" | "technology" | 
 export interface SofiSources {
   deliveries: { id: string; name: string; kind: string; words: string[] }[]
   payments: { id: string; name: string; collection: PaymentCollection }[]
-  policy: { saved: boolean; rubro: StoreRubro; lines: string[] }
+  /** La política en uso (desde «Usar esta política»), en las frases que dice Sofi. */
+  policy: { saved: boolean; lines: string[] }
   store: {
     hours: string | null
     contact: { id: string; label: string }[]
     pickups: { name: string; details: string }[]
     issuesInvoices: boolean
   }
-  catalog: { onSale: number }
+  /** `sizes`: vende por tallas (algún producto tiene «Talla»). */
+  catalog: { onSale: number; sizes?: boolean }
   promotions: { id: string; name: string }[]
   missing: SofiMissing[]
 }

@@ -160,7 +160,7 @@ const ROSA: ConfigOverview = {
     },
   ],
   slots: 3,
-  returnPolicy: { saved: true, rubro: "footwear", exchangeDays: 7, refunds: "yes" },
+  returnPolicy: { saved: true, exchanges: true, exchangeDays: 7, creditOn: true, refundOn: false },
   team: {
     members: 3,
     invitations: 1,
@@ -198,7 +198,7 @@ const CARMEN: ConfigOverview = {
   payments: [{ name: "Yape", typeCode: "68", collection: "proof" }],
   deliveries: [],
   slots: 0,
-  returnPolicy: { saved: false, rubro: "footwear", exchangeDays: 7, refunds: "yes" },
+  returnPolicy: { saved: false, exchanges: true, exchangeDays: 7, creditOn: true, refundOn: false },
   team: { members: 1, invitations: 0, couriers: [], names: ["Carmen Huanca"], supportAsks: 0 },
   sofi: { enabled: false, tried: false, toAnswer: 0, toReview: 0 },
   whatsapp: null,
@@ -371,10 +371,10 @@ describe("cómo está cada parte", () => {
     })
     // Lo pendiente va junto a su punto; el estado de siempre, en la línea.
     expect(lines.sofi).toMatchObject({ summary: "Encendida", status: "Sin probar", pending: true })
-    // La política de cambios no frena la venta: dice cuál vale, sin punto.
+    // La política de cambios: sus tres sí o no y si Sofi ya la usa.
     expect(lines.politica).toMatchObject({
-      summary: "Cambios hasta 7 días · devoluciones de dinero",
-      status: "La tuya",
+      summary: "Cambio hasta 7 días · saldo a favor: sí · devolución de su dinero: no",
+      status: "Sofi la usa",
       pending: false,
     })
     expect(lines.marca).toMatchObject({ status: "Lista", pending: false })

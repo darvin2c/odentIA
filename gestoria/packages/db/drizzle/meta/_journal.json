@@ -943,22 +943,15 @@
     {
       "idx": 150,
       "version": "7",
-      "when": 1796187992330,
-      "tag": "0150_descripcion_con_formato_y_12_fotos",
+      "when": 1796188507127,
+      "tag": "0150_cambios_devoluciones_de_nuevo",
       "breakpoints": true
     },
     {
       "idx": 151,
       "version": "7",
-      "when": 1796189210645,
-      "tag": "0151_sofi_avisa_que_espera",
-      "breakpoints": true
-    },
-    {
-      "idx": 152,
-      "version": "7",
-      "when": 1796189648718,
-      "tag": "0152_tipos_propios",
+      "when": 1796307327797,
+      "tag": "0151_ficha_y_vitrina",
       "breakpoints": true
     }
   ]

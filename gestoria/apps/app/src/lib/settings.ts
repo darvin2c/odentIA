@@ -293,12 +293,13 @@ export interface ConfigOverview {
   /** El punto de despacho: puesto, por confirmar (la plaza de su distrito) o sin poner. */
   shipPoint?: "set" | "to_confirm" | "missing"
   slots: number
-  /** La política de cambios y devoluciones: la guardada o la recomendada (sin guardar). */
+  /** La política de cambios y devoluciones: si Sofi ya la usa y sus tres sí o no. */
   returnPolicy: {
     saved: boolean
-    rubro: string
+    exchanges: boolean
     exchangeDays: number
-    refunds: "yes" | "fault" | "no"
+    creditOn: boolean
+    refundOn: boolean
   }
   team: {
     members: number
@@ -662,9 +663,9 @@ export function configLines(
   lines.politica = {
     id: "politica",
     summary: policySummary(policy),
-    // No frena la venta: sin guardarla vale la recomendada, y lo dice.
-    status: policy.saved ? "La tuya" : "La recomendada",
-    pending: false,
+    // Hasta «Usar esta política», Sofi no promete cambios ni devoluciones: va en «Lo que falta».
+    status: policy.saved ? "Sofi la usa" : "Por elegir",
+    pending: !policy.saved,
   }
   const { team } = overview
   lines.equipo = {
@@ -972,9 +973,22 @@ export const SEARCH_INDEX: readonly SearchEntry[] = [
     ],
   },
   {
-    text: "Quién paga el envío de vuelta",
+    text: "Quién paga el envío del cambio o un monto fijo por cambio",
     section: "politica",
-    terms: ["envío", "recojo", "agencia", "devolver", "costo"],
+    terms: ["envío", "recojo", "empresa de envíos", "devolver", "costo", "monto", "cobrar"],
+  },
+  {
+    text: "Productos con otra regla de cambios",
+    section: "politica",
+    terms: [
+      "ropa interior",
+      "oferta",
+      "liquidación",
+      "cosmética",
+      "sello",
+      "categoría",
+      "excepción",
+    ],
   },
   {
     text: "Invitar a tu equipo",

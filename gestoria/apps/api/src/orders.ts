@@ -168,6 +168,7 @@ import { existingOrderUrl, hasStoreLinkIn, storefrontOrderUrl } from "./storefro
 import { inStore, StoreError } from "./stores.js"
 import { sameText } from "./text.js"
 import { dayIn, storeClockIn } from "./time.js"
+import { soldRulesIn } from "./return-rules.js"
 import { warrantiesIn } from "./warranty.js"
 
 /**
@@ -1562,12 +1563,19 @@ export async function createOrderIn(
     storeId,
     [...variants.values()].map((v) => v.productId),
   )
+  // La regla de cambios con que se vende, como la garantía: cambiarla después no toca lo vendido.
+  const returnRules = await soldRulesIn(
+    tx,
+    storeId,
+    [...variants.values()].map((v) => v.productId),
+  )
   await tx.insert(saleOrderLine).values(
     input.lines.map((line, i) => {
       const v = variants.get(line.variantId)!
       const priced = q.lines[i]!
       return {
         warranty: warranties.get(v.productId) ?? null,
+        returnRule: returnRules.get(v.productId) ?? null,
         storeId,
         orderId: order!.id,
         position: i,
@@ -4091,6 +4099,13 @@ export async function changeOrderIn(
     storeId,
     [...variants.values()].map((v) => v.productId).filter((id) => !kept.has(id)),
   )
+  // Y la regla de cambios, igual.
+  const keptRules = new Map(before.map((line) => [line.productId, line.returnRule]))
+  const freshRules = await soldRulesIn(
+    tx,
+    storeId,
+    [...variants.values()].map((v) => v.productId).filter((id) => !keptRules.has(id)),
+  )
   // Una variante puede salir en dos líneas (lo anotado y lo añadido a otro precio): una línea por
   // cada línea del precio, no por cada una que escribió la persona.
   const lines = q.lines.map((priced, i) => {
@@ -4098,6 +4113,7 @@ export async function changeOrderIn(
     const v = variants.get(line.variantId)!
     return {
       warranty: kept.get(v.productId) ?? fresh.get(v.productId) ?? null,
+      returnRule: keptRules.get(v.productId) ?? freshRules.get(v.productId) ?? null,
       storeId,
       orderId,
       position: i,

@@ -165,6 +165,8 @@ const caseOf = async (caseId: string, who: Who = "lucia") =>
   (await call(who, "GET", `${base}/returns/${caseId}`)).json.case as Json
 const stockOf = async (variantId: string) =>
   (await call("rosa", "GET", `${base}/variants/${variantId}/kardex`)).json as Json
+const putPolicy = (who: Who, policy: Json, extra: Json = {}) =>
+  call(who, "PUT", `${base}/return-policy`, { policy, ...extra })
 const orderOf = async (orderId: string) =>
   (await call("lucia", "GET", `${base}/orders/${orderId}`)).json.order as Json
 
@@ -247,29 +249,52 @@ afterAll(async () => {
 })
 
 describe("la política de la tienda", () => {
-  it("viene con la recomendada de Calzado, solo la cambia quien configura y Sofi la dice igual", async () => {
+  it("viene la que le proponemos, sin usar; solo la cambia quien configura; «Usar esta política» la pone en uso", async () => {
     const screen = await call("rosa", "GET", `${base}/return-policy`)
     expect(screen.status).toBe(200)
     expect(screen.json).toMatchObject({
       saved: false,
-      policy: { rubro: "footwear", exchangeDays: 7 },
+      adopted: false,
+      reviewed: [],
+      policy: { exchanges: true, exchangeDays: 7, creditOn: true, refundOn: false },
+      approver: "person",
+      // Entregas tiene reparto propio y recojo en la tienda: esas son las formas de devolver.
+      ways: { courier: true, store: true, parcel: false },
+      shippingRange: { minCents: 1200, maxCents: 1200 },
     })
-    expect(screen.json.examples).toHaveLength(3)
+    expect(screen.json.customer.lines.map((l: Json) => l.key)).toEqual([
+      "exchange",
+      "credit",
+      "refund",
+      "fault",
+    ])
     // Ventas no ve Configuración.
     expect((await call("lucia", "GET", `${base}/return-policy`)).status).toBe(403)
-    const policy = { ...screen.json.policy, exchangeDays: 15 }
+    const policy = { ...screen.json.policy, exchangeDays: 15, refundOn: true }
     const preview = await call("rosa", "POST", `${base}/return-policy/preview`, policy)
-    expect(preview.json.examples.find((e: Json) => e.id === "plazo").inside).toBe(true)
-    expect((await call("lucia", "PUT", `${base}/return-policy`, policy)).status).toBe(403)
-    const saved = await call("rosa", "PUT", `${base}/return-policy`, policy)
-    expect(saved.json).toMatchObject({ saved: true, policy: { exchangeDays: 15 } })
-    // Vuelve a la recomendada para lo que sigue.
-    await call("rosa", "PUT", `${base}/return-policy`, screen.json.policy)
+    expect(preview.json.customer.lines[0]).toMatchObject({ on: true, until: "hasta 15 días" })
+    expect(preview.json.customer.lines[2]).toMatchObject({ on: true })
+    expect((await putPolicy("lucia", policy)).status).toBe(403)
+    const saved = await putPolicy("rosa", policy, { part: "lines" })
+    expect(saved.json).toMatchObject({
+      saved: true,
+      adopted: false,
+      reviewed: ["lines"],
+      policy: { exchangeDays: 15 },
+    })
+    // Sin usarla, Sofi no la tiene: el caso queda «Lo consulto con la tienda».
+    // Desde aquí la tienda la usa: la recomendada, con devolución de su dinero (lo que sigue la usa).
+    const adopted = await putPolicy(
+      "rosa",
+      { ...policy, exchangeDays: 7, byAgency: true },
+      { adopt: true },
+    )
+    expect(adopted.json).toMatchObject({ saved: true, adopted: true, policy: { exchangeDays: 7 } })
   })
 
   it("sin ninguna forma de volver, no se guarda", async () => {
     const screen = await call("rosa", "GET", `${base}/return-policy`)
-    const bad = await call("rosa", "PUT", `${base}/return-policy`, {
+    const bad = await putPolicy("rosa", {
       ...screen.json.policy,
       byCourier: false,
       atStore: false,
@@ -313,7 +338,7 @@ describe("la garantía: una sola cuenta, copiada en la línea vendida (tablero 0
           sql`select fault_days from store_return_policy where store_id = ${storeId}`,
         )
       )[0]!.fault_days
-    const saved = await call("rosa", "PUT", `${base}/return-policy`, {
+    const saved = await putPolicy("rosa", {
       ...policy,
       warrantyDuration: "P18M",
       warrantyCovers: "Fallas de fábrica.",
@@ -322,7 +347,7 @@ describe("la garantía: una sola cuenta, copiada en la línea vendida (tablero 0
     expect(saved.json.policy).toMatchObject({ warranty: "custom", warrantyDuration: "P18M" })
     expect(await faultDays()).toBe(540)
     // Sin garantía no lleva plazo ni cobertura, y la copia en días queda como estaba.
-    const none = await call("rosa", "PUT", `${base}/return-policy`, {
+    const none = await putPolicy("rosa", {
       ...policy,
       warranty: "none",
       warrantyDuration: null,
@@ -332,19 +357,19 @@ describe("la garantía: una sola cuenta, copiada en la línea vendida (tablero 0
     expect(none.json.policy).toMatchObject({ warranty: "none", warrantyDuration: null })
     expect(await faultDays()).toBe(540)
     // Una garantía con plazo sin plazo, o con un plazo que no es ISO 8601, no se guarda.
-    const bad = await call("rosa", "PUT", `${base}/return-policy`, {
+    const bad = await putPolicy("rosa", {
       ...policy,
       warranty: "custom",
       warrantyDuration: null,
     })
     expect(bad.status).toBe(400)
-    const text = await call("rosa", "PUT", `${base}/return-policy`, {
+    const text = await putPolicy("rosa", {
       ...policy,
       warrantyDuration: "1 año",
     })
     expect(text.status).toBe(400)
     // Vuelve a la recomendada para lo que sigue.
-    await call("rosa", "PUT", `${base}/return-policy`, policy)
+    await putPolicy("rosa", policy)
   })
 
   it("el pedido copia la garantía que vale: la del producto o la de la tienda", async () => {
@@ -851,8 +876,8 @@ describe("el saldo a favor (dinero)", () => {
         takes: [{ variantId: ids.s36, quantity: 1 }],
       })
     ).json.case as Json
-    // La recomendada de Calzado deja elegir y Sofi ofrece primero el saldo a favor.
-    expect(kase.check).toMatchObject({ moneyCents: 3000, money: "store_credit", moneyChoice: true })
+    // «Si lo nuevo cuesta menos, la diferencia le queda como saldo a favor» (la recomendada).
+    expect(kase.check).toMatchObject({ moneyCents: 3000, money: "store_credit", moneyChoice: false })
     const approved = (await call("lucia", "POST", `${base}/returns/${kase.id}/approve`, {})).json
       .case as Json
     expect(approved.toDo).toMatchObject({ kind: "receive" })
@@ -1302,7 +1327,7 @@ describe("antes de confirmar: lo que dice la política y el aviso", () => {
     })
     expect(preview.status).toBe(200)
     expect(preview.json.preview).toMatchObject({ check: { inside: true }, approver: "persona" })
-    expect(preview.json.preview.policy[0]).toContain("Cambios hasta 7 días")
+    expect(preview.json.preview.policy.join(" ")).toContain("Cambio · hasta 7 días")
     expect((await orderOf(original.id)).cases).toEqual([])
     const kase = (await ask(original.id, body)).json.case as Json
     expect(kase.policy).toEqual(preview.json.preview.policy)
@@ -1668,6 +1693,143 @@ describe("lo que la base le niega a Sofi", () => {
       .update(storeAgent)
       .set({ handoffReturns: true })
       .where(eq(storeAgent.storeId, storeId))
+  })
+})
+
+describe("productos con otra regla y el monto por cambio (lienzo «de nuevo»)", () => {
+  it("la regla de su categoría se copia al vender; cambiarla después no toca lo vendido", async () => {
+    const created = await call("rosa", "POST", `${base}/products`, {
+      name: "Crema hidratante 50 ml",
+      category: "Cosmética",
+      listPriceCents: 5900,
+      options: [{ name: "Talla", values: ["U"] }],
+    })
+    const productId = created.json.product.id as string
+    const variantId = (await call("rosa", "GET", `${base}/products/${productId}`)).json.product
+      .variants[0].id as string
+    await call("rosa", "POST", `${base}/variants/${variantId}/movements`, {
+      kind: "entry",
+      quantity: 5,
+    })
+    const rule = {
+      target: "category",
+      category: "Cosmética",
+      kind: "condition",
+      condition: "Solo cerrada y con su sello.",
+    }
+    // Ventas no cambia la política; un producto de otra tienda no entra.
+    expect(
+      (await call("lucia", "PUT", `${base}/return-policy/rules`, { rules: [rule] })).status,
+    ).toBe(403)
+    const foreign = await call("rosa", "PUT", `${base}/return-policy/rules`, {
+      rules: [{ target: "product", productId: randomUUID(), kind: "none" }],
+    })
+    expect(foreign.status).toBe(400)
+    const saved = await call("rosa", "PUT", `${base}/return-policy/rules`, { rules: [rule] })
+    expect(saved.status).toBe(200)
+    expect(saved.json.rules).toMatchObject([{ target: "category", kind: "condition" }])
+    expect(saved.json.reviewed).toContain("rules")
+    expect(saved.json.customer.rules).toBe("Cosmética: «Solo cerrada y con su sello.».")
+
+    const sold = await delivered([{ variantId, quantity: 1 }], { customerName: "Luz Ramos" })
+    const [line] = await db.ownerDb
+      .select({ returnRule: saleOrderLine.returnRule })
+      .from(saleOrderLine)
+      .where(eq(saleOrderLine.orderId, sold.id))
+    expect(line!.returnRule).toEqual({
+      kind: "condition",
+      days: null,
+      condition: "Solo cerrada y con su sello.",
+      label: "Cosmética",
+    })
+    // La tienda quita la regla: lo vendido conserva la suya, y una persona mira la condición.
+    await call("rosa", "PUT", `${base}/return-policy/rules`, { rules: [] })
+    const kase = (
+      await ask(sold.id, {
+        kind: "return",
+        motive: "unwanted",
+        way: "store",
+        wants: "store_credit",
+        returns: [{ variantId, quantity: 1 }],
+      })
+    ).json.case as Json
+    expect(kase.check).toMatchObject({
+      inside: true,
+      condition: "Solo cerrada y con su sello.",
+      ruleLabel: "Cosmética",
+    })
+    // Con «sin cambio ni devolución» en la venta, no entra, salvo que venga fallado.
+    const other = await delivered([{ variantId, quantity: 1 }], { customerName: "Ana Ruiz" })
+    await db.ownerDb
+      .update(saleOrderLine)
+      .set({ returnRule: { kind: "none", label: "Cosmética" } })
+      .where(eq(saleOrderLine.orderId, other.id))
+    const preview = (motive: string) =>
+      call("lucia", "POST", `${base}/orders/${other.id}/returns/preview`, {
+        kind: "return",
+        motive,
+        way: "store",
+        takes: [],
+        wants: "store_credit",
+        returns: [{ variantId, quantity: 1 }],
+      })
+    const none = await preview("unwanted")
+    expect(none.status).toBe(200)
+    expect(none.json.preview.check.outside.code).toBe("not_exchangeable")
+    expect((await preview("fault")).json.preview.check.inside).toBe(true)
+  })
+
+  it("el monto fijo por cambio va en el pedido del cambio, como su propio concepto", async () => {
+    const before = (await call("rosa", "GET", `${base}/return-policy`)).json.policy as Json
+    const fee = await putPolicy("rosa", {
+      ...before,
+      exchangeCost: "fee",
+      exchangeFeeCents: 1000,
+      freeExchanges: 0,
+    })
+    expect(fee.status).toBe(200)
+    expect(fee.json.customer.lines[0].text).toContain("Cada cambio cuesta")
+    const original = await delivered([{ variantId: ids.z37, quantity: 1 }], {
+      customerName: "Diana Paz",
+    })
+    const kase = (
+      await ask(original.id, {
+        motive: "too_small",
+        way: "store",
+        returns: [{ variantId: ids.z37, quantity: 1 }],
+        takes: [{ variantId: ids.z38, quantity: 1 }],
+      })
+    ).json.case as Json
+    expect(kase.check).toMatchObject({ inside: true, feeCents: 1000, dueCents: 1000 })
+    const approved = await call("lucia", "POST", `${base}/returns/${kase.id}/approve`, {})
+    expect(approved.status).toBe(200)
+    const exchange = await orderOf((await caseOf(kase.id)).exchange.id)
+    expect(exchange).toMatchObject({ exchangeFeeCents: 1000, deliveryCents: 0, totalCents: 1000 })
+    // Un monto sin número no se guarda.
+    const bad = await putPolicy("rosa", { ...before, exchangeCost: "fee", exchangeFeeCents: 0 })
+    expect(bad.status).toBe(400)
+    await putPolicy("rosa", before)
+  })
+
+  it("una tienda que todavía no la usa no promete nada", async () => {
+    await db.ownerDb.execute(
+      sql`update store_return_policy set adopted_at = null where store_id = ${storeId}`,
+    )
+    const original = await delivered([{ variantId: ids.z39, quantity: 1 }], {
+      customerName: "Rocío Vega",
+    })
+    const kase = (
+      await ask(original.id, {
+        motive: "too_small",
+        way: "store",
+        returns: [{ variantId: ids.z39, quantity: 1 }],
+        takes: [{ variantId: ids.z38, quantity: 1 }],
+      })
+    ).json.case as Json
+    expect(kase.check.outside.code).toBe("no_policy")
+    await db.ownerDb.execute(
+      sql`update store_return_policy set adopted_at = now() where store_id = ${storeId}`,
+    )
   })
 })
 

@@ -326,6 +326,12 @@ export function Cart({ order }: { order: OrderDetail }) {
               : money(order.deliveryCents, cur)}
           </span>
         </li>
+        {order.exchangeFeeCents ? (
+          <li className="flex items-center justify-between gap-3 py-2 text-sm">
+            <span className="text-muted-foreground">Cargo por cambio</span>
+            <span className="tabular-nums">{money(order.exchangeFeeCents, cur)}</span>
+          </li>
+        ) : null}
         {exchange ? (
           <li className="flex items-center justify-between gap-3 py-2 text-sm">
             <span className="text-muted-foreground">Vuelve</span>

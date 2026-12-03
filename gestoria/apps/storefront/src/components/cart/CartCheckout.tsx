@@ -10,6 +10,7 @@ import {
   VpSofiBubble,
   VpWhatsAppIcon,
 } from "@gestoria/app/storefront/product"
+import { CustomerReturns, returnsInBrief } from "@gestoria/app/storefront/returns"
 import { ShoppingBag } from "lucide-react"
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import {
@@ -1327,6 +1328,19 @@ export function CartCheckout({ store }: { store: Showcase["store"] }) {
                     <b className="disp">{totalText}</b>
                   </div>
                 </div>
+                {/* El titular y los otros dos sí o no; la política entera, al tocar (tablero 06, 2). */}
+                {store.returns ? (
+                  <div className="vp-col" style={{ gap: 4, fontSize: 14 }}>
+                    {store.returns.headline ? <b>↺ {store.returns.headline}</b> : null}
+                    <span className="vp-muted">{returnsInBrief(store.returns)}</span>
+                    <details>
+                      <summary style={{ minHeight: 44, cursor: "pointer", alignContent: "center" }}>
+                        Ver cambios y devoluciones
+                      </summary>
+                      <CustomerReturns policy={store.returns} />
+                    </details>
+                  </div>
+                ) : null}
               </section>
 
               {/* Caja 2: Entrega o ¿A quién y dónde? */}

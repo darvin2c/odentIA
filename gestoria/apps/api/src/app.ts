@@ -421,8 +421,9 @@ import {
   returnPolicyScreen,
   reviewCase,
   saveReturnPolicy,
+  saveReturnRules,
 } from "./return-cases.js"
-import { policyInput } from "./return-policy.js"
+import { policyInput, policySaveInput, rulesInput } from "./return-policy.js"
 import {
   changeZone,
   configOverview,
@@ -3017,8 +3018,8 @@ export function createApp(deps: AppDeps) {
     const input = await bodyOf(c, onDeliveryInput)
     return c.json(await saveOnDelivery(deps.appDb, c.get("person"), c.req.param("id"), input))
   })
-  // La política de cambios y devoluciones (Configuración › Vender): la recomendada por rubro, lo que
-  // dice Sofi con ella mientras se edita, y guardarla.
+  // La política de cambios y devoluciones (Configuración › Vender): la que le proponemos, lo que leerá
+  // la clienta mientras se edita, guardarla (una parte o «Usar esta política») y sus reglas.
   app.get("/api/stores/:id/return-policy", async (c) =>
     c.json(await returnPolicyScreen(deps.appDb, c.get("person"), c.req.param("id"))),
   )
@@ -3027,8 +3028,12 @@ export function createApp(deps: AppDeps) {
     return c.json(await previewReturnPolicy(deps.appDb, c.get("person"), c.req.param("id"), input))
   })
   app.put("/api/stores/:id/return-policy", async (c) => {
-    const input = await bodyOf(c, policyInput)
+    const input = await bodyOf(c, policySaveInput)
     return c.json(await saveReturnPolicy(deps.appDb, c.get("person"), c.req.param("id"), input))
+  })
+  app.put("/api/stores/:id/return-policy/rules", async (c) => {
+    const input = await bodyOf(c, rulesInput)
+    return c.json(await saveReturnRules(deps.appDb, c.get("person"), c.req.param("id"), input))
   })
   // «Anotar la devolución»: el dinero que la tienda devolvió de lo que sobra, con su medio.
   app.post("/api/stores/:id/orders/:orderId/return", async (c) => {

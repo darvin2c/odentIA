@@ -33,7 +33,8 @@ import { variantPrices } from "./orders.js"
 import { autoUnit, autoUnitCents } from "./pricing.js"
 import { promotionStateOf } from "./promotions.js"
 import { returnPolicyIn } from "./return-cases.js"
-import { policyLines } from "./return-policy.js"
+import { customerPolicy, ruleWords } from "./return-policy.js"
+import { soldRulesIn } from "./return-rules.js"
 import { COLLECTION_RANK } from "./settings.js"
 import { dateWords, valueText } from "./sofi/product-sheet.js"
 import { contactLinks } from "./store-rules.js"
@@ -185,11 +186,10 @@ export async function storefrontStoreIn(
       .where(and(eq(storePaymentMethod.storeId, storeId), eq(storePaymentMethod.isActive, true)))
       .orderBy(asc(storePaymentMethod.createdAt))
   ).sort((a, b) => COLLECTION_RANK[a.collection] - COLLECTION_RANK[b.collection])
-  const { policy } = await returnPolicyIn(db, storeId)
-  const returnHeadline = policy.exchanges
-    ? policy.freeExchanges > 0 || policy.returnShipping === "store"
-      ? "Cambio de talla gratis"
-      : `Cambios hasta ${policy.exchangeDays} días`
+  // La política solo se muestra desde que la tienda toca «Usar esta política»: antes, nada se promete.
+  const policy = await returnPolicyIn(db, storeId)
+  const returns = policy.adopted
+    ? customerPolicy(policy.policy, policy.rules, { currency: shop!.currency, tripCents: null })
     : null
   const categoryRows = await db
     .select({ category: product.category })
@@ -240,8 +240,13 @@ export async function storefrontStoreIn(
     })),
     payments: payments.map((p) => p.name),
     hasOnDelivery: payments.some((p) => p.collection === "on_delivery"),
-    returnHeadline,
-    returnLine: policyLines(policy)[0] ?? null,
+    /** El titular sale de la línea «Cambio»: plazo y si el primero es gratis. */
+    returnHeadline: returns?.headline ?? null,
+    returnLine: returns
+      ? `${returns.lines[0]!.on ? `${returns.lines[0]!.title} ${returns.lines[0]!.until}. ` : ""}${returns.lines[0]!.text.replaceAll("**", "")}`
+      : null,
+    /** Las cuatro líneas que lee la clienta (nulo: la tienda todavía no eligió su política). */
+    returns,
     /** Con qué se paga ya, al tocar «Pagar ahora» (no lo que se paga al recibir). */
     payNow: payments
       .filter((p) => p.collection !== "on_delivery")
@@ -390,6 +395,8 @@ export async function showcaseIn(
       variants: shown,
       answers: answers.map((a) => ({ question: a.question, answer: a.answer! })),
       warranty: storefrontWarranty(resolveWarranty(row, await storeWarrantyIn(db, storeId))),
+      /** «Este producto: “solo cerrada y con su sello”»: su regla de cambios, si tiene otra. */
+      returnRule: await productReturnRuleIn(db, storeId, row),
       facts: template
         .map((field) => ({
           label: field.label,
@@ -747,4 +754,20 @@ export async function previewShowcase(
   return inStore(appDb, person, storeId, "catalog.view", (tx) =>
     showcaseIn(tx, storage, storeId, productId, APP_LINK_SECONDS),
   )
+}
+
+/**
+ * La regla de cambios de un producto en la tienda en línea, si tiene otra que la de la tienda (la suya
+ * o la de su categoría), y solo si la tienda ya usa su política.
+ */
+async function productReturnRuleIn(
+  db: Db,
+  storeId: string,
+  row: { id: string },
+): Promise<string | null> {
+  const policy = await returnPolicyIn(db, storeId)
+  if (!policy.adopted) return null
+  const rule = (await soldRulesIn(db, storeId, [row.id])).get(row.id)
+  if (!rule || rule.kind === "store") return null
+  return `Este producto: ${ruleWords({ kind: rule.kind, days: rule.days ?? null, condition: rule.condition ?? null })}.`
 }

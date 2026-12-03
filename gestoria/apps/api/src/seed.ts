@@ -7,7 +7,9 @@ import {
   storeEvent,
   storeInvitation,
   storeMember,
+  POLICY_PARTS,
   storeReturnPolicy,
+  storeReturnRule,
   storeSupportAccess,
 } from "@gestoria/db"
 import type { AccountState } from "@odentia/contract"
@@ -15,7 +17,7 @@ import { and, eq, isNull } from "drizzle-orm"
 import { saveState } from "./contract.js"
 import { recomputeStoreIn } from "./customer-groups.js"
 import type { Buckets } from "./files.js"
-import { faultDaysCopy, RECOMMENDED } from "./return-policy.js"
+import { DEMO_POLICIES, faultDaysCopy } from "./return-policy.js"
 import { seedDemoProposals } from "./seed-ai.js"
 import { seedDemoBrand } from "./seed-brand.js"
 import { seedDemoCampaigns } from "./seed-campaigns.js"
@@ -156,6 +158,31 @@ export async function seedDemoStore(
     await seedDemoSofiKnows(tx as unknown as Db, DEMO_STORE_ID)
     await seedDemoWhatsApp(tx as unknown as Db, DEMO_STORE_ID)
     await seedDemoCustomers(tx as unknown as Db, DEMO_STORE_ID)
+    // Sus cambios y devoluciones (lienzo «Cambios y devoluciones, de nuevo»), ya en uso antes de sus cambios: cambio hasta
+    // 7 días con el primero de cada pedido gratis, saldo a favor y devolución de su dinero, si vino
+    // fallado 30 días por fallas de fábrica, y lo vendido en oferta solo con cambio o saldo a favor.
+    const [newPolicy] = await tx
+      .insert(storeReturnPolicy)
+      .values({
+        storeId: DEMO_STORE_ID,
+        ...DEMO_POLICIES.footwear,
+        warrantyDuration: "P30D",
+        warrantyCovers: "Fallas de fábrica.",
+        faultDays: faultDaysCopy({ ...DEMO_POLICIES.footwear, warrantyDuration: "P30D" }),
+        adoptedAt: new Date(),
+        reviewed: [...POLICY_PARTS],
+        updatedBy: "semilla-rosa",
+      })
+      .onConflictDoNothing()
+      .returning({ storeId: storeReturnPolicy.storeId })
+    if (newPolicy)
+      await tx.insert(storeReturnRule).values({
+        storeId: DEMO_STORE_ID,
+        position: 0,
+        target: "on_sale",
+        kind: "exchange_or_credit",
+        createdBy: "semilla-rosa",
+      })
     await seedDemoExchanges(tx as unknown as Db, DEMO_STORE_ID)
     await seedDemoPushChoices(tx as unknown as Db, DEMO_STORE_ID)
     await seedDemoDispatch(tx as unknown as Db, DEMO_STORE_ID)
@@ -172,19 +199,6 @@ export async function seedDemoStore(
     await seedDemoDispatchWeek(tx as unknown as Db, DEMO_STORE_ID)
     await seedDemoPaymentRules(tx as unknown as Db, DEMO_STORE_ID)
     await seedDemoTax(tx as unknown as Db, DEMO_STORE_ID)
-    // Sus cambios y devoluciones con la garantía de la tienda (lienzo de productos, tablero 04):
-    // la recomendada para calzado, 30 días por fallas de fábrica.
-    await tx
-      .insert(storeReturnPolicy)
-      .values({
-        storeId: DEMO_STORE_ID,
-        ...RECOMMENDED.footwear,
-        warrantyDuration: "P30D",
-        warrantyCovers: "Fallas de fábrica.",
-        faultDays: faultDaysCopy({ ...RECOMMENDED.footwear, warrantyDuration: "P30D" }),
-        updatedBy: "semilla-rosa",
-      })
-      .onConflictDoNothing()
     await seedDemoPromotionProfit(tx as unknown as Db, DEMO_STORE_ID)
     await seedDemoPromotionMeta(tx as unknown as Db, DEMO_STORE_ID)
     await seedDemoSetupDone(tx as unknown as Db, DEMO_STORE_ID)

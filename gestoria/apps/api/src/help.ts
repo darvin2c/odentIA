@@ -601,7 +601,7 @@ export const HELP_SCREENS = {
     path: "/settings/returns",
     opens: "settings",
     purpose:
-      "La política de cambios y devoluciones de la tienda: plazos, condiciones, lo que no se cambia, cómo vuelve el dinero, quién paga el envío de vuelta y lo que Sofi dice con ella.",
+      "La política de cambios y devoluciones de la tienda, como la lee la clienta: cambio, saldo a favor y devolución de su dinero con su sí o no, si vino fallado, cómo lo devuelve, los productos con otra regla y la nota. Sofi la usa desde «Usar esta política».",
     terms: [
       "cambios",
       "devoluciones",
@@ -611,7 +611,10 @@ export const HELP_SCREENS = {
       "falla",
       "saldo a favor",
       "reembolso",
-      "envío de vuelta",
+      "envío del cambio",
+      "monto por cambio",
+      "otra regla",
+      "usar esta política",
     ],
   },
   plan: {
@@ -763,7 +766,7 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
         q: "¿Cómo le enseño a Sofi lo que debe saber?",
         a: [
           "En el menú, en Tus agentes, en Sofi, «Lo que sabe» muestra todo lo que Sofi sabe de tu negocio para atender a una clienta, por de dónde sale: cómo entregas (de Entregas), cómo cobras y en qué orden (de Cobros), cambios, devoluciones y garantía (de Cambios y devoluciones), tu tienda y cómo te contactan, con tu horario de atención y si tienes local (de Datos de la tienda), tus productos (de Catálogo), las promociones vigentes, lo que mira de cada clienta (sin mostrar datos de nadie) y lo que tú le enseñaste. Aquí solo se ve: cada grupo tiene su enlace «Cambiar en …» a la página donde se cambia.",
-          "Lo que le falta para vender (sin formas de entrega, sin medios de pago, sin horario o sin tu política guardada) sale arriba y en naranja, con lo que pasa mientras falte: Sofi no inventa, te pasa el chat. No tener local no falta: Sofi dice que venden por internet y envían.",
+          "Lo que le falta para vender (sin formas de entrega, sin medios de pago, sin horario o sin haber tocado «Usar esta política» en Cambios y devoluciones) sale arriba y en naranja, con lo que pasa mientras falte: Sofi no inventa, te pasa el chat. No tener local no falta: Sofi dice que venden por internet y envían.",
           "Lo único que se escribe aquí es «Lo que tú le enseñaste»: con «Agregar una pregunta» escribes una pregunta como la haría una clienta y su respuesta. Sofi la lee cuando le preguntan eso y la cuenta así. En «Lo que aprendió» ves lo que clientas preguntaron en tus chats y Sofi no supo: con «Responder» lo guardas ahí. En el celular, si hay preguntas por responder, una línea debajo de las pestañas dice cuántas y te lleva ahí. Nada se agrega solo.",
         ],
         needs: "settings",
@@ -784,9 +787,11 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
         id: "politica-de-cambios",
         q: "¿Cómo pongo mi política de cambios y devoluciones?",
         a: [
-          "En Configuración, en «Cambios y devoluciones» (también desde el menú ⋯ de Pedidos, «Política de cambios y devoluciones»). Viene con la recomendada para tu rubro: eliges si aceptas cambios y devoluciones de dinero, los plazos, la garantía de la tienda, las condiciones (sin uso, con etiqueta o caja), lo que no se cambia, cómo vuelve el dinero, quién paga el envío de vuelta y qué ofrece Sofi si no hay stock. Todo se elige: no se escribe nada.",
-          "A la derecha, «Así lo dice Sofi» muestra con tres ejemplos lo que diría Sofi con lo que eliges, y si cada caso queda dentro o fuera. Al tocar «Guardar la política», Sofi la usa desde ya y la dice con esas palabras, también fuera de tu horario.",
-          "Revisar lo que volvió y devolver el dinero siempre lo hace una persona. Lo que vuelve dañado o en garantía no vuelve a tu stock.",
+          "En Configuración, en «Cambios y devoluciones». La pantalla es lo que lee tu clienta: «Cambio», «Saldo a favor» y «Devolución de su dinero», cada uno con su interruptor de sí o no; debajo, «Si vino fallado», «Cómo lo devuelve», «Productos con otra regla» y la nota.",
+          "Viene la recomendada para lo que vendes. Apagar una línea vale al momento, con «Deshacer»; encenderla abre sus detalles. «Editar» abre solo esa línea: hasta cuándo, cuánto le cuesta a ella (nada, el envío del cambio o un monto fijo por cambio) y quién paga el recojo. «Así lo leerá tu clienta» cambia mientras eliges.",
+          "Hasta que toques «Usar esta política», Sofi no promete cambios ni devoluciones y tu tienda en línea no muestra nada de cambios. Desde entonces, tu clienta lee lo mismo en tu tienda en línea, el carrito, su pedido y con Sofi. Los cambios ya aprobados no cambian.",
+          "«Productos con otra regla»: una categoría o un producto sin cambio ni devolución, solo cambio, solo cambio o saldo a favor, otro plazo o con una condición tuya. Lo vendido conserva la regla con que se vendió. «✦ Mejorar» ordena tu nota con IA; si la nota promete algo que tu política no da, te avisa y no se muestra.",
+          "Revisar lo que volvió y devolver el dinero siempre lo hace una persona.",
         ],
         needs: "settings",
         screen: "politica",
@@ -795,7 +800,7 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
         id: "garantia",
         q: "¿Cómo pongo la garantía?",
         a: [
-          "La de la tienda se pone una sola vez en Configuración, en «Cambios y devoluciones», en «Garantía de la tienda»: Sin garantía, 7 días, 30 días, 3 meses, 6 meses, 1 año u «Otro» (un número en días, meses o años). Con «Qué cubre» (opcional) escribes lo que cubre, como «Fallas de fábrica»: Sofi lo dice con tus palabras. Vale para todos tus productos.",
+          "La de la tienda se pone una sola vez en Configuración, en «Cambios y devoluciones», en «Si vino fallado», con «Editar»: Sin garantía, 7 días, 30 días, 3 meses, 6 meses, 1 año u «Otro» (un número en días, meses o años). Con «Qué cubre» (opcional) escribes lo que cubre, como «Fallas de fábrica»: Sofi lo dice con tus palabras. Vale para todos tus productos.",
           "Un producto puede tener otra: en su ficha, en «Datos», la línea «Garantía» dice la de la tienda. Tócala para elegir «Otra para este producto» (con su plazo y lo que cubre) o «Sin garantía». Cambiarla queda en «Quién cambió qué».",
           "La garantía que vale para un producto es la suya o, si dice «La de la tienda», la de la tienda: una sola cuenta. Sofi la dice tal cual y nunca promete otra cosa; en tu vitrina sale «Garantía: 18 meses». Mientras no elijas la garantía de la tienda, nada se afirma: la vitrina no muestra la línea, Sofi dice que lo consulta contigo y el pedido no copia ninguna. Cada pedido guarda la garantía con que se vendió: si la cambias después, no cambia lo ya vendido, y un reclamo por falla se revisa con ella.",
         ],
@@ -1085,10 +1090,10 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
         id: "cambio-devolucion",
         q: "¿Cómo hago un cambio o una devolución de un pedido entregado?",
         a: [
-          "En el pedido entregado, en el menú ⋯, «Pedir un cambio o devolución»: lo que vuelve y por qué, lo que se lleva (otra talla u otro producto) y cómo vuelve (lo recoge el repartidor, lo trae a la tienda o llega por agencia). Antes de pedirlo ves qué dice tu política, con sus números, y lo que Sofi le diría. «Pedir el cambio» o «Pedir la devolución» lo deja por aprobar; el entregado no cambia su total ni su pago.",
+          "En el pedido entregado, en el menú ⋯, «Pedir un cambio o devolución»: lo que vuelve y por qué, lo que se lleva (otra talla u otro producto) y cómo vuelve (lo recoge el repartidor, lo trae a la tienda o lo manda por una empresa de envíos). Antes de pedirlo ves qué dice tu política, con sus números, y lo que Sofi le diría. «Pedir el cambio» o «Pedir la devolución» lo deja por aprobar; el entregado no cambia su total ni su pago.",
           "Para aprobarlo, «Aprobar el cambio» o «Aprobar la devolución», con el día del recojo: sale un pedido nuevo, enlazado al entregado, y en un cambio el repartidor lleva lo nuevo y recoge lo otro en el mismo viaje. Si está fuera de tu política, «Decidir»: «Sí, esta vez» o «No», siempre con el motivo escrito.",
           "Cuando llega lo que trae a la tienda o por agencia, «Ya llegó» (el recojo lo marca el viaje). Después, revisa cada cosa: «Se puede vender» vuelve a tu stock; «Dañado» y «Garantía con el proveedor» entran y salen en el mismo paso, con su motivo, y no se venden. «Guardar la revisión».",
-          "Si vuelve dinero: con Yape, Plin o efectivo, devuélvelo desde tu app y toca «Ya lo devolví»; si pagó por el link, «Aprobar la devolución» lo devuelve la pasarela. Si no se sabe si salió, queda en duda: míralo en tu panel y toca «Ya salió», o vuelve a pedirla. Si tu política deja saldo a favor, queda en su ficha y se descuenta solo de su próxima compra.",
+          "Si vuelve dinero: con Yape, Plin o efectivo, devuélvelo desde tu app y toca «Ya lo devolví»; si pagó por el enlace de pago, «Aprobar la devolución» lo devuelve la pasarela. Si no se sabe si salió, queda en duda: míralo en tu panel y toca «Ya salió», o vuelve a pedirla. Si tu política deja saldo a favor, queda en su ficha y se descuenta solo de su próxima compra.",
           "Cada paso deja un aviso para la clienta con «Que Sofi le avise», marcada y con el texto a la vista: desmárcala si no quieres que le quede. Lo que te toca de cada caso está en «Te toca» de Inicio y de Pedidos, y en la vista «Cambios y devoluciones».",
         ],
         needs: "sales.handle",
