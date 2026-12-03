@@ -103,6 +103,29 @@ const schema = z.object({
     .trim()
     .default("")
     .refine((value) => value === "" || /^\d{5,30}$/.test(value), "Son solo números"),
+  /**
+   * «Conectar con Instagram» (Instagram Login, sin página): la app de Instagram del caso de uso de
+   * Instagram de la aplicación de gestorIA en Meta, con su propio id y su clave secreta (firma los
+   * avisos de esas cuentas). La vuelta es `<GESTORIA_API_URL>/oauth/instagram/callback`. Vacías:
+   * el botón no se ofrece y Instagram se conecta por Messenger o con la app propia.
+   */
+  GESTORIA_INSTAGRAM_APP_ID: z.string().trim().default(""),
+  GESTORIA_INSTAGRAM_APP_SECRET: z.string().trim().default(""),
+  /**
+   * «Conectar con Facebook» de Messenger: la configuración de Facebook Login for Business de
+   * páginas (y la que además pide publicar, opcional). La vuelta es
+   * `<GESTORIA_API_URL>/oauth/facebook-pages/callback`. Vacía: el botón no se ofrece.
+   */
+  GESTORIA_META_PAGES_CONFIG_ID: z
+    .string()
+    .trim()
+    .default("")
+    .refine((value) => value === "" || /^\d{5,30}$/.test(value), "Son solo números"),
+  GESTORIA_META_PUBLISH_CONFIG_ID: z
+    .string()
+    .trim()
+    .default("")
+    .refine((value) => value === "" || /^\d{5,30}$/.test(value), "Son solo números"),
   GESTORIA_META_GRAPH_VERSION: z
     .string()
     .trim()

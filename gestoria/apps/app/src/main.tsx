@@ -34,7 +34,6 @@ import { DispatchPage } from "./dispatch"
 import { HomePage } from "./home"
 import { InboxPage } from "./inbox"
 import { IntegrationsPage } from "./integrations"
-import { TaxSettingsPage } from "./tax-settings"
 import { IzipayPage } from "./izipay"
 import { authFetch, hasSession, safeNext } from "./lib/account"
 import { ApiError, SignedOut } from "./lib/api"
@@ -68,7 +67,9 @@ import {
 } from "./sign-in"
 import { SofiPage, sofiSearch } from "./sofi"
 import { InvitationPage, StoreLayout, StoresPage } from "./stores"
+import { TaxSettingsPage } from "./tax-settings"
 import "./styles.css"
+import { OwnAppPage, SocialChannelPage } from "./meta-chats"
 import { TeamPage } from "./team"
 import { WhatsAppPage } from "./whatsapp"
 import { WhatsAppNoticesPage, WhatsAppProfilePage } from "./whatsapp-settings"
@@ -171,6 +172,15 @@ const inConfig = (Page: ComponentType) => () => (
     <Page />
   </ConfigFrame>
 )
+
+/** Lo que trae la vuelta de Meta en la dirección (`lib/meta-channels.ts`, `readLoginReturn`). */
+const loginReturnSearch = (
+  s: Record<string, unknown>,
+): { connected?: "1"; choose?: string; error?: string } => ({
+  ...(s.connected === "1" || s.connected === 1 ? { connected: "1" as const } : {}),
+  ...(typeof s.choose === "string" && s.choose ? { choose: s.choose } : {}),
+  ...(typeof s.error === "string" && s.error ? { error: s.error } : {}),
+})
 
 // Clientes (entrega 4): la lista y la ficha, cada una en su página. La dirección lleva lo que se
 // busca y los filtros de la lista («?q=…&segment=riesgo&measure=38&sort=gasto»): vale también en la
@@ -319,6 +329,35 @@ const storeChildren = [
     getParentRoute: () => storeRoute,
     path: "/settings/integrations/whatsapp/notices",
     component: inConfig(WhatsAppNoticesPage),
+  }),
+  createRoute({
+    getParentRoute: () => storeRoute,
+    path: "/settings/integrations/whatsapp/own-app",
+    component: inConfig(() => <OwnAppPage channel="whatsapp" />),
+  }),
+  createRoute({
+    getParentRoute: () => storeRoute,
+    path: "/settings/integrations/instagram",
+    // La vuelta de Instagram trae `?connected=1` o `?error=<código>`.
+    validateSearch: loginReturnSearch,
+    component: inConfig(() => <SocialChannelPage channel="instagram" />),
+  }),
+  createRoute({
+    getParentRoute: () => storeRoute,
+    path: "/settings/integrations/instagram/own-app",
+    component: inConfig(() => <OwnAppPage channel="instagram" />),
+  }),
+  createRoute({
+    getParentRoute: () => storeRoute,
+    path: "/settings/integrations/messenger",
+    // La vuelta de Facebook trae `?choose=<selección>`, `?connected=1` o `?error=<código>`.
+    validateSearch: loginReturnSearch,
+    component: inConfig(() => <SocialChannelPage channel="messenger" />),
+  }),
+  createRoute({
+    getParentRoute: () => storeRoute,
+    path: "/settings/integrations/messenger/own-app",
+    component: inConfig(() => <OwnAppPage channel="messenger" />),
   }),
   createRoute({
     getParentRoute: () => storeRoute,

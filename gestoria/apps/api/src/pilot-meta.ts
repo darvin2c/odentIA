@@ -87,6 +87,43 @@ export async function preparePilot(
   })
 }
 
+/**
+ * La app propia de la tienda como la ve la pantalla: su estado, su id, la dirección de los avisos
+ * y el código de verificación (el único secreto que vuelve: hay que pegarlo en Meta).
+ */
+export async function pilotStatus(
+  db: Db,
+  person: Person,
+  storeId: string,
+  deps: WhatsAppDeps,
+): Promise<{
+  state: "none" | "pending" | "verified"
+  appId: string | null
+  webhookUrl: string | null
+  verifyToken: string | null
+}> {
+  const row = await inStore(db, person, storeId, "settings", async (tx) => {
+    const [found] = await tx.select().from(storeMetaApp).where(eq(storeMetaApp.storeId, storeId))
+    return found ?? null
+  })
+  if (!row) return { state: "none", appId: null, webhookUrl: null, verifyToken: null }
+  let verifyToken: string | null = null
+  if (deps.secretsKey)
+    try {
+      verifyToken = openSecret(deps.secretsKey, storeId + ":meta:verify", row.verifyTokenEnc)
+    } catch {
+      verifyToken = null
+    }
+  return {
+    state: row.verifiedAt ? "verified" : "pending",
+    appId: row.appId,
+    webhookUrl: deps.apiURL
+      ? `${deps.apiURL.replace(/\/$/, "")}/webhooks/meta/${storeId}`
+      : null,
+    verifyToken,
+  }
+}
+
 export async function pilotFor(db: Db, storeId: string, deps: WhatsAppDeps) {
   if (!deps.secretsKey || !z.uuid().safeParse(storeId).success) return null
   const [row] = await db.select().from(storeMetaApp).where(eq(storeMetaApp.storeId, storeId))

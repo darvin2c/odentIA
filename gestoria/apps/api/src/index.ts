@@ -28,6 +28,7 @@ import { checkKeyLinks, renewPaymentLinks } from "./payment-gateway.js"
 import { defaultLinkAdapters } from "./payment-link.js"
 import { checkReceipts, receiptReaderOf } from "./receipt-check.js"
 import { readSecretsKey } from "./secrets.js"
+import { renewMetaTokens } from "./meta-tokens.js"
 import { sendSocial } from "./social-channels.js"
 import { runArgos } from "./sofi/argos.js"
 import { jevFromEnv } from "./sofi/jev.js"
@@ -134,6 +135,12 @@ const whatsapp: WhatsAppDeps = {
   app: metaApp,
   verifyToken: env.GESTORIA_META_VERIFY_TOKEN,
   signupConfigId: env.GESTORIA_META_CONFIG_ID || null,
+  instagramApp:
+    env.GESTORIA_INSTAGRAM_APP_ID && env.GESTORIA_INSTAGRAM_APP_SECRET
+      ? { appId: env.GESTORIA_INSTAGRAM_APP_ID, appSecret: env.GESTORIA_INSTAGRAM_APP_SECRET }
+      : null,
+  pagesConfigId: env.GESTORIA_META_PAGES_CONFIG_ID || null,
+  publishConfigId: env.GESTORIA_META_PUBLISH_CONFIG_ID || null,
   secretsKey: readSecretsKey(env.GESTORIA_SECRETS_KEY),
   fetch,
   apiURL: env.GESTORIA_API_URL ?? null,
@@ -469,6 +476,26 @@ if (whatsapp.secretsKey) {
     }
   }
   setInterval(() => void whatsappRound(), 30_000).unref()
+}
+
+// Las claves de Meta que vencen (Instagram Login y WhatsApp con fecha): cada hora, en un solo
+// servidor a la vez, se renuevan las que vencen en menos de 30 días.
+if (whatsapp.secretsKey) {
+  const metaTokens = async () => {
+    try {
+      const run = await withSessionLock(workerLocks, "gestoria_meta_claves", () =>
+        renewMetaTokens(ownerDb, whatsapp),
+      )
+      if (run?.lost || run?.failed)
+        console.warn(
+          `gestoria-api: claves de Meta, ${run.renewed} renovada(s), ${run.lost} caída(s), ${run.failed} por reintentar`,
+        )
+    } catch (error) {
+      console.error("gestoria-api: la renovación de las claves de Meta falló", error)
+    }
+  }
+  setTimeout(() => void metaTokens(), 90_000).unref()
+  setInterval(() => void metaTokens(), HOUR).unref()
 }
 
 // El almacenamiento (ADR 0236 y 0246): cada minuto, en un solo servidor a la vez, pasa a su bucket

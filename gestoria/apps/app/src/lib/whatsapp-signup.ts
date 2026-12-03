@@ -5,7 +5,8 @@
  * clínicas (pendiente: moverla a `shared/` en su propio cambio).
  * https://developers.facebook.com/documentation/business-messaging/whatsapp/embedded-signup/implementation
  *
- * Las formas son las que publica Meta; la ventana real no se ha visto todavía.
+ * Las formas son las que publica Meta para Embedded Signup v5 (los avisos son los mismos que en v4,
+ * con la sesión fija); la ventana real no se ha visto todavía.
  */
 
 /** Solo se escucha a Meta: `facebook.com` o uno de sus subdominios, por https. */
@@ -25,7 +26,8 @@ export type SessionEvent =
   /** `businessApp`: el número sigue en la app WhatsApp Business del celular (coexistencia). */
   | { kind: "finished"; wabaId: string; phoneNumberId: string | null; businessApp: boolean }
   | { kind: "no-number" }
-  | { kind: "cancelled" }
+  /** `step`: el paso de la ventana donde quedó (`current_step`), si Meta lo dijo. */
+  | { kind: "cancelled"; step: string | null }
   | { kind: "error"; message: string | null }
 
 const text = (value: unknown): string | null =>
@@ -56,7 +58,9 @@ export function readSessionEvent(raw: unknown): SessionEvent | null {
   >
   if (event === "CANCEL") {
     const reported = text(data.error_message)
-    return reported ? { kind: "error", message: reported } : { kind: "cancelled" }
+    return reported
+      ? { kind: "error", message: reported }
+      : { kind: "cancelled", step: text(data.current_step) }
   }
   if (event === "ERROR") return { kind: "error", message: text(data.error_message) }
   if (event === "FINISH_ONLY_WABA") return { kind: "no-number" }
@@ -70,12 +74,19 @@ export function readSessionEvent(raw: unknown): SessionEvent | null {
   return null
 }
 
+/** Dónde dejó la ventana, en palabras; solo de los pasos que Meta documenta. */
+export function stepWords(step: string | null): string {
+  return step === "PHONE_NUMBER_SETUP"
+    ? "Saliste de la ventana de Meta cuando elegías tu número."
+    : "Saliste de la ventana de Meta antes de terminar."
+}
+
 /** Por qué se cayó, en palabras de la tienda (`store_whatsapp.lost_reason`). */
 export const LOST_WORDS: Record<string, string> = {
   access_removed: "Se quitó el permiso de gestorIA en Facebook.",
   disconnected_in_app: "Se desconectó desde la app WhatsApp Business del celular.",
   primary_inactivity:
-    "Pasaron más de dos semanas sin abrir WhatsApp Business en el celular de la tienda.",
+    "Tu WhatsApp se desconectó porque no abriste la app del celular en dos semanas.",
   companion_inactivity: "Un equipo vinculado al número no se usó en mucho tiempo.",
   business_downgrade: "El número dejó de estar en WhatsApp Business.",
   number_changed: "Se cambió el número en la app del celular.",

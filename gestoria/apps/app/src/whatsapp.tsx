@@ -1,49 +1,51 @@
-import { Badge, Button, FieldGroup, toast } from "@odentia/ui"
+import { Button, RadioGroup, toast } from "@odentia/ui"
 import {
   ErrorState,
   FormDrawer,
+  PageNotice,
   SkeletonRegion,
   submitErrorMessage,
-  useAppForm,
-  useFormSurface,
 } from "@odentia/ui-patterns"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { Link } from "@tanstack/react-router"
-import { MessageCircle } from "lucide-react"
 import { type ReactNode, useCallback, useEffect, useRef, useState } from "react"
-import { z } from "zod"
 import { IntegrationsCrumb } from "./integrations-crumb"
-import { API_URL, ApiError, api } from "./lib/api"
+import { ApiError, api } from "./lib/api"
+import { type SignupNumber, signupExtras } from "./lib/meta-channels"
 import { when } from "./lib/orders"
+import { fromFacebook, readSessionEvent, type SessionEvent, stepWords } from "./lib/whatsapp-signup"
 import {
-  fromFacebook,
-  LOST_WORDS,
-  readSessionEvent,
-  type SessionEvent,
-} from "./lib/whatsapp-signup"
+  ChannelCard,
+  ChoiceRow,
+  Fact,
+  LostBox,
+  OwnAppLink,
+  SofiLine,
+  TryIt,
+  useCanEdit,
+  WHATSAPP_KEY,
+} from "./meta-chats"
 import { StoreHeader, useStoreContext } from "./stores"
 
 /**
- * Configuración › Integraciones › WhatsApp (lienzo «WhatsApp: lo que nos falta», tablero 03): «Sin
- * conectar», «Conectado» y «Se cayó». Se conecta con «Conectar con Facebook» y la tienda conserva su
- * app WhatsApp Business; pegar los datos queda para la tienda demo. La clave se guarda cifrada y no
- * vuelve. Lo cambia quien tiene `settings` (Dueño y Administrador).
+ * Configuración › Integraciones › WhatsApp (lienzo «Conectar WhatsApp, Instagram y Messenger»,
+ * tablero 04): primero se dice qué número se conecta y después un solo botón, «Conectar con
+ * Facebook»; lo demás se elige en la ventana de Meta. Con tu propia app de Meta es otro camino
+ * (`OwnAppPage`). La clave se guarda cifrada y no vuelve. Lo cambia quien tiene `settings` (Dueño y
+ * Administrador).
  */
 
 export interface WhatsAppStatus {
   revoked?: boolean
-  pilotAvailable?: boolean
-  pilot?: "pending" | "verified" | null
   available: boolean
   /** La ventana de Meta de «Conectar con Facebook»; null si gestorIA aún no la tiene. */
   facebook?: { appId: string; configId: string; graphVersion: string } | null
-  /** Pegar los datos del número: solo la tienda demo (número de prueba de Meta). */
-  pasteAllowed?: boolean
   connected: {
     displayNumber: string
     verifiedName: string | null
     hint: string
     connectedAt: string
+    /** `keys`: con la app propia de la tienda. */
     connectedWith?: "facebook" | "keys"
     businessApp?: boolean
   } | null
@@ -59,224 +61,60 @@ export interface WhatsAppStatus {
   }
 }
 
-const KEY = (storeId: string) => ["whatsapp", storeId]
-
-function PilotSettings({
-  storeId,
-  state,
-  refresh,
-}: {
-  storeId: string
-  state?: WhatsAppStatus["pilot"]
-  refresh: () => void
-}) {
-  const [setup, setSetup] = useState<{ webhookPath: string; verifyToken: string } | null>(null)
-  const [error, setError] = useState("")
-  const [busy, setBusy] = useState(false)
-  return (
-    <details className="rounded-xl border bg-card p-4">
-      <summary className="cursor-pointer font-semibold">Aplicación de Meta de la tienda</summary>
-      {state === "verified" ? (
-        <p className="mt-2">Meta verificó la dirección. Ya puedes conectar el número.</p>
-      ) : (
-        <>
-          <p className="my-2 text-sm">
-            Para la prueba piloto, usa la aplicación de Meta de esta tienda. Guarda sus datos y
-            verifica la dirección antes de conectar el número.
-          </p>
-          {setup ? (
-            <div className="space-y-2">
-              <p>En Meta, copia estos datos en la configuración del webhook.</p>
-              <label className="block">
-                Dirección
-                <input
-                  className="block w-full rounded border p-2"
-                  readOnly
-                  value={new URL(setup.webhookPath, API_URL || location.origin).href}
-                />
-              </label>
-              <label className="block">
-                Token de verificación
-                <input
-                  className="block w-full rounded border p-2"
-                  readOnly
-                  type="password"
-                  value={setup.verifyToken}
-                />
-              </label>
-              <Button onClick={refresh}>Comprobar verificación</Button>
-            </div>
-          ) : (
-            <form
-              className="grid max-w-md gap-3"
-              onSubmit={async (e) => {
-                e.preventDefault()
-                const form = e.currentTarget
-                const fields = new FormData(form)
-                setBusy(true)
-                setError("")
-                try {
-                  const result = await api<{ webhookPath: string; verifyToken: string }>(
-                    `/api/stores/${storeId}/meta-app`,
-                    {
-                      method: "POST",
-                      body: { appId: fields.get("appId"), appSecret: fields.get("appSecret") },
-                    },
-                  )
-                  form.reset()
-                  setSetup(result)
-                  refresh()
-                } catch (err) {
-                  setError(submitErrorMessage(err))
-                } finally {
-                  setBusy(false)
-                }
-              }}
-            >
-              <label>
-                Identificador de la aplicación
-                <input
-                  className="block w-full rounded border p-2"
-                  required
-                  name="appId"
-                  inputMode="numeric"
-                  autoComplete="off"
-                />
-              </label>
-              <label>
-                Clave secreta de la aplicación
-                <input
-                  className="block w-full rounded border p-2"
-                  required
-                  name="appSecret"
-                  type="password"
-                  autoComplete="new-password"
-                />
-              </label>
-              <Button type="submit" disabled={busy}>
-                {state === "pending" ? "Generar otro token de verificación" : "Preparar webhook"}
-              </Button>
-            </form>
-          )}
-        </>
-      )}
-      {state && (
-        <Button
-          variant="outline"
-          disabled={busy}
-          onClick={async () => {
-            setBusy(true)
-            setError("")
-            try {
-              await api(`/api/stores/${storeId}/meta-app`, { method: "DELETE" })
-              setSetup(null)
-              refresh()
-            } catch (err) {
-              setError(submitErrorMessage(err))
-            } finally {
-              setBusy(false)
-            }
-          }}
-        >
-          Quitar la aplicación piloto
-        </Button>
-      )}
-      {error && <p role="alert">{error}</p>}
-    </details>
-  )
-}
+const KEY = WHATSAPP_KEY
+const BILLING_URL = "https://business.facebook.com/billing_hub/payment_methods"
+/** «Pruébalo» se dice mientras la conexión es reciente. */
+const FRESH_MS = 15 * 60 * 1000
 
 export function WhatsAppPage() {
   const { store } = useStoreContext()
+  const canEdit = useCanEdit()
   const status = useQuery({
     queryKey: KEY(store.id),
     queryFn: () => api<WhatsAppStatus>(`/api/stores/${store.id}/whatsapp`),
   })
-  const [drawer, setDrawer] = useState<"conectar" | "desconectar" | null>(null)
+  const [drawer, setDrawer] = useState<"desconectar" | null>(null)
   const data = status.data
   const connected = data?.connected ?? null
-  const lost = data?.lost ?? null
+  const lost = data?.lost ?? (data?.revoked ? { at: "", reason: null } : null)
   const state = !data ? null : lost ? "lost" : connected ? "connected" : "none"
 
   return (
     <>
       <IntegrationsCrumb name="WhatsApp" />
       <StoreHeader title="WhatsApp" />
-      {data?.pilotAvailable && data.pasteAllowed && !connected && (
-        <PilotSettings
-          key={store.id}
-          storeId={store.id}
-          state={data.pilot}
-          refresh={() => void status.refetch()}
-        />
-      )}
-      <section
-        aria-labelledby="integraciones-whatsapp"
-        className="elevated overflow-hidden rounded-xl border bg-card"
+      <ChannelCard
+        channel="whatsapp"
+        state={state}
+        description="Lo que te escriben llega a la Bandeja y Sofi te ayuda a responder desde tu número."
       >
-        <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2 px-5 py-4">
-          <div className="flex min-w-0 gap-3">
-            <span
-              aria-hidden
-              className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-surface-muted"
-            >
-              <MessageCircle className="size-5" />
-            </span>
-            <div className="flex min-w-0 flex-col gap-0.5">
-              <h2 id="integraciones-whatsapp" className="text-base font-semibold">
-                WhatsApp
-              </h2>
-              <p className="text-sm text-muted-foreground">
-                Lo que te escriben llega a gestorIA y Sofi responde desde tu número.
-              </p>
-            </div>
-          </div>
-          {state === "connected" ? (
-            <Badge variant="success">Conectado</Badge>
-          ) : state === "lost" ? (
-            <Badge variant="destructive">Se cayó</Badge>
-          ) : state === "none" ? (
-            <Badge variant="outline">Sin conectar</Badge>
-          ) : null}
-        </div>
-        <div className="border-t px-5 py-4">
-          {status.isPending ? (
-            <SkeletonRegion message="Cargando tu WhatsApp">
-              <div className="h-16 animate-pulse rounded-lg bg-muted" />
-            </SkeletonRegion>
-          ) : status.isError ? (
-            <ErrorState
-              className="[&_button]:min-h-11"
-              error={status.error}
-              onRetry={() => void status.refetch()}
-            />
-          ) : !data?.available || (!data.facebook && !data.pasteAllowed) ? (
-            <p className="text-sm text-muted-foreground">
-              La conexión con WhatsApp todavía no está disponible. Mientras tanto, vende con tu
-              celular y anota los pedidos aquí.
-            </p>
-          ) : lost && connected ? (
-            <Lost
-              storeId={store.id}
-              status={data}
-              onPaste={() => setDrawer("conectar")}
-              onDisconnect={() => setDrawer("desconectar")}
-            />
-          ) : connected ? (
-            <Connected
-              storeId={store.id}
-              status={data}
-              onPaste={() => setDrawer("conectar")}
-              onDisconnect={() => setDrawer("desconectar")}
-            />
-          ) : (
-            <NotConnected storeId={store.id} status={data} onPaste={() => setDrawer("conectar")} />
-          )}
-        </div>
-      </section>
-      {drawer === "conectar" ? (
-        <ConnectDrawer storeId={store.id} onClose={() => setDrawer(null)} />
-      ) : null}
+        {status.isPending ? (
+          <SkeletonRegion message="Cargando tu WhatsApp">
+            <div className="h-16 animate-pulse rounded-lg bg-muted" />
+          </SkeletonRegion>
+        ) : status.isError ? (
+          <ErrorState
+            className="[&_button]:min-h-11"
+            error={status.error}
+            onRetry={() => void status.refetch()}
+          />
+        ) : connected && !lost ? (
+          <Connected
+            storeId={store.id}
+            status={data!}
+            canEdit={canEdit}
+            onDisconnect={() => setDrawer("desconectar")}
+          />
+        ) : (
+          <NotConnected
+            storeId={store.id}
+            status={data!}
+            canEdit={canEdit}
+            lost={lost}
+            onDisconnect={connected ? () => setDrawer("desconectar") : undefined}
+          />
+        )}
+      </ChannelCard>
       {drawer === "desconectar" && connected ? (
         <DisconnectDrawer
           storeId={store.id}
@@ -289,100 +127,162 @@ export function WhatsAppPage() {
 }
 
 /**
- * Lo que cambia en el celular al conectar, siempre a la vista antes del botón (tablero 03,
- * pantalla A). Lo de los «!» lo dice Meta de la coexistencia con la app WhatsApp Business.
+ * Lo que cambia en el celular al conectar el WhatsApp Business que ya usa la tienda, plegado antes
+ * del botón. Lo de los «!» lo dice Meta de la coexistencia con la app WhatsApp Business.
  */
-const BEFORE_CONNECT: { ok: boolean; text: ReactNode }[] = [
+const CHANGES: { ok: boolean; text: ReactNode }[] = [
+  { ok: true, text: "Tus chats de antes se quedan en tu celular. A gestorIA llegan los nuevos." },
   {
     ok: true,
-    text: (
-      <>
-        Sigues usando tu <b>WhatsApp Business</b> del celular, con el mismo número.
-      </>
-    ),
+    text: "Sigues usando tu WhatsApp Business del celular, con el mismo número. Lo que escribas ahí también se ve en la Bandeja.",
   },
-  { ok: true, text: "Lo que escribas desde el celular también se ve en la Bandeja." },
-  { ok: true, text: "Tus chats de antes se quedan en tu celular. A gestorIA llegan los nuevos." },
-  { ok: false, text: "Tus listas de difusión quedan solo para leer." },
-  { ok: false, text: "Se apagan los mensajes temporales y los de «ver una vez»." },
-  { ok: false, text: "Los grupos no pasan a gestorIA." },
   {
     ok: false,
-    text: "WhatsApp Web y tus otros equipos se desenlazan: los vuelves a enlazar después.",
+    text: "WhatsApp Web y tus otros equipos se desenlazan. Los vuelves a enlazar después.",
   },
-  { ok: false, text: "Abre la app del celular al menos cada dos semanas. Si no, se desconecta." },
+  {
+    ok: false,
+    text: "Tus listas de difusión quedan solo para leer y se apagan los mensajes temporales y los de «ver una vez».",
+  },
+  { ok: false, text: "Los grupos no pasan a gestorIA." },
+  { ok: false, text: "Abre la app del celular al menos cada dos semanas, o se desconecta." },
 ]
 
-function BeforeConnect() {
-  return (
-    <div className="flex flex-col gap-3 text-sm">
-      <p>
-        <b>Lo que ganas:</b> tus chats de WhatsApp llegan a la Bandeja junto a cada pedido, Sofi
-        responde desde tu número a cualquier hora, muestra tus productos con foto y precio, y tu
-        clienta recibe los avisos de su pedido.
-      </p>
-      <div className="rounded-lg border px-4 py-3">
-        <h3 className="font-semibold">Antes de conectar: lo que cambia en tu celular</h3>
-        <ul className="mt-2 flex flex-col gap-1.5">
-          {BEFORE_CONNECT.map((line, i) => (
-            // biome-ignore lint/suspicious/noArrayIndexKey: una lista fija, que no cambia de orden
-            <li key={i} className="flex gap-2">
-              <span
-                aria-hidden
-                className={line.ok ? "font-semibold text-success" : "font-semibold text-warning"}
-              >
-                {line.ok ? "✓" : "!"}
-              </span>
-              <span>
-                <span className="sr-only">{line.ok ? "Se mantiene: " : "Ojo: "}</span>
-                {line.text}
-              </span>
-            </li>
-          ))}
-        </ul>
-      </div>
-      <p className="rounded-lg bg-muted px-4 py-3">
-        <b>Ten a la mano</b> tu celular con WhatsApp Business abierto y tu cuenta de Facebook. Toma
-        unos cinco minutos. Si tu número está en el WhatsApp normal, pásalo antes a WhatsApp
-        Business: es gratis y conservas tus chats.
-      </p>
-    </div>
-  )
-}
-
+/** Sin conectar o caído: qué número, lo que cambia, lo que hay a la mano y el botón. */
 function NotConnected({
   storeId,
   status,
-  onPaste,
+  canEdit,
+  lost,
+  onDisconnect,
 }: {
   storeId: string
   status: WhatsAppStatus
-  onPaste: () => void
+  canEdit: boolean
+  lost: { at: string; reason: string | null } | null
+  onDisconnect?: () => void
 }) {
+  const wasNew =
+    status.connected?.connectedWith === "facebook" && status.connected.businessApp === false
+  const [number, setNumber] = useState<SignupNumber>(wasNew ? "new" : "phone_app")
+  const ownApp = status.connected?.connectedWith === "keys"
+  const reconnect = Boolean(lost)
+  const label = reconnect ? "Volver a conectar" : "Conectar con Facebook"
   return (
-    <div className="flex flex-col gap-4">
-      <BeforeConnect />
-      {status.facebook ? (
-        <FacebookConnect storeId={storeId} config={status.facebook} label="Conectar con Facebook" />
+    <div className="flex flex-col gap-4 text-sm">
+      {lost ? (
+        <>
+          <LostBox channel="whatsapp" at={lost.at} reason={lost.reason} />
+          <dl className="grid gap-3 sm:grid-cols-3">
+            <Fact label="Los chats que ya llegaron">Se quedan en la Bandeja.</Fact>
+            <Fact label="Lo que te escriban ahora">
+              Llega solo a tu celular. Sofi no responde por WhatsApp.
+            </Fact>
+            <Fact label="Los avisos del pedido">
+              Quedan esperando y salen al reconectar, si todavía sirven.
+            </Fact>
+          </dl>
+        </>
       ) : null}
-      {status.pasteAllowed ? <PasteOption onPaste={onPaste} /> : null}
+      {!canEdit ? (
+        <p className="text-muted-foreground">Lo conecta el Dueño o un Administrador.</p>
+      ) : ownApp ? (
+        <div className="flex flex-wrap gap-2">
+          <Button
+            className="min-h-11"
+            render={
+              <Link to="/s/$id/settings/integrations/whatsapp/own-app" params={{ id: storeId }} />
+            }
+          >
+            Volver a conectar
+          </Button>
+          {onDisconnect ? (
+            <Button variant="ghost" className="min-h-11" onClick={onDisconnect}>
+              Desconectar
+            </Button>
+          ) : null}
+        </div>
+      ) : !status.facebook ? (
+        <>
+          <p className="text-muted-foreground">
+            El botón de Facebook todavía no está listo. Mientras tanto, conéctalo con tu propia app
+            de Meta: Soporte te ayuda.
+          </p>
+          <OwnAppLink channel="whatsapp" />
+        </>
+      ) : (
+        <>
+          <section aria-labelledby="wa-number" className="flex flex-col gap-2">
+            <h3 id="wa-number" className="font-semibold">
+              ¿Qué número vas a conectar?
+            </h3>
+            <RadioGroup
+              aria-labelledby="wa-number"
+              value={number}
+              onValueChange={(next) => setNumber(next as SignupNumber)}
+              className="flex flex-col gap-2"
+            >
+              <ChoiceRow
+                value="phone_app"
+                title="El WhatsApp Business de mi celular"
+                detail="Lo sigues usando en tu celular, con tus chats. Lo que escribas ahí también se ve en la Bandeja."
+              />
+              <ChoiceRow
+                value="new"
+                title="Un número nuevo"
+                detail="Un chip o un fijo que no usa WhatsApp. Te llega un código por SMS o llamada."
+              />
+            </RadioGroup>
+          </section>
+          {number === "phone_app" ? (
+            <details className="rounded-lg border px-4 py-3">
+              <summary className="min-h-11 cursor-pointer py-2 font-semibold sm:min-h-0 sm:py-0">
+                Lo que cambia en tu celular
+              </summary>
+              <ul className="mt-2 flex flex-col gap-1.5">
+                {CHANGES.map((line, i) => (
+                  // biome-ignore lint/suspicious/noArrayIndexKey: una lista fija, que no cambia de orden
+                  <li key={i} className="flex gap-2">
+                    <span
+                      aria-hidden
+                      className={
+                        line.ok ? "font-semibold text-success" : "font-semibold text-warning"
+                      }
+                    >
+                      {line.ok ? "✓" : "!"}
+                    </span>
+                    <span>
+                      <span className="sr-only">{line.ok ? "Se mantiene: " : "Ojo: "}</span>
+                      {line.text}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </details>
+          ) : null}
+          <p className="rounded-lg bg-muted px-4 py-3">
+            <b>Ten a la mano:</b>{" "}
+            {number === "phone_app"
+              ? "tu Facebook y tu celular con WhatsApp Business abierto. Toma unos cinco minutos. ¿Tu número está en el WhatsApp normal? Pásalo antes a WhatsApp Business: es gratis y conservas tus chats."
+              : "tu Facebook y el celular donde te llega el código del número nuevo, por SMS o llamada. Toma unos cinco minutos."}
+          </p>
+          <div className="flex flex-wrap items-center gap-2">
+            <FacebookConnect
+              storeId={storeId}
+              config={status.facebook}
+              label={label}
+              number={number}
+            />
+            {onDisconnect ? (
+              <Button variant="ghost" className="min-h-11" onClick={onDisconnect}>
+                Desconectar
+              </Button>
+            ) : null}
+          </div>
+          <OwnAppLink channel="whatsapp" />
+        </>
+      )}
     </div>
-  )
-}
-
-/** Pegar los datos: solo la tienda demo, con el número de prueba de Meta (decisión 2). */
-function PasteOption({ onPaste }: { onPaste: () => void }) {
-  return (
-    <details className="rounded-lg border px-4 py-3 text-sm">
-      <summary className="cursor-pointer font-medium">¿Usas el número de prueba de Meta?</summary>
-      <p className="mt-2 text-muted-foreground">
-        En la tienda demo se conecta pegando los datos del número de prueba. Ese número solo escribe
-        a los celulares que verificaste en Meta.
-      </p>
-      <Button className="mt-2 min-h-11" variant="outline" onClick={onPaste}>
-        Pegar los datos del número
-      </Button>
-    </details>
   )
 }
 
@@ -391,30 +291,55 @@ const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one :
 function Connected({
   storeId,
   status,
-  onPaste,
+  canEdit,
   onDisconnect,
 }: {
   storeId: string
   status: WhatsAppStatus
-  onPaste: () => void
+  canEdit: boolean
   onDisconnect: () => void
 }) {
   const line = status.connected!
   const week = status.week
+  const [now] = useState(() => Date.now())
+  const fresh = now - new Date(line.connectedAt).getTime() < FRESH_MS
+  const ownApp = line.connectedWith === "keys"
+  const number: SignupNumber = line.businessApp === false ? "new" : "phone_app"
   return (
     <div className="flex flex-col gap-4 text-sm">
+      {fresh ? (
+        <TryIt>
+          {line.displayNumber} quedó conectado. Pruébalo: escríbele a tu número desde otro celular.
+          El mensaje aparece en la Bandeja en unos segundos.
+        </TryIt>
+      ) : null}
+      <SofiLine where="WhatsApp" canEdit={canEdit} />
       <dl className="grid gap-x-6 gap-y-2 sm:grid-cols-2">
         <Fact label="Número">{line.displayNumber}</Fact>
         <Fact label="Nombre en WhatsApp">{line.verifiedName ?? "Meta no lo dijo"}</Fact>
-        <Fact label="Conectado desde">{when(line.connectedAt)}</Fact>
+        <Fact label="Conectado">
+          {when(line.connectedAt)} · {ownApp ? "con tu app" : "con el botón"}
+        </Fact>
         <Fact label="Tu app del celular">
-          {line.businessApp
-            ? "Sigue funcionando"
-            : line.connectedWith === "keys"
-              ? "Número de prueba"
-              : "No la usa"}
+          {line.businessApp ? "La sigues usando" : "No la usa"}
         </Fact>
       </dl>
+      <PageNotice
+        tone="aviso"
+        label="Aviso"
+        action={
+          <Button
+            variant="outline"
+            className="min-h-11"
+            render={<a href={BILLING_URL} target="_blank" rel="noreferrer" />}
+          >
+            Agregar un medio de pago en Meta
+          </Button>
+        }
+      >
+        Responder a tus clientas dentro de las 24 horas es gratis. Para mandar un aviso del pedido
+        después de ese plazo, Meta cobra por mensaje y te pide un medio de pago en tu cuenta.
+      </PageNotice>
       {week ? (
         <div className="flex flex-col gap-1.5 rounded-lg border px-4 py-3">
           <b>Últimos 7 días</b>
@@ -464,21 +389,27 @@ function Connected({
         />
       </ul>
       <div className="flex flex-wrap gap-2">
-        {status.facebook && line.connectedWith === "facebook" ? (
+        <Button
+          variant="outline"
+          className="min-h-11"
+          render={<Link to="/s/$id/inbox" params={{ id: storeId }} />}
+        >
+          Ir a la Bandeja
+        </Button>
+        {canEdit && status.facebook && !ownApp ? (
           <FacebookConnect
             storeId={storeId}
             config={status.facebook}
             label="Cambiar de número"
             variant="outline"
+            number={number}
           />
-        ) : status.pasteAllowed ? (
-          <Button className="min-h-11" variant="outline" onClick={onPaste}>
-            Cambiar los datos
+        ) : null}
+        {canEdit ? (
+          <Button className="min-h-11" variant="ghost" onClick={onDisconnect}>
+            Desconectar
           </Button>
         ) : null}
-        <Button className="min-h-11" variant="ghost" onClick={onDisconnect}>
-          Desconectar
-        </Button>
       </div>
     </div>
   )
@@ -513,54 +444,6 @@ function SubLine({
         {action}
       </Link>
     </li>
-  )
-}
-
-/** «Se cayó» (tablero 03, pantallas D e I): qué pasó, qué pasa mientras y cómo se arregla. */
-function Lost({
-  storeId,
-  status,
-  onPaste,
-  onDisconnect,
-}: {
-  storeId: string
-  status: WhatsAppStatus
-  onPaste: () => void
-  onDisconnect: () => void
-}) {
-  const lost = status.lost!
-  return (
-    <div className="flex flex-col gap-4 text-sm">
-      <div
-        role="alert"
-        className="rounded-lg border border-destructive/40 bg-destructive/5 px-4 py-3"
-      >
-        <p className="font-semibold">Tu WhatsApp se desconectó {when(lost.at)}.</p>
-        <p>{LOST_WORDS[lost.reason ?? "unknown"] ?? LOST_WORDS.unknown}</p>
-      </div>
-      <dl className="grid gap-3 sm:grid-cols-3">
-        <Fact label="Los chats que ya llegaron">Se quedan en la Bandeja.</Fact>
-        <Fact label="Lo que te escriban ahora">
-          Llega solo a tu celular. Sofi no responde por WhatsApp.
-        </Fact>
-        <Fact label="Los avisos del pedido">
-          Quedan esperando y salen al reconectar, si todavía sirven.
-        </Fact>
-      </dl>
-      <div className="flex flex-wrap items-center gap-2">
-        {status.facebook ? (
-          <FacebookConnect storeId={storeId} config={status.facebook} label="Volver a conectar" />
-        ) : status.pasteAllowed ? (
-          <Button className="min-h-11" onClick={onPaste}>
-            Volver a conectar
-          </Button>
-        ) : null}
-        <Button className="min-h-11" variant="ghost" onClick={onDisconnect}>
-          Desconectar
-        </Button>
-      </div>
-      <p className="text-muted-foreground">Son los mismos pasos. No pierdes nada.</p>
-    </div>
   )
 }
 
@@ -623,24 +506,28 @@ function loadFacebookSdk(config: { appId: string; graphVersion: string }): Promi
 }
 
 type Phase = "idle" | "loading" | "ready" | "window" | "saving"
-const NOTHING = "No se conectó nada. Puedes volver a intentarlo."
+const NOTHING = "No se conectó nada."
+const AGAIN = "Puedes volver a intentarlo cuando quieras."
 
 /**
- * «Conectar con Facebook» (registro insertado de Meta, decisión 2), siempre en el modo que conserva
- * la app WhatsApp Business del celular (decisión 3). La ventana es de Meta: gestorIA nunca ve la
- * contraseña ni escribe la ruta dentro de la app, porque la dice Meta. Al terminar envía lo que
- * devolvió la ventana y la página pasa sola a «Conectado». SIN PROBAR CONTRA META.
+ * «Conectar con Facebook» (registro insertado de Meta, v5). Con `phone_app` la ventana conserva la
+ * app WhatsApp Business del celular (coexistencia); con `new` es el registro normal de un número
+ * nuevo (`signupExtras`). La ventana es de Meta: gestorIA nunca ve la contraseña ni escribe la
+ * ruta dentro de la app, porque la dice Meta. Al terminar envía lo que devolvió la ventana y la
+ * página pasa sola a «Conectado». SIN PROBAR CONTRA META.
  */
 function FacebookConnect({
   storeId,
   config,
   label,
   variant,
+  number,
 }: {
   storeId: string
   config: NonNullable<WhatsAppStatus["facebook"]>
   label: string
   variant?: "outline"
+  number: SignupNumber
 }) {
   const queryClient = useQueryClient()
   const [phase, setPhase] = useState<Phase>("idle")
@@ -659,6 +546,7 @@ function FacebookConnect({
       wabaId: string
       phoneNumberId?: string
       businessApp: boolean
+      number: SignupNumber
     }) =>
       api<{ displayNumber: string }>(`/api/stores/${storeId}/whatsapp/signup`, {
         method: "POST",
@@ -691,12 +579,9 @@ function FacebookConnect({
     const { code, event } = session.current
     if (event?.kind === "error")
       return fail(
-        event.message
-          ? `No se conectó nada. Meta dijo: «${event.message}». Vuelve a intentarlo.`
-          : NOTHING,
+        event.message ? `${NOTHING} Meta dijo: «${event.message}». Vuelve a intentarlo.` : NOTHING,
       )
-    if (event?.kind === "cancelled")
-      return fail(`Cerraste la ventana de Meta sin terminar. ${NOTHING}`)
+    if (event?.kind === "cancelled") return fail(`${NOTHING} ${stepWords(event.step)} ${AGAIN}`)
     if (event?.kind === "no-number")
       return fail(
         "Terminaste sin elegir un número. Vuelve a intentarlo y elige el número de tu tienda.",
@@ -711,6 +596,7 @@ function FacebookConnect({
         wabaId: event.wabaId,
         ...(event.phoneNumberId ? { phoneNumberId: event.phoneNumberId } : {}),
         businessApp: event.businessApp,
+        number,
       })
       .then(async (saved) => {
         if (attempt.current !== mine) return
@@ -727,7 +613,7 @@ function FacebookConnect({
             : "No pudimos terminar de conectar. Vuelve a intentarlo.",
         )
       })
-  }, [fail, stopWaiting, queryClient, storeId])
+  }, [fail, stopWaiting, queryClient, storeId, number])
 
   useEffect(() => {
     if (phase !== "window") return
@@ -766,7 +652,7 @@ function FacebookConnect({
           return fail(
             blocked
               ? `${NOTHING} Si la ventana de Meta no llegó a abrirse, permite las ventanas emergentes de esta página.`
-              : `Cerraste la ventana de Meta sin terminar. ${NOTHING}`,
+              : `${NOTHING} Saliste de la ventana de Meta antes de terminar. ${AGAIN}`,
           )
         }
         session.current.code = code
@@ -782,12 +668,7 @@ function FacebookConnect({
         config_id: config.configId,
         response_type: "code",
         override_default_response_type: true,
-        // El número sigue en la app WhatsApp Business del celular (coexistencia).
-        extras: {
-          setup: {},
-          featureType: "whatsapp_business_app_onboarding",
-          sessionInfoVersion: "3",
-        },
+        extras: signupExtras(number),
       },
     )
   }
@@ -809,7 +690,7 @@ function FacebookConnect({
       .catch(() => {
         if (attempt.current !== mine) return
         fail(
-          `No pudimos abrir la ventana de Meta. Revisa tu conexión o si tu navegador bloquea facebook.com. ${NOTHING}`,
+          `No pudimos abrir la ventana de Meta. Revisa tu conexión o si tu navegador bloquea facebook.com. ${AGAIN}`,
         )
       })
   }
@@ -819,28 +700,51 @@ function FacebookConnect({
     <div className="flex flex-col gap-3 text-sm">
       {phase === "window" ? (
         <div className="rounded-lg border px-4 py-3">
-          <p className="font-semibold">Sigue los pasos en la ventana de Meta</p>
-          <ol className="mt-2 list-decimal space-y-1 pl-5">
-            <li>Entra con Facebook y elige tu negocio y el número de tu tienda.</li>
-            <li>La ventana de Meta te muestra un código. Meta te dice dónde tocar en tu app.</li>
-            <li>Al terminar, esta página cambia sola a «Conectado».</li>
+          <p className="font-semibold">Conectando… Sigue los pasos en la ventana de Meta</p>
+          <ol className="mt-2 flex flex-col gap-1.5">
+            <li>
+              <b>1. Entra con Facebook.</b> Elige o crea tu negocio y escribe el número de tu
+              tienda.
+            </li>
+            <li>
+              <b>2. {number === "new" ? "Escribe el código." : "Confirma en tu celular."}</b>{" "}
+              {number === "new"
+                ? "Te llega por SMS o llamada al número nuevo."
+                : "En WhatsApp Business toca el aviso de Meta y escanea el código que ves en la ventana."}
+            </li>
+            <li>
+              <b>3. Vuelves aquí conectada.</b> Esta página cambia sola.
+            </li>
           </ol>
           <p className="mt-2 text-muted-foreground">Aquí no tienes que escribir nada.</p>
         </div>
       ) : null}
       <div className="flex flex-wrap items-center gap-2">
-        <Button className="min-h-11 w-fit" variant={variant} disabled={busy} onClick={start}>
-          {phase === "ready" ? "Abrir la ventana de Meta" : problem ? "Volver a intentar" : label}
-        </Button>
         {phase === "window" ? (
-          <Button
-            className="min-h-11"
-            variant="ghost"
-            onClick={() => fail(`Cancelaste la conexión. ${NOTHING}`)}
-          >
-            Cancelar
+          <>
+            <Button
+              className="min-h-11"
+              variant="outline"
+              onClick={() => {
+                const sdk = (window as FacebookWindow).FB
+                if (sdk) openWindow(sdk)
+              }}
+            >
+              Abrir la ventana otra vez
+            </Button>
+            <Button
+              className="min-h-11"
+              variant="ghost"
+              onClick={() => fail(`${NOTHING} Cancelaste la conexión. ${AGAIN}`)}
+            >
+              Cancelar
+            </Button>
+          </>
+        ) : (
+          <Button className="min-h-11 w-fit" variant={variant} disabled={busy} onClick={start}>
+            {phase === "ready" ? "Abrir la ventana de Meta" : problem ? "Volver a intentar" : label}
           </Button>
-        ) : null}
+        )}
       </div>
       {phase === "idle" && !problem && variant !== "outline" ? (
         <p className="text-muted-foreground">
@@ -868,92 +772,6 @@ function FacebookConnect({
         </p>
       ) : null}
     </div>
-  )
-}
-
-function Fact({ label, children }: { label: string; children: ReactNode }) {
-  return (
-    <div className="flex min-w-0 flex-col">
-      <dt className="text-xs text-muted-foreground">{label}</dt>
-      <dd className="truncate">{children}</dd>
-    </div>
-  )
-}
-
-const connectShape = z.object({
-  phoneNumberId: z.string(),
-  wabaId: z.string(),
-  accessToken: z.string(),
-})
-
-/**
- * Los datos del número, con los nombres que se ven en «WhatsApp › Configuración de la API» de la
- * aplicación en Meta. El servidor los revisa con Meta antes de guardar y la clave no vuelve.
- */
-function ConnectDrawer({ storeId, onClose }: { storeId: string; onClose: () => void }) {
-  const queryClient = useQueryClient()
-  const save = useMutation({
-    mutationFn: (body: z.infer<typeof connectShape>) =>
-      api<{ displayNumber: string }>(`/api/stores/${storeId}/whatsapp`, {
-        method: "POST",
-        body,
-      }),
-  })
-  const form = useAppForm({
-    defaultValues: { phoneNumberId: "", wabaId: "", accessToken: "" },
-    validators: { onSubmit: connectShape },
-    onSubmit: async ({ value }) => {
-      const saved = await save.mutateAsync(value)
-      await queryClient.invalidateQueries({ queryKey: KEY(storeId) })
-      toast.success(`WhatsApp ${saved.displayNumber} conectado`)
-      onClose()
-    },
-  })
-  const surface = useFormSurface(form)
-  return (
-    <FormDrawer
-      className="[&_input]:min-h-11 [&_button]:min-h-11 [&_button]:min-w-11"
-      {...surface}
-      open
-      title="Conectar tu WhatsApp"
-      description="Copia los datos de «WhatsApp › Configuración de la API» en la aplicación gestorIA de Meta."
-      onClose={onClose}
-      submitLabel={save.isPending ? "Revisando con Meta…" : "Conectar"}
-    >
-      <FieldGroup className="gap-5">
-        <form.AppField name="phoneNumberId">
-          {(field) => (
-            <field.TextField
-              label="Identificador del número"
-              inputMode="numeric"
-              autoComplete="off"
-              description="«Identificador de número de teléfono»: solo números."
-            />
-          )}
-        </form.AppField>
-        <form.AppField name="wabaId">
-          {(field) => (
-            <field.TextField
-              label="Identificador de la cuenta de WhatsApp Business"
-              inputMode="numeric"
-              autoComplete="off"
-              description="Está debajo del identificador del número."
-            />
-          )}
-        </form.AppField>
-        <form.AppField name="accessToken">
-          {(field) => (
-            <field.TextField
-              label="Clave de acceso"
-              autoComplete="off"
-              spellCheck={false}
-              inputClassName="font-mono text-xs"
-              description="La guardamos cifrada y no se vuelve a mostrar. La de prueba de Meta vence en un día: después hay que pegar otra."
-            />
-          )}
-        </form.AppField>
-      </FieldGroup>
-    </FormDrawer>
   )
 }
 

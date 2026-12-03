@@ -379,7 +379,7 @@ import {
   removePaymentQr,
   updatePayment,
 } from "./payment-methods.js"
-import { pilotFor, pilotInput, preparePilot, removePilot } from "./pilot-meta.js"
+import { pilotFor, pilotInput, pilotStatus, preparePilot, removePilot } from "./pilot-meta.js"
 import { gridInput, saveGrid, simulateInput, simulatePrice } from "./product-sheet.js"
 import { registerPromotionMetaRoutes } from "./promotion-meta-routes.js"
 import { promotionProfit, promotionProfits } from "./promotion-report.js"
@@ -469,6 +469,15 @@ import {
   socialInput,
   socialStatus,
 } from "./social-channels.js"
+import {
+  choiceInput,
+  choosePage,
+  finishInstagramLogin,
+  finishPagesLogin,
+  loginInput,
+  pageSelection,
+  startSocialLogin,
+} from "./meta-login.js"
 import {
   agentSettings,
   agentSettingsInput,
@@ -1399,6 +1408,21 @@ export function createApp(deps: AppDeps) {
       "x-content-type-options": "nosniff",
     })
   })
+  // Las vueltas de Meta de «Conectar con Instagram» y de Messenger: sin sesión, con el `state`
+  // firmado y de un solo uso; vuelven a la app con el resultado, sin secretos en la dirección.
+  app.get("/oauth/:kind{instagram|facebook-pages}/callback", async (c) => {
+    const query = new URL(c.req.url).searchParams
+    const input = {
+      state: query.get("state") ?? "",
+      code: query.get("code") ?? "",
+      error: query.get("error"),
+      errorReason: query.get("error_reason"),
+    }
+    const finish = c.req.param("kind") === "instagram" ? finishInstagramLogin : finishPagesLogin
+    c.header("Cache-Control", "no-store")
+    c.header("Referrer-Policy", "no-referrer")
+    return c.redirect(await finish(deps.appDb, deps.ownerDb, whatsapp, deps.webURL, input), 302)
+  })
   app.get("/webhooks/meta/:storeId", async (c) => {
     const pilot = await pilotFor(deps.ownerDb, c.req.param("storeId"), whatsapp)
     const challenge = pilot && whatsappChallenge(new URL(c.req.url).searchParams, pilot)
@@ -1425,6 +1449,9 @@ export function createApp(deps: AppDeps) {
       )
       whatsapp.track?.(work)
     }
+    // Un aviso de Instagram o Messenger no es de WhatsApp (el de Instagram Login viene firmado
+    // con otra clave): ya se leyó.
+    if (social.handled) return c.json({ message: "Recibido" })
     const { status, pending } = await receiveWhatsApp(deps.ownerDb, connection, {
       headers,
       rawBody,
@@ -3455,8 +3482,55 @@ export function createApp(deps: AppDeps) {
     ),
   )
   app.get("/api/stores/:id/social-channels", async (c) =>
-    c.json(await socialStatus(deps.appDb, c.get("person"), c.req.param("id"), whatsapp)),
+    c.json(
+      await socialStatus(deps.appDb, deps.ownerDb, c.get("person"), c.req.param("id"), whatsapp),
+    ),
   )
+  // «Conectar con Instagram» y «Conectar con Facebook» (Messenger): la ventana de Meta.
+  app.post("/api/stores/:id/social-channels/:channel/login", async (c) => {
+    const channel = socialChannel.safeParse(c.req.param("channel"))
+    if (!channel.success) return c.body(null, 404)
+    const input = await bodyOf(c, loginInput)
+    return c.json(
+      await startSocialLogin(
+        deps.appDb,
+        deps.ownerDb,
+        c.get("person"),
+        c.req.param("id"),
+        channel.data,
+        input,
+        whatsapp,
+      ),
+    )
+  })
+  // Las páginas que marcó en Facebook, para elegir una (10 minutos, un solo uso).
+  app.get("/api/stores/:id/social-channels/messenger/selection/:selectionId", async (c) => {
+    c.header("Cache-Control", "no-store")
+    return c.json(
+      await pageSelection(
+        deps.appDb,
+        deps.ownerDb,
+        c.get("person"),
+        c.req.param("id"),
+        c.req.param("selectionId"),
+        whatsapp,
+      ),
+    )
+  })
+  app.post("/api/stores/:id/social-channels/messenger/selection/:selectionId", async (c) => {
+    const input = await bodyOf(c, choiceInput)
+    return c.json(
+      await choosePage(
+        deps.appDb,
+        deps.ownerDb,
+        c.get("person"),
+        c.req.param("id"),
+        c.req.param("selectionId"),
+        input,
+        whatsapp,
+      ),
+    )
+  })
   app.post("/api/stores/:id/social-channels/:channel", async (c) => {
     const channel = socialChannel.safeParse(c.req.param("channel"))
     if (!channel.success) return c.body(null, 404)
@@ -3477,6 +3551,10 @@ export function createApp(deps: AppDeps) {
     if (!channel.success) return c.body(null, 404)
     await disconnectSocial(deps.appDb, c.get("person"), c.req.param("id"), channel.data)
     return c.body(null, 204)
+  })
+  app.get("/api/stores/:id/meta-app", async (c) => {
+    c.header("Cache-Control", "no-store")
+    return c.json(await pilotStatus(deps.appDb, c.get("person"), c.req.param("id"), whatsapp))
   })
   app.delete("/api/stores/:id/meta-app", async (c) => {
     await removePilot(deps.appDb, c.get("person"), c.req.param("id"))
