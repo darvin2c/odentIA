@@ -1837,6 +1837,15 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
         screen: "inicio",
       },
       {
+        id: "mis-clinicas",
+        q: "¿Puedo abrir mi clínica de odentIA, latidIA o vistIA desde gestorIA?",
+        a: [
+          "Sí: tu cuenta es la misma en todas las apps. En «Elige tu tienda», debajo de tus tiendas, «También tienes» muestra tus clínicas, consultorios y ópticas, una fila por app; si tienes varios en una app, se abren al tocarla. También están al tocar el nombre de tu tienda, arriba del menú. Se abren en su app con tu misma sesión, sin pedirte la clave. Lo de la clínica se hace allá.",
+        ],
+        needs: "sales.handle",
+        screen: "configuracion",
+      },
+      {
         id: "medios-de-pago",
         q: "¿Cómo agrego mi billetera (Yape, Plin…) o una cuenta para transferencias?",
         a: [
