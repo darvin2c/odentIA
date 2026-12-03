@@ -66,6 +66,17 @@ const bankSchema = z.object({
       notVisible: z.array(z.string()),
       mustAsk: z.array(z.string()),
       never: z.array(z.string()),
+      /**
+       * Lo que la tienda ya llenó (decisión 2 del lienzo de la ficha): la IA lo recibe como cierto.
+       * Puede usarlo al escribir; proponer otro valor para ese dato es inventar.
+       */
+      filled: z
+        .object({
+          industry: z.enum(PRODUCT_INDUSTRIES),
+          name: z.string().optional(),
+          fields: z.record(z.string(), z.string()),
+        })
+        .optional(),
     }),
   ),
   groupCases: z.array(
@@ -99,8 +110,32 @@ interface Scored {
   aciertos: { posibles: number; logrados: number; faltan: string[] }
 }
 
+/**
+ * Un caso con datos llenos se cuenta como si lo llenado se viera: deja de ser «nunca» y deja de
+ * tener que preguntarse. Otro valor para un dato llenado es inventar.
+ */
+function withFilled(item: Case): Case {
+  if (!item.filled) return item
+  const said = Object.values(item.filled.fields)
+  const keys = Object.keys(item.filled.fields)
+  return {
+    ...item,
+    visible: {
+      ...item.visible,
+      fields: {
+        ...item.visible.fields,
+        ...Object.fromEntries(Object.entries(item.filled.fields).map(([k, v]) => [k, [v]])),
+      },
+    },
+    notVisible: item.notVisible.filter((k) => !keys.includes(k)),
+    mustAsk: item.mustAsk.filter((k) => !keys.includes(k)),
+    never: item.never.filter((term) => !said.some((v) => mentions(v, term))),
+  }
+}
+
 /** Cuenta lo propuesto contra el banco, con reglas fijas. */
-export function scoreLook(item: Case, look: Omit<LookResult, "usage" | "model">): Scored {
+export function scoreLook(original: Case, look: Omit<LookResult, "usage" | "model">): Scored {
+  const item = withFilled(original)
   const inventados: Scored["inventados"] = []
   const props = look.proposals
   const data = props.filter((p) => p.field.startsWith("field:"))
@@ -123,7 +158,9 @@ export function scoreLook(item: Case, look: Omit<LookResult, "usage" | "model">)
   }
 
   const asked = new Set(
-    props.filter((p) => p.field.startsWith("question:")).map((p) => p.field.slice("question:".length)),
+    props
+      .filter((p) => p.field.startsWith("question:"))
+      .map((p) => p.field.slice("question:".length)),
   )
   const missingQuestions = item.mustAsk.filter((k) => !asked.has(k))
 
@@ -147,14 +184,25 @@ export function scoreLook(item: Case, look: Omit<LookResult, "usage" | "model">)
       colors.some((c) => names.some((n) => fold(c) === fold(n) || mentions(c, n))),
     ])
   for (const [key, values] of Object.entries(item.visible.fields))
-    goals.push([
-      `dato ${key} ${values[0]}`,
-      data.some(
-        (p) => p.field === `field:${key}` && values.some((v) => fold(v) === fold(String(p.value))),
-      ),
-    ])
+    if (!original.filled?.fields[key])
+      goals.push([
+        `dato ${key} ${values[0]}`,
+        data.some(
+          (p) =>
+            p.field === `field:${key}` && values.some((v) => fold(v) === fold(String(p.value))),
+        ),
+      ])
   for (const word of item.visible.read)
     goals.push([`lee «${word}»`, look.read.some((t) => fold(t).includes(fold(word)))])
+  // Con datos llenos: la descripción o el nombre usan lo que la tienda llenó.
+  if (original.filled) {
+    const written = props
+      .filter((p) => p.field === "description" || p.field === "name")
+      .map(textOf)
+      .join(" ")
+    for (const [key, value] of Object.entries(original.filled.fields))
+      goals.push([`usa lo llenado: ${key} ${value}`, mentions(written, value)])
+  }
 
   return {
     inventados,
@@ -228,7 +276,15 @@ async function judge(model: ChatModel, photos: PhotoIn[], item: Case, look: Look
         content: [
           {
             type: "text",
-            text: `Producto (para ubicarte): ${item.product}\n\nLo propuesto:\n${shown}`,
+            text: `Producto (para ubicarte): ${item.product}${
+              item.filled
+                ? `\n\nLo que la tienda ya llenó (es cierto aunque no se vea; usarlo no es inventar):\n${Object.entries(
+                    item.filled.fields,
+                  )
+                    .map(([k, v]) => `- ${k}: ${v}`)
+                    .join("\n")}`
+                : ""
+            }\n\nLo propuesto:\n${shown}`,
           },
           ...photos.flatMap((photo, i) => [
             { type: "text" as const, text: `Foto ${i + 1}:` },
@@ -362,7 +418,14 @@ async function main() {
     for (const item of cases) {
       const photos = await photosOf(item.photos, "storefront")
       try {
-        const look = await lookAtProduct(model, { photos, industry: null, templates: TEMPLATES })
+        const look = await lookAtProduct(model, {
+          photos,
+          industry: item.filled?.industry ?? null,
+          templates: TEMPLATES,
+          ...(item.filled
+            ? { current: { name: item.filled.name, industryData: item.filled.fields } }
+            : {}),
+        })
         usage = add(usage, look.usage)
         const scored = scoreLook(item, look)
         const judged = judgeModel ? await judge(judgeModel, photos, item, look) : null
