@@ -28,3 +28,7 @@ CREATE POLICY store_product_type_read ON store_product_type FOR SELECT TO gestor
   USING (store_id = app_store_id());--> statement-breakpoint
 CREATE POLICY store_product_type_create ON store_product_type FOR INSERT TO gestoria_app
   WITH CHECK (store_id = app_store_id() AND created_by = app_user_id());
+--> statement-breakpoint
+-- El repartidor no ve los tipos de la tienda.
+CREATE POLICY store_product_type_courier_closed ON store_product_type AS RESTRICTIVE FOR ALL TO gestoria_app
+  USING (app_courier_id() IS NULL) WITH CHECK (app_courier_id() IS NULL);
