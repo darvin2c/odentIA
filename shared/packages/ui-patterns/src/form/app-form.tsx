@@ -3,6 +3,7 @@ import * as React from "react"
 import {
   CheckboxField,
   ControlField,
+  FormattedTextField,
   GroupField,
   PasswordField,
   PhoneField,
@@ -28,6 +29,7 @@ const appForm = createFormHook({
   fieldComponents: {
     TextField,
     TextareaField,
+    FormattedTextField,
     SelectField,
     CheckboxField,
     RadioGroupField,

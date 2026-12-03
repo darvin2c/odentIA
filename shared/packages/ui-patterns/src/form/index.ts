@@ -44,6 +44,7 @@ export {
   type RadioGroupFieldProps,
   type SelectFieldProps,
   type SelectOption,
+  type FormattedTextFieldProps,
   type TextareaFieldProps,
   type TextFieldProps,
 } from "./fields.js"
