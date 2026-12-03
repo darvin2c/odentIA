@@ -57,7 +57,7 @@ export function useProductMedia(storeId: string, productId: string) {
 export const MEDIA_OFF = "MEDIA_OFF"
 
 /** Lo más que se sube: lo mismo que acepta el servidor. */
-export const MAX_PHOTOS = 8
+export const MAX_PHOTOS = 12
 export const MAX_VIDEO_BYTES = 16_000_000
 export const MAX_VIDEO_SECONDS = 30
 

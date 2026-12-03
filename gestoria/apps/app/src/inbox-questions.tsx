@@ -1,0 +1,179 @@
+import { toPlain } from "@odentia/text-format"
+import { Button, FormattedTextEditor, toast } from "@odentia/ui"
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
+import { useState } from "react"
+import { api } from "./lib/api"
+import { HOME_KEY } from "./lib/home"
+import { ImproveButton, ImproveResult, useImprove } from "./product/text"
+import { useStoreContext } from "./stores"
+
+/*
+ * «Sofi espera tu respuesta» (lienzo «La ficha del producto y la vitrina», tablero 08): lo que una
+ * clienta preguntó y la ficha no dice, arriba en la Bandeja. Se responde ahí mismo, sin ir a buscar
+ * el producto: Sofi se lo escribe a la clienta en esa conversación y queda en la ficha para la
+ * próxima. Ventas la propone para la ficha; la guarda quien cambia la ficha. Pasadas 2 horas sin
+ * respuesta, Sofi le avisa a la clienta que el dato sigue pendiente (lo hace el servidor).
+ */
+
+type WaitingLine = {
+  productId: string
+  product: string
+  question: string
+  ids: string[]
+  people: number
+  customer: string | null
+  channel: string
+  conversationId: string
+  askedAt: string
+}
+
+const CHANNELS: Record<string, string> = {
+  whatsapp: "WhatsApp",
+  instagram: "Instagram",
+  messenger: "Messenger",
+  web: "Tienda en línea",
+}
+
+/** «hace 1 min», «hace 3 h», «ayer». */
+function since(iso: string): string {
+  const minutes = Math.max(1, Math.round((Date.now() - new Date(iso).getTime()) / 60_000))
+  if (minutes < 60) return `hace ${minutes} min`
+  const hours = Math.round(minutes / 60)
+  if (hours < 24) return `hace ${hours} h`
+  return hours < 48 ? "ayer" : `hace ${Math.round(hours / 24)} días`
+}
+
+export const WAITING_KEY = (storeId: string) => ["sofi-espera", storeId]
+
+export function SofiWaits() {
+  const { store } = useStoreContext()
+  const waiting = useQuery({
+    queryKey: WAITING_KEY(store.id),
+    queryFn: () => api<{ lines: WaitingLine[] }>(`/api/stores/${store.id}/questions/waiting`),
+    refetchInterval: 15_000,
+  })
+  const lines = waiting.data?.lines ?? []
+  const [first] = lines
+  if (!first) return null
+  return (
+    <section
+      aria-labelledby="sofi-espera"
+      className="mb-3 flex flex-col gap-3 rounded-xl border border-primary/40 bg-card p-4"
+    >
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <h2 id="sofi-espera" className="font-semibold">
+          Sofi espera tu respuesta
+        </h2>
+        {lines.length > 1 ? (
+          <span className="text-sm text-muted-foreground">
+            1 de {lines.length}: responde una y sale la siguiente
+          </span>
+        ) : null}
+      </div>
+      <AnswerLine key={first.ids.join()} line={first} />
+    </section>
+  )
+}
+
+function AnswerLine({ line }: { line: WaitingLine }) {
+  const { store } = useStoreContext()
+  const client = useQueryClient()
+  const editor = store.permissions.includes("settings")
+  const [text, setText] = useState("")
+  const [error, setError] = useState<string | null>(null)
+  const improve = useImprove(store.id, text, 500)
+  const who =
+    line.people > 1 ? `las ${line.people} clientas` : line.customer?.trim() || "la clienta"
+  const send = useMutation({
+    mutationFn: (answer: string) =>
+      api<{ told: number }>(`/api/stores/${store.id}/questions/answer`, {
+        method: "POST",
+        body: { ids: line.ids, answer, save: true, tell: true },
+      }),
+    onSuccess: async () => {
+      toast.success(
+        editor
+          ? `Respondido. Sofi se lo dice a ${who} y queda en la ficha.`
+          : `Respondido. Sofi se lo dice a ${who}; la ficha la guarda el Dueño o un Administrador.`,
+      )
+      await client.invalidateQueries({ queryKey: WAITING_KEY(store.id) })
+      void client.invalidateQueries({ queryKey: HOME_KEY(store.id) })
+    },
+    onError: (e) => setError(e.message),
+  })
+  const editorId = `respuesta-${line.ids[0]}`
+  return (
+    <form
+      className="flex flex-col gap-3"
+      onSubmit={(event) => {
+        event.preventDefault()
+        // Lo que se le dice a la clienta y queda en la ficha: el texto con sus puntos, sin marcas.
+        const answer = toPlain(text, { lists: "bullets" }).trim()
+        if (!answer) {
+          setError("Escribe la respuesta")
+          return
+        }
+        if (answer.length > 1000) {
+          setError("Máximo 1000 caracteres")
+          return
+        }
+        setError(null)
+        send.mutate(answer)
+      }}
+    >
+      <div className="flex flex-col gap-1">
+        <p className="text-sm text-muted-foreground">
+          {line.customer?.trim() || "Una clienta"}
+          {line.people > 1 ? ` y ${line.people - 1} más` : ""} · {CHANNELS[line.channel] ?? "Chat"}{" "}
+          · {line.product} · {since(line.askedAt)}
+        </p>
+        <blockquote className="text-base">«{line.question}»</blockquote>
+      </div>
+      <div className="flex flex-col gap-2">
+        <label htmlFor={editorId} className="text-sm font-medium">
+          Tu respuesta
+        </label>
+        <FormattedTextEditor
+          id={editorId}
+          profile="list"
+          value={text}
+          maxLength={500}
+          placeholder="Escríbelo como se lo dirías."
+          aria-invalid={error ? true : undefined}
+          aria-describedby={error ? `${editorId}-error` : undefined}
+          tools={
+            editor ? <ImproveButton pending={improve.pending} onClick={improve.run} /> : undefined
+          }
+          onChange={(next) => {
+            setText(next)
+            if (error) setError(null)
+          }}
+        />
+        <ImproveResult
+          better={improve.better}
+          short={improve.short}
+          onUse={(better) => {
+            setText(better)
+            improve.clear()
+          }}
+          onClear={improve.clear}
+        />
+        {error ? (
+          <p id={`${editorId}-error`} role="alert" className="text-sm text-destructive">
+            {error}
+          </p>
+        ) : null}
+      </div>
+      <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:gap-4">
+        <Button type="submit" className="min-h-11 self-start" disabled={send.isPending}>
+          {editor ? "Responder y guardar en la ficha" : "Responder y proponer para la ficha"}
+        </Button>
+        <p className="text-sm text-muted-foreground">
+          {editor
+            ? `Sofi se lo dice a ${who} y lo guarda en ${line.product}: la próxima vez responde sola.`
+            : `Sofi se lo dice a ${who}. La ficha la guarda el Dueño o un Administrador.`}
+        </p>
+      </div>
+    </form>
+  )
+}

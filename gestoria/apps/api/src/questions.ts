@@ -226,6 +226,10 @@ export interface QuestionLine {
   people: number
   /** El nombre de la primera que preguntó, si lo dio. */
   customer: string | null
+  /** Por dónde preguntó la primera (WhatsApp, Instagram, la tienda en línea). */
+  channel: string
+  /** La conversación de la primera, para abrirla desde la Bandeja. */
+  conversationId: string
   askedAt: Date
   /** Ventas ya la respondió y propone guardarla: la guarda quien cambia la ficha. */
   proposed: { id: string; answer: string } | null
@@ -251,6 +255,7 @@ export async function questionLinesIn(
       saveRequested: productQuestion.saveRequested,
       conversationId: productQuestion.conversationId,
       customer: conversation.customerName,
+      channel: conversation.channel,
       askedAt: productQuestion.askedAt,
     })
     .from(productQuestion)
@@ -284,6 +289,8 @@ export async function questionLinesIn(
       ids: [],
       people: 0,
       customer: row.customer,
+      channel: row.channel,
+      conversationId: row.conversationId!,
       askedAt: row.askedAt,
       proposed: proposed ? { id: row.id, answer: row.answer! } : null,
       conversations: new Set<string>(),
@@ -294,6 +301,16 @@ export async function questionLinesIn(
     lines.set(key, line)
   }
   return [...lines.values()].map(({ conversations: _, ...line }) => line)
+}
+
+/**
+ * Lo que Sofi espera, arriba en la Bandeja (lienzo «La ficha del producto y la vitrina», tablero
+ * 08): solo lo que nadie respondió, con quién y por dónde preguntó. Lo ve quien atiende.
+ */
+export async function waitingQuestions(appDb: Db, person: Person, storeId: string) {
+  return inStore(appDb, person, storeId, "sales.handle", async (tx) => ({
+    lines: (await questionLinesIn(tx, storeId, false)).slice(0, 20),
+  }))
 }
 
 export const saveInput = z.object({

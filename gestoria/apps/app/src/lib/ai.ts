@@ -128,10 +128,10 @@ export function discardProposal(storeId: string, id: string) {
   return api(`/api/stores/${storeId}/ai/proposals/${id}/discard`, { method: "POST" })
 }
 
-export function improveText(storeId: string, text: string) {
+export function improveText(storeId: string, text: string, max?: number) {
   return api<{ text: string | null; unchanged: boolean; why: string | null }>(
     `/api/stores/${storeId}/ai/improve-text`,
-    { method: "POST", body: { text } },
+    { method: "POST", body: max ? { text, max } : { text } },
   )
 }
 

@@ -83,6 +83,23 @@ test("la ficha: subir, ordenar, la foto de cada color y el video", async ({ page
     ],
   })
   productId = created.product.id
+  // Con sus colores guardados, como queda al armarla en la ficha: cada uno con su pestaña de fotos.
+  await json("POST", `${STORE}/products/${productId}/grid`, {
+    rows: {
+      name: "Color",
+      values: [
+        { value: "blanca", hex: "#ffffff" },
+        { value: "negra", hex: "#1f1f1f" },
+      ],
+    },
+    columns: { name: "Talla", values: [{ value: "38" }, { value: "39" }] },
+    cells: [
+      { row: "blanca", column: "38", stock: 0, priceCents: null },
+      { row: "blanca", column: "39", stock: 0, priceCents: null },
+      { row: "negra", column: "38", stock: 0, priceCents: null },
+      { row: "negra", column: "39", stock: 0, priceCents: null },
+    ],
+  })
   await page.setViewportSize(DESKTOP)
   await page.goto(`${BASE}/catalog/${productId}`)
   const card = page.locator("#fotos")
@@ -96,14 +113,15 @@ test("la ficha: subir, ordenar, la foto de cada color y el video", async ({ page
       await photo("negra.jpg", 30, 30, 30),
       await photo("caja.jpg", 200, 170, 120),
     ])
-  await expect(page.getByText("Agregaste 3 fotos")).toBeVisible({ timeout: 30_000 })
-  const items = card.getByRole("listitem")
-  await expect(items.filter({ hasText: "Portada" })).toHaveCount(1)
-  await expect(card.getByRole("listitem", { name: /^Foto \d/ })).toHaveCount(3)
   const ids = async () =>
     ((await json("GET", `${STORE}/products/${productId}/media`)).photos as { id: string }[]).map(
       (p) => p.id,
     )
+  // Suben de a una, cada una con su estado: al final quedan las tres.
+  await expect.poll(async () => (await ids()).length, { timeout: 30_000 }).toBe(3)
+  const items = card.getByRole("listitem")
+  await expect(items.filter({ hasText: "Portada" })).toHaveCount(1)
+  await expect(card.getByRole("listitem", { name: /^Foto \d/ })).toHaveCount(3)
   const [first, second, third] = await ids()
 
   // Con el teclado: Alt y la flecha mueven la tercera antes de la segunda.
@@ -124,18 +142,13 @@ test("la ficha: subir, ordenar, la foto de cada color y el video", async ({ page
   await expect(page.getByText("Cambiaste la portada")).toBeVisible()
   await expect.poll(ids).toEqual([third, first, second])
 
-  // La que manda Sofi cuando piden la negra: desde el menú de la foto.
-  await card.getByRole("button", { name: "Opciones de la foto 3" }).click()
-  await page.getByRole("menuitem", { name: /Cuando pidan «negra»/ }).click()
-  await expect(card.getByRole("listitem", { name: /la que manda Sofi de negra/ })).toBeVisible()
+  // La que manda Sofi: la primera de cada color; la ★ es solo la portada. Una pestaña por color.
+  await expect(card.getByText(/La primera de cada color es la que manda Sofi/)).toBeVisible()
+  await card.getByRole("tab", { name: "negra" }).click()
   await expect(
-    page
-      .getByRole("status")
-      .filter({ hasText: /^Guardado$/ })
-      .first(),
-  ).toBeVisible({
-    timeout: 15_000,
-  })
+    card.getByText("La primera es la que manda Sofi cuando preguntan por «negra»."),
+  ).toBeVisible()
+  await card.getByRole("tab", { name: "Todas" }).click()
 
   // El video corto: se prepara en el navegador y queda con su duración.
   await card.locator('input[type="file"]:not([capture])').setInputFiles({
@@ -187,10 +200,10 @@ test("cargar muchos: fotos, juntar, el precio a varios y «Crear»", async ({ pa
       await photo("IMG_2.jpg", 248, 205, 225),
       await photo("IMG_3.jpg", 120, 90, 60),
     ])
-  await expect(page.getByText("Subiste 3 fotos")).toBeVisible({ timeout: 30_000 })
+  // Suben de a una, cada una con su estado: al final, una fila por foto.
   const rows = page.getByRole("row").filter({ has: page.getByRole("checkbox") })
   // La cabecera también tiene su casilla: tres productos y la cabecera.
-  await expect(rows).toHaveCount(4)
+  await expect(rows).toHaveCount(4, { timeout: 30_000 })
   // Dice de quién es la carga abierta y desde cuándo.
   await expect(page.getByText(/^Carga abierta por ti · /)).toBeVisible()
   // Nada pasó al catálogo todavía.
@@ -277,7 +290,10 @@ test("«Descartar la carga» pregunta antes de borrar sus fotos", async ({ page 
   await page
     .locator('input[type="file"][accept="image/*"]:not([capture])')
     .setInputFiles([await photo("IMG_9.jpg", 60, 120, 200)])
-  await expect(page.getByText("Subiste 1 foto")).toBeVisible({ timeout: 30_000 })
+  // Ya subió: su fila y la cabecera.
+  await expect(page.getByRole("row").filter({ has: page.getByRole("checkbox") })).toHaveCount(2, {
+    timeout: 30_000,
+  })
   await page.getByRole("button", { name: "Más opciones" }).click()
   await page.getByRole("menuitem", { name: "Descartar la carga" }).click()
   const ask = page.getByRole("alertdialog", { name: "¿Descartar la carga?" })

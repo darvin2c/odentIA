@@ -2,6 +2,7 @@ import {
   Button,
   cn,
   FieldGroup,
+  FormattedText,
   Input,
   InputGroup,
   InputGroupAddon,
@@ -22,7 +23,7 @@ import {
   useFormSurface,
 } from "@odentia/ui-patterns"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
-import { MessageCircleQuestion, Plus, Settings2, Trash2 } from "lucide-react"
+import { ChevronRight, MessageCircleQuestion, Plus, Settings2, Trash2 } from "lucide-react"
 import { useEffect, useId, useRef, useState } from "react"
 import { z } from "zod"
 import { api } from "../lib/api"
@@ -41,6 +42,7 @@ import {
 import { DataProposal, IndustryProposal } from "./ai"
 import { useProductSheetContext } from "./context"
 import { FieldProblem, Section, Sub, useTyped } from "./parts"
+import { ShortText } from "./short-text"
 import { WarrantyLine } from "./warranty"
 
 /**
@@ -201,13 +203,13 @@ function Field({ field }: { field: TemplateField }) {
     )
   else if (field.type === "text")
     control = (
-      <Textarea
+      <ShortText
         id={id}
-        rows={2}
-        maxLength={500}
+        label={field.label}
+        phrases={field.phrases}
         value={typeof value === "string" ? value : ""}
-        disabled={!edit}
-        onChange={(e) => set(e.target.value || null, `dato-${field.key}`)}
+        invalid={Boolean(error)}
+        onChange={(text) => set(text, `dato-${field.key}`)}
       />
     )
   else if (field.type === "number")
@@ -320,9 +322,6 @@ function Field({ field }: { field: TemplateField }) {
         <label htmlFor={id} id={`${id}-l`} className="text-sm font-medium">
           {field.label}
         </label>
-        {empty && field.needed ? (
-          <span className="text-xs font-medium text-warning">Sofi lo necesita</span>
-        ) : null}
         {edit ? (
           <Button
             size="xs"
@@ -342,18 +341,25 @@ function Field({ field }: { field: TemplateField }) {
   )
 }
 
-const TYPE_NAMES: Record<TemplateFieldType, string> = {
-  option: "Una opción",
-  text: "Un texto",
-  number: "Un número",
-  by_size: "Uno por talla",
-  table: "Una tabla por talla",
-  date: "Una fecha",
+interface QuestionRow {
+  /** La clave de una pregunta que ya está; sin ella, una nueva de la tienda. */
+  key?: string
+  label: string
+  own: boolean
+  removed: boolean
+  needed: boolean
+  type: TemplateFieldType
+  options?: string[]
+  unit?: string
 }
 
+const sameLabel = (a: string, b: string) => a.localeCompare(b, "es", { sensitivity: "base" }) === 0
+
 /**
- * Ajustar la plantilla del rubro desde la ficha (tablero 10): qué pide cada producto de la tienda
- * y qué necesita Sofi. Vale para todos sus productos de ese rubro.
+ * «Agregar o quitar preguntas» (tablero 06, B y C): cada pregunta con su nombre y «Dejar de
+ * pedirlo»; lo demás, plegado en «Personalizar». Cómo se responde no se pregunta: una pregunta
+ * nueva se responde con un texto. Siempre dice a cuántos productos toca. Lo que ya se escribió en
+ * los productos no se borra.
  */
 function TemplateDrawer({
   template,
@@ -371,164 +377,226 @@ function TemplateDrawer({
         body: { fields },
       }),
   })
+  const many = `${template.products} ${template.products === 1 ? "producto" : "productos"} de ${template.label}`
   const form = useAppForm({
     defaultValues: {
-      fields: template.fields.map((f) => ({
+      rows: template.fields.map<QuestionRow>((f) => ({
         key: f.key,
         label: f.label,
-        choice: f.needed ? "need" : "suma",
+        own: Boolean(f.own),
+        removed: false,
+        needed: f.needed,
+        type: f.type,
       })),
       newLabel: "",
-      newType: "text" as TemplateFieldType,
-      newOptions: "",
-    },
-    validators: {
-      onSubmit: z
-        .object({
-          fields: z.array(z.object({ key: z.string(), label: z.string(), choice: z.string() })),
-          newLabel: z.string(),
-          newType: z.enum(["option", "number", "text", "by_size", "table", "date"]),
-          newOptions: z.string(),
-        })
-        .refine((v) => !(v.newLabel.trim() && v.newType === "option" && !v.newOptions.trim()), {
-          message: "Escribe las opciones, separadas por comas",
-          path: ["newOptions"],
-        }),
     },
     onSubmit: async ({ value }) => {
-      const kept = value.fields
-        .filter((f) => f.choice !== "quitar")
-        .map((f) => ({ key: f.key, needed: f.choice === "need" }))
-      const extra = value.newLabel.trim()
-        ? [
-            {
-              label: value.newLabel.trim(),
-              type: value.newType,
-              needed: false,
-              ...(value.newType === "option"
-                ? {
-                    options: value.newOptions
-                      .split(",")
-                      .map((o) => o.trim())
-                      .filter(Boolean),
-                  }
-                : {}),
-              ...(value.newType === "table" ? { columns: ["Medida"] } : {}),
-            },
-          ]
-        : []
-      await save.mutateAsync([...kept, ...extra])
+      const rows = [...value.rows]
+      if (value.newLabel.trim())
+        rows.push({
+          label: value.newLabel.trim(),
+          own: true,
+          removed: false,
+          needed: false,
+          type: "text",
+        })
+      await save.mutateAsync(
+        rows
+          .filter((r) => r.key || !r.removed)
+          .map((r) =>
+            r.key
+              ? {
+                  key: r.key,
+                  needed: r.needed,
+                  hidden: r.removed,
+                  ...(r.own ? { label: r.label } : {}),
+                }
+              : {
+                  label: r.label,
+                  type: r.type,
+                  needed: false,
+                  ...(r.options ? { options: r.options } : {}),
+                  ...(r.unit ? { unit: r.unit } : {}),
+                },
+          ),
+      )
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: TEMPLATES_KEY(store.id) }),
         queryClient.invalidateQueries({ queryKey: PRODUCT_KEY(store.id, sheet.id) }),
       ])
-      toast.success(`Plantilla de ${template.label.toLowerCase()} guardada`)
+      toast.success(`Preguntas de ${template.label} guardadas`)
       onClose()
     },
   })
   const surface = useFormSurface(form, {
     fieldMap: (key) => (key.startsWith("fields.") ? "newLabel" : undefined),
   })
+  const [open, setOpen] = useState<number | null>(null)
   return (
     <FormDrawer
       {...surface}
       open
-      title={`Plantilla de ${template.label.toLowerCase()}`}
-      description={`Lo que pide cada producto de ${template.label.toLowerCase()} de ${store.name}. Sofi lo usa al responder.`}
+      title={`Las preguntas de ${template.label}`}
+      description={`¿Qué le quieres contar a tu clienta de este producto? ${
+        template.products > 1
+          ? `Vale para tus ${many}.`
+          : `Vale para todos tus productos de ${template.label}.`
+      }`}
       onClose={onClose}
-      submitLabel="Guardar la plantilla"
+      submitLabel="Listo"
     >
-      <FieldGroup className="gap-1">
-        <form.AppField name="fields" mode="array">
-          {(list) => (
-            <div className="flex flex-col divide-y">
-              {list.state.value.map((f, i) => (
-                <form.AppField key={f.key} name={`fields[${i}].choice`}>
-                  {(field) => (
-                    <div
-                      className={cn(
-                        "flex flex-col gap-2 py-3 first:pt-0",
-                        field.state.value === "quitar" && "opacity-60",
-                      )}
+      <FieldGroup className="gap-4">
+        <form.Subscribe selector={(s) => s.values.rows}>
+          {(rows) => {
+            const set = (next: QuestionRow[]) => form.setFieldValue("rows", next)
+            const move = (i: number, by: number) => {
+              const next = [...rows]
+              const [row] = next.splice(i, 1)
+              next.splice(i + by, 0, row as QuestionRow)
+              set(next)
+              setOpen(i + by)
+            }
+            const suggested = template.suggestions.filter(
+              (sug) => !rows.some((r) => sameLabel(r.label, sug.label)),
+            )
+            return (
+              <>
+                <ul className="flex flex-col divide-y">
+                  {rows.map((row, i) => (
+                    <li
+                      key={row.key ?? `nueva-${row.label}`}
+                      className="flex flex-col gap-2 py-3 first:pt-0"
                     >
-                      <span className="text-sm font-medium" id={`tpl-${f.key}`}>
-                        {f.label}
-                      </span>
-                      <RadioChips
-                        aria-labelledby={`tpl-${f.key}`}
-                        value={field.state.value}
-                        options={[
-                          { value: "need", label: "Sofi lo necesita" },
-                          { value: "suma", label: "Suma" },
-                          { value: "quitar", label: "Quitar" },
-                        ]}
-                        onChange={(v) => field.handleChange(v ?? "suma")}
-                      />
-                    </div>
-                  )}
-                </form.AppField>
-              ))}
-            </div>
-          )}
-        </form.AppField>
-        <div className="flex flex-col gap-4 border-t pt-4">
-          <form.AppField name="newLabel">
-            {(field) => (
-              <field.TextField
-                label="Agregar un dato"
-                placeholder="Ej.: ¿Es vegano?"
-                maxLength={60}
-              />
-            )}
-          </form.AppField>
-          <form.Subscribe selector={(s) => [s.values.newLabel, s.values.newType] as const}>
-            {([label, type]) =>
-              label.trim() ? (
-                <>
-                  <form.AppField name="newType">
-                    {(field) => (
-                      <field.Group legend="Cómo se responde">
-                        {() => (
-                          <Select
-                            items={TYPE_NAMES}
-                            value={field.state.value}
-                            onValueChange={(v) =>
-                              field.handleChange((v ?? "text") as TemplateFieldType)
+                      <div className="flex flex-wrap items-center gap-2">
+                        <button
+                          type="button"
+                          aria-expanded={open === i}
+                          disabled={row.removed}
+                          onClick={() => setOpen(open === i ? null : i)}
+                          className="flex min-h-11 min-w-0 flex-1 items-center gap-1.5 rounded-lg text-left text-sm font-medium outline-none focus-visible:ring-3 focus-visible:ring-ring/40 disabled:text-muted-foreground disabled:line-through"
+                        >
+                          <ChevronRight
+                            aria-hidden
+                            className={cn(
+                              "size-4 shrink-0 transition-transform motion-reduce:transition-none",
+                              open === i && "rotate-90",
+                            )}
+                          />
+                          <span className="truncate">{row.label}</span>
+                          {row.own && !row.removed ? (
+                            <span className="text-xs font-normal text-muted-foreground">
+                              Lo agregaste tú
+                            </span>
+                          ) : null}
+                        </button>
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="ghost"
+                          className="touch:h-11"
+                          onClick={() =>
+                            set(rows.map((r, j) => (j === i ? { ...r, removed: !r.removed } : r)))
+                          }
+                        >
+                          {row.removed ? "Volver a pedirlo" : "Dejar de pedirlo"}
+                        </Button>
+                      </div>
+                      {row.removed && row.key ? (
+                        <p role="status" className="text-sm text-muted-foreground">
+                          Se quita de {many}. Lo que ya escribiste se guarda por si lo vuelves a
+                          pedir.
+                        </p>
+                      ) : null}
+                      {open === i && !row.removed ? (
+                        <div className="flex flex-col gap-3 rounded-xl bg-muted/50 p-3">
+                          <span className="text-xs font-medium text-muted-foreground">
+                            Personalizar
+                          </span>
+                          {row.own ? (
+                            <div className="flex flex-col gap-1.5 text-sm">
+                              <span id={`nombre-${i}`}>Cambiar el nombre</span>
+                              <Input
+                                aria-labelledby={`nombre-${i}`}
+                                value={row.label}
+                                maxLength={60}
+                                onChange={(e) =>
+                                  set(
+                                    rows.map((r, j) =>
+                                      j === i ? { ...r, label: e.target.value } : r,
+                                    ),
+                                  )
+                                }
+                              />
+                            </div>
+                          ) : null}
+                          <div className="flex flex-wrap items-center gap-2 text-sm">
+                            Subir o bajar en la lista
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="outline"
+                              className="touch:h-11"
+                              disabled={i === 0}
+                              onClick={() => move(i, -1)}
+                            >
+                              Subir
+                            </Button>
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="outline"
+                              className="touch:h-11"
+                              disabled={i === rows.length - 1}
+                              onClick={() => move(i, 1)}
+                            >
+                              Bajar
+                            </Button>
+                          </div>
+                        </div>
+                      ) : null}
+                    </li>
+                  ))}
+                </ul>
+                {suggested.length ? (
+                  <div className="flex flex-col gap-2">
+                    <span className="text-sm text-muted-foreground" id="sugeridas-l">
+                      Otras cosas que suelen preguntar de {template.label.toLowerCase()} (toca para
+                      agregar):
+                    </span>
+                    <ul aria-labelledby="sugeridas-l" className="flex flex-wrap gap-1.5">
+                      {suggested.map((sug) => (
+                        <li key={sug.label}>
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            className="touch:h-11 rounded-full"
+                            onClick={() =>
+                              set([...rows, { ...sug, own: true, removed: false, needed: false }])
                             }
                           >
-                            <SelectTrigger className="w-full" aria-label="Cómo se responde">
-                              <SelectValue />
-                            </SelectTrigger>
-                            <SelectContent>
-                              {(["text", "option", "number", "by_size", "date"] as const).map(
-                                (t) => (
-                                  <SelectItem key={t} value={t}>
-                                    {TYPE_NAMES[t]}
-                                  </SelectItem>
-                                ),
-                              )}
-                            </SelectContent>
-                          </Select>
-                        )}
-                      </field.Group>
-                    )}
-                  </form.AppField>
-                  {type === "option" ? (
-                    <form.AppField name="newOptions">
-                      {(field) => (
-                        <field.TextField
-                          label="Sus opciones"
-                          placeholder="Sí, No"
-                          description="Separadas por comas."
-                        />
-                      )}
-                    </form.AppField>
-                  ) : null}
-                </>
-              ) : null
-            }
-          </form.Subscribe>
-        </div>
+                            <Plus aria-hidden />
+                            {sug.label}
+                          </Button>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                ) : null}
+              </>
+            )
+          }}
+        </form.Subscribe>
+        <form.AppField name="newLabel">
+          {(field) => (
+            <field.TextField
+              label="Agregar otra con mi nombre"
+              placeholder="Ej.: ¿Es vegano?"
+              description="Tu clienta lo lee como lo escribas. Se responde con un texto."
+              maxLength={60}
+            />
+          )}
+        </form.AppField>
       </FieldGroup>
     </FormDrawer>
   )
@@ -644,7 +712,7 @@ function Questions() {
                 className="flex flex-col gap-2 rounded-xl bg-surface-muted px-3 py-2.5 text-sm"
               >
                 <span className="font-medium">{q.question}</span>
-                <span>{q.answer}</span>
+                <FormattedText value={q.answer} className="space-y-1" />
                 <span className="text-xs text-muted-foreground">
                   Propuso {q.answeredBy ?? "alguien del equipo"}
                   {edit ? "" : " · la guarda el Dueño o un Administrador"}
@@ -700,7 +768,7 @@ function Questions() {
             />
             <span className="flex min-w-0 flex-1 flex-col gap-0.5">
               <span className="font-medium">{q.question}</span>
-              <span>{q.answer}</span>
+              <FormattedText value={q.answer} className="space-y-1" />
               <span className="text-xs text-muted-foreground">
                 {q.savedBy ?? q.answeredBy ?? "La tienda"} · {q.savedAt ? when(q.savedAt) : ""}
               </span>
@@ -791,91 +859,184 @@ function NewQuestion({
   )
 }
 
-/** Los datos del rubro, con su plantilla y las preguntas. */
+/**
+ * «Otro tipo: ponle nombre» (decisión 1): la tienda crea un tipo suyo («Velas») y queda en su
+ * lista, con las preguntas que elija. Si el nombre ya es un tipo, se usa ese.
+ */
+function NewType({
+  onCreated,
+  onCancel,
+}: {
+  onCreated: (id: ProductIndustry, fresh: boolean) => void
+  onCancel: () => void
+}) {
+  const { store } = useProductSheetContext()
+  const client = useQueryClient()
+  const [name, setName] = useState("")
+  const [error, setError] = useState<string | null>(null)
+  const inputId = useId()
+  const create = useMutation({
+    mutationFn: (value: string) =>
+      api<{ id: ProductIndustry; label: string }>(`/api/stores/${store.id}/product-types`, {
+        method: "POST",
+        body: { name: value },
+      }),
+    onSuccess: async (made) => {
+      const before = client.getQueryData<{ industries: IndustryTemplate[] }>(
+        TEMPLATES_KEY(store.id),
+      )
+      const known = before?.industries.find((t) => t.id === made.id)
+      await client.invalidateQueries({ queryKey: TEMPLATES_KEY(store.id) })
+      onCreated(made.id, !known || known.fields.length === 0)
+    },
+    onError: (e) => setError(e.message),
+  })
+  return (
+    <form
+      className="flex flex-col gap-1.5"
+      onSubmit={(event) => {
+        event.preventDefault()
+        event.stopPropagation()
+        const value = name.trim()
+        if (!value) {
+          setError("Escribe el nombre del tipo")
+          return
+        }
+        create.mutate(value)
+      }}
+    >
+      <label htmlFor={inputId} className="text-sm font-medium">
+        Nombre del tipo
+      </label>
+      <div className="flex flex-wrap items-center gap-2">
+        <Input
+          id={inputId}
+          value={name}
+          maxLength={40}
+          autoFocus
+          placeholder="Velas"
+          className="max-w-60 touch:h-11"
+          aria-invalid={error ? true : undefined}
+          aria-describedby={error ? `${inputId}-e` : `${inputId}-n`}
+          onChange={(e) => {
+            setName(e.target.value)
+            if (error) setError(null)
+          }}
+        />
+        <Button type="submit" size="sm" className="touch:h-11" disabled={create.isPending}>
+          Usar este tipo
+        </Button>
+        <Button type="button" size="sm" variant="ghost" className="touch:h-11" onClick={onCancel}>
+          Dejar como está
+        </Button>
+      </div>
+      {error ? (
+        <p id={`${inputId}-e`} role="alert" className="text-sm text-destructive">
+          {error}
+        </p>
+      ) : (
+        <p id={`${inputId}-n`} className="text-sm text-muted-foreground">
+          Queda en tu lista de tipos, con las preguntas que tú elijas.
+        </p>
+      )}
+    </form>
+  )
+}
+
+/**
+ * «Cuéntale a tu clienta» (tablero 06): el tipo en una línea, «Tipo: Calzado · Cambiar», y debajo
+ * lo que la ficha pregunta de ese tipo. Para quién es se dice una vez, arriba. Las preguntas se
+ * agregan o se quitan con «Agregar o quitar preguntas», al final.
+ */
 export function DataCard({ templates }: { templates: IndustryTemplate[] }) {
   const { draft, sheet, edit, change } = useProductSheetContext()
   const [adjusting, setAdjusting] = useState(false)
-  // El rubro al que se llegó con las flechas, todavía sin elegir.
-  const [pick, setPick] = useState<ProductIndustry | null>(null)
-  const arrowed = useRef(false)
+  const [choosing, setChoosing] = useState(false)
+  const [naming, setNaming] = useState(false)
   const choose = (v: ProductIndustry) => {
-    setPick(null)
+    setChoosing(false)
+    setNaming(false)
     if (v === draft.industry) return
-    change(`Rubro: ${templates.find((t) => t.id === v)?.label ?? v}`, (d) => {
-      // Lo del rubro de antes queda guardado sin mostrarse: si vuelve, vuelve con sus datos.
+    change(`Tipo: ${templates.find((t) => t.id === v)?.label ?? v}`, (d) => {
+      // Lo del tipo de antes queda guardado sin mostrarse: si vuelve, vuelve con sus datos.
       d.industry = v
     })
   }
   const industry = templates.find((t) => t.id === draft.industry) ?? null
-  // Lo que se ve es la plantilla de la tienda de ese rubro; si recién se eligió, la de la tienda.
+  // Lo que se ve es la plantilla de la tienda de ese tipo; si recién se eligió, la de la tienda.
   const fields = draft.industry === sheet.industry ? sheet.template : (industry?.fields ?? [])
   const filled = fields.filter((f) => !isEmpty(draft.industryData[f.key])).length
   const answered = sheet.questions.filter((q) => q.savedAt).length
+  const picking = choosing || !industry
   return (
     <Section
       id="datos"
-      title={industry ? `Datos de ${industry.label.toLowerCase()}` : "Datos para vender"}
+      title="Cuéntale a tu clienta"
+      note="Esto lo lee tu clienta y lo usa Sofi."
       summary={
         industry
-          ? `${filled} de ${fields.length} · ${answered} ${answered === 1 ? "pregunta respondida" : "preguntas respondidas"}`
-          : "Elige el rubro"
+          ? `${industry.label} · ${filled} de ${fields.length}${answered ? ` · ${answered} ${answered === 1 ? "pregunta respondida" : "preguntas respondidas"}` : ""}`
+          : "Elige el tipo"
       }
       contains={["dato-", "preguntas", "no-supo"]}
-      action={
-        edit && industry ? (
-          <Button size="sm" variant="ghost" onClick={() => setAdjusting(true)}>
-            <Settings2 aria-hidden />
-            Plantilla
-          </Button>
-        ) : null
-      }
     >
-      {/* El rubro cambia los datos que pide la ficha: con las flechas solo se recorre, y se elige
-          con Enter o Espacio (o tocándolo). Salir sin elegir lo deja como estaba. */}
-      {/* biome-ignore lint/a11y/noStaticElementInteractions: solo escucha las teclas del grupo de adentro */}
-      <div
-        className="flex flex-col gap-2"
-        onKeyDownCapture={(e) => {
-          arrowed.current = e.key.startsWith("Arrow") || e.key === "Home" || e.key === "End"
-          if ((e.key === "Enter" || e.key === " ") && pick) {
-            e.preventDefault()
-            choose(pick)
-          }
-        }}
-        onPointerDownCapture={() => {
-          arrowed.current = false
-        }}
-        onBlur={(e) => {
-          if (!e.currentTarget.contains(e.relatedTarget as Node)) setPick(null)
-        }}
-      >
-        <span className="text-sm font-medium" id="rubro-l">
-          Rubro
-        </span>
-        <RadioChips
-          aria-labelledby="rubro-l"
-          aria-describedby={pick ? "rubro-elige" : undefined}
-          value={pick ?? draft.industry}
-          disabled={!edit}
-          options={templates.map((t) => ({ value: t.id, label: t.label }))}
-          onChange={(v) => {
-            if (!v) return
-            if (arrowed.current) setPick(v === draft.industry ? null : (v as ProductIndustry))
-            else choose(v as ProductIndustry)
-          }}
-        />
-        {pick ? (
-          <p id="rubro-elige" className="text-sm text-muted-foreground">
-            Enter para elegir «{templates.find((t) => t.id === pick)?.label ?? pick}».
-          </p>
+      <div className="flex flex-col gap-2">
+        <div className="flex min-h-8 flex-wrap items-center gap-x-2 gap-y-1">
+          <span className="text-sm font-medium" id="tipo-l">
+            Tipo: {industry ? industry.label : "¿cuál es?"}
+          </span>
+          {edit && industry ? (
+            <Button
+              type="button"
+              size="sm"
+              variant="ghost"
+              className="touch:h-11 text-primary"
+              aria-expanded={choosing}
+              aria-label={choosing ? undefined : "Cambiar el tipo"}
+              onClick={() => setChoosing(!choosing)}
+            >
+              {choosing ? "Dejar como está" : "Cambiar"}
+            </Button>
+          ) : null}
+        </div>
+        {picking && edit ? (
+          <>
+            <RadioChips
+              aria-labelledby="tipo-l"
+              value={draft.industry}
+              options={templates.map((t) => ({ value: t.id, label: t.label }))}
+              onChange={(v) => (v ? choose(v as ProductIndustry) : undefined)}
+            />
+            {naming ? (
+              <NewType
+                onCancel={() => setNaming(false)}
+                onCreated={(id, fresh) => {
+                  choose(id)
+                  // Un tipo recién creado no tiene preguntas: se eligen ahora (tablero 06, E).
+                  if (fresh) setAdjusting(true)
+                }}
+              />
+            ) : (
+              <Button
+                type="button"
+                size="sm"
+                variant="ghost"
+                className="touch:h-11 self-start text-primary"
+                onClick={() => setNaming(true)}
+              >
+                <Plus aria-hidden />
+                Otro tipo: ponle nombre
+              </Button>
+            )}
+            {!industry ? (
+              <p className="text-sm text-muted-foreground">
+                Sirve para saber qué preguntarte de este producto: cómo calza, la tela, el
+                contenido…
+              </p>
+            ) : null}
+          </>
         ) : null}
         <IndustryProposal labelOf={(id) => templates.find((t) => t.id === id)?.label ?? id} />
-        {!draft.industry ? (
-          <p className="text-sm text-muted-foreground">
-            Con el rubro, la ficha pide lo que sus clientas preguntan (cómo calza, la tela, el
-            contenido…), y Sofi lo usa al responder.
-          </p>
-        ) : null}
       </div>
       {industry ? (
         <div className="flex flex-col gap-5">
@@ -883,6 +1044,17 @@ export function DataCard({ templates }: { templates: IndustryTemplate[] }) {
             <Field key={f.key} field={f} />
           ))}
         </div>
+      ) : null}
+      {edit && industry ? (
+        <Button
+          type="button"
+          variant="outline"
+          className="touch:h-11 self-start"
+          onClick={() => setAdjusting(true)}
+        >
+          <Settings2 aria-hidden />
+          Agregar o quitar preguntas
+        </Button>
       ) : null}
       <WarrantyLine />
       <Questions />

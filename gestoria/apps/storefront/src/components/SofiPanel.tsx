@@ -1,4 +1,5 @@
 import { money } from "@gestoria/app/money"
+import { FormattedText } from "@gestoria/app/storefront/formatted"
 import { brandStyle, SofiOrb } from "@gestoria/app/storefront/frames"
 import type { Showcase } from "@gestoria/app/storefront/lib"
 import { VpWhatsAppIcon } from "@gestoria/app/storefront/product"
@@ -310,7 +311,12 @@ export function SofiPanel({ store }: { store: Showcase["store"] }) {
               {view.messages.map((m, i) => (
                 // biome-ignore lint/suspicious/noArrayIndexKey: la conversación solo crece al final
                 <div key={i} className={m.author === "customer" ? "msg me" : "msg so"}>
-                  <Text text={m.text} />
+                  {/* Lo de Sofi y del equipo, con su formato (negrita, listas); lo de la clienta, tal cual. */}
+                  {m.author === "customer" ? (
+                    <Text text={m.text} />
+                  ) : (
+                    <FormattedText value={m.text} links className="space-y-1.5" />
+                  )}
                 </div>
               ))}
             </>

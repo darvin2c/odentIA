@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest"
 import {
+  descriptionForChannel,
   descriptionForStorefront,
   descriptionForWhatsApp,
+  descriptionText,
   parseDescription,
   plainDescription,
 } from "./description.js"
@@ -19,7 +21,10 @@ describe("descripción con formato básico", () => {
     expect(blocks[0]).toEqual({
       type: "paragraph",
       spans: [
-        { text: "Para la que camina todo el día y quiere verse bien sin pensarlo mucho.", bold: true },
+        {
+          text: "Para la que camina todo el día y quiere verse bien sin pensarlo mucho.",
+          bold: true,
+        },
         { text: "\nSales temprano, vas y vienes." },
       ],
     })
@@ -57,7 +62,9 @@ describe("descripción con formato básico", () => {
   })
 
   it("la vitrina deja todo lo demás como texto, sin HTML", () => {
-    const blocks = descriptionForStorefront("<script>alert(1)</script> **ok** [link](http://x) # título")
+    const blocks = descriptionForStorefront(
+      "<script>alert(1)</script> **ok** [link](http://x) # título",
+    )
     expect(blocks).toEqual([
       {
         type: "paragraph",
@@ -78,5 +85,21 @@ describe("descripción con formato básico", () => {
   it("una línea en blanco corta la lista", () => {
     const blocks = parseDescription("- uno\n- dos\n\nfin")
     expect(blocks.map((b) => b.type)).toEqual(["list", "paragraph"])
+  })
+})
+
+describe("el tope y los canales", () => {
+  it("el tope cuenta lo que se ve, no las marcas", () => {
+    expect(descriptionText.safeParse(`*${"a".repeat(1998)}*`).success).toBe(true)
+    expect(descriptionText.safeParse("a".repeat(2001)).success).toBe(false)
+  })
+
+  it("por Instagram y Messenger llega sin marcas ni tachado; por WhatsApp, con su formato", () => {
+    const text = "*Botín* de taco\n\n- Va con jean\n- ~Solo en negro~"
+    expect(descriptionForChannel(text, "instagram")).toBe("Botín de taco\n\n• Va con jean")
+    expect(descriptionForChannel(text, "messenger")).not.toMatch(/[*_~]/)
+    expect(descriptionForChannel(text, "whatsapp")).toBe(
+      "*Botín* de taco\n\n• Va con jean\n• ~Solo en negro~",
+    )
   })
 })

@@ -112,45 +112,69 @@ export function ProductSheetAiProvider({
   return <IaContext.Provider value={value}>{children}</IaContext.Provider>
 }
 
-/** «Proponer con la IA»: mira las fotos del producto. Sin IA o en el tope, dice por qué. */
-export function AskButton({
-  label = "Completar",
-  className,
-}: {
-  label?: string
-  className?: string
-}) {
+/**
+ * «Escribir con IA» (lienzo de la ficha y la vitrina, tablero 05): de toda la ficha, arriba. Lo que
+ * la IA nunca hace se lee antes de tocarlo. Sin fotos, el botón dice qué falta. Sin IA o en el
+ * tope, dice por qué. Reemplaza a «Completar».
+ */
+export function WriteWithAi({ photoCount }: { photoCount: number }) {
   const ia = useProductSheetAi()
   if (!ia.active) return null
   const off = ia.cap && !ia.cap.available
+  const noPhotos = photoCount === 0
   return (
-    <Button
-      type="button"
-      size="sm"
-      variant="ghost"
-      className={cn("text-primary", className)}
-      disabled={ia.asking || !!off}
-      title={off ? (ia.cap?.message ?? undefined) : "La IA mira las fotos y propone; tú decides"}
-      onClick={ia.ask}
-    >
-      <Sparkles aria-hidden className={cn(ia.asking && "motion-safe:animate-pulse")} />
-      {ia.asking ? "Mirando las fotos…" : label}
-    </Button>
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-2xl border border-agent-border bg-agent-soft px-3 py-2 text-sm">
+      <Sparkles className="size-4 shrink-0 text-primary" aria-hidden />
+      <p className="min-w-0 flex-1">
+        <span className="font-medium">Escribir con IA.</span>{" "}
+        <span className="text-muted-foreground">
+          {noPhotos
+            ? "Sube al menos una foto para que la IA pueda proponer."
+            : off && ia.cap?.message
+              ? ia.cap.message
+              : "Mira tus fotos y propone lo que falta. Nunca pone precio, tallas, un material que no se ve ni promesas como «impermeable»."}
+        </span>
+      </p>
+      <Button
+        type="button"
+        size="sm"
+        variant="outline"
+        className="touch:h-11"
+        disabled={ia.asking || !!off || noPhotos}
+        onClick={ia.ask}
+      >
+        <Sparkles aria-hidden className={cn(ia.asking && "motion-safe:animate-pulse")} />
+        {ia.asking ? "Mirando las fotos…" : "Escribir"}
+      </Button>
+    </div>
   )
 }
 
-/** Arriba de la ficha: cuántas propuestas esperan, «Aplicar todos» y lo que avisa la IA. */
-export function IaBar() {
+/**
+ * Arriba de la ficha: «Escribir con IA» o, si la IA ya propuso, cuántas propuestas esperan. «Usar
+ * las N» solo con varias: con una basta su «Usar» (nunca dos botones que hagan lo mismo).
+ */
+export function IaBar({ photoCount }: { photoCount: number }) {
   const ia = useProductSheetAi()
   const { draft } = useProductSheetContext()
   if (!ia.active) return null
-  // Un dato que ya tiene valor no se cambia con «Aplicar todos»: se ve solo si se borra.
+  // Un dato que ya tiene valor no se cambia con «Usar las N»: se ve solo si se borra.
   const usable = ia.proposals.filter(
     (p) =>
       p.kind !== "question" &&
       !(p.kind === "field" && draft.industryData[keyOf(p.field)] !== undefined),
   )
   const questions = ia.proposals.length - usable.length
+  const waiting = usable.length + questions
+  const summary = (
+    <>
+      La IA propone {usable.length} {usable.length === 1 ? "cosa" : "cosas"}
+      {questions
+        ? ` y te pregunta ${questions === 1 ? "una que no ve" : `${questions} que no ve`}`
+        : ""}
+      . Cada una está en su casilla; nada llega a tu clienta hasta «Guardar».
+    </>
+  )
   return (
     <>
       {ia.look?.state === "failed" && ia.look.failure ? (
@@ -163,13 +187,22 @@ export function IaBar() {
           {ia.look.notice}
         </PageNotice>
       ) : null}
-      <AiSuggestionBar count={usable.length} onAcceptAll={ia.applyAll}>
-        La IA propone {usable.length} {usable.length === 1 ? "cosa" : "cosas"}
-        {questions
-          ? ` y pregunta ${questions === 1 ? "lo que no ve" : `${questions} cosas que no ve`}`
-          : ""}
-        . Nada se guarda hasta que lo uses.
-      </AiSuggestionBar>
+      {usable.length > 1 ? (
+        <AiSuggestionBar
+          count={usable.length}
+          onAcceptAll={ia.applyAll}
+          acceptAllLabel={`Usar las ${usable.length}`}
+        >
+          {summary}
+        </AiSuggestionBar>
+      ) : waiting ? (
+        <p className="flex items-center gap-2 rounded-2xl border border-agent-border bg-agent-soft px-3 py-2 text-sm">
+          <Sparkles className="size-4 shrink-0 text-primary" aria-hidden />
+          <span className="min-w-0 flex-1">{summary}</span>
+        </p>
+      ) : (
+        <WriteWithAi photoCount={photoCount} />
+      )}
     </>
   )
 }

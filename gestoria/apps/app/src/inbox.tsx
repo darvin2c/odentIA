@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { Link } from "@tanstack/react-router"
 import { MessageCircle } from "lucide-react"
 import { useEffect, useState } from "react"
+import { SofiWaits } from "./inbox-questions"
 import { api } from "./lib/api"
 import type { CustomerList } from "./lib/customers"
 import { receiptWords } from "./lib/message-delivery"
@@ -229,6 +230,7 @@ function Inbox() {
           </Button>
         ))}
       </fieldset>
+      <SofiWaits />
       {intro && (
         <section
           className={`mb-3 flex flex-wrap items-center gap-3 rounded-xl border bg-card p-3 text-sm ${chat ? "hidden lg:flex" : ""}`}

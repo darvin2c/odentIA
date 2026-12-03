@@ -789,6 +789,20 @@ export const PRODUCT_INDUSTRIES = [
   "home",
 ] as const
 export type ProductIndustry = (typeof PRODUCT_INDUSTRIES)[number]
+/**
+ * Un tipo que creó la tienda («Velas»; lienzo «La ficha del producto y la vitrina», decisión 1):
+ * su clave empieza con `own_` y su nombre está en `store_product_type`. Sus preguntas son todas
+ * de la tienda (`store_template_field`).
+ */
+export type OwnIndustry = `own_${string}`
+export type IndustryKey = ProductIndustry | OwnIndustry
+export const OWN_INDUSTRY_KEY = /^own_[a-z0-9_]{1,36}$/
+export const isOwnIndustry = (key: string): key is OwnIndustry => OWN_INDUSTRY_KEY.test(key)
+/** Un tipo fijo o uno de la tienda, en un check de la base. */
+const industryCheck = (column: string) =>
+  sql.raw(
+    `(${column} in (${PRODUCT_INDUSTRIES.map((r) => `'${r}'`).join(",")}) or ${column} ~ '${OWN_INDUSTRY_KEY.source}')`,
+  )
 
 /**
  * Lo que la tienda dice del producto (decisión 8). «Disponible» y «agotado» no se guardan: salen
@@ -852,8 +866,8 @@ export const product = pgTable(
      */
     colorOption: smallint("color_option"),
     /** El rubro de su plantilla; nulo: sin datos del rubro. */
-    legacyIndustry: text("rubro").$type<ProductIndustry>(),
-    industry: text("industry").$type<ProductIndustry>(),
+    legacyIndustry: text("rubro").$type<IndustryKey>(),
+    industry: text("industry").$type<IndustryKey>(),
     /** Los datos del rubro, por la clave de cada dato de la plantilla (`IndustryValue`). */
     legacyIndustryData: jsonb("rubro_data")
       .$type<Record<string, IndustryValue>>()
@@ -928,10 +942,7 @@ export const product = pgTable(
       "product_color_option_check",
       sql`${table.colorOption} is null or ${table.colorOption} between 0 and 2`,
     ),
-    check(
-      "product_rubro_check",
-      sql`${table.legacyIndustry} is null or ${inList("rubro", PRODUCT_INDUSTRIES)}`,
-    ),
+    check("product_rubro_check", sql`${table.legacyIndustry} is null or ${industryCheck("rubro")}`),
     check("product_rubro_data_check", sql`jsonb_typeof(${table.legacyIndustryData}) = 'object'`),
     check(
       "product_code_check",
@@ -958,7 +969,9 @@ export const product = pgTable(
       "product_category_check",
       sql`${table.category} is null or char_length(btrim(${table.category})) between 1 and 60`,
     ),
-    check("product_description_check", sql`char_length(${table.description}) <= 2000`),
+    // Lo guardado lleva las marcas del formato (`*`, «- »): el tope de 2000 letras visibles lo
+    // cuenta la API (`visibleLength`); aquí, un techo para el texto con sus marcas.
+    check("product_description_check", sql`char_length(${table.description}) <= 4000`),
     check("product_price_check", sql`${table.listPriceCents} > 0`),
     check(
       "product_min_price_check",
@@ -998,7 +1011,7 @@ export const RECEIPT_TYPES = [...PHOTO_TYPES, "application/pdf"] as const
 export type ReceiptType = (typeof RECEIPT_TYPES)[number]
 /** Lo más que pesa una foto (la pantalla la achica antes de subirla) y cuántas lleva un producto. */
 export const MAX_PHOTO_BYTES = 1_500_000
-export const MAX_PRODUCT_PHOTOS = 8
+export const MAX_PRODUCT_PHOTOS = 12
 
 /**
  * Las fotos y los videos del producto van al almacenamiento (ADR 0236), no a la base: la base
@@ -1382,7 +1395,7 @@ export const bulkLoadItem = pgTable(
   (table) => [
     check(
       "bulk_load_item_check",
-      sql`${inList("state", BULK_ITEM_STATES)} and char_length(${table.name}) <= 120 and (${table.category} is null or char_length(${table.category}) <= 60) and char_length(${table.description}) <= 2000 and (${table.doubt} is null or char_length(${table.doubt}) <= 200) and (${table.listPriceCents} is null or ${table.listPriceCents} between 1 and 100000000) and jsonb_typeof(${table.options}) = 'array' and jsonb_typeof(${table.variants}) = 'array' and jsonb_array_length(${table.variants}) <= 200`,
+      sql`${inList("state", BULK_ITEM_STATES)} and char_length(${table.name}) <= 120 and (${table.category} is null or char_length(${table.category}) <= 60) and char_length(${table.description}) <= 4000 and (${table.doubt} is null or char_length(${table.doubt}) <= 200) and (${table.listPriceCents} is null or ${table.listPriceCents} between 1 and 100000000) and jsonb_typeof(${table.options}) = 'array' and jsonb_typeof(${table.variants}) = 'array' and jsonb_array_length(${table.variants}) <= 200`,
     ),
     foreignKey({
       name: "bulk_load_item_load_fkey",
@@ -2052,8 +2065,8 @@ export const storeTemplateField = pgTable(
   "store_template_field",
   {
     storeId: uuid("store_id").notNull(),
-    legacyIndustry: text("rubro").$type<ProductIndustry>().notNull().default(sql`NULL`),
-    industry: text("industry").$type<ProductIndustry>().notNull(),
+    legacyIndustry: text("rubro").$type<IndustryKey>().notNull().default(sql`NULL`),
+    industry: text("industry").$type<IndustryKey>().notNull(),
     key: text("key").notNull(),
     position: smallint("position").notNull(),
     needed: boolean("needed").notNull(),
@@ -2072,7 +2085,7 @@ export const storeTemplateField = pgTable(
       name: "store_template_field_pkey",
       columns: [table.storeId, table.legacyIndustry, table.key],
     }),
-    check("store_template_field_rubro_check", inList("rubro", PRODUCT_INDUSTRIES)),
+    check("store_template_field_rubro_check", industryCheck("rubro")),
     check("store_template_field_key_check", sql`${table.key} ~ '^[a-z][a-z0-9_]{0,39}$'`),
     check(
       "store_template_field_own_check",
@@ -2084,6 +2097,34 @@ export const storeTemplateField = pgTable(
     ),
     foreignKey({
       name: "store_template_field_store_id_fkey",
+      columns: [table.storeId],
+      foreignColumns: [store.id],
+    }).onDelete("cascade"),
+  ],
+)
+
+/**
+ * Los tipos de producto que creó la tienda (lienzo «La ficha del producto y la vitrina», decisión
+ * 1): «Velas» es un tipo suyo, no un cajón «Otro». Sus preguntas van en `store_template_field`
+ * con la misma clave. Se crean desde la ficha («Otro tipo: ponle nombre») y no se borran: los
+ * productos que lo usan lo siguen nombrando.
+ */
+export const storeProductType = pgTable(
+  "store_product_type",
+  {
+    storeId: uuid("store_id").notNull(),
+    key: text("key").$type<OwnIndustry>().notNull(),
+    name: text("name").notNull(),
+    createdBy: text("created_by").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    primaryKey({ name: "store_product_type_pkey", columns: [table.storeId, table.key] }),
+    uniqueIndex("store_product_type_name_idx").on(table.storeId, sql`lower(btrim(${table.name}))`),
+    check("store_product_type_key_check", sql.raw(`key ~ '${OWN_INDUSTRY_KEY.source}'`)),
+    check("store_product_type_name_check", sql`char_length(btrim(${table.name})) between 1 and 40`),
+    foreignKey({
+      name: "store_product_type_store_id_fkey",
       columns: [table.storeId],
       foreignColumns: [store.id],
     }).onDelete("cascade"),
@@ -2114,8 +2155,16 @@ export const productQuestion = pgTable(
     saveRequested: boolean("save_requested").notNull().default(false),
     savedBy: text("saved_by"),
     savedAt: timestamp("saved_at", { withTimezone: true }),
+    /**
+     * Cuándo Sofi le dijo a la clienta que el dato sigue pendiente (2 horas sin respuesta,
+     * `sofi/question-wait.ts`). Lo escribe solo el servidor (el dueño de la base): una vez.
+     */
+    waitToldAt: timestamp("wait_told_at", { withTimezone: true }),
   },
   (table) => [
+    index("product_question_waiting_idx")
+      .on(table.askedAt)
+      .where(sql`${table.answer} is null and ${table.waitToldAt} is null`),
     check(
       "product_question_texts_check",
       sql`char_length(btrim(${table.question})) between 3 and 500 and (${table.answer} is null or char_length(btrim(${table.answer})) between 1 and 1000)`,

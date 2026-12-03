@@ -318,11 +318,13 @@ describe("las fotos en el almacenamiento", () => {
     )
   })
 
-  it("Sofi manda la foto elegida del color pedido, en la copia de WhatsApp", async () => {
+  it("Sofi manda la primera foto del color pedido, en la copia de WhatsApp", async () => {
+    // La que se marcó en el color quedó segunda: manda la primera de ese color (se cambia
+    // ordenando; la ★ es solo la portada).
     const media = await withAgent(db.appDb, SOFI_ACTOR, storeId, (tx) =>
       sofiMediaIn(tx, storage, storeId, zapatilla, "Negra"),
     )
-    expect(media.photo).toMatchObject({ kind: "photo", id: first, mimeType: "image/jpeg" })
+    expect(media.photo).toMatchObject({ kind: "photo", id: second, mimeType: "image/jpeg" })
     expect(media.photo!.url).toMatch(/\/whatsapp\?expires=3600$/)
     // Sofi no borra fotos: para ella no hay ninguna que borrar.
     const gone = await withAgent(db.appDb, SOFI_ACTOR, storeId, (tx) =>
@@ -355,7 +357,7 @@ describe("las fotos en el almacenamiento", () => {
       .set({ photoId: null })
       .where(eq(productColor.value, "blanca"))
     // Con el color, la foto dice de qué color es; así Sofi dice el hecho.
-    expect((await ask("Negra")).photo).toMatchObject({ id: first, color: "negra" })
+    expect((await ask("Negra")).photo).toMatchObject({ id: second, color: "negra" })
     // Una foto sin color es para todos: esa sí va con la blanca, y dice que es de todos.
     const up = await call(
       "rosa",

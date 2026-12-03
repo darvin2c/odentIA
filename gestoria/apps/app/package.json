@@ -6,6 +6,7 @@
   "exports": {
     "./money": "./src/lib/store.ts",
     "./storefront/flash": "./src/storefront/flash.tsx",
+    "./storefront/formatted": "./src/storefront/formatted.tsx",
     "./storefront/frames": "./src/storefront/frames.tsx",
     "./storefront/lib": "./src/lib/storefront.ts",
     "./storefront/product": "./src/storefront/product.tsx",

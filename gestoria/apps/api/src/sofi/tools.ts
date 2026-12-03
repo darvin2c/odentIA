@@ -37,7 +37,7 @@ import {
   storeCityIn,
 } from "../delivery-facts.js"
 import { hoursWords, READY_WORDS } from "../delivery-preview.js"
-import { descriptionForWhatsApp, plainDescription } from "../description.js"
+import { descriptionForChannel, plainDescription } from "../description.js"
 import { districtFromWords } from "../districts.js"
 import type { Storage } from "../files.js"
 import { fitWordsIn } from "../fit-learning.js"
@@ -1221,6 +1221,7 @@ async function search(ctx: SofiToolContext, args: z.infer<typeof SCHEMAS.search_
         name: product.name,
         category: product.category,
         description: product.description,
+        keywords: product.keywords,
       })
       .from(product)
       .where(inArray(product.id, productIds))
@@ -1233,6 +1234,8 @@ async function search(ctx: SofiToolContext, args: z.infer<typeof SCHEMAS.search_
             p.name,
             p.category ?? "",
             plainDescription(p.description),
+            // «Otras palabras con que la buscan» (lienzo de la ficha y la vitrina, tablero 06).
+            ...p.keywords,
             ...(byProduct.get(p.id) ?? []).map((v) => v.variantName),
           ].join(" "),
         )
@@ -1321,8 +1324,9 @@ async function search(ctx: SofiToolContext, args: z.infer<typeof SCHEMAS.search_
           product_id: p.id,
           name: p.name,
           category: p.category,
-          // Con el formato de WhatsApp: si Sofi lo copia, sale como se ve en el chat.
-          description: descriptionForWhatsApp(p.description).slice(0, 400),
+          // Con el formato del canal: si Sofi lo copia, sale como se ve ahí (en Instagram y
+          // Messenger, sin marcas ni lo tachado).
+          description: descriptionForChannel(p.description, ctx.channel).slice(0, 400),
           ...(fit ? { fit } : {}),
           price: `${price.varies ? "desde " : ""}${money(price.low)}`,
           ...(wholeProduct

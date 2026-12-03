@@ -26,15 +26,12 @@ import {
   uuidOr404,
   warrantyInput,
 } from "./catalog.js"
+import { descriptionText } from "./description.js"
 import type { Storage } from "./files.js"
 import { importPhotoFolder, photoFile } from "./keys.js"
 import { APP_LINK_SECONDS, MediaOff, storePhoto } from "./media.js"
 import { can, type StoreSeat } from "./permissions.js"
-import {
-  carryProposalsIn,
-  settleItemProposalsIn,
-  settleProductProposalsIn,
-} from "./proposals.js"
+import { carryProposalsIn, settleItemProposalsIn, settleProductProposalsIn } from "./proposals.js"
 import {
   createPlanned,
   type PlannedProduct,
@@ -308,7 +305,10 @@ export async function loadDetail(
     urls: storage
       ? {
           thumbnail: await storage.signedUrl(photoFile(p.objectKey, "thumbnail"), APP_LINK_SECONDS),
-          storefront: await storage.signedUrl(photoFile(p.objectKey, "storefront"), APP_LINK_SECONDS),
+          storefront: await storage.signedUrl(
+            photoFile(p.objectKey, "storefront"),
+            APP_LINK_SECONDS,
+          ),
         }
       : null,
   })
@@ -487,7 +487,7 @@ const sizeList = z
 const itemFields = {
   name: z.string().trim().max(120, "Máximo 120 caracteres"),
   category: z.string().trim().max(60, "Máximo 60 caracteres").nullable(),
-  description: z.string().trim().max(2000, "Máximo 2000 caracteres"),
+  description: descriptionText,
   listPriceCents: money.nullable(),
   /** Los colores y las tallas: arman las variantes (cada color con cada talla). */
   colors: sizeList,
@@ -518,7 +518,9 @@ export const draftExtras = z
     minPriceCents: money.nullable(),
     costCents: z.number().int().min(0).max(100_000_000).nullable(),
     /** Las respuestas del rubro, como se escriben. */
-    answers: z.record(z.string().max(60), z.string().max(500)).refine((a) => Object.keys(a).length <= 60),
+    answers: z
+      .record(z.string().max(60), z.string().max(500))
+      .refine((a) => Object.keys(a).length <= 60),
     mode: z.enum(["stock", "order"]),
     /** Los días de «Por encargo», como se escriben. */
     days: z.string().max(3),
@@ -899,7 +901,9 @@ async function withSaved(
   const days = Number(d.days)
   return {
     ...input,
-    ...(has("minPriceCents") && d.minPriceCents !== undefined ? { minPriceCents: d.minPriceCents } : {}),
+    ...(has("minPriceCents") && d.minPriceCents !== undefined
+      ? { minPriceCents: d.minPriceCents }
+      : {}),
     ...(has("costCents") && d.costCents !== undefined ? { costCents: d.costCents } : {}),
     ...(has("industry") && d.industry !== undefined ? { industry: d.industry } : {}),
     ...(has("answers") && d.answers ? { answers: d.answers } : {}),
@@ -965,9 +969,9 @@ async function applyDraftIn(
   loadId: string,
   draft: DraftProduct,
 ) {
-  const live = (
-    await tx.select().from(bulkLoadItem).where(eq(bulkLoadItem.loadId, loadId))
-  ).filter((i) => i.state !== "removed")
+  const live = (await tx.select().from(bulkLoadItem).where(eq(bulkLoadItem.loadId, loadId))).filter(
+    (i) => i.state !== "removed",
+  )
   if (live.length > 1)
     throw new StoreError(
       409,

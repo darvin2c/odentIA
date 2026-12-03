@@ -48,10 +48,12 @@ import { JoinNote, LoadIaPanel, useLoadIa } from "./bulk-load-ai"
 import { CATALOG_KEY } from "./catalog"
 import { ApiError, api } from "./lib/api"
 import { HOME_KEY } from "./lib/home"
-import { isImageFile, MEDIA_OFF, preparePhoto } from "./lib/media"
+import { isImageFile, isVideoFile } from "./lib/media"
 import { when } from "./lib/orders"
+import { photoQueue, usePhotoQueue } from "./lib/photo-queue"
 import { currencySymbol, moneyInput, readMoney } from "./lib/store"
 import { toUrl } from "./lib/url-params"
+import { QueuedPhotoTile } from "./product/queued-photo"
 import { StoreHeader, useStoreContext } from "./stores"
 
 /**
@@ -218,56 +220,52 @@ export function BulkLoadPage() {
   )
 }
 
-/** Sube las fotos a la carga, de a una, con su nombre: cada una arma un producto. */
+/**
+ * Sube las fotos a la carga, de a una, con su nombre: cada una arma un producto. Va por la cola
+ * común (`lib/photo-queue.ts`, tablero 03): cada foto dice lo suyo, se reintenta sola una vez y lo
+ * pendiente sigue al volver.
+ */
 function useUploadPhotos(loadId: string | null) {
   const { store } = useStoreContext()
   const queryClient = useQueryClient()
-  const [progress, setProgress] = useState<{ done: number; total: number } | null>(null)
   const [off, setOff] = useState(false)
-  const mutation = useMutation({
-    mutationFn: async ({ files, to }: { files: File[]; to?: string }) => {
-      const id = to ?? loadId
-      if (!id) throw new Error("Abre una carga primero")
-      const photos = files.filter(isImageFile)
-      setProgress({ done: 0, total: photos.length })
-      let failed = 0
-      for (const [i, file] of photos.entries()) {
-        try {
-          const blob = await preparePhoto(file)
-          await api(
-            `/api/stores/${store.id}/imports/${id}/photos?filename=${encodeURIComponent(file.name.slice(0, 200))}&product=${toUrl("product", "new")}`,
-            { method: "POST", raw: { type: blob.type || "image/jpeg", data: blob } },
-          )
-        } catch (error) {
-          if (error instanceof ApiError && error.code === MEDIA_OFF) throw error
-          failed++
-        }
-        setProgress({ done: i + 1, total: photos.length })
-      }
-      return { id, sent: photos.length - failed, failed }
-    },
-    onSettled: async (_, __, input) => {
-      const id = input.to ?? loadId
-      if (!id) return
-      await queryClient.invalidateQueries({ queryKey: LOAD_KEY(store.id, id) })
-      await queryClient.invalidateQueries({ queryKey: LOADS_KEY(store.id) })
-    },
-    onSuccess: ({ sent, failed }) => {
-      setProgress(null)
-      setOff(false)
-      if (sent) toast.success(sent === 1 ? "Subiste 1 foto" : `Subiste ${sent} fotos`)
-      if (failed)
-        toast.error(
-          failed === 1 ? "1 foto no se pudo abrir" : `${failed} fotos no se pudieron abrir`,
-        )
-    },
-    onError: (error) => {
-      setProgress(null)
-      if (error instanceof ApiError && error.code === MEDIA_OFF) setOff(true)
-      else toast.error(error.message)
-    },
+  const targetOf = (id: string) => `carga:${store.id}:${id}`
+  const sendTo = (id: string) => async (blob: Blob, _group: string | null, name: string) => {
+    await api(
+      `/api/stores/${store.id}/imports/${id}/photos?filename=${encodeURIComponent(name.slice(0, 200))}&product=${toUrl("product", "new")}`,
+      { method: "POST", raw: { type: blob.type || "image/jpeg", data: blob } },
+    )
+  }
+  const refresh = (id: string) => {
+    void queryClient.invalidateQueries({ queryKey: LOAD_KEY(store.id, id) })
+    void queryClient.invalidateQueries({ queryKey: LOADS_KEY(store.id) })
+  }
+  const queue = usePhotoQueue(targetOf(loadId ?? "ninguna"), sendTo(loadId ?? "ninguna"), {
+    onUploaded: () => (loadId ? refresh(loadId) : undefined),
+    onOff: () => setOff(true),
   })
-  return { ...mutation, progress, off }
+  // biome-ignore lint/correctness/useExhaustiveDependencies: al abrir cada carga
+  useEffect(() => {
+    if (loadId) void queue.restore()
+  }, [loadId])
+  return {
+    ...queue,
+    off,
+    isPending: queue.busy,
+    mutate: ({ files, to }: { files: File[]; to?: string }) => {
+      const id = to ?? loadId
+      if (!id) return toast.error("Abre una carga primero")
+      setOff(false)
+      const target = photoQueue(targetOf(id))
+      // La carga recién abierta todavía no está en la pantalla: su cola sube igual.
+      target.send ??= sendTo(id)
+      target.onUploaded ??= () => refresh(id)
+      void target.add(
+        files.filter((f) => !isVideoFile(f)),
+        null,
+      )
+    },
+  }
 }
 
 function DropZone({
@@ -419,23 +417,30 @@ function DropZone({
   )
 }
 
-function Progress({ progress }: { progress: { done: number; total: number } | null }) {
-  if (!progress) return null
+/** Lo que sube o no subió, foto por foto. Cuando todas están, no dice nada. */
+function Progress({ upload }: { upload: Uploads }) {
+  if (!upload.items.length) return null
   return (
-    <div className="flex flex-col gap-1.5 rounded-xl border bg-card p-4" role="status">
-      <span className="flex items-center justify-between text-sm">
-        <span className="font-medium">
-          {progress.done} de {progress.total} fotos
-        </span>
-        <span className="text-muted-foreground">No cierres esta pestaña mientras sube</span>
-      </span>
-      <span className="h-2 overflow-hidden rounded-full bg-muted" aria-hidden>
-        <span
-          className="block h-full rounded-full bg-primary transition-[width] duration-300"
-          style={{ width: `${(progress.done / Math.max(1, progress.total)) * 100}%` }}
-        />
-      </span>
-    </div>
+    <section
+      aria-label="Fotos que suben"
+      className="flex flex-col gap-2 rounded-xl border bg-card p-3"
+    >
+      <p role="status" className="text-sm font-medium">
+        {upload.summary}
+      </p>
+      {/* biome-ignore lint/a11y/useSemanticElements: las casillas son las mismas de la ficha */}
+      <div role="list" className="grid grid-cols-4 gap-2 sm:grid-cols-8">
+        {upload.items.map((item) => (
+          <QueuedPhotoTile
+            key={item.key}
+            item={item}
+            onRetry={() => upload.retry(item.key)}
+            onRemove={() => upload.remove(item.key)}
+            onReplace={() => upload.remove(item.key)}
+          />
+        ))}
+      </div>
+    </section>
   )
 }
 
@@ -474,7 +479,7 @@ function Start({
           message="Puedes cargar tu hoja igual. Avísale a soporte de gestorIA desde la Ayuda."
         />
       ) : null}
-      <Progress progress={upload.progress} />
+      <Progress upload={upload} />
       <DropZone
         big
         busy={upload.isPending || sheet.isPending}
@@ -945,7 +950,7 @@ function LoadView({
           {general.join(" · ")}
         </p>
       ) : null}
-      <Progress progress={upload.progress} />
+      <Progress upload={upload} />
       <DropZone
         busy={upload.isPending || sheet.isPending}
         onFiles={(files) => upload.mutate({ files })}

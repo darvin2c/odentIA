@@ -120,7 +120,7 @@ for (const scheme of ["light", "dark"] as const) {
 
     await page.getByRole("button", { name: "Vista previa" }).click()
     const preview = page.getByRole("dialog", { name: "Vista previa" })
-    await expect(preview.getByText("En la vitrina, por link")).toBeVisible()
+    await expect(preview.getByText("En la tienda en línea")).toBeVisible()
     await shot(page, `d11-previa-celular-1440-${tag}`)
     await preview.getByRole("button", { name: "Web" }).click()
     await expect(preview.getByRole("heading", { name: "Zapatilla urbana", level: 1 })).toBeVisible()
@@ -155,7 +155,7 @@ for (const scheme of ["light", "dark"] as const) {
       .click()
     await page.getByRole("menuitem", { name: "Vista previa" }).click()
     const preview = page.getByRole("dialog", { name: "Vista previa" })
-    await expect(preview.getByText("En la vitrina, por link")).toBeVisible()
+    await expect(preview.getByText("En la tienda en línea")).toBeVisible()
     await shot(page, `m3-previa-celular-390-${tag}`)
     await preview.getByRole("button", { name: "Web" }).click()
     await shot(page, `m4-previa-web-390-${tag}`)

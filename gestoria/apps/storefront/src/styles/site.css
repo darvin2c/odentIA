@@ -5,6 +5,7 @@
 @import "tailwindcss";
 @source "../../../app/src/storefront";
 @source "../components";
+@source "../../../../../shared/packages/ui/src/components/formatted-text.tsx";
 
 body {
   margin: 0;

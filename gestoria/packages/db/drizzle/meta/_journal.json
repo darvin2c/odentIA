@@ -953,6 +953,13 @@
       "when": 1796312544984,
       "tag": "0151_conectar_meta",
       "breakpoints": true
+    },
+    {
+      "idx": 152,
+      "version": "7",
+      "when": 1796329047781,
+      "tag": "0152_ficha_y_vitrina",
+      "breakpoints": true
     }
   ]
 }

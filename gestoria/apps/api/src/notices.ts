@@ -73,7 +73,7 @@ export const PUSH_KIND_INFO: Record<
     byDefault: () => true,
   },
   questions: {
-    label: "Lo que Sofi no supo",
+    label: "Sofi necesita un dato",
     hint: "Cuando una clienta pregunta algo que la ficha no dice.",
     needs: "sales.handle",
     byDefault: () => true,
@@ -464,13 +464,21 @@ export function chatsPush(fresh: { customerName: string | null; reason: string |
   }
 }
 
-/** Lo que dice el aviso de lo que Sofi no supo: la pregunta más nueva, o cuántas si son varias. */
-export function questionsPush(fresh: { question: string; product: string }[]) {
+/**
+ * «Sofi necesita un dato» (lienzo «La ficha del producto y la vitrina», tablero 08): quién
+ * pregunta, qué y de qué producto; o cuántos datos si son varios. Se responde arriba en la Bandeja.
+ */
+export function questionsPush(
+  fresh: { question: string; product: string; customer?: string | null }[],
+) {
   const [first] = fresh
   if (!first) return null
   if (fresh.length > 1)
-    return { title: `${fresh.length} preguntas esperan respuesta`, body: "Responder en Inicio" }
-  return { title: `Sofi no supo: «${first.question.slice(0, 80)}»`, body: first.product }
+    return { title: `Sofi necesita ${fresh.length} datos`, body: "Toca para responder." }
+  return {
+    title: "Sofi necesita un dato",
+    body: `${first.customer?.trim() || "Una clienta"} pregunta «${first.question.slice(0, 80)}» de ${first.product}. Toca para responder.`,
+  }
 }
 
 /**
@@ -612,8 +620,13 @@ export async function collectPushes(ownerDb: Db, now: Date = new Date()): Promis
       const waitingIds = waiting.map((chat) => chat.id)
       const chatsArray = sql`${`{${waitingIds.join(",")}}`}::uuid[]`
       // Lo que Sofi no supo y espera respuesta, de conversaciones de verdad (la prueba no avisa).
-      const asked = await tx.execute<{ id: string; question: string; product: string }>(sql`
-        select q.id, q.question, p.name as product
+      const asked = await tx.execute<{
+        id: string
+        question: string
+        product: string
+        customer: string | null
+      }>(sql`
+        select q.id, q.question, p.name as product, c.customer_name as customer
         from product_question q
           join product p on p.id = q.product_id
           join conversation c on c.store_id = q.store_id and c.id = q.conversation_id
@@ -717,8 +730,8 @@ export async function collectPushes(ownerDb: Db, now: Date = new Date()): Promis
             ...questions,
             body: `${questions.body}${where}`,
             tag: `questions:${seat.storeId}`,
-            // «Te toca» de Inicio, donde se responde.
-            href: `/s/${seat.storeId}`,
+            // Arriba en la Bandeja, donde se responde (tablero 08).
+            href: `/s/${seat.storeId}/inbox`,
           },
           pushTopic("questions", seat.storeId),
           6 * HOUR,

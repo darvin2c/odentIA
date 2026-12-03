@@ -7,6 +7,7 @@ import type { ConversationMessage, ConversationView } from "../lib/sofi"
 import { money } from "../lib/store"
 import { mediaFor, type Showcase, shownPrice, type TestCart, variantOf } from "../lib/storefront"
 import { Photo } from "../parts"
+import { FormattedText } from "./formatted"
 import { brandStyle, Logo, SofiMini } from "./frames"
 
 /**
@@ -136,7 +137,7 @@ function Bubble({
           />
         ) : null,
       )}
-      <span>{message.text}</span>
+      <FormattedText value={message.text} className="space-y-1.5" />
       {orders.map((order) => {
         const live = cart?.id === order.id ? cart : null
         const open = order.state === "to_pay"

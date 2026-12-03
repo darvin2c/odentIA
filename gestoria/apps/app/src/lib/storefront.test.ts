@@ -90,7 +90,13 @@ function page(over: Partial<Showcase["product"]> = {}): Showcase {
       ],
       answers: [],
       warranty: null,
-      facts: [{ label: "Cómo calza", value: "Normal" }],
+      facts: [{ label: "Material", value: "Cuero" }],
+      sections: {
+        fit: "Calza normal: pide tu talla de siempre.",
+        sizeGuide: null,
+        care: [],
+        details: [{ label: "Material", value: "Cuero" }],
+      },
       combina: [],
       ...over,
     },
@@ -138,7 +144,7 @@ describe("la página del producto en la vitrina", () => {
     expect(bubble(p, { color: "negra", size: null }).text).toBe(
       "¡Liquidación talla 35! 30 % menos en la 35 hasta el 7 de diciembre.",
     )
-    expect(bubble(p, { color: "blanca", size: null }).text).toBe("Cómo calza: normal.")
+    expect(bubble(p, { color: "blanca", size: null }).text).toBe("Material: cuero.")
     expect(
       bubble(page({ stateText: "Por encargo · llega en 5 días" }), { color: "blanca", size: null })
         .text,

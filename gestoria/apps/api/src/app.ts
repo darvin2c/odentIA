@@ -210,7 +210,9 @@ import { storeHome } from "./home.js"
 import { attend, inbox, inboxAction } from "./inbox.js"
 import { replyWithFile } from "./inbox-files.js"
 import {
+  createProductType,
   templateInput as industryTemplateInput,
+  productTypeInput,
   saveTemplate,
   storeTemplates,
 } from "./industries.js"
@@ -403,6 +405,7 @@ import {
   saveInput,
   saveQuestion,
   unsaveQuestion,
+  waitingQuestions,
 } from "./questions.js"
 import { clientIp, createRateLimit } from "./rate-limit.js"
 import { receiptReaderOf } from "./receipt-check.js"
@@ -486,6 +489,7 @@ import {
   removeAnswer,
 } from "./sofi/knowledge.js"
 import type { ChatModel } from "./sofi/model.js"
+import { runQuestionWait } from "./sofi/question-wait.js"
 import { reportPeriod, storeReport } from "./sofi/reports.js"
 import { sofiSources } from "./sofi/sources.js"
 import { exampleSheet, MAX_SHEET_BYTES, uploadSheet } from "./spreadsheet.js"
@@ -2645,6 +2649,14 @@ export function createApp(deps: AppDeps) {
     const { id, productId } = c.req.param()
     return c.json(await simulatePrice(deps.appDb, c.get("person"), id, productId, input))
   })
+  // «Otro tipo: ponle nombre» (decisión 1): un tipo de producto de la tienda.
+  app.post("/api/stores/:id/product-types", async (c) => {
+    const input = await bodyOf(c, productTypeInput)
+    return c.json(await createProductType(deps.appDb, c.get("person"), c.req.param("id"), input))
+  })
+  app.get("/api/stores/:id/questions/waiting", async (c) =>
+    c.json(await waitingQuestions(deps.appDb, c.get("person"), c.req.param("id"))),
+  )
   app.get("/api/stores/:id/questions", async (c) =>
     c.json(await openQuestions(deps.appDb, c.get("person"), c.req.param("id"))),
   )
@@ -4026,5 +4038,8 @@ export function createApp(deps: AppDeps) {
   })
 
   app.notFound((c) => c.json(errorBody(c, "NOT_FOUND", "Recurso no encontrado"), 404))
-  return app
+  // La vuelta de las 2 horas (tablero 08) usa a la misma Sofi que responde los chats.
+  return Object.assign(app, {
+    questionWait: (now?: Date) => runQuestionWait(deps.ownerDb, sofi, now),
+  })
 }

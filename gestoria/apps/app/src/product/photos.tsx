@@ -48,7 +48,6 @@ import {
 } from "../lib/background-removal"
 import {
   duration,
-  isImageFile,
   isVideoFile,
   MAX_PHOTOS,
   MEDIA_KEY,
@@ -56,16 +55,17 @@ import {
   type MediaPhoto,
   type MediaVideo,
   moveItem,
-  preparePhoto,
   prepareVideo,
   useProductMedia,
   VideoProblem,
 } from "../lib/media"
+import { usePhotoQueue } from "../lib/photo-queue"
 import type { GridRow, Sheet } from "../lib/product"
 import { Photo } from "../parts"
 import { useProductSheetContext } from "./context"
 import { PRODUCT_KEY } from "./details"
 import { Section, Swatch } from "./parts"
+import { QueuedPhotoTile } from "./queued-photo"
 
 /**
  * «Fotos y videos» de la ficha (prototipo `product/photos.tsx`; ADR 0236). La primera foto es la
@@ -77,9 +77,19 @@ import { Section, Swatch } from "./parts"
  * (`lib/background-removal.ts`): nunca sola.
  */
 
-/** El color de la foto que manda Sofi (★): el que la tiene como su foto en la cuadrícula. */
-function sofiRowOf(rows: GridRow[], photoId: string): GridRow | undefined {
-  return rows.find((r) => r.photoId === photoId)
+/**
+ * El color cuya foto manda Sofi: la primera de ese color, en el orden de las fotos. Un color sin
+ * fotos suyas manda la que se eligió en el color.
+ */
+function sofiRowOf(
+  rows: GridRow[],
+  photos: { id: string; colorId: string | null }[],
+  photoId: string,
+): GridRow | undefined {
+  return rows.find((r) => {
+    const own = photos.find((p) => p.colorId === r.id)
+    return own ? own.id === photoId : r.photoId === photoId
+  })
 }
 
 /** El color al que pertenece una foto (o un video): el que le puso la tienda. */
@@ -119,64 +129,30 @@ function useMediaActions() {
     if (error instanceof ApiError && error.code === MEDIA_OFF) setOff(true)
     else toast.error(error instanceof Error ? error.message : "No se pudo subir")
   }
+  // Las fotos suben de a una por la cola (`lib/photo-queue.ts`); aquí, solo el video.
   const upload = useMutation({
-    mutationFn: async (files: File[]) => {
-      const photos = files.filter((f) => isImageFile(f) && !isVideoFile(f))
-      const videos = files.filter(isVideoFile)
-      const room = Math.max(0, MAX_PHOTOS - sheet.photos.length)
-      const take = photos.slice(0, room)
-      if (photos.length > room)
-        toast.info(`Hasta ${MAX_PHOTOS} fotos por producto: se agregan ${take.length}.`)
-      let done = 0
-      const total = take.length + Math.min(1, videos.length)
-      setProgress({ done, total })
-      let failed = 0
-      for (const file of take) {
-        try {
-          const blob = await preparePhoto(file)
-          await api(`/api/stores/${store.id}/products/${sheet.id}/photos`, {
-            method: "POST",
-            raw: { type: blob.type || "image/jpeg", data: blob },
-          })
-        } catch (error) {
-          // Sin almacenamiento no sigue; una foto que no se abre no frena a las demás.
-          if (error instanceof ApiError && error.code === MEDIA_OFF) throw error
-          failed++
-        }
-        done++
-        setProgress({ done, total })
-      }
-      if (failed)
-        toast.error(
-          failed === 1 ? "1 foto no se pudo subir" : `${failed} fotos no se pudieron subir`,
-          { description: "Prueba con fotos en JPG, PNG o WebP." },
-        )
+    mutationFn: async (videos: File[]) => {
       if (videos.length > 1) toast.info("Un video por vez: se sube el primero.")
       const [video] = videos
-      let silenced = false
-      if (video) {
-        const ready = await prepareVideo(video, (part) => setProgress({ done, total, video: part }))
-        const form = new FormData()
-        form.set("video", ready.video, "video.mp4")
-        form.set("poster", ready.poster, "poster.jpg")
-        await api(`/api/stores/${store.id}/products/${sheet.id}/videos`, {
-          method: "POST",
-          form,
-        })
-        done++
-        silenced = ready.silenced
-      }
-      return { photos: take.length - failed, video: Boolean(video), silenced }
+      if (!video) return { silenced: false }
+      setProgress({ done: 0, total: 1 })
+      const ready = await prepareVideo(video, (part) =>
+        setProgress({ done: 0, total: 1, video: part }),
+      )
+      const form = new FormData()
+      form.set("video", ready.video, "video.mp4")
+      form.set("poster", ready.poster, "poster.jpg")
+      await api(`/api/stores/${store.id}/products/${sheet.id}/videos`, {
+        method: "POST",
+        form,
+      })
+      return { silenced: ready.silenced }
     },
     onSuccess: async (result) => {
       setProgress(null)
       setOff(false)
       await refresh()
-      const parts = [
-        result.photos ? (result.photos === 1 ? "1 foto" : `${result.photos} fotos`) : "",
-        result.video ? "el video" : "",
-      ].filter(Boolean)
-      if (parts.length) toast.success(`Agregaste ${parts.join(" y ")}`)
+      toast.success("Agregaste el video")
       if (result.silenced)
         toast.warning("El video quedó sin sonido", {
           description:
@@ -191,6 +167,16 @@ function useMediaActions() {
       else fail(error)
     },
   })
+  const queue = usePhotoQueue(
+    `producto:${store.id}:${sheet.id}`,
+    async (blob, colorId) => {
+      await api(
+        `/api/stores/${store.id}/products/${sheet.id}/photos${colorId ? `?color=${encodeURIComponent(colorId)}` : ""}`,
+        { method: "POST", raw: { type: blob.type || "image/jpeg", data: blob } },
+      )
+    },
+    { onUploaded: () => void refresh(), onOff: () => setOff(true) },
+  )
   const patch = useMutation({
     mutationFn: (input: { path: string; body: unknown; done: string }) =>
       api(input.path, { method: "PATCH", body: input.body }),
@@ -264,7 +250,7 @@ function useMediaActions() {
     onSettled: () => queryClient.invalidateQueries({ queryKey: CUTOUT_ENGINE_KEY }),
   })
   const slowCutout = engine.data === "cpu"
-  return { upload, patch, remove, cutout, slowCutout, off, progress }
+  return { upload, queue, patch, remove, cutout, slowCutout, off, progress }
 }
 
 /** Pegar una foto con Ctrl+V en la ficha (fuera de un campo de texto). */
@@ -289,7 +275,14 @@ function usePaste(enabled: boolean, onFiles: (files: File[]) => void) {
 export function PhotosCard() {
   const { sheet, draft, store, edit, change } = useProductSheetContext()
   const media = useProductMedia(store.id, sheet.id)
-  const { upload, patch, remove, cutout, slowCutout, off, progress } = useMediaActions()
+  const { upload, queue, patch, remove, cutout, slowCutout, off, progress } = useMediaActions()
+  // Lo que quedó subiendo de otra visita sigue (tablero 03, caso 3).
+  // biome-ignore lint/correctness/useExhaustiveDependencies: una vez al abrir
+  useEffect(() => void queue.restore(), [])
+  // «Todas» muestra el orden; cada color, sus fotos, y desde ahí se agregan a ese color.
+  const colors = sheet.colors.filter((c): c is typeof c & { id: string } => Boolean(c.id))
+  const [view, setView] = useState<string>("all")
+  const viewColor = colors.find((c) => c.id === view) ?? null
   const rows = draft.grid?.rowName ? draft.grid.rows : []
   const input = useRef<HTMLInputElement>(null)
   const camera = useRef<HTMLInputElement>(null)
@@ -311,13 +304,20 @@ export function PhotosCard() {
   } | null>(null)
 
   const add = (files: File[]) => {
-    if (!edit || upload.isPending) return
-    const usable = files.filter((f) => isImageFile(f) || isVideoFile(f))
-    if (!usable.length) {
-      toast.error("Eso no es una foto ni un video.")
-      return
+    if (!edit) return
+    const videos = files.filter(isVideoFile)
+    const photos = files.filter((f) => !isVideoFile(f))
+    if (!videos.length && !photos.length) return
+    if (photos.length) {
+      const room = Math.max(0, MAX_PHOTOS - sheet.photos.length - queue.pending)
+      if (room === 0) toast(`Ya son ${MAX_PHOTOS} fotos. Quita una para agregar otra.`)
+      else {
+        if (photos.length > room)
+          toast(`Hasta ${MAX_PHOTOS} fotos por producto: se agregan ${room}.`)
+        void queue.add(photos.slice(0, room), viewColor?.id ?? null)
+      }
     }
-    upload.mutate(usable)
+    if (videos.length && !upload.isPending) upload.mutate(videos)
   }
   usePaste(edit, add)
 
@@ -446,7 +446,11 @@ export function PhotosCard() {
   }
 
   const busy = upload.isPending
-  const full = photoCount >= MAX_PHOTOS
+  const full = photoCount + queue.pending >= MAX_PHOTOS
+  const shown = viewColor
+    ? order.filter((id) => sheet.photos.find((p) => p.id === id)?.colorId === viewColor.id)
+    : order
+  const queued = queue.items.filter((q) => (viewColor ? q.group === viewColor.id : true))
   const summary = `${photoCount} ${photoCount === 1 ? "foto" : "fotos"}${videos.length ? ` · ${videos.length} video` : ""}`
   const pick = (
     <input
@@ -480,7 +484,36 @@ export function PhotosCard() {
   )
 
   return (
-    <Section id="fotos" title="Fotos y videos" summary={summary}>
+    <Section id="fotos" title="Fotos y videos" summary={queue.summary || summary}>
+      {/* Arriba solo se lee lo pendiente; cuando todas están, no dice nada. */}
+      <p role="status" className={cn("text-sm text-muted-foreground", !queue.summary && "sr-only")}>
+        {queue.summary}
+      </p>
+      {colors.length ? (
+        <div role="tablist" aria-label="Fotos por color" className="flex flex-wrap gap-1.5">
+          {[
+            { id: "all", value: "Todas", hex: null as string | null, hex2: null as string | null },
+            ...colors,
+          ].map((c) => (
+            <button
+              key={c.id}
+              type="button"
+              role="tab"
+              aria-selected={view === c.id}
+              onClick={() => setView(c.id)}
+              className={cn(
+                "flex h-8 touch:h-11 items-center gap-1.5 rounded-full border px-3 text-sm outline-none focus-visible:ring-3 focus-visible:ring-ring/40",
+                view === c.id
+                  ? "border-primary bg-primary-soft font-medium text-primary-soft-foreground"
+                  : "hover:bg-muted",
+              )}
+            >
+              {c.hex ? <Swatch hex={c.hex} hex2={c.hex2} /> : null}
+              {c.value}
+            </button>
+          ))}
+        </div>
+      ) : null}
       {off ? (
         <ErrorState
           title="Ahora no se pueden subir fotos ni videos"
@@ -516,17 +549,13 @@ export function PhotosCard() {
           <span className="text-sm text-muted-foreground">
             {progress.video !== undefined
               ? `Preparando el video para WhatsApp… ${Math.round(progress.video * 100)} %`
-              : `Subiendo ${Math.min(progress.done + 1, progress.total)} de ${progress.total}…`}
+              : "Subiendo el video…"}
           </span>
           <span className="h-1.5 overflow-hidden rounded-full bg-muted" aria-hidden>
             <span
               className="block h-full rounded-full bg-primary transition-[width] duration-300"
               style={{
-                width: `${
-                  progress.video !== undefined
-                    ? progress.video * 100
-                    : (progress.done / Math.max(1, progress.total)) * 100
-                }%`,
+                width: `${progress.video !== undefined ? progress.video * 100 : 100}%`,
               }}
             />
           </span>
@@ -550,7 +579,7 @@ export function PhotosCard() {
           add([...e.dataTransfer.files])
         }}
       >
-        {photoCount === 0 && videos.length === 0 ? (
+        {photoCount === 0 && videos.length === 0 && !queue.items.length ? (
           <button
             type="button"
             disabled={!edit || busy}
@@ -579,12 +608,17 @@ export function PhotosCard() {
             onPointerUp={onPointerUp}
             onPointerCancel={onPointerUp}
           >
-            {order.map((id, i) => {
+            {shown.map((id, at) => {
+              const i = order.indexOf(id)
               const saved = sheet.photos.find((p) => p.id === id)
               if (!saved) return null
               const m = byId.get(id)
               const color = colorOf(sheet, saved.colorId)
-              const sofi = sofiRowOf(rows, id)
+              const sofi = sofiRowOf(
+                rows,
+                order.flatMap((o) => sheet.photos.filter((p) => p.id === o)),
+                id,
+              )
               const cover = i === 0
               const label = `Foto ${i + 1}${cover ? ", portada" : ""}${color ? `, color ${color.value}` : ""}${sofi ? `, la que manda Sofi de ${sofi.value}` : ""}`
               return (
@@ -598,15 +632,12 @@ export function PhotosCard() {
                   }}
                   tabIndex={edit ? 0 : -1}
                   aria-label={edit ? `${label}. Alt y las flechas para moverla.` : label}
-                  onPointerDown={(e) => onPointerDown(e, id)}
+                  onPointerDown={(e) => (viewColor ? undefined : onPointerDown(e, id))}
                   onKeyDown={(e) => {
                     if (!edit || !e.altKey || !["ArrowLeft", "ArrowRight"].includes(e.key)) return
                     e.preventDefault()
-                    const to = Math.max(
-                      0,
-                      Math.min(order.length - 1, i + (e.key === "ArrowLeft" ? -1 : 1)),
-                    )
-                    commit(id, to)
+                    const next = shown[at + (e.key === "ArrowLeft" ? -1 : 1)]
+                    if (next) commit(id, order.indexOf(next))
                   }}
                   className={cn(
                     "group relative touch-pan-y overflow-hidden rounded-xl bg-muted outline-none ring-offset-2 ring-offset-card focus-visible:ring-3 focus-visible:ring-ring/50",
@@ -630,16 +661,10 @@ export function PhotosCard() {
                       <span className="flex h-6 min-w-0 items-center gap-1.5 rounded-full bg-background/90 pr-2 pl-1 text-xs font-medium backdrop-blur">
                         <Swatch hex={color.hex} hex2={color.hex2} />
                         <span className="truncate">{color.value}</span>
-                        {sofi ? (
-                          <Star
-                            className="size-3 fill-current text-primary"
-                            aria-label="La que manda Sofi"
-                          />
-                        ) : null}
                       </span>
                     ) : sofi ? (
+                      // Una foto para todos que se eligió para un color que aún no tiene fotos.
                       <span className="flex h-6 items-center gap-1 rounded-full bg-background/90 px-2 text-xs font-medium backdrop-blur">
-                        <Star className="size-3 fill-current text-primary" aria-hidden />
                         {sofi.value}
                       </span>
                     ) : null}
@@ -696,38 +721,18 @@ export function PhotosCard() {
                             )}
                           </DropdownMenuGroup>
                         ) : null}
-                        {rows.length ? (
-                          <DropdownMenuGroup>
-                            <DropdownMenuLabel>La que manda Sofi</DropdownMenuLabel>
-                            {rows.map((row) => (
-                              <DropdownMenuItem
-                                key={row.id}
-                                onClick={() =>
-                                  change(`La foto que manda Sofi de «${row.value}»`, (d) => {
-                                    for (const r of d.grid?.rows ?? []) {
-                                      if (r.id === row.id) r.photoId = id
-                                      else if (r.photoId === id) r.photoId = null
-                                    }
-                                  })
-                                }
-                              >
-                                <Swatch hex={row.hex} hex2={row.hex2} />
-                                Cuando pidan «{row.value}»
-                                {row.photoId === id ? (
-                                  <Star className="ml-auto fill-current" aria-hidden />
-                                ) : null}
-                              </DropdownMenuItem>
-                            ))}
-                          </DropdownMenuGroup>
-                        ) : null}
                         <DropdownMenuSeparator />
-                        {i > 0 ? (
-                          <DropdownMenuItem onClick={() => commit(id, i - 1)}>
+                        {at > 0 ? (
+                          <DropdownMenuItem
+                            onClick={() => commit(id, order.indexOf(shown[at - 1] as string))}
+                          >
                             Mover antes
                           </DropdownMenuItem>
                         ) : null}
-                        {i < order.length - 1 ? (
-                          <DropdownMenuItem onClick={() => commit(id, i + 1)}>
+                        {at < shown.length - 1 ? (
+                          <DropdownMenuItem
+                            onClick={() => commit(id, order.indexOf(shown[at + 1] as string))}
+                          >
                             Mover después
                           </DropdownMenuItem>
                         ) : null}
@@ -781,18 +786,34 @@ export function PhotosCard() {
                 </div>
               )
             })}
-            {videos.map((v) => (
+            {queued.map((q) => (
+              <QueuedPhotoTile
+                key={q.key}
+                item={q}
+                onRetry={() => queue.retry(q.key)}
+                onRemove={() => queue.remove(q.key)}
+                onReplace={() => {
+                  queue.remove(q.key)
+                  input.current?.click()
+                }}
+              />
+            ))}
+            {(viewColor ? videos.filter((v) => v.colorId === viewColor.id) : videos).map((v) => (
               <VideoTile key={v.id} video={v} sheet={sheet} patch={patch} remove={remove} />
             ))}
-            {edit && !full ? (
+            {edit ? (
               <button
                 type="button"
-                disabled={busy}
-                onClick={() => input.current?.click()}
+                disabled={busy && full}
+                onClick={() =>
+                  full
+                    ? toast(`Ya son ${MAX_PHOTOS} fotos. Quita una para agregar otra.`)
+                    : input.current?.click()
+                }
                 className="flex aspect-square flex-col items-center justify-center gap-1.5 rounded-xl border-2 border-dashed border-input-border text-xs font-medium text-muted-foreground outline-none transition-colors hover:border-primary/50 hover:bg-primary-soft/40 hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/40"
               >
                 <ImagePlus className="size-5" aria-hidden />
-                {busy ? "Subiendo…" : "Agregar"}
+                {viewColor ? `Agregar a ${viewColor.value}` : "Agregar"}
               </button>
             ) : null}
           </div>
@@ -805,6 +826,13 @@ export function PhotosCard() {
         {pick}
         {shoot}
       </div>
+      {colors.length && sheet.photos.length ? (
+        <p className="text-sm text-muted-foreground">
+          {viewColor
+            ? `La primera es la que manda Sofi cuando preguntan por «${viewColor.value}».`
+            : "★ es la portada. La primera de cada color es la que manda Sofi cuando preguntan por ese color."}
+        </p>
+      ) : null}
     </Section>
   )
 }

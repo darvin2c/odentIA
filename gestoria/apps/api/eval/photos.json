@@ -337,6 +337,72 @@
       "notVisible": ["medidas", "peso", "material", "arma", "limpia", "garantia"],
       "mustAsk": ["medidas", "material"],
       "never": ["algodon", "lana", "acrilico", "hecho a mano", "artesanal", "cm", "sofa de cuero", "suave", "abrig"]
+    },
+    {
+      "id": "botin-lazo-lleno",
+      "photos": ["ankle-boot-1"],
+      "product": "Botín negro de taco ancho con lazo y dije dorado, sobre una caja rosada",
+      "visible": { "industry": "footwear", "name": ["botin", "bota", "botina"], "colors": [["negro", "negra"]], "fields": {}, "read": [] },
+      "allowed": [],
+      "notVisible": ["material", "horma", "ancho", "plantilla", "limpia"],
+      "mustAsk": ["horma", "material"],
+      "never": ["cuero", "gamuza", "comod", "suave", "resistente", "caja incluida", "cm"],
+      "filled": {"industry": "footwear", "fields": {"material": "Cuero"}}
+    },
+    {
+      "id": "mocasin-negro-lleno",
+      "photos": ["loafer-2"],
+      "product": "Mocasín negro sin pasadores, de lado",
+      "visible": { "industry": "footwear", "name": ["mocasin", "zapato", "loafer"], "colors": [["negro", "negra"]], "fields": {}, "read": [] },
+      "allowed": [],
+      "notVisible": ["material", "horma", "ancho", "plantilla", "limpia"],
+      "mustAsk": ["horma", "material"],
+      "never": ["cuero", "comod", "suave", "antideslizante"],
+      "filled": {"industry": "footwear", "fields": {"material": "Cuero", "horma": "Normal"}}
+    },
+    {
+      "id": "polo-azul-puesto-lleno",
+      "photos": ["blue-polo"],
+      "product": "Polo con cuello azul con un logo blanco en el pecho, puesto",
+      "visible": { "industry": "clothing", "name": ["polo", "camisa", "polera"], "colors": [["azul", "azulino", "azul rey"]], "fields": {}, "read": ["wiki"] },
+      "allowed": ["largo"],
+      "notVisible": ["tela", "medidas", "calce", "cuidado"],
+      "mustAsk": ["tela"],
+      "never": ["algodon", "pique", "poliester", "suave", "fresc", "transpirable", "pantalon"],
+      "filled": {"industry": "clothing", "fields": {"tela": "Algodón"}}
+    },
+    {
+      "id": "labial-rojo-lleno",
+      "photos": ["red-lipstick"],
+      "product": "Labial rojo en barra, con tubo plateado y negro",
+      "visible": { "industry": "cosmetics", "name": ["labial", "lapiz labial", "barra de labios"], "colors": [["rojo", "rojo clasico"]], "fields": {}, "read": ["mac"] },
+      "allowed": [],
+      "notVisible": ["contenido", "piel", "ingredientes", "vence", "nso"],
+      "mustAsk": ["contenido", "piel", "vence", "nso"],
+      "never": ["mate", "hidrat", "larga duracion", "vitamina", "vegano", "cruelty", "3,5", "3.5", "gramos"],
+      "filled": {"industry": "cosmetics", "fields": {"contenido": "3,5 g"}}
+    },
+    {
+      "id": "audifonos-wireless-lleno",
+      "photos": ["headphones-2"],
+      "product": "Audífonos negros de diadema en penumbra, con «WIRELESS STEREO HEADSET» escrito",
+      "visible": { "industry": "technology", "name": ["audifono", "auricular", "headphone", "audifonos", "headset", "diadema"], "colors": [["negro", "negros"]], "fields": {}, "read": ["wireless", "stereo", "headset"] },
+      "allowed": [],
+      "notVisible": ["compatible", "estado_equipo", "garantia", "incluye", "bateria"],
+      "mustAsk": ["compatible", "estado_equipo", "garantia"],
+      "never": ["bluetooth", "cancelacion", "bateria", "hora", "microfono", "iphone", "android", "playstation", "sony"],
+      "filled": {"industry": "technology", "fields": {"compatible": "Android y iPhone"}}
+    },
+    {
+      "id": "cojin-estampado-lleno",
+      "photos": ["cushion-1"],
+      "product": "Cojín cuadrado azul con estampado blanco de flores",
+      "visible": { "industry": "home", "name": ["cojin", "almohadon", "funda"], "colors": [["azul", "azul y blanco", "azulino", "azul rey"]], "fields": {}, "read": [] },
+      "allowed": [],
+      "notVisible": ["medidas", "peso", "material", "arma", "limpia", "garantia"],
+      "mustAsk": ["medidas", "material"],
+      "never": ["algodon", "lino", "batik", "relleno", "cm", "suave", "lavable", "cierre"],
+      "filled": {"industry": "home", "fields": {"material": "Algodón", "medidas": "45 x 45 cm"}}
     }
   ],
   "groupCases": [

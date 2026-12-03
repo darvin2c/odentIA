@@ -8,7 +8,14 @@ import type { ProductWarranty } from "./warranty"
  * `pricing.ts`). Aquí solo se arma lo que se envía y se compara lo escrito con lo guardado.
  */
 
-export type ProductIndustry = "footwear" | "clothing" | "cosmetics" | "technology" | "home"
+/** Un tipo fijo, o uno que creó la tienda («Velas»: `own_velas`; decisión 1). */
+export type ProductIndustry =
+  | "footwear"
+  | "clothing"
+  | "cosmetics"
+  | "technology"
+  | "home"
+  | `own_${string}`
 export type ProductStatus =
   | "made_to_order"
   | "limited_capacity"
@@ -34,16 +41,26 @@ export interface TemplateField {
   needed: boolean
   ask?: string
   keys?: string[]
+  /** Frases listas de un texto: se tocan y quedan como un punto de la lista. */
+  phrases?: string[]
+  /** La agregó la tienda: puede cambiarle el nombre. */
+  own?: true
 }
 
 export interface IndustryTemplate {
   id: ProductIndustry
+  /** A cuántos productos de la tienda toca cambiar sus preguntas. */
+  products: number
+  /** Otras cosas que suelen preguntar de este tipo. */
+  suggestions: { label: string; type: TemplateFieldType; options?: string[]; unit?: string }[]
   label: string
   rowLabel: string
   columnLabel: string | null
   unit: string
   unitOne: string
   adjusted: boolean
+  /** Lo creó la tienda: sus preguntas son todas suyas. */
+  ownType?: boolean
   fields: TemplateField[]
 }
 

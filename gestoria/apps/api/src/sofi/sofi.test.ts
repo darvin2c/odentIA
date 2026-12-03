@@ -42,6 +42,7 @@ import type { JevClient } from "./jev.js"
 import type { ChatModel, ChatRequest, ModelReply } from "./model.js"
 import { toolCall } from "./model.js"
 import { DEFAULT_CHOICES } from "./options.js"
+import { runQuestionWait } from "./question-wait.js"
 import { amountsIn, claimsPaid } from "./review.js"
 import { answer, SOFI_FALLBACK, SOFI_HANDOFF, SOFI_RULES, storeFacts } from "./sofi.js"
 
@@ -1808,6 +1809,70 @@ describe("Sofi con la ficha del producto (lienzo «La ficha del producto», PR 6
         return { content: "No destiñe. Lávala a mano con agua fría." }
       },
     )
+  })
+
+  it("si nadie responde en 2 horas, Sofi le dice una vez a la clienta que el dato sigue pendiente", async () => {
+    const deps = {
+      appDb: db.appDb,
+      lockDb: db.ownerDb,
+      model,
+      link: { adapters: {}, secretsKey: null, apiURL: SERVER } as never,
+    }
+    const [conv] = await db.ownerDb
+      .insert(conversation)
+      .values({ storeId, channel: "whatsapp", createdBy: "u-rosa", customerName: "Inés" })
+      .returning({ id: conversation.id })
+    await db.ownerDb.insert(conversationMessage).values({
+      storeId,
+      conversationId: conv!.id,
+      author: "customer",
+      text: "¿la suela es antideslizante?",
+      actorUserId: "u-rosa",
+    })
+    steps.push(
+      use("record_question", () => ({
+        product_id: lona.id,
+        question: "¿La suela es antideslizante?",
+      })),
+      say("No lo tengo confirmado. Le pregunto a la tienda y te escribo."),
+    )
+    expect((await answer(deps, storeId, conv!.id)).status).toBe("replied")
+    const [asked] = await db.ownerDb
+      .select()
+      .from(productQuestion)
+      .where(eq(productQuestion.conversationId, conv!.id))
+    // Antes de las 2 horas no se escribe nada.
+    const soon = new Date(asked!.askedAt.getTime() + 60 * 60_000)
+    expect(await runQuestionWait(db.ownerDb, deps, soon)).toEqual({ due: 0, told: 0 })
+    // Pasadas las 2 horas: un aviso de la tienda, sin la respuesta.
+    steps.push((r) => {
+      const last = r.messages.at(-1) as { role: string; content: string }
+      expect(last.role).toBe("system")
+      expect(last.content).toContain("todavía no responde")
+      expect(last.content).toContain("Zapatilla de lona")
+      return { content: "Aún no me confirman ese dato. Apenas lo tenga te aviso por aquí." }
+    })
+    const later = new Date(asked!.askedAt.getTime() + 2 * 60 * 60_000 + 1000)
+    const run = await runQuestionWait(db.ownerDb, deps, later)
+    expect(run.told).toBe(1)
+    expect(steps).toHaveLength(0)
+    // Una sola vez: la vuelta siguiente no le vuelve a escribir.
+    const next = await runQuestionWait(db.ownerDb, deps, new Date(later.getTime() + 5 * 60_000))
+    expect(next.told).toBe(0)
+    const [marked] = await db.ownerDb
+      .select({ waitToldAt: productQuestion.waitToldAt, answer: productQuestion.answer })
+      .from(productQuestion)
+      .where(eq(productQuestion.id, asked!.id))
+    expect(marked).toEqual({ waitToldAt: later, answer: null })
+    // La aplicación no puede tocar esa marca: es del servidor.
+    const touched = await withAgent(db.appDb, "agente:sofi", storeId, (tx) =>
+      tx
+        .update(productQuestion)
+        .set({ waitToldAt: null })
+        .where(eq(productQuestion.id, asked!.id))
+        .returning({ id: productQuestion.id }),
+    ).catch(() => [])
+    expect(touched).toEqual([])
   })
 
   it("«Probar como clienta»: el mismo carrito, el pago de prueba (no cobra) y Sofi escribe una vez después", async () => {

@@ -143,20 +143,26 @@ export function Section({
   id,
   title,
   summary,
+  note,
   action,
   children,
   contains = [],
   side = false,
+  folded = false,
 }: {
   id: string
   title: string
   summary?: ReactNode
+  /** Una línea bajo el título: para quién es lo de adentro (tablero 06). */
+  note?: string
   action?: ReactNode
   children: ReactNode
   /** Los campos que viven dentro: llegar a uno la abre. */
   contains?: string[]
   /** En la columna angosta: más compacta. */
   side?: boolean
+  /** Cerrada también en la computadora («Más datos»). */
+  folded?: boolean
 }) {
   const isMobile = useIsMobile()
   const headingId = useId()
@@ -164,7 +170,7 @@ export function Section({
   // biome-ignore lint/correctness/useExhaustiveDependencies: abrir no cambia
   useOpensFor(id, contains, () => setOpen(true))
 
-  if (!isMobile)
+  if (!isMobile && !folded)
     return (
       <section
         id={id}
@@ -182,6 +188,7 @@ export function Section({
           </h2>
           {action}
         </div>
+        {note ? <p className="-mt-2 text-sm text-muted-foreground">{note}</p> : null}
         {children}
       </section>
     )
@@ -217,6 +224,7 @@ export function Section({
       <CollapsibleContent className="h-(--collapsible-panel-height) overflow-hidden transition-[height] duration-250 ease-out data-ending-style:h-0 data-starting-style:h-0 motion-reduce:transition-none">
         <div className="flex flex-col gap-4 px-4 pb-4">
           {action ? <div className="flex justify-end">{action}</div> : null}
+          {note ? <p className="text-sm text-muted-foreground">{note}</p> : null}
           {children}
         </div>
       </CollapsibleContent>
@@ -287,6 +295,14 @@ export function Fold({
 }
 
 /** El error que el servidor dio de un campo, debajo de él. */
+/**
+ * Las dos únicas etiquetas de la ficha (tablero 06): «No sale en tu tienda» (lo usa Sofi, la
+ * clienta no lo lee) y «Solo tú» (los costos). Lo demás lo dice la línea de su sección.
+ */
+export function OnlyLabel({ children }: { children: ReactNode }) {
+  return <span className="text-xs font-normal text-muted-foreground">{children}</span>
+}
+
 export function FieldProblem({ message, id }: { message?: string; id?: string }) {
   if (!message) return null
   return (

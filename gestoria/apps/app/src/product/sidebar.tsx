@@ -245,7 +245,7 @@ export function WebCard({ coverId }: { coverId: string | null }) {
         <>
           <div className="flex flex-col gap-1.5">
             <label htmlFor={slugId} className="text-xs font-medium text-muted-foreground">
-              Su nombre en el link
+              Su nombre en el enlace
             </label>
             <Input
               id={slugId}
@@ -263,7 +263,7 @@ export function WebCard({ coverId }: { coverId: string | null }) {
                   .replace(/^-+/, "")
                 setSlug(next)
                 const clean = next.replace(/-+$/, "")
-                change("Cambiaste el nombre en el link", (d) => (d.web.slug = clean || null), {
+                change("Cambiaste el nombre en el enlace", (d) => (d.web.slug = clean || null), {
                   group: "slug",
                 })
               }}
@@ -546,13 +546,15 @@ export function PackageCard() {
   return (
     <Section
       id="paquete"
-      title="Paquete para la agencia"
+      title="Más datos"
       side
+      folded
       summary={
         p.weightG
-          ? `${p.weightG / 1000} kg${p.lengthMm ? ` · ${p.lengthMm / 10} × ${(p.widthMm ?? 0) / 10} × ${(p.heightMm ?? 0) / 10} cm` : ""}`
-          : "Sin peso ni medidas"
+          ? `Para el envío: ${p.weightG / 1000} kg${p.lengthMm ? ` · ${p.lengthMm / 10} × ${(p.widthMm ?? 0) / 10} × ${(p.heightMm ?? 0) / 10} cm` : ""}`
+          : "Peso y medidas para el envío"
       }
+      note="Peso y medidas del paquete para el envío. Solo tú: hoy nada los usa para cobrar."
     >
       <div className="grid grid-cols-3 gap-2">
         <Measure
