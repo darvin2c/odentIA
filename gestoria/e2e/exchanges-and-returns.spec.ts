@@ -215,6 +215,9 @@ test("Andrea pide un cambio en el cajón, se aprueba, llega a la tienda y se rev
   await expect(drawer.getByRole("heading", { name: "Pedir un cambio o devolución" })).toBeVisible()
   // Lo único que llevó ya va marcado; falta por qué, lo que se lleva y cómo vuelve.
   await expect(drawer.getByRole("checkbox", { name: /Sandalia de vuelta 38/ })).toBeChecked()
+  // Dos caminos, con lo que pasa en cada uno: se lleva otro o recupera lo que pagó.
+  await expect(drawer.getByRole("radio", { name: "Cambio: se lleva otro" })).toBeVisible()
+  await expect(drawer.getByRole("radio", { name: "Devolución: recupera lo que pagó" })).toBeVisible()
   await drawer.getByRole("radio", { name: "Le queda chica" }).click()
   await choose(drawer.getByLabel("Se lleva", { exact: true }), /^Sandalia de vuelta · 39 —/)
   await drawer.getByRole("radio", { name: "Lo trae a la tienda" }).click()
