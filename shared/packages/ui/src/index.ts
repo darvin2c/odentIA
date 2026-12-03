@@ -58,6 +58,9 @@ export {
   DropdownMenuItem,
   DropdownMenuLabel,
   DropdownMenuSeparator,
+  DropdownMenuSub,
+  DropdownMenuSubContent,
+  DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from "./components/dropdown-menu.js";
 export { Popover, PopoverContent, PopoverTrigger } from "./components/popover.js";
