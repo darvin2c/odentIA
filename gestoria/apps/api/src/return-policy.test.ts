@@ -22,6 +22,8 @@ import {
   RECOMMENDED,
   type ReturnPolicy,
   type ReturnRule,
+  returnFromStored,
+  returnToStored,
   reviewedWith,
   soldRuleOf,
   sofiWords,
@@ -69,15 +71,15 @@ const plain = (policy: ReturnPolicy) =>
   read(policy).lines.map((l) => `${l.on ? "✓" : "✕"} ${l.title}${l.until ? ` · ${l.until}` : ""}. ${l.text.replaceAll("**", "")}`)
 
 describe("la recomendada", () => {
-  it("cambio 7 días con el primero gratis, saldo a favor sí, su dinero no, y se puede guardar", () => {
+  it("cambio 7 días con el primero gratis, devolución con saldo a favor, y se puede guardar", () => {
     expect(RECOMMENDED).toMatchObject({
       exchanges: true,
       exchangeDays: 7,
       exchangeCost: "shipping",
       freeExchanges: 1,
-      creditOn: true,
-      creditDays: 7,
-      refundOn: false,
+      returns: true,
+      returnDays: 7,
+      returnMoney: "credit",
       faultOffer: "choice",
       faultShipping: "store",
     })
@@ -179,7 +181,7 @@ describe("los casos con la recomendada (tablero 08, 1 a 16)", () => {
       condition: null,
       label: "Lo que se vendió en oferta",
     }
-    const refund = { ...lia, refundOn: true }
+    const refund = { ...lia, returnMoney: "choice" as const }
     const check = checkPolicy(refund, { ...devolver, rule: oferta, wants: "original_method" })
     expect(check).toMatchObject({ inside: true, line: "credit" })
   })
@@ -202,10 +204,10 @@ describe("los casos con la recomendada (tablero 08, 1 a 16)", () => {
 
   it("13 · una nota que contradice lo elegido se avisa y no se muestra", () => {
     const policy = { ...lia, note: "Si no te gusta, te devolvemos tu dinero sin preguntas." }
-    expect(noteProblem(policy)).toContain("«Devolución de su dinero» está en «No»")
+    expect(noteProblem(policy)).toContain("tu devolución no devuelve dinero")
     expect(read(policy).note).toBeNull()
-    expect(noteProblem({ ...policy, refundOn: true })).toBeNull()
-    expect(read({ ...policy, refundOn: true }).note).toBe(policy.note)
+    expect(noteProblem({ ...policy, returnMoney: "choice" })).toBeNull()
+    expect(read({ ...policy, returnMoney: "choice" }).note).toBe(policy.note)
   })
 })
 
@@ -220,7 +222,7 @@ describe("la tienda que eligió distinto (17 a 22)", () => {
     const policy = { ...lia, faultShipping: "customer" as const }
     const check = checkPolicy(policy, { ...andrea, motive: "fault" })
     expect(check).toMatchObject({ inside: true, shippingCents: 1200, dueCents: 1200 })
-    expect(read(policy).lines[3]!.text).toContain("El envío lo pagas **tú**")
+    expect(read(policy).lines[2]!.text).toContain("El envío lo pagas **tú**")
   })
 
   it("19 y 20 · con falla solo cambio, o lo revisa una persona", () => {
@@ -261,11 +263,16 @@ describe("la tienda que eligió distinto (17 a 22)", () => {
 
 describe("las cinco tiendas (tablero 11) y lo que lee su clienta", () => {
   it("A · solo cambios y el envío lo paga ella", () => {
-    const a: ReturnPolicy = { ...lia, creditOn: false, freeExchanges: 0, withTag: false, withBox: true }
+    const a: ReturnPolicy = {
+      ...lia,
+      returns: false,
+      freeExchanges: 0,
+      withTag: false,
+      withBox: true,
+    }
     expect(plain(a)).toEqual([
       "✓ Cambio · hasta 7 días. El envío del cambio lo pagas tú: lo mismo que tu envío normal. Si lo traes a la tienda, no pagas nada.",
-      "✕ Saldo a favor. No damos saldo a favor por devolverlo.",
-      "✕ Devolución de tu dinero. No devolvemos dinero.",
+      "✕ Devolución. No hacemos devoluciones.",
       "✓ Si vino fallado · hasta 30 días. Tú eliges: te lo cambiamos o te devolvemos tu dinero. El envío lo ponemos nosotros.",
     ])
     expect(read(a).headline).toBe("Cambio hasta 7 días")
@@ -280,19 +287,25 @@ describe("las cinco tiendas (tablero 11) y lo que lee su clienta", () => {
   })
 
   it("B · cambios gratis y su dinero en 3 días, descontando el recojo", () => {
-    const b: ReturnPolicy = { ...lia, exchangeCost: "free", refundOn: true, refundDays: 3 }
-    expect(plain(b)[2]).toBe(
-      "✓ Devolución de tu dinero · hasta 3 días. Lo devuelves y te devolvemos lo que pagaste por el producto. El envío de tu compra no se devuelve. Si lo recogemos en tu casa, el envío del recojo se descuenta.",
+    const b: ReturnPolicy = { ...lia, exchangeCost: "free", returnMoney: "refund", returnDays: 3 }
+    expect(plain(b)[1]).toBe(
+      "✓ Devolución · hasta 3 días. Nos lo devuelves y te devolvemos lo que pagaste por el producto. El envío de tu compra no se devuelve. Si lo recogemos en tu casa, el envío del recojo se descuenta de lo que recuperas.",
     )
-    // 29 · día 2 pide su dinero con recojo: S/ 89 menos S/ 12; el día 5, solo cambio o saldo.
+    // 29 · día 2 pide su dinero con recojo: S/ 89 menos S/ 12; el día 5 pasó el plazo de la devolución.
     const day2 = checkPolicy(b, { ...devolver, days: 2, wants: "original_method" })
     expect(day2).toMatchObject({ inside: true, line: "refund", moneyCents: 7700, money: "original_method" })
     const day5 = checkPolicy(b, { ...devolver, days: 5, wants: "original_method" })
-    expect(day5).toMatchObject({ inside: true, line: "credit", wantRefused: true })
+    expect(day5.outside).toEqual({ code: "past_deadline", text: "Pasó el plazo: 5 días de 3" })
+    // Y si lo da como saldo a favor, la que pide su dinero recibe saldo.
+    const credit = checkPolicy(
+      { ...b, returnMoney: "credit" },
+      { ...devolver, days: 2, wants: "original_method" },
+    )
+    expect(credit).toMatchObject({ inside: true, line: "credit", wantRefused: true })
   })
 
   it("C · ni cambios ni devoluciones, salvo fallado", () => {
-    const c: ReturnPolicy = { ...lia, exchanges: false, creditOn: false }
+    const c: ReturnPolicy = { ...lia, exchanges: false, returns: false }
     expect(read(c).headline).toBeNull()
     expect(checkPolicy(c, andrea).outside?.code).toBe("no_exchanges")
     expect(checkPolicy(c, devolver).outside?.code).toBe("no_returns")
@@ -336,7 +349,7 @@ describe("las cinco tiendas (tablero 11) y lo que lee su clienta", () => {
   })
 
   it("pide saldo y vale su dinero: no le dice que el dinero no se devuelve", () => {
-    const p: ReturnPolicy = { ...lia, creditOn: false, refundOn: true }
+    const p: ReturnPolicy = { ...lia, returnMoney: "refund" }
     const check = checkPolicy(p, { ...devolver, wants: "store_credit" })
     expect(check).toMatchObject({ line: "refund", wantRefused: false })
     expect(sofiWords(p, check, { ...words, takes: null })).not.toContain("no devolvemos dinero")
@@ -360,11 +373,16 @@ describe("las cinco tiendas (tablero 11) y lo que lee su clienta", () => {
     expect(check).toMatchObject({ inside: true, line: "credit", moneyCents: 7700, money: "store_credit" })
   })
 
-  it("33 · saldo a favor y su dinero en «Sí»: elige ella; si un plazo pasó, solo el otro", () => {
-    const both: ReturnPolicy = { ...lia, refundOn: true, refundDays: 3 }
+  it("33 · «ella elige»: saldo a favor o su dinero, con un solo plazo", () => {
+    const both: ReturnPolicy = { ...lia, returnMoney: "choice", returnDays: 3 }
     expect(checkPolicy(both, devolver).moneyChoice).toBe(true)
-    expect(sofiWords(both, checkPolicy(both, devolver), { ...words, takes: null })).toContain("Tú eliges")
-    expect(checkPolicy(both, { ...devolver, days: 5 })).toMatchObject({ moneyChoice: false, line: "credit" })
+    expect(sofiWords(both, checkPolicy(both, devolver), { ...words, takes: null })).toContain(
+      "Tú eliges",
+    )
+    expect(plain(both)[1]).toBe(
+      "✓ Devolución · hasta 3 días. Nos lo devuelves y recuperas lo que pagaste por el producto: tú eliges saldo a favor para otra compra (vale 6 meses) o tu dinero. El envío de tu compra no se devuelve. Si lo recogemos en tu casa, el envío del recojo se descuenta de lo que recuperas.",
+    )
+    expect(checkPolicy(both, { ...devolver, days: 5 }).outside?.code).toBe("past_deadline")
   })
 
   it("34 · no acepta cambios pero sí saldo: Sofi ofrece devolverlo con saldo", () => {
@@ -407,17 +425,22 @@ describe("las reglas de «Productos con otra regla»", () => {
 
   it("se leen con las mismas palabras de la política", () => {
     expect(read(lia, rules).rules).toBe(
-      "Ropa interior: no tiene cambio ni devolución. Crema 50 ml: «Solo cerrada.». Lo que se vendió en oferta: solo cambio o saldo a favor. Lo hecho a medida: no tiene cambio ni devolución.",
+      "Ropa interior: no tiene cambio ni devolución. Crema 50 ml: «Solo cerrada.». Lo que se vendió en oferta: cambio, o devolución con saldo a favor. Lo hecho a medida: no tiene cambio ni devolución.",
     )
   })
 })
 
 describe("lo que cita Sofi y lo que lee la clienta", () => {
-  it("las cuatro líneas, en el mismo orden, con «enlace» y sin «agencia»", () => {
+  it("las tres líneas, en el mismo orden, con «enlace» y sin «agencia»", () => {
     const lines = policyLines({ ...lia, byAgency: true }, [], "PEN")
     expect(lines[0]).toBe("Si no te quedó o no te gustó:")
-    expect(lines[1]).toMatch(/^✓ Cambio · hasta 7 días\. El primer cambio de cada pedido es gratis\./)
-    expect(lines[3]).toBe("✕ Devolución de tu dinero. No devolvemos dinero.")
+    expect(lines[1]).toMatch(
+      /^✓ Cambio · hasta 7 días\. El primer cambio de cada pedido es gratis\./,
+    )
+    expect(lines[2]).toBe(
+      "✓ Devolución · hasta 7 días. Nos lo devuelves y te queda lo que pagaste por el producto como saldo a favor para otra compra (vale 6 meses). Si lo recogemos en tu casa, el envío del recojo se descuenta de tu saldo.",
+    )
+    expect(lines[3]).toMatch(/^✓ Si vino fallado · hasta 30 días\./)
     const all = lines.join(" ")
     expect(all).toContain("lo mandas por una empresa de envíos")
     expect(all).not.toMatch(/\blink\b|agencia|provincia/i)
@@ -427,6 +450,33 @@ describe("lo que cita Sofi y lo que lee la clienta", () => {
     const order = customerPolicy(lia, [], { currency: "PEN", tripCents: 1200 })
     expect(sp(order.lines[0]!.text)).toContain("lo mismo que tu envío normal (S/ 12)")
     expect(sp(order.lines[1]!.text)).toContain("el envío del recojo (S/ 12) se descuenta de tu saldo")
+  })
+
+  it("la devolución se guarda en las columnas de siempre y vuelve igual", () => {
+    for (const returnMoney of ["credit", "refund", "choice"] as const) {
+      const p = { ...lia, returnMoney, returnDays: 15, returnPickup: "store" as const }
+      expect(returnFromStored(returnToStored(p))).toEqual({
+        returns: true,
+        returnMoney,
+        returnDays: 15,
+        returnPickup: "store",
+      })
+    }
+    expect(returnToStored({ ...lia, returns: false })).toMatchObject({
+      creditOn: false,
+      refundOn: false,
+    })
+    // Lo de antes con dos plazos: vale el más corto.
+    expect(
+      returnFromStored({
+        creditOn: true,
+        creditDays: 7,
+        creditPickup: "customer",
+        refundOn: true,
+        refundDays: 15,
+        refundPickup: "customer",
+      }),
+    ).toMatchObject({ returnMoney: "choice", returnDays: 7 })
   })
 
   it("«Revisada» se suma sin repetir", () => {

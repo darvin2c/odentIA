@@ -97,12 +97,14 @@ import {
   MOTIVE_NAMES,
   type PolicyCheck,
   noteProblem,
+  policyColumns,
   type policyInput,
   policyLines,
   policyProblem,
   type policySaveInput,
   proposalFor,
   type ReturnRule,
+  returnFromStored,
   type rulesInput,
   reviewedWith,
   soldRuleOf,
@@ -220,13 +222,8 @@ function policyOfRow(row: typeof storeReturnPolicy.$inferSelect): ReturnPolicy {
     freeExchanges: row.freeExchanges,
     priceUp: row.priceUp,
     priceDown: row.priceDown,
-    creditOn: row.creditOn,
-    creditDays: row.creditDays,
-    creditPickup: row.creditPickup,
+    ...returnFromStored(row),
     creditMonths: row.creditMonths,
-    refundOn: row.refundOn,
-    refundDays: row.refundDays,
-    refundPickup: row.refundPickup,
     refundWhen: row.refundWhen,
     warranty: row.warranty,
     warrantyDuration: row.warrantyDuration,
@@ -292,7 +289,7 @@ async function policyScreenIn(tx: Db, storeId: string) {
     currency,
     /** Quién aprueba los cambios (Tus agentes › Sofi). */
     approver: approver ? ("person" as const) : ("sofi" as const),
-    customer: customerPolicy(current.policy, current.rules, { currency, tripCents: null }, "store"),
+    customer: customerPolicy(current.policy, current.rules, { currency, tripCents: null }),
     noteProblem: noteProblem(current.policy),
   }
 }
@@ -358,7 +355,7 @@ export async function previewReturnPolicy(
   return inStore(appDb, person, storeId, "settings", async (tx) => {
     const [{ currency }, rules] = await Promise.all([storeRow(tx, storeId), returnRulesIn(tx, storeId)])
     return {
-      customer: customerPolicy(input, rules, { currency, tripCents: null }, "store"),
+      customer: customerPolicy(input, rules, { currency, tripCents: null }),
       fields: policyProblem(input) ?? {},
       noteProblem: noteProblem(input),
     }
@@ -390,17 +387,17 @@ export async function saveReturnPolicy(
     // La copia para la versión anterior del servidor durante el despliegue: `fault_days` y lo que
     // leía de la forma de antes (con «sin garantía», `fault_days` queda en su último valor).
     const legacy = {
-      refunds: policy.refundOn || policy.creditOn ? ("yes" as const) : ("no" as const),
+      refunds: policy.returns ? ("yes" as const) : ("no" as const),
       money:
-        policy.refundOn && policy.creditOn
+        policy.returnMoney === "choice"
           ? ("customer_choice" as const)
-          : policy.refundOn
+          : policy.returnMoney === "refund"
             ? ("original_method" as const)
             : ("store_credit" as const),
       returnShipping: policy.exchangeCost === "free" ? ("store" as const) : ("fault" as const),
     }
     const values = {
-      ...policy,
+      ...policyColumns(policy),
       ...legacy,
       reviewed,
       adoptedAt,
@@ -460,7 +457,7 @@ export async function saveReturnRules(
     else
       await tx.insert(storeReturnPolicy).values({
         storeId,
-        ...current.policy,
+        ...policyColumns(current.policy),
         reviewed,
         faultDays: faultDaysCopy(current.policy),
         updatedBy: person.userId,

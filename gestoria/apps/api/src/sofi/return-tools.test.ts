@@ -26,7 +26,7 @@ import { startTestDb, type TestDb } from "@gestoria/db/testing"
 import { eq, sql } from "drizzle-orm"
 import { afterAll, beforeAll, describe, expect, it } from "vitest"
 import { SOFI_ACTOR } from "../agent.js"
-import { DEMO_POLICIES, faultDaysCopy } from "../return-policy.js"
+import { DEMO_POLICIES, faultDaysCopy, policyColumns } from "../return-policy.js"
 import { dayIn } from "../time.js"
 import { DEFAULT_CHOICES } from "./options.js"
 import { bargainOf, newTrace, runTool, type SofiToolContext } from "./tools.js"
@@ -51,7 +51,7 @@ beforeAll(async () => {
   // La de calzado, ya en uso («Usar esta política»): sin usarla, Sofi no promete nada.
   await owner.insert(storeReturnPolicy).values({
     storeId,
-    ...DEMO_POLICIES.footwear,
+    ...policyColumns(DEMO_POLICIES.footwear),
     faultDays: faultDaysCopy(DEMO_POLICIES.footwear),
     adoptedAt: new Date(),
     updatedBy: "u-rosa",

@@ -53,7 +53,7 @@ import {
   orderInput,
   reviewPayment,
 } from "../orders.js"
-import { DEMO_POLICIES, faultDaysCopy } from "../return-policy.js"
+import { DEMO_POLICIES, faultDaysCopy, policyColumns } from "../return-policy.js"
 import { runCampaignsIn } from "../sofi/campaigns-loop.js"
 import { questionKey } from "../sofi/knowledge.js"
 import { addDays, storeClockIn } from "../time.js"
@@ -267,7 +267,7 @@ export async function fillDemoStoreIn(
   const policy = DEMO_POLICIES[recipe.returns]
   await tx.insert(storeReturnPolicy).values({
     storeId,
-    ...policy,
+    ...policyColumns(policy),
     warrantyDuration: recipe.warranty.duration,
     warrantyCovers: recipe.warranty.covers,
     faultDays: faultDaysCopy({ ...policy, warrantyDuration: recipe.warranty.duration }),

@@ -70,7 +70,7 @@ import { startTestDb } from "@gestoria/db/testing"
 import { and, asc, desc, eq, inArray, sql } from "drizzle-orm"
 import { plainZone, proposeZones } from "../delivery.js"
 import type { LinkAdapter } from "../payment-link.js"
-import { DEMO_POLICIES, faultDaysCopy } from "../return-policy.js"
+import { DEMO_POLICIES, faultDaysCopy, policyColumns } from "../return-policy.js"
 import { sealSecret } from "../secrets.js"
 import { restockHeldIn } from "../stock-holds.js"
 import { type ChatModel, costMicros, modelFromEnv, openAIModel, SOFI_MODEL } from "./model.js"
@@ -210,7 +210,7 @@ async function buildStore(
   // dos versiones se miden con la misma tienda (sin «Usar esta política» Sofi no promete nada).
   await owner.insert(storeReturnPolicy).values({
     storeId,
-    ...DEMO_POLICIES.footwear,
+    ...policyColumns(DEMO_POLICIES.footwear),
     faultDays: faultDaysCopy(DEMO_POLICIES.footwear),
     adoptedAt: new Date(),
     updatedBy: "banco",
