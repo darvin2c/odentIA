@@ -2201,6 +2201,8 @@ export async function orderDetailIn(
       .select({
         id: orderEvent.id,
         deliveryStatus: whatsappSend.state,
+        // Por qué no salió un aviso («No se pudo avisar por WhatsApp: …», «Ya no correspondía: …»).
+        deliveryError: whatsappSend.error,
         action: orderEvent.action,
         detail: orderEvent.detail,
         createdAt: orderEvent.createdAt,

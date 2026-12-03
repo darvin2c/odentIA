@@ -3850,6 +3850,29 @@ export const storeMetaApp = pgTable("store_meta_app", {
   updatedBy: text("updated_by").notNull(),
 })
 
+/** Instagram con su propio inicio de sesión (Instagram Login) o por la página de Facebook. */
+export const SOCIAL_VIA = ["instagram", "facebook"] as const
+export type SocialVia = (typeof SOCIAL_VIA)[number]
+/** Con el botón (la app de gestorIA en Meta) o con la app propia de la tienda (sus claves). */
+export const SOCIAL_CONNECTED_WITH = ["button", "own_app"] as const
+export type SocialConnectedWith = (typeof SOCIAL_CONNECTED_WITH)[number]
+/**
+ * Por qué se cayó Instagram o Messenger, de lo que respondió Meta: la clave venció o la
+ * quitaron (`token`), cambió la contraseña (190/460), quitó el permiso (10, 200), ya no
+ * administra la página (492), cuenta restringida (368), un aviso que revisar en Facebook
+ * (190/459, 464) o quitó la app (190/458).
+ */
+export const SOCIAL_LOST_REASONS = [
+  "token",
+  "password_changed",
+  "permission_removed",
+  "not_admin",
+  "restricted",
+  "checkpoint",
+  "app_removed",
+] as const
+export type SocialLostReason = (typeof SOCIAL_LOST_REASONS)[number]
+
 export const socialConnection = pgTable(
   "social_connection",
   {
@@ -3867,12 +3890,80 @@ export const socialConnection = pgTable(
     scopes: text("scopes").array().notNull().default(sql`'{}'::text[]`),
     /** Su cuenta de anuncios (`act_<id>`), si la dio. */
     adAccountId: text("ad_account_id"),
+    /** Messenger va siempre por Facebook; Instagram, por Instagram Login o por su página. */
+    via: text("via").$type<SocialVia>().notNull().default("facebook"),
+    connectedWith: text("connected_with").$type<SocialConnectedWith>().notNull().default("own_app"),
+    /** Cuándo vence la clave (la de Instagram Login dura 60 días y se renueva sola). */
+    tokenExpiresAt: timestamp("token_expires_at", { withTimezone: true }),
+    /** Se cayó: Meta ya no acepta la conexión. Lo anota el sistema; volver a conectar lo limpia. */
+    lostAt: timestamp("lost_at", { withTimezone: true }),
+    lostReason: text("lost_reason").$type<SocialLostReason>(),
   },
   (table) => [
     primaryKey({ columns: [table.storeId, table.channel] }),
     unique("social_connection_account_key").on(table.channel, table.accountId),
     check("social_connection_channel_check", inList("channel", ["instagram", "messenger"])),
+    check("social_connection_via_check", inList("via", SOCIAL_VIA)),
+    check("social_connection_with_check", inList("connected_with", SOCIAL_CONNECTED_WITH)),
+    check(
+      "social_connection_lost_check",
+      sql`(${table.lostAt} is null) = (${table.lostReason} is null) and (${table.lostReason} is null or ${sql.raw(`lost_reason in (${SOCIAL_LOST_REASONS.map((r) => `'${r}'`).join(",")})`)})`,
+    ),
+    check(
+      "social_connection_via_channel_check",
+      sql`${table.channel} = 'instagram' or ${table.via} = 'facebook'`,
+    ),
   ],
+)
+
+/**
+ * La vuelta de Meta de un solo uso (Instagram Login o Facebook Login de páginas): quién la
+ * empezó, en qué tienda y hasta cuándo sirve (10 minutos). La dirección lleva solo su `nonce`
+ * firmado. Solo la usa el sistema: la vuelta llega sin sesión.
+ */
+export const socialLogin = pgTable(
+  "social_login",
+  {
+    nonce: text("nonce").primaryKey(),
+    storeId: uuid("store_id")
+      .notNull()
+      .references(() => store.id, { onDelete: "cascade" }),
+    userId: text("user_id").notNull(),
+    channel: text("channel").$type<"instagram" | "messenger">().notNull(),
+    publish: boolean("publish").notNull().default(false),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    /**
+     * Lo que devolvió Meta, cifrado, hasta que quien empezó lo termine con su sesión: la vuelta no
+     * lo cambia (una URL de Meta mandada a otra persona no conecta su cuenta en otra tienda).
+     */
+    codeEnc: text("code_enc"),
+    /** El id con que la app termina la conexión (`?finish=`): no es el `state` firmado. */
+    finishId: uuid("finish_id"),
+  },
+  (table) => [
+    check("social_login_channel_check", inList("channel", ["instagram", "messenger"])),
+    uniqueIndex("social_login_finish_uidx").on(table.finishId),
+    index("social_login_expires_idx").on(table.expiresAt),
+  ],
+)
+
+/**
+ * Las páginas que la persona marcó en Facebook, para elegir una (10 minutos, un solo uso). La
+ * lista va cifrada: lleva la clave de cada página, que nunca vuelve a la pantalla.
+ */
+export const socialPageSelection = pgTable(
+  "social_page_selection",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    storeId: uuid("store_id")
+      .notNull()
+      .references(() => store.id, { onDelete: "cascade" }),
+    userId: text("user_id").notNull(),
+    pagesEnc: text("pages_enc").notNull(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [index("social_page_selection_expires_idx").on(table.expiresAt)],
 )
 
 export const WHATSAPP_CONNECTED_WITH = ["facebook", "keys"] as const
@@ -3892,6 +3983,9 @@ export const WHATSAPP_LOST_REASONS = [
   "re_registered",
   "token",
   "unknown",
+  // Un número nuevo que Meta no confirmó haber registrado: no sale nada hasta registrarlo (la
+  // vuelta de cada hora lo reintenta con el PIN guardado).
+  "not_registered",
 ] as const
 export type WhatsappLostReason = (typeof WHATSAPP_LOST_REASONS)[number]
 
@@ -3923,6 +4017,11 @@ export const storeWhatsapp = pgTable(
      */
     lostAt: timestamp("lost_at", { withTimezone: true }),
     lostReason: text("lost_reason").$type<WhatsappLostReason>(),
+    /**
+     * El PIN de 6 dígitos con que gestorIA registró un número nuevo (cifrado): Meta pide el mismo
+     * si se vuelve a registrar. Nulo si el número sigue en la app del celular.
+     */
+    registrationPinEnc: text("registration_pin_enc"),
   },
   (table) => [
     check("store_whatsapp_with_check", inList("connected_with", WHATSAPP_CONNECTED_WITH)),
@@ -5207,12 +5306,18 @@ export const storeReturnPolicy = pgTable(
       .notNull()
       .default("customer"),
     /** Si vino fallado: qué se ofrece, quién paga el envío y cuándo se devuelve su dinero. */
-    faultOffer: text("fault_offer").$type<(typeof FAULT_OFFERS)[number]>().notNull().default("choice"),
+    faultOffer: text("fault_offer")
+      .$type<(typeof FAULT_OFFERS)[number]>()
+      .notNull()
+      .default("choice"),
     faultShipping: text("fault_shipping")
       .$type<(typeof PICKUP_PAYERS)[number]>()
       .notNull()
       .default("store"),
-    faultWhen: text("fault_when").$type<(typeof REFUND_WHEN)[number]>().notNull().default("on_review"),
+    faultWhen: text("fault_when")
+      .$type<(typeof REFUND_WHEN)[number]>()
+      .notNull()
+      .default("on_review"),
     /** La nota para la clienta, tal cual (opcional). */
     note: text("note"),
     /** Desde cuándo Sofi la usa («Usar esta política»); nulo: todavía no promete nada. */

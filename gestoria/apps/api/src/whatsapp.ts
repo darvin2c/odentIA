@@ -22,10 +22,13 @@ import {
   listAccountNumbers,
   MetaSignupError,
   markWhatsAppRead,
+  newRegistrationPin,
   type OutboundMessage,
   OwnAppTokenError,
   ProviderRejectedError,
   type ProviderTemplate,
+  ProviderThrottledError,
+  registerPhoneNumber,
   sendWhatsAppInteractive,
   splitWhatsAppWebhook,
   subscribeAppToAccount,
@@ -64,7 +67,12 @@ import {
   readWhatsAppCart,
   wantedOf,
 } from "./whatsapp-chat.js"
-import { ensureNoticeTemplates, noticeFor, noticeMessage } from "./whatsapp-notices.js"
+import {
+  ensureNoticeTemplates,
+  noticeFor,
+  noticeMessage,
+  staleNoticeReason,
+} from "./whatsapp-notices.js"
 import { applyProfile } from "./whatsapp-profile.js"
 
 /**
@@ -96,6 +104,16 @@ export interface WhatsAppDeps {
    * ventana de Meta del registro insertado. Sin ella, el botón no se ofrece.
    */
   signupConfigId?: string | null
+  /**
+   * La app de Instagram del caso de uso de Instagram de la app de gestorIA (Instagram Login):
+   * su id y su clave secreta, distintos de los de Facebook. Firma los avisos de esas cuentas.
+   * Sin ella, «Conectar con Instagram» no se ofrece.
+   */
+  instagramApp?: { appId: string; appSecret: string } | null
+  /** La configuración de Facebook Login for Business para Messenger (páginas). Sin ella, no hay botón. */
+  pagesConfigId?: string | null
+  /** La configuración que además pide publicar en la página. Sin ella, no se pide publicar. */
+  publishConfigId?: string | null
   /** Lo que Meta repite al suscribir la dirección de los avisos. */
   verifyToken: string
   /** La llave de las credenciales (`GESTORIA_SECRETS_KEY`); sin ella no se conecta. */
@@ -194,6 +212,10 @@ async function photoUrlFor(
 
 /** Pasadas 24 horas del último mensaje de la clienta, WhatsApp solo deja enviar una plantilla. */
 export const SERVICE_WINDOW_MS = 24 * 3_600_000
+/** Lo que espera un aviso a que WhatsApp apruebe su mensaje: 3 días. */
+export const TEMPLATE_WAIT_MS = 72 * 3_600_000
+/** Cómo empieza en la historia del pedido un aviso que no salió. */
+const NOT_NOTIFIED = "No se pudo avisar por WhatsApp"
 
 /** Quién escribió lo que llegó por WhatsApp (el canal, no una persona del equipo). */
 export const WHATSAPP_ACTOR = "canal:whatsapp"
@@ -289,7 +311,14 @@ export function facebookSignupOf(deps: WhatsAppDeps) {
  * para cuando gestorIA todavía no tiene «Conectar con Facebook» (desarrollo y pruebas).
  */
 export async function pasteAllowed(ownerDb: Db, storeId: string, deps: WhatsAppDeps) {
-  if (storeId === DEMO_STORE || !facebookSignupOf(deps)) return true
+  if (!facebookSignupOf(deps)) return true
+  return isDemoStore(ownerDb, storeId)
+}
+
+/** La tienda de la semilla o una que armó la administración: nada de ella sale a una persona real. */
+export async function isDemoStore(ownerDb: Db, storeId: string) {
+  if (storeId === DEMO_STORE) return true
+  if (!z.uuid().safeParse(storeId).success) return false
   const [demo] = await ownerDb
     .select({ id: storeDemoBuild.storeId })
     .from(storeDemoBuild)
@@ -413,6 +442,20 @@ export async function whatsappStatus(
   return result
 }
 
+/**
+ * Una clave que vence cortaría la conexión sola: se pide una que no venza. La fecha va en el
+ * mensaje (la pantalla muestra el mensaje) y en `fields.expiresAt`.
+ */
+export function tokenExpiresError(expiresAt: Date) {
+  const day = expiresAt.toLocaleDateString("es", { day: "numeric", month: "long", timeZone: "UTC" })
+  return new StoreError(
+    400,
+    "TOKEN_EXPIRES",
+    `Esta clave vence el ${day}. Genera otra con «Nunca» y pégala de nuevo.`,
+    { expiresAt: expiresAt.toISOString() },
+  )
+}
+
 /** Probar la conexión llama a Meta: a lo más 10 veces por minuto en cada tienda. */
 const tried = new Map<string, { since: number; count: number }>()
 function tryBudget(storeId: string, now: number) {
@@ -445,13 +488,14 @@ export async function connectWhatsApp(
 ) {
   // Primero el permiso: quien no conecta no usa esto para preguntarle a Meta por claves.
   await inStore(appDb, person, storeId, "settings", async () => {})
-  if (!(await pasteAllowed(ownerDb, storeId, deps)))
+  // Con las claves: la tienda con su app propia verificada, la demo y un servidor sin el botón.
+  const pilot = await pilotFor(ownerDb, storeId, deps)
+  if (!pilot?.verifiedAt && !(await pasteAllowed(ownerDb, storeId, deps)))
     throw new StoreError(
       403,
       "USE_FACEBOOK",
-      "Conecta tu WhatsApp con «Conectar con Facebook». Pegar los datos es solo para la tienda demo.",
+      "Conecta tu WhatsApp con «Conectar con Facebook» o con tu propia app de Meta.",
     )
-  const pilot = await pilotFor(ownerDb, storeId, deps)
   if (pilot && !pilot.verifiedAt)
     throw new StoreError(
       409,
@@ -475,6 +519,8 @@ export async function connectWhatsApp(
       )
     if (token.expiresAt && token.expiresAt.getTime() <= now.getTime())
       throw fieldError("accessToken", "Esa clave ya venció. Crea otra y pégala.")
+    // Una clave que vence cortaría el WhatsApp sola: se pide una que no venza.
+    if (token.expiresAt) throw tokenExpiresError(token.expiresAt)
   } catch (error) {
     if (error instanceof StoreError) throw error
     if (error instanceof OwnAppTokenError)
@@ -575,6 +621,11 @@ export const whatsappSignupInput = z.object({
     .optional(),
   /** El número sigue en la app WhatsApp Business del celular (coexistencia). */
   businessApp: z.boolean().optional(),
+  /**
+   * «phone_app»: el número de la app WhatsApp Business del celular (coexistencia). «new»: un número
+   * nuevo, que gestorIA registra en la Cloud API con un PIN de 6 dígitos.
+   */
+  number: z.enum(["phone_app", "new"]).default("phone_app"),
 })
 
 const signupError = (code: string, message: string, status: 400 | 409 | 502 = 400) =>
@@ -601,9 +652,10 @@ export async function connectWhatsAppWithFacebook(
   const app = deps.app
   const key = deps.secretsKey
   if (!app || !key || !facebookSignupOf(deps)) throw unavailable()
-  // gestorIA conecta el número que sigue en la app WhatsApp Business del celular (decisión 3). Un
-  // número nuevo pediría registrarlo con un PIN de la tienda: no se ofrece.
-  if (input.businessApp !== true)
+  // El número de la app del celular llega con la coexistencia (decisión 3); un número nuevo lo
+  // registra gestorIA (decisión del dueño del 3 dic).
+  const fresh = input.number === "new"
+  if (!fresh && input.businessApp !== true)
     throw signupError(
       "SIGNUP_NOT_BUSINESS_APP",
       `Conecta el número que usas en tu app WhatsApp Business del celular. ${NOTHING}`,
@@ -681,10 +733,38 @@ export async function connectWhatsAppWithFacebook(
     connectedBy: person.userId,
     connectedAt: now,
     connectedWith: "facebook" as const,
-    businessApp: input.businessApp === true,
+    businessApp: !fresh && input.businessApp === true,
     tokenExpiresAt,
-    lostAt: null,
-    lostReason: null,
+    lostAt: null as Date | null,
+    lostReason: null as WhatsappLostReason | null,
+    registrationPinEnc: null as string | null,
+  }
+  // Un número nuevo se registra ANTES de reemplazar lo conectado: si Meta dice que no, la conexión
+  // de antes sigue igual. Si no se sabe (Meta no respondió), queda guardado «por registrar»
+  // (`lost_reason = not_registered`, no sale nada) con su PIN, y la vuelta de cada hora reintenta.
+  let registered = true
+  if (fresh) {
+    const [before] = await ownerDb
+      .select({ pin: storeWhatsapp.registrationPinEnc })
+      .from(storeWhatsapp)
+      .where(eq(storeWhatsapp.phoneNumberId, phoneNumberId))
+    let pin: string | null
+    try {
+      pin = before?.pin ? openSecret(key, storeId + ":whatsapp:pin", before.pin) : null
+    } catch {
+      pin = null
+    }
+    pin ??= newRegistrationPin()
+    row.registrationPinEnc = sealSecret(key, storeId + ":whatsapp:pin", pin)
+    try {
+      await registerPhoneNumber(app, phoneNumberId, token, pin, meta)
+    } catch (error) {
+      if (error instanceof MetaSignupError && !error.transient)
+        throw signupError("SIGNUP_REGISTER", `Meta no dejó registrar el número nuevo. ${NOTHING}`)
+      registered = false
+      row.lostAt = now
+      row.lostReason = "not_registered"
+    }
   }
   try {
     await inStore(appDb, person, storeId, "settings", async (tx) => {
@@ -706,8 +786,50 @@ export async function connectWhatsAppWithFacebook(
       throw signupError("NUMBER_TAKEN", "Ese número ya está conectado a otra tienda.", 409)
     throw error
   }
+  if (!registered) return { displayNumber, verifiedName, registered }
   startSetup(ownerDb, storeId, deps)
-  return { displayNumber, verifiedName }
+  return { displayNumber, verifiedName, registered }
+}
+
+/**
+ * La vuelta de cada hora: registra los números nuevos que quedaron «por registrar» con el PIN
+ * guardado. Si Meta dice que no, queda caído para volver a conectar (`unknown`) y no se insiste
+ * (Meta permite pocos intentos).
+ */
+export async function retryRegistrations(ownerDb: Db, deps: WhatsAppDeps) {
+  const run = { registered: 0, failed: 0 }
+  const key = deps.secretsKey
+  const app = deps.app
+  if (!key || !app) return run
+  const rows = await ownerDb
+    .select()
+    .from(storeWhatsapp)
+    .where(
+      and(
+        eq(storeWhatsapp.lostReason, "not_registered"),
+        sql`${storeWhatsapp.registrationPinEnc} is not null`,
+      ),
+    )
+  for (const row of rows) {
+    const same = and(
+      eq(storeWhatsapp.storeId, row.storeId),
+      eq(storeWhatsapp.connectedAt, row.connectedAt),
+      eq(storeWhatsapp.lostReason, "not_registered"),
+    )
+    try {
+      const pin = openSecret(key, row.storeId + ":whatsapp:pin", row.registrationPinEnc!)
+      const token = openSecret(key, row.storeId, row.accessTokenEnc)
+      await registerPhoneNumber(app, row.phoneNumberId, token, pin, { fetch: deps.fetch })
+      await ownerDb.update(storeWhatsapp).set({ lostAt: null, lostReason: null }).where(same)
+      startSetup(ownerDb, row.storeId, deps)
+      run.registered++
+    } catch (error) {
+      if (error instanceof MetaSignupError && !error.transient)
+        await ownerDb.update(storeWhatsapp).set({ lostReason: "unknown" }).where(same)
+      run.failed++
+    }
+  }
+  return run
 }
 
 /**
@@ -858,15 +980,17 @@ export async function receiveWhatsApp(
       continue
     }
     const [line] = await ownerDb
-      .select({ storeId: storeWhatsapp.storeId })
+      .select({ storeId: storeWhatsapp.storeId, connectedWith: storeWhatsapp.connectedWith })
       .from(storeWhatsapp)
       .where(eq(storeWhatsapp.phoneNumberId, delivery.phoneNumberId))
     // Un número que ninguna tienda tiene conectado: no se guarda nada de él.
     if (!line) continue
     const { storeId } = line
+    // Lo conectado con Facebook llega a la dirección de gestorIA; con las claves de la app propia,
+    // a la de la tienda (lo pegado sin app propia, la demo, también aquí).
     if (deps.storeId) {
-      if (deps.storeId !== storeId) continue
-    } else {
+      if (deps.storeId !== storeId || line.connectedWith !== "keys") continue
+    } else if (line.connectedWith === "keys") {
       const [pilot] = await ownerDb
         .select({ id: storeMetaApp.storeId })
         .from(storeMetaApp)
@@ -1316,6 +1440,7 @@ async function unsentIn(ownerDb: Db, only: { storeId: string; conversationId: st
       accountId: conversation.channelAccountId,
       connectedAt: storeWhatsapp.connectedAt,
       lastCustomerAt: conversation.lastCustomerAt,
+      createdAt: conversationMessage.createdAt,
     })
     .from(conversationMessage)
     .innerJoin(
@@ -1382,11 +1507,19 @@ export async function sendWhatsApp(
         })
         .returning({ id: whatsappSend.messageId })
       if (!claimed) return
+      const now = deps.now?.() ?? new Date()
+      // «Esperando un mensaje aprobado» no espera para siempre: a las 72 horas queda dicho.
+      const expired = now.getTime() - message.createdAt.getTime() >= TEMPLATE_WAIT_MS
       const finish = (
-        state: "sent" | "rejected" | "in_doubt" | "out_of_window" | "waiting_template",
-        extra: { externalId?: string; error?: string } = {},
-      ) =>
-        ownerDb
+        wanted: "sent" | "rejected" | "in_doubt" | "out_of_window" | "waiting_template",
+        given: { externalId?: string; error?: string } = {},
+      ) => {
+        const late = wanted === "waiting_template" && expired
+        const state = late ? "out_of_window" : wanted
+        const extra = late
+          ? { error: `${NOT_NOTIFIED}: el mensaje aprobado no llegó en 3 días.` }
+          : given
+        return ownerDb
           .update(whatsappSend)
           .set({
             state,
@@ -1395,6 +1528,7 @@ export async function sendWhatsApp(
             updatedAt: sql`now()`,
           })
           .where(eq(whatsappSend.messageId, message.id))
+      }
       const current = await outboundContext(ownerDb, message.storeId, message.id)
       if (!current || current.blocked) {
         await finish("rejected", { error: current?.blocked ?? "Ya no está el chat" })
@@ -1402,7 +1536,6 @@ export async function sendWhatsApp(
         return
       }
       const last = current.lastCustomerAt
-      const now = deps.now?.() ?? new Date()
       const line = await lineOf(ownerDb, deps, message.storeId)
       if (
         !line ||
@@ -1423,6 +1556,28 @@ export async function sendWhatsApp(
       const orderNotice =
         typeof message.detail.orderNotice === "string" ? message.detail.orderNotice : null
       const notice = orderNotice ? noticeFor(orderNotice) : null
+      // Un aviso del pedido sale solo si sigue valiendo con el pedido de ahora.
+      if (orderNotice && typeof message.detail.orderId === "string") {
+        const stale = await staleNoticeReason(
+          ownerDb,
+          message.storeId,
+          message.detail.orderId,
+          orderNotice,
+        )
+        if (stale) {
+          await finish("rejected", { error: `Ya no correspondía: ${stale}.` })
+          run.failed++
+          return
+        }
+        // Pasadas las 24 horas solo sale un mensaje aprobado: este tipo no tiene, no espera.
+        if (late && !notice && !selected) {
+          await finish("out_of_window", {
+            error: `${NOT_NOTIFIED}: pasaron 24 horas desde el último mensaje de la clienta y este aviso no tiene mensaje aprobado.`,
+          })
+          run.late++
+          return
+        }
+      }
       if (late && notice && typeof message.detail.orderId === "string" && !selected) {
         // Un aviso del pedido pasadas las 24 horas: el aviso aprobado con su botón (tablero 06).
         const rows = await whatsappCloudApiAdapter
@@ -1529,6 +1684,7 @@ export async function sendWhatsApp(
             }).catch((error: unknown) => {
               if (
                 !(error instanceof ProviderRejectedError) ||
+                error instanceof ProviderThrottledError ||
                 error.code === WHATSAPP_TOKEN_REJECTED_CODE
               )
                 throw error
@@ -1576,6 +1732,13 @@ export async function sendWhatsApp(
             )
         }
       } catch (error) {
+        if (error instanceof ProviderThrottledError) {
+          // Meta frenó por ritmo: no salió. Se suelta y sale en la vuelta siguiente, igual.
+          await ownerDb
+            .delete(whatsappSend)
+            .where(and(eq(whatsappSend.messageId, message.id), eq(whatsappSend.state, "sending")))
+          return
+        }
         if (error instanceof ProviderRejectedError) {
           await finish("rejected", { error: error.message })
           // Meta ya no acepta la clave: se cayó (aviso al Dueño y franja en la Bandeja).

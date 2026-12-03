@@ -1,6 +1,6 @@
-import { Button, Input, toast } from "@odentia/ui"
-import { DetailDrawer, ErrorState, LoadingState, submitErrorMessage } from "@odentia/ui-patterns"
-import { useQuery, useQueryClient } from "@tanstack/react-query"
+import { Button } from "@odentia/ui"
+import { DetailDrawer, ErrorState, LoadingState } from "@odentia/ui-patterns"
+import { type UseQueryResult, useQuery } from "@tanstack/react-query"
 import { Link, useNavigate, useSearch } from "@tanstack/react-router"
 import { Plus } from "lucide-react"
 import { type ReactNode, type Ref, useRef, useState } from "react"
@@ -21,17 +21,22 @@ import {
   type IntegrationState,
   integrationAction,
 } from "./lib/integrations"
+import {
+  CHANNEL_NAMES,
+  type ChatRowView,
+  type MetaChannel,
+  SOCIAL_KEY,
+  type SocialChannels,
+  socialRowView,
+  whatsappRowView,
+} from "./lib/meta-channels"
 import type { LinkStatus } from "./lib/payment-methods"
 import { money } from "./lib/store"
 import { trialCents } from "./mercado-pago"
-import { TaxIntegrationRow } from "./tax-settings"
 import { NIUBIZ_KEY, NIUBIZ_METHODS_LINE } from "./niubiz"
 import { StoreHeader, useStoreContext } from "./stores"
+import { TaxIntegrationRow } from "./tax-settings"
 import type { WhatsAppStatus } from "./whatsapp"
-
-type ChatChannel = "instagram" | "messenger"
-
-const CHAT_NAMES: Record<ChatChannel, string> = { instagram: "Instagram", messenger: "Messenger" }
 
 const GATEWAY_PATHS: Record<
   GatewayProvider,
@@ -69,8 +74,8 @@ export function IntegrationsPage() {
     queryFn: () => api<WhatsAppStatus>(`/api/stores/${storeId}/whatsapp`),
   })
   const social = useQuery({
-    queryKey: ["social-channels", storeId],
-    queryFn: () => api<SocialLine[]>(`/api/stores/${storeId}/social-channels`),
+    queryKey: SOCIAL_KEY(storeId),
+    queryFn: () => api<SocialChannels>(`/api/stores/${storeId}/social-channels`),
   })
   const gateways = useQuery({
     queryKey: GATEWAYS_KEY(storeId),
@@ -115,75 +120,20 @@ export function IntegrationsPage() {
       })
   }
 
-  const pending = whatsapp.isPending || social.isPending || gateways.isPending
-  const failed = (
-    [
-      ["whatsapp", whatsapp],
-      ["social", social],
-      ["gateways", gateways],
-    ] as const
-  ).filter(([, query]) => query.isError)
-
-  const wa = whatsapp.data
-  const waState: IntegrationState | null = wa?.connected
-    ? "Conectado"
-    : wa?.revoked
-      ? "Se cayó"
-      : null
-  const chatLines = (social.data ?? []).filter((line) => line.channel in CHAT_NAMES)
   const shown = gateways.data ? gatewayShown(gateways.data) : undefined
   const shownState = shown ? gatewayState(shown) : null
+  const nothing = !gateways.isPending && !gateways.isError && !shown
 
-  const missingChats: ChatMissing[] = []
-  if (wa && !waState)
-    missingChats.push({
-      key: "whatsapp",
-      name: "WhatsApp",
-      detail:
-        wa.pilotAvailable && !wa.available
-          ? "Puedes usar la aplicación de Meta de tu tienda."
-          : wa.available
-            ? "Recibe mensajes y responde desde tu número."
-            : "La conexión todavía no está disponible.",
-      available: Boolean(wa.available || wa.pilotAvailable),
-    })
-  if (social.data)
-    for (const channel of ["instagram", "messenger"] as const)
-      if (!chatLines.some((line) => line.channel === channel))
-        missingChats.push({
-          key: channel,
-          name: CHAT_NAMES[channel],
-          detail:
-            channel === "instagram"
-              ? "Recibe y responde los mensajes de tu Instagram."
-              : "Recibe y responde los mensajes de tu página de Facebook.",
-          available: true,
-        })
-
-  const connectedCount = (waState ? 1 : 0) + chatLines.length + (shown ? 1 : 0)
-  const nothing = !pending && failed.length === 0 && connectedCount === 0
-
-  const sections = (
-    heading: "h2" | "h3",
-    done: () => void,
-    gatewayRef?: Ref<HTMLElement>,
-    onlyGateways = false,
-  ) => (
+  const sections = (heading: "h2" | "h3", done: () => void, gatewayRef?: Ref<HTMLElement>) => (
     <AddSections
       heading={heading}
       storeId={storeId}
-      // Desde Cobros («Elegir pasarela»), solo las pasarelas: los chats no se buscan ahí.
-      missingChats={onlyGateways ? [] : missingChats}
       shown={shown}
       gateways={gateways.data}
       availability={availability}
       onChosen={(provider) => {
         done()
         setUsing(provider)
-      }}
-      onChatConnected={() => {
-        void social.refetch()
-        done()
       }}
       gatewayRef={gatewayRef}
     />
@@ -204,57 +154,33 @@ export function IntegrationsPage() {
             : undefined
         }
       />
-      {pending ? (
+      <ChatsCard storeId={storeId} whatsapp={whatsapp} social={social} />
+      {gateways.isPending ? (
         <LoadingState message="Consultando tus conexiones…" />
       ) : (
         <>
-          {failed.map(([key, query]) => (
+          {gateways.isError ? (
             <ErrorState
-              key={key}
               className="[&_button]:min-h-11"
-              error={query.error}
-              onRetry={() => void query.refetch()}
+              error={gateways.error}
+              onRetry={() => void gateways.refetch()}
             />
-          ))}
-          {connectedCount > 0 ? (
+          ) : null}
+          {shown && shownState ? (
             <section
-              aria-label={`Conectado · ${connectedCount}`}
+              aria-label="Para cobrar en línea"
               className="overflow-hidden rounded-xl border bg-card"
             >
-              <h2 className="px-4 py-3 font-semibold">Conectado · {connectedCount}</h2>
+              <h2 className="px-4 py-3 font-semibold">Para cobrar en línea</h2>
               <ul>
-                {waState && wa ? (
-                  <li className="border-t px-4 py-3">
-                    <IntegrationRow
-                      name="WhatsApp"
-                      state={waState}
-                      detail={wa.connected?.displayNumber}
-                      action={
-                        <PageButton
-                          label={integrationAction(waState)}
-                          name="WhatsApp"
-                          path="/s/$storeId/settings/integrations/whatsapp"
-                          storeId={storeId}
-                        />
-                      }
-                    />
-                  </li>
-                ) : null}
-                {chatLines.map((line) => (
-                  <li key={line.channel} className="border-t px-4 py-3">
-                    <ChatRow storeId={storeId} line={line} onChange={() => void social.refetch()} />
-                  </li>
-                ))}
-                {shown && shownState ? (
-                  <li className="border-t px-4 py-3">
-                    <GatewayRowItem
-                      gateway={shown}
-                      state={shownState}
-                      storeId={storeId}
-                      currency={store.currency}
-                    />
-                  </li>
-                ) : null}
+                <li className="border-t px-4 py-3">
+                  <GatewayRowItem
+                    gateway={shown}
+                    state={shownState}
+                    storeId={storeId}
+                    currency={store.currency}
+                  />
+                </li>
               </ul>
             </section>
           ) : null}
@@ -273,12 +199,7 @@ export function IntegrationsPage() {
             </section>
           ) : null}
           {nothing ? (
-            <div className="flex flex-col gap-6">
-              <p className="text-sm text-muted-foreground">
-                Todavía no conectas nada. Empieza por lo que más uses; lo demás puede esperar.
-              </p>
-              {canEdit ? sections("h2", () => {}) : null}
-            </div>
+            <div className="flex flex-col gap-6">{canEdit ? sections("h2", () => {}) : null}</div>
           ) : null}
         </>
       )}
@@ -302,7 +223,7 @@ export function IntegrationsPage() {
           }
           closeLabel="Listo"
         >
-          {sections("h3", closeAdding, undefined, adding === "gateway")}
+          {sections("h3", closeAdding)}
         </DetailDrawer>
       ) : null}
       {using ? (
@@ -317,92 +238,28 @@ export function IntegrationsPage() {
   )
 }
 
-interface ChatMissing {
-  key: "whatsapp" | ChatChannel
-  name: string
-  detail: string
-  available: boolean
-}
-
-/** Las dos secciones de lo que falta conectar: sirven en el cajón y cuando no hay nada conectado. */
+/** Las pasarelas que faltan: sirven en el cajón y cuando no hay ninguna conectada. */
 function AddSections({
   heading: Heading,
   storeId,
-  missingChats,
   shown,
   gateways,
   availability,
   onChosen,
-  onChatConnected,
   gatewayRef,
 }: {
   heading: "h2" | "h3"
   storeId: string
-  missingChats: ChatMissing[]
   shown: GatewayRow | undefined
   gateways: GatewaysStatus | undefined
   availability: Record<GatewayProvider, boolean>
   /** Una pasarela ya conectada que se pone en uso: pide su confirmación. */
   onChosen: (provider: GatewayProvider) => void
-  onChatConnected: () => void
   gatewayRef?: Ref<HTMLElement>
 }) {
-  const [open, setOpen] = useState<ChatChannel | null>(null)
   const sectionId = useRef(`add-${Math.random().toString(36).slice(2, 8)}`).current
   return (
     <div className="flex flex-col gap-6">
-      {missingChats.length > 0 ? (
-        <section aria-labelledby={`${sectionId}-chats`} className="flex flex-col gap-2">
-          <Heading id={`${sectionId}-chats`} className="font-semibold">
-            Para conversar con tus clientas
-          </Heading>
-          <ul className="divide-y rounded-xl border bg-card">
-            {missingChats.map((chat) => {
-              const channel = chat.key === "whatsapp" ? null : chat.key
-              return (
-                <li key={chat.key} className="flex flex-col gap-3 px-4 py-3">
-                  <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                    <div className="min-w-0">
-                      <p className="text-sm font-semibold">{chat.name}</p>
-                      <p className="text-sm text-muted-foreground">{chat.detail}</p>
-                    </div>
-                    {chat.available ? (
-                      channel ? (
-                        <Button
-                          variant="outline"
-                          className="min-h-11 w-full sm:w-auto"
-                          aria-expanded={open === channel}
-                          aria-label={`${open === channel ? "Cerrar" : "Conectar"} ${chat.name}`}
-                          onClick={() => setOpen(open === channel ? null : channel)}
-                        >
-                          {open === channel ? "Cerrar" : "Conectar"}
-                        </Button>
-                      ) : (
-                        <PageButton
-                          label="Conectar"
-                          name={chat.name}
-                          path="/s/$storeId/settings/integrations/whatsapp"
-                          storeId={storeId}
-                        />
-                      )
-                    ) : null}
-                  </div>
-                  {channel && open === channel ? (
-                    <ChatForm
-                      storeId={storeId}
-                      channel={channel}
-                      onDone={() => {
-                        setOpen(null)
-                        onChatConnected()
-                      }}
-                    />
-                  ) : null}
-                </li>
-              )
-            })}
-          </ul>
-        </section>
-      ) : null}
       <section
         ref={gatewayRef}
         aria-labelledby={`${sectionId}-gateways`}
@@ -536,260 +393,6 @@ function GatewayRowItem({
   )
 }
 
-/** Un chat de Meta conectado (o por revisar): su estado y, al abrirlo, permisos y desconectar. */
-function ChatRow({
-  storeId,
-  line,
-  onChange,
-}: {
-  storeId: string
-  line: SocialLine
-  onChange: () => void
-}) {
-  const channel = line.channel as ChatChannel
-  const name = CHAT_NAMES[channel]
-  const [open, setOpen] = useState(false)
-  const panelId = `chat-${channel}-panel`
-  return (
-    <div className="flex flex-col gap-3">
-      <IntegrationRow
-        name={name}
-        state={line.verified ? "Conectado" : "Revisar conexión"}
-        detail={line.name}
-        action={
-          <Button
-            variant="outline"
-            className="min-h-11 w-full sm:w-auto"
-            aria-expanded={open}
-            aria-controls={panelId}
-            aria-label={`${open ? "Cerrar" : "Ver"} ${name}`}
-            onClick={() => setOpen(!open)}
-          >
-            {open ? "Cerrar" : "Ver"}
-          </Button>
-        }
-      />
-      {open ? (
-        <div id={panelId} className="flex flex-col gap-3">
-          <MetaPermissionsBox
-            storeId={storeId}
-            channel={channel}
-            permissions={line.permissions}
-            onChange={onChange}
-          />
-          <ChatForm storeId={storeId} channel={channel} connected onDone={() => setOpen(false)} />
-        </div>
-      ) : null}
-    </div>
-  )
-}
-
-/** Conectar un chat de Meta con la clave de acceso de la página; si ya está, también desconectarlo. */
-function ChatForm({
-  storeId,
-  channel,
-  connected = false,
-  onDone,
-}: {
-  storeId: string
-  channel: ChatChannel
-  connected?: boolean
-  onDone: () => void
-}) {
-  const queryClient = useQueryClient()
-  const base = `/api/stores/${storeId}/social-channels/${channel}`
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState("")
-  const refresh = () => queryClient.invalidateQueries({ queryKey: ["social-channels", storeId] })
-  return (
-    <form
-      className="grid gap-2"
-      onSubmit={async (e) => {
-        e.preventDefault()
-        const form = e.currentTarget
-        setBusy(true)
-        setError("")
-        try {
-          await api(base, {
-            method: "POST",
-            body: { accessToken: new FormData(form).get("accessToken") },
-          })
-          form.reset()
-          await refresh()
-          onDone()
-        } catch (err) {
-          setError(err instanceof Error ? err.message : "No se pudo conectar el canal")
-        } finally {
-          setBusy(false)
-        }
-      }}
-    >
-      <label className="text-sm">
-        Clave de acceso de la página de Facebook
-        <input
-          type="password"
-          name="accessToken"
-          autoComplete="new-password"
-          required
-          className="mt-1 block min-h-11 w-full rounded border p-2"
-        />
-      </label>
-      {channel === "instagram" && (
-        <p className="text-sm">Usa la página vinculada a la cuenta profesional de Instagram.</p>
-      )}
-      <Button disabled={busy} type="submit" className="min-h-11">
-        {busy ? "Verificando con Meta…" : "Verificar y conectar"}
-      </Button>
-      {error && <p role="alert">{error}</p>}
-      {connected && (
-        <Button
-          type="button"
-          variant="outline"
-          className="min-h-11"
-          disabled={busy}
-          onClick={async () => {
-            setBusy(true)
-            setError("")
-            try {
-              await api(base, { method: "DELETE" })
-              await refresh()
-              onDone()
-            } catch (err) {
-              setError(err instanceof Error ? err.message : "No se pudo desconectar el canal")
-            } finally {
-              setBusy(false)
-            }
-          }}
-        >
-          Desconectar de la Bandeja
-        </Button>
-      )}
-    </form>
-  )
-}
-
-/** Lo que la tienda le dejó hacer a gestorIA en Meta: de esto depende publicar y anunciar. */
-interface MetaPermissions {
-  facebookPublish: boolean
-  instagramPublish: boolean
-  facebookInsights: boolean
-  instagramInsights: boolean
-  ads: boolean
-  adAccountId: string | null
-}
-interface SocialLine {
-  channel: string
-  name: string
-  verified: boolean
-  permissions: MetaPermissions
-}
-
-/** Qué permisos dio la tienda, en palabras, y dónde elegir su cuenta de anuncios. */
-function MetaPermissionsBox({
-  storeId,
-  channel,
-  permissions,
-  onChange,
-}: {
-  storeId: string
-  channel: "instagram" | "messenger"
-  permissions: MetaPermissions
-  onChange: () => void
-}) {
-  const [account, setAccount] = useState(permissions.adAccountId ?? "")
-  const [busy, setBusy] = useState(false)
-  const run = async (what: () => Promise<unknown>, done: string) => {
-    setBusy(true)
-    try {
-      await what()
-      toast.success(done)
-      onChange()
-    } catch (error) {
-      toast.error(submitErrorMessage(error))
-    } finally {
-      setBusy(false)
-    }
-  }
-  const publish =
-    channel === "instagram" ? permissions.instagramPublish : permissions.facebookPublish
-  return (
-    <div
-      className="space-y-2 rounded-lg border p-3 text-sm"
-      data-testid={`meta-permissions-${channel}`}
-    >
-      <p className="font-medium">Lo que le dejaste hacer a gestorIA</p>
-      <ul className="space-y-1">
-        <li>Mensajes · conectado</li>
-        <li>
-          Publicar en {channel === "instagram" ? "Instagram" : "tu página"} ·{" "}
-          {publish ? "permitido" : "sin permiso"}
-        </li>
-        {channel === "messenger" && (
-          <li>
-            Anunciar y leer el gasto ·{" "}
-            {permissions.ads
-              ? `permitido (${permissions.adAccountId})`
-              : permissions.adAccountId
-                ? "sin permiso para esa cuenta"
-                : "falta elegir tu cuenta de anuncios"}
-          </li>
-        )}
-      </ul>
-      {!publish && !permissions.ads && (
-        <p className="text-muted-foreground">
-          Publicar y anunciar piden permisos nuevos que Meta revisa antes de darlos. Sin ellos, cada
-          promoción dice «Apagado» y se puede copiar el texto y bajar la imagen.
-        </p>
-      )}
-      {channel === "messenger" && (
-        <label className="block">
-          Cuenta de anuncios de Meta (act_…)
-          <Input
-            value={account}
-            placeholder="act_1234567890"
-            onChange={(e) => setAccount(e.target.value)}
-          />
-        </label>
-      )}
-      <div className="flex flex-wrap gap-2">
-        {channel === "messenger" && (
-          <Button
-            type="button"
-            className="min-h-11"
-            disabled={busy}
-            onClick={() =>
-              void run(
-                () =>
-                  api(`/api/stores/${storeId}/meta/ad-account`, {
-                    method: "PUT",
-                    body: { adAccountId: account.trim() || null },
-                  }),
-                "Cuenta de anuncios guardada.",
-              )
-            }
-          >
-            Guardar la cuenta
-          </Button>
-        )}
-        <Button
-          type="button"
-          variant="outline"
-          className="min-h-11"
-          disabled={busy}
-          onClick={() =>
-            void run(
-              () => api(`/api/stores/${storeId}/meta/permissions`, { method: "POST" }),
-              "Permisos revisados.",
-            )
-          }
-        >
-          Revisar permisos
-        </Button>
-      </div>
-    </div>
-  )
-}
-
 /** El botón que lleva a la página de una conexión. */
 function PageButton({
   label,
@@ -800,7 +403,7 @@ function PageButton({
   label: string
   name: string
   path:
-    | "/s/$storeId/settings/integrations/whatsapp"
+    | `/s/$storeId/settings/integrations/${MetaChannel}`
     | "/s/$storeId/settings/integrations/mercado-pago"
     | "/s/$storeId/settings/integrations/culqi"
     | "/s/$storeId/settings/integrations/izipay"
@@ -840,9 +443,90 @@ export function IntegrationRow({
         >
           {state}
         </p>
-        {detail ? <p className="text-sm text-muted-foreground">{detail}</p> : null}
+        {detail ? (
+          <p
+            className={`text-sm ${state === "Se cayó" ? "text-destructive" : "text-muted-foreground"}`}
+          >
+            {detail}
+          </p>
+        ) : null}
       </div>
       {action ? <div className="flex shrink-0 flex-wrap gap-2 sm:justify-end">{action}</div> : null}
     </div>
+  )
+}
+
+/**
+ * «Tus chats con clientas»: WhatsApp, Instagram y Messenger siempre a la vista, conectados o no
+ * (lienzo «Conectar WhatsApp, Instagram y Messenger», tablero 03). Cada fila dice su estado y un
+ * solo botón la lleva a la página del canal, donde se explica antes de abrir Meta.
+ */
+function ChatsCard({
+  storeId,
+  whatsapp,
+  social,
+}: {
+  storeId: string
+  whatsapp: UseQueryResult<WhatsAppStatus>
+  social: UseQueryResult<SocialChannels>
+}) {
+  const rows: { channel: MetaChannel; view: ChatRowView }[] = []
+  if (whatsapp.data) rows.push({ channel: "whatsapp", view: whatsappRowView(whatsapp.data) })
+  if (social.data)
+    for (const channel of ["instagram", "messenger"] as const)
+      rows.push({
+        channel,
+        view: socialRowView(
+          social.data.lines.find((line) => line.channel === channel),
+          channel,
+        ),
+      })
+  const connected = rows.filter((row) => row.view.state === "Conectado").length
+  const failed = [whatsapp, social].filter((query) => query.isError)
+  return (
+    <section aria-labelledby="chats-heading" className="overflow-hidden rounded-xl border bg-card">
+      <div className="flex flex-wrap items-baseline justify-between gap-x-3 px-4 py-3">
+        <h2 id="chats-heading" className="font-semibold">
+          Tus chats con clientas
+        </h2>
+        {rows.length === 3 ? (
+          <span className="text-sm text-muted-foreground">{connected} de 3 conectados</span>
+        ) : null}
+      </div>
+      {whatsapp.isPending || social.isPending ? (
+        <div className="border-t px-4 py-3">
+          <LoadingState message="Consultando tus chats…" />
+        </div>
+      ) : null}
+      {failed.map((query, i) => (
+        // biome-ignore lint/suspicious/noArrayIndexKey: a lo sumo dos consultas, en orden fijo
+        <div key={i} className="border-t px-4 py-3">
+          <ErrorState
+            className="[&_button]:min-h-11"
+            error={query.error}
+            onRetry={() => void query.refetch()}
+          />
+        </div>
+      ))}
+      <ul>
+        {rows.map(({ channel, view }) => (
+          <li key={channel} className="border-t px-4 py-3">
+            <IntegrationRow
+              name={CHANNEL_NAMES[channel]}
+              state={view.state}
+              detail={view.detail}
+              action={
+                <PageButton
+                  label={view.action}
+                  name={CHANNEL_NAMES[channel]}
+                  path={`/s/$storeId/settings/integrations/${channel}`}
+                  storeId={storeId}
+                />
+              }
+            />
+          </li>
+        ))}
+      </ul>
+    </section>
   )
 }

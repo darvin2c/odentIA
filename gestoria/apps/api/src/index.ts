@@ -22,6 +22,7 @@ import { readEnv } from "./env.js"
 import { bucketsFromEnv } from "./files.js"
 import { firebaseSender } from "./firebase.js"
 import { emptyMediaTrash } from "./media.js"
+import { renewMetaTokens } from "./meta-tokens.js"
 import { runPushRound, webPushSender } from "./notices.js"
 import { configureChats } from "./onboarding.js"
 import { checkKeyLinks, renewPaymentLinks } from "./payment-gateway.js"
@@ -37,7 +38,12 @@ import { checkOpenCulqiOrders } from "./storefront-payment.js"
 import { emitayPlatform } from "./tax/emitay.js"
 import { queuePaidSales, runTaxDocuments } from "./tax/service.js"
 import { runTaxResets } from "./tax/settings.js"
-import { facebookSignupOf, sendWhatsApp, type WhatsAppDeps } from "./whatsapp.js"
+import {
+  facebookSignupOf,
+  retryRegistrations,
+  sendWhatsApp,
+  type WhatsAppDeps,
+} from "./whatsapp.js"
 
 const env = readEnv()
 const ownerDb = createOwnerDb(env.GESTORIA_DATABASE_URL)
@@ -134,6 +140,12 @@ const whatsapp: WhatsAppDeps = {
   app: metaApp,
   verifyToken: env.GESTORIA_META_VERIFY_TOKEN,
   signupConfigId: env.GESTORIA_META_CONFIG_ID || null,
+  instagramApp:
+    env.GESTORIA_INSTAGRAM_APP_ID && env.GESTORIA_INSTAGRAM_APP_SECRET
+      ? { appId: env.GESTORIA_INSTAGRAM_APP_ID, appSecret: env.GESTORIA_INSTAGRAM_APP_SECRET }
+      : null,
+  pagesConfigId: env.GESTORIA_META_PAGES_CONFIG_ID || null,
+  publishConfigId: env.GESTORIA_META_PUBLISH_CONFIG_ID || null,
   secretsKey: readSecretsKey(env.GESTORIA_SECRETS_KEY),
   fetch,
   apiURL: env.GESTORIA_API_URL ?? null,
@@ -469,6 +481,30 @@ if (whatsapp.secretsKey) {
     }
   }
   setInterval(() => void whatsappRound(), 30_000).unref()
+}
+
+// Las claves de Meta que vencen (Instagram Login y WhatsApp con fecha): cada hora, en un solo
+// servidor a la vez, se renuevan las que vencen en menos de 30 días.
+if (whatsapp.secretsKey) {
+  const metaTokens = async () => {
+    try {
+      const run = await withSessionLock(workerLocks, "gestoria_meta_claves", async () => ({
+        tokens: await renewMetaTokens(ownerDb, whatsapp),
+        // Los números nuevos que Meta no confirmó haber registrado: con el PIN guardado.
+        numbers: await retryRegistrations(ownerDb, whatsapp),
+      }))
+      if (run?.tokens.lost || run?.tokens.failed)
+        console.warn(
+          `gestoria-api: claves de Meta, ${run.tokens.renewed} renovada(s), ${run.tokens.lost} caída(s), ${run.tokens.failed} por reintentar`,
+        )
+      if (run?.numbers.failed)
+        console.warn(`gestoria-api: ${run.numbers.failed} número(s) nuevo(s) sin registrar todavía`)
+    } catch (error) {
+      console.error("gestoria-api: la renovación de las claves de Meta falló", error)
+    }
+  }
+  setTimeout(() => void metaTokens(), 90_000).unref()
+  setInterval(() => void metaTokens(), HOUR).unref()
 }
 
 // El almacenamiento (ADR 0236 y 0246): cada minuto, en un solo servidor a la vez, pasa a su bucket

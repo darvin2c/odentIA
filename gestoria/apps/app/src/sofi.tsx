@@ -71,7 +71,7 @@ import { StoreHeader, useStoreContext } from "./stores"
  * lateral. El mínimo y la oferta única no se eligen: los pone el servidor.
  */
 
-const SOFI_KEY = (storeId: string) => ["sofi", storeId]
+export const SOFI_KEY = (storeId: string) => ["sofi", storeId]
 const KNOWS_KEY = (storeId: string) => ["sofi-sabe", storeId]
 const SOURCES_KEY = (storeId: string) => ["sofi-fuentes", storeId]
 const CONFIG_KEY = (storeId: string) => ["configuracion", storeId]
@@ -368,7 +368,7 @@ function sameValue(next: unknown, before: unknown): boolean {
 }
 
 /** Encender o pausar: su propia operación, que no toca lo elegido. */
-function useSetEnabled() {
+export function useSetEnabled() {
   const { store } = useStoreContext()
   const queryClient = useQueryClient()
   return useMutation({
