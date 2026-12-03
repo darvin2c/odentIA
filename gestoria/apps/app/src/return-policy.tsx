@@ -174,14 +174,16 @@ function stepsOf(key: LineKey, policy: ReturnPolicy, approver: "person" | "sofi"
       ? "le queda el saldo a favor en su ficha."
       : policy.returnMoney === "refund"
         ? "le devuelves su dinero (lo confirma una persona de tu equipo)."
-        : "recupera lo que pagó como elija: saldo a favor en su ficha o su dinero (lo confirma una persona de tu equipo)."
+        : "ella recupera lo que pagó como elija: saldo a favor en su ficha o su dinero (lo confirma una persona de tu equipo)."
   return [
     "Ella pide la devolución.",
     "Tú la apruebas.",
     `${waysWords(policy)}.`,
-    policy.returnMoney !== "credit" && policy.refundWhen === "on_pickup"
+    policy.returnMoney === "refund" && policy.refundWhen === "on_pickup"
       ? "Al recogerlo, le devuelves su dinero; después revisas lo que volvió."
-      : `Revisas lo que volvió y ${money}`,
+      : policy.returnMoney === "choice" && policy.refundWhen === "on_pickup"
+        ? "Si elige su dinero, se lo devuelves al recogerlo; si elige saldo a favor, le queda al revisar lo que volvió."
+        : `Revisas lo que volvió y ${money}`,
   ]
 }
 
@@ -294,7 +296,7 @@ function PolicyView({ screen }: { screen: PolicyScreen }) {
         </p>
       )}
 
-      <div className="grid gap-4 md:grid-cols-2">
+      <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,20rem),1fr))] gap-4">
         {(["exchange", "return"] as const).map((key) => (
           <LineCard
             key={key}

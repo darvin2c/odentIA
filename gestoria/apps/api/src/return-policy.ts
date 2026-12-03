@@ -400,10 +400,16 @@ export function ruleLabel(rule: ReturnRule): string {
 }
 
 /** Lo que dice la regla: «no tiene cambio ni devolución», «solo cambio», «hasta 15 días». */
-export function ruleWords(rule: Pick<ReturnRule, "kind" | "days" | "condition">): string {
+export function ruleWords(
+  rule: Pick<ReturnRule, "kind" | "days" | "condition">,
+  policy?: Pick<ReturnPolicy, "returns" | "returnMoney">,
+): string {
   // Otro plazo para lo que la política ya da (cambio, saldo a favor o su dinero): no suma líneas.
   if (rule.kind === "days") return `su plazo es de ${rule.days} días`
   if (rule.kind === "condition") return `«${rule.condition}»`
+  // Si la devolución no deja saldo a favor, la regla no lo promete: `checkPolicy` solo da el cambio.
+  if (rule.kind === "exchange_or_credit" && policy && !givesCredit(policy))
+    return RULE_WORDS.exchange_only
   return RULE_WORDS[rule.kind]
 }
 
@@ -959,7 +965,7 @@ export function customerPolicy(
   ]
     .filter(Boolean)
     .join(" ")
-  const ruleList = rules.map((r) => `${ruleLabel(r)}: ${ruleWords(r)}.`)
+  const ruleList = rules.map((r) => `${ruleLabel(r)}: ${ruleWords(r, policy)}.`)
   const free = policy.freeExchanges
   const headline = policy.exchanges
     ? `Cambio hasta ${policy.exchangeDays} días${

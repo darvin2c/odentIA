@@ -25,6 +25,8 @@ import {
   returnFromStored,
   returnToStored,
   reviewedWith,
+  RULE_WORDS,
+  ruleWords,
   soldRuleOf,
   sofiWords,
   strictest,
@@ -482,5 +484,14 @@ describe("lo que cita Sofi y lo que lee la clienta", () => {
   it("«Revisada» se suma sin repetir", () => {
     expect(reviewedWith(["fault"], "lines")).toEqual(["lines", "fault"])
     expect(reviewedWith(["lines"], "lines")).toEqual(["lines"])
+  })
+})
+
+describe("una regla no promete lo que la devolución no da", () => {
+  it("«cambio, o devolución con saldo a favor» se lee «solo cambio» si la devolución no deja saldo", () => {
+    const rule = { kind: "exchange_or_credit" as const, days: null, condition: null }
+    expect(ruleWords(rule, { returns: true, returnMoney: "choice" })).toBe(RULE_WORDS.exchange_or_credit)
+    expect(ruleWords(rule, { returns: true, returnMoney: "refund" })).toBe(RULE_WORDS.exchange_only)
+    expect(ruleWords(rule, { returns: false, returnMoney: "credit" })).toBe(RULE_WORDS.exchange_only)
   })
 })
