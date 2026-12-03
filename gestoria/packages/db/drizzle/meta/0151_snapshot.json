@@ -1,5 +1,5 @@
 {
-  "id": "6fe18c33-3814-47ec-b402-8636b113aded",
+  "id": "c1536104-569c-428a-8194-7a5d83cbb5b6",
   "prevId": "d31658b0-cd61-463c-bfb9-94787945cafb",
   "version": "7",
   "dialect": "postgresql",
@@ -1603,7 +1603,7 @@
       "checkConstraints": {
         "bulk_load_item_check": {
           "name": "bulk_load_item_check",
-          "value": "state IN ('to_review','ready','removed') and char_length(\"bulk_load_item\".\"name\") <= 120 and (\"bulk_load_item\".\"category\" is null or char_length(\"bulk_load_item\".\"category\") <= 60) and char_length(\"bulk_load_item\".\"description\") <= 4000 and (\"bulk_load_item\".\"doubt\" is null or char_length(\"bulk_load_item\".\"doubt\") <= 200) and (\"bulk_load_item\".\"list_price_cents\" is null or \"bulk_load_item\".\"list_price_cents\" between 1 and 100000000) and jsonb_typeof(\"bulk_load_item\".\"options\") = 'array' and jsonb_typeof(\"bulk_load_item\".\"variants\") = 'array' and jsonb_array_length(\"bulk_load_item\".\"variants\") <= 200"
+          "value": "state IN ('to_review','ready','removed') and char_length(\"bulk_load_item\".\"name\") <= 120 and (\"bulk_load_item\".\"category\" is null or char_length(\"bulk_load_item\".\"category\") <= 60) and char_length(\"bulk_load_item\".\"description\") <= 2000 and (\"bulk_load_item\".\"doubt\" is null or char_length(\"bulk_load_item\".\"doubt\") <= 200) and (\"bulk_load_item\".\"list_price_cents\" is null or \"bulk_load_item\".\"list_price_cents\" between 1 and 100000000) and jsonb_typeof(\"bulk_load_item\".\"options\") = 'array' and jsonb_typeof(\"bulk_load_item\".\"variants\") = 'array' and jsonb_array_length(\"bulk_load_item\".\"variants\") <= 200"
         }
       },
       "isRLSEnabled": false
@@ -7190,7 +7190,7 @@
         },
         "product_rubro_check": {
           "name": "product_rubro_check",
-          "value": "\"product\".\"rubro\" is null or (rubro in ('footwear','clothing','cosmetics','technology','home') or rubro ~ '^own_[a-z0-9_]{1,36}$')"
+          "value": "\"product\".\"rubro\" is null or rubro IN ('footwear','clothing','cosmetics','technology','home')"
         },
         "product_rubro_data_check": {
           "name": "product_rubro_data_check",
@@ -7226,7 +7226,7 @@
         },
         "product_description_check": {
           "name": "product_description_check",
-          "value": "char_length(\"product\".\"description\") <= 4000"
+          "value": "char_length(\"product\".\"description\") <= 2000"
         },
         "product_price_check": {
           "name": "product_price_check",
@@ -8208,31 +8208,9 @@
           "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": false
-        },
-        "wait_told_at": {
-          "name": "wait_told_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
         }
       },
       "indexes": {
-        "product_question_waiting_idx": {
-          "name": "product_question_waiting_idx",
-          "columns": [
-            {
-              "expression": "asked_at",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "where": "\"product_question\".\"answer\" is null and \"product_question\".\"wait_told_at\" is null",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
         "product_question_product_idx": {
           "name": "product_question_product_idx",
           "columns": [
@@ -11568,6 +11546,38 @@
           "type": "text",
           "primaryKey": false,
           "notNull": false
+        },
+        "via": {
+          "name": "via",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'facebook'"
+        },
+        "connected_with": {
+          "name": "connected_with",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'own_app'"
+        },
+        "token_expires_at": {
+          "name": "token_expires_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "lost_at": {
+          "name": "lost_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "lost_reason": {
+          "name": "lost_reason",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
         }
       },
       "indexes": {},
@@ -11610,8 +11620,217 @@
         "social_connection_channel_check": {
           "name": "social_connection_channel_check",
           "value": "channel IN ('instagram','messenger')"
+        },
+        "social_connection_via_check": {
+          "name": "social_connection_via_check",
+          "value": "via IN ('instagram','facebook')"
+        },
+        "social_connection_with_check": {
+          "name": "social_connection_with_check",
+          "value": "connected_with IN ('button','own_app')"
+        },
+        "social_connection_lost_check": {
+          "name": "social_connection_lost_check",
+          "value": "(\"social_connection\".\"lost_at\" is null) = (\"social_connection\".\"lost_reason\" is null) and (\"social_connection\".\"lost_reason\" is null or lost_reason in ('token','password_changed','permission_removed','not_admin','restricted','checkpoint','app_removed'))"
+        },
+        "social_connection_via_channel_check": {
+          "name": "social_connection_via_channel_check",
+          "value": "\"social_connection\".\"channel\" = 'instagram' or \"social_connection\".\"via\" = 'facebook'"
         }
       },
+      "isRLSEnabled": false
+    },
+    "public.social_login": {
+      "name": "social_login",
+      "schema": "",
+      "columns": {
+        "nonce": {
+          "name": "nonce",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "store_id": {
+          "name": "store_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "user_id": {
+          "name": "user_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "channel": {
+          "name": "channel",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "publish": {
+          "name": "publish",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
+        "expires_at": {
+          "name": "expires_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "code_enc": {
+          "name": "code_enc",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "finish_id": {
+          "name": "finish_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {
+        "social_login_finish_uidx": {
+          "name": "social_login_finish_uidx",
+          "columns": [
+            {
+              "expression": "finish_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "social_login_expires_idx": {
+          "name": "social_login_expires_idx",
+          "columns": [
+            {
+              "expression": "expires_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "social_login_store_id_store_id_fk": {
+          "name": "social_login_store_id_store_id_fk",
+          "tableFrom": "social_login",
+          "tableTo": "store",
+          "columnsFrom": [
+            "store_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "social_login_channel_check": {
+          "name": "social_login_channel_check",
+          "value": "channel IN ('instagram','messenger')"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.social_page_selection": {
+      "name": "social_page_selection",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "store_id": {
+          "name": "store_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "user_id": {
+          "name": "user_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "pages_enc": {
+          "name": "pages_enc",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "expires_at": {
+          "name": "expires_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "social_page_selection_expires_idx": {
+          "name": "social_page_selection_expires_idx",
+          "columns": [
+            {
+              "expression": "expires_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "social_page_selection_store_id_store_id_fk": {
+          "name": "social_page_selection_store_id_store_id_fk",
+          "tableFrom": "social_page_selection",
+          "tableTo": "store",
+          "columnsFrom": [
+            "store_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
       "isRLSEnabled": false
     },
     "public.stock_movement": {
@@ -14676,103 +14895,6 @@
       },
       "isRLSEnabled": false
     },
-    "public.store_product_type": {
-      "name": "store_product_type",
-      "schema": "",
-      "columns": {
-        "store_id": {
-          "name": "store_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "key": {
-          "name": "key",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "name": {
-          "name": "name",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "created_by": {
-          "name": "created_by",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "store_product_type_name_idx": {
-          "name": "store_product_type_name_idx",
-          "columns": [
-            {
-              "expression": "store_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "lower(btrim(\"name\"))",
-              "asc": true,
-              "isExpression": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "store_product_type_store_id_fkey": {
-          "name": "store_product_type_store_id_fkey",
-          "tableFrom": "store_product_type",
-          "tableTo": "store",
-          "columnsFrom": [
-            "store_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {
-        "store_product_type_pkey": {
-          "name": "store_product_type_pkey",
-          "columns": [
-            "store_id",
-            "key"
-          ]
-        }
-      },
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "store_product_type_key_check": {
-          "name": "store_product_type_key_check",
-          "value": "key ~ '^own_[a-z0-9_]{1,36}$'"
-        },
-        "store_product_type_name_check": {
-          "name": "store_product_type_name_check",
-          "value": "char_length(btrim(\"store_product_type\".\"name\")) between 1 and 40"
-        }
-      },
-      "isRLSEnabled": false
-    },
     "public.store_return_policy": {
       "name": "store_return_policy",
       "schema": "",
@@ -15605,7 +15727,7 @@
       "checkConstraints": {
         "store_template_field_rubro_check": {
           "name": "store_template_field_rubro_check",
-          "value": "(rubro in ('footwear','clothing','cosmetics','technology','home') or rubro ~ '^own_[a-z0-9_]{1,36}$')"
+          "value": "rubro IN ('footwear','clothing','cosmetics','technology','home')"
         },
         "store_template_field_key_check": {
           "name": "store_template_field_key_check",
@@ -15712,6 +15834,12 @@
           "type": "text",
           "primaryKey": false,
           "notNull": false
+        },
+        "registration_pin_enc": {
+          "name": "registration_pin_enc",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
         }
       },
       "indexes": {
@@ -15756,7 +15884,7 @@
         },
         "store_whatsapp_lost_check": {
           "name": "store_whatsapp_lost_check",
-          "value": "(\"store_whatsapp\".\"lost_at\" is null) = (\"store_whatsapp\".\"lost_reason\" is null) and (\"store_whatsapp\".\"lost_reason\" is null or lost_reason in ('access_removed','disconnected_in_app','primary_inactivity','companion_inactivity','business_downgrade','number_changed','re_registered','token','unknown'))"
+          "value": "(\"store_whatsapp\".\"lost_at\" is null) = (\"store_whatsapp\".\"lost_reason\" is null) and (\"store_whatsapp\".\"lost_reason\" is null or lost_reason in ('access_removed','disconnected_in_app','primary_inactivity','companion_inactivity','business_downgrade','number_changed','re_registered','token','unknown','not_registered'))"
         },
         "store_whatsapp_ids_check": {
           "name": "store_whatsapp_ids_check",

@@ -261,7 +261,7 @@ const BASE_TOPICS: readonly HelpTopic[] = [
       {
         id: "pasar-a-otra-clinica",
         q: "¿Cómo paso a mi otra clínica sin poner la clave otra vez?",
-        a: "Ábrela desde el nombre de la clínica, arriba a la izquierda, o desde «Elige tu clínica»: se abre con tu misma sesión, sin pedirte la clave ni el código de dos pasos, aunque sea de otra app (odentIA, latidIA o vistIA). Lo mismo con «Administración», si eres del equipo de odentIA: ahí te pide su propio código, como siempre. Si la abres directo, desde un favorito o escribiendo su dirección, te pide entrar una vez en ese navegador. Si en esa compu estaba entrada otra persona, queda tu sesión y la suya se cierra; si eras tú, tus avisos siguen llegando.",
+        a: "Ábrela desde el nombre de la clínica, arriba a la izquierda, o desde «Elige tu clínica»: las de esta app van primero y las de otras apps (odentIA, latidIA o vistIA), abajo, en «También tienes». Se abre con tu misma sesión, sin pedirte la clave ni el código de dos pasos. Lo mismo con «Administración», si eres del equipo: ahí te pide su propio código, como siempre. Si la abres directo, desde un favorito o escribiendo su dirección, te pide entrar una vez en ese navegador. Si en esa compu estaba entrada otra persona, queda tu sesión y la suya se cierra; si eras tú, tus avisos siguen llegando.",
         forms: ["cambiar de clinica sin contrasena", "me pide la contrasena otra vez", "pasar a latidia sin clave", "entrar a otra app sin clave"],
         general: true,
       },
@@ -282,7 +282,7 @@ const BASE_TOPICS: readonly HelpTopic[] = [
       {
         id: "abrir-mi-tienda",
         q: "¿Puedo abrir mi tienda de gestorIA desde aquí?",
-        a: "Sí. Toca el nombre de la clínica, arriba a la izquierda: tus tiendas van abajo, en su propio grupo de gestorIA, con tu rol en cada una. También están en «Elige tu clínica». Se abre en gestoria24.com con tu misma sesión, sin pedirte la clave. Una tienda nueva, o una a la que acabas de entrar, aparece al rato: gestorIA avisa quién está en cada tienda y tarda unos segundos.",
+        a: "Sí. Toca el nombre de la clínica, arriba a la izquierda: tus tiendas van abajo, en «También tienes», con tu rol en cada una; si tienes varias, se abren al tocar «gestorIA». También están en «Elige tu clínica», debajo de tus clínicas. Se abre en gestoria24.com con tu misma sesión, sin pedirte la clave. Una tienda nueva, o una a la que acabas de entrar, aparece al rato: gestorIA avisa quién está en cada tienda y tarda unos segundos.",
         forms: ["abrir mi tienda", "ir a gestoria", "mi tienda de gestoria", "no veo mi tienda", "pasar a mi tienda"],
         general: true,
       },

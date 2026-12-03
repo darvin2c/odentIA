@@ -1,5 +1,5 @@
 import { createHmac, timingSafeEqual } from "node:crypto"
-import { graphRejectedPart, mediaSignal, metaGraphVersion, readMediaBody } from "./meta-graph.js"
+import { cutText, fetchGraph, graphRejectedPart, mediaSignal, metaGraphVersion, readMediaBody, whatsappMediaType, whatsappRecipientOf } from "./meta-graph.js"
 import type {
   AccountRemovalReason,
   ChannelAdapter,
@@ -116,12 +116,16 @@ interface WaMessage {
     type?: string
     button_reply?: { id?: string; title?: string }
     list_reply?: { id?: string; title?: string; description?: string }
+    /** Respuesta a un formulario (Flow) de WhatsApp. */
+    nfm_reply?: { name?: string }
   }
   /** Mensaje que la persona citó al responder (el `wamid`) y si lo reenvió. */
   context?: { id?: string; from?: string; forwarded?: boolean; frequently_forwarded?: boolean }
   /** Reacción a un mensaje: `emoji` vacío es que la quitó. */
   reaction?: { message_id?: string; emoji?: string }
   location?: { latitude?: number; longitude?: number; name?: string; address?: string }
+  /** Contactos que la persona compartió (`type: "contacts"`). */
+  contacts?: { name?: { formatted_name?: string; first_name?: string } }[]
   /** El carrito que la persona envió desde el catálogo de la empresa (`type: "order"`). */
   order?: {
     catalog_id?: string
@@ -416,7 +420,25 @@ function messageToNormalized(
       },
     }
   }
-  // Tipos no soportados (sticker, contacts…): se ignoran.
+  // Lo que la Bandeja no sabe mostrar entra como una línea que dice qué llegó:
+  // así se ve, el equipo puede abrir el celular y la persona abre la ventana de
+  // 24 h al escribir. Queda fuera `system` (aviso de que la persona cambió de
+  // número): no lo escribió ella ni es un mensaje.
+  const placeholder = placeholderOf(m)
+  if (placeholder) return { ...base, ...withName, content: { type: "text", text: placeholder } }
+  return null
+}
+
+function placeholderOf(m: WaMessage): string | null {
+  if (m.type === "sticker") return "[Envió un sticker]"
+  if (m.type === "contacts") {
+    const names = (m.contacts ?? [])
+      .map((c) => c?.name?.formatted_name?.trim() || c?.name?.first_name?.trim())
+      .filter((name): name is string => !!name)
+    return names.length > 0 ? `[Envió un contacto: ${names.join(", ")}]` : "[Envió un contacto]"
+  }
+  if (m.type === "interactive" && m.interactive?.type === "nfm_reply") return "[Respondió un formulario de WhatsApp]"
+  if (m.type === "unsupported" || m.type === "unknown") return "[Mensaje que WhatsApp no muestra aquí]"
   return null
 }
 
@@ -468,6 +490,9 @@ const WHATSAPP_SEND_ERROR_WORDS: Record<number, string> = {
   // «Error validating access token»: la clave que dio Meta al conectar con
   // Facebook venció (dura 60 días) o la retiraron (darvin2c/odentIA#121).
   190: "WhatsApp no envió el mensaje porque la conexión con Meta venció o fue retirada. Vuelve a conectar con Facebook en Configuración › Integraciones › WhatsApp.",
+  // «Re-engagement message»: pasaron más de 24 horas desde el último mensaje de la persona.
+  131047:
+    "WhatsApp no envió el mensaje: pasaron más de 24 horas desde su último mensaje, y solo se puede escribir con una plantilla aprobada.",
   // Límites de ritmo de la app (4), de la cuenta (80007) y de envío del número (130429).
   4: ACCOUNT_THROTTLE_WORDS,
   80007: ACCOUNT_THROTTLE_WORDS,
@@ -537,14 +562,19 @@ async function graphFetch(
   init: { method?: string; body?: unknown },
   deps: ChannelAdapterDeps,
 ): Promise<{ status: number; json: unknown }> {
-  const res = await deps.fetch(`https://graph.facebook.com/${metaGraphVersion()}/${path}`, {
-    method: init.method ?? "GET",
-    headers: {
-      Authorization: `Bearer ${cfg.accessToken}`,
-      ...(init.body !== undefined ? { "content-type": "application/json" } : {}),
+  const res = await fetchGraph(
+    deps.fetch,
+    `https://graph.facebook.com/${metaGraphVersion()}/${path}`,
+    {
+      method: init.method ?? "GET",
+      headers: {
+        Authorization: `Bearer ${cfg.accessToken}`,
+        ...(init.body !== undefined ? { "content-type": "application/json" } : {}),
+      },
+      ...(init.body !== undefined ? { body: JSON.stringify(init.body) } : {}),
     },
-    ...(init.body !== undefined ? { body: JSON.stringify(init.body) } : {}),
-  })
+    "WhatsApp",
+  )
   const json: unknown = await res.json().catch(() => null)
   return { status: res.status, json }
 }
@@ -593,6 +623,25 @@ function mediaInfo(json: unknown): { url: string; mimeType: string } | null {
 /** WhatsApp admite hasta tres botones de respuesta de 20 caracteres. */
 const MAX_REPLY_BUTTONS = 3
 const MAX_REPLY_TITLE = 20
+const MAX_REPLY_BODY = 1024
+
+/**
+ * Los botones de respuesta con título de hasta 20 caracteres. Meta rechaza dos
+ * botones con el mismo título: si al cortar quedan iguales, el repetido lleva
+ * un número («Confirmar mi cit… 2»).
+ */
+function replyButtons(buttons: { id: string; title: string }[]) {
+  const used = new Set<string>()
+  return buttons.map((button) => {
+    let title = cutText(button.title, MAX_REPLY_TITLE)
+    for (let n = 2; used.has(title.toLowerCase()); n++) {
+      const suffix = ` ${n}`
+      title = `${cutText(button.title, MAX_REPLY_TITLE - suffix.length)}${suffix}`
+    }
+    used.add(title.toLowerCase())
+    return { type: "reply", reply: { id: button.id, title } }
+  })
+}
 
 /** Cuerpo del envío; con `replyTo`, sale como respuesta citada (`context.message_id`). */
 export function buildBody(
@@ -608,9 +657,7 @@ export function buildBody(
  * A quién va: el número en `to` o, si la persona lo oculta, su BSUID en
  * `recipient` (ADR 0110). Meta usa `to` si llegan los dos.
  */
-function recipientOf(to: string): { to: string } | { recipient: string } {
-  return /^\d+$/.test(to) ? { to } : { recipient: to }
-}
+const recipientOf = whatsappRecipientOf
 
 function bodyOf(to: string, kind: OutboundMessage["kind"]): Record<string, unknown> {
   const recipient = recipientOf(to)
@@ -623,13 +670,9 @@ function bodyOf(to: string, kind: OutboundMessage["kind"]): Record<string, unkno
         type: "interactive",
         interactive: {
           type: "button",
-          body: { text: kind.text },
-          action: {
-            buttons: buttons.map((button) => ({
-              type: "reply",
-              reply: { id: button.id, title: button.title.slice(0, MAX_REPLY_TITLE) },
-            })),
-          },
+          // Meta rechaza un cuerpo de más de 1024 caracteres con botones.
+          body: { text: cutText(kind.text, MAX_REPLY_BODY) },
+          action: { buttons: replyButtons(buttons) },
         },
       }
     }
@@ -689,11 +732,8 @@ function bodyOf(to: string, kind: OutboundMessage["kind"]): Record<string, unkno
     }
   }
   const { media } = kind
-  const waType = media.mimeType.startsWith("image/")
-    ? "image"
-    : media.mimeType.startsWith("audio/")
-      ? "audio"
-      : "document"
+  // Solo los tipos que WhatsApp admite salen como imagen, audio o video; lo demás, como documento.
+  const waType = whatsappMediaType(media.mimeType)
   // WhatsApp no admite caption en audio; filename solo en document.
   return {
     messaging_product: "whatsapp",
@@ -1040,7 +1080,25 @@ const EXT_BY_MIME: Record<string, string> = {
   "image/png": "png",
   "image/webp": "webp",
   "application/pdf": "pdf",
+  "image/gif": "gif",
   "audio/ogg": "ogg",
+  "audio/mpeg": "mp3",
+  "audio/mp4": "m4a",
+  "audio/aac": "aac",
+  "audio/amr": "amr",
+  "video/mp4": "mp4",
+  "video/3gpp": "3gp",
+  "application/vnd.openxmlformats-officedocument.wordprocessingml.document": "docx",
+  "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": "xlsx",
+  "application/vnd.openxmlformats-officedocument.presentationml.presentation": "pptx",
+  "application/msword": "doc",
+  "application/vnd.ms-excel": "xls",
+  "text/plain": "txt",
+}
+
+/** El tipo sin sus parámetros y en minúsculas: `audio/ogg; codecs=opus` → `audio/ogg`. */
+function mimeBase(mime: string): string {
+  return mime.split(";")[0]?.trim().toLowerCase() ?? ""
 }
 
 /** Un cambio de un aviso de WhatsApp, ya normalizado, con a quién pertenece. */
@@ -1397,7 +1455,11 @@ export const whatsappCloudApiAdapter: ChannelAdapter = {
     return timingSafeEqual(Buffer.from(expected, "utf8"), Buffer.from(given, "utf8"))
   },
 
-  parseWebhook({ rawBody }): WebhookParseResult {
+  parseWebhook({ rawBody, config }): WebhookParseResult {
+    // El aviso de esta conexión es de su número: lo de otro número (si la
+    // dirección llegara a repartir de más) no se mezcla en su Bandeja. Sin
+    // `phoneNumberId` en la configuración (quien solo lee estados) no se filtra.
+    const ownNumber = text(config["phoneNumberId"])
     const messages: NormalizedInbound[] = []
     const statuses: NormalizedStatus[] = []
     const templateStatuses: NormalizedTemplateStatus[] = []
@@ -1407,6 +1469,12 @@ export const whatsappCloudApiAdapter: ChannelAdapter = {
     const accountEvents: NormalizedAccountEvent[] = []
     let historyDeclined = false
     for (const change of readChanges(rawBody)) {
+      // Los cambios de plantilla y de la cuenta no traen número: pasan.
+      if (ownNumber && change.phoneNumberId && change.phoneNumberId !== ownNumber) {
+        // Si el número guardado quedó viejo, esto es lo que se vería: no se pierde en silencio.
+        console.warn(`[whatsapp] aviso descartado: es del número ${change.phoneNumberId} y la conexión tiene ${ownNumber}`)
+        continue
+      }
       messages.push(...change.messages)
       statuses.push(...change.statuses)
       if (change.templateStatus) templateStatuses.push(change.templateStatus)
@@ -1451,7 +1519,7 @@ export const whatsappCloudApiAdapter: ChannelAdapter = {
     })
     if (!dl.ok) throw new Error(`WhatsApp descarga de media falló: ${dl.status}`)
     const bytes = await readMediaBody(dl, "WhatsApp", deps.media)
-    const ext = EXT_BY_MIME[info.mimeType] ?? "bin"
+    const ext = EXT_BY_MIME[mimeBase(info.mimeType)] ?? "bin"
     return { bytes, mimeType: info.mimeType, filename: `${mediaExternalId}.${ext}` }
   },
 

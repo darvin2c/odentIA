@@ -43,6 +43,16 @@ function fakeMeta(answer: (call: Call) => { status?: number; body: unknown } | E
 }
 
 describe("canjear el código", () => {
+  it("la llamada lleva tiempo límite, y si Meta no responde a tiempo es un fallo transitorio", async () => {
+    let signal: AbortSignal | null | undefined
+    const stub = (async (_url: unknown, init?: RequestInit) => {
+      signal = init?.signal
+      throw new DOMException("timeout", "TimeoutError")
+    }) as unknown as typeof fetch
+    await expect(exchangeSignupCode(APP, "c", { fetch: stub })).rejects.toMatchObject({ transient: true })
+    expect(signal).toBeInstanceOf(AbortSignal)
+  })
+
   it("pide la clave con el identificador y la clave de la app, y el código tal como llegó", async () => {
     const meta = fakeMeta(() => ({ body: { access_token: "CLAVE-DE-LA-CLINICA", token_type: "bearer", expires_in: 5_184_000 } }))
     expect(await exchangeSignupCode(APP, "AQB hl/+=", { fetch: meta.fetch })).toEqual({

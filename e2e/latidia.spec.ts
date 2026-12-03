@@ -241,9 +241,11 @@ test("latidIA: desde el panel de odentIA se pasa al consultorio con la misma ses
   })
   expect(signedIn.status).toBe(200)
 
-  // «Elige tu clínica» abre el consultorio de latidIA por el pase: sin pedir la clave.
+  // «Elige tu clínica» lleva el consultorio de latidIA en «También tienes» (ADR 0255), y lo abre
+  // por el pase: sin pedir la clave.
   await gotoHydrated(page, hostUrl("app", "/?cambiar=1"))
-  const link = page.getByRole("link", { name: "Entrar a Consultorio San Martín" })
+  await expect(page.getByRole("heading", { name: "También tienes" })).toBeVisible()
+  const link = page.getByRole("link", { name: /^Consultorio San Martín, Consultorio médico, .+\. Abrir en latidIA$/ })
   expect(await link.getAttribute("href")).toContain("/api/auth/pase/ir?")
   await link.click()
   await page.waitForURL((url) => url.hostname.endsWith(process.env.E2E_MEDICAL_DOMAIN ?? "") && !url.hostname.startsWith("api.") && !url.hostname.startsWith("app."))

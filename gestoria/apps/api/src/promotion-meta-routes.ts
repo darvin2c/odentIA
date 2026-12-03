@@ -27,7 +27,7 @@ import {
   visitInput,
 } from "./promotion-meta.js"
 import { clientIp, createRateLimit, fromStorefront } from "./rate-limit.js"
-import { refreshMetaPermissions } from "./social-channels.js"
+import { listAdAccounts, refreshMetaPermissions } from "./social-channels.js"
 import { storeOfLink } from "./storefront-cart.js"
 import { StoreError } from "./stores.js"
 
@@ -194,6 +194,11 @@ export function registerPromotionMetaRoutes(app: Hono<Env>, deps: PromotionMetaR
     )
   })
 
+  // Integraciones: las cuentas de anuncios que deja ver la conexión de la tienda, para elegir una.
+  app.get("/api/stores/:id/meta/ad-accounts", async (c) => {
+    c.header("cache-control", "no-store")
+    return c.json(await listAdAccounts(deps.appDb, person(c), store(c), deps.meta))
+  })
   // Integraciones: volver a leer qué permisos dio la tienda y elegir su cuenta de anuncios.
   app.post("/api/stores/:id/meta/permissions", async (c) =>
     c.json(await refreshMetaPermissions(deps.appDb, deps.ownerDb, person(c), store(c), deps.meta)),

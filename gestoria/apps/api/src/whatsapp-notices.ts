@@ -363,6 +363,40 @@ export async function noticeMessage(
   }
 }
 
+/* ------------------------------------------------------------ antes de enviar */
+
+/** Lo que se le dice de un pedido anulado: que se anuló, la devolución y su comprobante. */
+const AFTER_CANCEL = new Set(["cancelled", "refunded", "invoice"])
+/** Los avisos que piden pagar: no salen si el pedido ya no debe nada. */
+const ASKS_PAYMENT = new Set(["link", "reminder", "rest", "balance_request"])
+
+/**
+ * Si un aviso del pedido todavía vale con el pedido de ahora (su estado y lo que falta pagar): un
+ * aviso escrito hace horas puede haber quedado atrás (ya pagó, ya se entregó, se anuló). Devuelve
+ * por qué ya no sale, en palabras de la tienda, o nulo si sigue valiendo.
+ */
+export async function staleNoticeReason(
+  ownerDb: Db,
+  storeId: string,
+  orderId: string,
+  kind: string,
+): Promise<string | null> {
+  const [order] = await ownerDb
+    .select({ id: saleOrder.id, state: saleOrder.state, totalCents: saleOrder.totalCents })
+    .from(saleOrder)
+    .where(and(eq(saleOrder.storeId, storeId), eq(saleOrder.id, orderId)))
+  if (!order) return "el pedido ya no está"
+  if (order.state === "cancelled" && !AFTER_CANCEL.has(kind)) return "el pedido se anuló"
+  if (ASKS_PAYMENT.has(kind) && (await balanceIn(ownerDb, order)).dueCents <= 0)
+    return "el pedido ya está pagado"
+  if (kind === "on_the_way" && order.state !== "on_the_way")
+    return order.state === "delivered"
+      ? "el pedido ya se entregó"
+      : "el pedido ya no está en camino"
+  if (kind === "delivered" && order.state !== "delivered") return "el pedido no figura entregado"
+  return null
+}
+
 /* ------------------------------------------------------------ ajustar y apagar */
 
 export const noticeInput = z.object({

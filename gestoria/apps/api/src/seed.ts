@@ -56,6 +56,7 @@ import { seedDemoSofi, seedDemoSofiKnows } from "./seed-sofi.js"
 import { seedDemoStoreData } from "./seed-store-details.js"
 import { seedDemoTax } from "./seed-tax.js"
 import { seedDemoTeam } from "./seed-team.js"
+import { seedDemoSocial } from "./seed-social.js"
 import { seedDemoWhatsApp } from "./seed-whatsapp.js"
 import { profileStore } from "./sofi/profiling.js"
 import { receiveSupportRequest } from "./support.js"
@@ -157,6 +158,7 @@ export async function seedDemoStore(
     await seedDemoSofi(tx as unknown as Db, DEMO_STORE_ID, files)
     await seedDemoSofiKnows(tx as unknown as Db, DEMO_STORE_ID)
     await seedDemoWhatsApp(tx as unknown as Db, DEMO_STORE_ID)
+    await seedDemoSocial(tx as unknown as Db, DEMO_STORE_ID)
     await seedDemoCustomers(tx as unknown as Db, DEMO_STORE_ID)
     // Sus cambios y devoluciones (lienzo «Cambios y devoluciones, de nuevo»), ya en uso antes de sus cambios: cambio hasta
     // 7 días con el primero de cada pedido gratis, saldo a favor y devolución de su dinero, si vino

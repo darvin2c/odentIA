@@ -24,13 +24,13 @@ import {
   whatsappSend,
 } from "@gestoria/db"
 import { startTestDb, type TestDb } from "@gestoria/db/testing"
-import { and, eq } from "drizzle-orm"
+import { and, eq, inArray } from "drizzle-orm"
 import { createLocalJWKSet, exportJWK, generateKeyPair, type JWK, SignJWT } from "jose"
 import sharp from "sharp"
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest"
 import { createApp } from "./app.js"
 import { DEMO_STORE_ID } from "./seed.js"
-import { DEMO_STORE, sendWhatsApp, type WhatsAppDeps } from "./whatsapp.js"
+import { DEMO_STORE, retryRegistrations, sendWhatsApp, type WhatsAppDeps } from "./whatsapp.js"
 
 const ACCOUNT = "https://api.gestoria.test"
 const WEB = "https://app.gestoria.test"
@@ -346,7 +346,11 @@ describe("conectar con Facebook", () => {
   it("con lo que devuelve la ventana de Meta queda conectado, conserva su app y prepara el número", async () => {
     const sent = await signup()
     expect(sent.status).toBe(200)
-    expect(sent.json).toEqual({ displayNumber: "+51 987 654 321", verifiedName: "Calzados Rosa" })
+    expect(sent.json).toEqual({
+      displayNumber: "+51 987 654 321",
+      verifiedName: "Calzados Rosa",
+      registered: true,
+    })
     await settle()
     const [row] = await db.ownerDb
       .select()
@@ -390,6 +394,76 @@ describe("conectar con Facebook", () => {
     expect(sent.status).toBe(400)
     expect(sent.json.error.code).toBe("SIGNUP_NOT_BUSINESS_APP")
     expect(asked).toHaveLength(0)
+  })
+
+  it("un número nuevo se registra con un PIN de 6 dígitos que queda guardado cifrado", async () => {
+    let pin = ""
+    meta.set(`POST /v25.0/${NUMBER_ID}/register`, (_url, init) => {
+      pin = (JSON.parse(String(init.body)) as Json).pin
+      return json({ success: true })
+    })
+    const sent = await signup("rosa", { number: "new", businessApp: false })
+    expect(sent.status).toBe(200)
+    await settle()
+    expect(pin).toMatch(/^\d{6}$/)
+    const [row] = await db.ownerDb
+      .select()
+      .from(storeWhatsapp)
+      .where(eq(storeWhatsapp.storeId, storeId))
+    expect(row).toMatchObject({ businessApp: false, connectedWith: "facebook" })
+    expect(row?.registrationPinEnc).toBeTruthy()
+    expect(row?.registrationPinEnc).not.toContain(pin)
+    // Volver a registrar el mismo número usa el mismo PIN (Meta pide el que ya tiene).
+    let again = ""
+    meta.set(`POST /v25.0/${NUMBER_ID}/register`, (_url, init) => {
+      again = (JSON.parse(String(init.body)) as Json).pin
+      return json({ success: true })
+    })
+    expect((await signup("rosa", { number: "new" })).status).toBe(200)
+    await settle()
+    expect(again).toBe(pin)
+    const [connected] = await db.ownerDb
+      .select()
+      .from(storeWhatsapp)
+      .where(eq(storeWhatsapp.storeId, storeId))
+    // Si Meta no deja registrarlo, no se conecta y lo de antes sigue igual.
+    meta.set(`POST /v25.0/${NUMBER_ID}/register`, () =>
+      json({ error: { code: 100, message: "Invalid parameter" } }, 400),
+    )
+    const refused = await signup("rosa", { number: "new" })
+    expect(refused.json.error.code).toBe("SIGNUP_REGISTER")
+    const [left] = await db.ownerDb
+      .select()
+      .from(storeWhatsapp)
+      .where(eq(storeWhatsapp.storeId, storeId))
+    expect(left).toMatchObject({ connectedAt: connected!.connectedAt, lostAt: null })
+    // Si Meta no responde, queda «por registrar» (no sale nada) y la vuelta de cada hora reintenta
+    // con el mismo PIN.
+    meta.set(`POST /v25.0/${NUMBER_ID}/register`, () =>
+      json({ error: { code: 2, message: "Service temporarily unavailable" } }, 503),
+    )
+    const pending = await signup("rosa", { number: "new" })
+    expect(pending.status).toBe(200)
+    expect(pending.json.registered).toBe(false)
+    const status = await call("rosa", "GET", `${base}/whatsapp`)
+    expect(status.json.lost).toMatchObject({ reason: "not_registered" })
+    let retried = ""
+    meta.set(`POST /v25.0/${NUMBER_ID}/register`, (_url, init) => {
+      retried = (JSON.parse(String(init.body)) as Json).pin
+      return json({ success: true })
+    })
+    expect(await retryRegistrations(db.ownerDb, deps)).toEqual({ registered: 1, failed: 0 })
+    await settle()
+    expect(retried).toBe(pin)
+    const [registered] = await db.ownerDb
+      .select()
+      .from(storeWhatsapp)
+      .where(eq(storeWhatsapp.storeId, storeId))
+    expect(registered?.lostAt).toBeNull()
+    await db.ownerDb.delete(storeWhatsapp).where(eq(storeWhatsapp.storeId, storeId))
+    // Vuelve como estaba: el número de la app del celular.
+    expect((await signup()).status).toBe(200)
+    await settle()
   })
 
   it("un número de otra tienda no se conecta, sin decir cuál", async () => {
@@ -819,7 +893,13 @@ describe("los avisos del pedido", () => {
     expect(off.json.notices.find((n: Json) => n.notice === "payment").state).toBe("off")
     const stopped = await lateNotice("reminder", order!.id)
     const going = await lateNotice("on_the_way", order!.id)
+    // «Salió el envío» sale solo si el pedido sigue en camino al enviarlo.
+    await db.ownerDb
+      .update(saleOrder)
+      .set({ state: "on_the_way" })
+      .where(eq(saleOrder.id, order!.id))
     await sendWhatsApp(db.ownerDb, deps)
+    await db.ownerDb.update(saleOrder).set({ state: "to_pay" }).where(eq(saleOrder.id, order!.id))
     const sends = await db.ownerDb.select().from(whatsappSend)
     expect(sends.find((s) => s.messageId === stopped)).toMatchObject({
       state: "out_of_window",
@@ -827,6 +907,139 @@ describe("los avisos del pedido", () => {
     })
     expect(sends.find((s) => s.messageId === going)?.state).toBe("sent")
     await call("rosa", "PUT", `${base}/whatsapp/notices`, { notice: "payment", enabled: true })
+  })
+
+  it("antes de enviar se revisa el pedido de ahora: lo que ya no corresponde no sale y queda dicho", async () => {
+    const [order] = await db.ownerDb.select().from(saleOrder).where(eq(saleOrder.storeId, storeId))
+    templates = [
+      approved(
+        "gestoria_salio_envio",
+        "Hola, {{1}}. Tu pedido {{2}} de {{3}} salió hoy. Aquí sigues tu envío.",
+        true,
+      ),
+    ]
+    await db.ownerDb
+      .update(saleOrder)
+      .set({ state: "delivered" })
+      .where(eq(saleOrder.id, order!.id))
+    const stale = await lateNotice("on_the_way", order!.id)
+    asked.length = 0
+    await sendWhatsApp(db.ownerDb, deps)
+    const [send] = await db.ownerDb
+      .select()
+      .from(whatsappSend)
+      .where(eq(whatsappSend.messageId, stale))
+    expect(send).toMatchObject({
+      state: "rejected",
+      error: "Ya no correspondía: el pedido ya se entregó.",
+    })
+    expect(asked.filter((a) => a.url.pathname.endsWith("/messages"))).toHaveLength(0)
+    await db.ownerDb.update(saleOrder).set({ state: "to_pay" }).where(eq(saleOrder.id, order!.id))
+  })
+
+  it("de un pedido anulado sí sale la devolución (y que se anuló, y su comprobante)", async () => {
+    const [order] = await db.ownerDb.select().from(saleOrder).where(eq(saleOrder.storeId, storeId))
+    const before = order!.state
+    await db.ownerDb
+      .update(saleOrder)
+      .set({ state: "cancelled", cancelReason: "La clienta se arrepintió" })
+      .where(eq(saleOrder.id, order!.id))
+    const chat = await ensureChat()
+    const [saved] = await db.ownerDb
+      .insert(conversationMessage)
+      .values({
+        storeId,
+        conversationId: chat.id,
+        author: "person",
+        actorUserId: "system:orders",
+        text: "Te devolvimos S/ 120 de tu pedido.",
+        delivery: "unsent",
+        detail: { orderNotice: "refunded", orderId: order!.id },
+      })
+      .returning({ id: conversationMessage.id })
+    asked.length = 0
+    await sendWhatsApp(db.ownerDb, deps)
+    const [send] = await db.ownerDb
+      .select()
+      .from(whatsappSend)
+      .where(eq(whatsappSend.messageId, saved!.id))
+    expect(send?.state).toBe("sent")
+    expect(asked.filter((a) => a.url.pathname.endsWith("/messages"))).toHaveLength(1)
+    await db.ownerDb
+      .update(saleOrder)
+      .set({ state: before, cancelReason: null })
+      .where(eq(saleOrder.id, order!.id))
+  })
+
+  it("pasadas 24 horas, un aviso sin mensaje aprobado no espera y queda en la historia del pedido", async () => {
+    const [order] = await db.ownerDb.select().from(saleOrder).where(eq(saleOrder.storeId, storeId))
+    const messageId = await lateNotice("changed", order!.id)
+    await sendWhatsApp(db.ownerDb, deps)
+    const [send] = await db.ownerDb
+      .select()
+      .from(whatsappSend)
+      .where(eq(whatsappSend.messageId, messageId))
+    expect(send?.state).toBe("out_of_window")
+    expect(send?.error).toMatch(/^No se pudo avisar por WhatsApp: pasaron 24 horas/)
+  })
+
+  it("«Esperando un mensaje aprobado» vence a las 72 horas", async () => {
+    const [order] = await db.ownerDb.select().from(saleOrder).where(eq(saleOrder.storeId, storeId))
+    templates = []
+    const fresh = await lateNotice("reminder", order!.id)
+    const old = await lateNotice("reminder", order!.id)
+    await db.ownerDb
+      .update(conversationMessage)
+      .set({ createdAt: new Date(Date.now() - 73 * 3_600_000) })
+      .where(eq(conversationMessage.id, old))
+    // Lo escrito antes de conectar no sale: el número se conectó «antes».
+    await db.ownerDb
+      .update(storeWhatsapp)
+      .set({ connectedAt: new Date(Date.now() - 80 * 3_600_000) })
+      .where(eq(storeWhatsapp.storeId, storeId))
+    await sendWhatsApp(db.ownerDb, deps)
+    const sends = await db.ownerDb
+      .select()
+      .from(whatsappSend)
+      .where(inArray(whatsappSend.messageId, [fresh, old]))
+    expect(sends.find((s) => s.messageId === fresh)?.state).toBe("waiting_template")
+    expect(sends.find((s) => s.messageId === old)).toMatchObject({
+      state: "out_of_window",
+      error: "No se pudo avisar por WhatsApp: el mensaje aprobado no llegó en 3 días.",
+    })
+  })
+
+  it("si Meta frena por ritmo, no salió: queda para la vuelta siguiente sin caer al texto", async () => {
+    const chat = await ensureChat()
+    meta.set(`POST /v25.0/${NUMBER_ID}/messages`, () =>
+      json({ error: { code: 4, message: "Application request limit reached" } }, 400),
+    )
+    const [saved] = await db.ownerDb
+      .insert(conversationMessage)
+      .values({
+        storeId,
+        conversationId: chat.id,
+        author: "person",
+        actorUserId: "u-rosa",
+        text: "Te escribo en un momento",
+        delivery: "unsent",
+      })
+      .returning({ id: conversationMessage.id })
+    await sendWhatsApp(db.ownerDb, deps)
+    const tries = asked.filter((a) => a.url.pathname.endsWith("/messages")).length
+    expect(tries).toBeGreaterThan(0)
+    const [send] = await db.ownerDb
+      .select()
+      .from(whatsappSend)
+      .where(eq(whatsappSend.messageId, saved!.id))
+    expect(send).toBeUndefined()
+    metaAsUsual()
+    await sendWhatsApp(db.ownerDb, deps)
+    const [after] = await db.ownerDb
+      .select()
+      .from(whatsappSend)
+      .where(eq(whatsappSend.messageId, saved!.id))
+    expect(after?.state).toBe("sent")
   })
 
   it("la tienda ajusta las palabras: va a revisión con otro nombre y el botón no se toca", async () => {

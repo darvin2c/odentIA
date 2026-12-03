@@ -552,10 +552,12 @@ export const HELP_SCREENS = {
     path: "/settings/integrations/whatsapp",
     opens: "settings",
     purpose:
-      "Conectar el número de WhatsApp de la tienda con «Conectar con Facebook» sin perder la app WhatsApp Business del celular, ver si está conectado o se cayó, volver a conectarlo, cambiar de número o desconectarlo, y ver sus mensajes de los últimos 7 días.",
+      "Conectar el número de WhatsApp de la tienda con «Conectar con Facebook»: el WhatsApp Business del celular o «Un número nuevo»; o con tu propia app de Meta. Ver si está conectado o se cayó, volver a conectarlo, cambiar de número, encender o pausar a Sofi, o desconectarlo, y ver sus mensajes de los últimos 7 días.",
     terms: [
       "WhatsApp",
       "número",
+      "número nuevo",
+      "propia app de Meta",
       "conectar",
       "conectar con Facebook",
       "se cayó",
@@ -563,6 +565,97 @@ export const HELP_SCREENS = {
       "desconectar",
       "WhatsApp Business",
       "código",
+    ],
+  },
+  instagram: {
+    label: "Instagram",
+    path: "/settings/integrations/instagram",
+    opens: "settings",
+    purpose:
+      "Conectar el Instagram de la tienda con «Conectar con Instagram», sin página de Facebook; ver si está conectado o se cayó, volver a conectarlo, permitir publicar, encender o pausar a Sofi, o desconectarlo. También con tu propia app de Meta.",
+    terms: [
+      "Instagram",
+      "conectar con Instagram",
+      "cuenta profesional",
+      "permitir acceso a los mensajes",
+      "se cayó",
+      "volver a conectar",
+      "desconectar",
+      "propia app de Meta",
+    ],
+  },
+  messenger: {
+    label: "Messenger",
+    path: "/settings/integrations/messenger",
+    opens: "settings",
+    purpose:
+      "Conectar la página de Facebook de la tienda con «Conectar con Facebook», elegir cuál es la página, cambiarla, permitir publicar, elegir la cuenta de anuncios, ver si se cayó y volver a conectarla, o desconectarla. También con tu propia app de Meta.",
+    terms: [
+      "Messenger",
+      "página de Facebook",
+      "conectar con Facebook",
+      "cambiar de página",
+      "permitir publicar",
+      "cuenta de anuncios",
+      "se cayó",
+      "volver a conectar",
+      "desconectar",
+      "propia app de Meta",
+    ],
+  },
+  ownAppWhatsApp: {
+    label: "WhatsApp con tu propia app",
+    path: "/settings/integrations/whatsapp/own-app",
+    opens: "settings",
+    purpose:
+      "La guía de cuatro pasos para conectar WhatsApp con tu propia app de Meta: crear la app, pegar su identificador y su clave secreta, copiar la dirección de avisos y el código de verificación, y pegar los datos del número.",
+    terms: [
+      "WhatsApp",
+      "propia app de Meta",
+      "app propia",
+      "clave secreta",
+      "identificador de la app",
+      "webhook",
+      "dirección de avisos",
+      "código de verificación",
+      "clave que no vence",
+    ],
+  },
+  ownAppInstagram: {
+    label: "Instagram con tu propia app",
+    path: "/settings/integrations/instagram/own-app",
+    opens: "settings",
+    purpose:
+      "La guía de cuatro pasos para conectar Instagram con tu propia app de Meta: crear la app, pegar su identificador y su clave secreta, copiar la dirección de avisos y el código de verificación, y pegar la clave de la página.",
+    terms: [
+      "Instagram",
+      "propia app de Meta",
+      "app propia",
+      "clave secreta",
+      "identificador de la app",
+      "webhook",
+      "dirección de avisos",
+      "código de verificación",
+      "clave que no vence",
+    ],
+  },
+  ownAppMessenger: {
+    label: "Messenger con tu propia app",
+    path: "/settings/integrations/messenger/own-app",
+    opens: "settings",
+    purpose:
+      "La guía de cuatro pasos para conectar Messenger con tu propia app de Meta: crear la app, pegar su identificador y su clave secreta, copiar la dirección de avisos y el código de verificación, y pegar la clave de la página.",
+    terms: [
+      "Messenger",
+      "página de Facebook",
+      "propia app de Meta",
+      "app propia",
+      "clave secreta",
+      "identificador de la app",
+      "webhook",
+      "dirección de avisos",
+      "código de verificación",
+      "clave que no vence",
     ],
   },
   whatsappProfile: {
@@ -1850,6 +1943,15 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
         screen: "inicio",
       },
       {
+        id: "mis-clinicas",
+        q: "¿Puedo abrir mi clínica de odentIA, latidIA o vistIA desde gestorIA?",
+        a: [
+          "Sí: tu cuenta es la misma en todas las apps. En «Elige tu tienda», debajo de tus tiendas, «También tienes» muestra tus clínicas, consultorios y ópticas, una fila por app; si tienes varios en una app, se abren al tocarla. También están al tocar el nombre de tu tienda, arriba del menú. Se abren en su app con tu misma sesión, sin pedirte la clave. Lo de la clínica se hace allá.",
+        ],
+        needs: "sales.handle",
+        screen: "configuracion",
+      },
+      {
         id: "medios-de-pago",
         q: "¿Cómo agrego mi billetera (Yape, Plin…) o una cuenta para transferencias?",
         a: [
@@ -1895,7 +1997,7 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
         id: "integraciones",
         q: "¿Dónde veo las cuentas conectadas de mi tienda?",
         a: [
-          "En Configuración, en Integraciones. Arriba, «Conectado», con tus chats y la pasarela con que cobras en línea, cada uno con su estado y su página. «Agregar conexión» abre lo que falta: WhatsApp, Instagram y Messenger, y las pasarelas (Mercado Pago, Culqi, Izipay y Niubiz), cada una con los países donde cobra. Para Instagram, usa la página vinculada a la cuenta profesional. El dueño o un administrador conecta y cambia.",
+          "En Configuración, en Integraciones. Arriba, «Tus chats con clientas»: WhatsApp, Instagram y Messenger siempre a la vista, cada uno con su estado y un solo botón («Conectar», «Ver» o «Volver a conectar») que lleva a su página. Debajo, la pasarela con que cobras en línea. «Agregar conexión» abre las pasarelas (Mercado Pago, Culqi, Izipay y Niubiz), cada una con los países donde cobra. Instagram se conecta sin página de Facebook. El dueño o un administrador conecta y cambia.",
           "El estado viene de la conexión: Falta un paso (falta el pago de prueba), Modo prueba, Conectado, Revisar conexión o Se cayó. Si no se pudo consultar, reintenta: eso no significa que se haya caído. Las agencias siguen en Entregas y Despachos.",
         ],
         needs: "settings",
@@ -1973,13 +2075,96 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
         id: "whatsapp",
         q: "¿Cómo conecto el WhatsApp de mi tienda?",
         a: [
-          "En Configuración, en Integraciones, abre WhatsApp. Antes del botón ves lo que cambia en tu celular: sigues usando tu app WhatsApp Business con el mismo número, lo que escribas desde el celular también se ve en la Bandeja y tus chats de antes se quedan en tu celular. Si tu número está en el WhatsApp normal, pásalo antes a WhatsApp Business.",
-          "Toca «Conectar con Facebook»: se abre la ventana de Meta encima de gestorIA. Entras con tu Facebook, eliges tu negocio y el número de tu tienda, y Meta te muestra un código y te dice dónde tocar en tu app. Al terminar, la página pasa sola a «Conectado». gestorIA nunca ve tu contraseña.",
-          "Conectado, lo que te escriben llega a gestorIA y, si Sofi está encendida, ella responde desde tu número; si está apagada, la conversación espera a una persona. Mientras Sofi prepara su respuesta, tu clienta ve que le están escribiendo. Sofi solo puede escribir dentro de las 24 horas del último mensaje de la clienta: después salen los avisos del pedido aprobados o eliges un mensaje aprobado en la Bandeja.",
+          "En Configuración, en Integraciones, abre WhatsApp. Primero eliges qué número conectas: el WhatsApp Business de tu celular (viene marcado) o «Un número nuevo», un chip o un fijo que no usa WhatsApp, al que le llega un código por SMS o llamada. Con el celular, en «Lo que cambia en tu celular» ves que sigues usando tu app con el mismo número, que lo que escribas ahí también se ve en la Bandeja y que tus chats de antes se quedan en tu celular. Si tu número está en el WhatsApp normal, pásalo antes a WhatsApp Business.",
+          "Toca «Conectar con Facebook»: se abre la ventana de Meta encima de gestorIA. Entras con tu Facebook, eliges tu negocio y el número de tu tienda, y Meta te guía con lo que sigue. Si cierras la ventana sin querer, «Abrir la ventana otra vez». Al terminar, la página pasa sola a «Conectado» y dice cómo probarlo: escríbele a tu número desde otro celular. gestorIA nunca ve tu contraseña.",
+          "Conectado, la página dice si Sofi está encendida (se enciende para toda la tienda y responde también a tus clientas de siempre) y «Pausar Sofi» o «Encender Sofi» lo cambia ahí mismo. Pasadas las 24 horas, Meta cobra cada aviso del pedido y pide un medio de pago.",
+          "Si Sofi está encendida, responde desde tu número; si no, la conversación espera a una persona. Mientras prepara su respuesta, tu clienta ve que le están escribiendo. Solo escribe dentro de las 24 horas del último mensaje de la clienta: después salen los avisos del pedido aprobados o eliges un mensaje aprobado en la Bandeja.",
           "Si se cae (por ejemplo, si pasan dos semanas sin abrir la app del celular), la página dice «Se cayó» con el motivo, te llega un aviso al celular si lo activaste y la Bandeja lo muestra arriba. «Volver a conectar» son los mismos pasos y no pierdes nada. «Desconectar» deja de recibir y de responder por WhatsApp; las conversaciones que ya llegaron se quedan y tu número no cambia.",
         ],
         needs: "settings",
         screen: "whatsapp",
+      },
+      {
+        id: "instagram",
+        q: "¿Cómo conecto el Instagram de mi tienda?",
+        a: [
+          "En Configuración, en Integraciones, abre Instagram. No necesitas página de Facebook. Antes del botón, revisa en tu Instagram que la cuenta sea profesional (de empresa o de creador; si es personal, se cambia gratis en Configuración › Tipo de cuenta) y que esté encendido «Permitir acceso a los mensajes» (Configuración › Mensajes y respuestas a historias › Controles de mensajes › Herramientas conectadas). Si falta, Instagram conecta pero no manda los mensajes.",
+          "Toca «Conectar con Instagram», entra con el correo y la contraseña de tu Instagram y permite lo que te pide. Vuelves a la misma página, ya conectada, con cómo probarlo: escríbele desde otra cuenta de Instagram. La conexión se renueva sola. Si algo no se pudo, la página lo dice con el motivo y el siguiente paso.",
+          "Conectada, también ves quién la conectó y cuándo, si Sofi responde por Instagram («Pausar Sofi» o «Encender Sofi») y «Desconectar», que pide confirmación: lo que ya llegó se queda y puedes volver a conectarla. Si se cae, arriba dice qué pasó y «Volver a conectar».",
+        ],
+        needs: "settings",
+        screen: "instagram",
+      },
+      {
+        id: "messenger",
+        q: "¿Cómo conecto la página de Facebook de mi tienda (Messenger)?",
+        a: [
+          "En Configuración, en Integraciones, abre Messenger. Tienes que ser administradora de la página. Toca «Conectar con Facebook», marca la página de tu tienda y acepta todo lo que te pide: si quitas un permiso, Facebook no conecta nada. ¿No tienes página? No hace falta crearla: puedes vender por WhatsApp e Instagram.",
+          "Al volver, eliges «¿Cuál es la página de tu tienda?»: una tienda tiene una sola página. Una página que ya está en otra tienda se ve pero no se puede elegir. Si la página tiene un Instagram unido y aún no conectaste el tuyo, viene marcado «Conectar también» con «Recomendado» y puedes desmarcarlo. Toca «Conectar esta página».",
+          "Conectada, en «Lo que dejaste hacer a gestorIA» ves qué permisos tiene: recibir mensajes, publicar tus promociones («Permitir publicar» lo pide aparte, y si dices que no, los mensajes siguen igual) y anunciar, donde eliges la cuenta de anuncios de una lista. «Cambiar de página» vuelve a abrir Facebook y «Desconectar» pide confirmación.",
+        ],
+        needs: "settings",
+        screen: "messenger",
+      },
+      {
+        id: "app-propia-whatsapp",
+        q: "¿Qué es conectar WhatsApp con mi propia app de Meta?",
+        a: [
+          "Es otro camino para conectar WhatsApp, aparte del botón: usas tu propia app de Meta, tu cuenta y tus claves, y gestorIA solo recibe y responde los mensajes. Sirve si ya tienes tu app o no puedes esperar a que el botón esté listo. Se llega desde la página de WhatsApp, abajo, con «Conectar con tu propia app de Meta».",
+          "Si es tu primera vez en Meta para desarrolladores, Soporte te ayuda a armarla, paso a paso: «Pedir ayuda a Soporte» abre un correo. El dueño o un administrador lo hace.",
+        ],
+        needs: "settings",
+        screen: "ownAppWhatsApp",
+      },
+      {
+        id: "app-propia-whatsapp-pasos",
+        q: "¿Cuáles son los pasos para conectar WhatsApp con mi app?",
+        a: [
+          "Son cuatro, en orden, y cada uno dice «¿Dónde lo encuentro?». 1. Creas tu app en Meta. 2. Pegas el identificador y la clave secreta de tu app (32 letras y números). 3. Copias la dirección de avisos y el código de verificación en tu app y tocas «Verificar y guardar» en Meta: la página se pone al día sola. 4. Pegas el identificador del número, el de la cuenta de WhatsApp Business y una clave que no vence.",
+          "Si la clave vence, gestorIA lo dice antes de guardar, con la fecha: genera otra con «Nunca». Un paso guardado queda en verde, y el paso 3 confirma con Meta. «Volver al botón» te devuelve a la página de WhatsApp.",
+        ],
+        needs: "settings",
+        screen: "ownAppWhatsApp",
+      },
+      {
+        id: "app-propia-instagram",
+        q: "¿Qué es conectar Instagram con mi propia app de Meta?",
+        a: [
+          "Es otro camino para conectar Instagram, aparte del botón: usas tu propia app de Meta, tu cuenta y tus claves, y gestorIA solo recibe y responde los mensajes. Sirve si ya tienes tu app o no puedes esperar a que el botón esté listo. Se llega desde la página de Instagram, abajo, con «Conectar con tu propia app de Meta».",
+          "Si es tu primera vez en Meta para desarrolladores, Soporte te ayuda a armarla, paso a paso: «Pedir ayuda a Soporte» abre un correo. El dueño o un administrador lo hace. Para que lleguen los mensajes de tus clientas, tu app tiene que estar publicada: mientras está en desarrollo, solo llegan los de personas con un rol en tu app.",
+        ],
+        needs: "settings",
+        screen: "ownAppInstagram",
+      },
+      {
+        id: "app-propia-instagram-pasos",
+        q: "¿Cuáles son los pasos para conectar Instagram con mi app?",
+        a: [
+          "Son cuatro, en orden, y cada uno dice «¿Dónde lo encuentro?». 1. Creas tu app en Meta. 2. Pegas el identificador y la clave secreta de tu app (32 letras y números). 3. Copias la dirección de avisos y el código de verificación en tu app y tocas «Verificar y guardar» en Meta: la página se pone al día sola. 4. Pegas la clave de la página unida a tu Instagram, de las que no vencen: con tu propia app, Instagram usa esa página.",
+          "Si la clave vence, gestorIA lo dice antes de guardar, con la fecha: genera otra con «Nunca». Un paso guardado queda en verde, y el paso 3 confirma con Meta. «Volver al botón» te devuelve a la página de Instagram.",
+        ],
+        needs: "settings",
+        screen: "ownAppInstagram",
+      },
+      {
+        id: "app-propia-messenger",
+        q: "¿Qué es conectar Messenger con mi propia app de Meta?",
+        a: [
+          "Es otro camino para conectar Messenger, aparte del botón: usas tu propia app de Meta, tu cuenta y tus claves, y gestorIA solo recibe y responde los mensajes. Sirve si ya tienes tu app o no puedes esperar a que el botón esté listo. Se llega desde la página de Messenger, abajo, con «Conectar con tu propia app de Meta».",
+          "Si es tu primera vez en Meta para desarrolladores, Soporte te ayuda a armarla, paso a paso: «Pedir ayuda a Soporte» abre un correo. El dueño o un administrador lo hace. Para que lleguen los mensajes de tus clientas, tu app tiene que estar publicada: mientras está en desarrollo, solo llegan los de personas con un rol en tu app.",
+        ],
+        needs: "settings",
+        screen: "ownAppMessenger",
+      },
+      {
+        id: "app-propia-messenger-pasos",
+        q: "¿Cuáles son los pasos para conectar Messenger con mi app?",
+        a: [
+          "Son cuatro, en orden, y cada uno dice «¿Dónde lo encuentro?». 1. Creas tu app en Meta. 2. Pegas el identificador y la clave secreta de tu app (32 letras y números). 3. Copias la dirección de avisos y el código de verificación en tu app y tocas «Verificar y guardar» en Meta: la página se pone al día sola. 4. Pegas la clave de tu página, de las que no vencen.",
+          "Si la clave vence, gestorIA lo dice antes de guardar, con la fecha: genera otra con «Nunca». Un paso guardado queda en verde, y el paso 3 confirma con Meta. «Volver al botón» te devuelve a la página de Messenger.",
+        ],
+        needs: "settings",
+        screen: "ownAppMessenger",
       },
       {
         id: "whatsapp-perfil",
@@ -2192,7 +2377,7 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
         id: "argos-como-salen",
         q: "¿Cuándo salen los mensajes de Argos?",
         a: [
-          "Argos sigue el horario y los topes de la tienda. Si la clienta escribió en las últimas 24 horas, Sofi puede responder en el chat. Pasadas las 24 horas se necesita una plantilla. Mientras WhatsApp esté desconectado, los mensajes quedan escritos en su conversación, en cola.",
+          "Argos sigue el horario y los topes de la tienda. Si la clienta escribió en las últimas 24 horas, Sofi puede responder en el chat. Pasadas las 24 horas se necesita una plantilla. Mientras WhatsApp esté desconectado no sale nada, y lo escrito en ese tiempo no se envía al volver a conectar: revisa la Bandeja y escríbele de nuevo.",
         ],
         needs: "reports.view",
         screen: "argos",
@@ -2218,7 +2403,7 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
         id: "promocion-meta-apagado",
         q: "¿Por qué la promoción dice «Apagado» y no me deja publicar?",
         a: [
-          "Publicar y anunciar se encienden según los permisos que le diste a gestorIA al conectar tu página, no con un interruptor. Si tu conexión es solo para mensajes, la promoción lo dice. Entra a Integraciones: ahí ves qué permisos tiene cada conexión, eliges tu cuenta de anuncios con «Guardar la cuenta» y, si los cambiaste en Meta, tocas «Revisar permisos».",
+          "Publicar y anunciar se encienden según los permisos que le diste a gestorIA al conectar tu página, no con un interruptor. Si tu conexión es solo para mensajes, la promoción lo dice. Entra a Integraciones, a Messenger o Instagram: en «Lo que dejaste hacer a gestorIA» ves qué permisos tiene, «Permitir publicar» lo da aparte y la cuenta de anuncios (en Messenger) se elige de una lista con «Guardar la cuenta».",
           "Mientras tanto, «Copiar el texto» y «Descargar la imagen» sirven siempre: publicas tú y el link de la promoción igual cuenta quién entra y compra.",
         ],
         needs: "settings",
@@ -2283,7 +2468,7 @@ export const ARGOS_HELP_WAITING: HelpGroup = {
       id: "argos-como-salen",
       q: "¿Cuándo salen los mensajes de Argos?",
       a: [
-        "Argos sigue el horario y los topes de la tienda. Si la clienta escribió en las últimas 24 horas, Sofi puede responder en el chat. Pasadas las 24 horas se necesita una plantilla. Mientras WhatsApp esté desconectado, los mensajes quedan escritos en su conversación, en cola.",
+        "Argos sigue el horario y los topes de la tienda. Si la clienta escribió en las últimas 24 horas, Sofi puede responder en el chat. Pasadas las 24 horas se necesita una plantilla. Mientras WhatsApp esté desconectado no sale nada, y lo escrito en ese tiempo no se envía al volver a conectar: revisa la Bandeja y escríbele de nuevo.",
       ],
       needs: "reports.view",
       screen: "reportes",

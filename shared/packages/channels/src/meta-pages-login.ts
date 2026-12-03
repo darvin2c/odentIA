@@ -86,6 +86,9 @@ export interface SharedPage {
   instagram: { id: string; username: string | null } | null
 }
 
+/** Tope de partes de páginas: nadie administra miles y un cursor que no avanza no debe colgar la lectura. */
+const MAX_PAGES_OF_PAGES = 20
+
 /** Las páginas que la persona marcó en la ventana, con su clave y su Instagram. */
 export async function listSharedPages(
   app: Pick<MetaPlatformApp, "graphVersion">,
@@ -93,10 +96,26 @@ export async function listSharedPages(
   deps: ChannelAdapterDeps,
 ): Promise<SharedPage[]> {
   const fields = "id,name,access_token,instagram_business_account{id,username}"
-  const answer = await graph("paginas", `${base(app)}/me/accounts?fields=${encodeURIComponent(fields)}&limit=100`, { method: "GET", token: userToken }, deps)
-  if (answer.status >= 400) throw failure("paginas", answer)
-  const data = answer.json && typeof answer.json === "object" && "data" in answer.json ? answer.json.data : null
-  if (!Array.isArray(data)) throw new MetaSignupError("paginas", answer.status, null, "Meta respondió sin las páginas")
+  // Quien administra muchas páginas las recibe por partes: se sigue el cursor
+  // (`paging.cursors.after`) en vez de `paging.next`, que trae la clave en la dirección.
+  const data: unknown[] = []
+  const seen = new Set<string>()
+  let after: string | null = null
+  for (let page = 0; page < MAX_PAGES_OF_PAGES; page++) {
+    const query = `fields=${encodeURIComponent(fields)}&limit=100${after ? `&after=${encodeURIComponent(after)}` : ""}`
+    const answer = await graph("paginas", `${base(app)}/me/accounts?${query}`, { method: "GET", token: userToken }, deps)
+    if (answer.status >= 400) throw failure("paginas", answer)
+    const rows = answer.json && typeof answer.json === "object" && "data" in answer.json ? answer.json.data : null
+    if (!Array.isArray(rows)) throw new MetaSignupError("paginas", answer.status, null, "Meta respondió sin las páginas")
+    data.push(...rows)
+    const paging: unknown = (answer.json as { paging?: unknown }).paging
+    const next = paging && typeof paging === "object" && "next" in paging && typeof paging.next === "string" && paging.next
+    const cursors = paging && typeof paging === "object" && "cursors" in paging ? paging.cursors : null
+    const cursor = cursors && typeof cursors === "object" && "after" in cursors && typeof cursors.after === "string" ? cursors.after : ""
+    if (!next || !cursor || seen.has(cursor)) break
+    seen.add(cursor)
+    after = cursor
+  }
   return data.flatMap((row: unknown): SharedPage[] => {
     if (!row || typeof row !== "object") return []
     const page = row as Record<string, unknown>

@@ -226,7 +226,10 @@ export function configSectionOf(path: string): ConfigSection | null {
     path === "/settings/integrations/tax" ||
     path === "/settings/integrations/whatsapp" ||
     path === "/settings/integrations/whatsapp/profile" ||
-    path === "/settings/integrations/whatsapp/notices"
+    path === "/settings/integrations/whatsapp/notices" ||
+    path === "/settings/integrations/instagram" ||
+    path === "/settings/integrations/messenger" ||
+    /^\/settings\/integrations\/(whatsapp|instagram|messenger)\/own-app$/.test(path)
       ? SECTIONS.integraciones.path
       : path
   return (

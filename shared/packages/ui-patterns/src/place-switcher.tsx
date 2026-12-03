@@ -13,10 +13,14 @@ import {
   DropdownMenuItem,
   DropdownMenuLabel,
   DropdownMenuSeparator,
+  DropdownMenuSub,
+  DropdownMenuSubContent,
+  DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from "@odentia/ui"
-import { Check, ChevronsUpDown } from "lucide-react"
+import { ArrowUpRight, Check, ChevronsUpDown } from "lucide-react"
 import { Fragment, type ReactNode } from "react"
+import { AppMark, placesCount } from "./also-have.js"
 
 /**
  * Un lugar donde trabaja la persona: una clínica dental, un consultorio, una óptica o una
@@ -128,7 +132,15 @@ function ActionItem({ action }: { action: PlaceAction }) {
   return <DropdownMenuItem onClick={action.onSelect}>{content}</DropdownMenuItem>
 }
 
-function PlaceItem({ place, current, withKind }: { place: Place; current: boolean; withKind: boolean }) {
+function PlaceItem({
+  place,
+  current,
+  withKind,
+}: {
+  place: Place
+  current: boolean
+  withKind: boolean
+}) {
   // El nombre accesible dice lo que se ve: el lugar, su rol y si es el actual. Con grupos, también
   // qué es: el título del grupo no se anuncia en cada fila.
   const label = `${place.name}, ${withKind ? `${BRAND_PLACES[place.brand].one}, ` : ""}${place.role}${current ? ", lugar actual" : ""}`
@@ -160,6 +172,27 @@ function PlaceItem({ place, current, withKind }: { place: Place; current: boolea
   )
 }
 
+/** Un lugar de otra app: su marca, el nombre, la app y el rol, y que se abre allá (↗). */
+function ElsewhereItem({ place }: { place: Place }) {
+  const app = BRAND_NAMES[place.brand]
+  return (
+    <DropdownMenuItem
+      aria-label={`${place.name}, ${BRAND_PLACES[place.brand].one}, ${place.role}. Abrir en ${app}`}
+      className="min-h-11 sm:min-h-9"
+      render={(menuProps) => (
+        <a href={place.href} {...menuProps}>
+          {menuProps.children}
+        </a>
+      )}
+    >
+      <AppMark brand={place.brand} className="size-5 rounded-md text-[10px]" />
+      <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">{place.name}</span>
+      <span className="shrink-0 text-xs font-normal text-muted-foreground">{app}</span>
+      <ArrowUpRight aria-hidden className="text-muted-foreground" />
+    </DropdownMenuItem>
+  )
+}
+
 /**
  * El selector de lugares de la barra lateral (`switcher` de `AppShell`), igual en todas las apps
  * (lienzo «Una cuenta, todas las apps», tablero 7). El botón dice dónde está la persona: el nombre
@@ -185,30 +218,59 @@ export function PlaceSwitcher({
   if (actions.length > 0)
     sections.push(actions.map((action) => <ActionItem key={action.label} action={action} />))
   if (showPlaces) {
-    sections.push(
-      grouped
-        ? groups.map((group) => (
-            <DropdownMenuGroup key={group.brand}>
-              <DropdownMenuLabel
-                className="flex items-center gap-2 pt-2 pb-1 text-xs font-semibold"
-                style={{ color: `var(--app-${group.brand})` }}
-              >
-                <span
-                  aria-hidden
-                  className="size-2 shrink-0 rounded-full"
-                  style={{ background: `var(--app-${group.brand})` }}
-                />
-                {BRAND_PLACES[group.brand].many} · {BRAND_NAMES[group.brand]}
-              </DropdownMenuLabel>
-              {group.places.map((place) => (
-                <PlaceItem key={place.id} place={place} current={place.id === current.id} withKind={grouped} />
-              ))}
-            </DropdownMenuGroup>
-          ))
-        : places.map((place) => (
-            <PlaceItem key={place.id} place={place} current={place.id === current.id} withKind={grouped} />
-          )),
-    )
+    const own = groups.find((group) => group.brand === current.brand)?.places ?? []
+    const others = groups.filter((group) => group.brand !== current.brand)
+    // Lo de esta app primero; con lugares en otras apps lleva su título («Tus tiendas»).
+    if (own.some((place) => place.id !== current.id)) {
+      const items = own.map((place) => (
+        <PlaceItem
+          key={place.id}
+          place={place}
+          current={place.id === current.id}
+          withKind={false}
+        />
+      ))
+      sections.push(
+        grouped ? (
+          <DropdownMenuGroup key="own">
+            <DropdownMenuLabel className="pt-2 pb-1 text-xs font-semibold">
+              Tus {BRAND_PLACES[current.brand].many.toLowerCase()}
+            </DropdownMenuLabel>
+            {items}
+          </DropdownMenuGroup>
+        ) : (
+          items
+        ),
+      )
+    }
+    // «También tienes»: una entrada por app. Un lugar se abre directo; varios, en su submenú.
+    if (others.length > 0)
+      sections.push(
+        <DropdownMenuGroup key="others">
+          <DropdownMenuLabel className="pt-2 pb-1 text-xs font-semibold">
+            También tienes
+          </DropdownMenuLabel>
+          {others.map((group) =>
+            group.places.length === 1 && group.places[0] ? (
+              <ElsewhereItem key={group.brand} place={group.places[0]} />
+            ) : (
+              <DropdownMenuSub key={group.brand}>
+                <DropdownMenuSubTrigger className="min-h-11 sm:min-h-9">
+                  <AppMark brand={group.brand} className="size-5 rounded-md text-[10px]" />
+                  <span className="flex-1">
+                    {BRAND_NAMES[group.brand]} · {placesCount(group.brand, group.places.length)}
+                  </span>
+                </DropdownMenuSubTrigger>
+                <DropdownMenuSubContent className="min-w-56">
+                  {group.places.map((place) => (
+                    <PlaceItem key={place.id} place={place} current={false} withKind />
+                  ))}
+                </DropdownMenuSubContent>
+              </DropdownMenuSub>
+            ),
+          )}
+        </DropdownMenuGroup>,
+      )
   }
   if (footerActions.length > 0)
     sections.push(footerActions.map((action) => <ActionItem key={action.label} action={action} />))

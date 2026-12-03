@@ -466,7 +466,7 @@ it("el aviso de un envío fallido trae el motivo: en palabras si se conoce, con 
     statuses: [
       failed("wamid.PAGO", { code: 131042, title: "Business eligibility payment issue" }),
       failed("wamid.SINWA", { code: 131026, title: "Message undeliverable" }),
-      failed("wamid.OTRO", { code: 131047, title: "Re-engagement message" }),
+      failed("wamid.OTRO", { code: 131999, title: "Algo nuevo" }),
     ],
   })
   expect(result.statuses).toEqual([
@@ -478,7 +478,7 @@ it("el aviso de un envío fallido trae el motivo: en palabras si se conoce, con 
       error: expect.stringMatching(/no tenga WhatsApp/),
       notOnWhatsApp: true,
     },
-    { externalMessageId: "wamid.OTRO", status: "failed", error: "131047: Re-engagement message" },
+    { externalMessageId: "wamid.OTRO", status: "failed", error: "131999: Algo nuevo" },
   ])
   expect(result.statuses[1]?.error).not.toMatch(/undeliverable|131026/i)
 })
@@ -685,9 +685,9 @@ it("a quien oculta su número se le bloquea por su BSUID, en `user_id` (ADR 0110
 })
 
 // Cargas con la forma oficial de Cloud API (mensajes audio, video y sticker).
-it("la nota de voz, el audio y el video entran como media; el sticker no entra", () => {
+it("la nota de voz, el audio y el video entran como media; el sticker entra como una línea", () => {
   const contacts = [{ profile: { name: "Ana Paz" }, wa_id: "51999000111" }]
-  const metadata = { display_phone_number: "51992154378", phone_number_id: "123456789" }
+  const metadata = { display_phone_number: "51992154378", phone_number_id: "PNID" }
   const base = { from: "51999000111", timestamp: "1760000000" }
   const got = parse({
     messaging_product: "whatsapp",
@@ -727,6 +727,7 @@ it("la nota de voz, el audio y el video entran como media; el sticker no entra",
       "wamid.video",
       { type: "media", mediaExternalId: "media-video", mimeType: "video/mp4", caption: "Así sangra" },
     ],
+    ["wamid.sticker", { type: "text", text: "[Envió un sticker]" }],
   ])
   expect(got.messages[2]?.senderDisplayName).toBe("Ana Paz")
 })
@@ -994,4 +995,126 @@ it("fetchMedia con tope: no baja lo que pasa de él y espera como mucho su tiemp
       media: { maxBytes: 32, timeoutMs: 20_000 },
     }),
   ).rejects.toThrow(/pesa más/)
+})
+
+// --------------------------------------------- arreglos de los adaptadores ---
+
+it("el aviso de la conexión descarta los cambios de otro número, y deja pasar los que no traen número", () => {
+  const message = (id: string, phone: string) => ({
+    field: "messages",
+    value: { metadata: { phone_number_id: phone }, messages: [{ from: "51999000111", id, timestamp: "1760000000", type: "text", text: { body: id } }] },
+  })
+  const rawBody = JSON.stringify({
+    entry: [
+      {
+        id: "WABA1",
+        changes: [
+          message("wamid.mio", "PNID"),
+          message("wamid.ajeno", "OTRO"),
+          { field: "message_template_status_update", value: { event: "APPROVED", message_template_name: "x", message_template_language: "es" } },
+        ],
+      },
+    ],
+  })
+  const mine = whatsappCloudApiAdapter.parseWebhook({ headers: {}, rawBody, config: fx.config })
+  expect(mine.messages.map((m) => m.externalMessageId)).toEqual(["wamid.mio"])
+  expect(mine.templateStatuses).toHaveLength(1)
+  // Sin número en la configuración (quien solo lee estados) no se filtra.
+  const all = whatsappCloudApiAdapter.parseWebhook({ headers: {}, rawBody, config: {} })
+  expect(all.messages.map((m) => m.externalMessageId)).toEqual(["wamid.mio", "wamid.ajeno"])
+})
+
+it("los botones de respuesta cortan el cuerpo a 1024 y no repiten títulos al cortarlos a 20", () => {
+  const body = buildBody("51999", {
+    type: "text",
+    text: "x".repeat(1500),
+    buttons: [
+      { id: "a", title: "Confirmar mi cita de mañana" },
+      { id: "b", title: "Confirmar mi cita de pasado" },
+      { id: "c", title: "No podré ir" },
+    ],
+  }) as { interactive: { body: { text: string }; action: { buttons: { reply: { title: string } }[] } } }
+  expect(body.interactive.body.text).toHaveLength(1024)
+  const titles = body.interactive.action.buttons.map((button) => button.reply.title)
+  expect(titles.every((title) => title.length <= 20)).toBe(true)
+  expect(new Set(titles.map((title) => title.toLowerCase())).size).toBe(3)
+})
+
+it("sticker, contacto, mensaje no soportado y formulario entran como una línea que lo dice", () => {
+  const base = { from: "51999000111", timestamp: "1760000000" }
+  const got = parse({
+    metadata,
+    messages: [
+      { ...base, id: "w1", type: "sticker", sticker: { id: "s1", mime_type: "image/webp" } },
+      { ...base, id: "w2", type: "contacts", contacts: [{ name: { formatted_name: "Ana Paz" } }, { name: { first_name: "Luis" } }] },
+      { ...base, id: "w3", type: "unsupported" },
+      { ...base, id: "w4", type: "interactive", interactive: { type: "nfm_reply", nfm_reply: { name: "flow" } } },
+      // El aviso de que la persona cambió de número no es un mensaje suyo.
+      { ...base, id: "w5", type: "system", system: { type: "user_changed_number" } },
+    ],
+  })
+  expect(got.messages.map((m) => [m.externalMessageId, m.content])).toEqual([
+    ["w1", { type: "text", text: "[Envió un sticker]" }],
+    ["w2", { type: "text", text: "[Envió un contacto: Ana Paz, Luis]" }],
+    ["w3", { type: "text", text: "[Mensaje que WhatsApp no muestra aquí]" }],
+    ["w4", { type: "text", text: "[Respondió un formulario de WhatsApp]" }],
+  ])
+})
+
+it("fetchMedia pone la extensión aunque el tipo traiga parámetros o sea de Office", async () => {
+  const extOf = async (mime: string) => {
+    const stub = (async (url: unknown) =>
+      String(url).includes("graph.facebook.com")
+        ? Response.json({ url: "https://cdn.example.com/m", mime_type: mime })
+        : new Response("x")) as unknown as typeof fetch
+    const got = await whatsappCloudApiAdapter.fetchMedia?.(fx.config, "m1", { fetch: stub })
+    return got?.filename.split(".").pop()
+  }
+  expect(await extOf("audio/ogg; codecs=opus")).toBe("ogg")
+  expect(await extOf("audio/mpeg")).toBe("mp3")
+  expect(await extOf("video/mp4")).toBe("mp4")
+  expect(await extOf("application/vnd.openxmlformats-officedocument.wordprocessingml.document")).toBe("docx")
+  expect(await extOf("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")).toBe("xlsx")
+})
+
+it("pasadas 24 horas, el motivo se dice en palabras y no con el código de Meta", async () => {
+  const failed = parse({
+    metadata,
+    statuses: [{ id: "wamid.X", status: "failed", timestamp: "1760000000", errors: [{ code: 131047, title: "Re-engagement message" }] }],
+  })
+  expect(failed.statuses[0]?.error).toMatch(/24 horas/)
+  expect(failed.statuses[0]?.error).toMatch(/plantilla/)
+  const { fetch } = fakeFetch({ status: 400, json: { error: { code: 131047, message: "Re-engagement message" } } })
+  await expect(
+    whatsappCloudApiAdapter.sendMessage(fx.config, { to: "wa:51999", kind: { type: "text", text: "hola" } }, { fetch }),
+  ).rejects.toMatchObject({ name: "ProviderRejectedError", code: 131047, message: expect.stringMatching(/24 horas/) })
+})
+
+it("solo jpeg y png salen como imagen; webp y gif como documento; mp4 como video", () => {
+  const media = (mimeType: string, filename: string) =>
+    buildBody("51999", { type: "media", media: { url: "https://x/a", mimeType, filename, caption: "Mira" } }) as Record<string, unknown>
+  expect(media("image/jpeg", "a.jpg")["type"]).toBe("image")
+  expect(media("image/png", "a.png")["type"]).toBe("image")
+  expect(media("image/webp", "a.webp")["type"]).toBe("document")
+  expect(media("image/gif", "a.gif")["type"]).toBe("document")
+  expect(media("video/mp4", "a.mp4")["type"]).toBe("video")
+  expect(media("video/mp4; codecs=avc1", "a.mp4")["type"]).toBe("video")
+  expect(media("video/webm", "a.webm")["type"]).toBe("document")
+  // Solo algunos audios los admite WhatsApp como nota o audio.
+  expect(media("audio/ogg; codecs=opus", "a.ogg")["type"]).toBe("audio")
+  expect(media("audio/webm", "a.webm")["type"]).toBe("document")
+  expect(media("audio/wav", "a.wav")["type"]).toBe("document")
+  expect(media("application/pdf", "a.pdf")["type"]).toBe("document")
+})
+
+it("las llamadas llevan tiempo límite y, si un envío no responde, queda ambiguo (no rechazado)", async () => {
+  const signals: (AbortSignal | null | undefined)[] = []
+  const timedOut = (async (_url: unknown, init?: RequestInit) => {
+    signals.push(init?.signal)
+    throw new DOMException("The operation was aborted due to timeout", "TimeoutError")
+  }) as unknown as typeof fetch
+  const sent = whatsappCloudApiAdapter.sendMessage(fx.config, { to: "wa:51999", kind: { type: "text", text: "hola" } }, { fetch: timedOut })
+  await expect(sent).rejects.toThrow(/no respondió a tiempo/)
+  await expect(sent).rejects.not.toBeInstanceOf(ProviderRejectedError)
+  expect(signals[0]).toBeInstanceOf(AbortSignal)
 })

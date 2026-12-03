@@ -1,4 +1,5 @@
 import {
+  accountCopy,
   conversation,
   conversationMessage,
   type Db,
@@ -12,6 +13,7 @@ import {
   listMetaAdAccounts,
   messengerAdapter,
   ProviderRejectedError,
+  ProviderThrottledError,
   readFacebookPermissions,
   subscribeAppToPage,
 } from "@odentia/channels"
@@ -23,61 +25,127 @@ import { plainMessages } from "./channel-text.js"
 import { recordBusinessReply } from "./conversation-history.js"
 import { saveChannelMedia } from "./message-attachments.js"
 import { metaFeatures } from "./meta-features.js"
+import { markSocialLost, probeSocial } from "./meta-lost.js"
 import { checkPilotVersion, lockSettings, pilotFor } from "./pilot-meta.js"
 import { openSecret, sealSecret } from "./secrets.js"
 import { answer, type SofiDeps } from "./sofi/sofi.js"
 import { inStore, StoreError } from "./stores.js"
-import { conversationFor, SERVICE_WINDOW_MS, type WhatsAppDeps } from "./whatsapp.js"
+import {
+  conversationFor,
+  isDemoStore,
+  pasteAllowed,
+  SERVICE_WINDOW_MS,
+  tokenExpiresError,
+  type WhatsAppDeps,
+} from "./whatsapp.js"
+import { staleNoticeReason } from "./whatsapp-notices.js"
 
 export const socialChannel = z.enum(["instagram", "messenger"])
 type Channel = z.infer<typeof socialChannel>
+type Row = typeof socialConnection.$inferSelect
 export const socialInput = z.object({ accessToken: z.string().trim().min(20).max(2000) })
 const adapters = { instagram: instagramAdapter, messenger: messengerAdapter }
 const pageShape = z.object({
   id: z.string().regex(/^\d+$/),
   instagram_business_account: z.object({ id: z.string().regex(/^\d+$/) }).optional(),
 })
-const stored = z.object({ pageId: z.string(), pageAccessToken: z.string() })
-const context = (storeId: string, channel: Channel) => `${storeId}:meta:${channel}:page`
+/** Lo que se guarda cifrado: la página y su clave, o la clave de Instagram Login. */
+const storedPage = z.object({ pageId: z.string(), pageAccessToken: z.string() })
+const storedInstagram = z.object({ accessToken: z.string() })
+export const socialContext = (storeId: string, channel: Channel) =>
+  `${storeId}:meta:${channel}:page`
 
-export async function socialStatus(db: Db, person: Person, storeId: string, deps: WhatsAppDeps) {
-  const lines = await inStore(db, person, storeId, "settings", (tx) =>
-    tx.select().from(socialConnection).where(eq(socialConnection.storeId, storeId)),
+const graphVersionOf = (deps: WhatsAppDeps) =>
+  deps.app?.graphVersion ?? deps.graphVersion ?? "v25.0"
+
+/** Los botones que el servidor puede ofrecer: cada uno con su configuración en Meta. */
+export function socialButtons(deps: WhatsAppDeps) {
+  const ready = Boolean(deps.secretsKey && deps.apiURL)
+  return {
+    instagram: ready && Boolean(deps.instagramApp),
+    messenger: ready && Boolean(deps.app && deps.pagesConfigId),
+    messengerPublish: ready && Boolean(deps.app && deps.publishConfigId),
+  }
+}
+
+export async function socialStatus(
+  db: Db,
+  owner: Db,
+  person: Person,
+  storeId: string,
+  deps: WhatsAppDeps,
+) {
+  const rows = await inStore(db, person, storeId, "settings", (tx) =>
+    tx
+      .select({ line: socialConnection, connectedByName: accountCopy.name })
+      .from(socialConnection)
+      .leftJoin(accountCopy, eq(accountCopy.userId, socialConnection.connectedBy))
+      .where(eq(socialConnection.storeId, storeId)),
   )
-  return Promise.all(
-    lines.map(async (line) => {
+  // Una tienda demo no tiene claves de verdad: no se le pregunta a Meta (nada sale de ella).
+  const demo = await isDemoStore(owner, storeId)
+  const lines = await Promise.all(
+    rows.map(async ({ line, connectedByName }) => {
       const channel = line.channel
+      let lost = line.lostAt ? { at: line.lostAt.toISOString(), reason: line.lostReason! } : null
       let verified = false
-      if (deps.secretsKey)
+      if (!lost && demo) verified = true
+      else if (!lost && deps.secretsKey)
         try {
-          const account = await adapters[channel].validateConnection(
-            config(line, deps.secretsKey, channel),
-            deps,
-          )
-          verified = account.externalId === line.accountId
-        } catch (error) {
-          if (!(error instanceof ConnectionRejectedError))
-            throw new StoreError(
-              503,
-              "META_UNAVAILABLE",
-              "No se pudo comprobar la conexión con Meta",
-            )
+          const c = config(line, deps.secretsKey, channel)
+          try {
+            const account = await adapters[channel].validateConnection(c, deps)
+            verified = account.externalId === line.accountId
+          } catch (error) {
+            // Se cayó solo si Meta lo dice con su código (190, permisos, 368, 492). Un límite de
+            // ritmo, otro error (100/803) o que no respondió: sin verificar, pero no caída.
+            if (error instanceof ConnectionRejectedError) {
+              const reason = await probeSocial(probeOf(line, c, deps), deps.fetch)
+              if (reason) {
+                await markSocialLost(owner, storeId, channel, reason, line.connectedAt)
+                lost = { at: new Date().toISOString(), reason }
+              }
+            }
+          }
+        } catch {
+          verified = false
         }
       return {
         channel,
         name: line.displayName,
+        accountId: line.accountId,
+        via: line.via,
+        connectedWith: line.connectedWith,
+        connectedAt: line.connectedAt.toISOString(),
+        connectedByName: connectedByName ?? null,
         verified,
+        lost,
         // Lo que la tienda le dejó hacer a gestorIA en Meta: de esto depende publicar y anunciar.
-        permissions: metaFeatures([line]),
+        permissions: (({ connected: _, ...rest }) => rest)(metaFeatures([line])),
       }
     }),
   )
+  return { buttons: socialButtons(deps), lines }
+}
+
+/** A dónde preguntar si la línea sigue viva, con su clave. */
+function probeOf(row: Row, c: ReturnType<typeof config>, deps: WhatsAppDeps) {
+  const graphVersion = graphVersionOf(deps)
+  return row.via === "instagram"
+    ? { host: "instagram" as const, graphVersion, path: "me?fields=user_id", token: c.accessToken }
+    : {
+        host: "facebook" as const,
+        graphVersion,
+        path: `${c.pageId}?fields=id`,
+        token: c.accessToken,
+      }
 }
 
 /**
  * Vuelve a leer en Meta qué permisos tiene la clave de cada conexión (y de su cuenta de anuncios,
  * si la tienda la dio) y lo guarda. Si Meta no responde, no se guarda nada: lo que había sigue
  * igual y se dice que no se pudo revisar. `adAccountId`: undefined no la cambia; null la quita.
+ * Solo las conexiones por una página de Facebook: Instagram Login no publica ni anuncia aquí.
  */
 export async function refreshMetaPermissions(
   db: Db,
@@ -87,14 +155,15 @@ export async function refreshMetaPermissions(
   deps: WhatsAppDeps,
   adAccountId?: string | null,
 ) {
-  const rows = await inStore(db, person, storeId, "settings", (tx) =>
-    tx.select().from(socialConnection).where(eq(socialConnection.storeId, storeId)),
-  )
+  const rows = (
+    await inStore(db, person, storeId, "settings", (tx) =>
+      tx.select().from(socialConnection).where(eq(socialConnection.storeId, storeId)),
+    )
+  ).filter((row) => row.via === "facebook")
   const meta = (await pilotFor(owner, storeId, deps)) ?? deps
   if (!meta.app || !deps.secretsKey || rows.length === 0)
     throw new StoreError(409, "META_SETUP", "Conecta primero Instagram o Messenger")
   const key = deps.secretsKey
-  const appToken = `${meta.app.appId}|${meta.app.appSecret}`
   let account =
     adAccountId === undefined ? (rows.find((r) => r.adAccountId)?.adAccountId ?? null) : adAccountId
   try {
@@ -102,7 +171,7 @@ export async function refreshMetaPermissions(
       const first = rows[0]!
       const listed = await listMetaAdAccounts({
         fetch: deps.fetch,
-        token: config(first, key, first.channel).pageAccessToken,
+        token: pageConfig(first, key).pageAccessToken,
       })
       if (!listed.some((a) => a.id === adAccountId && a.canAdvertise))
         throw new StoreError(
@@ -114,9 +183,11 @@ export async function refreshMetaPermissions(
     }
     const checked = await Promise.all(
       rows.map(async (row) => {
-        const c = config(row, key, row.channel)
+        const c = pageConfig(row, key)
+        // La clave de la app con la que se conectó: la de gestorIA (botón) o la propia.
+        const app = row.connectedWith === "button" ? deps.app : meta.app
         const result = await readFacebookPermissions(
-          { fetch: deps.fetch, token: appToken },
+          { fetch: deps.fetch, token: `${app!.appId}|${app!.appSecret}` },
           c.pageAccessToken,
           {
             pageId: c.pageId,
@@ -150,6 +221,34 @@ export async function refreshMetaPermissions(
   return { permissions: metaFeatures(fresh) }
 }
 
+/** Las cuentas de anuncios que deja ver la conexión por Facebook de la tienda. */
+export async function listAdAccounts(db: Db, person: Person, storeId: string, deps: WhatsAppDeps) {
+  const rows = await inStore(db, person, storeId, "settings", (tx) =>
+    tx.select().from(socialConnection).where(eq(socialConnection.storeId, storeId)),
+  )
+  const first = rows.find((row) => row.via === "facebook" && !row.lostAt)
+  if (!first || !deps.secretsKey)
+    throw new StoreError(409, "META_SETUP", "Conecta primero Messenger o Instagram con tu página")
+  try {
+    const listed = await listMetaAdAccounts({
+      fetch: deps.fetch,
+      token: pageConfig(first, deps.secretsKey).pageAccessToken,
+    })
+    return listed.map((a) => ({
+      id: a.id,
+      name: a.name,
+      currency: a.currency ?? null,
+      canAdvertise: a.canAdvertise,
+    }))
+  } catch {
+    throw new StoreError(
+      502,
+      "META_UNAVAILABLE",
+      "No se pudieron leer tus cuentas de anuncios en Meta. Prueba de nuevo en un momento.",
+    )
+  }
+}
+
 export async function disconnectSocial(db: Db, person: Person, storeId: string, channel: Channel) {
   await inStore(db, person, storeId, "settings", async (tx) => {
     await lockSettings(tx, storeId)
@@ -158,6 +257,11 @@ export async function disconnectSocial(db: Db, person: Person, storeId: string, 
       .where(and(eq(socialConnection.storeId, storeId), eq(socialConnection.channel, channel)))
   })
 }
+
+/**
+ * Conectar con las claves de la app propia de la tienda (verificada). La tienda demo (y un
+ * servidor sin los botones) sigue como antes. Una clave que vence no se acepta: se cortaría sola.
+ */
 export async function connectSocial(
   db: Db,
   owner: Db,
@@ -169,18 +273,32 @@ export async function connectSocial(
 ) {
   await inStore(db, person, storeId, "settings", async () => {})
   const pilot = await pilotFor(owner, storeId, deps)
-  const app = pilot?.app ?? deps.app
-  if (!app || !deps.secretsKey || (pilot && !pilot.verifiedAt))
+  const usesPilot = Boolean(pilot?.verifiedAt)
+  const app = usesPilot
+    ? pilot!.app
+    : !pilot && (await pasteAllowed(owner, storeId, deps))
+      ? deps.app
+      : null
+  if (!app || !deps.secretsKey)
     throw new StoreError(
       409,
       "META_SETUP",
-      "Verifica primero la aplicación de Meta y su dirección de avisos",
+      "Verifica primero tu app de Meta y su dirección de avisos",
     )
   const key = deps.secretsKey
+  let token: Awaited<ReturnType<typeof inspectOwnAppToken>>
   try {
-    const token = await inspectOwnAppToken(app, input.accessToken, app.appSecret, deps)
-    if (token.appId !== app.appId || (token.expiresAt && token.expiresAt <= new Date()))
-      throw new Error()
+    token = await inspectOwnAppToken(app, input.accessToken, app.appSecret, deps)
+  } catch {
+    throw new StoreError(
+      400,
+      "META_CONNECT",
+      "No se pudo verificar la cuenta y su suscripción en Meta. Revisa la aplicación y la clave de página.",
+    )
+  }
+  if (token.expiresAt) throw tokenExpiresError(token.expiresAt)
+  try {
+    if (token.appId !== app.appId) throw new Error()
     const me = await deps.fetch(
       `https://graph.facebook.com/${app.graphVersion}/me?fields=id,instagram_business_account`,
       {
@@ -224,22 +342,21 @@ export async function connectSocial(
       .catch(() => [] as string[])
     await inStore(db, person, storeId, "settings", async (tx) => {
       await checkPilotVersion(tx, storeId, pilot?.version)
-      const fields = {
+      await saveLine(tx, storeId, channel, {
         accountId,
         appId: app.appId,
         displayName: account.displayName,
         connectedBy: person.userId,
-        connectedAt: new Date(),
         scopes: granted,
-        accessTokenEnc: sealSecret(key, context(storeId, channel), JSON.stringify(credentials)),
-      }
-      await tx
-        .insert(socialConnection)
-        .values({ storeId, channel, ...fields })
-        .onConflictDoUpdate({
-          target: [socialConnection.storeId, socialConnection.channel],
-          set: fields,
-        })
+        accessTokenEnc: sealSecret(
+          key,
+          socialContext(storeId, channel),
+          JSON.stringify(credentials),
+        ),
+        via: "facebook",
+        connectedWith: "own_app",
+        tokenExpiresAt: null,
+      })
     })
   } catch (error) {
     if (error instanceof StoreError) throw error
@@ -252,22 +369,85 @@ export async function connectSocial(
   return { connected: true }
 }
 
-export function socialConfig(
-  row: typeof socialConnection.$inferSelect,
-  key: Buffer,
+/**
+ * Guarda (o reemplaza) la línea de la tienda en ese canal, como recién conectada: volver a
+ * conectar limpia «Se cayó». Una cuenta de otra tienda la frena la base (`social_connection_account_key`).
+ */
+export async function saveLine(
+  tx: Db,
+  storeId: string,
   channel: Channel,
+  line: Pick<
+    Row,
+    | "accountId"
+    | "appId"
+    | "displayName"
+    | "connectedBy"
+    | "scopes"
+    | "accessTokenEnc"
+    | "via"
+    | "connectedWith"
+    | "tokenExpiresAt"
+  >,
 ) {
-  return config(row, key, channel)
+  const fields = { ...line, connectedAt: new Date(), lostAt: null, lostReason: null }
+  await tx
+    .insert(socialConnection)
+    .values({ storeId, channel, ...fields })
+    .onConflictDoUpdate({
+      target: [socialConnection.storeId, socialConnection.channel],
+      set: fields,
+    })
 }
 
-function config(row: typeof socialConnection.$inferSelect, key: Buffer, channel: Channel) {
+/** La página y su clave, para lo que se hace con la página (publicar, anunciar, permisos). */
+export function socialConfig(row: Row, key: Buffer, _channel: Channel) {
+  return pageConfig(row, key)
+}
+
+function pageConfig(row: Row, key: Buffer) {
+  if (row.via !== "facebook")
+    throw new Error("Instagram con Instagram Login no tiene página de Facebook")
+  const c = config(row, key, row.channel)
   return {
-    ...stored.parse(JSON.parse(openSecret(key, context(row.storeId, channel), row.accessTokenEnc))),
+    pageId: c.pageId!,
+    pageAccessToken: c.accessToken,
     instagramId: row.accountId,
     appId: row.appId,
   }
 }
 
+/**
+ * Lo que necesita el adaptador común: por la página (`pageId` y `pageAccessToken`) o, en Instagram
+ * Login, la clave de Instagram sin página (`accessToken`, `via: "instagram"`).
+ */
+function config(row: Row, key: Buffer, channel: Channel) {
+  const raw: unknown = JSON.parse(
+    openSecret(key, socialContext(row.storeId, channel), row.accessTokenEnc),
+  )
+  if (channel === "instagram" && row.via === "instagram") {
+    const { accessToken } = storedInstagram.parse(raw)
+    return {
+      instagramId: row.accountId,
+      accessToken,
+      appId: row.appId,
+      pageId: null as string | null,
+    }
+  }
+  const page = storedPage.parse(raw)
+  return {
+    ...page,
+    instagramId: row.accountId,
+    accessToken: page.pageAccessToken,
+    appId: row.appId,
+  }
+}
+
+/**
+ * Los avisos de Messenger e Instagram. En la dirección de la app de gestorIA llegan firmados con
+ * su clave (Messenger y el Instagram por la página) o con la de la app de Instagram (Instagram
+ * Login, donde `entry.id` es el `user_id` de la cuenta). En la de la app propia, con la suya.
+ */
 export async function receiveSocial(
   db: Db,
   deps: WhatsAppDeps,
@@ -275,31 +455,41 @@ export async function receiveSocial(
   headers: Record<string, string>,
 ) {
   const pending: { storeId: string; conversationId: string; saveMedia?: () => Promise<void> }[] = []
-  if (
-    !deps.app ||
-    !deps.secretsKey ||
-    !messengerAdapter.verifyWebhook({
-      headers,
-      rawBody,
-      config: { appSecret: deps.app.appSecret },
-      webhookSecret: "",
-    })
-  )
-    return { verified: false, pending }
+  const candidates = [
+    deps.app,
+    ...(deps.storeId || !deps.instagramApp ? [] : [deps.instagramApp]),
+  ].filter((a): a is { appId: string; appSecret: string } => Boolean(a))
+  const signedBy = deps.secretsKey
+    ? candidates.find((candidate) =>
+        messengerAdapter.verifyWebhook({
+          headers,
+          rawBody,
+          config: { appSecret: candidate.appSecret },
+          webhookSecret: "",
+        }),
+      )
+    : undefined
+  if (!signedBy || !deps.secretsKey) return { verified: false, handled: false, pending }
+  let body: unknown
+  try {
+    body = JSON.parse(rawBody)
+  } catch {
+    return { verified: true, handled: false, pending }
+  }
   const envelope = z
     .object({
       object: z.string(),
       entry: z.array(z.object({ id: z.string() }).passthrough()).max(1000),
     })
-    .safeParse(JSON.parse(rawBody))
-  if (!envelope.success) return { verified: true, pending }
+    .safeParse(body)
+  if (!envelope.success) return { verified: true, handled: false, pending }
   const channel =
     envelope.data.object === "page"
       ? "messenger"
       : envelope.data.object === "instagram"
         ? "instagram"
         : null
-  if (!channel) return { verified: true, pending }
+  if (!channel) return { verified: true, handled: false, pending }
   for (const entry of envelope.data.entry) {
     const [row] = await db
       .select()
@@ -308,14 +498,14 @@ export async function receiveSocial(
         and(
           eq(socialConnection.accountId, entry.id),
           eq(socialConnection.channel, channel),
-          eq(socialConnection.appId, deps.app.appId),
+          eq(socialConnection.appId, signedBy.appId),
         ),
       )
-    if (
-      !row ||
-      (deps.storeId ? row.storeId !== deps.storeId : await pilotFor(db, row.storeId, deps))
-    )
-      continue
+    if (!row) continue
+    // Con la app propia llegan a su dirección; lo del botón (y lo de antes sin app propia), aquí.
+    if (deps.storeId) {
+      if (row.storeId !== deps.storeId || row.connectedWith !== "own_app") continue
+    } else if (row.connectedWith !== "button" && (await pilotFor(db, row.storeId, deps))) continue
     const parsed = await adapters[channel].parseWebhook({
       headers,
       rawBody: JSON.stringify({ object: envelope.data.object, entry: [entry] }),
@@ -413,9 +603,14 @@ export async function receiveSocial(
           )
       }
   }
-  return { verified: true, pending }
+  return { verified: true, handled: true, pending }
 }
 
+/**
+ * Envía por Instagram y Messenger lo que espera. Con la línea caída no sale nada (queda esperando
+ * a que se vuelva a conectar). Si Meta frena por ritmo, no salió: se suelta y sale en la vuelta
+ * siguiente. Si Meta lo rechaza, se mira por qué: si la conexión se cayó, se anota.
+ */
 export async function sendSocial(db: Db, deps: WhatsAppDeps) {
   const key = deps.secretsKey
   if (!key) return
@@ -425,6 +620,7 @@ export async function sendSocial(db: Db, deps: WhatsAppDeps) {
       chatId: conversation.id,
       id: conversationMessage.id,
       text: conversationMessage.text,
+      detail: conversationMessage.detail,
       thread: conversation.externalThreadId,
       last: conversation.lastCustomerAt,
     })
@@ -442,6 +638,7 @@ export async function sendSocial(db: Db, deps: WhatsAppDeps) {
     .where(
       and(
         isNull(whatsappSend.messageId),
+        isNull(socialConnection.lostAt),
         eq(conversationMessage.delivery, "unsent"),
         gte(conversationMessage.createdAt, socialConnection.connectedAt),
       ),
@@ -466,6 +663,19 @@ export async function sendSocial(db: Db, deps: WhatsAppDeps) {
           .where(where)
         return
       }
+      // Un aviso del pedido sale solo si sigue valiendo con el pedido de ahora.
+      const notice = m.detail.orderNotice
+      const stale =
+        typeof notice === "string" && typeof m.detail.orderId === "string"
+          ? await staleNoticeReason(db, m.line.storeId, m.detail.orderId, notice)
+          : null
+      if (stale) {
+        await db
+          .update(whatsappSend)
+          .set({ state: "rejected", error: `Ya no correspondía: ${stale}.` })
+          .where(where)
+        return
+      }
       if (
         !current.lastCustomerAt ||
         Date.now() - current.lastCustomerAt.getTime() >= SERVICE_WINDOW_MS ||
@@ -474,26 +684,37 @@ export async function sendSocial(db: Db, deps: WhatsAppDeps) {
         await db.update(whatsappSend).set({ state: "out_of_window" }).where(where)
         return
       }
+      const [active] = await db
+        .select()
+        .from(socialConnection)
+        .where(
+          and(
+            eq(socialConnection.storeId, m.line.storeId),
+            eq(socialConnection.channel, channel),
+            eq(socialConnection.connectedAt, m.line.connectedAt),
+            eq(socialConnection.accountId, m.line.accountId),
+            eq(socialConnection.appId, m.line.appId),
+            isNull(socialConnection.lostAt),
+          ),
+        )
+      if (!active) {
+        await db
+          .update(whatsappSend)
+          .set({ state: "rejected", error: "Cambió la conexión del canal" })
+          .where(where)
+        return
+      }
+      let c: ReturnType<typeof config>
       try {
-        const [active] = await db
-          .select()
-          .from(socialConnection)
-          .where(
-            and(
-              eq(socialConnection.storeId, m.line.storeId),
-              eq(socialConnection.channel, channel),
-              eq(socialConnection.connectedAt, m.line.connectedAt),
-              eq(socialConnection.accountId, m.line.accountId),
-              eq(socialConnection.appId, m.line.appId),
-            ),
-          )
-        if (!active) {
-          await db
-            .update(whatsappSend)
-            .set({ state: "rejected", error: "Cambió la conexión del canal" })
-            .where(where)
-          return
-        }
+        c = config(active, key, channel)
+      } catch {
+        await db
+          .update(whatsappSend)
+          .set({ state: "rejected", error: "No se pudo abrir la conexión del canal" })
+          .where(where)
+        return
+      }
+      try {
         // Instagram y Messenger no tienen formato: el texto va limpio y, si no entra, en partes
         // seguidas. Con un archivo, el texto no se manda (como antes).
         const parts = current.file ? [m.text] : plainMessages(m.text, channel)
@@ -502,7 +723,7 @@ export async function sendSocial(db: Db, deps: WhatsAppDeps) {
           for (const text of parts.length ? parts : [m.text])
             sent = await sendContent(
               adapters[channel],
-              config(active, key, channel),
+              c,
               { to: m.thread, kind: { type: "text", text } },
               current.file,
               deps.attachments,
@@ -518,10 +739,19 @@ export async function sendSocial(db: Db, deps: WhatsAppDeps) {
           .set({ state: "sent", externalId: sent?.externalId })
           .where(where)
       } catch (error) {
+        if (error instanceof ProviderThrottledError) {
+          // No salió: se suelta para la vuelta siguiente (no es ambiguo ni un rechazo).
+          await db.delete(whatsappSend).where(and(where, eq(whatsappSend.state, "sending")))
+          return
+        }
         await db
           .update(whatsappSend)
           .set({ state: error instanceof ProviderRejectedError ? "rejected" : "in_doubt" })
           .where(where)
+        if (error instanceof ProviderRejectedError) {
+          const reason = await probeSocial(probeOf(active, c, deps), deps.fetch)
+          if (reason) await markSocialLost(db, active.storeId, channel, reason, active.connectedAt)
+        }
       }
     })
   }

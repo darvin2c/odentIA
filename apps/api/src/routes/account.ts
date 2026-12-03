@@ -1,3 +1,4 @@
+import type { ClinicalProduct } from "@odentia/clinical"
 import type { Db } from "@odentia/db"
 import {
   closeMyAccount,
@@ -22,6 +23,19 @@ export interface AccountDeps extends Pick<AppDeps, "auth" | "ownerDb" | "account
    * el dominio de una app que es otro sistema (gestorIA, ADR 0218).
    */
   personOnly?: boolean
+  /**
+   * En el dominio de otra app: la dirección de una clínica de la persona, que se abre en el
+   * dominio de su producto con la misma sesión (el pase, ADR 0215). Con ella existe
+   * `GET /clinics`: la cuenta es una sola para todo el grupo (ADR 0255).
+   */
+  clinicHref?: (slug: string, product: ClinicalProduct) => string
+}
+
+/** La app de cada producto clínico, como la nombra el selector de lugares. */
+const CLINIC_APP: Record<ClinicalProduct, "odentia" | "latidia" | "vistia"> = {
+  dental: "odentia",
+  medical: "latidia",
+  optical: "vistia",
 }
 
 /**
@@ -84,6 +98,26 @@ export function createAccountRoute(deps: AccountDeps) {
           ok: true,
         })),
       )
+    })
+  }
+
+  // Sus clínicas, vistas desde otra app del grupo («También tienes» en gestorIA): solo el
+  // nombre, la app, su rol y la dirección para abrirla allá. Lo de la clínica se hace allá.
+  const clinicHref = deps.clinicHref
+  if (deps.personOnly && clinicHref) {
+    app.get("/clinics", async (c) => {
+      const who = await accountSession(c)
+      if (!who) return c.json(errorBody(c, "UNAUTHORIZED", "Sesión requerida"), 401)
+      return runService(c, 200, async () => {
+        const mine = await owner((tx) => listMyOrganizations(tx, who.userId))
+        return mine.map((org) => ({
+          app: CLINIC_APP[org.product],
+          id: org.organizationId,
+          name: org.organizationName,
+          role: org.roleLabel,
+          href: clinicHref(org.slug, org.product),
+        }))
+      })
     })
   }
 

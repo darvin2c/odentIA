@@ -293,4 +293,11 @@ describe("promociones en Meta", () => {
       code: 200,
     })
   })
+
+  it("el límite de ritmo y el bloqueo temporal (368) no son duda: Meta no hizo nada", async () => {
+    for (const code of [4, 17, 32, 613, 80001, 80004, 368]) {
+      const c = connection(Response.json({ error: { code, message: "x", is_transient: true } }, { status: 400 }))
+      expect(await createMetaCampaign(c, account, "Oferta", "a7")).toMatchObject({ state: "rejected", code })
+    }
+  })
 })
