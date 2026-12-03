@@ -24,7 +24,11 @@ export function useElsewhere() {
     queryFn: async (): Promise<Place[]> => {
       // Sin la cuenta configurada (en local, sin la API de las clínicas) no hay otras apps.
       if (!ACCOUNT_API) return []
-      const res = await fetch(`${ACCOUNT_API}/api/account/clinics`, { credentials: "include" })
+      // Con un tope: si la cuenta no contesta, «Elige tu tienda» sigue sin el bloque.
+      const res = await fetch(`${ACCOUNT_API}/api/account/clinics`, {
+        credentials: "include",
+        signal: AbortSignal.timeout(5_000),
+      })
       if (!res.ok) throw new Error(`La cuenta respondió ${res.status}`)
       const body = z.object({ data: z.array(clinicSchema) }).parse(await res.json())
       return body.data.map((clinic) => ({

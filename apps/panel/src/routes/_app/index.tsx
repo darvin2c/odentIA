@@ -1,5 +1,5 @@
 import { isClinicalProduct, productWords } from "@odentia/clinical"
-import { Avatar, AvatarFallback, AvatarImage, BRANDS, Button, buttonVariants, Input, toast } from "@odentia/ui"
+import { Avatar, AvatarFallback, AvatarImage, BRAND_PLACES, BRANDS, Button, buttonVariants, Input, toast } from "@odentia/ui"
 import { AlsoHave, type AlsoHaveGroup, ConfirmDialog, EmptyState, ErrorState, type Place, RowActions, type RowActionItem, submitErrorMessage, SkeletonRegion } from "@odentia/ui-patterns"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { createFileRoute, getRouteApi, Link, useNavigate } from "@tanstack/react-router"
@@ -246,20 +246,22 @@ function OrgsPage() {
   // No autoentra al personal de odentIA (elige entre su clínica y
   // Administración), ni con las ventanas pendientes, ni sin saber las
   // invitaciones: ante la duda, la persona elige.
-  const unica = todas.length === 1 ? todas[0] : undefined
+  // Solo lo de esta app: con algo en otra app (una clínica o una tienda) la persona elige (ADR 0255).
+  const enOtrasCuantos = enOtras.reduce((total, grupo) => total + grupo.places.length, 0)
+  const unica = propias.length === 1 && enOtrasCuantos === 0 ? propias[0] : undefined
   const unicaLista = unica?.provisioning.hasProfile && unica.provisioning.hasBranch ? unica : undefined
   const autoIdo = useRef(false)
   useEffect(() => {
     if (autoIdo.current || search.cambiar === 1 || bloquearAuto || !unicaLista) return
     if (!invitations.isSuccess || (invitations.data?.length ?? 0) > 0) return
     if (!staff.isSuccess || staff.data.staff) return
-    // Con una tienda además de la clínica hay dónde elegir: no se autoentra. Si no responden, sí.
-    if (places.isPending || tiendas.length > 0) return
+    // Mientras no se saben las tiendas, espera; si no responden, se entra igual.
+    if (places.isPending) return
     if (!puertasListas) return
     autoIdo.current = true
     recordarClinica(session.userId, unicaLista.organizationId)
     window.location.replace(tenantUrl(unicaLista.slug, "/home", unicaLista.product))
-  }, [search.cambiar, bloquearAuto, unicaLista, invitations.isSuccess, invitations.data, staff.isSuccess, staff.data, places.isPending, tiendas.length, puertasListas, session.userId])
+  }, [search.cambiar, bloquearAuto, unicaLista, invitations.isSuccess, invitations.data, staff.isSuccess, staff.data, places.isPending, puertasListas, session.userId])
 
   // Sin clínicas, sin invitaciones pendientes ni tiendas, se sigue directo a abrir la clínica (el
   // alta es libre, ADR 0248): «Elige tu clínica» vacío no tiene nada que elegir.
@@ -286,7 +288,7 @@ function OrgsPage() {
       {invitations.isError && <ErrorState title="No se pudieron cargar tus invitaciones" error={invitations.error} onRetry={() => void invitations.refetch()} />}
       {pendientes.length > 0 && <section aria-labelledby="invitations-title" className="space-y-3"><h2 id="invitations-title" className="text-sm font-semibold">Invitaciones pendientes</h2><ul className="space-y-3">{pendientes.map((invitation) => <InvitationItem key={invitation.id} invitation={invitation} onRespond={() => setBloquearAuto(true)} />)}</ul></section>}
       <section aria-label="Clínicas" className="space-y-3">
-        {organizations.isPending ? <SkeletonRegion message="Cargando clínicas…"><OrganizationsSkeleton /></SkeletonRegion> : organizations.isError ? <ErrorState title="No se pudieron cargar tus clínicas" error={organizations.error} onRetry={() => void organizations.refetch()} /> : propias.length === 0 ? <EmptyState title="Todavía no perteneces a una clínica" description={pendientes.length > 0 ? "Acepta una invitación o crea la cuenta de tu clínica." : `Crea la cuenta de tu clínica: empieza hoy. Si trabajas en una que ya usa ${panelWords.name}, pide a quien la administra que te invite a ${session.email}.`} /> : (
+        {organizations.isPending ? <SkeletonRegion message="Cargando clínicas…"><OrganizationsSkeleton /></SkeletonRegion> : organizations.isError ? <ErrorState title="No se pudieron cargar tus clínicas" error={organizations.error} onRetry={() => void organizations.refetch()} /> : propias.length === 0 ? <EmptyState title={enOtrasCuantos > 0 ? `Todavía no tienes una ${BRAND_PLACES[panelWords.brand].one.toLowerCase()} en ${panelWords.name}` : "Todavía no perteneces a una clínica"} description={enOtrasCuantos > 0 ? `Lo que tienes en otras apps está abajo. Si trabajas en una que ya usa ${panelWords.name}, pide a quien la administra que te invite a ${session.email}.` : pendientes.length > 0 ? "Acepta una invitación o crea la cuenta de tu clínica." : `Crea la cuenta de tu clínica: empieza hoy. Si trabajas en una que ya usa ${panelWords.name}, pide a quien la administra que te invite a ${session.email}.`} /> : (
           <>
             {propias.length >= BUSCADOR_DESDE && (
               <div className="relative">
