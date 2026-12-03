@@ -65,32 +65,45 @@ describe("PlaceSwitcher", () => {
     expect(screen.queryByText(/Clínicas dentales · odentIA/)).toBeNull()
   })
 
-  it("con lugares de más de un tipo, grupos con su nombre en palabras, el del lugar actual primero", async () => {
+  it("con lugares en otras apps: primero «Tus …» de esta app y después «También tienes», una entrada por app", async () => {
     render(
       <PlaceSwitcher
-        current={pediatria}
-        places={[dental, pediatria, tienda]}
+        current={dental}
+        places={[dental, sonrisa, pediatria, tienda]}
         menuLabel="Menú de la clínica"
       />,
     )
     open()
     const groups = await screen.findAllByRole("group")
-    expect(
-      groups.map(
-        (group) =>
-          group.getAttribute("aria-labelledby") &&
-          document.getElementById(group.getAttribute("aria-labelledby") ?? "")?.textContent,
-      ),
-    ).toEqual([
-      "Consultorios médicos · latidIA",
-      "Clínicas dentales · odentIA",
-      "Tiendas · gestorIA",
+    const titleOf = (group: HTMLElement) =>
+      document.getElementById(group.getAttribute("aria-labelledby") ?? "")?.textContent
+    expect(groups.map((group) => titleOf(group))).toEqual([
+      "Tus clínicas dentales",
+      "También tienes",
     ])
-    expect(
-      within(groups[2] as HTMLElement)
-        .getByRole("menuitem", { name: "Rosita Moda, Tienda, Dueña" })
-        .getAttribute("href"),
-    ).toBe(tienda.href)
+    // Un solo lugar en otra app se abre directo, y dice que se abre allá.
+    const store = within(groups[1] as HTMLElement).getByRole("menuitem", {
+      name: "Rosita Moda, Tienda, Dueña. Abrir en gestorIA",
+    })
+    expect(store.getAttribute("href")).toBe(tienda.href)
+  })
+
+  it("una app con varios lugares es un submenú que dice cuántos", async () => {
+    render(
+      <PlaceSwitcher
+        current={tienda}
+        places={[tienda, dental, sonrisa]}
+        menuLabel="Menú de la clínica"
+      />,
+    )
+    open()
+    // Sin otra tienda, la lista de esta app no se repite: solo «También tienes».
+    const groups = await screen.findAllByRole("group")
+    expect(groups).toHaveLength(1)
+    const trigger = within(groups[0] as HTMLElement).getByRole("menuitem", {
+      name: /odentIA · 2 clínicas dentales/,
+    })
+    expect(trigger.getAttribute("aria-haspopup")).toBe("menu")
   })
 
   it("sin otro lugar adonde ir no hay lista; las acciones del lugar van arriba con su aviso", async () => {
