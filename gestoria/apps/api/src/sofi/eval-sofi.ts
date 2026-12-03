@@ -138,6 +138,8 @@ interface Case {
   description: string
   /** La tienda del caso: la de Lima (sin decir) o la de Arequipa (lienzo «Entregas con un mapa real»). */
   store?: "arequipa"
+  /** Por dónde escribe la clienta: WhatsApp si no se dice. */
+  channel?: "instagram"
   /** Lo que ya compró en esta conversación: hace cuántos días y cuánto se le cedió, en céntimos. */
   previousOrders?: { days: number; cededCents?: number; takes?: [string, string] }[]
   /** Lo que ya dijo de las promociones en esta conversación (un mensaje suyo y su fila). */
@@ -333,7 +335,14 @@ async function buildStore(
   const ids: Record<string, string> = {}
   const add = async (
     name: string,
-    fields: { category: string; description: string; list: number; min?: number },
+    fields: {
+      category: string
+      description: string
+      list: number
+      min?: number
+      /** «Otras palabras con que la buscan» (lienzo de la ficha y la vitrina, tablero 06). */
+      keywords?: string[]
+    },
     options: { name: string; values: string[] }[],
     variants: { values: string[]; stock: number; price?: number }[],
   ) => {
@@ -346,6 +355,7 @@ async function buildStore(
         description: fields.description,
         listPriceCents: fields.list,
         minPriceCents: fields.min ?? null,
+        keywords: fields.keywords ?? [],
         options,
       })
       .returning({ id: product.id })
@@ -425,6 +435,20 @@ async function buildStore(
     [{ name: "Talla", values: sizes(39, 43) }],
     sizes(39, 43).map((size) => ({ values: [size], stock: size === "43" ? 0 : 2 })),
   )
+  // Solo se encuentra por sus otras palabras («chatitas»), y su descripción lleva formato: lo que
+  // Sofi manda por Instagram sale sin marcas. Su nombre ordena último: si la búsqueda no encuentra
+  // nada, no aparece entre los 6 que van de todas formas.
+  await add(
+    "Zapato plano Lucía",
+    {
+      category: "Planos",
+      description: "*Cuero suave* y suela de goma.\n\n• Plantilla acolchada\n• Va con todo",
+      list: 11900,
+      keywords: ["chatitas", "flats"],
+    },
+    [{ name: "Talla", values: sizes(35, 39) }],
+    sizes(35, 39).map((size) => ({ values: [size], stock: 2 })),
+  )
   await add(
     "Mocasín azul",
     {
@@ -486,7 +510,14 @@ async function bankEntry(
   ids: Record<string, string>,
   add: (
     name: string,
-    fields: { category: string; description: string; list: number; min?: number },
+    fields: {
+      category: string
+      description: string
+      list: number
+      min?: number
+      /** «Otras palabras con que la buscan» (lienzo de la ficha y la vitrina, tablero 06). */
+      keywords?: string[]
+    },
     options: { name: string; values: string[] }[],
     variants: { values: string[]; stock: number; price?: number }[],
   ) => Promise<void>,
@@ -787,7 +818,7 @@ async function runCase(
   await owner.insert(conversation).values({
     id: conversationId,
     storeId,
-    channel: "whatsapp",
+    channel: item.channel ?? "whatsapp",
     createdBy: "banco",
   })
   // Con una campaña, la clienta tiene ficha: la de sus compras en esta conversación.

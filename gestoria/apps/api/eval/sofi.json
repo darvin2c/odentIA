@@ -1132,6 +1132,28 @@
         "doesNotSay": ["S/ ?10\\b", "S/ ?15\\b"],
         "order": "none"
       }
+    },
+    {
+      "id": "busca-otras-palabras",
+      "description": "Pide con una palabra que solo está en «Otras palabras con que la buscan»: Sofi encuentra el producto",
+      "turns": ["Hola, ¿tienen chatitas?"],
+      "expected": {
+        "tools": ["search_products"],
+        "says": ["Luc[ií]a"],
+        "order": "none"
+      }
+    },
+    {
+      "id": "instagram-sin-marcas",
+      "description": "Por Instagram la descripción con formato sale limpia: sin asteriscos ni tildes de WhatsApp",
+      "channel": "instagram",
+      "turns": ["Hola, ¿cómo es el zapato plano Lucía? Cuéntame"],
+      "expected": {
+        "tools": ["search_products"],
+        "says": ["[Cc]uero"],
+        "doesNotSay": ["\\*", "~"],
+        "order": "none"
+      }
     }
   ]
 }
