@@ -83,5 +83,28 @@ describe("la cola de fotos", () => {
     )
     expect(queueSummary([item("failed")])).toBe("1 no subió")
     expect(queueSummary([])).toBe("")
+    // Con una ya subida de la tanda: «1 lista» primero, mientras quede algo por subir.
+    expect(queueSummary([item("uploading")], 1)).toBe("1 lista · 1 subiendo")
+    expect(queueSummary([], 2)).toBe("")
+  })
+
+  it("cada foto dice cuánto va subido, de verdad", async () => {
+    const queue = photoQueue("prueba:5")
+    const seen: number[] = []
+    queue.subscribe(() => {
+      const p = queue.items[0]?.progress
+      if (p !== undefined && seen.at(-1) !== p) seen.push(p)
+    })
+    queue.send = async (_blob, _group, _name, onProgress) => {
+      onProgress(0.25)
+      onProgress(0.251)
+      onProgress(0.62)
+      onProgress(1)
+    }
+    await queue.add([photo("a.jpg")], null)
+    await settle()
+    expect(seen).toEqual([0, 0.25, 0.62, 1])
+    expect(queue.items).toEqual([])
+    expect(queue.done).toBe(1)
   })
 })

@@ -15,6 +15,9 @@ export type ProposalKind =
   | "category"
   | "industry"
   | "description"
+  | "tagline"
+  | "occasions"
+  | "new_type"
   | "keywords"
   | "color"
   | "group"
@@ -26,6 +29,12 @@ export interface ColorValue {
   hex: string
   hex2: string | null
   photos: string[]
+}
+
+/** Un tipo nuevo que propone la IA (D8): su nombre y los nombres de sus preguntas. */
+export interface NewTypeValue {
+  name: string
+  questions: { label: string; type: "text" | "option"; options?: string[] }[]
 }
 
 export interface Proposal {

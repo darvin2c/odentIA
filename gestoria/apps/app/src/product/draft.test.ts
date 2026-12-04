@@ -10,6 +10,8 @@ function sheet(stock: { "35": number; "36": number }): Sheet {
     name: "Zapatilla",
     category: null,
     description: "",
+    tagline: null,
+    occasions: [],
     code: null,
     listPriceCents: 12900,
     minPriceCents: null,

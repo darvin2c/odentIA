@@ -21,6 +21,8 @@ function sheet(overrides: Partial<Sheet> = {}): Sheet {
     name: "Zapatilla urbana",
     category: "Zapatillas",
     description: "",
+    tagline: null,
+    occasions: [],
     code: null,
     listPriceCents: 12900,
     minPriceCents: 10000,

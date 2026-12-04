@@ -62,6 +62,7 @@ import {
 import { usePhotoQueue } from "../lib/photo-queue"
 import type { GridRow, Sheet } from "../lib/product"
 import { Photo } from "../parts"
+import { useProductSheetAi } from "./ai"
 import { useProductSheetContext } from "./context"
 import { PRODUCT_KEY } from "./details"
 import { Section, Swatch } from "./parts"
@@ -169,10 +170,14 @@ function useMediaActions() {
   })
   const queue = usePhotoQueue(
     `producto:${store.id}:${sheet.id}`,
-    async (blob, colorId) => {
+    async (blob, colorId, _name, onProgress) => {
       await api(
         `/api/stores/${store.id}/products/${sheet.id}/photos${colorId ? `?color=${encodeURIComponent(colorId)}` : ""}`,
-        { method: "POST", raw: { type: blob.type || "image/jpeg", data: blob } },
+        {
+          method: "POST",
+          raw: { type: blob.type || "image/jpeg", data: blob },
+          onUploadProgress: (sent, total) => onProgress(total ? sent / total : 0),
+        },
       )
     },
     { onUploaded: () => void refresh(), onOff: () => setOff(true) },
@@ -272,10 +277,86 @@ function usePaste(enabled: boolean, onFiles: (files: File[]) => void) {
   }, [enabled])
 }
 
+/**
+ * Cuándo estudia la IA las fotos (lienzo «La ficha que vende», tableros 02 y 07): sola, la primera
+ * vez, cuando terminan de subir y la ficha todavía no tiene texto; después, a pedido: «Agregaste
+ * 1 foto. ¿La IA vuelve a mirarlas?». Mientras estudia, el escáner barre todas las fotos a la vez,
+ * porque las mira todas juntas, en una sola consulta.
+ */
+function useStudy(queue: { busy: boolean; done: number }) {
+  const { sheet, draft } = useProductSheetContext()
+  const ia = useProductSheetAi()
+  const [added, setAdded] = useState(0)
+  const [asked, setAsked] = useState(false)
+  const was = useRef(queue.busy)
+  const canLook = ia.active && !!ia.cap?.available && !ia.asking
+  const study = () => {
+    setAdded(0)
+    setAsked(true)
+    ia.ask()
+  }
+  // biome-ignore lint/correctness/useExhaustiveDependencies: al terminar de subir una tanda
+  useEffect(() => {
+    const finished = was.current && !queue.busy && queue.done > 0
+    was.current = queue.busy
+    if (!finished || !canLook) return
+    const empty = !draft.description.trim() && !draft.tagline.trim() && ia.proposals.length === 0
+    if (empty) study()
+    else setAdded(queue.done)
+  }, [queue.busy])
+  return {
+    studying: ia.asking,
+    count: sheet.photos.length,
+    added: canLook ? added : 0,
+    failed: asked && !ia.asking && ia.look?.state === "failed",
+    study,
+    later: () => setAdded(0),
+    dismiss: () => setAsked(false),
+  }
+}
+
+/** Lo que el escáner pone encima de cada foto mientras la IA las estudia (tablero 02). */
+/** El escáner del color del tema sobre una foto que la IA estudia (lienzo «La ficha que vende», D3). */
+export function Scanner({ delay }: { delay: number }) {
+  const spark = "M12 0l2.4 9.6L24 12l-9.6 2.4L12 24l-2.4-9.6L0 12l9.6-2.4z"
+  return (
+    <>
+      <span aria-hidden className="escaner-velo pointer-events-none absolute inset-0" />
+      <span
+        aria-hidden
+        className="escaner-estela pointer-events-none"
+        style={{ animationDelay: `${delay}s` }}
+      />
+      <span
+        aria-hidden
+        className="escaner-linea pointer-events-none"
+        style={{ animationDelay: `${delay}s` }}
+      />
+      <svg
+        aria-hidden
+        viewBox="0 0 24 24"
+        className="escaner-chispa pointer-events-none size-4 fill-white"
+        style={{ top: "30%", left: "60%", animationDelay: `${delay}s` }}
+      >
+        <path d={spark} />
+      </svg>
+      <svg
+        aria-hidden
+        viewBox="0 0 24 24"
+        className="escaner-chispa pointer-events-none size-3 fill-primary-soft"
+        style={{ top: "68%", left: "24%", animationDelay: `${delay + 0.9}s` }}
+      >
+        <path d={spark} />
+      </svg>
+    </>
+  )
+}
+
 export function PhotosCard() {
   const { sheet, draft, store, edit, change } = useProductSheetContext()
   const media = useProductMedia(store.id, sheet.id)
   const { upload, queue, patch, remove, cutout, slowCutout, off, progress } = useMediaActions()
+  const study = useStudy(queue)
   // Lo que quedó subiendo de otra visita sigue (tablero 03, caso 3).
   // biome-ignore lint/correctness/useExhaustiveDependencies: una vez al abrir
   useEffect(() => void queue.restore(), [])
@@ -489,6 +570,77 @@ export function PhotosCard() {
       <p role="status" className={cn("text-sm text-muted-foreground", !queue.summary && "sr-only")}>
         {queue.summary}
       </p>
+      {study.studying ? (
+        <div
+          role="status"
+          className="flex flex-col gap-2 rounded-2xl border border-agent-border bg-agent-soft px-3 py-2.5"
+        >
+          <span className="flex items-center gap-2 text-sm font-semibold">
+            <Sparkles className="size-4 shrink-0 text-primary" aria-hidden />
+            Estudiando tus {study.count} {study.count === 1 ? "foto" : "fotos"}…
+          </span>
+          <span className="text-sm text-muted-foreground">
+            Las miro todas juntas: el color, el material y los detalles, para escribirte el texto.
+            Tarda unos segundos. Puedes seguir con el precio y las tallas mientras tanto.
+          </span>
+          <span aria-hidden className="relative h-1 overflow-hidden rounded-full bg-primary/15">
+            <span className="escaner-vaiven absolute inset-y-0 w-2/5 rounded-full bg-primary" />
+          </span>
+        </div>
+      ) : study.failed ? (
+        <div
+          role="alert"
+          className="flex flex-wrap items-center gap-2 rounded-2xl border border-destructive/30 bg-destructive/5 px-3 py-2.5"
+        >
+          <span className="min-w-0 flex-1 text-sm font-medium">
+            No pude estudiar las fotos. Tus fotos están guardadas.
+          </span>
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            className="touch:h-11"
+            onClick={study.study}
+          >
+            Reintentar
+          </Button>
+          <Button
+            type="button"
+            size="sm"
+            variant="ghost"
+            className="touch:h-11"
+            onClick={() => {
+              study.dismiss()
+              document.getElementById("texto")?.scrollIntoView({ block: "start" })
+            }}
+          >
+            Escribir yo
+          </Button>
+        </div>
+      ) : study.added ? (
+        <div
+          role="status"
+          className="flex flex-wrap items-center gap-2 rounded-2xl border border-agent-border bg-agent-soft px-3 py-2.5"
+        >
+          <Sparkles className="size-4 shrink-0 text-primary" aria-hidden />
+          <span className="min-w-0 flex-1 text-sm font-medium">
+            Agregaste {study.added} {study.added === 1 ? "foto" : "fotos"}. ¿La IA vuelve a
+            mirarlas?
+          </span>
+          <Button type="button" size="sm" className="touch:h-11" onClick={study.study}>
+            Sí, mirar
+          </Button>
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            className="touch:h-11"
+            onClick={study.later}
+          >
+            Ahora no
+          </Button>
+        </div>
+      ) : null}
       {colors.length ? (
         <div role="tablist" aria-label="Fotos por color" className="flex flex-wrap gap-1.5">
           {[
@@ -620,7 +772,7 @@ export function PhotosCard() {
                 id,
               )
               const cover = i === 0
-              const label = `Foto ${i + 1}${cover ? ", portada" : ""}${color ? `, color ${color.value}` : ""}${sofi ? `, la que manda Sofi de ${sofi.value}` : ""}`
+              const label = `Foto ${i + 1}${cover ? ", portada" : ""}${color ? `, color ${color.value}` : ""}${sofi ? `, la que manda Sofi de ${sofi.value}` : ""}${study.studying ? ", la IA la está estudiando" : ""}`
               return (
                 // biome-ignore lint/a11y/useSemanticElements: se arrastra con el puntero y se mueve con el teclado
                 <div
@@ -644,9 +796,11 @@ export function PhotosCard() {
                     cover ? "col-span-2 row-span-2 aspect-square" : "aspect-square",
                     edit && "cursor-grab active:cursor-grabbing",
                     dragId === id && "z-10 shadow-xl ring-2 ring-primary",
+                    study.studying && "escaner-marco",
                   )}
                 >
                   <Tile storeId={store.id} photo={m} photoId={id} cover={cover} />
+                  {study.studying ? <Scanner delay={(at % 3) * 0.35} /> : null}
                   {cover ? (
                     <Badge
                       variant="secondary"
@@ -786,10 +940,14 @@ export function PhotosCard() {
                 </div>
               )
             })}
-            {queued.map((q) => (
+            {queued.map((q, at) => (
               <QueuedPhotoTile
                 key={q.key}
                 item={q}
+                // Sin fotos guardadas, la primera que sube ya es la portada: grande.
+                className={
+                  at === 0 && shown.length === 0 && !viewColor ? "col-span-2 row-span-2" : undefined
+                }
                 onRetry={() => queue.retry(q.key)}
                 onRemove={() => queue.remove(q.key)}
                 onReplace={() => {

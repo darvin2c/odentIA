@@ -44,6 +44,11 @@ export async function api<T>(
     as?: "blob"
     /** Que salga aunque la página se cierre (descartar lo que quedó a medias). */
     keepalive?: boolean
+    /**
+     * Cuánto va subido de un cuerpo `raw` (una foto): la foto dice su avance de verdad. Con él se
+     * sube por `XMLHttpRequest`, porque `fetch` no cuenta lo que manda.
+     */
+    onUploadProgress?: (sent: number, total: number) => void
   } = {},
 ): Promise<T> {
   for (const force of [false, true]) {
@@ -61,27 +66,33 @@ export async function api<T>(
     let response: Response
     try {
       // eslint-disable-next-line no-await-in-loop
-      response = await fetch(`${API_URL}${path}`, {
-        method: init.method ?? "GET",
-        ...(init.keepalive ? { keepalive: true } : {}),
-        headers: {
-          authorization: `Bearer ${token}`,
-          ...(init.form
-            ? {}
-            : init.raw
-              ? { "content-type": init.raw.type }
-              : init.body === undefined
-                ? {}
-                : { "content-type": "application/json" }),
-        },
-        ...(init.form
-          ? { body: init.form }
-          : init.raw
-            ? { body: init.raw.data }
-            : init.body === undefined
-              ? {}
-              : { body: JSON.stringify(init.body) }),
-      })
+      response =
+        init.raw && init.onUploadProgress
+          ? await sendWithProgress(`${API_URL}${path}`, init.method ?? "POST", token, {
+              raw: init.raw,
+              onProgress: init.onUploadProgress,
+            })
+          : await fetch(`${API_URL}${path}`, {
+              method: init.method ?? "GET",
+              ...(init.keepalive ? { keepalive: true } : {}),
+              headers: {
+                authorization: `Bearer ${token}`,
+                ...(init.form
+                  ? {}
+                  : init.raw
+                    ? { "content-type": init.raw.type }
+                    : init.body === undefined
+                      ? {}
+                      : { "content-type": "application/json" }),
+              },
+              ...(init.form
+                ? { body: init.form }
+                : init.raw
+                  ? { body: init.raw.data }
+                  : init.body === undefined
+                    ? {}
+                    : { body: JSON.stringify(init.body) }),
+            })
     } catch {
       throw new ApiError(
         0,
@@ -114,4 +125,41 @@ export async function api<T>(
     )
   }
   throw new SignedOut("Entra con tu cuenta para seguir.")
+}
+
+/**
+ * Sube un cuerpo con `XMLHttpRequest` para contar lo que va subido, y devuelve lo que respondió
+ * como un `Response`, para leerlo igual que con `fetch`. Sin conexión, falla como `fetch`.
+ */
+function sendWithProgress(
+  url: string,
+  method: string,
+  token: string,
+  init: {
+    raw: { type: string; data: Blob | string }
+    onProgress: (sent: number, total: number) => void
+  },
+): Promise<Response> {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest()
+    xhr.open(method, url)
+    xhr.setRequestHeader("authorization", `Bearer ${token}`)
+    xhr.setRequestHeader("content-type", init.raw.type)
+    xhr.upload.onprogress = (e) => {
+      if (e.lengthComputable) init.onProgress(e.loaded, e.total)
+    }
+    xhr.onload = () => {
+      const empty = xhr.status === 204 || xhr.status === 205 || xhr.status === 304
+      resolve(
+        new Response(empty ? null : xhr.responseText, {
+          status: xhr.status,
+          headers: { "content-type": xhr.getResponseHeader("content-type") ?? "" },
+        }),
+      )
+    }
+    xhr.onerror = () => reject(new TypeError("Sin conexión"))
+    xhr.onabort = () => reject(new TypeError("Se canceló"))
+    xhr.ontimeout = () => reject(new TypeError("Tardó demasiado"))
+    xhr.send(init.raw.data)
+  })
 }

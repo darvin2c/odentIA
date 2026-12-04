@@ -1,10 +1,10 @@
-import { Button, FormattedTextEditor, Input, toast } from "@odentia/ui"
+import { Badge, Button, FormattedTextEditor, Input, toast } from "@odentia/ui"
 import { AiSuggestion } from "@odentia/ui-patterns"
 import { useMutation } from "@tanstack/react-query"
-import { Sparkles } from "lucide-react"
+import { Sparkles, X } from "lucide-react"
 import { useEffect, useId, useState } from "react"
 import { improveText } from "../lib/ai"
-import { CapNote, TextProposal, useProductSheetAi } from "./ai"
+import { CapNote, OccasionProposals, TextProposal, useProductSheetAi } from "./ai"
 import { useProductSheetContext } from "./context"
 import { HowItArrives, HowItArrivesToggle, StrikeNotice } from "./how-it-arrives"
 import { FieldProblem, Section } from "./parts"
@@ -18,6 +18,10 @@ import { FieldProblem, Section } from "./parts"
  */
 
 export const DESCRIPTION_MAX = 2000
+/** La frase de venta y «Ideal para» (lienzo «La ficha que vende», D1 y D9): los topes de la base. */
+export const TAGLINE_MAX = 140
+export const OCCASIONS_MAX = 8
+export const OCCASION_MAX = 30
 
 /** «Mejorar» de un texto: lo reescribe sin sumar datos, y la propuesta va debajo. */
 export function useImprove(storeId: string, text: string, max?: number) {
@@ -121,6 +125,7 @@ export function TextCard() {
   const { draft, edit, change, errors, store } = useProductSheetContext()
   const ia = useProductSheetAi()
   const nameId = useId()
+  const taglineId = useId()
   const textId = useId()
   const problemId = useId()
   // El nombre vacío no se guarda: queda lo escrito y se avisa en el campo.
@@ -155,6 +160,29 @@ export function TextCard() {
         />
         <FieldProblem message={empty ? "Escribe el nombre del producto" : errors.name} />
         <TextProposal field="name" />
+      </div>
+      <div className="flex flex-col gap-1.5">
+        <label htmlFor={taglineId} className="text-sm font-medium">
+          Frase de venta
+        </label>
+        <p className="text-xs text-muted-foreground">
+          Una línea que va debajo del nombre en la vitrina.
+        </p>
+        <Input
+          id={taglineId}
+          value={draft.tagline}
+          maxLength={TAGLINE_MAX}
+          disabled={!edit}
+          placeholder="El mocasín que te lleva de la oficina a la cena"
+          aria-invalid={errors.tagline ? true : undefined}
+          onChange={(e) =>
+            change("Cambiaste la frase de venta", (d) => (d.tagline = e.target.value), {
+              group: "tagline",
+            })
+          }
+        />
+        <FieldProblem message={errors.tagline} />
+        <TextProposal field="tagline" />
       </div>
       <div className="grid min-w-0 gap-4 @4xl/ficha:grid-cols-[minmax(0,1fr)_minmax(0,22rem)]">
         <div className="flex min-w-0 flex-col gap-1.5">
@@ -204,6 +232,87 @@ export function TextCard() {
           <HowItArrives text={draft.description} name={draft.name} />
         </div>
       </div>
+      <OccasionsField />
     </Section>
+  )
+}
+
+/**
+ * «Ideal para» (D9): ocasiones cortas, para cualquier tipo de producto. Salen como etiquetas en la
+ * vitrina y Sofi las usa al recomendar.
+ */
+function OccasionsField() {
+  const { draft, edit, change, errors } = useProductSheetContext()
+  const [word, setWord] = useState("")
+  const labelId = useId()
+  const full = draft.occasions.length >= OCCASIONS_MAX
+  const add = (raw: string) => {
+    const w = raw.trim().replace(/\s+/g, " ")
+    if (!w || draft.occasions.length >= OCCASIONS_MAX) return
+    if (draft.occasions.some((o) => o.localeCompare(w, "es", { sensitivity: "base" }) === 0)) return
+    change(`Agregaste «${w}» a «Ideal para»`, (d) => d.occasions.push(w))
+  }
+  return (
+    <div className="flex flex-col gap-1.5">
+      <span className="text-sm font-medium" id={labelId}>
+        Ideal para
+      </span>
+      <p className="text-xs text-muted-foreground">
+        Ocasiones cortas. Salen como etiquetas en la vitrina y Sofi las usa al recomendar.
+      </p>
+      {draft.occasions.length ? (
+        <ul className="flex flex-wrap gap-1.5" aria-labelledby={labelId}>
+          {draft.occasions.map((o) => (
+            <li key={o}>
+              <Badge
+                variant="secondary"
+                className="entra h-7 gap-1 rounded-full pr-1 pl-2.5 text-[13px]"
+              >
+                {o}
+                {edit ? (
+                  <button
+                    type="button"
+                    aria-label={`Quitar «${o}»`}
+                    className="flex size-5 items-center justify-center rounded-full hover:bg-foreground/10"
+                    onClick={() =>
+                      change(
+                        `Quitaste «${o}» de «Ideal para»`,
+                        (d) => (d.occasions = d.occasions.filter((y) => y !== o)),
+                      )
+                    }
+                  >
+                    <X className="size-3" aria-hidden />
+                  </button>
+                ) : null}
+              </Badge>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+      <OccasionProposals onAdd={add} />
+      {edit && !full ? (
+        <form
+          onSubmit={(e) => {
+            e.preventDefault()
+            add(word)
+            setWord("")
+          }}
+        >
+          <Input
+            value={word}
+            maxLength={OCCASION_MAX}
+            onChange={(e) => setWord(e.target.value)}
+            placeholder="Oficina, una cena, regalo… y Enter"
+            className="h-9 max-w-sm"
+            aria-label="Agregar una ocasión a «Ideal para»"
+          />
+        </form>
+      ) : null}
+      <FieldProblem
+        message={
+          errors.occasions ?? Object.entries(errors).find(([k]) => k.startsWith("occasions."))?.[1]
+        }
+      />
+    </div>
   )
 }

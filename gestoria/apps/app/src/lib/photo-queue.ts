@@ -33,10 +33,20 @@ export interface QueuedPhoto {
   /** La foto ya achicada, para mostrarla y subirla. */
   blob: Blob | null
   preview: string | null
+  /** Cuánto va subido, de 0 a 1 (lienzo «La ficha que vende», tablero 01): el avance de verdad. */
+  progress: number
 }
 
-/** Cómo se sube a un destino: la ficha, «Nuevo producto» o «Cargar muchos». */
-export type Send = (blob: Blob, group: string | null, name: string) => Promise<void>
+/**
+ * Cómo se sube a un destino: la ficha, «Nuevo producto» o «Cargar muchos». `onProgress` recibe
+ * cuánto va subido (de 0 a 1), si el destino lo cuenta.
+ */
+export type Send = (
+  blob: Blob,
+  group: string | null,
+  name: string,
+  onProgress: (part: number) => void,
+) => Promise<void>
 
 export const STATE_LABEL: Record<QueuedState, string> = {
   waiting: "En cola",
@@ -59,14 +69,19 @@ const offline = () => typeof navigator !== "undefined" && navigator.onLine === f
 
 const isPending = (s: QueuedState) => s === "waiting" || s === "uploading" || s === "retrying"
 
-/** «1 subiendo · 1 en cola · 1 reintentando»: solo lo pendiente o lo que no subió; nada si todo está. */
-export function queueSummary(items: readonly QueuedPhoto[]): string {
+/**
+ * «1 lista · 1 subiendo · 1 en cola · 1 reintentando»: solo lo pendiente o lo que no subió; nada si
+ * todo está. `done`: las que ya subieron de esta tanda.
+ */
+export function queueSummary(items: readonly QueuedPhoto[], done = 0): string {
   const count = (states: QueuedState[]) => items.filter((i) => states.includes(i.state)).length
   const parts: string[] = []
   const uploading = count(["uploading"])
   const waiting = count(["waiting"])
   const retrying = count(["retrying"])
   const failed = count(["failed", "too_heavy", "not_photo"])
+  if (done && (uploading || waiting || retrying))
+    parts.push(done === 1 ? "1 lista" : `${done} listas`)
   if (uploading) parts.push(`${uploading} subiendo`)
   if (waiting) parts.push(`${waiting} en cola`)
   if (retrying) parts.push(`${retrying} reintentando`)
@@ -134,6 +149,8 @@ class PhotoQueue {
   private running = false
   private restored = false
   send: Send | null = null
+  /** Las que ya subieron de esta tanda: vuelve a cero cuando no queda nada por subir. */
+  done = 0
   onUploaded: (() => void) | null = null
   onOff: (() => void) | null = null
 
@@ -173,6 +190,7 @@ class PhotoQueue {
         name: s.name ?? "Foto",
         blob: s.blob,
         preview: URL.createObjectURL(s.blob),
+        progress: 0,
         state: (s.failed ? "failed" : "waiting") as QueuedState,
       })),
     ]
@@ -182,6 +200,7 @@ class PhotoQueue {
 
   /** Suma fotos a la cola. Lo que no es una foto queda marcado, con «Quitar». */
   async add(files: File[], group: string | null) {
+    if (!this.items.some((i) => isPending(i.state))) this.done = 0
     const fresh = files.map((file) => ({
       file,
       item: {
@@ -191,6 +210,7 @@ class PhotoQueue {
         name: file.name || "Foto",
         blob: null,
         preview: null,
+        progress: 0,
         state: (isImageFile(file) ? "waiting" : "not_photo") as QueuedState,
       },
     }))
@@ -248,10 +268,16 @@ class PhotoQueue {
 
   private async upload(item: QueuedPhoto): Promise<"ok" | "failed" | "off"> {
     for (let attempt = 0; attempt < 2; attempt++) {
-      this.set(item.key, { state: attempt ? "retrying" : "uploading" })
+      this.set(item.key, { state: attempt ? "retrying" : "uploading", progress: 0 })
       try {
-        await this.send?.(item.blob as Blob, item.group, item.name)
+        await this.send?.(item.blob as Blob, item.group, item.name, (part) => {
+          // Al por ciento: la pantalla no se vuelve a pintar por cada paquete.
+          const now = Math.min(1, Math.max(0, Math.floor(part * 100) / 100))
+          if (now !== this.items.find((i) => i.key === item.key)?.progress)
+            this.set(item.key, { progress: now })
+        })
         await forget(item.key)
+        this.done++
         this.drop(item.key)
         this.onUploaded?.()
         return "ok"
@@ -329,8 +355,10 @@ export function usePhotoQueue(
   const items = useSyncExternalStore(queue.subscribe, queue.snapshot, queue.snapshot)
   return {
     items,
-    summary: queueSummary(items),
+    summary: queueSummary(items, queue.done),
     busy: items.some((i) => isPending(i.state)),
+    /** Las que ya subieron de esta tanda. */
+    done: queue.done,
     pending: queue.pendingCount(),
     add: (files: File[], group: string | null = null) => queue.add(files, group),
     retry: (key: string) => queue.retry(key),

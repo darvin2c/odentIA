@@ -14,6 +14,7 @@ import {
   type ColorValue,
   keyOf,
   type LastLook,
+  type NewTypeValue,
   type Proposal,
   useProductProposals,
   useProductSheetProposals,
@@ -58,7 +59,8 @@ interface ProductSheetAi {
   busy: boolean
   asking: boolean
   ask: () => void
-  use: (proposal: Proposal, value?: unknown) => void
+  /** `onDone`: después de usarla, con la ficha ya al día (un tipo nuevo abre sus preguntas). */
+  use: (proposal: Proposal, value?: unknown, onDone?: () => void) => void
   discard: (proposal: Proposal) => void
   applyAll: () => void
   of: (field: string) => Proposal | undefined
@@ -102,7 +104,8 @@ export function ProductSheetAiProvider({
       busy: actions.use.isPending || actions.discard.isPending || actions.all.isPending,
       asking: actions.look.isPending,
       ask: () => actions.look.mutate(),
-      use: (proposal, value) => actions.use.mutate({ id: proposal.id, value }),
+      use: (proposal, value, onDone) =>
+        actions.use.mutate({ id: proposal.id, value }, onDone ? { onSuccess: onDone } : undefined),
       discard: (proposal) => actions.discard.mutate(proposal.id),
       applyAll: () => actions.all.mutate(),
       of: (field) => proposals.find((p) => p.field === field),
@@ -158,13 +161,15 @@ export function IaBar({ photoCount }: { photoCount: number }) {
   const ia = useProductSheetAi()
   const { draft } = useProductSheetContext()
   if (!ia.active) return null
-  // Un dato que ya tiene valor no se cambia con «Usar las N»: se ve solo si se borra.
+  // Un dato que ya tiene valor no se cambia con «Usar las N»: se ve solo si se borra. Un tipo nuevo
+  // se crea solo si la persona lo toca (D8): no entra en la cuenta.
   const usable = ia.proposals.filter(
     (p) =>
       p.kind !== "question" &&
+      p.kind !== "new_type" &&
       !(p.kind === "field" && draft.industryData[keyOf(p.field)] !== undefined),
   )
-  const questions = ia.proposals.length - usable.length
+  const questions = ia.proposals.filter((p) => p.kind === "question").length
   const waiting = usable.length + questions
   const summary = (
     <>
@@ -231,7 +236,7 @@ export function TextProposal({ field, block = false }: { field: string; block?: 
   )
 }
 
-/** El rubro propuesto, junto a los rubros. */
+/** El tipo propuesto, junto a los tipos: uno fijo o uno de la tienda («Velas», D7). */
 export function IndustryProposal({ labelOf }: { labelOf: (id: string) => string }) {
   const ia = useProductSheetAi()
   const proposal = ia.of("industry")
@@ -243,7 +248,44 @@ export function IndustryProposal({ labelOf }: { labelOf: (id: string) => string 
       onAccept={() => ia.use(proposal)}
       onDiscard={() => ia.discard(proposal)}
     >
-      Rubro: <span className="font-medium">{labelOf(proposal.value)}</span>
+      Tipo: <span className="font-medium">{labelOf(proposal.value)}</span>
+    </AiSuggestion>
+  )
+}
+
+/**
+ * Un tipo nuevo, si ninguno de la tienda encaja (D8): su nombre y lo que suelen preguntar, solo los
+ * nombres. «Crear» lo crea con esas preguntas y abre «Las preguntas de …» para ajustarlas.
+ */
+export function NewTypeProposal({ onCreated }: { onCreated: () => void }) {
+  const ia = useProductSheetAi()
+  const proposal = ia.of("new_type")
+  if (!proposal) return null
+  const value = proposal.value as NewTypeValue
+  return (
+    <AiSuggestion
+      title={`Tipo nuevo: ${value.name}`}
+      reason={proposal.reason}
+      acceptLabel={`Crear «${value.name}»`}
+      onAccept={() => ia.use(proposal, undefined, onCreated)}
+      onDiscard={() => ia.discard(proposal)}
+    >
+      <div className="flex flex-col gap-1.5 text-sm">
+        <p className="text-muted-foreground">Lo que suelen preguntar:</p>
+        <ul className="ml-5 list-disc">
+          {value.questions.map((q) => (
+            <li key={q.label}>
+              {q.label}
+              {q.options?.length ? (
+                <span className="text-muted-foreground"> ({q.options.join(", ")})</span>
+              ) : null}
+            </li>
+          ))}
+        </ul>
+        <p className="text-xs text-muted-foreground">
+          Solo los nombres de las preguntas. Las respuestas las pones tú.
+        </p>
+      </div>
     </AiSuggestion>
   )
 }
@@ -283,8 +325,25 @@ export function DataProposal({ field }: { field: TemplateField }) {
 
 /** Las palabras con que la buscan: una pastilla por palabra; al decidir todas, queda decidido. */
 export function KeywordProposals({ onAdd }: { onAdd: (word: string) => void }) {
+  return <WordProposals field="keywords" label="Palabras que propone la IA" onAdd={onAdd} />
+}
+
+/** «Ideal para» (lienzo «La ficha que vende», D9): una pastilla por ocasión, como las palabras. */
+export function OccasionProposals({ onAdd }: { onAdd: (word: string) => void }) {
+  return <WordProposals field="occasions" label="Ocasiones que propone la IA" onAdd={onAdd} />
+}
+
+function WordProposals({
+  field,
+  label,
+  onAdd,
+}: {
+  field: "keywords" | "occasions"
+  label: string
+  onAdd: (word: string) => void
+}) {
   const ia = useProductSheetAi()
-  const proposal = ia.of("keywords")
+  const proposal = ia.of(field)
   const [decided, setDecided] = useState<Record<string, boolean>>({})
   if (!proposal || !Array.isArray(proposal.value)) return null
   const words = (proposal.value as string[]).filter((w) => !(w in decided))
@@ -300,7 +359,7 @@ export function KeywordProposals({ onAdd }: { onAdd: (word: string) => void }) {
   }
   return (
     <AiSuggestionChips
-      aria-label="Palabras que propone la IA"
+      aria-label={label}
       items={words.map((w) => ({ id: w, label: w }))}
       onAccept={(w) => {
         onAdd(w)

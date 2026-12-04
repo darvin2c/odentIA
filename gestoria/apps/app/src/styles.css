@@ -99,3 +99,126 @@
     animation: none !important;
   }
 }
+
+/*
+ * El escáner de la IA de fotos (lienzo «La ficha que vende», tablero 02): la IA mira todas las
+ * fotos juntas, así que una línea del color de la tienda barre todas a la vez, con su estela, unas
+ * chispas y el marco que respira. Con «reducir movimiento», una franja quieta y el mismo texto.
+ */
+@keyframes escaner-barre {
+  0% {
+    top: -4%;
+  }
+  100% {
+    top: 100%;
+  }
+}
+@keyframes escaner-estela {
+  0% {
+    top: -40%;
+  }
+  100% {
+    top: 64%;
+  }
+}
+@keyframes escaner-chispa {
+  0%,
+  100% {
+    opacity: 0;
+    transform: scale(0.4) rotate(0deg);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1) rotate(45deg);
+  }
+}
+@keyframes escaner-respira {
+  0%,
+  100% {
+    box-shadow:
+      0 0 0 3px var(--primary),
+      0 0 18px 2px color-mix(in oklab, var(--primary) 35%, transparent);
+  }
+  50% {
+    box-shadow:
+      0 0 0 3px var(--primary),
+      0 0 30px 8px color-mix(in oklab, var(--primary) 55%, transparent);
+  }
+}
+@keyframes escaner-vaiven {
+  0% {
+    left: -40%;
+  }
+  100% {
+    left: 100%;
+  }
+}
+.escaner-marco {
+  animation: escaner-respira 2.4s ease-in-out infinite;
+}
+.escaner-velo {
+  background-color: color-mix(in oklab, var(--primary) 18%, transparent);
+  background-image:
+    linear-gradient(color-mix(in oklab, var(--primary) 16%, white 10%) 1px, transparent 1px),
+    linear-gradient(90deg, color-mix(in oklab, var(--primary) 16%, white 10%) 1px, transparent 1px);
+  background-size: 24px 24px;
+}
+.escaner-linea {
+  position: absolute;
+  left: -2%;
+  right: -2%;
+  height: 3px;
+  background: color-mix(in oklab, var(--primary), white 45%);
+  box-shadow:
+    0 0 6px 2px color-mix(in oklab, var(--primary), white 60%),
+    0 0 18px 6px color-mix(in oklab, var(--primary) 75%, transparent),
+    0 0 40px 12px color-mix(in oklab, var(--primary) 35%, transparent);
+  animation: escaner-barre 2.4s cubic-bezier(0.45, 0, 0.55, 1) infinite alternate;
+}
+.escaner-estela {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 40%;
+  background: linear-gradient(
+    to bottom,
+    transparent,
+    color-mix(in oklab, var(--primary) 22%, transparent)
+  );
+  animation: escaner-estela 2.4s cubic-bezier(0.45, 0, 0.55, 1) infinite alternate;
+}
+.escaner-chispa {
+  position: absolute;
+  animation: escaner-chispa 1.6s ease-in-out infinite;
+}
+.escaner-vaiven {
+  animation: escaner-vaiven 1.4s ease-in-out infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .escaner-marco,
+  .escaner-linea,
+  .escaner-estela,
+  .escaner-chispa,
+  .escaner-vaiven {
+    animation: none !important;
+  }
+  .escaner-marco {
+    box-shadow: 0 0 0 3px var(--primary);
+  }
+  .escaner-linea,
+  .escaner-chispa {
+    display: none;
+  }
+  .escaner-estela {
+    top: 35%;
+    height: 30%;
+    background: linear-gradient(
+      transparent,
+      color-mix(in oklab, var(--primary) 28%, transparent),
+      transparent
+    );
+  }
+  .escaner-vaiven {
+    left: 30%;
+  }
+}
