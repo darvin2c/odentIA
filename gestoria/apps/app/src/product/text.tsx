@@ -261,20 +261,21 @@ function OccasionsField() {
         Ocasiones cortas. Salen como etiquetas en la vitrina y Sofi las usa al recomendar.
       </p>
       {draft.occasions.length ? (
-        <ul className="flex flex-wrap gap-1.5" aria-labelledby={labelId}>
+        <ul className="flex flex-wrap gap-1.5 touch:gap-y-3" aria-labelledby={labelId}>
           {draft.occasions.map((o) => (
             <li key={o}>
               <Badge
                 variant="secondary"
-                className="entra h-7 gap-1 rounded-full pr-1 pl-2.5 text-[13px]"
+                className="entra h-7 gap-1 overflow-visible rounded-full pr-1 pl-2.5 text-[13px]"
               >
                 {o}
                 {edit ? (
                   <button
                     type="button"
                     aria-label={`Quitar «${o}»`}
-                    // 20 px se ven; se toca en 44 px (el área crece hacia afuera, sin mover nada).
-                    className="relative flex size-5 items-center justify-center rounded-full after:absolute after:-inset-3 hover:bg-foreground/10"
+                    // 20 px se ven; se toca en 44 × 44 px: el área crece hacia su propia etiqueta y
+                    // hasta el borde de la siguiente, sin pisarla (en táctil las filas se separan).
+                    className="relative flex size-5 items-center justify-center rounded-full after:absolute after:-inset-y-3 after:-right-2.5 after:-left-3.5 hover:bg-foreground/10"
                     onClick={() =>
                       change(
                         `Quitaste «${o}» de «Ideal para»`,
