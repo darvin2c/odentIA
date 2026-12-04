@@ -1451,8 +1451,8 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
         id: "agregar-desde-fotos",
         q: "¿Cómo agrego un producto desde sus fotos?",
         a: [
-          "En Catálogo, «Nuevo producto»: suelta o elige hasta 12 fotos del producto (de frente, de lado, el detalle, puesto), o en el celular toca «Tomar fotos» para abrir la cámara. Las fotos suben de a una y cada una dice cómo va; si una falla, se reintenta sola una vez y, si sigue, «Reintentar». Mientras la IA mira ya puedes poner el precio.",
-          "La IA llena, con borde punteado, el nombre, la categoría, el rubro (lo ves y lo cambias: al cambiarlo cambian las preguntas), la descripción, los colores y el material si se ve. Cada dato lleva ✦ ✓ ✕: ✓ lo acepta, ✕ lo quita y, si escribes encima, queda lo tuyo. «Aceptar todo» acepta todo lo punteado. Lo que no se ve en una foto, como cómo calza, lo pregunta ahí mismo.",
+          "En Catálogo, «Nuevo producto»: suelta o elige hasta 12 fotos del producto (de frente, de lado, el detalle, puesto), o en el celular toca «Tomar fotos» para abrir la cámara. Las fotos suben de a una y cada una dice cuánto va subido; si una falla, se reintenta sola una vez y, si sigue, «Reintentar». Cuando terminan, la IA las estudia todas juntas (una línea del color de tu marca las recorre) y mientras tanto ya puedes poner el precio.",
+          "La IA llena, con borde punteado, el nombre, la categoría, el tipo (lo ves y lo cambias: al cambiarlo cambian las preguntas), la descripción, los colores y el material si se ve. La frase de venta, «Ideal para» y las palabras de búsqueda no salen en esta pantalla: pasan a la ficha al crear y ahí las cambias. Cada dato lleva ✦ ✓ ✕: ✓ lo acepta, ✕ lo quita y, si escribes encima, queda lo tuyo. «Aceptar todo» acepta todo lo punteado. Lo que no se ve en una foto, como cómo calza, lo pregunta ahí mismo.",
           "El precio lo pones tú: la IA nunca lo propone. Lo punteado que siga en pantalla al tocar «Crear producto» cuenta como aceptado y queda anotado así: nada pasa punteado a la ficha. Si algo falla, no se crea nada.",
         ],
         needs: "settings",
@@ -1462,7 +1462,9 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
         id: "que-hace-la-ia",
         q: "¿Qué hace y qué no hace la IA con mis fotos?",
         a: [
-          "Mira tus fotos y propone lo que se ve: el nombre, la categoría, el rubro, los colores, los datos que se ven (como la lona de una zapatilla) o se leen en la etiqueta, las palabras con que la buscan y una descripción. Nunca guarda sola: todo queda punteado (✦) hasta que una persona lo usa. «Aplicar todos» usa lo propuesto de una vez.",
+          "Mira tus fotos y propone lo que se ve: el nombre, la categoría, el tipo, los colores, los datos que se ven (como la lona de una zapatilla) o se leen en la etiqueta, las palabras con que la buscan y el texto para vender: una frase de venta, una descripción con sus puntos y para qué es ideal (oficina, regalo). Nunca guarda sola: todo queda punteado (✦) hasta que una persona lo usa. «Aplicar todos» usa lo propuesto de una vez.",
+          "Estudia todas las fotos juntas. Lo hace sola la primera vez, cuando la ficha todavía no tiene texto; si después sumas fotos, te pregunta «¿La IA vuelve a mirarlas?» y vuelve a estudiar solo si tocas «Sí, mirar».",
+          "Si ninguno de tus tipos encaja, propone un tipo nuevo con los nombres de 2 a 4 preguntas. «Crear» lo suma a tus tipos y abre sus preguntas; las respuestas las pones tú. En las preguntas de tus tipos, la IA solo llena lo que está escrito en la etiqueta.",
           "Nunca propone el precio, el peso ni las medidas, ni inventa un material o una cualidad que no se ve: eso lo pregunta. «Mejorar», dentro de cada texto, solo ordena lo que tú escribiste, sin sumar datos. En la ficha, «Escribir con IA», arriba, le pide que mire las fotos y lo que ya llenaste (si marcaste cuero, puede escribir «de cuero») y proponga para toda la ficha. Nada se guarda hasta que tú lo usas.",
           "Mira un número de fotos por día y sale del saldo de tu plan. Si llega a su tope o no está, lo dice y sigues cargando a mano: nada se frena. En «Cargar muchos», «Juntar con IA» propone qué fotos son del mismo producto y tú confirmas cada grupo.",
         ],
@@ -1686,6 +1688,17 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
         q: "Mi producto no es de ningún tipo de la lista, ¿qué elijo?",
         a: [
           "En «Cuéntale a tu clienta», «Otro tipo: ponle nombre»: escribe el tuyo, como «Velas», y «Usar este tipo». Queda en tu lista de tipos para tus otros productos y eliges qué preguntas lleva, con las que suelen preguntar o «Agregar otra con mi nombre».",
+          "Si la IA ve que ninguno encaja, te propone uno («Tipo nuevo», por ejemplo Velas) con los nombres de sus preguntas. «Crear» lo crea y abre «Las preguntas de» ese tipo para que las ajustes.",
+        ],
+        needs: "settings",
+        screen: "producto",
+      },
+      {
+        id: "frase-de-venta",
+        q: "¿Qué es la frase de venta y para qué sirve «Ideal para»?",
+        a: [
+          "Están en la ficha, en el texto. La frase de venta es una línea que va debajo del nombre en la vitrina, como «El mocasín que te lleva de la oficina a la cena». «Ideal para» son ocasiones cortas (oficina, una cena, regalo), hasta 8, que salen como etiquetas en la vitrina.",
+          "Sofi las lee con la descripción y sus puntos para recomendar y armar sus mensajes: no hace falta escribir un texto aparte para WhatsApp. La IA las propone al estudiar las fotos; tú las cambias o las quitas.",
         ],
         needs: "settings",
         screen: "producto",
@@ -1737,7 +1750,7 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
         q: "¿Cómo se ve mi producto en la vitrina y en la web?",
         a: [
           "En la ficha, «Vista previa», arriba a la derecha. En «Celular» ves la página del producto en la tienda en línea y cómo lo manda Sofi por WhatsApp cuando lo piden; en «Web», la misma página en una computadora, con el color de «Tu marca».",
-          "Sale de la ficha de ahora: fotos, colores, tallas que hay, precio y promoción. Nunca muestra el mínimo, el costo ni lo que Sofi puede ofrecer. En la web pública solo está si «Se muestra en tu catálogo» está encendido.",
+          "Sale de la ficha de ahora: fotos, colores, tallas que hay, precio y promoción. Debajo del nombre va la frase de venta; los primeros puntos de la descripción salen con su ✓ junto al precio, el resto en «Cómo es», e «Ideal para» como etiquetas. Nunca muestra el mínimo, el costo ni lo que Sofi puede ofrecer. En la web pública solo está si «Se muestra en tu catálogo» está encendido.",
         ],
         needs: "catalog.view",
         screen: "producto",

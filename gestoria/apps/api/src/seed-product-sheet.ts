@@ -121,6 +121,9 @@ export async function seedDemoSheet(tx: Db, storeId: string): Promise<void> {
     // Con formato (tablero 04): negrita y una lista, como llega por WhatsApp y a la vitrina.
     description:
       "*Liviana y cómoda* para todo el día.\n\n- Cuero sintético que no se cuartea\n- Planta de goma antideslizante\n- Plantilla acolchada que se saca",
+    // La ficha que vende (lienzo «La ficha que vende», D1 y D9): la frase bajo el nombre e «Ideal para».
+    tagline: "La zapatilla blanca que va con todo, del trabajo al fin de semana.",
+    occasions: ["Diario", "Caminar", "Fin de semana"],
     industry: "footwear",
     industryData: {
       horma: "Normal",
@@ -153,6 +156,8 @@ export async function seedDemoSheet(tx: Db, storeId: string): Promise<void> {
     offerGift: "Medias tobilleras",
   })
   await update(sandalia, {
+    tagline: "Taco bajo para estar de pie horas sin cansarte.",
+    occasions: ["Oficina", "Una reunión", "Verano"],
     industry: "footwear",
     industryData: { horma: "Normal", material: "Sintético", limpia: "Con un paño húmedo." },
     code: "SAN-TAC",

@@ -8,7 +8,7 @@ import { questionKey } from "../questions.js"
 import { dateWords, statusWords, valueText } from "./product-sheet.js"
 import { claimsInvented } from "./review.js"
 import { customerStory, offerOf } from "./sofi.js"
-import { offeredIn, offerProblem, usedIn } from "./tools.js"
+import { cutAtSentence, offeredIn, offerProblem, sellingParts, usedIn } from "./tools.js"
 
 const now = new Date("2026-11-26T20:00:00Z")
 const tomorrow = new Date(now.getTime() + 86_400_000)
@@ -208,5 +208,24 @@ describe("lo que lee de la ficha", () => {
   it("dos preguntas iguales, sin tildes ni signos, son una sola", () => {
     expect(questionKey("¿Destiñe al lavarla?")).toBe(questionKey("destine al lavarla"))
     expect(questionKey("¿Destiñe?")).not.toBe(questionKey("¿Se encoge?"))
+  })
+})
+
+describe("la ficha que vende, como la lee Sofi (lienzo «La ficha que vende», D1)", () => {
+  it("los puntos aparte y el párrafo entero, sin el corte de 400 letras", () => {
+    const long = `${"Un mocasín que va con todo. ".repeat(20)}Fin.`
+    const out = sellingParts(`${long}\n\n- *Cuero* liso con brillo\n- Suela de goma`, "whatsapp")
+    expect(out.points).toEqual(["Cuero liso con brillo", "Suela de goma"])
+    expect(out.text.length).toBeGreaterThan(400)
+    expect(out.text.length).toBeLessThanOrEqual(700)
+    expect(out.text.endsWith(".")).toBe(true)
+  })
+
+  it("corta donde termina una frase, o en una palabra con «…»", () => {
+    expect(cutAtSentence("Corto.", 50)).toBe("Corto.")
+    expect(cutAtSentence("Primera frase larga. Segunda frase que no entra", 30)).toBe(
+      "Primera frase larga.",
+    )
+    expect(cutAtSentence("unasolapalabramuylarga y otra", 20)).toBe("unasolapalabramuylar…")
   })
 })
