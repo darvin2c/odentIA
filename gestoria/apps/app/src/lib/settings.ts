@@ -2,7 +2,7 @@ import { type AnyTaxRegime, REGIMES, TAX_COUNTRY } from "../../../api/src/store-
 import type { MyStore } from "./api"
 import type { SetupStep, SetupStepState } from "./home"
 import { STATUS_WORDS } from "./plan"
-import { policySummary } from "./return-policy"
+import { policySummary, type ReturnMoney } from "./return-policy"
 import {
   type DeliveryCost,
   type DeliveryType,
@@ -296,13 +296,14 @@ export interface ConfigOverview {
   /** El punto de despacho: puesto, por confirmar (la plaza de su distrito) o sin poner. */
   shipPoint?: "set" | "to_confirm" | "missing"
   slots: number
-  /** La política de cambios y devoluciones: si Sofi ya la usa y sus tres sí o no. */
+  /** La política de cambios y devoluciones: si Sofi ya la usa, el cambio y la devolución. */
   returnPolicy: {
     saved: boolean
     exchanges: boolean
     exchangeDays: number
-    creditOn: boolean
-    refundOn: boolean
+    returns: boolean
+    returnDays: number
+    returnMoney: ReturnMoney
   }
   team: {
     members: number

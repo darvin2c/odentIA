@@ -5274,9 +5274,10 @@ export const POLICY_PARTS = ["lines", "fault", "how", "rules", "note"] as const
 export type PolicyPart = (typeof POLICY_PARTS)[number]
 
 /**
- * La política de cambios y devoluciones de la tienda (lienzo «Cambios y devoluciones, de nuevo»):
- * si no le quedó o no le gustó, tres líneas con su sí o no (cambio, saldo a favor y devolución de su
- * dinero); aparte, si vino fallado; y cómo lo devuelve, los productos con otra regla
+ * La política de cambios y devoluciones de la tienda (lienzo «Cambios y devoluciones, en dos»):
+ * si no le quedó o no le gustó, el cambio y la devolución, cada uno con su sí o no (la devolución
+ * deja saldo a favor, su dinero o lo elige ella: `credit_on` y `refund_on`, con el mismo plazo y el
+ * mismo recojo en las dos); aparte, si vino fallado; y cómo lo devuelve, los productos con otra regla
  * (`store_return_rule`) y una nota. Sin fila, o sin `adopted_at`, Sofi no promete cambios ni
  * devoluciones: la tienda ve la que le proponemos hasta que toca «Usar esta política».
  *
@@ -5341,14 +5342,18 @@ export const storeReturnPolicy = pgTable(
       .$type<(typeof PRICE_DOWN_RULES)[number]>()
       .notNull()
       .default("credit"),
-    /** Saldo a favor: sí o no, su plazo y quién paga el recojo (`credit_months`: cuándo vence). */
+    /**
+     * La devolución deja saldo a favor (`credit_on`), su dinero (`refund_on`) o las dos (elige ella),
+     * con un solo plazo y un solo recojo, copiados en las dos (`returnToStored` de la API).
+     * `credit_months`: cuándo vence el saldo.
+     */
     creditOn: boolean("credit_on").notNull().default(true),
     creditDays: smallint("credit_days").notNull().default(7),
     creditPickup: text("credit_pickup")
       .$type<(typeof PICKUP_PAYERS)[number]>()
       .notNull()
       .default("customer"),
-    /** Devolución de su dinero: sí o no y quién paga el recojo (con `refund_days` y `refund_when`). */
+    /** Con su dinero: `refund_days` y `refund_pickup` copian los del saldo; `refund_when`, cuándo vuelve. */
     refundOn: boolean("refund_on").notNull().default(false),
     refundPickup: text("refund_pickup")
       .$type<(typeof PICKUP_PAYERS)[number]>()

@@ -192,8 +192,8 @@ export const TOPIC_KEY = (storeId: string, topicId: string) => ["topic", storeId
 const option = <T extends string>(value: T, label: string) => ({ value, label })
 
 export const KIND_OPTIONS = [
-  option("exchange", "Un cambio"),
-  option("return", "Su dinero (devolución)"),
+  option("exchange", "Cambio: se lleva otro"),
+  option("return", "Devolución: recupera lo que pagó"),
 ] as const
 
 export const MOTIVE_OPTIONS = [
@@ -213,7 +213,7 @@ export const WAY_OPTIONS = [
 
 export const WANTS_OPTIONS = [
   option("store_credit", "Saldo a favor"),
-  option("original_method", "Devolución de su dinero"),
+  option("original_method", "Su dinero"),
 ] as const
 
 /** Lo que pasa con cada cosa que volvió al revisarla, y lo que queda en el kardex. */

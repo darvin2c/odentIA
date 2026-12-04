@@ -17,7 +17,7 @@ import { and, eq, isNull } from "drizzle-orm"
 import { saveState } from "./contract.js"
 import { recomputeStoreIn } from "./customer-groups.js"
 import type { Buckets } from "./files.js"
-import { DEMO_POLICIES, faultDaysCopy } from "./return-policy.js"
+import { DEMO_POLICIES, faultDaysCopy, policyColumns } from "./return-policy.js"
 import { seedDemoProposals } from "./seed-ai.js"
 import { seedDemoBrand } from "./seed-brand.js"
 import { seedDemoCampaigns } from "./seed-campaigns.js"
@@ -167,7 +167,7 @@ export async function seedDemoStore(
       .insert(storeReturnPolicy)
       .values({
         storeId: DEMO_STORE_ID,
-        ...DEMO_POLICIES.footwear,
+        ...policyColumns(DEMO_POLICIES.footwear),
         warrantyDuration: "P30D",
         warrantyCovers: "Fallas de fábrica.",
         faultDays: faultDaysCopy({ ...DEMO_POLICIES.footwear, warrantyDuration: "P30D" }),

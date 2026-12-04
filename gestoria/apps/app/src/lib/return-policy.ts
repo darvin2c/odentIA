@@ -1,5 +1,5 @@
 /**
- * La política de cambios y devoluciones de la tienda (lienzo «Cambios y devoluciones, de nuevo»): lo
+ * La política de cambios y devoluciones de la tienda (lienzo «Cambios y devoluciones, en dos»): lo
  * que manda el servidor (`apps/api/src/return-policy.ts`, `return-cases.ts`) y las palabras de cada
  * pregunta de la pantalla. Lo que lee la clienta lo arma siempre el servidor (`customer`): es el
  * mismo texto de la tienda en línea, del carrito, del pedido y de Sofi, nunca uno de aquí.
@@ -9,6 +9,8 @@ export type NotExchanged = "opened" | "underwear" | "custom_made" | "broken_seal
 export type PickupPayer = "customer" | "store"
 export type RefundWhen = "on_review" | "on_pickup" | "fault_photo"
 export type PolicyPart = "lines" | "fault" | "how" | "rules" | "note"
+/** Cómo recupera lo que pagó en una devolución: saldo a favor, su dinero o lo elige ella. */
+export type ReturnMoney = "credit" | "refund" | "choice"
 export type RuleKind = "none" | "exchange_only" | "exchange_or_credit" | "days" | "condition"
 
 export interface ReturnPolicy {
@@ -20,13 +22,12 @@ export interface ReturnPolicy {
   freeExchanges: number
   priceUp: "any" | "same_or_more"
   priceDown: "credit" | "refund" | "keep"
-  creditOn: boolean
-  creditDays: number
-  creditPickup: PickupPayer
+  /** Devolución: sí o no, su plazo, quién paga el recojo y cómo recupera lo que pagó. */
+  returns: boolean
+  returnDays: number
+  returnPickup: PickupPayer
+  returnMoney: ReturnMoney
   creditMonths: number | null
-  refundOn: boolean
-  refundDays: number
-  refundPickup: PickupPayer
   refundWhen: RefundWhen
   warranty: "custom" | "none"
   warrantyDuration: string | null
@@ -55,9 +56,9 @@ export interface ReturnRule {
   condition: string | null
 }
 
-/** Una de las cuatro líneas que lee la clienta, con lo que cuesta entre `**`. */
+/** Una de las tres líneas que lee la clienta, con lo que cuesta entre `**`. */
 export interface CustomerLine {
-  key: "exchange" | "credit" | "refund" | "fault"
+  key: "exchange" | "return" | "fault"
   on: boolean
   title: string
   until: string | null
@@ -128,9 +129,23 @@ export const PRICE_UP_OPTIONS = [
 ] as const
 
 export const PRICE_DOWN_OPTIONS = [
-  option("credit", "Le queda como saldo a favor"),
+  option(
+    "credit",
+    "Le queda como saldo a favor",
+    "Es parte del cambio: vale aunque la devolución esté en «No»",
+  ),
   option("refund", "Se le devuelve su dinero"),
   option("keep", "No se devuelve"),
+] as const
+
+export const RETURN_MONEY_OPTIONS = [
+  option(
+    "credit",
+    "Saldo a favor para otra compra",
+    "Se descuenta solo en su próxima compra y sale en su ficha",
+  ),
+  option("refund", "Su dinero, por el mismo medio con que pagó"),
+  option("choice", "Ella elige: saldo a favor o su dinero"),
 ] as const
 
 export const CREDIT_MONTHS_OPTIONS = [
@@ -156,9 +171,9 @@ export const FAULT_SHIPPING_OPTIONS = [
 ] as const
 
 export const RULE_KIND_OPTIONS = [
-  option("none", "Sin cambio ni devolución"),
+  option("none", "Ni cambio ni devolución"),
   option("exchange_only", "Solo cambio"),
-  option("exchange_or_credit", "Solo cambio o saldo a favor"),
+  option("exchange_or_credit", "Cambio, o devolución con saldo a favor"),
   option("days", "Otro plazo"),
   option("condition", "Como los demás, con una condición"),
 ] as const
@@ -173,7 +188,7 @@ export const NOT_EXCHANGED_OPTIONS = [
 
 /** El nombre de cada parte de la pantalla (cajón, «Revisada» y avisos). */
 export const PART_NAMES: Record<PolicyPart, string> = {
-  lines: "Si no le quedó o no le gustó",
+  lines: "Cambio y devolución",
   fault: "Si vino fallado",
   how: "Cómo lo devuelve",
   rules: "Productos con otra regla",
@@ -196,16 +211,25 @@ export function ruleText(rule: Pick<ReturnRule, "kind" | "days" | "condition">):
   return RULE_KIND_OPTIONS.find((o) => o.value === rule.kind)!.label.toLowerCase()
 }
 
-/** El resumen de «Configuración»: los tres sí o no. */
+/** Lo que recupera en una devolución, en pocas palabras. */
+export const RETURN_MONEY_WORDS: Record<ReturnMoney, string> = {
+  credit: "con saldo a favor",
+  refund: "con su dinero",
+  choice: "saldo a favor o su dinero",
+}
+
+/** El resumen de «Configuración»: el cambio y la devolución. */
 export function policySummary(policy: {
   exchanges: boolean
   exchangeDays: number
-  creditOn: boolean
-  refundOn: boolean
+  returns: boolean
+  returnDays: number
+  returnMoney: ReturnMoney
 }): string {
   return [
     policy.exchanges ? `Cambio hasta ${policy.exchangeDays} días` : "Sin cambio",
-    `saldo a favor: ${policy.creditOn ? "sí" : "no"}`,
-    `devolución de su dinero: ${policy.refundOn ? "sí" : "no"}`,
+    policy.returns
+      ? `devolución hasta ${policy.returnDays} días, ${RETURN_MONEY_WORDS[policy.returnMoney]}`
+      : "sin devolución",
   ].join(" · ")
 }

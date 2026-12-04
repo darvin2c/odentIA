@@ -557,13 +557,14 @@ export async function configOverview(appDb: Db, person: Person, storeId: string,
       /** El punto de despacho: puesto, por confirmar (la plaza de su distrito) o sin poner. */
       shipPoint: shipPoint?.confirmed ? "set" : shipPoint ? "to_confirm" : "missing",
       slots: slots.length,
-      // La política de cambios y devoluciones: si Sofi ya la usa («Usar esta política») y sus tres sí o no.
+      // La política de cambios y devoluciones: si Sofi ya la usa («Usar esta política»), el cambio y la devolución.
       returnPolicy: {
         saved: returns.adopted,
         exchanges: returns.policy.exchanges,
         exchangeDays: returns.policy.exchangeDays,
-        creditOn: returns.policy.creditOn,
-        refundOn: returns.policy.refundOn,
+        returns: returns.policy.returns,
+        returnDays: returns.policy.returnDays,
+        returnMoney: returns.policy.returnMoney,
       },
       team: {
         members: Number(members?.n ?? 0),

@@ -256,7 +256,7 @@ describe("la política de la tienda", () => {
       saved: false,
       adopted: false,
       reviewed: [],
-      policy: { exchanges: true, exchangeDays: 7, creditOn: true, refundOn: false },
+      policy: { exchanges: true, exchangeDays: 7, returns: true, returnMoney: "credit" },
       approver: "person",
       // Entregas tiene reparto propio y recojo en la tienda: esas son las formas de devolver.
       ways: { courier: true, store: true, parcel: false },
@@ -264,16 +264,16 @@ describe("la política de la tienda", () => {
     })
     expect(screen.json.customer.lines.map((l: Json) => l.key)).toEqual([
       "exchange",
-      "credit",
-      "refund",
+      "return",
       "fault",
     ])
     // Ventas no ve Configuración.
     expect((await call("lucia", "GET", `${base}/return-policy`)).status).toBe(403)
-    const policy = { ...screen.json.policy, exchangeDays: 15, refundOn: true }
+    const policy = { ...screen.json.policy, exchangeDays: 15, returnMoney: "choice" }
     const preview = await call("rosa", "POST", `${base}/return-policy/preview`, policy)
     expect(preview.json.customer.lines[0]).toMatchObject({ on: true, until: "hasta 15 días" })
-    expect(preview.json.customer.lines[2]).toMatchObject({ on: true })
+    expect(preview.json.customer.lines[1]).toMatchObject({ on: true })
+    expect(preview.json.customer.lines[1].text).toContain("tú eliges")
     expect((await putPolicy("lucia", policy)).status).toBe(403)
     const saved = await putPolicy("rosa", policy, { part: "lines" })
     expect(saved.json).toMatchObject({
