@@ -749,6 +749,8 @@ function Review({ kase }: { kase: ReturnCase }) {
   const m = (cents: number) => money(cents, store.currency)
   // Una variante que volvió en dos filas (dos líneas del pedido) se revisa una vez.
   const reviewed = joinLines(kase.returns)
+  // «Ella elige» y no respondió: aquí se anota lo que eligió; gestorIA no elige por ella.
+  const choose = Boolean(kase.check?.moneyChoice && kase.check.moneyCents > 0)
   const form = useAppForm({
     defaultValues: {
       // Lo que vino con falla lo elige la persona: no se propone nada.
@@ -757,6 +759,7 @@ function Review({ kase }: { kase: ReturnCase }) {
         outcome: (r.outcome ?? (fault ? "" : "sellable")) as "" | CaseOutcome,
         note: r.outcomeNote ?? "",
       })),
+      wants: "" as "" | "store_credit" | "original_method",
       notify: true,
     },
     validators: {
@@ -769,9 +772,16 @@ function Review({ kase }: { kase: ReturnCase }) {
               note: z.string(),
             }),
           ),
+          wants: z.enum(["", "store_credit", "original_method"]),
           notify: z.boolean(),
         })
         .superRefine((value, ctx) => {
+          if (choose && !value.wants)
+            ctx.addIssue({
+              code: "custom",
+              path: ["wants"],
+              message: "Elige lo que ella eligió: saldo a favor o su dinero",
+            })
           value.lines.forEach((line, i) => {
             if (!line.outcome)
               ctx.addIssue({
@@ -797,6 +807,7 @@ function Review({ kase }: { kase: ReturnCase }) {
             outcome: line.outcome,
             ...(line.outcome !== "sellable" ? { note: line.note.trim() } : {}),
           })),
+          ...(choose && value.wants ? { wants: value.wants } : {}),
           notify: value.notify,
         },
       })
@@ -805,7 +816,11 @@ function Review({ kase }: { kase: ReturnCase }) {
     },
   })
   const surface = useFormSurface(form, { fieldMap: reviewField })
-  const preview = useNoticePreview({ caseId: kase.id }, { action: "review" })
+  const wants = useStore(form.store, (s) => s.values.wants)
+  const preview = useNoticePreview(
+    { caseId: kase.id },
+    { action: "review", ...(choose && wants ? { wants } : {}) },
+  )
   const many = reviewed.length > 1
   return (
     <ActionForm
@@ -878,7 +893,32 @@ function Review({ kase }: { kase: ReturnCase }) {
             })
           }
         </form.AppField>
-        <p className="rounded-xl bg-muted px-3 py-2 text-sm">{afterReviewText(kase, m)}</p>
+        {choose ? (
+          <form.AppField name="wants">
+            {(field) => (
+              <field.Group
+                legend="¿Cómo recupera lo que pagó?"
+                description={`${firstName(kase.customer.name)} elige: tu política le deja escoger. Anota lo que eligió.`}
+              >
+                {(control) => (
+                  <RadioChips
+                    id={control.id}
+                    aria-label="¿Cómo recupera lo que pagó?"
+                    aria-describedby={control.describedBy}
+                    invalid={control.invalid}
+                    onBlur={control.onBlur}
+                    value={field.state.value || null}
+                    options={WANTS_OPTIONS}
+                    onChange={(next) => field.handleChange(next)}
+                  />
+                )}
+              </field.Group>
+            )}
+          </form.AppField>
+        ) : null}
+        <p className="rounded-xl bg-muted px-3 py-2 text-sm">
+          {afterReviewText(kase, m, choose ? wants || null : undefined)}
+        </p>
         <form.AppField name="notify">
           {(field) => <NoticeField field={field} preview={preview} />}
         </form.AppField>
