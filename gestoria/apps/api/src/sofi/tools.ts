@@ -1241,7 +1241,14 @@ export function cutAtSentence(text: string, max: number) {
   const stop = Math.max(...[". ", "! ", "? ", ".\n"].map((end) => head.lastIndexOf(end)))
   if (stop >= max / 2) return head.slice(0, stop + 1)
   const space = head.lastIndexOf(" ")
-  return `${head.slice(0, space > 0 ? space : max).trimEnd()}…`
+  let cut = head.slice(0, space > 0 ? space : max).trimEnd()
+  // Una negrita, cursiva o tachado que quedó abierta se cierra quitando su marca.
+  for (const mark of ["*", "_", "~"])
+    if (cut.split(mark).length % 2 === 0) {
+      const at = cut.lastIndexOf(mark)
+      cut = cut.slice(0, at) + cut.slice(at + 1)
+    }
+  return `${cut}…`
 }
 
 async function search(ctx: SofiToolContext, args: z.infer<typeof SCHEMAS.search_products>) {

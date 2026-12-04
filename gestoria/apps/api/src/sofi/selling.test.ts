@@ -227,5 +227,9 @@ describe("la ficha que vende, como la lee Sofi (lienzo «La ficha que vende», D
       "Primera frase larga.",
     )
     expect(cutAtSentence("unasolapalabramuylarga y otra", 20)).toBe("unasolapalabramuylar…")
+    // Sin una marca abierta: «*oferta limitada…», no.
+    expect(cutAtSentence("Llévalo hoy con *oferta limitada de temporada*", 34)).toBe(
+      "Llévalo hoy con oferta limitada…",
+    )
   })
 })

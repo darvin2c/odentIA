@@ -289,24 +289,31 @@ function useStudy(queue: { busy: boolean; done: number }) {
   const [added, setAdded] = useState(0)
   const [asked, setAsked] = useState(false)
   const was = useRef(queue.busy)
+  // Las fotos que ya estaban al empezar la tanda: con las subidas, las que estudia (la última
+  // puede no haber vuelto todavía en la ficha).
+  const before = useRef(sheet.photos.length)
+  // Terminó una tanda y falta decidir (la IA puede no estar lista todavía).
+  const waiting = useRef(false)
   const canLook = ia.active && !!ia.cap?.available && !ia.asking
   const study = () => {
     setAdded(0)
     setAsked(true)
     ia.ask()
   }
-  // biome-ignore lint/correctness/useExhaustiveDependencies: al terminar de subir una tanda
+  // biome-ignore lint/correctness/useExhaustiveDependencies: al terminar de subir una tanda, o cuando la IA ya puede mirar
   useEffect(() => {
-    const finished = was.current && !queue.busy && queue.done > 0
+    if (!was.current && queue.busy) before.current = sheet.photos.length
+    if (was.current && !queue.busy && queue.done > 0) waiting.current = true
     was.current = queue.busy
-    if (!finished || !canLook) return
+    if (!waiting.current || queue.busy || !canLook) return
+    waiting.current = false
     const empty = !draft.description.trim() && !draft.tagline.trim() && ia.proposals.length === 0
     if (empty) study()
     else setAdded(queue.done)
-  }, [queue.busy])
+  }, [queue.busy, canLook])
   return {
     studying: ia.asking,
-    count: sheet.photos.length,
+    count: Math.max(sheet.photos.length, before.current + queue.done),
     added: canLook ? added : 0,
     failed: asked && !ia.asking && ia.look?.state === "failed",
     study,

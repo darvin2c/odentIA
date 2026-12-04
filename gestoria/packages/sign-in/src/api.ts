@@ -149,6 +149,8 @@ function sendWithProgress(
       if (e.lengthComputable) init.onProgress(e.loaded, e.total)
     }
     xhr.onload = () => {
+      // `Response` no acepta un estado fuera de 200 a 599: eso es que no llegó respuesta.
+      if (xhr.status < 200 || xhr.status > 599) return reject(new TypeError("Sin conexión"))
       const empty = xhr.status === 204 || xhr.status === 205 || xhr.status === 304
       resolve(
         new Response(empty ? null : xhr.responseText, {

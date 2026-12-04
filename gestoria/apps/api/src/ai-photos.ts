@@ -196,6 +196,8 @@ const CONNECTOR = /^(?:de|del|y|e|con|en|color|colores|tono)$/
  * negro y marrón queda «Mocasín de cuero». Con un solo color, el nombre puede decirlo.
  */
 export function nameWithoutColors(name: string, colors: string[]) {
+  // Sin colores no hay con qué compararlo: «Salsa mostaza» o «Pantalón marino» quedan como están.
+  if (colors.length === 0) return name
   const allowed =
     colors.length === 1
       ? new Set(colors[0]!.split(/\s+/).filter(Boolean).map(colorRoot))

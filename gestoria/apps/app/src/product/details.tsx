@@ -1038,7 +1038,7 @@ export function DataCard({ templates }: { templates: IndustryTemplate[] }) {
           </>
         ) : null}
         <IndustryProposal labelOf={(id) => templates.find((t) => t.id === id)?.label ?? id} />
-        {edit ? (
+        {edit && !draft.industry ? (
           <NewTypeProposal
             onCreated={() => {
               // El tipo ya tiene sus preguntas: se abren para ajustarlas (D8).

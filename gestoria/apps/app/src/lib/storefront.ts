@@ -254,12 +254,16 @@ export function shownPrice(page: Showcase, choice: Choice) {
 
 /** Las fotos y el video, con los del color elegido primero (así entra su foto al cambiarlo). */
 export function mediaFor(page: Showcase, color: string | null) {
-  // Primero las de ese color; si ninguna está marcada así, la que el color eligió como suya.
+  // Primero la que el color eligió como suya («la que manda Sofi»), después las marcadas de ese
+  // color y al final las demás.
   const mine = <T extends { color: string | null; chosenFor?: string[] }>(items: T[]) => {
-    const marked = (m: T) => color !== null && same(m.color, color)
     const chosen = (m: T) => color !== null && (m.chosenFor ?? []).some((c) => same(c, color))
-    const hit = items.some(marked) ? marked : chosen
-    return [...items.filter(hit), ...items.filter((m) => !hit(m))]
+    const marked = (m: T) => color !== null && !chosen(m) && same(m.color, color)
+    return [
+      ...items.filter(chosen),
+      ...items.filter(marked),
+      ...items.filter((m) => !chosen(m) && !marked(m)),
+    ]
   }
   return { photos: mine(page.media.photos), videos: mine(page.media.videos) }
 }

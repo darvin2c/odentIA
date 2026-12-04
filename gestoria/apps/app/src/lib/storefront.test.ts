@@ -150,6 +150,9 @@ describe("la página del producto en la vitrina", () => {
     ]
     expect(mediaFor(p, "Negra").photos.map((f) => f.id)).toEqual(["negro", "marron"])
     expect(mediaFor(p, "blanca").photos.map((f) => f.id)).toEqual(["marron", "negro"])
+    // Con fotos marcadas de ese color, la que eligió va igual primero.
+    p.media.photos[0]!.color = "negra"
+    expect(mediaFor(p, "negra").photos.map((f) => f.id)).toEqual(["negro", "marron"])
   })
 
   it("los puntos de la descripción van arriba con su ✓ y el párrafo en «Cómo es»", () => {

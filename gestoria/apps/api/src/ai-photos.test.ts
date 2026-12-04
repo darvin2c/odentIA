@@ -176,6 +176,8 @@ describe("la ficha que vende (lienzo «La ficha que vende»)", () => {
     )
     expect(nameWithoutColors("Crema hidratante", ["blanca", "rosada"])).toBe("Crema hidratante")
     expect(nameWithoutColors("Polo azul marino", ["azul marino"])).toBe("Polo azul marino")
+    // Sin colores, el nombre no se toca: «mostaza» también es una salsa.
+    expect(nameWithoutColors("Salsa mostaza", [])).toBe("Salsa mostaza")
   })
 
   it("el nombre que llega ya va sin el color, y se anota que lo tenía", () => {
