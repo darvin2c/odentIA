@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest"
 import {
+  benefitsOf,
   bubble,
+  buyingLines,
   clock,
   firstChoice,
   mediaFor,
@@ -130,6 +132,53 @@ describe("la página del producto en la vitrina", () => {
 
   it("la foto del color elegido va primero", () => {
     expect(mediaFor(page(), "negra").photos.map((f) => f.id)).toEqual(["f2", "f1"])
+  })
+
+  it("sin fotos marcadas de ese color, va primero la que el color eligió (el negro no muestra la marrón)", () => {
+    const p = page()
+    p.media.photos = [
+      { id: "marron", color: null, width: 1, height: 1, thumbnail: "", storefront: "" },
+      {
+        id: "negro",
+        color: null,
+        chosenFor: ["negra"],
+        width: 1,
+        height: 1,
+        thumbnail: "",
+        storefront: "",
+      },
+    ]
+    expect(mediaFor(p, "Negra").photos.map((f) => f.id)).toEqual(["negro", "marron"])
+    expect(mediaFor(p, "blanca").photos.map((f) => f.id)).toEqual(["marron", "negro"])
+  })
+
+  it("los puntos de la descripción van arriba con su ✓ y el párrafo en «Cómo es»", () => {
+    const point = (text: string) => [{ text }]
+    const paragraph = { type: "paragraph" as const, spans: [{ text: "Un mocasín elegante." }] }
+    const list = {
+      type: "list" as const,
+      items: ["Uno", "Dos", "Tres", "Cuatro", "Cinco"].map(point),
+    }
+    const out = benefitsOf([paragraph, list])
+    expect(out.benefits).toHaveLength(4)
+    expect(out.rest).toEqual([paragraph, { type: "list", items: [point("Cinco")] }])
+    expect(benefitsOf([paragraph])).toEqual({ benefits: [], rest: [paragraph] })
+  })
+
+  it("el envío y el pago como los diría la clienta, sin inventar", () => {
+    const money = (c: number) => `S/ ${c / 100}`
+    expect(buyingLines(page().store, money)).toEqual([
+      { title: "Llega mañana en Lima", detail: "Reparto en Lima: S/ 10. Gratis desde S/ 250." },
+      { title: "Paga con Yape o tarjeta", detail: null },
+    ])
+    const store = { ...page().store, hasOnDelivery: true }
+    store.deliveries = [
+      { ...store.deliveries[0]!, eta: "", cost: "negotiated", freeFromCents: null },
+    ]
+    expect(buyingLines(store, money)).toEqual([
+      { title: "Reparto en Lima", detail: "El costo del envío lo ves con la tienda por chat." },
+      { title: "Paga con Yape, tarjeta o al recibir", detail: null },
+    ])
   })
 
   it("lo que dice Sofi junto a la foto sale de la ficha", () => {

@@ -381,6 +381,10 @@ export async function showcaseIn(
       id: row.id,
       name: row.name,
       category: row.category,
+      /** La frase de venta, bajo el nombre (lienzo «La ficha que vende», D1). */
+      tagline: row.tagline,
+      /** «Ideal para» (D9): etiquetas cortas. */
+      occasions: row.occasions,
       // Sin marcas para quien lee de corrido (SEO, búsqueda); con ellas, en bloques para pintar.
       description: plainDescription(row.description),
       descriptionBlocks: descriptionForStorefront(row.description),
