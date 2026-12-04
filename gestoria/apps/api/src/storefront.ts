@@ -773,5 +773,5 @@ async function productReturnRuleIn(
   if (!policy.adopted) return null
   const rule = (await soldRulesIn(db, storeId, [row.id])).get(row.id)
   if (!rule || rule.kind === "store") return null
-  return `Este producto: ${ruleWords({ kind: rule.kind, days: rule.days ?? null, condition: rule.condition ?? null })}.`
+  return `Este producto: ${ruleWords({ kind: rule.kind, days: rule.days ?? null, condition: rule.condition ?? null }, policy.policy)}.`
 }

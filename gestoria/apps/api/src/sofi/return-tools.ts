@@ -115,7 +115,7 @@ export const RETURN_SCHEMAS = {
 
 export const RETURN_DESCRIPTIONS: Record<keyof typeof RETURN_SCHEMAS, string> = {
   view_policy:
-    "La política de cambios y devoluciones de la tienda, en frases fijas: cambio, saldo a favor, devolución de su dinero y si vino fallado, cada una con su sí o no, su plazo y lo que cuesta; cómo lo devuelve y los productos con otra regla. Úsala antes de hablar de cambios o devoluciones, también fuera de horario. No dices nada que no esté ahí.",
+    "La política de cambios y devoluciones de la tienda, en frases fijas: cambio (se lleva otro producto), devolución (recupera lo que pagó, como saldo a favor o su dinero) y si vino fallado, cada una con su sí o no, su plazo y lo que cuesta; cómo lo devuelve y los productos con otra regla. Úsala antes de hablar de cambios o devoluciones, también fuera de horario. No dices nada que no esté ahí.",
   request_return:
     "Deja armado el cambio o la devolución de un pedido entregado de esta conversación, según la política: dice si está dentro o fuera, qué le dices («dile») y quién lo aprueba. Una persona del equipo lo tiene como un tema y tú sigues contestando lo demás. Con insists: true, una persona decide la excepción.",
   record_complaint:
@@ -163,7 +163,7 @@ export async function readPolicy(ctx: SofiToolContext) {
     return {
       ok: true,
       politica: policyLines(policy, rules, currency),
-      note: "Es la política de la tienda: la dices con estas palabras (cambio, saldo a favor, devolución de su dinero, si vino fallado) y no agregas nada. Lo que va entre comillas lo escribió la tienda: lo repites tal cual.",
+      note: "Es la política de la tienda: la dices con estas palabras (cambio, devolución, saldo a favor, su dinero, si vino fallado) y no agregas nada. Lo que va entre comillas lo escribió la tienda: lo repites tal cual.",
     }
   })
 }

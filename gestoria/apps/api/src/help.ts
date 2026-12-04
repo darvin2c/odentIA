@@ -694,7 +694,7 @@ export const HELP_SCREENS = {
     path: "/settings/returns",
     opens: "settings",
     purpose:
-      "La política de cambios y devoluciones de la tienda, como la lee la clienta: cambio, saldo a favor y devolución de su dinero con su sí o no, si vino fallado, cómo lo devuelve, los productos con otra regla y la nota. Sofi la usa desde «Usar esta política».",
+      "La política de cambios y devoluciones de la tienda, como la lee la clienta: el cambio (se lleva otro producto) y la devolución (recupera lo que pagó, como saldo a favor o su dinero), cada uno con su sí o no; si vino fallado, cómo lo devuelve, los productos con otra regla y la nota. Sofi la usa desde «Usar esta política».",
     terms: [
       "cambios",
       "devoluciones",
@@ -703,6 +703,8 @@ export const HELP_SCREENS = {
       "garantía",
       "falla",
       "saldo a favor",
+      "devolver",
+      "cambiar",
       "reembolso",
       "envío del cambio",
       "monto por cambio",
@@ -880,10 +882,10 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
         id: "politica-de-cambios",
         q: "¿Cómo pongo mi política de cambios y devoluciones?",
         a: [
-          "En Configuración, en «Cambios y devoluciones». La pantalla es lo que lee tu clienta: «Cambio», «Saldo a favor» y «Devolución de su dinero», cada uno con su interruptor de sí o no; debajo, «Si vino fallado», «Cómo lo devuelve», «Productos con otra regla» y la nota.",
-          "Viene la recomendada para lo que vendes. Apagar una línea vale al momento, con «Deshacer»; encenderla abre sus detalles. «Editar» abre solo esa línea: hasta cuándo, cuánto le cuesta a ella (nada, el envío del cambio o un monto fijo por cambio) y quién paga el recojo. «Así lo leerá tu clienta» cambia mientras eliges.",
+          "En Configuración, en «Cambios y devoluciones». Hay dos tarjetas, cada una con su interruptor de sí o no: «Cambio», cuando se lleva otro producto (otra talla, color o modelo), y «Devolución», cuando devuelve el producto y recupera lo que pagó. Cada tarjeta dice qué pasa, paso a paso, y lo que lee tu clienta. Debajo, en «Para los dos»: «Si vino fallado», «Cómo lo devuelve», «Productos con otra regla» y la nota.",
+          "Viene la recomendada para lo que vendes. Apagar una tarjeta vale al momento, con «Deshacer»; encenderla abre sus detalles. En «Cambio» eliges hasta cuándo, cuánto le cuesta a ella (nada, el envío del cambio o un monto fijo por cambio) y qué pasa si lo nuevo cuesta más o menos. En «Devolución» eliges hasta cuándo, cómo recupera lo que pagó (saldo a favor, su dinero o que ella elija) y quién paga el recojo. «Así lo leerá tu clienta» cambia mientras eliges.",
           "Hasta que toques «Usar esta política», Sofi no promete cambios ni devoluciones y tu tienda en línea no muestra nada de cambios. Desde entonces, tu clienta lee lo mismo en tu tienda en línea, el carrito, su pedido y con Sofi. Los cambios ya aprobados no cambian.",
-          "«Productos con otra regla»: una categoría o un producto sin cambio ni devolución, solo cambio, solo cambio o saldo a favor, otro plazo o con una condición tuya. Lo vendido conserva la regla con que se vendió. «✦ Mejorar» ordena tu nota con IA; si la nota promete algo que tu política no da, te avisa y no se muestra.",
+          "«Productos con otra regla»: una categoría o un producto sin cambio ni devolución, solo cambio, cambio o devolución con saldo a favor, otro plazo o con una condición tuya. Lo vendido conserva la regla con que se vendió. «✦ Mejorar» ordena tu nota con IA; si la nota promete algo que tu política no da, te avisa y no se muestra.",
           "Revisar lo que volvió y devolver el dinero siempre lo hace una persona.",
         ],
         needs: "settings",

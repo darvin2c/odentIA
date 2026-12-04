@@ -29,7 +29,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest"
 import { createApp } from "./app.js"
 import { asCourier, courierCash } from "./courier-app.js"
 import { memoryBuckets } from "./files.js"
-import { faultDaysCopy, RECOMMENDED } from "./return-policy.js"
+import { faultDaysCopy, policyColumns, RECOMMENDED } from "./return-policy.js"
 import { addDays, dayIn } from "./time.js"
 
 const ACCOUNT = "https://api.gestoria.test"
@@ -166,7 +166,7 @@ beforeAll(async () => {
   // Su política de cambios, ya en uso: sin «Usar esta política» nada se aprueba dentro de ella.
   await db.ownerDb.insert(storeReturnPolicy).values({
     storeId,
-    ...RECOMMENDED,
+    ...policyColumns(RECOMMENDED),
     faultDays: faultDaysCopy(RECOMMENDED),
     adoptedAt: new Date(),
     updatedBy: "u-rosa",
