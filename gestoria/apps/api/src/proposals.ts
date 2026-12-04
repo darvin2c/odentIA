@@ -8,7 +8,7 @@ import {
   bulkLoadPhoto,
   type Db,
   type IndustryKey,
-  PRODUCT_INDUSTRIES,
+  MAX_OCCASIONS,
   type ProductIndustry,
   product,
   productColor,
@@ -48,7 +48,15 @@ import {
 import { agentStopIn, countPhotoLook } from "./contract.js"
 import { DESCRIPTION_MAX, formattedText } from "./description.js"
 import type { Storage } from "./files.js"
-import { INDUSTRIES, industryOf, type TemplateField, templateIn } from "./industries.js"
+import {
+  allTemplatesIn,
+  createProductTypeIn,
+  INDUSTRIES,
+  industryKeyIn,
+  industryOf,
+  productTypeInput,
+  saveTemplateIn,
+} from "./industries.js"
 import { photoFile } from "./keys.js"
 import { can } from "./permissions.js"
 import { type GridInput, hexInput, saveGridIn } from "./product-sheet.js"
@@ -147,12 +155,9 @@ async function reserveIn(tx: Db, storeId: string, ai: PhotoAi, wanted: number) {
 
 /* -------------------------------------------------------------------------- las plantillas */
 
-/** Las plantillas de los tipos fijos y, si el producto es de un tipo propio, también la suya. */
-async function templatesIn(tx: Db, storeId: string, extra?: IndustryKey | null) {
-  const out = {} as Record<IndustryKey, TemplateField[]>
-  for (const industry of PRODUCT_INDUSTRIES) out[industry] = await templateIn(tx, storeId, industry)
-  if (extra && !(extra in out)) out[extra] = await templateIn(tx, storeId, extra)
-  return out
+/** Las plantillas de todos los tipos de la tienda, los fijos y los suyos (D7). */
+async function templatesIn(tx: Db, storeId: string) {
+  return (await allTemplatesIn(tx, storeId)).templates
 }
 
 /* -------------------------------------------------------------------------- mirar las fotos */
@@ -368,11 +373,13 @@ export async function proposeForProduct(
     return {
       ...look,
       industry: row.industry,
-      templates: await templatesIn(tx, storeId, row.industry),
+      ...(await allTemplatesIn(tx, storeId)),
       current: {
         name: detail.name,
         category: detail.category,
         description: detail.description,
+        tagline: detail.tagline,
+        occasions: detail.occasions,
         industryData: detail.industryData,
         colors: detail.colors.map((c) => ({ value: c.value, hex: c.hex })),
         keywords: detail.keywords,
@@ -384,6 +391,7 @@ export async function proposeForProduct(
       photos: await readPhotos(ai.storage, begun.photos, "storefront"),
       industry: begun.industry,
       templates: begun.templates,
+      typeNames: begun.typeNames,
       current: begun.current,
     }),
   )
@@ -427,7 +435,7 @@ export async function proposeForLoadItem(
     const look = await beginLookIn(tx, person, storeId, ai, "bulk_item", { loadId, itemId }, photos)
     return {
       ...look,
-      templates: await templatesIn(tx, storeId),
+      ...(await allTemplatesIn(tx, storeId)),
       current: {
         name: item.name,
         category: item.category,
@@ -441,6 +449,7 @@ export async function proposeForLoadItem(
       photos: await readPhotos(ai.storage, begun.photos, "storefront"),
       industry: null,
       templates: begun.templates,
+      typeNames: begun.typeNames,
       current: begun.current,
     }),
   )
@@ -570,6 +579,9 @@ async function viewsOf(tx: Db, rows: ProposalRow[], answered?: Record<string, un
               | "category"
               | "industry"
               | "description"
+              | "tagline"
+              | "occasions"
+              | "new_type"
               | "keywords"
               | "color"
               | "group"),
@@ -695,6 +707,22 @@ const colorValue = z.object({
   photos: z.array(z.uuid()).max(MAX_LOOK_PHOTOS).default([]),
 })
 const joinValue = z.object({ photos: z.array(z.uuid()).min(2).max(MAX_GROUP_PHOTOS) })
+/** Un tipo nuevo propuesto (D8), o como la persona lo cambió: su nombre y sus preguntas. */
+const newTypeValue = z.object({
+  name: productTypeInput.shape.name,
+  questions: z
+    .array(
+      z.discriminatedUnion("type", [
+        z.object({ label: z.string().trim().min(1).max(60), type: z.literal("text") }),
+        z.object({
+          label: z.string().trim().min(1).max(60),
+          type: z.literal("option"),
+          options: z.array(z.string().trim().min(1).max(30)).min(1).max(20),
+        }),
+      ]),
+    )
+    .max(10),
+})
 
 export const useInput = z.object({
   /** «Cambiar»: el valor que queda, en lugar del propuesto. En una pregunta, la respuesta. */
@@ -863,8 +891,37 @@ async function useOnProductIn(
     return updateProductIn(tx, person, storeId, productId, patchOf({ category: value }), reason)
   if (field === "description")
     return updateProductIn(tx, person, storeId, productId, patchOf({ description: value }), reason)
+  if (field === "tagline")
+    return updateProductIn(tx, person, storeId, productId, patchOf({ tagline: value }), reason)
   if (field === "industry")
     return updateProductIn(tx, person, storeId, productId, patchOf({ industry: value }), reason)
+  if (field === "occasions") {
+    // Se suman a las que ya tiene, sin repetir y hasta el tope.
+    const current = await productRow(tx, storeId, productId)
+    const words = z.array(z.string()).parse(value)
+    const next = [
+      ...current.occasions,
+      ...words.filter((w) => !current.occasions.some((o) => sameText(o, w))),
+    ].slice(0, MAX_OCCASIONS)
+    return updateProductIn(tx, person, storeId, productId, patchOf({ occasions: next }), reason)
+  }
+  if (field === "new_type") {
+    // D8: crea el tipo con sus preguntas (solo los nombres) y el producto pasa a ese tipo. Si ya
+    // hay uno con ese nombre, se usa ese y sus preguntas no se tocan.
+    const { name, questions } = newTypeValue.parse(value)
+    const type = await createProductTypeIn(tx, person, storeId, { name })
+    if (type.created && questions.length > 0)
+      await saveTemplateIn(tx, person, storeId, type.id, {
+        fields: questions.map((q) => ({
+          needed: false,
+          hidden: false,
+          label: q.label,
+          type: q.type,
+          ...(q.type === "option" ? { options: q.options } : {}),
+        })),
+      })
+    return updateProductIn(tx, person, storeId, productId, patchOf({ industry: type.id }), reason)
+  }
   if (field === "keywords") {
     const current = await productRow(tx, storeId, productId)
     const words = z.array(z.string()).parse(value)
@@ -885,7 +942,7 @@ async function useOnProductIn(
       })
     const current = await productRow(tx, storeId, productId)
     // Sin rubro, el dato va con el rubro que propuso la misma vez (y esa propuesta queda usada).
-    let industry: ProductIndustry | undefined
+    let industry: IndustryKey | undefined
     if (!current.industry) {
       const [proposed] = await tx
         .select()
@@ -903,7 +960,13 @@ async function useOnProductIn(
         throw new StoreError(409, "NO_RUBRO", "Elige primero el rubro del producto", {
           industry: "Elige el rubro",
         })
-      industry = z.enum(PRODUCT_INDUSTRIES).parse(proposed.value)
+      industry =
+        (await industryKeyIn(tx, storeId, String(proposed.value))) ??
+        (() => {
+          throw new StoreError(409, "NO_RUBRO", "Ese tipo ya no está: elige otro", {
+            industry: "Elige el tipo",
+          })
+        })()
       await decideIn(tx, person, proposed, "used")
       // El rubro sí es lo que propuso la IA: va en su propia línea del historial.
       if (reason !== FROM_AI)
@@ -1019,7 +1082,17 @@ export async function discardProposal(
 }
 
 /** El orden de «Aplicar todos»: el rubro antes que sus datos; los colores antes que las palabras. */
-const APPLY_ORDER = ["industry", "name", "category", "color", "field", "keywords", "description"]
+const APPLY_ORDER = [
+  "industry",
+  "name",
+  "category",
+  "color",
+  "field",
+  "keywords",
+  "tagline",
+  "description",
+  "occasions",
+]
 const orderOf = (field: string) => APPLY_ORDER.indexOf(field.startsWith("field:") ? "field" : field)
 
 /**
@@ -1046,7 +1119,10 @@ export async function applyAll(
         .from(aiProposal)
         .where(and(eq(aiProposal.storeId, storeId), eq(aiProposal.state, "proposed"), where))
     )
-      .filter((r) => !r.field.startsWith("question:") && r.field !== "group")
+      // Un tipo nuevo se crea solo si la persona lo toca (D8): no entra en «Usar todas».
+      .filter(
+        (r) => !r.field.startsWith("question:") && r.field !== "group" && r.field !== "new_type",
+      )
       .filter((r) => r.productId || ITEM_FIELDS.has(r.field))
     // Un dato que la persona ya llenó no se pisa: queda propuesto, para que lo decida ella.
     const filled =
@@ -1283,11 +1359,15 @@ export async function settleProductProposalsIn(
     } else if (row.field.startsWith("question:")) {
       const now = final.answers[row.field.slice("question:".length)]
       if (answered(now)) await decideIn(tx, person, row, "changed", now)
-    } else if (row.field === "keywords") {
-      // D1: las palabras de búsqueda no tienen campo en la pantalla de crear, y lo punteado que
-      // sigue ahí cuenta como aceptado: se escriben en el producto y la propuesta queda «usada».
+    } else if (row.field === "keywords" || row.field === "tagline" || row.field === "occasions") {
+      // D1: las palabras de búsqueda, la frase de venta e «Ideal para» no tienen campo en la
+      // pantalla de crear, y lo punteado que sigue ahí cuenta como aceptado: se escriben en el
+      // producto y la propuesta queda «usada». En la ficha se cambian como cualquier texto.
       await useOnProductIn(tx, person, storeId, row, row.value, FROM_AI)
       await decideIn(tx, person, row, "used")
+    } else if (row.field === "new_type" && final.industry) {
+      // Ya eligió un tipo al crear: el tipo nuevo que proponía la IA no hace falta.
+      await decideIn(tx, person, row, "discarded")
     }
   }
 }

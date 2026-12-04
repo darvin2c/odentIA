@@ -960,6 +960,13 @@
       "when": 1796329047781,
       "tag": "0152_ficha_y_vitrina",
       "breakpoints": true
+    },
+    {
+      "idx": 153,
+      "version": "7",
+      "when": 1796336601057,
+      "tag": "0153_la_ficha_que_vende",
+      "breakpoints": true
     }
   ]
 }

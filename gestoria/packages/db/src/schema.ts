@@ -832,6 +832,11 @@ export type IndustryValue =
 
 /** Lo más que una ficha guarda de palabras con que la buscan. */
 export const MAX_PRODUCT_KEYWORDS = 30
+/** La frase de venta: una línea, como mucho (lienzo «La ficha que vende», D1). */
+export const MAX_TAGLINE = 140
+/** «Ideal para»: cuántas ocasiones y cuánto cada una (D9). */
+export const MAX_OCCASIONS = 8
+export const MAX_OCCASION = 30
 
 /**
  * Un producto: agrupa sus variantes (Schema.org `ProductGroup`). Tiene su precio de lista y,
@@ -897,6 +902,13 @@ export const product = pgTable(
     packageHeightMm: integer("package_height_mm"),
     /** Las palabras con que lo buscan las clientas («zapa», «tenis»). */
     keywords: text("keywords").array().notNull().default(sql`'{}'::text[]`),
+    /**
+     * La frase de venta (lienzo «La ficha que vende», D1): una línea bajo el nombre en la vitrina
+     * («El mocasín que te lleva de la oficina a la cena»). Nula: la vitrina no la muestra.
+     */
+    tagline: text("tagline"),
+    /** «Ideal para» (D9): ocasiones cortas («Oficina», «Cenas»), en su orden, para cualquier tipo. */
+    occasions: text("occasions").array().notNull().default(sql`'{}'::text[]`),
     /** Si se muestra en la web de la tienda y su nombre en el link, único en la tienda. */
     webVisible: boolean("web_visible").notNull().default(true),
     webSlug: text("web_slug"),
@@ -965,6 +977,14 @@ export const product = pgTable(
       sql`${table.webSlug} is null or (${table.webSlug} ~ '^[a-z0-9]+(-[a-z0-9]+)*$' and char_length(${table.webSlug}) <= 80)`,
     ),
     check("product_name_check", sql`char_length(btrim(${table.name})) between 1 and 120`),
+    check(
+      "product_tagline_check",
+      sql`${table.tagline} is null or char_length(btrim(${table.tagline})) between 1 and ${sql.raw(String(MAX_TAGLINE))}`,
+    ),
+    check(
+      "product_occasions_check",
+      sql`cardinality(${table.occasions}) <= ${sql.raw(String(MAX_OCCASIONS))} and char_length(array_to_string(${table.occasions}, '')) <= ${sql.raw(String(MAX_OCCASIONS * MAX_OCCASION))}`,
+    ),
     check(
       "product_category_check",
       sql`${table.category} is null or char_length(btrim(${table.category})) between 1 and 60`,
@@ -1543,7 +1563,11 @@ export const aiProposal = pgTable(
     productId: uuid("product_id"),
     loadId: uuid("load_id"),
     itemId: uuid("item_id"),
-    /** `nombre`, `categoria`, `rubro`, `descripcion`, `palabras`, `color`, `dato:<clave>`, `pregunta:<clave>` o `juntar`. */
+    /**
+     * `name`, `category`, `industry`, `new_type` (un tipo propio que todavía no existe, con sus
+     * preguntas), `tagline`, `occasions`, `description`, `keywords`, `color`, `field:<clave>`,
+     * `question:<clave>` o `group`.
+     */
     field: text("field").notNull(),
     /** Lo que propone, con la forma de su campo; nulo en una pregunta. */
     value: jsonb("value").$type<unknown>(),
@@ -1560,7 +1584,7 @@ export const aiProposal = pgTable(
   (table) => [
     check(
       "ai_proposal_check",
-      sql`${inList("state", AI_PROPOSAL_STATES)} and ${table.field} ~ '^(name|category|industry|description|keywords|color|group|(field|question):[a-z][a-z0-9_]{0,39})$' and char_length(${table.reason}) between 1 and 300 and (${table.value} is null or octet_length(${table.value}::text) <= 8000) and (${table.appliedValue} is null or octet_length(${table.appliedValue}::text) <= 8000) and (${table.state} = 'proposed') = (${table.decidedAt} is null) and (${table.decidedAt} is null) = (${table.decidedBy} is null) and (${table.productId} is not null or ${table.itemId} is not null or ${table.loadId} is not null)`,
+      sql`${inList("state", AI_PROPOSAL_STATES)} and ${table.field} ~ '^(name|category|industry|new_type|tagline|occasions|description|keywords|color|group|(field|question):[a-z][a-z0-9_]{0,39})$' and char_length(${table.reason}) between 1 and 300 and (${table.value} is null or octet_length(${table.value}::text) <= 8000) and (${table.appliedValue} is null or octet_length(${table.appliedValue}::text) <= 8000) and (${table.state} = 'proposed') = (${table.decidedAt} is null) and (${table.decidedAt} is null) = (${table.decidedBy} is null) and (${table.productId} is not null or ${table.itemId} is not null or ${table.loadId} is not null)`,
     ),
     foreignKey({
       name: "ai_proposal_look_fkey",

@@ -82,7 +82,6 @@ export const INDUSTRIES: Record<ProductIndustry, Industry> = {
       { label: "Altura del taco", type: "number", unit: "cm" },
       { label: "Tipo de suela", type: "text" },
       { label: "Forro", type: "text" },
-      { label: "Para qué ocasión", type: "text" },
       { label: "Hecho en", type: "text" },
     ],
     fields: [
@@ -146,7 +145,6 @@ export const INDUSTRIES: Record<ProductIndustry, Industry> = {
     suggestions: [
       { label: "Transparenta", type: "option", options: ["Sí", "No"] },
       { label: "Estira", type: "option", options: ["Sí", "Un poco", "No"] },
-      { label: "Para qué ocasión", type: "text" },
       { label: "Hecho en", type: "text" },
     ],
     fields: [
@@ -459,6 +457,25 @@ export function mergeTemplate(
   return out
 }
 
+/**
+ * Las plantillas de todos los tipos de la tienda, los fijos y los suyos («Velas»), con el nombre de
+ * cada tipo suyo: la IA de fotos elige entre todos (lienzo «La ficha que vende», D7).
+ */
+export async function allTemplatesIn(tx: Db, storeId: string) {
+  const names = await ownTypeNames(tx, storeId)
+  const rows = await tx
+    .select()
+    .from(storeTemplateField)
+    .where(eq(storeTemplateField.storeId, storeId))
+  const templates = {} as Record<IndustryKey, TemplateField[]>
+  for (const key of [...PRODUCT_INDUSTRIES, ...(names.keys() as Iterable<OwnIndustry>)])
+    templates[key] = mergeTemplate(
+      key,
+      rows.filter((row) => row.industry === key),
+    )
+  return { templates, typeNames: Object.fromEntries(names) as Record<string, string> }
+}
+
 export async function templateIn(tx: Db, storeId: string, industry: IndustryKey) {
   const rows = await tx
     .select()
@@ -569,97 +586,108 @@ export async function saveTemplate(
   industry: string,
   input: z.infer<typeof templateInput>,
 ) {
-  return inStore(appDb, person, storeId, "settings", async (tx) => {
-    const id = await industryKeyIn(tx, storeId, industry)
-    if (!id) throw new StoreError(404, "NOT_FOUND", "Ese tipo no existe")
-    const fixed = industryOf(id).fields
-    const current = await tx
-      .select()
-      .from(storeTemplateField)
-      .where(and(eq(storeTemplateField.storeId, storeId), eq(storeTemplateField.industry, id)))
-    const taken = new Set([...fixed.map((f) => f.key), ...current.map((row) => row.key)])
-    const fields: Record<string, string> = {}
-    const seen = new Set<string>()
-    const now = new Date()
-    const rows = input.fields.map((field, position) => {
-      const base = field.key ? fixed.find((f) => f.key === field.key) : undefined
-      const own = field.key ? current.find((row) => row.key === field.key && row.label) : undefined
-      if (field.key && !base && !own) fields[`fields.${position}.key`] = "Ese dato ya no está"
-      // Los productos ya guardaron valores de su tipo: para otro tipo, se agrega otro dato.
-      if (own && field.type && field.type !== own.type)
-        fields[`fields.${position}.type`] = "El tipo de un dato no cambia: agrega otro dato"
-      const label = field.label ?? own?.label ?? undefined
-      const type = field.type ?? own?.type ?? undefined
-      if (!base && (!label || !type))
-        fields[`fields.${position}.label`] = "Escribe el nombre y el tipo"
-      if (!base && type === "option" && !(field.options ?? own?.options)?.length)
-        fields[`fields.${position}.options`] = "Escribe las opciones"
-      if (!base && type === "table" && !(field.columns ?? own?.columns)?.length)
-        fields[`fields.${position}.columns`] = "Escribe las columnas"
-      if (!base && label && fixed.some((f) => sameText(f.label, label)) && !field.key)
-        fields[`fields.${position}.label`] = "Ese dato ya está en la plantilla"
-      const key = field.key ?? fieldKey(label ?? "dato", taken)
-      if (seen.has(key)) fields[`fields.${position}.key`] = "Ese dato está dos veces"
-      seen.add(key)
-      return {
+  return inStore(appDb, person, storeId, "settings", (tx) =>
+    saveTemplateIn(tx, person, storeId, industry, input),
+  )
+}
+
+/** Lo mismo, dentro de una transacción que ya tiene el permiso de cambiar la configuración. */
+export async function saveTemplateIn(
+  tx: Db,
+  person: Person,
+  storeId: string,
+  industry: string,
+  input: z.infer<typeof templateInput>,
+) {
+  const id = await industryKeyIn(tx, storeId, industry)
+  if (!id) throw new StoreError(404, "NOT_FOUND", "Ese tipo no existe")
+  const fixed = industryOf(id).fields
+  const current = await tx
+    .select()
+    .from(storeTemplateField)
+    .where(and(eq(storeTemplateField.storeId, storeId), eq(storeTemplateField.industry, id)))
+  const taken = new Set([...fixed.map((f) => f.key), ...current.map((row) => row.key)])
+  const fields: Record<string, string> = {}
+  const seen = new Set<string>()
+  const now = new Date()
+  const rows = input.fields.map((field, position) => {
+    const base = field.key ? fixed.find((f) => f.key === field.key) : undefined
+    const own = field.key ? current.find((row) => row.key === field.key && row.label) : undefined
+    if (field.key && !base && !own) fields[`fields.${position}.key`] = "Ese dato ya no está"
+    // Los productos ya guardaron valores de su tipo: para otro tipo, se agrega otro dato.
+    if (own && field.type && field.type !== own.type)
+      fields[`fields.${position}.type`] = "El tipo de un dato no cambia: agrega otro dato"
+    const label = field.label ?? own?.label ?? undefined
+    const type = field.type ?? own?.type ?? undefined
+    if (!base && (!label || !type))
+      fields[`fields.${position}.label`] = "Escribe el nombre y el tipo"
+    if (!base && type === "option" && !(field.options ?? own?.options)?.length)
+      fields[`fields.${position}.options`] = "Escribe las opciones"
+    if (!base && type === "table" && !(field.columns ?? own?.columns)?.length)
+      fields[`fields.${position}.columns`] = "Escribe las columnas"
+    if (!base && label && fixed.some((f) => sameText(f.label, label)) && !field.key)
+      fields[`fields.${position}.label`] = "Ese dato ya está en la plantilla"
+    const key = field.key ?? fieldKey(label ?? "dato", taken)
+    if (seen.has(key)) fields[`fields.${position}.key`] = "Ese dato está dos veces"
+    seen.add(key)
+    return {
+      storeId,
+      industry: id,
+      key,
+      position,
+      needed: field.needed,
+      hidden: field.hidden,
+      label: base ? null : (label ?? null),
+      type: base ? null : (type ?? null),
+      options: base ? null : (field.options ?? own?.options ?? null),
+      columns: base ? null : (field.columns ?? own?.columns ?? null),
+      unit: base ? null : (field.unit ?? own?.unit ?? null),
+      updatedBy: person.userId,
+      updatedAt: now,
+    }
+  })
+  // Un dato fijo que no viene en la lista se quita (queda guardado como quitado).
+  for (const field of fixed)
+    if (!seen.has(field.key))
+      rows.push({
         storeId,
         industry: id,
-        key,
-        position,
+        key: field.key,
+        position: rows.length,
         needed: field.needed,
-        hidden: field.hidden,
-        label: base ? null : (label ?? null),
-        type: base ? null : (type ?? null),
-        options: base ? null : (field.options ?? own?.options ?? null),
-        columns: base ? null : (field.columns ?? own?.columns ?? null),
-        unit: base ? null : (field.unit ?? own?.unit ?? null),
+        hidden: true,
+        label: null,
+        type: null,
+        options: null,
+        columns: null,
+        unit: null,
         updatedBy: person.userId,
         updatedAt: now,
-      }
-    })
-    // Un dato fijo que no viene en la lista se quita (queda guardado como quitado).
-    for (const field of fixed)
-      if (!seen.has(field.key))
-        rows.push({
-          storeId,
-          industry: id,
-          key: field.key,
-          position: rows.length,
-          needed: field.needed,
-          hidden: true,
-          label: null,
-          type: null,
-          options: null,
-          columns: null,
-          unit: null,
-          updatedBy: person.userId,
-          updatedAt: now,
-        })
-    // Un dato propio que no viene se guarda quitado: su clave no la toma otro dato con otro tipo.
-    for (const row of current)
-      if (row.label && !seen.has(row.key))
-        rows.push({
-          ...row,
-          position: rows.length,
-          hidden: true,
-          updatedBy: person.userId,
-          updatedAt: now,
-        })
-    if (Object.keys(fields).length > 0)
-      throw new StoreError(400, "VALIDATION_ERROR", Object.values(fields)[0]!, fields)
-    await tx
-      .delete(storeTemplateField)
-      .where(and(eq(storeTemplateField.storeId, storeId), eq(storeTemplateField.industry, id)))
-    await tx.insert(storeTemplateField).values(rows)
-    await tx.insert(storeEvent).values({
-      storeId,
-      actorUserId: person.userId,
-      action: "catalog.template",
-      subject: industryOf(id, (await ownTypeNames(tx, storeId)).get(id)).label,
-      detail: { fields: rows.filter((r) => !r.hidden).map((r) => r.key) },
-    })
-    return { id, fields: mergeTemplate(id, rows) }
+      })
+  // Un dato propio que no viene se guarda quitado: su clave no la toma otro dato con otro tipo.
+  for (const row of current)
+    if (row.label && !seen.has(row.key))
+      rows.push({
+        ...row,
+        position: rows.length,
+        hidden: true,
+        updatedBy: person.userId,
+        updatedAt: now,
+      })
+  if (Object.keys(fields).length > 0)
+    throw new StoreError(400, "VALIDATION_ERROR", Object.values(fields)[0]!, fields)
+  await tx
+    .delete(storeTemplateField)
+    .where(and(eq(storeTemplateField.storeId, storeId), eq(storeTemplateField.industry, id)))
+  await tx.insert(storeTemplateField).values(rows)
+  await tx.insert(storeEvent).values({
+    storeId,
+    actorUserId: person.userId,
+    action: "catalog.template",
+    subject: industryOf(id, (await ownTypeNames(tx, storeId)).get(id)).label,
+    detail: { fields: rows.filter((r) => !r.hidden).map((r) => r.key) },
   })
+  return { id, fields: mergeTemplate(id, rows) }
 }
 
 export const productTypeInput = z.object({
@@ -678,32 +706,46 @@ export async function createProductType(
   input: z.infer<typeof productTypeInput>,
 ): Promise<{ id: IndustryKey; label: string }> {
   return inStore(appDb, person, storeId, "settings", async (tx) => {
-    const fixed = PRODUCT_INDUSTRIES.find((id) => sameText(INDUSTRIES[id].label, input.name))
-    if (fixed) return { id: fixed, label: INDUSTRIES[fixed].label }
-    const names = await ownTypeNames(tx, storeId)
-    for (const [key, name] of names)
-      if (sameText(name, input.name)) return { id: key as OwnIndustry, label: name }
-    if (names.size >= 30)
-      throw new StoreError(400, "VALIDATION_ERROR", "Hasta 30 tipos propios por tienda", {
-        name: "Hasta 30 tipos propios por tienda",
-      })
-    const taken = new Set([...names.keys()].map((k) => k.slice(4)))
-    const key = `own_${fieldKey(input.name, taken).slice(0, 36)}` as OwnIndustry
-    await tx.insert(storeProductType).values({
-      storeId,
-      key,
-      name: input.name,
-      createdBy: person.userId,
-    })
-    await tx.insert(storeEvent).values({
-      storeId,
-      actorUserId: person.userId,
-      action: "catalog.template",
-      subject: input.name,
-      detail: { key },
-    })
-    return { id: key, label: input.name }
+    const { created: _created, ...type } = await createProductTypeIn(tx, person, storeId, input)
+    return type
   })
+}
+
+/**
+ * Lo mismo, dentro de una transacción con el permiso de cambiar la configuración. `created` dice si
+ * el tipo es nuevo: uno que ya estaba conserva sus preguntas.
+ */
+export async function createProductTypeIn(
+  tx: Db,
+  person: Person,
+  storeId: string,
+  input: z.infer<typeof productTypeInput>,
+): Promise<{ id: IndustryKey; label: string; created: boolean }> {
+  const fixed = PRODUCT_INDUSTRIES.find((id) => sameText(INDUSTRIES[id].label, input.name))
+  if (fixed) return { id: fixed, label: INDUSTRIES[fixed].label, created: false }
+  const names = await ownTypeNames(tx, storeId)
+  for (const [key, name] of names)
+    if (sameText(name, input.name)) return { id: key as OwnIndustry, label: name, created: false }
+  if (names.size >= 30)
+    throw new StoreError(400, "VALIDATION_ERROR", "Hasta 30 tipos propios por tienda", {
+      name: "Hasta 30 tipos propios por tienda",
+    })
+  const taken = new Set([...names.keys()].map((k) => k.slice(4)))
+  const key = `own_${fieldKey(input.name, taken).slice(0, 36)}` as OwnIndustry
+  await tx.insert(storeProductType).values({
+    storeId,
+    key,
+    name: input.name,
+    createdBy: person.userId,
+  })
+  await tx.insert(storeEvent).values({
+    storeId,
+    actorUserId: person.userId,
+    action: "catalog.template",
+    subject: input.name,
+    detail: { key },
+  })
+  return { id: key, label: input.name, created: true }
 }
 
 /* --------------------------------------------------------------- los datos del producto */
