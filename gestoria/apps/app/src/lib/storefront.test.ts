@@ -182,6 +182,11 @@ describe("la página del producto en la vitrina", () => {
       { title: "Reparto en Lima", detail: "El costo del envío lo ves con la tienda por chat." },
       { title: "Paga con Yape, tarjeta o al recibir", detail: null },
     ])
+    // En palabras de la clienta: sin mayúsculas en medio, y el pago en línea es con tarjeta.
+    const words = { ...page().store, payments: ["Pago en línea", "Plin", "Transferencia BCP"] }
+    expect(buyingLines(words, money).at(-1)?.title).toBe(
+      "Paga con tarjeta, Plin o transferencia BCP",
+    )
   })
 
   it("lo que dice Sofi junto a la foto sale de la ficha", () => {

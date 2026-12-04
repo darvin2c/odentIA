@@ -173,10 +173,13 @@ export function IaBar({ photoCount }: { photoCount: number }) {
   const waiting = usable.length + questions
   const summary = (
     <>
-      La IA propone {usable.length} {usable.length === 1 ? "cosa" : "cosas"}
-      {questions
-        ? ` y te pregunta ${questions === 1 ? "una que no ve" : `${questions} que no ve`}`
-        : ""}
+      {usable.length
+        ? `La IA propone ${usable.length} ${usable.length === 1 ? "cosa" : "cosas"}${
+            questions
+              ? ` y te pregunta ${questions === 1 ? "una que no ve" : `${questions} que no ve`}`
+              : ""
+          }`
+        : `La IA te pregunta ${questions === 1 ? "una cosa que no ve" : `${questions} cosas que no ve`}`}
       . Cada una está en su casilla; nada llega a tu clienta hasta «Guardar».
     </>
   )

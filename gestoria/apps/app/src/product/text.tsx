@@ -273,7 +273,8 @@ function OccasionsField() {
                   <button
                     type="button"
                     aria-label={`Quitar «${o}»`}
-                    className="flex size-5 items-center justify-center rounded-full hover:bg-foreground/10"
+                    // 20 px se ven; se toca en 44 px (el área crece hacia afuera, sin mover nada).
+                    className="relative flex size-5 items-center justify-center rounded-full after:absolute after:-inset-3 hover:bg-foreground/10"
                     onClick={() =>
                       change(
                         `Quitaste «${o}» de «Ideal para»`,

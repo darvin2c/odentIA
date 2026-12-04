@@ -509,7 +509,15 @@ function payWords(payments: string[]): string[] {
   const clean = payments
     .filter((p) => !/recibir|contra\s*entrega/i.test(p))
     .slice(0, 3)
-    .map((p) => (/mercado\s*pago|link|tarjeta|culqi|izipay|niubiz/i.test(p) ? "tarjeta" : p))
+    .map((p) =>
+      /mercado\s*pago|link|tarjeta|culqi|izipay|niubiz|en\s*l[ií]nea/i.test(p) ? "tarjeta" : p,
+    )
+    // En medio de la frase: «transferencia BCP», no «Transferencia BCP»; las marcas quedan igual.
+    .map((p) =>
+      /^(transferencia|efectivo|dep[oó]sito|pago)\b/i.test(p)
+        ? p.charAt(0).toLocaleLowerCase("es") + p.slice(1)
+        : p,
+    )
   return [...new Set(clean)]
 }
 
