@@ -2740,7 +2740,9 @@ export async function caseNoticeIn(
   const overCents = exchange ? (await balanceIn(tx, exchange)).overCents : 0
   if (input.action === "review") {
     // Con saldo a favor, lo que sobra queda en su ficha, con su vencimiento según la política.
-    const money = check?.moneyChoice ? (input.wants ?? null) : check?.money
+    // «Ella elige» sin marcar todavía: el aviso no dice nada del dinero hasta que se anote.
+    const pending = check?.moneyChoice && check.moneyCents > 0 && !input.wants
+    const money = check?.moneyChoice ? input.wants : check?.money
     const credit =
       money === "store_credit" &&
       overCents > 0 &&
@@ -2751,7 +2753,7 @@ export async function caseNoticeIn(
     return {
       text: reviewedNotice(n, currency, store.timeZone, {
         credit,
-        overCents: credit ? 0 : overCents,
+        overCents: credit || pending ? 0 : overCents,
       }),
     }
   }
