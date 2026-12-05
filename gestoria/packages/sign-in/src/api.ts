@@ -5,7 +5,7 @@ import { AccountUnavailable, accountToken } from "./account"
  * el token firmado de la cuenta y dice los errores con el mensaje para la persona.
  */
 
-/** El servidor de gestorIA (`https://servidor.gestoria24.com`). */
+/** El servidor de gestorIA (`https://api.gestoria24.com`). */
 export const API_URL = (import.meta.env.VITE_API_URL as string | undefined) ?? ""
 
 export class ApiError extends Error {

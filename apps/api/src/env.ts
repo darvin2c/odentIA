@@ -27,7 +27,7 @@ const envSchema = z.object({
     .default(""),
   /**
    * El dominio de gestorIA (`gestoria24.com`, ADR 0201): ahí solo responde su entrada a la
-   * cuenta (`api.` + `/api/auth/*`), nada de las clínicas, y sus correos llevan su marca y
+   * cuenta (`account.` + `/api/auth/*`, ADR 0257; `api.` es el servidor de gestorIA), nada de las clínicas, y sus correos llevan su marca y
    * su web en el pie. Vacío: no existe.
    */
   GESTORIA_DOMAIN: z
@@ -50,7 +50,7 @@ const envSchema = z.object({
    */
   GESTORIA_CONTRACT_SECRET: z.string().trim().default(""),
   /**
-   * El servidor de gestorIA (`https://servidor.gestoria24.com`), adonde la administración le pide
+   * El servidor de gestorIA (`https://api.gestoria24.com`; `servidor.` sigue de alias), adonde la administración le pide
    * abrir una cuenta, dejar entrar a soporte o quitar a una persona (ADR 0214), firmado con el
    * mismo secreto. Vacío: no se le pide nada.
    */

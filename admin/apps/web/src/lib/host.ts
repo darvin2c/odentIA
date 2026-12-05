@@ -39,7 +39,9 @@ const GESTORIA_DOMAIN: string | undefined = import.meta.env.VITE_GESTORIA_DOMAIN
  * al lugar. Así soporte mira una tienda sin volver a entrar (ADR 0219).
  */
 export function crossDomainHref(target: string, destination: string): string {
-  const pase = new URL(`https://api.${destination}${BASE_PORT}/api/auth/pase/ir`)
+  // La cuenta de gestorIA está en `account.` y la API de cada clínica en `api.` (ADR 0262).
+  const apiHost = destination === GESTORIA_DOMAIN ? "account" : "api"
+  const pase = new URL(`https://${apiHost}.${destination}${BASE_PORT}/api/auth/pase/ir`)
   pase.searchParams.set("desde", BASE_DOMAIN)
   pase.searchParams.set("next", target)
   return pase.href

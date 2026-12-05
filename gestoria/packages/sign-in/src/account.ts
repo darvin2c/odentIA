@@ -4,7 +4,7 @@ import { createAuthClient } from "better-auth/react"
 
 /**
  * La cuenta única (ADR 0201): una por persona para todas las apps del Grupo Sallca. En el
- * dominio de gestorIA solo responde su entrada (`https://api.gestoria24.com/api/auth/*`), con
+ * dominio de gestorIA solo responde su entrada (`https://account.gestoria24.com/api/auth/*`), con
  * la marca de gestorIA. Aquí se entra, se crea la cuenta y se recupera el acceso; el servidor de
  * gestorIA reconoce a la persona por el token que firma la cuenta, nunca por esta sesión.
  */

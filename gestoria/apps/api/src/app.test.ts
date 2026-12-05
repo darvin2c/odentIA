@@ -163,6 +163,21 @@ describe("entrar con la cuenta", () => {
     })
   })
 
+  it("acepta el emisor nuevo (account.) y el de antes (api.) del mismo dominio, y ningún otro (ADR 0257)", async () => {
+    for (const [issuer, status] of [
+      ["https://account.gestoria.test", 200],
+      ["https://api.gestoria.test", 200],
+      ["https://account.otro.test", 401],
+      ["https://admin.gestoria.test", 401],
+    ] as const) {
+      const token = await tokenFor("u-rosa", "rosa@calzados.test", "Rosa Quispe", { issuer })
+      const response = await app.request("https://api.gestoria.test/api/me", {
+        headers: { authorization: `Bearer ${token}` },
+      })
+      expect(response.status, issuer).toBe(status)
+    }
+  })
+
   it("una copia vista hace rato, con la hora de la base en microsegundos, se pone al día sin colgarse", async () => {
     await db.ownerDb.execute(
       sql`insert into account_copy (user_id, name, email, state_changed_at, seen_at)

@@ -61,7 +61,7 @@ import { inStore, StoreError } from "./stores.js"
 export interface ContractConfig {
   /**
    * La administración en el dominio de gestorIA: la misma entrada de la cuenta
-   * (`GESTORIA_ACCOUNT_URL`, `https://api.gestoria24.com`).
+   * (`GESTORIA_ACCOUNT_URL`, `https://account.gestoria24.com`).
    */
   url: string
   /** Con qué firma gestorIA (`whsec_…`); vacío, no envía ni pregunta. */
