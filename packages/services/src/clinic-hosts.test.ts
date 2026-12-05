@@ -51,6 +51,11 @@ describe("la lista de hosts permitidos", () => {
     ).toEqual(["mayus.odentia32.com"])
   })
 
+  it("reserva «account» para el inicio de sesión compartido", () => {
+    expect(SYSTEM_SUBDOMAINS).toContain("account")
+    expect(allowedHosts("odentia32.com", [])).toContain("account.odentia32.com")
+  })
+
   it("la expresión bloquea todo subdominio que no está, y no toca el dominio mismo", () => {
     expect(
       hostsRuleExpression("odentia32.com", ["app.odentia32.com", "sonrisa.odentia32.com"]),

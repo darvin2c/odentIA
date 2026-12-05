@@ -24,7 +24,7 @@ import { type PublicLinkConfig, productDomainOf } from "./public-links.js"
  * `storage` está reservado como slug, pero nada lo sirve. Un subdominio nuevo con proxy
  * en esas zonas va aquí, o la regla lo bloquea.
  */
-export const SYSTEM_SUBDOMAINS = ["www", "app", "admin", "api", "media"] as const
+export const SYSTEM_SUBDOMAINS = ["www", "app", "admin", "api", "media", "account"] as const
 
 /** Cómo se reconoce la regla del sistema en cada zona: por su descripción, la misma en todas. */
 const CLINIC_HOSTS_RULE =

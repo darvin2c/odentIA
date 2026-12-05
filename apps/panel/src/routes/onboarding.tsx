@@ -62,7 +62,7 @@ const STEPS = SIGNUP_CLINIC_STEPS
 const STEP_TOPICS = ["tu clínica", "sus datos", "primera sede"] as const
 
 // Subdominios reservados (misma lista que el servidor).
-const RESERVED_SLUGS: Record<string, true> = { api: true, app: true, admin: true, www: true, media: true, storage: true }
+const RESERVED_SLUGS: Record<string, true> = { account: true, api: true, app: true, admin: true, www: true, media: true, storage: true }
 
 const personaSchema = z.object({
   firstName: z.string().min(1, "Ingresa tu nombre"),
