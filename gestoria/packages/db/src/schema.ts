@@ -848,6 +848,10 @@ export const product = pgTable(
     description: text("description").notNull().default(""),
     listPriceCents: integer("list_price_cents").notNull(),
     minPriceCents: integer("min_price_cents"),
+    /**
+     * El costo escrito a mano, de antes del kardex con costo: ya no se lee ni se escribe (el costo
+     * sale solo del kardex, `product_variant.cost_cents`). Se borra en una entrega aparte.
+     */
     costCents: integer("cost_cents"),
     costSetAt: timestamp("cost_set_at", { withTimezone: true }),
     costSetBy: text("cost_set_by"),
@@ -1613,6 +1617,11 @@ export const productVariant = pgTable(
      */
     barcode: text("barcode"),
     stock: integer("stock").notNull().default(0),
+    /**
+     * Lo que cuesta cada unidad que hay: el promedio ponderado de lo que entró con costo. Lo pone
+     * la base con cada movimiento del kardex, como el stock; nulo: nunca entró con costo.
+     */
+    costCents: integer("cost_cents"),
     removedAt: timestamp("removed_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
@@ -1631,6 +1640,7 @@ export const productVariant = pgTable(
       sql`${table.priceCents} is null or ${table.priceCents} > 0`,
     ),
     check("product_variant_stock_check", sql`${table.stock} >= 0`),
+    check("product_variant_cost_check", sql`${table.costCents} is null or ${table.costCents} >= 0`),
     check("product_variant_values_check", sql`cardinality(${table.optionValues}) <= 3`),
     foreignKey({
       name: "product_variant_product_fkey",
@@ -1658,6 +1668,8 @@ export const productVariant = pgTable(
  * devolución (lo que vuelve de un pedido entregado con un cambio, con su motivo; tablero 17). Lo
  * que vuelve con falla (lienzo de Pedidos, decisión 19) entra como devolución y sale en el mismo
  * paso como «dañado» o «garantía con el proveedor», con su motivo: no vuelve a lo que se vende.
+ * «Corrección de costo» no mueve unidades: lleva el costo promedio al que se escribe, con su
+ * motivo (lienzo del kardex, decisión 5).
  */
 export const STOCK_MOVEMENT_KINDS = [
   "entry",
@@ -1667,14 +1679,15 @@ export const STOCK_MOVEMENT_KINDS = [
   "return",
   "damaged",
   "warranty",
+  "cost_correction",
 ] as const
 export type StockMovementKind = (typeof STOCK_MOVEMENT_KINDS)[number]
 
 /**
- * El kardex de cada variante: cada movimiento con quién, cuándo, la cantidad y el saldo que
- * dejó. Solo se agrega: no se cambia ni se borra. Al agregarlo, la base pone al día el stock
- * de la variante y anota el saldo (`stock_movement_apply`, en la migración de reglas), y
- * rechaza un saldo negativo.
+ * El kardex de cada variante: cada movimiento con quién, cuándo, la cantidad, su costo y el saldo
+ * que dejó. Solo se agrega: no se cambia ni se borra. Al agregarlo, la base pone al día el stock y
+ * el costo promedio de la variante, anota el saldo y el promedio (`stock_movement_apply`, en la
+ * migración de reglas) y rechaza un saldo negativo. El costo sale solo de aquí (lienzo del kardex).
  */
 export const stockMovement = pgTable(
   "stock_movement",
@@ -1687,8 +1700,14 @@ export const stockMovement = pgTable(
     quantity: integer("quantity").notNull(),
     /** El stock que quedó; lo pone la base. */
     balance: integer("balance").notNull().default(0),
-    /** En una entrada, lo que costó cada unidad (opcional): con él se avisa si el mínimo queda cerca. */
+    /**
+     * Lo que cuesta cada unidad del movimiento. Lo que entra trae el suyo (una compra, si se
+     * escribió; lo que vuelve, el costo con que salió) o, sin él, el promedio de ese momento; lo
+     * que sale, el promedio; una corrección, el costo nuevo. La base lo completa; nulo: no se sabe.
+     */
     unitCostCents: integer("unit_cost_cents"),
+    /** El costo promedio que quedó; lo pone la base. Nulo: todavía sin costo. */
+    averageCents: integer("average_cents"),
     /** En un ajuste o una devolución, el motivo; en una entrada, una nota opcional. */
     reason: text("reason"),
     /** En una venta, su anulación o una devolución, el pedido (B4). */
@@ -1700,15 +1719,15 @@ export const stockMovement = pgTable(
     check("stock_movement_kind_check", inList("kind", STOCK_MOVEMENT_KINDS)),
     check(
       "stock_movement_sign_check",
-      sql`case ${table.kind} when 'entry' then ${table.quantity} > 0 when 'cancellation' then ${table.quantity} > 0 when 'return' then ${table.quantity} > 0 when 'sale' then ${table.quantity} < 0 when 'damaged' then ${table.quantity} < 0 when 'warranty' then ${table.quantity} < 0 else ${table.quantity} <> 0 end`,
+      sql`case ${table.kind} when 'entry' then ${table.quantity} > 0 when 'cancellation' then ${table.quantity} > 0 when 'return' then ${table.quantity} > 0 when 'sale' then ${table.quantity} < 0 when 'damaged' then ${table.quantity} < 0 when 'warranty' then ${table.quantity} < 0 when 'cost_correction' then ${table.quantity} = 0 else ${table.quantity} <> 0 end`,
     ),
     check(
       "stock_movement_reason_check",
-      sql`(${table.kind} not in ('adjustment','return','damaged','warranty') or char_length(btrim(coalesce(${table.reason}, ''))) >= 3) and (${table.reason} is null or char_length(${table.reason}) <= 300)`,
+      sql`(${table.kind} not in ('adjustment','return','damaged','warranty','cost_correction') or char_length(btrim(coalesce(${table.reason}, ''))) >= 3) and (${table.reason} is null or char_length(${table.reason}) <= 300)`,
     ),
     check(
       "stock_movement_cost_check",
-      sql`${table.unitCostCents} is null or (${table.kind} = 'entry' and ${table.unitCostCents} >= 0)`,
+      sql`(${table.unitCostCents} is null or ${table.unitCostCents} >= 0) and (${table.averageCents} is null or ${table.averageCents} >= 0) and (${table.kind} <> 'cost_correction' or ${table.unitCostCents} > 0)`,
     ),
     check(
       "stock_movement_reference_check",

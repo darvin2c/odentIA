@@ -342,7 +342,7 @@ describe("los datos del rubro y qué tan lista está para Sofi (decisión 2)", (
 
 describe("la cuadrícula de tallas y colores (decisión 6)", () => {
   let id = ""
-  it("crea las variantes con sus colores y registra el stock como entradas del kardex", async () => {
+  it("crea las variantes con sus colores y registra el stock en el kardex como un cambio manual", async () => {
     id = await newProduct("Zapatilla urbana")
     expect((await call("lucia", "POST", `${base}/products/${id}/grid`, grid())).status).toBe(403)
     const saved = await call("rosa", "POST", `${base}/products/${id}/grid`, grid())
@@ -363,7 +363,9 @@ describe("la cuadrícula de tallas y colores (decisión 6)", () => {
     )
     expect(negra38).toMatchObject({ stock: 2, priceCents: 11900 })
     const kardex = await call("rosa", "GET", `${base}/variants/${negra38.id}/kardex`)
-    expect(kardex.json.movements).toMatchObject([{ kind: "entry", quantity: 2, balance: 2 }])
+    expect(kardex.json.movements).toMatchObject([
+      { kind: "adjustment", quantity: 2, balance: 2, reason: "Cambio manual" },
+    ])
   })
 
   it("un producto nuevo con una opción «Color» la tiene como su color, en el lugar que esté", async () => {
@@ -574,7 +576,7 @@ describe("la cuadrícula de tallas y colores (decisión 6)", () => {
     expect(taken.json.error.code).toBe("BARCODE_TAKEN")
   })
 
-  it("cada cambio queda en el historial con quién; el costo solo lo ve quien ve costos", async () => {
+  it("cada cambio queda en el historial con quién; el número cambiado a mano es un «Cambio manual»", async () => {
     await call("rosa", "POST", `${base}/products/${id}/grid`, {
       rows: { name: "Color", values: [{ value: "crema", hex: "#efe6d8" }] },
       columns: { name: "Talla", values: [{ value: "38" }, { value: "39" }] },
@@ -582,20 +584,31 @@ describe("la cuadrícula de tallas y colores (decisión 6)", () => {
         { row: "crema", column: "38", stock: 5, priceCents: null },
         { row: "crema", column: "39", stock: 2, priceCents: null },
       ],
-      unitCostCents: 6800,
     })
     const owner = await call("rosa", "GET", `${base}/products/${id}/history`)
     expect(owner.json.events[0]).toMatchObject({ action: "grid", actorName: "Rosa Quispe" })
-    expect(owner.json.events[0].changes).toContainEqual({
-      field: "unitCostCents",
-      from: null,
-      to: 6800,
-    })
+    expect(owner.json.events[0].changes).toContainEqual(
+      expect.objectContaining({ field: "stockIn" }),
+    )
     expect(owner.json.events.at(-1).action).toBe("created")
-    const sales = await call("lucia", "GET", `${base}/products/${id}/history`)
-    expect(
-      sales.json.events[0].changes.some((c: { field: string }) => c.field === "unitCostCents"),
-    ).toBe(false)
+    // En el kardex, lo que sube a mano es un ajuste «Cambio manual», sin costo propio.
+    const p = (await call("rosa", "GET", `${base}/products/${id}`)).json.product
+    const moves = await call("rosa", "GET", `${base}/movements?productId=${id}`)
+    expect(moves.json.movements[0]).toMatchObject({
+      kind: "adjustment",
+      reason: "Cambio manual",
+      unitCostCents: null,
+    })
+    // Su costo se pone con el formulario del kardex: corregir el de las dos tallas a la vez.
+    const fixed = await call("rosa", "POST", `${base}/products/${id}/movements`, {
+      kind: "cost_correction",
+      reason: "costo de la factura",
+      lines: p.variants
+        .filter((v: { optionValues: string[] }) => v.optionValues.includes("crema"))
+        .map((v: { id: string }) => ({ variantId: v.id, unitCostCents: 6800 })),
+    })
+    expect(fixed.status).toBe(201)
+    expect(fixed.json.movements).toHaveLength(2)
   })
 
   it("dos pestañas de la misma ficha: la que vio una versión vieja recibe 409 y no pisa", async () => {
@@ -704,7 +717,7 @@ describe("lo que Sofi no supo (decisión 11)", () => {
       answeredBy: "Lucía Torres",
     })
     // Ventas no ve lo que costó.
-    expect(proposed.json.product.lastCostCents).toBeNull()
+    expect(proposed.json.product.costCents).toBeNull()
     expect((await call("lucia", "POST", `${base}/questions/${questionId}/save`, {})).status).toBe(
       403,
     )
@@ -956,9 +969,13 @@ describe("el precio de la ficha (dinero)", () => {
       rows: null,
       columns: { name: "Talla", values: [{ value: "38" }] },
       cells: [{ row: null, column: "38", stock: 1, priceCents: null }],
-      unitCostCents: 9000,
     })
     expect(saved.status).toBe(200)
+    await call("rosa", "POST", `${base}/variants/${saved.json.product.variants[0].id}/movements`, {
+      kind: "cost_correction",
+      unitCostCents: 9000,
+      reason: "costo de la factura",
+    })
     const bar = await call("rosa", "POST", `${base}/products/${lossy}/simulate`, { quantity: 1 })
     expect(bar.json).toMatchObject({
       listUnitCents: 14000,
@@ -996,9 +1013,13 @@ describe("el precio de la ficha (dinero)", () => {
       rows: null,
       columns: { name: "Talla", values: [{ value: "38" }] },
       cells: [{ row: null, column: "38", stock: 2, priceCents: null }],
-      unitCostCents: 7000,
     })
     expect(saved.status).toBe(200)
+    await call("rosa", "POST", `${base}/variants/${saved.json.product.variants[0].id}/movements`, {
+      kind: "cost_correction",
+      unitCostCents: 7000,
+      reason: "costo de la factura",
+    })
     // Una promoción bajo el mínimo: se guarda; Sofi vende a ese precio y no rebaja más.
     const promo = await call("rosa", "PATCH", `${base}/products/${remate}`, {
       promotions: [

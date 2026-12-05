@@ -42,6 +42,7 @@ function sheet(overrides: Partial<Sheet> = {}): Sheet {
         priceCents: null,
         photoId: null,
         stock: 3,
+        costCents: null,
       },
       {
         id: "v2",
@@ -51,6 +52,7 @@ function sheet(overrides: Partial<Sheet> = {}): Sheet {
         priceCents: null,
         photoId: null,
         stock: 3,
+        costCents: null,
       },
       {
         id: "v3",
@@ -60,6 +62,7 @@ function sheet(overrides: Partial<Sheet> = {}): Sheet {
         priceCents: 8900,
         photoId: null,
         stock: 0,
+        costCents: null,
       },
       {
         id: "v4",
@@ -69,6 +72,7 @@ function sheet(overrides: Partial<Sheet> = {}): Sheet {
         priceCents: 8900,
         photoId: null,
         stock: 2,
+        costCents: null,
       },
     ],
     photos: [],
@@ -101,8 +105,8 @@ function sheet(overrides: Partial<Sheet> = {}): Sheet {
     readiness: { level: "lista", sellsAlone: true, complete: false, done: 1, total: 2, items: [] },
     fromCents: 8900,
     toCents: 12900,
-    lastCostCents: null,
-    costOrigin: null,
+    costCents: null,
+    cost: null,
     warranty: { kind: "store", duration: null, covers: null },
     warrantyStore: "30 días, fallas de fábrica",
     warrantyStoreChosen: true,
@@ -293,7 +297,7 @@ describe("el aviso de un precio bajo el mínimo o el costo, mientras se escribe"
   })
 
   it("bajo el costo solo con costos; sin ellos, el costo no llega ni se deduce", () => {
-    const withCost = sheet({ lastCostCents: 6800 })
+    const withCost = sheet({ costCents: 6800 })
     const draft = draftOf(withCost)
     expect(priceAlert(6500, floorsOf(draft, withCost, true))?.kind).toBe("costo")
     expect(priceAlert(6500, floorsOf(draft, withCost, false))?.kind).toBe("minimo")

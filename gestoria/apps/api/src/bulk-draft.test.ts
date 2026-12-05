@@ -10,9 +10,9 @@ import {
   bulkLoadItem,
   product,
   productVariant,
+  stockMovement,
   store,
   storeMember,
-  stockMovement,
 } from "@gestoria/db"
 import { startTestDb, type TestDb } from "@gestoria/db/testing"
 import { and, eq } from "drizzle-orm"
@@ -51,7 +51,12 @@ async function call(
 ) {
   const p = people[who]
   const iat = Math.floor(Date.now() / 1000)
-  const token = await new SignJWT({ email: p.email, emailVerified: true, name: p.name, image: null })
+  const token = await new SignJWT({
+    email: p.email,
+    emailVerified: true,
+    name: p.name,
+    image: null,
+  })
     .setProtectedHeader({ alg: "EdDSA", kid: "k1" })
     .setSubject(p.id)
     .setIssuer(ACCOUNT)
@@ -96,8 +101,7 @@ const lookReply = () => ({
     colores: [{ nombre: "Negra", hex: "#1F1F1F", hex2: null, fotos: [1], porque: "Foto 1" }],
     datos: [{ clave: "material", valor: "lona", de: "foto", porque: "Se ve la trama" }],
     palabras: ["zapatilla", "lona"],
-    descripcion:
-      "Zapatilla de lona negra, de caña baja y con suela blanca.",
+    descripcion: "Zapatilla de lona negra, de caña baja y con suela blanca.",
   }),
   usage: { input: 2000, cached: 0, output: 300 },
 })
@@ -108,10 +112,16 @@ async function draftWithPhotos() {
   expect(first.status).toBe(201)
   const { loadId, itemId } = first.json as { loadId: string; itemId: string }
   for (const r of [30, 60]) {
-    const up = await call("rosa", "POST", `${base}/imports/${loadId}/photos?product=${itemId}`, undefined, {
-      type: "image/jpeg",
-      data: await jpeg(r),
-    })
+    const up = await call(
+      "rosa",
+      "POST",
+      `${base}/imports/${loadId}/photos?product=${itemId}`,
+      undefined,
+      {
+        type: "image/jpeg",
+        data: await jpeg(r),
+      },
+    )
     expect(up.status).toBe(201)
   }
   steps.push(() => lookReply())
@@ -131,8 +141,7 @@ const stateOf = async (itemId: string) =>
 const FULL = {
   name: "Zapatilla urbana",
   category: "Zapatillas",
-  description:
-    "Zapatilla de lona negra, de caña baja y con suela blanca.",
+  description: "Zapatilla de lona negra, de caña baja y con suela blanca.",
   listPriceCents: 12900,
   minPriceCents: 11000,
   costCents: 6800,
@@ -258,7 +267,8 @@ describe("el borrador se guarda en el servidor", () => {
       .where(eq(product.id, done.json.productIds[0] as string))
     expect(row).toMatchObject({
       minPriceCents: 11000,
-      costCents: 6800,
+      // Sin stock, el costo no entra: llega con la primera compra (el costo sale del kardex).
+      costCents: null,
       webVisible: false,
       industry: "footwear",
       industryData: { material: "Lona" },
@@ -285,8 +295,7 @@ describe("«Crear producto»: todo o nada, y lo punteado cuenta como aceptado", 
       description: FULL.description,
       listPriceCents: 12900,
       minPriceCents: 11000,
-      costCents: 6800,
-      costSetBy: "u-rosa",
+      costCents: null,
       webVisible: false,
       industry: "footwear",
       industryData: { material: "Lona", horma: "Normal" },
@@ -307,6 +316,10 @@ describe("«Crear producto»: todo o nada, y lo punteado cuenta como aceptado", 
     })
     const entries = await db.ownerDb.select().from(stockMovement)
     expect(entries.reduce((n, m) => n + m.quantity, 0)).toBe(6)
+    // El costo de la pantalla entra con el stock, como «Inventario inicial».
+    expect(
+      entries.every((m) => m.unitCostCents === 6800 && m.reason === "Inventario inicial"),
+    ).toBe(true)
 
     // D1: nada pasa punteado a la ficha, y cada propuesta queda anotada como se usó.
     expect(await stateOf(itemId)).toMatchObject({
@@ -375,7 +388,8 @@ describe("«Crear producto»: todo o nada, y lo punteado cuenta como aceptado", 
 
   it("si algo no vale no queda nada: ni producto, ni propuestas decididas, ni carga cerrada", async () => {
     const { loadId, itemId } = await draftWithPhotos()
-    const before = (await db.ownerDb.select().from(product).where(eq(product.storeId, storeId))).length
+    const before = (await db.ownerDb.select().from(product).where(eq(product.storeId, storeId)))
+      .length
     // Una respuesta que la plantilla no acepta: falla al final, con el producto ya armado.
     const bad = await call("rosa", "POST", `${base}/imports/${loadId}/create-product`, {
       ...FULL,
@@ -383,9 +397,9 @@ describe("«Crear producto»: todo o nada, y lo punteado cuenta como aceptado", 
       answers: { material: "Lona", horma: "Enorme" },
     })
     expect(bad.status).toBe(400)
-    expect((await db.ownerDb.select().from(product).where(eq(product.storeId, storeId))).length).toBe(
-      before,
-    )
+    expect(
+      (await db.ownerDb.select().from(product).where(eq(product.storeId, storeId))).length,
+    ).toBe(before)
     expect(await stateOf(itemId)).toMatchObject({ name: "proposed", color: "proposed" })
     const [load] = await db.ownerDb.select().from(bulkLoad).where(eq(bulkLoad.id, loadId))
     expect(load!.state).toBe("open")

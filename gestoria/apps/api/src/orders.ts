@@ -157,10 +157,11 @@ import {
   casesOfOrderIn,
   rowCasesIn,
 } from "./return-cases.js"
+import { soldRulesIn } from "./return-rules.js"
 import { openSecret } from "./secrets.js"
 import { campaignTitleIn } from "./sofi/assignment.js"
 import { orderCampaignIn } from "./sofi/campaigns-money.js"
-import { cancelSale, heldBy, lastEntryCost, recordReturn, recordSale } from "./stock.js"
+import { cancelSale, heldBy, recordReturn, recordSale, variantCostsIn } from "./stock.js"
 import { availableOf, HOLD_MS, heldIn, holdHoursIn, holdsSql, holdUntil } from "./stock-holds.js"
 import { creditForOrderIn } from "./store-credit.js"
 import { orderTaxOf } from "./store-rules.js"
@@ -168,7 +169,6 @@ import { existingOrderUrl, hasStoreLinkIn, storefrontOrderUrl } from "./storefro
 import { inStore, StoreError } from "./stores.js"
 import { sameText } from "./text.js"
 import { dayIn, storeClockIn } from "./time.js"
-import { soldRulesIn } from "./return-rules.js"
 import { warrantiesIn } from "./warranty.js"
 
 /**
@@ -1555,9 +1555,8 @@ export async function createOrderIn(
       createdBy: actorUserId,
     })
     .returning()
-  const costs = new Map<string, number | null>()
-  for (const v of variants.values())
-    if (!costs.has(v.productId)) costs.set(v.productId, await lastEntryCost(tx, v.productId))
+  // El costo promedio de cada variante hoy; queda fijo cuando sale del stock (la base lo pone).
+  const costs = await variantCostsIn(tx, [...variants.keys()])
   const warranties = await warrantiesIn(
     tx,
     storeId,
@@ -1589,7 +1588,7 @@ export async function createOrderIn(
         autoUnitCents: priced.autoUnitCents,
         promotionId: priced.promotionId,
         promotionName: priced.promotionName,
-        unitCostCents: costs.get(v.productId) ?? null,
+        unitCostCents: costs.get(line.variantId) ?? null,
         costCaptured: true,
         floorUnitCents: priced.floorUnitCents,
         unitCents: priced.unitCents,
@@ -4078,22 +4077,22 @@ export async function changeOrderIn(
     throw new StoreError(400, "VALIDATION_ERROR", onDelivery.rule, {
       deliveryMethodId: onDelivery.rule,
     })
-  // Al corregir un pedido conservamos el costo original, incluso si estaba sin informar.
+  // Al corregir un pedido conservamos el costo de cada variante, incluso si estaba sin informar; la
+  // que se suma lleva su promedio de hoy, y queda fijo cuando sale del stock.
   const costs = new Map(
     before.map((line) => [
-      line.productId,
+      line.variantId,
       {
         unitCostCents: line.unitCostCents,
         costCaptured: line.costCaptured,
       },
     ]),
   )
-  for (const v of variants.values())
-    if (!costs.has(v.productId))
-      costs.set(v.productId, {
-        unitCostCents: await lastEntryCost(tx, v.productId),
-        costCaptured: true,
-      })
+  const added = await variantCostsIn(
+    tx,
+    [...variants.keys()].filter((id) => !costs.has(id)),
+  )
+  for (const [id, cents] of added) costs.set(id, { unitCostCents: cents, costCaptured: true })
   // La garantía con que se vendió se conserva; la de un producto que se suma es la de hoy.
   const kept = new Map(before.map((line) => [line.productId, line.warranty]))
   const fresh = await warrantiesIn(
@@ -4129,7 +4128,7 @@ export async function changeOrderIn(
       autoUnitCents: priced.autoUnitCents,
       promotionId: priced.promotionId,
       promotionName: priced.promotionName,
-      ...costs.get(v.productId)!,
+      ...costs.get(line.variantId)!,
       floorUnitCents: priced.floorUnitCents,
       unitCents: priced.unitCents,
       gift: priced.gift,

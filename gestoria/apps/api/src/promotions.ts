@@ -15,8 +15,8 @@ import type { Person } from "./account.js"
 import { promotionUnitsUsed } from "./orders.js"
 import { can } from "./permissions.js"
 import { autoUnit, type PricedVariant } from "./pricing.js"
+import { productCostIn } from "./stock.js"
 import { inStore, StoreError } from "./stores.js"
-import { lastEntryCost } from "./stock.js"
 import { sameText } from "./text.js"
 
 /**
@@ -567,10 +567,9 @@ export async function previewPromotion(
       .where(inArray(productQuantityPrice.productId, ids))
     const tiersBy = Map.groupBy(tiers, (t) => t.productId)
     const rowsBy = Map.groupBy(rows, (r) => r.productId)
-    // El costo es el último de la ficha o de una entrada (como en la ficha y en «Te quedó»), no solo
-    // el escrito a mano: sin esto una tienda que solo carga entradas vería «sin costo».
+    // El costo del producto sale del kardex: el promedio de sus variantes (como en la ficha).
     const costs = new Map<string, number | null>()
-    if (showCosts) for (const id of new Set(ids)) costs.set(id, await lastEntryCost(tx, id))
+    if (showCosts) for (const id of new Set(ids)) costs.set(id, await productCostIn(tx, id))
     const conflicts = await conflictsIn(
       tx,
       storeId,

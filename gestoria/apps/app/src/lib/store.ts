@@ -164,6 +164,8 @@ export interface CatalogItem {
   /** El precio de venta de hoy, desde (con su promoción, el que da Sofi); nulo si no se vende. */
   saleFromCents: number | null
   photoId: string | null
+  /** De cuánto a cuánto cuestan sus variantes, del kardex; solo con `costs.view`. */
+  cost: { fromCents: number; toCents: number } | null
 }
 
 export interface Variant {
@@ -208,20 +210,41 @@ export interface ProductDetail {
   links: { productId: string; kind: Relation; name: string }[]
   fromCents: number
   toCents: number
-  lastCostCents: number | null
+  costCents: number | null
   costWarning: CostWarning | null
 }
 
+/** Un movimiento del kardex, con su costo (solo con `costs.view`). */
 export interface Movement {
   id: string
-  kind: "entry" | "sale" | "cancellation" | "adjustment" | "return"
+  kind:
+    | "entry"
+    | "sale"
+    | "cancellation"
+    | "adjustment"
+    | "return"
+    | "damaged"
+    | "warranty"
+    | "cost_correction"
   quantity: number
   balance: number
+  /** Lo que costó cada unidad del movimiento; en una corrección, el costo nuevo. */
   unitCostCents: number | null
+  /** El costo promedio que quedó. */
+  averageCents: number | null
   reason: string | null
   reference: string | null
   createdAt: string
   actorName: string | null
+}
+
+/** Un movimiento de la pestaña Inventario: con su producto y el promedio de antes. */
+export interface StoreMovement extends Movement {
+  productId: string
+  productName: string
+  variantName: string
+  sku: string
+  previousAverageCents: number | null
 }
 
 export const MOVEMENT_NAMES: Record<Movement["kind"], string> = {
@@ -230,6 +253,9 @@ export const MOVEMENT_NAMES: Record<Movement["kind"], string> = {
   cancellation: "Venta anulada",
   adjustment: "Ajuste",
   return: "Devolución",
+  damaged: "Dañado",
+  warranty: "Garantía con el proveedor",
+  cost_correction: "Corrección de costo",
 }
 
 /** Los formatos de cada moneda se arman una vez: una lista larga los pide fila a fila. */

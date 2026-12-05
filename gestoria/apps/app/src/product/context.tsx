@@ -1,4 +1,5 @@
 import { createContext, useContext } from "react"
+import type { MovementKind } from "../inventory"
 import type { MyStore } from "../lib/api"
 import type { Draft, IndustryTemplate, Sheet } from "../lib/product"
 import type { ProductSheetStore, SaveStatus } from "./draft"
@@ -23,6 +24,8 @@ export interface Ficha {
   /** Cómo se cuentan sus unidades: «pares» y «par», o «unidades». */
   unit: string
   unitOne: string
+  /** Abre el formulario de movimiento del kardex (compra, ajuste o corregir costo). */
+  openMovement: (kind?: MovementKind) => void
 }
 
 export const ProductSheetContext = createContext<Ficha | null>(null)
