@@ -20,7 +20,7 @@ export interface Floors {
 export function floorsOf(draft: Draft, sheet: Sheet, costs: boolean): Floors {
   return {
     minPriceCents: draft.status?.kind === "clearance" ? null : draft.minPriceCents,
-    costCents: costs ? sheet.lastCostCents : null,
+    costCents: costs ? sheet.costCents : null,
   }
 }
 

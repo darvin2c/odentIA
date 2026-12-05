@@ -218,6 +218,7 @@ beforeAll(async () => {
       storeId,
       productId: ids[item.key],
       sku: `SKU-${item.key}`,
+      costCents: item.cost,
     })
   }
   await db.ownerDb.insert(promotion).values([
@@ -336,9 +337,9 @@ describe("el costo", () => {
   it("cambiar el costo del producto después no mueve lo que ya quedó", async () => {
     const before = (await profitOf("Cyber zapatillas")).costs
     await db.ownerDb
-      .update(product)
-      .set({ costCents: 9999, costSetAt: new Date() })
-      .where(eq(product.id, ids.urban))
+      .update(productVariant)
+      .set({ costCents: 9999 })
+      .where(eq(productVariant.productId, ids.urban))
     const after = (await profitOf("Cyber zapatillas")).costs
     expect(after.costCents).toBe(before.costCents)
     expect(after.keptCents).toBe(53_160)
@@ -549,9 +550,7 @@ describe("el largo de la comparación", () => {
     expect(comparisonHours(STARTS, ENDS, ENDS)).toBe(7 * 24)
   })
   it("una terminada antes de tiempo compara lo que duró", () => {
-    expect(
-      comparisonHours(STARTS, ENDS, at("2026-12-20T00:00:00Z")),
-    ).toBe(7 * 24)
+    expect(comparisonHours(STARTS, ENDS, at("2026-12-20T00:00:00Z"))).toBe(7 * 24)
   })
   it("el informe dice cuántas horas compara", async () => {
     expect((await profitOf("Relámpago sandalias")).costs.previousWeek.hours).toBe(7 * 24)
@@ -564,7 +563,9 @@ describe("la semana anterior sin promoción", () => {
     // Sin promoción, con S/ 50 devueltos de S/ 200: queda S/ 150.
     await addOrder({
       createdAt: before,
-      lines: [{ product: "sandal", promotion: null, quantity: 2, unit: 10_000, list: 10_000, cost: 4000 }],
+      lines: [
+        { product: "sandal", promotion: null, quantity: 2, unit: 10_000, list: 10_000, cost: 4000 },
+      ],
       refunded: 5000,
     })
     // Una línea de otra promoción del mismo producto: no es «sin promoción».

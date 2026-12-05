@@ -34,6 +34,7 @@ import { can, type StoreSeat } from "./permissions.js"
 import { carryProposalsIn, settleItemProposalsIn, settleProductProposalsIn } from "./proposals.js"
 import {
   createPlanned,
+  INITIAL_STOCK,
   type PlannedProduct,
   planSheet,
   readSheetBytes,
@@ -836,7 +837,7 @@ export interface LoadError {
 
 /**
  * «Crear»: los productos de la carga que no se quitaron pasan al catálogo, con sus variantes, su
- * stock (entrada «Carga de muchos» en el kardex) y sus fotos, que no se copian: el producto usa
+ * stock (entrada «Inventario inicial» en el kardex) y sus fotos, que no se copian: el producto usa
  * la misma carpeta. Todo o nada: con un error, no se crea ninguno y vuelve cada error con su
  * producto. Una duda no frena (decisión 2).
  */
@@ -931,8 +932,17 @@ export const draftProduct = z
     listPriceCents: money,
     /** Hasta dónde puede bajar Sofi; nulo: no rebaja. */
     minPriceCents: money.nullable().default(null),
-    /** Lo que le cuesta a la tienda; solo con `costs.view`. */
-    costCents: z.number().int().min(0).max(100_000_000).nullable().default(null),
+    /**
+     * Lo que le costó cada unidad a la tienda; solo con `costs.view`. Entra al kardex con el stock
+     * («Inventario inicial»); vacío: sin costo hasta la primera compra con costo.
+     */
+    costCents: z
+      .number()
+      .int()
+      .min(1, "El costo es mayor que 0; si no lo sabes, déjalo vacío")
+      .max(100_000_000)
+      .nullable()
+      .default(null),
     colors: itemFields.colors.default([]),
     sizes: itemFields.sizes.default([]),
     /** El stock de cada color y talla (la cuadrícula); lo que no se escribe queda en 0. */
@@ -989,9 +999,12 @@ async function applyDraftIn(
     sizes: draft.sizes,
     state: "ready",
   })
+  // El costo de la pantalla es de cada unidad que entra: va con el stock al kardex.
+  const cost = draft.costCents != null && draft.costCents > 0 ? draft.costCents : null
   const variants = (patch.variants ?? item.variants).map((v) => ({
     ...v,
     stock: draft.stock.find((s) => sameValues(s.values, v.values))?.stock ?? v.stock,
+    ...(cost !== null ? { costCents: cost } : {}),
   }))
   // Sin opciones hay una sola celda: la cuadrícula la manda sin valores.
   const single = draft.stock.find((s) => s.values.length === 0)
@@ -999,7 +1012,10 @@ async function applyDraftIn(
     .update(bulkLoadItem)
     .set({
       ...patch,
-      variants: variants.length === 0 && single ? [{ values: [], stock: single.stock }] : variants,
+      variants:
+        variants.length === 0 && single
+          ? [{ values: [], stock: single.stock, ...(cost !== null ? { costCents: cost } : {}) }]
+          : variants,
     })
     .where(eq(bulkLoadItem.id, item.id))
   await settleItemProposalsIn(tx, person, storeId, item.id, {
@@ -1013,7 +1029,7 @@ async function applyDraftIn(
 const sameValues = (a: string[], b: string[]) =>
   a.length === b.length && a.every((v, i) => sameText(v, b[i]!))
 
-/** Lo que va a la ficha del producto recién creado: mínimo, costo, estado, catálogo web y rubro. */
+/** Lo que va a la ficha del producto recién creado: mínimo, estado, catálogo web y rubro. */
 async function finishDraftIn(
   tx: Db,
   person: Person,
@@ -1030,7 +1046,6 @@ async function finishDraftIn(
   )
   await updateProductIn(tx, person, storeId, productId, {
     ...(draft.minPriceCents != null ? { minPriceCents: draft.minPriceCents } : {}),
-    ...(draft.costCents != null ? { unitCostCents: draft.costCents } : {}),
     ...(draft.madeToOrderDays != null
       ? { status: { kind: "made_to_order" as const, days: draft.madeToOrderDays } }
       : {}),
@@ -1133,7 +1148,7 @@ async function createLoadIn(
       errors.push({ itemId: "", message: `Tu catálogo pasaría de ${MAX_PRODUCTS} productos` })
     if (errors.length > 0) return { created: 0, errors }
 
-    const idOf = await createPlanned(tx, storeId, person, planned, skus, "Carga de muchos")
+    const idOf = await createPlanned(tx, storeId, person, planned, skus, INITIAL_STOCK)
     // Las fotos pasan al producto con su misma carpeta; las demás se borran (la base las anota).
     const moved = planned.flatMap((p) =>
       photos

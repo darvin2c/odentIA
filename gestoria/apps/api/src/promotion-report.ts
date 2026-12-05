@@ -4,7 +4,7 @@ import { z } from "zod"
 import type { Person } from "./account.js"
 import { can, type StoreSeat } from "./permissions.js"
 import { allocateCoveredShipping } from "./promotion-profit.js"
-import { lastEntryCost } from "./stock.js"
+import { productCostIn } from "./stock.js"
 import { inStore, StoreError } from "./stores.js"
 
 /**
@@ -64,7 +64,7 @@ async function costOf(
   if (line.cost_captured)
     return line.unit_cost_cents === null ? null : { cents: line.unit_cost_cents, today: false }
   if (!today.has(line.product_id))
-    today.set(line.product_id, await lastEntryCost(tx, line.product_id))
+    today.set(line.product_id, await productCostIn(tx, line.product_id))
   const now = today.get(line.product_id) ?? null
   return now === null ? null : { cents: now, today: true }
 }
@@ -343,7 +343,10 @@ export async function promotionProfitsIn(
  * de dos días, en días enteros. Una de 1 hora se compara con la hora de antes, no con 7 días.
  */
 export function comparisonHours(startsAt: Date, endsAt: Date, now: Date) {
-  const upTo = now.getTime() > startsAt.getTime() ? Math.min(now.getTime(), endsAt.getTime()) : endsAt.getTime()
+  const upTo =
+    now.getTime() > startsAt.getTime()
+      ? Math.min(now.getTime(), endsAt.getTime())
+      : endsAt.getTime()
   const hours = Math.max(1, Math.ceil((upTo - startsAt.getTime()) / HOUR))
   return hours > 48 ? Math.ceil(hours / 24) * 24 : hours
 }

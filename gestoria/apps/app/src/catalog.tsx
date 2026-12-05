@@ -22,6 +22,7 @@ import { Link, useNavigate } from "@tanstack/react-router"
 import { type ColumnDef, getCoreRowModel, useReactTable } from "@tanstack/react-table"
 import { Download, Images, Package, Plus, Upload } from "lucide-react"
 import { useMemo, useRef, useState } from "react"
+import { CatalogTabs } from "./inventory"
 import { api } from "./lib/api"
 import { HOME_KEY } from "./lib/home"
 import type { IndustryTemplate } from "./lib/product"
@@ -133,7 +134,11 @@ function DraftList({ drafts, storeId }: { drafts: DraftRow[]; storeId: string })
       {drafts.map((d) => (
         <li key={d.loadId} className="flex min-w-0 items-center gap-3 px-3 py-2.5">
           {d.photoUrl ? (
-            <img src={d.photoUrl} alt="" className="size-11 shrink-0 rounded-lg border object-cover" />
+            <img
+              src={d.photoUrl}
+              alt=""
+              className="size-11 shrink-0 rounded-lg border object-cover"
+            />
           ) : (
             <span aria-hidden className="size-11 shrink-0 rounded-lg border bg-muted" />
           )}
@@ -173,6 +178,7 @@ function DraftList({ drafts, storeId }: { drafts: DraftRow[]; storeId: string })
 export function CatalogPage() {
   const { store } = useStoreContext()
   const canEdit = store.permissions.includes("settings")
+  const costs = store.permissions.includes("costs.view")
   const catalog = useCatalog(store.id)
   const navigate = useNavigate()
   const templates = useTemplates(store.id)
@@ -287,6 +293,24 @@ export function CatalogPage() {
           )
         },
       },
+      // El costo promedio del kardex: solo para quien ve costos (lienzo del kardex).
+      ...(costs
+        ? ([
+            {
+              id: "cost",
+              header: "Costo promedio",
+              meta: { view: { tableOnly: true } },
+              cell: ({ row }) => {
+                const cost = row.original.cost
+                return cost ? (
+                  <span className="tabular-nums">{priceSpan(cost, store.currency)}</span>
+                ) : (
+                  <span className="text-muted-foreground">Sin costo</span>
+                )
+              },
+            },
+          ] satisfies ColumnDef<CatalogItem>[])
+        : []),
       {
         id: "estado",
         header: "Estado",
@@ -314,7 +338,7 @@ export function CatalogPage() {
         },
       },
     ],
-    [store.id, store.currency, templates.data],
+    [store.id, store.currency, templates.data, costs],
   )
   const table = useReactTable({ data: products, columns, getCoreRowModel: getCoreRowModel() })
 
@@ -351,6 +375,7 @@ export function CatalogPage() {
             : undefined
         }
       />
+      <CatalogTabs value="products" />
 
       {drafts.data && drafts.data.length > 0 ? (
         <DraftList drafts={drafts.data} storeId={store.id} />

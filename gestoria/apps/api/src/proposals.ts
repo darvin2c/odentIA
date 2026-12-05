@@ -827,7 +827,6 @@ async function applyColorIn(
       ? { name: other.name, values: other.values.map((value) => ({ was: value, value })) }
       : null,
     cells,
-    unitCostCents: null,
   }
   await saveGridIn(tx, person, storeId, productId, grid, reason)
   // Las demás fotos de ese color pasan a ser de ese color.

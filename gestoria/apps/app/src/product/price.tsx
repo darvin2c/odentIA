@@ -20,7 +20,7 @@ import { useId, useState } from "react"
 import { api } from "../lib/api"
 import { dayOf } from "../lib/customers"
 import { alertText, floorsOf, type PriceAlert, priceAlert } from "../lib/price-alert"
-import { axesOf, costOriginText, same, sameText } from "../lib/product"
+import { axesOf, costText, same, sameText } from "../lib/product"
 import { daysWindow, flashWindow, type Promo, promoSummary } from "../lib/promotions"
 import { currencySymbol, type DeliveryMethod, money, moneyInput, readMoney } from "../lib/store"
 import { useProductSheetContext } from "./context"
@@ -646,18 +646,16 @@ function Simulator() {
 }
 
 export function PriceCard() {
-  const { draft, base, sheet, store, edit, costs, change, errors, unit, industry } =
+  const { draft, base, sheet, store, edit, costs, change, errors, unit, industry, openMovement } =
     useProductSheetContext()
   const listId = useId()
   const today = todayIn(store.timeZone)
   const fmt = (cents: number) => money(cents, store.currency)
   const active = useProductPromotions().filter((p) => p.state === "active").length
   const tiers = draft.quantityPrices.length + (draft.wholesale ? 1 : 0)
-  const cost = costs ? sheet.lastCostCents : null
-  // De dónde viene el costo: de la última entrada o puesto a mano, el más nuevo de los dos.
-  const originText = costs
-    ? costOriginText(sheet, fmt, (iso) => dayOf(iso, store.timeZone, today))
-    : null
+  // El costo sale del kardex (lienzo del kardex): se lee aquí y se corrige con un movimiento.
+  const cost = costs ? sheet.costCents : null
+  const costShown = costs ? costText(sheet.cost, fmt) : null
   const rowLabel = draft.grid?.rowName ?? industry?.rowLabel ?? "Color"
   const columnLabel = draft.grid?.columnName ?? industry?.columnLabel ?? "Talla"
   const settled = draft.status?.kind === "clearance"
@@ -727,28 +725,31 @@ export function PriceCard() {
           </div>
           {costs ? (
             <div className="col-span-2 flex flex-col gap-1.5 @md/precio:col-span-1">
-              <label
-                htmlFor="campo-costo"
-                className="flex flex-wrap items-baseline gap-x-2 text-sm font-medium"
-              >
+              <span className="flex flex-wrap items-baseline gap-x-2 text-sm font-medium">
                 Costo
                 <OnlyLabel>Solo tú</OnlyLabel>
-              </label>
-              <Amount
-                id="campo-costo"
-                cents={draft.unitCostCents}
-                disabled={!edit}
-                allowZero
-                placeholder="Sin costo"
-                invalid={!!errors.unitCostCents}
-                onChange={(v) =>
-                  change("Cambiaste el costo", (d) => (d.unitCostCents = v), { group: "costo" })
-                }
-              />
-              <FieldProblem message={errors.unitCostCents} />
-              {draft.unitCostCents === base.unitCostCents && originText ? (
-                <p className="text-xs text-muted-foreground">{originText}</p>
-              ) : null}
+              </span>
+              <span className="flex min-h-9 items-center text-sm tabular-nums">
+                {costShown ?? <span className="text-muted-foreground">Sin costo</span>}
+              </span>
+              <p className="text-xs text-muted-foreground">
+                {costShown
+                  ? "Promedio de tus compras, del kardex."
+                  : "Llega con una compra; sin él no hay margen."}
+                {edit && sheet.variants.some((v) => v.stock > 0) ? (
+                  <>
+                    {" "}
+                    <Button
+                      type="button"
+                      variant="link"
+                      className="h-auto p-0 text-xs"
+                      onClick={() => openMovement(costShown ? "cost_correction" : "entry")}
+                    >
+                      {costShown ? "Corregir costo" : "Ponerlo"}
+                    </Button>
+                  </>
+                ) : null}
+              </p>
             </div>
           ) : null}
         </div>

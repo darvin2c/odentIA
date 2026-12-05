@@ -227,6 +227,13 @@ La app del Grupo Sallca para quien vende productos con envío por WhatsApp, Inst
 - El stock no lo escribe la aplicación: solo cambia con un movimiento del kardex, que la base pone
   al día (ADR 0206). Un ajuste a mano pide motivo escrito. Nunca `on conflict do nothing` al
   agregar un movimiento. Las ventas de B4 usan `recordSale` y `cancelSale` (`apps/api/src/stock.ts`).
+- El costo, igual que el stock, sale solo del kardex (lienzo del kardex): costo promedio ponderado
+  por variante (`product_variant.cost_cents`), que pone el trigger `stock_movement_apply`. Cada
+  movimiento guarda su costo y el promedio de ese momento y no se toca. Una entrada sin costo entra
+  al promedio; 0 no vale; lo que sale va al promedio y la venta fija ese costo en su línea. Corregir
+  el costo es un movimiento `cost_correction` con cantidad 0 y motivo; sin stock no se corrige. El
+  costo de un producto es `productCostIn`, el de una variante `variantCostsIn`; no se escribe a
+  mano. `product.cost_cents` ya no se lee (se borra en otra entrega).
 - Ventas ve el catálogo y el stock (`catalog.view`), sin cambiarlos (`configuracion`); la API le
   da lo de la tienda que necesita para vender (`store.view`), pero no ve Configuración. Lo que costó cada producto (costo de las entradas y aviso del mínimo) es
   `costs.view`: la API no se lo devuelve a Ventas.
@@ -334,7 +341,9 @@ La app del Grupo Sallca para quien vende productos con envío por WhatsApp, Inst
 - Qué colores hay y su orden son los valores de la opción del color (`product.color_option`);
   `product_color` guarda solo su hex y la foto que manda Sofi. No hay dos listas de colores.
 - «Tallas y stock» (`product-sheet.ts`, `saveGrid`) guarda todo de una vez: cambiar un nombre no rehace
-  la variante y el stock entra al kardex (subir es entrada; bajar o quitar con stock pide motivo).
+  la variante y el stock entra al kardex como ajuste «Cambio manual» (bajar o quitar con stock
+  pide motivo). Todo lo demás entra por el formulario único de movimiento
+  (`POST /products/:productId/movements`: compra, ajuste o conteo, corregir costo).
 - El estado lo pone la tienda (encargo, cupo, preventa, liquidación, ya no se vende); disponible
   y agotado salen del stock (`saleStateOf`). Por encargo, cupo o preventa se anota sin stock; lo
   que ya no se vende no entra a un pedido nuevo. El cupo por día todavía no se cuenta.

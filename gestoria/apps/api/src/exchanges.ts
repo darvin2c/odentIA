@@ -36,7 +36,7 @@ import {
 } from "./orders.js"
 import { autoUnitWithPromotion, floorOf, joinByVariant, MAX_ORDER_CENTS } from "./pricing.js"
 import { soldRulesIn } from "./return-rules.js"
-import { lastEntryCost } from "./stock.js"
+import { variantCostsIn } from "./stock.js"
 import { inStore, StoreError } from "./stores.js"
 import { warrantiesIn } from "./warranty.js"
 
@@ -366,7 +366,11 @@ export async function priceLinesIn(
       fields[`takes.${i}.variantId`] = "Esa variante ya no se vende"
       return
     }
-    const selected = autoUnitWithPromotion(row.pricing, row.promotions, bought.get(row.productId) ?? 0)
+    const selected = autoUnitWithPromotion(
+      row.pricing,
+      row.promotions,
+      bought.get(row.productId) ?? 0,
+    )
     const auto = selected.cents
     takeLines.push({
       promotionId: selected.promotion?.id ?? null,
@@ -578,9 +582,10 @@ export async function createExchangeIn(
     })
     .returning()
   if (takes.length > 0) {
-    const costs = new Map<string, number | null>()
-    for (const id of new Set(takes.map((t) => t.productId)))
-      costs.set(id, await lastEntryCost(tx, id))
+    const costs = await variantCostsIn(
+      tx,
+      takes.map((t) => t.variantId),
+    )
     const warranties = await warrantiesIn(
       tx,
       storeId,
@@ -610,7 +615,7 @@ export async function createExchangeIn(
         promotionName: t.promotionName,
         floorUnitCents: t.floorUnitCents,
         unitCents: t.unitCents,
-        unitCostCents: costs.get(t.productId) ?? null,
+        unitCostCents: costs.get(t.variantId) ?? null,
         costCaptured: true,
         gift: false,
       })),

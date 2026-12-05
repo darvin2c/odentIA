@@ -294,6 +294,7 @@ export function planSheet(
     const costCents = costText ? parseMoney(costText, currency) : null
     if (costText && (costCents === null || costCents > MAX_AMOUNT))
       return fail("Escribe el costo con números, como 68 o 68.50")
+    if (costCents === 0) return fail("El costo es mayor que 0; si no lo sabes, déjalo vacío")
     const sku = cell(r, "codigo") || null
     if (sku) {
       if (!/^[A-Za-z0-9._/-]{1,40}$/.test(sku))
@@ -405,6 +406,9 @@ export async function sheetContext(tx: Db, storeId: string) {
   )
   return { currency, names: new Set(names.map((n) => n.name)), skus }
 }
+
+/** Lo que dice el kardex del stock con que nace un producto (lienzo del kardex). */
+export const INITIAL_STOCK = "Inventario inicial"
 
 /**
  * Guarda productos ya revisados, en la transacción de quien llama: cada producto, cada variante
@@ -534,7 +538,7 @@ export async function uploadSheet(
     const result = summary(plan)
     if (!confirm || plan.errors.length > 0 || plan.products.length === 0)
       return { ...result, saved: false }
-    await createPlanned(tx, storeId, person, plan.products, skus, "Hoja subida")
+    await createPlanned(tx, storeId, person, plan.products, skus, INITIAL_STOCK)
     await tx.insert(storeEvent).values({
       storeId,
       actorUserId: person.userId,
