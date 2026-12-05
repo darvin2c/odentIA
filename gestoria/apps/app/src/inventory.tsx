@@ -97,7 +97,7 @@ export function movementTitle(m: { kind: StoreMovement["kind"]; reason: string |
   return { title: MOVEMENT_NAMES[m.kind], note: m.reason }
 }
 
-const KIND_OPTIONS: { value: StoreMovement["kind"]; label: string }[] = [
+const KIND_OPTIONS: { value: StoreMovement["kind"]; label: string; costs?: true }[] = [
   { value: "entry", label: "Compras" },
   { value: "sale", label: "Ventas" },
   { value: "cancellation", label: "Ventas anuladas" },
@@ -105,7 +105,7 @@ const KIND_OPTIONS: { value: StoreMovement["kind"]; label: string }[] = [
   { value: "return", label: "Devoluciones" },
   { value: "damaged", label: "Dañados" },
   { value: "warranty", label: "Garantía con el proveedor" },
-  { value: "cost_correction", label: "Correcciones de costo" },
+  { value: "cost_correction", label: "Correcciones de costo", costs: true },
 ]
 
 interface Movements {
@@ -163,8 +163,9 @@ export function InventoryPage() {
   ])
   const kindNames: Record<string, string> = Object.fromEntries([
     ["", "Todos los movimientos"],
-    ...KIND_OPTIONS.map((k) => [k.value, k.label]),
+    ...KIND_OPTIONS.filter((k) => costs || !k.costs).map((k) => [k.value, k.label]),
   ])
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `fmt` solo depende de la moneda
   const columns = useMemo<ColumnDef<StoreMovement>[]>(
     () => [
       {
@@ -260,7 +261,6 @@ export function InventoryPage() {
           ] satisfies ColumnDef<StoreMovement>[])
         : []),
     ],
-    // biome-ignore lint/correctness/useExhaustiveDependencies: `fmt` solo depende de la moneda
     [costs, store.currency],
   )
   const rows = movements.data?.movements ?? []
@@ -523,6 +523,16 @@ export function MovementDrawer({
     return cents === null || cents <= 0 ? false : cents
   }
 
+  /** Qué está mal del costo: 0 no vale (es «no lo sé») o no se entiende. */
+  const costProblem = (text: string, optional: boolean) =>
+    readMoney(text, store.currency) === 0
+      ? optional
+        ? "0 no vale como costo: si no lo sabes, déjalo vacío y entra al costo de ahora"
+        : "0 no vale como costo"
+      : optional
+        ? "Escribe el costo, como 68 o 68.50, o déjalo vacío"
+        : "Escribe el costo, como 68 o 68.50"
+
   function bodyOf(): Record<string, unknown> | null {
     const found: Record<string, string> = {}
     let body: Record<string, unknown> | null = null
@@ -536,8 +546,7 @@ export function MovementDrawer({
       if (lines.length === 0) found.quantities = "Escribe cuántas llegaron de al menos una talla"
       const priced = lines.map(({ v, n }) => {
         const c = costs ? readCost(costFor(v)) : null
-        if (c === false)
-          found[split ? `c:${v.id}` : "cost"] = "Escribe el costo, como 68 o 68.50, o déjalo vacío"
+        if (c === false) found[split ? `c:${v.id}` : "cost"] = costProblem(costFor(v), true)
         return { variantId: v.id, quantity: n, unitCostCents: c === false ? null : c }
       })
       body = { kind, lines: priced, ...(reason.trim() ? { reason: reason.trim() } : {}) }
@@ -556,7 +565,7 @@ export function MovementDrawer({
     } else {
       const lines = withStock.flatMap((v) => {
         const c = readCost(costFor(v))
-        if (c === false) found[split ? `c:${v.id}` : "cost"] = "Escribe el costo, como 68 o 68.50"
+        if (c === false) found[split ? `c:${v.id}` : "cost"] = costProblem(costFor(v), false)
         if (c === null && !split) found.cost = "Escribe cuánto cuesta de verdad cada uno"
         return typeof c === "number" ? [{ variantId: v.id, unitCostCents: c }] : []
       })
@@ -618,7 +627,7 @@ export function MovementDrawer({
       description={
         sheet
           ? `${sheet.name} · ${totalStock} ${unit(totalStock)}${costs ? ` · ${costText}` : ""}`
-          : WHAT[kind].says
+          : "Elige el producto y lo que pasó."
       }
       submitLabel={WHAT[kind].submit}
       submitDisabled={kind === "cost_correction" && !!sheet && withStock.length === 0}

@@ -864,7 +864,13 @@ describe("el precio mínimo y el aviso del costo (tablero 14)", () => {
       `${base}/movements?productId=${created.json.product.id}`,
     )
     expect(forSales.json.valueCents).toBeNull()
-    expect(forSales.json.movements[2]).toMatchObject({
+    // Ventas no ve las correcciones de costo (no mueven unidades) ni costos en lo demás.
+    expect(forSales.json.movements.map((m: { kind: string }) => m.kind)).toEqual([
+      "adjustment",
+      "entry",
+      "entry",
+    ])
+    expect(forSales.json.movements[1]).toMatchObject({
       unitCostCents: null,
       averageCents: null,
       previousAverageCents: null,

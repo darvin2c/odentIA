@@ -8,7 +8,7 @@ import {
   stockMovement,
   store,
 } from "@gestoria/db"
-import { and, desc, eq, gte, inArray, isNull, like, lt, or, sql } from "drizzle-orm"
+import { and, desc, eq, gte, inArray, isNull, like, lt, ne, or, sql } from "drizzle-orm"
 import { z } from "zod"
 import type { Person } from "./account.js"
 import { can } from "./permissions.js"
@@ -333,6 +333,8 @@ export async function storeMovements(
       eq(stockMovement.storeId, storeId),
       ...(query.productId ? [eq(productVariant.productId, query.productId)] : []),
       ...(query.kind ? [eq(stockMovement.kind, query.kind)] : []),
+      // Una corrección de costo no mueve unidades: quien no ve costos no tiene qué ver en ella.
+      ...(costs ? [] : [ne(stockMovement.kind, "cost_correction")]),
       ...(query.from ? [gte(stockMovement.createdAt, startOfDay(timeZone, query.from))] : []),
       ...(query.to
         ? [lt(stockMovement.createdAt, startOfDay(timeZone, addDays(query.to, 1)))]
@@ -396,15 +398,17 @@ export async function storeMovements(
 }
 
 export const MOVEMENT_WORDS: Record<StockMovementKind, string> = {
-  entry: "Entrada",
+  entry: "Compra",
   sale: "Venta",
-  cancellation: "Anulación",
+  cancellation: "Venta anulada",
   adjustment: "Ajuste",
   return: "Devolución",
   damaged: "Dañado",
   warranty: "Garantía con el proveedor",
   cost_correction: "Corrección de costo",
 }
+
+const OWN_TITLES = ["Compra", "Inventario inicial", "Cambio manual", "Costo de partida"]
 
 /** Los movimientos en CSV (punto y coma y BOM, como la hoja de ejemplo: Excel en español la abre). */
 export async function movementsCsv(
@@ -447,7 +451,8 @@ export async function movementsCsv(
       m.productName,
       m.variantName,
       m.sku,
-      MOVEMENT_WORDS[m.kind],
+      // Como en la pantalla: «Inventario inicial», «Cambio manual» o «Costo de partida» por su nombre.
+      m.reason && OWN_TITLES.includes(m.reason) ? m.reason : MOVEMENT_WORDS[m.kind],
       m.quantity,
       m.balance,
       ...(costs
