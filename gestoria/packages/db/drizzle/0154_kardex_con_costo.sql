@@ -44,6 +44,26 @@ BEGIN
     END IF;
     average := NEW.unit_cost_cents;
   ELSIF NEW.quantity > 0 THEN
+    -- 0 no es un costo: entra como sin costo (al promedio).
+    IF NEW.unit_cost_cents = 0 THEN
+      NEW.unit_cost_cents := NULL;
+    END IF;
+    -- Lo que vuelve de una venta anulada o devuelta entra con el costo con que salió: el de las
+    -- ventas de esa variante en ese pedido o, en un cambio, en el pedido entregado.
+    IF NEW.unit_cost_cents IS NULL AND NEW.kind IN ('cancellation', 'return')
+      AND NEW.reference ~ '^Pedido [0-9]+' THEN
+      order_number := substring(NEW.reference FROM '^Pedido ([0-9]+)')::integer;
+      SELECT round(sum(-m.quantity::numeric * m.unit_cost_cents) / nullif(sum(-m.quantity), 0))::integer
+        INTO NEW.unit_cost_cents
+        FROM stock_movement m
+        JOIN sale_order o ON o.store_id = NEW.store_id AND NOT o.test
+          AND o.number = substring(m.reference FROM '^Pedido ([0-9]+)')::integer
+        WHERE m.store_id = NEW.store_id AND m.variant_id = NEW.variant_id AND m.kind = 'sale'
+          AND m.unit_cost_cents IS NOT NULL AND m.reference ~ '^Pedido [0-9]+'
+          AND (o.number = order_number OR o.id = (
+            SELECT x.exchange_of_id FROM sale_order x
+            WHERE x.store_id = NEW.store_id AND x.number = order_number AND NOT x.test));
+    END IF;
     IF NEW.unit_cost_cents IS NULL THEN
       NEW.unit_cost_cents := average;
     ELSIF average IS NULL OR had <= 0 THEN
@@ -89,7 +109,7 @@ WITH start AS (
   FROM product p
 )
 UPDATE product_variant v SET cost_cents = start.cost
-  FROM start WHERE start.product_id = v.product_id AND start.cost IS NOT NULL;--> statement-breakpoint
+  FROM start WHERE start.product_id = v.product_id AND start.cost > 0;--> statement-breakpoint
 INSERT INTO stock_movement (store_id, variant_id, kind, quantity, unit_cost_cents, reason, actor_user_id)
   SELECT store_id, id, 'cost_correction', 0, cost_cents, 'Costo de partida', 'gestoria'
   FROM product_variant
