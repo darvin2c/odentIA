@@ -272,7 +272,7 @@ test("la Ayuda responde con la guía para tu rol, y lo que escribes a soporte qu
   ).toBeVisible()
   // Ariadna responde con la guía: la respuesta, de dónde sale y su pantalla.
   const stock = await askHelp(help, "¿Cómo cambio el stock?")
-  await expect(stock).toContainText("El stock solo cambia con un movimiento.")
+  await expect(stock).toContainText("El stock solo cambia con un movimiento del kardex.")
   await expect(stock).toContainText("La guía de gestorIA: Ficha del producto.")
   await expect(stock.getByRole("link", { name: "Llévame a Ficha del producto" })).toBeVisible()
   await noSideScroll(page)
