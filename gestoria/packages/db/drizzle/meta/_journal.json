@@ -967,6 +967,20 @@
       "when": 1796333091223,
       "tag": "0153_devolucion_en_una",
       "breakpoints": true
+    },
+    {
+      "idx": 154,
+      "version": "7",
+      "when": 1796396111966,
+      "tag": "0154_kardex_con_costo",
+      "breakpoints": true
+    },
+    {
+      "idx": 155,
+      "version": "7",
+      "when": 1796508825290,
+      "tag": "0155_la_ficha_que_vende",
+      "breakpoints": true
     }
   ]
 }

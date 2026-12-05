@@ -56,8 +56,8 @@ async function progress(
     body,
   })
   // Desde el navegador: Node no resuelve los subdominios de `.localhost` del arnés, Chrome sí. La
-  // página es del mismo origen que la API del dominio de gestorIA, así que no hay CORS de por medio.
-  const origin = `https://api.${process.env.E2E_GESTORIA_DOMAIN}:${process.env.E2E_PORT}`
+  // página es del mismo origen que la cuenta en el dominio de gestorIA, así que no hay CORS de por medio.
+  const origin = `https://account.${process.env.E2E_GESTORIA_DOMAIN}:${process.env.E2E_PORT}`
   const sender = await page.context().newPage()
   try {
     await sender.goto(`${origin}/`)

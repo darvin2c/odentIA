@@ -2,7 +2,7 @@
 
 import { cn } from "@odentia/ui/lib/utils"
 import { internationalText } from "@odentia/ui-patterns/src/phone/phone.ts"
-import { Play, ShoppingBag } from "lucide-react"
+import { Check, Play, ShoppingBag } from "lucide-react"
 import {
   type FormEvent,
   type MouseEvent,
@@ -14,7 +14,9 @@ import {
 } from "react"
 import { money } from "../lib/store"
 import {
+  benefitsOf,
   bubble,
+  buyingLines,
   type Choice,
   clock,
   type DescriptionBlock,
@@ -33,10 +35,10 @@ import {
   variantOf,
 } from "../lib/storefront"
 import { FlashNote } from "./flash"
+import { FormattedText } from "./formatted"
 import { brandStyle, type SofiMood } from "./frames"
 import { CustomerReturns } from "./returns"
 import { SofiOrb } from "./sofi-orb"
-import { FormattedText } from "./formatted"
 
 export interface ProductPageProps {
   page: Showcase
@@ -917,7 +919,10 @@ function ProductSurface(props: ProductPageProps & { forceWeb?: boolean }) {
     cart?.free !== undefined ? cart.free : freeFrom ? { kind: "from", fromCents: freeFrom } : null
 
   const faqs = defaultProductFaqs(page)
-  const primaryDelivery = store.deliveries[0]
+  // Lienzo «La ficha que vende» (tablero 04): los puntos arriba con su ✓, el párrafo en «Cómo es».
+  const { benefits, rest } = benefitsOf(product.descriptionBlocks)
+  const buying = buyingLines(store, m)
+  const occasions = product.occasions ?? []
 
   return (
     <div
@@ -1048,6 +1053,7 @@ function ProductSurface(props: ProductPageProps & { forceWeb?: boolean }) {
               <div className="vp-side">
                 <div className="vp-col" style={{ gap: 6 }}>
                   <h1>{product.name || "Producto sin nombre"}</h1>
+                  {product.tagline ? <p className="vp-frase">{product.tagline}</p> : null}
                   {shown ? (
                     <span className="vp-price">
                       {m(shown.priceCents)}
@@ -1055,8 +1061,16 @@ function ProductSurface(props: ProductPageProps & { forceWeb?: boolean }) {
                     </span>
                   ) : null}
                   {shown?.promotion?.flash ? <FlashNote flash={shown.promotion.flash} /> : null}
-                  {product.descriptionBlocks.length ? (
-                    <VpDescription blocks={product.descriptionBlocks} />
+                  {benefits.length ? (
+                    <ul className="vp-beneficios">
+                      {benefits.map((item, i) => (
+                        // biome-ignore lint/suspicious/noArrayIndexKey: los puntos no cambian de lugar
+                        <li key={i}>
+                          <Check aria-hidden="true" />
+                          <span>{spansOf(item)}</span>
+                        </li>
+                      ))}
+                    </ul>
                   ) : null}
                   {tier ? (
                     <p className="quedan">
@@ -1119,26 +1133,41 @@ function ProductSurface(props: ProductPageProps & { forceWeb?: boolean }) {
                 {freeNote ? <VpFreeBar currency={store.currency} note={freeNote} /> : null}
 
                 <ul className="datos-e">
-                  {primaryDelivery ? (
-                    <li>
-                      <b>{primaryDelivery.name}</b>
-                      {primaryDelivery.eta ? ` · ${primaryDelivery.eta}` : ""}
-                      {/* El envío gratis lo dice solo la barra de arriba (`VpFreeBar`): no se repite. */}
+                  {/* El envío y el pago como los diría la clienta; lo que la tienda no dijo no se inventa. */}
+                  {buying.map((line) => (
+                    <li key={line.title}>
+                      <b>{line.title}</b>
+                      {line.detail ? <span className="block">{line.detail}</span> : null}
                     </li>
-                  ) : null}
-                  {store.payments.length ? (
-                    <li>
-                      <b>Paga</b> con {store.payments.join(", ")}
-                    </li>
-                  ) : null}
+                  ))}
                   {store.returnHeadline ? (
                     <li>
                       <b>{store.returnHeadline}</b>
                       {/* El producto con otra regla lo dice ahí mismo (tablero 06). */}
-                      {product.returnRule ? <span className="block">{product.returnRule}</span> : null}
+                      {product.returnRule ? (
+                        <span className="block">{product.returnRule}</span>
+                      ) : null}
                     </li>
                   ) : null}
                 </ul>
+
+                {rest.length ? (
+                  <section className="vp-como">
+                    <h2>Cómo es</h2>
+                    <VpDescription blocks={rest} />
+                  </section>
+                ) : null}
+
+                {occasions.length ? (
+                  <section className="vp-ideal">
+                    <h2>Ideal para</h2>
+                    <ul>
+                      {occasions.map((o) => (
+                        <li key={o}>{o}</li>
+                      ))}
+                    </ul>
+                  </section>
+                ) : null}
 
                 <VpSections
                   details={product.sections.details}

@@ -38,6 +38,7 @@ import {
 } from "lucide-react"
 import { useCallback, useEffect, useMemo, useState } from "react"
 import { CATALOG_KEY, CatalogCrumbs } from "../catalog"
+import { MovementDrawer, type MovementKind } from "../inventory"
 import { api } from "../lib/api"
 import { HOME_KEY } from "../lib/home"
 import {
@@ -60,7 +61,7 @@ import {
   useProductSheet,
   useProductSheetStore,
 } from "./draft"
-import { HistoryDrawer, KardexDrawer, SearchDialog, ShortcutsDialog } from "./drawers"
+import { HistoryDrawer, SearchDialog, ShortcutsDialog } from "./drawers"
 import { goTo, SofiDot } from "./parts"
 import { PhotoCarousel, PhotosCard } from "./photos"
 import { PreviewDrawer } from "./preview"
@@ -360,7 +361,7 @@ function ProductSheet({
   const isMobile = useIsMobile()
   const { sheet, draft, base, status, history, errors } = state
   const [searching, setSearching] = useState(false)
-  const [kardex, setKardex] = useState(false)
+  const [movement, setMovement] = useState<MovementKind | null>(null)
   const [showHistory, setShowHistory] = useState(false)
   const [shortcuts, setShortcuts] = useState(false)
   const [deleting, setDeleting] = useState(false)
@@ -512,6 +513,7 @@ function ProductSheet({
     setReason: (reason) => fichaStore.setReason(reason),
     unit,
     unitOne,
+    openMovement: (kind = "entry") => setMovement(kind),
   }
 
   const menu = [
@@ -601,7 +603,7 @@ function ProductSheet({
       <StatusCard stock={stock} />
       <WebCard coverId={sheet.photos[0]?.id ?? null} />
       <OrganizationCard />
-      <InventoryCard onKardex={() => setKardex(true)} />
+      <InventoryCard />
       <PackageCard />
       <CrossSellCard />
       <ActivityCard onAll={() => setShowHistory(true)} />
@@ -775,7 +777,9 @@ function ProductSheet({
         {searching ? (
           <SearchDialog templates={templates} onClose={() => setSearching(false)} />
         ) : null}
-        {kardex ? <KardexDrawer onClose={() => setKardex(false)} /> : null}
+        {movement ? (
+          <MovementDrawer productId={sheet.id} kind={movement} onClose={() => setMovement(null)} />
+        ) : null}
         {showHistory ? (
           <HistoryDrawer pending={pending} onClose={() => setShowHistory(false)} />
         ) : null}

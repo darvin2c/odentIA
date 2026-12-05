@@ -44,7 +44,7 @@ import {
 /** Adónde y con qué secreto se le pide a cada app. */
 export interface AppContractSender {
   app: SaasAccountExternalApp
-  /** La dirección del servidor de la app (`https://servidor.gestoria24.com`). */
+  /** La dirección del servidor de la app (`https://api.gestoria24.com`; `servidor.gestoria24.com` sigue de alias). */
   url: string
   secret: string
 }

@@ -19,6 +19,10 @@ interface Kind {
   categoria: string
   industry: Industry
   descripcion: string
+  /** La frase de venta, los puntos y «Ideal para» (lienzo «La ficha que vende»). */
+  frase?: string
+  puntos?: string[]
+  ocasiones?: string[]
   palabras: string[]
   leido?: string[]
   datos?: { clave: string; valor: string; de: "foto" | "etiqueta" }[]
@@ -33,6 +37,9 @@ const KINDS: Record<string, Kind> = {
     categoria: "Zapatillas",
     industry: "footwear",
     descripcion: "Zapatilla de lona de caña baja, con planta y pasadores blancos.",
+    frase: "La zapatilla de lona que va con todo, de lunes a domingo",
+    puntos: ["Caña baja", "Planta y pasadores blancos", "Punta redonda"],
+    ocasiones: ["Día a día", "Paseos", "Universidad"],
     palabras: ["zapatilla de lona", "zapatilla negra", "tenis"],
     leido: ["CARIUMA"],
     datos: [{ clave: "material", valor: "Lona", de: "foto" }],
@@ -42,6 +49,9 @@ const KINDS: Record<string, Kind> = {
     categoria: "Zapatillas",
     industry: "footwear",
     descripcion: "Zapatilla de lona de caña baja, con planta de goma y pasadores del mismo color.",
+    frase: "La zapatilla blanca clásica que combina con cualquier jean",
+    puntos: ["Caña baja", "Planta de goma", "Pasadores del mismo color"],
+    ocasiones: ["Día a día", "Paseos", "Viajes"],
     palabras: ["zapatilla blanca", "zapatilla de lona", "superga"],
     leido: ["SUPERGA"],
     datos: [{ clave: "material", valor: "Lona", de: "foto" }],
@@ -103,6 +113,9 @@ const KINDS: Record<string, Kind> = {
     categoria: "Mocasines",
     industry: "footwear",
     descripcion: "Mocasín de punta redonda con borlas en el empeine.",
+    frase: "El mocasín con borlas que arregla cualquier look sin esfuerzo",
+    puntos: ["Punta redonda", "Borlas en el empeine", "Sin pasadores"],
+    ocasiones: ["Oficina", "Reuniones", "Una cena"],
     palabras: ["mocasín", "mocasín marrón"],
   },
   mocasinNegro: {
@@ -110,6 +123,9 @@ const KINDS: Record<string, Kind> = {
     categoria: "Mocasines",
     industry: "footwear",
     descripcion: "Mocasín sin pasadores, con costura a la vista en el empeine.",
+    frase: "El mocasín que va igual con terno que con jean",
+    puntos: ["Sin pasadores", "Costura a la vista en el empeine", "Punta redonda"],
+    ocasiones: ["Oficina", "Reuniones", "Una cena"],
     palabras: ["mocasín", "zapato negro", "zapato sin pasadores"],
   },
   lluvia: {
@@ -124,6 +140,9 @@ const KINDS: Record<string, Kind> = {
     categoria: "Polos",
     industry: "clothing",
     descripcion: "Polo de manga corta con cuello y botones al frente.",
+    frase: "El polo con cuello que se ve arreglado sin dejar de ser casual",
+    puntos: ["Manga corta", "Cuello con botones", "Corte recto"],
+    ocasiones: ["Día a día", "Oficina casual", "Fin de semana"],
     palabras: ["polo con cuello", "polera"],
   },
   poloNegro: {
@@ -139,6 +158,9 @@ const KINDS: Record<string, Kind> = {
     categoria: "Vestidos",
     industry: "clothing",
     descripcion: "Vestido corto de tiras, con falda amplia y estampado de colores.",
+    frase: "El vestido de tiras que alegra cualquier salida de verano",
+    puntos: ["Tiras delgadas", "Falda amplia", "Estampado de colores"],
+    ocasiones: ["Verano", "Playa", "Paseos"],
     palabras: ["vestido corto", "vestido estampado"],
     datos: [{ clave: "largo", valor: "Corto", de: "foto" }],
   },
@@ -163,6 +185,9 @@ const KINDS: Record<string, Kind> = {
     categoria: "Labiales",
     industry: "cosmetics",
     descripcion: "Labial en barra con tubo de dos tonos.",
+    frase: "El labial en barra que llevas en la cartera a todas partes",
+    puntos: ["Barra de color", "Tubo de dos tonos", "Tapa a presión"],
+    ocasiones: ["Día a día", "Oficina", "Regalo"],
     palabras: ["labial", "lápiz labial", "pintalabios"],
   },
   labialMac: {
@@ -186,6 +211,9 @@ const KINDS: Record<string, Kind> = {
     categoria: "Audio",
     industry: "technology",
     descripcion: "Audífonos de diadema con almohadillas grandes.",
+    frase: "Los audífonos de diadema para tu música, tus clases y tus llamadas",
+    puntos: ["Diadema ajustable", "Almohadillas grandes", "Diseño cerrado"],
+    ocasiones: ["Clases", "Viajes", "Música en casa"],
     palabras: ["audífonos", "audífonos de diadema", "headphones"],
   },
   audifonosWireless: {
@@ -216,6 +244,9 @@ const KINDS: Record<string, Kind> = {
     categoria: "Cojines",
     industry: "home",
     descripcion: "Cojín cuadrado con estampado de flores.",
+    frase: "El cojín estampado que le da color a tu sala",
+    puntos: ["Forma cuadrada", "Estampado de flores", "Dos lados iguales"],
+    ocasiones: ["Sala", "Dormitorio", "Regalo"],
     palabras: ["cojín", "almohadón", "cojín azul"],
   },
   lampara: {
@@ -230,6 +261,9 @@ const KINDS: Record<string, Kind> = {
     categoria: "Tazas",
     industry: "home",
     descripcion: "Taza blanca de borde redondo.",
+    frase: "La taza blanca de siempre para tu café de la mañana",
+    puntos: ["Borde redondo", "Asa grande", "Blanca lisa"],
+    ocasiones: ["Desayuno", "Oficina", "Regalo"],
     palabras: ["taza", "taza blanca", "taza para café"],
   },
   manta: {
@@ -364,7 +398,10 @@ async function lookReply(request: ChatRequest) {
       colores: [],
       datos: [],
       palabras: [],
+      frase: null,
       descripcion: null,
+      ocasiones: [],
+      tipo_nuevo: null,
     }
   const colors = new Map<
     string,
@@ -398,7 +435,12 @@ async function lookReply(request: ChatRequest) {
       porque: d.de === "etiqueta" ? "Se lee en la etiqueta" : "Se ve en la foto",
     })),
     palabras: kind.palabras,
-    descripcion: kind.descripcion || null,
+    frase: kind.aviso || !kind.frase ? null : { valor: kind.frase, porque: "Por cómo se ve" },
+    descripcion: kind.descripcion
+      ? { parrafo: kind.descripcion, puntos: kind.aviso ? [] : (kind.puntos ?? []) }
+      : null,
+    ocasiones: kind.aviso ? [] : (kind.ocasiones ?? []),
+    tipo_nuevo: null,
   }
 }
 

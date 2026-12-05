@@ -13,7 +13,7 @@ export interface DescriptionSpan {
 }
 export type DescriptionBlock =
   | { type: "paragraph"; spans: DescriptionSpan[] }
-  | { type: "list"; items: DescriptionSpan[][] }
+  | { type: "list"; items: DescriptionSpan[][]; ordered?: true; start?: number }
 
 /** El tipo de un medio de pago de la tienda (`PAYMENT_KINDS` de la base). */
 export type PaymentKind = "wallet" | "transfer" | "cash" | "pos" | "link" | "other"
@@ -54,6 +54,8 @@ export interface ShowcaseVariant {
 export interface ShowcasePhoto {
   id: string
   color: string | null
+  /** Los colores que eligieron esta foto como la suya, aunque no esté marcada de ese color. */
+  chosenFor?: string[]
   width: number | null
   height: number | null
   thumbnail: string
@@ -110,6 +112,10 @@ export interface Showcase {
     id: string
     name: string
     category: string | null
+    /** La frase de venta, bajo el nombre (lienzo «La ficha que vende», D1). */
+    tagline?: string | null
+    /** «Ideal para» (D9). */
+    occasions?: string[]
     description: string
     /** La descripción con negrita, cursiva y lista, en bloques de texto (nunca HTML). */
     descriptionBlocks: DescriptionBlock[]
@@ -248,11 +254,81 @@ export function shownPrice(page: Showcase, choice: Choice) {
 
 /** Las fotos y el video, con los del color elegido primero (así entra su foto al cambiarlo). */
 export function mediaFor(page: Showcase, color: string | null) {
-  const mine = <T extends { color: string | null }>(items: T[]) => [
-    ...items.filter((m) => color !== null && same(m.color, color)),
-    ...items.filter((m) => color === null || !same(m.color, color)),
-  ]
+  // Primero la que el color eligió como suya («la que manda Sofi»), después las marcadas de ese
+  // color y al final las demás.
+  const mine = <T extends { color: string | null; chosenFor?: string[] }>(items: T[]) => {
+    const chosen = (m: T) => color !== null && (m.chosenFor ?? []).some((c) => same(c, color))
+    const marked = (m: T) => color !== null && !chosen(m) && same(m.color, color)
+    return [
+      ...items.filter(chosen),
+      ...items.filter(marked),
+      ...items.filter((m) => !chosen(m) && !marked(m)),
+    ]
+  }
   return { photos: mine(page.media.photos), videos: mine(page.media.videos) }
+}
+
+/**
+ * La descripción partida para vender (lienzo «La ficha que vende», tablero 04): los puntos de la
+ * primera lista, hasta 4, van arriba como beneficios con su ✓; lo demás va en «Cómo es». Una
+ * descripción sin lista va entera en «Cómo es». Cada palabra se ve una sola vez.
+ */
+export function benefitsOf(blocks: DescriptionBlock[]): {
+  benefits: DescriptionSpan[][]
+  rest: DescriptionBlock[]
+} {
+  const at = blocks.findIndex((b) => b.type === "list" && !b.ordered)
+  const list = blocks[at]
+  if (!list || list.type !== "list") return { benefits: [], rest: blocks }
+  const benefits = list.items.slice(0, 4)
+  const left = list.items.slice(4)
+  const rest = blocks.flatMap((b, i) =>
+    i !== at ? [b] : left.length ? [{ ...list, items: left }] : [],
+  )
+  return { benefits, rest }
+}
+
+/**
+ * El envío y el pago como los diría la clienta (tablero 04): solo lo que la tienda configuró; si no
+ * dijo cuándo llega o cuánto cuesta, no se inventa.
+ */
+export function buyingLines(
+  store: Showcase["store"],
+  formatMoney: (cents: number) => string,
+): { title: string; detail: string | null }[] {
+  const out: { title: string; detail: string | null }[] = []
+  const primary = store.deliveries[0]
+  if (primary) {
+    const cost =
+      primary.cost === "free"
+        ? `${primary.name}: gratis.`
+        : primary.cost === "fixed" && primary.priceCents
+          ? `${primary.name}: ${formatMoney(primary.priceCents)}.`
+          : primary.cost === "by_zone" && primary.zones.length
+            ? `${primary.name}: desde ${formatMoney(Math.min(...primary.zones.map((z) => z.priceCents)))}, según tu zona.`
+            : primary.cost === "negotiated"
+              ? "El costo del envío lo ves con la tienda por chat."
+              : null
+    const freeFrom = storeFreeFrom(store)
+    const free =
+      freeFrom && primary.cost !== "free" ? `Gratis desde ${formatMoney(freeFrom)}.` : null
+    const title = primaryDeliveryTitle(primary) ?? primary.name
+    out.push({
+      title,
+      detail:
+        [cost?.startsWith(`${title}:`) ? cost.slice(title.length + 1).trim() : cost, free]
+          .filter(Boolean)
+          .join(" ") || null,
+    })
+  }
+  if (store.payments.length) {
+    const words = [...payWords(store.payments), ...(store.hasOnDelivery ? ["al recibir"] : [])]
+    out.push({
+      title: `Paga con ${words.length ? orList(words) : shortPayments(store.payments)}`,
+      detail: null,
+    })
+  }
+  return out
 }
 
 /** El fondo de una muestra de color: uno, o dos en diagonal si es bicolor. */
@@ -424,14 +500,31 @@ function primaryDeliveryTitle(d: ShowcaseDelivery | undefined): string | null {
   return d.name
 }
 
-function shortPayments(payments: string[]): string {
+/** «Yape, tarjeta o al recibir»: varias cosas, con «o» antes de la última. */
+const orList = (items: string[]) =>
+  items.length <= 1 ? (items[0] ?? "") : `${items.slice(0, -1).join(", ")} o ${items.at(-1)}`
+
+/** Cómo se paga ya, en palabras de la clienta (sin lo que se paga al recibir). */
+function payWords(payments: string[]): string[] {
   const clean = payments
     .filter((p) => !/recibir|contra\s*entrega/i.test(p))
     .slice(0, 3)
-    .map((p) => (/mercado\s*pago|link|tarjeta|culqi|izipay|niubiz/i.test(p) ? "tarjeta" : p))
-  const uniq = [...new Set(clean)]
+    .map((p) =>
+      /mercado\s*pago|link|tarjeta|culqi|izipay|niubiz|en\s*l[ií]nea/i.test(p) ? "tarjeta" : p,
+    )
+    // En medio de la frase: «transferencia BCP», no «Transferencia BCP»; las marcas quedan igual.
+    .map((p) =>
+      /^(transferencia|efectivo|dep[oó]sito|pago)\b/i.test(p)
+        ? p.charAt(0).toLocaleLowerCase("es") + p.slice(1)
+        : p,
+    )
+  return [...new Set(clean)]
+}
+
+function shortPayments(payments: string[]): string {
+  const uniq = payWords(payments)
   if (!uniq.length) return payments.slice(0, 2).join(" o ")
-  return uniq.length === 1 ? uniq[0]! : `${uniq.slice(0, -1).join(", ")} o ${uniq.at(-1)}`
+  return orList(uniq)
 }
 
 /** La línea corta bajo el nombre de la tienda en la cabecera. */

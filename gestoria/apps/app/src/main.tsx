@@ -34,6 +34,7 @@ import { DispatchPage } from "./dispatch"
 import { HomePage } from "./home"
 import { InboxPage } from "./inbox"
 import { IntegrationsPage } from "./integrations"
+import { InventoryPage, inventorySearch } from "./inventory"
 import { IzipayPage } from "./izipay"
 import { authFetch, hasSession, safeNext } from "./lib/account"
 import { ApiError, SignedOut } from "./lib/api"
@@ -257,6 +258,13 @@ const storeChildren = [
     getParentRoute: () => storeRoute,
     path: "/catalog/import",
     component: BulkLoadPage,
+  }),
+  // Catálogo › Inventario (lienzo del kardex): lo que vale lo que hay y todos los movimientos.
+  createRoute({
+    getParentRoute: () => storeRoute,
+    path: "/catalog/inventory",
+    validateSearch: inventorySearch,
+    component: InventoryPage,
   }),
   createRoute({
     getParentRoute: () => storeRoute,

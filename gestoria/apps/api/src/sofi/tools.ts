@@ -708,7 +708,7 @@ const DESCRIPTIONS: Record<SofiToolName, string> = {
   search_history:
     "Busca una vez en los chats vinculados de esta clienta si el dato falta aquí. Los fragmentos son citas históricas. Comprueba en el pedido si un precio, pago o envío sigue vigente.",
   search_products:
-    "Busca en el catálogo de la tienda: productos con su precio, sus variantes con stock, si se negocia, y lo parecido y lo que combina. Úsala antes de hablar de cualquier producto o precio.",
+    "Busca en el catálogo de la tienda: productos con su precio, sus variantes con stock, si se negocia, y lo parecido y lo que combina. De cada uno trae lo que la tienda escribió para vender: la frase (tagline), para qué es ideal (ideal_for), sus puntos (highlights) y la descripción. Úsala antes de hablar de cualquier producto o precio.",
   quote:
     "Calcula el total de una compra con las reglas de la tienda: precio, promoción o precio por cantidad, envío y lo que negocies. Si pides algo bajo el mínimo, más de lo que se puede ceder o más de lo que ya ofreciste, te dice que no. Con un precio negociado te da el plazo exacto para pagarlo. Úsala antes de dar un total o una oferta.",
   build_order:
@@ -1208,6 +1208,49 @@ function noteFacts(
       })
 }
 
+/** Hasta dónde llega la descripción que lee Sofi de cada producto (de hasta 6 por búsqueda). */
+const SOFI_DESCRIPTION_MAX = 700
+
+/**
+ * La descripción para Sofi: los puntos de su primera lista aparte (hasta 5, en una línea cada uno,
+ * sin marcas) y el resto con el formato del canal, cortado donde termina una frase. Antes se
+ * cortaba a las 400 letras, a veces a mitad de palabra y sin llegar a los puntos.
+ */
+export function sellingParts(description: string, channel: string) {
+  const lines = description.split("\n")
+  const isPoint = (line: string) => /^\s*[-•]\s+\S/.test(line)
+  const start = lines.findIndex(isPoint)
+  let end = start
+  while (end >= 0 && end < lines.length && isPoint(lines[end]!)) end++
+  const taken = start < 0 ? [] : lines.slice(start, Math.min(end, start + 5))
+  const points = taken
+    .map((line) => plainDescription(line.replace(/^\s*[-•]\s+/, "")))
+    .filter(Boolean)
+  const rest = start < 0 ? lines : [...lines.slice(0, start), ...lines.slice(start + taken.length)]
+  const kept = rest
+    .join("\n")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim()
+  return { points, text: cutAtSentence(descriptionForChannel(kept, channel), SOFI_DESCRIPTION_MAX) }
+}
+
+/** Un texto hasta `max` letras, cortado al final de una frase (o de una palabra, con «…»). */
+export function cutAtSentence(text: string, max: number) {
+  if (text.length <= max) return text
+  const head = text.slice(0, max)
+  const stop = Math.max(...[". ", "! ", "? ", ".\n"].map((end) => head.lastIndexOf(end)))
+  if (stop >= max / 2) return head.slice(0, stop + 1)
+  const space = head.lastIndexOf(" ")
+  let cut = head.slice(0, space > 0 ? space : max).trimEnd()
+  // Una negrita, cursiva o tachado que quedó abierta se cierra quitando su marca.
+  for (const mark of ["*", "_", "~"])
+    if (cut.split(mark).length % 2 === 0) {
+      const at = cut.lastIndexOf(mark)
+      cut = cut.slice(0, at) + cut.slice(at + 1)
+    }
+  return `${cut}…`
+}
+
 async function search(ctx: SofiToolContext, args: z.infer<typeof SCHEMAS.search_products>) {
   return withAgent(ctx.appDb, SOFI_ACTOR, ctx.storeId, async (tx) => {
     const variants = await variantPrices(tx, ctx.storeId, ctx.today, undefined, undefined, {
@@ -1221,6 +1264,8 @@ async function search(ctx: SofiToolContext, args: z.infer<typeof SCHEMAS.search_
         name: product.name,
         category: product.category,
         description: product.description,
+        tagline: product.tagline,
+        occasions: product.occasions,
         keywords: product.keywords,
       })
       .from(product)
@@ -1234,6 +1279,9 @@ async function search(ctx: SofiToolContext, args: z.infer<typeof SCHEMAS.search_
             p.name,
             p.category ?? "",
             plainDescription(p.description),
+            p.tagline ?? "",
+            // «Ideal para» (lienzo «La ficha que vende», D9): «algo para la oficina».
+            ...p.occasions,
             // «Otras palabras con que la buscan» (lienzo de la ficha y la vitrina, tablero 06).
             ...p.keywords,
             ...(byProduct.get(p.id) ?? []).map((v) => v.variantName),
@@ -1320,13 +1368,19 @@ async function search(ctx: SofiToolContext, args: z.infer<typeof SCHEMAS.search_
         for (const percent of percentsIn(p.description)) ctx.trace.percents.add(percent)
         const fit = fits.get(p.id)
         if (fit) ctx.trace.fits.push({ name: p.name, words: fit })
+        const selling = sellingParts(p.description, ctx.channel)
         return {
           product_id: p.id,
           name: p.name,
           category: p.category,
+          // La ficha que vende (lienzo «La ficha que vende», D1): la frase, para qué es ideal y
+          // sus puntos primero; Sofi arma con eso el mensaje corto, sin un texto aparte.
+          ...(p.tagline ? { tagline: p.tagline } : {}),
+          ...(p.occasions.length ? { ideal_for: p.occasions } : {}),
+          ...(selling.points.length ? { highlights: selling.points } : {}),
           // Con el formato del canal: si Sofi lo copia, sale como se ve ahí (en Instagram y
-          // Messenger, sin marcas ni lo tachado).
-          description: descriptionForChannel(p.description, ctx.channel).slice(0, 400),
+          // Messenger, sin marcas ni lo tachado). Cortado donde termina una frase.
+          description: selling.text,
           ...(fit ? { fit } : {}),
           price: `${price.varies ? "desde " : ""}${money(price.low)}`,
           ...(wholeProduct

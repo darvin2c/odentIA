@@ -493,7 +493,16 @@ import { runQuestionWait } from "./sofi/question-wait.js"
 import { reportPeriod, storeReport } from "./sofi/reports.js"
 import { sofiSources } from "./sofi/sources.js"
 import { exampleSheet, MAX_SHEET_BYTES, uploadSheet } from "./spreadsheet.js"
-import { addMovement, kardex, movementInput } from "./stock.js"
+import {
+  addMovements,
+  addVariantMovement,
+  kardex,
+  movementInput,
+  movementsCsv,
+  movementsQuery,
+  storeMovements,
+  variantMovementInput,
+} from "./stock.js"
 import { setStoreData, storeDataInput, storeProfile } from "./store-details.js"
 import { previewShowcase, publicCatalog, publicPromotion, publicShowcase } from "./storefront.js"
 import { registerStorefrontCartRoutes } from "./storefront-cart-routes.js"
@@ -2708,10 +2717,33 @@ export function createApp(deps: AppDeps) {
     return c.json(await kardex(deps.appDb, c.get("person"), id, variantId))
   })
   app.post("/api/stores/:id/variants/:variantId/movements", async (c) => {
-    const input = await bodyOf(c, movementInput)
+    const input = await bodyOf(c, variantMovementInput)
     const { id, variantId } = c.req.param()
-    const movement = await addMovement(deps.appDb, c.get("person"), id, variantId, input)
+    const movement = await addVariantMovement(deps.appDb, c.get("person"), id, variantId, input)
     return c.json({ movement }, 201)
+  })
+  // El formulario rápido del kardex: una compra, un ajuste por conteo o una corrección de costo.
+  app.post("/api/stores/:id/products/:productId/movements", async (c) => {
+    const input = await bodyOf(c, movementInput)
+    const { id, productId } = c.req.param()
+    return c.json(await addMovements(deps.appDb, c.get("person"), id, productId, input), 201)
+  })
+  // Catálogo › Inventario: los movimientos de la tienda y lo que vale lo que hay, y su CSV.
+  app.get("/api/stores/:id/movements", async (c) => {
+    const query = movementsQuery.safeParse(c.req.query())
+    if (!query.success)
+      throw new StoreError(400, "VALIDATION_ERROR", "Revisa los filtros de los movimientos")
+    return c.json(await storeMovements(deps.appDb, c.get("person"), c.req.param("id"), query.data))
+  })
+  app.get("/api/stores/:id/movements.csv", async (c) => {
+    const query = movementsQuery.safeParse(c.req.query())
+    if (!query.success)
+      throw new StoreError(400, "VALIDATION_ERROR", "Revisa los filtros de los movimientos")
+    const csv = await movementsCsv(deps.appDb, c.get("person"), c.req.param("id"), query.data)
+    return c.body(csv, 200, {
+      "content-type": "text/csv; charset=utf-8",
+      "content-disposition": 'attachment; filename="movimientos.csv"',
+    })
   })
 
   // Inicio (tablero 5): lo que le toca a cada rol, las cifras del día y los primeros pasos de una

@@ -36,8 +36,11 @@ import { templateIn } from "./industries.js"
 import { deliveryListOf, storeRow, todayIn, variantPrices } from "./orders.js"
 import { can } from "./permissions.js"
 import { autoUnit, floorOf, lowestQuote, priceAlert } from "./pricing.js"
-import { lastEntryCost } from "./stock.js"
+import { productCostIn } from "./stock.js"
 import { constraintError, inStore, StoreError } from "./stores.js"
+
+/** Lo que dice el kardex de un número cambiado a mano en «Tallas y stock». */
+const MANUAL_CHANGE = "Cambio manual"
 
 /**
  * «Tallas y stock» de una vez (lienzo «La ficha del producto», tablero 8; decisión 6): cada color
@@ -120,8 +123,6 @@ export const gridInput = z
         }),
       )
       .max(MAX_VARIANTS, `Hasta ${MAX_VARIANTS} variantes`),
-    /** Lo que costó cada unidad que entra (opcional): con él se avisa si el mínimo queda cerca. */
-    unitCostCents: z.number().int().min(0).max(100_000_000).nullable().default(null),
     /** Por qué baja el stock o se quita una variante con stock (ADR 0206). */
     reason: z.string().trim().max(300).optional(),
     /** La versión de la ficha que vio la pantalla: si cambió después, 409 (`checkVersion`). */
@@ -424,7 +425,8 @@ export async function saveGridIn(
         )
         .returning({ id: productVariant.id, optionValues: productVariant.optionValues })
     : []
-  // El stock: la diferencia de cada celda entra al kardex, que lo pone al día en la base.
+  // El stock: la diferencia de cada celda entra al kardex como un cambio a mano, al costo promedio
+  // (lienzo del kardex, decisión 4): una compra o un conteo van por el formulario del kardex.
   const stockMoves = [
     ...kept.map(({ variant, combo }) => ({
       id: variant.id,
@@ -438,10 +440,9 @@ export async function saveGridIn(
         ? {
             storeId,
             variantId: move.id,
-            kind: "entry" as const,
+            kind: "adjustment" as const,
             quantity: move.delta,
-            unitCostCents: grid.unitCostCents,
-            reason: "Tallas y stock",
+            reason: MANUAL_CHANGE,
             actorUserId: person.userId,
           }
         : {
@@ -580,8 +581,6 @@ export async function saveGridIn(
   if (lowered) changes.push({ field: "stockOut", from: null, to: lowered })
   if (created.length) changes.push({ field: "variantsAdded", from: null, to: created.length })
   if (gone.length) changes.push({ field: "variantsRemoved", from: null, to: gone.length })
-  if (grid.unitCostCents !== null && entered)
-    changes.push({ field: "unitCostCents", from: null, to: grid.unitCostCents })
   await logProductEvent(
     tx,
     storeId,
@@ -679,7 +678,7 @@ export async function simulatePrice(
       delivery,
       currency,
     )
-    const costCents = can(role, "costs.view") ? await lastEntryCost(tx, productId) : null
+    const costCents = can(role, "costs.view") ? await productCostIn(tx, productId) : null
     const lowest = result.ok ? result.quote : null
     return {
       variantId: row.id,

@@ -39,7 +39,7 @@ import {
   type TemplateField,
   type TemplateFieldType,
 } from "../lib/product"
-import { DataProposal, IndustryProposal } from "./ai"
+import { DataProposal, IndustryProposal, NewTypeProposal } from "./ai"
 import { useProductSheetContext } from "./context"
 import { FieldProblem, Section, Sub, useTyped } from "./parts"
 import { ShortText } from "./short-text"
@@ -949,7 +949,8 @@ function NewType({
  * agregan o se quitan con «Agregar o quitar preguntas», al final.
  */
 export function DataCard({ templates }: { templates: IndustryTemplate[] }) {
-  const { draft, sheet, edit, change } = useProductSheetContext()
+  const { draft, sheet, edit, change, store } = useProductSheetContext()
+  const queryClient = useQueryClient()
   const [adjusting, setAdjusting] = useState(false)
   const [choosing, setChoosing] = useState(false)
   const [naming, setNaming] = useState(false)
@@ -1037,6 +1038,16 @@ export function DataCard({ templates }: { templates: IndustryTemplate[] }) {
           </>
         ) : null}
         <IndustryProposal labelOf={(id) => templates.find((t) => t.id === id)?.label ?? id} />
+        {edit && !draft.industry ? (
+          <NewTypeProposal
+            onCreated={() => {
+              // El tipo ya tiene sus preguntas: se abren para ajustarlas (D8).
+              void queryClient
+                .invalidateQueries({ queryKey: TEMPLATES_KEY(store.id) })
+                .then(() => setAdjusting(true))
+            }}
+          />
+        ) : null}
       </div>
       {industry ? (
         <div className="flex flex-col gap-5">

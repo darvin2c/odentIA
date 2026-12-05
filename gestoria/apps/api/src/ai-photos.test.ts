@@ -8,6 +8,7 @@ import {
   addedFacts,
   filledLines,
   lookAtProduct,
+  nameWithoutColors,
   photosModelFromEnv,
   reviewLook,
 } from "./ai-photos.js"
@@ -34,7 +35,10 @@ function reply(over: Record<string, unknown> = {}) {
     colores: [],
     datos: [],
     palabras: [],
+    tipo_nuevo: null,
+    frase: null,
     descripcion: null,
+    ocasiones: [],
     ...over,
   } as Parameters<typeof reviewLook>[0]
 }
@@ -72,7 +76,7 @@ describe("la revisión de lo propuesto", () => {
     const out = reviewLook(
       reply({
         datos: [{ clave: "estado_equipo", valor: "Nuevo", de: "foto", porque: "?" }],
-        descripcion: "Audífonos con batería de 20 horas.",
+        descripcion: { parrafo: "Audífonos con batería de 20 horas.", puntos: [] },
         palabras: ["audífonos", "bluetooth 5.0"],
       }),
       { photos, industry: "technology", templates },
@@ -86,7 +90,7 @@ describe("la revisión de lo propuesto", () => {
     const out = reviewLook(
       reply({
         nombre: { valor: "Botín de cuero", porque: "?" },
-        descripcion: "Botín negro con taco ancho.",
+        descripcion: { parrafo: "Botín negro con taco ancho.", puntos: [] },
       }),
       { photos, industry: "footwear", templates },
       photos,
@@ -98,7 +102,10 @@ describe("la revisión de lo propuesto", () => {
 
   it("«preciosa» o «girasoles» no hablan de precio; «S/ 129» sí", () => {
     const out = reviewLook(
-      reply({ descripcion: "Cojín precioso con estampado de girasoles.", palabras: ["oferta"] }),
+      reply({
+        descripcion: { parrafo: "Cojín precioso con estampado de girasoles.", puntos: [] },
+        palabras: ["oferta"],
+      }),
       { photos, industry: null, templates },
       photos,
     )
@@ -157,6 +164,151 @@ describe("la revisión de lo propuesto", () => {
   })
 })
 
+describe("la ficha que vende (lienzo «La ficha que vende»)", () => {
+  it("el nombre no dice el color si el producto tiene varios o si es otro", () => {
+    expect(nameWithoutColors("Mocasín de cuero marrones", ["negro", "marrón"])).toBe(
+      "Mocasín de cuero",
+    )
+    expect(nameWithoutColors("Mocasín marrón", ["negro"])).toBe("Mocasín")
+    expect(nameWithoutColors("Mocasín negro", ["negra"])).toBe("Mocasín negro")
+    expect(nameWithoutColors("Polo de color negro y blanco con cuello", ["negro", "blanco"])).toBe(
+      "Polo con cuello",
+    )
+    expect(nameWithoutColors("Crema hidratante", ["blanca", "rosada"])).toBe("Crema hidratante")
+    expect(nameWithoutColors("Polo azul marino", ["azul marino"])).toBe("Polo azul marino")
+    // Sin colores, el nombre no se toca: «mostaza» también es una salsa.
+    expect(nameWithoutColors("Salsa mostaza", [])).toBe("Salsa mostaza")
+  })
+
+  it("el nombre que llega ya va sin el color, y se anota que lo tenía", () => {
+    const out = reviewLook(
+      reply({
+        nombre: { valor: "Mocasín con borlas marrones", porque: "" },
+        colores: [
+          { nombre: "negro", hex: "#111111", hex2: null, fotos: [1], porque: "" },
+          { nombre: "marrón", hex: "#4a3428", hex2: null, fotos: [2], porque: "" },
+        ],
+      }),
+      { photos, industry: "footwear", templates },
+      photos,
+    )
+    expect(out.proposals.find((p) => p.field === "name")?.value).toBe("Mocasín con borlas")
+    expect(out.discarded.map((d) => d.why)).toContain(
+      "El nombre decía un color: cada color va aparte",
+    )
+  })
+
+  it("la descripción es un párrafo con sus puntos; un punto que inventa se quita solo", () => {
+    const out = reviewLook(
+      reply({
+        descripcion: {
+          parrafo: "Un mocasín que va con terno o con jean.",
+          puntos: ["- borlas en el empeine.", "Muy cómodo", "Tallas 38 a 43", "Punta redonda"],
+        },
+      }),
+      { photos, industry: null, templates },
+      photos,
+    )
+    expect(out.proposals.find((p) => p.field === "description")?.value).toBe(
+      "Un mocasín que va con terno o con jean.\n\n- Borlas en el empeine\n- Punta redonda",
+    )
+    expect(out.discarded.filter((d) => d.field === "description")).toHaveLength(2)
+  })
+
+  it("la frase de venta e «Ideal para», sin repetir lo que ya tiene", () => {
+    const out = reviewLook(
+      reply({
+        frase: { valor: "«el mocasín que va igual con terno que con jean»", porque: "" },
+        ocasiones: ["oficina", "Una cena", "Oficina", "Fiesta a S/ 20", "reuniones."],
+      }),
+      { photos, industry: null, templates, current: { occasions: ["Reuniones"] } },
+      photos,
+    )
+    expect(out.proposals).toContainEqual(
+      expect.objectContaining({
+        field: "tagline",
+        value: "El mocasín que va igual con terno que con jean",
+      }),
+    )
+    expect(out.proposals).toContainEqual(
+      expect.objectContaining({ field: "occasions", value: ["Oficina", "Una cena"] }),
+    )
+  })
+
+  it("conoce los tipos de la tienda; sus preguntas solo si están escritas", () => {
+    const own = {
+      ...templates,
+      own_velas: [
+        { key: "aroma", label: "Aroma", type: "text", needed: false, own: true },
+        { key: "dura", label: "Cuánto dura", type: "text", needed: true, own: true },
+      ],
+    } as Record<string, TemplateField[]>
+    const out = reviewLook(
+      reply({
+        leido: ["Vainilla"],
+        rubro: { valor: "own_velas", porque: "Una vela en vaso" },
+        datos: [
+          { clave: "aroma", valor: "Vainilla", de: "foto", porque: "Se lee" },
+          { clave: "dura", valor: "Mucho", de: "foto", porque: "?" },
+        ],
+      }),
+      { photos, industry: null, templates: own, typeNames: { own_velas: "Velas" } },
+      photos,
+    )
+    expect(fields(out)).toEqual(["industry", "field:aroma", "question:dura"])
+    expect(out.discarded.map((d) => d.field)).toEqual(["field:dura"])
+  })
+
+  it("si nada encaja propone un tipo nuevo con sus preguntas; si ya existe, ese", () => {
+    const nuevo = reviewLook(
+      reply({
+        tipo_nuevo: {
+          nombre: "bicicletas",
+          preguntas: [
+            { nombre: "¿Tamaño del aro?", tipo: "texto", opciones: [] },
+            { nombre: "Si viene armada", tipo: "opcion", opciones: ["sí", "no"] },
+            { nombre: "Precio", tipo: "texto", opciones: [] },
+            { nombre: "Color", tipo: "texto", opciones: [] },
+          ],
+          porque: "No encaja",
+        },
+      }),
+      { photos, industry: null, templates },
+      photos,
+    )
+    expect(nuevo.proposals).toEqual([
+      {
+        field: "new_type",
+        value: {
+          name: "Bicicletas",
+          questions: [
+            { label: "Tamaño del aro", type: "text" },
+            { label: "Si viene armada", type: "option", options: ["Sí", "No"] },
+          ],
+        },
+        reason: "No encaja",
+      },
+    ])
+    const existe = reviewLook(
+      reply({ tipo_nuevo: { nombre: "Velas", preguntas: [], porque: "" } }),
+      {
+        photos,
+        industry: null,
+        templates: { ...templates, own_velas: [] } as Record<string, TemplateField[]>,
+        typeNames: { own_velas: "Velas" },
+      },
+      photos,
+    )
+    expect(existe.proposals).toMatchObject([{ field: "industry", value: "own_velas" }])
+    const conTipo = reviewLook(
+      reply({ tipo_nuevo: { nombre: "Bicicletas", preguntas: [], porque: "" } }),
+      { photos, industry: "home", templates },
+      photos,
+    )
+    expect(fields(conTipo)).not.toContain("new_type")
+  })
+})
+
 describe("el pedido al modelo", () => {
   it("lleva las reglas, las fotos y el esquema estricto; sin respuesta legible, falla con su motivo", async () => {
     const model = scriptedModel([() => ({ content: "no es json" })])
@@ -169,7 +321,7 @@ describe("el pedido al modelo", () => {
       json_schema: { name: "propuesta_de_producto", strict: true },
     })
     const user = request.messages[1]!.content as { type: string; text?: string }[]
-    expect(user[0]!.text).toContain("Elige el rubro del producto")
+    expect(user[0]!.text).toContain("Elige el tipo del producto")
     expect(user.filter((p) => p.type === "image_url")).toHaveLength(2)
   })
 

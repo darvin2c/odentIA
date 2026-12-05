@@ -1369,7 +1369,7 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
         id: "pagado-sin-stock",
         q: "Está pagado, pero dice que no alcanzaba el stock",
         a: [
-          "El pago se confirma igual, pero el pedido no sale hasta que entre lo que falta. Anota la entrada en el Catálogo: en el producto, «Ver el kardex», elige esa variante y «Entrada», con lo que llegó.",
+          "El pago se confirma igual, pero el pedido no sale hasta que entre lo que falta. Anota la compra en el Catálogo: en el producto, «Movimiento» (o en la pestaña «Inventario»), «Compra», con lo que llegó de cada talla.",
         ],
         needs: "settings",
         screen: "catalogo",
@@ -1444,7 +1444,7 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
         q: "¿Cómo subo un producto con tallas y stock?",
         a: [
           "En Catálogo, «Nuevo producto»: es una sola página, con fotos o sin ellas. Primero las fotos («Tomar fotos» o «De la galería»); si no las tienes ahora, «Seguir sin fotos». La IA mira y llena lo que ve; tú pones el precio, los colores y las tallas («35 a 42») y, en la cuadrícula, el stock de cada color y talla, con «Poner el mismo en todas». Al final, «Crear producto».",
-          "Después, en la ficha, cada color es un chip y la cuadrícula de «Variantes» sigue ahí para cambiar el stock. Subir el stock ahí es una entrada del kardex.",
+          "Después, en la ficha, cada color es un chip y la cuadrícula de «Variantes» sigue ahí para cambiar el stock. Cambiarlo ahí queda en el kardex como «Cambio manual».",
         ],
         needs: "settings",
         screen: "catalogo",
@@ -1453,8 +1453,8 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
         id: "agregar-desde-fotos",
         q: "¿Cómo agrego un producto desde sus fotos?",
         a: [
-          "En Catálogo, «Nuevo producto»: suelta o elige hasta 12 fotos del producto (de frente, de lado, el detalle, puesto), o en el celular toca «Tomar fotos» para abrir la cámara. Las fotos suben de a una y cada una dice cómo va; si una falla, se reintenta sola una vez y, si sigue, «Reintentar». Mientras la IA mira ya puedes poner el precio.",
-          "La IA llena, con borde punteado, el nombre, la categoría, el rubro (lo ves y lo cambias: al cambiarlo cambian las preguntas), la descripción, los colores y el material si se ve. Cada dato lleva ✦ ✓ ✕: ✓ lo acepta, ✕ lo quita y, si escribes encima, queda lo tuyo. «Aceptar todo» acepta todo lo punteado. Lo que no se ve en una foto, como cómo calza, lo pregunta ahí mismo.",
+          "En Catálogo, «Nuevo producto»: suelta o elige hasta 12 fotos del producto (de frente, de lado, el detalle, puesto), o en el celular toca «Tomar fotos» para abrir la cámara. Las fotos suben de a una y cada una dice cuánto va subido; si una falla, se reintenta sola una vez y, si sigue, «Reintentar». Cuando terminan, la IA las estudia todas juntas (una línea del color de tu marca las recorre) y mientras tanto ya puedes poner el precio.",
+          "La IA llena, con borde punteado, el nombre, la categoría, el tipo (lo ves y lo cambias: al cambiarlo cambian las preguntas), la descripción, los colores y el material si se ve. La frase de venta, «Ideal para» y las palabras de búsqueda no salen en esta pantalla: pasan a la ficha al crear y ahí las cambias. Cada dato lleva ✦ ✓ ✕: ✓ lo acepta, ✕ lo quita y, si escribes encima, queda lo tuyo. «Aceptar todo» acepta todo lo punteado. Lo que no se ve en una foto, como cómo calza, lo pregunta ahí mismo.",
           "El precio lo pones tú: la IA nunca lo propone. Lo punteado que siga en pantalla al tocar «Crear producto» cuenta como aceptado y queda anotado así: nada pasa punteado a la ficha. Si algo falla, no se crea nada.",
         ],
         needs: "settings",
@@ -1464,7 +1464,9 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
         id: "que-hace-la-ia",
         q: "¿Qué hace y qué no hace la IA con mis fotos?",
         a: [
-          "Mira tus fotos y propone lo que se ve: el nombre, la categoría, el rubro, los colores, los datos que se ven (como la lona de una zapatilla) o se leen en la etiqueta, las palabras con que la buscan y una descripción. Nunca guarda sola: todo queda punteado (✦) hasta que una persona lo usa. «Aplicar todos» usa lo propuesto de una vez.",
+          "Mira tus fotos y propone lo que se ve: el nombre, la categoría, el tipo, los colores, los datos que se ven (como la lona de una zapatilla) o se leen en la etiqueta, las palabras con que la buscan y el texto para vender: una frase de venta, una descripción con sus puntos y para qué es ideal (oficina, regalo). Nunca guarda sola: todo queda punteado (✦) hasta que una persona lo usa. «Aplicar todos» usa lo propuesto de una vez.",
+          "Estudia todas las fotos juntas. Lo hace sola la primera vez, cuando la ficha todavía no tiene texto; si después sumas fotos, te pregunta «¿La IA vuelve a mirarlas?» y vuelve a estudiar solo si tocas «Sí, mirar».",
+          "Si ninguno de tus tipos encaja, propone un tipo nuevo con los nombres de 2 a 4 preguntas. «Crear» lo suma a tus tipos y abre sus preguntas; las respuestas las pones tú. En las preguntas de tus tipos, la IA solo llena lo que está escrito en la etiqueta.",
           "Nunca propone el precio, el peso ni las medidas, ni inventa un material o una cualidad que no se ve: eso lo pregunta. «Mejorar», dentro de cada texto, solo ordena lo que tú escribiste, sin sumar datos. En la ficha, «Escribir con IA», arriba, le pide que mire las fotos y lo que ya llenaste (si marcaste cuero, puede escribir «de cuero») y proponga para toda la ficha. Nada se guarda hasta que tú lo usas.",
           "Mira un número de fotos por día y sale del saldo de tu plan. Si llega a su tope o no está, lo dice y sigues cargando a mano: nada se frena. En «Cargar muchos», «Juntar con IA» propone qué fotos son del mismo producto y tú confirmas cada grupo.",
         ],
@@ -1602,8 +1604,9 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
         id: "cambiar-stock",
         q: "¿Cómo cambio el stock?",
         a: [
-          "El stock solo cambia con un movimiento. Subirlo en la cuadrícula es una entrada; bajarlo pide el motivo (contaste, se dañó…) y queda en el kardex con tu nombre.",
-          "En «Ver el kardex» eliges la variante y ves cada movimiento. Ahí también anotas una «Entrada» con su costo, o un «Ajuste» cuando contaste y no cuadra.",
+          "El stock solo cambia con un movimiento del kardex. Cambiarlo en la cuadrícula queda como «Cambio manual»; bajarlo pide el motivo (contaste, se dañó…) y queda con tu nombre.",
+          "Con «Movimiento» (en la ficha o en Catálogo › Inventario) anotas una «Compra» con lo que llegó y su costo, o un «Ajuste o conteo» cuando contaste y no cuadra: escribes cuántas hay de verdad y el motivo.",
+          "En Catálogo › Inventario ves todos los movimientos de la tienda, con filtros por producto, tipo y fechas, y los descargas en CSV. «Ver sus movimientos» en la ficha abre los de ese producto.",
           "Las ventas lo bajan solas cuando se confirma el pago, o cuando el pedido sale si se paga al recibir, y vuelve si se anula.",
         ],
         needs: "settings",
@@ -1646,7 +1649,9 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
         id: "margen",
         q: "¿Cuánto gano con cada producto?",
         a: [
-          "Quien configura la tienda y ve los costos puede cambiar el costo en «Precio y ofertas de Sofi». Vale el más nuevo entre el costo que pusiste en la ficha y el de la última entrada de stock con costo, y la ficha dice de dónde viene (de una entrada, o puesto por quién y cuándo). Cada cambio queda anotado con quién y cuándo. Solo quien ve los costos lo ve. Cambiarlo conserva los movimientos del kardex y el costo de los pedidos ya anotados. La barra dice cuánto ganas al precio de hoy, cuánto puede ceder Sofi (del precio al mínimo) y cuánto ganas en el mínimo, sin contar el envío. Si el precio de hoy (una promoción, por ejemplo) queda bajo el mínimo o bajo el costo, lo dice ahí. La cuenta la hace gestorIA con lo guardado: se pone al día al guardarse el precio o el mínimo.",
+          "El costo sale solo del kardex: es el promedio de tus compras de cada talla. Cada compra con costo lo mueve; una compra sin costo entra al costo de ahora, y 0 no vale. Lo que se vende sale al costo promedio de ese momento, y lo que vuelve entra con el costo con que salió. Solo quien ve los costos lo ve, en «Precio y ofertas de Sofi» y en la columna «Costo promedio» del catálogo. En Catálogo › Inventario ves cuánto vale lo que tienes y el costo de cada movimiento.",
+          "Si te equivocaste de costo, en la ficha toca «Corregir costo» (o «Movimiento» › «Corregir costo»): escribes el costo correcto, para todas las tallas o por talla, y el motivo. Es un movimiento con cantidad 0: no entra ni sale nada, y lo ya vendido conserva su costo. Sin stock no hay costo que corregir: llega con la próxima compra.",
+          "La barra dice cuánto ganas al precio de hoy, cuánto puede ceder Sofi (del precio al mínimo) y cuánto ganas en el mínimo, sin contar el envío. Si el precio de hoy (una promoción, por ejemplo) queda bajo el mínimo o bajo el costo, lo dice ahí. La cuenta la hace gestorIA con lo guardado: se pone al día al guardarse el precio o el mínimo.",
           "Lo que ganas en el peor caso, con el envío que pone la tienda, lo dice «Probar cuánto cobraría Sofi».",
         ],
         needs: "costs.view",
@@ -1688,6 +1693,17 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
         q: "Mi producto no es de ningún tipo de la lista, ¿qué elijo?",
         a: [
           "En «Cuéntale a tu clienta», «Otro tipo: ponle nombre»: escribe el tuyo, como «Velas», y «Usar este tipo». Queda en tu lista de tipos para tus otros productos y eliges qué preguntas lleva, con las que suelen preguntar o «Agregar otra con mi nombre».",
+          "Si la IA ve que ninguno encaja, te propone uno («Tipo nuevo», por ejemplo Velas) con los nombres de sus preguntas. «Crear» lo crea y abre «Las preguntas de» ese tipo para que las ajustes.",
+        ],
+        needs: "settings",
+        screen: "producto",
+      },
+      {
+        id: "frase-de-venta",
+        q: "¿Qué es la frase de venta y para qué sirve «Ideal para»?",
+        a: [
+          "Están en la ficha, en el texto. La frase de venta es una línea que va debajo del nombre en la vitrina, como «El mocasín que te lleva de la oficina a la cena». «Ideal para» son ocasiones cortas (oficina, una cena, regalo), hasta 8, que salen como etiquetas en la vitrina.",
+          "Sofi las lee con la descripción y sus puntos para recomendar y armar sus mensajes: no hace falta escribir un texto aparte para WhatsApp. La IA las propone al estudiar las fotos; tú las cambias o las quitas.",
         ],
         needs: "settings",
         screen: "producto",
@@ -1739,7 +1755,7 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
         q: "¿Cómo se ve mi producto en la vitrina y en la web?",
         a: [
           "En la ficha, «Vista previa», arriba a la derecha. En «Celular» ves la página del producto en la tienda en línea y cómo lo manda Sofi por WhatsApp cuando lo piden; en «Web», la misma página en una computadora, con el color de «Tu marca».",
-          "Sale de la ficha de ahora: fotos, colores, tallas que hay, precio y promoción. Nunca muestra el mínimo, el costo ni lo que Sofi puede ofrecer. En la web pública solo está si «Se muestra en tu catálogo» está encendido.",
+          "Sale de la ficha de ahora: fotos, colores, tallas que hay, precio y promoción. Debajo del nombre va la frase de venta; los primeros puntos de la descripción salen con su ✓ junto al precio, el resto en «Cómo es», e «Ideal para» como etiquetas. Nunca muestra el mínimo, el costo ni lo que Sofi puede ofrecer. En la web pública solo está si «Se muestra en tu catálogo» está encendido.",
         ],
         needs: "catalog.view",
         screen: "producto",

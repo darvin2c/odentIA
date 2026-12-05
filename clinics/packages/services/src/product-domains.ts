@@ -26,6 +26,17 @@ export function onDomain(address: string, from: string, to: string): string {
   return `${match[1]}${match[2]}${bare(to)}${address.slice(match[0].length)}`
 }
 
+/**
+ * La dirección de la cuenta en otro dominio con un host propio: lo de `onDomain` pero con el
+ * host `<host>.<dominio>` (la cuenta de gestorIA es `account.gestoria24.com`, no `api.`; ADR 0257).
+ * El puerto y la ruta se conservan. Una dirección que no es del dominio de origen queda igual.
+ */
+export function onDomainHost(address: string, from: string, to: string, host: string): string {
+  const moved = onDomain(address, from, to)
+  if (moved === address) return address
+  return moved.replace(/^([a-z][a-z0-9+.-]*:\/\/)[^/:]+/i, `$1${host}.${bare(to)}`)
+}
+
 /** Si una dirección u origen es del dominio (el dominio mismo o un subdominio). */
 export function isOnDomain(address: string, domain: string): boolean {
   return onDomain(address, domain, "x.invalid") !== address

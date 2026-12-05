@@ -26,7 +26,7 @@ import {
 } from "@odentia/ui-patterns"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { useNavigate, useSearch } from "@tanstack/react-router"
-import { Camera, Check, Eye, ImagePlus, Loader2, Plus, RotateCcw, Sparkles, X } from "lucide-react"
+import { Camera, Check, Eye, ImagePlus, Plus, RotateCcw, Sparkles, X } from "lucide-react"
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react"
 import { descriptionForWhatsApp, parseDescription } from "../../api/src/description"
 import { CATALOG_KEY, CatalogCrumbs, CategoryOptions } from "./catalog"
@@ -62,6 +62,7 @@ import { currencySymbol, money, moneyInput, readMoney, valuesSummary } from "./l
 import { storeWarrantyDetail } from "./lib/warranty"
 import { useTemplates } from "./product/details"
 import { Swatch } from "./product/parts"
+import { Scanner } from "./product/photos"
 import { WarrantyChoice } from "./product/warranty"
 import { Description } from "./storefront/product"
 import { StoreHeader, useStoreContext } from "./stores"
@@ -89,6 +90,8 @@ interface PhotoTile {
   id?: string
   file?: File
   problem?: string
+  /** Cuánto va subido, de 0 a 1 (lienzo «La ficha que vende», D2). */
+  progress?: number
 }
 
 interface Handle {
@@ -643,35 +646,53 @@ function Tile({
   tile,
   label,
   star,
+  studying,
+  delay,
   onRemove,
   onRetry,
 }: {
   tile: PhotoTile
   label?: string
   star: boolean
+  /** La IA la está estudiando: lleva el escáner. */
+  studying: boolean
+  delay: number
   onRemove: () => void
   onRetry: () => void
 }) {
+  const percent = Math.round((tile.progress ?? 0) * 100)
+  const busy = tile.state === "sending" || tile.state === "retrying"
   return (
     <li className="flex w-20 flex-col items-center gap-1 text-xs text-muted-foreground">
       <div className="relative">
-        <img
-          src={tile.url}
-          alt={tile.name}
+        <div
           className={cn(
-            "size-20 rounded-xl border object-cover",
-            tile.state !== "done" && "opacity-60",
+            "relative size-20 overflow-hidden rounded-xl border",
+            studying && "escaner-marco",
           )}
-        />
-        {tile.state === "sending" || tile.state === "retrying" ? (
-          <span className="absolute inset-0 flex items-center justify-center" role="status">
-            <Loader2
-              className="size-5 animate-spin text-foreground motion-reduce:animate-none"
-              aria-hidden
-            />
-            <span className="sr-only">Subiendo {tile.name}</span>
-          </span>
-        ) : null}
+        >
+          <img
+            src={tile.url}
+            alt={studying ? `${tile.name}, la IA la está estudiando` : tile.name}
+            className={cn("size-full object-cover", tile.state !== "done" && "opacity-60")}
+          />
+          {studying ? <Scanner delay={delay} /> : null}
+          {busy ? (
+            <span
+              role="progressbar"
+              aria-label={`Cuánto va subido de ${tile.name}`}
+              aria-valuemin={0}
+              aria-valuemax={100}
+              aria-valuenow={percent}
+              className="absolute inset-x-1.5 bottom-1.5 h-1.5 overflow-hidden rounded-full bg-background/80"
+            >
+              <span
+                className="block h-full rounded-full bg-primary transition-[width] duration-200 motion-reduce:transition-none"
+                style={{ width: `${percent}%` }}
+              />
+            </span>
+          ) : null}
+        </div>
         <button
           type="button"
           aria-label={`Quitar la foto ${tile.name}`}
@@ -700,10 +721,10 @@ function Tile({
         </>
       ) : tile.state === "queued" ? (
         <span>En cola</span>
-      ) : tile.state === "sending" ? (
-        <span>Subiendo…</span>
-      ) : tile.state === "retrying" ? (
-        <span>Reintentando…</span>
+      ) : busy ? (
+        <span className="tabular-nums" aria-live="polite">
+          {tile.state === "retrying" ? "Reintentando" : "Subiendo"} {percent} %
+        </span>
       ) : label ? (
         <span className="truncate">
           {label}
@@ -892,13 +913,29 @@ export function NewProductPage() {
         // reintenta.
         let problem = "No se pudo subir"
         for (let attempt = 0; attempt < 2; attempt++) {
-          patchPhoto(tile.key, { state: attempt ? "retrying" : "sending", problem: undefined })
+          patchPhoto(tile.key, {
+            state: attempt ? "retrying" : "sending",
+            problem: undefined,
+            progress: 0,
+          })
           try {
             const { loadId, itemId } = await ensureDraft()
             const blob = await preparePhoto(tile.file)
             const sent = await api<{ photo: { id: string } }>(
               `/api/stores/${store.id}/imports/${loadId}/photos?filename=${encodeURIComponent(tile.file.name.slice(0, 200))}&product=${itemId}`,
-              { method: "POST", raw: { type: blob.type || "image/jpeg", data: blob } },
+              {
+                method: "POST",
+                raw: { type: blob.type || "image/jpeg", data: blob },
+                // Lo que va subido de verdad, en números enteros (no un paso por cada evento).
+                onUploadProgress: (part, total) => {
+                  const progress = total ? Math.round((part / total) * 100) / 100 : 0
+                  setPhotos((now) =>
+                    now.some((p) => p.key === tile.key && p.progress !== progress)
+                      ? now.map((p) => (p.key === tile.key ? { ...p, progress } : p))
+                      : now,
+                  )
+                },
+              },
             )
             patchPhoto(tile.key, { state: "done", id: sent.photo.id })
             return
@@ -1412,12 +1449,14 @@ export function NewProductPage() {
           >
             {photos.length ? (
               <ul className="flex flex-wrap gap-3" aria-label="Las fotos">
-                {photos.map((tile) => (
+                {photos.map((tile, at) => (
                   <Tile
                     key={tile.key}
                     tile={tile}
                     label={colorOfPhoto(tile.id)}
                     star={starred.has(tile.key)}
+                    studying={looking && tile.state === "done"}
+                    delay={(at % 3) * 0.35}
                     onRemove={() => removePhoto(tile)}
                     onRetry={() => send(tile)}
                   />
@@ -1435,10 +1474,16 @@ export function NewProductPage() {
               </p>
             ) : null}
             {looking ? (
-              <p role="status" className="flex items-center gap-2 text-sm font-medium text-primary">
-                <Sparkles className="size-4 motion-safe:animate-pulse" aria-hidden />
-                Mirando las fotos…
-              </p>
+              <div role="status" className="flex flex-col gap-0.5 text-sm">
+                <p className="flex items-center gap-2 font-medium text-primary">
+                  <Sparkles className="size-4 motion-safe:animate-pulse" aria-hidden />
+                  {done === 1 ? "Estudiando tu foto…" : `Estudiando tus ${done} fotos…`}
+                </p>
+                <p className="text-muted-foreground">
+                  Las miro todas juntas para escribirte el texto. Puedes seguir con el precio y las
+                  tallas mientras tanto.
+                </p>
+              </div>
             ) : null}
             {!looking && lookedAt > 0 && done !== lookedAt && !capNote ? (
               <Button
@@ -1672,7 +1717,8 @@ export function NewProductPage() {
                   />
                   <Problem id={`${ids.cost}-p`} message={errors.cost} />
                   <span id={`${ids.cost}-d`} className="text-xs text-muted-foreground">
-                    Lo que te cuesta a ti. Solo lo ven el Dueño y el Administrador.
+                    Lo que te costó cada uno: entra con el stock que pongas. Solo lo ven el Dueño y
+                    el Administrador.
                   </span>
                 </div>
               ) : null}
