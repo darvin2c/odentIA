@@ -251,10 +251,14 @@ Cómo proponer:
 - colores: cada color del producto con un nombre corto en español y en minúsculas, como lo diría una vendedora en Perú («negra», «rosada», «azul marino»), su hex aproximado (#rrggbb) y hex2 solo si es de dos colores; «fotos» son los números de las fotos donde se ve ese color.
 - datos: solo de la lista «datos que puedes proponer» del tipo, con el valor exacto de sus opciones cuando las tiene.
 - palabras: de 3 a 8 palabras con que una clienta lo buscaría, solo de lo que se ve.
-- frase: la frase de venta, una sola línea de 6 a 16 palabras que dice para qué es o qué lo hace distinto, con lo que se ve («El mocasín que va igual con terno que con jean»). Sin precio ni cifras.
+- frase: la frase de venta, una sola línea de 6 a 16 palabras que dice para qué es o qué lo hace distinto, con lo que se ve («El mocasín que va igual con terno que con jean»). Sin precio ni cifras, y sin ningún detalle que no esté en tus puntos o en lo que la tienda ya llenó.
 - descripcion: para vender, en tú, en español de Perú, con tono cálido de vendedora y sin exagerar.
-  - parrafo: de 2 a 4 frases que pintan el producto en uso: cómo se ve, con qué se combina, a dónde se lleva o para qué sirve. Todo sale de lo que se ve o de lo que la tienda ya llenó.
-  - puntos: de 3 a 5 detalles concretos que se ven, cada uno de 2 a 8 palabras, sin punto final («Suela de goma con relieve», «Borlas en el empeine»).
+  - parrafo: de 2 a 3 frases. Una dice cómo se ve, solo con lo que está en tus puntos; las otras sugieren con qué combinarlo o a dónde llevarlo (eso es una sugerencia, no un dato).
+  - puntos: de 2 a 4 detalles que se ven con claridad en una foto, cada uno de 2 a 8 palabras, sin punto final («Suela de goma con relieve», «Borlas en el empeine»). Si no hay tantos detalles claros, pon menos.
+  Cuidado con lo que se ve a medias, porque una tienda no puede vender algo que no tiene:
+  - Lo que no se ve entero no lo nombras: el interior, la parte de atrás, la suela de abajo, los botones o controles, cómo queda puesto o montado.
+  - Lo que no distingues sin duda lo dices sin precisar: «estampado» si no ves claro si es floral o geométrico; si una pieza tiene dos colores, los dos.
+  - Nunca dices para quién es (mujer, hombre, niños), un estilo que es opinión (clásico, formal, elegante), de qué protege, cómo funciona ni para qué clima, si no está escrito.
   Sin precio, sin cifras que no estén escritas, sin material que no se ve y sin promesas.
 - ocasiones: de 2 a 5 usos u ocasiones para los que es ideal, de 1 a 3 palabras cada una («Oficina», «Una cena», «Paseos», «Regalo»). Solo lo que se deduce de lo que se ve o está escrito.
 - «porque» dice en pocas palabras de dónde sale («se ve en la foto 2», «se lee en la etiqueta»).`
