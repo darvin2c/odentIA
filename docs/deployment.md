@@ -176,7 +176,7 @@ gestorIA es otro sistema que entra con la misma cuenta (ADR 0201). Todo lo suyo 
 mientras no se configure:
 
 - `GESTORIA_DOMAIN` (API y worker): en ese dominio solo responde su entrada a la cuenta
-  (`api.<dominio>/api/auth/*`, sin las rutas de organizaciones), lo de la persona que usan Mi
+  (`account.<dominio>/api/auth/*`, sin las rutas de organizaciones; ADR 0257: en ese dominio `api.` es el servidor de gestorIA, y esta API responde igual en cualquier host del dominio mientras el túnel no lo mande a otro lado), lo de la persona que usan Mi
   perfil y Soporte de la cuenta en gestorIA (`/api/account/two-factor`, `/api/account/close`,
   `/api/account/support/*` sin los casos de una clínica, `/api/uploads/avatar`; ADR 0218) y nada
   de las clínicas. Con él, el worker manda la respuesta a un caso pedido desde gestorIA a
@@ -193,19 +193,19 @@ mientras no se configure:
   se cerró una cuenta, firmado con Standard Webhooks. La API lo manda al cerrar; si falla, el
   worker lo reintenta (30 s, 1 min, 2 min… hasta una hora). Vacíos, los avisos se guardan y
   esperan: al configurarlos sale también lo anterior. Con el secreto puesto, en
-  `api.<dominio de gestorIA>/api/account-apps/review` gestorIA pregunta, firmando con ese mismo
+  `account.<dominio de gestorIA>/api/account-apps/review` gestorIA pregunta, firmando con ese mismo
   secreto, por las personas que ya conoce (la revisión diaria de su copia); sin el secreto esa
   ruta no existe.
 - `GESTORIA_CONTRACT_SECRET` (API): el secreto (`whsec_` y al menos 24 bytes en base64) con que
   gestorIA firma lo que le dice a la administración (el acuerdo, ADR 0211), otro que el de los
-  avisos de la cuenta. Con él y `GESTORIA_DOMAIN`, en `api.<dominio de gestorIA>` existen
+  avisos de la cuenta. Con él y `GESTORIA_DOMAIN`, en `account.<dominio de gestorIA>` existen
   `/api/contract/events` (abrió una cuenta, esto usó, pide soporte) y `/api/contract/state` (el
   estado de una cuenta: si puede seguir, su plan, cargos, pagos y avisos). Vacío, no existen.
   El servidor de gestorIA lleva el mismo valor en su `GESTORIA_CONTRACT_SECRET`: con él envía
   lo que espera en su bandeja de salida (cada 30 s, con la misma clave al reintentar) y pregunta
   el estado de cada tienda; vacío, guarda los avisos y sigue trabajando.
 - `GESTORIA_CONTRACT_URL` (API y worker, con `GESTORIA_CONTRACT_SECRET` también en el worker):
-  la dirección del servidor de gestorIA (`https://servidor.gestoria24.com`). Con ella, la
+  la dirección del servidor de gestorIA (`https://api.gestoria24.com`; `servidor.gestoria24.com` sigue de alias mientras haya apps instaladas y avisos de pago pendientes). Con ella, la
   administración le pide abrir la cuenta de un cliente, dejar entrar a soporte y quitar a una
   persona (ADR 0214) en `/acuerdo/pedidos`, firmado con el mismo secreto: la API lo manda al
   pedirlo y el worker lo reintenta con la misma clave. Vacía, los botones lo dicen y no se pide
@@ -265,14 +265,21 @@ mientras no se encienda. Para encenderlo, en este orden:
 
    `GESTORIA_S3_BUCKET` deja de ser `gestoria-medios`. Sin `GESTORIA_S3_*` no se sube nada (503) y
    la app lo dice. Lo que todavía esté en la base se muda solo al arrancar.
-4. **El dominio.** `gestoria24.com` en Cloudflare: en el túnel, `api.gestoria24.com` →
-   `http://api:3001` (la cuenta) y `servidor.gestoria24.com` → `http://gestoria-api:3201`.
+4. **El dominio.** `gestoria24.com` en Cloudflare, con la misma regla de todo dominio (ADR 0257):
+   `api.` es el servidor de la app y `account.` la cuenta. En el túnel, `account.gestoria24.com` →
+   `http://api:3001` (la cuenta, en la API de las clínicas) y `api.gestoria24.com` →
+   `http://gestoria-api:3201`; `servidor.gestoria24.com` → `http://gestoria-api:3201` sigue de
+   alias (apps de reparto ya instaladas, avisos de pago pendientes). Para las apps de reparto
+   instaladas, que entran por `api.gestoria24.com/api/auth/*`, una regla del túnel por ruta
+   (`^/api/auth/`) de `api.gestoria24.com` → `http://api:3001`, antes de la general; se quita
+   cuando ya no queden. En Google, la dirección de retorno
+   `https://account.gestoria24.com/api/auth/callback/google`.
    En la API y el worker de las clínicas, `GESTORIA_DOMAIN=gestoria24.com`,
-   `GESTORIA_ACCOUNT_EVENTS_URL=https://servidor.gestoria24.com/avisos/cuenta` y el mismo
+   `GESTORIA_ACCOUNT_EVENTS_URL=https://api.gestoria24.com/avisos/cuenta` y el mismo
    `GESTORIA_ACCOUNT_EVENTS_SECRET` que el servidor de gestorIA; y `https://app.odentia32.com` en
    `TRUSTED_ORIGINS` (de ahí sale `https://app.gestoria24.com`).
-5. **La app.** En GitHub, `GESTORIA_ACCOUNT_URL=https://api.gestoria24.com` y
-   `GESTORIA_API_URL=https://servidor.gestoria24.com`: desde ahí el CI publica el Worker
+5. **La app.** En GitHub, `GESTORIA_ACCOUNT_URL=https://account.gestoria24.com` y
+   `GESTORIA_API_URL=https://api.gestoria24.com` (lo mismo en el entorno del servidor de gestorIA): desde ahí el CI publica el Worker
    `gestoria-web`; su ruta `app.gestoria24.com/*` se pone en el panel de Cloudflare.
 
 6. **La web.** El CI publica `gestoria/apps/web` en el Worker `gestoria-sitio` (solo archivos,
@@ -303,10 +310,11 @@ mientras no se encienda. Para encenderlo, en este orden:
       `gestoria/apps/storefront` (o *Workers › gestoria-storefront › Settings › Variables and
       Secrets › Add › Secret*). Sin ella, la API cuenta a todas las clientas como una sola IP.
    2. DNS de `gestoria24.com`: un registro `*` proxied (AAAA `100::`). Los nombres fijos (`app`,
-      `api`, `servidor`, `www` y la raíz) siguen con los suyos: el comodín no los pisa.
+      `api`, `account`, `servidor`, `www` y la raíz) siguen con los suyos: el comodín no los pisa.
    3. En *Workers Routes* de la zona, primero las rutas sin Worker (*Worker: None*) para cada nombre
-      que no es de una tienda: `servidor.gestoria24.com/*` (la API, por el túnel),
-      `api.gestoria24.com/*` (la cuenta), `app.gestoria24.com/*` y `www.gestoria24.com/*`. Hacen
+      que no es de una tienda: `api.gestoria24.com/*` (la API de gestorIA, por el túnel),
+      `servidor.gestoria24.com/*` (su alias), `account.gestoria24.com/*` (la cuenta),
+      `app.gestoria24.com/*` y `www.gestoria24.com/*`. Hacen
       falta también para `app` y `www`: sin ellas, el comodín se los lleva aunque sean dominios
       propios de un Worker (comprobado el 29 nov). Después, `*.gestoria24.com/*` al Worker
       `gestoria-storefront`. Esos nombres están reservados: ninguna tienda puede tomarlos

@@ -34,18 +34,25 @@ export interface AccountAppInfo {
    * así nunca le llega a nadie un correo con la marca de otra app.
    */
   mailBrand: MailBrand
+  /**
+   * El nombre del host donde esa app tiene la entrada a su cuenta en su dominio (ADR 0257):
+   * `api` en las clínicas (su API es la cuenta) y `account` en las apps que son otro sistema,
+   * porque en su dominio `api.` es el servidor de esa app. Es también el emisor (`iss`) del
+   * token firmado que esa app recibe.
+   */
+  accountHost: "api" | "account"
 }
 
 function clinicApp(product: ClinicalProduct): AccountAppInfo {
   const words = productWords(product)
-  return { name: words.name, product, mailBrand: words.brand }
+  return { name: words.name, product, mailBrand: words.brand, accountHost: "api" }
 }
 
 export const ACCOUNT_APP_INFO: Record<AccountApp, AccountAppInfo> = {
   odentia: clinicApp("dental"),
   latidia: clinicApp("medical"),
   vistia: clinicApp("optical"),
-  gestoria: { name: "gestorIA", product: null, mailBrand: "gestoria" },
+  gestoria: { name: "gestorIA", product: null, mailBrand: "gestoria", accountHost: "account" },
 }
 
 /** La app de las clínicas de un producto. */

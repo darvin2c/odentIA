@@ -47,6 +47,9 @@ describe("las apps de la cuenta (ADR 0201)", () => {
     // Nunca una entrada que mande la verificación con la marca de otra app.
     expect(ACCOUNT_APP_INFO.gestoria.mailBrand).toBe("gestoria")
     expect(() => createAuth({ ...options, app: "gestoria" })).not.toThrow()
+    // En su dominio `api.` es el servidor de la app: la cuenta va en `account.` (ADR 0257).
+    expect(ACCOUNT_APP_INFO.gestoria.accountHost).toBe("account")
+    for (const product of CLINICAL_PRODUCTS) expect(ACCOUNT_APP_INFO[appOfProduct(product)].accountHost).toBe("api")
   })
 
   it("sin token firmado, sus rutas no existen", async () => {

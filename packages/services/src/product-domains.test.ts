@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { isOnDomain, mailBrandDomains, onDomain, productOfHost, trustedOriginsOn } from "./product-domains.js"
+import { isOnDomain, mailBrandDomains, onDomain, onDomainHost, productOfHost, trustedOriginsOn } from "./product-domains.js"
 
 describe("los dos dominios de una instalación (decisión 9 del issue 229)", () => {
   it("lleva una dirección de odentIA al dominio de latidIA, con su esquema y su puerto", () => {
@@ -21,6 +21,18 @@ describe("los dos dominios de una instalación (decisión 9 del issue 229)", () 
     )
     expect(onDomain("https://odentia32.com.evil.test", "odentia32.com", "latidia72.com")).toBe(
       "https://odentia32.com.evil.test",
+    )
+  })
+
+  it("lleva la dirección de la cuenta al host propio de una app (account. en gestorIA, ADR 0257)", () => {
+    expect(onDomainHost("https://api.odentia32.com", "odentia32.com", "gestoria24.com", "account")).toBe(
+      "https://account.gestoria24.com",
+    )
+    expect(
+      onDomainHost("http://api.localhost:3001/x", ".localhost", "gestoria.localhost", "account"),
+    ).toBe("http://account.gestoria.localhost:3001/x")
+    expect(onDomainHost("https://api.otro.test", "odentia32.com", "gestoria24.com", "account")).toBe(
+      "https://api.otro.test",
     )
   })
 

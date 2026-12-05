@@ -20,6 +20,7 @@ export const RESERVED_LINK_NAMES = [
   "app",
   "api",
   "servidor",
+  "account",
   "www",
   "media",
   "admin",

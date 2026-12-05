@@ -1,12 +1,12 @@
 import { serve } from "@hono/node-server"
 import type { Context } from "hono"
 import { createKairosWriter, decisionKeyStartProblem, embedderFromEnv, kairosModelNotice, platformLlmFromEnv } from "@odentia/agent"
-import { type Auth, appOfProduct, createAuth, EXTERNAL_ACCOUNT_APPS, type PaseSister } from "@odentia/auth"
+import { ACCOUNT_APP_INFO, type AccountApp, type Auth, appOfProduct, createAuth, EXTERNAL_ACCOUNT_APPS, type PaseSister } from "@odentia/auth"
 import { configureMetaGraphVersion } from "@odentia/channels"
 import type { DomainProduct } from "@odentia/clinical"
 import { createAppDb, createOwnerDb } from "@odentia/db"
 import { configureMailLinks, createMailer } from "@odentia/mail"
-import { accountEventSendersFromEnv, staffVerifiedSession, adminChannelsFromEnv, appContractPeersFromEnv, appContractSendersFromEnv, adminChannelsWarning, clinicHostsFromEnv, createStorage, fakeAddressProvider, geoapifyProvider, googlePlacesProvider, kairosAiUseRecorder, mailBrandDomains, onDomain, secretsKeyFromEnv, trustedOriginsOn } from "@odentia/services"
+import { accountEventSendersFromEnv, staffVerifiedSession, adminChannelsFromEnv, appContractPeersFromEnv, appContractSendersFromEnv, adminChannelsWarning, clinicHostsFromEnv, createStorage, fakeAddressProvider, geoapifyProvider, googlePlacesProvider, kairosAiUseRecorder, mailBrandDomains, onDomain, onDomainHost, secretsKeyFromEnv, trustedOriginsOn } from "@odentia/services"
 import { createApp, type ExternalAppEntry } from "./app.js"
 import { env } from "./env.js"
 import { visitCountryNow } from "./lib/visit.js"
@@ -78,6 +78,10 @@ const clinicDomainList = [env.COOKIE_DOMAIN, ...Object.values(env.productDomains
 )
 const overlaps = (a: string, b: string) => a === b || a.endsWith(`.${b}`) || b.endsWith(`.${a}`)
 const authURLOn = (domain: string) => `${onDomain(env.BETTER_AUTH_URL, env.COOKIE_DOMAIN, domain).replace(/\/$/, "")}/api/auth`
+// La cuenta de una app que es otro sistema vive en su host propio (`account.<dominio>`; en su
+// dominio `api.` es el servidor de esa app): su dirección es también el emisor de su token (ADR 0257).
+const accountURLOn = (app: AccountApp, domain: string) =>
+  onDomainHost(env.BETTER_AUTH_URL, env.COOKIE_DOMAIN, domain, ACCOUNT_APP_INFO[app].accountHost)
 const sisters: PaseSister[] = [
   { domain: bareDomain(env.COOKIE_DOMAIN), authURL: `${env.BETTER_AUTH_URL.replace(/\/$/, "")}/api/auth` },
   ...Object.values(env.productDomains)
@@ -86,7 +90,7 @@ const sisters: PaseSister[] = [
   ...EXTERNAL_ACCOUNT_APPS.flatMap((app) => {
     const domain = env.externalAppDomains[app]
     if (!domain || clinicDomainList.some((taken) => overlaps(bareDomain(taken), bareDomain(domain)))) return []
-    return [{ domain: bareDomain(domain), authURL: authURLOn(domain) }]
+    return [{ domain: bareDomain(domain), authURL: `${accountURLOn(app, domain).replace(/\/$/, "")}/api/auth` }]
   }),
 ]
 const auth = createAuth({
@@ -113,7 +117,9 @@ for (const [product, domain] of Object.entries(env.productDomains) as [DomainPro
     trustedOrigins: trustedOriginsOn(env.trustedOrigins, env.COOKIE_DOMAIN, domain, [new URL(env.ADMIN_URL).origin]),
   })
 }
-// Las apps que son otro sistema (gestorIA, ADR 0201): en su dominio solo su entrada a la cuenta,
+// Las apps que son otro sistema (gestorIA, ADR 0201): en su dominio solo su entrada a la cuenta
+// (su dirección es `account.<dominio>`, ADR 0257; esta API responde en cualquier host del dominio,
+// así `api.` sigue sirviendo la cuenta hasta que el túnel lo pase al servidor de la app),
 // con su marca y el token firmado con que su servidor reconoce a quien entró. Sin su dominio no
 // existe.
 const externalApps: ExternalAppEntry[] = []
@@ -125,7 +131,13 @@ for (const app of EXTERNAL_ACCOUNT_APPS) {
     console.error(`api: el dominio de ${app} (${domain}) es o contiene uno de las clínicas: su entrada queda apagada.`)
     continue
   }
-  const trustedOrigins = trustedOriginsOn(env.trustedOrigins, env.COOKIE_DOMAIN, domain, [new URL(env.ADMIN_URL).origin])
+  // Mientras `api.<dominio>` siga llegando a esta cuenta (las apps de reparto ya instaladas entran
+  // por ahí, con ese origen; ADR 0257), su origen se acepta. Es el servidor de la propia app: se
+  // quita cuando el túnel deje de mandar `/api/auth/*` de `api.` aquí.
+  const trustedOrigins = [
+    ...trustedOriginsOn(env.trustedOrigins, env.COOKIE_DOMAIN, domain, [new URL(env.ADMIN_URL).origin]),
+    ...(ACCOUNT_APP_INFO[app].accountHost === "account" ? [`https://api.${bareDomain(domain)}`] : []),
+  ]
   externalApps.push({
     app,
     domain,
@@ -145,7 +157,7 @@ for (const app of EXTERNAL_ACCOUNT_APPS) {
           : false
         return { staffVerified }
       },
-      baseURL: onDomain(env.BETTER_AUTH_URL, env.COOKIE_DOMAIN, domain),
+      baseURL: accountURLOn(app, domain),
       webURL: onDomain(env.WEB_URL, env.COOKIE_DOMAIN, domain),
       cookieDomain: domain,
       trustedOrigins,

@@ -37,7 +37,7 @@ export interface Person {
 }
 
 export interface AccountConfig {
-  /** La entrada a la cuenta en el dominio de gestorIA (`https://api.gestoria24.com`): emite el token. */
+  /** La entrada a la cuenta en el dominio de gestorIA (`https://account.gestoria24.com`): emite el token. */
   url: string
   /** El secreto de los avisos (`whsec_…`), el mismo que tiene la cuenta; sin él no hay avisos ni revisión. */
   eventsSecret: string
@@ -72,6 +72,20 @@ export class AccountError extends Error {
   }
 }
 
+/**
+ * Los emisores que se aceptan: el de la cuenta (`account.<dominio>`, ADR 0257) y, mientras dura el
+ * cambio, el de antes (`api.<dominio>`). Un token vive 15 minutos: pasada esa ventana desde que la
+ * cuenta firma con el nuevo, el de `api.` ya no existe y se puede quitar. Solo cambia el nombre del
+ * host del mismo dominio: nunca se acepta otro dominio.
+ */
+export function acceptedIssuers(accountUrl: string): string[] {
+  const issuer = accountUrl.replace(/\/$/, "")
+  const swapped = issuer.replace(/^(https?:\/\/)(account|api)\./i, (_all, scheme: string, host: string) =>
+    `${scheme}${host.toLowerCase() === "account" ? "api" : "account"}.`,
+  )
+  return swapped === issuer ? [issuer] : [issuer, swapped]
+}
+
 /** Lee y comprueba el token de la cuenta: firma, emisor, destinatario y vigencia. */
 export async function readAccountToken(
   token: string,
@@ -80,7 +94,7 @@ export async function readAccountToken(
 ): Promise<AccountClaims> {
   try {
     const { payload } = await jwtVerify(token, keys, {
-      issuer: config.url.replace(/\/$/, ""),
+      issuer: acceptedIssuers(config.url),
       audience: ACCOUNT_AUDIENCE,
       algorithms: ["EdDSA"],
       requiredClaims: ["sub", "exp", "iat"],

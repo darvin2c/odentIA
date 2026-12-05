@@ -65,7 +65,9 @@ export function crossDomainHref(target: string): string {
   if (on(BASE_DOMAIN)) return target
   const destination = KNOWN_DOMAINS.find(on)
   if (!destination) return target
-  const pase = new URL(`https://api.${destination}${BASE_PORT}/api/auth/pase/ir`)
+  // La cuenta de gestorIA está en `account.` y la API de cada clínica en `api.` (ADR 0257).
+  const apiHost = destination === GESTORIA_DOMAIN ? "account" : "api"
+  const pase = new URL(`https://${apiHost}.${destination}${BASE_PORT}/api/auth/pase/ir`)
   pase.searchParams.set("desde", BASE_DOMAIN)
   pase.searchParams.set("next", target)
   return pase.href

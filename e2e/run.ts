@@ -1421,7 +1421,7 @@ export async function main(args: string[]): Promise<number> {
       await registerAlias(state, "app.latidia", appPorts.latidiaPanel)
       await registerAlias(state, "latidia", appPorts.latidia)
     }
-    if (gestoriaDomain) await registerAlias(state, "api.gestoria", appPorts.api)
+    if (gestoriaDomain) await registerAlias(state, "account.gestoria", appPorts.api)
     if (appPorts.vistiaPanel && appPorts.vistia) {
       // vistIA: la misma API en su dominio, su panel y sus ópticas.
       await registerAlias(state, "api.vistia", appPorts.api)

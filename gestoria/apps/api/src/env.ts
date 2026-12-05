@@ -20,7 +20,7 @@ const schema = z.object({
   GESTORIA_DATABASE_URL: z.string().min(1),
   /** El rol de la aplicación (`gestoria_app`), sujeto a las reglas de cada tienda. */
   GESTORIA_APP_DATABASE_URL: z.string().min(1),
-  /** La entrada a la cuenta en el dominio de gestorIA (`https://api.gestoria24.com`): emite el token. */
+  /** La entrada a la cuenta en el dominio de gestorIA (`https://account.gestoria24.com`): emite el token. */
   GESTORIA_ACCOUNT_URL: z.string().url(),
   /** El secreto de los avisos, el mismo que tiene la cuenta. Vacío: sin avisos ni revisión diaria. */
   GESTORIA_ACCOUNT_EVENTS_SECRET: signingSecret,
@@ -32,7 +32,7 @@ const schema = z.object({
   /** La app (`https://app.gestoria24.com`): el único origen que llama y la base de los enlaces. */
   GESTORIA_WEB_URL: z.string().url(),
   GESTORIA_PORT: z.coerce.number().int().positive().default(3201),
-  /** La dirección pública de este servidor (`https://servidor.gestoria24.com`): adonde avisa el link de pago. */
+  /** La dirección pública de este servidor (`https://api.gestoria24.com`; `servidor.gestoria24.com` sigue de alias): adonde avisan Meta y los cobros. */
   GESTORIA_API_URL: z.string().url().optional(),
   /**
    * La clave que comparte con la web de las tiendas (`apps/storefront`, la misma

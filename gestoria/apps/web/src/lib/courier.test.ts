@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest"
 import { readRelease, readTracking, trackingKey } from "./courier"
 
-const API = "https://servidor.gestoria24.com"
+const API = "https://api.gestoria24.com"
 const KEY = "a".repeat(64)
 const answer = (body: unknown, status = 200) =>
   (async () => Response.json(body, { status })) as unknown as typeof fetch

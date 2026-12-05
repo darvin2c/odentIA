@@ -697,7 +697,7 @@ jobs:
         if: env.OMITIR != 'true' && contains(fromJSON(needs.alcance.outputs.cloudflare), '@gestoria/app')
         working-directory: gestoria/apps/app
         env:
-          VITE_ACCOUNT_URL: ${{ vars.GESTORIA_ACCOUNT_URL || 'https://api.gestoria24.com' }}
+          VITE_ACCOUNT_URL: ${{ vars.GESTORIA_ACCOUNT_URL || 'https://account.gestoria24.com' }}
           VITE_API_URL: ${{ vars.GESTORIA_API_URL || 'https://servidor.gestoria24.com' }}
         run: pnpm build && pnpm exec wrangler deploy --dry-run
       - name: Publicar la app de gestorIA
