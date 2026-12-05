@@ -409,14 +409,17 @@ jobs:
 
   # El servidor de gestorIA, en su propio proyecto de OpenShip (ADR 0203). Apagado mientras ese
   # proyecto no exista: sin `GESTORIA_OPENSHIP_PROJECT_ID` en el repositorio, no se despliega nada.
+  # Exige también `e2e-gestoria`: sus recorridos son la prueba del servidor y la tienda de gestorIA,
+  # y antes un fallo ahí no frenaba el despliegue. Saltado (sin cambios de gestorIA) cuenta como correcto.
   deploy-gestoria:
     if: >-
       ${{ !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/main' &&
       vars.GESTORIA_OPENSHIP_PROJECT_ID != '' &&
       needs.alcance.result == 'success' && needs.alcance.outputs.gestoria_vps == 'true' &&
       (needs.ya-probado.outputs.probado == 'true' ||
-      (needs.check.result == 'success' && needs.docker-build-gestoria.result == 'success' && needs.arquitectura.result == 'success')) }}
-    needs: [alcance, ya-probado, check, docker-build-gestoria, arquitectura]
+      (needs.check.result == 'success' && needs.docker-build-gestoria.result == 'success' && needs.arquitectura.result == 'success' &&
+      (needs.e2e-gestoria.result == 'success' || needs.e2e-gestoria.result == 'skipped'))) }}
+    needs: [alcance, ya-probado, check, docker-build-gestoria, e2e-gestoria, arquitectura]
     runs-on: ubuntu-latest
     timeout-minutes: 30
     concurrency:
@@ -751,9 +754,10 @@ jobs:
       (needs.e2e.result == 'success' || needs.e2e.result == 'skipped') &&
       (needs.docker-build.result == 'success' || needs.docker-build.result == 'skipped') &&
       (needs.docker-build-gestoria.result == 'success' || needs.docker-build-gestoria.result == 'skipped') &&
+      (needs.e2e-gestoria.result == 'success' || needs.e2e-gestoria.result == 'skipped') &&
       (needs.arquitectura.result == 'success' || needs.arquitectura.result == 'skipped') &&
       (needs.deploy-web.result == 'success' || needs.deploy-web.result == 'skipped') }}
-    needs: [alcance, check, e2e, docker-build, docker-build-gestoria, arquitectura, deploy-web]
+    needs: [alcance, check, e2e, docker-build, docker-build-gestoria, e2e-gestoria, arquitectura, deploy-web]
     runs-on: ubuntu-latest
     permissions:
       contents: read

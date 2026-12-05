@@ -32,6 +32,9 @@ describe("el nombre del link", () => {
       "tugestoria",
     ])
       expect(linkNameProblem(name), name).toMatch(/reservado/)
+    // Los nombres de sistema de gestoria24.com (cuenta compartida, medios, etc.) no los toma una tienda.
+    for (const name of ["account", "api", "app", "www", "media", "admin"])
+      expect(RESERVED_LINK_NAMES, name).toContain(name)
     // Una palabra reservada dentro de otra no la bloquea (salvo gestorIA): «apparel» no es «app».
     expect(linkNameProblem("apparel")).toBeNull()
     expect(linkNameProblem("pagoda")).toBeNull()
