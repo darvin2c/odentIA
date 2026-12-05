@@ -695,7 +695,7 @@ jobs:
         working-directory: gestoria/apps/app
         env:
           VITE_ACCOUNT_URL: ${{ vars.GESTORIA_ACCOUNT_URL || 'https://account.gestoria24.com' }}
-          VITE_API_URL: ${{ vars.GESTORIA_API_URL || 'https://api.gestoria24.com' }}
+          VITE_API_URL: ${{ vars.GESTORIA_API_URL || 'https://servidor.gestoria24.com' }}
         run: pnpm build && pnpm exec wrangler deploy --dry-run
       - name: Publicar la app de gestorIA
         if: env.OMITIR != 'true' && env.PUBLICAR == 'true' && vars.GESTORIA_API_URL != '' && vars.GESTORIA_ACCOUNT_URL != '' && contains(fromJSON(needs.alcance.outputs.cloudflare), '@gestoria/app')
@@ -713,7 +713,7 @@ jobs:
         env:
           VITE_SALES_WHATSAPP: ${{ vars.SALES_WHATSAPP }}
           # Lo público del reparto: /android y /delivery (ADR 0249).
-          VITE_API_URL: ${{ vars.GESTORIA_API_URL || 'https://api.gestoria24.com' }}
+          VITE_API_URL: ${{ vars.GESTORIA_API_URL || 'https://servidor.gestoria24.com' }}
         run: pnpm build && pnpm exec wrangler deploy --dry-run
       - name: Publicar la web de gestorIA
         if: env.OMITIR != 'true' && env.PUBLICAR == 'true' && contains(fromJSON(needs.alcance.outputs.cloudflare), '@gestoria/web')

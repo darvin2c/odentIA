@@ -6,7 +6,8 @@ import { startActivityAsync } from "expo-intent-launcher"
 
 const preview = process.env.EXPO_PUBLIC_PREVIEW === "1"
 export const ACCOUNT = (preview && process.env.EXPO_PUBLIC_PREVIEW_ACCOUNT) || "https://account.gestoria24.com"
-export const API = (preview && process.env.EXPO_PUBLIC_PREVIEW_API) || "https://api.gestoria24.com"
+// Todavía `servidor.`: pasa a `api.` cuando el túnel apunte `api.` a gestoria-api; ver ADR 0257.
+export const API = (preview && process.env.EXPO_PUBLIC_PREVIEW_API) || "https://servidor.gestoria24.com"
 /**
  * El sitio cuyos enlaces de correo abre la app (`/courier/email`, ADR 0252). La versión de prueba
  * no reclama el de producción: solo el de ensayo, si se configuró.
