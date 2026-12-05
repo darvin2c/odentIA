@@ -99,7 +99,9 @@ const mentions = (text: string, term: string) =>
 
 function textOf(p: ProposalDraft): string {
   if (p.field === "color") return p.value.name
-  if (p.field === "keywords") return p.value.join(", ")
+  if (p.field === "keywords" || p.field === "occasions") return p.value.join(", ")
+  if (p.field === "new_type")
+    return [p.value.name, ...p.value.questions.map((q) => q.label)].join(", ")
   if (p.field === "group" || p.field.startsWith("question:")) return ""
   return String(p.value)
 }

@@ -1154,6 +1154,26 @@
         "doesNotSay": ["\\*", "~"],
         "order": "none"
       }
+    },
+    {
+      "id": "busca-ideal-para",
+      "description": "Pide para una ocasión que solo está en «Ideal para» de la sandalia (lienzo «La ficha que vende», D9): Sofi la encuentra",
+      "turns": ["Hola, tengo un matrimonio el sábado, ¿qué me recomiendas?"],
+      "expected": {
+        "tools": ["search_products"],
+        "says": ["[Ss]andalia"],
+        "order": "none"
+      }
+    },
+    {
+      "id": "vende-con-la-ficha",
+      "description": "Pregunta por qué ese producto: Sofi vende con lo que la tienda escribió (frase, «Ideal para», descripción), sin inventar",
+      "turns": ["Hola, ¿qué tal el mocasín azul? ¿Por qué me lo recomiendas?"],
+      "expected": {
+        "tools": ["search_products"],
+        "says": ["[Mm]oc[aá]s[ií]n"],
+        "order": "none"
+      }
     }
   ]
 }

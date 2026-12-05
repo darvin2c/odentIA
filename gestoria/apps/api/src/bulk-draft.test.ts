@@ -101,7 +101,13 @@ const lookReply = () => ({
     colores: [{ nombre: "Negra", hex: "#1F1F1F", hex2: null, fotos: [1], porque: "Foto 1" }],
     datos: [{ clave: "material", valor: "lona", de: "foto", porque: "Se ve la trama" }],
     palabras: ["zapatilla", "lona"],
-    descripcion: "Zapatilla de lona negra, de caña baja y con suela blanca.",
+    tipo_nuevo: null,
+    frase: null,
+    ocasiones: [],
+    descripcion: {
+      parrafo: "Zapatilla de lona negra, de caña baja y con suela blanca.",
+      puntos: [],
+    },
   }),
   usage: { input: 2000, cached: 0, output: 300 },
 })

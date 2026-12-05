@@ -230,12 +230,18 @@ function useUploadPhotos(loadId: string | null) {
   const queryClient = useQueryClient()
   const [off, setOff] = useState(false)
   const targetOf = (id: string) => `carga:${store.id}:${id}`
-  const sendTo = (id: string) => async (blob: Blob, _group: string | null, name: string) => {
-    await api(
-      `/api/stores/${store.id}/imports/${id}/photos?filename=${encodeURIComponent(name.slice(0, 200))}&product=${toUrl("product", "new")}`,
-      { method: "POST", raw: { type: blob.type || "image/jpeg", data: blob } },
-    )
-  }
+  const sendTo =
+    (id: string) =>
+    async (blob: Blob, _group: string | null, name: string, onProgress: (part: number) => void) => {
+      await api(
+        `/api/stores/${store.id}/imports/${id}/photos?filename=${encodeURIComponent(name.slice(0, 200))}&product=${toUrl("product", "new")}`,
+        {
+          method: "POST",
+          raw: { type: blob.type || "image/jpeg", data: blob },
+          onUploadProgress: (sent, total) => onProgress(total ? sent / total : 0),
+        },
+      )
+    }
   const refresh = (id: string) => {
     void queryClient.invalidateQueries({ queryKey: LOAD_KEY(store.id, id) })
     void queryClient.invalidateQueries({ queryKey: LOADS_KEY(store.id) })

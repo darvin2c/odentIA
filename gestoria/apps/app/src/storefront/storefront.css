@@ -3814,3 +3814,69 @@ html.sofi-open .vp.web .sofi-cab {
   color: var(--ink2);
   background: var(--soft);
 }
+
+/*
+ * La ficha que vende (lienzo «La ficha que vende», tablero 04): la frase de venta bajo el nombre,
+ * los beneficios con su ✓, «Cómo es» con el párrafo e «Ideal para» como etiquetas.
+ */
+.vp .vp-frase {
+  font-size: 16.5px;
+  line-height: 1.45;
+  color: var(--ink2);
+  margin: 0;
+}
+.vp .vp-beneficios {
+  list-style: none;
+  margin: 4px 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  font-size: 15px;
+}
+.vp .vp-beneficios li {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+}
+.vp .vp-beneficios svg {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  margin-top: 2px;
+  padding: 2px;
+  border-radius: 999px;
+  color: var(--brand-ink);
+  background: var(--soft);
+  stroke-width: 3;
+}
+.vp .vp-como,
+.vp .vp-ideal {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.vp .vp-como h2,
+.vp .vp-ideal h2 {
+  font-size: 17px;
+}
+.vp .vp-como .desc {
+  font-size: 15px;
+  line-height: 1.6;
+}
+.vp .vp-ideal ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.vp .vp-ideal li {
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: var(--soft);
+  color: var(--brand-ink);
+  font-size: 14px;
+  font-weight: 600;
+}

@@ -112,7 +112,10 @@ function lookReply(over: Record<string, unknown> = {}) {
         { clave: "talla", valor: "38", de: "foto", porque: "?" },
       ],
       palabras: ["zapatilla", "lona", "negra", "cómoda"],
-      descripcion: "Zapatilla negra de lona, con pasadores blancos.",
+      tipo_nuevo: null,
+      frase: null,
+      ocasiones: [],
+      descripcion: { parrafo: "Zapatilla negra de lona, con pasadores blancos.", puntos: [] },
       ...over,
     }),
     usage: { input: 2000, cached: 0, output: 300 },
@@ -360,7 +363,7 @@ describe("la IA mira las fotos de un producto y propone", () => {
         nombre: { valor: "Zapatilla 2750 a S/ 129", porque: "?" },
         datos: [],
         palabras: ["original"],
-        descripcion: "Zapatilla de cuero, muy cómoda.",
+        descripcion: { parrafo: "Zapatilla de cuero, muy cómoda.", puntos: [] },
         colores: [{ nombre: "roja", hex: "rojo", hex2: null, fotos: [9], porque: "?" }],
       }),
     )
@@ -471,6 +474,71 @@ describe("la IA mira las fotos de un producto y propone", () => {
   })
 })
 
+describe("la ficha que vende (lienzo «La ficha que vende», D1, D8 y D9)", () => {
+  it("la frase, «Ideal para» y los puntos se usan; el tipo nuevo se crea con sus preguntas", async () => {
+    const made = await call("rosa", "POST", `${base}/products`, {
+      name: "Vela",
+      listPriceCents: 3500,
+      options: [],
+    })
+    const vela = made.json.product.id as string
+    await call("rosa", "POST", `${base}/products/${vela}/photos`, undefined, {
+      type: "image/jpeg",
+      data: await jpeg(200, 190, 170),
+    })
+    steps.push(() =>
+      lookReply({
+        nombre: null,
+        categoria: null,
+        colores: [],
+        datos: [],
+        palabras: [],
+        tipo_nuevo: {
+          nombre: "Velas",
+          preguntas: [
+            { nombre: "Aroma", tipo: "texto", opciones: [] },
+            { nombre: "Duración", tipo: "opcion", opciones: ["20 horas", "40 horas"] },
+          ],
+          porque: "Ningún tipo de la tienda es de velas",
+        },
+        frase: { valor: "Una vela en vaso para decorar tu mesa.", porque: "Se ve en la foto" },
+        descripcion: {
+          parrafo: "Vela en vaso transparente, con tapa.",
+          puntos: ["Vaso transparente", "Tapa a juego"],
+        },
+        ocasiones: ["Regalo", "Decorar la sala"],
+      }),
+    )
+    const asked = await call("rosa", "POST", `${base}/products/${vela}/ai`)
+    expect(asked.status).toBe(200)
+    const of = (field: string) =>
+      asked.json.proposals.find((p: { field: string }) => p.field === field) as {
+        id: string
+        value: unknown
+      }
+    expect(of("description").value).toBe(
+      "Vela en vaso transparente, con tapa.\n\n- Vaso transparente\n- Tapa a juego",
+    )
+    // «Aplicar todos» no crea un tipo: eso lo decide la persona (D8).
+    const all = await call("rosa", "POST", `${base}/products/${vela}/ai/apply-all`)
+    expect(all.json.product).toMatchObject({
+      tagline: "Una vela en vaso para decorar tu mesa.",
+      occasions: ["Regalo", "Decorar la sala"],
+      industry: null,
+    })
+    const created = await call("rosa", "POST", `${base}/ai/proposals/${of("new_type").id}/use`, {})
+    expect(created.status).toBe(200)
+    const industry = created.json.result.industry as string
+    expect(industry).toMatch(/^own_/)
+    const templates = await call("rosa", "GET", `${base}/templates`)
+    const type = templates.json.industries.find((t: { id: string }) => t.id === industry)
+    expect(type.label).toBe("Velas")
+    expect(type.fields.map((f: { label: string }) => f.label)).toEqual(
+      expect.arrayContaining(["Aroma", "Duración"]),
+    )
+  })
+})
+
 describe("«Cargar muchos» con la IA", () => {
   let loadId = ""
   const photo = async (r: number, g: number, b: number) => {
@@ -569,7 +637,10 @@ describe("«Cargar muchos» con la IA", () => {
     // El rubro y su dato se usan juntos.
     const material = carried.proposals.find((p: { field: string }) => p.field === "field:material")
     const used = await call("rosa", "POST", `${base}/ai/proposals/${material.id}/use`, {})
-    expect(used.json.result).toMatchObject({ industry: "footwear", industryData: { material: "Lona" } })
+    expect(used.json.result).toMatchObject({
+      industry: "footwear",
+      industryData: { material: "Lona" },
+    })
     const [look] = await db.ownerDb
       .select()
       .from(productColor)

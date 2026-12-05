@@ -4,10 +4,13 @@ import {
   type Db,
   type IndustryKey,
   isOwnIndustry,
+  MAX_OCCASION,
+  MAX_OCCASIONS,
   MAX_PHOTO_BYTES,
   MAX_PRODUCT_KEYWORDS,
   MAX_PRODUCT_OPTIONS,
   MAX_PRODUCT_PHOTOS,
+  MAX_TAGLINE,
   type PhotoType,
   PRODUCT_INDUSTRIES,
   PRODUCT_RELATIONS,
@@ -186,6 +189,29 @@ const packageInput = z
 const keywordsInput = z
   .array(z.string().trim().min(1).max(40, "Máximo 40 caracteres"))
   .max(MAX_PRODUCT_KEYWORDS, `Hasta ${MAX_PRODUCT_KEYWORDS} palabras`)
+  .transform((list) =>
+    list.filter((word, i) => list.findIndex((other) => sameText(other, word)) === i),
+  )
+
+/** La frase de venta (D1): una línea; vacía, no hay. */
+export const taglineInput = z
+  .string()
+  .trim()
+  .max(MAX_TAGLINE, `Máximo ${MAX_TAGLINE} caracteres`)
+  .nullable()
+  .transform((t) => t?.replace(/\s+/g, " ") || null)
+
+/** «Ideal para» (D9): ocasiones cortas, sin repetir, en su orden. */
+export const occasionsInput = z
+  .array(
+    z
+      .string()
+      .trim()
+      .min(1, "Escribe la ocasión")
+      .max(MAX_OCCASION, `Máximo ${MAX_OCCASION} caracteres`)
+      .transform((t) => t.replace(/\s+/g, " ")),
+  )
+  .max(MAX_OCCASIONS, `Hasta ${MAX_OCCASIONS} ocasiones`)
   .transform((list) =>
     list.filter((word, i) => list.findIndex((other) => sameText(other, word)) === i),
   )
@@ -369,6 +395,8 @@ export const productPatch = z
     status: statusInput,
     package: packageInput,
     keywords: keywordsInput,
+    tagline: taglineInput,
+    occasions: occasionsInput,
     web: webInput.partial(),
     /**
      * La versión de la ficha que vio la pantalla (su `updatedAt`). Si otra pestaña o persona la
@@ -855,6 +883,8 @@ export async function detailIn(tx: Db, storeId: string, productId: string) {
     template,
     package: pkg,
     keywords: row.keywords,
+    tagline: row.tagline,
+    occasions: row.occasions,
     web: { visible: row.webVisible, slug: row.webSlug },
     questions: questionRows.map((q) => ({
       id: q.id,
@@ -1272,6 +1302,8 @@ export async function updateProductIn(
         }
       : {}),
     ...(patch.keywords !== undefined ? { keywords: patch.keywords } : {}),
+    ...(patch.tagline !== undefined ? { tagline: patch.tagline } : {}),
+    ...(patch.occasions !== undefined ? { occasions: patch.occasions } : {}),
     ...(patch.web?.visible !== undefined ? { webVisible: patch.web.visible } : {}),
     ...(patch.web?.slug !== undefined ? { webSlug: patch.web.slug } : {}),
     ...(patch.wholesale !== undefined
@@ -1458,6 +1490,8 @@ export function sheetOf(detail: ProductDetail) {
     status,
     package: detail.package,
     keywords: detail.keywords,
+    tagline: detail.tagline,
+    occasions: detail.occasions,
     web: detail.web,
   }
 }

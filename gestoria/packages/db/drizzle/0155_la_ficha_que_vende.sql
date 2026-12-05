@@ -1,0 +1,8 @@
+ALTER TABLE "ai_proposal" DROP CONSTRAINT "ai_proposal_check";--> statement-breakpoint
+ALTER TABLE "product" ADD COLUMN "tagline" text;--> statement-breakpoint
+ALTER TABLE "product" ADD COLUMN "occasions" text[] DEFAULT '{}'::text[] NOT NULL;--> statement-breakpoint
+ALTER TABLE "ai_proposal" ADD CONSTRAINT "ai_proposal_check" CHECK (state IN ('proposed','used','changed','discarded') and "ai_proposal"."field" ~ '^(name|category|industry|new_type|tagline|occasions|description|keywords|color|group|(field|question):[a-z][a-z0-9_]{0,39})$' and char_length("ai_proposal"."reason") between 1 and 300 and ("ai_proposal"."value" is null or octet_length("ai_proposal"."value"::text) <= 8000) and ("ai_proposal"."applied_value" is null or octet_length("ai_proposal"."applied_value"::text) <= 8000) and ("ai_proposal"."state" = 'proposed') = ("ai_proposal"."decided_at" is null) and ("ai_proposal"."decided_at" is null) = ("ai_proposal"."decided_by" is null) and ("ai_proposal"."product_id" is not null or "ai_proposal"."item_id" is not null or "ai_proposal"."load_id" is not null));--> statement-breakpoint
+ALTER TABLE "product" ADD CONSTRAINT "product_tagline_check" CHECK ("product"."tagline" is null or char_length(btrim("product"."tagline")) between 1 and 140);--> statement-breakpoint
+ALTER TABLE "product" ADD CONSTRAINT "product_occasions_check" CHECK (cardinality("product"."occasions") <= 8 and char_length(array_to_string("product"."occasions", '')) <= 240);--> statement-breakpoint
+-- La frase de venta y «Ideal para» se editan desde la ficha (lienzo «La ficha que vende»).
+GRANT UPDATE (tagline, occasions) ON product TO gestoria_app;

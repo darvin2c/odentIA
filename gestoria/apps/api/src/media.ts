@@ -769,7 +769,7 @@ export async function shownMediaIn(
     .where(and(eq(productPhoto.productId, productId), eq(productPhoto.storeId, storeId)))
     .orderBy(asc(productPhoto.position), asc(productPhoto.createdAt))
   const colors = await db
-    .select({ id: productColor.id, value: productColor.value })
+    .select({ id: productColor.id, value: productColor.value, photoId: productColor.photoId })
     .from(productColor)
     .where(and(eq(productColor.productId, productId), eq(productColor.storeId, storeId)))
   const colorName = (id: string | null) => colors.find((c) => c.id === id)?.value ?? null
@@ -785,6 +785,12 @@ export async function shownMediaIn(
         .map(async (p) => ({
           id: p.id,
           color: colorName(p.colorId),
+          /**
+           * Los colores que eligieron esta foto como la suya («la que manda Sofi»): al elegir uno
+           * en la vitrina, va primero aunque la foto no esté marcada de ese color (el negro que
+           * mostraba la foto marrón).
+           */
+          chosenFor: colors.filter((c) => c.photoId === p.id).map((c) => c.value),
           width: p.width,
           height: p.height,
           thumbnail: await sign(copyKey(p.objectKey!, "thumbnail", p)),

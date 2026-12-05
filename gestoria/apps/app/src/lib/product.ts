@@ -164,6 +164,10 @@ export interface Sheet {
   template: TemplateField[]
   package: PackageSize
   keywords: string[]
+  /** La frase de venta (lienzo «La ficha que vende», D1); nula: no tiene. */
+  tagline: string | null
+  /** «Ideal para» (D9): ocasiones cortas, en su orden. */
+  occasions: string[]
   web: { visible: boolean; slug: string | null }
   questions: SheetQuestion[]
   readiness: Readiness
@@ -257,6 +261,8 @@ export interface Draft {
   industryData: Record<string, IndustryValue | null>
   package: PackageSize
   keywords: string[]
+  tagline: string
+  occasions: string[]
   web: { visible: boolean; slug: string | null }
   wholesale: QuantityPrice | null
   comboPercentOff: number | null
@@ -405,6 +411,8 @@ export function draftOf(sheet: Sheet, grid: Grid | null = gridOf(sheet)): Draft 
     industryData: { ...sheet.industryData },
     package: { ...sheet.package },
     keywords: [...sheet.keywords],
+    tagline: sheet.tagline ?? "",
+    occasions: [...sheet.occasions],
     web: { ...sheet.web },
     wholesale: sheet.wholesale ? { ...sheet.wholesale } : null,
     comboPercentOff: sheet.comboPercentOff,
@@ -439,6 +447,8 @@ export const PATCH_FIELDS = [
   "industryData",
   "package",
   "keywords",
+  "tagline",
+  "occasions",
   "web",
   "wholesale",
   "comboPercentOff",
@@ -798,6 +808,8 @@ export const FIELD_NAMES: Record<string, string> = {
   industryData: "los datos del rubro",
   package: "el paquete",
   keywords: "cómo la buscan",
+  tagline: "la frase de venta",
+  occasions: "para qué es ideal",
   web: "el catálogo web",
   wholesale: "el precio por mayor",
   comboPercentOff: "el combo",
