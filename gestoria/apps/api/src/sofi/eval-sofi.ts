@@ -342,6 +342,9 @@ async function buildStore(
       min?: number
       /** «Otras palabras con que la buscan» (lienzo de la ficha y la vitrina, tablero 06). */
       keywords?: string[]
+      /** La frase de venta e «Ideal para», como los escribe la IA (lienzo «La ficha que vende»). */
+      tagline?: string
+      occasions?: string[]
     },
     options: { name: string; values: string[] }[],
     variants: { values: string[]; stock: number; price?: number }[],
@@ -356,6 +359,8 @@ async function buildStore(
         listPriceCents: fields.list,
         minPriceCents: fields.min ?? null,
         keywords: fields.keywords ?? [],
+        ...(fields.tagline ? { tagline: fields.tagline } : {}),
+        ...(fields.occasions ? { occasions: fields.occasions } : {}),
         options,
       })
       .returning({ id: product.id })
@@ -389,6 +394,8 @@ async function buildStore(
       category: "Zapatillas",
       description: "Cuero sintético, planta de goma. Horma normal: pide tu talla de siempre.",
       list: 12900,
+      tagline: "La zapatilla que va con todo, del trabajo al fin de semana.",
+      occasions: ["Diario", "Caminar", "Fin de semana"],
       min: 10000,
     },
     [
@@ -416,6 +423,8 @@ async function buildStore(
       category: "Sandalias",
       description: "Taco bajo de 3 cm, correa ajustable con hebilla. Suela antideslizante.",
       list: 8900,
+      tagline: "Taco bajo para estar de pie horas sin cansarte.",
+      occasions: ["Matrimonio", "Fiesta", "Verano"],
     },
     [
       { name: "Color", values: ["negra", "beige"] },
@@ -455,6 +464,8 @@ async function buildStore(
       category: "Mocasines",
       description: "Gamuza sintética, sin cordones. Ideal para oficina.",
       list: 14900,
+      tagline: "El mocasín que te lleva de la oficina a la cena sin cambiarte.",
+      occasions: ["Oficina", "Una cena", "Reuniones"],
       min: 13000,
     },
     [{ name: "Talla", values: sizes(38, 42) }],
