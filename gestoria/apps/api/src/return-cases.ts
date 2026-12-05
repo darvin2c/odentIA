@@ -839,7 +839,9 @@ function cardText(
     check.dueCents > 0
       ? `${money(check.dueCents)} por cobrar`
       : check.moneyCents > 0
-        ? `${money(check.moneyCents)} ${check.money === "store_credit" ? "a su favor" : "por devolver"}`
+        ? check.moneyChoice
+          ? `${money(check.moneyCents)} como elija: saldo a favor o su dinero`
+          : `${money(check.moneyCents)} ${check.money === "store_credit" ? "a su favor" : "por devolver"}`
         : kase.kind === "exchange"
           ? "mismo precio"
           : "sin dinero que devolver"
@@ -1398,9 +1400,12 @@ function casePathOf(
     id ? (names.get(id) ?? agentName(id) ?? "Alguien del equipo") : ""
   const done = (id: string | null, at: Date | null, text: string | null = null) =>
     id && at ? { name: who(id), at: at.toISOString(), text } : null
+  // Con «ella elige» sin respuesta, no se da nada por hecho: se pregunta al revisar.
   const money = check?.moneyCents
-    ? check.money === "store_credit"
-      ? "Saldo a favor"
+    ? check.moneyChoice
+      ? "Saldo a favor o su dinero"
+      : check.money === "store_credit"
+        ? "Saldo a favor"
       : "Dinero devuelto"
     : null
   const final = kase.kind === "exchange" && !money ? "Cambio enviado" : (money ?? "Cerrado")
@@ -1503,6 +1508,8 @@ function casePathOf(
               }
             : final === "Saldo a favor"
               ? { name: "gestorIA", when: "Al revisar" }
+              : final === "Saldo a favor o su dinero"
+                ? { name: "Una persona", when: "Al revisar, con lo que elija" }
               : {
                   name: ctx.paidByLink ? "La pasarela" : "Una persona",
                   when:
@@ -1799,6 +1806,9 @@ function approvedWords(
         ? "Te esperamos en la tienda."
         : "Mándalo por una empresa de envíos y pásanos el número de envío.",
     check.dueCents > 0 ? `Falta pagar ${formatMoney(check.dueCents, currency)}.` : "",
+    check.moneyChoice && check.moneyCents > 0
+      ? `Por lo que pagaste (${formatMoney(check.moneyCents, currency)}), ¿prefieres saldo a favor para otra compra o que te devolvamos tu dinero? Dinos por aquí.`
+      : "",
   ]
   return parts.filter(Boolean).join(" ")
 }
@@ -2170,6 +2180,8 @@ export const caseReviewInput = z.object({
     )
     .min(1)
     .max(30),
+  /** Con «ella elige» sin respuesta: lo que eligió, para darle lo que pagó. */
+  wants: z.enum(["original_method", "store_credit"]).nullish(),
   notify: notifyInput,
 })
 
@@ -2194,6 +2206,18 @@ export async function reviewCaseIn(
 ) {
   const kase = await caseIn(tx, storeId, caseId, true)
   if (kase.state !== "received" || !kase.exchangeOrderId) throw caseStateError(kase)
+  // «Ella elige» y no respondió: gestorIA no elige por ella; la persona anota lo que eligió.
+  const terms = kase.terms as PolicyCheck | null
+  if (terms?.moneyChoice && terms.moneyCents > 0) {
+    if (!input.wants)
+      throw new StoreError(400, "VALIDATION_ERROR", "Anota cómo recupera lo que pagó", {
+        wants: "¿Saldo a favor o su dinero? Lo que ella eligió",
+      })
+    await tx
+      .update(returnCase)
+      .set({ terms: { ...terms, money: input.wants, moneyChoice: false } })
+      .where(eq(returnCase.id, kase.id))
+  }
   const exchange = await lockOrder(tx, storeId, kase.exchangeOrderId)
   const back = await tx
     .select()
@@ -2674,6 +2698,8 @@ export const caseNoticeInput = z.object({
   decision: z.enum(["yes", "no"]).nullish(),
   note: z.string().trim().max(300).nullish(),
   via: z.enum(["original_method", "gateway"]).nullish(),
+  /** Al revisar con «ella elige» sin respuesta: lo que eligió (`caseReviewInput.wants`). */
+  wants: z.enum(["original_method", "store_credit"]).nullish(),
   methodId: z
     .union([z.uuid(), z.literal("")])
     .nullish()
@@ -2714,17 +2740,20 @@ export async function caseNoticeIn(
   const overCents = exchange ? (await balanceIn(tx, exchange)).overCents : 0
   if (input.action === "review") {
     // Con saldo a favor, lo que sobra queda en su ficha, con su vencimiento según la política.
+    // «Ella elige» sin marcar todavía: el aviso no dice nada del dinero hasta que se anote.
+    const pending = check?.moneyChoice && check.moneyCents > 0 && !input.wants
+    const money = check?.moneyChoice ? input.wants : check?.money
     const credit =
-      check?.money === "store_credit" &&
+      money === "store_credit" &&
       overCents > 0 &&
       original.customerId &&
       (await shownCustomerId(tx, original.customerId))
-        ? { cents: overCents, expiresAt: creditExpiry(now, check.creditMonths) }
+        ? { cents: overCents, expiresAt: creditExpiry(now, check?.creditMonths ?? null) }
         : null
     return {
       text: reviewedNotice(n, currency, store.timeZone, {
         credit,
-        overCents: credit ? 0 : overCents,
+        overCents: credit || pending ? 0 : overCents,
       }),
     }
   }

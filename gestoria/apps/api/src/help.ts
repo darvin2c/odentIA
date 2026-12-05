@@ -886,7 +886,7 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
           "Viene la recomendada para lo que vendes. Apagar una tarjeta vale al momento, con «Deshacer»; encenderla abre sus detalles. En «Cambio» eliges hasta cuándo, cuánto le cuesta a ella (nada, el envío del cambio o un monto fijo por cambio) y qué pasa si lo nuevo cuesta más o menos. En «Devolución» eliges hasta cuándo, cómo recupera lo que pagó (saldo a favor, su dinero o que ella elija) y quién paga el recojo. «Así lo leerá tu clienta» cambia mientras eliges.",
           "Hasta que toques «Usar esta política», Sofi no promete cambios ni devoluciones y tu tienda en línea no muestra nada de cambios. Desde entonces, tu clienta lee lo mismo en tu tienda en línea, el carrito, su pedido y con Sofi. Los cambios ya aprobados no cambian.",
           "«Productos con otra regla»: una categoría o un producto sin cambio ni devolución, solo cambio, cambio o devolución con saldo a favor, otro plazo o con una condición tuya. Lo vendido conserva la regla con que se vendió. «✦ Mejorar» ordena tu nota con IA; si la nota promete algo que tu política no da, te avisa y no se muestra.",
-          "Revisar lo que volvió y devolver el dinero siempre lo hace una persona.",
+          "Revisar lo que volvió y devolver el dinero siempre lo hace una persona. Si tu política deja que ella elija y no dijo qué prefiere, el aviso de aprobación se lo pregunta y, al revisar, anotas si eligió saldo a favor o su dinero: gestorIA no elige por ella.",
         ],
         needs: "settings",
         screen: "politica",

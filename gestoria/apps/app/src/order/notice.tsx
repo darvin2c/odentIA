@@ -44,6 +44,8 @@ export interface CaseNoticeAsk {
   decision?: "yes" | "no"
   note?: string
   via?: "original_method" | "gateway"
+  /** Al revisar con «ella elige»: lo que eligió. */
+  wants?: "store_credit" | "original_method"
   /** «Ya lo devolví»: el medio con que se devolvió, para decirlo en el aviso. */
   methodId?: string | null
 }
