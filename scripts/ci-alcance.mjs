@@ -11,15 +11,15 @@
 // - Este script se prueba a sí mismo cada vez que corre (`comprobarReglas`, abajo): si una
 //   regla deja de dar lo esperado en sus ejemplos, falla el job `alcance` y con él todo el CI.
 //   Por eso un cambio solo suyo no corre las apps: lo que lo prueba es esa comprobación.
-// - Un archivo fuera de apps/, packages/, e2e/, admin/ y shared/ (CI, Dockerfile, compose,
+// - Un archivo fuera de clinics/, admin/, shared/ y gestoria/ (CI, Dockerfile, compose,
 //   infra, raíz, turbo.json, lockfile): corre todo. No se sabe qué toca.
 // - Si no hay base comparable: corre todo.
 // - Lo demás: solo los paquetes afectados según el grafo de turbo (el paquete cambiado
 //   y todo lo que depende de él).
 // - Los recorridos E2E: si todo lo que cambió está en la carpeta de la administración
 //   (admin/), solo los suyos y los de las clínicas que abren sus pantallas (proyecto `admin`
-//   de Playwright, `ALSO_ADMIN` en e2e/playwright.config.ts), en una parte; si no, todos,
-//   en tres. El cobro y el soporte viven todavía en packages/ y apps/api, así que siguen
+//   de Playwright, `ALSO_ADMIN` en clinics/e2e/playwright.config.ts), en una parte; si no, todos,
+//   en tres. El cobro y el soporte viven todavía en clinics/packages y clinics/apps/api, así que siguen
 //   corriendo todo (lienzo A, paso 0).
 // - gestorIA (gestoria/, ADR 0203) es otro sistema: sus paquetes no los usa nadie más, así que un
 //   cambio solo suyo prueba lo suyo y no corre los recorridos E2E ni despliega las clínicas. Un
@@ -55,11 +55,11 @@ function baseDelCambio() {
 // el compose de desarrollo (el CI y E2E no lo usan; la base de pruebas sí, y por eso
 // infra/dev/postgres no está aquí); y este script, que se prueba solo.
 const SOLO_DOCS =
-  /^(docs\/|\.agents\/|\.claude\/|\.vscode\/|AGENTS\.md$|README\.md$|skills-lock\.json$|\.gitignore$|infra\/dev\/compose\.yaml$|scripts\/ci-alcance\.mjs$|gestoria\/AGENTS\.md$|(apps|packages|admin\/apps|shared\/packages|gestoria\/apps|gestoria\/packages)\/[^/]+\/AGENTS\.md$)/
+  /^(docs\/|\.agents\/|\.claude\/|\.vscode\/|AGENTS\.md$|README\.md$|skills-lock\.json$|\.gitignore$|infra\/dev\/compose\.yaml$|scripts\/ci-alcance\.mjs$|gestoria\/AGENTS\.md$|(clinics\/apps|clinics\/packages|admin\/apps|shared\/packages|gestoria\/apps|gestoria\/packages)\/[^/]+\/AGENTS\.md$)/
 // Donde turbo sabe qué paquete cambió.
 // En admin/ y shared/, solo dentro de un paquete: lo suelto en esas carpetas corre todo.
 const EN_PAQUETES =
-  /^((apps|packages|e2e)\/|admin\/(apps\/[^/]+|e2e)\/|shared\/packages\/[^/]+\/|gestoria\/(apps|packages)\/[^/]+\/)/
+  /^(clinics\/(apps|packages|e2e)\/|admin\/(apps\/[^/]+|e2e)\/|shared\/packages\/[^/]+\/|gestoria\/(apps|packages)\/[^/]+\/)/
 // Lo suelto de gestorIA (Dockerfile, compose, infra): es de su servidor.
 const GESTORIA_SUELTO = /^gestoria\//
 const ES_GESTORIA = (nombre) => nombre.startsWith("@gestoria/")
@@ -292,7 +292,7 @@ function comprobarReglas() {
   espera(
     "configuración local",
     tipo([
-      "apps/api/AGENTS.md",
+      "clinics/apps/api/AGENTS.md",
       "skills-lock.json",
       ".gitignore",
       ".vscode/settings.json",
@@ -300,10 +300,10 @@ function comprobarReglas() {
     ]),
     "nada",
   )
-  espera("una app", tipo(["apps/panel/src/main.tsx"]), "paquetes")
+  espera("una app", tipo(["clinics/apps/panel/src/main.tsx"]), "paquetes")
   espera(
     "este script con una app",
-    tipo(["scripts/ci-alcance.mjs", "apps/api/src/index.ts"]),
+    tipo(["scripts/ci-alcance.mjs", "clinics/apps/api/src/index.ts"]),
     "paquetes",
   )
   espera("lo suelto de gestorIA", clasificar(["gestoria/Dockerfile"]), {
@@ -318,7 +318,7 @@ function comprobarReglas() {
   )
   espera(
     "administración y API",
-    clasificar(["admin/apps/web/src/x.ts", "apps/api/src/x.ts"]).soloAdmin,
+    clasificar(["admin/apps/web/src/x.ts", "clinics/apps/api/src/x.ts"]).soloAdmin,
     false,
   )
   for (const f of [

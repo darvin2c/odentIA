@@ -7,7 +7,7 @@ El catálogo que supervisa la voz clínica en odentIA. Cada proceso trae dónde 
 - **Comprobaciones:** cada una se marca como cumple, no cumple o no se pudo ver.
 - **Ya falló:** errores que encontraron rondas anteriores y se corrigieron; si vuelven, es una regresión y va como alta.
 - **Huecos conocidos:** lo que faltaba la última vez que se leyó el código. La voz mira si sigue faltando y cuánto le cuesta al odontólogo o al paciente; un hueco no es un hallazgo solo por estar en esta lista.
-- **Rutas abreviadas:** `S` = `packages/services/src/`, `CA` = `packages/clinic-app/src/components/patient/`, `DA` = `apps/dental-clinic/src/`, `D` = `packages/dental/src/`, `C` = `packages/clinical/src/`, `DB` = `packages/db/src/schema/`.
+- **Rutas abreviadas:** `S` = `clinics/packages/services/src/`, `CA` = `clinics/packages/clinic-app/src/components/patient/`, `DA` = `clinics/apps/dental-clinic/src/`, `D` = `clinics/packages/dental/src/`, `C` = `clinics/packages/clinical/src/`, `DB` = `clinics/packages/db/src/schema/`.
 - **La lista crece:** se suma lo que la ronda encuentre y no esté aquí («Para el catálogo» en `voces.md`). Los números de línea cambian, así que se buscan por el nombre.
 
 La atención, la ficha y los documentos son comunes con latidIA (ADR 0079). Lo que cambia en odentIA vive en `DA/product/dental/`, `D/` y `S/dental/`.
@@ -253,7 +253,7 @@ Fuentes que se suman: Little y Falace, *Dental Management of the Medically Compr
 
 ## P-ODO-30 Guías y plantillas públicas de la web
 
-**Dónde:** las guías de odentIA (`apps/web/src/lib/guides/`, molde `apps/web/src/components/guides/GuidePage.astro`) y sus plantillas en PDF (`packages/services/src/blank-sheets.ts`, en `apps/web/public/guias/`).
+**Dónde:** las guías de odentIA (`clinics/apps/web/src/lib/guides/`, molde `clinics/apps/web/src/components/guides/GuidePage.astro`) y sus plantillas en PDF (`clinics/packages/services/src/blank-sheets.ts`, en `clinics/apps/web/public/guias/`).
 
 - [ ] Lo que enseña la guía coincide con lo que dibuja la app: colores, siglas, aspa, recuadro de la corona y línea de la endodoncia.
 - [ ] La figura de las caras coincide con la hoja que se descarga: vestibular hacia afuera, arriba en los dientes de arriba y abajo en los de abajo.
@@ -627,7 +627,7 @@ Fuentes que se suman: NTS 139-MINSA/2018/DGAIN, 5.3.3; HL7 FHIR `Provenance` y `
 
 ## P-ODO-20 Quién ve lo clínico
 
-**Dónde:** `packages/auth/src/permissions.ts` y `S/clinical-access.ts`.
+**Dónde:** `clinics/packages/auth/src/permissions.ts` y `S/clinical-access.ts`.
 
 - [ ] Recepción y caja nunca ven lo clínico; recepción solo ve las alergias activas.
 - [ ] Solo quien lleva la atención la edita; otro profesional la toma con registro.
@@ -702,7 +702,7 @@ Flujos que un odontólogo hace a menudo y que no tienen un camino propio en el c
 
 ### P-ODO-27 Sedación consciente, óxido nitroso y anestesia general
 
-La biblioteca ofrece estos servicios (`packages/db/seeds/biblioteca.csv`), pero no hay dónde registrar cómo se hicieron.
+La biblioteca ofrece estos servicios (`clinics/packages/db/seeds/biblioteca.csv`), pero no hay dónde registrar cómo se hicieron.
 
 - [ ] Ayuno, monitoreo (saturación, frecuencia y presión durante el procedimiento), fármaco y dosis, y criterios de alta.
 - [ ] Su consentimiento propio.

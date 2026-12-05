@@ -7,9 +7,9 @@ import { createHmac, randomUUID } from "node:crypto"
 import { adminStaff } from "@odentia/db/schema/admin-core"
 import { orgProfile } from "@odentia/db/schema/org"
 import { eq } from "drizzle-orm"
-import { accountClient } from "../../e2e/admin"
-import { hostUrl } from "../../e2e/env"
-import { expect, test } from "../../e2e/fixtures"
+import { accountClient } from "../../clinics/e2e/admin"
+import { hostUrl } from "../../clinics/e2e/env"
+import { expect, test } from "../../clinics/e2e/fixtures"
 
 const ADMIN = hostUrl("admin")
 

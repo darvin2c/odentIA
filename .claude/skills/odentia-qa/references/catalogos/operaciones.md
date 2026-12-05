@@ -2,7 +2,7 @@
 
 Catálogo de la voz de desarrollo: lo que cada operación de negocio debe cumplir siempre y cómo ya falló. Es el piso, no el techo: se revisa comprobación por comprobación en las operaciones que el área toca, y además la voz arma sus casos y hace sus giras. Crece con lo que cada recorrido devuelve en «Para mi catálogo» y con lo que se le escapó a la mesa, y se poda cuando algo deja de existir o dos comprobaciones dicen lo mismo. No es un inventario del código: funciones, tablas y permisos se leen del código; aquí va lo que el código no dice solo. «Dónde» nombra el archivo por el que se empieza a leer, sin líneas.
 
-Rutas: `S` = `packages/services/src/`, `API` = `apps/api/src/routes/`, `P` = `packages/auth/src/permissions.ts`. Productos: odentIA (dental), latidIA (médico) y vistIA (óptica).
+Rutas: `S` = `clinics/packages/services/src/`, `API` = `clinics/apps/api/src/routes/`, `P` = `clinics/packages/auth/src/permissions.ts`. Productos: odentIA (dental), latidIA (médico) y vistIA (óptica).
 
 ## O-GEN-01 Lo que vale para toda operación
 
@@ -456,7 +456,7 @@ Rutas: `S` = `packages/services/src/`, `API` = `apps/api/src/routes/`, `P` = `pa
 
 ## O-WEB-01 Una escena de la web que se mueve sola
 
-**Dónde:** `apps/web/src/lib/steady.ts` (`useSteadyHeight`), `.fit`/`.fit-ghost` en `apps/web/src/styles/web.css`, cada demostración de `apps/web/src/components/**`; se comprueba con `apps/web/scripts/quietud.mjs`.
+**Dónde:** `clinics/apps/web/src/lib/steady.ts` (`useSteadyHeight`), `.fit`/`.fit-ghost` en `clinics/apps/web/src/styles/web.css`, cada demostración de `clinics/apps/web/src/components/**`; se comprueba con `clinics/apps/web/scripts/quietud.mjs`.
 
 - [ ] Lo que se toca no se corre mientras nadie toca nada: al cargar, a 390, 820 y 1440 px.
 - [ ] Tampoco al girar el teléfono o cambiar el ancho de la ventana a mitad de la animación.
@@ -469,7 +469,7 @@ Rutas: `S` = `packages/services/src/`, `API` = `apps/api/src/routes/`, `P` = `pa
 
 ## O-WEB-02 Formularios públicos de la web (la solicitud y el aviso de una guía)
 
-**Dónde:** `S/saas-founders.ts` (`submitWaitlistRequest`), `S/web-contacts.ts` (`submitWebContact`), `S/admin-clients.ts` (`clientForWaitlistRequest`, `clientForWebContact`), `API/public-founders.ts`, `apps/web/src/components/founders/` y `apps/web/src/components/guides/GuideDownloads.tsx`.
+**Dónde:** `S/saas-founders.ts` (`submitWaitlistRequest`), `S/web-contacts.ts` (`submitWebContact`), `S/admin-clients.ts` (`clientForWaitlistRequest`, `clientForWebContact`), `API/public-founders.ts`, `clinics/apps/web/src/components/founders/` y `clinics/apps/web/src/components/guides/GuideDownloads.tsx`.
 
 - [ ] La web se publica antes que la API: un dato nuevo del envío no hace que la API anterior lo rechace (con `strictObject`, va en la dirección o la API lo acepta en una entrega previa).
 - [ ] Un correo a una dirección que escribió el visitante sale una vez por buzón y día (la «+etiqueta» y los puntos de Gmail no cuentan como otro), con los topes guardados en la base; el cuerpo es solo JSON.
@@ -489,7 +489,7 @@ Rutas: `S` = `packages/services/src/`, `API` = `apps/api/src/routes/`, `P` = `pa
 
 ## O-WEB-03 Páginas de la web armadas desde datos (guías)
 
-**Dónde:** `apps/web/astro.config.mjs` (mapa del sitio), `apps/web/src/lib/product-pages.json`, `apps/web/src/lib/product.ts` (`servesPage`), `apps/web/src/lib/guides/`.
+**Dónde:** `clinics/apps/web/astro.config.mjs` (mapa del sitio), `clinics/apps/web/src/lib/product-pages.json`, `clinics/apps/web/src/lib/product.ts` (`servesPage`), `clinics/apps/web/src/lib/guides/`.
 
 - [ ] Cada guía sale en el mapa del sitio con su dirección real y la fecha de su archivo, nunca como `/[slug]`.
 - [ ] Una página que es solo de un producto da 404 en las otras webs y no sale en su mapa; lo de `public/` se sirve en todas. En local, la otra web se arma con su producto: un Host distinto contra el mismo servidor sirve siempre la de odentIA y no prueba nada.
@@ -557,7 +557,7 @@ Un caso por operación, dicho como estado del dato. Se recorren en el código y,
 ## Soporte
 
 ### O-SOP-01 Dar, usar y quitar un acceso temporal de soporte
-**Dónde:** `S/admin-support.ts` (`grantSupportAccess`, `revokeSupportAccess`, `giveSupportAccessFromHelp`, `setSupportCaseStatus`), `S/support-session.ts`, `API/help.ts`, `apps/api/src/lib/support-session.ts`, `S/clinic-notices.ts`.
+**Dónde:** `S/admin-support.ts` (`grantSupportAccess`, `revokeSupportAccess`, `giveSupportAccessFromHelp`, `setSupportCaseStatus`), `S/support-session.ts`, `API/help.ts`, `clinics/apps/api/src/lib/support-session.ts`, `S/clinic-notices.ts`.
 - [ ] Un solo permiso vigente por clínica, también con dos envíos a la vez; repetir el envío no abre otro caso.
 - [ ] Quitarlo, que venza, resolver el caso o que quien lo dio deje de poder darlo cortan todo lo que abría, también un archivo ya abierto. La franja de la clínica lo refleja en ese momento.
 - [ ] Dar, quitar y cada forma de terminar quedan con quién y por qué, en el caso y en Actividad del equipo.

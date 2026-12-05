@@ -241,13 +241,13 @@ up() {
   # Las apps.
   echo "apps…"
   export NODE_OPTIONS="--use-system-ca --require $(cygpath -w "$TOOLS/localhost-dns.cjs")"
-  (cd "$REPO/apps/api" && PORT=$API exec npx tsx watch src/index.ts) > "$R/api.log" 2>&1 &
+  (cd "$REPO/clinics/apps/api" && PORT=$API exec npx tsx watch src/index.ts) > "$R/api.log" 2>&1 &
   if [[ " $sistemas " == *" odentia "* ]]; then
-    (cd "$REPO/apps/panel" && PORT=$PANEL exec npx vite dev --port "$PANEL" --strictPort) > "$R/panel.log" 2>&1 &
-    (cd "$REPO/apps/dental-clinic" && PORT=$DENTAL exec npx vite dev --port "$DENTAL" --strictPort) > "$R/clinica.log" 2>&1 &
+    (cd "$REPO/clinics/apps/panel" && PORT=$PANEL exec npx vite dev --port "$PANEL" --strictPort) > "$R/panel.log" 2>&1 &
+    (cd "$REPO/clinics/apps/dental-clinic" && PORT=$DENTAL exec npx vite dev --port "$DENTAL" --strictPort) > "$R/clinica.log" 2>&1 &
   fi
   if [[ " $sistemas " == *" web "* ]]; then
-    (cd "$REPO/apps/web" && PORT=$WEB exec npx astro dev --port "$WEB") > "$R/web.log" 2>&1 &
+    (cd "$REPO/clinics/apps/web" && PORT=$WEB exec npx astro dev --port "$WEB") > "$R/web.log" 2>&1 &
   fi
 
   # Listo cuando cada parte responde por el proxy (la primera carga de vite tarda).

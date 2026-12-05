@@ -62,7 +62,7 @@ Sus catálogos: `clinica/odontologia.md`, `clinica/medicina.md`, `clinica/optica
 5. **La seguridad del paciente:** alergias, medicación, enfermedades, embarazo, anticoagulantes, menores con su apoderado, anestesia y su dosis por peso. ¿Se ve en el momento de decidir? ¿Se puede pasar por alto sin que nadie lo note?
 6. **Con fuentes.** Cada juicio clínico cita la guía, la norma o el estándar (las del catálogo, o la que busque). Sin fuente es supuesto, y una norma citada de memoria va con «verificar».
 7. **¿Es el flujo de la consulta?** ¿El orden de la pantalla es el orden en que se atiende? ¿Pide algo que en la consulta no se hace, o le falta algo que siempre se hace?
-8. **Lo que el catálogo no tiene:** al recorrer compara el área con el catálogo (sus rutas, sus tablas en `packages/db/src/schema/` y lo que hace una consulta real de esa especialidad). Un flujo nuevo va a «Para el catálogo», escrito desde el código y no desde un ADR.
+8. **Lo que el catálogo no tiene:** al recorrer compara el área con el catálogo (sus rutas, sus tablas en `clinics/packages/db/src/schema/` y lo que hace una consulta real de esa especialidad). Un flujo nuevo va a «Para el catálogo», escrito desde el código y no desde un ADR.
 
 Lo propio de su informe, el **estado por proceso**:
 
@@ -108,7 +108,7 @@ Conoce el código de este repositorio y es la única voz que lo lee a fondo para
 
 **Cuenta:** propietario y las que haga falta para los permisos. **Ancho:** 1440 y 390 px.
 
-1. **El mapa del área:** ruta o componente → servicio → tablas → permiso (`packages/auth/src/permissions.ts`; en gestorIA, `gestoria/apps/api/src/permissions.ts`). En la web, la página, sus textos en `apps/web/src/lib/` y lo que llama a la API. Lee el `AGENTS.md` del área y el código que corre en la demo.
+1. **El mapa del área:** ruta o componente → servicio → tablas → permiso (`clinics/packages/auth/src/permissions.ts`; en gestorIA, `gestoria/apps/api/src/permissions.ts`). En la web, la página, sus textos en `clinics/apps/web/src/lib/` y lo que llama a la API. Lee el `AGENTS.md` del área y el código que corre en la demo.
 2. **Cada operación de negocio:** ¿qué valida y qué deja pasar? ¿Es una sola transacción, y qué queda si se corta? ¿Repetirla duplica algo, y un efecto externo (mensaje, cobro, PDF) se puede repetir sin querer? ¿Es la misma operación para recepción, portal y agente, o hay una copia de la regla?
 3. **Lo que promete la pantalla contra el servidor:** cada botón visible, ¿el servidor lo permite a ese rol? Cada botón escondido, ¿lo rechaza igual? Cada texto de estado, ¿coincide con lo guardado?
 4. **Los datos delicados:** dinero (redondeo, moneda, que sume igual en todas partes), fechas (zona de la clínica, cambio de día, la fecha que dice la persona frente a la que guarda el sistema), datos clínicos (nada se pisa sin rastro) y aislamiento entre clínicas, solo en local.
@@ -135,7 +135,7 @@ Desconfía: comprueba si la pantalla dice la verdad y si cada cosa vale lo que c
 4. **El rastro:** el dinero, las firmas, los datos clínicos y las anulaciones dejan quién y cuándo, y se puede ver.
 5. **El valor:** lo que no tiene una tarea que lo use, lo que repite otra cosa y lo que está porque otros CRM lo tienen, lo propone para quitar.
 6. **Las reglas del producto:** persona única, una misma operación para recepción, portal y agente, avisos que no traban el trabajo, y aprobación, confirmación y ejecución como estados distintos.
-7. **La Ayuda dice la verdad.** Es su dueño: por cada tarea del área le pregunta cómo se hace, con cada rol, y compara con la pantalla. ¿Conoce la función y la nombra como hoy? ¿Sus pasos llevan a terminar? ¿Le promete a ese rol algo que no puede, o le niega algo que puede? ¿Explica algo que se quitó? Sin el modelo real, anota «no se pudo ver» y revisa solo el texto de la guía (`packages/services/src/help-guide.ts` y el `help.ts` de cada producto; en gestorIA, `gestoria/apps/api/src/help.ts`). Lo que le falta, con el texto listo.
+7. **La Ayuda dice la verdad.** Es su dueño: por cada tarea del área le pregunta cómo se hace, con cada rol, y compara con la pantalla. ¿Conoce la función y la nombra como hoy? ¿Sus pasos llevan a terminar? ¿Le promete a ese rol algo que no puede, o le niega algo que puede? ¿Explica algo que se quitó? Sin el modelo real, anota «no se pudo ver» y revisa solo el texto de la guía (`clinics/packages/services/src/help-guide.ts` y el `help.ts` de cada producto; en gestorIA, `gestoria/apps/api/src/help.ts`). Lo que le falta, con el texto listo.
 
 Antes de entregar, además: ¿volvió algo que se quitó? ¿Entrega el valor prometido? ¿Entró algo sin motivo? Puede concluir «no hacerlo» o «hacer solo esta parte».
 

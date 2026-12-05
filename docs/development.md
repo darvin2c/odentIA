@@ -14,13 +14,13 @@ pnpm --filter @odentia/db seed:procedures
 pnpm db:seed
 ```
 
-`seed:diagnoses` carga la CIE-11 oficial de la OMS que vive en el repositorio (`packages/db/seeds/oficiales/ICD-11/2026-01/`, el .zip tal como se descarga, verificado con su SHA-256; capítulos 01 a 25, 17 255 códigos) y la CIE-10 oficial del MINSA (`ICD-10-PE`), la lista que usa una clínica de Perú (`packages/db/seeds/oficiales/ICD-10-PE/2024-07/`, la hoja .xlsx tal como se descarga, verificada con su SHA-256; 15 037 códigos; ADR 0103). Fuera de producción carga además la semilla mínima de desarrollo de la CIE-10 de la OMS (K00–K14 y Z01.2), que no es oficial ni tiene fuente verificada. Producción la ejecuta en el servicio `migrate` de cada despliegue; sin cambios no escribe nada. Otra lista oficial se carga con su archivo (CSV, TSV, ClaML o su .zip), su SHA-256, su edición y su licencia (`DIAGNOSIS_SYSTEM`, `DIAGNOSIS_FILE`, `DIAGNOSIS_SHA256`, `DIAGNOSIS_EDITION`, `DIAGNOSIS_LICENSE`, `DIAGNOSIS_SOURCE_URL`); una edición nueva de la CIE-11, con `CIE11_FILE`, `CIE11_SHA256` y `CIE11_EDITION`, y la lista incluida no la pisa después. El archivo se rechaza si su hash no coincide. La CIE-10 en español tiene derechos de la OPS: no se incluye ni se carga completa sin su permiso escrito. Formatos y ejemplos en `packages/db/src/seed-diagnoses.ts`.
+`seed:diagnoses` carga la CIE-11 oficial de la OMS que vive en el repositorio (`clinics/packages/db/seeds/oficiales/ICD-11/2026-01/`, el .zip tal como se descarga, verificado con su SHA-256; capítulos 01 a 25, 17 255 códigos) y la CIE-10 oficial del MINSA (`ICD-10-PE`), la lista que usa una clínica de Perú (`clinics/packages/db/seeds/oficiales/ICD-10-PE/2024-07/`, la hoja .xlsx tal como se descarga, verificada con su SHA-256; 15 037 códigos; ADR 0103). Fuera de producción carga además la semilla mínima de desarrollo de la CIE-10 de la OMS (K00–K14 y Z01.2), que no es oficial ni tiene fuente verificada. Producción la ejecuta en el servicio `migrate` de cada despliegue; sin cambios no escribe nada. Otra lista oficial se carga con su archivo (CSV, TSV, ClaML o su .zip), su SHA-256, su edición y su licencia (`DIAGNOSIS_SYSTEM`, `DIAGNOSIS_FILE`, `DIAGNOSIS_SHA256`, `DIAGNOSIS_EDITION`, `DIAGNOSIS_LICENSE`, `DIAGNOSIS_SOURCE_URL`); una edición nueva de la CIE-11, con `CIE11_FILE`, `CIE11_SHA256` y `CIE11_EDITION`, y la lista incluida no la pisa después. El archivo se rechaza si su hash no coincide. La CIE-10 en español tiene derechos de la OPS: no se incluye ni se carga completa sin su permiso escrito. Formatos y ejemplos en `clinics/packages/db/src/seed-diagnoses.ts`.
 
 `.env` con finales LF: CRLF rompe su carga en sh. Los scripts tsx de db/services cargan `infra/dev/.env` con `--env-file-if-exists`; variables existentes tienen prioridad. Semilla manual determinista/idempotente, no para tests/CI.
 
-Las radiografías, las fotos y la tomografía de la demo son reales y de uso libre (Wikimedia Commons y los datos de muestra de 3D Slicer; licencia y autor en `packages/services/src/dental/demo-imaging.ts` y en el «Origen» de cada documento). La semilla las descarga la primera vez, comprueba su SHA-256 y las guarda en `.cache/demo-imaging/` (unos 28 MB); sin conexión las deja fuera y lo avisa.
+Las radiografías, las fotos y la tomografía de la demo son reales y de uso libre (Wikimedia Commons y los datos de muestra de 3D Slicer; licencia y autor en `clinics/packages/services/src/dental/demo-imaging.ts` y en el «Origen» de cada documento). La semilla las descarga la primera vez, comprueba su SHA-256 y las guarda en `.cache/demo-imaging/` (unos 28 MB); sin conexión las deja fuera y lo avisa.
 
-La semilla trae dos años de historia de Dental Smile en dos sedes (Miraflores y San Isidro, `packages/services/src/seed-reports.ts`): citas, atenciones, cobros, gastos y conversaciones para que Reportes muestre tendencias. `pnpm --filter @odentia/services bench:reports` mide cada consulta de Reportes contra esa base, sin escribir nada; la meta es menos de 300 ms por consulta.
+La semilla trae dos años de historia de Dental Smile en dos sedes (Miraflores y San Isidro, `clinics/packages/services/src/seed-reports.ts`): citas, atenciones, cobros, gastos y conversaciones para que Reportes muestre tendencias. `pnpm --filter @odentia/services bench:reports` mide cada consulta de Reportes contra esa base, sin escribir nada; la meta es menos de 300 ms por consulta.
 
 Infra definida en `infra/dev/compose.yaml`: PostgreSQL :5432, almacenamiento S3 con RustFS :9000 (consola :9001; `storage-init` crea los buckets con `infra/dev/storage-init.sh`) y Mailpit :1025/:8025. MinIO se archivó en 2026 y ya no publica imagen. En Windows lanzar `pnpm dev` desde Git Bash con pnpm en PATH; proxies Portless en 443. Panel: `app.odentia.localhost`; administración: `admin.odentia.localhost`; plataforma: `odentia.localhost`; web de marketing: `www.odentia.localhost` (`pnpm --filter @odentia/web dev`).
 
@@ -37,10 +37,10 @@ cuenta externa. Cambiar el código no crea los buzones ni acredita su entrega.
 
 ### Migraciones
 
-La historia de migraciones empieza en la base del 2026-10-24 (ADR 0088): `0000_base.sql`, generada por drizzle-kit desde `packages/db/src/schema/*.ts`, y `0001_base_reglas.sql`, con lo que el esquema TS no declara (RLS, permisos, funciones, disparadores, CHECK, vistas de Argos, colas y cron). Las 106 migraciones anteriores están en git hasta el commit `5aa7b2cc`, y las 108 de antes, hasta `405b732` (ADR 0045).
+La historia de migraciones empieza en la base del 2026-10-24 (ADR 0088): `0000_base.sql`, generada por drizzle-kit desde `clinics/packages/db/src/schema/*.ts`, y `0001_base_reglas.sql`, con lo que el esquema TS no declara (RLS, permisos, funciones, disparadores, CHECK, vistas de Argos, colas y cron). Las 106 migraciones anteriores están en git hasta el commit `5aa7b2cc`, y las 108 de antes, hasta `405b732` (ADR 0045).
 
 - Un cambio de tablas se hace en `schema/*.ts` y se genera con `pnpm db:generate`; una regla a mano va en un archivo nuevo con el número siguiente.
-- Cada entrada nueva de `meta/_journal.json` lleva un `when` mayor que la anterior: el migrador salta en silencio las fechas anteriores a la última aplicada. `packages/db/src/journal.test.ts` lo comprueba sin base de datos.
+- Cada entrada nueva de `meta/_journal.json` lleva un `when` mayor que la anterior: el migrador salta en silencio las fechas anteriores a la última aplicada. `clinics/packages/db/src/journal.test.ts` lo comprueba sin base de datos.
 
 **Una base creada antes del 2026-10-24 no se puede migrar a la nueva**: el migrador la daría por al día o intentaría crear tablas que ya existen. Hay que recrear el volumen, porque el rol de la aplicación y las extensiones los crea el init de la imagen solo sobre un volumen vacío. No hay datos reales; la semilla rehace la demo:
 
@@ -86,7 +86,7 @@ ni emisión fiscal integrada.
 
 Un solo modelo para toda clínica, «ChatGPT 6» (OpenAI), y odentIA pone la cuenta
 (`docs/decisions/0052-un-solo-modelo-para-el-agente.md`). El modelo exacto y sus
-opciones viven en `packages/agent/src/llm.ts` (`AGENT_MODEL`).
+opciones viven en `clinics/packages/agent/src/llm.ts` (`AGENT_MODEL`).
 
 En `infra/dev/.env`: quitar `LLM_MODEL=fake` y poner `LLM_OPENAI_API_KEY`.
 `LLM_OPENAI_BASE_URL` solo hace falta con una pasarela propia; sin ella va la API
@@ -111,7 +111,7 @@ Toda clínica nace con Jev (`docs/decisions/0047-jev-decide-en-toda-clinica.md`)
 y responde sin modelo de decisión; con un modelo que escribe real, además abre el caso
 «Modelo sin responder» en Soporte. `pnpm --filter @odentia/agent eval:decisions
 -- --provider=jev` compara un proveedor con los ejemplos propios de
-`packages/agent/eval/`; no enviar mensajes reales de pacientes sin autorización. `eval:off-topic` mide si reconoce lo que no es de la clínica sin marcar lo que sí lo es. `eval:admin`
+`clinics/packages/agent/eval/`; no enviar mensajes reales de pacientes sin autorización. `eval:off-topic` mide si reconoce lo que no es de la clínica sin marcar lo que sí lo es. `eval:admin`
 mide, con un proveedor real, cuántos pedidos al Administrador entiende y los tokens
 por llamada; `eval:reports` hace lo mismo con las preguntas a Argos en Reportes (cuántas
 responde bien, cuántas pregunta, que ninguna invente y el costo por pregunta); `eval:month` corre un mes de una clínica inventada y proyecta los tokens
@@ -143,7 +143,7 @@ Worker y API leen `EMBEDDINGS_MODEL`, `EMBEDDINGS_BASE_URL` y `EMBEDDINGS_API_KE
 trozos de letras, sin red: encuentra palabras mal escritas pero no entiende
 significado y no acredita a ningún proveedor. Vacío: el agente busca solo por
 palabras. El índice se concilia y se vectoriza en el ciclo de automatizaciones
-del worker; cambiar de modelo vuelve a vectorizar todo de a poco. `pnpm --filter @odentia/agent eval:search` mide la búsqueda con el banco `packages/agent/eval/busqueda-clinica.json` (por palabras, con `fake` y con el proveedor real; luego con 3 000 servicios de relleno) en una base efímera. Turbo solo pasa a las apps las variables declaradas en `turbo.json`: una variable nueva de entorno se declara ahí.
+del worker; cambiar de modelo vuelve a vectorizar todo de a poco. `pnpm --filter @odentia/agent eval:search` mide la búsqueda con el banco `clinics/packages/agent/eval/busqueda-clinica.json` (por palabras, con `fake` y con el proveedor real; luego con 3 000 servicios de relleno) en una base efímera. Turbo solo pasa a las apps las variables declaradas en `turbo.json`: una variable nueva de entorno se declara ahí.
 
 ### WhatsApp con «Conectar con Facebook» (opcional)
 
@@ -276,7 +276,7 @@ emergente y avisa a la página que la abrió: una cabecera
 - `pnpm build|test|typecheck`: monorepo mediante Turbo; `pnpm --filter @odentia/services test|typecheck`: paquete.
 - DB/services usan Testcontainers con `dentalagent-postgres:18.6`; construir con `podman build -t dentalagent-postgres:18.6 infra/dev/postgres`.
 - Instalar Chromium: `pnpm --filter @odentia/e2e exec playwright install chromium`. Linux requiere dependencias de sistema del navegador.
-- `pnpm e2e --workers=2` crea entorno efímero sin `.env`, compose dev ni semilla manual. Reglas en `e2e/AGENTS.md`.
+- `pnpm e2e --workers=2` crea entorno efímero sin `.env`, compose dev ni semilla manual. Reglas en `clinics/e2e/AGENTS.md`.
 - El CI corre la suite completa en cada PR y en main, repartida en tres partes (`--shard`); el deploy espera a que pase. Si falla, las evidencias quedan como artefacto `e2e-<parte>` durante 7 días.
 - Windows/Podman (PowerShell): `$env:DOCKER_HOST='npipe:////./pipe/podman-machine-default'` y `$env:TESTCONTAINERS_DOCKER_SOCKET_OVERRIDE='/run/podman/podman.sock'`. Confirmar nombre con `podman machine inspect` si cambia la máquina.
 - Si el pipe no existe, reenviar el socket root de la conexión por defecto (`podman system connection list`) con `ssh -N -L 127.0.0.1:<puerto>:/run/podman/podman.sock` y usar `DOCKER_HOST=tcp://127.0.0.1:<puerto>`. En Git Bash, exportar `MSYS2_ENV_CONV_EXCL=TESTCONTAINERS_DOCKER_SOCKET_OVERRIDE` para que la ruta del override no se convierta a una ruta de Windows.
@@ -286,7 +286,7 @@ emergente y avisa a la página que la abrió: una cabecera
 ### Accesibilidad de las superficies principales
 
 - `pnpm e2e accessibility.spec.ts --workers=2` recorre login, registro, onboarding, Inicio, Configuración y alta de paciente con Chromium y Axe, en 1440px/390px y temas claro/oscuro. Incluye errores de formulario, selector de zona horaria abierto, navegación móvil y cierre con retorno de foco del panel/drawer.
-- La salida de Axe y las capturas quedan como adjuntos de cada caso en `e2e/test-results/<runId>/results.json` y `playwright/`. Revisar también los resultados incompletos que requieran juicio humano; cero violaciones automáticas no acredita WCAG completa.
+- La salida de Axe y las capturas quedan como adjuntos de cada caso en `clinics/e2e/test-results/<runId>/results.json` y `playwright/`. Revisar también los resultados incompletos que requieran juicio humano; cero violaciones automáticas no acredita WCAG completa.
 - Completar una lectura con Narrador/NVDA o equivalente: landmarks, nombre/rol/estado de controles, selección y errores asociados. Registrar el lector y el recorrido efectivamente ejecutado en el reporte, no asumirlo a partir del árbol accesible.
 
 ### Borradores, estados remotos e Inicio
@@ -360,7 +360,7 @@ Las stories consumen los componentes reales; únicamente sus demoras, almacén s
 - `PASSWORD_BREACH_CHECK=false` (solo e2e) deja de consultar Have I Been Pwned al crear o cambiar una contraseña; en dev y producción queda en `true` y, si el servicio no responde, la contraseña se acepta.
 - Portless `already registered by PID 0`: comprobar entradas muertas de `~/.portless/routes.json` antes de retirarlas. Colisiones de puertos API/panel: reiniciar el stack para reasignar.
 - Portless 0.15.6 está fijado y parcheado en `patches/portless@0.15.6.patch`: `PORTLESS_HTTP_REDIRECT=0` evita puerto 80 en E2E; configuración OpenSSL mínima evita `basicConstraints` duplicado en la CA; sus procesos OpenSSL se crean ocultos para que la generación dinámica de certificados no abra ventanas de Terminal en Windows.
-- En Windows, el supervisor E2E lanza todo proceso y sus descendientes dentro de una consola propia oculta (`e2e/windows-child-runner.cjs`) y vigila el recorrido completo con `e2e/windows-terminal-monitor.ps1`; cualquier ventana nueva de Windows Terminal hace fallar la ejecución. `patches/testcontainers@12.1.0.patch` aplica la misma restricción al helper `docker-credential-desktop`.
+- En Windows, el supervisor E2E lanza todo proceso y sus descendientes dentro de una consola propia oculta (`clinics/e2e/windows-child-runner.cjs`) y vigila el recorrido completo con `clinics/e2e/windows-terminal-monitor.ps1`; cualquier ventana nueva de Windows Terminal hace fallar la ejecución. `patches/testcontainers@12.1.0.patch` aplica la misma restricción al helper `docker-credential-desktop`.
 - Base UI 1.8.0 usa `aria-hidden` en controles externos a un combobox editable aun cuando permite alcanzarlos con Tab. `patches/@base-ui__react@1.8.0.patch` conserva esos controles en el árbol accesible, sin cambiar el aislamiento de los diálogos modales; aplica a ESM y CommonJS.
 - `patches/react-resizable-panels@4.12.4.patch` suscribe el separador antes de registrarlo y recalcula sus vecinos al habilitarlo/deshabilitarlo. Así resize por teclado y `aria-valuenow` funcionan desde la apertura de un panel inicialmente colapsado. Al actualizar la librería, comprobar ambos comportamientos.
 - Ante TLS `unable to verify the first certificate`, inspeccionar CA del state dir afectado. Si es inválida, regenerar sus `ca*.pem`, `server*.pem` y `host-certs/` reiniciando solo ese proxy; no desactivar validación TLS ni modificar confianza global como solución.

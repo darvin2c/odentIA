@@ -35,7 +35,7 @@ Permitir que cada usuario complete su trabajo con facilidad mediante una experie
 - Recepción coordina atención; clínicos atienden con contexto autorizado; caja gestiona cobros. Facilitar la tarea de cada rol sin exponer información ajena a sus permisos.
 - Usar estándares internacionales y, cuando corresponda, nacionales. Justificar en el código cualquier desviación; no inventar formatos equivalentes.
 - El núcleo conoce contactos, conversaciones y mensajes; los proveedores son adaptadores intercambiables.
-- La organización es la frontera de aislamiento. Autorización en servidor y RLS; ocultar controles no concede ni restringe permisos por sí solo. Matriz canónica: `packages/auth/src/permissions.ts`.
+- La organización es la frontera de aislamiento. Autorización en servidor y RLS; ocultar controles no concede ni restringe permisos por sí solo. Matriz canónica: `clinics/packages/auth/src/permissions.ts`.
 - Una misma operación de negocio para recepción, portal y agente. No duplicar reglas en rutas, UI o herramientas del modelo.
 - No reintentar efectos externos ambiguos como si fuera seguro duplicarlos. Aprobación humana, confirmación del interlocutor y ejecución son estados distintos.
 - No presentar simulaciones, proveedores controlados o ausencia de errores como evidencia de éxito real ni de cumplimiento jurídico.
@@ -44,16 +44,16 @@ Permitir que cada usuario complete su trabajo con facilidad mediante una experie
 
 Leer el `AGENTS.md` del área antes de modificarla; sus reglas complementan este núcleo, no lo contradicen.
 
-Cada sistema en su carpeta: las clínicas en `apps/`, `packages/` y `e2e/`; la administración en `admin/` (`apps/web` y sus recorridos en `e2e/`); gestorIA en `gestoria/`, aparte de las clínicas, con su base, su servidor y su despliegue (`gestoria-boundaries.test.ts`); lo de uso general en `shared/packages/` (ui, ui-patterns, channels, mail, brand-scene, contract: el acuerdo de las apps con la administración, ADR 0211), que no importa a ningún sistema (`shared-boundaries.test.ts`). Un cambio en `shared/` va en su propio PR y corre todas las pruebas de las clínicas.
+Cada sistema en su carpeta: las clínicas en `clinics/` (`apps/`, `packages/` y `e2e/`); la administración en `admin/` (`apps/web` y sus recorridos en `e2e/`); gestorIA en `gestoria/`, aparte de las clínicas, con su base, su servidor y su despliegue (`gestoria-boundaries.test.ts`); lo de uso general en `shared/packages/` (ui, ui-patterns, channels, mail, brand-scene, contract: el acuerdo de las apps con la administración, ADR 0211), que no importa a ningún sistema (`shared-boundaries.test.ts`). Un cambio en `shared/` va en su propio PR y corre todas las pruebas de las clínicas.
 
-- `apps/AGENTS.md`: responsabilidades de panel, dental-clinic, API y worker.
+- `clinics/apps/AGENTS.md`: responsabilidades de panel, dental-clinic, API y worker.
 - `gestoria/AGENTS.md`: límites, tiendas y permisos de gestorIA.
-- `packages/AGENTS.md`: límites de paquetes compartidos.
-- `packages/services/AGENTS.md`: contratos e invariantes de negocio.
-- `packages/db/AGENTS.md`: esquema, migraciones y catálogos.
-- `packages/agent/AGENTS.md`: contexto, herramientas y autonomía.
+- `clinics/packages/AGENTS.md`: límites de paquetes compartidos.
+- `clinics/packages/services/AGENTS.md`: contratos e invariantes de negocio.
+- `clinics/packages/db/AGENTS.md`: esquema, migraciones y catálogos.
+- `clinics/packages/agent/AGENTS.md`: contexto, herramientas y autonomía.
 - `shared/packages/ui/AGENTS.md` y `shared/packages/ui-patterns/AGENTS.md`: primitivas y composición de interfaz.
-- `e2e/AGENTS.md`: aislamiento y verificación de recorridos.
+- `clinics/e2e/AGENTS.md`: aislamiento y verificación de recorridos.
 - `.claude/skills/odentia-ux/SKILL.md`: usar al diseñar o cambiar interfaces y recorridos.
 - `.claude/skills/odentia-arch/SKILL.md`: usar para stack, topología, tenancy, adaptadores y storage.
 - `.claude/skills/odentia-carga/SKILL.md`: usar al traer los pacientes de una clínica nueva desde sus archivos.
@@ -65,7 +65,7 @@ Cada sistema en su carpeta: las clínicas en `apps/`, `packages/` y `e2e/`; la a
 ## Trabajo y evidencia
 
 - Consultar definiciones, referencias y tipos mediante LSP; código y contratos son la fuente de estructura, no inventarios manuales. LSP no sustituye ejecución ni autorización.
-- Reutilizar patrones existentes. Nueva pantalla o entidad → extender la demo de odentIA (`packages/services/src/dental/seed-demo.ts`, `pnpm --filter @odentia/services seed:dev`) en el mismo cambio; lo que sirve a cualquier producto va en `seed-common.ts` o en un `seed-*.ts` común. Nunca importar esa semilla manual en tests o CI.
+- Reutilizar patrones existentes. Nueva pantalla o entidad → extender la demo de odentIA (`clinics/packages/services/src/dental/seed-demo.ts`, `pnpm --filter @odentia/services seed:dev`) en el mismo cambio; lo que sirve a cualquier producto va en `seed-common.ts` o en un `seed-*.ts` común. Nunca importar esa semilla manual en tests o CI.
 - Verificar el recorrido afectado en runtime; para UI, observar la superficie real y sus estados. Informar exactamente lo ejecutado y sus límites.
 - Comandos raíz: `pnpm dev`, `pnpm build`, `pnpm test`, `pnpm typecheck`; por paquete: `pnpm --filter @odentia/<paquete> test|typecheck`.
 - Mantener contexto breve y sin duplicación: objetivos/reglas en AGENTS, procedimientos especializados en skills, motivos duraderos en ADR, ejemplos en código/stories. No crear `design.md`.

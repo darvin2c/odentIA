@@ -1,12 +1,12 @@
 {
   "name": "odentia",
   "apps": {
-    "apps/dental-clinic": { "name": "odentia" },
-    "apps/medical-clinic": { "name": "latidia" },
-    "apps/optical-clinic": { "name": "vistia" },
-    "apps/panel": { "name": "app.odentia" },
+    "clinics/apps/dental-clinic": { "name": "odentia" },
+    "clinics/apps/medical-clinic": { "name": "latidia" },
+    "clinics/apps/optical-clinic": { "name": "vistia" },
+    "clinics/apps/panel": { "name": "app.odentia" },
     "admin/apps/web": { "name": "admin.odentia" },
-    "apps/api": { "name": "api.odentia" },
-    "apps/worker": { "proxy": false }
+    "clinics/apps/api": { "name": "api.odentia" },
+    "clinics/apps/worker": { "proxy": false }
   }
 }

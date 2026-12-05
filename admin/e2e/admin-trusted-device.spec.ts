@@ -8,8 +8,8 @@ import { createHmac } from "node:crypto"
 import { adminStaff, adminTrustedDevice } from "@odentia/db/schema/admin-core"
 import { user as users } from "@odentia/db/schema/auth"
 import { eq } from "drizzle-orm"
-import { API, hostUrl } from "../../e2e/env"
-import { api, expect, test } from "../../e2e/fixtures"
+import { API, hostUrl } from "../../clinics/e2e/env"
+import { api, expect, test } from "../../clinics/e2e/fixtures"
 
 const ADMIN = hostUrl("admin")
 

@@ -8,17 +8,17 @@ import { session } from "@odentia/db/schema/auth"
 import type { Page } from "@playwright/test"
 import { desc, eq } from "drizzle-orm"
 import { signMessage } from "../../shared/packages/contract/src/signing"
-import { hostUrl } from "../../e2e/env"
-import { expect, test } from "../../e2e/fixtures"
-import { gotoHydrated } from "../../e2e/hydration"
+import { hostUrl } from "../../clinics/e2e/env"
+import { expect, test } from "../../clinics/e2e/fixtures"
+import { gotoHydrated } from "../../clinics/e2e/hydration"
 
 /**
  * La demo de una tienda de gestorIA, desde la administración (ADR 0254), en un navegador: en
  * Demos se elige gestorIA y «Ropa» (sin tamaño ni historia), se crea y el cajón sigue el avance
- * que gestorIA avisa. gestorIA es el de mentira del arnés (`e2e/gestoria-stub.ts`: responde
+ * que gestorIA avisa. gestorIA es el de mentira del arnés (`clinics/e2e/gestoria-stub.ts`: responde
  * «hecho» a `demo.build` y `demo.delete`); sus avisos `demo.progress` los manda este recorrido
  * firmados con el secreto del par, como los mandaría la app. Al final se borra con el nombre
- * escrito. Capturas en escritorio y a 390 px, en `e2e/capturas/admin/`.
+ * escrito. Capturas en escritorio y a 390 px, en `clinics/e2e/capturas/admin/`.
  */
 
 const SHOTS = resolve("capturas", "admin")

@@ -3,9 +3,9 @@ import { adminSessionVerification, adminStaff, twoFactor } from "@odentia/db/sch
 import { session } from "@odentia/db/schema/auth"
 import { saasPlan } from "@odentia/db/schema/saas-billing"
 import { desc, eq } from "drizzle-orm"
-import { hostUrl } from "../../e2e/env"
-import { expect, test } from "../../e2e/fixtures"
-import { gotoHydrated } from "../../e2e/hydration"
+import { hostUrl } from "../../clinics/e2e/env"
+import { expect, test } from "../../clinics/e2e/fixtures"
+import { gotoHydrated } from "../../clinics/e2e/hydration"
 
 /**
  * Guardar un plan en Cobros y planes no recarga la página: el cajón es un

@@ -3,7 +3,7 @@
 Catálogo del auditor. Cada entrada es una cifra, un estado o un dato, con todos los lugares donde se ve y la cuenta para rehacerlo a mano. Es el piso, no el techo: se revisan las entradas que el área toca, comprobación por comprobación, y además el auditor arma sus casos y hace sus giras (`mesa.md`).
 Crece con lo que cada recorrido devuelve en «Para mi catálogo» y con lo que se escapó. También se poda: lo que ya no existe se quita y lo repetido se une.
 Antes de dar un fallo por cierto, mira «A mano»: varias diferencias son a propósito y están dichas ahí. Los casos son ficticios; si la demo no los trae, se crean.
-Rutas: `S` = `packages/services/src/`, `CA` = `packages/clinic-app/src/components/`, `R` = `packages/clinic-app/src/routes/`. Códigos: `DIN` dinero, `EST` estados, `DAT` el mismo dato, `PRO` promesas, `RAS` rastro.
+Rutas: `S` = `clinics/packages/services/src/`, `CA` = `clinics/packages/clinic-app/src/components/`, `R` = `clinics/packages/clinic-app/src/routes/`. Códigos: `DIN` dinero, `EST` estados, `DAT` el mismo dato, `PRO` promesas, `RAS` rastro.
 
 ---
 
@@ -348,7 +348,7 @@ Rutas: `S` = `packages/services/src/`, `CA` = `packages/clinic-app/src/component
 **Línea base (16 nov 2026):** sesión 2 de endodoncia, «Endodoncia posterior vital» 7 veces; el requisito del diagnóstico, 3 veces; 11 frases de regla en la consulta vacía; 3615 px a 1440 y 4289 px a 390.
 
 ## V-DAT-11 La oferta en la web: regalo, cuota y lo que sigue a la prueba
-**Aparece en:** el cierre de cada página (`apps/web/src/components/CtaBand.astro`), la portada, Precios, el final de cada guía (`guides/GuideStart.astro`), el botón de la cabecera (`lib/site.ts` `ctaOf`), el registro del panel (`apps/panel/src/routes/register.tsx`), el correo de las plantillas (`S/saas-emails.ts`) y lo que dice Kairós (`S/kairos-sales-facts.ts`).
+**Aparece en:** el cierre de cada página (`clinics/apps/web/src/components/CtaBand.astro`), la portada, Precios, el final de cada guía (`guides/GuideStart.astro`), el botón de la cabecera (`lib/site.ts` `ctaOf`), el registro del panel (`clinics/apps/panel/src/routes/register.tsx`), el correo de las plantillas (`S/saas-emails.ts`) y lo que dice Kairós (`S/kairos-sales-facts.ts`).
 **A mano:** se lee `GET /api/public/founders/pricing?product=<producto>` y se compara cada frase: regalo = `trialCreditCents` del plan de lista; días = `trialDays`; cuota = `priceCents`; crédito = `creditCents`.
 - [ ] Ninguna frase de la oferta se escribe a mano: sale de `offerOf` y sus textos, de `ctaOf` o de los precios que lee la API.
 - [ ] El regalo dice «para tus agentes» y va con sus días.
@@ -359,7 +359,7 @@ Rutas: `S` = `packages/services/src/`, `CA` = `packages/clinic-app/src/component
 **Caso:** precios del 26 nov 2026 (plan de lista USD 59 que vuelven como crédito, 30 días con USD 100, Sofi responde USD 0,20): cada lugar dice lo mismo. Ya falló el 26 nov: con el alta abierta, Precios seguía diciendo «El sistema completo USD 0» y el registro «la tarjeta te la pediremos al elegir tu plan».
 
 ## V-DAT-12 El título y la fecha de una guía, en todos sus lugares
-**Aparece en:** la guía (H1, ruta de arriba, «Actualizada el»), el `<title>` y los datos para Google, el índice `/guias`, el pie («Guías»), «Sigue con» de las otras guías, «Guías de este tema» de su página de producto, el mapa del sitio (`apps/web/astro.config.mjs`) y «Llegó desde» en la administración (la ruta, con su enlace).
+**Aparece en:** la guía (H1, ruta de arriba, «Actualizada el»), el `<title>` y los datos para Google, el índice `/guias`, el pie («Guías»), «Sigue con» de las otras guías, «Guías de este tema» de su página de producto, el mapa del sitio (`clinics/apps/web/astro.config.mjs`) y «Llegó desde» en la administración (la ruta, con su enlace).
 **A mano:** se abre el archivo de la guía y se compara cada lugar con su `name` o `menu`, y con su fecha.
 - [ ] Ningún lugar escribe el título a mano; dos guías no comparten nombre corto.
 - [ ] La fecha de la página, la de los datos para Google y el `lastmod` del mapa son la misma.

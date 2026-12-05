@@ -18,8 +18,8 @@
   },
   "css.lint.unknownAtRules": "ignore",
   "tailwindCSS.experimental.configFile": {
-    "apps/panel/src/styles/app.css": ["apps/panel/**/*"],
-    "apps/dental-clinic/src/styles/app.css": ["apps/dental-clinic/**/*"],
-    "shared/packages/ui/src/styles/globals.css": ["shared/packages/**/*", "packages/**/*"]
+    "clinics/apps/panel/src/styles/app.css": ["clinics/apps/panel/**/*"],
+    "clinics/apps/dental-clinic/src/styles/app.css": ["clinics/apps/dental-clinic/**/*"],
+    "shared/packages/ui/src/styles/globals.css": ["shared/packages/**/*", "clinics/packages/**/*"]
   }
 }
