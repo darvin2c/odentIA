@@ -29,6 +29,7 @@ afterEach(() => vi.restoreAllMocks())
 describe("la lista de hosts permitidos", () => {
   it("lleva los hosts del sistema y uno por clínica, sin repetir y en orden", () => {
     expect(allowedHosts("odentia32.com", ["sonrisa", "dental-smile", "sonrisa"])).toEqual([
+      "account.odentia32.com",
       "admin.odentia32.com",
       "api.odentia32.com",
       "app.odentia32.com",
