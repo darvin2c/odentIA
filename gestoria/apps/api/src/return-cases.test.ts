@@ -1037,6 +1037,43 @@ describe("devolver el dinero (dinero)", () => {
     ).toBe(409)
   })
 
+  it("«ella elige» sin respuesta: el aviso le pregunta y al revisar se anota lo que eligió", async () => {
+    const original = await delivered([{ variantId: ids.z38, quantity: 1 }], {
+      customerName: "Paola Elige",
+    })
+    const kase = (
+      await ask(original.id, {
+        kind: "return",
+        motive: "unwanted",
+        way: "store",
+        returns: [{ variantId: ids.z38, quantity: 1 }],
+      })
+    ).json.case as Json
+    expect(kase.check).toMatchObject({ moneyChoice: true })
+    const notice = await call("lucia", "POST", `${base}/returns/${kase.id}/notice-preview`, {
+      action: "approve",
+    })
+    expect(notice.json.text).toContain("¿prefieres saldo a favor para otra compra o que te devolvamos tu dinero?")
+    await call("lucia", "POST", `${base}/returns/${kase.id}/approve`, {})
+    expect((await caseOf(kase.id)).path.at(-1)).toMatchObject({
+      label: "Saldo a favor o su dinero",
+      next: { name: "Una persona" },
+    })
+    await call("lucia", "POST", `${base}/returns/${kase.id}/received`, {})
+    // gestorIA no elige por ella: sin lo que eligió, la revisión no se guarda.
+    const lines = [{ variantId: ids.z38, outcome: "sellable" }]
+    const blank = await call("lucia", "POST", `${base}/returns/${kase.id}/review`, { lines })
+    expect(blank.status).toBe(400)
+    expect(blank.json.error.fields).toHaveProperty("wants")
+    expect((await caseOf(kase.id)).state).toBe("received")
+    const done = await call("lucia", "POST", `${base}/returns/${kase.id}/review`, {
+      lines,
+      wants: "original_method",
+    })
+    expect(done.status).toBe(200)
+    expect((await caseOf(kase.id)).toDo).toMatchObject({ kind: "refund", label: "Ya lo devolví" })
+  })
+
   /** Un pedido entregado que se pagó por el link (la pasarela), con su ficha, ya revisado. */
   async function paidByLink(name: string, ref: string) {
     const [ficha] = await db.ownerDb

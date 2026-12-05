@@ -394,12 +394,19 @@ export function caseRows(
 }
 
 /** Lo que sigue después de revisar, según lo acordado: el saldo a favor, el dinero o nada más. */
-export function afterReviewText(kase: ReturnCase, money: (cents: number) => string): string {
+export function afterReviewText(
+  kase: ReturnCase,
+  money: (cents: number) => string,
+  /** Con «ella elige»: lo que anotaste que eligió (null: todavía nada). */
+  chosen?: "store_credit" | "original_method" | null,
+): string {
   const check = kase.check
   const n = firstName(kase.customer.name)
   if (!check?.moneyCents) return "No hay dinero que devolver."
   const m = money(check.moneyCents)
-  if (check.money === "store_credit")
+  const how = chosen === undefined ? check.money : chosen
+  if (how === null) return `${n} recupera ${m}: anota si eligió saldo a favor o su dinero.`
+  if (how === "store_credit")
     return `gestorIA deja ${m} a favor de ${n}: se descuenta solo en su próxima compra.`
   return `Después toca devolverle ${m} ${viaOf(kase.paymentName)}.`
 }
