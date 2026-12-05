@@ -1717,7 +1717,8 @@ export function NewProductPage() {
                   />
                   <Problem id={`${ids.cost}-p`} message={errors.cost} />
                   <span id={`${ids.cost}-d`} className="text-xs text-muted-foreground">
-                    Lo que te cuesta a ti. Solo lo ven el Dueño y el Administrador.
+                    Lo que te costó cada uno: entra con el stock que pongas. Solo lo ven el Dueño y
+                    el Administrador.
                   </span>
                 </div>
               ) : null}

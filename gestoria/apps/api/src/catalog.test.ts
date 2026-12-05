@@ -710,97 +710,197 @@ describe("el stock y su kardex (decisión 3)", () => {
 })
 
 describe("el precio mínimo y el aviso del costo (tablero 14)", () => {
-  it("avisa si queda cerca o bajo el último costo del kardex, y deja guardar igual", async () => {
-    // La entrada más reciente sigue a la ficha, aunque sea de otra variante y cueste menos.
-    const detail = (await call("rosa", "GET", `${base}/products/${zapatilla}`)).json.product
-    await call("rosa", "POST", `${base}/variants/${variantOf(detail, "negra", "38")}/movements`, {
-      kind: "entry",
-      quantity: 1,
-      unitCostCents: 5500,
+  it("avisa si queda cerca o bajo el costo promedio del kardex, y deja guardar igual", async () => {
+    const created = await call("rosa", "POST", `${base}/products`, {
+      name: "Bota de lluvia",
+      listPriceCents: 12900,
     })
-    const afterEntry = await call("rosa", "GET", `${base}/products/${zapatilla}`)
-    expect(afterEntry.json.product.lastCostCents).toBe(5500)
-    expect(
-      (await call("lucia", "PATCH", `${base}/products/${zapatilla}`, { unitCostCents: 6800 }))
-        .status,
-    ).toBe(403)
-    const near = await call("rosa", "PATCH", `${base}/products/${zapatilla}`, {
-      unitCostCents: 6800,
-      minPriceCents: 7000,
+    const url = `${base}/products/${created.json.product.id}`
+    const variantId = (await call("rosa", "GET", url)).json.product.variants[0].id as string
+    // El costo es el promedio de lo que entró: 2 a S/ 60 y 2 a S/ 76 cuestan S/ 68 cada una.
+    for (const unitCostCents of [6000, 7600])
+      await call("rosa", "POST", `${url}/movements`, {
+        kind: "entry",
+        lines: [{ variantId, quantity: 2, unitCostCents }],
+      })
+    expect((await call("rosa", "GET", url)).json.product).toMatchObject({
+      costCents: 6800,
+      cost: { fromCents: 6800, toCents: 6800 },
     })
+    // El costo ya no se escribe en la ficha: lo que se mande no lo cambia.
+    await call("rosa", "PATCH", url, { unitCostCents: 100 })
+    expect((await call("rosa", "GET", url)).json.product.costCents).toBe(6800)
+    const near = await call("rosa", "PATCH", url, { minPriceCents: 7000 })
     expect(near.status).toBe(200)
     expect(near.json.product).toMatchObject({
       minPriceCents: 7000,
-      lastCostCents: 6800,
+      costCents: 6800,
       costWarning: { kind: "cerca", marginCents: 200 },
     })
     // Ventas ve el producto con su precio y su mínimo, pero no lo que costó ni el aviso.
-    const forSales = await call("lucia", "GET", `${base}/products/${zapatilla}`)
+    const forSales = await call("lucia", "GET", url)
     expect(forSales.json.product).toMatchObject({
       minPriceCents: 7000,
-      lastCostCents: null,
+      costCents: null,
+      cost: null,
       costWarning: null,
     })
+    expect(forSales.json.product.variants[0].costCents).toBeNull()
     expect(JSON.stringify(forSales.json)).not.toContain("6800")
-    const loss = await call("rosa", "PATCH", `${base}/products/${zapatilla}`, {
-      minPriceCents: 6000,
-    })
+    const loss = await call("rosa", "PATCH", url, { minPriceCents: 6000 })
     expect(loss.json.product.costWarning).toEqual({
       kind: "perdida",
       costCents: 6800,
       lossCents: 800,
     })
-    const fine = await call("rosa", "PATCH", `${base}/products/${zapatilla}`, {
-      minPriceCents: 10000,
-    })
+    const fine = await call("rosa", "PATCH", url, { minPriceCents: 10000 })
     expect(fine.json.product.costWarning).toBeNull()
-    expect(
-      (await call("rosa", "PATCH", `${base}/products/${zapatilla}`, { minPriceCents: 13000 }))
-        .status,
-    ).toBe(400)
+    expect((await call("rosa", "PATCH", url, { minPriceCents: 13000 })).status).toBe(400)
     // Ventas no cambia precios ni el mínimo.
-    expect(
-      (await call("lucia", "PATCH", `${base}/products/${zapatilla}`, { minPriceCents: 5000 }))
-        .status,
-    ).toBe(403)
+    expect((await call("lucia", "PATCH", url, { minPriceCents: 5000 })).status).toBe(403)
   })
 
-  it("el costo vale el más nuevo entre lo puesto a mano y la última entrada, dice de dónde viene y solo lo ve quien ve costos (D22)", async () => {
-    const url = `${base}/products/${zapatilla}`
-    const detail = (await call("rosa", "GET", url)).json.product
-    // Lo puesto a mano por Rosa: es el costo y la ficha dice quién lo puso.
-    const manual = await call("rosa", "PATCH", url, { unitCostCents: 7200 })
-    expect(manual.json.product).toMatchObject({
-      lastCostCents: 7200,
-      costOrigin: { kind: "manual", by: "Rosa Quispe" },
+  it("el costo sale solo del kardex: se corrige con un movimiento de cantidad 0 y solo lo ve quien ve costos", async () => {
+    const created = await call("rosa", "POST", `${base}/products`, {
+      name: "Alpargata",
+      listPriceCents: 15900,
     })
-    // Llega una entrada con otro costo: pasa a ser el del producto, y el kardex no se toca.
-    await call("rosa", "POST", `${base}/variants/${variantOf(detail, "negra", "38")}/movements`, {
+    const url = `${base}/products/${created.json.product.id}`
+    const variantId = (await call("rosa", "GET", url)).json.product.variants[0].id as string
+    // Sin stock no hay costo que corregir: llega con la próxima compra.
+    const empty = await call("rosa", "POST", `${url}/movements`, {
+      kind: "cost_correction",
+      reason: "escribí mal la compra",
+      lines: [{ variantId, unitCostCents: 7000 }],
+    })
+    expect(empty.status).toBe(409)
+    expect(empty.json.error.code).toBe("NO_STOCK_TO_CORRECT")
+    // 0 no vale: si no se sabe, se deja vacío.
+    const zero = await call("rosa", "POST", `${url}/movements`, {
       kind: "entry",
-      quantity: 1,
-      unitCostCents: 7000,
+      lines: [{ variantId, quantity: 4, unitCostCents: 0 }],
     })
-    const entry = (await call("rosa", "GET", url)).json.product
-    expect(entry).toMatchObject({ lastCostCents: 7000, costOrigin: { kind: "entry", by: null } })
-    // Lo puesto a mano después de la entrada vuelve a mandar.
-    const again = await call("mario", "PATCH", url, { unitCostCents: 7300 })
-    expect(again.json.product).toMatchObject({
-      lastCostCents: 7300,
-      costOrigin: { kind: "manual", by: "Mario Huamán" },
+    expect(zero.status).toBe(400)
+    await call("mario", "POST", `${url}/movements`, {
+      kind: "entry",
+      lines: [{ variantId, quantity: 4, unitCostCents: 6000 }],
     })
-    // Ventas no ve el costo ni de dónde viene, ni lo que costó en el historial, y no lo cambia.
-    const forSales = await call("lucia", "GET", url)
-    expect(forSales.json.product).toMatchObject({ lastCostCents: null, costOrigin: null })
-    expect((await call("lucia", "PATCH", url, { unitCostCents: 100 })).status).toBe(403)
-    const history = await call("lucia", "GET", `${url}/history`)
-    expect(JSON.stringify(history.json)).not.toContain("unitCostCents")
-    // Para quien lo ve, el cambio queda en «Quién cambió qué», con el antes y el después.
-    const seen = (await call("rosa", "GET", `${url}/history`)).json.events as {
-      changes: { field: string; from: unknown; to: unknown }[]
-    }[]
-    expect(seen[0]!.changes).toEqual([
-      expect.objectContaining({ field: "unitCostCents", from: 7000, to: 7300 }),
+    // Corregir pide motivo escrito; no mueve unidades y lleva el promedio al costo nuevo.
+    const noReason = await call("rosa", "POST", `${url}/movements`, {
+      kind: "cost_correction",
+      reason: "",
+      lines: [{ variantId, unitCostCents: 6500 }],
+    })
+    expect(noReason.status).toBe(400)
+    const fixed = await call("rosa", "POST", `${url}/movements`, {
+      kind: "cost_correction",
+      reason: "escribí mal la compra",
+      lines: [{ variantId, unitCostCents: 6500 }],
+    })
+    expect(fixed.status).toBe(201)
+    expect(fixed.json.movements[0]).toMatchObject({
+      kind: "cost_correction",
+      quantity: 0,
+      balance: 4,
+      unitCostCents: 6500,
+      averageCents: 6500,
+    })
+    // Repetir el mismo costo no anota nada.
+    const same = await call("rosa", "POST", `${url}/movements`, {
+      kind: "cost_correction",
+      reason: "otra vez",
+      lines: [{ variantId, unitCostCents: 6500 }],
+    })
+    expect(same.status).toBe(409)
+    // Una compra sin costo entra al promedio de ese momento y no lo cambia.
+    const noCost = await call("rosa", "POST", `${url}/movements`, {
+      kind: "entry",
+      lines: [{ variantId, quantity: 2, unitCostCents: null }],
+    })
+    expect(noCost.json.movements[0]).toMatchObject({ unitCostCents: 6500, averageCents: 6500 })
+    // Contar solo mueve unidades, al promedio.
+    const counted = await call("rosa", "POST", `${url}/movements`, {
+      kind: "adjustment",
+      reason: "conteo de fin de mes",
+      lines: [{ variantId, counted: 5 }],
+    })
+    expect(counted.json.movements[0]).toMatchObject({
+      kind: "adjustment",
+      quantity: -1,
+      balance: 5,
+      unitCostCents: 6500,
+    })
+    // Ventas no mueve stock ni pone costos, y ve el kardex sin ellos.
+    expect(
+      (
+        await call("lucia", "POST", `${url}/movements`, {
+          kind: "entry",
+          lines: [{ variantId, quantity: 1, unitCostCents: null }],
+        })
+      ).status,
+    ).toBe(403)
+    // Catálogo › Inventario: todos los movimientos, lo que vale lo que hay y la corrección «de → a».
+    const own = await call("rosa", "GET", `${base}/movements?productId=${created.json.product.id}`)
+    expect(own.json.movements.map((m: { kind: string }) => m.kind)).toEqual([
+      "adjustment",
+      "entry",
+      "cost_correction",
+      "entry",
     ])
+    expect(own.json.movements[2]).toMatchObject({
+      productName: "Alpargata",
+      previousAverageCents: 6000,
+      averageCents: 6500,
+      reason: "escribí mal la compra",
+    })
+    expect(own.json.valueCents).toBeGreaterThanOrEqual(5 * 6500)
+    const corrections = await call("rosa", "GET", `${base}/movements?kind=cost_correction`)
+    expect(
+      corrections.json.movements.every((m: { kind: string }) => m.kind === "cost_correction"),
+    ).toBe(true)
+    const forSales = await call(
+      "lucia",
+      "GET",
+      `${base}/movements?productId=${created.json.product.id}`,
+    )
+    expect(forSales.json.valueCents).toBeNull()
+    // Ventas no ve las correcciones de costo (no mueven unidades) ni costos en lo demás.
+    expect(forSales.json.movements.map((m: { kind: string }) => m.kind)).toEqual([
+      "adjustment",
+      "entry",
+      "entry",
+    ])
+    expect(forSales.json.movements[1]).toMatchObject({
+      unitCostCents: null,
+      averageCents: null,
+      previousAverageCents: null,
+    })
+    // La descarga en CSV: con costos para quien los ve, sin ellos para Ventas.
+    const csv = await call(
+      "rosa",
+      "GET",
+      `${base}/movements.csv?productId=${created.json.product.id}`,
+    )
+    const csvText = await csv.response.text()
+    expect(csvText).toContain("Corrección de costo")
+    expect(csvText).toContain("Costo promedio")
+    expect(csvText).toContain("65.00")
+    const salesCsv = await call(
+      "lucia",
+      "GET",
+      `${base}/movements.csv?productId=${created.json.product.id}`,
+    )
+    const salesText = await salesCsv.response.text()
+    expect(salesText).not.toContain("Costo promedio")
+    expect(salesText).not.toContain("65.00")
+    // El catálogo dice de cuánto a cuánto cuesta cada producto, solo a quien ve costos.
+    const list = await call("rosa", "GET", `${base}/catalog`)
+    const row = list.json.products.find((p: { name: string }) => p.name === "Alpargata")
+    expect(row.cost).toEqual({ fromCents: 6500, toCents: 6500 })
+    const listForSales = await call("lucia", "GET", `${base}/catalog`)
+    expect(
+      listForSales.json.products.find((p: { name: string }) => p.name === "Alpargata").cost,
+    ).toBeNull()
   })
 
   it("precio por cantidad y promociones que no se pisan; lo parecido y lo que combina", async () => {
@@ -958,13 +1058,13 @@ describe("subir una hoja (decisión 10)", () => {
     expect(botin).toMatchObject({ variantCount: 2, stock: 3, category: "Botines" })
     const detail = (await call("rosa", "GET", `${base}/products/${botin.id}`)).json.product
     expect(detail.variants.map((v: { sku: string }) => v.sku)).toContain("BOT-39")
-    expect(detail.lastCostCents).toBe(15000)
+    expect(detail.costCents).toBe(15000)
     const kardexOf = await call("rosa", "GET", `${base}/variants/${detail.variants[0].id}/kardex`)
     expect(kardexOf.json.movements).toEqual([
       expect.objectContaining({
         kind: "entry",
         quantity: 2,
-        reason: "Hoja subida",
+        reason: "Inventario inicial",
         actorName: "Mario Huamán",
       }),
     ])

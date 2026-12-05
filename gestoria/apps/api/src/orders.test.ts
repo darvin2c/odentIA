@@ -550,6 +550,26 @@ describe("anular, con motivo escrito", () => {
     })
     expect(twice.status).toBe(409)
   })
+
+  it("lo que vuelve entra con el costo con que salió, aunque el promedio haya cambiado", async () => {
+    const move = (body: Json) => call("rosa", "POST", `${base}/variants/${ids.t38}/movements`, body)
+    await move({ kind: "cost_correction", unitCostCents: 6000, reason: "costo de la factura" })
+    const id = (
+      await call("lucia", "POST", `${base}/orders`, order({ paymentMethodId: ids.efectivo }))
+    ).json.order.id
+    await call("lucia", "POST", `${base}/orders/${id}/shipped`, {})
+    const sold = await stockOf(ids.t38)
+    expect(sold.movements[0]).toMatchObject({ kind: "sale", unitCostCents: 6000 })
+    // Llega una compra más cara: el promedio sube.
+    await move({ kind: "entry", quantity: sold.stock, unitCostCents: 10000 })
+    expect((await stockOf(ids.t38)).costCents).toBe(8000)
+    await call("lucia", "POST", `${base}/orders/${id}/cancel`, { reason: "El cliente no estaba" })
+    const back = await stockOf(ids.t38)
+    expect(back.movements[0]).toMatchObject({ kind: "cancellation", unitCostCents: 6000 })
+    // (n·8000 + 6000) / (n + 1): el promedio baja un poco, no se queda en 8000.
+    const n = back.stock - 1
+    expect(back.costCents).toBe(Math.round((n * 8000 + 6000) / (n + 1)))
+  })
 })
 
 describe("el link de pago (Mercado Pago entrando a la cuenta, con un proveedor controlado)", () => {
@@ -721,7 +741,13 @@ describe("el link de pago (Mercado Pago entrando a la cuenta, con un proveedor c
     const shown = (await summary.json()) as Json
     expect(shown).not.toHaveProperty("address")
     // Cómo llega sin la dirección: el método, el tipo, la zona, el día y la franja; nunca el teléfono.
-    expect(Object.keys(shown.delivery as Json).sort()).toEqual(["name", "on", "slot", "type", "zone"])
+    expect(Object.keys(shown.delivery as Json).sort()).toEqual([
+      "name",
+      "on",
+      "slot",
+      "type",
+      "zone",
+    ])
     expect(JSON.stringify(shown)).not.toMatch(/9\d{8}/)
     expect((await app.request(SERVER + path.replace("calzadosrosa", "otratienda"))).status).toBe(
       404,

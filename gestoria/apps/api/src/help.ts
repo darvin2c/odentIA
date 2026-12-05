@@ -1369,7 +1369,7 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
         id: "pagado-sin-stock",
         q: "Está pagado, pero dice que no alcanzaba el stock",
         a: [
-          "El pago se confirma igual, pero el pedido no sale hasta que entre lo que falta. Anota la entrada en el Catálogo: en el producto, «Ver el kardex», elige esa variante y «Entrada», con lo que llegó.",
+          "El pago se confirma igual, pero el pedido no sale hasta que entre lo que falta. Anota la compra en el Catálogo: en el producto, «Movimiento» (o en la pestaña «Inventario»), «Compra», con lo que llegó de cada talla.",
         ],
         needs: "settings",
         screen: "catalogo",
@@ -1444,7 +1444,7 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
         q: "¿Cómo subo un producto con tallas y stock?",
         a: [
           "En Catálogo, «Nuevo producto»: es una sola página, con fotos o sin ellas. Primero las fotos («Tomar fotos» o «De la galería»); si no las tienes ahora, «Seguir sin fotos». La IA mira y llena lo que ve; tú pones el precio, los colores y las tallas («35 a 42») y, en la cuadrícula, el stock de cada color y talla, con «Poner el mismo en todas». Al final, «Crear producto».",
-          "Después, en la ficha, cada color es un chip y la cuadrícula de «Variantes» sigue ahí para cambiar el stock. Subir el stock ahí es una entrada del kardex.",
+          "Después, en la ficha, cada color es un chip y la cuadrícula de «Variantes» sigue ahí para cambiar el stock. Cambiarlo ahí queda en el kardex como «Cambio manual».",
         ],
         needs: "settings",
         screen: "catalogo",
@@ -1604,8 +1604,9 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
         id: "cambiar-stock",
         q: "¿Cómo cambio el stock?",
         a: [
-          "El stock solo cambia con un movimiento. Subirlo en la cuadrícula es una entrada; bajarlo pide el motivo (contaste, se dañó…) y queda en el kardex con tu nombre.",
-          "En «Ver el kardex» eliges la variante y ves cada movimiento. Ahí también anotas una «Entrada» con su costo, o un «Ajuste» cuando contaste y no cuadra.",
+          "El stock solo cambia con un movimiento del kardex. Cambiarlo en la cuadrícula queda como «Cambio manual»; bajarlo pide el motivo (contaste, se dañó…) y queda con tu nombre.",
+          "Con «Movimiento» (en la ficha o en Catálogo › Inventario) anotas una «Compra» con lo que llegó y su costo, o un «Ajuste o conteo» cuando contaste y no cuadra: escribes cuántas hay de verdad y el motivo.",
+          "En Catálogo › Inventario ves todos los movimientos de la tienda, con filtros por producto, tipo y fechas, y los descargas en CSV. «Ver sus movimientos» en la ficha abre los de ese producto.",
           "Las ventas lo bajan solas cuando se confirma el pago, o cuando el pedido sale si se paga al recibir, y vuelve si se anula.",
         ],
         needs: "settings",
@@ -1648,7 +1649,9 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
         id: "margen",
         q: "¿Cuánto gano con cada producto?",
         a: [
-          "Quien configura la tienda y ve los costos puede cambiar el costo en «Precio y ofertas de Sofi». Vale el más nuevo entre el costo que pusiste en la ficha y el de la última entrada de stock con costo, y la ficha dice de dónde viene (de una entrada, o puesto por quién y cuándo). Cada cambio queda anotado con quién y cuándo. Solo quien ve los costos lo ve. Cambiarlo conserva los movimientos del kardex y el costo de los pedidos ya anotados. La barra dice cuánto ganas al precio de hoy, cuánto puede ceder Sofi (del precio al mínimo) y cuánto ganas en el mínimo, sin contar el envío. Si el precio de hoy (una promoción, por ejemplo) queda bajo el mínimo o bajo el costo, lo dice ahí. La cuenta la hace gestorIA con lo guardado: se pone al día al guardarse el precio o el mínimo.",
+          "El costo sale solo del kardex: es el promedio de tus compras de cada talla. Cada compra con costo lo mueve; una compra sin costo entra al costo de ahora, y 0 no vale. Lo que se vende sale al costo promedio de ese momento, y lo que vuelve entra con el costo con que salió. Solo quien ve los costos lo ve, en «Precio y ofertas de Sofi» y en la columna «Costo promedio» del catálogo. En Catálogo › Inventario ves cuánto vale lo que tienes y el costo de cada movimiento.",
+          "Si te equivocaste de costo, en la ficha toca «Corregir costo» (o «Movimiento» › «Corregir costo»): escribes el costo correcto, para todas las tallas o por talla, y el motivo. Es un movimiento con cantidad 0: no entra ni sale nada, y lo ya vendido conserva su costo. Sin stock no hay costo que corregir: llega con la próxima compra.",
+          "La barra dice cuánto ganas al precio de hoy, cuánto puede ceder Sofi (del precio al mínimo) y cuánto ganas en el mínimo, sin contar el envío. Si el precio de hoy (una promoción, por ejemplo) queda bajo el mínimo o bajo el costo, lo dice ahí. La cuenta la hace gestorIA con lo guardado: se pone al día al guardarse el precio o el mínimo.",
           "Lo que ganas en el peor caso, con el envío que pone la tienda, lo dice «Probar cuánto cobraría Sofi».",
         ],
         needs: "costs.view",

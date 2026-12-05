@@ -17,6 +17,7 @@ import { deliverOutbox, purgeOutbox, refreshStates, reviewStoreTeams } from "./c
 import { cleanTrips } from "./courier-location.js"
 import { runCourierPushRound } from "./courier-notices.js"
 import { runNightlyProfiles } from "./customer-groups.js"
+import { OWNER_POOLS } from "./db-pools.js"
 import { runDemoBuilds } from "./demo-store/jobs.js"
 import { readEnv } from "./env.js"
 import { bucketsFromEnv } from "./files.js"
@@ -46,12 +47,13 @@ import {
 } from "./whatsapp.js"
 
 const env = readEnv()
-const ownerDb = createOwnerDb(env.GESTORIA_DATABASE_URL)
+// Los tamaños suman menos que el `CONNECTION LIMIT` del rol (`db-pools.ts`).
+const ownerDb = createOwnerDb(env.GESTORIA_DATABASE_URL, { max: OWNER_POOLS.work })
 // Aparte, el de los candados de las conversaciones de Sofi (`AppDeps.lockDb`).
-const lockDb = createOwnerDb(env.GESTORIA_DATABASE_URL)
+const lockDb = createOwnerDb(env.GESTORIA_DATABASE_URL, { max: OWNER_POOLS.conversations })
 // Los candados de trabajo y de chat nunca ocupan las conexiones que ejecutan los envíos.
-const workerLocks = createOwnerDb(env.GESTORIA_DATABASE_URL, { max: 2 })
-const chatLocks = createOwnerDb(env.GESTORIA_DATABASE_URL, { max: 4 })
+const workerLocks = createOwnerDb(env.GESTORIA_DATABASE_URL, { max: OWNER_POOLS.workerLocks })
+const chatLocks = createOwnerDb(env.GESTORIA_DATABASE_URL, { max: OWNER_POOLS.chatLocks })
 const appDb = createAppDb(env.GESTORIA_APP_DATABASE_URL)
 const account = { url: env.GESTORIA_ACCOUNT_URL, eventsSecret: env.GESTORIA_ACCOUNT_EVENTS_SECRET }
 

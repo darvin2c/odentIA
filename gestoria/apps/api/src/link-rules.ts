@@ -16,10 +16,12 @@
  * letras («adm1n»), con guiones o con algo más pegado («pago-facil», «soporte24»).
  */
 export const RESERVED_LINK_NAMES = [
+  "account",
   "app",
   "api",
   "servidor",
   "www",
+  "media",
   "admin",
   "acceso",
   "login",

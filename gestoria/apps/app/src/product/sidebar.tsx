@@ -16,6 +16,7 @@ import {
 import { Switch } from "@odentia/ui/components/switch"
 import { DatePickerButton } from "@odentia/ui-patterns"
 import { useQuery } from "@tanstack/react-query"
+import { Link } from "@tanstack/react-router"
 import { ArrowRight, Copy, Plus, X } from "lucide-react"
 import { useEffect, useId, useState } from "react"
 import { CategoryOptions, useCatalog } from "../catalog"
@@ -24,6 +25,7 @@ import { LINK_DOMAIN, linkFromText } from "../lib/brand"
 import { when } from "../lib/orders"
 import {
   cellKey,
+  costText,
   type Draft,
   FIELD_NAMES,
   type HistoryEvent,
@@ -443,13 +445,23 @@ function stockCells(grid: Draft["grid"]) {
     : []
 }
 
-/** El inventario cuenta lo guardado (lo que hay de verdad); lo que falta guardar se dice aparte. */
-export function InventoryCard({ onKardex }: { onKardex: () => void }) {
-  const { draft, base, unit, unitOne } = useProductSheetContext()
+/**
+ * El inventario cuenta lo guardado (lo que hay de verdad); lo que falta guardar se dice aparte.
+ * Con costos, lo que cuesta cada unidad y lo que vale lo que hay, del kardex (lienzo del kardex).
+ */
+export function InventoryCard() {
+  const { draft, base, sheet, store, unit, unitOne, edit, costs, openMovement } =
+    useProductSheetContext()
   const cells = stockCells(base.grid)
   const total = cells.reduce((n, c) => n + c.stock, 0)
   const drafted = stockCells(draft.grid).reduce((n, c) => n + c.stock, 0)
   const out = cells.filter((c) => c.stock === 0).map((c) => c.name)
+  const fmt = (cents: number) => money(cents, store.currency)
+  const value = sheet.variants.reduce(
+    (sum, v) => (v.costCents === null ? sum : sum + v.costCents * v.stock),
+    0,
+  )
+  const priced = sheet.variants.some((v) => v.costCents !== null && v.stock > 0)
   return (
     <Section
       id="inventario"
@@ -463,6 +475,25 @@ export function InventoryCard({ onKardex }: { onKardex: () => void }) {
           {unit} en {cells.length} {cells.length === 1 ? "variante" : "variantes"}
         </span>
       </div>
+      {costs ? (
+        <p className="text-sm">
+          {sheet.cost ? (
+            <>
+              Costo de cada uno <span className="tabular-nums">{costText(sheet.cost, fmt)}</span>
+              {priced ? (
+                <>
+                  {" "}
+                  · Valen <span className="tabular-nums">{fmt(value)}</span>
+                </>
+              ) : null}
+            </>
+          ) : (
+            <span className="text-muted-foreground">
+              Sin costo: no hay margen hasta que lo pongas.
+            </span>
+          )}
+        </p>
+      ) : null}
       {drafted !== total ? (
         <p className="text-sm text-muted-foreground">
           Sin guardar todavía: quedarían {drafted} {drafted === 1 ? unitOne : unit}.
@@ -474,15 +505,29 @@ export function InventoryCard({ onKardex }: { onKardex: () => void }) {
           {out.length > 4 ? ` y ${out.length - 4} más` : ""}
         </p>
       ) : null}
-      <Button
-        variant="ghost"
-        size="sm"
-        className="-ml-2 self-start text-primary"
-        onClick={onKardex}
-      >
-        Ver el kardex
-        <ArrowRight aria-hidden />
-      </Button>
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+        {edit ? (
+          <Button variant="outline" size="sm" onClick={() => openMovement("entry")}>
+            <Plus aria-hidden />
+            Movimiento
+          </Button>
+        ) : null}
+        <Button
+          variant="ghost"
+          size="sm"
+          className="-ml-2 text-primary"
+          render={
+            <Link
+              to="/s/$id/catalog/inventory"
+              params={{ id: store.id }}
+              search={{ product: sheet.id }}
+            />
+          }
+        >
+          Ver sus movimientos
+          <ArrowRight aria-hidden />
+        </Button>
+      </div>
     </Section>
   )
 }

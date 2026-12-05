@@ -95,6 +95,12 @@ const CONSTRAINT_ERRORS: Record<string, () => StoreError> = {
     new StoreError(409, "NOT_ENOUGH_STOCK", "No alcanza el stock para ese movimiento"),
   stock_movement_removed_check: () =>
     new StoreError(409, "VARIANT_REMOVED", "Esa variante ya no se vende"),
+  stock_movement_cost_correction_check: () =>
+    new StoreError(
+      409,
+      "NO_STOCK_TO_CORRECT",
+      "Sin stock no hay costo que corregir: el costo llega con la próxima compra",
+    ),
   // Un producto que ya estuvo en un pedido no se borra: el pedido lo sigue nombrando.
   sale_order_line_variant_fkey: () =>
     new StoreError(

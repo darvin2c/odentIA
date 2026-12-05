@@ -273,7 +273,8 @@ describe("el borrador se guarda en el servidor", () => {
       .where(eq(product.id, done.json.productIds[0] as string))
     expect(row).toMatchObject({
       minPriceCents: 11000,
-      costCents: 6800,
+      // Sin stock, el costo no entra: llega con la primera compra (el costo sale del kardex).
+      costCents: null,
       webVisible: false,
       industry: "footwear",
       industryData: { material: "Lona" },
@@ -300,8 +301,7 @@ describe("«Crear producto»: todo o nada, y lo punteado cuenta como aceptado", 
       description: FULL.description,
       listPriceCents: 12900,
       minPriceCents: 11000,
-      costCents: 6800,
-      costSetBy: "u-rosa",
+      costCents: null,
       webVisible: false,
       industry: "footwear",
       industryData: { material: "Lona", horma: "Normal" },
@@ -322,6 +322,10 @@ describe("«Crear producto»: todo o nada, y lo punteado cuenta como aceptado", 
     })
     const entries = await db.ownerDb.select().from(stockMovement)
     expect(entries.reduce((n, m) => n + m.quantity, 0)).toBe(6)
+    // El costo de la pantalla entra con el stock, como «Inventario inicial».
+    expect(
+      entries.every((m) => m.unitCostCents === 6800 && m.reason === "Inventario inicial"),
+    ).toBe(true)
 
     // D1: nada pasa punteado a la ficha, y cada propuesta queda anotada como se usó.
     expect(await stateOf(itemId)).toMatchObject({

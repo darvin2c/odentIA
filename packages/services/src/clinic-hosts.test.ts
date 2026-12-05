@@ -29,6 +29,7 @@ afterEach(() => vi.restoreAllMocks())
 describe("la lista de hosts permitidos", () => {
   it("lleva los hosts del sistema y uno por clínica, sin repetir y en orden", () => {
     expect(allowedHosts("odentia32.com", ["sonrisa", "dental-smile", "sonrisa"])).toEqual([
+      "account.odentia32.com",
       "admin.odentia32.com",
       "api.odentia32.com",
       "app.odentia32.com",
@@ -49,6 +50,11 @@ describe("la lista de hosts permitidos", () => {
     expect(
       hosts.filter((host) => !SYSTEM_SUBDOMAINS.some((label) => host === `${label}.odentia32.com`)),
     ).toEqual(["mayus.odentia32.com"])
+  })
+
+  it("reserva «account» para el inicio de sesión compartido", () => {
+    expect(SYSTEM_SUBDOMAINS).toContain("account")
+    expect(allowedHosts("odentia32.com", [])).toContain("account.odentia32.com")
   })
 
   it("la expresión bloquea todo subdominio que no está, y no toca el dominio mismo", () => {

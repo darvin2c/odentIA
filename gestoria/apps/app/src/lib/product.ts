@@ -104,6 +104,8 @@ export interface SheetVariant {
   priceCents: number | null
   photoId: string | null
   stock: number
+  /** Lo que cuesta cada unidad: el promedio del kardex (solo con `costs.view`); nulo: sin costo. */
+  costCents: number | null
 }
 
 export interface SheetColor {
@@ -171,9 +173,13 @@ export interface Sheet {
   readiness: Readiness
   fromCents: number
   toCents: number
-  lastCostCents: number | null
-  /** De dónde viene el costo (solo con `costs.view`): la última entrada o lo puesto a mano. */
-  costOrigin: { kind: "manual" | "entry"; at: string; by: string | null } | null
+  /**
+   * El costo de cada unidad (solo con `costs.view`): sale del kardex, el promedio de las variantes
+   * pesado por su stock. Nulo: nunca recibió costo.
+   */
+  costCents: number | null
+  /** De cuánto a cuánto cuestan sus variantes con costo (solo con `costs.view`). */
+  cost: { fromCents: number; toCents: number } | null
   costWarning: unknown
   /** La garantía que dice el producto: la de la tienda, una propia o ninguna. */
   warranty: ProductWarranty
@@ -248,7 +254,6 @@ export interface Draft {
   description: string
   code: string | null
   listPriceCents: number
-  unitCostCents: number | null
   minPriceCents: number | null
   warranty: ProductWarranty
   status: StatusDraft
@@ -400,7 +405,6 @@ export function draftOf(sheet: Sheet, grid: Grid | null = gridOf(sheet)): Draft 
     code: sheet.code,
     listPriceCents: sheet.listPriceCents,
     minPriceCents: sheet.minPriceCents,
-    unitCostCents: sheet.lastCostCents,
     warranty: { ...sheet.warranty },
     status: statusOf(sheet),
     industry: sheet.industry,
@@ -437,7 +441,6 @@ export const PATCH_FIELDS = [
   "code",
   "listPriceCents",
   "minPriceCents",
-  "unitCostCents",
   "warranty",
   "status",
   "industry",
@@ -596,11 +599,7 @@ export function loweredCells(base: Grid | null, draft: Grid | null): number {
  * El cuerpo de `POST /productos/:id/cuadricula` (`gridInput` del servidor): cada fila y columna con
  * su nombre guardado (`was`) si cambió, y una celda por combinación.
  */
-export function gridBody(
-  base: Grid | null,
-  draft: Grid,
-  extra: { reason?: string; unitCostCents?: number | null } = {},
-) {
+export function gridBody(base: Grid | null, draft: Grid, extra: { reason?: string } = {}) {
   const before = namesOf(base)
   const withWas = <T extends { id: string; value: string }>(
     item: T,
@@ -649,7 +648,6 @@ export function gridBody(
         }
       }),
     ),
-    unitCostCents: extra.unitCostCents ?? null,
     ...(extra.reason ? { reason: extra.reason } : {}),
   }
 }
@@ -824,18 +822,15 @@ export const FIELD_NAMES: Record<string, string> = {
 }
 
 /**
- * De dónde viene el costo del producto (decisión D22): «S/ 70, de la entrada de hoy» o «S/ 72, puesto
- * por Rosa». El costo es el más nuevo entre lo puesto a mano y la última entrada con costo.
+ * El costo del producto, del kardex (lienzo del kardex): «S/ 65.00» o, si sus tallas cuestan
+ * distinto, «S/ 52.00 a S/ 58.00». Nulo: nunca recibió costo.
  */
-export function costOriginText(
-  sheet: Pick<Sheet, "lastCostCents" | "costOrigin">,
+export function costText(
+  cost: { fromCents: number; toCents: number } | null,
   fmt: (cents: number) => string,
-  day: (iso: string) => string,
 ): string | null {
-  const { lastCostCents: cents, costOrigin: origin } = sheet
-  if (cents === null || !origin) return null
-  if (origin.kind === "manual")
-    return `${fmt(cents)}, puesto por ${origin.by ?? "alguien del equipo"}`
-  const when = day(origin.at)
-  return `${fmt(cents)}, de la entrada ${when === "hoy" || when === "ayer" ? `de ${when}` : `del ${when}`}`
+  if (!cost) return null
+  return cost.fromCents === cost.toCents
+    ? fmt(cost.fromCents)
+    : `${fmt(cost.fromCents)} a ${fmt(cost.toCents)}`
 }

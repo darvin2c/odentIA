@@ -971,8 +971,15 @@
     {
       "idx": 154,
       "version": "7",
-      "when": 1796394225844,
-      "tag": "0154_la_ficha_que_vende",
+      "when": 1796396111966,
+      "tag": "0154_kardex_con_costo",
+      "breakpoints": true
+    },
+    {
+      "idx": 155,
+      "version": "7",
+      "when": 1796508825290,
+      "tag": "0155_la_ficha_que_vende",
       "breakpoints": true
     }
   ]

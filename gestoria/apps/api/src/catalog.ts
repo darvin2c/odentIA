@@ -63,7 +63,7 @@ import {
 import { costWarning } from "./money.js"
 import { can, type StoreSeat } from "./permissions.js"
 import { autoUnitCents } from "./pricing.js"
-import { costOriginIn } from "./stock.js"
+import { productCostIn } from "./stock.js"
 import { inStore, StoreError } from "./stores.js"
 import { sameText } from "./text.js"
 import {
@@ -319,7 +319,6 @@ export const warrantyInput = z
 export const productPatch = z
   .object({
     ...productFields,
-    unitCostCents: z.number().int().min(0).max(100_000_000).nullable(),
     warranty: warrantyInput,
     quantityPrices: z
       .array(
@@ -496,7 +495,8 @@ export async function takenSkus(tx: Db, storeId: string): Promise<Set<string>> {
  * lista está para Sofi (`readinessOf`, la misma cuenta de la ficha).
  */
 export async function catalog(appDb: Db, person: Person, storeId: string) {
-  return inStore(appDb, person, storeId, "catalog.view", async (tx) => {
+  return inStore(appDb, person, storeId, "catalog.view", async (tx, role) => {
+    const costs = can(role, "costs.view")
     const products = await tx
       .select({
         id: product.id,
@@ -554,6 +554,7 @@ export async function catalog(appDb: Db, person: Person, storeId: string) {
         productId: productVariant.productId,
         priceCents: productVariant.priceCents,
         stock: productVariant.stock,
+        costCents: productVariant.costCents,
       })
       .from(productVariant)
       .where(and(eq(productVariant.storeId, storeId), isNull(productVariant.removedAt)))
@@ -638,11 +639,19 @@ export async function catalog(appDb: Db, person: Person, storeId: string) {
           toCents: prices.length ? Math.max(...prices) : p.listPriceCents,
           /** El precio de venta de hoy, desde (con su promoción); nulo si ya no se vende. */
           saleFromCents: saleFromOf(p.id),
+          /** El costo promedio de sus variantes, de menos a más; solo con `costs.view`. */
+          cost: costs ? costRange(own) : null,
           photoId: ownPhotos[0]?.id ?? null,
         }
       }),
     }
   })
+}
+
+/** De cuánto a cuánto cuestan las variantes con costo; nulo si ninguna tiene. */
+function costRange(variants: { costCents: number | null }[]) {
+  const cents = variants.map((v) => v.costCents).filter((c): c is number => c !== null)
+  return cents.length ? { fromCents: Math.min(...cents), toCents: Math.max(...cents) } : null
 }
 
 /**
@@ -749,6 +758,7 @@ export async function detailIn(tx: Db, storeId: string, productId: string) {
       priceCents: productVariant.priceCents,
       photoId: productVariant.photoId,
       stock: productVariant.stock,
+      costCents: productVariant.costCents,
     })
     .from(productVariant)
     .where(and(eq(productVariant.productId, productId), isNull(productVariant.removedAt)))
@@ -812,11 +822,8 @@ export async function detailIn(tx: Db, storeId: string, productId: string) {
   )
   const colors = await colorsIn(tx, row)
   const template = row.industry ? await templateIn(tx, storeId, row.industry) : []
-  const costOrigin = await costOriginIn(tx, productId)
-  const lastCostCents = costOrigin?.cents ?? null
-  const costBy = costOrigin?.by
-    ? ((await namesOf(tx, [costOrigin.by])).get(costOrigin.by) ?? null)
-    : null
+  // El costo sale solo del kardex: el promedio de las variantes (lienzo del kardex).
+  const costCents = await productCostIn(tx, productId)
   const ownWarranty = {
     kind: row.warranty,
     duration: row.warrantyDuration,
@@ -911,9 +918,9 @@ export async function detailIn(tx: Db, storeId: string, productId: string) {
     }),
     fromCents: prices.length ? Math.min(...prices) : row.listPriceCents,
     toCents: prices.length ? Math.max(...prices) : row.listPriceCents,
-    lastCostCents,
-    costOrigin: costOrigin ? { kind: costOrigin.kind, at: costOrigin.at, by: costBy } : null,
-    costWarning: costWarning(row.minPriceCents, lastCostCents),
+    costCents,
+    cost: costRange(variants),
+    costWarning: costWarning(row.minPriceCents, costCents),
     warranty: ownWarranty,
     // La que vale hoy para el producto, dicha igual que en Sofi y la vitrina, y lo que dice la de la
     // tienda («30 días, fallas de fábrica»; nulo si no da garantía) para la línea de la ficha.
@@ -935,11 +942,22 @@ export type ProductDetail = Awaited<ReturnType<typeof detailIn>>
 
 /** Lo que costó es del dueño: quien no puede ver costos no lo recibe, ni el aviso que lo nombra. */
 export function forRole<
-  T extends { lastCostCents: number | null; costWarning: unknown; costOrigin: unknown },
+  T extends {
+    costCents: number | null
+    cost: unknown
+    costWarning: unknown
+    variants: { costCents: number | null }[]
+  },
 >(detail: T, role: StoreSeat): T {
   return can(role, "costs.view")
     ? detail
-    : { ...detail, lastCostCents: null, costWarning: null, costOrigin: null }
+    : {
+        ...detail,
+        costCents: null,
+        cost: null,
+        costWarning: null,
+        variants: detail.variants.map((v) => ({ ...v, costCents: null })),
+      }
 }
 
 export async function productDetail(appDb: Db, person: Person, storeId: string, productId: string) {
@@ -1175,9 +1193,7 @@ export async function updateProduct(
   productId: string,
   patch: z.infer<typeof productPatch>,
 ) {
-  return inStore(appDb, person, storeId, "settings", (tx, role) => {
-    if (patch.unitCostCents !== undefined && !can(role, "costs.view"))
-      throw new StoreError(403, "FORBIDDEN", "No tienes permiso para cambiar el costo")
+  return inStore(appDb, person, storeId, "settings", (tx) => {
     return updateProductIn(tx, person, storeId, productId, patch)
   })
 }
@@ -1261,13 +1277,6 @@ export async function updateProductIn(
         },
       )
   const changes = {
-    ...(patch.unitCostCents !== undefined
-      ? {
-          costCents: patch.unitCostCents,
-          costSetAt: sql`clock_timestamp()`,
-          costSetBy: person.userId,
-        }
-      : {}),
     ...(patch.warranty !== undefined
       ? {
           warranty: patch.warranty.kind,
@@ -1467,7 +1476,6 @@ export function sheetOf(detail: ProductDetail) {
     description: detail.description,
     listPriceCents: detail.listPriceCents,
     minPriceCents: detail.minPriceCents,
-    unitCostCents: detail.lastCostCents,
     warranty: detail.warranty,
     options: detail.options,
     quantityPrices: detail.quantityPrices,

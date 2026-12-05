@@ -8,8 +8,8 @@ import { ACCOUNT, API_PORT, STORE_ID, WEB, type Who } from "./environment"
  * y su base de verdad:
  * - El catálogo es una tabla; al abrir una fila se abre la ficha en página completa.
  * - La cuadrícula de variantes se llena con el teclado (un número, Mayúscula y las flechas para
- *   un rango) y pegando desde una hoja (texto con tabulaciones). Se guarda sola: subir el stock es
- *   una entrada del kardex; bajarlo pide el motivo.
+ *   un rango) y pegando desde una hoja (texto con tabulaciones). Se guarda sola: lo que se cambia
+ *   queda en el kardex como «Cambio manual»; bajarlo pide el motivo.
  * - El margen se ve al momento al cambiar el precio; «Deshacer» lo devuelve.
  * - Ventas la ve sin cambiarla, sin costos, y el servidor rechaza su cambio.
  * Escritorio y 390 px, sin desborde. Las capturas van a `gestoria/e2e/capturas/`.
@@ -160,7 +160,7 @@ test("la ficha: la cuadrícula con el teclado y pegando, el margen y deshacer", 
   await saved(page)
   await shot(page, "ficha-cuadricula-escritorio")
 
-  // El kardex: la entrada de la cuadrícula y el ajuste con su motivo.
+  // El kardex: lo de la cuadrícula es un «Cambio manual» y lo que baja, un ajuste con su motivo.
   const sheet = (await json("GET", `${STORE}/products/${productId}`)).product
   const negra36 = sheet.variants.find(
     (v: { optionValues: string[] }) => v.optionValues.join() === "negra,36",
@@ -171,7 +171,11 @@ test("la ficha: la cuadrícula con el teclado y pegando, el margen y deshacer", 
     quantity: -1,
     reason: "Conté y corregí",
   })
-  expect(kardex.movements[1]).toMatchObject({ kind: "entry", quantity: 2 })
+  expect(kardex.movements[1]).toMatchObject({
+    kind: "adjustment",
+    quantity: 2,
+    reason: "Cambio manual",
+  })
 
   // Deshacer lo pegado, ya guardado, devuelve el stock de verdad (bajar pide el motivo otra vez).
   const stockOf = async (combo: string) =>

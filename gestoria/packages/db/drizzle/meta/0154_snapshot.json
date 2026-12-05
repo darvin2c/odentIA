@@ -1,5 +1,5 @@
 {
-  "id": "c98f2b12-9931-401b-971f-d54192715c99",
+  "id": "e239452b-1c13-477e-a029-b0748725bff3",
   "prevId": "57904219-0509-4e36-b970-60bbc1df4888",
   "version": "7",
   "dialect": "postgresql",
@@ -742,7 +742,7 @@
       "checkConstraints": {
         "ai_proposal_check": {
           "name": "ai_proposal_check",
-          "value": "state IN ('proposed','used','changed','discarded') and \"ai_proposal\".\"field\" ~ '^(name|category|industry|new_type|tagline|occasions|description|keywords|color|group|(field|question):[a-z][a-z0-9_]{0,39})$' and char_length(\"ai_proposal\".\"reason\") between 1 and 300 and (\"ai_proposal\".\"value\" is null or octet_length(\"ai_proposal\".\"value\"::text) <= 8000) and (\"ai_proposal\".\"applied_value\" is null or octet_length(\"ai_proposal\".\"applied_value\"::text) <= 8000) and (\"ai_proposal\".\"state\" = 'proposed') = (\"ai_proposal\".\"decided_at\" is null) and (\"ai_proposal\".\"decided_at\" is null) = (\"ai_proposal\".\"decided_by\" is null) and (\"ai_proposal\".\"product_id\" is not null or \"ai_proposal\".\"item_id\" is not null or \"ai_proposal\".\"load_id\" is not null)"
+          "value": "state IN ('proposed','used','changed','discarded') and \"ai_proposal\".\"field\" ~ '^(name|category|industry|description|keywords|color|group|(field|question):[a-z][a-z0-9_]{0,39})$' and char_length(\"ai_proposal\".\"reason\") between 1 and 300 and (\"ai_proposal\".\"value\" is null or octet_length(\"ai_proposal\".\"value\"::text) <= 8000) and (\"ai_proposal\".\"applied_value\" is null or octet_length(\"ai_proposal\".\"applied_value\"::text) <= 8000) and (\"ai_proposal\".\"state\" = 'proposed') = (\"ai_proposal\".\"decided_at\" is null) and (\"ai_proposal\".\"decided_at\" is null) = (\"ai_proposal\".\"decided_by\" is null) and (\"ai_proposal\".\"product_id\" is not null or \"ai_proposal\".\"item_id\" is not null or \"ai_proposal\".\"load_id\" is not null)"
         }
       },
       "isRLSEnabled": false
@@ -6998,19 +6998,6 @@
           "notNull": true,
           "default": "'{}'::text[]"
         },
-        "tagline": {
-          "name": "tagline",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "occasions": {
-          "name": "occasions",
-          "type": "text[]",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'{}'::text[]"
-        },
         "web_visible": {
           "name": "web_visible",
           "type": "boolean",
@@ -7232,14 +7219,6 @@
         "product_name_check": {
           "name": "product_name_check",
           "value": "char_length(btrim(\"product\".\"name\")) between 1 and 120"
-        },
-        "product_tagline_check": {
-          "name": "product_tagline_check",
-          "value": "\"product\".\"tagline\" is null or char_length(btrim(\"product\".\"tagline\")) between 1 and 140"
-        },
-        "product_occasions_check": {
-          "name": "product_occasions_check",
-          "value": "cardinality(\"product\".\"occasions\") <= 8 and char_length(array_to_string(\"product\".\"occasions\", '')) <= 240"
         },
         "product_category_check": {
           "name": "product_category_check",
@@ -8406,6 +8385,12 @@
           "notNull": true,
           "default": 0
         },
+        "cost_cents": {
+          "name": "cost_cents",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
         "removed_at": {
           "name": "removed_at",
           "type": "timestamp with time zone",
@@ -8570,6 +8555,10 @@
         "product_variant_stock_check": {
           "name": "product_variant_stock_check",
           "value": "\"product_variant\".\"stock\" >= 0"
+        },
+        "product_variant_cost_check": {
+          "name": "product_variant_cost_check",
+          "value": "\"product_variant\".\"cost_cents\" is null or \"product_variant\".\"cost_cents\" >= 0"
         },
         "product_variant_values_check": {
           "name": "product_variant_values_check",
@@ -11924,6 +11913,12 @@
           "primaryKey": false,
           "notNull": false
         },
+        "average_cents": {
+          "name": "average_cents",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
         "reason": {
           "name": "reason",
           "type": "text",
@@ -12030,19 +12025,19 @@
       "checkConstraints": {
         "stock_movement_kind_check": {
           "name": "stock_movement_kind_check",
-          "value": "kind IN ('entry','sale','cancellation','adjustment','return','damaged','warranty')"
+          "value": "kind IN ('entry','sale','cancellation','adjustment','return','damaged','warranty','cost_correction')"
         },
         "stock_movement_sign_check": {
           "name": "stock_movement_sign_check",
-          "value": "case \"stock_movement\".\"kind\" when 'entry' then \"stock_movement\".\"quantity\" > 0 when 'cancellation' then \"stock_movement\".\"quantity\" > 0 when 'return' then \"stock_movement\".\"quantity\" > 0 when 'sale' then \"stock_movement\".\"quantity\" < 0 when 'damaged' then \"stock_movement\".\"quantity\" < 0 when 'warranty' then \"stock_movement\".\"quantity\" < 0 else \"stock_movement\".\"quantity\" <> 0 end"
+          "value": "case \"stock_movement\".\"kind\" when 'entry' then \"stock_movement\".\"quantity\" > 0 when 'cancellation' then \"stock_movement\".\"quantity\" > 0 when 'return' then \"stock_movement\".\"quantity\" > 0 when 'sale' then \"stock_movement\".\"quantity\" < 0 when 'damaged' then \"stock_movement\".\"quantity\" < 0 when 'warranty' then \"stock_movement\".\"quantity\" < 0 when 'cost_correction' then \"stock_movement\".\"quantity\" = 0 else \"stock_movement\".\"quantity\" <> 0 end"
         },
         "stock_movement_reason_check": {
           "name": "stock_movement_reason_check",
-          "value": "(\"stock_movement\".\"kind\" not in ('adjustment','return','damaged','warranty') or char_length(btrim(coalesce(\"stock_movement\".\"reason\", ''))) >= 3) and (\"stock_movement\".\"reason\" is null or char_length(\"stock_movement\".\"reason\") <= 300)"
+          "value": "(\"stock_movement\".\"kind\" not in ('adjustment','return','damaged','warranty','cost_correction') or char_length(btrim(coalesce(\"stock_movement\".\"reason\", ''))) >= 3) and (\"stock_movement\".\"reason\" is null or char_length(\"stock_movement\".\"reason\") <= 300)"
         },
         "stock_movement_cost_check": {
           "name": "stock_movement_cost_check",
-          "value": "\"stock_movement\".\"unit_cost_cents\" is null or (\"stock_movement\".\"kind\" = 'entry' and \"stock_movement\".\"unit_cost_cents\" >= 0)"
+          "value": "(\"stock_movement\".\"unit_cost_cents\" is null or \"stock_movement\".\"unit_cost_cents\" >= 0) and (\"stock_movement\".\"average_cents\" is null or \"stock_movement\".\"average_cents\" >= 0) and (\"stock_movement\".\"kind\" <> 'cost_correction' or \"stock_movement\".\"unit_cost_cents\" > 0)"
         },
         "stock_movement_reference_check": {
           "name": "stock_movement_reference_check",
