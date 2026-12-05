@@ -322,25 +322,35 @@ test("Daniela devuelve la suya y prefiere su dinero: «Ya lo devolví» la cierr
       returns: [{ variantId: setup.t38, quantity: 1 }],
       takes: [],
       way: "store",
-      wants: "original_method",
     })
   ).case as Json
+  // La política le deja elegir y no dijo qué prefiere: gestorIA no elige por ella.
+  expect(asked.check).toMatchObject({ moneyChoice: true })
   const approved = (await call("POST", `/returns/${asked.id}/approve`, { notify: false }))
     .case as Json
   if (approved.exchange?.id) made.push(approved.exchange.id)
   await call("POST", `/returns/${asked.id}/received`, { notify: false })
-  const reviewed = (
-    await call("POST", `/returns/${asked.id}/review`, {
-      lines: [{ variantId: setup.t38, outcome: "sellable" }],
-      notify: false,
-    })
-  ).case as Json
-  expect(reviewed.toDo).toMatchObject({ kind: "refund", label: "Ya lo devolví" })
 
+  // Al revisar, la persona anota lo que eligió: «Su dinero».
   await page.setViewportSize(PHONE)
   await page.goto(`${BASE}/orders/${order.id}`)
-  await page.getByRole("main").getByRole("button", { name: "Ya lo devolví" }).click()
+  await page.getByRole("main").getByRole("button", { name: "Revisar" }).click()
   const drawer = page.getByRole("dialog", { name: `Daniela Vuelta · ${order.number}` })
+  await expect(drawer.getByText("Daniela recupera S/ 129: anota si eligió saldo a favor o su dinero.")).toBeVisible()
+  await drawer.getByRole("button", { name: "Guardar la revisión" }).click()
+  await expect(drawer.getByText("Elige lo que ella eligió: saldo a favor o su dinero")).toBeVisible()
+  await drawer.getByRole("radio", { name: "Su dinero" }).click()
+  await expect(drawer.getByText(/Después toca devolverle S\/\s129/)).toBeVisible()
+  await noSideScroll(page)
+  await shot(page, "vuelta-elige-telefono")
+  await drawer.getByRole("button", { name: "Guardar la revisión" }).click()
+  await expect(page.getByText("Revisión guardada.")).toBeVisible()
+  expect(((await call("GET", `/returns/${asked.id}`)).case as Json).toDo).toMatchObject({
+    kind: "refund",
+    label: "Ya lo devolví",
+  })
+
+  await page.getByRole("main").getByRole("button", { name: "Ya lo devolví" }).click()
   await expect(drawer.getByRole("heading", { name: "Ya lo devolví" })).toBeVisible()
   await expect(
     drawer.getByText(/Devuélvele S\/\s129 a Daniela por Yape de vueltas desde tu app/),
