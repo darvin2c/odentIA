@@ -6,13 +6,13 @@ import {
   DialogDescription,
   DialogHeader,
   DialogTitle,
+  FormattedTextEditor,
   Input,
   Select,
   SelectContent,
   SelectItem,
   SelectTrigger,
   SelectValue,
-  Textarea,
   toast,
 } from "@odentia/ui"
 import { Switch } from "@odentia/ui/components/switch"
@@ -37,10 +37,11 @@ import {
   STOPPED_TEXT,
   useCap,
 } from "./lib/ai"
+import { type FillStep, fillSteps, mergeProposals, onlyStep, progressLine } from "./lib/ai-writing"
 import { ApiError, api } from "./lib/api"
 import { LINK_DOMAIN, linkFromText } from "./lib/brand"
-import { applyMark, type DescriptionMark } from "./lib/description-format"
 import { HOME_KEY } from "./lib/home"
+import { unlookedOf, useLookWait, waitText } from "./lib/look-wait"
 import { isImageFile, MAX_PHOTOS, preparePhoto } from "./lib/media"
 import {
   askedFields,
@@ -67,6 +68,7 @@ import { type LevelItem, READINESS_NOTES } from "./lib/readiness"
 import type { PolicyScreen } from "./lib/return-policy"
 import { currencySymbol, money, moneyInput, readMoney, valuesSummary } from "./lib/store"
 import { storeWarrantyDetail } from "./lib/warranty"
+import { AiGlow, AiWritingStatus, ImproveInPlace } from "./product/ai-writing"
 import { useTemplates } from "./product/details"
 import { Swatch } from "./product/parts"
 import { removeWithUndo, useRemovedSoon } from "./product/pending-removal"
@@ -74,6 +76,7 @@ import { AddTile, PhotoCaption, PhotoFrame, PhotoGrid, PhotoStart } from "./prod
 import { PhotoViewer, type ViewerPhoto } from "./product/photo-viewer"
 import { Scanner } from "./product/photos"
 import { ReadinessLevels } from "./product/readiness-levels"
+import { ImproveButton, useImprove } from "./product/text"
 import { WarrantyChoice } from "./product/warranty"
 import { Description } from "./storefront/product"
 import { StoreHeader, useStoreContext } from "./stores"
@@ -88,6 +91,9 @@ import { StoreHeader, useStoreContext } from "./stores"
  * El borrador es una carga de un solo producto (`bulk-loads.ts`): se queda en Catálogo con «Seguir»
  * y no es del catálogo, así que ni la vitrina ni Sofi lo ven.
  */
+
+/** Lo que tarda cada campo en llenarse después del anterior cuando la respuesta llega junta. */
+const REVEAL_MS = 350
 
 type PhotoState = "queued" | "sending" | "retrying" | "done" | "failed"
 
@@ -276,88 +282,6 @@ function MoneyField({
         aria-describedby={described}
         onChange={(e) => onChange(e.target.value)}
       />
-    </div>
-  )
-}
-
-/** La barra «B I • Lista» y el texto con sus marcas; abajo, cómo lo ve la clienta. */
-function DescriptionEditor({
-  id,
-  value,
-  onChange,
-  max,
-}: {
-  id: string
-  value: string
-  onChange: (value: string) => void
-  max: number
-}) {
-  const field = useRef<HTMLTextAreaElement>(null)
-  const mark = (kind: DescriptionMark) => {
-    const el = field.current
-    if (!el) return
-    const edit = applyMark(value, el.selectionStart, el.selectionEnd, kind)
-    if (edit.text.length > max) return
-    onChange(edit.text)
-    requestAnimationFrame(() => {
-      el.focus()
-      el.setSelectionRange(edit.start, edit.end)
-    })
-  }
-  const blocks = useMemo(() => parseDescription(value), [value])
-  const marked = blocks.some((b) => b.type === "list" || b.spans.some((s) => s.bold || s.italic))
-  const button =
-    "flex h-8 min-w-8 items-center justify-center rounded-md px-2 text-sm outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/40 touch:h-10 touch:min-w-10"
-  return (
-    <div className="flex flex-col gap-2">
-      <div
-        className="flex items-center gap-1"
-        role="toolbar"
-        aria-label="Formato de la descripción"
-      >
-        <button
-          type="button"
-          className={cn(button, "font-bold")}
-          aria-label="Negrita"
-          onClick={() => mark("bold")}
-        >
-          B
-        </button>
-        <button
-          type="button"
-          className={cn(button, "italic")}
-          aria-label="Cursiva"
-          onClick={() => mark("italic")}
-        >
-          I
-        </button>
-        <button type="button" className={button} aria-label="Lista" onClick={() => mark("list")}>
-          • Lista
-        </button>
-      </div>
-      <Textarea
-        id={id}
-        ref={field}
-        rows={7}
-        value={value}
-        maxLength={max}
-        className="bg-transparent"
-        onChange={(e) => onChange(e.target.value)}
-        onKeyDown={(e) => {
-          if (!(e.ctrlKey || e.metaKey)) return
-          const k = e.key.toLowerCase()
-          if (k === "b" || k === "i") {
-            e.preventDefault()
-            mark(k === "b" ? "bold" : "italic")
-          }
-        }}
-      />
-      {marked ? (
-        <div className="rounded-xl bg-surface-muted p-3 text-sm">
-          <p className="mb-1 text-xs font-medium text-muted-foreground">Así la ve la clienta</p>
-          <Description blocks={blocks} />
-        </div>
-      ) : null}
     </div>
   )
 }
@@ -803,6 +727,8 @@ export function NewProductPage() {
   const [accepted, setAccepted] = useState<Set<string>>(new Set())
   const [proposals, setProposals] = useState<Proposal[]>([])
   const proposed = useMemo(() => proposalsOf(proposals), [proposals])
+  const proposalsRef = useRef(proposals)
+  proposalsRef.current = proposals
   const [photos, setPhotos] = useState<PhotoTile[]>([])
   // La foto que se ve en grande (el visor), o ninguna.
   const [viewKey, setViewKey] = useState<string | null>(null)
@@ -810,7 +736,13 @@ export function NewProductPage() {
   const [opening, setOpening] = useState(!!search.draft)
   const [openError, setOpenError] = useState<unknown>(null)
   const [looking, setLooking] = useState(false)
-  const [lookedAt, setLookedAt] = useState(0)
+  // Las fotos que la IA ya miró: lo que falta por mirar es lo demás (tablero 07, «Cuándo mira»).
+  const [lookedKeys, setLookedKeys] = useState<ReadonlySet<string>>(new Set())
+  // Una foto nueva cortó la mirada: no es un «Detener» de la persona y no se avisa como tal.
+  const cutByPhoto = useRef(false)
+  // Lo que la IA ya respondió y falta llenar, campo por campo y en el orden de la página.
+  const [queued, setQueued] = useState<FillStep[]>([])
+  const [fillTotal, setFillTotal] = useState(0)
   const [aiOff, setAiOff] = useState<string | null>(null)
   // «Detener»: le pide al servidor que corte la consulta al modelo y deja de esperar la respuesta.
   const cut = useRef<AbortController | null>(null)
@@ -910,7 +842,7 @@ export function NewProductPage() {
         const asked = await api<LoadProposals>(`/api/stores/${store.id}/imports/${loadId}/ai`)
         if (cancelled) return
         setProposals(asked.proposals.filter((p) => p.itemId === item.id))
-        setLookedAt(item.photos.length)
+        setLookedKeys(new Set(item.photos.map((p) => p.id)))
         setSaved("saved")
         setOpening(false)
       } catch (error) {
@@ -1045,28 +977,47 @@ export function NewProductPage() {
   )
   const done = photos.filter((p) => p.state === "done").length
 
+  // «Mejorar» lee la ficha del borrador en el servidor (ya existe en cuanto hay fotos o texto).
+  const improve = useImprove(
+    store.id,
+    form.description,
+    undefined,
+    handle.current ? { draftId: handle.current.itemId } : undefined,
+  )
+
   const look = useCallback(async () => {
     const h = handle.current
     if (!h) return
+    // Las que mira ahora; si llega otra foto mientras mira, se corta y se mira todo otra vez.
+    const seen = live.current.filter((p) => p.state === "done").map((p) => p.key)
     setLooking(true)
     setAiOff(null)
     setStopped(false)
+    cutByPhoto.current = false
     const controller = new AbortController()
     cut.current = controller
     const path = `/api/stores/${store.id}/imports/${h.loadId}/products/${h.itemId}/ai`
     const show = (data: LoadProposals) => {
       const mine = data.proposals.filter((p) => p.itemId === h.itemId)
-      setProposals(mine)
+      // Una segunda mirada suma a lo que seguía esperando: lo que ya estaba queda igual.
+      setProposals(mergeProposals(proposalsRef.current, mine))
       setNotice(data.look?.notice ?? null)
-      // Solo se llena lo que la persona no escribió mientras la IA miraba.
-      setForm((f) => fillFromProposals(f, proposalsOf(mine)))
-      setAccepted(new Set())
+      // Cada campo se llena apenas le toca; solo se llena lo que la persona no escribió.
+      const steps = fillSteps(proposalsOf(mine))
+      setAccepted((now) => {
+        const next = new Set(now)
+        for (const step of steps) next.delete(step)
+        return next
+      })
+      setFillTotal(steps.length)
+      setQueued(steps)
       return mine.length
     }
     try {
       show(await api<LoadProposals>(path, { method: "POST", signal: controller.signal }))
     } catch (error) {
       if (error instanceof ApiError && error.code === "STOPPED") {
+        if (cutByPhoto.current) return
         // Si la IA alcanzó a terminar justo al detener, lo propuesto ya está guardado: se muestra.
         await stopping.current
         const after = await api<LoadProposals>(
@@ -1085,24 +1036,54 @@ export function NewProductPage() {
         )
     } finally {
       cut.current = null
-      setLookedAt(live.current.filter((p) => p.state === "done").length)
+      // Cortada por una foto nueva no se da por mirada: la espera vuelve a empezar con todas.
+      if (!cutByPhoto.current) setLookedKeys((now) => new Set([...now, ...seen]))
       setLooking(false)
       void queryClient.invalidateQueries({ queryKey: ["ia-tope", store.id] })
     }
-  }, [queryClient, setForm, store.id])
+  }, [queryClient, store.id])
 
-  // La primera vez, cuando termina de subir la última foto y la IA puede mirar.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: solo cuando cambian las fotos
+  // Lo que la IA respondió se llena campo por campo, sin pisar lo que la persona escribió.
+  const proposedNow = useRef(proposed)
+  proposedNow.current = proposed
   useEffect(() => {
-    if (sending || looking || done === 0 || lookedAt > 0 || opening) return
-    if (cap.isPending) return
-    if (capNote) {
-      setAiOff(capNote)
-      setLookedAt(done)
+    const step = queued[0]
+    if (!step) return
+    const timer = setTimeout(() => {
+      setForm((f) => fillFromProposals(f, onlyStep(proposedNow.current, step)))
+      setQueued((now) => now.slice(1))
+    }, REVEAL_MS)
+    return () => clearTimeout(timer)
+  }, [queued, setForm])
+
+  // La IA mira sola, pero después de una espera tras la última subida (tablero 07): cada foto
+  // nueva la reinicia, y «Mirar ya» la adelanta. Con fotos nuevas después de mirar, vuelve a mirar
+  // con la misma espera; el servidor solo propone lo que falta o es nuevo.
+  const unlooked = unlookedOf(photos, lookedKeys)
+  const { waiting: lookWaiting, wait } = useLookWait(() => void look())
+  // biome-ignore lint/correctness/useExhaustiveDependencies: solo cuando cambian las fotos o el estado de la IA
+  useEffect(() => {
+    if (sending) {
+      wait.cancel()
+      if (looking) {
+        cutByPhoto.current = true
+        stopLook()
+      }
       return
     }
-    void look()
-  }, [sending, done, looking, lookedAt, opening, cap.isPending])
+    if (looking || unlooked.count === 0 || opening || creating || cap.isPending) {
+      wait.cancel()
+      return
+    }
+    if (capNote) {
+      setAiOff(capNote)
+      setLookedKeys(
+        (now) => new Set([...now, ...photos.filter((p) => p.state === "done").map((p) => p.key)]),
+      )
+      return
+    }
+    wait.arm()
+  }, [sending, looking, unlooked.count, opening, creating, cap.isPending, capNote])
 
   // --- guardar el borrador solo ---------------------------------------------------------------
   const lastSaved = useRef("")
@@ -1136,6 +1117,9 @@ export function NewProductPage() {
   // --- lo punteado ------------------------------------------------------------------------
   const pending = pendingOf(form, proposed, accepted)
   const counts = proposalCounts(form, proposed, accepted)
+  // El campo vacío que la IA va a llenar brilla mientras mira y hasta que le toca su turno.
+  const writing = looking || queued.length > 0
+  const glow = (step: FillStep, empty: boolean) => empty && (looking || queued.includes(step))
   const accept = (key: string) => setAccepted((now) => new Set(now).add(key))
   const acceptAll = () => setAccepted(new Set([...accepted, ...pending]))
   const colorProposed = (color: string) =>
@@ -1244,7 +1228,8 @@ export function NewProductPage() {
     }
   }
 
-  const waiting = sending || looking
+  const waiting = sending || looking || queued.length > 0
+  const waitCopy = waitText(unlooked, done)
   const missingLine = missingWords(form, store.currency)
   const createLabel = creating ? "Creando…" : waiting ? "Un momento…" : "Crear producto"
 
@@ -1492,12 +1477,35 @@ export function NewProductPage() {
                   : ""}
               </p>
             ) : null}
+            {lookWaiting && !looking ? (
+              <div
+                role="status"
+                className="flex flex-wrap items-center gap-2 rounded-2xl border border-agent-border bg-agent-soft px-3 py-2.5 text-sm"
+              >
+                <Sparkles className="size-4 shrink-0 text-primary" aria-hidden />
+                <span className="min-w-0 flex-1">
+                  <span className="font-semibold">{waitCopy.title}</span>{" "}
+                  <span className="text-muted-foreground">{waitCopy.hint}</span>
+                </span>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  className="touch:h-11"
+                  onClick={wait.now}
+                >
+                  Mirar ya
+                </Button>
+              </div>
+            ) : null}
             {looking ? (
-              <div role="status" className="flex flex-col gap-0.5 text-sm">
+              <div className="flex flex-col gap-0.5 text-sm">
                 <p className="flex items-center gap-2 font-medium text-primary">
                   <Sparkles className="size-4 motion-safe:animate-pulse" aria-hidden />
                   <span className="min-w-0 flex-1">
-                    {done === 1 ? "Estudiando tu foto…" : `Estudiando tus ${done} fotos…`}
+                    {done === 1
+                      ? "La IA está mirando tu foto."
+                      : `La IA está mirando tus ${done} fotos.`}
                   </span>
                   <Button
                     type="button"
@@ -1509,30 +1517,70 @@ export function NewProductPage() {
                     Detener
                   </Button>
                 </p>
-                <p className="text-muted-foreground">
-                  Las miro todas juntas para escribirte el texto. Puedes seguir con el precio y las
-                  tallas mientras tanto.
+                <p className="text-muted-foreground">Sigue con el precio mientras tanto.</p>
+              </div>
+            ) : queued.length > 0 ? (
+              <div className="flex flex-col gap-0.5 text-sm">
+                <p className="flex items-center gap-2 font-medium text-primary">
+                  <Sparkles className="size-4 motion-safe:animate-pulse" aria-hidden />
+                  <span className="min-w-0 flex-1">La IA está escribiendo.</span>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    className="touch:h-11"
+                    onClick={() => {
+                      setQueued([])
+                      setStopped(true)
+                    }}
+                  >
+                    Detener
+                  </Button>
                 </p>
+                <p className="text-muted-foreground">{progressLine(fillTotal, queued.length)}</p>
               </div>
             ) : null}
-            {!looking && lookedAt > 0 && (done !== lookedAt || stopped) && !capNote ? (
-              <Button
-                type="button"
-                size="sm"
-                variant="secondary"
-                className="self-start"
-                onClick={() => void look()}
-                disabled={sending}
-              >
-                <Sparkles aria-hidden />
-                Que la IA vuelva a mirar
-              </Button>
+            {stopped && !looking && !lookWaiting && queued.length === 0 && !capNote ? (
+              <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
+                <span className="min-w-0 flex-1">
+                  Detuviste a la IA. Lo que ya escribió queda; lo demás lo pones tú.
+                </span>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="secondary"
+                  className="touch:h-11"
+                  onClick={() => void look()}
+                  disabled={sending}
+                >
+                  <Sparkles aria-hidden />
+                  Que vuelva a mirar
+                </Button>
+              </div>
             ) : null}
             {fileInputs}
           </Card>
 
+          <AiWritingStatus writing={writing} />
           {aiOff ? (
-            <PageNotice tone="aviso" label="Sigue a mano">
+            <PageNotice
+              tone="aviso"
+              label="Sigue a mano"
+              action={
+                !capNote && photos.length ? (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    className="touch:h-11"
+                    onClick={() => void look()}
+                    disabled={sending || looking}
+                  >
+                    Intentar de nuevo
+                  </Button>
+                ) : undefined
+              }
+            >
               La IA no mira ahora: sigue a mano. {photos.length ? "Tus fotos ya están. " : ""}
               {aiOff !== "La IA no respondió. Sigue a mano: tus fotos ya están." ? aiOff : ""}
             </PageNotice>
@@ -1563,15 +1611,17 @@ export function NewProductPage() {
                 onAccept={() => accept("name")}
                 onClear={() => setForm((f) => ({ ...f, name: "" }))}
               >
-                <Input
-                  id={ids.name}
-                  value={form.name}
-                  maxLength={120}
-                  aria-invalid={errors.name ? true : undefined}
-                  aria-describedby={errors.name ? `${ids.name}-p` : undefined}
-                  className={cn(pending.has("name") && "pr-24")}
-                  onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))}
-                />
+                <AiGlow active={glow("name", !form.name.trim())}>
+                  <Input
+                    id={ids.name}
+                    value={form.name}
+                    maxLength={120}
+                    aria-invalid={errors.name ? true : undefined}
+                    aria-describedby={errors.name ? `${ids.name}-p` : undefined}
+                    className={cn(pending.has("name") && "pr-24")}
+                    onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))}
+                  />
+                </AiGlow>
               </Proposable>
               <Problem id={`${ids.name}-p`} message={errors.name} />
             </div>
@@ -1585,14 +1635,16 @@ export function NewProductPage() {
                   onAccept={() => accept("category")}
                   onClear={() => setForm((f) => ({ ...f, category: "" }))}
                 >
-                  <Input
-                    id={ids.category}
-                    list={ids.list}
-                    value={form.category}
-                    maxLength={60}
-                    className={cn(pending.has("category") && "pr-24")}
-                    onChange={(e) => setForm((f) => ({ ...f, category: e.target.value }))}
-                  />
+                  <AiGlow active={glow("category", !form.category.trim())}>
+                    <Input
+                      id={ids.category}
+                      list={ids.list}
+                      value={form.category}
+                      maxLength={60}
+                      className={cn(pending.has("category") && "pr-24")}
+                      onChange={(e) => setForm((f) => ({ ...f, category: e.target.value }))}
+                    />
+                  </AiGlow>
                 </Proposable>
                 <CategoryOptions id={ids.list} storeId={store.id} />
               </div>
@@ -1605,29 +1657,31 @@ export function NewProductPage() {
                   onAccept={() => accept("industry")}
                   onClear={() => setForm((f) => ({ ...f, industry: "" }))}
                 >
-                  <Select
-                    items={Object.fromEntries(
-                      (templates.data?.industries ?? []).map((t) => [t.id, t.label]),
-                    )}
-                    value={form.industry || null}
-                    onValueChange={(value) =>
-                      setForm((f) => ({ ...f, industry: (value ?? "") as ProductIndustry | "" }))
-                    }
-                  >
-                    <SelectTrigger
-                      id={ids.industry}
-                      className={cn("w-full", pending.has("industry") && "pr-24")}
+                  <AiGlow active={glow("industry", !form.industry)}>
+                    <Select
+                      items={Object.fromEntries(
+                        (templates.data?.industries ?? []).map((t) => [t.id, t.label]),
+                      )}
+                      value={form.industry || null}
+                      onValueChange={(value) =>
+                        setForm((f) => ({ ...f, industry: (value ?? "") as ProductIndustry | "" }))
+                      }
                     >
-                      <SelectValue placeholder="Elige el rubro" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {(templates.data?.industries ?? []).map((t: IndustryTemplate) => (
-                        <SelectItem key={t.id} value={t.id}>
-                          {t.label}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
+                      <SelectTrigger
+                        id={ids.industry}
+                        className={cn("w-full", pending.has("industry") && "pr-24")}
+                      >
+                        <SelectValue placeholder="Elige el rubro" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {(templates.data?.industries ?? []).map((t: IndustryTemplate) => (
+                          <SelectItem key={t.id} value={t.id}>
+                            {t.label}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </AiGlow>
                 </Proposable>
                 <p className="text-sm text-muted-foreground">
                   De aquí salen las preguntas de abajo.
@@ -1644,16 +1698,32 @@ export function NewProductPage() {
                 onClear={() => setForm((f) => ({ ...f, description: "" }))}
                 className="rounded-2xl p-2"
               >
-                <DescriptionEditor
-                  id={ids.description}
+                <ImproveInPlace
+                  improve={improve}
                   value={form.description}
-                  max={2000}
-                  onChange={(description) => setForm((f) => ({ ...f, description }))}
-                />
+                  seenWhen="crees el producto"
+                  onUse={(description) => setForm((f) => ({ ...f, description }))}
+                >
+                  <AiGlow active={glow("description", !form.description.trim())}>
+                    <FormattedTextEditor
+                      id={ids.description}
+                      value={form.description}
+                      maxLength={2000}
+                      placeholder="Qué es y para qué sirve. Sofi lo usa al responder."
+                      tools={
+                        <ImproveButton
+                          pending={improve.pending}
+                          disabled={!!capNote || !form.description.trim()}
+                          onClick={improve.run}
+                        />
+                      }
+                      onChange={(description) => setForm((f) => ({ ...f, description }))}
+                    />
+                  </AiGlow>
+                </ImproveInPlace>
               </Proposable>
               <p className="text-sm text-muted-foreground">
-                Negrita, cursiva y lista. Así la ve la clienta en la vitrina y así la manda Sofi por
-                WhatsApp.
+                Así la ve tu clienta en la vitrina y así la manda Sofi.
               </p>
             </div>
           </Card>
@@ -1671,20 +1741,22 @@ export function NewProductPage() {
                 }
                 className="p-2"
               >
-                <ColorChips
-                  colors={form.colors}
-                  proposed={proposed}
-                  onRemove={(color) =>
-                    setForm((f) => ({ ...f, colors: f.colors.filter((c) => c !== color) }))
-                  }
-                  onAdd={(color) =>
-                    setForm((f) =>
-                      f.colors.some((c) => c.toLowerCase() === color)
-                        ? f
-                        : { ...f, colors: [...f.colors, color] },
-                    )
-                  }
-                />
+                <AiGlow active={glow("colors", form.colors.length === 0)} className="min-h-9">
+                  <ColorChips
+                    colors={form.colors}
+                    proposed={proposed}
+                    onRemove={(color) =>
+                      setForm((f) => ({ ...f, colors: f.colors.filter((c) => c !== color) }))
+                    }
+                    onAdd={(color) =>
+                      setForm((f) =>
+                        f.colors.some((c) => c.toLowerCase() === color)
+                          ? f
+                          : { ...f, colors: [...f.colors, color] },
+                      )
+                    }
+                  />
+                </AiGlow>
               </Proposable>
             </div>
             <div className="flex max-w-sm flex-col gap-1.5">
@@ -1758,21 +1830,25 @@ export function NewProductPage() {
           {asked.length || Object.keys(proposed.questions).length ? (
             <Card title="Lo que preguntan tus clientas">
               {asked.map((field) => (
-                <AnswerField
+                <AiGlow
                   key={field.key}
-                  field={field}
-                  value={form.answers[field.key] ?? ""}
-                  pending={pending.has(`answer:${field.key}`)}
-                  question={proposed.questions[field.key]?.reason}
-                  reason={proposed.fields[field.key]?.reason}
-                  onChange={(value) =>
-                    setForm((f) => ({ ...f, answers: { ...f.answers, [field.key]: value } }))
-                  }
-                  onAccept={() => accept(`answer:${field.key}`)}
-                  onClear={() =>
-                    setForm((f) => ({ ...f, answers: { ...f.answers, [field.key]: "" } }))
-                  }
-                />
+                  active={glow(`answer:${field.key}`, !form.answers[field.key])}
+                >
+                  <AnswerField
+                    field={field}
+                    value={form.answers[field.key] ?? ""}
+                    pending={pending.has(`answer:${field.key}`)}
+                    question={proposed.questions[field.key]?.reason}
+                    reason={proposed.fields[field.key]?.reason}
+                    onChange={(value) =>
+                      setForm((f) => ({ ...f, answers: { ...f.answers, [field.key]: value } }))
+                    }
+                    onAccept={() => accept(`answer:${field.key}`)}
+                    onClear={() =>
+                      setForm((f) => ({ ...f, answers: { ...f.answers, [field.key]: "" } }))
+                    }
+                  />
+                </AiGlow>
               ))}
             </Card>
           ) : null}

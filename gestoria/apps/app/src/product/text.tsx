@@ -1,10 +1,11 @@
 import { Badge, Button, FormattedTextEditor, Input, toast } from "@odentia/ui"
-import { AiSuggestion } from "@odentia/ui-patterns"
 import { useMutation } from "@tanstack/react-query"
 import { Sparkles, X } from "lucide-react"
-import { useEffect, useId, useState } from "react"
-import { type ImproveFrom, improveText, usedLine } from "../lib/ai"
+import { useEffect, useId, useRef, useState } from "react"
+import { type ImproveFrom, improveText, STOPPED_TEXT, usedLine } from "../lib/ai"
+import { ApiError } from "../lib/api"
 import { CapNote, OccasionProposals, TextProposal, useProductSheetAi } from "./ai"
+import { AiGlow, FormattedProposal, ImproveInPlace } from "./ai-writing"
 import { useProductSheetContext } from "./context"
 import { HowItArrives, HowItArrivesToggle, StrikeNotice } from "./how-it-arrives"
 import { FieldProblem, Section } from "./parts"
@@ -24,20 +25,29 @@ export const OCCASIONS_MAX = 8
 export const OCCASION_MAX = 30
 
 /**
- * «Mejorar» de un texto: lo reescribe sin sumar datos, y la propuesta va debajo. Con `from` (el
- * producto o el borrador), el servidor lee su ficha y la IA puede usar lo que ya dice; la
- * propuesta dice cuáles datos usó. La política de cambios no pasa `from`: sin ficha.
+ * «Mejorar» de un texto: lo reescribe y la mejora aparece en su lugar (`ImproveInPlace`). Con
+ * `from` (el producto o el borrador), el servidor lee su ficha y la IA puede usar lo que ya dice;
+ * la mejora dice cuáles datos usó. La política de cambios no pasa `from`: sin ficha. «Detener»
+ * deja de esperar la respuesta.
  */
 export function useImprove(storeId: string, text: string, max?: number, from?: ImproveFrom) {
   const [better, setBetter] = useState<string | null>(null)
   const [used, setUsed] = useState<string[]>([])
   const [short, setShort] = useState(false)
+  // «Ver el mío» vuelve a su texto sin perder la mejora.
+  const [view, setView] = useState<"better" | "mine">("better")
+  const cut = useRef<AbortController | null>(null)
   const improve = useMutation({
-    mutationFn: () => improveText(storeId, text, max, from),
+    mutationFn: () => {
+      const controller = new AbortController()
+      cut.current = controller
+      return improveText(storeId, text, max, from, controller.signal)
+    },
     onSuccess: (result) => {
       if (result.text && result.text !== text) {
         setBetter(result.text)
         setUsed(result.used)
+        setView("better")
       } else
         toast(
           result.why
@@ -45,19 +55,29 @@ export function useImprove(storeId: string, text: string, max?: number, from?: I
             : "Tu texto ya se lee bien: queda como estaba.",
         )
     },
-    onError: (error) => toast.error(error.message),
+    onError: (error) => {
+      if (error instanceof ApiError && error.code === "STOPPED") toast.info(STOPPED_TEXT)
+      else toast.error(error.message)
+    },
+    onSettled: () => {
+      cut.current = null
+    },
   })
   const words = text.trim().split(/\s+/).filter(Boolean).length
   return {
     better,
     used,
     short,
+    view,
+    setView,
     clear: () => {
       setBetter(null)
       setUsed([])
       setShort(false)
+      setView("better")
     },
     pending: improve.isPending,
+    stop: () => cut.current?.abort(),
     // Muy corto: no hay qué ordenar y la IA no agrega datos (tablero 05, «Mejorar» en tres casos).
     run: () => {
       if (words < 3) {
@@ -66,6 +86,7 @@ export function useImprove(storeId: string, text: string, max?: number, from?: I
         return
       }
       setShort(false)
+      setBetter(null)
       improve.mutate()
     },
   }
@@ -96,7 +117,11 @@ export function ImproveButton({
   )
 }
 
-/** Lo que devuelve «Mejorar», debajo del texto: «Usar» o «Descartar». */
+/**
+ * Lo que devuelve «Mejorar» debajo de un texto que no tiene su editor a la vista (la respuesta del
+ * Buzón): «Usar» o «Descartar», con la mejora con su formato. En la ficha y en «Producto nuevo» la
+ * mejora aparece en su lugar (`ImproveInPlace`).
+ */
 export function ImproveResult({
   better,
   used = [],
@@ -120,7 +145,7 @@ export function ImproveResult({
     )
   if (!better) return null
   return (
-    <AiSuggestion
+    <FormattedProposal
       text={better}
       title="Mejor escrito"
       reason={
@@ -164,18 +189,20 @@ export function TextCard() {
         <label htmlFor={nameId} className="text-sm font-medium">
           Nombre
         </label>
-        <Input
-          id={nameId}
-          value={name}
-          maxLength={120}
-          disabled={!edit}
-          aria-invalid={empty || errors.name ? true : undefined}
-          onChange={(e) => {
-            setName(e.target.value)
-            if (e.target.value.trim())
-              change("Cambiaste el nombre", (d) => (d.name = e.target.value), { group: "name" })
-          }}
-        />
+        <AiGlow active={ia.writing("name") && empty}>
+          <Input
+            id={nameId}
+            value={name}
+            maxLength={120}
+            disabled={!edit}
+            aria-invalid={empty || errors.name ? true : undefined}
+            onChange={(e) => {
+              setName(e.target.value)
+              if (e.target.value.trim())
+                change("Cambiaste el nombre", (d) => (d.name = e.target.value), { group: "name" })
+            }}
+          />
+        </AiGlow>
         <FieldProblem message={empty ? "Escribe el nombre del producto" : errors.name} />
         <TextProposal field="name" />
       </div>
@@ -186,19 +213,21 @@ export function TextCard() {
         <p className="text-xs text-muted-foreground">
           Una línea que va debajo del nombre en la vitrina.
         </p>
-        <Input
-          id={taglineId}
-          value={draft.tagline}
-          maxLength={TAGLINE_MAX}
-          disabled={!edit}
-          placeholder="El mocasín que te lleva de la oficina a la cena"
-          aria-invalid={errors.tagline ? true : undefined}
-          onChange={(e) =>
-            change("Cambiaste la frase de venta", (d) => (d.tagline = e.target.value), {
-              group: "tagline",
-            })
-          }
-        />
+        <AiGlow active={ia.writing("tagline") && !draft.tagline.trim()}>
+          <Input
+            id={taglineId}
+            value={draft.tagline}
+            maxLength={TAGLINE_MAX}
+            disabled={!edit}
+            placeholder="El mocasín que te lleva de la oficina a la cena"
+            aria-invalid={errors.tagline ? true : undefined}
+            onChange={(e) =>
+              change("Cambiaste la frase de venta", (d) => (d.tagline = e.target.value), {
+                group: "tagline",
+              })
+            }
+          />
+        </AiGlow>
         <FieldProblem message={errors.tagline} />
         <TextProposal field="tagline" />
       </div>
@@ -207,43 +236,41 @@ export function TextCard() {
           <label htmlFor={textId} className="text-sm font-medium">
             Descripción para vender
           </label>
-          <FormattedTextEditor
-            id={textId}
+          <ImproveInPlace
+            improve={improve}
             value={draft.description}
-            disabled={!edit}
-            maxLength={DESCRIPTION_MAX}
-            placeholder="Qué es y para qué sirve. Sofi lo usa al responder."
-            aria-invalid={descriptionError ? true : undefined}
-            aria-describedby={descriptionError ? problemId : undefined}
-            tools={
-              ia.active ? (
-                <ImproveButton
-                  pending={improve.pending}
-                  disabled={capOff || !draft.description.trim()}
-                  onClick={improve.run}
-                />
-              ) : undefined
-            }
-            onChange={(text) =>
-              change("Cambiaste la descripción", (d) => (d.description = text), {
-                group: "texto",
-              })
-            }
-          />
+            onUse={(text) => change("Usaste el texto mejorado", (d) => (d.description = text))}
+          >
+            <AiGlow active={ia.writing("description") && !draft.description.trim()}>
+              <FormattedTextEditor
+                id={textId}
+                value={draft.description}
+                disabled={!edit}
+                maxLength={DESCRIPTION_MAX}
+                placeholder="Qué es y para qué sirve. Sofi lo usa al responder."
+                aria-invalid={descriptionError ? true : undefined}
+                aria-describedby={descriptionError ? problemId : undefined}
+                tools={
+                  ia.active ? (
+                    <ImproveButton
+                      pending={improve.pending}
+                      disabled={capOff || !draft.description.trim()}
+                      onClick={improve.run}
+                    />
+                  ) : undefined
+                }
+                onChange={(text) =>
+                  change("Cambiaste la descripción", (d) => (d.description = text), {
+                    group: "texto",
+                  })
+                }
+              />
+            </AiGlow>
+          </ImproveInPlace>
           <FieldProblem id={problemId} message={descriptionError} />
           {edit ? <StrikeNotice text={draft.description} /> : null}
           <CapNote />
-          {improve.better || improve.short ? (
-            <ImproveResult
-              better={improve.better}
-              used={improve.used}
-              short={improve.short}
-              onClear={improve.clear}
-              onUse={(text) => change("Usaste el texto mejorado", (d) => (d.description = text))}
-            />
-          ) : (
-            <TextProposal field="description" block />
-          )}
+          {improve.better ? null : <TextProposal field="description" block />}
           <HowItArrivesToggle text={draft.description} name={draft.name} />
         </div>
         <div className="hidden min-w-0 flex-col gap-1.5 @4xl/ficha:flex">

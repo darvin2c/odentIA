@@ -159,10 +159,17 @@ export interface ImproveOutcome {
   used: string[]
 }
 
-export function improveText(storeId: string, text: string, max?: number, from?: ImproveFrom) {
+export function improveText(
+  storeId: string,
+  text: string,
+  max?: number,
+  from?: ImproveFrom,
+  signal?: AbortSignal,
+) {
   return api<ImproveOutcome>(`/api/stores/${storeId}/ai/improve-text`, {
     method: "POST",
     body: { text, ...(max ? { max } : {}), ...from },
+    ...(signal ? { signal } : {}),
   })
 }
 

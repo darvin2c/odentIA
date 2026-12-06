@@ -2,8 +2,9 @@ import { readText } from "@odentia/text-format"
 import { cn, FormattedTextEditor } from "@odentia/ui"
 import { Check, Plus } from "lucide-react"
 import { useProductSheetAi } from "./ai"
+import { ImproveInPlace } from "./ai-writing"
 import { useProductSheetContext } from "./context"
-import { ImproveButton, ImproveResult, useImprove } from "./text"
+import { ImproveButton, useImprove } from "./text"
 
 /*
  * Un texto corto de la ficha («Cómo se limpia», «Cuidado», «Qué trae la caja»; tablero 04, D): solo
@@ -56,27 +57,29 @@ export function ShortText({
   const items = itemsOf(value)
   return (
     <div className="flex flex-col gap-2">
-      <FormattedTextEditor
-        id={id}
-        profile="list"
-        value={value}
-        maxLength={max}
-        disabled={!edit}
-        placeholder={
-          phrases.length ? "Escríbelo o toca una frase." : "Escríbelo como se lo dirías."
-        }
-        aria-invalid={invalid || undefined}
-        tools={
-          ia.active ? (
-            <ImproveButton
-              pending={improve.pending}
-              disabled={ia.cap ? !ia.cap.available : false}
-              onClick={improve.run}
-            />
-          ) : undefined
-        }
-        onChange={(text) => onChange(text.trim() ? text : null)}
-      />
+      <ImproveInPlace improve={improve} value={value} onUse={(text) => onChange(text)}>
+        <FormattedTextEditor
+          id={id}
+          profile="list"
+          value={value}
+          maxLength={max}
+          disabled={!edit}
+          placeholder={
+            phrases.length ? "Escríbelo o toca una frase." : "Escríbelo como se lo dirías."
+          }
+          aria-invalid={invalid || undefined}
+          tools={
+            ia.active ? (
+              <ImproveButton
+                pending={improve.pending}
+                disabled={ia.cap ? !ia.cap.available : false}
+                onClick={improve.run}
+              />
+            ) : undefined
+          }
+          onChange={(text) => onChange(text.trim() ? text : null)}
+        />
+      </ImproveInPlace>
       {edit && phrases.length ? (
         <ul aria-label={`Frases listas para «${label}»`} className="flex flex-wrap gap-1.5">
           {phrases.map((phrase) => {
@@ -109,13 +112,6 @@ export function ShortText({
           })}
         </ul>
       ) : null}
-      <ImproveResult
-        better={improve.better}
-        used={improve.used}
-        short={improve.short}
-        onClear={improve.clear}
-        onUse={(text) => onChange(text)}
-      />
     </div>
   )
 }

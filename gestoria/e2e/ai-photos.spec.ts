@@ -96,6 +96,8 @@ test("«Nuevo producto»: la IA propone, el precio lo pone la persona y se crea 
   await shot(page, "ia-2-propuesta-1440")
   await page.getByRole("radio", { name: "Normal" }).click()
   await expect(fit).toBeVisible()
+  // La IA espera unos segundos tras la última foto, mira todas juntas y llena campo por campo.
+  await expect(page.getByText("La IA está escribiendo.")).toBeHidden({ timeout: 30_000 })
   await page.getByRole("button", { name: "Aceptar todo" }).click()
   await name.fill("Zapatilla de lona negra")
   await page.getByRole("textbox", { name: "Precio", exact: true }).fill("129")

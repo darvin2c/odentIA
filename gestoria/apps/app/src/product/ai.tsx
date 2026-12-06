@@ -15,6 +15,7 @@ import {
   useEffect,
   useId,
   useMemo,
+  useRef,
   useState,
 } from "react"
 import {
@@ -29,7 +30,9 @@ import {
   useProductProposals,
   useProductSheetProposals,
 } from "../lib/ai"
+import { inSheetOrder } from "../lib/ai-writing"
 import type { Sheet, TemplateField } from "../lib/product"
+import { AiWritingStatus, FormattedProposal } from "./ai-writing"
 import { useProductSheetContext } from "./context"
 import { PRODUCT_KEY } from "./details"
 import type { ProductSheetStore } from "./draft"
@@ -68,6 +71,11 @@ interface ProductSheetAi {
   active: boolean
   busy: boolean
   asking: boolean
+  /**
+   * La IA va a llenar este campo (`name`, `tagline`, `description`…): mira las fotos o su
+   * respuesta ya llegó y se va mostrando campo por campo. El campo brilla si además está vacío.
+   */
+  writing: (field: string) => boolean
   /** `note`: lo que la tienda le cuenta a la IA; se guarda en el producto para la próxima vez. */
   ask: (note?: string) => void
   /** «Detener» mientras estudia: no propone nada. */
@@ -79,6 +87,9 @@ interface ProductSheetAi {
   applyAll: (ids: string[]) => void
   of: (field: string) => Proposal | undefined
 }
+
+/** Lo que tarda cada campo en llenarse después del anterior cuando la respuesta llega junta. */
+const REVEAL_MS = 350
 
 const IaContext = createContext<ProductSheetAi | null>(null)
 
@@ -108,10 +119,25 @@ export function ProductSheetAiProvider({
     onSheet: (sheet: Sheet) =>
       queryClient.setQueryData(PRODUCT_KEY(storeId, productId), { product: sheet }),
   })
-  const proposals = edit ? (query.data?.proposals ?? []) : []
+  const all = edit ? (query.data?.proposals ?? []) : []
+  // Lo que acaba de llegar de una mirada se muestra campo por campo, en el orden de la ficha, y no
+  // todo de golpe. Lo que ya estaba (un borrador de ayer) se ve entero apenas se abre.
+  const [hidden, setHidden] = useState<string[]>([])
+  const known = useRef<Set<string>>(new Set())
+  useEffect(() => {
+    for (const p of all) known.current.add(p.id)
+  }, [all])
+  useEffect(() => {
+    if (!hidden.length) return
+    const timer = setTimeout(() => setHidden((now) => now.slice(1)), REVEAL_MS)
+    return () => clearTimeout(timer)
+  }, [hidden])
+  const proposals = useMemo(() => all.filter((p) => !hidden.includes(p.id)), [all, hidden])
+  const filling = useMemo(() => all.filter((p) => hidden.includes(p.id)), [all, hidden])
   const value = useMemo<ProductSheetAi>(
     () => ({
       proposals,
+      writing: (field) => actions.look.isPending || filling.some((p) => p.field === field),
       look: query.data?.look ?? null,
       cap: query.data?.cap ?? null,
       active: edit,
@@ -120,7 +146,10 @@ export function ProductSheetAiProvider({
       ask: (note) =>
         actions.look.mutate(note, {
           // La nota vuelve con la ficha: la caja se prellena la próxima vez.
-          onSuccess: () => {
+          onSuccess: (data) => {
+            setHidden(
+              inSheetOrder(data.proposals.filter((p) => !known.current.has(p.id))).map((p) => p.id),
+            )
             if (note !== undefined)
               queryClient.setQueryData(
                 PRODUCT_KEY(storeId, productId),
@@ -136,7 +165,7 @@ export function ProductSheetAiProvider({
       applyAll: (ids) => actions.all.mutate(ids),
       of: (field) => proposals.find((p) => p.field === field),
     }),
-    [proposals, query.data, edit, actions, queryClient, storeId, productId],
+    [proposals, filling, query.data, edit, actions, queryClient, storeId, productId],
   )
   return <IaContext.Provider value={value}>{children}</IaContext.Provider>
 }
@@ -210,7 +239,9 @@ export function WriteWithAi({ photoCount }: { photoCount: number }) {
             variant="outline"
             className="touch:h-11"
             disabled={blocked}
-            onClick={() => setOpen(true)}
+            // La primera vez (ficha sin escribir) mira directo, sin abrir la caja: la caja es de
+            // «Escribir de nuevo con IA», donde hay algo que contarle (tablero 08, paso 1).
+            onClick={() => (rewrite ? setOpen(true) : ia.ask())}
           >
             <Sparkles aria-hidden className={cn(ia.asking && "motion-safe:animate-pulse")} />
             {ia.asking ? "Mirando las fotos…" : rewrite ? "Escribir de nuevo" : "Escribir"}
@@ -335,6 +366,7 @@ export function IaBar({ photoCount }: { photoCount: number }) {
           <span className="min-w-0 flex-1">{summary}</span>
         </p>
       ) : null}
+      <AiWritingStatus writing={ia.asking} />
       <WriteWithAi photoCount={photoCount} />
     </>
   )
@@ -347,12 +379,28 @@ export function CapNote({ className }: { className?: string }) {
   return <p className={cn("text-xs text-muted-foreground", className)}>{ia.cap.message}</p>
 }
 
+/** El tope de la descripción (`DESCRIPTION_MAX` de `text.tsx`, que importa este archivo). */
+const DESCRIPTION_LIMIT = 2000
+
 /** La propuesta de un texto (nombre, categoría, descripción): «Cambiar» lo edita ahí mismo. */
 export function TextProposal({ field, block = false }: { field: string; block?: boolean }) {
   const ia = useProductSheetAi()
   const proposal = ia.of(field)
   if (!proposal || typeof proposal.value !== "string") return null
   const value = proposal.value
+  // La descripción se ve con su formato (negrita, cursiva, lista), no con asteriscos.
+  if (proposal.kind === "description")
+    return (
+      <FormattedProposal
+        text={value}
+        reason={<WhyLine proposal={proposal} />}
+        max={DESCRIPTION_LIMIT}
+        onAccept={(text) =>
+          ia.use(proposal, text !== undefined && text !== value ? text : undefined)
+        }
+        onDiscard={() => ia.discard(proposal)}
+      />
+    )
   return (
     <AiSuggestion
       text={value}

@@ -44,6 +44,7 @@ import {
   modelSaved,
   removeBackground,
 } from "../lib/background-removal"
+import { useLookWait, waitText } from "../lib/look-wait"
 import {
   duration,
   isVideoFile,
@@ -64,9 +65,9 @@ import { useProductSheetAi } from "./ai"
 import { useProductSheetContext } from "./context"
 import { PRODUCT_KEY } from "./details"
 import { Section, Swatch } from "./parts"
+import { removeWithUndo, useRemovedSoon } from "./pending-removal"
 import { AddTile, PhotoCaption, PhotoFrame, PhotoGrid, PhotoStart } from "./photo-parts"
 import { PhotoViewer, type ViewerPhoto } from "./photo-viewer"
-import { removeWithUndo, useRemovedSoon } from "./pending-removal"
 import { QueuedPhotoTile } from "./queued-photo"
 
 /**
@@ -304,19 +305,27 @@ function useStudy(queue: { busy: boolean; done: number }) {
     setAsked(true)
     ia.ask()
   }
+  // La ficha sin escribir mira sola, pero con una espera tras la última subida (tablero 07): con
+  // una foto más antes de que venza, vuelve a empezar y las mira todas juntas. «Mirar ya» la adelanta.
+  const { waiting: lookWaiting, wait } = useLookWait(() => {
+    if (!draft.description.trim() && !draft.tagline.trim() && ia.proposals.length === 0) study()
+  })
   // biome-ignore lint/correctness/useExhaustiveDependencies: al terminar de subir una tanda, o cuando la IA ya puede mirar
   useEffect(() => {
+    if (queue.busy) wait.cancel()
     if (!was.current && queue.busy) before.current = sheet.photos.length
     if (was.current && !queue.busy && queue.done > 0) waiting.current = true
     was.current = queue.busy
     if (!waiting.current || queue.busy || !canLook) return
     waiting.current = false
     const empty = !draft.description.trim() && !draft.tagline.trim() && ia.proposals.length === 0
-    if (empty) study()
+    if (empty) wait.arm()
     else setAdded(queue.done)
   }, [queue.busy, canLook])
   return {
     studying: ia.asking,
+    waiting: lookWaiting && !ia.asking,
+    lookNow: wait.now,
     count: Math.max(sheet.photos.length, before.current + queue.done),
     added: canLook ? added : 0,
     failed: asked && !ia.asking && ia.look?.state === "failed" && !ia.look.stopped,
@@ -584,7 +593,12 @@ export function PhotosCard() {
       id,
       src: m?.urls?.storefront ?? null,
       fallback: (
-        <Photo storeId={store.id} photoId={id} alt="" className="size-full rounded-none bg-transparent" />
+        <Photo
+          storeId={store.id}
+          photoId={id}
+          alt=""
+          className="size-full rounded-none bg-transparent"
+        />
       ),
       thumb: m?.urls?.thumbnail ?? null,
       color: colorOf(sheet, sheet.photos.find((p) => p.id === id)?.colorId ?? null)?.value,
@@ -670,12 +684,16 @@ export function PhotosCard() {
           </DropdownMenuTrigger>
           <DropdownMenuContent side="top" align="end" className="w-64">
             {at > 0 ? (
-              <DropdownMenuItem onClick={() => commit(v.id, order.indexOf(shown[at - 1] as string))}>
+              <DropdownMenuItem
+                onClick={() => commit(v.id, order.indexOf(shown[at - 1] as string))}
+              >
                 Mover antes
               </DropdownMenuItem>
             ) : null}
             {at < shown.length - 1 ? (
-              <DropdownMenuItem onClick={() => commit(v.id, order.indexOf(shown[at + 1] as string))}>
+              <DropdownMenuItem
+                onClick={() => commit(v.id, order.indexOf(shown[at + 1] as string))}
+              >
                 Mover después
               </DropdownMenuItem>
             ) : null}
@@ -744,13 +762,35 @@ export function PhotosCard() {
     />
   )
 
+  const waitCopy = waitText({ count: study.count, first: true }, study.count)
+
   return (
     <Section id="fotos" title="Fotos y videos" summary={queue.summary || summary}>
       {/* Arriba solo se lee lo pendiente; cuando todas están, no dice nada. */}
       <p role="status" className={cn("text-sm text-muted-foreground", !queue.summary && "sr-only")}>
         {queue.summary}
       </p>
-      {study.studying ? (
+      {study.waiting ? (
+        <div
+          role="status"
+          className="flex flex-wrap items-center gap-2 rounded-2xl border border-agent-border bg-agent-soft px-3 py-2.5"
+        >
+          <Sparkles className="size-4 shrink-0 text-primary" aria-hidden />
+          <span className="min-w-0 flex-1 text-sm">
+            <span className="font-semibold">{waitCopy.title}</span>{" "}
+            <span className="text-muted-foreground">{waitCopy.hint}</span>
+          </span>
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            className="touch:h-11"
+            onClick={study.lookNow}
+          >
+            Mirar ya
+          </Button>
+        </div>
+      ) : study.studying ? (
         <div
           role="status"
           className="flex flex-col gap-2 rounded-2xl border border-agent-border bg-agent-soft px-3 py-2.5"
