@@ -334,9 +334,30 @@ const app = createApp({
   storage,
   attachments,
   // La IA de fotos, con el modelo de desarrollo: sin red, responde lo grabado para las fotos de la
-  // demo y del banco (`ai-photos-sample.ts`). Nunca un proveedor real.
-  photosModel: fakePhotosModel(),
+  // demo y del banco (`ai-photos-sample.ts`). Nunca un proveedor real. En la demo de la QA tarda
+  // unos segundos, como la de verdad, para que se vea el escáner y se pueda tocar «Detener».
+  photosModel:
+    process.env.E2E_DEMO === "1" ? slowPhotosModel(fakePhotosModel(), 5000) : fakePhotosModel(),
 })
+
+/** El modelo que tarda `ms` y respeta el corte («Detener») como el de verdad. */
+function slowPhotosModel(model: ReturnType<typeof fakePhotosModel>, ms: number) {
+  return {
+    name: model.name,
+    complete: (request: Parameters<typeof model.complete>[0]) =>
+      new Promise<Awaited<ReturnType<typeof model.complete>>>((resolve, reject) => {
+        const wait = setTimeout(() => resolve(model.complete(request)), ms)
+        request.signal?.addEventListener(
+          "abort",
+          () => {
+            clearTimeout(wait)
+            reject(new DOMException("This operation was aborted", "AbortError"))
+          },
+          { once: true },
+        )
+      }),
+  }
+}
 const sofiDeps = {
   appDb: db.appDb,
   lockDb: db.ownerDb,
