@@ -1,0 +1,4 @@
+ALTER TABLE "product" DROP CONSTRAINT "product_rubro_check";--> statement-breakpoint
+ALTER TABLE "store_template_field" DROP CONSTRAINT "store_template_field_rubro_check";--> statement-breakpoint
+ALTER TABLE "product" ADD CONSTRAINT "product_rubro_check" CHECK ("product"."rubro" is null or (rubro in ('footwear','clothing','cosmetics','technology','home','accessories','food','baby','pets') or rubro ~ '^own_[a-z0-9_]{1,36}$'));--> statement-breakpoint
+ALTER TABLE "store_template_field" ADD CONSTRAINT "store_template_field_rubro_check" CHECK ((rubro in ('footwear','clothing','cosmetics','technology','home','accessories','food','baby','pets') or rubro ~ '^own_[a-z0-9_]{1,36}$'));

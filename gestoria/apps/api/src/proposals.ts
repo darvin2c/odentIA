@@ -116,7 +116,9 @@ export async function capIn(tx: Db, storeId: string, ai: PhotoAi, now = new Date
   const [row] = (await tx.execute<{ used: number }>(sql`
     select coalesce(sum(photos), 0)::int as used from ai_look
     where store_id = ${storeId} and requested_at >= ${startOfDay(timeZone, today).toISOString()}
-      and (state <> 'failed' or output_tokens > 0)`)) as unknown as [{ used: number }]
+      and (state <> 'failed' or output_tokens > 0 or failure = ${LOOK_STOPPED})`)) as unknown as [
+    { used: number },
+  ]
   const used = row.used
   const stop = await agentStopIn(tx, storeId)
   const reason: CapReason | null = !ai.model
@@ -324,6 +326,13 @@ async function lookModel(tx: Db, lookId: string) {
 
 type LookFailure = { error: string; usage?: LookResult["usage"] }
 
+/**
+ * Lo que queda dicho cuando el pedido se cortó antes de que el modelo respondiera: «Detener», o
+ * la pestaña que se cerró. No propone nada ni sale del saldo; sí cuenta en las fotos del día, que
+ * acotan lo que la IA mira aunque se corte.
+ */
+export const LOOK_STOPPED = "Se cortó antes de que terminara"
+
 /** Lo que se le dice a la persona cuando la IA no pudo mirar, con lo que usó si respondió. */
 function failureOf(error: unknown): LookFailure {
   if (error instanceof LookError)
@@ -333,13 +342,67 @@ function failureOf(error: unknown): LookFailure {
   return { error: "La IA no respondió. Prueba otra vez en un rato o sigue a mano." }
 }
 
-/** Mira con el modelo, fuera de toda transacción; un error queda dicho en palabras. */
-async function runLook(fn: () => Promise<LookResult>): Promise<LookResult | LookFailure> {
+/** Lo que mira ahora este proceso, para que «Detener» corte su consulta al modelo. */
+interface Running {
+  storeId: string
+  productId: string | null
+  itemId: string | null
+  stop: AbortController
+}
+const running = new Map<string, Running>()
+
+/**
+ * Mira con el modelo, fuera de toda transacción; un error queda dicho en palabras. «Detener»
+ * (`stopLook`) o el pedido que se cierra cortan la consulta al modelo y no queda nada propuesto.
+ * Si el modelo ya había respondido, lo propuesto se guarda igual: ya se pagó y se ve en la ficha.
+ */
+async function runLook(
+  fn: (signal: AbortSignal) => Promise<LookResult>,
+  look?: { lookId: string; storeId: string; productId?: string; itemId?: string },
+  request?: AbortSignal,
+): Promise<LookResult | LookFailure> {
+  const stop = new AbortController()
+  if (look)
+    running.set(look.lookId, {
+      storeId: look.storeId,
+      productId: look.productId ?? null,
+      itemId: look.itemId ?? null,
+      stop,
+    })
+  const signal = request ? AbortSignal.any([request, stop.signal]) : stop.signal
   try {
-    return await fn()
+    return await fn(signal)
   } catch (error) {
+    if (signal.aborted) return { error: LOOK_STOPPED }
     return failureOf(error)
+  } finally {
+    if (look) running.delete(look.lookId)
   }
+}
+
+/**
+ * «Detener»: corta lo que la IA mira ahora de ese producto. No depende de que el corte del pedido
+ * llegue al servidor (un proxy puede no avisarlo). Dice si cortó algo: si no, ya había terminado.
+ */
+export async function stopLook(
+  appDb: Db,
+  person: Person,
+  storeId: string,
+  target: { productId: string } | { loadId: string; itemId: string },
+) {
+  await inStore(appDb, person, storeId, "settings", async (tx) => {
+    if ("loadId" in target) await openLoadRow(tx, person, storeId, target.loadId)
+  })
+  let stopped = 0
+  for (const look of running.values()) {
+    const mine =
+      look.storeId === storeId &&
+      ("productId" in target ? look.productId === target.productId : look.itemId === target.itemId)
+    if (!mine || look.stop.signal.aborted) continue
+    look.stop.abort()
+    stopped += 1
+  }
+  return { stopped }
 }
 
 function failed(result: LookResult | LookFailure) {
@@ -353,6 +416,7 @@ export async function proposeForProduct(
   storeId: string,
   productId: string,
   ai: PhotoAi,
+  signal?: AbortSignal,
 ) {
   uuidOr404(productId, "Ese producto ya no está")
   const begun = await inStore(appDb, person, storeId, "settings", async (tx) => {
@@ -386,14 +450,18 @@ export async function proposeForProduct(
       },
     }
   })
-  const result = await runLook(async () =>
-    lookAtProduct(ai.model!, {
-      photos: await readPhotos(ai.storage, begun.photos, "storefront"),
-      industry: begun.industry,
-      templates: begun.templates,
-      typeNames: begun.typeNames,
-      current: begun.current,
-    }),
+  const result = await runLook(
+    async (cut) =>
+      lookAtProduct(ai.model!, {
+        photos: await readPhotos(ai.storage, begun.photos, "storefront"),
+        industry: begun.industry,
+        templates: begun.templates,
+        typeNames: begun.typeNames,
+        current: begun.current,
+        signal: cut,
+      }),
+    { lookId: begun.lookId, storeId, productId },
+    signal,
   )
   await inStore(appDb, person, storeId, "settings", (tx) =>
     finishLookIn(tx, person, storeId, begun.lookId, { productId }, result),
@@ -425,6 +493,7 @@ export async function proposeForLoadItem(
   loadId: string,
   itemId: string,
   ai: PhotoAi,
+  signal?: AbortSignal,
 ) {
   const begun = await inStore(appDb, person, storeId, "settings", async (tx) => {
     await openLoadRow(tx, person, storeId, loadId)
@@ -444,14 +513,18 @@ export async function proposeForLoadItem(
       },
     }
   })
-  const result = await runLook(async () =>
-    lookAtProduct(ai.model!, {
-      photos: await readPhotos(ai.storage, begun.photos, "storefront"),
-      industry: null,
-      templates: begun.templates,
-      typeNames: begun.typeNames,
-      current: begun.current,
-    }),
+  const result = await runLook(
+    async (cut) =>
+      lookAtProduct(ai.model!, {
+        photos: await readPhotos(ai.storage, begun.photos, "storefront"),
+        industry: null,
+        templates: begun.templates,
+        typeNames: begun.typeNames,
+        current: begun.current,
+        signal: cut,
+      }),
+    { lookId: begun.lookId, storeId, itemId },
+    signal,
   )
   await inStore(appDb, person, storeId, "settings", (tx) =>
     finishLookIn(tx, person, storeId, begun.lookId, { loadId, itemId }, result),
@@ -490,8 +563,8 @@ export async function proposeGroups(
       throw new StoreError(409, "NOTHING_TO_GROUP", "No hay fotos sueltas para juntar")
     return beginLookIn(tx, person, storeId, ai, "bulk_load", { loadId }, loose)
   })
-  const result = await runLook(async () =>
-    groupLoosePhotos(ai.model!, await readPhotos(ai.storage, begun.photos, "thumbnail")),
+  const result = await runLook(async (cut) =>
+    groupLoosePhotos(ai.model!, await readPhotos(ai.storage, begun.photos, "thumbnail"), cut),
   )
   await inStore(appDb, person, storeId, "settings", (tx) =>
     finishLookIn(tx, person, storeId, begun.lookId, { loadId }, result),
@@ -615,6 +688,8 @@ async function lastLookIn(tx: Db, where: ReturnType<typeof and>) {
     id: row.id,
     state: stale ? ("failed" as const) : row.state,
     failure: stale ? "La IA no terminó de mirar. Prueba otra vez." : row.failure,
+    /** La persona tocó «Detener»: no es un error que haya que avisar. */
+    stopped: row.state === "failed" && row.failure === LOOK_STOPPED,
     notice: row.notice,
     photos: row.photos,
     requestedAt: row.requestedAt,

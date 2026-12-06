@@ -30,7 +30,14 @@ import { Camera, Check, Eye, ImagePlus, Plus, RotateCcw, Sparkles, X } from "luc
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react"
 import { descriptionForWhatsApp, parseDescription } from "../../api/src/description"
 import { CATALOG_KEY, CatalogCrumbs, CategoryOptions } from "./catalog"
-import { type Cap, type LoadProposals, type Proposal, useCap } from "./lib/ai"
+import {
+  type Cap,
+  FINISHED_TEXT,
+  type LoadProposals,
+  type Proposal,
+  STOPPED_TEXT,
+  useCap,
+} from "./lib/ai"
 import { ApiError, api } from "./lib/api"
 import { LINK_DOMAIN, linkFromText } from "./lib/brand"
 import { applyMark, type DescriptionMark } from "./lib/description-format"
@@ -792,6 +799,21 @@ export function NewProductPage() {
   const [looking, setLooking] = useState(false)
   const [lookedAt, setLookedAt] = useState(0)
   const [aiOff, setAiOff] = useState<string | null>(null)
+  // «Detener»: le pide al servidor que corte la consulta al modelo y deja de esperar la respuesta.
+  const cut = useRef<AbortController | null>(null)
+  const stopping = useRef<Promise<unknown> | null>(null)
+  const stopLook = () => {
+    const h = handle.current
+    if (!cut.current || !h) return
+    stopping.current = api(
+      `/api/stores/${store.id}/imports/${h.loadId}/products/${h.itemId}/ai/stop`,
+      {
+        method: "POST",
+      },
+    ).catch(() => null)
+    cut.current.abort()
+  }
+  const [stopped, setStopped] = useState(false)
   const [notice, setNotice] = useState<string | null>(null)
   const [saved, setSaved] = useState<"idle" | "saving" | "saved" | "failed">("idle")
   const [creating, setCreating] = useState(false)
@@ -1006,24 +1028,41 @@ export function NewProductPage() {
     if (!h) return
     setLooking(true)
     setAiOff(null)
-    try {
-      const data = await api<LoadProposals>(
-        `/api/stores/${store.id}/imports/${h.loadId}/products/${h.itemId}/ai`,
-        { method: "POST" },
-      )
+    setStopped(false)
+    const controller = new AbortController()
+    cut.current = controller
+    const path = `/api/stores/${store.id}/imports/${h.loadId}/products/${h.itemId}/ai`
+    const show = (data: LoadProposals) => {
       const mine = data.proposals.filter((p) => p.itemId === h.itemId)
       setProposals(mine)
       setNotice(data.look?.notice ?? null)
       // Solo se llena lo que la persona no escribió mientras la IA miraba.
       setForm((f) => fillFromProposals(f, proposalsOf(mine)))
       setAccepted(new Set())
+      return mine.length
+    }
+    try {
+      show(await api<LoadProposals>(path, { method: "POST", signal: controller.signal }))
     } catch (error) {
-      setAiOff(
-        error instanceof ApiError
-          ? error.message
-          : "La IA no respondió. Sigue a mano: tus fotos ya están.",
-      )
+      if (error instanceof ApiError && error.code === "STOPPED") {
+        // Si la IA alcanzó a terminar justo al detener, lo propuesto ya está guardado: se muestra.
+        await stopping.current
+        const after = await api<LoadProposals>(
+          `/api/stores/${store.id}/imports/${h.loadId}/ai`,
+        ).catch(() => null)
+        if (after?.look?.state === "done" && show(after) > 0) toast.info(FINISHED_TEXT)
+        else {
+          setStopped(true)
+          toast.info(STOPPED_TEXT)
+        }
+      } else
+        setAiOff(
+          error instanceof ApiError
+            ? error.message
+            : "La IA no respondió. Sigue a mano: tus fotos ya están.",
+        )
     } finally {
+      cut.current = null
       setLookedAt(live.current.filter((p) => p.state === "done").length)
       setLooking(false)
       void queryClient.invalidateQueries({ queryKey: ["ia-tope", store.id] })
@@ -1477,7 +1516,18 @@ export function NewProductPage() {
               <div role="status" className="flex flex-col gap-0.5 text-sm">
                 <p className="flex items-center gap-2 font-medium text-primary">
                   <Sparkles className="size-4 motion-safe:animate-pulse" aria-hidden />
-                  {done === 1 ? "Estudiando tu foto…" : `Estudiando tus ${done} fotos…`}
+                  <span className="min-w-0 flex-1">
+                    {done === 1 ? "Estudiando tu foto…" : `Estudiando tus ${done} fotos…`}
+                  </span>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    className="touch:h-11"
+                    onClick={stopLook}
+                  >
+                    Detener
+                  </Button>
                 </p>
                 <p className="text-muted-foreground">
                   Las miro todas juntas para escribirte el texto. Puedes seguir con el precio y las
@@ -1485,7 +1535,7 @@ export function NewProductPage() {
                 </p>
               </div>
             ) : null}
-            {!looking && lookedAt > 0 && done !== lookedAt && !capNote ? (
+            {!looking && lookedAt > 0 && (done !== lookedAt || stopped) && !capNote ? (
               <Button
                 type="button"
                 size="sm"

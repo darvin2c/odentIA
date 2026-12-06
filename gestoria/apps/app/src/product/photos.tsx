@@ -315,8 +315,12 @@ function useStudy(queue: { busy: boolean; done: number }) {
     studying: ia.asking,
     count: Math.max(sheet.photos.length, before.current + queue.done),
     added: canLook ? added : 0,
-    failed: asked && !ia.asking && ia.look?.state === "failed",
+    failed: asked && !ia.asking && ia.look?.state === "failed" && !ia.look.stopped,
     study,
+    stop: () => {
+      setAsked(false)
+      ia.stop()
+    },
     later: () => setAdded(0),
     dismiss: () => setAsked(false),
   }
@@ -544,6 +548,8 @@ export function PhotosCard() {
     <input
       ref={input}
       type="file"
+      // Quien solo ve (Ventas) no sube: el servidor igual lo rechaza.
+      disabled={!edit}
       accept="image/jpeg,image/png,image/webp,image/heic,video/mp4,video/quicktime,video/*"
       multiple
       className="sr-only"
@@ -559,6 +565,7 @@ export function PhotosCard() {
     <input
       ref={camera}
       type="file"
+      disabled={!edit}
       accept="image/*"
       capture="environment"
       className="sr-only"
@@ -584,7 +591,18 @@ export function PhotosCard() {
         >
           <span className="flex items-center gap-2 text-sm font-semibold">
             <Sparkles className="size-4 shrink-0 text-primary" aria-hidden />
-            Estudiando tus {study.count} {study.count === 1 ? "foto" : "fotos"}…
+            <span className="min-w-0 flex-1">
+              Estudiando tus {study.count} {study.count === 1 ? "foto" : "fotos"}…
+            </span>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              className="touch:h-11"
+              onClick={study.stop}
+            >
+              Detener
+            </Button>
           </span>
           <span className="text-sm text-muted-foreground">
             Las miro todas juntas: el color, el material y los detalles, para escribirte el texto.

@@ -981,6 +981,13 @@
       "when": 1796508825290,
       "tag": "0155_la_ficha_que_vende",
       "breakpoints": true
+    },
+    {
+      "idx": 156,
+      "version": "7",
+      "when": 1796515517961,
+      "tag": "0156_tipos_accesorios_comida_bebes_mascotas",
+      "breakpoints": true
     }
   ]
 }

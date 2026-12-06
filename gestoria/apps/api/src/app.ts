@@ -391,6 +391,7 @@ import {
   proposeForProduct,
   proposeGroups,
   rewriteInput,
+  stopLook,
   useInput,
   useProposal,
 } from "./proposals.js"
@@ -2565,7 +2566,15 @@ export function createApp(deps: AppDeps) {
   })
   app.post("/api/stores/:id/products/:productId/ai", async (c) => {
     const { id, productId } = c.req.param()
-    return c.json(await proposeForProduct(deps.appDb, c.get("person"), id, productId, ai))
+    // «Detener» cierra el pedido: la consulta al modelo se corta con él.
+    return c.json(
+      await proposeForProduct(deps.appDb, c.get("person"), id, productId, ai, c.req.raw.signal),
+    )
+  })
+  // «Detener»: corta lo que la IA mira ahora de ese producto.
+  app.post("/api/stores/:id/products/:productId/ai/stop", async (c) => {
+    const { id, productId } = c.req.param()
+    return c.json(await stopLook(deps.appDb, c.get("person"), id, { productId }))
   })
   app.post("/api/stores/:id/products/:productId/ai/apply-all", async (c) => {
     const { id, productId } = c.req.param()
@@ -2581,7 +2590,21 @@ export function createApp(deps: AppDeps) {
   })
   app.post("/api/stores/:id/imports/:loadId/products/:itemId/ai", async (c) => {
     const { id, loadId, itemId } = c.req.param()
-    return c.json(await proposeForLoadItem(deps.appDb, c.get("person"), id, loadId, itemId, ai))
+    return c.json(
+      await proposeForLoadItem(
+        deps.appDb,
+        c.get("person"),
+        id,
+        loadId,
+        itemId,
+        ai,
+        c.req.raw.signal,
+      ),
+    )
+  })
+  app.post("/api/stores/:id/imports/:loadId/products/:itemId/ai/stop", async (c) => {
+    const { id, loadId, itemId } = c.req.param()
+    return c.json(await stopLook(deps.appDb, c.get("person"), id, { loadId, itemId }))
   })
   app.post("/api/stores/:id/imports/:loadId/products/:itemId/ai/apply-all", async (c) => {
     const { id, loadId, itemId } = c.req.param()

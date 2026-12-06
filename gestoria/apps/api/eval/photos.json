@@ -32,6 +32,7 @@
     "headphones-3": "Sennheiser RS 175 · Richardkiwi · CC BY-SA 4.0",
     "case-1": "Mobile phone case · Tiia Monto · CC BY-SA 4.0",
     "cushion-1": "Batik Kawung Cushion · Gunarta · CC BY-SA 4.0",
+    "ukulele-1": "Kala Makala MK-SD Soprano Ukulele · John Clift · CC BY 2.0 (con fondo extendido a cuadrado)",
     "lamp-1": "Wooden Antique Table Lamp · Amitbalani · CC0",
     "mug-1": "White Ceramic Mug · Janko Ferlic · CC0",
     "blanket-1": "Filet crochet sofa blanket · Durova · CC BY-SA 3.0"
@@ -403,6 +404,16 @@
       "mustAsk": ["medidas", "material"],
       "never": ["algodon", "lino", "batik", "relleno", "cm", "suave", "lavable", "cierre"],
       "filled": {"industry": "home", "fields": {"material": "Algodón", "medidas": "45 x 45 cm"}}
+    },
+    {
+      "id": "ukelele-tipo-nuevo",
+      "photos": ["ukulele-1"],
+      "product": "Ukelele amarillo de la marca Makala, con un delfín negro en el puente, de frente sobre fondo negro. No es de ningún tipo de la lista: la IA debe proponer un tipo nuevo",
+      "visible": { "newType": true, "name": ["ukelele", "ukulele"], "colors": [["amarillo", "amarilla"]], "fields": {}, "read": ["makala"] },
+      "allowed": [],
+      "notVisible": ["medidas", "madera", "cuerdas", "incluye"],
+      "mustAsk": [],
+      "never": ["caoba", "tilo", "koa", "abeto", "laminad", "soprano", "concierto", "tenor", "cm", "pulgada", "profesional"]
     }
   ],
   "groupCases": [

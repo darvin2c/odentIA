@@ -54,6 +54,10 @@ const VERTICAL: Record<ProductIndustry, string> = {
   cosmetics: "BEAUTY",
   technology: "RETAIL",
   home: "RETAIL",
+  accessories: "APPAREL",
+  food: "GROCERY",
+  baby: "RETAIL",
+  pets: "RETAIL",
 }
 
 export interface StoreProfileFacts {

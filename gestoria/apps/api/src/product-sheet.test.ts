@@ -151,7 +151,7 @@ const quoteOf = (
   })
 
 describe("la plantilla de cada rubro (decisión 1)", () => {
-  it("trae los cinco rubros del prototipo; la tienda la ajusta y Ventas solo la ve", async () => {
+  it("trae los rubros fijos; la tienda la ajusta y Ventas solo la ve", async () => {
     const seen = await call("lucia", "GET", `${base}/templates`)
     expect(seen.status).toBe(200)
     expect(seen.json.industries.map((r: { id: string }) => r.id)).toEqual([
@@ -160,7 +160,17 @@ describe("la plantilla de cada rubro (decisión 1)", () => {
       "cosmetics",
       "technology",
       "home",
+      "accessories",
+      "food",
+      "baby",
+      "pets",
     ])
+    // Lo que no se distingue en una foto solo se propone si está escrito: la plata del acero.
+    const accesorios = seen.json.industries.find((r: { id: string }) => r.id === "accessories")
+    expect(accesorios.label).toBe("Accesorios de moda")
+    expect(accesorios.fields.find((f: { key: string }) => f.key === "material").visible).toBe(
+      "etiqueta",
+    )
     const tecnologia = seen.json.industries.find((r: { id: string }) => r.id === "technology")
     // La garantía ya no es un dato del rubro: es una sola, la del producto o la de la tienda.
     expect(tecnologia.fields.find((f: { key: string }) => f.key === "garantia")).toBeUndefined()

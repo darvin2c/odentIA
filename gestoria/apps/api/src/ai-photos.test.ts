@@ -100,6 +100,46 @@ describe("la revisión de lo propuesto", () => {
     expect(fields(out)).toContain("description")
   })
 
+  it("con qué combinarlo no es lo que el producto es: «con un jean» queda, «polo de jean» no", () => {
+    const pairs = reviewLook(
+      reply({
+        frase: { valor: "El polo blanco que va con cualquier jean", porque: "?" },
+        descripcion: {
+          parrafo: "Polo blanco de cuello redondo. Combínalo con un jean y zapatillas.",
+          puntos: ["Cuello redondo"],
+        },
+      }),
+      { photos, industry: "clothing", templates },
+      photos,
+    )
+    expect(fields(pairs)).toContain("question:tela")
+    expect(fields(pairs)).toEqual(expect.arrayContaining(["tagline", "description"]))
+
+    const claims = reviewLook(
+      reply({
+        frase: { valor: "El polo de jean que va con todo", porque: "?" },
+        descripcion: { parrafo: "Polo de jean con cuello redondo.", puntos: ["Tela jean"] },
+      }),
+      { photos, industry: "clothing", templates },
+      photos,
+    )
+    expect(fields(claims)).not.toContain("tagline")
+    expect(fields(claims)).not.toContain("description")
+
+    // «con» sin combinar dice de qué es: «Zapatilla con cuero» no pasa si el material se pregunta.
+    const made = reviewLook(
+      reply({
+        frase: { valor: "La zapatilla con cuero que dura años", porque: "?" },
+        descripcion: { parrafo: "Zapatilla blanca hecha con cuero.", puntos: [] },
+      }),
+      { photos, industry: "footwear", templates },
+      photos,
+    )
+    expect(fields(made)).toContain("question:material")
+    expect(fields(made)).not.toContain("tagline")
+    expect(fields(made)).not.toContain("description")
+  })
+
   it("«preciosa» o «girasoles» no hablan de precio; «S/ 129» sí", () => {
     const out = reviewLook(
       reply({

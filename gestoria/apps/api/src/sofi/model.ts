@@ -206,7 +206,7 @@ export function openAIModel(options: OpenAIOptions): ChatModel {
  * puede mirar lo que recibió (para comprobar qué vio el modelo).
  */
 export function scriptedModel(
-  steps: ((request: ChatRequest) => Partial<ModelReply>)[],
+  steps: ((request: ChatRequest) => Partial<ModelReply> | Promise<Partial<ModelReply>>)[],
   name = "prueba",
 ): ChatModel & { requests: ChatRequest[] } {
   const requests: ChatRequest[] = []
@@ -217,7 +217,7 @@ export function scriptedModel(
       requests.push(structuredClone({ ...request, signal: undefined }))
       const step = steps.shift()
       if (!step) throw new ModelError("El modelo de prueba no tiene más respuestas", null)
-      const reply = step(request)
+      const reply = await step(request)
       return {
         content: reply.content ?? null,
         toolCalls: reply.toolCalls ?? [],
