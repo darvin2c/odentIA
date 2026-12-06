@@ -59,6 +59,8 @@ interface ProductSheetAi {
   busy: boolean
   asking: boolean
   ask: () => void
+  /** «Detener» mientras estudia: no propone nada. */
+  stop: () => void
   /** `onDone`: después de usarla, con la ficha ya al día (un tipo nuevo abre sus preguntas). */
   use: (proposal: Proposal, value?: unknown, onDone?: () => void) => void
   discard: (proposal: Proposal) => void
@@ -104,6 +106,7 @@ export function ProductSheetAiProvider({
       busy: actions.use.isPending || actions.discard.isPending || actions.all.isPending,
       asking: actions.look.isPending,
       ask: () => actions.look.mutate(),
+      stop: actions.stop,
       use: (proposal, value, onDone) =>
         actions.use.mutate({ id: proposal.id, value }, onDone ? { onSuccess: onDone } : undefined),
       discard: (proposal) => actions.discard.mutate(proposal.id),
@@ -185,7 +188,7 @@ export function IaBar({ photoCount }: { photoCount: number }) {
   )
   return (
     <>
-      {ia.look?.state === "failed" && ia.look.failure ? (
+      {ia.look?.state === "failed" && ia.look.failure && !ia.look.stopped ? (
         <PageNotice tone="aviso" label="La IA no pudo mirar">
           {ia.look.failure} Puedes seguir a mano.
         </PageNotice>

@@ -67,6 +67,7 @@ async function call(
   body?: unknown,
   raw?: { type: string; data: Uint8Array },
   on = app,
+  signal?: AbortSignal,
 ) {
   const headers: Record<string, string> = {
     origin: WEB,
@@ -77,6 +78,7 @@ async function call(
     method,
     headers,
     ...(raw ? { body: raw.data } : body === undefined ? {} : { body: JSON.stringify(body) }),
+    ...(signal ? { signal } : {}),
   })
   const text = await response.text()
   // biome-ignore lint/suspicious/noExplicitAny: las pruebas leen respuestas JSON de forma libre
@@ -412,6 +414,71 @@ describe("la IA mira las fotos de un producto y propone", () => {
     const ids = new Set(charged.map((c) => c.id))
     expect(looks.filter((l) => ids.has(l.id)).map((l) => l.outputTokens)).toEqual([20])
     expect((await call("rosa", "GET", `${base}/ai`)).json.cap.used).toBe(before + 2)
+  })
+
+  it("«Detener» corta la consulta: no propone nada y, sin respuesta, no cuenta en el tope ni en el saldo", async () => {
+    const lastLook = async () =>
+      (
+        await db.ownerDb
+          .select()
+          .from(aiLook)
+          .where(eq(aiLook.productId, zapatilla))
+          .orderBy(desc(aiLook.requestedAt))
+          .limit(1)
+      )[0]!
+    const waiting = async () =>
+      (
+        await db.ownerDb
+          .select({ id: aiProposal.id })
+          .from(aiProposal)
+          .where(and(eq(aiProposal.productId, zapatilla), eq(aiProposal.state, "proposed")))
+      ).length
+    const before = (await call("rosa", "GET", `${base}/ai`)).json.cap.used
+    const proposed = await waiting()
+
+    // La persona toca «Detener» mientras la IA mira: la consulta al modelo recibe el corte.
+    const cut = new AbortController()
+    steps.push((request) => {
+      cut.abort()
+      expect(request.signal?.aborted).toBe(true)
+      throw new DOMException("This operation was aborted", "AbortError")
+    })
+    await call(
+      "rosa",
+      "POST",
+      `${base}/products/${zapatilla}/ai`,
+      undefined,
+      undefined,
+      app,
+      cut.signal,
+    )
+    expect(await lastLook()).toMatchObject({
+      state: "failed",
+      failure: "La detuviste antes de que terminara",
+      outputTokens: null,
+    })
+    expect((await call("rosa", "GET", `${base}/ai`)).json.cap.used).toBe(before)
+    expect(await waiting()).toBe(proposed)
+
+    // Si el modelo ya había respondido, eso se pagó y cuenta; igual no queda nada propuesto.
+    const late = new AbortController()
+    steps.push(() => {
+      late.abort()
+      return lookReply()
+    })
+    await call(
+      "rosa",
+      "POST",
+      `${base}/products/${zapatilla}/ai`,
+      undefined,
+      undefined,
+      app,
+      late.signal,
+    )
+    const paid = await lastLook()
+    expect(paid).toMatchObject({ state: "failed", failure: "La detuviste antes de que terminara" })
+    expect(paid.outputTokens).toBeGreaterThan(0)
+    expect(await waiting()).toBe(proposed)
   })
 
   it("«Aplicar todos» no pisa un dato que la persona ya llenó", async () => {

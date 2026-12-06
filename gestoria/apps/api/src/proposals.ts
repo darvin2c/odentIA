@@ -324,6 +324,9 @@ async function lookModel(tx: Db, lookId: string) {
 
 type LookFailure = { error: string; usage?: LookResult["usage"] }
 
+/** Lo que queda dicho cuando la persona tocó «Detener»: no propone nada ni cuenta en el saldo. */
+export const LOOK_STOPPED = "La detuviste antes de que terminara"
+
 /** Lo que se le dice a la persona cuando la IA no pudo mirar, con lo que usó si respondió. */
 function failureOf(error: unknown): LookFailure {
   if (error instanceof LookError)
@@ -333,11 +336,20 @@ function failureOf(error: unknown): LookFailure {
   return { error: "La IA no respondió. Prueba otra vez en un rato o sigue a mano." }
 }
 
-/** Mira con el modelo, fuera de toda transacción; un error queda dicho en palabras. */
-async function runLook(fn: () => Promise<LookResult>): Promise<LookResult | LookFailure> {
+/**
+ * Mira con el modelo, fuera de toda transacción; un error queda dicho en palabras. Si la persona
+ * tocó «Detener» (se cerró su pedido), la consulta al modelo se corta y no queda nada propuesto:
+ * sin respuesta del modelo, no cuenta en el tope ni en el saldo (`capIn`, `countPhotoLook`).
+ */
+async function runLook(
+  fn: () => Promise<LookResult>,
+  signal?: AbortSignal,
+): Promise<LookResult | LookFailure> {
   try {
-    return await fn()
+    const result = await fn()
+    return signal?.aborted ? { error: LOOK_STOPPED, usage: result.usage } : result
   } catch (error) {
+    if (signal?.aborted) return { error: LOOK_STOPPED }
     return failureOf(error)
   }
 }
@@ -353,6 +365,7 @@ export async function proposeForProduct(
   storeId: string,
   productId: string,
   ai: PhotoAi,
+  signal?: AbortSignal,
 ) {
   uuidOr404(productId, "Ese producto ya no está")
   const begun = await inStore(appDb, person, storeId, "settings", async (tx) => {
@@ -386,14 +399,17 @@ export async function proposeForProduct(
       },
     }
   })
-  const result = await runLook(async () =>
-    lookAtProduct(ai.model!, {
-      photos: await readPhotos(ai.storage, begun.photos, "storefront"),
-      industry: begun.industry,
-      templates: begun.templates,
-      typeNames: begun.typeNames,
-      current: begun.current,
-    }),
+  const result = await runLook(
+    async () =>
+      lookAtProduct(ai.model!, {
+        photos: await readPhotos(ai.storage, begun.photos, "storefront"),
+        industry: begun.industry,
+        templates: begun.templates,
+        typeNames: begun.typeNames,
+        current: begun.current,
+        signal,
+      }),
+    signal,
   )
   await inStore(appDb, person, storeId, "settings", (tx) =>
     finishLookIn(tx, person, storeId, begun.lookId, { productId }, result),
@@ -425,6 +441,7 @@ export async function proposeForLoadItem(
   loadId: string,
   itemId: string,
   ai: PhotoAi,
+  signal?: AbortSignal,
 ) {
   const begun = await inStore(appDb, person, storeId, "settings", async (tx) => {
     await openLoadRow(tx, person, storeId, loadId)
@@ -444,14 +461,17 @@ export async function proposeForLoadItem(
       },
     }
   })
-  const result = await runLook(async () =>
-    lookAtProduct(ai.model!, {
-      photos: await readPhotos(ai.storage, begun.photos, "storefront"),
-      industry: null,
-      templates: begun.templates,
-      typeNames: begun.typeNames,
-      current: begun.current,
-    }),
+  const result = await runLook(
+    async () =>
+      lookAtProduct(ai.model!, {
+        photos: await readPhotos(ai.storage, begun.photos, "storefront"),
+        industry: null,
+        templates: begun.templates,
+        typeNames: begun.typeNames,
+        current: begun.current,
+        signal,
+      }),
+    signal,
   )
   await inStore(appDb, person, storeId, "settings", (tx) =>
     finishLookIn(tx, person, storeId, begun.lookId, { loadId, itemId }, result),
@@ -615,6 +635,8 @@ async function lastLookIn(tx: Db, where: ReturnType<typeof and>) {
     id: row.id,
     state: stale ? ("failed" as const) : row.state,
     failure: stale ? "La IA no terminó de mirar. Prueba otra vez." : row.failure,
+    /** La persona tocó «Detener»: no es un error que haya que avisar. */
+    stopped: row.state === "failed" && row.failure === LOOK_STOPPED,
     notice: row.notice,
     photos: row.photos,
     requestedAt: row.requestedAt,

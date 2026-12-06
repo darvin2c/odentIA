@@ -1,6 +1,7 @@
 import { toast } from "@odentia/ui"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
-import { api } from "./api"
+import { useRef } from "react"
+import { ApiError, api } from "./api"
 import type { Sheet } from "./product"
 
 /**
@@ -70,6 +71,8 @@ export interface LastLook {
   id: string
   state: "looking" | "done" | "failed"
   failure: string | null
+  /** La persona la detuvo: no se avisa como error. */
+  stopped?: boolean
   notice: string | null
   photos: number
   requestedAt: string
@@ -160,11 +163,17 @@ export function useProductSheetProposals(
     void queryClient.invalidateQueries({ queryKey: ["ia-tope", storeId] })
     void queryClient.invalidateQueries({ queryKey: ["historial", storeId, productId] })
   }
+  // «Detener» corta el pedido; el servidor corta con él la consulta al modelo.
+  const cut = useRef<AbortController | null>(null)
   const look = useMutation({
-    mutationFn: () =>
-      api<ProductProposals>(`/api/stores/${storeId}/products/${productId}/ai`, {
+    mutationFn: () => {
+      const controller = new AbortController()
+      cut.current = controller
+      return api<ProductProposals>(`/api/stores/${storeId}/products/${productId}/ai`, {
         method: "POST",
-      }),
+        signal: controller.signal,
+      })
+    },
     onSuccess: (data) => {
       queryClient.setQueryData(key, data)
       void queryClient.invalidateQueries({ queryKey: ["ia-tope", storeId] })
@@ -175,7 +184,11 @@ export function useProductSheetProposals(
     },
     onError: (error) => {
       refresh()
-      toast.error(error.message)
+      if (error instanceof ApiError && error.code === "STOPPED") toast.info(STOPPED_TEXT)
+      else toast.error(error.message)
+    },
+    onSettled: () => {
+      cut.current = null
     },
   })
   const use = useMutation({
@@ -226,5 +239,8 @@ export function useProductSheetProposals(
       toast.error(error.message)
     },
   })
-  return { look, use, discard, all }
+  return { look, use, discard, all, stop: () => cut.current?.abort() }
 }
+
+/** Lo que se dice al tocar «Detener»: no propone nada y se puede pedir otra vez. */
+export const STOPPED_TEXT = "Detuviste a la IA. Puedes pedirle que mire otra vez cuando quieras."
