@@ -230,13 +230,13 @@ export function firstChoice(page: Showcase): Choice {
 
 /** La variante elegida: el color y la talla (sin talla, si el producto no la tiene). */
 export function variantOf(page: Showcase, choice: Choice): ShowcaseVariant | null {
-  const needsSize = page.product.sizes.length > 1
-  if (needsSize && !choice.size) return null
+  const asksSize = needsSize(page)
+  if (asksSize && !choice.size) return null
   return (
     page.product.variants.find(
       (v) =>
         (choice.color === null || v.color === null || same(v.color, choice.color)) &&
-        (!needsSize || same(v.size, choice.size)),
+        (!asksSize || same(v.size, choice.size)),
     ) ?? null
   )
 }
@@ -266,6 +266,54 @@ export function mediaFor(page: Showcase, color: string | null) {
     ]
   }
   return { photos: mine(page.media.photos), videos: mine(page.media.videos) }
+}
+
+/** Si el producto pide talla: solo con más de una; con una sola (o ninguna) nunca se la pide. */
+export const needsSize = (page: Showcase) => page.product.sizes.length > 1
+
+/** Un color sin nada que vender: tiene variantes y ninguna disponible. */
+export function colorSoldOut(page: Showcase, color: string | null): boolean {
+  const ofColor = page.product.variants.filter(
+    (v) => color === null || v.color === null || same(v.color, color),
+  )
+  return ofColor.length > 0 && ofColor.every((v) => !v.available)
+}
+
+/**
+ * Lo elegido está agotado: la variante elegida, o el color entero si todavía no hay talla. Da lo que
+ * dice la página y el mensaje que abre el chat con Sofi, que anota el aviso («Avísame cuando vuelva»).
+ */
+export function soldOutOf(
+  page: Showcase,
+  choice: Choice,
+): { label: string; prompt: string } | null {
+  const picked = variantOf(page, choice)
+  const out = picked ? !picked.available : colorSoldOut(page, choice.color)
+  if (!out) return null
+  const color = choice.color ?? picked?.color ?? null
+  const size = picked?.size ?? choice.size
+  const column = (page.product.columnLabel ?? "talla").toLowerCase()
+  const where = color ? ` en ${color}` : ""
+  const sized = size && needsSize(page) ? `, ${column} ${size}` : ""
+  return {
+    label: `Agotado${where}${sized} por ahora`,
+    prompt: `Avísame cuando vuelva el ${page.product.name}${where}${sized}`,
+  }
+}
+
+/**
+ * El aviso sobre la foto cuando no es del color elegido: «Foto del color marrón · Aún no hay foto del
+ * color negro». Una foto sin color (general) o con varios colores no avisa nada.
+ */
+export function photoColorNotice(
+  page: Showcase,
+  photo: ShowcasePhoto | undefined,
+  color: string | null,
+): string | null {
+  if (!photo || color === null || page.product.colors.length < 2) return null
+  if (photo.color === null || same(photo.color, color)) return null
+  if ((photo.chosenFor ?? []).some((c) => same(c, color))) return null
+  return `Foto del color ${photo.color.toLowerCase()} · Aún no hay foto del color ${color.toLowerCase()}`
 }
 
 /**
