@@ -9,7 +9,7 @@ import {
   FieldLabel,
   Input,
   toast,
-} from "@odentia/ui"
+} from "@shared/ui"
 import {
   ErrorState,
   type FieldControl,
@@ -21,7 +21,7 @@ import {
   useAppForm,
   useFormSubmit,
   useFormSubmitError,
-} from "@odentia/ui-patterns"
+} from "@shared/ui-patterns"
 import { AdminBrand } from "../components/admin-brand"
 import { useStore } from "@tanstack/react-form"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"

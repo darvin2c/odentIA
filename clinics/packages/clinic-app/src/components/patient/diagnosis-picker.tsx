@@ -1,4 +1,4 @@
-import { Badge, Button, Field, FieldLabel, Skeleton } from "@odentia/ui"
+import { Badge, Button, Field, FieldLabel, Skeleton } from "@shared/ui"
 import { useQuery } from "@tanstack/react-query"
 import { type FocusEvent, useId } from "react"
 import { apiFetch } from "../../lib/api"

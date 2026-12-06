@@ -1,15 +1,15 @@
 /**
  * El formato básico de lo que escribe una persona del equipo en un correo (responder o escribir
  * desde la administración): las marcas de WhatsApp, las mismas del editor de la administración
- * (ADR 0196), más enlaces. Lo lee el lector común (`@odentia/text-format`), con enlaces: aquí
+ * (ADR 0196), más enlaces. Lo lee el lector común (`@shared/text-format`), con enlaces: aquí
  * quedan los nombres que ya usan el envío (`renderEmail`, HTML y texto plano) y la vista previa
  * de la administración. Lo demás (títulos, tablas, imágenes, código, HTML) sale como texto: nada
  * que escriba alguien se vuelve HTML. Solo enlaces `https:` y `mailto:`.
  */
 
-import { readInline, readText, type TextBlock, type TextInline } from "@odentia/text-format"
+import { readInline, readText, type TextBlock, type TextInline } from "@shared/text-format"
 
-export { safeHref } from "@odentia/text-format"
+export { safeHref } from "@shared/text-format"
 
 export type MarkdownInline = TextInline
 export type MarkdownBlock = TextBlock

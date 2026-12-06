@@ -1,4 +1,4 @@
-import { Alert, AlertDescription, AlertTitle, Badge, Button, Field, FieldDescription, FieldLabel, Input } from "@odentia/ui"
+import { Alert, AlertDescription, AlertTitle, Badge, Button, Field, FieldDescription, FieldLabel, Input } from "@shared/ui"
 import {
   ConfirmDialog,
   DetailField,
@@ -7,7 +7,7 @@ import {
   submitErrorMessage,
   useAppForm,
   useFormSurface,
-} from "@odentia/ui-patterns"
+} from "@shared/ui-patterns"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { useEffect, useRef, useState } from "react"
 import { z } from "zod"

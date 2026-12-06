@@ -158,7 +158,7 @@ Revisa cada tarea con esta lista, y cada falla es un hallazgo:
 - **Formularios largos:** grupos con título según la tarea (`FieldSet`, `FieldGroup`), dos columnas en escritorio para campos cortos que van juntos, lo poco frecuente plegado, el ancho del cajón acorde; en el celular, una columna.
 - **Estados y recuperación:** vacío, cargando, error, a medias y hecho, con lo pendiente distinto de lo confirmado; el borrador se conserva y se puede corregir sin rehacer.
 - **Accesible:** su gira del teclado, de verdad y sin ratón; nombres para el lector de pantalla, contraste y 390 px sin desplazamiento lateral.
-- **Coherente con el sistema de diseño:** cada pantalla nueva o cambiada al lado de `@odentia/ui` (Field, Input, Select, Checkbox, Button) y de una pantalla buena de la app, con captura; nada repetido, y lo que se agrega se puede quitar o deshacer.
+- **Coherente con el sistema de diseño:** cada pantalla nueva o cambiada al lado de `@shared/ui` (Field, Input, Select, Checkbox, Button) y de una pantalla buena de la app, con captura; nada repetido, y lo que se agrega se puede quitar o deshacer.
 
 Lo propio de su informe: **hasta tres propuestas, solo donde una voz tropezó o la medida empeoró**, ordenadas por valor sobre costo. Cada una dice la tarea y quién la hace, cómo es hoy (pasos, saltos y captura), la propuesta (dónde va y qué componente usa), cuánto cambia («de 14 clics a 3») y qué voz tropezó ahí. Usa lo que ya existe, sin pantallas, entidades ni permisos nuevos (lo que pida más va aparte, como idea grande); quita pasos, decisiones o ruido, no agrega botones; y lo que supone de permisos y servicios lo marca para que lo compruebe desarrollo. Si nadie tropezó y la medida no empeoró, lo dice: no inventa propuestas.
 

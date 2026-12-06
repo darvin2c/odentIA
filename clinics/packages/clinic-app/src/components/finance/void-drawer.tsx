@@ -1,5 +1,5 @@
 /** Confirmación de una anulación en Finanzas: siempre en cajón y siempre con motivo. */
-import { FormDrawer, useAppForm, useFormSurface } from "@odentia/ui-patterns"
+import { FormDrawer, useAppForm, useFormSurface } from "@shared/ui-patterns"
 import { useEffect } from "react"
 import { z } from "zod"
 import { cashFormMessage } from "../../lib/finance-cash"

@@ -4,8 +4,8 @@
  * también están las piezas que comparten: líneas con el alto de cada tamaño de
  * letra, para que nada salte al llegar el texto.
  */
-import { cn, Skeleton } from "@odentia/ui"
-import { PageHeader, PageShell, SkeletonRegion } from "@odentia/ui-patterns"
+import { cn, Skeleton } from "@shared/ui"
+import { PageHeader, PageShell, SkeletonRegion } from "@shared/ui-patterns"
 import type { ComponentProps, ReactNode } from "react"
 
 type HeaderProps = ComponentProps<typeof PageHeader>

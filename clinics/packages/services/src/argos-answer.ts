@@ -10,8 +10,8 @@
  * gastan de las preguntas del mes de la clínica (ADR 0085); las que fallaron
  * por el modelo o la base no (decisión D6).
  */
-import type { Db } from "@odentia/db"
-import { reportQuestion } from "@odentia/db/schema/reports"
+import type { Db } from "@clinics/db"
+import { reportQuestion } from "@clinics/db/schema/reports"
 import { getAdminSettings } from "./agent-admin.js"
 import { type ArgosKey, argosViewsOf } from "./argos-catalog.js"
 import type { ArgosNames } from "./argos-figures.js"

@@ -9,11 +9,11 @@
  * - Sin datos clínicos: el título es «Cita en <clínica>», sin el servicio,
  *   porque los calendarios se sincronizan con terceros.
  */
-import { productWords } from "@odentia/clinical"
-import type { Db } from "@odentia/db"
-import { appointment } from "@odentia/db/schema/agenda"
-import { user } from "@odentia/db/schema/auth"
-import { branch } from "@odentia/db/schema/org"
+import { productWords } from "@clinics/clinical"
+import type { Db } from "@clinics/db"
+import { appointment } from "@clinics/db/schema/agenda"
+import { user } from "@clinics/db/schema/auth"
+import { branch } from "@clinics/db/schema/org"
 import { and, eq } from "drizzle-orm"
 import { branchAddressColumns, branchAddressWriter, branchDirectionsWriter, branchShortLinkWriter } from "./branches.js"
 import { clinicDisplayName } from "./clinic-identity.js"

@@ -6,7 +6,7 @@
  * «Ver todas»), las tareas abiertas y lo último que pasó, con quien lo escribió. Lo que Kairós dejó
  * esperando un sí se dice aquí y se decide en Kairós: nada sale solo.
  */
-import { Button } from "@odentia/ui"
+import { Button } from "@shared/ui"
 import {
   AgentMark,
   AgentSurface,
@@ -16,7 +16,7 @@ import {
   LoadingState,
   PersonAvatar,
   useListSearch,
-} from "@odentia/ui-patterns"
+} from "@shared/ui-patterns"
 import { Link } from "@tanstack/react-router"
 import { CircleAlert, Plus } from "lucide-react"
 import * as React from "react"

@@ -6,9 +6,9 @@
  * salud que solo van a la persona o a su representante legal.
  */
 import { createHash, randomUUID } from "node:crypto"
-import { member, user } from "@odentia/db/schema/auth"
-import { encounter, imagingStudy, patientDocument, serviceCatalog } from "@odentia/db/schema/clinical"
-import { crmTask } from "@odentia/db/schema/crm"
+import { member, user } from "@clinics/db/schema/auth"
+import { encounter, imagingStudy, patientDocument, serviceCatalog } from "@clinics/db/schema/clinical"
+import { crmTask } from "@clinics/db/schema/crm"
 import { and, eq } from "drizzle-orm"
 import { expect, it } from "vitest"
 import {

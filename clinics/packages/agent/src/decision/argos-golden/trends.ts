@@ -1,5 +1,5 @@
 /** Respuestas correctas de las comparaciones en el tiempo (eval/argos-owner.json). */
-import { addDays, collectedByProfessional, collectedNetMany, dayStart, type FigureResult, reportDayOf, type Span } from "@odentia/services"
+import { addDays, collectedByProfessional, collectedNetMany, dayStart, type FigureResult, reportDayOf, type Span } from "@clinics/services"
 import { sql } from "drizzle-orm"
 import type { GoldenHelpers, GoldenSolvers } from "./helpers.js"
 

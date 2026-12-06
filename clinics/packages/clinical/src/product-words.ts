@@ -9,7 +9,7 @@ import type { ClinicalProduct } from "./products.js"
 export interface ProductWords {
   /** El nombre del producto: «odentIA», «latidIA» o «vistIA». */
   name: string
-  /** Su marca visual (`BrandId` de `@odentia/ui`): el logo, el isotipo y el color. */
+  /** Su marca visual (`BrandId` de `@shared/ui`): el logo, el isotipo y el color. */
   brand: "odentia" | "latidia" | "vistia"
   /** Cómo se llama el lugar en la voz de la marca («Entra a tu clínica», «Entra a tu consultorio»), y con su artículo. */
   place: { one: string; indefinite: string }

@@ -1,5 +1,5 @@
-import { Button } from "@odentia/ui"
-import { DetailDrawer, openSupportRequest } from "@odentia/ui-patterns"
+import { Button } from "@shared/ui"
+import { DetailDrawer, openSupportRequest } from "@shared/ui-patterns"
 import { ExternalLink } from "lucide-react"
 import type { ReactNode } from "react"
 import { appWords } from "../../../lib/product-words"

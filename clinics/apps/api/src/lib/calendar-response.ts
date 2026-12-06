@@ -1,4 +1,4 @@
-import { APPOINTMENT_CALENDAR_FILENAME, APPOINTMENT_CALENDAR_MIME } from "@odentia/services"
+import { APPOINTMENT_CALENDAR_FILENAME, APPOINTMENT_CALENDAR_MIME } from "@clinics/services"
 
 /** El `.ics` de una cita como descarga (issue 46): sin caché ni referer, como lo demás de las páginas públicas. */
 export function calendarResponse(text: string): Response {

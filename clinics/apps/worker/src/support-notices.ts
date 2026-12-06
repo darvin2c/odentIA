@@ -1,15 +1,15 @@
-import { productWords } from "@odentia/clinical"
-import type { Db } from "@odentia/db"
-import { type MailBrand, supportInboxNoticeTemplate, supportReplyNoticeTemplate } from "@odentia/mail"
+import { productWords } from "@clinics/clinical"
+import type { Db } from "@clinics/db"
+import { type MailBrand, supportInboxNoticeTemplate, supportReplyNoticeTemplate } from "@shared/mail"
 import {
   type ClaimedSupportNotice,
   claimSupportNotice,
   clinicOrigin,
   completeSupportNotice,
   tickSupportNotices,
-} from "@odentia/services"
+} from "@clinics/services"
 
-/** Envío mínimo compatible con el Mailer de `@odentia/mail`. */
+/** Envío mínimo compatible con el Mailer de `@shared/mail`. */
 export interface SupportMailSender {
   send(message: { to: string; subject: string; html: string; text: string }): Promise<void>
 }

@@ -7,15 +7,15 @@
  * no corresponda a este tratamiento.
  */
 
-import { diagnosisCodeLabel, formatMoney } from "@odentia/clinical"
-import { Badge, Button, Checkbox } from "@odentia/ui"
+import { diagnosisCodeLabel, formatMoney } from "@clinics/clinical"
+import { Badge, Button, Checkbox } from "@shared/ui"
 import {
   EmptyState,
   FormDrawer,
   submitErrorMessage,
   useAppForm,
   useFormSurface,
-} from "@odentia/ui-patterns"
+} from "@shared/ui-patterns"
 import { useStore } from "@tanstack/react-form"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { useNavigate, useRouter } from "@tanstack/react-router"

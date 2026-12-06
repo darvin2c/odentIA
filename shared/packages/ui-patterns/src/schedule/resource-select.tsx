@@ -11,7 +11,7 @@ import {
   ComboboxInput,
   ComboboxItem,
   ComboboxList,
-} from "@odentia/ui"
+} from "@shared/ui"
 import * as React from "react"
 
 export interface ResourceSelectOption {

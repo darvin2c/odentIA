@@ -1,4 +1,4 @@
-import type { Db } from "@odentia/db"
+import type { Db } from "@clinics/db"
 import { PgDialect } from "drizzle-orm/pg-core"
 import { describe, expect, it } from "vitest"
 import { consumeDemoTask, type DemoTaskMessage } from "./handler.js"

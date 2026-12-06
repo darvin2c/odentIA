@@ -1,5 +1,5 @@
-import { CLINICAL_PRODUCTS, type ClinicalProduct } from "@odentia/clinical"
-import { Badge, Button, toast } from "@odentia/ui"
+import { CLINICAL_PRODUCTS, type ClinicalProduct } from "@clinics/clinical"
+import { Badge, Button, toast } from "@shared/ui"
 import {
   AgentMark,
   common,
@@ -10,7 +10,7 @@ import {
   submitErrorMessage,
   useAppForm,
   useFormSurface,
-} from "@odentia/ui-patterns"
+} from "@shared/ui-patterns"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { useNavigate } from "@tanstack/react-router"
 import { useState } from "react"

@@ -5,9 +5,9 @@
  * nueva sale una vez por persona.
  */
 import { randomUUID } from "node:crypto"
-import { AGREEMENT_VERSION, createAuth, LEGAL_VERSION } from "@odentia/auth"
-import { type Db, withOrgContext } from "@odentia/db"
-import { user } from "@odentia/db/schema/auth"
+import { AGREEMENT_VERSION, createAuth, LEGAL_VERSION } from "@clinics/auth"
+import { type Db, withOrgContext } from "@clinics/db"
+import { user } from "@clinics/db/schema/auth"
 import { sql } from "drizzle-orm"
 import { describe, expect, it } from "vitest"
 import { acceptClinicAgreement, claimLegalNotices, clinicAgreementAccepted } from "./legal.js"

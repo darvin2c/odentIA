@@ -3,7 +3,7 @@
 // dejar a nadie en una versión vieja. Solo muestra los avisos y, al tocarlos, abre la pantalla
 // que los resuelve en la ventana que ya está abierta.
 
-// Una ruta de gestorIA, nunca otra dirección (`isInternalPath` de @odentia/ui-patterns).
+// Una ruta de gestorIA, nunca otra dirección (`isInternalPath` de @shared/ui-patterns).
 const INTERNAL = /^\/(?!\/)[a-zA-Z0-9/_?=&.%+-]*$/
 
 self.addEventListener("install", () => self.skipWaiting())

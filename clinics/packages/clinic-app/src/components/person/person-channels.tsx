@@ -1,4 +1,4 @@
-import { Badge, Button } from "@odentia/ui"
+import { Badge, Button } from "@shared/ui"
 import {
   ConfirmDialog,
   FormDrawer,
@@ -7,7 +7,7 @@ import {
   useAppForm,
   useFormSurface,
   SkeletonRegion,
-} from "@odentia/ui-patterns"
+} from "@shared/ui-patterns"
 import { useStore } from "@tanstack/react-form"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { useState } from "react"

@@ -4,8 +4,8 @@
  * importes llegan calculados del servidor (`lineTotalCents`, `totalCents`,
  * `discountCents`, `acceptedCents`): aquí se muestran, no se recalculan.
  */
-import { formatMoney, formatMoneyAmount, moneyTotalsText } from "@odentia/clinical"
-import { Badge, cn } from "@odentia/ui"
+import { formatMoney, formatMoneyAmount, moneyTotalsText } from "@clinics/clinical"
+import { Badge, cn } from "@shared/ui"
 import {
   type BudgetLine,
   type BudgetOption,

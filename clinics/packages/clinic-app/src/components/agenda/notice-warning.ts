@@ -1,4 +1,4 @@
-import { toast } from "@odentia/ui"
+import { toast } from "@shared/ui"
 import { type AgendaAppointment, type NoticeChange, noticeWarning } from "../../lib/agenda"
 
 const warningId = (appointmentId: string) => `aviso-sin-llegar-${appointmentId}`

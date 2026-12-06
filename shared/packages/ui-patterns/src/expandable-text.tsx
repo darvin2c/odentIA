@@ -1,4 +1,4 @@
-import { Button, cn } from "@odentia/ui"
+import { Button, cn } from "@shared/ui"
 import { ChevronDown } from "lucide-react"
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react"
 

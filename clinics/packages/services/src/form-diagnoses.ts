@@ -6,7 +6,7 @@
  * producto (`ProductForms.diagnoses`), la ficha lo propone con «Usar» y la Historia dice el término
  * junto al código (`ProductForms.qualifiers`). Proponer no es registrar: nada entra solo.
  */
-import { normalizeSearchText } from "@odentia/clinical"
+import { normalizeSearchText } from "@clinics/clinical"
 import type { FormSchemaDef } from "./clinical-forms.js"
 import type { ProductForms } from "./product-hooks.js"
 

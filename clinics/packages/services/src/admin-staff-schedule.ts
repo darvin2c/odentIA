@@ -18,16 +18,16 @@
  * - Las propuestas de una conversación (`kairos_proposal`) son como las de
  *   Sofi (ADR 0097): la última manda y vencen a las 48 h.
  */
-import type { Db } from "@odentia/db"
+import type { Db } from "@clinics/db"
 import {
   type KairosProposalStatus,
   kairosProposal,
   saasChat,
   saasClient,
   saasTask,
-} from "@odentia/db/schema/admin-arm"
-import { adminStaff, adminStaffAbsence, adminStaffHours } from "@odentia/db/schema/admin-core"
-import { user } from "@odentia/db/schema/auth"
+} from "@clinics/db/schema/admin-arm"
+import { adminStaff, adminStaffAbsence, adminStaffHours } from "@clinics/db/schema/admin-core"
+import { user } from "@clinics/db/schema/auth"
 import { and, asc, eq, gt, inArray, isNotNull, lt, ne, sql } from "drizzle-orm"
 import { type AdminActor, isAdminRole, writeAdminAudit } from "./admin-core.js"
 import {

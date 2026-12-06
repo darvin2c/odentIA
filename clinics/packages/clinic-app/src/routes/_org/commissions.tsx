@@ -4,8 +4,8 @@
  * en el enlace (`?year=&month=`), así el aviso de pago lleva al mes pagado; sin
  * él se muestra el mes en curso de la clínica.
  */
-import { Skeleton } from "@odentia/ui"
-import { EmptyState, PageHeader, PageShell, SkeletonRegion } from "@odentia/ui-patterns"
+import { Skeleton } from "@shared/ui"
+import { EmptyState, PageHeader, PageShell, SkeletonRegion } from "@shared/ui-patterns"
 import { createFileRoute, Navigate, useNavigate } from "@tanstack/react-router"
 import { Settings } from "lucide-react"
 import {

@@ -1,5 +1,5 @@
-import { Badge, Field, FieldLabel, Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@odentia/ui"
-import { DataTable, EmptyState, PageHeader, SubmitButton } from "@odentia/ui-patterns"
+import { Badge, Field, FieldLabel, Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@shared/ui"
+import { DataTable, EmptyState, PageHeader, SubmitButton } from "@shared/ui-patterns"
 import { useInfiniteQuery } from "@tanstack/react-query"
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router"
 import { type ColumnDef, getCoreRowModel, useReactTable } from "@tanstack/react-table"

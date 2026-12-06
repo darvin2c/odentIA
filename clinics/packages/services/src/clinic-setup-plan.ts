@@ -13,7 +13,7 @@
  * Los archivos (logo y hoja membretada) van dentro del plan en base64, para que la
  * administración elija un solo archivo. El plan no lleva datos de pacientes.
  */
-import { CLINICAL_PRODUCTS } from "@odentia/clinical"
+import { CLINICAL_PRODUCTS } from "@clinics/clinical"
 import { createHash } from "node:crypto"
 import { z } from "zod"
 

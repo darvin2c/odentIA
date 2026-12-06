@@ -5,9 +5,9 @@
  * tratamiento son; su costo junto a lo cobrado lo ve quien administra comisiones, en la cuenta de la
  * paciente.
  */
-import { currencyWord, expenseReceiptTypes, formatMoney, formatMoneyInput, isTaxDocument, NO_RECEIPT_TYPE, rucLooksValid } from "@odentia/clinical"
-import { Button, FieldDescription, Input, toast } from "@odentia/ui"
-import { DatePickerButton, FormDrawer, RowActions, useAppForm, useFormSurface } from "@odentia/ui-patterns"
+import { currencyWord, expenseReceiptTypes, formatMoney, formatMoneyInput, isTaxDocument, NO_RECEIPT_TYPE, rucLooksValid } from "@clinics/clinical"
+import { Button, FieldDescription, Input, toast } from "@shared/ui"
+import { DatePickerButton, FormDrawer, RowActions, useAppForm, useFormSurface } from "@shared/ui-patterns"
 import { useStore } from "@tanstack/react-form"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { useEffect, useId, useRef, useState } from "react"

@@ -1,4 +1,4 @@
-import { Button, Spinner, cn } from "@odentia/ui"
+import { Button, Spinner, cn } from "@shared/ui"
 import { MicIcon } from "lucide-react"
 import type { ComponentProps } from "react"
 import { useCallback, useEffect, useRef, useState } from "react"

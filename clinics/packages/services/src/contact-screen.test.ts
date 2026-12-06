@@ -1,5 +1,5 @@
-import type { ChannelAdapter, NormalizedInbound } from "@odentia/channels"
-import { type InboundMessageJob, withOrgContext } from "@odentia/db"
+import type { ChannelAdapter, NormalizedInbound } from "@shared/channels"
+import { type InboundMessageJob, withOrgContext } from "@clinics/db"
 import { sql } from "drizzle-orm"
 import { beforeAll, expect, it } from "vitest"
 import { upsertAgentConfig } from "./agentConfig.js"

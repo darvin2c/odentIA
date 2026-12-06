@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto"
-import { member, user } from "@odentia/db/schema/auth"
+import { member, user } from "@clinics/db/schema/auth"
 import type { Page } from "@playwright/test"
 import { and, eq } from "drizzle-orm"
 import { tenant } from "./env"

@@ -1,15 +1,15 @@
-import type { Db } from "@odentia/db"
-import { patient, patientContact } from "@odentia/db/schema/clinical"
-import { documentText } from "@odentia/clinical"
-import { channelConnection, contact, conversation, crmTask, } from "@odentia/db/schema/crm"
-import { auditEvent } from "@odentia/db/schema/org"
-import { portalAccessLog, portalLink, portalSession } from "@odentia/db/schema/portal"
+import type { Db } from "@clinics/db"
+import { patient, patientContact } from "@clinics/db/schema/clinical"
+import { documentText } from "@clinics/clinical"
+import { channelConnection, contact, conversation, crmTask, } from "@clinics/db/schema/crm"
+import { auditEvent } from "@clinics/db/schema/org"
+import { portalAccessLog, portalLink, portalSession } from "@clinics/db/schema/portal"
 import {
   portalChallenge,
   portalGrant,
   portalPasskey,
   type PortalGrantStatus,
-} from "@odentia/db/schema/portal-access"
+} from "@clinics/db/schema/portal-access"
 import {
   generateAuthenticationOptions,
   generateRegistrationOptions,

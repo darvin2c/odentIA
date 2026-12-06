@@ -1,4 +1,4 @@
-import { Badge, Button, cn, FieldGroup, toast } from "@odentia/ui"
+import { Badge, Button, cn, FieldGroup, toast } from "@shared/ui"
 import {
   ConfirmDialog,
   submitErrorMessage,
@@ -6,7 +6,7 @@ import {
   useAppForm,
   useDraftSaved,
   useFormSubmitError,
-} from "@odentia/ui-patterns"
+} from "@shared/ui-patterns"
 import { useStore } from "@tanstack/react-form"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { useEffect, useId, useRef, useState } from "react"

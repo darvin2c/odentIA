@@ -19,23 +19,23 @@
  * Quién lo ve ya lo decide la sesión: la propia persona o su representante
  * legal vigente (`requirePortalSession`). Cada apertura queda registrada.
  */
-import { isImageDocumentCategory } from "@odentia/clinical"
-import type { Db } from "@odentia/db"
+import { isImageDocumentCategory } from "@clinics/clinical"
+import type { Db } from "@clinics/db"
 import {
   patientDocument,
   patientDocumentContext,
   patientResponsibility,
   paymentTicket,
   prescription,
-} from "@odentia/db/schema/clinical"
+} from "@clinics/db/schema/clinical"
 import {
   clinicalOrder,
   consentDocument,
   issuedPaper,
   medicalLeave,
-} from "@odentia/db/schema/clinical-forms"
-import { auditEvent } from "@odentia/db/schema/org"
-import { portalAccessLog, portalSession } from "@odentia/db/schema/portal"
+} from "@clinics/db/schema/clinical-forms"
+import { auditEvent } from "@clinics/db/schema/org"
+import { portalAccessLog, portalSession } from "@clinics/db/schema/portal"
 import { and, desc, eq, inArray, isNotNull, isNull, lt, max } from "drizzle-orm"
 import { ATTENTION_SHEET_LABEL } from "./attention-sheet.js"
 import { ORDER_KIND_WORDS } from "./clinical-papers.js"

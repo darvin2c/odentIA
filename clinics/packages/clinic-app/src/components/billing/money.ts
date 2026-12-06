@@ -1,4 +1,4 @@
-import { currencyFractionDigits, formatMoney, formatMoneyInput, parseMoney } from "@odentia/clinical"
+import { currencyFractionDigits, formatMoney, formatMoneyInput, parseMoney } from "@clinics/clinical"
 import { activeOrgLocale } from "../../lib/locale"
 
 /**

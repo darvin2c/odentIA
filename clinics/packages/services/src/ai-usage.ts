@@ -1,5 +1,5 @@
-import type { Db } from "@odentia/db"
-import { AI_USAGE_ORIGINS, type AiUsageOrigin, aiUsage } from "@odentia/db/schema/agent"
+import type { Db } from "@clinics/db"
+import { AI_USAGE_ORIGINS, type AiUsageOrigin, aiUsage } from "@clinics/db/schema/agent"
 import { and, eq, gte, inArray, lt, sql } from "drizzle-orm"
 import { ServiceError, validation } from "./errors.js"
 

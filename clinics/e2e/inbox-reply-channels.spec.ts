@@ -1,4 +1,4 @@
-import { channelConnection, conversation } from "@odentia/db/schema/crm"
+import { channelConnection, conversation } from "@clinics/db/schema/crm"
 import { eq } from "drizzle-orm"
 import { simulateTelegramInbound } from "./channels"
 import { API, tenant } from "./env"

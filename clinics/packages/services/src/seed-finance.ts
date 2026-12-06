@@ -1,5 +1,5 @@
-import type { Db } from "@odentia/db"
-import { paymentTicket } from "@odentia/db/schema/clinical"
+import type { Db } from "@clinics/db"
+import { paymentTicket } from "@clinics/db/schema/clinical"
 import { and, eq, sql } from "drizzle-orm"
 import { addShiftMovement, closeCashWindow, createExpense, ensureOpenShift, getCashState } from "./finance.js"
 import { listPaymentMethods, updatePaymentMethod } from "./payment-methods.js"

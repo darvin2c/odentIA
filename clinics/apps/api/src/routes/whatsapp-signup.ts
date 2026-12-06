@@ -1,5 +1,5 @@
-import type { MetaPlatformApp } from "@odentia/channels"
-import { withOrgContext } from "@odentia/db"
+import type { MetaPlatformApp } from "@shared/channels"
+import { withOrgContext } from "@clinics/db"
 import {
   assertSingleWhatsApp,
   closeWhatsAppSignup,
@@ -11,7 +11,7 @@ import {
   redeemWhatsAppSignup,
   runSignupSteps,
   ServiceError,
-} from "@odentia/services"
+} from "@clinics/services"
 import { type Context, Hono } from "hono"
 import { z } from "zod"
 import { canAccess, orgContextOf } from "../lib/context.js"

@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto"
-import { adminAudit } from "@odentia/db/schema/admin-core"
-import { user } from "@odentia/db/schema/auth"
-import { orgProfile } from "@odentia/db/schema/org"
+import { adminAudit } from "@clinics/db/schema/admin-core"
+import { user } from "@clinics/db/schema/auth"
+import { orgProfile } from "@clinics/db/schema/org"
 import {
   saasCommercialTerms,
   saasFollowUp,
@@ -9,7 +9,7 @@ import {
   saasPlan,
   saasSubscription,
   saasWaitlistRequest,
-} from "@odentia/db/schema/saas-billing"
+} from "@clinics/db/schema/saas-billing"
 import { and, eq } from "drizzle-orm"
 import { beforeAll, describe, expect, it } from "vitest"
 import type { AdminActor } from "./admin-core.js"

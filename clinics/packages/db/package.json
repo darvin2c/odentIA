@@ -1,5 +1,5 @@
 {
-  "name": "@odentia/db",
+  "name": "@clinics/db",
   "version": "0.0.0",
   "private": true,
   "type": "module",
@@ -21,11 +21,11 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@odentia/channels": "workspace:*",
-    "@odentia/clinical": "workspace:*",
-    "@odentia/dental": "workspace:*",
-    "@odentia/medical": "workspace:*",
-    "@odentia/optical": "workspace:*",
+    "@shared/channels": "workspace:*",
+    "@clinics/clinical": "workspace:*",
+    "@clinics/dental": "workspace:*",
+    "@clinics/medical": "workspace:*",
+    "@clinics/optical": "workspace:*",
     "drizzle-orm": "0.45.2",
     "postgres": "3.4.9",
     "tsx": "4.23.13"

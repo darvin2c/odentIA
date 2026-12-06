@@ -1,5 +1,5 @@
-import { Button, cn } from "@odentia/ui"
-import { DetailDrawer, LoadingState } from "@odentia/ui-patterns"
+import { Button, cn } from "@shared/ui"
+import { DetailDrawer, LoadingState } from "@shared/ui-patterns"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { lazy, Suspense, useState } from "react"
 import { fetchFormResponses } from "../../lib/clinical-forms"

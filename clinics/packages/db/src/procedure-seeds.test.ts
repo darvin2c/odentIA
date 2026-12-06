@@ -2,13 +2,13 @@ import { readFileSync } from "node:fs"
 import { dirname, join } from "node:path"
 import { fileURLToPath } from "node:url"
 import { TextDecoder } from "node:util"
-import { SUGGESTED_CONSENT_TEMPLATES, type SuggestedConsentTemplate } from "@odentia/clinical"
+import { SUGGESTED_CONSENT_TEMPLATES, type SuggestedConsentTemplate } from "@clinics/clinical"
 import {
   anatomyFits,
   TREATMENT_KIND_KEYS,
   TREATMENT_SCOPES,
   validateLeavesFinding,
-} from "@odentia/dental"
+} from "@clinics/dental"
 import { expect, it } from "vitest"
 import { libraryAnatomy } from "./dental/library.js"
 import { libraryAnesthesia, librarySessions, loadPatientGuides } from "./procedure-codes.js"

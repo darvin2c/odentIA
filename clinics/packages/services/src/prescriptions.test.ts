@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto"
-import { user } from "@odentia/db/schema/auth"
-import { patientAllergy, patientAnamnesis, patientMedication } from "@odentia/db/schema/clinical"
+import { user } from "@clinics/db/schema/auth"
+import { patientAllergy, patientAnamnesis, patientMedication } from "@clinics/db/schema/clinical"
 import { eq } from "drizzle-orm"
 import { expect, it } from "vitest"
 import { addClinicalNote } from "./clinical.js"

@@ -1,19 +1,19 @@
-import { withoutPersonData } from "@odentia/clinical"
+import { withoutPersonData } from "@clinics/clinical"
 import {
   HELP_GUIDE_MAX_OPTIONS,
   type HelpAskAnswer,
   type HelpAskQuestion,
   type HelpFeedback,
   type HelpGuideTopic,
-} from "@odentia/contract"
-import type { Db } from "@odentia/db"
+} from "@shared/contract"
+import type { Db } from "@clinics/db"
 import {
   APP_AI_USAGE_ORIGINS,
   type AppAiUsageOrigin,
   appAiUsage,
   appHelpAsk,
   type SaasAccountExternalApp,
-} from "@odentia/db/schema/admin-accounts"
+} from "@clinics/db/schema/admin-accounts"
 import { and, count, eq, gte, sql } from "drizzle-orm"
 import type { AiUsageEntry } from "./ai-usage.js"
 import { invalidField, notFound, ServiceError, validation } from "./errors.js"

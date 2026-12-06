@@ -23,7 +23,7 @@
  * atiende lo dice la pausa de Kairós.
  */
 
-import type { Db } from "@odentia/db"
+import type { Db } from "@clinics/db"
 import {
   kairosItem,
   SAAS_CLIENT_PRODUCTS,
@@ -35,8 +35,8 @@ import {
   saasConversationMark,
   saasInboundEmail,
   saasOutreach,
-} from "@odentia/db/schema/admin-arm"
-import { user } from "@odentia/db/schema/auth"
+} from "@clinics/db/schema/admin-arm"
+import { user } from "@clinics/db/schema/auth"
 import { and, asc, desc, eq, gt, inArray, isNotNull, type SQL, sql } from "drizzle-orm"
 import { type ChannelRules, channelRulesOf } from "./admin-channel-rules.js"
 import { type ChatApp, chatAppOf } from "./admin-chat-app.js"

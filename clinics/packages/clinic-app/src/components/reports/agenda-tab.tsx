@@ -6,8 +6,8 @@
  * ese día (decisión 4). Los tres mapas tienen su detalle al lado y «Ver como
  * tabla»; el profesional se elige sin volver a preguntar al servidor.
  */
-import { Button, cn, Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@odentia/ui"
-import { ColumnChart, EmptyState, HeatmapGrid, SkeletonRegion, Sparkline } from "@odentia/ui-patterns"
+import { Button, cn, Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@shared/ui"
+import { ColumnChart, EmptyState, HeatmapGrid, SkeletonRegion, Sparkline } from "@shared/ui-patterns"
 import { keepPreviousData, useQuery } from "@tanstack/react-query"
 import { Link, useNavigate } from "@tanstack/react-router"
 import { ArrowDown, ArrowUp } from "lucide-react"

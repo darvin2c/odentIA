@@ -1,5 +1,5 @@
-import type { AutomationKind, ConsentPurpose } from "@odentia/db/schema/automation"
-import type { TaskArea } from "@odentia/db/schema/crm"
+import type { AutomationKind, ConsentPurpose } from "@clinics/db/schema/automation"
+import type { TaskArea } from "@clinics/db/schema/crm"
 import { AGENT_NAMES } from "./agent-names.js"
 
 /**

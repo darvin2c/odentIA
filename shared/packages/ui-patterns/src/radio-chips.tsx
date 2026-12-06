@@ -1,4 +1,4 @@
-import { Button, cn, FieldLabel, RadioGroup, RadioGroupItem } from "@odentia/ui"
+import { Button, cn, FieldLabel, RadioGroup, RadioGroupItem } from "@shared/ui"
 import * as React from "react"
 import { common } from "./common.js"
 
@@ -69,7 +69,7 @@ function keepInScale<T extends string>(
 
 /**
  * Opciones excluyentes como pastillas: el grupo de radio del sistema
- * (`RadioGroup` de `@odentia/ui`, patrón de WAI-ARIA), para elegir entre pocas
+ * (`RadioGroup` de `@shared/ui`, patrón de WAI-ARIA), para elegir entre pocas
  * alternativas que conviene ver todas a la vez. Una sola parada de Tab, en la
  * opción elegida (o la primera si no hay ninguna); las flechas mueven y
  * eligen, Espacio elige y Enter no marca nada. No pinta etiqueta: el grupo se

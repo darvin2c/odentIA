@@ -1,6 +1,6 @@
-import { CLINICAL_PRODUCTS } from "@odentia/clinical"
-import { createAppDb } from "@odentia/db"
-import { SAAS_ACCOUNT_EXTERNAL_APPS } from "@odentia/db/schema/admin-accounts"
+import { CLINICAL_PRODUCTS } from "@clinics/clinical"
+import { createAppDb } from "@clinics/db"
+import { SAAS_ACCOUNT_EXTERNAL_APPS } from "@clinics/db/schema/admin-accounts"
 import { describe, expect, it } from "vitest"
 import {
   ACCOUNT_APP_INFO,

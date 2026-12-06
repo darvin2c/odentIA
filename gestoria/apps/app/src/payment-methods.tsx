@@ -1,5 +1,5 @@
-import { Badge, Button, cn, FieldGroup, toast } from "@odentia/ui"
-import { Switch } from "@odentia/ui/components/switch"
+import { Badge, Button, cn, FieldGroup, toast } from "@shared/ui"
+import { Switch } from "@shared/ui/components/switch"
 import {
   addSubmitErrors,
   clearSubmitErrors,
@@ -11,7 +11,7 @@ import {
   submitErrorMessage,
   useAppForm,
   useFormSurface,
-} from "@odentia/ui-patterns"
+} from "@shared/ui-patterns"
 import { useStore } from "@tanstack/react-form"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { Link } from "@tanstack/react-router"

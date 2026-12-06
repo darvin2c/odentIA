@@ -1,6 +1,6 @@
-import type { Db } from "@odentia/db"
-import { type AutomationDraft, automationJob, automationRule } from "@odentia/db/schema/automation"
-import { auditEvent } from "@odentia/db/schema/org"
+import type { Db } from "@clinics/db"
+import { type AutomationDraft, automationJob, automationRule } from "@clinics/db/schema/automation"
+import { auditEvent } from "@clinics/db/schema/org"
 import { and, eq, type SQL, sql } from "drizzle-orm"
 import {
   type AdminLine,

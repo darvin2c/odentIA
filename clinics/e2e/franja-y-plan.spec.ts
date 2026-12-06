@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto"
-import { member } from "@odentia/db/schema/auth"
-import { saasCharge, saasPlan, saasSubscription } from "@odentia/db/schema/saas-billing"
+import { member } from "@clinics/db/schema/auth"
+import { saasCharge, saasPlan, saasSubscription } from "@clinics/db/schema/saas-billing"
 import { eq } from "drizzle-orm"
 import { PANEL, tenant, tenantPattern } from "./env"
 import { expect, test } from "./fixtures"

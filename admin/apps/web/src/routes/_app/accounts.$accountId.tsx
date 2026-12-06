@@ -12,14 +12,14 @@ import {
   SelectTrigger,
   SelectValue,
   toast,
-} from "@odentia/ui"
+} from "@shared/ui"
 import {
   ErrorState,
   PageHeader,
   PageShell,
   SkeletonRegion,
   submitErrorMessage,
-} from "@odentia/ui-patterns"
+} from "@shared/ui-patterns"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { createFileRoute, Link } from "@tanstack/react-router"
 import { useState } from "react"

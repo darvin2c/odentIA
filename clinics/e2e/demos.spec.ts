@@ -5,9 +5,9 @@
  * worker de verdad.
  */
 import { createHmac, randomUUID } from "node:crypto"
-import { saasDemo } from "@odentia/db/schema/admin-demos"
-import { adminStaff } from "@odentia/db/schema/admin-core"
-import { saasPlan } from "@odentia/db/schema/saas-billing"
+import { saasDemo } from "@clinics/db/schema/admin-demos"
+import { adminStaff } from "@clinics/db/schema/admin-core"
+import { saasPlan } from "@clinics/db/schema/saas-billing"
 import { and, desc, eq } from "drizzle-orm"
 import { surface } from "./admin"
 import { hostUrl } from "./env"

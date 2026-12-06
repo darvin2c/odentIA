@@ -1,4 +1,4 @@
-import { AccountProvider } from "@odentia/ui-patterns"
+import { AccountProvider } from "@shared/ui-patterns"
 import type { ReactNode } from "react"
 import { useKnownStaffRecord } from "./admin-access"
 import { API_URL, authClient } from "./auth-client"
@@ -6,7 +6,7 @@ import { panelWords } from "./brand"
 
 /**
  * Las pantallas de la cuenta (Mi perfil y Soporte) son comunes a todas las apps
- * (`@odentia/ui-patterns`, ADR 0218): el panel les pasa su cliente de la cuenta, su API y su
+ * (`@shared/ui-patterns`, ADR 0218): el panel les pasa su cliente de la cuenta, su API y su
  * marca.
  */
 export function PanelAccount({ children }: { children: ReactNode }) {

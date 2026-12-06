@@ -1,9 +1,9 @@
 import { createHash } from "node:crypto"
 import { tool } from "@langchain/core/tools"
-import { type Db, withOrgContext } from "@odentia/db"
-import type { AnswerBasisItem, AnswerCheck, AnswerTraceOutcome } from "@odentia/db/schema/agent"
-import { channelConnection, conversation } from "@odentia/db/schema/crm"
-import type { MeaningRank, MoneyZone, OpportunityDetail, OrgLocale, ProposalItem, PublicLinkConfig, SearchEmbedder, Storage } from "@odentia/services"
+import { type Db, withOrgContext } from "@clinics/db"
+import type { AnswerBasisItem, AnswerCheck, AnswerTraceOutcome } from "@clinics/db/schema/agent"
+import { channelConnection, conversation } from "@clinics/db/schema/crm"
+import type { MeaningRank, MoneyZone, OpportunityDetail, OrgLocale, ProposalItem, PublicLinkConfig, SearchEmbedder, Storage } from "@clinics/services"
 import {
   type AgentPatientBudgets,
   addAgentCaseNote,
@@ -103,7 +103,7 @@ import {
   nameWords,
   webchatHandoffWhere,
   webchatReplyRoutes,
-} from "@odentia/services"
+} from "@clinics/services"
 import { and, eq } from "drizzle-orm"
 import { z } from "zod"
 import { formulasIn, nameQuestionsIn } from "./attention.js"

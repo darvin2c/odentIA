@@ -1,4 +1,4 @@
-import { cn, InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput, Spinner } from "@odentia/ui"
+import { cn, InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput, Spinner } from "@shared/ui"
 import { Search, X } from "lucide-react"
 import * as React from "react"
 import { common } from "../common.js"

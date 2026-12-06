@@ -11,9 +11,9 @@
  *   contenido con la misma clave es un conflicto en palabras.
  */
 import { randomUUID } from "node:crypto"
-import { withOrgContext } from "@odentia/db"
-import { product, productLot, warehouse } from "@odentia/db/schema/inventory"
-import { branch } from "@odentia/db/schema/org"
+import { withOrgContext } from "@clinics/db"
+import { product, productLot, warehouse } from "@clinics/db/schema/inventory"
+import { branch } from "@clinics/db/schema/org"
 import { and, eq } from "drizzle-orm"
 import { expect, it } from "vitest"
 import {

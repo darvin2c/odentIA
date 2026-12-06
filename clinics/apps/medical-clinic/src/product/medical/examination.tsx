@@ -1,12 +1,12 @@
-import { ChoiceButtons } from "@odentia/clinic-app/components/choice-buttons"
-import { activeOrgLocale, activeOrgTimeZone } from "@odentia/clinic-app/lib/locale"
-import { fetchPatientVitals } from "@odentia/clinic-app/lib/patients"
+import { ChoiceButtons } from "@clinics/clinic-app/components/choice-buttons"
+import { activeOrgLocale, activeOrgTimeZone } from "@clinics/clinic-app/lib/locale"
+import { fetchPatientVitals } from "@clinics/clinic-app/lib/patients"
 import {
   type ExaminationFieldsProps,
   type ProductExaminationUi,
   subFieldError,
-} from "@odentia/clinic-app/product/product-ui"
-import { bodyMassIndex, type Vitals } from "@odentia/clinical"
+} from "@clinics/clinic-app/product/product-ui"
+import { bodyMassIndex, type Vitals } from "@clinics/clinical"
 import {
   EXAM_FINDING_MAX,
   EXAM_STATE_LABELS,
@@ -21,8 +21,8 @@ import {
   readSystemsExam,
   type SystemsExam,
   withExamState,
-} from "@odentia/medical"
-import { Button, Field, FieldError, FieldLabel, Textarea } from "@odentia/ui"
+} from "@clinics/medical"
+import { Button, Field, FieldError, FieldLabel, Textarea } from "@shared/ui"
 import { useQuery } from "@tanstack/react-query"
 
 const STATE_OPTIONS: ReadonlyArray<{ value: ExamState; label: string }> = [

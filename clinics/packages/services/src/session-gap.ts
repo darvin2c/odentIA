@@ -10,8 +10,8 @@
  * Propone, no exige: la reserva deja elegir antes.
  */
 
-import { gapWords } from "@odentia/clinical"
-import type { Db } from "@odentia/db"
+import { gapWords } from "@clinics/clinical"
+import type { Db } from "@clinics/db"
 import { sql } from "drizzle-orm"
 import { findOrgLocale } from "./locale.js"
 

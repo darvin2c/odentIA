@@ -11,7 +11,7 @@ import {
   ScrollArea,
   Slider,
   useIsMobile,
-} from "@odentia/ui"
+} from "@shared/ui"
 import { Check, ChevronDown, Search, X } from "lucide-react"
 import * as React from "react"
 import { common } from "../common.js"

@@ -1,4 +1,4 @@
-import type { Db } from "@odentia/db"
+import type { Db } from "@clinics/db"
 import type { AdminActor } from "./admin-core.js"
 import { getOrganizationPendingCounts, type OwnerPendingRow, ownersPendingRows } from "./admin-organizations.js"
 import { getAdminSupportAttention, type SupportHomeRow, supportHomeRows } from "./admin-support.js"

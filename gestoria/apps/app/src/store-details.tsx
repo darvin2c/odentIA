@@ -1,5 +1,5 @@
-import { Badge, Button, cn, Skeleton, toast } from "@odentia/ui"
-import { ToggleGroup, ToggleGroupItem } from "@odentia/ui/components/toggle-group"
+import { Badge, Button, cn, Skeleton, toast } from "@shared/ui"
+import { ToggleGroup, ToggleGroupItem } from "@shared/ui/components/toggle-group"
 import {
   ConfirmDialog,
   type CountryCode,
@@ -14,7 +14,7 @@ import {
   TimeSelect,
   useAppForm,
   useFormSurface,
-} from "@odentia/ui-patterns"
+} from "@shared/ui-patterns"
 import { useStore } from "@tanstack/react-form"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { Link } from "@tanstack/react-router"

@@ -1,4 +1,4 @@
-import type { Db } from "@odentia/db"
+import type { Db } from "@clinics/db"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import {
   allowedHosts,

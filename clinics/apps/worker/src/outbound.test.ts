@@ -1,9 +1,9 @@
-import { telegramBotApiAdapter } from "@odentia/channels"
-import { type OutboundMessageJob, withOrgContext } from "@odentia/db"
-import { supportCase } from "@odentia/db/schema/admin-support"
-import { member, user } from "@odentia/db/schema/auth"
-import { agentConfig, channelConnection, conversation, crmTask, message } from "@odentia/db/schema/crm"
-import { workspaceNotification } from "@odentia/db/schema/workspace"
+import { telegramBotApiAdapter } from "@shared/channels"
+import { type OutboundMessageJob, withOrgContext } from "@clinics/db"
+import { supportCase } from "@clinics/db/schema/admin-support"
+import { member, user } from "@clinics/db/schema/auth"
+import { agentConfig, channelConnection, conversation, crmTask, message } from "@clinics/db/schema/crm"
+import { workspaceNotification } from "@clinics/db/schema/workspace"
 import {
   closeConversationWith,
   createConnection,
@@ -17,7 +17,7 @@ import {
   sendOutbound,
   sendTeamReply,
   SIGNUP_TOKEN_DEAD,
-} from "@odentia/services"
+} from "@clinics/services"
 import { and, eq, like, sql } from "drizzle-orm"
 import { expect, it } from "vitest"
 import { consumeOutbound, processOutbound, throttledDelaySeconds, WAITING_DELAY_SECONDS } from "./outbound.js"

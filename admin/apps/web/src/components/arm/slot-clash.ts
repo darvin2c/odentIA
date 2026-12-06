@@ -1,5 +1,5 @@
-import { toast } from "@odentia/ui"
-import { submitErrorMessage } from "@odentia/ui-patterns"
+import { toast } from "@shared/ui"
+import { submitErrorMessage } from "@shared/ui-patterns"
 import { ApiError } from "../../lib/api"
 
 /** El servidor dice que la hora choca con otra presentación de quien presenta o con su ausencia. */

@@ -5,8 +5,8 @@ import {
   diagnosisCodeLabel,
   isWithoutDiseaseCode,
   MEDICAL_WITHOUT_DISEASE,
-} from "@odentia/clinical"
-import { Badge, Button } from "@odentia/ui"
+} from "@clinics/clinical"
+import { Badge, Button } from "@shared/ui"
 import {
   ConfirmDialog,
   FormDrawer,
@@ -16,7 +16,7 @@ import {
   useAppForm,
   useFormSubmitError,
   useFormSurface,
-} from "@odentia/ui-patterns"
+} from "@shared/ui-patterns"
 import { useStore } from "@tanstack/react-form"
 import { useQueryClient } from "@tanstack/react-query"
 import { useEffect, useId, useState } from "react"

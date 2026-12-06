@@ -1,11 +1,11 @@
 import { randomUUID } from "node:crypto"
-import { type Db, withOrgContext } from "@odentia/db"
-import { appointment, scheduleRoom } from "@odentia/db/schema/agenda"
-import { member, user } from "@odentia/db/schema/auth"
-import { automationConsent, automationJob, automationRule } from "@odentia/db/schema/automation"
-import { patientContact, paymentTicket } from "@odentia/db/schema/clinical"
-import { agentConfig, channelConnection, channelTemplate, contact, contactIdentity, conversation, message } from "@odentia/db/schema/crm"
-import { branch, orgProfile } from "@odentia/db/schema/org"
+import { type Db, withOrgContext } from "@clinics/db"
+import { appointment, scheduleRoom } from "@clinics/db/schema/agenda"
+import { member, user } from "@clinics/db/schema/auth"
+import { automationConsent, automationJob, automationRule } from "@clinics/db/schema/automation"
+import { patientContact, paymentTicket } from "@clinics/db/schema/clinical"
+import { agentConfig, channelConnection, channelTemplate, contact, contactIdentity, conversation, message } from "@clinics/db/schema/crm"
+import { branch, orgProfile } from "@clinics/db/schema/org"
 import { and, asc, eq } from "drizzle-orm"
 import { describe, expect, it } from "vitest"
 import { AUTOMATION_MESSAGES, type AutomationMessageKey, RESUME_MESSAGE, replyId } from "./automation-messages.js"
@@ -265,7 +265,7 @@ describe("la categoría manda y los retomar piden el sí", () => {
     const without = await person(c, "Sin el sí", { openWindow: true })
     const accepted = await person(c, "Con el sí", { openWindow: true })
     await ownerDb.insert(automationConsent).values({ organizationId: c.orgId, contactId: accepted.contactId, purpose: "novedades", status: "granted", source: "presencial" })
-    const { treatmentBudget, treatmentPlan } = await import("@odentia/db/schema/clinical")
+    const { treatmentBudget, treatmentPlan } = await import("@clinics/db/schema/clinical")
     let number = 1
     for (const who of [without, accepted]) {
       const [plan] = await ownerDb.insert(treatmentPlan).values({ organizationId: c.orgId, patientId: who.patientId, title: "Plan" }).returning({ id: treatmentPlan.id })

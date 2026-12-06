@@ -12,17 +12,17 @@ import {
   requestBusinessAppSync,
   type SignupTokenState,
   subscribeAppToAccount,
-} from "@odentia/channels"
-import type { Db } from "@odentia/db"
-import { member } from "@odentia/db/schema/auth"
+} from "@shared/channels"
+import type { Db } from "@clinics/db"
+import { member } from "@clinics/db/schema/auth"
 import {
   channelConnection,
   type ConnectionMetaRemoval,
   type ConnectionSignup,
   contact,
   contactIdentity,
-} from "@odentia/db/schema/crm"
-import { auditEvent } from "@odentia/db/schema/org"
+} from "@clinics/db/schema/crm"
+import { auditEvent } from "@clinics/db/schema/org"
 import { and, eq, inArray, isNotNull, isNull, ne } from "drizzle-orm"
 import {
   adoptConnectionForSignup,

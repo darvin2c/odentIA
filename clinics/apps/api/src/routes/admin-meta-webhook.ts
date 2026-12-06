@@ -8,9 +8,9 @@ import {
   verifyMetaChallenge,
   verifyMetaSignature,
   whatsappCloudApiAdapter,
-} from "@odentia/channels"
-import type { Db } from "@odentia/db"
-import { type SaasChatChannel, saasChat, saasInboundMessage } from "@odentia/db/schema/admin-arm"
+} from "@shared/channels"
+import type { Db } from "@clinics/db"
+import { type SaasChatChannel, saasChat, saasInboundMessage } from "@clinics/db/schema/admin-arm"
 import {
   type AdminChannels,
   applyChatStatus,
@@ -21,7 +21,7 @@ import {
   ingestInboundChat,
   ServiceError,
   type Storage,
-} from "@odentia/services"
+} from "@clinics/services"
 import { and, eq } from "drizzle-orm"
 import { Hono } from "hono"
 import { bodyLimit } from "hono/body-limit"

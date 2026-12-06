@@ -11,8 +11,8 @@
  * buscar, la lista va arriba; «Por pagar» muestra tres y «Lo que se repite» va al
  * final, plegado.
  */
-import { currencyWord, formatMoney } from "@odentia/clinical"
-import { Alert, AlertDescription, AlertTitle, Badge, Button, buttonVariants, cn, toast } from "@odentia/ui"
+import { currencyWord, formatMoney } from "@clinics/clinical"
+import { Alert, AlertDescription, AlertTitle, Badge, Button, buttonVariants, cn, toast } from "@shared/ui"
 import {
   common,
   DataTable,
@@ -23,7 +23,7 @@ import {
   type FilterDef,
   SkeletonRegion,
   useListSearch,
-} from "@odentia/ui-patterns"
+} from "@shared/ui-patterns"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { Link } from "@tanstack/react-router"
 import { type ColumnDef, getCoreRowModel, useReactTable } from "@tanstack/react-table"

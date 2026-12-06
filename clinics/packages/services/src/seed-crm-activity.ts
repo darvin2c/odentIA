@@ -1,6 +1,6 @@
-import type { Db } from "@odentia/db"
+import type { Db } from "@clinics/db"
 import { and, eq } from "drizzle-orm"
-import { crmNote } from "@odentia/db/schema/crm-workspace"
+import { crmNote } from "@clinics/db/schema/crm-workspace"
 import { createContactNote } from "./crm-workspace.js"
 
 export interface SeedCrmActivityInput {

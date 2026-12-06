@@ -1,5 +1,5 @@
-import { CONTACT_RELATIONSHIP_LABELS, type Kinship, KINSHIP_LABELS } from "@odentia/clinical"
-import { Badge, Button, buttonVariants } from "@odentia/ui"
+import { CONTACT_RELATIONSHIP_LABELS, type Kinship, KINSHIP_LABELS } from "@clinics/clinical"
+import { Badge, Button, buttonVariants } from "@shared/ui"
 import {
   ConfirmDialog,
   FormDrawer,
@@ -9,7 +9,7 @@ import {
   useAppForm,
   useFormSurface,
   withFieldGroup,
-} from "@odentia/ui-patterns"
+} from "@shared/ui-patterns"
 import { useStore } from "@tanstack/react-form"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { Link } from "@tanstack/react-router"

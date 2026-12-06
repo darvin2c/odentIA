@@ -12,7 +12,7 @@
  *
  * Solo lecturas; ninguna cifra sale de un modelo.
  */
-import type { Db } from "@odentia/db"
+import type { Db } from "@clinics/db"
 import { sql } from "drizzle-orm"
 import { lastMonths, type ReportBucket } from "./report-periods.js"
 import {

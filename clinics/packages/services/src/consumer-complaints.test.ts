@@ -1,5 +1,5 @@
-import { adminAudit } from "@odentia/db/schema/admin-core"
-import { consumerComplaint, consumerComplaintCounter } from "@odentia/db/schema/consumer-complaints"
+import { adminAudit } from "@clinics/db/schema/admin-core"
+import { consumerComplaint, consumerComplaintCounter } from "@clinics/db/schema/consumer-complaints"
 import { and, eq, sql } from "drizzle-orm"
 import { beforeAll, describe, expect, it } from "vitest"
 import type { AdminActor } from "./admin-core.js"

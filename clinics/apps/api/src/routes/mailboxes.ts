@@ -6,8 +6,8 @@
 //   mailbox: { gmail: {...}, microsoft365: {...} }, fetch }))
 // Permisos: lectura de metadatos con conversations.read (recepción puede ver
 // para conversar); conectar/probar/desconectar con settings.write.
-import type { Auth } from "@odentia/auth"
-import { type Db, withOrgContext } from "@odentia/db"
+import type { Auth } from "@clinics/auth"
+import { type Db, withOrgContext } from "@clinics/db"
 import {
   beginMailboxOAuth,
   completeMailboxOAuth,
@@ -18,7 +18,7 @@ import {
   notFound,
   ServiceError,
   testMailboxConnection,
-} from "@odentia/services"
+} from "@clinics/services"
 import { Hono } from "hono"
 import { z } from "zod"
 import { canAccess, orgContextOf, requireOrgContext, requireSession } from "../lib/context.js"

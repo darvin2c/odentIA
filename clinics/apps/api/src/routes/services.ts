@@ -1,6 +1,6 @@
-import { patientGuideSchema } from "@odentia/clinical"
-import { withOrgContext } from "@odentia/db"
-import { PRICE_DISCLOSURES } from "@odentia/db/schema/clinical"
+import { patientGuideSchema } from "@clinics/clinical"
+import { withOrgContext } from "@clinics/db"
+import { PRICE_DISCLOSURES } from "@clinics/db/schema/clinical"
 import {
   createService,
   getService,
@@ -21,7 +21,7 @@ import {
   setServicesPriceDisclosure,
   topServicesWithoutMaterials,
   updateService,
-} from "@odentia/services"
+} from "@clinics/services"
 import { Hono } from "hono"
 import { z } from "zod"
 import { canAccess, canAccessAny, orgContextOf } from "../lib/context.js"

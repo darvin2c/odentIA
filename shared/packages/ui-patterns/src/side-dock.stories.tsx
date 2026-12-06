@@ -8,7 +8,7 @@ import {
   SelectTrigger,
   SelectValue,
   Textarea,
-} from "@odentia/ui"
+} from "@shared/ui"
 import type { Meta, StoryObj } from "@storybook/react"
 import { useEffect, useState } from "react"
 import { DetailDrawer } from "./detail/detail-drawer.js"

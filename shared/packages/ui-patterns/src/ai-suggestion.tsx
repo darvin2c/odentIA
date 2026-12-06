@@ -6,7 +6,7 @@ import {
   PopoverTrigger,
   Skeleton,
   Textarea,
-} from "@odentia/ui"
+} from "@shared/ui"
 import { Check, MessageCircleQuestion, Pencil, Sparkles, X } from "lucide-react"
 import { type ReactNode, useEffect, useId, useRef, useState } from "react"
 

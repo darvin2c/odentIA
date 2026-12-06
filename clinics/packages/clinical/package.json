@@ -1,5 +1,5 @@
 {
-  "name": "@odentia/clinical",
+  "name": "@clinics/clinical",
   "version": "0.0.0",
   "private": true,
   "type": "module",
@@ -13,7 +13,7 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@odentia/ui": "workspace:*",
+    "@shared/ui": "workspace:*",
     "zod": "4.6.2"
   },
   "devDependencies": {

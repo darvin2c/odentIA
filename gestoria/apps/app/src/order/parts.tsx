@@ -1,5 +1,5 @@
-import { Badge, Button, cn } from "@odentia/ui"
-import { DetailSection, PageNotice } from "@odentia/ui-patterns"
+import { Badge, Button, cn } from "@shared/ui"
+import { DetailSection, PageNotice } from "@shared/ui-patterns"
 import { Link } from "@tanstack/react-router"
 import {
   Ban,

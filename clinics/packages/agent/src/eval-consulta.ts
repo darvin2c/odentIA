@@ -1,5 +1,5 @@
-import { BUNDLED_DIAGNOSIS_LISTS, readDiagnosisList } from "@odentia/db"
-import { reviewDiagnosis } from "@odentia/services"
+import { BUNDLED_DIAGNOSIS_LISTS, readDiagnosisList } from "@clinics/db"
+import { reviewDiagnosis } from "@clinics/services"
 
 /**
  * Lo que se espera de la consulta en un dictado de práctica, campo por campo, para

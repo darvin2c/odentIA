@@ -1,4 +1,4 @@
-import { withOrgContext } from "@odentia/db"
+import { withOrgContext } from "@clinics/db"
 import {
   currentLensPrescriptions,
   renderLensPrescriptionPdf,
@@ -7,7 +7,7 @@ import {
   transcribeLensPrescription,
   verifyLensPrescription,
   voidLensPrescription,
-} from "@odentia/services/optical"
+} from "@clinics/services/optical"
 import { Hono } from "hono"
 import { z } from "zod"
 import { orgContextOf } from "../../lib/context.js"
@@ -15,7 +15,7 @@ import { type CrmDeps, runService, serviceErrorResponse, validationError } from 
 
 /**
  * Las recetas de lentes de vistIA (entrega 3 del plan). Lo valida el servicio
- * (`@odentia/optical`): aquí solo la forma del pedido. Solo responde en una
+ * (`@clinics/optical`): aquí solo la forma del pedido. Solo responde en una
  * óptica: en otro producto no hay recetas de lentes.
  */
 const lenses = z.record(z.string(), z.unknown())

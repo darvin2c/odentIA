@@ -1,12 +1,12 @@
-import { MEDICAL_LEAVE_MAX_DAYS, medicalLeaveWords } from "@odentia/clinical"
-import { FieldDescription, Input, toast } from "@odentia/ui"
+import { MEDICAL_LEAVE_MAX_DAYS, medicalLeaveWords } from "@clinics/clinical"
+import { FieldDescription, Input, toast } from "@shared/ui"
 import {
   DatePickerButton,
   FormDrawer,
   regionToday,
   useAppForm,
   useFormSurface,
-} from "@odentia/ui-patterns"
+} from "@shared/ui-patterns"
 import { useStore } from "@tanstack/react-form"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { z } from "zod"

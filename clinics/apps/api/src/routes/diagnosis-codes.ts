@@ -1,5 +1,5 @@
-import { withOrgContext } from "@odentia/db"
-import { getDiagnosisSuggestions, searchDiagnosisCodes } from "@odentia/services"
+import { withOrgContext } from "@clinics/db"
+import { getDiagnosisSuggestions, searchDiagnosisCodes } from "@clinics/services"
 import { Hono } from "hono"
 import { z } from "zod"
 import { canAccess, orgContextOf } from "../lib/context.js"

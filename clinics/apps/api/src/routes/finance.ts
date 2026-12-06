@@ -7,7 +7,7 @@
  * Sin emisor fiscal ni pasarela: no hay endpoints de emisión de comprobantes
  * ni de cobro online.
  */
-import { withOrgContext } from "@odentia/db"
+import { withOrgContext } from "@clinics/db"
 import { Hono } from "hono"
 import type { Context } from "hono"
 import { z } from "zod"
@@ -67,7 +67,7 @@ import {
   voidExpense,
   voidMovement,
   voidSupplierCreditUse,
-} from "@odentia/services"
+} from "@clinics/services"
 
 function forbid(c: Context) {
   return c.json(errorBody(c, "FORBIDDEN", "No tienes acceso a finanzas"), 403)

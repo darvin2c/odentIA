@@ -14,15 +14,15 @@ import {
   SelectTrigger,
   SelectValue,
   toast,
-} from "@odentia/ui"
-import { Switch } from "@odentia/ui/components/switch"
+} from "@shared/ui"
+import { Switch } from "@shared/ui/components/switch"
 import {
   AiSuggestionBar,
   aiSuggestedClass,
   ErrorState,
   PageNotice,
   RadioChips,
-} from "@odentia/ui-patterns"
+} from "@shared/ui-patterns"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { useNavigate, useSearch } from "@tanstack/react-router"
 import { Check, Eye, Plus, Sparkles, Trash2, X } from "lucide-react"

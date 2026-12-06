@@ -2,8 +2,8 @@
 // clínica y vuelta pública desde Facebook con el state firmado, como el correo.
 // Montaje: app.route("/api/meta-pages", createMetaPagesRoute(...)), fuera de
 // guarded porque la vuelta llega sin el contexto de la clínica.
-import type { Auth } from "@odentia/auth"
-import { type Db, withOrgContext } from "@odentia/db"
+import type { Auth } from "@clinics/auth"
+import { type Db, withOrgContext } from "@clinics/db"
 import {
   beginInstagramLogin,
   beginMetaPagesLogin,
@@ -15,7 +15,7 @@ import {
   type MetaPagesApp,
   reportAutomaticCase,
   ServiceError,
-} from "@odentia/services"
+} from "@clinics/services"
 import { Hono } from "hono"
 import { z } from "zod"
 import { canAccess, orgContextOf, requireOrgContext, requireSession } from "../lib/context.js"

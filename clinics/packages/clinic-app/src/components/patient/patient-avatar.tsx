@@ -1,5 +1,5 @@
-import { Button } from "@odentia/ui"
-import { PersonAvatar } from "@odentia/ui-patterns"
+import { Button } from "@shared/ui"
+import { PersonAvatar } from "@shared/ui-patterns"
 import { useQuery } from "@tanstack/react-query"
 import { useState } from "react"
 import { apiFetch } from "../../lib/api"

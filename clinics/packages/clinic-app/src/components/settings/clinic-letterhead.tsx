@@ -1,4 +1,4 @@
-import { halfMm } from "@odentia/clinical"
+import { halfMm } from "@clinics/clinical"
 import {
   Button,
   Checkbox,
@@ -11,8 +11,8 @@ import {
   Label,
   ScrollArea,
   toast,
-} from "@odentia/ui"
-import { FormDrawer, submitErrorMessage } from "@odentia/ui-patterns"
+} from "@shared/ui"
+import { FormDrawer, submitErrorMessage } from "@shared/ui-patterns"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { useEffect, useId, useMemo, useRef, useState } from "react"
 import { ApiError } from "../../lib/api"

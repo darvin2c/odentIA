@@ -3,8 +3,8 @@
  * hacerse y el plan las hereda al indicarlo. Sin eso, toda indicación nacía con
  * 1 y, desde ADR 0161, una endodoncia se terminaba en su primera firma.
  */
-import { patientCharge, serviceCatalog, treatmentPlanItem, treatmentTemplate } from "@odentia/db/schema/clinical"
-import { seedCatalog } from "@odentia/db/products"
+import { patientCharge, serviceCatalog, treatmentPlanItem, treatmentTemplate } from "@clinics/db/schema/clinical"
+import { seedCatalog } from "@clinics/db/products"
 import { and, eq } from "drizzle-orm"
 import { expect, it } from "vitest"
 import { clinicalFixture } from "./clinical-test-fixture.js"

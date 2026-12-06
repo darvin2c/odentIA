@@ -3,8 +3,8 @@
  * administración: su esquema, sus palabras, las direcciones para descargarlos y verlos, y «Es la
  * carga de datos». Lo usan Documentos, el visor, Alta, el correo y los chats.
  */
-import { toast } from "@odentia/ui"
-import { ConfirmDialog, submitErrorMessage } from "@odentia/ui-patterns"
+import { toast } from "@shared/ui"
+import { ConfirmDialog, submitErrorMessage } from "@shared/ui-patterns"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { useState } from "react"
 import { z } from "zod"

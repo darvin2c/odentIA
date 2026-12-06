@@ -1,5 +1,5 @@
-import { Button, buttonVariants, cn, Input, ScrollArea, Skeleton } from "@odentia/ui"
-import { clearSubmitErrors, SubmitButton, submitForm, useAppForm, useFormSubmitError } from "@odentia/ui-patterns"
+import { Button, buttonVariants, cn, Input, ScrollArea, Skeleton } from "@shared/ui"
+import { clearSubmitErrors, SubmitButton, submitForm, useAppForm, useFormSubmitError } from "@shared/ui-patterns"
 import { useStore } from "@tanstack/react-form"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { Link } from "@tanstack/react-router"

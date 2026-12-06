@@ -6,9 +6,9 @@ import { appWords } from "../../lib/product-words"
  * cierre. Mientras no se cobra lo dice arriba. Si la clínica llegó a su
  * presupuesto, lo que se cobró después va aparte (tablero C4).
  */
-import { Button } from "@odentia/ui"
-import { Switch } from "@odentia/ui/components/switch"
-import { UsageMeter } from "@odentia/ui-patterns"
+import { Button } from "@shared/ui"
+import { Switch } from "@shared/ui/components/switch"
+import { UsageMeter } from "@shared/ui-patterns"
 import { activeOrgLocale, activeOrgTimeZone } from "../../lib/locale"
 import { META_ACCOUNT_URL } from "../../lib/whatsapp"
 import { formatBps, formatMicros, formatPlanMoney } from "./money"

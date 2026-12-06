@@ -1,6 +1,6 @@
 /**
  * Config SOLO para introspección de esquema (no arranca servidor).
- * Regenerar el esquema auth en @odentia/db:
+ * Regenerar el esquema auth en @clinics/db:
  *
  *   pnpm dlx @better-auth/cli@latest generate \
  *     --config packages/auth/src/dev-config.ts \

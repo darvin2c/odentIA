@@ -12,9 +12,9 @@ import {
   SelectTrigger,
   SelectValue,
   toast,
-} from "@odentia/ui"
-import { Switch } from "@odentia/ui/components/switch"
-import { DatePickerButton } from "@odentia/ui-patterns"
+} from "@shared/ui"
+import { Switch } from "@shared/ui/components/switch"
+import { DatePickerButton } from "@shared/ui-patterns"
 import { useQuery } from "@tanstack/react-query"
 import { Link } from "@tanstack/react-router"
 import { ArrowRight, Copy, Plus, X } from "lucide-react"

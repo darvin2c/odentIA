@@ -1,5 +1,5 @@
-import { Badge, Button, Input, toast } from "@odentia/ui"
-import { ConfirmDialog, DetailDrawer, PageNotice, SubmitButton, submitErrorMessage } from "@odentia/ui-patterns"
+import { Badge, Button, Input, toast } from "@shared/ui"
+import { ConfirmDialog, DetailDrawer, PageNotice, SubmitButton, submitErrorMessage } from "@shared/ui-patterns"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { Check } from "lucide-react"
 import * as React from "react"

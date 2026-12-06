@@ -6,14 +6,14 @@
  * (`org_profile.require_two_factor`) y puede restablecer la de alguien que
  * perdió el teléfono y sus códigos. Lo que exige no es que la persona la tenga,
  * sino que esta sesión haya pasado el código (la marca la escribe Better Auth,
- * `keepTwoFactorWhileRequired` de @odentia/auth). Lee y escribe tablas de
+ * `keepTwoFactorWhileRequired` de @clinics/auth). Lee y escribe tablas de
  * identidad, así que recibe la conexión owner; quien llama ya comprobó el
  * permiso en la clínica.
  */
-import type { Db } from "@odentia/db"
-import { adminStaff, twoFactor } from "@odentia/db/schema/admin-core"
-import { account, member, organization, session, user, verification } from "@odentia/db/schema/auth"
-import { auditEvent, orgProfile } from "@odentia/db/schema/org"
+import type { Db } from "@clinics/db"
+import { adminStaff, twoFactor } from "@clinics/db/schema/admin-core"
+import { account, member, organization, session, user, verification } from "@clinics/db/schema/auth"
+import { auditEvent, orgProfile } from "@clinics/db/schema/org"
 import { and, asc, eq, like, ne, sql } from "drizzle-orm"
 import { ServiceError } from "./errors.js"
 
@@ -30,7 +30,7 @@ export interface TeamTwoFactor {
   members: TeamTwoFactorMember[]
 }
 
-/** La marca de la sesión que pasó el código (`SESSION_TWO_FACTOR_PREFIX` de @odentia/auth). */
+/** La marca de la sesión que pasó el código (`SESSION_TWO_FACTOR_PREFIX` de @clinics/auth). */
 const SESSION_MARK_PREFIX = "2fa-session-"
 
 /** La persona tiene una app vinculada y confirmada (también el personal, cuyo factor es el de la administración). */

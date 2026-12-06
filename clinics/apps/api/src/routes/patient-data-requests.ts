@@ -1,5 +1,5 @@
-import { withOrgContext } from "@odentia/db"
-import { auditEvent } from "@odentia/db/schema/org"
+import { withOrgContext } from "@clinics/db"
+import { auditEvent } from "@clinics/db/schema/org"
 import {
   buildPatientRecordCopy,
   createDataRequest,
@@ -16,7 +16,7 @@ import {
   respondDataRequest,
   sendPatientRecordCopy,
   verifyDataRequest,
-} from "@odentia/services"
+} from "@clinics/services"
 import { Hono } from "hono"
 import { z } from "zod"
 import { canAccess, orgContextOf } from "../lib/context.js"

@@ -1,6 +1,6 @@
-import { appOfProduct } from "@odentia/auth/apps"
-import { CLINICAL_PRODUCTS } from "@odentia/clinical"
-import type { Db } from "@odentia/db"
+import { appOfProduct } from "@clinics/auth/apps"
+import { CLINICAL_PRODUCTS } from "@clinics/clinical"
+import type { Db } from "@clinics/db"
 import { sql } from "drizzle-orm"
 
 /** ¿La clínica ya aceptó esta versión del Contrato de encargo de tratamiento? */

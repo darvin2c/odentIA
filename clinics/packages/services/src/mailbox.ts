@@ -16,12 +16,12 @@ import {
   refreshMicrosoftAccessToken,
   revokeGmailToken,
   sha256B64Url,
-} from "@odentia/channels"
-import type { Db } from "@odentia/db"
-import { channelConnection } from "@odentia/db/schema/crm"
-import { mailboxOauthState } from "@odentia/db/schema/mailbox"
-import { member } from "@odentia/db/schema/auth"
-import { auditEvent } from "@odentia/db/schema/org"
+} from "@shared/channels"
+import type { Db } from "@clinics/db"
+import { channelConnection } from "@clinics/db/schema/crm"
+import { mailboxOauthState } from "@clinics/db/schema/mailbox"
+import { member } from "@clinics/db/schema/auth"
+import { auditEvent } from "@clinics/db/schema/org"
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto"
 import { and, eq } from "drizzle-orm"
 import { notFound, ServiceError, validation } from "./errors.js"

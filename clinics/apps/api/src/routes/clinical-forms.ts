@@ -1,4 +1,4 @@
-import { type Db, withOrgContext } from "@odentia/db"
+import { type Db, withOrgContext } from "@clinics/db"
 import {
   ADDENDUM_REASON_MAX,
   addFormAddendum,
@@ -75,7 +75,7 @@ import {
   updateFormResponseDraft,
   updateFormTemplate,
   updateSpecialty,
-} from "@odentia/services"
+} from "@clinics/services"
 import { type Context, Hono, type Next } from "hono"
 import { z } from "zod"
 import { traceClinicalRead } from "../lib/clinical-trace.js"

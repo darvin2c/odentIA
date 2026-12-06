@@ -1,4 +1,4 @@
-import { Badge, Button, toast } from "@odentia/ui"
+import { Badge, Button, toast } from "@shared/ui"
 import {
   ConfirmDialog,
   common,
@@ -21,7 +21,7 @@ import {
   useFormSurface,
   useListSearch,
   zonesForCountry,
-} from "@odentia/ui-patterns"
+} from "@shared/ui-patterns"
 import { useStore } from "@tanstack/react-form"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { createFileRoute } from "@tanstack/react-router"
@@ -35,7 +35,7 @@ import {
   placeDirectionsUrl,
   postalAddressErrors,
   regionName,
-} from "@odentia/clinical"
+} from "@clinics/clinical"
 import { AddressStreetField } from "../../components/address/address-street-field"
 import { BranchWarehouses } from "../../components/settings/branch-warehouses"
 import { SettingsNoAccess } from "../../components/settings/no-access"

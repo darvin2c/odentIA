@@ -4,9 +4,9 @@
  * de 300 ms por consulta con la historia de una clínica mediana
  * (`seed-reports.ts`). No escribe nada.
  *
- *   pnpm --filter @odentia/services bench:reports
+ *   pnpm --filter @clinics/services bench:reports
  */
-import { createAppDb, type Db, withOrgContext } from "@odentia/db"
+import { createAppDb, type Db, withOrgContext } from "@clinics/db"
 import { getReportList } from "./reports.js"
 import { getReportProfessionals, getReportSummary } from "./report-summary.js"
 import { getAgentReportList, getReportAgent } from "./report-agent.js"

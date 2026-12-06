@@ -1,16 +1,16 @@
 process.env.DOCKER_HOST ??= "unix:///mnt/wsl/podman-sockets/odentia.sock"
 
-import { createOwnerDb, type Db } from "@odentia/db"
+import { createOwnerDb, type Db } from "@clinics/db"
 import {
   saasChat,
   saasClient,
   saasClientContact,
   saasClientFile,
   saasOutreach,
-} from "@odentia/db/schema/admin-arm"
-import { adminStaff } from "@odentia/db/schema/admin-core"
-import { user } from "@odentia/db/schema/auth"
-import { type AdminActor, type AdminChannels, ingestInboundChat } from "@odentia/services"
+} from "@clinics/db/schema/admin-arm"
+import { adminStaff } from "@clinics/db/schema/admin-core"
+import { user } from "@clinics/db/schema/auth"
+import { type AdminActor, type AdminChannels, ingestInboundChat } from "@clinics/services"
 import { eq } from "drizzle-orm"
 import { migrate } from "drizzle-orm/postgres-js/migrator"
 import { Hono } from "hono"

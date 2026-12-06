@@ -212,8 +212,8 @@ up() {
   cargar_env "$E"
   (
     cd "$REPO" || exit 1
-    pnpm --filter @odentia/db migrate || { sleep 10; pnpm --filter @odentia/db migrate; } || exit 1
-    pnpm --filter @odentia/db seed:diagnoses && pnpm --filter @odentia/db seed:procedures && pnpm --filter @odentia/services seed:dev
+    pnpm --filter @clinics/db migrate || { sleep 10; pnpm --filter @clinics/db migrate; } || exit 1
+    pnpm --filter @clinics/db seed:diagnoses && pnpm --filter @clinics/db seed:procedures && pnpm --filter @clinics/services seed:dev
   ) > "$R/semilla.log" 2>&1 || falla "la semilla falló ($R/semilla.log)"
 
   # El proxy propio, con la CA de siempre para que el navegador confíe.

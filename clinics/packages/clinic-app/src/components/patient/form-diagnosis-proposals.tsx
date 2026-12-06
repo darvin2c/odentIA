@@ -6,8 +6,8 @@
  * periodontitis apical quedaba fuera de Diagnóstico. Proponer no es registrar: nada entra solo. El
  * término lo guarda la ficha y la Historia lo lee de ahí; el diagnóstico guarda su código.
  */
-import { Button } from "@odentia/ui"
-import { submitErrorMessage } from "@odentia/ui-patterns"
+import { Button } from "@shared/ui"
+import { submitErrorMessage } from "@shared/ui-patterns"
 import { useQueryClient } from "@tanstack/react-query"
 import { useState } from "react"
 import { addDiagnosisApi } from "../../lib/encounters"

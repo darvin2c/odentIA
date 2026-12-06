@@ -1,6 +1,6 @@
-import { fakeModelStartProblem } from "@odentia/agent"
-import type { ProductDomains } from "@odentia/clinical"
-import type { AccountApp } from "@odentia/auth/apps"
+import { fakeModelStartProblem } from "@clinics/agent"
+import type { ProductDomains } from "@clinics/clinical"
+import type { AccountApp } from "@clinics/auth/apps"
 import { z } from "zod"
 
 const envSchema = z.object({

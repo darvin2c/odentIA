@@ -1,5 +1,5 @@
-import { type ArchRows, archLayout } from "@odentia/dental/odontogram-arch"
-import { drawnWidthMm } from "@odentia/dental/tooth-front"
+import { type ArchRows, archLayout } from "@clinics/dental/odontogram-arch"
+import { drawnWidthMm } from "@clinics/dental/tooth-front"
 import { FRONT_PX_PER_MM, frontViewSize } from "./odontogram-front"
 
 /**

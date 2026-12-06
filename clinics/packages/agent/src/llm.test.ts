@@ -1,7 +1,7 @@
 import { HumanMessage, SystemMessage, ToolMessage } from "@langchain/core/messages"
 import { tool } from "@langchain/core/tools"
 import { ChatOpenAI } from "@langchain/openai"
-import { agentTextsFor } from "@odentia/services"
+import { agentTextsFor } from "@clinics/services"
 import { describe, expect, it } from "vitest"
 import { z } from "zod"
 import { argosMessages, argosModel, argosUnreadable } from "./argos.js"

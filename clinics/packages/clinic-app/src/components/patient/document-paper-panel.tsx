@@ -1,4 +1,4 @@
-import { Button, buttonVariants, cn, useIsMobile } from "@odentia/ui"
+import { Button, buttonVariants, cn, useIsMobile } from "@shared/ui"
 import {
   DetailDrawer,
   ErrorState,
@@ -7,7 +7,7 @@ import {
   PageShell,
   type RowActionItem,
   RowActions,
-} from "@odentia/ui-patterns"
+} from "@shared/ui-patterns"
 import { useQuery } from "@tanstack/react-query"
 import { FileText } from "lucide-react"
 import { type ReactNode, useEffect, useRef, useState } from "react"

@@ -4,8 +4,8 @@ import {
   MetaSignupError,
   refreshSignupToken,
   type SignupTokenState,
-} from "@odentia/channels"
-import { type Db, withOrgContext } from "@odentia/db"
+} from "@shared/channels"
+import { type Db, withOrgContext } from "@clinics/db"
 import {
   checkOwnAppNumber,
   listOwnAppConnections,
@@ -25,7 +25,7 @@ import {
   saveRenewedSignupToken,
   signupTokenOf,
   signupTokenProblem,
-} from "@odentia/services"
+} from "@clinics/services"
 
 export interface SignupTokenTickOptions {
   app: MetaPlatformApp

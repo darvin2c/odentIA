@@ -1,5 +1,5 @@
-import { contact } from "@odentia/db/schema/crm"
-import { orgProfile } from "@odentia/db/schema/org"
+import { contact } from "@clinics/db/schema/crm"
+import { orgProfile } from "@clinics/db/schema/org"
 import { eq } from "drizzle-orm"
 import { expect, it } from "vitest"
 import { addPatientAllergy } from "../allergies.js"

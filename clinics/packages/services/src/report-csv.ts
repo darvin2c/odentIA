@@ -6,8 +6,8 @@
  * punto decimal, que es lo que entiende cualquier hoja de cálculo. El
  * teléfono solo va si quien descarga puede ver los datos de la persona.
  */
-import { formatMoneyInput } from "@odentia/clinical"
-import type { Db } from "@odentia/db"
+import { formatMoneyInput } from "@clinics/clinical"
+import type { Db } from "@clinics/db"
 import { sql } from "drizzle-orm"
 import { answerFor, type ReportAskOptions, type ReportAskQuery } from "./report-ask.js"
 import { getReportCommissions } from "./report-finance.js"

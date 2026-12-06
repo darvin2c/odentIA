@@ -1,7 +1,7 @@
-import { fakeKairosWriter } from "@odentia/agent"
-import type { Db } from "@odentia/db"
-import type { KairosItemStatus } from "@odentia/db/schema/admin-arm"
-import type { Mailer } from "@odentia/mail"
+import { fakeKairosWriter } from "@clinics/agent"
+import type { Db } from "@clinics/db"
+import type { KairosItemStatus } from "@clinics/db/schema/admin-arm"
+import type { Mailer } from "@shared/mail"
 import {
   type AdminActor,
   type AdminChannels,
@@ -38,7 +38,7 @@ import {
   todayForStaff,
   updateClient,
   writeKairosWeekly,
-} from "@odentia/services"
+} from "@clinics/services"
 import { sql } from "drizzle-orm"
 import type { Context } from "hono"
 import { Hono } from "hono"
@@ -65,7 +65,7 @@ export interface AdminKairosDeps {
   ownerDb: Db
   mailer: Mailer
   /**
-   * El escritor de Kairós con modelo (`createKairosWriter` de `@odentia/agent`);
+   * El escritor de Kairós con modelo (`createKairosWriter` de `@clinics/agent`);
    * sin él, el doble determinista (`fakeKairosWriter`), sin gasto. También
    * «Mejorar con Kairós» (`/improve`).
    */

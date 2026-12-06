@@ -1,6 +1,6 @@
-import { CLINICAL_PRODUCTS, type ClinicalProduct } from "@odentia/clinical"
-import type { Db } from "@odentia/db"
-import type { AdminActor, Storage } from "@odentia/services"
+import { CLINICAL_PRODUCTS, type ClinicalProduct } from "@clinics/clinical"
+import type { Db } from "@clinics/db"
+import type { AdminActor, Storage } from "@clinics/services"
 import {
   addSupportInternalNote,
   assertStaffAttachmentTarget,
@@ -34,7 +34,7 @@ import {
   supportHelpStats,
   supportMetrics,
   unmarkGuideGap,
-} from "@odentia/services"
+} from "@clinics/services"
 import type { Context } from "hono"
 import { Hono } from "hono"
 import { z } from "zod"

@@ -3,7 +3,7 @@ import {
   allergenDetail,
   codeAllergySubstance,
   searchAllergens,
-} from "@odentia/clinical"
+} from "@clinics/clinical"
 import {
   Combobox,
   ComboboxContent,
@@ -11,7 +11,7 @@ import {
   ComboboxInput,
   ComboboxItem,
   ComboboxList,
-} from "@odentia/ui"
+} from "@shared/ui"
 import { useMemo, useState } from "react"
 import { productUi } from "../../product/product-ui"
 import { type FreeTextCommit, useFreeTextCombobox } from "./free-text-combobox"

@@ -4,7 +4,7 @@
  * presupuesto sigue esperando la suya y queda una tarea de recepción con esa fecha (la de
  * Tareas), que se cierra sola cuando se anota qué respondió.
  */
-import { Button, toast } from "@odentia/ui"
+import { Button, toast } from "@shared/ui"
 import { useQueryClient } from "@tanstack/react-query"
 import { useState } from "react"
 import { apiFetch } from "../../../lib/api"

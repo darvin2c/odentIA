@@ -3,10 +3,10 @@
  * por atención, el precio de lo indicado que es el del presupuesto y la cita
  * que nadie cerró en «Qué sigue».
  */
-import { appointment } from "@odentia/db/schema/agenda"
-import { appointmentPlanItem, encounter, treatmentPlanItem } from "@odentia/db/schema/clinical"
-import { consentDocument, consentTemplate } from "@odentia/db/schema/clinical-forms"
-import { branch } from "@odentia/db/schema/org"
+import { appointment } from "@clinics/db/schema/agenda"
+import { appointmentPlanItem, encounter, treatmentPlanItem } from "@clinics/db/schema/clinical"
+import { consentDocument, consentTemplate } from "@clinics/db/schema/clinical-forms"
+import { branch } from "@clinics/db/schema/org"
 import { eq } from "drizzle-orm"
 import { expect, it } from "vitest"
 import { createAppointment, createRoom } from "./appointments.js"

@@ -1,4 +1,4 @@
-import { formQuestionsOf, productHooksFor } from "@odentia/services"
+import { formQuestionsOf, productHooksFor } from "@clinics/services"
 import { describe, expect, it } from "vitest"
 import {
   askDictationReview,

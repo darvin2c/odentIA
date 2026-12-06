@@ -7,7 +7,7 @@
  * periodo, el anterior y los 12 meses de su línea pequeña salen de la misma
  * definición, en una sola ida a la base.
  */
-import type { Db } from "@odentia/db"
+import type { Db } from "@clinics/db"
 import { requireBranch } from "./finance.js"
 import { getOrgLocale } from "./locale.js"
 import { type ReportBucket, reportBuckets, type ReportSpan, type ReportWindow, resolveReportWindow } from "./report-periods.js"

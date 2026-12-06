@@ -22,7 +22,7 @@ import {
   saidWhenWords,
   specificKin,
   whoWords,
-} from "@odentia/clinical"
+} from "@clinics/clinical"
 import { activeOrgLocale, activeOrgTimeZone } from "./locale"
 import { listWords } from "./materials"
 import type {
@@ -35,7 +35,7 @@ import type {
 } from "./patients"
 
 export type { HealthDeclarant }
-// Quién lo dijo, en palabras: las mismas de la copia de la historia (`declared-words.ts` de `@odentia/clinical`).
+// Quién lo dijo, en palabras: las mismas de la copia de la historia (`declared-words.ts` de `@clinics/clinical`).
 export { saidNoWords, whoWords }
 
 /** Quien decide por la persona cuando tiene representante: el preferido primero. */

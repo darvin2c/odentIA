@@ -12,10 +12,10 @@
  *
  * `?tab=` conserva la sección, `?ticket=<id>` abre ese ticket al lado (lo usa
  * el buscador rápido) y `?cierre=<id>` abre la hoja de ese cierre: es el enlace
- * del aviso que recibe administración. Dinero con `@odentia/clinical`; moneda,
+ * del aviso que recibe administración. Dinero con `@clinics/clinical`; moneda,
  * formato y zona de la clínica o la sede.
  */
-import { currencyWord, formatMoney } from "@odentia/clinical"
+import { currencyWord, formatMoney } from "@clinics/clinical"
 import {
   Alert,
   AlertDescription,
@@ -30,7 +30,7 @@ import {
   TabsTrigger,
   toast,
   useIsMobile,
-} from "@odentia/ui"
+} from "@shared/ui"
 import {
   DetailDrawer,
   DraftKeptInPage,
@@ -41,7 +41,7 @@ import {
   PageShell,
   SkeletonRegion,
   useListSearch,
-} from "@odentia/ui-patterns"
+} from "@shared/ui-patterns"
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { createFileRoute, Link } from "@tanstack/react-router"
 import { ArrowLeft } from "lucide-react"

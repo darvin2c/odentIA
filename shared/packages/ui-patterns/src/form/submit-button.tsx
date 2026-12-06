@@ -1,4 +1,4 @@
-import { Button, Spinner } from "@odentia/ui"
+import { Button, Spinner } from "@shared/ui"
 import type { ComponentProps, ReactNode } from "react"
 
 /**

@@ -1,4 +1,4 @@
-import { DetailDrawer, scheduleToneAt, useScheduleNow, zonedDateOf } from "@odentia/ui-patterns"
+import { DetailDrawer, scheduleToneAt, useScheduleNow, zonedDateOf } from "@shared/ui-patterns"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import * as React from "react"
 import { useActiveBranch } from "../../lib/active-branch"

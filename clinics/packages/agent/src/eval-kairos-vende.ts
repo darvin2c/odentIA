@@ -2,7 +2,7 @@
  * Medición de Kairós que vende en los chats (K9 del lienzo «Kairós vende»,
  * ADR 0189). Uso:
  *
- *   pnpm --filter @odentia/agent eval:kairos-vende [-- --casos=id1,id2] [--repeticiones=N] [--sin-juez] [--file=eval/kairos-vende.json] [--salida=ruta.json]
+ *   pnpm --filter @clinics/agent eval:kairos-vende [-- --casos=id1,id2] [--repeticiones=N] [--sin-juez] [--file=eval/kairos-vende.json] [--salida=ruta.json]
  *
  * Corre el vendedor real (`createKairosSeller`, con `AGENT_MODEL` y la clave
  * `LLM_OPENAI_API_KEY`) sobre las conversaciones del banco, escritas por el
@@ -71,7 +71,7 @@ import {
   ServiceError,
   subtractSpans,
   zonedTimeToUtc,
-} from "@odentia/services"
+} from "@clinics/services"
 import { asAdminDecider } from "./admin.js"
 import { costMicrosOf } from "./ai-usage.js"
 import { createDecisionModel } from "./decision/index.js"

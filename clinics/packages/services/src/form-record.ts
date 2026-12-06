@@ -8,13 +8,13 @@
  * persona envió y el equipo aún no revisó, solo si se pide (`unreviewed`): la copia
  * de la historia lo trae marcado «sin revisar», como lo que declaró de su salud.
  */
-import { whoWords } from "@odentia/clinical"
-import type { Db } from "@odentia/db"
-import { user } from "@odentia/db/schema/auth"
-import { encounter, patient, patientContact, patientDocument } from "@odentia/db/schema/clinical"
-import { clinicalFormAddendum, clinicalFormResponse } from "@odentia/db/schema/clinical-forms"
-import { contact } from "@odentia/db/schema/crm"
-import { auditEvent } from "@odentia/db/schema/org"
+import { whoWords } from "@clinics/clinical"
+import type { Db } from "@clinics/db"
+import { user } from "@clinics/db/schema/auth"
+import { encounter, patient, patientContact, patientDocument } from "@clinics/db/schema/clinical"
+import { clinicalFormAddendum, clinicalFormResponse } from "@clinics/db/schema/clinical-forms"
+import { contact } from "@clinics/db/schema/crm"
+import { auditEvent } from "@clinics/db/schema/org"
 import { and, asc, eq, inArray, isNotNull, or, sql } from "drizzle-orm"
 import { alias } from "drizzle-orm/pg-core"
 import { declarantOfLink } from "./clinical.js"

@@ -1,6 +1,6 @@
-import { diagnosisCodeLabel } from "@odentia/clinical"
-import { conditionLabel, SIGNED_ODONTOGRAM_PURPOSE_LABELS, surfaceLabel } from "@odentia/dental"
-import { Badge, Button, buttonVariants } from "@odentia/ui"
+import { diagnosisCodeLabel } from "@clinics/clinical"
+import { conditionLabel, SIGNED_ODONTOGRAM_PURPOSE_LABELS, surfaceLabel } from "@clinics/dental"
+import { Badge, Button, buttonVariants } from "@shared/ui"
 import { Link } from "@tanstack/react-router"
 import { useCallback, useState } from "react"
 import {
@@ -13,15 +13,15 @@ import { findingTeeth } from "../../lib/dental/odontogram"
 import { useOdontogram } from "../../lib/dental/use-odontogram"
 import { dentalExamination } from "./examination"
 import { lazyPart } from "./lazy-part"
-import { ApiError } from "@odentia/clinic-app/lib/api"
-import type { ClosingCheck, ClosingOdontogram } from "@odentia/clinic-app/lib/encounters"
-import { type EncounterDetail, statusLabel } from "@odentia/clinic-app/lib/patients"
-import { type FindingGroup, groupFindings } from "@odentia/clinic-app/lib/site-findings"
+import { ApiError } from "@clinics/clinic-app/lib/api"
+import type { ClosingCheck, ClosingOdontogram } from "@clinics/clinic-app/lib/encounters"
+import { type EncounterDetail, statusLabel } from "@clinics/clinic-app/lib/patients"
+import { type FindingGroup, groupFindings } from "@clinics/clinic-app/lib/site-findings"
 import type {
   EncounterBlockContext,
   ProductEncounterBlocks,
   ProductEncounterUi,
-} from "@odentia/clinic-app/product/product-ui"
+} from "@clinics/clinic-app/product/product-ui"
 
 const OdontogramStudio = lazyPart(() => import("../../components/dental/odontogram-studio").then((m) => m.OdontogramStudio))
 

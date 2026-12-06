@@ -4,7 +4,7 @@ import {
   diagnosisSearchText,
   isDiagnosisCodeFormat,
   normalizeDiagnosisCode,
-} from "@odentia/clinical"
+} from "@clinics/clinical"
 import { decodeXml, readXlsxRows, readZipEntries } from "./xlsx.js"
 
 export { readXlsxRows, readZipEntries } from "./xlsx.js"

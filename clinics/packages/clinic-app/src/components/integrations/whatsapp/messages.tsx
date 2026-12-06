@@ -1,5 +1,5 @@
-import { Badge, Button, cn, Skeleton } from "@odentia/ui"
-import { EmptyState, ErrorState } from "@odentia/ui-patterns"
+import { Badge, Button, cn, Skeleton } from "@shared/ui"
+import { EmptyState, ErrorState } from "@shared/ui-patterns"
 import { ChevronRight, MessageSquareText, Plus, RefreshCw } from "lucide-react"
 import { type RefObject, useId } from "react"
 import { ADMIN_NAME } from "../../../lib/agent-names"

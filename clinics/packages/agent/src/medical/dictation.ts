@@ -4,8 +4,8 @@ import {
   type DiagnosisSystemKey,
   type DictationDraft,
   operationAgentSchema,
-} from "@odentia/services"
-import { MEDICAL_DICTATION_HEALTH } from "@odentia/services/medical"
+} from "@clinics/services"
+import { MEDICAL_DICTATION_HEALTH } from "@clinics/services/medical"
 import { z } from "zod"
 import {
   allergyAndDonePrompt,

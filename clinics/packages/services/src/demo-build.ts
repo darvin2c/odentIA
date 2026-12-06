@@ -1,13 +1,13 @@
 import { randomUUID } from "node:crypto"
-import { LEGAL } from "@odentia/auth/legal"
-import type { ClinicalProduct } from "@odentia/clinical"
-import { DEFAULT_REGISTRATION_CONFIG, includedTaxCents, type MedicationEntry } from "@odentia/clinical"
-import type { Db } from "@odentia/db"
-import type { DemoProgress, DemoSize } from "@odentia/db/schema/admin-demos"
-import { saasDemo } from "@odentia/db/schema/admin-demos"
-import { agentRunLedger } from "@odentia/db/schema/agent"
-import { appointment } from "@odentia/db/schema/agenda"
-import { member, organization, user } from "@odentia/db/schema/auth"
+import { LEGAL } from "@clinics/auth/legal"
+import type { ClinicalProduct } from "@clinics/clinical"
+import { DEFAULT_REGISTRATION_CONFIG, includedTaxCents, type MedicationEntry } from "@clinics/clinical"
+import type { Db } from "@clinics/db"
+import type { DemoProgress, DemoSize } from "@clinics/db/schema/admin-demos"
+import { saasDemo } from "@clinics/db/schema/admin-demos"
+import { agentRunLedger } from "@clinics/db/schema/agent"
+import { appointment } from "@clinics/db/schema/agenda"
+import { member, organization, user } from "@clinics/db/schema/auth"
 import {
   clinicalFollowUp,
   encounter,
@@ -18,13 +18,13 @@ import {
   patientDocument,
   serviceCatalog,
   treatmentTemplate,
-} from "@odentia/db/schema/clinical"
-import { professionalSpecialty } from "@odentia/db/schema/clinical-forms"
-import { channelConnection, conversation, message } from "@odentia/db/schema/crm"
-import { cashShift } from "@odentia/db/schema/finance"
-import { branch, orgProfile } from "@odentia/db/schema/org"
-import { saasPlan, saasSubscription } from "@odentia/db/schema/saas-billing"
-import { processingAgreementAcceptance } from "@odentia/db/schema/workspace"
+} from "@clinics/db/schema/clinical"
+import { professionalSpecialty } from "@clinics/db/schema/clinical-forms"
+import { channelConnection, conversation, message } from "@clinics/db/schema/crm"
+import { cashShift } from "@clinics/db/schema/finance"
+import { branch, orgProfile } from "@clinics/db/schema/org"
+import { saasPlan, saasSubscription } from "@clinics/db/schema/saas-billing"
+import { processingAgreementAcceptance } from "@clinics/db/schema/workspace"
 import { and, eq, gte, inArray, isNotNull, like, lt, sql } from "drizzle-orm"
 import { createHandoff } from "./agent-operations.js"
 import { upsertAgentConfig } from "./agentConfig.js"

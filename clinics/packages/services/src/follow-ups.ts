@@ -1,13 +1,13 @@
-import { FOLLOW_UP_REPEAT_MONTHS, FOLLOW_UP_STATUSES } from "@odentia/clinical"
-import type { Db } from "@odentia/db"
-import { appointment } from "@odentia/db/schema/agenda"
+import { FOLLOW_UP_REPEAT_MONTHS, FOLLOW_UP_STATUSES } from "@clinics/clinical"
+import type { Db } from "@clinics/db"
+import { appointment } from "@clinics/db/schema/agenda"
 import {
   clinicalFollowUp,
   encounter,
   encounterProcedure,
   treatmentPlanItem,
-} from "@odentia/db/schema/clinical"
-import { auditEvent } from "@odentia/db/schema/org"
+} from "@clinics/db/schema/clinical"
+import { auditEvent } from "@clinics/db/schema/org"
 import { and, asc, eq, inArray, sql } from "drizzle-orm"
 import { type CreateAppointmentInput, createAppointment } from "./appointments.js"
 import { zonedTimeToUtc } from "./availability.js"
@@ -95,7 +95,7 @@ function present(row: {
   }
 }
 
-export { FOLLOW_UP_STATUSES } from "@odentia/clinical"
+export { FOLLOW_UP_STATUSES } from "@clinics/clinical"
 export interface CreateFollowUpInput {
   planItemId?: string | null
   encounterProcedureId?: string | null

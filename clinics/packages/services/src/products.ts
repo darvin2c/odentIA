@@ -1,5 +1,5 @@
-import type { ClinicalProduct } from "@odentia/clinical"
-import type { Db } from "@odentia/db"
+import type { ClinicalProduct } from "@clinics/clinical"
+import type { Db } from "@clinics/db"
 import type { DemoKindRecipe } from "./demo-recipes.js"
 import { DENTAL_AGENT_TEXTS } from "./dental/agent-texts.js"
 import { DENTAL_GUIDE_SHEETS } from "./dental/blank-sheets.js"

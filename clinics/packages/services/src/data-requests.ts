@@ -13,11 +13,11 @@
  * - «No recibir mensajes» se cumple al registrarlo: se apagan los mensajes que
  *   la persona puede apagar; los avisos de sus citas y papeles siguen.
  */
-import type { Db } from "@odentia/db"
-import { user } from "@odentia/db/schema/auth"
-import { patient, patientDataRequest, patientRecordDownload } from "@odentia/db/schema/clinical"
-import { contact } from "@odentia/db/schema/crm"
-import { auditEvent } from "@odentia/db/schema/org"
+import type { Db } from "@clinics/db"
+import { user } from "@clinics/db/schema/auth"
+import { patient, patientDataRequest, patientRecordDownload } from "@clinics/db/schema/clinical"
+import { contact } from "@clinics/db/schema/crm"
+import { auditEvent } from "@clinics/db/schema/org"
 import { and, asc, desc, eq, gte, inArray, lte, sql } from "drizzle-orm"
 import { setMessageChoice } from "./automation.js"
 import { SWITCHABLE_PURPOSES } from "./automation-messages.js"

@@ -9,9 +9,9 @@
  * Capturas a 1280 y 390 px.
  */
 import { randomUUID } from "node:crypto"
-import { appointment } from "@odentia/db/schema/agenda"
-import { member } from "@odentia/db/schema/auth"
-import { clinicalFollowUp } from "@odentia/db/schema/clinical"
+import { appointment } from "@clinics/db/schema/agenda"
+import { member } from "@clinics/db/schema/auth"
+import { clinicalFollowUp } from "@clinics/db/schema/clinical"
 import type { Locator, Page, TestInfo } from "@playwright/test"
 import { and, eq } from "drizzle-orm"
 import { tenant } from "./env"

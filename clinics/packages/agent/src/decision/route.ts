@@ -1,4 +1,4 @@
-import type { ProductAgentTexts } from "@odentia/services"
+import type { ProductAgentTexts } from "@clinics/services"
 import { triageQuestions } from "./points.js"
 import { answerOf, type DecisionQuestion, type DecisionResult } from "./port.js"
 

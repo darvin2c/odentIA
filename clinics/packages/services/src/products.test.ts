@@ -1,4 +1,4 @@
-import { orgProfile } from "@odentia/db/schema/org"
+import { orgProfile } from "@clinics/db/schema/org"
 import { eq } from "drizzle-orm"
 import { expect, it } from "vitest"
 import { clinicalFixture, seedDiagnosisCodes } from "./clinical-test-fixture.js"

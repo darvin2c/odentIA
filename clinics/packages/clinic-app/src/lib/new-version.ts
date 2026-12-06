@@ -1,4 +1,4 @@
-import { toast } from "@odentia/ui"
+import { toast } from "@shared/ui"
 
 /**
  * Una parte de la app que no bajó: casi siempre, una versión nueva desplegada

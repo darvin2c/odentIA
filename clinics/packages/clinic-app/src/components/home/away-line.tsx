@@ -1,5 +1,5 @@
-import { Button } from "@odentia/ui"
-import { personFirstName } from "@odentia/ui-patterns"
+import { Button } from "@shared/ui"
+import { personFirstName } from "@shared/ui-patterns"
 import { useQueryClient } from "@tanstack/react-query"
 import { Link } from "@tanstack/react-router"
 import { Sun, X } from "lucide-react"

@@ -1,5 +1,5 @@
-import type { Db } from "@odentia/db"
-import type { Storage } from "@odentia/services"
+import type { Db } from "@clinics/db"
+import type { Storage } from "@clinics/services"
 import { describe, expect, it, vi } from "vitest"
 import type { ApiDeps } from "../lib/context.js"
 
@@ -10,8 +10,8 @@ const CASES = [
 ]
 const opened: Array<{ screen?: string }> = []
 
-vi.mock("@odentia/services", async (original) => ({
-  ...(await original<typeof import("@odentia/services")>()),
+vi.mock("@clinics/services", async (original) => ({
+  ...(await original<typeof import("@clinics/services")>()),
   listAccountSupportCases: async () => CASES,
   getAccountSupportCase: async (_db: Db, _userId: string, id: string) => {
     const kase = CASES.find((item) => item.id === id)

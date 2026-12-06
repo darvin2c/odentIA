@@ -16,17 +16,17 @@
  */
 import { ServiceError } from "./errors.js"
 import { randomUUID } from "node:crypto"
-import { supplierDocumentTypes } from "@odentia/clinical"
-import type { Db } from "@odentia/db"
+import { supplierDocumentTypes } from "@clinics/clinical"
+import type { Db } from "@clinics/db"
 import {
   encounter,
   encounterProcedure,
   serviceCatalog,
   treatmentTemplate,
-} from "@odentia/db/schema/clinical"
-import { contact } from "@odentia/db/schema/crm"
-import { branch } from "@odentia/db/schema/org"
-import { promotion, promotionServicePrice } from "@odentia/db/schema/promotions"
+} from "@clinics/db/schema/clinical"
+import { contact } from "@clinics/db/schema/crm"
+import { branch } from "@clinics/db/schema/org"
+import { promotion, promotionServicePrice } from "@clinics/db/schema/promotions"
 import { and, asc, desc, eq, gte, inArray, isNull, sql } from "drizzle-orm"
 import type { DemoCountry, DemoKindRecipe, DemoProductRecipe } from "./demo-recipes.js"
 import { demoPriceCents } from "./demo-recipes.js"
@@ -60,7 +60,7 @@ import {
   setOpportunityTask,
 } from "./opportunities.js"
 import { listPaymentMethods } from "./payment-methods.js"
-import { expenseReceiptTypes } from "@odentia/clinical"
+import { expenseReceiptTypes } from "@clinics/clinical"
 import { collectCharge, createCharge } from "./payments.js"
 import { seedCounterSales } from "./seed-counter-sales.js"
 import { ensureDefaultPipeline } from "./pipelines.js"

@@ -18,9 +18,9 @@
  *   entrega. Encolado nunca se presenta como entregado.
  */
 import { createHash } from "node:crypto"
-import type { Db } from "@odentia/db"
-import { patientDocument } from "@odentia/db/schema/clinical"
-import { auditEvent, orgProfile } from "@odentia/db/schema/org"
+import type { Db } from "@clinics/db"
+import { patientDocument } from "@clinics/db/schema/clinical"
+import { auditEvent, orgProfile } from "@clinics/db/schema/org"
 import { and, eq, inArray, isNull, sql } from "drizzle-orm"
 import { ATTENTION_SHEET_LABEL, getAttentionSheetPrint } from "./attention-sheet.js"
 import { getConsentPrint, getOrderPrint } from "./clinical-forms.js"

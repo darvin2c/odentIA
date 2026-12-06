@@ -6,8 +6,8 @@
  * mismas operaciones de Cobros y planes (`billing-payments.tsx`); el servidor
  * se las niega a Soporte aunque llegue con el enlace.
  */
-import { Button } from "@odentia/ui"
-import { EmptyState, submitErrorMessage } from "@odentia/ui-patterns"
+import { Button } from "@shared/ui"
+import { EmptyState, submitErrorMessage } from "@shared/ui-patterns"
 import { useQueryClient } from "@tanstack/react-query"
 import { Plus } from "lucide-react"
 import { useState } from "react"

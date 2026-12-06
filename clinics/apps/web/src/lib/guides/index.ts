@@ -46,7 +46,7 @@ export function relatedOf(guide: Guide): Guide[] {
   return guide.related.map(guideBySlug)
 }
 
-/** Dónde se descarga cada plantilla (los archivos que escribe `pnpm --filter @odentia/services plantillas`). */
+/** Dónde se descarga cada plantilla (los archivos que escribe `pnpm --filter @clinics/services plantillas`). */
 export const SHEET_FILES: Record<GuideSheet, string> = {
   odontograma: "/guias/odontograma.pdf",
   "odontograma-ninos": "/guias/odontograma-ninos.pdf",

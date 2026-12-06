@@ -1,7 +1,7 @@
-import { AGREEMENT_VERSION, LEGAL_VERSION } from "@odentia/auth"
-import type { Db } from "@odentia/db"
-import { getPublicTrialOffer } from "@odentia/services"
-import type { ClinicalProduct } from "@odentia/clinical"
+import { AGREEMENT_VERSION, LEGAL_VERSION } from "@clinics/auth"
+import type { Db } from "@clinics/db"
+import { getPublicTrialOffer } from "@clinics/services"
+import type { ClinicalProduct } from "@clinics/clinical"
 import { type Context, Hono } from "hono"
 
 /**

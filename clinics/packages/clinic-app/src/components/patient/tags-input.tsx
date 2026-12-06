@@ -1,5 +1,5 @@
-import { MAX_TAG_LENGTH, MAX_TAGS, normalizeTags } from "@odentia/clinical"
-import { Badge, Button, Input } from "@odentia/ui"
+import { MAX_TAG_LENGTH, MAX_TAGS, normalizeTags } from "@clinics/clinical"
+import { Badge, Button, Input } from "@shared/ui"
 import { X } from "lucide-react"
 import { type FocusEvent, useId, useState } from "react"
 

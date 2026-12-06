@@ -1,5 +1,5 @@
-import { reportAiUse } from "@odentia/agent"
-import type { TranscribeFn } from "@odentia/services"
+import { reportAiUse } from "@clinics/agent"
+import type { TranscribeFn } from "@clinics/services"
 import type { Env } from "./env.js"
 
 /** Lo que reportó el proveedor: segundos de audio o tokens; nada si no lo dijo. */

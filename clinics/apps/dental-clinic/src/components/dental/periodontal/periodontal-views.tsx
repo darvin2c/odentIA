@@ -11,8 +11,8 @@ import {
   PLAQUE_FACE_WORDS,
   type PeriodontalSummary,
   type PeriodontalToothRecord,
-} from "@odentia/dental"
-import { Badge, Button, cn } from "@odentia/ui"
+} from "@clinics/dental"
+import { Badge, Button, cn } from "@shared/ui"
 import { innerName, PlaqueToothIcon, toothName } from "./anatomy"
 import { signed } from "./periodontal-chart"
 

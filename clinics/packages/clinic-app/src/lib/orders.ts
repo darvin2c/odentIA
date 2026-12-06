@@ -4,7 +4,7 @@
  * lo que se puede hacer y lo que falta pagar lo decide el servidor, aquí solo
  * se dice.
  */
-import { formatMoney } from "@odentia/clinical"
+import { formatMoney } from "@clinics/clinical"
 import type { QueryClient } from "@tanstack/react-query"
 import type { OrderLineKind } from "../product/product-ui"
 import { apiFetch } from "./api"

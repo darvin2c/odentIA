@@ -6,7 +6,7 @@
 import { readFileSync } from "node:fs"
 import { dirname, join } from "node:path"
 import { fileURLToPath } from "node:url"
-import { TREATMENT_PHASES } from "@odentia/dental"
+import { TREATMENT_PHASES } from "@clinics/dental"
 import { expect, it } from "vitest"
 
 const here = dirname(fileURLToPath(import.meta.url))

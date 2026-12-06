@@ -9,8 +9,8 @@
  * de una de estas cifras y cómo agruparla (`report-questions.ts`); aquí se
  * calcula, y la frase sale de una plantilla con lo calculado.
  */
-import { REFERRAL_KIND_LABELS, type ReferralKind } from "@odentia/clinical"
-import type { Db } from "@odentia/db"
+import { REFERRAL_KIND_LABELS, type ReferralKind } from "@clinics/clinical"
+import type { Db } from "@clinics/db"
 import { sql } from "drizzle-orm"
 import { collectedByProfessional, collectedNetMany } from "./finance.js"
 import { unpaidPurchasesMany } from "./purchase-balance.js"

@@ -1,4 +1,4 @@
-import { docToText, type DocNode, toDoc } from "@odentia/text-format"
+import { docToText, type DocNode, toDoc } from "@shared/text-format"
 import { type Editor, type JSONContent, markInputRule } from "@tiptap/core"
 import { Bold } from "@tiptap/extension-bold"
 import { Document } from "@tiptap/extension-document"

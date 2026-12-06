@@ -1,8 +1,8 @@
 /**
- * @odentia/agent: agente omnicanal (LangGraph). Todo lo de IA vive aquí;
+ * @clinics/agent: agente omnicanal (LangGraph). Todo lo de IA vive aquí;
  * el worker solo encola/desencola y aporta env.
  */
-export type { QueueMessage } from "@odentia/db"
+export type { QueueMessage } from "@clinics/db"
 export {
   type AdminModelDeps,
   ALREADY_TOLD_MIN,

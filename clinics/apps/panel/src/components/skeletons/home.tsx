@@ -1,6 +1,6 @@
 /** «Elige tu clínica» (`routes/_app/index.tsx`): una fila por clínica. */
-import { Skeleton } from "@odentia/ui"
-import { SkeletonRegion } from "@odentia/ui-patterns"
+import { Skeleton } from "@shared/ui"
+import { SkeletonRegion } from "@shared/ui-patterns"
 import { StaffEntry } from "../staff-entry"
 import { TextBase, TextSm } from "./page-loading"
 

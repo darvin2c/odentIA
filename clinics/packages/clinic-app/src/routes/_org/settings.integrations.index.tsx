@@ -1,5 +1,5 @@
-import { Alert, AlertDescription } from "@odentia/ui"
-import { ErrorState, PageHeader } from "@odentia/ui-patterns"
+import { Alert, AlertDescription } from "@shared/ui"
+import { ErrorState, PageHeader } from "@shared/ui-patterns"
 import { useMutation, useQuery } from "@tanstack/react-query"
 import { createFileRoute, getRouteApi } from "@tanstack/react-router"
 import { useEffect, useState } from "react"

@@ -6,8 +6,8 @@
  * (`useMouthLayout`): aquí, con la misma medida en una consulta de contenedor.
  * «Evolución» va debajo.
  */
-import { Button, Skeleton } from "@odentia/ui"
-import { SkeletonRegion } from "@odentia/ui-patterns"
+import { Button, Skeleton } from "@shared/ui"
+import { SkeletonRegion } from "@shared/ui-patterns"
 
 /** Las piezas de un arco, repartidas sobre media elipse: arriba abre hacia abajo y abajo, hacia arriba. */
 const ARCH_SLOTS = Array.from({ length: 16 }, (_, index) => {

@@ -1,9 +1,9 @@
-import type { FindingDetails } from "@odentia/dental"
+import type { FindingDetails } from "@clinics/dental"
 
 process.env.DOCKER_HOST ??= "unix:///mnt/wsl/podman-sockets/odentia.sock"
 
-import { createAppDb, createOwnerDb, type Db, withOrgContext } from "@odentia/db"
-import { createPatient, type Storage, secretsKeyFromEnv } from "@odentia/services"
+import { createAppDb, createOwnerDb, type Db, withOrgContext } from "@clinics/db"
+import { createPatient, type Storage, secretsKeyFromEnv } from "@clinics/services"
 import { type SQL, sql } from "drizzle-orm"
 import { migrate } from "drizzle-orm/postgres-js/migrator"
 import type { Context } from "hono"

@@ -5,7 +5,7 @@ import {
   ResizablePanelGroup,
   Tabs,
   TabsTrigger,
-} from "@odentia/ui"
+} from "@shared/ui"
 import {
   ConfirmDialog,
   DetailDrawer,
@@ -20,7 +20,7 @@ import {
 
   useDetailMode,
   useMediaQuery,
-} from "@odentia/ui-patterns"
+} from "@shared/ui-patterns"
 import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query"
 import { createFileRoute, getRouteApi, useNavigate } from "@tanstack/react-router"
 import { Ban } from "lucide-react"

@@ -1,5 +1,5 @@
-import { AGENTS, type DayEvent } from "@odentia/brand-scene"
-import { FieldGroup, Separator } from "@odentia/ui"
+import { AGENTS, type DayEvent } from "@shared/brand-scene"
+import { FieldGroup, Separator } from "@shared/ui"
 import {
   AuthAside,
   AuthSplit,
@@ -9,7 +9,7 @@ import {
   useFormSubmit,
   useFormSubmitError,
   usePasswordRequirements,
-} from "@odentia/ui-patterns"
+} from "@shared/ui-patterns"
 import { useQuery } from "@tanstack/react-query"
 import { createFileRoute, Link, useNavigate, useSearch } from "@tanstack/react-router"
 import { Check } from "lucide-react"
@@ -117,7 +117,7 @@ function RegisterPage() {
   // Documentos que cambiaron o no cargaron: el aviso junto al botón ofrece recargar.
   const [reload, setReload] = useState(false)
   // Cómo está el correo escrito, al salir de su campo: si ya tiene cuenta se dice ahí mismo
-  // (`/email-status` de @odentia/auth).
+  // (`/email-status` de @clinics/auth).
   const [emailStatus, setEmailStatus] = useState<{
     email: string
     status: "taken" | "unverified"
@@ -158,7 +158,7 @@ function RegisterPage() {
         throw new Error("No pudimos cargar los documentos. Recarga la página.")
       }
       // Un correo con cuenta verificada lo dice en el campo; uno sin verificar recibe otra vez el
-      // enlace y se sigue igual (`existingAccountOnSignUp` de @odentia/auth).
+      // enlace y se sigue igual (`existingAccountOnSignUp` de @clinics/auth).
       const { error } = await authClient.signUp.email({
         name: `${value.firstName.trim()} ${value.lastName.trim()}`.trim(),
         firstName: value.firstName.trim(),

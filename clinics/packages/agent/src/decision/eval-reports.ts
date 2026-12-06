@@ -2,7 +2,7 @@
  * Prueba de cómo entiende Argos una pregunta sobre Reportes (ADR 0070), sobre
  * preguntas de ejemplo propias (nunca de pacientes). Uso:
  *
- *   pnpm --filter @odentia/agent eval:reports -- --provider=jev|baseline [--file=eval/reportes-preguntas.json]
+ *   pnpm --filter @clinics/agent eval:reports -- --provider=jev|baseline [--file=eval/reportes-preguntas.json]
  *
  * Mide lo que pide la fase 5 antes de abrirlo: de las preguntas que están en
  * la lista, cuántas se responden con la cifra y la agrupación correctas; las
@@ -13,7 +13,7 @@
  */
 import { readFileSync } from "node:fs"
 import { resolve } from "node:path"
-import { agentTextsFor, interpretReportQuestion, type ReportInterpretationResult } from "@odentia/services"
+import { agentTextsFor, interpretReportQuestion, type ReportInterpretationResult } from "@clinics/services"
 import { asAdminDecider } from "../admin.js"
 import { AI_PRICES } from "../ai-usage.js"
 import { platformLlmFromEnv, resolveLlmSpec } from "../llm.js"

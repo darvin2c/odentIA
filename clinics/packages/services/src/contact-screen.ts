@@ -1,5 +1,5 @@
-import type { Db } from "@odentia/db"
-import { user } from "@odentia/db/schema/auth"
+import type { Db } from "@clinics/db"
+import { user } from "@clinics/db/schema/auth"
 import {
   BLOCK_REASONS,
   type BlockReason,
@@ -8,8 +8,8 @@ import {
   conversation,
   message,
   type SpamReason,
-} from "@odentia/db/schema/crm"
-import { auditEvent } from "@odentia/db/schema/org"
+} from "@clinics/db/schema/crm"
+import { auditEvent } from "@clinics/db/schema/org"
 import { and, desc, eq, inArray, isNotNull, isNull, lt, sql } from "drizzle-orm"
 import { invalidField, notFound, ServiceError } from "./errors.js"
 
@@ -22,7 +22,7 @@ import { invalidField, notFound, ServiceError } from "./errors.js"
  * Este archivo es el único que cambia `contact.screen`.
  */
 
-export { BLOCK_REASONS, SPAM_REASONS } from "@odentia/db/schema/crm"
+export { BLOCK_REASONS, SPAM_REASONS } from "@clinics/db/schema/crm"
 
 /** La persona de una conversación: Spam y Bloquear actúan sobre ella, no sobre el hilo. */
 export async function contactOfConversation(tx: Db, orgId: string, conversationId: string): Promise<string> {

@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto"
 import https from "node:https"
-import { calendarFeed } from "@odentia/db/schema/agenda"
+import { calendarFeed } from "@clinics/db/schema/agenda"
 import { eq } from "drizzle-orm"
 import { tenant } from "./env"
 import { call, expect, test } from "./fixtures"

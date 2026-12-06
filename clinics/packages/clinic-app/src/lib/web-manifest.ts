@@ -1,4 +1,4 @@
-import { BASE_PRODUCT, type ClinicalProduct, isClinicalProduct, productWords } from "@odentia/clinical"
+import { BASE_PRODUCT, type ClinicalProduct, isClinicalProduct, productWords } from "@clinics/clinical"
 import type { ClinicAppearance } from "./clinic-color"
 
 /** `--canvas` de `globals.css`, en claro y en oscuro: las barras del sistema van de ese color. */

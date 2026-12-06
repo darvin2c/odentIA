@@ -2,7 +2,7 @@ import { readdirSync, readFileSync, statSync } from "node:fs"
 import { join, resolve } from "node:path"
 import { fileURLToPath } from "node:url"
 import { describe, expect, it } from "vitest"
-import { ORG_ROLES } from "@odentia/auth/permissions"
+import { ORG_ROLES } from "@clinics/auth/permissions"
 import { helpGuideForRole, type HelpTopic, matchHelpTopics } from "./help-guide.js"
 import { normalizeForSearch } from "./knowledge.js"
 

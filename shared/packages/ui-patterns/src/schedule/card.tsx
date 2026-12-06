@@ -5,7 +5,7 @@
  * los gestos en el botón y las asas de los bordes son botones hermanos.
  */
 
-import { cn } from "@odentia/ui"
+import { cn } from "@shared/ui"
 import { TriangleAlert } from "lucide-react"
 import type * as React from "react"
 

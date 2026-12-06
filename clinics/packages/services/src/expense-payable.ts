@@ -5,12 +5,12 @@
  * tratamiento es; su costo se ve junto a lo cobrado solo para quien administra comisiones (la ruta lo
  * decide). Retenciones, planillas y reembolsos al equipo quedan fuera a propósito.
  */
-import { contact } from "@odentia/db/schema/crm"
-import { patient, treatmentPlanItem } from "@odentia/db/schema/clinical"
-import { expense, expensePayable } from "@odentia/db/schema/finance"
-import { auditEvent, orgProfile } from "@odentia/db/schema/org"
-import type { Db } from "@odentia/db"
-import { formatMoney } from "@odentia/clinical"
+import { contact } from "@clinics/db/schema/crm"
+import { patient, treatmentPlanItem } from "@clinics/db/schema/clinical"
+import { expense, expensePayable } from "@clinics/db/schema/finance"
+import { auditEvent, orgProfile } from "@clinics/db/schema/org"
+import type { Db } from "@clinics/db"
+import { formatMoney } from "@clinics/clinical"
 import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm"
 import { invalidField, ServiceError, validation } from "./errors.js"
 import {

@@ -1,4 +1,4 @@
-import { DEFAULT_REGISTRATION_CONFIG } from "@odentia/clinical"
+import { DEFAULT_REGISTRATION_CONFIG } from "@clinics/clinical"
 import { renderToStaticMarkup } from "react-dom/server"
 import { describe, expect, it } from "vitest"
 import { bareProduct, declareProduct } from "../../product/product-ui"

@@ -1,5 +1,5 @@
 /** Soporte (`routes/_app/support.tsx`): Cola, Conocimiento, Métricas y la ficha del caso. */
-import { Button, Skeleton } from "@odentia/ui"
+import { Button, Skeleton } from "@shared/ui"
 import { useIsAdmin } from "../../lib/session"
 import { ControlSkeleton, PageLoading, TextSm, TextXs } from "./page-loading"
 

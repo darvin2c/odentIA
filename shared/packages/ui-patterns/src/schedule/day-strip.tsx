@@ -10,7 +10,7 @@
  * quedarse sobre una flecha pasa de semana.
  */
 
-import { cn } from "@odentia/ui"
+import { cn } from "@shared/ui"
 
 import { ScheduleStepArrow, useScheduleDropTarget } from "./drop.js"
 import { formatDateLong, formatDayShort } from "./time.js"

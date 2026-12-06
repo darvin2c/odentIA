@@ -4,8 +4,8 @@
  * registrar» teniendo uno y la Historia lo listaba solo con su título.
  */
 import { randomUUID } from "node:crypto"
-import type { Db } from "@odentia/db"
-import { user } from "@odentia/db/schema/auth"
+import type { Db } from "@clinics/db"
+import { user } from "@clinics/db/schema/auth"
 import {
   encounter,
   encounterDictationSuggestion,
@@ -15,10 +15,10 @@ import {
   patientDocument,
   patientHealthDeclaration,
   patientRegistration,
-} from "@odentia/db/schema/clinical"
-import { appointmentVisitAnswer, clinicalFormAddendum, clinicalFormResponse, clinicalFormTemplate } from "@odentia/db/schema/clinical-forms"
-import { appointment, scheduleRoom } from "@odentia/db/schema/agenda"
-import { branch, orgProfile } from "@odentia/db/schema/org"
+} from "@clinics/db/schema/clinical"
+import { appointmentVisitAnswer, clinicalFormAddendum, clinicalFormResponse, clinicalFormTemplate } from "@clinics/db/schema/clinical-forms"
+import { appointment, scheduleRoom } from "@clinics/db/schema/agenda"
+import { branch, orgProfile } from "@clinics/db/schema/org"
 import { eq } from "drizzle-orm"
 import { afterEach, expect, it, vi } from "vitest"
 import { addPatientAllergy, removePatientAllergy } from "./allergies.js"

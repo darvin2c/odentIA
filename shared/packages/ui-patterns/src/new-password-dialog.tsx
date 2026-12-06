@@ -1,4 +1,4 @@
-import { Button, Dialog, DialogContent, DialogDescription, DialogTitle } from "@odentia/ui"
+import { Button, Dialog, DialogContent, DialogDescription, DialogTitle } from "@shared/ui"
 import { useStore } from "@tanstack/react-form"
 import { useEffect, useRef } from "react"
 import { useAppForm, useFormSubmit, useFormSubmitError } from "./form/app-form.js"

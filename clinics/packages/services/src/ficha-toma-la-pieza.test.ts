@@ -1,5 +1,5 @@
-import { encounterSite } from "@odentia/db/schema/clinical"
-import { clinicalFormTemplate } from "@odentia/db/schema/clinical-forms"
+import { encounterSite } from "@clinics/db/schema/clinical"
+import { clinicalFormTemplate } from "@clinics/db/schema/clinical-forms"
 import { describe, expect, it } from "vitest"
 import { clinicalFixture } from "./clinical-test-fixture.js"
 import { createFormResponse } from "./clinical-forms.js"

@@ -29,7 +29,7 @@ import {
   TooltipProvider,
   useSidebar,
   useSidebarOptional,
-} from "@odentia/ui"
+} from "@shared/ui"
 import { ChevronDown, ExternalLink, LogOut } from "lucide-react"
 import { RiSideBarLine } from "@remixicon/react"
 import * as React from "react"

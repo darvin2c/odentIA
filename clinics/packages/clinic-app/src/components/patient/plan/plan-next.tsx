@@ -4,8 +4,8 @@
  * Administrador). La pantalla no deduce el paso: lo muestra y, si el rol puede,
  * ofrece el botón.
  */
-import { cn } from "@odentia/ui"
-import { SkeletonRegion } from "@odentia/ui-patterns"
+import { cn } from "@shared/ui"
+import { SkeletonRegion } from "@shared/ui-patterns"
 import { useQuery } from "@tanstack/react-query"
 import { useId } from "react"
 import { fetchPlanNextStep } from "../../../lib/budgets"

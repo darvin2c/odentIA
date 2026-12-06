@@ -7,7 +7,7 @@ import {
   medicationAlertWords,
   medicationClassOf,
   sameAllergyOnRecord,
-} from "@odentia/clinical"
+} from "@clinics/clinical"
 import {
   Badge,
   Breadcrumb,
@@ -24,7 +24,7 @@ import {
   DropdownMenuTrigger,
   useIsMobile,
   useSidebarOptional,
-} from "@odentia/ui"
+} from "@shared/ui"
 import {
   ConfirmDialog,
   HeaderCompactProvider,
@@ -33,7 +33,7 @@ import {
   PersonAvatar,
   submitErrorMessage,
   useHeaderUtilities,
-} from "@odentia/ui-patterns"
+} from "@shared/ui-patterns"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { Link } from "@tanstack/react-router"
 import { MessageCircle, MoreHorizontal } from "lucide-react"

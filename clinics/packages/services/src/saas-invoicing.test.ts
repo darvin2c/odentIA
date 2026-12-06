@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto"
-import { member, user } from "@odentia/db/schema/auth"
+import { member, user } from "@clinics/db/schema/auth"
 import {
   saasAction,
   saasCharge,
@@ -10,7 +10,7 @@ import {
   saasSeller,
   saasSellerCommission,
   saasSubscription,
-} from "@odentia/db/schema/saas-billing"
+} from "@clinics/db/schema/saas-billing"
 import { and, asc, eq } from "drizzle-orm"
 import { beforeAll, describe, expect, it } from "vitest"
 import { confirmSaasPayment, createSaasPlan, tickSaasBilling } from "./saas-billing.js"

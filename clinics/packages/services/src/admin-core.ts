@@ -9,8 +9,8 @@
  */
 
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto"
-import { ADMIN_ROLES, type AdminRole, isAdminRole } from "@odentia/auth/admin-permissions"
-import type { Db } from "@odentia/db"
+import { ADMIN_ROLES, type AdminRole, isAdminRole } from "@clinics/auth/admin-permissions"
+import type { Db } from "@clinics/db"
 import {
   adminAudit,
   adminInvitation,
@@ -18,9 +18,9 @@ import {
   adminStaff,
   adminTrustedDevice,
   twoFactor,
-} from "@odentia/db/schema/admin-core"
-import { userGlobalBlock } from "@odentia/db/schema/admin-organizations"
-import { account as authAccount, session, user } from "@odentia/db/schema/auth"
+} from "@clinics/db/schema/admin-core"
+import { userGlobalBlock } from "@clinics/db/schema/admin-organizations"
+import { account as authAccount, session, user } from "@clinics/db/schema/auth"
 import { generateRandomString, type SecretConfig, symmetricEncrypt } from "better-auth/crypto"
 import { and, count, desc, eq, gt, inArray, isNull, lt, or, sql } from "drizzle-orm"
 import { invalidField, ServiceError } from "./errors.js"

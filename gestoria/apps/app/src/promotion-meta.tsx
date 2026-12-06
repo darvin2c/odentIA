@@ -1,11 +1,11 @@
-import { Badge, Button, Input, Label, Textarea, toast } from "@odentia/ui"
+import { Badge, Button, Input, Label, Textarea, toast } from "@shared/ui"
 import {
   DatePickerButton,
   ErrorState,
   LoadingState,
   submitErrorMessage,
   TimeSelect,
-} from "@odentia/ui-patterns"
+} from "@shared/ui-patterns"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { Link } from "@tanstack/react-router"
 import { type ReactNode, useState } from "react"

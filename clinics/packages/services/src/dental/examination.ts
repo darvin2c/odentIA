@@ -4,7 +4,7 @@ import {
   DENTAL_EXAM_INTRAORAL as EXAMINATION_INTRAORAL,
   DENTAL_EXAM_LABELS as EXAMINATION_LABELS,
   dentalExamLines,
-} from "@odentia/dental"
+} from "@clinics/dental"
 import { invalidField, validation } from "../errors.js"
 import type { ProductExamination } from "../product-hooks.js"
 

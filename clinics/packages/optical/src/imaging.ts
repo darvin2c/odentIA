@@ -1,4 +1,4 @@
-import type { ImagingType } from "@odentia/clinical"
+import type { ImagingType } from "@clinics/clinical"
 
 /**
  * Las imágenes de una óptica: las pruebas que se hacen en la misma óptica, si

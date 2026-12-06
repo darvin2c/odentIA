@@ -1,5 +1,5 @@
-import { withOrgContext } from "@odentia/db"
-import { auditEvent } from "@odentia/db/schema/org"
+import { withOrgContext } from "@clinics/db"
+import { auditEvent } from "@clinics/db/schema/org"
 import { and, eq, sql } from "drizzle-orm"
 import { expect, it } from "vitest"
 import { getAgentConfig, upsertAgentConfig } from "./agentConfig.js"

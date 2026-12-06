@@ -32,8 +32,8 @@
  */
 
 import { createHash } from "node:crypto"
-import { isClinicalProduct } from "@odentia/clinical"
-import type { Db } from "@odentia/db"
+import { isClinicalProduct } from "@clinics/clinical"
+import type { Db } from "@clinics/db"
 import {
   SAAS_INBOUND_EMAIL_APPS,
   SAAS_INBOUND_MAILBOXES,
@@ -43,9 +43,9 @@ import {
   saasClientFile,
   saasInboundEmail,
   saasOutreach,
-} from "@odentia/db/schema/admin-arm"
-import { adminStaff } from "@odentia/db/schema/admin-core"
-import { saasFollowUp } from "@odentia/db/schema/saas-billing"
+} from "@clinics/db/schema/admin-arm"
+import { adminStaff } from "@clinics/db/schema/admin-core"
+import { saasFollowUp } from "@clinics/db/schema/saas-billing"
 import { and, asc, desc, eq, inArray, sql } from "drizzle-orm"
 import { z } from "zod"
 import {

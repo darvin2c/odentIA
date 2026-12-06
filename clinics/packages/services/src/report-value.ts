@@ -8,8 +8,8 @@
  *
  * Sin dependencias de otros servicios, para que cualquiera lo use sin ciclos.
  */
-import { convertCents, type MoneyFraction, moneyValue } from "@odentia/clinical"
-import type { Db } from "@odentia/db"
+import { convertCents, type MoneyFraction, moneyValue } from "@clinics/clinical"
+import type { Db } from "@clinics/db"
 import { sql, type SQL } from "drizzle-orm"
 import type { OrgLocale } from "./locale.js"
 

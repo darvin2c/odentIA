@@ -8,7 +8,7 @@
  *   registra el pago y lo anula, y cierra lo que un profesional debe (lo
  *   devolvió o se da por saldado, ADR 0157).
  */
-import { withOrgContext } from "@odentia/db"
+import { withOrgContext } from "@clinics/db"
 import { Hono } from "hono"
 import { z } from "zod"
 import { canAccess, orgContextOf } from "../lib/context.js"
@@ -29,7 +29,7 @@ import {
   setCommissionRate,
   unassignedCommissionSessions,
   voidCommissionSettlement,
-} from "@odentia/services"
+} from "@clinics/services"
 import type { Context } from "hono"
 
 function forbid(c: Context, message = "No tienes acceso a comisiones") {

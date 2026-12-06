@@ -12,7 +12,7 @@
  * día, con el teclado como vía completa (Alt+Intro).
  */
 
-import { cn, ScrollArea } from "@odentia/ui"
+import { cn, ScrollArea } from "@shared/ui"
 import { Plus, TriangleAlert } from "lucide-react"
 import * as React from "react"
 

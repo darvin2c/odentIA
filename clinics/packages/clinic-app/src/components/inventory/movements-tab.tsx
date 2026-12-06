@@ -3,8 +3,8 @@
  * zona y el formato de la clínica), qué pasó en una frase con sus enlaces,
  * cuánto y quién. Las páginas las hace el servidor, con «Cargar más».
  */
-import { Button, Spinner } from "@odentia/ui"
-import { DataTable, EmptyState, SearchInput, SkeletonRegion, useListSearch } from "@odentia/ui-patterns"
+import { Button, Spinner } from "@shared/ui"
+import { DataTable, EmptyState, SearchInput, SkeletonRegion, useListSearch } from "@shared/ui-patterns"
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query"
 import { type ColumnDef, getCoreRowModel, useReactTable } from "@tanstack/react-table"
 import { History, X } from "lucide-react"

@@ -1,11 +1,11 @@
-import { ORG_ROLES, type OrgRole, roleLabel } from "@odentia/auth/permissions"
-import { currencyWord, type ProductWords, productWords, upperFirst } from "@odentia/clinical"
+import { ORG_ROLES, type OrgRole, roleLabel } from "@clinics/auth/permissions"
+import { currencyWord, type ProductWords, productWords, upperFirst } from "@clinics/clinical"
 import { productUi } from "../product/product-ui"
 
 /**
  * Las palabras del producto de esta app (entrega 3 del issue 229): quien
  * atiende es «Odontólogo» o «Médico» y lo que se reserva, «unidad dental» o
- * «sala». Las mismas que usa el servidor (`productWords` de `@odentia/clinical`).
+ * «sala». Las mismas que usa el servidor (`productWords` de `@clinics/clinical`).
  */
 export function appWords(): ProductWords {
   return productWords(productUi().product)
@@ -18,7 +18,7 @@ export function appRoleLabel(role: string, unknown = role): string {
     : unknown
 }
 
-export { upperFirst } from "@odentia/clinical"
+export { upperFirst } from "@clinics/clinical"
 
 /** «Soles» y «Dólares»: las monedas para elegir, por su nombre. */
 export function currencyChoices(

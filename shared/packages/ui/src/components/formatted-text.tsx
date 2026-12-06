@@ -1,4 +1,4 @@
-import { readText, type TextInline } from "@odentia/text-format"
+import { readText, type TextInline } from "@shared/text-format"
 import { cn } from "cn"
 import * as React from "react"
 

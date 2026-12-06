@@ -1,4 +1,4 @@
-import { cn, Skeleton, Spinner } from "@odentia/ui"
+import { cn, Skeleton, Spinner } from "@shared/ui"
 import type * as React from "react"
 import { common } from "./common.js"
 import { PageShell, useInsidePageShell } from "./page-shell.js"

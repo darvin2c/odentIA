@@ -4,14 +4,14 @@ import {
   type OdontogramStandardProfile,
   surfaceLabel,
   toothTypeOf,
-} from "@odentia/dental"
+} from "@clinics/dental"
 import {
   CROWN_SQUARE,
   groovesFor,
   MISSING_TOOTH_LINES,
   silhouetteFor,
   zonesFor,
-} from "@odentia/dental/tooth-shapes"
+} from "@clinics/dental/tooth-shapes"
 import { useId, useRef, useState } from "react"
 import type { OdontogramEntry } from "../../lib/dental/odontogram"
 import { findingWords, useOdontogramNotation } from "./odontogram-notation"

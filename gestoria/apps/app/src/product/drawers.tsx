@@ -5,7 +5,7 @@ import {
   DialogHeader,
   DialogTitle,
   Kbd,
-} from "@odentia/ui"
+} from "@shared/ui"
 import {
   Command,
   CommandDialog,
@@ -14,8 +14,8 @@ import {
   CommandInput,
   CommandItem,
   CommandList,
-} from "@odentia/ui/components/command"
-import { DetailDrawer, ErrorState } from "@odentia/ui-patterns"
+} from "@shared/ui/components/command"
+import { DetailDrawer, ErrorState } from "@shared/ui-patterns"
 import { Search } from "lucide-react"
 import { when } from "../lib/orders"
 import type { IndustryTemplate } from "../lib/product"

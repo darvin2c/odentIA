@@ -1,4 +1,4 @@
-import { Button, buttonVariants, cn } from "@odentia/ui"
+import { Button, buttonVariants, cn } from "@shared/ui"
 import { useRef, useState } from "react"
 import {
   Ban,

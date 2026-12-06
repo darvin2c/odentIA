@@ -1,13 +1,13 @@
-import { channelAdapters } from "@odentia/channels"
+import { channelAdapters } from "@shared/channels"
 import {
   type Db,
   type InboundMessageJob,
   type QueueMessage,
   sendAgentRun,
   withOrgContext,
-} from "@odentia/db"
-import { agentConfig, channelConnection, conversation } from "@odentia/db/schema/crm"
-import { auditEvent } from "@odentia/db/schema/org"
+} from "@clinics/db"
+import { agentConfig, channelConnection, conversation } from "@clinics/db/schema/crm"
+import { auditEvent } from "@clinics/db/schema/org"
 import {
   askConfirmationAfterReaction,
   deliverHeldReplies,
@@ -18,9 +18,9 @@ import {
   ServiceError,
   type Storage,
   type TranscribeFn,
-} from "@odentia/services"
+} from "@clinics/services"
 import { and, eq, sql } from "drizzle-orm"
-import { meterAiUse } from "@odentia/agent"
+import { meterAiUse } from "@clinics/agent"
 
 export interface IngestDeps {
   storage: Storage

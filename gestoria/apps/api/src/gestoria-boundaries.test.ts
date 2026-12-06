@@ -13,6 +13,8 @@ const ROOT = join(import.meta.dirname, "..", "..", "..", "..")
 const GESTORIA = join(ROOT, "gestoria")
 const SHARED = join(ROOT, "shared", "packages")
 /** Las carpetas de los otros sistemas: las clínicas, la administración y lo de uso general. */
+/** Los prefijos de los paquetes de los otros sistemas y de lo de uso general (`@shared/`). */
+const OTHER_SCOPE = /^@(clinics|admin|account|shared|odentia)\//
 const OTHERS = ["clinics", "admin", "shared", "scripts", "infra"].map((dir) => join(ROOT, dir))
 
 const SKIP = new Set([
@@ -59,13 +61,13 @@ describe("gestorIA y las clínicas no se conocen", () => {
 
   it("gestorIA solo importa lo suyo y lo de uso general", () => {
     const shared = packageNames(SHARED)
-    expect(shared).toContain("@odentia/ui")
+    expect(shared).toContain("@shared/ui")
     const found: string[] = []
     for (const file of filesUnder(GESTORIA, CODE)) {
       const text = readFileSync(file, "utf8")
       for (const match of text.matchAll(IMPORT)) {
         const target = match[1] ?? ""
-        if (target.startsWith("@odentia/")) {
+        if (OTHER_SCOPE.test(target)) {
           const name = target.split("/").slice(0, 2).join("/")
           if (!shared.has(name)) found.push(`${rel(file)} → ${target}`)
         } else if (target.startsWith(".")) {
@@ -90,7 +92,7 @@ describe("gestorIA y las clínicas no se conocen", () => {
         Record<string, string> | undefined
       >
       for (const name of Object.keys({ ...pkg.dependencies, ...pkg.devDependencies })) {
-        if (name.startsWith("@odentia/") && !shared.has(name)) found.push(`${rel(file)} → ${name}`)
+        if (OTHER_SCOPE.test(name) && !shared.has(name)) found.push(`${rel(file)} → ${name}`)
       }
     }
     expect(found).toEqual([])

@@ -5,12 +5,12 @@
  * reescribe lo ya firmado. Su firma dibujada (ADR 0131) es lo que se ve en el
  * papel: no acredita nada más que los datos del perfil y no es firma digital.
  */
-import { ATTENDING_ROLES } from "@odentia/auth/permissions"
-import { isRegistrationNumber, REGISTRATION_NUMBER_WORDS, type SignatureStrokes } from "@odentia/clinical"
-import type { Db } from "@odentia/db"
-import { member, user } from "@odentia/db/schema/auth"
-import { professionalDrawnSignature, professionalProfile } from "@odentia/db/schema/clinical-forms"
-import { auditEvent } from "@odentia/db/schema/org"
+import { ATTENDING_ROLES } from "@clinics/auth/permissions"
+import { isRegistrationNumber, REGISTRATION_NUMBER_WORDS, type SignatureStrokes } from "@clinics/clinical"
+import type { Db } from "@clinics/db"
+import { member, user } from "@clinics/db/schema/auth"
+import { professionalDrawnSignature, professionalProfile } from "@clinics/db/schema/clinical-forms"
+import { auditEvent } from "@clinics/db/schema/org"
 import { and, asc, desc, eq, inArray, lte } from "drizzle-orm"
 import { requireCanAttend } from "./attending.js"
 import { invalidField, notFound, ServiceError } from "./errors.js"

@@ -3,8 +3,8 @@
 // No importar en tests ni en el barrel de servicios: el padre la conecta a
 // seed-dev. Purge: la fila vive en channel_connection (purge de ese dueño);
 // mailbox_oauth_state no se sella (solo runtime, TTL 10 min).
-import type { Db } from "@odentia/db"
-import { channelConnection } from "@odentia/db/schema/crm"
+import type { Db } from "@clinics/db"
+import { channelConnection } from "@clinics/db/schema/crm"
 import { and, eq } from "drizzle-orm"
 
 export async function seedMailbox(

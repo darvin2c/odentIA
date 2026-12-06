@@ -3,7 +3,7 @@
  * pasó del crédito por agente, lo que cubrió el crédito y el impuesto. La
  * suma es exactamente lo que se vio en «Ver cada acción».
  */
-import { EmptyState } from "@odentia/ui-patterns"
+import { EmptyState } from "@shared/ui-patterns"
 import { activeOrgLocale, activeOrgTimeZone } from "../../lib/locale"
 import { formatMicros, formatPlanMoney } from "./money"
 

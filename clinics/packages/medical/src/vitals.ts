@@ -1,4 +1,4 @@
-import { CORE_VITAL_KEYS, type VitalSignKey } from "@odentia/clinical"
+import { CORE_VITAL_KEYS, type VitalSignKey } from "@clinics/clinical"
 
 /**
  * Los signos vitales del consultorio (decisión 6 del issue 229): los de

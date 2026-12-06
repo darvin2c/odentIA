@@ -1,4 +1,4 @@
-import { TREATMENT_KINDS } from "@odentia/dental"
+import { TREATMENT_KINDS } from "@clinics/dental"
 import { expect, it } from "vitest"
 import { assertFormSchema } from "../clinical-forms.js"
 import { DENTAL_FORMS } from "./forms.js"

@@ -3,8 +3,8 @@
  * botón. El marco es el `AuthSplit` real: es lo que la pantalla ya pinta mientras
  * carga, con sus enlaces legales (`AuthLegal`, solo enlaces).
  */
-import { Skeleton } from "@odentia/ui"
-import { AuthSplit, SkeletonRegion } from "@odentia/ui-patterns"
+import { Skeleton } from "@shared/ui"
+import { AuthSplit, SkeletonRegion } from "@shared/ui-patterns"
 import { AuthLegal } from "../../lib/auth-screens"
 import { TextSm } from "./page-loading"
 

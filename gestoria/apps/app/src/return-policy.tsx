@@ -8,8 +8,8 @@ import {
   RadioGroupItem,
   Textarea,
   toast,
-} from "@odentia/ui"
-import { Switch } from "@odentia/ui/components/switch"
+} from "@shared/ui"
+import { Switch } from "@shared/ui/components/switch"
 import {
   AiSuggestion,
   ErrorState,
@@ -19,7 +19,7 @@ import {
   SkeletonRegion,
   useAppForm,
   useFormSurface,
-} from "@odentia/ui-patterns"
+} from "@shared/ui-patterns"
 import { useStore } from "@tanstack/react-form"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { Link } from "@tanstack/react-router"

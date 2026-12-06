@@ -7,8 +7,8 @@ import {
   type PlatformLlm,
   resolveLlmSpec,
   withAiMeter,
-} from "@odentia/agent"
-import type { AccountApp } from "@odentia/auth"
+} from "@clinics/agent"
+import type { AccountApp } from "@clinics/auth"
 import {
   appEvent,
   CONTRACT_MAX_BODY_BYTES,
@@ -18,9 +18,9 @@ import {
   helpAskQuestion,
   helpFeedback,
   stateQuestion,
-} from "@odentia/contract"
-import { verifySignedMessage } from "@odentia/contract/signing"
-import type { Db } from "@odentia/db"
+} from "@shared/contract"
+import { verifySignedMessage } from "@shared/contract/signing"
+import type { Db } from "@clinics/db"
 import {
   type AppContractPeer,
   answerAppHelp,
@@ -30,7 +30,7 @@ import {
   receiveAppEvent,
   recordAppAiUsage,
   type Storage,
-} from "@odentia/services"
+} from "@clinics/services"
 import type { Context } from "hono"
 import { errorBody } from "../lib/error.js"
 import { readLimited } from "./account-review.js"

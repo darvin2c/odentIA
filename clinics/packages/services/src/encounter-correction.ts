@@ -11,16 +11,16 @@
  * el consentimiento firmado no se deshacen aquí: la vista previa lo dice. La pieza sale de las
  * piezas de la atención si ya no le queda nada en ella.
  */
-import type { Db } from "@odentia/db"
+import type { Db } from "@clinics/db"
 import {
   encounterDiagnosis,
   encounterPlanItem,
   encounterProcedure,
   encounterSite,
   treatmentPlanItem,
-} from "@odentia/db/schema/clinical"
-import { consentDocument } from "@odentia/db/schema/clinical-forms"
-import { auditEvent } from "@odentia/db/schema/org"
+} from "@clinics/db/schema/clinical"
+import { consentDocument } from "@clinics/db/schema/clinical-forms"
+import { auditEvent } from "@clinics/db/schema/org"
 import { and, eq, inArray, isNull, ne, notInArray } from "drizzle-orm"
 import type { BudgetActorOpts } from "./budgets.js"
 import { diagnosisTitlesOf } from "./diagnosis-codes.js"

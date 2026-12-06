@@ -1,5 +1,5 @@
-import { canAccess, canAccessAny, platformPathPermission, seesBilling } from "@odentia/auth/permissions"
-import { isClinicalProduct, productWords } from "@odentia/clinical"
+import { canAccess, canAccessAny, platformPathPermission, seesBilling } from "@clinics/auth/permissions"
+import { isClinicalProduct, productWords } from "@clinics/clinical"
 import {
   AccessLinkPasswordGate,
   type ClinicAgreementStatus,
@@ -16,7 +16,7 @@ import {
   type PlaceAlert,
   PlaceSwitcher,
   SideDockProvider,
-} from "@odentia/ui-patterns"
+} from "@shared/ui-patterns"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import {
   createFileRoute,

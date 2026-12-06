@@ -1,4 +1,4 @@
-import { Button, FormattedText, FormattedTextEditor } from "@odentia/ui"
+import { Button, FormattedText, FormattedTextEditor } from "@shared/ui"
 import type { Meta, StoryObj } from "@storybook/react"
 import { SparklesIcon } from "lucide-react"
 import { useState } from "react"

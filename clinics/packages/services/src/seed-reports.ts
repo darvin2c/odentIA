@@ -10,11 +10,11 @@
  * de demostración (ayer, hoy y mañana).
  */
 import { randomUUID } from "node:crypto"
-import type { MedicationEntry } from "@odentia/clinical"
-import { expenseReceiptType, findMedication, includedTaxCents, medicalLeaveEnd, NO_RECEIPT_TYPE } from "@odentia/clinical"
-import type { Db } from "@odentia/db"
-import { appointment } from "@odentia/db/schema/agenda"
-import { scheduleBlock } from "@odentia/db/schema/availability"
+import type { MedicationEntry } from "@clinics/clinical"
+import { expenseReceiptType, findMedication, includedTaxCents, medicalLeaveEnd, NO_RECEIPT_TYPE } from "@clinics/clinical"
+import type { Db } from "@clinics/db"
+import { appointment } from "@clinics/db/schema/agenda"
+import { scheduleBlock } from "@clinics/db/schema/availability"
 import {
   encounter,
   diagnosisCatalog,
@@ -32,11 +32,11 @@ import {
   treatmentBudgetOption,
   treatmentPlan,
   treatmentPlanItem,
-} from "@odentia/db/schema/clinical"
-import { medicalLeave } from "@odentia/db/schema/clinical-forms"
-import { channelConnection, contact, conversation, message } from "@odentia/db/schema/crm"
-import { expense, expenseRecurring } from "@odentia/db/schema/finance"
-import { organizationPaymentMethod } from "@odentia/db/schema/org-payments"
+} from "@clinics/db/schema/clinical"
+import { medicalLeave } from "@clinics/db/schema/clinical-forms"
+import { channelConnection, contact, conversation, message } from "@clinics/db/schema/crm"
+import { expense, expenseRecurring } from "@clinics/db/schema/finance"
+import { organizationPaymentMethod } from "@clinics/db/schema/org-payments"
 import { and, eq, inArray, sql } from "drizzle-orm"
 import { getOrgLocale } from "./locale.js"
 import { chargeTaxOf, orgTaxes } from "./clinic-taxes.js"

@@ -1,7 +1,7 @@
 process.env.DOCKER_HOST ??= "unix:///mnt/wsl/podman-sockets/odentia.sock"
 
-import { createKairosWriter } from "@odentia/agent"
-import { createOwnerDb, type Db } from "@odentia/db"
+import { createKairosWriter } from "@clinics/agent"
+import { createOwnerDb, type Db } from "@clinics/db"
 import {
   kairosAiUsage,
   kairosItem,
@@ -14,11 +14,11 @@ import {
   saasInboundMessage,
   saasOpportunity,
   saasOutreach,
-} from "@odentia/db/schema/admin-arm"
-import { adminStaff } from "@odentia/db/schema/admin-core"
-import { organization, user } from "@odentia/db/schema/auth"
-import { saasFollowUp } from "@odentia/db/schema/saas-billing"
-import type { MailMessage } from "@odentia/mail"
+} from "@clinics/db/schema/admin-arm"
+import { adminStaff } from "@clinics/db/schema/admin-core"
+import { organization, user } from "@clinics/db/schema/auth"
+import { saasFollowUp } from "@clinics/db/schema/saas-billing"
+import type { MailMessage } from "@shared/mail"
 import {
   KAIROS_TEMPLATE_NOTE,
   type KairosDraftWriter,
@@ -26,7 +26,7 @@ import {
   type KairosImproveWriter,
   type KairosWeeklyWriter,
   ServiceError,
-} from "@odentia/services"
+} from "@clinics/services"
 import { eq } from "drizzle-orm"
 import { migrate } from "drizzle-orm/postgres-js/migrator"
 import { type Context, Hono, type Next } from "hono"

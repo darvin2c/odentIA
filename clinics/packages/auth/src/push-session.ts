@@ -1,4 +1,4 @@
-import type { Db } from "@odentia/db"
+import type { Db } from "@clinics/db"
 import type { BetterAuthPlugin } from "better-auth"
 import { createAuthMiddleware, getSessionFromCtx } from "better-auth/api"
 import { sql } from "drizzle-orm"

@@ -1,4 +1,4 @@
-import { UnsavedDialog, useDraftBlocker } from "@odentia/ui-patterns"
+import { UnsavedDialog, useDraftBlocker } from "@shared/ui-patterns"
 import { useEffect, useRef } from "react"
 
 export function DraftGuard({ dirty }: { dirty: boolean }) {

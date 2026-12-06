@@ -5,19 +5,19 @@
  * la cita y su atención lo trae, y «Qué sigue» decide frase y botón.
  */
 import { randomUUID } from "node:crypto"
-import { scheduleRoom } from "@odentia/db/schema/agenda"
-import { member, user } from "@odentia/db/schema/auth"
-import { automationConsent } from "@odentia/db/schema/automation"
-import { channelConnection, contact, conversation } from "@odentia/db/schema/crm"
+import { scheduleRoom } from "@clinics/db/schema/agenda"
+import { member, user } from "@clinics/db/schema/auth"
+import { automationConsent } from "@clinics/db/schema/automation"
+import { channelConnection, contact, conversation } from "@clinics/db/schema/crm"
 import {
   appointmentPlanItem,
   encounterPlanItem,
   patientContact,
   treatmentBudgetItem,
   treatmentPlanItem,
-} from "@odentia/db/schema/clinical"
-import { opportunity } from "@odentia/db/schema/opportunities"
-import { branch } from "@odentia/db/schema/org"
+} from "@clinics/db/schema/clinical"
+import { opportunity } from "@clinics/db/schema/opportunities"
+import { branch } from "@clinics/db/schema/org"
 import { and, eq, sql } from "drizzle-orm"
 import { expect, it } from "vitest"
 import { createAppointment } from "./appointments.js"
@@ -45,7 +45,7 @@ import { getTreatmentCoordination } from "./treatment-coordination.js"
 import { appDb, ownerDb, setupTestDb } from "./test-setup.js"
 import type { Storage } from "./storage.js"
 import { getWorkspaceHome, type WorkspaceAccess } from "./workspace.js"
-import { withOrgContext } from "@odentia/db"
+import { withOrgContext } from "@clinics/db"
 setupTestDb()
 
 const all = () => true

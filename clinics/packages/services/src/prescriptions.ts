@@ -9,8 +9,8 @@ import {
   type PrescribingSituation,
   type TakenMedication,
   takenMedication,
-} from "@odentia/clinical"
-import type { Db } from "@odentia/db"
+} from "@clinics/clinical"
+import type { Db } from "@clinics/db"
 import {
   diagnosisCatalog,
   encounter,
@@ -21,8 +21,8 @@ import {
   prescription,
   prescriptionItem,
   treatmentPlanItem,
-} from "@odentia/db/schema/clinical"
-import { auditEvent, orgProfile } from "@odentia/db/schema/org"
+} from "@clinics/db/schema/clinical"
+import { auditEvent, orgProfile } from "@clinics/db/schema/org"
 import { and, asc, desc, eq, gte, isNull, or, sql } from "drizzle-orm"
 import { resolveOptionalDiagnosisCode } from "./diagnosis-codes.js"
 import { invalidField, notFound, ServiceError } from "./errors.js"

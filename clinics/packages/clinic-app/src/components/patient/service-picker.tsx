@@ -13,7 +13,7 @@ import {
   SelectItem,
   SelectTrigger,
   SelectValue,
-} from "@odentia/ui"
+} from "@shared/ui"
 import { useQuery } from "@tanstack/react-query"
 import { Link } from "@tanstack/react-router"
 import { type FocusEvent, useId, useMemo, useState } from "react"
@@ -21,8 +21,8 @@ import { ApiError } from "../../lib/api"
 import { usePermission } from "../../lib/crm"
 import { useClinicSpecialties } from "../../lib/clinical-forms"
 import { fetchServices, type ServiceCatalogItem, TREATMENT_SCOPE_LABELS } from "../../lib/services"
-import { formatMoney } from "@odentia/clinical"
-import { normalizeSearchText } from "@odentia/ui-patterns"
+import { formatMoney } from "@clinics/clinical"
+import { normalizeSearchText } from "@shared/ui-patterns"
 import { useOrgProfile } from "../../lib/org"
 import { productUi } from "../../product/product-ui"
 

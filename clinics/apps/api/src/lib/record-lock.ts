@@ -1,5 +1,5 @@
-import { type Db, withOrgContext } from "@odentia/db"
-import { type RecordLockState, personRecordLock, recordLockState } from "@odentia/services"
+import { type Db, withOrgContext } from "@clinics/db"
+import { type RecordLockState, personRecordLock, recordLockState } from "@clinics/services"
 import type { Context, MiddlewareHandler } from "hono"
 import { canAccess, orgContextOf } from "./context.js"
 import { errorBody } from "./error.js"

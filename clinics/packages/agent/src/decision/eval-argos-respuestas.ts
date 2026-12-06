@@ -2,7 +2,7 @@
  * Las respuestas correctas del examen de Argos (issue 192, fase 0) sobre la
  * base de desarrollo con su semilla. Uso:
  *
- *   pnpm --filter @odentia/agent eval:argos-respuestas [-- --file=eval/argos-examen.json --org=seed-org-dental-smile --json=salida.json --only=f1,f2]
+ *   pnpm --filter @clinics/agent eval:argos-respuestas [-- --file=eval/argos-examen.json --org=seed-org-dental-smile --json=salida.json --only=f1,f2]
  *
  * Cada pregunta del banco se calcula aquí, sin modelo: con la misma función de
  * Reportes si la cifra ya existe y, si no, con una consulta escrita con las
@@ -15,7 +15,7 @@
  */
 import { readFileSync, writeFileSync } from "node:fs"
 import { resolve } from "node:path"
-import { createAppDb, withOrgContext } from "@odentia/db"
+import { createAppDb, withOrgContext } from "@clinics/db"
 import {
   agendaMinutes,
   budgetAwaitsAnswerSql,
@@ -33,7 +33,7 @@ import {
   listProducts,
   listPromotions,
   reportScope,
-} from "@odentia/services"
+} from "@clinics/services"
 import { sql } from "drizzle-orm"
 import { ownerSolvers } from "./argos-golden/index.js"
 

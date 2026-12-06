@@ -5,7 +5,7 @@
  * compra pedida, «Registrar lo que llegó» y «Copiar el pedido», y en «⋯»
  * «Cerrar con lo recibido» y «Cancelar la compra».
  */
-import { formatMoney } from "@odentia/clinical"
+import { formatMoney } from "@clinics/clinical"
 import {
   Button,
   cn,
@@ -20,8 +20,8 @@ import {
   RadioGroupItem,
   Textarea,
   toast,
-} from "@odentia/ui"
-import { ConfirmDialog, DetailDrawer, DetailSection, FormDrawer, submitForm, useAppForm, useFormSubmitError } from "@odentia/ui-patterns"
+} from "@shared/ui"
+import { ConfirmDialog, DetailDrawer, DetailSection, FormDrawer, submitForm, useAppForm, useFormSubmitError } from "@shared/ui-patterns"
 import { useStore } from "@tanstack/react-form"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { Link } from "@tanstack/react-router"

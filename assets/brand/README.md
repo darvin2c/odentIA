@@ -4,7 +4,7 @@ Firma: odentIA[32], IBM Plex Mono Regular, separación ajustada. «odent» en la
 
 Esta carpeta es la ubicación canónica de la única marca vigente. Las variantes claro, oscuro, negro y blanco son aplicaciones de la misma identidad, no propuestas alternativas. No se conservan exploraciones anteriores.
 
-La interfaz utiliza `Brand` de `@odentia/ui-patterns`; el logotipo completo y el isotipo compacto comparten los trazados aprobados. Los puntos de entrada de panel y plataforma importan `favicon.svg` y `favicon.ico` directamente desde esta carpeta. El SVG del favicon adapta el color al modo claro/oscuro del navegador.
+La interfaz utiliza `Brand` de `@shared/ui-patterns`; el logotipo completo y el isotipo compacto comparten los trazados aprobados. Los puntos de entrada de panel y plataforma importan `favicon.svg` y `favicon.ico` directamente desde esta carpeta. El SVG del favicon adapta el color al modo claro/oscuro del navegador.
 
 `Odentia32-marca.zip` contiene únicamente los archivos de esta carpeta, sin el propio ZIP. Regenerarlo cuando cambie un original, una exportación o esta guía.
 

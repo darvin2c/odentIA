@@ -1,5 +1,5 @@
-import { CLINICAL_PRODUCTS, type ClinicalProduct } from "@odentia/clinical"
-import { Button, toast } from "@odentia/ui"
+import { CLINICAL_PRODUCTS, type ClinicalProduct } from "@clinics/clinical"
+import { Button, toast } from "@shared/ui"
 import {
   AgentMark,
   AgentSurface,
@@ -11,7 +11,7 @@ import {
   SkeletonRegion,
   submitErrorMessage,
   ViewTabs,
-} from "@odentia/ui-patterns"
+} from "@shared/ui-patterns"
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { createFileRoute, getRouteApi, Link } from "@tanstack/react-router"
 import { ArrowRight, ExternalLink } from "lucide-react"

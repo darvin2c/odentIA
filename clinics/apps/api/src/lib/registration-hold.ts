@@ -1,5 +1,5 @@
-import { type Db, withOrgContext } from "@odentia/db"
-import { leaveRegistrationHold, RegistrationHeld } from "@odentia/services"
+import { type Db, withOrgContext } from "@clinics/db"
+import { leaveRegistrationHold, RegistrationHeld } from "@clinics/services"
 
 /**
  * Un alta desde fuera con el documento de alguien que ya está en la clínica

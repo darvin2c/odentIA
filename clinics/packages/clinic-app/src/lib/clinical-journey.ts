@@ -7,8 +7,8 @@
  * verdad y estas funciones solo traducen su contrato a la UI.
  */
 
-import type { FollowUpStatus, ResponsibilityKind } from "@odentia/clinical"
-import { dayMinutesIn, minutesToInstant, zonedDateOf } from "@odentia/ui-patterns"
+import type { FollowUpStatus, ResponsibilityKind } from "@clinics/clinical"
+import { dayMinutesIn, minutesToInstant, zonedDateOf } from "@shared/ui-patterns"
 import type { AppointmentStatus } from "./agenda"
 import { apiFetch } from "./api"
 import type { BudgetLine, BudgetWithTotals } from "./budgets"
@@ -90,7 +90,7 @@ export function instantFromClinicValue(value: string): string | null {
 
 // --- Controles clínicos -----------------------------------------------------
 
-export { FOLLOW_UP_STATUSES, type FollowUpStatus } from "@odentia/clinical"
+export { FOLLOW_UP_STATUSES, type FollowUpStatus } from "@clinics/clinical"
 
 export const FOLLOW_UP_STATUS_LABELS: Record<FollowUpStatus, string> = {
   pendiente: "Pendiente",
@@ -490,8 +490,8 @@ export function cancelPrescriptionApi(
 
 // --- Responsables -----------------------------------------------------------
 
-// La lista vive en `@odentia/clinical`, la misma que valida el servidor.
-export { RESPONSIBILITY_KINDS, type ResponsibilityKind } from "@odentia/clinical"
+// La lista vive en `@clinics/clinical`, la misma que valida el servidor.
+export { RESPONSIBILITY_KINDS, type ResponsibilityKind } from "@clinics/clinical"
 
 export const RESPONSIBILITY_KIND_LABELS: Record<ResponsibilityKind, string> = {
   representante_legal: "Representante legal",

@@ -1,9 +1,9 @@
 // Solo para pruebas: deja una solicitud como las que llegaban de la web antes del alta libre
 // (ADR 0248). La ruta pública ya no existe, pero el ARM sigue atendiendo las solicitudes que
 // quedaron en la base, y sus pruebas las arman con esto.
-import { type ClinicalProduct, productWords } from "@odentia/clinical"
-import type { Db } from "@odentia/db"
-import { SAAS_WAITLIST_PROFESSIONALS, SAAS_WAITLIST_TOOLS, saasWaitlistRequest } from "@odentia/db/schema/saas-billing"
+import { type ClinicalProduct, productWords } from "@clinics/clinical"
+import type { Db } from "@clinics/db"
+import { SAAS_WAITLIST_PROFESSIONALS, SAAS_WAITLIST_TOOLS, saasWaitlistRequest } from "@clinics/db/schema/saas-billing"
 import { and, eq, inArray, sql } from "drizzle-orm"
 import { z } from "zod"
 import { clientForWaitlistRequest } from "./admin-clients.js"

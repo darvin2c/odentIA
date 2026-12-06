@@ -1,5 +1,5 @@
-import { cn, FieldLabel, RadioGroup, RadioGroupItem } from "@odentia/ui"
-import { ConfirmDialog, submitForm, useAppForm, useFormSubmitError } from "@odentia/ui-patterns"
+import { cn, FieldLabel, RadioGroup, RadioGroupItem } from "@shared/ui"
+import { ConfirmDialog, submitForm, useAppForm, useFormSubmitError } from "@shared/ui-patterns"
 import { useStore } from "@tanstack/react-form"
 import { useMutation } from "@tanstack/react-query"
 import { useEffect } from "react"

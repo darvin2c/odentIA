@@ -6,8 +6,8 @@
  * esqueleto de cada pieza que se carga sola (embudo, comisiones, Lo que viene…)
  * también lo usa esa pieza mientras espera.
  */
-import { seesBilling } from "@odentia/auth/permissions"
-import { cn, Skeleton, Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@odentia/ui"
+import { seesBilling } from "@clinics/auth/permissions"
+import { cn, Skeleton, Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@shared/ui"
 import { Link } from "@tanstack/react-router"
 import { Bot } from "lucide-react"
 import type { ReactNode } from "react"

@@ -14,7 +14,7 @@ import {
   ICE_BREAKERS_MAX,
   setWhatsAppIceBreakers,
   updateWhatsAppProfile,
-} from "@odentia/channels"
+} from "@shared/channels"
 import { and, count, desc, eq } from "drizzle-orm"
 import { z } from "zod"
 import type { Person } from "./account.js"

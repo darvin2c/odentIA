@@ -1,15 +1,15 @@
-import { NewEncounterButton } from "@odentia/clinic-app/components/patient/new-encounter-button"
-import { useMemberName } from "@odentia/clinic-app/lib/crm"
-import { activeOrgLocale, activeOrgTimeZone } from "@odentia/clinic-app/lib/locale"
+import { NewEncounterButton } from "@clinics/clinic-app/components/patient/new-encounter-button"
+import { useMemberName } from "@clinics/clinic-app/lib/crm"
+import { activeOrgLocale, activeOrgTimeZone } from "@clinics/clinic-app/lib/locale"
 import {
   ageYears,
   fetchPatientVitals,
   type PatientFull,
   type VitalsReading,
-} from "@odentia/clinic-app/lib/patients"
-import { QueryErrorState } from "@odentia/clinic-app/lib/query-error"
-import { bodyMassIndex, VITAL_SIGNS, type VitalSignKey, type Vitals } from "@odentia/clinical"
-import { MEDICAL_VITAL_KEYS } from "@odentia/medical"
+} from "@clinics/clinic-app/lib/patients"
+import { QueryErrorState } from "@clinics/clinic-app/lib/query-error"
+import { bodyMassIndex, VITAL_SIGNS, type VitalSignKey, type Vitals } from "@clinics/clinical"
+import { MEDICAL_VITAL_KEYS } from "@clinics/medical"
 import {
   Button,
   ScrollArea,
@@ -19,14 +19,14 @@ import {
   TableHead,
   TableHeader,
   TableRow,
-} from "@odentia/ui"
+} from "@shared/ui"
 import {
   type ChartCategory,
   EmptyState,
   LineChart,
   type LineSeries,
   LoadingState,
-} from "@odentia/ui-patterns"
+} from "@shared/ui-patterns"
 import { useQuery } from "@tanstack/react-query"
 import { Activity } from "lucide-react"
 import { useState } from "react"

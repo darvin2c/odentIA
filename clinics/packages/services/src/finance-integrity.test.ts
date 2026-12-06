@@ -3,11 +3,11 @@
  * debe volver. Cada caso parte de una situación real de caja.
  */
 import { randomUUID } from "node:crypto"
-import type { Db } from "@odentia/db"
-import { member, user } from "@odentia/db/schema/auth"
-import { cashClosure, cashMovement, cashShift } from "@odentia/db/schema/finance"
-import { branch } from "@odentia/db/schema/org"
-import { workspaceNotification } from "@odentia/db/schema/workspace"
+import type { Db } from "@clinics/db"
+import { member, user } from "@clinics/db/schema/auth"
+import { cashClosure, cashMovement, cashShift } from "@clinics/db/schema/finance"
+import { branch } from "@clinics/db/schema/org"
+import { workspaceNotification } from "@clinics/db/schema/workspace"
 import { and, eq, isNull, sql } from "drizzle-orm"
 import { expect, it } from "vitest"
 import { clinicalFixture } from "./clinical-test-fixture.js"

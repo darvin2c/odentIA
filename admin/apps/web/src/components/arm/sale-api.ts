@@ -5,7 +5,7 @@
  * y una mutación las refresca todas a la vez. La ficha misma se lee una sola
  * vez, con el esquema de `client-model.ts`: la venta la toma con `select`.
  */
-import { CLINICAL_PRODUCTS } from "@odentia/clinical"
+import { CLINICAL_PRODUCTS } from "@clinics/clinical"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { useCallback } from "react"
 import { z } from "zod"

@@ -22,7 +22,7 @@ import {
   turnsFromStarts,
   turnsSayTranscript,
   withPauseBridge,
-} from "@odentia/services"
+} from "@clinics/services"
 import { z } from "zod"
 import { reportReplyUse } from "./ai-usage.js"
 import { cachedPrompt, type LlmSpec, viaResponses } from "./llm.js"

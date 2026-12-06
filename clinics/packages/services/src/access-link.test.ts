@@ -7,8 +7,8 @@
  * - Un correo sin cuenta responde igual y no recibe nada.
  * - Crear cuenta con correo exige aceptar los documentos vigentes.
  */
-import { createAuth, LEGAL_VERSION } from "@odentia/auth"
-import type { MailMessage } from "@odentia/mail"
+import { createAuth, LEGAL_VERSION } from "@clinics/auth"
+import type { MailMessage } from "@shared/mail"
 import { sql } from "drizzle-orm"
 import { describe, expect, it } from "vitest"
 import { ownerDb, setupTestDb } from "./test-setup.js"

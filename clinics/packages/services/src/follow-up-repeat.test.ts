@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto"
-import { user } from "@odentia/db/schema/auth"
+import { user } from "@clinics/db/schema/auth"
 import { expect, it } from "vitest"
 import { clinicalFixture } from "./clinical-test-fixture.js"
 import { finalizeEncounter } from "./encounters.js"

@@ -1,4 +1,4 @@
-import type { FilterDef, PageHeaderMenuItem, PageHeaderPrimary, PageHeaderProps } from "@odentia/ui-patterns"
+import type { FilterDef, PageHeaderMenuItem, PageHeaderPrimary, PageHeaderProps } from "@shared/ui-patterns"
 import { Banknote, CalendarCheck, Lock, LogOut, Plus, ShoppingBag, SquarePen } from "lucide-react"
 import type { ReactNode } from "react"
 import { productUi } from "../product/product-ui"

@@ -1,5 +1,5 @@
-import { Badge, Button } from "@odentia/ui"
-import { ConfirmDialog, SubmitButton } from "@odentia/ui-patterns"
+import { Badge, Button } from "@shared/ui"
+import { ConfirmDialog, SubmitButton } from "@shared/ui-patterns"
 import { MapPin } from "lucide-react"
 import { type ReactNode, useState } from "react"
 import { longDay, timeLabel } from "./week-slots"

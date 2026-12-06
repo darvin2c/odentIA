@@ -5,9 +5,9 @@
  * cualquier estado de la suscripción: en solo lectura, en pausa o cancelada
  * se puede ver el plan y registrar el comprobante.
  */
-import { Button } from "@odentia/ui"
-import { EmptyState, ErrorState, PageHeader, submitErrorMessage, SkeletonRegion } from "@odentia/ui-patterns"
-import { seesBilling } from "@odentia/auth/permissions"
+import { Button } from "@shared/ui"
+import { EmptyState, ErrorState, PageHeader, submitErrorMessage, SkeletonRegion } from "@shared/ui-patterns"
+import { seesBilling } from "@clinics/auth/permissions"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { createFileRoute, getRouteApi, useNavigate } from "@tanstack/react-router"
 import { useState } from "react"

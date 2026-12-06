@@ -5,7 +5,7 @@
  * del ledger (atenciones y usos sin atención), como r85. Los lotes no guardan
  * lo que costaron: el valor del inventario es trampa (r87).
  */
-import { listProducts, type ProductListItem } from "@odentia/services"
+import { listProducts, type ProductListItem } from "@clinics/services"
 import { sql } from "drizzle-orm"
 import type { GoldenHelpers, GoldenSolvers } from "./helpers.js"
 

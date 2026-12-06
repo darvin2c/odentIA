@@ -1,5 +1,5 @@
-import { type Db, isReadOnlyRequest, runOutsideReadOnly, withOrgContext } from "@odentia/db"
-import { type ClinicalAccessResource, recordClinicalAccess } from "@odentia/services"
+import { type Db, isReadOnlyRequest, runOutsideReadOnly, withOrgContext } from "@clinics/db"
+import { type ClinicalAccessResource, recordClinicalAccess } from "@clinics/services"
 
 /**
  * Traza de una lectura clínica ya servida. Se registra después de responder

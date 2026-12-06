@@ -1,14 +1,14 @@
 import { randomUUID } from "node:crypto"
-import type { AppEvent } from "@odentia/contract"
-import { type Db, withOrgContext } from "@odentia/db"
-import { member, user } from "@odentia/db/schema/auth"
+import type { AppEvent } from "@shared/contract"
+import { type Db, withOrgContext } from "@clinics/db"
+import { member, user } from "@clinics/db/schema/auth"
 import {
   saasAction,
   saasCharge,
   saasChargeLine,
   saasNotice,
   saasSubscription,
-} from "@odentia/db/schema/saas-billing"
+} from "@clinics/db/schema/saas-billing"
 import { and, asc, eq, inArray, sql } from "drizzle-orm"
 import { beforeAll, describe, expect, it } from "vitest"
 import { replyToSupportCase } from "./admin-support.js"

@@ -7,16 +7,16 @@
  * sola cita y un solo recordatorio. Deshacer un tratamiento lo saca del control; sin ninguno,
  * el control se cancela.
  */
-import { type FinishControl, finishControlTitle } from "@odentia/clinical"
-import type { Db } from "@odentia/db"
+import { type FinishControl, finishControlTitle } from "@clinics/clinical"
+import type { Db } from "@clinics/db"
 import {
   clinicalFollowUp,
   clinicalFollowUpItem,
   encounter,
   serviceCatalog,
   treatmentPlanItem,
-} from "@odentia/db/schema/clinical"
-import { auditEvent } from "@odentia/db/schema/org"
+} from "@clinics/db/schema/clinical"
+import { auditEvent } from "@clinics/db/schema/org"
 import { and, asc, eq, inArray, isNotNull, notInArray, sql } from "drizzle-orm"
 import { zonedTimeToUtc } from "./availability.js"
 import { findOrgLocale } from "./locale.js"

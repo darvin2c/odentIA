@@ -12,7 +12,7 @@ import {
   formatMoney,
   moneyTotalsText,
   unitFor,
-} from "@odentia/clinical"
+} from "@clinics/clinical"
 import {
   Button,
   Field,
@@ -25,8 +25,8 @@ import {
   InputGroupAddon,
   InputGroupInput,
   Skeleton,
-} from "@odentia/ui"
-import { ResourceSelect, useFieldContext, useFieldControl, withFieldGroup } from "@odentia/ui-patterns"
+} from "@shared/ui"
+import { ResourceSelect, useFieldContext, useFieldControl, withFieldGroup } from "@shared/ui-patterns"
 import { useStore } from "@tanstack/react-form"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { Plus, X } from "lucide-react"

@@ -1,4 +1,4 @@
-import { weekDates } from "@odentia/ui-patterns"
+import { weekDates } from "@shared/ui-patterns"
 import type { CashBox } from "./cash"
 import { whatsappLink } from "./customers"
 import type { OrderToDo } from "./home"
@@ -9,7 +9,7 @@ import type { Balance, FacetOption, OrderState, PayChange, StepNext } from "./or
 import { chargeLabel, dayName } from "./orders"
 import type { DeliveryType, PaymentCollection } from "./store"
 
-export { addDays } from "@odentia/ui-patterns"
+export { addDays } from "@shared/ui-patterns"
 
 /**
  * Lo que la pantalla sabe de Despachos (lienzo de Despachos): las entregas de un día o de su

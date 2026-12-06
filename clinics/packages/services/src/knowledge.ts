@@ -1,5 +1,5 @@
-import { clinicalProfileFor, emergencyNumberFor, postalAddressText } from "@odentia/clinical"
-import type { Db } from "@odentia/db"
+import { clinicalProfileFor, emergencyNumberFor, postalAddressText } from "@clinics/clinical"
+import type { Db } from "@clinics/db"
 import {
   agentKnowledgeEntry,
   agentKnowledgeGap,
@@ -7,9 +7,9 @@ import {
   agentLesson,
   type KnowledgeKind,
   type KnowledgeStatus,
-} from "@odentia/db/schema/agent"
-import { serviceCatalog } from "@odentia/db/schema/clinical"
-import { auditEvent, branch, orgProfile } from "@odentia/db/schema/org"
+} from "@clinics/db/schema/agent"
+import { serviceCatalog } from "@clinics/db/schema/clinical"
+import { auditEvent, branch, orgProfile } from "@clinics/db/schema/org"
 import { and, asc, count, desc, eq, gt, inArray, or, sql } from "drizzle-orm"
 import { foldedWordsMatch } from "./search-text.js"
 import { decodeCursor, encodeCursor } from "./cursors.js"

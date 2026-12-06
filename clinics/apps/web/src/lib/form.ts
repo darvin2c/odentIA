@@ -1,4 +1,4 @@
-// Mecánica común de los formularios de la web con TanStack Form (la web no usa `@odentia/ui-patterns`):
+// Mecánica común de los formularios de la web con TanStack Form (la web no usa `@shared/ui-patterns`):
 // el error de cada campo, el rechazo de la API pública repartido por campo y el foco al primero marcado.
 import type { AnyFormApi } from "@tanstack/react-form"
 

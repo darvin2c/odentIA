@@ -1,4 +1,4 @@
-import { Button, Calendar, cn, Popover, PopoverContent, PopoverTrigger } from "@odentia/ui"
+import { Button, Calendar, cn, Popover, PopoverContent, PopoverTrigger } from "@shared/ui"
 import { format } from "date-fns"
 import { es } from "date-fns/locale"
 import { ChevronDown } from "lucide-react"

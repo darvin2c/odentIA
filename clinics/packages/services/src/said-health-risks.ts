@@ -1,6 +1,6 @@
-import { findHabitualMedication, HABITUAL_MEDICATIONS, normalizeDrugText, sameAllergyOnRecord, type HabitualMedicationEntry, medicationClassOf } from "@odentia/clinical"
-import type { Db } from "@odentia/db"
-import { encounter, encounterDictationSuggestion, patientAllergy } from "@odentia/db/schema/clinical"
+import { findHabitualMedication, HABITUAL_MEDICATIONS, normalizeDrugText, sameAllergyOnRecord, type HabitualMedicationEntry, medicationClassOf } from "@clinics/clinical"
+import type { Db } from "@clinics/db"
+import { encounter, encounterDictationSuggestion, patientAllergy } from "@clinics/db/schema/clinical"
 import { and, asc, eq, inArray, sql, type SQL } from "drizzle-orm"
 
 /*

@@ -10,9 +10,9 @@
  * Lo que nadie respondió se cierra solo pasados 30 días de su vigencia.
  */
 import { randomUUID } from "node:crypto"
-import { patient, patientContact, serviceCatalog, treatmentBudget } from "@odentia/db/schema/clinical"
-import { channelConnection, contact } from "@odentia/db/schema/crm"
-import { auditEvent, orgProfile } from "@odentia/db/schema/org"
+import { patient, patientContact, serviceCatalog, treatmentBudget } from "@clinics/db/schema/clinical"
+import { channelConnection, contact } from "@clinics/db/schema/crm"
+import { auditEvent, orgProfile } from "@clinics/db/schema/org"
 import { and, eq, sql } from "drizzle-orm"
 import { expect, it } from "vitest"
 import { sendBudget } from "./budget-send.js"

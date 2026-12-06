@@ -3,8 +3,8 @@
  * filas de la vista lista. Las vistas y el buscador se pintan reales; el número de
  * atrasados es un dato que aún no llega y no se dibuja.
  */
-import { Skeleton, TabsTrigger } from "@odentia/ui"
-import { FilterBar, ScrollingTabsList, useListSearch } from "@odentia/ui-patterns"
+import { Skeleton, TabsTrigger } from "@shared/ui"
+import { FilterBar, ScrollingTabsList, useListSearch } from "@shared/ui-patterns"
 import { useCan, usePermission } from "../../lib/crm"
 import { ORDER_VIEWS, orderViewOf } from "../../lib/orders"
 import { ordersPrimary } from "../../lib/screen-rules"

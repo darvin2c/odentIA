@@ -4,11 +4,11 @@
  * decimales. La semilla de desarrollo (peruana) no participa.
  */
 import { randomUUID } from "node:crypto"
-import { formatMoney } from "@odentia/clinical"
-import { type Db, withOrgContext } from "@odentia/db"
-import { member, user } from "@odentia/db/schema/auth"
-import { branch } from "@odentia/db/schema/org"
-import { workspaceNotification } from "@odentia/db/schema/workspace"
+import { formatMoney } from "@clinics/clinical"
+import { type Db, withOrgContext } from "@clinics/db"
+import { member, user } from "@clinics/db/schema/auth"
+import { branch } from "@clinics/db/schema/org"
+import { workspaceNotification } from "@clinics/db/schema/workspace"
 import { eq } from "drizzle-orm"
 import { expect, it } from "vitest"
 import { closeCashWindow, createExpense, getCashState, getClosureSheet, getDayMovements } from "./finance.js"

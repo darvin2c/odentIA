@@ -1,5 +1,5 @@
-import type { Db } from "@odentia/db"
-import { automationConsent, type ConsentPurpose } from "@odentia/db/schema/automation"
+import type { Db } from "@clinics/db"
+import { automationConsent, type ConsentPurpose } from "@clinics/db/schema/automation"
 import { and, eq, type SQL, sql } from "drizzle-orm"
 import { MESSAGE_KIND_WORDS } from "./automation-messages.js"
 

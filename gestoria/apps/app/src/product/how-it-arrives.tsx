@@ -1,5 +1,5 @@
-import { readSpans, toPlain } from "@odentia/text-format"
-import { Button, cn, FormattedText, Tabs, TabsContent, TabsList, TabsTrigger } from "@odentia/ui"
+import { readSpans, toPlain } from "@shared/text-format"
+import { Button, cn, FormattedText, Tabs, TabsContent, TabsList, TabsTrigger } from "@shared/ui"
 import { ChevronDown } from "lucide-react"
 import { useState } from "react"
 

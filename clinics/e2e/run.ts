@@ -26,8 +26,8 @@ import { setTimeout as sleep } from "node:timers/promises"
 import { pathToFileURL } from "node:url"
 import { and, eq } from "drizzle-orm"
 import { Agent, request as httpRequest } from "undici"
-import { sendDemoTask } from "@odentia/db"
-import { auditEvent, member, organization, user } from "@odentia/db/schema/index"
+import { sendDemoTask } from "@clinics/db"
+import { auditEvent, member, organization, user } from "@clinics/db/schema/index"
 import { openFixtureDb } from "./fixture-db"
 import {
   E2E_SCRUB_ENV_KEYS,

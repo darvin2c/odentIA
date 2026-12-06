@@ -1,6 +1,6 @@
 // El periodontograma de ejemplo de /periodontograma-digital: una boca sondeada, con bolsas en unas
 // pocas piezas, y la 16 sin sondear, para escribirla como en un primer sondaje. Los números y la propuesta salen de las reglas de la
-// app (`@odentia/dental/periodontal`); la captura sigue la de la app (`capture-state.ts` de
+// app (`@clinics/dental/periodontal`); la captura sigue la de la app (`capture-state.ts` de
 // dental-clinic) para una sola pieza. Datos inventados.
 import {
   emptyPeriodontalTooth,
@@ -10,7 +10,7 @@ import {
   periodontalDentition,
   RECESSION_MAX_MM,
   RECESSION_MIN_MM,
-} from "@odentia/dental/periodontal"
+} from "@clinics/dental/periodontal"
 
 export const DEMO_TOOTH = 16
 export const DEMO_AGE = 45

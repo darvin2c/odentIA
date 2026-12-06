@@ -5,10 +5,10 @@
  * que esto acredita lo que hace odentIA, no la entrega real del correo.
  */
 import { randomUUID } from "node:crypto"
-import type { Db } from "@odentia/db"
-import { channelConnection, contact, contactIdentity, conversation, message } from "@odentia/db/schema/crm"
-import { patientContact, treatmentBudget } from "@odentia/db/schema/clinical"
-import { auditEvent, branch } from "@odentia/db/schema/org"
+import type { Db } from "@clinics/db"
+import { channelConnection, contact, contactIdentity, conversation, message } from "@clinics/db/schema/crm"
+import { patientContact, treatmentBudget } from "@clinics/db/schema/clinical"
+import { auditEvent, branch } from "@clinics/db/schema/org"
 import { and, eq } from "drizzle-orm"
 import { expect, it } from "vitest"
 import { livePersonalLinkToken } from "./booking-links.js"

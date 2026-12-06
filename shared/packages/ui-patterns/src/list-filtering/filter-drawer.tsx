@@ -8,7 +8,7 @@ import {
   DrawerTitle,
   ScrollArea,
   useIsMobile,
-} from "@odentia/ui"
+} from "@shared/ui"
 import { X } from "lucide-react"
 import { common } from "../common.js"
 import { FilterControl, hasFilterValue } from "./filter-control.js"

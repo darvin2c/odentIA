@@ -48,7 +48,7 @@ export function surface(page: Page, name: string | RegExp): Locator {
 }
 
 /**
- * Elige en el `Select` común (`field.SelectField`, `Select` de `@odentia/ui`) por el texto de la
+ * Elige en el `Select` común (`field.SelectField`, `Select` de `@shared/ui`) por el texto de la
  * opción, como `chooseOption` de los recorridos de las clínicas (`clinics/e2e/fixtures.ts`).
  */
 export async function choose(trigger: Locator, option: string | RegExp) {

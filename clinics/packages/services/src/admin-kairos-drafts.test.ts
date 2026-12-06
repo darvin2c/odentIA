@@ -6,10 +6,10 @@ import {
   saasInboundEmail,
   saasOpportunity,
   saasOutreach,
-} from "@odentia/db/schema/admin-arm"
-import { adminAudit } from "@odentia/db/schema/admin-core"
-import { user } from "@odentia/db/schema/auth"
-import { saasFollowUp } from "@odentia/db/schema/saas-billing"
+} from "@clinics/db/schema/admin-arm"
+import { adminAudit } from "@clinics/db/schema/admin-core"
+import { user } from "@clinics/db/schema/auth"
+import { saasFollowUp } from "@clinics/db/schema/saas-billing"
 import { eq, sql } from "drizzle-orm"
 import { beforeAll, describe, expect, it } from "vitest"
 import type { AdminActor } from "./admin-core.js"

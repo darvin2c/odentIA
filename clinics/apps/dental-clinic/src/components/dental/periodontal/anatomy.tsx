@@ -3,9 +3,9 @@
  * frente con su forma, raíces e implante con rosca, y la pieza de la placa,
  * que es la misma corona del odontograma con sus cuatro caras.
  */
-import { toothTypeOf } from "@odentia/dental"
+import { toothTypeOf } from "@clinics/dental"
 import { useId } from "react"
-import { silhouetteFor, zonesFor } from "@odentia/dental/tooth-shapes"
+import { silhouetteFor, zonesFor } from "@clinics/dental/tooth-shapes"
 
 /** Escala del gráfico: 4 px por milímetro hacia la raíz desde el límite del esmalte. */
 export const MM = 4

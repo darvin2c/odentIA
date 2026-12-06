@@ -1,9 +1,9 @@
 import { readFileSync } from "node:fs"
-import type { RegistrationAnswers } from "@odentia/clinical"
-import { withOrgContext } from "@odentia/db"
-import { contact, contactIdentity, conversation, crmTask, message } from "@odentia/db/schema/crm"
-import { patientContact } from "@odentia/db/schema/clinical"
-import { automationConsent } from "@odentia/db/schema/automation"
+import type { RegistrationAnswers } from "@clinics/clinical"
+import { withOrgContext } from "@clinics/db"
+import { contact, contactIdentity, conversation, crmTask, message } from "@clinics/db/schema/crm"
+import { patientContact } from "@clinics/db/schema/clinical"
+import { automationConsent } from "@clinics/db/schema/automation"
 import { randomUUID } from "node:crypto"
 import { expect, it } from "vitest"
 import { getCaseBrief } from "./agent-case-brief.js"
@@ -46,7 +46,7 @@ import { secretsKeyFromEnv } from "./secrets.js"
 import { activeConnectionId, appDb, insertOrg, ownerDb, setupTestDb } from "./test-setup.js"
 import { insertTestPatients } from "./test-patient.js"
 import { and, eq, sql } from "drizzle-orm"
-import { auditEvent } from "@odentia/db/schema/org"
+import { auditEvent } from "@clinics/db/schema/org"
 
 setupTestDb()
 

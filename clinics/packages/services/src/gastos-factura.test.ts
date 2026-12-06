@@ -4,9 +4,9 @@
  * se debía en un momento sale en Reportes › Lo que debes.
  */
 import { randomUUID } from "node:crypto"
-import { treatmentPlanItem } from "@odentia/db/schema/clinical"
-import { cashMovement, expense } from "@odentia/db/schema/finance"
-import { branch } from "@odentia/db/schema/org"
+import { treatmentPlanItem } from "@clinics/db/schema/clinical"
+import { cashMovement, expense } from "@clinics/db/schema/finance"
+import { branch } from "@clinics/db/schema/org"
 import { and, eq, isNull } from "drizzle-orm"
 import { expect, it } from "vitest"
 import { clinicalFixture } from "./clinical-test-fixture.js"

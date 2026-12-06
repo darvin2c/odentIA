@@ -4,7 +4,7 @@
  * agente, lo que no se cobra, y un estimado sacado de lo que la clínica hizo
  * en su prueba.
  */
-import { Button } from "@odentia/ui"
+import { Button } from "@shared/ui"
 import type { Consumption } from "./consumption"
 import { formatMicros, formatPlanMoney } from "./money"
 import { agentName } from "../../lib/agent"

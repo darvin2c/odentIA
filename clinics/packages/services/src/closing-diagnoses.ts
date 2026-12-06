@@ -11,10 +11,10 @@
  * resina), solo si cubre todas las del diagnóstico: una resina O no resuelve
  * una caries OD.
  */
-import { healsAtFollowUp } from "@odentia/clinical"
-import type { Db } from "@odentia/db"
-import { encounterDiagnosis } from "@odentia/db/schema/clinical"
-import { auditEvent } from "@odentia/db/schema/org"
+import { healsAtFollowUp } from "@clinics/clinical"
+import type { Db } from "@clinics/db"
+import { encounterDiagnosis } from "@clinics/db/schema/clinical"
+import { auditEvent } from "@clinics/db/schema/org"
 import { and, eq, inArray, sql } from "drizzle-orm"
 import { diagnosisTitlesOf, namedDiagnosis } from "./diagnosis-codes.js"
 import { productHooks } from "./products.js"

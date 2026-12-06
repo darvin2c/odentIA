@@ -1,5 +1,5 @@
-import { Badge, Button } from "@odentia/ui"
-import { SkeletonRegion } from "@odentia/ui-patterns"
+import { Badge, Button } from "@shared/ui"
+import { SkeletonRegion } from "@shared/ui-patterns"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { useState } from "react"
 import { useReceptionName } from "../../lib/agent-names"

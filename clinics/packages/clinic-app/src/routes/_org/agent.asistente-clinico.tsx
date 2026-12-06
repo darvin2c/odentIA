@@ -1,5 +1,5 @@
-import { Badge } from "@odentia/ui"
-import { Switch } from "@odentia/ui/components/switch"
+import { Badge } from "@shared/ui"
+import { Switch } from "@shared/ui/components/switch"
 import {
   ErrorState,
   PageHeader,
@@ -10,7 +10,7 @@ import {
   useFormSubmit,
   useFormSubmitError,
   SkeletonRegion,
-} from "@odentia/ui-patterns"
+} from "@shared/ui-patterns"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { createFileRoute, Link } from "@tanstack/react-router"
 import type { ReactNode } from "react"

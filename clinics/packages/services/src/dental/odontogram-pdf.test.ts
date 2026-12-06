@@ -5,10 +5,10 @@
  * guardarse. Fuera de Perú no hay firmados: solo el de hoy, en la hoja neutra.
  */
 import { createHash, randomUUID } from "node:crypto"
-import { withOrgContext } from "@odentia/db"
-import { user } from "@odentia/db/schema/auth"
-import { encounter } from "@odentia/db/schema/clinical"
-import { issuedPaper } from "@odentia/db/schema/clinical-forms"
+import { withOrgContext } from "@clinics/db"
+import { user } from "@clinics/db/schema/auth"
+import { encounter } from "@clinics/db/schema/clinical"
+import { issuedPaper } from "@clinics/db/schema/clinical-forms"
 import { and, eq, sql } from "drizzle-orm"
 import { PDFDocument } from "pdf-lib"
 import { afterEach, beforeEach, expect, it } from "vitest"

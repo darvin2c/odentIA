@@ -20,7 +20,7 @@ El motivo y los límites están en `docs/decisions/0104-cargar-los-datos-de-una-
 Todo lo que escribe en producción lo corre la skill, con la aprobación del paso que corresponde, y desde la máquina de quien acompaña:
 
 ```bash
-pnpm --filter @odentia/services import:produccion -- <orden> <slug> [<archivo>] --como <correo>
+pnpm --filter @clinics/services import:produccion -- <orden> <slug> [<archivo>] --como <correo>
 ```
 
 Corre la orden dentro del contenedor de la API por SSH (`vps`), con la base, el almacenamiento y el correo de producción (`clinics/apps/api/src/cli/carga.ts`). El archivo viaja por la conexión: no queda copia en el servidor, ni aunque se corte. Lo de pacientes sale sin nombres (la clave y la fila del archivo); con `--con-nombres`, completo, solo si hace falta. `--como` es el correo de quien carga, del personal de odentIA con rol de administración: el registro queda a su nombre. La respuesta es JSON; un error sale con su motivo.
@@ -87,7 +87,7 @@ Cuando la pidan, pregunta en un solo mensaje lo que falte de esto (lo que ya se 
 Escribe `carta.json` en la carpeta privada de la clínica, fuera del repositorio (`~/odentia-cargas/<clinica>/`, con el nombre de la clínica en minúsculas y guiones), y genera el PDF, que queda junto a él. `date` se pone solo para fechar la carta otro día que hoy:
 
 ```bash
-pnpm --filter @odentia/services import:carta -- <carpeta>/carta.json
+pnpm --filter @clinics/services import:carta -- <carpeta>/carta.json
 ```
 
 ```jsonc
@@ -121,7 +121,7 @@ Los comandos se escriben desde la raíz del repositorio, con el archivo primero;
 
 1. **Ver el archivo:**
    ```bash
-   pnpm --filter @odentia/services import:peek -- <carpeta>/pacientes.xlsx
+   pnpm --filter @clinics/services import:peek -- <carpeta>/pacientes.xlsx
    ```
    - De un Excel dice sus hojas. Para ver otra hoja que no sea la primera, agrega `--sheet "<hoja>"`.
    - Dice en qué fila encontró los encabezados. Si se equivoca, indica la correcta con `--header <fila>`.
@@ -131,7 +131,7 @@ Los comandos se escriben desde la raíz del repositorio, con el archivo primero;
    - Una fecha con forma `99999` es una fecha de Excel y se lee sola.
 3. **Preparar el plan:**
    ```bash
-   pnpm --filter @odentia/services import:prepare -- <carpeta>/mapa.json --today AAAA-MM-DD
+   pnpm --filter @clinics/services import:prepare -- <carpeta>/mapa.json --today AAAA-MM-DD
    ```
    Escribe `plan.json` e `informe.md` junto al mapa y resume en pantalla lo que entra, lo que queda fuera y lo que hay que revisar, sin datos de personas. Si el mapa nombra una columna que el archivo no tiene, lo dice antes de leer nada.
 4. **Revisar con la persona**, motivo por motivo:
@@ -190,7 +190,7 @@ La víspera de empezar a agendar en odentIA, con los pacientes y la configuraci�
      "overrides": { "c-1a2b3c": { "skip": "La clínica la canceló por teléfono" } }
    }
    ```
-3. **Preparar** con `pnpm --filter @odentia/services import:citas -- <carpeta>/citas.mapa.json`. Escribe `citas.json` y resume, sin datos de pacientes: cuántas entran, de qué días, quién atiende (con su correo o sin él) y lo que queda fuera con su motivo (cancelada o atendida, antes del corte, sin hora, quien atiende sin su correo en el mapa).
+3. **Preparar** con `pnpm --filter @clinics/services import:citas -- <carpeta>/citas.mapa.json`. Escribe `citas.json` y resume, sin datos de pacientes: cuántas entran, de qué días, quién atiende (con su correo o sin él) y lo que queda fuera con su motivo (cancelada o atendida, antes del corte, sin hora, quien atiende sin su correo en el mapa).
 4. **Ensayar en producción** con `citas-ensayo`, fuera del horario de atención: mientras corre, la agenda de esos profesionales espera (unos 30 segundos por cada 1 000 citas). Por cita, dice:
    - `nueva`: entra.
    - `espera`: quien atiende todavía no aceptó su invitación. Dice cuándo vence y su primera cita. Cuando acepte: primero se vuelve a cargar la configuración (`cargar` con el mismo `clinica.json`), que le pone su horario, y después se repite este plan; sin su horario, sus citas salen `error` por estar fuera de horario. Si la invitación venció, esa misma carga de la configuración la reenvía.
@@ -207,7 +207,7 @@ La víspera de empezar a agendar en odentIA, con los pacientes y la configuraci�
 
 Entra el **neto** por persona, moneda y sede: lo que debe o lo que tiene a favor. Nunca el historial de pagos. Se piden la víspera, junto con el **total que el sistema anterior dice** que le deben y que tiene a favor, por moneda.
 
-1. `pnpm --filter @odentia/services import:balances -- <balances.mapa.json>` escribe `balances.json` y muestra el cuadre.
+1. `pnpm --filter @clinics/services import:balances -- <balances.mapa.json>` escribe `balances.json` y muestra el cuadre.
 2. `balances-preview <slug> balances.json` con `import:produccion`: no guarda nada.
 3. El plan para la clínica dice, por moneda y sin sumar monedas: lo que entra, lo que queda fuera con su motivo, el total del sistema anterior, y cuántas personas salen desde el primer día en «más de 30 días» y en el cobro pendiente. La clínica lo aprueba.
 4. `balances-apply <slug> balances.json`: entran todos o ninguno; con una fila que no pueda entrar no carga nada. No envía mensajes.
@@ -243,7 +243,7 @@ Entra el **neto** por persona, moneda y sede: lo que debe o lo que tiene a favor
 Se escribe `clinica.fuente.json` en la carpeta privada de la clínica con lo que envió, y el comando arma el plan y su PDF:
 
 ```bash
-pnpm --filter @odentia/services import:clinica -- <carpeta>/clinica.fuente.json --numero 1
+pnpm --filter @clinics/services import:clinica -- <carpeta>/clinica.fuente.json --numero 1
 ```
 
 Deja `clinica.json` (el plan, con el logo y la hoja dentro) y `plan-de-carga-<n>.pdf`. Falla, antes de llegar a producción, si un servicio no está en la biblioteca o no tiene el código obligatorio del país, si la dirección de una sede no es válida para el país (en el Perú el departamento va como código, `PE-LMA` para Lima Metropolitana, con el distrito en `city` y la provincia en `district`) o si algo cobra en una moneda que la clínica no tiene (otra moneda va en `identity.secondCurrency` con su `exchangeRate`). El formato es `clinicSetupPlanSchema` (`clinics/packages/services/src/clinic-setup-plan.ts`); en la fuente, el logo y la hoja van como `{ "path": "mejoradas/logo.png" }` y se agrega `review` (lo que llegó, las imágenes, lo que no se carga y lo que hay que decidir), que solo va al PDF.
@@ -264,7 +264,7 @@ Con `import:produccion`: `ensayo` dice, área por área, qué se crea, qué se a
 Se escribe `informe-<n>.json` (formato `progressReportSchema`, `clinics/packages/services/src/clinic-progress-report.ts`) solo con lo hecho y comprobado, y se arma el PDF para revisarlo:
 
 ```bash
-pnpm --filter @odentia/services import:informe -- <carpeta>/informe-2.json --plan <carpeta>/clinica.json
+pnpm --filter @clinics/services import:informe -- <carpeta>/informe-2.json --plan <carpeta>/clinica.json
 ```
 
 Va a alguien del equipo de la clínica o con su invitación, y responde a quien acompaña, con su correo de odentia32.com (o del producto). Después de cargar la configuración, `--plan` escribe en el informe el detalle de lo que se cargó (`sections`): la empresa con su RUC, cada sede, cada servicio con su código y su precio, cada gasto, cada medio de pago y lo que responde el asistente. Ese detalle sale del plan cargado, no se escribe a mano, y reemplaza la tabla «Lo que usamos». Sin datos de pacientes (solo cifras), sin documentos ni teléfonos, sin promesas. Los números de la propia clínica (su RUC, su teléfono de urgencias y el de su sede) sí van, en el detalle. Aprobado, `informe-ver` dice a quién va y si ese número ya salió, e `informe-enviar` lo envía desde el servidor (desde la máquina de quien acompaña, el correo de producción no conecta). El mismo número no sale dos veces, y el PDF tal como salió queda en la administración, ficha de la clínica › «Carga». Un informe que salió por otra vía se registra con `informe-registrar`, sin enviarlo. «Salió» es que el correo lo aceptó: si rebota, el aviso llega al buzón de soporte; no se sabe si lo abrió.

@@ -5,7 +5,7 @@
  * gabinete en el consultorio). Cada cambio se guarda al momento y lo confirma el
  * aviso flotante; el principal no se desactiva.
  */
-import { Badge, Button, Skeleton, toast } from "@odentia/ui"
+import { Badge, Button, Skeleton, toast } from "@shared/ui"
 import {
   ConfirmDialog,
   RowActions,
@@ -13,7 +13,7 @@ import {
   submitForm,
   useAppForm,
   useFormSubmitError,
-} from "@odentia/ui-patterns"
+} from "@shared/ui-patterns"
 import { useStore } from "@tanstack/react-form"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { Plus } from "lucide-react"

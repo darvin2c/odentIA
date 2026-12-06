@@ -5,8 +5,8 @@
  * a correr cada vez, siempre al día), se descarga en CSV, se sigue con otro
  * orden o grupo y se ve con otro periodo o sede sin llamar otra vez al modelo.
  */
-import type { Db } from "@odentia/db"
-import { reportPin, reportQuestion, REPORT_PIN_LIMIT } from "@odentia/db/schema/reports"
+import type { Db } from "@clinics/db"
+import { reportPin, reportQuestion, REPORT_PIN_LIMIT } from "@clinics/db/schema/reports"
 import { and, eq, isNotNull, sql } from "drizzle-orm"
 import { argosColumnLabels, isArgosHiddenColumn } from "./argos-answer.js"
 import { type ArgosPeriodSpec, type ArgosResolvedPeriod, bindArgosPeriod, findArgosBranch, listArgosBranches, resolveArgosPeriod } from "./argos-period.js"

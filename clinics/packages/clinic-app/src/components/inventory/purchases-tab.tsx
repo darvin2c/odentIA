@@ -4,8 +4,8 @@
  * números; cada fila dice «Llegó» y «Pago» en palabras y se abre al lado
  * (`?orden=`). Recepción ve lo que llega, sin precios ni pagos.
  */
-import { Button, Spinner } from "@odentia/ui"
-import { DataTable, EmptyState, SkeletonRegion, useListSearch, ViewTabs } from "@odentia/ui-patterns"
+import { Button, Spinner } from "@shared/ui"
+import { DataTable, EmptyState, SkeletonRegion, useListSearch, ViewTabs } from "@shared/ui-patterns"
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query"
 import { type ColumnDef, getCoreRowModel, useReactTable } from "@tanstack/react-table"
 import { ShoppingCart, X } from "lucide-react"

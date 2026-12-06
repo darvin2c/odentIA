@@ -1,9 +1,9 @@
-import type { Db } from "@odentia/db"
+import type { Db } from "@clinics/db"
 import { describe, expect, it, vi } from "vitest"
 import type { AppDeps } from "../app.js"
 
-vi.mock("@odentia/services", async (original) => ({
-  ...(await original<typeof import("@odentia/services")>()),
+vi.mock("@clinics/services", async (original) => ({
+  ...(await original<typeof import("@clinics/services")>()),
   getMyTwoFactor: async () => ({
     enabled: true,
     staff: false,

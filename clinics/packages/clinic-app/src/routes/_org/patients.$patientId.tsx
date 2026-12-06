@@ -1,5 +1,5 @@
-import { canAccess } from "@odentia/auth/permissions"
-import { ErrorState, PageShell } from "@odentia/ui-patterns"
+import { canAccess } from "@clinics/auth/permissions"
+import { ErrorState, PageShell } from "@shared/ui-patterns"
 import { useQuery } from "@tanstack/react-query"
 import { createFileRoute, Outlet, redirect, useChildMatches, useNavigate } from "@tanstack/react-router"
 import { useEffect } from "react"

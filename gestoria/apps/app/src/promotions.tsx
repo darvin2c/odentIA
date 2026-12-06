@@ -1,5 +1,5 @@
-import { Badge, Input, toast } from "@odentia/ui"
-import { ConfirmDialog, EmptyState, ErrorState, LoadingState, ViewTabs } from "@odentia/ui-patterns"
+import { Badge, Input, toast } from "@shared/ui"
+import { ConfirmDialog, EmptyState, ErrorState, LoadingState, ViewTabs } from "@shared/ui-patterns"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { ChevronRight, Pencil, Plus, Square, Tags } from "lucide-react"
 import { useEffect, useRef, useState } from "react"

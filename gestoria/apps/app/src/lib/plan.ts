@@ -1,8 +1,8 @@
-import type { AccountState } from "@odentia/contract"
+import type { AccountState } from "@shared/contract"
 
 /**
  * Lo que la pantalla sabe de «Plan y pagos» (paso B7): lo que la administración dijo de la tienda
- * (datos del acuerdo, `@odentia/contract`) y sus palabras para la persona. Los textos los escribe
+ * (datos del acuerdo, `@shared/contract`) y sus palabras para la persona. Los textos los escribe
  * gestorIA: la administración manda estados, no frases.
  */
 

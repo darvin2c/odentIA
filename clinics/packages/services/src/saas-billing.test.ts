@@ -10,10 +10,10 @@
  * - Rechazar un comprobante pendiente lo cierra con su motivo y libera el cargo.
  */
 import { randomUUID } from "node:crypto"
-import { withOrgContext, type Db } from "@odentia/db"
-import { invitation, member, user } from "@odentia/db/schema/auth"
-import { branch } from "@odentia/db/schema/org"
-import { auditEvent } from "@odentia/db/schema/org"
+import { withOrgContext, type Db } from "@clinics/db"
+import { invitation, member, user } from "@clinics/db/schema/auth"
+import { branch } from "@clinics/db/schema/org"
+import { auditEvent } from "@clinics/db/schema/org"
 import {
   saasCharge,
   saasCommissionSettlement,
@@ -21,7 +21,7 @@ import {
   saasPayment,
   saasSellerCommission,
   saasSubscription,
-} from "@odentia/db/schema/saas-billing"
+} from "@clinics/db/schema/saas-billing"
 import { and, eq } from "drizzle-orm"
 import { expect, it } from "vitest"
 import {

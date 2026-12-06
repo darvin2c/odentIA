@@ -19,8 +19,8 @@ import {
   storeMember,
 } from "@gestoria/db"
 import { startTestDb, type TestDb } from "@gestoria/db/testing"
-import { type AdminRequest, DEMO_STORE_KINDS } from "@odentia/contract"
-import { signMessage } from "@odentia/contract/signing"
+import { type AdminRequest, DEMO_STORE_KINDS } from "@shared/contract"
+import { signMessage } from "@shared/contract/signing"
 import { asc, eq, sql } from "drizzle-orm"
 import { afterAll, beforeAll, describe, expect, it } from "vitest"
 import { receiveAdminRequest } from "../contract-orders.js"

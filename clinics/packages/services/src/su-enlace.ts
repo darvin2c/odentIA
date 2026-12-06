@@ -25,20 +25,20 @@ import {
   registrationFieldApplies,
   type VisitAnswerInput,
   type VisitQuestions,
-} from "@odentia/clinical"
-import type { Db } from "@odentia/db"
-import { appointment, appointmentBookingLink } from "@odentia/db/schema/agenda"
-import { automationLinkToken } from "@odentia/db/schema/automation"
+} from "@clinics/clinical"
+import type { Db } from "@clinics/db"
+import { appointment, appointmentBookingLink } from "@clinics/db/schema/agenda"
+import { automationLinkToken } from "@clinics/db/schema/automation"
 import {
   appointmentPlanItem,
   patient,
   patientDataConsent,
   patientHealthDeclaration,
   patientResponsibility,
-} from "@odentia/db/schema/clinical"
-import { consentDocument } from "@odentia/db/schema/clinical-forms"
-import { contact } from "@odentia/db/schema/crm"
-import { auditEvent, branch } from "@odentia/db/schema/org"
+} from "@clinics/db/schema/clinical"
+import { consentDocument } from "@clinics/db/schema/clinical-forms"
+import { contact } from "@clinics/db/schema/crm"
+import { auditEvent, branch } from "@clinics/db/schema/org"
 import { and, asc, desc, eq, gt, gte, inArray, isNull, lte, or, sql } from "drizzle-orm"
 import { adminRuntime, appointmentRemindersVia, getMessagePermissions, setConsent, setMessageChoice } from "./automation.js"
 import {

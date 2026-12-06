@@ -1,4 +1,4 @@
-import { withOrgContext } from "@odentia/db"
+import { withOrgContext } from "@clinics/db"
 import {
   generateConsentPdf,
   getDocumentSendOptions,
@@ -14,7 +14,7 @@ import {
   saveRecipientEmail,
   sendFinancialDocument,
   sendHealthDocument,
-} from "@odentia/services"
+} from "@clinics/services"
 import type { Context } from "hono"
 import { Hono } from "hono"
 import { z } from "zod"

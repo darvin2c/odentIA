@@ -1,5 +1,5 @@
-import { Button } from "@odentia/ui"
-import { FormDrawer } from "@odentia/ui-patterns"
+import { Button } from "@shared/ui"
+import { FormDrawer } from "@shared/ui-patterns"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { useState } from "react"
 import { useReceptionName } from "../../lib/agent-names"

@@ -4,9 +4,9 @@
  * de caja, deudas por sede y resumen sin contar la apertura como ingreso.
  */
 import { randomUUID } from "node:crypto"
-import type { Db } from "@odentia/db"
-import { branch } from "@odentia/db/schema/org"
-import { member, user } from "@odentia/db/schema/auth"
+import type { Db } from "@clinics/db"
+import { branch } from "@clinics/db/schema/org"
+import { member, user } from "@clinics/db/schema/auth"
 import { expect, it } from "vitest"
 import { clinicalFixture } from "./clinical-test-fixture.js"
 import {

@@ -1,5 +1,5 @@
-import { FDI_ADULT_ROWS, FDI_CHILD_ROWS, isValidTooth } from "@odentia/dental"
-import { Button, Input } from "@odentia/ui"
+import { FDI_ADULT_ROWS, FDI_CHILD_ROWS, isValidTooth } from "@clinics/dental"
+import { Button, Input } from "@shared/ui"
 import { useId, useState } from "react"
 import { OdontogramArchPicker } from "./odontogram-arch"
 

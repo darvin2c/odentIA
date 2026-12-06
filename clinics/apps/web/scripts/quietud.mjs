@@ -8,7 +8,7 @@
 // escena y la posición de cada enlace, botón y campo. Después cambia el ancho a mitad de las
 // animaciones (girar el teléfono) y vuelve a mirar. La ventana muy alta cambia lo que se mide con
 // `vh`: lo que dependa del alto de la pantalla se mira además a mano. Sin rutas, recorre las que enlaza el inicio.
-// Sale con 1 si algo se movió más de 2 px. Usa el Playwright de e2e (`pnpm --filter @odentia/e2e exec
+// Sale con 1 si algo se movió más de 2 px. Usa el Playwright de e2e (`pnpm --filter @clinics/e2e exec
 // playwright install chromium` la primera vez). Mide lo que pasa solo: no reemplaza mirar la página.
 import { createRequire } from "node:module"
 import { fileURLToPath } from "node:url"

@@ -1,5 +1,5 @@
-import type { ProductWords } from "@odentia/clinical"
-import { BrandProvider, Toaster } from "@odentia/ui"
+import type { ProductWords } from "@clinics/clinical"
+import { BrandProvider, Toaster } from "@shared/ui"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { createRootRoute, HeadContent, Outlet, Scripts } from "@tanstack/react-router"
 import { type ReactNode, useEffect, useState } from "react"

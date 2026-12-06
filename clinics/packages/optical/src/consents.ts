@@ -1,4 +1,4 @@
-import type { SuggestedConsentTemplate } from "@odentia/clinical"
+import type { SuggestedConsentTemplate } from "@clinics/clinical"
 
 /**
  * Los consentimientos que vistIA sugiere a una óptica: lo que en el examen o la

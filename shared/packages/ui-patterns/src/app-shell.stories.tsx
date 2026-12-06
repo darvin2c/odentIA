@@ -1,4 +1,4 @@
-import { Badge, Button } from "@odentia/ui"
+import { Badge, Button } from "@shared/ui"
 import type { Meta, StoryObj } from "@storybook/react"
 import { Contact, Inbox, Kanban, Plus, Smile, Tag } from "lucide-react"
 import type { ReactNode } from "react"

@@ -1,4 +1,4 @@
-import { Badge } from "@odentia/ui"
+import { Badge } from "@shared/ui"
 import type { Meta, StoryObj } from "@storybook/react"
 import { useState } from "react"
 import { PersonAvatar } from "./person-avatar.js"

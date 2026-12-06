@@ -5,7 +5,7 @@ import {
   formatDayShort,
   hourLabel,
   zonedDateOf,
-} from "@odentia/ui-patterns"
+} from "@shared/ui-patterns"
 import { ApiError } from "../../lib/api"
 import { activeOrgLocale } from "../../lib/locale"
 

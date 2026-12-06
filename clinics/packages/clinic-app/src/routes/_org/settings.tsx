@@ -1,5 +1,5 @@
-import { canAccessAny, platformPathPermission, seesBilling } from "@odentia/auth/permissions"
-import { PageShell, SectionNav, type SectionNavGroup, type SectionNavItem } from "@odentia/ui-patterns"
+import { canAccessAny, platformPathPermission, seesBilling } from "@clinics/auth/permissions"
+import { PageShell, SectionNav, type SectionNavGroup, type SectionNavItem } from "@shared/ui-patterns"
 import { createFileRoute, Outlet, useRouterState } from "@tanstack/react-router"
 import type { ReactNode } from "react"
 import { SettingsContentSkeleton } from "../../components/skeletons/settings"

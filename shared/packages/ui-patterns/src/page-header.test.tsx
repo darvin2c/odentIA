@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { Sidebar, SidebarContent, SidebarProvider } from "@odentia/ui"
+import { Sidebar, SidebarContent, SidebarProvider } from "@shared/ui"
 import { cleanup, render, screen, within } from "@testing-library/react"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { HeaderUtilitiesProvider, useHeaderCompact } from "./header-utilities.js"

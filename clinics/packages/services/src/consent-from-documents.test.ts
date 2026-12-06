@@ -5,8 +5,8 @@
  * tratamientos que lo piden se elige cuál; no se adivina.
  */
 import { randomUUID } from "node:crypto"
-import { serviceCatalog } from "@odentia/db/schema/clinical"
-import { consentDocument, consentTemplateService } from "@odentia/db/schema/clinical-forms"
+import { serviceCatalog } from "@clinics/db/schema/clinical"
+import { consentDocument, consentTemplateService } from "@clinics/db/schema/clinical-forms"
 import { eq } from "drizzle-orm"
 import { expect, it } from "vitest"
 import {

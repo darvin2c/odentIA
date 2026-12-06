@@ -1,4 +1,4 @@
-import { BRAND_DIGITS, BRAND_NAMES, type BrandId, useBrand } from "@odentia/ui"
+import { BRAND_DIGITS, BRAND_NAMES, type BrandId, useBrand } from "@shared/ui"
 
 /**
  * El logotipo de cada marca: el nombre («odentIA», «latidIA», «vistIA», «gestorIA») en IBM Plex Mono Regular, con la

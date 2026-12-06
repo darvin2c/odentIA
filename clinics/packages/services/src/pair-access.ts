@@ -1,7 +1,7 @@
-import type { Db } from "@odentia/db"
-import { appointment, appointmentBookingLink } from "@odentia/db/schema/agenda"
-import { automationLinkToken } from "@odentia/db/schema/automation"
-import { portalGrant } from "@odentia/db/schema/portal-access"
+import type { Db } from "@clinics/db"
+import { appointment, appointmentBookingLink } from "@clinics/db/schema/agenda"
+import { automationLinkToken } from "@clinics/db/schema/automation"
+import { portalGrant } from "@clinics/db/schema/portal-access"
 import { and, eq, gt, inArray, isNull } from "drizzle-orm"
 import { revokePortalGrant } from "./portal-access.js"
 

@@ -1,6 +1,6 @@
-import { CLINICAL_PRODUCTS, type ClinicalProduct } from "@odentia/clinical"
-import type { Db } from "@odentia/db"
-import { type HelpVideoItem, type HelpVideoSync, syncHelpVideos } from "@odentia/services"
+import { CLINICAL_PRODUCTS, type ClinicalProduct } from "@clinics/clinical"
+import type { Db } from "@clinics/db"
+import { type HelpVideoItem, type HelpVideoSync, syncHelpVideos } from "@clinics/services"
 import { z } from "zod"
 
 /**

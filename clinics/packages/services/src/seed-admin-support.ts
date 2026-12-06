@@ -1,12 +1,12 @@
-import type { Db } from "@odentia/db"
+import type { Db } from "@clinics/db"
 import {
   supportAccessGrant,
   supportCase,
   supportGuideGap,
   supportMessage,
   supportNotice,
-} from "@odentia/db/schema/admin-support"
-import { member } from "@odentia/db/schema/auth"
+} from "@clinics/db/schema/admin-support"
+import { member } from "@clinics/db/schema/auth"
 import { and, asc, eq, inArray } from "drizzle-orm"
 
 /**

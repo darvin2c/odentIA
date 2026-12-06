@@ -1,7 +1,7 @@
 // Solo la lectura del teléfono: la web pública no carga el resto de las piezas comunes.
 
-import { cn } from "@odentia/ui/lib/utils"
-import { internationalText } from "@odentia/ui-patterns/src/phone/phone.ts"
+import { cn } from "@shared/ui/lib/utils"
+import { internationalText } from "@shared/ui-patterns/src/phone/phone.ts"
 import { Check, Play, ShoppingBag } from "lucide-react"
 import {
   type FormEvent,

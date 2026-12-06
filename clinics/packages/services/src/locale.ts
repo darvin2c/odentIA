@@ -7,9 +7,9 @@ import {
   isClinicalProduct,
   type ProductWords,
   productWords,
-} from "@odentia/clinical"
+} from "@clinics/clinical"
 import { sql } from "drizzle-orm"
-import type { Db } from "@odentia/db"
+import type { Db } from "@clinics/db"
 import { notFound, ServiceError } from "./errors.js"
 
 /** Configuración regional efectiva de la organización (`org_profile`). */

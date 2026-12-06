@@ -1,4 +1,4 @@
-import type { PatientRecordCopy } from "@odentia/services"
+import type { PatientRecordCopy } from "@clinics/services"
 import { zipStream } from "./zip-stream.js"
 
 const bytes = (data: Uint8Array) => async () =>

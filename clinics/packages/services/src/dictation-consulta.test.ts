@@ -1,5 +1,5 @@
-import { withOrgContext } from "@odentia/db"
-import { encounter, encounterDictationSuggestion } from "@odentia/db/schema/clinical"
+import { withOrgContext } from "@clinics/db"
+import { encounter, encounterDictationSuggestion } from "@clinics/db/schema/clinical"
 import { eq } from "drizzle-orm"
 import { describe, expect, it } from "vitest"
 import { upsertAgentConfig } from "./agentConfig.js"

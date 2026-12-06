@@ -1,5 +1,5 @@
-import type { PatientGuide } from "@odentia/clinical"
-import { Button, FieldGroup, FieldLegend, FieldSet, Skeleton, toast } from "@odentia/ui"
+import type { PatientGuide } from "@clinics/clinical"
+import { Button, FieldGroup, FieldLegend, FieldSet, Skeleton, toast } from "@shared/ui"
 import {
   DatePickerButton,
   ErrorState,
@@ -9,7 +9,7 @@ import {
   submitForm,
   useAppForm,
   useFormSurface,
-} from "@odentia/ui-patterns"
+} from "@shared/ui-patterns"
 import { useStore } from "@tanstack/react-form"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { Link } from "@tanstack/react-router"

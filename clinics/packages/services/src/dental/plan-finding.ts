@@ -1,6 +1,6 @@
-import type { Db } from "@odentia/db"
-import { planItemFinding } from "@odentia/db/schema/dental"
-import type { DentalSite } from "@odentia/dental"
+import type { Db } from "@clinics/db"
+import { planItemFinding } from "@clinics/db/schema/dental"
+import type { DentalSite } from "@clinics/dental"
 import { and, eq, inArray } from "drizzle-orm"
 import { type SiteColumns, withDentalSite } from "./site.js"
 

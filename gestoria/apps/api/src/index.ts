@@ -1,6 +1,6 @@
 import { createAppDb, createOwnerDb, withSessionLock } from "@gestoria/db"
 import { serve } from "@hono/node-server"
-import { configureMetaGraphVersion } from "@odentia/channels"
+import { configureMetaGraphVersion } from "@shared/channels"
 import { reviewAccountCopies } from "./account.js"
 import { photosModelFromEnv } from "./ai-photos.js"
 import { RELEASE_FILES, urlSource } from "./android-updates.js"

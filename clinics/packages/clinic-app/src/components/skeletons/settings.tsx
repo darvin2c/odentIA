@@ -8,8 +8,8 @@
  * `PageHeader`: por eso aquí el marco es `SettingsPage` y no `PageLoading`, que
  * dentro de un shell omite el título.
  */
-import { cn, Skeleton } from "@odentia/ui"
-import { DataTableSkeleton, PageHeader, type PageHeaderProps, SkeletonRegion } from "@odentia/ui-patterns"
+import { cn, Skeleton } from "@shared/ui"
+import { DataTableSkeleton, PageHeader, type PageHeaderProps, SkeletonRegion } from "@shared/ui-patterns"
 import { Link } from "@tanstack/react-router"
 import { ArrowLeft } from "lucide-react"
 import type { ReactNode } from "react"

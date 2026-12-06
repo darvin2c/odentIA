@@ -5,9 +5,9 @@
  * se indica con `personId`— y la ficha apunta a ella; la base crea su vínculo
  * propio. No pasa por las reglas de `createPatient`: es para preparar datos.
  */
-import type { Db } from "@odentia/db"
-import { patient } from "@odentia/db/schema/clinical"
-import { contact } from "@odentia/db/schema/crm"
+import type { Db } from "@clinics/db"
+import { patient } from "@clinics/db/schema/clinical"
+import { contact } from "@clinics/db/schema/crm"
 import { and, eq } from "drizzle-orm"
 import { joinPatientPerson, PATIENT_IDENTITY_KEYS, patientRowColumns, type PatientRow } from "./patient-identity.js"
 

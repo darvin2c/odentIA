@@ -6,8 +6,8 @@
  * activó la segunda moneda sigue igual.
  */
 import { randomUUID } from "node:crypto"
-import { serviceCatalog } from "@odentia/db/schema/clinical"
-import { cashMovement, expense } from "@odentia/db/schema/finance"
+import { serviceCatalog } from "@clinics/db/schema/clinical"
+import { cashMovement, expense } from "@clinics/db/schema/finance"
 import { and, eq } from "drizzle-orm"
 import { describe, expect, it } from "vitest"
 import { runArgosQuery } from "./argos-query.js"

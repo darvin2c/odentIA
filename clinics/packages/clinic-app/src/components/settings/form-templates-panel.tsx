@@ -1,5 +1,5 @@
 import { productUi } from "../../product/product-ui"
-import { Switch } from "@odentia/ui/components/switch"
+import { Switch } from "@shared/ui/components/switch"
 import {
   Badge,
   Button,
@@ -14,7 +14,7 @@ import {
   SelectTrigger,
   SelectValue,
   toast,
-} from "@odentia/ui"
+} from "@shared/ui"
 import {
   ConfirmDialog,
   EmptyState,
@@ -26,7 +26,7 @@ import {
   useAppForm,
   useFormSurface,
   SkeletonRegion,
-} from "@odentia/ui-patterns"
+} from "@shared/ui-patterns"
 import { useStore } from "@tanstack/react-form"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { Link } from "@tanstack/react-router"

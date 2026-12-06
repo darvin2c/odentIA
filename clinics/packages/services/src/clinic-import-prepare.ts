@@ -17,7 +17,7 @@ import {
   kinshipFromWords,
   normalizePhone,
   SEX_CODES,
-} from "@odentia/clinical"
+} from "@clinics/clinical"
 import { z } from "zod"
 import {
   CLINIC_IMPORT_VERSION,

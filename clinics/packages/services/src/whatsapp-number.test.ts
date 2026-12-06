@@ -3,9 +3,9 @@
  * (ese es el dato declarado, ADR 0027): se deriva de su identidad al leer, para
  * mostrarlo y para no pedirle un teléfono. El BSUID (ADR 0110) no es un número.
  */
-import type { NormalizedInbound } from "@odentia/channels"
-import { withOrgContext } from "@odentia/db"
-import { contact, contactIdentity } from "@odentia/db/schema/crm"
+import type { NormalizedInbound } from "@shared/channels"
+import { withOrgContext } from "@clinics/db"
+import { contact, contactIdentity } from "@clinics/db/schema/crm"
 import { eq, sql } from "drizzle-orm"
 import { expect, it } from "vitest"
 import { createConnection } from "./connections.js"

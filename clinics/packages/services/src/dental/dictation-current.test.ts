@@ -1,4 +1,4 @@
-import type { Db } from "@odentia/db"
+import type { Db } from "@clinics/db"
 import { describe, expect, it } from "vitest"
 // Por el índice, que carga primero los productos (ver `index.ts`).
 import { DENTAL_DICTATION, DICTATION_FINDINGS } from "./index.js"

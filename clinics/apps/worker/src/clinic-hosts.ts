@@ -1,5 +1,5 @@
-import type { Db } from "@odentia/db"
-import { type ClinicHosts, syncClinicHosts } from "@odentia/services"
+import type { Db } from "@clinics/db"
+import { type ClinicHosts, syncClinicHosts } from "@clinics/services"
 
 /** Cada cuánto el worker pone al día la regla de hosts permitidos de cada zona (ADR 0193). */
 export const CLINIC_HOSTS_EVERY_MS = 3_600_000

@@ -1,4 +1,4 @@
-import { Button, cn, Field, FieldLabel, Slider } from "@odentia/ui"
+import { Button, cn, Field, FieldLabel, Slider } from "@shared/ui"
 import { Camera, ImageUp, RotateCw } from "lucide-react"
 import { useCallback, useEffect, useId, useRef, useState } from "react"
 import Cropper, { type Area, type Point } from "react-easy-crop"

@@ -5,10 +5,10 @@
  * atiende), la anterior del mismo tipo, y que nada de esto trabe la atención.
  */
 import { randomUUID } from "node:crypto"
-import { appointment, scheduleRoom } from "@odentia/db/schema/agenda"
-import { encounter, orgSpecialty, serviceCatalog } from "@odentia/db/schema/clinical"
-import { clinicalFormTemplate } from "@odentia/db/schema/clinical-forms"
-import { auditEvent, branch } from "@odentia/db/schema/org"
+import { appointment, scheduleRoom } from "@clinics/db/schema/agenda"
+import { encounter, orgSpecialty, serviceCatalog } from "@clinics/db/schema/clinical"
+import { clinicalFormTemplate } from "@clinics/db/schema/clinical-forms"
+import { auditEvent, branch } from "@clinics/db/schema/org"
 import { and, eq } from "drizzle-orm"
 import { expect, it } from "vitest"
 import {

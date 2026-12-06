@@ -1,4 +1,4 @@
-import { cn, Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@odentia/ui"
+import { cn, Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@shared/ui"
 import { Children, isValidElement, type ReactNode, useRef } from "react"
 
 interface OptionProps {
@@ -57,7 +57,7 @@ export interface ChoiceSelectProps {
 }
 
 /**
- * Selector de la interfaz (`@odentia/ui` Select) con la forma del `<select>`
+ * Selector de la interfaz (`@shared/ui` Select) con la forma del `<select>`
  * nativo: recibe `<option>` y entrega `event.target.value`. Unifica el aspecto,
  * el teclado y el foco de la ficha sin reescribir cada formulario.
  */

@@ -3,7 +3,7 @@
  * requisitos, anulación con motivo, relevo, diagnósticos CIE-10 como entidad
  * y perfil profesional con el que se firma.
  */
-import { isRegistrationNumber, REGISTRATION_NUMBER_WORDS } from "@odentia/clinical"
+import { isRegistrationNumber, REGISTRATION_NUMBER_WORDS } from "@clinics/clinical"
 import { apiFetch } from "./api"
 import type { ConsentNeed } from "./encounter-documents"
 import { activeOrgLocale, activeOrgTimeZone } from "./locale"

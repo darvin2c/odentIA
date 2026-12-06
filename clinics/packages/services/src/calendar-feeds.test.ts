@@ -1,10 +1,10 @@
 /** «Mi calendario» (issue 46, ADR 0082): el enlace, lo que entrega y quién lo usa. */
 import { randomUUID } from "node:crypto"
-import { type Db, withOrgContext } from "@odentia/db"
-import { appointment, calendarFeed, calendarFeedUse, scheduleRoom } from "@odentia/db/schema/agenda"
-import { member, user } from "@odentia/db/schema/auth"
-import { auditEvent, branch } from "@odentia/db/schema/org"
-import { workspaceNotification } from "@odentia/db/schema/workspace"
+import { type Db, withOrgContext } from "@clinics/db"
+import { appointment, calendarFeed, calendarFeedUse, scheduleRoom } from "@clinics/db/schema/agenda"
+import { member, user } from "@clinics/db/schema/auth"
+import { auditEvent, branch } from "@clinics/db/schema/org"
+import { workspaceNotification } from "@clinics/db/schema/workspace"
 import { and, eq } from "drizzle-orm"
 import { describe, expect, it } from "vitest"
 import {

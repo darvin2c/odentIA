@@ -1,5 +1,5 @@
-import { Button } from "@odentia/ui"
-import { PageNotice } from "@odentia/ui-patterns"
+import { Button } from "@shared/ui"
+import { PageNotice } from "@shared/ui-patterns"
 import { Link } from "@tanstack/react-router"
 import { useReceptionName, withReceptionName } from "../../lib/agent-names"
 import { usePermission } from "../../lib/crm"

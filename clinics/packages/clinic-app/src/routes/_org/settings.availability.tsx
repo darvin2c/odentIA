@@ -1,4 +1,4 @@
-import { canAccessAny, platformPathPermission } from "@odentia/auth/permissions"
+import { canAccessAny, platformPathPermission } from "@clinics/auth/permissions"
 import {
   Badge,
   Button,
@@ -8,7 +8,7 @@ import {
   RadioGroupItem,
   Skeleton,
   toast,
-} from "@odentia/ui"
+} from "@shared/ui"
 import {
   ConfirmDialog,
   DataRefreshMarker,
@@ -26,7 +26,7 @@ import {
   submitErrorMessage,
   zonedDateOf,
   SkeletonRegion,
-} from "@odentia/ui-patterns"
+} from "@shared/ui-patterns"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router"
 import { Building2, Plus } from "lucide-react"

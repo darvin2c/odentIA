@@ -1,5 +1,5 @@
 /**
- * `pnpm --filter @odentia/agent eval:search` — mide la búsqueda en la clínica
+ * `pnpm --filter @clinics/agent eval:search` — mide la búsqueda en la clínica
  * (ADR 0021) con el banco `eval/busqueda-clinica.json`: cuántas preguntas
  * encuentran lo correcto primero (y entre los tres primeros) buscando solo por
  * palabras, con el doble `fake` y con el proveedor real de `EMBEDDINGS_*`.
@@ -11,12 +11,12 @@
  */
 import { readFileSync } from "node:fs"
 import { env } from "node:process"
-import { createAppDb, createOwnerDb, type Db, withOrgContext } from "@odentia/db"
-import { member, user } from "@odentia/db/schema/auth"
-import { professionalSchedule } from "@odentia/db/schema/availability"
-import { serviceCatalog } from "@odentia/db/schema/clinical"
-import { orgSpecialty, professionalSpecialty } from "@odentia/db/schema/clinical-forms"
-import { branch } from "@odentia/db/schema/org"
+import { createAppDb, createOwnerDb, type Db, withOrgContext } from "@clinics/db"
+import { member, user } from "@clinics/db/schema/auth"
+import { professionalSchedule } from "@clinics/db/schema/availability"
+import { serviceCatalog } from "@clinics/db/schema/clinical"
+import { orgSpecialty, professionalSpecialty } from "@clinics/db/schema/clinical-forms"
+import { branch } from "@clinics/db/schema/org"
 import {
   createKnowledgeEntry,
   createPromotion,
@@ -30,7 +30,7 @@ import {
   searchPublishedKnowledge,
   librarySpecialtyIds,
   setKnowledgeStatus,
-} from "@odentia/services"
+} from "@clinics/services"
 import { sql } from "drizzle-orm"
 import { migrate } from "drizzle-orm/postgres-js/migrator"
 import { GenericContainer, type StartedTestContainer, Wait } from "testcontainers"

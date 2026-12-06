@@ -1,6 +1,6 @@
-import { type ClinicalProduct, productWords } from "@odentia/clinical"
-import type { Db } from "@odentia/db"
-import type { Mailer } from "@odentia/mail"
+import { type ClinicalProduct, productWords } from "@clinics/clinical"
+import type { Db } from "@clinics/db"
+import type { Mailer } from "@shared/mail"
 import {
   type AdminActor,
   addWaitlistFollowUp,
@@ -13,8 +13,8 @@ import {
   inviteFromWaitlist,
   markInvitationSent,
   ServiceError,
-} from "@odentia/services"
-import { saasPlan } from "@odentia/db/schema/saas-billing"
+} from "@clinics/services"
+import { saasPlan } from "@clinics/db/schema/saas-billing"
 import { eq } from "drizzle-orm"
 import type { Context } from "hono"
 import { Hono } from "hono"

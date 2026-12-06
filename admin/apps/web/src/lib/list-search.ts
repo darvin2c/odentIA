@@ -1,4 +1,4 @@
-import { type ClinicalProduct, isClinicalProduct } from "@odentia/clinical"
+import { type ClinicalProduct, isClinicalProduct } from "@clinics/clinical"
 
 /*
  * Lo que la cola de soporte y la lista de espera leen de la dirección. Cada

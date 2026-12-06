@@ -5,8 +5,8 @@ import {
   PRODUCT_ROLES,
   type OrgRole,
   ROLE_DESCRIPTIONS,
-} from "@odentia/auth/permissions"
-import { Badge, toast } from "@odentia/ui"
+} from "@clinics/auth/permissions"
+import { Badge, toast } from "@shared/ui"
 import {
   ConfirmDialog,
   common,
@@ -22,7 +22,7 @@ import {
   useAppForm,
   useFormSurface,
   useListSearch,
-} from "@odentia/ui-patterns"
+} from "@shared/ui-patterns"
 import { useStore } from "@tanstack/react-form"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { createFileRoute, getRouteApi, Link, useNavigate } from "@tanstack/react-router"
@@ -109,7 +109,7 @@ function stopsAttendingWords(attendance: TeamAttendance | undefined): string {
     .join(" ")
 }
 
-// Los roles de `@odentia/auth`, no una copia.
+// Los roles de `@clinics/auth`, no una copia.
 const ASSIGNABLE_SCHEMA_ROLES = ORG_ROLES
 
 const inviteSchema = z.object({

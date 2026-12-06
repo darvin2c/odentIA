@@ -1,11 +1,11 @@
-import { Button, cn, Dialog, DialogContent, DialogTitle, Input, ScrollArea, Spinner } from "@odentia/ui"
+import { Button, cn, Dialog, DialogContent, DialogTitle, Input, ScrollArea, Spinner } from "@shared/ui"
 import {
   dayMinutesIn,
   hourLabel,
   StatusIcon,
   statusTextClass,
   zonedDateOf,
-} from "@odentia/ui-patterns"
+} from "@shared/ui-patterns"
 import { useQuery } from "@tanstack/react-query"
 import { ArrowLeft, Plus, Search } from "lucide-react"
 import * as React from "react"

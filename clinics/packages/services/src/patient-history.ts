@@ -9,8 +9,8 @@ import {
   LEFT_OUT_DECISIONS,
   planItemStateText,
   sumByCurrency,
-} from "@odentia/clinical"
-import type { Db } from "@odentia/db"
+} from "@clinics/clinical"
+import type { Db } from "@clinics/db"
 import {
   clinicalFollowUp,
   clinicalNote,
@@ -27,10 +27,10 @@ import {
   treatmentBudgetItem,
   treatmentBudgetOption,
   treatmentPlanItem,
-} from "@odentia/db/schema/clinical"
-import { clinicalFormResponse, clinicalOrder, consentDocument } from "@odentia/db/schema/clinical-forms"
-import { user } from "@odentia/db/schema/auth"
-import { orgProfile } from "@odentia/db/schema/org"
+} from "@clinics/db/schema/clinical"
+import { clinicalFormResponse, clinicalOrder, consentDocument } from "@clinics/db/schema/clinical-forms"
+import { user } from "@clinics/db/schema/auth"
+import { orgProfile } from "@clinics/db/schema/org"
 import { and, asc, desc, eq, inArray, isNull, notInArray, type SQL, sql } from "drizzle-orm"
 import { budgetAwaitsAnswerSql, budgetValueOptionSql } from "./budget-awaiting.js"
 import { valueOptionOf } from "./budgets.js"

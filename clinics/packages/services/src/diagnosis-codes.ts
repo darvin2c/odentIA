@@ -27,8 +27,8 @@ import {
   type SelectableDiagnosisSystem,
   ageInYears,
   withoutDiseaseOptions,
-} from "@odentia/clinical"
-import type { Db } from "@odentia/db"
+} from "@clinics/clinical"
+import type { Db } from "@clinics/db"
 import {
   clinicalFollowUp,
   diagnosisCatalog,
@@ -37,9 +37,9 @@ import {
   encounterPlanItem,
   patientCondition,
   treatmentPlanItem,
-} from "@odentia/db/schema/clinical"
-import { clinicalFormResponse } from "@odentia/db/schema/clinical-forms"
-import { auditEvent, orgProfile } from "@odentia/db/schema/org"
+} from "@clinics/db/schema/clinical"
+import { clinicalFormResponse } from "@clinics/db/schema/clinical-forms"
+import { auditEvent, orgProfile } from "@clinics/db/schema/org"
 import { and, asc, count, desc, eq, inArray, isNotNull, isNull, ne, notInArray, or, sql } from "drizzle-orm"
 import { notFound, validation } from "./errors.js"
 import { formDiagnosesOf } from "./form-diagnoses.js"
@@ -908,8 +908,8 @@ export async function setOrgDiagnosisSystem(
   return { diagnosisSystem: system }
 }
 
-// El agente no depende de @odentia/clinical: recibe de aquí lo que necesita para el dictado de práctica.
-export { type DiagnosisSystemKey, findingDiagnosisCode } from "@odentia/clinical"
+// El agente no depende de @clinics/clinical: recibe de aquí lo que necesita para el dictado de práctica.
+export { type DiagnosisSystemKey, findingDiagnosisCode } from "@clinics/clinical"
 
 /**
  * El nombre del catálogo de cada diagnóstico codificado, por lista y código

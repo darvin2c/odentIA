@@ -4,13 +4,13 @@
  * nada peruano. La semilla de desarrollo (peruana) no participa.
  */
 import { randomUUID } from "node:crypto"
-import { type Db, withOrgContext } from "@odentia/db"
-import { seedOdentiaCatalog } from "@odentia/db/dental"
-import { member, user } from "@odentia/db/schema/auth"
-import { odontogramEntry } from "@odentia/db/schema/dental"
-import { patientRegistrationConfig } from "@odentia/db/schema/org"
-import { DEFAULT_REGISTRATION_CONFIG } from "@odentia/clinical"
-import { dentalProfileFor } from "@odentia/dental"
+import { type Db, withOrgContext } from "@clinics/db"
+import { seedOdentiaCatalog } from "@clinics/db/dental"
+import { member, user } from "@clinics/db/schema/auth"
+import { odontogramEntry } from "@clinics/db/schema/dental"
+import { patientRegistrationConfig } from "@clinics/db/schema/org"
+import { DEFAULT_REGISTRATION_CONFIG } from "@clinics/clinical"
+import { dentalProfileFor } from "@clinics/dental"
 import { and, eq, isNull } from "drizzle-orm"
 import { expect, it } from "vitest"
 import {

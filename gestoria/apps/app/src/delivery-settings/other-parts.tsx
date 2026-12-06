@@ -1,4 +1,4 @@
-import { Badge, Button, cn, FieldGroup } from "@odentia/ui"
+import { Badge, Button, cn, FieldGroup } from "@shared/ui"
 import {
   clockMinutes,
   FormDrawer,
@@ -6,7 +6,7 @@ import {
   TimeSelect,
   useAppForm,
   useFormSurface,
-} from "@odentia/ui-patterns"
+} from "@shared/ui-patterns"
 import { Link } from "@tanstack/react-router"
 import {
   AlertTriangle,

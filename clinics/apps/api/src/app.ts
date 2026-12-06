@@ -1,10 +1,10 @@
-import type { KairosWriter, PlatformDecisions, PlatformLlm } from "@odentia/agent"
-import type { AccountApp, Auth } from "@odentia/auth"
-import { BASE_PRODUCT, type ClinicalProduct, configureZodMessages, type DomainProduct, type ProductDomains, TAX_CATEGORIES } from "@odentia/clinical"
-import { type Db, withOrgContext } from "@odentia/db"
-import { message } from "@odentia/db/schema/crm"
-import { auditEvent, branch, orgProfile } from "@odentia/db/schema/org"
-import type { Mailer } from "@odentia/mail"
+import type { KairosWriter, PlatformDecisions, PlatformLlm } from "@clinics/agent"
+import type { AccountApp, Auth } from "@clinics/auth"
+import { BASE_PRODUCT, type ClinicalProduct, configureZodMessages, type DomainProduct, type ProductDomains, TAX_CATEGORIES } from "@clinics/clinical"
+import { type Db, withOrgContext } from "@clinics/db"
+import { message } from "@clinics/db/schema/crm"
+import { auditEvent, branch, orgProfile } from "@clinics/db/schema/org"
+import type { Mailer } from "@shared/mail"
 import {
   accountSupportScreen,
   type AdminChannels,
@@ -56,7 +56,7 @@ import {
   trustedOriginsOn,
   updateBranch,
   updateOrgRegion,
-} from "@odentia/services"
+} from "@clinics/services"
 import { and, eq, getTableColumns, gt, inArray, sql } from "drizzle-orm"
 import { type Context, Hono } from "hono"
 import { cors } from "hono/cors"

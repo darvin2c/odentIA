@@ -1,5 +1,5 @@
-import { withOrgContext } from "@odentia/db"
-import { correctDocumentContext, getPatientDocumentWithHistory } from "@odentia/services"
+import { withOrgContext } from "@clinics/db"
+import { correctDocumentContext, getPatientDocumentWithHistory } from "@clinics/services"
 import { Hono } from "hono"
 import { z } from "zod"
 import { orgContextOf } from "../lib/context.js"

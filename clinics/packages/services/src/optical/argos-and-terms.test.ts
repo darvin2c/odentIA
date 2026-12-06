@@ -1,5 +1,5 @@
-import { member, user } from "@odentia/db/schema/auth"
-import { orgProfile } from "@odentia/db/schema/org"
+import { member, user } from "@clinics/db/schema/auth"
+import { orgProfile } from "@clinics/db/schema/org"
 import { eq, sql } from "drizzle-orm"
 import { describe, expect, it } from "vitest"
 import { runArgosQuery } from "../argos-query.js"

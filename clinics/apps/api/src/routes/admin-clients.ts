@@ -1,11 +1,11 @@
-import { fakeKairosWriter, type KairosWriter } from "@odentia/agent"
+import { fakeKairosWriter, type KairosWriter } from "@clinics/agent"
 import {
   CLINICAL_PRODUCTS,
   type ClinicalProduct,
   isClinicalProduct,
   productWords,
-} from "@odentia/clinical"
-import type { Db } from "@odentia/db"
+} from "@clinics/clinical"
+import type { Db } from "@clinics/db"
 import {
   SAAS_ACTIVITY_DIRECTIONS,
   SAAS_ACTIVITY_KINDS,
@@ -21,12 +21,12 @@ import {
   SAAS_WRITE_CHANNELS,
   type SaasClientFileKind,
   saasClient,
-} from "@odentia/db/schema/admin-arm"
-import { saasDemo } from "@odentia/db/schema/admin-demos"
-import { invitation, user } from "@odentia/db/schema/auth"
-import { orgProfile } from "@odentia/db/schema/org"
-import { saasPlan, saasWaitlistRequest } from "@odentia/db/schema/saas-billing"
-import { invitationTemplate, type Mailer } from "@odentia/mail"
+} from "@clinics/db/schema/admin-arm"
+import { saasDemo } from "@clinics/db/schema/admin-demos"
+import { invitation, user } from "@clinics/db/schema/auth"
+import { orgProfile } from "@clinics/db/schema/org"
+import { saasPlan, saasWaitlistRequest } from "@clinics/db/schema/saas-billing"
+import { invitationTemplate, type Mailer } from "@shared/mail"
 import {
   type AdminActor,
   acceptedProposalOfOpenSale,
@@ -110,7 +110,7 @@ import {
   updateClient,
   updateClientContact,
   writeAdminAudit,
-} from "@odentia/services"
+} from "@clinics/services"
 import { and, desc, eq, isNotNull } from "drizzle-orm"
 import type { Context } from "hono"
 import { Hono } from "hono"

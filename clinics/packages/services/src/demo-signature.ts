@@ -2,9 +2,9 @@
  * La firma de las personas de una demo: distinta para cada una y siempre la misma
  * para el mismo nombre. Solo la usan las semillas y las demos para presentar.
  */
-import type { SignatureStrokes } from "@odentia/clinical"
-import type { Db } from "@odentia/db"
-import { professionalDrawnSignature } from "@odentia/db/schema/clinical-forms"
+import type { SignatureStrokes } from "@clinics/clinical"
+import type { Db } from "@clinics/db"
+import { professionalDrawnSignature } from "@clinics/db/schema/clinical-forms"
 
 /** Un número de 0 a 1 que sale siempre igual del nombre. */
 function seedOf(name: string): number {

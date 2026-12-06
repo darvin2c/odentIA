@@ -5,8 +5,8 @@
  * reglas son del servidor (solo Administración, 409 si otra persona ya lo
  * decidió); aquí solo se piden y se dicen.
  */
-import { formatMoney } from "@odentia/clinical"
-import { Button, Input } from "@odentia/ui"
+import { formatMoney } from "@clinics/clinical"
+import { Button, Input } from "@shared/ui"
 import {
   DatePickerButton,
   EmptyState,
@@ -16,7 +16,7 @@ import {
   submitErrorMessage,
   useAppForm,
   useFormSurface,
-} from "@odentia/ui-patterns"
+} from "@shared/ui-patterns"
 import { useStore } from "@tanstack/react-form"
 import { useMutation, useQuery } from "@tanstack/react-query"
 import { type ReactNode, useState } from "react"

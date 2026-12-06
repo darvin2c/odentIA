@@ -10,15 +10,15 @@
  * se comprueba comparando el PDF contra su huella (ADR 0132).
  */
 import { createHmac, timingSafeEqual } from "node:crypto"
-import type { Db } from "@odentia/db"
-import { encounter, prescription } from "@odentia/db/schema/clinical"
+import type { Db } from "@clinics/db"
+import { encounter, prescription } from "@clinics/db/schema/clinical"
 import {
   clinicalOrder,
   consentDocument,
   issuedPaper,
   medicalLeave,
-} from "@odentia/db/schema/clinical-forms"
-import { branch, orgProfile } from "@odentia/db/schema/org"
+} from "@clinics/db/schema/clinical-forms"
+import { branch, orgProfile } from "@clinics/db/schema/org"
 import { and, eq } from "drizzle-orm"
 import { requirePatient } from "./patients.js"
 import { productHooks } from "./products.js"

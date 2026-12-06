@@ -1,7 +1,7 @@
 /**
  * Dominio clínico puro y común a todos los productos: identidad, diagnósticos,
  * consentimientos, dinero y lo que cambia con el país de la clínica
- * (`country-profiles`, ADR 0036). Lo dental está en `@odentia/dental` (ADR 0079).
+ * (`country-profiles`, ADR 0036). Lo dental está en `@clinics/dental` (ADR 0079).
  * Apto para navegador, API y servicios; sin dependencias de servidor.
  */
 

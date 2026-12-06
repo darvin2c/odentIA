@@ -19,13 +19,13 @@ import {
   visitAnswerHasContent,
   visitAnswerSchema,
   visitQuestionsOf,
-} from "@odentia/clinical"
-import type { Db } from "@odentia/db"
-import { appointment } from "@odentia/db/schema/agenda"
-import { user } from "@odentia/db/schema/auth"
-import { encounter } from "@odentia/db/schema/clinical"
-import { appointmentVisitAnswer } from "@odentia/db/schema/clinical-forms"
-import { auditEvent } from "@odentia/db/schema/org"
+} from "@clinics/clinical"
+import type { Db } from "@clinics/db"
+import { appointment } from "@clinics/db/schema/agenda"
+import { user } from "@clinics/db/schema/auth"
+import { encounter } from "@clinics/db/schema/clinical"
+import { appointmentVisitAnswer } from "@clinics/db/schema/clinical-forms"
+import { auditEvent } from "@clinics/db/schema/org"
 import { and, asc, desc, eq, gt, inArray, isNull, lte, ne, or, sql } from "drizzle-orm"
 import { declarantOfContact } from "./clinical.js"
 import { ServiceError, validation } from "./errors.js"

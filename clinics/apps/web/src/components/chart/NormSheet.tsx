@@ -1,5 +1,5 @@
 // El gráfico de la norma (NTS 188), con el mismo dibujo que la pantalla y el PDF firmado de la app
-// (`@odentia/dental/odontogram-sheet`): un SVG por fila. Sin estado: se arma también en el servidor.
+// (`@clinics/dental/odontogram-sheet`): un SVG por fila. Sin estado: se arma también en el servidor.
 import {
   odontogramSheetScene,
   SHEET_CELL,
@@ -7,7 +7,7 @@ import {
   type SheetShape,
   sheetAbbreviation,
   sheetPoints,
-} from "@odentia/dental/odontogram-sheet"
+} from "@clinics/dental/odontogram-sheet"
 import "./norm-sheet.css"
 
 /** Una primitiva en SVG: lo que no dice relleno ni trazo, no lo pinta (como en la app). */

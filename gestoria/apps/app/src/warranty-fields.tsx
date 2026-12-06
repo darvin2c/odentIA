@@ -1,5 +1,5 @@
-import { Input, Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@odentia/ui"
-import { RadioChips } from "@odentia/ui-patterns"
+import { Input, Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@shared/ui"
+import { RadioChips } from "@shared/ui-patterns"
 import { useEffect, useState } from "react"
 import {
   DURATION_PRESETS,

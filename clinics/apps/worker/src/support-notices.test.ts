@@ -1,6 +1,6 @@
-import { withOrgContext } from "@odentia/db"
-import { supportCase, supportNotice } from "@odentia/db/schema/admin-support"
-import { member, user } from "@odentia/db/schema/auth"
+import { withOrgContext } from "@clinics/db"
+import { supportCase, supportNotice } from "@clinics/db/schema/admin-support"
+import { member, user } from "@clinics/db/schema/auth"
 import {
   configurePublicLinks,
   grantSupportAccess,
@@ -8,7 +8,7 @@ import {
   requestSupportAccess,
   sendHelpRequest,
   SUPPORT_REPLY_NOTICE_DELAY_MS,
-} from "@odentia/services"
+} from "@clinics/services"
 import { eq } from "drizzle-orm"
 import { beforeAll, expect, it } from "vitest"
 import { runSupportNoticesTick } from "./support-notices.js"

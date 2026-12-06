@@ -1,8 +1,8 @@
-import type { AppEvent } from "@odentia/contract"
-import type { Db } from "@odentia/db"
-import { type SaasAccountExternalApp, saasAccount } from "@odentia/db/schema/admin-accounts"
-import { type DemoProgress, saasDemo } from "@odentia/db/schema/admin-demos"
-import { type AppPlaceApp, appPlace, appPlaceMember } from "@odentia/db/schema/auth"
+import type { AppEvent } from "@shared/contract"
+import type { Db } from "@clinics/db"
+import { type SaasAccountExternalApp, saasAccount } from "@clinics/db/schema/admin-accounts"
+import { type DemoProgress, saasDemo } from "@clinics/db/schema/admin-demos"
+import { type AppPlaceApp, appPlace, appPlaceMember } from "@clinics/db/schema/auth"
 import { and, eq } from "drizzle-orm"
 
 /**

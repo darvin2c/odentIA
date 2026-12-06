@@ -1,4 +1,4 @@
-import { Checkbox, Field, FieldDescription, FieldError, FieldLabel, Label } from "@odentia/ui"
+import { Checkbox, Field, FieldDescription, FieldError, FieldLabel, Label } from "@shared/ui"
 import type { Meta, StoryObj } from "@storybook/react"
 import * as React from "react"
 import { FormPanel } from "../form/form-panel.js"

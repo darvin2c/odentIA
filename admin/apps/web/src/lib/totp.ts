@@ -3,7 +3,7 @@ export {
   groupedSecret,
   totpDigits,
   totpSecret,
-} from "@odentia/ui-patterns"
+} from "@shared/ui-patterns"
 
 /** El código QR del enlace como imagen SVG (corrección M, margen de 4 módulos de la norma). */
 export async function totpQrDataUrl(uri: string): Promise<string> {

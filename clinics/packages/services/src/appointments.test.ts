@@ -1,7 +1,7 @@
-import { withOrgContext } from "@odentia/db"
-import { user } from "@odentia/db/schema/auth"
-import { serviceCatalog } from "@odentia/db/schema/clinical"
-import { branch } from "@odentia/db/schema/org"
+import { withOrgContext } from "@clinics/db"
+import { user } from "@clinics/db/schema/auth"
+import { serviceCatalog } from "@clinics/db/schema/clinical"
+import { branch } from "@clinics/db/schema/org"
 import { sql } from "drizzle-orm"
 import { beforeAll, expect, it } from "vitest"
 import {
