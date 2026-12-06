@@ -9,8 +9,7 @@ if (!Number.isSafeInteger(build) || build < 1 || build > 2100000000)
   throw new Error("Elige un número de versión de Android entre 1 y 2100000000.")
 const play = process.env.EXPO_PUBLIC_DISTRIBUTION === "play"
 // La misma API que usa la app (`update.ts`): de ahí baja también las actualizaciones por aire.
-// Todavía `servidor.`: pasa a `api.` cuando el túnel apunte `api.` a gestoria-api; ver ADR 0257.
-const api = (preview && process.env.EXPO_PUBLIC_PREVIEW_API) || "https://servidor.gestoria24.com"
+const api = (preview && process.env.EXPO_PUBLIC_PREVIEW_API) || "https://api.gestoria24.com"
 // Solo el ensayo de CI firma con una llave temporal del corredor; lo demás, con la del dueño.
 const certificate =
   preview && process.env.UPDATES_TEST_CERTIFICATE

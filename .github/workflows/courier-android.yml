@@ -278,8 +278,7 @@ jobs:
         run: |
           set -euo pipefail
           # Lo mismo que baja un repartidor en gestoria24.com/android: público, sin llave.
-          # Todavía `servidor.`: pasa a `api.` cuando el túnel apunte `api.` a gestoria-api; ver ADR 0257.
-          url=$(curl -fsS https://servidor.gestoria24.com/api/courier/app-version | node -p "JSON.parse(require('fs').readFileSync(0, 'utf8')).url || ''")
+          url=$(curl -fsS https://api.gestoria24.com/api/courier/app-version | node -p "JSON.parse(require('fs').readFileSync(0, 'utf8')).url || ''")
           if [[ -z "$url" ]]; then echo "::error::Todavía no hay un APK publicado."; exit 1; fi
           curl -fsSL "$url" -o "$RUNNER_TEMP/current.apk"
           published=$(unzip -p "$RUNNER_TEMP/current.apk" assets/fingerprint 2>/dev/null || true)
