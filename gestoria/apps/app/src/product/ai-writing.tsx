@@ -163,6 +163,8 @@ export interface ImproveState {
   better: string | null
   used: string[]
   short: boolean
+  /** La IA respondió sin mejora: por qué quedó como estaba. */
+  kept?: string | null
   pending: boolean
   /** Cuál texto se ve: la mejora o el de la persona («Ver el mío»). */
   view: "better" | "mine"
@@ -277,6 +279,12 @@ export function ImproveInPlace({
         <p role="status" className="flex items-center gap-2 text-sm text-muted-foreground">
           <Sparkles className="size-4 shrink-0 text-primary" aria-hidden />
           Escribe un poco más y te ayudo a ordenarlo.
+        </p>
+      ) : null}
+      {improve.kept && !improve.pending && !better ? (
+        <p role="status" className="flex items-center gap-2 text-sm text-muted-foreground">
+          <Sparkles className="size-4 shrink-0 text-primary" aria-hidden />
+          {improve.kept}
         </p>
       ) : null}
     </div>

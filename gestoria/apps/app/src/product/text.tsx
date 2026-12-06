@@ -34,6 +34,8 @@ export function useImprove(storeId: string, text: string, max?: number, from?: I
   const [better, setBetter] = useState<string | null>(null)
   const [used, setUsed] = useState<string[]>([])
   const [short, setShort] = useState(false)
+  // Sin mejora: lo dice en su lugar (además del aviso), para que se sepa qué pasó.
+  const [kept, setKept] = useState<string | null>(null)
   // «Ver el mío» vuelve a su texto sin perder la mejora.
   const [view, setView] = useState<"better" | "mine">("better")
   const cut = useRef<AbortController | null>(null)
@@ -48,12 +50,13 @@ export function useImprove(storeId: string, text: string, max?: number, from?: I
         setBetter(result.text)
         setUsed(result.used)
         setView("better")
-      } else
-        toast(
-          result.why
-            ? `La IA quería sumar algo que no escribiste (${result.why.toLowerCase()}): queda como estaba.`
-            : "Tu texto ya se lee bien: queda como estaba.",
-        )
+      } else {
+        const why = result.why
+          ? `La IA quería sumar algo que no escribiste (${result.why.toLowerCase()}): queda como estaba.`
+          : "Tu texto ya se lee bien: queda como estaba."
+        setKept(why)
+        toast(why)
+      }
     },
     onError: (error) => {
       if (error instanceof ApiError && error.code === "STOPPED") toast.info(STOPPED_TEXT)
@@ -68,12 +71,14 @@ export function useImprove(storeId: string, text: string, max?: number, from?: I
     better,
     used,
     short,
+    kept,
     view,
     setView,
     clear: () => {
       setBetter(null)
       setUsed([])
       setShort(false)
+      setKept(null)
       setView("better")
     },
     pending: improve.isPending,
@@ -86,6 +91,7 @@ export function useImprove(storeId: string, text: string, max?: number, from?: I
         return
       }
       setShort(false)
+      setKept(null)
       setBetter(null)
       improve.mutate()
     },

@@ -77,13 +77,17 @@ export function PhotoViewer({
   useEffect(() => {
     if (!open) return
     const onKey = (e: KeyboardEvent) => {
-      if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey) return
-      if ((e.target as HTMLElement | null)?.closest("[role=menu],input,textarea")) return
-      if (e.key === "ArrowLeft") goRef.current(atRef.current - 1)
-      else if (e.key === "ArrowRight") goRef.current(atRef.current + 1)
+      if (e.altKey || e.ctrlKey || e.metaKey) return
+      if ((e.target as HTMLElement | null)?.closest("[role=menu],input,textarea,[contenteditable=true]"))
+        return
+      if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return
+      // En captura: el Dialog o un botón con foco no se queda con la flecha antes que el visor.
+      e.preventDefault()
+      e.stopPropagation()
+      goRef.current(atRef.current + (e.key === "ArrowLeft" ? -1 : 1))
     }
-    window.addEventListener("keydown", onKey)
-    return () => window.removeEventListener("keydown", onKey)
+    window.addEventListener("keydown", onKey, true)
+    return () => window.removeEventListener("keydown", onKey, true)
   }, [open])
 
   // La miniatura de la foto que se ve queda a la vista.
