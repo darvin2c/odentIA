@@ -66,10 +66,27 @@ export interface CustomerLine {
   more: string | null
 }
 
+/**
+ * La garantía de un producto como la lee la clienta: su nombre, su plazo y qué le ofrecen. `on` falso:
+ * se vende sin garantía.
+ */
+export interface CustomerWarranty {
+  name: string
+  on: boolean
+  until: string | null
+  text: string
+  more: string | null
+}
+
 /** Lo que lee la clienta: en la tienda en línea, el carrito, su pedido y lo que dice Sofi. */
 export interface CustomerPolicy {
   headline: string | null
   lines: CustomerLine[]
+  /**
+   * La garantía producto por producto (en el pedido y en la ficha, la de lo que compró o mira; reemplaza
+   * la línea de la tienda). Nulo: solo la de la tienda.
+   */
+  warranties?: CustomerWarranty[] | null
   how: string
   rules: string | null
   note: string | null
@@ -100,6 +117,37 @@ export interface PolicyScreen {
   approver: "person" | "sofi"
   customer: CustomerPolicy
   noteProblem: string | null
+  /** «Así lo lee tu clienta»: el texto de las dos páginas de la tienda en línea (tablero 08). */
+  pages: PolicyPages
+}
+
+/** Un bloque del texto de una página: un título o un párrafo, con lo importante entre `**`. */
+export interface PolicyPageBlock {
+  kind: "h" | "p"
+  text: string
+}
+
+/** El texto de las dos páginas, como lo guarda la base. */
+export interface PolicyPageText {
+  returns: PolicyPageBlock[]
+  warranty: PolicyPageBlock[]
+  /** Lo escribió la IA o lo corrigió una persona. */
+  by: "ai" | "person"
+  basis: string
+  missing: string[]
+  writtenBy: string
+  writtenAt: string
+}
+
+export interface PolicyPages {
+  /** Nulo: todavía no hay texto (la IA lo está escribiendo, o no hay IA). */
+  text: PolicyPageText | null
+  /** Si se escribió con la política de hoy; si no, quedó atrás. */
+  current: boolean
+  /** Lo que la clienta va a preguntar y la política no dice (se escribe en la nota). */
+  missing: string[]
+  /** Si la IA está disponible para escribirlo. */
+  ai: boolean
 }
 
 export interface PolicyPreview {

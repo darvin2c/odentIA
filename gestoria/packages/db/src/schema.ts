@@ -5342,6 +5342,31 @@ export const PICKUP_PAYERS = ["customer", "store"] as const
 export const FAULT_OFFERS = ["choice", "exchange_only", "review"] as const
 /** Las partes de la pantalla que la tienda ya revisó (las tres líneas de arriba cuentan como una). */
 export const POLICY_PARTS = ["lines", "fault", "how", "rules", "note"] as const
+/** Cómo recupera la clienta lo que pagó en una devolución: saldo a favor, su dinero o lo elige ella. */
+export const RETURN_MONEY = ["credit", "refund", "choice"] as const
+export type ReturnMoney = (typeof RETURN_MONEY)[number]
+
+/** Un bloque del texto de las páginas de la política: un título o un párrafo (con lo importante entre `**`). */
+export interface PolicyPageBlock {
+  kind: "h" | "p"
+  text: string
+}
+
+/**
+ * El texto largo de las dos páginas de la tienda en línea («Cambios y devoluciones» y «Garantía»):
+ * lo escribe la IA con la política (`by: "ai"`) o lo corrigió una persona (`by: "person"`).
+ * `basis` es la huella de la política con que se escribió: si ya no es la de hoy, el texto quedó
+ * atrás. `missing`: lo que la clienta va a preguntar y la política no dice.
+ */
+export interface PolicyPageText {
+  returns: PolicyPageBlock[]
+  warranty: PolicyPageBlock[]
+  by: "ai" | "person"
+  basis: string
+  missing: string[]
+  writtenBy: string
+  writtenAt: string
+}
 export type PolicyPart = (typeof POLICY_PARTS)[number]
 
 /**
@@ -5445,6 +5470,13 @@ export const storeReturnPolicy = pgTable(
       .default("on_review"),
     /** La nota para la clienta, tal cual (opcional). */
     note: text("note"),
+    /**
+     * Cómo recupera lo que pagó en una devolución. Se guarda también con la devolución apagada, para
+     * que al encenderla vuelva como estaba (`credit_on`/`refund_on` quedan en falso apagada).
+     */
+    returnMoney: text("return_money").$type<ReturnMoney>().notNull().default("credit"),
+    /** El texto de las dos páginas de la política en la tienda en línea; nulo: todavía no hay. */
+    pageText: jsonb("page_text").$type<PolicyPageText>(),
     /** Desde cuándo Sofi la usa («Usar esta política»); nulo: todavía no promete nada. */
     adoptedAt: timestamp("adopted_at", { withTimezone: true }),
     /** Las partes que la tienda ya revisó. */
@@ -5463,7 +5495,7 @@ export const storeReturnPolicy = pgTable(
     ),
     check(
       "store_return_policy_lines_check",
-      sql`${inList("exchange_cost", EXCHANGE_COSTS)} and ${inList("price_up", PRICE_UP_RULES)} and ${inList("price_down", PRICE_DOWN_RULES)} and ${inList("credit_pickup", PICKUP_PAYERS)} and ${inList("refund_pickup", PICKUP_PAYERS)} and ${inList("fault_offer", FAULT_OFFERS)} and ${inList("fault_shipping", PICKUP_PAYERS)} and ${inList("fault_when", REFUND_WHEN)} and ${table.creditDays} between 1 and 365 and ${table.exchangeFeeCents} between 0 and 100000000 and (${table.exchangeCost} <> 'fee' or ${table.exchangeFeeCents} > 0) and (${table.note} is null or char_length(btrim(${table.note})) between 1 and 300) and ${table.reviewed} <@ ${sql.raw(`array[${POLICY_PARTS.map((x) => `'${x}'`).join(",")}]::text[]`)}`,
+      sql`${inList("exchange_cost", EXCHANGE_COSTS)} and ${inList("price_up", PRICE_UP_RULES)} and ${inList("price_down", PRICE_DOWN_RULES)} and ${inList("credit_pickup", PICKUP_PAYERS)} and ${inList("refund_pickup", PICKUP_PAYERS)} and ${inList("fault_offer", FAULT_OFFERS)} and ${inList("fault_shipping", PICKUP_PAYERS)} and ${inList("fault_when", REFUND_WHEN)} and ${inList("return_money", RETURN_MONEY)} and ${table.creditDays} between 1 and 365 and ${table.exchangeFeeCents} between 0 and 100000000 and (${table.exchangeCost} <> 'fee' or ${table.exchangeFeeCents} > 0) and (${table.note} is null or char_length(btrim(${table.note})) between 1 and 300) and ${table.reviewed} <@ ${sql.raw(`array[${POLICY_PARTS.map((x) => `'${x}'`).join(",")}]::text[]`)}`,
     ),
     foreignKey({
       name: "store_return_policy_store_id_fkey",
