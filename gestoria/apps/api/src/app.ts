@@ -390,8 +390,8 @@ import {
   proposeForLoadItem,
   proposeForProduct,
   proposeGroups,
-  stopLook,
   rewriteInput,
+  stopLook,
   useInput,
   useProposal,
 } from "./proposals.js"
