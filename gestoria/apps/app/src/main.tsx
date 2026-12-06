@@ -5,8 +5,10 @@ import {
   AccessLinkPasswordGate,
   applyTheme,
   ErrorState,
+  RouteErrorScreen,
   readStoredTheme,
 } from "@odentia/ui-patterns"
+import { watchNewVersion } from "@odentia/ui-patterns/new-version"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import {
   createRootRoute,
@@ -36,7 +38,7 @@ import { InboxPage } from "./inbox"
 import { IntegrationsPage } from "./integrations"
 import { InventoryPage, inventorySearch } from "./inventory"
 import { IzipayPage } from "./izipay"
-import { authFetch, hasSession, safeNext } from "./lib/account"
+import { AccountUnavailable, authFetch, hasSession, safeNext } from "./lib/account"
 import { ApiError, SignedOut } from "./lib/api"
 import { argosTabOf } from "./lib/argos"
 import { customerSearch } from "./lib/customers"
@@ -405,11 +407,15 @@ const storeChildren = [
 ]
 
 /**
- * Una página que no se pudo abrir (también si la cuenta no respondió al entrar). Reintentar
- * vuelve a comprobar la sesión: `reset` solo limpia el error, `invalidate` vuelve a cargar.
+ * Una página que no se pudo abrir. Lo que dijo el servidor o la cuenta (en español) se muestra y
+ * «Reintentar» vuelve a comprobar la sesión: `reset` limpia el error, `invalidate` vuelve a cargar.
+ * Cualquier otro error (casi siempre una versión nueva con la pestaña abierta) nunca se muestra en
+ * crudo: la misma pantalla que las clínicas (`RouteErrorScreen`), que recarga.
  */
 function RouteError({ error, reset }: { error: unknown; reset: () => void }) {
   const router = useRouter()
+  const known = error instanceof ApiError || error instanceof AccountUnavailable
+  if (!known) return <RouteErrorScreen />
   return (
     <div className="mx-auto max-w-md p-6">
       <ErrorState
@@ -528,6 +534,9 @@ queryClient.getQueryCache().subscribe((event) => {
     )
   }
 })
+
+// Una versión nueva desplegada con la pestaña abierta: se avisa con «Recargar», no se recarga sola.
+watchNewVersion()
 
 const container = document.getElementById("app")
 if (container)
