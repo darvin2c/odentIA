@@ -33,7 +33,7 @@ no se comparte con OpenShip ni con las demás aplicaciones.
   Las pantallas (webs, panel, administración y app de las clínicas de los dos
   productos) son Workers de Cloudflare (ADR 0136-0138, «Las webs en Cloudflare
   Workers»); sus `server.mjs` quedan en el repositorio para volver al VPS.
-- Las webs de marketing (`apps/web`, ADR 0046, 0062 y 0136) no corren en el VPS: son
+- Las webs de marketing (`clinics/apps/web`, ADR 0046, 0062 y 0136) no corren en el VPS: son
   Workers de Cloudflare (ver «Las webs en Cloudflare Workers»). Leen los precios de
   `https://api.<dominio>`; su dirección canónica, su mapa del sitio y sus enlaces a `app.`
   y `api.` salen de `VITE_BASE_DOMAIN`: la canónica es `https://<dominio>`, no `WEB_URL`,
@@ -161,14 +161,14 @@ Pendiente fuera del código, en la cuenta de cada servicio:
 4. R2: `https://*.latidia72.com` en el CORS del bucket de adjuntos.
 5. Correo: `hola@`, `privacidad@` y `soporte@latidia72.com` (Email Routing) y el remitente de los correos. `soporte@` recibe los datos de la carga inicial y lo publican el contrato de encargo y la página de subencargados.
 
-El panel de `app.latidia72.com` y la app de sus clínicas (`apps/medical-clinic`) son
+El panel de `app.latidia72.com` y la app de sus clínicas (`clinics/apps/medical-clinic`) son
 los Workers `latidia-panel` y `latidia-clinicas`, armados con `VITE_BASE_DOMAIN=latidia72.com`,
 `VITE_API_URL=https://api.latidia72.com` y `VITE_PRODUCT=medical` (job `deploy-web`).
 `api.latidia72.com` va por el túnel a la misma API.
 
-La web de `latidia72.com` es la misma `apps/web` con ese build (el Worker `latidia-web`):
+La web de `latidia72.com` es la misma `clinics/apps/web` con ese build (el Worker `latidia-web`):
 solo inicio, precios y las páginas legales
-(`apps/web/src/lib/product-pages.json`); lo demás responde 404. El botón lleva al registro de `app.latidia72.com` (ADR 0248).
+(`clinics/apps/web/src/lib/product-pages.json`); lo demás responde 404. El botón lleva al registro de `app.latidia72.com` (ADR 0248).
 
 ### gestorIA y la cuenta (apagado)
 
@@ -351,20 +351,20 @@ Pendiente fuera del código, como con latidIA:
 6. Administración: «Plan vistIA», empezando con los precios del de latidIA, con «Mostrar en la
    web». Mientras no exista, la web de vistIA dice «Escríbenos» en vez de «Empieza gratis».
 
-El panel de `app.vistia20.com` y la app de sus ópticas (`apps/optical-clinic`) son los Workers
+El panel de `app.vistia20.com` y la app de sus ópticas (`clinics/apps/optical-clinic`) son los Workers
 `vistia-panel` y `vistia-clinicas`, armados con `VITE_BASE_DOMAIN=vistia20.com`,
 `VITE_API_URL=https://api.vistia20.com` y `VITE_PRODUCT=optical`; la web, `vistia-web`, la misma
-`apps/web` con `VITE_PRODUCT=optical` (job `deploy-web`). Todos los armados conocen
+`clinics/apps/web` con `VITE_PRODUCT=optical` (job `deploy-web`). Todos los armados conocen
 `VITE_OPTICAL_DOMAIN=vistia20.com`.
 
-La web de `vistia20.com` sirve sus 22 páginas (`apps/web/src/lib/product-pages.json`); lo demás
+La web de `vistia20.com` sirve sus 22 páginas (`clinics/apps/web/src/lib/product-pages.json`); lo demás
 responde 404, como la de latidIA. Muestra el plan de lista de
 vistIA marcados «Mostrar en la web».
 
 ## Las webs en Cloudflare Workers
 
 Las webs de marketing (ADR 0136) se publican como Workers del plan gratuito,
-`odentia-web`, `latidia-web` y `vistia-web` (`apps/web/wrangler.jsonc`), fuera de OpenShip. El job
+`odentia-web`, `latidia-web` y `vistia-web` (`clinics/apps/web/wrangler.jsonc`), fuera de OpenShip. El job
 `deploy-web` del CI las arma con `WEB_TARGET=cloudflare` y su dominio y las publica al
 pasar las pruebas de main; en un PR solo comprueba que se arman. Leen los precios de
 `https://api.<dominio>` y cada página armada se guarda 30 segundos en la caché de
@@ -400,7 +400,7 @@ y no en `wrangler.jsonc`: wrangler no sabe ponerles Fail open, y publicar sin `r
 las toca. Desde el 2026-11-03 el VPS ya no sirve las webs (sin `web` ni `latidia-web` en el
 compose), así que pasado el límite diario Fail open lleva a un servicio que no existe. Las rutas del túnel de `<dominio>` y `www.<dominio>` se quedan por su DNS.
 Volver al VPS es devolver los dos servicios al compose (el adaptador de Node sigue en
-`apps/web` para `pnpm dev`) y quitar las rutas del Worker.
+`clinics/apps/web` para `pnpm dev`) y quitar las rutas del Worker.
 
 ### El panel y la administración en Workers
 
@@ -430,7 +430,7 @@ Worker y gasta una petición del tope diario de la cuenta: el 15 nov un robot lo
 cayeron todas las pantallas (ADR 0193). En cada zona, una regla personalizada de WAF con Block,
 `Solo los hosts del sistema y de sus clínicas…`, bloquea antes del Worker todo
 `*.<dominio>` que no esté en su lista: los del sistema (`www`, `app`, `admin`, `api`, `media`;
-`SYSTEM_SUBDOMAINS` de `packages/services/src/clinic-hosts.ts`) y uno por cada clínica y demo
+`SYSTEM_SUBDOMAINS` de `clinics/packages/services/src/clinic-hosts.ts`) y uno por cada clínica y demo
 de la base, en el dominio de su producto. Es aparte de «Bloquear robot de escaneo y rutas de
 archivos secretos», que el sistema no toca. La API la pone al día al abrir, renombrar o borrar
 una clínica, con el alta asistida y al pedir o borrar una demo; el worker, al armar o vencer
@@ -506,7 +506,7 @@ Sin CORS, la subida se detiene con un aviso y la tomografía queda a medias. En 
 
 En desarrollo, `infra/dev/storage-init.sh` pone esta misma regla al bucket de
 adjuntos de RustFS, con `https://*.localhost`, y e2e la pone con el dominio de
-cada ejecución (`e2e/stack.ts`): RustFS no da CORS por defecto. `S3_ENDPOINT`
+cada ejecución (`clinics/e2e/stack.ts`): RustFS no da CORS por defecto. `S3_ENDPOINT`
 debe ser una dirección que el navegador alcance, la misma que ya usan las
 imágenes de la galería.
 
@@ -627,8 +627,8 @@ contra el primer padre de la unión que prueba GitHub (el `main` de ahora), no c
 otros PR unieron después. Un cambio de código prueba los paquetes afectados según el grafo de Turbo,
 y las reglas que leen el repositorio entero corren siempre en el job `arquitectura`.
 La imagen de la app se construye solo si cambian `api` o `worker`, y E2E solo si el
-cambio toca algo más que la web de marketing. Un archivo fuera de `apps/`, `packages/`
-y `e2e/` (CI, Dockerfile, infraestructura, raíz) corre todo. No hay entornos por PR:
+cambio toca algo más que la web de marketing. Un archivo fuera de `clinics/`, `admin/`,
+`shared/` y `gestoria/` (CI, Dockerfile, infraestructura, raíz) corre todo. No hay entornos por PR:
 la comprobación de la imagen es lo único que la valida antes de fusionar. Un push a
 `main` que cambia `api` o `worker` ejecuta el CLI oficial
 `openship deploy --commit "$GITHUB_SHA" --watch` solo después de que pasen sus jobs.
@@ -688,7 +688,7 @@ Borrar una demo (y volver a empezar) borra su clínica entera con las comprobaci
 ## CIE-10 del MINSA en producción
 
 Perú trabaja con la CIE-10 del MINSA, la del registro HIS (ADR 0103). Su hoja
-oficial vive en el repositorio (`packages/db/seeds/oficiales/ICD-10-PE/2024-07/`) y
+oficial vive en el repositorio (`clinics/packages/db/seeds/oficiales/ICD-10-PE/2024-07/`) y
 `migrate` la carga en cada despliegue, como la CIE-11: no hay que hacer nada a mano.
 Antes de escribir comprueba su SHA-256 y que venga completa (cada letra de la A a la
 Z, sin la U, y más de 10 000 códigos); si no, no escribe nada y el despliegue se

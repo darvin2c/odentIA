@@ -23,7 +23,7 @@ Todo lo que escribe en producción lo corre la skill, con la aprobación del pas
 pnpm --filter @odentia/services import:produccion -- <orden> <slug> [<archivo>] --como <correo>
 ```
 
-Corre la orden dentro del contenedor de la API por SSH (`vps`), con la base, el almacenamiento y el correo de producción (`apps/api/src/cli/carga.ts`). El archivo viaja por la conexión: no queda copia en el servidor, ni aunque se corte. Lo de pacientes sale sin nombres (la clave y la fila del archivo); con `--con-nombres`, completo, solo si hace falta. `--como` es el correo de quien carga, del personal de odentIA con rol de administración: el registro queda a su nombre. La respuesta es JSON; un error sale con su motivo.
+Corre la orden dentro del contenedor de la API por SSH (`vps`), con la base, el almacenamiento y el correo de producción (`clinics/apps/api/src/cli/carga.ts`). El archivo viaja por la conexión: no queda copia en el servidor, ni aunque se corte. Lo de pacientes sale sin nombres (la clave y la fila del archivo); con `--con-nombres`, completo, solo si hace falta. `--como` es el correo de quien carga, del personal de odentIA con rol de administración: el registro queda a su nombre. La respuesta es JSON; un error sale con su motivo.
 
 | Orden | Qué hace | Escribe |
 |---|---|---|
@@ -72,7 +72,7 @@ Mientras la etapa 4 no tenga carga, solo se pregunta si se puede exportar; no se
 Los datos de las etapas 1 y 2 se piden con una carta en PDF con la marca del producto de la clínica (odentIA o latidIA) y su titular, SALLCA GROUP E.I.R.L. La idea es cargar todo lo que se pueda. Es una carta formal, que trata de usted a quien la recibe.
 - **La primera hoja:** fecha, destinatario, asunto y «De nuestra consideración:». Después, los próximos pasos: entrar y aceptar el contrato de encargo, enviar a soporte en un solo correo los datos de la clínica y la lista de pacientes, y la reunión de implementación. Luego, el tratamiento de su información, incluido que el correo se borra, como máximo, a los 30 días. Cierra con la despedida y la firma de quien acompaña.
 - **Desde la segunda hoja:** el anexo con todo lo que se puede cargar, por área (empresa, sedes, equipo y horarios, servicios, inventario y proveedores, caja y gastos, atención a sus pacientes, canales) y, al final, la lista de pacientes, para que lo reúnan.
-- **El pie de cada hoja** es del remitente (la marca, su web y su titular), nunca de la clínica. El texto vive en `packages/services/src/clinic-import-letter.ts`; no se escribe otro a mano.
+- **El pie de cada hoja** es del remitente (la marca, su web y su titular), nunca de la clínica. El texto vive en `clinics/packages/services/src/clinic-import-letter.ts`; no se escribe otro a mano.
 
 La carta es para clínicas de Perú: pide el RUC y la colegiatura. Le pide aceptar la invitación que le llegó al correo: se entrega cuando la clínica ya está creada en la administración (alta asistida) y su invitación salió. Si todavía no, dilo al entregarla.
 
@@ -113,7 +113,7 @@ El comando dice cuántas páginas salió: tres como máximo, y si pasan, falla. 
 - En la administración, alguien de Administración marca el adjunto como «Es la carga de datos» desde Hoy (Kairós pregunta «¿Es la carga de datos?» por un Excel, CSV o Word que llega) o desde la ficha › Documentos. Los 30 días que promete la carta corren desde que llegó el correo, no desde que se marca: lo marcado se borra solo ese día, con el texto de su correo, y lo marcado después de los 30 días se borra al marcarlo. Lo que nadie marca no se borra. La marca no se deshace.
 - Los archivos van en una carpeta privada fuera del repositorio (por ejemplo `~/odentia-cargas/<clinica>/`). Nunca se suben al repositorio ni se pegan en el chat.
 - El mapa se escribe con `import:peek` (las hojas y la forma de cada columna): no hace falta leer filas de personas. Lo dudoso se revisa con la persona sobre el `informe.md`.
-- Lo que promete el contrato de encargo (cláusula 3) se cumple aquí: los archivos se usan solo para la carga y se eliminan, con el correo y sus copias, al terminar o, a más tardar, a los 30 días de recibidos. Claude trabaja con los comandos, que no muestran nombres ni números; no hace falta pegarle la lista. Si `import:peek` dice `headerFound: false`, la persona mira el archivo y da la fila con `--header`. Los proveedores de la carga (el correo de soporte y Claude) están en `packages/auth/src/data-processors.ts`; uno nuevo se suma ahí y se avisa a las clínicas con la antelación del contrato.
+- Lo que promete el contrato de encargo (cláusula 3) se cumple aquí: los archivos se usan solo para la carga y se eliminan, con el correo y sus copias, al terminar o, a más tardar, a los 30 días de recibidos. Claude trabaja con los comandos, que no muestran nombres ni números; no hace falta pegarle la lista. Si `import:peek` dice `headerFound: false`, la persona mira el archivo y da la fila con `--header`. Los proveedores de la carga (el correo de soporte y Claude) están en `clinics/packages/auth/src/data-processors.ts`; uno nuevo se suma ahí y se avisa a las clínicas con la antelación del contrato.
 
 ## Pasos
 
@@ -246,9 +246,9 @@ Se escribe `clinica.fuente.json` en la carpeta privada de la clínica con lo que
 pnpm --filter @odentia/services import:clinica -- <carpeta>/clinica.fuente.json --numero 1
 ```
 
-Deja `clinica.json` (el plan, con el logo y la hoja dentro) y `plan-de-carga-<n>.pdf`. Falla, antes de llegar a producción, si un servicio no está en la biblioteca o no tiene el código obligatorio del país, si la dirección de una sede no es válida para el país (en el Perú el departamento va como código, `PE-LMA` para Lima Metropolitana, con el distrito en `city` y la provincia en `district`) o si algo cobra en una moneda que la clínica no tiene (otra moneda va en `identity.secondCurrency` con su `exchangeRate`). El formato es `clinicSetupPlanSchema` (`packages/services/src/clinic-setup-plan.ts`); en la fuente, el logo y la hoja van como `{ "path": "mejoradas/logo.png" }` y se agrega `review` (lo que llegó, las imágenes, lo que no se carga y lo que hay que decidir), que solo va al PDF.
+Deja `clinica.json` (el plan, con el logo y la hoja dentro) y `plan-de-carga-<n>.pdf`. Falla, antes de llegar a producción, si un servicio no está en la biblioteca o no tiene el código obligatorio del país, si la dirección de una sede no es válida para el país (en el Perú el departamento va como código, `PE-LMA` para Lima Metropolitana, con el distrito en `city` y la provincia en `district`) o si algo cobra en una moneda que la clínica no tiene (otra moneda va en `identity.secondCurrency` con su `exchangeRate`). El formato es `clinicSetupPlanSchema` (`clinics/packages/services/src/clinic-setup-plan.ts`); en la fuente, el logo y la hoja van como `{ "path": "mejoradas/logo.png" }` y se agrega `review` (lo que llegó, las imágenes, lo que no se carga y lo que hay que decidir), que solo va al PDF.
 
-- **Servicios: de la biblioteca** (`template`, la clave de `packages/db/seeds/biblioteca*.csv`), con el nombre que usa la clínica en `name`. Su código oficial sale de la biblioteca y va en el plan. Un servicio que la biblioteca no tiene es una **excepción**: lleva `name`, `specialty` (una de la clínica), `scope` y `officialCode`, y el plan lo dice. «Desde $700» es `priceDisclosure: "desde"` con el mínimo, no el nombre. Una moneda que no es la de la clínica necesita `identity.secondCurrency`.
+- **Servicios: de la biblioteca** (`template`, la clave de `clinics/packages/db/seeds/biblioteca*.csv`), con el nombre que usa la clínica en `name`. Su código oficial sale de la biblioteca y va en el plan. Un servicio que la biblioteca no tiene es una **excepción**: lleva `name`, `specialty` (una de la clínica), `scope` y `officialCode`, y el plan lo dice. «Desde $700» es `priceDisclosure: "desde"` con el mínimo, no el nombre. Una moneda que no es la de la clínica necesita `identity.secondCurrency`.
 - **Imágenes: se revisan y se mejoran si hace falta**, y el plan dice qué se hizo con cada una. El logo en JPG con fondo blanco pasa a PNG transparente. La hoja membretada va como imagen A4 sin el bloque de contacto (razón social, RUC, dirección, teléfono, nombre y colegiatura de una persona): cada papel los pone desde Configuración y lleva la firma de quien lo emite. Al cargar, el servidor la mide como el navegador.
 - **Medios de pago** con su tipo: `10` efectivo, `48` tarjeta, `30` transferencia, `68` billetera (Yape, Plin). Los del país ya existen: no se duplican.
 - **Gastos fijos** con su `key`: volver a cargar no los anota dos veces. Sin día de pago en lo que envió, se propone en «Para decidir».
@@ -261,7 +261,7 @@ Con `import:produccion`: `ensayo` dice, área por área, qué se crea, qué se a
 
 ## El informe a la clínica
 
-Se escribe `informe-<n>.json` (formato `progressReportSchema`, `packages/services/src/clinic-progress-report.ts`) solo con lo hecho y comprobado, y se arma el PDF para revisarlo:
+Se escribe `informe-<n>.json` (formato `progressReportSchema`, `clinics/packages/services/src/clinic-progress-report.ts`) solo con lo hecho y comprobado, y se arma el PDF para revisarlo:
 
 ```bash
 pnpm --filter @odentia/services import:informe -- <carpeta>/informe-2.json --plan <carpeta>/clinica.json

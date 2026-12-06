@@ -6,7 +6,7 @@ El catálogo que supervisa la voz clínica en latidIA. Cada proceso trae dónde 
 
 - **Comprobaciones:** cada una se marca como cumple, no cumple o no se pudo ver.
 - **Huecos conocidos:** lo que faltaba la última vez que se leyó el código. La voz mira si sigue faltando y si importa en la consulta: un hueco no es un hallazgo por estar en esta lista, sino por lo que le cuesta al médico o al paciente.
-- **Rutas abreviadas:** `M` = `packages/medical/src/`, `SM` = `packages/services/src/medical/`, `AM` = `apps/medical-clinic/src/product/medical/`, `CA` = `packages/clinic-app/src/components/patient/`, `CL` = `packages/clinical/src/`, `DB` = `packages/db/src/schema/`.
+- **Rutas abreviadas:** `M` = `clinics/packages/medical/src/`, `SM` = `clinics/packages/services/src/medical/`, `AM` = `clinics/apps/medical-clinic/src/product/medical/`, `CA` = `clinics/packages/clinic-app/src/components/patient/`, `CL` = `clinics/packages/clinical/src/`, `DB` = `clinics/packages/db/src/schema/`.
 - **La lista crece:** se suma lo que la ronda encuentre y no esté aquí («Para el catálogo» en `voces.md`). Los números de línea cambian, así que se buscan por el nombre.
 
 La atención, la ficha y los documentos son comunes con odentIA (ADR 0079). latidIA se engancha en `medicalUi` (`AM index.tsx`) y `medicalHooks` (`SM hooks.ts`). Lo común se revisa también en `odontologia.md`.
@@ -21,7 +21,7 @@ Los procesos de abajo se revisan uno por uno. Este apartado los junta como los v
 - **Una enfermedad crónica:** diagnóstico, metas, controles repetidos y ajustes por años.
 - **Un niño sano:** controles por edad desde que nace.
 
-En el código, lo indicado nace aceptado y el presupuesto es opcional (`AM index.tsx`). Cada tratamiento pasa por `pendiente → programado → en_curso → realizado`, con `suspendido` y `cancelado`, y su siguiente acción la calcula `deriveNextAction` (`packages/services/src/treatment-journey.ts`). Los controles viven en `clinical_follow_up` y se cumplen con la visita (ADR 0152).
+En el código, lo indicado nace aceptado y el presupuesto es opcional (`AM index.tsx`). Cada tratamiento pasa por `pendiente → programado → en_curso → realizado`, con `suspendido` y `cancelado`, y su siguiente acción la calcula `deriveNextAction` (`clinics/packages/services/src/treatment-journey.ts`). Los controles viven en `clinical_follow_up` y se cumplen con la visita (ADR 0152).
 
 ### Etapa 1 · La primera consulta
 
@@ -68,7 +68,7 @@ Igual que en odentIA (`odontologia.md`, «Cómo recorrerlo en una ronda»): una 
 - [ ] El representante declarado por el chat («es mi hijo», ADR 0101) no se vuelve representante pleno sin comprobarlo. Hoy el documento de prueba no se exige.
 - [ ] El adolescente: lo que ve su representante respeta la confidencialidad que le da la norma (planificación familiar, salud mental).
 
-**Huecos conocidos:** edad solo en años (`packages/clinic-app/src/lib/patients.ts`, `ageFrom`); sin datos perinatales.
+**Huecos conocidos:** edad solo en años (`clinics/packages/clinic-app/src/lib/patients.ts`, `ageFrom`); sin datos perinatales.
 **Fuentes:** NTS 139-MINSA (historia clínica); Ley 29414 (derechos del usuario de salud).
 
 ## P-MED-02 Triaje y signos vitales
@@ -227,7 +227,7 @@ Igual que en odentIA (`odontologia.md`, «Cómo recorrerlo en una ronda»): una 
 
 ## P-MED-12 Imágenes y tomografía
 
-**Dónde:** Documentos de la ficha → «Ver» (`CA tomography-viewer.tsx`); los tipos en `M imaging.ts` y las ventanas en `packages/clinic-app/src/lib/ct-windows.ts`.
+**Dónde:** Documentos de la ficha → «Ver» (`CA tomography-viewer.tsx`); los tipos en `M imaging.ts` y las ventanas en `clinics/packages/clinic-app/src/lib/ct-windows.ts`.
 
 - [ ] La TC se ve en cortes, con su serie, y las ventanas en HU (pulmón, partes blandas, hueso y cerebro) aparecen solo si el estudio trae HU válidas.
 - [ ] Medir pide escala, y dice que el diagnóstico es el informe del radiólogo.
@@ -289,7 +289,7 @@ Nebulización, inyectable, sutura o curación, con sus insumos (ADR 0106).
 
 ## P-MED-18 Historia clínica y documentos
 
-**Dónde:** la ficha (Antecedentes, Signos vitales, Historia y Documentos; `SM help.ts`), la copia en PDF y FHIR (`packages/services/src/patient-record.ts`).
+**Dónde:** la ficha (Antecedentes, Signos vitales, Historia y Documentos; `SM help.ts`), la copia en PDF y FHIR (`clinics/packages/services/src/patient-record.ts`).
 
 - [ ] La Historia se lee por atención, en orden, con lo que se hizo en cada una.
 - [ ] La copia en PDF y FHIR R4 trae todo, también los antecedentes médicos, y lo emitido no cambia (ADR 0132 y 0156).
@@ -300,7 +300,7 @@ Nebulización, inyectable, sutura o curación, con sus insumos (ADR 0106).
 
 ## P-MED-19 Clío: el dictado
 
-**Dónde:** `packages/services/src/encounter-dictation.ts`, `SM dictation.ts` y `packages/agent/src/medical/dictation.ts`.
+**Dónde:** `clinics/packages/services/src/encounter-dictation.ts`, `SM dictation.ts` y `clinics/packages/agent/src/medical/dictation.ts`.
 
 - [ ] Lo dictado entra como propuesta y el médico lo confirma; nada se guarda sin confirmar.
 - [ ] No diagnostica por su cuenta y usa los códigos de la lista de la clínica.
@@ -326,13 +326,13 @@ Nebulización, inyectable, sutura o curación, con sus insumos (ADR 0106).
 
 - [ ] Un mensaje con una señal de alarma (embarazo con sangrado, bebé que no lacta, cianosis, intoxicación) recibe el número de emergencias del país y le llega al equipo.
 - [ ] Sofi no da indicaciones médicas en esos casos.
-- [ ] Están todas las señales generales de peligro de AIEPI: no puede beber o lactar, vomita todo, convulsiones, letargia, tiraje («se le hunden las costillas»), fiebre en un menor de 2 meses y deshidratación. Hoy faltan «vomita todo», el tiraje, la fiebre en el menor de 2 meses y la deshidratación (`SM agent-texts.ts`; las convulsiones están en `packages/agent/src/alarm.ts`).
+- [ ] Están todas las señales generales de peligro de AIEPI: no puede beber o lactar, vomita todo, convulsiones, letargia, tiraje («se le hunden las costillas»), fiebre en un menor de 2 meses y deshidratación. Hoy faltan «vomita todo», el tiraje, la fiebre en el menor de 2 meses y la deshidratación (`SM agent-texts.ts`; las convulsiones están en `clinics/packages/agent/src/alarm.ts`).
 
 **Fuentes:** AIEPI (OPS/OMS).
 
 ## P-MED-21 Quién ve lo clínico
 
-**Dónde:** `packages/auth/src/permissions.ts`.
+**Dónde:** `clinics/packages/auth/src/permissions.ts`.
 
 - [ ] Lee y escribe lo clínico quien tiene `clinical.write` (el médico; propietario y administrador tienen todo).
 - [ ] Recepción no ve lo clínico: solo las alertas, y puede subir una tomografía sin abrirla.
@@ -370,7 +370,7 @@ Flujos que un médico hace a menudo y que no tienen un camino propio en el códi
 
 ### P-MED-26 Control prenatal y planificación familiar
 
-La biblioteca médica ofrece el control prenatal, el DIU, el implante anticonceptivo, el Papanicolaou y la ecografía obstétrica (`packages/db/seeds/biblioteca_medica.csv`). El catálogo solo contaba las sesiones (P-MED-09).
+La biblioteca médica ofrece el control prenatal, el DIU, el implante anticonceptivo, el Papanicolaou y la ecografía obstétrica (`clinics/packages/db/seeds/biblioteca_medica.csv`). El catálogo solo contaba las sesiones (P-MED-09).
 
 - [ ] Control prenatal: fecha de última regla, edad gestacional y fecha probable de parto calculadas, altura uterina, latidos fetales, presión, suplementos y las señales de alarma del embarazo.
 - [ ] Planificación familiar: el método con la fecha de inicio y de cambio o retiro, y su control.

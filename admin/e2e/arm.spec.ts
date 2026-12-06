@@ -15,8 +15,8 @@ import { randomUUID } from "node:crypto"
 import { saasChat, saasInboundMessage } from "@odentia/db/schema/admin-arm"
 import { adminStaff } from "@odentia/db/schema/admin-core"
 import { saasPlan } from "@odentia/db/schema/saas-billing"
-import { ADMIN, enterAdmin, surface } from "../../e2e/admin"
-import { api, expect, test } from "../../e2e/fixtures"
+import { ADMIN, enterAdmin, surface } from "../../clinics/e2e/admin"
+import { api, expect, test } from "../../clinics/e2e/fixtures"
 
 test("ARM: cliente a mano, anotar con Kairós, tarea, propuesta por el WhatsApp de Sallca que salió y su historial; Soporte sin importes", async ({
   owner,

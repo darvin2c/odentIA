@@ -39,7 +39,7 @@ export const TOTP_CODE = "246810"
 
 /**
  * Un formulario o un detalle lateral por su título, como en los recorridos de las clínicas
- * (`e2e/admin.ts`): abierto desde una página, en ventana ancha va en la columna lateral (una
+ * (`clinics/e2e/admin.ts`): abierto desde una página, en ventana ancha va en la columna lateral (una
  * región); abierto desde lo que ya está en la columna, o en el teléfono, en cajón (un diálogo).
  */
 export function surface(page: Page, name: string | RegExp): Locator {
@@ -49,7 +49,7 @@ export function surface(page: Page, name: string | RegExp): Locator {
 
 /**
  * Elige en el `Select` común (`field.SelectField`, `Select` de `@odentia/ui`) por el texto de la
- * opción, como `chooseOption` de los recorridos de las clínicas (`e2e/fixtures.ts`).
+ * opción, como `chooseOption` de los recorridos de las clínicas (`clinics/e2e/fixtures.ts`).
  */
 export async function choose(trigger: Locator, option: string | RegExp) {
   await trigger.click()

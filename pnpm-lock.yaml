@@ -51,10 +51,10 @@ importers:
         version: 5.3.0
       '@odentia/auth':
         specifier: workspace:*
-        version: link:../../../packages/auth
+        version: link:../../../clinics/packages/auth
       '@odentia/clinical':
         specifier: workspace:*
-        version: link:../../../packages/clinical
+        version: link:../../../clinics/packages/clinical
       '@odentia/mail':
         specifier: workspace:*
         version: link:../../../shared/packages/mail
@@ -145,10 +145,10 @@ importers:
     devDependencies:
       '@odentia/db':
         specifier: workspace:*
-        version: link:../../packages/db
+        version: link:../../clinics/packages/db
       '@odentia/e2e':
         specifier: workspace:*
-        version: link:../../e2e
+        version: link:../../clinics/e2e
       '@playwright/test':
         specifier: 1.63.0
         version: 1.63.0
@@ -165,7 +165,7 @@ importers:
         specifier: ^3.2.7
         version: 3.2.7(@types/debug@4.1.13)(@types/node@22.20.2)(jiti@2.7.0)(jsdom@30.0.1(@noble/hashes@2.4.0))(lightningcss@1.33.0)(terser@5.51.4)(tsx@4.23.13)(yaml@2.9.1)
 
-  apps/api:
+  clinics/apps/api:
     dependencies:
       '@hono/node-server':
         specifier: 2.1.1
@@ -178,13 +178,13 @@ importers:
         version: link:../../packages/auth
       '@odentia/channels':
         specifier: workspace:*
-        version: link:../../shared/packages/channels
+        version: link:../../../shared/packages/channels
       '@odentia/clinical':
         specifier: workspace:*
         version: link:../../packages/clinical
       '@odentia/contract':
         specifier: workspace:*
-        version: link:../../shared/packages/contract
+        version: link:../../../shared/packages/contract
       '@odentia/db':
         specifier: workspace:*
         version: link:../../packages/db
@@ -193,7 +193,7 @@ importers:
         version: link:../../packages/dental
       '@odentia/mail':
         specifier: workspace:*
-        version: link:../../shared/packages/mail
+        version: link:../../../shared/packages/mail
       '@odentia/services':
         specifier: workspace:*
         version: link:../../packages/services
@@ -232,7 +232,7 @@ importers:
         specifier: ^3.2.7
         version: 3.2.7(@types/debug@4.1.13)(@types/node@22.20.2)(jiti@2.7.0)(jsdom@30.0.1(@noble/hashes@2.4.0))(lightningcss@1.33.0)(terser@5.51.4)(tsx@4.23.13)(yaml@2.9.1)
 
-  apps/dental-clinic:
+  clinics/apps/dental-clinic:
     dependencies:
       '@cornerstonejs/codec-charls':
         specifier: 1.2.7
@@ -266,10 +266,10 @@ importers:
         version: link:../../packages/dental
       '@odentia/ui':
         specifier: workspace:*
-        version: link:../../shared/packages/ui
+        version: link:../../../shared/packages/ui
       '@odentia/ui-patterns':
         specifier: workspace:*
-        version: link:../../shared/packages/ui-patterns
+        version: link:../../../shared/packages/ui-patterns
       '@simplewebauthn/browser':
         specifier: 14.0.0
         version: 14.0.0
@@ -371,7 +371,7 @@ importers:
         specifier: 4.148.0
         version: 4.148.0(@types/node@24.19.2)
 
-  apps/medical-clinic:
+  clinics/apps/medical-clinic:
     dependencies:
       '@cornerstonejs/codec-charls':
         specifier: 1.2.7
@@ -405,10 +405,10 @@ importers:
         version: link:../../packages/medical
       '@odentia/ui':
         specifier: workspace:*
-        version: link:../../shared/packages/ui
+        version: link:../../../shared/packages/ui
       '@odentia/ui-patterns':
         specifier: workspace:*
-        version: link:../../shared/packages/ui-patterns
+        version: link:../../../shared/packages/ui-patterns
       '@simplewebauthn/browser':
         specifier: 14.0.0
         version: 14.0.0
@@ -501,7 +501,7 @@ importers:
         specifier: 4.148.0
         version: 4.148.0(@types/node@24.19.2)
 
-  apps/optical-clinic:
+  clinics/apps/optical-clinic:
     dependencies:
       '@cornerstonejs/codec-charls':
         specifier: 1.2.7
@@ -535,10 +535,10 @@ importers:
         version: link:../../packages/optical
       '@odentia/ui':
         specifier: workspace:*
-        version: link:../../shared/packages/ui
+        version: link:../../../shared/packages/ui
       '@odentia/ui-patterns':
         specifier: workspace:*
-        version: link:../../shared/packages/ui-patterns
+        version: link:../../../shared/packages/ui-patterns
       '@simplewebauthn/browser':
         specifier: 14.0.0
         version: 14.0.0
@@ -631,23 +631,23 @@ importers:
         specifier: 4.148.0
         version: 4.148.0(@types/node@24.19.2)
 
-  apps/panel:
+  clinics/apps/panel:
     dependencies:
       '@fontsource-variable/manrope':
         specifier: 5.3.0
         version: 5.3.0
       '@odentia/brand-scene':
         specifier: workspace:*
-        version: link:../../shared/packages/brand-scene
+        version: link:../../../shared/packages/brand-scene
       '@odentia/clinical':
         specifier: workspace:*
         version: link:../../packages/clinical
       '@odentia/ui':
         specifier: workspace:*
-        version: link:../../shared/packages/ui
+        version: link:../../../shared/packages/ui
       '@odentia/ui-patterns':
         specifier: workspace:*
-        version: link:../../shared/packages/ui-patterns
+        version: link:../../../shared/packages/ui-patterns
       '@tailwindcss/vite':
         specifier: 4.3.3
         version: 4.3.3(vite@8.3.0(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(tsx@4.23.13)(yaml@2.9.1))
@@ -719,7 +719,7 @@ importers:
         specifier: 4.148.0
         version: 4.148.0(@types/node@24.19.2)
 
-  apps/web:
+  clinics/apps/web:
     dependencies:
       '@astrojs/react':
         specifier: 7.0.0
@@ -738,7 +738,7 @@ importers:
         version: link:../../packages/auth
       '@odentia/brand-scene':
         specifier: workspace:*
-        version: link:../../shared/packages/brand-scene
+        version: link:../../../shared/packages/brand-scene
       '@odentia/dental':
         specifier: workspace:*
         version: link:../../packages/dental
@@ -783,7 +783,7 @@ importers:
         specifier: 4.148.0
         version: 4.148.0(@types/node@24.19.2)
 
-  apps/worker:
+  clinics/apps/worker:
     dependencies:
       '@langchain/core':
         specifier: 1.2.11
@@ -796,7 +796,7 @@ importers:
         version: link:../../packages/auth
       '@odentia/channels':
         specifier: workspace:*
-        version: link:../../shared/packages/channels
+        version: link:../../../shared/packages/channels
       '@odentia/clinical':
         specifier: workspace:*
         version: link:../../packages/clinical
@@ -805,7 +805,7 @@ importers:
         version: link:../../packages/db
       '@odentia/mail':
         specifier: workspace:*
-        version: link:../../shared/packages/mail
+        version: link:../../../shared/packages/mail
       '@odentia/services':
         specifier: workspace:*
         version: link:../../packages/services
@@ -841,7 +841,7 @@ importers:
         specifier: ^3.2.7
         version: 3.2.7(@types/debug@4.1.13)(@types/node@22.20.2)(jiti@2.7.0)(jsdom@30.0.1(@noble/hashes@2.4.0))(lightningcss@1.33.0)(terser@5.51.4)(tsx@4.23.13)(yaml@2.9.1)
 
-  e2e:
+  clinics/e2e:
     devDependencies:
       '@aws-sdk/client-s3':
         specifier: 3.1131.0
@@ -894,6 +894,399 @@ importers:
       undici:
         specifier: 8.10.2
         version: 8.10.2
+
+  clinics/packages/agent:
+    dependencies:
+      '@langchain/core':
+        specifier: 1.2.11
+        version: 1.2.11(openai@7.15.0(@aws-sdk/credential-provider-node@3.972.83)(@smithy/signature-v4@5.7.3)(undici@8.10.2)(ws@8.22.0)(zod@4.6.2))(ws@8.22.0)
+      '@langchain/langgraph':
+        specifier: 1.4.15
+        version: 1.4.15(@langchain/core@1.2.11(openai@7.15.0(@aws-sdk/credential-provider-node@3.972.83)(@smithy/signature-v4@5.7.3)(undici@8.10.2)(ws@8.22.0)(zod@4.6.2))(ws@8.22.0))(react-dom@19.3.0(react@19.3.0))(react@19.3.0)(zod@4.6.2)
+      '@langchain/openai':
+        specifier: 1.5.13
+        version: 1.5.13(@aws-sdk/credential-provider-node@3.972.83)(@langchain/core@1.2.11(openai@7.15.0(@aws-sdk/credential-provider-node@3.972.83)(@smithy/signature-v4@5.7.3)(undici@8.10.2)(ws@8.22.0)(zod@4.6.2))(ws@8.22.0))(@smithy/signature-v4@5.7.3)(undici@8.10.2)(ws@8.22.0)
+      '@odentia/channels':
+        specifier: workspace:*
+        version: link:../../../shared/packages/channels
+      '@odentia/db':
+        specifier: workspace:*
+        version: link:../db
+      '@odentia/services':
+        specifier: workspace:*
+        version: link:../services
+      drizzle-orm:
+        specifier: 0.45.2
+        version: 0.45.2(@prisma/client@5.22.0)(@types/pg@8.23.1)(better-sqlite3@12.11.1)(kysely@0.29.5)(pg@8.23.0)(postgres@3.4.9)
+      undici:
+        specifier: 8.10.2
+        version: 8.10.2
+      zod:
+        specifier: 4.6.2
+        version: 4.6.2
+    devDependencies:
+      '@types/node':
+        specifier: 22.20.2
+        version: 22.20.2
+      testcontainers:
+        specifier: 12.1.0
+        version: 12.1.0(patch_hash=f5kmca7lyl5dyed43ncv5o3kpq)
+      tsx:
+        specifier: 4.23.13
+        version: 4.23.13
+      typescript:
+        specifier: 7.0.2
+        version: 7.0.2
+      vitest:
+        specifier: ^3.2.7
+        version: 3.2.7(@types/debug@4.1.13)(@types/node@22.20.2)(jiti@2.7.0)(jsdom@30.0.1(@noble/hashes@2.4.0))(lightningcss@1.33.0)(terser@5.51.4)(tsx@4.23.13)(yaml@2.9.1)
+
+  clinics/packages/auth:
+    dependencies:
+      '@odentia/clinical':
+        specifier: workspace:*
+        version: link:../clinical
+      '@odentia/contract':
+        specifier: workspace:*
+        version: link:../../../shared/packages/contract
+      '@odentia/db':
+        specifier: workspace:*
+        version: link:../db
+      '@odentia/mail':
+        specifier: workspace:*
+        version: link:../../../shared/packages/mail
+      better-auth:
+        specifier: 1.7.4
+        version: 1.7.4(@prisma/client@5.22.0)(@tanstack/react-start@1.168.60(esbuild@0.28.2)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)(rolldown@1.2.8)(rollup@4.63.1)(vite@8.3.0(@types/node@22.20.2)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(tsx@4.23.13)(yaml@2.9.1)))(better-sqlite3@12.11.1)(drizzle-kit@0.31.10)(drizzle-orm@0.45.2(@prisma/client@5.22.0)(@types/pg@8.23.1)(better-sqlite3@12.11.1)(kysely@0.29.5)(pg@8.23.0)(postgres@3.4.9))(pg@8.23.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)(vitest@3.2.7(@types/debug@4.1.13)(@types/node@22.20.2)(jiti@2.7.0)(jsdom@30.0.1(@noble/hashes@2.4.0))(lightningcss@1.33.0)(terser@5.51.4)(tsx@4.23.13)(yaml@2.9.1))
+      drizzle-orm:
+        specifier: 0.45.2
+        version: 0.45.2(@prisma/client@5.22.0)(@types/pg@8.23.1)(better-sqlite3@12.11.1)(kysely@0.29.5)(pg@8.23.0)(postgres@3.4.9)
+      zod:
+        specifier: 4.6.2
+        version: 4.6.2
+    devDependencies:
+      '@types/node':
+        specifier: 22.20.2
+        version: 22.20.2
+      typescript:
+        specifier: 7.0.2
+        version: 7.0.2
+      vitest:
+        specifier: 3.2.7
+        version: 3.2.7(@types/debug@4.1.13)(@types/node@22.20.2)(jiti@2.7.0)(jsdom@30.0.1(@noble/hashes@2.4.0))(lightningcss@1.33.0)(terser@5.51.4)(tsx@4.23.13)(yaml@2.9.1)
+
+  clinics/packages/clinic-app:
+    dependencies:
+      '@cornerstonejs/codec-charls':
+        specifier: 1.2.7
+        version: 1.2.7
+      '@cornerstonejs/codec-libjpeg-turbo-12bit':
+        specifier: 0.4.7
+        version: 0.4.7
+      '@cornerstonejs/codec-libjpeg-turbo-8bit':
+        specifier: 1.2.8
+        version: 1.2.8
+      '@cornerstonejs/codec-openjpeg':
+        specifier: 1.3.6
+        version: 1.3.6
+      '@cornerstonejs/codec-openjph':
+        specifier: 2.4.11
+        version: 2.4.11
+      '@dnd-kit/core':
+        specifier: 6.3.1
+        version: 6.3.1(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
+      '@niivue/niivue':
+        specifier: 0.69.0
+        version: 0.69.0
+      '@odentia/auth':
+        specifier: workspace:*
+        version: link:../auth
+      '@odentia/clinical':
+        specifier: workspace:*
+        version: link:../clinical
+      '@odentia/ui':
+        specifier: workspace:*
+        version: link:../../../shared/packages/ui
+      '@odentia/ui-patterns':
+        specifier: workspace:*
+        version: link:../../../shared/packages/ui-patterns
+      '@simplewebauthn/browser':
+        specifier: 14.0.0
+        version: 14.0.0
+      '@tanstack/react-form':
+        specifier: 1.33.5
+        version: 1.33.5(@tanstack/react-start@1.168.60(esbuild@0.28.2)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)(rolldown@1.2.8)(rollup@4.63.1)(vite@8.3.0(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(tsx@4.23.13)(yaml@2.9.1)))(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
+      '@tanstack/react-query':
+        specifier: 5.102.8
+        version: 5.102.8(react@19.3.0)
+      '@tanstack/react-router':
+        specifier: ^1.170.41
+        version: 1.170.41(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
+      '@tanstack/react-start':
+        specifier: 1.168.60
+        version: 1.168.60(esbuild@0.28.2)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)(rolldown@1.2.8)(rollup@4.63.1)(vite@8.3.0(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(tsx@4.23.13)(yaml@2.9.1))
+      '@tanstack/react-table':
+        specifier: ^8.21.3
+        version: 8.21.3(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
+      better-auth:
+        specifier: 1.7.4
+        version: 1.7.4(@prisma/client@5.22.0)(@tanstack/react-start@1.168.60(esbuild@0.28.2)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)(rolldown@1.2.8)(rollup@4.63.1)(vite@8.3.0(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(tsx@4.23.13)(yaml@2.9.1)))(better-sqlite3@12.11.1)(drizzle-kit@0.31.10)(drizzle-orm@0.45.2(@prisma/client@5.22.0)(@types/pg@8.23.1)(better-sqlite3@12.11.1)(kysely@0.29.5)(pg@8.23.0)(postgres@3.4.9))(pg@8.23.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)(vitest@3.2.7(@types/debug@4.1.13)(@types/node@24.19.2)(jiti@2.7.0)(jsdom@30.0.1(@noble/hashes@2.4.0))(lightningcss@1.33.0)(terser@5.51.4)(tsx@4.23.13)(yaml@2.9.1))
+      dicom-parser:
+        specifier: 1.8.21
+        version: 1.8.21
+      fflate:
+        specifier: 0.8.2
+        version: 0.8.2
+      jpeg-lossless-decoder-js:
+        specifier: 2.1.2
+        version: 2.1.2
+      lucide-react:
+        specifier: ^0.468.0
+        version: 0.468.0(react@19.3.0)
+      pdfjs-dist:
+        specifier: 6.4.299
+        version: 6.4.299
+      qrcode:
+        specifier: 1.5.4
+        version: 1.5.4
+      react:
+        specifier: ^19.2.8
+        version: 19.3.0
+      react-dom:
+        specifier: ^19.2.8
+        version: 19.3.0(react@19.3.0)
+      zod:
+        specifier: 4.6.2
+        version: 4.6.2
+    devDependencies:
+      '@odentia/dental':
+        specifier: workspace:*
+        version: link:../dental
+      '@testing-library/react':
+        specifier: ^16.3.3
+        version: 16.3.3(@testing-library/dom@10.4.1)(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
+      '@types/qrcode':
+        specifier: 1.5.6
+        version: 1.5.6
+      '@types/react':
+        specifier: ^19.2.18
+        version: 19.3.0
+      '@types/react-dom':
+        specifier: ^19.2.5
+        version: 19.3.0(@types/react@19.3.0)
+      jsdom:
+        specifier: ^30.0.1
+        version: 30.0.1(@noble/hashes@2.4.0)
+      sharp:
+        specifier: 0.34.4
+        version: 0.34.4
+      typescript:
+        specifier: 7.0.2
+        version: 7.0.2
+      vite:
+        specifier: 8.3.0
+        version: 8.3.0(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(tsx@4.23.13)(yaml@2.9.1)
+      vitest:
+        specifier: ^3.2.7
+        version: 3.2.7(@types/debug@4.1.13)(@types/node@24.19.2)(jiti@2.7.0)(jsdom@30.0.1(@noble/hashes@2.4.0))(lightningcss@1.33.0)(terser@5.51.4)(tsx@4.23.13)(yaml@2.9.1)
+
+  clinics/packages/clinical:
+    dependencies:
+      '@odentia/ui':
+        specifier: workspace:*
+        version: link:../../../shared/packages/ui
+      zod:
+        specifier: 4.6.2
+        version: 4.6.2
+    devDependencies:
+      typescript:
+        specifier: 7.0.2
+        version: 7.0.2
+      vitest:
+        specifier: ^3.2.7
+        version: 3.2.7(@types/debug@4.1.13)(@types/node@24.19.2)(jiti@2.7.0)(jsdom@30.0.1(@noble/hashes@2.4.0))(lightningcss@1.33.0)(terser@5.51.4)(tsx@4.23.13)(yaml@2.9.1)
+
+  clinics/packages/db:
+    dependencies:
+      '@odentia/channels':
+        specifier: workspace:*
+        version: link:../../../shared/packages/channels
+      '@odentia/clinical':
+        specifier: workspace:*
+        version: link:../clinical
+      '@odentia/dental':
+        specifier: workspace:*
+        version: link:../dental
+      '@odentia/medical':
+        specifier: workspace:*
+        version: link:../medical
+      '@odentia/optical':
+        specifier: workspace:*
+        version: link:../optical
+      drizzle-orm:
+        specifier: 0.45.2
+        version: 0.45.2(@prisma/client@5.22.0)(@types/pg@8.23.1)(better-sqlite3@12.11.1)(kysely@0.29.5)(pg@8.23.0)(postgres@3.4.9)
+      postgres:
+        specifier: 3.4.9
+        version: 3.4.9
+      tsx:
+        specifier: 4.23.13
+        version: 4.23.13
+    devDependencies:
+      '@types/node':
+        specifier: 22.20.2
+        version: 22.20.2
+      drizzle-kit:
+        specifier: 0.31.10
+        version: 0.31.10
+      testcontainers:
+        specifier: 12.1.0
+        version: 12.1.0(patch_hash=f5kmca7lyl5dyed43ncv5o3kpq)
+      typescript:
+        specifier: 7.0.2
+        version: 7.0.2
+      vitest:
+        specifier: ^3.2.7
+        version: 3.2.7(@types/debug@4.1.13)(@types/node@22.20.2)(jiti@2.7.0)(jsdom@30.0.1(@noble/hashes@2.4.0))(lightningcss@1.33.0)(terser@5.51.4)(tsx@4.23.13)(yaml@2.9.1)
+      xlsx:
+        specifier: 0.18.5
+        version: 0.18.5
+
+  clinics/packages/dental:
+    dependencies:
+      '@odentia/clinical':
+        specifier: workspace:*
+        version: link:../clinical
+    devDependencies:
+      typescript:
+        specifier: 7.0.2
+        version: 7.0.2
+      vitest:
+        specifier: ^3.2.7
+        version: 3.2.7(@types/debug@4.1.13)(@types/node@24.19.2)(jiti@2.7.0)(jsdom@30.0.1(@noble/hashes@2.4.0))(lightningcss@1.33.0)(terser@5.51.4)(tsx@4.23.13)(yaml@2.9.1)
+
+  clinics/packages/medical:
+    dependencies:
+      '@odentia/clinical':
+        specifier: workspace:*
+        version: link:../clinical
+    devDependencies:
+      typescript:
+        specifier: 7.0.2
+        version: 7.0.2
+      vitest:
+        specifier: ^3.2.7
+        version: 3.2.7(@types/debug@4.1.13)(@types/node@24.19.2)(jiti@2.7.0)(jsdom@30.0.1(@noble/hashes@2.4.0))(lightningcss@1.33.0)(terser@5.51.4)(tsx@4.23.13)(yaml@2.9.1)
+
+  clinics/packages/optical:
+    dependencies:
+      '@odentia/clinical':
+        specifier: workspace:*
+        version: link:../clinical
+    devDependencies:
+      typescript:
+        specifier: 7.0.2
+        version: 7.0.2
+      vitest:
+        specifier: ^3.2.7
+        version: 3.2.7(@types/debug@4.1.13)(@types/node@24.19.2)(jiti@2.7.0)(jsdom@30.0.1(@noble/hashes@2.4.0))(lightningcss@1.33.0)(terser@5.51.4)(tsx@4.23.13)(yaml@2.9.1)
+
+  clinics/packages/services:
+    dependencies:
+      '@aws-sdk/client-s3':
+        specifier: 3.1131.0
+        version: 3.1131.0
+      '@aws-sdk/s3-request-presigner':
+        specifier: 3.1131.0
+        version: 3.1131.0
+      '@odentia/auth':
+        specifier: workspace:*
+        version: link:../auth
+      '@odentia/channels':
+        specifier: workspace:*
+        version: link:../../../shared/packages/channels
+      '@odentia/clinical':
+        specifier: workspace:*
+        version: link:../clinical
+      '@odentia/contract':
+        specifier: workspace:*
+        version: link:../../../shared/packages/contract
+      '@odentia/db':
+        specifier: workspace:*
+        version: link:../db
+      '@odentia/dental':
+        specifier: workspace:*
+        version: link:../dental
+      '@odentia/mail':
+        specifier: workspace:*
+        version: link:../../../shared/packages/mail
+      '@odentia/medical':
+        specifier: workspace:*
+        version: link:../medical
+      '@odentia/optical':
+        specifier: workspace:*
+        version: link:../optical
+      '@pdf-lib/fontkit':
+        specifier: 1.1.1
+        version: 1.1.1
+      '@simplewebauthn/server':
+        specifier: 14.0.3
+        version: 14.0.3
+      dicom-parser:
+        specifier: 1.8.21
+        version: 1.8.21
+      drizzle-orm:
+        specifier: 0.45.2
+        version: 0.45.2(@prisma/client@5.22.0)(@types/pg@8.23.1)(better-sqlite3@12.11.1)(kysely@0.29.5)(pg@8.23.0)(postgres@3.4.9)
+      fflate:
+        specifier: 0.8.2
+        version: 0.8.2
+      pdf-lib:
+        specifier: 1.17.1
+        version: 1.17.1
+      postgres:
+        specifier: 3.4.9
+        version: 3.4.9
+      qrcode:
+        specifier: 1.5.4
+        version: 1.5.4
+      sharp:
+        specifier: 0.34.4
+        version: 0.34.4
+      zod:
+        specifier: 4.6.2
+        version: 4.6.2
+    devDependencies:
+      '@napi-rs/canvas':
+        specifier: 1.1.0
+        version: 1.1.0
+      '@types/node':
+        specifier: 22.20.2
+        version: 22.20.2
+      '@types/qrcode':
+        specifier: 1.5.6
+        version: 1.5.6
+      ajv:
+        specifier: 8.20.0
+        version: 8.20.0
+      better-auth:
+        specifier: 1.7.4
+        version: 1.7.4(@prisma/client@5.22.0)(@tanstack/react-start@1.168.60(esbuild@0.28.2)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)(rolldown@1.2.8)(rollup@4.63.1)(vite@8.3.0(@types/node@22.20.2)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(tsx@4.23.13)(yaml@2.9.1)))(better-sqlite3@12.11.1)(drizzle-kit@0.31.10)(drizzle-orm@0.45.2(@prisma/client@5.22.0)(@types/pg@8.23.1)(better-sqlite3@12.11.1)(kysely@0.29.5)(pg@8.23.0)(postgres@3.4.9))(pg@8.23.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)(vitest@3.2.7(@types/debug@4.1.13)(@types/node@22.20.2)(jiti@2.7.0)(jsdom@30.0.1(@noble/hashes@2.4.0))(lightningcss@1.33.0)(terser@5.51.4)(tsx@4.23.13)(yaml@2.9.1))
+      pdfjs-dist:
+        specifier: 6.4.299
+        version: 6.4.299
+      testcontainers:
+        specifier: 12.1.0
+        version: 12.1.0(patch_hash=f5kmca7lyl5dyed43ncv5o3kpq)
+      tsx:
+        specifier: 4.23.13
+        version: 4.23.13
+      typescript:
+        specifier: 7.0.2
+        version: 7.0.2
+      vitest:
+        specifier: ^3.2.7
+        version: 3.2.7(@types/debug@4.1.13)(@types/node@22.20.2)(jiti@2.7.0)(jsdom@30.0.1(@noble/hashes@2.4.0))(lightningcss@1.33.0)(terser@5.51.4)(tsx@4.23.13)(yaml@2.9.1)
 
   gestoria/apps/api:
     dependencies:
@@ -1231,7 +1624,7 @@ importers:
     devDependencies:
       '@astrojs/check':
         specifier: 0.9.10
-        version: 0.9.10(@emnapi/runtime@1.11.1)(prettier@3.9.6)(typescript@5.9.3)
+        version: 0.9.10(@emnapi/runtime@1.11.3)(prettier@3.9.6)(typescript@5.9.3)
       '@odentia/ui':
         specifier: workspace:*
         version: link:../../../shared/packages/ui
@@ -1369,399 +1762,6 @@ importers:
       vitest:
         specifier: ^3.2.7
         version: 3.2.7(@types/debug@4.1.13)(@types/node@24.19.2)(jiti@2.7.0)(jsdom@30.0.1(@noble/hashes@2.4.0))(lightningcss@1.33.0)(terser@5.51.4)(tsx@4.23.13)(yaml@2.9.1)
-
-  packages/agent:
-    dependencies:
-      '@langchain/core':
-        specifier: 1.2.11
-        version: 1.2.11(openai@7.15.0(@aws-sdk/credential-provider-node@3.972.83)(@smithy/signature-v4@5.7.3)(undici@8.10.2)(ws@8.22.0)(zod@4.6.2))(ws@8.22.0)
-      '@langchain/langgraph':
-        specifier: 1.4.15
-        version: 1.4.15(@langchain/core@1.2.11(openai@7.15.0(@aws-sdk/credential-provider-node@3.972.83)(@smithy/signature-v4@5.7.3)(undici@8.10.2)(ws@8.22.0)(zod@4.6.2))(ws@8.22.0))(react-dom@19.3.0(react@19.3.0))(react@19.3.0)(zod@4.6.2)
-      '@langchain/openai':
-        specifier: 1.5.13
-        version: 1.5.13(@aws-sdk/credential-provider-node@3.972.83)(@langchain/core@1.2.11(openai@7.15.0(@aws-sdk/credential-provider-node@3.972.83)(@smithy/signature-v4@5.7.3)(undici@8.10.2)(ws@8.22.0)(zod@4.6.2))(ws@8.22.0))(@smithy/signature-v4@5.7.3)(undici@8.10.2)(ws@8.22.0)
-      '@odentia/channels':
-        specifier: workspace:*
-        version: link:../../shared/packages/channels
-      '@odentia/db':
-        specifier: workspace:*
-        version: link:../db
-      '@odentia/services':
-        specifier: workspace:*
-        version: link:../services
-      drizzle-orm:
-        specifier: 0.45.2
-        version: 0.45.2(@prisma/client@5.22.0)(@types/pg@8.23.1)(better-sqlite3@12.11.1)(kysely@0.29.5)(pg@8.23.0)(postgres@3.4.9)
-      undici:
-        specifier: 8.10.2
-        version: 8.10.2
-      zod:
-        specifier: 4.6.2
-        version: 4.6.2
-    devDependencies:
-      '@types/node':
-        specifier: 22.20.2
-        version: 22.20.2
-      testcontainers:
-        specifier: 12.1.0
-        version: 12.1.0(patch_hash=f5kmca7lyl5dyed43ncv5o3kpq)
-      tsx:
-        specifier: 4.23.13
-        version: 4.23.13
-      typescript:
-        specifier: 7.0.2
-        version: 7.0.2
-      vitest:
-        specifier: ^3.2.7
-        version: 3.2.7(@types/debug@4.1.13)(@types/node@22.20.2)(jiti@2.7.0)(jsdom@30.0.1(@noble/hashes@2.4.0))(lightningcss@1.33.0)(terser@5.51.4)(tsx@4.23.13)(yaml@2.9.1)
-
-  packages/auth:
-    dependencies:
-      '@odentia/clinical':
-        specifier: workspace:*
-        version: link:../clinical
-      '@odentia/contract':
-        specifier: workspace:*
-        version: link:../../shared/packages/contract
-      '@odentia/db':
-        specifier: workspace:*
-        version: link:../db
-      '@odentia/mail':
-        specifier: workspace:*
-        version: link:../../shared/packages/mail
-      better-auth:
-        specifier: 1.7.4
-        version: 1.7.4(@prisma/client@5.22.0)(@tanstack/react-start@1.168.60(esbuild@0.28.2)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)(rolldown@1.2.8)(rollup@4.63.1)(vite@8.3.0(@types/node@22.20.2)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(tsx@4.23.13)(yaml@2.9.1)))(better-sqlite3@12.11.1)(drizzle-kit@0.31.10)(drizzle-orm@0.45.2(@prisma/client@5.22.0)(@types/pg@8.23.1)(better-sqlite3@12.11.1)(kysely@0.29.5)(pg@8.23.0)(postgres@3.4.9))(pg@8.23.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)(vitest@3.2.7(@types/debug@4.1.13)(@types/node@22.20.2)(jiti@2.7.0)(jsdom@30.0.1(@noble/hashes@2.4.0))(lightningcss@1.33.0)(terser@5.51.4)(tsx@4.23.13)(yaml@2.9.1))
-      drizzle-orm:
-        specifier: 0.45.2
-        version: 0.45.2(@prisma/client@5.22.0)(@types/pg@8.23.1)(better-sqlite3@12.11.1)(kysely@0.29.5)(pg@8.23.0)(postgres@3.4.9)
-      zod:
-        specifier: 4.6.2
-        version: 4.6.2
-    devDependencies:
-      '@types/node':
-        specifier: 22.20.2
-        version: 22.20.2
-      typescript:
-        specifier: 7.0.2
-        version: 7.0.2
-      vitest:
-        specifier: 3.2.7
-        version: 3.2.7(@types/debug@4.1.13)(@types/node@22.20.2)(jiti@2.7.0)(jsdom@30.0.1(@noble/hashes@2.4.0))(lightningcss@1.33.0)(terser@5.51.4)(tsx@4.23.13)(yaml@2.9.1)
-
-  packages/clinic-app:
-    dependencies:
-      '@cornerstonejs/codec-charls':
-        specifier: 1.2.7
-        version: 1.2.7
-      '@cornerstonejs/codec-libjpeg-turbo-12bit':
-        specifier: 0.4.7
-        version: 0.4.7
-      '@cornerstonejs/codec-libjpeg-turbo-8bit':
-        specifier: 1.2.8
-        version: 1.2.8
-      '@cornerstonejs/codec-openjpeg':
-        specifier: 1.3.6
-        version: 1.3.6
-      '@cornerstonejs/codec-openjph':
-        specifier: 2.4.11
-        version: 2.4.11
-      '@dnd-kit/core':
-        specifier: 6.3.1
-        version: 6.3.1(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
-      '@niivue/niivue':
-        specifier: 0.69.0
-        version: 0.69.0
-      '@odentia/auth':
-        specifier: workspace:*
-        version: link:../auth
-      '@odentia/clinical':
-        specifier: workspace:*
-        version: link:../clinical
-      '@odentia/ui':
-        specifier: workspace:*
-        version: link:../../shared/packages/ui
-      '@odentia/ui-patterns':
-        specifier: workspace:*
-        version: link:../../shared/packages/ui-patterns
-      '@simplewebauthn/browser':
-        specifier: 14.0.0
-        version: 14.0.0
-      '@tanstack/react-form':
-        specifier: 1.33.5
-        version: 1.33.5(@tanstack/react-start@1.168.60(esbuild@0.28.2)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)(rolldown@1.2.8)(rollup@4.63.1)(vite@8.3.0(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(tsx@4.23.13)(yaml@2.9.1)))(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
-      '@tanstack/react-query':
-        specifier: 5.102.8
-        version: 5.102.8(react@19.3.0)
-      '@tanstack/react-router':
-        specifier: ^1.170.41
-        version: 1.170.41(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
-      '@tanstack/react-start':
-        specifier: 1.168.60
-        version: 1.168.60(esbuild@0.28.2)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)(rolldown@1.2.8)(rollup@4.63.1)(vite@8.3.0(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(tsx@4.23.13)(yaml@2.9.1))
-      '@tanstack/react-table':
-        specifier: ^8.21.3
-        version: 8.21.3(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
-      better-auth:
-        specifier: 1.7.4
-        version: 1.7.4(@prisma/client@5.22.0)(@tanstack/react-start@1.168.60(esbuild@0.28.2)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)(rolldown@1.2.8)(rollup@4.63.1)(vite@8.3.0(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(tsx@4.23.13)(yaml@2.9.1)))(better-sqlite3@12.11.1)(drizzle-kit@0.31.10)(drizzle-orm@0.45.2(@prisma/client@5.22.0)(@types/pg@8.23.1)(better-sqlite3@12.11.1)(kysely@0.29.5)(pg@8.23.0)(postgres@3.4.9))(pg@8.23.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)(vitest@3.2.7(@types/debug@4.1.13)(@types/node@24.19.2)(jiti@2.7.0)(jsdom@30.0.1(@noble/hashes@2.4.0))(lightningcss@1.33.0)(terser@5.51.4)(tsx@4.23.13)(yaml@2.9.1))
-      dicom-parser:
-        specifier: 1.8.21
-        version: 1.8.21
-      fflate:
-        specifier: 0.8.2
-        version: 0.8.2
-      jpeg-lossless-decoder-js:
-        specifier: 2.1.2
-        version: 2.1.2
-      lucide-react:
-        specifier: ^0.468.0
-        version: 0.468.0(react@19.3.0)
-      pdfjs-dist:
-        specifier: 6.4.299
-        version: 6.4.299
-      qrcode:
-        specifier: 1.5.4
-        version: 1.5.4
-      react:
-        specifier: ^19.2.8
-        version: 19.3.0
-      react-dom:
-        specifier: ^19.2.8
-        version: 19.3.0(react@19.3.0)
-      zod:
-        specifier: 4.6.2
-        version: 4.6.2
-    devDependencies:
-      '@odentia/dental':
-        specifier: workspace:*
-        version: link:../dental
-      '@testing-library/react':
-        specifier: ^16.3.3
-        version: 16.3.3(@testing-library/dom@10.4.1)(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
-      '@types/qrcode':
-        specifier: 1.5.6
-        version: 1.5.6
-      '@types/react':
-        specifier: ^19.2.18
-        version: 19.3.0
-      '@types/react-dom':
-        specifier: ^19.2.5
-        version: 19.3.0(@types/react@19.3.0)
-      jsdom:
-        specifier: ^30.0.1
-        version: 30.0.1(@noble/hashes@2.4.0)
-      sharp:
-        specifier: 0.34.4
-        version: 0.34.4
-      typescript:
-        specifier: 7.0.2
-        version: 7.0.2
-      vite:
-        specifier: 8.3.0
-        version: 8.3.0(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(tsx@4.23.13)(yaml@2.9.1)
-      vitest:
-        specifier: ^3.2.7
-        version: 3.2.7(@types/debug@4.1.13)(@types/node@24.19.2)(jiti@2.7.0)(jsdom@30.0.1(@noble/hashes@2.4.0))(lightningcss@1.33.0)(terser@5.51.4)(tsx@4.23.13)(yaml@2.9.1)
-
-  packages/clinical:
-    dependencies:
-      '@odentia/ui':
-        specifier: workspace:*
-        version: link:../../shared/packages/ui
-      zod:
-        specifier: 4.6.2
-        version: 4.6.2
-    devDependencies:
-      typescript:
-        specifier: 7.0.2
-        version: 7.0.2
-      vitest:
-        specifier: ^3.2.7
-        version: 3.2.7(@types/debug@4.1.13)(@types/node@24.19.2)(jiti@2.7.0)(jsdom@30.0.1(@noble/hashes@2.4.0))(lightningcss@1.33.0)(terser@5.51.4)(tsx@4.23.13)(yaml@2.9.1)
-
-  packages/db:
-    dependencies:
-      '@odentia/channels':
-        specifier: workspace:*
-        version: link:../../shared/packages/channels
-      '@odentia/clinical':
-        specifier: workspace:*
-        version: link:../clinical
-      '@odentia/dental':
-        specifier: workspace:*
-        version: link:../dental
-      '@odentia/medical':
-        specifier: workspace:*
-        version: link:../medical
-      '@odentia/optical':
-        specifier: workspace:*
-        version: link:../optical
-      drizzle-orm:
-        specifier: 0.45.2
-        version: 0.45.2(@prisma/client@5.22.0)(@types/pg@8.23.1)(better-sqlite3@12.11.1)(kysely@0.29.5)(pg@8.23.0)(postgres@3.4.9)
-      postgres:
-        specifier: 3.4.9
-        version: 3.4.9
-      tsx:
-        specifier: 4.23.13
-        version: 4.23.13
-    devDependencies:
-      '@types/node':
-        specifier: 22.20.2
-        version: 22.20.2
-      drizzle-kit:
-        specifier: 0.31.10
-        version: 0.31.10
-      testcontainers:
-        specifier: 12.1.0
-        version: 12.1.0(patch_hash=f5kmca7lyl5dyed43ncv5o3kpq)
-      typescript:
-        specifier: 7.0.2
-        version: 7.0.2
-      vitest:
-        specifier: ^3.2.7
-        version: 3.2.7(@types/debug@4.1.13)(@types/node@22.20.2)(jiti@2.7.0)(jsdom@30.0.1(@noble/hashes@2.4.0))(lightningcss@1.33.0)(terser@5.51.4)(tsx@4.23.13)(yaml@2.9.1)
-      xlsx:
-        specifier: 0.18.5
-        version: 0.18.5
-
-  packages/dental:
-    dependencies:
-      '@odentia/clinical':
-        specifier: workspace:*
-        version: link:../clinical
-    devDependencies:
-      typescript:
-        specifier: 7.0.2
-        version: 7.0.2
-      vitest:
-        specifier: ^3.2.7
-        version: 3.2.7(@types/debug@4.1.13)(@types/node@24.19.2)(jiti@2.7.0)(jsdom@30.0.1(@noble/hashes@2.4.0))(lightningcss@1.33.0)(terser@5.51.4)(tsx@4.23.13)(yaml@2.9.1)
-
-  packages/medical:
-    dependencies:
-      '@odentia/clinical':
-        specifier: workspace:*
-        version: link:../clinical
-    devDependencies:
-      typescript:
-        specifier: 7.0.2
-        version: 7.0.2
-      vitest:
-        specifier: ^3.2.7
-        version: 3.2.7(@types/debug@4.1.13)(@types/node@24.19.2)(jiti@2.7.0)(jsdom@30.0.1(@noble/hashes@2.4.0))(lightningcss@1.33.0)(terser@5.51.4)(tsx@4.23.13)(yaml@2.9.1)
-
-  packages/optical:
-    dependencies:
-      '@odentia/clinical':
-        specifier: workspace:*
-        version: link:../clinical
-    devDependencies:
-      typescript:
-        specifier: 7.0.2
-        version: 7.0.2
-      vitest:
-        specifier: ^3.2.7
-        version: 3.2.7(@types/debug@4.1.13)(@types/node@24.19.2)(jiti@2.7.0)(jsdom@30.0.1(@noble/hashes@2.4.0))(lightningcss@1.33.0)(terser@5.51.4)(tsx@4.23.13)(yaml@2.9.1)
-
-  packages/services:
-    dependencies:
-      '@aws-sdk/client-s3':
-        specifier: 3.1131.0
-        version: 3.1131.0
-      '@aws-sdk/s3-request-presigner':
-        specifier: 3.1131.0
-        version: 3.1131.0
-      '@odentia/auth':
-        specifier: workspace:*
-        version: link:../auth
-      '@odentia/channels':
-        specifier: workspace:*
-        version: link:../../shared/packages/channels
-      '@odentia/clinical':
-        specifier: workspace:*
-        version: link:../clinical
-      '@odentia/contract':
-        specifier: workspace:*
-        version: link:../../shared/packages/contract
-      '@odentia/db':
-        specifier: workspace:*
-        version: link:../db
-      '@odentia/dental':
-        specifier: workspace:*
-        version: link:../dental
-      '@odentia/mail':
-        specifier: workspace:*
-        version: link:../../shared/packages/mail
-      '@odentia/medical':
-        specifier: workspace:*
-        version: link:../medical
-      '@odentia/optical':
-        specifier: workspace:*
-        version: link:../optical
-      '@pdf-lib/fontkit':
-        specifier: 1.1.1
-        version: 1.1.1
-      '@simplewebauthn/server':
-        specifier: 14.0.3
-        version: 14.0.3
-      dicom-parser:
-        specifier: 1.8.21
-        version: 1.8.21
-      drizzle-orm:
-        specifier: 0.45.2
-        version: 0.45.2(@prisma/client@5.22.0)(@types/pg@8.23.1)(better-sqlite3@12.11.1)(kysely@0.29.5)(pg@8.23.0)(postgres@3.4.9)
-      fflate:
-        specifier: 0.8.2
-        version: 0.8.2
-      pdf-lib:
-        specifier: 1.17.1
-        version: 1.17.1
-      postgres:
-        specifier: 3.4.9
-        version: 3.4.9
-      qrcode:
-        specifier: 1.5.4
-        version: 1.5.4
-      sharp:
-        specifier: 0.34.4
-        version: 0.34.4
-      zod:
-        specifier: 4.6.2
-        version: 4.6.2
-    devDependencies:
-      '@napi-rs/canvas':
-        specifier: 1.1.0
-        version: 1.1.0
-      '@types/node':
-        specifier: 22.20.2
-        version: 22.20.2
-      '@types/qrcode':
-        specifier: 1.5.6
-        version: 1.5.6
-      ajv:
-        specifier: 8.20.0
-        version: 8.20.0
-      better-auth:
-        specifier: 1.7.4
-        version: 1.7.4(@prisma/client@5.22.0)(@tanstack/react-start@1.168.60(esbuild@0.28.2)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)(rolldown@1.2.8)(rollup@4.63.1)(vite@8.3.0(@types/node@22.20.2)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(tsx@4.23.13)(yaml@2.9.1)))(better-sqlite3@12.11.1)(drizzle-kit@0.31.10)(drizzle-orm@0.45.2(@prisma/client@5.22.0)(@types/pg@8.23.1)(better-sqlite3@12.11.1)(kysely@0.29.5)(pg@8.23.0)(postgres@3.4.9))(pg@8.23.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)(vitest@3.2.7(@types/debug@4.1.13)(@types/node@22.20.2)(jiti@2.7.0)(jsdom@30.0.1(@noble/hashes@2.4.0))(lightningcss@1.33.0)(terser@5.51.4)(tsx@4.23.13)(yaml@2.9.1))
-      pdfjs-dist:
-        specifier: 6.4.299
-        version: 6.4.299
-      testcontainers:
-        specifier: 12.1.0
-        version: 12.1.0(patch_hash=f5kmca7lyl5dyed43ncv5o3kpq)
-      tsx:
-        specifier: 4.23.13
-        version: 4.23.13
-      typescript:
-        specifier: 7.0.2
-        version: 7.0.2
-      vitest:
-        specifier: ^3.2.7
-        version: 3.2.7(@types/debug@4.1.13)(@types/node@22.20.2)(jiti@2.7.0)(jsdom@30.0.1(@noble/hashes@2.4.0))(lightningcss@1.33.0)(terser@5.51.4)(tsx@4.23.13)(yaml@2.9.1)
 
   shared/packages/brand-scene:
     devDependencies:
@@ -11907,18 +11907,6 @@ packages:
       utf-8-validate:
         optional: true
 
-  ws@8.21.3:
-    resolution: {integrity: sha512-201TZ/kPWxoPr/OKWjquZR1SWKXcvxdH+e1xrx89b3YbmzLMFCLfnaG1HFIgWzJOEWZ7MvpK++odZufgYR50Rw==}
-    engines: {node: '>=10.0.0'}
-    peerDependencies:
-      bufferutil: ^4.0.1
-      utf-8-validate: '>=5.0.2'
-    peerDependenciesMeta:
-      bufferutil:
-        optional: true
-      utf-8-validate:
-        optional: true
-
   ws@8.22.0:
     resolution: {integrity: sha512-Ydggc987+RO0AnWtZ/7Wq9FtNvcrL1b/RO0ud9mWjUPgDrsAAwQSF51sm2hm1XofbU/4jkpGEsLFsZZxU+1DOg==}
     engines: {node: '>=10.0.0'}
@@ -12132,31 +12120,12 @@ snapshots:
       is-potential-custom-element-name: 1.0.1
       lru-cache: 11.5.3
 
-  '@astrojs/astro2tsx@0.1.3(@emnapi/runtime@1.11.1)':
-    dependencies:
-      '@emnapi/core': 1.11.3
-      '@napi-rs/wasm-runtime': 1.2.4(@emnapi/core@1.11.3)(@emnapi/runtime@1.11.1)
-    transitivePeerDependencies:
-      - '@emnapi/runtime'
-
   '@astrojs/astro2tsx@0.1.3(@emnapi/runtime@1.11.3)':
     dependencies:
       '@emnapi/core': 1.11.3
       '@napi-rs/wasm-runtime': 1.2.4(@emnapi/core@1.11.3)(@emnapi/runtime@1.11.3)
     transitivePeerDependencies:
       - '@emnapi/runtime'
-
-  '@astrojs/check@0.9.10(@emnapi/runtime@1.11.1)(prettier@3.9.6)(typescript@5.9.3)':
-    dependencies:
-      '@astrojs/language-server': 2.17.2(@emnapi/runtime@1.11.1)(prettier@3.9.6)(typescript@5.9.3)
-      chokidar: 4.0.3
-      kleur: 4.1.5
-      typescript: 5.9.3
-      yargs: 18.2.0
-    transitivePeerDependencies:
-      - '@emnapi/runtime'
-      - prettier
-      - prettier-plugin-astro
 
   '@astrojs/check@0.9.10(@emnapi/runtime@1.11.3)(prettier@3.9.6)(typescript@5.9.3)':
     dependencies:
@@ -12267,31 +12236,6 @@ snapshots:
       smol-toml: 1.9.1
       unified: 11.0.5
       yaml: 2.9.1
-
-  '@astrojs/language-server@2.17.2(@emnapi/runtime@1.11.1)(prettier@3.9.6)(typescript@5.9.3)':
-    dependencies:
-      '@astrojs/astro2tsx': 0.1.3(@emnapi/runtime@1.11.1)
-      '@astrojs/yaml2ts': 0.2.4
-      '@volar/kit': 2.4.28(typescript@5.9.3)
-      '@volar/language-core': 2.4.28
-      '@volar/language-server': 2.4.28
-      '@volar/language-service': 2.4.28
-      muggle-string: 0.4.1
-      tinyglobby: 0.2.17
-      volar-service-css: 0.0.71(@volar/language-service@2.4.28)
-      volar-service-emmet: 0.0.71(@volar/language-service@2.4.28)
-      volar-service-html: 0.0.71(@volar/language-service@2.4.28)
-      volar-service-prettier: 0.0.71(@volar/language-service@2.4.28)(prettier@3.9.6)
-      volar-service-typescript: 0.0.71(@volar/language-service@2.4.28)
-      volar-service-typescript-twoslash-queries: 0.0.71(@volar/language-service@2.4.28)
-      volar-service-yaml: 0.0.71(@volar/language-service@2.4.28)
-      vscode-html-languageservice: 5.6.2
-      vscode-uri: 3.2.0
-    optionalDependencies:
-      prettier: 3.9.6
-    transitivePeerDependencies:
-      - '@emnapi/runtime'
-      - typescript
 
   '@astrojs/language-server@2.17.2(@emnapi/runtime@1.11.3)(prettier@3.9.6)(typescript@5.9.3)':
     dependencies:
@@ -12693,8 +12637,8 @@ snapshots:
 
   '@babel/helper-module-imports@7.29.7':
     dependencies:
-      '@babel/traverse': 7.29.8
-      '@babel/types': 7.29.8
+      '@babel/traverse': 7.29.16
+      '@babel/types': 7.29.15
     transitivePeerDependencies:
       - supports-color
 
@@ -12718,7 +12662,7 @@ snapshots:
       '@babel/core': 7.29.7
       '@babel/helper-annotate-as-pure': 7.29.7
       '@babel/helper-wrap-function': 7.29.15
-      '@babel/traverse': 7.29.8
+      '@babel/traverse': 7.29.16
     transitivePeerDependencies:
       - supports-color
 
@@ -12919,7 +12863,7 @@ snapshots:
       '@babel/core': 7.29.7
       '@babel/helper-plugin-utils': 7.29.7
       '@babel/helper-remap-async-to-generator': 7.29.7(@babel/core@7.29.7)
-      '@babel/traverse': 7.29.8
+      '@babel/traverse': 7.29.16
     transitivePeerDependencies:
       - supports-color
 
@@ -13003,7 +12947,7 @@ snapshots:
       '@babel/core': 7.29.7
       '@babel/helper-compilation-targets': 7.29.7
       '@babel/helper-plugin-utils': 7.29.7
-      '@babel/traverse': 7.29.8
+      '@babel/traverse': 7.29.16
     transitivePeerDependencies:
       - supports-color
 
@@ -13048,7 +12992,7 @@ snapshots:
       '@babel/helper-plugin-utils': 7.29.7
       '@babel/plugin-transform-destructuring': 7.29.13(@babel/core@7.29.7)
       '@babel/plugin-transform-parameters': 7.29.7(@babel/core@7.29.7)
-      '@babel/traverse': 7.29.8
+      '@babel/traverse': 7.29.16
     transitivePeerDependencies:
       - supports-color
 
@@ -13116,7 +13060,7 @@ snapshots:
       '@babel/helper-module-imports': 7.29.7
       '@babel/helper-plugin-utils': 7.29.7
       '@babel/plugin-syntax-jsx': 7.29.7(@babel/core@7.29.7)
-      '@babel/types': 7.29.8
+      '@babel/types': 7.29.15
     transitivePeerDependencies:
       - supports-color
 
@@ -13207,7 +13151,7 @@ snapshots:
     dependencies:
       '@babel/code-frame': 7.29.7
       '@babel/parser': 7.29.8
-      '@babel/types': 7.29.8
+      '@babel/types': 7.29.15
 
   '@babel/traverse@7.29.16':
     dependencies:
@@ -13390,7 +13334,7 @@ snapshots:
     dependencies:
       '@emnapi/core': 1.11.1
       '@emnapi/runtime': 1.11.1
-      '@napi-rs/wasm-runtime': 1.2.4(@emnapi/core@1.11.1)(@emnapi/runtime@1.11.1)
+      '@napi-rs/wasm-runtime': 1.2.5(@emnapi/core@1.11.1)(@emnapi/runtime@1.11.1)
     optional: true
 
   '@bruits/satteri-win32-arm64-msvc@0.10.5':
@@ -13591,6 +13535,7 @@ snapshots:
   '@emnapi/runtime@1.11.1':
     dependencies:
       tslib: 2.8.1
+    optional: true
 
   '@emnapi/runtime@1.11.3':
     dependencies:
@@ -14928,36 +14873,23 @@ snapshots:
   '@napi-rs/lzma-linux-x64-gnu@1.5.1':
     optional: true
 
-  '@napi-rs/wasm-runtime@1.2.4(@emnapi/core@1.11.0)(@emnapi/runtime@1.11.0)':
-    dependencies:
-      '@emnapi/core': 1.11.0
-      '@emnapi/runtime': 1.11.0
-      '@tybys/wasm-util': 0.10.4
-    optional: true
-
-  '@napi-rs/wasm-runtime@1.2.4(@emnapi/core@1.11.1)(@emnapi/runtime@1.11.1)':
-    dependencies:
-      '@emnapi/core': 1.11.1
-      '@emnapi/runtime': 1.11.1
-      '@tybys/wasm-util': 0.10.4
-    optional: true
-
-  '@napi-rs/wasm-runtime@1.2.4(@emnapi/core@1.11.3)(@emnapi/runtime@1.11.1)':
-    dependencies:
-      '@emnapi/core': 1.11.3
-      '@emnapi/runtime': 1.11.1
-      '@tybys/wasm-util': 0.10.4
-
   '@napi-rs/wasm-runtime@1.2.4(@emnapi/core@1.11.3)(@emnapi/runtime@1.11.3)':
     dependencies:
       '@emnapi/core': 1.11.3
       '@emnapi/runtime': 1.11.3
       '@tybys/wasm-util': 0.10.4
 
-  '@napi-rs/wasm-runtime@1.2.4(@emnapi/core@1.9.2)(@emnapi/runtime@1.9.2)':
+  '@napi-rs/wasm-runtime@1.2.5(@emnapi/core@1.11.0)(@emnapi/runtime@1.11.0)':
     dependencies:
-      '@emnapi/core': 1.9.2
-      '@emnapi/runtime': 1.9.2
+      '@emnapi/core': 1.11.0
+      '@emnapi/runtime': 1.11.0
+      '@tybys/wasm-util': 0.10.4
+    optional: true
+
+  '@napi-rs/wasm-runtime@1.2.5(@emnapi/core@1.11.1)(@emnapi/runtime@1.11.1)':
+    dependencies:
+      '@emnapi/core': 1.11.1
+      '@emnapi/runtime': 1.11.1
       '@tybys/wasm-util': 0.10.4
     optional: true
 
@@ -14965,6 +14897,13 @@ snapshots:
     dependencies:
       '@emnapi/core': 1.11.3
       '@emnapi/runtime': 1.11.3
+      '@tybys/wasm-util': 0.10.4
+    optional: true
+
+  '@napi-rs/wasm-runtime@1.2.5(@emnapi/core@1.9.2)(@emnapi/runtime@1.9.2)':
+    dependencies:
+      '@emnapi/core': 1.9.2
+      '@emnapi/runtime': 1.9.2
       '@tybys/wasm-util': 0.10.4
     optional: true
 
@@ -15071,7 +15010,7 @@ snapshots:
     dependencies:
       '@emnapi/core': 1.9.2
       '@emnapi/runtime': 1.9.2
-      '@napi-rs/wasm-runtime': 1.2.4(@emnapi/core@1.9.2)(@emnapi/runtime@1.9.2)
+      '@napi-rs/wasm-runtime': 1.2.5(@emnapi/core@1.9.2)(@emnapi/runtime@1.9.2)
     optional: true
 
   '@oxc-parser/binding-win32-arm64-msvc@0.127.0':
@@ -15139,7 +15078,7 @@ snapshots:
     dependencies:
       '@emnapi/core': 1.11.0
       '@emnapi/runtime': 1.11.0
-      '@napi-rs/wasm-runtime': 1.2.4(@emnapi/core@1.11.0)(@emnapi/runtime@1.11.0)
+      '@napi-rs/wasm-runtime': 1.2.5(@emnapi/core@1.11.0)(@emnapi/runtime@1.11.0)
     optional: true
 
   '@oxc-resolver/binding-win32-arm64-msvc@11.21.2':
@@ -15459,7 +15398,7 @@ snapshots:
 
   '@react-native/babel-plugin-codegen@0.81.5(@babel/core@7.29.7)':
     dependencies:
-      '@babel/traverse': 7.29.8
+      '@babel/traverse': 7.29.16
       '@react-native/codegen': 0.81.5(@babel/core@7.29.7)
     transitivePeerDependencies:
       - '@babel/core'
@@ -16403,7 +16342,7 @@ snapshots:
   '@testing-library/jest-dom@6.9.1':
     dependencies:
       '@adobe/css-tools': 4.5.0
-      aria-query: 5.3.0
+      aria-query: 5.3.2
       css.escape: 1.5.1
       dom-accessibility-api: 0.6.3
       picocolors: 1.1.1
@@ -17316,7 +17255,7 @@ snapshots:
 
   babel-plugin-react-compiler@1.0.0:
     dependencies:
-      '@babel/types': 7.29.8
+      '@babel/types': 7.29.15
 
   babel-plugin-react-native-web@0.21.4: {}
 
@@ -19716,8 +19655,8 @@ snapshots:
 
   magicast@0.5.5:
     dependencies:
-      '@babel/parser': 7.29.8
-      '@babel/types': 7.29.8
+      '@babel/parser': 7.29.15
+      '@babel/types': 7.29.15
       source-map-js: 1.2.1
 
   makeerror@1.0.12:
@@ -20006,7 +19945,7 @@ snapshots:
       '@babel/core': 7.29.7
       '@babel/generator': 7.29.16
       '@babel/template': 7.29.7
-      '@babel/traverse': 7.29.8
+      '@babel/traverse': 7.29.16
       flow-enums-runtime: 0.0.6
       nullthrows: 1.1.1
     transitivePeerDependencies:
@@ -21033,8 +20972,8 @@ snapshots:
   react-docgen@8.0.3:
     dependencies:
       '@babel/core': 7.29.7
-      '@babel/traverse': 7.29.8
-      '@babel/types': 7.29.8
+      '@babel/traverse': 7.29.16
+      '@babel/types': 7.29.15
       '@types/babel__core': 7.20.5
       '@types/babel__traverse': 7.28.0
       '@types/doctrine': 0.0.9
@@ -21826,7 +21765,7 @@ snapshots:
       recast: 0.23.21
       semver: 7.8.5
       use-sync-external-store: 1.7.0(react@19.3.0)
-      ws: 8.21.3
+      ws: 8.22.0
     optionalDependencies:
       '@types/react': 19.3.0
       prettier: 3.9.6
@@ -22939,8 +22878,6 @@ snapshots:
   ws@7.5.14: {}
 
   ws@8.21.0: {}
-
-  ws@8.21.3: {}
 
   ws@8.22.0: {}
 

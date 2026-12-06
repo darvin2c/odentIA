@@ -30,7 +30,7 @@ Quién entra, el moderador y el proceso están en `references/mesa.md`; el méto
 
 Una ronda, un área: una pantalla o un recorrido. Ir a fondo en poco encuentra más que pasar por todo. Si no la pidieron, la que hace más tiempo no se recorre, según `~/odentia-qa/recorrido.md`. El sistema del área decide las voces («Quién entra», en `mesa.md`).
 
-El mapa de pantallas: en las clínicas, los temas de `packages/services/src/help-guide.ts` y `packages/services/src/medical/help.ts`; en gestorIA, `gestoria/apps/app/src/`; en la web, `apps/web/src/pages/`.
+El mapa de pantallas: en las clínicas, los temas de `clinics/packages/services/src/help-guide.ts` y `clinics/packages/services/src/medical/help.ts`; en gestorIA, `gestoria/apps/app/src/`; en la web, `clinics/apps/web/src/pages/`.
 
 Los archivos van fuera del repositorio, en `~/odentia-qa/<fecha>-<área>/`: `comun.md` (direcciones, cuentas, reglas de datos y la tabla de hallazgos), un informe por voz, `guiones/` y `capturas/`.
 
@@ -84,7 +84,7 @@ Las voces se equivocan con seguridad, y una lista con falsas alarmas se deja de 
 
 1. **Los altos:** el verificador corre el guion de cada uno en una sesión limpia y el moderador mira la línea de código que cita. Lo que no se repite se descarta y se cuenta; lo que no se puede repetir en la demo queda «leído, sin reproducir».
 2. **Los medios y bajos** que traen `archivo:línea` entran sin otro agente. Los que no la traen los mira el moderador; si son muchos, un solo `voz-desarrollo` los confirma todos juntos.
-3. **Si es a propósito** (un `AGENTS.md` o un ADR): si sigue mal, se informa como «decisión a revisar: <ADR o regla>», con por qué falla y cómo debería hacerse, estudiado y citado si hace falta; si está bien, se descarta con el motivo. Si viene de la demo (`packages/services/src/demo-build.ts` y las semillas), es un error de la demo, con su causa.
+3. **Si es a propósito** (un `AGENTS.md` o un ADR): si sigue mal, se informa como «decisión a revisar: <ADR o regla>», con por qué falla y cómo debería hacerse, estudiado y citado si hace falta; si está bien, se descarta con el motivo. Si viene de la demo (`clinics/packages/services/src/demo-build.ts` y las semillas), es un error de la demo, con su causa.
 4. Si el código es común, se mira en el otro producto. Se busca si ya hay un issue abierto.
 
 Al final, el moderador cruza lo confirmado con los pendientes guardados: los que la ronda no volvió a encontrar se informan igual, marcados «no visto por la ronda».

@@ -13,9 +13,7 @@ const ROOT = join(import.meta.dirname, "..", "..", "..", "..")
 const GESTORIA = join(ROOT, "gestoria")
 const SHARED = join(ROOT, "shared", "packages")
 /** Las carpetas de los otros sistemas: las clínicas, la administración y lo de uso general. */
-const OTHERS = ["apps", "packages", "e2e", "admin", "shared", "scripts", "infra"].map((dir) =>
-  join(ROOT, dir),
-)
+const OTHERS = ["clinics", "admin", "shared", "scripts", "infra"].map((dir) => join(ROOT, dir))
 
 const SKIP = new Set([
   "node_modules",
@@ -55,6 +53,10 @@ function packageNames(dir: string): Set<string> {
 const rel = (path: string) => relative(ROOT, path).replaceAll("\\", "/")
 
 describe("gestorIA y las clínicas no se conocen", () => {
+  it("las carpetas que se revisan existen (si una se mueve, esta prueba falla en vez de pasar vacía)", () => {
+    for (const dir of [GESTORIA, SHARED, ...OTHERS]) expect(existsSync(dir), dir).toBe(true)
+  })
+
   it("gestorIA solo importa lo suyo y lo de uso general", () => {
     const shared = packageNames(SHARED)
     expect(shared).toContain("@odentia/ui")

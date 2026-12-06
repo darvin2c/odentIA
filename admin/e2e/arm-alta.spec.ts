@@ -18,9 +18,9 @@ import { saasClient, saasClientFile, saasTask } from "@odentia/db/schema/admin-a
 import { adminStaff } from "@odentia/db/schema/admin-core"
 import type { Page } from "@playwright/test"
 import { and, eq } from "drizzle-orm"
-import { ADMIN, accountClient, enterAdmin } from "../../e2e/admin"
-import { API } from "../../e2e/env"
-import { api, expect, test } from "../../e2e/fixtures"
+import { ADMIN, accountClient, enterAdmin } from "../../clinics/e2e/admin"
+import { API } from "../../clinics/e2e/env"
+import { api, expect, test } from "../../clinics/e2e/fixtures"
 
 const limaToday = () =>
   new Intl.DateTimeFormat("en-CA", { timeZone: "America/Lima" }).format(new Date())

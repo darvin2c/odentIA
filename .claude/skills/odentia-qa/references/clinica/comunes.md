@@ -1,12 +1,12 @@
 # Flujos clínicos de todos los productos
 
-Lo que rodea a la atención y es igual en odentIA, latidIA y vistIA: lo que hay que tener listo para atender, lo que ve el paciente y lo que hace Sofi cuando toca lo clínico. Se revisa con el catálogo del producto (`odontologia.md`, `medicina.md` u `optica.md`), con las mismas reglas: comprobaciones, «ya falló», huecos conocidos y fuentes. Rutas: `S` = `packages/services/src/`, `CA` = `packages/clinic-app/src/components/patient/`, `R` = `packages/clinic-app/src/routes/`, `DB` = `packages/db/src/schema/`.
+Lo que rodea a la atención y es igual en odentIA, latidIA y vistIA: lo que hay que tener listo para atender, lo que ve el paciente y lo que hace Sofi cuando toca lo clínico. Se revisa con el catálogo del producto (`odontologia.md`, `medicina.md` u `optica.md`), con las mismas reglas: comprobaciones, «ya falló», huecos conocidos y fuentes. Rutas: `S` = `clinics/packages/services/src/`, `CA` = `clinics/packages/clinic-app/src/components/patient/`, `R` = `clinics/packages/clinic-app/src/routes/`, `DB` = `clinics/packages/db/src/schema/`.
 
 ---
 
 ## P-COM-01 Perfil del profesional
 
-**Dónde:** `packages/clinic-app/src/components/professional-profile-drawer.tsx`; las tablas `professional_profile`, `professional_specialty` y `professional_drawn_signature` (`DB/clinical-forms.ts`).
+**Dónde:** `clinics/packages/clinic-app/src/components/professional-profile-drawer.tsx`; las tablas `professional_profile`, `professional_specialty` y `professional_drawn_signature` (`DB/clinical-forms.ts`).
 
 - [ ] Antes de su primera atención, el profesional sabe qué le falta para firmar (colegiatura COP o CMP, título y especialidad) y lo completa ahí mismo, sin salir de la atención.
 - [ ] La firma dibujada se ve en los papeles. Cambiarla no reescribe lo ya emitido (ADR 0131).
@@ -37,7 +37,7 @@ Lo que rodea a la atención y es igual en odentIA, latidIA y vistIA: lo que hay 
 
 ## P-COM-03 De la cita a la atención
 
-**Dónde:** Agenda (`R/_org/agenda.tsx`, `packages/clinic-app/src/components/agenda/`), Inicio («Mis pacientes de hoy») y la tabla `appointment_plan_item`.
+**Dónde:** Agenda (`R/_org/agenda.tsx`, `clinics/packages/clinic-app/src/components/agenda/`), Inicio («Mis pacientes de hoy») y la tabla `appointment_plan_item`.
 
 - [ ] La cita guarda a qué viene: el tratamiento y la sesión del plan, el control o la primera vez. La atención lo recibe (P-ODO-03).
 - [ ] Recepción marca la llegada y el profesional ve quién está esperando (ADR 0032).
@@ -84,7 +84,7 @@ Lo que rodea a la atención y es igual en odentIA, latidIA y vistIA: lo que hay 
 
 ## P-COM-05 Papeles emitidos y su comprobación
 
-**Dónde:** las rutas de impresión (`R/_org/patients.$patientId.*.print.tsx`: consentimiento, receta, orden y descanso; el odontograma en `apps/dental-clinic`), la tabla `issued_paper` y `R/public/comprobar.$token.tsx`.
+**Dónde:** las rutas de impresión (`R/_org/patients.$patientId.*.print.tsx`: consentimiento, receta, orden y descanso; el odontograma en `clinics/apps/dental-clinic`), la tabla `issued_paper` y `R/public/comprobar.$token.tsx`.
 
 - [ ] Cada papel se emite una vez, con su huella, y es el mismo para verlo, enviarlo y descargarlo (ADR 0132).
 - [ ] El QR del papel abre su comprobación sin cuenta. Un código falso y uno que no existe dicen lo mismo, sin revelar nada.
@@ -137,7 +137,7 @@ Lo que rodea a la atención y es igual en odentIA, latidIA y vistIA: lo que hay 
 
 ## P-COM-09 Sofi cuando toca lo clínico
 
-**Dónde:** el agente de mensajes (`packages/agent/`), `S/emergency-advice.ts`, los textos de `S/medical/agent-texts.ts` y los avisos de control.
+**Dónde:** el agente de mensajes (`clinics/packages/agent/`), `S/emergency-advice.ts`, los textos de `S/medical/agent-texts.ts` y los avisos de control.
 
 - [ ] Un síntoma para pedir cita no se trata como pedir una persona: Sofi ofrece la cita adecuada (ADR 0095).
 - [ ] Una señal de alarma recibe el número de emergencias del país y le llega al equipo. Sofi no da indicaciones clínicas.
@@ -255,7 +255,7 @@ No tiene camino en el código.
 
 ## P-COM-20 Lo que paga la clínica y su comprobante
 
-**Dónde:** Finanzas › Gastos (`packages/clinic-app/src/components/finance/`), Inventario › pagar una compra (`components/inventory/purchase-payment-drawer.tsx`) y Reportes › Finanzas. Las tablas `expense`, `expense_recurring` y `supplier`.
+**Dónde:** Finanzas › Gastos (`clinics/packages/clinic-app/src/components/finance/`), Inventario › pagar una compra (`components/inventory/purchase-payment-drawer.tsx`) y Reportes › Finanzas. Las tablas `expense`, `expense_recurring` y `supplier`.
 
 - [ ] Cada pago dice con qué se pagó y su n.º de operación, igual al registrar un gasto, al pagar lo que se repite y al pagar una compra.
 - [ ] El comprobante es el del país (tabla 10 de SUNAT en el Perú), con su número. El RUC del proveedor se revisa y se dice si no cuadra.
@@ -271,7 +271,7 @@ No tiene camino en el código.
 
 ## P-COM-21 Avisos en el equipo de cada persona
 
-**Dónde:** el interruptor «Recibir avisos en este equipo» en la campana (`packages/clinic-app/src/components/device-notices.tsx`), el envío del worker (`apps/worker/src/push.ts`, `packages/services/src/push.ts`) y la tabla `push_subscription`.
+**Dónde:** el interruptor «Recibir avisos en este equipo» en la campana (`clinics/packages/clinic-app/src/components/device-notices.tsx`), el envío del worker (`clinics/apps/worker/src/push.ts`, `clinics/packages/services/src/push.ts`) y la tabla `push_subscription`.
 
 - [ ] La pantalla bloqueada no muestra nombre, motivo, texto del mensaje, consentimiento ni resultado: solo la clínica y qué pasó.
 - [ ] Llega a quien le toca con la regla de Inicio: el clínico, solo lo suyo; con el permiso de ese momento.
@@ -359,7 +359,7 @@ No tiene camino en el código.
 
 ## P-COM-25 Soporte de la plataforma mira la clínica
 
-**Dónde:** Ayuda › «Dar acceso a soporte» y «Tus casos con soporte» (`packages/clinic-app/src/components/support-access.tsx`, `support-cases.tsx`), la franja (`S/clinic-notices.ts`), la pantalla de fin (`R/public/soporte.tsx`), «Consultas a la historia» (`CA/accesos-panel.tsx`, `S/clinical-access.ts`), Configuración › Actividad del equipo. Tablas `support_access_grant` y `support_access_session` (`DB/admin-support.ts`). ADR 0184.
+**Dónde:** Ayuda › «Dar acceso a soporte» y «Tus casos con soporte» (`clinics/packages/clinic-app/src/components/support-access.tsx`, `support-cases.tsx`), la franja (`S/clinic-notices.ts`), la pantalla de fin (`R/public/soporte.tsx`), «Consultas a la historia» (`CA/accesos-panel.tsx`, `S/clinical-access.ts`), Configuración › Actividad del equipo. Tablas `support_access_grant` y `support_access_session` (`DB/admin-support.ts`). ADR 0184.
 
 - [ ] Antes de dar el acceso, el cuadro dice lo que verá soporte con cada rol, igual que lo que ese rol ve en la app (también conversaciones y agenda si el rol las ve).
 - [ ] Si ya hay un acceso vigente, el cuadro lo dice y dice que el nuevo lo reemplaza.
@@ -374,7 +374,7 @@ No tiene camino en el código.
 - [ ] Los papeles emitidos (receta, consentimiento) y los archivos subidos se comportan igual en «Solo mirar», con el mismo aviso.
 - [ ] Pendiente legal: lo sensible (VIH, salud mental, violencia), los menores y quien no tiene consentimiento de datos vigente; si el profesional que atiende debe ver después qué miró soporte de su paciente; qué dice Protección de datos.
 
-**Fuentes:** ADR 0184 y 0080; contrato de encargo (`apps/web/src/lib/legal/encargo.ts`, «Confidencialidad»); Ley 29733 y su reglamento (encargado, datos sensibles, menores; verificar artículos); Ley 26842 art. 25 (reserva del acto médico; verificar); HL7 FHIR `AuditEvent`; HL7 v3 `ActInformationSensitivityPolicy`.
+**Fuentes:** ADR 0184 y 0080; contrato de encargo (`clinics/apps/web/src/lib/legal/encargo.ts`, «Confidencialidad»); Ley 29733 y su reglamento (encargado, datos sensibles, menores; verificar artículos); Ley 26842 art. 25 (reserva del acto médico; verificar); HL7 FHIR `AuditEvent`; HL7 v3 `ActInformationSensitivityPolicy`.
 
 ## P-COM-26 La copia que recibe otra clínica
 

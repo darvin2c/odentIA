@@ -45,7 +45,7 @@ La mesa corre solo si el usuario la pide. La QA antes de entregar es una sola pa
 | Lienzo aprobado | Sin mesa: el lienzo ya decidió y trae los casos. Se mira que `main` no cambió lo que da por hecho | Ya está | La pasada |
 | Función nueva que cambia una pantalla o un recorrido, sin lienzo | Solo si el usuario la pide | Si hay más de una forma razonable | La pasada |
 | Función pequeña dentro de un patrón que ya existe, o mover algo de lugar | Sin mesa | No | La pasada |
-| Una página de la web (`apps/web` o `gestoria/apps/web`), aunque sea nueva, o el texto de una | Sin mesa. Antes de escribir, la lista de lo que la app hace de verdad en lo que la página nombra («Una página de la web», en `mesa.md`) | Solo si estrena un diseño y hay más de una forma razonable | Comercial y auditor en una sola pasada |
+| Una página de la web (`clinics/apps/web` o `gestoria/apps/web`), aunque sea nueva, o el texto de una | Sin mesa. Antes de escribir, la lista de lo que la app hace de verdad en lo que la página nombra («Una página de la web», en `mesa.md`) | Solo si estrena un diseño y hay más de una forma razonable | Comercial y auditor en una sola pasada |
 | Error | Sin mesa | No | La pasada, sobre los pasos del error |
 | Cambio interno, sin efecto visible | Sin mesa | No | Sin pasada: bastan las pruebas y la revisión |
 | Cambio de la administración (`admin/apps/web`) | Sin mesa | Si cambia una pantalla y hay más de una forma razonable | Sin pasada: la recorre quien implementa |
@@ -76,7 +76,7 @@ No se programa hasta cerrar el acta. Implementar sigue sus puntos, y la QA antes
 
 ### 2. El lienzo
 
-Se publica como Artifact de tipo Design, con la skill `odentia-ux`: tableros numerados con el problema, el antes y el después con capturas reales de los dos productos, las decisiones numeradas con una recomendación, los casos y lo que queda fuera de este PR. Cada promesa se cruza con `packages/auth/src/permissions.ts` y con el servicio que la haría. Si se puede, se prueba la propuesta en la app y se deshace.
+Se publica como Artifact de tipo Design, con la skill `odentia-ux`: tableros numerados con el problema, el antes y el después con capturas reales de los dos productos, las decisiones numeradas con una recomendación, los casos y lo que queda fuera de este PR. Cada promesa se cruza con `clinics/packages/auth/src/permissions.ts` y con el servicio que la haría. Si se puede, se prueba la propuesta en la app y se deshace.
 
 Espera el visto bueno. Si aprueba solo algunas decisiones, se construyen esas y las demás quedan como pendientes.
 
@@ -96,16 +96,16 @@ Quitar una columna o tabla que el código lee no cabe en un solo despliegue: `mi
 
 Rama nueva desde `origin/main`, con `git fetch` antes. Commits en español: `feat(scope): descripción`.
 
-Toda corrección y función vale para todos los productos (odentIA, latidIA y vistIA). Averiguar si la lógica vive en lo común (`packages/services`, `clinical`, `clinic-app`, `channels`) o tiene variante (`src/dental/`, `src/medical/`, `src/optical/`, `apps/dental-clinic`, `apps/medical-clinic`, `apps/optical-clinic`, `products.ts`), cubrir cada una y decir en el PR cómo quedó. Si de verdad es de un solo producto, decir por qué.
+Toda corrección y función vale para todos los productos (odentIA, latidIA y vistIA). Averiguar si la lógica vive en lo común (`clinics/packages/services`, `clinical`, `clinic-app`, `channels`) o tiene variante (`src/dental/`, `src/medical/`, `src/optical/`, `clinics/apps/dental-clinic`, `clinics/apps/medical-clinic`, `clinics/apps/optical-clinic`, `products.ts`), cubrir cada una y decir en el PR cómo quedó. Si de verdad es de un solo producto, decir por qué.
 
 Lo que va en el mismo cambio:
 
 | Si cambia | Va junto |
 |---|---|
-| Una pantalla, un botón o un permiso | La guía de la Ayuda (`packages/services/src/help-guide.ts` y el `help.ts` de cada producto), con lo que el acta dice en «En la Ayuda». La QA antes de entregar le pregunta y comprueba la respuesta |
+| Una pantalla, un botón o un permiso | La guía de la Ayuda (`clinics/packages/services/src/help-guide.ts` y el `help.ts` de cada producto), con lo que el acta dice en «En la Ayuda». La QA antes de entregar le pregunta y comprueba la respuesta |
 | Una pantalla o entidad nueva | La demo (`seed-demo.ts`, o `seed-common.ts` si sirve a los dos) |
 | Una composición compartida | Su story |
-| Tablas o reglas de la base | `pnpm db:generate` o una migración nueva, con su `GRANT` y RLS (`packages/db/AGENTS.md`) |
+| Tablas o reglas de la base | `pnpm db:generate` o una migración nueva, con su `GRANT` y RLS (`clinics/packages/db/AGENTS.md`) |
 | Una variable de entorno | `turbo.json`, y su valor de producción en «Al desplegar» del PR |
 | Una decisión transversal con alternativas reales | Un ADR breve (`docs/decisions/README.md`) |
 | Una regla nueva que ya rige | El `AGENTS.md` del área |
@@ -159,8 +159,8 @@ Si no se pudo abrir la pantalla, el PR lo lleva como límite.
 
 Aplica si cambia lo que un agente lee o puede hacer: prompt, herramientas, camino o modelo. Se mide al final, sobre el código ya revisado y pasado por la pasada, porque cuesta y cualquier cambio posterior lo invalida. Si solo cambia cuándo corre o algo a su alrededor, se juzga por sus pruebas y el PR explica por qué.
 
-- Sofi: auditoría al azar con `packages/agent/src/auditoria-masiva.ts`, con los mismos casos contra `main` y en cada producto que cambia (`PRODUCTO=odentia|latidia|vistia`; los pedidos de vistIA, con `PEDIDOS=1`), y las dos versiones calificadas por un solo juez.
-- Argos, Clío, el modelo de decisión y Ariadna: el `eval:*` o banco que nombra la regla en `packages/agent/AGENTS.md` o `packages/services/AGENTS.md`.
+- Sofi: auditoría al azar con `clinics/packages/agent/src/auditoria-masiva.ts`, con los mismos casos contra `main` y en cada producto que cambia (`PRODUCTO=odentia|latidia|vistia`; los pedidos de vistIA, con `PEDIDOS=1`), y las dos versiones calificadas por un solo juez.
+- Argos, Clío, el modelo de decisión y Ariadna: el `eval:*` o banco que nombra la regla en `clinics/packages/agent/AGENTS.md` o `clinics/packages/services/AGENTS.md`.
 - Antes de gastar, comprobar que la medición puede ver este error. El juez de la auditoría, por ejemplo, no juzga horarios: un error de horarios se mide con casos propios, y la auditoría solo dice si el cambio hace daño.
 - Comprobar que el camino cambiado corrió, con una línea que lo cuente. Si no corrió, la medición no dice nada.
 
@@ -221,7 +221,7 @@ Comprobar por fuera lo que se pueda, solo leyendo: `odentia32.com`, `latidia72.c
 
 ### 12. Cerrar
 
-- Apagar `pnpm dev` y la demo de la QA (`entorno.sh down <ronda>`, que borra sus contenedores y devuelve `apps/*/src/routeTree.gen.ts` si estaba limpio), borrar los demás contenedores propios y devolver lo que las herramientas reescriben sin cambiarlo. Los contenedores de otras sesiones no se tocan.
+- Apagar `pnpm dev` y la demo de la QA (`entorno.sh down <ronda>`, que borra sus contenedores y devuelve `clinics/apps/*/src/routeTree.gen.ts` si estaba limpio), borrar los demás contenedores propios y devolver lo que las herramientas reescriben sin cambiarlo. Los contenedores de otras sesiones no se tocan.
 - Lo que quedó fuera va a la memoria y al informe como pendiente. No se empieza otro PR sin que lo pidan.
 - Guardar en la memoria lo que no sale del código: decisiones pendientes y en qué va el lienzo.
 - Informar: el PR unido, el commit desplegado, qué cambia para la persona, qué no se comprobó y qué quedó pendiente.

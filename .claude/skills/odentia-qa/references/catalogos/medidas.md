@@ -4,7 +4,7 @@ El catálogo de la voz de diseño UX: las tareas que más se repiten en un día,
 
 **Cómo se mide:** pantallas, cajones, clics o toques, tecleos (campos escritos), saltos (salir de donde estaba) y decisiones, siempre con el ancho. «A mantener» = no debe subir. «A mejorar» = todavía cuesta de más. «Medida vieja» = la pantalla cambió después; se mide de nuevo antes de comparar. Una voz simulada contó estos pasos: no es el tiempo de una clínica real.
 
-**Abreviaturas:** `CA` = `packages/clinic-app/src/components/`, `R` = `packages/clinic-app/src/routes/_org/`, `UP` = `shared/packages/ui-patterns/src/`, `UI` = `shared/packages/ui/src/components/`. Cuántas veces al día se hace cada tarea es **supuesto** en todas: ninguna tiene fuente de una clínica real.
+**Abreviaturas:** `CA` = `clinics/packages/clinic-app/src/components/`, `R` = `clinics/packages/clinic-app/src/routes/_org/`, `UP` = `shared/packages/ui-patterns/src/`, `UI` = `shared/packages/ui/src/components/`. Cuántas veces al día se hace cada tarea es **supuesto** en todas: ninguna tiene fuente de una clínica real.
 
 **Lista común** (se revisa en cada tarea, además de lo propio):
 
@@ -111,7 +111,7 @@ El catálogo de la voz de diseño UX: las tareas que más se repiten en un día,
 
 ### M-ATE-06 Corregir la pieza equivocada de un hallazgo
 **Quién:** odontólogo; alguna vez a la semana (supuesto).
-**Dónde:** `apps/dental-clinic/src/components/dental/tooth-drawer.tsx` (anular), `CA/patient/encounter-diagnoses.tsx`.
+**Dónde:** `clinics/apps/dental-clinic/src/components/dental/tooth-drawer.tsx` (anular), `CA/patient/encounter-diagnoses.tsx`.
 **Medida (1440, 16 nov 2026):** 7 acciones y 2 motivos para deshacer (el hallazgo y su diagnóstico, en lugares a 2100 px), más 10 para registrarlo en la pieza correcta: 17. **A mejorar.**
 - [ ] Anular el hallazgo ofrece anular, en el mismo paso y con un solo motivo, el diagnóstico y lo indicado que nacieron de él.
 - [ ] Al terminar, el Diagnóstico y «Última atención» de la ficha no nombran la pieza equivocada.
@@ -120,7 +120,7 @@ El catálogo de la voz de diseño UX: las tareas que más se repiten en un día,
 
 ### M-ATE-07 Volver a la atención que dejé a medias hoy
 **Quién:** odontólogo; varias veces al día cuando hay interrupciones (supuesto).
-**Dónde:** `CA/home/today.tsx`, `packages/services/src/workspace.ts` (`waitingStaleEncounters`).
+**Dónde:** `CA/home/today.tsx`, `clinics/packages/services/src/workspace.ts` (`waitingStaleEncounters`).
 **Medida (1440, 16 nov 2026):** 4 acciones y recordar el nombre (Ctrl+K, nombre, Enter, «Continuar la atención»); Inicio y Tareas no la muestran. **A mejorar.**
 - [ ] La atención abierta hoy está en «Mis pacientes de hoy» con «Continuar».
 - [ ] Al volver, lo escrito sigue ahí.
@@ -327,7 +327,7 @@ En todas las tareas de Agenda, además de lo propio:
 
 ### M-PAC-01 La paciente cancela desde su enlace y quiere otra
 **Quién:** paciente, en el celular.
-**Dónde:** `CA/public/personal-link-page.tsx`, `CA/public/appointment-block.tsx`, `packages/services/src/booking-links.ts` (`bookAnotherOf`).
+**Dónde:** `CA/public/personal-link-page.tsx`, `CA/public/appointment-block.tsx`, `clinics/packages/services/src/booking-links.ts` (`bookAnotherOf`).
 **Medida:** cancelar, 2 toques; recuperar, sin salida (390 px). **A mejorar** (meta: «Reservar otra» en 1 toque, o a quién escribir).
 
 - [ ] Tras cancelar se ofrece «Reservar otra» o dice a quién escribir, con su teléfono.
@@ -418,7 +418,7 @@ En todas las tareas de Agenda, además de lo propio:
 
 ### M-WEB-01 Entrar a su cuenta desde cualquier página
 **Quién:** quien ya es cliente; a diario (supuesto).
-**Dónde:** `apps/web/src/components/Header.astro` (`.login`, `.login-m`, «Ingresar a tu cuenta» del menú y la cabecera que vuelve al subir), `Footer.astro`, `founders/WaitlistSplit.tsx`.
+**Dónde:** `clinics/apps/web/src/components/Header.astro` (`.login`, `.login-m`, «Ingresar a tu cuenta» del menú y la cabecera que vuelve al subir), `Footer.astro`, `founders/WaitlistSplit.tsx`.
 **Medida:** 390 px: 1 toque, 3 Tab (antes 2 toques y 21 Tab). 1440 px: 1 clic. **A mantener.**
 - [ ] «Ingresar» se ve sin abrir nada en 320, 390, 820 y 1440, también en la página de la invitación.
 - [ ] A mitad de una página larga, al subir, vuelve a estar a un toque.
@@ -426,7 +426,7 @@ En todas las tareas de Agenda, además de lo propio:
 
 ### M-WEB-02 Recorrer el inicio con teclado en el teléfono
 **Quién:** visitante sin ratón.
-**Dónde:** `apps/web/src/layouts/Base.astro` (fundido), `components/home/StickyCta.astro`, `Header.astro` (menú).
+**Dónde:** `clinics/apps/web/src/layouts/Base.astro` (fundido), `components/home/StickyCta.astro`, `Header.astro` (menú).
 **Medida:** 75 paradas a 390; 7 tapadas por la barra fija antes de `scroll-padding-bottom`. **A mantener.**
 - [ ] Ninguna parada queda tapada por la barra fija.
 - [ ] Al salir del menú con Tab, el menú se cierra; Esc lo cierra y devuelve el foco.
@@ -442,7 +442,7 @@ En todas las tareas de Agenda, además de lo propio:
 
 ### M-WEB-05 Bajar una plantilla y dejar el correo
 **Quién:** quien llega buscando «odontograma pdf».
-**Dónde:** la sección de descarga de cada guía y su aviso «¿Tienes una clínica?» (`apps/web/src/components/guides/GuideDownloads.tsx`).
+**Dónde:** la sección de descarga de cada guía y su aviso «¿Tienes una clínica?» (`clinics/apps/web/src/components/guides/GuideDownloads.tsx`).
 **Medida (24 nov 2026):** bajar, 1 toque; dejar el correo, 1 toque, 1 tecleo y 1 toque; corregir un correo mal escrito, 1 toque.
 - [ ] El aviso aparece junto a lo que se tocó, una sola vez por visita.
 - [ ] No dice «ya se descargó»: dice que se está descargando y ofrece abrirlo si no bajó.
@@ -455,7 +455,7 @@ En todas las tareas de Agenda, además de lo propio:
 
 ### M-WEB-06 Leer una tabla de la guía en el teléfono
 **Quién:** la odontóloga que llega desde Google, en el celular.
-**Dónde:** `apps/web/src/components/guides/GuideFigure.astro` (`.gf-stack`).
+**Dónde:** `clinics/apps/web/src/components/guides/GuideFigure.astro` (`.gf-stack`).
 **Medida (25 nov 2026, 390):** la tabla de fases del presupuesto pasó de desplazarse de lado (620 px en 343) a fichas con el primer dato de título.
 - [ ] Ninguna tabla desplaza de lado a 390.
 - [ ] Una celda con texto y negrita («Quirúrgica, **opción A**») queda entera en su columna.
@@ -478,7 +478,7 @@ Gira nueva, **el teclado hacia atrás:** con Shift+Tab desde el final hasta arri
 
 ### M-OPT-02 Medir la vista al paso y pasar la medida a la orden
 **Quién:** optómetra y ventas; varias veces al día (supuesto).
-**Dónde:** `apps/optical-clinic/src/product/optical/examination.tsx`, `prescription-block.tsx`, `orders-section.tsx`, `lens-fields.tsx`.
+**Dónde:** `clinics/apps/optical-clinic/src/product/optical/examination.tsx`, `prescription-block.tsx`, `orders-section.tsx`, `lens-fields.tsx`.
 **Medida:** sin medir.
 
 - [ ] La medida se escribe con teclado, en el orden del papel (OD, OI; esfera, cilindro, eje).
@@ -491,7 +491,7 @@ Gira nueva, **el teclado hacia atrás:** con Shift+Tab desde el final hasta arri
 
 ### M-CFG-01 Poner la hoja membretada de la clínica
 **Quién:** la dueña o quien administra; una vez al alta y rara vez después (supuesto).
-**Dónde:** `CA/settings/clinic-letterhead.tsx`, `packages/clinic-app/src/lib/letterhead.ts`.
+**Dónde:** `CA/settings/clinic-letterhead.tsx`, `clinics/packages/clinic-app/src/lib/letterhead.ts`.
 **Medida:** 5 clics, 1 cajón, 0 saltos (1 si se comprueba con «Ver en grande»), 2 decisiones y unas 130 palabras; corregir la casilla o un margen, 3 clics sin volver a subirla (1440 px). El logo, para comparar: 4 clics y unas 25 palabras.
 
 - [ ] La vista previa se lee, o se amplía ahí mismo, sin otra pestaña.
@@ -693,7 +693,7 @@ Gira nueva, **el teclado hacia atrás:** con Shift+Tab desde el final hasta arri
 
 ### M-ODO-01 Ver la boca y elegir una pieza (ficha y atención)
 **Quién:** odontólogo y asistente, en cada atención (supuesto).
-**Dónde:** `apps/dental-clinic/src/components/dental/odontogram-studio.tsx`, `odontogram-layout.ts` (`planMouth`), `odontogram-arch.tsx`, `odontogram-front.tsx`.
+**Dónde:** `clinics/apps/dental-clinic/src/components/dental/odontogram-studio.tsx`, `odontogram-layout.ts` (`planMouth`), `odontogram-arch.tsx`, `odontogram-front.tsx`.
 **Medida (23 nov 2026, antes de las dos vistas):** ficha → odontograma 2 clics; teclado 7 Tab (ficha) y 5 (atención) hasta el arco. Lugar de la boca con la pieza al lado: 657 px (1280), 743 (1366) y 817 (1440). Pieza más chica: 41×38 (1440), 34×37 (360), temporal 28×29. Lo de dentro del diente (perno, implante, puente) no se veía sin abrir la pieza.
 - [ ] Ninguna pieza de frente por debajo de 24×24 px en 1440, 1366, 1280, 1024, 820, 390 y 360, con y sin la pieza abierta, también en la mixta y solo con temporales.
 - [ ] 360 px sin desplazamiento lateral.

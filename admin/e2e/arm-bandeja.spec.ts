@@ -22,10 +22,10 @@ import { saasClient, saasClientContact, saasInboundEmail } from "@odentia/db/sch
 import { adminStaff } from "@odentia/db/schema/admin-core"
 import type { Page } from "@playwright/test"
 import { eq } from "drizzle-orm"
-import { ADMIN, enterAdmin, surface } from "../../e2e/admin"
-import { API } from "../../e2e/env"
-import { api, expect, test } from "../../e2e/fixtures"
-import { latestMessageFor } from "../../e2e/mailpit"
+import { ADMIN, enterAdmin, surface } from "../../clinics/e2e/admin"
+import { API } from "../../clinics/e2e/env"
+import { api, expect, test } from "../../clinics/e2e/fixtures"
+import { latestMessageFor } from "../../clinics/e2e/mailpit"
 
 /** Que la página no se recorra de lado: lo ancho va dentro de su propio desplazamiento. */
 async function expectNoSideScroll(page: Page, what: string): Promise<void> {

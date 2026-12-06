@@ -1,4 +1,4 @@
-import { readdirSync, readFileSync } from "node:fs"
+import { existsSync, readdirSync, readFileSync } from "node:fs"
 import { join, relative } from "node:path"
 import { fileURLToPath } from "node:url"
 import { expect, test } from "vitest"
@@ -15,7 +15,7 @@ import { expect, test } from "vitest"
  */
 const ROOT = join(fileURLToPath(new URL(".", import.meta.url)), "../../../..")
 // Las pantallas de la clínica viven en `clinic-app` (ADR 0086); cada app agrega lo suyo.
-const SCANNED = ["apps/dental-clinic/src", "packages/clinic-app/src", "apps/panel/src", "admin/apps/web/src", "shared/packages/ui-patterns/src"]
+const SCANNED = ["clinics/apps/dental-clinic/src", "clinics/packages/clinic-app/src", "clinics/apps/panel/src", "admin/apps/web/src", "shared/packages/ui-patterns/src"]
 const NATIVE = /\boverflow(?:-[xy])?-(?:auto|scroll)\b/
 const MARKER = "scroll-nativo:"
 
@@ -35,6 +35,8 @@ function withoutComments(text: string): string {
 }
 
 test("las zonas desplazables usan ScrollArea, salvo excepción escrita", () => {
+  // Si una carpeta se mueve, la prueba falla en vez de pasar sin mirar nada.
+  for (const dir of SCANNED) expect(existsSync(join(ROOT, dir)), dir).toBe(true)
   const offenders: string[] = []
   for (const dir of SCANNED) {
     for (const file of sources(join(ROOT, dir))) {
