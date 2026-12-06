@@ -7,16 +7,16 @@ import { session } from "@odentia/db/schema/auth"
 import { saasPlan } from "@odentia/db/schema/saas-billing"
 import type { Page } from "@playwright/test"
 import { desc, eq } from "drizzle-orm"
-import { hostUrl } from "../../e2e/env"
-import { expect, test } from "../../e2e/fixtures"
-import { gotoHydrated } from "../../e2e/hydration"
+import { hostUrl } from "../../clinics/e2e/env"
+import { expect, test } from "../../clinics/e2e/fixtures"
+import { gotoHydrated } from "../../clinics/e2e/hydration"
 
 /**
  * Lo que la administración le pide a gestorIA (ADR 0214), en un navegador: en la página de una
  * cuenta de gestorIA se pide dejar entrar a soporte (gestorIA de mentira: «hecho») y quitar a una
  * persona («falló», con su motivo); un pedido que espera se ve «Pendiente»; y en Cobros y planes
  * se abre la cuenta de un cliente con su plan. Cada pantalla, en escritorio y a 390 px, sin
- * desborde y con el botón principal por teclado. Las capturas van a `e2e/capturas/admin/`.
+ * desborde y con el botón principal por teclado. Las capturas van a `clinics/e2e/capturas/admin/`.
  */
 
 const SHOTS = resolve("capturas", "admin")

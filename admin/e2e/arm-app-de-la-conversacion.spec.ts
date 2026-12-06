@@ -19,9 +19,9 @@ import { saasChat } from "@odentia/db/schema/admin-arm"
 import { adminStaff } from "@odentia/db/schema/admin-core"
 import type { Page } from "@playwright/test"
 import { and, eq } from "drizzle-orm"
-import { ADMIN, enterAdmin } from "../../e2e/admin"
-import { API } from "../../e2e/env"
-import { api, expect, test } from "../../e2e/fixtures"
+import { ADMIN, enterAdmin } from "../../clinics/e2e/admin"
+import { API } from "../../clinics/e2e/env"
+import { api, expect, test } from "../../clinics/e2e/fixtures"
 
 async function expectNoSideScroll(page: Page, what: string): Promise<void> {
   const { scroll, inner } = await page.evaluate(() => ({

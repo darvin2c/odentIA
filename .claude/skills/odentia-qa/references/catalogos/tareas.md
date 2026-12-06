@@ -4,7 +4,7 @@ El catálogo de la voz novato: lo que recepción, caja, ventas y el paciente hac
 Es el piso, no el techo: el novato revisa las comprobaciones de las tareas que el área toca, una por una, y además arma sus propias tareas y hace sus giras.
 Crece con lo que cada recorrido devuelve en «Para mi catálogo», y se poda: lo que ya no existe se quita y lo repetido se une.
 Cada comprobación se mira en la pantalla, sin leer el código. «Ya falló» dice cómo tropezó alguien antes; no es una sospecha sobre el cambio de hoy.
-Rutas: `R` = `packages/clinic-app/src/routes/`, `C` = `packages/clinic-app/src/components/`.
+Rutas: `R` = `clinics/packages/clinic-app/src/routes/`, `C` = `clinics/packages/clinic-app/src/components/`.
 
 En toda tarea se prueban cuatro cosas, además de las suyas: **interrupción** (dejarla a medias y volver), **error propio** (equivocarse y corregir), **«¿se guardó?»** y **otro día** (lo que quedó de ayer).
 
@@ -196,7 +196,7 @@ Las tareas de un día de consulta. Hasta el estudio de la atención (16 nov 2026
 **Ya falló:** la atención abierta hoy no aparecía en Inicio ni en Tareas (16 nov).
 
 ### T-ODO-04 Marqué la pieza equivocada
-**Dónde:** el panel de la pieza (`apps/dental-clinic/src/components/dental/tooth-drawer.tsx`) y Diagnóstico (`C/patient/encounter-diagnoses.tsx`).
+**Dónde:** el panel de la pieza (`clinics/apps/dental-clinic/src/components/dental/tooth-drawer.tsx`) y Diagnóstico (`C/patient/encounter-diagnoses.tsx`).
 - [ ] Anular el hallazgo deja también sin diagnóstico ni procedimiento esa pieza, con un solo motivo.
 - [ ] «Última atención» de la ficha no lista la pieza anulada.
 
@@ -390,7 +390,7 @@ Todavía sin tareas: ninguna ronda recorrió vistIA con la voz novato. La primer
 ---
 
 ### T-WEB-01 Visitante: decidir si pide una invitación
-**Dónde:** las tres webs públicas (`apps/web`), en el teléfono primero.
+**Dónde:** las tres webs públicas (`clinics/apps/web`), en el teléfono primero.
 - [ ] Ya soy cliente: entro a mi cuenta desde cualquier punto de la página, en un toque.
 - [ ] ¿Cuánto me cuesta y cómo empiezo? La oferta (cuota, regalo, prueba, plan) dice lo mismo en la portada, en precios, en las preguntas y en el pie, y cada web nombra solo su marca.
 - [ ] Pauso el movimiento para leer: cada demostración queda completa.

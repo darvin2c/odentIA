@@ -8,7 +8,7 @@ node_modules
 infra/dev/.env
 infra/prod/.env
 *.log
-e2e/test-results
-e2e/playwright-report
+clinics/e2e/test-results
+clinics/e2e/playwright-report
 # Ningún .env local entra a una imagen (tampoco los de gestoria/infra).
 **/.env

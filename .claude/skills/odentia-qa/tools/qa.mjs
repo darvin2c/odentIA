@@ -27,9 +27,9 @@ const ROOT = process.env.QA_PERFILES || path.join(os.homedir(), "odentia-qa", "p
 const PORTS = { novato: 9341, clinica: 9342, desarrollo: 9343, auditor: 9344, ux: 9345, confirma: 9346, orquesta: 9347, comercial: 9348 }
 const VER_TOPE = 6000
 
-// El Playwright del repositorio (el de e2e/, con su versión fijada); si no está instalado, uno al lado.
+// El Playwright del repositorio (el de clinics/e2e/, con su versión fijada); si no está instalado, uno al lado.
 function loadChromium() {
-  const desde = [path.join(REPO, "e2e", "package.json"), fileURLToPath(import.meta.url)]
+  const desde = [path.join(REPO, "clinics", "e2e", "package.json"), fileURLToPath(import.meta.url)]
   for (const from of desde) {
     for (const name of ["@playwright/test", "playwright-core"]) {
       try {
@@ -37,7 +37,7 @@ function loadChromium() {
       } catch {}
     }
   }
-  console.error("no encontré Playwright: corre `pnpm install` en la raíz (lo trae e2e/)")
+  console.error("no encontré Playwright: corre `pnpm install` en la raíz (lo trae clinics/e2e/)")
   process.exit(2)
 }
 const chromium = loadChromium()

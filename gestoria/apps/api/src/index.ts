@@ -206,7 +206,7 @@ if (!account.eventsSecret)
 const HOUR = 3_600_000
 async function review() {
   try {
-    const run = await reviewAccountCopies(ownerDb, account)
+    const run = await reviewAccountCopies(ownerDb, account, new Date(), workerLocks)
     if (run.reviewed > 0 || run.failed)
       console.log(
         `gestoria-api: revisión de cuentas, ${run.reviewed} revisada(s)${run.failed ? "; la cuenta no respondió" : ""}`,
@@ -248,7 +248,7 @@ setInterval(() => void renewLinks(), HOUR).unref()
 // vencen en 3 horas y cobra lo que falta si se cortó al confirmar. Cada cosa pasa una vez por pedido.
 async function orders() {
   try {
-    const run = await withSessionLock(ownerDb, "gestoria_pedidos", () =>
+    const run = await withSessionLock(workerLocks, "gestoria_pedidos", () =>
       runOrderRound(ownerDb, link),
     )
     if (run && (run.prepared || run.cancelled || run.reminded || run.collected || run.exchanges))
@@ -377,7 +377,7 @@ else
 // a la vez, arma la siguiente por tomar y avisa su avance al momento.
 async function demos() {
   try {
-    const run = await withSessionLock(ownerDb, "gestoria_demos", () =>
+    const run = await withSessionLock(workerLocks, "gestoria_demos", () =>
       runDemoBuilds(ownerDb, {
         files: buckets,
         ...(contract.secret ? { nudge: () => agreement() } : {}),
@@ -433,7 +433,7 @@ if (sender || fcm) {
   // Los de gestorIA Reparto (a quien le asignan una entrega y «Kevin se unió»), en su propia vuelta.
   const courierPushRound = async () => {
     try {
-      const run = await withSessionLock(ownerDb, "gestoria_avisos_reparto", () =>
+      const run = await withSessionLock(workerLocks, "gestoria_avisos_reparto", () =>
         runCourierPushRound(ownerDb, sender, new Date(), fcm),
       )
       if (run?.uncertain)

@@ -6,7 +6,7 @@ La app del Grupo Sallca para quien vende productos con envío por WhatsApp, Inst
 
 ## Límites
 
-- Nunca importa paquetes de las clínicas (`apps/`, `packages/`) ni de la administración (`admin/`),
+- Nunca importa paquetes de las clínicas (`clinics/`) ni de la administración (`admin/`),
   ni ellas a gestorIA: lo prueba `apps/api/src/gestoria-boundaries.test.ts`. Usa lo de uso general
   (`shared/packages/`) como biblioteca. Si algo de las clínicas le sirve, se mueve a `shared/` en
   su propio cambio.
@@ -100,7 +100,7 @@ La app del Grupo Sallca para quien vende productos con envío por WhatsApp, Inst
   igual. Quieta con «reducir movimiento», no dibuja sin verse y suelta el contexto al quitarse.
 - Los correos de la cuenta que pide la app abren la app (ADR 0252): con `x-courier-app: 1`, solo la
   cuenta de gestorIA manda `gestoria24.com/courier/email#verify=…` o `#password=…`
-  (`packages/auth/src/courier-mail.ts`); el cambio de correo y los demás no cambian. Esa página no
+  (`clinics/packages/auth/src/courier-mail.ts`); el cambio de correo y los demás no cambian. Esa página no
   llama a ningún servidor ni carga nada de otro sitio (así no gasta ni filtra el enlace), va con
   `noindex` y fuera del mapa, y `public/.well-known/assetlinks.json` lleva la huella de la llave que
   firma el APK: con otra llave se suma antes de publicar.
@@ -1167,7 +1167,7 @@ La app del Grupo Sallca para quien vende productos con envío por WhatsApp, Inst
 
 - `gestoria24.com` es `apps/web`: Astro armado una vez al publicar, solo archivos en el Worker
   `gestoria-sitio`, aparte de la app (`gestoria-web`) y de las webs de las clínicas. No usa nada
-  de `apps/web` de las clínicas (lo vigila `src/lib/boundaries.test.ts`).
+  de `clinics/apps/web` de las clínicas (lo vigila `src/lib/boundaries.test.ts`).
 - Existen siempre `/terminos`, `/privacidad` y `/contacto`: los enlazan los correos de la cuenta.
   El armado lo comprueba (`scripts/check-build.mjs`) y no se publica sin ellas.
 - Solo dice lo que gestorIA hace; lo que todavía no existe va como «pronto» y nunca se muestra como

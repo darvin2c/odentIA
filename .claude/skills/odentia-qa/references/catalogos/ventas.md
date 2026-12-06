@@ -3,7 +3,7 @@
 Catálogo de la voz comercial. Cada entrada es un tramo del camino a la venta, con dónde vive, lo que debe cumplir y un caso para recorrerlo. Es el piso, no el techo: se revisan las entradas que el área toca, comprobación por comprobación, y además la voz arma sus casos y hace sus giras (`mesa.md`).
 Crece con lo que cada recorrido devuelve en «Para mi catálogo» y con lo que se escapó. También se poda: lo que ya no existe se quita y lo repetido se une.
 Se escribe leyendo el código y la pantalla: lo que dice «Dónde» existe. Los casos son ficticios; si la demo no los trae, se crean.
-Rutas: `W` = `apps/web/src/`, `G` = `gestoria/apps/`, `R` = `packages/clinic-app/src/routes/`, `CA` = `packages/clinic-app/src/components/`. Códigos: `WEB` la web, `GES` gestorIA, `CLI` lo que vende en las clínicas.
+Rutas: `W` = `clinics/apps/web/src/`, `G` = `gestoria/apps/`, `R` = `clinics/packages/clinic-app/src/routes/`, `CA` = `clinics/packages/clinic-app/src/components/`. Códigos: `WEB` la web, `GES` gestorIA, `CLI` lo que vende en las clínicas.
 
 ---
 
@@ -18,7 +18,7 @@ Rutas: `W` = `apps/web/src/`, `G` = `gestoria/apps/`, `R` = `packages/clinic-app
 ## La web
 
 ### CO-WEB-01 Llegar desde Google
-**Dónde:** `W/layouts/Base.astro` (título, descripción, canónico y `application/ld+json`), el mapa del sitio (`@astrojs/sitemap` en `apps/web/astro.config.*`), `W/pages/robots.txt.ts`, los textos de `W/lib/arm.ts` y `W/lib/pages-data.ts`, y `W/pages/comparar/`.
+**Dónde:** `W/layouts/Base.astro` (título, descripción, canónico y `application/ld+json`), el mapa del sitio (`@astrojs/sitemap` en `clinics/apps/web/astro.config.*`), `W/pages/robots.txt.ts`, los textos de `W/lib/arm.ts` y `W/lib/pages-data.ts`, y `W/pages/comparar/`.
 - [ ] Cada página dice qué búsqueda quiere ganar, y su título y su H1 la contienen con las palabras del cliente.
 - [ ] Un solo H1; la descripción vende en una frase y no se corta en el resultado de Google.
 - [ ] El canónico apunta a sí misma y los datos estructurados describen lo que la página es.
@@ -41,7 +41,7 @@ Rutas: `W` = `apps/web/src/`, `G` = `gestoria/apps/`, `R` = `packages/clinic-app
 **Ya falló:** la revisión de la marca ARM tumbó cuatro promesas que el producto no cumplía así: «cambio en los cobros», «lo que no da resultado no se cobra», «tú decides qué hace cada agente» y «recuerda cada cita».
 
 ### CO-WEB-04 Del interés a la cuenta
-**Dónde:** la llamada a la acción `ctaOf` en `W/lib/site.ts` («Empieza gratis», al registro del panel; el alta es libre desde el 26 nov 2026), el registro y la primera vez en el panel (`apps/panel/src/routes/register.tsx`, `verify-email-sent.tsx`, `onboarding.tsx`) y el WhatsApp de ventas (`salesWhatsAppHref` en `W/lib/site.ts`).
+**Dónde:** la llamada a la acción `ctaOf` en `W/lib/site.ts` («Empieza gratis», al registro del panel; el alta es libre desde el 26 nov 2026), el registro y la primera vez en el panel (`clinics/apps/panel/src/routes/register.tsx`, `verify-email-sent.tsx`, `onboarding.tsx`) y el WhatsApp de ventas (`salesWhatsAppHref` en `W/lib/site.ts`).
 **Medida:** pasos, campos y pantallas desde la portada hasta la primera pantalla de la clínica.
 - [ ] La llamada a la acción dice lo mismo y lleva al mismo lugar en toda la web.
 - [ ] A 390 px hay una llamada a la acción a mano al terminar la demo, no solo en la portada y el cierre, y la oferta que nombra se explica junto al primer botón.
@@ -53,7 +53,7 @@ Rutas: `W` = `apps/web/src/`, `G` = `gestoria/apps/`, `R` = `packages/clinic-app
 **Caso:** la dueña de una clínica crea su cuenta desde el celular a las 22:00 y quiere dejar su clínica abierta esa misma noche.
 
 ### CO-WEB-05 Las dudas antes de comprar
-**Dónde:** `W/pages/precios.astro`, `W/lib/faq.ts`, `W/pages/comparar/whatsapp-y-cuaderno.astro` y la carga de sus pacientes (la carta de bienvenida, `packages/services/src/clinic-import-letter.ts`).
+**Dónde:** `W/pages/precios.astro`, `W/lib/faq.ts`, `W/pages/comparar/whatsapp-y-cuaderno.astro` y la carga de sus pacientes (la carta de bienvenida, `clinics/packages/services/src/clinic-import-letter.ts`).
 - [ ] «¿Cuánto cuesta?», «¿cómo paso mis pacientes?», «¿mi equipo va a aprender?», «ya uso WhatsApp y un cuaderno» y «¿y si no me sirve?» se contestan donde aparecen, con un ejemplo, sin ir a buscar.
 - [ ] El precio se ve con su moneda y con lo que incluye, sin pedir una llamada.
 **Caso:** un odontólogo con 600 pacientes en Excel quiere saber si tiene que escribirlos de nuevo.

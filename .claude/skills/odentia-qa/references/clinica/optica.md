@@ -4,7 +4,7 @@ El catálogo que supervisa la voz clínica en vistIA, el producto de las óptica
 
 **Cómo se usa:** igual que `odontologia.md` y `medicina.md`. Las comprobaciones se marcan como cumple, no cumple o no se pudo ver; los huecos conocidos se miran por lo que cuestan; la lista crece con «Para el catálogo». Lo que rodea a la atención está en `comunes.md`.
 
-**Dónde está el código.** En `main`, como odentIA y latidIA. Rutas: `O` = `packages/optical/src/`, `SO` = `packages/services/src/optical/`, `AO` = `apps/optical-clinic/src/product/optical/`. ADR 0168 a 0173.
+**Dónde está el código.** En `main`, como odentIA y latidIA. Rutas: `O` = `clinics/packages/optical/src/`, `SO` = `clinics/packages/services/src/optical/`, `AO` = `clinics/apps/optical-clinic/src/product/optical/`. ADR 0168 a 0173.
 
 **La regla que más pesa:** un signo, un eje o un ojo cambiado es un lente mal hecho. Por eso Clío no dicta en vistIA (ADR 0169). La voz revisa que el dato de cada ojo (OD y OI) sea el mismo en el examen, la receta, su PDF, la copia del pedido, lo que ve el taller y el portal.
 
@@ -151,7 +151,7 @@ Común con los demás productos (P-ODO-01, P-MED-01).
 
 ## P-OPT-04 Receta de lentes
 
-**Dónde:** `optical.lens_prescription`, con las reglas en `O/lens-prescription.ts`, el servicio en `SO/lens-prescriptions.ts`, el PDF en `SO/lens-prescription-pdf.ts`, la API en `apps/api/src/routes/optical/lens-prescriptions.ts` y la pantalla en `AO/prescriptions-section.tsx`.
+**Dónde:** `optical.lens_prescription`, con las reglas en `O/lens-prescription.ts`, el servicio en `SO/lens-prescriptions.ts`, el PDF en `SO/lens-prescription-pdf.ts`, la API en `clinics/apps/api/src/routes/optical/lens-prescriptions.ts` y la pantalla en `AO/prescriptions-section.tsx`.
 
 - [ ] De anteojos o de lentes de contacto, aparte. La de contacto lleva curva base, diámetro y marca, sin prisma.
 - [ ] La de la óptica sale de la refracción del examen, una de cada tipo por atención, sin volver a escribir los números.
@@ -185,13 +185,13 @@ Común con los demás productos (P-ODO-01, P-MED-01).
 
 ## P-OPT-06 La venta de lentes y el pedido
 
-**Dónde:** «Vender lentes» y Pedidos (`AO/orders-section.tsx`, `AO/orders.ts`, `packages/services/src/job-orders.ts`, `packages/db/src/schema/orders.ts`); ADR 0171.
+**Dónde:** «Vender lentes» y Pedidos (`AO/orders-section.tsx`, `AO/orders.ts`, `clinics/packages/services/src/job-orders.ts`, `clinics/packages/db/src/schema/orders.ts`); ADR 0171.
 
 - [ ] La venta toma la receta vigente. Hoy solo ofrece la más reciente de cada tipo (`SO/lens-prescriptions.ts`): una segunda receta de anteojos (la de cerca o la ocupacional) no se puede usar.
 - [ ] La montura sale del inventario (con el escáner o la búsqueda) y las lunas van a precio libre o de la lista.
 - [ ] El adelanto se cobra con los medios que elija, en el mismo ticket, y todo va en una transacción. Un reintento no duplica.
 - [ ] El pedido lleva la **copia exacta** de la receta: OD y OI, esfera, cilindro, eje, adición, prisma y distancia pupilar monocular, y las alturas para montar.
-- [ ] **Unas lunas graduadas no se piden sin receta.** Hoy el cajón de la venta ofrece «Sin receta» sin aviso (`packages/clinic-app/src/components/orders/sale-drawer.tsx`). Sin receta solo tiene sentido una reparación o la montura propia del cliente (P-OPT-25).
+- [ ] **Unas lunas graduadas no se piden sin receta.** Hoy el cajón de la venta ofrece «Sin receta» sin aviso (`clinics/packages/clinic-app/src/components/orders/sale-drawer.tsx`). Sin receta solo tiene sentido una reparación o la montura propia del cliente (P-OPT-25).
 - [ ] El pedido dice el tipo de luna (monofocal, bifocal o progresivo) y, con progresivos o bifocales, la altura de cada ojo es obligatoria o se avisa si falta. Hoy no hay tipo de luna y las alturas son opcionales, sin aviso.
 - [ ] El taller ve lo que tiene que hacer y nada más de la historia, y su lectura queda registrada.
 - [ ] La orden al laboratorio externo lleva la graduación de cada ojo con su signo, las medidas y las alturas, en papel o por envío. **Supuesto**, por confirmar con la primera óptica. Hoy el pedido no se imprime ni se envía (no hay «Imprimir» en `AO/orders-section.tsx` ni en `components/orders/`): la óptica copia a mano o manda la receta.
@@ -203,7 +203,7 @@ Común con los demás productos (P-ODO-01, P-MED-01).
 **Dónde:** los pasos del pedido (`job_order_event`).
 
 - [ ] Los pasos solo avanzan y dicen quién y cuándo. El taller propio puede saltar «en laboratorio».
-- [ ] **«Por revisar» no se salta.** Antes de «Listo», alguien comprueba los lentes contra la receta con el lensómetro (graduación, eje y centrado) y queda qué se midió. Hoy «Marcar listo» lleva de «Por enviar» o «En laboratorio» directo a Listo (`canSkipToReady`, `packages/clinic-app/src/lib/orders.ts`), el servidor acepta cualquier salto hacia adelante, incluso hasta Entregado (`job-orders.ts`), y el paso no registra la medida.
+- [ ] **«Por revisar» no se salta.** Antes de «Listo», alguien comprueba los lentes contra la receta con el lensómetro (graduación, eje y centrado) y queda qué se midió. Hoy «Marcar listo» lleva de «Por enviar» o «En laboratorio» directo a Listo (`canSkipToReady`, `clinics/packages/clinic-app/src/lib/orders.ts`), el servidor acepta cualquier salto hacia adelante, incluso hasta Entregado (`job-orders.ts`), y el paso no registra la medida.
 - [ ] Rehacer crea un pedido nuevo unido al original, con su motivo, sin cobrar otra vez. El motivo distingue un error del taller, un error de la receta, que la persona no se adapta y la **garantía de adaptación** de los progresivos. Hoy el motivo es texto libre.
 - [ ] **Rehacer por un error de la receta toma la receta nueva.** Hoy rehacer copia la receta y las medidas del original (`job-orders.ts`): el taller volvería a hacer los mismos números.
 - [ ] Anular anula en la caja lo que no se cobró y deja lo cobrado en su cuenta.
@@ -250,7 +250,7 @@ Común con los demás productos (P-ODO-01, P-MED-01).
 
 ## P-OPT-12 Quién ve qué en una óptica
 
-**Dónde:** `PRODUCT_ROLES` y los permisos `orders`, `clinical.prescription` y `orders.prescription` (`packages/auth/src/permissions.ts`).
+**Dónde:** `PRODUCT_ROLES` y los permisos `orders`, `clinical.prescription` y `orders.prescription` (`clinics/packages/auth/src/permissions.ts`).
 
 - [ ] **Ventas:** hace lo de recepción y caja, ve el inventario y los pedidos, y ve la receta vigente sin el resto de la historia.
 - [ ] **Taller:** ve los pedidos con la copia de la receta y marca los pasos hasta «Listo». Hoy también puede marcar «Entregado».

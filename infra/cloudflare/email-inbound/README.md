@@ -85,7 +85,7 @@ Cuerpo JSON:
   (1000) y el tipo (200) de cada adjunto se recortan para que la API no lo rechace. Las imágenes
   de la firma no se mandan.
 
-**Firma** (la misma que `verifyInboundSignature` en `apps/api/src/routes/inbound-email.ts`):
+**Firma** (la misma que `verifyInboundSignature` en `clinics/apps/api/src/routes/inbound-email.ts`):
 
 - `x-sallca-timestamp`: los segundos Unix de cuando se firmó.
 - `x-sallca-signature`: `sha256=` + el hex de HMAC-SHA256 con `INBOUND_EMAIL_SECRET` de

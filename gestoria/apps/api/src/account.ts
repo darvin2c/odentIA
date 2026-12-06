@@ -406,10 +406,15 @@ export async function reviewAccountCopies(
   ownerDb: Db,
   config: AccountConfig,
   now = new Date(),
+  /**
+   * De dónde sale la conexión del candado. En el servidor, la de los candados (`workerLocks`): si
+   * saliera de `ownerDb`, retendría una de las conexiones que la revisión necesita para trabajar.
+   */
+  locks: Db = ownerDb,
 ): Promise<ReviewRun> {
   if (!config.eventsSecret) return { reviewed: 0, failed: false }
   // Un solo proceso a la vez, sin dejar una transacción abierta mientras se espera a la cuenta.
-  const run = await withSessionLock(ownerDb, "gestoria_revision_de_cuentas", () =>
+  const run = await withSessionLock(locks, "gestoria_revision_de_cuentas", () =>
     reviewDue(ownerDb, config, now),
   )
   return run ?? { reviewed: 0, failed: false }
