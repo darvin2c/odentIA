@@ -15,7 +15,8 @@ let warned = false
 export const NEW_VERSION_TEXT =
   "No se pudo cargar una parte de la página: puede haber una versión nueva o se cortó la conexión. Recarga para seguir; lo que ya guardaste no se pierde."
 
-export function markNewVersion(): void {
+/** Solo lo llama `watchNewVersion`: el aviso general vive en la raíz de cada app, nunca en una pantalla. */
+function markNewVersion(): void {
   if (warned || typeof window === "undefined") return
   warned = true
   toast(NEW_VERSION_TEXT, {

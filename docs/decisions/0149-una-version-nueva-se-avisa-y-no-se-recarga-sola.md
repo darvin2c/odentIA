@@ -9,8 +9,8 @@ Vite pone la huella de cada archivo en su nombre y cada despliegue deja en Cloud
 
 ## Decisión y motivo
 
-- **Una sola escucha:** la raíz de cada app escucha `vite:preloadError` (`watchNewVersion`). Lo que atrapa el error de un `import()` (`lazyPart`, el 3D, los códecs) lo reconoce con `isChunkLoadError`.
-- **Un aviso, una vez:** un toast fijo con «Recargar» (`markNewVersion`). Dice lo que se sabe: puede haber una versión nueva o se cortó la conexión, y lo ya guardado no se pierde.
+- **Una sola escucha:** la raíz de cada app (las clínicas y gestorIA) escucha `vite:preloadError` (`watchNewVersion`). Vite lo lanza por todo `import()` que no baja, también el que una pantalla atrapa, así que el aviso general vive solo ahí. Lo que atrapa el error de un `import()` (`lazyPart`, el 3D, los códecs) solo dice en su lugar que no abrió, con el mismo texto (`NEW_VERSION_TEXT`), y lo reconoce con `isChunkLoadError`.
+- **Un aviso, una vez:** un toast fijo con «Recargar» (`markNewVersion`, que solo llama `watchNewVersion`). Dice lo que se sabe: puede haber una versión nueva o se cortó la conexión, y lo ya guardado no se pierde.
 - **No se recarga sola.** Recargar a ciegas corta la subida de un CD, que vive en la pestaña, y borra lo que alguien está escribiendo en un cajón. Recargar es decisión de la persona.
 - **Dentro del visor**, el toast queda detrás del diálogo. Ahí la parte que falló da el mismo mensaje con su propio «Recargar».
 
@@ -25,7 +25,7 @@ La persona entiende qué pasó y cómo seguir, y nada se pierde sin que lo decid
 
 ## Referencias
 
-- `packages/clinic-app/src/lib/new-version.ts`
+- `shared/packages/ui-patterns/src/new-version.ts` (`@odentia/ui-patterns/new-version`)
 - `apps/dental-clinic/src/product/dental/lazy-part.tsx`
 - `packages/clinic-app/src/components/patient/tomography-3d.tsx`
 - `packages/clinic-app/src/lib/dicom.ts`

@@ -1,4 +1,4 @@
-import { isChunkLoadError, markNewVersion } from "@odentia/ui-patterns/new-version"
+import { NEW_VERSION_TEXT } from "@odentia/ui-patterns/new-version"
 import { ErrorState, LoadingState } from "@odentia/ui-patterns"
 import { type ComponentType, lazy, type ReactNode, Suspense } from "react"
 
@@ -6,7 +6,7 @@ function PartFailed() {
   return (
     <ErrorState
       title="No se pudo abrir esta parte"
-      message="Puede haber una versión nueva o se cortó la conexión. Recarga la página para abrirla: lo que ya guardaste no se pierde."
+      message={NEW_VERSION_TEXT}
       retryLabel="Recargar"
       onRetry={() => window.location.reload()}
     />
@@ -25,10 +25,8 @@ export function lazyPart<P extends object>(
   fallback: ReactNode = <LoadingState />,
 ): (props: P) => React.JSX.Element {
   const Part = lazy(async () => ({
-    default: await load().catch((error: unknown) => {
-      if (isChunkLoadError(error)) markNewVersion()
-      return PartFailed as ComponentType<P>
-    }),
+    // El aviso general lo da la raíz de la app (`watchNewVersion`); aquí, la parte dice que no abrió.
+    default: await load().catch(() => PartFailed as ComponentType<P>),
   })) as unknown as ComponentType<P>
   return function LazyPart(props: P) {
     return (

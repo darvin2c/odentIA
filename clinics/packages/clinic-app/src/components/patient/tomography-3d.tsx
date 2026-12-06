@@ -4,7 +4,7 @@ import { useEffect, useId, useRef, useState } from "react"
 import { cbctNifti } from "../../lib/cbct-nifti"
 import type { CbctVolume, WindowLevel } from "../../lib/cbct-volume"
 import { sliderValue } from "../../lib/view-transform"
-import { isChunkLoadError, markNewVersion, NEW_VERSION_TEXT } from "@odentia/ui-patterns/new-version"
+import { isChunkLoadError, NEW_VERSION_TEXT } from "@odentia/ui-patterns/new-version"
 
 /**
  * La tomografía en 3D, solo para mostrar (ADR 0147): se gira con el dedo o el
@@ -113,11 +113,9 @@ export function Tomography3D({
       await nv.setVolumeRenderIllumination(0.4).catch(() => {})
       if (alive) setState("listo")
     })().catch((error: unknown) => {
-      // El 3D baja al abrirse: si no bajó (versión nueva o sin conexión), se dice con la salida ahí mismo,
-      // porque el aviso general queda detrás del visor.
-      const chunk = isChunkLoadError(error)
-      if (chunk) markNewVersion()
-      if (alive) setState(chunk ? "sin-cargar" : "error")
+      // El 3D baja al abrirse: si no bajó (versión nueva o sin conexión), lo dice ahí mismo con
+      // «Recargar». El aviso general lo da la raíz de la app (`watchNewVersion`), no el visor.
+      if (alive) setState(isChunkLoadError(error) ? "sin-cargar" : "error")
     })
     return () => {
       alive = false
