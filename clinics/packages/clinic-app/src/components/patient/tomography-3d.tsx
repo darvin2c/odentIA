@@ -4,7 +4,6 @@ import { useEffect, useId, useRef, useState } from "react"
 import { cbctNifti } from "../../lib/cbct-nifti"
 import type { CbctVolume, WindowLevel } from "../../lib/cbct-volume"
 import { sliderValue } from "../../lib/view-transform"
-import { isChunkLoadError, NEW_VERSION_TEXT } from "@odentia/ui-patterns/new-version"
 
 /**
  * La tomografía en 3D, solo para mostrar (ADR 0147): se gira con el dedo o el
@@ -77,7 +76,7 @@ export function Tomography3D({
   const id = useId()
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
   const nvRef = useRef<NiivueInstance | null>(null)
-  const [state, setState] = useState<"cargando" | "listo" | "sin-3d" | "error" | "sin-cargar">(() =>
+  const [state, setState] = useState<"cargando" | "listo" | "sin-3d" | "error">(() =>
     canRender3d() ? "cargando" : "sin-3d",
   )
   const [cut, setCut] = useState(0)
@@ -112,10 +111,9 @@ export function Tomography3D({
       nv.setRenderAzimuthElevation(180, 10)
       await nv.setVolumeRenderIllumination(0.4).catch(() => {})
       if (alive) setState("listo")
-    })().catch((error: unknown) => {
-      // El 3D baja al abrirse: si no bajó (versión nueva o sin conexión), lo dice ahí mismo con
-      // «Recargar». El aviso general lo da la raíz de la app (`watchNewVersion`), no el visor.
-      if (alive) setState(isChunkLoadError(error) ? "sin-cargar" : "error")
+    })().catch(() => {
+      // El 3D baja al abrirse: si no bajó o no se pudo armar, lo dice aquí y los cortes siguen.
+      if (alive) setState("error")
     })
     return () => {
       alive = false
@@ -166,12 +164,8 @@ export function Tomography3D({
           Este equipo no puede mostrar el 3D; los cortes siguen igual.
         </p>
       ) : state === "error" ? (
-        <p role="status" className="m-auto max-w-xs p-6 text-center text-sm text-slate-300">
-          No se pudo armar el 3D; los cortes siguen igual.
-        </p>
-      ) : state === "sin-cargar" ? (
         <div role="status" className="m-auto flex max-w-xs flex-col items-center gap-3 p-6 text-center text-sm text-slate-300">
-          {NEW_VERSION_TEXT}
+          No se pudo abrir el 3D; los cortes siguen igual.
           <Button type="button" size="sm" variant="outline" onClick={() => globalThis.location.reload()}>
             Recargar
           </Button>

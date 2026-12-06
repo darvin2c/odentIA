@@ -12,7 +12,7 @@ import { toast } from "@odentia/ui"
 
 let warned = false
 
-export const NEW_VERSION_TEXT =
+const NEW_VERSION_TEXT =
   "No se pudo cargar una parte de la página: puede haber una versión nueva o se cortó la conexión. Recarga para seguir; lo que ya guardaste no se pierde."
 
 /** Solo lo llama `watchNewVersion`: el aviso general vive en la raíz de cada app, nunca en una pantalla. */
@@ -27,17 +27,10 @@ function markNewVersion(): void {
 }
 
 /**
- * ¿El error es de un archivo de la app que no bajó? Cada navegador lo dice
- * distinto (Chrome, Safari, Firefox) y Vite agrega el suyo al precargar.
+ * Escucha el aviso de Vite (`vite:preloadError`), que llega por todo `import()` que no baja, también
+ * el que una pantalla atrapa. Va solo en la raíz de cada app (`__root.tsx`); ninguna pantalla lo
+ * llama. Devuelve cómo quitarlo.
  */
-export function isChunkLoadError(error: unknown): boolean {
-  const message = error instanceof Error ? error.message : String(error ?? "")
-  return /dynamically imported module|Importing a module script failed|Unable to preload CSS|Failed to load module script/i.test(
-    message,
-  )
-}
-
-/** Escucha el aviso de Vite al precargar; lo instala la raíz de cada app. Devuelve cómo quitarlo. */
 export function watchNewVersion(): () => void {
   const onError = () => markNewVersion()
   window.addEventListener("vite:preloadError", onError)

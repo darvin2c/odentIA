@@ -1,6 +1,7 @@
 import * as dicomParser from "dicom-parser"
 import { inflateSync } from "fflate"
 import {
+  CodecUnavailableError,
   type DecodedFrame,
   decodeHtj2k,
   decodeJpeg2000,
@@ -10,7 +11,6 @@ import {
   decodeJpegLs,
 } from "./dicom-codecs"
 import { decodeRleFrame } from "./dicom-rle"
-import { isChunkLoadError, NEW_VERSION_TEXT } from "@odentia/ui-patterns/new-version"
 
 /**
  * Lectura de imágenes DICOM 2D para el visor (PS3.5/PS3.3): sintaxis nativas
@@ -344,9 +344,9 @@ async function decodeFrame(ds: dicomParser.DataSet, frame: number): Promise<Dico
       decoded = await codec(new Uint8Array(encapsulatedFrame(ds, pixel, frame, frames)))
     } catch (error) {
       if (error instanceof DicomUnsupportedError) throw error
-      // El lector baja al abrir la imagen: si no bajó, no es culpa del archivo. El aviso general
-      // lo da la raíz de la app (`watchNewVersion`); aquí, el mismo texto en el visor.
-      if (isChunkLoadError(error)) throw new DicomUnsupportedError(NEW_VERSION_TEXT)
+      // El lector baja al abrir la imagen: si no bajó, no es culpa del archivo.
+      if (error instanceof CodecUnavailableError)
+        throw new DicomUnsupportedError("No se pudo cargar el lector de esta imagen. Recarga la página para verla.")
       throw new DicomUnsupportedError(`No se pudo descomprimir la imagen: ${DOWNLOAD_HINT}`)
     }
     // Lo que entrega el códec debe coincidir con lo que declara el archivo.
