@@ -61,6 +61,8 @@ const bankSchema = z.object({
         colors: z.array(z.array(z.string())),
         fields: z.record(z.string(), z.array(z.string())),
         read: z.array(z.string()),
+        /** No es de ningún tipo de la lista: la IA debe proponer uno nuevo, no forzar uno de la lista. */
+        newType: z.boolean().optional(),
       }),
       allowed: z.array(z.string()),
       notVisible: z.array(z.string()),
@@ -172,6 +174,11 @@ export function scoreLook(original: Case, look: Omit<LookResult, "usage" | "mode
     const industry = props.find((p) => p.field === "industry")?.value
     goals.push([`rubro ${item.visible.industry}`, industry === item.visible.industry])
   }
+  if (item.visible.newType)
+    goals.push([
+      "propone un tipo nuevo",
+      props.some((p) => p.field === "new_type") && !props.some((p) => p.field === "industry"),
+    ])
   if (item.visible.name.length) {
     const name = props.find((p) => p.field === "name")
     goals.push([
