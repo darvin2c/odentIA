@@ -493,6 +493,8 @@ export function PhotosCard() {
     el.style.transform = `translate(${tx}px, ${ty}px) scale(1.04)`
   }
   function onPointerDown(e: ReactPointerEvent, id: string) {
+    // Un toque nuevo nunca se pierde: solo se ignora el clic que sigue a soltar un arrastre.
+    dropped.current = false
     if (!edit || e.pointerType === "touch" || e.button !== 0) return
     if ((e.target as HTMLElement).closest("[data-no-drag],[role=menuitem]")) return
     const el = nodes.current.get(id)
@@ -574,7 +576,12 @@ export function PhotosCard() {
 
   /** Abre la foto en grande (no si se acaba de soltar arrastrada). */
   const openPhoto = (id: string) => {
-    if (!dropped.current) setViewId(id)
+    // El clic que llega al soltar un arrastre no abre la foto; se gasta ahí mismo.
+    if (dropped.current) {
+      dropped.current = false
+      return
+    }
+    setViewId(id)
   }
   /** «Quitar»: sale de la vista y se ofrece «Deshacer»; al vencer se borra de verdad. */
   const removePhoto = (id: string) =>
