@@ -222,12 +222,15 @@ export function useProductSheetProposals(
   const stopping = useRef<Promise<{ stopped: number } | null> | null>(null)
   const look = useMutation({
     // `note`: lo que la tienda le cuenta a la IA; sin él (pantalla sin caja), queda la guardada.
-    mutationFn: (note?: string) => {
+    // Sin nada, la IA mira solo las fotos nuevas (la mirada sola); un botón tocado pide todas.
+    mutationFn: (ask?: { note?: string; all?: boolean }) => {
       const controller = new AbortController()
       cut.current = controller
+      const body =
+        ask?.note !== undefined ? { note: ask.note } : ask?.all ? { all: true } : undefined
       return api<ProductProposals>(`/api/stores/${storeId}/products/${productId}/ai`, {
         method: "POST",
-        ...(note === undefined ? {} : { body: { note } }),
+        ...(body ? { body } : {}),
         signal: controller.signal,
       })
     },
@@ -240,6 +243,10 @@ export function useProductSheetProposals(
       )
     },
     onError: async (error) => {
+      if (error instanceof ApiError && error.code === "NO_NEW_PHOTOS") {
+        toast.info("La IA ya miró todas tus fotos.")
+        return
+      }
       if (!(error instanceof ApiError && error.code === "STOPPED")) {
         refresh()
         toast.error(error.message)

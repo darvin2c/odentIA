@@ -1028,6 +1028,9 @@ export function NewProductPage() {
           setStopped(true)
           toast.info(STOPPED_TEXT)
         }
+      } else if (error instanceof ApiError && error.code === "NO_NEW_PHOTOS") {
+        // Ya miró todas: no es un error, no hay nada nuevo que mirar.
+        toast.info("La IA ya miró todas tus fotos.")
       } else
         setAiOff(
           error instanceof ApiError

@@ -77,7 +77,8 @@ interface ProductSheetAi {
    */
   writing: (field: string) => boolean
   /** `note`: lo que la tienda le cuenta a la IA; se guarda en el producto para la próxima vez. */
-  ask: (note?: string) => void
+  /** Sin nada: solo las fotos nuevas (la mirada sola). `all`: un botón tocado. `note`: con la caja. */
+  ask: (ask?: { note?: string; all?: boolean }) => void
   /** «Detener» mientras estudia: no propone nada. */
   stop: () => void
   /** `onDone`: después de usarla, con la ficha ya al día (un tipo nuevo abre sus preguntas). */
@@ -143,13 +144,14 @@ export function ProductSheetAiProvider({
       active: edit,
       busy: actions.use.isPending || actions.discard.isPending || actions.all.isPending,
       asking: actions.look.isPending,
-      ask: (note) =>
-        actions.look.mutate(note, {
+      ask: (ask) =>
+        actions.look.mutate(ask, {
           // La nota vuelve con la ficha: la caja se prellena la próxima vez.
           onSuccess: (data) => {
             setHidden(
               inSheetOrder(data.proposals.filter((p) => !known.current.has(p.id))).map((p) => p.id),
             )
+            const note = ask?.note
             if (note !== undefined)
               queryClient.setQueryData(
                 PRODUCT_KEY(storeId, productId),
@@ -241,7 +243,7 @@ export function WriteWithAi({ photoCount }: { photoCount: number }) {
             disabled={blocked}
             // La primera vez (ficha sin escribir) mira directo, sin abrir la caja: la caja es de
             // «Escribir de nuevo con IA», donde hay algo que contarle (tablero 08, paso 1).
-            onClick={() => (rewrite ? setOpen(true) : ia.ask())}
+            onClick={() => (rewrite ? setOpen(true) : ia.ask({ all: true }))}
           >
             <Sparkles aria-hidden className={cn(ia.asking && "motion-safe:animate-pulse")} />
             {ia.asking ? "Mirando las fotos…" : rewrite ? "Escribir de nuevo" : "Escribir"}
@@ -253,7 +255,7 @@ export function WriteWithAi({ photoCount }: { photoCount: number }) {
           className="flex flex-col gap-3"
           onSubmit={(e) => {
             e.preventDefault()
-            ia.ask(note.trim())
+            ia.ask({ note: note.trim() })
             setOpen(false)
           }}
         >
