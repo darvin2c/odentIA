@@ -23,9 +23,9 @@ publica su app y cómo reconoce a la persona.
   (`gestoria/compose.prod.yaml`, `gestoria/Dockerfile`): otra imagen, otros contenedores con
   límite de memoria y CPU, y su propio trabajo de despliegue en el CI. Se une a la red de las
   clínicas solo para llegar a PostgreSQL y al túnel de Cloudflare. Sin su proyecto, no corre.
-- **Su app, en Cloudflare Workers como solo archivos**: una página que corre en el navegador
-  (Vite, sin servidor propio), como las demás pantallas del grupo pero sin el armado del lado del
-  servidor, porque no lo necesita. Se publica solo con sus direcciones puestas en el repositorio.
+- **Su app, en Cloudflare Workers como solo archivos**: una página que corre en el navegador,
+  sin servidor propio. Desde el ADR 0258 es TanStack Start como las clínicas, en modo SPA: la
+  página de arranque se escribe al armar y no se arma nada en el servidor. Se publica solo con sus direcciones puestas en el repositorio.
 - **La persona llega por la cuenta, nunca por su base**: la app entra con la entrada de gestorIA a
   la cuenta (ADR 0201) y le pide el token firmado; el servidor de gestorIA lo comprueba con la
   llave pública de la cuenta y guarda una copia de nombre, correo y foto (decisión 11 del lienzo
@@ -48,8 +48,9 @@ publica su app y cómo reconoce a la persona.
   el tope por usuario cuida al servidor compartido.
 - **Sus servicios en el compose de las clínicas**: un fallo de gestorIA podría frenar el
   despliegue de las clínicas.
-- **Su app con armado en el servidor (TanStack Start)**: no tiene páginas públicas que lo pidan;
-  solo archivos es más simple y no tiene código de servidor que mantener.
+- **Su app con armado en el servidor**: no tiene páginas públicas que lo pidan; solo archivos es
+  más simple y no tiene código de servidor que mantener. (Este renglón descartaba TanStack Start
+  entero; lo reemplaza el ADR 0258: Start sí, en modo SPA, sin armar páginas en el servidor.)
 - **Su propio inicio de sesión**: el usuario lo descartó; quiere una sola cuenta.
 
 ## Consecuencias

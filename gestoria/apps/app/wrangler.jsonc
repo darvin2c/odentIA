@@ -1,4 +1,6 @@
-// La app de gestorIA en Cloudflare Workers (ADR 0203): solo archivos, sin código de servidor. Toda
+// La app de gestorIA en Cloudflare Workers (ADR 0203 y 0258): TanStack Start en modo SPA, que al
+// armar deja la página de arranque escrita en `dist/client/index.html`. Solo archivos, sin código de
+// servidor (`dist/server` sirve solo para escribir esa página al armar y no se publica). Toda
 // dirección que no es un archivo vuelve a la app (`single-page-application`). Sin `routes`: la ruta
 // de `app.<dominio de gestorIA>` se pone en el panel de Cloudflare al encenderla.
 {
@@ -8,7 +10,7 @@
   "workers_dev": false,
   "preview_urls": false,
   "assets": {
-    "directory": "./dist",
+    "directory": "./dist/client",
     "not_found_handling": "single-page-application"
   }
 }

@@ -26,6 +26,12 @@ La app del Grupo Sallca para quien vende productos con envío por WhatsApp, Inst
   en español se traducen solo en el borde de la dirección, con la misma tabla en la web
   (`lib/url-params.ts`) y en la API (`url-params.ts`). La misma `legacy-paths.ts` pasa las claves y los
   valores de antes a los de ahora, y la API lee también la clave de antes.
+- La app (`apps/app`) es TanStack Start como las clínicas, en modo SPA (ADR 0258): cada página en
+  su archivo de `src/routes/` (`__root.tsx` con lo de toda la app y el aviso de versión nueva;
+  `_signed-in.tsx`, lo que pide sesión), y `src/router.tsx` con la espera y los errores. Las
+  pantallas viven fuera de `routes/`; la ruta solo las pone en su dirección. Se publica como solo
+  archivos (`dist/client`, con la página de arranque escrita al armar): ningún código de la app
+  corre en un servidor.
 - Todo el código interno va en inglés: las apps (`apps/app` es la plataforma, `apps/web` la web de
   marketing), las carpetas, los archivos, los nombres, las claves y los valores. En español solo lo
   que ve la gente, los comentarios, los errores, los commits y las direcciones públicas de la web
@@ -1231,7 +1237,8 @@ La app del Grupo Sallca para quien vende productos con envío por WhatsApp, Inst
 
 - Antes de usar una capacidad opcional, comprueba que esté disponible y maneja el fallo al usarla. Si no hay respaldo, muestra el aviso en la tarea afectada y conserva la lista, el borrador o la foto para que la persona pueda seguir.
 - La app se arma para Chrome 111, Safari 16.4 y Firefox 114. Una API que llegó después (también si
-  la usa `shared/` o una biblioteca) se pone en `apps/app/src/lib/compat.ts`, solo si falta; ahí
+  la usa `shared/` o una biblioteca) se pone en `apps/app/src/lib/compat.ts`, solo si falta (la
+  importa primero la entrada del navegador, `src/client.tsx`); ahí
   está también el almacenamiento en memoria para cuando el navegador lo bloquea.
 - El video (`lib/media.ts`) se vuelve a codificar con WebCodecs; donde no se puede, el H.264 Main o
   Baseline sin cuadros B se copia sin codificar. El sonido AAC se copia siempre; si no hay cómo

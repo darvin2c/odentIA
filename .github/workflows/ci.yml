@@ -690,7 +690,8 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
         run: pnpm exec wrangler deploy
 
-      # La app de gestorIA (ADR 0203): solo archivos. Se arma siempre que cambia; se publica solo con
+      # La app de gestorIA (ADR 0203 y 0258): TanStack Start en modo SPA, que al armar escribe la
+      # página de arranque; se publica solo `dist/client`. Se arma siempre que cambia; se publica solo con
       # sus direcciones puestas en el repositorio (GESTORIA_ACCOUNT_URL y GESTORIA_API_URL). Sin ellas,
       # gestorIA queda apagado.
       - name: Armar la app de gestorIA
