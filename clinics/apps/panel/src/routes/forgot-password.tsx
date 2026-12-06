@@ -1,5 +1,5 @@
-import { Button, FieldGroup } from "@odentia/ui"
-import { AuthSplit, SubmitButton, submitErrorMessage, useAppForm, useFormSubmit, useFormSubmitError } from "@odentia/ui-patterns"
+import { Button, FieldGroup } from "@shared/ui"
+import { AuthSplit, SubmitButton, submitErrorMessage, useAppForm, useFormSubmit, useFormSubmitError } from "@shared/ui-patterns"
 import { createFileRoute, Link, useSearch } from "@tanstack/react-router"
 import { MailCheck, TriangleAlert } from "lucide-react"
 import { useEffect, useState } from "react"

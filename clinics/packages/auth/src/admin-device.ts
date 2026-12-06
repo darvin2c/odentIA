@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto"
-import type { Db } from "@odentia/db"
-import { adminTrustedDevice } from "@odentia/db/schema/admin-core"
+import type { Db } from "@clinics/db"
+import { adminTrustedDevice } from "@clinics/db/schema/admin-core"
 import type { BetterAuthPlugin } from "better-auth"
 import { createAuthMiddleware } from "better-auth/api"
 import { and, eq, isNull } from "drizzle-orm"

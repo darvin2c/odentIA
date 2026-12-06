@@ -1,4 +1,4 @@
-import type { ProductOrdersUi } from "@odentia/clinic-app/product/product-ui"
+import type { ProductOrdersUi } from "@clinics/clinic-app/product/product-ui"
 import {
   EYES,
   formatDay,
@@ -7,7 +7,7 @@ import {
   type PrescriptionLenses,
   type PupillaryDistance,
   pupillaryDistanceText,
-} from "@odentia/optical"
+} from "@clinics/optical"
 
 /** La copia de la receta que guarda el pedido (`lensPrescriptionSnapshot` del servidor). */
 interface PrescriptionSnapshot {

@@ -1,6 +1,6 @@
-import { buildWebchatInbound, isWebchatTestSession, type NormalizedInbound, normalizeOrigin } from "@odentia/channels"
-import { type Db, sendInboundMessage, withOrgContext } from "@odentia/db"
-import { inboundEvent } from "@odentia/db/schema/crm"
+import { buildWebchatInbound, isWebchatTestSession, type NormalizedInbound, normalizeOrigin } from "@shared/channels"
+import { type Db, sendInboundMessage, withOrgContext } from "@clinics/db"
+import { inboundEvent } from "@clinics/db/schema/crm"
 import {
   admitWebchatSite,
   checkWebchatRateLimit,
@@ -24,7 +24,7 @@ import {
   webchatFrameAncestors,
   webchatSigningCode,
   webchatSiteTicket,
-} from "@odentia/services"
+} from "@clinics/services"
 import { getConnInfo } from "@hono/node-server/conninfo"
 import { type Context, Hono } from "hono"
 import { bodyLimit } from "hono/body-limit"

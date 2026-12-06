@@ -5,7 +5,7 @@ import {
   type PatientGuide,
   type VisitAnswerInput,
   type VisitQuestions,
-} from "@odentia/clinical"
+} from "@clinics/clinical"
 import type {
   AuthenticationResponseJSON,
   PublicKeyCredentialCreationOptionsJSON,

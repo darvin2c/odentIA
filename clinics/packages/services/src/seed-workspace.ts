@@ -1,4 +1,4 @@
-import type { Db } from "@odentia/db"
+import type { Db } from "@clinics/db"
 import { createWorkspaceNotification } from "./workspace.js"
 
 /**

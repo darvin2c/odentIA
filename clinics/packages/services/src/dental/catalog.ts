@@ -1,4 +1,4 @@
-import { dentalProfileFor, TREATMENT_KINDS, type TreatmentKind } from "@odentia/dental"
+import { dentalProfileFor, TREATMENT_KINDS, type TreatmentKind } from "@clinics/dental"
 import type { ProductCatalog } from "../product-catalog.js"
 
 /**

@@ -1,4 +1,4 @@
-import { configureMailLinks, resetMailLinks } from "@odentia/mail"
+import { configureMailLinks, resetMailLinks } from "@shared/mail"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import {
   salesInvitationEmail,

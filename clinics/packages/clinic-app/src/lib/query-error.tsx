@@ -1,4 +1,4 @@
-import { ErrorState } from "@odentia/ui-patterns"
+import { ErrorState } from "@shared/ui-patterns"
 import { ApiError } from "./api"
 
 /** Solo el estado HTTP decide la presentación; nunca mostramos mensajes internos. */

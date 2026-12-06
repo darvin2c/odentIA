@@ -1,12 +1,12 @@
 /** Contratos de la agenda con la API (`/api/agenda` y `/api/appointments`). */
-import { sessionWords } from "@odentia/clinical"
+import { sessionWords } from "@clinics/clinical"
 import {
   dayMinutesIn,
   hourLabel,
   SCHEDULE_STATE_LABELS,
   type ScheduleStage,
   type ScheduleState,
-} from "@odentia/ui-patterns"
+} from "@shared/ui-patterns"
 import type { QueryClient } from "@tanstack/react-query"
 import type { PhoneWhatsApp } from "./phone-whatsapp"
 

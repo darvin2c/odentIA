@@ -8,7 +8,7 @@ import {
   SelectTrigger,
   SelectValue,
   toast,
-} from "@odentia/ui"
+} from "@shared/ui"
 import {
   ConfirmDialog,
   DataTable,
@@ -29,7 +29,7 @@ import {
   useAppForm,
   useFormSubmit,
   useFormSubmitError,
-} from "@odentia/ui-patterns"
+} from "@shared/ui-patterns"
 import { useStore } from "@tanstack/react-form"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { createFileRoute, useNavigate } from "@tanstack/react-router"

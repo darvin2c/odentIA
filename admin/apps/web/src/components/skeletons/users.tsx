@@ -1,6 +1,6 @@
 /** Usuarios (`routes/_app/users.tsx`): la lista y, al lado, la ficha. */
-import { Skeleton } from "@odentia/ui"
-import { EmptyState } from "@odentia/ui-patterns"
+import { Skeleton } from "@shared/ui"
+import { EmptyState } from "@shared/ui-patterns"
 import { ShieldAlert, UserSearch } from "lucide-react"
 import { useIsAdmin } from "../../lib/session"
 import { ControlSkeleton, PageLoading, TextBase, TextSm, TextXs } from "./page-loading"

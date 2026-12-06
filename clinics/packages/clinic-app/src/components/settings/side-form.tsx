@@ -1,4 +1,4 @@
-import { ConfirmDialog } from "@odentia/ui-patterns"
+import { ConfirmDialog } from "@shared/ui-patterns"
 import { useCallback, useEffect, useRef, useState } from "react"
 
 /** Lo que está abierto al lado: `null` es un registro nuevo. `opening` distingue una apertura de la siguiente. */

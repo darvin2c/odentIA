@@ -1,5 +1,5 @@
-import type { Db } from "@odentia/db"
-import { type KairosImproveAsk, type KairosImproveWriter, ServiceError } from "@odentia/services"
+import type { Db } from "@clinics/db"
+import { type KairosImproveAsk, type KairosImproveWriter, ServiceError } from "@clinics/services"
 import { type Context, Hono, type Next } from "hono"
 import { describe, expect, it } from "vitest"
 import { errorBody } from "../lib/error.js"

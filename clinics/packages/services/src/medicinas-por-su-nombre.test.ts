@@ -10,8 +10,8 @@ import {
   matchHabitualMedication,
   medicationClassOf,
   normalizeDrugText,
-} from "@odentia/clinical"
-import { patientMedication } from "@odentia/db/schema/clinical"
+} from "@clinics/clinical"
+import { patientMedication } from "@clinics/db/schema/clinical"
 import { eq, sql } from "drizzle-orm"
 import { expect, it } from "vitest"
 import { clinicalFixture } from "./clinical-test-fixture.js"

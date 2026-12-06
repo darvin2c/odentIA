@@ -1,5 +1,5 @@
-import type { Db } from "@odentia/db"
-import { issueFields, ServiceError, type Storage } from "@odentia/services"
+import type { Db } from "@clinics/db"
+import { issueFields, ServiceError, type Storage } from "@clinics/services"
 import type { Context } from "hono"
 import type { ZodIssue } from "zod"
 import { errorBody } from "../lib/error.js"

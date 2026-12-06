@@ -4,8 +4,8 @@
  * misma vista de lectura de la página de la atención; «Abrir la atención» lleva
  * a la página para quien necesita sus documentos o controles.
  */
-import { buttonVariants } from "@odentia/ui"
-import { DetailDrawer } from "@odentia/ui-patterns"
+import { buttonVariants } from "@shared/ui"
+import { DetailDrawer } from "@shared/ui-patterns"
 import { useQuery } from "@tanstack/react-query"
 import { Link } from "@tanstack/react-router"
 import { apiFetch } from "../../lib/api"

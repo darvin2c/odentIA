@@ -2,7 +2,7 @@
 // encía (`archLayout`), las mismas siluetas, surcos y caras de cada pieza (`tooth-shapes`) y los
 // mismos colores de la norma. Es una vista de ejemplo: no guarda nada. Se dibuja como el modo
 // «arch» estático de `apps/dental-clinic/src/components/dental/tooth-svg.tsx`.
-import { type ArchRows, archLayout, archNeighbor } from "@odentia/dental/odontogram-arch"
+import { type ArchRows, archLayout, archNeighbor } from "@clinics/dental/odontogram-arch"
 import {
   CROWN_SQUARE,
   groovesFor,
@@ -10,7 +10,7 @@ import {
   silhouetteFor,
   toothTypeOf,
   zonesFor,
-} from "@odentia/dental/tooth-shapes"
+} from "@clinics/dental/tooth-shapes"
 import { Fragment, type KeyboardEvent, useId, useLayoutEffect, useRef, useState } from "react"
 import "./odontogram.css"
 

@@ -152,7 +152,7 @@ const MAIL_BRANDS: Record<
  * El color de una clínica en un correo suyo (ADR 0162): el botón, su enlace de respaldo y
  * la línea sobre el título, lo que actúa. Cabecera, firma y pie siguen con la marca del
  * producto, que es quien lo envía. Lo calcula quien conoce el color (`brandEmailColors`
- * de `@odentia/clinical`): este paquete no hace cuentas de color.
+ * de `@clinics/clinical`): este paquete no hace cuentas de color.
  */
 export interface MailAccent {
   /** El relleno del botón y su letra. */

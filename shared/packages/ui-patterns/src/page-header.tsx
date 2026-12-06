@@ -10,7 +10,7 @@ import {
   SidebarTrigger,
   useIsMobile,
   useSidebarOptional,
-} from "@odentia/ui"
+} from "@shared/ui"
 import { MoreHorizontal } from "lucide-react"
 import * as React from "react"
 import { HeaderCompactProvider, useHeaderCompact, useHeaderFit, useHeaderUtilities } from "./header-utilities.js"

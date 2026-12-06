@@ -1,4 +1,4 @@
-import { cn } from "@odentia/ui"
+import { cn } from "@shared/ui"
 import { Link } from "@tanstack/react-router"
 import { ArrowRight, ChevronRight } from "lucide-react"
 import { useReceptionName } from "../../lib/agent-names"

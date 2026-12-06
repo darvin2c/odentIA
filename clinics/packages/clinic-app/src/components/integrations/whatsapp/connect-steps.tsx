@@ -1,5 +1,5 @@
-import { Button, Collapsible, CollapsibleContent, CollapsibleTrigger, cn } from "@odentia/ui"
-import { openSupportRequest, SubmitButton, useAppForm, useFormSubmit, useFormSubmitError } from "@odentia/ui-patterns"
+import { Button, Collapsible, CollapsibleContent, CollapsibleTrigger, cn } from "@shared/ui"
+import { openSupportRequest, SubmitButton, useAppForm, useFormSubmit, useFormSubmitError } from "@shared/ui-patterns"
 import { useStore } from "@tanstack/react-form"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { Check, ChevronDown } from "lucide-react"

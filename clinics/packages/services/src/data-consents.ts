@@ -9,11 +9,11 @@
  * inmediato para los mensajes automáticos, y revocarlo apaga todos los
  * mensajes de la persona, también los de su atención (ADR 0040).
  */
-import type { Db } from "@odentia/db"
-import { automationConsent } from "@odentia/db/schema/automation"
-import { patientContact, patientDataConsent } from "@odentia/db/schema/clinical"
-import { contact } from "@odentia/db/schema/crm"
-import { auditEvent, patientRegistrationConfig } from "@odentia/db/schema/org"
+import type { Db } from "@clinics/db"
+import { automationConsent } from "@clinics/db/schema/automation"
+import { patientContact, patientDataConsent } from "@clinics/db/schema/clinical"
+import { contact } from "@clinics/db/schema/crm"
+import { auditEvent, patientRegistrationConfig } from "@clinics/db/schema/org"
 import { and, desc, eq } from "drizzle-orm"
 import { MESSAGE_PERMISSIONS, type MessagePermissionKey, setConsent } from "./automation.js"
 import { invalidField, notFound, ServiceError } from "./errors.js"

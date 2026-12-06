@@ -4,7 +4,7 @@ import type {
   RegistrationFieldKey,
   VisitAnswerInput,
   VisitQuestions,
-} from "@odentia/clinical"
+} from "@clinics/clinical"
 import type { ConsentLetterhead } from "./clinical-forms"
 import { ApiError, saveDownload } from "./api"
 import { API_URL } from "./auth-client"

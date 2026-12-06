@@ -8,8 +8,8 @@ import {
   ComboboxList,
   cn,
   toast,
-} from "@odentia/ui"
-import { LoadingState } from "@odentia/ui-patterns"
+} from "@shared/ui"
+import { LoadingState } from "@shared/ui-patterns"
 import { Check, Search, Sparkles } from "lucide-react"
 import { lazy, Suspense, useId, useMemo, useState } from "react"
 import { zoneTone } from "../lib/zones"

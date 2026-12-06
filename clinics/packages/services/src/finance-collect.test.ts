@@ -3,8 +3,8 @@
  * favor automático, anulación antes/después del cierre y moneda extranjera.
  */
 import { randomUUID } from "node:crypto"
-import type { Db } from "@odentia/db"
-import { branch } from "@odentia/db/schema/org"
+import type { Db } from "@clinics/db"
+import { branch } from "@clinics/db/schema/org"
 import { expect, it } from "vitest"
 import { clinicalFixture } from "./clinical-test-fixture.js"
 import {

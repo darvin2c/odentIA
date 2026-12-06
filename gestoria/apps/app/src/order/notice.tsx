@@ -1,4 +1,4 @@
-import type { CheckboxFieldProps } from "@odentia/ui-patterns"
+import type { CheckboxFieldProps } from "@shared/ui-patterns"
 import { keepPreviousData, type UseQueryResult, useQuery } from "@tanstack/react-query"
 import { MessageCircle } from "lucide-react"
 import type { ReactNode } from "react"

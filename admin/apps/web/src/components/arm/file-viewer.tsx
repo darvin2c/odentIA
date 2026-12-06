@@ -5,8 +5,8 @@
  * carga de datos» (Administración, en lo que llegó por correo o por un chat) y «Borrar»
  * (Administración). Es un visor ancho: va siempre en cajón, nunca en la columna lateral.
  */
-import { Button, cn, Skeleton, toast } from "@odentia/ui"
-import { ConfirmDialog, DetailDrawer, submitErrorMessage } from "@odentia/ui-patterns"
+import { Button, cn, Skeleton, toast } from "@shared/ui"
+import { ConfirmDialog, DetailDrawer, submitErrorMessage } from "@shared/ui-patterns"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 import {
   ChevronLeft,

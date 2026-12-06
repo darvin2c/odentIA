@@ -1,4 +1,4 @@
-import { ErrorState, LoadingState } from "@odentia/ui-patterns"
+import { ErrorState, LoadingState } from "@shared/ui-patterns"
 import { type ComponentType, lazy, type ReactNode, Suspense } from "react"
 
 function PartFailed() {

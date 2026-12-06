@@ -1,5 +1,5 @@
-import { clinicColorCss } from "@odentia/clinical"
-import { Brand } from "@odentia/ui-patterns"
+import { clinicColorCss } from "@clinics/clinical"
+import { Brand } from "@shared/ui-patterns"
 import type { ReactNode } from "react"
 import { AuthLegal } from "../../lib/auth-screens"
 

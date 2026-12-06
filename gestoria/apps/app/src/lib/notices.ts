@@ -1,9 +1,9 @@
-import { createDevicePush, listenForInstall, registerAppWorker } from "@odentia/ui-patterns"
+import { createDevicePush, listenForInstall, registerAppWorker } from "@shared/ui-patterns"
 import { api } from "./api"
 
 /**
  * Los avisos al celular de gestorIA (tablero 15). Lo del navegador es lo común de las clínicas
- * (`device-push` de @odentia/ui-patterns, ADR 0177); aquí, su servidor y su service worker
+ * (`device-push` de @shared/ui-patterns, ADR 0177); aquí, su servidor y su service worker
  * (`public/sw.js`). La app es un solo origen: cada celular se activa una vez y le llega lo de
  * todas las tiendas de la persona; qué le llega lo elige en cada tienda.
  */

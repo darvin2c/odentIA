@@ -3,8 +3,8 @@
  * `EncounterEditor` para quien escribe en la historia (es lo que suele abrir) y
  * la lectura de `patients.$patientId.encounters.$encounterId.tsx` para los demás.
  */
-import { Breadcrumb, BreadcrumbItem, BreadcrumbList, BreadcrumbPage, BreadcrumbSeparator, Button, Skeleton } from "@odentia/ui"
-import { PageShell, SkeletonRegion } from "@odentia/ui-patterns"
+import { Breadcrumb, BreadcrumbItem, BreadcrumbList, BreadcrumbPage, BreadcrumbSeparator, Button, Skeleton } from "@shared/ui"
+import { PageShell, SkeletonRegion } from "@shared/ui-patterns"
 import { HeaderShape, Line } from "./person-parts"
 
 function EncounterCrumbShape() {

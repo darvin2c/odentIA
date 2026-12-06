@@ -7,8 +7,8 @@
  * en este navegador aunque se cierre la ventana. Es un cajón ancho: la tabla
  * necesita espacio.
  */
-import { Button, FieldGroup, Textarea, toast } from "@odentia/ui"
-import { DataTable, FormDrawer, useAppForm, useFormSurface } from "@odentia/ui-patterns"
+import { Button, FieldGroup, Textarea, toast } from "@shared/ui"
+import { DataTable, FormDrawer, useAppForm, useFormSurface } from "@shared/ui-patterns"
 import { useStore } from "@tanstack/react-form"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { type ColumnDef, getCoreRowModel, useReactTable } from "@tanstack/react-table"

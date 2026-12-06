@@ -1,5 +1,5 @@
-import { Alert, AlertDescription, Button, Skeleton } from "@odentia/ui"
-import { EmptyState, ErrorState, PageHeader, SkeletonRegion, ViewTabs } from "@odentia/ui-patterns"
+import { Alert, AlertDescription, Button, Skeleton } from "@shared/ui"
+import { EmptyState, ErrorState, PageHeader, SkeletonRegion, ViewTabs } from "@shared/ui-patterns"
 import { useQuery } from "@tanstack/react-query"
 import { MessageCircle } from "lucide-react"
 import { useEffect, useRef, useState } from "react"

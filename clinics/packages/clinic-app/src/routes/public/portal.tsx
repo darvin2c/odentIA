@@ -13,7 +13,7 @@ import {
   SelectTrigger,
   SelectValue,
   Textarea,
-} from "@odentia/ui"
+} from "@shared/ui"
 import {
   EmptyState,
   ErrorState,
@@ -26,7 +26,7 @@ import {
   useFormSubmit,
   useFormSubmitError,
   SkeletonRegion,
-} from "@odentia/ui-patterns"
+} from "@shared/ui-patterns"
 import { startAuthentication, startRegistration } from "@simplewebauthn/browser"
 import { useStore } from "@tanstack/react-form"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"

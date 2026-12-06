@@ -1,4 +1,4 @@
-import { diagnosisCodeLabel, formatMoney } from "@odentia/clinical"
+import { diagnosisCodeLabel, formatMoney } from "@clinics/clinical"
 import {
   Badge,
   Button,
@@ -7,7 +7,7 @@ import {
   SelectItem,
   SelectTrigger,
   SelectValue,
-} from "@odentia/ui"
+} from "@shared/ui"
 import {
   ConfirmDialog,
   FormDrawer,
@@ -15,7 +15,7 @@ import {
   useAppForm,
   useFormSubmitError,
   useFormSurface,
-} from "@odentia/ui-patterns"
+} from "@shared/ui-patterns"
 import { useStore } from "@tanstack/react-form"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { useEffect, useRef, useState } from "react"

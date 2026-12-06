@@ -20,7 +20,7 @@
 
 import { readFileSync } from "node:fs"
 import fontkit, { type Font } from "@pdf-lib/fontkit"
-import { BRAND_COLOR_PATTERN, type SignatureStrokes, signaturePath } from "@odentia/clinical"
+import { BRAND_COLOR_PATTERN, type SignatureStrokes, signaturePath } from "@clinics/clinical"
 import {
   degrees,
   LineCapStyle,

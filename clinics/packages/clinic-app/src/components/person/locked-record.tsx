@@ -1,5 +1,5 @@
-import { documentText } from "@odentia/clinical"
-import { Badge, Button, toast } from "@odentia/ui"
+import { documentText } from "@clinics/clinical"
+import { Badge, Button, toast } from "@shared/ui"
 import {
   ErrorState,
   PageHeader,
@@ -7,7 +7,7 @@ import {
   useAppForm,
   useFormSubmit,
   useFormSubmitError,
-} from "@odentia/ui-patterns"
+} from "@shared/ui-patterns"
 import { useStore } from "@tanstack/react-form"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { Link } from "@tanstack/react-router"

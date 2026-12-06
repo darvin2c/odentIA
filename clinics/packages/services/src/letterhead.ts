@@ -8,15 +8,15 @@
  * giro; una imagen va a toda la página. El navegador manda además dónde va el texto (lo
  * mide al dibujarla) y sus franjas en PNG para la hoja que se firma en pantalla.
  */
-import { ATTENDING_ROLES } from "@odentia/auth/permissions"
+import { ATTENDING_ROLES } from "@clinics/auth/permissions"
 import {
   clampLetterheadMargins,
   type LetterheadMargins,
   letterheadImagePage,
-} from "@odentia/clinical"
-import type { Db } from "@odentia/db"
-import { member } from "@odentia/db/schema/auth"
-import { auditEvent, clinicLetterhead } from "@odentia/db/schema/org"
+} from "@clinics/clinical"
+import type { Db } from "@clinics/db"
+import { member } from "@clinics/db/schema/auth"
+import { auditEvent, clinicLetterhead } from "@clinics/db/schema/org"
 import { and, desc, eq, gt, isNull, lte, or, sql } from "drizzle-orm"
 import { degrees, PDFDocument } from "pdf-lib"
 import sharp from "sharp"
@@ -28,7 +28,7 @@ export const LETTERHEAD_MAX_BYTES = 5 * 1024 * 1024
 /** Por debajo de esto, una imagen se imprime borrosa a toda la hoja. */
 const LOW_DPI = 110
 
-export { clampLetterheadMargins, type LetterheadMargins } from "@odentia/clinical"
+export { clampLetterheadMargins, type LetterheadMargins } from "@clinics/clinical"
 
 export type LetterheadKind = "pdf" | "png" | "jpg"
 

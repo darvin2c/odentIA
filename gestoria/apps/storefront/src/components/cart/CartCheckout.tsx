@@ -1337,7 +1337,7 @@ export function CartCheckout({ store }: { store: Showcase["store"] }) {
                       <summary style={{ minHeight: 44, cursor: "pointer", alignContent: "center" }}>
                         Ver cambios y devoluciones
                       </summary>
-                      <CustomerReturns policy={store.returns} />
+                      <CustomerReturns policy={store.returns} returnsHref="/returns" warrantyHref="/warranty" />
                     </details>
                   </div>
                 ) : null}

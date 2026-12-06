@@ -13,10 +13,10 @@
     "typecheck": "turbo typecheck",
     "check": "biome check .",
     "check:write": "biome check --write .",
-    "db:generate": "pnpm --filter @odentia/db generate",
-    "db:migrate": "pnpm --filter @odentia/db migrate",
-    "db:seed": "pnpm --filter @odentia/services seed:dev",
-    "e2e": "pnpm --filter @odentia/e2e run test"
+    "db:generate": "pnpm --filter @clinics/db generate",
+    "db:migrate": "pnpm --filter @clinics/db migrate",
+    "db:seed": "pnpm --filter @clinics/services seed:dev",
+    "e2e": "pnpm --filter @clinics/e2e run test"
   },
   "devDependencies": {
     "@biomejs/biome": "2.5.14",

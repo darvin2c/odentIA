@@ -1,4 +1,4 @@
-import { Button, Checkbox } from "@odentia/ui"
+import { Button, Checkbox } from "@shared/ui"
 import type { Meta, StoryObj } from "@storybook/react"
 import { type ColumnDef, getCoreRowModel, useReactTable } from "@tanstack/react-table"
 import { useMemo, useState } from "react"

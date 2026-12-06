@@ -11,7 +11,7 @@ import {
   type SharedPage,
   subscribeAppToInstagram,
   subscribeAppToPage,
-} from "@odentia/channels"
+} from "@shared/channels"
 import { and, eq, gt, inArray, isNull, lt, ne } from "drizzle-orm"
 import { z } from "zod"
 import type { Person } from "./account.js"
@@ -30,7 +30,7 @@ import { uniqueViolation, type WhatsAppDeps } from "./whatsapp.js"
  * pudiendo cambiar la configuración de la tienda y vuelve a la app con `?connected=1`, `?choose=…`
  * o `?error=<código>`: nunca con un secreto en la dirección.
  *
- * Sin probar contra Meta real: las respuestas son las que publica Meta (ver `@odentia/channels`).
+ * Sin probar contra Meta real: las respuestas son las que publica Meta (ver `@shared/channels`).
  */
 
 const LOGIN_TTL_MS = 10 * 60_000

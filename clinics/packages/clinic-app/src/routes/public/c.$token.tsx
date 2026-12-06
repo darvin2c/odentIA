@@ -1,4 +1,4 @@
-import { EmptyState, ErrorState, LoadingState, PageShell } from "@odentia/ui-patterns"
+import { EmptyState, ErrorState, LoadingState, PageShell } from "@shared/ui-patterns"
 import { useQuery } from "@tanstack/react-query"
 import { createFileRoute } from "@tanstack/react-router"
 import { useEffect } from "react"

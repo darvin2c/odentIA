@@ -24,8 +24,8 @@
  * Las consultas escriben la acción tal cual (no como parámetro): así Postgres usa
  * el índice parcial de los envíos (`audit_event_sent_document_idx`).
  */
-import { isWhatsAppAccountFailure, whatsappFailureWords } from "@odentia/channels"
-import type { Db } from "@odentia/db"
+import { isWhatsAppAccountFailure, whatsappFailureWords } from "@shared/channels"
+import type { Db } from "@clinics/db"
 import { type SQL, type SQLWrapper, sql } from "drizzle-orm"
 import { deliveryOf } from "./delivery-state.js"
 import { findOrgLocale } from "./locale.js"

@@ -1,4 +1,4 @@
-import { Button, cn, Calendar as DatePicker } from "@odentia/ui"
+import { Button, cn, Calendar as DatePicker } from "@shared/ui"
 import { endOfMonth, format, startOfMonth, subDays, subMonths } from "date-fns"
 import { es } from "date-fns/locale"
 import { common } from "../common.js"

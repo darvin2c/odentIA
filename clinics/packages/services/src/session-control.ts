@@ -7,7 +7,7 @@
  * No hay un vínculo guardado entre el control dictado y la sesión (Clío lo crea como control suelto):
  * se reconoce por lo dicho, con su título o la frase de donde salió, y por el tratamiento trabajado hoy.
  */
-import type { Db } from "@odentia/db"
+import type { Db } from "@clinics/db"
 import { sql } from "drizzle-orm"
 import { normalizeForSearch } from "./knowledge.js"
 

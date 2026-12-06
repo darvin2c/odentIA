@@ -18,7 +18,7 @@
  * con su error en su campo.
  *
  * Moneda de la clínica (prop requerida) y formato del perfil; dinero con el
- * módulo compartido `@odentia/clinical`. Nada fijo de un país.
+ * módulo compartido `@clinics/clinical`. Nada fijo de un país.
  *
  * Con otra moneda (`useOrgSecondCurrency`) se abre en la moneda de la deuda: un
  * cobro cancela una moneda y entra en una, y lo que se escribe está en la que paga.
@@ -37,7 +37,7 @@ import {
   parseMoney,
   readExchangeRate,
   unitFor,
-} from "@odentia/clinical"
+} from "@clinics/clinical"
 import {
   Button,
   Checkbox,
@@ -51,7 +51,7 @@ import {
   RadioGroup,
   RadioGroupItem,
   Skeleton,
-} from "@odentia/ui"
+} from "@shared/ui"
 import {
   EmptyState,
   ErrorState,
@@ -65,7 +65,7 @@ import {
   useDraftSaved,
   useFormSubmitError,
   useFormSurface,
-} from "@odentia/ui-patterns"
+} from "@shared/ui-patterns"
 import { type AnyFormApi, useStore } from "@tanstack/react-form"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { useNavigate } from "@tanstack/react-router"

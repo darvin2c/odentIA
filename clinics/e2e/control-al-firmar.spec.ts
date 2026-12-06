@@ -5,8 +5,8 @@
  * la de quien firma, sin marcar la de un colega.
  */
 import { randomUUID } from "node:crypto"
-import { user as users } from "@odentia/db/schema/auth"
-import { clinicalFollowUp, encounter as encounters } from "@odentia/db/schema/clinical"
+import { user as users } from "@clinics/db/schema/auth"
+import { clinicalFollowUp, encounter as encounters } from "@clinics/db/schema/clinical"
 import { tenant } from "./env"
 import { call, expect, test } from "./fixtures"
 import { gotoHydrated } from "./hydration"

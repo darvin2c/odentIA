@@ -1,5 +1,5 @@
-import { Button, Field, FieldLabel, ScrollArea, Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@odentia/ui"
-import { EmptyState, ErrorState, LoadingState, useFieldContext, useFieldControl } from "@odentia/ui-patterns"
+import { Button, Field, FieldLabel, ScrollArea, Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@shared/ui"
+import { EmptyState, ErrorState, LoadingState, useFieldContext, useFieldControl } from "@shared/ui-patterns"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { ChevronLeft, ChevronRight } from "lucide-react"
 import { useMemo, useState } from "react"

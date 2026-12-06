@@ -1,4 +1,4 @@
-import { clinicalProfileFor, type RegistrationAnswers } from "@odentia/clinical"
+import { clinicalProfileFor, type RegistrationAnswers } from "@clinics/clinical"
 import { describe, expect, it } from "vitest"
 import { registrationHoldPatch, registrationHoldRevision, registrationHoldRows, replacedWords } from "./registration-hold.js"
 

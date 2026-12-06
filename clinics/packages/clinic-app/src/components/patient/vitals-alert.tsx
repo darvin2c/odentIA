@@ -1,9 +1,9 @@
-import { bloodPressureAlert, type Vitals, weightForAgeAlert } from "@odentia/clinical"
+import { bloodPressureAlert, type Vitals, weightForAgeAlert } from "@clinics/clinical"
 
 /**
  * La presión que pide pensar antes de lo electivo, y el peso imposible para su edad (QA del 16 nov, E5a): bajo los signos vitales,
  * en el diálogo de firmar y en la atención firmada, con el patrón de aviso de la receta. Avisa y
- * no frena: el profesional decide. Desde los 13 años (`bloodPressureAlert`, `@odentia/clinical`).
+ * no frena: el profesional decide. Desde los 13 años (`bloodPressureAlert`, `@clinics/clinical`).
  */
 export function VitalsPressureAlert({
   vitals,

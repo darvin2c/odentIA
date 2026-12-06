@@ -1,10 +1,10 @@
 import { createHmac, timingSafeEqual } from "node:crypto"
-import type { Db } from "@odentia/db"
+import type { Db } from "@clinics/db"
 import {
   SAAS_INBOUND_EMAIL_APPS,
   SAAS_INBOUND_MAILBOXES,
   saasInboundEmail,
-} from "@odentia/db/schema/admin-arm"
+} from "@clinics/db/schema/admin-arm"
 import {
   INBOUND_ATTACHMENTS_MAX,
   inboundAttachmentKey,
@@ -12,7 +12,7 @@ import {
   ingestInboundEmail,
   type Storage,
   threadMessageIds,
-} from "@odentia/services"
+} from "@clinics/services"
 import { eq } from "drizzle-orm"
 import type { Context } from "hono"
 import { Hono } from "hono"

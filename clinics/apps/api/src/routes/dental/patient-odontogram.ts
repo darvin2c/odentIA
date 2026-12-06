@@ -1,5 +1,5 @@
-import { SURFACES } from "@odentia/dental"
-import { withOrgContext } from "@odentia/db"
+import { SURFACES } from "@clinics/dental"
+import { withOrgContext } from "@clinics/db"
 import {
   addOdontogramEntries,
   createOdontogramAssessment,
@@ -12,7 +12,7 @@ import {
   reviewLegacyEntry,
   signedOdontogramPaper,
   voidOdontogramEntry,
-} from "@odentia/services/dental"
+} from "@clinics/services/dental"
 import { Hono } from "hono"
 import { z } from "zod"
 import { orgContextOf } from "../../lib/context.js"

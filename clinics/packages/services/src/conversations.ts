@@ -7,9 +7,9 @@ import {
   type TemplateCategory,
   whatsappFailureWords,
   whatsappHiddenAddress,
-} from "@odentia/channels"
-import { type MissingPersonDatum, normalizePhone } from "@odentia/clinical"
-import { type Db, type InboundMessageJob, sendOutboundMessage } from "@odentia/db"
+} from "@shared/channels"
+import { type MissingPersonDatum, normalizePhone } from "@clinics/clinical"
+import { type Db, type InboundMessageJob, sendOutboundMessage } from "@clinics/db"
 import {
   agentConfig,
   channelConnection,
@@ -18,10 +18,10 @@ import {
   type ContactScreen,
   conversation,
   message,
-} from "@odentia/db/schema/crm"
-import { automationJob } from "@odentia/db/schema/automation"
-import { patientContact } from "@odentia/db/schema/clinical"
-import { auditEvent } from "@odentia/db/schema/org"
+} from "@clinics/db/schema/crm"
+import { automationJob } from "@clinics/db/schema/automation"
+import { patientContact } from "@clinics/db/schema/clinical"
+import { auditEvent } from "@clinics/db/schema/org"
 import { and, asc, desc, eq, gte, inArray, isNull, lt, notInArray, or, type SQL, sql } from "drizzle-orm"
 import { createTask } from "./tasks.js"
 import { personSearchCondition } from "./person-search.js"

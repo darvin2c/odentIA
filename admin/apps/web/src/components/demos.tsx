@@ -3,7 +3,7 @@ import {
   type ClinicalProduct,
   isClinicalProduct,
   productWords,
-} from "@odentia/clinical"
+} from "@clinics/clinical"
 import {
   Badge,
   Button,
@@ -13,7 +13,7 @@ import {
   RadioGroupItem,
   Skeleton,
   toast,
-} from "@odentia/ui"
+} from "@shared/ui"
 import {
   ConfirmDialog,
   common,
@@ -25,7 +25,7 @@ import {
   useAppForm,
   useFormSubmitError,
   useFormSurface,
-} from "@odentia/ui-patterns"
+} from "@shared/ui-patterns"
 import { useStore } from "@tanstack/react-form"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { Check } from "lucide-react"

@@ -1,5 +1,5 @@
-import { ADMINISTRATION_ROUTES } from "@odentia/clinical"
-import { withOrgContext } from "@odentia/db"
+import { ADMINISTRATION_ROUTES } from "@clinics/clinical"
+import { withOrgContext } from "@clinics/db"
 import {
   cancelPrescription,
   createPrescription,
@@ -7,7 +7,7 @@ import {
   getPrescriptionPrint,
   keepIssuedPaper,
   listPrescriptions,
-} from "@odentia/services"
+} from "@clinics/services"
 import { Hono } from "hono"
 import { z } from "zod"
 import { orgContextOf } from "../lib/context.js"

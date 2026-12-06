@@ -1,9 +1,9 @@
-import { ChoiceButtons } from "@odentia/clinic-app/components/choice-buttons"
+import { ChoiceButtons } from "@clinics/clinic-app/components/choice-buttons"
 import {
   type ExaminationFieldsProps,
   type ProductExaminationUi,
   subFieldError,
-} from "@odentia/clinic-app/product/product-ui"
+} from "@clinics/clinic-app/product/product-ui"
 import {
   ACUITY_FIELDS,
   EYE_NOTE_MAX,
@@ -20,8 +20,8 @@ import {
   referralSigns,
   USES_LENSES,
   type UsesLenses,
-} from "@odentia/optical"
-import { Alert, AlertDescription, AlertTitle, Field, FieldError, FieldLabel, Input, Textarea } from "@odentia/ui"
+} from "@clinics/optical"
+import { Alert, AlertDescription, AlertTitle, Field, FieldError, FieldLabel, Input, Textarea } from "@shared/ui"
 import { numberOf, PrismBases } from "./lens-fields"
 
 /**

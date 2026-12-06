@@ -1,4 +1,4 @@
-import { dominantColors } from "@odentia/clinical"
+import { dominantColors } from "@clinics/clinical"
 import sharp from "sharp"
 import { expect, it } from "vitest"
 import { logoForPaper } from "./document-clinic.js"

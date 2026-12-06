@@ -1,6 +1,6 @@
-import { formAnswerWords } from "@odentia/clinical"
-import type { Db } from "@odentia/db"
-import { clinicalFormResponse } from "@odentia/db/schema/clinical-forms"
+import { formAnswerWords } from "@clinics/clinical"
+import type { Db } from "@clinics/db"
+import { clinicalFormResponse } from "@clinics/db/schema/clinical-forms"
 import { and, desc, eq } from "drizzle-orm"
 import { assertFormSchema, conditionMet, type FormFieldDef, isEmptyAnswer as isEmpty, updateFormResponseDraft } from "./clinical-forms.js"
 import { asHeard, formVocabulary, type HeardVocabulary, NEGATION_WORDS, plain } from "./dictation-heard.js"
@@ -2034,7 +2034,7 @@ function checkFormAnswer(
   }
 }
 
-/** La respuesta de una ficha, dicha corta: la misma regla que la pantalla (`@odentia/clinical`). */
+/** La respuesta de una ficha, dicha corta: la misma regla que la pantalla (`@clinics/clinical`). */
 export { formAnswerWords }
 
 /** Lo que pasó al aceptar una propuesta de ficha. */

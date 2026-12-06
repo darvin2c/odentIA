@@ -5,7 +5,7 @@
  * foto de una hoja firmada, el resultado de una orden). Las reglas viven en el
  * servidor; aquí solo se llaman y se dicen.
  */
-import type { ApiErrorShape } from "@odentia/ui-patterns"
+import type { ApiErrorShape } from "@shared/ui-patterns"
 import { ApiError, apiFetch } from "./api"
 import { API_URL } from "./auth-client"
 import { orgSlugFromHostname } from "./host"

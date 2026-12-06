@@ -7,10 +7,10 @@
  * importes, instrucciones ni notas. Las reglas siguen en sus servicios; aquí
  * solo se proyecta lo que estos ya devuelven.
  */
-import { isLeftOut } from "@odentia/clinical"
-import type { Db } from "@odentia/db"
-import { appointment } from "@odentia/db/schema/agenda"
-import { treatmentBudget } from "@odentia/db/schema/clinical"
+import { isLeftOut } from "@clinics/clinical"
+import type { Db } from "@clinics/db"
+import { appointment } from "@clinics/db/schema/agenda"
+import { treatmentBudget } from "@clinics/db/schema/clinical"
 import { and, asc, desc, eq, gt, inArray } from "drizzle-orm"
 import { SCHEDULABLE_ITEM_STATUSES } from "./appointments.js"
 import { budgetAwaitsAnswerSql } from "./budget-awaiting.js"

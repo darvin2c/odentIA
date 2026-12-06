@@ -56,7 +56,7 @@ describe("las plantillas en blanco", () => {
     }
   })
 
-  it("los PDF de la web están al día (si cambió el dibujo: pnpm --filter @odentia/services plantillas)", async () => {
+  it("los PDF de la web están al día (si cambió el dibujo: pnpm --filter @clinics/services plantillas)", async () => {
     for (const sheet of BLANK_SHEET_KEYS) {
       const published = readFileSync(
         new URL(`../../../../apps/web/public/guias/${BLANK_SHEETS[sheet].file}`, import.meta.url),
@@ -109,7 +109,7 @@ describe("los códigos CIE-10 de la odontología", () => {
     const byCode = new Map(list.codes.map((entry) => [entry.code, entry]))
     expect(byCode.get("K02.1")?.title).toBe("Caries de la dentina")
     expect(byCode.get("K02")?.category).toBe(true)
-    // El buscador de la guía (si cambió: pnpm --filter @odentia/services plantillas).
+    // El buscador de la guía (si cambió: pnpm --filter @clinics/services plantillas).
     const web = JSON.parse(
       readFileSync(new URL("../../../../apps/web/src/lib/guides/cie10-odontologia.json", import.meta.url), "utf8"),
     )

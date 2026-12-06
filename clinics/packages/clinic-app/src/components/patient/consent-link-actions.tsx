@@ -1,5 +1,5 @@
-import { Button, Skeleton, toast } from "@odentia/ui"
-import { ConfirmDialog, DetailDrawer, submitErrorMessage } from "@odentia/ui-patterns"
+import { Button, Skeleton, toast } from "@shared/ui"
+import { ConfirmDialog, DetailDrawer, submitErrorMessage } from "@shared/ui-patterns"
 import { useMutation } from "@tanstack/react-query"
 import { useEffect, useState } from "react"
 import { brandedQrDataUrl } from "../../lib/branded-qr"

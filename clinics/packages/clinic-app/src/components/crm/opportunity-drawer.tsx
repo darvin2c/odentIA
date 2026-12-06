@@ -11,9 +11,9 @@ import {
   ComboboxItem,
   ComboboxList,
   Input,
-} from "@odentia/ui"
-import { type FieldControl, FormDrawer, useAppForm, useFormSurface } from "@odentia/ui-patterns"
-import { formatMoney, formatMoneyInput, parseMoney } from "@odentia/clinical"
+} from "@shared/ui"
+import { type FieldControl, FormDrawer, useAppForm, useFormSurface } from "@shared/ui-patterns"
+import { formatMoney, formatMoneyInput, parseMoney } from "@clinics/clinical"
 import { useStore } from "@tanstack/react-form"
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { Link } from "@tanstack/react-router"

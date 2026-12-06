@@ -1,4 +1,4 @@
-import { MEDICAL_SERVICE_KIND_KEYS } from "@odentia/medical"
+import { MEDICAL_SERVICE_KIND_KEYS } from "@clinics/medical"
 import { and, eq, inArray, notInArray, sql } from "drizzle-orm"
 import type { Db } from "../client.js"
 import {

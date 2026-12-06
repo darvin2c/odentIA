@@ -1,9 +1,9 @@
 process.env.DOCKER_HOST ??= "unix:///mnt/wsl/podman-sockets/odentia.sock"
 
 import { createHmac } from "node:crypto"
-import { createAppDb, createOwnerDb, type Db, withOrgContext } from "@odentia/db"
-import { channelConnection } from "@odentia/db/schema/crm"
-import { workspaceNotification } from "@odentia/db/schema/workspace"
+import { createAppDb, createOwnerDb, type Db, withOrgContext } from "@clinics/db"
+import { channelConnection } from "@clinics/db/schema/crm"
+import { workspaceNotification } from "@clinics/db/schema/workspace"
 import {
   decryptConfig,
   listOwnAppTokensExpiring,
@@ -11,7 +11,7 @@ import {
   secretsKeyFromEnv,
   settleWorkspaceNotifications,
   type Storage,
-} from "@odentia/services"
+} from "@clinics/services"
 import { and, eq, sql } from "drizzle-orm"
 import { migrate } from "drizzle-orm/postgres-js/migrator"
 import type { Context } from "hono"

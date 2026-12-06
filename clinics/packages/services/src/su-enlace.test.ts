@@ -4,8 +4,8 @@
  * no hace falta; nunca se muestra lo guardado y nunca se unen fichas solas.
  */
 import { randomUUID } from "node:crypto"
-import { appointment, appointmentBookingLink } from "@odentia/db/schema/agenda"
-import { automationLinkToken } from "@odentia/db/schema/automation"
+import { appointment, appointmentBookingLink } from "@clinics/db/schema/agenda"
+import { automationLinkToken } from "@clinics/db/schema/automation"
 import {
   appointmentPlanItem,
   encounter,
@@ -15,13 +15,13 @@ import {
   patientDataConsent,
   patientResponsibility,
   treatmentPlanItem,
-} from "@odentia/db/schema/clinical"
-import { appointmentVisitAnswer, clinicalFormResponse, consentDocument, consentEvent } from "@odentia/db/schema/clinical-forms"
-import { agentActionLog, agentCaseMemory } from "@odentia/db/schema/agent"
-import { agentConfig, channelConnection, channelTemplate, contact, contactIdentity, conversation, crmTask, message } from "@odentia/db/schema/crm"
-import { crmNote } from "@odentia/db/schema/crm-workspace"
-import { auditEvent, branch, orgProfile } from "@odentia/db/schema/org"
-import { workspaceNotification } from "@odentia/db/schema/workspace"
+} from "@clinics/db/schema/clinical"
+import { appointmentVisitAnswer, clinicalFormResponse, consentDocument, consentEvent } from "@clinics/db/schema/clinical-forms"
+import { agentActionLog, agentCaseMemory } from "@clinics/db/schema/agent"
+import { agentConfig, channelConnection, channelTemplate, contact, contactIdentity, conversation, crmTask, message } from "@clinics/db/schema/crm"
+import { crmNote } from "@clinics/db/schema/crm-workspace"
+import { auditEvent, branch, orgProfile } from "@clinics/db/schema/org"
+import { workspaceNotification } from "@clinics/db/schema/workspace"
 import { and, eq } from "drizzle-orm"
 import { createHash } from "node:crypto"
 import { expect, it, onTestFinished, vi } from "vitest"

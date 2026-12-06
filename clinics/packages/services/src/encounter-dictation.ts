@@ -28,8 +28,8 @@ import {
   prescribingAlerts,
   type PrescribingSituation,
   suggestedQuantity,
-} from "@odentia/clinical"
-import type { Db } from "@odentia/db"
+} from "@clinics/clinical"
+import type { Db } from "@clinics/db"
 import {
   DICTATION_KINDS,
   type DictationKind,
@@ -48,11 +48,11 @@ import {
   treatmentBudgetItem,
   treatmentBudgetOption,
   treatmentPlanItem,
-} from "@odentia/db/schema/clinical"
-import { medicalLeave } from "@odentia/db/schema/clinical-forms"
-import { product } from "@odentia/db/schema/inventory"
-import { appointment } from "@odentia/db/schema/agenda"
-import { auditEvent, branch } from "@odentia/db/schema/org"
+} from "@clinics/db/schema/clinical"
+import { medicalLeave } from "@clinics/db/schema/clinical-forms"
+import { product } from "@clinics/db/schema/inventory"
+import { appointment } from "@clinics/db/schema/agenda"
+import { auditEvent, branch } from "@clinics/db/schema/org"
 import { and, asc, desc, eq, gt, inArray, isNotNull, isNull, lt, ne, sql } from "drizzle-orm"
 import { getAgentConfig } from "./agentConfig.js"
 import { addPatientAllergy, markAllergiesReviewed, removePatientAllergy } from "./allergies.js"

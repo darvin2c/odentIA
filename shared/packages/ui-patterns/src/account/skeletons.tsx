@@ -3,7 +3,7 @@
  * verificación en dos pasos y los casos de soporte), con las mismas rejillas que lo real. El
  * esqueleto de la página entera lo pone cada app en su ruta (`components/skeletons/`).
  */
-import { cn, Skeleton } from "@odentia/ui"
+import { cn, Skeleton } from "@shared/ui"
 
 /** Una línea de `text-sm` (20 px de alto). */
 export function AccountTextSm({ className }: { className?: string }) {

@@ -1,4 +1,4 @@
-import { cn } from "@odentia/ui"
+import { cn } from "@shared/ui"
 import type { PreviewPart } from "../../../lib/whatsapp"
 
 /** El texto con lo que pone el sistema resaltado (en negrita, no solo con color). */

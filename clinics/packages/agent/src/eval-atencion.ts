@@ -1,7 +1,7 @@
 /**
  * Lo que cuesta Clío en una atención entera y lo que se cobraría por ella. Uso:
  *
- *   pnpm --filter @odentia/agent eval:atencion [-- --file=eval/atenciones-completas.json]
+ *   pnpm --filter @clinics/agent eval:atencion [-- --file=eval/atenciones-completas.json]
  *
  * Cada atención es lo que oye el micrófono, pausa por pausa: el profesional
  * dicta y conversa con el paciente (y con quien lo acompaña o la asistente), y
@@ -21,7 +21,7 @@
  */
 import { readFileSync } from "node:fs"
 import { resolve } from "node:path"
-import { consultationTierOf, dictationFor, dictationModelLabel, type ProductDictation, productHooksFor } from "@odentia/services"
+import { consultationTierOf, dictationFor, dictationModelLabel, type ProductDictation, productHooksFor } from "@clinics/services"
 import { costMicrosOf } from "./ai-usage.js"
 import * as dictationModule from "./dictation.js"
 import { askDictationModel, type DictationProfile } from "./dictation.js"

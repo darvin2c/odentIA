@@ -9,11 +9,11 @@
  * hallazgo observado: no hace que el cierre firme «Nuevos hallazgos»
  * (`closingOdontogramOf`; NTS 188, 5.8).
  */
-import { type FindingInput, findingByVariant, findingLeftByTreatment, type LeavesFinding, surfaceLabel } from "@odentia/dental"
-import type { Db } from "@odentia/db"
-import { serviceCatalog } from "@odentia/db/schema/clinical"
-import { odontogramEntry } from "@odentia/db/schema/dental"
-import { auditEvent } from "@odentia/db/schema/org"
+import { type FindingInput, findingByVariant, findingLeftByTreatment, type LeavesFinding, surfaceLabel } from "@clinics/dental"
+import type { Db } from "@clinics/db"
+import { serviceCatalog } from "@clinics/db/schema/clinical"
+import { odontogramEntry } from "@clinics/db/schema/dental"
+import { auditEvent } from "@clinics/db/schema/org"
 import { and, eq, isNull, ne } from "drizzle-orm"
 import { insertOdontogramFinding, orgStrictVariants } from "./odontogram.js"
 import { serviceLeavesFinding } from "./service-finding.js"

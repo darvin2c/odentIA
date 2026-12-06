@@ -10,9 +10,9 @@ import {
   localAnesthesiaWords,
   OFFICE_ASA_CLASSES,
   type Vitals,
-} from "@odentia/clinical"
-import { Button, toast } from "@odentia/ui"
-import { submitErrorMessage } from "@odentia/ui-patterns"
+} from "@clinics/clinical"
+import { Button, toast } from "@shared/ui"
+import { submitErrorMessage } from "@shared/ui-patterns"
 import { useQueryClient } from "@tanstack/react-query"
 import { useId, useState } from "react"
 import { useMemberName } from "../../lib/crm"

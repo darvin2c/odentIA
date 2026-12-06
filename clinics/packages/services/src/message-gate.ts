@@ -1,5 +1,5 @@
-import type { Db } from "@odentia/db"
-import type { AutomationCause, ConsentPurpose } from "@odentia/db/schema/automation"
+import type { Db } from "@clinics/db"
+import type { AutomationCause, ConsentPurpose } from "@clinics/db/schema/automation"
 import {
   type MessageRoute,
   previewMessageRoute,

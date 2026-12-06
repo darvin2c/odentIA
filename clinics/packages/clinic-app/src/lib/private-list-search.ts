@@ -1,4 +1,4 @@
-import { type ListSearchController, useListSearch } from "@odentia/ui-patterns"
+import { type ListSearchController, useListSearch } from "@shared/ui-patterns"
 import { useCallback, useEffect, useMemo, useState } from "react"
 
 /**

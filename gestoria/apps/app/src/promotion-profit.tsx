@@ -1,5 +1,5 @@
-import { Badge } from "@odentia/ui"
-import { ErrorState, LoadingState } from "@odentia/ui-patterns"
+import { Badge } from "@shared/ui"
+import { ErrorState, LoadingState } from "@shared/ui-patterns"
 import { useQuery } from "@tanstack/react-query"
 import { Link } from "@tanstack/react-router"
 import { api } from "./lib/api"

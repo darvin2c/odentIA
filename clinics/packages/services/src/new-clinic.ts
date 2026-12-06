@@ -15,12 +15,12 @@
  *   (bloquearía el alta, ADR 0107) y «Sumar solas» las preguntas a Argos
  *   (gastaría sin preguntar, ADR 0085).
  */
-import { DEFAULT_REGISTRATION_CONFIG } from "@odentia/clinical"
-import type { Db } from "@odentia/db"
-import { agentConfig } from "@odentia/db/schema/crm"
-import { auditEvent, patientRegistrationConfig } from "@odentia/db/schema/org"
-import { portalPolicy } from "@odentia/db/schema/portal-access"
-import { reportDigest } from "@odentia/db/schema/reports"
+import { DEFAULT_REGISTRATION_CONFIG } from "@clinics/clinical"
+import type { Db } from "@clinics/db"
+import { agentConfig } from "@clinics/db/schema/crm"
+import { auditEvent, patientRegistrationConfig } from "@clinics/db/schema/org"
+import { portalPolicy } from "@clinics/db/schema/portal-access"
+import { reportDigest } from "@clinics/db/schema/reports"
 import { and, eq } from "drizzle-orm"
 import { ADMIN_LINES } from "./admin-lines.js"
 import { ServiceError } from "./errors.js"

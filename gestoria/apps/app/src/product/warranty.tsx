@@ -1,5 +1,5 @@
-import { cn, Input } from "@odentia/ui"
-import { RadioChips } from "@odentia/ui-patterns"
+import { cn, Input } from "@shared/ui"
+import { RadioChips } from "@shared/ui-patterns"
 import { Link } from "@tanstack/react-router"
 import { ChevronDown } from "lucide-react"
 import { useEffect, useId, useState } from "react"

@@ -1,4 +1,4 @@
-import { Avatar, AvatarFallback, AvatarImage, cn } from "@odentia/ui"
+import { Avatar, AvatarFallback, AvatarImage, cn } from "@shared/ui"
 
 /** Tratamientos que no son parte del nombre: «Dra. Ana Torres» es «AT», no «DA». */
 const TITLE = /^(dra?|doctora?|lic|lcda?|sra?|srta|od|ing)\.?$/i

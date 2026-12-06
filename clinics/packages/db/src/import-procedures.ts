@@ -3,7 +3,7 @@
  * (ADR 0079, entrega 7) a los seeds versionados de `seeds/`: cada código con
  * su denominación íntegra y la sección donde lo pone el publicador.
  *
- * Uso: `pnpm --filter @odentia/db import:procedures [LISTA=ruta-local …]`
+ * Uso: `pnpm --filter @clinics/db import:procedures [LISTA=ruta-local …]`
  * (p. ej. `CPMS=C:/tmp/cpms-oficial.xlsx CUPS=./resolucion-2706-de-2025.zip`).
  * Una lista sin ruta se descarga de su fuente oficial. Toda fuente se verifica
  * con su SHA-256 antes de leerla (fail closed).

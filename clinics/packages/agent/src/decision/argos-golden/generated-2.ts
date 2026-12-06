@@ -9,7 +9,7 @@
  * en curso hasta ahora; «este año», del 1 de enero a hoy; un mes nombrado, el
  * más reciente con ese nombre que ya empezó.
  */
-import { getReportList, lapsedSql, reportScope } from "@odentia/services"
+import { getReportList, lapsedSql, reportScope } from "@clinics/services"
 import { type SQL, sql } from "drizzle-orm"
 import { dayStart, goldenWords } from "./finance.js"
 import type { GoldenHelpers, GoldenSolvers } from "./helpers.js"

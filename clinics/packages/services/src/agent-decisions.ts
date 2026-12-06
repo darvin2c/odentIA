@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto"
-import type { Db } from "@odentia/db"
-import { agentDecisionLog } from "@odentia/db/schema/agent"
+import type { Db } from "@clinics/db"
+import { agentDecisionLog } from "@clinics/db/schema/agent"
 import { and, desc, eq, sql } from "drizzle-orm"
 import { validation } from "./errors.js"
 

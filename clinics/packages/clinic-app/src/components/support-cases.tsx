@@ -1,5 +1,5 @@
-import { ExpandableText, submitErrorMessage, useAppForm, useFormSubmit, useFormSubmitError } from "@odentia/ui-patterns"
-import { Button, InputGroup, InputGroupAddon, InputGroupButton, InputGroupTextarea, toast } from "@odentia/ui"
+import { ExpandableText, submitErrorMessage, useAppForm, useFormSubmit, useFormSubmitError } from "@shared/ui-patterns"
+import { Button, InputGroup, InputGroupAddon, InputGroupButton, InputGroupTextarea, toast } from "@shared/ui"
 import { useStore } from "@tanstack/react-form"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { Paperclip } from "lucide-react"

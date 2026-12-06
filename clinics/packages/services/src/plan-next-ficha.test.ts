@@ -5,18 +5,18 @@
  * una fila, y seguir un presupuesto que no contesta.
  */
 import { randomUUID } from "node:crypto"
-import { user } from "@odentia/db/schema/auth"
-import { professionalSchedule } from "@odentia/db/schema/availability"
+import { user } from "@clinics/db/schema/auth"
+import { professionalSchedule } from "@clinics/db/schema/availability"
 import {
   appointmentPlanItem,
   clinicalFollowUp,
   encounter,
   serviceCatalog,
   treatmentPlanItem,
-} from "@odentia/db/schema/clinical"
-import { orgSpecialty, professionalSpecialty } from "@odentia/db/schema/clinical-forms"
-import { crmTask } from "@odentia/db/schema/crm"
-import { branch } from "@odentia/db/schema/org"
+} from "@clinics/db/schema/clinical"
+import { orgSpecialty, professionalSpecialty } from "@clinics/db/schema/clinical-forms"
+import { crmTask } from "@clinics/db/schema/crm"
+import { branch } from "@clinics/db/schema/org"
 import { and, eq } from "drizzle-orm"
 import { expect, it } from "vitest"
 import { createAppointment, createRoom, setAppointmentPlanItems } from "./appointments.js"

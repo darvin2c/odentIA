@@ -5,7 +5,7 @@
  * compartido, quien entra no hereda la sede de quien estuvo antes); y si
  * tampoco, la que hoy tiene más citas, como Inicio.
  */
-import { useListSearch } from "@odentia/ui-patterns"
+import { useListSearch } from "@shared/ui-patterns"
 import { useQuery } from "@tanstack/react-query"
 import * as React from "react"
 import { apiFetch } from "./api"

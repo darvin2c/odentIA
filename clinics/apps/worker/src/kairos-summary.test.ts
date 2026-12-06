@@ -1,4 +1,4 @@
-import { summaryActivityFact } from "@odentia/agent"
+import { summaryActivityFact } from "@clinics/agent"
 import { describe, expect, it } from "vitest"
 import { type SummaryActivityRow, summaryActivityEntry, summaryDay } from "./kairos.js"
 

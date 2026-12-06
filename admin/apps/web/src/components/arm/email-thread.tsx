@@ -8,8 +8,8 @@
  * archivos sale como respuesta tuya y su borrador se cierra. Lo incierto queda «¿Salió?»: nunca se
  * reenvía solo. Es solo de Administración.
  */
-import { CLINICAL_PRODUCTS, type ClinicalProduct, isClinicalProduct } from "@odentia/clinical"
-import { Button, toast } from "@odentia/ui"
+import { CLINICAL_PRODUCTS, type ClinicalProduct, isClinicalProduct } from "@clinics/clinical"
+import { Button, toast } from "@shared/ui"
 import {
   AgentMark,
   common,
@@ -21,7 +21,7 @@ import {
   submitErrorMessage,
   useAppForm,
   useFormSurface,
-} from "@odentia/ui-patterns"
+} from "@shared/ui-patterns"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { Paperclip } from "lucide-react"
 import { useEffect, useState } from "react"

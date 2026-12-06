@@ -5,9 +5,9 @@
  * ponerla en la descripción del video, y se dice «Sigue valiendo» cuando la
  * respuesta cambió y el video sirve igual.
  */
-import { CLINICAL_PRODUCTS, type ClinicalProduct, productWords } from "@odentia/clinical"
-import { Button, FieldLabel, Input, toast } from "@odentia/ui"
-import { EmptyState, ErrorState, SkeletonRegion, submitErrorMessage } from "@odentia/ui-patterns"
+import { CLINICAL_PRODUCTS, type ClinicalProduct, productWords } from "@clinics/clinical"
+import { Button, FieldLabel, Input, toast } from "@shared/ui"
+import { EmptyState, ErrorState, SkeletonRegion, submitErrorMessage } from "@shared/ui-patterns"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { useMemo, useState } from "react"
 import { z } from "zod"

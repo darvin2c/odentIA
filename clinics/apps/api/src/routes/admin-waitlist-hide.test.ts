@@ -1,5 +1,5 @@
-import type { Db } from "@odentia/db"
-import type { Mailer } from "@odentia/mail"
+import type { Db } from "@clinics/db"
+import type { Mailer } from "@shared/mail"
 import type { Context, Next } from "hono"
 import { Hono } from "hono"
 import { expect, it } from "vitest"

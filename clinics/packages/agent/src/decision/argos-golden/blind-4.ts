@@ -33,7 +33,7 @@ import {
   reportScope,
   screenedSql,
   upcomingWork,
-} from "@odentia/services"
+} from "@clinics/services"
 import { type SQL, sql } from "drizzle-orm"
 import { blindSolvers1 } from "./blind-1.js"
 import { blindSolvers2 } from "./blind-2.js"

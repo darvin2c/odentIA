@@ -1,6 +1,6 @@
-import { emergencyAdvice, emergencyNumberFor, urgentClinicPhone } from "@odentia/clinical"
-import type { Db } from "@odentia/db"
-import { orgProfile } from "@odentia/db/schema/org"
+import { emergencyAdvice, emergencyNumberFor, urgentClinicPhone } from "@clinics/clinical"
+import type { Db } from "@clinics/db"
+import { orgProfile } from "@clinics/db/schema/org"
 import { eq } from "drizzle-orm"
 
 /**

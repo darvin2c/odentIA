@@ -1,4 +1,4 @@
-import type { PublicEntryPoint } from "@odentia/clinical"
+import type { PublicEntryPoint } from "@clinics/clinical"
 import { sql } from "drizzle-orm"
 import {
   boolean,

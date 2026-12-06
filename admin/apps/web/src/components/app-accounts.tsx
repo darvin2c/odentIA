@@ -4,7 +4,7 @@
  * cargos, sus pagos y su soporte. Sus planes son de su app: una clínica nunca los ve, ni una
  * cuenta de gestorIA los de una clínica. Solo la administración (ADR 0094).
  */
-import { Button, FieldGroup, toast } from "@odentia/ui"
+import { Button, FieldGroup, toast } from "@shared/ui"
 import {
   EmptyState,
   ErrorState,
@@ -13,7 +13,7 @@ import {
   submitErrorMessage,
   useAppForm,
   useFormSurface,
-} from "@odentia/ui-patterns"
+} from "@shared/ui-patterns"
 import { useStore } from "@tanstack/react-form"
 import { useMutation, useQuery } from "@tanstack/react-query"
 import { Link } from "@tanstack/react-router"

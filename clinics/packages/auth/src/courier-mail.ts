@@ -1,4 +1,4 @@
-import { type MailBrand, type MailTemplate, renderEmail } from "@odentia/mail"
+import { type MailBrand, type MailTemplate, renderEmail } from "@shared/mail"
 import type { AccountApp } from "./apps.js"
 
 /**

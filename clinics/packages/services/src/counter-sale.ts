@@ -10,17 +10,17 @@
  * único distinto: se paga entero en el momento, sin saldo a favor ni deuda; lo
  * único que sobra es el vuelto del efectivo.
  */
-import { collectExchange } from "@odentia/clinical"
-import type { Db } from "@odentia/db"
-import { user } from "@odentia/db/schema/auth"
+import { collectExchange } from "@clinics/clinical"
+import type { Db } from "@clinics/db"
+import { user } from "@clinics/db/schema/auth"
 import {
   patientCharge,
   patientPayment,
   patientPaymentApplication,
   paymentTicket,
-} from "@odentia/db/schema/clinical"
-import { contact } from "@odentia/db/schema/crm"
-import { auditEvent, orgProfile } from "@odentia/db/schema/org"
+} from "@clinics/db/schema/clinical"
+import { contact } from "@clinics/db/schema/crm"
+import { auditEvent, orgProfile } from "@clinics/db/schema/org"
 import { and, asc, eq, isNull, sql } from "drizzle-orm"
 import { chargeTaxOf, orgTaxes, splitTaxAcrossPayments, ticketTaxesOf } from "./clinic-taxes.js"
 import { invalidField, notFound, ServiceError } from "./errors.js"

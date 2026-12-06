@@ -1,6 +1,6 @@
-import type { Db } from "@odentia/db"
-import { serviceCatalog, treatmentTemplate } from "@odentia/db/schema/clinical"
-import { dentalTemplateRule, serviceFinding } from "@odentia/db/schema/dental"
+import type { Db } from "@clinics/db"
+import { serviceCatalog, treatmentTemplate } from "@clinics/db/schema/clinical"
+import { dentalTemplateRule, serviceFinding } from "@clinics/db/schema/dental"
 import {
   DENTITION_COUNTERPART_FAMILIES,
   type Dentition,
@@ -10,7 +10,7 @@ import {
   leavesFindingIssues,
   type ToothGroup,
   validateLeavesFinding,
-} from "@odentia/dental"
+} from "@clinics/dental"
 import { and, eq, isNotNull, sql } from "drizzle-orm"
 import { validation } from "../errors.js"
 import { orgProduct } from "../locale.js"

@@ -1,5 +1,5 @@
-import { formatMoney } from "@odentia/clinical"
-import { addDays, dayMinutesIn, formatDayShort, hourLabel, zonedDateOf } from "@odentia/ui-patterns"
+import { formatMoney } from "@clinics/clinical"
+import { addDays, dayMinutesIn, formatDayShort, hourLabel, zonedDateOf } from "@shared/ui-patterns"
 import { activeOrgLocale, activeOrgTimeZone } from "../../lib/locale"
 
 /**

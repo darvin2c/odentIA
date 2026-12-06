@@ -4,9 +4,9 @@
  * después de su fecha, como los avisos (M6); el Plan dice la misma cita; la
  * Historia dice «Vencido» (B4); caja no recibe el control ni fechas de citas.
  */
-import { appointment } from "@odentia/db/schema/agenda"
-import { clinicalFollowUp, encounter } from "@odentia/db/schema/clinical"
-import { branch } from "@odentia/db/schema/org"
+import { appointment } from "@clinics/db/schema/agenda"
+import { clinicalFollowUp, encounter } from "@clinics/db/schema/clinical"
+import { branch } from "@clinics/db/schema/org"
 import { eq } from "drizzle-orm"
 import { expect, it } from "vitest"
 import { createAppointment, createRoom } from "./appointments.js"

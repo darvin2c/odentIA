@@ -1,5 +1,5 @@
-import { Avatar, AvatarFallback, AvatarImage, Button, Input, toast } from "@odentia/ui"
-import { brandColorCss } from "@odentia/ui/lib/brand-color"
+import { Avatar, AvatarFallback, AvatarImage, Button, Input, toast } from "@shared/ui"
+import { brandColorCss } from "@shared/ui/lib/brand-color"
 import {
   AlsoHave,
   AppShell,
@@ -24,7 +24,7 @@ import {
   type StripNotice,
   SubmitButton,
   submitErrorMessage,
-} from "@odentia/ui-patterns"
+} from "@shared/ui-patterns"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import {
   Link,

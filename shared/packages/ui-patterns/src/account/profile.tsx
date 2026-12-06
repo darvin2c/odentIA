@@ -1,4 +1,4 @@
-import { Badge, Button, FieldGroup, Separator, toast } from "@odentia/ui"
+import { Badge, Button, FieldGroup, Separator, toast } from "@shared/ui"
 import { useStore } from "@tanstack/react-form"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { Link } from "@tanstack/react-router"

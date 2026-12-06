@@ -4,9 +4,9 @@
  * tipo, y Cierres con «No cuadró» y lo que contó cada uno.
  */
 import { randomUUID } from "node:crypto"
-import type { Db } from "@odentia/db"
-import { patientCharge } from "@odentia/db/schema/clinical"
-import { branch } from "@odentia/db/schema/org"
+import type { Db } from "@clinics/db"
+import { patientCharge } from "@clinics/db/schema/clinical"
+import { branch } from "@clinics/db/schema/org"
 import { describe, expect, it } from "vitest"
 import { clinicalFixture } from "./clinical-test-fixture.js"
 import {

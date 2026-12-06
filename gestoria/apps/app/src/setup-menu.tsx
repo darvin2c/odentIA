@@ -1,4 +1,4 @@
-import { cn, toast } from "@odentia/ui"
+import { cn, toast } from "@shared/ui"
 import { useQuery } from "@tanstack/react-query"
 import { Link, useLocation } from "@tanstack/react-router"
 import { Check, ChevronRight } from "lucide-react"

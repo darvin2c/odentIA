@@ -7,7 +7,7 @@ import {
   ComboboxList,
   ComboboxTrigger,
   cn,
-} from "@odentia/ui"
+} from "@shared/ui"
 import * as React from "react"
 import { normalizeSearchText } from "../text.js"
 import {

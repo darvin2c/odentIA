@@ -1,5 +1,5 @@
-import { toast } from "@odentia/ui"
-import { PageHeader, SkeletonRegion, SubmitButton, submitForm, useAppForm, useFormSubmitError } from "@odentia/ui-patterns"
+import { toast } from "@shared/ui"
+import { PageHeader, SkeletonRegion, SubmitButton, submitForm, useAppForm, useFormSubmitError } from "@shared/ui-patterns"
 import { useStore } from "@tanstack/react-form"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { createFileRoute } from "@tanstack/react-router"

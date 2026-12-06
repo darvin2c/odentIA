@@ -1,4 +1,4 @@
-import { cn } from "@odentia/ui/lib/utils"
+import { cn } from "@shared/ui/lib/utils"
 import { Lock } from "lucide-react"
 import { type CSSProperties, type ReactNode, useEffect, useRef, useState } from "react"
 import { initials } from "../lib/storefront"

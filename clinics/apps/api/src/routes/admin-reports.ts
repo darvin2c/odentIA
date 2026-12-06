@@ -1,4 +1,4 @@
-import type { Db } from "@odentia/db"
+import type { Db } from "@clinics/db"
 import {
   type AdminActor,
   altaReport,
@@ -8,7 +8,7 @@ import {
   latestKairosWeekly,
   revenueReport,
   ServiceError,
-} from "@odentia/services"
+} from "@clinics/services"
 import type { Context } from "hono"
 import { Hono } from "hono"
 import { z } from "zod"

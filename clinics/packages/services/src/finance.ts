@@ -20,12 +20,12 @@ import {
   type MoneyFraction,
   roundMoneyValue,
   sumMoneyValues,
-} from "@odentia/clinical"
-import { canAttend } from "@odentia/auth/permissions"
-import type { Db } from "@odentia/db"
-import { member, user } from "@odentia/db/schema/auth"
-import { conversation } from "@odentia/db/schema/crm"
-import { appointment } from "@odentia/db/schema/agenda"
+} from "@clinics/clinical"
+import { canAttend } from "@clinics/auth/permissions"
+import type { Db } from "@clinics/db"
+import { member, user } from "@clinics/db/schema/auth"
+import { conversation } from "@clinics/db/schema/crm"
+import { appointment } from "@clinics/db/schema/agenda"
 import {
   encounter,
   encounterProcedure,
@@ -39,7 +39,7 @@ import {
   paymentTicket,
   serviceCatalog,
   treatmentPlanItem,
-} from "@odentia/db/schema/clinical"
+} from "@clinics/db/schema/clinical"
 import { requireCanAttend } from "./attending.js"
 import {
   cashClosure,
@@ -54,10 +54,10 @@ import {
   expenseGapDismissal,
   expensePayable,
   expenseRecurring,
-} from "@odentia/db/schema/finance"
-import { purchaseOrder, supplier, supplierCreditUse } from "@odentia/db/schema/inventory"
-import { organizationPaymentMethod } from "@odentia/db/schema/org-payments"
-import { auditEvent, branch, orgProfile } from "@odentia/db/schema/org"
+} from "@clinics/db/schema/finance"
+import { purchaseOrder, supplier, supplierCreditUse } from "@clinics/db/schema/inventory"
+import { organizationPaymentMethod } from "@clinics/db/schema/org-payments"
+import { auditEvent, branch, orgProfile } from "@clinics/db/schema/org"
 import { and, asc, desc, eq, gt, gte, inArray, isNotNull, isNull, lt, lte, or, type SQL, sql } from "drizzle-orm"
 import {
   branchNotFound,

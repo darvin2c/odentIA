@@ -1,6 +1,6 @@
-import { type ClinicalProduct, productWords } from "@odentia/clinical"
-import { ACCOUNT_APPS } from "@odentia/db/schema/auth"
-import type { MailBrand } from "@odentia/mail"
+import { type ClinicalProduct, productWords } from "@clinics/clinical"
+import { ACCOUNT_APPS } from "@clinics/db/schema/auth"
+import type { MailBrand } from "@shared/mail"
 
 export { ACCOUNT_APPS }
 

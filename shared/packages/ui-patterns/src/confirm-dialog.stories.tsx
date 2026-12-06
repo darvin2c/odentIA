@@ -1,4 +1,4 @@
-import { Button, Field, FieldLabel, Input, Textarea } from "@odentia/ui"
+import { Button, Field, FieldLabel, Input, Textarea } from "@shared/ui"
 import type { Meta, StoryObj } from "@storybook/react"
 import { useState } from "react"
 import { ConfirmDialog } from "./confirm-dialog.js"

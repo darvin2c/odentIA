@@ -1,25 +1,25 @@
-import { BASE_PRODUCT, CLINICAL_PRODUCTS, type ClinicalProduct, isClinicalProduct } from "@odentia/clinical"
+import { BASE_PRODUCT, CLINICAL_PRODUCTS, type ClinicalProduct, isClinicalProduct } from "@clinics/clinical"
 import { randomUUID } from "node:crypto"
-import { ORG_ROLES, type OrgRole, roleLabel } from "@odentia/auth/permissions"
+import { ORG_ROLES, type OrgRole, roleLabel } from "@clinics/auth/permissions"
 import {
   type AccountApp,
   appOfProduct,
   BASE_ACCOUNT_APP,
   isAccountApp,
-} from "@odentia/auth/apps"
-import type { Db } from "@odentia/db"
-import { adminAudit, adminStaff } from "@odentia/db/schema/admin-core"
+} from "@clinics/auth/apps"
+import type { Db } from "@clinics/db"
+import { adminAudit, adminStaff } from "@clinics/db/schema/admin-core"
 import {
   accountLifecycleNotice,
   accountRecoveryCase,
   userGlobalBlock,
-} from "@odentia/db/schema/admin-organizations"
-import { account, invitation, member, organization, session, user } from "@odentia/db/schema/auth"
-import { patient } from "@odentia/db/schema/clinical"
-import { channelConnection, contact, message } from "@odentia/db/schema/crm"
-import { auditEvent, branch, orgProfile } from "@odentia/db/schema/org"
-import { saasDemo } from "@odentia/db/schema/admin-demos"
-import { saasSubscription } from "@odentia/db/schema/saas-billing"
+} from "@clinics/db/schema/admin-organizations"
+import { account, invitation, member, organization, session, user } from "@clinics/db/schema/auth"
+import { patient } from "@clinics/db/schema/clinical"
+import { channelConnection, contact, message } from "@clinics/db/schema/crm"
+import { auditEvent, branch, orgProfile } from "@clinics/db/schema/org"
+import { saasDemo } from "@clinics/db/schema/admin-demos"
+import { saasSubscription } from "@clinics/db/schema/saas-billing"
 import { and, asc, desc, eq, gte, ilike, inArray, isNull, lt, lte, notExists, or, sql } from "drizzle-orm"
 import { z } from "zod"
 import { recordAccountBlocked, recordAccountClosed, recordAccountReopened } from "./account-events.js"

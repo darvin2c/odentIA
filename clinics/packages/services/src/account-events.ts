@@ -3,11 +3,11 @@ import {
   type AccountEventType,
   isAccountEventSecret,
   signAccountEvent,
-} from "@odentia/auth/account-events"
-import { type AccountApp, EXTERNAL_ACCOUNT_APPS } from "@odentia/auth/apps"
-import type { Db } from "@odentia/db"
-import { userGlobalBlock } from "@odentia/db/schema/admin-organizations"
-import { accountEvent, user } from "@odentia/db/schema/auth"
+} from "@clinics/auth/account-events"
+import { type AccountApp, EXTERNAL_ACCOUNT_APPS } from "@clinics/auth/apps"
+import type { Db } from "@clinics/db"
+import { userGlobalBlock } from "@clinics/db/schema/admin-organizations"
+import { accountEvent, user } from "@clinics/db/schema/auth"
 import { and, asc, eq, gt, inArray, isNull, lte, or, sql } from "drizzle-orm"
 
 /**

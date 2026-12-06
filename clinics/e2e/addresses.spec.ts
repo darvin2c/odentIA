@@ -1,5 +1,5 @@
 import { createHash, randomBytes } from "node:crypto"
-import { appointmentBookingLink } from "@odentia/db/schema/agenda"
+import { appointmentBookingLink } from "@clinics/db/schema/agenda"
 import { PANEL, tenant } from "./env"
 import { api, call, expect, test } from "./fixtures"
 import { gotoHydrated } from "./hydration"

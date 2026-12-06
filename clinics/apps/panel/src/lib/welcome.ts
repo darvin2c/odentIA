@@ -5,7 +5,7 @@
  * pacientes. «Entrar con otra cuenta» lo borra y cierra la sesión de este
  * navegador. Si el navegador no deja guardar, no pasa nada: se pide todo.
  */
-import { personInitials } from "@odentia/ui-patterns"
+import { personInitials } from "@shared/ui-patterns"
 
 export type RememberedUser = {
   firstName: string

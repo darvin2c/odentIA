@@ -2,7 +2,7 @@
  * El resumen del lunes (ADR 0071): el enlace para dejar de recibirlo no se
  * puede falsificar y el correo dice las cifras con el molde común.
  */
-import { brandEmailColors } from "@odentia/clinical"
+import { brandEmailColors } from "@clinics/clinical"
 import { describe, expect, it } from "vitest"
 import { readReportDigestToken, reportDigestEmail, reportDigestToken } from "./report-digest.js"
 

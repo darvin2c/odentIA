@@ -3,9 +3,9 @@
  * la vigente cuando se emitió, «Deshacer» vuelve a ponerla y otra clínica no la ve.
  */
 import { randomUUID } from "node:crypto"
-import { withOrgContext } from "@odentia/db"
-import { user } from "@odentia/db/schema/auth"
-import { auditEvent, branch, clinicLetterhead, orgProfile } from "@odentia/db/schema/org"
+import { withOrgContext } from "@clinics/db"
+import { user } from "@clinics/db/schema/auth"
+import { auditEvent, branch, clinicLetterhead, orgProfile } from "@clinics/db/schema/org"
 import { and, eq, like } from "drizzle-orm"
 import { expect, it } from "vitest"
 import { loadDocumentLetterhead, loadFrozenDocumentClinic } from "./document-clinic.js"

@@ -1,4 +1,4 @@
-import { Button, Popover, PopoverContent, PopoverTrigger } from "@odentia/ui"
+import { Button, Popover, PopoverContent, PopoverTrigger } from "@shared/ui"
 import {
   AgentMark,
   AgentSurface,
@@ -8,9 +8,9 @@ import {
   useAppForm,
   useListeningStatus,
   useMicLevel,
-} from "@odentia/ui-patterns"
+} from "@shared/ui-patterns"
 import { CircleAlert, CircleStop, Mic, Pause, Play, TriangleAlert } from "lucide-react"
-import { seesBilling } from "@odentia/auth/permissions"
+import { seesBilling } from "@clinics/auth/permissions"
 import { Link } from "@tanstack/react-router"
 import { useStore } from "@tanstack/react-form"
 import { useEffect, useLayoutEffect, useRef, useState } from "react"

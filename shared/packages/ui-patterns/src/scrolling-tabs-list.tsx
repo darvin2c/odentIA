@@ -1,4 +1,4 @@
-import { cn, TabsList } from "@odentia/ui"
+import { cn, TabsList } from "@shared/ui"
 import { ChevronLeft, ChevronRight } from "lucide-react"
 import * as React from "react"
 

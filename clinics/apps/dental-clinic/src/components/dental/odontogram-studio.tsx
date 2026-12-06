@@ -1,9 +1,9 @@
-import { formatDate } from "@odentia/clinic-app/lib/clinical-journey"
-import { usePermission } from "@odentia/clinic-app/lib/crm"
-import { activeOrgLocale, activeOrgTimeZone } from "@odentia/clinic-app/lib/locale"
-import { statusLabel } from "@odentia/clinic-app/lib/patients"
-import { groupFindings } from "@odentia/clinic-app/lib/site-findings"
-import { diagnosisCodeLabel } from "@odentia/clinical"
+import { formatDate } from "@clinics/clinic-app/lib/clinical-journey"
+import { usePermission } from "@clinics/clinic-app/lib/crm"
+import { activeOrgLocale, activeOrgTimeZone } from "@clinics/clinic-app/lib/locale"
+import { statusLabel } from "@clinics/clinic-app/lib/patients"
+import { groupFindings } from "@clinics/clinic-app/lib/site-findings"
+import { diagnosisCodeLabel } from "@clinics/clinical"
 import {
   activeFindingsAsOf,
   FDI_ADULT,
@@ -12,7 +12,7 @@ import {
   FDI_CHILD_ROWS,
   surfaceLabel,
   toothNameOf,
-} from "@odentia/dental"
+} from "@clinics/dental"
 import {
   Badge,
   Button,
@@ -31,8 +31,8 @@ import {
   SelectItem,
   SelectTrigger,
   SelectValue,
-} from "@odentia/ui"
-import { UnsavedDialog, useDetailMode, useStaysBeside } from "@odentia/ui-patterns"
+} from "@shared/ui"
+import { UnsavedDialog, useDetailMode, useStaysBeside } from "@shared/ui-patterns"
 import { useQueryClient } from "@tanstack/react-query"
 import { Link } from "@tanstack/react-router"
 import {

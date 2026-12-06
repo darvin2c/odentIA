@@ -2,7 +2,7 @@
  * Periodontograma (issue 49, ADR 0054): uno por atención, escrito por quien la
  * lleva mientras está en borrador y fijo al firmarla. Las reglas clínicas
  * (sitios, índices, propuesta de 2017, comparación) viven en
- * `@odentia/clinical`; aquí se guardan y se leen.
+ * `@clinics/clinical`; aquí se guardan y se leen.
  */
 import {
   activeFindingsAsOf,
@@ -33,12 +33,12 @@ import {
   summarizePeriodontal,
   periodontalClassificationIssues,
   validatePeriodontalTooth,
-} from "@odentia/dental"
-import type { Db } from "@odentia/db"
-import { user } from "@odentia/db/schema/auth"
-import { encounter, encounterDiagnosis } from "@odentia/db/schema/clinical"
-import { odontogramEntry, periodontalChart, periodontalTooth } from "@odentia/db/schema/dental"
-import { auditEvent } from "@odentia/db/schema/org"
+} from "@clinics/dental"
+import type { Db } from "@clinics/db"
+import { user } from "@clinics/db/schema/auth"
+import { encounter, encounterDiagnosis } from "@clinics/db/schema/clinical"
+import { odontogramEntry, periodontalChart, periodontalTooth } from "@clinics/db/schema/dental"
+import { auditEvent } from "@clinics/db/schema/org"
 import { and, desc, eq, inArray, isNotNull, isNull, like, lt, ne } from "drizzle-orm"
 import { insertOdontogramFinding, orgStrictVariants, voidOdontogramEntry } from "./odontogram.js"
 import { findDiagnosisCode, orgDiagnosisSystem } from "../diagnosis-codes.js"

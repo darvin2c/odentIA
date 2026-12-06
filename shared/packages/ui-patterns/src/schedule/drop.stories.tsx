@@ -1,4 +1,4 @@
-import { Badge, Button, cn } from "@odentia/ui"
+import { Badge, Button, cn } from "@shared/ui"
 import type { Meta, StoryObj } from "@storybook/react"
 import { useState } from "react"
 import { DetailDrawer } from "../detail/detail-drawer.js"

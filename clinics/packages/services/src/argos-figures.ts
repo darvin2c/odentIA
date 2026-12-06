@@ -14,14 +14,14 @@
  * con los nombres que sí hay, en vez de una cifra en cero.
  */
 
-import { ATTENDING_ROLES } from "@odentia/auth/permissions"
-import type { Db } from "@odentia/db"
-import { appointment } from "@odentia/db/schema/agenda"
-import { member, user } from "@odentia/db/schema/auth"
-import { professionalSchedule } from "@odentia/db/schema/availability"
-import { orgSpecialty } from "@odentia/db/schema/clinical"
-import { product } from "@odentia/db/schema/inventory"
-import { promotion } from "@odentia/db/schema/promotions"
+import { ATTENDING_ROLES } from "@clinics/auth/permissions"
+import type { Db } from "@clinics/db"
+import { appointment } from "@clinics/db/schema/agenda"
+import { member, user } from "@clinics/db/schema/auth"
+import { professionalSchedule } from "@clinics/db/schema/availability"
+import { orgSpecialty } from "@clinics/db/schema/clinical"
+import { product } from "@clinics/db/schema/inventory"
+import { promotion } from "@clinics/db/schema/promotions"
 import { and, asc, eq, inArray, sql } from "drizzle-orm"
 import { listAgentServices } from "./agent-clinic-info.js"
 import { type ArgosKey, argosViewsOf } from "./argos-catalog.js"

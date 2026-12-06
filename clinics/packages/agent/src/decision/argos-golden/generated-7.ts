@@ -6,7 +6,7 @@
  * periodo (`YYYY-MM-DD..YYYY-MM-DD`, `YYYY-MM`); un día o un mes que este año
  * aún no llega es el del año anterior.
  */
-import { collectedNetMany, listProducts, type FigureResult, type ProductListItem, purchaseOrderLabel } from "@odentia/services"
+import { collectedNetMany, listProducts, type FigureResult, type ProductListItem, purchaseOrderLabel } from "@clinics/services"
 import { sql } from "drizzle-orm"
 import { collectedByDay, dayStart, goldenWords } from "./finance.js"
 import type { GoldenHelpers, GoldenSolvers } from "./helpers.js"

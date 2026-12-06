@@ -6,10 +6,10 @@ import {
   postalAddressText,
   type PostalAddress,
   upperFirst,
-} from "@odentia/clinical"
-import type { Db } from "@odentia/db"
-import { scheduleRoom } from "@odentia/db/schema/agenda"
-import { auditEvent, branch, orgProfile } from "@odentia/db/schema/org"
+} from "@clinics/clinical"
+import type { Db } from "@clinics/db"
+import { scheduleRoom } from "@clinics/db/schema/agenda"
+import { auditEvent, branch, orgProfile } from "@clinics/db/schema/org"
 import { and, eq } from "drizzle-orm"
 import { fieldsError, invalidField, notFound, ServiceError } from "./errors.js"
 import { findOrgCountry, roomWord } from "./locale.js"

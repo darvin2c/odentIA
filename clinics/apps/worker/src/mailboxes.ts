@@ -11,10 +11,10 @@ import {
   type NormalizedInbound,
   pollGmailMailbox,
   pollMicrosoftMailbox,
-} from "@odentia/channels"
-import { type Db, sendInboundMessage, withOrgContext } from "@odentia/db"
-import { channelConnection, inboundEvent } from "@odentia/db/schema/crm"
-import { auditEvent } from "@odentia/db/schema/org"
+} from "@shared/channels"
+import { type Db, sendInboundMessage, withOrgContext } from "@clinics/db"
+import { channelConnection, inboundEvent } from "@clinics/db/schema/crm"
+import { auditEvent } from "@clinics/db/schema/org"
 import {
   decryptConfig,
   encryptJson,
@@ -22,7 +22,7 @@ import {
   isMailboxAuthError,
   type MailboxOAuthClient,
   type MailboxProvider,
-} from "@odentia/services"
+} from "@clinics/services"
 import { and, eq, inArray } from "drizzle-orm"
 
 export interface MailboxTickDeps {

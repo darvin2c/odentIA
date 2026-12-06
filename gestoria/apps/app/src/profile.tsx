@@ -7,7 +7,7 @@ import {
   PopoverContent,
   PopoverTrigger,
   toast,
-} from "@odentia/ui"
+} from "@shared/ui"
 import {
   AgentMark,
   DetailField,
@@ -17,7 +17,7 @@ import {
   useAppForm,
   useFormSubmit,
   useFormSubmitError,
-} from "@odentia/ui-patterns"
+} from "@shared/ui-patterns"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { ArrowRight, History, Lock, Pencil, UserRoundCheck, UserRoundX } from "lucide-react"
 import { type KeyboardEvent, type ReactNode, useEffect, useId, useRef, useState } from "react"

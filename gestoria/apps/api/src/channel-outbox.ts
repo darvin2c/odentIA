@@ -11,7 +11,7 @@ import {
   type ChannelAdapterDeps,
   type OutboundMessage,
   ProviderRejectedError,
-} from "@odentia/channels"
+} from "@shared/channels"
 import { and, eq, sql } from "drizzle-orm"
 import { familyIn, lastConsentIn } from "./customer-profile.js"
 import { conversationRecordsIn } from "./customers.js"

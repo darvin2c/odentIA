@@ -1,4 +1,4 @@
-import type { Db } from "@odentia/db"
+import type { Db } from "@clinics/db"
 import {
   PRICE_DISCLOSURES,
   type PriceDisclosure,
@@ -7,9 +7,9 @@ import {
   serviceCatalog,
   treatmentBudget,
   treatmentBudgetItem,
-} from "@odentia/db/schema/clinical"
-import { promotion, promotionServicePrice } from "@odentia/db/schema/promotions"
-import { auditEvent } from "@odentia/db/schema/org"
+} from "@clinics/db/schema/clinical"
+import { promotion, promotionServicePrice } from "@clinics/db/schema/promotions"
+import { auditEvent } from "@clinics/db/schema/org"
 import { and, asc, desc, eq, gte, inArray, isNull, lte, or, sql } from "drizzle-orm"
 import { invalidField, notFound, ServiceError, validation } from "./errors.js"
 

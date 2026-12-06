@@ -1,5 +1,5 @@
-import { ageInYears, diagnosisCodeLabel, isChildAge } from "@odentia/clinical"
-import { ErrorState, LoadingState } from "@odentia/ui-patterns"
+import { ageInYears, diagnosisCodeLabel, isChildAge } from "@clinics/clinical"
+import { ErrorState, LoadingState } from "@shared/ui-patterns"
 import { useQuery } from "@tanstack/react-query"
 import { useRef } from "react"
 import { apiFetch } from "../../lib/api"

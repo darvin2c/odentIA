@@ -22,9 +22,9 @@ import {
   NO_RECEIPT_TYPE,
   rucLooksValid,
   suggestedReceiptType,
-} from "@odentia/clinical"
-import { Button, FieldDescription, Input, toast } from "@odentia/ui"
-import { DatePickerButton, FormDrawer, useAppForm, useFormSurface } from "@odentia/ui-patterns"
+} from "@clinics/clinical"
+import { Button, FieldDescription, Input, toast } from "@shared/ui"
+import { DatePickerButton, FormDrawer, useAppForm, useFormSurface } from "@shared/ui-patterns"
 import { useStore } from "@tanstack/react-form"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { useEffect, useId, useRef, useState } from "react"

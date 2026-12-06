@@ -5,7 +5,7 @@
  * pasarlas a otra persona.
  */
 import { randomUUID } from "node:crypto"
-import { member, user as users } from "@odentia/db/schema/auth"
+import { member, user as users } from "@clinics/db/schema/auth"
 import { tenant, tenantPattern } from "./env"
 import { api, call, expect, test } from "./fixtures"
 import { gotoHydrated } from "./hydration"

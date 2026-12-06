@@ -1,5 +1,5 @@
-import { DropdownMenuItem } from "@odentia/ui"
-import { OPEN_HELP_EVENT, useHeaderCompact } from "@odentia/ui-patterns"
+import { DropdownMenuItem } from "@shared/ui"
+import { OPEN_HELP_EVENT, useHeaderCompact } from "@shared/ui-patterns"
 import { CircleHelp } from "lucide-react"
 
 /**

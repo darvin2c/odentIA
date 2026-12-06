@@ -1,5 +1,5 @@
 /** Citas de un paciente para su ficha: la agenda es la fuente, no la última atención. */
-import { dayMinutesIn, hourLabel, SCHEDULE_AGENDA_LABELS, zonedDateOf } from "@odentia/ui-patterns"
+import { dayMinutesIn, hourLabel, SCHEDULE_AGENDA_LABELS, zonedDateOf } from "@shared/ui-patterns"
 import { useQuery } from "@tanstack/react-query"
 import { type AgendaAppointment, type AppointmentStatus, isUnclosed, visitLabel, visitName } from "./agenda"
 import { apiFetch } from "./api"

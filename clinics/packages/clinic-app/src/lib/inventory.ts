@@ -12,8 +12,8 @@ import {
   moneyTotalsText,
   quantityWords,
   supplierDocumentTypes,
-} from "@odentia/clinical"
-import { submitErrorMessage } from "@odentia/ui-patterns"
+} from "@clinics/clinical"
+import { submitErrorMessage } from "@shared/ui-patterns"
 import { apiFetch } from "./api"
 import { activeOrgLocale, activeOrgTimeZone } from "./locale"
 import { isAmbiguousMutationError } from "./query-error"

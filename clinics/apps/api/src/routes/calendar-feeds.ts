@@ -1,4 +1,4 @@
-import { withOrgContext } from "@odentia/db"
+import { withOrgContext } from "@clinics/db"
 import {
   acknowledgeCalendarClient,
   CALENDAR_CLIENTS,
@@ -10,7 +10,7 @@ import {
   revokeTeamCalendarFeed,
   rotateMyCalendarFeed,
   serveCalendarFeed,
-} from "@odentia/services"
+} from "@clinics/services"
 import { getConnInfo } from "@hono/node-server/conninfo"
 import { type Context, Hono } from "hono"
 import { z } from "zod"

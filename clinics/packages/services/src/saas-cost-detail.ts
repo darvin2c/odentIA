@@ -1,14 +1,14 @@
-import { type OrgRole, roleLabel } from "@odentia/auth/permissions"
-import type { Db } from "@odentia/db"
-import { agentRunLedger } from "@odentia/db/schema/agent"
-import { member, user } from "@odentia/db/schema/auth"
+import { type OrgRole, roleLabel } from "@clinics/auth/permissions"
+import type { Db } from "@clinics/db"
+import { agentRunLedger } from "@clinics/db/schema/agent"
+import { member, user } from "@clinics/db/schema/auth"
 import {
   encounter,
   encounterDictationSuggestion,
   patientContact,
-} from "@odentia/db/schema/clinical"
-import { contact } from "@odentia/db/schema/crm"
-import { reportQuestion } from "@odentia/db/schema/reports"
+} from "@clinics/db/schema/clinical"
+import { contact } from "@clinics/db/schema/crm"
+import { reportQuestion } from "@clinics/db/schema/reports"
 import { and, eq, gte, inArray, lt } from "drizzle-orm"
 import type { ArgosStoredPlan } from "./argos-saved.js"
 import { notFound } from "./errors.js"

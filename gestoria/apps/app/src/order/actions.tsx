@@ -1,5 +1,5 @@
-import { Button, FieldGroup, Input, toast } from "@odentia/ui"
-import { LoadingState, RadioChips, useAppForm, useFormSurface } from "@odentia/ui-patterns"
+import { Button, FieldGroup, Input, toast } from "@shared/ui"
+import { LoadingState, RadioChips, useAppForm, useFormSurface } from "@shared/ui-patterns"
 import { useStore } from "@tanstack/react-form"
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { Copy } from "lucide-react"

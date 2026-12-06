@@ -7,7 +7,7 @@ import {
   parentsWithoutOutlet,
   routesOf,
   screensWithoutRule,
-} from "@odentia/clinic-app/lib/route-tree-checks"
+} from "@clinics/clinic-app/lib/route-tree-checks"
 import { expect, it } from "vitest"
 
 /** El árbol que arma odentIA: las páginas comunes del paquete y las suyas (ADR 0086). */

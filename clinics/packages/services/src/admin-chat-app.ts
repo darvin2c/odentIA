@@ -24,14 +24,14 @@ import {
   type ClinicalProduct,
   isClinicalProduct,
   productWords,
-} from "@odentia/clinical"
-import type { Db } from "@odentia/db"
+} from "@clinics/clinical"
+import type { Db } from "@clinics/db"
 import {
   type SaasChatProductSource,
   saasAd,
   saasChat,
   saasClient,
-} from "@odentia/db/schema/admin-arm"
+} from "@clinics/db/schema/admin-arm"
 import { and, asc, desc, eq, isNull, ne, or, sql } from "drizzle-orm"
 import { type AdminActor, writeAdminAudit } from "./admin-core.js"
 import { invalidField, notFound, ServiceError } from "./errors.js"

@@ -5,8 +5,8 @@
  * acepta ese canal (`rules`, como lo dice el servidor), y nunca lo que mandó la
  * clínica para la carga. El servidor lo vuelve a revisar al enviar.
  */
-import { Button, toast } from "@odentia/ui"
-import { submitErrorMessage } from "@odentia/ui-patterns"
+import { Button, toast } from "@shared/ui"
+import { submitErrorMessage } from "@shared/ui-patterns"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { Paperclip, Upload, X } from "lucide-react"
 import { useId, useRef } from "react"

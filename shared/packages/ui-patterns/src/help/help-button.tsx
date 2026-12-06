@@ -1,13 +1,13 @@
-import { Button, buttonVariants, cn, InputGroupAddon, Textarea, useIsMobile } from "@odentia/ui"
-import { Message, MessageContent } from "@odentia/ui/components/ai-elements/message"
+import { Button, buttonVariants, cn, InputGroupAddon, Textarea, useIsMobile } from "@shared/ui"
+import { Message, MessageContent } from "@shared/ui/components/ai-elements/message"
 import {
   PromptInput,
   PromptInputSubmit,
   PromptInputTextarea,
-} from "@odentia/ui/components/ai-elements/prompt-input"
-import { Shimmer } from "@odentia/ui/components/ai-elements/shimmer"
-import { Sources, SourcesContent, SourcesTrigger } from "@odentia/ui/components/ai-elements/sources"
-import { Suggestion } from "@odentia/ui/components/ai-elements/suggestion"
+} from "@shared/ui/components/ai-elements/prompt-input"
+import { Shimmer } from "@shared/ui/components/ai-elements/shimmer"
+import { Sources, SourcesContent, SourcesTrigger } from "@shared/ui/components/ai-elements/sources"
+import { Suggestion } from "@shared/ui/components/ai-elements/suggestion"
 import { useStore } from "@tanstack/react-form"
 import { useMutation, useQuery } from "@tanstack/react-query"
 import { Link, useRouterState } from "@tanstack/react-router"

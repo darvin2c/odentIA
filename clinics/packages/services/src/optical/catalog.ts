@@ -1,4 +1,4 @@
-import { OPTICAL_KIND_WORDS, OPTICAL_SERVICE_KINDS, OPTICAL_SPECIALTIES } from "@odentia/optical"
+import { OPTICAL_KIND_WORDS, OPTICAL_SERVICE_KINDS, OPTICAL_SPECIALTIES } from "@clinics/optical"
 import type { ProductCatalog } from "../product-catalog.js"
 
 /**

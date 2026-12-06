@@ -5,16 +5,16 @@
  * nuevo. Una clínica que paga en su moneda deja todo vacío y la huella de siempre.
  */
 import { randomUUID } from "node:crypto"
-import { type Db, withOrgContext } from "@odentia/db"
-import { user } from "@odentia/db/schema/auth"
+import { type Db, withOrgContext } from "@clinics/db"
+import { user } from "@clinics/db/schema/auth"
 import {
   patientPayment,
   patientPaymentRefund,
   paymentTicket,
   serviceCatalog,
-} from "@odentia/db/schema/clinical"
-import { cashClosure, cashMovement, cashShift } from "@odentia/db/schema/finance"
-import { branch, orgProfile } from "@odentia/db/schema/org"
+} from "@clinics/db/schema/clinical"
+import { cashClosure, cashMovement, cashShift } from "@clinics/db/schema/finance"
+import { branch, orgProfile } from "@clinics/db/schema/org"
 import { and, asc, eq } from "drizzle-orm"
 import { expect, it } from "vitest"
 import {

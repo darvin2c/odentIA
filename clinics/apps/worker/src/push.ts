@@ -1,5 +1,5 @@
-import { type Db, withOrgContext } from "@odentia/db"
-import { collectOrgPushes, forgetPushSubscription, type PushDelivery, pushSubscribedOrgs } from "@odentia/services"
+import { type Db, withOrgContext } from "@clinics/db"
+import { collectOrgPushes, forgetPushSubscription, type PushDelivery, pushSubscribedOrgs } from "@clinics/services"
 import webpush from "web-push"
 import { shouldSkipSaasOrg } from "./saas-billing.js"
 

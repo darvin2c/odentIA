@@ -6,9 +6,9 @@
  * - lo que tiene a favor es un pago marcado del sistema anterior, sin ticket ni caja, que no
  *   cuenta como cobrado; se aplica y se devuelve como lo demás.
  */
-import type { Db } from "@odentia/db"
-import { patient, patientCharge, patientPayment } from "@odentia/db/schema/clinical"
-import { auditEvent } from "@odentia/db/schema/org"
+import type { Db } from "@clinics/db"
+import { patient, patientCharge, patientPayment } from "@clinics/db/schema/clinical"
+import { auditEvent } from "@clinics/db/schema/org"
 import { and, eq } from "drizzle-orm"
 import { invalidField, notFound, validation } from "./errors.js"
 import { requireBranch } from "./finance.js"

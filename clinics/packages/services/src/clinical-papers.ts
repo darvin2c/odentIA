@@ -3,7 +3,7 @@
  * con el kit único. Son los mismos para enviar, para su portal y para que el
  * equipo los vea o los imprima. Los datos de firma son los congelados al emitir.
  */
-import { diagnosisCodeLabel, dispensedUnit, medicalLeaveEnd } from "@odentia/clinical"
+import { diagnosisCodeLabel, dispensedUnit, medicalLeaveEnd } from "@clinics/clinical"
 import type { getAttentionSheetPrint } from "./attention-sheet.js"
 import type { getOrderPrint } from "./clinical-forms.js"
 import {

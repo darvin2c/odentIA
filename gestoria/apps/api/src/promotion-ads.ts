@@ -16,7 +16,7 @@ import {
   type MetaWriteResult,
   readDailyAdInsights,
   setMetaAdStatus,
-} from "@odentia/channels"
+} from "@shared/channels"
 import { and, eq, inArray } from "drizzle-orm"
 import { z } from "zod"
 import type { Person } from "./account.js"

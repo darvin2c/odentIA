@@ -1,4 +1,4 @@
-import type { HealthDeclarant } from "@odentia/clinical"
+import type { HealthDeclarant } from "@clinics/clinical"
 import { afterAll, beforeAll, describe, expect, it } from "vitest"
 import { setOrgLocale } from "./locale"
 import {

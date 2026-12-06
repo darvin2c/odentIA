@@ -4,7 +4,7 @@
  * `eval/fuera-de-tema.json` más los 38 ejemplos de `eval/decisiones-ejemplos.json`
  * (todos de la clínica). Uso:
  *
- *   pnpm --filter @odentia/agent eval:off-topic -- --provider=jev [--repeats=2]
+ *   pnpm --filter @clinics/agent eval:off-topic -- --provider=jev [--repeats=2]
  *
  * El error caro es marcar como ajeno algo de la clínica (la persona se queda
  * sin respuesta útil): se lista cada uno con su probabilidad, para fijar el
@@ -16,7 +16,7 @@ import { platformLlmFromEnv, resolveLlmSpec } from "../llm.js"
 import { createDecisionModel, type DecisionProvider } from "./index.js"
 import { triageState } from "./points.js"
 import { answerOf, type DecisionQuestion } from "./port.js"
-import { agentTextsFor } from "@odentia/services"
+import { agentTextsFor } from "@clinics/services"
 import { ROUTE_HANDOFF, routeQuestions } from "./route.js"
 
 /** La pregunta de intención en producción ya trae la opción `off_topic` (desde triage.v4). */

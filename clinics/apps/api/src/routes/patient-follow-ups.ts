@@ -1,5 +1,5 @@
-import { canAccess } from "@odentia/auth/permissions"
-import { withOrgContext } from "@odentia/db"
+import { canAccess } from "@clinics/auth/permissions"
+import { withOrgContext } from "@clinics/db"
 import {
   cancelFollowUp,
   changeFollowUpDue,
@@ -8,7 +8,7 @@ import {
   listFollowUps,
   scheduleFollowUp,
   stopFollowUpRepeat,
-} from "@odentia/services"
+} from "@clinics/services"
 import { Hono } from "hono"
 import { z } from "zod"
 import { orgContextOf } from "../lib/context.js"

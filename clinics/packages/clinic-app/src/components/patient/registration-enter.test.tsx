@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { DEFAULT_REGISTRATION_CONFIG } from "@odentia/clinical"
+import { DEFAULT_REGISTRATION_CONFIG } from "@clinics/clinical"
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import { afterEach, beforeAll, expect, it, vi } from "vitest"
 import { bareProduct, declareProduct } from "../../product/product-ui"

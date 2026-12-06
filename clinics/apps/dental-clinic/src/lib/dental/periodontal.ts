@@ -1,7 +1,7 @@
 /**
  * Cliente del periodontograma (issue 49, ADR 0054). Uno por atención, escrito
  * en el borrador de quien la lleva y fijo al firmarla. Las reglas (sitios,
- * índices, propuesta de 2017 y comparación) son las de `@odentia/clinical`: la
+ * índices, propuesta de 2017 y comparación) son las de `@clinics/clinical`: la
  * pantalla las usa para dibujar y recalcular, nunca escribe otras.
  */
 import type {
@@ -14,9 +14,9 @@ import type {
   PeriodontalToothRecord,
   PeriodontitisStatus,
   PreviousPeriodontitis,
-} from "@odentia/dental"
-import { apiFetch } from "@odentia/clinic-app/lib/api"
-import { activeOrgLocale, activeOrgTimeZone } from "@odentia/clinic-app/lib/locale"
+} from "@clinics/dental"
+import { apiFetch } from "@clinics/clinic-app/lib/api"
+import { activeOrgLocale, activeOrgTimeZone } from "@clinics/clinic-app/lib/locale"
 
 /** «Inicial» para la primera visita de la persona; «Reevaluación» para las siguientes. */
 export function visitName(index: number): string {

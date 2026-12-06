@@ -1,5 +1,5 @@
 /** Equipo (`routes/_app/team.tsx`): Personal e Invitaciones pendientes. */
-import { cn, Skeleton } from "@odentia/ui"
+import { cn, Skeleton } from "@shared/ui"
 import { Plus } from "lucide-react"
 import { useIsAdmin } from "../../lib/session"
 import { PageLoading, TextBase, TextXs } from "./page-loading"

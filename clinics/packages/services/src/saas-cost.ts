@@ -1,21 +1,21 @@
-import { ACCOUNT_APP_INFO } from "@odentia/auth/apps"
-import type { Db } from "@odentia/db"
+import { ACCOUNT_APP_INFO } from "@clinics/auth/apps"
+import type { Db } from "@clinics/db"
 import {
   appAiUsage,
   SAAS_ACCOUNT_EXTERNAL_APPS,
   type SaasAccountExternalApp,
-} from "@odentia/db/schema/admin-accounts"
-import { type AiUsageOrigin, aiUsage } from "@odentia/db/schema/agent"
-import { organization } from "@odentia/db/schema/auth"
-import { conversation } from "@odentia/db/schema/crm"
-import { reportQuestion } from "@odentia/db/schema/reports"
+} from "@clinics/db/schema/admin-accounts"
+import { type AiUsageOrigin, aiUsage } from "@clinics/db/schema/agent"
+import { organization } from "@clinics/db/schema/auth"
+import { conversation } from "@clinics/db/schema/crm"
+import { reportQuestion } from "@clinics/db/schema/reports"
 import {
   type SaasActionTier,
   saasPlan,
   saasSeller,
   saasSubscription,
   storageUsageDay,
-} from "@odentia/db/schema/saas-billing"
+} from "@clinics/db/schema/saas-billing"
 import { and, asc, desc, eq, gte, inArray, lt, ne, notInArray, sql } from "drizzle-orm"
 import { AGENT_TEST_ORIGINS } from "./ai-usage.js"
 import { previousSaasPeriod } from "./saas-action-review.js"

@@ -1,5 +1,5 @@
 import { cloudflare } from "@cloudflare/vite-plugin"
-import { clinicAppAliases, clinicAppWorkerStubs } from "@odentia/clinic-app/vite"
+import { clinicAppAliases, clinicAppWorkerStubs } from "@clinics/clinic-app/vite"
 import tailwindcss from "@tailwindcss/vite"
 import { tanstackStart } from "@tanstack/react-start/plugin/vite"
 import { layout, physical, rootRoute } from "@tanstack/virtual-file-routes"
@@ -7,7 +7,7 @@ import viteReact from "@vitejs/plugin-react"
 import { defineConfig } from "vite"
 
 /**
- * Las páginas comunes viven en @odentia/clinic-app (ADR 0086), una sola vez para
+ * Las páginas comunes viven en @clinics/clinic-app (ADR 0086), una sola vez para
  * cada producto. La app pone su raíz (nombre, ícono y estilos) y sus propias
  * páginas dentro de la zona con sesión: las de `src/routes/dental`.
  */

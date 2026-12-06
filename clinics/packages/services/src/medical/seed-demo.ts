@@ -15,21 +15,21 @@
  */
 
 import { randomUUID } from "node:crypto"
-import { LEGAL } from "@odentia/auth/legal"
-import { DEFAULT_REGISTRATION_CONFIG, type PatientGuide } from "@odentia/clinical"
-import type { Db } from "@odentia/db"
-import { appointment } from "@odentia/db/schema/agenda"
-import { account, member, organization, user } from "@odentia/db/schema/auth"
+import { LEGAL } from "@clinics/auth/legal"
+import { DEFAULT_REGISTRATION_CONFIG, type PatientGuide } from "@clinics/clinical"
+import type { Db } from "@clinics/db"
+import { appointment } from "@clinics/db/schema/agenda"
+import { account, member, organization, user } from "@clinics/db/schema/auth"
 import {
   clinicalFollowUp,
   encounter,
   orgSpecialty,
   serviceCatalog,
   treatmentTemplate,
-} from "@odentia/db/schema/clinical"
-import { branch, orgProfile } from "@odentia/db/schema/org"
-import { saasSubscription } from "@odentia/db/schema/saas-billing"
-import { processingAgreementAcceptance } from "@odentia/db/schema/workspace"
+} from "@clinics/db/schema/clinical"
+import { branch, orgProfile } from "@clinics/db/schema/org"
+import { saasSubscription } from "@clinics/db/schema/saas-billing"
+import { processingAgreementAcceptance } from "@clinics/db/schema/workspace"
 import { and, eq, inArray } from "drizzle-orm"
 import sharp from "sharp"
 import { upsertAgentConfig } from "../agentConfig.js"

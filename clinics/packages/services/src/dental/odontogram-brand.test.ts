@@ -5,7 +5,7 @@
  * dental (ADR 0079).
  */
 import { randomUUID } from "node:crypto"
-import { withOrgContext } from "@odentia/db"
+import { withOrgContext } from "@clinics/db"
 import { expect, it } from "vitest"
 import { setClinicBrandColor } from "../clinic-identity.js"
 import { loadDocumentClinic } from "../document-clinic.js"

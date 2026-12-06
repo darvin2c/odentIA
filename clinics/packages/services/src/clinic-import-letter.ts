@@ -15,8 +15,8 @@
  * promete: a qué buzón, hasta cuándo y en cuántos días se borra. Lo que la carta
  * promete lo cumple la skill (`.claude/skills/odentia-carga/SKILL.md`).
  */
-import { CLINICAL_PRODUCTS } from "@odentia/clinical"
-import { brandPaper, type MailBrand } from "@odentia/mail"
+import { CLINICAL_PRODUCTS } from "@clinics/clinical"
+import { brandPaper, type MailBrand } from "@shared/mail"
 import { z } from "zod"
 import { CONSUMER_COMPLAINT_PROVIDER } from "./consumer-complaints.js"
 import {

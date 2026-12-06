@@ -11,7 +11,7 @@ import {
   SelectTrigger,
   SelectValue,
   toast,
-} from "@odentia/ui"
+} from "@shared/ui"
 import {
   DatePickerButton,
   FormFieldGroup,
@@ -21,7 +21,7 @@ import {
   useAppForm,
   useFieldContext,
   useFormSurface,
-} from "@odentia/ui-patterns"
+} from "@shared/ui-patterns"
 import { useStore } from "@tanstack/react-form"
 import {
   keepPreviousData,

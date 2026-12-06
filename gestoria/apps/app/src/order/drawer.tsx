@@ -6,14 +6,14 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
   useIsMobile,
-} from "@odentia/ui"
+} from "@shared/ui"
 import {
   DetailDrawer,
   DetailSplit,
   ErrorState,
   LoadingState,
   SubmitButton,
-} from "@odentia/ui-patterns"
+} from "@shared/ui-patterns"
 import { useQuery } from "@tanstack/react-query"
 import { Link, useNavigate, useParams, useRouter, useSearch } from "@tanstack/react-router"
 import { Check, MoreHorizontal, UserRound } from "lucide-react"

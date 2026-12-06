@@ -1,6 +1,6 @@
-import { withOrgContext } from "@odentia/db"
-import { treatmentBudget, treatmentPlan, treatmentPlanItem } from "@odentia/db/schema/clinical"
-import { consentDocument, consentTemplate } from "@odentia/db/schema/clinical-forms"
+import { withOrgContext } from "@clinics/db"
+import { treatmentBudget, treatmentPlan, treatmentPlanItem } from "@clinics/db/schema/clinical"
+import { consentDocument, consentTemplate } from "@clinics/db/schema/clinical-forms"
 import { sql } from "drizzle-orm"
 import { expect, it } from "vitest"
 import {

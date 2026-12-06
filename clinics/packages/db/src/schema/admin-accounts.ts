@@ -37,7 +37,7 @@ import { adminSchema } from "./schemas.js"
  */
 /**
  * Las apps que son otro sistema y pueden tener cuentas sin clínica (las de `ACCOUNT_APPS` cuyo
- * `ACCOUNT_APP_INFO.product` es nulo; `apps.test.ts` de `@odentia/auth` exige que coincidan).
+ * `ACCOUNT_APP_INFO.product` es nulo; `apps.test.ts` de `@clinics/auth` exige que coincidan).
  * Una cuenta de odentIA, latidIA o vistIA siempre es una clínica.
  */
 export const SAAS_ACCOUNT_EXTERNAL_APPS = ["gestoria"] as const
@@ -111,7 +111,7 @@ export const appContractMessage = adminSchema.table(
   ],
 )
 
-/** Lo que la administración le pide a una app (los `type` de `adminRequest` de `@odentia/contract`). */
+/** Lo que la administración le pide a una app (los `type` de `adminRequest` de `@shared/contract`). */
 export const APP_CONTRACT_REQUEST_TYPES = [
   "account.open",
   "support.enter",

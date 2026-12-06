@@ -1,4 +1,4 @@
-import { OPTICAL_SERVICE_KIND_KEYS } from "@odentia/optical"
+import { OPTICAL_SERVICE_KIND_KEYS } from "@clinics/optical"
 import { and, eq, inArray, notInArray, sql } from "drizzle-orm"
 import type { Db } from "../client.js"
 import {

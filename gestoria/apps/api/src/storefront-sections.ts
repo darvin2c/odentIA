@@ -1,5 +1,5 @@
 import type { IndustryValue } from "@gestoria/db"
-import { toPlain } from "@odentia/text-format"
+import { toPlain } from "@shared/text-format"
 import type { TemplateField } from "./industries.js"
 import { valueText } from "./sofi/product-sheet.js"
 

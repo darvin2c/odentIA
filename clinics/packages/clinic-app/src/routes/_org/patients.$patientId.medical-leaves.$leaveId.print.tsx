@@ -1,4 +1,4 @@
-import { EmptyState, LoadingState, PageShell } from "@odentia/ui-patterns"
+import { EmptyState, LoadingState, PageShell } from "@shared/ui-patterns"
 import { useQuery } from "@tanstack/react-query"
 import { createFileRoute } from "@tanstack/react-router"
 import { MedicalLeavePaper } from "../../components/patient/document-papers"

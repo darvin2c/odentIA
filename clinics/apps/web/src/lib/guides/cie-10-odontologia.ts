@@ -1,5 +1,5 @@
 // «Códigos CIE-10 en odontología». Los códigos y sus títulos salen de la lista oficial que carga la app
-// (`cie10-odontologia.json`, que escribe `pnpm --filter @odentia/services plantillas`), con lo odontológico
+// (`cie10-odontologia.json`, que escribe `pnpm --filter @clinics/services plantillas`), con lo odontológico
 // de `isDentalDiagnosis`; los de uso diario y los errores frecuentes los eligió la voz clínica (mesa del
 // 26 nov). Lo que hace la app se cruzó con `findingDiagnosisCode` (el odontograma propone el código) y
 // `searchDiagnosisCodes` (busca por nombre o código, sin tildes): no entiende frases como «muela picada».

@@ -5,12 +5,12 @@
  * ven por «Mías y de mi área» con páginas y búsqueda en el servidor.
  */
 import { randomUUID } from "node:crypto"
-import { withOrgContext } from "@odentia/db"
-import { scheduleRoom } from "@odentia/db/schema/agenda"
-import { member, user } from "@odentia/db/schema/auth"
-import { patientContact, serviceCatalog, treatmentBudget } from "@odentia/db/schema/clinical"
-import { opportunity } from "@odentia/db/schema/opportunities"
-import { branch } from "@odentia/db/schema/org"
+import { withOrgContext } from "@clinics/db"
+import { scheduleRoom } from "@clinics/db/schema/agenda"
+import { member, user } from "@clinics/db/schema/auth"
+import { patientContact, serviceCatalog, treatmentBudget } from "@clinics/db/schema/clinical"
+import { opportunity } from "@clinics/db/schema/opportunities"
+import { branch } from "@clinics/db/schema/org"
 import { and, eq } from "drizzle-orm"
 import { expect, it } from "vitest"
 import { createAppointment, setAppointmentStatus } from "./appointments.js"

@@ -8,7 +8,7 @@ import {
   BreadcrumbSeparator,
   Button,
   toast,
-} from "@odentia/ui"
+} from "@shared/ui"
 import {
   DataTable,
   DataTableSkeleton,
@@ -16,7 +16,7 @@ import {
   ErrorState,
   FormDrawer,
   submitErrorMessage,
-} from "@odentia/ui-patterns"
+} from "@shared/ui-patterns"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { Link, useNavigate } from "@tanstack/react-router"
 import { type ColumnDef, getCoreRowModel, useReactTable } from "@tanstack/react-table"

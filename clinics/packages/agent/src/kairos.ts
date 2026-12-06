@@ -15,7 +15,7 @@ import {
   type SaasActivityKind,
   type SaasContactRole,
   type SaasTaskKind,
-} from "@odentia/db/schema/admin-arm"
+} from "@clinics/db/schema/admin-arm"
 import {
   type KairosDrafter,
   type KairosImproveAsk,
@@ -23,7 +23,7 @@ import {
   type KairosImproveResult,
   type KairosReplyAsk,
   ServiceError,
-} from "@odentia/services"
+} from "@clinics/services"
 import { z } from "zod"
 import { reportReplyUse, withAiMeter } from "./ai-usage.js"
 import {
@@ -161,7 +161,7 @@ export interface KairosWriterDeps {
 
 /**
  * El nombre de cada producto y para quién es. Copia corta de
- * `productWords(...).name` de `@odentia/clinical`, del que este paquete no
+ * `productWords(...).name` de `@clinics/clinical`, del que este paquete no
  * depende: si cambia el nombre de un producto, se cambia en los dos.
  */
 const PRODUCT_LINE: Record<KairosClientFacts["product"], { name: string; forWhom: string }> = {

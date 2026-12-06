@@ -1,5 +1,5 @@
-import type { Db } from "@odentia/db"
-import { reportModelOutage } from "@odentia/services"
+import type { Db } from "@clinics/db"
+import { reportModelOutage } from "@clinics/services"
 import { DecisionError, type DecisionModel } from "./port.js"
 
 /**

@@ -7,7 +7,7 @@ import {
   parseEyeExam,
   readEyeExam,
   refractionText,
-} from "@odentia/optical"
+} from "@clinics/optical"
 import { fieldsError } from "../errors.js"
 import type { ExamObservation, ProductExamination } from "../product-hooks.js"
 

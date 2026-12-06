@@ -1,4 +1,4 @@
-import type { PlatformLlm } from "@odentia/agent"
+import type { PlatformLlm } from "@clinics/agent"
 import {
   BLOOD_GROUPS,
   DICOM_DOCUMENT_MAX_BYTES,
@@ -11,8 +11,8 @@ import {
   registrationContactInputSchema,
   SEX_CODES,
   sniffDocumentMime,
-} from "@odentia/clinical"
-import { withOrgContext } from "@odentia/db"
+} from "@clinics/clinical"
+import { withOrgContext } from "@clinics/db"
 import {
   addClinicalNote,
   addEncounterAddendum,
@@ -124,7 +124,7 @@ import {
   getNotDonePreview,
   markProcedureNotDone,
   voidWithCorrection,
-} from "@odentia/services"
+} from "@clinics/services"
 import { type Context, Hono } from "hono"
 import { z } from "zod"
 import { traceClinicalRead, traceClinicalReadOrFail } from "../lib/clinical-trace.js"
@@ -350,7 +350,7 @@ const encounterPatchInput = z.object({
   teeth: z.array(z.number().int()).max(52).optional(),
   /** El examen tiene la forma del producto de la clínica (odentIA: la boca; latidIA: por sistemas); el servicio valida. */
   examination: z.record(z.string(), z.unknown()).nullish(),
-  /** Claves y rangos de @odentia/clinical (VITAL_SIGNS); el servicio valida. */
+  /** Claves y rangos de @clinics/clinical (VITAL_SIGNS); el servicio valida. */
   vitals: z.record(z.string(), z.union([z.number(), z.string().max(10), z.null()])).nullish(),
   /** Lo que el editor cree guardado en cada texto que cambia (otra pestaña no se pisa). */
   base: z.partialRecord(z.enum(ENCOUNTER_TEXT_FIELDS), z.string().max(100_000).nullable()).optional(),

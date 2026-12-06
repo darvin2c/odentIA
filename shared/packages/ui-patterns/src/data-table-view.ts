@@ -120,7 +120,7 @@ export function opensRow(event: React.MouseEvent<Element>): boolean {
   return !selection || selection.isCollapsed
 }
 
-// Mismo corte que `useIsMobile` de @odentia/ui (768) y que el `md:` de FilterBar.
+// Mismo corte que `useIsMobile` de @shared/ui (768) y que el `md:` de FilterBar.
 // Se declara aquí para no acoplar el paquete a un hook instalado por `shadcn add`.
 const MOBILE_QUERY = "(max-width: 767px)"
 

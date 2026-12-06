@@ -1,6 +1,6 @@
-import { Badge, DropdownMenuItem } from "@odentia/ui"
-import { OPEN_HELP_EVENT, useHeaderCompact } from "@odentia/ui-patterns"
-import { HelpButton } from "@odentia/ui-patterns/help"
+import { Badge, DropdownMenuItem } from "@shared/ui"
+import { OPEN_HELP_EVENT, useHeaderCompact } from "@shared/ui-patterns"
+import { HelpButton } from "@shared/ui-patterns/help"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { CircleHelp } from "lucide-react"
 import { api, type MyStore } from "./lib/api"
@@ -9,7 +9,7 @@ import { when } from "./lib/orders"
 
 /**
  * La Ayuda de gestorIA (ADR 0227): el panel común de todas las apps (`HelpButton` de
- * `@odentia/ui-patterns`), con la misma Ariadna de las clínicas, en la cabecera de cada pantalla
+ * `@shared/ui-patterns`), con la misma Ariadna de las clínicas, en la cabecera de cada pantalla
  * de la tienda. Aquí va solo lo de gestorIA: su servidor (que pregunta con la guía de
  * `apps/api/src/help.ts`) y «Tus casos con soporte». gestorIA no tiene un agente de las cifras en
  * la Ayuda ni da acceso a soporte desde ella (eso es de Equipo).

@@ -3,10 +3,10 @@ import {
   saasClient,
   saasClientContact,
   saasInboundEmail,
-} from "@odentia/db/schema/admin-arm"
-import { adminStaff } from "@odentia/db/schema/admin-core"
-import { user } from "@odentia/db/schema/auth"
-import { saasFollowUp } from "@odentia/db/schema/saas-billing"
+} from "@clinics/db/schema/admin-arm"
+import { adminStaff } from "@clinics/db/schema/admin-core"
+import { user } from "@clinics/db/schema/auth"
+import { saasFollowUp } from "@clinics/db/schema/saas-billing"
 import { eq } from "drizzle-orm"
 import { beforeAll, describe, expect, it } from "vitest"
 import { clientFileKey, registerClientFile } from "./admin-client-files.js"

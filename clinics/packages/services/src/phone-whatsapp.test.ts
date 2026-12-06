@@ -4,8 +4,8 @@
  * (ADR 0027), nunca por coincidencia de un mensaje que entra.
  */
 import { randomUUID } from "node:crypto"
-import { withOrgContext } from "@odentia/db"
-import { channelConnection, channelTemplate, contact, contactIdentity, conversation, message } from "@odentia/db/schema/crm"
+import { withOrgContext } from "@clinics/db"
+import { channelConnection, channelTemplate, contact, contactIdentity, conversation, message } from "@clinics/db/schema/crm"
 import { eq } from "drizzle-orm"
 import { expect, it } from "vitest"
 import { confirmPhoneMatch, phoneMatchOf, phoneWhatsAppState, usePhoneAsWhatsApp } from "./contacts.js"

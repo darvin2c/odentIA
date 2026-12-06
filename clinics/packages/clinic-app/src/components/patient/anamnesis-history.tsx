@@ -1,5 +1,5 @@
-import { Button, Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@odentia/ui"
-import { DetailField, DetailList, LoadingState } from "@odentia/ui-patterns"
+import { Button, Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@shared/ui"
+import { DetailField, DetailList, LoadingState } from "@shared/ui-patterns"
 import { useQuery } from "@tanstack/react-query"
 import { apiFetch } from "../../lib/api"
 import { shortDay } from "../../lib/declared-health"

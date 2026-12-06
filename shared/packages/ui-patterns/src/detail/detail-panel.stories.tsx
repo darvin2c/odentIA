@@ -1,4 +1,4 @@
-import { Button, toast } from "@odentia/ui"
+import { Button, toast } from "@shared/ui"
 import type { Meta, StoryObj } from "@storybook/react"
 import {
   DEMO_DETAIL_MENU_ITEMS,

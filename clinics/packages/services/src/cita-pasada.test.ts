@@ -5,9 +5,9 @@
  * otro día queda con su fecha.
  */
 import { randomUUID } from "node:crypto"
-import { appointment, scheduleRoom } from "@odentia/db/schema/agenda"
-import { encounter } from "@odentia/db/schema/clinical"
-import { auditEvent, branch } from "@odentia/db/schema/org"
+import { appointment, scheduleRoom } from "@clinics/db/schema/agenda"
+import { encounter } from "@clinics/db/schema/clinical"
+import { auditEvent, branch } from "@clinics/db/schema/org"
 import { eq } from "drizzle-orm"
 import { expect, it } from "vitest"
 import {

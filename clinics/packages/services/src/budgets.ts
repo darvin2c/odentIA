@@ -20,9 +20,9 @@ import {
   type BudgetChange,
   budgetChanges,
   sumAcceptedCents,
-} from "@odentia/clinical"
-import type { Db } from "@odentia/db"
-import { user } from "@odentia/db/schema/auth"
+} from "@clinics/clinical"
+import type { Db } from "@clinics/db"
+import { user } from "@clinics/db/schema/auth"
 import {
   type BudgetDecisionSignature,
   type BudgetDeliveredSnapshot,
@@ -39,11 +39,11 @@ import {
   treatmentBudgetOption,
   treatmentPlan,
   treatmentPlanItem,
-} from "@odentia/db/schema/clinical"
-import { consentTemplate, consentTemplateService } from "@odentia/db/schema/clinical-forms"
-import { contact } from "@odentia/db/schema/crm"
-import { auditEvent, orgProfile } from "@odentia/db/schema/org"
-import { promotion as promotionTable } from "@odentia/db/schema/promotions"
+} from "@clinics/db/schema/clinical"
+import { consentTemplate, consentTemplateService } from "@clinics/db/schema/clinical-forms"
+import { contact } from "@clinics/db/schema/crm"
+import { auditEvent, orgProfile } from "@clinics/db/schema/org"
+import { promotion as promotionTable } from "@clinics/db/schema/promotions"
 import { and, asc, desc, eq, inArray, isNull, or, type SQL, type SQLWrapper, sql } from "drizzle-orm"
 import { livePersonalLinkToken } from "./booking-links.js"
 import { budgetAwaitsAnswer, OPEN_LINE_DECISIONS } from "./budget-awaiting.js"

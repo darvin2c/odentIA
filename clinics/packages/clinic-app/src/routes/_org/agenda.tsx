@@ -9,7 +9,7 @@ import {
   ScrollArea,
   Skeleton,
   toast,
-} from "@odentia/ui"
+} from "@shared/ui"
 import {
   addDays,
   ConfirmDialog,
@@ -70,7 +70,7 @@ import {
   windowCovering,
   zonedDateOf,
   SkeletonRegion,
-} from "@odentia/ui-patterns"
+} from "@shared/ui-patterns"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { createFileRoute, useNavigate } from "@tanstack/react-router"
 import {

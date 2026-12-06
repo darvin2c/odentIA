@@ -1,12 +1,12 @@
-import { whatsappHiddenAddress } from "@odentia/channels"
+import { whatsappHiddenAddress } from "@shared/channels"
 import {
   normalizePhone,
   normalizeTags,
   phoneFormatError,
   whatsappNumberProblem,
-} from "@odentia/clinical"
-import type { Db } from "@odentia/db"
-import { patient, patientContact, patientRegistrationLink } from "@odentia/db/schema/clinical"
+} from "@clinics/clinical"
+import type { Db } from "@clinics/db"
+import { patient, patientContact, patientRegistrationLink } from "@clinics/db/schema/clinical"
 import {
   channelConnection,
   contact,
@@ -14,10 +14,10 @@ import {
   conversation,
   crmTask,
   PREFERRED_CHANNELS,
-} from "@odentia/db/schema/crm"
-import { auditEvent } from "@odentia/db/schema/org"
+} from "@clinics/db/schema/crm"
+import { auditEvent } from "@clinics/db/schema/org"
 import { type AnyColumn, and, asc, desc, eq, gt, inArray, isNotNull, isNull, lt, or, type SQL, sql } from "drizzle-orm"
-import { opportunity } from "@odentia/db/schema/opportunities"
+import { opportunity } from "@clinics/db/schema/opportunities"
 import { invalidField, notFound, ServiceError, validation } from "./errors.js"
 import { personSearchCondition } from "./person-search.js"
 import { joinPatientPerson, patientPerson } from "./patient-identity.js"

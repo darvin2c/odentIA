@@ -1,4 +1,4 @@
-import { cn, useSidebarOptional } from "@odentia/ui"
+import { cn, useSidebarOptional } from "@shared/ui"
 import * as React from "react"
 import { createPortal } from "react-dom"
 import { common } from "./common.js"

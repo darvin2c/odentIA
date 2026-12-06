@@ -1,5 +1,5 @@
-import { Button, cn, useIsMobile } from "@odentia/ui"
-import { FormDrawer, SubmitButton, submitErrorMessage, useAppForm, useFormSurface } from "@odentia/ui-patterns"
+import { Button, cn, useIsMobile } from "@shared/ui"
+import { FormDrawer, SubmitButton, submitErrorMessage, useAppForm, useFormSurface } from "@shared/ui-patterns"
 import { useStore } from "@tanstack/react-form"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { useEffect } from "react"

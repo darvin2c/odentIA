@@ -25,13 +25,13 @@
  * avanzado tiene fecha de inicio y cada descuento lleva su clave.
  */
 import { randomUUID } from "node:crypto"
-import type { Db } from "@odentia/db"
-import { encounter, encounterProcedure, patientCharge, patientPayment, patientPaymentApplication, serviceCatalog } from "@odentia/db/schema/clinical"
-import { product, purchaseOrder, serviceMaterial, supplier } from "@odentia/db/schema/inventory"
+import type { Db } from "@clinics/db"
+import { encounter, encounterProcedure, patientCharge, patientPayment, patientPaymentApplication, serviceCatalog } from "@clinics/db/schema/clinical"
+import { product, purchaseOrder, serviceMaterial, supplier } from "@clinics/db/schema/inventory"
 import { and, asc, eq, gte, inArray, isNull, lt, sql } from "drizzle-orm"
 import { createPurchaseOrder, receivePurchaseOrder } from "./inventory.js"
 import { getOrgLocale } from "./locale.js"
-import { includedTaxCents } from "@odentia/clinical"
+import { includedTaxCents } from "@clinics/clinical"
 import { chargeTaxOf, orgTaxes } from "./clinic-taxes.js"
 import { discountEncounterMaterials, setServiceMaterials } from "./service-materials.js"
 import { chunks, generator } from "./seed-reports.js"

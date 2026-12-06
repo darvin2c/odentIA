@@ -21,7 +21,7 @@
  * administración: el formato, el largo de cada canal y los archivos de
  * Documentos (cada uno sale como su propio mensaje). Es solo de Administración.
  */
-import { Button, toast } from "@odentia/ui"
+import { Button, toast } from "@shared/ui"
 import {
   AgentMark,
   common,
@@ -34,7 +34,7 @@ import {
   submitErrorMessage,
   useAppForm,
   useFormSurface,
-} from "@odentia/ui-patterns"
+} from "@shared/ui-patterns"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { Paperclip } from "lucide-react"
 import { useEffect, useState } from "react"

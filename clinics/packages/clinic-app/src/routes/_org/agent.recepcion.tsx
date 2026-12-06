@@ -13,8 +13,8 @@ import {
   Drawer,
   DrawerContent,
   useIsMobile,
-} from "@odentia/ui"
-import { Switch } from "@odentia/ui/components/switch"
+} from "@shared/ui"
+import { Switch } from "@shared/ui/components/switch"
 import {
   ConfirmDialog,
   ErrorState,
@@ -28,7 +28,7 @@ import {
   useSideColumnWidth,
   useSideDock,
   SkeletonRegion,
-} from "@odentia/ui-patterns"
+} from "@shared/ui-patterns"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { createFileRoute, getRouteApi, Link } from "@tanstack/react-router"
 import { ArrowRight, ChevronDown, ChevronRight, Lock, Plus } from "lucide-react"

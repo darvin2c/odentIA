@@ -1,4 +1,4 @@
-import { DataTable, EmptyState, SkeletonRegion } from "@odentia/ui-patterns"
+import { DataTable, EmptyState, SkeletonRegion } from "@shared/ui-patterns"
 import { type ColumnDef, getCoreRowModel, useReactTable } from "@tanstack/react-table"
 import { useMemo } from "react"
 import { useQuery } from "@tanstack/react-query"

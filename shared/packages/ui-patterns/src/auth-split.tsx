@@ -1,5 +1,5 @@
-import { CalmChartScene, CalmPulseScene, CalmToothScene, type DayEvent } from "@odentia/brand-scene"
-import { type BrandId, useBrand } from "@odentia/ui"
+import { CalmChartScene, CalmPulseScene, CalmToothScene, type DayEvent } from "@shared/brand-scene"
+import { type BrandId, useBrand } from "@shared/ui"
 import type { CSSProperties, ReactNode } from "react"
 import { Brand } from "./brand.js"
 

@@ -1,4 +1,4 @@
-import type { Badge } from "@odentia/ui"
+import type { Badge } from "@shared/ui"
 import type { LucideIcon } from "lucide-react"
 import type { ComponentProps, ReactNode } from "react"
 

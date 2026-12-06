@@ -9,9 +9,9 @@
  * si salió también cuenta: no se invita a reintentarlo. La respuesta no dice si ese correo
  * ya es cliente o ya pidió entrar.
  */
-import type { ClinicalProduct } from "@odentia/clinical"
-import type { Db } from "@odentia/db"
-import { saasWebContact } from "@odentia/db/schema/admin-arm"
+import type { ClinicalProduct } from "@clinics/clinical"
+import type { Db } from "@clinics/db"
+import { saasWebContact } from "@clinics/db/schema/admin-arm"
 import { and, eq, gt, isNull, lte, sql } from "drizzle-orm"
 import { z } from "zod"
 import { clientForWebContact } from "./admin-clients.js"

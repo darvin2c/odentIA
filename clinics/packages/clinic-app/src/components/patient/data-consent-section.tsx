@@ -1,4 +1,4 @@
-import { Button, buttonVariants, Checkbox, cn, Field, FieldLabel } from "@odentia/ui"
+import { Button, buttonVariants, Checkbox, cn, Field, FieldLabel } from "@shared/ui"
 import {
   ConfirmDialog,
   FormDrawer,
@@ -7,7 +7,7 @@ import {
   useAppForm,
   useFormSubmitError,
   useFormSurface,
-} from "@odentia/ui-patterns"
+} from "@shared/ui-patterns"
 import { useStore } from "@tanstack/react-form"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { Link } from "@tanstack/react-router"

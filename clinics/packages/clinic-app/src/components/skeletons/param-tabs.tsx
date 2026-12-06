@@ -3,7 +3,7 @@
  * aunque la pantalla no haya llegado. Un control a la vista nunca es un control
  * muerto; lo que no pueda responder todavía va deshabilitado.
  */
-import { Tabs } from "@odentia/ui"
+import { Tabs } from "@shared/ui"
 import { useNavigate } from "@tanstack/react-router"
 import type { ComponentProps } from "react"
 

@@ -1,5 +1,5 @@
 import { HumanMessage, SystemMessage } from "@langchain/core/messages"
-import type { HelpWriter } from "@odentia/services"
+import type { HelpWriter } from "@clinics/services"
 import { reportReplyUse } from "./ai-usage.js"
 import { createConfiguredChatModel, type PlatformLlm, resolveLlmSpec } from "./llm.js"
 

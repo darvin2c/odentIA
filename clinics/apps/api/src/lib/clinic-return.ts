@@ -1,9 +1,9 @@
-import { isClinicalProduct } from "@odentia/clinical"
-import type { Db } from "@odentia/db"
-import { organization } from "@odentia/db/schema/auth"
-import { mailboxOauthState } from "@odentia/db/schema/mailbox"
-import { orgProfile } from "@odentia/db/schema/org"
-import { clinicOrigin, parseOauthStateParam } from "@odentia/services"
+import { isClinicalProduct } from "@clinics/clinical"
+import type { Db } from "@clinics/db"
+import { organization } from "@clinics/db/schema/auth"
+import { mailboxOauthState } from "@clinics/db/schema/mailbox"
+import { orgProfile } from "@clinics/db/schema/org"
+import { clinicOrigin, parseOauthStateParam } from "@clinics/services"
 import { eq } from "drizzle-orm"
 
 /**

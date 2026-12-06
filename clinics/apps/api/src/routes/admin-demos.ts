@@ -1,7 +1,7 @@
-import { CLINICAL_PRODUCTS } from "@odentia/clinical"
-import type { Db } from "@odentia/db"
-import { DEMO_MONTHS, DEMO_SIZES } from "@odentia/db/schema/admin-demos"
-import { DEMO_STORE_KINDS } from "@odentia/contract"
+import { CLINICAL_PRODUCTS } from "@clinics/clinical"
+import type { Db } from "@clinics/db"
+import { DEMO_MONTHS, DEMO_SIZES } from "@clinics/db/schema/admin-demos"
+import { DEMO_STORE_KINDS } from "@shared/contract"
 import {
   type AppContractSender,
   deleteDemo,
@@ -13,7 +13,7 @@ import {
   markDemoOpened,
   requestDemo,
   resetDemo,
-} from "@odentia/services"
+} from "@clinics/services"
 import { Hono } from "hono"
 import { z } from "zod"
 import type { AppDeps } from "../app.js"

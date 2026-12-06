@@ -7,8 +7,8 @@
  * No es la demo: no la importa la semilla ni corre en producción.
  */
 import { randomUUID } from "node:crypto"
-import { type Db, withOrgContext } from "@odentia/db"
-import { member, user } from "@odentia/db/schema/auth"
+import { type Db, withOrgContext } from "@clinics/db"
+import { member, user } from "@clinics/db/schema/auth"
 import {
   encounter,
   encounterProcedure,
@@ -19,9 +19,9 @@ import {
   treatmentBudgetOption,
   treatmentPlan,
   treatmentPlanItem,
-} from "@odentia/db/schema/clinical"
-import { expense } from "@odentia/db/schema/finance"
-import { branch } from "@odentia/db/schema/org"
+} from "@clinics/db/schema/clinical"
+import { expense } from "@clinics/db/schema/finance"
+import { branch } from "@clinics/db/schema/org"
 import { eq, sql } from "drizzle-orm"
 import { createExpense, payPurchaseOrder, setCommissionRate } from "./finance.js"
 import {

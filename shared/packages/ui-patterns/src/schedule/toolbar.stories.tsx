@@ -1,4 +1,4 @@
-import { Button } from "@odentia/ui"
+import { Button } from "@shared/ui"
 import type { Meta, StoryObj } from "@storybook/react"
 import { CalendarDays, CalendarRange, Columns3, LayoutGrid, Rows3 } from "lucide-react"
 import * as React from "react"

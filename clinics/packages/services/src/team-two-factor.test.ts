@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto"
-import { adminStaff, twoFactor } from "@odentia/db/schema/admin-core"
-import { member, session, user, verification } from "@odentia/db/schema/auth"
-import { auditEvent, orgProfile } from "@odentia/db/schema/org"
+import { adminStaff, twoFactor } from "@clinics/db/schema/admin-core"
+import { member, session, user, verification } from "@clinics/db/schema/auth"
+import { auditEvent, orgProfile } from "@clinics/db/schema/org"
 import { and, eq } from "drizzle-orm"
 import { describe, expect, it } from "vitest"
 import {

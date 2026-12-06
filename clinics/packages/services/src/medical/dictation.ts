@@ -2,10 +2,10 @@ import {
   formatVitals,
   VITAL_SIGNS,
   type Vitals,
-} from "@odentia/clinical"
-import type { Db } from "@odentia/db"
+} from "@clinics/clinical"
+import type { Db } from "@clinics/db"
 import type { z } from "zod"
-import { encounter } from "@odentia/db/schema/clinical"
+import { encounter } from "@clinics/db/schema/clinical"
 import {
   EXAM_STATE_LABELS,
   EXAM_SYSTEMS,
@@ -14,7 +14,7 @@ import {
   MEDICAL_VITAL_KEYS,
   mergeDictatedSystem,
   readSystemsExam,
-} from "@odentia/medical"
+} from "@clinics/medical"
 import { and, eq } from "drizzle-orm"
 import { updateEncounterDraft } from "../encounters.js"
 import { DECLARED_HEALTH_SHAPE, SAID_GYNECO } from "../dictation-health.js"

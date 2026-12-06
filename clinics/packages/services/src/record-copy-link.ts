@@ -10,8 +10,8 @@
  * («Enviar de nuevo» también) pone uno nuevo y el anterior deja de servir.
  */
 import { createHash, randomBytes } from "node:crypto"
-import type { Db } from "@odentia/db"
-import { patientDataRequest } from "@odentia/db/schema/clinical"
+import type { Db } from "@clinics/db"
+import { patientDataRequest } from "@clinics/db/schema/clinical"
 import { and, eq } from "drizzle-orm"
 import { zonedTimeToUtc } from "./availability.js"
 import { addCalendarDays, RECORD_COPY_DAYS } from "./data-requests.js"

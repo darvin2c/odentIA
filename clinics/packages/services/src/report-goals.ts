@@ -5,8 +5,8 @@
  * los meses pasados. Solo se muestran con un mes elegido: un rango de días o
  * varios meses no tienen meta (decisión 15).
  */
-import { reportGoal, REPORT_GOAL_METRICS } from "@odentia/db/schema/reports"
-import type { Db } from "@odentia/db"
+import { reportGoal, REPORT_GOAL_METRICS } from "@clinics/db/schema/reports"
+import type { Db } from "@clinics/db"
 import { sql } from "drizzle-orm"
 import { invalidField, validation } from "./errors.js"
 import { getOrgLocale } from "./locale.js"

@@ -1,14 +1,14 @@
-import { type ClinicalProduct, productWords } from "@odentia/clinical"
-import type { Db } from "@odentia/db"
-import { organization } from "@odentia/db/schema/auth"
-import { type Mailer, teamTwoFactorRequiredTemplate } from "@odentia/mail"
+import { type ClinicalProduct, productWords } from "@clinics/clinical"
+import type { Db } from "@clinics/db"
+import { organization } from "@clinics/db/schema/auth"
+import { type Mailer, teamTwoFactorRequiredTemplate } from "@shared/mail"
 import {
   getTeamTwoFactor,
   orgProduct,
   resetMemberTwoFactor,
   setTeamTwoFactorRequired,
   type TeamTwoFactorMember,
-} from "@odentia/services"
+} from "@clinics/services"
 import { eq } from "drizzle-orm"
 import { Hono } from "hono"
 import { z } from "zod"

@@ -4,7 +4,7 @@
  * usa la pantalla real mientras espera; las de sección entera, la ruta.
  */
 import { ParamTabs } from "./param-tabs"
-import { Button, Skeleton, TabsContent, TabsList, TabsTrigger, useIsMobile } from "@odentia/ui"
+import { Button, Skeleton, TabsContent, TabsList, TabsTrigger, useIsMobile } from "@shared/ui"
 import { ArrowLeft } from "lucide-react"
 import { useCan, useMyUserId, useOrgMembers } from "../../lib/crm"
 import { commissionsHeading, COMMISSIONS_ADMIN_SUBTITLE, financeAccess, MY_COMMISSIONS_TITLE, financeHeader, financePhoneActions } from "../../lib/screen-rules"

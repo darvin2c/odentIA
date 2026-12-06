@@ -5,8 +5,8 @@
  * decirlo), una tarea hecha, un informe de la carga (quién, cuándo, a quién y su PDF) y una carga
  * (sus cifras y el informe que salió después). Nada de esto envía ni cambia lo que pasó.
  */
-import { Badge, Button, toast } from "@odentia/ui"
-import { DetailDrawer, DetailField, DetailList, submitErrorMessage } from "@odentia/ui-patterns"
+import { Badge, Button, toast } from "@shared/ui"
+import { DetailDrawer, DetailField, DetailList, submitErrorMessage } from "@shared/ui-patterns"
 import { useMutation } from "@tanstack/react-query"
 import { useState } from "react"
 import { z } from "zod"

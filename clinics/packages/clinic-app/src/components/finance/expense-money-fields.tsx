@@ -2,8 +2,8 @@
  * Lo de otra moneda en los formularios de un gasto: lo que salió, el cambio, cuánto
  * vale y el aviso si el cambio es muy distinto del de hoy. Solo con segunda moneda.
  */
-import { formatMoney } from "@odentia/clinical"
-import { FormField, useFieldContext } from "@odentia/ui-patterns"
+import { formatMoney } from "@clinics/clinical"
+import { FormField, useFieldContext } from "@shared/ui-patterns"
 import { type ExpenseMoney, expenseRateWords } from "../../lib/expense-exchange"
 import type { OrgSecondCurrency } from "../../lib/org"
 import { MoneyInput } from "../inventory/fields"

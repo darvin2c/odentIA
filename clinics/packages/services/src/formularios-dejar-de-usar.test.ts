@@ -5,9 +5,9 @@
  * antes de firmar se termina después, y el cierre lo avisa sin frenar.
  */
 import { randomUUID } from "node:crypto"
-import { user } from "@odentia/db/schema/auth"
-import { auditEvent } from "@odentia/db/schema/org"
-import { clinicalFormResponse, clinicalFormTemplate } from "@odentia/db/schema/clinical-forms"
+import { user } from "@clinics/db/schema/auth"
+import { auditEvent } from "@clinics/db/schema/org"
+import { clinicalFormResponse, clinicalFormTemplate } from "@clinics/db/schema/clinical-forms"
 import { and, eq } from "drizzle-orm"
 import { expect, it } from "vitest"
 import {

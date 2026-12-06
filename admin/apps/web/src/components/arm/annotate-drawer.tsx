@@ -1,4 +1,4 @@
-import { Button, Checkbox, Label, toast } from "@odentia/ui"
+import { Button, Checkbox, Label, toast } from "@shared/ui"
 import {
   AgentMark,
   AgentSurface,
@@ -10,7 +10,7 @@ import {
   TimeSelect,
   useAppForm,
   useFormSurface,
-} from "@odentia/ui-patterns"
+} from "@shared/ui-patterns"
 import { useStore } from "@tanstack/react-form"
 import { useMutation } from "@tanstack/react-query"
 import { Plus, X } from "lucide-react"

@@ -1,14 +1,14 @@
-import { Button, cn, Dialog, DialogContent, DialogDescription, DialogTitle } from "@odentia/ui"
+import { Button, cn, Dialog, DialogContent, DialogDescription, DialogTitle } from "@shared/ui"
 import { ChevronLeft, ChevronRight } from "lucide-react"
 import { type ReactNode, useEffect, useRef } from "react"
 
 /**
  * El visor de fotos a pantalla completa de la ficha y de «Producto nuevo» (lienzo «Catálogo, todos
- * saben lo que falta», tableros 05 y 09). Va sobre el `Dialog` de @odentia/ui: «2 de 3 · marrón ·
+ * saben lo que falta», tableros 05 y 09). Va sobre el `Dialog` de @shared/ui: «2 de 3 · marrón ·
  * ★ Portada», flechas, ←/→ y Esc, deslizar en el celular, la fila de miniaturas y, abajo de la
  * foto, las acciones que pone quien lo abre (sin permiso para editar, no pone ninguna).
  *
- * Es de gestorIA por ahora; si otro producto lo necesita, sube a `@odentia/ui-patterns` en su
+ * Es de gestorIA por ahora; si otro producto lo necesita, sube a `@shared/ui-patterns` en su
  * propio cambio (`shared/` va aparte).
  */
 

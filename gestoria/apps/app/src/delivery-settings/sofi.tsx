@@ -1,4 +1,4 @@
-import { Badge, Button, cn, Input } from "@odentia/ui"
+import { Badge, Button, cn, Input } from "@shared/ui"
 import { Sparkles } from "lucide-react"
 import { useEffect, useId, useRef, useState } from "react"
 import { useStoreContext } from "../stores"

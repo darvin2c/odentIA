@@ -1,9 +1,9 @@
-import type { Db } from "@odentia/db"
+import type { Db } from "@clinics/db"
 import {
   isSaasAccountExternalApp,
   type SaasAccountExternalApp,
   saasAccount,
-} from "@odentia/db/schema/admin-accounts"
+} from "@clinics/db/schema/admin-accounts"
 import { eq } from "drizzle-orm"
 
 /**

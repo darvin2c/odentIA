@@ -1,5 +1,5 @@
-import type { ClinicalProduct } from "@odentia/clinical"
-import { Button } from "@odentia/ui"
+import type { ClinicalProduct } from "@clinics/clinical"
+import { Button } from "@shared/ui"
 import {
   DetailDrawer,
   EmptyState,
@@ -8,7 +8,7 @@ import {
   PageHeader,
   PageShell,
   SkeletonRegion,
-} from "@odentia/ui-patterns"
+} from "@shared/ui-patterns"
 import { createFileRoute } from "@tanstack/react-router"
 import { Plus } from "lucide-react"
 import { useState } from "react"

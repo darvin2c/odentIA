@@ -5,8 +5,10 @@ import {
   caseName,
   caseRows,
   caseTone,
+  faultKindOptions,
   type ReturnCase,
   requestBody,
+  warrantyWords,
 } from "./return-cases"
 
 /** Cómo se dice un cambio o una devolución: todo viene evaluado del servidor, aquí solo se nombra. */
@@ -248,5 +250,26 @@ describe("pedir un cambio o una devolución", () => {
     expect(
       requestBody({ ...values, motive: "fault", notChangeable: "underwear" }).notChangeable,
     ).toBe(null)
+  })
+})
+
+describe("pedir por garantía", () => {
+  it("dice qué se le da, restringido por la oferta de la tienda", () => {
+    expect(faultKindOptions("exchange_only").map((o) => o.value)).toEqual(["exchange"])
+    expect(faultKindOptions("choice").map((o) => o.value)).toEqual(["exchange", "return"])
+    expect(faultKindOptions("review").map((o) => o.label)).toEqual([
+      "Se lo cambias",
+      "Le devuelves su dinero",
+    ])
+    expect(faultKindOptions(undefined)).toHaveLength(2)
+  })
+
+  it("dice el plazo de la garantía", () => {
+    expect(warrantyWords(365)).toBe("1 año")
+    expect(warrantyWords(730)).toBe("2 años")
+    expect(warrantyWords(180)).toBe("6 meses")
+    expect(warrantyWords(30)).toBe("30 días")
+    expect(warrantyWords(45)).toBe("45 días")
+    expect(warrantyWords(1)).toBe("1 día")
   })
 })

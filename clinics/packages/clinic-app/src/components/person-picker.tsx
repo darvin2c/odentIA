@@ -1,4 +1,4 @@
-import { documentText } from "@odentia/clinical"
+import { documentText } from "@clinics/clinical"
 import {
   Button,
   Combobox,
@@ -7,8 +7,8 @@ import {
   ComboboxInput,
   ComboboxItem,
   ComboboxList,
-} from "@odentia/ui"
-import { internationalText } from "@odentia/ui-patterns"
+} from "@shared/ui"
+import { internationalText } from "@shared/ui-patterns"
 import { keepPreviousData, useQuery } from "@tanstack/react-query"
 import { X } from "lucide-react"
 import { useEffect, useId, useState } from "react"

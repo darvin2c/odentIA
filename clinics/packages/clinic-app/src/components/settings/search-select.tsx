@@ -5,8 +5,8 @@ import {
   ComboboxInput,
   ComboboxItem,
   ComboboxList,
-} from "@odentia/ui"
-import { normalizeSearchText } from "@odentia/ui-patterns"
+} from "@shared/ui"
+import { normalizeSearchText } from "@shared/ui-patterns"
 import { useMemo, useState } from "react"
 
 interface SearchItem {

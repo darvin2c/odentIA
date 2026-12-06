@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs"
-import { SAAS_MILESTONE_STEPS } from "@odentia/db/schema/admin-arm"
+import { SAAS_MILESTONE_STEPS } from "@clinics/db/schema/admin-arm"
 import { describe, expect, it } from "vitest"
 import { ONBOARDING_STEP_KEYS } from "./admin-onboarding.js"
 import { PROGRESS_REPORT_ACTIONS } from "./clinic-progress-report.js"

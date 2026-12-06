@@ -1,11 +1,11 @@
-import { cn, Input } from "@odentia/ui"
-import { Switch } from "@odentia/ui/components/switch"
-import { type FieldControl, FormChoiceField, useFieldContext } from "@odentia/ui-patterns"
+import { cn, Input } from "@shared/ui"
+import { Switch } from "@shared/ui/components/switch"
+import { type FieldControl, FormChoiceField, useFieldContext } from "@shared/ui-patterns"
 import type * as React from "react"
 import { currencySymbol } from "./lib/store"
 
 /**
- * Lo que gestorIA suma a los formularios comunes (`@odentia/ui-patterns`). El monto lleva el
+ * Lo que gestorIA suma a los formularios comunes (`@shared/ui-patterns`). El monto lleva el
  * símbolo de la moneda de la tienda delante. Va dentro de `field.Control`, que le pasa su
  * etiqueta, su ayuda y su error:
  *

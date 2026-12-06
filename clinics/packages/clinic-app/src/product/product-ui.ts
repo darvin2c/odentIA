@@ -7,7 +7,7 @@ import {
   type MedicationCatalog,
   type VitalSignKey,
   type Vitals,
-} from "@odentia/clinical"
+} from "@clinics/clinical"
 import type { UseQueryResult } from "@tanstack/react-query"
 import type { ReactNode } from "react"
 import type {

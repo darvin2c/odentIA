@@ -1,5 +1,5 @@
-import type { Db } from "@odentia/db"
-import { lensPrescription } from "@odentia/db/schema/optical"
+import type { Db } from "@clinics/db"
+import { lensPrescription } from "@clinics/db/schema/optical"
 import {
   type ContactLens,
   EYES,
@@ -10,7 +10,7 @@ import {
   pupillaryDistanceText,
   type PupillaryDistance,
   type Refraction,
-} from "@odentia/optical"
+} from "@clinics/optical"
 import { and, eq } from "drizzle-orm"
 import { documentCheckUrl } from "../document-check.js"
 import { loadDocumentClinic } from "../document-clinic.js"
@@ -19,7 +19,7 @@ import { notFound } from "../errors.js"
 import { orgProduct } from "../locale.js"
 import { joinPatientPerson, patientPerson } from "../patient-identity.js"
 import { drawnSignatureAt } from "../professional-profiles.js"
-import { patient } from "@odentia/db/schema/clinical"
+import { patient } from "@clinics/db/schema/clinical"
 
 /** Una dioptría como va en la receta impresa: «+1,25», «−0,50»; vacía, «—». */
 function diopter(value: number | undefined): string {

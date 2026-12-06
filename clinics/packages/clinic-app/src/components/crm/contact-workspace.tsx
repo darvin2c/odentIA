@@ -1,4 +1,4 @@
-import { Button, cn, ScrollArea, Spinner } from "@odentia/ui"
+import { Button, cn, ScrollArea, Spinner } from "@shared/ui"
 import {
   ConfirmDialog,
   EmptyState,
@@ -9,7 +9,7 @@ import {
   useFormSubmit,
   useFormSubmitError,
   useDraftBlocker,
-} from "@odentia/ui-patterns"
+} from "@shared/ui-patterns"
 import { useStore } from "@tanstack/react-form"
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { Link } from "@tanstack/react-router"

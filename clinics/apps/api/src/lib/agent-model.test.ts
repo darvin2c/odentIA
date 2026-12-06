@@ -1,5 +1,5 @@
-import type { ModelChecker, ModelCheckResult, PlatformLlm } from "@odentia/agent"
-import type { Db } from "@odentia/db"
+import type { ModelChecker, ModelCheckResult, PlatformLlm } from "@clinics/agent"
+import type { Db } from "@clinics/db"
 import { describe, expect, it } from "vitest"
 import { checkOrgModel, FRESH_MODEL_CHECK_GAP_MS } from "./agent-model.js"
 

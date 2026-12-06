@@ -6,9 +6,9 @@
  * que ya tiene respuesta, se hizo o se entregó no se quita aquí: se cambia en el
  * Plan con una revisión.
  */
-import type { Db } from "@odentia/db"
-import { treatmentPlanItem } from "@odentia/db/schema/clinical"
-import { auditEvent } from "@odentia/db/schema/org"
+import type { Db } from "@clinics/db"
+import { treatmentPlanItem } from "@clinics/db/schema/clinical"
+import { auditEvent } from "@clinics/db/schema/org"
 import { and, desc, eq, sql } from "drizzle-orm"
 import { dropPathsWithoutOwn } from "./budget-paths.js"
 import {

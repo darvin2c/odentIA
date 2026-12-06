@@ -5,8 +5,8 @@
  * por vez: el hilo si el enlace ya trae una conversación y, si no, la lista.
  */
 import { ParamTabs } from "./param-tabs"
-import { Button, cn, InputGroup, InputGroupAddon, InputGroupTextarea, Skeleton, TabsTrigger } from "@odentia/ui"
-import { EmptyState, FilterBar, PageHeader, PageShell, ScrollingTabsList, SkeletonRegion, useListSearch } from "@odentia/ui-patterns"
+import { Button, cn, InputGroup, InputGroupAddon, InputGroupTextarea, Skeleton, TabsTrigger } from "@shared/ui"
+import { EmptyState, FilterBar, PageHeader, PageShell, ScrollingTabsList, SkeletonRegion, useListSearch } from "@shared/ui-patterns"
 import { Ban, ChevronLeft } from "lucide-react"
 import { useCan } from "../../lib/crm"
 import { inboxPrimary } from "../../lib/screen-rules"

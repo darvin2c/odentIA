@@ -33,7 +33,7 @@ import {
   purchaseOrderLabel,
   reportScope,
   upcomingWork,
-} from "@odentia/services"
+} from "@clinics/services"
 import { type SQL, sql } from "drizzle-orm"
 import { goldenWords, NO_INVOICES } from "./finance.js"
 import type { GoldenHelpers, GoldenSolvers } from "./helpers.js"

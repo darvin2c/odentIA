@@ -10,8 +10,8 @@ import {
   type LetterheadMargins,
   letterheadImagePage,
   PT_PER_MM,
-} from "@odentia/clinical"
-import type { ApiErrorShape } from "@odentia/ui-patterns"
+} from "@clinics/clinical"
+import type { ApiErrorShape } from "@shared/ui-patterns"
 import { ApiError, apiFetch, apiFetchBytes } from "./api"
 import { API_URL } from "./auth-client"
 import { orgSlugFromHostname } from "./host"

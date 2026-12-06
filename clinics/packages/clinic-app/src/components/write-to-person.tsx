@@ -7,7 +7,7 @@ import {
   DialogHeader,
   DialogTitle,
   Spinner,
-} from "@odentia/ui"
+} from "@shared/ui"
 import {
   normalizeCountry,
   SubmitButton,
@@ -15,7 +15,7 @@ import {
   useAppForm,
   useFormSubmit,
   useFormSubmitError,
-} from "@odentia/ui-patterns"
+} from "@shared/ui-patterns"
 import { useStore } from "@tanstack/react-form"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { useNavigate } from "@tanstack/react-router"

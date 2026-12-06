@@ -7,9 +7,9 @@
  * cualquier fila se pide revisión desde su «⋯». Solo owner/admin, como el
  * resto de Plan y pagos, dentro de la clínica (ADR 0065).
  */
-import { Badge, Button, Tabs, TabsList, TabsTrigger } from "@odentia/ui"
-import { DataTable, EmptyState, ErrorState, PageHeader, RowActions } from "@odentia/ui-patterns"
-import { seesBilling } from "@odentia/auth/permissions"
+import { Badge, Button, Tabs, TabsList, TabsTrigger } from "@shared/ui"
+import { DataTable, EmptyState, ErrorState, PageHeader, RowActions } from "@shared/ui-patterns"
+import { seesBilling } from "@clinics/auth/permissions"
 import { useQuery } from "@tanstack/react-query"
 import { createFileRoute, getRouteApi, Link } from "@tanstack/react-router"
 import { type ColumnDef, getCoreRowModel, useReactTable } from "@tanstack/react-table"

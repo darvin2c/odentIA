@@ -8,9 +8,9 @@ Node >=24, pnpm 9.15. Desde la raíz:
 cp infra/dev/.env.example infra/dev/.env
 # Generar SECRETS_KEY: openssl rand -hex 32
 pnpm install
-pnpm --filter @odentia/db migrate
-pnpm --filter @odentia/db seed:diagnoses
-pnpm --filter @odentia/db seed:procedures
+pnpm --filter @clinics/db migrate
+pnpm --filter @clinics/db seed:diagnoses
+pnpm --filter @clinics/db seed:procedures
 pnpm db:seed
 ```
 
@@ -20,11 +20,11 @@ pnpm db:seed
 
 Las radiografías, las fotos y la tomografía de la demo son reales y de uso libre (Wikimedia Commons y los datos de muestra de 3D Slicer; licencia y autor en `clinics/packages/services/src/dental/demo-imaging.ts` y en el «Origen» de cada documento). La semilla las descarga la primera vez, comprueba su SHA-256 y las guarda en `.cache/demo-imaging/` (unos 28 MB); sin conexión las deja fuera y lo avisa.
 
-La semilla trae dos años de historia de Dental Smile en dos sedes (Miraflores y San Isidro, `clinics/packages/services/src/seed-reports.ts`): citas, atenciones, cobros, gastos y conversaciones para que Reportes muestre tendencias. `pnpm --filter @odentia/services bench:reports` mide cada consulta de Reportes contra esa base, sin escribir nada; la meta es menos de 300 ms por consulta.
+La semilla trae dos años de historia de Dental Smile en dos sedes (Miraflores y San Isidro, `clinics/packages/services/src/seed-reports.ts`): citas, atenciones, cobros, gastos y conversaciones para que Reportes muestre tendencias. `pnpm --filter @clinics/services bench:reports` mide cada consulta de Reportes contra esa base, sin escribir nada; la meta es menos de 300 ms por consulta.
 
-Infra definida en `infra/dev/compose.yaml`: PostgreSQL :5432, almacenamiento S3 con RustFS :9000 (consola :9001; `storage-init` crea los buckets con `infra/dev/storage-init.sh`) y Mailpit :1025/:8025. MinIO se archivó en 2026 y ya no publica imagen. En Windows lanzar `pnpm dev` desde Git Bash con pnpm en PATH; proxies Portless en 443. Panel: `app.odentia.localhost`; administración: `admin.odentia.localhost`; plataforma: `odentia.localhost`; web de marketing: `www.odentia.localhost` (`pnpm --filter @odentia/web dev`).
+Infra definida en `infra/dev/compose.yaml`: PostgreSQL :5432, almacenamiento S3 con RustFS :9000 (consola :9001; `storage-init` crea los buckets con `infra/dev/storage-init.sh`) y Mailpit :1025/:8025. MinIO se archivó en 2026 y ya no publica imagen. En Windows lanzar `pnpm dev` desde Git Bash con pnpm en PATH; proxies Portless en 443. Panel: `app.odentia.localhost`; administración: `admin.odentia.localhost`; plataforma: `odentia.localhost`; web de marketing: `www.odentia.localhost` (`pnpm --filter @clinics/web dev`).
 
-Correos: todos salen del molde de `@odentia/mail` (`renderEmail`). `pnpm --filter @odentia/services mail:preview` envía los 30 a Mailpit con datos de ejemplo; con `--html <carpeta>` los deja como archivos. El logotipo va adjunto en PNG: si cambia la marca, `pnpm --filter @odentia/mail logos` lo regenera desde `shared/packages/mail/assets/`.
+Correos: todos salen del molde de `@shared/mail` (`renderEmail`). `pnpm --filter @clinics/services mail:preview` envía los 30 a Mailpit con datos de ejemplo; con `--html <carpeta>` los deja como archivos. El logotipo va adjunto en PNG: si cambia la marca, `pnpm --filter @shared/mail logos` lo regenera desde `shared/packages/mail/assets/`.
 
 El correo de liquidación incluye una fila por clínica y otra por ajuste antes
 del total. `mail:preview --html <carpeta>` permite revisar ese detalle sin
@@ -48,9 +48,9 @@ La historia de migraciones empieza en la base del 2026-10-24 (ADR 0088): `0000_b
 podman compose -f infra/dev/compose.yaml down
 podman volume rm dentalagent-dev_pgdata
 podman compose -f infra/dev/compose.yaml up -d postgres
-pnpm --filter @odentia/db migrate
-pnpm --filter @odentia/db seed:diagnoses
-pnpm --filter @odentia/db seed:procedures
+pnpm --filter @clinics/db migrate
+pnpm --filter @clinics/db seed:diagnoses
+pnpm --filter @clinics/db seed:procedures
 pnpm db:seed
 ```
 
@@ -66,7 +66,7 @@ Para el primer administrador, registrar y verificar antes su cuenta nominal y,
 con `DATABASE_URL` propietario disponible, ejecutar:
 
 ```sh
-pnpm --filter @odentia/api bootstrap:admin -- correo@ejemplo.pe
+pnpm --filter @clinics/api bootstrap:admin -- correo@ejemplo.pe
 ```
 
 El comando rechaza crear otro administrador cuando ya existe uno activo; las altas
@@ -109,7 +109,7 @@ Ver `docs/decisions/0007-modelo-de-decision-elige-el-conocimiento.md`. El worker
 Toda clínica nace con Jev (`docs/decisions/0047-jev-decide-en-toda-clinica.md`): sin
 `JEV_API_KEY` cada corrida deja una fila «sin credenciales» en Agente › Registro técnico
 y responde sin modelo de decisión; con un modelo que escribe real, además abre el caso
-«Modelo sin responder» en Soporte. `pnpm --filter @odentia/agent eval:decisions
+«Modelo sin responder» en Soporte. `pnpm --filter @clinics/agent eval:decisions
 -- --provider=jev` compara un proveedor con los ejemplos propios de
 `clinics/packages/agent/eval/`; no enviar mensajes reales de pacientes sin autorización. `eval:off-topic` mide si reconoce lo que no es de la clínica sin marcar lo que sí lo es. `eval:admin`
 mide, con un proveedor real, cuántos pedidos al Administrador entiende y los tokens
@@ -143,7 +143,7 @@ Worker y API leen `EMBEDDINGS_MODEL`, `EMBEDDINGS_BASE_URL` y `EMBEDDINGS_API_KE
 trozos de letras, sin red: encuentra palabras mal escritas pero no entiende
 significado y no acredita a ningún proveedor. Vacío: el agente busca solo por
 palabras. El índice se concilia y se vectoriza en el ciclo de automatizaciones
-del worker; cambiar de modelo vuelve a vectorizar todo de a poco. `pnpm --filter @odentia/agent eval:search` mide la búsqueda con el banco `clinics/packages/agent/eval/busqueda-clinica.json` (por palabras, con `fake` y con el proveedor real; luego con 3 000 servicios de relleno) en una base efímera. Turbo solo pasa a las apps las variables declaradas en `turbo.json`: una variable nueva de entorno se declara ahí.
+del worker; cambiar de modelo vuelve a vectorizar todo de a poco. `pnpm --filter @clinics/agent eval:search` mide la búsqueda con el banco `clinics/packages/agent/eval/busqueda-clinica.json` (por palabras, con `fake` y con el proveedor real; luego con 3 000 servicios de relleno) en una base efímera. Turbo solo pasa a las apps las variables declaradas en `turbo.json`: una variable nueva de entorno se declara ahí.
 
 ### WhatsApp con «Conectar con Facebook» (opcional)
 
@@ -273,9 +273,9 @@ emergente y avisa a la página que la abrió: una cabecera
 
 ## Verificación
 
-- `pnpm build|test|typecheck`: monorepo mediante Turbo; `pnpm --filter @odentia/services test|typecheck`: paquete.
+- `pnpm build|test|typecheck`: monorepo mediante Turbo; `pnpm --filter @clinics/services test|typecheck`: paquete.
 - DB/services usan Testcontainers con `dentalagent-postgres:18.6`; construir con `podman build -t dentalagent-postgres:18.6 infra/dev/postgres`.
-- Instalar Chromium: `pnpm --filter @odentia/e2e exec playwright install chromium`. Linux requiere dependencias de sistema del navegador.
+- Instalar Chromium: `pnpm --filter @clinics/e2e exec playwright install chromium`. Linux requiere dependencias de sistema del navegador.
 - `pnpm e2e --workers=2` crea entorno efímero sin `.env`, compose dev ni semilla manual. Reglas en `clinics/e2e/AGENTS.md`.
 - El CI corre la suite completa en cada PR y en main, repartida en tres partes (`--shard`); el deploy espera a que pase. Si falla, las evidencias quedan como artefacto `e2e-<parte>` durante 7 días.
 - Windows/Podman (PowerShell): `$env:DOCKER_HOST='npipe:////./pipe/podman-machine-default'` y `$env:TESTCONTAINERS_DOCKER_SOCKET_OVERRIDE='/run/podman/podman.sock'`. Confirmar nombre con `podman machine inspect` si cambia la máquina.
@@ -311,24 +311,24 @@ resumen. En el formulario de tarea el contexto va después del título editable.
 
 ### Verificación operativa del agente
 
-- `pnpm --filter @odentia/agent test` recorre herramientas y propuestas con PostgreSQL real: reserva, reprogramación, cancelación, obsolescencia, reentrega idempotente y derivación humana.
+- `pnpm --filter @clinics/agent test` recorre herramientas y propuestas con PostgreSQL real: reserva, reprogramación, cancelación, obsolescencia, reentrega idempotente y derivación humana.
 - `pnpm e2e crm.spec.ts --workers=1 --grep "crm derivación"` comprueba en la plataforma la cola con plazo y la toma de un caso.
-- `pnpm --filter @odentia/services test -- automation-flow.test.ts` recorre las líneas del Administrador, también «Retomar una oportunidad»: caso al vencer, sin duplicar, vía por persona, causa y tarea cuando no se puede, y los botones; requiere el mismo PostgreSQL efímero.
+- `pnpm --filter @clinics/services test -- automation-flow.test.ts` recorre las líneas del Administrador, también «Retomar una oportunidad»: caso al vencer, sin duplicar, vía por persona, causa y tarea cuando no se puede, y los botones; requiere el mismo PostgreSQL efímero.
 - La prueba real de un seguimiento debe observar vencimiento → caso → mensaje (o aviso y tarea) y reinicio del worker. Un envío `unknown` se concilia en el proveedor y no se reintenta.
 - En Reportes, los controles se cuentan por la fecha en que tocaban y según su estado a hoy; uno marcado como realizado sin atención cerrada que lo respalde no cuenta como venido. `pnpm e2e reports.spec.ts --workers=2` recorre las cuatro preguntas, el cambio de periodo y la lista detrás de una cifra en 1440px/390px.
 - Los modos fake/mock prueban contratos internos, no entrega de proveedor, calidad de un LLM real ni observación con usuarios. El cierre de una validación integral exige proveedor/modelo reales identificados, datos consentidos o sintéticos y observación de recepción, clínico y caja.
 
 ## Identidad visual y temas
 
-La única firma vigente es `odentIA[32]`: «odent» en la tinta e «IA» en el color del isotipo, IBM Plex Mono Regular y separación ajustada (latidIA, igual: `latidIA[72]`); el isotipo independiente conserva `[32]`. `Brand` en `@odentia/ui-patterns` sirve la firma y su variante `compact`. Los activos canónicos viven en `assets/brand/`: maestros SVG con curvas editables, PNG transparentes, PDF vectoriales RGB, favicon SVG/ICO, licencia, guía y ZIP. Panel y plataforma importan los favicons de esa carpeta mediante Vite. No se mantienen propuestas descartadas en `refs/`.
+La única firma vigente es `odentIA[32]`: «odent» en la tinta e «IA» en el color del isotipo, IBM Plex Mono Regular y separación ajustada (latidIA, igual: `latidIA[72]`); el isotipo independiente conserva `[32]`. `Brand` en `@shared/ui-patterns` sirve la firma y su variante `compact`. Los activos canónicos viven en `assets/brand/`: maestros SVG con curvas editables, PNG transparentes, PDF vectoriales RGB, favicon SVG/ICO, licencia, guía y ZIP. Panel y plataforma importan los favicons de esa carpeta mediante Vite. No se mantienen propuestas descartadas en `refs/`.
 
 Los colores de identidad usan `--identity-accent` y `--identity-ink`, separados de `--primary`: las organizaciones pueden cambiar el color de sus acciones sin recolorear la marca de la plataforma. Claro: cian `#0e7490` y tinta `#0f172a`; oscuro: cian `#4fc3d7` y tinta `#f1f5f9`. No redefinir los tokens de identidad en paletas de organización. La marca de una clínica y la de la plataforma son identidades distintas.
 
-Para comprobar la firma, el isotipo y su independencia del primario, ejecutar `pnpm --filter @odentia/ui-patterns storybook` y abrir `Identidad/Marca/Temas`. `Identidad/Marca/Acceso` muestra la composición de autenticación en escritorio y móvil; `Patrones/AppShell` permite comprobar la cabecera expandida y el riel colapsado.
+Para comprobar la firma, el isotipo y su independencia del primario, ejecutar `pnpm --filter @shared/ui-patterns storybook` y abrir `Identidad/Marca/Temas`. `Identidad/Marca/Acceso` muestra la composición de autenticación en escritorio y móvil; `Patrones/AppShell` permite comprobar la cabecera expandida y el riel colapsado.
 
 `Identidad/Cargas/Recorridos` y `Recorridos oscuros` presentan la variante B elegida (corchetes y barrido luminoso del 32) sobre tabla, acciones, drawer, inputs y cambio de contexto. La tabla permite crear/editar datos sintéticos y observar el guardado y la recarga como operaciones separadas; «Fallar recarga tras guardar» demuestra cómo reintentar solo la lista sin repetir la mutación. También se muestra invalidación por evento externo, primera consulta con skeleton, búsqueda con debounce de 300 ms, opciones dependientes, carga incremental y vista previa.
 
-La variante B es la primitiva `Spinner` de `@odentia/ui`: corchetes y barrido luminoso, sin giro del logo; respeta movimiento reducido. `SubmitButton` la muestra solo durante `pending`, conserva su nombre y bloquea el botón, sin reservar espacio en reposo. `SearchInput.isFetching` y `FilterBar.searchPending` representan la lectura real del servidor sin bloquear escritura ni limpieza.
+La variante B es la primitiva `Spinner` de `@shared/ui`: corchetes y barrido luminoso, sin giro del logo; respeta movimiento reducido. `SubmitButton` la muestra solo durante `pending`, conserva su nombre y bloquea el botón, sin reservar espacio en reposo. `SearchInput.isFetching` y `FilterBar.searchPending` representan la lectura real del servidor sin bloquear escritura ni limpieza.
 
 `ListeningIndicator`, `useMicLevel` y `SpeechInput` viven en `ui-patterns`:
 son personalizaciones de odentIA, sin modificar las primitivas del registro

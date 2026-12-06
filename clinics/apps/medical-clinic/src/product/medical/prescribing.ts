@@ -1,22 +1,22 @@
-import { weightForAgeAlert } from "@odentia/clinical"
-import { apiFetch } from "@odentia/clinic-app/lib/api"
+import { weightForAgeAlert } from "@clinics/clinical"
+import { apiFetch } from "@clinics/clinic-app/lib/api"
 import {
   fetchPatientHealth,
   fetchPatientVitals,
   type PatientFull,
-} from "@odentia/clinic-app/lib/patients"
+} from "@clinics/clinic-app/lib/patients"
 import type {
   PrescribingRulesUi,
   ProductPrescribingUi,
-} from "@odentia/clinic-app/product/product-ui"
+} from "@clinics/clinic-app/product/product-ui"
 import {
   ageInYears,
   checkPrescription,
   MEDICAL_MEDICATION_CATALOG,
   readMedicalHistory,
   WEIGHT_REQUIRED_UNDER_YEARS,
-} from "@odentia/medical"
-import { regionToday } from "@odentia/ui-patterns"
+} from "@clinics/medical"
+import { regionToday } from "@shared/ui-patterns"
 import { useQuery } from "@tanstack/react-query"
 
 /**

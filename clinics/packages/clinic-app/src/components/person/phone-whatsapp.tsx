@@ -1,5 +1,5 @@
-import { Badge, Button } from "@odentia/ui"
-import { submitErrorMessage } from "@odentia/ui-patterns"
+import { Badge, Button } from "@shared/ui"
+import { submitErrorMessage } from "@shared/ui-patterns"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { apiFetch } from "../../lib/api"
 import { useCan } from "../../lib/crm"

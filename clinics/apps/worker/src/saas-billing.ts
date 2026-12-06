@@ -1,4 +1,4 @@
-import type { Db } from "@odentia/db"
+import type { Db } from "@clinics/db"
 import {
   claimSaasNoticeMail,
   completeSaasNoticeMail,
@@ -6,10 +6,10 @@ import {
   type SaasTickMail,
   type SaasTickSummary,
   tickSaasBilling,
-} from "@odentia/services"
+} from "@clinics/services"
 import { sql } from "drizzle-orm"
 
-/** Envío mínimo compatible con el Mailer de `@odentia/mail` (sin depender del paquete). */
+/** Envío mínimo compatible con el Mailer de `@shared/mail` (sin depender del paquete). */
 export interface SaasMailSender {
   send(message: { to: string; subject: string; html: string; text: string }): Promise<void>
 }

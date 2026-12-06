@@ -1,11 +1,11 @@
-import { Button, FieldGroup, toast } from "@odentia/ui"
+import { Button, FieldGroup, toast } from "@shared/ui"
 import {
   DatePickerButton,
   SubmitButton,
   submitErrorMessage,
   useAppForm,
   useFormSurface,
-} from "@odentia/ui-patterns"
+} from "@shared/ui-patterns"
 import { useMutation } from "@tanstack/react-query"
 import { CalendarX, Plus, Trash2 } from "lucide-react"
 import { useId } from "react"

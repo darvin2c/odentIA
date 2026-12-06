@@ -182,7 +182,7 @@ export function diagnosisSearchText(code: string, title: string): string {
  * especificación», como S02.5 en la CIE-10), raíz retenida DA0A.3, hiperdoncia
  * LA30.3, tamaño o forma LA30.4, fluorosis DA07.0, impactación DA07.8,
  * posición DA0E.3 y pérdida por extracción DA0A.1. Una prueba comprueba que
- * cada uno existe en el archivo oficial incluido en `@odentia/db`.
+ * cada uno existe en el archivo oficial incluido en `@clinics/db`.
  */
 const FINDING_DIAGNOSIS: Partial<
   Record<DiagnosisSystemKey, Record<string, string | Record<string, string>>>
@@ -262,7 +262,7 @@ export interface PulpDiagnosisChoice {
  * las dos listas tiene un código único para ella sin elegir (la CIE-11 la
  * agrupa en DA09.7, que no se codifica sin su subcódigo). Códigos y títulos de
  * la CIE-10 del MINSA (2024-07) y de la CIE-11 MMS en español (2026-01),
- * revisados contra los archivos oficiales de `@odentia/db`; la CIE-10 de la
+ * revisados contra los archivos oficiales de `@clinics/db`; la CIE-10 de la
  * OMS trae los mismos. La CIE-10-ES los divide más (K04.01, K04.02…): sin
  * atajos, se busca en la lista.
  */

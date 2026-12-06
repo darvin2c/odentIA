@@ -8,7 +8,7 @@
  * Inventario: cambiar de vista es siempre una pestaña.
  */
 
-import { Button, cn, Tabs, TabsList, TabsTrigger } from "@odentia/ui"
+import { Button, cn, Tabs, TabsList, TabsTrigger } from "@shared/ui"
 import { ChevronLeft, ChevronRight } from "lucide-react"
 import type * as React from "react"
 

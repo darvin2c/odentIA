@@ -1,5 +1,5 @@
 {
-  "name": "@odentia/panel",
+  "name": "@clinics/panel",
   "version": "0.0.0",
   "private": true,
   "type": "module",
@@ -18,10 +18,10 @@
   },
   "dependencies": {
     "@fontsource-variable/manrope": "5.3.0",
-    "@odentia/brand-scene": "workspace:*",
-    "@odentia/clinical": "workspace:*",
-    "@odentia/ui": "workspace:*",
-    "@odentia/ui-patterns": "workspace:*",
+    "@shared/brand-scene": "workspace:*",
+    "@clinics/clinical": "workspace:*",
+    "@shared/ui": "workspace:*",
+    "@shared/ui-patterns": "workspace:*",
     "@tailwindcss/vite": "4.3.3",
     "@tanstack/react-form": "1.33.5",
     "@tanstack/react-query": "5.102.8",

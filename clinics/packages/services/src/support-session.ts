@@ -1,16 +1,16 @@
 import { createHash, randomBytes } from "node:crypto"
-import { type OrgRole, roleLabel } from "@odentia/auth/permissions"
-import { type ClinicalProduct, isClinicalProduct } from "@odentia/clinical"
-import type { Db } from "@odentia/db"
+import { type OrgRole, roleLabel } from "@clinics/auth/permissions"
+import { type ClinicalProduct, isClinicalProduct } from "@clinics/clinical"
+import type { Db } from "@clinics/db"
 import {
   supportAccessAudit,
   supportAccessGrant,
   supportAccessSession,
   supportCase,
-} from "@odentia/db/schema/admin-support"
-import { member, organization, user } from "@odentia/db/schema/auth"
-import { orgProfile } from "@odentia/db/schema/org"
-import { adminStaff } from "@odentia/db/schema/admin-core"
+} from "@clinics/db/schema/admin-support"
+import { member, organization, user } from "@clinics/db/schema/auth"
+import { orgProfile } from "@clinics/db/schema/org"
+import { adminStaff } from "@clinics/db/schema/admin-core"
 import { and, desc, eq, gt, inArray, isNull, type SQL } from "drizzle-orm"
 import type { AdminActor } from "./admin-core.js"
 import { writeAdminAudit } from "./admin-core.js"

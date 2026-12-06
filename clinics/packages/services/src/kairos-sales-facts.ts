@@ -10,8 +10,8 @@
  * formato que la web (`money` de `apps/web/src/lib/pricing.ts`: «USD 0,50»,
  * «USD 1.560»). La comprobación antes de enviar acepta solo esos importes.
  */
-import { type ClinicalProduct, isClinicalProduct } from "@odentia/clinical"
-import type { Db } from "@odentia/db"
+import { type ClinicalProduct, isClinicalProduct } from "@clinics/clinical"
+import type { Db } from "@clinics/db"
 import { productDomainOf, publicLinksConfigured } from "./public-links.js"
 import { getPublicPricing, type PublicPlanPrices, type PublicPricing } from "./saas-invitations.js"
 

@@ -8,7 +8,7 @@ import type { FaqItem } from "../faq"
 /** Texto con **negrita** y [enlaces](/ruta). */
 export type Rich = string
 
-/** Las plantillas en PDF de `apps/web/public/guias/` (las escribe `pnpm --filter @odentia/services plantillas`). */
+/** Las plantillas en PDF de `apps/web/public/guias/` (las escribe `pnpm --filter @clinics/services plantillas`). */
 export type GuideSheet =
   | "odontograma"
   | "odontograma-ninos"

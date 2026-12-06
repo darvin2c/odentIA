@@ -1,6 +1,6 @@
-import { type PatientGuide, sumAcceptedByCurrency } from "@odentia/clinical"
-import { Checkbox, FieldLegend, FieldSet, RadioGroup, RadioGroupItem } from "@odentia/ui"
-import { SubmitButton } from "@odentia/ui-patterns"
+import { type PatientGuide, sumAcceptedByCurrency } from "@clinics/clinical"
+import { Checkbox, FieldLegend, FieldSet, RadioGroup, RadioGroupItem } from "@shared/ui"
+import { SubmitButton } from "@shared/ui-patterns"
 import { Check, ChevronDown, Minus } from "lucide-react"
 import { type ReactNode, useState } from "react"
 import {

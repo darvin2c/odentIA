@@ -5,10 +5,10 @@
  * la misma cifra en la clínica de examen.
  */
 import { randomUUID } from "node:crypto"
-import { commissionOfValue, currencyFractionDigits, moneyValue } from "@odentia/clinical"
-import { withOrgContext } from "@odentia/db"
-import { patientCharge, patientPayment } from "@odentia/db/schema/clinical"
-import { expense } from "@odentia/db/schema/finance"
+import { commissionOfValue, currencyFractionDigits, moneyValue } from "@clinics/clinical"
+import { withOrgContext } from "@clinics/db"
+import { patientCharge, patientPayment } from "@clinics/db/schema/clinical"
+import { expense } from "@clinics/db/schema/finance"
 import { sql } from "drizzle-orm"
 import { describe, expect, it } from "vitest"
 import { getAdminRecommendation } from "./agent-admin.js"

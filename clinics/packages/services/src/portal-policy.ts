@@ -1,6 +1,6 @@
-import type { Db } from "@odentia/db"
-import { portalLink } from "@odentia/db/schema/portal"
-import { auditEvent } from "@odentia/db/schema/org"
+import type { Db } from "@clinics/db"
+import { portalLink } from "@clinics/db/schema/portal"
+import { auditEvent } from "@clinics/db/schema/org"
 import {
   portalGrant,
   portalPasskey,
@@ -8,8 +8,8 @@ import {
   portalVerification,
   type PortalGrantStatus,
   type PortalVerifiedMethod,
-} from "@odentia/db/schema/portal-access"
-import type { PortalScope } from "@odentia/db/schema/portal"
+} from "@clinics/db/schema/portal-access"
+import type { PortalScope } from "@clinics/db/schema/portal"
 import { and, eq, inArray, sql } from "drizzle-orm"
 import { createHash } from "node:crypto"
 import { ServiceError, validation } from "./errors.js"

@@ -32,8 +32,8 @@
  * Nada de esto viaja al modelo.
  */
 
-import { isClinicalProduct, productWords } from "@odentia/clinical"
-import type { Db } from "@odentia/db"
+import { isClinicalProduct, productWords } from "@clinics/clinical"
+import type { Db } from "@clinics/db"
 import {
   kairosChatTurn,
   kairosItem,
@@ -50,10 +50,10 @@ import {
   saasInboundMessage,
   saasOutreach,
   saasProposal,
-} from "@odentia/db/schema/admin-arm"
-import { user } from "@odentia/db/schema/auth"
-import { saasFollowUp, saasWaitlistRequest } from "@odentia/db/schema/saas-billing"
-import { mailBrandName } from "@odentia/mail"
+} from "@clinics/db/schema/admin-arm"
+import { user } from "@clinics/db/schema/auth"
+import { saasFollowUp, saasWaitlistRequest } from "@clinics/db/schema/saas-billing"
+import { mailBrandName } from "@shared/mail"
 import { and, asc, desc, eq, inArray, isNull, sql } from "drizzle-orm"
 import { z } from "zod"
 import {

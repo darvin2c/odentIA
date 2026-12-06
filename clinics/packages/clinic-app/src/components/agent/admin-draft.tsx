@@ -1,5 +1,5 @@
-import { Badge, Button } from "@odentia/ui"
-import { ConfirmDialog, FlowDiagram, submitErrorMessage, submitForm, useAppForm, useFormSubmit, useFormSubmitError } from "@odentia/ui-patterns"
+import { Badge, Button } from "@shared/ui"
+import { ConfirmDialog, FlowDiagram, submitErrorMessage, submitForm, useAppForm, useFormSubmit, useFormSubmitError } from "@shared/ui-patterns"
 import { useStore } from "@tanstack/react-form"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { Link, useNavigate } from "@tanstack/react-router"

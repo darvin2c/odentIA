@@ -1,5 +1,5 @@
-import { Badge, Button } from "@odentia/ui"
-import { EmptyState, SkeletonRegion, useScheduleNow } from "@odentia/ui-patterns"
+import { Badge, Button } from "@shared/ui"
+import { EmptyState, SkeletonRegion, useScheduleNow } from "@shared/ui-patterns"
 import { CalendarDays } from "lucide-react"
 import { useId } from "react"
 import type { AgendaAppointment } from "../../lib/agenda"

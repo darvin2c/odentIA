@@ -1,7 +1,7 @@
-import { withOrgContext } from "@odentia/db"
-import { adminAudit } from "@odentia/db/schema/admin-core"
-import { user } from "@odentia/db/schema/auth"
-import { saasCommercialTerms } from "@odentia/db/schema/saas-billing"
+import { withOrgContext } from "@clinics/db"
+import { adminAudit } from "@clinics/db/schema/admin-core"
+import { user } from "@clinics/db/schema/auth"
+import { saasCommercialTerms } from "@clinics/db/schema/saas-billing"
 import { desc, eq, sql } from "drizzle-orm"
 import { beforeAll, expect, it } from "vitest"
 import {

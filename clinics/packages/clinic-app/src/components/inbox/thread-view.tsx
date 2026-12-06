@@ -13,14 +13,14 @@ import {
   ScrollArea,
   Spinner,
   toast,
-} from "@odentia/ui"
+} from "@shared/ui"
 import {
   Attachment,
   AttachmentInfo,
   AttachmentPreview,
   AttachmentRemove,
   Attachments,
-} from "@odentia/ui/components/ai-elements/attachments"
+} from "@shared/ui/components/ai-elements/attachments"
 import {
   PromptInput,
   PromptInputActionAddAttachments,
@@ -35,8 +35,8 @@ import {
   PromptInputTextarea,
   PromptInputTools,
   usePromptInputAttachments,
-} from "@odentia/ui/components/ai-elements/prompt-input"
-import { ConfirmDialog, EmptyState, ErrorState, RowActions, SpeechInput } from "@odentia/ui-patterns"
+} from "@shared/ui/components/ai-elements/prompt-input"
+import { ConfirmDialog, EmptyState, ErrorState, RowActions, SpeechInput } from "@shared/ui-patterns"
 import { ThreadSkeleton } from "../skeletons/inbox"
 import { TopicList } from "./topic-list"
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query"

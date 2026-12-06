@@ -143,7 +143,7 @@
     "test": {
       "dependsOn": ["^build"]
     },
-    "@odentia/e2e#test": {
+    "@clinics/e2e#test": {
       "cache": false,
       "dependsOn": [],
       "passThroughEnv": ["DOCKER_*", "TESTCONTAINERS_*", "CI", "E2E_WORKERS"]

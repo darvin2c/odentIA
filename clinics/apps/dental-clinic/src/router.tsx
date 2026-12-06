@@ -1,8 +1,8 @@
-import { configureZodMessages } from "@odentia/clinical"
-import { RouteErrorScreen, PagePending } from "@odentia/ui-patterns"
+import { configureZodMessages } from "@clinics/clinical"
+import { RouteErrorScreen, PagePending } from "@shared/ui-patterns"
 import { createRouter } from "@tanstack/react-router"
 import { dentalUi } from "./product/dental"
-import { declareProduct } from "@odentia/clinic-app/product/product-ui"
+import { declareProduct } from "@clinics/clinic-app/product/product-ui"
 import { routeTree } from "./routeTree.gen"
 
 // Esta es la app de odentIA: lo común le pide sus partes al producto dental (ADR 0079).

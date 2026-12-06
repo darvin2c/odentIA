@@ -1,8 +1,8 @@
 import { randomUUID } from "node:crypto"
-import { type Db, withOrgContext } from "@odentia/db"
-import { agentLesson } from "@odentia/db/schema/agent"
-import { user } from "@odentia/db/schema/auth"
-import { channelConnection, contact, conversation } from "@odentia/db/schema/crm"
+import { type Db, withOrgContext } from "@clinics/db"
+import { agentLesson } from "@clinics/db/schema/agent"
+import { user } from "@clinics/db/schema/auth"
+import { channelConnection, contact, conversation } from "@clinics/db/schema/crm"
 import { eq } from "drizzle-orm"
 import { describe, expect, it } from "vitest"
 import {

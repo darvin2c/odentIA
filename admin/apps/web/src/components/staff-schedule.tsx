@@ -11,8 +11,8 @@
  * Kairós las deja en Hoy para decidir («Pasar a…» o «Pedir otra hora»): nada
  * se mueve solo.
  */
-import { Button, FieldError, FieldGroup, toast } from "@odentia/ui"
-import { ToggleGroup, ToggleGroupItem } from "@odentia/ui/components/toggle-group"
+import { Button, FieldError, FieldGroup, toast } from "@shared/ui"
+import { ToggleGroup, ToggleGroupItem } from "@shared/ui/components/toggle-group"
 import {
   common,
   ErrorState,
@@ -24,7 +24,7 @@ import {
   TimeSelect,
   useAppForm,
   useFormSurface,
-} from "@odentia/ui-patterns"
+} from "@shared/ui-patterns"
 import { useStore } from "@tanstack/react-form"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { Plus, X } from "lucide-react"

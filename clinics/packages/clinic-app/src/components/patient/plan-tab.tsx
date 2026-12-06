@@ -20,8 +20,8 @@ import {
   EmptyHeader,
   EmptyMedia,
   EmptyTitle,
-} from "@odentia/ui"
-import { DetailDrawer, EmptyState, SkeletonRegion } from "@odentia/ui-patterns"
+} from "@shared/ui"
+import { DetailDrawer, EmptyState, SkeletonRegion } from "@shared/ui-patterns"
 import { useQuery } from "@tanstack/react-query"
 import { ChevronDown, ClipboardList } from "lucide-react"
 import { useEffect, useId, useMemo, useRef, useState } from "react"

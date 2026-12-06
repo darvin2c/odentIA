@@ -23,7 +23,7 @@ import {
   whatsappSend,
 } from "@gestoria/db"
 import { startTestDb, type TestDb } from "@gestoria/db/testing"
-import { whatsappCloudApiAdapter } from "@odentia/channels"
+import { whatsappCloudApiAdapter } from "@shared/channels"
 import { and, eq, sql } from "drizzle-orm"
 import { createLocalJWKSet, exportJWK, generateKeyPair, type JWK, SignJWT } from "jose"
 import sharp from "sharp"

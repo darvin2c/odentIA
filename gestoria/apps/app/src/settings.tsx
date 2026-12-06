@@ -8,14 +8,14 @@ import {
   ComboboxList,
   cn,
   Skeleton,
-} from "@odentia/ui"
+} from "@shared/ui"
 import {
   EmptyState,
   ErrorState,
   SectionNav,
   type SectionNavGroup,
   SkeletonRegion,
-} from "@odentia/ui-patterns"
+} from "@shared/ui-patterns"
 import { useQuery } from "@tanstack/react-query"
 import { Link, Navigate, useLocation, useNavigate } from "@tanstack/react-router"
 import { Check, ChevronLeft, ChevronRight, Info, Minus, Search, Settings } from "lucide-react"

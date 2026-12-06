@@ -25,7 +25,7 @@
  * - Cada cifra es una consulta por tramos (`spansSql`): la tarjeta, su
  *   comparación, su línea y su lista usan la misma definición.
  */
-import type { Db } from "@odentia/db"
+import type { Db } from "@clinics/db"
 import { sql, type SQL } from "drizzle-orm"
 import { budgetAwaitsAnswerSql } from "./budget-awaiting.js"
 import { uncountedSql } from "./conversation-state.js"

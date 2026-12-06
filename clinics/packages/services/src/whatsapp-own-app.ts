@@ -7,12 +7,12 @@ import {
   readOwnAppNumber,
   registerPhoneNumber,
   subscribeAppToAccount,
-} from "@odentia/channels"
-import { canAccess } from "@odentia/auth/permissions"
-import type { Db } from "@odentia/db"
-import { member } from "@odentia/db/schema/auth"
-import { channelConnection, type ConnectionOwnApp } from "@odentia/db/schema/crm"
-import { saasSubscription } from "@odentia/db/schema/saas-billing"
+} from "@shared/channels"
+import { canAccess } from "@clinics/auth/permissions"
+import type { Db } from "@clinics/db"
+import { member } from "@clinics/db/schema/auth"
+import { channelConnection, type ConnectionOwnApp } from "@clinics/db/schema/crm"
+import { saasSubscription } from "@clinics/db/schema/saas-billing"
 import { and, eq, inArray, isNotNull, isNull, or, sql } from "drizzle-orm"
 import { ServiceError } from "./errors.js"
 import { getOrgLocale } from "./locale.js"

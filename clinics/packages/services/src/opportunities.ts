@@ -1,14 +1,14 @@
-import type { Db } from "@odentia/db"
-import { appointment } from "@odentia/db/schema/agenda"
-import { member, user } from "@odentia/db/schema/auth"
+import type { Db } from "@clinics/db"
+import { appointment } from "@clinics/db/schema/agenda"
+import { member, user } from "@clinics/db/schema/auth"
 import {
   patient,
   patientContact,
   serviceCatalog,
   treatmentBudget,
   treatmentPlanItem,
-} from "@odentia/db/schema/clinical"
-import { contact, conversation, crmTask, pipeline, pipelineStage } from "@odentia/db/schema/crm"
+} from "@clinics/db/schema/clinical"
+import { contact, conversation, crmTask, pipeline, pipelineStage } from "@clinics/db/schema/crm"
 import {
   OPPORTUNITY_LOST_REASONS,
   OPPORTUNITY_STATUSES,
@@ -18,9 +18,9 @@ import {
   type OpportunityCloseReason,
   type OpportunityEventOrigin,
   type OpportunityStatus,
-} from "@odentia/db/schema/opportunities"
-import { crmNote } from "@odentia/db/schema/crm-workspace"
-import { auditEvent } from "@odentia/db/schema/org"
+} from "@clinics/db/schema/opportunities"
+import { crmNote } from "@clinics/db/schema/crm-workspace"
+import { auditEvent } from "@clinics/db/schema/org"
 import { and, asc, desc, eq, gte, inArray, isNull, lt, ne, not, or, type SQL, sql } from "drizzle-orm"
 import { budgetAwaitsAnswerSql, budgetValueOptionSql } from "./budget-awaiting.js"
 import { orgMoney } from "./report-value.js"

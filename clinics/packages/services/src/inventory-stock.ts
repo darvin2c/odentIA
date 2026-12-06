@@ -17,8 +17,8 @@
  * - Cada movimiento lleva su clave: un reintento con la misma clave devuelve
  *   lo hecho sin tocar saldos.
  */
-import type { Db } from "@odentia/db"
-import { productLot, stockMovement, stockShortage, type StockMovementKind, warehouse } from "@odentia/db/schema/inventory"
+import type { Db } from "@clinics/db"
+import { productLot, stockMovement, stockShortage, type StockMovementKind, warehouse } from "@clinics/db/schema/inventory"
 import { and, asc, desc, eq, like, sql } from "drizzle-orm"
 import { branchNotFound, notFound, ServiceError } from "./errors.js"
 import { findOrgLocale } from "./locale.js"

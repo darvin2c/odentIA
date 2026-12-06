@@ -1,4 +1,4 @@
-import { Badge, buttonVariants, cn } from "@odentia/ui"
+import { Badge, buttonVariants, cn } from "@shared/ui"
 import { Link } from "@tanstack/react-router"
 import { ArrowRight, CheckCircle2 } from "lucide-react"
 import { ADMIN_NAME, CLINICAL_NAME, RECEPTION_DEFAULT_NAME, useReceptionName } from "../lib/agent-names"

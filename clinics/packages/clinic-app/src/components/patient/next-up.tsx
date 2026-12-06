@@ -12,12 +12,12 @@
  * La pantalla no deduce nada: cada rol recibe lo suyo (caja, sin agenda ni
  * control) y el botón solo si puede hacerlo.
  */
-import { Button } from "@odentia/ui"
-import { SkeletonRegion } from "@odentia/ui-patterns"
+import { Button } from "@shared/ui"
+import { SkeletonRegion } from "@shared/ui-patterns"
 import { useQuery } from "@tanstack/react-query"
 import { TriangleAlert } from "lucide-react"
 import { useId } from "react"
-import { useScheduleNow } from "@odentia/ui-patterns"
+import { useScheduleNow } from "@shared/ui-patterns"
 import { visitName } from "../../lib/agenda"
 import type { AgendaAppointment } from "../../lib/agenda"
 import { fetchPlanNextSteps } from "../../lib/budgets"

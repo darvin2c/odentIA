@@ -1,5 +1,5 @@
-import { isSigningSecret, SIGNATURE_TOLERANCE_SECONDS, signMessage, verifySignedMessage } from "@odentia/contract/signing"
-import { ACCOUNT_EVENT_TYPES } from "@odentia/db/schema/auth"
+import { isSigningSecret, SIGNATURE_TOLERANCE_SECONDS, signMessage, verifySignedMessage } from "@shared/contract/signing"
+import { ACCOUNT_EVENT_TYPES } from "@clinics/db/schema/auth"
 
 /**
  * Los avisos de la cuenta a las apps que son otro sistema (ADR 0201), firmados según
@@ -31,7 +31,7 @@ export interface AccountEventPayload {
 export const ACCOUNT_EVENT_TOLERANCE_SECONDS = SIGNATURE_TOLERANCE_SECONDS
 
 /**
- * La firma es la del acuerdo (`@odentia/contract/signing`): una sola para los avisos de la
+ * La firma es la del acuerdo (`@shared/contract/signing`): una sola para los avisos de la
  * cuenta, la revisión de su copia y lo que una app le dice a la administración (ADR 0211).
  * Aquí conservan los nombres con que la cuenta los usa.
  */

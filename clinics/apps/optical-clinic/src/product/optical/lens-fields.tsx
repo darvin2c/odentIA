@@ -1,5 +1,5 @@
-import { ChoiceButtons } from "@odentia/clinic-app/components/choice-buttons"
-import { subFieldError } from "@odentia/clinic-app/product/product-ui"
+import { ChoiceButtons } from "@clinics/clinic-app/components/choice-buttons"
+import { subFieldError } from "@clinics/clinic-app/product/product-ui"
 import {
   type ContactLens,
   EYES,
@@ -10,8 +10,8 @@ import {
   type PrismBase,
   type Refraction,
   typedNumber,
-} from "@odentia/optical"
-import { Field, FieldError, FieldLabel, Input } from "@odentia/ui"
+} from "@clinics/optical"
+import { Field, FieldError, FieldLabel, Input } from "@shared/ui"
 
 /**
  * Los lentes de una receta como se escriben («−1,25», «8,6»), por ojo, para los

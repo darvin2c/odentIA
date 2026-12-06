@@ -1,5 +1,5 @@
-import { withOrgContext } from "@odentia/db"
-import { ALL_PERMISSIONS } from "@odentia/auth/permissions"
+import { withOrgContext } from "@clinics/db"
+import { ALL_PERMISSIONS } from "@clinics/auth/permissions"
 import {
   AUDIT_AREAS,
   claimHandoff,
@@ -17,7 +17,7 @@ import {
   readAllWorkspaceNotifications,
   readWorkspaceNotification,
   workspaceAccessFor,
-} from "@odentia/services"
+} from "@clinics/services"
 import { Hono } from "hono"
 import { isSupportRequest } from "../lib/support-session.js"
 import { z } from "zod"

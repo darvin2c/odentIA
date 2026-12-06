@@ -20,7 +20,7 @@
  */
 
 import { randomUUID } from "node:crypto"
-import type { Db } from "@odentia/db"
+import type { Db } from "@clinics/db"
 import {
   SAAS_CLIENT_FILE_KINDS,
   SAAS_CLIENT_FILE_SOURCES,
@@ -32,10 +32,10 @@ import {
   saasClientFile,
   saasInboundEmail,
   saasInboundMessage,
-} from "@odentia/db/schema/admin-arm"
-import { adminAudit, adminStaff } from "@odentia/db/schema/admin-core"
-import { user } from "@odentia/db/schema/auth"
-import { processingAgreementAcceptance } from "@odentia/db/schema/workspace"
+} from "@clinics/db/schema/admin-arm"
+import { adminAudit, adminStaff } from "@clinics/db/schema/admin-core"
+import { user } from "@clinics/db/schema/auth"
+import { processingAgreementAcceptance } from "@clinics/db/schema/workspace"
 import { and, asc, desc, eq, inArray, isNotNull, isNull, lte, or, type SQL, sql } from "drizzle-orm"
 import type { AdminActor } from "./admin-core.js"
 import { writeAdminAudit } from "./admin-core.js"

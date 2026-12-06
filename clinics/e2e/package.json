@@ -1,5 +1,5 @@
 {
-  "name": "@odentia/e2e",
+  "name": "@clinics/e2e",
   "version": "0.0.0",
   "private": true,
   "type": "module",
@@ -10,10 +10,10 @@
   "devDependencies": {
     "@aws-sdk/client-s3": "3.1131.0",
     "@axe-core/playwright": "4.13.0",
-    "@odentia/auth": "workspace:*",
-    "@odentia/clinical": "workspace:*",
-    "@odentia/db": "workspace:*",
-    "@odentia/dental": "workspace:*",
+    "@clinics/auth": "workspace:*",
+    "@clinics/clinical": "workspace:*",
+    "@clinics/db": "workspace:*",
+    "@clinics/dental": "workspace:*",
     "@playwright/test": "1.63.0",
     "@types/node": "22.20.2",
     "better-auth": "1.7.4",

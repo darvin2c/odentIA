@@ -3,8 +3,8 @@
  * orígenes del número y el botón de Facebook, en el marco real de la página
  * (`ConnectLayout`), sin el color de la clínica mientras carga.
  */
-import { Skeleton } from "@odentia/ui"
-import { SkeletonRegion } from "@odentia/ui-patterns"
+import { Skeleton } from "@shared/ui"
+import { SkeletonRegion } from "@shared/ui-patterns"
 import { ConnectLayout } from "../whatsapp/connect-layout"
 import { TextSm } from "./page-loading"
 

@@ -1,7 +1,7 @@
-import { findingDefinition, surfaceLabel, surfacesForTooth } from "@odentia/dental"
-import { Button } from "@odentia/ui"
+import { findingDefinition, surfaceLabel, surfacesForTooth } from "@clinics/dental"
+import { Button } from "@shared/ui"
 import { Mic } from "lucide-react"
-import type { DictationSession, DictationSuggestion } from "@odentia/clinic-app/components/patient/dictation-session"
+import type { DictationSession, DictationSuggestion } from "@clinics/clinic-app/components/patient/dictation-session"
 
 /** Las piezas que se nombraron en este dictado, para elegir la que falta con un toque. */
 function teethNamed(session: DictationSession): number[] {

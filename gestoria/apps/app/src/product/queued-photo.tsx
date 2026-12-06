@@ -1,4 +1,4 @@
-import { Button, cn } from "@odentia/ui"
+import { Button, cn } from "@shared/ui"
 import { ImageOff, Loader2 } from "lucide-react"
 import { FAILED_ACTION, type QueuedPhoto, STATE_LABEL } from "../lib/photo-queue"
 

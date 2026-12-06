@@ -16,7 +16,7 @@
  * - «Te deben» por antigüedad es la regla del saldo vencido (`report-debts.ts`):
  *   cada persona cuenta entera en el tramo de su concepto sin pagar más antiguo.
  */
-import type { Db } from "@odentia/db"
+import type { Db } from "@clinics/db"
 import { type SQL, sql } from "drizzle-orm"
 import { budgetLineUnitsSql, budgetValueOptionSql } from "./budgets.js"
 import { wholeReturnedChargeSql } from "./charge-returns.js"

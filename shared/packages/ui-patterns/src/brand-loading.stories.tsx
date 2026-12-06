@@ -1,4 +1,4 @@
-import { Badge, Button, Field, FieldLabel, Spinner, Textarea } from "@odentia/ui"
+import { Badge, Button, Field, FieldLabel, Spinner, Textarea } from "@shared/ui"
 import type { Meta, StoryObj } from "@storybook/react"
 import { useCallback, useEffect, useRef, useState } from "react"
 import { Brand } from "./brand.js"

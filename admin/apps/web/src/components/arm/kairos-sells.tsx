@@ -5,9 +5,9 @@
  * cambia (el servidor también lo exige); guarda al momento. Apagado, Kairós
  * vuelve a solo preparar y esas conversaciones esperan a una persona en Hoy.
  */
-import { FieldDescription, FieldLabel, toast } from "@odentia/ui"
-import { Switch } from "@odentia/ui/components/switch"
-import { AgentMark, AgentSurface, submitErrorMessage } from "@odentia/ui-patterns"
+import { FieldDescription, FieldLabel, toast } from "@shared/ui"
+import { Switch } from "@shared/ui/components/switch"
+import { AgentMark, AgentSurface, submitErrorMessage } from "@shared/ui-patterns"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { z } from "zod"
 import { api } from "../../lib/api"

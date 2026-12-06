@@ -6,8 +6,8 @@
  * terminar, la tablet vuelve al profesional, que guarda la respuesta con la
  * firma. Es opcional: volver deja el cajón como estaba para guardar sin firma.
  */
-import { Button, Dialog, DialogContent, DialogDescription, DialogTitle } from "@odentia/ui"
-import { ConfirmDialog, ErrorState, LoadingState } from "@odentia/ui-patterns"
+import { Button, Dialog, DialogContent, DialogDescription, DialogTitle } from "@shared/ui"
+import { ConfirmDialog, ErrorState, LoadingState } from "@shared/ui-patterns"
 import { useQuery } from "@tanstack/react-query"
 import { useEffect, useId, useRef, useState } from "react"
 import { apiFetch, apiFetchBytes } from "../../../lib/api"

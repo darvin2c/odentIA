@@ -5,22 +5,22 @@
  * indica decide, y el paciente no ve nada de esto.
  */
 
-import { usePermission } from "@odentia/clinic-app/lib/crm"
-import { useOrgProfile } from "@odentia/clinic-app/lib/org"
-import type { ToothFitNoticeProps } from "@odentia/clinic-app/product/product-ui"
-import { formatMoney, isPulpNecrosis } from "@odentia/clinical"
+import { usePermission } from "@clinics/clinic-app/lib/crm"
+import { useOrgProfile } from "@clinics/clinic-app/lib/org"
+import type { ToothFitNoticeProps } from "@clinics/clinic-app/product/product-ui"
+import { formatMoney, isPulpNecrosis } from "@clinics/clinical"
 import {
   type Dentition,
   isDentition,
   isToothGroup,
   type ToothGroup,
   toothFitNotice,
-} from "@odentia/dental"
-import { Button, buttonVariants } from "@odentia/ui"
+} from "@clinics/dental"
+import { Button, buttonVariants } from "@shared/ui"
 import { Link } from "@tanstack/react-router"
 import { useEffect, useRef, useState } from "react"
 
-/** Lo que llega de la API, con los grupos y la dentición que conoce `@odentia/dental`. */
+/** Lo que llega de la API, con los grupos y la dentición que conoce `@clinics/dental`. */
 export function toothAnatomyOf(value: { groups: string[]; dentition: string | null }): {
   groups: ToothGroup[]
   dentition: Dentition | null

@@ -17,8 +17,8 @@ import {
   TableRow,
   useIsMobile,
   useSidebarOptional,
-} from "@odentia/ui"
-import { HeaderCompactProvider, MobileNavTrigger, PageHeaderMenu, useHeaderUtilities } from "@odentia/ui-patterns"
+} from "@shared/ui"
+import { HeaderCompactProvider, MobileNavTrigger, PageHeaderMenu, useHeaderUtilities } from "@shared/ui-patterns"
 import type { ReactNode } from "react"
 
 const LINE_SIZE = {

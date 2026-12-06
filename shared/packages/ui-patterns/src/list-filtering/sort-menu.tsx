@@ -5,7 +5,7 @@ import {
   DropdownMenuItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
-} from "@odentia/ui"
+} from "@shared/ui"
 import { ArrowDown, ArrowUp, ArrowUpDown, Check } from "lucide-react"
 import { common } from "../common.js"
 import type { SortOption } from "./filter-def.js"

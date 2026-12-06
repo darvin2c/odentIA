@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto"
-import { accessLinkTemplate, type MailBrand, type Mailer, passwordChangedTemplate } from "@odentia/mail"
+import { accessLinkTemplate, type MailBrand, type Mailer, passwordChangedTemplate } from "@shared/mail"
 import type { BetterAuthPlugin } from "better-auth"
 import { APIError, createAuthEndpoint, sessionMiddleware } from "better-auth/api"
 import { setSessionCookie } from "better-auth/cookies"

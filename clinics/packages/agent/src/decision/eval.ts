@@ -2,7 +2,7 @@
  * Evaluación de un modelo de decisión sobre ejemplos propios etiquetados
  * (nunca mensajes reales de pacientes sin autorización). Uso:
  *
- *   pnpm --filter @odentia/agent eval:decisions -- --provider=fake|baseline|jev (fake exige LLM_MODEL=fake) [--file=eval/decisiones-ejemplos.json]
+ *   pnpm --filter @clinics/agent eval:decisions -- --provider=fake|baseline|jev (fake exige LLM_MODEL=fake) [--file=eval/decisiones-ejemplos.json]
  *
  * Imprime acierto por pregunta y repetibilidad. Las credenciales se leen
  * del entorno (LLM_*, JEV_*). El resultado es evidencia
@@ -12,7 +12,7 @@ import { readFileSync } from "node:fs"
 import { resolve } from "node:path"
 import { platformLlmFromEnv, resolveLlmSpec } from "../llm.js"
 import { createDecisionModel, type DecisionProvider } from "./index.js"
-import { agentTextsFor } from "@odentia/services"
+import { agentTextsFor } from "@clinics/services"
 import { triageOutcome, triageQuestions, triageState } from "./points.js"
 
 interface Example {

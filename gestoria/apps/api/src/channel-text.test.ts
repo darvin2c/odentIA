@@ -1,4 +1,4 @@
-import { toPlain } from "@odentia/text-format"
+import { toPlain } from "@shared/text-format"
 import { describe, expect, it } from "vitest"
 import { plainMessages } from "./channel-text.js"
 

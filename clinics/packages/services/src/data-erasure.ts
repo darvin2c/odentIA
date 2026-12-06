@@ -7,12 +7,12 @@
  * búsquedas, agenda, listas ni reportes, y solo Administración la abre, con
  * motivo.
  */
-import type { Db } from "@odentia/db"
-import { appointment } from "@odentia/db/schema/agenda"
-import { user } from "@odentia/db/schema/auth"
-import { patient, patientDataRequest, patientRecordOpening } from "@odentia/db/schema/clinical"
-import { contact } from "@odentia/db/schema/crm"
-import { auditEvent } from "@odentia/db/schema/org"
+import type { Db } from "@clinics/db"
+import { appointment } from "@clinics/db/schema/agenda"
+import { user } from "@clinics/db/schema/auth"
+import { patient, patientDataRequest, patientRecordOpening } from "@clinics/db/schema/clinical"
+import { contact } from "@clinics/db/schema/crm"
+import { auditEvent } from "@clinics/db/schema/org"
 import { and, desc, eq, gt, inArray, isNotNull, sql } from "drizzle-orm"
 import { setAppointmentStatus } from "./appointments.js"
 import { setMessageChoice } from "./automation.js"

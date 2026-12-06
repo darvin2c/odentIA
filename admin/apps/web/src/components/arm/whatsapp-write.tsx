@@ -8,8 +8,8 @@
  * solo no la liga), Administración lo dice ahí mismo en «¿De quién es?»; Soporte,
  * que no decide de quién es ni ve la venta, sigue por wa.me como antes.
  */
-import { toast } from "@odentia/ui"
-import { submitErrorMessage } from "@odentia/ui-patterns"
+import { toast } from "@shared/ui"
+import { submitErrorMessage } from "@shared/ui-patterns"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { useState } from "react"
 import { useIsAdmin } from "../../lib/session"

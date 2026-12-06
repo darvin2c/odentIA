@@ -4,7 +4,7 @@ import {
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger,
-} from "@odentia/ui"
+} from "@shared/ui"
 import { Ellipsis } from "lucide-react"
 import type { ReactNode } from "react"
 

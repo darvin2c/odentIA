@@ -8,9 +8,9 @@ import {
   formatExchangeRateInput,
   parseExchangeRate,
   readExchangeRate,
-} from "@odentia/clinical"
-import { Button, toast } from "@odentia/ui"
-import { FormDrawer, useAppForm, useFormSurface } from "@odentia/ui-patterns"
+} from "@clinics/clinical"
+import { Button, toast } from "@shared/ui"
+import { FormDrawer, useAppForm, useFormSurface } from "@shared/ui-patterns"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { useEffect, useState } from "react"
 import { usePermission } from "../../lib/crm"

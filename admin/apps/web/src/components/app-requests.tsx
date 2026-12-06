@@ -4,14 +4,14 @@
  * persona. Lo hace la app, con sus reglas; aquí queda el botón que lo pide, quién lo pidió y cómo
  * quedó (pendiente, hecho o falló, con lo que respondió la app). Solo la administración.
  */
-import { Badge, Button, FieldGroup } from "@odentia/ui"
+import { Badge, Button, FieldGroup } from "@shared/ui"
 import {
   type CountryCode,
   CountrySelect,
   FormDrawer,
   useAppForm,
   useFormSurface,
-} from "@odentia/ui-patterns"
+} from "@shared/ui-patterns"
 import { useMutation } from "@tanstack/react-query"
 import { useState } from "react"
 import { z } from "zod"

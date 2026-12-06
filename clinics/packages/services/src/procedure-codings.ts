@@ -1,11 +1,11 @@
-import type { ClinicalProduct, ProcedureCodingSnapshot, ServiceListProfile } from "@odentia/clinical"
-import type { Db } from "@odentia/db"
+import type { ClinicalProduct, ProcedureCodingSnapshot, ServiceListProfile } from "@clinics/clinical"
+import type { Db } from "@clinics/db"
 import {
   procedureCatalogRelease,
   procedureCode,
   procedureCodeProduct,
   treatmentTemplateCode,
-} from "@odentia/db/schema/clinical"
+} from "@clinics/db/schema/clinical"
 import { and, eq, inArray } from "drizzle-orm"
 import { ServiceError } from "./errors.js"
 

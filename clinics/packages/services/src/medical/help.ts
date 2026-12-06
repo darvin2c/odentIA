@@ -629,7 +629,7 @@ function fromBase(topicId: string, id: string): Faq {
 /** Lo que solo tiene un consultorio, por tema: preguntas que la guía de odentIA no trae. */
 const OWN_FAQS: Record<string, Faq[]> = {
   // Los avisos de seguridad del consultorio (QA del 16 nov): los mismos umbrales y la misma dosis
-  // que odentIA, desde `@odentia/clinical`; latidIA no pide la ASA.
+  // que odentIA, desde `@clinics/clinical`; latidIA no pide la ASA.
   servicios: [
     {
       id: "servicios-anestesia-local",

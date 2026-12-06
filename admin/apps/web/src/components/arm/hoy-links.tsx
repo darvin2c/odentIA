@@ -1,4 +1,4 @@
-import { Button, cn } from "@odentia/ui"
+import { Button, cn } from "@shared/ui"
 import type { QueryClient } from "@tanstack/react-query"
 import { Link } from "@tanstack/react-router"
 import type { ReactNode } from "react"

@@ -1,7 +1,7 @@
 // Genera los íconos de la app instalada (`public/pwa/`): el isotipo de cada producto
 // sobre fondo blanco, porque iOS rellena de negro lo transparente y Android recorta
 // el ícono «maskable» en círculo (zona segura del 80 %). Se corre a mano al cambiar
-// la marca: `pnpm --filter @odentia/clinic-app pwa-icons`.
+// la marca: `pnpm --filter @clinics/clinic-app pwa-icons`.
 import { readFile } from "node:fs/promises"
 import sharp from "sharp"
 

@@ -1,4 +1,4 @@
-import { Button, Popover, PopoverContent, PopoverTrigger } from "@odentia/ui"
+import { Button, Popover, PopoverContent, PopoverTrigger } from "@shared/ui"
 import { ChevronDown, ChevronLeft, ChevronRight } from "lucide-react"
 import { useEffect, useState } from "react"
 import {

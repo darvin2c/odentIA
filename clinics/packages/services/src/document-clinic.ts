@@ -11,10 +11,10 @@
  * cuando el papel se emitió o se firmó (`at`), o la de hoy. Si no se puede leer, el
  * papel sale con nuestro membrete y lo dice (`sheetUnavailable`) para no guardarse así.
  */
-import { brandPaperInk, dominantColors } from "@odentia/clinical"
-import type { Db } from "@odentia/db"
-import { organization } from "@odentia/db/schema/auth"
-import { branch, orgProfile } from "@odentia/db/schema/org"
+import { brandPaperInk, dominantColors } from "@clinics/clinical"
+import type { Db } from "@clinics/db"
+import { organization } from "@clinics/db/schema/auth"
+import { branch, orgProfile } from "@clinics/db/schema/org"
 import { and, eq } from "drizzle-orm"
 import { PDFDocument } from "pdf-lib"
 import sharp from "sharp"

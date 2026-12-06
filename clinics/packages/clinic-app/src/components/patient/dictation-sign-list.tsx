@@ -1,4 +1,4 @@
-import { Button, Checkbox } from "@odentia/ui"
+import { Button, Checkbox } from "@shared/ui"
 import { CLINICAL_NAME } from "../../lib/agent-names"
 import { productUi } from "../../product/product-ui"
 import { changesWritten, proposedWords, reread, signOrder } from "./clio-form-proposals"

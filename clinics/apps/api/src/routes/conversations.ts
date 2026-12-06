@@ -1,4 +1,4 @@
-import { withOrgContext } from "@odentia/db"
+import { withOrgContext } from "@clinics/db"
 import {
   resolveUncertainMessage,
   BLOCK_REASONS,
@@ -41,8 +41,8 @@ import {
   summarizeInbox,
   takeConversation,
   healthDocumentPatientOfMessage,
-} from "@odentia/services"
-import { ORG_ROLES, type OrgRole, roleLabel } from "@odentia/auth/permissions"
+} from "@clinics/services"
+import { ORG_ROLES, type OrgRole, roleLabel } from "@clinics/auth/permissions"
 import { Hono } from "hono"
 import { z } from "zod"
 import { traceClinicalRead } from "../lib/clinical-trace.js"

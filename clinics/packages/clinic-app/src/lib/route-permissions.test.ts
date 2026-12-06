@@ -1,4 +1,4 @@
-import { platformPathPermission } from "@odentia/auth/permissions"
+import { platformPathPermission } from "@clinics/auth/permissions"
 import { expect, it } from "vitest"
 
 // Que cada pantalla del árbol tenga su regla lo prueba cada app contra su árbol

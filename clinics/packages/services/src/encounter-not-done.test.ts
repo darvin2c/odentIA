@@ -5,7 +5,7 @@
  * lo pagado no se toca y caja recibe la tarea.
  */
 import { randomUUID } from "node:crypto"
-import { crmTask } from "@odentia/db/schema/crm"
+import { crmTask } from "@clinics/db/schema/crm"
 import {
   clinicalNote,
   encounter,
@@ -14,8 +14,8 @@ import {
   encounterProcedure,
   patientCharge,
   treatmentPlanItem,
-} from "@odentia/db/schema/clinical"
-import { branch } from "@odentia/db/schema/org"
+} from "@clinics/db/schema/clinical"
+import { branch } from "@clinics/db/schema/org"
 import { and, eq, isNull } from "drizzle-orm"
 import { expect, it } from "vitest"
 import { createBudget, decideBudget, deliverBudget } from "./budgets.js"

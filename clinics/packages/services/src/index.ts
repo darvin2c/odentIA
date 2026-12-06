@@ -1,5 +1,5 @@
 /**
- * @odentia/services: lógica de negocio del CRM omnicanal.
+ * @clinics/services: lógica de negocio del CRM omnicanal.
  *
  * Convención: toda función recibe un `tx: Db` que YA corre dentro de
  * `withOrgContext(db, orgId, ...)` (RLS por GUC `app.org_id`). Las rutas API

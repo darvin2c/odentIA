@@ -1,10 +1,10 @@
-import type { Db } from "@odentia/db"
+import type { Db } from "@clinics/db"
 import {
   automationConsent,
   automationJob,
   automationRule,
-} from "@odentia/db/schema/automation"
-import { channelTemplate, clinicMessage, clinicMessageVersion } from "@odentia/db/schema/crm"
+} from "@clinics/db/schema/automation"
+import { channelTemplate, clinicMessage, clinicMessageVersion } from "@clinics/db/schema/crm"
 import { and, eq, isNull } from "drizzle-orm"
 import { orgProduct } from "./locale.js"
 import { worksWithOrders } from "./products.js"

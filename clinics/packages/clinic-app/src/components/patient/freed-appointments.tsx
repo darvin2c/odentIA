@@ -9,8 +9,8 @@ import {
   Button,
   Checkbox,
   toast,
-} from "@odentia/ui"
-import { submitErrorMessage } from "@odentia/ui-patterns"
+} from "@shared/ui"
+import { submitErrorMessage } from "@shared/ui-patterns"
 import { useQueryClient } from "@tanstack/react-query"
 import { type ComponentProps, useId, useState } from "react"
 import { type AgendaAppointment, invalidateAppointmentQueries } from "../../lib/agenda"

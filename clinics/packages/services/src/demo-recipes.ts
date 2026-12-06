@@ -1,5 +1,5 @@
-import type { ClinicalProduct } from "@odentia/clinical"
-import type { DemoSize } from "@odentia/db/schema/admin-demos"
+import type { ClinicalProduct } from "@clinics/clinical"
+import type { DemoSize } from "@clinics/db/schema/admin-demos"
 import type { Random, ReportsSeedNote, ReportsSeedPerson, ReportsSeedWho } from "./seed-reports.js"
 
 /**

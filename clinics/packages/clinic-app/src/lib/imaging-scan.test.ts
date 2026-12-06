@@ -1,4 +1,4 @@
-import { encodeDemoCtSlice, encodeDemoDicom } from "@odentia/clinical"
+import { encodeDemoCtSlice, encodeDemoDicom } from "@clinics/clinical"
 import { zipSync } from "fflate"
 import { describe, expect, it } from "vitest"
 import { dicomNameMatches, mayHoldStudy, type SelectedFile, scanSelection } from "./imaging-scan"

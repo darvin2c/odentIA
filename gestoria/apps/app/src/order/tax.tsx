@@ -1,10 +1,10 @@
-import { Badge, Button, Input } from "@odentia/ui"
+import { Badge, Button, Input } from "@shared/ui"
 import {
   Dialog,
   DialogContent,
   DialogDescription,
   DialogTitle,
-} from "@odentia/ui/components/dialog"
+} from "@shared/ui/components/dialog"
 import { useMutation, useQuery } from "@tanstack/react-query"
 import { useState } from "react"
 import { api } from "../lib/api"

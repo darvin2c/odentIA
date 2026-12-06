@@ -12,10 +12,10 @@
  * - El color de la marca (ADR 0162) es uno solo para toda la clínica, en
  *   `org_profile.brand_color`: lo ven el equipo, el paciente y la línea del papel.
  */
-import { BASE_PRODUCT, brandPalette, isClinicalProduct, normalizeBrandColor, PRODUCT_BRAND_COLORS } from "@odentia/clinical"
-import type { Db } from "@odentia/db"
-import { organization } from "@odentia/db/schema/auth"
-import { auditEvent, orgProfile } from "@odentia/db/schema/org"
+import { BASE_PRODUCT, brandPalette, isClinicalProduct, normalizeBrandColor, PRODUCT_BRAND_COLORS } from "@clinics/clinical"
+import type { Db } from "@clinics/db"
+import { organization } from "@clinics/db/schema/auth"
+import { auditEvent, orgProfile } from "@clinics/db/schema/org"
 import { eq } from "drizzle-orm"
 import { findClinicName } from "./automation-routing.js"
 import { validation } from "./errors.js"

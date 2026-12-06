@@ -13,8 +13,8 @@ import {
   PopoverContent,
   PopoverTrigger,
   toast,
-} from "@odentia/ui"
-import { ErrorState } from "@odentia/ui-patterns"
+} from "@shared/ui"
+import { ErrorState } from "@shared/ui-patterns"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import {
   Check,

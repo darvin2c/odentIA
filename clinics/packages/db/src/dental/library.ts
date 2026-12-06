@@ -5,7 +5,7 @@ import {
   TREATMENT_KIND_KEYS,
   TREATMENT_SCOPES,
   validateLeavesFinding,
-} from "@odentia/dental"
+} from "@clinics/dental"
 import { and, eq, inArray, notInArray, sql } from "drizzle-orm"
 import type { Db } from "../client.js"
 import {

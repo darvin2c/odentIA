@@ -1,4 +1,4 @@
-import { documentText } from "@odentia/clinical"
+import { documentText } from "@clinics/clinical"
 import {
   Badge,
   Button,
@@ -6,7 +6,7 @@ import {
   Spinner,
   Tabs,
   TabsTrigger,
-} from "@odentia/ui"
+} from "@shared/ui"
 import {
   DataTable,
   EmptyState,
@@ -20,7 +20,7 @@ import {
   PersonAvatar,
   ScrollingTabsList,
   SkeletonRegion,
-} from "@odentia/ui-patterns"
+} from "@shared/ui-patterns"
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { createFileRoute, Link } from "@tanstack/react-router"
 import { type ColumnDef, getCoreRowModel, useReactTable } from "@tanstack/react-table"

@@ -15,9 +15,9 @@
  * Re-ejecutable sin duplicar: cada paso se busca antes por su código, su nota
  * o la clave de su movimiento.
  */
-import type { Db } from "@odentia/db"
-import { branch } from "@odentia/db/schema/org"
-import { product, purchaseOrder, supplier } from "@odentia/db/schema/inventory"
+import type { Db } from "@clinics/db"
+import { branch } from "@clinics/db/schema/org"
+import { product, purchaseOrder, supplier } from "@clinics/db/schema/inventory"
 import { and, asc, eq, ne } from "drizzle-orm"
 import {
   addStock,

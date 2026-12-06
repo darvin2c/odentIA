@@ -1,5 +1,5 @@
-import type { Db } from "@odentia/db"
-import { clinicalFormTemplate } from "@odentia/db/schema/clinical-forms"
+import type { Db } from "@clinics/db"
+import { clinicalFormTemplate } from "@clinics/db/schema/clinical-forms"
 import { and, desc, eq, inArray, min } from "drizzle-orm"
 import { type FormTemplateRow, listFormTemplates } from "./clinical-forms.js"
 import { type ProductFormMark, productFormMarks } from "./consultation-forms.js"

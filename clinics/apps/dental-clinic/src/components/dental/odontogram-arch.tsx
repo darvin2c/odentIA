@@ -1,6 +1,6 @@
-import { type ArchRows, archLayout, archNeighbor } from "@odentia/dental/odontogram-arch"
-import { frontRowMarksOf } from "@odentia/dental/tooth-front-marks"
-import { Button } from "@odentia/ui"
+import { type ArchRows, archLayout, archNeighbor } from "@clinics/dental/odontogram-arch"
+import { frontRowMarksOf } from "@clinics/dental/tooth-front-marks"
+import { Button } from "@shared/ui"
 import {
   Fragment,
   type RefObject,

@@ -12,9 +12,9 @@
  * Graph API real ni la entrega en un celular.
  */
 import { randomUUID } from "node:crypto"
-import { saasChat, saasInboundMessage } from "@odentia/db/schema/admin-arm"
-import { adminStaff } from "@odentia/db/schema/admin-core"
-import { saasPlan } from "@odentia/db/schema/saas-billing"
+import { saasChat, saasInboundMessage } from "@clinics/db/schema/admin-arm"
+import { adminStaff } from "@clinics/db/schema/admin-core"
+import { saasPlan } from "@clinics/db/schema/saas-billing"
 import { ADMIN, enterAdmin, surface } from "../../clinics/e2e/admin"
 import { api, expect, test } from "../../clinics/e2e/fixtures"
 

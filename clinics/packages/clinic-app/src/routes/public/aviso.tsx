@@ -1,4 +1,4 @@
-import { EmptyState, ErrorState, PageShell } from "@odentia/ui-patterns"
+import { EmptyState, ErrorState, PageShell } from "@shared/ui-patterns"
 import { useQuery } from "@tanstack/react-query"
 import { createFileRoute } from "@tanstack/react-router"
 import { AvisoPageSkeleton } from "../../components/skeletons/public-aviso"

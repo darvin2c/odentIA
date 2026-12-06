@@ -1,5 +1,5 @@
-import type { Db } from "@odentia/db"
-import type { ClinicHosts } from "@odentia/services"
+import type { Db } from "@clinics/db"
+import type { ClinicHosts } from "@clinics/services"
 import { expect, it, vi } from "vitest"
 import { CLINIC_HOSTS_EVERY_MS, clinicHostsQueue } from "./clinic-hosts.js"
 

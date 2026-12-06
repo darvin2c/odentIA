@@ -11,7 +11,7 @@ import {
   DropdownMenuTrigger,
   Input,
   toast,
-} from "@odentia/ui"
+} from "@shared/ui"
 import {
   ConfirmDialog,
   DataTable,
@@ -19,7 +19,7 @@ import {
   EmptyState,
   ErrorState,
   SkeletonRegion,
-} from "@odentia/ui-patterns"
+} from "@shared/ui-patterns"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { Link, useNavigate } from "@tanstack/react-router"
 import {

@@ -7,11 +7,11 @@
  * antigua «Atención».
  */
 import { randomUUID } from "node:crypto"
-import { withOrgContext } from "@odentia/db"
-import { agentHandoff } from "@odentia/db/schema/agent"
-import { appointment, scheduleRoom } from "@odentia/db/schema/agenda"
-import { user } from "@odentia/db/schema/auth"
-import { automationJob } from "@odentia/db/schema/automation"
+import { withOrgContext } from "@clinics/db"
+import { agentHandoff } from "@clinics/db/schema/agent"
+import { appointment, scheduleRoom } from "@clinics/db/schema/agenda"
+import { user } from "@clinics/db/schema/auth"
+import { automationJob } from "@clinics/db/schema/automation"
 import {
   encounter,
   encounterProcedure,
@@ -20,10 +20,10 @@ import {
   patientPayment,
   patientPaymentApplication,
   patientPaymentRefund,
-} from "@odentia/db/schema/clinical"
-import { channelConnection, contact, conversation, message } from "@odentia/db/schema/crm"
-import { branch } from "@odentia/db/schema/org"
-import { saasAction, saasCharge, saasChargeLine, saasPlan, saasSubscription } from "@odentia/db/schema/saas-billing"
+} from "@clinics/db/schema/clinical"
+import { channelConnection, contact, conversation, message } from "@clinics/db/schema/crm"
+import { branch } from "@clinics/db/schema/org"
+import { saasAction, saasCharge, saasChargeLine, saasPlan, saasSubscription } from "@clinics/db/schema/saas-billing"
 import { and, asc, desc, eq, sql } from "drizzle-orm"
 import { beforeAll, describe, expect, it } from "vitest"
 import { nextPatientNumber } from "./patients.js"

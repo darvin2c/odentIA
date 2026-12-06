@@ -1,7 +1,7 @@
 /**
  * Cómo se dicen y se eligen los datos de la persona según el país de la
  * clínica (ADR 0036): documentos, seguro, dirección y países. Las reglas viven
- * en `@odentia/clinical` (`clinicalProfileFor`) y las valida el servidor; aquí
+ * en `@clinics/clinical` (`clinicalProfileFor`) y las valida el servidor; aquí
  * solo se les pone nombre para la pantalla.
  */
 import {
@@ -18,8 +18,8 @@ import {
   postalAddressText,
   type ReferralKind,
   regionName,
-} from "@odentia/clinical"
-import { countryOptions, normalizeCountry, regionCountry } from "@odentia/ui-patterns"
+} from "@clinics/clinical"
+import { countryOptions, normalizeCountry, regionCountry } from "@shared/ui-patterns"
 import { activeOrgLocale } from "./locale"
 import { countryName, displayLanguage } from "./region-format"
 

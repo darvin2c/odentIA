@@ -1,7 +1,7 @@
-import type { Db } from "@odentia/db"
-import { encounter, patientDocument } from "@odentia/db/schema/clinical"
-import { lensPrescription } from "@odentia/db/schema/optical"
-import { auditEvent } from "@odentia/db/schema/org"
+import type { Db } from "@clinics/db"
+import { encounter, patientDocument } from "@clinics/db/schema/clinical"
+import { lensPrescription } from "@clinics/db/schema/optical"
+import { auditEvent } from "@clinics/db/schema/org"
 import {
   defaultValidUntil,
   EYES,
@@ -18,7 +18,7 @@ import {
   type PupillaryDistance,
   readEyeExam,
   readPupillaryDistance,
-} from "@odentia/optical"
+} from "@clinics/optical"
 import { and, desc, eq, isNotNull, isNull, sql } from "drizzle-orm"
 import type { DocumentCheckFacts } from "../document-check.js"
 import type { SaleReference } from "../product-hooks.js"

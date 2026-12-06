@@ -2,7 +2,7 @@
  * El control dictado para la segunda sesión de un tratamiento que termina con esta firma (QA del 26
  * nov, H6): el cierre lo sugiere quitar en su fila y quien firma decide; el sistema no lo quita solo.
  */
-import { clinicalFollowUp, encounterDictationSuggestion, serviceCatalog } from "@odentia/db/schema/clinical"
+import { clinicalFollowUp, encounterDictationSuggestion, serviceCatalog } from "@clinics/db/schema/clinical"
 import { eq } from "drizzle-orm"
 import { describe, expect, it } from "vitest"
 import { createBudget, decideBudget, deliverBudget } from "./budgets.js"

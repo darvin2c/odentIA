@@ -1,4 +1,4 @@
-import { DetailDrawer, ListSearchScope, LoadingState, useScopedListSearch } from "@odentia/ui-patterns"
+import { DetailDrawer, ListSearchScope, LoadingState, useScopedListSearch } from "@shared/ui-patterns"
 import { useQuery } from "@tanstack/react-query"
 import { useLocation } from "@tanstack/react-router"
 import { createContext, lazy, type ReactNode, Suspense, useCallback, useContext, useEffect, useRef, useState } from "react"

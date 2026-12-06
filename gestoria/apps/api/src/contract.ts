@@ -22,7 +22,7 @@ import {
   helpFeedback,
   SUPPORT_KINDS,
   USAGE_CHANNELS,
-} from "@odentia/contract"
+} from "@shared/contract"
 import { and, asc, desc, eq, gt, isNull, lt, lte, or, sql } from "drizzle-orm"
 import { z } from "zod"
 import type { Person } from "./account.js"
@@ -40,7 +40,7 @@ import { signMessage } from "./signature.js"
 import { inStore, StoreError } from "./stores.js"
 
 /**
- * gestorIA y la administración (paso B7 del lienzo B), con el acuerdo de `@odentia/contract`
+ * gestorIA y la administración (paso B7 del lienzo B), con el acuerdo de `@shared/contract`
  * (ADR 0211 y 0212). Nadie lee la base del otro:
  *
  * - **gestorIA avisa** lo que pasó: abrió o cambió una tienda (`account.opened`), Sofi atendió una

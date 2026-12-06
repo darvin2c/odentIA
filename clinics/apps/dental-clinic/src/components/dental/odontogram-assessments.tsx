@@ -3,7 +3,7 @@ import {
   type ManualOdontogramPurpose,
   SIGNED_ODONTOGRAM_PURPOSE_LABELS,
   SIGNED_ODONTOGRAM_PURPOSE_SHORT,
-} from "@odentia/dental"
+} from "@clinics/dental"
 import {
   Button,
   buttonVariants,
@@ -13,20 +13,20 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
-} from "@odentia/ui"
-import { FormDrawer, useAppForm, useFormSurface } from "@odentia/ui-patterns"
+} from "@shared/ui"
+import { FormDrawer, useAppForm, useFormSurface } from "@shared/ui-patterns"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { Link } from "@tanstack/react-router"
 import { useId, useRef, useState } from "react"
 import { z } from "zod"
-import { usePermission } from "@odentia/clinic-app/lib/crm"
-import { fetchMyProfessionalProfile, registrationLabel } from "@odentia/clinic-app/lib/encounters"
-import { activeOrgLocale, activeOrgTimeZone } from "@odentia/clinic-app/lib/locale"
+import { usePermission } from "@clinics/clinic-app/lib/crm"
+import { fetchMyProfessionalProfile, registrationLabel } from "@clinics/clinic-app/lib/encounters"
+import { activeOrgLocale, activeOrgTimeZone } from "@clinics/clinic-app/lib/locale"
 import { fetchSignedOdontograms, signOdontogramApi } from "../../lib/dental/odontogram"
 import type { OdontogramAssessment, OdontogramEntry } from "../../lib/dental/odontogram"
 import { OdontogramDocument } from "./odontogram-document"
 import { useOdontogramNotation } from "./odontogram-notation"
-import { ProfessionalProfileDrawer } from "@odentia/clinic-app/components/professional-profile-drawer"
+import { ProfessionalProfileDrawer } from "@clinics/clinic-app/components/professional-profile-drawer"
 
 const MANUAL_OPTIONS: Record<ManualOdontogramPurpose, string> = {
   legal: SIGNED_ODONTOGRAM_PURPOSE_LABELS.legal,

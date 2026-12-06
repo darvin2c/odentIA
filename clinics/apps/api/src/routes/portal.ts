@@ -1,4 +1,4 @@
-import { withOrgContext } from "@odentia/db"
+import { withOrgContext } from "@clinics/db"
 import {
   clinicAddressOf,
   getPortalAccessSummary,
@@ -7,7 +7,7 @@ import {
   resendPortalAccess,
   revokePortalGrant,
   upsertPortalPolicy,
-} from "@odentia/services"
+} from "@clinics/services"
 import { type Context, Hono } from "hono"
 import { z } from "zod"
 import { canAccess, orgContextOf } from "../lib/context.js"

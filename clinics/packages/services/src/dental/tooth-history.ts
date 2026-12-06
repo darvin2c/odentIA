@@ -1,8 +1,8 @@
 import { isTooth } from "./site.js"
-import { DIAGNOSIS_VERIFICATION_LABELS, diagnosisCodeLabel, doneSessionWords, isDiagnosisVerification } from "@odentia/clinical"
-import { activeFindingsAsOf, type FindingDetails, isValidTooth, replacesOlder } from "@odentia/dental"
-import type { Db } from "@odentia/db"
-import { user } from "@odentia/db/schema/auth"
+import { DIAGNOSIS_VERIFICATION_LABELS, diagnosisCodeLabel, doneSessionWords, isDiagnosisVerification } from "@clinics/clinical"
+import { activeFindingsAsOf, type FindingDetails, isValidTooth, replacesOlder } from "@clinics/dental"
+import type { Db } from "@clinics/db"
+import { user } from "@clinics/db/schema/auth"
 import {
   clinicalFollowUp,
   diagnosisCatalog,
@@ -10,8 +10,8 @@ import {
   encounterDiagnosis,
   encounterProcedure,
   treatmentPlanItem,
-} from "@odentia/db/schema/clinical"
-import { odontogramEntry } from "@odentia/db/schema/dental"
+} from "@clinics/db/schema/clinical"
+import { odontogramEntry } from "@clinics/db/schema/dental"
 import { and, eq, inArray, or, sql } from "drizzle-orm"
 import { listPatientDocuments } from "../clinical.js"
 import { validation } from "../errors.js"

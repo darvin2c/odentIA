@@ -2,8 +2,8 @@ import type {
   RegistrationConfig,
   RegistrationFieldKey,
   RegistrationFieldMode,
-} from "@odentia/clinical"
-import { DEFAULT_REGISTRATION_CONFIG, registrationConfigSchema } from "@odentia/clinical"
+} from "@clinics/clinical"
+import { DEFAULT_REGISTRATION_CONFIG, registrationConfigSchema } from "@clinics/clinical"
 import {
   Alert,
   AlertDescription,
@@ -14,8 +14,8 @@ import {
   cn,
   ScrollArea,
   toast,
-} from "@odentia/ui"
-import { Switch } from "@odentia/ui/components/switch"
+} from "@shared/ui"
+import { Switch } from "@shared/ui/components/switch"
 import {
   EmptyState,
   PageHeader,
@@ -24,7 +24,7 @@ import {
   useAppForm,
   useFormSubmitError,
   SkeletonRegion,
-} from "@odentia/ui-patterns"
+} from "@shared/ui-patterns"
 import { useStore } from "@tanstack/react-form"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { createFileRoute, getRouteApi, Link } from "@tanstack/react-router"

@@ -3,7 +3,7 @@
  * Sale del nombre mientras la persona no la escriba a mano (issue 106).
  */
 
-import type { ClinicalProduct } from "@odentia/clinical"
+import type { ClinicalProduct } from "@clinics/clinical"
 import { PANEL_PRODUCT } from "./brand"
 
 /** Formato que acepta el servidor: minúsculas, números y guiones sueltos. */

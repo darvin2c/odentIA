@@ -16,7 +16,7 @@
  * Solo lecturas y sin dependencias de otros servicios: lo usan `finance.ts` e
  * `inventory.ts` sin ciclos.
  */
-import type { Db } from "@odentia/db"
+import type { Db } from "@clinics/db"
 import { sql, type SQL } from "drizzle-orm"
 import { at, bySpan, safeCents } from "./report-spans.js"
 

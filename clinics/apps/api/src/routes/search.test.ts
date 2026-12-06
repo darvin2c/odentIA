@@ -1,8 +1,8 @@
 // Testcontainers usa el socket Podman compartido en /mnt/wsl (ver rls.test.ts).
 process.env.DOCKER_HOST ??= "unix:///mnt/wsl/podman-sockets/odentia.sock"
 
-import { createAppDb, createOwnerDb, type Db } from "@odentia/db"
-import { type SearchEmbedder, type Storage, secretsKeyFromEnv } from "@odentia/services"
+import { createAppDb, createOwnerDb, type Db } from "@clinics/db"
+import { type SearchEmbedder, type Storage, secretsKeyFromEnv } from "@clinics/services"
 import { sql } from "drizzle-orm"
 import { migrate } from "drizzle-orm/postgres-js/migrator"
 import type { Context } from "hono"

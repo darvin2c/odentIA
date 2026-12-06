@@ -1,5 +1,5 @@
-import { Badge, Button, FieldGroup, Input, Label, toast } from "@odentia/ui"
-import { Switch } from "@odentia/ui/components/switch"
+import { Badge, Button, FieldGroup, Input, Label, toast } from "@shared/ui"
+import { Switch } from "@shared/ui/components/switch"
 import {
   ErrorState,
   FormDrawer,
@@ -7,7 +7,7 @@ import {
   submitErrorMessage,
   useAppForm,
   useFormSurface,
-} from "@odentia/ui-patterns"
+} from "@shared/ui-patterns"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { Check, CircleDashed, ExternalLink, KeyRound } from "lucide-react"
 import { type FormEvent, type ReactNode, useRef, useState } from "react"

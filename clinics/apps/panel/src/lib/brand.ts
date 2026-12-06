@@ -1,4 +1,4 @@
-import { type ClinicalProduct, isClinicalProduct, productWords } from "@odentia/clinical"
+import { type ClinicalProduct, isClinicalProduct, productWords } from "@clinics/clinical"
 
 /**
  * El producto de este panel (decisión 9 del issue 229): cada dominio tiene su

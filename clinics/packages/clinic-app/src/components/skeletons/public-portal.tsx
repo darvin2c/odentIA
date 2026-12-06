@@ -3,8 +3,8 @@
  * por cosa. Cada bloque se carga aparte y tiene su pieza; en `PortalSkeleton`,
  * que va antes de saber su alcance, ningún bloque dice aún su título.
  */
-import { cn, Skeleton } from "@odentia/ui"
-import { PageShell, SkeletonRegion } from "@odentia/ui-patterns"
+import { cn, Skeleton } from "@shared/ui"
+import { PageShell, SkeletonRegion } from "@shared/ui-patterns"
 
 /** Una línea de `text-sm` (20 px de alto). */
 function TextSm({ className }: { className?: string }) {

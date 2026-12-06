@@ -3,10 +3,10 @@
  * en WhatsApp y en la cuenta. La razón social solo respalda datos viejos.
  */
 import { randomUUID } from "node:crypto"
-import { brandPalette } from "@odentia/clinical"
-import { withOrgContext } from "@odentia/db"
-import { organization } from "@odentia/db/schema/auth"
-import { auditEvent, orgProfile } from "@odentia/db/schema/org"
+import { brandPalette } from "@clinics/clinical"
+import { withOrgContext } from "@clinics/db"
+import { organization } from "@clinics/db/schema/auth"
+import { auditEvent, orgProfile } from "@clinics/db/schema/org"
 import { and, eq, like } from "drizzle-orm"
 import { expect, it } from "vitest"
 import { findClinicName } from "./automation-routing.js"

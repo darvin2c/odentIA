@@ -8,7 +8,7 @@
  * Añadir no ejecuta ni cobra, y no se elige plan: va al plan abierto de la persona, que se crea
  * solo con la primera indicación.
  */
-import { budgetAnswerLine, budgetOptionLabel, formatMoney, isLeftOut, moneyTotalsText } from "@odentia/clinical"
+import { budgetAnswerLine, budgetOptionLabel, formatMoney, isLeftOut, moneyTotalsText } from "@clinics/clinical"
 import {
   Badge,
   Button,
@@ -19,14 +19,14 @@ import {
   CollapsibleTrigger,
   FieldLabel,
   toast,
-} from "@odentia/ui"
+} from "@shared/ui"
 import {
   LoadingState,
   submitErrorMessage,
   submitForm,
   useAppForm,
   useFormSubmitError,
-} from "@odentia/ui-patterns"
+} from "@shared/ui-patterns"
 import { useStore } from "@tanstack/react-form"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { ChevronDown } from "lucide-react"

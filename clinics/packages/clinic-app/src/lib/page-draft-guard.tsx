@@ -1,4 +1,4 @@
-import { type KeptInPage, UnsavedDialog, useDraftBlocker } from "@odentia/ui-patterns"
+import { type KeptInPage, UnsavedDialog, useDraftBlocker } from "@shared/ui-patterns"
 import { useEffect, useRef, useState } from "react"
 
 /** Compara valores de formulario, no metadatos de interacción ni orden de claves. */

@@ -1,4 +1,4 @@
-import { normalizeSearchText } from "@odentia/ui-patterns"
+import { normalizeSearchText } from "@shared/ui-patterns"
 import { linkFromText } from "./brand"
 
 /**

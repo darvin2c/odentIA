@@ -7,10 +7,10 @@ import {
   isSelectableDiagnosisSystem,
   normalizeExchangeRate,
   type SelectableDiagnosisSystem,
-} from "@odentia/clinical"
-import type { Db } from "@odentia/db"
-import { user } from "@odentia/db/schema/auth"
-import { auditEvent, orgProfile } from "@odentia/db/schema/org"
+} from "@clinics/clinical"
+import type { Db } from "@clinics/db"
+import { user } from "@clinics/db/schema/auth"
+import { auditEvent, orgProfile } from "@clinics/db/schema/org"
 import { eq, sql } from "drizzle-orm"
 import { type OrgTaxInput, taxColumnsFor } from "./clinic-taxes.js"
 import { invalidField, notFound, ServiceError } from "./errors.js"

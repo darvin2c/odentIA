@@ -3,8 +3,8 @@
  * servidor (también de lo que se cobra por sesión) y el formato regional de
  * la clínica, y su respuesta devuelve el presupuesto con esos mismos campos.
  */
-import { withOrgContext } from "@odentia/db"
-import { portalLink } from "@odentia/db/schema/portal"
+import { withOrgContext } from "@clinics/db"
+import { portalLink } from "@clinics/db/schema/portal"
 import { createHash, randomBytes } from "node:crypto"
 import { sql } from "drizzle-orm"
 import { expect, it } from "vitest"

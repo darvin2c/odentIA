@@ -1,4 +1,4 @@
-import { cn } from "@odentia/ui"
+import { cn } from "@shared/ui"
 import type { AreaNavEntry, PatientSectionId } from "../../lib/patient-areas"
 
 /**
