@@ -182,7 +182,7 @@ Título: `tipo(scope): lo que cambia para la persona`. Cuerpo en palabras simple
 ## Al desplegar
 ```
 
-«Cómo se ve» lleva las capturas de la etapa 7, una fila por pantalla con 1440 y 390 lado a lado. Es obligatorio si cambia o se agrega una pantalla; si no cambia ninguna, dice «Sin pantallas nuevas ni cambiadas». GitHub no deja subir imágenes desde la consola: se suben a la rama huérfana `capturas` del repositorio, en la carpeta `pr-<número>/` (`git worktree add` de esa rama en el scratchpad, copiar, commit y push; nunca a la rama del PR), y se enlazan con `https://github.com/<repo>/raw/capturas/pr-<número>/<archivo>.png`. Después de editar el PR, se abre cada enlace para comprobar que carga.
+«Cómo se ve» lleva las capturas de la etapa 7, una fila por pantalla con 1440 y 390 lado a lado. Es obligatorio si cambia o se agrega una pantalla; si no cambia ninguna, dice «Sin pantallas nuevas ni cambiadas». GitHub no deja subir imágenes desde la consola: se suben a una rama huérfana propia, `capturas/<nombre de la rama del PR>` (`git worktree add --detach` en el scratchpad, `git checkout --orphan`, copiar, commit y push; nunca a la rama del PR), con nombres `01-<pantalla>-1440.png`, y se enlazan con `https://github.com/<repo>/raw/capturas/<rama>/<archivo>.png`. Después de editar el PR, se abre cada enlace para comprobar que carga.
 
 «Cómo se probó» dice lo ejecutado y lo que no, con el resumen de la pasada y lo que contestó la Ayuda sobre lo nuevo. Nada simulado cuenta como prueba de que funciona con un proveedor real, ni la mesa o la QA como prueba de que una clínica real lo encuentre fácil. «Al desplegar» dice la migración y todo paso a mano. El PR enlaza el lienzo, si lo hay.
 
