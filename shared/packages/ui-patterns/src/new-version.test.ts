@@ -3,6 +3,7 @@ import { toast } from "@odentia/ui"
 import { describe, expect, it, vi } from "vitest"
 
 vi.mock("@odentia/ui", () => ({ toast: vi.fn() }))
+
 import { watchNewVersion } from "./new-version"
 
 describe("versión nueva", () => {
