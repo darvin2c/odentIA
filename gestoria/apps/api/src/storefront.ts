@@ -33,7 +33,8 @@ import { variantPrices } from "./orders.js"
 import { autoUnit, autoUnitCents } from "./pricing.js"
 import { promotionStateOf } from "./promotions.js"
 import { returnPolicyIn } from "./return-cases.js"
-import { customerPolicy, ruleWords } from "./return-policy.js"
+import { basisOf, policyBasisIn, policyFacts, shownPages } from "./policy-pages.js"
+import { customerPolicy, customerWarranty, ruleWords } from "./return-policy.js"
 import { soldRulesIn } from "./return-rules.js"
 import { COLLECTION_RANK } from "./settings.js"
 import { dateWords, valueText } from "./sofi/product-sheet.js"
@@ -191,6 +192,13 @@ export async function storefrontStoreIn(
   const returns = policy.adopted
     ? customerPolicy(policy.policy, policy.rules, { currency: shop!.currency, tripCents: null })
     : null
+  // Sus dos páginas (tablero 07): el texto largo, si sigue siendo cierto, y los productos con otra
+  // garantía. `pagesStale`: el texto de la IA es de otra política y hay que volver a escribirlo.
+  const basis = policy.adopted ? await policyBasisIn(db, storeId) : null
+  const facts = basis ? policyFacts(basis) : null
+  const policyPages = basis && facts ? shownPages(basis.pageText, facts) : null
+  const pagesStale =
+    !!basis && !!facts && basis.pageText?.by !== "person" && basis.pageText?.basis !== basisOf(facts)
   const categoryRows = await db
     .select({ category: product.category })
     .from(product)
@@ -247,6 +255,11 @@ export async function storefrontStoreIn(
       : null,
     /** Las cuatro líneas que lee la clienta (nulo: la tienda todavía no eligió su política). */
     returns,
+    /** El texto largo de «Cambios y devoluciones» y «Garantía»; nulo cada uno: solo el resumen. */
+    policyPages,
+    /** Los productos a la venta con otra garantía que la de la tienda (la suya o ninguna). */
+    warrantyExceptions: basis?.exceptions ?? [],
+    pagesStale,
     /** Con qué se paga ya, al tocar «Pagar ahora» (no lo que se paga al recibir). */
     payNow: payments
       .filter((p) => p.collection !== "on_delivery")
@@ -399,6 +412,8 @@ export async function showcaseIn(
       variants: shown,
       answers: answers.map((a) => ({ question: a.question, answer: a.answer! })),
       warranty: storefrontWarranty(resolveWarranty(row, await storeWarrantyIn(db, storeId))),
+      /** Su garantía como la lee la clienta en «Garantía · Si te llegó fallado» (tablero 04). */
+      customerWarranty: await productWarrantyIn(db, storeId, row),
       /** «Este producto: “solo cerrada y con su sello”»: su regla de cambios, si tiene otra. */
       returnRule: await productReturnRuleIn(db, storeId, row),
       facts: template
@@ -676,13 +691,18 @@ export async function publicCatalog(
   ownerDb: Db,
   storage: Storage | null | undefined,
   link: string,
+  /** Si el texto de sus páginas quedó de otra política: quien llama lo vuelve a escribir. */
+  onStalePages?: (storeId: string) => void,
 ) {
   if (!/^[a-z0-9-]{3,63}$/.test(link)) return null
   const [found] = await ownerDb
     .select({ storeId: storeLink.storeId })
     .from(storeLink)
     .where(eq(storeLink.name, link))
-  return found ? catalogIn(ownerDb, storage, found.storeId, PUBLIC_LINK_SECONDS) : null
+  if (!found) return null
+  const catalog = await catalogIn(ownerDb, storage, found.storeId, PUBLIC_LINK_SECONDS)
+  if (catalog.store.pagesStale) onStalePages?.(found.storeId)
+  return catalog
 }
 
 /**
@@ -757,6 +777,23 @@ export async function previewShowcase(
 ) {
   return inStore(appDb, person, storeId, "catalog.view", (tx) =>
     showcaseIn(tx, storage, storeId, productId, APP_LINK_SECONDS),
+  )
+}
+
+/** La garantía de un producto en la tienda en línea, solo si la tienda ya usa su política. */
+async function productWarrantyIn(
+  db: Db,
+  storeId: string,
+  row: Parameters<typeof resolveWarranty>[0] & { name: string },
+) {
+  const policy = await returnPolicyIn(db, storeId)
+  if (!policy.adopted) return null
+  const [shop] = await db.select({ currency: store.currency }).from(store).where(eq(store.id, storeId))
+  return customerWarranty(
+    policy.policy,
+    row.name,
+    resolveWarranty(row, await storeWarrantyIn(db, storeId)),
+    { currency: shop?.currency ?? "PEN", tripCents: null },
   )
 }
 

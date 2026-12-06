@@ -50,6 +50,7 @@ import {
   type CaseWay,
   caseName,
   caseRows,
+  faultKindOptions,
   KIND_OPTIONS,
   MOTIVE_OPTIONS,
   OUTCOME_OPTIONS,
@@ -60,6 +61,7 @@ import {
   requestBody,
   viaOf,
   WANTS_OPTIONS,
+  warrantyWords,
   WAY_OPTIONS,
 } from "../lib/return-cases"
 import { NOT_EXCHANGED_OPTIONS } from "../lib/return-policy"
@@ -1193,6 +1195,15 @@ export function RequestCase({ order }: { order: OrderDetail }) {
   })
   const shown = ready ? preview.data : undefined
   const check = shown?.check ?? null
+  // «Vino fallado» se pide por garantía: se dice qué se le da, no «cambio o devolución». Sin garantía
+  // en ese producto, sigue el pedido de siempre (y la excepción con su motivo).
+  const byWarranty = values.motive === "fault" && check?.outside?.code !== "no_warranty"
+  const faultOffer = shown?.faultOffer
+  // Si la tienda solo cambia lo fallado, la devolución ya no es de las opciones: queda el cambio.
+  useEffect(() => {
+    if (byWarranty && faultOffer === "exchange_only" && form.state.values.kind === "return")
+      form.setFieldValue("kind", "exchange")
+  }, [byWarranty, faultOffer, form])
 
   // Lo que la vista previa no pudo evaluar se dice en su campo, como al pedir; se va al corregirlo.
   const previewed = useRef(new Set<string>())
@@ -1263,13 +1274,18 @@ export function RequestCase({ order }: { order: OrderDetail }) {
       isLoading={sellable.isPending && values.kind === "exchange"}
       title="Pedir un cambio o devolución"
       description={`Del pedido entregado ${order.number}: no se toca. Lo que se lleva va en un pedido nuevo, enlazado a este.`}
-      submitLabel={values.kind === "exchange" ? "Pedir el cambio" : "Pedir la devolución"}
+      submitLabel={
+        byWarranty
+          ? "Pedir por garantía"
+          : values.kind === "exchange"
+            ? "Pedir el cambio"
+            : "Pedir la devolución"
+      }
     >
       {sellable.isError ? (
         <ErrorState error={sellable.error} onRetry={() => void sellable.refetch()} />
       ) : null}
       <FieldGroup>
-        {chips("kind", "¿Qué pide?", KIND_OPTIONS)}
         <form.AppField name="back" mode="array">
           {(list) => (
             <list.Group legend="¿Qué vuelve?">
@@ -1316,6 +1332,9 @@ export function RequestCase({ order }: { order: OrderDetail }) {
           )}
         </form.AppField>
         {chips("motive", "¿Por qué?", MOTIVE_OPTIONS)}
+        {byWarranty
+          ? chips("kind", "Por garantía, ¿qué le das?", faultKindOptions(faultOffer))
+          : chips("kind", "¿Qué pide?", KIND_OPTIONS)}
         <form.AppField name="said">
           {(field) => (
             <field.TextareaField
@@ -1472,10 +1491,22 @@ export function RequestCase({ order }: { order: OrderDetail }) {
             {check ? (
               <span className="flex flex-wrap items-center gap-2">
                 <Badge variant={check.inside ? "success" : "outline"}>
-                  {check.inside ? "Dentro de tu política" : "Fuera de tu política"}
+                  {check.fault && check.inside
+                    ? "Dentro de la garantía"
+                    : check.inside
+                      ? "Dentro de tu política"
+                      : check.outside?.code === "past_deadline" && check.fault
+                        ? "Fuera de la garantía"
+                        : "Fuera de tu política"}
                 </Badge>
                 {check.outside ? <span>{check.outside.text}</span> : null}
               </span>
+            ) : null}
+            {check?.fault && check.inside ? (
+              <p>
+                {[...backProducts].join(", ")} · garantía de {warrantyWords(check.limitDays)}, va en
+                el día {check.days}.
+              </p>
             ) : null}
             {shown.card ? <p>{shown.card}</p> : null}
             {loose.length ? <p className="text-warning">{loose.join(" ")}</p> : null}

@@ -275,7 +275,7 @@ describe("las cinco tiendas (tablero 11) y lo que lee su clienta", () => {
     expect(plain(a)).toEqual([
       "✓ Cambio · hasta 7 días. El envío del cambio lo pagas tú: lo mismo que tu envío normal. Si lo traes a la tienda, no pagas nada.",
       "✕ Devolución. No hacemos devoluciones.",
-      "✓ Si vino fallado · hasta 30 días. Tú eliges: te lo cambiamos o te devolvemos tu dinero. El envío lo ponemos nosotros.",
+      "✓ Garantía · 30 días. Tú eliges: te lo cambiamos o te devolvemos tu dinero. El envío lo ponemos nosotros.",
     ])
     expect(read(a).headline).toBe("Cambio hasta 7 días")
     // 28 · pide la 38 con recojo: paga S/ 12 en el enlace; si lo trae, nada; su dinero, no.
@@ -442,7 +442,9 @@ describe("lo que cita Sofi y lo que lee la clienta", () => {
     expect(lines[2]).toBe(
       "✓ Devolución · hasta 7 días. Nos lo devuelves y te queda lo que pagaste por el producto como saldo a favor para otra compra (vale 6 meses). Si lo recogemos en tu casa, el envío del recojo se descuenta de tu saldo.",
     )
-    expect(lines[3]).toMatch(/^✓ Si vino fallado · hasta 30 días\./)
+    const fault = lines.indexOf("Si te llegó fallado:")
+    expect(fault).toBeGreaterThan(2)
+    expect(lines[fault + 1]).toMatch(/^✓ Garantía · 30 días\./)
     const all = lines.join(" ")
     expect(all).toContain("lo mandas por una empresa de envíos")
     expect(all).not.toMatch(/\blink\b|agencia|provincia/i)
@@ -477,6 +479,7 @@ describe("lo que cita Sofi y lo que lee la clienta", () => {
         refundOn: true,
         refundDays: 15,
         refundPickup: "customer",
+        returnMoney: "credit",
       }),
     ).toMatchObject({ returnMoney: "choice", returnDays: 7 })
   })

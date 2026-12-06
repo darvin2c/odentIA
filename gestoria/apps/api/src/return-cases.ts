@@ -11,6 +11,7 @@ import {
   type PaymentLinkProvider,
   PHOTO_TYPES,
   type PhotoType,
+  type PolicyPageText,
   type PolicyPart,
   product,
   RETURN_CASE_KINDS,
@@ -117,6 +118,15 @@ import {
 import { openSecret } from "./secrets.js"
 import { DEFAULT_CHOICES } from "./sofi/options.js"
 import { returnRulesIn, soldRulesIn } from "./return-rules.js"
+import {
+  basisOf,
+  missingOf,
+  type pageTextInput,
+  pagesFailed,
+  pagesWriting,
+  policyBasisIn,
+  policyFacts,
+} from "./policy-pages.js"
 import { recordReturn } from "./stock.js"
 import { creditExpiry, creditWords, leaveCreditIn } from "./store-credit.js"
 import { inStore, StoreError } from "./stores.js"
@@ -190,7 +200,10 @@ export async function returnPolicyIn(tx: Db, storeId: string): Promise<StorePoli
     .where(eq(storeReturnPolicy.storeId, storeId))
   const rules = await returnRulesIn(tx, storeId)
   if (!row) {
-    const [ways, categories] = await Promise.all([storeWaysIn(tx, storeId), categoriesIn(tx, storeId)])
+    const [ways, categories] = await Promise.all([
+      storeWaysIn(tx, storeId),
+      categoriesIn(tx, storeId),
+    ])
     return {
       policy: proposalFor(
         ways,
@@ -291,6 +304,24 @@ async function policyScreenIn(tx: Db, storeId: string) {
     approver: approver ? ("person" as const) : ("sofi" as const),
     customer: customerPolicy(current.policy, current.rules, { currency, tripCents: null }),
     noteProblem: noteProblem(current.policy),
+    pages: await pagesScreenIn(tx, storeId),
+  }
+}
+
+/**
+ * «Así lo lee tu clienta» (tablero 08): el texto de las dos páginas, si es de la política de hoy, y lo
+ * que la clienta va a preguntar y la política no dice.
+ */
+async function pagesScreenIn(tx: Db, storeId: string) {
+  const basis = await policyBasisIn(tx, storeId)
+  if (!basis) return { text: null, current: false, missing: [] as string[], failed: false }
+  const now = basisOf(policyFacts(basis))
+  return {
+    text: basis.pageText,
+    current: basis.pageText?.basis === now,
+    missing: missingOf(basis.policy),
+    /** La IA no pudo escribir las de la política de hoy: se reintenta sola en unos minutos. */
+    failed: pagesFailed(storeId, now) && !pagesWriting(storeId),
   }
 }
 
@@ -304,43 +335,45 @@ async function onSaleCountIn(tx: Db, storeId: string): Promise<number> {
 }
 
 /**
- * Las reglas que le proponemos por su catálogo (tablero 05): ropa interior y de baño sin cambio ni
- * devolución; maquillaje y cuidado de la piel, «solo cerrado y con su sello»; lo de oferta, solo
- * cambio o saldo a favor. Cada una dice de dónde sale. Las que ya tiene no se proponen.
+ * Las reglas que le proponemos por su catálogo: ropa interior y de baño sin cambio ni devolución, y
+ * lo de oferta, solo cambio. Solo con las tres que siempre se cumplen (lienzo «Cambios y
+ * devoluciones: estudio y propuesta», tablero 06): «cerrado y con su sello» ya lo dice «Cómo lo
+ * devuelve». Cada una dice de dónde sale. Las que ya tiene no se proponen.
  */
 function ruleSuggestions(
   categories: { name: string; products: number }[],
   onSale: number,
   rules: ReturnRule[],
 ) {
+  const fold = (text: string | null) =>
+    (text ?? "").normalize("NFD").replace(/\p{M}/gu, "").toLocaleLowerCase("es").trim()
   const has = (name: string) =>
-    rules.some((r) => r.target === "category" && r.category?.toLowerCase() === name.toLowerCase())
+    rules.some((r) => r.target === "category" && fold(r.category) === fold(name))
   const pick = (pattern: RegExp) => categories.filter((c) => pattern.test(c.name) && !has(c.name))
   const out: {
     why: string
-    rules: { target: "category" | "on_sale"; category: string | null; kind: ReturnRule["kind"]; condition: string | null }[]
+    rules: {
+      target: "category" | "on_sale"
+      category: string | null
+      kind: ReturnRule["kind"]
+      condition: string | null
+    }[]
   }[] = []
   const intimate = pick(/interior|baño|bano|lencer|bikini|traje de baño/i)
   if (intimate.length)
     out.push({
       why: `Tienes ${intimate.reduce((n, c) => n + c.products, 0)} productos en ${listOf(intimate.map((c) => `«${c.name}»`))}`,
-      rules: intimate.map((c) => ({ target: "category" as const, category: c.name, kind: "none" as const, condition: null })),
-    })
-  const beauty = pick(/maquill|cosm[eé]t|piel|crema|perfum|skin/i)
-  if (beauty.length)
-    out.push({
-      why: `Tienes ${beauty.reduce((n, c) => n + c.products, 0)} productos en ${listOf(beauty.map((c) => `«${c.name}»`))}`,
-      rules: beauty.map((c) => ({
+      rules: intimate.map((c) => ({
         target: "category" as const,
         category: c.name,
-        kind: "condition" as const,
-        condition: "Solo cerrado y con su sello.",
+        kind: "none" as const,
+        condition: null,
       })),
     })
   if (onSale > 0 && !rules.some((r) => r.target === "on_sale"))
     out.push({
       why: `Tienes ${onSale} ${onSale === 1 ? "producto" : "productos"} con precio de oferta`,
-      rules: [{ target: "on_sale", category: null, kind: "exchange_or_credit", condition: null }],
+      rules: [{ target: "on_sale", category: null, kind: "exchange_only", condition: null }],
     })
   return out
 }
@@ -353,7 +386,10 @@ export async function previewReturnPolicy(
   input: z.infer<typeof policyInput>,
 ) {
   return inStore(appDb, person, storeId, "settings", async (tx) => {
-    const [{ currency }, rules] = await Promise.all([storeRow(tx, storeId), returnRulesIn(tx, storeId)])
+    const [{ currency }, rules] = await Promise.all([
+      storeRow(tx, storeId),
+      returnRulesIn(tx, storeId),
+    ])
     return {
       customer: customerPolicy(input, rules, { currency, tripCents: null }),
       fields: policyProblem(input) ?? {},
@@ -417,8 +453,40 @@ export async function saveReturnPolicy(
 }
 
 /**
- * Cambia «Productos con otra regla» (toda la lista, en su orden). La regla se copia en cada venta
- * desde ahora: lo ya vendido conserva la regla con que se vendió.
+ * «Editar el texto» (tablero 08): lo que corrigió la persona queda como suyo, firmado con la política de
+ * hoy. Desde ahí no se vuelve a escribir solo; si después cambia la política, la pantalla le avisa.
+ */
+export async function savePageText(
+  appDb: Db,
+  person: Person,
+  storeId: string,
+  input: z.infer<typeof pageTextInput>,
+) {
+  return inStore(appDb, person, storeId, "settings", async (tx) => {
+    const basis = await policyBasisIn(tx, storeId)
+    if (!basis)
+      throw new StoreError(409, "CONFLICT", "Guarda tu política antes de escribir sus páginas")
+    const text: PolicyPageText = {
+      returns: input.returns,
+      warranty: input.warranty,
+      by: "person",
+      basis: basisOf(policyFacts(basis)),
+      missing: missingOf(basis.policy),
+      writtenBy: person.userId,
+      writtenAt: new Date().toISOString(),
+    }
+    await tx
+      .update(storeReturnPolicy)
+      .set({ pageText: text })
+      .where(eq(storeReturnPolicy.storeId, storeId))
+    return policyScreenIn(tx, storeId)
+  })
+}
+
+/**
+ * Cambia «Productos con otra regla» (toda la lista, en su orden; una por destino). La de un producto o
+ * una categoría se copia en cada venta desde ahora; la de oferta y las de antes se leen al pedir el
+ * cambio, así que valen también para lo ya vendido.
  */
 export async function saveReturnRules(
   appDb: Db,
@@ -757,14 +825,19 @@ interface CaseStore {
 }
 
 async function caseStoreIn(tx: Db, storeId: string, now: Date): Promise<CaseStore> {
-  const [{ policy, rules, adopted }, personApproves, { name, currency }, { timeZone, today }, couriers] =
-    await Promise.all([
-      returnPolicyIn(tx, storeId),
-      personApprovesIn(tx, storeId),
-      storeRow(tx, storeId),
-      storeClockIn(tx, storeId, now),
-      courierNamesIn(tx, storeId),
-    ])
+  const [
+    { policy, rules, adopted },
+    personApproves,
+    { name, currency },
+    { timeZone, today },
+    couriers,
+  ] = await Promise.all([
+    returnPolicyIn(tx, storeId),
+    personApprovesIn(tx, storeId),
+    storeRow(tx, storeId),
+    storeClockIn(tx, storeId, now),
+    courierNamesIn(tx, storeId),
+  ])
   return { policy, rules, adopted, personApproves, name, currency, timeZone, today, couriers }
 }
 
@@ -834,7 +907,9 @@ function cardText(
       ? take.productName === back.productName
         ? `${back.variantName.split(" · ").at(-1)} → ${take.variantName.split(" · ").at(-1)}`
         : `${back.productName} → ${take.productName}`
-      : joinByVariant(priced.back).map((b) => itemName(b.productName, b.variantName, b.quantity)).join(", ")
+      : joinByVariant(priced.back)
+          .map((b) => itemName(b.productName, b.variantName, b.quantity))
+          .join(", ")
   const plata =
     check.dueCents > 0
       ? `${money(check.dueCents)} por cobrar`
@@ -1406,7 +1481,7 @@ function casePathOf(
       ? "Saldo a favor o su dinero"
       : check.money === "store_credit"
         ? "Saldo a favor"
-      : "Dinero devuelto"
+        : "Dinero devuelto"
     : null
   const final = kase.kind === "exchange" && !money ? "Cambio enviado" : (money ?? "Cerrado")
   const back =
@@ -1510,15 +1585,15 @@ function casePathOf(
               ? { name: "gestorIA", when: "Al revisar" }
               : final === "Saldo a favor o su dinero"
                 ? { name: "Una persona", when: "Al revisar, con lo que elija" }
-              : {
-                  name: ctx.paidByLink ? "La pasarela" : "Una persona",
-                  when:
-                    check?.moneyWhen === "fault_photo"
-                      ? "Al aprobar"
-                      : check?.moneyWhen === "on_pickup"
-                        ? "Al recoger"
-                        : "Después de revisar",
-                },
+                : {
+                    name: ctx.paidByLink ? "La pasarela" : "Una persona",
+                    when:
+                      check?.moneyWhen === "fault_photo"
+                        ? "Al aprobar"
+                        : check?.moneyWhen === "on_pickup"
+                          ? "Al recoger"
+                          : "Después de revisar",
+                  },
     },
   ]
   if (rejected)
@@ -2662,6 +2737,7 @@ export async function previewCaseIn(
       problems: result.fields,
       approver: "persona" as const,
       policy,
+      faultOffer: store.policy.faultOffer,
     }
   const check = checkPolicy(store.policy, result.priced.facts, store.adopted)
   const approver: "persona" | "sofi" =
@@ -2689,6 +2765,7 @@ export async function previewCaseIn(
     problems: null,
     approver,
     policy,
+    faultOffer: store.policy.faultOffer,
   }
 }
 

@@ -435,10 +435,12 @@ import {
   requestCase,
   returnPolicyScreen,
   reviewCase,
+  savePageText,
   saveReturnPolicy,
   saveReturnRules,
 } from "./return-cases.js"
 import { policyInput, policySaveInput, rulesInput } from "./return-policy.js"
+import { pageTextInput, refreshPages, refreshPagesLater } from "./policy-pages.js"
 import {
   changeZone,
   configOverview,
@@ -911,6 +913,8 @@ export function createApp(deps: AppDeps) {
       console.error("gestoria-api: Sofi no pudo decir la respuesta", error),
     )
   }
+  // La IA que escribe las páginas de la política en la tienda en línea: el modelo de las fotos.
+  const pagesModel = deps.photosModel ?? null
   const ai: PhotoAi = {
     model: deps.photosModel ?? null,
     storage: deps.storage,
@@ -1293,7 +1297,9 @@ export function createApp(deps: AppDeps) {
     c.header("access-control-allow-origin", "*")
     const limited = showcaseTooMany(c)
     if (limited) return limited
-    const catalog = await publicCatalog(deps.ownerDb, deps.storage, c.req.param("link"))
+    const catalog = await publicCatalog(deps.ownerDb, deps.storage, c.req.param("link"), (id) =>
+      refreshPagesLater(deps.ownerDb, pagesModel, id),
+    )
     c.header("x-content-type-options", "nosniff")
     if (!catalog) return c.json(errorBody(c, "NOT_FOUND", "No encontramos esa tienda"), 404)
     c.header("cache-control", "public, max-age=300")
@@ -3150,20 +3156,47 @@ export function createApp(deps: AppDeps) {
   })
   // La política de cambios y devoluciones (Configuración › Vender): la que le proponemos, lo que leerá
   // la clienta mientras se edita, guardarla (una parte o «Usar esta política») y sus reglas.
-  app.get("/api/stores/:id/return-policy", async (c) =>
-    c.json(await returnPolicyScreen(deps.appDb, c.get("person"), c.req.param("id"))),
-  )
+  // El texto de las páginas de la tienda (tablero 08): se vuelve a escribir solo, después de
+  // responder, cuando la política cambió y el texto es de la IA.
+  const withPages = <T extends { pages: object }>(storeId: string, screen: T) => {
+    refreshPagesLater(deps.ownerDb, pagesModel, storeId)
+    return { ...screen, pages: { ...screen.pages, ai: pagesModel !== null } }
+  }
+  app.get("/api/stores/:id/return-policy", async (c) => {
+    const id = c.req.param("id")
+    return c.json(withPages(id, await returnPolicyScreen(deps.appDb, c.get("person"), id)))
+  })
+  // «Escribir de nuevo»: la IA vuelve a escribir las dos páginas, aunque la persona las haya corregido.
+  app.post("/api/stores/:id/return-policy/pages/write", async (c) => {
+    const id = c.req.param("id")
+    const person = c.get("person")
+    await returnPolicyScreen(deps.appDb, person, id)
+    if (!pagesModel)
+      return c.json(errorBody(c, "AI_UNAVAILABLE", "La IA no está disponible ahora. Intenta más tarde."), 503)
+    const { written } = await refreshPages(deps.ownerDb, pagesModel, id, { force: true })
+    if (!written)
+      return c.json(errorBody(c, "AI_FAILED", "La IA no pudo escribirlo ahora. Intenta de nuevo."), 502)
+    return c.json(withPages(id, await returnPolicyScreen(deps.appDb, person, id)))
+  })
+  // «Editar el texto»: lo que corrige la persona queda tal cual; no se vuelve a escribir solo.
+  app.put("/api/stores/:id/return-policy/pages", async (c) => {
+    const input = await bodyOf(c, pageTextInput)
+    const id = c.req.param("id")
+    return c.json(withPages(id, await savePageText(deps.appDb, c.get("person"), id, input)))
+  })
   app.post("/api/stores/:id/return-policy/preview", async (c) => {
     const input = await bodyOf(c, policyInput)
     return c.json(await previewReturnPolicy(deps.appDb, c.get("person"), c.req.param("id"), input))
   })
   app.put("/api/stores/:id/return-policy", async (c) => {
     const input = await bodyOf(c, policySaveInput)
-    return c.json(await saveReturnPolicy(deps.appDb, c.get("person"), c.req.param("id"), input))
+    const id = c.req.param("id")
+    return c.json(withPages(id, await saveReturnPolicy(deps.appDb, c.get("person"), id, input)))
   })
   app.put("/api/stores/:id/return-policy/rules", async (c) => {
     const input = await bodyOf(c, rulesInput)
-    return c.json(await saveReturnRules(deps.appDb, c.get("person"), c.req.param("id"), input))
+    const id = c.req.param("id")
+    return c.json(withPages(id, await saveReturnRules(deps.appDb, c.get("person"), id, input)))
   })
   // «Anotar la devolución»: el dinero que la tienda devolvió de lo que sobra, con su medio.
   app.post("/api/stores/:id/orders/:orderId/return", async (c) => {
