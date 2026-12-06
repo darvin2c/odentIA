@@ -10,11 +10,9 @@ import { Strike } from "@tiptap/extension-strike"
 import { Text } from "@tiptap/extension-text"
 import { Placeholder, UndoRedo } from "@tiptap/extensions"
 import { EditorContent, useEditor, useEditorState } from "@tiptap/react"
-import { cn } from "cn"
-import { ListIcon, ListOrderedIcon, Redo2Icon, Undo2Icon } from "lucide-react"
 import * as React from "react"
 import { EditorFrame, type FormattedTextEditorProps, type FormattedTextProfile } from "./formatted-text-editor.js"
-import { toggleVariants } from "./toggle.js"
+import { EDITABLE, PRESSABLE, TOOLBAR_CLASS, TOOLS, ToolContent, toolClass } from "./formatted-text-toolbar.js"
 
 /*
  * El editor limitado. Lo que no está en la lista de extensiones no existe: un título, un color,
@@ -64,107 +62,6 @@ function allowed(doc: DocNode, profile: FormattedTextProfile): JSONContent {
   return clean(doc) as JSONContent
 }
 
-const EDITABLE = cn(
-  "min-h-24 w-full px-3 py-3 outline-none",
-  "[&_p+p]:mt-2 [&_ul]:my-1 [&_ul]:list-disc [&_ul]:pl-5 [&_ol]:my-1 [&_ol]:list-decimal [&_ol]:pl-5 [&_li]:my-0.5 [&_strong]:font-semibold",
-  "[&_p.is-editor-empty:first-child]:before:pointer-events-none [&_p.is-editor-empty:first-child]:before:float-left [&_p.is-editor-empty:first-child]:before:h-0 [&_p.is-editor-empty:first-child]:before:text-muted-foreground [&_p.is-editor-empty:first-child]:before:content-[attr(data-placeholder)]",
-)
-
-/** La letra del botón en español: N de negrita, C de cursiva, T de tachado. */
-const Letter = ({ className, children }: { className: string; children: string }) => (
-  <span aria-hidden className={cn("inline-block w-4 text-center text-[0.95rem] leading-none", className)}>
-    {children}
-  </span>
-)
-
-interface Tool {
-  key: string
-  label: string
-  shortcut: string
-  icon: React.ReactNode
-  /** Texto a la vista desde la tableta («Lista»); en el teléfono, solo el ícono. */
-  text?: string
-  active: (editor: Editor) => boolean
-  run: (editor: Editor) => void
-  profiles: readonly FormattedTextProfile[]
-  /** Solo desde la tableta: en el teléfono el teclado ya lo tiene. */
-  wide?: boolean
-}
-
-const mod = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform) ? "⌘" : "Ctrl"
-
-const TOOLS: readonly Tool[] = [
-  {
-    key: "bold",
-    label: "Negrita",
-    shortcut: `${mod}+B`,
-    icon: <Letter className="font-bold">N</Letter>,
-    active: (e) => e.isActive("bold"),
-    run: (e) => e.chain().focus().toggleBold().run(),
-    profiles: ["whatsapp"],
-  },
-  {
-    key: "italic",
-    label: "Cursiva",
-    shortcut: `${mod}+I`,
-    icon: <Letter className="font-serif italic">C</Letter>,
-    active: (e) => e.isActive("italic"),
-    run: (e) => e.chain().focus().toggleItalic().run(),
-    profiles: ["whatsapp"],
-  },
-  {
-    key: "strike",
-    label: "Tachado",
-    shortcut: `${mod}+Mayús+S`,
-    icon: <Letter className="line-through">T</Letter>,
-    active: (e) => e.isActive("strike"),
-    run: (e) => e.chain().focus().toggleStrike().run(),
-    profiles: ["whatsapp"],
-  },
-  {
-    key: "bulletList",
-    label: "Lista",
-    shortcut: `${mod}+Mayús+8`,
-    icon: <ListIcon aria-hidden />,
-    text: "Lista",
-    active: (e) => e.isActive("bulletList"),
-    run: (e) => e.chain().focus().toggleBulletList().run(),
-    profiles: ["whatsapp", "list"],
-  },
-  {
-    key: "orderedList",
-    label: "Lista numerada",
-    shortcut: `${mod}+Mayús+7`,
-    icon: <ListOrderedIcon aria-hidden />,
-    text: "Numerada",
-    active: (e) => e.isActive("orderedList"),
-    run: (e) => e.chain().focus().toggleOrderedList().run(),
-    profiles: ["whatsapp"],
-  },
-  {
-    key: "undo",
-    label: "Deshacer",
-    shortcut: `${mod}+Z`,
-    icon: <Undo2Icon aria-hidden />,
-    active: () => false,
-    run: (e) => e.chain().focus().undo().run(),
-    profiles: ["whatsapp"],
-    wide: true,
-  },
-  {
-    key: "redo",
-    label: "Rehacer",
-    shortcut: `${mod}+Mayús+Z`,
-    icon: <Redo2Icon aria-hidden />,
-    active: () => false,
-    run: (e) => e.chain().focus().redo().run(),
-    profiles: ["whatsapp"],
-    wide: true,
-  },
-]
-
-const PRESSABLE = new Set(["bold", "italic", "strike", "bulletList", "orderedList"])
-
 /** La barra: una sola parada de Tab y flechas para moverse (patrón «toolbar» de WAI-ARIA). */
 function Toolbar({ editor, profile, tools, disabled }: { editor: Editor; profile: FormattedTextProfile; tools?: React.ReactNode; disabled?: boolean }) {
   const shown = TOOLS.filter((tool) => tool.profiles.includes(profile))
@@ -212,7 +109,7 @@ function Toolbar({ editor, profile, tools, disabled }: { editor: Editor; profile
       aria-orientation="horizontal"
       onKeyDown={onKeyDown}
       onFocus={onFocus}
-      className="order-last flex flex-wrap items-center gap-0.5 border-t border-input-border/60 px-1.5 py-1 md:order-first md:border-t-0 md:border-b"
+      className={TOOLBAR_CLASS}
     >
       {shown.map((tool) => (
         <button
@@ -226,15 +123,9 @@ function Toolbar({ editor, profile, tools, disabled }: { editor: Editor; profile
           // Que el clic no le quite el foco ni la selección al texto.
           onMouseDown={(event) => event.preventDefault()}
           onClick={() => tool.run(editor)}
-          className={cn(
-            toggleVariants({ size: "default" }),
-            "touch:size-11 aria-pressed:bg-primary/10 aria-pressed:text-primary",
-            tool.text && (profile === "list" ? "px-2" : "md:px-2"),
-            tool.wide && "hidden md:inline-flex",
-          )}
+          className={toolClass(tool, profile)}
         >
-          {tool.icon}
-          {tool.text ? <span className={cn(profile !== "list" && "hidden md:inline")}>{tool.text}</span> : null}
+          <ToolContent tool={tool} profile={profile} />
         </button>
       ))}
       {tools ? <div className="ml-auto flex items-center gap-1">{tools}</div> : null}
