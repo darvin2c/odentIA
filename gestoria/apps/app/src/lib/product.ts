@@ -176,6 +176,8 @@ export interface Sheet {
   tagline: string | null
   /** «Ideal para» (D9): ocasiones cortas, en su orden. */
   occasions: string[]
+  /** Lo que la tienda le contó a la IA («¿Algo que la IA deba saber?»); prellena la caja. */
+  aiNote?: string | null
   web: { visible: boolean; slug: string | null }
   questions: SheetQuestion[]
   readiness: Readiness

@@ -581,6 +581,37 @@ describe("la IA mira las fotos de un producto y propone", () => {
     })
     expect(better.json).toMatchObject({ text: "Una zapatilla negra muy bonita.", unchanged: false })
   })
+
+  it("mejorar con la ficha puede usar sus datos y dice cuáles usó", async () => {
+    const made = await call("rosa", "POST", `${base}/products`, {
+      name: "Mocasín",
+      listPriceCents: 9900,
+      options: [],
+    })
+    const id = made.json.product.id as string
+    const set = await call("rosa", "PATCH", `${base}/products/${id}`, {
+      industry: "footwear",
+      industryData: { material: "Cuero" },
+    })
+    expect(set.status).toBe(200)
+    // Sin la ficha, «de cuero» es un dato que se suma.
+    steps.push(() => ({ content: JSON.stringify({ texto: "Mocasín negro de cuero." }) }))
+    const sin = await call("rosa", "POST", `${base}/ai/improve-text`, { text: "mocasín negro" })
+    expect(sin.json).toMatchObject({ text: null, unchanged: true })
+    // Con la ficha del producto, el material pasa a estar permitido.
+    steps.push(() => ({ content: JSON.stringify({ texto: "Mocasín negro de cuero." }) }))
+    const con = await call("rosa", "POST", `${base}/ai/improve-text`, {
+      text: "mocasín negro",
+      productId: id,
+    })
+    expect(con.json).toMatchObject({ text: "Mocasín negro de cuero.", used: ["cuero"] })
+    // Un producto que no es de la tienda no se lee.
+    const ajeno = await call("rosa", "POST", `${base}/ai/improve-text`, {
+      text: "mocasín negro",
+      productId: "00000000-0000-4000-8000-000000000000",
+    })
+    expect(ajeno.status).toBe(404)
+  })
 })
 
 describe("la ficha que vende (lienzo «La ficha que vende», D1, D8 y D9)", () => {

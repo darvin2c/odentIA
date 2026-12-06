@@ -3,7 +3,7 @@ import { AiSuggestion } from "@odentia/ui-patterns"
 import { useMutation } from "@tanstack/react-query"
 import { Sparkles, X } from "lucide-react"
 import { useEffect, useId, useState } from "react"
-import { improveText } from "../lib/ai"
+import { type ImproveFrom, improveText, usedLine } from "../lib/ai"
 import { CapNote, OccasionProposals, TextProposal, useProductSheetAi } from "./ai"
 import { useProductSheetContext } from "./context"
 import { HowItArrives, HowItArrivesToggle, StrikeNotice } from "./how-it-arrives"
@@ -23,15 +23,22 @@ export const TAGLINE_MAX = 140
 export const OCCASIONS_MAX = 8
 export const OCCASION_MAX = 30
 
-/** «Mejorar» de un texto: lo reescribe sin sumar datos, y la propuesta va debajo. */
-export function useImprove(storeId: string, text: string, max?: number) {
+/**
+ * «Mejorar» de un texto: lo reescribe sin sumar datos, y la propuesta va debajo. Con `from` (el
+ * producto o el borrador), el servidor lee su ficha y la IA puede usar lo que ya dice; la
+ * propuesta dice cuáles datos usó. La política de cambios no pasa `from`: sin ficha.
+ */
+export function useImprove(storeId: string, text: string, max?: number, from?: ImproveFrom) {
   const [better, setBetter] = useState<string | null>(null)
+  const [used, setUsed] = useState<string[]>([])
   const [short, setShort] = useState(false)
   const improve = useMutation({
-    mutationFn: () => improveText(storeId, text, max),
+    mutationFn: () => improveText(storeId, text, max, from),
     onSuccess: (result) => {
-      if (result.text && result.text !== text) setBetter(result.text)
-      else
+      if (result.text && result.text !== text) {
+        setBetter(result.text)
+        setUsed(result.used)
+      } else
         toast(
           result.why
             ? `La IA quería sumar algo que no escribiste (${result.why.toLowerCase()}): queda como estaba.`
@@ -43,9 +50,11 @@ export function useImprove(storeId: string, text: string, max?: number) {
   const words = text.trim().split(/\s+/).filter(Boolean).length
   return {
     better,
+    used,
     short,
     clear: () => {
       setBetter(null)
+      setUsed([])
       setShort(false)
     },
     pending: improve.isPending,
@@ -90,11 +99,14 @@ export function ImproveButton({
 /** Lo que devuelve «Mejorar», debajo del texto: «Usar» o «Descartar». */
 export function ImproveResult({
   better,
+  used = [],
   short,
   onUse,
   onClear,
 }: {
   better: string | null
+  /** Los datos de su ficha que usó: «Usé lo de tu ficha: cuero, calza normal». */
+  used?: string[]
   short: boolean
   onUse: (text: string) => void
   onClear: () => void
@@ -111,7 +123,13 @@ export function ImproveResult({
     <AiSuggestion
       text={better}
       title="Mejor escrito"
-      reason="Solo ordena lo que escribiste: no suma datos. Tu clienta lo ve cuando toques «Guardar»."
+      reason={
+        used.length ? (
+          <>{usedLine(used)}. No suma nada más. Tu clienta lo ve cuando toques «Guardar».</>
+        ) : (
+          "Solo ordena lo que escribiste: no suma datos. Tu clienta lo ve cuando toques «Guardar»."
+        )
+      }
       onAccept={(text) => {
         onUse(text ?? better)
         onClear()
@@ -122,7 +140,7 @@ export function ImproveResult({
 }
 
 export function TextCard() {
-  const { draft, edit, change, errors, store } = useProductSheetContext()
+  const { draft, edit, change, errors, store, sheet } = useProductSheetContext()
   const ia = useProductSheetAi()
   const nameId = useId()
   const taglineId = useId()
@@ -132,7 +150,7 @@ export function TextCard() {
   const [name, setName] = useState(draft.name)
   useEffect(() => setName(draft.name), [draft.name])
   const empty = !name.trim()
-  const improve = useImprove(store.id, draft.description)
+  const improve = useImprove(store.id, draft.description, undefined, { productId: sheet.id })
   const capOff = ia.cap ? !ia.cap.available : false
   const descriptionError = errors.description
   return (
@@ -218,6 +236,7 @@ export function TextCard() {
           {improve.better || improve.short ? (
             <ImproveResult
               better={improve.better}
+              used={improve.used}
               short={improve.short}
               onClear={improve.clear}
               onUse={(text) => change("Usaste el texto mejorado", (d) => (d.description = text))}

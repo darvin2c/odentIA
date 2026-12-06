@@ -1467,7 +1467,7 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
           "Mira tus fotos y propone lo que se ve: el nombre, la categoría, el tipo, los colores, los datos que se ven (como la lona de una zapatilla) o se leen en la etiqueta, las palabras con que la buscan y el texto para vender: una frase de venta, una descripción con sus puntos y para qué es ideal (oficina, regalo). Nunca guarda sola: todo queda punteado (✦) hasta que una persona lo usa. En la ficha, «Usar las N» usa lo propuesto de una vez (en «Cargar muchos», «Aplicar todos»).",
           "Estudia todas las fotos juntas. Lo hace sola la primera vez, cuando la ficha todavía no tiene texto; si después sumas fotos, te pregunta «¿La IA vuelve a mirarlas?» y vuelve a estudiar solo si tocas «Sí, mirar». Mientras estudia, «Detener» la corta: no propone nada y, si no alcanzó a responder, no sale de tu saldo (sí cuenta en las fotos del día). Si ya había terminado, ves lo que propuso.",
           "Si ninguno de tus tipos encaja, propone un tipo nuevo con los nombres de 2 a 4 preguntas. «Crear» lo suma a tus tipos y abre sus preguntas; las respuestas las pones tú. En las preguntas de tus tipos, la IA solo llena lo que está escrito en la etiqueta.",
-          "Nunca propone el precio, el peso ni las medidas, ni inventa un material o una cualidad que no se ve: eso lo pregunta. «Mejorar», dentro de cada texto, solo ordena lo que tú escribiste, sin sumar datos. En la ficha, «Escribir con IA», arriba, le pide que mire las fotos y lo que ya llenaste (si marcaste cuero, puede escribir «de cuero») y proponga para toda la ficha. Nada se guarda hasta que tú lo usas.",
+          "Nunca propone el precio, el peso ni las medidas, ni inventa un material o una cualidad que no se ve: eso lo pregunta. «Mejorar», dentro de cada texto, ordena lo que tú escribiste. En la ficha, además, puede usar lo que ya dice tu ficha (si marcaste cuero, puede escribir «de cuero»; también cómo calza, las tallas, los colores y «Ideal para») y te dice cuáles usó: “Usé lo de tu ficha: …”. No suma nada que no esté en tu texto o en tu ficha, ni precio. En la política de cambios, que no tiene ficha, solo ordena lo que escribiste.",
           "Mira un número de fotos por día y sale del saldo de tu plan. Si llega a su tope o no está, lo dice y sigues cargando a mano: nada se frena. En «Cargar muchos», «Juntar con IA» propone qué fotos son del mismo producto y tú confirmas cada grupo.",
         ],
         needs: "settings",
@@ -1756,6 +1756,7 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
         a: [
           "En la ficha, «Vista previa», arriba a la derecha. En «Celular» ves la página del producto en la tienda en línea y cómo lo manda Sofi por WhatsApp cuando lo piden; en «Web», la misma página en una computadora, con el color de «Tu marca».",
           "Sale de la ficha de ahora: fotos, colores, tallas que hay, precio y promoción. Debajo del nombre va la frase de venta; los primeros puntos de la descripción salen con su ✓ junto al precio, el resto en «Cómo es», e «Ideal para» como etiquetas. Nunca muestra el mínimo, el costo ni lo que Sofi puede ofrecer. En la web pública solo está si «Se muestra en tu catálogo» está encendido.",
+          "Si un color se agota, la clienta ve “Agotado en <color> por ahora” y un botón “Avísame cuando vuelva” que abre el chat con Sofi ya escrito; Sofi anota el aviso. Si un color no tiene foto propia, se muestra la de otro color con el aviso “Foto del color … · Aún no hay foto del color …”.",
         ],
         needs: "catalog.view",
         screen: "producto",
@@ -1766,6 +1767,15 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
         a: [
           "Al costado de la ficha: en «Catálogo web», si se muestra y «Su nombre en el enlace»; en «Más datos», plegado, el peso y las medidas del paquete (solo tú los ves: hoy nada los usa para cobrar); y en «Venta cruzada», lo que Sofi ofrece junto («Combina con», con su porcentaje si lo lleva junto) o como «Algo más barato».",
           "El código del producto va en «Organización» y el código de barras de cada variante, en la cuadrícula, en «Código de barras».",
+        ],
+        needs: "settings",
+        screen: "producto",
+      },
+      {
+        id: "escribir-de-nuevo",
+        q: "¿Cómo le pido a la IA que escriba de nuevo mi ficha?",
+        a: [
+          "En la ficha, «Escribir con IA», arriba, mira tus fotos y propone para toda la ficha; cuando ya está escrita, dice «Escribir de nuevo con IA». Al tocarlo se abre «¿Algo que la IA deba saber?», una caja opcional (por ejemplo «cuero legítimo, horma ancha, hecho en Trujillo»): con los botones “+ <dato>” agregas lo que le falta al producto y «Escribir con esto» empieza. Si la dejas vacía, escribe solo con tus fotos. Lo que escribas queda guardado para la próxima vez y cuenta como tuyo: la IA puede proponer con eso los datos del producto y la descripción, y esas propuestas dicen «Lo dijiste tú». El precio, las tallas y el stock nunca los propone, aunque los escribas. Cada propuesta sale junto a lo que ya tienes («Lo tuyo» y «Propuesta»), con «Usar» y «Descartar»; «Usar las N» usa solo las que ves. Nada se guarda hasta que tú lo usas.",
         ],
         needs: "settings",
         screen: "producto",

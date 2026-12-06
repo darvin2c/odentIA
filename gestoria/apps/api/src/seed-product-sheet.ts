@@ -125,6 +125,8 @@ export async function seedDemoSheet(tx: Db, storeId: string): Promise<void> {
     // La ficha que vende (lienzo «La ficha que vende», D1 y D9): la frase bajo el nombre e «Ideal para».
     tagline: "La zapatilla blanca que va con todo, del trabajo al fin de semana.",
     occasions: ["Diario", "Caminar", "Fin de semana"],
+    // Lo que la tienda le contó a la IA en «Escribir de nuevo con IA»: la caja ya viene llena.
+    aiNote: "Sintético que no se cuartea, horma ancha, hecha en Trujillo",
     industry: "footwear",
     industryData: {
       horma: "Normal",

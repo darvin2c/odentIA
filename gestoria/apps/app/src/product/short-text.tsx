@@ -50,9 +50,9 @@ export function ShortText({
   label: string
   invalid?: boolean
 }) {
-  const { edit, store } = useProductSheetContext()
+  const { edit, store, sheet } = useProductSheetContext()
   const ia = useProductSheetAi()
-  const improve = useImprove(store.id, value, max)
+  const improve = useImprove(store.id, value, max, { productId: sheet.id })
   const items = itemsOf(value)
   return (
     <div className="flex flex-col gap-2">
@@ -111,6 +111,7 @@ export function ShortText({
       ) : null}
       <ImproveResult
         better={improve.better}
+        used={improve.used}
         short={improve.short}
         onClear={improve.clear}
         onUse={(text) => onChange(text)}

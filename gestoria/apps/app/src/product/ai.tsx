@@ -1,4 +1,4 @@
-import { Button, cn } from "@odentia/ui"
+import { Badge, Button, cn, Field, FieldDescription, FieldLabel, Textarea } from "@odentia/ui"
 import {
   AiQuestion,
   AiSuggestion,
@@ -8,13 +8,23 @@ import {
 } from "@odentia/ui-patterns"
 import { useQueryClient } from "@tanstack/react-query"
 import { Sparkles } from "lucide-react"
-import { createContext, type ReactNode, useContext, useMemo, useState } from "react"
 import {
+  createContext,
+  type ReactNode,
+  useContext,
+  useEffect,
+  useId,
+  useMemo,
+  useState,
+} from "react"
+import {
+  addHint,
   type Cap,
   type ColorValue,
   keyOf,
   type LastLook,
   type NewTypeValue,
+  noteHints,
   type Proposal,
   useProductProposals,
   useProductSheetProposals,
@@ -58,13 +68,15 @@ interface ProductSheetAi {
   active: boolean
   busy: boolean
   asking: boolean
-  ask: () => void
+  /** `note`: lo que la tienda le cuenta a la IA; se guarda en el producto para la próxima vez. */
+  ask: (note?: string) => void
   /** «Detener» mientras estudia: no propone nada. */
   stop: () => void
   /** `onDone`: después de usarla, con la ficha ya al día (un tipo nuevo abre sus preguntas). */
   use: (proposal: Proposal, value?: unknown, onDone?: () => void) => void
   discard: (proposal: Proposal) => void
-  applyAll: () => void
+  /** «Usar las N»: solo las propuestas que la pantalla muestra. */
+  applyAll: (ids: string[]) => void
   of: (field: string) => Proposal | undefined
 }
 
@@ -105,73 +117,184 @@ export function ProductSheetAiProvider({
       active: edit,
       busy: actions.use.isPending || actions.discard.isPending || actions.all.isPending,
       asking: actions.look.isPending,
-      ask: () => actions.look.mutate(),
+      ask: (note) =>
+        actions.look.mutate(note, {
+          // La nota vuelve con la ficha: la caja se prellena la próxima vez.
+          onSuccess: () => {
+            if (note !== undefined)
+              queryClient.setQueryData(
+                PRODUCT_KEY(storeId, productId),
+                (old: { product: Sheet } | undefined) =>
+                  old ? { ...old, product: { ...old.product, aiNote: note || null } } : old,
+              )
+          },
+        }),
       stop: actions.stop,
       use: (proposal, value, onDone) =>
         actions.use.mutate({ id: proposal.id, value }, onDone ? { onSuccess: onDone } : undefined),
       discard: (proposal) => actions.discard.mutate(proposal.id),
-      applyAll: () => actions.all.mutate(),
+      applyAll: (ids) => actions.all.mutate(ids),
       of: (field) => proposals.find((p) => p.field === field),
     }),
-    [proposals, query.data, edit, actions],
+    [proposals, query.data, edit, actions, queryClient, storeId, productId],
   )
   return <IaContext.Provider value={value}>{children}</IaContext.Provider>
 }
 
+/** «Lo dijiste tú»: la propuesta sale de lo que la tienda le contó a la IA, no de las fotos. */
+export function SourceMark({ proposal }: { proposal: Proposal }) {
+  if (proposal.source !== "note") return null
+  return (
+    <Badge variant="secondary" className="ml-1.5 align-middle">
+      Lo dijiste tú
+    </Badge>
+  )
+}
+
+/** El «porque» de una propuesta, con su marca si salió de lo que contó la tienda. */
+function WhyLine({ proposal }: { proposal: Proposal }) {
+  return (
+    <>
+      {proposal.reason}
+      <SourceMark proposal={proposal} />
+    </>
+  )
+}
+
 /**
- * «Escribir con IA» (lienzo de la ficha y la vitrina, tablero 05): de toda la ficha, arriba. Lo que
- * la IA nunca hace se lee antes de tocarlo. Sin fotos, el botón dice qué falta. Sin IA o en el
- * tope, dice por qué. Reemplaza a «Completar».
+ * «Escribir con IA» y, con la ficha ya escrita, «Escribir de nuevo con IA» (lienzo «Catálogo, todos
+ * saben lo que falta», tableros 07 y 08): de toda la ficha, siempre a la vista. Al tocarlo se abre
+ * una caja opcional, «¿Algo que la IA deba saber?», que se guarda en el producto; sus botones
+ * rápidos son lo que le falta al producto (nunca precio, tallas ni stock). Lo que la IA nunca hace
+ * se lee antes de tocarlo. Sin fotos, el botón dice qué falta. Sin IA o en el tope, dice por qué.
  */
 export function WriteWithAi({ photoCount }: { photoCount: number }) {
   const ia = useProductSheetAi()
+  const { sheet, draft } = useProductSheetContext()
+  const [open, setOpen] = useState(false)
+  const saved = sheet.aiNote ?? ""
+  const [note, setNote] = useState(saved)
+  const noteId = useId()
+  // Lo guardado vuelve con la ficha: con la caja cerrada, siempre muestra lo último.
+  useEffect(() => {
+    if (!open) setNote(saved)
+  }, [saved, open])
   if (!ia.active) return null
   const off = ia.cap && !ia.cap.available
   const noPhotos = photoCount === 0
+  const rewrite = !!draft.description.trim() || !!draft.tagline.trim()
+  const hints = noteHints(sheet).slice(0, 6)
+  const blocked = ia.asking || !!off || noPhotos
   return (
-    <div className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-2xl border border-agent-border bg-agent-soft px-3 py-2 text-sm">
-      <Sparkles className="size-4 shrink-0 text-primary" aria-hidden />
-      <p className="min-w-0 flex-1">
-        <span className="font-medium">Escribir con IA.</span>{" "}
-        <span className="text-muted-foreground">
-          {noPhotos
-            ? "Sube al menos una foto para que la IA pueda proponer."
-            : off && ia.cap?.message
-              ? ia.cap.message
-              : "Mira tus fotos y propone lo que falta. Nunca pone precio, tallas, un material que no se ve ni promesas como «impermeable»."}
-        </span>
-      </p>
-      <Button
-        type="button"
-        size="sm"
-        variant="outline"
-        className="touch:h-11"
-        disabled={ia.asking || !!off || noPhotos}
-        onClick={ia.ask}
-      >
-        <Sparkles aria-hidden className={cn(ia.asking && "motion-safe:animate-pulse")} />
-        {ia.asking ? "Mirando las fotos…" : "Escribir"}
-      </Button>
+    <div className="flex flex-col gap-3 rounded-2xl border border-agent-border bg-agent-soft px-3 py-2 text-sm">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+        <Sparkles className="size-4 shrink-0 text-primary" aria-hidden />
+        <p className="min-w-0 flex-1">
+          <span className="font-medium">
+            {rewrite ? "Escribir de nuevo con IA." : "Escribir con IA."}
+          </span>{" "}
+          <span className="text-muted-foreground">
+            {noPhotos
+              ? "Sube al menos una foto para que la IA pueda proponer."
+              : off && ia.cap?.message
+                ? ia.cap.message
+                : rewrite
+                  ? "Mira tus fotos y lo que le cuentes, y propone cada cosa junto a lo tuyo."
+                  : "Mira tus fotos y propone lo que falta. Nunca pone precio, tallas, un material que no se ve ni promesas como «impermeable»."}
+          </span>
+        </p>
+        {open ? null : (
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            className="touch:h-11"
+            disabled={blocked}
+            onClick={() => setOpen(true)}
+          >
+            <Sparkles aria-hidden className={cn(ia.asking && "motion-safe:animate-pulse")} />
+            {ia.asking ? "Mirando las fotos…" : rewrite ? "Escribir de nuevo" : "Escribir"}
+          </Button>
+        )}
+      </div>
+      {open ? (
+        <form
+          className="flex flex-col gap-3"
+          onSubmit={(e) => {
+            e.preventDefault()
+            ia.ask(note.trim())
+            setOpen(false)
+          }}
+        >
+          <Field>
+            <FieldLabel htmlFor={noteId}>¿Algo que la IA deba saber?</FieldLabel>
+            <Textarea
+              id={noteId}
+              autoFocus
+              rows={3}
+              maxLength={500}
+              value={note}
+              placeholder="cuero legítimo, horma ancha, hecho en Trujillo"
+              onChange={(e) => setNote(e.target.value)}
+            />
+            <FieldDescription>
+              Si la dejas vacía, escribe solo con tus fotos. Lo que escribas queda guardado para la
+              próxima vez.
+            </FieldDescription>
+          </Field>
+          {hints.length ? (
+            <ul aria-label="Lo que le falta a este producto" className="flex flex-wrap gap-1.5">
+              {hints.map((label) => (
+                <li key={label}>
+                  <Button
+                    type="button"
+                    size="xs"
+                    variant="outline"
+                    className="touch:h-11"
+                    aria-label={`Agregar «${label}» a la nota`}
+                    onClick={() => setNote((n) => addHint(n, label))}
+                  >
+                    + {label}
+                  </Button>
+                </li>
+              ))}
+            </ul>
+          ) : null}
+          <div className="flex flex-wrap justify-end gap-2">
+            <Button
+              type="button"
+              size="sm"
+              variant="ghost"
+              className="touch:h-11"
+              onClick={() => {
+                setNote(saved)
+                setOpen(false)
+              }}
+            >
+              Cancelar
+            </Button>
+            <Button type="submit" size="sm" className="touch:h-11" disabled={blocked}>
+              <Sparkles aria-hidden />
+              Escribir con esto
+            </Button>
+          </div>
+        </form>
+      ) : null}
     </div>
   )
 }
 
 /**
- * Arriba de la ficha: «Escribir con IA» o, si la IA ya propuso, cuántas propuestas esperan. «Usar
- * las N» solo con varias: con una basta su «Usar» (nunca dos botones que hagan lo mismo).
+ * Arriba de la ficha: cuántas propuestas esperan y «Escribir con IA» / «Escribir de nuevo con IA»,
+ * siempre a la vista. «Usar las N» solo con varias: con una basta su «Usar» (nunca dos botones
+ * que hagan lo mismo), y usa solo las que se ven.
  */
 export function IaBar({ photoCount }: { photoCount: number }) {
   const ia = useProductSheetAi()
-  const { draft } = useProductSheetContext()
   if (!ia.active) return null
-  // Un dato que ya tiene valor no se cambia con «Usar las N»: se ve solo si se borra. Un tipo nuevo
-  // se crea solo si la persona lo toca (D8): no entra en la cuenta.
-  const usable = ia.proposals.filter(
-    (p) =>
-      p.kind !== "question" &&
-      p.kind !== "new_type" &&
-      !(p.kind === "field" && draft.industryData[keyOf(p.field)] !== undefined),
-  )
+  // Un tipo nuevo se crea solo si la persona lo toca (D8): no entra en la cuenta. Un dato que ya
+  // tiene valor se ve junto a lo tuyo, con su «Usar»: sí entra.
+  const usable = ia.proposals.filter((p) => p.kind !== "question" && p.kind !== "new_type")
   const questions = ia.proposals.filter((p) => p.kind === "question").length
   const waiting = usable.length + questions
   const summary = (
@@ -201,7 +324,7 @@ export function IaBar({ photoCount }: { photoCount: number }) {
       {usable.length > 1 ? (
         <AiSuggestionBar
           count={usable.length}
-          onAcceptAll={ia.applyAll}
+          onAcceptAll={() => ia.applyAll(usable.map((p) => p.id))}
           acceptAllLabel={`Usar las ${usable.length}`}
         >
           {summary}
@@ -211,9 +334,8 @@ export function IaBar({ photoCount }: { photoCount: number }) {
           <Sparkles className="size-4 shrink-0 text-primary" aria-hidden />
           <span className="min-w-0 flex-1">{summary}</span>
         </p>
-      ) : (
-        <WriteWithAi photoCount={photoCount} />
-      )}
+      ) : null}
+      <WriteWithAi photoCount={photoCount} />
     </>
   )
 }
@@ -234,7 +356,7 @@ export function TextProposal({ field, block = false }: { field: string; block?: 
   return (
     <AiSuggestion
       text={value}
-      reason={proposal.reason}
+      reason={<WhyLine proposal={proposal} />}
       layout={block ? "block" : "row"}
       onAccept={(text) => ia.use(proposal, text !== undefined && text !== value ? text : undefined)}
       onDiscard={() => ia.discard(proposal)}
@@ -250,7 +372,7 @@ export function IndustryProposal({ labelOf }: { labelOf: (id: string) => string 
   return (
     <AiSuggestion
       layout="row"
-      reason={proposal.reason}
+      reason={<WhyLine proposal={proposal} />}
       onAccept={() => ia.use(proposal)}
       onDiscard={() => ia.discard(proposal)}
     >
@@ -297,22 +419,46 @@ export function NewTypeProposal({ onCreated }: { onCreated: () => void }) {
 }
 
 /** Un dato del rubro que la IA vio, o la pregunta en amarillo si no se ve. */
-export function DataProposal({ field }: { field: TemplateField }) {
+export function DataProposal({
+  field,
+  current,
+  empty,
+}: {
+  field: TemplateField
+  /** Lo que la tienda ya tiene en este dato; con él, la propuesta se ve junto a lo suyo. */
+  current?: string
+  empty: boolean
+}) {
   const ia = useProductSheetAi()
   const seen = ia.of(`field:${field.key}`)
   const asked = ia.of(`question:${field.key}`)
-  if (seen)
+  if (seen && (empty || current !== undefined))
     return (
       <AiSuggestion
         layout="row"
-        reason={seen.reason}
+        reason={<WhyLine proposal={seen} />}
         onAccept={() => ia.use(seen)}
         onDiscard={() => ia.discard(seen)}
       >
-        {field.label}: <span className="font-medium">{String(seen.value)}</span>
+        {empty ? (
+          <>
+            {field.label}: <span className="font-medium">{String(seen.value)}</span>
+          </>
+        ) : (
+          <dl className="flex flex-col gap-0.5">
+            <div className="flex flex-wrap gap-x-2">
+              <dt className="text-muted-foreground">Lo tuyo</dt>
+              <dd>{current}</dd>
+            </div>
+            <div className="flex flex-wrap gap-x-2">
+              <dt className="font-medium text-primary-soft-foreground">Propuesta</dt>
+              <dd className="font-medium">{String(seen.value)}</dd>
+            </div>
+          </dl>
+        )}
       </AiSuggestion>
     )
-  if (!asked) return null
+  if (!asked || !empty) return null
   // La respuesta va en el campo de arriba, el de siempre: la pregunta solo dice por qué falta.
   return (
     <AiQuestion question={asked.reason} reason="Lo respondes arriba cuando quieras: nada se frena.">

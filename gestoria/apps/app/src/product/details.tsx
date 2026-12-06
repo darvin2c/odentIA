@@ -335,7 +335,15 @@ function Field({ field }: { field: TemplateField }) {
         ) : null}
       </div>
       {control}
-      {empty ? <DataProposal field={field} /> : null}
+      <DataProposal
+        field={field}
+        empty={empty}
+        current={
+          !empty && (typeof value === "string" || typeof value === "number")
+            ? String(value)
+            : undefined
+        }
+      />
       <FieldProblem message={error} />
     </div>
   )

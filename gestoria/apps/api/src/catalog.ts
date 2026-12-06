@@ -893,6 +893,8 @@ export async function detailIn(tx: Db, storeId: string, productId: string) {
     keywords: row.keywords,
     tagline: row.tagline,
     occasions: row.occasions,
+    /** Lo que la tienda le contó a la IA («¿Algo que la IA deba saber?»): prellena la caja. */
+    aiNote: row.aiNote,
     web: { visible: row.webVisible, slug: row.webSlug },
     questions: questionRows.map((q) => ({
       id: q.id,

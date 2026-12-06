@@ -8,6 +8,7 @@ import {
   bulkLoadPhoto,
   type Db,
   type IndustryKey,
+  MAX_AI_NOTE,
   MAX_OCCASIONS,
   type ProductIndustry,
   product,
@@ -26,10 +27,13 @@ import {
   MAX_LOOK_PHOTOS,
   type PhotoIn,
   rewriteText,
+  type SheetFact,
+  sheetFacts,
 } from "./ai-photos.js"
 import {
   applyItem,
   colorsOf,
+  draftExtras,
   itemRow,
   joinPhotosIn,
   loadItemPatch,
@@ -56,6 +60,7 @@ import {
   industryOf,
   productTypeInput,
   saveTemplateIn,
+  templateIn,
 } from "./industries.js"
 import { photoFile } from "./keys.js"
 import { can } from "./permissions.js"
@@ -309,6 +314,7 @@ async function closeLookIn(
         field: p.field,
         value: p.value,
         reason: p.reason,
+        source: p.source ?? null,
         createdBy: person.userId,
         createdAt: sql`now()`,
       })),
@@ -409,6 +415,14 @@ function failed(result: LookResult | LookFailure) {
   if ("error" in result) throw new StoreError(502, "AI_FAILED", result.error)
 }
 
+/**
+ * El cuerpo de «Escribir con IA»: lo que la tienda le cuenta a la IA («¿Algo que la IA deba
+ * saber?»), opcional. Vacío la borra; sin la nota, queda la guardada.
+ */
+export const lookInput = z.object({
+  note: z.string().trim().max(MAX_AI_NOTE, `Máximo ${MAX_AI_NOTE} caracteres`).optional(),
+})
+
 /** Mira las fotos de un producto y deja sus propuestas. */
 export async function proposeForProduct(
   appDb: Db,
@@ -417,10 +431,14 @@ export async function proposeForProduct(
   productId: string,
   ai: PhotoAi,
   signal?: AbortSignal,
+  input: z.infer<typeof lookInput> = {},
 ) {
   uuidOr404(productId, "Ese producto ya no está")
   const begun = await inStore(appDb, person, storeId, "settings", async (tx) => {
     const row = await productRow(tx, storeId, productId)
+    // Lo que la tienda cuenta se guarda en el producto: vuelve con la ficha y sirve la próxima vez.
+    // Sin la nota en el pedido (una pantalla vieja), se usa la que ya tiene.
+    const note = input.note === undefined ? row.aiNote : input.note || null
     const photos = await tx
       .select({
         ref: productPhoto.id,
@@ -433,9 +451,15 @@ export async function proposeForProduct(
       .orderBy(asc(productPhoto.position), asc(productPhoto.createdAt))
       .limit(MAX_LOOK_PHOTOS)
     const look = await beginLookIn(tx, person, storeId, ai, "product", { productId }, photos)
+    if (input.note !== undefined && note !== row.aiNote)
+      await tx
+        .update(product)
+        .set({ aiNote: note })
+        .where(and(eq(product.id, productId), eq(product.storeId, storeId)))
     const detail = await detailIn(tx, storeId, productId)
     return {
       ...look,
+      note,
       industry: row.industry,
       ...(await allTemplatesIn(tx, storeId)),
       current: {
@@ -458,6 +482,7 @@ export async function proposeForProduct(
         templates: begun.templates,
         typeNames: begun.typeNames,
         current: begun.current,
+        note: begun.note,
         signal: cut,
       }),
     { lookId: begun.lookId, storeId, productId },
@@ -494,16 +519,29 @@ export async function proposeForLoadItem(
   itemId: string,
   ai: PhotoAi,
   signal?: AbortSignal,
+  input: z.infer<typeof lookInput> = {},
 ) {
   const begun = await inStore(appDb, person, storeId, "settings", async (tx) => {
     await openLoadRow(tx, person, storeId, loadId)
     const item = await itemRow(tx, loadId, itemId)
+    // La nota de lo que la tienda cuenta va en el borrador: «Seguir» la retoma desde otro equipo.
+    const saved = draftExtras.safeParse(item.draft)
+    const had = saved.success ? (saved.data.note ?? null) : null
+    const note = input.note === undefined ? had : input.note || null
     const photos = (await loadPhotoKeys(tx, loadId, itemId))
       .slice(0, MAX_LOOK_PHOTOS)
       .map((p) => ({ ...p, content: null }))
     const look = await beginLookIn(tx, person, storeId, ai, "bulk_item", { loadId, itemId }, photos)
+    if (input.note !== undefined && note !== had) {
+      const { note: _old, ...rest } = item.draft
+      await tx
+        .update(bulkLoadItem)
+        .set({ draft: note ? { ...rest, note } : rest })
+        .where(eq(bulkLoadItem.id, item.id))
+    }
     return {
       ...look,
+      note,
       ...(await allTemplatesIn(tx, storeId)),
       current: {
         name: item.name,
@@ -521,6 +559,7 @@ export async function proposeForLoadItem(
         templates: begun.templates,
         typeNames: begun.typeNames,
         current: begun.current,
+        note: begun.note,
         signal: cut,
       }),
     { lookId: begun.lookId, storeId, itemId },
@@ -577,11 +616,63 @@ export const rewriteInput = z.object({
   text: formattedText(DESCRIPTION_MAX).pipe(z.string().min(3, "Escribe algo para mejorar")),
   /** El tope del campo: lo mejorado no pasa de lo que ese campo acepta (500 en un texto corto). */
   max: z.number().int().min(50).max(DESCRIPTION_MAX).default(DESCRIPTION_MAX),
+  /**
+   * El producto o el borrador de «Producto nuevo» de donde sale el texto: el servidor lee su ficha
+   * y «Mejorar» puede usar esos datos. Sin ninguno (la política de cambios), solo lo escrito.
+   */
+  productId: z.uuid().optional(),
+  draftId: z.uuid().optional(),
 })
 
 /**
+ * Los datos de la ficha que «Mejorar» puede usar, leídos por el servidor (nunca de lo que mande la
+ * pantalla) y filtrados por la tienda: de un producto o del borrador de «Producto nuevo».
+ */
+async function factsFor(
+  tx: Db,
+  storeId: string,
+  input: Pick<z.infer<typeof rewriteInput>, "productId" | "draftId">,
+): Promise<SheetFact[]> {
+  if (input.productId) {
+    const detail = await detailIn(tx, storeId, input.productId)
+    return sheetFacts({
+      template: detail.template,
+      industryData: detail.industryData,
+      sizes: detail.options.find((o) => sameText(o.name, "Talla"))?.values ?? [],
+      colors: detail.colors.map((c) => c.value),
+      occasions: detail.occasions,
+      tagline: detail.tagline,
+      answers: detail.questions
+        .filter((q) => q.answer && !q.test)
+        .map((q) => ({ question: q.question, answer: q.answer! })),
+    })
+  }
+  if (input.draftId) {
+    const [item] = await tx
+      .select()
+      .from(bulkLoadItem)
+      .where(and(eq(bulkLoadItem.id, input.draftId), eq(bulkLoadItem.storeId, storeId)))
+    if (!item) throw new StoreError(404, "NOT_FOUND", "Ese borrador ya no está")
+    const extras = draftExtras.safeParse(item.draft)
+    const draft = extras.success ? extras.data : {}
+    const template = draft.industry ? await templateIn(tx, storeId, draft.industry) : []
+    return sheetFacts({
+      template,
+      industryData: draft.answers ?? {},
+      sizes: item.options.find((o) => sameText(o.name, "Talla"))?.values ?? [],
+      colors: colorsOf(item.options),
+      occasions: [],
+      tagline: null,
+      answers: [],
+    })
+  }
+  return []
+}
+
+/**
  * «Mejorar el texto» (tablero 12): reescribe lo que la persona escribió (la descripción, la
- * respuesta a lo que Sofi no supo) sin sumar datos. No se guarda: la persona lo usa si quiere,
+ * respuesta a lo que Sofi no supo) sin sumar datos. Con el producto (o el borrador), puede usar lo
+ * que ya dice su ficha y responde cuáles datos usó. No se guarda: la persona lo usa si quiere,
  * con la operación de siempre. Cuenta como una foto para el tope.
  */
 export async function improveText(
@@ -592,14 +683,23 @@ export async function improveText(
   ai: PhotoAi,
 ) {
   const begun = await inStore(appDb, person, storeId, "settings", async (tx) => {
+    // La ficha se lee antes de anotar que la IA mira: un producto que ya no está no gasta el tope.
+    const facts = await factsFor(tx, storeId, input)
     const look = await beginLookIn(tx, person, storeId, ai, "text", {}, [
       { ref: "texto", objectKey: null, content: null, contentType: "text/plain" },
     ])
-    return { ...look, templates: await templatesIn(tx, storeId) }
+    return { ...look, templates: await templatesIn(tx, storeId), facts }
   })
   let out: Awaited<ReturnType<typeof rewriteText>> | LookFailure
   try {
-    out = await rewriteText(ai.model!, input.text, begun.templates, undefined, input.max)
+    out = await rewriteText(
+      ai.model!,
+      input.text,
+      begun.templates,
+      undefined,
+      input.max,
+      begun.facts,
+    )
   } catch (error) {
     out = failureOf(error)
   }
@@ -621,7 +721,7 @@ export async function improveText(
   })
   if ("error" in out) throw new StoreError(502, "AI_FAILED", out.error)
   // Si sumó un dato, no se propone: se dice, y el texto de la persona queda como estaba.
-  return { text: out.text, unchanged: out.text === null, why: out.why }
+  return { text: out.text, unchanged: out.text === null, why: out.why, used: out.used }
 }
 
 /* ------------------------------------------------------------------------- verlas */
@@ -660,6 +760,8 @@ async function viewsOf(tx: Db, rows: ProposalRow[], answered?: Record<string, un
               | "group"),
       value: r.value,
       reason: r.reason,
+      /** `note`: sale de lo que la tienda le contó a la IA («Lo dijiste tú»). */
+      source: r.source,
       state: r.state,
       appliedValue: r.appliedValue,
       productId: r.productId,
@@ -1169,16 +1271,21 @@ const APPLY_ORDER = [
 ]
 const orderOf = (field: string) => APPLY_ORDER.indexOf(field.startsWith("field:") ? "field" : field)
 
+/** «Usar los N»: solo las propuestas que la pantalla muestra (sus ids); sin ids, todas las que esperan. */
+export const applyAllInput = z.object({ ids: z.array(z.uuid()).max(200).optional() })
+
 /**
  * «Aplicar todos» de un producto o de un producto de una carga: usa cada propuesta que espera
- * (menos las preguntas, que se responden). Una que no se puede usar queda propuesta y se dice
- * por qué; las demás se usan igual.
+ * (menos las preguntas, que se responden). Con `ids`, solo esas, las que la persona ve: un dato
+ * que ya tiene valor también se usa si se ve junto a lo suyo. Sin ids, un dato que la persona ya
+ * llenó no se pisa. Una que no se puede usar queda propuesta y se dice por qué; las demás se usan igual.
  */
 export async function applyAll(
   appDb: Db,
   person: Person,
   storeId: string,
   target: { productId: string } | { loadId: string; itemId: string },
+  input: z.infer<typeof applyAllInput> = {},
 ) {
   return inStore(appDb, person, storeId, "settings", async (tx, role) => {
     const where =
@@ -1198,6 +1305,7 @@ export async function applyAll(
         (r) => !r.field.startsWith("question:") && r.field !== "group" && r.field !== "new_type",
       )
       .filter((r) => r.productId || ITEM_FIELDS.has(r.field))
+      .filter((r) => !input.ids || input.ids.includes(r.id))
     // Un dato que la persona ya llenó no se pisa: queda propuesto, para que lo decida ella.
     const filled =
       "productId" in target ? (await productRow(tx, storeId, target.productId)).industryData : {}
@@ -1205,7 +1313,7 @@ export async function applyAll(
     const rows = candidates
       .filter((r) => {
         const key = r.field.startsWith("field:") ? r.field.slice("field:".length) : null
-        if (key === null || filled[key] === undefined) return true
+        if (key === null || filled[key] === undefined || input.ids) return true
         skipped.push({
           id: r.id,
           field: r.field,

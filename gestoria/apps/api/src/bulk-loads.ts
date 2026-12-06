@@ -28,6 +28,7 @@ import {
 } from "./catalog.js"
 import { descriptionText } from "./description.js"
 import type { Storage } from "./files.js"
+import { industryOf, readinessOf, templateIn } from "./industries.js"
 import { importPhotoFolder, photoFile } from "./keys.js"
 import { APP_LINK_SECONDS, MediaOff, storePhoto } from "./media.js"
 import { can, type StoreSeat } from "./permissions.js"
@@ -42,7 +43,6 @@ import {
   sheetContext,
   sheetNameKey,
 } from "./spreadsheet.js"
-import { industryOf, readinessOf, templateIn } from "./industries.js"
 import { inStore, StoreError } from "./stores.js"
 import { sameText } from "./text.js"
 
@@ -531,6 +531,8 @@ export const draftExtras = z
     warranty: warrantyInput,
     /** Las propuestas de la IA que la persona ya aceptó (lo punteado que quitó). */
     accepted: z.array(z.string().max(80)).max(100),
+    /** Lo que la tienda le contó a la IA («¿Algo que la IA deba saber?»), para la próxima vez. */
+    note: z.string().max(500),
   })
   .partial()
   .strict()
@@ -649,6 +651,10 @@ export async function updateLoadItem(
           ? {
               draft: {
                 ...draft,
+                // La nota para la IA se guarda al pedir «Escribir con IA»: guardar el borrador no la pierde.
+                ...(draft.note === undefined && (item.draft as DraftExtras).note !== undefined
+                  ? { note: (item.draft as DraftExtras).note }
+                  : {}),
                 ...(can(role, "costs.view") || (item.draft as DraftExtras).costCents === undefined
                   ? {}
                   : { costCents: (item.draft as DraftExtras).costCents }),

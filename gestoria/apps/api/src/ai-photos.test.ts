@@ -6,11 +6,15 @@ import { PRODUCT_INDUSTRIES, type ProductIndustry } from "@gestoria/db"
 import { describe, expect, it } from "vitest"
 import {
   addedFacts,
+  factsUsed,
   filledLines,
   lookAtProduct,
   nameWithoutColors,
   photosModelFromEnv,
   reviewLook,
+  rewriteText,
+  sheetFacts,
+  usableNote,
 } from "./ai-photos.js"
 import { scoreGroups, scoreLook } from "./eval-photos.js"
 import { INDUSTRIES, type TemplateField } from "./industries.js"
@@ -388,6 +392,154 @@ describe("mejorar un texto", () => {
     expect(
       addedFacts("zapatilla negra de cuero, 38", "Zapatilla negra de cuero, talla 38.", templates),
     ).toBeNull()
+  })
+})
+
+describe("mejorar un texto con la ficha (decisión 9)", () => {
+  const ficha = sheetFacts({
+    template: INDUSTRIES.footwear.fields,
+    industryData: { material: "Cuero", horma: "Normal" },
+    sizes: ["38", "39", "40", "41", "42"],
+    colors: ["negro", "marrón"],
+    occasions: ["Oficina"],
+    tagline: null,
+    answers: [{ question: "¿Se puede lavar?", answer: "Solo con paño húmedo" }],
+  })
+  const values = ficha.map((f) => f.value)
+
+  it("los datos de la ficha pasan a estar permitidos; nada más", () => {
+    // Sin la ficha, «de cuero» y las tallas son datos que se suman.
+    expect(addedFacts("zapatilla negra", "Zapatilla negra de cuero", templates)).toBe(
+      "Suma «Cuero»",
+    )
+    expect(
+      addedFacts("zapatilla negra", "Zapatilla negra de cuero, tallas 38 a 42", templates, values),
+    ).toBeNull()
+    // Lo que la ficha no dice sigue sin permitirse: otra cifra, un precio o una cualidad.
+    expect(addedFacts("zapatilla negra", "Zapatilla negra talla 44", templates, values)).toBe(
+      "Suma una cifra",
+    )
+    expect(addedFacts("zapatilla negra", "Zapatilla negra a S/ 129", templates, values)).toBe(
+      "Suma una cifra",
+    )
+    expect(addedFacts("zapatilla negra", "Zapatilla negra en oferta", templates, values)).toBe(
+      "Suma un precio",
+    )
+    expect(addedFacts("zapatilla negra", "Zapatilla negra de lona", templates, values)).toBe(
+      "Suma «Lona»",
+    )
+    expect(addedFacts("zapatilla negra", "Zapatilla negra muy cómoda", templates, values)).toBe(
+      "Suma «comoda»",
+    )
+  })
+
+  it("la ficha dice el material, cómo calza, las tallas y los colores, y nunca precio ni stock", () => {
+    expect(ficha.map((f) => f.phrase)).toEqual([
+      "calza normal",
+      "cuero",
+      "tallas 38 a 42",
+      "colores negro, marrón",
+      "ideal para oficina",
+      "tu respuesta a «¿Se puede lavar?»",
+    ])
+    expect(JSON.stringify(ficha)).not.toMatch(/precio|stock/i)
+  })
+
+  it("dice cuáles datos usó solo si el texto nuevo los trae y el de antes no", () => {
+    expect(factsUsed("zapatilla negra", "Zapatilla negra de cuero, calza normal", ficha)).toEqual([
+      "calza normal",
+      "cuero",
+    ])
+    expect(factsUsed("zapatilla de cuero", "Zapatilla de cuero muy linda", ficha)).toEqual([])
+    expect(factsUsed("zapatilla", "Zapatilla en tallas 38 a 42", ficha)).toEqual(["tallas 38 a 42"])
+  })
+
+  it("rewriteText le pasa la ficha al modelo, devuelve lo que usó y descarta lo que suma", async () => {
+    const model = scriptedModel([
+      () => ({ content: JSON.stringify({ texto: "Zapatilla negra de cuero." }) }),
+    ])
+    const out = await rewriteText(model, "zapatilla negra", templates, undefined, undefined, ficha)
+    expect(out.text).toBe("Zapatilla negra de cuero.")
+    expect(out.used).toEqual(["cuero"])
+    const added = scriptedModel([
+      () => ({ content: JSON.stringify({ texto: "Zapatilla negra de lona." }) }),
+    ])
+    const bad = await rewriteText(added, "zapatilla negra", templates, undefined, undefined, ficha)
+    expect(bad.text).toBeNull()
+    expect(bad.used).toEqual([])
+    expect(bad.why).toBe("Suma «Lona»")
+  })
+})
+
+describe("lo que la tienda cuenta a la IA (decisión 4)", () => {
+  const note = "cuero legítimo, horma ancha, hecho en Trujillo, talla 38, a S/ 129, solo 5 en stock"
+  const input = (extra: Record<string, unknown> = {}) => ({
+    photos,
+    industry: "footwear" as const,
+    templates,
+    note,
+    ...extra,
+  })
+
+  it("la nota se usa sin precio, tallas ni stock", () => {
+    expect(usableNote(note)).toBe("cuero legítimo. horma ancha. hecho en Trujillo")
+    expect(usableNote("  ")).toBe("")
+    expect(usableNote(null)).toBe("")
+  })
+
+  it("un dato del rubro que no se ve vale si lo dijo la tienda, y va marcado «Lo dijiste tú»", () => {
+    const out = reviewLook(
+      reply({ datos: [{ clave: "material", valor: "Cuero", de: "foto", porque: "?" }] }),
+      input(),
+      photos,
+    )
+    const material = out.proposals.find((p) => p.field === "field:material")
+    expect(material).toMatchObject({ value: "Cuero", source: "note" })
+    // Sin la nota, el mismo dato sin etiqueta ni foto se descarta.
+    const sin = reviewLook(
+      reply({ datos: [{ clave: "horma", valor: "Normal", de: "foto", porque: "?" }] }),
+      { photos, industry: "footwear", templates },
+      photos,
+    )
+    expect(fields(sin)).not.toContain("field:horma")
+    expect(sin.discarded.map((d) => d.field)).toContain("field:horma")
+  })
+
+  it("la descripción puede decir lo de la nota; lo de la foto no se marca", () => {
+    const out = reviewLook(
+      reply({
+        descripcion: {
+          parrafo: "Una zapatilla hecha en Trujillo, de cuero legítimo.",
+          puntos: [],
+        },
+        frase: { valor: "La zapatilla que va con todo tu día", porque: "?" },
+      }),
+      input(),
+      photos,
+    )
+    expect(out.proposals.find((p) => p.field === "description")).toMatchObject({ source: "note" })
+    expect(out.proposals.find((p) => p.field === "tagline")?.source).toBeUndefined()
+  })
+
+  it("el precio, las tallas y el stock se descartan aunque la nota los diga", () => {
+    const out = reviewLook(
+      reply({
+        descripcion: { parrafo: "Zapatilla a S/ 129, en talla 38 y solo 5 en stock.", puntos: [] },
+      }),
+      input(),
+      photos,
+    )
+    expect(fields(out)).not.toContain("description")
+    expect(out.discarded.map((d) => d.field)).toContain("description")
+  })
+
+  it("sin nota, nada cambia: lo que no se ve se pregunta", () => {
+    const out = reviewLook(
+      reply({ descripcion: { parrafo: "Una zapatilla de cuero legítimo.", puntos: [] } }),
+      { photos, industry: "footwear", templates },
+      photos,
+    )
+    expect(fields(out)).not.toContain("description")
   })
 })
 

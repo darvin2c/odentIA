@@ -383,10 +383,12 @@ import {
 import {
   aiCap,
   applyAll,
+  applyAllInput,
   DEFAULT_PHOTOS_CAP,
   discardProposal,
   improveText,
   loadProposals,
+  lookInput,
   type PhotoAi,
   productProposals,
   proposeForLoadItem,
@@ -793,6 +795,19 @@ async function bodyOf<T>(c: Context, schema: z.ZodType<T>): Promise<T> {
   let raw: unknown
   try {
     raw = await c.req.json()
+  } catch {
+    throw new StoreError(400, "VALIDATION_ERROR", "El pedido no se pudo leer")
+  }
+  return schema.parse(raw)
+}
+
+/** El cuerpo de un pedido que puede ir sin cuerpo (o con uno vacío): sin él, el esquema con `{}`. */
+async function optionalBodyOf<T>(c: Context, schema: z.ZodType<T>): Promise<T> {
+  const text = await c.req.text()
+  if (!text.trim()) return schema.parse({})
+  let raw: unknown
+  try {
+    raw = JSON.parse(text)
   } catch {
     throw new StoreError(400, "VALIDATION_ERROR", "El pedido no se pudo leer")
   }
@@ -2580,8 +2595,18 @@ export function createApp(deps: AppDeps) {
   app.post("/api/stores/:id/products/:productId/ai", async (c) => {
     const { id, productId } = c.req.param()
     // «Detener» cierra el pedido: la consulta al modelo se corta con él.
+    // El cuerpo es opcional: lo que la tienda le cuenta a la IA («¿Algo que la IA deba saber?»).
+    const input = await optionalBodyOf(c, lookInput)
     return c.json(
-      await proposeForProduct(deps.appDb, c.get("person"), id, productId, ai, c.req.raw.signal),
+      await proposeForProduct(
+        deps.appDb,
+        c.get("person"),
+        id,
+        productId,
+        ai,
+        c.req.raw.signal,
+        input,
+      ),
     )
   })
   // «Detener»: corta lo que la IA mira ahora de ese producto.
@@ -2591,7 +2616,8 @@ export function createApp(deps: AppDeps) {
   })
   app.post("/api/stores/:id/products/:productId/ai/apply-all", async (c) => {
     const { id, productId } = c.req.param()
-    return c.json(await applyAll(deps.appDb, c.get("person"), id, { productId }))
+    const input = await optionalBodyOf(c, applyAllInput)
+    return c.json(await applyAll(deps.appDb, c.get("person"), id, { productId }, input))
   })
   app.get("/api/stores/:id/imports/:loadId/ai", async (c) => {
     const { id, loadId } = c.req.param()
@@ -2603,6 +2629,7 @@ export function createApp(deps: AppDeps) {
   })
   app.post("/api/stores/:id/imports/:loadId/products/:itemId/ai", async (c) => {
     const { id, loadId, itemId } = c.req.param()
+    const input = await optionalBodyOf(c, lookInput)
     return c.json(
       await proposeForLoadItem(
         deps.appDb,
@@ -2612,6 +2639,7 @@ export function createApp(deps: AppDeps) {
         itemId,
         ai,
         c.req.raw.signal,
+        input,
       ),
     )
   })
@@ -2621,7 +2649,8 @@ export function createApp(deps: AppDeps) {
   })
   app.post("/api/stores/:id/imports/:loadId/products/:itemId/ai/apply-all", async (c) => {
     const { id, loadId, itemId } = c.req.param()
-    return c.json(await applyAll(deps.appDb, c.get("person"), id, { loadId, itemId }))
+    const input = await optionalBodyOf(c, applyAllInput)
+    return c.json(await applyAll(deps.appDb, c.get("person"), id, { loadId, itemId }, input))
   })
   app.post("/api/stores/:id/ai/proposals/:proposalId/use", async (c) => {
     const input = await bodyOf(c, useInput)
