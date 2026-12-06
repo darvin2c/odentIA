@@ -480,7 +480,8 @@ function industryLines(industry: IndustryKey, fields: TemplateField[], name?: st
         )
         .join("\n")
     : "  (ninguno)"
-  return `${industry} (${industryOf(industry, name).label}), datos que puedes proponer:\n${list}`
+  const { label, covers } = industryOf(industry, name)
+  return `${industry} (${label}${covers ? `: ${covers}` : ""}), datos que puedes proponer:\n${list}`
 }
 
 function photoParts(photos: PhotoIn[], detail: "low" | "high"): ContentPart[] {

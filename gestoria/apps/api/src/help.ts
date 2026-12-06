@@ -1692,7 +1692,7 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
         id: "tipo-propio",
         q: "Mi producto no es de ningún tipo de la lista, ¿qué elijo?",
         a: [
-          "La lista trae Calzado, Ropa, Cosmética, Tecnología, Hogar, Accesorios, Comida, Bebés y Mascotas, cada uno con lo que suelen preguntar sus clientas. Si el tuyo no está, en «Cuéntale a tu clienta», «Otro tipo: ponle nombre»: escribe el tuyo, como «Velas», y «Usar este tipo». Queda en tu lista de tipos para tus otros productos y eliges qué preguntas lleva, con las que suelen preguntar o «Agregar otra con mi nombre».",
+          "La lista trae Calzado, Ropa, Cosmética, Tecnología, Hogar, Accesorios de moda, Comida, Bebés y Mascotas, cada uno con lo que suelen preguntar sus clientas. Si el tuyo no está, en «Cuéntale a tu clienta», «Otro tipo: ponle nombre»: escribe el tuyo, como «Velas», y «Usar este tipo». Queda en tu lista de tipos para tus otros productos y eliges qué preguntas lleva, con las que suelen preguntar o «Agregar otra con mi nombre».",
           "Si la IA ve que ninguno encaja, te propone uno («Tipo nuevo», por ejemplo Velas) con los nombres de sus preguntas. «Crear» lo crea y abre «Las preguntas de» ese tipo para que las ajustes.",
         ],
         needs: "settings",

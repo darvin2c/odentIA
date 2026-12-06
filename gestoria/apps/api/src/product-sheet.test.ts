@@ -167,7 +167,7 @@ describe("la plantilla de cada rubro (decisión 1)", () => {
     ])
     // Lo que no se distingue en una foto solo se propone si está escrito: la plata del acero.
     const accesorios = seen.json.industries.find((r: { id: string }) => r.id === "accessories")
-    expect(accesorios.label).toBe("Accesorios")
+    expect(accesorios.label).toBe("Accesorios de moda")
     expect(accesorios.fields.find((f: { key: string }) => f.key === "material").visible).toBe(
       "etiqueta",
     )

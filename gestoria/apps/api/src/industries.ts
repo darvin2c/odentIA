@@ -59,6 +59,11 @@ export interface TemplateField {
 
 export interface Industry {
   label: string
+  /**
+   * Lo que suele entrar, para que la IA de fotos elija el tipo: con el nombre solo, una funda de
+   * celular iba a «Accesorios de moda» y una taza con café, a «Comida».
+   */
+  covers?: string
   /** Cómo se llaman las filas y las columnas de la cuadrícula (la columna es nula si no tiene). */
   rowLabel: string
   columnLabel: string | null
@@ -74,6 +79,7 @@ export interface Industry {
 export const INDUSTRIES: Record<ProductIndustry, Industry> = {
   footwear: {
     label: "Calzado",
+    covers: "zapatillas, zapatos, botas, sandalias",
     rowLabel: "Color",
     columnLabel: "Talla",
     unit: "pares",
@@ -138,6 +144,7 @@ export const INDUSTRIES: Record<ProductIndustry, Industry> = {
   },
   clothing: {
     label: "Ropa",
+    covers: "polos, pantalones, vestidos, casacas",
     rowLabel: "Color",
     columnLabel: "Talla",
     unit: "prendas",
@@ -204,6 +211,7 @@ export const INDUSTRIES: Record<ProductIndustry, Industry> = {
   },
   cosmetics: {
     label: "Cosmética",
+    covers: "maquillaje, cuidado de la piel, perfumes",
     rowLabel: "Tono",
     columnLabel: null,
     unit: "unidades",
@@ -265,6 +273,7 @@ export const INDUSTRIES: Record<ProductIndustry, Industry> = {
   },
   technology: {
     label: "Tecnología",
+    covers: "celulares, audífonos, cargadores, fundas y accesorios de celular o computadora",
     rowLabel: "Color",
     columnLabel: "Modelo",
     unit: "unidades",
@@ -315,6 +324,7 @@ export const INDUSTRIES: Record<ProductIndustry, Industry> = {
   },
   home: {
     label: "Hogar",
+    covers: "cojines, mantas, lámparas, tazas, vajilla, decoración",
     rowLabel: "Color o acabado",
     columnLabel: "Tamaño",
     unit: "unidades",
@@ -373,8 +383,10 @@ export const INDUSTRIES: Record<ProductIndustry, Industry> = {
   },
   // Los cuatro que quedaron para después del lienzo «La ficha que vende». Lo que no se distingue
   // en una foto (la plata del acero, el algodón del poliéster) solo se propone si está escrito.
+  // «de moda»: con «Accesorios» a secas, la IA ponía aquí una funda de celular, que es Tecnología.
   accessories: {
-    label: "Accesorios",
+    label: "Accesorios de moda",
+    covers: "bolsos, carteras, joyas, relojes, lentes, cinturones",
     rowLabel: "Color",
     columnLabel: "Tamaño",
     unit: "unidades",
@@ -393,7 +405,7 @@ export const INDUSTRIES: Record<ProductIndustry, Industry> = {
         options: ["Acero", "Plata", "Bañado en oro", "Cuero", "Sintético", "Tela"],
         needed: true,
         visible: "etiqueta",
-        ask: "¿De qué material es? En una foto no se distingue la plata del acero.",
+        ask: "¿De qué material es? En una foto no siempre se distingue la plata del acero o el cuero del sintético.",
         keys: ["material", "plata", "acero", "oro", "cuero", "de qué es", "se pela", "oscurece"],
       },
       {
@@ -426,6 +438,7 @@ export const INDUSTRIES: Record<ProductIndustry, Industry> = {
   },
   food: {
     label: "Comida",
+    covers: "comida y bebidas que se comen o se toman",
     rowLabel: "Sabor",
     columnLabel: "Presentación",
     unit: "unidades",
@@ -489,6 +502,7 @@ export const INDUSTRIES: Record<ProductIndustry, Industry> = {
   },
   baby: {
     label: "Bebés",
+    covers: "ropa, juguetes y artículos para bebés",
     rowLabel: "Color",
     columnLabel: "Talla",
     unit: "unidades",
@@ -539,6 +553,7 @@ export const INDUSTRIES: Record<ProductIndustry, Industry> = {
   },
   pets: {
     label: "Mascotas",
+    covers: "camas, correas, juguetes y ropa para mascotas",
     rowLabel: "Color",
     columnLabel: "Talla",
     unit: "unidades",
