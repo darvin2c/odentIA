@@ -9,7 +9,7 @@ import {
   productVideo,
 } from "@gestoria/db"
 import { and, asc, desc, eq, inArray, isNotNull } from "drizzle-orm"
-import { type TemplateField, templateIn } from "../industries.js"
+import { sizeCountOf, sizesLevelOf, type TemplateField, templateIn } from "../industries.js"
 import { sameText } from "../text.js"
 import { resolveWarranty, sofiWarrantyWords, storeWarrantyIn } from "../warranty.js"
 
@@ -194,6 +194,8 @@ export async function sofiFactsIn(
       if (text) details.push({ field: field.label, value: text, key: field.key })
       else missing.push(field.label)
     }
+    // Las tallas, con la misma regla de la ficha (`readinessOf`): sin ellas, Sofi no afirma cuáles hay.
+    if (sizesLevelOf(row.industry) !== null && sizeCountOf(row.options) === 0) missing.push("Tallas")
     const colorValues = row.colorOption === null ? [] : (row.options[row.colorOption]?.values ?? [])
     const own = looks.filter((l) => l.productId === row.id)
     const colorVideo = (value: string) => {

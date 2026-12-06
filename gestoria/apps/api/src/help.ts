@@ -1539,7 +1539,7 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
         id: "nuevo-lo-que-falta",
         q: "¿Qué es «Lo que falta» al crear un producto?",
         a: [
-          "Una tarjeta al lado que se marca sola. «Para guardarlo»: fotos, nombre, precio y stock; solo el nombre y el precio son necesarios, y sin stock el producto se crea igual, como agotado. «Para que Sofi lo venda sola»: lo que el rubro marca como necesario (cómo calza, el material…) y el mínimo para negociar. Nada de eso frena crear: lo que Sofi no sabe, lo pregunta a la tienda.",
+          "Una tarjeta al lado que se marca sola. Tiene tres partes, las mismas de la ficha. «Para venderlo»: fotos, nombre, precio y stock; solo el nombre y el precio son necesarios, y sin stock el producto se crea igual, como agotado. «Para que Sofi no te pregunte»: las tallas (en calzado y ropa), el precio mínimo y lo que el rubro marca como necesario (cómo calza, las medidas…). «Para que venda mejor»: lo que suma, como el material o la tela. Lo que falta se ve siempre y lo que ya está se pliega en «Ya lo sabe». Nada de eso frena crear: lo que Sofi no sabe, lo pregunta a la tienda.",
           "«¿Lo tienes ahora?» es «Sí, tengo stock» o «Por encargo», con los días en que lo consigues. El mínimo (hasta dónde puede bajar Sofi) y el costo son opcionales; el costo solo lo ve quien tiene permiso para ver costos. «Catálogo web» viene encendido y muestra el link que tendrá.",
         ],
         needs: "settings",
@@ -1682,7 +1682,7 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
         q: "¿Qué datos pide cada producto para que Sofi responda?",
         a: [
           "En la ficha, en «Cuéntale a tu clienta», elige su tipo (calzado, ropa…) y responde lo que preguntan sus clientas, como cómo calza o la tela. Esto lo lee tu clienta en la vitrina y lo usa Sofi. Si no corresponde, «No aplica». Nada de esto frena una venta.",
-          "Arriba, la línea de Sofi dice si lo vende sola y qué le falta: «Ver» lo muestra y «Completar» te lleva a ese dato.",
+          "Arriba, la línea de Sofi dice qué nivel falta (por ejemplo, ✓ Para venderlo · Para que Sofi no te pregunte: tallas y la foto del negro): «Ver» lo muestra en tres partes («Para venderlo», «Para que Sofi no te pregunte» y «Para que venda mejor»), lo que falta con «Completar» que te lleva a ese dato y lo que ya está plegado en «Ya lo sabe». En el catálogo, la columna «Sofi» dice lo primero que falta.",
           "Con «Agregar o quitar preguntas» ajustas qué pide cada producto de ese tipo en tu tienda: «Dejar de pedirlo», «Volver a pedirlo», las que suelen preguntar con un toque y «Agregar otra con mi nombre». Antes de quitar una, dice de cuántos productos se quita.",
         ],
         needs: "settings",

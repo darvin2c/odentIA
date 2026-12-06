@@ -302,13 +302,15 @@ describe("los datos del rubro y qué tan lista está para Sofi (decisión 2)", (
       es_vegano: { noAplica: true },
     })
     expect(p.keywords).toEqual(["zapa", "tenis"])
-    // Le falta stock y fotos: dos de lo que Sofi necesita.
-    expect(p.readiness.level).toBe("falta_poco")
+    // Le falta stock y una foto (nivel 1) y las tallas, que el calzado necesita (nivel 2).
+    expect(p.readiness.level).toBe("basica")
+    expect(p.readiness.firstLevel).toBe(1)
+    expect(p.readiness.firstMissing).toEqual(["Stock por variante", "Una foto"])
     expect(
       p.readiness.items
-        .filter((i: { ok: boolean; needed: boolean }) => i.needed && !i.ok)
+        .filter((i: { ok: boolean; level: number }) => i.level <= 2 && !i.ok)
         .map((i: { id: string }) => i.id),
-    ).toEqual(["stock", "fotos"])
+    ).toEqual(["stock", "fotos", "sizes"])
     expect(p.state).toBe("out_of_stock")
   })
 
@@ -417,8 +419,10 @@ describe("la cuadrícula de tallas y colores (decisión 6)", () => {
       done: sheet.readiness.done,
       total: sheet.readiness.total,
       neededMissing: sheet.readiness.items.filter(
-        (i: { needed: boolean; ok: boolean }) => i.needed && !i.ok,
+        (i: { level: number; ok: boolean }) => i.level <= 2 && !i.ok,
       ).length,
+      firstLevel: sheet.readiness.firstLevel,
+      firstMissing: sheet.readiness.firstMissing,
     })
     expect(row.readiness.sellsAlone).toBe(false)
   })

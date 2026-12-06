@@ -53,6 +53,8 @@ import {
   createFromLoad,
   discardLoad,
   draftProduct,
+  draftReadiness,
+  draftReadinessInput,
   joinLoadItems,
   loadBulkPatch,
   loadDetail,
@@ -2398,6 +2400,17 @@ export function createApp(deps: AppDeps) {
   )
   app.post("/api/stores/:id/product-drafts", async (c) =>
     c.json(await openDraft(deps.appDb, c.get("person"), c.req.param("id")), 201),
+  )
+  // Lo que falta del producto nuevo, en tres niveles, con lo escrito en pantalla (`readinessOf`).
+  app.post("/api/stores/:id/product-drafts/readiness", async (c) =>
+    c.json(
+      await draftReadiness(
+        deps.appDb,
+        c.get("person"),
+        c.req.param("id"),
+        await bodyOf(c, draftReadinessInput),
+      ),
+    ),
   )
   app.post("/api/stores/:id/imports/:loadId/create-product", async (c) => {
     const draft = await bodyOf(c, draftProduct)

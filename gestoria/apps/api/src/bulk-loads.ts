@@ -42,6 +42,7 @@ import {
   sheetContext,
   sheetNameKey,
 } from "./spreadsheet.js"
+import { industryOf, readinessOf, templateIn } from "./industries.js"
 import { inStore, StoreError } from "./stores.js"
 import { sameText } from "./text.js"
 
@@ -1255,4 +1256,56 @@ export async function discardStaleLoads(ownerDb: Db, now = new Date(), limit = 5
     if (done) discarded++
   }
   return { discarded }
+}
+
+/** Lo que la pantalla de «Producto nuevo» manda para saber qué falta: lo escrito, sin guardar. */
+export const draftReadinessInput = z.object({
+  name: z.string().max(200).default(""),
+  listPriceCents: z.number().int().min(0).nullable().default(null),
+  minPriceCents: z.number().int().min(0).nullable().default(null),
+  photos: z.number().int().min(0).max(100).default(0),
+  industry: z.enum(PRODUCT_INDUSTRIES).nullable().default(null),
+  sizes: z.array(z.string().max(30)).max(60).default([]),
+  /** El stock total de la cuadrícula. */
+  stock: z.number().int().min(0).default(0),
+  madeToOrder: z.boolean().default(false),
+  answers: z.record(z.string(), z.unknown()).default({}),
+})
+
+/**
+ * Lo que falta de un producto nuevo, en los tres niveles: la misma cuenta de la ficha
+ * (`readinessOf`), con lo que un borrador tiene. La pantalla solo la pinta.
+ */
+export async function draftReadiness(
+  appDb: Db,
+  person: Person,
+  storeId: string,
+  input: z.infer<typeof draftReadinessInput>,
+) {
+  return inStore(appDb, person, storeId, "settings", async (tx) => {
+    const template = input.industry ? await templateIn(tx, storeId, input.industry) : []
+    const result = readinessOf({
+      draft: true,
+      name: input.name,
+      listPriceCents: input.listPriceCents ?? 0,
+      minPriceCents: input.minPriceCents,
+      stock: input.stock,
+      sellsWithoutStock: input.madeToOrder,
+      colors: [],
+      photoCount: input.photos,
+      rowLabel: input.industry ? industryOf(input.industry).rowLabel : "Color",
+      industry: input.industry,
+      sizeCount: input.sizes.length,
+      template,
+      industryData: Object.fromEntries(
+        Object.entries(input.answers).filter(
+          ([, v]) => typeof v === "string" || typeof v === "number",
+        ),
+      ) as never,
+      occasionCount: 0,
+      offersSomething: false,
+      keywordCount: 0,
+    })
+    return { items: result.items }
+  })
 }

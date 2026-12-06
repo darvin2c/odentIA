@@ -54,22 +54,24 @@ import {
   fillFromProposals,
   fillStock,
   itemPatch,
-  missingOf,
   missingWords,
   type Proposed,
   pendingOf,
   proposalCounts,
   proposalsOf,
+  readinessBody,
   sizesOf,
   totalStock,
 } from "./lib/new-product"
 import type { IndustryTemplate, ProductIndustry, TemplateField } from "./lib/product"
+import { type LevelItem, READINESS_NOTES } from "./lib/readiness"
 import type { PolicyScreen } from "./lib/return-policy"
 import { currencySymbol, money, moneyInput, readMoney, valuesSummary } from "./lib/store"
 import { storeWarrantyDetail } from "./lib/warranty"
 import { useTemplates } from "./product/details"
 import { Swatch } from "./product/parts"
 import { Scanner } from "./product/photos"
+import { ReadinessLevels } from "./product/readiness-levels"
 import { WarrantyChoice } from "./product/warranty"
 import { Description } from "./storefront/product"
 import { StoreHeader, useStoreContext } from "./stores"
@@ -1130,7 +1132,22 @@ export function NewProductPage() {
 
   // --- lo que falta ------------------------------------------------------------------------
   const asked = askedFields(template, proposed)
-  const missing = missingOf(form, done, template, store.currency)
+  // Los tres niveles los cuenta el servidor, igual que en la ficha; aquí solo se pinta.
+  const readinessSent = JSON.stringify(readinessBody(form, done, store.currency))
+  const readiness = useQuery({
+    queryKey: ["product-draft-readiness", store.id, readinessSent],
+    queryFn: () =>
+      api<{ items: Omit<LevelItem, "note">[] }>(
+        `/api/stores/${store.id}/product-drafts/readiness`,
+        { method: "POST", body: JSON.parse(readinessSent) },
+      ),
+    placeholderData: (previous) => previous,
+    staleTime: 60_000,
+  })
+  const missing: LevelItem[] = (readiness.data?.items ?? []).map((item) => ({
+    ...item,
+    note: item.ok ? undefined : READINESS_NOTES[item.id],
+  }))
   const web = brand.data?.brand.link
   const slug = linkFromText(form.name)
   const url = web && slug ? `${web}${LINK_DOMAIN}/${slug}` : null
@@ -1819,9 +1836,7 @@ export function NewProductPage() {
             title="Lo que falta"
             aside={<span className="text-xs text-muted-foreground">Se marca solo</span>}
           >
-            <MissingList heading="Para guardarlo" items={missing.toSave} />
-            <hr />
-            <MissingList heading="Para que Sofi lo venda sola" items={missing.sofi} />
+            <ReadinessLevels items={missing} />
             <p className="text-xs text-muted-foreground">
               Esto no frena crear el producto. Si falta, Sofi lo ofrece igual y lo que no sabe lo
               pregunta a la tienda.
@@ -1938,46 +1953,6 @@ export function NewProductPage() {
         </Button>
       </div>
       {fileInputs}
-    </div>
-  )
-}
-
-function MissingList({
-  heading,
-  items,
-}: {
-  heading: string
-  items: { id: string; label: string; ok: boolean; note?: string }[]
-}) {
-  return (
-    <div className="flex flex-col gap-2">
-      <h3 className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">
-        {heading}
-      </h3>
-      <ul className="flex flex-col gap-2">
-        {items.map((item) => (
-          <li key={item.id} className="flex items-start gap-2.5 text-sm">
-            <span
-              aria-hidden
-              className={cn(
-                "mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-full border",
-                item.ok && "border-success bg-success text-success-foreground",
-              )}
-            >
-              {item.ok ? <Check className="size-3" /> : null}
-            </span>
-            <span className="flex min-w-0 flex-col">
-              <span>
-                {item.label}
-                <span className="sr-only">{item.ok ? ": listo" : ": falta"}</span>
-              </span>
-              {item.note && (item.ok || item.id === "stock" || item.id === "min") ? (
-                <span className="text-xs text-muted-foreground">{item.note}</span>
-              ) : null}
-            </span>
-          </li>
-        ))}
-      </ul>
     </div>
   )
 }

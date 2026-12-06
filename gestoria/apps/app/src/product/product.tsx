@@ -48,6 +48,7 @@ import {
   type Readiness,
   type Sheet,
 } from "../lib/product"
+import { headlineOf } from "../lib/readiness"
 import { money } from "../lib/store"
 import { Photo } from "../parts"
 import { StoreHeader, useStoreContext } from "../stores"
@@ -66,6 +67,7 @@ import { goTo, SofiDot } from "./parts"
 import { PhotoCarousel, PhotosCard } from "./photos"
 import { PreviewDrawer } from "./preview"
 import { PriceCard } from "./price"
+import { ReadinessLevels } from "./readiness-levels"
 import {
   ActivityCard,
   CrossSellCard,
@@ -135,10 +137,8 @@ function SaveState({ status, pending }: { status: SaveStatus; pending: number })
  * clienta», que abre la prueba con este producto (para quien cambia la ficha, como la prueba).
  */
 function SofiLine({ readiness, onTry }: { readiness: Readiness; onTry?: () => void }) {
-  const isMobile = useIsMobile()
   const [open, setOpen] = useState(false)
-  const neededMissing = readiness.items.filter((i) => i.needed && !i.ok)
-  const extraMissing = readiness.items.filter((i) => !i.needed && !i.ok)
+  const headline = headlineOf(readiness.items)
   return (
     <div className="flex max-w-full flex-wrap items-center gap-x-1 gap-y-1 self-start rounded-full border bg-card py-0.5 pr-1 pl-0.5 shadow-xs max-sm:rounded-2xl">
       <Popover open={open} onOpenChange={setOpen}>
@@ -163,27 +163,10 @@ function SofiLine({ readiness, onTry }: { readiness: Readiness; onTry?: () => vo
                 <span className="font-medium">Sofi lo vende sola ✓</span>
                 <span className="text-muted-foreground"> · responde todo sobre este producto</span>
               </>
-            ) : readiness.sellsAlone ? (
-              <>
-                <span className="font-medium">Sofi lo vende sola ✓</span>
-                <span className="text-muted-foreground">
-                  {" "}
-                  · {extraMissing.length}{" "}
-                  {isMobile
-                    ? "para responder todo"
-                    : extraMissing.length === 1
-                      ? "cosa para que responda todo"
-                      : "cosas para que responda todo"}
-                </span>
-              </>
             ) : (
-              <>
-                <span className="font-medium text-warning">
-                  Sofi necesita {neededMissing.length}{" "}
-                  {neededMissing.length === 1 ? "dato" : "datos"}
-                </span>
-                <span className="text-muted-foreground"> para venderlo sola</span>
-              </>
+              <span className={cn("font-medium", !readiness.sellsAlone && "text-warning")}>
+                {headline.text}
+              </span>
             )}
           </span>
           <span className="shrink-0 font-semibold text-primary group-hover:underline">Ver</span>
@@ -209,43 +192,13 @@ function SofiLine({ readiness, onTry }: { readiness: Readiness; onTry?: () => vo
               </span>
             </div>
           </div>
-          <ul className="flex flex-col gap-1.5 text-sm">
-            {[...neededMissing, ...extraMissing, ...readiness.items.filter((i) => i.ok)].map(
-              (item) => (
-                <li key={item.id} className="flex min-h-8 items-center gap-2">
-                  {item.ok ? (
-                    <Check className="size-4 shrink-0 text-success" aria-hidden />
-                  ) : (
-                    <span
-                      className={cn(
-                        "mx-1 size-2 shrink-0 rounded-full",
-                        item.needed ? "bg-warning" : "bg-muted-foreground/50",
-                      )}
-                      aria-hidden
-                    />
-                  )}
-                  <span className={cn("min-w-0 flex-1", item.ok && "text-muted-foreground")}>
-                    {item.label}
-                    {!item.ok ? (
-                      <span className="sr-only">{item.needed ? ", lo necesita" : ", suma"}</span>
-                    ) : null}
-                  </span>
-                  {!item.ok ? (
-                    <Button
-                      size="xs"
-                      variant="secondary"
-                      onClick={() => {
-                        setOpen(false)
-                        goTo(anchorOf(item.id))
-                      }}
-                    >
-                      Completar
-                    </Button>
-                  ) : null}
-                </li>
-              ),
-            )}
-          </ul>
+          <ReadinessLevels
+            items={readiness.items}
+            onComplete={(item) => {
+              setOpen(false)
+              goTo(anchorOf(item.id))
+            }}
+          />
         </PopoverContent>
       </Popover>
       {onTry ? (

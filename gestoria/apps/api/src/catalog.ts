@@ -58,6 +58,7 @@ import {
   industryOf,
   mergeTemplate,
   readinessOf,
+  sizeCountOf,
   templateIn,
 } from "./industries.js"
 import { costWarning } from "./money.js"
@@ -510,6 +511,7 @@ export async function catalog(appDb: Db, person: Person, storeId: string) {
         industry: product.industry,
         industryData: product.industryData,
         keywords: product.keywords,
+        occasions: product.occasions,
         offerDelivery: product.offerDelivery,
         offerDiscount: product.offerDiscount,
         offerSecondUnit: product.offerSecondUnit,
@@ -601,6 +603,7 @@ export async function catalog(appDb: Db, person: Person, storeId: string) {
           },
         )
         const readiness = readinessOf({
+          name: p.name,
           listPriceCents: p.listPriceCents,
           minPriceCents: p.minPriceCents,
           stock,
@@ -608,8 +611,11 @@ export async function catalog(appDb: Db, person: Person, storeId: string) {
           colors,
           photoCount: ownPhotos.length,
           rowLabel: p.industry ? industryOf(p.industry).rowLabel : "Color",
+          industry: p.industry,
+          sizeCount: sizeCountOf(p.options),
           template: p.industry ? (templates.get(p.industry) ?? []) : [],
           industryData: p.industryData,
+          occasionCount: p.occasions.length,
           offersSomething: p.offerDelivery || p.offerDiscount || p.offerSecondUnit || !!p.offerGift,
           keywordCount: p.keywords.length,
         })
@@ -630,7 +636,9 @@ export async function catalog(appDb: Db, person: Person, storeId: string) {
             complete: readiness.complete,
             done: readiness.done,
             total: readiness.total,
-            neededMissing: readiness.items.filter((i) => i.needed && !i.ok).length,
+            neededMissing: readiness.items.filter((i) => i.level <= 2 && !i.ok).length,
+            firstLevel: readiness.firstLevel,
+            firstMissing: readiness.firstMissing,
           },
           variantCount: own.length,
           stock,
@@ -901,6 +909,7 @@ export async function detailIn(tx: Db, storeId: string, productId: string) {
       test: q.test,
     })),
     readiness: readinessOf({
+      name: row.name,
       listPriceCents: row.listPriceCents,
       minPriceCents: row.minPriceCents,
       stock,
@@ -911,8 +920,11 @@ export async function detailIn(tx: Db, storeId: string, productId: string) {
       })),
       photoCount: photos.length,
       rowLabel: row.industry ? industryOf(row.industry).rowLabel : "Color",
+      industry: row.industry,
+      sizeCount: sizeCountOf(row.options),
       template,
       industryData: row.industryData,
+      occasionCount: row.occasions.length,
       offersSomething: offers.delivery || offers.discount || offers.secondUnit || !!offers.gift,
       keywordCount: row.keywords.length,
     }),
