@@ -3,7 +3,7 @@
  * hizo», reales, y tarjetas o frases por llegar. «Correr ahora» es solo de
  * Administración, como en la pantalla.
  */
-import { Skeleton } from "@odentia/ui"
+import { Skeleton } from "@shared/ui"
 import { RefreshCw } from "lucide-react"
 import { useIsAdmin } from "../../lib/session"
 import { PageLoading, ProductFilterSkeleton, TextBase, TextSm, TextXs } from "./page-loading"

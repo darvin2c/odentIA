@@ -1,6 +1,6 @@
-import type { Db } from "@odentia/db"
-import { reportQuestion } from "@odentia/db/schema/reports"
-import { saasAction, saasCharge, saasSubscription, storageUsageDay } from "@odentia/db/schema/saas-billing"
+import type { Db } from "@clinics/db"
+import { reportQuestion } from "@clinics/db/schema/reports"
+import { saasAction, saasCharge, saasSubscription, storageUsageDay } from "@clinics/db/schema/saas-billing"
 import { and, asc, desc, eq, gte, lt, notInArray, sql } from "drizzle-orm"
 import { ServiceError } from "./errors.js"
 import {

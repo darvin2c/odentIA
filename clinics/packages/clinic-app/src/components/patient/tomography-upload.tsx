@@ -1,5 +1,5 @@
-import { Button, FieldError, FieldLegend, FieldSet } from "@odentia/ui"
-import { FormDrawer, isUnconfirmedSubmit, LoadingState, submitErrorMessage, submitErrorOf } from "@odentia/ui-patterns"
+import { Button, FieldError, FieldLegend, FieldSet } from "@shared/ui"
+import { FormDrawer, isUnconfirmedSubmit, LoadingState, submitErrorMessage, submitErrorOf } from "@shared/ui-patterns"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { FolderOpen, Upload } from "lucide-react"
 import { useId, useRef, useState } from "react"

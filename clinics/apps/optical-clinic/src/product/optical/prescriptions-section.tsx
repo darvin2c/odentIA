@@ -1,8 +1,8 @@
-import { apiFetch, apiFetchBytes } from "@odentia/clinic-app/lib/api"
-import { usePermission, useMyUserId } from "@odentia/clinic-app/lib/crm"
-import { uploadPatientFile } from "@odentia/clinic-app/lib/encounter-documents"
-import { QueryErrorState } from "@odentia/clinic-app/lib/query-error"
-import type { RecordSectionProps } from "@odentia/clinic-app/product/product-ui"
+import { apiFetch, apiFetchBytes } from "@clinics/clinic-app/lib/api"
+import { usePermission, useMyUserId } from "@clinics/clinic-app/lib/crm"
+import { uploadPatientFile } from "@clinics/clinic-app/lib/encounter-documents"
+import { QueryErrorState } from "@clinics/clinic-app/lib/query-error"
+import type { RecordSectionProps } from "@clinics/clinic-app/product/product-ui"
 import {
   EYES,
   formatDay,
@@ -14,7 +14,7 @@ import {
   type PupillaryDistance,
   pupillaryDistanceText,
   refractionText,
-} from "@odentia/optical"
+} from "@clinics/optical"
 import {
   Alert,
   AlertDescription,
@@ -27,13 +27,13 @@ import {
   Input,
   Textarea,
   toast,
-} from "@odentia/ui"
-import { EmptyState, FormDrawer, LoadingState, submitErrorMessage } from "@odentia/ui-patterns"
+} from "@shared/ui"
+import { EmptyState, FormDrawer, LoadingState, submitErrorMessage } from "@shared/ui-patterns"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { Link } from "@tanstack/react-router"
 import { Glasses } from "lucide-react"
 import { type FormEvent, useState } from "react"
-import { ChoiceButtons } from "@odentia/clinic-app/components/choice-buttons"
+import { ChoiceButtons } from "@clinics/clinic-app/components/choice-buttons"
 import { EMPTY_LENSES, LensFields, type LensDrafts, lensDraftsOf, lensesBody, lensesDirty, numberOf } from "./lens-fields"
 
 interface LensPrescription {

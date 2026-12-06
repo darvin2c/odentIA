@@ -1,5 +1,5 @@
-import { withOrgContext } from "@odentia/db"
-import { deletePushSubscription, getPushSubscription, savePushSubscription, workspaceAccessFor } from "@odentia/services"
+import { withOrgContext } from "@clinics/db"
+import { deletePushSubscription, getPushSubscription, savePushSubscription, workspaceAccessFor } from "@clinics/services"
 import { type Context, Hono } from "hono"
 import { z } from "zod"
 import { orgContextOf } from "../lib/context.js"

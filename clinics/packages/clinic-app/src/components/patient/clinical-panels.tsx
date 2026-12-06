@@ -19,8 +19,8 @@ import {
   takenMedication,
   weightDoseMg,
   weightForAgeAlert,
-} from "@odentia/clinical"
-import { Badge, Button, FieldLegend, FieldSet, Input, toast } from "@odentia/ui"
+} from "@clinics/clinical"
+import { Badge, Button, FieldLegend, FieldSet, Input, toast } from "@shared/ui"
 import {
   addDays,
   DatePickerButton,
@@ -33,7 +33,7 @@ import {
   useAppForm,
   useFieldContext,
   useFormSurface,
-} from "@odentia/ui-patterns"
+} from "@shared/ui-patterns"
 import { useStore } from "@tanstack/react-form"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { useEffect, useId, useMemo, useRef, useState } from "react"

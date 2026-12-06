@@ -31,7 +31,7 @@ import {
   subtractSpans,
   unansweredSinceSql,
   unansweredSql,
-} from "@odentia/services"
+} from "@clinics/services"
 import { type SQL, sql } from "drizzle-orm"
 import { dayStart, goldenWords, NO_INVOICES } from "./finance.js"
 import { generatedSolvers1 } from "./generated-1.js"

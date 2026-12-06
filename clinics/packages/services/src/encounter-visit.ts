@@ -10,8 +10,8 @@
  * sesión cuenta recién al registrar su procedimiento. «Viene a su control»
  * deja anotado cuál es: el cierre lo trae marcado y se cumple al firmar.
  */
-import type { Db } from "@odentia/db"
-import { user } from "@odentia/db/schema/auth"
+import type { Db } from "@clinics/db"
+import { user } from "@clinics/db/schema/auth"
 import {
   clinicalFollowUp,
   encounter,
@@ -19,8 +19,8 @@ import {
   encounterPlanItem,
   encounterSite,
   treatmentPlanItem,
-} from "@odentia/db/schema/clinical"
-import { auditEvent } from "@odentia/db/schema/org"
+} from "@clinics/db/schema/clinical"
+import { auditEvent } from "@clinics/db/schema/org"
 import { and, desc, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm"
 import { getDiagnosisSuggestions } from "./diagnosis-codes.js"
 import { recordEncounterDiagnosis } from "./encounter-diagnoses.js"

@@ -19,7 +19,7 @@ import {
   type storePaymentMethod,
   storeWhatsapp,
 } from "@gestoria/db"
-import { accountState } from "@odentia/contract"
+import { accountState } from "@shared/contract"
 import { and, asc, count, countDistinct, eq, gt, isNull } from "drizzle-orm"
 import { z } from "zod"
 import type { Person } from "./account.js"

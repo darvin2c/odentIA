@@ -1,5 +1,5 @@
-import { type ClinicalProduct, productWords, upperFirst } from "@odentia/clinical"
-import { Badge, Button, Skeleton, toast } from "@odentia/ui"
+import { type ClinicalProduct, productWords, upperFirst } from "@clinics/clinical"
+import { Badge, Button, Skeleton, toast } from "@shared/ui"
 import {
   ConfirmDialog,
   common,
@@ -13,7 +13,7 @@ import {
   useAppForm,
   useFormSubmitError,
   useFormSurface,
-} from "@odentia/ui-patterns"
+} from "@shared/ui-patterns"
 import { useStore } from "@tanstack/react-form"
 import { useMutation } from "@tanstack/react-query"
 import { CalendarPlus, ExternalLink, FileText } from "lucide-react"

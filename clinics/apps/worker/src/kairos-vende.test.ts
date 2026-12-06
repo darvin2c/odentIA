@@ -3,8 +3,8 @@ import {
   KAIROS_BASIS,
   type KairosChatModel,
   type KairosSeller,
-} from "@odentia/agent"
-import type { Db } from "@odentia/db"
+} from "@clinics/agent"
+import type { Db } from "@clinics/db"
 import {
   kairosChatTurn,
   kairosItem,
@@ -15,9 +15,9 @@ import {
   saasInboundMessage,
   saasOutreach,
   saasTask,
-} from "@odentia/db/schema/admin-arm"
-import { adminStaff } from "@odentia/db/schema/admin-core"
-import { user } from "@odentia/db/schema/auth"
+} from "@clinics/db/schema/admin-arm"
+import { adminStaff } from "@clinics/db/schema/admin-core"
+import { user } from "@clinics/db/schema/auth"
 import {
   type AdminActor,
   type AdminChannels,
@@ -32,7 +32,7 @@ import {
   setKairosSells,
   setStaffHours,
   setStaffMeetingUrl,
-} from "@odentia/services"
+} from "@clinics/services"
 import { and, asc, desc, eq, sql } from "drizzle-orm"
 import { beforeAll, describe, expect, it } from "vitest"
 import { runKairosSellsTick, toolsFor } from "./kairos-vende.js"

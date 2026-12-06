@@ -1,4 +1,4 @@
-import type { RegistrationAnswers, RegistrationConfig, RegistrationFieldKey } from "@odentia/clinical"
+import type { RegistrationAnswers, RegistrationConfig, RegistrationFieldKey } from "@clinics/clinical"
 import { API_URL } from "./auth-client"
 import { ApiError, apiFetch } from "./api"
 

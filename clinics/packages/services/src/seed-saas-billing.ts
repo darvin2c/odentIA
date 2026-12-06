@@ -10,13 +10,13 @@
  * (`seed-org-dental-smile`, `seed-org-clinica-norte`), no envía correos ni
  * activa automatizaciones.
  */
-import { isClinicalProduct } from "@odentia/clinical"
-import type { Db } from "@odentia/db"
-import { appContractRequest, saasAccount } from "@odentia/db/schema/admin-accounts"
-import { saasDemo } from "@odentia/db/schema/admin-demos"
-import { member, organization, user } from "@odentia/db/schema/auth"
-import { branch, orgProfile } from "@odentia/db/schema/org"
-import { processingAgreementAcceptance } from "@odentia/db/schema/workspace"
+import { isClinicalProduct } from "@clinics/clinical"
+import type { Db } from "@clinics/db"
+import { appContractRequest, saasAccount } from "@clinics/db/schema/admin-accounts"
+import { saasDemo } from "@clinics/db/schema/admin-demos"
+import { member, organization, user } from "@clinics/db/schema/auth"
+import { branch, orgProfile } from "@clinics/db/schema/org"
+import { processingAgreementAcceptance } from "@clinics/db/schema/workspace"
 import {
   type SaasWaitlistStatus,
   saasAction,
@@ -28,7 +28,7 @@ import {
   saasPlan,
   saasSubscription,
   saasWaitlistRequest,
-} from "@odentia/db/schema/saas-billing"
+} from "@clinics/db/schema/saas-billing"
 import { and, count, desc, eq, inArray, isNull, or, sql } from "drizzle-orm"
 import { clientForWaitlistRequest, linkClientToOrganization } from "./admin-clients.js"
 import type { AdminActor } from "./admin-core.js"

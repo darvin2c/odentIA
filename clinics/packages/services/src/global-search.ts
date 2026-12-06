@@ -18,9 +18,9 @@
  *   respuestas: quien llama decide si la frase puede ir al proveedor.
  * - Buscar nunca identifica: un teléfono compartido trae a las dos personas.
  */
-import { expenseCategoryWord } from "@odentia/clinical"
+import { expenseCategoryWord } from "@clinics/clinical"
 import { testOnlyPersonSql } from "./conversation-state.js"
-import type { Db } from "@odentia/db"
+import type { Db } from "@clinics/db"
 import { type SQL, type SQLWrapper, sql } from "drizzle-orm"
 import { productHooks } from "./products.js"
 import { isProfessional, ownBudgetOf } from "./budgets.js"

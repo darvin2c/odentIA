@@ -5,9 +5,9 @@
  * pasados. Solo CLI de desarrollo (`dental/seed-demo.ts`): nunca en pruebas ni CI.
  * No prende el resumen del lunes: nace apagado y lo prende cada persona.
  */
-import type { Db } from "@odentia/db"
-import { reportGoal, reportPin } from "@odentia/db/schema/reports"
-import { formatMoney } from "@odentia/clinical"
+import type { Db } from "@clinics/db"
+import { reportGoal, reportPin } from "@clinics/db/schema/reports"
+import { formatMoney } from "@clinics/clinical"
 import { collectedNetMany } from "./finance.js"
 import { getOrgLocale } from "./locale.js"
 import { addMonths, currentMonthIn, monthStart } from "./report-periods.js"

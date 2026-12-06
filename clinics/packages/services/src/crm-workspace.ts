@@ -1,7 +1,7 @@
-import type { Db } from "@odentia/db"
-import { appointment } from "@odentia/db/schema/agenda"
-import { member, user } from "@odentia/db/schema/auth"
-import { patientContact, patient as patientTable, treatmentBudget } from "@odentia/db/schema/clinical"
+import type { Db } from "@clinics/db"
+import { appointment } from "@clinics/db/schema/agenda"
+import { member, user } from "@clinics/db/schema/auth"
+import { patientContact, patient as patientTable, treatmentBudget } from "@clinics/db/schema/clinical"
 import {
   channelConnection,
   contact,
@@ -9,11 +9,11 @@ import {
   crmTask,
   message,
   pipelineStage,
-} from "@odentia/db/schema/crm"
-import { agentHandoff, agentProposal } from "@odentia/db/schema/agent"
-import { crmNote } from "@odentia/db/schema/crm-workspace"
-import { opportunity, opportunityEvent } from "@odentia/db/schema/opportunities"
-import { auditEvent, branch, orgProfile } from "@odentia/db/schema/org"
+} from "@clinics/db/schema/crm"
+import { agentHandoff, agentProposal } from "@clinics/db/schema/agent"
+import { crmNote } from "@clinics/db/schema/crm-workspace"
+import { opportunity, opportunityEvent } from "@clinics/db/schema/opportunities"
+import { auditEvent, branch, orgProfile } from "@clinics/db/schema/org"
 import { and, asc, desc, eq, gt, inArray, or, sql, type SQL, type SQLWrapper } from "drizzle-orm"
 import { getAgentConfig } from "./agentConfig.js"
 import { getMessagePermissions } from "./automation.js"

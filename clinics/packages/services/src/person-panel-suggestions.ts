@@ -1,5 +1,5 @@
-import { formatMoney } from "@odentia/clinical"
-import type { Db } from "@odentia/db"
+import { formatMoney } from "@clinics/clinical"
+import type { Db } from "@clinics/db"
 import { sql } from "drizzle-orm"
 import { type AgentPrice, searchClinic } from "./agent-clinic-info.js"
 import { findFreeGaps } from "./agent-operations.js"

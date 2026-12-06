@@ -17,9 +17,9 @@ import {
   TabsList,
   TabsTrigger,
   useIsMobile,
-} from "@odentia/ui"
-import { Switch } from "@odentia/ui/components/switch"
-import { PageNotice, RadioChips } from "@odentia/ui-patterns"
+} from "@shared/ui"
+import { Switch } from "@shared/ui/components/switch"
+import { PageNotice, RadioChips } from "@shared/ui-patterns"
 import { Check, Pipette, Plus, Trash2 } from "lucide-react"
 import { type PointerEvent as ReactPointerEvent, useEffect, useId, useRef, useState } from "react"
 import { readValues } from "../catalog"

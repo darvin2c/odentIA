@@ -12,7 +12,7 @@ import {
   useRef,
   useState,
 } from "react"
-import { AGENTS, CHANS, DAY, type DayEvent, dir, type SceneHost, ToothScene, via } from "@odentia/brand-scene"
+import { AGENTS, CHANS, DAY, type DayEvent, dir, type SceneHost, ToothScene, via } from "@shared/brand-scene"
 import { pauseStore, useInterval, useNarrow, usePaused, useReducedMotion } from "./motion"
 import { ARM_PATH } from "../../lib/arm"
 import { splitGift } from "../../lib/offer"

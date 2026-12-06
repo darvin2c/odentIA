@@ -1,4 +1,4 @@
-import type { Db } from "@odentia/db"
+import type { Db } from "@clinics/db"
 import {
   agentAnswerTrace,
   agentCaseMemory,
@@ -10,8 +10,8 @@ import {
   type AnswerBasisItem,
   type AnswerCheck,
   type AnswerTraceOutcome,
-} from "@odentia/db/schema/agent"
-import { conversation, message } from "@odentia/db/schema/crm"
+} from "@clinics/db/schema/agent"
+import { conversation, message } from "@clinics/db/schema/crm"
 import { and, desc, eq, gte, inArray, sql } from "drizzle-orm"
 import { handoffOpenSql } from "./handoff-state.js"
 import { listProposals, PROPOSAL_ACTION_LABEL } from "./agent-operations.js"

@@ -1,4 +1,4 @@
-import { Button, toast } from "@odentia/ui"
+import { Button, toast } from "@shared/ui"
 import type { Meta, StoryObj } from "@storybook/react"
 import { useState } from "react"
 import { DemoFields, demoSubmit, useDemoWizard } from "../story-fixtures.js"

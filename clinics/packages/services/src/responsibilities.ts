@@ -1,15 +1,15 @@
-import { RESPONSIBILITY_KINDS } from "@odentia/clinical"
-import type { Db } from "@odentia/db"
-import { patient, patientContact, patientDocument, patientResponsibility } from "@odentia/db/schema/clinical"
-import { contact } from "@odentia/db/schema/crm"
-import { auditEvent } from "@odentia/db/schema/org"
+import { RESPONSIBILITY_KINDS } from "@clinics/clinical"
+import type { Db } from "@clinics/db"
+import { patient, patientContact, patientDocument, patientResponsibility } from "@clinics/db/schema/clinical"
+import { contact } from "@clinics/db/schema/crm"
+import { auditEvent } from "@clinics/db/schema/org"
 import { and, asc, eq, isNull, lte, gte, or } from "drizzle-orm"
 import { invalidField, notFound, ServiceError } from "./errors.js"
 import { endPairAccess } from "./pair-access.js"
 import { patientOrganizationToday, requirePatient } from "./patients.js"
 import { joinPatientPerson, patientPerson } from "./patient-identity.js"
 
-export { RESPONSIBILITY_KINDS } from "@odentia/clinical"
+export { RESPONSIBILITY_KINDS } from "@clinics/clinical"
 
 /** `field`: el nombre de la fecha en el cuerpo, para decir el rechazo junto a ella. */
 function validDate(value: string, field: string): string {

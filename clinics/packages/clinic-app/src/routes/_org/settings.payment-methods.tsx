@@ -1,6 +1,6 @@
-import { FISCAL_DISCLAIMER } from "@odentia/clinical"
-import { Badge, Button, cn, FieldGroup, FieldLegend, FieldSet, toast } from "@odentia/ui"
-import { Switch } from "@odentia/ui/components/switch"
+import { FISCAL_DISCLAIMER } from "@clinics/clinical"
+import { Badge, Button, cn, FieldGroup, FieldLegend, FieldSet, toast } from "@shared/ui"
+import { Switch } from "@shared/ui/components/switch"
 import {
   common,
   EmptyState,
@@ -11,7 +11,7 @@ import {
   useAppForm,
   useFormSurface,
   SkeletonRegion,
-} from "@odentia/ui-patterns"
+} from "@shared/ui-patterns"
 import { useStore } from "@tanstack/react-form"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { createFileRoute, Link } from "@tanstack/react-router"

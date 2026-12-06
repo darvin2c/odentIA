@@ -1,4 +1,4 @@
-import { cn } from "@odentia/ui"
+import { cn } from "@shared/ui"
 import { MapPinOff } from "lucide-react"
 import { Component, type ReactNode } from "react"
 

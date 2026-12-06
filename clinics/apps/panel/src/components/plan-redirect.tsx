@@ -1,4 +1,4 @@
-import { ErrorState, LoadingState, PageShell } from "@odentia/ui-patterns"
+import { ErrorState, LoadingState, PageShell } from "@shared/ui-patterns"
 import { useQuery } from "@tanstack/react-query"
 import { useNavigate } from "@tanstack/react-router"
 import { useEffect } from "react"

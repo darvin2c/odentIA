@@ -2,7 +2,7 @@
  * Medición de Clío médica con dictados de práctica de un consultorio (issue
  * 229, entrega 10). Uso:
  *
- *   pnpm --filter @odentia/agent eval:dictado-medico [-- --file=eval/dictado-medico.json]
+ *   pnpm --filter @clinics/agent eval:dictado-medico [-- --file=eval/dictado-medico.json]
  *
  * Pasa cada dictado por el modelo real con la misma llamada que la atención
  * (`askDictationModel` con el perfil de latidIA) y cuenta, por dictado: las
@@ -15,8 +15,8 @@
  */
 import { readFileSync } from "node:fs"
 import { resolve } from "node:path"
-import { withPauseBridge } from "@odentia/services"
-import { examSystemsText } from "@odentia/services/medical"
+import { withPauseBridge } from "@clinics/services"
+import { examSystemsText } from "@clinics/services/medical"
 import { costMicrosOf } from "../ai-usage.js"
 import { askDictationModel } from "../dictation.js"
 import { consultaSummary, type ExpectedConsulta, scoreConsulta, serverDiagnoses } from "../eval-consulta.js"

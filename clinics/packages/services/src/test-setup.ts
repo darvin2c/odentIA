@@ -1,7 +1,7 @@
 // Arranque Postgres de prueba (misma imagen/init que rls.test.ts).
 process.env.DOCKER_HOST ??= "unix:///mnt/wsl/podman-sockets/odentia.sock"
 
-import { createAppDb, createOwnerDb, type Db } from "@odentia/db"
+import { createAppDb, createOwnerDb, type Db } from "@clinics/db"
 import { sql } from "drizzle-orm"
 import { migrate } from "drizzle-orm/postgres-js/migrator"
 import { GenericContainer, type StartedTestContainer, Wait } from "testcontainers"

@@ -1,15 +1,15 @@
 import { randomUUID } from "node:crypto"
-import { appAiUsage } from "@odentia/db/schema/admin-accounts"
-import { aiUsage } from "@odentia/db/schema/agent"
-import { channelConnection, contact, conversation } from "@odentia/db/schema/crm"
-import { reportQuestion } from "@odentia/db/schema/reports"
+import { appAiUsage } from "@clinics/db/schema/admin-accounts"
+import { aiUsage } from "@clinics/db/schema/agent"
+import { channelConnection, contact, conversation } from "@clinics/db/schema/crm"
+import { reportQuestion } from "@clinics/db/schema/reports"
 import {
   saasAction,
   saasPlan,
   saasSeller,
   saasSubscription,
   storageUsageDay,
-} from "@odentia/db/schema/saas-billing"
+} from "@clinics/db/schema/saas-billing"
 import { eq, sql } from "drizzle-orm"
 import { beforeAll, describe, expect, it } from "vitest"
 import { clinicalFixture } from "./clinical-test-fixture.js"

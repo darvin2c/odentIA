@@ -7,12 +7,12 @@ import {
   findingColor,
   findingDefinition,
   validateFinding,
-} from "@odentia/dental"
+} from "@clinics/dental"
 import {
   periodontalClassificationShort,
   proposePeriodontalClassification,
   summarizePeriodontal,
-} from "@odentia/dental/periodontal"
+} from "@clinics/dental/periodontal"
 import { describe, expect, it } from "vitest"
 import cie10 from "../../lib/guides/cie10-odontologia.json"
 import {

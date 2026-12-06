@@ -1,7 +1,7 @@
 /**
  * Medición de Clío en una consulta conversada (mesa del 20 nov 2026, P7). Uso:
  *
- *   pnpm --filter @odentia/agent eval:dictado-conversado [-- --file=eval/dictado-conversado.json] [--producto=odentia|latidia] [--solo=<id>[,<id>…]] [--paralelo=4] [--crudo=<archivo>]
+ *   pnpm --filter @clinics/agent eval:dictado-conversado [-- --file=eval/dictado-conversado.json] [--producto=odentia|latidia] [--solo=<id>[,<id>…]] [--paralelo=4] [--crudo=<archivo>]
  *
  * Cada caso es una consulta en varias pausas, como llega de la voz de Chrome: la pregunta y su
  * respuesta en pausas distintas, charla, correcciones del paciente, quien lo acompaña, una recarga
@@ -23,7 +23,7 @@ import { once } from "node:events"
 import { createServer, type ServerResponse } from "node:http"
 import { tmpdir } from "node:os"
 import { dirname, join, resolve } from "node:path"
-import { type AiUsageEntry, type DictationFormQuestion, dictationFor, dictationModelLabel, formNetMisses, formQuestionsOf, pendingFormValues, productHooksFor } from "@odentia/services"
+import { type AiUsageEntry, type DictationFormQuestion, dictationFor, dictationModelLabel, formNetMisses, formQuestionsOf, pendingFormValues, productHooksFor } from "@clinics/services"
 import { withAiMeter } from "./ai-usage.js"
 import * as dictationModule from "./dictation.js"
 import { askDictationModel, type DictationProfile, rereadFormSentences } from "./dictation.js"

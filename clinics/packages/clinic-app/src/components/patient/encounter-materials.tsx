@@ -7,7 +7,7 @@
  * cada producto, nunca algo que se suma: así un material no se descuenta dos
  * veces. «Atención finalizada» dice lo descontado con la misma corrección a mano.
  */
-import { quantityWords, unitFor } from "@odentia/clinical"
+import { quantityWords, unitFor } from "@clinics/clinical"
 import {
   Button,
   Field,
@@ -20,8 +20,8 @@ import {
   InputGroupInput,
   Skeleton,
   toast,
-} from "@odentia/ui"
-import { FormDrawer, submitErrorMessage, useAppForm, useFormSurface } from "@odentia/ui-patterns"
+} from "@shared/ui"
+import { FormDrawer, submitErrorMessage, useAppForm, useFormSurface } from "@shared/ui-patterns"
 import { useStore } from "@tanstack/react-form"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { Plus, X } from "lucide-react"

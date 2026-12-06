@@ -1,5 +1,5 @@
-import type { ClinicalProduct } from "@odentia/clinical"
-import { Badge } from "@odentia/ui"
+import type { ClinicalProduct } from "@clinics/clinical"
+import { Badge } from "@shared/ui"
 import type { ReactNode, Ref } from "react"
 import { ProductMark } from "../product"
 

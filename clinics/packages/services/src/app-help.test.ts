@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto"
-import { HELP_GUIDE_MAX_OPTIONS, type HelpAskQuestion } from "@odentia/contract"
-import { appAiUsage, appHelpAsk } from "@odentia/db/schema/admin-accounts"
+import { HELP_GUIDE_MAX_OPTIONS, type HelpAskQuestion } from "@shared/contract"
+import { appAiUsage, appHelpAsk } from "@clinics/db/schema/admin-accounts"
 import { desc, eq, sql } from "drizzle-orm"
 import { describe, expect, it } from "vitest"
 import type { AdminAnswer } from "./admin-request.js"

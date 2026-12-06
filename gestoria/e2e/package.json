@@ -10,7 +10,7 @@
   "devDependencies": {
     "@gestoria/db": "workspace:*",
     "@hono/node-server": "2.1.1",
-    "@odentia/contract": "workspace:*",
+    "@shared/contract": "workspace:*",
     "@playwright/test": "1.63.0",
     "@types/node": "22.20.2",
     "drizzle-orm": "0.45.2",

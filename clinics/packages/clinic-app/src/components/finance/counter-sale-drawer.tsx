@@ -8,10 +8,10 @@
  * venta (`requestId`) es la misma mientras el cajón sigue abierto, así un
  * reintento tras un corte no vende dos veces, y cambia al vender.
  */
-import { formatMoney, parseMoney } from "@odentia/clinical"
-import { Button } from "@odentia/ui"
-import { InputGroup, InputGroupAddon, InputGroupInput } from "@odentia/ui/components/input-group"
-import { FormDrawer, LoadingState, useAppForm, useFormSurface } from "@odentia/ui-patterns"
+import { formatMoney, parseMoney } from "@clinics/clinical"
+import { Button } from "@shared/ui"
+import { InputGroup, InputGroupAddon, InputGroupInput } from "@shared/ui/components/input-group"
+import { FormDrawer, LoadingState, useAppForm, useFormSurface } from "@shared/ui-patterns"
 import { useStore } from "@tanstack/react-form"
 import { useQueryClient } from "@tanstack/react-query"
 import { Plus, X } from "lucide-react"

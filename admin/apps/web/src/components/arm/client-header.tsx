@@ -7,7 +7,7 @@
  * Administración: Invitar, Dar de alta, No por ahora o Perdido mientras la venta está abierta, o
  * reabrirla. La etapa y la fase no se mueven a mano: las dice el servidor.
  */
-import { Badge, Button, cn } from "@odentia/ui"
+import { Badge, Button, cn } from "@shared/ui"
 import { Check, ChevronRight, CircleAlert, CircleDot } from "lucide-react"
 import { domainOf, platformUrl } from "../../lib/host"
 import { invitationDueWords } from "../../lib/invitation-words"

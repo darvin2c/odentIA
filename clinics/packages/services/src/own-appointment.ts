@@ -13,7 +13,7 @@
  * Quién es la persona y desde dónde actúa (enlace, sesión del portal,
  * conversación) lo resuelve cada vía; la regla vive aquí.
  */
-import type { Db } from "@odentia/db"
+import type { Db } from "@clinics/db"
 import { type AppointmentItem, moveAppointment, setAppointmentStatus } from "./appointments.js"
 import { ServiceError, validation } from "./errors.js"
 

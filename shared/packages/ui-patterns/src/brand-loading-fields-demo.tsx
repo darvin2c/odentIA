@@ -1,4 +1,4 @@
-import { Button, Field, FieldLabel, InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput, Select, SelectContent, SelectItem, SelectTrigger, SelectValue, Skeleton, Spinner } from "@odentia/ui"
+import { Button, Field, FieldLabel, InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput, Select, SelectContent, SelectItem, SelectTrigger, SelectValue, Skeleton, Spinner } from "@shared/ui"
 import { type ColumnDef, getCoreRowModel, useReactTable } from "@tanstack/react-table"
 import { Search, X } from "lucide-react"
 import { useMemo, useState } from "react"

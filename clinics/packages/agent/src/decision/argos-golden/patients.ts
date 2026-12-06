@@ -5,7 +5,7 @@
  * nuevo; «dejaron de venir», la regla de «Sin venir» de Reportes. Frecuencias,
  * tiempos y el valor de un paciente miran los últimos 365 días.
  */
-import { getPatientReportList, getReportList, lapsedSql } from "@odentia/services"
+import { getPatientReportList, getReportList, lapsedSql } from "@clinics/services"
 import { type SQL, sql } from "drizzle-orm"
 import type { GoldenHelpers, GoldenSolvers } from "./helpers.js"
 

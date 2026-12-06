@@ -9,7 +9,7 @@ import {
   Tabs,
   TabsList,
   TabsTrigger,
-} from "@odentia/ui"
+} from "@shared/ui"
 import {
   EmptyState,
   ErrorState,
@@ -34,7 +34,7 @@ import {
   useScheduleDraggable,
   useScheduleDropTarget,
   useSideDock,
-} from "@odentia/ui-patterns"
+} from "@shared/ui-patterns"
 import { keepPreviousData, useQuery } from "@tanstack/react-query"
 import { useNavigate, useSearch } from "@tanstack/react-router"
 import {

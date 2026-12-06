@@ -3,7 +3,7 @@
  *
  * Separados de OrgRole: `admin`/`support` internos no equivalen a
  * owner/admin de clínica y no otorgan membresía en ningún tenant.
- * Canónico para @odentia/services (admin-core) y el guard de la API.
+ * Canónico para @clinics/services (admin-core) y el guard de la API.
  */
 
 /** Roles internos. Ningún otro valor es staff. */

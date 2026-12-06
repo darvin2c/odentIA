@@ -3,7 +3,7 @@
  * E8 y E12): la Historia dice «sesión 2 de 2 · tratamiento terminado» sin abrir
  * la tarjeta, y una sesión de un tratamiento en curso nunca se lee «Realizado».
  */
-import { encounter } from "@odentia/db/schema/clinical"
+import { encounter } from "@clinics/db/schema/clinical"
 import { expect, it } from "vitest"
 import { createBudget, decideBudget, deliverBudget } from "./budgets.js"
 import { clinicalFixture } from "./clinical-test-fixture.js"

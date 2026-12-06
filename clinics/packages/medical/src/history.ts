@@ -14,7 +14,7 @@
  *
  * Las demás claves de la entrevista son comunes y no se tocan aquí.
  */
-import { CIGARETTE_BAND_LABELS, type CigaretteBand, type InterviewEntry, pregnancyToday } from "@odentia/clinical"
+import { CIGARETTE_BAND_LABELS, type CigaretteBand, type InterviewEntry, pregnancyToday } from "@clinics/clinical"
 
 export const MEDICAL_INTERVIEW_GROUPS = [
   "embarazoLactancia",
@@ -264,7 +264,7 @@ export function readMedicalHistory(answers: unknown, today: string): MedicalHist
  * Las semanas de embarazo hoy: las que se dijeron más lo que pasó desde
  * entonces o, sin ellas, desde la última regla. null si no está embarazada, no
  * se sabe o el embarazo ya pasó su término. La regla es la común
- * (`pregnancyToday` de `@odentia/clinical`): la misma de la franja de la ficha.
+ * (`pregnancyToday` de `@clinics/clinical`): la misma de la franja de la ficha.
  */
 export function pregnancyWeeks(history: MedicalHistory, today: string): number | null {
   return pregnancyToday(history, today)?.weeksToday ?? null

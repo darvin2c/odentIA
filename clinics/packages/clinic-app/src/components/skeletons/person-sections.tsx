@@ -4,8 +4,8 @@
  * y rótulos. Se usan al esperar la página, el código de la sección y sus datos.
  */
 
-import { Skeleton, Tabs, TabsList, TabsTrigger } from "@odentia/ui"
-import { ScrollingTabsList } from "@odentia/ui-patterns"
+import { Skeleton, Tabs, TabsList, TabsTrigger } from "@shared/ui"
+import { ScrollingTabsList } from "@shared/ui-patterns"
 import { ChevronDown } from "lucide-react"
 import type { ReactNode } from "react"
 import { ParamTabs } from "./param-tabs"

@@ -45,7 +45,7 @@ import {
   validateRegistrationAnswers,
   type VisitAnswerInput,
   type VisitQuestions,
-} from "@odentia/clinical"
+} from "@clinics/clinical"
 import {
   Button,
   Checkbox,
@@ -78,7 +78,7 @@ import {
   SelectTrigger,
   SelectValue,
   Textarea,
-} from "@odentia/ui"
+} from "@shared/ui"
 import {
   advanceOnEnter,
   BirthDateInput,
@@ -94,7 +94,7 @@ import {
   useFormSubmitError,
   writtenDateFormat,
   writtenDateProblemText,
-} from "@odentia/ui-patterns"
+} from "@shared/ui-patterns"
 import type { AnyFormApi } from "@tanstack/react-form"
 import { useStore } from "@tanstack/react-form"
 import { createContext, useCallback, useContext, useEffect, useId, useRef, useState } from "react"

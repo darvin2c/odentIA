@@ -1,12 +1,12 @@
-import { type Db, withOrgContext } from "@odentia/db"
-import { appointment } from "@odentia/db/schema/agenda"
-import { encounter, orgSpecialty, serviceCatalog } from "@odentia/db/schema/clinical"
+import { type Db, withOrgContext } from "@clinics/db"
+import { appointment } from "@clinics/db/schema/agenda"
+import { encounter, orgSpecialty, serviceCatalog } from "@clinics/db/schema/clinical"
 import {
   clinicalFormResponse,
   clinicalFormTemplate,
   professionalSpecialty,
-} from "@odentia/db/schema/clinical-forms"
-import { auditEvent, orgProfile } from "@odentia/db/schema/org"
+} from "@clinics/db/schema/clinical-forms"
+import { auditEvent, orgProfile } from "@clinics/db/schema/org"
 import { and, desc, eq, inArray, sql } from "drizzle-orm"
 import {
   assertFormSchema,

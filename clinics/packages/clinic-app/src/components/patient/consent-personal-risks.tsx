@@ -1,5 +1,5 @@
-import { Button, FieldGroup, toast } from "@odentia/ui"
-import { submitForm, useAppForm, useFormSubmitError } from "@odentia/ui-patterns"
+import { Button, FieldGroup, toast } from "@shared/ui"
+import { submitForm, useAppForm, useFormSubmitError } from "@shared/ui-patterns"
 import { useStore } from "@tanstack/react-form"
 import { useQuery } from "@tanstack/react-query"
 import { useEffect, useRef, useState } from "react"

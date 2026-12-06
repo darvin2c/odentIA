@@ -1,4 +1,4 @@
-import { cn, Tabs, TabsTrigger } from "@odentia/ui"
+import { cn, Tabs, TabsTrigger } from "@shared/ui"
 import type * as React from "react"
 import { ScrollingTabsList } from "./scrolling-tabs-list.js"
 

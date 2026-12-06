@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto"
-import { patientDocument, patientResponsibility, paymentTicket, prescription } from "@odentia/db/schema/clinical"
-import { clinicalOrder, consentDocument, consentTemplate, issuedPaper, medicalLeave } from "@odentia/db/schema/clinical-forms"
+import { patientDocument, patientResponsibility, paymentTicket, prescription } from "@clinics/db/schema/clinical"
+import { clinicalOrder, consentDocument, consentTemplate, issuedPaper, medicalLeave } from "@clinics/db/schema/clinical-forms"
 import { sql } from "drizzle-orm"
 import { expect, it } from "vitest"
 import { clinicalFixture } from "./clinical-test-fixture.js"

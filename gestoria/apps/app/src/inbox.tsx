@@ -1,5 +1,5 @@
-import { Button, Textarea } from "@odentia/ui"
-import { DetailDrawer, EmptyState, ErrorState, LoadingState } from "@odentia/ui-patterns"
+import { Button, Textarea } from "@shared/ui"
+import { DetailDrawer, EmptyState, ErrorState, LoadingState } from "@shared/ui-patterns"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { Link } from "@tanstack/react-router"
 import { MessageCircle } from "lucide-react"

@@ -1,5 +1,5 @@
-import type { Db } from "@odentia/db"
-import { orgProfile } from "@odentia/db/schema/org"
+import type { Db } from "@clinics/db"
+import { orgProfile } from "@clinics/db/schema/org"
 import {
   assertTaxRate,
   defaultTaxRates,
@@ -12,13 +12,13 @@ import {
   type TaxRate,
   taxProfileFor,
   taxRateLabel,
-} from "@odentia/clinical"
+} from "@clinics/clinical"
 import { eq } from "drizzle-orm"
 import { invalidField } from "./errors.js"
 
 /**
  * El impuesto de lo que cobra la clínica (ADR 0083). Las reglas son del país
- * (`@odentia/clinical`, `taxes.ts`); aquí se leen las de una clínica, se valida
+ * (`@clinics/clinical`, `taxes.ts`); aquí se leen las de una clínica, se valida
  * lo que cambia y se reparte el impuesto de un cobro. Es otra cosa que el
  * impuesto de la factura de odentIA (`SAAS_TAX_BY_COUNTRY`).
  */

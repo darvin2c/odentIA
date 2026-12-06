@@ -8,7 +8,7 @@
  * días de llegar solo lo que Administración dice que es la carga de datos (lo promete el contrato
  * de encargo). Soporte no ve lo que es solo de Administración y la API tampoco se lo da.
  */
-import { Button, Input, toast } from "@odentia/ui"
+import { Button, Input, toast } from "@shared/ui"
 import {
   EmptyState,
   ErrorState,
@@ -17,7 +17,7 @@ import {
   submitErrorMessage,
   useAppForm,
   useFormSurface,
-} from "@odentia/ui-patterns"
+} from "@shared/ui-patterns"
 import { useStore } from "@tanstack/react-form"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { Upload } from "lucide-react"

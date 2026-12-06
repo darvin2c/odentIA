@@ -3,8 +3,8 @@
  * cuestionario de una pantalla por tema. Lo que pregunta primero lo decide la
  * clínica, así que los campos son los de un tema típico.
  */
-import { Skeleton } from "@odentia/ui"
-import { PageShell, SkeletonRegion } from "@odentia/ui-patterns"
+import { Skeleton } from "@shared/ui"
+import { PageShell, SkeletonRegion } from "@shared/ui-patterns"
 
 export function RegistroSkeleton() {
   return (

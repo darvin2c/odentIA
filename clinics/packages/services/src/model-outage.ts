@@ -1,6 +1,6 @@
-import type { Db } from "@odentia/db"
-import { supportCase, supportMessage } from "@odentia/db/schema/admin-support"
-import { organization } from "@odentia/db/schema/auth"
+import type { Db } from "@clinics/db"
+import { supportCase, supportMessage } from "@clinics/db/schema/admin-support"
+import { organization } from "@clinics/db/schema/auth"
 import { and, eq, isNull, ne, sql } from "drizzle-orm"
 import { enqueueSupportInboxNotice } from "./support-notices.js"
 

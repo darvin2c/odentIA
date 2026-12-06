@@ -8,7 +8,7 @@ import {
   treatmentBudget,
   treatmentBudgetItem,
   treatmentTemplate,
-} from "@odentia/db/schema/clinical"
+} from "@clinics/db/schema/clinical"
 import { and, eq, sql } from "drizzle-orm"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { configureDocumentChecks } from "./document-check.js"

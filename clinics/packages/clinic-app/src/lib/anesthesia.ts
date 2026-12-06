@@ -1,4 +1,4 @@
-import type { ClinicalProduct } from "@odentia/clinical"
+import type { ClinicalProduct } from "@clinics/clinical"
 
 /**
  * Dónde se anestesia (QA del 16 nov): odentIA y latidIA (la cirugía menor) muestran «Usa anestesia

@@ -1,10 +1,10 @@
 process.env.DOCKER_HOST ??= "unix:///mnt/wsl/podman-sockets/odentia.sock"
 
 import { createHmac } from "node:crypto"
-import type { Auth } from "@odentia/auth"
-import { createAppDb, createOwnerDb, type Db, withOrgContext } from "@odentia/db"
-import { channelConnection, inboundEvent } from "@odentia/db/schema/crm"
-import { workspaceNotification } from "@odentia/db/schema/workspace"
+import type { Auth } from "@clinics/auth"
+import { createAppDb, createOwnerDb, type Db, withOrgContext } from "@clinics/db"
+import { channelConnection, inboundEvent } from "@clinics/db/schema/crm"
+import { workspaceNotification } from "@clinics/db/schema/workspace"
 import {
   beginInstagramLogin,
   configurePublicLinks,
@@ -20,7 +20,7 @@ import {
   saveRenewedInstagramToken,
   secretsKeyFromEnv,
   settleWorkspaceNotifications,
-} from "@odentia/services"
+} from "@clinics/services"
 import { and, eq, sql } from "drizzle-orm"
 import { migrate } from "drizzle-orm/postgres-js/migrator"
 import { GenericContainer, type StartedTestContainer, Wait } from "testcontainers"

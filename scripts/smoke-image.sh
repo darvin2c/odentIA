@@ -11,9 +11,9 @@ fallos=0
 
 # nombre|comando|¿debe seguir vivo?
 servicios=(
-  "api|pnpm --filter @odentia/api start|-"
-  "worker|pnpm --filter @odentia/worker start|-"
-  "migrate|pnpm --filter @odentia/db migrate|-"
+  "api|pnpm --filter @clinics/api start|-"
+  "worker|pnpm --filter @clinics/worker start|-"
+  "migrate|pnpm --filter @clinics/db migrate|-"
 )
 
 for entrada in "${servicios[@]}"; do

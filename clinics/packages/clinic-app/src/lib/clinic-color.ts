@@ -1,4 +1,4 @@
-import { clinicColorCss } from "@odentia/clinical"
+import { clinicColorCss } from "@clinics/clinical"
 
 export { clinicColorCss }
 import { apiFetch } from "./api"

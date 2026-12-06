@@ -5,8 +5,8 @@
  * «online» (QA del 28 nov), así que se reintenta solo; y mientras algo no esté guardado, cerrar o
  * recargar la pestaña avisa. Nada se guarda en el equipo.
  */
-import { ApiError } from "@odentia/clinic-app/lib/api"
-import { emptyPeriodontalTooth } from "@odentia/dental"
+import { ApiError } from "@clinics/clinic-app/lib/api"
+import { emptyPeriodontalTooth } from "@clinics/dental"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from "@tanstack/react-router"
 import { act } from "react"

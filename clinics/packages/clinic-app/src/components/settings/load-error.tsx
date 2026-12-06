@@ -1,5 +1,5 @@
-import { Alert, AlertDescription, Button } from "@odentia/ui"
-import { ErrorState } from "@odentia/ui-patterns"
+import { Alert, AlertDescription, Button } from "@shared/ui"
+import { ErrorState } from "@shared/ui-patterns"
 
 /**
  * Cuando un apartado de Configuración no carga, todos dicen lo mismo:

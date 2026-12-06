@@ -1,5 +1,5 @@
-import { fakeKairosWriter } from "@odentia/agent"
-import type { Db } from "@odentia/db"
+import { fakeKairosWriter } from "@clinics/agent"
+import type { Db } from "@clinics/db"
 import {
   KAIROS_IMPROVE_CHANNELS,
   KAIROS_IMPROVE_TEXT_MAX,
@@ -7,7 +7,7 @@ import {
   type KairosImproveResult,
   type KairosImproveWriter,
   kairosImproveContext,
-} from "@odentia/services"
+} from "@clinics/services"
 import { type Context, Hono } from "hono"
 import { z } from "zod"
 import { adminContextOf } from "../lib/admin-context.js"

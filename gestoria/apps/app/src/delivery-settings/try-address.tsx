@@ -1,5 +1,5 @@
-import { Button, cn, Input } from "@odentia/ui"
-import { submitErrorMessage } from "@odentia/ui-patterns"
+import { Button, cn, Input } from "@shared/ui"
+import { submitErrorMessage } from "@shared/ui-patterns"
 import { useMutation } from "@tanstack/react-query"
 import { ChevronDown, ExternalLink, Map as MapIcon, MapPin, MapPinned } from "lucide-react"
 import { useId, useMemo, useState } from "react"

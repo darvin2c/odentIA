@@ -1,14 +1,14 @@
 import { createHash, randomBytes } from "node:crypto"
-import { isWhatsAppAccountFailure, type NormalizedTemplateStatus } from "@odentia/channels"
-import type { Db } from "@odentia/db"
-import { appointment } from "@odentia/db/schema/agenda"
-import { member } from "@odentia/db/schema/auth"
+import { isWhatsAppAccountFailure, type NormalizedTemplateStatus } from "@shared/channels"
+import type { Db } from "@clinics/db"
+import { appointment } from "@clinics/db/schema/agenda"
+import { member } from "@clinics/db/schema/auth"
 import type {
   AutomationCause,
   AutomationJobStatus,
   AutomationKind,
   ConsentPurpose,
-} from "@odentia/db/schema/automation"
+} from "@clinics/db/schema/automation"
 import {
   AUTOMATION_KINDS,
   automationConsent,
@@ -18,8 +18,8 @@ import {
   CONSENT_PURPOSES,
   CONSENT_SOURCES,
   type ConsentSource,
-} from "@odentia/db/schema/automation"
-import { clinicalFollowUp, patient, patientContact, treatmentBudget } from "@odentia/db/schema/clinical"
+} from "@clinics/db/schema/automation"
+import { clinicalFollowUp, patient, patientContact, treatmentBudget } from "@clinics/db/schema/clinical"
 import {
   agentConfig,
   channelConnection,
@@ -27,9 +27,9 @@ import {
   conversation,
   crmTask,
   message,
-} from "@odentia/db/schema/crm"
-import { opportunity } from "@odentia/db/schema/opportunities"
-import { auditEvent, branch, orgProfile } from "@odentia/db/schema/org"
+} from "@clinics/db/schema/crm"
+import { opportunity } from "@clinics/db/schema/opportunities"
+import { auditEvent, branch, orgProfile } from "@clinics/db/schema/org"
 import { and, asc, desc, eq, gte, inArray, isNull, lte, or, type SQL, sql } from "drizzle-orm"
 import { adminLineOf, DEFAULT_HOURS_BEFORE, type LineTiming, lineOfJobKind } from "./admin-lines.js"
 import { recordAgentAction } from "./agent-actions.js"

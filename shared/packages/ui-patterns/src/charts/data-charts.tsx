@@ -9,7 +9,7 @@
  * `globals.css`. El color nunca es la única señal: la tabla y el detalle
  * dicen lo mismo con palabras.
  */
-import { Button, cn, ScrollArea, Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@odentia/ui"
+import { Button, cn, ScrollArea, Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@shared/ui"
 import { type CSSProperties, type KeyboardEvent, type ReactNode, useEffect, useId, useRef, useState } from "react"
 import { moveInGrid, niceTicks, rangeTicks, scaleLevel, sparkPoints, type WaterfallKind, waterfallBars } from "./chart-math.js"
 

@@ -5,7 +5,7 @@ export interface DemoReadOptions { debounce?: number; fail?: boolean }
 
 /**
  * Transporte simulado solo para Storybook: temporizadores locales sin efectos
- * externos. El indicador visual es el Spinner real de producción (@odentia/ui);
+ * externos. El indicador visual es el Spinner real de producción (@shared/ui);
  * lo simulado aquí es el transporte (demora/errores), nunca el dibujo.
  */
 export function useDemoRequest(settings: DemoSettings) {

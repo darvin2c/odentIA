@@ -6,7 +6,7 @@ import {
   storeLink,
   storeWhatsappNotice,
 } from "@gestoria/db"
-import { whatsappCloudApiAdapter } from "@odentia/channels"
+import { whatsappCloudApiAdapter } from "@shared/channels"
 import { and, desc, eq, ne, sql } from "drizzle-orm"
 import { z } from "zod"
 import type { Person } from "./account.js"

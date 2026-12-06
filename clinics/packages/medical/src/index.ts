@@ -1,8 +1,8 @@
 /**
  * Dominio médico puro de latidIA (ADR 0079): el examen por sistemas, los
  * signos vitales, los antecedentes médicos, la receta, las imágenes y el
- * catálogo del consultorio. Lo común está en `@odentia/clinical`, que nunca importa este
- * paquete; lo médico de los servicios vive en `@odentia/services`
+ * catálogo del consultorio. Lo común está en `@clinics/clinical`, que nunca importa este
+ * paquete; lo médico de los servicios vive en `@clinics/services`
  * (`src/medical/`) y en la app de latidIA.
  */
 export * from "./catalog.js"

@@ -1,5 +1,5 @@
-import { type Db, withOrgContext } from "@odentia/db"
-import { type AdminDecider, getAgentConfig, type RuleConflictModel, type TickDeps } from "@odentia/services"
+import { type Db, withOrgContext } from "@clinics/db"
+import { type AdminDecider, getAgentConfig, type RuleConflictModel, type TickDeps } from "@clinics/services"
 import { meterAiUse } from "./ai-usage.js"
 import { createDecisionModel, DecisionError, type DecisionModel, type DecisionQuestion, type PlatformDecisions } from "./decision/index.js"
 import { type PlatformLlm, resolveLlmSpec } from "./llm.js"

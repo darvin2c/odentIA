@@ -1,5 +1,5 @@
-import { withOrgContext } from "@odentia/db"
-import { supportCase, supportMessage, supportNotice } from "@odentia/db/schema/admin-support"
+import { withOrgContext } from "@clinics/db"
+import { supportCase, supportMessage, supportNotice } from "@clinics/db/schema/admin-support"
 import { asc, eq } from "drizzle-orm"
 import { describe, expect, it } from "vitest"
 import { reportModelOutage } from "./model-outage.js"

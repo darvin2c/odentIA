@@ -8,7 +8,7 @@
  * ese servicio, y se dice por qué (QA del 8 nov).
  */
 import { randomUUID } from "node:crypto"
-import { member, user as users } from "@odentia/db/schema/auth"
+import { member, user as users } from "@clinics/db/schema/auth"
 import { tenant } from "./env"
 import { call, expect, test } from "./fixtures"
 import { gotoHydrated } from "./hydration"

@@ -2,8 +2,8 @@
  * Comisiones de vendedores (admin): pendientes por liquidar, liquidación
  * mensual con resumen por correo y anulación trazable.
  */
-import { formatMoney } from "@odentia/clinical"
-import { Button } from "@odentia/ui"
+import { formatMoney } from "@clinics/clinical"
+import { Button } from "@shared/ui"
 import {
   EmptyState,
   ErrorState,
@@ -14,7 +14,7 @@ import {
   useAppForm,
   useFormSurface,
   SkeletonRegion,
-} from "@odentia/ui-patterns"
+} from "@shared/ui-patterns"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { createFileRoute } from "@tanstack/react-router"
 import { requireAdminRole } from "../../lib/session"

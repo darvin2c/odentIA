@@ -5,19 +5,19 @@
  * de un paciente.
  */
 import { randomUUID } from "node:crypto"
-import { withOrgContext } from "@odentia/db"
-import { user } from "@odentia/db/schema/auth"
+import { withOrgContext } from "@clinics/db"
+import { user } from "@clinics/db/schema/auth"
 import {
   patientCharge,
   patientPayment,
   patientPaymentApplication,
   patientPaymentRefund,
   paymentTicket,
-} from "@odentia/db/schema/clinical"
-import { contact } from "@odentia/db/schema/crm"
-import { cashMovement } from "@odentia/db/schema/finance"
-import { product, productLot, stockMovement } from "@odentia/db/schema/inventory"
-import { branch } from "@odentia/db/schema/org"
+} from "@clinics/db/schema/clinical"
+import { contact } from "@clinics/db/schema/crm"
+import { cashMovement } from "@clinics/db/schema/finance"
+import { product, productLot, stockMovement } from "@clinics/db/schema/inventory"
+import { branch } from "@clinics/db/schema/org"
 import { and, eq, isNull } from "drizzle-orm"
 import { describe, expect, it } from "vitest"
 import { runArgosQuery } from "./argos-query.js"

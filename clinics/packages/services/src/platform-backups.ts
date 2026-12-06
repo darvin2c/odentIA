@@ -1,5 +1,5 @@
-import type { Db } from "@odentia/db"
-import { platformBackup } from "@odentia/db/schema/admin-backups"
+import type { Db } from "@clinics/db"
+import { platformBackup } from "@clinics/db/schema/admin-backups"
 import { desc, eq } from "drizzle-orm"
 import { reportAutomaticCase } from "./model-outage.js"
 

@@ -1,5 +1,5 @@
-import { supportAccessGrant, supportAttachment, supportCase, supportMessage } from "@odentia/db/schema/admin-support"
-import { member } from "@odentia/db/schema/auth"
+import { supportAccessGrant, supportAttachment, supportCase, supportMessage } from "@clinics/db/schema/admin-support"
+import { member } from "@clinics/db/schema/auth"
 import { type AnyColumn, type SQL, sql } from "drizzle-orm"
 
 /*

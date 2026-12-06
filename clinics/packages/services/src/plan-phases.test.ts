@@ -1,4 +1,4 @@
-import { encounterProcedure, treatmentPlanItem } from "@odentia/db/schema/clinical"
+import { encounterProcedure, treatmentPlanItem } from "@clinics/db/schema/clinical"
 import { eq } from "drizzle-orm"
 import { expect, it } from "vitest"
 import { clinicalFixture } from "./clinical-test-fixture.js"

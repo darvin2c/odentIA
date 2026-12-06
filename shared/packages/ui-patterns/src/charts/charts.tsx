@@ -3,7 +3,7 @@ import { pie, polar, radialArc } from "@tanstack/charts/polar";
 import { scaleBand } from "@tanstack/charts/scales/band";
 import { scaleLinear } from "@tanstack/charts/scales/linear";
 import { scalePoint } from "@tanstack/charts/scales/point";
-import { ChartContainer, cn } from "@odentia/ui";
+import { ChartContainer, cn } from "@shared/ui";
 import { useMemo, type JSX } from "react";
 
 export interface ChartPoint {

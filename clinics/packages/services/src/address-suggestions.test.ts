@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto"
-import { type Db, withOrgContext } from "@odentia/db"
-import { addressLookupDay } from "@odentia/db/schema/org"
+import { type Db, withOrgContext } from "@clinics/db"
+import { addressLookupDay } from "@clinics/db/schema/org"
 import { sql } from "drizzle-orm"
 import { expect, it } from "vitest"
 import {

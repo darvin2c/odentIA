@@ -9,7 +9,7 @@ import { expect, test } from "vitest"
 test("dicom-parser lee un DICOM desde Node con tsx, como la semilla", () => {
   const module = pathToFileURL(fileURLToPath(new URL("./dicom-parser.ts", import.meta.url))).href
   const script = `
-    import { encodeDemoDicom } from "@odentia/clinical"
+    import { encodeDemoDicom } from "@clinics/clinical"
     const { dicomParser } = await import(${JSON.stringify(module)})
     const bytes = encodeDemoDicom({ width: 4, height: 2, pixels: new Uint16Array(8) })
     const ds = dicomParser.parseDicom(bytes)

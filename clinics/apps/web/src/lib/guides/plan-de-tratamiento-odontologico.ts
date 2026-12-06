@@ -1,5 +1,5 @@
 // «Plan de tratamiento odontológico por fases». Las fases y su orden son las de la app
-// (`TREATMENT_PHASES` y `phaseForTreatment` de @odentia/dental); la plantilla en blanco sale de
+// (`TREATMENT_PHASES` y `phaseForTreatment` de @clinics/dental); la plantilla en blanco sale de
 // `blank-sheets.ts`. Lo clínico del ejemplo lo revisó la voz clínica (mesa del 26 nov). La plata va en la
 // guía del presupuesto: aquí no hay precios.
 import type { Guide } from "./types"

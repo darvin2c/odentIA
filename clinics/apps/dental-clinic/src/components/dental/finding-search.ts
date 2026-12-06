@@ -1,5 +1,5 @@
-import { FINDINGS, type FindingDefinition } from "@odentia/dental"
-import { normalizeSearchText } from "@odentia/ui-patterns"
+import { FINDINGS, type FindingDefinition } from "@clinics/dental"
+import { normalizeSearchText } from "@shared/ui-patterns"
 
 /**
  * Cómo se dice en la clínica lo que la norma (NTS 188) llama de otro modo: «resina» es una

@@ -21,8 +21,8 @@ import {
   type AdminRequest,
   APP_CONTRACT_PATHS,
   CONTRACT_PATHS,
-} from "@odentia/contract"
-import { signMessage } from "@odentia/contract/signing"
+} from "@shared/contract"
+import { signMessage } from "@shared/contract/signing"
 import { and, eq } from "drizzle-orm"
 import { createLocalJWKSet, exportJWK, generateKeyPair, type JWK, SignJWT } from "jose"
 import { afterAll, beforeAll, describe, expect, it } from "vitest"

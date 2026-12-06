@@ -9,12 +9,12 @@
  * puede resolverlo ve la acción y los montos; el resto, qué cambia en su
  * trabajo y a quién avisar. Lo que no le toca a una persona no le llega.
  */
-import type { Db } from "@odentia/db"
-import { canAccess, type OrgRole, roleLabel, seesBilling } from "@odentia/auth/permissions"
-import { currencyFractionDigits } from "@odentia/clinical"
-import { supportAccessGrant, supportCase } from "@odentia/db/schema/admin-support"
-import { member, user } from "@odentia/db/schema/auth"
-import { saasCharge, saasPayment, saasSubscription } from "@odentia/db/schema/saas-billing"
+import type { Db } from "@clinics/db"
+import { canAccess, type OrgRole, roleLabel, seesBilling } from "@clinics/auth/permissions"
+import { currencyFractionDigits } from "@clinics/clinical"
+import { supportAccessGrant, supportCase } from "@clinics/db/schema/admin-support"
+import { member, user } from "@clinics/db/schema/auth"
+import { saasCharge, saasPayment, saasSubscription } from "@clinics/db/schema/saas-billing"
 import { and, asc, desc, eq, gt, inArray, isNotNull, isNull, ne } from "drizzle-orm"
 import { getOrgLocale, orgProduct, orgProductName } from "./locale.js"
 import { accessRequestPendingSql } from "./support-case-rules.js"

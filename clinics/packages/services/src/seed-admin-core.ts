@@ -5,11 +5,11 @@
  * el segundo factor se enrola en la UI. Solo datos de demo identificables.
  */
 
-import { LEGAL } from "@odentia/auth/legal"
+import { LEGAL } from "@clinics/auth/legal"
 import { randomUUID } from "node:crypto"
-import type { Db } from "@odentia/db"
-import { adminStaff } from "@odentia/db/schema/admin-core"
-import { account, user } from "@odentia/db/schema/auth"
+import type { Db } from "@clinics/db"
+import { adminStaff } from "@clinics/db/schema/admin-core"
+import { account, user } from "@clinics/db/schema/auth"
 import { hashPassword } from "better-auth/crypto"
 import { eq } from "drizzle-orm"
 import { writeAdminAudit } from "./admin-core.js"

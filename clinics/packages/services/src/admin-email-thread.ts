@@ -4,7 +4,7 @@
  * exportar), la respuesta y Kairós; va aparte para que todos lo lean igual sin dependencias en
  * círculo.
  */
-import type { SaasInboundMatch } from "@odentia/db/schema/admin-arm"
+import type { SaasInboundMatch } from "@clinics/db/schema/admin-arm"
 import { type SQL, sql } from "drizzle-orm"
 
 const MESSAGE_ID = /<[^<>\s]+>/

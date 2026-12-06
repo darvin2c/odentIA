@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto"
-import { withOrgContext } from "@odentia/db"
-import { organizationPaymentMethod } from "@odentia/db/schema/org-payments"
+import { withOrgContext } from "@clinics/db"
+import { organizationPaymentMethod } from "@clinics/db/schema/org-payments"
 import { expect, it } from "vitest"
 import { regionPresetForCountry, updateOrgRegion } from "./organization-profile.js"
 import {

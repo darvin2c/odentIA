@@ -6,8 +6,8 @@
  * ISO 3950, y su código CIE si lo tiene) y una por periodontograma con su clasificación y sus
  * índices. El papel firmado del odontograma va aparte, en su PDF (`recordPapers`).
  */
-import { DIAGNOSIS_SYSTEM_INFO, FHIR_UCUM_SYSTEM, isDiagnosisSystem } from "@odentia/clinical"
-import type { Db } from "@odentia/db"
+import { DIAGNOSIS_SYSTEM_INFO, FHIR_UCUM_SYSTEM, isDiagnosisSystem } from "@clinics/clinical"
+import type { Db } from "@clinics/db"
 import {
   attachmentLoss,
   conditionLabel,
@@ -19,7 +19,7 @@ import {
   PERI_IMPLANT_WORDS,
   PERIODONTAL_SITE_WORDS,
   PERIODONTAL_SITES,
-} from "@odentia/dental"
+} from "@clinics/dental"
 import { dayWords } from "../document-kit.js"
 import { findOrgLocale } from "../locale.js"
 import type { RecordSection, RecordSectionBlock } from "../product-hooks.js"

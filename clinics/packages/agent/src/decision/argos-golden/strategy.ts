@@ -14,7 +14,7 @@ import {
   reportScope,
   type Span,
   upcomingWork,
-} from "@odentia/services"
+} from "@clinics/services"
 import { sql } from "drizzle-orm"
 import type { GoldenHelpers, GoldenSolvers } from "./helpers.js"
 import { changePct, monthLabel, salesByConcept, sameDaysWords, signedMoney } from "./trends.js"

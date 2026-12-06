@@ -31,7 +31,7 @@ import {
   screenedSql,
   unansweredSinceSql,
   unansweredSql,
-} from "@odentia/services"
+} from "@clinics/services"
 import { sql } from "drizzle-orm"
 import { dayStart, goldenWords } from "./finance.js"
 import type { GoldenHelpers, GoldenSolvers } from "./helpers.js"

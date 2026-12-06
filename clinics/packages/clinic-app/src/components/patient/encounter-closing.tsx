@@ -1,4 +1,4 @@
-import { formatMoney, sessionWords, showsSession } from "@odentia/clinical"
+import { formatMoney, sessionWords, showsSession } from "@clinics/clinical"
 import {
   Button,
   Checkbox,
@@ -15,8 +15,8 @@ import {
   FieldLegend,
   FieldSet,
   ScrollArea,
-} from "@odentia/ui"
-import { ToggleGroup, ToggleGroupItem } from "@odentia/ui/components/toggle-group"
+} from "@shared/ui"
+import { ToggleGroup, ToggleGroupItem } from "@shared/ui/components/toggle-group"
 import {
   DatePickerButton,
   TimeSelect,
@@ -24,7 +24,7 @@ import {
   useFormSubmit,
   useFormSubmitError,
   zonedDateOf,
-} from "@odentia/ui-patterns"
+} from "@shared/ui-patterns"
 import { useStore } from "@tanstack/react-form"
 import { Check } from "lucide-react"
 import { useId, useRef, useState } from "react"

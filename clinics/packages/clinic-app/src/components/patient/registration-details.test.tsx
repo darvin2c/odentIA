@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { DEFAULT_REGISTRATION_CONFIG } from "@odentia/clinical"
+import { DEFAULT_REGISTRATION_CONFIG } from "@clinics/clinical"
 import { cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { renderToStaticMarkup } from "react-dom/server"
 import { afterEach, beforeAll, describe, expect, it } from "vitest"

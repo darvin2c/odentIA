@@ -1,4 +1,4 @@
-import { clinicWord, type KnowledgeEntryItem, type ProductAgentTexts, scoreKnowledgeMatch } from "@odentia/services"
+import { clinicWord, type KnowledgeEntryItem, type ProductAgentTexts, scoreKnowledgeMatch } from "@clinics/services"
 import { answerOf, type DecisionQuestion, type DecisionResult } from "./port.js"
 
 /**

@@ -1,9 +1,9 @@
 import { randomUUID } from "node:crypto"
-import type { ChannelAdapter, NormalizedInbound } from "@odentia/channels"
-import { type Db, type InboundMessageJob, withOrgContext } from "@odentia/db"
-import { agentProposal } from "@odentia/db/schema/agent"
+import type { ChannelAdapter, NormalizedInbound } from "@shared/channels"
+import { type Db, type InboundMessageJob, withOrgContext } from "@clinics/db"
+import { agentProposal } from "@clinics/db/schema/agent"
 import { eq, sql } from "drizzle-orm"
-import { member, user } from "@odentia/db/schema/auth"
+import { member, user } from "@clinics/db/schema/auth"
 import { beforeAll, describe, expect, it } from "vitest"
 import {
   buildAgentProposalKey,
@@ -22,7 +22,7 @@ import { createOpportunity, getOpportunity, listOpportunities, setOpportunityTas
 import { ensureDefaultPipeline } from "./pipelines.js"
 import { secretsKeyFromEnv } from "./secrets.js"
 import { getPatientRegistrationConfig, registerFromConversation, savePatientRegistrationConfig } from "./patient-registration.js"
-import { DEFAULT_REGISTRATION_CONFIG } from "@odentia/clinical"
+import { DEFAULT_REGISTRATION_CONFIG } from "@clinics/clinical"
 import type { Storage } from "./storage.js"
 import { activeConnectionId, appDb, ownerDb, setupTestDb } from "./test-setup.js"
 

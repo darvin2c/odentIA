@@ -1,12 +1,12 @@
-import { BASE_PRODUCT, brandEmailColors, isClinicalProduct } from "@odentia/clinical"
-import type { Db } from "@odentia/db"
+import { BASE_PRODUCT, brandEmailColors, isClinicalProduct } from "@clinics/clinical"
+import type { Db } from "@clinics/db"
 import {
   changeEmailConfirmationTemplate,
   changeEmailVerificationTemplate,
   invitationTemplate,
   type Mailer,
   verifyEmailTemplate,
-} from "@odentia/mail"
+} from "@shared/mail"
 import { betterAuth } from "better-auth"
 import { APIError } from "better-auth/api"
 import { drizzleAdapter } from "better-auth/adapters/drizzle"

@@ -1,5 +1,5 @@
-import { Drawer, DrawerContent, useIsMobile } from "@odentia/ui"
-import { SideColumn, SideDockSlot, useMediaQuery, useSideColumnWidth, useSideDock, useSidebarWidth } from "@odentia/ui-patterns"
+import { Drawer, DrawerContent, useIsMobile } from "@shared/ui"
+import { SideColumn, SideDockSlot, useMediaQuery, useSideColumnWidth, useSideDock, useSidebarWidth } from "@shared/ui-patterns"
 import { useRouterState } from "@tanstack/react-router"
 import { createContext, type ReactNode, type RefObject, useCallback, useContext, useEffect, useRef, useState } from "react"
 

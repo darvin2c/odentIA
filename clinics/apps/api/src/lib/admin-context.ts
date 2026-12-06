@@ -1,13 +1,13 @@
-import { ADMIN_DEVICE_COOKIE, type Auth } from "@odentia/auth"
-import { isAdminRole } from "@odentia/auth/admin-permissions"
-import type { Db } from "@odentia/db"
-import { adminStaff } from "@odentia/db/schema/admin-core"
+import { ADMIN_DEVICE_COOKIE, type Auth } from "@clinics/auth"
+import { isAdminRole } from "@clinics/auth/admin-permissions"
+import type { Db } from "@clinics/db"
+import { adminStaff } from "@clinics/db/schema/admin-core"
 import {
   ADMIN_TRUSTED_DEVICE_IDLE_MS,
   type AdminActor,
   hasStaffFactor,
   resolveAdminVerification,
-} from "@odentia/services"
+} from "@clinics/services"
 import { eq, sql } from "drizzle-orm"
 import type { Context, Next } from "hono"
 import { getCookie } from "hono/cookie"

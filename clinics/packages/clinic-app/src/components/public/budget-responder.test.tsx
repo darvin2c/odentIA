@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { formatMoney, formatMoneyAmount } from "@odentia/clinical"
+import { formatMoney, formatMoneyAmount } from "@clinics/clinical"
 import { cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { renderToStaticMarkup } from "react-dom/server"
 import { afterEach, describe, expect, it, vi } from "vitest"

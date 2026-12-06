@@ -1,5 +1,5 @@
 // «Cómo llenar un periodontograma». Los sitios, el signo de la recesión, la furca, la movilidad, la placa y
-// lo que se calcula son los de la app (`@odentia/dental/periodontal`); la plantilla en blanco sale de
+// lo que se calcula son los de la app (`@clinics/dental/periodontal`); la plantilla en blanco sale de
 // `blank-sheets.ts`. Lo clínico lo revisó la voz clínica (mesa del 26 nov): la recesión con el signo de la
 // app y el aviso del contrario. Lo que la app hace se cruzó con `periodontal-capture.tsx` (no se dicta).
 import type { Guide } from "./types"

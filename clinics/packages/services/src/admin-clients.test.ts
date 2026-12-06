@@ -11,17 +11,17 @@ import {
   saasOutreach,
   saasProposal,
   saasTask,
-} from "@odentia/db/schema/admin-arm"
-import { adminAudit, adminStaff } from "@odentia/db/schema/admin-core"
-import { supportCase } from "@odentia/db/schema/admin-support"
-import { member, user } from "@odentia/db/schema/auth"
-import { auditEvent } from "@odentia/db/schema/org"
+} from "@clinics/db/schema/admin-arm"
+import { adminAudit, adminStaff } from "@clinics/db/schema/admin-core"
+import { supportCase } from "@clinics/db/schema/admin-support"
+import { member, user } from "@clinics/db/schema/auth"
+import { auditEvent } from "@clinics/db/schema/org"
 import {
   saasFollowUp,
   saasPayment,
   saasSubscription,
   saasWaitlistRequest,
-} from "@odentia/db/schema/saas-billing"
+} from "@clinics/db/schema/saas-billing"
 import { and, eq, isNull, sql } from "drizzle-orm"
 import { beforeAll, describe, expect, it } from "vitest"
 import {

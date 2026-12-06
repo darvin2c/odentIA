@@ -261,7 +261,7 @@ export const periodontalChart = dentalSchema.table(
  * distal por fuera; mesial, centro y distal por dentro), con la recesión con
  * signo, y la placa de O'Leary en cuatro caras (por fuera, por dentro, mesial,
  * distal). Las formas y los rangos los valida `validatePeriodontalTooth`
- * (@odentia/clinical); la base asegura el tamaño y los límites.
+ * (@clinics/clinical); la base asegura el tamaño y los límites.
  */
 export const periodontalTooth = dentalSchema.table(
   "periodontal_tooth",

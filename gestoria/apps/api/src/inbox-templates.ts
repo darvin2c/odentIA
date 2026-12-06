@@ -1,4 +1,4 @@
-import type { OutboundMessage, ProviderTemplate } from "@odentia/channels"
+import type { OutboundMessage, ProviderTemplate } from "@shared/channels"
 
 /**
  * Lo que gestorIA sabe enviar: aprobado, sin encabezado con datos y con hasta 10 datos. Lleva

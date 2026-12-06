@@ -9,9 +9,9 @@ import {
   DIAGNOSIS_VERIFICATION_LABELS,
   type DiagnosisVerification,
   diagnosisCodeLabel,
-} from "@odentia/clinical"
-import type { Db } from "@odentia/db"
-import { treatmentBudgetItem, treatmentBudgetOption } from "@odentia/db/schema/clinical"
+} from "@clinics/clinical"
+import type { Db } from "@clinics/db"
+import { treatmentBudgetItem, treatmentBudgetOption } from "@clinics/db/schema/clinical"
 import { and, asc, eq, inArray } from "drizzle-orm"
 import { listClinicalOrders } from "./clinical-forms.js"
 import { ORDER_KIND_WORDS } from "./clinical-papers.js"

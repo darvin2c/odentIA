@@ -18,14 +18,14 @@
  * Lo que ya entró queda en `clinic_import_row` (tipo `cita`): repetir una tanda o el plan entero
  * no crea otra cita.
  */
-import { canAttend } from "@odentia/auth/permissions"
-import type { Db } from "@odentia/db"
-import { clinicImportRow } from "@odentia/db/schema/admin-imports"
-import { appointment, scheduleRoom } from "@odentia/db/schema/agenda"
-import { invitation, member, user } from "@odentia/db/schema/auth"
-import { patient, serviceCatalog } from "@odentia/db/schema/clinical"
-import { contact } from "@odentia/db/schema/crm"
-import { branch, orgProfile } from "@odentia/db/schema/org"
+import { canAttend } from "@clinics/auth/permissions"
+import type { Db } from "@clinics/db"
+import { clinicImportRow } from "@clinics/db/schema/admin-imports"
+import { appointment, scheduleRoom } from "@clinics/db/schema/agenda"
+import { invitation, member, user } from "@clinics/db/schema/auth"
+import { patient, serviceCatalog } from "@clinics/db/schema/clinical"
+import { contact } from "@clinics/db/schema/crm"
+import { branch, orgProfile } from "@clinics/db/schema/org"
 import { and, eq, gte, inArray, lt, notInArray, sql } from "drizzle-orm"
 import { type AdminActor, writeAdminAudit } from "./admin-core.js"
 import { appointmentReminderReach, createAppointment, moveAppointment } from "./appointments.js"

@@ -7,11 +7,11 @@
  * mes del gasto, como en Finanzas › Gastos.
  */
 import { randomUUID } from "node:crypto"
-import { withOrgContext } from "@odentia/db"
-import { member } from "@odentia/db/schema/auth"
-import { encounter, encounterProcedure, patientCharge, patientPayment, patientPaymentApplication } from "@odentia/db/schema/clinical"
-import { expense } from "@odentia/db/schema/finance"
-import { branch } from "@odentia/db/schema/org"
+import { withOrgContext } from "@clinics/db"
+import { member } from "@clinics/db/schema/auth"
+import { encounter, encounterProcedure, patientCharge, patientPayment, patientPaymentApplication } from "@clinics/db/schema/clinical"
+import { expense } from "@clinics/db/schema/finance"
+import { branch } from "@clinics/db/schema/org"
 import { eq } from "drizzle-orm"
 import { expect, it } from "vitest"
 import { clinicalFixture } from "./clinical-test-fixture.js"

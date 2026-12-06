@@ -1,5 +1,5 @@
-import { ageInYears, declaredHealthAnswered, isChildAge, type RegistrationAnswers, type VisitAnswerInput } from "@odentia/clinical"
-import { ErrorState, LoadingState } from "@odentia/ui-patterns"
+import { ageInYears, declaredHealthAnswered, isChildAge, type RegistrationAnswers, type VisitAnswerInput } from "@clinics/clinical"
+import { ErrorState, LoadingState } from "@shared/ui-patterns"
 import { useMutation, useQuery } from "@tanstack/react-query"
 import { useEffect, useMemo } from "react"
 import { publicAddressSource } from "../../lib/address-suggestions"

@@ -66,10 +66,27 @@ export interface CustomerLine {
   more: string | null
 }
 
+/**
+ * La garantía de un producto como la lee la clienta: su nombre, su plazo y qué le ofrecen. `on` falso:
+ * se vende sin garantía.
+ */
+export interface CustomerWarranty {
+  name: string
+  on: boolean
+  until: string | null
+  text: string
+  more: string | null
+}
+
 /** Lo que lee la clienta: en la tienda en línea, el carrito, su pedido y lo que dice Sofi. */
 export interface CustomerPolicy {
   headline: string | null
   lines: CustomerLine[]
+  /**
+   * La garantía producto por producto (en el pedido y en la ficha, la de lo que compró o mira; reemplaza
+   * la línea de la tienda). Nulo: solo la de la tienda.
+   */
+  warranties?: CustomerWarranty[] | null
   how: string
   rules: string | null
   note: string | null
@@ -100,6 +117,39 @@ export interface PolicyScreen {
   approver: "person" | "sofi"
   customer: CustomerPolicy
   noteProblem: string | null
+  /** «Así lo lee tu clienta»: el texto de las dos páginas de la tienda en línea (tablero 08). */
+  pages: PolicyPages
+}
+
+/** Un bloque del texto de una página: un título o un párrafo, con lo importante entre `**`. */
+export interface PolicyPageBlock {
+  kind: "h" | "p"
+  text: string
+}
+
+/** El texto de las dos páginas, como lo guarda la base. */
+export interface PolicyPageText {
+  returns: PolicyPageBlock[]
+  warranty: PolicyPageBlock[]
+  /** Lo escribió la IA o lo corrigió una persona. */
+  by: "ai" | "person"
+  basis: string
+  missing: string[]
+  writtenBy: string
+  writtenAt: string
+}
+
+export interface PolicyPages {
+  /** Nulo: todavía no hay texto (la IA lo está escribiendo, o no hay IA). */
+  text: PolicyPageText | null
+  /** Si se escribió con la política de hoy; si no, quedó atrás. */
+  current: boolean
+  /** Lo que la clienta va a preguntar y la política no dice (se escribe en la nota). */
+  missing: string[]
+  /** Si la IA está disponible para escribirlo. */
+  ai: boolean
+  /** La IA no pudo escribir las de la política de hoy (lo vuelve a intentar sola en unos minutos). */
+  failed: boolean
 }
 
 export interface PolicyPreview {
@@ -159,9 +209,10 @@ export const WHEN_OPTIONS = [
   option("on_pickup", "Apenas lo recoge el repartidor"),
 ] as const
 
+/** La garantía: lo que se le ofrece si le llegó fallado (sin la palabra «devolución»). */
 export const FAULT_OFFER_OPTIONS = [
-  option("choice", "Cambio o devolución de su dinero: elige ella"),
-  option("exchange_only", "Solo cambio"),
+  option("choice", "Se lo cambias o le devuelves su dinero: elige ella"),
+  option("exchange_only", "Solo se lo cambias"),
   option("review", "Lo revisa una persona de tu equipo"),
 ] as const
 
@@ -170,13 +221,23 @@ export const FAULT_SHIPPING_OPTIONS = [
   option("customer", "La clienta"),
 ] as const
 
+/**
+ * Las reglas que se ofrecen: las que se cumplen siempre. «Cambio, o devolución con saldo a favor» y
+ * «con una condición» ya no se ofrecen; las que ya están guardadas se siguen cumpliendo y se leen con
+ * `RULE_KIND_WORDS`.
+ */
 export const RULE_KIND_OPTIONS = [
   option("none", "Ni cambio ni devolución"),
   option("exchange_only", "Solo cambio"),
-  option("exchange_or_credit", "Cambio, o devolución con saldo a favor"),
-  option("days", "Otro plazo"),
-  option("condition", "Como los demás, con una condición"),
+  option("days", "Otro plazo", "Para el cambio y la devolución que tengas encendidos"),
 ] as const
+
+/** Cada regla, en las palabras de la fila. */
+const RULE_KIND_WORDS: Record<Exclude<RuleKind, "days" | "condition">, string> = {
+  none: "ni cambio ni devolución",
+  exchange_only: "solo cambio",
+  exchange_or_credit: "cambio, o devolución con saldo a favor",
+}
 
 /** «Lo que no se cambia» de antes: sigue como regla de la lista y en el caso a mano. */
 export const NOT_EXCHANGED_OPTIONS = [
@@ -189,7 +250,7 @@ export const NOT_EXCHANGED_OPTIONS = [
 /** El nombre de cada parte de la pantalla (cajón, «Revisada» y avisos). */
 export const PART_NAMES: Record<PolicyPart, string> = {
   lines: "Cambio y devolución",
-  fault: "Si vino fallado",
+  fault: "Garantía de la tienda",
   how: "Cómo lo devuelve",
   rules: "Productos con otra regla",
   note: "Nota para tu clienta",
@@ -204,11 +265,29 @@ export function ruleTarget(rule: ReturnRule): string {
   return rule.category ?? "Una categoría"
 }
 
-/** La regla, en las palabras de la política. */
+/**
+ * A quién se aplica una regla, para no tener dos para lo mismo: como el servidor, la categoría sin
+ * tildes ni mayúsculas.
+ */
+export function ruleTargetKey(
+  rule: Pick<ReturnRule, "target" | "category" | "productId" | "groupKey">,
+): string {
+  if (rule.target === "category")
+    return `category:${(rule.category ?? "")
+      .normalize("NFD")
+      .replace(/\p{M}/gu, "")
+      .toLocaleLowerCase("es")
+      .trim()}`
+  if (rule.target === "product") return `product:${rule.productId}`
+  if (rule.target === "group") return `group:${rule.groupKey}`
+  return "on_sale"
+}
+
+/** La regla, en las palabras de la política. «Otro plazo» vale para los dos: «plazo de N días». */
 export function ruleText(rule: Pick<ReturnRule, "kind" | "days" | "condition">): string {
-  if (rule.kind === "days") return `cambio hasta ${rule.days ?? 0} días`
+  if (rule.kind === "days") return `plazo de ${rule.days ?? 0} días`
   if (rule.kind === "condition") return `«${rule.condition ?? ""}»`
-  return RULE_KIND_OPTIONS.find((o) => o.value === rule.kind)!.label.toLowerCase()
+  return RULE_KIND_WORDS[rule.kind]
 }
 
 /** Lo que recupera en una devolución, en pocas palabras. */

@@ -12,11 +12,11 @@ import {
   localAnesthesiaWords,
   localAnestheticOf,
   type Vitals,
-} from "@odentia/clinical"
-import type { Db } from "@odentia/db"
-import { user } from "@odentia/db/schema/auth"
-import { encounter, patient, patientCondition } from "@odentia/db/schema/clinical"
-import { auditEvent } from "@odentia/db/schema/org"
+} from "@clinics/clinical"
+import type { Db } from "@clinics/db"
+import { user } from "@clinics/db/schema/auth"
+import { encounter, patient, patientCondition } from "@clinics/db/schema/clinical"
+import { auditEvent } from "@clinics/db/schema/org"
 import { and, asc, eq, sql } from "drizzle-orm"
 import { localAnesthesiaSql } from "./service-catalog.js"
 

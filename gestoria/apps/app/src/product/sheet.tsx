@@ -1,4 +1,4 @@
-import { Button, cn, Input, useIsMobile } from "@odentia/ui"
+import { Button, cn, Input, useIsMobile } from "@shared/ui"
 import { Eraser, TriangleAlert } from "lucide-react"
 import { type ClipboardEvent, type KeyboardEvent, useEffect, useId, useRef, useState } from "react"
 import { Swatch } from "./parts"

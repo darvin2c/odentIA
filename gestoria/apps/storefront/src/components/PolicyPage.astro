@@ -1,0 +1,62 @@
+---
+import { CartCheckout } from "../components/cart/CartCheckout"
+import { PolicyPageView, POLICY_TITLES, type PolicyPageKind } from "../components/PolicyPageView"
+import { SofiPanel } from "../components/SofiPanel"
+import Unavailable from "../components/Unavailable.astro"
+import Base from "../layouts/Base.astro"
+import { load, movedTo } from "../lib/api"
+import type { Catalog } from "../lib/catalog"
+import { API_ORIGIN, withVisitor } from "../lib/origin"
+import { policyDescription } from "../lib/seo"
+import { storeOf } from "../lib/store"
+
+interface Props {
+  kind: PolicyPageKind
+}
+const { kind } = Astro.props
+
+const link = storeOf(Astro.url.hostname, import.meta.env.DEV)
+const result = link
+  ? await load<Catalog>(API_ORIGIN, `/storefront/${link}`, withVisitor(fetch, Astro.request))
+  : ({ status: "missing" } as const)
+const catalog = result.status === "ok" ? result.data : null
+const moved = catalog && link ? movedTo(Astro.url, link, catalog.store.link) : null
+if (moved) return Astro.redirect(moved, 302)
+
+// Sin política elegida la página no existe: es lo mismo que cualquier dirección que no está.
+const store = catalog?.store.returns ? catalog.store : null
+const status = result.status === "unavailable" ? 503 : store ? 200 : 404
+Astro.response.status = status
+Astro.response.headers.set("Cache-Control", store ? "public, max-age=60" : "no-store")
+if (status === 503) Astro.response.headers.set("Retry-After", "60")
+const origin = Astro.url.origin
+---
+
+{
+  store ? (
+    <Base
+      title={`${POLICY_TITLES[kind]} · ${store.name}`}
+      description={policyDescription(store, kind)}
+      canonical={`${origin}/${kind}`}
+      siteName={store.name}
+      color={store.color}
+      icon={store.logo ? "/brand/logo" : null}
+    >
+      <PolicyPageView client:load store={store} kind={kind} />
+      <CartCheckout client:load store={store} />
+      <SofiPanel client:load store={store} />
+    </Base>
+  ) : status === 503 ? (
+    <Unavailable
+      title="No pudimos abrir la página"
+      text="Vuelve a intentarlo en un momento."
+      action={{ href: Astro.url.pathname, label: "Volver a intentar" }}
+    />
+  ) : (
+    <Unavailable
+      title="No encontramos esa página"
+      text="Revisa que la dirección esté bien escrita."
+      action={link ? { href: "/", label: "Ver el catálogo" } : undefined}
+    />
+  )
+}

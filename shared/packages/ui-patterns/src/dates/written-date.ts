@@ -243,7 +243,7 @@ export function writtenDateProblemText(
 /**
  * Edad cumplida a una fecha: en años desde los dos («31 años»), en meses antes
  * («18 meses», «8 meses»: en un niño pequeño los meses cuentan, como en la ficha
- * de la clínica, `ageLabel` de `@odentia/clinical`), «12 días» en su primer mes
+ * de la clínica, `ageLabel` de `@clinics/clinical`), «12 días» en su primer mes
  * y «Nació hoy». Vacío si la fecha no es válida o es posterior.
  */
 export function ageText(birth: string, today: string): string {

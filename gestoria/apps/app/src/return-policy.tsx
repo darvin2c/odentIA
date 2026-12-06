@@ -2,14 +2,17 @@ import {
   Badge,
   Button,
   cn,
+  FieldDescription,
   FieldGroup,
+  FieldLegend,
+  FieldSet,
   Input,
   RadioGroup,
   RadioGroupItem,
   Textarea,
   toast,
-} from "@odentia/ui"
-import { Switch } from "@odentia/ui/components/switch"
+} from "@shared/ui"
+import { Switch } from "@shared/ui/components/switch"
 import {
   AiSuggestion,
   ErrorState,
@@ -19,12 +22,12 @@ import {
   SkeletonRegion,
   useAppForm,
   useFormSurface,
-} from "@odentia/ui-patterns"
+} from "@shared/ui-patterns"
 import { useStore } from "@tanstack/react-form"
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
+import { type QueryClient, useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { Link } from "@tanstack/react-router"
-import { CircleCheck, Lock, Plus, ShoppingBag, Trash2, WandSparkles } from "lucide-react"
-import { type ReactNode, useEffect, useId, useMemo, useRef, useState } from "react"
+import { CircleCheck, Lock, Plus, WandSparkles } from "lucide-react"
+import { type ReactNode, useEffect, useId, useRef, useState } from "react"
 import { MoneyInput } from "./fields"
 import { improveText } from "./lib/ai"
 import { api } from "./lib/api"
@@ -42,39 +45,42 @@ import {
   PRICE_DOWN_OPTIONS,
   PRICE_UP_OPTIONS,
   RETURN_MONEY_OPTIONS,
+  type ReturnMoney,
   type ReturnPolicy,
   type ReturnRule,
   RULE_KIND_OPTIONS,
   type RuleKind,
   ruleTarget,
+  ruleTargetKey,
   ruleText,
   WHEN_OPTIONS,
 } from "./lib/return-policy"
 import { type CatalogItem, money, moneyInput, readMoney } from "./lib/store"
+import { PolicyPagesSection } from "./return-policy-pages"
 import { PolicyText } from "./storefront/returns"
 import { StoreHeader, useStoreContext } from "./stores"
 import { DurationChips } from "./warranty-fields"
 
 /**
- * Cambios y devoluciones (lienzo «gestorIA · Cambios y devoluciones, en dos», tablero 03): arriba,
- * dos tarjetas con su interruptor: el **cambio** (se lleva otro producto) y la **devolución** (lo
- * devuelve y recupera lo que pagó: saldo a favor, su dinero o lo elige ella). Cada una dice qué pasa,
- * paso a paso, y lo que lee la clienta. Apagar vale al momento, con «Deshacer»; encender abre sus
- * detalles con la recomendada marcada. Debajo, «Para los dos»: si vino fallado, cómo lo devuelve, los
- * productos con otra regla y la nota. Hasta «Usar esta política», Sofi no promete cambios ni
- * devoluciones.
+ * Cambios y devoluciones (lienzo «gestorIA · Cambios y devoluciones, en dos», tablero 03, y su ronda
+ * de devolución y garantía): en «Si se arrepiente», dos tarjetas con su interruptor: el **cambio** (se
+ * lleva otro producto) y la **devolución** (lo devuelve y recupera lo que pagó: saldo a favor, su
+ * dinero o lo elige ella), con cómo lo devuelve y los productos con otra regla. Aparte, la
+ * **garantía** de la tienda (si le llegó fallado), que vale aunque no haya cambio ni devolución. Al
+ * final, la nota y las páginas de la tienda en línea. Encender y apagar valen al momento con lo que
+ * estaba guardado, con «Deshacer». Hasta «Usar esta política», Sofi no promete cambios ni devoluciones.
  */
 export function ReturnPolicyPage() {
   const { store } = useStoreContext()
   const screen = useQuery({
-    queryKey: ["politica-de-cambios", store.id],
-    queryFn: () => api<PolicyScreen>(`/api/stores/${store.id}/return-policy`),
+    queryKey: policyKey(store.id),
+    queryFn: () => fetchPolicy(store.id),
   })
   return (
     <>
       <StoreHeader
         title="Cambios y devoluciones"
-        subtitle="Un cambio es llevarse otro producto; una devolución, recuperar lo que pagó. Cada uno tiene su sí o no."
+        subtitle="Lo que tu clienta puede hacer si se arrepiente y si le llegó fallado. Lo lee igual en tu tienda en línea, el carrito, su pedido y con Sofi."
       />
       {screen.isPending ? (
         <SkeletonRegion message="Cargando tu política…" className="h-96">
@@ -89,8 +95,11 @@ export function ReturnPolicyPage() {
   )
 }
 
-/** Lo que abre «Editar»: una línea de arriba o una parte de abajo. */
-type Drawer = "exchange" | "return" | "fault" | "how" | "rules" | "note"
+const policyKey = (storeId: string) => ["politica-de-cambios", storeId]
+const fetchPolicy = (storeId: string) => api<PolicyScreen>(`/api/stores/${storeId}/return-policy`)
+
+/** Lo que abre «Editar»: una tarjeta, la garantía, cómo lo devuelve o la nota. */
+type Drawer = "exchange" | "return" | "fault" | "how" | "note"
 type LineKey = "exchange" | "return"
 
 /** El interruptor de cada tarjeta de arriba. */
@@ -100,7 +109,7 @@ const SWITCH: Record<LineKey, "exchanges" | "returns"> = {
 }
 
 /** Lo que cambia cada cajón: para «Volver a la recomendada» y saber si ya no lo es. */
-const DRAWER_FIELDS: Record<Exclude<Drawer, "rules">, (keyof ReturnPolicy)[]> = {
+const DRAWER_FIELDS: Record<Drawer, (keyof ReturnPolicy)[]> = {
   exchange: [
     "exchanges",
     "exchangeDays",
@@ -129,7 +138,6 @@ const PART_OF: Record<Drawer, PolicyPart> = {
   return: "lines",
   fault: "fault",
   how: "how",
-  rules: "rules",
   note: "note",
 }
 
@@ -138,10 +146,65 @@ const LINE_NAME: Record<LineKey, string> = {
   return: "Devolución",
 }
 
+/** «el cambio», «la devolución»: para los avisos. */
+const LINE_THE: Record<LineKey, string> = {
+  exchange: "el cambio",
+  return: "la devolución",
+}
+
+/** «encenderlo», «encenderla». */
+const LINE_IT: Record<LineKey, "lo" | "la"> = {
+  exchange: "lo",
+  return: "la",
+}
+
 /** Qué es cada una, en una línea. */
 const LINE_WHAT: Record<LineKey, string> = {
   exchange: "Se lleva otro producto: otra talla, color o modelo.",
   return: "Devuelve el producto y recupera lo que pagó.",
+}
+
+/** Cómo recupera lo que pagó, en lo que promete encender la devolución. */
+const RETURN_PROMISE: Record<ReturnMoney, string> = {
+  credit: "saldo a favor",
+  refund: "su dinero",
+  choice: "ella elige: saldo a favor o su dinero",
+}
+
+/**
+ * Lo que promete una tarjeta encendida con lo guardado: «hasta 15 días, su dinero». Es una ayuda para
+ * la tienda, armada de su política; lo que lee la clienta lo arma siempre el servidor.
+ */
+function promiseOf(key: LineKey, policy: ReturnPolicy, currency: string): string {
+  if (key === "return")
+    return `hasta ${policy.returnDays} días, ${RETURN_PROMISE[policy.returnMoney]}`
+  const cost =
+    policy.exchangeCost === "free"
+      ? "gratis"
+      : policy.exchangeCost === "shipping"
+        ? "paga el envío del cambio"
+        : `${money(policy.exchangeFeeCents, currency)} por cambio`
+  return `hasta ${policy.exchangeDays} días, ${cost}`
+}
+
+/** El aviso de encender: dice qué quedó prometido, con «Deshacer». */
+function toastTurnedOn(
+  key: LineKey,
+  policy: ReturnPolicy,
+  screen: PolicyScreen,
+  undo: () => Promise<unknown>,
+) {
+  toast.success(
+    `Encendiste ${LINE_THE[key]}: ${promiseOf(key, policy, screen.currency)}.${
+      screen.adopted ? ` Sofi ya ${LINE_IT[key]} ofrece.` : ""
+    }`,
+    {
+      action: {
+        label: "Deshacer",
+        onClick: () => void undo().catch((error: Error) => toast.error(error.message)),
+      },
+    },
+  )
 }
 
 /** Por dónde vuelve, en palabras: «se recoge en su casa, lo trae a la tienda o lo manda». */
@@ -195,17 +258,48 @@ function useSavePolicy() {
       method: "PUT",
       body,
     })
-    queryClient.setQueryData(["politica-de-cambios", store.id], result)
-    void queryClient.invalidateQueries({ queryKey: ["configuracion-resumen", store.id] })
-    void queryClient.invalidateQueries({ queryKey: ["sofi-fuentes", store.id] })
+    afterSave(queryClient, store.id, result)
     return result
+  }
+}
+
+/** Lo guardado se ve al momento aquí, en el resumen de Configuración y en lo que sabe Sofi. */
+function afterSave(queryClient: QueryClient, storeId: string, result: PolicyScreen) {
+  queryClient.setQueryData(policyKey(storeId), result)
+  void queryClient.invalidateQueries({ queryKey: ["configuracion-resumen", storeId] })
+  void queryClient.invalidateQueries({ queryKey: ["sofi-fuentes", storeId] })
+}
+
+/**
+ * Guarda «Productos con otra regla»: el servidor guarda la lista entera, así que antes se vuelve a leer
+ * la de hoy (otra pestaña pudo cambiarla mientras el cajón estaba abierto) y solo se toca la regla de
+ * este cajón. Devuelve la lista de antes, para «Deshacer».
+ */
+function useSaveRules() {
+  const { store } = useStoreContext()
+  const queryClient = useQueryClient()
+  return async (change: (rules: ReturnRule[]) => ReturnRule[]) => {
+    const fresh = await queryClient.fetchQuery({
+      queryKey: policyKey(store.id),
+      queryFn: () => fetchPolicy(store.id),
+      staleTime: 0,
+    })
+    const rules = change(fresh.rules)
+    const result = await api<PolicyScreen>(`/api/stores/${store.id}/return-policy/rules`, {
+      method: "PUT",
+      body: { rules: rules.map(({ productName: _, ...rule }) => rule) },
+    })
+    afterSave(queryClient, store.id, result)
+    return { before: fresh.rules, result }
   }
 }
 
 function PolicyView({ screen }: { screen: PolicyScreen }) {
   const { store } = useStoreContext()
   const save = useSavePolicy()
-  const [drawer, setDrawer] = useState<{ which: Drawer; turnOn?: boolean } | null>(null)
+  const [drawer, setDrawer] = useState<Drawer | null>(null)
+  /** El cajón de una regla: `index` nulo es una nueva. */
+  const [ruleDrawer, setRuleDrawer] = useState<{ index: number | null; n: number } | null>(null)
   // Lo que cambió al guardar va en verde un momento (tablero 03, E).
   const [changed, setChanged] = useState<string | null>(null)
   useEffect(() => {
@@ -215,47 +309,47 @@ function PolicyView({ screen }: { screen: PolicyScreen }) {
   }, [changed])
   // Al cerrar un cajón, el foco vuelve a su «Editar».
   const opener = useRef<HTMLElement | null>(null)
-  const open = (which: Drawer, turnOn = false) => {
+  const remember = () => {
     opener.current = document.activeElement as HTMLElement | null
-    setDrawer({ which, turnOn })
+  }
+  const open = (which: Drawer) => {
+    remember()
+    setDrawer(which)
+  }
+  const openRule = (index: number | null) => {
+    if (!ruleDrawer) remember()
+    setRuleDrawer((before) => ({ index, n: (before?.n ?? 0) + 1 }))
   }
   const close = () => {
     setDrawer(null)
+    setRuleDrawer(null)
     requestAnimationFrame(() => opener.current?.focus())
   }
   const [busy, setBusy] = useState<LineKey | "adopt" | null>(null)
   const line = (key: CustomerLine["key"]) => screen.customer.lines.find((l) => l.key === key)!
-  const reviewed = (part: PolicyPart) => screen.reviewed.includes(part)
-  // Marca de revisada solo mientras no la usa: después ya no hace falta.
-  const mark = (part: PolicyPart) =>
-    screen.adopted ? null : reviewed(part) ? (
-      <Badge variant="success">
-        <CircleCheck aria-hidden />
-        Revisada
-      </Badge>
-    ) : (
-      <Badge variant="outline">Por revisar</Badge>
-    )
 
-  /** Apagar vale al momento, con «Deshacer»; encender abre sus detalles. */
+  /** Encender y apagar valen al momento con lo que estaba guardado, con «Deshacer». */
   const flip = async (key: LineKey, on: boolean) => {
-    if (on) return open(key, true)
     const before = screen.policy
+    const after = { ...before, [SWITCH[key]]: on }
+    const undo = () => save({ policy: before, part: "lines" }).then(() => setChanged(key))
     setBusy(key)
     try {
-      await save({ policy: { ...before, [SWITCH[key]]: false }, part: "lines" })
+      await save({ policy: after, part: "lines" })
       setChanged(key)
-      toast.success(
-        screen.adopted
-          ? `Apagaste «${LINE_NAME[key]}». Sofi ya no lo ofrece.`
-          : `Apagaste «${LINE_NAME[key]}».`,
-        {
-          action: {
-            label: "Deshacer",
-            onClick: () => void save({ policy: before, part: "lines" }).then(() => setChanged(key)),
+      if (on) toastTurnedOn(key, after, screen, undo)
+      else
+        toast.success(
+          screen.adopted
+            ? `Apagaste «${LINE_NAME[key]}». Sofi ya no ${LINE_IT[key]} ofrece.`
+            : `Apagaste «${LINE_NAME[key]}».`,
+          {
+            action: {
+              label: "Deshacer",
+              onClick: () => void undo().catch((error: Error) => toast.error(error.message)),
+            },
           },
-        },
-      )
+        )
     } catch (error) {
       toast.error((error as Error).message)
     } finally {
@@ -275,8 +369,8 @@ function PolicyView({ screen }: { screen: PolicyScreen }) {
     }
   }
 
-  const done = POLICY_ORDER.filter(reviewed).length
   const categories = screen.categories.slice(0, 3).map((c) => c.name.toLowerCase())
+  const fault = line("fault")
 
   return (
     <div className="flex max-w-3xl min-w-0 flex-col gap-4">
@@ -288,14 +382,28 @@ function PolicyView({ screen }: { screen: PolicyScreen }) {
           </span>
         </p>
       ) : (
-        <p className="rounded-xl border border-primary/30 bg-primary-soft px-4 py-3 text-sm text-primary-soft-foreground">
-          Te proponemos esta política
-          {categories.length ? ` según lo que vendes: ${categories.join(", ")}` : ""}. Tú la
-          confirmas o la cambias. Hasta que toques «Usar esta política», Sofi no promete cambios ni
-          devoluciones.
-        </p>
+        <div className="flex flex-col items-start gap-3 rounded-xl border border-primary/30 bg-primary-soft px-4 py-3 text-sm text-primary-soft-foreground sm:flex-row sm:items-center sm:justify-between">
+          <p>
+            Te proponemos esta política
+            {categories.length ? ` según lo que vendes: ${categories.join(", ")}` : ""}. Tú la
+            confirmas o la cambias. Hasta que toques «Usar esta política», Sofi no promete cambios
+            ni devoluciones.
+          </p>
+          <Button
+            type="button"
+            className="min-h-11 w-full shrink-0 sm:w-auto"
+            disabled={busy === "adopt"}
+            onClick={() => void adopt()}
+          >
+            {busy === "adopt" ? "Guardando…" : "Usar esta política"}
+          </Button>
+        </div>
       )}
 
+      <SectionHead
+        title="Si se arrepiente"
+        text="Cambia o devuelve lo que compró aunque esté bien. Tú decides si lo aceptas y hasta cuándo."
+      />
       <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,20rem),1fr))] gap-4">
         {(["exchange", "return"] as const).map((key) => (
           <LineCard
@@ -304,12 +412,7 @@ function PolicyView({ screen }: { screen: PolicyScreen }) {
             name={LINE_NAME[key]}
             what={LINE_WHAT[key]}
             steps={stepsOf(key, screen.policy, screen.approver)}
-            mark={
-              mark("lines") ??
-              (key === "return" && line("return").on && !reviewed("lines") ? (
-                <Badge variant="outline">Revisa tu plazo</Badge>
-              ) : null)
-            }
+            whenOn={`Al encender${LINE_IT[key]}: ${promiseOf(key, screen.policy, screen.currency)}.`}
             busy={busy === key}
             fresh={changed === key}
             onFlip={(on) => void flip(key, on)}
@@ -320,40 +423,46 @@ function PolicyView({ screen }: { screen: PolicyScreen }) {
       <p className="-mt-2 text-xs text-muted-foreground">
         Los días cuentan desde que ella recibe su pedido.
       </p>
-
-      <h2 className="mt-2 text-base font-semibold">Para los dos</h2>
       <section className="elevated flex flex-col divide-y rounded-xl border bg-card">
+        <PartRow title="Cómo lo devuelve" fresh={changed === "how"} onEdit={() => open("how")}>
+          {screen.customer.how}
+        </PartRow>
+        <RulesPart
+          screen={screen}
+          fresh={changed === "rules"}
+          onSaved={() => setChanged("rules")}
+          onAdd={() => openRule(null)}
+          onEdit={(index) => openRule(index)}
+        />
+      </section>
+
+      <SectionHead
+        title="Garantía"
+        text="Si le llegó fallado. Vale aunque no aceptes cambios ni devoluciones, y las reglas por producto no la cambian."
+      />
+      <section className="elevated flex flex-col rounded-xl border bg-card">
         <PartRow
-          title={
-            line("fault").until ? `Si vino fallado · ${line("fault").until}` : "Si vino fallado"
-          }
-          mark={mark("fault")}
+          title={fault.until ? `La de la tienda · ${fault.until}` : "La de la tienda"}
+          editName="Garantía de la tienda"
           fresh={changed === "fault"}
           onEdit={() => open("fault")}
         >
-          <PolicyText text={line("fault").text} />
+          <div className="flex flex-col gap-2">
+            <ClientBox title="Así lo lee tu clienta" line={fault} />
+            <p className="text-xs text-muted-foreground">
+              Un producto puede tener otra garantía, o ninguna, en su ficha del{" "}
+              <Link to="/s/$id/catalog" params={{ id: store.id }} className="underline">
+                Catálogo
+              </Link>
+              .
+            </p>
+          </div>
         </PartRow>
-        <PartRow
-          title="Cómo lo devuelve"
-          mark={mark("how")}
-          fresh={changed === "how"}
-          onEdit={() => open("how")}
-        >
-          {screen.customer.how}
-        </PartRow>
-        <PartRow
-          title="Productos con otra regla"
-          mark={mark("rules")}
-          fresh={changed === "rules"}
-          onEdit={() => open("rules")}
-        >
-          {screen.customer.rules ?? (
-            <span className="text-muted-foreground">Todos tus productos siguen esta política.</span>
-          )}
-        </PartRow>
+      </section>
+
+      <section className="elevated flex flex-col rounded-xl border bg-card">
         <PartRow
           title="Nota para tu clienta"
-          mark={mark("note")}
           fresh={changed === "note"}
           onEdit={() => open("note")}
         >
@@ -365,61 +474,59 @@ function PolicyView({ screen }: { screen: PolicyScreen }) {
         </PartRow>
       </section>
 
-      {screen.adopted ? null : (
-        <div className="flex flex-col items-start gap-2 rounded-xl border bg-card p-4 sm:flex-row sm:items-center sm:justify-between">
-          <p className="text-sm text-muted-foreground">
-            Revisaste {done} de {POLICY_ORDER.length}.
-            {done < POLICY_ORDER.length ? " Puedes usarla ya y revisar el resto después." : ""}
-          </p>
-          <Button
-            type="button"
-            className="min-h-11"
-            disabled={busy === "adopt"}
-            onClick={() => void adopt()}
-          >
-            {busy === "adopt" ? "Guardando…" : "Usar esta política"}
-          </Button>
-        </div>
-      )}
+      <PolicyPagesSection storeId={store.id} screen={screen} onEditNote={() => open("note")} />
 
-      <p className="text-sm text-muted-foreground">
-        Los cambios los aprueba: <b>{screen.approver === "person" ? "tú" : "Sofi sola"}</b>. Se
-        elige en{" "}
-        <Link to="/s/$id/sofi" params={{ id: store.id }} className="underline">
-          Tus agentes › Sofi
-        </Link>
-        .
-      </p>
-      <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
-        <ShoppingBag className="size-3.5" aria-hidden />
-        Tu clienta lo lee igual en tu tienda en línea, el carrito, su pedido y lo que dice Sofi en
-        el chat.
-      </p>
-
-      {drawer?.which === "rules" ? (
-        <RulesDrawer screen={screen} onClose={close} onSaved={() => setChanged("rules")} />
+      {ruleDrawer ? (
+        <RuleDrawer
+          key={ruleDrawer.n}
+          screen={screen}
+          index={ruleDrawer.index}
+          onClose={close}
+          onSaved={() => setChanged("rules")}
+          onEditOther={(index) => openRule(index)}
+        />
       ) : drawer ? (
         <PartDrawer
-          key={drawer.which}
-          which={drawer.which}
-          turnOn={drawer.turnOn ?? false}
+          key={drawer}
+          which={drawer}
           screen={screen}
           onClose={close}
-          onSaved={() => setChanged(drawer.which)}
+          onSaved={() => setChanged(drawer)}
         />
       ) : null}
     </div>
   )
 }
 
-const POLICY_ORDER: PolicyPart[] = ["lines", "fault", "how", "rules", "note"]
+/** El título de una parte de la página, con lo que abarca en una línea. */
+function SectionHead({ title, text }: { title: string; text: string }) {
+  return (
+    <div className="mt-2 flex flex-col gap-0.5">
+      <h2 className="text-base font-semibold">{title}</h2>
+      <p className="text-sm text-muted-foreground">{text}</p>
+    </div>
+  )
+}
+
+/** «Así lo lee tu clienta»: el texto que arma el servidor, en su recuadro verde. */
+function ClientBox({ title, line }: { title: string; line: CustomerLine }) {
+  return (
+    <div className="flex flex-col gap-1 rounded-lg border border-success/40 bg-success/10 p-3 text-sm">
+      <span className="text-xs font-medium text-muted-foreground">{title}</span>
+      <span>
+        <PolicyText text={line.text} />
+      </span>
+      {line.more ? <span className="text-xs text-muted-foreground">{line.more}</span> : null}
+    </div>
+  )
+}
 
 function LineCard({
   line,
   name,
   what,
   steps,
-  mark,
+  whenOn,
   busy,
   fresh,
   onFlip,
@@ -429,7 +536,8 @@ function LineCard({
   name: string
   what: string
   steps: string[]
-  mark: ReactNode
+  /** Lo que queda prometido al encenderla, con lo guardado (solo se ve apagada). */
+  whenOn: string
   busy: boolean
   fresh: boolean
   onFlip: (on: boolean) => void
@@ -460,24 +568,24 @@ function LineCard({
         </div>
         <div className="flex min-w-0 flex-1 flex-col gap-0.5">
           <div className="flex min-h-11 items-center justify-between gap-2">
-            <h2 id={`${id}-name`} className="flex flex-wrap items-center gap-2 font-semibold">
+            <h3 id={`${id}-name`} className="font-semibold">
               <label htmlFor={id}>
                 {name}
                 {line.until ? (
                   <span className="font-normal text-muted-foreground"> · {line.until}</span>
                 ) : null}
               </label>
-              {mark}
-            </h2>
-            {/* Lo apagado no tiene nada que elegir: sin «Editar». */}
-            {line.on ? <EditButton name={name} onClick={onEdit} /> : null}
+            </h3>
+            {/* También apagada: lo que elija vale cuando la encienda. */}
+            <EditButton name={name} onClick={onEdit} />
           </div>
           <p className="text-sm text-muted-foreground">{what}</p>
+          {line.on ? null : <p className="text-sm text-muted-foreground">{whenOn}</p>}
         </div>
       </div>
       {line.on ? (
         <div className="flex flex-col gap-2 rounded-lg bg-surface-muted p-3">
-          <h3 className="text-xs font-semibold text-muted-foreground">Qué pasa</h3>
+          <h4 className="text-xs font-semibold text-muted-foreground">Qué pasa</h4>
           <ol className="flex flex-col gap-1.5 text-sm">
             {steps.map((step, i) => (
               <li key={step} className="flex gap-2">
@@ -493,26 +601,21 @@ function LineCard({
           </ol>
         </div>
       ) : null}
-      <div className="flex flex-col gap-1">
-        <h3 className="text-xs font-semibold text-muted-foreground">Así lo lee tu clienta</h3>
-        <p className="text-sm">
-          <PolicyText text={line.text} />
-        </p>
-        {line.more ? <p className="text-xs text-muted-foreground">{line.more}</p> : null}
-      </div>
+      <ClientBox title="Así lo lee tu clienta" line={line} />
     </section>
   )
 }
 
 function PartRow({
   title,
-  mark,
+  editName,
   fresh,
   onEdit,
   children,
 }: {
   title: string
-  mark: ReactNode
+  /** El nombre de «Editar» para el lector de pantalla, si no es el título. */
+  editName?: string
   fresh: boolean
   onEdit: () => void
   children: ReactNode
@@ -522,13 +625,10 @@ function PartRow({
       className={cn("flex flex-col gap-1 px-4 py-3 transition-colors", fresh && "bg-success/10")}
     >
       <div className="flex min-h-11 items-center justify-between gap-2">
-        <h3 className="flex flex-wrap items-center gap-2 font-semibold">
-          {title}
-          {mark}
-        </h3>
-        <EditButton name={title.split(" · ")[0]!} onClick={onEdit} />
+        <h3 className="font-semibold">{title}</h3>
+        <EditButton name={editName ?? title} onClick={onEdit} />
       </div>
-      <p className="text-sm">{children}</p>
+      <div className="text-sm">{children}</div>
     </div>
   )
 }
@@ -550,16 +650,16 @@ function EditButton({ name, onClick }: { name: string; onClick: () => void }) {
 
 /* ------------------------------------------------------------------------- los cajones */
 
-const DRAWER_TITLE: Record<Exclude<Drawer, "rules">, string> = {
+const DRAWER_TITLE: Record<Drawer, string> = {
   exchange: "Cambio",
   return: "Devolución",
-  fault: "Si vino fallado",
+  fault: "Garantía de la tienda",
   how: "Cómo lo devuelve",
   note: "Nota para tu clienta",
 }
 
 /** Lo que leerá la clienta de esta parte, con lo que se está eligiendo. */
-function customerPart(customer: CustomerPolicy, which: Exclude<Drawer, "rules">) {
+function customerPart(customer: CustomerPolicy, which: Drawer) {
   if (which === "how") return { title: "Cómo lo devuelves", text: customer.how }
   if (which === "note") return { title: "Nota de la tienda", text: customer.note ?? "" }
   const line = customer.lines.find((l) => l.key === which)!
@@ -572,13 +672,11 @@ function customerPart(customer: CustomerPolicy, which: Exclude<Drawer, "rules">)
 
 function PartDrawer({
   which,
-  turnOn,
   screen,
   onClose,
   onSaved,
 }: {
-  which: Exclude<Drawer, "rules">
-  turnOn: boolean
+  which: Drawer
   screen: PolicyScreen
   onClose: () => void
   onSaved: () => void
@@ -586,15 +684,23 @@ function PartDrawer({
   const { store } = useStoreContext()
   const save = useSavePolicy()
   const fields = DRAWER_FIELDS[which]
-  // Encender abre con la recomendada marcada (tablero 03, G).
-  const start = useMemo<ReturnPolicy>(() => {
-    if (!turnOn) return screen.policy
-    const recommended = Object.fromEntries(fields.map((f) => [f, screen.recommended[f]]))
-    return { ...screen.policy, ...recommended, [SWITCH[which as LineKey]]: true }
-  }, [turnOn, screen, fields, which])
+  // Una tarjeta apagada se edita igual: lo elegido vale al encenderla, con «Guardar y encender».
+  const lineKey = which === "exchange" || which === "return" ? which : null
+  const off = lineKey !== null && !screen.policy[SWITCH[lineKey]]
   const form = useAppForm({
-    defaultValues: start,
+    defaultValues: screen.policy,
     onSubmit: async ({ value }) => {
+      if (lineKey && off) {
+        const before = screen.policy
+        const after = { ...value, [SWITCH[lineKey]]: true }
+        await save({ policy: after, part: PART_OF[which] })
+        onSaved()
+        toastTurnedOn(lineKey, after, screen, () =>
+          save({ policy: before, part: PART_OF[which] }).then(onSaved),
+        )
+        onClose()
+        return
+      }
       await save({ policy: value, part: PART_OF[which] })
       onSaved()
       toast.success(
@@ -607,9 +713,13 @@ function PartDrawer({
   })
   const surface = useFormSurface(form)
   const values = useStore(form.store, (s) => s.values)
-  const preview = usePreview(store.id, values, screen)
+  // Apagada, la vista previa se pide encendida: muestra lo que leerá cuando la encienda.
+  const asked = lineKey && off ? { ...values, [SWITCH[lineKey]]: true } : values
+  const preview = usePreview(store.id, asked, screen)
   const part = customerPart(preview.customer, which)
-  const isRecommended = fields.every(
+  // El sí o no no cuenta: la recomendada habla de cómo es, no de si está encendida.
+  const choices = fields.filter((f) => f !== "exchanges" && f !== "returns")
+  const isRecommended = choices.every(
     (f) => JSON.stringify(values[f]) === JSON.stringify(screen.recommended[f]),
   )
   const set = <K extends keyof ReturnPolicy>(key: K, value: ReturnPolicy[K]) =>
@@ -622,18 +732,26 @@ function PartDrawer({
       : `hoy, entre ${money(range.minCents, cur)} y ${money(range.maxCents, cur)} según la zona`
     : null
   const error = Object.values(preview.fields)[0] ?? null
+  const it = lineKey ? LINE_IT[lineKey] : "la"
 
   return (
     <FormDrawer
       {...surface}
       open
       title={DRAWER_TITLE[which]}
-      description={which === "exchange" || which === "return" ? LINE_WHAT[which] : undefined}
+      description={
+        lineKey
+          ? off
+            ? `Está apagad${it === "la" ? "a" : "o"}. Lo que elijas aquí vale cuando ${it} enciendas.`
+            : LINE_WHAT[lineKey]
+          : which === "fault"
+            ? "Es para lo que llegó fallado. Vale aunque no aceptes cambios ni devoluciones. Un producto puede tener otra en su ficha del Catálogo."
+            : undefined
+      }
       onClose={onClose}
-      // Encender con lo recomendado no es un cambio de ella: «Cancelar» cierra sin preguntar y la
-      // línea sigue en «No» (solo «Guardar» la enciende).
+      // «Cancelar» sin cambios cierra sin preguntar; apagada, la línea sigue en «No».
       isDirty={surface.isDirty}
-      submitLabel="Guardar"
+      submitLabel={off ? "Guardar y encender" : "Guardar"}
       submitDisabled={!!error}
       error={surface.error ?? error}
     >
@@ -641,9 +759,14 @@ function PartDrawer({
         <div
           aria-live="polite"
           aria-busy={preview.loading}
-          className="flex flex-col gap-1 rounded-lg border border-success/40 bg-success/10 p-3 text-sm"
+          className={cn(
+            "flex flex-col gap-1 rounded-lg border p-3 text-sm",
+            off ? "border-border bg-surface-muted" : "border-success/40 bg-success/10",
+          )}
         >
-          <span className="text-xs font-medium text-muted-foreground">Así lo leerá tu clienta</span>
+          <span className="text-xs font-medium text-muted-foreground">
+            {off ? `Así lo leerá tu clienta cuando ${it} enciendas` : "Así lo leerá tu clienta"}
+          </span>
           <span>
             <b>{part.title}.</b> {part.text ? <PolicyText text={part.text} /> : "Sin nota."}
           </span>
@@ -803,10 +926,10 @@ function PartDrawer({
           <>
             <form.AppField name="warrantyDuration">
               {() => (
-                <FormFieldGroup legend="¿Hasta cuándo puede avisar ella?">
+                <FormFieldGroup legend="¿Cuánto dura tu garantía?">
                   {(control) => (
                     <DurationChips
-                      label="¿Hasta cuándo puede avisar ella?"
+                      label="¿Cuánto dura tu garantía?"
                       withNone
                       none={values.warranty === "none"}
                       value={values.warranty === "none" ? null : values.warrantyDuration}
@@ -823,13 +946,13 @@ function PartDrawer({
             </form.AppField>
             {values.warranty === "none" ? (
               <p className="text-sm text-muted-foreground">
-                Con «Sin garantía» no hay más que elegir aquí. Sofi no ofrece cambio ni devolución
-                de su dinero por falla; si ella insiste, lo pasa a una persona.
+                Con «Sin garantía» no hay más que elegir aquí. Si le llegó fallado, Sofi no le
+                ofrece cambiarlo ni devolverle su dinero; si ella insiste, lo pasa a una persona.
               </p>
             ) : (
               <>
                 <Choices
-                  legend="¿Qué le ofreces?"
+                  legend="Si le llegó fallado, ¿qué le ofreces?"
                   value={values.faultOffer}
                   onChange={(v) => set("faultOffer", v)}
                   options={FAULT_OFFER_OPTIONS}
@@ -865,59 +988,61 @@ function PartDrawer({
 
         {which === "how" ? (
           <>
-            <FormFieldGroup
-              legend="¿Cómo tiene que estar el producto?"
-              description="Vale para el cambio y la devolución. Si vino fallado, no se pide."
-            >
-              {() => (
-                <div className="flex flex-col">
-                  <CheckRow
-                    label="Sin uso"
-                    checked={values.unused}
-                    onChange={(on) => set("unused", on)}
-                  />
-                  <CheckRow
-                    label="Con su etiqueta"
-                    checked={values.withTag}
-                    onChange={(on) => set("withTag", on)}
-                  />
-                  <CheckRow
-                    label="En su empaque original"
-                    checked={values.withBox}
-                    onChange={(on) => set("withBox", on)}
-                  />
-                </div>
-              )}
-            </FormFieldGroup>
-            <FormFieldGroup legend="¿Por dónde lo devuelve ella?">
-              {() => (
-                <div className="flex flex-col">
-                  <CheckRow
-                    label="La tienda lo recoge en su casa"
-                    description={
-                      screen.ways.courier
-                        ? "En un cambio, tu repartidor lleva lo nuevo y recoge lo anterior en el mismo viaje."
-                        : "No tienes reparto propio en Entregas."
-                    }
-                    checked={values.byCourier}
-                    disabled={!screen.ways.courier && !values.byCourier}
-                    onChange={(on) => set("byCourier", on)}
-                  />
-                  <CheckRow
-                    label="Lo trae a la tienda"
-                    checked={values.atStore}
-                    onChange={(on) => set("atStore", on)}
-                  />
-                  <CheckRow
-                    label="Lo manda por una empresa de envíos"
-                    description={screen.ways.parcel ? undefined : "No la tienes en Entregas."}
-                    checked={values.byAgency}
-                    disabled={!screen.ways.parcel && !values.byAgency}
-                    onChange={(on) => set("byAgency", on)}
-                  />
-                </div>
-              )}
-            </FormFieldGroup>
+            <FieldSet className="gap-1">
+              <FieldLegend variant="label" className="mb-1">
+                ¿Cómo tiene que estar el producto?
+              </FieldLegend>
+              <FieldDescription>
+                Vale para el cambio y la devolución. Si le llegó fallado, no se pide.
+              </FieldDescription>
+              <div className="flex flex-col">
+                <CheckRow
+                  label="Sin uso"
+                  checked={values.unused}
+                  onChange={(on) => set("unused", on)}
+                />
+                <CheckRow
+                  label="Con su etiqueta"
+                  checked={values.withTag}
+                  onChange={(on) => set("withTag", on)}
+                />
+                <CheckRow
+                  label="En su empaque original"
+                  checked={values.withBox}
+                  onChange={(on) => set("withBox", on)}
+                />
+              </div>
+            </FieldSet>
+            <FieldSet className="gap-1">
+              <FieldLegend variant="label" className="mb-1">
+                ¿Por dónde lo devuelve ella?
+              </FieldLegend>
+              <div className="flex flex-col">
+                <CheckRow
+                  label="La tienda lo recoge en su casa"
+                  description={
+                    screen.ways.courier
+                      ? "En un cambio, tu repartidor lleva lo nuevo y recoge lo anterior en el mismo viaje."
+                      : "No tienes reparto propio en Entregas."
+                  }
+                  checked={values.byCourier}
+                  disabled={!screen.ways.courier && !values.byCourier}
+                  onChange={(on) => set("byCourier", on)}
+                />
+                <CheckRow
+                  label="Lo trae a la tienda"
+                  checked={values.atStore}
+                  onChange={(on) => set("atStore", on)}
+                />
+                <CheckRow
+                  label="Lo manda por una empresa de envíos"
+                  description={screen.ways.parcel ? undefined : "No la tienes en Entregas."}
+                  checked={values.byAgency}
+                  disabled={!screen.ways.parcel && !values.byAgency}
+                  onChange={(on) => set("byAgency", on)}
+                />
+              </div>
+            </FieldSet>
             {!screen.ways.parcel || !screen.ways.courier ? (
               <Link
                 to="/s/$id/settings/delivery"
@@ -965,8 +1090,7 @@ function PartDrawer({
                 variant="link"
                 className="min-h-11 px-0"
                 onClick={() => {
-                  for (const f of fields) set(f, screen.recommended[f] as never)
-                  if (turnOn) set(SWITCH[which as LineKey], true)
+                  for (const f of choices) set(f, screen.recommended[f] as never)
                 }}
               >
                 Volver a la recomendada
@@ -1277,287 +1401,373 @@ function usePreview(storeId: string, values: ReturnPolicy, screen: PolicyScreen)
 
 /* --------------------------------------------------------- productos con otra regla */
 
-const NEW_RULE = {
-  target: "category" as "category" | "product",
-  category: "",
-  productId: "",
-  kind: "none" as RuleKind,
-  days: 15,
-  condition: "",
-}
+/** Si dos reglas son para lo mismo: la misma categoría, el mismo producto, la oferta o el grupo. */
+const sameTarget = (a: ReturnRule, b: ReturnRule) => ruleTargetKey(a) === ruleTargetKey(b)
 
 /**
- * «Productos con otra regla» (tablero 05): la lista, las que le proponemos por su catálogo
- * («Sugerida», con de dónde sale) y agregar una categoría o un producto. Se guarda toda la lista.
+ * «Productos con otra regla» en la página (lienzo de la ronda, tablero 06): una fila por regla, cada
+ * una con su «Editar», y las que le proponemos por su catálogo con «Usar».
  */
-function RulesDrawer({
+function RulesPart({
   screen,
-  onClose,
+  fresh,
   onSaved,
+  onAdd,
+  onEdit,
 }: {
   screen: PolicyScreen
-  onClose: () => void
+  fresh: boolean
   onSaved: () => void
+  onAdd: () => void
+  onEdit: (index: number) => void
 }) {
-  const { store } = useStoreContext()
-  const queryClient = useQueryClient()
-  const [rules, setRules] = useState<ReturnRule[]>(screen.rules)
-  const [suggested, setSuggested] = useState(screen.suggestions)
-  const [adding, setAdding] = useState<typeof NEW_RULE | null>(null)
-  const [saving, setSaving] = useState(false)
-  const [error, setError] = useState<string | null>(null)
-  const catalog = useQuery({
-    queryKey: ["catalogo", store.id],
-    queryFn: () => api<{ products: CatalogItem[] }>(`/api/stores/${store.id}/catalog`),
-    enabled: adding?.target === "product",
-  })
-  const dirty = JSON.stringify(rules) !== JSON.stringify(screen.rules)
-  const submit = async (event: React.FormEvent) => {
-    event.preventDefault()
-    setSaving(true)
-    setError(null)
+  const saveRules = useSaveRules()
+  const [using, setUsing] = useState<number | null>(null)
+  const use = async (i: number) => {
+    const suggestion = screen.suggestions[i]
+    if (!suggestion) return
+    const added: ReturnRule[] = suggestion.rules.map((r) => ({
+      ...r,
+      productId: null,
+      groupKey: null,
+      days: null,
+    }))
+    setUsing(i)
     try {
-      const result = await api<PolicyScreen>(`/api/stores/${store.id}/return-policy/rules`, {
-        method: "PUT",
-        body: {
-          rules: rules.map(({ productName: _, ...rule }) => rule),
+      await saveRules((list) => [
+        ...list,
+        ...added.filter((r) => !list.some((x) => sameTarget(x, r))),
+      ])
+      onSaved()
+      toast.success(`Agregaste la regla de ${added.map(ruleTarget).join(" y ")}.`, {
+        action: {
+          label: "Deshacer",
+          onClick: () =>
+            void saveRules((list) => list.filter((x) => !added.some((r) => sameTarget(x, r))))
+              .then(onSaved)
+              .catch((error: Error) => toast.error(error.message)),
         },
       })
-      queryClient.setQueryData(["politica-de-cambios", store.id], result)
-      void queryClient.invalidateQueries({ queryKey: ["configuracion-resumen", store.id] })
-      onSaved()
-      toast.success("Guardado. Lo que ya se vendió conserva la regla con que se vendió.")
-      onClose()
-    } catch (e) {
-      setError((e as Error).message)
+    } catch (error) {
+      toast.error((error as Error).message)
     } finally {
-      setSaving(false)
+      setUsing(null)
     }
   }
-  const addRule = () => {
-    if (!adding) return
-    const product = catalog.data?.products.find((p) => p.id === adding.productId)
-    setRules((list) => [
-      ...list,
-      {
-        target: adding.target,
-        category: adding.target === "category" ? adding.category : null,
-        productId: adding.target === "product" ? adding.productId : null,
-        productName: product?.name ?? null,
-        groupKey: null,
-        kind: adding.kind,
-        days: adding.kind === "days" ? adding.days : null,
-        condition: adding.kind === "condition" ? adding.condition.trim() : null,
-      },
-    ])
-    setAdding(null)
-  }
-  const canAdd =
-    !!adding &&
-    (adding.target === "category" ? !!adding.category : !!adding.productId) &&
-    (adding.kind !== "condition" || adding.condition.trim().length >= 3)
   return (
-    <FormDrawer
-      open
-      title="Productos con otra regla"
-      description="Una regla para una categoría o un producto. Si vino fallado, vale «Si vino fallado», no estas reglas."
-      onClose={onClose}
-      onSubmit={(e) => void submit(e)}
-      isDirty={dirty}
-      isSubmitting={saving}
-      error={error}
-      submitLabel="Guardar"
+    <div
+      className={cn("flex flex-col gap-2 px-4 py-3 transition-colors", fresh && "bg-success/10")}
     >
-      <FieldGroup className="gap-5">
-        <ul className="flex flex-col gap-2">
-          {rules.length === 0 && suggested.length === 0 ? (
-            <li className="text-sm text-muted-foreground">
-              Todos tus productos siguen la política de la tienda.
-            </li>
-          ) : null}
-          {rules.map((rule, i) => (
+      <div className="flex min-h-11 flex-wrap items-center justify-between gap-2">
+        <h3 className="font-semibold">Productos con otra regla</h3>
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          className="min-h-11 md:min-h-9"
+          onClick={onAdd}
+        >
+          <Plus aria-hidden />
+          Agregar una regla
+        </Button>
+      </div>
+      {screen.rules.length ? (
+        <ul className="flex flex-col divide-y rounded-lg border">
+          {screen.rules.map((rule, i) => (
             <li
-              // biome-ignore lint/suspicious/noArrayIndexKey: la lista se edita en su orden
+              // biome-ignore lint/suspicious/noArrayIndexKey: la posición es la de la lista guardada
               key={i}
-              className="flex items-start justify-between gap-2 rounded-lg border p-3 text-sm"
+              className="flex items-center justify-between gap-2 px-3 py-1.5 text-sm"
             >
-              <span>
-                <b>{ruleTarget(rule)}</b>: {ruleText(rule)}
+              <span className="min-w-0">
+                <b>{ruleTarget(rule)}</b> · {ruleText(rule)}
               </span>
               <Button
                 type="button"
-                variant="ghost"
-                size="icon"
-                className="size-11 shrink-0"
-                aria-label={`Quitar la regla de ${ruleTarget(rule)}`}
-                onClick={() => setRules((list) => list.filter((_, j) => j !== i))}
+                variant="outline"
+                size="sm"
+                className="min-h-11 min-w-11 shrink-0 md:min-h-9"
+                aria-label={`Editar la regla de ${ruleTarget(rule)}`}
+                onClick={() => onEdit(i)}
               >
-                <Trash2 aria-hidden />
+                Editar
               </Button>
-            </li>
-          ))}
-          {suggested.map((s, i) => (
-            <li
-              // biome-ignore lint/suspicious/noArrayIndexKey: las sugerencias no cambian de orden
-              key={`s${i}`}
-              className="flex flex-col gap-2 rounded-lg border border-dashed border-agent/70 bg-agent-soft p-3 text-sm"
-            >
-              <span className="flex flex-wrap items-center gap-2">
-                <b>
-                  {s.rules
-                    .map((r) =>
-                      r.target === "on_sale" ? "Lo que se vendió en oferta" : r.category,
-                    )
-                    .join(" y ")}
-                </b>
-                <Badge variant="outline">Sugerida</Badge>
-              </span>
-              <span className="text-muted-foreground">{s.why}</span>
-              <span>{ruleText({ ...s.rules[0]!, days: null })}</span>
-              <span className="flex gap-2">
-                <Button
-                  type="button"
-                  size="sm"
-                  className="min-h-11 md:min-h-9"
-                  onClick={() => {
-                    setRules((list) => [
-                      ...list,
-                      ...s.rules.map((r) => ({
-                        ...r,
-                        productId: null,
-                        groupKey: null,
-                        days: null,
-                      })),
-                    ])
-                    setSuggested((list) => list.filter((_, j) => j !== i))
-                  }}
-                >
-                  Usar
-                </Button>
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="ghost"
-                  className="min-h-11 md:min-h-9"
-                  onClick={() => setSuggested((list) => list.filter((_, j) => j !== i))}
-                >
-                  Descartar
-                </Button>
-              </span>
             </li>
           ))}
         </ul>
-        {suggested.length ? (
-          <p className="text-xs text-muted-foreground">
-            Te las proponemos por lo que tienes en tu catálogo.
-          </p>
-        ) : null}
-
-        {adding ? (
-          <fieldset className="flex flex-col gap-4 rounded-lg border p-3">
-            <legend className="px-1 text-sm font-semibold">Nueva regla</legend>
-            <Choices
-              legend="¿A qué productos?"
-              value={adding.target}
-              onChange={(v) => setAdding({ ...adding, target: v })}
-              options={[
-                { value: "category", label: "Una categoría" },
-                { value: "product", label: "Un producto" },
-              ]}
-            />
-            {adding.target === "category" ? (
-              screen.categories.length ? (
-                <Choices
-                  legend="Categoría"
-                  description="Las que ya pusiste en tus productos."
-                  value={adding.category}
-                  onChange={(v) => setAdding({ ...adding, category: v })}
-                  options={screen.categories.map((c) => ({
-                    value: c.name,
-                    label: c.name,
-                    description: `${c.products} productos`,
-                  }))}
-                />
-              ) : (
-                <p className="text-sm text-muted-foreground">
-                  Tus productos todavía no tienen categoría. Ponla en su ficha, o elige un producto.
-                </p>
-              )
-            ) : (
-              <label className="flex flex-col gap-1.5 text-sm font-medium">
-                Producto
-                <select
-                  className="min-h-11 rounded-md border bg-background px-3"
-                  value={adding.productId}
-                  onChange={(e) => setAdding({ ...adding, productId: e.target.value })}
-                >
-                  <option value="">{catalog.isPending ? "Cargando…" : "Elige el producto"}</option>
-                  {(catalog.data?.products ?? []).map((p) => (
-                    <option key={p.id} value={p.id}>
-                      {p.name}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            )}
-            <Choices
-              legend="¿Qué regla tienen?"
-              value={adding.kind}
-              onChange={(v) => setAdding({ ...adding, kind: v })}
-              options={RULE_KIND_OPTIONS}
-            />
-            {adding.kind === "days" ? (
-              <DaysField
-                legend="¿Hasta cuándo?"
-                value={adding.days}
-                onChange={(d) => setAdding({ ...adding, days: d })}
-              />
-            ) : null}
-            {adding.kind === "condition" ? (
-              <label className="flex flex-col gap-1.5 text-sm font-medium">
-                ¿Cuál condición?
-                <Input
-                  maxLength={200}
-                  placeholder="Solo cerrado y con su sello."
-                  value={adding.condition}
-                  onChange={(e) => setAdding({ ...adding, condition: e.target.value })}
-                />
-                <span className="text-xs font-normal text-muted-foreground">
-                  {adding.condition.length} de 200 · Sofi la repite tal cual y una persona la
-                  revisa.
-                </span>
-              </label>
-            ) : null}
-            <span className="flex gap-2">
-              <Button type="button" className="min-h-11" disabled={!canAdd} onClick={addRule}>
-                Agregar
-              </Button>
-              <Button
-                type="button"
-                variant="ghost"
-                className="min-h-11"
-                onClick={() => setAdding(null)}
-              >
-                Cancelar
-              </Button>
-            </span>
-          </fieldset>
-        ) : (
+      ) : screen.suggestions.length ? null : (
+        <p className="text-sm text-muted-foreground">Todos tus productos siguen esta política.</p>
+      )}
+      {screen.suggestions.map((s, i) => (
+        <div
+          // biome-ignore lint/suspicious/noArrayIndexKey: las sugerencias no cambian de orden
+          key={`s${i}`}
+          className="flex flex-col gap-2 rounded-lg border border-dashed border-agent/70 bg-agent-soft p-3 text-sm"
+        >
+          <span className="flex flex-wrap items-center gap-2">
+            <b>
+              {s.rules
+                .map((r) => (r.target === "on_sale" ? "Lo que se vendió en oferta" : r.category))
+                .join(" y ")}
+            </b>
+            <Badge variant="outline">Sugerida</Badge>
+          </span>
+          <span className="text-muted-foreground">{s.why}</span>
+          <span>{ruleText({ ...s.rules[0]!, days: null })}</span>
           <Button
             type="button"
-            variant="outline"
-            className="min-h-11 self-start"
-            onClick={() => setAdding({ ...NEW_RULE })}
+            size="sm"
+            className="min-h-11 self-start md:min-h-9"
+            disabled={using !== null}
+            onClick={() => void use(i)}
           >
-            <Plus aria-hidden />
-            Agregar una categoría o un producto
+            {using === i ? "Guardando…" : "Usar"}
           </Button>
+        </div>
+      ))}
+    </div>
+  )
+}
+
+interface RuleDraft {
+  target: ReturnRule["target"]
+  category: string
+  productId: string
+  kind: RuleKind
+  days: number
+}
+
+/** La regla que se guarda con lo elegido; lo que no se elige aquí (el grupo, la condición) queda. */
+function ruleOf(
+  value: RuleDraft,
+  existing: ReturnRule | null,
+  productName: string | null,
+): ReturnRule {
+  return {
+    target: value.target,
+    category: value.target === "category" ? value.category : null,
+    productId: value.target === "product" ? value.productId : null,
+    productName: value.target === "product" ? productName : null,
+    groupKey: value.target === "group" ? (existing?.groupKey ?? null) : null,
+    kind: value.kind,
+    days: value.kind === "days" ? value.days : null,
+    condition: value.kind === "condition" ? (existing?.condition ?? null) : null,
+  }
+}
+
+/**
+ * El cajón de una regla (tablero 06): para quién y cuál, con un solo «Guardar». Guarda la lista entera
+ * con esta regla cambiada, agregada o quitada («Quitar la regla», con «Deshacer»). Una regla de antes
+ * (un grupo) solo cambia su regla, no a quién se aplica.
+ */
+function RuleDrawer({
+  screen,
+  index,
+  onClose,
+  onSaved,
+  onEditOther,
+}: {
+  screen: PolicyScreen
+  index: number | null
+  onClose: () => void
+  onSaved: () => void
+  onEditOther: (index: number) => void
+}) {
+  const { store } = useStoreContext()
+  const saveRules = useSaveRules()
+  const [existing] = useState<ReturnRule | null>(() =>
+    index === null ? null : (screen.rules[index] ?? null),
+  )
+  const [removing, setRemoving] = useState(false)
+  const form = useAppForm({
+    defaultValues: {
+      target: existing?.target ?? "category",
+      category: existing?.category ?? "",
+      productId: existing?.productId ?? "",
+      kind: existing?.kind ?? "none",
+      days: existing?.days ?? 15,
+    } as RuleDraft,
+    onSubmit: async ({ value }) => {
+      const product = catalog.data?.products.find((p) => p.id === value.productId)
+      const rule = ruleOf(value, existing, product?.name ?? existing?.productName ?? null)
+      await saveRules((list) => {
+        const at = existing ? list.findIndex((r) => sameTarget(r, existing)) : -1
+        if (list.some((r, i) => i !== at && sameTarget(r, rule)))
+          throw new Error("Ya tiene una regla: edítala.")
+        return at < 0 ? [...list, rule] : list.map((r, i) => (i === at ? rule : r))
+      })
+      onSaved()
+      toast.success(
+        existing
+          ? `Guardaste la regla de ${ruleTarget(rule)}.`
+          : `Agregaste la regla de ${ruleTarget(rule)}.`,
+      )
+      onClose()
+    },
+  })
+  const surface = useFormSurface(form)
+  const values = useStore(form.store, (s) => s.values)
+  const set = <K extends keyof RuleDraft>(key: K, value: RuleDraft[K]) =>
+    form.setFieldValue(key, value as never)
+  const catalog = useQuery({
+    queryKey: ["catalogo", store.id],
+    queryFn: () => api<{ products: CatalogItem[] }>(`/api/stores/${store.id}/catalog`),
+    enabled: values.target === "product",
+  })
+  const products = [
+    ...(existing?.target === "product" &&
+    existing.productId &&
+    !catalog.data?.products.some((p) => p.id === existing.productId)
+      ? [{ value: existing.productId, label: existing.productName ?? "Un producto" }]
+      : []),
+    ...(catalog.data?.products ?? []).map((p) => ({ value: p.id, label: p.name })),
+  ]
+  const chosen =
+    values.target === "category"
+      ? !!values.category
+      : values.target === "product"
+        ? !!values.productId
+        : true
+  const draft = ruleOf(values, existing, null)
+  // Una regla por destino: si ya tiene una, se edita esa (el servidor guarda solo la primera).
+  const taken = chosen
+    ? screen.rules.findIndex((r, i) => sameTarget(r, draft) && (existing === null || i !== index))
+    : -1
+  const legacy = existing && !RULE_KIND_OPTIONS.some((o) => o.value === existing.kind)
+
+  const remove = async () => {
+    if (!existing) return
+    setRemoving(true)
+    try {
+      let at = -1
+      let removed: ReturnRule = existing
+      await saveRules((list) => {
+        at = list.findIndex((r) => sameTarget(r, existing))
+        if (at >= 0) removed = list[at]!
+        return list.filter((_, i) => i !== at)
+      })
+      onSaved()
+      const name = ruleTarget(removed)
+      // Otra pestaña ya la había quitado: no hay nada que deshacer.
+      if (at < 0) {
+        toast.info(`La regla de ${name} ya no estaba.`)
+        onClose()
+        return
+      }
+      toast.success(`Quitaste la regla de ${name}.`, {
+        action: {
+          label: "Deshacer",
+          // Vuelve en su lugar, si nadie le puso otra mientras tanto.
+          onClick: () =>
+            void saveRules((list) =>
+              list.some((r) => sameTarget(r, removed))
+                ? list
+                : [...list.slice(0, at), removed, ...list.slice(at)],
+            )
+              .then(onSaved)
+              .catch((error: Error) => toast.error(error.message)),
+        },
+      })
+      onClose()
+    } catch (error) {
+      toast.error((error as Error).message)
+      setRemoving(false)
+    }
+  }
+
+  return (
+    <FormDrawer
+      {...surface}
+      open
+      title={existing ? `Regla de ${ruleTarget(existing)}` : "Nueva regla"}
+      description="Si le llega fallado, vale la garantía, no estas reglas."
+      onClose={onClose}
+      submitLabel="Guardar"
+      submitDisabled={!chosen || taken >= 0 || removing}
+      secondaryAction={
+        existing
+          ? {
+              label: removing ? "Quitando…" : "Quitar la regla",
+              onClick: () => void remove(),
+              disabled: removing,
+            }
+          : undefined
+      }
+    >
+      <FieldGroup className="gap-6">
+        {values.target === "group" ? (
+          <p className="text-sm">
+            Para: <b>{ruleTarget(existing!)}</b>
+          </p>
+        ) : (
+          <Choices
+            legend="¿A quién?"
+            value={values.target}
+            onChange={(v) => set("target", v)}
+            options={[
+              { value: "category" as const, label: "Una categoría" },
+              { value: "product" as const, label: "Un producto" },
+              { value: "on_sale" as const, label: "Lo que se vendió en oferta" },
+            ]}
+          />
         )}
-        <p className="text-xs text-muted-foreground">
-          Si dos reglas tocan el mismo producto, vale la del producto, luego la de su categoría,
-          luego la de oferta. La regla se guarda en la venta, como la garantía: lo vendido conserva
-          la regla con que se vendió.
-        </p>
+        {values.target === "category" ? (
+          screen.categories.length ? (
+            <Choices
+              legend="Categoría"
+              description="Las que ya pusiste en tus productos."
+              value={values.category}
+              onChange={(v) => set("category", v)}
+              options={screen.categories.map((c) => ({
+                value: c.name,
+                label: c.name,
+                description: `${c.products} ${c.products === 1 ? "producto" : "productos"}`,
+              }))}
+            />
+          ) : (
+            <p className="text-sm text-muted-foreground">
+              Tus productos todavía no tienen categoría. Ponla en su ficha, o elige un producto.
+            </p>
+          )
+        ) : null}
+        {values.target === "product" ? (
+          <form.AppField name="productId">
+            {(field) => (
+              <field.SelectField
+                label="Producto"
+                placeholder={catalog.isPending ? "Cargando…" : "Elige el producto"}
+                options={products}
+              />
+            )}
+          </form.AppField>
+        ) : null}
+        {taken >= 0 ? (
+          <p role="status" className="text-sm">
+            Ya tiene una regla:{" "}
+            <Button
+              type="button"
+              variant="link"
+              className="min-h-11 px-0"
+              onClick={() => onEditOther(taken)}
+            >
+              edítala
+            </Button>
+          </p>
+        ) : null}
+        {legacy ? (
+          <p className="text-sm text-muted-foreground">
+            Hoy: {ruleText(existing)}. Queda así si no eliges otra.
+          </p>
+        ) : null}
+        <Choices
+          legend="¿Qué regla tiene?"
+          value={values.kind}
+          onChange={(v) => set("kind", v)}
+          options={RULE_KIND_OPTIONS}
+        />
+        {values.kind === "days" ? (
+          <DaysField legend="¿Cuál plazo?" value={values.days} onChange={(d) => set("days", d)} />
+        ) : null}
       </FieldGroup>
     </FormDrawer>
   )

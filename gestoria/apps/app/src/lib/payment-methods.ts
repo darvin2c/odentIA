@@ -1,4 +1,4 @@
-import { internationalText } from "@odentia/ui-patterns"
+import { internationalText } from "@shared/ui-patterns"
 import type { OnDeliveryPlace, OnDeliveryPolicy } from "./on-delivery"
 import { money, type PaymentCollection, type PaymentTypeCode } from "./store"
 import type { FailedTrip } from "./zones"

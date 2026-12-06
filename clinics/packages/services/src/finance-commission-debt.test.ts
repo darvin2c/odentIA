@@ -6,9 +6,9 @@
  * comisiones y Reportes.
  */
 import { randomUUID } from "node:crypto"
-import { member, user } from "@odentia/db/schema/auth"
-import { encounter, encounterProcedure } from "@odentia/db/schema/clinical"
-import { branch } from "@odentia/db/schema/org"
+import { member, user } from "@clinics/db/schema/auth"
+import { encounter, encounterProcedure } from "@clinics/db/schema/clinical"
+import { branch } from "@clinics/db/schema/org"
 import { eq, sql } from "drizzle-orm"
 import { expect, it } from "vitest"
 import { clinicalFixture } from "./clinical-test-fixture.js"

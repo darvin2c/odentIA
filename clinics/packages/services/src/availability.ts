@@ -5,17 +5,17 @@
  * contra estas mismas reglas) para que agentes y portal no calculen
  * huecos por su cuenta. Toda función recibe `tx: Db` ya contextualizado.
  */
-import type { Db } from "@odentia/db"
-import { appointment, scheduleRoom } from "@odentia/db/schema/agenda"
+import type { Db } from "@clinics/db"
+import { appointment, scheduleRoom } from "@clinics/db/schema/agenda"
 import {
   SCHEDULE_BLOCK_KINDS,
   professionalSchedule,
   scheduleBlock,
   type ScheduleBlockKind,
-} from "@odentia/db/schema/availability"
-import { member, user } from "@odentia/db/schema/auth"
-import { serviceCatalog } from "@odentia/db/schema/clinical"
-import { auditEvent, branch, orgProfile } from "@odentia/db/schema/org"
+} from "@clinics/db/schema/availability"
+import { member, user } from "@clinics/db/schema/auth"
+import { serviceCatalog } from "@clinics/db/schema/clinical"
+import { auditEvent, branch, orgProfile } from "@clinics/db/schema/org"
 import { and, asc, eq, gt, gte, inArray, isNotNull, isNull, lt, ne, or } from "drizzle-orm"
 import { branchNotFound, invalidField, roomNotFound, notFound, ServiceError, validation } from "./errors.js"
 import { looksLikeId } from "./ids.js"

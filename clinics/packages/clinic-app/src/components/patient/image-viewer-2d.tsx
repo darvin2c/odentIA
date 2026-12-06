@@ -7,8 +7,8 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
   Slider,
-} from "@odentia/ui"
-import { LoadingState } from "@odentia/ui-patterns"
+} from "@shared/ui"
+import { LoadingState } from "@shared/ui-patterns"
 import { keepPreviousData, useQuery } from "@tanstack/react-query"
 import { ChevronDown, ChevronLeft, ChevronRight } from "lucide-react"
 import { useEffect, useId, useMemo, useRef, useState } from "react"

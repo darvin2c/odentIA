@@ -1,4 +1,4 @@
-import { AuthAside } from "@odentia/ui-patterns"
+import { AuthAside } from "@shared/ui-patterns"
 import { webUrl } from "./host"
 import { panelWords } from "./brand"
 

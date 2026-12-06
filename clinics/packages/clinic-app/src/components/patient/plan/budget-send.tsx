@@ -5,8 +5,8 @@
  * y deja «Imprimir y entregar» como camino. Lo usan el Plan, el cierre de la
  * atención, «Plan y controles» e Inicio: una sola operación.
  */
-import { Button, toast } from "@odentia/ui"
-import { submitErrorMessage } from "@odentia/ui-patterns"
+import { Button, toast } from "@shared/ui"
+import { submitErrorMessage } from "@shared/ui-patterns"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import type { ComponentProps } from "react"
 import { useRef, useState } from "react"

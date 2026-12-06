@@ -24,7 +24,7 @@ import {
   TabsTrigger,
   useIsMobile,
   useSidebarOptional,
-} from "@odentia/ui"
+} from "@shared/ui"
 import {
   HeaderCompactProvider,
   MobileNavTrigger,
@@ -32,7 +32,7 @@ import {
   PageShell,
   SkeletonRegion,
   useHeaderUtilities,
-} from "@odentia/ui-patterns"
+} from "@shared/ui-patterns"
 import { MessageCircle, MoreHorizontal } from "lucide-react"
 import type { ReactElement, ReactNode } from "react"
 import type { personHeaderRules } from "../../lib/screen-rules"

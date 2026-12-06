@@ -1,4 +1,4 @@
-import { isImageDocumentCategory } from "@odentia/clinical"
+import { isImageDocumentCategory } from "@clinics/clinical"
 import type { DocumentFilter } from "./patient-areas"
 
 /**

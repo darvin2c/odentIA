@@ -1,5 +1,5 @@
-import { Skeleton } from "@odentia/ui"
-import { SubmitButton } from "@odentia/ui-patterns"
+import { Skeleton } from "@shared/ui"
+import { SubmitButton } from "@shared/ui-patterns"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { useEffect, useId, useState } from "react"
 import {

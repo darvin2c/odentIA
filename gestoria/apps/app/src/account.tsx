@@ -1,4 +1,4 @@
-import { Button } from "@odentia/ui"
+import { Button } from "@shared/ui"
 import {
   AccountProfilePage,
   AccountProvider,
@@ -8,7 +8,7 @@ import {
   isAccountProfileEdit,
   LoadingState,
   PageNotice,
-} from "@odentia/ui-patterns"
+} from "@shared/ui-patterns"
 import { useQueryClient } from "@tanstack/react-query"
 import { Link, useNavigate, useSearch } from "@tanstack/react-router"
 import { ChevronLeft } from "lucide-react"

@@ -3,7 +3,7 @@
  * del alto real de su texto, la barra de búsqueda y filtros sin datos y la
  * lectura de la dirección. Sin consultas: bajan con el arranque de la app.
  */
-import { cn, InputGroup, InputGroupAddon, InputGroupInput, Skeleton } from "@odentia/ui"
+import { cn, InputGroup, InputGroupAddon, InputGroupInput, Skeleton } from "@shared/ui"
 import { useRouterState } from "@tanstack/react-router"
 import { ArrowUpDown, ChevronDown, Search } from "lucide-react"
 import type { ReactNode } from "react"

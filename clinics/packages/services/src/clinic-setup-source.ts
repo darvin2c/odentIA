@@ -11,8 +11,8 @@
  */
 import { readFileSync } from "node:fs"
 import { extname, resolve } from "node:path"
-import { type ClinicalProduct, clinicalProfileFor, postalAddressErrors } from "@odentia/clinical"
-import { brandPaper, type MailBrand } from "@odentia/mail"
+import { type ClinicalProduct, clinicalProfileFor, postalAddressErrors } from "@clinics/clinical"
+import { brandPaper, type MailBrand } from "@shared/mail"
 import { z } from "zod"
 import { type ClinicSetupPlan, clinicSetupPlanSchema } from "./clinic-setup-plan.js"
 import { CONSUMER_COMPLAINT_PROVIDER } from "./consumer-complaints.js"

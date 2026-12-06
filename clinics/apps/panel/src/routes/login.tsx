@@ -1,4 +1,4 @@
-import { Field, FieldError, FieldGroup, FieldLabel, Input, Separator } from "@odentia/ui"
+import { Field, FieldError, FieldGroup, FieldLabel, Input, Separator } from "@shared/ui"
 import {
   AuthSplit,
   PasswordInput,
@@ -8,7 +8,7 @@ import {
   useFieldControl,
   useFormSubmit,
   useFormSubmitError,
-} from "@odentia/ui-patterns"
+} from "@shared/ui-patterns"
 import { useStore } from "@tanstack/react-form"
 import { createFileRoute, Link, useNavigate, useSearch } from "@tanstack/react-router"
 import { useEffect, useState } from "react"

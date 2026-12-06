@@ -1,5 +1,5 @@
-import { toast } from "@odentia/ui"
-import { DataTable, FormDrawer, PageHeader, RowActions, useAppForm, useFormSurface } from "@odentia/ui-patterns"
+import { toast } from "@shared/ui"
+import { DataTable, FormDrawer, PageHeader, RowActions, useAppForm, useFormSurface } from "@shared/ui-patterns"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { createFileRoute } from "@tanstack/react-router"
 import { type ColumnDef, getCoreRowModel, useReactTable } from "@tanstack/react-table"

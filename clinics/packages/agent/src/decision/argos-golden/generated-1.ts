@@ -15,7 +15,7 @@ import {
   getReportFinance,
   getReportList,
   reportScope,
-} from "@odentia/services"
+} from "@clinics/services"
 import { type SQL, sql } from "drizzle-orm"
 import { dayStart, goldenWords } from "./finance.js"
 import type { GoldenHelpers, GoldenSolvers } from "./helpers.js"

@@ -1,6 +1,6 @@
 import { Check, CircleAlert, RotateCcw, X } from "lucide-react"
 import type { ReactNode } from "react"
-import type { CustomerLine, CustomerPolicy } from "../lib/return-policy"
+import type { CustomerLine, CustomerPolicy, CustomerWarranty } from "../lib/return-policy"
 
 /**
  * Lo que lee la clienta de cambios y devoluciones (lienzo «Cambios y devoluciones, en dos», tablero
@@ -54,21 +54,62 @@ export function PolicyLine({ line, aside }: { line: CustomerLine; aside?: ReactN
   )
 }
 
+/** Un enlace a una de las páginas de la tienda, que no se corta en el celular: en columna si no cabe. */
+export function PolicyLink({ href, lead, label }: { href: string; lead: string; label: string }) {
+  return (
+    <a
+      href={href}
+      className="flex flex-col items-start gap-1.5 rounded-2xl border border-current/15 bg-black/[0.03] px-4 py-3 no-underline sm:flex-row sm:items-center sm:justify-between sm:gap-3"
+    >
+      <span className="leading-snug">{lead}</span>
+      <b className="whitespace-nowrap underline underline-offset-2">{label} →</b>
+    </a>
+  )
+}
+
+/** La garantía de un producto como una línea: su nombre con su plazo, o «se vende sin garantía». */
+function warrantyLine(w: CustomerWarranty): CustomerLine {
+  return {
+    key: "fault",
+    on: w.on,
+    title: w.name,
+    until: w.until ?? (w.on ? null : "se vende sin garantía"),
+    text: w.text,
+    more: w.more,
+  }
+}
+
 /**
- * La política completa, como la lee la clienta: las tres líneas y, al tocar, cómo devolverlo, los
- * productos con otra regla y la nota. `open` la muestra ya abierta (en el pedido).
+ * La política completa, como la lee la clienta, en dos partes: «Si no te quedó o no te gustó» (cambio,
+ * devolución, cómo devolverlo y los productos con otra regla) y «Si te llegó fallado» (la garantía: la de
+ * cada producto si se conoce, la de la tienda si no). `part` muestra solo una (las páginas de la tienda
+ * ponen arriba la que les toca). `open` la muestra ya abierta (en el pedido y en las páginas). Con
+ * `returnsHref` y `warrantyHref` (solo en la tienda en línea) cada parte lleva a su página.
  */
 export function CustomerReturns({
   policy,
   open = false,
   className = "",
+  part = "all",
+  warranties,
+  returnsHref,
+  warrantyHref,
 }: {
   policy: CustomerPolicy
   open?: boolean
   className?: string
+  part?: "all" | "returns" | "warranty"
+  /** La garantía de lo que se mira o compró; sin ella, la de la tienda (o la que trae la política). */
+  warranties?: CustomerWarranty[] | null
+  returnsHref?: string
+  warrantyHref?: string
 }) {
   const notFit = policy.lines.filter((l) => l.key !== "fault")
   const fault = policy.lines.find((l) => l.key === "fault")
+  const own = warranties ?? policy.warranties ?? null
+  const faultLines: CustomerLine[] = own?.length ? own.map(warrantyLine) : fault ? [fault] : []
+  const showReturns = part !== "warranty"
+  const showWarranty = part !== "returns" && faultLines.length > 0
   const extra = (
     <div className="flex flex-col gap-3">
       <p className="flex gap-3">
@@ -87,41 +128,66 @@ export function CustomerReturns({
           </span>
         </p>
       ) : null}
-      {policy.note ? (
-        <p className="rounded-lg bg-neutral-100 px-3 py-2">
-          <b className="block">Nota de la tienda</b>
-          {policy.note}
-        </p>
-      ) : null}
     </div>
   )
   return (
     <section
       className={`flex flex-col gap-3 text-sm ${className}`}
-      aria-label="Cambios y devoluciones"
+      aria-label={part === "warranty" ? "Garantía" : "Cambios y devoluciones"}
     >
-      <h2 className="text-base font-semibold">Cambios y devoluciones</h2>
-      <p className="font-medium opacity-80">Si no te quedó o no te gustó</p>
-      <ul className="flex flex-col gap-3">
-        {notFit.map((line) => (
-          <PolicyLine key={line.key} line={line} />
-        ))}
-      </ul>
-      {fault ? (
-        <ul className="flex flex-col gap-3 border-t pt-3">
-          <PolicyLine line={fault} />
-        </ul>
+      {part === "all" ? <h2 className="text-base font-semibold">Cambios y devoluciones</h2> : null}
+      {showReturns ? (
+        <>
+          <p className="font-medium opacity-80">Si no te quedó o no te gustó</p>
+          <ul className="flex flex-col gap-3">
+            {notFit.map((line) => (
+              <PolicyLine key={line.key} line={line} />
+            ))}
+          </ul>
+          {open ? (
+            extra
+          ) : (
+            <details className="group">
+              <summary className="min-h-11 cursor-pointer content-center font-medium underline underline-offset-2">
+                Ver cómo devolverlo{policy.rules ? " y los productos con otra regla" : ""}
+              </summary>
+              <div className="pt-2">{extra}</div>
+            </details>
+          )}
+          {returnsHref ? (
+            <PolicyLink
+              href={returnsHref}
+              lead="Todo sobre cambios y devoluciones"
+              label="Ver la política completa"
+            />
+          ) : null}
+        </>
       ) : null}
-      {open ? (
-        extra
-      ) : (
-        <details className="group">
-          <summary className="min-h-11 cursor-pointer content-center font-medium underline underline-offset-2">
-            Ver cómo devolverlo{policy.rules ? " y los productos con otra regla" : ""}
-          </summary>
-          <div className="pt-2">{extra}</div>
-        </details>
-      )}
+      {showWarranty ? (
+        <>
+          <p className={`font-medium opacity-80 ${showReturns ? "border-t pt-3" : ""}`}>
+            Si te llegó fallado
+          </p>
+          <ul className="flex flex-col gap-3">
+            {faultLines.map((line, i) => (
+              <PolicyLine key={`${line.title}-${i}`} line={line} />
+            ))}
+          </ul>
+          {warrantyHref ? (
+            <PolicyLink
+              href={warrantyHref}
+              lead="Qué cubre y cómo la pides"
+              label="Ver la garantía"
+            />
+          ) : null}
+        </>
+      ) : null}
+      {policy.note && showReturns ? (
+        <p className="rounded-lg bg-neutral-100 px-3 py-2">
+          <b className="block">Nota de la tienda</b>
+          {policy.note}
+        </p>
+      ) : null}
       <p className="text-[0.85em] opacity-70">{policy.footer}</p>
     </section>
   )

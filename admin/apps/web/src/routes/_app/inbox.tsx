@@ -1,4 +1,4 @@
-import { isClinicalProduct } from "@odentia/clinical"
+import { isClinicalProduct } from "@clinics/clinical"
 import {
   Badge,
   cn,
@@ -7,7 +7,7 @@ import {
   SelectItem,
   SelectTrigger,
   SelectValue,
-} from "@odentia/ui"
+} from "@shared/ui"
 import {
   EmptyState,
   ErrorState,
@@ -18,7 +18,7 @@ import {
   UnsavedDialog,
   useDraftBlocker,
   ViewTabs,
-} from "@odentia/ui-patterns"
+} from "@shared/ui-patterns"
 import { createFileRoute, Link } from "@tanstack/react-router"
 import { AtSign, Mail, MessageCircle, MessagesSquare, Paperclip } from "lucide-react"
 import { useRef, useState } from "react"

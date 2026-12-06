@@ -18,7 +18,7 @@ import {
   SWEETS_ANSWERS,
   type InterviewEntry,
   TOBACCO_ANSWERS,
-} from "@odentia/clinical"
+} from "@clinics/clinical"
 
 /** Las opciones de la pantalla, con su nombre. */
 const EXPERIENCE_WORDS: Record<string, string> = { positiva: "Positiva", regular: "Regular", traumatica: "Traumática" }

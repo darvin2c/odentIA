@@ -1,23 +1,23 @@
 import { createHash, randomBytes, randomInt, timingSafeEqual } from "node:crypto"
-import { type PatientGuide, parsePatientGuide } from "@odentia/clinical"
-import type { Db } from "@odentia/db"
-import { appointment } from "@odentia/db/schema/agenda"
-import { user } from "@odentia/db/schema/auth"
+import { type PatientGuide, parsePatientGuide } from "@clinics/clinical"
+import type { Db } from "@clinics/db"
+import { appointment } from "@clinics/db/schema/agenda"
+import { user } from "@clinics/db/schema/auth"
 import {
   patient,
   patientContact,
   patientDocument,
   treatmentBudget,
-} from "@odentia/db/schema/clinical"
-import { channelConnection, contact, conversation } from "@odentia/db/schema/crm"
-import { auditEvent, branch, orgProfile } from "@odentia/db/schema/org"
+} from "@clinics/db/schema/clinical"
+import { channelConnection, contact, conversation } from "@clinics/db/schema/crm"
+import { auditEvent, branch, orgProfile } from "@clinics/db/schema/org"
 import {
   type PortalScope,
   portalAccessLog,
   portalLink,
   portalSession,
-} from "@odentia/db/schema/portal"
-import { portalPasskey } from "@odentia/db/schema/portal-access"
+} from "@clinics/db/schema/portal"
+import { portalPasskey } from "@clinics/db/schema/portal-access"
 import { and, asc, desc, eq, gt, gte, inArray, isNull, lt, max } from "drizzle-orm"
 import { appointmentCalendarDownload } from "./appointment-calendar.js"
 import { type BookingLinkSlot, listWeekSlots } from "./booking-links.js"

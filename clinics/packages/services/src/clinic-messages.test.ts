@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto"
-import type { TemplateStatus } from "@odentia/channels"
-import { type Db, withOrgContext } from "@odentia/db"
-import { member, user } from "@odentia/db/schema/auth"
+import type { TemplateStatus } from "@shared/channels"
+import { type Db, withOrgContext } from "@clinics/db"
+import { member, user } from "@clinics/db/schema/auth"
 import {
   agentConfig,
   channelConnection,
@@ -12,9 +12,9 @@ import {
   contactIdentity,
   conversation,
   message,
-} from "@odentia/db/schema/crm"
-import { branch, orgProfile } from "@odentia/db/schema/org"
-import { workspaceNotification } from "@odentia/db/schema/workspace"
+} from "@clinics/db/schema/crm"
+import { branch, orgProfile } from "@clinics/db/schema/org"
+import { workspaceNotification } from "@clinics/db/schema/workspace"
 import { and, asc, eq } from "drizzle-orm"
 import { describe, expect, it } from "vitest"
 import { tickAutomations } from "./agent-admin.js"

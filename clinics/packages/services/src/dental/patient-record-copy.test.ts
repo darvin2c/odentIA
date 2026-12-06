@@ -14,15 +14,15 @@
  */
 import { readFileSync } from "node:fs"
 import { createRequire } from "node:module"
-import { withOrgContext } from "@odentia/db"
+import { withOrgContext } from "@clinics/db"
 import {
   patient,
   patientAllergy,
   patientDocument,
   prescription,
   serviceCatalog,
-} from "@odentia/db/schema/clinical"
-import { issuedPaper } from "@odentia/db/schema/clinical-forms"
+} from "@clinics/db/schema/clinical"
+import { issuedPaper } from "@clinics/db/schema/clinical-forms"
 import { Ajv } from "ajv"
 import { eq } from "drizzle-orm"
 import { strFromU8, unzipSync } from "fflate"

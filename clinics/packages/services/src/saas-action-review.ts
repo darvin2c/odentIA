@@ -1,15 +1,15 @@
-import type { Db } from "@odentia/db"
-import { user } from "@odentia/db/schema/auth"
-import { patient } from "@odentia/db/schema/clinical"
-import { message } from "@odentia/db/schema/crm"
-import { auditEvent } from "@odentia/db/schema/org"
+import type { Db } from "@clinics/db"
+import { user } from "@clinics/db/schema/auth"
+import { patient } from "@clinics/db/schema/clinical"
+import { message } from "@clinics/db/schema/crm"
+import { auditEvent } from "@clinics/db/schema/org"
 import {
   SAAS_REVIEW_REASONS,
   type SaasReviewReason,
   saasAction,
   saasActionReview,
   saasCharge,
-} from "@odentia/db/schema/saas-billing"
+} from "@clinics/db/schema/saas-billing"
 import { and, asc, count, desc, eq, gte, inArray, isNull, lt, lte, sql } from "drizzle-orm"
 import { type AdminActor, writeAdminAudit } from "./admin-core.js"
 import { openSupportCaseFromHelp, replyToSupportCase, setSupportCaseStatus } from "./admin-support.js"
@@ -30,7 +30,7 @@ import { currentSaasPeriod, listPeriodActions, microsToCents } from "./saas-acti
  * cargo siguiente. Nada se reescribe: la revisión es una fila nueva.
  */
 
-export { SAAS_REVIEW_REASONS } from "@odentia/db/schema/saas-billing"
+export { SAAS_REVIEW_REASONS } from "@clinics/db/schema/saas-billing"
 
 const NOTE_MAX = 1000
 const DAY = 86_400_000

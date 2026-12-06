@@ -1,9 +1,9 @@
-import { withOrgContext } from "@odentia/db"
+import { withOrgContext } from "@clinics/db"
 import { Hono } from "hono"
 import { z } from "zod"
 import { orgContextOf } from "../lib/context.js"
 import { type CrmDeps, runService, validationError } from "./helpers.js"
-import { confirmPendingRepresentative, listResponsibilities, grantResponsibility, revokeResponsibility } from "@odentia/services"
+import { confirmPendingRepresentative, listResponsibilities, grantResponsibility, revokeResponsibility } from "@clinics/services"
 
 const createInput = z
   .object({

@@ -5,9 +5,9 @@
  * para proponerlos primero; la reserva deja elegir a otro.
  */
 import { randomUUID } from "node:crypto"
-import { user } from "@odentia/db/schema/auth"
-import { encounter } from "@odentia/db/schema/clinical"
-import { branch } from "@odentia/db/schema/org"
+import { user } from "@clinics/db/schema/auth"
+import { encounter } from "@clinics/db/schema/clinical"
+import { branch } from "@clinics/db/schema/org"
 import { eq } from "drizzle-orm"
 import { expect, it } from "vitest"
 import { createBudget, decideBudget, deliverBudget } from "./budgets.js"

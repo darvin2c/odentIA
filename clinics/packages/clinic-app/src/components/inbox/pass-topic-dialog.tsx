@@ -7,7 +7,7 @@ import {
   DialogTitle,
   Input,
   ScrollArea,
-} from "@odentia/ui"
+} from "@shared/ui"
 import { useState } from "react"
 import { type InboxTopic, useMyUserId, useOrgMembers } from "../../lib/crm"
 

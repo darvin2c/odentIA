@@ -12,19 +12,19 @@ import {
   kairosModelNotice,
   platformLlmFromEnv,
   resolveLlmSpec,
-} from "@odentia/agent"
+} from "@clinics/agent"
 import {
   ACCOUNT_APP_INFO,
   type AccountApp,
   appOfProduct,
   emailVerificationUrl,
   REMINDER_VERIFICATION_TTL_SECONDS,
-} from "@odentia/auth"
-import { configureMetaGraphVersion } from "@odentia/channels"
-import { BASE_PRODUCT, CLINICAL_PRODUCTS, type ClinicalProduct, type ProductDomains } from "@odentia/clinical"
-import type { AgentRunJob, InboundMessageJob, OutboundMessageJob, QueueMessage } from "@odentia/db"
-import { createAppDb, createOwnerDb, type Db } from "@odentia/db"
-import { configureMailLinks, createMailer } from "@odentia/mail"
+} from "@clinics/auth"
+import { configureMetaGraphVersion } from "@shared/channels"
+import { BASE_PRODUCT, CLINICAL_PRODUCTS, type ClinicalProduct, type ProductDomains } from "@clinics/clinical"
+import type { AgentRunJob, InboundMessageJob, OutboundMessageJob, QueueMessage } from "@clinics/db"
+import { createAppDb, createOwnerDb, type Db } from "@clinics/db"
+import { configureMailLinks, createMailer } from "@shared/mail"
 import {
   accountEventSendersFromEnv,
   accountSupportScreen,
@@ -47,7 +47,7 @@ import {
   onDomain,
   type Storage,
   secretsKeyFromEnv,
-} from "@odentia/services"
+} from "@clinics/services"
 import { sql } from "drizzle-orm"
 import { type LifecycleApp, runAccountLifecycleTick } from "./account-lifecycle.js"
 import { runAutomationTick } from "./automation.js"

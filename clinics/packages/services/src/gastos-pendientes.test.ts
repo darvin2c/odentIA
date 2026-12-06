@@ -4,7 +4,7 @@
  * - la lista del mes se descarga para el contador, con el comprobante, el RUC y con qué se pagó.
  */
 import { randomUUID } from "node:crypto"
-import { branch } from "@odentia/db/schema/org"
+import { branch } from "@clinics/db/schema/org"
 import { expect, it } from "vitest"
 import { clinicalFixture } from "./clinical-test-fixture.js"
 import { expensesMonthCsv } from "./expense-csv.js"

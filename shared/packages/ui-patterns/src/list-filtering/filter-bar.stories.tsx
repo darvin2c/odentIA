@@ -1,4 +1,4 @@
-import { cn } from "@odentia/ui"
+import { cn } from "@shared/ui"
 import type { Meta, StoryObj } from "@storybook/react"
 import { Banknote, MapPin, Truck } from "lucide-react"
 import { PageShell } from "../page-shell.js"

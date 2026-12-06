@@ -2,7 +2,7 @@
  * Alta inicial del primer admin.
  *
  * Uso dev (con `--env-file` para entorno local):
- *   pnpm --filter @odentia/api bootstrap:admin -- correo@ejemplo.pe
+ *   pnpm --filter @clinics/api bootstrap:admin -- correo@ejemplo.pe
  * Uso prod (entorno ya exportado, sin .env global):
  *   node --import tsx dist/cli/bootstrap-admin.js correo@ejemplo.pe
  *
@@ -11,8 +11,8 @@
  * Lee el entorno normal (DATABASE_URL rol owner); jamás bypass en runtime.
  * `--help` o correo inválido salen sin tocar la base.
  */
-import { createOwnerDb } from "@odentia/db"
-import { bootstrapAdminStaff, normalizeStaffEmail } from "@odentia/services"
+import { createOwnerDb } from "@clinics/db"
+import { bootstrapAdminStaff, normalizeStaffEmail } from "@clinics/services"
 import { z } from "zod"
 
 const emailSchema = z.string().trim().email("Correo inválido").max(160)

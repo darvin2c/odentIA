@@ -2,7 +2,7 @@
  * Medición de lo que Clío propone en una ficha de consulta empezada
  * (entrega 11, ADR 0188). Uso:
  *
- *   pnpm --filter @odentia/agent eval:dictado-fichas [-- --file=eval/dictado-fichas.json] [--producto=odentia|latidia] [--solo=<id>[,<id>…]] [--crudo=<archivo>] [--servicios=eval/servicios-demo.json]
+ *   pnpm --filter @clinics/agent eval:dictado-fichas [-- --file=eval/dictado-fichas.json] [--producto=odentia|latidia] [--solo=<id>[,<id>…]] [--crudo=<archivo>] [--servicios=eval/servicios-demo.json]
  *
  * Con `--servicios`, Clío lee ese tarifario en vez del corto del banco: el de la
  * demo tiene los 113 servicios de Dental Smile, como en una clínica. Con los
@@ -51,7 +51,7 @@ import {
   withFormTwins,
   withoutFormNotes,
   withoutRepeatedNotes,
-} from "@odentia/services"
+} from "@clinics/services"
 import { costMicrosOf, withAiMeter } from "./ai-usage.js"
 import { askDictationModel, type DictationProfile, rereadFormSentences } from "./dictation.js"
 import { diagnosisProposed, serverDiagnoses } from "./eval-consulta.js"

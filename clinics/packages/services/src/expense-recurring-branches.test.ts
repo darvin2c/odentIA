@@ -3,7 +3,7 @@
  * para que «Pagar en Gastos» lleve a la sede donde está.
  */
 import { randomUUID } from "node:crypto"
-import { branch } from "@odentia/db/schema/org"
+import { branch } from "@clinics/db/schema/org"
 import { expect, it } from "vitest"
 import { clinicalFixture } from "./clinical-test-fixture.js"
 import { fixedOwedAt, registerRecurringExpense } from "./expense-recurring.js"

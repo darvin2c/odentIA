@@ -1,4 +1,4 @@
-import { findingDiagnosisCodes } from "@odentia/clinical"
+import { findingDiagnosisCodes } from "@clinics/clinical"
 import { expect, it } from "vitest"
 import { BUNDLED_DIAGNOSIS_LISTS, readDiagnosisList } from "./diagnosis-catalog.js"
 

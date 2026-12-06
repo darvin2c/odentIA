@@ -1,5 +1,5 @@
-import { toast } from "@odentia/ui"
-import { FormDrawer, useAppForm, useFormSurface } from "@odentia/ui-patterns"
+import { toast } from "@shared/ui"
+import { FormDrawer, useAppForm, useFormSurface } from "@shared/ui-patterns"
 import { useMutation } from "@tanstack/react-query"
 import { z } from "zod"
 import { apiFetch } from "../../lib/api"

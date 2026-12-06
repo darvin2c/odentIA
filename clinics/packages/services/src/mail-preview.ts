@@ -1,6 +1,6 @@
 // Vista previa de todos los correos que envía odentIA, con datos de ejemplo
 // (issue 163). Sin argumentos los manda al SMTP de desarrollo (Mailpit):
-//   pnpm --filter @odentia/services mail:preview
+//   pnpm --filter @clinics/services mail:preview
 // Con `--html <carpeta>` los deja como archivos para abrirlos en el navegador,
 // con el logotipo puesto en línea en vez de adjunto.
 import { reportDigestEmail } from "./report-digest.js"
@@ -24,7 +24,7 @@ import {
   supportInboxNoticeTemplate,
   supportReplyNoticeTemplate,
   verifyEmailTemplate,
-} from "@odentia/mail"
+} from "@shared/mail"
 import { type ConsumerComplaintSheet, consumerComplaintEmails, consumerComplaintResponseEmails } from "./consumer-complaints.js"
 import {
   salesInvitationEmail,

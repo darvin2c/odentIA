@@ -6,8 +6,8 @@ import {
   parsePatientGuide,
   parseSessionGapDays,
   type ServiceListProfile,
-} from "@odentia/clinical"
-import type { Db } from "@odentia/db"
+} from "@clinics/clinical"
+import type { Db } from "@clinics/db"
 import {
   orgSpecialty,
   PRICE_DISCLOSURES,
@@ -17,8 +17,8 @@ import {
   serviceCatalog,
   treatmentTemplate,
   treatmentTemplateCode,
-} from "@odentia/db/schema/clinical"
-import { auditEvent, orgProfile } from "@odentia/db/schema/org"
+} from "@clinics/db/schema/clinical"
+import { auditEvent, orgProfile } from "@clinics/db/schema/org"
 import { and, asc, eq, getTableColumns, inArray, isNotNull, or, sql } from "drizzle-orm"
 import { linkServicesToSuggestedConsents } from "./clinical-forms.js"
 import { invalidField, isUniqueViolation, notFound, ServiceError, validation } from "./errors.js"

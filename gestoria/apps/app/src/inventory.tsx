@@ -18,7 +18,7 @@ import {
   SelectValue,
   Textarea,
   toast,
-} from "@odentia/ui"
+} from "@shared/ui"
 import {
   DataTable,
   DataTableSkeleton,
@@ -29,7 +29,7 @@ import {
   RadioChips,
   submitErrorMessage,
   ViewTabs,
-} from "@odentia/ui-patterns"
+} from "@shared/ui-patterns"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { useNavigate, useSearch } from "@tanstack/react-router"
 import { type ColumnDef, getCoreRowModel, useReactTable } from "@tanstack/react-table"

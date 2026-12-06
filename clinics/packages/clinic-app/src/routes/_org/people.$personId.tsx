@@ -13,14 +13,14 @@ import {
   TabsContent,
   TabsList,
   TabsTrigger,
-} from "@odentia/ui"
+} from "@shared/ui"
 import {
   DataRefreshMarker,
   EmptyState,
   ErrorState,
   PageShell,
   SkeletonRegion,
-} from "@odentia/ui-patterns"
+} from "@shared/ui-patterns"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { createFileRoute, useNavigate } from "@tanstack/react-router"
 import { CalendarDays } from "lucide-react"

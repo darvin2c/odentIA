@@ -15,13 +15,13 @@ import {
   KINSHIP_LABELS,
   type Kinship,
   validateDemographics,
-} from "@odentia/clinical"
-import type { Db } from "@odentia/db"
-import { user } from "@odentia/db/schema/auth"
-import { patient, patientContact } from "@odentia/db/schema/clinical"
-import { channelConnection, contact, contactIdentity, type ContactScreen, conversation } from "@odentia/db/schema/crm"
-import { crmNote } from "@odentia/db/schema/crm-workspace"
-import { auditEvent } from "@odentia/db/schema/org"
+} from "@clinics/clinical"
+import type { Db } from "@clinics/db"
+import { user } from "@clinics/db/schema/auth"
+import { patient, patientContact } from "@clinics/db/schema/clinical"
+import { channelConnection, contact, contactIdentity, type ContactScreen, conversation } from "@clinics/db/schema/crm"
+import { crmNote } from "@clinics/db/schema/crm-workspace"
+import { auditEvent } from "@clinics/db/schema/org"
 import { and, desc, eq, sql } from "drizzle-orm"
 import {
   applyContactActive,

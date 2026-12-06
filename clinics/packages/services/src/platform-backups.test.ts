@@ -1,5 +1,5 @@
-import { platformBackup } from "@odentia/db/schema/admin-backups"
-import { supportCase, supportMessage, supportNotice } from "@odentia/db/schema/admin-support"
+import { platformBackup } from "@clinics/db/schema/admin-backups"
+import { supportCase, supportMessage, supportNotice } from "@clinics/db/schema/admin-support"
 import { eq } from "drizzle-orm"
 import { describe, expect, it } from "vitest"
 import { backupHealth, reportBackupProblem } from "./platform-backups.js"

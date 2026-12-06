@@ -6,9 +6,9 @@
  * tratamiento es de quien haga cada sesión.
  */
 import { randomUUID } from "node:crypto"
-import { encounter, encounterProcedure, serviceCatalog } from "@odentia/db/schema/clinical"
-import { expense } from "@odentia/db/schema/finance"
-import { branch } from "@odentia/db/schema/org"
+import { encounter, encounterProcedure, serviceCatalog } from "@clinics/db/schema/clinical"
+import { expense } from "@clinics/db/schema/finance"
+import { branch } from "@clinics/db/schema/org"
 import { eq, sql } from "drizzle-orm"
 import { expect, it } from "vitest"
 import { createBudget, decideBudget, deliverBudget } from "./budgets.js"

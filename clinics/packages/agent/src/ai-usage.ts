@@ -1,7 +1,7 @@
 import { AsyncLocalStorage } from "node:async_hooks"
-import { type Db, withOrgContext } from "@odentia/db"
-import type { AiUsageOrigin } from "@odentia/db/schema/agent"
-import { type AiUsageEntry, recordAiUsage } from "@odentia/services"
+import { type Db, withOrgContext } from "@clinics/db"
+import type { AiUsageOrigin } from "@clinics/db/schema/agent"
+import { type AiUsageEntry, recordAiUsage } from "@clinics/services"
 
 /**
  * Precio de lista de un modelo en USD: por millón de tokens o por minuto de

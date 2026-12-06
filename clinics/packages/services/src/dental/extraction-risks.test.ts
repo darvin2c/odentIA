@@ -4,10 +4,10 @@
  * dice lo que toma y qué pedir, con quién lo dijo, sin frenar nada.
  */
 import { randomUUID } from "node:crypto"
-import { patientMedication, serviceCatalog, treatmentTemplate } from "@odentia/db/schema/clinical"
-import { serviceFinding } from "@odentia/db/schema/dental"
+import { patientMedication, serviceCatalog, treatmentTemplate } from "@clinics/db/schema/clinical"
+import { serviceFinding } from "@clinics/db/schema/dental"
 import { expect, it } from "vitest"
-import { SUGGESTED_CONSENT_TEMPLATES } from "@odentia/clinical"
+import { SUGGESTED_CONSENT_TEMPLATES } from "@clinics/clinical"
 import { addDeclaredHealth, getPatientHealth, recordHealthDeclaration, savePatientHealth } from "../clinical.js"
 import { createConsentDocument, createConsentTemplate, publishConsentTemplate } from "../clinical-forms.js"
 import { clinicalFixture } from "../clinical-test-fixture.js"

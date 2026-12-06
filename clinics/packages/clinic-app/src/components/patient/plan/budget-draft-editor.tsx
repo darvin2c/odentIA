@@ -3,8 +3,8 @@
  * previstas y los tratamientos que entran. Se arma aquí, donde se ven los
  * precios; el dictado sigue agregando tratamientos al plan.
  */
-import { formatMoneyInput, parseMoney } from "@odentia/clinical"
-import { Badge, Button, Checkbox, cn, FieldGroup, FieldLabel } from "@odentia/ui"
+import { formatMoneyInput, parseMoney } from "@clinics/clinical"
+import { Badge, Button, Checkbox, cn, FieldGroup, FieldLabel } from "@shared/ui"
 import {
   applySubmitError,
   clearSubmitErrors,
@@ -16,7 +16,7 @@ import {
   useAppForm,
   useFormSubmitError,
   useFormSurface,
-} from "@odentia/ui-patterns"
+} from "@shared/ui-patterns"
 import { useStore } from "@tanstack/react-form"
 import { type ReactNode, useEffect, useRef, useState } from "react"
 import { z } from "zod"

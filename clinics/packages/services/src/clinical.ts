@@ -58,8 +58,8 @@ import {
   type PregnancyToday,
   pregnancyToday,
   upperFirst,
-} from "@odentia/clinical"
-import type { Db } from "@odentia/db"
+} from "@clinics/clinical"
+import type { Db } from "@clinics/db"
 import {
   clinicalFollowUp,
   clinicalNote,
@@ -85,10 +85,10 @@ import {
   prescription,
   treatmentBudget,
   treatmentPlanItem,
-} from "@odentia/db/schema/clinical"
-import { consentDocument } from "@odentia/db/schema/clinical-forms"
-import { contact } from "@odentia/db/schema/crm"
-import { auditEvent } from "@odentia/db/schema/org"
+} from "@clinics/db/schema/clinical"
+import { consentDocument } from "@clinics/db/schema/clinical-forms"
+import { contact } from "@clinics/db/schema/crm"
+import { auditEvent } from "@clinics/db/schema/org"
 import { and, asc, desc, eq, gte, inArray, isNull, lt, or, sql } from "drizzle-orm"
 import { allergyReviewDue, declaredUnreviewed, markAllergiesReviewed } from "./allergies.js"
 import { decodeCursor, encodeCursor } from "./cursors.js"
@@ -3110,7 +3110,7 @@ function normalizeDocumentTeeth(site: ProductSite, input: readonly number[] | nu
   return [...set].sort((a, b) => a - b)
 }
 
-/** Etiquetas con el helper canónico compartido (@odentia/clinical, TagsData). */
+/** Etiquetas con el helper canónico compartido (@clinics/clinical, TagsData). */
 function normalizeDocumentTags(input: readonly string[] | null | undefined): string[] {
   if (input == null) return []
   if (!Array.isArray(input)) throw invalidField("tags", "Las etiquetas deben ir en una lista.")

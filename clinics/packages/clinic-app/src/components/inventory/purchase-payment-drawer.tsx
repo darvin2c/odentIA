@@ -9,9 +9,9 @@
  * se dice el cambio, y en la otra, lo que salió (el cambio se calcula solo). Lo que
  * cancela es siempre lo de la compra. Sin ella no aparece nada de esto.
  */
-import { currencyWord, expenseReceiptTypes, formatMoney, formatMoneyInput, NO_RECEIPT_TYPE } from "@odentia/clinical"
-import { Button, FieldLegend, FieldSet, toast } from "@odentia/ui"
-import { DatePickerButton, FormDrawer, useAppForm, useFormSurface } from "@odentia/ui-patterns"
+import { currencyWord, expenseReceiptTypes, formatMoney, formatMoneyInput, NO_RECEIPT_TYPE } from "@clinics/clinical"
+import { Button, FieldLegend, FieldSet, toast } from "@shared/ui"
+import { DatePickerButton, FormDrawer, useAppForm, useFormSurface } from "@shared/ui-patterns"
 import { useStore } from "@tanstack/react-form"
 import { Link } from "@tanstack/react-router"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"

@@ -1,5 +1,5 @@
 /** Demos (`routes/_app/demos.tsx`): el filtro de producto y las filas por llegar. «Crear demo» es solo de Administración. */
-import { Skeleton } from "@odentia/ui"
+import { Skeleton } from "@shared/ui"
 import { Plus } from "lucide-react"
 import { useIsAdmin } from "../../lib/session"
 import { PageLoading, ProductFilterSkeleton, TextBase, TextSm } from "./page-loading"

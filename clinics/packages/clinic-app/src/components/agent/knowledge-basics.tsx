@@ -1,5 +1,5 @@
-import { Button, cn } from "@odentia/ui"
-import { SkeletonRegion } from "@odentia/ui-patterns"
+import { Button, cn } from "@shared/ui"
+import { SkeletonRegion } from "@shared/ui-patterns"
 import { Check } from "lucide-react"
 import { useReceptionName } from "../../lib/agent-names"
 import { QueryErrorState } from "../../lib/query-error"

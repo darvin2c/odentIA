@@ -49,19 +49,19 @@ importers:
       '@fontsource-variable/manrope':
         specifier: 5.3.0
         version: 5.3.0
-      '@odentia/auth':
+      '@clinics/auth':
         specifier: workspace:*
         version: link:../../../clinics/packages/auth
-      '@odentia/clinical':
+      '@clinics/clinical':
         specifier: workspace:*
         version: link:../../../clinics/packages/clinical
-      '@odentia/mail':
+      '@shared/mail':
         specifier: workspace:*
         version: link:../../../shared/packages/mail
-      '@odentia/ui':
+      '@shared/ui':
         specifier: workspace:*
         version: link:../../../shared/packages/ui
-      '@odentia/ui-patterns':
+      '@shared/ui-patterns':
         specifier: workspace:*
         version: link:../../../shared/packages/ui-patterns
       '@tailwindcss/vite':
@@ -143,10 +143,10 @@ importers:
 
   admin/e2e:
     devDependencies:
-      '@odentia/db':
+      '@clinics/db':
         specifier: workspace:*
         version: link:../../clinics/packages/db
-      '@odentia/e2e':
+      '@clinics/e2e':
         specifier: workspace:*
         version: link:../../clinics/e2e
       '@playwright/test':
@@ -170,31 +170,31 @@ importers:
       '@hono/node-server':
         specifier: 2.1.1
         version: 2.1.1(hono@4.13.7)
-      '@odentia/agent':
+      '@clinics/agent':
         specifier: workspace:*
         version: link:../../packages/agent
-      '@odentia/auth':
+      '@clinics/auth':
         specifier: workspace:*
         version: link:../../packages/auth
-      '@odentia/channels':
+      '@shared/channels':
         specifier: workspace:*
         version: link:../../../shared/packages/channels
-      '@odentia/clinical':
+      '@clinics/clinical':
         specifier: workspace:*
         version: link:../../packages/clinical
-      '@odentia/contract':
+      '@shared/contract':
         specifier: workspace:*
         version: link:../../../shared/packages/contract
-      '@odentia/db':
+      '@clinics/db':
         specifier: workspace:*
         version: link:../../packages/db
-      '@odentia/dental':
+      '@clinics/dental':
         specifier: workspace:*
         version: link:../../packages/dental
-      '@odentia/mail':
+      '@shared/mail':
         specifier: workspace:*
         version: link:../../../shared/packages/mail
-      '@odentia/services':
+      '@clinics/services':
         specifier: workspace:*
         version: link:../../packages/services
       drizzle-orm:
@@ -252,22 +252,22 @@ importers:
       '@fontsource-variable/manrope':
         specifier: 5.3.0
         version: 5.3.0
-      '@odentia/auth':
+      '@clinics/auth':
         specifier: workspace:*
         version: link:../../packages/auth
-      '@odentia/clinic-app':
+      '@clinics/clinic-app':
         specifier: workspace:*
         version: link:../../packages/clinic-app
-      '@odentia/clinical':
+      '@clinics/clinical':
         specifier: workspace:*
         version: link:../../packages/clinical
-      '@odentia/dental':
+      '@clinics/dental':
         specifier: workspace:*
         version: link:../../packages/dental
-      '@odentia/ui':
+      '@shared/ui':
         specifier: workspace:*
         version: link:../../../shared/packages/ui
-      '@odentia/ui-patterns':
+      '@shared/ui-patterns':
         specifier: workspace:*
         version: link:../../../shared/packages/ui-patterns
       '@simplewebauthn/browser':
@@ -391,22 +391,22 @@ importers:
       '@fontsource-variable/manrope':
         specifier: 5.3.0
         version: 5.3.0
-      '@odentia/auth':
+      '@clinics/auth':
         specifier: workspace:*
         version: link:../../packages/auth
-      '@odentia/clinic-app':
+      '@clinics/clinic-app':
         specifier: workspace:*
         version: link:../../packages/clinic-app
-      '@odentia/clinical':
+      '@clinics/clinical':
         specifier: workspace:*
         version: link:../../packages/clinical
-      '@odentia/medical':
+      '@clinics/medical':
         specifier: workspace:*
         version: link:../../packages/medical
-      '@odentia/ui':
+      '@shared/ui':
         specifier: workspace:*
         version: link:../../../shared/packages/ui
-      '@odentia/ui-patterns':
+      '@shared/ui-patterns':
         specifier: workspace:*
         version: link:../../../shared/packages/ui-patterns
       '@simplewebauthn/browser':
@@ -521,22 +521,22 @@ importers:
       '@fontsource-variable/manrope':
         specifier: 5.3.0
         version: 5.3.0
-      '@odentia/auth':
+      '@clinics/auth':
         specifier: workspace:*
         version: link:../../packages/auth
-      '@odentia/clinic-app':
+      '@clinics/clinic-app':
         specifier: workspace:*
         version: link:../../packages/clinic-app
-      '@odentia/clinical':
+      '@clinics/clinical':
         specifier: workspace:*
         version: link:../../packages/clinical
-      '@odentia/optical':
+      '@clinics/optical':
         specifier: workspace:*
         version: link:../../packages/optical
-      '@odentia/ui':
+      '@shared/ui':
         specifier: workspace:*
         version: link:../../../shared/packages/ui
-      '@odentia/ui-patterns':
+      '@shared/ui-patterns':
         specifier: workspace:*
         version: link:../../../shared/packages/ui-patterns
       '@simplewebauthn/browser':
@@ -636,16 +636,16 @@ importers:
       '@fontsource-variable/manrope':
         specifier: 5.3.0
         version: 5.3.0
-      '@odentia/brand-scene':
+      '@shared/brand-scene':
         specifier: workspace:*
         version: link:../../../shared/packages/brand-scene
-      '@odentia/clinical':
+      '@clinics/clinical':
         specifier: workspace:*
         version: link:../../packages/clinical
-      '@odentia/ui':
+      '@shared/ui':
         specifier: workspace:*
         version: link:../../../shared/packages/ui
-      '@odentia/ui-patterns':
+      '@shared/ui-patterns':
         specifier: workspace:*
         version: link:../../../shared/packages/ui-patterns
       '@tailwindcss/vite':
@@ -733,13 +733,13 @@ importers:
       '@fontsource/ibm-plex-mono':
         specifier: 5.3.0
         version: 5.3.0
-      '@odentia/auth':
+      '@clinics/auth':
         specifier: workspace:*
         version: link:../../packages/auth
-      '@odentia/brand-scene':
+      '@shared/brand-scene':
         specifier: workspace:*
         version: link:../../../shared/packages/brand-scene
-      '@odentia/dental':
+      '@clinics/dental':
         specifier: workspace:*
         version: link:../../packages/dental
       '@tanstack/react-form':
@@ -788,25 +788,25 @@ importers:
       '@langchain/core':
         specifier: 1.2.11
         version: 1.2.11(openai@7.15.0(@aws-sdk/credential-provider-node@3.972.83)(@smithy/signature-v4@5.7.3)(undici@8.10.2)(ws@8.22.0)(zod@4.6.2))(ws@8.22.0)
-      '@odentia/agent':
+      '@clinics/agent':
         specifier: workspace:*
         version: link:../../packages/agent
-      '@odentia/auth':
+      '@clinics/auth':
         specifier: workspace:*
         version: link:../../packages/auth
-      '@odentia/channels':
+      '@shared/channels':
         specifier: workspace:*
         version: link:../../../shared/packages/channels
-      '@odentia/clinical':
+      '@clinics/clinical':
         specifier: workspace:*
         version: link:../../packages/clinical
-      '@odentia/db':
+      '@clinics/db':
         specifier: workspace:*
         version: link:../../packages/db
-      '@odentia/mail':
+      '@shared/mail':
         specifier: workspace:*
         version: link:../../../shared/packages/mail
-      '@odentia/services':
+      '@clinics/services':
         specifier: workspace:*
         version: link:../../packages/services
       drizzle-orm:
@@ -849,16 +849,16 @@ importers:
       '@axe-core/playwright':
         specifier: 4.13.0
         version: 4.13.0(playwright-core@1.63.0)
-      '@odentia/auth':
+      '@clinics/auth':
         specifier: workspace:*
         version: link:../packages/auth
-      '@odentia/clinical':
+      '@clinics/clinical':
         specifier: workspace:*
         version: link:../packages/clinical
-      '@odentia/db':
+      '@clinics/db':
         specifier: workspace:*
         version: link:../packages/db
-      '@odentia/dental':
+      '@clinics/dental':
         specifier: workspace:*
         version: link:../packages/dental
       '@playwright/test':
@@ -906,13 +906,13 @@ importers:
       '@langchain/openai':
         specifier: 1.5.13
         version: 1.5.13(@aws-sdk/credential-provider-node@3.972.83)(@langchain/core@1.2.11(openai@7.15.0(@aws-sdk/credential-provider-node@3.972.83)(@smithy/signature-v4@5.7.3)(undici@8.10.2)(ws@8.22.0)(zod@4.6.2))(ws@8.22.0))(@smithy/signature-v4@5.7.3)(undici@8.10.2)(ws@8.22.0)
-      '@odentia/channels':
+      '@shared/channels':
         specifier: workspace:*
         version: link:../../../shared/packages/channels
-      '@odentia/db':
+      '@clinics/db':
         specifier: workspace:*
         version: link:../db
-      '@odentia/services':
+      '@clinics/services':
         specifier: workspace:*
         version: link:../services
       drizzle-orm:
@@ -943,16 +943,16 @@ importers:
 
   clinics/packages/auth:
     dependencies:
-      '@odentia/clinical':
+      '@clinics/clinical':
         specifier: workspace:*
         version: link:../clinical
-      '@odentia/contract':
+      '@shared/contract':
         specifier: workspace:*
         version: link:../../../shared/packages/contract
-      '@odentia/db':
+      '@clinics/db':
         specifier: workspace:*
         version: link:../db
-      '@odentia/mail':
+      '@shared/mail':
         specifier: workspace:*
         version: link:../../../shared/packages/mail
       better-auth:
@@ -998,16 +998,16 @@ importers:
       '@niivue/niivue':
         specifier: 0.69.0
         version: 0.69.0
-      '@odentia/auth':
+      '@clinics/auth':
         specifier: workspace:*
         version: link:../auth
-      '@odentia/clinical':
+      '@clinics/clinical':
         specifier: workspace:*
         version: link:../clinical
-      '@odentia/ui':
+      '@shared/ui':
         specifier: workspace:*
         version: link:../../../shared/packages/ui
-      '@odentia/ui-patterns':
+      '@shared/ui-patterns':
         specifier: workspace:*
         version: link:../../../shared/packages/ui-patterns
       '@simplewebauthn/browser':
@@ -1059,7 +1059,7 @@ importers:
         specifier: 4.6.2
         version: 4.6.2
     devDependencies:
-      '@odentia/dental':
+      '@clinics/dental':
         specifier: workspace:*
         version: link:../dental
       '@testing-library/react':
@@ -1092,7 +1092,7 @@ importers:
 
   clinics/packages/clinical:
     dependencies:
-      '@odentia/ui':
+      '@shared/ui':
         specifier: workspace:*
         version: link:../../../shared/packages/ui
       zod:
@@ -1108,19 +1108,19 @@ importers:
 
   clinics/packages/db:
     dependencies:
-      '@odentia/channels':
+      '@shared/channels':
         specifier: workspace:*
         version: link:../../../shared/packages/channels
-      '@odentia/clinical':
+      '@clinics/clinical':
         specifier: workspace:*
         version: link:../clinical
-      '@odentia/dental':
+      '@clinics/dental':
         specifier: workspace:*
         version: link:../dental
-      '@odentia/medical':
+      '@clinics/medical':
         specifier: workspace:*
         version: link:../medical
-      '@odentia/optical':
+      '@clinics/optical':
         specifier: workspace:*
         version: link:../optical
       drizzle-orm:
@@ -1154,7 +1154,7 @@ importers:
 
   clinics/packages/dental:
     dependencies:
-      '@odentia/clinical':
+      '@clinics/clinical':
         specifier: workspace:*
         version: link:../clinical
     devDependencies:
@@ -1167,7 +1167,7 @@ importers:
 
   clinics/packages/medical:
     dependencies:
-      '@odentia/clinical':
+      '@clinics/clinical':
         specifier: workspace:*
         version: link:../clinical
     devDependencies:
@@ -1180,7 +1180,7 @@ importers:
 
   clinics/packages/optical:
     dependencies:
-      '@odentia/clinical':
+      '@clinics/clinical':
         specifier: workspace:*
         version: link:../clinical
     devDependencies:
@@ -1199,31 +1199,31 @@ importers:
       '@aws-sdk/s3-request-presigner':
         specifier: 3.1131.0
         version: 3.1131.0
-      '@odentia/auth':
+      '@clinics/auth':
         specifier: workspace:*
         version: link:../auth
-      '@odentia/channels':
+      '@shared/channels':
         specifier: workspace:*
         version: link:../../../shared/packages/channels
-      '@odentia/clinical':
+      '@clinics/clinical':
         specifier: workspace:*
         version: link:../clinical
-      '@odentia/contract':
+      '@shared/contract':
         specifier: workspace:*
         version: link:../../../shared/packages/contract
-      '@odentia/db':
+      '@clinics/db':
         specifier: workspace:*
         version: link:../db
-      '@odentia/dental':
+      '@clinics/dental':
         specifier: workspace:*
         version: link:../dental
-      '@odentia/mail':
+      '@shared/mail':
         specifier: workspace:*
         version: link:../../../shared/packages/mail
-      '@odentia/medical':
+      '@clinics/medical':
         specifier: workspace:*
         version: link:../medical
-      '@odentia/optical':
+      '@clinics/optical':
         specifier: workspace:*
         version: link:../optical
       '@pdf-lib/fontkit':
@@ -1302,13 +1302,13 @@ importers:
       '@hono/node-server':
         specifier: 2.1.1
         version: 2.1.1(hono@4.13.7)
-      '@odentia/channels':
+      '@shared/channels':
         specifier: workspace:*
         version: link:../../../shared/packages/channels
-      '@odentia/contract':
+      '@shared/contract':
         specifier: workspace:*
         version: link:../../../shared/packages/contract
-      '@odentia/text-format':
+      '@shared/text-format':
         specifier: workspace:*
         version: link:../../../shared/packages/text-format
       drizzle-orm:
@@ -1363,16 +1363,16 @@ importers:
       '@gestoria/sign-in':
         specifier: workspace:*
         version: link:../../packages/sign-in
-      '@odentia/contract':
+      '@shared/contract':
         specifier: workspace:*
         version: link:../../../shared/packages/contract
-      '@odentia/text-format':
+      '@shared/text-format':
         specifier: workspace:*
         version: link:../../../shared/packages/text-format
-      '@odentia/ui':
+      '@shared/ui':
         specifier: workspace:*
         version: link:../../../shared/packages/ui
-      '@odentia/ui-patterns':
+      '@shared/ui-patterns':
         specifier: workspace:*
         version: link:../../../shared/packages/ui-patterns
       '@tailwindcss/vite':
@@ -1628,10 +1628,10 @@ importers:
       '@astrojs/check':
         specifier: 0.9.10
         version: 0.9.10(@emnapi/runtime@1.11.3)(prettier@3.9.6)(typescript@5.9.3)
-      '@odentia/ui':
+      '@shared/ui':
         specifier: workspace:*
         version: link:../../../shared/packages/ui
-      '@odentia/ui-patterns':
+      '@shared/ui-patterns':
         specifier: workspace:*
         version: link:../../../shared/packages/ui-patterns
       '@types/react':
@@ -1670,7 +1670,7 @@ importers:
       '@hono/node-server':
         specifier: 2.1.1
         version: 2.1.1(hono@4.13.7)
-      '@odentia/contract':
+      '@shared/contract':
         specifier: workspace:*
         version: link:../../shared/packages/contract
       '@playwright/test':
@@ -1731,10 +1731,10 @@ importers:
 
   gestoria/packages/sign-in:
     dependencies:
-      '@odentia/ui':
+      '@shared/ui':
         specifier: workspace:*
         version: link:../../../shared/packages/ui
-      '@odentia/ui-patterns':
+      '@shared/ui-patterns':
         specifier: workspace:*
         version: link:../../../shared/packages/ui-patterns
       '@tanstack/react-router':
@@ -1811,7 +1811,7 @@ importers:
 
   shared/packages/mail:
     dependencies:
-      '@odentia/text-format':
+      '@shared/text-format':
         specifier: workspace:*
         version: link:../text-format
       nodemailer:
@@ -1854,7 +1854,7 @@ importers:
       '@fontsource-variable/manrope':
         specifier: 5.3.0
         version: 5.3.0
-      '@odentia/text-format':
+      '@shared/text-format':
         specifier: workspace:*
         version: link:../text-format
       '@radix-ui/react-use-controllable-state':
@@ -1984,10 +1984,10 @@ importers:
       '@maskito/react':
         specifier: 5.4.0
         version: 5.4.0(@maskito/core@5.4.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
-      '@odentia/brand-scene':
+      '@shared/brand-scene':
         specifier: workspace:*
         version: link:../brand-scene
-      '@odentia/ui':
+      '@shared/ui':
         specifier: workspace:*
         version: link:../ui
       '@tanstack/charts':

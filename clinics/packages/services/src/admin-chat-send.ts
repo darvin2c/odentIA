@@ -4,13 +4,13 @@ import {
   type OutboundMessage,
   ProviderRejectedError,
   whatsappCloudApiAdapter,
-} from "@odentia/channels"
-import type { Db } from "@odentia/db"
+} from "@shared/channels"
+import type { Db } from "@clinics/db"
 import {
   type KairosItemStatus,
   type SaasChatChannel,
   saasClientFile,
-} from "@odentia/db/schema/admin-arm"
+} from "@clinics/db/schema/admin-arm"
 import { inArray } from "drizzle-orm"
 import { CHANNEL_RULES } from "./admin-channel-rules.js"
 import type { AdminChannels } from "./admin-channels.js"

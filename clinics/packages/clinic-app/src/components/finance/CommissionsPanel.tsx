@@ -11,7 +11,7 @@ import { appWords } from "../../lib/product-words"
  * Importes, estados y permisos los decide el servidor; aquí solo se presentan.
  * La moneda y el formato son los de la clínica y llegan en cada respuesta.
  */
-import { currencyWord, formatMoney } from "@odentia/clinical"
+import { currencyWord, formatMoney } from "@clinics/clinical"
 import {
   Badge,
   Button,
@@ -25,7 +25,7 @@ import {
   TableHeader,
   TableRow,
   toast,
-} from "@odentia/ui"
+} from "@shared/ui"
 import {
   DetailDrawer,
   EmptyState,
@@ -35,7 +35,7 @@ import {
   useAppForm,
   useFormSurface,
   SkeletonRegion,
-} from "@odentia/ui-patterns"
+} from "@shared/ui-patterns"
 import { z } from "zod"
 import { useStore } from "@tanstack/react-form"
 import { useQuery, useQueryClient } from "@tanstack/react-query"

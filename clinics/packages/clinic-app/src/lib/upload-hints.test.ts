@@ -1,4 +1,4 @@
-import { DENTAL_IMAGING_TYPES, encodeDemoDicom, type ImagingType } from "@odentia/clinical"
+import { DENTAL_IMAGING_TYPES, encodeDemoDicom, type ImagingType } from "@clinics/clinical"
 import { describe, expect, it } from "vitest"
 import {
   attentionTeeth,
@@ -17,7 +17,7 @@ import {
 
 const TODAY = "2026-11-15"
 
-// Los de latidIA y vistIA (`@odentia/medical`, `@odentia/optical`), que este paquete no importa.
+// Los de latidIA y vistIA (`@clinics/medical`, `@clinics/optical`), que este paquete no importa.
 const MEDICAL_IMAGING_TYPES: ImagingType[] = [
   { value: "radiografia_simple", label: "Radiografía", category: "radiografia" },
   { value: "ecografia", label: "Ecografía", category: "radiografia" },

@@ -1,4 +1,4 @@
-import type { Db } from "@odentia/db"
+import type { Db } from "@clinics/db"
 import {
   agentAnswerTrace,
   agentKnowledgeEntry,
@@ -16,10 +16,10 @@ import {
   type LessonStatus,
   type ReviewReason,
   agentHandoff,
-} from "@odentia/db/schema/agent"
-import { user } from "@odentia/db/schema/auth"
-import { channelConnection, contact, conversation, message } from "@odentia/db/schema/crm"
-import { auditEvent } from "@odentia/db/schema/org"
+} from "@clinics/db/schema/agent"
+import { user } from "@clinics/db/schema/auth"
+import { channelConnection, contact, conversation, message } from "@clinics/db/schema/crm"
+import { auditEvent } from "@clinics/db/schema/org"
 import { and, asc, count, desc, eq, inArray, isNotNull, isNull, ne, sql } from "drizzle-orm"
 import { looksClinical } from "./agent-person-memory.js"
 import { invalidField, notFound, ServiceError, validation } from "./errors.js"

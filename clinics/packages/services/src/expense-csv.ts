@@ -7,9 +7,9 @@
  * el contador ya recibió. A quien no administra comisiones los sueldos y las comisiones le llegan
  * juntos, sin nombres, como en la pantalla (ADR 0166).
  */
-import { expenseCategoryWord, expenseReceiptType, formatMoneyInput } from "@odentia/clinical"
-import type { Db } from "@odentia/db"
-import { branch } from "@odentia/db/schema/org"
+import { expenseCategoryWord, expenseReceiptType, formatMoneyInput } from "@clinics/clinical"
+import type { Db } from "@clinics/db"
+import { branch } from "@clinics/db/schema/org"
 import { eq } from "drizzle-orm"
 import { getMonthExpenses } from "./finance.js"
 import { getOrgLocale } from "./locale.js"

@@ -4,7 +4,7 @@
  * inventario: lo que se descuenta, de dónde y cuánto lo decide el servidor;
  * aquí solo se escribe con las palabras de la clínica.
  */
-import { quantityWords, unitFor } from "@odentia/clinical"
+import { quantityWords, unitFor } from "@clinics/clinical"
 import type { ServiceMaterialLine, ServicesWithoutMaterials } from "./services"
 
 /** Sin tildes y en minúsculas, para comparar palabras. */

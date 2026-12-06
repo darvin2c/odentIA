@@ -1,5 +1,5 @@
-@import "@odentia/ui/globals.css";
-@import "@odentia/ui-patterns/src/image-adjust.css";
+@import "@shared/ui/globals.css";
+@import "@shared/ui-patterns/src/image-adjust.css";
 @source "../src";
 @source "../../../../shared/packages/ui/src";
 @source "../../../../shared/packages/ui-patterns/src";

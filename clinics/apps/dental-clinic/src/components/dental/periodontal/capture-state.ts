@@ -15,7 +15,7 @@ import {
   probingPassWords,
   RECESSION_MAX_MM,
   RECESSION_MIN_MM,
-} from "@odentia/dental"
+} from "@clinics/dental"
 import { isUpper } from "./anatomy"
 import { type ChartFace, displaySites } from "./periodontal-chart"
 

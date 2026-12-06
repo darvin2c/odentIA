@@ -12,8 +12,8 @@ import {
   serviceCatalog,
   treatmentPlanItem,
   treatmentTemplate,
-} from "@odentia/db/schema/clinical"
-import { auditEvent } from "@odentia/db/schema/org"
+} from "@clinics/db/schema/clinical"
+import { auditEvent } from "@clinics/db/schema/org"
 import { and, eq } from "drizzle-orm"
 import { expect, it } from "vitest"
 import { anesthesiaAtSigningOf } from "./anesthesia-at-signing.js"

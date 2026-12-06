@@ -4,9 +4,9 @@
  * buscaron, cómo nos conocieron (decisión 3) y si vuelven. Cada paso abre su
  * lista al lado; dónde se caen más se dice con palabras, no solo con color.
  */
-import { REFERRAL_KIND_LABELS, REFERRAL_KINDS, type ReferralKind } from "@odentia/clinical"
-import { Button, cn } from "@odentia/ui"
-import { BarList, type BarListRow, EmptyState, SkeletonRegion, Sparkline } from "@odentia/ui-patterns"
+import { REFERRAL_KIND_LABELS, REFERRAL_KINDS, type ReferralKind } from "@clinics/clinical"
+import { Button, cn } from "@shared/ui"
+import { BarList, type BarListRow, EmptyState, SkeletonRegion, Sparkline } from "@shared/ui-patterns"
 import { keepPreviousData, useQuery } from "@tanstack/react-query"
 import { Link, useNavigate } from "@tanstack/react-router"
 import { AlertTriangle } from "lucide-react"

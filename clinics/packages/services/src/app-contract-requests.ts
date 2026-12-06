@@ -5,9 +5,9 @@ import {
   APP_CONTRACT_PATHS,
   adminRequest,
   adminRequestResult,
-} from "@odentia/contract"
-import { isSigningSecret, signMessage } from "@odentia/contract/signing"
-import type { Db } from "@odentia/db"
+} from "@shared/contract"
+import { isSigningSecret, signMessage } from "@shared/contract/signing"
+import type { Db } from "@clinics/db"
 import {
   type AppContractRequestStatus,
   type AppContractRequestType,
@@ -15,8 +15,8 @@ import {
   SAAS_ACCOUNT_EXTERNAL_APPS,
   type SaasAccountExternalApp,
   saasAccount,
-} from "@odentia/db/schema/admin-accounts"
-import { user } from "@odentia/db/schema/auth"
+} from "@clinics/db/schema/admin-accounts"
+import { user } from "@clinics/db/schema/auth"
 import { and, asc, desc, eq, inArray, lte, sql } from "drizzle-orm"
 import { accountEventBackoffSeconds } from "./account-events.js"
 import type { AdminActor } from "./admin-core.js"

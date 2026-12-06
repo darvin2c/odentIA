@@ -1,4 +1,4 @@
-import { registrationAnswersSchema } from "@odentia/clinical"
+import { registrationAnswersSchema } from "@clinics/clinical"
 import { describe, expect, it } from "vitest"
 import { declaredMedications, declaredTakesNoMedicine } from "./clinical.js"
 

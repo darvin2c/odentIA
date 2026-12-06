@@ -1,4 +1,4 @@
-import { vitalsWarnings } from "@odentia/clinical"
+import { vitalsWarnings } from "@clinics/clinical"
 import { describe, expect, it } from "vitest"
 import { prepareDictatedVitals } from "./dictation-vitals.js"
 

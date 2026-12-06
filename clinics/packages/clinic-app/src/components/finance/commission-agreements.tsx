@@ -8,9 +8,9 @@
  * atendido antes conserva lo que tenía. La primera comisión vale también para lo ya cobrado que aún
  * no se paga. Importes, vigencias y permisos los decide el servidor.
  */
-import { currencyWord, formatMoney, formatMoneyInput } from "@odentia/clinical"
-import { Button, cn, toast } from "@odentia/ui"
-import { EmptyState, FormDrawer, PersonAvatar, RowActions, useAppForm, useFormSurface } from "@odentia/ui-patterns"
+import { currencyWord, formatMoney, formatMoneyInput } from "@clinics/clinical"
+import { Button, cn, toast } from "@shared/ui"
+import { EmptyState, FormDrawer, PersonAvatar, RowActions, useAppForm, useFormSurface } from "@shared/ui-patterns"
 import { useStore } from "@tanstack/react-form"
 import { useQueryClient } from "@tanstack/react-query"
 import { Link } from "@tanstack/react-router"

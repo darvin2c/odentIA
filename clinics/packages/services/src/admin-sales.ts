@@ -26,8 +26,8 @@ import {
   formatMoney,
   isClinicalProduct,
   productWords,
-} from "@odentia/clinical"
-import type { Db } from "@odentia/db"
+} from "@clinics/clinical"
+import type { Db } from "@clinics/db"
 import {
   kairosItem,
   SAAS_ACTIVITY_DIRECTIONS,
@@ -57,19 +57,19 @@ import {
   saasOutreach,
   saasProposal,
   saasTask,
-} from "@odentia/db/schema/admin-arm"
-import { adminAudit, adminStaff, adminStaffAbsence } from "@odentia/db/schema/admin-core"
-import { saasDemo } from "@odentia/db/schema/admin-demos"
-import { user } from "@odentia/db/schema/auth"
+} from "@clinics/db/schema/admin-arm"
+import { adminAudit, adminStaff, adminStaffAbsence } from "@clinics/db/schema/admin-core"
+import { saasDemo } from "@clinics/db/schema/admin-demos"
+import { user } from "@clinics/db/schema/auth"
 import {
   saasFollowUp,
   saasPlan,
   saasSeller,
   saasSubscription,
   saasWaitlistRequest,
-} from "@odentia/db/schema/saas-billing"
-import { brandPaper, type MailBrand, type MailMessage, renderEmail } from "@odentia/mail"
-import { markdownText, parseMarkdown } from "@odentia/mail/markdown"
+} from "@clinics/db/schema/saas-billing"
+import { brandPaper, type MailBrand, type MailMessage, renderEmail } from "@shared/mail"
+import { markdownText, parseMarkdown } from "@shared/mail/markdown"
 import {
   and,
   asc,
@@ -3218,7 +3218,7 @@ export async function outreachEmail(
   const sender = outreach.fromAddress
     ? await senderOfAddress(tx, app, outreach.fromAddress)
     : brandMailbox(app, "hola")
-  // Lo que escribió la persona va con su formato básico (`@odentia/mail/markdown`); la firma y la cita, como texto.
+  // Lo que escribió la persona va con su formato básico (`@shared/mail/markdown`); la firma y la cita, como texto.
   const paragraphs: string[] = []
   if (email) {
     // Una respuesta firma con quien sale como remitente (el borrador de Kairós viene sin firma).

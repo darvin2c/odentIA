@@ -16,10 +16,10 @@ import {
   allergyRemovalReasonOf,
   codeAllergySubstance,
   normalizeDrugText,
-} from "@odentia/clinical"
-import type { Db } from "@odentia/db"
-import { patient, patientAllergy } from "@odentia/db/schema/clinical"
-import { auditEvent } from "@odentia/db/schema/org"
+} from "@clinics/clinical"
+import type { Db } from "@clinics/db"
+import { patient, patientAllergy } from "@clinics/db/schema/clinical"
+import { auditEvent } from "@clinics/db/schema/org"
 import { and, eq, inArray, ne } from "drizzle-orm"
 import { invalidField, notFound, ServiceError } from "./errors.js"
 import { requirePatient } from "./patients.js"

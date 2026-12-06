@@ -1,5 +1,5 @@
-import { Button, Input } from "@odentia/ui"
-import { type ApiErrorShape, useAppForm, useFormSubmit, useFormSubmitError } from "@odentia/ui-patterns"
+import { Button, Input } from "@shared/ui"
+import { type ApiErrorShape, useAppForm, useFormSubmit, useFormSubmitError } from "@shared/ui-patterns"
 import { useStore } from "@tanstack/react-form"
 import { useEffect, useMemo, useState } from "react"
 import { z } from "zod"

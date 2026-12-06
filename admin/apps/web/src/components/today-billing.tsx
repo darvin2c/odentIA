@@ -4,7 +4,7 @@
  * costo y margen de cada clínica con lo que hay que revisar. Solo la
  * administración las ve.
  */
-import { Button } from "@odentia/ui"
+import { Button } from "@shared/ui"
 import { useQuery } from "@tanstack/react-query"
 import { Link } from "@tanstack/react-router"
 import { api } from "../lib/api"

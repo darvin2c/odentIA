@@ -1,4 +1,4 @@
-import { cn } from "@odentia/ui"
+import { cn } from "@shared/ui"
 import type { Prescription } from "../../lib/clinical-journey"
 
 /**

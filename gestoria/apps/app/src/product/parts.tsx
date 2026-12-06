@@ -1,4 +1,4 @@
-import { Collapsible, CollapsibleContent, CollapsibleTrigger, cn, useIsMobile } from "@odentia/ui"
+import { Collapsible, CollapsibleContent, CollapsibleTrigger, cn, useIsMobile } from "@shared/ui"
 import { ChevronDown, TriangleAlert } from "lucide-react"
 import { type ReactNode, useEffect, useId, useState } from "react"
 import { alertText, type PriceAlert } from "../lib/price-alert"

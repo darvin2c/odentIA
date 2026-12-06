@@ -1,4 +1,4 @@
-import { Badge, Button, FormattedTextEditor, Input, toast } from "@odentia/ui"
+import { Badge, Button, FormattedTextEditor, Input, toast } from "@shared/ui"
 import { useMutation } from "@tanstack/react-query"
 import { Sparkles, X } from "lucide-react"
 import { useEffect, useId, useRef, useState } from "react"

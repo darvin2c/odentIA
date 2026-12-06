@@ -3,7 +3,7 @@ import {
   CONSENT_SECTION_LABELS,
   type ConsentSections,
   consentSectionsToText,
-} from "@odentia/clinical"
+} from "@clinics/clinical"
 import {
   Badge,
   Button,
@@ -22,8 +22,8 @@ import {
   Textarea,
   toast,
   useIsMobile,
-} from "@odentia/ui"
-import { Switch } from "@odentia/ui/components/switch"
+} from "@shared/ui"
+import { Switch } from "@shared/ui/components/switch"
 import {
   ConfirmDialog,
   DetailDrawer,
@@ -38,7 +38,7 @@ import {
   useFormSubmit,
   useFormSubmitError,
   useFormSurface,
-} from "@odentia/ui-patterns"
+} from "@shared/ui-patterns"
 import { useStore } from "@tanstack/react-form"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { Link, useNavigate } from "@tanstack/react-router"

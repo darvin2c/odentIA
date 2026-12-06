@@ -10,12 +10,12 @@
  * carta de bienvenida. El texto (`progressReportContent`) va aparte del dibujo
  * para probar lo que no puede decir (`REPORT_LIMITS`).
  */
-import { CLINICAL_PRODUCTS } from "@odentia/clinical"
-import type { Db } from "@odentia/db"
-import { adminAudit } from "@odentia/db/schema/admin-core"
-import { user } from "@odentia/db/schema/auth"
+import { CLINICAL_PRODUCTS } from "@clinics/clinical"
+import type { Db } from "@clinics/db"
+import { adminAudit } from "@clinics/db/schema/admin-core"
+import { user } from "@clinics/db/schema/auth"
 import { and, desc, eq, inArray, sql } from "drizzle-orm"
-import { brandPaper, type MailBrand, type MailTemplate, renderEmail } from "@odentia/mail"
+import { brandPaper, type MailBrand, type MailTemplate, renderEmail } from "@shared/mail"
 import { z } from "zod"
 import { type AdminActor, writeAdminAudit } from "./admin-core.js"
 import { CONSUMER_COMPLAINT_PROVIDER } from "./consumer-complaints.js"

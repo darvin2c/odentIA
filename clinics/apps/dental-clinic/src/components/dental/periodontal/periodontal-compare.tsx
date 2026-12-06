@@ -11,7 +11,7 @@ import {
   type PeriodontalSummary,
   type PeriodontalToothRecord,
   SITE_CHANGE_THRESHOLD_MM,
-} from "@odentia/dental"
+} from "@clinics/dental"
 import {
   Button,
   cn,
@@ -27,8 +27,8 @@ import {
   TableHead,
   TableHeader,
   TableRow,
-} from "@odentia/ui"
-import { LoadingState } from "@odentia/ui-patterns"
+} from "@shared/ui"
+import { LoadingState } from "@shared/ui-patterns"
 import { useQuery } from "@tanstack/react-query"
 import { ArrowLeft } from "lucide-react"
 import { useMemo, useRef, useState } from "react"
@@ -40,7 +40,7 @@ import {
   visitDay,
   visitName,
 } from "../../../lib/dental/periodontal"
-import { QueryErrorState } from "@odentia/clinic-app/lib/query-error"
+import { QueryErrorState } from "@clinics/clinic-app/lib/query-error"
 import { isUpper } from "./anatomy"
 import { displaySites, LOWER_ROW, PeriodontalChart, UPPER_ROW } from "./periodontal-chart"
 import { PeriodontalToothDetail } from "./periodontal-views"

@@ -1,4 +1,4 @@
-import type { RegistrationConfig } from "@odentia/clinical"
+import type { RegistrationConfig } from "@clinics/clinical"
 import { sql } from "drizzle-orm"
 import {
   boolean,
@@ -75,7 +75,7 @@ export const orgProfile = pgTable(
     // (ADR 0084). Nulo: el agente da solo ese número.
     emergencyPhone: text("emergency_phone"),
     // Impuestos de lo que cobra la clínica (ADR 0083): vale lo que propone su
-    // país (`resolveOrgTaxes` de @odentia/clinical); aquí solo queda lo que la
+    // país (`resolveOrgTaxes` de @clinics/clinical); aquí solo queda lo que la
     // clínica cambió, con la categoría de UN/CEFACT 5305 y la tasa en puntos
     // básicos. Nulo es «lo del país». La forma de la clínica solo la pregunta un
     // país donde el impuesto de la atención depende de ella (México).
@@ -150,7 +150,7 @@ export const patientRegistrationConfig = pgTable("patient_registration_config", 
   // El aviso que armó odentIA al nacer la clínica, aún sin revisar (ADR 0141); nulo: es de la clínica.
   noticeSuggestedAt: timestamp("notice_suggested_at", { withTimezone: true }),
   // La versión de la lista de preguntas que alguien de la clínica ya vio (`REGISTRATION_QUESTIONS_VERSION`
-  // de `@odentia/clinical`): con una menor, «Hay preguntas nuevas». Las clínicas de antes quedan en 1.
+  // de `@clinics/clinical`): con una menor, «Hay preguntas nuevas». Las clínicas de antes quedan en 1.
   questionsVersion: integer("questions_version").notNull().default(1),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),

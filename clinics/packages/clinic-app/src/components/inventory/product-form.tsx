@@ -6,7 +6,7 @@
  * «Más datos»: el código vacío lo pone odentIA. La ayuda y el error van junto a cada
  * campo; junto a los botones solo queda lo que no es de un campo.
  */
-import { findInventoryUnit, formatMoneyInput, parseMoney, unitFor } from "@odentia/clinical"
+import { findInventoryUnit, formatMoneyInput, parseMoney, unitFor } from "@clinics/clinical"
 import {
   Button,
   Checkbox,
@@ -21,8 +21,8 @@ import {
   FieldLegend,
   FieldSet,
   toast,
-} from "@odentia/ui"
-import { FormDrawer, useAppForm, useFormSurface } from "@odentia/ui-patterns"
+} from "@shared/ui"
+import { FormDrawer, useAppForm, useFormSurface } from "@shared/ui-patterns"
 import { useStore } from "@tanstack/react-form"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { ChevronDown } from "lucide-react"

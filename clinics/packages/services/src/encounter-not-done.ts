@@ -16,8 +16,8 @@
  * Queda además una adenda de la atención: es lo que acompaña a la hoja y al odontograma ya
  * firmados, que no se rehacen. Lo marca quien firmó o atendió, o quien es dueño o administra.
  */
-import { formatMoney, quantityWords } from "@odentia/clinical"
-import type { Db } from "@odentia/db"
+import { formatMoney, quantityWords } from "@clinics/clinical"
+import type { Db } from "@clinics/db"
 import {
   clinicalFollowUp,
   clinicalFollowUpItem,
@@ -26,8 +26,8 @@ import {
   patient,
   prescription,
   treatmentPlanItem,
-} from "@odentia/db/schema/clinical"
-import { auditEvent } from "@odentia/db/schema/org"
+} from "@clinics/db/schema/clinical"
+import { auditEvent } from "@clinics/db/schema/org"
 import { and, eq, inArray, isNull, ne, sql } from "drizzle-orm"
 import {
   addEncounterAddendum,

@@ -1,8 +1,8 @@
 process.env.DOCKER_HOST ??= "unix:///mnt/wsl/podman-sockets/odentia.sock"
 
-import type { DictationExtraction, DictationReviewExtraction } from "@odentia/agent"
-import { createAppDb, createOwnerDb, type Db, withOrgContext } from "@odentia/db"
-import { secretsKeyFromEnv, upsertAgentConfig } from "@odentia/services"
+import type { DictationExtraction, DictationReviewExtraction } from "@clinics/agent"
+import { createAppDb, createOwnerDb, type Db, withOrgContext } from "@clinics/db"
+import { secretsKeyFromEnv, upsertAgentConfig } from "@clinics/services"
 import { sql } from "drizzle-orm"
 import { migrate } from "drizzle-orm/postgres-js/migrator"
 import type { Context } from "hono"
@@ -21,7 +21,7 @@ import { createPatientsRoute } from "./patients.js"
  */
 const extract = vi.hoisted(() => vi.fn())
 const review = vi.hoisted(() => vi.fn())
-vi.mock("@odentia/agent", async (importOriginal) => ({ ...(await importOriginal<typeof import("@odentia/agent")>()), extractDictation: extract, reviewDictation: review }))
+vi.mock("@clinics/agent", async (importOriginal) => ({ ...(await importOriginal<typeof import("@clinics/agent")>()), extractDictation: extract, reviewDictation: review }))
 
 const IMAGE = "dentalagent-postgres:18.6"
 const KEY = secretsKeyFromEnv("ee".repeat(32))

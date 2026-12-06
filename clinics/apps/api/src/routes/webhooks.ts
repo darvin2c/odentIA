@@ -5,9 +5,9 @@ import {
   verifyMetaChallenge,
   verifyMetaSignature,
   type WebhookParseResult,
-} from "@odentia/channels"
-import { type Db, sendInboundMessage, withOrgContext } from "@odentia/db"
-import { channelConnection, inboundEvent } from "@odentia/db/schema/crm"
+} from "@shared/channels"
+import { type Db, sendInboundMessage, withOrgContext } from "@clinics/db"
+import { channelConnection, inboundEvent } from "@clinics/db/schema/crm"
 import {
   applyAccountEvents,
   applyAppContacts,
@@ -20,7 +20,7 @@ import {
   noteHistoryDeclined,
   noteOwnAppSignatureRejected,
   reopenTopicOfFailedReplySafely,
-} from "@odentia/services"
+} from "@clinics/services"
 import { and, eq } from "drizzle-orm"
 import { Hono } from "hono"
 import { z } from "zod"

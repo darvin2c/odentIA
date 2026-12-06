@@ -6,7 +6,7 @@ import {
   ComboboxInput,
   ComboboxItem,
   ComboboxList,
-} from "@odentia/ui"
+} from "@shared/ui"
 import { useQuery } from "@tanstack/react-query"
 import { useEffect, useId, useState } from "react"
 import { useClinicalProfile } from "../lib/org"

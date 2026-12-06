@@ -4,7 +4,7 @@ import {
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger,
-} from "@odentia/ui"
+} from "@shared/ui"
 import { Check, ChevronDown } from "lucide-react"
 import type { BranchOption } from "../lib/active-branch"
 

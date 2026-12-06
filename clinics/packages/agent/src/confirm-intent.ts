@@ -1,4 +1,4 @@
-import { isAffirmative } from "@odentia/services"
+import { isAffirmative } from "@clinics/services"
 import type { DecisionModel, DecisionQuestion } from "./decision/port.js"
 
 /**

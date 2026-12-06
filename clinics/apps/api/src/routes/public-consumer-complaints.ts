@@ -1,13 +1,13 @@
 import { getConnInfo } from "@hono/node-server/conninfo"
-import type { Db } from "@odentia/db"
-import type { Mailer } from "@odentia/mail"
+import type { Db } from "@clinics/db"
+import type { Mailer } from "@shared/mail"
 import {
   consumerComplaintEmails,
   consumerComplaintInputSchema,
   markComplaintEmailSent,
   ServiceError,
   submitConsumerComplaint,
-} from "@odentia/services"
+} from "@clinics/services"
 import { type Context, Hono } from "hono"
 import { bodyLimit } from "hono/body-limit"
 import { errorBody } from "../lib/error.js"

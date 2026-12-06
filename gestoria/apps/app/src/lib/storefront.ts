@@ -1,6 +1,6 @@
 import type { OrderState } from "./orders"
 import type { SaleState } from "./product"
-import type { CustomerPolicy } from "./return-policy"
+import type { CustomerPolicy, CustomerWarranty, PolicyPageBlock } from "./return-policy"
 import { money } from "./store"
 
 export type { CustomerPolicy }
@@ -105,6 +105,13 @@ export interface Showcase {
     returnLine?: string | null
     /** Las cuatro líneas que lee la clienta; nulo: la tienda todavía no eligió su política. */
     returns?: CustomerPolicy | null
+    /**
+     * El texto largo de las páginas «Cambios y devoluciones» y «Garantía» (tablero 07), si sigue siendo
+     * cierto; nulo cada uno: la página muestra solo el resumen. Nulo todo: sin política.
+     */
+    policyPages?: { returns: PolicyPageBlock[] | null; warranty: PolicyPageBlock[] | null } | null
+    /** Los productos a la venta con otra garantía que la de la tienda (la suya o ninguna). */
+    warrantyExceptions?: CustomerWarranty[]
     /** Con qué se paga ya al tocar «Pagar ahora», en el orden de la tienda. */
     payNow: { id: string; name: string; kind: PaymentKind }[]
   }
@@ -131,6 +138,8 @@ export interface Showcase {
     answers: { question: string; answer: string }[]
     /** «Garantía: 18 meses»; nulo si el producto se vende sin garantía. */
     warranty: string | null
+    /** Su garantía en «Garantía · Si te llegó fallado»; nulo sin política o sin dato. */
+    customerWarranty?: CustomerWarranty | null
     /** «Este producto: “solo cerrada y con su sello”», si tiene otra regla de cambios. */
     returnRule?: string | null
     facts: { label: string; value: string }[]

@@ -1,6 +1,6 @@
 // «Cómo llenar un odontograma» (lienzo, tablero 3; texto revisado por la voz clínica en la mesa
 // del 24 nov). Los colores, las siglas y los dibujos son los de la hoja que imprime la app
-// (`@odentia/dental/catalog` y `odontogram-sheet`).
+// (`@clinics/dental/catalog` y `odontogram-sheet`).
 import type { Guide } from "./types"
 
 export const guide: Guide = {

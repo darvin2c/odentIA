@@ -1,4 +1,4 @@
-import { toast } from "@odentia/ui"
+import { toast } from "@shared/ui"
 import { MutationCache, QueryCache, QueryClient } from "@tanstack/react-query"
 import { ApiError } from "./api"
 

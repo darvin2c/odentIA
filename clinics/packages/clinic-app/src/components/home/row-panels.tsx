@@ -1,5 +1,5 @@
-import { Button, buttonVariants, cn, toast } from "@odentia/ui"
-import { ConfirmDialog, DetailDrawer, internationalText, submitErrorMessage } from "@odentia/ui-patterns"
+import { Button, buttonVariants, cn, toast } from "@shared/ui"
+import { ConfirmDialog, DetailDrawer, internationalText, submitErrorMessage } from "@shared/ui-patterns"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { Link } from "@tanstack/react-router"
 import { type ReactNode, useState } from "react"

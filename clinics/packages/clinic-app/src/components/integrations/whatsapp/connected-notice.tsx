@@ -1,4 +1,4 @@
-import { Button, buttonVariants, cn } from "@odentia/ui"
+import { Button, buttonVariants, cn } from "@shared/ui"
 import { Link } from "@tanstack/react-router"
 import { Check, ExternalLink, Info } from "lucide-react"
 import { useEffect, useRef } from "react"

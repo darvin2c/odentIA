@@ -22,9 +22,9 @@
  * Cada cifra se calcula para varios tramos en una sola consulta (`spansSql`):
  * el periodo, el anterior y los 12 meses de su línea.
  */
-import { roundMoneyValue } from "@odentia/clinical"
-import type { Db } from "@odentia/db"
-import { saasCharge, saasPlan, saasSubscription } from "@odentia/db/schema/saas-billing"
+import { roundMoneyValue } from "@clinics/clinical"
+import type { Db } from "@clinics/db"
+import { saasCharge, saasPlan, saasSubscription } from "@clinics/db/schema/saas-billing"
 import { and, eq, isNull, like, sql, type SQL } from "drizzle-orm"
 import { teamWroteSql, uncountedSql } from "./conversation-state.js"
 import { allocateRefunds } from "./finance.js"

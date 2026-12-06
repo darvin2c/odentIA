@@ -1,4 +1,4 @@
-import { Button, toast } from "@odentia/ui"
+import { Button, toast } from "@shared/ui"
 import { authClient } from "./auth-client"
 
 /** "G" oficial de Google: los colores son parte del asset de marca, no tokens del theme. */

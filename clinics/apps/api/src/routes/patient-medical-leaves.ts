@@ -1,12 +1,12 @@
-import { MEDICAL_LEAVE_MAX_DAYS } from "@odentia/clinical"
-import { withOrgContext } from "@odentia/db"
+import { MEDICAL_LEAVE_MAX_DAYS } from "@clinics/clinical"
+import { withOrgContext } from "@clinics/db"
 import {
   cancelMedicalLeave,
   createMedicalLeave,
   getMedicalLeavePrint,
   keepIssuedPaper,
   listMedicalLeaves,
-} from "@odentia/services"
+} from "@clinics/services"
 import { Hono } from "hono"
 import { z } from "zod"
 import { orgContextOf } from "../lib/context.js"

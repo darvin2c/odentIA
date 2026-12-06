@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
-import { toast } from "@odentia/ui"
+import { toast } from "@shared/ui"
 import { describe, expect, it, vi } from "vitest"
 
-vi.mock("@odentia/ui", () => ({ toast: vi.fn() }))
+vi.mock("@shared/ui", () => ({ toast: vi.fn() }))
 
 import { watchNewVersion } from "./new-version"
 

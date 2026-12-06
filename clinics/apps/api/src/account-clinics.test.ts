@@ -1,11 +1,11 @@
-import type { Auth } from "@odentia/auth"
-import type { Db } from "@odentia/db"
-import type { Mailer } from "@odentia/mail"
-import type { Storage } from "@odentia/services"
+import type { Auth } from "@clinics/auth"
+import type { Db } from "@clinics/db"
+import type { Mailer } from "@shared/mail"
+import type { Storage } from "@clinics/services"
 import { describe, expect, it, vi } from "vitest"
 
-vi.mock("@odentia/services", async (original) => ({
-  ...(await original<typeof import("@odentia/services")>()),
+vi.mock("@clinics/services", async (original) => ({
+  ...(await original<typeof import("@clinics/services")>()),
   listMyOrganizations: vi.fn(async () => [
     { organizationId: "o1", organizationName: "Clínica Sonrisa", slug: "sonrisa", product: "dental", roleLabel: "Propietaria" },
     { organizationId: "o2", organizationName: "Pediatría Los Olivos", slug: "olivos", product: "medical", roleLabel: "Recepción" },

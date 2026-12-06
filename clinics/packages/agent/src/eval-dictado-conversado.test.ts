@@ -1,4 +1,4 @@
-import { type DictationDraft, dictationFor, productHooksFor } from "@odentia/services"
+import { type DictationDraft, dictationFor, productHooksFor } from "@clinics/services"
 import { describe, expect, it } from "vitest"
 import {
   applyPause,

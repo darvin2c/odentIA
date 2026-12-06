@@ -1,4 +1,4 @@
-import { SidebarMenu, SidebarMenuButton, SidebarMenuItem } from "@odentia/ui"
+import { SidebarMenu, SidebarMenuButton, SidebarMenuItem } from "@shared/ui"
 import {
   AppShell,
   type AppShellNavEntry,
@@ -6,7 +6,7 @@ import {
   type ShellLinkComponent,
   SideDockProvider,
   SideDockSlot,
-} from "@odentia/ui-patterns"
+} from "@shared/ui-patterns"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { createFileRoute, getRouteApi, Link, Outlet, useMatches, useRouter, useRouterState } from "@tanstack/react-router"
 import {

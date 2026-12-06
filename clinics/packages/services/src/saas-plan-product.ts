@@ -1,5 +1,5 @@
-import type { ClinicalProduct } from "@odentia/clinical"
-import { saasPlan } from "@odentia/db/schema/saas-billing"
+import type { ClinicalProduct } from "@clinics/clinical"
+import { saasPlan } from "@clinics/db/schema/saas-billing"
 import { and, eq } from "drizzle-orm"
 
 /**

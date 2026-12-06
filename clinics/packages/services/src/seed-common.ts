@@ -3,8 +3,8 @@
  * producto usa para armar su demo (odentIA, `dental/seed-demo.ts`). Solo para
  * la semilla manual: las pruebas arman sus propias fixtures.
  */
-import type { Db } from "@odentia/db"
-import { channelConnection, contactIdentity, conversation, message } from "@odentia/db/schema/crm"
+import type { Db } from "@clinics/db"
+import { channelConnection, contactIdentity, conversation, message } from "@clinics/db/schema/crm"
 import { and, eq, sql } from "drizzle-orm"
 import { deflateSync } from "node:zlib"
 

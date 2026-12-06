@@ -1,5 +1,5 @@
 // «Cómo hacer un consentimiento informado dental». Las secciones son las de la app
-// (`CONSENT_SECTION_LABELS` en `@odentia/clinical/consent`) y la declaración, la que firma el
+// (`CONSENT_SECTION_LABELS` en `@clinics/clinical/consent`) y la declaración, la que firma el
 // paciente en la tablet, en su celular o en papel (`CONSENT_DECLARATION`). Lo práctico: qué se
 // escribe, cómo se explica y quién firma. Sin normas ni el valor legal de cada firma.
 import type { Guide } from "./types"

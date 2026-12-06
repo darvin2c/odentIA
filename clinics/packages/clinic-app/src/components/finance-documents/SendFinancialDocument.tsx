@@ -1,4 +1,4 @@
-import { Button, cn, FieldLabel, RadioGroup, RadioGroupItem, Textarea, useIsMobile } from "@odentia/ui"
+import { Button, cn, FieldLabel, RadioGroup, RadioGroupItem, Textarea, useIsMobile } from "@shared/ui"
 import {
   applySubmitError,
   clearSubmitErrors,
@@ -11,7 +11,7 @@ import {
   setSubmitErrors,
   useAppForm,
   useFormSurface,
-} from "@odentia/ui-patterns"
+} from "@shared/ui-patterns"
 import { useStore } from "@tanstack/react-form"
 import { keepPreviousData, useMutation, useQuery } from "@tanstack/react-query"
 import { useNavigate } from "@tanstack/react-router"

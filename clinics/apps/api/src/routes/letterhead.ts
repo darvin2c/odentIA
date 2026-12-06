@@ -1,4 +1,4 @@
-import { withOrgContext } from "@odentia/db"
+import { withOrgContext } from "@clinics/db"
 import {
   adjustLetterhead,
   assertCurrentLetterhead,
@@ -18,7 +18,7 @@ import {
   ServiceError,
   sampleCheckUrl,
   saveLetterhead,
-} from "@odentia/services"
+} from "@clinics/services"
 import { type Context, Hono } from "hono"
 import { bodyLimit } from "hono/body-limit"
 import { z } from "zod"

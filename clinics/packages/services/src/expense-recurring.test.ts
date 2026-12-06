@@ -5,8 +5,8 @@
  * su comisión.
  */
 import { randomUUID } from "node:crypto"
-import { member } from "@odentia/db/schema/auth"
-import { branch } from "@odentia/db/schema/org"
+import { member } from "@clinics/db/schema/auth"
+import { branch } from "@clinics/db/schema/org"
 import { sql } from "drizzle-orm"
 import { describe, expect, it } from "vitest"
 import { clinicalFixture } from "./clinical-test-fixture.js"

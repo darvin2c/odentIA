@@ -1,4 +1,4 @@
-import { clinicalFollowUp } from "@odentia/db/schema/clinical"
+import { clinicalFollowUp } from "@clinics/db/schema/clinical"
 import type { Page } from "@playwright/test"
 import { tenant } from "./env"
 import { call, expect, test } from "./fixtures"

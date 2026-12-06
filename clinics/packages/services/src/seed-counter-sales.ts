@@ -5,8 +5,8 @@
  * con otro medio. Pasa por `sellAtCounter`, como en Finanzas. Solo para la
  * semilla manual; nunca en pruebas ni en CI.
  */
-import type { Db } from "@odentia/db"
-import { product } from "@odentia/db/schema/inventory"
+import type { Db } from "@clinics/db"
+import { product } from "@clinics/db/schema/inventory"
 import { and, eq, inArray } from "drizzle-orm"
 import { sellAtCounter } from "./counter-sale.js"
 import { getOrgLocale } from "./locale.js"

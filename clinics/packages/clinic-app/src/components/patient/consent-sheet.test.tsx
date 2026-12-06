@@ -4,7 +4,7 @@
  * La hoja del consentimiento (tablet y enlace) dice los riesgos propios de su caso donde los dice
  * el PDF: después de «Riesgos y molestias», una viñeta por frase (reglas clínicas del 18 nov).
  */
-import { SUGGESTED_CONSENT_TEMPLATES } from "@odentia/clinical"
+import { SUGGESTED_CONSENT_TEMPLATES } from "@clinics/clinical"
 import { cleanup, render, screen } from "@testing-library/react"
 import { afterEach, expect, it } from "vitest"
 import { ConsentSheet } from "./consent-sheet"

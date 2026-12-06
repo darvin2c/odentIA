@@ -11,8 +11,8 @@ import type {
   OutboundMessage,
   ProviderTemplate,
   TemplateRequest,
-} from "@odentia/channels"
-import { whatsappCloudApiAdapter } from "@odentia/channels"
+} from "@shared/channels"
+import { whatsappCloudApiAdapter } from "@shared/channels"
 import { and, eq } from "drizzle-orm"
 import { z } from "zod"
 import type { Person } from "./account.js"

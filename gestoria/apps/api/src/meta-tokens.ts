@@ -4,7 +4,7 @@ import {
   MetaSignupError,
   refreshInstagramLoginToken,
   refreshSignupToken,
-} from "@odentia/channels"
+} from "@shared/channels"
 import { and, eq, isNotNull, isNull, lt } from "drizzle-orm"
 import { markSocialLost, probeSocial } from "./meta-lost.js"
 import { openSecret, sealSecret } from "./secrets.js"

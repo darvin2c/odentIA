@@ -8,9 +8,9 @@ import {
   SelectTrigger,
   SelectValue,
   toast,
-} from "@odentia/ui"
-import { Switch } from "@odentia/ui/components/switch"
-import { ToggleGroup, ToggleGroupItem } from "@odentia/ui/components/toggle-group"
+} from "@shared/ui"
+import { Switch } from "@shared/ui/components/switch"
+import { ToggleGroup, ToggleGroupItem } from "@shared/ui/components/toggle-group"
 import {
   ConfirmDialog,
   EmptyState,
@@ -19,7 +19,7 @@ import {
   PageHeader,
   PageShell,
   SkeletonRegion,
-} from "@odentia/ui-patterns"
+} from "@shared/ui-patterns"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router"
 import { useEffect, useRef, useState } from "react"

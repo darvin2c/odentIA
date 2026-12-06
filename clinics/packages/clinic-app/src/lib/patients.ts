@@ -14,7 +14,7 @@ import {
   type PregnancyToday,
   hasHealthInfo as sharedHasHealthInfo,
   type Vitals,
-} from "@odentia/clinical"
+} from "@clinics/clinical"
 import { apiFetch } from "./api"
 import type { EncounterDiagnosis } from "./encounters"
 import { clinicToday } from "./inventory"
@@ -375,7 +375,7 @@ export interface SaidHealth {
   open?: boolean
 }
 
-export { ALLERGY_SEVERITIES } from "@odentia/clinical"
+export { ALLERGY_SEVERITIES } from "@clinics/clinical"
 
 /** Tipo de alérgeno; mismo catálogo que valida el servidor. */
 export const ALLERGY_CATEGORY_LABELS: Record<string, string> = {
@@ -403,8 +403,8 @@ export const CONDITION_STATUS_LABELS: Record<string, string> = {
   inactiva: "Inactiva",
 }
 
-// La ASA en palabras: las mismas de la copia de la historia, en `@odentia/clinical`.
-export { ASA_OPTIONS, asaLabel } from "@odentia/clinical"
+// La ASA en palabras: las mismas de la copia de la historia, en `@clinics/clinical`.
+export { ASA_OPTIONS, asaLabel } from "@clinics/clinical"
 
 /**
  * Enfermedades y medicación que nunca se le preguntaron: el grupo sigue en «no
@@ -431,7 +431,7 @@ export const HEALTH_REVIEW_LABELS: Record<HealthReviewState, string> = {
 
 /**
  * Hay información clínica registrada (no es solo «No se le preguntó»). La
- * regla es común con el servidor (`@odentia/clinical`).
+ * regla es común con el servidor (`@clinics/clinical`).
  */
 export function hasHealthInfo(health: PatientHealth | null | undefined): boolean {
   return sharedHasHealthInfo(health)
@@ -470,7 +470,7 @@ export interface PatientDocument {
   storageKey?: string
   contentType: string
   sizeBytes: number
-  /** Subtipo de imagen diagnóstica (@odentia/clinical IMAGE_TYPES). */
+  /** Subtipo de imagen diagnóstica (@clinics/clinical IMAGE_TYPES). */
   imageType?: string | null
   capturedAt?: string | null
   source?: string | null

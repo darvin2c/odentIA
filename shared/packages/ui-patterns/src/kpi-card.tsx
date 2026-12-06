@@ -1,4 +1,4 @@
-import { Badge, cn } from "@odentia/ui"
+import { Badge, cn } from "@shared/ui"
 import type { ReactNode } from "react"
 
 export interface KpiCardProps {

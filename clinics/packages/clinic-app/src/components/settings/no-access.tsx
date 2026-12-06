@@ -1,4 +1,4 @@
-import { EmptyState } from "@odentia/ui-patterns"
+import { EmptyState } from "@shared/ui-patterns"
 import { Lock } from "lucide-react"
 
 /**

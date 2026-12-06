@@ -5,8 +5,8 @@
  * se reabre una cuenta.
  */
 import { createPublicKey, verify } from "node:crypto"
-import { type AccountApp, createAuth, LEGAL_VERSION, verifyAccountEvent } from "@odentia/auth"
-import { accountEvent, user } from "@odentia/db/schema/auth"
+import { type AccountApp, createAuth, LEGAL_VERSION, verifyAccountEvent } from "@clinics/auth"
+import { accountEvent, user } from "@clinics/db/schema/auth"
 import { asc, eq, sql } from "drizzle-orm"
 import { describe, expect, it } from "vitest"
 import {

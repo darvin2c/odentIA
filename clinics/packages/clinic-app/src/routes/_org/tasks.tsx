@@ -1,4 +1,4 @@
-import { Badge, Button, Spinner, Tabs, TabsList, TabsTrigger } from "@odentia/ui"
+import { Badge, Button, Spinner, Tabs, TabsList, TabsTrigger } from "@shared/ui"
 import {
   common,
   DataTable,
@@ -12,7 +12,7 @@ import {
   RowActions,
   SkeletonRegion,
   useListSearch,
-} from "@odentia/ui-patterns"
+} from "@shared/ui-patterns"
 import { useInfiniteQuery, useMutation, useQueryClient } from "@tanstack/react-query"
 import { createFileRoute, Link } from "@tanstack/react-router"
 import { type ColumnDef, getCoreRowModel, useReactTable } from "@tanstack/react-table"

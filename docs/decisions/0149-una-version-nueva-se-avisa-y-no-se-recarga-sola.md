@@ -25,7 +25,7 @@ La persona entiende qué pasó y cómo seguir, y nada se pierde sin que lo decid
 
 ## Referencias
 
-- `shared/packages/ui-patterns/src/new-version.ts` (`@odentia/ui-patterns/new-version`)
+- `shared/packages/ui-patterns/src/new-version.ts` (`@shared/ui-patterns/new-version`)
 - `apps/dental-clinic/src/product/dental/lazy-part.tsx`
 - `packages/clinic-app/src/components/patient/tomography-3d.tsx`
 - `packages/clinic-app/src/lib/dicom.ts`

@@ -1,8 +1,8 @@
 import { randomUUID } from "node:crypto"
-import { canAccess } from "@odentia/auth/permissions"
-import { type Db, withOrgContext } from "@odentia/db"
-import { appointment, scheduleRoom } from "@odentia/db/schema/agenda"
-import { member, user } from "@odentia/db/schema/auth"
+import { canAccess } from "@clinics/auth/permissions"
+import { type Db, withOrgContext } from "@clinics/db"
+import { appointment, scheduleRoom } from "@clinics/db/schema/agenda"
+import { member, user } from "@clinics/db/schema/auth"
 import {
   appointmentPlanItem,
   clinicalFollowUp,
@@ -11,9 +11,9 @@ import {
   treatmentBudgetOption,
   treatmentPlan,
   treatmentPlanItem,
-} from "@odentia/db/schema/clinical"
-import { agentConfig } from "@odentia/db/schema/crm"
-import { branch } from "@odentia/db/schema/org"
+} from "@clinics/db/schema/clinical"
+import { agentConfig } from "@clinics/db/schema/crm"
+import { branch } from "@clinics/db/schema/org"
 import { eq, sql } from "drizzle-orm"
 import { expect, it } from "vitest"
 import { countOverdueControls, getAdminRecommendation } from "./agent-admin.js"

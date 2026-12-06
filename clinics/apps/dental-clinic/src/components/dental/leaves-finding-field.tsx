@@ -2,7 +2,7 @@ import {
   conditionLabel,
   findingDefinition,
   TREATMENT_RESULT_CONDITIONS,
-} from "@odentia/dental"
+} from "@clinics/dental"
 import {
   Field,
   FieldDescription,
@@ -13,7 +13,7 @@ import {
   SelectItem,
   SelectTrigger,
   SelectValue,
-} from "@odentia/ui"
+} from "@shared/ui"
 import { useDentalProfile } from "../../lib/dental/profile"
 import { variantFieldLabel } from "./odontogram-notation"
 

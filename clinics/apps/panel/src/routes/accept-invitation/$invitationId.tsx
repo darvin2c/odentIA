@@ -1,5 +1,5 @@
-import { Button } from "@odentia/ui"
-import { AuthCard, ErrorState, LoadingState } from "@odentia/ui-patterns"
+import { Button } from "@shared/ui"
+import { AuthCard, ErrorState, LoadingState } from "@shared/ui-patterns"
 import { createFileRoute, useNavigate, useParams } from "@tanstack/react-router"
 import { useEffect, useRef, useState } from "react"
 import { z } from "zod"

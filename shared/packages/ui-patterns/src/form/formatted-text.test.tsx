@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { FormattedText, FormattedTextEditor } from "@odentia/ui"
+import { FormattedText, FormattedTextEditor } from "@shared/ui"
 import { cleanup, render, screen, waitFor } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { useState } from "react"

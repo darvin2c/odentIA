@@ -4,9 +4,9 @@
  * cambios. Una fila por usuario, paciente, recurso y hora: deja traza de la
  * consulta sin multiplicarla por cada petición de la misma lectura.
  */
-import type { Db } from "@odentia/db"
-import { user } from "@odentia/db/schema/auth"
-import { clinicalAccessLog, patientRecordDownload } from "@odentia/db/schema/clinical"
+import type { Db } from "@clinics/db"
+import { user } from "@clinics/db/schema/auth"
+import { clinicalAccessLog, patientRecordDownload } from "@clinics/db/schema/clinical"
 import { and, desc, eq, isNotNull, sql } from "drizzle-orm"
 import { validation } from "./errors.js"
 import { requirePatient } from "./patients.js"

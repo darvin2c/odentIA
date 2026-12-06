@@ -1,4 +1,4 @@
-import { Button } from "@odentia/ui"
+import { Button } from "@shared/ui"
 import { CalendarDays, X } from "lucide-react"
 import { DatePickerButton } from "../date-picker-button.js"
 import {

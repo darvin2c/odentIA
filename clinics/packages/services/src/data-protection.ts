@@ -5,12 +5,12 @@
  * solo con lo que la clínica usa hoy: nada se escribe aquí. Lo mismo sale en
  * la pantalla y en el PDF para la autoridad.
  */
-import { DATA_PROCESSORS, type DataProcessor } from "@odentia/auth/data-processors"
-import { type ClinicalProduct, productWords } from "@odentia/clinical"
-import type { Db } from "@odentia/db"
-import { user } from "@odentia/db/schema/auth"
-import { auditEvent, orgProfile } from "@odentia/db/schema/org"
-import { processingAgreementAcceptance } from "@odentia/db/schema/workspace"
+import { DATA_PROCESSORS, type DataProcessor } from "@clinics/auth/data-processors"
+import { type ClinicalProduct, productWords } from "@clinics/clinical"
+import type { Db } from "@clinics/db"
+import { user } from "@clinics/db/schema/auth"
+import { auditEvent, orgProfile } from "@clinics/db/schema/org"
+import { processingAgreementAcceptance } from "@clinics/db/schema/workspace"
 import { desc, eq, sql } from "drizzle-orm"
 import { getAdminSettings } from "./agent-admin.js"
 import { getAgentConfig } from "./agentConfig.js"

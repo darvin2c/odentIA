@@ -19,7 +19,7 @@ import {
   KINSHIP,
   normalizePhone,
   validateDemographics,
-} from "@odentia/clinical"
+} from "@clinics/clinical"
 import { z } from "zod"
 
 export const CLINIC_IMPORT_VERSION = 1

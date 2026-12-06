@@ -17,7 +17,7 @@ import {
   DropdownMenuSubContent,
   DropdownMenuSubTrigger,
   DropdownMenuTrigger,
-} from "@odentia/ui"
+} from "@shared/ui"
 import { ArrowUpRight, Check, ChevronsUpDown } from "lucide-react"
 import { Fragment, type ReactNode } from "react"
 import { AppMark, placesCount } from "./also-have.js"

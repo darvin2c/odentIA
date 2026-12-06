@@ -6,7 +6,7 @@ import {
   ToolMessage,
 } from "@langchain/core/messages"
 import { tool } from "@langchain/core/tools"
-import { KAIROS_FALLBACK_TEXT, SALES_APP_NAMES } from "@odentia/services"
+import { KAIROS_FALLBACK_TEXT, SALES_APP_NAMES } from "@clinics/services"
 import { z } from "zod"
 import { reportReplyUse, withAiMeter } from "./ai-usage.js"
 import type { KairosChatModel, KairosUse } from "./kairos.js"

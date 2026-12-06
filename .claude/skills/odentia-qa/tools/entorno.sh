@@ -47,8 +47,8 @@ puertos() {
   # gestorIA: el arnés usa de G a G+3 (API, cuenta, web sin persona, Mercado Pago de mentira); después
   # la API del proxy y la web y la cuenta de cada persona.
   G=$((6000 + 10 * b)) GAPI=$((6000 + 10 * b + 4)) GROSA=$((6000 + 10 * b + 5)) GCROSA=$((6000 + 10 * b + 6))
-  GLUCIA=$((6000 + 10 * b + 7)) GCLUCIA=$((6000 + 10 * b + 8))
-  GESTORIA="$G $((G + 1)) $((G + 2)) $((G + 3)) $GAPI $GROSA $GCROSA $GLUCIA $GCLUCIA"
+  GLUCIA=$((6000 + 10 * b + 7)) GCLUCIA=$((6000 + 10 * b + 8)) GTIENDA=$((6000 + 10 * b + 9))
+  GESTORIA="$G $((G + 1)) $((G + 2)) $((G + 3)) $GAPI $GROSA $GCROSA $GLUCIA $GCLUCIA $GTIENDA"
   TODOS="$PROXY $API $WEB $PANEL $DENTAL $PG $S3 $S3C $SMTP $CORREO $GESTORIA"
 }
 
@@ -212,8 +212,8 @@ up() {
   cargar_env "$E"
   (
     cd "$REPO" || exit 1
-    pnpm --filter @odentia/db migrate || { sleep 10; pnpm --filter @odentia/db migrate; } || exit 1
-    pnpm --filter @odentia/db seed:diagnoses && pnpm --filter @odentia/db seed:procedures && pnpm --filter @odentia/services seed:dev
+    pnpm --filter @clinics/db migrate || { sleep 10; pnpm --filter @clinics/db migrate; } || exit 1
+    pnpm --filter @clinics/db seed:diagnoses && pnpm --filter @clinics/db seed:procedures && pnpm --filter @clinics/services seed:dev
   ) > "$R/semilla.log" 2>&1 || falla "la semilla falló ($R/semilla.log)"
 
   # El proxy propio, con la CA de siempre para que el navegador confíe.
@@ -315,7 +315,7 @@ up_gestoria() {
   echo "$b" > "$R/lugar"
   echo gestoria > "$R/sistemas"
   cat /proc/$$/winpid > "$R/pid" 2>/dev/null || echo $$ > "$R/pid"
-  echo "lugar $b: arnés $G, API $GAPI, Rosa $GROSA, Lucía $GLUCIA"
+  echo "lugar $b: arnés $G, API $GAPI, Rosa $GROSA, Lucía $GLUCIA, tienda en línea $GTIENDA"
 
   # El arnés anota sus contenedores para que down borre solo los suyos.
   (
@@ -361,6 +361,14 @@ up_gestoria() {
     (cd "$REPO/gestoria/apps/app" && GESTORIA_APP_CLIENT_DIR="$(cygpath -m "$R/web-${w%%:*}")" exec npx vite preview --host 127.0.0.1 --port "${w#*:}" --strictPort) \
       > "$R/preview-${w%%:*}.log" 2>&1 &
   done
+  # La tienda en línea (apps/storefront), como la ve la clienta: entra por <link>.localhost y
+  # habla con la API del arnés, sin persona.
+  local link
+  link=$($PR exec "$pg" psql -U postgres -d gestoria -qtAc \
+    "select name from store_link where store_id = '$tienda' and current" 2>/dev/null | tr -d '\r' | head -1)
+  [ -n "$link" ] || falla "la tienda de ejemplo no tiene link (seed-brand.ts)"
+  (cd "$REPO/gestoria/apps/storefront" && GESTORIA_API_URL="http://127.0.0.1:$G" \
+    exec npx astro dev --host 127.0.0.1 --port "$GTIENDA") > "$R/tienda.log" 2>&1 &
   node "$TOOLS/personas.mjs" "$G" "$((G + 1))" "$((G + 2))" "$GAPI" "rosa:$GROSA:$GCROSA" "lucia:$GLUCIA:$GCLUCIA" > "$R/personas.log" 2>&1 &
   local pendiente u
   for t in $(seq 1 60); do
@@ -369,6 +377,8 @@ up_gestoria() {
       # Como un navegador: la web solo devuelve la app a lo que se abre como página (`preview-as-files.ts`).
       case $(curl -s -o /dev/null -w "%{http_code}" --max-time 5 -H "Accept: text/html" "http://127.0.0.1:$u") in 2* | 3*) ;; *) pendiente="$pendiente $u" ;; esac
     done
+    # La tienda responde solo por el nombre de la tienda: en 127.0.0.1 a secas da 404.
+    case $(curl -s -o /dev/null -w "%{http_code}" --max-time 20 --resolve "$link.localhost:$GTIENDA:127.0.0.1" "http://$link.localhost:$GTIENDA/") in 2* | 3*) ;; *) pendiente="$pendiente tienda:$GTIENDA" ;; esac
     [ -z "$pendiente" ] && break
     sleep 2
   done
@@ -378,6 +388,7 @@ up_gestoria() {
     echo "Rosa (Dueño): http://127.0.0.1:$GROSA/tiendas/$tienda"
     echo "Lucía (Ventas): http://127.0.0.1:$GLUCIA/tiendas/$tienda"
     echo "API (por el proxy): http://127.0.0.1:$GAPI"
+    echo "Tienda en línea (la clienta, sin cuenta): http://$link.localhost:$GTIENDA"
     echo "cada dirección es siempre la misma persona: no usar /__como, «Cerrar sesión» ni la entrada con correo"
     echo "un enlace que la app arme con :$((G + 2)) es la web sin persona: cambiarlo por :$GROSA"
     echo "Sofi, la IA de fotos y la Ayuda con el modelo de prueba (la Ayuda solo contesta una pregunta exacta de su guía)"

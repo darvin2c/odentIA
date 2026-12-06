@@ -1,4 +1,4 @@
-import { agentTextsFor } from "@odentia/services"
+import { agentTextsFor } from "@clinics/services"
 import { describe, expect, it } from "vitest"
 import { hasAlarmSignal } from "./alarm.js"
 

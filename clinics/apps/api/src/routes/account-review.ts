@@ -1,12 +1,12 @@
-import type { AccountApp } from "@odentia/auth"
-import { verifySignedMessage } from "@odentia/auth/account-events"
-import type { Db } from "@odentia/db"
+import type { AccountApp } from "@clinics/auth"
+import { verifySignedMessage } from "@clinics/auth/account-events"
+import type { Db } from "@clinics/db"
 import {
   ACCOUNT_REVIEW_LIMIT,
   type AccountEventSender,
   type ReviewedAccount,
   reviewAccounts,
-} from "@odentia/services"
+} from "@clinics/services"
 import type { Context } from "hono"
 import { z } from "zod"
 import { errorBody } from "../lib/error.js"

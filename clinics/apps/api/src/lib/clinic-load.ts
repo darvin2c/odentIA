@@ -7,11 +7,11 @@
  * la conexión owner y el contexto de la clínica abierto, y con las mismas operaciones de
  * cada pantalla.
  */
-import { type ClinicalProduct, isClinicalProduct, productWords } from "@odentia/clinical"
-import { type Db, withOrgContext } from "@odentia/db"
-import { invitation, member, organization, user } from "@odentia/db/schema/auth"
-import { orgProfile } from "@odentia/db/schema/org"
-import { invitationTemplate, type Mailer } from "@odentia/mail"
+import { type ClinicalProduct, isClinicalProduct, productWords } from "@clinics/clinical"
+import { type Db, withOrgContext } from "@clinics/db"
+import { invitation, member, organization, user } from "@clinics/db/schema/auth"
+import { orgProfile } from "@clinics/db/schema/org"
+import { invitationTemplate, type Mailer } from "@shared/mail"
 import {
   type AdminActor,
   applyClinicImportBatch,
@@ -53,7 +53,7 @@ import {
   runClinicSetup,
   ServiceError,
   type Storage,
-} from "@odentia/services"
+} from "@clinics/services"
 import { and, eq } from "drizzle-orm"
 
 export interface ClinicLoadDeps {

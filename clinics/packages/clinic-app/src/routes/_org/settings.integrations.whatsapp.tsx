@@ -1,4 +1,4 @@
-import { EmptyState, ErrorState, PageHeader, SkeletonRegion, ViewTabs } from "@odentia/ui-patterns"
+import { EmptyState, ErrorState, PageHeader, SkeletonRegion, ViewTabs } from "@shared/ui-patterns"
 import { useQuery } from "@tanstack/react-query"
 import { createFileRoute } from "@tanstack/react-router"
 import { MessageCircle } from "lucide-react"

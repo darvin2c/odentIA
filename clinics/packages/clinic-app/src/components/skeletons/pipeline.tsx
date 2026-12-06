@@ -4,9 +4,9 @@
  * en el teléfono se cortan al borde igual que el tablero real, o la tabla de la
  * vista lista.
  */
-import { buttonVariants, Skeleton } from "@odentia/ui"
-import type { FilterDef } from "@odentia/ui-patterns"
-import { FilterBar, PageHeader, PageShell, SkeletonRegion, useListSearch, ViewTabs } from "@odentia/ui-patterns"
+import { buttonVariants, Skeleton } from "@shared/ui"
+import type { FilterDef } from "@shared/ui-patterns"
+import { FilterBar, PageHeader, PageShell, SkeletonRegion, useListSearch, ViewTabs } from "@shared/ui-patterns"
 import { Columns3, List } from "lucide-react"
 import type { ComponentProps } from "react"
 import { useCan, usePermission } from "../../lib/crm"

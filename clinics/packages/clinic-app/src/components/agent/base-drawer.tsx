@@ -1,5 +1,5 @@
-import { Badge } from "@odentia/ui"
-import { FormDrawer, useAppForm, useFormSurface } from "@odentia/ui-patterns"
+import { Badge } from "@shared/ui"
+import { FormDrawer, useAppForm, useFormSurface } from "@shared/ui-patterns"
 import { useStore } from "@tanstack/react-form"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { Lock } from "lucide-react"

@@ -8,9 +8,9 @@ import {
   PopoverContent,
   PopoverTrigger,
   useIsMobile,
-} from "@odentia/ui"
-import { ToggleGroup, ToggleGroupItem } from "@odentia/ui/components/toggle-group"
-import { DetailDrawer, ErrorState, submitErrorMessage } from "@odentia/ui-patterns"
+} from "@shared/ui"
+import { ToggleGroup, ToggleGroupItem } from "@shared/ui/components/toggle-group"
+import { DetailDrawer, ErrorState, submitErrorMessage } from "@shared/ui-patterns"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { Check, ChevronUp, CircleAlert, Info, RotateCcw, Store } from "lucide-react"
 import { type ReactNode, useEffect, useMemo, useState } from "react"

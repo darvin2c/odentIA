@@ -1,5 +1,5 @@
-import { withOrgContext } from "@odentia/db"
-import { listPipelines, renameStage } from "@odentia/services"
+import { withOrgContext } from "@clinics/db"
+import { listPipelines, renameStage } from "@clinics/services"
 import { type Context, Hono } from "hono"
 import { z } from "zod"
 import { canAccess, orgContextOf } from "../lib/context.js"

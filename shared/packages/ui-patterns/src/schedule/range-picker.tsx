@@ -10,7 +10,7 @@
  * es el servicio.
  */
 
-import { cn } from "@odentia/ui"
+import { cn } from "@shared/ui"
 import * as React from "react"
 
 import { clipRanges, dayRangeOf, isCovered, type MinuteRange, windowCovering } from "./occupancy.js"

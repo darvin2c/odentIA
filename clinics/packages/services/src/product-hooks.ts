@@ -15,9 +15,9 @@ import {
   type SuggestedConsentTemplate,
   type VitalSignKey,
   type WithoutDiseaseRule,
-} from "@odentia/clinical"
-import type { Db } from "@odentia/db"
-import type { DictationKind } from "@odentia/db/schema/clinical"
+} from "@clinics/clinical"
+import type { Db } from "@clinics/db"
+import type { DictationKind } from "@clinics/db/schema/clinical"
 import type { SQL } from "drizzle-orm"
 import type { z } from "zod"
 import type { FormSchemaDef } from "./clinical-forms.js"
@@ -331,7 +331,7 @@ export function answeredOf(group: Record<string, unknown> | undefined): Record<s
 
 /**
  * El embarazo de una entrevista que se va a guardar, en la forma común con su
- * fecha (`checkInterviewPregnancy` de `@odentia/clinical`). El error va a su
+ * fecha (`checkInterviewPregnancy` de `@clinics/clinical`). El error va a su
  * dato, con el nombre que tiene en el cuerpo (`anamnesis.answers.…`).
  */
 export function checkedPregnancy(answers: Record<string, unknown>, today: string): Record<string, unknown> {

@@ -1,4 +1,4 @@
-import { internationalText } from "@odentia/ui-patterns"
+import { internationalText } from "@shared/ui-patterns"
 import { Globe, Instagram, Mail, MessageCircle, Send, type LucideIcon } from "lucide-react"
 
 const channels: Record<string, { label: string; icon: LucideIcon }> = {

@@ -12,7 +12,7 @@
  * D4, ADR 0094).
  */
 
-import { CLINICAL_PRODUCTS } from "@odentia/clinical"
+import { CLINICAL_PRODUCTS } from "@clinics/clinical"
 import {
   Badge,
   Button,
@@ -21,8 +21,8 @@ import {
   TabsList,
   TabsTrigger,
   toast,
-} from "@odentia/ui"
-import { ConfirmDialog, ErrorState, PageShell, submitErrorMessage } from "@odentia/ui-patterns"
+} from "@shared/ui"
+import { ConfirmDialog, ErrorState, PageShell, submitErrorMessage } from "@shared/ui-patterns"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { createFileRoute, Link, redirect, useNavigate } from "@tanstack/react-router"
 import { useState } from "react"

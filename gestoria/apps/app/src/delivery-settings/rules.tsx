@@ -1,5 +1,5 @@
-import { FieldGroup } from "@odentia/ui"
-import { FormDrawer, RadioChips, useAppForm, useFormSurface } from "@odentia/ui-patterns"
+import { FieldGroup } from "@shared/ui"
+import { FormDrawer, RadioChips, useAppForm, useFormSurface } from "@shared/ui-patterns"
 import { AlertTriangle } from "lucide-react"
 import { useId, useState } from "react"
 import { z } from "zod"

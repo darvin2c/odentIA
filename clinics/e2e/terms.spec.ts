@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto"
-import { account, user } from "@odentia/db/schema/auth"
+import { account, user } from "@clinics/db/schema/auth"
 import { eq, sql } from "drizzle-orm"
 import { PANEL, panelPattern, tenant, tenantPattern } from "./env"
 import { api, expect, test } from "./fixtures"

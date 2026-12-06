@@ -1,5 +1,5 @@
-import { Badge, Button, ScrollArea, Spinner } from "@odentia/ui"
-import { DataRefreshMarker, EmptyState, personInitials, SkeletonRegion } from "@odentia/ui-patterns"
+import { Badge, Button, ScrollArea, Spinner } from "@shared/ui"
+import { DataRefreshMarker, EmptyState, personInitials, SkeletonRegion } from "@shared/ui-patterns"
 import { Bot } from "lucide-react"
 import { type ReactNode, useId, useState } from "react"
 import { ConversationRowsSkeleton } from "../skeletons/inbox"

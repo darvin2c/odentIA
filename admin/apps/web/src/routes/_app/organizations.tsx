@@ -5,7 +5,7 @@
  * «Dar de alta» en la ficha del cliente. Queda como ruta que solo redirige:
  * hay enlaces guardados con ella.
  */
-import { isClinicalProduct } from "@odentia/clinical"
+import { isClinicalProduct } from "@clinics/clinical"
 import { createFileRoute, redirect } from "@tanstack/react-router"
 import { ClientsPageSkeleton } from "../../components/skeletons/clients"
 import { clientsSearchOf } from "../../lib/list-search"

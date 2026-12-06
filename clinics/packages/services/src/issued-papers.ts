@@ -1,4 +1,4 @@
-import { isReadOnlyRequest } from "@odentia/db"
+import { isReadOnlyRequest } from "@clinics/db"
 /**
  * Lo emitido no cambia (ADR 0132). Receta, orden, descanso y hoja de atención se guardan como PDF una
  * sola vez, con su huella, y desde ahí se sirve ese archivo: verlo, enviarlo y
@@ -7,8 +7,8 @@ import { isReadOnlyRequest } from "@odentia/db"
  * vez que se abre. El consentimiento sigue su camino propio (`consent-pdf.ts`).
  */
 import { createHash } from "node:crypto"
-import type { Db } from "@odentia/db"
-import { issuedPaper } from "@odentia/db/schema/clinical-forms"
+import type { Db } from "@clinics/db"
+import { issuedPaper } from "@clinics/db/schema/clinical-forms"
 import { and, eq } from "drizzle-orm"
 import type { PaperContext } from "./clinical-papers.js"
 import { documentCheckUrl, patientInitials } from "./document-check.js"

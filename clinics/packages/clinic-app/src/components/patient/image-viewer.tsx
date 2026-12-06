@@ -1,5 +1,5 @@
-import { Button, Field, FieldLabel, Slider } from "@odentia/ui"
-import { ViewTabs } from "@odentia/ui-patterns"
+import { Button, Field, FieldLabel, Slider } from "@shared/ui"
+import { ViewTabs } from "@shared/ui-patterns"
 import { useId, useState } from "react"
 import { sliderValue } from "../../lib/view-transform"
 

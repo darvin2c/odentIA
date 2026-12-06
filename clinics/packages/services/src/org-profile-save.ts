@@ -7,9 +7,9 @@
  * Una clínica que nace (todavía sin ninguna sede) se enciende entera al guardar sus
  * datos (ADR 0141), con sus especialidades y sus consentimientos del país.
  */
-import type { ClinicalProduct } from "@odentia/clinical"
-import type { Db } from "@odentia/db"
-import { auditEvent, branch, orgProfile } from "@odentia/db/schema/org"
+import type { ClinicalProduct } from "@clinics/clinical"
+import type { Db } from "@clinics/db"
+import { auditEvent, branch, orgProfile } from "@clinics/db/schema/org"
 import { eq } from "drizzle-orm"
 import { ensureClinicConsents } from "./clinical-forms.js"
 import { ensureClinicForms } from "./consultation-forms.js"

@@ -6,7 +6,7 @@ import {
   DropdownMenuTrigger,
   FieldError,
   Skeleton,
-} from "@odentia/ui"
+} from "@shared/ui"
 import {
   addDays,
   DataRefreshMarker,
@@ -32,7 +32,7 @@ import {
   weekDates,
   withFieldGroup,
   zonedDateOf,
-} from "@odentia/ui-patterns"
+} from "@shared/ui-patterns"
 import { useQuery } from "@tanstack/react-query"
 import { CalendarDays, ChevronDown } from "lucide-react"
 import * as React from "react"

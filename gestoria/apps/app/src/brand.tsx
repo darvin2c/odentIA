@@ -1,11 +1,11 @@
-import { Button, cn, Input, toast } from "@odentia/ui"
+import { Button, cn, Input, toast } from "@shared/ui"
 import {
   type BrandPalette,
   brandColorName,
   brandPalette,
   dominantColors,
   normalizeBrandColor,
-} from "@odentia/ui/lib/brand-color"
+} from "@shared/ui/lib/brand-color"
 import {
   ConfirmDialog,
   DetailDrawer,
@@ -22,7 +22,7 @@ import {
   useFormSurface,
   useIconSidebarWhileMounted,
   ViewTabs,
-} from "@odentia/ui-patterns"
+} from "@shared/ui-patterns"
 import { useStore } from "@tanstack/react-form"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import {

@@ -7,9 +7,9 @@
  * clínica: lo que ya pasó con el valor de cada cobro y cada gasto, y lo que se debe
  * por moneda, con un total aproximado al cambio de hoy.
  */
-import { currencyWord, formatExchangeRateInput, formatMoney } from "@odentia/clinical"
-import { Button, cn, Table, TableBody, TableCell, TableHead, TableHeader, TableRow, toast } from "@odentia/ui"
-import { ColumnChart, EmptyState, ShareBar, SkeletonRegion, WaterfallChart, type WaterfallStep } from "@odentia/ui-patterns"
+import { currencyWord, formatExchangeRateInput, formatMoney } from "@clinics/clinical"
+import { Button, cn, Table, TableBody, TableCell, TableHead, TableHeader, TableRow, toast } from "@shared/ui"
+import { ColumnChart, EmptyState, ShareBar, SkeletonRegion, WaterfallChart, type WaterfallStep } from "@shared/ui-patterns"
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { Link, useNavigate } from "@tanstack/react-router"
 import { AlertTriangle, ArrowDown, Bot } from "lucide-react"

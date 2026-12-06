@@ -1,24 +1,24 @@
 import { randomUUID } from "node:crypto"
-import type { ChannelAdapter, NormalizedInbound } from "@odentia/channels"
-import { withOrgContext } from "@odentia/db"
-import { appointment, scheduleRoom } from "@odentia/db/schema/agenda"
-import { agentProposal } from "@odentia/db/schema/agent"
-import { automationJob } from "@odentia/db/schema/automation"
+import type { ChannelAdapter, NormalizedInbound } from "@shared/channels"
+import { withOrgContext } from "@clinics/db"
+import { appointment, scheduleRoom } from "@clinics/db/schema/agenda"
+import { agentProposal } from "@clinics/db/schema/agent"
+import { automationJob } from "@clinics/db/schema/automation"
 import {
   encounter,
   encounterDictationSuggestion,
   patientContact,
   treatmentPlanItem,
-} from "@odentia/db/schema/clinical"
-import { conversation } from "@odentia/db/schema/crm"
-import { branch } from "@odentia/db/schema/org"
-import { reportQuestion } from "@odentia/db/schema/reports"
+} from "@clinics/db/schema/clinical"
+import { conversation } from "@clinics/db/schema/crm"
+import { branch } from "@clinics/db/schema/org"
+import { reportQuestion } from "@clinics/db/schema/reports"
 import {
   saasAction,
   saasPlan,
   saasSubscription,
   storageUsageDay,
-} from "@odentia/db/schema/saas-billing"
+} from "@clinics/db/schema/saas-billing"
 import { and, eq, sql } from "drizzle-orm"
 import { beforeAll, describe, expect, it } from "vitest"
 import { recordAgentRun } from "./agent-operations.js"

@@ -9,13 +9,13 @@
  * abren el contexto. Dinero en enteros de la unidad menor, moneda ISO 4217.
  * Sin pasarela ni precios en código: los planes y métodos los configura admin.
  */
-import { BASE_PRODUCT, type ClinicalProduct, isClinicalProduct, productWords } from "@odentia/clinical"
-import type { Db } from "@odentia/db"
-import type { MailBrand, MailTemplate } from "@odentia/mail"
-import { agentRunLedger } from "@odentia/db/schema/agent"
-import { isSaasAccountExternalApp as isExternalApp, type SaasAccountExternalApp, saasAccount } from "@odentia/db/schema/admin-accounts"
-import { member, organization, user } from "@odentia/db/schema/auth"
-import { auditEvent, orgProfile } from "@odentia/db/schema/org"
+import { BASE_PRODUCT, type ClinicalProduct, isClinicalProduct, productWords } from "@clinics/clinical"
+import type { Db } from "@clinics/db"
+import type { MailBrand, MailTemplate } from "@shared/mail"
+import { agentRunLedger } from "@clinics/db/schema/agent"
+import { isSaasAccountExternalApp as isExternalApp, type SaasAccountExternalApp, saasAccount } from "@clinics/db/schema/admin-accounts"
+import { member, organization, user } from "@clinics/db/schema/auth"
+import { auditEvent, orgProfile } from "@clinics/db/schema/org"
 import {
   type SaasChargeStatus,
   type SaasPaymentStatus,
@@ -32,7 +32,7 @@ import {
   saasSellerCommission,
   saasSubscription,
   storageUsageDay,
-} from "@odentia/db/schema/saas-billing"
+} from "@clinics/db/schema/saas-billing"
 import { and, asc, desc, eq, gt, gte, inArray, isNotNull, isNull, lt, lte, or, sql } from "drizzle-orm"
 import { externalAccountOf } from "./app-accounts.js"
 import { invalidField, isUniqueViolation, notFound, ServiceError, validation } from "./errors.js"

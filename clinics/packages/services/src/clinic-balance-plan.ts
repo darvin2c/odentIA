@@ -10,7 +10,7 @@
  * Este archivo no toca la base.
  */
 import { createHash } from "node:crypto"
-import { DOC_TYPES } from "@odentia/clinical"
+import { DOC_TYPES } from "@clinics/clinical"
 import { z } from "zod"
 import { foldName } from "./clinic-import-plan.js"
 import { DATE_FORMATS, findHeaderRow, type PrepareSource, readDate } from "./clinic-import-prepare.js"

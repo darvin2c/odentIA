@@ -1,4 +1,4 @@
-import { currencyFractionDigits, type FinishControl, type PatientGuide } from "@odentia/clinical"
+import { currencyFractionDigits, type FinishControl, type PatientGuide } from "@clinics/clinical"
 import { apiFetch } from "./api"
 import { appWords } from "./product-words"
 import { amountFromCents } from "./workspace"

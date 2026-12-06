@@ -4,7 +4,7 @@
  * perfil profesional, documento con su país emisor, dirección internacional y
  * seguro con un tipo general. Lo que cambia con el país y solo es de un
  * producto (el odontograma oficial, las especialidades) vive en el paquete de
- * ese producto: `dentalProfileFor` de `@odentia/dental` (ADR 0079). Lo que solo vale en
+ * ese producto: `dentalProfileFor` de `@clinics/dental` (ADR 0079). Lo que solo vale en
  * un país se enciende solo por el país que la clínica eligió en «Datos de la
  * clínica» (`org_profile.country_code`, ISO 3166-1 alfa-2): no hay interruptor
  * ni paso de configuración.
@@ -269,7 +269,7 @@ const PERU_REGIONS: readonly RegionOption[] = [
  * RENIEC (DNI, CNV) y Migraciones (CE); el RUC de la SUNAT como documento
  * tributario; SIS y EsSalud como seguros públicos y las EPS como privados (Ley
  * 26790). Lo dental del país (NTS 188, COP, especialidades) está en
- * `dentalProfileFor` de `@odentia/dental` (ADR 0079).
+ * `dentalProfileFor` de `@clinics/dental` (ADR 0079).
  */
 const PERU: Omit<ClinicalCountryProfile, "country"> = {
   documentTypes: [

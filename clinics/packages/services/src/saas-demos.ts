@@ -1,9 +1,9 @@
 import { randomInt, randomUUID } from "node:crypto"
-import { CLINICAL_PRODUCTS, type ClinicalProduct } from "@odentia/clinical"
-import { DEMO_STORE_KINDS } from "@odentia/contract"
-import type { Db } from "@odentia/db"
-import { saasAccount } from "@odentia/db/schema/admin-accounts"
-import { adminStaff } from "@odentia/db/schema/admin-core"
+import { CLINICAL_PRODUCTS, type ClinicalProduct } from "@clinics/clinical"
+import { DEMO_STORE_KINDS } from "@shared/contract"
+import type { Db } from "@clinics/db"
+import { saasAccount } from "@clinics/db/schema/admin-accounts"
+import { adminStaff } from "@clinics/db/schema/admin-core"
 import {
   DEMO_MONTHS,
   DEMO_SIZES,
@@ -11,11 +11,11 @@ import {
   type DemoSize,
   type DemoStatus,
   saasDemo,
-} from "@odentia/db/schema/admin-demos"
-import { appointment } from "@odentia/db/schema/agenda"
-import { organization, session, user } from "@odentia/db/schema/auth"
-import { clinicalFollowUp } from "@odentia/db/schema/clinical"
-import { conversation, crmTask } from "@odentia/db/schema/crm"
+} from "@clinics/db/schema/admin-demos"
+import { appointment } from "@clinics/db/schema/agenda"
+import { organization, session, user } from "@clinics/db/schema/auth"
+import { clinicalFollowUp } from "@clinics/db/schema/clinical"
+import { conversation, crmTask } from "@clinics/db/schema/crm"
 import { and, desc, eq, gte, inArray, lt, or, sql } from "drizzle-orm"
 import { type AdminActor, writeAdminAudit } from "./admin-core.js"
 import {

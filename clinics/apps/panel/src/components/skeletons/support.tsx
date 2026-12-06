@@ -1,6 +1,6 @@
 /** Soporte de la cuenta (`routes/_app/support.tsx`): pedir ayuda, tus casos y la conversación. */
-import { Button, Skeleton } from "@odentia/ui"
-import { AccountCasesSkeleton } from "@odentia/ui-patterns"
+import { Button, Skeleton } from "@shared/ui"
+import { AccountCasesSkeleton } from "@shared/ui-patterns"
 import { PageLoading } from "./page-loading"
 
 export function AccountSupportPageSkeleton() {

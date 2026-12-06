@@ -1,6 +1,6 @@
 /**
  * Vuelve a escribir las plantillas en blanco de las guías en la web
- * (`apps/web/public/guias/`): `pnpm --filter @odentia/services plantillas`.
+ * (`apps/web/public/guias/`): `pnpm --filter @clinics/services plantillas`.
  * Hay que correrlo cuando cambia el dibujo de la hoja o de la plantilla; la prueba
  * `blank-sheets.test.ts` avisa si quedaron viejas.
  *

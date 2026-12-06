@@ -5,9 +5,9 @@
  * contenido: viaja con `patients.write`, como «Faltan datos», sin un permiso nuevo y sin tocar lo
  * clínico (`clinical.alerts` sigue siendo la única excepción, y solo con las alergias).
  */
-import type { Db } from "@odentia/db"
-import { patientHealthDeclaration } from "@odentia/db/schema/clinical"
-import { appointmentVisitAnswer } from "@odentia/db/schema/clinical-forms"
+import type { Db } from "@clinics/db"
+import { patientHealthDeclaration } from "@clinics/db/schema/clinical"
+import { appointmentVisitAnswer } from "@clinics/db/schema/clinical-forms"
 import { and, desc, eq, gt, inArray, sql } from "drizzle-orm"
 import { getPatientHealth } from "./clinical.js"
 import { healthCheckOf } from "./health-check.js"

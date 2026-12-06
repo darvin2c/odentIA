@@ -1,4 +1,4 @@
-import { cn } from "@odentia/ui"
+import { cn } from "@shared/ui"
 import { X } from "lucide-react"
 import { common } from "../common.js"
 import type { FilterDef, FilterTone } from "./filter-def.js"

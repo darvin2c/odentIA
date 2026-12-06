@@ -43,10 +43,10 @@ COPY gestoria/apps/app/package.json gestoria/apps/app/
 COPY gestoria/packages/db/package.json gestoria/packages/db/
 COPY gestoria/e2e/package.json gestoria/e2e/
 # Instalación filtrada: solo lo que necesitan la API y el worker para ejecutar los paquetes
-# fuente TS (las migraciones viven en @odentia/db, que los dos usan).
+# fuente TS (las migraciones viven en @clinics/db, que los dos usan).
 RUN pnpm install --frozen-lockfile \
-  --filter @odentia/api... \
-  --filter @odentia/worker...
+  --filter @clinics/api... \
+  --filter @clinics/worker...
 
 FROM deps AS build
 COPY . .
@@ -56,10 +56,10 @@ COPY . .
 # en `dependencies`. Mismos filtros que la instalación de arriba.
 # scripts/smoke-image.sh (en CI) arranca cada servicio de la imagen podada.
 RUN pnpm install --prod --frozen-lockfile --offline --ignore-scripts \
-  --filter @odentia/api... \
-  --filter @odentia/worker...
+  --filter @clinics/api... \
+  --filter @clinics/worker...
 
 FROM base AS runtime
 ENV NODE_ENV=production
 COPY --from=build /app /app
-CMD ["pnpm", "--filter", "@odentia/api", "start"]
+CMD ["pnpm", "--filter", "@clinics/api", "start"]

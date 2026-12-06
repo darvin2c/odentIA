@@ -2,7 +2,7 @@ import { useOrgProfile } from "./org"
 import { appWords } from "./product-words"
 
 /**
- * Los nombres de los agentes (issue 183), los mismos que `@odentia/services`
+ * Los nombres de los agentes (issue 183), los mismos que `@clinics/services`
  * (`agent-names.ts`). En el código siguen sus ids de rol; lo que se ve dice el
  * nombre. El de recepción lo elige cada clínica y vale solo para ella: se lee
  * con `useReceptionName`. Clío, Argos y Ariadna son fijos.

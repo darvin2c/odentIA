@@ -1,5 +1,5 @@
-import { Badge, Button, Collapsible, CollapsibleContent, CollapsibleTrigger, cn, useIsMobile } from "@odentia/ui"
-import { AgentSurface, EmptyState, ErrorState, PageHeader, PageShell, RowActions, submitErrorMessage, SkeletonRegion } from "@odentia/ui-patterns"
+import { Badge, Button, Collapsible, CollapsibleContent, CollapsibleTrigger, cn, useIsMobile } from "@shared/ui"
+import { AgentSurface, EmptyState, ErrorState, PageHeader, PageShell, RowActions, submitErrorMessage, SkeletonRegion } from "@shared/ui-patterns"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { createFileRoute, useNavigate } from "@tanstack/react-router"
 import { Check, ChevronRight } from "lucide-react"

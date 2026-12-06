@@ -1,4 +1,4 @@
-import { type ClinicalProduct, isClinicalProduct } from "@odentia/clinical"
+import { type ClinicalProduct, isClinicalProduct } from "@clinics/clinical"
 
 /*
  * Lo que Hoy, Kairós, Reportes y Demos leen de la dirección. Como en

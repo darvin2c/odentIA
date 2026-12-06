@@ -1,5 +1,5 @@
-import { Button, buttonVariants } from "@odentia/ui"
-import { DetailDrawer } from "@odentia/ui-patterns"
+import { Button, buttonVariants } from "@shared/ui"
+import { DetailDrawer } from "@shared/ui-patterns"
 import { useQuery } from "@tanstack/react-query"
 import { Link } from "@tanstack/react-router"
 import { apiFetch } from "../../lib/api"

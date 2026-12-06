@@ -1,11 +1,11 @@
-import { visitAnswerLine, visitPainWords } from "@odentia/clinical"
+import { visitAnswerLine, visitPainWords } from "@clinics/clinical"
 import { activeOrgLocale, activeOrgTimeZone } from "./locale"
 import type { VisitAnswerView } from "./patients"
 
 /**
  * Cómo se dice lo que la persona contó antes de su cita (mesa del 13 nov, entrega 8), igual en
  * la Consulta de la atención, la atención firmada y la Historia: quién lo contó, cuándo y por dónde, y quién lo
- * vio al atender. Lo que contó, con `visitAnswerLine` de `@odentia/clinical`.
+ * vio al atender. Lo que contó, con `visitAnswerLine` de `@clinics/clinical`.
  */
 
 /** «13 nov», en la zona de la clínica. */

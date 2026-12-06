@@ -1,4 +1,4 @@
-import { hourLabel } from "@odentia/ui-patterns"
+import { hourLabel } from "@shared/ui-patterns"
 import { upperFirst } from "./product-words"
 
 /**

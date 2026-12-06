@@ -1,8 +1,8 @@
-import type { Db } from "@odentia/db"
+import type { Db } from "@clinics/db"
 import { productHooks } from "./products.js"
-import { imagingMeasurement, imagingStudy, imagingStudyFile, patientDocument } from "@odentia/db/schema/clinical"
-import { user } from "@odentia/db/schema/auth"
-import { auditEvent } from "@odentia/db/schema/org"
+import { imagingMeasurement, imagingStudy, imagingStudyFile, patientDocument } from "@clinics/db/schema/clinical"
+import { user } from "@clinics/db/schema/auth"
+import { auditEvent } from "@clinics/db/schema/org"
 import { and, asc, count, desc, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm"
 import {
   getPatientDocument,

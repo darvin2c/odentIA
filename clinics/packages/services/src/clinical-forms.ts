@@ -1,4 +1,4 @@
-import { ATTENDING_ROLES, canAttend } from "@odentia/auth/permissions"
+import { ATTENDING_ROLES, canAttend } from "@clinics/auth/permissions"
 import {
   BUDGET_SIGN_DECLARATION,
   BUDGET_SIGNATURE_NOTE,
@@ -19,10 +19,10 @@ import {
   parsePersonalRisks,
   type SuggestedConsentTemplate,
   typedIdentityDocument,
-} from "@odentia/clinical"
-import { type Db, withOrgContext } from "@odentia/db"
-import { appointment } from "@odentia/db/schema/agenda"
-import { member, user } from "@odentia/db/schema/auth"
+} from "@clinics/clinical"
+import { type Db, withOrgContext } from "@clinics/db"
+import { appointment } from "@clinics/db/schema/agenda"
+import { member, user } from "@clinics/db/schema/auth"
 import {
   diagnosisCatalog,
   encounter,
@@ -41,7 +41,7 @@ import {
   treatmentBudget,
   treatmentPlanItem,
   treatmentTemplate,
-} from "@odentia/db/schema/clinical"
+} from "@clinics/db/schema/clinical"
 import {
   clinicalFormAddendum,
   clinicalFormResponse,
@@ -53,9 +53,9 @@ import {
   consentTemplateService,
   orgSpecialty,
   professionalSpecialty,
-} from "@odentia/db/schema/clinical-forms"
-import { contact, crmTask } from "@odentia/db/schema/crm"
-import { auditEvent, orgProfile } from "@odentia/db/schema/org"
+} from "@clinics/db/schema/clinical-forms"
+import { contact, crmTask } from "@clinics/db/schema/crm"
+import { auditEvent, orgProfile } from "@clinics/db/schema/org"
 import {
   and,
   asc,
@@ -3151,7 +3151,7 @@ export async function createConsentDocument(
  * de su ficha (medicación, enfermedades con código y alergias) y del procedimiento. El procedimiento
  * lo dice la plantilla sugerida del producto con esa clave (`riskProfile`), y su servicio si es una
  * cirugía (la exodoncia, el implante, la cirugía oral, periapical o periodontal, por
- * `extractionServiceIds`). La regla es `consentPersonalRisks` de `@odentia/clinical`.
+ * `extractionServiceIds`). La regla es `consentPersonalRisks` de `@clinics/clinical`.
  */
 async function proposedPersonalRisks(
   tx: Db,

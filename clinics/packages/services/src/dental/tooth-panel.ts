@@ -7,9 +7,9 @@
  * (`addOdontogramEntries`, `addEncounterDiagnosis`, `addPlanItem`): aquí no
  * hay otra regla de hallazgos, diagnósticos ni planes.
  */
-import { isDiagnosisSystem, normalizeDiagnosisCode } from "@odentia/clinical"
-import type { Db } from "@odentia/db"
-import { type FindingDetails, findingDefinition, isValidTooth } from "@odentia/dental"
+import { isDiagnosisSystem, normalizeDiagnosisCode } from "@clinics/clinical"
+import type { Db } from "@clinics/db"
+import { type FindingDetails, findingDefinition, isValidTooth } from "@clinics/dental"
 import { findDiagnosisCode, findingDiagnosisCode, orgDiagnosisSystem } from "../diagnosis-codes.js"
 import { addEncounterDiagnosis } from "../encounter-diagnoses.js"
 import { invalidField } from "../errors.js"

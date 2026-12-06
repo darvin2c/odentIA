@@ -6,9 +6,9 @@
  * su identidad (`PatientRow`), para que quien lee un paciente no tenga que
  * saber dónde vive cada dato.
  */
-import type { Db } from "@odentia/db"
-import { patient } from "@odentia/db/schema/clinical"
-import { contact } from "@odentia/db/schema/crm"
+import type { Db } from "@clinics/db"
+import { patient } from "@clinics/db/schema/clinical"
+import { contact } from "@clinics/db/schema/crm"
 import { and, eq, getTableColumns, type SQL } from "drizzle-orm"
 import { alias } from "drizzle-orm/pg-core"
 

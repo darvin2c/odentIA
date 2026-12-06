@@ -1,5 +1,5 @@
 import { cloudflare } from "@cloudflare/vite-plugin"
-import { clinicAppAliases, clinicAppWorkerStubs } from "@odentia/clinic-app/vite"
+import { clinicAppAliases, clinicAppWorkerStubs } from "@clinics/clinic-app/vite"
 import tailwindcss from "@tailwindcss/vite"
 import { tanstackStart } from "@tanstack/react-start/plugin/vite"
 import { layout, physical, rootRoute } from "@tanstack/virtual-file-routes"
@@ -7,7 +7,7 @@ import viteReact from "@vitejs/plugin-react"
 import { defineConfig } from "vite"
 
 /**
- * La app de vistIA: las páginas comunes de @odentia/clinic-app (ADR 0086) con
+ * La app de vistIA: las páginas comunes de @clinics/clinic-app (ADR 0086) con
  * su raíz (nombre, ícono y color). Aún no tiene páginas propias.
  */
 const COMMON_ROUTES = "../../../../packages/clinic-app/src/routes"

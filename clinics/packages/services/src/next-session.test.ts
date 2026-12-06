@@ -6,9 +6,9 @@
  * primero y lo dice).
  */
 import { randomUUID } from "node:crypto"
-import { scheduleRoom } from "@odentia/db/schema/agenda"
-import { clinicalFollowUp, encounter, serviceCatalog, treatmentPlanItem, treatmentTemplate } from "@odentia/db/schema/clinical"
-import { branch } from "@odentia/db/schema/org"
+import { scheduleRoom } from "@clinics/db/schema/agenda"
+import { clinicalFollowUp, encounter, serviceCatalog, treatmentPlanItem, treatmentTemplate } from "@clinics/db/schema/clinical"
+import { branch } from "@clinics/db/schema/org"
 import { eq, sql } from "drizzle-orm"
 import { expect, it } from "vitest"
 import { createAppointment } from "./appointments.js"

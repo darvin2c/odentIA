@@ -1,4 +1,4 @@
-import { Field, FieldDescription, FieldLabel } from "@odentia/ui"
+import { Field, FieldDescription, FieldLabel } from "@shared/ui"
 import type { Meta, StoryObj } from "@storybook/react"
 import * as React from "react"
 import { DatePickerButton } from "../date-picker-button.js"

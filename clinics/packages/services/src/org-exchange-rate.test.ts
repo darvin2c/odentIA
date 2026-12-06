@@ -4,11 +4,11 @@
  * precio de un servicio se elige entre las dos, sin conservar el número.
  */
 import { randomUUID } from "node:crypto"
-import { type Db, withOrgContext } from "@odentia/db"
-import { user } from "@odentia/db/schema/auth"
-import { serviceCatalog } from "@odentia/db/schema/clinical"
-import { product } from "@odentia/db/schema/inventory"
-import { auditEvent, orgProfile } from "@odentia/db/schema/org"
+import { type Db, withOrgContext } from "@clinics/db"
+import { user } from "@clinics/db/schema/auth"
+import { serviceCatalog } from "@clinics/db/schema/clinical"
+import { product } from "@clinics/db/schema/inventory"
+import { auditEvent, orgProfile } from "@clinics/db/schema/org"
 import { and, eq } from "drizzle-orm"
 import { expect, it } from "vitest"
 import {

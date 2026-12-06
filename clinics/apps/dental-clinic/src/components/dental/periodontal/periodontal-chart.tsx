@@ -5,8 +5,8 @@
  * borde de la encía, la azul el fondo de la bolsa y lo sombreado, la bolsa.
  * Pasar sobre un sitio dice sus medidas; clic o Enter en una pieza la elige.
  */
-import { attachmentLoss, PERIODONTAL_SITE_WORDS, type PeriodontalToothRecord } from "@odentia/dental"
-import { cn, ScrollArea } from "@odentia/ui"
+import { attachmentLoss, PERIODONTAL_SITE_WORDS, type PeriodontalToothRecord } from "@clinics/dental"
+import { cn, ScrollArea } from "@shared/ui"
 import { useEffect, useMemo, useRef, useState } from "react"
 import { innerName, isUpper, MM, PlaqueTooth, rightSide, ToothShape } from "./anatomy"
 

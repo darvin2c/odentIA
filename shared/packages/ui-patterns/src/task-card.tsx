@@ -1,4 +1,4 @@
-import { Button, cn } from "@odentia/ui"
+import { Button, cn } from "@shared/ui"
 import { Check, UserRound } from "lucide-react"
 import type * as React from "react"
 

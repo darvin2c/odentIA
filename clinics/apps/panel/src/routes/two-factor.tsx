@@ -1,4 +1,4 @@
-import { Button, FieldGroup, Input } from "@odentia/ui"
+import { Button, FieldGroup, Input } from "@shared/ui"
 import {
   AuthSplit,
   SubmitButton,
@@ -7,7 +7,7 @@ import {
   useAppForm,
   useFormSubmit,
   useFormSubmitError,
-} from "@odentia/ui-patterns"
+} from "@shared/ui-patterns"
 import { createFileRoute, Link, useNavigate, useSearch } from "@tanstack/react-router"
 import { useState } from "react"
 import { z } from "zod"

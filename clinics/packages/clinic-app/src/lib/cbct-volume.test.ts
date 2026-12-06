@@ -1,5 +1,5 @@
-import { encodeDemoCtSlice } from "@odentia/clinical"
-import { generateCbctPhantom } from "@odentia/dental"
+import { encodeDemoCtSlice } from "@clinics/clinical"
+import { generateCbctPhantom } from "@clinics/dental"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import {
   computePresets,

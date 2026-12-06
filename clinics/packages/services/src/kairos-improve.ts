@@ -12,15 +12,15 @@
  * conexión propietaria (las tablas del ARM viven en `admin`) dentro de la
  * transacción de la ruta; el modelo corre fuera de ella.
  */
-import { type ClinicalProduct, isClinicalProduct } from "@odentia/clinical"
-import type { Db } from "@odentia/db"
+import { type ClinicalProduct, isClinicalProduct } from "@clinics/clinical"
+import type { Db } from "@clinics/db"
 import {
   saasChat,
   saasClient,
   saasInboundEmail,
   saasInboundMessage,
   saasOutreach,
-} from "@odentia/db/schema/admin-arm"
+} from "@clinics/db/schema/admin-arm"
 import { and, desc, eq, ne, sql } from "drizzle-orm"
 import type { AdminActor } from "./admin-core.js"
 import { emailThreadKeySql, outreachThreadKeySql } from "./admin-email-thread.js"
@@ -53,7 +53,7 @@ export interface KairosImproveContext {
   product?: ClinicalProduct
 }
 
-/** Lo que recibe el escritor de Kairós (`improveText` de `@odentia/agent`). */
+/** Lo que recibe el escritor de Kairós (`improveText` de `@clinics/agent`). */
 export interface KairosImproveAsk {
   text: string
   channel: KairosImproveChannel

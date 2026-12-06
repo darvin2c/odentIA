@@ -1,6 +1,6 @@
-import { withoutReplaced } from "@odentia/dental"
+import { withoutReplaced } from "@clinics/dental"
 import { useQuery } from "@tanstack/react-query"
-import { apiFetch } from "@odentia/clinic-app/lib/api"
+import { apiFetch } from "@clinics/clinic-app/lib/api"
 import type { OdontogramEntry, OdontogramState } from "./odontogram"
 
 /** El odontograma de la persona: su estado por pieza y su historial. */

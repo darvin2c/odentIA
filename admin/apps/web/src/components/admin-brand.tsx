@@ -3,7 +3,7 @@
  * «Administración» y los logos de los dos productos que se manejan desde aquí,
  * cada uno con su color, el único color de la cabecera.
  */
-import { Brand } from "@odentia/ui-patterns"
+import { Brand } from "@shared/ui-patterns"
 import type { CSSProperties } from "react"
 
 /** La «A» grafito de la administración, la misma de la pestaña. */

@@ -1,9 +1,9 @@
 // Las pantallas de muestra de «Todo lo de siempre»: al tocar un módulo se abre su ventana con una
 // pantalla pequeña que hace una sola cosa en unos segundos. Se parecen a las de la app (la ventana
 // clara del buscador de la parte 8; el arco y las piezas del odontograma son los de
-// @odentia/dental, como en la web). deck.js las toma de `window.ModuleScreens` y les pasa su espera,
+// @clinics/dental, como en la web). deck.js las toma de `window.ModuleScreens` y les pasa su espera,
 // para que se detengan al cambiar de parte. El motor es el de ../module-screens-core.
-import { type ArchRows, archLayout } from "@odentia/dental/odontogram-arch"
+import { type ArchRows, archLayout } from "@clinics/dental/odontogram-arch"
 import {
   CROWN_SQUARE,
   groovesFor,
@@ -11,7 +11,7 @@ import {
   silhouetteFor,
   toothTypeOf,
   zonesFor,
-} from "@odentia/dental/tooth-shapes"
+} from "@clinics/dental/tooth-shapes"
 import { html, type ModuleScreen, pill, registerScreens, row, scripted, type Step, toast } from "../module-screens-core"
 
 /* ---------- Agenda: Sofi llena el hueco de las 10:00 ---------- */

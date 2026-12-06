@@ -1,5 +1,5 @@
-import type { Db } from "@odentia/db"
-import type { MailMessage } from "@odentia/mail"
+import type { Db } from "@clinics/db"
+import type { MailMessage } from "@shared/mail"
 import { describe, expect, it, vi } from "vitest"
 import { COURIER_APP_HEADER, courierEmailPage } from "./courier-mail.js"
 import { createAuth, LEGAL_VERSION } from "./index.js"

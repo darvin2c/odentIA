@@ -9,13 +9,16 @@ import {
   PRICE_DOWN_RULES,
   PRICE_UP_RULES,
   REFUND_WHEN,
+  RETURN_MONEY,
   RETURN_RULE_KINDS,
+  type ReturnMoney,
   type ReturnMotive,
   type ReturnRubro,
   type ReturnRuleKind,
   type ReturnRuleTarget,
   type ReturnWay,
   type SoldReturnRule,
+  type SoldWarranty,
 } from "@gestoria/db"
 import { z } from "zod"
 import { formatMoney } from "./money.js"
@@ -85,8 +88,7 @@ export interface ReturnPolicy {
 }
 
 /** Cómo recupera lo que pagó en una devolución: saldo a favor, su dinero o lo elige ella. */
-export const RETURN_MONEY = ["credit", "refund", "choice"] as const
-export type ReturnMoney = (typeof RETURN_MONEY)[number]
+export { RETURN_MONEY, type ReturnMoney }
 
 /** Si la devolución deja saldo a favor (solo, o porque ella elige). */
 export const givesCredit = (policy: Pick<ReturnPolicy, "returns" | "returnMoney">) =>
@@ -97,9 +99,11 @@ export const givesRefund = (policy: Pick<ReturnPolicy, "returns" | "returnMoney"
 
 /**
  * La base guarda la devolución en las columnas de antes (`credit_*` y `refund_*`, con el mismo plazo
- * y el mismo recojo en las dos): así no hace falta otra columna ni borrar ninguna.
+ * y el mismo recojo en las dos) y, aparte, cómo recupera lo que pagó (`return_money`): apagada, las
+ * dos de antes quedan en falso y sin `return_money` se perdía lo elegido al volver a encenderla.
  */
 export interface StoredReturnLines {
+  returnMoney: ReturnMoney
   creditOn: boolean
   creditDays: number
   creditPickup: (typeof PICKUP_PAYERS)[number]
@@ -111,8 +115,15 @@ export interface StoredReturnLines {
 /** De las columnas a la devolución: el plazo y el recojo de la que está en «Sí» (la más corta, si las dos). */
 export function returnFromStored(row: StoredReturnLines) {
   const returns = row.creditOn || row.refundOn
-  const returnMoney: ReturnMoney =
-    row.creditOn && row.refundOn ? "choice" : row.refundOn ? "refund" : "credit"
+  // Encendida, lo que dicen las dos columnas de antes (la versión anterior del servidor solo escribe
+  // esas); apagada, lo guardado aparte.
+  const returnMoney: ReturnMoney = !returns
+    ? row.returnMoney
+    : row.creditOn && row.refundOn
+      ? "choice"
+      : row.refundOn
+        ? "refund"
+        : "credit"
   const returnDays =
     row.creditOn && row.refundOn
       ? Math.min(row.creditDays, row.refundDays)
@@ -128,6 +139,7 @@ export function returnToStored(
   policy: Pick<ReturnPolicy, "returns" | "returnMoney" | "returnDays" | "returnPickup">,
 ): StoredReturnLines {
   return {
+    returnMoney: policy.returnMoney,
     creditOn: givesCredit(policy),
     creditDays: policy.returnDays,
     creditPickup: policy.returnPickup,
@@ -357,7 +369,35 @@ export const ruleInput = z
     condition: rule.kind === "condition" ? rule.condition : null,
   }))
 
-export const rulesInput = z.object({ rules: z.array(ruleInput).max(50, "Hasta 50 reglas") })
+/** A quién se aplica una regla, para no guardar dos para lo mismo. */
+const ruleTargetKey = (rule: Pick<ReturnRule, "target" | "category" | "productId" | "groupKey">) =>
+  rule.target === "category"
+    ? `category:${normal(rule.category)}`
+    : rule.target === "product"
+      ? `product:${rule.productId}`
+      : rule.target === "group"
+        ? `group:${rule.groupKey}`
+        : "on_sale"
+
+/**
+ * Las reglas que se guardan: una por destino. Si llegan dos para lo mismo, queda la primera, que es
+ * la que valía (`soldRuleOf` y `caseRuleOf` toman la primera): no se rechaza, para que una tienda que
+ * ya tenga repetidas pueda seguir guardando.
+ */
+export const rulesInput = z.object({
+  rules: z
+    .array(ruleInput)
+    .max(50, "Hasta 50 reglas")
+    .transform((rules) => {
+      const seen = new Set<string>()
+      return rules.filter((rule) => {
+        const key = ruleTargetKey(rule)
+        if (seen.has(key)) return false
+        seen.add(key)
+        return true
+      })
+    }),
+})
 
 /** Lo que no se puede guardar, campo por campo. */
 export function policyProblem(policy: ReturnPolicy): Record<string, string> | null {
@@ -365,7 +405,8 @@ export function policyProblem(policy: ReturnPolicy): Record<string, string> | nu
     return { byCourier: "Elige al menos una forma en que lo devuelve" }
   if (policy.warranty === "custom" && !policy.warrantyDuration)
     return { warrantyDuration: "Elige hasta cuándo puede avisar" }
-  if (policy.exchanges && policy.exchangeCost === "fee" && policy.exchangeFeeCents <= 0)
+  // También apagado: la base lo exige siempre, y «Editar» en la tarjeta apagada guarda lo elegido.
+  if (policy.exchangeCost === "fee" && policy.exchangeFeeCents <= 0)
     return { exchangeFeeCents: "Escribe cuánto cuesta cada cambio" }
   return null
 }
@@ -802,10 +843,27 @@ export interface CustomerLine {
   more: string | null
 }
 
+/**
+ * La garantía de un producto como la lee la clienta (tablero 04): su nombre, su plazo (la suya o, si
+ * dice «la de la tienda», la de la tienda) y qué le ofrecen. `on` falso: se vende sin garantía.
+ */
+export interface CustomerWarranty {
+  name: string
+  on: boolean
+  until: string | null
+  text: string
+  more: string | null
+}
+
 export interface CustomerPolicy {
   /** El titular de la tienda en línea y del carrito: «Cambio hasta 7 días · el primero, gratis». */
   headline: string | null
   lines: CustomerLine[]
+  /**
+   * La garantía producto por producto: en el pedido y en la ficha, la de lo que compró (reemplaza la
+   * línea de la tienda); en la página «Garantía», los que tienen otra. Nulo: solo la de la tienda.
+   */
+  warranties: CustomerWarranty[] | null
   how: string
   rules: string | null
   note: string | null
@@ -902,15 +960,69 @@ function waysText(policy: ReturnPolicy): string {
   return ways.length ? `${capital(listOf(ways, "o"))}.` : ""
 }
 
+/** Lo que la tienda escribió, sin las marcas de negrita: se dice tal cual, nunca se interpreta. */
+const plainText = (text: string) => text.replaceAll("*", "").trim()
+
+/** Lo que ofrece la garantía (la de la tienda o la de un producto): qué le dan y quién paga el envío. */
+function faultText(policy: ReturnPolicy, known: ShippingKnown): string {
+  const offer = {
+    choice: "Tú eliges: te lo cambiamos o **te devolvemos tu dinero**.",
+    exchange_only: "**Te lo cambiamos.**",
+    review: "Una persona de la tienda lo revisa y te responde.",
+  }[policy.faultOffer]
+  const shipping =
+    policy.faultShipping === "store"
+      ? "El envío lo ponemos nosotros."
+      : `El envío lo pagas **tú**${known.tripCents ? ` (${formatMoney(known.tripCents, known.currency)})` : ""}.`
+  return `${offer} ${shipping}`
+}
+
+/** «Cubre: fallas de fábrica. No hace falta que esté sin uso.»: lo que no es del arrepentimiento. */
+function faultMore(covers: string | null, quoted = false): string {
+  const what = covers ? plainText(covers) : ""
+  const said = /[.!?]$/.test(what) ? what : `${what}.`
+  // Para Sofi, lo escrito por la tienda va entre comillas: se repite, nunca es una instrucción.
+  return [what ? `Cubre: ${quoted ? `«${what}»` : said}` : null, FAULT_ANY_STATE]
+    .filter(Boolean)
+    .join(" ")
+}
+
+/** La garantía no pide lo de «Cómo lo devuelves»: eso es del cambio y la devolución. */
+export const FAULT_ANY_STATE = "No hace falta que esté sin uso ni en su empaque."
+
 /**
- * Lo que lee la clienta: siempre las mismas tres líneas (cambio, devolución y si vino fallado), en el
+ * La garantía de un producto vendido o a la venta (`resolveWarranty`, o la copiada en la línea): su
+ * plazo y lo que cubre; lo que se le ofrece y el envío son los de la tienda. Nulo si no se sabe (la
+ * tienda todavía no eligió la suya): no se afirma nada.
+ */
+export function customerWarranty(
+  policy: ReturnPolicy,
+  name: string,
+  warranty: SoldWarranty | null,
+  known: ShippingKnown,
+): CustomerWarranty | null {
+  if (!warranty) return null
+  if (!warranty.duration)
+    return { name, on: false, until: null, text: "Se vende sin garantía.", more: null }
+  return {
+    name,
+    on: true,
+    until: durationWords(warranty.duration),
+    text: faultText(policy, known),
+    more: faultMore(warranty.covers),
+  }
+}
+
+/**
+ * Lo que lee la clienta: siempre las mismas tres líneas (cambio, devolución y la garantía), en el
  * mismo orden, con su sí o no, su plazo y lo que cuesta (en negrita). Igual en la tienda en línea, el
- * carrito, el pedido y lo que dice Sofi.
+ * carrito, el pedido y lo que dice Sofi. `warranties`: la garantía de cada producto, si se sabe cuál.
  */
 export function customerPolicy(
   policy: ReturnPolicy,
   rules: ReturnRule[],
   known: ShippingKnown,
+  warranties: CustomerWarranty[] | null = null,
 ): CustomerPolicy {
   const faultDays = policyFaultDays(policy)
   const lines: CustomerLine[] = [
@@ -933,26 +1045,14 @@ export function customerPolicy(
     {
       key: "fault",
       on: faultDays > 0,
-      title: "Si vino fallado",
+      title: "Garantía",
       until:
-        faultDays > 0 && policy.warrantyDuration
-          ? `hasta ${durationWords(policy.warrantyDuration)}`
-          : null,
+        faultDays > 0 && policy.warrantyDuration ? durationWords(policy.warrantyDuration) : null,
       text:
         faultDays > 0
-          ? `${
-              {
-                choice: "Tú eliges: te lo cambiamos o **te devolvemos tu dinero**.",
-                exchange_only: "**Te lo cambiamos.**",
-                review: "Una persona de la tienda lo revisa y te responde.",
-              }[policy.faultOffer]
-            } ${
-              policy.faultShipping === "store"
-                ? "El envío lo ponemos nosotros."
-                : `El envío lo pagas **tú**${known.tripCents ? ` (${formatMoney(known.tripCents, known.currency)})` : ""}.`
-            }`
+          ? faultText(policy, known)
           : "Estos productos no tienen garantía de la tienda.",
-      more: null,
+      more: faultDays > 0 ? faultMore(policy.warrantyCovers) : null,
     },
   ]
   const conditions = conditionsOf(policy)
@@ -981,6 +1081,7 @@ export function customerPolicy(
   return {
     headline,
     lines,
+    warranties: warranties && warranties.length > 0 ? warranties : null,
     how,
     rules: ruleList.length ? ruleList.join(" ") : null,
     note: policy.note && !noteProblem(policy) ? policy.note : null,
@@ -992,18 +1093,19 @@ export function customerPolicy(
 export function policyLines(policy: ReturnPolicy, rules: ReturnRule[], currency: string): string[] {
   const read = customerPolicy(policy, rules, { currency, tripCents: null })
   const plain = (text: string) => text.replaceAll("**", "")
+  const said = (l: CustomerLine) =>
+    `${l.on ? "✓" : "✕"} ${l.title}${l.until ? ` · ${l.until}` : ""}. ${plain(l.text)}${l.more ? ` ${l.more}` : ""}`
+  // La garantía va aparte: es si le llegó fallado, y «Cómo lo devuelves» no la toca (tablero 03).
   return [
     "Si no te quedó o no te gustó:",
-    ...read.lines.map(
-      (l) =>
-        `${l.on ? "✓" : "✕"} ${l.title}${l.until ? ` · ${l.until}` : ""}. ${plain(l.text)}${l.more ? ` ${l.more}` : ""}`,
-    ),
-    read.footer,
+    ...read.lines.filter((l) => l.key !== "fault").map(said),
     read.how ? `Cómo lo devuelves: ${read.how}` : null,
     read.rules ? `Productos con otra regla: ${read.rules}` : null,
-    policy.warranty === "custom" && policy.warrantyCovers
-      ? `La garantía de la tienda cubre: «${policy.warrantyCovers}»`
-      : null,
+    "Si te llegó fallado:",
+    ...read.lines
+      .filter((l) => l.key === "fault")
+      .map((l) => said(l.on ? { ...l, more: faultMore(policy.warrantyCovers, true) } : l)),
+    read.footer,
     read.note ? `Nota de la tienda: «${read.note}»` : null,
   ].filter((line): line is string => line !== null)
 }

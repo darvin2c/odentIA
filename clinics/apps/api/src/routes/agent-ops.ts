@@ -5,10 +5,10 @@ import {
   type PlatformLlm,
   simulateAgentTurn,
   TOOL_ACTION_LABEL,
-} from "@odentia/agent"
-import { buildWebchatInbound } from "@odentia/channels"
-import { type Db, sendInboundMessage, withOrgContext } from "@odentia/db"
-import { inboundEvent } from "@odentia/db/schema/crm"
+} from "@clinics/agent"
+import { buildWebchatInbound } from "@shared/channels"
+import { type Db, sendInboundMessage, withOrgContext } from "@clinics/db"
+import { inboundEvent } from "@clinics/db/schema/crm"
 import {
   assertAgentTestBudget,
   confirmProposalByContact,
@@ -36,7 +36,7 @@ import {
   requiredPermissionForAction,
   type SearchEmbedder,
   ServiceError,
-} from "@odentia/services"
+} from "@clinics/services"
 import { type Context, Hono } from "hono"
 import { z } from "zod"
 import { canAccess, canAccessAny, orgContextOf } from "../lib/context.js"

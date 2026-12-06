@@ -1,11 +1,11 @@
-import { Button, RadioGroup, toast } from "@odentia/ui"
+import { Button, RadioGroup, toast } from "@shared/ui"
 import {
   ErrorState,
   FormDrawer,
   PageNotice,
   SkeletonRegion,
   submitErrorMessage,
-} from "@odentia/ui-patterns"
+} from "@shared/ui-patterns"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { Link } from "@tanstack/react-router"
 import { type ReactNode, useCallback, useEffect, useRef, useState } from "react"

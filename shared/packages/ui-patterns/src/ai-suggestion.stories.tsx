@@ -1,4 +1,4 @@
-import { Badge, cn, Input, Textarea } from "@odentia/ui"
+import { Badge, cn, Input, Textarea } from "@shared/ui"
 import type { Meta, StoryObj } from "@storybook/react"
 import { X } from "lucide-react"
 import { useId, useState } from "react"

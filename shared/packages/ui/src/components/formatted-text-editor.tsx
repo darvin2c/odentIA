@@ -1,4 +1,4 @@
-import { visibleLength } from "@odentia/text-format"
+import { visibleLength } from "@shared/text-format"
 import { cn } from "cn"
 import * as React from "react"
 import { FormattedText } from "./formatted-text.js"
@@ -7,7 +7,7 @@ import { EDITABLE, TOOLBAR_CLASS, TOOLS, ToolContent, toolClass } from "./format
 /*
  * Escribir un texto con formato y ver el formato al escribir, sin asteriscos. Lo que entrega es el
  * texto con las marcas de WhatsApp (`*negrita*`, `_cursiva_`, `~tachado~`, «- » y «1. »), el mismo
- * que lee `@odentia/text-format`: no se guarda HTML ni el formato del editor.
+ * que lee `@shared/text-format`: no se guarda HTML ni el formato del editor.
  *
  * El editor (Tiptap, fijo en 3.35.1 y limitado a esos formatos) se descarga aparte, al montarse.
  * Mientras baja se ve el texto con su formato y la barra apagada; si no baja, reintenta solo y

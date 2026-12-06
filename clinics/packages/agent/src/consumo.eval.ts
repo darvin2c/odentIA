@@ -4,7 +4,7 @@ process.env.DOCKER_HOST ??= "unix:///mnt/wsl/podman-sockets/odentia.sock"
  * Prueba real de consumo de Argos (el agente administrador): un mes de una clínica de prueba,
  * sin escribirle a nadie. Uso:
  *
- *   pnpm --filter @odentia/agent eval:month
+ *   pnpm --filter @clinics/agent eval:month
  *
  * Qué hace:
  *  1. Arma una clínica inventada (pacientes, citas, inasistencias, cancelaciones,
@@ -26,17 +26,17 @@ process.env.DOCKER_HOST ??= "unix:///mnt/wsl/podman-sockets/odentia.sock"
  */
 import { BaseCallbackHandler } from "@langchain/core/callbacks/base"
 import type { AIMessage, BaseMessage } from "@langchain/core/messages"
-import { whatsappCloudApiAdapter } from "@odentia/channels"
-import { createAppDb, createOwnerDb, type Db, withOrgContext } from "@odentia/db"
-import { seedOdentiaCatalog } from "@odentia/db/dental"
-import { appointment } from "@odentia/db/schema/agenda"
-import { agentDecisionLog, agentHandoff, agentProposal, agentRunLedger, aiUsage } from "@odentia/db/schema/agent"
-import { automationConsent, automationJob, automationRule } from "@odentia/db/schema/automation"
-import { clinicalFollowUp, patientContact, treatmentBudget, treatmentPlan } from "@odentia/db/schema/clinical"
-import { orgSpecialty, professionalSpecialty } from "@odentia/db/schema/clinical-forms"
-import { contactIdentity, conversation, message } from "@odentia/db/schema/crm"
-import { auditEvent, branch } from "@odentia/db/schema/org"
-import { saasAction } from "@odentia/db/schema/saas-billing"
+import { whatsappCloudApiAdapter } from "@shared/channels"
+import { createAppDb, createOwnerDb, type Db, withOrgContext } from "@clinics/db"
+import { seedOdentiaCatalog } from "@clinics/db/dental"
+import { appointment } from "@clinics/db/schema/agenda"
+import { agentDecisionLog, agentHandoff, agentProposal, agentRunLedger, aiUsage } from "@clinics/db/schema/agent"
+import { automationConsent, automationJob, automationRule } from "@clinics/db/schema/automation"
+import { clinicalFollowUp, patientContact, treatmentBudget, treatmentPlan } from "@clinics/db/schema/clinical"
+import { orgSpecialty, professionalSpecialty } from "@clinics/db/schema/clinical-forms"
+import { contactIdentity, conversation, message } from "@clinics/db/schema/crm"
+import { auditEvent, branch } from "@clinics/db/schema/org"
+import { saasAction } from "@clinics/db/schema/saas-billing"
 import {
   ADMIN_LINES,
   adminLineOf,
@@ -59,7 +59,7 @@ import {
   updateAdminSettings,
   upsertAgentConfig,
   librarySpecialtyIds,
-} from "@odentia/services"
+} from "@clinics/services"
 import { and, asc, desc, eq, gte, inArray, sql } from "drizzle-orm"
 import { migrate } from "drizzle-orm/postgres-js/migrator"
 import { GenericContainer, type StartedTestContainer, Wait } from "testcontainers"
@@ -69,7 +69,7 @@ import { createJevDecisionModel, type DecisionModel } from "./decision/index.js"
 import { UNSENT_TEXT } from "./graph.js"
 import { AGENT_MODEL, platformLlmFromEnv } from "./llm.js"
 import { type AgentRuntime, processAgentRun } from "./run.js"
-import { insertTestPatients } from "@odentia/services/test-patient"
+import { insertTestPatients } from "@clinics/services/test-patient"
 
 const IMAGE = "dentalagent-postgres:18.6"
 const KEY = secretsKeyFromEnv("cc".repeat(32))

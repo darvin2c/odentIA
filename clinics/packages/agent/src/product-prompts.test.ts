@@ -4,11 +4,11 @@
  * carácter por carácter, con el de antes de separarlos (`__golden__`). Si una
  * diferencia es a propósito, se mide el agente antes de aceptar la nueva.
  */
-import { type AgentConfig, type HelpTopic, helpAreaQuestion, helpDataQuestion, helpAreas, helpJoinQuestion, helpOptions, helpQuestion, helpWriteInstructions, type OrgLocale } from "@odentia/services"
+import { type AgentConfig, type HelpTopic, helpAreaQuestion, helpDataQuestion, helpAreas, helpJoinQuestion, helpOptions, helpQuestion, helpWriteInstructions, type OrgLocale } from "@clinics/services"
 import { describe, expect, it } from "vitest"
 import { z } from "zod"
-import { agentTextsFor, argosCatalogText, argosFiguresText, compileArgosFigure, formQuestionsOf, productHooksFor } from "@odentia/services"
-import { dictationFindingsText } from "@odentia/services/dental"
+import { agentTextsFor, argosCatalogText, argosFiguresText, compileArgosFigure, formQuestionsOf, productHooksFor } from "@clinics/services"
+import { dictationFindingsText } from "@clinics/services/dental"
 import { argosRouteQuestion, argosRules, argosSchemas, figureWords } from "./argos"
 import { knowledgeQuestion } from "./decision/knowledge"
 import { triageQuestions } from "./decision/points"

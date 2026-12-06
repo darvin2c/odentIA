@@ -274,7 +274,7 @@ export function brandPaperInk(hex: string | null): string | null {
 /**
  * El color del lugar en un correo suyo a su equipo: el botón con su relleno y su
  * letra, como en la app, y los enlaces en el tono legible, en claro y en oscuro. Tiene la
- * forma de `MailAccent` de `@odentia/mail`, que no hace cuentas de color.
+ * forma de `MailAccent` de `@shared/mail`, que no hace cuentas de color.
  */
 export function brandEmailColors(hex: string): {
   boton: string

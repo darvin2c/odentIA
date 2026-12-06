@@ -7,7 +7,7 @@
  * Y cómo va esa atención, leído de sus fuentes y no de la memoria del modelo:
  * la indicación de cada turno dice lo que falta, no lo que ya se hizo.
  */
-import { ATTENTION_OPENING_MS, type AgentCaseState, isGeneralPermissionQuestion, normalizeForSearch } from "@odentia/services"
+import { ATTENTION_OPENING_MS, type AgentCaseState, isGeneralPermissionQuestion, normalizeForSearch } from "@clinics/services"
 
 /** Lo que lee siempre, aunque la atención recién empiece: el aviso de cita que la persona responde. */
 export const HISTORY_MIN_TAIL = 20

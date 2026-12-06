@@ -486,7 +486,12 @@ export function OrderPageView({
   // Cambios y devoluciones va con lo que pidió, completa (tablero 06, 3).
   const returnsBox = summary.returns ? (
     <div className="vp-box">
-      <CustomerReturns policy={summary.returns} open />
+      <CustomerReturns
+        policy={summary.returns}
+        open
+        returnsHref="/returns"
+        warrantyHref="/warranty"
+      />
     </div>
   ) : null
 

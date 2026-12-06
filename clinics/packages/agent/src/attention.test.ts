@@ -1,4 +1,4 @@
-import { GENERAL_PERMISSION_QUESTION, generalPermissionWords } from "@odentia/services"
+import { GENERAL_PERMISSION_QUESTION, generalPermissionWords } from "@clinics/services"
 import { describe, expect, it } from "vitest"
 import { attentionLines, attentionProgress, fitHistory, formulasIn, HISTORY_CHARS, HISTORY_HEAD, nameQuestionsIn } from "./attention"
 

@@ -1,5 +1,5 @@
-import type { Db } from "@odentia/db"
-import { ServiceError } from "@odentia/services"
+import type { Db } from "@clinics/db"
+import { ServiceError } from "@clinics/services"
 import { describe, expect, it, vi } from "vitest"
 
 // Solo la ruta: el servicio se sustituye para ver qué le llega y qué entrega (las reglas de la
@@ -12,8 +12,8 @@ const calls = {
   exhausted: false,
   downloads: [] as Array<{ docNumber: string; ip: string | null | undefined }>,
 }
-vi.mock("@odentia/services", async (original) => ({
-  ...(await original<typeof import("@odentia/services")>()),
+vi.mock("@clinics/services", async (original) => ({
+  ...(await original<typeof import("@clinics/services")>()),
   getRecordCopyView: async (_tx: Db, _orgId: string, token: string) => {
     calls.view++
     if (token !== TOKEN) throw new ServiceError("NOT_FOUND", 404, "Enlace no encontrado")

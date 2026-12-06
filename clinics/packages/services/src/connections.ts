@@ -7,8 +7,8 @@ import {
   channelAdapters,
   type ProviderAccount,
   setTelegramWebhook,
-} from "@odentia/channels"
-import type { Db } from "@odentia/db"
+} from "@shared/channels"
+import type { Db } from "@clinics/db"
 import {
   type ConnectionHealth,
   type ConnectionMetaRemoval,
@@ -16,7 +16,7 @@ import {
   type ConnectionSignup,
   channelConnection,
   conversation,
-} from "@odentia/db/schema/crm"
+} from "@clinics/db/schema/crm"
 import { and, asc, eq, max, sql } from "drizzle-orm"
 import {
   declareConfigTemplates,

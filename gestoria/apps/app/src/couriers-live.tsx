@@ -1,4 +1,4 @@
-import { EmptyState, ErrorState, LoadingState } from "@odentia/ui-patterns"
+import { EmptyState, ErrorState, LoadingState } from "@shared/ui-patterns"
 import { useQuery } from "@tanstack/react-query"
 import { Truck } from "lucide-react"
 import { useEffect, useRef, useState } from "react"

@@ -1,7 +1,7 @@
 process.env.DOCKER_HOST ??= "unix:///mnt/wsl/podman-sockets/odentia.sock"
 
-import type { KairosWriter } from "@odentia/agent"
-import { createOwnerDb, type Db } from "@odentia/db"
+import type { KairosWriter } from "@clinics/agent"
+import { createOwnerDb, type Db } from "@clinics/db"
 import {
   saasClient,
   saasClientContact,
@@ -9,11 +9,11 @@ import {
   saasOutreach,
   saasProposal,
   saasTask,
-} from "@odentia/db/schema/admin-arm"
-import { adminStaff } from "@odentia/db/schema/admin-core"
-import { organization, user } from "@odentia/db/schema/auth"
-import { saasSubscription, saasWaitlistRequest } from "@odentia/db/schema/saas-billing"
-import type { MailMessage } from "@odentia/mail"
+} from "@clinics/db/schema/admin-arm"
+import { adminStaff } from "@clinics/db/schema/admin-core"
+import { organization, user } from "@clinics/db/schema/auth"
+import { saasSubscription, saasWaitlistRequest } from "@clinics/db/schema/saas-billing"
+import type { MailMessage } from "@shared/mail"
 import {
   type AdminActor,
   createSaasPlan,
@@ -22,7 +22,7 @@ import {
   ServiceError,
   type Storage,
   startSaasTrial,
-} from "@odentia/services"
+} from "@clinics/services"
 import { eq } from "drizzle-orm"
 import { migrate } from "drizzle-orm/postgres-js/migrator"
 import { Hono } from "hono"

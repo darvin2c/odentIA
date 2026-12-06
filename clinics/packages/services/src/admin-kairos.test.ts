@@ -10,18 +10,18 @@ import {
   saasOutreach,
   saasProposal,
   saasTask,
-} from "@odentia/db/schema/admin-arm"
-import { adminAudit, adminStaff } from "@odentia/db/schema/admin-core"
-import { saasDemo } from "@odentia/db/schema/admin-demos"
-import { supportCase } from "@odentia/db/schema/admin-support"
-import { invitation, member, organization, user } from "@odentia/db/schema/auth"
+} from "@clinics/db/schema/admin-arm"
+import { adminAudit, adminStaff } from "@clinics/db/schema/admin-core"
+import { saasDemo } from "@clinics/db/schema/admin-demos"
+import { supportCase } from "@clinics/db/schema/admin-support"
+import { invitation, member, organization, user } from "@clinics/db/schema/auth"
 import {
   saasFollowUp,
   saasPayment,
   saasPlan,
   saasSubscription,
   saasWaitlistRequest,
-} from "@odentia/db/schema/saas-billing"
+} from "@clinics/db/schema/saas-billing"
 import { and, eq, like, sql } from "drizzle-orm"
 import { beforeAll, describe, expect, it } from "vitest"
 import { cargaDeleteAfter, markClientFileCarga } from "./admin-client-files.js"

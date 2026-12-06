@@ -9,8 +9,8 @@
  * historia.
  */
 
-import { Badge, Button } from "@odentia/ui"
-import { DatePickerButton, EmptyState, FormDrawer, useAppForm, useFormSurface, zonedDateOf, SkeletonRegion } from "@odentia/ui-patterns"
+import { Badge, Button } from "@shared/ui"
+import { DatePickerButton, EmptyState, FormDrawer, useAppForm, useFormSurface, zonedDateOf, SkeletonRegion } from "@shared/ui-patterns"
 import { useStore } from "@tanstack/react-form"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { useState } from "react"

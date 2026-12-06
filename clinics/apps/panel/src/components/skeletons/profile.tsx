@@ -3,8 +3,8 @@
  * texto; las sesiones, las clínicas y la verificación en dos pasos se cargan por
  * separado y cada una tiene su pieza.
  */
-import { Button, Separator, Skeleton } from "@odentia/ui"
-import { SessionsSkeleton, TwoFactorSkeleton } from "@odentia/ui-patterns"
+import { Button, Separator, Skeleton } from "@shared/ui"
+import { SessionsSkeleton, TwoFactorSkeleton } from "@shared/ui-patterns"
 import { useKnownStaffRecord } from "../../lib/admin-access"
 import { PageLoading, TextSm, TextXs } from "./page-loading"
 

@@ -4,8 +4,8 @@
  * texto lo decide el servicio, no esta pantalla. Aquí solo se pinta, se
  * recuerda quién cerró qué y se resuelve cada acción.
  */
-import { toast } from "@odentia/ui"
-import { type StripNotice, NoticeStrip } from "@odentia/ui-patterns"
+import { toast } from "@shared/ui"
+import { type StripNotice, NoticeStrip } from "@shared/ui-patterns"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { getRouteApi, useNavigate, useRouterState } from "@tanstack/react-router"
 import { createContext, useCallback, useContext, useMemo, useState, useSyncExternalStore, type ReactNode } from "react"

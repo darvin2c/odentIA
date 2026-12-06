@@ -1,5 +1,5 @@
 // La firma del consentimiento en la tablet (guía del consentimiento, «Pruébalo aquí»), con las palabras
-// de la app (`consent-signing.tsx` y `@odentia/clinical/consent`): la hoja con sus secciones, «Entendí
+// de la app (`consent-signing.tsx` y `@clinics/clinical/consent`): la hoja con sus secciones, «Entendí
 // lo que me explicaron y acepto» y «Firma aquí con el dedo». Como en la app, son dos pasos: firma el
 // paciente («Listo») y después confirma el profesional que informó, con su perfil. Se firma de verdad
 // con el dedo o el ratón; con el teclado, Enter en el recuadro pone una firma de ejemplo. No guarda nada.

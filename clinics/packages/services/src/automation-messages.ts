@@ -1,6 +1,6 @@
-import { type ClinicalProduct } from "@odentia/clinical"
-import type { TemplateCategory } from "@odentia/channels"
-import type { ConsentPurpose } from "@odentia/db/schema/automation"
+import { type ClinicalProduct } from "@clinics/clinical"
+import type { TemplateCategory } from "@shared/channels"
+import type { ConsentPurpose } from "@clinics/db/schema/automation"
 import type { PersonalLinkTarget } from "./public-links.js"
 
 /**

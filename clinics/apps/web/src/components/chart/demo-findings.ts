@@ -1,8 +1,8 @@
 // Los seis hallazgos que se pueden anotar en el odontograma que se toca (páginas del odontograma),
 // como los guarda la app: condición, cara, variante y estado. De aquí salen el arco, la vista de
 // frente y la hoja de la norma, así las tres dicen lo mismo. Es un ejemplo: no guarda nada.
-import { type SheetEntry, sheetAbbreviation } from "@odentia/dental/odontogram-sheet"
-import { zonesFor } from "@odentia/dental/tooth-shapes"
+import { type SheetEntry, sheetAbbreviation } from "@clinics/dental/odontogram-sheet"
+import { zonesFor } from "@clinics/dental/tooth-shapes"
 import type { ExampleFinding } from "../odontogram/OdontogramArch"
 
 export type DemoKind = Extract<
@@ -21,7 +21,7 @@ interface DemoFinding {
   words: (face: string) => string
   /**
    * El código CIE-10 que la app propone para este hallazgo (`findingDiagnosisCode`, en
-   * `@odentia/clinical`): solo lo que es una enfermedad o una lesión.
+   * `@clinics/clinical`): solo lo que es una enfermedad o una lesión.
    */
   diagnosis?: string
 }
@@ -77,7 +77,7 @@ export const DEMO_KINDS = Object.keys(DEMO_FINDINGS) as DemoKind[]
 
 /**
  * Tocar un hallazgo lo anota; tocarlo otra vez lo quita. Como en la app, anotar uno no quita los
- * demás: entre estos seis ninguno reemplaza a otro (`replacesOlder`, en `@odentia/dental`).
+ * demás: entre estos seis ninguno reemplaza a otro (`replacesOlder`, en `@clinics/dental`).
  */
 export function toggleFinding(current: readonly DemoKind[], kind: DemoKind): DemoKind[] {
   return current.includes(kind) ? current.filter((each) => each !== kind) : [...current, kind]

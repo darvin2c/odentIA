@@ -11,11 +11,11 @@
  * Lo que ya entró queda en `clinic_import_row`: repetir una tanda o el plan
  * entero no crea otra ficha.
  */
-import { clinicalProfileFor, documentIssuerCountry, normalizePhone } from "@odentia/clinical"
-import type { Db } from "@odentia/db"
-import { clinicImportRow } from "@odentia/db/schema/admin-imports"
-import { patient } from "@odentia/db/schema/clinical"
-import { contact } from "@odentia/db/schema/crm"
+import { clinicalProfileFor, documentIssuerCountry, normalizePhone } from "@clinics/clinical"
+import type { Db } from "@clinics/db"
+import { clinicImportRow } from "@clinics/db/schema/admin-imports"
+import { patient } from "@clinics/db/schema/clinical"
+import { contact } from "@clinics/db/schema/crm"
 import { and, eq, inArray, sql } from "drizzle-orm"
 import { type AdminActor, writeAdminAudit } from "./admin-core.js"
 import {

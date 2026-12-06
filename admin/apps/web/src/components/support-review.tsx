@@ -5,8 +5,8 @@
  * quien tiene el rol admin, siempre con lo que se le dice a la clínica;
  * soporte lo lee y deja notas.
  */
-import { Button, ScrollArea } from "@odentia/ui"
-import { useAppForm, useFormSubmit, useFormSubmitError } from "@odentia/ui-patterns"
+import { Button, ScrollArea } from "@shared/ui"
+import { useAppForm, useFormSubmit, useFormSubmitError } from "@shared/ui-patterns"
 import { useStore } from "@tanstack/react-form"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { z } from "zod"

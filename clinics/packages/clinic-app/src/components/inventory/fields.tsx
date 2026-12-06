@@ -5,7 +5,7 @@
  * un proveedor. Todas van dentro de un `Field` de la pantalla, que pone la
  * etiqueta, la ayuda y el error.
  */
-import { currencySymbol, INVENTORY_UNITS } from "@odentia/clinical"
+import { currencySymbol, INVENTORY_UNITS } from "@clinics/clinical"
 import {
   cn,
   Combobox,
@@ -15,9 +15,9 @@ import {
   ComboboxItem,
   ComboboxList,
   Input,
-} from "@odentia/ui"
-import { InputGroup, InputGroupAddon, InputGroupInput, InputGroupText } from "@odentia/ui/components/input-group"
-import { normalizeSearchText } from "@odentia/ui-patterns"
+} from "@shared/ui"
+import { InputGroup, InputGroupAddon, InputGroupInput, InputGroupText } from "@shared/ui/components/input-group"
+import { normalizeSearchText } from "@shared/ui-patterns"
 import * as React from "react"
 import { ChoiceSelect } from "../ui/choice-select"
 import { activeOrgLocale } from "../../lib/locale"

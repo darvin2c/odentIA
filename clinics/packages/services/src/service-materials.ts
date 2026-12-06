@@ -19,11 +19,11 @@
  *
  * Todo movimiento de saldo pasa por `inventory-stock.ts`.
  */
-import { convertCents, quantityWords } from "@odentia/clinical"
-import type { Db } from "@odentia/db"
-import { encounter, encounterDictationSuggestion, serviceCatalog, treatmentTemplate } from "@odentia/db/schema/clinical"
-import { product, serviceMaterial, stockMovement } from "@odentia/db/schema/inventory"
-import { auditEvent, branch } from "@odentia/db/schema/org"
+import { convertCents, quantityWords } from "@clinics/clinical"
+import type { Db } from "@clinics/db"
+import { encounter, encounterDictationSuggestion, serviceCatalog, treatmentTemplate } from "@clinics/db/schema/clinical"
+import { product, serviceMaterial, stockMovement } from "@clinics/db/schema/inventory"
+import { auditEvent, branch } from "@clinics/db/schema/org"
 import { and, asc, eq, inArray, sql } from "drizzle-orm"
 import { invalidField, notFound, ServiceError, validation } from "./errors.js"
 import {

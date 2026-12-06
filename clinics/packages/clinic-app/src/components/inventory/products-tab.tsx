@@ -4,8 +4,8 @@
  * números, una acción por fila («Pedir» o «Dar de baja») y «Pedir lo que
  * falta» cuando algo hace falta. Recepción ve la misma lista sin «Pedir».
  */
-import { Button, cn, toast } from "@odentia/ui"
-import { DataTable, EmptyState, RowActions, type RowActionItem, SearchInput, SkeletonRegion, useListSearch, ViewTabs } from "@odentia/ui-patterns"
+import { Button, cn, toast } from "@shared/ui"
+import { DataTable, EmptyState, RowActions, type RowActionItem, SearchInput, SkeletonRegion, useListSearch, ViewTabs } from "@shared/ui-patterns"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { type ColumnDef, getCoreRowModel, useReactTable } from "@tanstack/react-table"
 import { Package } from "lucide-react"

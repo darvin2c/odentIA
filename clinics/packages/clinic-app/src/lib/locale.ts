@@ -1,4 +1,4 @@
-import { setFormatRegion } from "@odentia/ui-patterns"
+import { setFormatRegion } from "@shared/ui-patterns"
 import { useSyncExternalStore } from "react"
 
 /**

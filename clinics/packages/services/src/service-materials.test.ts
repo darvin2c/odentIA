@@ -12,9 +12,9 @@
  *   también agrega lo que no estaba («y una mascarilla»).
  */
 import { randomUUID } from "node:crypto"
-import { withOrgContext } from "@odentia/db"
-import { user } from "@odentia/db/schema/auth"
-import { encounter, encounterProcedure, patient, serviceCatalog, treatmentTemplate } from "@odentia/db/schema/clinical"
+import { withOrgContext } from "@clinics/db"
+import { user } from "@clinics/db/schema/auth"
+import { encounter, encounterProcedure, patient, serviceCatalog, treatmentTemplate } from "@clinics/db/schema/clinical"
 import {
   product,
   productLot,
@@ -23,8 +23,8 @@ import {
   serviceMaterial,
   stockMovement,
   supplier,
-} from "@odentia/db/schema/inventory"
-import { auditEvent, branch, orgProfile } from "@odentia/db/schema/org"
+} from "@clinics/db/schema/inventory"
+import { auditEvent, branch, orgProfile } from "@clinics/db/schema/org"
 import { and, eq } from "drizzle-orm"
 import { expect, it } from "vitest"
 import { upsertAgentConfig } from "./agentConfig.js"

@@ -4,14 +4,14 @@
  * lo mismo de siempre: lo fija `product-prompts.test.ts`, carácter por carácter,
  * y aquí, que el mismo dato sin segunda moneda no trae nada nuevo.
  */
-import type { AgentClinicData, AgentConfig, AgentServiceInfo, OrgLocale } from "@odentia/services"
+import type { AgentClinicData, AgentConfig, AgentServiceInfo, OrgLocale } from "@clinics/services"
 import {
   agentTextsFor,
   formatAgentClinicData,
   formatClinicSearch,
   formatOrgMoneyToday,
   TODAY_VALUE_RULE,
-} from "@odentia/services"
+} from "@clinics/services"
 import { describe, expect, it } from "vitest"
 import { receptionPrompt } from "./graph"
 import { verifyReply } from "./verify"

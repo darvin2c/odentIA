@@ -4,7 +4,7 @@
  * clínica o pide una persona nunca es spam) sobre `eval/spam.json` más los 38
  * ejemplos de `eval/decisiones-ejemplos.json` (todos de personas). Uso:
  *
- *   pnpm --filter @odentia/agent eval:spam -- --provider=jev [--repeats=3]
+ *   pnpm --filter @clinics/agent eval:spam -- --provider=jev [--repeats=3]
  *
  * El error caro es mandar a Spam a una persona (se queda sin respuesta): se
  * lista cada uno con su probabilidad. El umbral `ROUTE_SPAM` (0,9) se deja si
@@ -17,7 +17,7 @@ import { resolve } from "node:path"
 import { platformLlmFromEnv, resolveLlmSpec } from "../llm.js"
 import { createDecisionModel, type DecisionProvider } from "./index.js"
 import { triageState } from "./points.js"
-import { agentTextsFor } from "@odentia/services"
+import { agentTextsFor } from "@clinics/services"
 import { readRoute, ROUTE_SPAM, routeQuestions } from "./route.js"
 
 function arg(name: string, fallback: string): string {

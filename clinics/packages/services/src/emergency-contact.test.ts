@@ -2,8 +2,8 @@
  * El contacto de emergencia es una marca sobre una persona vinculada
  * (decisión 25), con su parentesco HL7; ya no son tres campos de la ficha.
  */
-import { withOrgContext } from "@odentia/db"
-import { patientContact } from "@odentia/db/schema/clinical"
+import { withOrgContext } from "@clinics/db"
+import { patientContact } from "@clinics/db/schema/clinical"
 import { and, eq, sql } from "drizzle-orm"
 import { expect, it } from "vitest"
 import { createPerson } from "./people.js"

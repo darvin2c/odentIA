@@ -4,8 +4,8 @@
  * al siguiente, lo escrito se guarda en este navegador hasta «Guardar el
  * conteo» (se puede contar por partes) y lo que no se cuenta no cambia.
  */
-import { unitFor } from "@odentia/clinical"
-import { Checkbox, Field, FieldLabel, toast } from "@odentia/ui"
+import { unitFor } from "@clinics/clinical"
+import { Checkbox, Field, FieldLabel, toast } from "@shared/ui"
 import {
   ConfirmDialog,
   DataTable,
@@ -20,7 +20,7 @@ import {
   useListSearch,
   ViewTabs,
   SkeletonRegion,
-} from "@odentia/ui-patterns"
+} from "@shared/ui-patterns"
 import { useStore } from "@tanstack/react-form"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { type ColumnDef, getCoreRowModel, useReactTable } from "@tanstack/react-table"

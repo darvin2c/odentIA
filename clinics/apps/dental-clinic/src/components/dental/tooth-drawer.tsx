@@ -2,26 +2,26 @@ import {
   CORRECTION_NOT_READY,
   CorrectionChoices,
   useCorrection,
-} from "@odentia/clinic-app/components/patient/correction-choices"
-import { DiagnosisPicker } from "@odentia/clinic-app/components/patient/diagnosis-picker"
-import { NewEncounterButton } from "@odentia/clinic-app/components/patient/new-encounter-button"
-import { ServicePicker } from "@odentia/clinic-app/components/patient/service-picker"
-import { takenAt } from "@odentia/clinic-app/components/patient/document-labels"
-import { ApiError, apiFetch } from "@odentia/clinic-app/lib/api"
-import { fetchTreatmentPlans, PLAN_QUERY_KEYS, planDecisionLabel } from "@odentia/clinic-app/lib/budgets"
-import { correctApi } from "@odentia/clinic-app/lib/encounters"
-import { timeAgo, usePermission } from "@odentia/clinic-app/lib/crm"
-import { activeOrgLocale, activeOrgTimeZone } from "@odentia/clinic-app/lib/locale"
-import { useDiagnosisSystem, useOrgProfile } from "@odentia/clinic-app/lib/org"
+} from "@clinics/clinic-app/components/patient/correction-choices"
+import { DiagnosisPicker } from "@clinics/clinic-app/components/patient/diagnosis-picker"
+import { NewEncounterButton } from "@clinics/clinic-app/components/patient/new-encounter-button"
+import { ServicePicker } from "@clinics/clinic-app/components/patient/service-picker"
+import { takenAt } from "@clinics/clinic-app/components/patient/document-labels"
+import { ApiError, apiFetch } from "@clinics/clinic-app/lib/api"
+import { fetchTreatmentPlans, PLAN_QUERY_KEYS, planDecisionLabel } from "@clinics/clinic-app/lib/budgets"
+import { correctApi } from "@clinics/clinic-app/lib/encounters"
+import { timeAgo, usePermission } from "@clinics/clinic-app/lib/crm"
+import { activeOrgLocale, activeOrgTimeZone } from "@clinics/clinic-app/lib/locale"
+import { useDiagnosisSystem, useOrgProfile } from "@clinics/clinic-app/lib/org"
 import {
   DIAGNOSIS_TYPE_LABELS,
   type PatientDocument,
   type PlanItem,
   planStatusLabel,
-} from "@odentia/clinic-app/lib/patients"
-import { fetchService, type ServiceCatalogItem } from "@odentia/clinic-app/lib/services"
-import { findingsOfEncounter, groupFindings } from "@odentia/clinic-app/lib/site-findings"
-import { diagnosisCodeLabel, formatMoney, isLeftOut, pulpDiagnosisChoices } from "@odentia/clinical"
+} from "@clinics/clinic-app/lib/patients"
+import { fetchService, type ServiceCatalogItem } from "@clinics/clinic-app/lib/services"
+import { findingsOfEncounter, groupFindings } from "@clinics/clinic-app/lib/site-findings"
+import { diagnosisCodeLabel, formatMoney, isLeftOut, pulpDiagnosisChoices } from "@clinics/clinical"
 import {
   surfaceLabel as clinicalSurfaceLabel,
   dentitionOf,
@@ -38,8 +38,8 @@ import {
   surfacesForTooth,
   toothGroupOf,
   toothNameOf,
-} from "@odentia/dental"
-import { Badge, Button, Checkbox, Field, FieldLabel } from "@odentia/ui"
+} from "@clinics/dental"
+import { Badge, Button, Checkbox, Field, FieldLabel } from "@shared/ui"
 import {
   FormDrawer,
   FormPanel,
@@ -47,7 +47,7 @@ import {
   submitErrorMessage,
   useAppForm,
   useFormSurface,
-} from "@odentia/ui-patterns"
+} from "@shared/ui-patterns"
 import { useStore } from "@tanstack/react-form"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { useEffect, useId, useMemo, useRef, useState } from "react"

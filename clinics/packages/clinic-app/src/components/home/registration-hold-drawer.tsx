@@ -1,5 +1,5 @@
-import { Button, Checkbox, toast } from "@odentia/ui"
-import { DetailDrawer, internationalText, PageNotice, submitErrorMessage } from "@odentia/ui-patterns"
+import { Button, Checkbox, toast } from "@shared/ui"
+import { DetailDrawer, internationalText, PageNotice, submitErrorMessage } from "@shared/ui-patterns"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { useNavigate } from "@tanstack/react-router"
 import { useEffect, useId, useRef, useState } from "react"

@@ -8,14 +8,14 @@
  * transacción; la clave de la venta (`requestId`) es la misma mientras el cajón
  * sigue abierto, así un reintento tras un corte no vende dos veces.
  */
-import { formatMoney, parseMoney } from "@odentia/clinical"
-import { Alert, AlertDescription, Button } from "@odentia/ui"
+import { formatMoney, parseMoney } from "@clinics/clinical"
+import { Alert, AlertDescription, Button } from "@shared/ui"
 import {
   InputGroup,
   InputGroupAddon,
   InputGroupInput,
   InputGroupText,
-} from "@odentia/ui/components/input-group"
+} from "@shared/ui/components/input-group"
 import {
   DatePickerButton,
   FormDrawer,
@@ -24,7 +24,7 @@ import {
   regionToday,
   useAppForm,
   useFormSurface,
-} from "@odentia/ui-patterns"
+} from "@shared/ui-patterns"
 import { useStore } from "@tanstack/react-form"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { Plus, X } from "lucide-react"

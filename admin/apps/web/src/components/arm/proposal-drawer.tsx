@@ -1,5 +1,5 @@
-import { productWords } from "@odentia/clinical"
-import { Button, toast } from "@odentia/ui"
+import { productWords } from "@clinics/clinical"
+import { Button, toast } from "@shared/ui"
 import {
   common,
   DetailField,
@@ -10,7 +10,7 @@ import {
   submitErrorMessage,
   useAppForm,
   useFormSurface,
-} from "@odentia/ui-patterns"
+} from "@shared/ui-patterns"
 import { useStore } from "@tanstack/react-form"
 import { useMutation } from "@tanstack/react-query"
 import { FileText } from "lucide-react"

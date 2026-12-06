@@ -10,9 +10,9 @@ import {
   encounterSite,
   serviceCatalog,
   treatmentPlanItem,
-} from "@odentia/db/schema/clinical"
-import { consentDocument } from "@odentia/db/schema/clinical-forms"
-import { odontogramEntry } from "@odentia/db/schema/dental"
+} from "@clinics/db/schema/clinical"
+import { consentDocument } from "@clinics/db/schema/clinical-forms"
+import { odontogramEntry } from "@clinics/db/schema/dental"
 import { and, eq, inArray } from "drizzle-orm"
 import { expect, it } from "vitest"
 import { createConsentTemplate } from "../clinical-forms.js"

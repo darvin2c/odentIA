@@ -20,7 +20,7 @@
  * reinterpretan estados; el servidor es la fuente (totalCents/acceptedCents,
  * `stateText`).
  */
-import { budgetAnswerText, isLeftOut, moneyTotalsText, type PatientGuide } from "@odentia/clinical"
+import { budgetAnswerText, isLeftOut, moneyTotalsText, type PatientGuide } from "@clinics/clinical"
 import { apiFetch } from "./api"
 import type { PlanItem, TreatmentPlan, TreatmentPlanWithStatus } from "./patients"
 

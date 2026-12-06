@@ -1,5 +1,5 @@
-import { Button } from "@odentia/ui"
-import { FormDrawer, submitErrorMessage } from "@odentia/ui-patterns"
+import { Button } from "@shared/ui"
+import { FormDrawer, submitErrorMessage } from "@shared/ui-patterns"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { Link } from "@tanstack/react-router"
 import { CircleAlert, CircleCheck, LoaderCircle } from "lucide-react"

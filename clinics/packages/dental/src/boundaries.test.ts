@@ -3,7 +3,7 @@
  * en las carpetas `dental/` de los servicios, el agente, la base y la API, y en
  * la app de odentIA; cada producto se conecta con lo común solo por
  * `products.ts` (servicios, agente y API) y, en las pantallas, por `productUi()` de
- * `@odentia/clinic-app` (ADR 0086). Ningún código de lo común importa lo dental: solo las pruebas de la
+ * `@clinics/clinic-app` (ADR 0086). Ningún código de lo común importa lo dental: solo las pruebas de la
  * lista de abajo, que prueban lo común con odentIA como ejemplo. Un archivo
  * nuevo que lo necesite es una señal de que falta un punto de extensión del
  * producto, no de agregarlo aquí.
@@ -15,7 +15,7 @@ import { describe, expect, it } from "vitest"
 const ROOT = join(import.meta.dirname, "..", "..", "..", "..")
 // Las tablas del esquema dental (ADR 0079) y lo dental de los servicios y del agente también son lo dental.
 const IMPORTS_DENTAL =
-  /from "@odentia\/dental"|from "(\.\.?\/)+dental\/|import\("@odentia\/dental"\)|from "@odentia\/(db\/schema|db|services|agent)\/dental"|from "\.\/dental\.js"/
+  /from "@clinics\/dental"|from "(\.\.?\/)+dental\/|import\("@clinics\/dental"\)|from "@clinics\/(db\/schema|db|services|agent)\/dental"|from "\.\/dental\.js"/
 
 /**
  * Las pruebas y mediciones de lo común que usan lo dental como ejemplo (el

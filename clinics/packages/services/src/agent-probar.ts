@@ -1,17 +1,17 @@
-import { newWebchatSessionId, WEBCHAT_CHANNEL } from "@odentia/channels"
-import type { Db } from "@odentia/db"
+import { newWebchatSessionId, WEBCHAT_CHANNEL } from "@shared/channels"
+import type { Db } from "@clinics/db"
 import {
   agentAnswerTrace,
   agentProposal,
   agentRunLedger,
   type AnswerBasisItem,
   type AnswerCheck,
-} from "@odentia/db/schema/agent"
-import { appointment, scheduleRoom } from "@odentia/db/schema/agenda"
-import { user } from "@odentia/db/schema/auth"
-import { patient } from "@odentia/db/schema/clinical"
-import { contact, contactIdentity, conversation, message } from "@odentia/db/schema/crm"
-import { branch } from "@odentia/db/schema/org"
+} from "@clinics/db/schema/agent"
+import { appointment, scheduleRoom } from "@clinics/db/schema/agenda"
+import { user } from "@clinics/db/schema/auth"
+import { patient } from "@clinics/db/schema/clinical"
+import { contact, contactIdentity, conversation, message } from "@clinics/db/schema/crm"
+import { branch } from "@clinics/db/schema/org"
 import { and, asc, desc, eq, sql } from "drizzle-orm"
 import { getAgentConfig } from "./agentConfig.js"
 import { TEST_KEEP_MS } from "./conversation-state.js"

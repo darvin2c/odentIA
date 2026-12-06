@@ -5,10 +5,10 @@ import {
   saasClientContact,
   saasOpportunity,
   saasWebContact,
-} from "@odentia/db/schema/admin-arm"
-import { member, user } from "@odentia/db/schema/auth"
-import { adminStaff } from "@odentia/db/schema/admin-core"
-import { saasWaitlistRequest } from "@odentia/db/schema/saas-billing"
+} from "@clinics/db/schema/admin-arm"
+import { member, user } from "@clinics/db/schema/auth"
+import { adminStaff } from "@clinics/db/schema/admin-core"
+import { saasWaitlistRequest } from "@clinics/db/schema/saas-billing"
 import { eq } from "drizzle-orm"
 import { beforeAll, describe, expect, it } from "vitest"
 import type { AdminActor } from "./admin-core.js"

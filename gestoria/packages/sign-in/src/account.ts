@@ -1,4 +1,4 @@
-import type { AuthFetch } from "@odentia/ui-patterns"
+import type { AuthFetch } from "@shared/ui-patterns"
 import { inferAdditionalFields, twoFactorClient } from "better-auth/client/plugins"
 import { createAuthClient } from "better-auth/react"
 

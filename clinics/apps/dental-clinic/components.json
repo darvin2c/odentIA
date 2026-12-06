@@ -12,10 +12,10 @@
   "iconLibrary": "remixicon",
   "aliases": {
     "components": "#components",
-    "ui": "@odentia/ui/components",
+    "ui": "@shared/ui/components",
     "lib": "#lib",
     "hooks": "#hooks",
-    "utils": "@odentia/ui/lib/utils"
+    "utils": "@shared/ui/lib/utils"
   },
   "rtl": false,
   "menuColor": "default-translucent",

@@ -1,5 +1,5 @@
-import { Button } from "@odentia/ui"
-import { EmptyState, ErrorState, PageHeader, PageShell } from "@odentia/ui-patterns"
+import { Button } from "@shared/ui"
+import { EmptyState, ErrorState, PageHeader, PageShell } from "@shared/ui-patterns"
 import { useMutation, useQuery } from "@tanstack/react-query"
 import { createFileRoute } from "@tanstack/react-router"
 import { DigestStopPageSkeleton } from "../../components/skeletons/public-baja"

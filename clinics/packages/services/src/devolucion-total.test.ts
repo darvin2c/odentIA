@@ -5,8 +5,8 @@
  * si corresponde. Un adelanto devuelto sí se cobra al atender.
  */
 import { randomUUID } from "node:crypto"
-import { encounter, patientCharge, serviceCatalog } from "@odentia/db/schema/clinical"
-import { branch } from "@odentia/db/schema/org"
+import { encounter, patientCharge, serviceCatalog } from "@clinics/db/schema/clinical"
+import { branch } from "@clinics/db/schema/org"
 import { and, eq, isNull } from "drizzle-orm"
 import { expect, it } from "vitest"
 import { createBudget, decideBudget, deliverBudget, usedPlanItems } from "./budgets.js"

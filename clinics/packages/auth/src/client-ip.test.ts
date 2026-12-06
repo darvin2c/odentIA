@@ -1,4 +1,4 @@
-import { createAppDb } from "@odentia/db"
+import { createAppDb } from "@clinics/db"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { clientIpAddress, createAuth } from "./index.js"
 

@@ -1,5 +1,5 @@
-import { type ClinicalProduct, type DomainProduct, type ProductDomains, productWords } from "@odentia/clinical"
-import { BASE_MAIL_BRAND, type MailBrandDomains } from "@odentia/mail"
+import { type ClinicalProduct, type DomainProduct, type ProductDomains, productWords } from "@clinics/clinical"
+import { BASE_MAIL_BRAND, type MailBrandDomains } from "@shared/mail"
 
 /**
  * Una instalación para los dos dominios (decisión 9 del lienzo del issue 229):

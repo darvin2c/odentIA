@@ -1,4 +1,4 @@
-import { Toaster } from "@odentia/ui"
+import { Toaster } from "@shared/ui"
 import type { Preview } from "@storybook/react"
 // Tokens reales del design system (colores, radios, tipografía) + las fuentes
 // `@source` de los paquetes: sin esto Tailwind no genera las clases que solo

@@ -4,15 +4,15 @@ import {
   KINSHIP_LABELS,
   MARITAL_STATUS_LABELS,
   type RegistrationConfig,
-} from "@odentia/clinical"
+} from "@clinics/clinical"
 import {
   Badge,
   Button,
   Collapsible,
   CollapsibleContent,
   CollapsibleTrigger,
-} from "@odentia/ui"
-import { internationalText } from "@odentia/ui-patterns"
+} from "@shared/ui"
+import { internationalText } from "@shared/ui-patterns"
 import { useQuery } from "@tanstack/react-query"
 import { ChevronDown } from "lucide-react"
 import type { ReactNode } from "react"

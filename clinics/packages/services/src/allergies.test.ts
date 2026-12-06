@@ -1,4 +1,4 @@
-import { patient, patientAllergy } from "@odentia/db/schema/clinical"
+import { patient, patientAllergy } from "@clinics/db/schema/clinical"
 import { eq, sql } from "drizzle-orm"
 import { describe, expect, it } from "vitest"
 import {

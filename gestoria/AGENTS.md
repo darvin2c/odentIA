@@ -47,7 +47,7 @@ La app del Grupo Sallca para quien vende productos con envío por WhatsApp, Inst
 
 ## La cuenta de la persona
 
-- Mi perfil y Soporte de la cuenta son las pantallas comunes de `@odentia/ui-patterns`
+- Mi perfil y Soporte de la cuenta son las pantallas comunes de `@shared/ui-patterns`
   (`AccountProfilePage`, `AccountSupportPage`; ADR 0218), en `/account` y `/account/support`, con la
   API de la cuenta en su dominio (`ACCOUNT_API`). No se rehacen aquí: lo propio de gestorIA entra
   por sus ranuras. Cerrar la cuenta no se ofrece mientras sea el único Dueño de una tienda
@@ -343,7 +343,7 @@ La app del Grupo Sallca para quien vende productos con envío por WhatsApp, Inst
 - Quitar el fondo no lo hace este modelo (solo lee imágenes): lo hace el navegador de la persona
   cuando lo pide, y el servidor recibe la propuesta ya hecha (`POST photos/:id/remove-background`).
 - En la pantalla, las propuestas usan las piezas comunes (`AiSuggestion`, `AiSuggestionBar`,
-  `AiSuggestionChips`, `AiQuestion` de `@odentia/ui-patterns`): «Nuevo producto»
+  `AiSuggestionChips`, `AiQuestion` de `@shared/ui-patterns`): «Nuevo producto»
   (`apps/app/src/new-product.tsx`, con ✦ ✓ ✕ dentro de cada campo; en el celular, «Tomar fotos» abre
   la cámara), los ✦ de la ficha
   (`product/ai.tsx`: «Completar», «Mejorar», «Aplicar todos») y «Juntar con IA» en «Cargar muchos»
@@ -433,7 +433,7 @@ La app del Grupo Sallca para quien vende productos con envío por WhatsApp, Inst
   (`team.manage`), y se responden en Equipo y repartidores: nunca una tarjeta en cada
   apartado.
 - «Tu marca» (`apps/api/src/brand.ts`): el color pinta la app con `brandColorCss` de
-  `@odentia/ui/lib/brand-color`, la cuenta común con las clínicas; no se copia aquí. El nombre del
+  `@shared/ui/lib/brand-color`, la cuenta común con las clínicas; no se copia aquí. El nombre del
   link es único entre tiendas (`store_link`), los reservados los bloquea `linkNameProblem`
   (`link-rules.ts`) y al cambiarlo en Tu marca se pide confirmación avisando qué direcciones viejas
   siguen redirigiendo: se guardan hasta 3 direcciones anteriores (`current = false`) y, en el
@@ -904,7 +904,7 @@ La app del Grupo Sallca para quien vende productos con envío por WhatsApp, Inst
   decisiones (`0019_reglas_clientas.sql`).
 - Lo que debe una clienta («Debe» en la lista y en la ficha) no se calcula en Clientes: es la suma
   del saldo de cada pedido (`order_balance`), en `summariesOf` de `customers.ts`.
-- «Escribirle» lee cada teléfono en E.164 con lo común (`toE164` de `@odentia/ui-patterns`): el
+- «Escribirle» lee cada teléfono en E.164 con lo común (`toE164` de `@shared/ui-patterns`): el
   que trae su código vale siempre; el anotado sin él, como del país de la tienda. Sin país, no se
   adivina.
 
@@ -1071,7 +1071,7 @@ La app del Grupo Sallca para quien vende productos con envío por WhatsApp, Inst
 
 ## El acuerdo con la administración (B7)
 
-- gestorIA le habla a la administración solo con `@odentia/contract` (ADR 0211 y 0212), firmado
+- gestorIA le habla a la administración solo con `@shared/contract` (ADR 0211 y 0212), firmado
   con `GESTORIA_CONTRACT_SECRET`, en la misma entrada de la cuenta. Sin secreto no envía ni pregunta.
 - Todo aviso va por `apps/api/src/contract.ts` a `contract_outbox`, en la misma transacción que lo
   que lo causó; nunca se envía directo. Su id es su clave y no cambia al reintentar. Un cambio de
@@ -1095,7 +1095,7 @@ La app del Grupo Sallca para quien vende productos con envío por WhatsApp, Inst
   entregada, o despachada por agencia con su número), venga de donde venga; lo devuelto se
   descuenta. Ningún texto dice que algo cuenta para el 1 % por su origen: el origen es para medir. Se pregunta desde la Ayuda de la cabecera, escribiendo a soporte, no con un
   formulario en la página; «Pedir otro tope» abre la Ayuda con ese mensaje ya escrito
-  (`openSupportRequest` de `@odentia/ui-patterns`), que la persona completa y envía.
+  (`openSupportRequest` de `@shared/ui-patterns`), que la persona completa y envía.
   El comprobante de un cargo sale en su aviso (`pago.comprobante`), mirado por su contenido.
 - Lo enviado se borra de la bandeja a la semana (`purgeOutbox`), menos el último `cuenta.abierta`.
 - Lo que pide la administración (ADR 0214) llega a `/acuerdo/pedidos` y se aplica en
@@ -1114,7 +1114,7 @@ La app del Grupo Sallca para quien vende productos con envío por WhatsApp, Inst
 ## La Ayuda (entrega 7 del lienzo «gestorIA como odentIA»; ADR 0227)
 
 - Es la misma de las clínicas: el botón «Ayuda» de la cabecera abre el panel común (`HelpButton`
-  de `@odentia/ui-patterns`, en `apps/app/src/help.tsx`) con Ariadna; en el teléfono, o si la
+  de `@shared/ui-patterns`, en `apps/app/src/help.tsx`) con Ariadna; en el teléfono, o si la
   fila no cabe, va en el menú ⋯. No hay página `/ayuda`, ni «Ayuda» en el menú, ni otro botón para
   escribir a soporte. Abierta en una ventana ancha va en la columna lateral (`SideDockProvider` del
   armazón) y le quita ancho a la página: una tabla mira su propio ancho (`@container`, como
@@ -1143,7 +1143,7 @@ La app del Grupo Sallca para quien vende productos con envío por WhatsApp, Inst
 
 - gestorIA se instala desde el navegador (`public/manifest.webmanifest`, íconos en `public/pwa/`)
   y avisa por push web con la app cerrada. Lo del navegador es lo común (`device-push` de
-  `@odentia/ui-patterns`); el service worker (`public/sw.js`) no tiene `fetch`: no guarda datos.
+  `@shared/ui-patterns`); el service worker (`public/sw.js`) no tiene `fetch`: no guarda datos.
 - El celular es de la persona (`push_device`): se activa una vez y le llega lo de todas sus
   tiendas. Lo que elige es por tienda y vale en todos sus celulares (`push_choice`).
 - Qué le llega a cada rol sale de `permissions.ts` (`PUSH_KIND_INFO` de `apps/api/src/notices.ts`),
@@ -1223,7 +1223,7 @@ La app del Grupo Sallca para quien vende productos con envío por WhatsApp, Inst
 
 ## Las piezas comunes
 
-- gestorIA no repite lo de `@odentia/ui-patterns`: todo formulario es `useAppForm` con sus campos
+- gestorIA no repite lo de `@shared/ui-patterns`: todo formulario es `useAppForm` con sus campos
   (`field.TextField`, `field.SelectField`, `field.Control`, `RadioChips`) dentro de `FormDrawer` o
   `FormPanel`, en la columna lateral del armazón (`SideDockProvider`/`SideDockSlot` en `Shell`), con
   el aviso de borrador común (`useDraftSaved`, `UnsavedDialog`); detalles con `DetailDrawer`; estados

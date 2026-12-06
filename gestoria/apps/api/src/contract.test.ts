@@ -1,6 +1,6 @@
 /**
  * El acuerdo con la administración (paso B7) contra una base real y una administración de mentira
- * que habla el acuerdo de verdad (`@odentia/contract`: su esquema y su firma). Prueba que nada se
+ * que habla el acuerdo de verdad (`@shared/contract`: su esquema y su firma). Prueba que nada se
  * cuenta dos veces aunque se pierda una respuesta, que nada se pierde si la administración no
  * responde, que la app sigue sin ella y que Sofi y Argos se detienen solo cuando la administración
  * lo dice.
@@ -28,8 +28,8 @@ import {
   helpAskQuestion,
   helpFeedback,
   stateQuestion,
-} from "@odentia/contract"
-import { verifySignedMessage } from "@odentia/contract/signing"
+} from "@shared/contract"
+import { verifySignedMessage } from "@shared/contract/signing"
 import { and, eq } from "drizzle-orm"
 import { createLocalJWKSet, exportJWK, generateKeyPair, type JWK, SignJWT } from "jose"
 import { afterAll, beforeAll, describe, expect, it } from "vitest"

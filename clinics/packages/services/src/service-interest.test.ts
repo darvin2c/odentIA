@@ -3,11 +3,11 @@
  * sistema (decisión 15) y «Cómo dice el precio» se elige una vez para todo lo
  * que se agrega o se cambia para varios a la vez (decisión 5).
  */
-import { withOrgContext } from "@odentia/db"
-import { seedOdentiaCatalog } from "@odentia/db/dental"
-import { auditEvent } from "@odentia/db/schema/org"
-import { opportunity } from "@odentia/db/schema/opportunities"
-import { patientContact, serviceCatalog } from "@odentia/db/schema/clinical"
+import { withOrgContext } from "@clinics/db"
+import { seedOdentiaCatalog } from "@clinics/db/dental"
+import { auditEvent } from "@clinics/db/schema/org"
+import { opportunity } from "@clinics/db/schema/opportunities"
+import { patientContact, serviceCatalog } from "@clinics/db/schema/clinical"
 import { and, eq, inArray } from "drizzle-orm"
 import { expect, it } from "vitest"
 import { createBudget, decideBudget, deliverBudget } from "./budgets.js"

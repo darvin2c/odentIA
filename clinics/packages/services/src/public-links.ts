@@ -1,7 +1,7 @@
-import { BASE_PRODUCT, type ClinicalProduct, isClinicalProduct, type ProductDomains } from "@odentia/clinical"
-import type { Db } from "@odentia/db"
-import { organization } from "@odentia/db/schema/auth"
-import { orgProfile } from "@odentia/db/schema/org"
+import { BASE_PRODUCT, type ClinicalProduct, isClinicalProduct, type ProductDomains } from "@clinics/clinical"
+import type { Db } from "@clinics/db"
+import { organization } from "@clinics/db/schema/auth"
+import { orgProfile } from "@clinics/db/schema/org"
 import { eq } from "drizzle-orm"
 import { personalLinkRef } from "./personal-link-token.js"
 

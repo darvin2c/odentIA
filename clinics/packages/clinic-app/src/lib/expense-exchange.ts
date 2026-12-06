@@ -9,7 +9,7 @@ import {
   exchangeRateWords,
   expenseExchange,
   readExchangeRate,
-} from "@odentia/clinical"
+} from "@clinics/clinical"
 import { parseAmount } from "./finance-cash"
 import type { OrgSecondCurrency } from "./org"
 

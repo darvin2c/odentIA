@@ -10,12 +10,12 @@
  *   el horario de quien deja de poder atender, así que ninguna de esas lecturas
  *   repite la regla.
  */
-import { canAttend } from "@odentia/auth/permissions"
-import type { Db } from "@odentia/db"
-import { appointment } from "@odentia/db/schema/agenda"
-import { member, user } from "@odentia/db/schema/auth"
-import { professionalSchedule } from "@odentia/db/schema/availability"
-import { branch, orgProfile } from "@odentia/db/schema/org"
+import { canAttend } from "@clinics/auth/permissions"
+import type { Db } from "@clinics/db"
+import { appointment } from "@clinics/db/schema/agenda"
+import { member, user } from "@clinics/db/schema/auth"
+import { professionalSchedule } from "@clinics/db/schema/availability"
+import { branch, orgProfile } from "@clinics/db/schema/org"
 import { and, asc, eq, gte, inArray, sql } from "drizzle-orm"
 import { invalidField, ServiceError, validation } from "./errors.js"
 

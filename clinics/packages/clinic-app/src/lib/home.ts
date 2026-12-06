@@ -4,10 +4,10 @@
  * las palabras de la pantalla. Ninguna regla de qué espera o qué se debe vive
  * en este archivo.
  */
-import { formatMoney, moneyTotalsText } from "@odentia/clinical"
+import { formatMoney, moneyTotalsText } from "@clinics/clinical"
 import { agentCaseRow } from "./agent"
 import { ADMIN_NAME, withReceptionName } from "./agent-names"
-import { internationalText } from "@odentia/ui-patterns"
+import { internationalText } from "@shared/ui-patterns"
 import { channelLabel } from "./channels"
 import { dayWords } from "./data-requests"
 import { TASK_AREA_LABEL, timeAgo } from "./crm"

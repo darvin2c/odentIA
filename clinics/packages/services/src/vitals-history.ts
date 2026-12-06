@@ -1,6 +1,6 @@
-import { readVitals, type Vitals } from "@odentia/clinical"
-import type { Db } from "@odentia/db"
-import { encounter } from "@odentia/db/schema/clinical"
+import { readVitals, type Vitals } from "@clinics/clinical"
+import type { Db } from "@clinics/db"
+import { encounter } from "@clinics/db/schema/clinical"
 import { and, desc, eq, isNotNull, ne } from "drizzle-orm"
 import { requirePatient } from "./patients.js"
 

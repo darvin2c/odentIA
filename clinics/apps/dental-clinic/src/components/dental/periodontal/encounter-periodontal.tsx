@@ -31,8 +31,8 @@ import {
   type PeriodontitisStage,
   type PeriodontitisStatus,
   proposePeriodontalClassification,
-} from "@odentia/dental"
-import { Badge, Button, FieldLegend, FieldSet, toast } from "@odentia/ui"
+} from "@clinics/dental"
+import { Badge, Button, FieldLegend, FieldSet, toast } from "@shared/ui"
 import {
   LoadingState,
   SubmitButton,
@@ -40,7 +40,7 @@ import {
   submitForm,
   useAppForm,
   useFormSubmitError,
-} from "@odentia/ui-patterns"
+} from "@shared/ui-patterns"
 import { useStore } from "@tanstack/react-form"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { useId, useMemo, useRef, useState } from "react"
@@ -53,8 +53,8 @@ import {
   periodontalKeys,
   startPeriodontalChart,
 } from "../../../lib/dental/periodontal"
-import { QueryErrorState } from "@odentia/clinic-app/lib/query-error"
-import { ChoiceSelect } from "@odentia/clinic-app/components/ui/choice-select"
+import { QueryErrorState } from "@clinics/clinic-app/lib/query-error"
+import { ChoiceSelect } from "@clinics/clinic-app/components/ui/choice-select"
 import { lazyPart } from "../../../product/dental/lazy-part"
 import { PeriodontalTiles } from "./periodontal-views"
 

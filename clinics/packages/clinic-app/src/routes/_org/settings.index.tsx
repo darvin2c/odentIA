@@ -6,8 +6,8 @@ import {
   formatMoney,
   parseExchangeRate,
   readExchangeRate,
-} from "@odentia/clinical"
-import { Button, toast } from "@odentia/ui"
+} from "@clinics/clinical"
+import { Button, toast } from "@shared/ui"
 import {
   common,
   countryOptions,
@@ -23,7 +23,7 @@ import {
   useFormSubmitError,
   zonesForCountry,
   SkeletonRegion,
-} from "@odentia/ui-patterns"
+} from "@shared/ui-patterns"
 import { useStore } from "@tanstack/react-form"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { createFileRoute, getRouteApi } from "@tanstack/react-router"

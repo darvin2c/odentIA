@@ -1,5 +1,5 @@
-import { type ImagingType, isRetiredPlanStatus } from "@odentia/clinical"
-import { isIsoDate } from "@odentia/ui-patterns"
+import { type ImagingType, isRetiredPlanStatus } from "@clinics/clinical"
+import { isIsoDate } from "@shared/ui-patterns"
 import { dicomHeader } from "./imaging-scan"
 import type { EncounterDetail } from "./patients"
 

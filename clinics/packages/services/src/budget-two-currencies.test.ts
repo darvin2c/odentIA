@@ -4,9 +4,9 @@
  * convierte. Lo único que se estima al cambio de hoy es el valor de la oportunidad. Una
  * clínica de una sola moneda ve lo de siempre.
  */
-import { formatMoney, sumAcceptedByCurrency, sumAcceptedCents } from "@odentia/clinical"
-import { encounter, serviceCatalog, treatmentPlan } from "@odentia/db/schema/clinical"
-import { patient } from "@odentia/db/schema/clinical"
+import { formatMoney, sumAcceptedByCurrency, sumAcceptedCents } from "@clinics/clinical"
+import { encounter, serviceCatalog, treatmentPlan } from "@clinics/db/schema/clinical"
+import { patient } from "@clinics/db/schema/clinical"
 import { eq, sql } from "drizzle-orm"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import {

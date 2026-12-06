@@ -4,9 +4,9 @@
  * y los tipos que cada persona quitó con el filtro (los dos, solo en este
  * navegador: no son datos de la clínica).
  */
-import { canAccessAny, platformPathPermission } from "@odentia/auth/permissions"
-import { formatMoney } from "@odentia/clinical"
-import { ASK_HELP_EVENT } from "@odentia/ui-patterns"
+import { canAccessAny, platformPathPermission } from "@clinics/auth/permissions"
+import { formatMoney } from "@clinics/clinical"
+import { ASK_HELP_EVENT } from "@shared/ui-patterns"
 
 /**
  * Lo que oye el lector de pantalla al buscar: «1 persona, 2 resultados», con
@@ -357,7 +357,7 @@ export function saveHiddenTypes(scope: string, types: readonly SearchType[]): vo
 }
 
 /** La misma regla que usa la Ayuda para no mandar a Jev lo que no es una pregunta (ADR 0146). */
-export { looksLikeQuestion } from "@odentia/clinical"
+export { looksLikeQuestion } from "@clinics/clinical"
 
 /** Pide la pregunta a Ayuda (el panel la abre y la envía). */
 export function askHelp(question: string): void {

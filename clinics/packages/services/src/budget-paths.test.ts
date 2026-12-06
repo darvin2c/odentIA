@@ -5,9 +5,9 @@
  * no toca el precio de lo hecho; el odontólogo lee el presupuesto de su colega.
  */
 import { randomUUID } from "node:crypto"
-import { member, user } from "@odentia/db/schema/auth"
-import { serviceCatalog } from "@odentia/db/schema/clinical"
-import { opportunity } from "@odentia/db/schema/opportunities"
+import { member, user } from "@clinics/db/schema/auth"
+import { serviceCatalog } from "@clinics/db/schema/clinical"
+import { opportunity } from "@clinics/db/schema/opportunities"
 import { eq } from "drizzle-orm"
 import { describe, expect, it } from "vitest"
 import { placeBudgetPath } from "./budget-paths.js"
@@ -40,7 +40,7 @@ import { getPatientSummary } from "./patient-history.js"
 import { getPatientAccount } from "./payments.js"
 import { addPlanItem, listPlanItems, revisePlanItem } from "./plan.js"
 import { appDb, ownerDb, setupTestDb } from "./test-setup.js"
-import { withOrgContext } from "@odentia/db"
+import { withOrgContext } from "@clinics/db"
 setupTestDb()
 
 /** Ana: resina 36 y profilaxis comunes; la 46, conservar (endodoncia y corona) o extraer (exodoncia). */

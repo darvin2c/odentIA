@@ -1,5 +1,5 @@
-import { type ClinicalProduct, visitAnswerSchema } from "@odentia/clinical"
-import { type Db, withOrgContext } from "@odentia/db"
+import { type ClinicalProduct, visitAnswerSchema } from "@clinics/clinical"
+import { type Db, withOrgContext } from "@clinics/db"
 import {
   cancelPortalAppointment,
   confirmPortalAppointment,
@@ -33,7 +33,7 @@ import {
   createPasskeyRegistrationOptions, verifyPasskeyRegistration,
   createPasskeyAuthOptions, verifyPasskeyAuth,
   recordPortalPinFailure,
-} from "@odentia/services"
+} from "@clinics/services"
 import { getConnInfo } from "@hono/node-server/conninfo"
 import { bodyLimit } from "hono/body-limit"
 import { type Context, Hono } from "hono"

@@ -1,5 +1,5 @@
-import { type ChannelProvider, channelAdapters, unsubscribeAppFromAccount } from "@odentia/channels"
-import { type Db, withOrgContext } from "@odentia/db"
+import { type ChannelProvider, channelAdapters, unsubscribeAppFromAccount } from "@shared/channels"
+import { type Db, withOrgContext } from "@clinics/db"
 import {
   accountStillUsed,
   changeConnectionCredentials,
@@ -22,7 +22,7 @@ import {
   signupAccess,
   syncConnectionAccount,
   testConnection,
-} from "@odentia/services"
+} from "@clinics/services"
 import { type Context, Hono } from "hono"
 import { z } from "zod"
 import { canAccess, orgContextOf } from "../lib/context.js"

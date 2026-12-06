@@ -1,5 +1,5 @@
-import { useOrgProfile } from "@odentia/clinic-app/lib/org"
-import { cn } from "@odentia/ui"
+import { useOrgProfile } from "@clinics/clinic-app/lib/org"
+import { cn } from "@shared/ui"
 import type { PrintEstablishment } from "../../lib/dental/odontogram"
 
 /**

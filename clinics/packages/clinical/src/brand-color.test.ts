@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest"
 import { brandPalette, clinicColorCss, PRODUCT_BRAND_COLORS, SUGGESTED_BRAND_COLORS, suggestedBrandColors } from "./brand-color.js"
 import { CLINICAL_PRODUCTS } from "./products.js"
 
-// La cuenta del color se prueba en `@odentia/ui/lib/brand-color`; aquí, lo de las clínicas.
+// La cuenta del color se prueba en `@shared/ui/lib/brand-color`; aquí, lo de las clínicas.
 describe("el color de cada producto", () => {
   it("el color de fábrica de cada producto queda tal cual", () => {
     for (const hex of Object.values(PRODUCT_BRAND_COLORS)) {
