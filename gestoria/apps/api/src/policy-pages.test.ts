@@ -48,37 +48,42 @@ describe("las páginas de la política", () => {
     expect(numbersTrue([{ kind: "p", text: "Tienes **15 días** para devolverlo." }], facts)).toBe(true)
     expect(numbersTrue([{ kind: "p", text: "Tienes 20 días." }], facts)).toBe(false)
     expect(numbersTrue([{ kind: "p", text: "Tienes veinte días." }], facts)).toBe(false)
+    // Un plazo sin cifra también cuenta: «un año» no es «30 días».
+    const warranty = policyFacts(basis).warranty
+    expect(numbersTrue([{ kind: "p", text: "Tienes un año de garantía." }], warranty)).toBe(false)
+    expect(numbersTrue([{ kind: "p", text: "Tienes una semana." }], facts)).toBe(false)
+    expect(numbersTrue([{ kind: "p", text: "Es un producto con 30 días de garantía." }], warranty)).toBe(true)
   })
 
   it("lo que escribe el modelo se guarda solo si sus cifras son ciertas", async () => {
     const facts = policyFacts(basis)
     const ok = await writePages(
       modelSaying({
-        devoluciones: [{ kind: "h", text: "Compra tranquila" }, { kind: "p", text: "Tienes 15 días." }],
-        garantia: [{ kind: "p", text: "30 días de garantía." }],
+        returns: [{ kind: "h", text: "Compra tranquila" }, { kind: "p", text: "Tienes 15 días." }],
+        warranty: [{ kind: "p", text: "30 días de garantía." }],
       }),
       facts,
     )
     expect(ok?.returns).toHaveLength(2)
     const invented = await writePages(
       modelSaying({
-        devoluciones: [{ kind: "p", text: "Te devolvemos tu dinero en 48 horas." }],
-        garantia: [{ kind: "p", text: "30 días." }],
+        returns: [{ kind: "p", text: "Te devolvemos tu dinero en 48 horas." }],
+        warranty: [{ kind: "p", text: "30 días." }],
       }),
       facts,
     )
     expect(invented).toBeNull()
     const link = await writePages(
       modelSaying({
-        devoluciones: [{ kind: "p", text: "Escríbenos a https://ejemplo.com" }],
-        garantia: [{ kind: "p", text: "Sí." }],
+        returns: [{ kind: "p", text: "Escríbenos a https://ejemplo.com" }],
+        warranty: [{ kind: "p", text: "Sí." }],
       }),
       facts,
     )
     expect(link).toBeNull()
   })
 
-  it("un texto de otra política se muestra solo si sus cifras siguen siendo ciertas", () => {
+  it("un texto de otra política no se muestra: apagar algo no cambia ninguna cifra", () => {
     const old = policyFacts(basis)
     const text = {
       ...pagesFromFacts(old),
@@ -90,8 +95,9 @@ describe("las páginas de la política", () => {
     }
     expect(shownPages(text, old).returns).not.toBeNull()
     const now = policyFacts({ ...basis, policy: { ...policy, returnDays: 30 } })
-    expect(shownPages(text, now).returns).toBeNull()
-    expect(shownPages(text, now).warranty).not.toBeNull()
+    expect(shownPages(text, now)).toEqual({ returns: null, warranty: null })
+    const off = policyFacts({ ...basis, policy: { ...policy, exchanges: false } })
+    expect(shownPages(text, off).returns).toBeNull()
   })
 
   it("pide lo que la clienta va a preguntar y la política no dice", () => {

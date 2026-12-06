@@ -148,6 +148,8 @@ export interface PolicyPages {
   missing: string[]
   /** Si la IA está disponible para escribirlo. */
   ai: boolean
+  /** La IA no pudo escribir las de la política de hoy (lo vuelve a intentar sola en unos minutos). */
+  failed: boolean
 }
 
 export interface PolicyPreview {

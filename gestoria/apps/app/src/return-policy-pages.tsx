@@ -128,7 +128,7 @@ export function PolicyPagesSection({
     queryClient.setQueryData(["politica-de-cambios", storeId], next)
 
   // La IA lo está escribiendo: se vuelve a pedir la pantalla un rato, hasta que llegue.
-  const waiting = !pages.current && pages.ai && text?.by !== "person"
+  const waiting = !pages.current && pages.ai && text?.by !== "person" && !pages.failed
   useEffect(() => {
     if (!waiting) return
     let times = 0
@@ -161,7 +161,9 @@ export function PolicyPagesSection({
   }
 
   const staleByPerson = !!text && !pages.current && text.by === "person"
-  const updating = !!text && !pages.current && text.by === "ai"
+  const updating = !!text && !pages.current && text.by === "ai" && !pages.failed
+  // La IA no pudo escribir el de la política de hoy: la tienda muestra solo el resumen.
+  const failed = !pages.current && pages.ai && text?.by !== "person" && pages.failed
   const shopUrl =
     store.link && screen.adopted
       ? `https://${store.link}${LINK_DOMAIN}/${tab === "returns" ? "returns" : "warranty"}`
@@ -222,8 +224,7 @@ export function PolicyPagesSection({
                 rel="noreferrer"
                 className="inline-flex min-h-11 items-center text-sm underline md:min-h-0"
               >
-                Ver en tu tienda ↗
-                <span className="sr-only"> (se abre en otra pestaña)</span>
+                Ver en tu tienda ↗<span className="sr-only"> (se abre en otra pestaña)</span>
               </a>
             ) : null}
           </div>
@@ -233,19 +234,21 @@ export function PolicyPagesSection({
               {text ? (
                 <>
                   <p className="text-xs text-muted-foreground">
-                    {updating
-                      ? "Actualizando…"
-                      : text.by === "ai"
-                        ? "✦ Lo escribió la IA con tu política · se actualiza solo cuando la cambias"
-                        : "Lo corregiste tú"}
+                    {failed
+                      ? "Este texto es de tu política anterior: tu tienda muestra solo el resumen."
+                      : updating
+                        ? "Actualizando…"
+                        : text.by === "ai"
+                          ? "✦ Lo escribió la IA con tu política · se actualiza solo cuando la cambias"
+                          : "Lo corregiste tú"}
                   </p>
                   <Blocks blocks={text[key]} />
                 </>
-              ) : pages.ai ? (
+              ) : pages.ai && !failed ? (
                 <p role="status" className="text-sm text-muted-foreground">
                   La IA lo está escribiendo…
                 </p>
-              ) : (
+              ) : failed ? null : (
                 <p className="text-sm text-muted-foreground">
                   Cuando la IA esté disponible, la escribirá. Mientras tanto, tu tienda muestra el
                   resumen.
@@ -261,7 +264,19 @@ export function PolicyPagesSection({
             className="flex items-start gap-2 rounded-lg border border-warning/50 bg-warning/10 p-3 text-sm"
           >
             <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />
-            Cambiaste tu política después de corregir este texto: revísalo.
+            Cambiaste tu política después de corregir este texto. Hasta que lo revises y lo guardes,
+            tu tienda muestra solo el resumen.
+          </p>
+        ) : null}
+
+        {failed ? (
+          <p
+            role="status"
+            className="flex items-start gap-2 rounded-lg border border-warning/50 bg-warning/10 p-3 text-sm"
+          >
+            <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />
+            La IA no pudo escribirlo ahora. Lo intenta sola en unos minutos, o toca «Escribir de
+            nuevo».
           </p>
         ) : null}
 
@@ -326,12 +341,14 @@ export function PolicyPagesSection({
   )
 }
 
-const pagesSchema = z.object({ returns: z.string(), warranty: z.string() }).superRefine((v, ctx) => {
-  for (const key of ["returns", "warranty"] as const) {
-    const problem = pageProblem(v[key], PAGE_NAME[key])
-    if (problem) ctx.addIssue({ code: "custom", path: [key], message: problem })
-  }
-})
+const pagesSchema = z
+  .object({ returns: z.string(), warranty: z.string() })
+  .superRefine((v, ctx) => {
+    for (const key of ["returns", "warranty"] as const) {
+      const problem = pageProblem(v[key], PAGE_NAME[key])
+      if (problem) ctx.addIssue({ code: "custom", path: [key], message: problem })
+    }
+  })
 
 function EditPagesDrawer({
   storeId,

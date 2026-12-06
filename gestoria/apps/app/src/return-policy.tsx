@@ -1648,6 +1648,12 @@ function RuleDrawer({
       })
       onSaved()
       const name = ruleTarget(removed)
+      // Otra pestaña ya la había quitado: no hay nada que deshacer.
+      if (at < 0) {
+        toast.info(`La regla de ${name} ya no estaba.`)
+        onClose()
+        return
+      }
       toast.success(`Quitaste la regla de ${name}.`, {
         action: {
           label: "Deshacer",
@@ -1656,7 +1662,7 @@ function RuleDrawer({
             void saveRules((list) =>
               list.some((r) => sameTarget(r, removed))
                 ? list
-                : [...list.slice(0, Math.max(at, 0)), removed, ...list.slice(Math.max(at, 0))],
+                : [...list.slice(0, at), removed, ...list.slice(at)],
             )
               .then(onSaved)
               .catch((error: Error) => toast.error(error.message)),

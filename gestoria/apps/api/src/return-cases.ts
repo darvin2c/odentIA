@@ -122,6 +122,8 @@ import {
   basisOf,
   missingOf,
   type pageTextInput,
+  pagesFailed,
+  pagesWriting,
   policyBasisIn,
   policyFacts,
 } from "./policy-pages.js"
@@ -198,7 +200,10 @@ export async function returnPolicyIn(tx: Db, storeId: string): Promise<StorePoli
     .where(eq(storeReturnPolicy.storeId, storeId))
   const rules = await returnRulesIn(tx, storeId)
   if (!row) {
-    const [ways, categories] = await Promise.all([storeWaysIn(tx, storeId), categoriesIn(tx, storeId)])
+    const [ways, categories] = await Promise.all([
+      storeWaysIn(tx, storeId),
+      categoriesIn(tx, storeId),
+    ])
     return {
       policy: proposalFor(
         ways,
@@ -309,12 +314,14 @@ async function policyScreenIn(tx: Db, storeId: string) {
  */
 async function pagesScreenIn(tx: Db, storeId: string) {
   const basis = await policyBasisIn(tx, storeId)
-  if (!basis) return { text: null, current: false, missing: [] as string[] }
-  const facts = policyFacts(basis)
+  if (!basis) return { text: null, current: false, missing: [] as string[], failed: false }
+  const now = basisOf(policyFacts(basis))
   return {
     text: basis.pageText,
-    current: basis.pageText?.basis === basisOf(facts),
+    current: basis.pageText?.basis === now,
     missing: missingOf(basis.policy),
+    /** La IA no pudo escribir las de la política de hoy: se reintenta sola en unos minutos. */
+    failed: pagesFailed(storeId, now) && !pagesWriting(storeId),
   }
 }
 
@@ -345,13 +352,23 @@ function ruleSuggestions(
   const pick = (pattern: RegExp) => categories.filter((c) => pattern.test(c.name) && !has(c.name))
   const out: {
     why: string
-    rules: { target: "category" | "on_sale"; category: string | null; kind: ReturnRule["kind"]; condition: string | null }[]
+    rules: {
+      target: "category" | "on_sale"
+      category: string | null
+      kind: ReturnRule["kind"]
+      condition: string | null
+    }[]
   }[] = []
   const intimate = pick(/interior|baño|bano|lencer|bikini|traje de baño/i)
   if (intimate.length)
     out.push({
       why: `Tienes ${intimate.reduce((n, c) => n + c.products, 0)} productos en ${listOf(intimate.map((c) => `«${c.name}»`))}`,
-      rules: intimate.map((c) => ({ target: "category" as const, category: c.name, kind: "none" as const, condition: null })),
+      rules: intimate.map((c) => ({
+        target: "category" as const,
+        category: c.name,
+        kind: "none" as const,
+        condition: null,
+      })),
     })
   if (onSale > 0 && !rules.some((r) => r.target === "on_sale"))
     out.push({
@@ -369,7 +386,10 @@ export async function previewReturnPolicy(
   input: z.infer<typeof policyInput>,
 ) {
   return inStore(appDb, person, storeId, "settings", async (tx) => {
-    const [{ currency }, rules] = await Promise.all([storeRow(tx, storeId), returnRulesIn(tx, storeId)])
+    const [{ currency }, rules] = await Promise.all([
+      storeRow(tx, storeId),
+      returnRulesIn(tx, storeId),
+    ])
     return {
       customer: customerPolicy(input, rules, { currency, tripCents: null }),
       fields: policyProblem(input) ?? {},
@@ -805,14 +825,19 @@ interface CaseStore {
 }
 
 async function caseStoreIn(tx: Db, storeId: string, now: Date): Promise<CaseStore> {
-  const [{ policy, rules, adopted }, personApproves, { name, currency }, { timeZone, today }, couriers] =
-    await Promise.all([
-      returnPolicyIn(tx, storeId),
-      personApprovesIn(tx, storeId),
-      storeRow(tx, storeId),
-      storeClockIn(tx, storeId, now),
-      courierNamesIn(tx, storeId),
-    ])
+  const [
+    { policy, rules, adopted },
+    personApproves,
+    { name, currency },
+    { timeZone, today },
+    couriers,
+  ] = await Promise.all([
+    returnPolicyIn(tx, storeId),
+    personApprovesIn(tx, storeId),
+    storeRow(tx, storeId),
+    storeClockIn(tx, storeId, now),
+    courierNamesIn(tx, storeId),
+  ])
   return { policy, rules, adopted, personApproves, name, currency, timeZone, today, couriers }
 }
 
@@ -882,7 +907,9 @@ function cardText(
       ? take.productName === back.productName
         ? `${back.variantName.split(" · ").at(-1)} → ${take.variantName.split(" · ").at(-1)}`
         : `${back.productName} → ${take.productName}`
-      : joinByVariant(priced.back).map((b) => itemName(b.productName, b.variantName, b.quantity)).join(", ")
+      : joinByVariant(priced.back)
+          .map((b) => itemName(b.productName, b.variantName, b.quantity))
+          .join(", ")
   const plata =
     check.dueCents > 0
       ? `${money(check.dueCents)} por cobrar`
@@ -1454,7 +1481,7 @@ function casePathOf(
       ? "Saldo a favor o su dinero"
       : check.money === "store_credit"
         ? "Saldo a favor"
-      : "Dinero devuelto"
+        : "Dinero devuelto"
     : null
   const final = kase.kind === "exchange" && !money ? "Cambio enviado" : (money ?? "Cerrado")
   const back =
@@ -1558,15 +1585,15 @@ function casePathOf(
               ? { name: "gestorIA", when: "Al revisar" }
               : final === "Saldo a favor o su dinero"
                 ? { name: "Una persona", when: "Al revisar, con lo que elija" }
-              : {
-                  name: ctx.paidByLink ? "La pasarela" : "Una persona",
-                  when:
-                    check?.moneyWhen === "fault_photo"
-                      ? "Al aprobar"
-                      : check?.moneyWhen === "on_pickup"
-                        ? "Al recoger"
-                        : "Después de revisar",
-                },
+                : {
+                    name: ctx.paidByLink ? "La pasarela" : "Una persona",
+                    when:
+                      check?.moneyWhen === "fault_photo"
+                        ? "Al aprobar"
+                        : check?.moneyWhen === "on_pickup"
+                          ? "Al recoger"
+                          : "Después de revisar",
+                  },
     },
   ]
   if (rejected)

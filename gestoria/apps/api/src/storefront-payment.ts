@@ -246,15 +246,23 @@ export async function publicOrder(db: Db, link: string, token: string) {
       tripCents: order.deliveryListCents > 0 ? order.deliveryListCents : null,
     }
     // La garantía de lo que compró, producto por producto: la copiada al vender (tablero 04). Un
-    // pedido de antes de la garantía única no la trae y lee la de la tienda.
-    const warranties = [
-      ...new Map(
-        lines.flatMap((l) => {
-          const w = customerWarranty(policy.policy, l.name, l.warranty, known)
-          return w ? [[l.name, w] as const] : []
-        }),
-      ).values(),
-    ]
+    // pedido de antes de la garantía única no la trae y lee la de la tienda; si ninguna línea la trae,
+    // queda la línea de la tienda.
+    const storeWarranty = {
+      kind: "store" as const,
+      duration: policy.policy.warranty === "custom" ? policy.policy.warrantyDuration : null,
+      covers: policy.policy.warrantyCovers,
+    }
+    const warranties = lines.some((l) => l.warranty)
+      ? [
+          ...new Map(
+            lines.flatMap((l) => {
+              const w = customerWarranty(policy.policy, l.name, l.warranty ?? storeWarranty, known)
+              return w ? [[l.name, w] as const] : []
+            }),
+          ).values(),
+        ]
+      : null
     const returns = policy.adopted
       ? customerPolicy(policy.policy, policy.rules, known, warranties)
       : null
