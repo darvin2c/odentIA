@@ -369,7 +369,7 @@ describe("la IA mira las fotos de un producto y propone", () => {
         colores: [{ nombre: "roja", hex: "rojo", hex2: null, fotos: [9], porque: "?" }],
       }),
     )
-    const asked = await call("rosa", "POST", `${base}/products/${zapatilla}/ai`)
+    const asked = await call("rosa", "POST", `${base}/products/${zapatilla}/ai`, { all: true })
     expect(asked.status).toBe(200)
     const fields = asked.json.proposals.map((p: { field: string }) => p.field)
     expect(fields).not.toContain("name")
@@ -383,7 +383,7 @@ describe("la IA mira las fotos de un producto y propone", () => {
     steps.push(() => {
       throw new ModelError("El proveedor respondió 500", 500)
     })
-    const failed = await call("rosa", "POST", `${base}/products/${zapatilla}/ai`)
+    const failed = await call("rosa", "POST", `${base}/products/${zapatilla}/ai`, { all: true })
     expect(failed.status).toBe(502)
     expect(failed.json.error.message).toMatch(/La IA no respondió/)
     expect((await call("rosa", "GET", `${base}/ai`)).json.cap.used).toBe(before)
@@ -394,10 +394,10 @@ describe("la IA mira las fotos de un producto y propone", () => {
     steps.push(() => {
       throw new TypeError("fetch failed")
     })
-    const down = await call("rosa", "POST", `${base}/products/${zapatilla}/ai`)
+    const down = await call("rosa", "POST", `${base}/products/${zapatilla}/ai`, { all: true })
     expect(down.status).toBe(502)
     steps.push(() => ({ content: "{ no es json", usage: { input: 1500, cached: 0, output: 20 } }))
-    const garbled = await call("rosa", "POST", `${base}/products/${zapatilla}/ai`)
+    const garbled = await call("rosa", "POST", `${base}/products/${zapatilla}/ai`, { all: true })
     expect(garbled.status).toBe(502)
     expect(garbled.json.error.message).toBe("La IA respondió algo que no se pudo leer")
     const looks = await db.ownerDb
@@ -454,7 +454,7 @@ describe("la IA mira las fotos de un producto y propone", () => {
       "rosa",
       "POST",
       `${base}/products/${zapatilla}/ai`,
-      undefined,
+      { all: true },
       undefined,
       app,
       cut.signal,
@@ -466,9 +466,9 @@ describe("la IA mira las fotos de un producto y propone", () => {
       outputTokens: null,
     })
     expect(await waiting()).toBe(proposed)
-    // No sale del saldo, pero sí cuenta en las fotos del día: cortar no deja mirar sin tope.
+    // Cortar antes de que responda no sale del saldo ni cuenta en las fotos del día.
     expect(await charged(stopped.id)).toBe(0)
-    expect((await call("rosa", "GET", `${base}/ai`)).json.cap.used).toBe(before + stopped.photos)
+    expect((await call("rosa", "GET", `${base}/ai`)).json.cap.used).toBe(before)
     const seen = await call("rosa", "GET", `${base}/products/${zapatilla}/ai`)
     expect(seen.json.look).toMatchObject({ state: "failed", stopped: true })
 
@@ -483,7 +483,7 @@ describe("la IA mira las fotos de un producto y propone", () => {
       "rosa",
       "POST",
       `${base}/products/${zapatilla}/ai`,
-      undefined,
+      { all: true },
       undefined,
       app,
       late.signal,
@@ -505,7 +505,7 @@ describe("la IA mira las fotos de un producto y propone", () => {
       expect(request.signal?.aborted).toBe(true)
       throw new DOMException("This operation was aborted", "AbortError")
     })
-    const asked = await call("rosa", "POST", `${base}/products/${zapatilla}/ai`)
+    const asked = await call("rosa", "POST", `${base}/products/${zapatilla}/ai`, { all: true })
     expect(refused).toBe(403)
     expect(stopped).toBe(1)
     expect(asked.status).toBe(502)
@@ -534,7 +534,7 @@ describe("la IA mira las fotos de un producto y propone", () => {
         datos: [{ clave: "material", valor: "Lona", de: "foto", porque: "Se ve la trama" }],
       }),
     )
-    await call("rosa", "POST", `${base}/products/${zapatilla}/ai`)
+    await call("rosa", "POST", `${base}/products/${zapatilla}/ai`, { all: true })
     const all = await call("rosa", "POST", `${base}/products/${zapatilla}/ai/apply-all`)
     expect(all.json).toMatchObject({
       applied: 0,
@@ -551,7 +551,7 @@ describe("la IA mira las fotos de un producto y propone", () => {
       "rosa",
       "POST",
       `${base}/products/${zapatilla}/ai`,
-      undefined,
+      { all: true },
       undefined,
       tight,
     )
@@ -651,6 +651,10 @@ describe("la ficha que vende (lienzo «La ficha que vende», D1, D8 y D9)", () =
     )
     const asked = await call("rosa", "POST", `${base}/products/${vela}/ai`)
     expect(asked.status).toBe(200)
+    // Mirar otra vez sin fotos nuevas no manda ni cuenta nada; «Escribir de nuevo» (con su nota) sí.
+    const again = await call("rosa", "POST", `${base}/products/${vela}/ai`)
+    expect(again.status).toBe(409)
+    expect(again.json.error.code).toBe("NO_NEW_PHOTOS")
     const of = (field: string) =>
       asked.json.proposals.find((p: { field: string }) => p.field === field) as {
         id: string

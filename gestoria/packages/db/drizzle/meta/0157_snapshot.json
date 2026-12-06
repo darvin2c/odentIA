@@ -366,6 +366,13 @@
           "primaryKey": false,
           "notNull": true
         },
+        "photo_refs": {
+          "name": "photo_refs",
+          "type": "text[]",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'{}'::text[]"
+        },
         "state": {
           "name": "state",
           "type": "text",

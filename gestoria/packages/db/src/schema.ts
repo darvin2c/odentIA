@@ -1524,6 +1524,11 @@ export const aiLook = pgTable(
     itemId: uuid("item_id"),
     /** Cuántas fotos miró; un texto cuenta como una. Es lo que suma para el tope del día. */
     photos: integer("photos").notNull(),
+    /**
+     * Cuáles fotos miró (sus ids): al mirar otra vez con fotos nuevas se mandan solo las que
+     * ninguna mirada que respondió vio.
+     */
+    photoRefs: text("photo_refs").array().notNull().default(sql`'{}'::text[]`),
     state: text("state").$type<AiLookState>().notNull().default("looking"),
     model: text("model").notNull(),
     inputTokens: integer("input_tokens"),

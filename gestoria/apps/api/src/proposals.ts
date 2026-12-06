@@ -121,7 +121,7 @@ export async function capIn(tx: Db, storeId: string, ai: PhotoAi, now = new Date
   const [row] = (await tx.execute<{ used: number }>(sql`
     select coalesce(sum(photos), 0)::int as used from ai_look
     where store_id = ${storeId} and requested_at >= ${startOfDay(timeZone, today).toISOString()}
-      and (state <> 'failed' or output_tokens > 0 or failure = ${LOOK_STOPPED})`)) as unknown as [
+      and (state <> 'failed' or output_tokens > 0)`)) as unknown as [
     { used: number },
   ]
   const used = row.used
@@ -222,12 +222,34 @@ async function beginLookIn(
       loadId: target.loadId ?? null,
       itemId: target.itemId ?? null,
       photos: taken.length,
+      photoRefs: taken.map((p) => p.ref),
       model: ai.model!.name,
       requestedBy: person.userId,
       requestedAt: sql`now()`,
     })
     .returning({ id: aiLook.id })
   return { lookId: row!.id, photos: taken }
+}
+
+/**
+ * Las fotos que ninguna mirada que respondió vio (`ai_look.photo_refs`). Una mirada cortada o que
+ * falló no las vio. Sin ninguna mirada antes, se miran todas.
+ */
+async function unseenPhotos<T extends { ref: string }>(
+  tx: Db,
+  where: ReturnType<typeof and>,
+  photos: T[],
+): Promise<{ photos: T[]; onlyNew: boolean }> {
+  const rows = await tx
+    .select({ refs: aiLook.photoRefs })
+    .from(aiLook)
+    .where(and(eq(aiLook.state, "done"), where))
+  const seen = new Set(rows.flatMap((r) => r.refs))
+  if (seen.size === 0) return { photos, onlyNew: false }
+  const fresh = photos.filter((p) => !seen.has(p.ref))
+  if (fresh.length === 0)
+    throw new StoreError(409, "NO_NEW_PHOTOS", "La IA ya miró todas tus fotos: no hay nuevas")
+  return { photos: fresh, onlyNew: true }
 }
 
 /** Pedir otra vez reemplaza lo que esperaba del mismo producto: queda descartado por quien pide. */
@@ -420,6 +442,8 @@ function failed(result: LookResult | LookFailure) {
  * saber?»), opcional. Vacío la borra; sin la nota, queda la guardada.
  */
 export const lookInput = z.object({
+  /** Mirar todas las fotos aunque ya se hayan mirado (pedido explícito de la tienda). */
+  all: z.boolean().optional(),
   note: z.string().trim().max(MAX_AI_NOTE, `Máximo ${MAX_AI_NOTE} caracteres`).optional(),
 })
 
@@ -449,8 +473,20 @@ export async function proposeForProduct(
       .from(productPhoto)
       .where(eq(productPhoto.productId, productId))
       .orderBy(asc(productPhoto.position), asc(productPhoto.createdAt))
-      .limit(MAX_LOOK_PHOTOS)
-    const look = await beginLookIn(tx, person, storeId, ai, "product", { productId }, photos)
+    // «Escribir de nuevo con IA» (con su nota) manda todas; la mirada sola, solo las fotos nuevas.
+    const explicit = input.all === true || input.note !== undefined
+    const todo = explicit
+      ? { photos, onlyNew: false }
+      : await unseenPhotos(tx, and(eq(aiLook.storeId, storeId), eq(aiLook.productId, productId)), photos)
+    const look = await beginLookIn(
+      tx,
+      person,
+      storeId,
+      ai,
+      "product",
+      { productId },
+      todo.photos.slice(0, MAX_LOOK_PHOTOS),
+    )
     if (input.note !== undefined && note !== row.aiNote)
       await tx
         .update(product)
@@ -459,6 +495,7 @@ export async function proposeForProduct(
     const detail = await detailIn(tx, storeId, productId)
     return {
       ...look,
+      onlyNew: todo.onlyNew,
       note,
       industry: row.industry,
       ...(await allTemplatesIn(tx, storeId)),
@@ -483,6 +520,7 @@ export async function proposeForProduct(
         typeNames: begun.typeNames,
         current: begun.current,
         note: begun.note,
+        onlyNew: begun.onlyNew,
         signal: cut,
       }),
     { lookId: begun.lookId, storeId, productId },
@@ -528,10 +566,20 @@ export async function proposeForLoadItem(
     const saved = draftExtras.safeParse(item.draft)
     const had = saved.success ? (saved.data.note ?? null) : null
     const note = input.note === undefined ? had : input.note || null
-    const photos = (await loadPhotoKeys(tx, loadId, itemId))
-      .slice(0, MAX_LOOK_PHOTOS)
-      .map((p) => ({ ...p, content: null }))
-    const look = await beginLookIn(tx, person, storeId, ai, "bulk_item", { loadId, itemId }, photos)
+    const photos = (await loadPhotoKeys(tx, loadId, itemId)).map((p) => ({ ...p, content: null }))
+    const explicit = input.all === true || input.note !== undefined
+    const todo = explicit
+      ? { photos, onlyNew: false }
+      : await unseenPhotos(tx, and(eq(aiLook.storeId, storeId), eq(aiLook.itemId, itemId)), photos)
+    const look = await beginLookIn(
+      tx,
+      person,
+      storeId,
+      ai,
+      "bulk_item",
+      { loadId, itemId },
+      todo.photos.slice(0, MAX_LOOK_PHOTOS),
+    )
     if (input.note !== undefined && note !== had) {
       const { note: _old, ...rest } = item.draft
       await tx
@@ -541,6 +589,7 @@ export async function proposeForLoadItem(
     }
     return {
       ...look,
+      onlyNew: todo.onlyNew,
       note,
       ...(await allTemplatesIn(tx, storeId)),
       current: {
@@ -560,6 +609,7 @@ export async function proposeForLoadItem(
         typeNames: begun.typeNames,
         current: begun.current,
         note: begun.note,
+        onlyNew: begun.onlyNew,
         signal: cut,
       }),
     { lookId: begun.lookId, storeId, itemId },
@@ -681,6 +731,7 @@ export async function improveText(
   storeId: string,
   input: z.infer<typeof rewriteInput>,
   ai: PhotoAi,
+  signal?: AbortSignal,
 ) {
   const begun = await inStore(appDb, person, storeId, "settings", async (tx) => {
     // La ficha se lee antes de anotar que la IA mira: un producto que ya no está no gasta el tope.
@@ -696,12 +747,13 @@ export async function improveText(
       ai.model!,
       input.text,
       begun.templates,
-      undefined,
+      signal,
       input.max,
       begun.facts,
     )
   } catch (error) {
-    out = failureOf(error)
+    // «Detener» o la pestaña que se cierra: no propone nada ni cuenta para el tope ni el saldo.
+    out = signal?.aborted ? { error: LOOK_STOPPED } : failureOf(error)
   }
   await inStore(appDb, person, storeId, "settings", async (tx) => {
     const usage = out.usage

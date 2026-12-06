@@ -2586,7 +2586,9 @@ export function createApp(deps: AppDeps) {
   )
   app.post("/api/stores/:id/ai/improve-text", async (c) => {
     const input = await bodyOf(c, rewriteInput)
-    return c.json(await improveText(deps.appDb, c.get("person"), c.req.param("id"), input, ai))
+    return c.json(
+      await improveText(deps.appDb, c.get("person"), c.req.param("id"), input, ai, c.req.raw.signal),
+    )
   })
   app.get("/api/stores/:id/products/:productId/ai", async (c) => {
     const { id, productId } = c.req.param()

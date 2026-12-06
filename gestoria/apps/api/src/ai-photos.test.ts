@@ -543,6 +543,36 @@ describe("lo que la tienda cuenta a la IA (decisión 4)", () => {
   })
 })
 
+describe("mirar otra vez con fotos nuevas", () => {
+  it("propone solo lo que falta o es nuevo: nunca un campo que ya tiene valor", () => {
+    const json = reply({
+      nombre: { valor: "Zapatilla deportiva", porque: "?" },
+      frase: { valor: "La zapatilla que va con todo tu día", porque: "?" },
+      colores: [{ nombre: "rojo", hex: "#ff0000", hex2: null, fotos: [1], porque: "?" }],
+      datos: [{ clave: "horma", valor: "Chico", de: "foto", porque: "?" }],
+    })
+    const base = {
+      photos,
+      industry: "footwear" as const,
+      templates,
+      current: {
+        name: "Zapatilla",
+        tagline: "Ya tiene frase",
+        industryData: { horma: "Normal" },
+        colors: [{ value: "negro", hex: "#000000" }],
+      },
+    }
+    const todo = reviewLook(json, { ...base, onlyNew: true }, photos)
+    expect(fields(todo)).toContain("color")
+    expect(fields(todo)).not.toEqual(expect.arrayContaining(["name"]))
+    expect(fields(todo)).not.toContain("tagline")
+    expect(fields(todo)).not.toContain("field:horma")
+    // Pedido por la tienda (todas las fotos): propone cada cosa junto a lo suyo.
+    const all = reviewLook(json, base, photos)
+    expect(fields(all)).toEqual(expect.arrayContaining(["name", "tagline", "color"]))
+  })
+})
+
 describe("la medición", () => {
   const item = {
     id: "x",

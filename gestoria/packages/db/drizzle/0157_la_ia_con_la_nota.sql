@@ -1,3 +1,4 @@
+ALTER TABLE "ai_look" ADD COLUMN "photo_refs" text[] DEFAULT '{}'::text[] NOT NULL;--> statement-breakpoint
 ALTER TABLE "ai_proposal" ADD COLUMN "source" text;--> statement-breakpoint
 ALTER TABLE "product" ADD COLUMN "ai_note" text;--> statement-breakpoint
 ALTER TABLE "ai_proposal" ADD CONSTRAINT "ai_proposal_source_check" CHECK ("ai_proposal"."source" is null or "ai_proposal"."source" = 'note');--> statement-breakpoint
