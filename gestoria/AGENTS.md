@@ -278,8 +278,11 @@ La app del Grupo Sallca para quien vende productos con envío por WhatsApp, Inst
   cascada) y el servidor la borra (`emptyMediaTrash`).
 - La pantalla (`apps/app/src/product/photos.tsx`, `bulk-load.tsx`, `lib/media.ts`) achica la foto y
   prepara el video en el navegador (Mediabunny) antes de subirlo; sin almacenamiento
-  (`MEDIA_OFF`) lo dice con `ErrorState` y deja seguir. Reordenar es arrastrar o «Mover»/Alt y
-  flechas; la ★ de Sofi es la foto del color en la cuadrícula.
+  (`MEDIA_OFF`) lo dice con `ErrorState` y deja seguir. Reordenar es arrastrar, Alt y flechas o
+  «Mover» en la foto en grande (`photo-viewer.tsx`); la ★ es la portada y la foto que manda Sofi es
+  la primera del color. Las fotos de la ficha y de «Producto nuevo» son una sola pieza
+  (`photo-parts.tsx`); «Quitar» da unos segundos de «Deshacer» antes de borrar
+  (`pending-removal.ts`).
 - «Cargar muchos» (`bulk-loads.ts`): una carga abierta con sus productos y sus fotos; nada pasa al
   catálogo hasta «Crear», que guarda todo o nada y deja las fotos en su misma carpeta. Una carga
   creada o descartada ya no cambia. El agente no ve las cargas ni toca videos. La carga es de la

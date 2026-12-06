@@ -68,8 +68,9 @@ test("«Nuevo producto»: la IA propone, el precio lo pone la persona y se crea 
   await page.goto(`${BASE}/catalog`)
   await page.getByRole("button", { name: "Nuevo producto" }).first().click()
   await expect(page).toHaveURL(/\/catalog\/new$/)
-  // Las fotos primero; el resto de la página aparece al subirlas.
-  await expect(page.getByText("Empieza por las fotos")).toBeVisible()
+  // Las fotos primero, en un recuadro de inicio; el formulario sigue a la vista debajo.
+  await expect(page.getByText("Sube las fotos del producto")).toBeVisible()
+  await expect(page.getByText("o complétalo a mano")).toBeVisible()
   await shot(page, "ia-1-elegir-1440")
   await page
     .getByLabel("Elegir fotos de la galería")

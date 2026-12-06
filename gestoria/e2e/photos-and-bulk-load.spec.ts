@@ -150,6 +150,18 @@ test("la ficha: subir, ordenar, la foto de cada color y el video", async ({ page
   ).toBeVisible()
   await card.getByRole("tab", { name: "Todas" }).click()
 
+  // Tocar una foto la abre en grande: «1 de 3», flechas del teclado y Esc la cierra.
+  await card.getByRole("button", { name: "Ver la foto 1 en grande" }).click()
+  const viewer = page.getByRole("dialog")
+  await expect(viewer.getByText(/^1 de 3/)).toBeVisible()
+  await expect(viewer.getByRole("button", { name: "Cambiar color" })).toBeVisible()
+  await expect(viewer.getByRole("button", { name: "Quitar", exact: true })).toBeVisible()
+  await page.keyboard.press("ArrowRight")
+  await expect(viewer.getByText(/^2 de 3/)).toBeVisible()
+  await expect(viewer.getByRole("button", { name: "Hacer portada" })).toBeVisible()
+  await page.keyboard.press("Escape")
+  await expect(viewer).toBeHidden()
+
   // El video corto: se prepara en el navegador y queda con su duración.
   await card.locator('input[type="file"]:not([capture])').setInputFiles({
     name: "puesta.mp4",
@@ -171,8 +183,8 @@ test("la ficha: subir, ordenar, la foto de cada color y el video", async ({ page
   await page.setViewportSize(PHONE)
   await page.reload()
   await page.getByRole("button", { name: /Fotos y videos/ }).click()
-  await expect(page.getByRole("button", { name: "Tomar foto" })).toBeVisible()
-  await expect(page.getByRole("button", { name: "Galería" })).toBeVisible()
+  // «Agregar» es el primer cuadro de la fila: siempre a mano, sin bajar.
+  await expect(page.getByRole("button", { name: "Agregar" })).toBeVisible()
   await noSideScroll(page)
   await shot(page, "pr4-ficha-fotos-390-claro")
   await page.emulateMedia({ colorScheme: "dark" })

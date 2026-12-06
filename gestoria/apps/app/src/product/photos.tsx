@@ -1,5 +1,4 @@
 import {
-  Badge,
   Button,
   cn,
   DropdownMenu,
@@ -18,11 +17,10 @@ import {
 import { ErrorState } from "@odentia/ui-patterns"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import {
-  Camera,
   Check,
   Eraser,
-  ImagePlus,
   MoreHorizontal,
+  Palette,
   Play,
   Sparkles,
   Star,
@@ -66,16 +64,22 @@ import { useProductSheetAi } from "./ai"
 import { useProductSheetContext } from "./context"
 import { PRODUCT_KEY } from "./details"
 import { Section, Swatch } from "./parts"
+import { AddTile, PhotoCaption, PhotoFrame, PhotoGrid, PhotoStart } from "./photo-parts"
+import { PhotoViewer, type ViewerPhoto } from "./photo-viewer"
+import { removeWithUndo, useRemovedSoon } from "./pending-removal"
 import { QueuedPhotoTile } from "./queued-photo"
 
 /**
- * «Fotos y videos» de la ficha (prototipo `product/photos.tsx`; ADR 0236). La primera foto es la
- * portada. Se agregan soltando, pegando (Ctrl+V) o eligiendo, y en el celular con la cámara o la
- * galería; se ordenan arrastrando o con «Mover» (también Alt y las flechas). Cada foto puede ser de
- * un color, y una por color es la que manda Sofi (★). El video corto va al final, con su duración.
+ * «Fotos y videos» de la ficha (prototipo `product/photos.tsx`; ADR 0236; lienzo «Catálogo, todos
+ * saben lo que falta», tablero 05). Una fila de cuadros iguales (`photo-parts.tsx`, la misma que
+ * «Producto nuevo»): la primera foto es la portada (★), el color va bajo cada foto y «Agregar» es
+ * un cuadro más. Se agregan soltando, pegando (Ctrl+V) o eligiendo; se ordenan arrastrando o con
+ * Alt y las flechas. Tocar una foto la abre en grande (`photo-viewer.tsx`), y ahí están «Hacer
+ * portada», «Cambiar color» y «Quitar» (que da unos segundos de «Deshacer» antes de borrar:
+ * `pending-removal.ts`). Una por color es la que manda Sofi. El video corto va al final.
  * La foto sin fondo es una propuesta: se ve solo si hay una, con «Usar esta» o «Dejar la original».
- * Se pide con «Quitar el fondo», en el menú de la foto, y se hace en el equipo de la persona
- * (`lib/background-removal.ts`): nunca sola.
+ * Se pide con «Quitar el fondo», en las acciones de la foto en grande, y se hace en el equipo de la
+ * persona (`lib/background-removal.ts`): nunca sola.
  */
 
 /**
@@ -255,7 +259,7 @@ function useMediaActions() {
     onSettled: () => queryClient.invalidateQueries({ queryKey: CUTOUT_ENGINE_KEY }),
   })
   const slowCutout = engine.data === "cpu"
-  return { upload, queue, patch, remove, cutout, slowCutout, off, progress }
+  return { upload, queue, patch, remove, cutout, slowCutout, off, progress, refresh, fail }
 }
 
 /** Pegar una foto con Ctrl+V en la ficha (fuera de un campo de texto). */
@@ -366,8 +370,15 @@ export function Scanner({ delay }: { delay: number }) {
 export function PhotosCard() {
   const { sheet, draft, store, edit, change } = useProductSheetContext()
   const media = useProductMedia(store.id, sheet.id)
-  const { upload, queue, patch, remove, cutout, slowCutout, off, progress } = useMediaActions()
+  const { upload, queue, patch, remove, cutout, slowCutout, off, progress, refresh, fail } =
+    useMediaActions()
   const study = useStudy(queue)
+  // Las que se quitaron y esperan su «Deshacer»: ya no se ven, y se borran al vencer.
+  const removedSoon = useRemovedSoon()
+  // La foto que se ve en grande (el visor), o ninguna.
+  const [viewId, setViewId] = useState<string | null>(null)
+  // Al soltar una foto arrastrada, el clic que sigue no la abre.
+  const dropped = useRef(false)
   // Lo que quedó subiendo de otra visita sigue (tablero 03, caso 3).
   // biome-ignore lint/correctness/useExhaustiveDependencies: una vez al abrir
   useEffect(() => void queue.restore(), [])
@@ -474,7 +485,7 @@ export function PhotosCard() {
   }
   function onPointerDown(e: ReactPointerEvent, id: string) {
     if (!edit || e.pointerType === "touch" || e.button !== 0) return
-    if ((e.target as HTMLElement).closest("button,[role=menuitem]")) return
+    if ((e.target as HTMLElement).closest("[data-no-drag],[role=menuitem]")) return
     const el = nodes.current.get(id)
     const box = grid.current?.getBoundingClientRect()
     if (!el || !box) return
@@ -521,6 +532,10 @@ export function PhotosCard() {
     const d = drag.current
     drag.current = null
     if (!d?.started) return
+    dropped.current = true
+    setTimeout(() => {
+      dropped.current = false
+    }, 300)
     const el = nodes.current.get(d.id)
     if (el) {
       el.style.transition = "transform 280ms cubic-bezier(.2,.9,.3,1.12)"
@@ -539,11 +554,162 @@ export function PhotosCard() {
 
   const busy = upload.isPending
   const full = photoCount + queue.pending >= MAX_PHOTOS
+  // Lo que se ve: sin las que se quitaron y esperan su «Deshacer».
+  const visible = order.filter((id) => !removedSoon.has(id))
   const shown = viewColor
-    ? order.filter((id) => sheet.photos.find((p) => p.id === id)?.colorId === viewColor.id)
-    : order
+    ? visible.filter((id) => sheet.photos.find((p) => p.id === id)?.colorId === viewColor.id)
+    : visible
   const queued = queue.items.filter((q) => (viewColor ? q.group === viewColor.id : true))
-  const summary = `${photoCount} ${photoCount === 1 ? "foto" : "fotos"}${videos.length ? ` · ${videos.length} video` : ""}`
+  const shownCount = visible.length
+  const summary = `${shownCount} ${shownCount === 1 ? "foto" : "fotos"}${videos.length ? ` · ${videos.length} video` : ""}`
+
+  /** Abre la foto en grande (no si se acaba de soltar arrastrada). */
+  const openPhoto = (id: string) => {
+    if (!dropped.current) setViewId(id)
+  }
+  /** «Quitar»: sale de la vista y se ofrece «Deshacer»; al vencer se borra de verdad. */
+  const removePhoto = (id: string) =>
+    removeWithUndo({
+      id,
+      done: "Quitaste la foto",
+      commit: async () => {
+        await api(`/api/stores/${store.id}/photos/${id}`, { method: "DELETE" })
+        await refresh()
+      },
+      onFail: fail,
+    })
+  const viewerPhotos: ViewerPhoto[] = shown.map((id) => {
+    const m = byId.get(id)
+    return {
+      id,
+      src: m?.urls?.storefront ?? null,
+      fallback: (
+        <Photo storeId={store.id} photoId={id} alt="" className="size-full rounded-none bg-transparent" />
+      ),
+      thumb: m?.urls?.thumbnail ?? null,
+      color: colorOf(sheet, sheet.photos.find((p) => p.id === id)?.colorId ?? null)?.value,
+      cover: visible[0] === id,
+    }
+  })
+  /** Lo que hoy estaba en el menú «…» de cada foto: ahora abajo de la foto en grande. */
+  const viewerActions = (v: ViewerPhoto) => {
+    const saved = sheet.photos.find((p) => p.id === v.id)
+    if (!edit || !saved) return null
+    const m = byId.get(v.id)
+    const at = shown.indexOf(v.id)
+    const coloured = sheet.colors.filter((c) => c.id)
+    return (
+      <>
+        {!v.cover ? (
+          <Button
+            type="button"
+            variant="secondary"
+            className="max-sm:min-h-11"
+            onClick={() => commit(v.id, 0)}
+          >
+            <Star aria-hidden />
+            Hacer portada
+          </Button>
+        ) : null}
+        {coloured.length ? (
+          <DropdownMenu>
+            <DropdownMenuTrigger
+              render={<Button type="button" variant="secondary" className="max-sm:min-h-11" />}
+            >
+              <Palette aria-hidden />
+              Cambiar color
+            </DropdownMenuTrigger>
+            <DropdownMenuContent side="top" className="w-56">
+              <DropdownMenuGroup>
+                <DropdownMenuLabel>Es del color</DropdownMenuLabel>
+                {coloured.map((c) => (
+                  <DropdownMenuItem
+                    key={c.id}
+                    onClick={() =>
+                      patch.mutate({
+                        path: `/api/stores/${store.id}/photos/${v.id}`,
+                        body: { colorId: saved.colorId === c.id ? null : c.id },
+                        done:
+                          saved.colorId === c.id
+                            ? "La foto vale para todos los colores"
+                            : `La foto es de «${c.value}»`,
+                      })
+                    }
+                  >
+                    <Swatch hex={c.hex} hex2={c.hex2} />
+                    {c.value}
+                    {saved.colorId === c.id ? <Check className="ml-auto" aria-hidden /> : null}
+                  </DropdownMenuItem>
+                ))}
+              </DropdownMenuGroup>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        ) : null}
+        <Button
+          type="button"
+          variant="secondary"
+          className="max-sm:min-h-11 text-destructive"
+          onClick={() => removePhoto(v.id)}
+        >
+          <Trash2 aria-hidden />
+          Quitar
+        </Button>
+        <DropdownMenu>
+          <DropdownMenuTrigger
+            render={
+              <Button
+                type="button"
+                variant="secondary"
+                size="icon"
+                aria-label="Más acciones de la foto"
+                className="max-sm:size-11"
+              />
+            }
+          >
+            <MoreHorizontal aria-hidden />
+          </DropdownMenuTrigger>
+          <DropdownMenuContent side="top" align="end" className="w-64">
+            {at > 0 ? (
+              <DropdownMenuItem onClick={() => commit(v.id, order.indexOf(shown[at - 1] as string))}>
+                Mover antes
+              </DropdownMenuItem>
+            ) : null}
+            {at < shown.length - 1 ? (
+              <DropdownMenuItem onClick={() => commit(v.id, order.indexOf(shown[at + 1] as string))}>
+                Mover después
+              </DropdownMenuItem>
+            ) : null}
+            {m && !m.cutout ? (
+              <DropdownMenuItem disabled={cutout.isPending} onClick={() => cutout.mutate(v.id)}>
+                <Eraser aria-hidden />
+                <span className="flex flex-col">
+                  Quitar el fondo
+                  {slowCutout ? (
+                    <span className="text-xs font-normal text-muted-foreground">
+                      En este equipo puede tardar un minuto o más
+                    </span>
+                  ) : null}
+                </span>
+              </DropdownMenuItem>
+            ) : null}
+            {m?.cutout === "used" ? (
+              <DropdownMenuItem
+                onClick={() =>
+                  patch.mutate({
+                    path: `/api/stores/${store.id}/photos/${v.id}/remove-background`,
+                    body: { usar: false },
+                    done: "Volviste a la foto original",
+                  })
+                }
+              >
+                Volver a la original
+              </DropdownMenuItem>
+            ) : null}
+          </DropdownMenuContent>
+        </DropdownMenu>
+      </>
+    )
+  }
   const pick = (
     <input
       ref={input}
@@ -687,6 +853,9 @@ export function PhotosCard() {
             >
               {c.hex ? <Swatch hex={c.hex} hex2={c.hex2} /> : null}
               {c.value}
+              {c.id !== "all" && !sheet.photos.some((p) => p.colorId === c.id) ? (
+                <span className="font-normal text-muted-foreground">· sin foto</span>
+              ) : null}
             </button>
           ))}
         </div>
@@ -697,29 +866,6 @@ export function PhotosCard() {
           message="Lo demás de la ficha sigue funcionando. Avísale a soporte de gestorIA desde la Ayuda."
           className="mb-3"
         />
-      ) : null}
-      {edit ? (
-        // En el celular, la cámara y la galería primero.
-        <div className="mb-3 grid grid-cols-2 gap-2 md:hidden">
-          <Button
-            variant="outline"
-            className="max-sm:min-h-11"
-            disabled={busy || full}
-            onClick={() => camera.current?.click()}
-          >
-            <Camera aria-hidden />
-            Tomar foto
-          </Button>
-          <Button
-            variant="outline"
-            className="max-sm:min-h-11"
-            disabled={busy}
-            onClick={() => input.current?.click()}
-          >
-            <ImagePlus aria-hidden />
-            Galería
-          </Button>
-        </div>
       ) : null}
       {progress ? (
         <div className="mb-3 flex flex-col gap-1.5" role="status">
@@ -756,44 +902,48 @@ export function PhotosCard() {
           add([...e.dataTransfer.files])
         }}
       >
-        {photoCount === 0 && videos.length === 0 && !queue.items.length ? (
-          <button
-            type="button"
-            disabled={!edit || busy}
-            onClick={() => input.current?.click()}
-            className="flex min-h-48 w-full flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed border-input-border text-center text-sm text-muted-foreground transition-colors hover:bg-muted/50 disabled:hover:bg-transparent"
-          >
-            <ImagePlus className="size-6" aria-hidden />
-            <span className="font-medium text-foreground">
-              {edit ? "Suelta tus fotos o un video" : "Sin fotos todavía"}
-            </span>
-            {edit ? (
-              <span>
-                O pégalos con Ctrl+V · la primera es la portada · hasta {MAX_PHOTOS} fotos y un
-                video corto
-              </span>
-            ) : null}
-          </button>
+        {shownCount === 0 && videos.length === 0 && !queue.items.length ? (
+          edit ? (
+            <PhotoStart
+              disabled={busy}
+              onCamera={() => camera.current?.click()}
+              onGallery={() => input.current?.click()}
+            />
+          ) : (
+            <p className="rounded-xl border-2 border-dashed border-input-border px-4 py-8 text-center text-sm text-muted-foreground">
+              Sin fotos todavía
+            </p>
+          )
         ) : (
           // biome-ignore lint/a11y/useSemanticElements: una cuadrícula que se reordena arrastrando
-          <div
+          <PhotoGrid
             ref={grid}
             role="list"
             aria-label="Fotos y videos, la primera es la portada"
-            className="relative grid grid-cols-3 gap-3 sm:grid-cols-4"
             onPointerMove={onPointerMove}
             onPointerUp={onPointerUp}
             onPointerCancel={onPointerUp}
           >
+            {edit ? (
+              <AddTile
+                label={viewColor ? `Agregar a ${viewColor.value}` : "Agregar"}
+                disabled={busy && full}
+                onClick={() =>
+                  full
+                    ? toast(`Ya son ${MAX_PHOTOS} fotos. Quita una para agregar otra.`)
+                    : input.current?.click()
+                }
+              />
+            ) : null}
             {shown.map((id, at) => {
-              const i = order.indexOf(id)
+              const i = visible.indexOf(id)
               const saved = sheet.photos.find((p) => p.id === id)
               if (!saved) return null
               const m = byId.get(id)
               const color = colorOf(sheet, saved.colorId)
               const sofi = sofiRowOf(
                 rows,
-                order.flatMap((o) => sheet.photos.filter((p) => p.id === o)),
+                visible.flatMap((o) => sheet.photos.filter((p) => p.id === o)),
                 id,
               )
               const cover = i === 0
@@ -807,9 +957,14 @@ export function PhotosCard() {
                     if (el) nodes.current.set(id, el)
                     else nodes.current.delete(id)
                   }}
-                  tabIndex={edit ? 0 : -1}
+                  tabIndex={-1}
                   aria-label={edit ? `${label}. Alt y las flechas para moverla.` : label}
                   onPointerDown={(e) => (viewColor ? undefined : onPointerDown(e, id))}
+                  // El clic llega aquí aunque el puntero esté capturado por el arrastre.
+                  onClick={(e) => {
+                    if ((e.target as HTMLElement).closest("[data-no-drag]")) return
+                    openPhoto(id)
+                  }}
                   onKeyDown={(e) => {
                     if (!edit || !e.altKey || !["ArrowLeft", "ArrowRight"].includes(e.key)) return
                     e.preventDefault()
@@ -817,162 +972,41 @@ export function PhotosCard() {
                     if (next) commit(id, order.indexOf(next))
                   }}
                   className={cn(
-                    "group relative touch-pan-y overflow-hidden rounded-xl bg-muted outline-none ring-offset-2 ring-offset-card focus-visible:ring-3 focus-visible:ring-ring/50",
-                    cover ? "col-span-2 row-span-2 aspect-square" : "aspect-square",
+                    "group flex touch-pan-y flex-col gap-1 outline-none",
                     edit && "cursor-grab active:cursor-grabbing",
-                    dragId === id && "z-10 shadow-xl ring-2 ring-primary",
-                    study.studying && "escaner-marco",
+                    dragId === id && "z-10",
                   )}
                 >
-                  <Tile storeId={store.id} photo={m} photoId={id} cover={cover} />
-                  {study.studying ? <Scanner delay={(at % 3) * 0.35} /> : null}
-                  {cover ? (
-                    <Badge
-                      variant="secondary"
-                      className="absolute top-2 left-2 bg-background/90 backdrop-blur"
+                  <PhotoFrame
+                    cover={cover}
+                    studying={study.studying}
+                    className={dragId === id ? "shadow-xl ring-2 ring-primary" : undefined}
+                  >
+                    <button
+                      type="button"
+                      aria-label={`Ver la foto ${i + 1} en grande`}
+                      className="absolute inset-0 size-full outline-none focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset"
                     >
-                      <Star aria-hidden />
-                      Portada
-                    </Badge>
-                  ) : null}
-                  <span className="absolute right-2 bottom-2 left-2 flex items-center gap-1.5">
-                    {color ? (
-                      <span className="flex h-6 min-w-0 items-center gap-1.5 rounded-full bg-background/90 pr-2 pl-1 text-xs font-medium backdrop-blur">
-                        <Swatch hex={color.hex} hex2={color.hex2} />
-                        <span className="truncate">{color.value}</span>
-                      </span>
-                    ) : sofi ? (
-                      // Una foto para todos que se eligió para un color que aún no tiene fotos.
-                      <span className="flex h-6 items-center gap-1 rounded-full bg-background/90 px-2 text-xs font-medium backdrop-blur">
-                        {sofi.value}
-                      </span>
-                    ) : null}
+                      <Tile storeId={store.id} photo={m} photoId={id} />
+                    </button>
+                    {study.studying ? <Scanner delay={(at % 3) * 0.35} /> : null}
                     {m?.cutout === "proposed" && edit ? (
-                      <CutoutProposal photo={m} storeId={store.id} patch={patch} />
+                      <span data-no-drag className="absolute top-1.5 right-1.5">
+                        <CutoutProposal photo={m} storeId={store.id} patch={patch} />
+                      </span>
                     ) : null}
-                  </span>
-                  {edit ? (
-                    <DropdownMenu>
-                      <DropdownMenuTrigger
-                        render={
-                          <Button
-                            size="icon-sm"
-                            variant="secondary"
-                            aria-label={`Opciones de la foto ${i + 1}`}
-                            className="absolute top-2 right-2 bg-background/90 opacity-0 shadow-sm backdrop-blur transition-opacity group-focus-within:opacity-100 group-hover:opacity-100 aria-expanded:opacity-100 max-md:opacity-100"
-                          />
-                        }
-                      >
-                        <MoreHorizontal aria-hidden />
-                      </DropdownMenuTrigger>
-                      <DropdownMenuContent align="end" className="w-64">
-                        {!cover ? (
-                          <DropdownMenuItem onClick={() => commit(id, 0)}>
-                            <Star aria-hidden />
-                            Usar como portada
-                          </DropdownMenuItem>
-                        ) : null}
-                        {sheet.colors.some((c) => c.id) ? (
-                          <DropdownMenuGroup>
-                            <DropdownMenuLabel>Es del color</DropdownMenuLabel>
-                            {sheet.colors.map((c) =>
-                              c.id ? (
-                                <DropdownMenuItem
-                                  key={c.id}
-                                  onClick={() =>
-                                    patch.mutate({
-                                      path: `/api/stores/${store.id}/photos/${id}`,
-                                      body: { colorId: saved.colorId === c.id ? null : c.id },
-                                      done:
-                                        saved.colorId === c.id
-                                          ? "La foto vale para todos los colores"
-                                          : `La foto es de «${c.value}»`,
-                                    })
-                                  }
-                                >
-                                  <Swatch hex={c.hex} hex2={c.hex2} />
-                                  {c.value}
-                                  {saved.colorId === c.id ? (
-                                    <Check className="ml-auto" aria-hidden />
-                                  ) : null}
-                                </DropdownMenuItem>
-                              ) : null,
-                            )}
-                          </DropdownMenuGroup>
-                        ) : null}
-                        <DropdownMenuSeparator />
-                        {at > 0 ? (
-                          <DropdownMenuItem
-                            onClick={() => commit(id, order.indexOf(shown[at - 1] as string))}
-                          >
-                            Mover antes
-                          </DropdownMenuItem>
-                        ) : null}
-                        {at < shown.length - 1 ? (
-                          <DropdownMenuItem
-                            onClick={() => commit(id, order.indexOf(shown[at + 1] as string))}
-                          >
-                            Mover después
-                          </DropdownMenuItem>
-                        ) : null}
-                        {m && !m.cutout ? (
-                          <DropdownMenuItem
-                            disabled={cutout.isPending}
-                            onClick={() => cutout.mutate(id)}
-                          >
-                            <Eraser aria-hidden />
-                            <span className="flex flex-col">
-                              Quitar el fondo
-                              {slowCutout ? (
-                                <span className="text-xs font-normal text-muted-foreground">
-                                  En este equipo puede tardar un minuto o más
-                                </span>
-                              ) : null}
-                            </span>
-                          </DropdownMenuItem>
-                        ) : null}
-                        {m?.cutout === "used" ? (
-                          <DropdownMenuItem
-                            onClick={() =>
-                              patch.mutate({
-                                path: `/api/stores/${store.id}/photos/${id}/remove-background`,
-                                body: { usar: false },
-                                done: "Volviste a la foto original",
-                              })
-                            }
-                          >
-                            Volver a la original
-                          </DropdownMenuItem>
-                        ) : null}
-                        <DropdownMenuSeparator />
-                        <DropdownMenuItem
-                          variant="destructive"
-                          className="max-sm:min-h-11"
-                          disabled={remove.isPending}
-                          onClick={() =>
-                            remove.mutate({
-                              path: `/api/stores/${store.id}/photos/${id}`,
-                              done: "Quitaste la foto",
-                            })
-                          }
-                        >
-                          <Trash2 aria-hidden />
-                          Quitar la foto
-                        </DropdownMenuItem>
-                      </DropdownMenuContent>
-                    </DropdownMenu>
-                  ) : null}
+                  </PhotoFrame>
+                  <PhotoCaption color={color}>
+                    {sofi ? <span className="truncate">{sofi.value}</span> : null}
+                  </PhotoCaption>
                 </div>
               )
             })}
-            {queued.map((q, at) => (
+            {queued.map((q) => (
               <QueuedPhotoTile
                 key={q.key}
                 item={q}
-                // Sin fotos guardadas, la primera que sube ya es la portada: grande.
-                className={
-                  at === 0 && shown.length === 0 && !viewColor ? "col-span-2 row-span-2" : undefined
-                }
+                className="mb-6"
                 onRetry={() => queue.retry(q.key)}
                 onRemove={() => queue.remove(q.key)}
                 onReplace={() => {
@@ -984,22 +1018,7 @@ export function PhotosCard() {
             {(viewColor ? videos.filter((v) => v.colorId === viewColor.id) : videos).map((v) => (
               <VideoTile key={v.id} video={v} sheet={sheet} patch={patch} remove={remove} />
             ))}
-            {edit ? (
-              <button
-                type="button"
-                disabled={busy && full}
-                onClick={() =>
-                  full
-                    ? toast(`Ya son ${MAX_PHOTOS} fotos. Quita una para agregar otra.`)
-                    : input.current?.click()
-                }
-                className="flex aspect-square flex-col items-center justify-center gap-1.5 rounded-xl border-2 border-dashed border-input-border text-xs font-medium text-muted-foreground outline-none transition-colors hover:border-primary/50 hover:bg-primary-soft/40 hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/40"
-              >
-                <ImagePlus className="size-5" aria-hidden />
-                {viewColor ? `Agregar a ${viewColor.value}` : "Agregar"}
-              </button>
-            ) : null}
-          </div>
+          </PhotoGrid>
         )}
         {over ? (
           <div className="pointer-events-none absolute inset-0 flex items-center justify-center rounded-xl border-2 border-dashed border-primary bg-primary-soft/80 text-sm font-semibold text-primary-soft-foreground backdrop-blur-[2px]">
@@ -1009,13 +1028,24 @@ export function PhotosCard() {
         {pick}
         {shoot}
       </div>
-      {colors.length && sheet.photos.length ? (
+      {shownCount ? (
         <p className="text-sm text-muted-foreground">
-          {viewColor
-            ? `La primera es la que manda Sofi cuando preguntan por «${viewColor.value}».`
-            : "★ es la portada. La primera de cada color es la que manda Sofi cuando preguntan por ese color."}
+          ★ es la portada. Toca una foto para verla en grande
+          {edit ? <span className="max-md:hidden">; arrástrala para cambiar el orden</span> : null}.
+          {colors.length
+            ? viewColor
+              ? ` La primera es la que manda Sofi cuando preguntan por «${viewColor.value}».`
+              : " La primera de cada color es la que manda Sofi cuando preguntan por ese color."
+            : ""}
         </p>
       ) : null}
+      <PhotoViewer
+        photos={viewerPhotos}
+        openId={viewId}
+        onSelect={setViewId}
+        onClose={() => setViewId(null)}
+        actions={viewerActions}
+      />
     </Section>
   )
 }
@@ -1028,17 +1058,15 @@ function Tile({
   storeId,
   photo,
   photoId,
-  cover,
 }: {
   storeId: string
   photo: MediaPhoto | undefined
   photoId: string
-  cover: boolean
 }) {
   if (photo?.urls)
     return (
       <img
-        src={cover ? photo.urls.storefront : photo.urls.thumbnail}
+        src={photo.urls.thumbnail}
         alt=""
         draggable={false}
         className="size-full object-cover transition-transform duration-300 group-hover:scale-[1.02]"
@@ -1139,7 +1167,7 @@ function VideoTile({
     <div
       role="listitem"
       aria-label={`Video de ${duration(video.durationMs)}${video.label ? `, ${video.label}` : ""}${color ? `, color ${color.value}` : ""}`}
-      className="group relative aspect-square overflow-hidden rounded-xl bg-muted"
+      className="group relative mb-6 aspect-square overflow-hidden rounded-xl bg-muted"
     >
       {playing ? (
         // biome-ignore lint/a11y/useMediaCaption: el video del producto no tiene diálogo

@@ -1443,7 +1443,7 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
         id: "agregar-producto",
         q: "¿Cómo subo un producto con tallas y stock?",
         a: [
-          "En Catálogo, «Nuevo producto»: es una sola página, con fotos o sin ellas. Primero las fotos («Tomar fotos» o «De la galería»); si no las tienes ahora, «Seguir sin fotos». La IA mira y llena lo que ve; tú pones el precio, los colores y las tallas («35 a 42») y, en la cuadrícula, el stock de cada color y talla, con «Poner el mismo en todas». Al final, «Crear producto».",
+          "En Catálogo, «Nuevo producto»: es una sola página, con fotos o sin ellas. Arriba, las fotos: «Tomar foto» o «Galería»; si no las tienes ahora, sigue con el nombre, el precio y el stock («o complétalo a mano») y créalo igual. La IA mira y llena lo que ve; tú pones el precio, los colores y las tallas («35 a 42») y, en la cuadrícula, el stock de cada color y talla, con «Poner el mismo en todas». Al final, «Crear producto».",
           "Después, en la ficha, cada color es un chip y la cuadrícula de «Variantes» sigue ahí para cambiar el stock. Cambiarlo ahí queda en el kardex como «Cambio manual».",
         ],
         needs: "settings",
@@ -1453,7 +1453,7 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
         id: "agregar-desde-fotos",
         q: "¿Cómo agrego un producto desde sus fotos?",
         a: [
-          "En Catálogo, «Nuevo producto»: suelta o elige hasta 12 fotos del producto (de frente, de lado, el detalle, puesto), o en el celular toca «Tomar fotos» para abrir la cámara. Las fotos suben de a una y cada una dice cuánto va subido; si una falla, se reintenta sola una vez y, si sigue, «Reintentar». Cuando terminan, la IA las estudia todas juntas (una línea del color de tu marca las recorre) y mientras tanto ya puedes poner el precio.",
+          "En Catálogo, «Nuevo producto»: suelta o elige hasta 12 fotos del producto (de frente, de lado, el detalle, puesto), o en el celular toca «Tomar foto» para abrir la cámara. Las fotos suben de a una y cada una dice cuánto va subido; si una falla, se reintenta sola una vez y, si sigue, «Reintentar». Cuando terminan, la IA las estudia todas juntas (una línea del color de tu marca las recorre) y mientras tanto ya puedes poner el precio.",
           "La IA llena, con borde punteado, el nombre, la categoría, el tipo (lo ves y lo cambias: al cambiarlo cambian las preguntas), la descripción, los colores y el material si se ve. La frase de venta, «Ideal para» y las palabras de búsqueda no salen en esta pantalla: pasan a la ficha al crear y ahí las cambias. Cada dato lleva ✦ ✓ ✕: ✓ lo acepta, ✕ lo quita y, si escribes encima, queda lo tuyo. «Aceptar todo» acepta todo lo punteado. Lo que no se ve en una foto, como cómo calza, lo pregunta ahí mismo.",
           "El precio lo pones tú: la IA nunca lo propone. Lo punteado que siga en pantalla al tocar «Crear producto» cuenta como aceptado y queda anotado así: nada pasa punteado a la ficha. Si algo falla, no se crea nada.",
         ],
@@ -1569,10 +1569,10 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
         id: "fotos-y-video",
         q: "¿Cómo subo las fotos y un video de un producto?",
         a: [
-          "En la ficha, en «Fotos y videos»: suelta las fotos, pégalas con Ctrl+V o toca «Agregar». En el celular, «Tomar foto» o «Galería». Hasta 12 fotos; la primera es la portada.",
+          "En la ficha, en «Fotos y videos»: suelta las fotos, pégalas con Ctrl+V o toca «Agregar», que es un cuadro más de la fila (en el celular va primero). Sin fotos todavía, el recuadro de inicio trae «Tomar foto» y «Galería». Hasta 12 fotos; la primera es la portada y lleva ★.",
           "Las fotos suben de a una, cada una con lo suyo: en cola, subiendo o «No subió». La que falla se reintenta sola una vez; si sigue, «Reintentar» o «Elegir otra». Si se corta la conexión, siguen al volver.",
           "Con varios colores, arriba hay una pestaña por color: en la de un color, «Agregar» sube las fotos de ese color.",
-          "Para ordenarlas, arrástralas, o en el menú de cada foto «Mover antes», «Mover después» o «Usar como portada» (también Alt y las flechas).",
+          "Toca una foto para verla en grande: pasas de una a otra con las flechas o deslizando, y abajo están «Hacer portada», «Cambiar color» y «Quitar». «Quitar» no pregunta: la foto sale de la vista y tienes unos segundos para «Deshacer»; pasados, se borra. Para ordenarlas, arrástralas (también Alt y las flechas), o en la foto en grande, en «Más acciones de la foto», «Mover antes» y «Mover después».",
           "Un video corto (hasta 30 segundos) se sube igual: se prepara solo para que WhatsApp lo acepte y en el menú pones «Qué muestra», como «Puesta, caminando». Sofi lo manda cuando la clienta pide verla puesta. Si el navegador no puede preparar tu video, te avisa y puedes seguir con las fotos.",
         ],
         needs: "settings",
@@ -1617,7 +1617,7 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
         q: "¿Cómo pongo el color de cada variante y la foto que manda Sofi?",
         a: [
           "En «Variantes», toca el chip del color: su nombre, el color sacado de sus fotos o escrito como código, con «Cuentagotas» sobre la foto, y si «Es de dos colores».",
-          "Sofi manda la primera foto de ese color cuando lo piden: en «Fotos y videos», entra a la pestaña del color y ordénalas. Para marcar de qué color es una foto, en su menú, «Es del color». La ★ es solo la portada.",
+          "Sofi manda la primera foto de ese color cuando lo piden: en «Fotos y videos», entra a la pestaña del color y ordénalas. Para marcar de qué color es una foto, ábrela en grande y toca «Cambiar color». El color sale bajo cada foto, y la ★ es solo la portada.",
         ],
         needs: "settings",
         screen: "producto",
@@ -1626,7 +1626,7 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
         id: "quitar-fondo",
         q: "¿Cómo le quito el fondo a una foto?",
         a: [
-          "En «Fotos y videos», en el menú de la foto, «Quitar el fondo». Se hace en tu celular o tu computadora y solo cuando lo pides: nunca se quita solo. La primera vez descarga la herramienta. Conviene usar wifi. Si el navegador puede guardarla, la reutiliza la próxima vez.",
+          "En «Fotos y videos», abre la foto en grande y, en «Más acciones de la foto», «Quitar el fondo». Se hace en tu celular o tu computadora y solo cuando lo pides: nunca se quita solo. La primera vez descarga la herramienta. Conviene usar wifi. Si el navegador puede guardarla, la reutiliza la próxima vez.",
           "Queda como propuesta: la foto trae «Sin fondo», y ahí ves las dos y eliges «Usar esta» o «Dejar la original». La original se guarda siempre, y si después cambias de idea, «Volver a la original».",
           "Si el equipo necesita usar el procesador, te avisa porque tarda más. Si el recorte falla, puedes seguir con la foto original.",
         ],

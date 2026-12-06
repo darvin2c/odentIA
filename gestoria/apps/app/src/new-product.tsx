@@ -14,7 +14,6 @@ import {
   SelectValue,
   Textarea,
   toast,
-  useIsMobile,
 } from "@odentia/ui"
 import { Switch } from "@odentia/ui/components/switch"
 import {
@@ -26,7 +25,7 @@ import {
 } from "@odentia/ui-patterns"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { useNavigate, useSearch } from "@tanstack/react-router"
-import { Camera, Check, Eye, ImagePlus, Plus, RotateCcw, Sparkles, X } from "lucide-react"
+import { Check, Eye, Plus, Sparkles, Trash2, X } from "lucide-react"
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react"
 import { descriptionForWhatsApp, parseDescription } from "../../api/src/description"
 import { CATALOG_KEY, CatalogCrumbs, CategoryOptions } from "./catalog"
@@ -70,6 +69,9 @@ import { currencySymbol, money, moneyInput, readMoney, valuesSummary } from "./l
 import { storeWarrantyDetail } from "./lib/warranty"
 import { useTemplates } from "./product/details"
 import { Swatch } from "./product/parts"
+import { removeWithUndo, useRemovedSoon } from "./product/pending-removal"
+import { AddTile, PhotoCaption, PhotoFrame, PhotoGrid, PhotoStart } from "./product/photo-parts"
+import { PhotoViewer, type ViewerPhoto } from "./product/photo-viewer"
 import { Scanner } from "./product/photos"
 import { ReadinessLevels } from "./product/readiness-levels"
 import { WarrantyChoice } from "./product/warranty"
@@ -653,94 +655,102 @@ function AnswerField({
 
 function Tile({
   tile,
+  at,
   label,
-  star,
+  cover,
   studying,
   delay,
+  onOpen,
   onRemove,
   onRetry,
 }: {
   tile: PhotoTile
+  at: number
   label?: string
-  star: boolean
+  cover: boolean
   /** La IA la está estudiando: lleva el escáner. */
   studying: boolean
   delay: number
+  onOpen: () => void
   onRemove: () => void
   onRetry: () => void
 }) {
   const percent = Math.round((tile.progress ?? 0) * 100)
   const busy = tile.state === "sending" || tile.state === "retrying"
   return (
-    <li className="flex w-20 flex-col items-center gap-1 text-xs text-muted-foreground">
-      <div className="relative">
-        <div
-          className={cn(
-            "relative size-20 overflow-hidden rounded-xl border",
-            studying && "escaner-marco",
-          )}
+    // biome-ignore lint/a11y/useSemanticElements: una casilla más de la fila de fotos
+    <div role="listitem" className="flex flex-col gap-1">
+      <PhotoFrame cover={cover} studying={studying}>
+        <button
+          type="button"
+          onClick={onOpen}
+          aria-label={
+            studying
+              ? `Ver la foto ${at + 1} en grande, la IA la está estudiando`
+              : `Ver la foto ${at + 1} en grande`
+          }
+          className="absolute inset-0 size-full outline-none focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset"
         >
           <img
             src={tile.url}
-            alt={studying ? `${tile.name}, la IA la está estudiando` : tile.name}
+            alt=""
             className={cn("size-full object-cover", tile.state !== "done" && "opacity-60")}
           />
-          {studying ? <Scanner delay={delay} /> : null}
-          {busy ? (
-            <span
-              role="progressbar"
-              aria-label={`Cuánto va subido de ${tile.name}`}
-              aria-valuemin={0}
-              aria-valuemax={100}
-              aria-valuenow={percent}
-              className="absolute inset-x-1.5 bottom-1.5 h-1.5 overflow-hidden rounded-full bg-background/80"
-            >
-              <span
-                className="block h-full rounded-full bg-primary transition-[width] duration-200 motion-reduce:transition-none"
-                style={{ width: `${percent}%` }}
-              />
-            </span>
-          ) : null}
-        </div>
-        <button
-          type="button"
-          aria-label={`Quitar la foto ${tile.name}`}
-          onClick={onRemove}
-          className="absolute -top-1.5 -right-1.5 flex size-6 items-center justify-center rounded-full outline-none focus-visible:ring-3 focus-visible:ring-ring/40 max-sm:-top-3.5 max-sm:-right-3.5 max-sm:size-11"
-        >
-          <span className="flex size-6 items-center justify-center rounded-full border bg-card shadow-xs">
-            <X className="size-3.5" aria-hidden />
-          </span>
         </button>
-      </div>
-      {tile.state === "failed" ? (
-        <>
-          <span className="font-medium text-destructive" title={tile.problem}>
-            No subió
+        {studying ? <Scanner delay={delay} /> : null}
+        {busy ? (
+          <span
+            role="progressbar"
+            aria-label={`Cuánto va subido de ${tile.name}`}
+            aria-valuemin={0}
+            aria-valuemax={100}
+            aria-valuenow={percent}
+            className="absolute inset-x-1.5 bottom-1.5 h-1.5 overflow-hidden rounded-full bg-background/80"
+          >
+            <span
+              className="block h-full rounded-full bg-primary transition-[width] duration-200 motion-reduce:transition-none"
+              style={{ width: `${percent}%` }}
+            />
           </span>
+        ) : null}
+        {tile.state === "failed" ? (
+          // Una que no subió se quita ahí mismo; las demás, desde la foto en grande.
           <button
             type="button"
-            onClick={onRetry}
-            aria-label={`Reintentar ${tile.name}`}
-            className="inline-flex touch:min-h-11 items-center gap-1 font-semibold text-destructive underline-offset-2 hover:underline"
+            aria-label={`Quitar la foto ${tile.name}`}
+            onClick={onRemove}
+            className="absolute top-1 right-1 flex size-7 items-center justify-center rounded-full border bg-card shadow-xs outline-none focus-visible:ring-3 focus-visible:ring-ring/40 max-sm:size-11"
           >
-            <RotateCcw className="size-3" aria-hidden />
-            Reintentar
+            <X className="size-3.5" aria-hidden />
           </button>
-        </>
-      ) : tile.state === "queued" ? (
-        <span>En cola</span>
-      ) : busy ? (
-        <span className="tabular-nums" aria-live="polite">
-          {tile.state === "retrying" ? "Reintentando" : "Subiendo"} {percent} %
-        </span>
-      ) : label ? (
-        <span className="truncate">
-          {label}
-          {star ? " ★" : ""}
-        </span>
-      ) : null}
-    </li>
+        ) : null}
+      </PhotoFrame>
+      <span className="flex h-5 min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
+        {tile.state === "failed" ? (
+          <>
+            <span className="font-medium text-destructive" title={tile.problem}>
+              No subió
+            </span>
+            <button
+              type="button"
+              onClick={onRetry}
+              aria-label={`Reintentar ${tile.name}`}
+              className="inline-flex touch:min-h-11 items-center font-semibold text-destructive underline-offset-2 hover:underline"
+            >
+              Reintentar
+            </button>
+          </>
+        ) : tile.state === "queued" ? (
+          "En cola"
+        ) : busy ? (
+          <span className="tabular-nums" aria-live="polite">
+            {tile.state === "retrying" ? "Reintentando" : "Subiendo"} {percent} %
+          </span>
+        ) : (
+          <PhotoCaption color={label ? { value: label, hex: null } : null} />
+        )}
+      </span>
+    </div>
   )
 }
 
@@ -748,7 +758,6 @@ export function NewProductPage() {
   const { store } = useStoreContext()
   const navigate = useNavigate()
   const queryClient = useQueryClient()
-  const isMobile = useIsMobile()
   const search = useSearch({ strict: false }) as { draft?: string }
   const canCost = store.permissions.includes("costs.view")
   const templates = useTemplates(store.id)
@@ -795,7 +804,9 @@ export function NewProductPage() {
   const [proposals, setProposals] = useState<Proposal[]>([])
   const proposed = useMemo(() => proposalsOf(proposals), [proposals])
   const [photos, setPhotos] = useState<PhotoTile[]>([])
-  const [phase, setPhase] = useState<"photos" | "form">(search.draft ? "form" : "photos")
+  // La foto que se ve en grande (el visor), o ninguna.
+  const [viewKey, setViewKey] = useState<string | null>(null)
+  const removedSoon = useRemovedSoon()
   const [opening, setOpening] = useState(!!search.draft)
   const [openError, setOpenError] = useState<unknown>(null)
   const [looking, setLooking] = useState(false)
@@ -995,7 +1006,6 @@ export function NewProductPage() {
         file,
       }))
       setPhotos((now) => [...now, ...tiles])
-      setPhase("form")
       for (const tile of tiles) send(tile)
     },
     [send],
@@ -1010,13 +1020,23 @@ export function NewProductPage() {
     return () => window.removeEventListener("paste", paste)
   }, [addFiles])
 
+  /** «Quitar»: la foto sale de la vista y se ofrece «Deshacer»; al vencer se borra de verdad. */
   const removePhoto = (tile: PhotoTile) => {
-    setPhotos((now) => now.filter((p) => p.key !== tile.key))
-    if (tile.file) URL.revokeObjectURL(tile.url)
-    if (tile.id && handle.current)
-      void api(`/api/stores/${store.id}/imports/${handle.current.loadId}/photos/${tile.id}`, {
-        method: "DELETE",
-      }).catch(() => undefined)
+    const h = handle.current
+    removeWithUndo({
+      id: tile.key,
+      done: "Quitaste la foto",
+      commit: async () => {
+        // Si terminó de subir mientras esperaba, ya tiene su id.
+        const id = live.current.find((p) => p.key === tile.key)?.id ?? tile.id
+        setPhotos((now) => now.filter((p) => p.key !== tile.key))
+        if (tile.file) URL.revokeObjectURL(tile.url)
+        if (id && h)
+          await api(`/api/stores/${store.id}/imports/${h.loadId}/photos/${id}`, {
+            method: "DELETE",
+          }).catch(() => undefined)
+      },
+    })
   }
 
   // --- la IA mira --------------------------------------------------------------------------
@@ -1123,12 +1143,15 @@ export function NewProductPage() {
 
   const colorOfPhoto = (id?: string) =>
     id ? proposed.colors.find((c) => c.photos.includes(id))?.name : undefined
-  const starred = new Set(
-    proposed.colors.flatMap((c) => {
-      const first = photos.find((p) => p.id && c.photos.includes(p.id))
-      return first ? [first.key] : []
-    }),
-  )
+  // Lo que se ve: sin las que se quitaron y esperan su «Deshacer».
+  const shownPhotos = photos.filter((p) => !removedSoon.has(p.key))
+  const viewerPhotos: ViewerPhoto[] = shownPhotos.map((t, at) => ({
+    id: t.key,
+    src: t.url,
+    thumb: t.url,
+    color: colorOfPhoto(t.id),
+    cover: at === 0,
+  }))
 
   // --- lo que falta ------------------------------------------------------------------------
   const asked = askedFields(template, proposed)
@@ -1254,9 +1277,9 @@ export function NewProductPage() {
         </DialogHeader>
         <p className="text-sm font-medium">En la vitrina</p>
         <div className="flex flex-col gap-3 rounded-xl border p-3">
-          {photos.find((t) => t.state !== "failed") ? (
+          {shownPhotos.find((t) => t.state !== "failed") ? (
             <img
-              src={photos.find((t) => t.state !== "failed")?.url}
+              src={shownPhotos.find((t) => t.state !== "failed")?.url}
               alt=""
               className="aspect-square w-full rounded-lg object-cover"
             />
@@ -1359,90 +1382,6 @@ export function NewProductPage() {
     </>
   )
 
-  // --- paso 1: las fotos primero --------------------------------------------------------------
-  if (phase === "photos")
-    return (
-      <>
-        {back}
-        <StoreHeader
-          title="Producto nuevo"
-          subtitle={draftBadge("Borrador")}
-          secondary={previewButton}
-          primary={{ label: "Crear producto", icon: <Check aria-hidden />, disabled: true }}
-        />
-        <Card
-          title="Empieza por las fotos"
-          aside={
-            <span className="inline-flex items-center gap-1 text-sm font-medium text-primary">
-              <Sparkles className="size-3.5" aria-hidden />
-              La IA llena el resto
-            </span>
-          }
-        >
-          {capNote ? (
-            <PageNotice tone="aviso" label="La IA no mira ahora">
-              {capNote}
-            </PageNotice>
-          ) : null}
-          <div className="grid gap-3 sm:grid-cols-2">
-            <button
-              type="button"
-              onClick={() => camera.current?.click()}
-              className="flex min-h-28 flex-col items-center justify-center gap-1 rounded-2xl bg-primary px-4 text-primary-foreground outline-none hover:bg-primary/90 focus-visible:ring-3 focus-visible:ring-ring/40"
-            >
-              <Camera className="size-6" aria-hidden />
-              <span className="text-base font-semibold">Tomar fotos</span>
-              <span className="text-sm font-medium opacity-90">Con la cámara</span>
-            </button>
-            <label
-              className="flex min-h-28 cursor-pointer flex-col items-center justify-center gap-1 rounded-2xl border bg-card px-4 text-center outline-none hover:bg-muted/50 focus-within:ring-3 focus-within:ring-ring/40"
-              onDragOver={(e) => e.preventDefault()}
-              onDrop={(e) => {
-                e.preventDefault()
-                addFiles(e.dataTransfer.files)
-              }}
-            >
-              <ImagePlus className="size-6" aria-hidden />
-              <span className="text-base font-semibold">De la galería</span>
-              <span className="text-sm font-medium text-muted-foreground">
-                {isMobile ? "O suéltalas aquí" : "O suéltalas aquí · también con Ctrl+V"}
-              </span>
-              <input
-                type="file"
-                accept="image/*"
-                multiple
-                className="sr-only"
-                aria-label="Elegir fotos de la galería"
-                onChange={(e) => {
-                  if (e.target.files) addFiles(e.target.files)
-                  e.target.value = ""
-                }}
-              />
-            </label>
-          </div>
-          <p className="text-sm text-muted-foreground">
-            De frente, de lado, el detalle y puesto, hasta {MAX_PHOTOS}. La IA las mira y llena el
-            nombre, la categoría, los colores y una descripción para vender. El precio lo pones tú.
-          </p>
-          <p className="text-sm text-muted-foreground">
-            ¿No tienes fotos ahora?{" "}
-            <button
-              type="button"
-              onClick={() => {
-                setPhase("form")
-                focusOn(ids.name)
-              }}
-              className="inline-flex rounded-sm text-xs font-semibold text-primary underline-offset-2 hover:underline focus-visible:ring-3 focus-visible:ring-ring/40 max-sm:min-h-11 max-sm:items-center max-sm:px-2 max-sm:text-sm"
-            >
-              Seguir sin fotos
-            </button>
-          </p>
-        </Card>
-        {fileInputs}
-        {preview}
-      </>
-    )
-
   // --- paso 2: la página del producto ---------------------------------------------------------
   const savedText =
     saved === "saving"
@@ -1458,6 +1397,26 @@ export function NewProductPage() {
     <div className="@container/ficha flex flex-col gap-5 pb-28 @4xl/ficha:pb-0">
       {back}
       {preview}
+      <PhotoViewer
+        photos={viewerPhotos}
+        openId={viewKey}
+        onSelect={setViewKey}
+        onClose={() => setViewKey(null)}
+        actions={(v) => {
+          const tile = shownPhotos.find((t) => t.key === v.id)
+          return tile ? (
+            <Button
+              type="button"
+              variant="secondary"
+              className="text-destructive max-sm:min-h-11"
+              onClick={() => removePhoto(tile)}
+            >
+              <Trash2 aria-hidden />
+              Quitar
+            </Button>
+          ) : null
+        }}
+      />
       <StoreHeader
         title="Producto nuevo"
         subtitle={draftBadge(savedText)}
@@ -1476,57 +1435,61 @@ export function NewProductPage() {
       ) : null}
       <div className="grid min-w-0 items-start gap-5 @4xl/ficha:grid-cols-[minmax(0,1fr)_20rem]">
         <div className="flex min-w-0 flex-col gap-5">
-          <Card
-            title="Fotos"
-            aside={
-              photos.length < MAX_PHOTOS ? (
-                <span className="flex items-center gap-2">
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="outline"
-                    onClick={() => camera.current?.click()}
-                  >
-                    <Camera aria-hidden />
-                    Tomar
-                  </Button>
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="outline"
+          <Card title="Fotos">
+            {/* biome-ignore lint/a11y/noStaticElementInteractions: soltar archivos; «Tomar foto», «Galería» y «Agregar» son la alternativa */}
+            <div
+              className="flex flex-col gap-3"
+              onDragOver={(e) => {
+                if (e.dataTransfer.types.includes("Files")) e.preventDefault()
+              }}
+              onDrop={(e) => {
+                if (!e.dataTransfer.files.length) return
+                e.preventDefault()
+                addFiles(e.dataTransfer.files)
+              }}
+            >
+              {shownPhotos.length ? (
+                <PhotoGrid role="list" aria-label="Las fotos, la primera es la portada">
+                  <AddTile
+                    disabled={shownPhotos.length >= MAX_PHOTOS}
                     onClick={() => gallery.current?.click()}
-                  >
-                    <ImagePlus aria-hidden />
-                    Galería
-                  </Button>
-                </span>
-              ) : null
-            }
-          >
-            {photos.length ? (
-              <ul className="flex flex-wrap gap-3" aria-label="Las fotos">
-                {photos.map((tile, at) => (
-                  <Tile
-                    key={tile.key}
-                    tile={tile}
-                    label={colorOfPhoto(tile.id)}
-                    star={starred.has(tile.key)}
-                    studying={looking && tile.state === "done"}
-                    delay={(at % 3) * 0.35}
-                    onRemove={() => removePhoto(tile)}
-                    onRetry={() => send(tile)}
                   />
-                ))}
-              </ul>
-            ) : (
+                  {shownPhotos.map((tile, at) => (
+                    <Tile
+                      key={tile.key}
+                      tile={tile}
+                      at={at}
+                      cover={at === 0}
+                      label={colorOfPhoto(tile.id)}
+                      studying={looking && tile.state === "done"}
+                      delay={(at % 3) * 0.35}
+                      onOpen={() => setViewKey(tile.key)}
+                      onRemove={() => removePhoto(tile)}
+                      onRetry={() => send(tile)}
+                    />
+                  ))}
+                </PhotoGrid>
+              ) : (
+                <>
+                  {capNote ? (
+                    <PageNotice tone="aviso" label="La IA no mira ahora">
+                      {capNote}
+                    </PageNotice>
+                  ) : null}
+                  <PhotoStart
+                    onCamera={() => camera.current?.click()}
+                    onGallery={() => gallery.current?.click()}
+                  />
+                  <p className="text-center text-sm text-muted-foreground">o complétalo a mano</p>
+                </>
+              )}
+            </div>
+            {shownPhotos.length ? (
               <p className="text-sm text-muted-foreground">
-                Sin fotos todavía. Las puedes sumar cuando quieras: la IA las mira y propone lo que
-                ve.
-              </p>
-            )}
-            {proposed.colors.length ? (
-              <p className="text-sm text-muted-foreground">
-                ★ es la foto que Sofi manda de ese color. La IA las juntó por color.
+                ★ es la portada. Toca una foto para verla en grande.
+                {proposed.colors.length
+                  ? " La primera de cada color es la que manda Sofi; la IA las juntó por color."
+                  : ""}
               </p>
             ) : null}
             {looking ? (
