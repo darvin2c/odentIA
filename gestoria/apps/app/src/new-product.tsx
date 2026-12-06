@@ -799,8 +799,20 @@ export function NewProductPage() {
   const [looking, setLooking] = useState(false)
   const [lookedAt, setLookedAt] = useState(0)
   const [aiOff, setAiOff] = useState<string | null>(null)
-  // «Detener»: corta el pedido y el servidor corta con él la consulta al modelo.
+  // «Detener»: le pide al servidor que corte la consulta al modelo y deja de esperar la respuesta.
   const cut = useRef<AbortController | null>(null)
+  const stopping = useRef<Promise<unknown> | null>(null)
+  const stopLook = () => {
+    const h = handle.current
+    if (!cut.current || !h) return
+    stopping.current = api(
+      `/api/stores/${store.id}/imports/${h.loadId}/products/${h.itemId}/ai/stop`,
+      {
+        method: "POST",
+      },
+    ).catch(() => null)
+    cut.current.abort()
+  }
   const [stopped, setStopped] = useState(false)
   const [notice, setNotice] = useState<string | null>(null)
   const [saved, setSaved] = useState<"idle" | "saving" | "saved" | "failed">("idle")
@@ -1034,6 +1046,7 @@ export function NewProductPage() {
     } catch (error) {
       if (error instanceof ApiError && error.code === "STOPPED") {
         // Si la IA alcanzó a terminar justo al detener, lo propuesto ya está guardado: se muestra.
+        await stopping.current
         const after = await api<LoadProposals>(
           `/api/stores/${store.id}/imports/${h.loadId}/ai`,
         ).catch(() => null)
@@ -1511,7 +1524,7 @@ export function NewProductPage() {
                     size="sm"
                     variant="outline"
                     className="touch:h-11"
-                    onClick={() => cut.current?.abort()}
+                    onClick={stopLook}
                   >
                     Detener
                   </Button>

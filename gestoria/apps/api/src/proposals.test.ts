@@ -36,7 +36,7 @@ let jwk: JWK
 let app: ReturnType<typeof createApp>
 let tight: ReturnType<typeof createApp>
 const storage = memoryStorage()
-const steps: ((request: ChatRequest) => Partial<ModelReply>)[] = []
+const steps: ((request: ChatRequest) => Partial<ModelReply> | Promise<Partial<ModelReply>>)[] = []
 const model = scriptedModel(steps, "gpt-6-luna")
 
 const people = {
@@ -492,6 +492,35 @@ describe("la IA mira las fotos de un producto y propone", () => {
     expect(answered.state).toBe("done")
     expect(await charged(answered.id)).toBe(1)
     expect(await waiting()).toBeGreaterThan(0)
+  })
+
+  it("«Detener» corta aunque el corte del pedido no llegue (un proxy): solo quien cambia el catálogo", async () => {
+    const before = (await call("rosa", "GET", `${base}/ai`)).json.cap.used
+    // Mientras la IA mira, Lucía (Ventas) no puede detenerla; Rosa sí, y el modelo recibe el corte.
+    let refused = 0
+    let stopped = -1
+    steps.push(async (request) => {
+      refused = (await call("lucia", "POST", `${base}/products/${zapatilla}/ai/stop`)).status
+      stopped = (await call("rosa", "POST", `${base}/products/${zapatilla}/ai/stop`)).json.stopped
+      expect(request.signal?.aborted).toBe(true)
+      throw new DOMException("This operation was aborted", "AbortError")
+    })
+    const asked = await call("rosa", "POST", `${base}/products/${zapatilla}/ai`)
+    expect(refused).toBe(403)
+    expect(stopped).toBe(1)
+    expect(asked.status).toBe(502)
+    const [look] = await db.ownerDb
+      .select()
+      .from(aiLook)
+      .where(eq(aiLook.productId, zapatilla))
+      .orderBy(desc(aiLook.requestedAt))
+      .limit(1)
+    expect(look).toMatchObject({ state: "failed", failure: "Se cortó antes de que terminara" })
+    expect((await call("rosa", "GET", `${base}/ai`)).json.cap.used).toBe(before + look!.photos)
+    // Si ya terminó, no hay nada que cortar: lo dice y lo propuesto queda.
+    expect((await call("rosa", "POST", `${base}/products/${zapatilla}/ai/stop`)).json).toEqual({
+      stopped: 0,
+    })
   })
 
   it("«Aplicar todos» no pisa un dato que la persona ya llenó", async () => {

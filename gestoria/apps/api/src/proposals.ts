@@ -342,21 +342,67 @@ function failureOf(error: unknown): LookFailure {
   return { error: "La IA no respondió. Prueba otra vez en un rato o sigue a mano." }
 }
 
+/** Lo que mira ahora este proceso, para que «Detener» corte su consulta al modelo. */
+interface Running {
+  storeId: string
+  productId: string | null
+  itemId: string | null
+  stop: AbortController
+}
+const running = new Map<string, Running>()
+
 /**
- * Mira con el modelo, fuera de toda transacción; un error queda dicho en palabras. Si el pedido se
- * cierra («Detener»), la consulta al modelo se corta y no queda nada propuesto. Si el modelo ya
- * había respondido, lo propuesto se guarda igual: ya se pagó y se ve al volver a la ficha.
+ * Mira con el modelo, fuera de toda transacción; un error queda dicho en palabras. «Detener»
+ * (`stopLook`) o el pedido que se cierra cortan la consulta al modelo y no queda nada propuesto.
+ * Si el modelo ya había respondido, lo propuesto se guarda igual: ya se pagó y se ve en la ficha.
  */
 async function runLook(
-  fn: () => Promise<LookResult>,
-  signal?: AbortSignal,
+  fn: (signal: AbortSignal) => Promise<LookResult>,
+  look?: { lookId: string; storeId: string; productId?: string; itemId?: string },
+  request?: AbortSignal,
 ): Promise<LookResult | LookFailure> {
+  const stop = new AbortController()
+  if (look)
+    running.set(look.lookId, {
+      storeId: look.storeId,
+      productId: look.productId ?? null,
+      itemId: look.itemId ?? null,
+      stop,
+    })
+  const signal = request ? AbortSignal.any([request, stop.signal]) : stop.signal
   try {
-    return await fn()
+    return await fn(signal)
   } catch (error) {
-    if (signal?.aborted) return { error: LOOK_STOPPED }
+    if (signal.aborted) return { error: LOOK_STOPPED }
     return failureOf(error)
+  } finally {
+    if (look) running.delete(look.lookId)
   }
+}
+
+/**
+ * «Detener»: corta lo que la IA mira ahora de ese producto. No depende de que el corte del pedido
+ * llegue al servidor (un proxy puede no avisarlo). Dice si cortó algo: si no, ya había terminado.
+ */
+export async function stopLook(
+  appDb: Db,
+  person: Person,
+  storeId: string,
+  target: { productId: string } | { loadId: string; itemId: string },
+) {
+  await inStore(appDb, person, storeId, "settings", async (tx) => {
+    if ("loadId" in target) await openLoadRow(tx, person, storeId, target.loadId)
+  })
+  let stopped = 0
+  for (const look of running.values()) {
+    const mine =
+      look.storeId === storeId &&
+      ("productId" in target ? look.productId === target.productId : look.itemId === target.itemId)
+    if (!mine || look.stop.signal.aborted) continue
+    look.stop.abort()
+    stopped += 1
+  }
+  return { stopped }
 }
 
 function failed(result: LookResult | LookFailure) {
@@ -405,15 +451,16 @@ export async function proposeForProduct(
     }
   })
   const result = await runLook(
-    async () =>
+    async (cut) =>
       lookAtProduct(ai.model!, {
         photos: await readPhotos(ai.storage, begun.photos, "storefront"),
         industry: begun.industry,
         templates: begun.templates,
         typeNames: begun.typeNames,
         current: begun.current,
-        signal,
+        signal: cut,
       }),
+    { lookId: begun.lookId, storeId, productId },
     signal,
   )
   await inStore(appDb, person, storeId, "settings", (tx) =>
@@ -467,15 +514,16 @@ export async function proposeForLoadItem(
     }
   })
   const result = await runLook(
-    async () =>
+    async (cut) =>
       lookAtProduct(ai.model!, {
         photos: await readPhotos(ai.storage, begun.photos, "storefront"),
         industry: null,
         templates: begun.templates,
         typeNames: begun.typeNames,
         current: begun.current,
-        signal,
+        signal: cut,
       }),
+    { lookId: begun.lookId, storeId, itemId },
     signal,
   )
   await inStore(appDb, person, storeId, "settings", (tx) =>
@@ -515,8 +563,8 @@ export async function proposeGroups(
       throw new StoreError(409, "NOTHING_TO_GROUP", "No hay fotos sueltas para juntar")
     return beginLookIn(tx, person, storeId, ai, "bulk_load", { loadId }, loose)
   })
-  const result = await runLook(async () =>
-    groupLoosePhotos(ai.model!, await readPhotos(ai.storage, begun.photos, "thumbnail")),
+  const result = await runLook(async (cut) =>
+    groupLoosePhotos(ai.model!, await readPhotos(ai.storage, begun.photos, "thumbnail"), cut),
   )
   await inStore(appDb, person, storeId, "settings", (tx) =>
     finishLookIn(tx, person, storeId, begun.lookId, { loadId }, result),
