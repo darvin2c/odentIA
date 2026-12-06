@@ -127,6 +127,45 @@ export const ConError: Story = {
   ),
 }
 
+/** El editor que nunca termina de bajar: se ve el texto con su formato y la barra apagada. */
+const neverArrives = () => new Promise<never>(() => {})
+
+export const Cargando: Story = {
+  parameters: {
+    docs: { description: { story: "Mientras baja el editor: texto con formato, barra apagada y «Preparando el editor…». Tocar el texto pasa al campo simple." } },
+  },
+  render: () => (
+    <Stage>
+      <Editor
+        initial={DESCRIPTION}
+        aria-label="Descripción para vender"
+        maxLength={2000}
+        tools={<Improve />}
+        status="✓ Borrador guardado"
+        loadEditor={neverArrives}
+      />
+    </Stage>
+  ),
+}
+
+export const NoCargo: Story = {
+  name: "No cargó (reintenta y «Reintentar»)",
+  parameters: {
+    docs: { description: { story: "El editor no baja: reintenta solo tres veces y deja «Reintentar» en el pie." } },
+  },
+  render: () => (
+    <Stage>
+      <Editor
+        initial={DESCRIPTION}
+        aria-label="Descripción para vender"
+        maxLength={2000}
+        tools={<Improve />}
+        loadEditor={() => Promise.reject(new Error("Sin señal"))}
+      />
+    </Stage>
+  ),
+}
+
 export const Deshabilitado: Story = {
   render: () => (
     <Stage>
