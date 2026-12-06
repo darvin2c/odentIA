@@ -6,6 +6,7 @@ import {
   bulkLoadItem,
   bulkLoadPhoto,
   type Db,
+  type IndustryValue,
   MAX_BULK_ITEMS,
   MAX_BULK_PHOTOS,
   MAX_PRODUCT_PHOTOS,
@@ -28,6 +29,7 @@ import {
 } from "./catalog.js"
 import { descriptionText } from "./description.js"
 import type { Storage } from "./files.js"
+import { industryOf, readinessOf, templateIn } from "./industries.js"
 import { importPhotoFolder, photoFile } from "./keys.js"
 import { APP_LINK_SECONDS, MediaOff, storePhoto } from "./media.js"
 import { can, type StoreSeat } from "./permissions.js"
@@ -530,6 +532,8 @@ export const draftExtras = z
     warranty: warrantyInput,
     /** Las propuestas de la IA que la persona ya aceptó (lo punteado que quitó). */
     accepted: z.array(z.string().max(80)).max(100),
+    /** Lo que la tienda le contó a la IA («¿Algo que la IA deba saber?»), para la próxima vez. */
+    note: z.string().max(500),
   })
   .partial()
   .strict()
@@ -648,6 +652,10 @@ export async function updateLoadItem(
           ? {
               draft: {
                 ...draft,
+                // La nota para la IA se guarda al pedir «Escribir con IA»: guardar el borrador no la pierde.
+                ...(draft.note === undefined && (item.draft as DraftExtras).note !== undefined
+                  ? { note: (item.draft as DraftExtras).note }
+                  : {}),
                 ...(can(role, "costs.view") || (item.draft as DraftExtras).costCents === undefined
                   ? {}
                   : { costCents: (item.draft as DraftExtras).costCents }),
@@ -1255,4 +1263,54 @@ export async function discardStaleLoads(ownerDb: Db, now = new Date(), limit = 5
     if (done) discarded++
   }
   return { discarded }
+}
+
+/** Lo que la pantalla de «Producto nuevo» manda para saber qué falta: lo escrito, sin guardar. */
+export const draftReadinessInput = z.object({
+  name: z.string().max(200).default(""),
+  listPriceCents: z.number().int().min(0).nullable().default(null),
+  minPriceCents: z.number().int().min(0).nullable().default(null),
+  photos: z.number().int().min(0).max(100).default(0),
+  industry: z.enum(PRODUCT_INDUSTRIES).nullable().default(null),
+  sizes: z.array(z.string().max(30)).max(60).default([]),
+  /** El stock total de la cuadrícula. */
+  stock: z.number().int().min(0).default(0),
+  madeToOrder: z.boolean().default(false),
+  answers: z.record(z.string(), z.unknown()).default({}),
+})
+
+/**
+ * Lo que falta de un producto nuevo, en los tres niveles: la misma cuenta de la ficha
+ * (`readinessOf`), con lo que un borrador tiene. La pantalla solo la pinta.
+ */
+export async function draftReadiness(
+  appDb: Db,
+  person: Person,
+  storeId: string,
+  input: z.infer<typeof draftReadinessInput>,
+) {
+  return inStore(appDb, person, storeId, "settings", async (tx) => {
+    const template = input.industry ? await templateIn(tx, storeId, input.industry) : []
+    const result = readinessOf({
+      draft: true,
+      name: input.name,
+      listPriceCents: input.listPriceCents ?? 0,
+      minPriceCents: input.minPriceCents,
+      stock: input.stock,
+      sellsWithoutStock: input.madeToOrder,
+      colors: [],
+      photoCount: input.photos,
+      rowLabel: input.industry ? industryOf(input.industry).rowLabel : "Color",
+      industry: input.industry,
+      sizeCount: input.sizes.length,
+      template,
+      industryData: Object.fromEntries(
+        Object.entries(input.answers).filter(([, v]) => v !== undefined && v !== null && v !== ""),
+      ) as Record<string, IndustryValue>,
+      occasionCount: 0,
+      offersSomething: false,
+      keywordCount: 0,
+    })
+    return { items: result.items }
+  })
 }

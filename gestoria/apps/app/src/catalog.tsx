@@ -26,6 +26,7 @@ import { CatalogTabs } from "./inventory"
 import { api } from "./lib/api"
 import { HOME_KEY } from "./lib/home"
 import type { IndustryTemplate } from "./lib/product"
+import { listWords, READINESS_LEVEL_TITLES } from "./lib/readiness"
 import {
   type CatalogItem,
   money,
@@ -327,11 +328,9 @@ export function CatalogPage() {
             <span className="flex items-center gap-2 text-sm">
               <SofiDot done={r.done} total={r.total} sellsAlone={r.sellsAlone} />
               <span className={r.sellsAlone ? undefined : "text-warning"}>
-                {r.complete
+                {r.firstLevel === null
                   ? "Responde todo"
-                  : r.sellsAlone
-                    ? "Vende sola"
-                    : `Le ${r.neededMissing === 1 ? "falta 1" : `faltan ${r.neededMissing}`}`}
+                  : `${READINESS_LEVEL_TITLES[r.firstLevel]} · ${listWords(r.firstMissing, 2)}`}
               </span>
             </span>
           )

@@ -206,63 +206,23 @@ export function askedFields(
   )
 }
 
-export interface MissingItem {
-  id: string
-  label: string
-  ok: boolean
-  note?: string
-}
-
 /**
- * «Lo que falta»: lo de «Para guardarlo» (fotos, nombre, precio, stock) y lo de «Para que Sofi lo
- * venda sola» (lo que la plantilla del rubro marca como necesario y el mínimo). Se marca solo; nada
- * de esto frena crear salvo el nombre y el precio.
+ * Lo que se manda al servidor para saber qué falta del producto nuevo (`POST …/product-drafts/
+ * readiness`): lo escrito en pantalla. La cuenta de los tres niveles es del servidor, la misma de
+ * la ficha (`readinessOf`); aquí solo se pasa lo escrito a céntimos y números.
  */
-export function missingOf(
-  form: DraftForm,
-  photos: number,
-  template: IndustryTemplate | undefined,
-  currency: string,
-) {
-  const price = readMoney(form.price, currency)
-  const stock = totalStock(form)
-  const toSave: MissingItem[] = [
-    {
-      id: "photos",
-      label: "Fotos",
-      ok: photos > 0,
-      note: photos > 0 ? `${photos} ${photos === 1 ? "foto" : "fotos"}` : undefined,
-    },
-    { id: "name", label: "Nombre", ok: form.name.trim() !== "" },
-    {
-      id: "price",
-      label: "Precio",
-      ok: price !== null,
-      note: price !== null ? "Lo pusiste tú" : undefined,
-    },
-    {
-      id: "stock",
-      label: "Stock o «por encargo»",
-      ok: stock > 0 || (form.mode === "order" && Number(form.days) >= 1),
-      note: "Sin esto se crea igual, como agotado",
-    },
-  ]
-  const sofi: MissingItem[] = [
-    ...(template?.fields
-      .filter((f) => f.needed)
-      .map((f) => ({
-        id: `answer:${f.key}`,
-        label: f.label,
-        ok: (form.answers[f.key] ?? "").trim() !== "",
-      })) ?? []),
-    {
-      id: "min",
-      label: "Mínimo para negociar",
-      ok: readMoney(form.min, currency) !== null,
-      note: "Sin él, Sofi no rebaja",
-    },
-  ]
-  return { toSave, sofi }
+export function readinessBody(form: DraftForm, photos: number, currency: string) {
+  return {
+    name: form.name,
+    listPriceCents: readMoney(form.price, currency),
+    minPriceCents: readMoney(form.min, currency),
+    photos,
+    industry: form.industry || null,
+    sizes: sizesOf(form.sizes),
+    stock: totalStock(form),
+    madeToOrder: form.mode === "order" && Number(form.days) >= 1,
+    answers: form.answers,
+  }
 }
 
 /** Lo que falta para crear, dicho en una línea para el celular. */

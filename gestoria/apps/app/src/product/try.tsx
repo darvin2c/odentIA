@@ -563,6 +563,11 @@ function useClientTest({
                 onOpenCart={() => setSheet("carrito")}
                 onOpenOrder={() => setSheet("pedido")}
                 onChat={() => setTab("chat")}
+                // «Avísame cuando vuelva»: la clienta de la prueba ya lo dijo; Sofi anota el aviso.
+                onRestock={(prompt) => {
+                  setTab("chat")
+                  if (!send.isPending) send.mutate(prompt)
+                }}
                 sheets={
                   <Sheets
                     storeId={storeId}

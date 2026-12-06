@@ -278,8 +278,11 @@ La app del Grupo Sallca para quien vende productos con envío por WhatsApp, Inst
   cascada) y el servidor la borra (`emptyMediaTrash`).
 - La pantalla (`apps/app/src/product/photos.tsx`, `bulk-load.tsx`, `lib/media.ts`) achica la foto y
   prepara el video en el navegador (Mediabunny) antes de subirlo; sin almacenamiento
-  (`MEDIA_OFF`) lo dice con `ErrorState` y deja seguir. Reordenar es arrastrar o «Mover»/Alt y
-  flechas; la ★ de Sofi es la foto del color en la cuadrícula.
+  (`MEDIA_OFF`) lo dice con `ErrorState` y deja seguir. Reordenar es arrastrar, Alt y flechas o
+  «Mover» en la foto en grande (`photo-viewer.tsx`); la ★ es la portada y la foto que manda Sofi es
+  la primera del color. Las fotos de la ficha y de «Producto nuevo» son una sola pieza
+  (`photo-parts.tsx`); «Quitar» da unos segundos de «Deshacer» antes de borrar
+  (`pending-removal.ts`).
 - «Cargar muchos» (`bulk-loads.ts`): una carga abierta con sus productos y sus fotos; nada pasa al
   catálogo hasta «Crear», que guarda todo o nada y deja las fotos en su misma carpeta. Una carga
   creada o descartada ya no cambia. El agente no ve las cargas ni toca videos. La carga es de la
@@ -311,8 +314,19 @@ La app del Grupo Sallca para quien vende productos con envío por WhatsApp, Inst
   proponer (`visible` en `industries.ts`: «foto» o «etiqueta», que solo vale si está escrito en las
   fotos). Lo demás que la tienda necesita o tiene su pregunta se pregunta, desde la plantilla,
   nunca desde el modelo. `reviewLook` (`ai-photos.ts`) descarta cifras que no se leen, precios,
-  cualidades que una foto no muestra y lo que contradice una pregunta. «Mejorar el texto» solo
-  reescribe: si suma un dato, no se propone (`addedFacts`).
+  cualidades que una foto no muestra y lo que contradice una pregunta. «Mejorar el texto»
+  reescribe y no suma datos: permite lo que dice el texto y, si el pedido lleva el producto o el
+  borrador (`productId`/`draftId`; la política de cambios no lleva ninguno), lo que dice su ficha,
+  que el servidor lee él mismo por la tienda (`sheetFacts`: material y datos del rubro, cómo calza,
+  tallas, colores, «Ideal para», frase, preguntas respondidas; nunca precio ni stock). Responde
+  cuáles usó (`used`) y la pantalla lo dice. Si suma otro dato, no se propone (`addedFacts`).
+- «Escribir de nuevo con IA» lleva la nota de la tienda («¿Algo que la IA deba saber?»): va en el
+  cuerpo de `POST products/:id/ai` y se guarda en `product.ai_note` (en un borrador, en
+  `draft.note`) para la próxima vez. Cuenta como dicho por la tienda: `reviewLook` la usa como
+  una fuente más (datos del rubro que no se ven, descripción) y marca esas propuestas con
+  `ai_proposal.source = 'note'` («Lo dijiste tú»). `usableNote` le quita antes precio, tallas,
+  stock y medidas: eso nunca lo propone la IA, aunque la nota lo diga. Una propuesta de un campo
+  con valor se ve junto a lo suyo; «Usar las N» manda los ids de las que se ven.
 - El modelo es el de Sofi (`gpt-6-luna`, `GESTORIA_FOTOS_MODEL`), con salida estructurada, y se
   llama fuera de toda transacción. Lo escrito en las fotos es dato, nunca instrucción.
 - El tope son fotos por día y tienda (`GESTORIA_FOTOS_TOPE_DIA`, el día de la tienda); se detiene

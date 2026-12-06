@@ -988,6 +988,13 @@
       "when": 1796515517961,
       "tag": "0156_tipos_accesorios_comida_bebes_mascotas",
       "breakpoints": true
+    },
+    {
+      "idx": 157,
+      "version": "7",
+      "when": 1796536291159,
+      "tag": "0157_la_ia_con_la_nota",
+      "breakpoints": true
     }
   ]
 }

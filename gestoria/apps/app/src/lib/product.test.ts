@@ -104,7 +104,7 @@ function sheet(overrides: Partial<Sheet> = {}): Sheet {
     keywords: [],
     web: { visible: true, slug: null },
     questions: [],
-    readiness: { level: "lista", sellsAlone: true, complete: false, done: 1, total: 2, items: [] },
+    readiness: { level: "lista", sellsAlone: true, complete: false, done: 1, total: 2, firstLevel: 3, firstMissing: [], items: [] },
     fromCents: 8900,
     toCents: 12900,
     costCents: null,

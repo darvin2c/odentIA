@@ -39,12 +39,16 @@ export function ProductView({
     window.history.replaceState(null, "", `${window.location.pathname}${choiceQuery(next)}`)
   }
 
-  const chat = (unhandled = "El chat todavía no está disponible en esta página.") =>
+  const chat = (
+    unhandled = "El chat todavía no está disponible en esta página.",
+    prompt: string | null = null,
+  ) =>
     ask(unhandled, "chat", {
       store: link,
       productId: product.id,
       variantId: variantOf(page, choice)?.id ?? null,
       ...choice,
+      prompt,
     })
 
   const openCart = () =>
@@ -83,6 +87,7 @@ export function ProductView({
         onChoose={choose}
         onWant={want}
         onChat={() => chat()}
+        onRestock={(prompt) => chat(undefined, prompt)}
         onWhatsApp={() => whatsapp(store, link, product.name)}
         onOpenCart={openCart}
         searchQuery={search}

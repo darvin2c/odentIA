@@ -113,7 +113,7 @@ export const INDUSTRIES: Record<ProductIndustry, Industry> = {
         label: "Material",
         type: "option",
         options: ["Cuero", "Sintético", "Lona", "Gamuza"],
-        needed: true,
+        needed: false,
         visible: "foto",
         ask: "¿De qué material es?",
         keys: ["material", "cuero", "lona", "sintético", "de qué es", "tela"],
@@ -160,7 +160,7 @@ export const INDUSTRIES: Record<ProductIndustry, Industry> = {
         label: "Tela",
         type: "option",
         options: ["Algodón", "Piqué de algodón", "Poliéster", "Lino", "Jean"],
-        needed: true,
+        needed: false,
         visible: "foto",
         ask: "¿De qué tela es?",
         keys: ["tela", "algodón", "material", "de qué es"],
@@ -1063,18 +1063,56 @@ export function isAnswered(value: IndustryValue | undefined): boolean {
 
 /* ------------------------------------------------- qué tan lista está para Sofi */
 
+/**
+ * Los tres niveles de lo que falta (lienzo «Catálogo: lo que falta», tableros 03 y 11):
+ * 1 «Para venderlo» (una foto, nombre, precio, stock o por encargo), 2 «Para que Sofi no te
+ * pregunte» (tallas, una foto de cada color, el mínimo y los datos del rubro que ella necesita) y
+ * 3 «Para que venda mejor» (datos que suman, «Ideal para», ofertas, palabras). Una sola cuenta:
+ * la ficha, el catálogo, «Producto nuevo» y Sofi leen esta lista.
+ */
+export type ReadinessLevelNumber = 1 | 2 | 3
+
+export const READINESS_LEVEL_TITLES: Record<ReadinessLevelNumber, string> = {
+  1: "Para venderlo",
+  2: "Para que Sofi no te pregunte",
+  3: "Para que venda mejor",
+}
+
 export interface ReadinessItem {
-  /** Lo que mira: `precio`, `stock`, `fotos`, `dato:<clave>`, `ofertas`, `palabras`. */
+  /**
+   * Lo que mira: `name`, `precio`, `stock`, `fotos`, `sizes`, `photo:<color>`, `min`,
+   * `dato:<clave>`, `occasions`, `ofertas`, `palabras`.
+   */
   id: string
   label: string
   ok: boolean
-  /** Sofi lo necesita para vender sola; si no, suma. */
-  needed: boolean
+  /** En qué nivel cuenta; los de 1 y 2 son lo que Sofi necesita para vender sola. */
+  level: ReadinessLevelNumber
 }
 
 export type ReadinessLevel = "basica" | "falta_poco" | "lista"
 
+/**
+ * Si las tallas cuentan en este rubro: necesarias (nivel 2) en Calzado y Ropa, y solo suman
+ * (nivel 3) en Bebés y Mascotas. Los demás no tienen tallas que pedir (decisión 1 del lienzo).
+ */
+const SIZES_LEVEL: Partial<Record<IndustryKey, 2 | 3>> = {
+  footwear: 2,
+  clothing: 2,
+  baby: 3,
+  pets: 3,
+}
+
+export const sizesLevelOf = (industry: IndustryKey | null): 2 | 3 | null =>
+  (industry && SIZES_LEVEL[industry]) || null
+
+/** Cuántas tallas tiene la cuadrícula: los valores de su opción «Talla». */
+export function sizeCountOf(options: { name: string; values: string[] }[]): number {
+  return options.find((o) => sameText(o.name, "Talla"))?.values.length ?? 0
+}
+
 export interface ReadinessInput {
+  name: string
   listPriceCents: number
   minPriceCents: number | null
   /** El stock de las variantes que se venden. */
@@ -1085,61 +1123,94 @@ export interface ReadinessInput {
   colors: { value: string; hasPhoto: boolean }[]
   photoCount: number
   rowLabel: string
+  /** El rubro y cuántas tallas tiene la cuadrícula: de ahí sale si «Tallas» falta. */
+  industry: IndustryKey | null
+  sizeCount: number
   template: TemplateField[]
   industryData: Record<string, IndustryValue>
+  /** Cuántas ocasiones tiene en «Ideal para». */
+  occasionCount: number
   /** Si Sofi puede ofrecer algo (envío, unos soles, un regalo, la 2.ª unidad). */
   offersSomething: boolean
   keywordCount: number
+  /**
+   * Un producto que todavía es un borrador («Producto nuevo»): no tiene fotos por color, «Ideal
+   * para», ofertas ni palabras, así que esas piezas no cuentan.
+   */
+  draft?: boolean
 }
 
 /**
- * Lo que sabe Sofi de un producto y lo que le falta (tablero 10, «qué tan lista está para Sofi»),
- * como el prototipo (`prototipo/sofi.ts`): lo que necesita para vender sola y lo que suma. Nada de
- * esto frena la venta. «Lista»: no le falta nada de lo que necesita; «Le falta poco»: uno o dos;
- * «Básica»: más. El video se sumará cuando haya dónde guardarlo.
+ * Lo que sabe Sofi de un producto y lo que le falta (tablero 10, «qué tan lista está para Sofi»)
+ * en tres niveles. Nada de esto frena la venta. «Lista»: no le falta nada de los niveles 1 y 2;
+ * «Le falta poco»: uno o dos; «Básica»: más. `firstLevel` es el primer nivel con algo que falta y
+ * `firstMissing` sus nombres. El video se sumará cuando haya dónde guardarlo.
  */
 export function readinessOf(input: ReadinessInput) {
+  const sizesLevel = sizesLevelOf(input.industry)
+  const color = input.rowLabel.toLowerCase()
   const items: ReadinessItem[] = [
-    {
-      id: "precio",
-      label: "Precio y mínimo",
-      ok: input.listPriceCents > 0 && input.minPriceCents !== null,
-      needed: true,
-    },
+    { id: "name", label: "Nombre", ok: input.name.trim() !== "", level: 1 },
+    { id: "precio", label: "Precio", ok: input.listPriceCents > 0, level: 1 },
     {
       id: "stock",
       label: "Stock por variante",
       ok: input.stock > 0 || input.sellsWithoutStock,
-      needed: true,
+      level: 1,
     },
     {
       id: "fotos",
-      label: input.colors.length ? `Una foto de cada ${input.rowLabel.toLowerCase()}` : "Una foto",
-      ok: input.colors.length ? input.colors.every((c) => c.hasPhoto) : input.photoCount > 0,
-      needed: true,
+      label: "Una foto",
+      ok: input.photoCount > 0 || input.colors.some((c) => c.hasPhoto),
+      level: 1,
     },
+    ...(sizesLevel
+      ? [{ id: "sizes", label: "Tallas", ok: input.sizeCount > 0, level: sizesLevel }]
+      : []),
+    ...(input.draft ? [] : input.colors).map((c) => ({
+      id: `photo:${c.value}`,
+      label: `Foto del ${color} ${c.value}`,
+      ok: c.hasPhoto,
+      level: 2 as const,
+    })),
+    { id: "min", label: "Precio mínimo", ok: input.minPriceCents !== null, level: 2 },
     ...input.template.map((field) => ({
       id: `dato:${field.key}`,
       label: field.label,
       ok: isAnswered(input.industryData[field.key]),
-      needed: field.needed,
+      level: field.needed ? (2 as const) : (3 as const),
     })),
-    { id: "ofertas", label: "Lo que puede ofrecer", ok: input.offersSomething, needed: false },
-    { id: "palabras", label: "Cómo la buscan", ok: input.keywordCount > 0, needed: false },
+    ...(input.draft
+      ? []
+      : [
+          { id: "occasions", label: "Ideal para", ok: input.occasionCount > 0, level: 3 as const },
+          {
+            id: "ofertas",
+            label: "Lo que puede ofrecer",
+            ok: input.offersSomething,
+            level: 3 as const,
+          },
+          { id: "palabras", label: "Cómo la buscan", ok: input.keywordCount > 0, level: 3 as const },
+        ]),
     // El peso y las medidas para el envío no cuentan: hoy nada los usa (decisión 3 del lienzo).
   ]
-  const neededMissing = items.filter((i) => i.needed && !i.ok)
-  const extraMissing = items.filter((i) => !i.needed && !i.ok)
+  const missing = items.filter((i) => !i.ok)
+  const neededMissing = missing.filter((i) => i.level <= 2)
+  const firstLevel = missing.length ? Math.min(...missing.map((i) => i.level)) : null
   const level: ReadinessLevel =
     neededMissing.length === 0 ? "lista" : neededMissing.length <= 2 ? "falta_poco" : "basica"
   return {
     level,
-    /** Sofi lo vende sola: no le falta nada de lo que necesita. */
+    /** Sofi lo vende sola: no le falta nada de los niveles 1 y 2. */
     sellsAlone: neededMissing.length === 0,
     /** Responde todo: no le falta nada. */
-    complete: neededMissing.length + extraMissing.length === 0,
+    complete: missing.length === 0,
     done: items.filter((i) => i.ok).length,
     total: items.length,
+    /** El primer nivel que falta (1, 2 o 3); nulo si no falta nada. */
+    firstLevel: firstLevel as ReadinessLevelNumber | null,
+    /** Los nombres de lo que falta en ese nivel. */
+    firstMissing: missing.filter((i) => i.level === firstLevel).map((i) => i.label),
     items,
   }
 }

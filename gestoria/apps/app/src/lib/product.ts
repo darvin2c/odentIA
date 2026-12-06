@@ -72,7 +72,8 @@ export interface ReadinessItem {
   id: string
   label: string
   ok: boolean
-  needed: boolean
+  /** 1 «Para venderlo», 2 «Para que Sofi no te pregunte», 3 «Para que venda mejor». */
+  level: 1 | 2 | 3
 }
 
 export interface Readiness {
@@ -81,6 +82,9 @@ export interface Readiness {
   complete: boolean
   done: number
   total: number
+  /** El primer nivel que falta y sus nombres; nulo si no falta nada. */
+  firstLevel: 1 | 2 | 3 | null
+  firstMissing: string[]
   items: ReadinessItem[]
 }
 
@@ -172,6 +176,8 @@ export interface Sheet {
   tagline: string | null
   /** «Ideal para» (D9): ocasiones cortas, en su orden. */
   occasions: string[]
+  /** Lo que la tienda le contó a la IA («¿Algo que la IA deba saber?»); prellena la caja. */
+  aiNote?: string | null
   web: { visible: boolean; slug: string | null }
   questions: SheetQuestion[]
   readiness: Readiness
@@ -758,9 +764,14 @@ export function valuesText(values: string[]): string {
 /** Dónde vive cada cosa que mira «qué tan lista está para Sofi», para llevar a ella. */
 export function anchorOf(itemId: string): string {
   if (itemId.startsWith("dato:")) return `dato-${itemId.slice(5)}`
+  if (itemId.startsWith("photo:")) return "fotos"
   return (
     {
       precio: "precio",
+      min: "campo-minimo",
+      name: "texto",
+      occasions: "texto",
+      sizes: "variantes",
       stock: "variantes",
       fotos: "fotos",
       ofertas: "ofertas",

@@ -5,8 +5,10 @@ import {
   type Choice,
   firstChoice,
   mediaFor,
+  needsSize,
   type Showcase,
   shownPrice,
+  soldOutOf,
   storeBenefits,
   storeFreeFrom,
   variantOf,
@@ -192,7 +194,7 @@ function QuickBuySheet({
   currency: string
   onClose: () => void
   onAdd: (page: Showcase, variantId: string, quantity: number) => void
-  onChat: (productId: string) => void
+  onChat: (productId: string, prompt?: string) => void
 }) {
   const [page, setPage] = useState<Showcase | null>(null)
   const [failed, setFailed] = useState(false)
@@ -241,6 +243,10 @@ function QuickBuySheet({
   const photo = page ? mediaFor(page, choice.color).photos[0]?.thumbnail : product.photo?.thumbnail
   const unitCents = shown?.priceCents ?? product.priceCents
   const colLabel = (page?.product.columnLabel ?? "talla").toLowerCase()
+  const soldOut = page ? soldOutOf(page, choice) : null
+  // Sin tallas nunca se pide talla; con tallas y ninguna elegida, sí.
+  const pending = page && needsSize(page) && !choice.size ? `Elige tu ${colLabel}` : null
+  const idleLabel = soldOut ? "Avísame cuando vuelva" : (pending ?? "No disponible por ahora")
 
   return (
     <VpSheet title="Elige color y talla" onClose={onClose}>
@@ -284,8 +290,13 @@ function QuickBuySheet({
           <div className="pie">
             <button
               type="button"
-              className={cn("vp-btn", !ready && "floja")}
+              className={cn("vp-btn", soldOut ? "line" : !ready && "floja")}
               onClick={() => {
+                if (soldOut) {
+                  onClose()
+                  onChat(product.id, soldOut.prompt)
+                  return
+                }
                 if (!picked || !picked.available) {
                   const box = sizesRef.current
                   if (box) {
@@ -299,7 +310,7 @@ function QuickBuySheet({
             >
               {ready
                 ? `Agregar al carrito · ${money(unitCents * quantity, currency)}`
-                : `Elige tu ${colLabel}`}
+                : idleLabel}
             </button>
           </div>
         </>
@@ -405,7 +416,9 @@ export function CatalogView({
   )
   // En el estante del prototipo, elegir «¿Qué talla eres?» atenúa lo que no tiene esa talla (`dim` + «Sin talla X»).
   const shelf = filterProducts(products, { ...filters, size: "" })
-  const storyItems = products.slice(0, 6)
+  // El destacado no luce un agotado si hay otros que sí se pueden pedir.
+  const onSale = products.filter((p) => p.available)
+  const storyItems = (onSale.length ? onSale : products).slice(0, 6)
   const hero = storyItems[storyIndex % Math.max(1, storyItems.length)] ?? null
   const heroSizes = hero ? (hero.allSizes?.length ? hero.allSizes : hero.sizes) : []
   const benefits = storeBenefits(store, (c) => money(c, store.currency))
@@ -417,13 +430,14 @@ export function CatalogView({
 
   const openCart = () =>
     ask("El carrito todavía no está disponible en esta página.", "cart", { store: link })
-  const chat = (productId: string | null = null) =>
+  const chat = (productId: string | null = null, prompt: string | null = null) =>
     ask("El chat todavía no está disponible en esta página.", "chat", {
       store: link,
       productId,
       variantId: null,
       color: null,
       size: filters.size || null,
+      prompt,
     })
 
   // Feliz cuando ya agregó algo (como en el prototipo); si no, atenta.
@@ -585,7 +599,7 @@ export function CatalogView({
                     <div className="dos">
                       <button
                         type="button"
-                        className="vp-btn"
+                        className={cn("vp-btn", !hero.available && "line")}
                         disabled={!hero.available}
                         onClick={() => setQuickProduct(hero)}
                       >
@@ -821,7 +835,7 @@ export function CatalogView({
             preferredSize={filters.size}
             currency={store.currency}
             onClose={() => setQuickProduct(null)}
-            onChat={(productId) => chat(productId)}
+            onChat={(productId, prompt) => chat(productId, prompt ?? null)}
             onAdd={(page, variantId, quantity) => {
               const variant = page.product.variants.find((v) => v.id === variantId)
               setQuickProduct(null)

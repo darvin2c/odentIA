@@ -45,6 +45,8 @@ export interface Proposal {
   kind: ProposalKind
   value: unknown
   reason: string
+  /** `note`: sale de lo que la tienda le contó a la IA («Lo dijiste tú»); nulo: de las fotos. */
+  source?: "note" | null
   state: "proposed" | "used" | "changed" | "discarded"
   productId: string | null
   itemId: string | null
@@ -143,11 +145,60 @@ export function discardProposal(storeId: string, id: string) {
   return api(`/api/stores/${storeId}/ai/proposals/${id}/discard`, { method: "POST" })
 }
 
-export function improveText(storeId: string, text: string, max?: number) {
-  return api<{ text: string | null; unchanged: boolean; why: string | null }>(
-    `/api/stores/${storeId}/ai/improve-text`,
-    { method: "POST", body: max ? { text, max } : { text } },
-  )
+/** De dónde sale el texto: el servidor lee su ficha. Sin ninguno (la política de cambios), sin ficha. */
+export interface ImproveFrom {
+  productId?: string
+  draftId?: string
+}
+
+export interface ImproveOutcome {
+  text: string | null
+  unchanged: boolean
+  why: string | null
+  /** Los datos de la ficha que usó: «cuero», «calza normal», «tallas 38 a 42». */
+  used: string[]
+}
+
+export function improveText(
+  storeId: string,
+  text: string,
+  max?: number,
+  from?: ImproveFrom,
+  signal?: AbortSignal,
+) {
+  return api<ImproveOutcome>(`/api/stores/${storeId}/ai/improve-text`, {
+    method: "POST",
+    body: { text, ...(max ? { max } : {}), ...from },
+    ...(signal ? { signal } : {}),
+  })
+}
+
+/** «Usé lo de tu ficha: cuero, calza normal, tallas 38 a 42» (nada si no usó nada). */
+export function usedLine(used: string[]): string | null {
+  return used.length ? `Usé lo de tu ficha: ${used.join(", ")}` : null
+}
+
+/**
+ * Lo que le falta a un producto y la tienda puede contarle a la IA con un toque («+ Material»): los
+ * datos del rubro, «Ideal para» y cómo la buscan. Nunca el precio, las tallas ni el stock.
+ */
+export function noteHints(sheet: Pick<Sheet, "readiness">): string[] {
+  return sheet.readiness.items
+    .filter(
+      (i) => !i.ok && (i.id.startsWith("dato:") || i.id === "occasions" || i.id === "palabras"),
+    )
+    .map((i) => i.label)
+}
+
+/** Suma «<dato>: » a lo que la tienda ya escribió en la caja, en su propio renglón. */
+export function addHint(note: string, label: string): string {
+  const line = `${label}: `
+  const text = note.trimEnd()
+  const has = text
+    .split("\n")
+    .some((l) => l.trim().toLocaleLowerCase("es").startsWith(line.trim().toLocaleLowerCase("es")))
+  if (has) return note
+  return text ? `${text}\n${line}` : line
 }
 
 /**
@@ -170,11 +221,16 @@ export function useProductSheetProposals(
   const cut = useRef<AbortController | null>(null)
   const stopping = useRef<Promise<{ stopped: number } | null> | null>(null)
   const look = useMutation({
-    mutationFn: () => {
+    // `note`: lo que la tienda le cuenta a la IA; sin él (pantalla sin caja), queda la guardada.
+    // Sin nada, la IA mira solo las fotos nuevas (la mirada sola); un botón tocado pide todas.
+    mutationFn: (ask?: { note?: string; all?: boolean }) => {
       const controller = new AbortController()
       cut.current = controller
+      const body =
+        ask?.note !== undefined ? { note: ask.note } : ask?.all ? { all: true } : undefined
       return api<ProductProposals>(`/api/stores/${storeId}/products/${productId}/ai`, {
         method: "POST",
+        ...(body ? { body } : {}),
         signal: controller.signal,
       })
     },
@@ -187,6 +243,10 @@ export function useProductSheetProposals(
       )
     },
     onError: async (error) => {
+      if (error instanceof ApiError && error.code === "NO_NEW_PHOTOS") {
+        toast.info("La IA ya miró todas tus fotos.")
+        return
+      }
       if (!(error instanceof ApiError && error.code === "STOPPED")) {
         refresh()
         toast.error(error.message)
@@ -237,13 +297,17 @@ export function useProductSheetProposals(
     },
   })
   const all = useMutation({
-    mutationFn: async () => {
+    // `ids`: solo las propuestas que la pantalla muestra; sin ellos, las que el servidor decide.
+    mutationFn: async (ids?: string[]) => {
       await options.beforeUse()
       return api<{
         applied: number
         skipped: { id: string; field: string; message: string }[]
         product: Sheet
-      }>(`/api/stores/${storeId}/products/${productId}/ai/apply-all`, { method: "POST" })
+      }>(`/api/stores/${storeId}/products/${productId}/ai/apply-all`, {
+        method: "POST",
+        ...(ids ? { body: { ids } } : {}),
+      })
     },
     onSuccess: (data) => {
       options.onSheet(data.product)

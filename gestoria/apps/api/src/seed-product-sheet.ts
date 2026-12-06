@@ -9,6 +9,7 @@ import {
   productPromotion,
   productQuestion,
   productVariant,
+  stockMovement,
   storeProductType,
   storeTemplateField,
 } from "@gestoria/db"
@@ -124,6 +125,8 @@ export async function seedDemoSheet(tx: Db, storeId: string): Promise<void> {
     // La ficha que vende (lienzo «La ficha que vende», D1 y D9): la frase bajo el nombre e «Ideal para».
     tagline: "La zapatilla blanca que va con todo, del trabajo al fin de semana.",
     occasions: ["Diario", "Caminar", "Fin de semana"],
+    // Lo que la tienda le contó a la IA en «Escribir de nuevo con IA»: la caja ya viene llena.
+    aiNote: "Sintético que no se cuartea, horma ancha, hecha en Trujillo",
     industry: "footwear",
     industryData: {
       horma: "Normal",
@@ -362,6 +365,7 @@ export async function seedDemoSheet(tx: Db, storeId: string): Promise<void> {
       createdAt: daysAgo(6),
     },
   ])
+  await seedShoeMissing(tx, storeId, mocasin)
 }
 
 /**
@@ -481,4 +485,75 @@ async function seedTestChat(tx: Db, storeId: string, zapatilla: string) {
     askedBy: "agente:sofi",
     askedAt: at(10),
   })
+}
+
+/**
+ * Un zapato que muestra «lo que falta» (lienzo «Catálogo: lo que falta»): vende (tiene foto, precio
+ * y stock) pero no tiene tallas, y de sus dos colores solo el negro tiene su foto: en la ficha y en
+ * el catálogo dice «Para que Sofi no te pregunte · tallas, foto del color marrón».
+ */
+async function seedShoeMissing(tx: Db, storeId: string, photoFrom: string): Promise<void> {
+  const [base] = await tx
+    .select({ content: productPhoto.content, contentType: productPhoto.contentType })
+    .from(productPhoto)
+    .where(eq(productPhoto.productId, photoFrom))
+    .limit(1)
+  const [shoe] = await tx
+    .insert(product)
+    .values({
+      storeId,
+      name: "Zapato de vestir",
+      category: "Zapatos",
+      description: "Cuero liso con suela de goma. Para la oficina y las reuniones.",
+      listPriceCents: 17900,
+      minPriceCents: 15900,
+      options: [{ name: "Color", values: ["negro", "marrón"] }],
+      colorOption: 0,
+      industry: "footwear",
+      industryData: { horma: "Normal" },
+      createdAt: daysAgo(3),
+    })
+    .returning({ id: product.id })
+  const productId = shoe!.id
+  if (base) {
+    const [photo] = await tx
+      .insert(productPhoto)
+      .values({
+        storeId,
+        productId,
+        position: 0,
+        contentType: base.contentType,
+        content: base.content,
+        createdBy: OWNER,
+      })
+      .returning({ id: productPhoto.id })
+    // Solo el negro tiene su foto: el marrón se muestra con la del negro y la ficha lo avisa.
+    const [black] = await tx
+      .insert(productColor)
+      .values([
+        { storeId, productId, value: "negro", hex: "#1f1f1f", photoId: photo!.id },
+        { storeId, productId, value: "marrón", hex: "#7b4a2d" },
+      ])
+      .returning({ id: productColor.id })
+    await tx.update(productPhoto).set({ colorId: black!.id }).where(eq(productPhoto.id, photo!.id))
+  }
+  for (const [color, sku] of [
+    ["negro", "ZAP-VES-NEG"],
+    ["marrón", "ZAP-VES-MAR"],
+  ] as const) {
+    const [variant] = await tx
+      .insert(productVariant)
+      .values({ storeId, productId, optionValues: [color], sku })
+      .returning({ id: productVariant.id })
+    await tx.insert(stockMovement).values({
+      storeId,
+      variantId: variant!.id,
+      kind: "entry",
+      quantity: 3,
+      unitCostCents: 9000,
+      reason: "Compra al proveedor",
+      actorUserId: ADMIN,
+      createdAt: daysAgo(3),
+    })
+  }
 }

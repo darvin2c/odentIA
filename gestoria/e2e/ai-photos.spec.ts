@@ -68,8 +68,9 @@ test("«Nuevo producto»: la IA propone, el precio lo pone la persona y se crea 
   await page.goto(`${BASE}/catalog`)
   await page.getByRole("button", { name: "Nuevo producto" }).first().click()
   await expect(page).toHaveURL(/\/catalog\/new$/)
-  // Las fotos primero; el resto de la página aparece al subirlas.
-  await expect(page.getByText("Empieza por las fotos")).toBeVisible()
+  // Las fotos primero, en un recuadro de inicio; el formulario sigue a la vista debajo.
+  await expect(page.getByText("Sube las fotos del producto")).toBeVisible()
+  await expect(page.getByText("o complétalo a mano")).toBeVisible()
   await shot(page, "ia-1-elegir-1440")
   await page
     .getByLabel("Elegir fotos de la galería")
@@ -95,6 +96,8 @@ test("«Nuevo producto»: la IA propone, el precio lo pone la persona y se crea 
   await shot(page, "ia-2-propuesta-1440")
   await page.getByRole("radio", { name: "Normal" }).click()
   await expect(fit).toBeVisible()
+  // La IA espera unos segundos tras la última foto, mira todas juntas y llena campo por campo.
+  await expect(page.getByText("La IA está escribiendo.")).toBeHidden({ timeout: 30_000 })
   await page.getByRole("button", { name: "Aceptar todo" }).click()
   await name.fill("Zapatilla de lona negra")
   await page.getByRole("textbox", { name: "Precio", exact: true }).fill("129")
@@ -132,7 +135,10 @@ test("en la ficha, «Escribir con IA» vuelve a mirar y pregunta lo que falta", 
   await json("PATCH", `${STORE}/products/${productId}`, { industryData: { horma: null } })
   await page.setViewportSize(DESKTOP)
   await page.goto(`${BASE}/catalog/${productId}`)
-  await page.getByRole("button", { name: "Escribir", exact: true }).click()
+  // La ficha ya está escrita: el botón dice «Escribir de nuevo» y abre la caja opcional.
+  await page.getByRole("button", { name: "Escribir de nuevo", exact: true }).click()
+  await expect(page.getByLabel("¿Algo que la IA deba saber?")).toBeVisible()
+  await page.getByRole("button", { name: "Escribir con esto" }).click()
   const question = page.getByRole("group", { name: "¿Cómo calza? No se ve en las fotos." })
   await expect(question).toBeVisible({ timeout: 30_000 })
   await shot(page, "ia-4-ficha-pregunta-1440")
@@ -203,7 +209,7 @@ test("Ventas ve la ficha y no tiene propuestas para usar", async ({ page }) => {
   await page.setViewportSize(DESKTOP)
   await page.goto(`${BASE}/catalog/${productId}`)
   await expect(page.getByRole("heading", { name: "Zapatilla de lona negra" })).toBeVisible()
-  await expect(page.getByRole("button", { name: "Escribir", exact: true })).toHaveCount(0)
+  await expect(page.getByRole("button", { name: /^Escribir/ })).toHaveCount(0)
   await expect(page.getByRole("button", { name: "Aplicar todos" })).toHaveCount(0)
   await as("rosa")
 })

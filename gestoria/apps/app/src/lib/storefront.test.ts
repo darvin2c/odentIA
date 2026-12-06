@@ -4,11 +4,15 @@ import {
   bubble,
   buyingLines,
   clock,
+  colorSoldOut,
   firstChoice,
   mediaFor,
+  needsSize,
+  photoColorNotice,
   promotionFor,
   type Showcase,
   shownPrice,
+  soldOutOf,
   swatch,
   tierFor,
   variantOf,
@@ -153,6 +157,53 @@ describe("la página del producto en la vitrina", () => {
     // Con fotos marcadas de ese color, la que eligió va igual primero.
     p.media.photos[0]!.color = "negra"
     expect(mediaFor(p, "negra").photos.map((f) => f.id)).toEqual(["negro", "marron"])
+  })
+
+  it("sin tallas nunca pide talla; con tallas, sí", () => {
+    expect(needsSize(page())).toBe(true)
+    const single = page({ sizes: [] })
+    single.product.variants = single.product.variants
+      .filter((v) => v.size === "38")
+      .map((v) => ({ ...v, size: null }))
+    expect(needsSize(single)).toBe(false)
+    expect(variantOf(single, { color: "negra", size: null })?.available).toBe(true)
+  })
+
+  it("un color agotado dice «Agotado en …» y trae el mensaje para que Sofi anote el aviso", () => {
+    const p = page()
+    expect(soldOutOf(p, { color: "negra", size: "38" })).toBeNull()
+    expect(soldOutOf(p, { color: "negra", size: null })).toBeNull()
+    p.product.variants = p.product.variants.map((v) =>
+      v.color === "negra" ? { ...v, available: false } : v,
+    )
+    expect(colorSoldOut(p, "negra")).toBe(true)
+    expect(colorSoldOut(p, "blanca")).toBe(false)
+    // Sin talla elegida, el color entero agotado ya se dice.
+    expect(soldOutOf(p, { color: "negra", size: null })).toEqual({
+      label: "Agotado en negra por ahora",
+      prompt: "Avísame cuando vuelva el Zapatilla de lona en negra",
+    })
+    expect(soldOutOf(p, { color: "negra", size: "38" })?.label).toBe(
+      "Agotado en negra, talla 38 por ahora",
+    )
+    // La blanca 35 está agotada pero la 38 no: sin talla, no se da por agotada.
+    expect(soldOutOf(p, { color: "blanca", size: null })).toBeNull()
+  })
+
+  it("avisa sobre la foto cuando no es del color elegido", () => {
+    const p = page()
+    p.media.photos = [
+      { id: "m", color: "blanca", width: 1, height: 1, thumbnail: "", storefront: "" },
+    ]
+    const first = mediaFor(p, "negra").photos[0]
+    expect(photoColorNotice(p, first, "negra")).toBe(
+      "Foto del color blanca · Aún no hay foto del color negra",
+    )
+    expect(photoColorNotice(p, first, "blanca")).toBeNull()
+    // Una foto general (sin color) o la que el color eligió no avisan.
+    expect(photoColorNotice(p, { ...first!, color: null }, "negra")).toBeNull()
+    expect(photoColorNotice(p, { ...first!, chosenFor: ["negra"] }, "negra")).toBeNull()
+    expect(photoColorNotice(p, undefined, "negra")).toBeNull()
   })
 
   it("los puntos de la descripción van arriba con su ✓ y el párrafo en «Cómo es»", () => {

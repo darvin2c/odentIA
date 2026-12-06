@@ -155,6 +155,9 @@ export interface CatalogItem {
     done: number
     total: number
     neededMissing: number
+    /** El primer nivel que falta (1, 2 o 3) y qué cosas; nulo si no falta nada. */
+    firstLevel: 1 | 2 | 3 | null
+    firstMissing: string[]
   }
   variantCount: number
   stock: number

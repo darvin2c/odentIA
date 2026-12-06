@@ -19,13 +19,17 @@ import {
   buyingLines,
   type Choice,
   clock,
+  colorSoldOut,
   type DescriptionBlock,
   type DescriptionSpan,
   initials,
   mediaFor,
+  needsSize,
+  photoColorNotice,
   promotionFor,
   type Showcase,
   shownPrice,
+  soldOutOf,
   storeFooterInfo,
   storeFreeFrom,
   storeTagline,
@@ -62,6 +66,11 @@ export interface ProductPageProps {
   onOpenOrder?: () => void
   /** Abrir el chat con Sofi. */
   onChat?: () => void
+  /**
+   * «Avísame cuando vuelva»: abre el chat con Sofi con este mensaje listo (ella anota el aviso).
+   * Sin esto, abre el chat sin mensaje.
+   */
+  onRestock?: (prompt: string) => void
   /** Abrir WhatsApp con lo que lleva (un toque, sin ventana de por medio). */
   onWhatsApp?: () => void
   /** Buscar desde la cabecera en computadora. */
@@ -688,6 +697,7 @@ export function VpProductOptions({
 }) {
   const { product } = page
   const chosen = variantOf(page, choice)
+  const soldOut = soldOutOf(page, choice)
   const colLabel = product.columnLabel ?? "Talla"
   return (
     <div className="opc">
@@ -699,13 +709,15 @@ export function VpProductOptions({
           <div className="chips2" role="radiogroup" aria-label={product.rowLabel}>
             {product.colors.map((c) => {
               const on = c.value === choice.color
+              // Agotado no es desactivado: se puede elegir para pedir el aviso.
+              const out = colorSoldOut(page, c.value)
               return (
                 <button
                   key={c.value}
                   type="button"
                   role="radio"
                   aria-checked={on}
-                  className={cn(on && "on")}
+                  className={cn(on && "on", out && "agotado")}
                   onClick={() => onChoose({ ...choice, color: c.value })}
                 >
                   <span
@@ -714,6 +726,7 @@ export function VpProductOptions({
                     aria-hidden="true"
                   />
                   {c.value}
+                  {out ? " · agotado" : ""}
                 </button>
               )
             })}
@@ -721,7 +734,7 @@ export function VpProductOptions({
         </>
       ) : null}
 
-      {product.sizes.length > 1 ? (
+      {needsSize(page) ? (
         <>
           <p className="t con-guia">
             {colLabel}
@@ -758,6 +771,9 @@ export function VpProductOptions({
                 ? `${chosen.left === 1 ? "Queda 1" : `Quedan ${chosen.left}`} en ${colLabel.toLowerCase()} ${choice.size}`
                 : `Hay en ${colLabel.toLowerCase()} ${choice.size}`}
             </p>
+          ) : soldOut ? (
+            // Todo el color agotado: no se pide talla, se dice y se ofrece el aviso.
+            <p className="vp-muted">{soldOut.label}.</p>
           ) : (
             <p className="vp-muted">
               Elige tu {colLabel.toLowerCase()}.{" "}
@@ -897,6 +913,28 @@ function ProductSurface(props: ProductPageProps & { forceWeb?: boolean }) {
   const count = cart?.count ?? 0
   const m = (c: number) => money(c, store.currency)
   const colLabel = (product.columnLabel ?? "talla").toLowerCase()
+  const asksSize = needsSize(page)
+  const soldOut = soldOutOf(page, choice)
+  const canNotify = Boolean(props.onRestock ?? onChat)
+  // La foto que se ve no es del color elegido: se dice sobre la foto (no se esconde la de otro color).
+  const shownPhoto = current && !current.video ? photos.find((p) => p.id === current.id) : undefined
+  const photoNotice = photoColorNotice(page, shownPhoto, choice.color)
+
+  /** «Avísame cuando vuelva»: abre el chat con el mensaje listo; Sofi anota el aviso. */
+  const notify = () => {
+    if (!soldOut) return
+    if (props.onRestock) props.onRestock(soldOut.prompt)
+    else onChat?.()
+  }
+  // Sin tallas nunca se pide talla; con tallas y ninguna elegida, sí.
+  const mainLabel = soldOut
+    ? canNotify
+      ? "Avísame cuando vuelva"
+      : "Agotado por ahora"
+    : asksSize && !choice.size
+      ? `Elige tu ${colLabel}`
+      : "No disponible por ahora"
+  const mainClass = cn("vp-btn", soldOut ? "line" : !readyToAdd && "floja")
 
   const triggerAdd = () => {
     const v = variantOf(page, choice)
@@ -910,6 +948,7 @@ function ProductSurface(props: ProductPageProps & { forceWeb?: boolean }) {
     }
     props.onWant?.(v.id, quantity)
   }
+  const mainAction = soldOut ? notify : triggerAdd
 
   const said = bubble(page, choice)
   // Feliz al elegir su talla o al agregar (como en el prototipo); si no, atenta.
@@ -952,7 +991,7 @@ function ProductSurface(props: ProductPageProps & { forceWeb?: boolean }) {
           onSelectCategory={props.onSelectCategory}
           searchQuery={props.searchQuery}
           onSearch={props.onSearch}
-          sofiContext="¿Dudas de talla?"
+          sofiContext={asksSize ? "¿Dudas de talla?" : "Te ayudo a elegir"}
           sofiMood={mood}
           onChat={onChat}
           cartCount={count}
@@ -1030,6 +1069,7 @@ function ProductSurface(props: ProductPageProps & { forceWeb?: boolean }) {
                     {fmtTime(current.durationMs)}
                   </span>
                 ) : null}
+                {photoNotice ? <span className="aviso-foto">{photoNotice}</span> : null}
                 {/* Con una sola foto no hay contador. */}
                 {mediaItems.length > 1 ? (
                   <span className="cuenta" aria-hidden="true">
@@ -1087,9 +1127,9 @@ function ProductSurface(props: ProductPageProps & { forceWeb?: boolean }) {
                         {/* Agregar no separa el stock (lo separa el pedido): la invitación no lo promete. */}
                         ¿Lo agrego a tu carrito?
                       </button>
-                    ) : (
+                    ) : asksSize && !soldOut ? (
                       <>Elige tu {colLabel} y lo agrego a tu carrito.</>
-                    )
+                    ) : null
                   ) : said.action ? (
                     <button
                       type="button"
@@ -1122,12 +1162,13 @@ function ProductSurface(props: ProductPageProps & { forceWeb?: boolean }) {
 
                 <button
                   type="button"
-                  className={cn("vp-btn", !readyToAdd && "floja")}
-                  onClick={triggerAdd}
+                  className={mainClass}
+                  disabled={Boolean(soldOut) && !canNotify}
+                  onClick={mainAction}
                 >
                   {readyToAdd && shown
                     ? `Agregar al carrito · ${m(shown.priceCents * quantity)}`
-                    : `Elige tu ${colLabel}`}
+                    : mainLabel}
                 </button>
 
                 {freeNote ? <VpFreeBar currency={store.currency} note={freeNote} /> : null}
@@ -1319,10 +1360,11 @@ function ProductSurface(props: ProductPageProps & { forceWeb?: boolean }) {
               </span>
               <button
                 type="button"
-                className={cn("vp-btn", !readyToAdd && "floja")}
-                onClick={triggerAdd}
+                className={mainClass}
+                disabled={Boolean(soldOut) && !canNotify}
+                onClick={mainAction}
               >
-                {readyToAdd ? "Agregar al carrito" : `Elige tu ${colLabel}`}
+                {readyToAdd ? "Agregar al carrito" : mainLabel}
               </button>
             </>
           )}

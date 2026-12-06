@@ -6,15 +6,14 @@ import {
   DialogDescription,
   DialogHeader,
   DialogTitle,
+  FormattedTextEditor,
   Input,
   Select,
   SelectContent,
   SelectItem,
   SelectTrigger,
   SelectValue,
-  Textarea,
   toast,
-  useIsMobile,
 } from "@odentia/ui"
 import { Switch } from "@odentia/ui/components/switch"
 import {
@@ -26,7 +25,7 @@ import {
 } from "@odentia/ui-patterns"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { useNavigate, useSearch } from "@tanstack/react-router"
-import { Camera, Check, Eye, ImagePlus, Plus, RotateCcw, Sparkles, X } from "lucide-react"
+import { Check, Eye, Plus, Sparkles, Trash2, X } from "lucide-react"
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react"
 import { descriptionForWhatsApp, parseDescription } from "../../api/src/description"
 import { CATALOG_KEY, CatalogCrumbs, CategoryOptions } from "./catalog"
@@ -38,10 +37,11 @@ import {
   STOPPED_TEXT,
   useCap,
 } from "./lib/ai"
+import { type FillStep, fillSteps, mergeProposals, onlyStep, progressLine } from "./lib/ai-writing"
 import { ApiError, api } from "./lib/api"
 import { LINK_DOMAIN, linkFromText } from "./lib/brand"
-import { applyMark, type DescriptionMark } from "./lib/description-format"
 import { HOME_KEY } from "./lib/home"
+import { unlookedOf, useLookWait, waitText } from "./lib/look-wait"
 import { isImageFile, MAX_PHOTOS, preparePhoto } from "./lib/media"
 import {
   askedFields,
@@ -54,22 +54,29 @@ import {
   fillFromProposals,
   fillStock,
   itemPatch,
-  missingOf,
   missingWords,
   type Proposed,
   pendingOf,
   proposalCounts,
   proposalsOf,
+  readinessBody,
   sizesOf,
   totalStock,
 } from "./lib/new-product"
 import type { IndustryTemplate, ProductIndustry, TemplateField } from "./lib/product"
+import { type LevelItem, READINESS_NOTES } from "./lib/readiness"
 import type { PolicyScreen } from "./lib/return-policy"
 import { currencySymbol, money, moneyInput, readMoney, valuesSummary } from "./lib/store"
 import { storeWarrantyDetail } from "./lib/warranty"
+import { AiGlow, AiWritingStatus, ImproveInPlace } from "./product/ai-writing"
 import { useTemplates } from "./product/details"
 import { Swatch } from "./product/parts"
+import { removeWithUndo, settleRemovals, useRemovedSoon } from "./product/pending-removal"
+import { AddTile, PhotoCaption, PhotoFrame, PhotoGrid, PhotoStart } from "./product/photo-parts"
+import { PhotoViewer, type ViewerPhoto } from "./product/photo-viewer"
 import { Scanner } from "./product/photos"
+import { ReadinessLevels } from "./product/readiness-levels"
+import { ImproveButton, useImprove } from "./product/text"
 import { WarrantyChoice } from "./product/warranty"
 import { Description } from "./storefront/product"
 import { StoreHeader, useStoreContext } from "./stores"
@@ -84,6 +91,9 @@ import { StoreHeader, useStoreContext } from "./stores"
  * El borrador es una carga de un solo producto (`bulk-loads.ts`): se queda en Catálogo con «Seguir»
  * y no es del catálogo, así que ni la vitrina ni Sofi lo ven.
  */
+
+/** Lo que tarda cada campo en llenarse después del anterior cuando la respuesta llega junta. */
+const REVEAL_MS = 350
 
 type PhotoState = "queued" | "sending" | "retrying" | "done" | "failed"
 
@@ -272,88 +282,6 @@ function MoneyField({
         aria-describedby={described}
         onChange={(e) => onChange(e.target.value)}
       />
-    </div>
-  )
-}
-
-/** La barra «B I • Lista» y el texto con sus marcas; abajo, cómo lo ve la clienta. */
-function DescriptionEditor({
-  id,
-  value,
-  onChange,
-  max,
-}: {
-  id: string
-  value: string
-  onChange: (value: string) => void
-  max: number
-}) {
-  const field = useRef<HTMLTextAreaElement>(null)
-  const mark = (kind: DescriptionMark) => {
-    const el = field.current
-    if (!el) return
-    const edit = applyMark(value, el.selectionStart, el.selectionEnd, kind)
-    if (edit.text.length > max) return
-    onChange(edit.text)
-    requestAnimationFrame(() => {
-      el.focus()
-      el.setSelectionRange(edit.start, edit.end)
-    })
-  }
-  const blocks = useMemo(() => parseDescription(value), [value])
-  const marked = blocks.some((b) => b.type === "list" || b.spans.some((s) => s.bold || s.italic))
-  const button =
-    "flex h-8 min-w-8 items-center justify-center rounded-md px-2 text-sm outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/40 touch:h-10 touch:min-w-10"
-  return (
-    <div className="flex flex-col gap-2">
-      <div
-        className="flex items-center gap-1"
-        role="toolbar"
-        aria-label="Formato de la descripción"
-      >
-        <button
-          type="button"
-          className={cn(button, "font-bold")}
-          aria-label="Negrita"
-          onClick={() => mark("bold")}
-        >
-          B
-        </button>
-        <button
-          type="button"
-          className={cn(button, "italic")}
-          aria-label="Cursiva"
-          onClick={() => mark("italic")}
-        >
-          I
-        </button>
-        <button type="button" className={button} aria-label="Lista" onClick={() => mark("list")}>
-          • Lista
-        </button>
-      </div>
-      <Textarea
-        id={id}
-        ref={field}
-        rows={7}
-        value={value}
-        maxLength={max}
-        className="bg-transparent"
-        onChange={(e) => onChange(e.target.value)}
-        onKeyDown={(e) => {
-          if (!(e.ctrlKey || e.metaKey)) return
-          const k = e.key.toLowerCase()
-          if (k === "b" || k === "i") {
-            e.preventDefault()
-            mark(k === "b" ? "bold" : "italic")
-          }
-        }}
-      />
-      {marked ? (
-        <div className="rounded-xl bg-surface-muted p-3 text-sm">
-          <p className="mb-1 text-xs font-medium text-muted-foreground">Así la ve la clienta</p>
-          <Description blocks={blocks} />
-        </div>
-      ) : null}
     </div>
   )
 }
@@ -651,94 +579,102 @@ function AnswerField({
 
 function Tile({
   tile,
+  at,
   label,
-  star,
+  cover,
   studying,
   delay,
+  onOpen,
   onRemove,
   onRetry,
 }: {
   tile: PhotoTile
+  at: number
   label?: string
-  star: boolean
+  cover: boolean
   /** La IA la está estudiando: lleva el escáner. */
   studying: boolean
   delay: number
+  onOpen: () => void
   onRemove: () => void
   onRetry: () => void
 }) {
   const percent = Math.round((tile.progress ?? 0) * 100)
   const busy = tile.state === "sending" || tile.state === "retrying"
   return (
-    <li className="flex w-20 flex-col items-center gap-1 text-xs text-muted-foreground">
-      <div className="relative">
-        <div
-          className={cn(
-            "relative size-20 overflow-hidden rounded-xl border",
-            studying && "escaner-marco",
-          )}
+    // biome-ignore lint/a11y/useSemanticElements: una casilla más de la fila de fotos
+    <div role="listitem" className="flex flex-col gap-1">
+      <PhotoFrame cover={cover} studying={studying}>
+        <button
+          type="button"
+          onClick={onOpen}
+          aria-label={
+            studying
+              ? `Ver la foto ${at + 1} en grande, la IA la está estudiando`
+              : `Ver la foto ${at + 1} en grande`
+          }
+          className="absolute inset-0 size-full outline-none focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset"
         >
           <img
             src={tile.url}
-            alt={studying ? `${tile.name}, la IA la está estudiando` : tile.name}
+            alt=""
             className={cn("size-full object-cover", tile.state !== "done" && "opacity-60")}
           />
-          {studying ? <Scanner delay={delay} /> : null}
-          {busy ? (
-            <span
-              role="progressbar"
-              aria-label={`Cuánto va subido de ${tile.name}`}
-              aria-valuemin={0}
-              aria-valuemax={100}
-              aria-valuenow={percent}
-              className="absolute inset-x-1.5 bottom-1.5 h-1.5 overflow-hidden rounded-full bg-background/80"
-            >
-              <span
-                className="block h-full rounded-full bg-primary transition-[width] duration-200 motion-reduce:transition-none"
-                style={{ width: `${percent}%` }}
-              />
-            </span>
-          ) : null}
-        </div>
-        <button
-          type="button"
-          aria-label={`Quitar la foto ${tile.name}`}
-          onClick={onRemove}
-          className="absolute -top-1.5 -right-1.5 flex size-6 items-center justify-center rounded-full outline-none focus-visible:ring-3 focus-visible:ring-ring/40 max-sm:-top-3.5 max-sm:-right-3.5 max-sm:size-11"
-        >
-          <span className="flex size-6 items-center justify-center rounded-full border bg-card shadow-xs">
-            <X className="size-3.5" aria-hidden />
-          </span>
         </button>
-      </div>
-      {tile.state === "failed" ? (
-        <>
-          <span className="font-medium text-destructive" title={tile.problem}>
-            No subió
+        {studying ? <Scanner delay={delay} /> : null}
+        {busy ? (
+          <span
+            role="progressbar"
+            aria-label={`Cuánto va subido de ${tile.name}`}
+            aria-valuemin={0}
+            aria-valuemax={100}
+            aria-valuenow={percent}
+            className="absolute inset-x-1.5 bottom-1.5 h-1.5 overflow-hidden rounded-full bg-background/80"
+          >
+            <span
+              className="block h-full rounded-full bg-primary transition-[width] duration-200 motion-reduce:transition-none"
+              style={{ width: `${percent}%` }}
+            />
           </span>
+        ) : null}
+        {tile.state === "failed" ? (
+          // Una que no subió se quita ahí mismo; las demás, desde la foto en grande.
           <button
             type="button"
-            onClick={onRetry}
-            aria-label={`Reintentar ${tile.name}`}
-            className="inline-flex touch:min-h-11 items-center gap-1 font-semibold text-destructive underline-offset-2 hover:underline"
+            aria-label={`Quitar la foto ${tile.name}`}
+            onClick={onRemove}
+            className="absolute top-1 right-1 flex size-7 items-center justify-center rounded-full border bg-card shadow-xs outline-none focus-visible:ring-3 focus-visible:ring-ring/40 max-sm:size-11"
           >
-            <RotateCcw className="size-3" aria-hidden />
-            Reintentar
+            <X className="size-3.5" aria-hidden />
           </button>
-        </>
-      ) : tile.state === "queued" ? (
-        <span>En cola</span>
-      ) : busy ? (
-        <span className="tabular-nums" aria-live="polite">
-          {tile.state === "retrying" ? "Reintentando" : "Subiendo"} {percent} %
-        </span>
-      ) : label ? (
-        <span className="truncate">
-          {label}
-          {star ? " ★" : ""}
-        </span>
-      ) : null}
-    </li>
+        ) : null}
+      </PhotoFrame>
+      <span className="flex h-5 min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
+        {tile.state === "failed" ? (
+          <>
+            <span className="font-medium text-destructive" title={tile.problem}>
+              No subió
+            </span>
+            <button
+              type="button"
+              onClick={onRetry}
+              aria-label={`Reintentar ${tile.name}`}
+              className="inline-flex touch:min-h-11 items-center font-semibold text-destructive underline-offset-2 hover:underline"
+            >
+              Reintentar
+            </button>
+          </>
+        ) : tile.state === "queued" ? (
+          "En cola"
+        ) : busy ? (
+          <span className="tabular-nums" aria-live="polite">
+            {tile.state === "retrying" ? "Reintentando" : "Subiendo"} {percent} %
+          </span>
+        ) : (
+          <PhotoCaption color={label ? { value: label, hex: null } : null} />
+        )}
+      </span>
+    </div>
   )
 }
 
@@ -746,7 +682,6 @@ export function NewProductPage() {
   const { store } = useStoreContext()
   const navigate = useNavigate()
   const queryClient = useQueryClient()
-  const isMobile = useIsMobile()
   const search = useSearch({ strict: false }) as { draft?: string }
   const canCost = store.permissions.includes("costs.view")
   const templates = useTemplates(store.id)
@@ -792,12 +727,24 @@ export function NewProductPage() {
   const [accepted, setAccepted] = useState<Set<string>>(new Set())
   const [proposals, setProposals] = useState<Proposal[]>([])
   const proposed = useMemo(() => proposalsOf(proposals), [proposals])
+  const proposalsRef = useRef(proposals)
+  proposalsRef.current = proposals
   const [photos, setPhotos] = useState<PhotoTile[]>([])
-  const [phase, setPhase] = useState<"photos" | "form">(search.draft ? "form" : "photos")
+  // La foto que se ve en grande (el visor), o ninguna.
+  const [viewKey, setViewKey] = useState<string | null>(null)
+  const removedSoon = useRemovedSoon()
+  // Lo que se ve: sin las que se quitaron y esperan su «Deshacer». Todas las cuentas salen de aquí.
+  const shownPhotos = photos.filter((p) => !removedSoon.has(p.key))
   const [opening, setOpening] = useState(!!search.draft)
   const [openError, setOpenError] = useState<unknown>(null)
   const [looking, setLooking] = useState(false)
-  const [lookedAt, setLookedAt] = useState(0)
+  // Las fotos que la IA ya miró: lo que falta por mirar es lo demás (tablero 07, «Cuándo mira»).
+  const [lookedKeys, setLookedKeys] = useState<ReadonlySet<string>>(new Set())
+  // Una foto nueva cortó la mirada: no es un «Detener» de la persona y no se avisa como tal.
+  const cutByPhoto = useRef(false)
+  // Lo que la IA ya respondió y falta llenar, campo por campo y en el orden de la página.
+  const [queued, setQueued] = useState<FillStep[]>([])
+  const [fillTotal, setFillTotal] = useState(0)
   const [aiOff, setAiOff] = useState<string | null>(null)
   // «Detener»: le pide al servidor que corte la consulta al modelo y deja de esperar la respuesta.
   const cut = useRef<AbortController | null>(null)
@@ -897,7 +844,7 @@ export function NewProductPage() {
         const asked = await api<LoadProposals>(`/api/stores/${store.id}/imports/${loadId}/ai`)
         if (cancelled) return
         setProposals(asked.proposals.filter((p) => p.itemId === item.id))
-        setLookedAt(item.photos.length)
+        setLookedKeys(new Set(item.photos.map((p) => p.id)))
         setSaved("saved")
         setOpening(false)
       } catch (error) {
@@ -993,7 +940,6 @@ export function NewProductPage() {
         file,
       }))
       setPhotos((now) => [...now, ...tiles])
-      setPhase("form")
       for (const tile of tiles) send(tile)
     },
     [send],
@@ -1008,43 +954,72 @@ export function NewProductPage() {
     return () => window.removeEventListener("paste", paste)
   }, [addFiles])
 
+  /** «Quitar»: la foto sale de la vista y se ofrece «Deshacer»; al vencer se borra de verdad. */
   const removePhoto = (tile: PhotoTile) => {
-    setPhotos((now) => now.filter((p) => p.key !== tile.key))
-    if (tile.file) URL.revokeObjectURL(tile.url)
-    if (tile.id && handle.current)
-      void api(`/api/stores/${store.id}/imports/${handle.current.loadId}/photos/${tile.id}`, {
-        method: "DELETE",
-      }).catch(() => undefined)
+    const h = handle.current
+    removeWithUndo({
+      id: tile.key,
+      done: "Quitaste la foto",
+      commit: async () => {
+        // Si terminó de subir mientras esperaba, ya tiene su id.
+        const id = live.current.find((p) => p.key === tile.key)?.id ?? tile.id
+        setPhotos((now) => now.filter((p) => p.key !== tile.key))
+        if (tile.file) URL.revokeObjectURL(tile.url)
+        if (id && h)
+          await api(`/api/stores/${store.id}/imports/${h.loadId}/photos/${id}`, {
+            method: "DELETE",
+          }).catch(() => undefined)
+      },
+    })
   }
 
   // --- la IA mira --------------------------------------------------------------------------
-  const sending = photos.some(
+  const sending = shownPhotos.some(
     (p) => p.state === "queued" || p.state === "sending" || p.state === "retrying",
   )
-  const done = photos.filter((p) => p.state === "done").length
+  const done = shownPhotos.filter((p) => p.state === "done").length
+
+  // «Mejorar» lee la ficha del borrador en el servidor (ya existe en cuanto hay fotos o texto).
+  const improve = useImprove(
+    store.id,
+    form.description,
+    undefined,
+    handle.current ? { draftId: handle.current.itemId } : undefined,
+  )
 
   const look = useCallback(async () => {
     const h = handle.current
     if (!h) return
+    // Las que mira ahora; si llega otra foto mientras mira, se corta y se mira todo otra vez.
+    const seen = live.current.filter((p) => p.state === "done").map((p) => p.key)
     setLooking(true)
     setAiOff(null)
     setStopped(false)
+    cutByPhoto.current = false
     const controller = new AbortController()
     cut.current = controller
     const path = `/api/stores/${store.id}/imports/${h.loadId}/products/${h.itemId}/ai`
     const show = (data: LoadProposals) => {
       const mine = data.proposals.filter((p) => p.itemId === h.itemId)
-      setProposals(mine)
+      // Una segunda mirada suma a lo que seguía esperando: lo que ya estaba queda igual.
+      setProposals(mergeProposals(proposalsRef.current, mine))
       setNotice(data.look?.notice ?? null)
-      // Solo se llena lo que la persona no escribió mientras la IA miraba.
-      setForm((f) => fillFromProposals(f, proposalsOf(mine)))
-      setAccepted(new Set())
+      // Cada campo se llena apenas le toca; solo se llena lo que la persona no escribió.
+      const steps = fillSteps(proposalsOf(mine))
+      setAccepted((now) => {
+        const next = new Set(now)
+        for (const step of steps) next.delete(step)
+        return next
+      })
+      setFillTotal(steps.length)
+      setQueued(steps)
       return mine.length
     }
     try {
       show(await api<LoadProposals>(path, { method: "POST", signal: controller.signal }))
     } catch (error) {
       if (error instanceof ApiError && error.code === "STOPPED") {
+        if (cutByPhoto.current) return
         // Si la IA alcanzó a terminar justo al detener, lo propuesto ya está guardado: se muestra.
         await stopping.current
         const after = await api<LoadProposals>(
@@ -1055,6 +1030,9 @@ export function NewProductPage() {
           setStopped(true)
           toast.info(STOPPED_TEXT)
         }
+      } else if (error instanceof ApiError && error.code === "NO_NEW_PHOTOS") {
+        // Ya miró todas: no es un error, no hay nada nuevo que mirar.
+        toast.info("La IA ya miró todas tus fotos.")
       } else
         setAiOff(
           error instanceof ApiError
@@ -1063,24 +1041,55 @@ export function NewProductPage() {
         )
     } finally {
       cut.current = null
-      setLookedAt(live.current.filter((p) => p.state === "done").length)
+      // Cortada por una foto nueva no se da por mirada: la espera vuelve a empezar con todas.
+      if (!cutByPhoto.current) setLookedKeys((now) => new Set([...now, ...seen]))
       setLooking(false)
       void queryClient.invalidateQueries({ queryKey: ["ia-tope", store.id] })
     }
-  }, [queryClient, setForm, store.id])
+  }, [queryClient, store.id])
 
-  // La primera vez, cuando termina de subir la última foto y la IA puede mirar.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: solo cuando cambian las fotos
+  // Lo que la IA respondió se llena campo por campo, sin pisar lo que la persona escribió.
+  const proposedNow = useRef(proposed)
+  proposedNow.current = proposed
   useEffect(() => {
-    if (sending || looking || done === 0 || lookedAt > 0 || opening) return
-    if (cap.isPending) return
-    if (capNote) {
-      setAiOff(capNote)
-      setLookedAt(done)
+    const step = queued[0]
+    if (!step) return
+    const timer = setTimeout(() => {
+      setForm((f) => fillFromProposals(f, onlyStep(proposedNow.current, step)))
+      setQueued((now) => now.slice(1))
+    }, REVEAL_MS)
+    return () => clearTimeout(timer)
+  }, [queued, setForm])
+
+  // La IA mira sola, pero después de una espera tras la última subida (tablero 07): cada foto
+  // nueva la reinicia, y «Mirar ya» la adelanta. Con fotos nuevas después de mirar, vuelve a mirar
+  // con la misma espera; el servidor solo propone lo que falta o es nuevo.
+  const unlooked = unlookedOf(shownPhotos, lookedKeys)
+  const { waiting: lookWaiting, wait } = useLookWait(() => void look())
+  // biome-ignore lint/correctness/useExhaustiveDependencies: solo cuando cambian las fotos o el estado de la IA
+  useEffect(() => {
+    if (sending) {
+      wait.cancel()
+      if (looking) {
+        cutByPhoto.current = true
+        stopLook()
+      }
       return
     }
-    void look()
-  }, [sending, done, looking, lookedAt, opening, cap.isPending])
+    if (looking || unlooked.count === 0 || opening || creating || cap.isPending) {
+      wait.cancel()
+      return
+    }
+    if (capNote) {
+      setAiOff(capNote)
+      setLookedKeys(
+        (now) =>
+          new Set([...now, ...shownPhotos.filter((p) => p.state === "done").map((p) => p.key)]),
+      )
+      return
+    }
+    wait.arm()
+  }, [sending, looking, unlooked.count, opening, creating, cap.isPending, capNote])
 
   // --- guardar el borrador solo ---------------------------------------------------------------
   const lastSaved = useRef("")
@@ -1114,6 +1123,9 @@ export function NewProductPage() {
   // --- lo punteado ------------------------------------------------------------------------
   const pending = pendingOf(form, proposed, accepted)
   const counts = proposalCounts(form, proposed, accepted)
+  // El campo vacío que la IA va a llenar brilla mientras mira y hasta que le toca su turno.
+  const writing = looking || queued.length > 0
+  const glow = (step: FillStep, empty: boolean) => empty && (looking || queued.includes(step))
   const accept = (key: string) => setAccepted((now) => new Set(now).add(key))
   const acceptAll = () => setAccepted(new Set([...accepted, ...pending]))
   const colorProposed = (color: string) =>
@@ -1121,16 +1133,33 @@ export function NewProductPage() {
 
   const colorOfPhoto = (id?: string) =>
     id ? proposed.colors.find((c) => c.photos.includes(id))?.name : undefined
-  const starred = new Set(
-    proposed.colors.flatMap((c) => {
-      const first = photos.find((p) => p.id && c.photos.includes(p.id))
-      return first ? [first.key] : []
-    }),
-  )
+  // Lo que se ve: sin las que se quitaron y esperan su «Deshacer».
+  const viewerPhotos: ViewerPhoto[] = shownPhotos.map((t, at) => ({
+    id: t.key,
+    src: t.url,
+    thumb: t.url,
+    color: colorOfPhoto(t.id),
+    cover: at === 0,
+  }))
 
   // --- lo que falta ------------------------------------------------------------------------
   const asked = askedFields(template, proposed)
-  const missing = missingOf(form, done, template, store.currency)
+  // Los tres niveles los cuenta el servidor, igual que en la ficha; aquí solo se pinta.
+  const readinessSent = JSON.stringify(readinessBody(form, done, store.currency))
+  const readiness = useQuery({
+    queryKey: ["product-draft-readiness", store.id, readinessSent],
+    queryFn: () =>
+      api<{ items: Omit<LevelItem, "note">[] }>(
+        `/api/stores/${store.id}/product-drafts/readiness`,
+        { method: "POST", body: JSON.parse(readinessSent) },
+      ),
+    placeholderData: (previous) => previous,
+    staleTime: 60_000,
+  })
+  const missing: LevelItem[] = (readiness.data?.items ?? []).map((item) => ({
+    ...item,
+    note: item.ok ? undefined : READINESS_NOTES[item.id],
+  }))
   const web = brand.data?.brand.link
   const slug = linkFromText(form.name)
   const url = web && slug ? `${web}${LINK_DOMAIN}/${slug}` : null
@@ -1163,6 +1192,8 @@ export function NewProductPage() {
     setFormError(null)
     setCreating(true)
     try {
+      // Lo que se quitó y espera su «Deshacer» se borra antes: no entra al producto.
+      await settleRemovals(photos.map((p) => p.key))
       const { loadId } = await ensureDraft()
       const result = await api<{
         created: number
@@ -1204,7 +1235,8 @@ export function NewProductPage() {
     }
   }
 
-  const waiting = sending || looking
+  const waiting = sending || looking || queued.length > 0
+  const waitCopy = waitText(unlooked, done)
   const missingLine = missingWords(form, store.currency)
   const createLabel = creating ? "Creando…" : waiting ? "Un momento…" : "Crear producto"
 
@@ -1237,9 +1269,9 @@ export function NewProductPage() {
         </DialogHeader>
         <p className="text-sm font-medium">En la vitrina</p>
         <div className="flex flex-col gap-3 rounded-xl border p-3">
-          {photos.find((t) => t.state !== "failed") ? (
+          {shownPhotos.find((t) => t.state !== "failed") ? (
             <img
-              src={photos.find((t) => t.state !== "failed")?.url}
+              src={shownPhotos.find((t) => t.state !== "failed")?.url}
               alt=""
               className="aspect-square w-full rounded-lg object-cover"
             />
@@ -1342,90 +1374,6 @@ export function NewProductPage() {
     </>
   )
 
-  // --- paso 1: las fotos primero --------------------------------------------------------------
-  if (phase === "photos")
-    return (
-      <>
-        {back}
-        <StoreHeader
-          title="Producto nuevo"
-          subtitle={draftBadge("Borrador")}
-          secondary={previewButton}
-          primary={{ label: "Crear producto", icon: <Check aria-hidden />, disabled: true }}
-        />
-        <Card
-          title="Empieza por las fotos"
-          aside={
-            <span className="inline-flex items-center gap-1 text-sm font-medium text-primary">
-              <Sparkles className="size-3.5" aria-hidden />
-              La IA llena el resto
-            </span>
-          }
-        >
-          {capNote ? (
-            <PageNotice tone="aviso" label="La IA no mira ahora">
-              {capNote}
-            </PageNotice>
-          ) : null}
-          <div className="grid gap-3 sm:grid-cols-2">
-            <button
-              type="button"
-              onClick={() => camera.current?.click()}
-              className="flex min-h-28 flex-col items-center justify-center gap-1 rounded-2xl bg-primary px-4 text-primary-foreground outline-none hover:bg-primary/90 focus-visible:ring-3 focus-visible:ring-ring/40"
-            >
-              <Camera className="size-6" aria-hidden />
-              <span className="text-base font-semibold">Tomar fotos</span>
-              <span className="text-sm font-medium opacity-90">Con la cámara</span>
-            </button>
-            <label
-              className="flex min-h-28 cursor-pointer flex-col items-center justify-center gap-1 rounded-2xl border bg-card px-4 text-center outline-none hover:bg-muted/50 focus-within:ring-3 focus-within:ring-ring/40"
-              onDragOver={(e) => e.preventDefault()}
-              onDrop={(e) => {
-                e.preventDefault()
-                addFiles(e.dataTransfer.files)
-              }}
-            >
-              <ImagePlus className="size-6" aria-hidden />
-              <span className="text-base font-semibold">De la galería</span>
-              <span className="text-sm font-medium text-muted-foreground">
-                {isMobile ? "O suéltalas aquí" : "O suéltalas aquí · también con Ctrl+V"}
-              </span>
-              <input
-                type="file"
-                accept="image/*"
-                multiple
-                className="sr-only"
-                aria-label="Elegir fotos de la galería"
-                onChange={(e) => {
-                  if (e.target.files) addFiles(e.target.files)
-                  e.target.value = ""
-                }}
-              />
-            </label>
-          </div>
-          <p className="text-sm text-muted-foreground">
-            De frente, de lado, el detalle y puesto, hasta {MAX_PHOTOS}. La IA las mira y llena el
-            nombre, la categoría, los colores y una descripción para vender. El precio lo pones tú.
-          </p>
-          <p className="text-sm text-muted-foreground">
-            ¿No tienes fotos ahora?{" "}
-            <button
-              type="button"
-              onClick={() => {
-                setPhase("form")
-                focusOn(ids.name)
-              }}
-              className="inline-flex rounded-sm text-xs font-semibold text-primary underline-offset-2 hover:underline focus-visible:ring-3 focus-visible:ring-ring/40 max-sm:min-h-11 max-sm:items-center max-sm:px-2 max-sm:text-sm"
-            >
-              Seguir sin fotos
-            </button>
-          </p>
-        </Card>
-        {fileInputs}
-        {preview}
-      </>
-    )
-
   // --- paso 2: la página del producto ---------------------------------------------------------
   const savedText =
     saved === "saving"
@@ -1441,6 +1389,26 @@ export function NewProductPage() {
     <div className="@container/ficha flex flex-col gap-5 pb-28 @4xl/ficha:pb-0">
       {back}
       {preview}
+      <PhotoViewer
+        photos={viewerPhotos}
+        openId={viewKey}
+        onSelect={setViewKey}
+        onClose={() => setViewKey(null)}
+        actions={(v) => {
+          const tile = shownPhotos.find((t) => t.key === v.id)
+          return tile ? (
+            <Button
+              type="button"
+              variant="secondary"
+              className="text-destructive max-sm:min-h-11"
+              onClick={() => removePhoto(tile)}
+            >
+              <Trash2 aria-hidden />
+              Quitar
+            </Button>
+          ) : null
+        }}
+      />
       <StoreHeader
         title="Producto nuevo"
         subtitle={draftBadge(savedText)}
@@ -1459,65 +1427,92 @@ export function NewProductPage() {
       ) : null}
       <div className="grid min-w-0 items-start gap-5 @4xl/ficha:grid-cols-[minmax(0,1fr)_20rem]">
         <div className="flex min-w-0 flex-col gap-5">
-          <Card
-            title="Fotos"
-            aside={
-              photos.length < MAX_PHOTOS ? (
-                <span className="flex items-center gap-2">
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="outline"
-                    onClick={() => camera.current?.click()}
-                  >
-                    <Camera aria-hidden />
-                    Tomar
-                  </Button>
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="outline"
+          <Card title="Fotos">
+            {/* biome-ignore lint/a11y/noStaticElementInteractions: soltar archivos; «Tomar foto», «Galería» y «Agregar» son la alternativa */}
+            <div
+              className="flex flex-col gap-3"
+              onDragOver={(e) => {
+                if (e.dataTransfer.types.includes("Files")) e.preventDefault()
+              }}
+              onDrop={(e) => {
+                if (!e.dataTransfer.files.length) return
+                e.preventDefault()
+                addFiles(e.dataTransfer.files)
+              }}
+            >
+              {shownPhotos.length ? (
+                <PhotoGrid role="list" aria-label="Las fotos, la primera es la portada">
+                  <AddTile
+                    disabled={shownPhotos.length >= MAX_PHOTOS}
                     onClick={() => gallery.current?.click()}
-                  >
-                    <ImagePlus aria-hidden />
-                    Galería
-                  </Button>
-                </span>
-              ) : null
-            }
-          >
-            {photos.length ? (
-              <ul className="flex flex-wrap gap-3" aria-label="Las fotos">
-                {photos.map((tile, at) => (
-                  <Tile
-                    key={tile.key}
-                    tile={tile}
-                    label={colorOfPhoto(tile.id)}
-                    star={starred.has(tile.key)}
-                    studying={looking && tile.state === "done"}
-                    delay={(at % 3) * 0.35}
-                    onRemove={() => removePhoto(tile)}
-                    onRetry={() => send(tile)}
                   />
-                ))}
-              </ul>
-            ) : (
+                  {shownPhotos.map((tile, at) => (
+                    <Tile
+                      key={tile.key}
+                      tile={tile}
+                      at={at}
+                      cover={at === 0}
+                      label={colorOfPhoto(tile.id)}
+                      studying={looking && tile.state === "done"}
+                      delay={(at % 3) * 0.35}
+                      onOpen={() => setViewKey(tile.key)}
+                      onRemove={() => removePhoto(tile)}
+                      onRetry={() => send(tile)}
+                    />
+                  ))}
+                </PhotoGrid>
+              ) : (
+                <>
+                  {capNote ? (
+                    <PageNotice tone="aviso" label="La IA no mira ahora">
+                      {capNote}
+                    </PageNotice>
+                  ) : null}
+                  <PhotoStart
+                    onCamera={() => camera.current?.click()}
+                    onGallery={() => gallery.current?.click()}
+                  />
+                  <p className="text-center text-sm text-muted-foreground">o complétalo a mano</p>
+                </>
+              )}
+            </div>
+            {shownPhotos.length ? (
               <p className="text-sm text-muted-foreground">
-                Sin fotos todavía. Las puedes sumar cuando quieras: la IA las mira y propone lo que
-                ve.
-              </p>
-            )}
-            {proposed.colors.length ? (
-              <p className="text-sm text-muted-foreground">
-                ★ es la foto que Sofi manda de ese color. La IA las juntó por color.
+                ★ es la portada. Toca una foto para verla en grande.
+                {proposed.colors.length
+                  ? " La primera de cada color es la que manda Sofi; la IA las juntó por color."
+                  : ""}
               </p>
             ) : null}
+            {lookWaiting && !looking ? (
+              <div
+                role="status"
+                className="flex flex-wrap items-center gap-2 rounded-2xl border border-agent-border bg-agent-soft px-3 py-2.5 text-sm"
+              >
+                <Sparkles className="size-4 shrink-0 text-primary" aria-hidden />
+                <span className="min-w-0 flex-1">
+                  <span className="font-semibold">{waitCopy.title}</span>{" "}
+                  <span className="text-muted-foreground">{waitCopy.hint}</span>
+                </span>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  className="touch:h-11"
+                  onClick={wait.now}
+                >
+                  Mirar ya
+                </Button>
+              </div>
+            ) : null}
             {looking ? (
-              <div role="status" className="flex flex-col gap-0.5 text-sm">
+              <div className="flex flex-col gap-0.5 text-sm">
                 <p className="flex items-center gap-2 font-medium text-primary">
                   <Sparkles className="size-4 motion-safe:animate-pulse" aria-hidden />
                   <span className="min-w-0 flex-1">
-                    {done === 1 ? "Estudiando tu foto…" : `Estudiando tus ${done} fotos…`}
+                    {done === 1
+                      ? "La IA está mirando tu foto."
+                      : `La IA está mirando tus ${done} fotos.`}
                   </span>
                   <Button
                     type="button"
@@ -1529,31 +1524,71 @@ export function NewProductPage() {
                     Detener
                   </Button>
                 </p>
-                <p className="text-muted-foreground">
-                  Las miro todas juntas para escribirte el texto. Puedes seguir con el precio y las
-                  tallas mientras tanto.
+                <p className="text-muted-foreground">Sigue con el precio mientras tanto.</p>
+              </div>
+            ) : queued.length > 0 ? (
+              <div className="flex flex-col gap-0.5 text-sm">
+                <p className="flex items-center gap-2 font-medium text-primary">
+                  <Sparkles className="size-4 motion-safe:animate-pulse" aria-hidden />
+                  <span className="min-w-0 flex-1">La IA está escribiendo.</span>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    className="touch:h-11"
+                    onClick={() => {
+                      setQueued([])
+                      setStopped(true)
+                    }}
+                  >
+                    Detener
+                  </Button>
                 </p>
+                <p className="text-muted-foreground">{progressLine(fillTotal, queued.length)}</p>
               </div>
             ) : null}
-            {!looking && lookedAt > 0 && (done !== lookedAt || stopped) && !capNote ? (
-              <Button
-                type="button"
-                size="sm"
-                variant="secondary"
-                className="self-start"
-                onClick={() => void look()}
-                disabled={sending}
-              >
-                <Sparkles aria-hidden />
-                Que la IA vuelva a mirar
-              </Button>
+            {stopped && !looking && !lookWaiting && queued.length === 0 && !capNote ? (
+              <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
+                <span className="min-w-0 flex-1">
+                  Detuviste a la IA. Lo que ya escribió queda; lo demás lo pones tú.
+                </span>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="secondary"
+                  className="touch:h-11"
+                  onClick={() => void look()}
+                  disabled={sending}
+                >
+                  <Sparkles aria-hidden />
+                  Que vuelva a mirar
+                </Button>
+              </div>
             ) : null}
             {fileInputs}
           </Card>
 
+          <AiWritingStatus writing={writing} />
           {aiOff ? (
-            <PageNotice tone="aviso" label="Sigue a mano">
-              La IA no mira ahora: sigue a mano. {photos.length ? "Tus fotos ya están. " : ""}
+            <PageNotice
+              tone="aviso"
+              label="Sigue a mano"
+              action={
+                !capNote && shownPhotos.length ? (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    className="touch:h-11"
+                    onClick={() => void look()}
+                    disabled={sending || looking}
+                  >
+                    Intentar de nuevo
+                  </Button>
+                ) : undefined
+              }
+            >
+              La IA no mira ahora: sigue a mano. {shownPhotos.length ? "Tus fotos ya están. " : ""}
               {aiOff !== "La IA no respondió. Sigue a mano: tus fotos ya están." ? aiOff : ""}
             </PageNotice>
           ) : null}
@@ -1583,15 +1618,17 @@ export function NewProductPage() {
                 onAccept={() => accept("name")}
                 onClear={() => setForm((f) => ({ ...f, name: "" }))}
               >
-                <Input
-                  id={ids.name}
-                  value={form.name}
-                  maxLength={120}
-                  aria-invalid={errors.name ? true : undefined}
-                  aria-describedby={errors.name ? `${ids.name}-p` : undefined}
-                  className={cn(pending.has("name") && "pr-24")}
-                  onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))}
-                />
+                <AiGlow active={glow("name", !form.name.trim())}>
+                  <Input
+                    id={ids.name}
+                    value={form.name}
+                    maxLength={120}
+                    aria-invalid={errors.name ? true : undefined}
+                    aria-describedby={errors.name ? `${ids.name}-p` : undefined}
+                    className={cn(pending.has("name") && "pr-24")}
+                    onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))}
+                  />
+                </AiGlow>
               </Proposable>
               <Problem id={`${ids.name}-p`} message={errors.name} />
             </div>
@@ -1605,14 +1642,16 @@ export function NewProductPage() {
                   onAccept={() => accept("category")}
                   onClear={() => setForm((f) => ({ ...f, category: "" }))}
                 >
-                  <Input
-                    id={ids.category}
-                    list={ids.list}
-                    value={form.category}
-                    maxLength={60}
-                    className={cn(pending.has("category") && "pr-24")}
-                    onChange={(e) => setForm((f) => ({ ...f, category: e.target.value }))}
-                  />
+                  <AiGlow active={glow("category", !form.category.trim())}>
+                    <Input
+                      id={ids.category}
+                      list={ids.list}
+                      value={form.category}
+                      maxLength={60}
+                      className={cn(pending.has("category") && "pr-24")}
+                      onChange={(e) => setForm((f) => ({ ...f, category: e.target.value }))}
+                    />
+                  </AiGlow>
                 </Proposable>
                 <CategoryOptions id={ids.list} storeId={store.id} />
               </div>
@@ -1625,29 +1664,31 @@ export function NewProductPage() {
                   onAccept={() => accept("industry")}
                   onClear={() => setForm((f) => ({ ...f, industry: "" }))}
                 >
-                  <Select
-                    items={Object.fromEntries(
-                      (templates.data?.industries ?? []).map((t) => [t.id, t.label]),
-                    )}
-                    value={form.industry || null}
-                    onValueChange={(value) =>
-                      setForm((f) => ({ ...f, industry: (value ?? "") as ProductIndustry | "" }))
-                    }
-                  >
-                    <SelectTrigger
-                      id={ids.industry}
-                      className={cn("w-full", pending.has("industry") && "pr-24")}
+                  <AiGlow active={glow("industry", !form.industry)}>
+                    <Select
+                      items={Object.fromEntries(
+                        (templates.data?.industries ?? []).map((t) => [t.id, t.label]),
+                      )}
+                      value={form.industry || null}
+                      onValueChange={(value) =>
+                        setForm((f) => ({ ...f, industry: (value ?? "") as ProductIndustry | "" }))
+                      }
                     >
-                      <SelectValue placeholder="Elige el rubro" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {(templates.data?.industries ?? []).map((t: IndustryTemplate) => (
-                        <SelectItem key={t.id} value={t.id}>
-                          {t.label}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
+                      <SelectTrigger
+                        id={ids.industry}
+                        className={cn("w-full", pending.has("industry") && "pr-24")}
+                      >
+                        <SelectValue placeholder="Elige el rubro" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {(templates.data?.industries ?? []).map((t: IndustryTemplate) => (
+                          <SelectItem key={t.id} value={t.id}>
+                            {t.label}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </AiGlow>
                 </Proposable>
                 <p className="text-sm text-muted-foreground">
                   De aquí salen las preguntas de abajo.
@@ -1664,16 +1705,32 @@ export function NewProductPage() {
                 onClear={() => setForm((f) => ({ ...f, description: "" }))}
                 className="rounded-2xl p-2"
               >
-                <DescriptionEditor
-                  id={ids.description}
+                <ImproveInPlace
+                  improve={improve}
                   value={form.description}
-                  max={2000}
-                  onChange={(description) => setForm((f) => ({ ...f, description }))}
-                />
+                  seenWhen="crees el producto"
+                  onUse={(description) => setForm((f) => ({ ...f, description }))}
+                >
+                  <AiGlow active={glow("description", !form.description.trim())}>
+                    <FormattedTextEditor
+                      id={ids.description}
+                      value={form.description}
+                      maxLength={2000}
+                      placeholder="Qué es y para qué sirve. Sofi lo usa al responder."
+                      tools={
+                        <ImproveButton
+                          pending={improve.pending}
+                          disabled={!!capNote || !form.description.trim()}
+                          onClick={improve.run}
+                        />
+                      }
+                      onChange={(description) => setForm((f) => ({ ...f, description }))}
+                    />
+                  </AiGlow>
+                </ImproveInPlace>
               </Proposable>
               <p className="text-sm text-muted-foreground">
-                Negrita, cursiva y lista. Así la ve la clienta en la vitrina y así la manda Sofi por
-                WhatsApp.
+                Así la ve tu clienta en la vitrina y así la manda Sofi.
               </p>
             </div>
           </Card>
@@ -1691,20 +1748,22 @@ export function NewProductPage() {
                 }
                 className="p-2"
               >
-                <ColorChips
-                  colors={form.colors}
-                  proposed={proposed}
-                  onRemove={(color) =>
-                    setForm((f) => ({ ...f, colors: f.colors.filter((c) => c !== color) }))
-                  }
-                  onAdd={(color) =>
-                    setForm((f) =>
-                      f.colors.some((c) => c.toLowerCase() === color)
-                        ? f
-                        : { ...f, colors: [...f.colors, color] },
-                    )
-                  }
-                />
+                <AiGlow active={glow("colors", form.colors.length === 0)} className="min-h-9">
+                  <ColorChips
+                    colors={form.colors}
+                    proposed={proposed}
+                    onRemove={(color) =>
+                      setForm((f) => ({ ...f, colors: f.colors.filter((c) => c !== color) }))
+                    }
+                    onAdd={(color) =>
+                      setForm((f) =>
+                        f.colors.some((c) => c.toLowerCase() === color)
+                          ? f
+                          : { ...f, colors: [...f.colors, color] },
+                      )
+                    }
+                  />
+                </AiGlow>
               </Proposable>
             </div>
             <div className="flex max-w-sm flex-col gap-1.5">
@@ -1778,21 +1837,25 @@ export function NewProductPage() {
           {asked.length || Object.keys(proposed.questions).length ? (
             <Card title="Lo que preguntan tus clientas">
               {asked.map((field) => (
-                <AnswerField
+                <AiGlow
                   key={field.key}
-                  field={field}
-                  value={form.answers[field.key] ?? ""}
-                  pending={pending.has(`answer:${field.key}`)}
-                  question={proposed.questions[field.key]?.reason}
-                  reason={proposed.fields[field.key]?.reason}
-                  onChange={(value) =>
-                    setForm((f) => ({ ...f, answers: { ...f.answers, [field.key]: value } }))
-                  }
-                  onAccept={() => accept(`answer:${field.key}`)}
-                  onClear={() =>
-                    setForm((f) => ({ ...f, answers: { ...f.answers, [field.key]: "" } }))
-                  }
-                />
+                  active={glow(`answer:${field.key}`, !form.answers[field.key])}
+                >
+                  <AnswerField
+                    field={field}
+                    value={form.answers[field.key] ?? ""}
+                    pending={pending.has(`answer:${field.key}`)}
+                    question={proposed.questions[field.key]?.reason}
+                    reason={proposed.fields[field.key]?.reason}
+                    onChange={(value) =>
+                      setForm((f) => ({ ...f, answers: { ...f.answers, [field.key]: value } }))
+                    }
+                    onAccept={() => accept(`answer:${field.key}`)}
+                    onClear={() =>
+                      setForm((f) => ({ ...f, answers: { ...f.answers, [field.key]: "" } }))
+                    }
+                  />
+                </AiGlow>
               ))}
             </Card>
           ) : null}
@@ -1819,9 +1882,7 @@ export function NewProductPage() {
             title="Lo que falta"
             aside={<span className="text-xs text-muted-foreground">Se marca solo</span>}
           >
-            <MissingList heading="Para guardarlo" items={missing.toSave} />
-            <hr />
-            <MissingList heading="Para que Sofi lo venda sola" items={missing.sofi} />
+            <ReadinessLevels items={missing} />
             <p className="text-xs text-muted-foreground">
               Esto no frena crear el producto. Si falta, Sofi lo ofrece igual y lo que no sabe lo
               pregunta a la tienda.
@@ -1938,46 +1999,6 @@ export function NewProductPage() {
         </Button>
       </div>
       {fileInputs}
-    </div>
-  )
-}
-
-function MissingList({
-  heading,
-  items,
-}: {
-  heading: string
-  items: { id: string; label: string; ok: boolean; note?: string }[]
-}) {
-  return (
-    <div className="flex flex-col gap-2">
-      <h3 className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">
-        {heading}
-      </h3>
-      <ul className="flex flex-col gap-2">
-        {items.map((item) => (
-          <li key={item.id} className="flex items-start gap-2.5 text-sm">
-            <span
-              aria-hidden
-              className={cn(
-                "mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-full border",
-                item.ok && "border-success bg-success text-success-foreground",
-              )}
-            >
-              {item.ok ? <Check className="size-3" /> : null}
-            </span>
-            <span className="flex min-w-0 flex-col">
-              <span>
-                {item.label}
-                <span className="sr-only">{item.ok ? ": listo" : ": falta"}</span>
-              </span>
-              {item.note && (item.ok || item.id === "stock" || item.id === "min") ? (
-                <span className="text-xs text-muted-foreground">{item.note}</span>
-              ) : null}
-            </span>
-          </li>
-        ))}
-      </ul>
     </div>
   )
 }

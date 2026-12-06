@@ -840,6 +840,8 @@ export type IndustryValue =
 export const MAX_PRODUCT_KEYWORDS = 30
 /** La frase de venta: una línea, como mucho (lienzo «La ficha que vende», D1). */
 export const MAX_TAGLINE = 140
+/** Lo más largo que puede ser lo que la tienda le cuenta a la IA («¿Algo que la IA deba saber?»). */
+export const MAX_AI_NOTE = 500
 /** «Ideal para»: cuántas ocasiones y cuánto cada una (D9). */
 export const MAX_OCCASIONS = 8
 export const MAX_OCCASION = 30
@@ -919,6 +921,11 @@ export const product = pgTable(
     tagline: text("tagline"),
     /** «Ideal para» (D9): ocasiones cortas («Oficina», «Cenas»), en su orden, para cualquier tipo. */
     occasions: text("occasions").array().notNull().default(sql`'{}'::text[]`),
+    /**
+     * Lo que la tienda le contó a la IA al pedir «Escribir de nuevo con IA» («cuero legítimo, horma
+     * ancha, hecho en Trujillo»): se guarda para la próxima vez y cuenta como dicho por la tienda.
+     */
+    aiNote: text("ai_note"),
     /** Si se muestra en la web de la tienda y su nombre en el link, único en la tienda. */
     webVisible: boolean("web_visible").notNull().default(true),
     webSlug: text("web_slug"),
@@ -990,6 +997,10 @@ export const product = pgTable(
     check(
       "product_tagline_check",
       sql`${table.tagline} is null or char_length(btrim(${table.tagline})) between 1 and ${sql.raw(String(MAX_TAGLINE))}`,
+    ),
+    check(
+      "product_ai_note_check",
+      sql`${table.aiNote} is null or char_length(btrim(${table.aiNote})) between 1 and ${sql.raw(String(MAX_AI_NOTE))}`,
     ),
     check(
       "product_occasions_check",
@@ -1513,6 +1524,11 @@ export const aiLook = pgTable(
     itemId: uuid("item_id"),
     /** Cuántas fotos miró; un texto cuenta como una. Es lo que suma para el tope del día. */
     photos: integer("photos").notNull(),
+    /**
+     * Cuáles fotos miró (sus ids): al mirar otra vez con fotos nuevas se mandan solo las que
+     * ninguna mirada que respondió vio.
+     */
+    photoRefs: text("photo_refs").array().notNull().default(sql`'{}'::text[]`),
     state: text("state").$type<AiLookState>().notNull().default("looking"),
     model: text("model").notNull(),
     inputTokens: integer("input_tokens"),
@@ -1583,6 +1599,11 @@ export const aiProposal = pgTable(
     value: jsonb("value").$type<unknown>(),
     /** Por qué lo propone, en palabras («Se lee en la etiqueta»), o la pregunta. */
     reason: text("reason").notNull(),
+    /**
+     * De dónde sale lo propuesto cuando no es de las fotos: `note`, de lo que la tienda le contó a
+     * la IA («Lo dijiste tú»). Nulo: de las fotos.
+     */
+    source: text("source").$type<"note">(),
     state: text("state").$type<AiProposalState>().notNull().default("proposed"),
     /** Lo que quedó al cambiarla («Cambiar»). */
     appliedValue: jsonb("applied_value").$type<unknown>(),
@@ -1596,6 +1617,7 @@ export const aiProposal = pgTable(
       "ai_proposal_check",
       sql`${inList("state", AI_PROPOSAL_STATES)} and ${table.field} ~ '^(name|category|industry|new_type|tagline|occasions|description|keywords|color|group|(field|question):[a-z][a-z0-9_]{0,39})$' and char_length(${table.reason}) between 1 and 300 and (${table.value} is null or octet_length(${table.value}::text) <= 8000) and (${table.appliedValue} is null or octet_length(${table.appliedValue}::text) <= 8000) and (${table.state} = 'proposed') = (${table.decidedAt} is null) and (${table.decidedAt} is null) = (${table.decidedBy} is null) and (${table.productId} is not null or ${table.itemId} is not null or ${table.loadId} is not null)`,
     ),
+    check("ai_proposal_source_check", sql`${table.source} is null or ${table.source} = 'note'`),
     foreignKey({
       name: "ai_proposal_look_fkey",
       columns: [table.storeId, table.lookId],

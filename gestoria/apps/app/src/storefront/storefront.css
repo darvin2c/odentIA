@@ -3794,6 +3794,27 @@ html.sofi-open .vp.web .sofi-cab {
   background: var(--soft);
   font-weight: 700;
 }
+/* La foto no es del color elegido: se dice abajo, sin esconder la de otro color. */
+.vp .vp-big .aviso-foto {
+  position: absolute;
+  left: 10px;
+  right: 64px;
+  bottom: 10px;
+  padding: 5px 10px;
+  border-radius: 10px;
+  background: rgb(0 0 0 / 0.62);
+  color: #fff;
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 1.3;
+}
+/* Un color agotado se puede elegir (para pedir el aviso): solo se ve más suave. */
+.vp .chips2 button.agotado:not(.on) {
+  color: var(--ink2);
+}
+.vp .chips2 button.agotado .pt {
+  opacity: 0.55;
+}
 /* Doce fotos: «1 / 12» sobre la grande y «+7» en la última miniatura. */
 .vp .vp-big .cuenta {
   position: absolute;

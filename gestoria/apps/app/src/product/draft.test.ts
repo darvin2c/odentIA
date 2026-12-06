@@ -50,7 +50,7 @@ function sheet(stock: { "35": number; "36": number }): Sheet {
     keywords: [],
     web: { visible: true, slug: null },
     questions: [],
-    readiness: { level: "lista", sellsAlone: true, complete: true, done: 1, total: 1, items: [] },
+    readiness: { level: "lista", sellsAlone: true, complete: true, done: 1, total: 1, firstLevel: null, firstMissing: [], items: [] },
     fromCents: 12900,
     toCents: 12900,
     costCents: null,

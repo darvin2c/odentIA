@@ -8,7 +8,7 @@ import {
   EMPTY_FORM,
   fillFromProposals,
   fillStock,
-  missingOf,
+  readinessBody,
   missingWords,
   pendingOf,
   proposalCounts,
@@ -123,26 +123,47 @@ describe("la cuadrícula de stock", () => {
 })
 
 describe("lo que falta y lo que se envía", () => {
-  it("«Para guardarlo» y «Para que Sofi lo venda sola» se marcan solos", () => {
-    const empty = missingOf(EMPTY_FORM, 0, template, "PEN")
-    expect(empty.toSave.map((i) => i.ok)).toEqual([false, false, false, false])
-    expect(empty.sofi.map((i) => i.label)).toEqual([
-      "Cómo calza",
-      "Material",
-      "Mínimo para negociar",
-    ])
-    const form = {
-      ...EMPTY_FORM,
+  it("lo que se manda para saber qué falta es lo escrito, en céntimos y números", () => {
+    expect(readinessBody(EMPTY_FORM, 0, "PEN")).toEqual({
+      name: "",
+      listPriceCents: null,
+      minPriceCents: null,
+      photos: 0,
+      industry: null,
+      sizes: [],
+      stock: 0,
+      madeToOrder: false,
+      answers: {},
+    })
+    expect(
+      readinessBody(
+        {
+          ...EMPTY_FORM,
+          name: "Zapatilla",
+          price: "129",
+          min: "110",
+          industry: "footwear",
+          sizes: "38 a 40",
+          colors: ["negra"],
+          stock: { "negra|38": "2" },
+          mode: "order",
+          days: "5",
+          answers: { horma: "Normal" },
+        },
+        3,
+        "PEN",
+      ),
+    ).toEqual({
       name: "Zapatilla",
-      price: "129",
-      min: "110",
-      mode: "order" as const,
-      days: "5",
-      answers: { material: "Lona" },
-    }
-    const done = missingOf(form, 3, template, "PEN")
-    expect(done.toSave.map((i) => i.ok)).toEqual([true, true, true, true])
-    expect(done.sofi.map((i) => i.ok)).toEqual([false, true, true])
+      listPriceCents: 12900,
+      minPriceCents: 11000,
+      photos: 3,
+      industry: "footwear",
+      sizes: ["38", "39", "40"],
+      stock: 2,
+      madeToOrder: true,
+      answers: { horma: "Normal" },
+    })
     expect(missingWords(EMPTY_FORM, "PEN")).toEqual(["nombre", "precio", "stock"])
   })
 
