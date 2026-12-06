@@ -162,6 +162,8 @@ export interface CasePreview {
   problems: Record<string, string> | null
   approver: "persona" | "sofi"
   policy: string[]
+  /** Qué ofrece la tienda si vino fallado (de su política): lo que se le da por garantía. */
+  faultOffer?: "choice" | "exchange_only" | "review"
 }
 
 /** Un reclamo que Sofi anotó como tema de la conversación. */
@@ -195,6 +197,28 @@ export const KIND_OPTIONS = [
   option("exchange", "Cambio: se lleva otro"),
   option("return", "Devolución: recupera lo que pagó"),
 ] as const
+
+/**
+ * Con «Vino fallado» no se pide un cambio o una devolución: se da lo que cubre la garantía. Las
+ * mismas dos cosas (`kind`), dichas desde quien las da. Si la tienda solo cambia lo fallado, solo
+ * «Se lo cambias»; si deja elegir o lo revisa una persona, las dos.
+ */
+export function faultKindOptions(offer: CasePreview["faultOffer"] | null | undefined) {
+  const exchange = option("exchange", "Se lo cambias")
+  const refund = option("return", "Le devuelves su dinero")
+  return offer === "exchange_only" ? [exchange] : [exchange, refund]
+}
+
+/** Los días de una garantía como se dicen: «1 año», «6 meses», «30 días» (año y mes de 365 y 30 días, como el servidor). */
+export function warrantyWords(days: number): string {
+  const [amount, one, many] =
+    days >= 365 && days % 365 === 0
+      ? [days / 365, "año", "años"]
+      : days >= 60 && days % 30 === 0
+        ? [days / 30, "mes", "meses"]
+        : [days, "día", "días"]
+  return `${amount} ${amount === 1 ? one : many}`
+}
 
 export const MOTIVE_OPTIONS = [
   option("too_small", "Le queda chica"),

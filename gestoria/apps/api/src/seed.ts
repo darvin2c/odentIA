@@ -17,6 +17,7 @@ import { and, eq, isNull } from "drizzle-orm"
 import { saveState } from "./contract.js"
 import { recomputeStoreIn } from "./customer-groups.js"
 import type { Buckets } from "./files.js"
+import { seedPolicyPages } from "./policy-pages.js"
 import { DEMO_POLICIES, faultDaysCopy, policyColumns } from "./return-policy.js"
 import { seedDemoProposals } from "./seed-ai.js"
 import { seedDemoBrand } from "./seed-brand.js"
@@ -185,6 +186,8 @@ export async function seedDemoStore(
         kind: "exchange_or_credit",
         createdBy: "semilla-rosa",
       })
+    // El texto de sus páginas de la tienda en línea, después de sus productos y su regla.
+    if (newPolicy) await seedPolicyPages(tx as unknown as Db, DEMO_STORE_ID)
     await seedDemoExchanges(tx as unknown as Db, DEMO_STORE_ID)
     await seedDemoPushChoices(tx as unknown as Db, DEMO_STORE_ID)
     await seedDemoDispatch(tx as unknown as Db, DEMO_STORE_ID)

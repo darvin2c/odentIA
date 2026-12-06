@@ -2710,6 +2710,7 @@ export async function previewCaseIn(
       problems: result.fields,
       approver: "persona" as const,
       policy,
+      faultOffer: store.policy.faultOffer,
     }
   const check = checkPolicy(store.policy, result.priced.facts, store.adopted)
   const approver: "persona" | "sofi" =
@@ -2737,6 +2738,7 @@ export async function previewCaseIn(
     problems: null,
     approver,
     policy,
+    faultOffer: store.policy.faultOffer,
   }
 }
 

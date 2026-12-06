@@ -91,7 +91,9 @@ export function policyFacts(basis: PolicyBasis): { returns: string[]; warranty: 
   const returns = [
     lineWords(line("exchange")),
     lineWords(line("return")),
-    givesRefund(policy) ? `En una devolución, su dinero vuelve ${MONEY_WHEN[policy.refundWhen]}.` : null,
+    givesRefund(policy)
+      ? `En una devolución, su dinero vuelve ${MONEY_WHEN[policy.refundWhen]}.`
+      : null,
     read.how ? `Cómo lo devuelve: ${read.how}` : null,
     read.rules ? `Productos con otra regla: ${read.rules}` : null,
     read.footer,
@@ -143,8 +145,7 @@ const NUMBER_WORDS: Record<string, string> = {
   noventa: "90",
 }
 
-const fold = (text: string) =>
-  text.normalize("NFD").replace(/\p{M}/gu, "").toLocaleLowerCase("es")
+const fold = (text: string) => text.normalize("NFD").replace(/\p{M}/gu, "").toLocaleLowerCase("es")
 
 /** Las cifras de un texto: con dígitos («7», «10.50») y en palabras («siete»). */
 function numbersOf(text: string): string[] {
@@ -287,7 +288,10 @@ export async function policyBasisIn(
 ): Promise<(PolicyBasis & { adopted: boolean; pageText: PolicyPageText | null }) | null> {
   const current = await returnPolicyIn(db, storeId)
   if (!current.saved) return null
-  const [shop] = await db.select({ currency: store.currency }).from(store).where(eq(store.id, storeId))
+  const [shop] = await db
+    .select({ currency: store.currency })
+    .from(store)
+    .where(eq(store.id, storeId))
   if (!shop) return null
   const currency = shop.currency
   const [row] = await db
@@ -316,7 +320,10 @@ export async function policyBasisIn(
   const known = { currency, tripCents: null }
   const exceptions = own
     .slice(0, 30)
-    .flatMap((p) => customerWarranty(current.policy, p.name, resolveWarranty(p, storeWarranty), known) ?? [])
+    .flatMap(
+      (p) =>
+        customerWarranty(current.policy, p.name, resolveWarranty(p, storeWarranty), known) ?? [],
+    )
   return {
     policy: current.policy,
     rules: current.rules,
@@ -418,3 +425,83 @@ export function refreshPagesLater(ownerDb: Db, model: ChatModel | null, storeId:
   )
 }
 
+/* ------------------------------------------------------------------ la demo */
+
+const SEED_RETURNS: PolicyPageBlock[] = [
+  { kind: "h", text: "Compra sin miedo a la talla" },
+  {
+    kind: "p",
+    text: "Si no te quedó o simplemente no te gustó, tienes **7 días** desde que recibes tu pedido para cambiarlo o devolverlo.",
+  },
+  { kind: "h", text: "Cambiarlo es fácil" },
+  {
+    kind: "p",
+    text: "El primer cambio de cada pedido es **gratis**: te llevamos lo nuevo y, en el mismo viaje, recogemos lo anterior. Si necesitas otro cambio en el mismo pedido, solo pagas el envío, lo mismo que tu envío normal.",
+  },
+  { kind: "h", text: "Si prefieres devolverlo" },
+  {
+    kind: "p",
+    text: "Recuperas lo que pagaste por el producto, como prefieras: **saldo a favor** para otra compra o **tu dinero**. Te lo devolvemos cuando recibimos y revisamos el producto.",
+  },
+  { kind: "h", text: "Cómo nos lo entregas" },
+  {
+    kind: "p",
+    text: "Tiene que estar sin uso y en su caja. Lo recogemos en tu casa, lo traes a nuestra tienda o nos lo mandas por una empresa de envíos: tú eliges.",
+  },
+  { kind: "h", text: "Productos en oferta" },
+  { kind: "p", text: "Puedes cambiarlos, o devolverlos con saldo a favor." },
+  { kind: "p", text: "¿Te llegó fallado? Eso va por nuestra **garantía**." },
+]
+
+const SEED_WARRANTY: PolicyPageBlock[] = [
+  { kind: "h", text: "Compra tranquila: si te llega fallado, lo resolvemos" },
+  {
+    kind: "p",
+    text: "Todo lo que vendemos tiene **30 días de garantía** contra fallas de fábrica, desde que recibes tu pedido.",
+  },
+  { kind: "h", text: "Tú eliges cómo lo resolvemos" },
+  {
+    kind: "p",
+    text: "Te lo cambiamos o te devolvemos tu dinero. **El envío lo pagamos nosotros.**",
+  },
+  { kind: "h", text: "Aunque ya lo hayas usado" },
+  {
+    kind: "p",
+    text: "La garantía no pide que esté sin uso ni en su caja: si la falla es de fábrica, está cubierta.",
+  },
+]
+
+/**
+ * El texto de las páginas de Calzados Rosa en la demo, como si lo hubiera escrito la IA (sin modelo no
+ * se escribe). Los productos con otra garantía salen de su catálogo; si alguna cifra no cuadra con su
+ * política, quedan las páginas con los datos tal cual.
+ */
+export async function seedPolicyPages(db: Db, storeId: string): Promise<void> {
+  const basis = await policyBasisIn(db, storeId)
+  if (!basis) return
+  const facts = policyFacts(basis)
+  const own = basis.exceptions.map((w) => ({
+    kind: "p" as const,
+    text: w.on
+      ? `**${w.name}:** ${w.until}. ${w.more ?? ""}`.trim()
+      : `**${w.name}:** se vende sin garantía.`,
+  }))
+  const warranty = own.length
+    ? [...SEED_WARRANTY, { kind: "h" as const, text: "Productos con su propia garantía" }, ...own]
+    : SEED_WARRANTY
+  const fits = numbersTrue(SEED_RETURNS, facts.returns) && numbersTrue(warranty, facts.warranty)
+  const pages = fits ? { returns: SEED_RETURNS, warranty } : pagesFromFacts(facts)
+  await db
+    .update(storeReturnPolicy)
+    .set({
+      pageText: {
+        ...pages,
+        by: "ai",
+        basis: basisOf(facts),
+        missing: missingOf(basis.policy),
+        writtenBy: "semilla",
+        writtenAt: new Date().toISOString(),
+      },
+    })
+    .where(eq(storeReturnPolicy.storeId, storeId))
+}

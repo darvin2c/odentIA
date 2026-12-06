@@ -694,7 +694,7 @@ export const HELP_SCREENS = {
     path: "/settings/returns",
     opens: "settings",
     purpose:
-      "La política de cambios y devoluciones de la tienda, como la lee la clienta: el cambio (se lleva otro producto) y la devolución (recupera lo que pagó, como saldo a favor o su dinero), cada uno con su sí o no; si vino fallado, cómo lo devuelve, los productos con otra regla y la nota. Sofi la usa desde «Usar esta política».",
+      "La política de cambios y devoluciones de la tienda, como la lee la clienta. Si se arrepiente: el cambio (se lleva otro producto) y la devolución (recupera lo que pagó, como saldo a favor o su dinero), cada uno con su sí o no, cómo lo devuelve y los productos con otra regla. Aparte, la garantía de la tienda, si le llegó fallado. Al final, la nota y el texto de las páginas de la tienda en línea. Sofi la usa desde «Usar esta política».",
     terms: [
       "cambios",
       "devoluciones",
@@ -882,10 +882,10 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
         id: "politica-de-cambios",
         q: "¿Cómo pongo mi política de cambios y devoluciones?",
         a: [
-          "En Configuración, en «Cambios y devoluciones». Hay dos tarjetas, cada una con su interruptor de sí o no: «Cambio», cuando se lleva otro producto (otra talla, color o modelo), y «Devolución», cuando devuelve el producto y recupera lo que pagó. Cada tarjeta dice qué pasa, paso a paso, y lo que lee tu clienta. Debajo, en «Para los dos»: «Si vino fallado», «Cómo lo devuelve», «Productos con otra regla» y la nota.",
-          "Viene la recomendada para lo que vendes. Apagar una tarjeta vale al momento, con «Deshacer»; encenderla abre sus detalles. En «Cambio» eliges hasta cuándo, cuánto le cuesta a ella (nada, el envío del cambio o un monto fijo por cambio) y qué pasa si lo nuevo cuesta más o menos. En «Devolución» eliges hasta cuándo, cómo recupera lo que pagó (saldo a favor, su dinero o que ella elija) y quién paga el recojo. «Así lo leerá tu clienta» cambia mientras eliges.",
+          "En Configuración, en «Cambios y devoluciones». En «Si se arrepiente» hay dos tarjetas, cada una con su interruptor de sí o no: «Cambio», cuando se lleva otro producto (otra talla, color o modelo), y «Devolución», cuando devuelve el producto y recupera lo que pagó. Debajo, «Cómo lo devuelve» y «Productos con otra regla». Aparte, en «Garantía», la de la tienda, para lo que le llegó fallado. Al final, la «Nota para tu clienta».",
+          "Viene la recomendada para lo que vendes. Encender o apagar una tarjeta vale al momento, con lo que tenías elegido, y el aviso dice qué quedó, con «Deshacer». Apagada, «Editar» igual la abre y «Guardar y encender» guarda lo que elijas. En «Cambio» eliges hasta cuándo, cuánto le cuesta a ella y qué pasa si lo nuevo cuesta más o menos; en «Devolución», hasta cuándo, cómo recupera lo que pagó y quién paga el recojo. «Así lo leerá tu clienta» cambia mientras eliges.",
           "Hasta que toques «Usar esta política», Sofi no promete cambios ni devoluciones y tu tienda en línea no muestra nada de cambios. Desde entonces, tu clienta lee lo mismo en tu tienda en línea, el carrito, su pedido y con Sofi. Los cambios ya aprobados no cambian.",
-          "«Productos con otra regla»: una categoría o un producto sin cambio ni devolución, solo cambio, cambio o devolución con saldo a favor, otro plazo o con una condición tuya. Lo vendido conserva la regla con que se vendió. «✦ Mejorar» ordena tu nota con IA; si la nota promete algo que tu política no da, te avisa y no se muestra.",
+          "«Productos con otra regla»: con «Agregar una regla» eliges a quién (una categoría, un producto o «Lo que se vendió en oferta») y cuál: «Ni cambio ni devolución», «Solo cambio» u «Otro plazo», que vale para el cambio y la devolución que tengas encendidos. Cada regla es una fila con su «Editar», donde también está «Quitar la regla». «✦ Mejorar» ordena tu nota con IA; si la nota promete algo que tu política no da, te avisa y no se muestra.",
           "Revisar lo que volvió y devolver el dinero siempre lo hace una persona. Si tu política deja que ella elija y no dijo qué prefiere, el aviso de aprobación se lo pregunta y, al revisar, anotas si eligió saldo a favor o su dinero: gestorIA no elige por ella.",
         ],
         needs: "settings",
@@ -895,7 +895,7 @@ export const HELP_GUIDE: readonly HelpGroup[] = [
         id: "garantia",
         q: "¿Cómo pongo la garantía?",
         a: [
-          "La de la tienda se pone una sola vez en Configuración, en «Cambios y devoluciones», en «Si vino fallado», con «Editar»: Sin garantía, 7 días, 30 días, 3 meses, 6 meses, 1 año u «Otro» (un número en días, meses o años). Con «Qué cubre» (opcional) escribes lo que cubre, como «Fallas de fábrica»: Sofi lo dice con tus palabras. Vale para todos tus productos.",
+          "La de la tienda se pone una sola vez en Configuración, en «Cambios y devoluciones», en «Garantía», con «Editar»: Sin garantía, 7 días, 30 días, 3 meses, 6 meses, 1 año u «Otro» (un número en días, meses o años). Con «Qué cubre» (opcional) escribes lo que cubre, como «Fallas de fábrica»: tu clienta y Sofi lo leen con tus palabras. Si le llegó fallado, eliges qué le ofreces: cambiárselo o devolverle su dinero (elige ella), solo cambiárselo, o que lo revise una persona de tu equipo. Vale para todos tus productos, aunque no aceptes cambios ni devoluciones.",
           "Un producto puede tener otra: en su ficha, en «Datos», la línea «Garantía» dice la de la tienda. Tócala para elegir «Otra para este producto» (con su plazo y lo que cubre) o «Sin garantía». Cambiarla queda en «Quién cambió qué».",
           "La garantía que vale para un producto es la suya o, si dice «La de la tienda», la de la tienda: una sola cuenta. Sofi la dice tal cual y nunca promete otra cosa; en tu vitrina sale «Garantía: 18 meses». Mientras no elijas la garantía de la tienda, nada se afirma: la vitrina no muestra la línea, Sofi dice que lo consulta contigo y el pedido no copia ninguna. Cada pedido guarda la garantía con que se vendió: si la cambias después, no cambia lo ya vendido, y un reclamo por falla se revisa con ella.",
         ],

@@ -207,9 +207,10 @@ export const WHEN_OPTIONS = [
   option("on_pickup", "Apenas lo recoge el repartidor"),
 ] as const
 
+/** La garantía: lo que se le ofrece si le llegó fallado (sin la palabra «devolución»). */
 export const FAULT_OFFER_OPTIONS = [
-  option("choice", "Cambio o devolución de su dinero: elige ella"),
-  option("exchange_only", "Solo cambio"),
+  option("choice", "Se lo cambias o le devuelves su dinero: elige ella"),
+  option("exchange_only", "Solo se lo cambias"),
   option("review", "Lo revisa una persona de tu equipo"),
 ] as const
 
@@ -218,13 +219,23 @@ export const FAULT_SHIPPING_OPTIONS = [
   option("customer", "La clienta"),
 ] as const
 
+/**
+ * Las reglas que se ofrecen: las que se cumplen siempre. «Cambio, o devolución con saldo a favor» y
+ * «con una condición» ya no se ofrecen; las que ya están guardadas se siguen cumpliendo y se leen con
+ * `RULE_KIND_WORDS`.
+ */
 export const RULE_KIND_OPTIONS = [
   option("none", "Ni cambio ni devolución"),
   option("exchange_only", "Solo cambio"),
-  option("exchange_or_credit", "Cambio, o devolución con saldo a favor"),
-  option("days", "Otro plazo"),
-  option("condition", "Como los demás, con una condición"),
+  option("days", "Otro plazo", "Para el cambio y la devolución que tengas encendidos"),
 ] as const
+
+/** Cada regla, en las palabras de la fila. */
+const RULE_KIND_WORDS: Record<Exclude<RuleKind, "days" | "condition">, string> = {
+  none: "ni cambio ni devolución",
+  exchange_only: "solo cambio",
+  exchange_or_credit: "cambio, o devolución con saldo a favor",
+}
 
 /** «Lo que no se cambia» de antes: sigue como regla de la lista y en el caso a mano. */
 export const NOT_EXCHANGED_OPTIONS = [
@@ -237,7 +248,7 @@ export const NOT_EXCHANGED_OPTIONS = [
 /** El nombre de cada parte de la pantalla (cajón, «Revisada» y avisos). */
 export const PART_NAMES: Record<PolicyPart, string> = {
   lines: "Cambio y devolución",
-  fault: "Si vino fallado",
+  fault: "Garantía de la tienda",
   how: "Cómo lo devuelve",
   rules: "Productos con otra regla",
   note: "Nota para tu clienta",
@@ -252,11 +263,29 @@ export function ruleTarget(rule: ReturnRule): string {
   return rule.category ?? "Una categoría"
 }
 
-/** La regla, en las palabras de la política. */
+/**
+ * A quién se aplica una regla, para no tener dos para lo mismo: como el servidor, la categoría sin
+ * tildes ni mayúsculas.
+ */
+export function ruleTargetKey(
+  rule: Pick<ReturnRule, "target" | "category" | "productId" | "groupKey">,
+): string {
+  if (rule.target === "category")
+    return `category:${(rule.category ?? "")
+      .normalize("NFD")
+      .replace(/\p{M}/gu, "")
+      .toLocaleLowerCase("es")
+      .trim()}`
+  if (rule.target === "product") return `product:${rule.productId}`
+  if (rule.target === "group") return `group:${rule.groupKey}`
+  return "on_sale"
+}
+
+/** La regla, en las palabras de la política. «Otro plazo» vale para los dos: «plazo de N días». */
 export function ruleText(rule: Pick<ReturnRule, "kind" | "days" | "condition">): string {
-  if (rule.kind === "days") return `cambio hasta ${rule.days ?? 0} días`
+  if (rule.kind === "days") return `plazo de ${rule.days ?? 0} días`
   if (rule.kind === "condition") return `«${rule.condition ?? ""}»`
-  return RULE_KIND_OPTIONS.find((o) => o.value === rule.kind)!.label.toLowerCase()
+  return RULE_KIND_WORDS[rule.kind]
 }
 
 /** Lo que recupera en una devolución, en pocas palabras. */
