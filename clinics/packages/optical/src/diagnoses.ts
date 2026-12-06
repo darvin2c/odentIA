@@ -1,4 +1,4 @@
-import type { DiagnosisSystemKey } from "@odentia/clinical"
+import type { DiagnosisSystemKey } from "@clinics/clinical"
 
 /**
  * Lo del ojo primero en el buscador de diagnósticos de vistIA: con «miopía» o

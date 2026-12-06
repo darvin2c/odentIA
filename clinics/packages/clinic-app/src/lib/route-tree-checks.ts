@@ -1,4 +1,4 @@
-import { platformPathPermission } from "@odentia/auth/permissions"
+import { platformPathPermission } from "@clinics/auth/permissions"
 
 /**
  * Comprobaciones del árbol de rutas que arma cada app con las páginas comunes

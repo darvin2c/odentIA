@@ -1,5 +1,5 @@
-import { Button } from "@odentia/ui"
-import { ErrorState, LoadingState } from "@odentia/ui-patterns"
+import { Button } from "@shared/ui"
+import { ErrorState, LoadingState } from "@shared/ui-patterns"
 import { useMutation } from "@tanstack/react-query"
 import { useNavigate, useSearch } from "@tanstack/react-router"
 import { useEffect, useRef } from "react"

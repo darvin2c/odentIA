@@ -1,4 +1,4 @@
-import { currencySymbol, formatMoney, formatMoneyInput, parseMoney } from "@odentia/clinical"
+import { currencySymbol, formatMoney, formatMoneyInput, parseMoney } from "@clinics/clinical"
 import {
   Badge,
   Button,
@@ -17,7 +17,7 @@ import {
   InputGroupText,
   Skeleton,
   toast,
-} from "@odentia/ui"
+} from "@shared/ui"
 import {
   addDays,
   DataTable,
@@ -35,7 +35,7 @@ import {
   useFormSurface,
   zonedDateOf,
   zonedDayStart,
-} from "@odentia/ui-patterns"
+} from "@shared/ui-patterns"
 import { useStore } from "@tanstack/react-form"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { createFileRoute, useNavigate } from "@tanstack/react-router"

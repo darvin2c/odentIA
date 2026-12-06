@@ -1,11 +1,11 @@
-import { type OrgRole, PRODUCT_ROLES, roleLabel } from "@odentia/auth/permissions"
-import { Button, toast } from "@odentia/ui"
+import { type OrgRole, PRODUCT_ROLES, roleLabel } from "@clinics/auth/permissions"
+import { Button, toast } from "@shared/ui"
 import {
   submitErrorMessage,
   useAppForm,
   useFormSubmit,
   useFormSubmitError,
-} from "@odentia/ui-patterns"
+} from "@shared/ui-patterns"
 import { useStore } from "@tanstack/react-form"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { useEffect, useRef, useState } from "react"

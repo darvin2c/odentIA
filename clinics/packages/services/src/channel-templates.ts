@@ -6,9 +6,9 @@ import {
   type ProviderTemplate,
   type TemplateCategory,
   type TemplateStatus,
-} from "@odentia/channels"
-import type { Db } from "@odentia/db"
-import { channelConnection, channelTemplate, clinicMessage, clinicMessageVersion } from "@odentia/db/schema/crm"
+} from "@shared/channels"
+import type { Db } from "@clinics/db"
+import { channelConnection, channelTemplate, clinicMessage, clinicMessageVersion } from "@clinics/db/schema/crm"
 import { and, asc, eq, inArray, isNotNull, ne, sql } from "drizzle-orm"
 import { AUTOMATION_MESSAGE_LANGUAGE, CATALOG_MESSAGE_KEYS, catalogTemplatesOf } from "./automation-messages.js"
 import { notFound, ServiceError, validation } from "./errors.js"

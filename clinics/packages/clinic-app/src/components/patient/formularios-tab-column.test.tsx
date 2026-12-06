@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { DetailDrawer, type KeptInPage, SideDockProvider, SideDockSlot, useDraftBlocker } from "@odentia/ui-patterns"
+import { DetailDrawer, type KeptInPage, SideDockProvider, SideDockSlot, useDraftBlocker } from "@shared/ui-patterns"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { createMemoryHistory, createRootRoute, createRoute, createRouter, Outlet, RouterProvider } from "@tanstack/react-router"
 import { cleanup, fireEvent, render, screen } from "@testing-library/react"

@@ -1,4 +1,4 @@
-import { fakeModelStartProblem } from "@odentia/agent"
+import { fakeModelStartProblem } from "@clinics/agent"
 import { z } from "zod"
 import { senderModeStartProblem } from "./sender-mode.js"
 

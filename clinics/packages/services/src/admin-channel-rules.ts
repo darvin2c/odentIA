@@ -21,7 +21,7 @@
  * Un carácter se cuenta como unidad UTF-16 (`length`): una cuenta igual o más larga que la de
  * Meta, así que lo que pasa aquí nunca lo corta el proveedor.
  */
-import type { SaasOutreachChannel } from "@odentia/db/schema/admin-arm"
+import type { SaasOutreachChannel } from "@clinics/db/schema/admin-arm"
 
 export type ChannelFileKind = "imagen" | "audio" | "video" | "documento"
 
@@ -289,7 +289,7 @@ function outsideUrls(text: string, change: (part: string) => string): string {
 
 /**
  * Lo que sale por el canal de un texto escrito con las marcas de WhatsApp: el correo lo recibe
- * igual (lo dibuja `@odentia/mail/markdown`); WhatsApp pasa `**x**` a `*x*` y los enlaces de
+ * igual (lo dibuja `@shared/mail/markdown`); WhatsApp pasa `**x**` a `*x*` y los enlaces de
  * Markdown a «texto: dirección»; Instagram y Messenger, que no tienen formato, reciben el texto sin
  * marcas (`*x*`, `**x**`, `_x_`, `~x~`) y los enlaces igual. Las direcciones no se tocan.
  */

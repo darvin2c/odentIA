@@ -3,7 +3,7 @@
 // Las demos se crean con validateExternal:false (sin red) y se desactivan
 // explícitamente: requieren credenciales propias en la UI antes de usarse,
 // nunca aparecen en /usable ni el worker intenta enviar por ellas.
-import type { Db } from "@odentia/db"
+import type { Db } from "@clinics/db"
 import { createConnection, listConnections, setConnectionStatus } from "./connections.js"
 
 export async function seedChannels(

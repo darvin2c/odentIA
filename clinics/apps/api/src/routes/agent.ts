@@ -1,6 +1,6 @@
-import type { ModelChecker, PlatformLlm } from "@odentia/agent"
-import type { Db } from "@odentia/db"
-import { withOrgContext } from "@odentia/db"
+import type { ModelChecker, PlatformLlm } from "@clinics/agent"
+import type { Db } from "@clinics/db"
+import { withOrgContext } from "@clinics/db"
 import {
   AGENT_BASE_PRINCIPLES,
   AGENT_ROLE_IDS,
@@ -12,7 +12,7 @@ import {
   operationFillsOf,
   productAgentTexts,
   upsertAgentConfig,
-} from "@odentia/services"
+} from "@clinics/services"
 import { createClioPracticeRoute } from "./clio-practice.js"
 import { Hono } from "hono"
 import { z } from "zod"

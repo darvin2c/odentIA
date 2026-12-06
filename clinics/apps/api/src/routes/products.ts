@@ -1,5 +1,5 @@
-import { withOrgContext } from "@odentia/db"
-import { keepSignedOdontogramPaper } from "@odentia/services/dental"
+import { withOrgContext } from "@clinics/db"
+import { keepSignedOdontogramPaper } from "@clinics/services/dental"
 import { Hono } from "hono"
 import { createPatientOdontogramRoute } from "./dental/patient-odontogram.js"
 import { createPatientPeriodontalRoute } from "./dental/patient-periodontal.js"

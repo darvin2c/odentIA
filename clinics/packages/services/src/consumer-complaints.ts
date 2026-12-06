@@ -5,11 +5,11 @@
 // Es de la plataforma, no de una clínica: la hoja se guarda en tablas globales
 // que solo toca el rol owner (`0001_base_reglas.sql`). La API pública es la única que
 // escribe aquí y lo hace con `ownerDb.transaction`.
-import { isAdminRole } from "@odentia/auth/admin-permissions"
-import type { Db } from "@odentia/db"
-import { user } from "@odentia/db/schema/auth"
-import { consumerComplaint, consumerComplaintCounter } from "@odentia/db/schema/consumer-complaints"
-import { type MailTemplate, renderEmail } from "@odentia/mail"
+import { isAdminRole } from "@clinics/auth/admin-permissions"
+import type { Db } from "@clinics/db"
+import { user } from "@clinics/db/schema/auth"
+import { consumerComplaint, consumerComplaintCounter } from "@clinics/db/schema/consumer-complaints"
+import { type MailTemplate, renderEmail } from "@shared/mail"
 import { and, asc, count, desc, eq, ilike, or, type SQL, sql } from "drizzle-orm"
 import { z } from "zod"
 import { type AdminActor, writeAdminAudit } from "./admin-core.js"

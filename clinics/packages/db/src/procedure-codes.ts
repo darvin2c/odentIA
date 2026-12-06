@@ -21,7 +21,7 @@
  * plantillas `cpms:` de antes). Los históricos (snapshots en planes,
  * presupuestos y atenciones) no se tocan.
  *
- * Orden en CLI: `pnpm --filter @odentia/db migrate` → `seed:diagnoses` →
+ * Orden en CLI: `pnpm --filter @clinics/db migrate` → `seed:diagnoses` →
  * `seed:procedures`. Rol owner (bypasea RLS; el rol app solo lee). Los tests
  * lo invocan directo para no divergir del catálogo real.
  */
@@ -35,7 +35,7 @@ import {
   parseFinishControls,
   parsePatientGuide,
   parseSessionGapDays,
-} from "@odentia/clinical"
+} from "@clinics/clinical"
 import { notInArray, sql } from "drizzle-orm"
 import type { Db } from "./client.js"
 

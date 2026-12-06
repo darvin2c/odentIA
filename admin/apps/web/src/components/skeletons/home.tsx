@@ -4,7 +4,7 @@
  * en secciones; debajo, «Otras colas». Sin el bloque de cobros: lo de cobro
  * solo se dibuja si llega (soporte no lo recibe).
  */
-import { Skeleton } from "@odentia/ui"
+import { Skeleton } from "@shared/ui"
 import { PageLoading, ProductFilterSkeleton, TextBase, TextSm } from "./page-loading"
 
 /** Una sección de filas: su título por llegar y filas con el botón al lado. */

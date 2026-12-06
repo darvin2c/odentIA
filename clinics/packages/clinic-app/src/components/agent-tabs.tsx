@@ -1,4 +1,4 @@
-import { cn, ScrollArea, tabsListVariants, tabsTriggerClassName } from "@odentia/ui"
+import { cn, ScrollArea, tabsListVariants, tabsTriggerClassName } from "@shared/ui"
 import { useQuery } from "@tanstack/react-query"
 import { Link, useRouterState } from "@tanstack/react-router"
 import type { AgentOverview } from "../lib/agent"

@@ -1,5 +1,5 @@
-import { Input } from "@odentia/ui"
-import { withFieldGroup } from "@odentia/ui-patterns"
+import { Input } from "@shared/ui"
+import { withFieldGroup } from "@shared/ui-patterns"
 import type { SignatureRegistration } from "../../lib/encounters"
 
 const EMPTY_REGISTRATION: SignatureRegistration = {

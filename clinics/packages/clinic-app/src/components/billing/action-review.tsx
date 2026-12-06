@@ -5,8 +5,8 @@
  * condiciones comerciales (ADR 0074); lo demás lo revisa odentIA y se sigue en
  * Soporte. Lo decide el servidor: esta pantalla solo dice lo que puede pasar.
  */
-import { cn, FieldLabel, RadioGroup, RadioGroupItem, toast } from "@odentia/ui"
-import { FormDrawer, useAppForm, useFormSurface } from "@odentia/ui-patterns"
+import { cn, FieldLabel, RadioGroup, RadioGroupItem, toast } from "@shared/ui"
+import { FormDrawer, useAppForm, useFormSurface } from "@shared/ui-patterns"
 import { useStore } from "@tanstack/react-form"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { useEffect } from "react"

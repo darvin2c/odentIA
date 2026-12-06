@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { DetailDrawer } from "@odentia/ui-patterns"
+import { DetailDrawer } from "@shared/ui-patterns"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import { useState } from "react"

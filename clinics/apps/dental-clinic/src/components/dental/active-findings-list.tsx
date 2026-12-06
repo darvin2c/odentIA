@@ -1,7 +1,7 @@
-import { activeFindingsAsOf, findingByVariant, type OdontogramStandardProfile, surfaceLabel } from "@odentia/dental"
-import { Button } from "@odentia/ui"
-import { groupFindings } from "@odentia/clinic-app/lib/site-findings"
-import { diagnosisCodeLabel } from "@odentia/clinical"
+import { activeFindingsAsOf, findingByVariant, type OdontogramStandardProfile, surfaceLabel } from "@clinics/dental"
+import { Button } from "@shared/ui"
+import { groupFindings } from "@clinics/clinic-app/lib/site-findings"
+import { diagnosisCodeLabel } from "@clinics/clinical"
 import { findingTeeth, type OdontogramEntry, teethPhrase } from "../../lib/dental/odontogram"
 import { officialAbbreviation } from "./odontogram-notation"
 

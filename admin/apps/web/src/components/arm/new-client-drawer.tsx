@@ -11,9 +11,9 @@
  * quien escribió (`initial`) y, al guardarlo, liga el correo (`onCreated`);
  * si era una que ya existía, «Es esta: ligar el correo» la usa.
  */
-import { CLINICAL_PRODUCTS, type ClinicalProduct, productWords } from "@odentia/clinical"
-import { Button, toast } from "@odentia/ui"
-import { ToggleGroup, ToggleGroupItem } from "@odentia/ui/components/toggle-group"
+import { CLINICAL_PRODUCTS, type ClinicalProduct, productWords } from "@clinics/clinical"
+import { Button, toast } from "@shared/ui"
+import { ToggleGroup, ToggleGroupItem } from "@shared/ui/components/toggle-group"
 import {
   AgentMark,
   AgentSurface,
@@ -23,7 +23,7 @@ import {
   submitForm,
   useAppForm,
   useFormSurface,
-} from "@odentia/ui-patterns"
+} from "@shared/ui-patterns"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { useNavigate } from "@tanstack/react-router"
 import * as React from "react"

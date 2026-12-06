@@ -5,9 +5,9 @@
  * pasa a «resuelto» salvo que quien firma lo desmarque; y si nada sigue en curso,
  * vuelve para lo aceptado sin empezar (la corona), no a un control genérico.
  */
-import { withOrgContext } from "@odentia/db"
-import { encounterDiagnosis, serviceCatalog, treatmentPlanItem } from "@odentia/db/schema/clinical"
-import { odontogramEntry } from "@odentia/db/schema/dental"
+import { withOrgContext } from "@clinics/db"
+import { encounterDiagnosis, serviceCatalog, treatmentPlanItem } from "@clinics/db/schema/clinical"
+import { odontogramEntry } from "@clinics/db/schema/dental"
 import { and, eq, inArray } from "drizzle-orm"
 import { expect, it } from "vitest"
 import { clinicalFixture, seedDiagnosisCodes } from "../clinical-test-fixture.js"

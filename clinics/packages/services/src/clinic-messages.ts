@@ -5,11 +5,11 @@ import {
   type ProviderTemplate,
   type TemplateCategory,
   type TemplateStatus,
-} from "@odentia/channels"
-import type { Db } from "@odentia/db"
-import { type ClinicalProduct, formatMoney } from "@odentia/clinical"
-import { member, user } from "@odentia/db/schema/auth"
-import { automationRule } from "@odentia/db/schema/automation"
+} from "@shared/channels"
+import type { Db } from "@clinics/db"
+import { type ClinicalProduct, formatMoney } from "@clinics/clinical"
+import { member, user } from "@clinics/db/schema/auth"
+import { automationRule } from "@clinics/db/schema/automation"
 import {
   channelConnection,
   channelTemplate,
@@ -18,8 +18,8 @@ import {
   contact,
   conversation,
   message,
-} from "@odentia/db/schema/crm"
-import { auditEvent, branch, orgProfile } from "@odentia/db/schema/org"
+} from "@clinics/db/schema/crm"
+import { auditEvent, branch, orgProfile } from "@clinics/db/schema/org"
 import { and, asc, desc, eq, gt, inArray, isNotNull, isNull, ne, notInArray, sql } from "drizzle-orm"
 import { templateTitle } from "./message-words.js"
 import {

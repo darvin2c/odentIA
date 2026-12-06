@@ -1,4 +1,4 @@
-import { cn, ScrollArea } from "@odentia/ui"
+import { cn, ScrollArea } from "@shared/ui"
 import { CheckIcon } from "lucide-react"
 
 /**

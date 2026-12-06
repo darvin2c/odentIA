@@ -1,4 +1,4 @@
-import { Alert, AlertDescription, AlertTitle, Button, cn } from "@odentia/ui"
+import { Alert, AlertDescription, AlertTitle, Button, cn } from "@shared/ui"
 import { common } from "./common.js"
 
 export interface ApiErrorShape {

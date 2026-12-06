@@ -1,4 +1,4 @@
-import { Button } from "@odentia/ui"
+import { Button } from "@shared/ui"
 import {
   FormDrawer,
   LoadingState,
@@ -10,7 +10,7 @@ import {
   useFormSurface,
   useScheduleNow,
   zonedDateOf,
-} from "@odentia/ui-patterns"
+} from "@shared/ui-patterns"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { useMemo, useState } from "react"
 import {

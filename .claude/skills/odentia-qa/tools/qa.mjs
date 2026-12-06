@@ -84,7 +84,7 @@ if (cmd === "start") {
   writeState(s)
   const chrome = process.env.QA_CHROME || chromium.executablePath()
   if (!fs.existsSync(chrome)) {
-    console.error(`no está el Chromium de Playwright (${chrome}): pnpm --filter @odentia/e2e exec playwright install chromium`)
+    console.error(`no está el Chromium de Playwright (${chrome}): pnpm --filter @clinics/e2e exec playwright install chromium`)
     process.exit(2)
   }
   const child = spawn(

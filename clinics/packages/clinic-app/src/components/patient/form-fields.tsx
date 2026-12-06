@@ -14,8 +14,8 @@ import {
   SelectTrigger,
   SelectValue,
   Textarea,
-} from "@odentia/ui"
-import { DatePickerButton, RadioChips, useFieldContext, useFieldControl } from "@odentia/ui-patterns"
+} from "@shared/ui"
+import { DatePickerButton, RadioChips, useFieldContext, useFieldControl } from "@shared/ui-patterns"
 import { useId } from "react"
 import type { FormFieldDef, FormSchemaDef } from "../../lib/clinical-forms"
 import { FirmaPad, FirmaView } from "./firma-pad"

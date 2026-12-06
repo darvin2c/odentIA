@@ -1,5 +1,5 @@
-import { type Db, type DemoTaskPayload, withOrgContext } from "@odentia/db"
-import { auditEvent } from "@odentia/db/schema/org"
+import { type Db, type DemoTaskPayload, withOrgContext } from "@clinics/db"
+import { auditEvent } from "@clinics/db/schema/org"
 import { sql } from "drizzle-orm"
 
 export interface DemoTaskMessage {

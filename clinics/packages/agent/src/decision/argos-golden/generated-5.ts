@@ -10,7 +10,7 @@
  * quien lo armó. Un plan sigue abierto mientras le queda algo aceptado por
  * hacer; lo de los planes es a hoy.
  */
-import { addDays, agendaMinutes, budgetAwaitsAnswerSql, budgetLineUnitsSql, budgetValueOptionSql, dayStart, getReportList, reportDayOf, upcomingWork } from "@odentia/services"
+import { addDays, agendaMinutes, budgetAwaitsAnswerSql, budgetLineUnitsSql, budgetValueOptionSql, dayStart, getReportList, reportDayOf, upcomingWork } from "@clinics/services"
 import { type SQL, sql } from "drizzle-orm"
 import type { GoldenHelpers, GoldenSolvers } from "./helpers.js"
 import { monthLabel } from "./trends.js"

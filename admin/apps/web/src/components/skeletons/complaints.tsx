@@ -1,5 +1,5 @@
 /** Libro de Reclamaciones (`routes/_app/complaints.tsx`): cifras, filtros y tabla. */
-import { DataTableSkeleton } from "@odentia/ui-patterns"
+import { DataTableSkeleton } from "@shared/ui-patterns"
 import { ControlSkeleton, KpiSkeleton, PageLoading } from "./page-loading"
 
 export function ComplaintsKpisSkeleton() {

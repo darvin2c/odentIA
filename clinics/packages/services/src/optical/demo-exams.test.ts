@@ -1,4 +1,4 @@
-import { parseEyeExam, referralSigns } from "@odentia/optical"
+import { parseEyeExam, referralSigns } from "@clinics/optical"
 import { describe, expect, it } from "vitest"
 import { DEMO_COUNTRIES } from "../demo-recipes.js"
 import { generator } from "../seed-reports.js"

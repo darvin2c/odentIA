@@ -4,9 +4,9 @@
  * clínica, odentIA en celeste, latidIA en lila y vistIA en verde. Va como un punto con su nombre,
  * nunca como pastilla, para no confundirse con los estados.
  */
-import { CLINICAL_PRODUCTS, type ClinicalProduct, isClinicalProduct, productWords } from "@odentia/clinical"
-import { cn } from "@odentia/ui"
-import { ToggleGroup, ToggleGroupItem } from "@odentia/ui/components/toggle-group"
+import { CLINICAL_PRODUCTS, type ClinicalProduct, isClinicalProduct, productWords } from "@clinics/clinical"
+import { cn } from "@shared/ui"
+import { ToggleGroup, ToggleGroupItem } from "@shared/ui/components/toggle-group"
 import { useQuery } from "@tanstack/react-query"
 import { z } from "zod"
 import { api } from "../lib/api"

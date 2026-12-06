@@ -3,7 +3,7 @@
  * reglas de largo de cada canal, la lista con «- » y la diferencia palabra por palabra que muestra
  * «Mejorar con Kairós». Sin React, para probarlo solo.
  *
- * Las marcas son las de WhatsApp, las mismas que el correo dibuja (`@odentia/mail/markdown`):
+ * Las marcas son las de WhatsApp, las mismas que el correo dibuja (`@shared/mail/markdown`):
  * `*negrita*` (y `**negrita**`), `_cursiva_`, `~tachado~`, `[texto](https://…)` y las listas.
  */
 

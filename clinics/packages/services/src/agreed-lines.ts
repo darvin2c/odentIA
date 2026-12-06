@@ -1,5 +1,5 @@
-import type { Db } from "@odentia/db"
-import { treatmentBudget, treatmentBudgetItem } from "@odentia/db/schema/clinical"
+import type { Db } from "@clinics/db"
+import { treatmentBudget, treatmentBudgetItem } from "@clinics/db/schema/clinical"
 import { and, desc, eq, inArray, sql } from "drizzle-orm"
 
 type BudgetLine = typeof treatmentBudgetItem.$inferSelect

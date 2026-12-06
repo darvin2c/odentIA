@@ -7,7 +7,7 @@ import {
   RadioGroup,
   RadioGroupItem,
   toast,
-} from "@odentia/ui"
+} from "@shared/ui"
 import {
   ConfirmDialog,
   ErrorState,
@@ -17,7 +17,7 @@ import {
   submitErrorMessage,
   useAppForm,
   useFormSurface,
-} from "@odentia/ui-patterns"
+} from "@shared/ui-patterns"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { Link, useNavigate, useSearch } from "@tanstack/react-router"
 import { Camera, Check, Copy, ExternalLink, MessageCircle, MessagesSquare } from "lucide-react"

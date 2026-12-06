@@ -8,9 +8,9 @@
  * reemplazada, bloqueada o inválida, responde lo mismo. El mensaje queda encolado.
  */
 import { randomUUID } from "node:crypto"
-import type { Db } from "@odentia/db"
-import { patientDataRequest, patientRecordDownload } from "@odentia/db/schema/clinical"
-import { channelConnection, contact, message } from "@odentia/db/schema/crm"
+import type { Db } from "@clinics/db"
+import { patientDataRequest, patientRecordDownload } from "@clinics/db/schema/clinical"
+import { channelConnection, contact, message } from "@clinics/db/schema/crm"
 import { and, eq } from "drizzle-orm"
 import { afterAll, beforeAll, expect, it } from "vitest"
 import { issuePersonalLink } from "./booking-links.js"

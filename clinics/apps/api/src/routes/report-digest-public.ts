@@ -1,5 +1,5 @@
-import { withOrgContext } from "@odentia/db"
-import { getReportDigest, readReportDigestToken, setReportDigest } from "@odentia/services"
+import { withOrgContext } from "@clinics/db"
+import { getReportDigest, readReportDigestToken, setReportDigest } from "@clinics/services"
 import { sql } from "drizzle-orm"
 import { Hono } from "hono"
 import { errorBody } from "../lib/error.js"

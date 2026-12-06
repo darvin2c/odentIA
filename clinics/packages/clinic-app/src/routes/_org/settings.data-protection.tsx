@@ -1,5 +1,5 @@
-import { ScrollArea } from "@odentia/ui"
-import { PageHeader, SkeletonRegion } from "@odentia/ui-patterns"
+import { ScrollArea } from "@shared/ui"
+import { PageHeader, SkeletonRegion } from "@shared/ui-patterns"
 import { useQuery } from "@tanstack/react-query"
 import { createFileRoute, Link } from "@tanstack/react-router"
 import { Download } from "lucide-react"

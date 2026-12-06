@@ -1,5 +1,5 @@
-import { Button, toast } from "@odentia/ui"
-import { submitErrorMessage } from "@odentia/ui-patterns"
+import { Button, toast } from "@shared/ui"
+import { submitErrorMessage } from "@shared/ui-patterns"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { useId, useRef, useState } from "react"
 import {

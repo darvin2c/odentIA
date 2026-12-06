@@ -1,6 +1,6 @@
-import type { ClinicalProduct } from "@odentia/clinical"
-import type { Db } from "@odentia/db"
-import { saasDemo } from "@odentia/db/schema/admin-demos"
+import type { ClinicalProduct } from "@clinics/clinical"
+import type { Db } from "@clinics/db"
+import { saasDemo } from "@clinics/db/schema/admin-demos"
 import {
   type AppContractSender,
   advanceDemo,
@@ -17,7 +17,7 @@ import {
   failStaleDemos,
   purgeDemoOrganization,
   syncClinicHosts,
-} from "@odentia/services"
+} from "@clinics/services"
 import { eq, sql } from "drizzle-orm"
 
 /**

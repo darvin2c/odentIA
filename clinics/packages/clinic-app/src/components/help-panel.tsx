@@ -1,4 +1,4 @@
-import { HelpButton } from "@odentia/ui-patterns/help"
+import { HelpButton } from "@shared/ui-patterns/help"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { ADMIN_NAME, useReceptionName, withReceptionName } from "../lib/agent-names"
 import { apiFetch } from "../lib/api"
@@ -10,7 +10,7 @@ import { casesEnvelope, SupportCasesSection } from "./support-cases"
 
 /**
  * La Ayuda de las clínicas: el panel común de todas las apps (`HelpButton` de
- * `@odentia/ui-patterns`) con lo de la clínica: su servidor, el nombre de su
+ * `@shared/ui-patterns`) con lo de la clínica: su servidor, el nombre de su
  * recepción, sus casos con soporte, Argos para las cifras y quién da acceso a soporte.
  */
 export function ClinicHelpButton({ className }: { className?: string } = {}) {

@@ -1,5 +1,5 @@
-import { CONSENT_PERSONAL_RISKS_LABEL, CONSENT_SECTION_LABELS, type ConsentDocumentSections } from "@odentia/clinical"
-import { cn } from "@odentia/ui"
+import { CONSENT_PERSONAL_RISKS_LABEL, CONSENT_SECTION_LABELS, type ConsentDocumentSections } from "@clinics/clinical"
+import { cn } from "@shared/ui"
 import { type ReactNode, type Ref, useId } from "react"
 import type { ConsentLetterhead } from "../../lib/clinical-forms"
 

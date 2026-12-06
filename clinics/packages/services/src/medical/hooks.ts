@@ -1,11 +1,11 @@
-import { isDiagnosisSystem, MEDICAL_WITHOUT_DISEASE } from "@odentia/clinical"
+import { isDiagnosisSystem, MEDICAL_WITHOUT_DISEASE } from "@clinics/clinical"
 import {
   MEDICAL_CONSENT_TEMPLATES,
   MEDICAL_IMAGING_TYPES,
   MEDICAL_PLAN_PHASE,
   MEDICAL_VITAL_KEYS,
   medicalDiagnosisPattern,
-} from "@odentia/medical"
+} from "@clinics/medical"
 import { NO_PRODUCT_HOOKS, type ProductHooks } from "../product-hooks.js"
 import { medicalCatalog } from "./catalog.js"
 import { MEDICAL_DICTATION } from "./dictation.js"

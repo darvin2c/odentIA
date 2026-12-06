@@ -1,4 +1,4 @@
-// Barrel público de @odentia/ui.
+// Barrel público de @shared/ui.
 // Los componentes se instalan SOLO vía `shadcn add` (ver components.json); este
 // archivo se mantiene a mano: cada `shadcn add` que se quiera consumir vía
 // barrel añade aquí una línea. Subpath exports ("./components/*", "./lib/*",

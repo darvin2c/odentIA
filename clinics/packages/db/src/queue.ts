@@ -1,4 +1,4 @@
-import type { NormalizedInbound } from "@odentia/channels"
+import type { NormalizedInbound } from "@shared/channels"
 import { sql } from "drizzle-orm"
 import type { Db } from "./client.js"
 

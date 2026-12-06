@@ -1,13 +1,13 @@
 /**
  * El formato básico de un correo que escribe el equipo (responder y
  * «Escribir» por correo): negrita, cursiva, enlaces y listas, con las mismas
- * reglas que el envío (`@odentia/mail/markdown`). Los botones solo escriben
+ * reglas que el envío (`@shared/mail/markdown`). Los botones solo escriben
  * las marcas en el texto, así que escribirlas a mano da lo mismo; «Vista
  * previa» lo muestra como le llega al cliente. Se dibuja con elementos de
  * React, nunca con HTML: nada de lo escrito se vuelve código.
  */
-import { type MarkdownBlock, type MarkdownInline, parseMarkdown } from "@odentia/mail/markdown"
-import { Button } from "@odentia/ui"
+import { type MarkdownBlock, type MarkdownInline, parseMarkdown } from "@shared/mail/markdown"
+import { Button } from "@shared/ui"
 import { Bold, Eye, EyeOff, Italic, Link2 } from "lucide-react"
 import { Fragment, type ReactNode, useState } from "react"
 

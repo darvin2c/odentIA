@@ -12,7 +12,7 @@ import {
   storeReturnRule,
   storeSupportAccess,
 } from "@gestoria/db"
-import type { AccountState } from "@odentia/contract"
+import type { AccountState } from "@shared/contract"
 import { and, eq, isNull } from "drizzle-orm"
 import { saveState } from "./contract.js"
 import { recomputeStoreIn } from "./customer-groups.js"

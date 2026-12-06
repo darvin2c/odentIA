@@ -5,7 +5,7 @@
  * respuesta viene en la moneda del negocio, con las otras monedas en `others`;
  * el servidor decide permisos, importes y estados.
  */
-import { currencyFractionDigits, formatMoney } from "@odentia/clinical"
+import { currencyFractionDigits, formatMoney } from "@clinics/clinical"
 import { apiFetch } from "./api"
 import { amountFromCents } from "./workspace"
 

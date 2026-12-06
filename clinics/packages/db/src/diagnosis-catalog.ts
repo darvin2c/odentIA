@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs"
 import { dirname, join } from "node:path"
 import { fileURLToPath } from "node:url"
-import { type DiagnosisSystemKey, diagnosisSearchText } from "@odentia/clinical"
+import { type DiagnosisSystemKey, diagnosisSearchText } from "@clinics/clinical"
 import { and, eq, inArray, sql } from "drizzle-orm"
 import type { Db } from "./client.js"
 import {

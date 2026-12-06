@@ -1,15 +1,15 @@
-import { brandPaperInk } from "@odentia/clinical"
-import type { Db } from "@odentia/db"
-import { organization } from "@odentia/db/schema/auth"
+import { brandPaperInk } from "@clinics/clinical"
+import type { Db } from "@clinics/db"
+import { organization } from "@clinics/db/schema/auth"
 import {
   encounter,
   encounterPlanItem,
   encounterSite,
   patient,
   treatmentPlanItem,
-} from "@odentia/db/schema/clinical"
-import { odontogramAssessment, odontogramEntry, planItemFinding } from "@odentia/db/schema/dental"
-import { auditEvent, branch, orgProfile } from "@odentia/db/schema/org"
+} from "@clinics/db/schema/clinical"
+import { odontogramAssessment, odontogramEntry, planItemFinding } from "@clinics/db/schema/dental"
+import { auditEvent, branch, orgProfile } from "@clinics/db/schema/org"
 import {
   activeFindingsAsOf,
   type ClosingOdontogramPurpose,
@@ -23,7 +23,7 @@ import {
   MANUAL_SIGNED_ODONTOGRAM_PURPOSES,
   type SignedOdontogramPurpose,
   toothSiteCode,
-} from "@odentia/dental"
+} from "@clinics/dental"
 import { and, asc, desc, eq, inArray, isNull, notInArray, or, sql } from "drizzle-orm"
 import { branchAddressColumns, branchAddressWriter } from "../branches.js"
 import { requireDraftLink } from "../clinical.js"
@@ -67,7 +67,7 @@ async function audit(
 // Numeración FDI y nomenclatura de la NTS 188 en todos los países; las siglas
 // y el odontograma firmado solo en clínicas de Perú. La variante es opcional en
 // todos (17 nov)
-// (`orgDentalProfile`, ADR 0036 y 0079). La validación vive en `@odentia/clinical`
+// (`orgDentalProfile`, ADR 0036 y 0079). La validación vive en `@clinics/clinical`
 // (fail closed: condición desconocida, anatomía incompatible o datos
 // faltantes = error); el servicio añade tenant, paciente, atención y CIE-10.
 // Los hallazgos solo se registran dentro de una atención en borrador: así los

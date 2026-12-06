@@ -1,4 +1,4 @@
-import { Button, buttonVariants, toast } from "@odentia/ui"
+import { Button, buttonVariants, toast } from "@shared/ui"
 import {
   ConfirmDialog,
   DetailDrawer,
@@ -11,7 +11,7 @@ import {
   useAppForm,
   useFormSubmitError,
   SkeletonRegion,
-} from "@odentia/ui-patterns"
+} from "@shared/ui-patterns"
 import { useStore } from "@tanstack/react-form"
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { Link, createFileRoute } from "@tanstack/react-router"

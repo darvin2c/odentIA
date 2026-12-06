@@ -1,7 +1,7 @@
 // Genera `src/logos.ts`: el logotipo y el isotipo en PNG, a tres veces su tamaño
 // en el correo, para adjuntarlos por `cid`. Gmail y Outlook no muestran SVG y una
 // imagen remota se bloquea hasta que la persona la permite. Se corre a mano al
-// cambiar la marca: `pnpm --filter @odentia/mail logos`.
+// cambiar la marca: `pnpm --filter @shared/mail logos`.
 import { readFile, writeFile } from "node:fs/promises"
 import sharp from "sharp"
 

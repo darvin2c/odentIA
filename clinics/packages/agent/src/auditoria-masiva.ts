@@ -30,10 +30,10 @@
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { ChatOpenAI } from "@langchain/openai"
-import { buildWebchatInbound, newWebchatSessionId } from "@odentia/channels"
-import { createAppDb, createOwnerDb, sendInboundMessage, withOrgContext } from "@odentia/db"
-import { contactIdentity, conversation, inboundEvent, message } from "@odentia/db/schema/crm"
-import { createConnection, ensureClinicWebchatConnection, secretsKeyFromEnv, upsertAgentConfig } from "@odentia/services"
+import { buildWebchatInbound, newWebchatSessionId } from "@shared/channels"
+import { createAppDb, createOwnerDb, sendInboundMessage, withOrgContext } from "@clinics/db"
+import { contactIdentity, conversation, inboundEvent, message } from "@clinics/db/schema/crm"
+import { createConnection, ensureClinicWebchatConnection, secretsKeyFromEnv, upsertAgentConfig } from "@clinics/services"
 import { and, asc, eq, gt } from "drizzle-orm"
 
 const env = process.env
@@ -74,7 +74,7 @@ async function demoOrg(): Promise<{ org: string; owner: string }> {
        from saas_demo d where d.product = 'optical' and d.status = 'lista' and d.organization_id is not null
       order by d.ready_at desc nulls last limit 1` as never,
   )
-  if (!row?.org || !row.owner) throw new Error("No hay una óptica de demo lista: corre la semilla (pnpm --filter @odentia/services seed:dev)")
+  if (!row?.org || !row.owner) throw new Error("No hay una óptica de demo lista: corre la semilla (pnpm --filter @clinics/services seed:dev)")
   return { org: row.org, owner: row.owner }
 }
 const found = DEMO.org && DEMO.owner ? { org: DEMO.org, owner: DEMO.owner } : await demoOrg()

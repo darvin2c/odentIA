@@ -2,7 +2,7 @@
 // presupuesto): tu consulta, su celular y tu tablero, lado a lado. Avanza cuando la persona toca, no
 // solo. Lo que dice es lo que hace la app:
 // - Clío propone la resina con la incrustación como alternativa; las opciones salen al confirmar
-//   (`confirmPlanChoice` en @odentia/services).
+//   (`confirmPlanChoice` en @clinics/services).
 // - Los precios son los del tarifario; el motivo se pide solo al bajar un precio (`adjustBudgetLines`).
 // - Al cerrar, «¿Enviárselo ahora?» y sale la plantilla «Presupuesto listo» con «Ver y responder»
 //   (`BUDGET_READY_MESSAGE`).

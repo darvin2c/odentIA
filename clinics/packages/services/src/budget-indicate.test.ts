@@ -3,7 +3,7 @@
  * indica con un borrador a la vista entra ya en él, con la misma operación que al firmar; lo de
  * otra pieza va en todas las opciones, y lo de una pieza con caminos espera a que se diga en cuál.
  */
-import { encounter, serviceCatalog } from "@odentia/db/schema/clinical"
+import { encounter, serviceCatalog } from "@clinics/db/schema/clinical"
 import { sql } from "drizzle-orm"
 import { expect, it } from "vitest"
 import { placeBudgetPath } from "./budget-paths.js"

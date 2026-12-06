@@ -1,7 +1,7 @@
 /**
  * Medición de lo que escribe Kairós para Administración (ADR 0196). Uso:
  *
- *   pnpm --filter @odentia/agent eval:kairos-escribe [-- --casos=id1,id2] [--repeticiones=N] [--sin-juez] [--file=eval/kairos-escribe.json] [--salida=ruta.json]
+ *   pnpm --filter @clinics/agent eval:kairos-escribe [-- --casos=id1,id2] [--repeticiones=N] [--sin-juez] [--file=eval/kairos-escribe.json] [--salida=ruta.json]
  *
  * Parte A, «Mejorar con Kairós»: corre el escritor real (`createKairosWriter`, con
  * `AGENT_MODEL` y la clave `LLM_OPENAI_API_KEY`) sobre los mensajes del banco, con
@@ -53,7 +53,7 @@ import {
   type KairosImproveResult,
   kairosAllowedFact,
   limaDate,
-} from "@odentia/services"
+} from "@clinics/services"
 import { AI_PRICES, costMicrosOf } from "./ai-usage.js"
 import {
   createKairosWriter,

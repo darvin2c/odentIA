@@ -1,4 +1,4 @@
-import type { Db } from "@odentia/db"
+import type { Db } from "@clinics/db"
 import { type SQL, type SQLWrapper, sql } from "drizzle-orm"
 import { NEUTRAL_TIMEZONE } from "./locale.js"
 

@@ -1,5 +1,5 @@
-import { Button, Slider } from "@odentia/ui"
-import { LoadingState } from "@odentia/ui-patterns"
+import { Button, Slider } from "@shared/ui"
+import { LoadingState } from "@shared/ui-patterns"
 import { useEffect, useId, useRef, useState } from "react"
 import { cbctNifti } from "../../lib/cbct-nifti"
 import type { CbctVolume, WindowLevel } from "../../lib/cbct-volume"

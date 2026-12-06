@@ -9,8 +9,8 @@ import {
   AlertDialogTitle,
   Button,
   toast,
-} from "@odentia/ui"
-import { submitErrorMessage } from "@odentia/ui-patterns"
+} from "@shared/ui"
+import { submitErrorMessage } from "@shared/ui-patterns"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { useNavigate } from "@tanstack/react-router"
 import { History } from "lucide-react"

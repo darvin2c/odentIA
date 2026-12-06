@@ -1,10 +1,10 @@
-import type { ClinicalProduct } from "@odentia/clinical"
-import type { Db } from "@odentia/db"
-import { agentProposal, agentRunLedger } from "@odentia/db/schema/agent"
-import { appointment } from "@odentia/db/schema/agenda"
-import { user } from "@odentia/db/schema/auth"
-import { encounter, encounterDictationSuggestion, patientContact } from "@odentia/db/schema/clinical"
-import { channelConnection, contact, conversation } from "@odentia/db/schema/crm"
+import type { ClinicalProduct } from "@clinics/clinical"
+import type { Db } from "@clinics/db"
+import { agentProposal, agentRunLedger } from "@clinics/db/schema/agent"
+import { appointment } from "@clinics/db/schema/agenda"
+import { user } from "@clinics/db/schema/auth"
+import { encounter, encounterDictationSuggestion, patientContact } from "@clinics/db/schema/clinical"
+import { channelConnection, contact, conversation } from "@clinics/db/schema/crm"
 import {
   type SaasActionKind,
   type SaasActionTier,
@@ -12,7 +12,7 @@ import {
   saasActionReview,
   saasPlan,
   saasSubscription,
-} from "@odentia/db/schema/saas-billing"
+} from "@clinics/db/schema/saas-billing"
 import { and, asc, eq, gt, gte, inArray, isNotNull, isNull, lt, lte, or, sql } from "drizzle-orm"
 import { adminLineOf } from "./admin-lines.js"
 import { APPOINTMENT_NOTICE_KEYS } from "./automation-messages.js"

@@ -1,4 +1,4 @@
-import { type ClinicalProduct, isClinicalProduct } from "@odentia/clinical"
+import { type ClinicalProduct, isClinicalProduct } from "@clinics/clinical"
 export const BASE_DOMAIN = import.meta.env.VITE_BASE_DOMAIN as string
 /**
  * Puerto del proxy cuando no es el estándar (dev detrás de portless en 443 no

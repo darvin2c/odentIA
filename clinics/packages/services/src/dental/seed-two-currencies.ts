@@ -5,7 +5,7 @@
  * operaciones de verdad. Solo esta demo: Clínica Norte, latidIA y las clínicas de
  * examen siguen con una moneda (la de dólares se arma en `exam-two-currencies.ts`).
  */
-import type { Db } from "@odentia/db"
+import type { Db } from "@clinics/db"
 import { createBudget, deliverBudget } from "../budgets.js"
 import { createEncounter } from "../encounters.js"
 import { createExpense, payPurchaseOrder } from "../finance.js"

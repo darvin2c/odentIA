@@ -4,7 +4,7 @@
  * liquidar y pagar. Lo ve y lo cambia quien administra las comisiones (`commissions.write`); el
  * servidor lo comprueba otra vez. `?profesional=` lleva a la tarjeta de esa persona.
  */
-import { EmptyState, ErrorState, PageHeader, SkeletonRegion } from "@odentia/ui-patterns"
+import { EmptyState, ErrorState, PageHeader, SkeletonRegion } from "@shared/ui-patterns"
 import { useQuery } from "@tanstack/react-query"
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router"
 import { Settings } from "lucide-react"

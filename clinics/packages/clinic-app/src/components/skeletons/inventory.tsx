@@ -4,8 +4,8 @@
  * pantalla real mientras espera; la pestaña entera, la ruta.
  */
 import { ParamTabs } from "./param-tabs"
-import { ScrollArea, Skeleton, TabsContent, TabsList, TabsTrigger } from "@odentia/ui"
-import { ViewTabs } from "@odentia/ui-patterns"
+import { ScrollArea, Skeleton, TabsContent, TabsList, TabsTrigger } from "@shared/ui"
+import { ViewTabs } from "@shared/ui-patterns"
 import { useQueryClient } from "@tanstack/react-query"
 import { useCan } from "../../lib/crm"
 import { appWords } from "../../lib/product-words"

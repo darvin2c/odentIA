@@ -4,8 +4,8 @@ import {
   DropdownMenuItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
-} from "@odentia/ui"
-import { Brand, PersonAvatar, SideDockProvider, SideDockSlot } from "@odentia/ui-patterns"
+} from "@shared/ui"
+import { Brand, PersonAvatar, SideDockProvider, SideDockSlot } from "@shared/ui-patterns"
 import { useQuery } from "@tanstack/react-query"
 import { Link } from "@tanstack/react-router"
 import { ChevronLeft, CircleHelp, KeyRound, LogOut, ShieldCheck, UserRound } from "lucide-react"

@@ -1,4 +1,4 @@
-import { findingDefinition } from "@odentia/dental"
+import { findingDefinition } from "@clinics/dental"
 import { describe, expect, it } from "vitest"
 import { variantChipLabel } from "./odontogram-notation"
 

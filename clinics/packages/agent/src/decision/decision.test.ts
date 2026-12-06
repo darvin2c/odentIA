@@ -7,7 +7,7 @@ import { expect, it } from "vitest"
 import { createBaselineDecisionModel } from "./baseline.js"
 import { createFakeDecisionModel } from "./fake.js"
 import { createJevDecisionModel } from "./jev.js"
-import { agentTextsFor } from "@odentia/services"
+import { agentTextsFor } from "@clinics/services"
 import { triageOutcome, triageQuestions, triageState } from "./points.js"
 
 const TRIAGE_QUESTIONS = triageQuestions(agentTextsFor("dental"))

@@ -20,9 +20,9 @@ import {
   REFERRAL_KINDS,
   RESPONSIBILITY_KINDS,
   SEX_CODES,
-} from "@odentia/clinical"
-import { APPOINTMENT_STATUSES } from "@odentia/db/schema/agenda"
-import { FORM_RESPONSE_STATUSES } from "@odentia/db/schema/clinical-forms"
+} from "@clinics/clinical"
+import { APPOINTMENT_STATUSES } from "@clinics/db/schema/agenda"
+import { FORM_RESPONSE_STATUSES } from "@clinics/db/schema/clinical-forms"
 import { sql } from "drizzle-orm"
 import { expect, it } from "vitest"
 import { FAMILY_RELATIONSHIPS } from "./clinical.js"

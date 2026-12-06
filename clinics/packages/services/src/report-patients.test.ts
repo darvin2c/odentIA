@@ -5,9 +5,9 @@
  * citas atendidas. Cada caso arma su propia clínica.
  */
 import { randomUUID } from "node:crypto"
-import { withOrgContext } from "@odentia/db"
-import { appointment, scheduleRoom } from "@odentia/db/schema/agenda"
-import { user } from "@odentia/db/schema/auth"
+import { withOrgContext } from "@clinics/db"
+import { appointment, scheduleRoom } from "@clinics/db/schema/agenda"
+import { user } from "@clinics/db/schema/auth"
 import {
   clinicalFollowUp,
   encounter,
@@ -18,9 +18,9 @@ import {
   serviceCatalog,
   treatmentBudget,
   treatmentPlan,
-} from "@odentia/db/schema/clinical"
-import { channelConnection, contact, conversation, message } from "@odentia/db/schema/crm"
-import { auditEvent, branch, orgProfile } from "@odentia/db/schema/org"
+} from "@clinics/db/schema/clinical"
+import { channelConnection, contact, conversation, message } from "@clinics/db/schema/crm"
+import { auditEvent, branch, orgProfile } from "@clinics/db/schema/org"
 import { eq, sql } from "drizzle-orm"
 import { expect, it } from "vitest"
 import { createAppointment, setAppointmentStatus } from "./appointments.js"

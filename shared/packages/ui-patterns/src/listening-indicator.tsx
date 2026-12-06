@@ -1,4 +1,4 @@
-import { cn } from "@odentia/ui"
+import { cn } from "@shared/ui"
 import { useEffect, useState, type ComponentProps } from "react"
 
 export type ListeningState = "listening" | "paused"

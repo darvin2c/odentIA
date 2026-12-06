@@ -1,4 +1,4 @@
-import { metaFeaturePermissions as P } from "@odentia/channels"
+import { metaFeaturePermissions as P } from "@shared/channels"
 
 /** Lo que gestorIA necesita saber de cada conexión de la tienda con Meta. */
 export interface MetaConnectionScopes {

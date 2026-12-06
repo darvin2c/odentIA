@@ -5,11 +5,11 @@
  * sigue el estado del mensaje que informa el proveedor; el presupuesto sigue presentado.
  */
 import { randomUUID } from "node:crypto"
-import { type NormalizedStatus, whatsappCloudApiAdapter } from "@odentia/channels"
-import { channelConnection, contactIdentity, conversation, message } from "@odentia/db/schema/crm"
+import { type NormalizedStatus, whatsappCloudApiAdapter } from "@shared/channels"
+import { channelConnection, contactIdentity, conversation, message } from "@clinics/db/schema/crm"
 import { and, eq, sql } from "drizzle-orm"
 import { describe, expect, it } from "vitest"
-import { auditEvent } from "@odentia/db/schema/org"
+import { auditEvent } from "@clinics/db/schema/org"
 import { previewMessageRoute } from "./automation-routing.js"
 import { BUDGET_READY_MESSAGE_KEY } from "./automation-messages.js"
 import { budgetDeliveries, budgetDeliveryOf, budgetNotReachedSql, type BudgetSendFact } from "./budget-delivery.js"

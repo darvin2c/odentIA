@@ -1,4 +1,4 @@
-import { type ClinicalProduct, isClinicalProduct } from "@odentia/clinical"
+import { type ClinicalProduct, isClinicalProduct } from "@clinics/clinical"
 import { createIsomorphicFn } from "@tanstack/react-start"
 import { getRequestHeaders } from "@tanstack/react-start/server"
 

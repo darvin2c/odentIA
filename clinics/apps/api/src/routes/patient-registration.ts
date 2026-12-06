@@ -1,6 +1,6 @@
-import { registrationConfigSchema } from "@odentia/clinical"
-import { withOrgContext } from "@odentia/db"
-import { conversation } from "@odentia/db/schema/crm"
+import { registrationConfigSchema } from "@clinics/clinical"
+import { withOrgContext } from "@clinics/db"
+import { conversation } from "@clinics/db/schema/crm"
 import {
   clinicOriginOf,
   receptionHealthStatus,
@@ -19,7 +19,7 @@ import {
   sendPersonalLink,
   showPersonalLink,
   ServiceError,
-} from "@odentia/services"
+} from "@clinics/services"
 import { and, eq } from "drizzle-orm"
 import { type Context, Hono, type Next } from "hono"
 import { z } from "zod"

@@ -6,7 +6,7 @@ import {
   storeEvent,
   storeSupportAccess,
 } from "@gestoria/db"
-import type { AdminRequest } from "@odentia/contract"
+import type { AdminRequest } from "@shared/contract"
 import { and, desc, eq, gt, inArray, isNull, sql } from "drizzle-orm"
 import { z } from "zod"
 import type { StoreSeat } from "./permissions.js"

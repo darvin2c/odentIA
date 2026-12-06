@@ -9,14 +9,14 @@ import {
   ComboboxTrigger,
   cn,
   Input,
-} from "@odentia/ui"
+} from "@shared/ui"
 import {
   ErrorState,
   LoadingState,
   normalizeSearchText,
   SubmitButton,
   WizardSteps,
-} from "@odentia/ui-patterns"
+} from "@shared/ui-patterns"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { useNavigate } from "@tanstack/react-router"
 import { Check, CircleAlert, CircleCheck, XCircle } from "lucide-react"

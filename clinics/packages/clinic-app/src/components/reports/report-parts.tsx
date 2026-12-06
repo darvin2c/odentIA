@@ -4,8 +4,8 @@
  * son un apoyo visual: cada dato va también en texto, y mejor o peor se dice
  * con palabras y flecha, no solo con color.
  */
-import { Button, cn, toast } from "@odentia/ui"
-import { Sparkline, SubmitButton, submitErrorMessage } from "@odentia/ui-patterns"
+import { Button, cn, toast } from "@shared/ui"
+import { Sparkline, SubmitButton, submitErrorMessage } from "@shared/ui-patterns"
 import { useMutation } from "@tanstack/react-query"
 import { ArrowDown, ArrowUp, Download } from "lucide-react"
 import { type ReactNode, useId } from "react"

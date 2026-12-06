@@ -1,12 +1,12 @@
 import { createHash, randomBytes } from "node:crypto"
-import type { Db } from "@odentia/db"
-import { portalAccessLog, portalLink, portalSession } from "@odentia/db/schema/portal"
+import type { Db } from "@clinics/db"
+import { portalAccessLog, portalLink, portalSession } from "@clinics/db/schema/portal"
 import {
   portalGrant,
   portalPasskey,
   portalPolicy,
   portalVerification,
-} from "@odentia/db/schema/portal-access"
+} from "@clinics/db/schema/portal-access"
 import { and, eq, inArray } from "drizzle-orm"
 
 /**

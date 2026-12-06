@@ -1,4 +1,4 @@
-import { formatMoney, medicalLeaveWords, moneyTotalsText } from "@odentia/clinical"
+import { formatMoney, medicalLeaveWords, moneyTotalsText } from "@clinics/clinical"
 import {
   Badge,
   Button,
@@ -6,7 +6,7 @@ import {
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger,
-} from "@odentia/ui"
+} from "@shared/ui"
 import {
   DataRefreshMarker,
   DetailDrawer,
@@ -14,7 +14,7 @@ import {
   SkeletonRegion,
   SearchInput,
   useListSearch,
-} from "@odentia/ui-patterns"
+} from "@shared/ui-patterns"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { useRouter } from "@tanstack/react-router"
 import {

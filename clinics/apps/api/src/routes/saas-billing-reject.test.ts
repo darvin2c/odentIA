@@ -1,6 +1,6 @@
-import type { Db } from "@odentia/db"
-import type { Mailer } from "@odentia/mail"
-import type { Storage } from "@odentia/services"
+import type { Db } from "@clinics/db"
+import type { Mailer } from "@shared/mail"
+import type { Storage } from "@clinics/services"
 import type { Context, Next } from "hono"
 import { Hono } from "hono"
 import { expect, it, vi } from "vitest"
@@ -8,8 +8,8 @@ import { createSaasBillingRoute } from "./saas-billing.js"
 
 // El rechazo en sí lo prueba services: aquí se sustituye para ver qué audita la ruta.
 const service = vi.hoisted(() => ({ repeated: false, audited: [] as string[] }))
-vi.mock("@odentia/services", async (original) => ({
-  ...(await original<typeof import("@odentia/services")>()),
+vi.mock("@clinics/services", async (original) => ({
+  ...(await original<typeof import("@clinics/services")>()),
   rejectSaasReceipt: async () => ({ payment: { id: "pago-1", status: "rechazado" }, repeated: service.repeated }),
   writeAdminAudit: async (_tx: Db, _actor: unknown, entry: { action: string }) => {
     service.audited.push(entry.action)

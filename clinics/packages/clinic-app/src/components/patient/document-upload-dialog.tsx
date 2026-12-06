@@ -1,6 +1,6 @@
 import { productUi } from "../../product/product-ui"
 import { appWords } from "../../lib/product-words"
-import { isImageDocumentCategory } from "@odentia/clinical"
+import { isImageDocumentCategory } from "@clinics/clinical"
 import {
   Attachment,
   AttachmentAction,
@@ -17,7 +17,7 @@ import {
   SelectItem,
   SelectTrigger,
   SelectValue,
-} from "@odentia/ui"
+} from "@shared/ui"
 import {
   addSubmitErrors,
   type ApiErrorShape,
@@ -34,7 +34,7 @@ import {
   useFieldControl,
   useFormSurface,
   withForm,
-} from "@odentia/ui-patterns"
+} from "@shared/ui-patterns"
 import { type AnyFormApi, useStore } from "@tanstack/react-form"
 import { useQuery } from "@tanstack/react-query"
 import { FileText, X } from "lucide-react"

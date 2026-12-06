@@ -1,7 +1,7 @@
 /**
  * Calibración del umbral de urgencias en un consultorio (issue 229). Uso:
  *
- *   pnpm --filter @odentia/agent eval:urgencia-medica -- --provider=jev [--repeats=3] [--file=eval/urgencias-medicas.json]
+ *   pnpm --filter @clinics/agent eval:urgencia-medica -- --provider=jev [--repeats=3] [--file=eval/urgencias-medicas.json]
  *
  * Pasa cada mensaje por el modelo de decisión con las preguntas de latidIA y
  * toma la nota de urgencia (0 a 2). Las señales de alarma no dependen de esa
@@ -13,7 +13,7 @@
  */
 import { readFileSync } from "node:fs"
 import { resolve } from "node:path"
-import { agentTextsFor } from "@odentia/services"
+import { agentTextsFor } from "@clinics/services"
 import { hasAlarmSignal } from "../alarm.js"
 import { createDecisionModel, type DecisionProvider } from "../decision/index.js"
 import { triageQuestions, triageState } from "../decision/points.js"

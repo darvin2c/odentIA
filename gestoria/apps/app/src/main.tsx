@@ -1,12 +1,12 @@
 // Primero: lo que falta en navegadores antiguos, antes de que alguien lo use.
 import "./lib/compat"
-import { BrandProvider, Toaster } from "@odentia/ui"
+import { BrandProvider, Toaster } from "@shared/ui"
 import {
   AccessLinkPasswordGate,
   applyTheme,
   ErrorState,
   readStoredTheme,
-} from "@odentia/ui-patterns"
+} from "@shared/ui-patterns"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import {
   createRootRoute,

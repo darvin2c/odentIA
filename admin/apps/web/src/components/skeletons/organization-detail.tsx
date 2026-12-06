@@ -4,9 +4,9 @@
  * Equipo, Actividad y Carga). Pestañas e importes, los del rol de quien
  * mira, con la misma regla que la pantalla (`lib/organization-tabs.ts`).
  */
-import { ScrollArea, Skeleton, Tabs, TabsList, TabsTrigger } from "@odentia/ui"
+import { ScrollArea, Skeleton, Tabs, TabsList, TabsTrigger } from "@shared/ui"
 import { OrgLoadRecordSkeleton } from "../org-load-record"
-import { PageShell, SkeletonRegion } from "@odentia/ui-patterns"
+import { PageShell, SkeletonRegion } from "@shared/ui-patterns"
 import { getRouteApi } from "@tanstack/react-router"
 import type { JSX } from "react"
 import {

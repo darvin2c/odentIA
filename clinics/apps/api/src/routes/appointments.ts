@@ -1,4 +1,4 @@
-import { withOrgContext } from "@odentia/db"
+import { withOrgContext } from "@clinics/db"
 import {
   appointmentPatientId,
   appointmentReminderReach,
@@ -36,7 +36,7 @@ import {
   setProfessionalSchedule,
   updateAppointment,
   updateRoom,
-} from "@odentia/services"
+} from "@clinics/services"
 import { type Context, Hono, type Next } from "hono"
 import { z } from "zod"
 import { canAccess, orgContextOf } from "../lib/context.js"

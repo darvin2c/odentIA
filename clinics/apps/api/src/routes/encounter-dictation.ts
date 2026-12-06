@@ -1,5 +1,5 @@
-import { extractDictation, isProviderConfigError, meterAiUse, type PlatformLlm, reviewDictation } from "@odentia/agent"
-import { type Db, withOrgContext } from "@odentia/db"
+import { extractDictation, isProviderConfigError, meterAiUse, type PlatformLlm, reviewDictation } from "@clinics/agent"
+import { type Db, withOrgContext } from "@clinics/db"
 import {
   assertClioCanListen,
   clioListenBlock,
@@ -43,8 +43,8 @@ import {
   unusedOnce,
   undoDictationVoiceCorrection,
   updateDictationSuggestion,
-} from "@odentia/services"
-import type { DictationUnusedItem } from "@odentia/db/schema/clinical"
+} from "@clinics/services"
+import type { DictationUnusedItem } from "@clinics/db/schema/clinical"
 import { Hono } from "hono"
 import { z } from "zod"
 import { orgContextOf } from "../lib/context.js"

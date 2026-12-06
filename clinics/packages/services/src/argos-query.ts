@@ -6,7 +6,7 @@
  * clínica y nadie fuera del rol app puede cambiar `app.org_id`); el revisor es
  * una defensa más y la forma de decirle al modelo qué corregir.
  */
-import type { Db } from "@odentia/db"
+import type { Db } from "@clinics/db"
 import { sql } from "drizzle-orm"
 import { ARGOS_CATALOG, type ArgosKey } from "./argos-catalog.js"
 

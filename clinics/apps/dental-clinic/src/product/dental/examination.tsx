@@ -2,9 +2,9 @@ import {
   type ExaminationFieldsProps,
   type ProductExaminationUi,
   subFieldError,
-} from "@odentia/clinic-app/product/product-ui"
-import { CORE_VITAL_KEYS } from "@odentia/clinical"
-import { dentalExamLines } from "@odentia/dental"
+} from "@clinics/clinic-app/product/product-ui"
+import { CORE_VITAL_KEYS } from "@clinics/clinical"
+import { dentalExamLines } from "@clinics/dental"
 import {
   Field,
   FieldError,
@@ -15,7 +15,7 @@ import {
   SelectItem,
   SelectTrigger,
   SelectValue,
-} from "@odentia/ui"
+} from "@shared/ui"
 
 /** El examen de la boca como se edita: cada campo como texto, vacío si no se escribió. */
 interface DentalExamDraft {

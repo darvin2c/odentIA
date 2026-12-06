@@ -1,4 +1,4 @@
-import { normalizeCountryCode } from "@odentia/clinical"
+import { normalizeCountryCode } from "@clinics/clinical"
 
 /**
  * El título y el colegio que se proponen al optómetra al completar su perfil

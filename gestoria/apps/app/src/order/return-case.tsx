@@ -7,7 +7,7 @@ import {
   cn,
   FieldGroup,
   toast,
-} from "@odentia/ui"
+} from "@shared/ui"
 import {
   addSubmitErrors,
   clearSubmitErrors,
@@ -19,7 +19,7 @@ import {
   submitForm,
   useAppForm,
   useFormSurface,
-} from "@odentia/ui-patterns"
+} from "@shared/ui-patterns"
 import { useStore } from "@tanstack/react-form"
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { Link } from "@tanstack/react-router"

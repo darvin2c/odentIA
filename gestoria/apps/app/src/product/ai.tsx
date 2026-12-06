@@ -1,11 +1,11 @@
-import { Badge, Button, cn, Field, FieldDescription, FieldLabel, Textarea } from "@odentia/ui"
+import { Badge, Button, cn, Field, FieldDescription, FieldLabel, Textarea } from "@shared/ui"
 import {
   AiQuestion,
   AiSuggestion,
   AiSuggestionBar,
   AiSuggestionChips,
   PageNotice,
-} from "@odentia/ui-patterns"
+} from "@shared/ui-patterns"
 import { useQueryClient } from "@tanstack/react-query"
 import { Sparkles } from "lucide-react"
 import {

@@ -1,8 +1,8 @@
 import { readFileSync } from "node:fs"
 import { join } from "node:path"
-import { saasAd, saasChat, saasClient } from "@odentia/db/schema/admin-arm"
-import { adminAudit } from "@odentia/db/schema/admin-core"
-import { user } from "@odentia/db/schema/auth"
+import { saasAd, saasChat, saasClient } from "@clinics/db/schema/admin-arm"
+import { adminAudit } from "@clinics/db/schema/admin-core"
+import { user } from "@clinics/db/schema/auth"
 import { and, eq } from "drizzle-orm"
 import { beforeAll, describe, expect, it } from "vitest"
 import {

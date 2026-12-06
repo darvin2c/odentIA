@@ -19,7 +19,7 @@ export default defineConfig({
     conditions: ["onnxruntime-web-use-extern-wasm", ...defaultClientConditions],
     // La app usa archivos de la API (`../api/src/description.ts`): lo que ellos importan se resuelve
     // desde la app, porque al armarla solo se instalan las dependencias de la app.
-    dedupe: ["@odentia/text-format", "zod"],
+    dedupe: ["@shared/text-format", "zod"],
   },
   // El worker de «Quitar el fondo» carga ONNX Runtime recién al usarlo: va como módulo.
   worker: { format: "es" },

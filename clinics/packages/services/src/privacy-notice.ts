@@ -3,8 +3,8 @@
  * sugerido con sus datos. Todo formulario que pide datos lo muestra con su casilla para aceptar,
  * también «Su enlace». Sin dependencias de otros servicios: lo usan el alta y «Su enlace».
  */
-import type { Db } from "@odentia/db"
-import { orgProfile, patientRegistrationConfig } from "@odentia/db/schema/org"
+import type { Db } from "@clinics/db"
+import { orgProfile, patientRegistrationConfig } from "@clinics/db/schema/org"
 import { eq } from "drizzle-orm"
 import { orgProductName } from "./locale.js"
 

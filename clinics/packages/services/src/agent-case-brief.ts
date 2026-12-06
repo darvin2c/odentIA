@@ -1,5 +1,5 @@
-import type { Db } from "@odentia/db"
-import { channelConnection, contact, conversation, message } from "@odentia/db/schema/crm"
+import type { Db } from "@clinics/db"
+import { channelConnection, contact, conversation, message } from "@clinics/db/schema/crm"
 import { and, desc, eq } from "drizzle-orm"
 import { caseSlotLabel, getAgentCaseState } from "./agent-case.js"
 import { type HandoffItem, listHandoffs } from "./agent-operations.js"

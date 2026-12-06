@@ -4091,7 +4091,7 @@ export type WhatsappConnectedWith = (typeof WHATSAPP_CONNECTED_WITH)[number]
 
 /**
  * Por qué se cayó el WhatsApp de la tienda, en las palabras de `AccountRemovalReason` de
- * `@odentia/channels` más `token`: Meta ya no acepta la clave (la quitaron en Facebook o venció).
+ * `@shared/channels` más `token`: Meta ya no acepta la clave (la quitaron en Facebook o venció).
  */
 export const WHATSAPP_LOST_REASONS = [
   "access_removed",
@@ -4670,7 +4670,7 @@ export const customerGroup = pgTable(
  * lo que pasó y le pregunta el estado de cada tienda, firmando con su secreto.
  */
 
-/** Lo que gestorIA le avisa a la administración (los `type` de `@odentia/contract`). */
+/** Lo que gestorIA le avisa a la administración (los `type` de `@shared/contract`). */
 export const CONTRACT_EVENT_TYPES = [
   "account.opened",
   "usage.counted",
@@ -4733,7 +4733,7 @@ export const contractOutbox = pgTable(
 )
 
 /**
- * Lo último que la administración dijo de cada tienda (`AccountState` de `@odentia/contract`):
+ * Lo último que la administración dijo de cada tienda (`AccountState` de `@shared/contract`):
  * si puede seguir, su plan, cargos, pagos, avisos y soporte. Si la administración no responde,
  * gestorIA sigue con esto; sin nada guardado, deja trabajar.
  */

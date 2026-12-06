@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs"
 import { join } from "node:path"
 import { TextDecoder } from "node:util"
-import { MEDICAL_SERVICE_KIND_KEYS } from "@odentia/medical"
+import { MEDICAL_SERVICE_KIND_KEYS } from "@clinics/medical"
 import { expect, it } from "vitest"
 import { splitHead } from "../procedure-codes.js"
 

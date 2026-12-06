@@ -5,8 +5,8 @@ import {
   PERIODONTAL_EXTENTS,
   PERIODONTITIS_GRADES,
   PERIODONTITIS_STATUSES,
-} from "@odentia/dental"
-import { withOrgContext } from "@odentia/db"
+} from "@clinics/dental"
+import { withOrgContext } from "@clinics/db"
 import {
   classifyPeriodontalChart,
   comparePeriodontalCharts,
@@ -14,7 +14,7 @@ import {
   listPeriodontalCharts,
   savePeriodontalTooth,
   startPeriodontalChart,
-} from "@odentia/services/dental"
+} from "@clinics/services/dental"
 import { Hono } from "hono"
 import { z } from "zod"
 import { orgContextOf } from "../../lib/context.js"
@@ -24,7 +24,7 @@ import { type CrmDeps, runService, validationError } from "../helpers.js"
  * Periodontograma (issue 49, ADR 0054). Va bajo `/patients/:id/periodontal`,
  * subruta clínica: exige `clinical.read`/`.write` y cada lectura queda en la
  * bitácora de consultas como «periodontograma». Los rangos y las formas los
- * valida el servicio con las reglas de `@odentia/clinical`.
+ * valida el servicio con las reglas de `@clinics/clinical`.
  */
 const sites = <T extends z.ZodType>(item: T) => z.array(item).length(6)
 const toothFields = z

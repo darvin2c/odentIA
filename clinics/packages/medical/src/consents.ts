@@ -1,4 +1,4 @@
-import type { SuggestedConsentTemplate } from "@odentia/clinical"
+import type { SuggestedConsentTemplate } from "@clinics/clinical"
 
 /**
  * Los consentimientos que latidIA sugiere a un consultorio (issue 229, entrega

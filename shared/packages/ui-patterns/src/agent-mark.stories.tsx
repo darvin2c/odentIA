@@ -1,4 +1,4 @@
-import { Badge, Button } from "@odentia/ui"
+import { Badge, Button } from "@shared/ui"
 import type { Meta, StoryObj } from "@storybook/react"
 import { AgentMark, AgentSurface } from "./agent-mark.js"
 

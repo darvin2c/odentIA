@@ -3,8 +3,8 @@
  * `treatment-coordination.ts`): los tratamientos con su título y estado, y los
  * controles con «Reservar cita». Nunca diagnósticos, piezas, importes ni notas.
  */
-import { Badge, Button } from "@odentia/ui"
-import { SkeletonRegion } from "@odentia/ui-patterns"
+import { Badge, Button } from "@shared/ui"
+import { SkeletonRegion } from "@shared/ui-patterns"
 import { CoordinationRowsSkeleton } from "../../skeletons/person-sections"
 import { useQuery } from "@tanstack/react-query"
 import { useState } from "react"

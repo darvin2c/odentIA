@@ -22,7 +22,7 @@
  * cuando cambia lo suyo, no a cada movimiento del dedo.
  */
 
-import { Button, cn } from "@odentia/ui"
+import { Button, cn } from "@shared/ui"
 import { ChevronLeft, ChevronRight } from "lucide-react"
 import * as React from "react"
 

@@ -3,14 +3,14 @@
  * Las rutas de cuenta comprueban membresía y rol de clínica; plan y pagos
  * permanecen disponibles aunque la operación clínica esté restringida.
  */
-import type { Auth } from "@odentia/auth"
-import { seesBilling } from "@odentia/auth/permissions"
-import { type Db, withOrgContext } from "@odentia/db"
-import { invitation, member } from "@odentia/db/schema/auth"
-import { SAAS_ACCOUNT_EXTERNAL_APPS } from "@odentia/db/schema/admin-accounts"
-import { SAAS_ACTION_KINDS } from "@odentia/db/schema/saas-billing"
-import { SUPPORT_ACCESS_MAX_MINUTES } from "@odentia/contract"
-import type { Mailer } from "@odentia/mail"
+import type { Auth } from "@clinics/auth"
+import { seesBilling } from "@clinics/auth/permissions"
+import { type Db, withOrgContext } from "@clinics/db"
+import { invitation, member } from "@clinics/db/schema/auth"
+import { SAAS_ACCOUNT_EXTERNAL_APPS } from "@clinics/db/schema/admin-accounts"
+import { SAAS_ACTION_KINDS } from "@clinics/db/schema/saas-billing"
+import { SUPPORT_ACCESS_MAX_MINUTES } from "@shared/contract"
+import type { Mailer } from "@shared/mail"
 import {
   type AdminActor,
   activateSaasSubscription,
@@ -101,9 +101,9 @@ import {
   voidSaasSettlement,
   writeAdminAudit,
   clinicTwoFactorGate,
-} from "@odentia/services"
+} from "@clinics/services"
 import { and, eq } from "drizzle-orm"
-import { CLINICAL_PRODUCTS, type ClinicalProduct, productWords } from "@odentia/clinical"
+import { CLINICAL_PRODUCTS, type ClinicalProduct, productWords } from "@clinics/clinical"
 import type { Context } from "hono"
 import { Hono } from "hono"
 import { z } from "zod"

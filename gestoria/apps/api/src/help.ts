@@ -1,4 +1,4 @@
-import type { HelpAskAnswer, HelpGuideTopic } from "@odentia/contract"
+import type { HelpAskAnswer, HelpGuideTopic } from "@shared/contract"
 import { can, ROLE_NAMES, type StorePermission, type StoreSeat } from "./permissions.js"
 
 /**
@@ -2548,7 +2548,7 @@ export interface HelpAnswerText {
   restriction: string | null
 }
 
-/** Lo que responde la Ayuda, con la forma del panel común (`helpReply` de `@odentia/ui-patterns`). */
+/** Lo que responde la Ayuda, con la forma del panel común (`helpReply` de `@shared/ui-patterns`). */
 export interface HelpReplyBody {
   askId: string
   kind: "guia" | "duda" | "nada" | "datos"

@@ -1,4 +1,4 @@
-import { Button, Field, FieldError, FieldGroup, FieldLabel } from "@odentia/ui"
+import { Button, Field, FieldError, FieldGroup, FieldLabel } from "@shared/ui"
 import {
   AuthSplit,
   clearSubmitErrors,
@@ -9,7 +9,7 @@ import {
   useFieldContext,
   useFieldControl,
   useFormSurface,
-} from "@odentia/ui-patterns"
+} from "@shared/ui-patterns"
 import { Link, useNavigate, useSearch } from "@tanstack/react-router"
 import { MailCheck } from "lucide-react"
 import { createContext, type ReactNode, useContext, useState } from "react"

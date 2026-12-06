@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto"
-import { member } from "@odentia/db/schema/auth"
-import { channelConnection, conversation } from "@odentia/db/schema/crm"
+import { member } from "@clinics/db/schema/auth"
+import { channelConnection, conversation } from "@clinics/db/schema/crm"
 import type { Page } from "@playwright/test"
 import { and, eq } from "drizzle-orm"
 import { simulateWhatsAppInbound } from "./channels"

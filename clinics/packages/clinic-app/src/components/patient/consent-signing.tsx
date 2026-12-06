@@ -3,7 +3,7 @@ import {
   diagnosisCodeLabel,
   documentText,
   documentTypeLabel,
-} from "@odentia/clinical"
+} from "@clinics/clinical"
 import {
   Button,
   Checkbox,
@@ -13,7 +13,7 @@ import {
   DialogTitle,
   Input,
   toast,
-} from "@odentia/ui"
+} from "@shared/ui"
 import {
   applySubmitError,
   ConfirmDialog,
@@ -27,7 +27,7 @@ import {
   useAppForm,
   useFormSubmitError,
   useFormSurface,
-} from "@odentia/ui-patterns"
+} from "@shared/ui-patterns"
 import { useStore } from "@tanstack/react-form"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { useEffect, useId, useRef, useState } from "react"

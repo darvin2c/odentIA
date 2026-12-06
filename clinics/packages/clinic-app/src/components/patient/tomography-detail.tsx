@@ -1,4 +1,4 @@
-import { Button, buttonVariants } from "@odentia/ui"
+import { Button, buttonVariants } from "@shared/ui"
 import { Download } from "lucide-react"
 import { useState } from "react"
 import { TomographyViewer } from "./tomography-viewer"

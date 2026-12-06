@@ -1,4 +1,4 @@
-import { type ClinicalProduct, isClinicalProduct } from "@odentia/clinical"
+import { type ClinicalProduct, isClinicalProduct } from "@clinics/clinical"
 import { CLIENT_ORIGINS, type ClientOrigin } from "./sale-words"
 
 /**

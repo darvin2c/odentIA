@@ -1,4 +1,4 @@
-import { Button } from "@odentia/ui"
+import { Button } from "@shared/ui"
 import { useQuery } from "@tanstack/react-query"
 import { useState } from "react"
 import { apiFetch } from "../../lib/api"

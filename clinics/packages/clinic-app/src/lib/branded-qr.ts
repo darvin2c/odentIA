@@ -1,5 +1,5 @@
-import type { ProductWords } from "@odentia/clinical"
-import { BRAND_DIGITS } from "@odentia/ui"
+import type { ProductWords } from "@clinics/clinical"
+import { BRAND_DIGITS } from "@shared/ui"
 import { appWords } from "./product-words"
 
 /**

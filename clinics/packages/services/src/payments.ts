@@ -6,9 +6,9 @@ import {
   refundTenderCents,
   splitCents,
   type TicketTender,
-} from "@odentia/clinical"
-import type { Db } from "@odentia/db"
-import { user } from "@odentia/db/schema/auth"
+} from "@clinics/clinical"
+import type { Db } from "@clinics/db"
+import { user } from "@clinics/db/schema/auth"
 import {
   encounter,
   encounterProcedure,
@@ -24,11 +24,11 @@ import {
   treatmentBudgetItem,
   treatmentPlan,
   treatmentPlanItem,
-} from "@odentia/db/schema/clinical"
-import { contact } from "@odentia/db/schema/crm"
-import { cashClosure, cashMovement } from "@odentia/db/schema/finance"
-import { product } from "@odentia/db/schema/inventory"
-import { auditEvent, branch, orgProfile } from "@odentia/db/schema/org"
+} from "@clinics/db/schema/clinical"
+import { contact } from "@clinics/db/schema/crm"
+import { cashClosure, cashMovement } from "@clinics/db/schema/finance"
+import { product } from "@clinics/db/schema/inventory"
+import { auditEvent, branch, orgProfile } from "@clinics/db/schema/org"
 import {
   and,
   asc,

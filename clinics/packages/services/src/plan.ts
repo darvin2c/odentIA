@@ -1,5 +1,5 @@
-import { diagnosisCodeLabel } from "@odentia/clinical"
-import type { Db } from "@odentia/db"
+import { diagnosisCodeLabel } from "@clinics/clinical"
+import type { Db } from "@clinics/db"
 import {
   encounter,
   encounterDiagnosis,
@@ -13,9 +13,9 @@ import {
   treatmentPlan,
   treatmentPlanItem,
   treatmentTemplate,
-} from "@odentia/db/schema/clinical"
-import { consentDocument } from "@odentia/db/schema/clinical-forms"
-import { auditEvent } from "@odentia/db/schema/org"
+} from "@clinics/db/schema/clinical"
+import { consentDocument } from "@clinics/db/schema/clinical-forms"
+import { auditEvent } from "@clinics/db/schema/org"
 import { and, asc, desc, eq, gt, inArray, isNull, lt, ne, sql } from "drizzle-orm"
 import { acceptedBudgetLines } from "./agreed-lines.js"
 import { readBillingModes } from "./budgets.js"

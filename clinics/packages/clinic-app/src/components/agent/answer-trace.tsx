@@ -1,5 +1,5 @@
-import { Button } from "@odentia/ui"
-import { DetailDrawer, DetailSection, SubmitButton, submitErrorMessage } from "@odentia/ui-patterns"
+import { Button } from "@shared/ui"
+import { DetailDrawer, DetailSection, SubmitButton, submitErrorMessage } from "@shared/ui-patterns"
 import { useMutation } from "@tanstack/react-query"
 import { BookOpen, CalendarDays, CircleAlert, CircleCheck, GraduationCap, MessagesSquare, Notebook, Tag, UserRound } from "lucide-react"
 import type { ReactNode } from "react"

@@ -5,9 +5,9 @@
  * mira entera o a su lista; mejor o peor se dice con palabras y flecha, nunca
  * solo con color.
  */
-import { formatMoney } from "@odentia/clinical"
-import { cn, Skeleton, Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@odentia/ui"
-import { ColumnChart, EmptyState, SkeletonRegion } from "@odentia/ui-patterns"
+import { formatMoney } from "@clinics/clinical"
+import { cn, Skeleton, Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@shared/ui"
+import { ColumnChart, EmptyState, SkeletonRegion } from "@shared/ui-patterns"
 import { keepPreviousData, useQuery } from "@tanstack/react-query"
 import { Link } from "@tanstack/react-router"
 import { ArrowDown, ArrowUp, Bot } from "lucide-react"

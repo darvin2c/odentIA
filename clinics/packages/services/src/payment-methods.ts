@@ -1,6 +1,6 @@
-import type { Db } from "@odentia/db"
-import { organizationPaymentMethod } from "@odentia/db/schema/org-payments"
-import { auditEvent, orgProfile } from "@odentia/db/schema/org"
+import type { Db } from "@clinics/db"
+import { organizationPaymentMethod } from "@clinics/db/schema/org-payments"
+import { auditEvent, orgProfile } from "@clinics/db/schema/org"
 import { and, asc, eq, max } from "drizzle-orm"
 import { invalidField, notFound, ServiceError, validation } from "./errors.js"
 

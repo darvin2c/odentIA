@@ -7,7 +7,7 @@ import {
   promotionPost,
   saleOrder,
 } from "@gestoria/db"
-import { readMetaAdStatus, setMetaAdStatus } from "@odentia/channels"
+import { readMetaAdStatus, setMetaAdStatus } from "@shared/channels"
 import { and, eq, gte, inArray, isNotNull, isNull, lt, lte, or, sql } from "drizzle-orm"
 import { GESTORIA_ACTOR, SOFI_ACTOR } from "./agent.js"
 import { balanceIn } from "./balance.js"

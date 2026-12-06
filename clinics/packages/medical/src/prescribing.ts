@@ -1,4 +1,4 @@
-import { findMedication, type MedicationEntry } from "@odentia/clinical"
+import { findMedication, type MedicationEntry } from "@clinics/clinical"
 import type { MedicalHistory } from "./history.js"
 
 /**
@@ -11,7 +11,7 @@ import type { MedicalHistory } from "./history.js"
  *   citada en el repo lo exige).
  * El embarazo, la lactancia, lo contraindicado en el embarazo y un AINE con un
  * anticoagulante nacieron aquí y ahora son de toda receta (`prescribingAlerts`
- * de @odentia/clinical), igual en odentIA. Las alergias y el duplicado por
+ * de @clinics/clinical), igual en odentIA. Las alergias y el duplicado por
  * código ATC, también (`allergyWarnings`, `duplicateWarnings`).
  */
 

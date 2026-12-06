@@ -3,7 +3,7 @@
  * dice un periodo y lo compara con el anterior. Los tipos replican las
  * respuestas del servidor; él decide el tramo, la moneda y los permisos.
  */
-import { currencyFractionDigits, formatMoney, currencyWord } from "@odentia/clinical"
+import { currencyFractionDigits, formatMoney, currencyWord } from "@clinics/clinical"
 import { apiFetch } from "./api"
 import { channelLabel } from "./channels"
 import { monthLabel, monthName, type YearMonth } from "./commissions"

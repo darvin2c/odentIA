@@ -8,9 +8,9 @@
  * respuestas fijadas, las metas, el resumen del lunes de cada persona y
  * «Descargar» en CSV (ADR 0071).
  */
-import { askArgos, meterAiUse, type PlatformDecisions, type PlatformLlm, rerunArgos, routeArgos, routeByWords, showArgosAnswer } from "@odentia/agent"
-import { seesBilling } from "@odentia/auth/permissions"
-import { withOrgContext, type Db } from "@odentia/db"
+import { askArgos, meterAiUse, type PlatformDecisions, type PlatformLlm, rerunArgos, routeArgos, routeByWords, showArgosAnswer } from "@clinics/agent"
+import { seesBilling } from "@clinics/auth/permissions"
+import { withOrgContext, type Db } from "@clinics/db"
 import {
   ARGOS_DOWNLOAD_LIMIT,
   ArgosQueryError,
@@ -54,7 +54,7 @@ import {
   setReportDigest,
   setReportGoal,
   unpinReportAnswer,
-} from "@odentia/services"
+} from "@clinics/services"
 import { type Context, Hono } from "hono"
 import { stream } from "hono/streaming"
 import { z } from "zod"

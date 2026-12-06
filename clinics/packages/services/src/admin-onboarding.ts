@@ -17,9 +17,9 @@
  * las acciones que son de Administración.
  */
 
-import { AGREEMENT_VERSION } from "@odentia/auth/legal"
-import { type ClinicalProduct, isClinicalProduct } from "@odentia/clinical"
-import type { Db } from "@odentia/db"
+import { AGREEMENT_VERSION } from "@clinics/auth/legal"
+import { type ClinicalProduct, isClinicalProduct } from "@clinics/clinical"
+import type { Db } from "@clinics/db"
 import {
   SAAS_MILESTONE_NA_STEPS,
   type SaasMilestoneLostReason,
@@ -29,13 +29,13 @@ import {
   saasClientFile,
   saasClientMilestone,
   saasInboundEmail,
-} from "@odentia/db/schema/admin-arm"
-import { adminAudit, adminStaff } from "@odentia/db/schema/admin-core"
-import { clinicImportRow } from "@odentia/db/schema/admin-imports"
-import { invitation, member, organization, session, user } from "@odentia/db/schema/auth"
-import { channelConnection, conversation, message } from "@odentia/db/schema/crm"
-import { saasPayment, saasSubscription } from "@odentia/db/schema/saas-billing"
-import { processingAgreementAcceptance } from "@odentia/db/schema/workspace"
+} from "@clinics/db/schema/admin-arm"
+import { adminAudit, adminStaff } from "@clinics/db/schema/admin-core"
+import { clinicImportRow } from "@clinics/db/schema/admin-imports"
+import { invitation, member, organization, session, user } from "@clinics/db/schema/auth"
+import { channelConnection, conversation, message } from "@clinics/db/schema/crm"
+import { saasPayment, saasSubscription } from "@clinics/db/schema/saas-billing"
+import { processingAgreementAcceptance } from "@clinics/db/schema/workspace"
 import {
   and,
   asc,

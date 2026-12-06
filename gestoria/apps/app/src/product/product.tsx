@@ -10,7 +10,7 @@ import {
   TooltipTrigger,
   toast,
   useIsMobile,
-} from "@odentia/ui"
+} from "@shared/ui"
 import {
   ConfirmDialog,
   ErrorState,
@@ -18,7 +18,7 @@ import {
   SkeletonRegion,
   UnsavedDialog,
   useDraftBlocker,
-} from "@odentia/ui-patterns"
+} from "@shared/ui-patterns"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { useNavigate, useParams } from "@tanstack/react-router"
 import {

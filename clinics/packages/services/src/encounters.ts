@@ -1,4 +1,4 @@
-import { canAttend } from "@odentia/auth/permissions"
+import { canAttend } from "@clinics/auth/permissions"
 import {
   budgetChoiceText,
   doneSessionWords,
@@ -8,10 +8,10 @@ import {
   sumByCurrency,
   type Vitals,
   vitalsErrors,
-} from "@odentia/clinical"
-import type { Db } from "@odentia/db"
-import { appointment } from "@odentia/db/schema/agenda"
-import { member, user } from "@odentia/db/schema/auth"
+} from "@clinics/clinical"
+import type { Db } from "@clinics/db"
+import { appointment } from "@clinics/db/schema/agenda"
+import { member, user } from "@clinics/db/schema/auth"
 import {
   appointmentPlanItem,
   clinicalFollowUp,
@@ -32,15 +32,15 @@ import {
   treatmentBudgetOption,
   treatmentPlan,
   treatmentPlanItem,
-} from "@odentia/db/schema/clinical"
+} from "@clinics/db/schema/clinical"
 import {
   clinicalFormResponse,
   clinicalOrder,
   consentDocument,
   consentEvent,
   medicalLeave,
-} from "@odentia/db/schema/clinical-forms"
-import { auditEvent, branch, orgProfile } from "@odentia/db/schema/org"
+} from "@clinics/db/schema/clinical-forms"
+import { auditEvent, branch, orgProfile } from "@clinics/db/schema/org"
 import {
   and,
   asc,
@@ -245,7 +245,7 @@ export interface UpdateEncounterDraftPatch {
   /** Enfermedad actual: relato y tiempo de enfermedad. */
   presentIllness?: string | null
   illnessDuration?: string | null
-  /** Signos vitales (claves de @odentia/clinical); null los limpia. */
+  /** Signos vitales (claves de @clinics/clinical); null los limpia. */
   vitals?: Record<string, unknown> | null
   prognosis?: string | null
   /**

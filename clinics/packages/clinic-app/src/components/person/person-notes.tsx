@@ -1,5 +1,5 @@
-import { Button } from "@odentia/ui"
-import { AgentMark, FormDrawer, LoadingState, useAppForm, useFormSurface, SkeletonRegion } from "@odentia/ui-patterns"
+import { Button } from "@shared/ui"
+import { AgentMark, FormDrawer, LoadingState, useAppForm, useFormSurface, SkeletonRegion } from "@shared/ui-patterns"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { type ReactNode, useState } from "react"
 import { z } from "zod"

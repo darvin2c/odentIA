@@ -4,7 +4,7 @@
  * En teléfono la fila se desplaza de lado en vez de apilarse.
  */
 
-import { cn } from "@odentia/ui"
+import { cn } from "@shared/ui"
 import { ListChecks } from "lucide-react"
 import type * as React from "react"
 

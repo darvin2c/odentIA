@@ -19,7 +19,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
   toast,
-} from "@odentia/ui"
+} from "@shared/ui"
 import {
   ConfirmDialog,
   DatePickerButton,
@@ -32,7 +32,7 @@ import {
   submitErrorMessage,
   useAppForm,
   useFormSurface,
-} from "@odentia/ui-patterns"
+} from "@shared/ui-patterns"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { MoreHorizontal } from "lucide-react"
 import * as React from "react"

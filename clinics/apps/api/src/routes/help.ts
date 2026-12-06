@@ -9,8 +9,8 @@ import {
   reportDecisionOutage,
   resolveLlmSpec,
   watchDecisionKey,
-} from "@odentia/agent"
-import { type Db, withOrgContext } from "@odentia/db"
+} from "@clinics/agent"
+import { type Db, withOrgContext } from "@clinics/db"
 import {
   askHelp,
   type HelpDecider,
@@ -39,7 +39,7 @@ import {
   sendHelpRequest,
   sniffFileContent,
   SUPPORT_ATTACHMENT_MAX_BYTES,
-} from "@odentia/services"
+} from "@clinics/services"
 import { Hono } from "hono"
 import { z } from "zod"
 import { orgContextOf } from "../lib/context.js"

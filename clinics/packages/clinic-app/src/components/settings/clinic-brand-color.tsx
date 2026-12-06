@@ -7,9 +7,9 @@ import {
   normalizeBrandColor,
   PRODUCT_BRAND_COLORS,
   suggestedBrandColors,
-} from "@odentia/clinical"
-import { Button, cn, toast } from "@odentia/ui"
-import { submitErrorMessage } from "@odentia/ui-patterns"
+} from "@clinics/clinical"
+import { Button, cn, toast } from "@shared/ui"
+import { submitErrorMessage } from "@shared/ui-patterns"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { rootRouteId, useRouter } from "@tanstack/react-router"
 import { Camera, Check, TriangleAlert } from "lucide-react"

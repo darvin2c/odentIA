@@ -4,8 +4,8 @@
  * papeles los confirma. El correo de quien está ligada a su usuario es el de su
  * cuenta: no se cambia aquí (lo dice el servidor).
  */
-import { Checkbox, toast } from "@odentia/ui"
-import { common, FormDrawer, useAppForm, useFormSurface } from "@odentia/ui-patterns"
+import { Checkbox, toast } from "@shared/ui"
+import { common, FormDrawer, useAppForm, useFormSurface } from "@shared/ui-patterns"
 import { useQueryClient } from "@tanstack/react-query"
 import { z } from "zod"
 import { api } from "../../lib/api"

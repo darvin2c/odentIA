@@ -1,10 +1,10 @@
 // La boca de frente de la app en la web: cada pieza con su corona y su raíz dentro de la encía, junto
 // al arco, como en el odontograma de la clínica desde el 24 nov. Usa la misma geometría
-// (`@odentia/dental/tooth-front`) y las mismas reglas de qué se dibuja (`tooth-front-marks`); el
+// (`@clinics/dental/tooth-front`) y las mismas reglas de qué se dibuja (`tooth-front-marks`); el
 // dibujo es el de `apps/dental-clinic/src/components/dental/odontogram-front.tsx`, solo con lo que
 // muestran los ejemplos de la web (caras, corona, conductos, pulpotomía, ausente, la que sale). Es una
 // vista de ejemplo: no guarda nada.
-import { archNeighbor } from "@odentia/dental/odontogram-arch"
+import { archNeighbor } from "@clinics/dental/odontogram-arch"
 import {
   canalPaths,
   crownPath,
@@ -15,8 +15,8 @@ import {
   frontSpecOf,
   mesialIsRight,
   rootPaths,
-} from "@odentia/dental/tooth-front"
-import { type FrontEntry, type FrontMarks, frontMarksOf, type Paint } from "@odentia/dental/tooth-front-marks"
+} from "@clinics/dental/tooth-front"
+import { type FrontEntry, type FrontMarks, frontMarksOf, type Paint } from "@clinics/dental/tooth-front-marks"
 import { type KeyboardEvent, useId, useLayoutEffect, useRef, useState } from "react"
 import type { ExampleFinding } from "./OdontogramArch"
 

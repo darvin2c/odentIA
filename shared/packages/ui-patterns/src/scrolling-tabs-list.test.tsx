@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { Tabs, TabsTrigger } from "@odentia/ui"
+import { Tabs, TabsTrigger } from "@shared/ui"
 import { cleanup, fireEvent, render } from "@testing-library/react"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { revealActiveTab, ScrollingTabsList } from "./scrolling-tabs-list.js"

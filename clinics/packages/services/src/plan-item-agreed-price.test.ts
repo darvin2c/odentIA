@@ -5,7 +5,7 @@
  * cambiar de servicio es otra indicación y vuelve a la tarifa (QA del 8 nov,
  * entrega 3: «Cambiar» volvía a copiar la línea y perdía el precio acordado).
  */
-import { encounter, serviceCatalog, treatmentPlan } from "@odentia/db/schema/clinical"
+import { encounter, serviceCatalog, treatmentPlan } from "@clinics/db/schema/clinical"
 import { expect, it } from "vitest"
 import { adjustBudgetLines, createBudget, getBudgetDetail } from "./budgets.js"
 import { twoCurrencyClinic } from "./exam-two-currencies.js"

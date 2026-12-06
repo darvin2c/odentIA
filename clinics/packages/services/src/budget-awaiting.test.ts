@@ -3,7 +3,7 @@
  * SQL, y la usan el Resumen (`getPatientSummary`), la coordinación de
  * recepción (`getTreatmentCoordination`) y la cuenta (`awaitsAnswer`).
  */
-import { treatmentBudget, treatmentBudgetItem } from "@odentia/db/schema/clinical"
+import { treatmentBudget, treatmentBudgetItem } from "@clinics/db/schema/clinical"
 import { and, eq } from "drizzle-orm"
 import { expect, it } from "vitest"
 import { budgetAwaitsAnswer, budgetAwaitsAnswerSql } from "./budget-awaiting.js"

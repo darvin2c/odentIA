@@ -1,6 +1,6 @@
 /**
  * Catálogo de copy compartido (español). Antes venía de un paquete externo;
- * ahora vive en @odentia/ui-patterns. Todas las claves usadas por los
+ * ahora vive en @shared/ui-patterns. Todas las claves usadas por los
  * componentes del paquete; consumidores importan { common } del barrel.
  */
 export const common = {

@@ -1,5 +1,5 @@
-import { type Db, withOrgContext } from "@odentia/db"
-import { DICTATION_CHARS, type DictationFormQuestion, formNetMisses, getDictationCatalog, getOrgLocale, productHooksFor, ServiceError } from "@odentia/services"
+import { type Db, withOrgContext } from "@clinics/db"
+import { DICTATION_CHARS, type DictationFormQuestion, formNetMisses, getDictationCatalog, getOrgLocale, productHooksFor, ServiceError } from "@clinics/services"
 import {
   askDictationModel,
   askDictationReview,

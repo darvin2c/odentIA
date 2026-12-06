@@ -4,8 +4,8 @@
  * por día, la tabla por agente y tipo y cada acción, que se abre para ver de
  * qué se compone. Solo lo ve el rol admin (ADR 0094).
  */
-import { Badge, Button, ScrollArea, Tabs, TabsList, TabsTrigger } from "@odentia/ui"
-import { ColumnChart, EmptyState, ErrorState, LoadingState, SkeletonRegion } from "@odentia/ui-patterns"
+import { Badge, Button, ScrollArea, Tabs, TabsList, TabsTrigger } from "@shared/ui"
+import { ColumnChart, EmptyState, ErrorState, LoadingState, SkeletonRegion } from "@shared/ui-patterns"
 import { useQuery } from "@tanstack/react-query"
 import { ReceiptText } from "lucide-react"
 import { Fragment, type ReactNode, useState } from "react"

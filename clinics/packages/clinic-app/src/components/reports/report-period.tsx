@@ -1,5 +1,5 @@
-import { Button, cn, Popover, PopoverContent, PopoverTrigger } from "@odentia/ui"
-import { Calendar, type CalendarRange } from "@odentia/ui-patterns"
+import { Button, cn, Popover, PopoverContent, PopoverTrigger } from "@shared/ui"
+import { Calendar, type CalendarRange } from "@shared/ui-patterns"
 import { CalendarRange as CalendarRangeIcon, Check, ChevronDown, ChevronLeft } from "lucide-react"
 import { useEffect, useState } from "react"
 import { monthLabel, monthName, type YearMonth } from "../../lib/commissions"

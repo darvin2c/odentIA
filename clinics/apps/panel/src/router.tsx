@@ -1,5 +1,5 @@
-import { configureZodMessages } from "@odentia/clinical"
-import { RouteErrorScreen, PagePending } from "@odentia/ui-patterns"
+import { configureZodMessages } from "@clinics/clinical"
+import { RouteErrorScreen, PagePending } from "@shared/ui-patterns"
 import { createRouter } from "@tanstack/react-router"
 import { routeTree } from "./routeTree.gen"
 

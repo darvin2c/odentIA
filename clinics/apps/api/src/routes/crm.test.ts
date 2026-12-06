@@ -1,16 +1,16 @@
 process.env.DOCKER_HOST ??= "unix:///mnt/wsl/podman-sockets/odentia.sock"
 import { randomUUID } from "node:crypto"
 
-import type { PlatformLlm } from "@odentia/agent"
-import { telegramBotApiAdapter } from "@odentia/channels"
-import { createAppDb, createOwnerDb, type Db, withOrgContext } from "@odentia/db"
+import type { PlatformLlm } from "@clinics/agent"
+import { telegramBotApiAdapter } from "@shared/channels"
+import { createAppDb, createOwnerDb, type Db, withOrgContext } from "@clinics/db"
 import {
   createConnection,
   type IngestDeps,
   ingestInbound,
   type Storage,
   secretsKeyFromEnv,
-} from "@odentia/services"
+} from "@clinics/services"
 import { sql } from "drizzle-orm"
 import { migrate } from "drizzle-orm/postgres-js/migrator"
 import type { Context } from "hono"

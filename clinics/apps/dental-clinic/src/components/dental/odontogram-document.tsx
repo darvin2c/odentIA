@@ -1,12 +1,12 @@
-import { activeOrgLocale, activeOrgTimeZone } from "@odentia/clinic-app/lib/locale"
-import { conditionLabel, surfaceLabel } from "@odentia/dental"
+import { activeOrgLocale, activeOrgTimeZone } from "@clinics/clinic-app/lib/locale"
+import { conditionLabel, surfaceLabel } from "@clinics/dental"
 import {
   odontogramSheetScene,
   type SheetShape,
   type SheetRow,
   sheetAbbreviation,
   sheetPoints,
-} from "@odentia/dental/odontogram-sheet"
+} from "@clinics/dental/odontogram-sheet"
 import type { ReactNode } from "react"
 import type { OdontogramEntry } from "../../lib/dental/odontogram"
 
@@ -80,7 +80,7 @@ function SceneShape({ shape }: { shape: SheetShape }) {
   }
 }
 
-/** Una fila de la hoja: la dibuja `@odentia/dental/odontogram-sheet`, igual que el PDF. */
+/** Una fila de la hoja: la dibuja `@clinics/dental/odontogram-sheet`, igual que el PDF. */
 function DocRow({ row }: { row: SheetRow }) {
   const n = row.teeth.length
   return (

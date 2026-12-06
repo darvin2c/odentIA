@@ -1,6 +1,6 @@
 import { AIMessage } from "@langchain/core/messages"
-import { formQuestionsOf } from "@odentia/services"
-import { examSystemsText } from "@odentia/services/medical"
+import { formQuestionsOf } from "@clinics/services"
+import { examSystemsText } from "@clinics/services/medical"
 import { describe, expect, it } from "vitest"
 import { z } from "zod"
 import { askDictationModel, DICTATION_FORMS_RULES, parseToolArguments, readDictation } from "../dictation.js"

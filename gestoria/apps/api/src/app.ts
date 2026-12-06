@@ -8,7 +8,7 @@ import {
   type StoreImageKind,
   withPerson,
 } from "@gestoria/db"
-import { APP_CONTRACT_PATHS, CONTRACT_MAX_RECEIPT_BYTES } from "@odentia/contract"
+import { APP_CONTRACT_PATHS, CONTRACT_MAX_RECEIPT_BYTES } from "@shared/contract"
 import { type Context, Hono } from "hono"
 import { bodyLimit } from "hono/body-limit"
 import { cors } from "hono/cors"

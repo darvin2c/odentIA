@@ -1,5 +1,5 @@
-import { type Db, withOrgContext } from "@odentia/db"
-import { type AddressProvider, type AddressPurpose, resolveAddress, suggestAddresses } from "@odentia/services"
+import { type Db, withOrgContext } from "@clinics/db"
+import { type AddressProvider, type AddressPurpose, resolveAddress, suggestAddresses } from "@clinics/services"
 import { Hono } from "hono"
 import { z } from "zod"
 import { canAccess, orgContextOf } from "../lib/context.js"

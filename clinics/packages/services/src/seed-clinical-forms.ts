@@ -1,8 +1,8 @@
-import { type ConsentSections, SUGGESTED_CONSENT_TEMPLATES } from "@odentia/clinical"
-import type { Db } from "@odentia/db"
-import { encounter, serviceCatalog } from "@odentia/db/schema/clinical"
-import { clinicalFormResponse, clinicalFormTemplate } from "@odentia/db/schema/clinical-forms"
-import { orgProfile } from "@odentia/db/schema/org"
+import { type ConsentSections, SUGGESTED_CONSENT_TEMPLATES } from "@clinics/clinical"
+import type { Db } from "@clinics/db"
+import { encounter, serviceCatalog } from "@clinics/db/schema/clinical"
+import { clinicalFormResponse, clinicalFormTemplate } from "@clinics/db/schema/clinical-forms"
+import { orgProfile } from "@clinics/db/schema/org"
 import { demoSignatureStrokes } from "./demo-signature.js"
 import { and, asc, desc, eq, ilike, notIlike, sql } from "drizzle-orm"
 import {

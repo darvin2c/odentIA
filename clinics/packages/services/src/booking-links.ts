@@ -1,17 +1,17 @@
 import { createHash, randomUUID } from "node:crypto"
-import { type ChannelProvider, channelAdapters } from "@odentia/channels"
+import { type ChannelProvider, channelAdapters } from "@shared/channels"
 import {
   normalizePhone,
   type RegistrationAnswers,
   type RegistrationConfig,
-} from "@odentia/clinical"
-import type { Db } from "@odentia/db"
-import { appointment, appointmentBookingLink } from "@odentia/db/schema/agenda"
-import { organization, user } from "@odentia/db/schema/auth"
-import { professionalSchedule } from "@odentia/db/schema/availability"
-import { patient, serviceCatalog, treatmentPlanItem } from "@odentia/db/schema/clinical"
-import { channelConnection, contact, contactIdentity, conversation } from "@odentia/db/schema/crm"
-import { auditEvent, branch } from "@odentia/db/schema/org"
+} from "@clinics/clinical"
+import type { Db } from "@clinics/db"
+import { appointment, appointmentBookingLink } from "@clinics/db/schema/agenda"
+import { organization, user } from "@clinics/db/schema/auth"
+import { professionalSchedule } from "@clinics/db/schema/availability"
+import { patient, serviceCatalog, treatmentPlanItem } from "@clinics/db/schema/clinical"
+import { channelConnection, contact, contactIdentity, conversation } from "@clinics/db/schema/crm"
+import { auditEvent, branch } from "@clinics/db/schema/org"
 import { and, asc, desc, eq, gt, inArray, isNull, sql } from "drizzle-orm"
 import { recordAgentAction } from "./agent-actions.js"
 import { addAgentCaseNote } from "./agent-case.js"

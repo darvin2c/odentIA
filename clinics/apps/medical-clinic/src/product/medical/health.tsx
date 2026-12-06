@@ -1,12 +1,12 @@
-import { ChoiceButtons } from "@odentia/clinic-app/components/choice-buttons"
-import { ChoiceSelect } from "@odentia/clinic-app/components/ui/choice-select"
+import { ChoiceButtons } from "@clinics/clinic-app/components/choice-buttons"
+import { ChoiceSelect } from "@clinics/clinic-app/components/ui/choice-select"
 import {
   type InterviewSectionsProps,
   type ProductHealthUi,
   type SubFieldError,
   type SubFieldErrors,
   subFieldError,
-} from "@odentia/clinic-app/product/product-ui"
+} from "@clinics/clinic-app/product/product-ui"
 import {
   ACTIVITY,
   ALCOHOL,
@@ -18,7 +18,7 @@ import {
   TOBACCO,
   YES_NO,
   type YesNo,
-} from "@odentia/medical"
+} from "@clinics/medical"
 import {
   Button,
   Collapsible,
@@ -28,8 +28,8 @@ import {
   FieldError,
   FieldLabel,
   Input,
-} from "@odentia/ui"
-import { DatePickerButton, regionToday } from "@odentia/ui-patterns"
+} from "@shared/ui"
+import { DatePickerButton, regionToday } from "@shared/ui-patterns"
 import { ChevronDown } from "lucide-react"
 import { type ReactNode, useState } from "react"
 

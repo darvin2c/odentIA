@@ -1,4 +1,4 @@
-import type { Db } from "@odentia/db"
+import type { Db } from "@clinics/db"
 import {
   type AdminActor,
   attendEmailThread,
@@ -13,7 +13,7 @@ import {
   ServiceError,
   settleConversation,
   unsettleConversation,
-} from "@odentia/services"
+} from "@clinics/services"
 import type { Context } from "hono"
 import { Hono } from "hono"
 import { z } from "zod"

@@ -5,7 +5,7 @@
  * envoltorios de servicio); el servidor valida permisos, moneda, precios de
  * promoción e idempotencia. Aquí solo presentación y validación de forma.
  *
- * Dinero con el módulo compartido `@odentia/clinical`; moneda, locale y zona
+ * Dinero con el módulo compartido `@clinics/clinical`; moneda, locale y zona
  * horaria siempre del perfil/sede. Nada fijo.
  */
 import { type QueryClient, useQuery } from "@tanstack/react-query"
@@ -15,7 +15,7 @@ import {
   formatMoney,
   type TicketTender,
   upperFirst,
-} from "@odentia/clinical"
+} from "@clinics/clinical"
 import { apiFetch } from "./api"
 import { amountFromCents } from "./workspace"
 

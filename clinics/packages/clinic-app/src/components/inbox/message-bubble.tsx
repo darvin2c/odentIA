@@ -1,11 +1,11 @@
-import { Button } from "@odentia/ui"
+import { Button } from "@shared/ui"
 import {
   Attachment,
   type AttachmentData,
   AttachmentInfo,
   AttachmentPreview,
   Attachments,
-} from "@odentia/ui/components/ai-elements/attachments"
+} from "@shared/ui/components/ai-elements/attachments"
 import {
   AudioPlayer,
   AudioPlayerControlBar,
@@ -14,8 +14,8 @@ import {
   AudioPlayerMuteButton,
   AudioPlayerPlayButton,
   AudioPlayerTimeRange,
-} from "@odentia/ui/components/ai-elements/audio-player"
-import { Message, MessageContent } from "@odentia/ui/components/ai-elements/message"
+} from "@shared/ui/components/ai-elements/audio-player"
+import { Message, MessageContent } from "@shared/ui/components/ai-elements/message"
 import { Link } from "@tanstack/react-router"
 import { AlertCircle, Bot, Check, CheckCheck, Clock, MapPin, Reply } from "lucide-react"
 import { useReceptionName } from "../../lib/agent-names"

@@ -1,5 +1,5 @@
-import { type Db, withOrgContext } from "@odentia/db"
-import { agentRunLedger, aiUsage } from "@odentia/db/schema/agent"
+import { type Db, withOrgContext } from "@clinics/db"
+import { agentRunLedger, aiUsage } from "@clinics/db/schema/agent"
 import { eq, sql } from "drizzle-orm"
 import { describe, expect, it } from "vitest"
 import { recordAgentRun } from "./agent-operations.js"

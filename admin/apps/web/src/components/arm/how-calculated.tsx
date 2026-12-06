@@ -1,4 +1,4 @@
-import { Button, cn, Popover, PopoverContent, PopoverTrigger } from "@odentia/ui"
+import { Button, cn, Popover, PopoverContent, PopoverTrigger } from "@shared/ui"
 import { Info } from "lucide-react"
 
 /**

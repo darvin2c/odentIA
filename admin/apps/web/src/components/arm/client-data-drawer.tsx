@@ -3,14 +3,14 @@
  * atienden, qué usan hoy y cómo llegó. El responsable lo cambia solo
  * Administración (el servidor también lo exige). Se envía solo lo que cambió.
  */
-import { toast } from "@odentia/ui"
+import { toast } from "@shared/ui"
 import {
   common,
   countryOptions,
   FormDrawer,
   useAppForm,
   useFormSurface,
-} from "@odentia/ui-patterns"
+} from "@shared/ui-patterns"
 import { useQueryClient } from "@tanstack/react-query"
 import * as React from "react"
 import { z } from "zod"

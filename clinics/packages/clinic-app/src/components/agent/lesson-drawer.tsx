@@ -11,8 +11,8 @@ import {
   RadioGroupItem,
   ScrollArea,
   useIsMobile,
-} from "@odentia/ui"
-import { AgentMark, ConfirmDialog, FormDrawer, SubmitButton, submitErrorMessage, useAppForm, useFormSurface } from "@odentia/ui-patterns"
+} from "@shared/ui"
+import { AgentMark, ConfirmDialog, FormDrawer, SubmitButton, submitErrorMessage, useAppForm, useFormSurface } from "@shared/ui-patterns"
 import { useStore } from "@tanstack/react-form"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { Check, Undo2 } from "lucide-react"

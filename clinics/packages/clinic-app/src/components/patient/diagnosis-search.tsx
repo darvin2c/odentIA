@@ -1,4 +1,4 @@
-import { diagnosisCodeLabel } from "@odentia/clinical"
+import { diagnosisCodeLabel } from "@clinics/clinical"
 import {
   Badge,
   Button,
@@ -8,7 +8,7 @@ import {
   ComboboxInput,
   ComboboxItem,
   ComboboxList,
-} from "@odentia/ui"
+} from "@shared/ui"
 import { useQuery } from "@tanstack/react-query"
 import { useEffect, useId, useState } from "react"
 import { apiFetch } from "../../lib/api"

@@ -24,9 +24,9 @@ import {
   saasClientContact,
   saasOutreach,
   saasTask,
-} from "@odentia/db/schema/admin-arm"
-import { adminStaff } from "@odentia/db/schema/admin-core"
-import { saasPlan } from "@odentia/db/schema/saas-billing"
+} from "@clinics/db/schema/admin-arm"
+import { adminStaff } from "@clinics/db/schema/admin-core"
+import { saasPlan } from "@clinics/db/schema/saas-billing"
 import type { Page } from "@playwright/test"
 import { and, asc, eq } from "drizzle-orm"
 import { ADMIN, enterAdmin, surface } from "../../clinics/e2e/admin"

@@ -1,4 +1,4 @@
-import type { Db } from "@odentia/db"
+import type { Db } from "@clinics/db"
 import {
   clinicalFollowUp,
   encounter,
@@ -9,7 +9,7 @@ import {
   treatmentBudgetItem,
   treatmentPlan,
   treatmentPlanItem,
-} from "@odentia/db/schema/clinical"
+} from "@clinics/db/schema/clinical"
 import { and, asc, desc, eq, inArray, ne } from "drizzle-orm"
 import { listPatientDocuments } from "./clinical.js"
 import { withPlanItemParts } from "./plan.js"

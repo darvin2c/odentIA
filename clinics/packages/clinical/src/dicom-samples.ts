@@ -3,7 +3,7 @@
  * el visor: la misma periapical esquemática (no es de un paciente) guardada
  * con cada compresión. Los archivos viven en `samples/dicom/` (los genera
  * `samples/dicom/generate.py` con pydicom y GDCM) y se leen por su ruta de
- * paquete, `@odentia/clinical/samples/dicom/<file>`, desde Node (pruebas y
+ * paquete, `@clinics/clinical/samples/dicom/<file>`, desde Node (pruebas y
  * semilla).
  */
 export interface DicomSample {

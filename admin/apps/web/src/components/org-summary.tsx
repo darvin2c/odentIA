@@ -4,8 +4,8 @@
  * nos costó, el margen y el crédito; soporte solo cuántas cosas hicieron los
  * agentes, sin importes (decisión D4, ADR 0094).
  */
-import { Button } from "@odentia/ui"
-import { ErrorState, SkeletonRegion } from "@odentia/ui-patterns"
+import { Button } from "@shared/ui"
+import { ErrorState, SkeletonRegion } from "@shared/ui-patterns"
 import { skipToken, useQuery } from "@tanstack/react-query"
 import { Link } from "@tanstack/react-router"
 import { api } from "../lib/api"

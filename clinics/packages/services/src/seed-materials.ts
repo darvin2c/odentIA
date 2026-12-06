@@ -6,9 +6,9 @@
  * cobrados de los que devolvió uno (ADR 0068) y un enjuague cobrado. Determinista e idempotente: la
  * purga de la demo (`dental/seed-demo.ts`) borra lo anterior.
  */
-import type { Db } from "@odentia/db"
-import { encounter, encounterProcedure, serviceCatalog } from "@odentia/db/schema/clinical"
-import { product } from "@odentia/db/schema/inventory"
+import type { Db } from "@clinics/db"
+import { encounter, encounterProcedure, serviceCatalog } from "@clinics/db/schema/clinical"
+import { product } from "@clinics/db/schema/inventory"
 import { and, desc, eq, inArray, isNull } from "drizzle-orm"
 import { listPaymentMethods } from "./payment-methods.js"
 import { collectCharge, createCharge, returnFromTicket } from "./payments.js"

@@ -1,4 +1,4 @@
-import { isReadOnlyRequest } from "@odentia/db"
+import { isReadOnlyRequest } from "@clinics/db"
 import { createHash, createHmac, randomUUID, timingSafeEqual } from "node:crypto"
 import {
   assertValidWebchatConfig,
@@ -9,13 +9,13 @@ import {
   verifyWebchatToken,
   WEBCHAT_CHANNEL,
   type WebchatConnectionConfig,
-} from "@odentia/channels"
-import { brandPalette, normalizePhone, PRODUCT_BRAND_COLORS } from "@odentia/clinical"
-import type { Db } from "@odentia/db"
-import { member, organization, user } from "@odentia/db/schema/auth"
-import { channelConnection, contact, conversation, message } from "@odentia/db/schema/crm"
-import { auditEvent } from "@odentia/db/schema/org"
-import { type WebchatSiteStatus, webchatRateLimit, webchatSite } from "@odentia/db/schema/webchat"
+} from "@shared/channels"
+import { brandPalette, normalizePhone, PRODUCT_BRAND_COLORS } from "@clinics/clinical"
+import type { Db } from "@clinics/db"
+import { member, organization, user } from "@clinics/db/schema/auth"
+import { channelConnection, contact, conversation, message } from "@clinics/db/schema/crm"
+import { auditEvent } from "@clinics/db/schema/org"
+import { type WebchatSiteStatus, webchatRateLimit, webchatSite } from "@clinics/db/schema/webchat"
 import { and, asc, desc, eq, inArray, lt, sql } from "drizzle-orm"
 import { z } from "zod"
 import { getAgentConfig } from "./agentConfig.js"

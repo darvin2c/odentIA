@@ -1,11 +1,11 @@
-import { saasClient, saasOpportunity, saasProposal } from "@odentia/db/schema/admin-arm"
-import { user } from "@odentia/db/schema/auth"
+import { saasClient, saasOpportunity, saasProposal } from "@clinics/db/schema/admin-arm"
+import { user } from "@clinics/db/schema/auth"
 import {
   saasFollowUp,
   saasPayment,
   saasPlan,
   saasSubscription,
-} from "@odentia/db/schema/saas-billing"
+} from "@clinics/db/schema/saas-billing"
 import { beforeAll, describe, expect, it } from "vitest"
 import type { AdminActor } from "./admin-core.js"
 import { forecastReport, funnelReport, reportRatio, revenueReport } from "./admin-reports.js"

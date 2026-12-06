@@ -1,4 +1,4 @@
-import { submitErrorMessage } from "@odentia/ui-patterns"
+import { submitErrorMessage } from "@shared/ui-patterns"
 import { useQueryClient } from "@tanstack/react-query"
 import { useState } from "react"
 import { apiFetch } from "../../lib/api"

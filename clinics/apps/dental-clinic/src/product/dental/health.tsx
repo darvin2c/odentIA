@@ -3,7 +3,7 @@ import {
   type ProductHealthUi,
   type SubFieldError,
   subFieldError,
-} from "@odentia/clinic-app/product/product-ui"
+} from "@clinics/clinic-app/product/product-ui"
 import {
   CHILDHOOD_WORDS,
   childhoodEntries,
@@ -13,9 +13,9 @@ import {
   type DentalInterviewItem,
   dentalInterviewErrors,
   dentalInterviewItems,
-} from "@odentia/dental"
-import { shortDay } from "@odentia/clinic-app/lib/declared-health"
-import type { DeclaredInterviewKey } from "@odentia/clinic-app/lib/patients"
+} from "@clinics/dental"
+import { shortDay } from "@clinics/clinic-app/lib/declared-health"
+import type { DeclaredInterviewKey } from "@clinics/clinic-app/lib/patients"
 import {
   ANESTHESIA_TROUBLE_WORDS,
   ANESTHESIA_TROUBLES,
@@ -24,8 +24,8 @@ import {
   CIGARETTE_BANDS,
   EARLY_CHILDHOOD_MAX_AGE,
   isChildAge,
-} from "@odentia/clinical"
-import { regionToday } from "@odentia/ui-patterns"
+} from "@clinics/clinical"
+import { regionToday } from "@shared/ui-patterns"
 import {
   Checkbox,
   Collapsible,
@@ -40,7 +40,7 @@ import {
   SelectItem,
   SelectTrigger,
   SelectValue,
-} from "@odentia/ui"
+} from "@shared/ui"
 import { ChevronDown } from "lucide-react"
 import { useState } from "react"
 

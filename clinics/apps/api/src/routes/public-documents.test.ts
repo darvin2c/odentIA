@@ -1,4 +1,4 @@
-import { documentCheckToken } from "@odentia/services"
+import { documentCheckToken } from "@clinics/services"
 import { Hono } from "hono"
 import { describe, expect, it } from "vitest"
 import { createPublicDocumentsRoute } from "./public-documents.js"

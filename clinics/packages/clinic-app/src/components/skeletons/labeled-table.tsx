@@ -15,7 +15,7 @@ import {
   TableHead,
   TableHeader,
   TableRow,
-} from "@odentia/ui"
+} from "@shared/ui"
 import type { ReactNode } from "react"
 
 export interface LabeledColumn {

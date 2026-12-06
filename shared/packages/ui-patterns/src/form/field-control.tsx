@@ -7,7 +7,7 @@ import {
   FieldLabel,
   FieldLegend,
   FieldSet,
-} from "@odentia/ui"
+} from "@shared/ui"
 import { useStore } from "@tanstack/react-form"
 import * as React from "react"
 import { fieldErrorMessages } from "./field-errors.js"

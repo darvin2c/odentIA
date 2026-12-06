@@ -1,4 +1,4 @@
-import { Button, toast } from "@odentia/ui"
+import { Button, toast } from "@shared/ui"
 import {
   AgentMark,
   AgentSurface,
@@ -9,7 +9,7 @@ import {
   SkeletonRegion,
   submitErrorMessage,
   ViewTabs,
-} from "@odentia/ui-patterns"
+} from "@shared/ui-patterns"
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { createFileRoute } from "@tanstack/react-router"
 import { RefreshCw } from "lucide-react"

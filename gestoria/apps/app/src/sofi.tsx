@@ -9,7 +9,7 @@ import {
   SelectTrigger,
   SelectValue,
   toast,
-} from "@odentia/ui"
+} from "@shared/ui"
 import {
   AgentMark,
   ConfirmDialog,
@@ -28,7 +28,7 @@ import {
   useFieldContext,
   useFormSurface,
   ViewTabs,
-} from "@odentia/ui-patterns"
+} from "@shared/ui-patterns"
 import { useStore } from "@tanstack/react-form"
 import { type UseQueryResult, useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { Link, useNavigate, useSearch } from "@tanstack/react-router"

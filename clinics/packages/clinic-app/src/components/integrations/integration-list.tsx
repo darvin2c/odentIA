@@ -1,4 +1,4 @@
-import { Badge, Button, buttonVariants, cn, Skeleton } from "@odentia/ui"
+import { Badge, Button, buttonVariants, cn, Skeleton } from "@shared/ui"
 import { Link } from "@tanstack/react-router"
 import { ChevronRight } from "lucide-react"
 import type { ReactNode } from "react"

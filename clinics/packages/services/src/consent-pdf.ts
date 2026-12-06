@@ -8,8 +8,8 @@ import {
   clinicalProfileFor,
   signatureKindWords,
   diagnosisCodeLabel,
-} from "@odentia/clinical"
-import type { Db } from "@odentia/db"
+} from "@clinics/clinical"
+import type { Db } from "@clinics/db"
 import { registerPatientDocument } from "./clinical.js"
 import {
   attachConsentPdf,

@@ -14,7 +14,7 @@ import {
   TableHead,
   TableHeader,
   TableRow,
-} from "@odentia/ui"
+} from "@shared/ui"
 import type { Cell, Column, Row, Table as TanStackTable } from "@tanstack/react-table"
 import { flexRender } from "@tanstack/react-table"
 import * as React from "react"

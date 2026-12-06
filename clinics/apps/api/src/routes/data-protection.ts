@@ -1,10 +1,10 @@
-import { withOrgContext } from "@odentia/db"
+import { withOrgContext } from "@clinics/db"
 import {
   getDataProtectionView,
   loadDocumentClinic,
   recordDataProtectionDownload,
   renderDataProtectionPdf,
-} from "@odentia/services"
+} from "@clinics/services"
 import { Hono } from "hono"
 import { canAccess, orgContextOf } from "../lib/context.js"
 import { errorBody } from "../lib/error.js"

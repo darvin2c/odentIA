@@ -1,4 +1,4 @@
-import type { Db } from "@odentia/db"
+import type { Db } from "@clinics/db"
 import { sql } from "drizzle-orm"
 import { type LastAgentAction, lastAgentActions } from "./agent-actions.js"
 import { onlyCourtesy } from "./agent-operations.js"

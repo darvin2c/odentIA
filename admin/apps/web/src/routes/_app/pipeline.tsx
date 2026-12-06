@@ -1,4 +1,4 @@
-import { CLINICAL_PRODUCTS, type ClinicalProduct } from "@odentia/clinical"
+import { CLINICAL_PRODUCTS, type ClinicalProduct } from "@clinics/clinical"
 import {
   Badge,
   Button,
@@ -9,7 +9,7 @@ import {
   SelectItem,
   SelectTrigger,
   SelectValue,
-} from "@odentia/ui"
+} from "@shared/ui"
 import {
   AgentMark,
   DataTable,
@@ -18,7 +18,7 @@ import {
   PageHeader,
   PageShell,
   ViewTabs,
-} from "@odentia/ui-patterns"
+} from "@shared/ui-patterns"
 import { useQuery } from "@tanstack/react-query"
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router"
 import { type ColumnDef, getCoreRowModel, useReactTable } from "@tanstack/react-table"

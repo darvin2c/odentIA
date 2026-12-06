@@ -1,4 +1,4 @@
-import type { DiagnosisSystemKey } from "@odentia/clinical"
+import type { DiagnosisSystemKey } from "@clinics/clinical"
 
 /**
  * Lo odontológico de cada lista, para mostrarlo primero en el buscador. En la
@@ -85,7 +85,7 @@ const URGENT_ICD10_SHARED: readonly RegExp[] = [
 const URGENT_ICD10: readonly RegExp[] = [...URGENT_ICD10_SHARED, /^K05\.2/]
 /**
  * Lo mismo en la CIE-11 MMS, leído en su archivo oficial (2026-01, el de
- * `@odentia/db`) y no convertido desde la CIE-10 (ADR 0041): DA09.0 pulpitis,
+ * `@clinics/db`) y no convertido desde la CIE-10 (ADR 0041): DA09.0 pulpitis,
  * DA09.70 periodontitis apical aguda originada en la pulpa, DA09.60 y DA09.62
  * absceso periapical con afectación facial y sin fístula (no DA09.61, con
  * fístula), DA0C.0 periodontitis aguda, DA0C.4 absceso del periodonto, DA0B.6

@@ -3,8 +3,8 @@
  * precios, el saldo con el mismo cálculo del pago de compras («Por pagar» o
  * «A favor»), que abre sus compras. Desactivar confirma su consecuencia.
  */
-import { Button, toast } from "@odentia/ui"
-import { ConfirmDialog, DataTable, EmptyState, RowActions, SearchInput, SkeletonRegion, internationalText, isValidE164, useListSearch } from "@odentia/ui-patterns"
+import { Button, toast } from "@shared/ui"
+import { ConfirmDialog, DataTable, EmptyState, RowActions, SearchInput, SkeletonRegion, internationalText, isValidE164, useListSearch } from "@shared/ui-patterns"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { type ColumnDef, getCoreRowModel, useReactTable } from "@tanstack/react-table"
 import { Truck } from "lucide-react"

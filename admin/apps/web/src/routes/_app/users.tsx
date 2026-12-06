@@ -8,7 +8,7 @@ import {
   SelectTrigger,
   SelectValue,
   toast,
-} from "@odentia/ui"
+} from "@shared/ui"
 import {
   ConfirmDialog,
   common,
@@ -23,9 +23,9 @@ import {
   useFormSubmitError,
   useFormSurface,
   SkeletonRegion,
-} from "@odentia/ui-patterns"
-import { ORG_ROLES, type OrgRole, roleLabel } from "@odentia/auth/permissions"
-import type { ClinicalProduct } from "@odentia/clinical"
+} from "@shared/ui-patterns"
+import { ORG_ROLES, type OrgRole, roleLabel } from "@clinics/auth/permissions"
+import type { ClinicalProduct } from "@clinics/clinical"
 import { useStore } from "@tanstack/react-form"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { createFileRoute } from "@tanstack/react-router"

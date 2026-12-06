@@ -6,7 +6,7 @@
 import { readdirSync, readFileSync } from "node:fs"
 import { join } from "node:path"
 import { fileURLToPath } from "node:url"
-import { type HelpAskAnswer, helpAskQuestion } from "@odentia/contract"
+import { type HelpAskAnswer, helpAskQuestion } from "@shared/contract"
 import { describe, expect, it } from "vitest"
 import {
   HELP_GUIDE,

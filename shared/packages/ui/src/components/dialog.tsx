@@ -2,8 +2,8 @@ import * as React from "react"
 import { Dialog as DialogPrimitive } from "@base-ui/react/dialog"
 import { cn } from "cn"
 
-import { Button } from "@odentia/ui/components/button"
-import { ScrollArea } from "@odentia/ui/components/scroll-area"
+import { Button } from "@shared/ui/components/button"
+import { ScrollArea } from "@shared/ui/components/scroll-area"
 import { RiCloseLine } from "@remixicon/react"
 
 function Dialog({ ...props }: DialogPrimitive.Root.Props) {

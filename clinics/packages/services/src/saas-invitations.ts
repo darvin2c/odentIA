@@ -1,10 +1,10 @@
 import { createHash, randomBytes } from "node:crypto"
-import { CLINICAL_PRODUCTS, type ClinicalProduct, isClinicalProduct, productWords } from "@odentia/clinical"
-import type { Db } from "@odentia/db"
-import { saasClient } from "@odentia/db/schema/admin-arm"
-import { adminAudit } from "@odentia/db/schema/admin-core"
-import { saasDemo } from "@odentia/db/schema/admin-demos"
-import { organization, user } from "@odentia/db/schema/auth"
+import { CLINICAL_PRODUCTS, type ClinicalProduct, isClinicalProduct, productWords } from "@clinics/clinical"
+import type { Db } from "@clinics/db"
+import { saasClient } from "@clinics/db/schema/admin-arm"
+import { adminAudit } from "@clinics/db/schema/admin-core"
+import { saasDemo } from "@clinics/db/schema/admin-demos"
+import { organization, user } from "@clinics/db/schema/auth"
 import {
   SAAS_WAITLIST_PROFESSIONALS,
   SAAS_WAITLIST_STATUSES,
@@ -15,7 +15,7 @@ import {
   saasPlan,
   saasSubscription,
   saasWaitlistRequest,
-} from "@odentia/db/schema/saas-billing"
+} from "@clinics/db/schema/saas-billing"
 import { and, asc, desc, eq, gt, ilike, inArray, isNotNull, lte, ne, or, type SQL, sql } from "drizzle-orm"
 import { alias } from "drizzle-orm/pg-core"
 import { z } from "zod"

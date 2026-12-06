@@ -9,7 +9,7 @@
  * filtro vive en la dirección (`?historial=`) y «Ver más» trae lo anterior. Soporte no recibe lo
  * «solo administración», importes ni conversaciones (lo filtra el servidor).
  */
-import { Button, cn } from "@odentia/ui"
+import { Button, cn } from "@shared/ui"
 import {
   AgentMark,
   EmptyState,
@@ -17,7 +17,7 @@ import {
   LoadingState,
   useListSearch,
   ViewTabs,
-} from "@odentia/ui-patterns"
+} from "@shared/ui-patterns"
 import { useInfiniteQuery } from "@tanstack/react-query"
 import { Link } from "@tanstack/react-router"
 import {

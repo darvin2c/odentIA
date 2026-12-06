@@ -589,7 +589,7 @@ export function searchHabitualMedications(
  * Lo que un producto receta y reconoce como alergia (issue 229): su lista de
  * la receta, las sustancias de alergia que se eligen y la medicación habitual
  * que se sugiere en los antecedentes. odentIA usa la dental; latidIA, la de
- * medicina general (`@odentia/medical`).
+ * medicina general (`@clinics/medical`).
  */
 export interface MedicationCatalog {
   medications: readonly MedicationEntry[]

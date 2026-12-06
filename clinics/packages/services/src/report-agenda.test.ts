@@ -5,11 +5,11 @@
  * una cancelada libera su tiempo y lo atendido fuera del horario no suma.
  */
 import { randomUUID } from "node:crypto"
-import { withOrgContext } from "@odentia/db"
-import { appointment, scheduleRoom } from "@odentia/db/schema/agenda"
-import { professionalSchedule, scheduleBlock } from "@odentia/db/schema/availability"
-import { member, user } from "@odentia/db/schema/auth"
-import { branch } from "@odentia/db/schema/org"
+import { withOrgContext } from "@clinics/db"
+import { appointment, scheduleRoom } from "@clinics/db/schema/agenda"
+import { professionalSchedule, scheduleBlock } from "@clinics/db/schema/availability"
+import { member, user } from "@clinics/db/schema/auth"
+import { branch } from "@clinics/db/schema/org"
 import { and, eq } from "drizzle-orm"
 import { expect, it } from "vitest"
 import { setProfessionalSchedule } from "./availability.js"

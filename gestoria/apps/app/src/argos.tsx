@@ -1,5 +1,5 @@
-import { Badge, Button, cn, FieldGroup, Skeleton, toast } from "@odentia/ui"
-import { ToggleGroup, ToggleGroupItem } from "@odentia/ui/components/toggle-group"
+import { Badge, Button, cn, FieldGroup, Skeleton, toast } from "@shared/ui"
+import { ToggleGroup, ToggleGroupItem } from "@shared/ui/components/toggle-group"
 import {
   AgentMark,
   DataTable,
@@ -17,7 +17,7 @@ import {
   useAppForm,
   useFormSurface,
   ViewTabs,
-} from "@odentia/ui-patterns"
+} from "@shared/ui-patterns"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { Link, useNavigate, useSearch } from "@tanstack/react-router"
 import { type ColumnDef, getCoreRowModel, useReactTable } from "@tanstack/react-table"

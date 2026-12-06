@@ -1,5 +1,5 @@
-import type { ClinicalProduct } from "@odentia/clinical"
-import type { Db } from "@odentia/db"
+import type { ClinicalProduct } from "@clinics/clinical"
+import type { Db } from "@clinics/db"
 import {
   closeMyAccount,
   deliverAccountEvents,
@@ -9,7 +9,7 @@ import {
   listMyAppPlaces,
   listMyInvitations,
   listMyOrganizations,
-} from "@odentia/services"
+} from "@clinics/services"
 import type { Context } from "hono"
 import { Hono } from "hono"
 import { z } from "zod"

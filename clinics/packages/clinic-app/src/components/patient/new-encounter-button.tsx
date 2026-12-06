@@ -1,5 +1,5 @@
-import { Button, toast } from "@odentia/ui"
-import { addDays, minutesToInstant, SubmitButton, zonedDateOf } from "@odentia/ui-patterns"
+import { Button, toast } from "@shared/ui"
+import { addDays, minutesToInstant, SubmitButton, zonedDateOf } from "@shared/ui-patterns"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { useNavigate, useSearch } from "@tanstack/react-router"
 import { useEffect, useRef, useState } from "react"

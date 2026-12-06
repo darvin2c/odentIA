@@ -1,5 +1,5 @@
-import { Button, cn } from "@odentia/ui"
-import { ConfirmDialog, FormDrawer, RowActions, submitErrorMessage, useAppForm, useFormSurface } from "@odentia/ui-patterns"
+import { Button, cn } from "@shared/ui"
+import { ConfirmDialog, FormDrawer, RowActions, submitErrorMessage, useAppForm, useFormSurface } from "@shared/ui-patterns"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { useEffect, useRef, useState } from "react"
 import { z } from "zod"

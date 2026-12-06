@@ -1,4 +1,4 @@
-import { Button, toast } from "@odentia/ui"
+import { Button, toast } from "@shared/ui"
 import {
   ErrorState,
   FormDrawer,
@@ -7,7 +7,7 @@ import {
   useAppForm,
   useFormSurface,
   useListSearch,
-} from "@odentia/ui-patterns"
+} from "@shared/ui-patterns"
 import { useStore } from "@tanstack/react-form"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { z } from "zod"

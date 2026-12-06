@@ -1,6 +1,6 @@
 import type { ContentBlock } from "@langchain/core/messages"
 import { ChatOpenAI } from "@langchain/openai"
-import { ServiceError } from "@odentia/services"
+import { ServiceError } from "@clinics/services"
 import { FakeChatModel } from "./fake-model.js"
 
 /** Códigos de problema del proveedor. */

@@ -1,4 +1,4 @@
-import { FDI_ADULT_ROWS } from "@odentia/dental"
+import { FDI_ADULT_ROWS } from "@clinics/dental"
 import { renderToStaticMarkup } from "react-dom/server"
 import { describe, expect, it } from "vitest"
 import type { OdontogramEntry } from "../../lib/dental/odontogram"

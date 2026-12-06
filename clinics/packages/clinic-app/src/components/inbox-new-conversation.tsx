@@ -9,7 +9,7 @@ import {
   FieldLabel,
   Input,
   Spinner,
-} from "@odentia/ui"
+} from "@shared/ui"
 import {
   internationalText,
   normalizeCountry,
@@ -19,7 +19,7 @@ import {
   useAppForm,
   useFormSubmit,
   useFormSubmitError,
-} from "@odentia/ui-patterns"
+} from "@shared/ui-patterns"
 import { useStore } from "@tanstack/react-form"
 import { keepPreviousData, useQuery } from "@tanstack/react-query"
 import { useNavigate } from "@tanstack/react-router"

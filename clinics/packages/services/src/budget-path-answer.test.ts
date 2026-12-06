@@ -4,7 +4,7 @@
  * es la operación de los caminos («todos») y queda guardada en el tratamiento, sin cambiar el
  * presupuesto de una sola opción.
  */
-import { serviceCatalog } from "@odentia/db/schema/clinical"
+import { serviceCatalog } from "@clinics/db/schema/clinical"
 import { expect, it } from "vitest"
 import { placeBudgetPath } from "./budget-paths.js"
 import { clinicalFixture } from "./clinical-test-fixture.js"

@@ -11,7 +11,7 @@
  *
  * El servidor decide quién puede (solo Administración) y qué app es válida.
  */
-import { CLINICAL_PRODUCTS, type ClinicalProduct, productWords } from "@odentia/clinical"
+import { CLINICAL_PRODUCTS, type ClinicalProduct, productWords } from "@clinics/clinical"
 import {
   Button,
   DropdownMenu,
@@ -19,8 +19,8 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
   toast,
-} from "@odentia/ui"
-import { submitErrorMessage } from "@odentia/ui-patterns"
+} from "@shared/ui"
+import { submitErrorMessage } from "@shared/ui-patterns"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { ChevronDown } from "lucide-react"
 import { z } from "zod"

@@ -2,7 +2,7 @@ import {
   budgetOptionLabel,
   diagnosisCodeLabel,
   isLeftOut,
-} from "@odentia/clinical"
+} from "@clinics/clinical"
 import {
   AlertDialog,
   AlertDialogCancel,
@@ -16,14 +16,14 @@ import {
   Collapsible,
   CollapsibleContent,
   CollapsibleTrigger,
-} from "@odentia/ui"
+} from "@shared/ui"
 import {
   FormDrawer,
   submitErrorMessage,
   useAppForm,
   useFormSurface,
   zonedDateOf,
-} from "@odentia/ui-patterns"
+} from "@shared/ui-patterns"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { useNavigate } from "@tanstack/react-router"
 import { ArrowDown, ArrowUp, Check, ChevronDown } from "lucide-react"

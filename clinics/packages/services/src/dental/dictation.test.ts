@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto"
-import { user } from "@odentia/db/schema/auth"
+import { user } from "@clinics/db/schema/auth"
 import {
   clinicalFollowUp,
   encounter,
@@ -15,12 +15,12 @@ import {
   treatmentBudgetItem,
   treatmentBudgetOption,
   treatmentPlanItem,
-} from "@odentia/db/schema/clinical"
+} from "@clinics/db/schema/clinical"
 import { assembleEncounterBudget, createBudget, decideBudget, deliverBudget, findDraftBudget, getBudgetDetail, recommendBudgetOption } from "../budgets.js"
 import { addPlanItem } from "../plan.js"
 import { getPatientAccount } from "../payments.js"
-import { appointment } from "@odentia/db/schema/agenda"
-import { auditEvent, branch } from "@odentia/db/schema/org"
+import { appointment } from "@clinics/db/schema/agenda"
+import { auditEvent, branch } from "@clinics/db/schema/org"
 import { and, eq, isNull } from "drizzle-orm"
 import { beforeAll, describe, expect, it, onTestFinished } from "vitest"
 import { upsertAgentConfig } from "../agentConfig.js"
@@ -52,14 +52,14 @@ import { addEncounterProcedure, finalizeEncounter, voidEncounterProcedure } from
 import { appDb, ownerDb, setupTestDb } from "../test-setup.js"
 import { nextPatientNumber } from "../patients.js"
 import { insertTestPatients, setTestPatientIdentity } from "../test-patient.js"
-import { seedOdentiaCatalog } from "@odentia/db/dental"
-import { treatmentTemplate } from "@odentia/db/schema/clinical"
-import { clinicalFormResponse, clinicalFormTemplate } from "@odentia/db/schema/clinical-forms"
+import { seedOdentiaCatalog } from "@clinics/db/dental"
+import { treatmentTemplate } from "@clinics/db/schema/clinical"
+import { clinicalFormResponse, clinicalFormTemplate } from "@clinics/db/schema/clinical-forms"
 import { dictationFormQuestions } from "../dictation-forms.js"
 import { productHooksFor } from "../products.js"
 import { createService } from "../service-catalog.js"
-import { withOrgContext } from "@odentia/db"
-import { odontogramEntry } from "@odentia/db/schema/dental"
+import { withOrgContext } from "@clinics/db"
+import { odontogramEntry } from "@clinics/db/schema/dental"
 import { dentalSiteOfRow } from "./site.js"
 
 /** Asistente clínico: lo dictado queda como sugerencia y solo entra a la historia cuando el odontólogo confirma. */

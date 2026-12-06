@@ -4,9 +4,9 @@
  * Reportes no cuenta ese impuesto en lo que deja (ni su pago otra vez).
  */
 import { randomUUID } from "node:crypto"
-import type { Db } from "@odentia/db"
-import { patientPayment, patientPaymentRefund } from "@odentia/db/schema/clinical"
-import { branch } from "@odentia/db/schema/org"
+import type { Db } from "@clinics/db"
+import { patientPayment, patientPaymentRefund } from "@clinics/db/schema/clinical"
+import { branch } from "@clinics/db/schema/org"
 import { eq } from "drizzle-orm"
 import { describe, expect, it } from "vitest"
 import { clinicalFixture } from "./clinical-test-fixture.js"

@@ -13,8 +13,8 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@odentia/ui": "workspace:*",
-    "@odentia/ui-patterns": "workspace:*",
+    "@shared/ui": "workspace:*",
+    "@shared/ui-patterns": "workspace:*",
     "@tanstack/react-router": "^1.170.41",
     "better-auth": "1.7.4",
     "lucide-react": "^0.468.0",

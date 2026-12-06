@@ -1,5 +1,5 @@
-import { cn, toast } from "@odentia/ui"
-import { ErrorState, LoadingState, useAppForm, useFormSurface } from "@odentia/ui-patterns"
+import { cn, toast } from "@shared/ui"
+import { ErrorState, LoadingState, useAppForm, useFormSurface } from "@shared/ui-patterns"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { Bot, MessageCircle, Sparkles, UserRound } from "lucide-react"
 import { type ReactNode, useEffect, useRef } from "react"

@@ -6,7 +6,7 @@
  * piezas que la cabecera: no es otra fuente de alertas. La página reserva su alto con
  * `scroll-padding-top` para que el campo que se escribe nunca quede tapado (WCAG 2.4.11).
  */
-import { Badge, Button, cn } from "@odentia/ui"
+import { Badge, Button, cn } from "@shared/ui"
 import { Mic } from "lucide-react"
 import { type RefObject, useEffect, useState } from "react"
 import { alertsByRisk } from "./patient-header"

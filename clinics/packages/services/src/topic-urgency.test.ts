@@ -5,10 +5,10 @@
  * cierres de cuando esperaba, no solo los de hoy.
  */
 import { randomUUID } from "node:crypto"
-import { withOrgContext } from "@odentia/db"
-import { professionalSchedule, scheduleBlock } from "@odentia/db/schema/availability"
-import { member, user } from "@odentia/db/schema/auth"
-import { branch } from "@odentia/db/schema/org"
+import { withOrgContext } from "@clinics/db"
+import { professionalSchedule, scheduleBlock } from "@clinics/db/schema/availability"
+import { member, user } from "@clinics/db/schema/auth"
+import { branch } from "@clinics/db/schema/org"
 import { expect, it } from "vitest"
 import { appDb, insertOrg, ownerDb, setupTestDb } from "./test-setup.js"
 import { topicUrgentAt } from "./topic-urgency.js"

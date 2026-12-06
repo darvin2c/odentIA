@@ -1,5 +1,5 @@
-import { agentAnswerTrace } from "@odentia/db/schema/agent"
-import { member } from "@odentia/db/schema/auth"
+import { agentAnswerTrace } from "@clinics/db/schema/agent"
+import { member } from "@clinics/db/schema/auth"
 import type { Page } from "@playwright/test"
 import { and, eq } from "drizzle-orm"
 import { simulateTelegramInbound } from "./channels"

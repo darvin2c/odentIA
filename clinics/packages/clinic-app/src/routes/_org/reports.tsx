@@ -5,8 +5,8 @@
  * dirección (`?tab`, `?period`, `?branch`, `?lista`): se puede compartir el
  * enlace y volver a él.
  */
-import { cn, Skeleton } from "@odentia/ui"
-import { ErrorState, LoadingState, PageHeader, PageShell, SkeletonRegion } from "@odentia/ui-patterns"
+import { cn, Skeleton } from "@shared/ui"
+import { ErrorState, LoadingState, PageHeader, PageShell, SkeletonRegion } from "@shared/ui-patterns"
 import { useQuery } from "@tanstack/react-query"
 import { createFileRoute, getRouteApi, Link, useNavigate } from "@tanstack/react-router"
 import { Settings } from "lucide-react"
@@ -23,7 +23,7 @@ import { ReportPeriodPicker } from "../../components/reports/report-period"
 import { AdminWatch, SummaryTab } from "../../components/reports/summary-tab"
 import { ReportsBodySkeleton, ReportsPageSkeleton } from "../../components/skeletons/reports"
 import { ChoiceSelect } from "../../components/ui/choice-select"
-import { EmptyState } from "@odentia/ui-patterns"
+import { EmptyState } from "@shared/ui-patterns"
 import { currentMonthIn } from "../../lib/commissions"
 import { usePermission } from "../../lib/crm"
 import { useBranchesOptions } from "../../lib/finance-collect"

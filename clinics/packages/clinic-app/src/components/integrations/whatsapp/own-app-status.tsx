@@ -1,5 +1,5 @@
-import { Button, cn, Input } from "@odentia/ui"
-import { openSupportRequest, SubmitButton, submitErrorMessage, useAppForm, useFormSubmit, useFormSubmitError } from "@odentia/ui-patterns"
+import { Button, cn, Input } from "@shared/ui"
+import { openSupportRequest, SubmitButton, submitErrorMessage, useAppForm, useFormSubmit, useFormSubmitError } from "@shared/ui-patterns"
 import { useStore } from "@tanstack/react-form"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { Check, CircleAlert, TriangleAlert } from "lucide-react"

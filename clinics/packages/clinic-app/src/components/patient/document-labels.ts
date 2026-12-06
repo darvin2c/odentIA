@@ -8,8 +8,8 @@ import {
   type PatientDocumentCategory,
   REPORT_STATUS_LABELS,
   type ReportStatus,
-} from "@odentia/clinical"
-import { regionToday, zonedDateOf } from "@odentia/ui-patterns"
+} from "@clinics/clinical"
+import { regionToday, zonedDateOf } from "@shared/ui-patterns"
 import { formatDate, instantFromClinicValue } from "../../lib/clinical-journey"
 import { timeAgo } from "../../lib/crm"
 import { activeOrgTimeZone } from "../../lib/locale"

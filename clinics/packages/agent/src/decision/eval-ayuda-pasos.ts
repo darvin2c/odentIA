@@ -6,7 +6,7 @@
  * El banco es `help-preguntas.json` de los servicios: preguntas escritas por
  * el equipo, nunca mensajes reales. Uso:
  *
- *   pnpm --filter @odentia/agent eval:ayuda-pasos -- --provider=fake|jev [--banco=…] [--redactar] [--detalle] [--ver-ciegos] [--file=…]
+ *   pnpm --filter @clinics/agent eval:ayuda-pasos -- --provider=fake|jev [--banco=…] [--redactar] [--detalle] [--ver-ciegos] [--file=…]
  *
  * - `fake`: el modelo de decisión de demostración; sirve para ver el recorrido,
  *   no para medir.
@@ -39,7 +39,7 @@ import {
   helpTopicsFor,
   helpTextForModel,
   type HelpWriter,
-} from "@odentia/services"
+} from "@clinics/services"
 
 import { asAdminDecider } from "../admin.js"
 import { costMicrosOf } from "../ai-usage.js"

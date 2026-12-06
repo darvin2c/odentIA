@@ -1,4 +1,4 @@
-import { allergyWarnings, prescribingAlerts } from "@odentia/clinical"
+import { allergyWarnings, prescribingAlerts } from "@clinics/clinical"
 import { describe, expect, it } from "vitest"
 import { readMedicalHistory } from "./history.js"
 import { GENERAL_MEDICATIONS, MEDICAL_MEDICATION_CATALOG } from "./medications.js"
@@ -31,7 +31,7 @@ describe("la receta de latidIA (issue 229, decisión 12)", () => {
   })
 
   // El embarazo, la lactancia y lo contraindicado se mudaron a toda receta (`prescribingAlerts` de
-  // @odentia/clinical, QA final de formularios): sus pruebas viven en `prescribing-alerts.test.ts`,
+  // @clinics/clinical, QA final de formularios): sus pruebas viven en `prescribing-alerts.test.ts`,
   // con los medicamentos de latidIA.
   it("con embarazo, la regla de latidIA no repite el aviso: lo da toda receta", () => {
     const pregnant = context({

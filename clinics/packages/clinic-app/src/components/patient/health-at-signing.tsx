@@ -1,4 +1,4 @@
-import type { HealthAtSigning } from "@odentia/clinical"
+import type { HealthAtSigning } from "@clinics/clinical"
 import { useQuery } from "@tanstack/react-query"
 import { apiFetch } from "../../lib/api"
 import { declaredMarkWords } from "../../lib/declared-health"

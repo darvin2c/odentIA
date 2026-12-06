@@ -1,4 +1,4 @@
-import { BRAND_NAMES, BRAND_PLACES, type BrandId, cn } from "@odentia/ui"
+import { BRAND_NAMES, BRAND_PLACES, type BrandId, cn } from "@shared/ui"
 import { ArrowUpRight, ChevronDown } from "lucide-react"
 import { useId, useState } from "react"
 import type { Place } from "./place-switcher.js"

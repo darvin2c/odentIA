@@ -4,12 +4,12 @@
  * metas por mes y el resumen del lunes. Cada caso arma su propia clínica.
  */
 import { randomUUID } from "node:crypto"
-import { withOrgContext } from "@odentia/db"
-import { appointment, scheduleRoom } from "@odentia/db/schema/agenda"
-import { member, user } from "@odentia/db/schema/auth"
-import { patientPayment } from "@odentia/db/schema/clinical"
-import { branch } from "@odentia/db/schema/org"
-import { reportQuestion } from "@odentia/db/schema/reports"
+import { withOrgContext } from "@clinics/db"
+import { appointment, scheduleRoom } from "@clinics/db/schema/agenda"
+import { member, user } from "@clinics/db/schema/auth"
+import { patientPayment } from "@clinics/db/schema/clinical"
+import { branch } from "@clinics/db/schema/org"
+import { reportQuestion } from "@clinics/db/schema/reports"
 import { sql } from "drizzle-orm"
 import { describe, expect, it } from "vitest"
 import { updateAdminSettings } from "./agent-admin.js"

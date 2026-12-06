@@ -68,29 +68,29 @@ const SOLO_ADMIN = /^admin\/(apps\/[^/]+|e2e)\//
 
 const SERVICIOS_EN_PARTES = 3
 const INTERFAZ = [
-  "@odentia/ui-patterns",
-  "@odentia/dental-clinic",
-  "@odentia/medical-clinic",
-  "@odentia/optical-clinic",
-  "@odentia/clinic-app",
+  "@shared/ui-patterns",
+  "@clinics/dental-clinic",
+  "@clinics/medical-clinic",
+  "@clinics/optical-clinic",
+  "@clinics/clinic-app",
 ]
-const API = ["@odentia/api"]
-const SERVICIOS = ["@odentia/services"]
+const API = ["@clinics/api"]
+const SERVICIOS = ["@clinics/services"]
 // Lo que la parte `general` no toma: lo tienen otras partes o E2E.
-const FUERA_DE_GENERAL = ["@odentia/e2e", ...INTERFAZ, ...API, ...SERVICIOS]
+const FUERA_DE_GENERAL = ["@clinics/e2e", ...INTERFAZ, ...API, ...SERVICIOS]
 // Superficies de pantalla sin base de datos en sus pruebas: no necesitan PostgreSQL.
 const SIN_BASE_DE_DATOS = [
-  "@odentia/web",
-  "@odentia/panel",
-  "@odentia/admin",
-  "@odentia/admin-e2e",
-  "@odentia/dental-clinic",
-  "@odentia/medical-clinic",
-  "@odentia/optical-clinic",
-  "@odentia/clinic-app",
-  "@odentia/ui",
-  "@odentia/ui-patterns",
-  "@odentia/brand-scene",
+  "@clinics/web",
+  "@clinics/panel",
+  "@admin/web",
+  "@admin/e2e",
+  "@clinics/dental-clinic",
+  "@clinics/medical-clinic",
+  "@clinics/optical-clinic",
+  "@clinics/clinic-app",
+  "@shared/ui",
+  "@shared/ui-patterns",
+  "@shared/brand-scene",
   "@gestoria/app",
   "@gestoria/web",
   "@gestoria/storefront",
@@ -98,18 +98,18 @@ const SIN_BASE_DE_DATOS = [
 ]
 // Apps que se publican en Cloudflare Workers (deploy-web).
 const CLOUDFLARE = [
-  "@odentia/web",
-  "@odentia/panel",
-  "@odentia/admin",
-  "@odentia/dental-clinic",
-  "@odentia/medical-clinic",
-  "@odentia/optical-clinic",
+  "@clinics/web",
+  "@clinics/panel",
+  "@admin/web",
+  "@clinics/dental-clinic",
+  "@clinics/medical-clinic",
+  "@clinics/optical-clinic",
   "@gestoria/app",
   "@gestoria/web",
   "@gestoria/storefront",
 ]
 // Apps del VPS: la imagen de producción sirve api y worker.
-const VPS = ["@odentia/api", "@odentia/worker"]
+const VPS = ["@clinics/api", "@clinics/worker"]
 // El servidor de gestorIA: su propia imagen y su propio proyecto en OpenShip.
 const VPS_GESTORIA = ["@gestoria/api", "@gestoria/db"]
 
@@ -262,7 +262,7 @@ function salidasDe(decision) {
           : [{ parte: "ninguna", tipos: "", pruebas: "", postgres: false, opciones: "" }],
     }),
     // E2E prueba la app completa de las clínicas; el marketing (web) y gestorIA no la usan.
-    e2e: String(afectados.some((n) => n !== "@odentia/web" && !ES_GESTORIA(n))),
+    e2e: String(afectados.some((n) => n !== "@clinics/web" && !ES_GESTORIA(n))),
     // Las partes de E2E: los de la administración solos, o todos en tres partes.
     e2e_partes: JSON.stringify(partesDeE2e(decision.soloAdmin === true)),
     vps: String(afectados.some((n) => VPS.includes(n))),
@@ -339,14 +339,14 @@ function comprobarReglas() {
   ])
     espera(f, tipo([f, "docs/x.md"]), "todo")
   const salidas = (afectados) => salidasDe({ soloDocs: false, afectados })
-  espera("la web no corre E2E", salidas(["@odentia/web"]).e2e, "false")
-  espera("el panel corre E2E", salidas(["@odentia/panel"]).e2e, "true")
+  espera("la web no corre E2E", salidas(["@clinics/web"]).e2e, "false")
+  espera("el panel corre E2E", salidas(["@clinics/panel"]).e2e, "true")
   espera("gestorIA no corre E2E", salidas(["@gestoria/api"]).e2e, "false")
-  espera("la API va al VPS", salidas(["@odentia/api"]).vps, "true")
+  espera("la API va al VPS", salidas(["@clinics/api"]).vps, "true")
   espera(
     "el panel va a Cloudflare",
-    salidas(["@odentia/panel"]).cloudflare,
-    JSON.stringify(["@odentia/panel"]),
+    salidas(["@clinics/panel"]).cloudflare,
+    JSON.stringify(["@clinics/panel"]),
   )
   espera("nada que probar", salidasDe({ soloDocs: true, afectados: [] }), {
     solo_docs: "true",

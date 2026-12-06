@@ -1,5 +1,5 @@
-import { Button, Collapsible, CollapsibleContent, CollapsibleTrigger } from "@odentia/ui"
-import { Switch } from "@odentia/ui/components/switch"
+import { Button, Collapsible, CollapsibleContent, CollapsibleTrigger } from "@shared/ui"
+import { Switch } from "@shared/ui/components/switch"
 import { getRouteApi } from "@tanstack/react-router"
 import { ChevronDown, Share } from "lucide-react"
 import { useCallback, useEffect, useId, useState, useSyncExternalStore } from "react"

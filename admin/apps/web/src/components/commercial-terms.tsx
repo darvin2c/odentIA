@@ -4,8 +4,8 @@
  * Frases, campos, límites y desde cuándo rige cada cambio los entrega el
  * servidor; el servidor comprueba lo mismo al guardar.
  */
-import { Button, Input, toast } from "@odentia/ui"
-import { DetailDrawer, ErrorState, FormDrawer, useAppForm, useFormSurface, SkeletonRegion } from "@odentia/ui-patterns"
+import { Button, Input, toast } from "@shared/ui"
+import { DetailDrawer, ErrorState, FormDrawer, useAppForm, useFormSurface, SkeletonRegion } from "@shared/ui-patterns"
 import { useStore } from "@tanstack/react-form"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { Fragment, useMemo, useState } from "react"

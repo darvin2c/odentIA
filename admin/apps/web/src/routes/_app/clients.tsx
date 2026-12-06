@@ -9,7 +9,7 @@
  * filtros y la búsqueda viven en la dirección (`clientsSearchOf`); la fila abre
  * la ficha, que es su página. Las demos no son clientes: están en Demos.
  */
-import { Badge, Button } from "@odentia/ui"
+import { Badge, Button } from "@shared/ui"
 import {
   AgentMark,
   DataTable,
@@ -20,7 +20,7 @@ import {
   PageHeader,
   PageShell,
   ViewTabs,
-} from "@odentia/ui-patterns"
+} from "@shared/ui-patterns"
 import { keepPreviousData, useQuery } from "@tanstack/react-query"
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router"
 import { type ColumnDef, getCoreRowModel, useReactTable } from "@tanstack/react-table"

@@ -15,17 +15,17 @@
  *   en estado `encolado`: el worker lo entrega por el adaptador real y solo
  *   entonces pasa a `enviado`. Nunca se presenta encolado como entregado.
  */
-import { channelAdapters } from "@odentia/channels"
-import { budgetStateText } from "@odentia/clinical"
-import type { Db } from "@odentia/db"
+import { channelAdapters } from "@shared/channels"
+import { budgetStateText } from "@clinics/clinical"
+import type { Db } from "@clinics/db"
 import {
   patientContact,
   patientResponsibility,
   paymentTicket,
   treatmentBudget,
-} from "@odentia/db/schema/clinical"
-import { channelConnection, contact, contactIdentity, conversation, message } from "@odentia/db/schema/crm"
-import { auditEvent, orgProfile } from "@odentia/db/schema/org"
+} from "@clinics/db/schema/clinical"
+import { channelConnection, contact, contactIdentity, conversation, message } from "@clinics/db/schema/crm"
+import { auditEvent, orgProfile } from "@clinics/db/schema/org"
 import { and, desc, eq, isNull, sql } from "drizzle-orm"
 import { DOCUMENT_READY_MESSAGE_KEY, NOTICE_PURPOSE, renderMessage } from "./automation-messages.js"
 import { clinicName, firstName } from "./automation-routing.js"

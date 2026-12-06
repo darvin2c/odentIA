@@ -22,7 +22,7 @@ import {
   referralMany,
   reportDayOf,
   reportScope,
-} from "@odentia/services"
+} from "@clinics/services"
 import { type SQL, sql } from "drizzle-orm"
 import type { GoldenHelpers, GoldenSolvers } from "./helpers.js"
 import { monthLabel } from "./trends.js"

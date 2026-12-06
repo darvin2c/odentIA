@@ -1,15 +1,15 @@
 import { eq, sql } from "drizzle-orm"
-import { withOrgContext } from "@odentia/db"
-import { member, user } from "@odentia/db/schema/auth"
+import { withOrgContext } from "@clinics/db"
+import { member, user } from "@clinics/db/schema/auth"
 import {
   patientContact,
   treatmentBudget,
   treatmentPlan,
-} from "@odentia/db/schema/clinical"
-import { crmTask, message } from "@odentia/db/schema/crm"
-import { agentHandoff, agentProposal } from "@odentia/db/schema/agent"
-import { auditEvent } from "@odentia/db/schema/org"
-import { crmNote } from "@odentia/db/schema/crm-workspace"
+} from "@clinics/db/schema/clinical"
+import { crmTask, message } from "@clinics/db/schema/crm"
+import { agentHandoff, agentProposal } from "@clinics/db/schema/agent"
+import { auditEvent } from "@clinics/db/schema/org"
+import { crmNote } from "@clinics/db/schema/crm-workspace"
 import { expect, it } from "vitest"
 import { upsertAgentConfig } from "./agentConfig.js"
 import { addContactIdentity, createContact, } from "./contacts.js"

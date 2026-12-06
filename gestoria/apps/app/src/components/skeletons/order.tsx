@@ -1,5 +1,5 @@
-import { Skeleton } from "@odentia/ui"
-import { SkeletonRegion } from "@odentia/ui-patterns"
+import { Skeleton } from "@shared/ui"
+import { SkeletonRegion } from "@shared/ui-patterns"
 
 /**
  * El esqueleto de la página del pedido: las mismas rejillas que la página real (los pasos a lo

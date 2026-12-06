@@ -3,9 +3,9 @@ import {
   saasClientContact,
   saasClientFile,
   saasInboundEmail,
-} from "@odentia/db/schema/admin-arm"
-import { member, user } from "@odentia/db/schema/auth"
-import { saasFollowUp, saasWaitlistRequest } from "@odentia/db/schema/saas-billing"
+} from "@clinics/db/schema/admin-arm"
+import { member, user } from "@clinics/db/schema/auth"
+import { saasFollowUp, saasWaitlistRequest } from "@clinics/db/schema/saas-billing"
 import { eq } from "drizzle-orm"
 import { beforeAll, describe, expect, it } from "vitest"
 import { inboundAttachmentKey, markClientFileCarga } from "./admin-client-files.js"

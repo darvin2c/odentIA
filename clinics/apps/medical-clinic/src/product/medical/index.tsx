@@ -1,10 +1,10 @@
-import { bareProduct, type ProductUi } from "@odentia/clinic-app/product/product-ui"
+import { bareProduct, type ProductUi } from "@clinics/clinic-app/product/product-ui"
 import {
   MEDICAL_CATEGORY_LABELS,
   MEDICAL_IMAGING_TYPES,
   MEDICAL_SERVICE_KINDS,
   medicalProfessionalFor,
-} from "@odentia/medical"
+} from "@clinics/medical"
 import { medicalExamination } from "./examination"
 import { medicalHealth } from "./health"
 import { medicalPrescribing } from "./prescribing"

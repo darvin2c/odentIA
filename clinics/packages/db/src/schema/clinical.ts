@@ -9,7 +9,7 @@ import type {
   RegistrationAnswers,
   RegistrationEntryPoint,
   RegistrationRespondent,
-} from "@odentia/clinical"
+} from "@clinics/clinical"
 import { sql } from "drizzle-orm"
 import {
   type AnyPgColumn,
@@ -189,7 +189,7 @@ export const patient = pgTable(
     insuranceScheme: text("insurance_scheme"),
     /**
      * «Cómo nos conoció», de una lista fija (`REFERRAL_KINDS` de
-     * `@odentia/clinical`, decisión 3 de Reportes v2). `referral_source` es lo
+     * `@clinics/clinical`, decisión 3 de Reportes v2). `referral_source` es lo
      * que dijo cuando es «otro»; con otra opción va vacío.
      */
     referralKind: text("referral_kind"),
@@ -416,7 +416,7 @@ export const HEALTH_DECLARATION_RESPONDENTS = ["patient", "representative", "sta
 /**
  * Por qué llegó, antes de una cita (entrega 10): dijo que algo cambió y volvió a responder, corrigió
  * lo que había enviado, o dijo que nada cambió (`sin_cambios`, sin salud: `health` vacío). Nulo: lo
- * primero que dijo, o un registro. La misma lista que `HEALTH_DECLARATION_REASONS` de `@odentia/clinical`.
+ * primero que dijo, o un registro. La misma lista que `HEALTH_DECLARATION_REASONS` de `@clinics/clinical`.
  */
 export const HEALTH_DECLARATION_ROW_REASONS = ["cambio", "correccion", "sin_cambios"] as const
 
@@ -1003,7 +1003,7 @@ export const encounter = pgTable(
     /** Relato de la enfermedad actual y su tiempo (NTS 139: anamnesis de la consulta). */
     presentIllness: text("present_illness"),
     illnessDuration: text("illness_duration"),
-    /** Signos vitales con claves de @odentia/clinical (LOINC y UCUM). */
+    /** Signos vitales con claves de @clinics/clinical (LOINC y UCUM). */
     vitals: jsonb("vitals"),
     evolution: text("evolution"),
     indications: text("indications"),

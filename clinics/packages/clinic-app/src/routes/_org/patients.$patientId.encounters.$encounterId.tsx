@@ -1,4 +1,4 @@
-import { EmptyState, ErrorState, PageHeader, PageShell } from "@odentia/ui-patterns"
+import { EmptyState, ErrorState, PageHeader, PageShell } from "@shared/ui-patterns"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { createFileRoute, useNavigate } from "@tanstack/react-router"
 import { ClipboardList } from "lucide-react"

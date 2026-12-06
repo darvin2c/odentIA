@@ -2,7 +2,7 @@
  * La «Entrevista de salud» de la ficha (`patient_anamnesis.answers`) dicha en
  * palabras, para la copia de la historia: aquí, lo común a todos los productos
  * (los antecedentes personales). Lo de cada producto lo suma su dominio
- * (`@odentia/dental`, `@odentia/medical`) con la misma forma.
+ * (`@clinics/dental`, `@clinics/medical`) con la misma forma.
  */
 import { type PregnancyReading, pregnancyRecordOf, pregnancyToday, weeksWords } from "./pregnancy.js"
 

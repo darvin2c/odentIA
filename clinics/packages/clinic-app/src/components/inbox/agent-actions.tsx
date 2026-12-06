@@ -1,5 +1,5 @@
-import { Button, cn } from "@odentia/ui"
-import { AgentMark, SubmitButton } from "@odentia/ui-patterns"
+import { Button, cn } from "@shared/ui"
+import { AgentMark, SubmitButton } from "@shared/ui-patterns"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { Bot, ChevronDown } from "lucide-react"
 import { useState } from "react"

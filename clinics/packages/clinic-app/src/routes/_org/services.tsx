@@ -1,4 +1,4 @@
-import { PageShell, SectionNav, type SectionNavItem } from "@odentia/ui-patterns"
+import { PageShell, SectionNav, type SectionNavItem } from "@shared/ui-patterns"
 import { createFileRoute, Outlet, useRouterState } from "@tanstack/react-router"
 import { BadgePercent, Library, Tag } from "lucide-react"
 import { ServicesLayoutSkeleton } from "../../components/skeletons/services"

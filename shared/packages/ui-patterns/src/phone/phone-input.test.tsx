@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { Field, FieldError, FieldLabel } from "@odentia/ui"
+import { Field, FieldError, FieldLabel } from "@shared/ui"
 import { cleanup, render, screen } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import * as React from "react"

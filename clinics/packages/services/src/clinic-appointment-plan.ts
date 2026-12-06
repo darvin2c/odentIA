@@ -11,7 +11,7 @@
  * Este archivo no toca la base: revisa lo que se puede revisar sin ella.
  */
 import { createHash } from "node:crypto"
-import { DOC_TYPES } from "@odentia/clinical"
+import { DOC_TYPES } from "@clinics/clinical"
 import { z } from "zod"
 
 export const CLINIC_APPOINTMENT_IMPORT_VERSION = 1

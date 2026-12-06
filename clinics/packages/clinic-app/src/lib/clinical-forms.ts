@@ -1,4 +1,4 @@
-import type { ConsentDocumentSections, ConsentSections, HealthDeclarant } from "@odentia/clinical"
+import type { ConsentDocumentSections, ConsentSections, HealthDeclarant } from "@clinics/clinical"
 import { useQuery } from "@tanstack/react-query"
 import { ApiError, apiFetch, apiFetchBytes } from "./api"
 

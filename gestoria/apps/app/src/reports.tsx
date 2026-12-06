@@ -1,4 +1,4 @@
-import { Badge, Button, Collapsible, CollapsibleContent, CollapsibleTrigger } from "@odentia/ui"
+import { Badge, Button, Collapsible, CollapsibleContent, CollapsibleTrigger } from "@shared/ui"
 import {
   AgentMark,
   AgentSurface,
@@ -7,7 +7,7 @@ import {
   KpiCard,
   LoadingState,
   ViewTabs,
-} from "@odentia/ui-patterns"
+} from "@shared/ui-patterns"
 import { useQuery } from "@tanstack/react-query"
 import { Link, useNavigate } from "@tanstack/react-router"
 import { BarChart3, ChevronDown } from "lucide-react"

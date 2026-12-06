@@ -8,7 +8,7 @@
  * presenta como entregado. Entregar es un cambio explícito (`deliverBudget`).
  */
 
-import { canAccess } from "@odentia/auth/permissions"
+import { canAccess } from "@clinics/auth/permissions"
 import {
   type BudgetChange,
   budgetAnswerText,
@@ -16,9 +16,9 @@ import {
   moneyTotalsText,
   sumByCurrency,
   type PatientGuide,
-} from "@odentia/clinical"
-import type { Db } from "@odentia/db"
-import type { BudgetDecisionSignature } from "@odentia/db/schema/clinical"
+} from "@clinics/clinical"
+import type { Db } from "@clinics/db"
+import type { BudgetDecisionSignature } from "@clinics/db/schema/clinical"
 import {
   type BudgetPrintLine,
   type BudgetPrintOption,

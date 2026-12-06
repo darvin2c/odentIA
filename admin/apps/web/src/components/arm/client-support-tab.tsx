@@ -5,8 +5,8 @@
  * misma clave que la cola: lo que se responde allí se ve aquí al volver.
  * Soporte no ve los casos de cobro en ninguna pantalla.
  */
-import { Badge, Button } from "@odentia/ui"
-import { EmptyState, ErrorState, SkeletonRegion, submitErrorMessage } from "@odentia/ui-patterns"
+import { Badge, Button } from "@shared/ui"
+import { EmptyState, ErrorState, SkeletonRegion, submitErrorMessage } from "@shared/ui-patterns"
 import { useQuery } from "@tanstack/react-query"
 import { Link } from "@tanstack/react-router"
 import { z } from "zod"

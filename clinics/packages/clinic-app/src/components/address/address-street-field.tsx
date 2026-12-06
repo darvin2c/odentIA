@@ -1,4 +1,4 @@
-import { Combobox, ComboboxContent, ComboboxInput, ComboboxItem, ComboboxList, FieldDescription } from "@odentia/ui"
+import { Combobox, ComboboxContent, ComboboxInput, ComboboxItem, ComboboxList, FieldDescription } from "@shared/ui"
 import { useQuery } from "@tanstack/react-query"
 import { MapPin } from "lucide-react"
 import { useEffect, useId, useState } from "react"

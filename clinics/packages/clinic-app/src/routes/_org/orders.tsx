@@ -1,4 +1,4 @@
-import { Tabs, TabsTrigger, toast } from "@odentia/ui"
+import { Tabs, TabsTrigger, toast } from "@shared/ui"
 import {
   common,
   DataTable,
@@ -11,7 +11,7 @@ import {
   PageShell,
   ScrollingTabsList,
   SkeletonRegion,
-} from "@odentia/ui-patterns"
+} from "@shared/ui-patterns"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { createFileRoute, useNavigate } from "@tanstack/react-router"
 import { type ColumnDef, getCoreRowModel, useReactTable } from "@tanstack/react-table"

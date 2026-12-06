@@ -16,10 +16,10 @@
  * responde y reserva lo que aceptó; dentro de las 24 horas y por correo va
  * además el PDF, con la dirección de su enlace escrita.
  */
-import { budgetOptionLabel, formatMoney, moneyTotalsText } from "@odentia/clinical"
-import type { Db } from "@odentia/db"
-import { patient } from "@odentia/db/schema/clinical"
-import { auditEvent } from "@odentia/db/schema/org"
+import { budgetOptionLabel, formatMoney, moneyTotalsText } from "@clinics/clinical"
+import type { Db } from "@clinics/db"
+import { patient } from "@clinics/db/schema/clinical"
+import { auditEvent } from "@clinics/db/schema/org"
 import { and, eq, sql } from "drizzle-orm"
 import {
   BUDGET_READY_MESSAGE_KEY,

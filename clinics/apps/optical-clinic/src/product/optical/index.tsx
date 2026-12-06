@@ -1,11 +1,11 @@
-import { bareProduct, type ProductUi } from "@odentia/clinic-app/product/product-ui"
+import { bareProduct, type ProductUi } from "@clinics/clinic-app/product/product-ui"
 import {
   OPTICAL_CATEGORY_LABELS,
   OPTICAL_IMAGING_TYPES,
   OPTICAL_MEDICATION_CATALOG,
   OPTICAL_SERVICE_KINDS,
   opticalProfessionalFor,
-} from "@odentia/optical"
+} from "@clinics/optical"
 import { opticalExamination } from "./examination"
 import { opticalOrders } from "./orders"
 import { OrdersSection } from "./orders-section"

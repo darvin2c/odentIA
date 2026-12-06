@@ -1,8 +1,8 @@
 import { randomUUID } from "node:crypto"
-import { channelAdapters, type OutboundMessage, ProviderRejectedError, ProviderThrottledError, WHATSAPP_TOKEN_REJECTED_CODE, whatsappCloudApiAdapter } from "@odentia/channels"
-import { type Db, type OutboundMessageJob, type QueueMessage, sendOutboundMessage, withOrgContext } from "@odentia/db"
-import { channelConnection, conversation, message } from "@odentia/db/schema/crm"
-import { auditEvent } from "@odentia/db/schema/org"
+import { channelAdapters, type OutboundMessage, ProviderRejectedError, ProviderThrottledError, WHATSAPP_TOKEN_REJECTED_CODE, whatsappCloudApiAdapter } from "@shared/channels"
+import { type Db, type OutboundMessageJob, type QueueMessage, sendOutboundMessage, withOrgContext } from "@clinics/db"
+import { channelConnection, conversation, message } from "@clinics/db/schema/crm"
+import { auditEvent } from "@clinics/db/schema/org"
 import {
   applyStatus,
   clearOwnAppTokenRejected,
@@ -16,7 +16,7 @@ import {
   resolvePersonalLinkRefs,
   SIGNUP_TOKEN_DEAD,
   type Storage,
-} from "@odentia/services"
+} from "@clinics/services"
 import { and, eq, isNull, lt, sql } from "drizzle-orm"
 import { MAX_DELIVERIES } from "./inbound.js"
 export interface SendDeps {

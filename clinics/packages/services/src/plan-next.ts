@@ -30,17 +30,17 @@
  * Recibe `can`: el botón solo se ofrece a quien puede hacerlo. La frase nunca
  * lleva diagnósticos, piezas ni notas: también la lee recepción.
  */
-import { budgetAnswerLine, formatMoney, moneyTotalsText, sessionWords, showsSession } from "@odentia/clinical"
-import type { Db } from "@odentia/db"
-import { appointment } from "@odentia/db/schema/agenda"
-import { user } from "@odentia/db/schema/auth"
+import { budgetAnswerLine, formatMoney, moneyTotalsText, sessionWords, showsSession } from "@clinics/clinical"
+import type { Db } from "@clinics/db"
+import { appointment } from "@clinics/db/schema/agenda"
+import { user } from "@clinics/db/schema/auth"
 import {
   appointmentPlanItem,
   clinicalFollowUp,
   encounter,
   patient,
   treatmentPlanItem,
-} from "@odentia/db/schema/clinical"
+} from "@clinics/db/schema/clinical"
 import { and, asc, eq, gt, inArray, sql } from "drizzle-orm"
 import { firstName } from "./automation-routing.js"
 import { OPEN_LINE_DECISIONS } from "./budget-awaiting.js"

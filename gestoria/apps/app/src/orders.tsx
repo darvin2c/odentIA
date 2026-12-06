@@ -8,7 +8,7 @@ import {
   FieldSet,
   toast,
   useIsMobile,
-} from "@odentia/ui"
+} from "@shared/ui"
 import {
   addSubmitErrors,
   clearSubmitErrors,
@@ -27,7 +27,7 @@ import {
   useAppForm,
   useFormSurface,
   ViewTabs,
-} from "@odentia/ui-patterns"
+} from "@shared/ui-patterns"
 import { useStore } from "@tanstack/react-form"
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { useNavigate, useSearch } from "@tanstack/react-router"

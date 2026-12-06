@@ -9,8 +9,8 @@ import {
   DropdownMenuTrigger,
   Input,
   ScrollArea,
-} from "@odentia/ui"
-import { DataRefreshMarker, submitErrorMessage, submitForm, useAppForm, useFormSubmit, useFormSubmitError } from "@odentia/ui-patterns"
+} from "@shared/ui"
+import { DataRefreshMarker, submitErrorMessage, submitForm, useAppForm, useFormSubmit, useFormSubmitError } from "@shared/ui-patterns"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { Link } from "@tanstack/react-router"
 import { ChevronRight, CircleAlert, CircleCheck, Ellipsis, SendHorizontal, X } from "lucide-react"

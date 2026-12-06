@@ -1,4 +1,4 @@
-import { Button, Input } from "@odentia/ui"
+import { Button, Input } from "@shared/ui"
 import {
   RECOMMENDED_AUTHENTICATORS,
   SubmitButton,
@@ -6,7 +6,7 @@ import {
   totpDigits,
   useAppForm,
   useFormSubmitError,
-} from "@odentia/ui-patterns"
+} from "@shared/ui-patterns"
 import { useStore } from "@tanstack/react-form"
 import { useRouterState } from "@tanstack/react-router"
 import { useRef, useState } from "react"

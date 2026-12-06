@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { Badge } from "@odentia/ui"
+import { Badge } from "@shared/ui"
 import { cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { afterEach, describe, expect, it, vi } from "vitest"
 

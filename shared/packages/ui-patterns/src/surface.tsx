@@ -1,4 +1,4 @@
-import { Button, cn, ScrollArea, Skeleton } from "@odentia/ui"
+import { Button, cn, ScrollArea, Skeleton } from "@shared/ui"
 import * as React from "react"
 import { common } from "./common.js"
 import { UnsavedDialog } from "./confirm-dialog.js"

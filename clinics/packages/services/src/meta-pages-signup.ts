@@ -9,13 +9,13 @@ import {
   type MetaPlatformApp,
   type SharedPage,
   subscribeAppToPage,
-} from "@odentia/channels"
-import type { Db } from "@odentia/db"
-import { member } from "@odentia/db/schema/auth"
-import { channelConnection, type ConnectionSignup } from "@odentia/db/schema/crm"
-import { mailboxOauthState } from "@odentia/db/schema/mailbox"
-import { canAccess } from "@odentia/auth/permissions"
-import { saasSubscription } from "@odentia/db/schema/saas-billing"
+} from "@shared/channels"
+import type { Db } from "@clinics/db"
+import { member } from "@clinics/db/schema/auth"
+import { channelConnection, type ConnectionSignup } from "@clinics/db/schema/crm"
+import { mailboxOauthState } from "@clinics/db/schema/mailbox"
+import { canAccess } from "@clinics/auth/permissions"
+import { saasSubscription } from "@clinics/db/schema/saas-billing"
 import { and, eq, inArray, isNull, lt, or } from "drizzle-orm"
 import { randomBytes } from "node:crypto"
 import { SIGNUP_TOKEN_DEAD } from "./connections.js"

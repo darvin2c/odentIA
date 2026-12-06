@@ -1,6 +1,6 @@
 import type { MaskitoOptions } from "@maskito/core"
 import { useMaskito } from "@maskito/react"
-import { cn, Input } from "@odentia/ui"
+import { cn, Input } from "@shared/ui"
 import * as React from "react"
 import { regionToday } from "../schedule/time.js"
 import {

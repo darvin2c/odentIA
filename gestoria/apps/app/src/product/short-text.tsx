@@ -1,5 +1,5 @@
-import { readText } from "@odentia/text-format"
-import { cn, FormattedTextEditor } from "@odentia/ui"
+import { readText } from "@shared/text-format"
+import { cn, FormattedTextEditor } from "@shared/ui"
 import { Check, Plus } from "lucide-react"
 import { useProductSheetAi } from "./ai"
 import { ImproveInPlace } from "./ai-writing"

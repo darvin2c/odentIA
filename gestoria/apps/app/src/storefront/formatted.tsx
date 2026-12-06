@@ -3,4 +3,4 @@
  * común, sin el editor. La web de la tienda la toma de aquí (`@gestoria/app/storefront/formatted`)
  * y su hoja lee las clases de ese archivo (`@source` en `apps/storefront/src/styles/site.css`).
  */
-export { FormattedText, type FormattedTextProps } from "@odentia/ui/components/formatted-text"
+export { FormattedText, type FormattedTextProps } from "@shared/ui/components/formatted-text"

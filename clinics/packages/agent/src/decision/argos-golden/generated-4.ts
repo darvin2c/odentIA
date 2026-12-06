@@ -10,7 +10,7 @@ import {
   getAgendaReport,
   type ReportScope,
   reportScope,
-} from "@odentia/services"
+} from "@clinics/services"
 import { sql } from "drizzle-orm"
 import { goldenWords } from "./finance.js"
 import type { GoldenHelpers, GoldenSolvers } from "./helpers.js"

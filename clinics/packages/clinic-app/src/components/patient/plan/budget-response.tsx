@@ -20,7 +20,7 @@ import {
   documentText,
   moneyTotalsText,
   sumAcceptedByCurrency,
-} from "@odentia/clinical"
+} from "@clinics/clinical"
 import {
   Alert,
   AlertDescription,
@@ -36,7 +36,7 @@ import {
   RadioGroup,
   RadioGroupItem,
   Skeleton,
-} from "@odentia/ui"
+} from "@shared/ui"
 import {
   ConfirmDialog,
   ErrorState,
@@ -49,7 +49,7 @@ import {
   useFieldControl,
   useFormSubmitError,
   useFormSurface,
-} from "@odentia/ui-patterns"
+} from "@shared/ui-patterns"
 import { useStore } from "@tanstack/react-form"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { Link } from "@tanstack/react-router"

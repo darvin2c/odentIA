@@ -42,8 +42,8 @@ import {
   CONTRACT_PATHS,
   type HelpAskAnswer,
   type HelpAskQuestion,
-} from "@odentia/contract"
-import { signMessage } from "@odentia/contract/signing"
+} from "@shared/contract"
+import { signMessage } from "@shared/contract/signing"
 import { eq, inArray, sql } from "drizzle-orm"
 import { createLocalJWKSet, exportJWK, generateKeyPair, type JWK, SignJWT } from "jose"
 import { GenericContainer, Wait } from "testcontainers"

@@ -1,5 +1,5 @@
-import { user } from "@odentia/db/schema/auth"
-import { saasWaitlistRequest } from "@odentia/db/schema/saas-billing"
+import { user } from "@clinics/db/schema/auth"
+import { saasWaitlistRequest } from "@clinics/db/schema/saas-billing"
 import { eq } from "drizzle-orm"
 import { beforeAll, describe, expect, it } from "vitest"
 import type { AdminActor } from "./admin-core.js"

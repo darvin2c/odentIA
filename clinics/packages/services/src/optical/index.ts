@@ -1,7 +1,7 @@
 /**
  * Lo óptico de los servicios, para lo que es de vistIA (ADR 0169 y 0170). Lo
  * común no lo importa: se conecta solo por `products.ts`; las rutas de vistIA lo
- * piden con `@odentia/services/optical`.
+ * piden con `@clinics/services/optical`.
  */
 // Primero los productos, como en `medical/index.ts`: `products.ts` carga `hooks.ts`.
 import "../products.js"

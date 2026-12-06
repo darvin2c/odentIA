@@ -1,4 +1,4 @@
-import { canAccess } from "@odentia/auth/permissions"
+import { canAccess } from "@clinics/auth/permissions"
 import { AGENT_NAMES } from "./agent-names.js"
 import { HELP_MORE } from "./help-guide/index.js"
 import { normalizeForSearch } from "./knowledge.js"

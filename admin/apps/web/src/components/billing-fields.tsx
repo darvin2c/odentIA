@@ -3,7 +3,7 @@
  * (se guarda el código ISO) y montos en unidades mayores convertidos con la
  * precisión de la moneda (sin "centavos" fijos).
  */
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@odentia/ui"
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@shared/ui"
 
 /** Dígitos de la moneda según Intl (sin listas propias). */
 export function currencyDigits(currency: string): number {

@@ -12,7 +12,7 @@
  * ciclo, y las iniciales los distinguen.
  */
 
-import { cn } from "@odentia/ui"
+import { cn } from "@shared/ui"
 
 import type { ScheduleTone } from "./types.js"
 

@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs"
 import { createRequire } from "node:module"
-import { DICOM_SAMPLES, type DicomSample, encodeDemoCtSlice, encodeDemoDicom } from "@odentia/clinical"
+import { DICOM_SAMPLES, type DicomSample, encodeDemoCtSlice, encodeDemoDicom } from "@clinics/clinical"
 import { describe, expect, it } from "vitest"
 import { DicomUnsupportedError, decodeDicom, distanceMm, renderDicom } from "./dicom"
 
@@ -10,9 +10,9 @@ function arrayBuffer(bytes: Uint8Array): ArrayBuffer {
   return bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer
 }
 
-/** Muestra de `@odentia/clinical/samples/dicom`, generada con pydicom y GDCM. */
+/** Muestra de `@clinics/clinical/samples/dicom`, generada con pydicom y GDCM. */
 function sample(file: string): Uint8Array {
-  return new Uint8Array(readFileSync(require.resolve(`@odentia/clinical/samples/dicom/${file}`)))
+  return new Uint8Array(readFileSync(require.resolve(`@clinics/clinical/samples/dicom/${file}`)))
 }
 
 function demo() {

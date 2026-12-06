@@ -1,5 +1,5 @@
 import { accountCopy, contractRequestReceipt, type Db, store, storeMember } from "@gestoria/db"
-import { type AdminRequest, type AdminRequestResult, adminRequest } from "@odentia/contract"
+import { type AdminRequest, type AdminRequestResult, adminRequest } from "@shared/contract"
 import { and, eq, sql } from "drizzle-orm"
 import { z } from "zod"
 import type { ContractConfig } from "./contract.js"

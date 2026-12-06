@@ -1,10 +1,10 @@
-import type { Db } from "@odentia/db"
+import type { Db } from "@clinics/db"
 import { describe, expect, it, vi } from "vitest"
 
 // Solo la ruta: los servicios se sustituyen para ver qué les llega.
 const served: Array<{ orgId: string; token: string; userAgent: string | undefined }> = []
-vi.mock("@odentia/services", async (original) => ({
-  ...(await original<typeof import("@odentia/services")>()),
+vi.mock("@clinics/services", async (original) => ({
+  ...(await original<typeof import("@clinics/services")>()),
   findCalendarFeedOrg: async (_db: Db, token: string) => (token.startsWith("a") ? "org_calendario" : null),
   serveCalendarFeed: async (_tx: Db, orgId: string, token: string, userAgent: string | undefined) => {
     served.push({ orgId, token, userAgent })

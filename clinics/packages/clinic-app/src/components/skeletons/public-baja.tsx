@@ -3,8 +3,8 @@
  * `routes/public/resumen-lunes.baja.$token.tsx`): el mismo `PageHeader`, lo que
  * explica y un botón. Su título ya se sabe; lo que explica lo dice el servidor.
  */
-import { Button, Skeleton } from "@odentia/ui"
-import { PageHeader, PageShell, SkeletonRegion } from "@odentia/ui-patterns"
+import { Button, Skeleton } from "@shared/ui"
+import { PageHeader, PageShell, SkeletonRegion } from "@shared/ui-patterns"
 
 function Explanation() {
   return (

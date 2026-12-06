@@ -8,8 +8,8 @@ import {
   FieldLegend,
   FieldSet,
   toast,
-} from "@odentia/ui"
-import { Switch } from "@odentia/ui/components/switch"
+} from "@shared/ui"
+import { Switch } from "@shared/ui/components/switch"
 import {
   canOfferInstall,
   ErrorState,
@@ -22,7 +22,7 @@ import {
   submitErrorMessage,
   subscribeInstall,
   subscribePermission,
-} from "@odentia/ui-patterns"
+} from "@shared/ui-patterns"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { BellRing, Share } from "lucide-react"
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react"

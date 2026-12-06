@@ -11,19 +11,19 @@
  * no se envía nada. Sirve a cualquier producto.
  */
 import { randomUUID } from "node:crypto"
-import type { Db } from "@odentia/db"
-import { user } from "@odentia/db/schema/auth"
+import type { Db } from "@clinics/db"
+import { user } from "@clinics/db/schema/auth"
 import {
   patient,
   patientPayment,
   patientPaymentApplication,
   paymentTicket,
   ticketCounter,
-} from "@odentia/db/schema/clinical"
-import { contact } from "@odentia/db/schema/crm"
-import { cashClosure, cashMovement, cashShift } from "@odentia/db/schema/finance"
-import { branch, orgProfile } from "@odentia/db/schema/org"
-import { organizationPaymentMethod } from "@odentia/db/schema/org-payments"
+} from "@clinics/db/schema/clinical"
+import { contact } from "@clinics/db/schema/crm"
+import { cashClosure, cashMovement, cashShift } from "@clinics/db/schema/finance"
+import { branch, orgProfile } from "@clinics/db/schema/org"
+import { organizationPaymentMethod } from "@clinics/db/schema/org-payments"
 import { and, eq, inArray, sql } from "drizzle-orm"
 import { orgTaxes, ticketTaxesOf } from "./clinic-taxes.js"
 import { ensureOpenShift } from "./finance.js"

@@ -1,5 +1,5 @@
-import { isChunkLoadError, markNewVersion } from "@odentia/clinic-app/lib/new-version"
-import { ErrorState, LoadingState } from "@odentia/ui-patterns"
+import { isChunkLoadError, markNewVersion } from "@clinics/clinic-app/lib/new-version"
+import { ErrorState, LoadingState } from "@shared/ui-patterns"
 import { type ComponentType, lazy, type ReactNode, Suspense } from "react"
 
 function PartFailed() {

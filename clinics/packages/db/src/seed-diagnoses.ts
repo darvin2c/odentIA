@@ -1,4 +1,4 @@
-import { isDiagnosisSystem } from "@odentia/clinical"
+import { isDiagnosisSystem } from "@clinics/clinical"
 import { createOwnerDb } from "./client.js"
 import {
   BUNDLED_DIAGNOSIS_LISTS,
@@ -26,13 +26,13 @@ import {
  *
  *   DIAGNOSIS_SYSTEM=ICD-10 DIAGNOSIS_FILE=/ruta/cie10.xml DIAGNOSIS_SHA256=<hash> \
  *   DIAGNOSIS_EDITION=2019 DIAGNOSIS_LICENSE="<permiso escrito de la OPS>" \
- *   DIAGNOSIS_SOURCE_URL=<url> pnpm --filter @odentia/db seed:diagnoses
+ *   DIAGNOSIS_SOURCE_URL=<url> pnpm --filter @clinics/db seed:diagnoses
  *
  * Una edición nueva de la CIE-11 (la OMS publica una por año, en «Información
  * › Archivo de hoja de cálculo» de icd.who.int/browse):
  *
  *   CIE11_FILE=/ruta/SimpleTabulation-ICD-11-MMS-es.zip CIE11_SHA256=<hash> \
- *   CIE11_EDITION=2027-01 pnpm --filter @odentia/db seed:diagnoses
+ *   CIE11_EDITION=2027-01 pnpm --filter @clinics/db seed:diagnoses
  *
  * Una lista nacional (CIE-10 MINSA, CIE-10-ES) es otra lista: va con su
  * `DIAGNOSIS_SYSTEM` (ICD-10-PE, ICD-10-ES), nunca en lugar de la de la OMS.

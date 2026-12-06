@@ -1,10 +1,10 @@
 import { createHash } from "node:crypto"
-import { ORG_ROLES, type OrgRole, PRODUCT_ROLES, roleLabel } from "@odentia/auth/permissions"
-import { type ClinicalProduct, isClinicalProduct } from "@odentia/clinical"
-import type { Db } from "@odentia/db"
-import { withOrgContext } from "@odentia/db"
-import { saasAccount } from "@odentia/db/schema/admin-accounts"
-import { adminStaff } from "@odentia/db/schema/admin-core"
+import { ORG_ROLES, type OrgRole, PRODUCT_ROLES, roleLabel } from "@clinics/auth/permissions"
+import { type ClinicalProduct, isClinicalProduct } from "@clinics/clinical"
+import type { Db } from "@clinics/db"
+import { withOrgContext } from "@clinics/db"
+import { saasAccount } from "@clinics/db/schema/admin-accounts"
+import { adminStaff } from "@clinics/db/schema/admin-core"
 import {
   supportAccessAudit,
   supportAccessGrant,
@@ -12,13 +12,13 @@ import {
   supportCase,
   supportGuideGap,
   supportMessage,
-} from "@odentia/db/schema/admin-support"
-import { member, organization, user } from "@odentia/db/schema/auth"
-import { serviceCatalog } from "@odentia/db/schema/clinical"
-import { helpAsk } from "@odentia/db/schema/workspace"
-import { agentConfig, channelConnection } from "@odentia/db/schema/crm"
-import { auditEvent, branch, orgProfile } from "@odentia/db/schema/org"
-import { saasActionReview } from "@odentia/db/schema/saas-billing"
+} from "@clinics/db/schema/admin-support"
+import { member, organization, user } from "@clinics/db/schema/auth"
+import { serviceCatalog } from "@clinics/db/schema/clinical"
+import { helpAsk } from "@clinics/db/schema/workspace"
+import { agentConfig, channelConnection } from "@clinics/db/schema/crm"
+import { auditEvent, branch, orgProfile } from "@clinics/db/schema/org"
+import { saasActionReview } from "@clinics/db/schema/saas-billing"
 import { and, asc, count, desc, eq, gt, gte, inArray, isNull, ne, sql } from "drizzle-orm"
 import { alias } from "drizzle-orm/pg-core"
 import type { AdminActor } from "./admin-core.js"

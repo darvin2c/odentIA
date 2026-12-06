@@ -3,8 +3,8 @@
  * estaban en el Resumen se siguen mostrando. Preguntar es del Argos de las
  * vistas (`components/argos/argos-panel.tsx`, ADR 0075).
  */
-import { formatMoney } from "@odentia/clinical"
-import { BarList, ColumnChart } from "@odentia/ui-patterns"
+import { formatMoney } from "@clinics/clinical"
+import { BarList, ColumnChart } from "@shared/ui-patterns"
 import type { FigureUnit, ReportAnswer } from "../../lib/reports-ask"
 
 function formatFigureValue(value: number, unit: FigureUnit, currency: string, locale: string): string {

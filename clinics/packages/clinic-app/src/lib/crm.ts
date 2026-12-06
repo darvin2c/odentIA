@@ -1,4 +1,4 @@
-import { canAccess } from "@odentia/auth/permissions"
+import { canAccess } from "@clinics/auth/permissions"
 import { getRouteApi } from "@tanstack/react-router"
 import { useCallback } from "react"
 import { activeOrgLocale, activeOrgTimeZone } from "./locale"

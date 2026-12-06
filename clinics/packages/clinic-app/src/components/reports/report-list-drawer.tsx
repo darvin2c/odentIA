@@ -2,9 +2,9 @@
  * La lista detrás de una cifra: quiénes son, cómo se calculó y a dónde ir para
  * resolverlo. Tiene tantas filas como dice la cifra (hasta 200 a la vista).
  */
-import { formatMoney } from "@odentia/clinical"
-import { Badge, Button, buttonVariants, cn } from "@odentia/ui"
-import { DetailDrawer, EmptyState } from "@odentia/ui-patterns"
+import { formatMoney } from "@clinics/clinical"
+import { Badge, Button, buttonVariants, cn } from "@shared/ui"
+import { DetailDrawer, EmptyState } from "@shared/ui-patterns"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { Link } from "@tanstack/react-router"
 import { useEffect, useState } from "react"

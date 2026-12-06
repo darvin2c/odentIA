@@ -1,5 +1,5 @@
-import { Badge, Button, toast } from "@odentia/ui"
-import { ConfirmDialog, DetailDrawer, DetailField, DetailList, submitErrorMessage } from "@odentia/ui-patterns"
+import { Badge, Button, toast } from "@shared/ui"
+import { ConfirmDialog, DetailDrawer, DetailField, DetailList, submitErrorMessage } from "@shared/ui-patterns"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { useState } from "react"
 import { apiFetch } from "../../lib/api"

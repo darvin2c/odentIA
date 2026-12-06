@@ -6,7 +6,7 @@
  * dicen aunque no sean estados guardados.
  */
 
-import { cn } from "@odentia/ui"
+import { cn } from "@shared/ui"
 import { Ban, Check, CheckCheck, CircleHelp, Clock, DoorOpen, Stethoscope, UserX } from "lucide-react"
 
 import type { ScheduleEntry, ScheduleState, ScheduleStatus } from "./types.js"

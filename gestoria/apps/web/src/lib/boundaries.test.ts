@@ -22,7 +22,7 @@ function files(dir: string): string[] {
 const IMPORT = /(?:from\s+|\bimport\s*\(?\s*|@import\s+)["']([^"']+)["']/g
 // Las librerías del movimiento del Inicio (web v4): GSAP con ScrollTrigger, Lenis y three.js.
 const ALLOWED =
-  /^(astro(:|\/|$)|@astrojs\/|@fontsource|@odentia\/(ui|ui-patterns)(\/|$)|react-dom\/server$|vitest$|node:|gsap(\/|$)|lenis$|three$)/
+  /^(astro(:|\/|$)|@astrojs\/|@fontsource|@shared\/(ui|ui-patterns)(\/|$)|react-dom\/server$|vitest$|node:|gsap(\/|$)|lenis$|three$)/
 
 describe("la web de gestorIA no usa nada de las clínicas", () => {
   it("solo trae lo suyo, Astro y lo de uso general", () => {

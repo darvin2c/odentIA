@@ -5,7 +5,7 @@ import {
   type StorefrontCartLine,
   storefrontCart,
 } from "@gestoria/db"
-import type { WhatsAppInteractive, WhatsAppOrder } from "@odentia/channels"
+import type { WhatsAppInteractive, WhatsAppOrder } from "@shared/channels"
 import { and, desc, eq, inArray, isNull, sql } from "drizzle-orm"
 import { z } from "zod"
 import { cartOrdersIn, createConversationCartIn } from "./storefront-cart.js"

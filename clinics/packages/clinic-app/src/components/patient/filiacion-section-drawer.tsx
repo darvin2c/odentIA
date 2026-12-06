@@ -8,8 +8,8 @@ import {
   REFERRAL_KIND_LABELS,
   SEX_LABELS,
   validateDemographics,
-} from "@odentia/clinical"
-import { Badge, Button } from "@odentia/ui"
+} from "@clinics/clinical"
+import { Badge, Button } from "@shared/ui"
 import {
   BirthDateInput,
   FormDrawer,
@@ -17,7 +17,7 @@ import {
   regionToday,
   useAppForm,
   useFormSurface,
-} from "@odentia/ui-patterns"
+} from "@shared/ui-patterns"
 import { useStore } from "@tanstack/react-form"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { Link } from "@tanstack/react-router"

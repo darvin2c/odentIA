@@ -1,4 +1,4 @@
-import type { Db } from "@odentia/db"
+import type { Db } from "@clinics/db"
 import { and, type SQL, sql } from "drizzle-orm"
 import {
   CONVERSATION_VIEWS,

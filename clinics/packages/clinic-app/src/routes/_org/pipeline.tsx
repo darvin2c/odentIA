@@ -3,7 +3,7 @@ import {
   useDndContext, useDraggable, useDroppable, useSensor, useSensors,
   type DragEndEvent, type KeyboardCoordinateGetter,
 } from "@dnd-kit/core"
-import { Badge, Button, ScrollArea, Spinner } from "@odentia/ui"
+import { Badge, Button, ScrollArea, Spinner } from "@shared/ui"
 import {
   DataRefreshMarker,
   DataTable,
@@ -18,7 +18,7 @@ import {
   type RowActionItem,
   SkeletonRegion,
   ViewTabs,
-} from "@odentia/ui-patterns"
+} from "@shared/ui-patterns"
 import { type InfiniteData, useInfiniteQuery, useIsFetching, useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { createFileRoute } from "@tanstack/react-router"
 import { type ColumnDef, getCoreRowModel, useReactTable } from "@tanstack/react-table"

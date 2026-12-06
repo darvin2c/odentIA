@@ -2,8 +2,8 @@ import type {
   PrescribingRulesUi,
   ProductSiteUi,
   ProductUi,
-} from "@odentia/clinic-app/product/product-ui"
-import { DENTAL_IMAGING_TYPES, DENTAL_MEDICATION_CATALOG } from "@odentia/clinical"
+} from "@clinics/clinic-app/product/product-ui"
+import { DENTAL_IMAGING_TYPES, DENTAL_MEDICATION_CATALOG } from "@clinics/clinical"
 import {
   anatomyFitRank,
   anatomyFits,
@@ -21,7 +21,7 @@ import {
   type TreatmentPhase,
   toothForPatient,
   variantLabel,
-} from "@odentia/dental"
+} from "@clinics/dental"
 import { FindingChoices, PlanSiteChoices } from "../../components/dental/dictation-finding-choices"
 import { treatmentSearchTerm } from "../../components/dental/finding-search"
 import { LeavesFindingField, leavesFindingBody } from "../../components/dental/leaves-finding-field"

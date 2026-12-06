@@ -1,4 +1,4 @@
-import type { Db } from "@odentia/db"
+import type { Db } from "@clinics/db"
 import {
   DICTATION_SPEAKERS,
   type DictationSpeaker,
@@ -6,8 +6,8 @@ import {
   type DictationUnusedItem,
   encounterDictationSegment,
   encounterDictationSuggestion,
-} from "@odentia/db/schema/clinical"
-import { kinSaid } from "@odentia/clinical"
+} from "@clinics/db/schema/clinical"
+import { kinSaid } from "@clinics/clinical"
 import { and, asc, eq, inArray, isNull, ne } from "drizzle-orm"
 import { type DictationFormQuestion, dictationFormQuestions } from "./dictation-forms.js"
 import {

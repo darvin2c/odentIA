@@ -3,7 +3,7 @@
  * derecha, con las clases de `home/waiting-list.tsx` y `home/today.tsx`; en el
  * teléfono se apilan solas y las acciones rápidas bajan bajo su fila.
  */
-import { Skeleton } from "@odentia/ui"
+import { Skeleton } from "@shared/ui"
 import { useCan, useMyRole } from "../../lib/crm"
 import { homeToday } from "../../lib/screen-rules"
 import { PageLoading } from "./page-loading"

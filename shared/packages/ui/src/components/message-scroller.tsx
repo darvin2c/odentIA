@@ -9,7 +9,7 @@ import {
 } from "@shadcn/react/message-scroller"
 import { cn } from "cn"
 
-import { Button } from "@odentia/ui/components/button"
+import { Button } from "@shared/ui/components/button"
 import { RiArrowDownLine } from "@remixicon/react"
 
 function MessageScrollerProvider(

@@ -4,9 +4,9 @@
  * (tablero 1, «Fijadas») y el resumen del lunes, que cada persona prende para
  * sí (tablero A4). Las cifras y el avance los calcula el servidor.
  */
-import { formatMoney, formatMoneyInput, parseMoney } from "@odentia/clinical"
-import { Badge, Button, Input, toast } from "@odentia/ui"
-import { Switch } from "@odentia/ui/components/switch"
+import { formatMoney, formatMoneyInput, parseMoney } from "@clinics/clinical"
+import { Badge, Button, Input, toast } from "@shared/ui"
+import { Switch } from "@shared/ui/components/switch"
 import {
   applySubmitError,
   clearSubmitErrors,
@@ -15,7 +15,7 @@ import {
   useAppForm,
   useFormSurface,
   SkeletonRegion,
-} from "@odentia/ui-patterns"
+} from "@shared/ui-patterns"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { useEffect, useId } from "react"
 import { z } from "zod"

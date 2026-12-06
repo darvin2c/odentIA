@@ -1,4 +1,4 @@
-import type { DiagnosisSystemKey } from "@odentia/clinical"
+import type { DiagnosisSystemKey } from "@clinics/clinical"
 
 /**
  * Los capítulos de la atención primaria, para mostrarlos primero en el

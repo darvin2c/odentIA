@@ -9,7 +9,7 @@
  * dos denticiones). Van sin membrete de clínica, sin persona ni firma electrónica, y al pie
  * «Plantilla gratis de odentIA · odentia32.com». No llevan fecha que cambie: el mismo código
  * da el mismo archivo, así la web y el correo del aviso mandan lo mismo
- * (`pnpm --filter @odentia/services plantillas` los vuelve a escribir en la web).
+ * (`pnpm --filter @clinics/services plantillas` los vuelve a escribir en la web).
  */
 import {
   CONSENT_DECLARATION,
@@ -17,8 +17,8 @@ import {
   CONSENT_SECTION_LABELS,
   DECLARED_CONDITION_OPTIONS,
   DIAGNOSIS_VERIFICATION_LABELS,
-} from "@odentia/clinical"
-import { BUNDLED_DIAGNOSIS_LISTS, readDiagnosisList } from "@odentia/db"
+} from "@clinics/clinical"
+import { BUNDLED_DIAGNOSIS_LISTS, readDiagnosisList } from "@clinics/db"
 import {
   DENTAL_EXAM_LABELS,
   FDI_ADULT_ROWS,
@@ -27,8 +27,8 @@ import {
   isDentalDiagnosis,
   TREATMENT_PHASE_LABELS,
   TREATMENT_PHASES,
-} from "@odentia/dental"
-import { odontogramSheetScene } from "@odentia/dental/odontogram-sheet"
+} from "@clinics/dental"
+import { odontogramSheetScene } from "@clinics/dental/odontogram-sheet"
 import { rgb } from "pdf-lib"
 import {
   type Cell,
@@ -234,7 +234,7 @@ function legendLine(kit: DocumentKit, label: string, text: string): void {
 
 /**
  * La leyenda corta: los colores, los dibujos y las siglas de la hoja, como los dice la app
- * (`@odentia/dental/catalog`). En la de niños, lo propio de los niños y la palabra «temporal».
+ * (`@clinics/dental/catalog`). En la de niños, lo propio de los niños y la palabra «temporal».
  */
 function legend(kit: DocumentKit, children: boolean): void {
   // La leyenda va entera en una hoja: partida no se lee.
@@ -593,7 +593,7 @@ const blankRow = (columns: number): Cell[] => Array.from({ length: columns }, ()
  * La historia clínica odontológica: lo que guarda la app de cada paciente, en el orden de su
  * copia (`patient-record.ts`) y de su atención: los datos de su registro, el motivo, sus
  * antecedentes con las preguntas de su enlace, los signos vitales, el examen de la boca
- * (`@odentia/dental` examination), el odontograma de la norma, el diagnóstico con su código
+ * (`@clinics/dental` examination), el odontograma de la norma, el diagnóstico con su código
  * CIE-10, el plan por fases y la evolución, con la firma de quien atiende.
  */
 async function blankHistory(): Promise<Uint8Array> {

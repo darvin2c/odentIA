@@ -1,5 +1,5 @@
 /** Respuestas correctas de los odontólogos (eval/argos-owner.json). */
-import { agendaMinutes, collectedByProfessional, getReportProfessionals } from "@odentia/services"
+import { agendaMinutes, collectedByProfessional, getReportProfessionals } from "@clinics/services"
 import { sql } from "drizzle-orm"
 import type { GoldenHelpers, GoldenSolvers } from "./helpers.js"
 

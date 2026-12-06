@@ -1,4 +1,4 @@
-import { canAccess, ORG_ROLES } from "@odentia/auth/permissions"
+import { canAccess, ORG_ROLES } from "@clinics/auth/permissions"
 import { describe, expect, it } from "vitest"
 import { financeAccess, financeCommissionsSubtitle, homeToday } from "./screen-rules"
 

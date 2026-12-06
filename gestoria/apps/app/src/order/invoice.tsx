@@ -1,5 +1,5 @@
-import { Badge, Button, FieldGroup, toast } from "@odentia/ui"
-import { type FieldControl, useAppForm, useFormSurface } from "@odentia/ui-patterns"
+import { Badge, Button, FieldGroup, toast } from "@shared/ui"
+import { type FieldControl, useAppForm, useFormSurface } from "@shared/ui-patterns"
 import { useStore } from "@tanstack/react-form"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { Copy, FileText } from "lucide-react"

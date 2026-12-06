@@ -1,4 +1,4 @@
-import { withOrgContext } from "@odentia/db"
+import { withOrgContext } from "@clinics/db"
 import {
   type AgentModelStatus,
   createModelChecker,
@@ -8,9 +8,9 @@ import {
   type ModelChecker,
   type ModelCheckResult,
   type PlatformLlm,
-} from "@odentia/agent"
-import type { Db } from "@odentia/db"
-import { AGENT_MODEL_LABEL, type AgentModelCheck, orgProductName, reportModelOutage } from "@odentia/services"
+} from "@clinics/agent"
+import type { Db } from "@clinics/db"
+import { AGENT_MODEL_LABEL, type AgentModelCheck, orgProductName, reportModelOutage } from "@clinics/services"
 import type { Context } from "hono"
 import { errorBody } from "./error.js"
 

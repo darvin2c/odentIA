@@ -29,9 +29,9 @@ import {
   registrationConfigSchema,
   registrationFieldApplies,
   validateRegistrationAnswers,
-} from "@odentia/clinical"
-import type { Db } from "@odentia/db"
-import { appointmentBookingLink } from "@odentia/db/schema/agenda"
+} from "@clinics/clinical"
+import type { Db } from "@clinics/db"
+import { appointmentBookingLink } from "@clinics/db/schema/agenda"
 import {
   patient,
   patientContact,
@@ -39,7 +39,7 @@ import {
   patientRegistration,
   patientRegistrationLink,
   patientResponsibility,
-} from "@odentia/db/schema/clinical"
+} from "@clinics/db/schema/clinical"
 import {
   channelConnection,
   contact,
@@ -47,9 +47,9 @@ import {
   conversation,
   crmTask,
   registrationHold,
-} from "@odentia/db/schema/crm"
-import { automationConsent } from "@odentia/db/schema/automation"
-import { auditEvent, patientRegistrationConfig } from "@odentia/db/schema/org"
+} from "@clinics/db/schema/crm"
+import { automationConsent } from "@clinics/db/schema/automation"
+import { auditEvent, patientRegistrationConfig } from "@clinics/db/schema/org"
 import { and, eq, gt, gte, inArray, isNotNull, isNull, type SQL, sql } from "drizzle-orm"
 import { z } from "zod"
 import { addAgentCaseNote, CASE_NOTE_CHARS } from "./agent-case.js"

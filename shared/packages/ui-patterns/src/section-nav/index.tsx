@@ -1,4 +1,4 @@
-import { cn } from "@odentia/ui"
+import { cn } from "@shared/ui"
 import { ChevronLeft, ChevronRight } from "lucide-react"
 import * as React from "react"
 import type { ShellLinkComponent } from "../app-shell.js"

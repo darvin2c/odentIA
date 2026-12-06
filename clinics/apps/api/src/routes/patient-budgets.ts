@@ -1,5 +1,5 @@
-import { patientGuideSchema } from "@odentia/clinical"
-import { withOrgContext } from "@odentia/db"
+import { patientGuideSchema } from "@clinics/clinical"
+import { withOrgContext } from "@clinics/db"
 import {
   addBudgetItems,
   adjustBudgetLines,
@@ -29,7 +29,7 @@ import {
   sendBudget,
   updateBudgetDraft,
   updateBudgetPresentation,
-} from "@odentia/services"
+} from "@clinics/services"
 import type { Context } from "hono"
 import { Hono } from "hono"
 import { z } from "zod"

@@ -3,13 +3,13 @@ import {
   type KairosUse,
   type KairosWriter,
   summaryActivityFact,
-} from "@odentia/agent"
-import type { Db } from "@odentia/db"
+} from "@clinics/agent"
+import type { Db } from "@clinics/db"
 import {
   type SaasClientOrigin,
   type SaasLostReason,
   saasClient,
-} from "@odentia/db/schema/admin-arm"
+} from "@clinics/db/schema/admin-arm"
 import {
   CLIENT_ORIGIN_WORDS,
   clientPaidSql,
@@ -26,7 +26,7 @@ import {
   taskHiddenFromSupportSql,
   writeAdminAudit,
   writeKairosWeekly,
-} from "@odentia/services"
+} from "@clinics/services"
 import { sql } from "drizzle-orm"
 
 /**

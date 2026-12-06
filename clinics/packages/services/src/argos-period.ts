@@ -11,8 +11,8 @@
  * hoy. A eso se suman los días, las semanas, los últimos N días (que se mueven
  * con el día) y los últimos N meses completos.
  */
-import type { Db } from "@odentia/db"
-import { branch } from "@odentia/db/schema/org"
+import type { Db } from "@clinics/db"
+import { branch } from "@clinics/db/schema/org"
 import { and, asc, eq } from "drizzle-orm"
 import { validation } from "./errors.js"
 import {

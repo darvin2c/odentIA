@@ -1,15 +1,15 @@
 import { randomUUID } from "node:crypto"
-import { type DiagnosisSystemKey, diagnosisSearchText } from "@odentia/clinical"
-import { withOrgContext } from "@odentia/db"
-import { member, user } from "@odentia/db/schema/auth"
+import { type DiagnosisSystemKey, diagnosisSearchText } from "@clinics/clinical"
+import { withOrgContext } from "@clinics/db"
+import { member, user } from "@clinics/db/schema/auth"
 import {
   diagnosisCatalog,
   diagnosisCodeRelease,
   encounter,
   serviceCatalog,
   treatmentPlan,
-} from "@odentia/db/schema/clinical"
-import { professionalProfile } from "@odentia/db/schema/clinical-forms"
+} from "@clinics/db/schema/clinical"
+import { professionalProfile } from "@clinics/db/schema/clinical-forms"
 import { and, eq, sql } from "drizzle-orm"
 import { orgDiagnosisSystem } from "./diagnosis-codes.js"
 import { addEncounterDiagnosis } from "./encounter-diagnoses.js"

@@ -8,17 +8,17 @@
  *   aplicaciones, devoluciones ni correcciones. Si no, lo decide una persona en su cuenta.
  * - Quien ya tiene un «Saldo anterior» que la carga no trajo no recibe otro: se decide a mano.
  */
-import type { Db } from "@odentia/db"
-import { clinicImportRow } from "@odentia/db/schema/admin-imports"
+import type { Db } from "@clinics/db"
+import { clinicImportRow } from "@clinics/db/schema/admin-imports"
 import {
   patient,
   patientCharge,
   patientPayment,
   patientPaymentApplication,
   patientPaymentRefund,
-} from "@odentia/db/schema/clinical"
-import { contact } from "@odentia/db/schema/crm"
-import { branch } from "@odentia/db/schema/org"
+} from "@clinics/db/schema/clinical"
+import { contact } from "@clinics/db/schema/crm"
+import { branch } from "@clinics/db/schema/org"
 import { and, eq, inArray, isNull, sql } from "drizzle-orm"
 import { type AdminActor, writeAdminAudit } from "./admin-core.js"
 import {

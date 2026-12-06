@@ -5,8 +5,8 @@
  * control abre su reserva. Es el mismo botón en la lista de Pacientes, el
  * Resumen y el Plan; nadie sale de donde estaba.
  */
-import { Button, toast } from "@odentia/ui"
-import { DetailDrawer } from "@odentia/ui-patterns"
+import { Button, toast } from "@shared/ui"
+import { DetailDrawer } from "@shared/ui-patterns"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { type ComponentProps, useEffect, useState } from "react"
 import { type AgendaAppointment, invalidateAppointmentQueries } from "../../../lib/agenda"

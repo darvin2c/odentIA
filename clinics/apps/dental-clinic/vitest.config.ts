@@ -1,4 +1,4 @@
-import { clinicAppAliases } from "@odentia/clinic-app/vite"
+import { clinicAppAliases } from "@clinics/clinic-app/vite"
 import { defineConfig } from "vitest/config"
 
 // Sin los plugins del build (`vite.config.ts`): con ellos, montar una pantalla carga React dos veces.

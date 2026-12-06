@@ -13,7 +13,7 @@ import {
   type TreatmentScope,
   toothNumbersOfCodes,
   toothSiteCode,
-} from "@odentia/dental"
+} from "@clinics/dental"
 import { and, eq, type SQL, sql } from "drizzle-orm"
 import type { AnyPgColumn } from "drizzle-orm/pg-core"
 import { invalidField, validation } from "../errors.js"

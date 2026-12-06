@@ -1,14 +1,14 @@
-import { LEGAL } from "@odentia/auth/legal"
+import { LEGAL } from "@clinics/auth/legal"
 import { randomUUID } from "node:crypto"
-import type { Db } from "@odentia/db"
-import { account, user as users } from "@odentia/db/schema/auth"
-import { scheduleRoom } from "@odentia/db/schema/agenda"
-import { automationRule } from "@odentia/db/schema/automation"
-import { agentConfig } from "@odentia/db/schema/crm"
-import { patientRegistrationConfig } from "@odentia/db/schema/org"
-import { portalPolicy } from "@odentia/db/schema/portal-access"
-import { reportDigest } from "@odentia/db/schema/reports"
-import { saasSubscription } from "@odentia/db/schema/saas-billing"
+import type { Db } from "@clinics/db"
+import { account, user as users } from "@clinics/db/schema/auth"
+import { scheduleRoom } from "@clinics/db/schema/agenda"
+import { automationRule } from "@clinics/db/schema/automation"
+import { agentConfig } from "@clinics/db/schema/crm"
+import { patientRegistrationConfig } from "@clinics/db/schema/org"
+import { portalPolicy } from "@clinics/db/schema/portal-access"
+import { reportDigest } from "@clinics/db/schema/reports"
+import { saasSubscription } from "@clinics/db/schema/saas-billing"
 import { and, eq, ne } from "drizzle-orm"
 import { test as base, expect, type BrowserContext, type Locator, type Page } from "@playwright/test"
 import { hashPassword } from "better-auth/crypto"
@@ -141,7 +141,7 @@ export async function fillPatientNames(scope: Page | Locator, fullName: string) 
 
 /**
  * Elige una opción del selector unificado de la interfaz (`ChoiceSelect` y
- * `Select` de @odentia/ui): por valor (`data-value`) o por texto visible.
+ * `Select` de @shared/ui): por valor (`data-value`) o por texto visible.
  */
 export async function chooseOption(trigger: Locator, choice: string | { label: string }) {
   await trigger.click()

@@ -1,13 +1,13 @@
 import { randomUUID } from "node:crypto"
-import { appointment } from "@odentia/db/schema/agenda"
+import { appointment } from "@clinics/db/schema/agenda"
 import {
   clinicalFollowUp,
   encounter,
   encounterDiagnosis,
   encounterPlanItem,
   treatmentPlanItem,
-} from "@odentia/db/schema/clinical"
-import { branch, orgProfile } from "@odentia/db/schema/org"
+} from "@clinics/db/schema/clinical"
+import { branch, orgProfile } from "@clinics/db/schema/org"
 import { eq } from "drizzle-orm"
 import { afterEach, expect, it } from "vitest"
 import { createRoom } from "./appointments.js"

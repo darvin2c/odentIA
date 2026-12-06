@@ -1,5 +1,5 @@
-import { Button, Input } from "@odentia/ui"
-import { FormField, useFieldContext } from "@odentia/ui-patterns"
+import { Button, Input } from "@shared/ui"
+import { FormField, useFieldContext } from "@shared/ui-patterns"
 import type { ChannelField } from "../../../lib/integrations"
 
 /**

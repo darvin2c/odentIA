@@ -1,5 +1,5 @@
-import { asAdminDecider, createAdminDecisionModel, meterAiUse, type PlatformDecisions, type PlatformLlm } from "@odentia/agent"
-import { withOrgContext } from "@odentia/db"
+import { asAdminDecider, createAdminDecisionModel, meterAiUse, type PlatformDecisions, type PlatformLlm } from "@clinics/agent"
+import { withOrgContext } from "@clinics/db"
 import {
   ADMIN_MODEL_DOWN,
   operationBodySchema,
@@ -26,7 +26,7 @@ import {
   setMessageChoice,
   updateAdminLine,
   updateAdminSettings,
-} from "@odentia/services"
+} from "@clinics/services"
 import { Hono } from "hono"
 import { z } from "zod"
 import { canAccess, canAccessAny, orgContextOf, type Permission } from "../lib/context.js"

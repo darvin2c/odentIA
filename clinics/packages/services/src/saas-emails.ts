@@ -1,8 +1,8 @@
-// Correos de Plan y pagos con el molde común de `@odentia/mail` (issue 163):
+// Correos de Plan y pagos con el molde común de `@shared/mail` (issue 163):
 // la variante «Plazo» lleva banda ámbar mientras corre un plazo y roja cuando
 // ya pasó; cada aviso tiene su botón a Plan y pagos del panel.
-import { type ClinicalProduct, countryDisplayName, productWords } from "@odentia/clinical"
-import { type EmailFact, type MailBrand, mailBrandName, type MailTemplate, renderEmail } from "@odentia/mail"
+import { type ClinicalProduct, countryDisplayName, productWords } from "@clinics/clinical"
+import { type EmailFact, type MailBrand, mailBrandName, type MailTemplate, renderEmail } from "@shared/mail"
 import type { SaasAlert, SaasAlertFamily } from "./saas-terms.js"
 
 const ALERT_TOPIC: Record<SaasAlertFamily, string> = {

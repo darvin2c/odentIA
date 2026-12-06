@@ -5,9 +5,9 @@
  * antes de abrir otro tratamiento que se cobraría completo otra vez.
  */
 import { randomUUID } from "node:crypto"
-import { scheduleRoom } from "@odentia/db/schema/agenda"
-import { appointmentPlanItem, encounter, serviceCatalog, treatmentBudget, treatmentPlanItem } from "@odentia/db/schema/clinical"
-import { branch } from "@odentia/db/schema/org"
+import { scheduleRoom } from "@clinics/db/schema/agenda"
+import { appointmentPlanItem, encounter, serviceCatalog, treatmentBudget, treatmentPlanItem } from "@clinics/db/schema/clinical"
+import { branch } from "@clinics/db/schema/org"
 import { eq, sql } from "drizzle-orm"
 import { expect, it } from "vitest"
 import { createAppointment, getAppointment, listAppointments, setAppointmentStatus } from "./appointments.js"

@@ -1,5 +1,5 @@
 // La cuenta única del valor: la función SQL `money_value` y su espejo en TypeScript
-// (`moneyValue` de @odentia/clinical) tienen que decir lo mismo. Y corre con cada
+// (`moneyValue` de @clinics/clinical) tienen que decir lo mismo. Y corre con cada
 // llave que la usa: el rol de la aplicación y las de Argos.
 process.env.DOCKER_HOST ??= "unix:///mnt/wsl/podman-sockets/odentia.sock"
 
@@ -12,7 +12,7 @@ import {
   refundTenderCents,
   roundMoneyValue,
   sumMoneyValues,
-} from "@odentia/clinical"
+} from "@clinics/clinical"
 import { sql } from "drizzle-orm"
 import { migrate } from "drizzle-orm/postgres-js/migrator"
 import { GenericContainer, type StartedTestContainer, Wait } from "testcontainers"

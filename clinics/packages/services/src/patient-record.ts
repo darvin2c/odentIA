@@ -25,7 +25,7 @@ import {
   showsSession,
   signerWords,
   type PregnancyToday,
-} from "@odentia/clinical"
+} from "@clinics/clinical"
 import {
   ALLERGY_CATEGORY_FHIR,
   ALLERGY_CRITICALITY_FHIR,
@@ -85,10 +85,10 @@ import {
   visitAnswerLine,
   visitPainWords,
   VITAL_SIGNS,
-} from "@odentia/clinical"
-import type { Db } from "@odentia/db"
-import { appointment } from "@odentia/db/schema/agenda"
-import { user } from "@odentia/db/schema/auth"
+} from "@clinics/clinical"
+import type { Db } from "@clinics/db"
+import { appointment } from "@clinics/db/schema/agenda"
+import { user } from "@clinics/db/schema/auth"
 import {
   appointmentPlanItem,
   clinicalNote,
@@ -106,9 +106,9 @@ import {
   patientMedication,
   prescription,
   prescriptionItem,
-} from "@odentia/db/schema/clinical"
-import { clinicalFormResponse, clinicalOrder, consentDocument, medicalLeave } from "@odentia/db/schema/clinical-forms"
-import { auditEvent, orgProfile } from "@odentia/db/schema/org"
+} from "@clinics/db/schema/clinical"
+import { clinicalFormResponse, clinicalOrder, consentDocument, medicalLeave } from "@clinics/db/schema/clinical-forms"
+import { auditEvent, orgProfile } from "@clinics/db/schema/org"
 import { AGENT_NAMES } from "./agent-names.js"
 import {
   type DeclaredHealthGroup,
@@ -2328,7 +2328,7 @@ function formAnswers(item: FormRecordItem, exported: ReadonlySet<string>): Array
 
 /**
  * El paquete HL7 FHIR R4 (`Bundle` de tipo `collection`) con lo de la persona.
- * Los códigos propios se traducen con las equivalencias de `@odentia/clinical`;
+ * Los códigos propios se traducen con las equivalencias de `@clinics/clinical`;
  * lo que no tiene equivalencia segura va como texto.
  */
 export function patientRecordFhirBundle(record: PatientRecord): Record<string, unknown> {

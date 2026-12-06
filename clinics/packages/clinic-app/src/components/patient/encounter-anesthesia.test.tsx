@@ -5,7 +5,7 @@
  * alergias, su medicación y lo que dijo del corazón (QA del 14 nov, A1), pide la ASA con un toque
  * y, con el peso, el máximo del anestésico elegido. Avisa y no frena.
  */
-import type { Vitals } from "@odentia/clinical"
+import type { Vitals } from "@clinics/clinical"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import { afterEach, beforeAll, expect, it, vi } from "vitest"

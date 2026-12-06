@@ -4,9 +4,9 @@ import * as React from "react"
 import { cva, type VariantProps } from "class-variance-authority"
 import { cn } from "cn"
 
-import { Button } from "@odentia/ui/components/button"
-import { Input } from "@odentia/ui/components/input"
-import { Textarea } from "@odentia/ui/components/textarea"
+import { Button } from "@shared/ui/components/button"
+import { Input } from "@shared/ui/components/input"
+import { Textarea } from "@shared/ui/components/textarea"
 
 function InputGroup({ className, ...props }: React.ComponentProps<"div">) {
   return (

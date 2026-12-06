@@ -5,9 +5,9 @@
  * diagnóstico. Los tratamientos y los controles de hoy están en el Plan, en su fila. Sin nada
  * que decir no se muestra (estándar E2).
  */
-import { gapWords, visitReasonForEncounter } from "@odentia/clinical"
-import { Button } from "@odentia/ui"
-import { submitErrorMessage } from "@odentia/ui-patterns"
+import { gapWords, visitReasonForEncounter } from "@clinics/clinical"
+import { Button } from "@shared/ui"
+import { submitErrorMessage } from "@shared/ui-patterns"
 import { useState } from "react"
 import { bringTreatmentApi } from "../../lib/encounters"
 import { activeOrgLocale, activeOrgTimeZone } from "../../lib/locale"

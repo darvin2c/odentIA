@@ -7,7 +7,7 @@
  * gastos (`OrgSpending`). Soporte ve el resumen sin importes y la API le
  * niega lo demás.
  */
-import { EmptyState, ErrorState, SkeletonRegion, submitErrorMessage } from "@odentia/ui-patterns"
+import { EmptyState, ErrorState, SkeletonRegion, submitErrorMessage } from "@shared/ui-patterns"
 import { useQuery } from "@tanstack/react-query"
 import { useNavigate } from "@tanstack/react-router"
 import { AlertTriangle } from "lucide-react"

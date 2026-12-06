@@ -1,5 +1,5 @@
 {
-  "name": "@odentia/ui",
+  "name": "@shared/ui",
   "version": "0.0.0",
   "private": true,
   "type": "module",
@@ -23,7 +23,7 @@
   "dependencies": {
     "@base-ui/react": "1.8.0",
     "@fontsource-variable/manrope": "5.3.0",
-    "@odentia/text-format": "workspace:*",
+    "@shared/text-format": "workspace:*",
     "@radix-ui/react-use-controllable-state": "1.2.6",
     "@remixicon/react": "4.9.0",
     "@shadcn/react": "0.3.1",

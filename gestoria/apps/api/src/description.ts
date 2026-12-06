@@ -3,7 +3,7 @@
  * WhatsApp (`*negrita*`, `_cursiva_`, `~tachado~`, «- » y «1. »); lo guardado antes con
  * `**negrita**` se lee igual. Hasta 2000 letras.
  *
- * El lector y sus salidas son los comunes (`@odentia/text-format`); aquí quedan los nombres que
+ * El lector y sus salidas son los comunes (`@shared/text-format`); aquí quedan los nombres que
  * usan Sofi y la vitrina:
  * - `descriptionForWhatsApp`: lo que manda Sofi, con el formato de WhatsApp.
  * - `descriptionForStorefront`: lo que muestra la vitrina, como bloques de texto. No devuelve HTML:
@@ -21,7 +21,7 @@ import {
   toPlain,
   toWhatsApp,
   visibleLength,
-} from "@odentia/text-format"
+} from "@shared/text-format"
 import { z } from "zod"
 
 export const DESCRIPTION_MAX = 2000

@@ -4,8 +4,8 @@ import {
   patientCondition,
   patientContact,
   patientFamilyHistory,
-} from "@odentia/db/schema/clinical"
-import { auditEvent } from "@odentia/db/schema/org"
+} from "@clinics/db/schema/clinical"
+import { auditEvent } from "@clinics/db/schema/org"
 import { and, eq, sql } from "drizzle-orm"
 import { afterEach, expect, it } from "vitest"
 import { addOdontogramEntries } from "./dental/odontogram.js"

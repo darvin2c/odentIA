@@ -1,5 +1,5 @@
-import { createRuleConflictModel, isProviderConfigError, meterAiUse, type PlatformDecisions, type PlatformLlm, previewLesson } from "@odentia/agent"
-import { type Db, withOrgContext } from "@odentia/db"
+import { createRuleConflictModel, isProviderConfigError, meterAiUse, type PlatformDecisions, type PlatformLlm, previewLesson } from "@clinics/agent"
+import { type Db, withOrgContext } from "@clinics/db"
 import {
   addAgentGuidance,
   addReviewToAnswer,
@@ -26,7 +26,7 @@ import {
   updateLesson,
   withdrawLesson,
   assertAgentTestBudget,
-} from "@odentia/services"
+} from "@clinics/services"
 import { type Context, Hono } from "hono"
 import { z } from "zod"
 import { canAccess, canAccessAny, orgContextOf } from "../lib/context.js"

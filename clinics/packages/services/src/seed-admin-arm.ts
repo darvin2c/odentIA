@@ -29,9 +29,9 @@
  * «(ficticio)»; correos `@example.test`. No envía correos ni mensajes: lo que
  * figura «enviado» es parte del ejemplo.
  */
-import { AGREEMENT_VERSION } from "@odentia/auth/legal"
-import { type ClinicalProduct, productWords } from "@odentia/clinical"
-import type { Db } from "@odentia/db"
+import { AGREEMENT_VERSION } from "@clinics/auth/legal"
+import { type ClinicalProduct, productWords } from "@clinics/clinical"
+import type { Db } from "@clinics/db"
 import {
   kairosChatTurn,
   kairosItem,
@@ -47,12 +47,12 @@ import {
   saasProposal,
   saasTask,
   saasWebContact,
-} from "@odentia/db/schema/admin-arm"
-import { adminAudit, adminStaff } from "@odentia/db/schema/admin-core"
-import { saasDemo } from "@odentia/db/schema/admin-demos"
-import { member, organization, user } from "@odentia/db/schema/auth"
-import { saasFollowUp, saasPlan, saasSubscription } from "@odentia/db/schema/saas-billing"
-import { processingAgreementAcceptance } from "@odentia/db/schema/workspace"
+} from "@clinics/db/schema/admin-arm"
+import { adminAudit, adminStaff } from "@clinics/db/schema/admin-core"
+import { saasDemo } from "@clinics/db/schema/admin-demos"
+import { member, organization, user } from "@clinics/db/schema/auth"
+import { saasFollowUp, saasPlan, saasSubscription } from "@clinics/db/schema/saas-billing"
+import { processingAgreementAcceptance } from "@clinics/db/schema/workspace"
 import { and, asc, desc, eq, inArray, isNotNull, isNull, like, ne, sql } from "drizzle-orm"
 import { strToU8, zipSync } from "fflate"
 import { PDFDocument, StandardFonts } from "pdf-lib"

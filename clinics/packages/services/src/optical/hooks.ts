@@ -1,11 +1,11 @@
-import { isDiagnosisSystem } from "@odentia/clinical"
+import { isDiagnosisSystem } from "@clinics/clinical"
 import {
   OPTICAL_CONSENT_TEMPLATES,
   OPTICAL_IMAGING_TYPES,
   OPTICAL_MEDICATION_CATALOG,
   OPTICAL_PLAN_PHASE,
   opticalDiagnosisPattern,
-} from "@odentia/optical"
+} from "@clinics/optical"
 import { NO_PRODUCT_HOOKS, type ProductHooks } from "../product-hooks.js"
 import { opticalCatalog } from "./catalog.js"
 import { seedDemoJobOrders } from "./demo-orders.js"

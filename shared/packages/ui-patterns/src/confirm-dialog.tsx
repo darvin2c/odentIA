@@ -7,7 +7,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
   Button,
-} from "@odentia/ui"
+} from "@shared/ui"
 import { type ReactNode, useRef } from "react"
 import { common } from "./common.js"
 import { SubmitButton } from "./form/submit-button.js"

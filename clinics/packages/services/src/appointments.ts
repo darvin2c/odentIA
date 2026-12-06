@@ -6,17 +6,17 @@
  * que usa la consulta de huecos, para que agentes y portal no calculen por
  * su cuenta). Toda función recibe `tx: Db` ya contextualizado.
  */
-import { ATTENDING_ROLES } from "@odentia/auth/permissions"
-import { showsSession } from "@odentia/clinical"
-import type { Db } from "@odentia/db"
+import { ATTENDING_ROLES } from "@clinics/auth/permissions"
+import { showsSession } from "@clinics/clinical"
+import type { Db } from "@clinics/db"
 import {
   APPOINTMENT_STATUSES,
   type AppointmentStatus,
   appointment,
   scheduleRoom,
-} from "@odentia/db/schema/agenda"
-import { member, user } from "@odentia/db/schema/auth"
-import { scheduleBlock } from "@odentia/db/schema/availability"
+} from "@clinics/db/schema/agenda"
+import { member, user } from "@clinics/db/schema/auth"
+import { scheduleBlock } from "@clinics/db/schema/availability"
 import {
   appointmentPlanItem,
   clinicalFollowUp,
@@ -25,10 +25,10 @@ import {
   patientContact,
   serviceCatalog,
   treatmentPlanItem,
-} from "@odentia/db/schema/clinical"
-import { channelConnection, contact, conversation } from "@odentia/db/schema/crm"
-import { auditEvent, branch, orgProfile } from "@odentia/db/schema/org"
-import { saasAction } from "@odentia/db/schema/saas-billing"
+} from "@clinics/db/schema/clinical"
+import { channelConnection, contact, conversation } from "@clinics/db/schema/crm"
+import { auditEvent, branch, orgProfile } from "@clinics/db/schema/org"
+import { saasAction } from "@clinics/db/schema/saas-billing"
 import { and, asc, desc, eq, gt, gte, inArray, isNotNull, lt, ne, or, sql } from "drizzle-orm"
 import { alias } from "drizzle-orm/pg-core"
 import { requireCanAttend } from "./attending.js"

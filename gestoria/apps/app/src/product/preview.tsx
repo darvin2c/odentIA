@@ -1,5 +1,5 @@
-import { ToggleGroup, ToggleGroupItem } from "@odentia/ui/components/toggle-group"
-import { DetailDrawer, ErrorState } from "@odentia/ui-patterns"
+import { ToggleGroup, ToggleGroupItem } from "@shared/ui/components/toggle-group"
+import { DetailDrawer, ErrorState } from "@shared/ui-patterns"
 import { Monitor, Smartphone } from "lucide-react"
 import { useEffect, useState } from "react"
 import { type Choice, firstChoice } from "../lib/storefront"

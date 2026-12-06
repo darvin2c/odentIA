@@ -11,9 +11,9 @@
  * identificador del lugar. Sin clave, sin respuesta o pasado el tope del día,
  * no hay sugerencias y los campos son los de siempre.
  */
-import { clinicalProfileFor, regionFromMap } from "@odentia/clinical"
-import type { Db } from "@odentia/db"
-import { addressLookupDay } from "@odentia/db/schema/org"
+import { clinicalProfileFor, regionFromMap } from "@clinics/clinical"
+import type { Db } from "@clinics/db"
+import { addressLookupDay } from "@clinics/db/schema/org"
 import { sql } from "drizzle-orm"
 import { findOrgCountry, findOrgLocale } from "./locale.js"
 

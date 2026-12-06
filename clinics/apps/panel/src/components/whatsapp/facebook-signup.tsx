@@ -10,8 +10,8 @@ import {
   FieldTitle,
   RadioGroup,
   RadioGroupItem,
-} from "@odentia/ui"
-import { SubmitButton, useAppForm, useFormSubmit } from "@odentia/ui-patterns"
+} from "@shared/ui"
+import { SubmitButton, useAppForm, useFormSubmit } from "@shared/ui-patterns"
 import { useMutation } from "@tanstack/react-query"
 import { useCallback, useEffect, useRef, useState } from "react"
 import { z } from "zod"

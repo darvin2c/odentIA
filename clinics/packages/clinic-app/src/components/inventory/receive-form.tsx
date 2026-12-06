@@ -7,9 +7,9 @@
  * formulario abierto: un reintento no registra dos veces. Cada error va en el
  * lote y la columna que hay que corregir, también los del servidor.
  */
-import { formatMoneyInput, parseMoney, unitFor } from "@odentia/clinical"
-import { Button, FieldError, FieldGroup, toast } from "@odentia/ui"
-import { DatePickerButton, FormDrawer, fieldErrorMessages, LoadingState, useAppForm, useFormSurface, withForm } from "@odentia/ui-patterns"
+import { formatMoneyInput, parseMoney, unitFor } from "@clinics/clinical"
+import { Button, FieldError, FieldGroup, toast } from "@shared/ui"
+import { DatePickerButton, FormDrawer, fieldErrorMessages, LoadingState, useAppForm, useFormSurface, withForm } from "@shared/ui-patterns"
 import { useStore } from "@tanstack/react-form"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { X } from "lucide-react"

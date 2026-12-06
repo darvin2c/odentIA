@@ -11,10 +11,10 @@ import {
   Tabs,
   TabsList,
   TabsTrigger,
-} from "@odentia/ui"
-import { DropdownMenuRadioGroup, DropdownMenuRadioItem } from "@odentia/ui/components/dropdown-menu"
-import { ToggleGroup, ToggleGroupItem } from "@odentia/ui/components/toggle-group"
-import { LoadingState, ViewTabs } from "@odentia/ui-patterns"
+} from "@shared/ui"
+import { DropdownMenuRadioGroup, DropdownMenuRadioItem } from "@shared/ui/components/dropdown-menu"
+import { ToggleGroup, ToggleGroupItem } from "@shared/ui/components/toggle-group"
+import { LoadingState, ViewTabs } from "@shared/ui-patterns"
 import { keepPreviousData, useQuery } from "@tanstack/react-query"
 import { ChevronDown, ChevronLeft } from "lucide-react"
 import { useEffect, useId, useMemo, useRef, useState } from "react"

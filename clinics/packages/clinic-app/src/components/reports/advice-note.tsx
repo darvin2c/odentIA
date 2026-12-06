@@ -4,8 +4,8 @@
  * existe, con su lista y lo que se puede hacer. No usa un modelo y nunca dice
  * «porque»: no afirma causas.
  */
-import { Button } from "@odentia/ui"
-import { AgentMark, AgentSurface, submitErrorMessage } from "@odentia/ui-patterns"
+import { Button } from "@shared/ui"
+import { AgentMark, AgentSurface, submitErrorMessage } from "@shared/ui-patterns"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { refreshAdmin } from "../../lib/admin"
 import { apiFetch } from "../../lib/api"

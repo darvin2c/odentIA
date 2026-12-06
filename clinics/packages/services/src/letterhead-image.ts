@@ -7,7 +7,7 @@
  * debajo del texto, y a los costados cuenta una franja que baja por casi todo el alto.
  * Devuelve las franjas y la miniatura en PNG, como las recorta el navegador.
  */
-import { clampLetterheadMargins, type LetterheadMargins, letterheadImagePage, PT_PER_MM } from "@odentia/clinical"
+import { clampLetterheadMargins, type LetterheadMargins, letterheadImagePage, PT_PER_MM } from "@clinics/clinical"
 import sharp from "sharp"
 import { validation } from "./errors.js"
 

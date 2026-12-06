@@ -1,4 +1,4 @@
-import type { ApiErrorShape } from "@odentia/ui-patterns"
+import type { ApiErrorShape } from "@shared/ui-patterns"
 import { API_URL } from "./auth-client"
 
 export class ApiError extends Error {

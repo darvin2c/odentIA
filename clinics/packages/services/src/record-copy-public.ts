@@ -15,11 +15,11 @@
  * - Vencido, reemplazado por otro envío, inválido o sin intentos: la misma respuesta
  *   (404), sin nada de la persona. Cada descarga queda en `patient_record_download`.
  */
-import { documentText } from "@odentia/clinical"
-import type { Db } from "@odentia/db"
-import { patientDataRequest, patientRecordDownload } from "@odentia/db/schema/clinical"
-import { contact } from "@odentia/db/schema/crm"
-import { branch } from "@odentia/db/schema/org"
+import { documentText } from "@clinics/clinical"
+import type { Db } from "@clinics/db"
+import { patientDataRequest, patientRecordDownload } from "@clinics/db/schema/clinical"
+import { contact } from "@clinics/db/schema/crm"
+import { branch } from "@clinics/db/schema/org"
 import { and, asc, eq, gt, isNotNull, isNull, lt, lte, sql } from "drizzle-orm"
 import { clinicNameOf } from "./booking-links.js"
 import { sameDocument } from "./clinical-forms.js"

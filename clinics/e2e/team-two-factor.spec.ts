@@ -6,8 +6,8 @@
  * navegador y restablecer la de alguien con su motivo.
  */
 import { createHmac, randomUUID } from "node:crypto"
-import { member, session, user as users } from "@odentia/db/schema/auth"
-import { auditEvent } from "@odentia/db/schema/org"
+import { member, session, user as users } from "@clinics/db/schema/auth"
+import { auditEvent } from "@clinics/db/schema/org"
 import { and, eq } from "drizzle-orm"
 import { PANEL, tenant } from "./env"
 import { api, expect, test } from "./fixtures"

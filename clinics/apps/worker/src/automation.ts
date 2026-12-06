@@ -1,6 +1,6 @@
-import type { Db } from "@odentia/db"
-import { formatForChannel, meterAiUse } from "@odentia/agent"
-import { refreshAgentSearch, type SearchEmbedder, tickAutomations, type TickDeps } from "@odentia/services"
+import type { Db } from "@clinics/db"
+import { formatForChannel, meterAiUse } from "@clinics/agent"
+import { refreshAgentSearch, type SearchEmbedder, tickAutomations, type TickDeps } from "@clinics/services"
 import { sql } from "drizzle-orm"
 
 export interface AutomationWorkerDeps {

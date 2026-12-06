@@ -20,12 +20,12 @@
  *   que cambia lo que decía el ADR 0150). Como con una comisión, el importe de cada pago
  *   sigue en Caja y en Argos, sin a quién.
  */
-import { type MoneyFraction, roundMoneyValue, sumMoneyValues } from "@odentia/clinical"
-import type { Db } from "@odentia/db"
-import { member, user } from "@odentia/db/schema/auth"
-import { expense, expenseRecurring, expenseRecurringSkip, RECURRING_EVERY_MONTHS } from "@odentia/db/schema/finance"
-import { auditEvent, branch } from "@odentia/db/schema/org"
-import { organizationPaymentMethod } from "@odentia/db/schema/org-payments"
+import { type MoneyFraction, roundMoneyValue, sumMoneyValues } from "@clinics/clinical"
+import type { Db } from "@clinics/db"
+import { member, user } from "@clinics/db/schema/auth"
+import { expense, expenseRecurring, expenseRecurringSkip, RECURRING_EVERY_MONTHS } from "@clinics/db/schema/finance"
+import { auditEvent, branch } from "@clinics/db/schema/org"
+import { organizationPaymentMethod } from "@clinics/db/schema/org-payments"
 import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm"
 import { invalidField, isUniqueViolation, notFound, ServiceError, validation } from "./errors.js"
 import {

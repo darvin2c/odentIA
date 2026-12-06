@@ -23,7 +23,7 @@
  * quien los ve (`inventory.read`, lo decide la ruta). Sin precios la respuesta
  * no los trae: no basta con esconderlos en la pantalla.
  */
-import { canAccess, ORG_ROLES } from "@odentia/auth/permissions"
+import { canAccess, ORG_ROLES } from "@clinics/auth/permissions"
 import {
   documentTypeLabel,
   findInventoryUnit,
@@ -31,8 +31,8 @@ import {
   inventoryUnitByCode,
   quantityWords,
   supplierDocumentTypes,
-} from "@odentia/clinical"
-import type { Db } from "@odentia/db"
+} from "@clinics/clinical"
+import type { Db } from "@clinics/db"
 import {
   PURCHASE_ORDER_STATUSES,
   product,
@@ -44,11 +44,11 @@ import {
   supplier,
   supplierCreditUse,
   warehouse,
-} from "@odentia/db/schema/inventory"
-import { orgCounter, patient } from "@odentia/db/schema/clinical"
-import { expense } from "@odentia/db/schema/finance"
-import { member, user } from "@odentia/db/schema/auth"
-import { auditEvent, branch } from "@odentia/db/schema/org"
+} from "@clinics/db/schema/inventory"
+import { orgCounter, patient } from "@clinics/db/schema/clinical"
+import { expense } from "@clinics/db/schema/finance"
+import { member, user } from "@clinics/db/schema/auth"
+import { auditEvent, branch } from "@clinics/db/schema/org"
 import { and, asc, eq, inArray, or, type SQL, sql } from "drizzle-orm"
 import { foldedWordsMatch } from "./search-text.js"
 import {

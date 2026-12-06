@@ -5,7 +5,7 @@
  * en una pantalla estrecha no se lee. Tocar un día lleva a su vista Día.
  */
 
-import { cn } from "@odentia/ui"
+import { cn } from "@shared/ui"
 
 import { type DaySegment, formatSpan, freeMinutesOf } from "./occupancy.js"
 import { formatDateLong, formatDayShort, hourLabel } from "./time.js"

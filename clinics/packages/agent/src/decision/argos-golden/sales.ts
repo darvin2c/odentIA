@@ -1,5 +1,5 @@
 /** Respuestas correctas de las ventas y la caja (eval/argos-owner.json). */
-import { getReportList } from "@odentia/services"
+import { getReportList } from "@clinics/services"
 import { sql } from "drizzle-orm"
 import { collectedByDay, dayStart, goldenWords, NO_INVOICES } from "./finance.js"
 import type { GoldenHelpers, GoldenSolvers } from "./helpers.js"

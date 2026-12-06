@@ -6,7 +6,7 @@ import {
   CollapsibleTrigger,
   Input,
   toast,
-} from "@odentia/ui"
+} from "@shared/ui"
 import { useStore } from "@tanstack/react-form"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { Link } from "@tanstack/react-router"

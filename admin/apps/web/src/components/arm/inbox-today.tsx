@@ -3,7 +3,7 @@
  * con «Ver la Bandeja». Cada una se abre en su cajón, la misma conversación de `/inbox`. Solo
  * Administración (la Bandeja es suya).
  */
-import { Button } from "@odentia/ui"
+import { Button } from "@shared/ui"
 import { Link } from "@tanstack/react-router"
 import { useState } from "react"
 import { ChatAppMark, MailAppMark } from "../product"

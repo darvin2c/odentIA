@@ -1,4 +1,4 @@
-import { Toaster } from "@odentia/ui"
+import { Toaster } from "@shared/ui"
 import type { Preview } from "@storybook/react"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import {

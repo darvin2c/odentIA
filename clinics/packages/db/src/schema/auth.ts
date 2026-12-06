@@ -16,7 +16,7 @@ import { authSchema } from "./schemas.js"
 
 /**
  * Las apps del grupo que entran con la cuenta (ADR 0201). El nombre, el producto y la
- * marca de cada una los dice `@odentia/auth` (`apps.ts`); aquí solo la lista, para los
+ * marca de cada una los dice `@clinics/auth` (`apps.ts`); aquí solo la lista, para los
  * checks de la base.
  */
 export const ACCOUNT_APPS = ["odentia", "latidia", "vistia", "gestoria"] as const
@@ -247,7 +247,7 @@ export const accountEvent = authSchema.table(
  */
 export const APP_PLACE_APPS = ["gestoria"] as const
 export type AppPlaceApp = (typeof APP_PLACE_APPS)[number]
-/** Los roles del acuerdo (`TEAM_ROLES` de `@odentia/contract`): dueño, administrador y quien atiende. */
+/** Los roles del acuerdo (`TEAM_ROLES` de `@shared/contract`): dueño, administrador y quien atiende. */
 export const APP_PLACE_ROLES = ["owner", "admin", "sales"] as const
 
 const listIn = (column: string, values: readonly string[]) =>

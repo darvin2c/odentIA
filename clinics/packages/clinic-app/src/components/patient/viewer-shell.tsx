@@ -1,4 +1,4 @@
-import { Button, Dialog, DialogContent, DialogDescription, DialogTitle } from "@odentia/ui"
+import { Button, Dialog, DialogContent, DialogDescription, DialogTitle } from "@shared/ui"
 import { useQuery } from "@tanstack/react-query"
 import { Maximize, Minimize, X } from "lucide-react"
 import { type ReactNode, useEffect, useRef, useState } from "react"

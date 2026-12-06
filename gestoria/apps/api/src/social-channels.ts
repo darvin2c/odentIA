@@ -16,7 +16,7 @@ import {
   ProviderThrottledError,
   readFacebookPermissions,
   subscribeAppToPage,
-} from "@odentia/channels"
+} from "@shared/channels"
 import { and, asc, eq, gte, inArray, isNull, sql } from "drizzle-orm"
 import { z } from "zod"
 import type { Person } from "./account.js"

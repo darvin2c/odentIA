@@ -1,4 +1,4 @@
-import { Badge } from "@odentia/ui"
+import { Badge } from "@shared/ui"
 import { Clock, Minus, TriangleAlert } from "lucide-react"
 import { URGENCY_WORDS, urgencyWord } from "../../lib/agent"
 

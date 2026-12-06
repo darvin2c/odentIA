@@ -1,4 +1,4 @@
-import { toPlain } from "@odentia/text-format"
+import { toPlain } from "@shared/text-format"
 
 /*
  * Cómo le llega a cada canal el texto de Sofi o del equipo (lienzo «La ficha del producto y la

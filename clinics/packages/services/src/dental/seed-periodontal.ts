@@ -5,9 +5,9 @@
  * reevaluación siete semanas después del último raspado, hace 6 días. Son las
  * mismas medidas del lienzo. Solo para `seed-dev`: las pruebas arman las suyas.
  */
-import type { Db } from "@odentia/db"
-import { encounter } from "@odentia/db/schema/clinical"
-import type { FurcationRecord } from "@odentia/dental"
+import type { Db } from "@clinics/db"
+import { encounter } from "@clinics/db/schema/clinical"
+import type { FurcationRecord } from "@clinics/dental"
 import { eq } from "drizzle-orm"
 import { addOdontogramEntries } from "./odontogram.js"
 import { createEncounter, finalizeEncounter, updateEncounterDraft } from "../encounters.js"

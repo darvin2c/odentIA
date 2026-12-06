@@ -1,5 +1,5 @@
 import { inferAdditionalFields, organizationClient, twoFactorClient } from "better-auth/client/plugins"
-import type { AuthFetch } from "@odentia/ui-patterns"
+import type { AuthFetch } from "@shared/ui-patterns"
 import { createAuthClient } from "better-auth/react"
 
 export const API_URL = import.meta.env.VITE_API_URL as string

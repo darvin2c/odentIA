@@ -1,10 +1,10 @@
 import { createHmac, timingSafeEqual } from "node:crypto"
-import { roleLabel } from "@odentia/auth/permissions"
-import { isClinicalProduct } from "@odentia/clinical"
-import { type Db, runOutsideReadOnly, runReadOnly, withOrgContext } from "@odentia/db"
-import { supportAccessAudit } from "@odentia/db/schema/admin-support"
-import { member, organization, user } from "@odentia/db/schema/auth"
-import { orgProfile } from "@odentia/db/schema/org"
+import { roleLabel } from "@clinics/auth/permissions"
+import { isClinicalProduct } from "@clinics/clinical"
+import { type Db, runOutsideReadOnly, runReadOnly, withOrgContext } from "@clinics/db"
+import { supportAccessAudit } from "@clinics/db/schema/admin-support"
+import { member, organization, user } from "@clinics/db/schema/auth"
+import { orgProfile } from "@clinics/db/schema/org"
 import {
   endSupportSession,
   redeemSupportPass,
@@ -15,7 +15,7 @@ import {
   type SupportSessionContext,
   supportPassStaff,
   supportSessionEnding,
-} from "@odentia/services"
+} from "@clinics/services"
 import { eq } from "drizzle-orm"
 import type { Context, Next } from "hono"
 import { Hono } from "hono"

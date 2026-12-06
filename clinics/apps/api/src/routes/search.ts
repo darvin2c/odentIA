@@ -1,5 +1,5 @@
-import { meterAiUse } from "@odentia/agent"
-import { isReadOnlyRequest, runOutsideReadOnly, withOrgContext } from "@odentia/db"
+import { meterAiUse } from "@clinics/agent"
+import { isReadOnlyRequest, runOutsideReadOnly, withOrgContext } from "@clinics/db"
 import { errorBody } from "../lib/error.js"
 import {
   type ClinicalAccessResource,
@@ -12,7 +12,7 @@ import {
   searchDigits,
   searchEverything,
   searchMeaningOwners,
-} from "@odentia/services"
+} from "@clinics/services"
 import { Hono } from "hono"
 import { z } from "zod"
 import { canAccess, orgContextOf } from "../lib/context.js"

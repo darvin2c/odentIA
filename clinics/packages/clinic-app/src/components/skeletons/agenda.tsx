@@ -8,8 +8,8 @@
  * - Agenda: los filtros por estado y las citas bajo el encabezado de su día.
  */
 import { ParamTabs } from "./param-tabs"
-import { buttonVariants, cn, ScrollArea, Skeleton, TabsList, TabsTrigger } from "@odentia/ui"
-import { PageHeader, PageShell, ScheduleOccupancyLegend, SkeletonRegion, useListSearch } from "@odentia/ui-patterns"
+import { buttonVariants, cn, ScrollArea, Skeleton, TabsList, TabsTrigger } from "@shared/ui"
+import { PageHeader, PageShell, ScheduleOccupancyLegend, SkeletonRegion, useListSearch } from "@shared/ui-patterns"
 import { CalendarDays, CalendarRange, ChevronLeft, ChevronRight, ListChecks } from "lucide-react"
 import type { CSSProperties } from "react"
 import { useCan } from "../../lib/crm"

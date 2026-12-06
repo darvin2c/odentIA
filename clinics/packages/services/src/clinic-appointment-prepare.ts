@@ -9,7 +9,7 @@
  * queda fuera con su motivo hasta que el mapa o una corrección lo resuelvan.
  */
 import { createHash } from "node:crypto"
-import { DOC_TYPES } from "@odentia/clinical"
+import { DOC_TYPES } from "@clinics/clinical"
 import { z } from "zod"
 import {
   CLINIC_APPOINTMENT_IMPORT_VERSION,

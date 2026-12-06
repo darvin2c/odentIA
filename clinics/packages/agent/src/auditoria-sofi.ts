@@ -16,11 +16,11 @@ import { join } from "node:path"
 import { BaseCallbackHandler } from "@langchain/core/callbacks/base"
 import type { AIMessage } from "@langchain/core/messages"
 import { ChatOpenAI } from "@langchain/openai"
-import { buildWebchatInbound, newWebchatSessionId, webChatAdapter, whatsappCloudApiAdapter } from "@odentia/channels"
-import { createAppDb, createOwnerDb, type Db, withOrgContext } from "@odentia/db"
-import { agentDecisionLog, agentHandoff } from "@odentia/db/schema/agent"
-import { appointment } from "@odentia/db/schema/agenda"
-import { contactIdentity, message } from "@odentia/db/schema/crm"
+import { buildWebchatInbound, newWebchatSessionId, webChatAdapter, whatsappCloudApiAdapter } from "@shared/channels"
+import { createAppDb, createOwnerDb, type Db, withOrgContext } from "@clinics/db"
+import { agentDecisionLog, agentHandoff } from "@clinics/db/schema/agent"
+import { appointment } from "@clinics/db/schema/agenda"
+import { contactIdentity, message } from "@clinics/db/schema/crm"
 import {
   configurePublicLinks,
   createConnection,
@@ -30,7 +30,7 @@ import {
   refreshAgentSearch,
   secretsKeyFromEnv,
   upsertAgentConfig,
-} from "@odentia/services"
+} from "@clinics/services"
 import { and, asc, eq, gte } from "drizzle-orm"
 import { embedderFromEnv } from "./embeddings.js"
 import { platformLlmFromEnv } from "./llm.js"

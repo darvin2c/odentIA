@@ -4,7 +4,7 @@ import { createQueryClient } from "./query-client"
 
 const toastError = vi.hoisted(() => vi.fn())
 const toastDismiss = vi.hoisted(() => vi.fn())
-vi.mock("@odentia/ui", () => ({ toast: { error: toastError, dismiss: toastDismiss } }))
+vi.mock("@shared/ui", () => ({ toast: { error: toastError, dismiss: toastDismiss } }))
 
 async function failingSave(error: Error): Promise<void> {
   const client = createQueryClient()

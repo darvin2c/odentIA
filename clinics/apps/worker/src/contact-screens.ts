@@ -1,6 +1,6 @@
-import { channelAdapters } from "@odentia/channels"
-import { type Db, withOrgContext } from "@odentia/db"
-import { channelConnection } from "@odentia/db/schema/crm"
+import { channelAdapters } from "@shared/channels"
+import { type Db, withOrgContext } from "@clinics/db"
+import { channelConnection } from "@clinics/db/schema/crm"
 import {
   decryptConfig,
   orgsWithOldSpam,
@@ -8,7 +8,7 @@ import {
   recordProviderBlock,
   redactOldSpam,
   type Storage,
-} from "@odentia/services"
+} from "@clinics/services"
 import { and, eq } from "drizzle-orm"
 
 export interface ContactScreensDeps {

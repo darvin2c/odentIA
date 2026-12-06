@@ -1,4 +1,4 @@
-import type { ImagingType } from "@odentia/clinical"
+import type { ImagingType } from "@clinics/clinical"
 
 /**
  * Las imágenes de un consultorio (issue 229): las que se piden en medicina

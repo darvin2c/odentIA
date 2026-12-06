@@ -4,7 +4,7 @@ import {
   examReadings,
   parseSystemsExam,
   readSystemsExam,
-} from "@odentia/medical"
+} from "@clinics/medical"
 import { validation } from "../errors.js"
 import type { ProductExamination } from "../product-hooks.js"
 

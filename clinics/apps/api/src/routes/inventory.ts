@@ -1,4 +1,4 @@
-import { withOrgContext } from "@odentia/db"
+import { withOrgContext } from "@clinics/db"
 import {
   addStock,
   adjustLot,
@@ -32,7 +32,7 @@ import {
   updateSupplier,
   updateWarehouse,
   writeOffExpired,
-} from "@odentia/services"
+} from "@clinics/services"
 import type { Context } from "hono"
 import { Hono } from "hono"
 import { z } from "zod"

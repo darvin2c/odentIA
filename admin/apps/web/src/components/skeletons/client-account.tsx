@@ -4,7 +4,7 @@
  * pestaña, con los títulos reales; no piden datos. La ficha las usa también
  * mientras llega su código, según la pestaña de la dirección.
  */
-import { cn, Skeleton } from "@odentia/ui"
+import { cn, Skeleton } from "@shared/ui"
 import { useIsAdmin } from "../../lib/session"
 import { BillingHistorySkeleton } from "./billing"
 import { OrgBillingSkeleton, OrgSummarySkeleton } from "./organization-detail"

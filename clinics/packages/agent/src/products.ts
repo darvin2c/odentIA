@@ -1,4 +1,4 @@
-import type { orgProduct } from "@odentia/services"
+import type { orgProduct } from "@clinics/services"
 import { DENTAL_DICTATION_PROFILE } from "./dental/dictation.js"
 import type { DictationProfile } from "./dictation.js"
 import { MEDICAL_DICTATION_PROFILE } from "./medical/dictation.js"

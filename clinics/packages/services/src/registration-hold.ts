@@ -15,7 +15,7 @@ import {
   REFERRAL_KIND_LABELS,
   type RegistrationAnswers,
   SEX_LABELS,
-} from "@odentia/clinical"
+} from "@clinics/clinical"
 import { createHash } from "node:crypto"
 
 /**

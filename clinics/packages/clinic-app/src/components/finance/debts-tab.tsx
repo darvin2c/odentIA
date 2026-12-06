@@ -6,8 +6,8 @@
  * antigüedad; el orden por defecto es lo que más se debe. Encima, lo que se
  * debe en la sede entera.
  */
-import { documentText, formatMoney } from "@odentia/clinical"
-import { Badge, Button, Spinner } from "@odentia/ui"
+import { documentText, formatMoney } from "@clinics/clinical"
+import { Badge, Button, Spinner } from "@shared/ui"
 import {
   common,
   DataTable,
@@ -17,7 +17,7 @@ import {
   type FilterDef,
   ListSearchScope,
   SkeletonRegion,
-} from "@odentia/ui-patterns"
+} from "@shared/ui-patterns"
 import { useInfiniteQuery } from "@tanstack/react-query"
 import { type ColumnDef, getCoreRowModel, useReactTable } from "@tanstack/react-table"
 import { useMemo, useState } from "react"

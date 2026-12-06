@@ -1,15 +1,15 @@
 /**
  * «¿Cambió algo?», corregir lo enviado y lo que ve recepción (mesa de formularios del 13 nov,
  * entrega 10; casos C6, C8 y C10). La regla del mes se prueba con fechas fijas en
- * `@odentia/clinical` (`health-check.test.ts`); aquí, con la base de verdad.
+ * `@clinics/clinical` (`health-check.test.ts`); aquí, con la base de verdad.
  */
 import { randomUUID } from "node:crypto"
-import { appointment, appointmentBookingLink } from "@odentia/db/schema/agenda"
-import { patient, patientHealthDeclaration } from "@odentia/db/schema/clinical"
-import { agentActionLog } from "@odentia/db/schema/agent"
-import { agentConfig, channelConnection, contact, contactIdentity, conversation, message } from "@odentia/db/schema/crm"
-import { crmNote } from "@odentia/db/schema/crm-workspace"
-import { auditEvent, branch } from "@odentia/db/schema/org"
+import { appointment, appointmentBookingLink } from "@clinics/db/schema/agenda"
+import { patient, patientHealthDeclaration } from "@clinics/db/schema/clinical"
+import { agentActionLog } from "@clinics/db/schema/agent"
+import { agentConfig, channelConnection, contact, contactIdentity, conversation, message } from "@clinics/db/schema/crm"
+import { crmNote } from "@clinics/db/schema/crm-workspace"
+import { auditEvent, branch } from "@clinics/db/schema/org"
 import { and, desc, eq } from "drizzle-orm"
 import { expect, it, vi } from "vitest"
 import { createRoom } from "./appointments.js"

@@ -40,7 +40,7 @@ const at = (hoursAgo: number): string =>
 let counter = 0
 const nextId = (prefix: string): string => `${prefix}-${++counter}`
 
-/** Hallazgos vigentes: códigos normativos reales de `@odentia/clinical`. */
+/** Hallazgos vigentes: códigos normativos reales de `@clinics/clinical`. */
 let entries: OdontogramEntry[] = [
   {
     id: nextId("entry"),

@@ -3,8 +3,8 @@
  * filas de la vista lista. Las pestañas y la búsqueda se pintan reales.
  */
 import { ParamTabs } from "./param-tabs"
-import { Skeleton, TabsList, TabsTrigger } from "@odentia/ui"
-import { FilterBar, useListSearch } from "@odentia/ui-patterns"
+import { Skeleton, TabsList, TabsTrigger } from "@shared/ui"
+import { FilterBar, useListSearch } from "@shared/ui-patterns"
 import { useCan, usePermission } from "../../lib/crm"
 import { tasksFilters, tasksPrimary } from "../../lib/screen-rules"
 import { LabeledTableSkeleton, RowActionsSkeleton } from "./labeled-table"

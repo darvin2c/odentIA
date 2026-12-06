@@ -1,5 +1,5 @@
-import { Button } from "@odentia/ui"
-import { ResourceSelect } from "@odentia/ui-patterns"
+import { Button } from "@shared/ui"
+import { ResourceSelect } from "@shared/ui-patterns"
 import { useQuery } from "@tanstack/react-query"
 import { useDeferredValue, useId, useState } from "react"
 import { fetchService, fetchServices, type ServiceCatalogItem } from "../lib/services"

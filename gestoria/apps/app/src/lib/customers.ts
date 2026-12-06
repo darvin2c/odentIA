@@ -1,4 +1,4 @@
-import { normalizeCountry, toE164 } from "@odentia/ui-patterns"
+import { normalizeCountry, toE164 } from "@shared/ui-patterns"
 import type { OrderStep } from "./order-steps"
 import {
   type Balance,

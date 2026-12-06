@@ -1,4 +1,4 @@
-import { canAccess } from "@odentia/auth/permissions"
+import { canAccess } from "@clinics/auth/permissions"
 import { afterAll, beforeAll, describe, expect, it } from "vitest"
 import { bareProduct, declareProduct, type ProductUi } from "../product/product-ui"
 import {

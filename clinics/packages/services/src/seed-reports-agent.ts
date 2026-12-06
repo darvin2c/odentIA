@@ -21,12 +21,12 @@
  * envía nada ni enciende nada.
  */
 import { randomUUID } from "node:crypto"
-import type { Db } from "@odentia/db"
-import { user } from "@odentia/db/schema/auth"
-import { automationJob } from "@odentia/db/schema/automation"
-import { agentHandoff } from "@odentia/db/schema/agent"
-import { crmTask, message } from "@odentia/db/schema/crm"
-import { saasAction, saasPlan, saasSubscription } from "@odentia/db/schema/saas-billing"
+import type { Db } from "@clinics/db"
+import { user } from "@clinics/db/schema/auth"
+import { automationJob } from "@clinics/db/schema/automation"
+import { agentHandoff } from "@clinics/db/schema/agent"
+import { crmTask, message } from "@clinics/db/schema/crm"
+import { saasAction, saasPlan, saasSubscription } from "@clinics/db/schema/saas-billing"
 import { eq, inArray, sql } from "drizzle-orm"
 import { getOrgLocale } from "./locale.js"
 import { addMonths, currentMonthIn, monthStart } from "./report-periods.js"

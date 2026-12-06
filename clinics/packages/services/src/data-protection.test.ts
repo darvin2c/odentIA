@@ -4,8 +4,8 @@
  * del año se cuentan; el PDF sale con lo mismo.
  */
 import { randomUUID } from "node:crypto"
-import type { Db } from "@odentia/db"
-import { channelConnection } from "@odentia/db/schema/crm"
+import type { Db } from "@clinics/db"
+import { channelConnection } from "@clinics/db/schema/crm"
 import { expect, it } from "vitest"
 import { clinicalFixture } from "./clinical-test-fixture.js"
 import { getDataProtectionView, renderDataProtectionPdf } from "./data-protection.js"

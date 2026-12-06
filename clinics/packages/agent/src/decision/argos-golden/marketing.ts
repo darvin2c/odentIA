@@ -5,7 +5,7 @@
  * registra campañas, gasto en publicidad ni costo de adquisición: esas
  * preguntas son trampas y se responden con lo más cercano y su cifra.
  */
-import { channelWords, firstContactSql, funnelMany, funnelSql, getReportPromotions } from "@odentia/services"
+import { channelWords, firstContactSql, funnelMany, funnelSql, getReportPromotions } from "@clinics/services"
 import { type SQL, sql } from "drizzle-orm"
 import type { GoldenHelpers, GoldenSolvers } from "./helpers.js"
 

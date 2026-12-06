@@ -1,4 +1,4 @@
-import { validateDemographics } from "@odentia/clinical"
+import { validateDemographics } from "@clinics/clinical"
 import type { z } from "zod"
 
 /**
