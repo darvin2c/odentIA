@@ -343,19 +343,20 @@ export function OrganizationCard() {
           Cómo la buscan
         </span>
         {draft.keywords.length ? (
-          <ul className="flex flex-wrap gap-1.5" aria-labelledby="palabras">
+          <ul className="flex flex-wrap gap-1.5 touch:gap-y-3" aria-labelledby="palabras">
             {draft.keywords.map((k) => (
               <li key={k}>
                 <Badge
                   variant="secondary"
-                  className="entra h-7 gap-1 rounded-full pr-1 pl-2.5 text-[13px]"
+                  className="entra h-7 gap-1 overflow-visible rounded-full pr-1 pl-2.5 text-[13px]"
                 >
                   {k}
                   {edit ? (
                     <button
                       type="button"
                       aria-label={`Quitar «${k}»`}
-                      className="flex size-5 items-center justify-center rounded-full hover:bg-foreground/10"
+                      // Como «Ideal para»: 20 px se ven y se toca en 44 × 44 px, sin pisar la vecina.
+                      className="relative flex size-5 items-center justify-center rounded-full after:absolute after:-inset-y-3 after:-right-2.5 after:-left-3.5 hover:bg-foreground/10"
                       onClick={() =>
                         change(
                           `Quitaste «${k}»`,
