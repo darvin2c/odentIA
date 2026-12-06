@@ -47,6 +47,14 @@ y gestorIA no lo necesita: está toda tras sesión y su parte pública (la vitri
 - Se revisa si gestorIA necesitara páginas armadas en el servidor (no las tiene: lo público es la
   vitrina, aparte).
 
+## TanStack Redact (medido, no se usa)
+
+Se probó `redact()` (0.3.1) junto a `tanstackStart()`. Lo que baja el navegador al abrir la app
+(el JS de la entrada y lo que importa de una, con gzip) pasaba de 740,3 KB a 691,7 KB (−7 %; con Vite
+y `main.tsx` eran 942,7 KB). No se deja: solo en el navegador, 9 recorridos de los e2e fallan que con
+React pasan (pantallas que no muestran lo que cambió tras una acción), y con Redact también al armar
+la página de arranque no se escribe. Se vuelve a medir cuando Redact deje de ser 0.x.
+
 ## Referencias
 
 `gestoria/apps/app/{vite.config.ts,wrangler.jsonc,preview-as-files.ts,src/router.tsx,src/routes/}`,
