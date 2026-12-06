@@ -1,4 +1,5 @@
 import tailwindcss from "@tailwindcss/vite"
+import { redact } from "@tanstack/redact/vite"
 import { tanstackStart } from "@tanstack/react-start/plugin/vite"
 import viteReact from "@vitejs/plugin-react"
 import { defaultClientConditions, defineConfig } from "vite"
@@ -31,6 +32,8 @@ export default defineConfig({
       spa: { enabled: true, prerender: { outputPath: "/index" } },
     }),
     viteReact(),
+    // TanStack Redact: otro runtime de React, más chico, en el navegador (ADR 0258).
+    redact({ environments: ["client"] }),
     previewAsFiles(),
   ],
   resolve: {
