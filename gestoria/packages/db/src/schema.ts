@@ -787,6 +787,12 @@ export const PRODUCT_INDUSTRIES = [
   "cosmetics",
   "technology",
   "home",
+  // Los que quedaron para después del lienzo «La ficha que vende» (accesorios, comida, bebés y
+  // mascotas): lo que no encaja en ninguno lo cubre el tipo nuevo que propone la IA.
+  "accessories",
+  "food",
+  "baby",
+  "pets",
 ] as const
 export type ProductIndustry = (typeof PRODUCT_INDUSTRIES)[number]
 /**

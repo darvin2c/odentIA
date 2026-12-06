@@ -15,6 +15,10 @@ export type ProductIndustry =
   | "cosmetics"
   | "technology"
   | "home"
+  | "accessories"
+  | "food"
+  | "baby"
+  | "pets"
   | `own_${string}`
 export type ProductStatus =
   | "made_to_order"
