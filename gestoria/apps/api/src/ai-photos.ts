@@ -147,6 +147,58 @@ const words = (text: string) =>
     .split(/[^a-z0-9]+/)
     .filter(Boolean)
 
+/** Lo que va entre «con» y la prenda con que se combina: «con un jean», «con cualquier jean». */
+const PAIRING_WORDS = new Set([
+  "un",
+  "una",
+  "unos",
+  "unas",
+  "tu",
+  "tus",
+  "el",
+  "la",
+  "los",
+  "las",
+  "cualquier",
+])
+
+/** Lo que dice que se combina: «combínalo con», «va con», «queda bien con», «llévalo con». */
+const PAIRING_VERBS = new Set([
+  "combina",
+  "combinan",
+  "combinalo",
+  "combinala",
+  "combinalos",
+  "combinalas",
+  "combinar",
+  "va",
+  "van",
+  "queda",
+  "quedan",
+  "llevalo",
+  "llevala",
+  "usalo",
+  "usala",
+  "luce",
+  "lucelo",
+  "lucela",
+])
+
+/**
+ * Si la palabra en `at` es con qué combinarlo: va tras «con» (o «con un…») y, poco antes, un verbo
+ * de combinar. «Combínalo con un jean» lo es; «Zapatilla con cuero» no: eso dice de qué es.
+ */
+const pairedAt = (own: string[], at: number) => {
+  const con =
+    own[at - 1] === "con"
+      ? at - 1
+      : PAIRING_WORDS.has(own[at - 1] ?? "") && own[at - 2] === "con"
+        ? at - 2
+        : -1
+  if (con < 0) return false
+  return own.slice(Math.max(0, con - 3), con).some((w) => PAIRING_VERBS.has(w))
+}
+
 /** Las cifras de un texto («3,5 g» → «3.5»). */
 const numbers = (text: string) =>
   (text.replace(/(\d)[,](\d)/g, "$1.$2").match(/\d+(?:\.\d+)?/g) ?? []).map((n) => n)
@@ -642,15 +694,27 @@ export function reviewLook(
   }
   const template = industry ? (input.templates[industry] ?? []) : []
 
-  /** Lo que una propuesta de texto no puede decir. */
-  const textProblem = (text: string, askedOptions: string[]) => {
+  /**
+   * Lo que una propuesta de texto no puede decir. Con `pairing`, en la frase y el párrafo, una
+   * opción que va tras «con» es con qué combinarlo y no lo que el producto es: «combínalo con un
+   * jean» en un polo no dice que el polo sea de jean.
+   */
+  const textProblem = (text: string, askedOptions: string[], pairing = false) => {
     if (talksPrice(text)) return "Habla de precio"
     if (!numbersRead(text, read)) return "Tiene una cifra que no está escrita en las fotos"
-    const own = new Set(words(text))
-    const quality = UNSEEN_QUALITIES.find((w) => own.has(w))
+    const own = words(text)
+    const quality = UNSEEN_QUALITIES.find((w) => own.includes(w))
     if (quality) return `Dice «${quality}», que no se ve en una foto`
-    const folded = ` ${words(text).join(" ")} `
-    const option = askedOptions.find((o) => folded.includes(` ${words(o).join(" ")} `))
+    const option = askedOptions.find((o) => {
+      const seq = words(o)
+      if (seq.length === 0) return false
+      for (let i = 0; i + seq.length <= own.length; i++) {
+        if (seq.some((w, j) => own[i + j] !== w)) continue
+        if (pairing && pairedAt(own, i)) continue
+        return true
+      }
+      return false
+    })
     if (option) return `Dice «${option}», que no se ve: se pregunta`
     return null
   }
@@ -801,7 +865,7 @@ export function reviewLook(
     const problem =
       value.length < 10 || value.length > MAX_TAGLINE
         ? `Tiene que tener entre 10 y ${MAX_TAGLINE} letras`
-        : textProblem(value, askedOptions)
+        : textProblem(value, askedOptions, true)
     if (problem) drop("tagline", problem, value)
     else if (!current.tagline || !sameText(current.tagline, value))
       proposals.push({
@@ -815,7 +879,7 @@ export function reviewLook(
   // no cumple se quita solo; un párrafo que no cumple se lleva la descripción entera.
   if (json.descripcion?.parrafo.trim()) {
     const paragraph = oneLine(json.descripcion.parrafo).slice(0, 800)
-    const problem = textProblem(paragraph, askedOptions)
+    const problem = textProblem(paragraph, askedOptions, true)
     if (problem) drop("description", problem, paragraph)
     else {
       const points: string[] = []

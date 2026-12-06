@@ -1,6 +1,7 @@
 import { toast } from "@odentia/ui"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
-import { api } from "./api"
+import { useRef } from "react"
+import { ApiError, api } from "./api"
 import type { Sheet } from "./product"
 
 /**
@@ -70,6 +71,8 @@ export interface LastLook {
   id: string
   state: "looking" | "done" | "failed"
   failure: string | null
+  /** La persona la detuvo: no se avisa como error. */
+  stopped?: boolean
   notice: string | null
   photos: number
   requestedAt: string
@@ -107,6 +110,9 @@ export function useProductProposals(storeId: string, productId: string) {
   return useQuery({
     queryKey: PROPOSALS_KEY(storeId, productId),
     queryFn: () => api<ProductProposals>(`/api/stores/${storeId}/products/${productId}/ai`),
+    // Mientras la IA mira (en otra pestaña, o una que no se alcanzó a detener), lo que proponga
+    // aparece solo.
+    refetchInterval: (query) => (query.state.data?.look?.state === "looking" ? 3000 : false),
   })
 }
 
@@ -160,11 +166,18 @@ export function useProductSheetProposals(
     void queryClient.invalidateQueries({ queryKey: ["ia-tope", storeId] })
     void queryClient.invalidateQueries({ queryKey: ["historial", storeId, productId] })
   }
+  // «Detener» le pide al servidor que corte la consulta al modelo y deja de esperar la respuesta.
+  const cut = useRef<AbortController | null>(null)
+  const stopping = useRef<Promise<{ stopped: number } | null> | null>(null)
   const look = useMutation({
-    mutationFn: () =>
-      api<ProductProposals>(`/api/stores/${storeId}/products/${productId}/ai`, {
+    mutationFn: () => {
+      const controller = new AbortController()
+      cut.current = controller
+      return api<ProductProposals>(`/api/stores/${storeId}/products/${productId}/ai`, {
         method: "POST",
-      }),
+        signal: controller.signal,
+      })
+    },
     onSuccess: (data) => {
       queryClient.setQueryData(key, data)
       void queryClient.invalidateQueries({ queryKey: ["ia-tope", storeId] })
@@ -173,9 +186,29 @@ export function useProductSheetProposals(
         n ? `La IA propone ${n} ${n === 1 ? "cosa" : "cosas"}` : "La IA no tiene nada que proponer",
       )
     },
-    onError: (error) => {
+    onError: async (error) => {
+      if (!(error instanceof ApiError && error.code === "STOPPED")) {
+        refresh()
+        toast.error(error.message)
+        return
+      }
+      // Si la IA alcanzó a terminar justo al detener, lo propuesto ya está guardado y se ve.
+      const stop = await stopping.current
+      const after = await api<ProductProposals>(
+        `/api/stores/${storeId}/products/${productId}/ai`,
+      ).catch(() => null)
+      if (after) queryClient.setQueryData(key, after)
       refresh()
-      toast.error(error.message)
+      toast.info(
+        after?.look?.state === "done"
+          ? FINISHED_TEXT
+          : stop?.stopped || after?.look?.state !== "looking"
+            ? STOPPED_TEXT
+            : NOT_STOPPED_TEXT,
+      )
+    },
+    onSettled: () => {
+      cut.current = null
     },
   })
   const use = useMutation({
@@ -226,5 +259,21 @@ export function useProductSheetProposals(
       toast.error(error.message)
     },
   })
-  return { look, use, discard, all }
+  const stop = () => {
+    if (!cut.current) return
+    stopping.current = api<{ stopped: number }>(
+      `/api/stores/${storeId}/products/${productId}/ai/stop`,
+      { method: "POST" },
+    ).catch(() => null)
+    cut.current.abort()
+  }
+  return { look, use, discard, all, stop }
 }
+
+/** Lo que se dice al tocar «Detener»: no propone nada y se puede pedir otra vez. */
+export const STOPPED_TEXT = "Detuviste a la IA. Puedes pedirle que mire otra vez cuando quieras."
+/** Si al tocar «Detener» la IA ya había terminado: lo propuesto se muestra igual. */
+export const FINISHED_TEXT = "La IA alcanzó a terminar antes de detenerla: revisa lo que propone."
+/** Si no se pudo cortar (el servidor no la encontró mirando): lo que proponga aparecerá solo. */
+export const NOT_STOPPED_TEXT =
+  "No alcancé a detener a la IA. Si propone algo, aparece aquí; nada se usa sin que lo elijas."

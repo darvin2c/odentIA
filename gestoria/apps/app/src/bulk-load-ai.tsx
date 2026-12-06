@@ -161,7 +161,7 @@ export function LoadIaPanel({
           {cap.message}
         </PageNotice>
       ) : null}
-      {look?.state === "failed" && look.failure ? (
+      {look?.state === "failed" && look.failure && !look.stopped ? (
         <PageNotice tone="aviso" label="La IA no pudo mirar">
           {look.failure} Puedes seguir a mano.
         </PageNotice>

@@ -49,6 +49,8 @@ export async function api<T>(
      * sube por `XMLHttpRequest`, porque `fetch` no cuenta lo que manda.
      */
     onUploadProgress?: (sent: number, total: number) => void
+    /** Cortar el pedido («Detener»): llega como `ApiError` con el código `STOPPED`. */
+    signal?: AbortSignal
   } = {},
 ): Promise<T> {
   for (const force of [false, true]) {
@@ -75,6 +77,7 @@ export async function api<T>(
           : await fetch(`${API_URL}${path}`, {
               method: init.method ?? "GET",
               ...(init.keepalive ? { keepalive: true } : {}),
+              ...(init.signal ? { signal: init.signal } : {}),
               headers: {
                 authorization: `Bearer ${token}`,
                 ...(init.form
@@ -94,6 +97,7 @@ export async function api<T>(
                     : { body: JSON.stringify(init.body) }),
             })
     } catch {
+      if (init.signal?.aborted) throw new ApiError(0, "STOPPED", "Lo detuviste.")
       throw new ApiError(
         0,
         "NETWORK",
@@ -108,6 +112,8 @@ export async function api<T>(
     const body = (await response.json().catch(() => ({}))) as {
       error?: { code?: string; message?: string; fields?: Record<string, string> }
     }
+    // Cortado mientras llegaba la respuesta: no es una respuesta vacía.
+    if (init.signal?.aborted) throw new ApiError(0, "STOPPED", "Lo detuviste.")
     if (response.ok) return body as T
     // Con sesión en la cuenta y un token recién pedido, un rechazo no se arregla entrando otra
     // vez (volvería aquí): se dice, sin mandar a entrar.

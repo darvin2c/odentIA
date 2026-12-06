@@ -2,6 +2,7 @@
  * Lo que la pantalla sabe de la configuración de una tienda (paso B3): sus tipos, como los dice
  * el servidor, y sus nombres para la persona. Qué vale y qué no lo decide el servidor.
  */
+import type { ProductIndustry } from "./product"
 
 export type PaymentTypeCode = "68" | "30" | "48" | "10" | "1"
 export type PaymentCollection = "link" | "proof" | "on_delivery"
@@ -136,7 +137,7 @@ export interface CatalogItem {
   options: ProductOption[]
   /** Cuál de las opciones es el color (sus filas en la cuadrícula); null si no tiene. */
   colorOption: number | null
-  industry: "footwear" | "clothing" | "cosmetics" | "technology" | "home" | null
+  industry: ProductIndustry | null
   colors: { value: string; hex: string | null; hex2: string | null }[]
   state:
     | "in_stock"
