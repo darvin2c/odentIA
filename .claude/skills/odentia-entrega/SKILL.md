@@ -155,6 +155,8 @@ Con lo que devuelve la pasada:
 
 Si no se pudo abrir la pantalla, el PR lo lleva como límite.
 
+**Las capturas del PR.** Con lo de la pasada ya corregido, quien implementa toma con `qa.mjs` una captura de cada pantalla nueva o cambiada, en su estado principal, a 1440 y a 390, con los datos de la demo (nunca de una clínica o tienda real). No cuentan para el tope de 6 de la pasada. Las mira una por una antes de seguir: si algo se ve mal, cortado o distinto del lienzo, se corrige y se vuelve a capturar.
+
 ### 8. Medir a los agentes
 
 Aplica si cambia lo que un agente lee o puede hacer: prompt, herramientas, camino o modelo. Se mide al final, sobre el código ya revisado y pasado por la pasada, porque cuesta y cualquier cambio posterior lo invalida. Si solo cambia cuándo corre o algo a su alrededor, se juzga por sus pruebas y el PR explica por qué.
@@ -175,9 +177,12 @@ Título: `tipo(scope): lo que cambia para la persona`. Cuerpo en palabras simple
 ## Qué cambia
 ## Lo que no cambia
 ## Decisiones y límites que quedan
+## Cómo se ve
 ## Cómo se probó
 ## Al desplegar
 ```
+
+«Cómo se ve» lleva las capturas de la etapa 7, una fila por pantalla con 1440 y 390 lado a lado. Es obligatorio si cambia o se agrega una pantalla; si no cambia ninguna, dice «Sin pantallas nuevas ni cambiadas». GitHub no deja subir imágenes desde la consola: se suben a la rama huérfana `capturas` del repositorio, en la carpeta `pr-<número>/` (`git worktree add` de esa rama en el scratchpad, copiar, commit y push; nunca a la rama del PR), y se enlazan con `https://github.com/<repo>/raw/capturas/pr-<número>/<archivo>.png`. Después de editar el PR, se abre cada enlace para comprobar que carga.
 
 «Cómo se probó» dice lo ejecutado y lo que no, con el resumen de la pasada y lo que contestó la Ayuda sobre lo nuevo. Nada simulado cuenta como prueba de que funciona con un proveedor real, ni la mesa o la QA como prueba de que una clínica real lo encuentre fácil. «Al desplegar» dice la migración y todo paso a mano. El PR enlaza el lienzo, si lo hay.
 
@@ -187,7 +192,9 @@ Antes de pedir el sí, ponerse al día: varias sesiones unen a la vez. Con `git 
 
 ### 10. Pedir el sí y unir
 
-Con todo verde, enviar este resumen y esperar:
+**Prohibido pedir el sí o unir sin haber mirado las pantallas.** Antes del resumen, quien implementa abre cada captura de «Cómo se ve» y confirma que la pantalla carga, se ve bien y hace lo que dice el lienzo o el arreglo. Sin capturas, o con una pantalla que no se pudo ver, no se pide el sí: se levanta la demo y se toman. Ningún «únelo al terminar» se salta esto.
+
+Con todo verde y las pantallas vistas, enviar este resumen y esperar:
 
 ```markdown
 **Listo para unir: <qué cambia, en una frase>**
@@ -195,6 +202,7 @@ Con todo verde, enviar este resumen y esperar:
 - **Para quien lo usa:** <qué notará recepción, el clínico, caja o el paciente>
 - **Se quitó:** <lo que la mesa o la simplificación sacaron>
 - **Se comprobó:** <pruebas, CI>
+- **Las pantallas:** <cuáles se miraron, a 1440 y 390, con el enlace a «Cómo se ve» del PR>
 - **La QA:** <la pasada: qué encontró, qué se corrigió y qué repitió el verificador en pantalla. En la administración, lo que se recorrió en pantalla>
 - **La Ayuda:** <qué se le preguntó y si contestó bien, o por qué no aplica>
 - **No se comprobó:** <lo que falta, sin suavizar>
@@ -212,12 +220,12 @@ Unir con `gh pr merge <número> --squash`.
 
 Unir no es llegar. `main` corre lo afectado desde lo último que quedó en producción y recién después despliega. Seguir la corrida con `gh run list --branch main --limit 5` y `gh run watch <id>`.
 
-- `deploy` en `skipped`: falló algo en `main` y no llegó nada. Decirlo enseguida en palabras simples y corregirlo con un PR de arreglo, desde la etapa 4. Es el único otro PR que abre la entrega, y no termina hasta que ese arreglo despliega.
+- `deploy`, `deploy-gestoria` o `deploy-web` en `skipped` o en rojo: falló algo en `main` y no llegó todo. Las pantallas se publican solo después de su servidor (`scripts/ci-orden.test.mjs`), así que producción queda con la versión anterior y no a medias. Decirlo enseguida en palabras simples y corregirlo con un PR de arreglo, desde la etapa 4. Es el único otro PR que abre la entrega, y no termina hasta que ese arreglo despliega.
 - `deploy` en `success` no basta: si `main` avanzó, la corrida termina bien sin desplegar y lo hace la del commit más nuevo. Mirar que el paso «Desplegar el commit verificado» haya corrido en un commit que incluya el tuyo.
 
 Después, los pasos a mano de «Al desplegar». La semilla no corre en producción: los precios y lo incluido se cambian en los cuatro planes, y las variables de entorno se ponen allá. Pedirlo o confirmarlo antes de tocar producción.
 
-Comprobar por fuera lo que se pueda, solo leyendo: `odentia32.com`, `latidia72.com` o su API pública. Lo que no se pueda mirar desde aquí se dice.
+Comprobar por fuera lo que se pueda, solo leyendo: `odentia32.com`, `latidia72.com`, `gestoria24.com` o su API pública. Abrir en producción las pantallas que cambiaron, en el navegador, y mirar que cargan sin «Algo salió mal». Si algo se rompió, decirlo enseguida al usuario con lo que se ve y corregirlo antes de cerrar. Lo que no se pueda mirar desde aquí (porque pide entrar a una cuenta real) se dice.
 
 ### 12. Cerrar
 
