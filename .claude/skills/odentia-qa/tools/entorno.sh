@@ -366,7 +366,8 @@ up_gestoria() {
   for t in $(seq 1 60); do
     pendiente=""
     for u in "$GAPI/health" "$GROSA/" "$GLUCIA/"; do
-      case $(curl -s -o /dev/null -w "%{http_code}" --max-time 5 "http://127.0.0.1:$u") in 2* | 3*) ;; *) pendiente="$pendiente $u" ;; esac
+      # Como un navegador: la web solo devuelve la app a lo que se abre como página (`preview-as-files.ts`).
+      case $(curl -s -o /dev/null -w "%{http_code}" --max-time 5 -H "Accept: text/html" "http://127.0.0.1:$u") in 2* | 3*) ;; *) pendiente="$pendiente $u" ;; esac
     done
     [ -z "$pendiente" ] && break
     sleep 2
