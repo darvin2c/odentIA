@@ -1,6 +1,6 @@
-import type { Db } from "@odentia/db"
-import { withOrgContext } from "@odentia/db"
-import type { Storage } from "@odentia/services"
+import type { Db } from "@clinics/db"
+import { withOrgContext } from "@clinics/db"
+import type { Storage } from "@clinics/services"
 import {
   accountSupportAttachmentUrl,
   clinicTwoFactorGate,
@@ -17,7 +17,7 @@ import {
   ServiceError,
   SUPPORT_ATTACHMENT_MAX_BYTES,
   sniffFileContent,
-} from "@odentia/services"
+} from "@clinics/services"
 import { type Context, Hono, type Next } from "hono"
 import { z } from "zod"
 import type { ApiDeps } from "../lib/context.js"

@@ -4,10 +4,10 @@
  * pendiente y no se envió a su enlace, y lo firmado no cambia.
  */
 import { randomUUID } from "node:crypto"
-import { SUGGESTED_CONSENT_TEMPLATES } from "@odentia/clinical"
-import { patientMedication } from "@odentia/db/schema/clinical"
-import { user } from "@odentia/db/schema/auth"
-import { consentDocument } from "@odentia/db/schema/clinical-forms"
+import { SUGGESTED_CONSENT_TEMPLATES } from "@clinics/clinical"
+import { patientMedication } from "@clinics/db/schema/clinical"
+import { user } from "@clinics/db/schema/auth"
+import { consentDocument } from "@clinics/db/schema/clinical-forms"
 import { eq } from "drizzle-orm"
 import { expect, it } from "vitest"
 import {

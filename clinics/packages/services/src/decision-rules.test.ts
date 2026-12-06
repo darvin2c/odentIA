@@ -4,8 +4,8 @@
  * aunque escriba él; y sin fecha de nacimiento no firma por enlace.
  */
 import { randomUUID } from "node:crypto"
-import { patientContact, patientResponsibility, treatmentBudget, treatmentPlan } from "@odentia/db/schema/clinical"
-import { contact } from "@odentia/db/schema/crm"
+import { patientContact, patientResponsibility, treatmentBudget, treatmentPlan } from "@clinics/db/schema/clinical"
+import { contact } from "@clinics/db/schema/crm"
 import { eq } from "drizzle-orm"
 import { expect, it } from "vitest"
 import { getAgentPatientBudgets, getAgentPatientSummary, resolveAgentPatientContext } from "./agent-operations.js"

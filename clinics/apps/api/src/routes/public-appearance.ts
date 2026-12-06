@@ -1,7 +1,7 @@
-import { type Db, withOrgContext } from "@odentia/db"
-import { organization } from "@odentia/db/schema/auth"
-import { orgProfile } from "@odentia/db/schema/org"
-import { getClinicBrandColor } from "@odentia/services"
+import { type Db, withOrgContext } from "@clinics/db"
+import { organization } from "@clinics/db/schema/auth"
+import { orgProfile } from "@clinics/db/schema/org"
+import { getClinicBrandColor } from "@clinics/services"
 import { eq } from "drizzle-orm"
 import { Hono } from "hono"
 

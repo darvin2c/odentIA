@@ -3,8 +3,8 @@ import type {
   RegistrationConfig,
   RegistrationFieldKey,
   RegistrationFieldMode,
-} from "@odentia/clinical"
-import { Badge, FieldError } from "@odentia/ui"
+} from "@clinics/clinical"
+import { Badge, FieldError } from "@shared/ui"
 import { Lock } from "lucide-react"
 import { useId } from "react"
 import { productUi } from "../../product/product-ui"

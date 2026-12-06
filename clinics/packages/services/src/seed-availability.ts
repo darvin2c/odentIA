@@ -5,13 +5,13 @@
  * sede antes de sembrar citas, para que la validación estricta no rechace
  * el seed histórico.
  */
-import { ATTENDING_ROLES } from "@odentia/auth/permissions"
-import type { Db } from "@odentia/db"
-import { member } from "@odentia/db/schema/auth"
+import { ATTENDING_ROLES } from "@clinics/auth/permissions"
+import type { Db } from "@clinics/db"
+import { member } from "@clinics/db/schema/auth"
 import {
   professionalSchedule,
   scheduleBlock,
-} from "@odentia/db/schema/availability"
+} from "@clinics/db/schema/availability"
 import { and, eq, inArray } from "drizzle-orm"
 import { setProfessionalSchedule, zonedTimeToUtc } from "./availability.js"
 

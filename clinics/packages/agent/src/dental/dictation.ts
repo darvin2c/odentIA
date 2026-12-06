@@ -4,8 +4,8 @@ import {
   type DictationDraft,
   findingDiagnosisCode,
   operationAgentSchema,
-} from "@odentia/services"
-import { DENTAL_DICTATION_HEALTH } from "@odentia/services/dental"
+} from "@clinics/services"
+import { DENTAL_DICTATION_HEALTH } from "@clinics/services/dental"
 import { z } from "zod"
 import {
   allergyAndDonePrompt,

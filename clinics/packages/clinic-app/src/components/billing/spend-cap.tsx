@@ -5,8 +5,8 @@
  * franja de avisos se abre igual, con «+10» y «+25» para subirlo sin hacer la
  * cuenta (ADR 0065).
  */
-import { Button } from "@odentia/ui"
-import { FormDrawer, useAppForm, useFormSurface } from "@odentia/ui-patterns"
+import { Button } from "@shared/ui"
+import { FormDrawer, useAppForm, useFormSurface } from "@shared/ui-patterns"
 import { useStore } from "@tanstack/react-form"
 import { useEffect } from "react"
 import { z } from "zod"

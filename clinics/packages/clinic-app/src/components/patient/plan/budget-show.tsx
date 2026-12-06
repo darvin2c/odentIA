@@ -10,8 +10,8 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
-} from "@odentia/ui"
-import { SubmitButton, submitErrorMessage } from "@odentia/ui-patterns"
+} from "@shared/ui"
+import { SubmitButton, submitErrorMessage } from "@shared/ui-patterns"
 import { useQueryClient } from "@tanstack/react-query"
 import { ChevronDown } from "lucide-react"
 import { useEffect, useRef, useState } from "react"

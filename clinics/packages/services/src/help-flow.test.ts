@@ -1,4 +1,4 @@
-import { CLINICAL_PRODUCTS } from "@odentia/clinical"
+import { CLINICAL_PRODUCTS } from "@clinics/clinical"
 import { describe, expect, it } from "vitest"
 import type { AdminAnswer } from "./admin-request.js"
 import {

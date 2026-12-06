@@ -6,7 +6,7 @@ import {
   CollapsibleTrigger,
   cn,
   toast,
-} from "@odentia/ui"
+} from "@shared/ui"
 import {
   EmptyState,
   ErrorState,
@@ -16,7 +16,7 @@ import {
   PageNotice,
   useAppForm,
   useFormSurface,
-} from "@odentia/ui-patterns"
+} from "@shared/ui-patterns"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { ChevronDown, CreditCard, ReceiptText, Upload } from "lucide-react"
 import { type ReactNode, useRef, useState } from "react"

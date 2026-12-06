@@ -10,8 +10,8 @@
  * las cuenta `saas-included.ts` (incluidas del mes y paquetes). Tocar una
  * opción de la respuesta («¿Y en agosto?», «Por sede») no llama al modelo.
  */
-import { reportPin, reportQuestion, REPORT_PIN_LIMIT } from "@odentia/db/schema/reports"
-import type { Db } from "@odentia/db"
+import { reportPin, reportQuestion, REPORT_PIN_LIMIT } from "@clinics/db/schema/reports"
+import type { Db } from "@clinics/db"
 import { and, eq, isNotNull, sql } from "drizzle-orm"
 import type { ProductAgentTexts } from "./product-agent.js"
 import { productAgentTexts } from "./products.js"

@@ -7,7 +7,7 @@ import {
   ResizablePanelGroup,
   ScrollArea,
   usePanelRef,
-} from "@odentia/ui"
+} from "@shared/ui"
 import * as React from "react"
 import { common } from "./common.js"
 import {

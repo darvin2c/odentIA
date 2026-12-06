@@ -2,7 +2,7 @@ import type { DemoCountry, DemoKindRecipe } from "../demo-recipes.js"
 import { birthDateForAge } from "../demo-recipes.js"
 import type { Random, ReportsSeedNote, ReportsSeedPerson } from "../seed-reports.js"
 import { ageOn } from "../seed-reports.js"
-import type { EyeExam } from "@odentia/optical"
+import type { EyeExam } from "@clinics/optical"
 
 /**
  * Los tipos de demo de vistIA: la óptica de barrio, que examina la vista y

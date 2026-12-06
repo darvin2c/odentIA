@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto"
-import { type Db, withOrgContext } from "@odentia/db"
-import { agentHandoff } from "@odentia/db/schema/agent"
-import { member, user } from "@odentia/db/schema/auth"
+import { type Db, withOrgContext } from "@clinics/db"
+import { agentHandoff } from "@clinics/db/schema/agent"
+import { member, user } from "@clinics/db/schema/auth"
 import {
   agentConfig,
   channelConnection,
@@ -11,9 +11,9 @@ import {
   conversation,
   crmTask,
   message,
-} from "@odentia/db/schema/crm"
-import { auditEvent } from "@odentia/db/schema/org"
-import { workspaceNotification } from "@odentia/db/schema/workspace"
+} from "@clinics/db/schema/crm"
+import { auditEvent } from "@clinics/db/schema/org"
+import { workspaceNotification } from "@clinics/db/schema/workspace"
 import { and, asc, eq } from "drizzle-orm"
 import { describe, expect, it } from "vitest"
 import { createHandoff } from "./agent-operations.js"

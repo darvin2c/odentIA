@@ -2,8 +2,8 @@
  * Tratamientos de un borrador: se añaden con las mismas reglas que al
  * prepararlo, solo mientras es borrador, y un borrador no admite repetirlos.
  */
-import { treatmentPlanItem } from "@odentia/db/schema/clinical"
-import { auditEvent } from "@odentia/db/schema/org"
+import { treatmentPlanItem } from "@clinics/db/schema/clinical"
+import { auditEvent } from "@clinics/db/schema/org"
 import { and, eq } from "drizzle-orm"
 import { expect, it } from "vitest"
 import {

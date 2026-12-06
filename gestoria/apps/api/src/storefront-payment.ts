@@ -1,5 +1,5 @@
 import { returnPolicyIn } from "./return-cases.js"
-import { customerPolicy } from "./return-policy.js"
+import { customerPolicy, customerWarranty } from "./return-policy.js"
 import { createHash, randomBytes } from "node:crypto"
 import {
   type Db,
@@ -186,6 +186,7 @@ export async function publicOrder(db: Db, link: string, token: string) {
         variant: saleOrderLine.variantName,
         quantity: saleOrderLine.quantity,
         unitCents: saleOrderLine.unitCents,
+        warranty: saleOrderLine.warranty,
         slug: sql<
           string | null
         >`case when ${product.webVisible} then coalesce(${product.webSlug}, ${product.id}::text) else null end`,
@@ -240,11 +241,30 @@ export async function publicOrder(db: Db, link: string, token: string) {
     const proofs = await pageProofsIn(tx, order.storeId, order.id)
     // Cambios y devoluciones, completa y, como ya se sabe su envío, con su número (tablero 06, 3).
     const policy = await returnPolicyIn(tx, order.storeId)
+    const known = {
+      currency: shop!.currency,
+      tripCents: order.deliveryListCents > 0 ? order.deliveryListCents : null,
+    }
+    // La garantía de lo que compró, producto por producto: la copiada al vender (tablero 04). Un
+    // pedido de antes de la garantía única no la trae y lee la de la tienda; si ninguna línea la trae,
+    // queda la línea de la tienda.
+    const storeWarranty = {
+      kind: "store" as const,
+      duration: policy.policy.warranty === "custom" ? policy.policy.warrantyDuration : null,
+      covers: policy.policy.warrantyCovers,
+    }
+    const warranties = lines.some((l) => l.warranty)
+      ? [
+          ...new Map(
+            lines.flatMap((l) => {
+              const w = customerWarranty(policy.policy, l.name, l.warranty ?? storeWarranty, known)
+              return w ? [[l.name, w] as const] : []
+            }),
+          ).values(),
+        ]
+      : null
     const returns = policy.adopted
-      ? customerPolicy(policy.policy, policy.rules, {
-          currency: shop!.currency,
-          tripCents: order.deliveryListCents > 0 ? order.deliveryListCents : null,
-        })
+      ? customerPolicy(policy.policy, policy.rules, known, warranties)
       : null
     return {
       shop: {
@@ -277,7 +297,7 @@ export async function publicOrder(db: Db, link: string, token: string) {
       code: order.code,
       state: order.state,
       name: order.customerName.split(/\s+/)[0],
-      lines,
+      lines: lines.map(({ warranty: _warranty, ...line }) => line),
       subtotalCents: order.subtotalCents,
       discountCents: order.discountCents,
       totalCents: order.totalCents,

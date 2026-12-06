@@ -1,4 +1,4 @@
-import { Button, cn } from "@odentia/ui"
+import { Button, cn } from "@shared/ui"
 import { SlidersHorizontal, X } from "lucide-react"
 import * as React from "react"
 import { common } from "../common.js"

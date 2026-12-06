@@ -1,5 +1,5 @@
-import { whatsappNumberProblem } from "@odentia/clinical"
-import type { Db } from "@odentia/db"
+import { whatsappNumberProblem } from "@clinics/clinical"
+import type { Db } from "@clinics/db"
 import { sql } from "drizzle-orm"
 import { whatsappOf } from "./held-replies.js"
 import { findOrgCountry } from "./locale.js"

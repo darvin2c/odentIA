@@ -11,7 +11,7 @@
  * otros servicios (`evaluation_service_id`). Una visita que cumple un control no la propone, salvo
  * en el producto que cobra el control (latidIA), que propone su consulta de control.
  */
-import type { Db } from "@odentia/db"
+import type { Db } from "@clinics/db"
 import { sql } from "drizzle-orm"
 import { productHooks } from "./products.js"
 

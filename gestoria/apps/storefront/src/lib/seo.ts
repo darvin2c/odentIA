@@ -21,6 +21,19 @@ export function catalogDescription({ store, products }: Catalog): string {
   return summary(`${sells}${store.name}.${pays}`)
 }
 
+/** La descripción de «Cambios y devoluciones» y «Garantía»: el titular de la política, o su primera línea. */
+export function policyDescription(
+  { name, returns }: Pick<Showcase["store"], "name" | "returns">,
+  kind: "returns" | "warranty",
+): string {
+  const title = kind === "returns" ? "Cambios y devoluciones" : "Garantía"
+  const line =
+    returns?.headline ??
+    returns?.lines.find((l) => (kind === "warranty" ? l.key === "fault" : l.key !== "fault"))?.text ??
+    ""
+  return summary(`${title} en ${name}. ${line.replaceAll("**", "")}`)
+}
+
 export function productDescription({ product, store }: Showcase): string {
   return summary(
     product.description ||

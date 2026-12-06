@@ -1,5 +1,5 @@
-import { medicalLeaveWords } from "@odentia/clinical"
-import { Button, toast } from "@odentia/ui"
+import { medicalLeaveWords } from "@clinics/clinical"
+import { Button, toast } from "@shared/ui"
 import {
   ConfirmDialog,
   DetailDrawer,
@@ -9,7 +9,7 @@ import {
   useAppForm,
   useFormSubmitError,
   useFormSurface,
-} from "@odentia/ui-patterns"
+} from "@shared/ui-patterns"
 import { useStore } from "@tanstack/react-form"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { useNavigate } from "@tanstack/react-router"

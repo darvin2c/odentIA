@@ -3,9 +3,9 @@
  * un tratamiento lo deja como estaba, y lo demás de los dos informes que vive en los servicios.
  */
 import { randomUUID } from "node:crypto"
-import { appointment, scheduleRoom } from "@odentia/db/schema/agenda"
-import { appointmentPlanItem, clinicalFollowUp, treatmentPlanItem } from "@odentia/db/schema/clinical"
-import { auditEvent, branch } from "@odentia/db/schema/org"
+import { appointment, scheduleRoom } from "@clinics/db/schema/agenda"
+import { appointmentPlanItem, clinicalFollowUp, treatmentPlanItem } from "@clinics/db/schema/clinical"
+import { auditEvent, branch } from "@clinics/db/schema/org"
 import { and, eq, sql } from "drizzle-orm"
 import { expect, it } from "vitest"
 import { createAppointment, getAppointment, markAppointmentCame } from "./appointments.js"
@@ -14,7 +14,7 @@ import { getPlanNextSteps } from "./plan-next.js"
 import { clinicalFixture } from "./clinical-test-fixture.js"
 import { finalizeEncounter, getEncounterClosing, getEncounterVoidPreview, voidEncounter } from "./encounters.js"
 import { addPlanItem, listPlanItems, revisePlanItem } from "./plan.js"
-import { encounter } from "@odentia/db/schema/clinical"
+import { encounter } from "@clinics/db/schema/clinical"
 import { ownerDb, setupTestDb } from "./test-setup.js"
 
 setupTestDb()

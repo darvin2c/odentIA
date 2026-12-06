@@ -7,7 +7,7 @@
  * usuario es de Administración y solo con el correo exactamente igual: nunca
  * por teléfono ni por un nombre parecido (lo exige el servidor).
  */
-import { Badge, Button, toast } from "@odentia/ui"
+import { Badge, Button, toast } from "@shared/ui"
 import {
   ConfirmDialog,
   DetailDrawer,
@@ -17,7 +17,7 @@ import {
   PersonAvatar,
   RowActions,
   submitErrorMessage,
-} from "@odentia/ui-patterns"
+} from "@shared/ui-patterns"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { Plus, UserRound } from "lucide-react"
 import * as React from "react"

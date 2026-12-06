@@ -4,14 +4,14 @@
  * pública sirve para reconocer un PDF sin decir nada de su contenido.
  */
 import { createHash, randomUUID } from "node:crypto"
-import { patient, prescription } from "@odentia/db/schema/clinical"
+import { patient, prescription } from "@clinics/db/schema/clinical"
 import {
   clinicalOrder,
   issuedPaper,
   medicalLeave,
   professionalProfile,
-} from "@odentia/db/schema/clinical-forms"
-import { contact } from "@odentia/db/schema/crm"
+} from "@clinics/db/schema/clinical-forms"
+import { contact } from "@clinics/db/schema/crm"
 import { and, eq } from "drizzle-orm"
 import { PDFDocument } from "pdf-lib"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"

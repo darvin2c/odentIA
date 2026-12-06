@@ -1,4 +1,4 @@
-import { EmptyState, ErrorState, PageShell } from "@odentia/ui-patterns"
+import { EmptyState, ErrorState, PageShell } from "@shared/ui-patterns"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { FocusedTitle } from "../../components/public/focused-title"
 import { createFileRoute } from "@tanstack/react-router"

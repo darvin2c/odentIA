@@ -2,7 +2,7 @@ import * as React from "react"
 import { Questionnaire as QuestionnairePrimitive } from "@shadcn/react/questionnaire"
 import { cn } from "cn"
 
-import { buttonVariants, type Button } from "@odentia/ui/components/button"
+import { buttonVariants, type Button } from "@shared/ui/components/button"
 import { RiCheckLine } from "@remixicon/react"
 
 function Questionnaire({

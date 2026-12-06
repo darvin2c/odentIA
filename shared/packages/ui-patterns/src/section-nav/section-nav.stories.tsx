@@ -1,7 +1,7 @@
 import { RiCalendarLine, RiSettings3Line, RiUserLine } from "@remixicon/react"
 import type { Meta, StoryObj } from "@storybook/react"
 import type * as React from "react"
-import { Input } from "@odentia/ui"
+import { Input } from "@shared/ui"
 import { Search } from "lucide-react"
 import { AppShell } from "../app-shell.js"
 import { Brand } from "../brand.js"

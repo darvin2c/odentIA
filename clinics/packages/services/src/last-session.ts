@@ -4,7 +4,7 @@
  * agenda ofrezca el servicio a otra especialidad (ADR 0039). La odontóloga general que empezó la
  * endodoncia sigue con ella. Propone, no obliga: la reserva deja elegir a otro.
  */
-import type { Db } from "@odentia/db"
+import type { Db } from "@clinics/db"
 import { sql } from "drizzle-orm"
 
 export interface LastSession {

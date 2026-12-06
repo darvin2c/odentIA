@@ -1,5 +1,5 @@
-import { Button, toast } from "@odentia/ui"
-import { FormDrawer, PersonAvatar, useAppForm, useFormSurface } from "@odentia/ui-patterns"
+import { Button, toast } from "@shared/ui"
+import { FormDrawer, PersonAvatar, useAppForm, useFormSurface } from "@shared/ui-patterns"
 import { ScanLine } from "lucide-react"
 import { useEffect, useRef, useState } from "react"
 import { z } from "zod"

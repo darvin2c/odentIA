@@ -3,7 +3,7 @@
  * pestañas, con una sección por tema. Cada sección tiene el suyo porque se carga
  * por separado.
  */
-import { Skeleton } from "@odentia/ui"
+import { Skeleton } from "@shared/ui"
 import { Plus } from "lucide-react"
 import { ControlSkeleton, PageLoading, ProductFilterSkeleton, RowSkeleton, TextSm, TextXs } from "./page-loading"
 

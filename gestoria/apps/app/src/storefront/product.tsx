@@ -1,7 +1,7 @@
 // Solo la lectura del teléfono: la web pública no carga el resto de las piezas comunes.
 
-import { cn } from "@odentia/ui/lib/utils"
-import { internationalText } from "@odentia/ui-patterns/src/phone/phone.ts"
+import { cn } from "@shared/ui/lib/utils"
+import { internationalText } from "@shared/ui-patterns/src/phone/phone.ts"
 import { Check, Play, ShoppingBag } from "lucide-react"
 import {
   type FormEvent,
@@ -213,11 +213,14 @@ export function VpSections({
   care,
   warranty,
   returnLine,
+  policyLinks = false,
 }: {
   details: { label: string; value: string }[]
   care: string[]
   warranty: string | null
   returnLine: string | null
+  /** En la tienda en línea, con la política hecha: lleva a las páginas «Garantía» y «Cambios y devoluciones». */
+  policyLinks?: boolean
 }) {
   if (!details.length && !care.length && !warranty && !returnLine) return null
   return (
@@ -250,6 +253,17 @@ export function VpSections({
           <div className="vp-col" style={{ gap: 6 }}>
             {warranty ? <p>{warranty}</p> : null}
             {returnLine ? <p>{returnLine}</p> : null}
+            {policyLinks ? (
+              <p>
+                <a href="/warranty" className="font-semibold underline underline-offset-2">
+                  Ver la garantía
+                </a>
+                {" · "}
+                <a href="/returns" className="font-semibold underline underline-offset-2">
+                  Ver cambios y devoluciones
+                </a>
+              </p>
+            ) : null}
           </div>
         </details>
       ) : null}
@@ -593,9 +607,12 @@ export function VpHeader({
 export function VpFooter({
   store,
   onWhatsApp,
+  policyLinks = Boolean(onWhatsApp),
 }: {
   store: Showcase["store"]
   onWhatsApp?: () => void
+  /** Enlaces a «Cambios y devoluciones» y «Garantía»: solo donde esas páginas existen (la tienda en línea). */
+  policyLinks?: boolean
 }) {
   const whatsappLink = store.contact.find((c) => c.id === "whatsapp")
   return (
@@ -610,6 +627,17 @@ export function VpFooter({
           <VpWhatsAppIcon />
           Escríbenos por WhatsApp
         </a>
+      ) : null}
+      {policyLinks && store.returns ? (
+        <span className="font-semibold">
+          <a href="/returns" className="underline">
+            Cambios y devoluciones
+          </a>
+          {" · "}
+          <a href="/warranty" className="underline">
+            Garantía
+          </a>
+        </span>
       ) : null}
       <span>{storeFooterInfo(store)}</span>
       <span>Hecho con gestorIA</span>
@@ -1215,6 +1243,7 @@ function ProductSurface(props: ProductPageProps & { forceWeb?: boolean }) {
                   care={product.sections.care}
                   warranty={product.warranty}
                   returnLine={store.returnLine ?? null}
+                  policyLinks={Boolean(props.flow && store.returns)}
                 />
               </div>
             </div>
@@ -1241,7 +1270,12 @@ function ProductSurface(props: ProductPageProps & { forceWeb?: boolean }) {
 
             {store.returns ? (
               <div className="vp-sec">
-                <CustomerReturns policy={store.returns} />
+                <CustomerReturns
+                  policy={store.returns}
+                  warranties={product.customerWarranty ? [product.customerWarranty] : null}
+                  returnsHref={props.flow ? "/returns" : undefined}
+                  warrantyHref={props.flow ? "/warranty" : undefined}
+                />
               </div>
             ) : null}
 
@@ -1283,7 +1317,7 @@ function ProductSurface(props: ProductPageProps & { forceWeb?: boolean }) {
           </div>
         </main>
 
-        <VpFooter store={store} onWhatsApp={onWhatsApp} />
+        <VpFooter store={store} onWhatsApp={onWhatsApp} policyLinks={Boolean(props.flow)} />
       </div>
 
       {!props.forceWeb ? (

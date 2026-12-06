@@ -5,7 +5,7 @@
  * servicios, etiquetado por respuesta: preguntas escritas por el equipo, nunca
  * mensajes reales. Uso:
  *
- *   pnpm --filter @odentia/agent eval:ayuda -- --provider=buscador|buscador-faq|fake|baseline|jev [--umbral=0.6] [--banco=…] [--detalle] [--ver-ciegos] [--file=…]
+ *   pnpm --filter @clinics/agent eval:ayuda -- --provider=buscador|buscador-faq|fake|baseline|jev [--umbral=0.6] [--banco=…] [--detalle] [--ver-ciegos] [--file=…]
  *
  * - `buscador`: el de hoy, sin modelo (`matchHelpTopics`): la pregunta frecuente
  *   o, si no hay, el párrafo de la pantalla. No cuesta.
@@ -42,7 +42,7 @@ import {
   helpTopicsFor,
   matchHelpTopics,
   readHelpSelection,
-} from "@odentia/services"
+} from "@clinics/services"
 import {
   HELP_MINIMUM,
   type HelpBankItem,

@@ -18,16 +18,16 @@
 
 import { randomUUID } from "node:crypto"
 import { deflateSync } from "node:zlib"
-import { LEGAL } from "@odentia/auth/legal"
-import type { PatientGuide } from "@odentia/clinical"
-import { DEFAULT_REGISTRATION_CONFIG, encodeDemoCtSlice, encodeDemoDicom } from "@odentia/clinical"
-import { createOwnerDb, withOrgContext } from "@odentia/db"
-import { saasDemo } from "@odentia/db/schema/admin-demos"
-import { supportNotice } from "@odentia/db/schema/admin-support"
-import { appointment, calendarFeed, calendarFeedUse, scheduleRoom } from "@odentia/db/schema/agenda"
-import { agentSearchItem, aiUsage } from "@odentia/db/schema/agent"
-import { account, invitation, member, organization, user } from "@odentia/db/schema/auth"
-import { automationJob } from "@odentia/db/schema/automation"
+import { LEGAL } from "@clinics/auth/legal"
+import type { PatientGuide } from "@clinics/clinical"
+import { DEFAULT_REGISTRATION_CONFIG, encodeDemoCtSlice, encodeDemoDicom } from "@clinics/clinical"
+import { createOwnerDb, withOrgContext } from "@clinics/db"
+import { saasDemo } from "@clinics/db/schema/admin-demos"
+import { supportNotice } from "@clinics/db/schema/admin-support"
+import { appointment, calendarFeed, calendarFeedUse, scheduleRoom } from "@clinics/db/schema/agenda"
+import { agentSearchItem, aiUsage } from "@clinics/db/schema/agent"
+import { account, invitation, member, organization, user } from "@clinics/db/schema/auth"
+import { automationJob } from "@clinics/db/schema/automation"
 import {
   appointmentPlanItem,
   clinicalFollowUp,
@@ -67,7 +67,7 @@ import {
   treatmentPlan,
   treatmentPlanItem,
   treatmentTemplate,
-} from "@odentia/db/schema/clinical"
+} from "@clinics/db/schema/clinical"
 import {
   appointmentVisitAnswer,
   clinicalFormResponse,
@@ -77,7 +77,7 @@ import {
   issuedPaper,
   professionalDrawnSignature,
   professionalProfile,
-} from "@odentia/db/schema/clinical-forms"
+} from "@clinics/db/schema/clinical-forms"
 import {
   agentConfig,
   channelConnection,
@@ -88,7 +88,7 @@ import {
   message,
   pipeline,
   pipelineStage,
-} from "@odentia/db/schema/crm"
+} from "@clinics/db/schema/crm"
 import {
   diagnosisFinding,
   odontogramAssessment,
@@ -96,12 +96,12 @@ import {
   periodontalChart,
   periodontalTooth,
   planItemFinding,
-} from "@odentia/db/schema/dental"
-import { opportunity } from "@odentia/db/schema/opportunities"
-import { auditEvent, branch, clinicLetterhead, orgProfile, patientRegistrationConfig } from "@odentia/db/schema/org"
-import { saasAction, saasSubscription, storageUsageDay } from "@odentia/db/schema/saas-billing"
-import { processingAgreementAcceptance } from "@odentia/db/schema/workspace"
-import { TREATMENT_KIND_KEYS } from "@odentia/dental"
+} from "@clinics/db/schema/dental"
+import { opportunity } from "@clinics/db/schema/opportunities"
+import { auditEvent, branch, clinicLetterhead, orgProfile, patientRegistrationConfig } from "@clinics/db/schema/org"
+import { saasAction, saasSubscription, storageUsageDay } from "@clinics/db/schema/saas-billing"
+import { processingAgreementAcceptance } from "@clinics/db/schema/workspace"
+import { TREATMENT_KIND_KEYS } from "@clinics/dental"
 import { hashPassword } from "better-auth/crypto"
 import { and, asc, desc, eq, inArray, isNull, like, or, sql } from "drizzle-orm"
 import { PDFDocument, StandardFonts } from "pdf-lib"
@@ -170,7 +170,7 @@ import {
   updateEncounterDraft,
   voidEncounter,
 } from "../encounters.js"
-import { commissionRate } from "@odentia/db/schema/finance"
+import { commissionRate } from "@clinics/db/schema/finance"
 import { setCommissionException } from "../finance.js"
 import {
   cancelFollowUp,

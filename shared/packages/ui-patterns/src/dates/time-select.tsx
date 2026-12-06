@@ -1,4 +1,4 @@
-import { cn, Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@odentia/ui"
+import { cn, Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@shared/ui"
 import { hourLabel } from "../schedule/time.js"
 
 /** «08:30» → 510 minutos del día; `null` si no es una hora `HH:MM` válida. */

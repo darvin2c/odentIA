@@ -1,4 +1,4 @@
-import { Badge, Button, toast } from "@odentia/ui"
+import { Badge, Button, toast } from "@shared/ui"
 import {
   ConfirmDialog,
   type CountryCode,
@@ -15,7 +15,7 @@ import {
   submitErrorMessage,
   useAppForm,
   useFormSurface,
-} from "@odentia/ui-patterns"
+} from "@shared/ui-patterns"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { ChevronRight, Copy, MessageCircle, ScanLine, Truck, UserPlus } from "lucide-react"
 import { type ReactNode, useState } from "react"

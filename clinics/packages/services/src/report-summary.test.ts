@@ -4,9 +4,9 @@
  * vencida es la del Administrador, contada como estaba en cada momento.
  */
 import { randomUUID } from "node:crypto"
-import { withOrgContext } from "@odentia/db"
-import { patientCharge, patientPayment, patientPaymentApplication, patientPaymentRefund } from "@odentia/db/schema/clinical"
-import { branch } from "@odentia/db/schema/org"
+import { withOrgContext } from "@clinics/db"
+import { patientCharge, patientPayment, patientPaymentApplication, patientPaymentRefund } from "@clinics/db/schema/clinical"
+import { branch } from "@clinics/db/schema/org"
 import { eq, sql } from "drizzle-orm"
 import { expect, it } from "vitest"
 import { addPlanItem } from "./plan.js"

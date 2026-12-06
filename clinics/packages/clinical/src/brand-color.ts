@@ -2,15 +2,15 @@
  * El color de la marca de la clínica (ADR 0162): la clínica elige un solo color y de él salen el
  * de la app, el de lo que ve el paciente, el del chat de su web y la línea del membrete.
  */
-import { brandColorCss } from "@odentia/ui/lib/brand-color"
+import { brandColorCss } from "@shared/ui/lib/brand-color"
 import type { ClinicalProduct } from "./products.js"
 
 /**
  * La cuenta del color (paleta, contraste, nombres, los colores de una imagen) es de uso general y
- * vive en `@odentia/ui/lib/brand-color`, que también usa gestorIA. Aquí queda lo de las clínicas:
+ * vive en `@shared/ui/lib/brand-color`, que también usa gestorIA. Aquí queda lo de las clínicas:
  * el color de fábrica de cada producto, los sugeridos y las reglas de la clínica.
  */
-export * from "@odentia/ui/lib/brand-color"
+export * from "@shared/ui/lib/brand-color"
 
 /** El color de fábrica de cada producto: el primario de odentIA, el de latidIA y el de vistIA en `globals.css`. */
 export const PRODUCT_BRAND_COLORS = { dental: "#0e7490", medical: "#6d3fc0", optical: "#147c3b" } as const satisfies Record<ClinicalProduct, string>

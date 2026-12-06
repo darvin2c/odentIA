@@ -107,7 +107,7 @@
   /* ---------- Escenas ---------- */
   const scenes = {};
 
-  // 1 · La portada 3D del inicio de la web («D3» de @odentia/brand-scene): cada trabajo de un jueves
+  // 1 · La portada 3D del inicio de la web («D3» de @shared/brand-scene): cada trabajo de un jueves
   // de ejemplo entra por un canal, un agente lo resuelve y se enciende una de las 32 piezas.
   const OUT = [["cita", "cita agendada", "citas agendadas"], ["nota", "nota confirmada", "notas confirmadas"],
     ["vuelta", "paciente de vuelta", "pacientes de vuelta"], ["tarea", "caso para tu equipo", "casos para tu equipo"]];

@@ -1,5 +1,5 @@
 {
-  "descripcion": "Dictados de práctica de un consultorio de atención primaria para medir a Clío médica (issue 229, entrega 10). Escritos como habla un médico al atender; ninguno es de un paciente real. Se corre con `pnpm --filter @odentia/agent eval:dictado-medico` antes de abrir consultorios y cada vez que cambie el prompt o el esquema.",
+  "descripcion": "Dictados de práctica de un consultorio de atención primaria para medir a Clío médica (issue 229, entrega 10). Escritos como habla un médico al atender; ninguno es de un paciente real. Se corre con `pnpm --filter @clinics/agent eval:dictado-medico` antes de abrir consultorios y cada vez que cambie el prompt o el esquema.",
   "servicios": [
     "Consulta de medicina general",
     "Consulta pediátrica",

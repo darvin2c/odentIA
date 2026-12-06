@@ -1,4 +1,4 @@
-import { Button, Checkbox } from "@odentia/ui"
+import { Button, Checkbox } from "@shared/ui"
 import {
   advanceOnEnter,
   EmptyState,
@@ -9,7 +9,7 @@ import {
   useAppForm,
   useFormSubmit,
   useFormSubmitError,
-} from "@odentia/ui-patterns"
+} from "@shared/ui-patterns"
 import { useStore } from "@tanstack/react-form"
 import { useMutation, useQuery } from "@tanstack/react-query"
 import { CircleCheck } from "lucide-react"

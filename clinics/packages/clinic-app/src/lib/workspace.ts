@@ -1,4 +1,4 @@
-import { currencyFractionDigits, formatMoney } from "@odentia/clinical"
+import { currencyFractionDigits, formatMoney } from "@clinics/clinical"
 import type { AppointmentVisit } from "./agenda"
 import type { DebtRow } from "./finance-debt"
 

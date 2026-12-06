@@ -1,6 +1,6 @@
 import { type AIMessage, type BaseMessage, HumanMessage, SystemMessage, ToolMessage } from "@langchain/core/messages"
 import { tool } from "@langchain/core/tools"
-import { type Db, withOrgContext } from "@odentia/db"
+import { type Db, withOrgContext } from "@clinics/db"
 import {
   ARGOS_COMPARES,
   ARGOS_CUT_WORDS,
@@ -70,7 +70,7 @@ import {
   NO_AGENT_TEXTS,
   type ProductAgentTexts,
   productAgentTexts,
-} from "@odentia/services"
+} from "@clinics/services"
 import { z } from "zod"
 import { createAdminDecisionModel } from "./admin.js"
 import { reportReplyUse } from "./ai-usage.js"

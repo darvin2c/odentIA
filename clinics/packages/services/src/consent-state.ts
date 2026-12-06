@@ -3,7 +3,7 @@
  * (`planItemId`), no a la atención donde se preparó. Lo dicen el Plan y «Hoy viene a…» de
  * cualquier atención donde se haga, para firmarlo antes de empezar.
  */
-import type { Db } from "@odentia/db"
+import type { Db } from "@clinics/db"
 import { sql } from "drizzle-orm"
 
 /**

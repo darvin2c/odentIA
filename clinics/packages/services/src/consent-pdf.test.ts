@@ -1,4 +1,4 @@
-import { consentSectionsToText, SUGGESTED_CONSENT_TEMPLATES } from "@odentia/clinical"
+import { consentSectionsToText, SUGGESTED_CONSENT_TEMPLATES } from "@clinics/clinical"
 import { afterEach, expect, it, vi } from "vitest"
 import { renderConsentPaperPdf, renderConsentPdf, renderConsentPreviewPdf } from "./consent-pdf.js"
 import { type DocumentClinic, DocumentKit, documentFormat } from "./document-kit.js"

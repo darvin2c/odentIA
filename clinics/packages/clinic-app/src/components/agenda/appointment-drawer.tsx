@@ -11,7 +11,7 @@ import {
   RadioGroup,
   RadioGroupItem,
   toast,
-} from "@odentia/ui"
+} from "@shared/ui"
 import {
   ConfirmDialog,
   dayMinutesIn,
@@ -32,7 +32,7 @@ import {
   useAppForm,
   useFormSubmitError,
   zonedDateOf,
-} from "@odentia/ui-patterns"
+} from "@shared/ui-patterns"
 import { useStore } from "@tanstack/react-form"
 import { useMutation, useQuery } from "@tanstack/react-query"
 import { Link } from "@tanstack/react-router"

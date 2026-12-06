@@ -9,8 +9,8 @@
  * Con otra moneda en la clínica se elige en cuál es la compra: un precio nunca pasa
  * de una a otra con el mismo número, ni el último ni el que ya se escribió.
  */
-import { formatMoneyInput, parseMoney, unitFor } from "@odentia/clinical"
-import { Button, FieldError, FieldGroup, Input, toast } from "@odentia/ui"
+import { formatMoneyInput, parseMoney, unitFor } from "@clinics/clinical"
+import { Button, FieldError, FieldGroup, Input, toast } from "@shared/ui"
 import {
   DatePickerButton,
   FormDrawer,
@@ -21,7 +21,7 @@ import {
   useAppForm,
   useFormSurface,
   withForm,
-} from "@odentia/ui-patterns"
+} from "@shared/ui-patterns"
 import { useStore } from "@tanstack/react-form"
 import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query"
 import { X } from "lucide-react"

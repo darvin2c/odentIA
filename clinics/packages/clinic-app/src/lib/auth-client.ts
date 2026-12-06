@@ -1,5 +1,5 @@
 import { organizationClient } from "better-auth/client/plugins"
-import type { AuthFetch } from "@odentia/ui-patterns"
+import type { AuthFetch } from "@shared/ui-patterns"
 import { createAuthClient } from "better-auth/react"
 import { adminAc, defaultAc, memberAc, ownerAc } from "better-auth/plugins/organization/access"
 import { apiTransport } from "./ssr-fetch"

@@ -6,7 +6,7 @@ import {
   periodontalClassificationShort,
   proposePeriodontalClassification,
   summarizePeriodontal,
-} from "@odentia/dental/periodontal"
+} from "@clinics/dental/periodontal"
 import { type KeyboardEvent, useRef, useState } from "react"
 import {
   applyKey,

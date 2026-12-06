@@ -1,5 +1,5 @@
-import { toPlain } from "@odentia/text-format"
-import { Button, FormattedTextEditor, toast } from "@odentia/ui"
+import { toPlain } from "@shared/text-format"
+import { Button, FormattedTextEditor, toast } from "@shared/ui"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { useState } from "react"
 import { api } from "./lib/api"

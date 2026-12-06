@@ -1,4 +1,4 @@
-import { Button, cn, DropdownMenuItem } from "@odentia/ui"
+import { Button, cn, DropdownMenuItem } from "@shared/ui"
 import type { Meta, StoryObj } from "@storybook/react"
 import { Bell, Bot, CalendarPlus, CircleHelp, Search } from "lucide-react"
 import type * as React from "react"

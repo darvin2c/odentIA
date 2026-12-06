@@ -6,8 +6,8 @@ import {
   RadioGroup,
   RadioGroupItem,
   toast,
-} from "@odentia/ui"
-import { formatMoney } from "@odentia/clinical"
+} from "@shared/ui"
+import { formatMoney } from "@clinics/clinical"
 import {
   ConfirmDialog,
   DetailDrawer,
@@ -23,7 +23,7 @@ import {
   useFormSubmitError,
   useFormSurface,
   SkeletonRegion,
-} from "@odentia/ui-patterns"
+} from "@shared/ui-patterns"
 import { useStore } from "@tanstack/react-form"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { FileText, Link2Off, MessageSquareOff, PencilLine, Trash2 } from "lucide-react"

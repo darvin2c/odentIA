@@ -8,7 +8,7 @@ import {
   PRODUCT_INDUSTRIES,
   type ProductIndustry,
 } from "@gestoria/db"
-import { visibleLength } from "@odentia/text-format"
+import { visibleLength } from "@shared/text-format"
 import { z } from "zod"
 import { samplePhotosModel } from "./ai-photos-sample.js"
 import { DESCRIPTION_MAX } from "./description.js"

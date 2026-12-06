@@ -4,7 +4,7 @@
  * con el cambio de visita animado y compara dos. Se escribe dentro de una
  * atención: aquí solo se lee, y abrirlo cuenta como consulta a la historia.
  */
-import { periodontalClassificationShort, type PeriodontalClassification } from "@odentia/dental"
+import { periodontalClassificationShort, type PeriodontalClassification } from "@clinics/dental"
 import {
   Badge,
   Button,
@@ -13,8 +13,8 @@ import {
   Tabs,
   TabsList,
   TabsTrigger,
-} from "@odentia/ui"
-import { EmptyState, LoadingState } from "@odentia/ui-patterns"
+} from "@shared/ui"
+import { EmptyState, LoadingState } from "@shared/ui-patterns"
 import { PeriodontogramLoading } from "../odontogram-skeleton"
 import { useQuery } from "@tanstack/react-query"
 import { ArrowLeft, Activity } from "lucide-react"
@@ -29,8 +29,8 @@ import {
   visitDay,
   visitName,
 } from "../../../lib/dental/periodontal"
-import { QueryErrorState } from "@odentia/clinic-app/lib/query-error"
-import { NewEncounterButton } from "@odentia/clinic-app/components/patient/new-encounter-button"
+import { QueryErrorState } from "@clinics/clinic-app/lib/query-error"
+import { NewEncounterButton } from "@clinics/clinic-app/components/patient/new-encounter-button"
 import { PeriodontalChart, PeriodontalLegend } from "./periodontal-chart"
 import { PeriodontalCompare } from "./periodontal-compare"
 import { BleedingSparkline, PeriodontalTiles, PeriodontalToothDetail } from "./periodontal-views"

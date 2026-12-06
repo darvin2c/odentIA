@@ -7,7 +7,7 @@
  * arma el borrador y cambia precios, y recepción lo envía, anota la respuesta
  * y agenda (decisión 4).
  */
-import { type BudgetChange, budgetAnswerLine, budgetChanges } from "@odentia/clinical"
+import { type BudgetChange, budgetAnswerLine, budgetChanges } from "@clinics/clinical"
 import {
   Badge,
   Button,
@@ -18,7 +18,7 @@ import {
   FieldGroup,
   FieldLegend,
   FieldSet,
-} from "@odentia/ui"
+} from "@shared/ui"
 import {
   ConfirmDialog,
   EmptyState,
@@ -31,7 +31,7 @@ import {
   useAppForm,
   useFormSurface,
   SkeletonRegion,
-} from "@odentia/ui-patterns"
+} from "@shared/ui-patterns"
 import { useStore } from "@tanstack/react-form"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { ChevronDown } from "lucide-react"

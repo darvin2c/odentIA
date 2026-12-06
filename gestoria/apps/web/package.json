@@ -22,8 +22,8 @@
   },
   "devDependencies": {
     "@astrojs/check": "0.9.10",
-    "@odentia/ui": "workspace:*",
-    "@odentia/ui-patterns": "workspace:*",
+    "@shared/ui": "workspace:*",
+    "@shared/ui-patterns": "workspace:*",
     "@types/react": "^19.2.18",
     "@types/react-dom": "^19.2.5",
     "@types/three": "0.187.0",

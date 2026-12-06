@@ -5,7 +5,7 @@
  * abre con «Su enlace» preparado; «Registrar» abre el alta aquí mismo. Antes los
  * siete textos llevaban al mismo perfil.
  */
-import { Button, buttonVariants } from "@odentia/ui"
+import { Button, buttonVariants } from "@shared/ui"
 import { Link } from "@tanstack/react-router"
 import { useState } from "react"
 import { type PersonListItem, situationAction, usePerson } from "../../lib/people"

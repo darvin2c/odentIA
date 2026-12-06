@@ -7,7 +7,7 @@
  * caras van como calificadores. Las pantallas y la API siguen hablando de
  * pieza, caras, cuadrante y arcada: aquí se traduce en el borde con la base.
  */
-import { type BodySite, NO_SITE } from "@odentia/clinical"
+import { type BodySite, NO_SITE } from "@clinics/clinical"
 
 export const ISO_3950 = "ISO-3950"
 

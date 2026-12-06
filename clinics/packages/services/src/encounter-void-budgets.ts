@@ -18,8 +18,8 @@
  * presupuesto que solo lleva eso se anula sin la regla de «lo propio» del
  * presupuesto; uno que lleva tratamientos de otras atenciones, con ella.
  */
-import type { Db } from "@odentia/db"
-import { appointment } from "@odentia/db/schema/agenda"
+import type { Db } from "@clinics/db"
+import { appointment } from "@clinics/db/schema/agenda"
 import {
   appointmentPlanItem,
   encounterPlanItem,
@@ -29,7 +29,7 @@ import {
   treatmentBudgetItem,
   treatmentPlan,
   treatmentPlanItem,
-} from "@odentia/db/schema/clinical"
+} from "@clinics/db/schema/clinical"
 import { and, asc, eq, gte, inArray, isNotNull, isNull, ne, notInArray } from "drizzle-orm"
 import {
   BUDGET_STATUSES_VOIDED_WITH_ENCOUNTER,

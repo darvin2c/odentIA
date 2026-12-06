@@ -1,5 +1,5 @@
-import { normalizeTags } from "@odentia/clinical"
-import { withOrgContext } from "@odentia/db"
+import { normalizeTags } from "@clinics/clinical"
+import { withOrgContext } from "@clinics/db"
 import {
   addContactIdentity,
   addPersonFact,
@@ -13,7 +13,7 @@ import {
   startContactConversation,
   updateContact,
   writeToPerson,
-} from "@odentia/services"
+} from "@clinics/services"
 import { type Context, Hono, type Next } from "hono"
 import { z } from "zod"
 import { canAccess, canAccessAny, orgContextOf } from "../lib/context.js"

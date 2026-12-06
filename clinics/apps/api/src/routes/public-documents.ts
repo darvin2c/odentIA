@@ -1,6 +1,6 @@
 import { getConnInfo } from "@hono/node-server/conninfo"
-import { withOrgContext } from "@odentia/db"
-import { readDocumentCheck, readDocumentCheckToken } from "@odentia/services"
+import { withOrgContext } from "@clinics/db"
+import { readDocumentCheck, readDocumentCheckToken } from "@clinics/services"
 import { type Context, Hono } from "hono"
 import { errorBody } from "../lib/error.js"
 import { rateKeyOf } from "../lib/rate-key.js"

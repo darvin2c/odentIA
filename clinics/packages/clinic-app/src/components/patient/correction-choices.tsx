@@ -5,8 +5,8 @@
  * deshace (el consentimiento firmado, lo hecho hoy) se avisa sin frenar. Lo calcula el
  * servidor (`getCorrectionPreview`); aquí solo se marca.
  */
-import { Checkbox, Field, FieldGroup, FieldLabel, FieldLegend, FieldSet } from "@odentia/ui"
-import { ErrorState, LoadingState } from "@odentia/ui-patterns"
+import { Checkbox, Field, FieldGroup, FieldLabel, FieldLegend, FieldSet } from "@shared/ui"
+import { ErrorState, LoadingState } from "@shared/ui-patterns"
 import { useQuery } from "@tanstack/react-query"
 import { useState } from "react"
 import { ApiError } from "../../lib/api"

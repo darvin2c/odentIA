@@ -1,11 +1,11 @@
-import { Badge, Button, FieldGroup, toast } from "@odentia/ui"
+import { Badge, Button, FieldGroup, toast } from "@shared/ui"
 import {
   FormDrawer,
   FormFieldGroup,
   RadioChips,
   useAppForm,
   useFormSurface,
-} from "@odentia/ui-patterns"
+} from "@shared/ui-patterns"
 import { useStore } from "@tanstack/react-form"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { Link } from "@tanstack/react-router"

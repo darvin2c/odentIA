@@ -7,9 +7,9 @@
  *
  * Y el aviso suave de una cara con caries y restauración a la vez (C41), que no frena.
  */
-import type { Db } from "@odentia/db"
-import { encounterDiagnosis } from "@odentia/db/schema/clinical"
-import { diagnosisFinding, odontogramEntry, planItemFinding } from "@odentia/db/schema/dental"
+import type { Db } from "@clinics/db"
+import { encounterDiagnosis } from "@clinics/db/schema/clinical"
+import { diagnosisFinding, odontogramEntry, planItemFinding } from "@clinics/db/schema/dental"
 import {
   cariesOnRestoredFaces,
   findingDefinition,
@@ -17,7 +17,7 @@ import {
   type SameFaceFinding,
   surfaceLabel,
   toothSiteCode,
-} from "@odentia/dental"
+} from "@clinics/dental"
 import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm"
 import { addEncounterDiagnosis, voidEncounterDiagnosis } from "../encounter-diagnoses.js"
 import type { CorrectionFinding, EncounterMoment } from "../product-hooks.js"

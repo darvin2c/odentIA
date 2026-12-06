@@ -1,4 +1,4 @@
-import { cn } from "@odentia/ui"
+import { cn } from "@shared/ui"
 import { Bot } from "lucide-react"
 import type * as React from "react"
 

@@ -14,8 +14,8 @@
  * de pruebas del entorno): no acredita el Email Routing real.
  */
 import { createHmac, randomUUID } from "node:crypto"
-import { saasClient, saasClientFile, saasTask } from "@odentia/db/schema/admin-arm"
-import { adminStaff } from "@odentia/db/schema/admin-core"
+import { saasClient, saasClientFile, saasTask } from "@clinics/db/schema/admin-arm"
+import { adminStaff } from "@clinics/db/schema/admin-core"
 import type { Page } from "@playwright/test"
 import { and, eq } from "drizzle-orm"
 import { ADMIN, accountClient, enterAdmin } from "../../clinics/e2e/admin"

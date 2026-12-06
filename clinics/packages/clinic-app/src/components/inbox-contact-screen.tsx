@@ -1,4 +1,4 @@
-import { cn, FieldLabel, RadioGroup, RadioGroupItem, toast } from "@odentia/ui"
+import { cn, FieldLabel, RadioGroup, RadioGroupItem, toast } from "@shared/ui"
 import {
   ConfirmDialog,
   SubmitButton,
@@ -6,7 +6,7 @@ import {
   submitForm,
   useAppForm,
   useFormSubmitError,
-} from "@odentia/ui-patterns"
+} from "@shared/ui-patterns"
 import { useStore } from "@tanstack/react-form"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { useEffect, useState } from "react"

@@ -1,4 +1,4 @@
-import { Badge, Button, FieldDescription, RadioGroup, RadioGroupItem } from "@odentia/ui"
+import { Badge, Button, FieldDescription, RadioGroup, RadioGroupItem } from "@shared/ui"
 import {
   ConfirmDialog,
   DetailDrawer,
@@ -10,7 +10,7 @@ import {
   useAppForm,
   useFormSurface,
   SkeletonRegion,
-} from "@odentia/ui-patterns"
+} from "@shared/ui-patterns"
 import { useStore } from "@tanstack/react-form"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { useNavigate } from "@tanstack/react-router"

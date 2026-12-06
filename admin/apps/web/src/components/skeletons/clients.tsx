@@ -3,7 +3,7 @@
  * fila de filtros y la tabla. Las vistas y los rótulos se pintan reales; las
  * cifras y las filas, por llegar.
  */
-import { DataTableSkeleton } from "@odentia/ui-patterns"
+import { DataTableSkeleton } from "@shared/ui-patterns"
 import { Plus } from "lucide-react"
 import { CLIENT_LIST_VIEWS } from "../../lib/list-search"
 import { VIEW_WORDS } from "../arm/client-model"

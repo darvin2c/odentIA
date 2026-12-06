@@ -1,9 +1,9 @@
 // Testcontainers usa el socket Podman compartido en /mnt/wsl (ver rls.test.ts).
 process.env.DOCKER_HOST ??= "unix:///mnt/wsl/podman-sockets/odentia.sock"
 
-import type { Auth } from "@odentia/auth"
-import { createAppDb, createOwnerDb, type Db, withOrgContext } from "@odentia/db"
-import { createSupportPass, giveSupportAccessFromHelp, secretsKeyFromEnv, type Storage } from "@odentia/services"
+import type { Auth } from "@clinics/auth"
+import { createAppDb, createOwnerDb, type Db, withOrgContext } from "@clinics/db"
+import { createSupportPass, giveSupportAccessFromHelp, secretsKeyFromEnv, type Storage } from "@clinics/services"
 import { sql } from "drizzle-orm"
 import { migrate } from "drizzle-orm/postgres-js/migrator"
 import type { Hono } from "hono"
@@ -140,7 +140,7 @@ it("soporte lee con el rol elegido, no escribe y no sale de su clínica", async 
 it("quitado el acceso, la siguiente lectura dice que terminó y por qué", async () => {
   const { cookie, caseId, grantId } = await enter("clinician")
   const removed = await withOrgContext(appDb, ORG, async (tx) => {
-    const { revokeSupportAccess } = await import("@odentia/services")
+    const { revokeSupportAccess } = await import("@clinics/services")
     await revokeSupportAccess(tx, ORG, "u-sop-owner", true, grantId, caseId)
     return true
   })
@@ -174,7 +174,7 @@ it.each([
   [
     "lo quitaron",
     async ({ caseId, grantId }: { cookie: string; caseId: string; grantId: string }) => {
-      const { revokeSupportAccess } = await import("@odentia/services")
+      const { revokeSupportAccess } = await import("@clinics/services")
       await withOrgContext(appDb, ORG, (tx) => revokeSupportAccess(tx, ORG, "u-sop-owner", true, grantId, caseId))
     },
     "quitado",

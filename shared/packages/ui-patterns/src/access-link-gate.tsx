@@ -1,4 +1,4 @@
-import { toast } from "@odentia/ui"
+import { toast } from "@shared/ui"
 import { useEffect, useState } from "react"
 import { NewPasswordDialog } from "./new-password-dialog.js"
 

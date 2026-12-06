@@ -1,4 +1,4 @@
-import { ColumnChart, type SeriesTone } from "@odentia/ui-patterns"
+import { ColumnChart, type SeriesTone } from "@shared/ui-patterns"
 import { useId } from "react"
 import { monthLabel, monthName, type YearMonth } from "../../lib/commissions"
 

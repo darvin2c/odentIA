@@ -17,13 +17,13 @@ import {
   SelectItem,
   SelectTrigger,
   SelectValue,
-} from "@odentia/ui"
+} from "@shared/ui"
 import { useQuery } from "@tanstack/react-query"
 import { useId } from "react"
 import { budgetNumberLabel, fetchBudgets } from "../../lib/budgets"
 import { fetchFollowUps, fetchPrescriptions, formatDate } from "../../lib/clinical-journey"
 import { fetchPatientAccount3 } from "../../lib/finance-collect"
-import { formatMoney } from "@odentia/clinical"
+import { formatMoney } from "@clinics/clinical"
 import { useOrgProfile } from "../../lib/org"
 
 /** Vínculos soportados por la API; cadena vacía = sin vínculo. */

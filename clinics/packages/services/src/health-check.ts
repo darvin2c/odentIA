@@ -1,15 +1,15 @@
 /**
  * «¿Cambió algo en tu salud o en tus medicinas desde tu última visita?» (mesa de formularios del
  * 13 nov, entrega 10, decisión 5): antes de cada cita suya por venir, si lo último que se supo de su
- * salud tiene más de un mes (`healthCheckDue` de `@odentia/clinical`). Una sola regla para su
+ * salud tiene más de un mes (`healthCheckDue` de `@clinics/clinical`). Una sola regla para su
  * enlace, el recordatorio y lo que ve recepción. Con «No» queda anotado que dijo que nada cambió,
  * con su fecha; con «Sí» elige qué cambió (sus medicinas, sus enfermedades o sus alergias) y vuelve a
  * responder solo eso, que llega como lo nuevo por revisar. Lo de antes no se borra. Nada de esto
  * traba la atención.
  */
-import { healthCheckDue, type RegistrationFieldKey } from "@odentia/clinical"
-import type { Db } from "@odentia/db"
-import { appointment } from "@odentia/db/schema/agenda"
+import { healthCheckDue, type RegistrationFieldKey } from "@clinics/clinical"
+import type { Db } from "@clinics/db"
+import { appointment } from "@clinics/db/schema/agenda"
 import { and, eq, sql } from "drizzle-orm"
 import { patientAllHealthQuestions } from "./patient-registration.js"
 import { unfinishedAppointmentOf } from "./visit-answers.js"

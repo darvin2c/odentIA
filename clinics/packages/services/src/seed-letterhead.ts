@@ -5,7 +5,7 @@
  * de fondo en los papeles) y en PNG (sus franjas para la hoja que se firma en
  * pantalla). Si la clínica ya tiene hoja, no hace nada.
  */
-import type { Db } from "@odentia/db"
+import type { Db } from "@clinics/db"
 import { PDFDocument, rgb, StandardFonts } from "pdf-lib"
 import sharp from "sharp"
 import { getCurrentLetterhead, letterheadPdfKey, saveLetterhead } from "./letterhead.js"

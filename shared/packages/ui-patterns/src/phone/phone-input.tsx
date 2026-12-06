@@ -1,5 +1,5 @@
 import { useMaskito } from "@maskito/react"
-import { cn, InputGroup, InputGroupAddon, InputGroupInput, InputGroupText } from "@odentia/ui"
+import { cn, InputGroup, InputGroupAddon, InputGroupInput, InputGroupText } from "@shared/ui"
 import * as React from "react"
 import { common } from "../common.js"
 import { CountrySelect } from "./country-select.js"

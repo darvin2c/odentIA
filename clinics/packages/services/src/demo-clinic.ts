@@ -1,5 +1,5 @@
-import type { Db } from "@odentia/db"
-import { saasSubscription } from "@odentia/db/schema/saas-billing"
+import type { Db } from "@clinics/db"
+import { saasSubscription } from "@clinics/db/schema/saas-billing"
 import { eq } from "drizzle-orm"
 
 /**

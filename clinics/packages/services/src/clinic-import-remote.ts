@@ -4,7 +4,7 @@
  * producción). El archivo va por la entrada estándar de la conexión: no queda copia en el
  * servidor, ni aunque se corte.
  *
- *   pnpm --filter @odentia/services import:produccion -- <orden> <slug> [<archivo>|<número>] --como <correo>
+ *   pnpm --filter @clinics/services import:produccion -- <orden> <slug> [<archivo>|<número>] --como <correo>
  *     [--enviado-el <AAAA-MM-DD>] [--con-nombres] [--host vps] [--contenedor openship-odentia-api]
  *
  * Órdenes: ensayo, cargar, pacientes-ensayo, pacientes-cargar, citas-ensayo, citas-cargar, balances-preview, balances-apply, informe-ver, informe-enviar,

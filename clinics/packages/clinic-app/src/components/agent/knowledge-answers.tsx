@@ -1,5 +1,5 @@
-import { Badge, Button, Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@odentia/ui"
-import { EmptyState, type FilterDef, FilterDrawer, SearchInput, useListSearch, SkeletonRegion } from "@odentia/ui-patterns"
+import { Badge, Button, Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@shared/ui"
+import { EmptyState, type FilterDef, FilterDrawer, SearchInput, useListSearch, SkeletonRegion } from "@shared/ui-patterns"
 import { BookOpen, ChevronRight, SlidersHorizontal } from "lucide-react"
 import { useMemo, useState } from "react"
 import { QueryErrorState } from "../../lib/query-error"

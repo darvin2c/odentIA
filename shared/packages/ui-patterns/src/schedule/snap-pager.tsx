@@ -11,7 +11,7 @@
  * camino sin que nadie deslice: ahí no se cambia de día, se vuelve al centro.
  */
 
-import { cn } from "@odentia/ui"
+import { cn } from "@shared/ui"
 import * as React from "react"
 
 /** Espera tras el último movimiento para dar el deslizamiento por terminado. */

@@ -1,5 +1,5 @@
 /** Respuestas correctas de las finanzas (eval/argos-owner.json). */
-import type { FigureResult, FigureRow } from "@odentia/services"
+import type { FigureResult, FigureRow } from "@clinics/services"
 import { sql } from "drizzle-orm"
 import type { GoldenHelpers, GoldenSolvers } from "./helpers.js"
 

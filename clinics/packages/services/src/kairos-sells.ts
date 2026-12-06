@@ -20,8 +20,8 @@
  *   hora, un cambio hecho por una persona) salen una sola vez por su clave en
  *   la auditoría, escrita en la misma transacción que reserva el envío.
  */
-import { isClinicalProduct } from "@odentia/clinical"
-import type { Db } from "@odentia/db"
+import { isClinicalProduct } from "@clinics/clinical"
+import type { Db } from "@clinics/db"
 import {
   type KairosTurnOutcome,
   kairosChatTurn,
@@ -33,9 +33,9 @@ import {
   saasInboundMessage,
   saasOutreach,
   saasTask,
-} from "@odentia/db/schema/admin-arm"
-import { adminAudit, adminStaff } from "@odentia/db/schema/admin-core"
-import { user } from "@odentia/db/schema/auth"
+} from "@clinics/db/schema/admin-arm"
+import { adminAudit, adminStaff } from "@clinics/db/schema/admin-core"
+import { user } from "@clinics/db/schema/auth"
 import { and, asc, desc, eq, type SQL, sql } from "drizzle-orm"
 import { type ChatApp, chatAppOf } from "./admin-chat-app.js"
 import { findClientDuplicates, UNKNOWN_CONTACT_NAME } from "./admin-clients.js"

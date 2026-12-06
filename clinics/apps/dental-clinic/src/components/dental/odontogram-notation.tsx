@@ -7,7 +7,7 @@ import {
   findingDefinition,
   type OdontogramStandardProfile,
   variantLabel,
-} from "@odentia/dental"
+} from "@clinics/dental"
 import { createContext, useContext } from "react"
 import { useDentalProfile } from "../../lib/dental/profile"
 

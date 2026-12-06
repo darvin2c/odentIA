@@ -1,5 +1,5 @@
 {
-  "name": "@odentia/optical",
+  "name": "@clinics/optical",
   "version": "0.0.0",
   "private": true,
   "type": "module",
@@ -12,7 +12,7 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@odentia/clinical": "workspace:*"
+    "@clinics/clinical": "workspace:*"
   },
   "devDependencies": {
     "typescript": "7.0.2",

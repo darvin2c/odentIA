@@ -1,5 +1,5 @@
 {
-  "name": "@odentia/agent",
+  "name": "@clinics/agent",
   "version": "0.0.0",
   "private": true,
   "type": "module",
@@ -37,9 +37,9 @@
     "@langchain/core": "1.2.11",
     "@langchain/langgraph": "1.4.15",
     "@langchain/openai": "1.5.13",
-    "@odentia/channels": "workspace:*",
-    "@odentia/db": "workspace:*",
-    "@odentia/services": "workspace:*",
+    "@shared/channels": "workspace:*",
+    "@clinics/db": "workspace:*",
+    "@clinics/services": "workspace:*",
     "drizzle-orm": "0.45.2",
     "undici": "8.10.2",
     "zod": "4.6.2"

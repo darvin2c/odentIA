@@ -344,7 +344,7 @@ export const consentTemplate = pgTable(
     /** Texto legal del consentimiento (versión congelada al publicar). */
     body: text("body").notNull(),
     /**
-     * Secciones fijas (@odentia/clinical ConsentSections): procedimiento,
+     * Secciones fijas (@clinics/clinical ConsentSections): procedimiento,
      * beneficios, riesgos, alternativas y consecuencias. Nulo en plantillas
      * anteriores de solo texto; `body` queda como su texto equivalente.
      */

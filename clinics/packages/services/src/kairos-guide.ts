@@ -12,7 +12,7 @@
  * Lo que la guía no tiene, o no está segura de tener, vuelve como «no está»:
  * Kairós no lo afirma.
  */
-import { type ClinicalProduct, withoutPersonData } from "@odentia/clinical"
+import { type ClinicalProduct, withoutPersonData } from "@clinics/clinical"
 import { decideHelp, exactHelpOption } from "./help.js"
 import { helpTopicLabel } from "./help-guide.js"
 import { type HelpDecider, helpAnswerText } from "./help-decision.js"

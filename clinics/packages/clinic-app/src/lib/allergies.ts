@@ -1,4 +1,4 @@
-import { allergenByCode, allergenDetail, allergenName, type AllergenEntry } from "@odentia/clinical"
+import { allergenByCode, allergenDetail, allergenName, type AllergenEntry } from "@clinics/clinical"
 import { productUi } from "../product/product-ui"
 import { activeOrgLocale, activeOrgTimeZone } from "./locale"
 import type { Allergy } from "./patients"

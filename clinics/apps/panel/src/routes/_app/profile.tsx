@@ -1,4 +1,4 @@
-import { Button, toast } from "@odentia/ui"
+import { Button, toast } from "@shared/ui"
 import {
   type AccountProfileEdit,
   AccountProfilePage,
@@ -8,7 +8,7 @@ import {
   isAccountProfileEdit,
   SkeletonRegion,
   submitErrorMessage,
-} from "@odentia/ui-patterns"
+} from "@shared/ui-patterns"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { createFileRoute, getRouteApi, useNavigate, useSearch } from "@tanstack/react-router"
 import { useState } from "react"

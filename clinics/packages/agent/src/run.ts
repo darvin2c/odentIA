@@ -2,11 +2,11 @@ import { randomUUID } from "node:crypto"
 import type { Callbacks } from "@langchain/core/callbacks/manager"
 import { AIMessage, type BaseMessage } from "@langchain/core/messages"
 import type { Runnable } from "@langchain/core/runnables"
-import { buildWebchatInbound, webChatAdapter } from "@odentia/channels"
-import { type AgentRunJob, type Db, type QueueMessage, sendAgentRun, withOrgContext } from "@odentia/db"
-import { agentRunLedger, type AnswerBasisItem, type AnswerCheck } from "@odentia/db/schema/agent"
-import { conversation, message } from "@odentia/db/schema/crm"
-import { auditEvent } from "@odentia/db/schema/org"
+import { buildWebchatInbound, webChatAdapter } from "@shared/channels"
+import { type AgentRunJob, type Db, type QueueMessage, sendAgentRun, withOrgContext } from "@clinics/db"
+import { agentRunLedger, type AnswerBasisItem, type AnswerCheck } from "@clinics/db/schema/agent"
+import { conversation, message } from "@clinics/db/schema/crm"
+import { auditEvent } from "@clinics/db/schema/org"
 import {
   AGENT_MODEL_LABEL,
   type AgentConfig,
@@ -55,9 +55,9 @@ import {
   type PublicLinkConfig,
   attendedRun,
   BURST_COVERED,
-} from "@odentia/services"
+} from "@clinics/services"
 import { and, desc, eq, sql } from "drizzle-orm"
-import { organization } from "@odentia/db/schema/auth"
+import { organization } from "@clinics/db/schema/auth"
 import { createDecisionModel, type DecisionModel, type DecisionProvider, type PlatformDecisions } from "./decision/index.js"
 import { BURST_HORIZON_MS } from "./decision/points.js"
 import { offTopicReply, ROUTE_SPAM, routeHandoff } from "./decision/route.js"

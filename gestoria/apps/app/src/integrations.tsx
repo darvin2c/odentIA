@@ -1,5 +1,5 @@
-import { Button } from "@odentia/ui"
-import { DetailDrawer, ErrorState, LoadingState } from "@odentia/ui-patterns"
+import { Button } from "@shared/ui"
+import { DetailDrawer, ErrorState, LoadingState } from "@shared/ui-patterns"
 import { type UseQueryResult, useQuery } from "@tanstack/react-query"
 import { Link, useNavigate, useSearch } from "@tanstack/react-router"
 import { Plus } from "lucide-react"

@@ -1,4 +1,4 @@
-import { MEDICAL_LEAVE_MAX_DAYS, upperFirst, VITAL_SIGNS, type VitalSignKey } from "@odentia/clinical"
+import { MEDICAL_LEAVE_MAX_DAYS, upperFirst, VITAL_SIGNS, type VitalSignKey } from "@clinics/clinical"
 import { z } from "zod"
 
 /**

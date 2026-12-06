@@ -6,7 +6,7 @@
  * lleva todo eso; e Inicio dice la atención que quedó abierta hoy.
  */
 import { randomUUID } from "node:crypto"
-import { appointment, scheduleRoom } from "@odentia/db/schema/agenda"
+import { appointment, scheduleRoom } from "@clinics/db/schema/agenda"
 import {
   appointmentPlanItem,
   clinicalFollowUp,
@@ -14,8 +14,8 @@ import {
   serviceCatalog,
   treatmentPlan,
   treatmentPlanItem,
-} from "@odentia/db/schema/clinical"
-import { branch } from "@odentia/db/schema/org"
+} from "@clinics/db/schema/clinical"
+import { branch } from "@clinics/db/schema/org"
 import { eq } from "drizzle-orm"
 import { expect, it } from "vitest"
 import { reuseAppointment } from "./appointments.js"

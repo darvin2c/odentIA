@@ -8,7 +8,7 @@ import { createContext, type ReactNode, useContext } from "react"
  * una vez, en su raíz, con `BrandProvider` y `data-brand` en `<html>`.
  *
  * gestorIA no es un producto clínico: lo que decide algo clínico por marca usa
- * la marca de `productWords` (`@odentia/clinical`), que solo tiene las tres clínicas.
+ * la marca de `productWords` (`@clinics/clinical`), que solo tiene las tres clínicas.
  */
 export const BRANDS = ["odentia", "latidia", "vistia", "gestoria"] as const
 export type BrandId = (typeof BRANDS)[number]

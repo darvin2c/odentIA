@@ -5,8 +5,8 @@
  * mismo instante, una fila por persona.
  */
 import { randomUUID } from "node:crypto"
-import { withOrgContext } from "@odentia/db"
-import { branch } from "@odentia/db/schema/org"
+import { withOrgContext } from "@clinics/db"
+import { branch } from "@clinics/db/schema/org"
 import { sql } from "drizzle-orm"
 import { expect, it } from "vitest"
 import { clinicalFixture } from "./clinical-test-fixture.js"

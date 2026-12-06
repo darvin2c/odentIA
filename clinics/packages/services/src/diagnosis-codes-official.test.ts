@@ -1,4 +1,4 @@
-import { BUNDLED_DIAGNOSIS_LISTS, loadDiagnosisList, withOrgContext } from "@odentia/db"
+import { BUNDLED_DIAGNOSIS_LISTS, loadDiagnosisList, withOrgContext } from "@clinics/db"
 import { sql } from "drizzle-orm"
 import { expect, it } from "vitest"
 import { clinicalFixture } from "./clinical-test-fixture.js"

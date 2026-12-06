@@ -1,5 +1,5 @@
-import { declaredLactationAndTobacco } from "@odentia/clinical"
-import { dentalHabitsErrors, dentalInterviewEntries, dentalInterviewErrors, dentalInterviewItems } from "@odentia/dental"
+import { declaredLactationAndTobacco } from "@clinics/clinical"
+import { dentalHabitsErrors, dentalInterviewEntries, dentalInterviewErrors, dentalInterviewItems } from "@clinics/dental"
 import { fieldsError } from "../errors.js"
 import { civilDay } from "../form-record.js"
 import { answeredOf, COMMON_INTERVIEW, type ProductInterview } from "../product-hooks.js"

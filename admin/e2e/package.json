@@ -1,5 +1,5 @@
 {
-  "name": "@odentia/admin-e2e",
+  "name": "@admin/e2e",
   "version": "0.0.0",
   "private": true,
   "type": "module",
@@ -8,8 +8,8 @@
     "test": "vitest run"
   },
   "devDependencies": {
-    "@odentia/db": "workspace:*",
-    "@odentia/e2e": "workspace:*",
+    "@clinics/db": "workspace:*",
+    "@clinics/e2e": "workspace:*",
     "@playwright/test": "1.63.0",
     "@types/node": "22.20.2",
     "drizzle-orm": "0.45.2",

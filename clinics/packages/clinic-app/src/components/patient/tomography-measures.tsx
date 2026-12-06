@@ -1,4 +1,4 @@
-import { Button } from "@odentia/ui"
+import { Button } from "@shared/ui"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { X } from "lucide-react"
 import { useId, useState } from "react"

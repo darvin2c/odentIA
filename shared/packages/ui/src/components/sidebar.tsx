@@ -5,22 +5,22 @@ import { cva, type VariantProps } from "class-variance-authority"
 import { cn } from "cn"
 
 import { useIsMobile } from "#hooks/use-mobile"
-import { Button } from "@odentia/ui/components/button"
-import { Input } from "@odentia/ui/components/input"
-import { Separator } from "@odentia/ui/components/separator"
+import { Button } from "@shared/ui/components/button"
+import { Input } from "@shared/ui/components/input"
+import { Separator } from "@shared/ui/components/separator"
 import {
   Sheet,
   SheetContent,
   SheetDescription,
   SheetHeader,
   SheetTitle,
-} from "@odentia/ui/components/sheet"
-import { Skeleton } from "@odentia/ui/components/skeleton"
+} from "@shared/ui/components/sheet"
+import { Skeleton } from "@shared/ui/components/skeleton"
 import {
   Tooltip,
   TooltipContent,
   TooltipTrigger,
-} from "@odentia/ui/components/tooltip"
+} from "@shared/ui/components/tooltip"
 import { RiSideBarLine } from "@remixicon/react"
 
 const SIDEBAR_COOKIE_NAME = "sidebar_state"

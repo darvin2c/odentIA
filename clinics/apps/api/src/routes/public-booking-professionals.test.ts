@@ -1,10 +1,10 @@
-import type { Db } from "@odentia/db"
+import type { Db } from "@clinics/db"
 import { describe, expect, it, vi } from "vitest"
 
 // Solo la ruta: el servicio se sustituye para ver qué le llega y qué entrega.
 const seen: Array<{ token: string; branchId: string }> = []
-vi.mock("@odentia/services", async (original) => ({
-  ...(await original<typeof import("@odentia/services")>()),
+vi.mock("@clinics/services", async (original) => ({
+  ...(await original<typeof import("@clinics/services")>()),
   listBookingLinkProfessionals: async (_tx: Db, _orgId: string, token: string, input: { branchId: string }) => {
     seen.push({ token, branchId: input.branchId })
     return {

@@ -1,4 +1,4 @@
-import { withOrgContext } from "@odentia/db"
+import { withOrgContext } from "@clinics/db"
 import {
   createContactNote,
   getContactWorkspace,
@@ -6,7 +6,7 @@ import {
   listBudgetOptionsForOpportunity,
   listContactActivity,
   type CrmCapabilities,
-} from "@odentia/services"
+} from "@clinics/services"
 import { type Context, Hono, type Next } from "hono"
 import { z } from "zod"
 import { canAccess, canAccessAny, orgContextOf } from "../lib/context.js"

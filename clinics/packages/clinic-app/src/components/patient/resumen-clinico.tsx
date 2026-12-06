@@ -1,5 +1,5 @@
-import { diagnosisCodeLabel, type HealthDeclarant } from "@odentia/clinical"
-import { Button, buttonVariants } from "@odentia/ui"
+import { diagnosisCodeLabel, type HealthDeclarant } from "@clinics/clinical"
+import { Button, buttonVariants } from "@shared/ui"
 import { Link } from "@tanstack/react-router"
 import { useState } from "react"
 import { allergyName, allergyRank, allergySeverityWord, bySeverity } from "../../lib/allergies"

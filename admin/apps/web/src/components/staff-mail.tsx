@@ -7,8 +7,8 @@
  * ve fija con su motivo (las clínicas responden ahí). Lo valida el servidor:
  * aquí solo se muestra lo que dice, junto a su campo.
  */
-import { Button, toast } from "@odentia/ui"
-import { common, FormDrawer, PageNotice, useAppForm, useFormSurface } from "@odentia/ui-patterns"
+import { Button, toast } from "@shared/ui"
+import { common, FormDrawer, PageNotice, useAppForm, useFormSurface } from "@shared/ui-patterns"
 import { useQueryClient } from "@tanstack/react-query"
 import { z } from "zod"
 import { api } from "../lib/api"

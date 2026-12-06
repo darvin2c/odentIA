@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react"
-import { type BrandId, BrandProvider, Spinner } from "@odentia/ui"
+import { type BrandId, BrandProvider, Spinner } from "@shared/ui"
 import { type CSSProperties, type ReactNode, useEffect } from "react"
 import { Brand } from "./brand.js"
 import { AuthAside, AuthSplit } from "./auth-split.js"

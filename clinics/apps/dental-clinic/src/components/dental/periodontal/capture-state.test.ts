@@ -1,4 +1,4 @@
-import { emptyPeriodontalTooth, probingSequence } from "@odentia/dental"
+import { emptyPeriodontalTooth, probingSequence } from "@clinics/dental"
 import { describe, expect, it } from "vitest"
 import {
   applyCaptureKey,

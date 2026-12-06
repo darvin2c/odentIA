@@ -23,9 +23,9 @@
  *
  * Determinista: el orden es el de los números de historia y de las conversaciones.
  */
-import type { Db } from "@odentia/db"
-import { clinicalFollowUp } from "@odentia/db/schema/clinical"
-import { auditEvent } from "@odentia/db/schema/org"
+import type { Db } from "@clinics/db"
+import { clinicalFollowUp } from "@clinics/db/schema/clinical"
+import { auditEvent } from "@clinics/db/schema/org"
 import { sql } from "drizzle-orm"
 import { LAPSED_MONTHS, lapsedSql } from "./report-patients.js"
 import { INVITED_TO_RETURN_ACTION } from "./return-invites.js"

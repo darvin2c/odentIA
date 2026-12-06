@@ -1,5 +1,5 @@
-import { FieldDescription } from "@odentia/ui"
-import { FormDrawer, internationalText, normalizeCountry, useAppForm, useFormSurface } from "@odentia/ui-patterns"
+import { FieldDescription } from "@shared/ui"
+import { FormDrawer, internationalText, normalizeCountry, useAppForm, useFormSurface } from "@shared/ui-patterns"
 import { useStore } from "@tanstack/react-form"
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { Link, useNavigate } from "@tanstack/react-router"

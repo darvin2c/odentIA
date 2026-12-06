@@ -1,6 +1,6 @@
 /** Aviso de privacidad (`routes/public/aviso.tsx`): la clínica, el título real y el texto. */
-import { Skeleton } from "@odentia/ui"
-import { PageShell, SkeletonRegion } from "@odentia/ui-patterns"
+import { Skeleton } from "@shared/ui"
+import { PageShell, SkeletonRegion } from "@shared/ui-patterns"
 
 export function AvisoSkeleton() {
   return (

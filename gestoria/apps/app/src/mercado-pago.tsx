@@ -1,4 +1,4 @@
-import { Badge, Button, FieldGroup, toast } from "@odentia/ui"
+import { Badge, Button, FieldGroup, toast } from "@shared/ui"
 import {
   addSubmitErrors,
   clearSubmitErrors,
@@ -8,7 +8,7 @@ import {
   submitErrorMessage,
   useAppForm,
   useFormSurface,
-} from "@odentia/ui-patterns"
+} from "@shared/ui-patterns"
 import { useStore } from "@tanstack/react-form"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { Check, CircleDashed, ExternalLink, KeyRound } from "lucide-react"

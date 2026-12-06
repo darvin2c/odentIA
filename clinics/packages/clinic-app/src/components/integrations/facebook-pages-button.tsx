@@ -8,7 +8,7 @@ import {
   RadioGroup,
   RadioGroupItem,
   Skeleton,
-} from "@odentia/ui"
+} from "@shared/ui"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { useState } from "react"
 import { apiFetch } from "../../lib/api"

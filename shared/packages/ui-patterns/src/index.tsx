@@ -1,6 +1,6 @@
 /**
- * Composiciones custom sobre primitivas shadcn/Base UI de @odentia/ui.
- * Consumen tokens del theme de @odentia/ui (src/styles/globals.css),
+ * Composiciones custom sobre primitivas shadcn/Base UI de @shared/ui.
+ * Consumen tokens del theme de @shared/ui (src/styles/globals.css),
  * nunca hex hardcodeado. Primitivas vienen del registry shadcn (Button, Card,
  * Input, Label, Field, Skeleton, Spinner, Empty, Sheet/Drawer); aquí viven
  * solo las composiciones que no existen en el registry (PageShell, AppShell,

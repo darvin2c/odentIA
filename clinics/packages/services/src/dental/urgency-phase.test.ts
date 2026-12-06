@@ -4,7 +4,7 @@
  * Nunca lo rehabilitador; el odontólogo la mueve con «Planificar…» y su elección no se pisa. Se
  * propone al indicar; un diagnóstico anotado después no mueve lo ya indicado.
  */
-import { seedOdentiaCatalog } from "@odentia/db/dental"
+import { seedOdentiaCatalog } from "@clinics/db/dental"
 import { expect, it } from "vitest"
 import { clinicalFixture, seedDiagnosisCodes } from "../clinical-test-fixture.js"
 import { addEncounterDiagnosis } from "../encounter-diagnoses.js"

@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto"
-import { branch } from "@odentia/db/schema/org"
+import { branch } from "@clinics/db/schema/org"
 import { expect, it } from "vitest"
 import { createBudget, decideBudget, deliverBudget } from "./budgets.js"
 import { clinicalFixture } from "./clinical-test-fixture.js"

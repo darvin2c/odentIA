@@ -9,9 +9,9 @@
  * El servidor decide qué toca, qué venció y si ya se pagó (también si dos
  * personas tocan a la vez): aquí solo se presenta.
  */
-import { currencyWord, formatMoney, formatMoneyInput } from "@odentia/clinical"
-import { Button, Collapsible, CollapsibleContent, CollapsibleTrigger, cn, toast } from "@odentia/ui"
-import { FormDrawer, RowActions, useAppForm, useFormSurface } from "@odentia/ui-patterns"
+import { currencyWord, formatMoney, formatMoneyInput } from "@clinics/clinical"
+import { Button, Collapsible, CollapsibleContent, CollapsibleTrigger, cn, toast } from "@shared/ui"
+import { FormDrawer, RowActions, useAppForm, useFormSurface } from "@shared/ui-patterns"
 import { useStore } from "@tanstack/react-form"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { ChevronDown } from "lucide-react"

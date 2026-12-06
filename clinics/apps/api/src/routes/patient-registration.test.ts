@@ -1,18 +1,18 @@
 process.env.DOCKER_HOST ??= "unix:///mnt/wsl/podman-sockets/odentia.sock"
 
-import type { Auth } from "@odentia/auth"
-import { DEFAULT_REGISTRATION_CONFIG } from "@odentia/clinical"
-import { createAppDb, createOwnerDb, type Db, withOrgContext } from "@odentia/db"
-import { user } from "@odentia/db/schema/auth"
-import { contact, contactIdentity, conversation, crmTask } from "@odentia/db/schema/crm"
-import { patient, patientContact, patientDataConsent, patientRegistration } from "@odentia/db/schema/clinical"
+import type { Auth } from "@clinics/auth"
+import { DEFAULT_REGISTRATION_CONFIG } from "@clinics/clinical"
+import { createAppDb, createOwnerDb, type Db, withOrgContext } from "@clinics/db"
+import { user } from "@clinics/db/schema/auth"
+import { contact, contactIdentity, conversation, crmTask } from "@clinics/db/schema/crm"
+import { patient, patientContact, patientDataConsent, patientRegistration } from "@clinics/db/schema/clinical"
 import {
   createConnection,
   createContact,
   createPatient,
   secretsKeyFromEnv,
   type Storage,
-} from "@odentia/services"
+} from "@clinics/services"
 import { and, eq, sql } from "drizzle-orm"
 import { migrate } from "drizzle-orm/postgres-js/migrator"
 import type { Hono } from "hono"

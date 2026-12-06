@@ -9,7 +9,7 @@
  *   `patientsMissingData` y «Deben», sus cobros (`getDebts`).
  * Así la lista y su atajo no pueden contradecirse.
  */
-import type { Db } from "@odentia/db"
+import type { Db } from "@clinics/db"
 import { sql } from "drizzle-orm"
 import { getDebts } from "./finance.js"
 import { patientsMissingData } from "./patient-registration.js"

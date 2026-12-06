@@ -1,5 +1,5 @@
-import { Button } from "@odentia/ui"
-import { ErrorState, SkeletonRegion, submitErrorMessage } from "@odentia/ui-patterns"
+import { Button } from "@shared/ui"
+import { ErrorState, SkeletonRegion, submitErrorMessage } from "@shared/ui-patterns"
 import { useQuery } from "@tanstack/react-query"
 import { useState } from "react"
 import { z } from "zod"

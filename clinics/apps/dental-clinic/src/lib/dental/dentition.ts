@@ -1,4 +1,4 @@
-import { ageYears } from "@odentia/clinic-app/lib/patients"
+import { ageYears } from "@clinics/clinic-app/lib/patients"
 
 /** Dentición que corresponde mostrar por edad; el clínico puede cambiarla. */
 export type Dentition = "adult" | "mixed" | "primary"

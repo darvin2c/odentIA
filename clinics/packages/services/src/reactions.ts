@@ -1,5 +1,5 @@
-import type { Db } from "@odentia/db"
-import { agentConfig, contact, conversation, message } from "@odentia/db/schema/crm"
+import type { Db } from "@clinics/db"
+import { agentConfig, contact, conversation, message } from "@clinics/db/schema/crm"
 import { and, desc, eq, sql } from "drizzle-orm"
 import { sendOutbound } from "./conversations.js"
 import { proposalPendingSql } from "./proposal-state.js"

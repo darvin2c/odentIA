@@ -1,4 +1,4 @@
-import { Button } from "@odentia/ui"
+import { Button } from "@shared/ui"
 import * as React from "react"
 import { common } from "../common.js"
 import { SurfaceShell } from "../surface.js"

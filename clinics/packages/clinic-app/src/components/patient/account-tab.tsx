@@ -7,7 +7,7 @@
  *
  * Desde aquí se cobra en un paso (CollectDrawer, en la caja de la sede activa),
  * se vuelve a ver un ticket para imprimirlo, enviarlo o anularlo y se devuelve
- * saldo a favor. Dinero con `@odentia/clinical`; formato y zona del perfil de
+ * saldo a favor. Dinero con `@clinics/clinical`; formato y zona del perfil de
  * la clínica.
  */
 import {
@@ -16,8 +16,8 @@ import {
   formatMoney,
   formatMoneyInput,
   moneyTotalsText,
-} from "@odentia/clinical"
-import { Badge, Button, cn, Field, FieldDescription, FieldLabel } from "@odentia/ui"
+} from "@clinics/clinical"
+import { Badge, Button, cn, Field, FieldDescription, FieldLabel } from "@shared/ui"
 import {
   DetailDrawer,
   EmptyState,
@@ -27,7 +27,7 @@ import {
   useAppForm,
   useFormSurface,
   SkeletonRegion,
-} from "@odentia/ui-patterns"
+} from "@shared/ui-patterns"
 import { useStore } from "@tanstack/react-form"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { useNavigate } from "@tanstack/react-router"

@@ -6,7 +6,7 @@ import {
   S3Client,
 } from "@aws-sdk/client-s3"
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner"
-import { DOCUMENT_MAX_BYTES } from "@odentia/clinical"
+import { DOCUMENT_MAX_BYTES } from "@clinics/clinical"
 
 export const PATIENT_DOC_MAX_BYTES = DOCUMENT_MAX_BYTES
 

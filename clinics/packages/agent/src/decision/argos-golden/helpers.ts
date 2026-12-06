@@ -4,8 +4,8 @@
  * mismas ayudas de formato y de SQL. Cada área de las preguntas nuevas del
  * dueño (`eval/argos-owner.json`) tiene su archivo en esta carpeta.
  */
-import type { Db } from "@odentia/db"
-import type { FigureContext, FigureGroup, FigureResult, ReportScope } from "@odentia/services"
+import type { Db } from "@clinics/db"
+import type { FigureContext, FigureGroup, FigureResult, ReportScope } from "@clinics/services"
 import type { SQL } from "drizzle-orm"
 
 /** La respuesta correcta de una pregunta, calculada sin modelo. */

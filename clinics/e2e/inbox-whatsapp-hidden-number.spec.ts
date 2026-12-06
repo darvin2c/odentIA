@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto"
-import { contactIdentity, conversation, message } from "@odentia/db/schema/crm"
+import { contactIdentity, conversation, message } from "@clinics/db/schema/crm"
 import { eq } from "drizzle-orm"
 import { simulateWhatsAppInbound } from "./channels"
 import { API, tenant } from "./env"

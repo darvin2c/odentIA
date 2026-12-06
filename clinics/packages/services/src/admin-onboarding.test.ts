@@ -1,16 +1,16 @@
-import { AGREEMENT_VERSION } from "@odentia/auth/legal"
+import { AGREEMENT_VERSION } from "@clinics/auth/legal"
 import {
   saasClient,
   saasClientFile,
   saasClientMilestone,
   saasInboundEmail,
-} from "@odentia/db/schema/admin-arm"
-import { adminAudit } from "@odentia/db/schema/admin-core"
-import { clinicImportRow } from "@odentia/db/schema/admin-imports"
-import { invitation, member, session, user } from "@odentia/db/schema/auth"
-import { channelConnection, contact, conversation, message } from "@odentia/db/schema/crm"
-import { saasPayment, saasSubscription } from "@odentia/db/schema/saas-billing"
-import { processingAgreementAcceptance } from "@odentia/db/schema/workspace"
+} from "@clinics/db/schema/admin-arm"
+import { adminAudit } from "@clinics/db/schema/admin-core"
+import { clinicImportRow } from "@clinics/db/schema/admin-imports"
+import { invitation, member, session, user } from "@clinics/db/schema/auth"
+import { channelConnection, contact, conversation, message } from "@clinics/db/schema/crm"
+import { saasPayment, saasSubscription } from "@clinics/db/schema/saas-billing"
+import { processingAgreementAcceptance } from "@clinics/db/schema/workspace"
 import { and, eq } from "drizzle-orm"
 import { beforeAll, describe, expect, it } from "vitest"
 import type { AdminActor } from "./admin-core.js"

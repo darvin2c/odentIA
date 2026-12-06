@@ -2,25 +2,25 @@
  * La skill de carga en la terminal (ADR 0104). Corre en la máquina de quien
  * acompaña el alta, sin base de datos:
  *
- *   pnpm --filter @odentia/services import:peek -- <archivo.xlsx|.csv> [--sheet <hoja>] [--header <fila>]
+ *   pnpm --filter @clinics/services import:peek -- <archivo.xlsx|.csv> [--sheet <hoja>] [--header <fila>]
  *     Las hojas (si es un Excel) y cómo es cada columna, sin mostrar datos de personas.
- *   pnpm --filter @odentia/services import:prepare -- <mapa.json> [--today AAAA-MM-DD]
+ *   pnpm --filter @clinics/services import:prepare -- <mapa.json> [--today AAAA-MM-DD]
  *     Escribe `plan.json` e `informe.md` junto al mapa y resume en pantalla,
  *     sin nombres ni números, lo que entra, lo que queda fuera y lo que hay que revisar.
- *   pnpm --filter @odentia/services import:citas -- <citas.mapa.json>
+ *   pnpm --filter @clinics/services import:citas -- <citas.mapa.json>
  *     Las citas del día de corte, desde la agenda que exporta la clínica: escribe `citas.json`
  *     junto al mapa (`clinic-appointment-prepare.ts`) y resume, sin datos de pacientes, lo que
  *     entra, lo que queda fuera y a quién atiende cada una. Se ensaya y se carga con
  *     `import:produccion` (`citas-ensayo`, `citas-cargar`).
- *   pnpm --filter @odentia/services import:carta -- <carta.json>
+ *   pnpm --filter @clinics/services import:carta -- <carta.json>
  *     La carta de bienvenida en PDF, junto al JSON: le pide a la clínica su lista
  *     de pacientes por correo (`clinic-import-letter.ts`).
- *   pnpm --filter @odentia/services import:clinica -- <clinica.fuente.json> [--numero N]
+ *   pnpm --filter @clinics/services import:clinica -- <clinica.fuente.json> [--numero N]
  *     La configuración de la clínica: de la fuente (con rutas a su logo y su hoja), el plan
  *     que se carga con `import:produccion` (`clinica.json`, con los archivos dentro) y el plan de
  *     carga en PDF para aprobarlo (`clinic-setup-source.ts`). Busca cada servicio en la
  *     biblioteca con su código del país.
- *   pnpm --filter @odentia/services import:informe -- <informe.json> [--plan <clinica.json>]
+ *   pnpm --filter @clinics/services import:informe -- <informe.json> [--plan <clinica.json>]
  *     El informe de avance de una etapa en PDF, junto al JSON, para revisarlo. Con
  *     `--plan`, escribe en el informe el detalle de lo que ese plan cargó (`sections`)
  *     (`clinic-progress-report.ts`). Se envía con `import:produccion` (`clinic-import-remote.ts`),
@@ -32,8 +32,8 @@ import { createHash } from "node:crypto"
 import { readFileSync, writeFileSync } from "node:fs"
 import { basename, dirname, resolve } from "node:path"
 import { fileURLToPath } from "node:url"
-import { isZip, readXlsxRows, readZipEntries, xlsxSheetNames } from "@odentia/db/xlsx"
-import { configureZodMessages } from "@odentia/clinical"
+import { isZip, readXlsxRows, readZipEntries, xlsxSheetNames } from "@clinics/db/xlsx"
+import { configureZodMessages } from "@clinics/clinical"
 import { ZodError } from "zod"
 import { clinicAppointmentMapSchema, prepareClinicAppointments } from "./clinic-appointment-prepare.js"
 import { clinicBalanceMapSchema, prepareClinicBalances } from "./clinic-balance-plan.js"

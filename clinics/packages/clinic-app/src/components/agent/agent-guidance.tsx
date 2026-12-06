@@ -1,5 +1,5 @@
-import { Badge, Button } from "@odentia/ui"
-import { ConfirmDialog, FormDrawer, LoadingState, submitErrorMessage, useAppForm, useFormSurface, ViewTabs } from "@odentia/ui-patterns"
+import { Badge, Button } from "@shared/ui"
+import { ConfirmDialog, FormDrawer, LoadingState, submitErrorMessage, useAppForm, useFormSurface, ViewTabs } from "@shared/ui-patterns"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { Link } from "@tanstack/react-router"
 import { Plus } from "lucide-react"

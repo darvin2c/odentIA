@@ -5,7 +5,7 @@ import {
   BreadcrumbList,
   BreadcrumbPage,
   BreadcrumbSeparator,
-} from "@odentia/ui"
+} from "@shared/ui"
 import { Link } from "@tanstack/react-router"
 
 /**

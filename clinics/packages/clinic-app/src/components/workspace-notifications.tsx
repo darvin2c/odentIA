@@ -1,5 +1,5 @@
-import { Button, DrawerDescription, DrawerTitle, ScrollArea } from "@odentia/ui"
-import { EmptyState, LoadingState, useHeaderCompact } from "@odentia/ui-patterns"
+import { Button, DrawerDescription, DrawerTitle, ScrollArea } from "@shared/ui"
+import { EmptyState, LoadingState, useHeaderCompact } from "@shared/ui-patterns"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { Link } from "@tanstack/react-router"
 import { Bell } from "lucide-react"

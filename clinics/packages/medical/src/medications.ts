@@ -8,7 +8,7 @@ import {
   medicationAllergens,
   NON_DRUG_ALLERGENS,
   normalizeDrugText,
-} from "@odentia/clinical"
+} from "@clinics/clinical"
 
 /**
  * Lo que más se receta en medicina general, familiar, interna, pediatría y

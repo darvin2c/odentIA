@@ -1,8 +1,8 @@
 import { randomUUID } from "node:crypto"
-import { type Db, withOrgContext } from "@odentia/db"
-import { appointment, scheduleRoom } from "@odentia/db/schema/agenda"
-import { member, user } from "@odentia/db/schema/auth"
-import { automationConsent, automationJob, automationRule } from "@odentia/db/schema/automation"
+import { type Db, withOrgContext } from "@clinics/db"
+import { appointment, scheduleRoom } from "@clinics/db/schema/agenda"
+import { member, user } from "@clinics/db/schema/auth"
+import { automationConsent, automationJob, automationRule } from "@clinics/db/schema/automation"
 import {
   appointmentPlanItem,
   clinicalFollowUp,
@@ -15,9 +15,9 @@ import {
   treatmentBudgetOption,
   treatmentPlan,
   treatmentPlanItem,
-} from "@odentia/db/schema/clinical"
-import { agentConfig, crmTask, } from "@odentia/db/schema/crm"
-import { branch } from "@odentia/db/schema/org"
+} from "@clinics/db/schema/clinical"
+import { agentConfig, crmTask, } from "@clinics/db/schema/crm"
+import { branch } from "@clinics/db/schema/org"
 import { and, eq } from "drizzle-orm"
 import { describe, expect, it } from "vitest"
 import { ADMIN_LINES, flowOf } from "./admin-lines.js"

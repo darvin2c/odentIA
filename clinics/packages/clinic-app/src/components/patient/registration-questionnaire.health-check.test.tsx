@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { DEFAULT_REGISTRATION_CONFIG, type RegistrationAnswers } from "@odentia/clinical"
+import { DEFAULT_REGISTRATION_CONFIG, type RegistrationAnswers } from "@clinics/clinical"
 import { act } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { afterEach, beforeEach, describe, expect, it } from "vitest"

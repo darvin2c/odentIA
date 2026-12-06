@@ -16,20 +16,20 @@
  * del remitente.
  */
 
-import { type ClinicalProduct, isClinicalProduct, productWords } from "@odentia/clinical"
-import type { Db } from "@odentia/db"
+import { type ClinicalProduct, isClinicalProduct, productWords } from "@clinics/clinical"
+import type { Db } from "@clinics/db"
 import {
   SAAS_INBOUND_EMAIL_APPS,
   type SaasInboundEmailApp,
   type SaasInboundMailbox,
-} from "@odentia/db/schema/admin-arm"
+} from "@clinics/db/schema/admin-arm"
 import {
   adminStaff,
   STAFF_MAIL_LOCAL_PATTERN,
   STAFF_MAIL_RESERVED,
-} from "@odentia/db/schema/admin-core"
-import { user } from "@odentia/db/schema/auth"
-import { type MailBrand, mailBrandName } from "@odentia/mail"
+} from "@clinics/db/schema/admin-core"
+import { user } from "@clinics/db/schema/auth"
+import { type MailBrand, mailBrandName } from "@shared/mail"
 import { and, eq, isNotNull, isNull, ne } from "drizzle-orm"
 import { z } from "zod"
 import { type AdminActor, withAdminStaffLock, writeAdminAudit } from "./admin-core.js"

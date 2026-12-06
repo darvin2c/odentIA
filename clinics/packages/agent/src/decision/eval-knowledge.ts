@@ -4,13 +4,13 @@
  * cuántas se equivoca diciendo estar seguro. Ejemplos escritos por el equipo
  * (nunca mensajes reales de pacientes sin autorización). Uso:
  *
- *   pnpm --filter @odentia/agent eval:knowledge -- --provider=fake|baseline|jev [--file=eval/conocimiento-banco.json]
+ *   pnpm --filter @clinics/agent eval:knowledge -- --provider=fake|baseline|jev [--file=eval/conocimiento-banco.json]
  *
  * El resultado es evidencia de este banco, no un benchmark del proveedor.
  */
 import { readFileSync } from "node:fs"
 import { resolve } from "node:path"
-import { agentTextsFor, type KnowledgeEntryItem } from "@odentia/services"
+import { agentTextsFor, type KnowledgeEntryItem } from "@clinics/services"
 import { platformLlmFromEnv, resolveLlmSpec } from "../llm.js"
 import { createDecisionModel, type DecisionProvider } from "./index.js"
 import { knowledgeCandidates, knowledgeQuestion, readKnowledgeSelection } from "./knowledge.js"

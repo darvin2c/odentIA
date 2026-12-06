@@ -8,13 +8,13 @@ process.env.DOCKER_HOST ??= "unix:///mnt/wsl/podman-sockets/odentia.sock"
 import { BaseChatModel } from "@langchain/core/language_models/chat_models"
 import { AIMessage, type BaseMessage } from "@langchain/core/messages"
 import type { ChatResult } from "@langchain/core/outputs"
-import { telegramBotApiAdapter } from "@odentia/channels"
-import { createAppDb, createOwnerDb, type Db, withOrgContext } from "@odentia/db"
-import { agentDecisionLog } from "@odentia/db/schema/agent"
-import { serviceCatalog } from "@odentia/db/schema/clinical"
-import { conversation, message } from "@odentia/db/schema/crm"
-import { opportunity } from "@odentia/db/schema/opportunities"
-import { branch } from "@odentia/db/schema/org"
+import { telegramBotApiAdapter } from "@shared/channels"
+import { createAppDb, createOwnerDb, type Db, withOrgContext } from "@clinics/db"
+import { agentDecisionLog } from "@clinics/db/schema/agent"
+import { serviceCatalog } from "@clinics/db/schema/clinical"
+import { conversation, message } from "@clinics/db/schema/crm"
+import { opportunity } from "@clinics/db/schema/opportunities"
+import { branch } from "@clinics/db/schema/org"
 import {
   createConnection,
   GENERAL_PERMISSION_NO,
@@ -29,7 +29,7 @@ import {
   sendOutbound,
   upsertAgentConfig,
   librarySpecialtyIds,
-} from "@odentia/services"
+} from "@clinics/services"
 import { and, asc, eq, sql } from "drizzle-orm"
 import { migrate } from "drizzle-orm/postgres-js/migrator"
 import { GenericContainer, type StartedTestContainer, Wait } from "testcontainers"

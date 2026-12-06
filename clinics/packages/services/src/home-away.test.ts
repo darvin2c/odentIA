@@ -3,10 +3,10 @@
  * que hicieron los agentes desde la visita anterior, con lo que cada rol ve.
  */
 import { randomUUID } from "node:crypto"
-import { type Db, withOrgContext } from "@odentia/db"
-import { appointment, scheduleRoom } from "@odentia/db/schema/agenda"
-import { user } from "@odentia/db/schema/auth"
-import { branch } from "@odentia/db/schema/org"
+import { type Db, withOrgContext } from "@clinics/db"
+import { appointment, scheduleRoom } from "@clinics/db/schema/agenda"
+import { user } from "@clinics/db/schema/auth"
+import { branch } from "@clinics/db/schema/org"
 import { describe, expect, it } from "vitest"
 import { recordHomeVisit } from "./home-away.js"
 import { nextPatientNumber } from "./patients.js"

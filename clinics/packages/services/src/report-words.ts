@@ -5,7 +5,7 @@
  * 2026», «del 10 al 25 de septiembre»), para que la respuesta y la pantalla
  * digan lo mismo con las mismas palabras.
  */
-import { formatMoney } from "@odentia/clinical"
+import { formatMoney } from "@clinics/clinical"
 import type { ReportSpan, YearMonth } from "./report-periods.js"
 
 function lower(text: string, locale: string): string {

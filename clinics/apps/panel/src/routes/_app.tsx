@@ -1,11 +1,11 @@
-import { AccessLinkPasswordGate, Brand, LegalGate, PersonAvatar, SideDockProvider, SideDockSlot } from "@odentia/ui-patterns"
+import { AccessLinkPasswordGate, Brand, LegalGate, PersonAvatar, SideDockProvider, SideDockSlot } from "@shared/ui-patterns"
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
-} from "@odentia/ui"
+} from "@shared/ui"
 import { createFileRoute, getRouteApi, Link as RouterLink, Outlet, useNavigate, useRouterState } from "@tanstack/react-router"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { ChevronLeft, CircleHelp, KeyRound, LogOut, ShieldCheck, UserRound } from "lucide-react"

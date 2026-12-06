@@ -18,9 +18,9 @@ import {
   DOSE_UNITS,
   type DoseUnit,
   MEDICATION_FREQUENCIES,
-  MEDICATION_FREQUENCY_LABELS, type MedicationFrequency, FAMILY_KINSHIP_LABELS, kinshipFromWords, everydayConditionOf, frequencyCodeOf } from "@odentia/clinical"
-import { Button, Input } from "@odentia/ui"
-import { PastDateInput, withForm } from "@odentia/ui-patterns"
+  MEDICATION_FREQUENCY_LABELS, type MedicationFrequency, FAMILY_KINSHIP_LABELS, kinshipFromWords, everydayConditionOf, frequencyCodeOf } from "@clinics/clinical"
+import { Button, Input } from "@shared/ui"
+import { PastDateInput, withForm } from "@shared/ui-patterns"
 import { formOptions } from "@tanstack/react-form"
 import { CONDITION_STATUS_LABELS, HEALTH_REVIEW_LABELS, type HealthReviewState } from "../../lib/patients"
 import { ChoiceButtons } from "../choice-buttons"

@@ -1,5 +1,5 @@
-import { type DentalCountryProfile, dentalProfileFor } from "@odentia/dental"
-import type { Db } from "@odentia/db"
+import { type DentalCountryProfile, dentalProfileFor } from "@clinics/dental"
+import type { Db } from "@clinics/db"
 import { findOrgCountry } from "../locale.js"
 
 /**

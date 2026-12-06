@@ -1,17 +1,17 @@
 import { createHash, randomUUID } from "node:crypto"
-import type { AccountState, AppEvent } from "@odentia/contract"
-import { isSigningSecret } from "@odentia/contract/signing"
-import type { Db } from "@odentia/db"
+import type { AccountState, AppEvent } from "@shared/contract"
+import { isSigningSecret } from "@shared/contract/signing"
+import type { Db } from "@clinics/db"
 import {
   appContractMessage,
   SAAS_ACCOUNT_EXTERNAL_APPS,
   type SaasAccountExternalApp,
   saasAccount,
-} from "@odentia/db/schema/admin-accounts"
-import { supportCase, supportMessage } from "@odentia/db/schema/admin-support"
-import { user } from "@odentia/db/schema/auth"
-import { auditEvent } from "@odentia/db/schema/org"
-import { saasAction, saasPlan, saasSubscription } from "@odentia/db/schema/saas-billing"
+} from "@clinics/db/schema/admin-accounts"
+import { supportCase, supportMessage } from "@clinics/db/schema/admin-support"
+import { user } from "@clinics/db/schema/auth"
+import { auditEvent } from "@clinics/db/schema/org"
+import { saasAction, saasPlan, saasSubscription } from "@clinics/db/schema/saas-billing"
 import { and, asc, desc, eq, inArray, isNull, sql } from "drizzle-orm"
 import { openSupportCaseFromHelp } from "./admin-support.js"
 import { type ExternalAccount, externalAccountOf, toExternalAccount } from "./app-accounts.js"

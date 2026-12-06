@@ -7,9 +7,9 @@
  * combinaciones que nadie arma.
  */
 
-import { BUDGET_OPTIONS_MAX } from "@odentia/clinical"
-import type { Db } from "@odentia/db"
-import { treatmentPlanItem } from "@odentia/db/schema/clinical"
+import { BUDGET_OPTIONS_MAX } from "@clinics/clinical"
+import type { Db } from "@clinics/db"
+import { treatmentPlanItem } from "@clinics/db/schema/clinical"
 import { and, eq } from "drizzle-orm"
 import {
   addBudgetItems,

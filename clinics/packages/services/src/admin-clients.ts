@@ -1,6 +1,6 @@
-import { ORG_ROLES, type OrgRole, roleLabel } from "@odentia/auth/permissions"
-import { CLINICAL_PRODUCTS, type ClinicalProduct, isClinicalProduct } from "@odentia/clinical"
-import type { Db } from "@odentia/db"
+import { ORG_ROLES, type OrgRole, roleLabel } from "@clinics/auth/permissions"
+import { CLINICAL_PRODUCTS, type ClinicalProduct, isClinicalProduct } from "@clinics/clinical"
+import type { Db } from "@clinics/db"
 import {
   kairosAiUsage,
   kairosItem,
@@ -31,19 +31,19 @@ import {
   saasProposal,
   saasTask,
   saasWebContact,
-} from "@odentia/db/schema/admin-arm"
-import { adminAudit, adminStaff } from "@odentia/db/schema/admin-core"
-import { saasDemo } from "@odentia/db/schema/admin-demos"
-import { supportCase } from "@odentia/db/schema/admin-support"
-import { member, organization, user } from "@odentia/db/schema/auth"
-import { orgProfile } from "@odentia/db/schema/org"
+} from "@clinics/db/schema/admin-arm"
+import { adminAudit, adminStaff } from "@clinics/db/schema/admin-core"
+import { saasDemo } from "@clinics/db/schema/admin-demos"
+import { supportCase } from "@clinics/db/schema/admin-support"
+import { member, organization, user } from "@clinics/db/schema/auth"
+import { orgProfile } from "@clinics/db/schema/org"
 import {
   saasFollowUp,
   saasPayment,
   saasSeller,
   saasSubscription,
   saasWaitlistRequest,
-} from "@odentia/db/schema/saas-billing"
+} from "@clinics/db/schema/saas-billing"
 import {
   and,
   asc,

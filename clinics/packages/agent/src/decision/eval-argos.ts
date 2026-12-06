@@ -4,7 +4,7 @@
  * fila, ChatGPT 6 escribe la consulta, la base la corre con la llave del rol)
  * sobre la base de desarrollo con su semilla. Uso:
  *
- *   pnpm --filter @odentia/agent eval:argos -- --file=eval/argos-holdout.json [--golden=respuestas.json --role=owner --org=seed-org-dental-smile --json=salida.json --only=r1,r6]
+ *   pnpm --filter @clinics/agent eval:argos -- --file=eval/argos-holdout.json [--golden=respuestas.json --role=owner --org=seed-org-dental-smile --json=salida.json --only=r1,r6]
  *
  *   Con ARGOS_RAZONAMIENTO=none|low|medium|high cambia cuánto piensa el modelo antes de escribir
  *   (sin ella, lo de la pantalla: `ARGOS_REASONING`). Con ARGOS_MODELO=deepseek-flash|deepseek-v4-pro (y
@@ -24,8 +24,8 @@
 import { readFileSync, writeFileSync } from "node:fs"
 import { ChatOpenAI } from "@langchain/openai"
 import { resolve } from "node:path"
-import { createAppDb, withOrgContext } from "@odentia/db"
-import { type AiUsageEntry, knownCostMicros, secretsKeyFromEnv } from "@odentia/services"
+import { createAppDb, withOrgContext } from "@clinics/db"
+import { type AiUsageEntry, knownCostMicros, secretsKeyFromEnv } from "@clinics/services"
 import { sql } from "drizzle-orm"
 import { withAiMeter } from "../ai-usage.js"
 import { ARGOS_REASONING, ARGOS_UNREADABLE, type ArgosAskResult, type ArgosDeps, askArgos } from "../argos.js"

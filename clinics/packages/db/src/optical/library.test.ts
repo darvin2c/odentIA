@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs"
 import { join } from "node:path"
 import { TextDecoder } from "node:util"
-import { OPTICAL_SERVICE_KIND_KEYS } from "@odentia/optical"
+import { OPTICAL_SERVICE_KIND_KEYS } from "@clinics/optical"
 import { expect, it } from "vitest"
 import { splitHead } from "../procedure-codes.js"
 

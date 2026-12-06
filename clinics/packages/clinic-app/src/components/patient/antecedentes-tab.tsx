@@ -6,7 +6,7 @@ import {
   isChildAge,
   pregnancyRecordOf,
   type PregnancyToday,
-} from "@odentia/clinical"
+} from "@clinics/clinical"
 import {
   Badge,
   Button,
@@ -26,7 +26,7 @@ import {
   SelectItem,
   SelectTrigger,
   SelectValue,
-} from "@odentia/ui"
+} from "@shared/ui"
 import {
   EmptyState,
   ErrorState,
@@ -35,7 +35,7 @@ import {
   useDraftSaved,
   useFormSurface,
   SkeletonRegion,
-} from "@odentia/ui-patterns"
+} from "@shared/ui-patterns"
 import { useStore } from "@tanstack/react-form"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { ChevronDown, HeartPulse } from "lucide-react"

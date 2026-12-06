@@ -1,4 +1,4 @@
-import { cn } from "@odentia/ui"
+import { cn } from "@shared/ui"
 import * as React from "react"
 import { useCloseGuard, useEscapeClose } from "../surface.js"
 import { type FormSecondaryAction, FormSurface } from "./form-surface.js"

@@ -17,7 +17,7 @@ import {
   type Vitals,
   vitalsErrors,
   vitalsWarnings,
-} from "@odentia/clinical"
+} from "@clinics/clinical"
 import { clinicToday } from "../../lib/inventory"
 import {
   Button,
@@ -34,7 +34,7 @@ import {
   Input,
   Textarea,
   toast,
-} from "@odentia/ui"
+} from "@shared/ui"
 import {
   addDays,
   clearSubmitErrors,
@@ -51,7 +51,7 @@ import {
   useFormSubmitError,
   useIconSidebarWhileMounted,
   zonedDateOf,
-} from "@odentia/ui-patterns"
+} from "@shared/ui-patterns"
 import { useStore } from "@tanstack/react-form"
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query"
 import { useNavigate } from "@tanstack/react-router"

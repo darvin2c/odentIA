@@ -1,6 +1,6 @@
 /** Embudo (`routes/_app/pipeline.tsx`): filtros, columnas y tarjetas, con sus nombres reales. */
-import { ScrollArea, Skeleton } from "@odentia/ui"
-import { DataTableSkeleton } from "@odentia/ui-patterns"
+import { ScrollArea, Skeleton } from "@shared/ui"
+import { DataTableSkeleton } from "@shared/ui-patterns"
 import { useSearch } from "@tanstack/react-router"
 import { useIsAdmin } from "../../lib/session"
 import { ControlSkeleton, PageLoading, ProductFilterSkeleton, TextSm, TextXs } from "./page-loading"

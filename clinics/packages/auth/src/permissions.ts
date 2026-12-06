@@ -38,7 +38,7 @@
  * Rol o permiso desconocido siempre deniega, incluso para owner/admin.
  */
 
-import { BASE_PRODUCT, type ClinicalProduct, productWords } from "@odentia/clinical";
+import { BASE_PRODUCT, type ClinicalProduct, productWords } from "@clinics/clinical";
 
 /** Roles de membresía de la organización. */
 export const ORG_ROLES = ["owner", "admin", "reception", "clinician", "cashier", "sales", "workshop", "member"] as const;

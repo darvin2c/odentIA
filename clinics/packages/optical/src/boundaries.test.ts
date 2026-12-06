@@ -11,7 +11,7 @@ import { describe, expect, it } from "vitest"
 
 const ROOT = join(import.meta.dirname, "..", "..", "..", "..")
 const IMPORTS_OPTICAL =
-  /from "@odentia\/optical"|import\("@odentia\/optical"\)|from "(\.\.?\/)+optical\/|from "@odentia\/services\/optical"/
+  /from "@clinics\/optical"|import\("@clinics\/optical"\)|from "(\.\.?\/)+optical\/|from "@clinics\/services\/optical"/
 
 /** Carpetas comunes y las apps de odentIA y latidIA: ninguno de sus archivos importa lo óptico. */
 const OUTSIDE = [

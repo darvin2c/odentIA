@@ -1,4 +1,4 @@
-import { type Db, withOrgContext } from "@odentia/db"
+import { type Db, withOrgContext } from "@clinics/db"
 import {
   asksPriceOrAvailability,
   identifyAskedService,
@@ -6,7 +6,7 @@ import {
   noteServiceInterest,
   recordAgentDecision,
   type ServiceInterestOutcome,
-} from "@odentia/services"
+} from "@clinics/services"
 import { DecisionError, type DecisionModel, type DecisionQuestion } from "./decision/port.js"
 
 /**

@@ -3,7 +3,7 @@
  * «Mis honorarios» (lo que me corresponde, de qué sale y los meses anteriores)
  * y el mes de toda la clínica (una fila por profesional).
  */
-import { Skeleton } from "@odentia/ui"
+import { Skeleton } from "@shared/ui"
 import { ChevronRight } from "lucide-react"
 
 const LINES = [

@@ -1,5 +1,5 @@
-import { DOC_TYPE_LABELS, type IdentityDocType } from "@odentia/clinical"
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@odentia/ui"
+import { DOC_TYPE_LABELS, type IdentityDocType } from "@clinics/clinical"
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@shared/ui"
 import { useId, useState } from "react"
 import { ChoiceButtons } from "../choice-buttons"
 

@@ -1,4 +1,4 @@
-import { Button } from "@odentia/ui"
+import { Button } from "@shared/ui"
 import type { Meta, StoryObj } from "@storybook/react"
 import { getCoreRowModel, useReactTable } from "@tanstack/react-table"
 import { useState } from "react"

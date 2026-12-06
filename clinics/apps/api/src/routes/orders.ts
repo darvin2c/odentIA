@@ -1,4 +1,4 @@
-import { withOrgContext } from "@odentia/db"
+import { withOrgContext } from "@clinics/db"
 import {
   JOB_ORDER_LINE_KINDS,
   JOB_ORDER_STEPS,
@@ -11,7 +11,7 @@ import {
   saleReferencesOf,
   sendOrderReadyNotice,
   voidJobOrder,
-} from "@odentia/services"
+} from "@clinics/services"
 import type { Context } from "hono"
 import { Hono } from "hono"
 import { z } from "zod"

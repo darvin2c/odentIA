@@ -6,8 +6,8 @@ import {
   DropdownMenuItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
-} from "@odentia/ui"
-import { DetailDrawer } from "@odentia/ui-patterns"
+} from "@shared/ui"
+import { DetailDrawer } from "@shared/ui-patterns"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { Check, MoreHorizontal } from "lucide-react"
 import { useState } from "react"

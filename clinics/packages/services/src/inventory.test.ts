@@ -13,14 +13,14 @@
  * - El aviso de lo que llegó va a quien lleva las compras, no a quien lo registró.
  * - El tipo de documento del proveedor es un código de la lista del país.
  */
-import type { Db } from "@odentia/db"
+import type { Db } from "@clinics/db"
 import { randomUUID } from "node:crypto"
-import { withOrgContext } from "@odentia/db"
-import { encounter } from "@odentia/db/schema/clinical"
-import { member, user } from "@odentia/db/schema/auth"
-import { purchaseOrderLine, stockMovement, supplier as supplierTable } from "@odentia/db/schema/inventory"
-import { branch, orgProfile } from "@odentia/db/schema/org"
-import { workspaceNotification } from "@odentia/db/schema/workspace"
+import { withOrgContext } from "@clinics/db"
+import { encounter } from "@clinics/db/schema/clinical"
+import { member, user } from "@clinics/db/schema/auth"
+import { purchaseOrderLine, stockMovement, supplier as supplierTable } from "@clinics/db/schema/inventory"
+import { branch, orgProfile } from "@clinics/db/schema/org"
+import { workspaceNotification } from "@clinics/db/schema/workspace"
 import { and, eq, like } from "drizzle-orm"
 import { expect, it } from "vitest"
 import { describeAuditEvent } from "./audit-words.js"

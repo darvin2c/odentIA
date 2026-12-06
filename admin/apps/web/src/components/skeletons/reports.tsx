@@ -2,7 +2,7 @@
  * Reportes (`routes/_app/reports.tsx`, solo Administración): las pestañas
  * reales, las cifras con su título y los gráficos por llegar.
  */
-import { Skeleton } from "@odentia/ui"
+import { Skeleton } from "@shared/ui"
 import { ControlSkeleton, KpiSkeleton, PageLoading, TextBase, TextSm } from "./page-loading"
 
 export const REPORTS_TITLE = "Reportes"

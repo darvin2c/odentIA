@@ -304,6 +304,35 @@ describe("la política de la tienda", () => {
   })
 })
 
+describe("el texto de las páginas de la tienda en línea", () => {
+  it("lo corrige la persona con permiso, queda suyo, y avisa cuando la política cambia", async () => {
+    const pages = {
+      returns: [
+        { kind: "h", text: "Compra tranquila" },
+        { kind: "p", text: "Tienes **7 días** para cambiarlo." },
+      ],
+      warranty: [{ kind: "p", text: "Si te llegó fallado, te lo resolvemos." }],
+    }
+    expect((await call("lucia", "PUT", `${base}/return-policy/pages`, pages)).status).toBe(403)
+    const saved = await call("rosa", "PUT", `${base}/return-policy/pages`, pages)
+    expect(saved.status).toBe(200)
+    expect(saved.json.pages).toMatchObject({ current: true, ai: false, text: { by: "person" } })
+    expect(saved.json.pages.text.returns).toEqual(pages.returns)
+    // Sin IA, «Escribir de nuevo» lo dice y no borra lo suyo.
+    const write = await call("rosa", "POST", `${base}/return-policy/pages/write`)
+    expect(write.status).toBe(503)
+    // Otra política: el texto sigue siendo suyo, pero ya no es de la de hoy.
+    const policy = (await call("rosa", "GET", `${base}/return-policy`)).json.policy
+    await putPolicy("rosa", { ...policy, exchangeDays: policy.exchangeDays + 1 })
+    const after = (await call("rosa", "GET", `${base}/return-policy`)).json.pages
+    expect(after).toMatchObject({ current: false, text: { by: "person" } })
+    await putPolicy("rosa", policy)
+    // Un texto con enlaces o demasiado largo no se guarda.
+    const long = { ...pages, warranty: [{ kind: "p", text: "x".repeat(701) }] }
+    expect((await call("rosa", "PUT", `${base}/return-policy/pages`, long)).status).toBe(400)
+  })
+})
+
 describe("la garantía: una sola cuenta, copiada en la línea vendida (tablero 04)", () => {
   /** Un producto con una sola variante y diez en stock; su garantía, si se pide. */
   async function made(name: string, warranty?: Json) {

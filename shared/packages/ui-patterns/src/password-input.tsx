@@ -1,4 +1,4 @@
-import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from "@odentia/ui"
+import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from "@shared/ui"
 import { Check, Circle, Eye, EyeOff, LoaderCircle, X } from "lucide-react"
 import { type KeyboardEvent, useState } from "react"
 

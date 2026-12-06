@@ -6,10 +6,10 @@
  * presupuesto (clave `presupuesto-llamar:<id>`), que se reprograma si vuelve a no contestar y
  * se cierra sola cuando se anota su respuesta (`settleBudgetCallback`).
  */
-import type { Db } from "@odentia/db"
-import { patient, treatmentBudget } from "@odentia/db/schema/clinical"
-import { crmTask } from "@odentia/db/schema/crm"
-import { auditEvent } from "@odentia/db/schema/org"
+import type { Db } from "@clinics/db"
+import { patient, treatmentBudget } from "@clinics/db/schema/clinical"
+import { crmTask } from "@clinics/db/schema/crm"
+import { auditEvent } from "@clinics/db/schema/org"
 import { and, eq, sql } from "drizzle-orm"
 import { budgetAwaitsAnswer } from "./budget-awaiting.js"
 import { invalidField, notFound, ServiceError } from "./errors.js"

@@ -9,9 +9,9 @@
  * la persona (`entity_id` = id del paciente). Vale para la invitación que
  * manda el agente y para la que anota quien la llamó o habló en persona.
  */
-import type { Db } from "@odentia/db"
-import { patient } from "@odentia/db/schema/clinical"
-import { auditEvent } from "@odentia/db/schema/org"
+import type { Db } from "@clinics/db"
+import { patient } from "@clinics/db/schema/clinical"
+import { auditEvent } from "@clinics/db/schema/org"
 import { and, eq, sql } from "drizzle-orm"
 import { notFound } from "./errors.js"
 import { productHooks } from "./products.js"

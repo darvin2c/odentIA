@@ -3,7 +3,7 @@ import { removeWithUndo, settleRemovals, UNDO_MS } from "./pending-removal"
 import { viewerTitle } from "./photo-viewer"
 
 const toastMock = vi.hoisted(() => vi.fn())
-vi.mock("@odentia/ui", () => ({ toast: toastMock }))
+vi.mock("@shared/ui", () => ({ toast: toastMock }))
 
 describe("quitar una foto con «Deshacer»", () => {
   beforeEach(() => {

@@ -8,7 +8,7 @@ import {
   type RegistrationAnswers,
   type RegistrationContactInput,
   validateRegistrationAnswers,
-} from "@odentia/clinical"
+} from "@clinics/clinical"
 import {
   Button,
   cn,
@@ -22,7 +22,7 @@ import {
   Skeleton,
   Spinner,
   toast,
-} from "@odentia/ui"
+} from "@shared/ui"
 import {
   BirthDateInput,
   FormDrawer,
@@ -32,7 +32,7 @@ import {
   useAppForm,
   useFormSurface,
   useDraftSaved,
-} from "@odentia/ui-patterns"
+} from "@shared/ui-patterns"
 import { useStore } from "@tanstack/react-form"
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { useNavigate } from "@tanstack/react-router"

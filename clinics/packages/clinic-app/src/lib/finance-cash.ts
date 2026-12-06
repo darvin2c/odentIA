@@ -5,12 +5,12 @@
  * de la sede. Los tipos replican lo que serializa el servidor
  * (`packages/services/src/finance.ts`); el servidor valida permisos e importes.
  *
- * Dinero con `@odentia/clinical`; moneda, formato y zona siempre de la clínica
+ * Dinero con `@clinics/clinical`; moneda, formato y zona siempre de la clínica
  * o la sede. Aquí no hay país, moneda ni medio de pago escritos.
  */
 import type { PurchaseBalance, PurchasesToPay } from "./reports"
-import { currencyWord, expenseCategoryWord, parseMoney, upperFirst } from "@odentia/clinical"
-import { minutesToInstant, normalizeSearchText, zonedDateOf } from "@odentia/ui-patterns"
+import { currencyWord, expenseCategoryWord, parseMoney, upperFirst } from "@clinics/clinical"
+import { minutesToInstant, normalizeSearchText, zonedDateOf } from "@shared/ui-patterns"
 import { type QueryClient, useQuery } from "@tanstack/react-query"
 import { useEffect, useState } from "react"
 import { ApiError, apiDownload, apiFetch } from "./api"

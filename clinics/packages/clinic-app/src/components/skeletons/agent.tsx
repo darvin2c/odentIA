@@ -11,8 +11,8 @@
  * real: Sofi.
  */
 import { Link } from "@tanstack/react-router"
-import { Button, cn, ScrollArea, Skeleton, tabsListVariants, tabsTriggerClassName } from "@odentia/ui"
-import { AgentMark, AgentSurface, DataTableSkeleton, SideColumn, SideDockPortal, useDetailMode, useSideColumnWidth, useSideDock } from "@odentia/ui-patterns"
+import { Button, cn, ScrollArea, Skeleton, tabsListVariants, tabsTriggerClassName } from "@shared/ui"
+import { AgentMark, AgentSurface, DataTableSkeleton, SideColumn, SideDockPortal, useDetailMode, useSideColumnWidth, useSideDock } from "@shared/ui-patterns"
 import { ArrowRight, ChevronDown, ChevronRight, Lock } from "lucide-react"
 import type { ReactNode } from "react"
 import { useCan, usePermission } from "../../lib/crm"

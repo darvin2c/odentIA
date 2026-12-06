@@ -4,9 +4,9 @@
  * prueba.
  */
 import { createHmac } from "node:crypto"
-import type { ClinicalProduct } from "@odentia/clinical"
-import type { Db } from "@odentia/db"
-import { saasClient, saasClientContact } from "@odentia/db/schema/admin-arm"
+import type { ClinicalProduct } from "@clinics/clinical"
+import type { Db } from "@clinics/db"
+import { saasClient, saasClientContact } from "@clinics/db/schema/admin-arm"
 import { expect, type Locator, type Page } from "@playwright/test"
 import { hostUrl } from "./env"
 

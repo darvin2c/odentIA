@@ -7,7 +7,7 @@
  * Cada cifra es la misma consulta que su pestaña, calculada para varios tramos
  * a la vez (`spansSql`): el periodo, el anterior y los 12 meses de su línea.
  */
-import type { Db } from "@odentia/db"
+import type { Db } from "@clinics/db"
 import { sql } from "drizzle-orm"
 import { collectedByProfessional, collectedNetMany } from "./finance.js"
 import { OVERDUE_DAYS, valuedDebtSql } from "./report-debts.js"

@@ -5,7 +5,7 @@
  * la administración). Los códigos que llegan se leen como texto: uno nuevo del
  * servidor no rompe la pantalla, solo se dice con su palabra de respaldo.
  */
-import { CLINICAL_PRODUCTS } from "@odentia/clinical"
+import { CLINICAL_PRODUCTS } from "@clinics/clinical"
 import type { QueryClient } from "@tanstack/react-query"
 import { z } from "zod"
 import type { ClientListView, ClientStageName } from "../../lib/list-search"

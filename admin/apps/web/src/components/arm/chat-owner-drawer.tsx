@@ -7,14 +7,14 @@
  * clínica nueva («Nuevo cliente» con lo que se sabe) o «No es una clínica»,
  * que se deshace desde el aviso. «Mover a otra clínica» es el mismo buscador.
  */
-import { Button, toast } from "@odentia/ui"
+import { Button, toast } from "@shared/ui"
 import {
   common,
   FormDrawer,
   submitErrorMessage,
   useAppForm,
   useFormSurface,
-} from "@odentia/ui-patterns"
+} from "@shared/ui-patterns"
 import { useStore } from "@tanstack/react-form"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { ChevronRight } from "lucide-react"

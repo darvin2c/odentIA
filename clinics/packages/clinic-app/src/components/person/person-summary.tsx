@@ -1,5 +1,5 @@
-import { Alert, AlertDescription, AlertTitle, Button } from "@odentia/ui"
-import { internationalText, SkeletonRegion } from "@odentia/ui-patterns"
+import { Alert, AlertDescription, AlertTitle, Button } from "@shared/ui"
+import { internationalText, SkeletonRegion } from "@shared/ui-patterns"
 import { type UseQueryResult, useQuery, useQueryClient } from "@tanstack/react-query"
 import { useState } from "react"
 import { allergyName } from "../../lib/allergies"

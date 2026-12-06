@@ -7,9 +7,9 @@
  * un reintento no duplica, y la clave cambia al guardar. Cada error va en su
  * campo, también los del servidor («No alcanza…» en la cantidad).
  */
-import { unitFor } from "@odentia/clinical"
-import { Button, Collapsible, CollapsibleContent, CollapsibleTrigger, FieldDescription, FieldGroup, toast } from "@odentia/ui"
-import { DatePickerButton, FormDrawer, type ServerFieldMap, useAppForm, useFormSurface, withFieldGroup } from "@odentia/ui-patterns"
+import { unitFor } from "@clinics/clinical"
+import { Button, Collapsible, CollapsibleContent, CollapsibleTrigger, FieldDescription, FieldGroup, toast } from "@shared/ui"
+import { DatePickerButton, FormDrawer, type ServerFieldMap, useAppForm, useFormSurface, withFieldGroup } from "@shared/ui-patterns"
 import { useStore } from "@tanstack/react-form"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { ChevronDown } from "lucide-react"

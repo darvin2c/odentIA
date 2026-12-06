@@ -1,4 +1,4 @@
-import { Badge, Button, cn } from "@odentia/ui"
+import { Badge, Button, cn } from "@shared/ui"
 import { Camera, ImagePlus, Star } from "lucide-react"
 import { type ComponentProps, forwardRef, type ReactNode } from "react"
 import { MAX_PHOTOS } from "../lib/media"

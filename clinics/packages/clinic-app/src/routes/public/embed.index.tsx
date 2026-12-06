@@ -1,5 +1,5 @@
-import { Button, FieldLegend, FieldSet, ScrollArea } from "@odentia/ui"
-import { type ApiErrorShape, useAppForm, useFormSubmit, useFormSubmitError } from "@odentia/ui-patterns"
+import { Button, FieldLegend, FieldSet, ScrollArea } from "@shared/ui"
+import { type ApiErrorShape, useAppForm, useFormSubmit, useFormSubmitError } from "@shared/ui-patterns"
 import { useStore } from "@tanstack/react-form"
 import { createFileRoute } from "@tanstack/react-router"
 import { createIsomorphicFn } from "@tanstack/react-start"

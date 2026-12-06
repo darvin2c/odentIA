@@ -1,5 +1,5 @@
-import { adminStaff, twoFactor } from "@odentia/db/schema/admin-core"
-import { account } from "@odentia/db/schema/auth"
+import { adminStaff, twoFactor } from "@clinics/db/schema/admin-core"
+import { account } from "@clinics/db/schema/auth"
 import {
   ADMIN_FRESH_SESSION_MS,
   ADMIN_INVITATION_TTL_MS,
@@ -35,8 +35,8 @@ import {
   setStaffMeetingUrl,
   trustAdminDevice,
   writeAdminAudit,
-} from "@odentia/services"
-import { staffInvitationTemplate } from "@odentia/mail"
+} from "@clinics/services"
+import { staffInvitationTemplate } from "@shared/mail"
 import { and, eq } from "drizzle-orm"
 import { type Context, Hono, type Next } from "hono"
 import { z } from "zod"

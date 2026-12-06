@@ -2,7 +2,7 @@ import {
   createDevicePush,
   listenForInstall,
   registerAppWorker as registerWorker,
-} from "@odentia/ui-patterns"
+} from "@shared/ui-patterns"
 import { apiFetch } from "./api"
 
 /**
@@ -13,7 +13,7 @@ import { apiFetch } from "./api"
  * persona. Por eso el interruptor vive en «Avisos» de la clínica y dice «en
  * este equipo». El service worker (`public/sw.js`) no guarda nada en caché.
  *
- * Lo del navegador es de uso general (`device-push` de `@odentia/ui-patterns`,
+ * Lo del navegador es de uso general (`device-push` de `@shared/ui-patterns`,
  * que también usa gestorIA); aquí queda lo de la clínica: su API y el mensaje
  * de su service worker.
  */
@@ -30,7 +30,7 @@ export {
   pushSupport,
   subscribeInstall,
   subscribePermission,
-} from "@odentia/ui-patterns"
+} from "@shared/ui-patterns"
 
 const browser = typeof window !== "undefined"
 

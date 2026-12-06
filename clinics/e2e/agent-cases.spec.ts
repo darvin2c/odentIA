@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto"
-import { agentHandoff, agentProposal } from "@odentia/db/schema/agent"
-import { member, user } from "@odentia/db/schema/auth"
+import { agentHandoff, agentProposal } from "@clinics/db/schema/agent"
+import { member, user } from "@clinics/db/schema/auth"
 import type { Page } from "@playwright/test"
 import { and, eq } from "drizzle-orm"
 import { simulateTelegramInbound } from "./channels"

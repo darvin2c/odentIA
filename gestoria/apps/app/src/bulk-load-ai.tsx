@@ -1,5 +1,5 @@
-import { Button, toast } from "@odentia/ui"
-import { AiSuggestion, PageNotice } from "@odentia/ui-patterns"
+import { Button, toast } from "@shared/ui"
+import { AiSuggestion, PageNotice } from "@shared/ui-patterns"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { Sparkles } from "lucide-react"
 import { useState } from "react"

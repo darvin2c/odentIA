@@ -4,9 +4,9 @@ import {
   ALLERGY_REMOVAL_REASON_WORDS,
   ALLERGY_REMOVAL_REASONS,
   allergyRemovalReasonWords,
-} from "@odentia/clinical"
-import { Button, cn, Collapsible, CollapsibleContent, CollapsibleTrigger, toast } from "@odentia/ui"
-import { FormDrawer, RowActions, submitErrorMessage, useAppForm, useFormSurface } from "@odentia/ui-patterns"
+} from "@clinics/clinical"
+import { Button, cn, Collapsible, CollapsibleContent, CollapsibleTrigger, toast } from "@shared/ui"
+import { FormDrawer, RowActions, submitErrorMessage, useAppForm, useFormSurface } from "@shared/ui-patterns"
 import { type QueryClient, useMutation, useQueryClient } from "@tanstack/react-query"
 import { ChevronRight, Plus } from "lucide-react"
 import { useId, useState } from "react"

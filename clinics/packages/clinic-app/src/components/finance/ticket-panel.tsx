@@ -5,8 +5,8 @@
  * Caja y el buscador rápido sin saber de quién es. Desde Cobros, «Anterior» y
  * «Siguiente» recorren los tickets de la lista a la vista.
  */
-import { Button } from "@odentia/ui"
-import { DetailDrawer, ErrorState } from "@odentia/ui-patterns"
+import { Button } from "@shared/ui"
+import { DetailDrawer, ErrorState } from "@shared/ui-patterns"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { ChevronLeft, ChevronRight } from "lucide-react"
 import { TicketView, ticketDisplayNumber } from "./ticket-view"

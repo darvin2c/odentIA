@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto"
-import { withOrgContext } from "@odentia/db"
+import { withOrgContext } from "@clinics/db"
 import { expect, it } from "vitest"
 import { createContact } from "./contacts.js"
 import { createOpportunity, closeOpportunity, getOpportunitySummary, listOpportunities, moveOpportunity } from "./opportunities.js"

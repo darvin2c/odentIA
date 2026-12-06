@@ -1,4 +1,4 @@
-import { SEX_LABELS } from "@odentia/clinical"
+import { SEX_LABELS } from "@clinics/clinical"
 /** Palabras de la ficha: sexo, categorías de documento y anamnesis legible. */
 
 export function sexLabel(sex: string | null | undefined): string {

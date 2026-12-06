@@ -5,7 +5,7 @@ import {
   InputGroupAddon,
   InputGroupInput,
   InputGroupText,
-} from "@odentia/ui"
+} from "@shared/ui"
 import {
   CountrySelect,
   detectedTimeZone,
@@ -22,7 +22,7 @@ import {
   useFormSubmitError,
   WizardSteps,
   zonesForCountry,
-} from "@odentia/ui-patterns"
+} from "@shared/ui-patterns"
 import { useStore } from "@tanstack/react-form"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { createFileRoute, useNavigate, useSearch } from "@tanstack/react-router"

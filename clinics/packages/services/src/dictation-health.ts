@@ -18,11 +18,11 @@ import {
   normalizeDrugText,
   registrationAnswersSchema,
   whoWords,
-} from "@odentia/clinical"
+} from "@clinics/clinical"
 import { z } from "zod"
 
-// Lo usan también los turnos del repaso (`@odentia/agent`), que no dependen de `@odentia/clinical`.
-export { kinSaid } from "@odentia/clinical"
+// Lo usan también los turnos del repaso (`@clinics/agent`), que no dependen de `@clinics/clinical`.
+export { kinSaid } from "@clinics/clinical"
 import { groundHeard, heardVocabulary, plain } from "./dictation-heard.js"
 import { OPERATIONS, operationAgentSchema } from "./operation-fields.js"
 import type { DictationPrepared } from "./product-hooks.js"

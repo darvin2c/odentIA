@@ -7,7 +7,7 @@
  * Desde aquí se imprime, se envía al paciente, se devuelve (el paciente pide su
  * dinero o devuelve algo) y se anula el ticket (un error al cobrar), con motivo
  * (ADR 0068).
- * Dinero con `@odentia/clinical`; fecha y formato en la zona de la clínica.
+ * Dinero con `@clinics/clinical`; fecha y formato en la zona de la clínica.
  */
 import {
   currencyWord,
@@ -18,9 +18,9 @@ import {
   ticketTenderTitle,
   ticketUntaxedNote,
   moneyTotalsText,
-} from "@odentia/clinical"
-import { Badge, Button, buttonVariants, cn, Skeleton } from "@odentia/ui"
-import { FormDrawer, SubmitButton, useAppForm, useFormSurface } from "@odentia/ui-patterns"
+} from "@clinics/clinical"
+import { Badge, Button, buttonVariants, cn, Skeleton } from "@shared/ui"
+import { FormDrawer, SubmitButton, useAppForm, useFormSurface } from "@shared/ui-patterns"
 import { useMutation, useQuery } from "@tanstack/react-query"
 import { Link } from "@tanstack/react-router"
 import { Check, CreditCard, Printer } from "lucide-react"

@@ -4,7 +4,7 @@
  * compara al final con lo esperado. Puro: lo usan el corredor y su prueba.
  *
  * Lo que aplica el servidor (`saveDictationSegment`) se reproduce con sus funciones puras, las que
- * exporta `@odentia/services` en la rama que se mide: la consulta que se suma (`mergeNote`), la
+ * exporta `@clinics/services` en la rama que se mide: la consulta que se suma (`mergeNote`), la
  * corrección que exige su frase (`saidToCorrectNote`), «no que yo sepa» que no es «no tiene
  * alergias» (`doubtfulAllergy`), lo de su salud (`mergeHealth`, `prepareHealth`), el contexto de lo
  * guardado (`dictationContext`) y las fichas (`prepareFormAnswer`, `formDropNotices`…). Si la rama no
@@ -14,8 +14,8 @@
  * la base (el tarifario, la CIE-10 de la clínica, lo ya registrado del paciente) no se busca; la
  * propuesta queda como la devolvió Clío. No se simula confirmar ni lo que pasa al firmar.
  */
-import type { DictationDraft, DictationFormQuestion, ProductDictation } from "@odentia/services"
-import * as services from "@odentia/services"
+import type { DictationDraft, DictationFormQuestion, ProductDictation } from "@clinics/services"
+import * as services from "@clinics/services"
 
 type Payload = Record<string, unknown>
 

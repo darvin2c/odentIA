@@ -1,4 +1,4 @@
-import { Button } from "@odentia/ui"
+import { Button } from "@shared/ui"
 import { useEffect, useId, useRef, useState } from "react"
 import type { ConnectResult } from "../../../lib/whatsapp"
 import { FacebookSignupButton, useFacebookSignupAvailable } from "../../whatsapp/facebook-signup"

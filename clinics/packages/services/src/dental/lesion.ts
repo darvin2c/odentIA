@@ -6,7 +6,7 @@
  * lesión entera, no solo esa cara (QA del 9 nov: quedaba «Oclusal · Tratado» y
  * «Distal · Vigente» tras la endodoncia).
  */
-import type { Db } from "@odentia/db"
+import type { Db } from "@clinics/db"
 import { sql } from "drizzle-orm"
 
 /** Una cara de la lesión, sin anular. */

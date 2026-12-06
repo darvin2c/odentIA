@@ -7,11 +7,11 @@
  * problemas.
  */
 
-import { isWithoutDiseaseCode } from "@odentia/clinical"
-import type { Db } from "@odentia/db"
-import { user } from "@odentia/db/schema/auth"
-import { diagnosisCatalog, encounter, encounterDiagnosis } from "@odentia/db/schema/clinical"
-import { auditEvent } from "@odentia/db/schema/org"
+import { isWithoutDiseaseCode } from "@clinics/clinical"
+import type { Db } from "@clinics/db"
+import { user } from "@clinics/db/schema/auth"
+import { diagnosisCatalog, encounter, encounterDiagnosis } from "@clinics/db/schema/clinical"
+import { auditEvent } from "@clinics/db/schema/org"
 import { and, asc, desc, eq, isNull } from "drizzle-orm"
 import { DIAGNOSIS_TYPES } from "./clinical.js"
 import { resolveDiagnosisCode, wasDiagnosedBefore } from "./diagnosis-codes.js"

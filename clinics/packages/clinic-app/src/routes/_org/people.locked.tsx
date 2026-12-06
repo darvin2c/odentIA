@@ -1,5 +1,5 @@
-import { documentText } from "@odentia/clinical"
-import { EmptyState, PageHeader, PageShell, SkeletonRegion } from "@odentia/ui-patterns"
+import { documentText } from "@clinics/clinical"
+import { EmptyState, PageHeader, PageShell, SkeletonRegion } from "@shared/ui-patterns"
 import { useQuery } from "@tanstack/react-query"
 import { createFileRoute, Link } from "@tanstack/react-router"
 import { Lock } from "lucide-react"

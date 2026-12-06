@@ -1,4 +1,4 @@
-import type { SearchEmbedder } from "@odentia/services"
+import type { SearchEmbedder } from "@clinics/services"
 import { reportAiUse } from "./ai-usage.js"
 
 /**

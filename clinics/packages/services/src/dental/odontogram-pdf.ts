@@ -12,10 +12,10 @@
  *   FDI y los hallazgos en palabras, como la que se imprime hoy en esos países: sin
  *   gráfico oficial no se inventa uno.
  *
- * El gráfico sale de `@odentia/dental/odontogram-sheet`, el mismo que dibuja la pantalla.
+ * El gráfico sale de `@clinics/dental/odontogram-sheet`, el mismo que dibuja la pantalla.
  */
-import type { Db } from "@odentia/db"
-import { diagnosisCodeLabel, signerWords } from "@odentia/clinical"
+import type { Db } from "@clinics/db"
+import { diagnosisCodeLabel, signerWords } from "@clinics/clinical"
 import {
   conditionLabel,
   FDI_ADULT_ROWS,
@@ -26,14 +26,14 @@ import {
   surfaceLabel,
   toothNameOf,
   variantLabel,
-} from "@odentia/dental"
+} from "@clinics/dental"
 import {
   odontogramSheetScene,
   type SheetEntry,
   type SheetPoint,
   type SheetRow,
   type SheetShape,
-} from "@odentia/dental/odontogram-sheet"
+} from "@clinics/dental/odontogram-sheet"
 import {
   LineCapStyle,
   LineJoinStyle,

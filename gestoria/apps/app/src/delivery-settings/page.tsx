@@ -1,11 +1,11 @@
-import { Badge, Button } from "@odentia/ui"
+import { Badge, Button } from "@shared/ui"
 import {
   ConfirmDialog,
   EmptyState,
   ErrorState,
   LoadingState,
   submitErrorMessage,
-} from "@odentia/ui-patterns"
+} from "@shared/ui-patterns"
 import { useMutation } from "@tanstack/react-query"
 import { Bike, Info, Trash2 } from "lucide-react"
 import { useState } from "react"

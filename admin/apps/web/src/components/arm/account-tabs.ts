@@ -4,7 +4,7 @@
  * Cada pestaña pide sus propios datos; `isAdmin` solo refleja lo que el
  * servidor igual niega a Soporte.
  */
-import type { ClinicalProduct } from "@odentia/clinical"
+import type { ClinicalProduct } from "@clinics/clinical"
 
 export interface ClientTabProps {
   clientId: string

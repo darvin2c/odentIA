@@ -1,4 +1,4 @@
-import { archNeighbor } from "@odentia/dental/odontogram-arch"
+import { archNeighbor } from "@clinics/dental/odontogram-arch"
 import {
   canalPaths,
   crownPath,
@@ -11,14 +11,14 @@ import {
   pegCrownPath,
   postRootCenter,
   rootPaths,
-} from "@odentia/dental/tooth-front"
+} from "@clinics/dental/tooth-front"
 import {
   type FrontMarks,
   type FrontRowMark,
   frontMarksOf,
   frontRowMarksOf,
   type Paint,
-} from "@odentia/dental/tooth-front-marks"
+} from "@clinics/dental/tooth-front-marks"
 import { useId, useRef, useState } from "react"
 import type { OdontogramEntry } from "../../lib/dental/odontogram"
 import { useOdontogramNotation } from "./odontogram-notation"

@@ -15,7 +15,7 @@ import {
   SelectTrigger,
   SelectValue,
   useIsMobile,
-} from "@odentia/ui"
+} from "@shared/ui"
 import {
   ConfirmDialog,
   DatePickerButton,
@@ -27,7 +27,7 @@ import {
   useAppForm,
   useFormSubmitError,
   useFormSurface,
-} from "@odentia/ui-patterns"
+} from "@shared/ui-patterns"
 import { useStore } from "@tanstack/react-form"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { Link, useLocation } from "@tanstack/react-router"

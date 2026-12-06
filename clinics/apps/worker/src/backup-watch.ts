@@ -1,5 +1,5 @@
-import type { Db } from "@odentia/db"
-import { backupHealth, backupProblemWords, reportBackupProblem } from "@odentia/services"
+import type { Db } from "@clinics/db"
+import { backupHealth, backupProblemWords, reportBackupProblem } from "@clinics/services"
 
 /**
  * Revisa lo que anotó el servicio `backup` y, si el último falló o pasaron más

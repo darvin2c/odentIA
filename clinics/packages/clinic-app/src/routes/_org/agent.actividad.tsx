@@ -1,5 +1,5 @@
-import { Badge } from "@odentia/ui"
-import { EmptyState, PageHeader, PageShell, SkeletonRegion } from "@odentia/ui-patterns"
+import { Badge } from "@shared/ui"
+import { EmptyState, PageHeader, PageShell, SkeletonRegion } from "@shared/ui-patterns"
 import { useQuery } from "@tanstack/react-query"
 import { createFileRoute, Link } from "@tanstack/react-router"
 import { AgentTabs } from "../../components/agent-tabs"

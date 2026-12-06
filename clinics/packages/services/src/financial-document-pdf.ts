@@ -14,9 +14,9 @@ import {
   type TicketTender,
   ticketTenderTitle,
   ticketUntaxedNote,
-} from "@odentia/clinical"
-import type { Db } from "@odentia/db"
-import { contact } from "@odentia/db/schema/crm"
+} from "@clinics/clinical"
+import type { Db } from "@clinics/db"
+import { contact } from "@clinics/db/schema/crm"
 import { and, eq } from "drizzle-orm"
 import type { TicketTaxes } from "./clinic-taxes.js"
 import { loadFrozenDocumentClinic } from "./document-clinic.js"

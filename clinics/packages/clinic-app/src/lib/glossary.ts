@@ -1,4 +1,4 @@
-import { IMAGE_TYPE_LABELS, REPORT_STATUS_LABELS, SEX_LABELS } from "@odentia/clinical"
+import { IMAGE_TYPE_LABELS, REPORT_STATUS_LABELS, SEX_LABELS } from "@clinics/clinical"
 import { categoryLabel } from "../components/patient/document-labels"
 import { channelLabel } from "./channels"
 import {

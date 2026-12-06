@@ -6,7 +6,7 @@
  * teléfono, los mismos datos por día (`ScheduleTeamWeekList`).
  */
 
-import { cn } from "@odentia/ui"
+import { cn } from "@shared/ui"
 
 import { type DaySegment, formatSpan, freeMinutesOf } from "./occupancy.js"
 import { formatDateLong, formatDayShort, hourLabel } from "./time.js"

@@ -15,8 +15,8 @@ import {
   type PregnancyToday,
   saidNoWords,
   weeksWords,
-} from "@odentia/clinical"
-import type { Db } from "@odentia/db"
+} from "@clinics/clinical"
+import type { Db } from "@clinics/db"
 import { type DeclaredHealthGroup, ENTRY_DECLARED_KEYS, getPatientHealth, type PatientHealth } from "./clinical.js"
 import type { ProductInterview } from "./product-hooks.js"
 

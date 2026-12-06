@@ -1,4 +1,4 @@
-import { member } from "@odentia/db/schema/auth"
+import { member } from "@clinics/db/schema/auth"
 import { eq } from "drizzle-orm"
 import { tenant } from "./env"
 import { expect, test } from "./fixtures"

@@ -4,9 +4,9 @@
  * de la cita no la cobraba nadie; y el cierre decía «2 procedimientos» sin nombrarlos ni el total.
  */
 import { randomUUID } from "node:crypto"
-import { appointment } from "@odentia/db/schema/agenda"
-import { auditEvent, branch } from "@odentia/db/schema/org"
-import { clinicalFollowUp, encounter, encounterProcedure, patientCharge, serviceCatalog } from "@odentia/db/schema/clinical"
+import { appointment } from "@clinics/db/schema/agenda"
+import { auditEvent, branch } from "@clinics/db/schema/org"
+import { clinicalFollowUp, encounter, encounterProcedure, patientCharge, serviceCatalog } from "@clinics/db/schema/clinical"
 import { and, eq, isNull } from "drizzle-orm"
 import { expect, it } from "vitest"
 import { createRoom } from "./appointments.js"

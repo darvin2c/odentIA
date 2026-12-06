@@ -14,14 +14,14 @@ import {
   SelectValue,
   Textarea,
   toast,
-} from "@odentia/ui"
+} from "@shared/ui"
 import {
   FormDrawer,
   RadioChips,
   submitErrorMessage,
   useAppForm,
   useFormSurface,
-} from "@odentia/ui-patterns"
+} from "@shared/ui-patterns"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { ChevronRight, MessageCircleQuestion, Plus, Settings2, Trash2 } from "lucide-react"
 import { useEffect, useId, useRef, useState } from "react"

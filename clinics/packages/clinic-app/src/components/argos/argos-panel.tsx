@@ -8,8 +8,8 @@
  * «Descargar» y «Abrir…» los entrega el servidor; aquí solo se dibujan. La conversación vive en el panel mientras dura
  * la sesión (D4): el texto de las preguntas no se guarda (D2).
  */
-import { Badge, Button, buttonVariants, cn, InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput, InputGroupTextarea, ScrollArea, toast } from "@odentia/ui"
-import { AgentMark, BarList, ColumnChart, DetailDrawer, HELP_NAME, SubmitButton, submitErrorMessage, useAppForm, useFormSubmit } from "@odentia/ui-patterns"
+import { Badge, Button, buttonVariants, cn, InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput, InputGroupTextarea, ScrollArea, toast } from "@shared/ui"
+import { AgentMark, BarList, ColumnChart, DetailDrawer, HELP_NAME, SubmitButton, submitErrorMessage, useAppForm, useFormSubmit } from "@shared/ui-patterns"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { getRouteApi, Link } from "@tanstack/react-router"
 import { ArrowRight, Check, Download, LoaderCircle, Pin, Search } from "lucide-react"

@@ -1,4 +1,4 @@
-import { cn } from "@odentia/ui"
+import { cn } from "@shared/ui"
 
 export interface UsageMeterProps {
   /** Qué se mide: «Crédito del mes», «Tope por encima del crédito». */

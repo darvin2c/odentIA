@@ -16,8 +16,8 @@ import {
   EmptyTitle,
   Field,
   FieldLabel,
-} from "@odentia/ui"
-import { SkeletonRegion, ViewTabs, zonedDateOf } from "@odentia/ui-patterns"
+} from "@shared/ui"
+import { SkeletonRegion, ViewTabs, zonedDateOf } from "@shared/ui-patterns"
 import { TimelineItemsSkeleton } from "../skeletons/person-sections"
 import { useInfiniteQuery } from "@tanstack/react-query"
 import { ClipboardList, FileText, Image as ImageIcon } from "lucide-react"

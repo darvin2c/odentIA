@@ -3,8 +3,8 @@
  * Bandeja, de todos sus canales, las que esperan primero. Cada una se abre en su cajón, la misma
  * conversación de `/inbox`. Solo Administración (la Bandeja es suya).
  */
-import { Badge, Button } from "@odentia/ui"
-import { EmptyState, ErrorState, SkeletonRegion } from "@odentia/ui-patterns"
+import { Badge, Button } from "@shared/ui"
+import { EmptyState, ErrorState, SkeletonRegion } from "@shared/ui-patterns"
 import { Link } from "@tanstack/react-router"
 import { useState } from "react"
 import { useIsAdmin } from "../../lib/session"

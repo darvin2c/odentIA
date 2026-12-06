@@ -1,4 +1,4 @@
-import { withOrgContext } from "@odentia/db"
+import { withOrgContext } from "@clinics/db"
 import { sql } from "drizzle-orm"
 import { expect, it } from "vitest"
 import { addEncounterProcedure, voidEncounter, voidEncounterProcedure } from "./encounters.js"

@@ -1,8 +1,8 @@
 import { readFileSync } from "node:fs"
 import { resolve } from "node:path"
 import { fileURLToPath } from "node:url"
-import { canAccess, ORG_ROLES, type Permission } from "@odentia/auth/permissions"
-import { CLINICAL_PRODUCTS } from "@odentia/clinical"
+import { canAccess, ORG_ROLES, type Permission } from "@clinics/auth/permissions"
+import { CLINICAL_PRODUCTS } from "@clinics/clinical"
 import { describe, expect, it } from "vitest"
 import { describeHelpScreen, exactHelpOption } from "./help.js"
 import {

@@ -1,4 +1,4 @@
-import { clinicalProfileFor } from "@odentia/clinical"
+import { clinicalProfileFor } from "@clinics/clinical"
 import { describe, expect, it } from "vitest"
 import {
   orderMessage,

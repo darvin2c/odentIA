@@ -3,8 +3,8 @@
  * quien compró (un contacto o un nombre escrito) o nadie. Una sola regla para
  * la pantalla, el PDF, las listas de Finanzas y el buscador.
  */
-import { paymentTicket } from "@odentia/db/schema/clinical"
-import { contact } from "@odentia/db/schema/crm"
+import { paymentTicket } from "@clinics/db/schema/clinical"
+import { contact } from "@clinics/db/schema/crm"
 import { and, eq, type SQL, sql } from "drizzle-orm"
 import { alias } from "drizzle-orm/pg-core"
 import { patientPerson } from "./patient-identity.js"

@@ -5,8 +5,8 @@
  * Documentos); las de su fase (Venta, Alta o Uso, y Plan y pagos) aún no se
  * saben y van como huecos sin nombre.
  */
-import { cn, Skeleton } from "@odentia/ui"
-import { PageShell, SkeletonRegion } from "@odentia/ui-patterns"
+import { cn, Skeleton } from "@shared/ui"
+import { PageShell, SkeletonRegion } from "@shared/ui-patterns"
 import { useSearch } from "@tanstack/react-router"
 import type { JSX } from "react"
 import { useIsAdmin } from "../../lib/session"

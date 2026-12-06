@@ -9,7 +9,7 @@ import {
   Input,
   Textarea,
   toast,
-} from "@odentia/ui"
+} from "@shared/ui"
 import {
   createMemoryHistory,
   createRootRoute,

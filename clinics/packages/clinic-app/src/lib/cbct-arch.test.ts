@@ -1,4 +1,4 @@
-import { cbctDemoTeeth, generateCbctPhantom } from "@odentia/dental"
+import { cbctDemoTeeth, generateCbctPhantom } from "@clinics/dental"
 import { describe, expect, it } from "vitest"
 import {
   ARCH_BEYOND_MM,

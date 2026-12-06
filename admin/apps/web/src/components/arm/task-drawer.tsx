@@ -1,4 +1,4 @@
-import { toast } from "@odentia/ui"
+import { toast } from "@shared/ui"
 import {
   common,
   DatePickerButton,
@@ -6,7 +6,7 @@ import {
   TimeSelect,
   useAppForm,
   useFormSurface,
-} from "@odentia/ui-patterns"
+} from "@shared/ui-patterns"
 import { useStore } from "@tanstack/react-form"
 import { z } from "zod"
 import { useIsAdmin } from "../../lib/session"

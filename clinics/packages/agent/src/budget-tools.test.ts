@@ -10,13 +10,13 @@ import { randomUUID } from "node:crypto"
 import { BaseChatModel } from "@langchain/core/language_models/chat_models"
 import { AIMessage, type BaseMessage } from "@langchain/core/messages"
 import type { ChatResult } from "@langchain/core/outputs"
-import { type ChannelAdapter, telegramBotApiAdapter, whatsappCloudApiAdapter } from "@odentia/channels"
-import { createAppDb, createOwnerDb, type Db, withOrgContext } from "@odentia/db"
-import { member, user } from "@odentia/db/schema/auth"
-import { encounter, serviceCatalog, treatmentPlanItem } from "@odentia/db/schema/clinical"
-import { professionalProfile } from "@odentia/db/schema/clinical-forms"
-import { contact, conversation, crmTask, message } from "@odentia/db/schema/crm"
-import { auditEvent } from "@odentia/db/schema/org"
+import { type ChannelAdapter, telegramBotApiAdapter, whatsappCloudApiAdapter } from "@shared/channels"
+import { createAppDb, createOwnerDb, type Db, withOrgContext } from "@clinics/db"
+import { member, user } from "@clinics/db/schema/auth"
+import { encounter, serviceCatalog, treatmentPlanItem } from "@clinics/db/schema/clinical"
+import { professionalProfile } from "@clinics/db/schema/clinical-forms"
+import { contact, conversation, crmTask, message } from "@clinics/db/schema/crm"
+import { auditEvent } from "@clinics/db/schema/org"
 import {
   addPlanItem,
   AGENT_ROLES,
@@ -41,7 +41,7 @@ import {
   TOOL_OPERATION,
   toolsDisabledBy,
   upsertAgentConfig,
-} from "@odentia/services"
+} from "@clinics/services"
 import { and, eq, inArray, sql } from "drizzle-orm"
 import { migrate } from "drizzle-orm/postgres-js/migrator"
 import { GenericContainer, type StartedTestContainer, Wait } from "testcontainers"
@@ -49,7 +49,7 @@ import { afterAll, beforeAll, expect, it } from "vitest"
 import { ROUTE_TOOLS, routeInstruction, widenDescription } from "./decision/route.js"
 import { type AgentRuntime, processAgentRun } from "./run.js"
 import { type AgentToolCtx, makeAgentTools, TOOL_SOURCES } from "./tools.js"
-import { insertTestPatients } from "@odentia/services/test-patient"
+import { insertTestPatients } from "@clinics/services/test-patient"
 
 const IMAGE = "dentalagent-postgres:18.6"
 const KEY = secretsKeyFromEnv(`${"aa".repeat(31)}ab`)

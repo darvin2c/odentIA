@@ -6,8 +6,8 @@
  * solo se dice. Cambiar algo vuelve a correr la consulta en el servidor, sin el
  * modelo; los textos los entrega el servidor.
  */
-import { Button, cn, Popover, PopoverContent, PopoverTrigger } from "@odentia/ui"
-import { Calendar, type CalendarRange } from "@odentia/ui-patterns"
+import { Button, cn, Popover, PopoverContent, PopoverTrigger } from "@shared/ui"
+import { Calendar, type CalendarRange } from "@shared/ui-patterns"
 import { CalendarRange as CalendarRangeIcon, Check, ChevronDown, ChevronLeft, Clock } from "lucide-react"
 import { useEffect, useState } from "react"
 import type { ArgosChoice, ArgosPeriod } from "../../lib/argos"

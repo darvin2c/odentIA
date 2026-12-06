@@ -1,4 +1,4 @@
-import { cn, Drawer, DrawerContent, useIsMobile } from "@odentia/ui"
+import { cn, Drawer, DrawerContent, useIsMobile } from "@shared/ui"
 import * as React from "react"
 import { SideDockScopeProvider, useSideDockDraftGuard } from "../side-dock.js"
 import { DockedSurface, DraftSavedProvider, useDockDecision, useDraftSavedScope } from "../docked-surface.js"

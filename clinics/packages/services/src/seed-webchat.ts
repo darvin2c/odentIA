@@ -1,12 +1,12 @@
 import { randomUUID } from "node:crypto"
-import type { Db } from "@odentia/db"
+import type { Db } from "@clinics/db"
 import {
   contact,
   contactIdentity,
   conversation,
   message,
-} from "@odentia/db/schema/crm"
-import { webchatSite } from "@odentia/db/schema/webchat"
+} from "@clinics/db/schema/crm"
+import { webchatSite } from "@clinics/db/schema/webchat"
 import { and, eq } from "drizzle-orm"
 import { getClinicWebchat, updateClinicWebchat, WEBCHAT_CHANNEL } from "./webchat.js"
 

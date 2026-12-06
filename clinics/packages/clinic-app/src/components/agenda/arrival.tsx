@@ -4,8 +4,8 @@
  * deshacerlo; si la cita era «No vino» y su hora ya está ocupada, lo dice con
  * las palabras del servidor y ofrece «Reagendar».
  */
-import { toast } from "@odentia/ui"
-import { isUnconfirmedSubmit } from "@odentia/ui-patterns"
+import { toast } from "@shared/ui"
+import { isUnconfirmedSubmit } from "@shared/ui-patterns"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { type AgendaAppointment, invalidateAppointmentQueries } from "../../lib/agenda"
 import { ApiError, apiFetch } from "../../lib/api"

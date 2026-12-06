@@ -7,12 +7,12 @@ import { BaseChatModel } from "@langchain/core/language_models/chat_models"
 import { AIMessage, type BaseMessage } from "@langchain/core/messages"
 import type { ChatResult } from "@langchain/core/outputs"
 import { convertToOpenAITool } from "@langchain/core/utils/function_calling"
-import { telegramBotApiAdapter } from "@odentia/channels"
-import { createAppDb, createOwnerDb, type Db, withOrgContext } from "@odentia/db"
-import { agentRunLedger, aiUsage } from "@odentia/db/schema/agent"
-import { conversation, message } from "@odentia/db/schema/crm"
-import { organizationPaymentMethod } from "@odentia/db/schema/org-payments"
-import { saasAction } from "@odentia/db/schema/saas-billing"
+import { telegramBotApiAdapter } from "@shared/channels"
+import { createAppDb, createOwnerDb, type Db, withOrgContext } from "@clinics/db"
+import { agentRunLedger, aiUsage } from "@clinics/db/schema/agent"
+import { conversation, message } from "@clinics/db/schema/crm"
+import { organizationPaymentMethod } from "@clinics/db/schema/org-payments"
+import { saasAction } from "@clinics/db/schema/saas-billing"
 import {
   createConnection,
   createKnowledgeEntry,
@@ -22,7 +22,7 @@ import {
   setConnectionStatus,
   setKnowledgeStatus,
   upsertAgentConfig,
-} from "@odentia/services"
+} from "@clinics/services"
 import { and, eq, sql } from "drizzle-orm"
 import { migrate } from "drizzle-orm/postgres-js/migrator"
 import { GenericContainer, type StartedTestContainer, Wait } from "testcontainers"

@@ -1,4 +1,4 @@
-import { MEDICAL_KIND_WORDS, MEDICAL_SERVICE_KINDS, MEDICAL_SPECIALTIES } from "@odentia/medical"
+import { MEDICAL_KIND_WORDS, MEDICAL_SERVICE_KINDS, MEDICAL_SPECIALTIES } from "@clinics/medical"
 import type { ProductCatalog } from "../product-catalog.js"
 
 /**

@@ -1,5 +1,5 @@
-import { normalizeTags } from "@odentia/clinical"
-import { Badge, Button } from "@odentia/ui"
+import { normalizeTags } from "@clinics/clinical"
+import { Badge, Button } from "@shared/ui"
 import {
   FormDrawer,
   internationalText,
@@ -7,7 +7,7 @@ import {
   useAppForm,
   useFormSurface,
   SkeletonRegion,
-} from "@odentia/ui-patterns"
+} from "@shared/ui-patterns"
 import { useStore } from "@tanstack/react-form"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { type ReactNode, useMemo, useState } from "react"

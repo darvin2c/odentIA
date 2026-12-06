@@ -1,4 +1,4 @@
-import { canAccess, canAccessAny } from "@odentia/auth/permissions"
+import { canAccess, canAccessAny } from "@clinics/auth/permissions"
 import {
   Button,
   Checkbox,
@@ -10,7 +10,7 @@ import {
   PopoverTrigger,
   Skeleton,
   toast,
-} from "@odentia/ui"
+} from "@shared/ui"
 import {
   Command,
   CommandDialog,
@@ -19,8 +19,8 @@ import {
   CommandItem,
   CommandList,
   CommandShortcut,
-} from "@odentia/ui/components/command"
-import { AgentMark, DataRefreshMarker, HELP_NAME, useHeaderCompact } from "@odentia/ui-patterns"
+} from "@shared/ui/components/command"
+import { AgentMark, DataRefreshMarker, HELP_NAME, useHeaderCompact } from "@shared/ui-patterns"
 import { keepPreviousData, useQuery } from "@tanstack/react-query"
 import { useRouter } from "@tanstack/react-router"
 import {

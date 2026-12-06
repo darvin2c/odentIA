@@ -3,8 +3,8 @@ import {
   gmailAdapter,
   microsoft365Adapter,
   splitColdSubject,
-} from "@odentia/channels"
-import { withOrgContext } from "@odentia/db"
+} from "@shared/channels"
+import { withOrgContext } from "@clinics/db"
 import {
   patientCharge,
   patientContact,
@@ -12,9 +12,9 @@ import {
   patientPaymentApplication,
   patientResponsibility,
   paymentTicket,
-} from "@odentia/db/schema/clinical"
-import { contact } from "@odentia/db/schema/crm"
-import { branch } from "@odentia/db/schema/org"
+} from "@clinics/db/schema/clinical"
+import { contact } from "@clinics/db/schema/crm"
+import { branch } from "@clinics/db/schema/org"
 import { eq } from "drizzle-orm"
 import { expect, it } from "vitest"
 import { budgetFormat } from "./budget-pdf.js"

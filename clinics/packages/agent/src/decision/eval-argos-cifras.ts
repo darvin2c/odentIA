@@ -7,7 +7,7 @@
  *
  *   pnpm -s eval:argos-cifras -- [--org=seed-org-dental-smile]
  */
-import { createAppDb, withOrgContext } from "@odentia/db"
+import { createAppDb, withOrgContext } from "@clinics/db"
 import { figureWords } from "../argos"
 import {
   ARGOS_FIGURES,
@@ -23,7 +23,7 @@ import {
   reportScope,
   resolveArgosPeriod,
   runArgosQuery,
-} from "@odentia/services"
+} from "@clinics/services"
 
 const arg = (name: string, fallback: string) =>
   process.argv.find((item) => item.startsWith(`--${name}=`))?.slice(name.length + 3) ?? fallback

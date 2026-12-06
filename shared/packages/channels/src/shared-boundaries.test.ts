@@ -29,6 +29,9 @@ function filesUnder(dir: string): string[] {
   })
 }
 
+/** Los prefijos de los paquetes del repositorio: de ellos, aquí solo valen los de `shared/`. */
+const REPO_SCOPE = /^@(clinics|admin|account|gestoria|shared|odentia)\//
+
 /**
  * Lo que trae otro archivo: `from`, `import "…"` suelto, `import()`, `require()` y, en CSS,
  * `@import` y `@source` (Tailwind lee las clases de esa carpeta).
@@ -38,14 +41,14 @@ const IMPORT = /(?:from\s+|\bimport\s*\(?\s*|require\s*\(\s*|@import\s+(?:url\()
 describe("lo de uso general no conoce a ningún sistema", () => {
   it("ninguna pieza de shared importa un paquete o una carpeta de un sistema", () => {
     const allowed = sharedNames()
-    expect(allowed).toContain("@odentia/channels")
+    expect(allowed).toContain("@shared/channels")
     const found: string[] = []
     for (const file of filesUnder(SHARED)) {
       const text = readFileSync(file, "utf8")
       for (const match of text.matchAll(IMPORT)) {
         const target = match[1] ?? ""
         const path = relative(ROOT, file).replaceAll("\\", "/")
-        if (target.startsWith("@odentia/")) {
+        if (REPO_SCOPE.test(target)) {
           const name = target.split("/").slice(0, 2).join("/")
           if (!allowed.has(name)) found.push(`${path} → ${target}`)
         } else if (target.startsWith(".")) {

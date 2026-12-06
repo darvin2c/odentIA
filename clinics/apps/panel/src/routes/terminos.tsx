@@ -1,4 +1,4 @@
-import { AuthAside, AuthSplit, SubmitButton, useAppForm, useFormSubmit, useFormSubmitError } from "@odentia/ui-patterns"
+import { AuthAside, AuthSplit, SubmitButton, useAppForm, useFormSubmit, useFormSubmitError } from "@shared/ui-patterns"
 import { useQuery } from "@tanstack/react-query"
 import { createFileRoute, useNavigate, useSearch } from "@tanstack/react-router"
 import { useEffect, useState } from "react"

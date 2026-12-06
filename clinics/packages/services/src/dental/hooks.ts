@@ -6,16 +6,16 @@ import {
   findingDiagnosisCode,
   isDiagnosisSystem,
   SUGGESTED_CONSENT_TEMPLATES,
-} from "@odentia/clinical"
-import type { Db } from "@odentia/db"
+} from "@clinics/clinical"
+import type { Db } from "@clinics/db"
 import {
   clinicalFollowUp,
   encounterPlanItem,
   serviceCatalog,
   treatmentPlanItem,
   treatmentTemplate,
-} from "@odentia/db/schema/clinical"
-import { issuedPaper } from "@odentia/db/schema/clinical-forms"
+} from "@clinics/db/schema/clinical"
+import { issuedPaper } from "@clinics/db/schema/clinical-forms"
 import {
   dentalTemplateRule,
   odontogramAssessment,
@@ -24,8 +24,8 @@ import {
   periodontalTooth,
   planItemFinding,
   serviceFinding,
-} from "@odentia/db/schema/dental"
-import { auditEvent } from "@odentia/db/schema/org"
+} from "@clinics/db/schema/dental"
+import { auditEvent } from "@clinics/db/schema/org"
 import {
   dentalDiagnosisPattern,
   emptyPeriodontalTooth,
@@ -41,7 +41,7 @@ import {
   type SignedOdontogramPurpose,
   TREATMENT_PHASE_LABELS,
   TREATMENT_PHASES,
-} from "@odentia/dental"
+} from "@clinics/dental"
 import { and, asc, eq, inArray, isNull, ne, sql } from "drizzle-orm"
 import { resolvableDiagnosesOf } from "../closing-diagnoses.js"
 import { notFound } from "../errors.js"

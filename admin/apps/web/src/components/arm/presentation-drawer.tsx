@@ -1,5 +1,5 @@
-import { Button, toast } from "@odentia/ui"
-import { ToggleGroup, ToggleGroupItem } from "@odentia/ui/components/toggle-group"
+import { Button, toast } from "@shared/ui"
+import { ToggleGroup, ToggleGroupItem } from "@shared/ui/components/toggle-group"
 import {
   common,
   DetailField,
@@ -9,7 +9,7 @@ import {
   TimeSelect,
   useAppForm,
   useFormSurface,
-} from "@odentia/ui-patterns"
+} from "@shared/ui-patterns"
 import { useStore } from "@tanstack/react-form"
 import { ExternalLink } from "lucide-react"
 import { z } from "zod"

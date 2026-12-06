@@ -1,5 +1,5 @@
-import type { Db } from "@odentia/db"
-import { type SaasChatChannel, saasChat } from "@odentia/db/schema/admin-arm"
+import type { Db } from "@clinics/db"
+import { type SaasChatChannel, saasChat } from "@clinics/db/schema/admin-arm"
 import {
   type AdminActor,
   type AdminChannels,
@@ -23,7 +23,7 @@ import {
   setChatProduct,
   skipChatOutreach,
   undoChatNotClinic,
-} from "@odentia/services"
+} from "@clinics/services"
 import { eq } from "drizzle-orm"
 import type { Context } from "hono"
 import { Hono } from "hono"

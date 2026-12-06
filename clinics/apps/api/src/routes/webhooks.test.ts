@@ -1,8 +1,8 @@
 process.env.DOCKER_HOST ??= "unix:///mnt/wsl/podman-sockets/odentia.sock"
 
 import { createHmac } from "node:crypto"
-import { createAppDb, createOwnerDb, type Db } from "@odentia/db"
-import { encryptJson, secretsKeyFromEnv } from "@odentia/services"
+import { createAppDb, createOwnerDb, type Db } from "@clinics/db"
+import { encryptJson, secretsKeyFromEnv } from "@clinics/services"
 import { sql } from "drizzle-orm"
 import { migrate } from "drizzle-orm/postgres-js/migrator"
 import { GenericContainer, type StartedTestContainer, Wait } from "testcontainers"

@@ -1,7 +1,7 @@
 import { getConnInfo } from "@hono/node-server/conninfo"
-import { registrationAnswersSchema, visitAnswerSchema } from "@odentia/clinical"
-import { type Db, withOrgContext } from "@odentia/db"
-import { organization } from "@odentia/db/schema/auth"
+import { registrationAnswersSchema, visitAnswerSchema } from "@clinics/clinical"
+import { type Db, withOrgContext } from "@clinics/db"
+import { organization } from "@clinics/db/schema/auth"
 import {
   type AddressProvider,
   cancelBookingLinkAppointment,
@@ -33,7 +33,7 @@ import {
   startRecordCopyDownload,
   submitPersonalLinkData,
   suggestAddresses,
-} from "@odentia/services"
+} from "@clinics/services"
 import { eq } from "drizzle-orm"
 import { type Context, Hono } from "hono"
 import { bodyLimit } from "hono/body-limit"

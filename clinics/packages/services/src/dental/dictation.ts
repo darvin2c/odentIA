@@ -1,7 +1,7 @@
-import { anesthesiaAnswersSchema, DENTAL_DICTATED_VITAL_KEYS, type DiagnosisSystemKey, findingDiagnosisCode, isPulpNecrosis } from "@odentia/clinical"
+import { anesthesiaAnswersSchema, DENTAL_DICTATED_VITAL_KEYS, type DiagnosisSystemKey, findingDiagnosisCode, isPulpNecrosis } from "@clinics/clinical"
 import { confirmDictatedVitals, dictatedVitalsWords, prepareDictatedVitals, vitalFieldWords } from "../dictation-vitals.js"
-import type { Db } from "@odentia/db"
-import { odontogramEntry } from "@odentia/db/schema/dental"
+import type { Db } from "@clinics/db"
+import { odontogramEntry } from "@clinics/db/schema/dental"
 import { and, eq, isNull, ne } from "drizzle-orm"
 import { z } from "zod"
 import {
@@ -22,7 +22,7 @@ import {
   type TreatmentAnatomy,
   validateFinding,
   variantLabel,
-} from "@odentia/dental"
+} from "@clinics/dental"
 import { findDiagnosisCode } from "../diagnosis-codes.js"
 import { DECLARED_HEALTH_SHAPE } from "../dictation-health.js"
 import { normalizeForSearch } from "../knowledge.js"
@@ -424,7 +424,7 @@ const PULP_TREATMENT = /\b(?:endodon[a-z]*|conductos?|[a-z]*pulp[a-z]*)\b/
 const NECROTIC = /\bno (?:[a-z]+ )?vital\b|\bnecro(?:sis|tic[oa]s?|sad[oa]s?|pulp[a-z]*)\b|\babscesos? (?:peri)?apical(?:es)?\b|\babsceso dentoalveolar\b/
 /** Lo que dice que está viva: la pulpitis, «vital», la biopulpectomía. */
 const VITAL = /\bpulpitis\b|\bvital\b|\bbiopulp[a-z]*/
-/** La pulpitis en la CIE-10 y en la CIE-11 (los atajos de `PULP_DIAGNOSES` de `@odentia/clinical`). */
+/** La pulpitis en la CIE-10 y en la CIE-11 (los atajos de `PULP_DIAGNOSES` de `@clinics/clinical`). */
 const PULPITIS = /^(?:K04\.0|DA09\.0)/
 
 /** Lo que dice de la pulpa un texto ya normalizado (`normalizeForSearch`); null si no dice nada, o dice las dos cosas. */

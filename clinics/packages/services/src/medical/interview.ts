@@ -1,5 +1,5 @@
-import { declaredLactationAndTobacco, declaredPregnancy, PREGNANCY_ENTRY_KEY } from "@odentia/clinical"
-import { medicalHistoryEntries, parseMedicalHistory, readMedicalHistory } from "@odentia/medical"
+import { declaredLactationAndTobacco, declaredPregnancy, PREGNANCY_ENTRY_KEY } from "@clinics/clinical"
+import { medicalHistoryEntries, parseMedicalHistory, readMedicalHistory } from "@clinics/medical"
 import { invalidField, validation } from "../errors.js"
 import { answeredOf, COMMON_INTERVIEW, type ProductInterview } from "../product-hooks.js"
 

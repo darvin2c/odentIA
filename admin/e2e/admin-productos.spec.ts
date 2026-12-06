@@ -4,8 +4,8 @@
  * filtra, y la ficha de un consultorio de latidIA abre en su dominio.
  */
 import { createHmac, randomUUID } from "node:crypto"
-import { adminStaff } from "@odentia/db/schema/admin-core"
-import { orgProfile } from "@odentia/db/schema/org"
+import { adminStaff } from "@clinics/db/schema/admin-core"
+import { orgProfile } from "@clinics/db/schema/org"
 import { eq } from "drizzle-orm"
 import { accountClient } from "../../clinics/e2e/admin"
 import { hostUrl } from "../../clinics/e2e/env"

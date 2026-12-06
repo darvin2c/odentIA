@@ -1,8 +1,8 @@
-import { LEGAL } from "@odentia/auth/legal"
-import type { Db } from "@odentia/db"
-import { legalUpdateTemplate } from "@odentia/mail"
-import { BASE_PRODUCT, productWords } from "@odentia/clinical"
-import { accountProduct, claimLegalNotices, panelOrigin } from "@odentia/services"
+import { LEGAL } from "@clinics/auth/legal"
+import type { Db } from "@clinics/db"
+import { legalUpdateTemplate } from "@shared/mail"
+import { BASE_PRODUCT, productWords } from "@clinics/clinical"
+import { accountProduct, claimLegalNotices, panelOrigin } from "@clinics/services"
 
 export interface LegalNoticeDeps {
   ownerDb: Db
@@ -14,7 +14,7 @@ export interface LegalNoticeDeps {
   /** Buzón que recibe a quien responde «no estoy de acuerdo»; sin él, se pide escribir desde Ayuda. */
   replyTo?: string | undefined
   now?: Date
-  /** La versión vigente; por defecto la de `@odentia/auth`. */
+  /** La versión vigente; por defecto la de `@clinics/auth`. */
   terms?: { version: string; effectiveAt: string; changes: readonly string[] }
 }
 

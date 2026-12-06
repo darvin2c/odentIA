@@ -7,8 +7,8 @@ import {
   formQuestionsOf,
   prepareFormAnswer,
   productHooksFor,
-} from "@odentia/services"
-import { dictationFindingsText } from "@odentia/services/dental"
+} from "@clinics/services"
+import { dictationFindingsText } from "@clinics/services/dental"
 import { describe, expect, it } from "vitest"
 import { z } from "zod"
 import {

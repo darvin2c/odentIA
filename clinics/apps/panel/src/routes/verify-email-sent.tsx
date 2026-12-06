@@ -1,5 +1,5 @@
-import { Button } from "@odentia/ui"
-import { AuthAside, AuthSplit } from "@odentia/ui-patterns"
+import { Button } from "@shared/ui"
+import { AuthAside, AuthSplit } from "@shared/ui-patterns"
 import { createFileRoute, useNavigate } from "@tanstack/react-router"
 import { MailCheck } from "lucide-react"
 import { AuthLegal } from "../lib/auth-screens"

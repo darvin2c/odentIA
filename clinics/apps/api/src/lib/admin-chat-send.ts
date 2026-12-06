@@ -8,4 +8,4 @@ export {
   chatSenderOf,
   INSTAGRAM_TEXT_BYTES,
   sendChatOutreach,
-} from "@odentia/services"
+} from "@clinics/services"

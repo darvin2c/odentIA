@@ -1,5 +1,5 @@
-import { Button, cn, FormattedTextEditor, Skeleton } from "@odentia/ui"
-import { AiSuggestion, aiSuggestedClass } from "@odentia/ui-patterns"
+import { Button, cn, FormattedTextEditor, Skeleton } from "@shared/ui"
+import { AiSuggestion, aiSuggestedClass } from "@shared/ui-patterns"
 import { Check, Eye, Sparkles, X } from "lucide-react"
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react"
 import { parseDescription } from "../../../api/src/description"

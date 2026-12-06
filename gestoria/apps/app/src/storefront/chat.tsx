@@ -1,4 +1,4 @@
-import { cn } from "@odentia/ui"
+import { cn } from "@shared/ui"
 import { useQuery } from "@tanstack/react-query"
 import { ArrowLeft, ImagePlus, SendHorizontal } from "lucide-react"
 import { type FormEvent, useEffect, useRef, useState } from "react"

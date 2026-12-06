@@ -1,8 +1,8 @@
 import { randomUUID } from "node:crypto"
-import { buildWebchatInbound, createWebchatToken, webChatAdapter } from "@odentia/channels"
-import { type Db, withOrgContext } from "@odentia/db"
-import { agentAnswerTrace, agentLesson, agentReviewItem, agentRunLedger } from "@odentia/db/schema/agent"
-import { member, user } from "@odentia/db/schema/auth"
+import { buildWebchatInbound, createWebchatToken, webChatAdapter } from "@shared/channels"
+import { type Db, withOrgContext } from "@clinics/db"
+import { agentAnswerTrace, agentLesson, agentReviewItem, agentRunLedger } from "@clinics/db/schema/agent"
+import { member, user } from "@clinics/db/schema/auth"
 import {
   agentConfig,
   channelConnection,
@@ -11,8 +11,8 @@ import {
   contactIdentity,
   conversation,
   message,
-} from "@odentia/db/schema/crm"
-import { workspaceNotification } from "@odentia/db/schema/workspace"
+} from "@clinics/db/schema/crm"
+import { workspaceNotification } from "@clinics/db/schema/workspace"
 import { and, asc, eq, sql } from "drizzle-orm"
 import { describe, expect, it, vi } from "vitest"
 import { createHandoff } from "./agent-operations.js"

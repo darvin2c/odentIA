@@ -3,7 +3,7 @@
  * (harness compartido, migraciones completas) + smoke HTTP de rotación.
  */
 import { createHmac } from "node:crypto"
-import { createAuth, LEGAL_VERSION } from "@odentia/auth"
+import { createAuth, LEGAL_VERSION } from "@clinics/auth"
 import { sql } from "drizzle-orm"
 import { beforeEach, describe, expect, it } from "vitest"
 import { z } from "zod"

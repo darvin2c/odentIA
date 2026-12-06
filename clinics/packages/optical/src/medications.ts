@@ -8,7 +8,7 @@ import {
   medicationAllergens,
   NON_DRUG_ALLERGENS,
   normalizeDrugText,
-} from "@odentia/clinical"
+} from "@clinics/clinical"
 
 /**
  * Lo que una óptica indica en su receta de medicamentos: lubricantes y lo que

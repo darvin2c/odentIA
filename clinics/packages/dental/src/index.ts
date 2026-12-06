@@ -2,7 +2,7 @@
  * Dominio dental puro (ADR 0079): odontograma y sus hallazgos (NTS 188),
  * periodontograma, tipos de tratamiento de la biblioteca y lo dental de cada
  * país. Lo común (identidad, diagnósticos, dinero, país) está en
- * `@odentia/clinical`, que nunca importa este paquete.
+ * `@clinics/clinical`, que nunca importa este paquete.
  */
 export * from "./anatomy.js"
 export * from "./catalog.js"

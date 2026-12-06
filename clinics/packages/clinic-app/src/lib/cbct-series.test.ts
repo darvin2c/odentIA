@@ -1,4 +1,4 @@
-import { encodeDemoCtSlice } from "@odentia/clinical"
+import { encodeDemoCtSlice } from "@clinics/clinical"
 import * as dicomParser from "dicom-parser"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import type { VolumeSource } from "./cbct-volume"

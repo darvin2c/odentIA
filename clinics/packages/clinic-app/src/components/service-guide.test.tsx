@@ -1,5 +1,5 @@
-import type { PatientGuide } from "@odentia/clinical"
-import { useAppForm } from "@odentia/ui-patterns"
+import type { PatientGuide } from "@clinics/clinical"
+import { useAppForm } from "@shared/ui-patterns"
 import { renderToStaticMarkup } from "react-dom/server"
 import { describe, expect, it } from "vitest"
 import {

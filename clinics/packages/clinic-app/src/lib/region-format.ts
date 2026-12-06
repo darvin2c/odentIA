@@ -1,4 +1,4 @@
-import { currencyFractionDigits, formatMoney } from "@odentia/clinical"
+import { currencyFractionDigits, formatMoney } from "@clinics/clinical"
 
 /**
  * Moneda e idioma dichos con su nombre. Se guardan los códigos de siempre

@@ -5,7 +5,7 @@
  * después queda como movimiento del día en que se corrige.
  *
  * Los tres leen el mismo estado de caja que la pantalla (`useCashBoxes`), así
- * que lo que refresca Caja los refresca a ellos. Dinero con `@odentia/clinical`;
+ * que lo que refresca Caja los refresca a ellos. Dinero con `@clinics/clinical`;
  * moneda, formato y zona siempre de la clínica o la sede.
  */
 import {
@@ -14,7 +14,7 @@ import {
   formatMoney,
   formatMoneyInput,
   upperFirst,
-} from "@odentia/clinical"
+} from "@clinics/clinical"
 import {
   Button,
   cn,
@@ -26,8 +26,8 @@ import {
   RadioGroup,
   RadioGroupItem,
   toast,
-} from "@odentia/ui"
-import { DetailDrawer, ErrorState, FormDrawer, useAppForm, useFormSurface } from "@odentia/ui-patterns"
+} from "@shared/ui"
+import { DetailDrawer, ErrorState, FormDrawer, useAppForm, useFormSurface } from "@shared/ui-patterns"
 import { useStore } from "@tanstack/react-form"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { useEffect, useId, useRef, useState } from "react"

@@ -3,7 +3,7 @@
  * responde 404, como en las fichas, en vez de dejar que la base lo rechace como un error interno.
  * La base no se toca: la respuesta sale antes.
  */
-import type { Db } from "@odentia/db"
+import type { Db } from "@clinics/db"
 import { Hono, type Context, type Next } from "hono"
 import { expect, it } from "vitest"
 import { createClinicalFormsRoute } from "./clinical-forms.js"

@@ -1,5 +1,5 @@
-import { channelAdapters, ConnectionRejectedError, refreshInstagramLoginToken } from "@odentia/channels"
-import { type Db, withOrgContext } from "@odentia/db"
+import { channelAdapters, ConnectionRejectedError, refreshInstagramLoginToken } from "@shared/channels"
+import { type Db, withOrgContext } from "@clinics/db"
 import {
   getConnectionSecrets,
   listInstagramTokensDue,
@@ -7,7 +7,7 @@ import {
   noteInstagramRenewFailed,
   notePageTokenState,
   saveRenewedInstagramToken,
-} from "@odentia/services"
+} from "@clinics/services"
 
 /**
  * Una vez al día: ¿Facebook sigue aceptando la clave de cada página (Messenger

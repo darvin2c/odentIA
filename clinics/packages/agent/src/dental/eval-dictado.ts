@@ -1,7 +1,7 @@
 /**
  * Medición del asistente clínico con dictados de práctica (issue 109). Uso:
  *
- *   pnpm --filter @odentia/agent eval:dictado [-- --file=eval/dictado-practica.json]
+ *   pnpm --filter @clinics/agent eval:dictado [-- --file=eval/dictado-practica.json]
  *
  * Pasa cada dictado por el modelo real con la misma llamada que la atención
  * (`askDictationModel`) y cuenta, por dictado: los hallazgos del odontograma
@@ -13,8 +13,8 @@
  */
 import { readFileSync } from "node:fs"
 import { resolve } from "node:path"
-import { dictatedDiagnoses, dictatedService, withPauseBridge } from "@odentia/services"
-import { DICTATION_FINDINGS, dictationFindingsText } from "@odentia/services/dental"
+import { dictatedDiagnoses, dictatedService, withPauseBridge } from "@clinics/services"
+import { DICTATION_FINDINGS, dictationFindingsText } from "@clinics/services/dental"
 import { costMicrosOf } from "../ai-usage.js"
 import { createConfiguredChatModel, platformLlmFromEnv, resolveLlmSpec } from "../llm.js"
 import { askDictationModel } from "../dictation.js"

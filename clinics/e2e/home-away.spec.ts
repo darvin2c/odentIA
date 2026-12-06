@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto"
-import { appointment } from "@odentia/db/schema/agenda"
-import { homeVisit } from "@odentia/db/schema/workspace"
+import { appointment } from "@clinics/db/schema/agenda"
+import { homeVisit } from "@clinics/db/schema/workspace"
 import { tenant } from "./env"
 import { call, expect, test } from "./fixtures"
 import { gotoHydrated } from "./hydration"

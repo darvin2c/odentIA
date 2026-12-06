@@ -11,8 +11,8 @@
  * Avisa antes de enviar lo que el canal no acepta (el largo de cada uno lo dice el servidor) y, con
  * «Mejorar con Kairós», muestra lo que cambiaría para que la persona elija. Nunca envía.
  */
-import { Button, cn, toast } from "@odentia/ui"
-import type { FieldControl } from "@odentia/ui-patterns"
+import { Button, cn, toast } from "@shared/ui"
+import type { FieldControl } from "@shared/ui-patterns"
 import { useMutation } from "@tanstack/react-query"
 import { Bold, Italic, Link2, List, Sparkles, Strikethrough } from "lucide-react"
 import { type ReactNode, useEffect, useId, useLayoutEffect, useRef, useState } from "react"

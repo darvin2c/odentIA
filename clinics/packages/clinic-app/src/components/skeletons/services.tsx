@@ -3,8 +3,8 @@
  * servicios» y Promociones. Cada página trae su `PageHeader` dentro del layout,
  * que ya puso el `PageShell` y el nav de sección: por eso el encabezado va aquí.
  */
-import { Skeleton, Tabs, TabsContent, TabsList, TabsTrigger } from "@odentia/ui"
-import { PageHeader, PageShell, SectionNav, type SectionNavItem } from "@odentia/ui-patterns"
+import { Skeleton, Tabs, TabsContent, TabsList, TabsTrigger } from "@shared/ui"
+import { PageHeader, PageShell, SectionNav, type SectionNavItem } from "@shared/ui-patterns"
 import { useRouterState } from "@tanstack/react-router"
 import { BadgePercent, Library, Tag } from "lucide-react"
 import { useCan } from "../../lib/crm"

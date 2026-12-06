@@ -5,9 +5,9 @@
  * importe que se le devuelve. Al final, cómo se le devuelve el dinero o si
  * queda a favor. Al terminar, la devolución se imprime y se envía como el ticket.
  */
-import { currencyWord, formatMoney, moneyTotalsText } from "@odentia/clinical"
-import { Button } from "@odentia/ui"
-import { ErrorState, FormDrawer, SubmitButton, useAppForm, useFormSurface } from "@odentia/ui-patterns"
+import { currencyWord, formatMoney, moneyTotalsText } from "@clinics/clinical"
+import { Button } from "@shared/ui"
+import { ErrorState, FormDrawer, SubmitButton, useAppForm, useFormSurface } from "@shared/ui-patterns"
 import { useStore } from "@tanstack/react-form"
 import { useMutation, useQuery } from "@tanstack/react-query"
 import { Check, CreditCard, Minus, Plus, Printer } from "lucide-react"

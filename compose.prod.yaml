@@ -52,7 +52,7 @@ services:
     # (la CPMS del Perú, ADR 0069): sin ella una clínica del Perú no puede crear
     # servicios. Ambas son idempotentes: sin cambios, dejan la base igual (la
     # biblioteca vuelve a escribir los códigos de cada edición en su transacción).
-    command: ["sh", "-c", "pnpm --filter @odentia/db migrate && pnpm --filter @odentia/db seed:diagnoses && pnpm --filter @odentia/db seed:procedures"]
+    command: ["sh", "-c", "pnpm --filter @clinics/db migrate && pnpm --filter @clinics/db seed:diagnoses && pnpm --filter @clinics/db seed:procedures"]
     env_file: *runtime-env-file
     depends_on:
       postgres:
@@ -61,7 +61,7 @@ services:
 
   api:
     build: *app-build
-    command: ["pnpm", "--filter", "@odentia/api", "start"]
+    command: ["pnpm", "--filter", "@clinics/api", "start"]
     env_file: *runtime-env-file
     restart: unless-stopped
     ports:
@@ -83,7 +83,7 @@ services:
 
   worker:
     build: *app-build
-    command: ["pnpm", "--filter", "@odentia/worker", "start"]
+    command: ["pnpm", "--filter", "@clinics/worker", "start"]
     env_file: *runtime-env-file
     restart: unless-stopped
     depends_on:

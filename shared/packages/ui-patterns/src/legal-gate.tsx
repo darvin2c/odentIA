@@ -1,4 +1,4 @@
-import { BRAND_NAMES, Dialog, DialogContent, DialogDescription, DialogTitle, toast, useBrand } from "@odentia/ui"
+import { BRAND_NAMES, Dialog, DialogContent, DialogDescription, DialogTitle, toast, useBrand } from "@shared/ui"
 import { useEffect, useState } from "react"
 import { type AuthFetch, authFetchError } from "./access-link-gate.js"
 import { useAppForm, useFormSubmit, useFormSubmitError } from "./form/app-form.js"

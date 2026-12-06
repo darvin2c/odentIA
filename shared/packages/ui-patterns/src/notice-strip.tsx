@@ -1,4 +1,4 @@
-import { cn } from "@odentia/ui"
+import { cn } from "@shared/ui"
 import { ArrowRight, Info, OctagonX, TriangleAlert, X } from "lucide-react"
 import * as React from "react"
 

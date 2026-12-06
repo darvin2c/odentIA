@@ -1,5 +1,5 @@
-import type { Db } from "@odentia/db"
-import * as schema from "@odentia/db/schema/index"
+import type { Db } from "@clinics/db"
+import * as schema from "@clinics/db/schema/index"
 import { drizzle } from "drizzle-orm/postgres-js"
 import postgres from "postgres"
 

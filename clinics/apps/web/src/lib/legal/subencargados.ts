@@ -1,7 +1,7 @@
 // Subencargados del tratamiento: proveedores que tratan datos de las clínicas por cuenta de odentIA.
-// La lista vive en `@odentia/auth/data-processors`, la misma que ve cada clínica en Protección de datos.
+// La lista vive en `@clinics/auth/data-processors`, la misma que ve cada clínica en Protección de datos.
 // Al añadir o cambiar uno, actualiza LEGAL_UPDATED y avisa a las clínicas con la antelación del encargo.
-import { ALWAYS_PROCESSORS, type DataProcessor, IMPORT_PROCESSORS, OPTIONAL_PROCESSORS } from "@odentia/auth/data-processors"
+import { ALWAYS_PROCESSORS, type DataProcessor, IMPORT_PROCESSORS, OPTIONAL_PROCESSORS } from "@clinics/auth/data-processors"
 import { contactEmail, supportEmail } from "../site"
 import type { LegalDoc } from "./types"
 

@@ -5,10 +5,10 @@
  * desde entonces, el descuento frente a la tarifa y su veredicto; al lado, su
  * recorrido. Presupuestos y cobros son de la persona: no se filtra por sede.
  */
-import { formatMoney } from "@odentia/clinical"
-import { Button, cn } from "@odentia/ui"
-import { ToggleGroup, ToggleGroupItem } from "@odentia/ui/components/toggle-group"
-import { EmptyState, SkeletonRegion } from "@odentia/ui-patterns"
+import { formatMoney } from "@clinics/clinical"
+import { Button, cn } from "@shared/ui"
+import { ToggleGroup, ToggleGroupItem } from "@shared/ui/components/toggle-group"
+import { EmptyState, SkeletonRegion } from "@shared/ui-patterns"
 import { useQuery } from "@tanstack/react-query"
 import { AlertTriangle, ArrowLeft, Check } from "lucide-react"
 import { useState } from "react"

@@ -18,7 +18,7 @@ import {
   FieldLabel,
   Textarea,
   toast,
-} from "@odentia/ui"
+} from "@shared/ui"
 import {
   AgentMark,
   AgentSurface,
@@ -27,7 +27,7 @@ import {
   LoadingState,
   SkeletonRegion,
   submitErrorMessage,
-} from "@odentia/ui-patterns"
+} from "@shared/ui-patterns"
 import { type UseQueryResult, useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { Link } from "@tanstack/react-router"
 import { CheckCircle2, Circle, MinusCircle } from "lucide-react"

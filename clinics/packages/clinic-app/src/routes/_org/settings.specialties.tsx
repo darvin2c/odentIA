@@ -1,5 +1,5 @@
-import { canAccessAny, canAttend, platformPathPermission } from "@odentia/auth/permissions"
-import { Badge, Button, Checkbox, toast } from "@odentia/ui"
+import { canAccessAny, canAttend, platformPathPermission } from "@clinics/auth/permissions"
+import { Badge, Button, Checkbox, toast } from "@shared/ui"
 import {
   ConfirmDialog,
   EmptyState,
@@ -9,7 +9,7 @@ import {
   useAppForm,
   useFormSurface,
   SkeletonRegion,
-} from "@odentia/ui-patterns"
+} from "@shared/ui-patterns"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { createFileRoute, Link } from "@tanstack/react-router"
 import { useEffect, useRef, useState } from "react"

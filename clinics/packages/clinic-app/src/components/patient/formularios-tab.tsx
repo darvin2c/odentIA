@@ -1,5 +1,5 @@
-import { canAttend } from "@odentia/auth/permissions"
-import { Badge, Button, cn, FieldGroup, FieldLegend, FieldSeparator, FieldSet, toast } from "@odentia/ui"
+import { canAttend } from "@clinics/auth/permissions"
+import { Badge, Button, cn, FieldGroup, FieldLegend, FieldSeparator, FieldSet, toast } from "@shared/ui"
 import {
   AgentMark,
   addSubmitErrors,
@@ -15,7 +15,7 @@ import {
   useDraftSaved,
   useFormSubmitError,
   useFormSurface,
-} from "@odentia/ui-patterns"
+} from "@shared/ui-patterns"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { useStore } from "@tanstack/react-form"
 import { Link } from "@tanstack/react-router"

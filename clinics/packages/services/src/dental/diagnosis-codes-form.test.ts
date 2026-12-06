@@ -1,5 +1,5 @@
-import { clinicalFormResponse, clinicalFormTemplate } from "@odentia/db/schema/clinical-forms"
-import { encounterDiagnosis } from "@odentia/db/schema/clinical"
+import { clinicalFormResponse, clinicalFormTemplate } from "@clinics/db/schema/clinical-forms"
+import { encounterDiagnosis } from "@clinics/db/schema/clinical"
 import { eq } from "drizzle-orm"
 import { expect, it } from "vitest"
 import { clinicalFixture, seedDiagnosisCodes } from "../clinical-test-fixture.js"

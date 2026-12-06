@@ -1,4 +1,4 @@
-import { Tabs, TabsList, TabsTrigger } from "@odentia/ui"
+import { Tabs, TabsList, TabsTrigger } from "@shared/ui"
 import { Monitor, Moon, Sun } from "lucide-react"
 import * as React from "react"
 

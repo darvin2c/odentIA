@@ -7,10 +7,10 @@
  */
 
 import { randomUUID } from "node:crypto"
-import { appointment, scheduleRoom } from "@odentia/db/schema/agenda"
-import { user } from "@odentia/db/schema/auth"
-import { clinicalFollowUp, encounter, treatmentPlanItem } from "@odentia/db/schema/clinical"
-import { branch } from "@odentia/db/schema/org"
+import { appointment, scheduleRoom } from "@clinics/db/schema/agenda"
+import { user } from "@clinics/db/schema/auth"
+import { clinicalFollowUp, encounter, treatmentPlanItem } from "@clinics/db/schema/clinical"
+import { branch } from "@clinics/db/schema/org"
 import { eq, sql } from "drizzle-orm"
 import { expect, it } from "vitest"
 import { createBudget, decideBudget, deliverBudget } from "./budgets.js"

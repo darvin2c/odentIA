@@ -1,7 +1,7 @@
-import { isReadOnlyRequest } from "@odentia/db"
-import { canAccess } from "@odentia/auth/permissions"
-import { IDENTITY_DOC_TYPES, moneyTotalsText, nameWords, sumAcceptedByCurrency, sumAcceptedCents } from "@odentia/clinical"
-import type { Db } from "@odentia/db"
+import { isReadOnlyRequest } from "@clinics/db"
+import { canAccess } from "@clinics/auth/permissions"
+import { IDENTITY_DOC_TYPES, moneyTotalsText, nameWords, sumAcceptedByCurrency, sumAcceptedCents } from "@clinics/clinical"
+import type { Db } from "@clinics/db"
 import {
   agentHandoff,
   agentProposal,
@@ -18,8 +18,8 @@ import {
   type HandoffPriority,
   type ProposalAction,
   type ProposalStatus,
-} from "@odentia/db/schema/agent"
-import { member, user } from "@odentia/db/schema/auth"
+} from "@clinics/db/schema/agent"
+import { member, user } from "@clinics/db/schema/auth"
 import {
   agentConfig,
   channelConnection,
@@ -28,10 +28,10 @@ import {
   crmTask,
   message as conversationMessage,
   pipelineStage,
-} from "@odentia/db/schema/crm"
-import { patient, patientResponsibility, treatmentBudget } from "@odentia/db/schema/clinical"
-import { appointment, appointmentBookingLink, scheduleRoom } from "@odentia/db/schema/agenda"
-import { opportunity } from "@odentia/db/schema/opportunities"
+} from "@clinics/db/schema/crm"
+import { patient, patientResponsibility, treatmentBudget } from "@clinics/db/schema/clinical"
+import { appointment, appointmentBookingLink, scheduleRoom } from "@clinics/db/schema/agenda"
+import { opportunity } from "@clinics/db/schema/opportunities"
 import { and, asc, avg, count, desc, eq, gt, gte, inArray, isNull, lt, lte, ne, or, type SQL, sql, sum } from "drizzle-orm"
 import { type TopicKind, topicIsUrgent, topicKindOf, topicUrgentAt } from "./topic-urgency.js"
 import { listAvailableSlots, selfBookingNotBefore, validateAvailability, zonedTimeToUtc } from "./availability.js"
@@ -76,7 +76,7 @@ import {
 import { contactStanding, patientAge, requireDecisionContact, requireLinkedActiveContact } from "./responsibilities.js"
 import { createTask, getTask, updateTask } from "./tasks.js"
 import { createWorkspaceNotification, upsertWorkspaceNotification } from "./workspace.js"
-import { auditEvent, branch } from "@odentia/db/schema/org"
+import { auditEvent, branch } from "@clinics/db/schema/org"
 import { listJobOrders } from "./job-orders.js"
 import { getAccountSummary } from "./payments.js"
 import { cancelOwnAppointment, confirmOwnAppointment, moveOwnAppointment } from "./own-appointment.js"
@@ -281,7 +281,7 @@ export async function listAgentContextCandidates(tx: Db, orgId: string, contactI
   }))
 }
 
-export { composeDisplayName, nameWords } from "@odentia/clinical"
+export { composeDisplayName, nameWords } from "@clinics/clinical"
 
 /** La clave de la tarea «Revisar su nombre», por paciente y nombre dicho. */
 const NAME_REVIEW_KEY = "nombre-distinto:"

@@ -6,7 +6,7 @@ import {
   storeDemoBuild,
   storeMember,
 } from "@gestoria/db"
-import type { AdminRequest } from "@odentia/contract"
+import type { AdminRequest } from "@shared/contract"
 import { and, asc, eq, inArray, lt, sql } from "drizzle-orm"
 import { moveStoredFiles } from "../bucket-move.js"
 import { noteDemoProgress } from "../contract.js"

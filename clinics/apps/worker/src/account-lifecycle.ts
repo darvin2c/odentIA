@@ -1,6 +1,6 @@
-import type { AccountApp } from "@odentia/auth/apps"
-import type { Db } from "@odentia/db"
-import { accountReminderTemplate, type MailBrand, type MailTemplate } from "@odentia/mail"
+import type { AccountApp } from "@clinics/auth/apps"
+import type { Db } from "@clinics/db"
+import { accountReminderTemplate, type MailBrand, type MailTemplate } from "@shared/mail"
 import {
   claimLifecycleReminder,
   cleanupUnverifiedAccount,
@@ -8,7 +8,7 @@ import {
   type LifecycleCandidates,
   markLifecycleReminderSent,
   markLifecycleReminderUncertain,
-} from "@odentia/services"
+} from "@clinics/services"
 
 /** SMTP real cableado por el integrador (nunca log como fallback). */
 export interface AccountLifecycleMailer {

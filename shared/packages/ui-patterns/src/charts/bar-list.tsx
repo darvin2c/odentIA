@@ -11,7 +11,7 @@
  * escritos. La parte (`part`) se pinta más oscura dentro de su barra; el
  * color nunca es la única señal: el valor y la nota van escritos.
  */
-import { Button, cn, ScrollArea, Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@odentia/ui"
+import { Button, cn, ScrollArea, Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@shared/ui"
 import { type KeyboardEvent, type ReactNode, useId, useRef, useState } from "react"
 
 export interface BarListRow {

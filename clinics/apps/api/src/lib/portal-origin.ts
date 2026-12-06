@@ -1,8 +1,8 @@
-import { type ClinicalProduct, isClinicalProduct } from "@odentia/clinical"
-import type { Db } from "@odentia/db"
-import { organization } from "@odentia/db/schema/auth"
-import { orgProfile } from "@odentia/db/schema/org"
-import { clinicOrigin } from "@odentia/services"
+import { type ClinicalProduct, isClinicalProduct } from "@clinics/clinical"
+import type { Db } from "@clinics/db"
+import { organization } from "@clinics/db/schema/auth"
+import { orgProfile } from "@clinics/db/schema/org"
+import { clinicOrigin } from "@clinics/services"
 import { eq } from "drizzle-orm"
 
 /**

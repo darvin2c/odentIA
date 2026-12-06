@@ -32,4 +32,4 @@ export * from "./consumer-complaints.js"
 export * from "./reports.js"
 export * from "./orders.js"
 export * from "./schemas.js"
-// Lo dental (ADR 0079) se importa de "@odentia/db/schema/dental": lo común no lo ve.
+// Lo dental (ADR 0079) se importa de "@clinics/db/schema/dental": lo común no lo ve.

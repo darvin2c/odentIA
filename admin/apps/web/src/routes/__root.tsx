@@ -1,5 +1,5 @@
-import { Toaster } from "@odentia/ui"
-import { ErrorState, PageShell } from "@odentia/ui-patterns"
+import { Toaster } from "@shared/ui"
+import { ErrorState, PageShell } from "@shared/ui-patterns"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { createRootRoute, HeadContent, Outlet, Scripts } from "@tanstack/react-router"
 import { type ReactNode, useEffect, useState } from "react"

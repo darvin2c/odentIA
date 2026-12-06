@@ -1,8 +1,8 @@
-import { CLINICAL_PRODUCTS, type ClinicalProduct, isClinicalProduct, productWords } from "@odentia/clinical"
-import type { Db } from "@odentia/db"
-import { invitation, organization, user } from "@odentia/db/schema/auth"
-import { orgProfile } from "@odentia/db/schema/org"
-import { invitationTemplate } from "@odentia/mail"
+import { CLINICAL_PRODUCTS, type ClinicalProduct, isClinicalProduct, productWords } from "@clinics/clinical"
+import type { Db } from "@clinics/db"
+import { invitation, organization, user } from "@clinics/db/schema/auth"
+import { orgProfile } from "@clinics/db/schema/org"
+import { invitationTemplate } from "@shared/mail"
 import {
   getClinicAgentCounts,
   type AssistedOrganizationResult,
@@ -35,7 +35,7 @@ import {
   searchUsers,
   setGlobalBlock,
   writeAdminAudit,
-} from "@odentia/services"
+} from "@clinics/services"
 import { eq } from "drizzle-orm"
 import { Hono } from "hono"
 import { z } from "zod"

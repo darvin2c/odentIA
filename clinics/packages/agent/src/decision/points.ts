@@ -1,5 +1,5 @@
 import { answerOf, type DecisionQuestion, type DecisionResult } from "./port.js"
-import { clinicWord, type ProductAgentTexts } from "@odentia/services"
+import { clinicWord, type ProductAgentTexts } from "@clinics/services"
 
 /**
  * Primera ola de puntos de decisión, en modo sombra: se registran sin

@@ -1,8 +1,8 @@
 process.env.DOCKER_HOST ??= "unix:///mnt/wsl/podman-sockets/odentia.sock"
 
-import { createOwnerDb, type Db } from "@odentia/db"
-import { kairosWeekly } from "@odentia/db/schema/admin-arm"
-import { ServiceError } from "@odentia/services"
+import { createOwnerDb, type Db } from "@clinics/db"
+import { kairosWeekly } from "@clinics/db/schema/admin-arm"
+import { ServiceError } from "@clinics/services"
 import { sql } from "drizzle-orm"
 import { migrate } from "drizzle-orm/postgres-js/migrator"
 import { type Context, Hono, type Next } from "hono"

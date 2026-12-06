@@ -1,6 +1,6 @@
-import { saasOpportunity } from "@odentia/db/schema/admin-arm"
-import { saasDemo } from "@odentia/db/schema/admin-demos"
-import { saasSubscription } from "@odentia/db/schema/saas-billing"
+import { saasOpportunity } from "@clinics/db/schema/admin-arm"
+import { saasDemo } from "@clinics/db/schema/admin-demos"
+import { saasSubscription } from "@clinics/db/schema/saas-billing"
 import { type SQL, sql } from "drizzle-orm"
 
 /*

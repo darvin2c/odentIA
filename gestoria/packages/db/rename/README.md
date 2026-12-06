@@ -289,7 +289,7 @@ Los valores guardados que pasan a inglés. El SQL que los cambia en la base est�
 
 Los temas del servicio de push y las etiquetas de la notificación siguen el nombre nuevo (`undelivered-…`, `questions:<tienda>`).
 
-## El acuerdo (`@odentia/contract`, `contract_outbox.type`)
+## El acuerdo (`@shared/contract`, `contract_outbox.type`)
 | Antes | Ahora |
 | --- | --- |
 | aviso `cuenta.abierta` | `account.opened` |

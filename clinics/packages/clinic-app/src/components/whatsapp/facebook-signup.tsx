@@ -1,5 +1,5 @@
-import { Alert, AlertDescription, AlertTitle, Button } from "@odentia/ui"
-import { SubmitButton } from "@odentia/ui-patterns"
+import { Alert, AlertDescription, AlertTitle, Button } from "@shared/ui"
+import { SubmitButton } from "@shared/ui-patterns"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { ApiError, apiFetch } from "../../lib/api"
 import { orgSlugFromHostname, panelUrl, requestHostname } from "../../lib/host"

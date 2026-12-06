@@ -5,7 +5,7 @@
  * de un layout que ya puso su `PageShell` (Configuración, Servicios) va solo el
  * contenido.
  */
-import { PageHeader, type PageHeaderProps, PageShell, SkeletonRegion, useInsidePageShell } from "@odentia/ui-patterns"
+import { PageHeader, type PageHeaderProps, PageShell, SkeletonRegion, useInsidePageShell } from "@shared/ui-patterns"
 import type { ReactNode } from "react"
 
 export function PageLoading({

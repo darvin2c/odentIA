@@ -1,12 +1,12 @@
-import type { Auth } from "@odentia/auth"
-import type { Db } from "@odentia/db"
-import { member, organization } from "@odentia/db/schema/auth"
+import type { Auth } from "@clinics/auth"
+import type { Db } from "@clinics/db"
+import { member, organization } from "@clinics/db/schema/auth"
 import { and, eq } from "drizzle-orm"
 import type { Context, Next } from "hono"
-import { clinicTwoFactorGate } from "@odentia/services"
+import { clinicTwoFactorGate } from "@clinics/services"
 import { errorBody } from "./error.js"
 
-export { canAccess, canAccessAny, type OrgRole, type Permission } from "@odentia/auth/permissions"
+export { canAccess, canAccessAny, type OrgRole, type Permission } from "@clinics/auth/permissions"
 
 export interface OrgContext {
   orgId: string

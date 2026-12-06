@@ -1,5 +1,5 @@
-import { cn } from "@odentia/ui"
-import { ToggleGroup, ToggleGroupItem } from "@odentia/ui/components/toggle-group"
+import { cn } from "@shared/ui"
+import { ToggleGroup, ToggleGroupItem } from "@shared/ui/components/toggle-group"
 
 /**
  * Pocas opciones, todas a la vista: un grupo de botones en vez de una lista

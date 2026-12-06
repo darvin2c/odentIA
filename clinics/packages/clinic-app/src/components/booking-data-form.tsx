@@ -11,7 +11,7 @@ import {
   type RegistrationAnswers,
   SEX_LABELS,
   validateRegistrationAnswers,
-} from "@odentia/clinical"
+} from "@clinics/clinical"
 import {
   Button,
   Checkbox,
@@ -37,7 +37,7 @@ import {
   SelectItem,
   SelectTrigger,
   SelectValue,
-} from "@odentia/ui"
+} from "@shared/ui"
 import {
   BirthDateInput,
   clearSubmitErrors,
@@ -51,7 +51,7 @@ import {
   useFieldControl,
   useFormSurface,
   withFieldGroup,
-} from "@odentia/ui-patterns"
+} from "@shared/ui-patterns"
 import { useStore } from "@tanstack/react-form"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { useEffect, useState } from "react"

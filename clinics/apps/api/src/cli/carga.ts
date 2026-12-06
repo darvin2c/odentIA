@@ -33,11 +33,11 @@
  * el registro queda a su nombre. Imprime JSON; un error sale con código 1 y su motivo.
  */
 import { readFileSync } from "node:fs"
-import type { ClinicalProduct } from "@odentia/clinical"
-import { createOwnerDb, withOrgContext } from "@odentia/db"
-import { adminStaff } from "@odentia/db/schema/admin-core"
-import { organization, user } from "@odentia/db/schema/auth"
-import { createMailer } from "@odentia/mail"
+import type { ClinicalProduct } from "@clinics/clinical"
+import { createOwnerDb, withOrgContext } from "@clinics/db"
+import { adminStaff } from "@clinics/db/schema/admin-core"
+import { organization, user } from "@clinics/db/schema/auth"
+import { createMailer } from "@shared/mail"
 import {
   type AdminActor,
   clinicAppointmentPlanSchema,
@@ -49,7 +49,7 @@ import {
   onDomain,
   progressReportSchema,
   ServiceError,
-} from "@odentia/services"
+} from "@clinics/services"
 import { and, eq, sql } from "drizzle-orm"
 import { env } from "../env.js"
 import { createClinicLoad } from "../lib/clinic-load.js"

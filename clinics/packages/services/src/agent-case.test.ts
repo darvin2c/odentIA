@@ -1,8 +1,8 @@
 import { randomUUID } from "node:crypto"
-import type { ChannelAdapter, NormalizedInbound } from "@odentia/channels"
-import { type Db, type InboundMessageJob, withOrgContext } from "@odentia/db"
-import { agentAnswerTrace, agentCaseMemory, agentHandoff, agentProposal } from "@odentia/db/schema/agent"
-import { member, user } from "@odentia/db/schema/auth"
+import type { ChannelAdapter, NormalizedInbound } from "@shared/channels"
+import { type Db, type InboundMessageJob, withOrgContext } from "@clinics/db"
+import { agentAnswerTrace, agentCaseMemory, agentHandoff, agentProposal } from "@clinics/db/schema/agent"
+import { member, user } from "@clinics/db/schema/auth"
 import { eq, sql } from "drizzle-orm"
 import { beforeAll, expect, it } from "vitest"
 import {

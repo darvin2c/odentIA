@@ -21,7 +21,7 @@ import {
   readPagePost,
   readPhotoPostId,
   readPostInsights,
-} from "@odentia/channels"
+} from "@shared/channels"
 import { and, asc, eq, inArray, sql } from "drizzle-orm"
 import { z } from "zod"
 import type { Person } from "./account.js"
@@ -36,7 +36,7 @@ import type { WhatsAppDeps } from "./whatsapp.js"
 
 /**
  * Publicar una promoción en Facebook e Instagram (lienzo «Crear productos y promociones», tablero
- * 07). Todo va con el cliente de Meta de `@odentia/channels`; aquí solo se decide qué se manda, con
+ * 07). Todo va con el cliente de Meta de `@shared/channels`; aquí solo se decide qué se manda, con
  * qué permisos y qué se hace con la respuesta:
  *
  * - Está apagado según lo que dio la conexión de la tienda (`metaFeatures`), no por un interruptor.

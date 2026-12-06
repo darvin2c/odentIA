@@ -1,4 +1,4 @@
-import { Field, FieldDescription, FieldError, FieldLabel, Input } from "@odentia/ui"
+import { Field, FieldDescription, FieldError, FieldLabel, Input } from "@shared/ui"
 import type { Meta, StoryObj } from "@storybook/react"
 import * as React from "react"
 import { FormPanel } from "../form/form-panel.js"

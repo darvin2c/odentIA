@@ -1,5 +1,5 @@
-import type { Db } from "@odentia/db"
-import { patientCharge } from "@odentia/db/schema/clinical"
+import type { Db } from "@clinics/db"
+import { patientCharge } from "@clinics/db/schema/clinical"
 import { and, eq, inArray, isNotNull, type SQL, sql } from "drizzle-orm"
 
 /** La clave del cargo de un adelanto para un tratamiento (`advanceForBudgetItemId`), con la del cobro. */

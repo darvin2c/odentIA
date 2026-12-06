@@ -10,7 +10,7 @@ import {
   TabsList,
   TabsTrigger,
   toast,
-} from "@odentia/ui"
+} from "@shared/ui"
 import {
   ConfirmDialog,
   clockMinutes,
@@ -20,7 +20,7 @@ import {
   TimeSelect,
   useAppForm,
   useFormSurface,
-} from "@odentia/ui-patterns"
+} from "@shared/ui-patterns"
 import { useMutation, useQuery } from "@tanstack/react-query"
 import { Link } from "@tanstack/react-router"
 import {

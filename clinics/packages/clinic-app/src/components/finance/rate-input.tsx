@@ -1,7 +1,7 @@
 /** Campo del cambio, dicho como se dice: «S/ [3.75] por USD 1». */
-import { currencySymbol, formatExchangeRateInput } from "@odentia/clinical"
-import { InputGroup, InputGroupAddon, InputGroupInput } from "@odentia/ui"
-import { FormField, useFieldContext } from "@odentia/ui-patterns"
+import { currencySymbol, formatExchangeRateInput } from "@clinics/clinical"
+import { InputGroup, InputGroupAddon, InputGroupInput } from "@shared/ui"
+import { FormField, useFieldContext } from "@shared/ui-patterns"
 import { rateIsFar } from "../../lib/finance-collect"
 
 export function RateInput({

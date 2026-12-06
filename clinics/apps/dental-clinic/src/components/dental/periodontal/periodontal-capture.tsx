@@ -6,8 +6,8 @@
  * si se cierra o recarga antes, se avisa. No se guarda nada en el equipo.
  * La placa (O'Leary) se marca aparte, en sus cuatro caras.
  */
-import { ApiError } from "@odentia/clinic-app/lib/api"
-import { PageDraftGuard } from "@odentia/clinic-app/lib/page-draft-guard"
+import { ApiError } from "@clinics/clinic-app/lib/api"
+import { PageDraftGuard } from "@clinics/clinic-app/lib/page-draft-guard"
 import {
   emptyPeriodontalTooth,
   furcationEntriesFor,
@@ -15,7 +15,7 @@ import {
   probingSequence,
   type PeriodontalToothRecord,
   summarizePeriodontal,
-} from "@odentia/dental"
+} from "@clinics/dental"
 import {
   Button,
   cn,
@@ -32,8 +32,8 @@ import {
   Tabs,
   TabsList,
   TabsTrigger,
-} from "@odentia/ui"
-import { SubmitButton, submitErrorMessage } from "@odentia/ui-patterns"
+} from "@shared/ui"
+import { SubmitButton, submitErrorMessage } from "@shared/ui-patterns"
 import { useQueryClient } from "@tanstack/react-query"
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { type PeriodontalChart as ChartData, type PeriodontalToothSave, periodontalKeys, savePeriodontalTooth, toothSaveBody } from "../../../lib/dental/periodontal"

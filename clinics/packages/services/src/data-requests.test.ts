@@ -6,10 +6,10 @@
  * el mensaje queda encolado para el worker.
  */
 import { randomUUID } from "node:crypto"
-import type { Db } from "@odentia/db"
-import { automationConsent } from "@odentia/db/schema/automation"
-import { patientDocument } from "@odentia/db/schema/clinical"
-import { channelConnection, contact, message } from "@odentia/db/schema/crm"
+import type { Db } from "@clinics/db"
+import { automationConsent } from "@clinics/db/schema/automation"
+import { patientDocument } from "@clinics/db/schema/clinical"
+import { channelConnection, contact, message } from "@clinics/db/schema/crm"
 import { and, eq } from "drizzle-orm"
 import { expect, it } from "vitest"
 import { clinicalFixture } from "./clinical-test-fixture.js"

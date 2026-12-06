@@ -5,8 +5,8 @@ import {
   surfaceLabel,
   surfacesForTooth,
   toothNameOf,
-} from "@odentia/dental"
-import { Button, Input } from "@odentia/ui"
+} from "@clinics/dental"
+import { Button, Input } from "@shared/ui"
 import { useId, useState } from "react"
 import { OdontogramArchPicker } from "./odontogram-arch"
 

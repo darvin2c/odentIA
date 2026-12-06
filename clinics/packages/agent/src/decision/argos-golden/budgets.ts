@@ -1,5 +1,5 @@
 /** Respuestas correctas de los presupuestos (eval/argos-owner.json). */
-import { budgetAwaitsAnswerSql, budgetLineUnitsSql, budgetValueOptionSql } from "@odentia/services"
+import { budgetAwaitsAnswerSql, budgetLineUnitsSql, budgetValueOptionSql } from "@clinics/services"
 import { type SQL, sql } from "drizzle-orm"
 import type { GoldenHelpers, GoldenSolvers } from "./helpers.js"
 

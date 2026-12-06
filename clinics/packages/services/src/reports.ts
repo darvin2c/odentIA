@@ -11,7 +11,7 @@
  *   se entrega de toda la clínica y lo dice (`wholeClinic`).
  * - Los nombres de estados y grupos viajan como claves; los escribe la interfaz.
  */
-import type { Db } from "@odentia/db"
+import type { Db } from "@clinics/db"
 import { sql, type SQL } from "drizzle-orm"
 import { type AdminRecommendation, getAdminRecommendations } from "./agent-admin.js"
 import { budgetValueOptionSql } from "./budgets.js"

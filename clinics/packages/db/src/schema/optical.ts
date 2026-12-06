@@ -13,7 +13,7 @@ import { opticalSchema } from "./schemas.js"
  * clínica.
  *
  * Los lentes van en `lenses` tal como los valida `parsePrescriptionLenses` de
- * `@odentia/optical` (esfera, cilindro, eje, adición, prisma y base por ojo; en
+ * `@clinics/optical` (esfera, cilindro, eje, adición, prisma y base por ojo; en
  * los de contacto, además curva base, diámetro y marca, sin prisma). Emitida, no
  * cambia: solo se verifica (la externa, una vez) o se anula, con su motivo, y
  * anulada ya nada cambia (lo guarda `lens_prescription_immutable`).

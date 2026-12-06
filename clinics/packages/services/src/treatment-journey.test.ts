@@ -1,7 +1,7 @@
-import { withOrgContext } from "@odentia/db"
-import { encounter, patientContact } from "@odentia/db/schema/clinical"
-import { odontogramEntry } from "@odentia/db/schema/dental"
-import { contact } from "@odentia/db/schema/crm"
+import { withOrgContext } from "@clinics/db"
+import { encounter, patientContact } from "@clinics/db/schema/clinical"
+import { odontogramEntry } from "@clinics/db/schema/dental"
+import { contact } from "@clinics/db/schema/crm"
 import { eq } from "drizzle-orm"
 import { expect, it } from "vitest"
 import {

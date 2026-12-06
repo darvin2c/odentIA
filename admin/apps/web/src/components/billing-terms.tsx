@@ -3,7 +3,7 @@
  * tablero O2). WhatsApp no tiene tarifas aquí: lo cobra Meta a la clínica y
  * ella lo revisa en Meta (ADR 0085).
  */
-import { Button } from "@odentia/ui"
+import { Button } from "@shared/ui"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { ApiError, api } from "../lib/api"
 

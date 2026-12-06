@@ -8,10 +8,10 @@
  * (`finance.ts`, el sueldo del mes) y Reportes, y ese archivo escribe con
  * `createExpense`: así ninguno importa al otro en círculo.
  */
-import { type MoneyFraction, roundMoneyValue, sumMoneyValues } from "@odentia/clinical"
-import type { Db } from "@odentia/db"
-import { user } from "@odentia/db/schema/auth"
-import { expense, expenseRecurring, expenseRecurringSkip } from "@odentia/db/schema/finance"
+import { type MoneyFraction, roundMoneyValue, sumMoneyValues } from "@clinics/clinical"
+import type { Db } from "@clinics/db"
+import { user } from "@clinics/db/schema/auth"
+import { expense, expenseRecurring, expenseRecurringSkip } from "@clinics/db/schema/finance"
 import { and, desc, eq, gte, inArray, isNull, lte, type SQL } from "drizzle-orm"
 import { type OrgMoney, orgPartValue, todayValueCents } from "./report-value.js"
 

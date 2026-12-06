@@ -1,5 +1,5 @@
-import { Badge, Button, buttonVariants, cn } from "@odentia/ui"
-import { DetailDrawer, DetailField, DetailList, submitErrorMessage } from "@odentia/ui-patterns"
+import { Badge, Button, buttonVariants, cn } from "@shared/ui"
+import { DetailDrawer, DetailField, DetailList, submitErrorMessage } from "@shared/ui-patterns"
 import { useMutation } from "@tanstack/react-query"
 import { Link } from "@tanstack/react-router"
 import type { AgendaAppointment } from "../../lib/agenda"

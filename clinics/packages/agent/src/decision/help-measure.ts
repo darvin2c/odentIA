@@ -1,4 +1,4 @@
-import type { HelpOption, HelpSelection } from "@odentia/services"
+import type { HelpOption, HelpSelection } from "@clinics/services"
 
 /**
  * Cómo se cuenta lo que hizo la Ayuda con una pregunta del banco

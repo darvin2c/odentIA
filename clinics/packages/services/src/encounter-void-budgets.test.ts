@@ -6,8 +6,8 @@
  * confirma, y solo frena lo que no se deshace (un cobro, algo hecho, una firma).
  */
 
-import { encounter, treatmentBudget, treatmentPlanItem } from "@odentia/db/schema/clinical"
-import { opportunity } from "@odentia/db/schema/opportunities"
+import { encounter, treatmentBudget, treatmentPlanItem } from "@clinics/db/schema/clinical"
+import { opportunity } from "@clinics/db/schema/opportunities"
 import { and, eq, sql } from "drizzle-orm"
 import { expect, it } from "vitest"
 import { createBudget, decideBudget, deliverBudget } from "./budgets.js"

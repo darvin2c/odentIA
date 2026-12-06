@@ -3,8 +3,8 @@
  * opción del presupuesto, con su precio y en su orden; la otra opción no cambia ni pasa a
  * «va después» de él.
  */
-import { serviceCatalog, treatmentBudget, treatmentPlanItem } from "@odentia/db/schema/clinical"
-import { user } from "@odentia/db/schema/auth"
+import { serviceCatalog, treatmentBudget, treatmentPlanItem } from "@clinics/db/schema/clinical"
+import { user } from "@clinics/db/schema/auth"
 import { eq } from "drizzle-orm"
 import { randomUUID } from "node:crypto"
 import { expect, it } from "vitest"

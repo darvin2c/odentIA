@@ -38,7 +38,7 @@ import {
   type WhatsAppOrder,
   whatsappCloudApiAdapter,
   whatsappFailureWords,
-} from "@odentia/channels"
+} from "@shared/channels"
 import { and, asc, count, eq, gte, inArray, isNull, or, sql } from "drizzle-orm"
 import sharp from "sharp"
 import { z } from "zod"
@@ -89,7 +89,7 @@ import { applyProfile } from "./whatsapp-profile.js"
  *   su último mensaje; fuera de ese plazo queda sin enviar y se dice (las plantillas no están).
  * - Un envío se anota antes de pedirlo: si no se sabe si salió, queda «en duda» y no se reintenta.
  *
- * Lo que dice Meta se lee con el adaptador común (`@odentia/channels`), el mismo de las clínicas.
+ * Lo que dice Meta se lee con el adaptador común (`@shared/channels`), el mismo de las clínicas.
  */
 
 /** La aplicación de gestorIA en Meta y lo que hace falta para hablar con ella. */

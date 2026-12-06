@@ -11,7 +11,7 @@ import { describe, expect, it } from "vitest"
 
 const ROOT = join(import.meta.dirname, "..", "..", "..", "..")
 const IMPORTS_MEDICAL =
-  /from "@odentia\/medical"|import\("@odentia\/medical"\)|from "(\.\.?\/)+medical\/|from "@odentia\/services\/medical"/
+  /from "@clinics\/medical"|import\("@clinics\/medical"\)|from "(\.\.?\/)+medical\/|from "@clinics\/services\/medical"/
 
 /** Carpetas comunes y la app de odentIA: ninguno de sus archivos importa lo médico. */
 const OUTSIDE = [

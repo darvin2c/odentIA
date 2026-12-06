@@ -1,5 +1,5 @@
-import type { Db } from "@odentia/db"
-import type { Mailer } from "@odentia/mail"
+import type { Db } from "@clinics/db"
+import type { Mailer } from "@shared/mail"
 import {
   type AdminActor,
   CONSUMER_COMPLAINT_STATUS_FILTERS,
@@ -13,7 +13,7 @@ import {
   prepareComplaintResponseResend,
   respondConsumerComplaint,
   ServiceError,
-} from "@odentia/services"
+} from "@clinics/services"
 import type { Context } from "hono"
 import { Hono } from "hono"
 import { z } from "zod"

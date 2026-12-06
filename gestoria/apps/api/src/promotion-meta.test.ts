@@ -23,7 +23,7 @@ import {
   storefrontCart,
 } from "@gestoria/db"
 import { startTestDb, type TestDb } from "@gestoria/db/testing"
-import { metaFeaturePermissions as P } from "@odentia/channels"
+import { metaFeaturePermissions as P } from "@shared/channels"
 import { eq, sql } from "drizzle-orm"
 import { createLocalJWKSet, exportJWK, generateKeyPair, SignJWT } from "jose"
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest"

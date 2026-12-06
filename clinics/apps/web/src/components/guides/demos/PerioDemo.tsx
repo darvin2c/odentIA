@@ -1,5 +1,5 @@
 // Un trozo del periodontograma (guía del periodontograma, «Pruébalo aquí»): la cara de afuera de la 16,
-// la 15 y la 14, con sus tres sitios cada una, como en la app (`@odentia/dental/periodontal`): se
+// la 15 y la 14, con sus tres sitios cada una, como en la app (`@clinics/dental/periodontal`): se
 // escriben la profundidad de sondaje y la recesión (positiva si se ve raíz, negativa si la encía cubre
 // la corona), la pérdida de inserción sale sola (sondaje + recesión) y el dibujo se mueve mientras
 // escribes. El sangrado se marca por sitio y su porcentaje también sale solo. No guarda nada.

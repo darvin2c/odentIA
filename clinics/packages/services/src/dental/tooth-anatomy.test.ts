@@ -4,10 +4,10 @@
  * tratamiento dice para qué piezas es y el servicio de la clínica lo trae con
  * sus hermanos, para que la atención avise y ofrezca la posterior.
  */
-import { seedOdentiaCatalog } from "@odentia/db/dental"
-import { treatmentTemplate } from "@odentia/db/schema/clinical"
-import { dentalTemplateRule } from "@odentia/db/schema/dental"
-import { toothFitNotice } from "@odentia/dental"
+import { seedOdentiaCatalog } from "@clinics/db/dental"
+import { treatmentTemplate } from "@clinics/db/schema/clinical"
+import { dentalTemplateRule } from "@clinics/db/schema/dental"
+import { toothFitNotice } from "@clinics/dental"
 import { eq, inArray } from "drizzle-orm"
 import { expect, it } from "vitest"
 import { clinicalFixture } from "../clinical-test-fixture.js"

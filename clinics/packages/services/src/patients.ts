@@ -12,8 +12,8 @@ import {
   validateDemographics,
   type PublicEntryPoint,
   type RegistrationContactInput,
-} from "@odentia/clinical"
-import type { Db } from "@odentia/db"
+} from "@clinics/clinical"
+import type { Db } from "@clinics/db"
 import {
   orgCounter,
   patient,
@@ -23,11 +23,11 @@ import {
   patientContact,
   patientRegistration,
   patientResponsibility,
-} from "@odentia/db/schema/clinical"
-import { contact } from "@odentia/db/schema/crm"
-import { crmNote } from "@odentia/db/schema/crm-workspace"
-import { user } from "@odentia/db/schema/auth"
-import { auditEvent, branch, orgProfile } from "@odentia/db/schema/org"
+} from "@clinics/db/schema/clinical"
+import { contact } from "@clinics/db/schema/crm"
+import { crmNote } from "@clinics/db/schema/crm-workspace"
+import { user } from "@clinics/db/schema/auth"
+import { auditEvent, branch, orgProfile } from "@clinics/db/schema/org"
 import { and, asc, desc, eq, gte, inArray, isNull, lte, or, sql } from "drizzle-orm"
 import { screenBeforePatient } from "./contact-screen.js"
 import { requireContact } from "./contacts.js"

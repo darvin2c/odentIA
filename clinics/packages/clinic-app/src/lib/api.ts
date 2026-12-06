@@ -1,4 +1,4 @@
-import type { ApiErrorShape } from "@odentia/ui-patterns"
+import type { ApiErrorShape } from "@shared/ui-patterns"
 import { createIsomorphicFn } from "@tanstack/react-start"
 import { getRequestHeaders } from "@tanstack/react-start/server"
 import { API_URL } from "./auth-client"

@@ -1,4 +1,4 @@
-import { Badge, Button, Field, FieldLabel, Input } from "@odentia/ui"
+import { Badge, Button, Field, FieldLabel, Input } from "@shared/ui"
 import {
   DataTable,
   EmptyState,
@@ -11,7 +11,7 @@ import {
   useFormSubmit,
   useFormSubmitError,
   SkeletonRegion,
-} from "@odentia/ui-patterns"
+} from "@shared/ui-patterns"
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { createFileRoute, Link } from "@tanstack/react-router"
 import { type ColumnDef, getCoreRowModel, useReactTable } from "@tanstack/react-table"

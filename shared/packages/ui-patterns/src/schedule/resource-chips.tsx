@@ -6,7 +6,7 @@
  * pantalla (`FieldSet` + `FieldLegend` o `field.Group`); suelto, `aria-label`.
  */
 
-import { cn } from "@odentia/ui"
+import { cn } from "@shared/ui"
 
 import { ResourceAvatar } from "./tone.js"
 import type { ScheduleColumn } from "./types.js"

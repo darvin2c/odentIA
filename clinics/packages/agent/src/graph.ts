@@ -3,9 +3,9 @@ import type { Runnable } from "@langchain/core/runnables"
 import { tool } from "@langchain/core/tools"
 import { Annotation, END, START, StateGraph } from "@langchain/langgraph"
 import { ToolNode } from "@langchain/langgraph/prebuilt"
-import { withOrgContext } from "@odentia/db"
-import { DEFAULT_AUTONOMY_MODES } from "@odentia/db/schema/agent"
-import { contact } from "@odentia/db/schema/crm"
+import { withOrgContext } from "@clinics/db"
+import { DEFAULT_AUTONOMY_MODES } from "@clinics/db/schema/agent"
+import { contact } from "@clinics/db/schema/crm"
 import { eq } from "drizzle-orm"
 import {
   AGENT_BASE_PRINCIPLES,
@@ -59,7 +59,7 @@ import {
   type ProductAgentTexts,
   READ_TOOLS,
   TODAY_VALUE_RULE,
-} from "@odentia/services"
+} from "@clinics/services"
 import {
   KNOWLEDGE_SELECT_VERSION,
   knowledgeCandidates,

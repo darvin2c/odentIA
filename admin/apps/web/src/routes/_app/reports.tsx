@@ -1,4 +1,4 @@
-import { isClinicalProduct } from "@odentia/clinical"
+import { isClinicalProduct } from "@clinics/clinical"
 import {
   FieldLabel,
   ScrollArea,
@@ -7,7 +7,7 @@ import {
   SelectItem,
   SelectTrigger,
   SelectValue,
-} from "@odentia/ui"
+} from "@shared/ui"
 import {
   AgentMark,
   AgentSurface,
@@ -21,7 +21,7 @@ import {
   PageShell,
   SkeletonRegion,
   ViewTabs,
-} from "@odentia/ui-patterns"
+} from "@shared/ui-patterns"
 import { keepPreviousData, useQuery } from "@tanstack/react-query"
 import { createFileRoute } from "@tanstack/react-router"
 import { type ReactNode, useState } from "react"

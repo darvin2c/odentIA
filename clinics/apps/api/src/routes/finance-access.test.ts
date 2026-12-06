@@ -1,6 +1,6 @@
 process.env.DOCKER_HOST ??= "unix:///mnt/wsl/podman-sockets/odentia.sock"
 
-import { createAppDb, createOwnerDb, type Db, withOrgContext } from "@odentia/db"
+import { createAppDb, createOwnerDb, type Db, withOrgContext } from "@clinics/db"
 import {
   addPlanItem,
   createBudget,
@@ -10,7 +10,7 @@ import {
   deliverBudget,
   secretsKeyFromEnv,
   updatePaymentMethod,
-} from "@odentia/services"
+} from "@clinics/services"
 import { sql } from "drizzle-orm"
 import { migrate } from "drizzle-orm/postgres-js/migrator"
 import type { Context } from "hono"

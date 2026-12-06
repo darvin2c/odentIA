@@ -7,8 +7,8 @@
  * filtra con nombre (Fecha, Medio de pago, Cobró, Estado); todo vive en la
  * dirección. Encima, lo que suma lo que se ve, por medio de pago.
  */
-import { documentText, formatMoney } from "@odentia/clinical"
-import { Badge, Button, Spinner } from "@odentia/ui"
+import { documentText, formatMoney } from "@clinics/clinical"
+import { Badge, Button, Spinner } from "@shared/ui"
 import {
   common,
   DataTable,
@@ -18,7 +18,7 @@ import {
   type FilterDef,
   ListSearchScope,
   SkeletonRegion,
-} from "@odentia/ui-patterns"
+} from "@shared/ui-patterns"
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query"
 import { type ColumnDef, getCoreRowModel, useReactTable } from "@tanstack/react-table"
 import { useEffect, useMemo } from "react"

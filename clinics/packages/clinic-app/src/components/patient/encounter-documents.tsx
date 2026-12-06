@@ -1,4 +1,4 @@
-import { isLeftOut, medicalLeaveWords } from "@odentia/clinical"
+import { isLeftOut, medicalLeaveWords } from "@clinics/clinical"
 import {
   Button,
   DropdownMenu,
@@ -6,8 +6,8 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
   toast,
-} from "@odentia/ui"
-import { DetailDrawer, RowActions } from "@odentia/ui-patterns"
+} from "@shared/ui"
+import { DetailDrawer, RowActions } from "@shared/ui-patterns"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { Link } from "@tanstack/react-router"
 import { ChevronDown } from "lucide-react"

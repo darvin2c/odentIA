@@ -4,11 +4,11 @@ import type {
   KairosSellResult,
   KairosSellTools,
   KairosToolContext,
-} from "@odentia/agent"
-import type { ClinicalProduct } from "@odentia/clinical"
-import type { Db } from "@odentia/db"
-import { saasChat } from "@odentia/db/schema/admin-arm"
-import type { Mailer } from "@odentia/mail"
+} from "@clinics/agent"
+import type { ClinicalProduct } from "@clinics/clinical"
+import type { Db } from "@clinics/db"
+import { saasChat } from "@clinics/db/schema/admin-arm"
+import type { Mailer } from "@shared/mail"
 import {
   type AdminChannels,
   type ChatReply,
@@ -40,7 +40,7 @@ import {
   reserveKairosNotice,
   ServiceError,
   sendChatOutreach,
-} from "@odentia/services"
+} from "@clinics/services"
 import { eq } from "drizzle-orm"
 
 /**

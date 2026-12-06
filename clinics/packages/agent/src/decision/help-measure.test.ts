@@ -1,4 +1,4 @@
-import { HELP_SELECT_MAX_OPTIONS, type HelpOption, helpOptions, type HelpSelection, helpTopicsFor } from "@odentia/services"
+import { HELP_SELECT_MAX_OPTIONS, type HelpOption, helpOptions, type HelpSelection, helpTopicsFor } from "@clinics/services"
 import { describe, expect, it } from "vitest"
 import { KNOWLEDGE_SELECT_MAX_OPTIONS } from "./knowledge.js"
 import { type HelpBankItem, helpMetrics, helpOutcome, meetsHelpMinimum, tallyHelp, wilsonLower } from "./help-measure.js"

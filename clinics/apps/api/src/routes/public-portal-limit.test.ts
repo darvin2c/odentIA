@@ -3,11 +3,11 @@
  * dirección que las otras rutas públicas (`registrationRemoteAddress`): lo que
  * hace una persona no traba a las demás.
  */
-import type { Auth } from "@odentia/auth"
-import type { Db } from "@odentia/db"
+import type { Auth } from "@clinics/auth"
+import type { Db } from "@clinics/db"
 import { expect, it } from "vitest"
 import { createApp } from "../app.js"
-import { secretsKeyFromEnv } from "@odentia/services"
+import { secretsKeyFromEnv } from "@clinics/services"
 
 it("los intentos de entrar al portal se cuentan por dirección", async () => {
   const app = createApp({

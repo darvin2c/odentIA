@@ -13,7 +13,7 @@
  * Desde Kairós (`responder_correo`) llega con su borrador y «Enviar» es el sí
  * del ítem (`onSend`): la misma respuesta, sin propuesta.
  */
-import { Badge, Button, toast } from "@odentia/ui"
+import { Badge, Button, toast } from "@shared/ui"
 import {
   common,
   ErrorState,
@@ -24,7 +24,7 @@ import {
   submitErrorMessage,
   useAppForm,
   useFormSurface,
-} from "@odentia/ui-patterns"
+} from "@shared/ui-patterns"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { Paperclip } from "lucide-react"
 import { useState } from "react"

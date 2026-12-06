@@ -1,5 +1,5 @@
-import { signaturePath } from "@odentia/clinical"
-import { Button } from "@odentia/ui"
+import { signaturePath } from "@clinics/clinical"
+import { Button } from "@shared/ui"
 import { useEffect, useRef, useState } from "react"
 
 /**

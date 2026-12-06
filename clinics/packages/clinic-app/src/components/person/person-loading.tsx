@@ -1,6 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query"
 import { useLocation, useNavigate, useParams, useSearch, Link } from "@tanstack/react-router"
-import { LoadingState, PagePending, PageShell } from "@odentia/ui-patterns"
+import { LoadingState, PagePending, PageShell } from "@shared/ui-patterns"
 import { useCan, usePermission } from "../../lib/crm"
 import {
   areaNav,

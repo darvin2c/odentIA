@@ -1,4 +1,4 @@
-import { Button, Collapsible, CollapsibleContent, CollapsibleTrigger, cn } from "@odentia/ui"
+import { Button, Collapsible, CollapsibleContent, CollapsibleTrigger, cn } from "@shared/ui"
 import { Check, ChevronDown } from "lucide-react"
 import { type LevelItem, levelsOf } from "../lib/readiness"
 

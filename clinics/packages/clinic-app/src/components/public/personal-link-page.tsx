@@ -1,5 +1,5 @@
-import { Badge, Button } from "@odentia/ui"
-import { Switch } from "@odentia/ui/components/switch"
+import { Badge, Button } from "@shared/ui"
+import { Switch } from "@shared/ui/components/switch"
 import { FocusedTitle } from "./focused-title"
 import {
   ConfirmDialog,
@@ -8,7 +8,7 @@ import {
   LoadingState,
   PageShell,
   SubmitButton,
-} from "@odentia/ui-patterns"
+} from "@shared/ui-patterns"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { Link, Navigate, useNavigate } from "@tanstack/react-router"
 import {

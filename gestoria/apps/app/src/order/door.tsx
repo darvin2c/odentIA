@@ -1,5 +1,5 @@
-import { Button, FieldGroup } from "@odentia/ui"
-import { RadioChips, useAppForm, useFormSurface } from "@odentia/ui-patterns"
+import { Button, FieldGroup } from "@shared/ui"
+import { RadioChips, useAppForm, useFormSurface } from "@shared/ui-patterns"
 import { useStore } from "@tanstack/react-form"
 import { Banknote, Camera, Check, Repeat2, TriangleAlert, Undo2 } from "lucide-react"
 import { z } from "zod"

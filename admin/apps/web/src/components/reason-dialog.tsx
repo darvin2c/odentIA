@@ -3,7 +3,7 @@
  * es su propio formulario y el rechazo del servidor se dice dentro del
  * diálogo (el del motivo, junto al campo; lo demás, junto a los botones).
  */
-import { ConfirmDialog, submitForm, useAppForm, useFormSubmitError } from "@odentia/ui-patterns"
+import { ConfirmDialog, submitForm, useAppForm, useFormSubmitError } from "@shared/ui-patterns"
 import { useStore } from "@tanstack/react-form"
 import { z } from "zod"
 

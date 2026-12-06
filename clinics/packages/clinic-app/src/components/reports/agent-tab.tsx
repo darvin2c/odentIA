@@ -7,9 +7,9 @@
  * «pagaste»: se dice lo mismo que Facturación. Mejor o peor se dice con
  * palabras y flecha, nunca solo con color.
  */
-import { formatMoney } from "@odentia/clinical"
-import { Button } from "@odentia/ui"
-import { ColumnChart, EmptyState, ShareBar, type SharePart, SkeletonRegion } from "@odentia/ui-patterns"
+import { formatMoney } from "@clinics/clinical"
+import { Button } from "@shared/ui"
+import { ColumnChart, EmptyState, ShareBar, type SharePart, SkeletonRegion } from "@shared/ui-patterns"
 import { keepPreviousData, useQuery } from "@tanstack/react-query"
 import { Link, useNavigate } from "@tanstack/react-router"
 import { ArrowRight, Bot } from "lucide-react"

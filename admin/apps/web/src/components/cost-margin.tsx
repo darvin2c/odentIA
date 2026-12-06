@@ -3,8 +3,8 @@
  * impuesto frente a lo que nos costó, por agente y tipo, con la alarma
  * interna y la clínica con condiciones garantizadas sin uso. Solo lo ve odentIA (rol admin).
  */
-import { Badge, Button, ScrollArea } from "@odentia/ui"
-import { ErrorState, LoadingState, ViewTabs } from "@odentia/ui-patterns"
+import { Badge, Button, ScrollArea } from "@shared/ui"
+import { ErrorState, LoadingState, ViewTabs } from "@shared/ui-patterns"
 import { useQuery } from "@tanstack/react-query"
 import { Link } from "@tanstack/react-router"
 import { Fragment, useState } from "react"

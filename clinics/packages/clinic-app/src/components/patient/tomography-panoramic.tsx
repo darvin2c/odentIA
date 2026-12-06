@@ -1,4 +1,4 @@
-import { Button, Slider } from "@odentia/ui"
+import { Button, Slider } from "@shared/ui"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { ChevronDown, ChevronUp } from "lucide-react"
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react"

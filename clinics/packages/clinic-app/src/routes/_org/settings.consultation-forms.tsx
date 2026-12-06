@@ -1,4 +1,4 @@
-import { PageHeader } from "@odentia/ui-patterns"
+import { PageHeader } from "@shared/ui-patterns"
 import { createFileRoute } from "@tanstack/react-router"
 import { FormTemplatesPanel } from "../../components/settings/form-templates-panel"
 import { SettingsNoAccess } from "../../components/settings/no-access"

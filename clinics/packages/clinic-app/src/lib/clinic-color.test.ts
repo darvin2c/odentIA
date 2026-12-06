@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs"
 import { createRequire } from "node:module"
-import { APP_SURFACES, brandPalette, contrastRatio } from "@odentia/clinical"
+import { APP_SURFACES, brandPalette, contrastRatio } from "@clinics/clinical"
 import { describe, expect, it } from "vitest"
 import { clinicColorCss, clinicColorStyles } from "./clinic-color"
 
@@ -36,7 +36,7 @@ describe("el color de la clínica en la cabecera", () => {
   it("el color se mide contra los mismos grises que pinta la hoja", () => {
     // Si alguien cambia un gris en `globals.css`, el contraste del color de cada clínica
     // se seguiría calculando contra el viejo: esta prueba lo avisa.
-    const sheet = readFileSync(createRequire(import.meta.url).resolve("@odentia/ui/globals.css"), "utf8")
+    const sheet = readFileSync(createRequire(import.meta.url).resolve("@shared/ui/globals.css"), "utf8")
     const block = (pattern: RegExp) => sheet.match(pattern)?.[1] ?? ""
     // Falla si el gris no está escrito como #rrggbb: medir contra un valor vacío daría negro y pasaría.
     const token = (rules: string, name: string) => {

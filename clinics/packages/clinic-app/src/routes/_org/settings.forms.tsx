@@ -1,4 +1,4 @@
-import { PageHeader } from "@odentia/ui-patterns"
+import { PageHeader } from "@shared/ui-patterns"
 import { createFileRoute, redirect } from "@tanstack/react-router"
 import { ConsentSheetPage, ConsentTemplatesList } from "../../components/settings/consent-templates"
 import { SettingsNoAccess } from "../../components/settings/no-access"

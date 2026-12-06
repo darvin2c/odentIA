@@ -17,9 +17,9 @@ import {
   type TaxRate,
   taxProfileFor,
   type TaxScope,
-} from "@odentia/clinical"
-import { Button, InputGroup, InputGroupAddon, InputGroupInput, InputGroupText } from "@odentia/ui"
-import { withFieldGroup } from "@odentia/ui-patterns"
+} from "@clinics/clinical"
+import { Button, InputGroup, InputGroupAddon, InputGroupInput, InputGroupText } from "@shared/ui"
+import { withFieldGroup } from "@shared/ui-patterns"
 import { useStore } from "@tanstack/react-form"
 import { useEffect, useState } from "react"
 import { ChoiceButtons } from "../choice-buttons"

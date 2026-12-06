@@ -11,7 +11,7 @@ import {
   resolveOrgTaxes,
   type TaxCategory,
   type TaxRate,
-} from "@odentia/clinical"
+} from "@clinics/clinical"
 import { useQuery } from "@tanstack/react-query"
 import { productUi } from "../product/product-ui"
 import { apiFetch } from "./api"

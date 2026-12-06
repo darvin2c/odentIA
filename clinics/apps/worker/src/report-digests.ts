@@ -1,9 +1,9 @@
-import { type Db, withOrgContext } from "@odentia/db"
-import { claimReportDigest, completeReportDigest, composeReportDigest, dueReportDigests, noticeMissedReportDigest } from "@odentia/services"
+import { type Db, withOrgContext } from "@clinics/db"
+import { claimReportDigest, completeReportDigest, composeReportDigest, dueReportDigests, noticeMissedReportDigest } from "@clinics/services"
 import { sql } from "drizzle-orm"
 import { shouldSkipSaasOrg } from "./saas-billing.js"
 
-/** Envío mínimo compatible con el Mailer de `@odentia/mail`. */
+/** Envío mínimo compatible con el Mailer de `@shared/mail`. */
 export interface ReportDigestMailSender {
   send(message: { to: string; subject: string; html: string; text: string }): Promise<void>
 }

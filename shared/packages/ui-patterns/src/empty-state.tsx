@@ -6,7 +6,7 @@ import {
   EmptyHeader,
   EmptyMedia,
   EmptyTitle,
-} from "@odentia/ui"
+} from "@shared/ui"
 import { ArrowUpRight, Inbox, type LucideIcon } from "lucide-react"
 import type { ReactNode } from "react"
 import { common } from "./common.js"

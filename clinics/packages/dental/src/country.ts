@@ -3,10 +3,10 @@
  * odontograma oficial, las especialidades con que nace la clínica y el título
  * que se propone al profesional. Lo demás del país (documentos, dirección,
  * seguros, diagnósticos, lista de servicios) es común y vive en
- * `clinicalProfileFor` de `@odentia/clinical`.
+ * `clinicalProfileFor` de `@clinics/clinical`.
  */
 
-import { normalizeCountryCode } from "@odentia/clinical"
+import { normalizeCountryCode } from "@clinics/clinical"
 import { isTreatmentKind, type TreatmentKind } from "./treatment-templates.js"
 
 /** Odontograma con simbología oficial de un país. */

@@ -14,7 +14,7 @@ import {
   SelectTrigger,
   SelectValue,
   Textarea,
-} from "@odentia/ui"
+} from "@shared/ui"
 import type * as React from "react"
 import { useRef, useState } from "react"
 import { PasswordInput, type PasswordRequirement } from "../password-input.js"

@@ -1,5 +1,5 @@
 {
-  "name": "@odentia/mail",
+  "name": "@shared/mail",
   "version": "0.0.0",
   "private": true,
   "type": "module",
@@ -14,7 +14,7 @@
     "logos": "node scripts/logos.mjs"
   },
   "dependencies": {
-    "@odentia/text-format": "workspace:*",
+    "@shared/text-format": "workspace:*",
     "nodemailer": "10.0.9"
   },
   "devDependencies": {

@@ -17,10 +17,10 @@ import {
   DIAGNOSIS_SYSTEM_INFO,
   isImageDocumentCategory,
   signerWords,
-} from "@odentia/clinical"
-import type { Db } from "@odentia/db"
-import { user } from "@odentia/db/schema/auth"
-import { issuedPaper } from "@odentia/db/schema/clinical-forms"
+} from "@clinics/clinical"
+import type { Db } from "@clinics/db"
+import { user } from "@clinics/db/schema/auth"
+import { issuedPaper } from "@clinics/db/schema/clinical-forms"
 import { and, eq, inArray } from "drizzle-orm"
 import { dayTimeWords, dayWords } from "./document-kit.js"
 import { type HealthDocumentType, renderHealthDocumentPdf } from "./health-documents.js"

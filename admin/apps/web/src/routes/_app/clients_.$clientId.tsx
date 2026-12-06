@@ -17,7 +17,7 @@ import {
   Tabs,
   TabsTrigger,
   toast,
-} from "@odentia/ui"
+} from "@shared/ui"
 import {
   EmptyState,
   ErrorState,
@@ -26,7 +26,7 @@ import {
   PageShell,
   ScrollingTabsList,
   submitErrorMessage,
-} from "@odentia/ui-patterns"
+} from "@shared/ui-patterns"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router"
 import { ChevronDown, ListPlus, MessageSquareText, NotebookPen } from "lucide-react"

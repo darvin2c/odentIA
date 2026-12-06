@@ -1,10 +1,10 @@
-import type { Db } from "@odentia/db"
+import type { Db } from "@clinics/db"
 import { describe, expect, it, vi } from "vitest"
 
 // Solo la ruta: el servicio del calendario se sustituye para ver qué token le llega.
 const seen: string[] = []
-vi.mock("@odentia/services", async (original) => ({
-  ...(await original<typeof import("@odentia/services")>()),
+vi.mock("@clinics/services", async (original) => ({
+  ...(await original<typeof import("@clinics/services")>()),
   getBookingLinkCalendar: async (_tx: Db, _orgId: string, token: string) => {
     seen.push(token)
     return "BEGIN:VCALENDAR\r\nEND:VCALENDAR\r\n"

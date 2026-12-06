@@ -1,4 +1,4 @@
-import { setOrgLocale } from "@odentia/clinic-app/lib/locale"
+import { setOrgLocale } from "@clinics/clinic-app/lib/locale"
 import { afterEach, describe, expect, it } from "vitest"
 import { earlierEvolutionWords } from "./odontogram"
 

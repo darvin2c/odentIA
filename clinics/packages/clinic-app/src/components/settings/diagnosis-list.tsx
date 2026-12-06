@@ -3,9 +3,9 @@ import {
   DIAGNOSIS_SYSTEM_INFO,
   SELECTABLE_DIAGNOSIS_SYSTEMS,
   type SelectableDiagnosisSystem,
-} from "@odentia/clinical"
-import { Button, toast } from "@odentia/ui"
-import { ConfirmDialog, submitErrorMessage } from "@odentia/ui-patterns"
+} from "@clinics/clinical"
+import { Button, toast } from "@shared/ui"
+import { ConfirmDialog, submitErrorMessage } from "@shared/ui-patterns"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { useId, useState } from "react"
 import { useOrgLocale } from "../../lib/locale"

@@ -1,5 +1,5 @@
-import { type ClinicalProduct, isClinicalProduct, productWords } from "@odentia/clinical"
-import type { Db } from "@odentia/db"
+import { type ClinicalProduct, isClinicalProduct, productWords } from "@clinics/clinical"
+import type { Db } from "@clinics/db"
 import {
   type KairosWeeklyFigure,
   kairosItem,
@@ -12,10 +12,10 @@ import {
   saasClientContact,
   saasInboundEmail,
   saasOutreach,
-} from "@odentia/db/schema/admin-arm"
-import { saasDemo } from "@odentia/db/schema/admin-demos"
-import { user } from "@odentia/db/schema/auth"
-import { saasFollowUp } from "@odentia/db/schema/saas-billing"
+} from "@clinics/db/schema/admin-arm"
+import { saasDemo } from "@clinics/db/schema/admin-demos"
+import { user } from "@clinics/db/schema/auth"
+import { saasFollowUp } from "@clinics/db/schema/saas-billing"
 import { and, asc, desc, eq, inArray, isNotNull, not, sql } from "drizzle-orm"
 import {
   CLIENT_PHASE_WORDS,
@@ -63,7 +63,7 @@ export interface KairosDraftClientFacts {
 
 /**
  * Lo que necesita este módulo del escritor de Kairós (`KairosWriter` de
- * `@odentia/agent`, o su doble determinista): la forma, no el paquete, para
+ * `@clinics/agent`, o su doble determinista): la forma, no el paquete, para
  * que los servicios no dependan del agente.
  */
 export interface KairosDraftWriter {

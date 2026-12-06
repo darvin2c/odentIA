@@ -4,7 +4,7 @@ import {
   type RegistrationConfig,
   sessionWords,
   showsSession,
-} from "@odentia/clinical"
+} from "@clinics/clinical"
 import {
   Button,
   Checkbox,
@@ -16,7 +16,7 @@ import {
   FieldSet,
   FieldTitle,
   toast,
-} from "@odentia/ui"
+} from "@shared/ui"
 import {
   dayMinutesIn,
   FormDrawer,
@@ -29,7 +29,7 @@ import {
   submitErrorOf,
   useAppForm,
   useFormSurface,
-} from "@odentia/ui-patterns"
+} from "@shared/ui-patterns"
 import { useStore } from "@tanstack/react-form"
 import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query"
 import * as React from "react"

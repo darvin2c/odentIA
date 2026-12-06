@@ -1,5 +1,5 @@
-import { Button, buttonVariants, cn } from "@odentia/ui"
-import { AgentMark, PersonAvatar } from "@odentia/ui-patterns"
+import { Button, buttonVariants, cn } from "@shared/ui"
+import { AgentMark, PersonAvatar } from "@shared/ui-patterns"
 import { Link } from "@tanstack/react-router"
 import { CalendarClock, CalendarX2, CheckCircle2, ChevronDown, FileText, Lightbulb, type LucideIcon, MessageCircle, MessagesSquare, Package, SquareCheckBig, UserRound } from "lucide-react"
 import { type ReactElement, type ReactNode, useEffect, useId, useRef, useState } from "react"

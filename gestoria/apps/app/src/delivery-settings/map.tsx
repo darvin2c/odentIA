@@ -1,5 +1,5 @@
-import { cn } from "@odentia/ui"
-import { LoadingState } from "@odentia/ui-patterns"
+import { cn } from "@shared/ui"
+import { LoadingState } from "@shared/ui-patterns"
 import { type ReactNode, useEffect, useId, useRef, useState } from "react"
 import type { LngLat } from "../lib/zones"
 import { hasDistricts, LIMA, neighbour } from "../map/geo"

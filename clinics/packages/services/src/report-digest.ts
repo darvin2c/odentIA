@@ -12,11 +12,11 @@
  * no se envía y queda dicho por qué.
  */
 import { createHmac, timingSafeEqual } from "node:crypto"
-import { canAccess, seesBilling } from "@odentia/auth/permissions"
-import { brandEmailColors, productWords } from "@odentia/clinical"
-import type { Db } from "@odentia/db"
-import { reportDigest, reportDigestSend } from "@odentia/db/schema/reports"
-import { type MailAccent, type MailBrand, mailBrandName, renderEmail, type MailTemplate } from "@odentia/mail"
+import { canAccess, seesBilling } from "@clinics/auth/permissions"
+import { brandEmailColors, productWords } from "@clinics/clinical"
+import type { Db } from "@clinics/db"
+import { reportDigest, reportDigestSend } from "@clinics/db/schema/reports"
+import { type MailAccent, type MailBrand, mailBrandName, renderEmail, type MailTemplate } from "@shared/mail"
 import { and, eq, sql } from "drizzle-orm"
 import { getAdminRecommendations, getAdminSettings } from "./agent-admin.js"
 import { collectedNetMany } from "./finance.js"

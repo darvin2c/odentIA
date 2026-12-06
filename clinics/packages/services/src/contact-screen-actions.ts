@@ -1,6 +1,6 @@
-import { type Db, sendAgentRun } from "@odentia/db"
-import { agentHandoff } from "@odentia/db/schema/agent"
-import { agentConfig, channelConnection, type ContactScreen, conversation, type SpamReason } from "@odentia/db/schema/crm"
+import { type Db, sendAgentRun } from "@clinics/db"
+import { agentHandoff } from "@clinics/db/schema/agent"
+import { agentConfig, channelConnection, type ContactScreen, conversation, type SpamReason } from "@clinics/db/schema/crm"
 import { and, eq, sql } from "drizzle-orm"
 import { createHandoff } from "./agent-operations.js"
 import {

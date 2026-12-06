@@ -1,5 +1,5 @@
-import type { BrandId } from "@odentia/ui"
-import type { AlsoHaveGroup, Place } from "@odentia/ui-patterns"
+import type { BrandId } from "@shared/ui"
+import type { AlsoHaveGroup, Place } from "@shared/ui-patterns"
 import { useQuery } from "@tanstack/react-query"
 import { z } from "zod"
 import { ACCOUNT_API } from "./account"

@@ -11,7 +11,7 @@
  * antes no cuenta («pero no me falta el aire»): `ALARM_NOT`, que usan también las
  * frases de cada producto.
  */
-import { ALARM_NOT } from "@odentia/services"
+import { ALARM_NOT } from "@clinics/services"
 
 /**
  * Posible rabia: un animal que muerde a una persona o un murciélago que pudo

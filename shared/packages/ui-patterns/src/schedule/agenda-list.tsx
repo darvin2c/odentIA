@@ -8,7 +8,7 @@
  * detalle.
  */
 
-import { cn } from "@odentia/ui"
+import { cn } from "@shared/ui"
 import { ChevronDown, ChevronRight, TriangleAlert } from "lucide-react"
 import * as React from "react"
 

@@ -1,5 +1,5 @@
-import type { Db } from "@odentia/db"
-import { type DictationSpeaker, type DictationTurn, type DictationUnusedItem, encounter, encounterDictationSegment, encounterDictationSuggestion } from "@odentia/db/schema/clinical"
+import type { Db } from "@clinics/db"
+import { type DictationSpeaker, type DictationTurn, type DictationUnusedItem, encounter, encounterDictationSegment, encounterDictationSuggestion } from "@clinics/db/schema/clinical"
 import { and, asc, desc, eq, inArray, isNull, ne, sql } from "drizzle-orm"
 import { DICTATION_CHARS, dictationSegmentSeen, requireClinicalAssistant } from "./encounter-dictation.js"
 import type { ProductDictation } from "./product-hooks.js"

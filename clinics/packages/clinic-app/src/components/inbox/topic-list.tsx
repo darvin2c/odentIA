@@ -1,4 +1,4 @@
-import { Button, ScrollArea } from "@odentia/ui"
+import { Button, ScrollArea } from "@shared/ui"
 import { topicQuote, topicWords } from "../../lib/conversation-state"
 import { type InboxTopic, timeAgo } from "../../lib/crm"
 

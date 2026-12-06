@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest"
 
-vi.mock("@odentia/ui", () => ({ toast: vi.fn() }))
+vi.mock("@shared/ui", () => ({ toast: vi.fn() }))
 import { isChunkLoadError } from "./new-version"
 
 describe("versión nueva", () => {

@@ -1,5 +1,5 @@
 // El plan de Jorge por fases (guía del plan de tratamiento, «Pruébalo aquí»): cada tratamiento que se
-// indica cae en la fase que propone la app (`phaseForTreatment` de @odentia/dental): la endodoncia de
+// indica cae en la fase que propone la app (`phaseForTreatment` de @clinics/dental): la endodoncia de
 // una pulpitis en Urgencia, la resina y el destartraje en la Básica, el implante en la Quirúrgica y
 // las coronas en la Rehabilitadora, después de lo que las sostiene. Mantenimiento no se propone sola:
 // la pone el odontólogo. Las sesiones son de ejemplo (en la app salen de cada servicio). No guarda nada.

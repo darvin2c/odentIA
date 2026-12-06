@@ -1,5 +1,5 @@
-import { Badge, Button, cn, Input, Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@odentia/ui"
-import { Switch } from "@odentia/ui/components/switch"
+import { Badge, Button, cn, Input, Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@shared/ui"
+import { Switch } from "@shared/ui/components/switch"
 import {
   FlowDiagram,
   type FlowDiagramStep,
@@ -7,7 +7,7 @@ import {
   setSubmitErrors,
   submitErrorMessage,
   useAppForm,
-} from "@odentia/ui-patterns"
+} from "@shared/ui-patterns"
 import { type AnyFormApi, useStore } from "@tanstack/react-form"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { PersonLink } from "../person-link"

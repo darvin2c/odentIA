@@ -23,7 +23,7 @@ import {
 
 const URL = "https://app.odentia32.com/accion?token=abc&x=1"
 
-/** Todas las plantillas de `@odentia/mail`, con datos de ejemplo; las de Plan y pagos y el libro viven en servicios. */
+/** Todas las plantillas de `@shared/mail`, con datos de ejemplo; las de Plan y pagos y el libro viven en servicios. */
 const TEMPLATES: Record<string, () => MailTemplate> = {
   verificar: () => verifyEmailTemplate({ url: URL }),
   confirmarCorreoNuevo: () => changeEmailVerificationTemplate({ url: URL }),

@@ -5,8 +5,8 @@ import {
   TabsContent,
   TabsList,
   TabsTrigger,
-} from "@odentia/ui"
-import { EmptyState, ErrorState, PageHeader, PageShell, SkeletonRegion, useListSearch } from "@odentia/ui-patterns"
+} from "@shared/ui"
+import { EmptyState, ErrorState, PageHeader, PageShell, SkeletonRegion, useListSearch } from "@shared/ui-patterns"
 import { useQuery } from "@tanstack/react-query"
 import { createFileRoute, useNavigate } from "@tanstack/react-router"
 import * as React from "react"

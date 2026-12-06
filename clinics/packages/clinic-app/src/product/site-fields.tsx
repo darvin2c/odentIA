@@ -6,7 +6,7 @@ import {
   SelectLabel,
   SelectTrigger,
   SelectValue,
-} from "@odentia/ui"
+} from "@shared/ui"
 import { type PlacesPickerProps, productUi, type SitePickerProps } from "./product-ui"
 
 const ALL_PLACES = "todas"

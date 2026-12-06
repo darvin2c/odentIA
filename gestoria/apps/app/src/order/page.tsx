@@ -1,5 +1,5 @@
-import { Badge, Button, cn } from "@odentia/ui"
-import { ErrorState, PageHeader } from "@odentia/ui-patterns"
+import { Badge, Button, cn } from "@shared/ui"
+import { ErrorState, PageHeader } from "@shared/ui-patterns"
 import { Link, useParams } from "@tanstack/react-router"
 import {
   ArrowLeft,
