@@ -516,7 +516,7 @@ describe("la IA mira las fotos de un producto y propone", () => {
       .orderBy(desc(aiLook.requestedAt))
       .limit(1)
     expect(look).toMatchObject({ state: "failed", failure: "Se cortó antes de que terminara" })
-    expect((await call("rosa", "GET", `${base}/ai`)).json.cap.used).toBe(before + look!.photos)
+    expect((await call("rosa", "GET", `${base}/ai`)).json.cap.used).toBe(before)
     // Si ya terminó, no hay nada que cortar: lo dice y lo propuesto queda.
     expect((await call("rosa", "POST", `${base}/products/${zapatilla}/ai/stop`)).json).toEqual({
       stopped: 0,
@@ -788,7 +788,10 @@ describe("«Cargar muchos» con la IA", () => {
     expect(after).toMatchObject({ name: "Zapatilla urbana", colors: ["negra"] })
     // Pedir otra vez y usar el mismo color no lo repite al crear.
     steps.push(() => lookReply({ rubro: { valor: "footwear", porque: "Es un zapato" } }))
-    const again = await call("rosa", "POST", `${base}/imports/${loadId}/products/${item.id}/ai`)
+    // Sin fotos nuevas, solo un pedido explícito vuelve a mirar todas.
+    const again = await call("rosa", "POST", `${base}/imports/${loadId}/products/${item.id}/ai`, {
+      all: true,
+    })
     const color = again.json.proposals.find(
       (p: { field: string; itemId: string }) => p.field === "color" && p.itemId === item.id,
     )
