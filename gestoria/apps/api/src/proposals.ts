@@ -121,9 +121,7 @@ export async function capIn(tx: Db, storeId: string, ai: PhotoAi, now = new Date
   const [row] = (await tx.execute<{ used: number }>(sql`
     select coalesce(sum(photos), 0)::int as used from ai_look
     where store_id = ${storeId} and requested_at >= ${startOfDay(timeZone, today).toISOString()}
-      and (state <> 'failed' or output_tokens > 0)`)) as unknown as [
-    { used: number },
-  ]
+      and (state <> 'failed' or output_tokens > 0)`)) as unknown as [{ used: number }]
   const used = row.used
   const stop = await agentStopIn(tx, storeId)
   const reason: CapReason | null = !ai.model
@@ -244,6 +242,8 @@ async function unseenPhotos<T extends { ref: string }>(
     .select({ refs: aiLook.photoRefs })
     .from(aiLook)
     .where(and(eq(aiLook.state, "done"), where))
+  // Una mirada de antes de la 0157 no guardó sus fotos (`photo_refs` vacío): cuenta como «nunca
+  // miró» y se miran todas, una sola vez por producto.
   const seen = new Set(rows.flatMap((r) => r.refs))
   if (seen.size === 0) return { photos, onlyNew: false }
   const fresh = photos.filter((p) => !seen.has(p.ref))
@@ -253,11 +253,23 @@ async function unseenPhotos<T extends { ref: string }>(
 }
 
 /** Pedir otra vez reemplaza lo que esperaba del mismo producto: queda descartado por quien pide. */
-async function supersedeIn(tx: Db, person: Person, where: ReturnType<typeof and>) {
+async function supersedeIn(
+  tx: Db,
+  person: Person,
+  where: ReturnType<typeof and>,
+  /** Solo estos campos (mirar solo lo nuevo): lo demás que esperaba sigue esperando. */
+  fields?: string[],
+) {
   await tx
     .update(aiProposal)
     .set({ state: "discarded", decidedBy: person.userId, decidedAt: sql`now()` })
-    .where(and(eq(aiProposal.state, "proposed"), where))
+    .where(
+      and(
+        eq(aiProposal.state, "proposed"),
+        where,
+        fields ? inArray(aiProposal.field, fields) : undefined,
+      ),
+    )
 }
 
 /** Guarda el resultado de mirar: las propuestas y lo que usó, o el motivo si falló. */
@@ -268,8 +280,9 @@ async function finishLookIn(
   lookId: string,
   target: { productId?: string; loadId?: string; itemId?: string },
   result: LookResult | LookFailure,
+  onlyNew = false,
 ) {
-  await closeLookIn(tx, person, storeId, lookId, target, result)
+  await closeLookIn(tx, person, storeId, lookId, target, result, onlyNew)
   await chargeLookIn(tx, storeId, lookId)
 }
 
@@ -286,6 +299,7 @@ async function closeLookIn(
   lookId: string,
   target: { productId?: string; loadId?: string; itemId?: string },
   result: LookResult | LookFailure,
+  onlyNew = false,
 ) {
   // Si mientras miraba se borró el producto o la carga, su `ai_look` se fue con él: no queda nada.
   const model = await lookModel(tx, lookId)
@@ -324,7 +338,8 @@ async function closeLookIn(
     : target.itemId
       ? and(eq(aiProposal.itemId, target.itemId), isNull(aiProposal.productId))
       : and(eq(aiProposal.loadId, target.loadId!), eq(aiProposal.field, "group"))
-  await supersedeIn(tx, person, scope)
+  // Mirar solo lo nuevo no vuelve a proponer lo de antes: solo reemplaza los campos que propone otra vez.
+  await supersedeIn(tx, person, scope, onlyNew ? result.proposals.map((p) => p.field) : undefined)
   if (result.proposals.length > 0)
     await tx.insert(aiProposal).values(
       result.proposals.map((p) => ({
@@ -477,7 +492,11 @@ export async function proposeForProduct(
     const explicit = input.all === true || input.note !== undefined
     const todo = explicit
       ? { photos, onlyNew: false }
-      : await unseenPhotos(tx, and(eq(aiLook.storeId, storeId), eq(aiLook.productId, productId)), photos)
+      : await unseenPhotos(
+          tx,
+          and(eq(aiLook.storeId, storeId), eq(aiLook.productId, productId)),
+          photos,
+        )
     const look = await beginLookIn(
       tx,
       person,
@@ -527,7 +546,7 @@ export async function proposeForProduct(
     signal,
   )
   await inStore(appDb, person, storeId, "settings", (tx) =>
-    finishLookIn(tx, person, storeId, begun.lookId, { productId }, result),
+    finishLookIn(tx, person, storeId, begun.lookId, { productId }, result, begun.onlyNew),
   )
   failed(result)
   return productProposals(appDb, person, storeId, productId, ai)
@@ -616,7 +635,7 @@ export async function proposeForLoadItem(
     signal,
   )
   await inStore(appDb, person, storeId, "settings", (tx) =>
-    finishLookIn(tx, person, storeId, begun.lookId, { loadId, itemId }, result),
+    finishLookIn(tx, person, storeId, begun.lookId, { loadId, itemId }, result, begun.onlyNew),
   )
   failed(result)
   return loadProposals(appDb, person, storeId, loadId, ai)
@@ -743,14 +762,7 @@ export async function improveText(
   })
   let out: Awaited<ReturnType<typeof rewriteText>> | LookFailure
   try {
-    out = await rewriteText(
-      ai.model!,
-      input.text,
-      begun.templates,
-      signal,
-      input.max,
-      begun.facts,
-    )
+    out = await rewriteText(ai.model!, input.text, begun.templates, signal, input.max, begun.facts)
   } catch (error) {
     // «Detener» o la pestaña que se cierra: no propone nada ni cuenta para el tope ni el saldo.
     out = signal?.aborted ? { error: LOOK_STOPPED } : failureOf(error)

@@ -71,7 +71,7 @@ import { storeWarrantyDetail } from "./lib/warranty"
 import { AiGlow, AiWritingStatus, ImproveInPlace } from "./product/ai-writing"
 import { useTemplates } from "./product/details"
 import { Swatch } from "./product/parts"
-import { removeWithUndo, useRemovedSoon } from "./product/pending-removal"
+import { removeWithUndo, settleRemovals, useRemovedSoon } from "./product/pending-removal"
 import { AddTile, PhotoCaption, PhotoFrame, PhotoGrid, PhotoStart } from "./product/photo-parts"
 import { PhotoViewer, type ViewerPhoto } from "./product/photo-viewer"
 import { Scanner } from "./product/photos"
@@ -733,6 +733,8 @@ export function NewProductPage() {
   // La foto que se ve en grande (el visor), o ninguna.
   const [viewKey, setViewKey] = useState<string | null>(null)
   const removedSoon = useRemovedSoon()
+  // Lo que se ve: sin las que se quitaron y esperan su «Deshacer». Todas las cuentas salen de aquí.
+  const shownPhotos = photos.filter((p) => !removedSoon.has(p.key))
   const [opening, setOpening] = useState(!!search.draft)
   const [openError, setOpenError] = useState<unknown>(null)
   const [looking, setLooking] = useState(false)
@@ -972,10 +974,10 @@ export function NewProductPage() {
   }
 
   // --- la IA mira --------------------------------------------------------------------------
-  const sending = photos.some(
+  const sending = shownPhotos.some(
     (p) => p.state === "queued" || p.state === "sending" || p.state === "retrying",
   )
-  const done = photos.filter((p) => p.state === "done").length
+  const done = shownPhotos.filter((p) => p.state === "done").length
 
   // «Mejorar» lee la ficha del borrador en el servidor (ya existe en cuanto hay fotos o texto).
   const improve = useImprove(
@@ -1062,7 +1064,7 @@ export function NewProductPage() {
   // La IA mira sola, pero después de una espera tras la última subida (tablero 07): cada foto
   // nueva la reinicia, y «Mirar ya» la adelanta. Con fotos nuevas después de mirar, vuelve a mirar
   // con la misma espera; el servidor solo propone lo que falta o es nuevo.
-  const unlooked = unlookedOf(photos, lookedKeys)
+  const unlooked = unlookedOf(shownPhotos, lookedKeys)
   const { waiting: lookWaiting, wait } = useLookWait(() => void look())
   // biome-ignore lint/correctness/useExhaustiveDependencies: solo cuando cambian las fotos o el estado de la IA
   useEffect(() => {
@@ -1081,7 +1083,8 @@ export function NewProductPage() {
     if (capNote) {
       setAiOff(capNote)
       setLookedKeys(
-        (now) => new Set([...now, ...photos.filter((p) => p.state === "done").map((p) => p.key)]),
+        (now) =>
+          new Set([...now, ...shownPhotos.filter((p) => p.state === "done").map((p) => p.key)]),
       )
       return
     }
@@ -1131,7 +1134,6 @@ export function NewProductPage() {
   const colorOfPhoto = (id?: string) =>
     id ? proposed.colors.find((c) => c.photos.includes(id))?.name : undefined
   // Lo que se ve: sin las que se quitaron y esperan su «Deshacer».
-  const shownPhotos = photos.filter((p) => !removedSoon.has(p.key))
   const viewerPhotos: ViewerPhoto[] = shownPhotos.map((t, at) => ({
     id: t.key,
     src: t.url,
@@ -1190,6 +1192,8 @@ export function NewProductPage() {
     setFormError(null)
     setCreating(true)
     try {
+      // Lo que se quitó y espera su «Deshacer» se borra antes: no entra al producto.
+      await settleRemovals(photos.map((p) => p.key))
       const { loadId } = await ensureDraft()
       const result = await api<{
         created: number
@@ -1570,7 +1574,7 @@ export function NewProductPage() {
               tone="aviso"
               label="Sigue a mano"
               action={
-                !capNote && photos.length ? (
+                !capNote && shownPhotos.length ? (
                   <Button
                     type="button"
                     size="sm"
@@ -1584,7 +1588,7 @@ export function NewProductPage() {
                 ) : undefined
               }
             >
-              La IA no mira ahora: sigue a mano. {photos.length ? "Tus fotos ya están. " : ""}
+              La IA no mira ahora: sigue a mano. {shownPhotos.length ? "Tus fotos ya están. " : ""}
               {aiOff !== "La IA no respondió. Sigue a mano: tus fotos ya están." ? aiOff : ""}
             </PageNotice>
           ) : null}

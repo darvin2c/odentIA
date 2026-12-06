@@ -616,6 +616,25 @@ export function usableNote(note: string | null | undefined): string {
     .slice(0, 500)
 }
 
+const NEGATIONS = new Set(["no", "sin", "tampoco", "ni", "nunca", "jamas"])
+
+/**
+ * Si la nota dice el valor y no lo niega: una mención con «no», «sin» o «tampoco» en las 3
+ * palabras de antes («no es de cuero») no cuenta. Se mira cada frase de la nota.
+ */
+export function saidInNote(value: string, note: string): boolean {
+  const target = words(value).filter((w) => w.length > 1 && !/^\d+$/.test(w))
+  if (target.length === 0) return false
+  return note.split(/[.\n,;]+/).some((sentence) => {
+    const own = words(sentence)
+    if (!foundInRead(value, [sentence])) return false
+    // La primera palabra del valor, donde aparece en la frase.
+    const at = own.indexOf(target[0]!)
+    if (at < 0) return false
+    return !own.slice(Math.max(0, at - 3), at).some((w) => NEGATIONS.has(w))
+  })
+}
+
 /** Palabras que una nota no vuelve «suyas» a un texto: de relleno. */
 const NOTE_FILLER = new Set([
   "para",
@@ -842,7 +861,7 @@ export function reviewLook(
       continue
     }
     // Lo que la tienda dijo en su nota vale aunque no se vea (es suyo): se marca «Lo dijiste tú».
-    const said = !!note && foundInRead(item.valor, [note])
+    const said = !!note && saidInNote(item.valor, note)
     if (!said) {
       if (!visible) {
         drop(key, "Ese dato no se ve en una foto: se pregunta", item.valor)
@@ -864,7 +883,8 @@ export function reviewLook(
     }
     const value = checked.data[field.key]!
     const now = current.industryData?.[field.key]
-    if (now !== undefined && (input.onlyNew || JSON.stringify(now) === JSON.stringify(value))) continue
+    if (now !== undefined && (input.onlyNew || JSON.stringify(now) === JSON.stringify(value)))
+      continue
     data[field.key] = value
     dataReason[field.key] = reason(item.porque, said ? "Lo dijiste en tu nota" : "Se ve en la foto")
     if (said) dataNoted.add(field.key)
@@ -992,7 +1012,11 @@ export function reviewLook(
         ? `Tiene que tener entre 10 y ${MAX_TAGLINE} letras`
         : textProblem(value, askedOptions, true)
     if (problem) drop("tagline", problem, value)
-    else if (input.onlyNew ? !current.tagline?.trim() : !current.tagline || !sameText(current.tagline, value))
+    else if (
+      input.onlyNew
+        ? !current.tagline?.trim()
+        : !current.tagline || !sameText(current.tagline, value)
+    )
       proposals.push({
         field: "tagline",
         value: capital(value),

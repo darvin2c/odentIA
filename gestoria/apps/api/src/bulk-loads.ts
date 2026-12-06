@@ -6,6 +6,7 @@ import {
   bulkLoadItem,
   bulkLoadPhoto,
   type Db,
+  type IndustryValue,
   MAX_BULK_ITEMS,
   MAX_BULK_PHOTOS,
   MAX_PRODUCT_PHOTOS,
@@ -1304,10 +1305,8 @@ export async function draftReadiness(
       sizeCount: input.sizes.length,
       template,
       industryData: Object.fromEntries(
-        Object.entries(input.answers).filter(
-          ([, v]) => typeof v === "string" || typeof v === "number",
-        ),
-      ) as never,
+        Object.entries(input.answers).filter(([, v]) => v !== undefined && v !== null && v !== ""),
+      ) as Record<string, IndustryValue>,
       occasionCount: 0,
       offersSomething: false,
       keywordCount: 0,

@@ -13,7 +13,10 @@ import { useSyncExternalStore } from "react"
 
 export const UNDO_MS = 6000
 
-const waiting = new Map<string, { timer: ReturnType<typeof setTimeout>; fired: boolean }>()
+const waiting = new Map<
+  string,
+  { timer: ReturnType<typeof setTimeout>; fired: boolean; run: () => Promise<void> }
+>()
 const listeners = new Set<() => void>()
 let snapshot: ReadonlySet<string> = new Set()
 
@@ -56,8 +59,11 @@ export function removeWithUndo({
   if (waiting.has(id)) return
   const entry = {
     fired: false,
-    timer: setTimeout(async () => {
+    timer: setTimeout(() => void entry.run(), wait),
+    run: async () => {
+      if (entry.fired) return
       entry.fired = true
+      clearTimeout(entry.timer)
       try {
         await commit()
       } catch (error) {
@@ -66,7 +72,7 @@ export function removeWithUndo({
         waiting.delete(id)
         publish()
       }
-    }, wait),
+    },
   }
   waiting.set(id, entry)
   publish()
@@ -83,4 +89,15 @@ export function removeWithUndo({
       },
     },
   })
+}
+
+/**
+ * Borra ya lo que espera su «Deshacer» y espera a que termine: «Crear producto» dentro de esos
+ * segundos no debe llevarse una foto que la persona ya quitó.
+ */
+export async function settleRemovals(ids?: Iterable<string>) {
+  const only = ids ? new Set(ids) : null
+  await Promise.all(
+    [...waiting.entries()].filter(([id]) => !only || only.has(id)).map(([, entry]) => entry.run()),
+  )
 }

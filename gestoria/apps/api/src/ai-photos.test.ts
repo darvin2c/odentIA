@@ -13,6 +13,7 @@ import {
   photosModelFromEnv,
   reviewLook,
   rewriteText,
+  saidInNote,
   sheetFacts,
   usableNote,
 } from "./ai-photos.js"
@@ -540,6 +541,16 @@ describe("lo que la tienda cuenta a la IA (decisión 4)", () => {
       photos,
     )
     expect(fields(out)).not.toContain("description")
+  })
+})
+
+describe("la nota y sus negaciones", () => {
+  it("«no es de cuero» no dice cuero; «cuero legítimo» sí", () => {
+    expect(saidInNote("Cuero", "cuero legítimo, horma ancha")).toBe(true)
+    expect(saidInNote("Cuero", "no es de cuero. horma ancha")).toBe(false)
+    expect(saidInNote("Cuero", "sin cuero, es sintético")).toBe(false)
+    expect(saidInNote("Cuero", "tampoco lleva cuero")).toBe(false)
+    expect(saidInNote("Cuero", "forro suave y cuero en la suela")).toBe(true)
   })
 })
 

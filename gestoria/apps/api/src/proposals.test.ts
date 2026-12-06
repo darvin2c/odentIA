@@ -612,6 +612,35 @@ describe("la IA mira las fotos de un producto y propone", () => {
     })
     expect(ajeno.status).toBe(404)
   })
+
+  it("mirar otra vez con fotos nuevas no descarta lo que esperaba de antes", async () => {
+    const made = await call("rosa", "POST", `${base}/products`, {
+      name: "Bota",
+      listPriceCents: 15900,
+      options: [],
+    })
+    const id = made.json.product.id as string
+    const photo = async () =>
+      call("rosa", "POST", `${base}/products/${id}/photos`, undefined, {
+        type: "image/jpeg",
+        data: await jpeg(120, 110, 100),
+      })
+    await photo()
+    steps.push(() => lookReply({ nombre: { valor: "Bota de caña alta", porque: "Se ve" } }))
+    const first = await call("rosa", "POST", `${base}/products/${id}/ai`)
+    expect(first.json.proposals.map((p: { field: string }) => p.field)).toContain("name")
+    // Una foto nueva: la IA mira solo esa y propone solo un color; lo del nombre sigue esperando.
+    await photo()
+    steps.push(() =>
+      lookReply({
+        colores: [{ nombre: "marrón", hex: "#5b3a29", hex2: null, fotos: [1], porque: "Se ve" }],
+      }),
+    )
+    const second = await call("rosa", "POST", `${base}/products/${id}/ai`)
+    const fields = second.json.proposals.map((p: { field: string }) => p.field)
+    expect(fields).toContain("name")
+    expect(fields).toContain("color")
+  })
 })
 
 describe("la ficha que vende (lienzo «La ficha que vende», D1, D8 y D9)", () => {

@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+import { removeWithUndo, settleRemovals, UNDO_MS } from "./pending-removal"
 import { viewerTitle } from "./photo-viewer"
-import { removeWithUndo, UNDO_MS } from "./pending-removal"
 
 const toastMock = vi.hoisted(() => vi.fn())
 vi.mock("@odentia/ui", () => ({ toast: toastMock }))
@@ -42,6 +42,28 @@ describe("quitar una foto con «Deshacer»", () => {
     })
     await vi.advanceTimersByTimeAsync(UNDO_MS + 10)
     expect(onFail).toHaveBeenCalledOnce()
+  })
+
+  it("crear dentro de la espera borra antes la foto quitada, una sola vez", async () => {
+    const order: string[] = []
+    const commit = vi.fn(async () => {
+      order.push("borrar")
+    })
+    removeWithUndo({ id: "c", done: "Quitaste la foto", commit })
+    await settleRemovals(["c"])
+    order.push("crear")
+    expect(order).toEqual(["borrar", "crear"])
+    await vi.advanceTimersByTimeAsync(UNDO_MS * 2)
+    expect(commit).toHaveBeenCalledOnce()
+  })
+
+  it("lo que no es de este producto sigue esperando", async () => {
+    const commit = vi.fn(async () => undefined)
+    removeWithUndo({ id: "d", done: "Quitaste la foto", commit })
+    await settleRemovals(["otra"])
+    expect(commit).not.toHaveBeenCalled()
+    await vi.advanceTimersByTimeAsync(UNDO_MS + 10)
+    expect(commit).toHaveBeenCalledOnce()
   })
 })
 
