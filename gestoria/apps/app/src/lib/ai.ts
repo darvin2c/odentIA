@@ -182,10 +182,19 @@ export function useProductSheetProposals(
         n ? `La IA propone ${n} ${n === 1 ? "cosa" : "cosas"}` : "La IA no tiene nada que proponer",
       )
     },
-    onError: (error) => {
+    onError: async (error) => {
+      if (!(error instanceof ApiError && error.code === "STOPPED")) {
+        refresh()
+        toast.error(error.message)
+        return
+      }
+      // Si la IA alcanzó a terminar justo al detener, lo propuesto ya está guardado y se ve.
+      const after = await api<ProductProposals>(
+        `/api/stores/${storeId}/products/${productId}/ai`,
+      ).catch(() => null)
+      if (after) queryClient.setQueryData(key, after)
       refresh()
-      if (error instanceof ApiError && error.code === "STOPPED") toast.info(STOPPED_TEXT)
-      else toast.error(error.message)
+      toast.info(after?.look?.state === "done" ? FINISHED_TEXT : STOPPED_TEXT)
     },
     onSettled: () => {
       cut.current = null
@@ -244,3 +253,5 @@ export function useProductSheetProposals(
 
 /** Lo que se dice al tocar «Detener»: no propone nada y se puede pedir otra vez. */
 export const STOPPED_TEXT = "Detuviste a la IA. Puedes pedirle que mire otra vez cuando quieras."
+/** Si al tocar «Detener» la IA ya había terminado: lo propuesto se muestra igual. */
+export const FINISHED_TEXT = "La IA alcanzó a terminar antes de detenerla: revisa lo que propone."

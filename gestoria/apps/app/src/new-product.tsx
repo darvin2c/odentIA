@@ -30,7 +30,14 @@ import { Camera, Check, Eye, ImagePlus, Plus, RotateCcw, Sparkles, X } from "luc
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react"
 import { descriptionForWhatsApp, parseDescription } from "../../api/src/description"
 import { CATALOG_KEY, CatalogCrumbs, CategoryOptions } from "./catalog"
-import { type Cap, type LoadProposals, type Proposal, STOPPED_TEXT, useCap } from "./lib/ai"
+import {
+  type Cap,
+  FINISHED_TEXT,
+  type LoadProposals,
+  type Proposal,
+  STOPPED_TEXT,
+  useCap,
+} from "./lib/ai"
 import { ApiError, api } from "./lib/api"
 import { LINK_DOMAIN, linkFromText } from "./lib/brand"
 import { applyMark, type DescriptionMark } from "./lib/description-format"
@@ -1012,21 +1019,29 @@ export function NewProductPage() {
     setStopped(false)
     const controller = new AbortController()
     cut.current = controller
-    try {
-      const data = await api<LoadProposals>(
-        `/api/stores/${store.id}/imports/${h.loadId}/products/${h.itemId}/ai`,
-        { method: "POST", signal: controller.signal },
-      )
+    const path = `/api/stores/${store.id}/imports/${h.loadId}/products/${h.itemId}/ai`
+    const show = (data: LoadProposals) => {
       const mine = data.proposals.filter((p) => p.itemId === h.itemId)
       setProposals(mine)
       setNotice(data.look?.notice ?? null)
       // Solo se llena lo que la persona no escribió mientras la IA miraba.
       setForm((f) => fillFromProposals(f, proposalsOf(mine)))
       setAccepted(new Set())
+      return mine.length
+    }
+    try {
+      show(await api<LoadProposals>(path, { method: "POST", signal: controller.signal }))
     } catch (error) {
       if (error instanceof ApiError && error.code === "STOPPED") {
-        setStopped(true)
-        toast.info(STOPPED_TEXT)
+        // Si la IA alcanzó a terminar justo al detener, lo propuesto ya está guardado: se muestra.
+        const after = await api<LoadProposals>(
+          `/api/stores/${store.id}/imports/${h.loadId}/ai`,
+        ).catch(() => null)
+        if (after?.look?.state === "done" && show(after) > 0) toast.info(FINISHED_TEXT)
+        else {
+          setStopped(true)
+          toast.info(STOPPED_TEXT)
+        }
       } else
         setAiOff(
           error instanceof ApiError

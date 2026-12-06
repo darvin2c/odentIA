@@ -162,9 +162,42 @@ const PAIRING_WORDS = new Set([
   "cualquier",
 ])
 
-/** Si la palabra en `at` va tras «con» (o «con un…»): es con qué combinarlo. */
-const pairedAt = (own: string[], at: number) =>
-  own[at - 1] === "con" || (PAIRING_WORDS.has(own[at - 1] ?? "") && own[at - 2] === "con")
+/** Lo que dice que se combina: «combínalo con», «va con», «queda bien con», «llévalo con». */
+const PAIRING_VERBS = new Set([
+  "combina",
+  "combinan",
+  "combinalo",
+  "combinala",
+  "combinalos",
+  "combinalas",
+  "combinar",
+  "va",
+  "van",
+  "queda",
+  "quedan",
+  "llevalo",
+  "llevala",
+  "usalo",
+  "usala",
+  "luce",
+  "lucelo",
+  "lucela",
+])
+
+/**
+ * Si la palabra en `at` es con qué combinarlo: va tras «con» (o «con un…») y, poco antes, un verbo
+ * de combinar. «Combínalo con un jean» lo es; «Zapatilla con cuero» no: eso dice de qué es.
+ */
+const pairedAt = (own: string[], at: number) => {
+  const con =
+    own[at - 1] === "con"
+      ? at - 1
+      : PAIRING_WORDS.has(own[at - 1] ?? "") && own[at - 2] === "con"
+        ? at - 2
+        : -1
+  if (con < 0) return false
+  return own.slice(Math.max(0, con - 3), con).some((w) => PAIRING_VERBS.has(w))
+}
 
 /** Las cifras de un texto («3,5 g» → «3.5»). */
 const numbers = (text: string) =>

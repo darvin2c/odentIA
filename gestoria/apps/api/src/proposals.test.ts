@@ -416,7 +416,7 @@ describe("la IA mira las fotos de un producto y propone", () => {
     expect((await call("rosa", "GET", `${base}/ai`)).json.cap.used).toBe(before + 2)
   })
 
-  it("«Detener» corta la consulta: no propone nada y, sin respuesta, no cuenta en el tope ni en el saldo", async () => {
+  it("«Detener» corta la consulta: no propone nada ni sale del saldo; lo ya respondido se guarda", async () => {
     const lastLook = async () =>
       (
         await db.ownerDb
@@ -432,6 +432,13 @@ describe("la IA mira las fotos de un producto y propone", () => {
           .select({ id: aiProposal.id })
           .from(aiProposal)
           .where(and(eq(aiProposal.productId, zapatilla), eq(aiProposal.state, "proposed")))
+      ).length
+    const charged = async (lookId: string) =>
+      (
+        await db.ownerDb
+          .select({ id: contractOutbox.id })
+          .from(contractOutbox)
+          .where(and(eq(contractOutbox.type, "usage.counted"), eq(contractOutbox.id, lookId)))
       ).length
     const before = (await call("rosa", "GET", `${base}/ai`)).json.cap.used
     const proposed = await waiting()
@@ -452,15 +459,21 @@ describe("la IA mira las fotos de un producto y propone", () => {
       app,
       cut.signal,
     )
-    expect(await lastLook()).toMatchObject({
+    const stopped = await lastLook()
+    expect(stopped).toMatchObject({
       state: "failed",
-      failure: "La detuviste antes de que terminara",
+      failure: "Se cortó antes de que terminara",
       outputTokens: null,
     })
-    expect((await call("rosa", "GET", `${base}/ai`)).json.cap.used).toBe(before)
     expect(await waiting()).toBe(proposed)
+    // No sale del saldo, pero sí cuenta en las fotos del día: cortar no deja mirar sin tope.
+    expect(await charged(stopped.id)).toBe(0)
+    expect((await call("rosa", "GET", `${base}/ai`)).json.cap.used).toBe(before + stopped.photos)
+    const seen = await call("rosa", "GET", `${base}/products/${zapatilla}/ai`)
+    expect(seen.json.look).toMatchObject({ state: "failed", stopped: true })
 
-    // Si el modelo ya había respondido, eso se pagó y cuenta; igual no queda nada propuesto.
+    // Si el modelo ya había respondido (se cerró la pestaña al final), lo propuesto se guarda:
+    // ya se pagó y se ve al volver a la ficha.
     const late = new AbortController()
     steps.push(() => {
       late.abort()
@@ -475,10 +488,10 @@ describe("la IA mira las fotos de un producto y propone", () => {
       app,
       late.signal,
     )
-    const paid = await lastLook()
-    expect(paid).toMatchObject({ state: "failed", failure: "La detuviste antes de que terminara" })
-    expect(paid.outputTokens).toBeGreaterThan(0)
-    expect(await waiting()).toBe(proposed)
+    const answered = await lastLook()
+    expect(answered.state).toBe("done")
+    expect(await charged(answered.id)).toBe(1)
+    expect(await waiting()).toBeGreaterThan(0)
   })
 
   it("«Aplicar todos» no pisa un dato que la persona ya llenó", async () => {

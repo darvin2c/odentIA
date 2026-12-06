@@ -116,7 +116,9 @@ export async function capIn(tx: Db, storeId: string, ai: PhotoAi, now = new Date
   const [row] = (await tx.execute<{ used: number }>(sql`
     select coalesce(sum(photos), 0)::int as used from ai_look
     where store_id = ${storeId} and requested_at >= ${startOfDay(timeZone, today).toISOString()}
-      and (state <> 'failed' or output_tokens > 0)`)) as unknown as [{ used: number }]
+      and (state <> 'failed' or output_tokens > 0 or failure = ${LOOK_STOPPED})`)) as unknown as [
+    { used: number },
+  ]
   const used = row.used
   const stop = await agentStopIn(tx, storeId)
   const reason: CapReason | null = !ai.model
@@ -324,8 +326,12 @@ async function lookModel(tx: Db, lookId: string) {
 
 type LookFailure = { error: string; usage?: LookResult["usage"] }
 
-/** Lo que queda dicho cuando la persona tocó «Detener»: no propone nada ni cuenta en el saldo. */
-export const LOOK_STOPPED = "La detuviste antes de que terminara"
+/**
+ * Lo que queda dicho cuando el pedido se cortó antes de que el modelo respondiera: «Detener», o
+ * la pestaña que se cerró. No propone nada ni sale del saldo; sí cuenta en las fotos del día, que
+ * acotan lo que la IA mira aunque se corte.
+ */
+export const LOOK_STOPPED = "Se cortó antes de que terminara"
 
 /** Lo que se le dice a la persona cuando la IA no pudo mirar, con lo que usó si respondió. */
 function failureOf(error: unknown): LookFailure {
@@ -337,17 +343,16 @@ function failureOf(error: unknown): LookFailure {
 }
 
 /**
- * Mira con el modelo, fuera de toda transacción; un error queda dicho en palabras. Si la persona
- * tocó «Detener» (se cerró su pedido), la consulta al modelo se corta y no queda nada propuesto:
- * sin respuesta del modelo, no cuenta en el tope ni en el saldo (`capIn`, `countPhotoLook`).
+ * Mira con el modelo, fuera de toda transacción; un error queda dicho en palabras. Si el pedido se
+ * cierra («Detener»), la consulta al modelo se corta y no queda nada propuesto. Si el modelo ya
+ * había respondido, lo propuesto se guarda igual: ya se pagó y se ve al volver a la ficha.
  */
 async function runLook(
   fn: () => Promise<LookResult>,
   signal?: AbortSignal,
 ): Promise<LookResult | LookFailure> {
   try {
-    const result = await fn()
-    return signal?.aborted ? { error: LOOK_STOPPED, usage: result.usage } : result
+    return await fn()
   } catch (error) {
     if (signal?.aborted) return { error: LOOK_STOPPED }
     return failureOf(error)

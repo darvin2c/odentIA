@@ -125,6 +125,19 @@ describe("la revisión de lo propuesto", () => {
     )
     expect(fields(claims)).not.toContain("tagline")
     expect(fields(claims)).not.toContain("description")
+
+    // «con» sin combinar dice de qué es: «Zapatilla con cuero» no pasa si el material se pregunta.
+    const made = reviewLook(
+      reply({
+        frase: { valor: "La zapatilla con cuero que dura años", porque: "?" },
+        descripcion: { parrafo: "Zapatilla blanca hecha con cuero.", puntos: [] },
+      }),
+      { photos, industry: "footwear", templates },
+      photos,
+    )
+    expect(fields(made)).toContain("question:material")
+    expect(fields(made)).not.toContain("tagline")
+    expect(fields(made)).not.toContain("description")
   })
 
   it("«preciosa» o «girasoles» no hablan de precio; «S/ 129» sí", () => {
