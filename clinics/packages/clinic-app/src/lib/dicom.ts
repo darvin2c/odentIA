@@ -10,7 +10,7 @@ import {
   decodeJpegLs,
 } from "./dicom-codecs"
 import { decodeRleFrame } from "./dicom-rle"
-import { isChunkLoadError, markNewVersion } from "./new-version"
+import { isChunkLoadError, markNewVersion } from "@odentia/ui-patterns/new-version"
 
 /**
  * Lectura de imágenes DICOM 2D para el visor (PS3.5/PS3.3): sintaxis nativas

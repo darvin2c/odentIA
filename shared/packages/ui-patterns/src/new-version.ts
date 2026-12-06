@@ -6,7 +6,8 @@ import { toast } from "@odentia/ui"
  * despliegue deja solo los nuevos), a veces un corte de la conexión. Lo que
  * baja recién al abrirse (las piezas, el 3D, los lectores de imágenes) no se
  * encuentra. No se recarga sola: cortaría la subida de un CD o borraría lo que
- * alguien está escribiendo. Se avisa una vez, con la salida (ADR 0149).
+ * alguien está escribiendo. Se avisa una vez, con la salida (ADR 0149). Lo usan las apps de las
+ * clínicas y la de gestorIA: un solo aviso para todas.
  */
 
 let warned = false

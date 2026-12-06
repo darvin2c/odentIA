@@ -4,7 +4,7 @@ import { useEffect, useId, useRef, useState } from "react"
 import { cbctNifti } from "../../lib/cbct-nifti"
 import type { CbctVolume, WindowLevel } from "../../lib/cbct-volume"
 import { sliderValue } from "../../lib/view-transform"
-import { isChunkLoadError, markNewVersion, NEW_VERSION_TEXT } from "../../lib/new-version"
+import { isChunkLoadError, markNewVersion, NEW_VERSION_TEXT } from "@odentia/ui-patterns/new-version"
 
 /**
  * La tomografía en 3D, solo para mostrar (ADR 0147): se gira con el dedo o el

@@ -1,4 +1,4 @@
-import { isChunkLoadError, markNewVersion } from "@odentia/clinic-app/lib/new-version"
+import { isChunkLoadError, markNewVersion } from "@odentia/ui-patterns/new-version"
 import { ErrorState, LoadingState } from "@odentia/ui-patterns"
 import { type ComponentType, lazy, type ReactNode, Suspense } from "react"
 

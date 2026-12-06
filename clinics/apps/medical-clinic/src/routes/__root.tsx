@@ -1,6 +1,6 @@
 import { BrandProvider, Toaster } from "@odentia/ui"
 import { clinicColorStyles, loadClinicAppearance } from "@odentia/clinic-app/lib/clinic-color"
-import { watchNewVersion } from "@odentia/clinic-app/lib/new-version"
+import { watchNewVersion } from "@odentia/ui-patterns/new-version"
 import { createQueryClient } from "@odentia/clinic-app/lib/query-client"
 import { QueryClientProvider } from "@tanstack/react-query"
 import { createRootRoute, HeadContent, Outlet, Scripts } from "@tanstack/react-router"
