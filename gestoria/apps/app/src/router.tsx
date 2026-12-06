@@ -1,4 +1,4 @@
-import { ErrorState, PagePending, RouteErrorScreen } from "@odentia/ui-patterns"
+import { ErrorState, PagePending, RouteErrorScreen } from "@shared/ui-patterns"
 import { type AnyRouter, createRouter, useRouter } from "@tanstack/react-router"
 import { AccountUnavailable } from "./lib/account"
 import { ApiError } from "./lib/api"

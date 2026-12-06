@@ -1,4 +1,4 @@
-import { AccessLinkPasswordGate } from "@odentia/ui-patterns"
+import { AccessLinkPasswordGate } from "@shared/ui-patterns"
 import { createFileRoute, Outlet } from "@tanstack/react-router"
 import { authFetch } from "../lib/account"
 import { requireSession } from "../routing"

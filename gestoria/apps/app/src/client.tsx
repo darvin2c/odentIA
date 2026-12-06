@@ -1,6 +1,6 @@
 // Primero: lo que falta en navegadores antiguos, antes de que alguien lo use.
 import "./lib/compat"
-import { listenForInstall } from "@odentia/ui-patterns"
+import { listenForInstall } from "@shared/ui-patterns"
 import { StartClient } from "@tanstack/react-start/client"
 import { StrictMode, startTransition } from "react"
 import { hydrateRoot } from "react-dom/client"
