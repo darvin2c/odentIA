@@ -96,7 +96,7 @@ export function AddTile({
   onClick: () => void
 }) {
   return (
-    <div className="flex flex-col gap-1 max-md:-order-1">
+    <div className="flex flex-col gap-1 max-md:-order-1 md:order-last">
       <button
         type="button"
         disabled={disabled}
