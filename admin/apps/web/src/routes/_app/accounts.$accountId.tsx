@@ -4,21 +4,16 @@
  * soporte y los avisos que la app le muestra. Lo mismo que la app recibe al preguntar por ella.
  * Solo la administración.
  */
-import {
-  Button,
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-  toast,
-} from "@shared/ui"
+import { Button, toast } from "@shared/ui"
 import {
   ErrorState,
   PageHeader,
   PageShell,
   SkeletonRegion,
   submitErrorMessage,
+  submitForm,
+  useAppForm,
+  useFormSubmitError,
 } from "@shared/ui-patterns"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { createFileRoute, Link } from "@tanstack/react-router"
@@ -142,6 +137,70 @@ const LEVEL_WORDS: Record<string, string> = {
   limite: "al límite",
 }
 
+/**
+ * Asignar o cambiar el plan de la cuenta: el plan es un campo requerido. Sin
+ * elegir, «Asignar el plan» lo dice en el campo; si el servidor rechaza, también.
+ */
+function PlanAssign({
+  accountId,
+  plans,
+  hasPlan,
+  onAssigned,
+}: {
+  accountId: string
+  plans: AdminPlan[]
+  hasPlan: boolean
+  onAssigned: () => void
+}) {
+  const assign = useMutation({
+    mutationFn: (code: string) =>
+      api(`/api/admin/billing/accounts/${accountId}/plan`, {
+        method: "POST",
+        body: JSON.stringify({ planCode: code }),
+      }),
+    onSuccess: () => {
+      toast.success("Plan asignado.")
+      onAssigned()
+    },
+  })
+  const form = useAppForm({
+    defaultValues: { planCode: "" },
+    validators: { onSubmit: z.object({ planCode: z.string().min(1, "Elige un plan") }) },
+    onSubmit: async ({ value, formApi }) => {
+      await assign.mutateAsync(value.planCode)
+      formApi.reset()
+    },
+  })
+  const error = useFormSubmitError(form)
+  return (
+    <>
+      <form.AppField name="planCode">
+        {(field) => (
+          <field.SelectField
+            label="Plan de la cuenta"
+            hideLabel
+            placeholder={plans.length ? "Elige un plan de su app" : "Su app no tiene planes"}
+            triggerClassName="sm:w-64"
+            className="w-auto"
+            options={plans.map((plan) => ({
+              value: plan.code,
+              label: `${plan.name} · ${money(plan.priceCents, plan.currency)}`,
+            }))}
+          />
+        )}
+      </form.AppField>
+      <Button size="sm" disabled={assign.isPending} onClick={() => void submitForm(form)}>
+        {hasPlan ? "Cambiar el plan" : "Asignar el plan"}
+      </Button>
+      {error ? (
+        <p role="alert" className="basis-full text-sm text-destructive">
+          {error}
+        </p>
+      ) : null}
+    </>
+  )
+}
+
 function AccountPage() {
   const { accountId } = Route.useParams()
   const queryClient = useQueryClient()
@@ -157,22 +216,9 @@ function AccountPage() {
   const methods = usePaymentMethods()
   const refresh = () => void queryClient.invalidateQueries({ queryKey: ["admin", "billing"] })
   const payments = usePaymentActions({ onChanged: refresh, noun: "cuenta" })
-  const [planCode, setPlanCode] = useState("")
   const [manualOpen, setManualOpen] = useState(false)
   const [pauseOpen, setPauseOpen] = useState(false)
   const [asking, setAsking] = useState<null | "support.enter" | "team.remove">(null)
-  const assign = useMutation({
-    mutationFn: (code: string) =>
-      api(`/api/admin/billing/accounts/${accountId}/plan`, {
-        method: "POST",
-        body: JSON.stringify({ planCode: code }),
-      }),
-    onSuccess: () => {
-      toast.success("Plan asignado.")
-      setPlanCode("")
-      refresh()
-    },
-  })
   const resume = useMutation({
     mutationFn: () =>
       api(`/api/admin/billing/subscriptions/${accountId}/resume`, { method: "POST" }),
@@ -257,31 +303,13 @@ function AccountPage() {
               : "Llegó a su presupuesto del mes: la app pasa lo nuevo a su equipo."}
           </p>
         ) : null}
-        <div className="flex flex-wrap items-center gap-2">
-          <Select
-            value={planCode}
-            onValueChange={(value) => setPlanCode(typeof value === "string" ? value : "")}
-          >
-            <SelectTrigger className="w-64" aria-label="Plan de la cuenta">
-              <SelectValue
-                placeholder={ownPlans.length ? "Elige un plan de su app" : "Su app no tiene planes"}
-              />
-            </SelectTrigger>
-            <SelectContent>
-              {ownPlans.map((plan) => (
-                <SelectItem key={plan.id} value={plan.code}>
-                  {plan.name} · {money(plan.priceCents, plan.currency)}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-          <Button
-            size="sm"
-            disabled={!planCode || assign.isPending}
-            onClick={() => assign.mutate(planCode)}
-          >
-            {state.plan ? "Cambiar el plan" : "Asignar el plan"}
-          </Button>
+        <div className="flex flex-wrap items-start gap-2">
+          <PlanAssign
+            accountId={accountId}
+            plans={ownPlans}
+            hasPlan={Boolean(state.plan)}
+            onAssigned={refresh}
+          />
           {subscription?.status === "pausada" ? (
             <Button
               size="sm"
@@ -297,9 +325,9 @@ function AccountPage() {
             </Button>
           ) : null}
         </div>
-        {assign.isError || resume.isError ? (
+        {resume.isError ? (
           <p role="alert" className="text-sm text-destructive">
-            {submitErrorMessage(assign.error ?? resume.error)}
+            {submitErrorMessage(resume.error)}
           </p>
         ) : null}
         {budget ? (
