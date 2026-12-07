@@ -1,5 +1,11 @@
 import { Button, toast } from "@shared/ui"
-import { FormDrawer, PersonAvatar, useAppForm, useFormSurface } from "@shared/ui-patterns"
+import {
+  FormDrawer,
+  PersonAvatar,
+  submitForm,
+  useAppForm,
+  useFormSurface,
+} from "@shared/ui-patterns"
 import { ScanLine } from "lucide-react"
 import { useEffect, useRef, useState } from "react"
 import { z } from "zod"
@@ -105,7 +111,7 @@ function PairingCodeStep({
       <QrScanner
         onCode={(code) => {
           form.setFieldValue("code", code)
-          void form.handleSubmit()
+          void submitForm(form)
         }}
       />
       <form.AppField name="code">
