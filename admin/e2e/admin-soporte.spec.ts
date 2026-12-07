@@ -1,8 +1,8 @@
 import { randomUUID } from "node:crypto"
+import type { Db } from "@clinics/db"
 import { adminSessionVerification, adminStaff, twoFactor } from "@clinics/db/schema/admin-core"
 import { supportCase, supportMessage } from "@clinics/db/schema/admin-support"
 import { session } from "@clinics/db/schema/auth"
-import type { Db } from "@clinics/db"
 import { and, desc, eq } from "drizzle-orm"
 import { hostUrl } from "../../clinics/e2e/env"
 import { expect, test } from "../../clinics/e2e/fixtures"
@@ -192,7 +192,9 @@ test("soporte: responder, nota, pedir acceso y responder a varios, sin cruzar ca
   expect(askedA).toEqual({ role: null, minutes: 30, status: "esperando_clinica" })
   // Un pedido, un mensaje: el del acceso.
   expect(
-    (await messagesOf(fixtureDb, caseA)).filter((row) => row.body.includes("minutos, sin cambiar nada")),
+    (await messagesOf(fixtureDb, caseA)).filter((row) =>
+      row.body.includes("minutos, sin cambiar nada"),
+    ),
   ).toHaveLength(1)
 
   // En B, con rol y minutos elegidos: se manda lo elegido.
@@ -214,7 +216,9 @@ test("soporte: responder, nota, pedir acceso y responder a varios, sin cruzar ca
   expect(askedB?.minutes).toBe(60)
   expect(askedB?.role).not.toBeNull()
   expect(
-    (await messagesOf(fixtureDb, caseB)).filter((row) => row.body.includes(`tu clínica como ${roleLabel}`)),
+    (await messagesOf(fixtureDb, caseB)).filter((row) =>
+      row.body.includes(`tu clínica como ${roleLabel}`),
+    ),
   ).toHaveLength(1)
 
   // --- Responder a varios: un mensaje por caso, el mismo texto -----------------------------

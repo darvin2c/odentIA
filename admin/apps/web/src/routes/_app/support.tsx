@@ -12,7 +12,6 @@ import {
 import { Switch } from "@shared/ui/components/switch"
 import { ToggleGroup, ToggleGroupItem } from "@shared/ui/components/toggle-group"
 import {
-  ConfirmDialog,
   EmptyState,
   ErrorState,
   ExpandableText,
@@ -33,6 +32,7 @@ import {
   SupportPageSkeleton,
 } from "../../components/skeletons/support"
 import { SupportHelpVideos } from "../../components/support-help-videos"
+import { AccessRequestDialog, CaseTextForm, ManyReplyForm } from "../../components/support-forms"
 import { caseReview, SupportCaseReview } from "../../components/support-review"
 import { api } from "../../lib/api"
 import { API_URL } from "../../lib/auth-client"
@@ -294,8 +294,6 @@ function SupportPage() {
   const [noteDrafts, setNoteDrafts] = useState<Record<string, string>>({})
   const [manyBody, setManyBody] = useState("")
   const [askingAccess, setAskingAccess] = useState(false)
-  const [askedRole, setAskedRole] = useState("configuracion")
-  const [askedMinutes, setAskedMinutes] = useState("30")
   const fileRef = useRef<HTMLInputElement>(null)
   const titleRef = useRef<HTMLHeadingElement>(null)
   const rowButtons = useRef(new Map<string, HTMLButtonElement>())
@@ -466,10 +464,10 @@ function SupportPage() {
     onSuccess: invalidate,
   })
   const sendMany = useMutation({
-    mutationFn: (confirmOrganizationIds: (string | null)[]) =>
+    mutationFn: (input: { caseIds: string[]; body: string; confirmOrganizationIds: (string | null)[] }) =>
       api(`/api/admin/support/messages/many`, {
         method: "POST",
-        body: JSON.stringify({ caseIds: checked, body: manyBody.trim(), confirmOrganizationIds }),
+        body: JSON.stringify(input),
       }),
     onSuccess: () => {
       setManyBody("")
@@ -477,9 +475,6 @@ function SupportPage() {
       invalidate()
     },
   })
-  // Un segundo clic antes de que se pinte «Pidiendo…» no manda otro pedido: la
-  // marca es inmediata; `isPending` llega a la pantalla después.
-  const requestingAccess = useRef(false)
   const requestAccess = useMutation({
     mutationFn: (input: { id: string; viewRole: string | null; minutes: number }) =>
       api(`/api/admin/support/cases/${input.id}/request-access`, {
@@ -490,9 +485,6 @@ function SupportPage() {
       setAskingAccess(false)
       toast.success("Pediste el acceso: el caso espera a la clínica")
       invalidate()
-    },
-    onSettled: () => {
-      requestingAccess.current = false
     },
   })
   const guideGap = useMutation({
@@ -968,43 +960,18 @@ function SupportPage() {
           ) : null}
 
           {isAdmin && checkedCases.length > 1 ? (
-            <section
-              aria-label="Responder a varios casos"
-              className="flex flex-col gap-2 rounded-xl border px-3 py-2.5"
-            >
-              <h3 className="text-sm font-bold">
-                Responder a {checkedCases.length} casos con el mismo texto
-              </h3>
-              <p className="text-sm text-muted-foreground">
-                Destinatarias:{" "}
-                {checkedCases.map((item) => orgNameOf(item)).join(" · ")}.
-                Cada caso recibe su propio mensaje privado.
-              </p>
-              <label className="flex flex-col gap-1 text-sm" htmlFor="soporte-varios">
-                Respuesta común
-                <textarea
-                  id="soporte-varios"
-                  rows={3}
-                  maxLength={4000}
-                  className="min-h-11 rounded-md border bg-card px-2 py-1.5"
-                  value={manyBody}
-                  onChange={(event) => setManyBody(event.target.value)}
-                />
-              </label>
-              <Button
-                type="button"
-                className="min-h-11 self-start sm:min-h-9"
-                disabled={manyBody.trim().length === 0 || sendMany.isPending}
-                onClick={() => sendMany.mutate(recipientOrgs)}
-              >
-                Confirmar y enviar a estas organizaciones
-              </Button>
-              {sendMany.isError ? (
-                <p role="alert" className="text-sm text-destructive">
-                  {sendMany.error instanceof Error ? sendMany.error.message : "No se pudo enviar."}
-                </p>
-              ) : null}
-            </section>
+            <ManyReplyForm
+              recipients={checkedCases.map((item) => orgNameOf(item))}
+              initial={manyBody}
+              onDraft={setManyBody}
+              send={(body) =>
+                sendMany.mutateAsync({
+                  caseIds: checked,
+                  body,
+                  confirmOrganizationIds: recipientOrgs,
+                })
+              }
+            />
           ) : null}
 
           {kase ? (
@@ -1131,61 +1098,30 @@ function SupportPage() {
                 </p>
               ) : null}
 
-              <div className="flex flex-col gap-1.5">
-                <label
-                  className="flex flex-col gap-1 text-sm font-semibold"
-                  htmlFor="soporte-responder"
-                >
-                  Responder a la clínica
-                  <textarea
-                    id="soporte-responder"
-                    rows={3}
-                    maxLength={4000}
-                    className="min-h-11 rounded-md border bg-card px-2 py-1.5 font-normal"
-                    value={replyDrafts[kase.id] ?? ""}
-                    onChange={(event) =>
-                      setReplyDrafts((current) => ({ ...current, [kase.id]: event.target.value }))
-                    }
-                  />
-                </label>
-                <Button
-                  type="button"
-                  className="min-h-11 self-start sm:min-h-9"
-                  disabled={(replyDrafts[kase.id] ?? "").trim().length === 0 || sendReply.isPending}
-                  onClick={() =>
-                    sendReply.mutate({ id: kase.id, body: (replyDrafts[kase.id] ?? "").trim() })
-                  }
-                >
-                  Enviar respuesta
-                </Button>
-              </div>
-
-              <div className="flex flex-col gap-1.5">
-                <label className="flex flex-col gap-1 text-sm font-semibold" htmlFor="soporte-nota">
-                  Nota interna (la clínica no la ve)
-                  <textarea
-                    id="soporte-nota"
-                    rows={2}
-                    maxLength={4000}
-                    className="min-h-11 rounded-md border bg-card px-2 py-1.5 font-normal"
-                    value={noteDrafts[kase.id] ?? ""}
-                    onChange={(event) =>
-                      setNoteDrafts((current) => ({ ...current, [kase.id]: event.target.value }))
-                    }
-                  />
-                </label>
-                <Button
-                  type="button"
-                  variant="outline"
-                  className="min-h-11 self-start sm:min-h-9"
-                  disabled={(noteDrafts[kase.id] ?? "").trim().length === 0 || sendNote.isPending}
-                  onClick={() =>
-                    sendNote.mutate({ id: kase.id, body: (noteDrafts[kase.id] ?? "").trim() })
-                  }
-                >
-                  Guardar nota
-                </Button>
-              </div>
+              {/* Un formulario por caso: `key` lo vuelve a armar con el borrador de ese caso. */}
+              <CaseTextForm
+                key={`respuesta-${kase.id}`}
+                id="soporte-responder"
+                label="Responder a la clínica"
+                rows={3}
+                empty="Escribe la respuesta"
+                submitLabel="Enviar respuesta"
+                initial={replyDrafts[kase.id] ?? ""}
+                onDraft={(text) => setReplyDrafts((current) => ({ ...current, [kase.id]: text }))}
+                send={(body) => sendReply.mutateAsync({ id: kase.id, body })}
+              />
+              <CaseTextForm
+                key={`nota-${kase.id}`}
+                id="soporte-nota"
+                label="Nota interna (la clínica no la ve)"
+                rows={2}
+                empty="Escribe la nota"
+                submitLabel="Guardar nota"
+                variant="outline"
+                initial={noteDrafts[kase.id] ?? ""}
+                onDraft={(text) => setNoteDrafts((current) => ({ ...current, [kase.id]: text }))}
+                send={(body) => sendNote.mutateAsync({ id: kase.id, body })}
+              />
 
               <div className="flex flex-wrap items-end gap-2">
                 <FieldLabel htmlFor="soporte-responsable">Responsable</FieldLabel>
@@ -1301,10 +1237,7 @@ function SupportPage() {
                       variant="outline"
                       size="sm"
                       className="min-h-11 sm:min-h-9"
-                      onClick={() => {
-                        requestAccess.reset()
-                        setAskingAccess(true)
-                      }}
+                      onClick={() => setAskingAccess(true)}
                     >
                       Pedir acceso para mirar…
                     </Button>
@@ -1389,71 +1322,15 @@ function SupportPage() {
                 ) : null}
               </div>
               {kase.accessRequestText ? (
-                <ConfirmDialog
+                <AccessRequestDialog
+                  key={kase.id}
                   open={askingAccess}
-                  title="¿Pedir acceso para mirar?"
                   description={accessRecipientsWords(kase)}
-                  confirmLabel="Pedir acceso"
-                  cancelLabel="Volver"
-                  variant="default"
-                  pending={requestAccess.isPending}
-                  error={requestAccess.isError ? (requestAccess.error instanceof Error ? requestAccess.error.message : "No se pudo pedir el acceso.") : null}
-                  onConfirm={() => {
-                    if (requestingAccess.current) return
-                    requestingAccess.current = true
-                    requestAccess.mutate({
-                      id: kase.id,
-                      viewRole: askedRole === "configuracion" ? null : askedRole,
-                      minutes: Number.parseInt(askedMinutes, 10),
-                    })
-                  }}
+                  requestText={kase.accessRequestText}
+                  roles={kase.accessViewRoles ?? []}
                   onClose={() => setAskingAccess(false)}
-                >
-                  <div className="flex flex-col gap-1.5 text-sm">
-                    <label className="flex flex-col gap-1 font-semibold">
-                      ¿Con qué rol necesitas mirar?
-                      <select
-                        className="h-10 rounded-md border bg-card px-2 font-normal"
-                        value={askedRole}
-                        onChange={(event) => setAskedRole(event.target.value)}
-                      >
-                        <option value="configuracion">Solo la configuración (ningún paciente)</option>
-                        {(kase.accessViewRoles ?? []).map((role) => (
-                          <option key={role.value} value={role.value}>
-                            {role.label}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
-                    <label className="flex flex-col gap-1 font-semibold">
-                      ¿Por cuánto tiempo?
-                      <select
-                        className="h-10 rounded-md border bg-card px-2 font-normal"
-                        value={askedMinutes}
-                        onChange={(event) => setAskedMinutes(event.target.value)}
-                      >
-                        <option value="15">15 minutos</option>
-                        <option value="30">30 minutos</option>
-                        <option value="60">1 hora</option>
-                      </select>
-                    </label>
-                    <p className="font-semibold">Este mensaje queda en el caso (con lo que elijas):</p>
-                    <blockquote className="rounded-xl bg-primary-soft px-3 py-2 whitespace-pre-wrap">
-                      {/* El servidor arma el texto con lo de siempre; aquí se ve con lo elegido. */}
-                      {kase.accessRequestText
-                        .replace(
-                          "la configuración de tu clínica",
-                          askedRole === "configuracion"
-                            ? "la configuración de tu clínica"
-                            : `tu clínica como ${kase.accessViewRoles?.find((role) => role.value === askedRole)?.label ?? askedRole}`,
-                        )
-                        .replace("30 minutos", `${askedMinutes} minutos`)}
-                    </blockquote>
-                    <p className="text-muted-foreground">
-                      El caso pasa a «Esperando a la clínica». Si no lo ven en 15 minutos, les llega el correo de que soporte necesita algo.
-                    </p>
-                  </div>
-                </ConfirmDialog>
+                  request={(input) => requestAccess.mutateAsync({ id: kase.id, ...input })}
+                />
               ) : null}
             </section>
           ) : selectedId !== null ? (
