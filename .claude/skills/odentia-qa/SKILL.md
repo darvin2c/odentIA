@@ -140,6 +140,7 @@ La llama `odentia-entrega` (su etapa 7) con el cambio implementado, probado y re
   - **Lo rompió o lo dejó a medias este cambio:** se corrige en el mismo PR y `voz-verificador` repite solo esos pasos hasta que pasan. No se vuelve a lanzar la pasada.
   - **Ya estaba antes:** pendiente en el PR. Un fallo de permisos, aislamiento o datos no va al PR, porque el repositorio es público: solo al informe privado, y se le avisa al usuario.
   - **Decisión de producto:** a la parada del sí, como pregunta con su recomendación.
+- **Las capturas para el PR** no son de la pasada: las toma quien implementa al final, una por pantalla nueva o cambiada a 1440 y 390, y van en «Cómo se ve» (etapas 7, 9 y 10 de `odentia-entrega`). Sin ellas no se pide el sí.
 - **El informe** de la pasada va en `~/odentia-qa/<fecha>-entrega-<rama>/`, y su resumen, en el PR.
 
 ## 9. Varios PR de una sesión
