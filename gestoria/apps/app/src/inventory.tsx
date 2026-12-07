@@ -2,24 +2,18 @@ import {
   Button,
   Field,
   FieldDescription,
-  FieldError,
   FieldGroup,
   FieldLabel,
-  FieldLegend,
-  FieldSet,
   Input,
-  InputGroup,
-  InputGroupAddon,
-  InputGroupInput,
   Select,
   SelectContent,
   SelectItem,
   SelectTrigger,
   SelectValue,
-  Textarea,
   toast,
 } from "@shared/ui"
 import {
+  clearSubmitErrors,
   DataTable,
   DataTableSkeleton,
   DatePickerButton,
@@ -27,21 +21,23 @@ import {
   ErrorState,
   FormDrawer,
   RadioChips,
-  submitErrorMessage,
+  useAppForm,
+  useFormSurface,
   ViewTabs,
 } from "@shared/ui-patterns"
+import { useStore } from "@tanstack/react-form"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { useNavigate, useSearch } from "@tanstack/react-router"
 import { type ColumnDef, getCoreRowModel, useReactTable } from "@tanstack/react-table"
 import { ArrowLeftRight, Download, Plus } from "lucide-react"
-import { useId, useMemo, useState } from "react"
+import { useId, useMemo, useRef, useState } from "react"
+import { MoneyInput } from "./fields"
 import { CATALOG_KEY, useCatalog } from "./catalog"
 import { api } from "./lib/api"
 import { HOME_KEY } from "./lib/home"
 import { when } from "./lib/orders"
 import type { Sheet, SheetVariant } from "./lib/product"
 import {
-  currencySymbol,
   MOVEMENT_NAMES,
   money,
   readMoney,
@@ -408,41 +404,6 @@ export function InventoryPage() {
   )
 }
 
-/** Un monto en la moneda de la tienda, escrito como se lee: «68» o «68.50». */
-function MoneyField({
-  id,
-  value,
-  onChange,
-  invalid,
-  placeholder,
-  label,
-}: {
-  id: string
-  value: string
-  onChange: (value: string) => void
-  invalid?: boolean
-  placeholder?: string
-  label?: string
-}) {
-  const { store } = useStoreContext()
-  return (
-    <InputGroup>
-      <InputGroupAddon className="text-muted-foreground">
-        {currencySymbol(store.currency)}
-      </InputGroupAddon>
-      <InputGroupInput
-        id={id}
-        aria-label={label}
-        aria-invalid={invalid || undefined}
-        inputMode="decimal"
-        className="tabular-nums"
-        placeholder={placeholder}
-        value={value}
-        onChange={(e) => onChange(e.target.value.replace(/[^0-9.,]/g, ""))}
-      />
-    </InputGroup>
-  )
-}
 
 const WHAT: Record<MovementKind, { label: string; says: string; submit: string; done: string }> = {
   entry: {
@@ -465,10 +426,113 @@ const WHAT: Record<MovementKind, { label: string; says: string; submit: string; 
   },
 }
 
+/** Lo escrito en el formulario de movimiento; las cantidades y los costos van por talla (id de la variante). */
+export interface MovementValues {
+  kind: MovementKind
+  productId: string
+  quantities: Record<string, string>
+  /** Lo contado por talla; sin escribir, es el stock que ve la pantalla (`undefined`). */
+  counted: Record<string, string | undefined>
+  cost: string
+  split: boolean
+  costOf: Record<string, string>
+  reason: string
+}
+
+const EMPTY_VALUES = {
+  quantities: {},
+  counted: {},
+  cost: "",
+  split: false,
+  costOf: {},
+  reason: "",
+} satisfies Partial<MovementValues>
+
+/**
+ * Lo que sale del formulario: el cuerpo que se envía y lo que está mal, cada cosa con el nombre del
+ * campo donde se dice. Es la única cuenta: lo que se ve en pantalla es lo que se envía (stock y costo).
+ * Costo 0 no vale (es «no lo sé»), el motivo del ajuste y de la corrección lleva 3 letras o más, y
+ * del conteo solo viaja lo que cambió respecto del stock que se ve.
+ */
+export function movementBody(
+  values: MovementValues,
+  context: { variants: SheetVariant[]; costs: boolean; currency: string },
+): { body: Record<string, unknown> | null; errors: Record<string, string> } {
+  const { kind, quantities, counted, cost, split, costOf, reason } = values
+  const { variants, costs, currency } = context
+  const withStock = variants.filter((v) => v.stock > 0)
+  const found: Record<string, string> = {}
+  const costField = split ? "costOf" : "cost"
+  const costFor = (v: SheetVariant) => (split ? (costOf[v.id] ?? "") : cost)
+  /** El costo escrito: nulo si está vacío; `false` si no se entiende o es 0. */
+  const readCost = (text: string): number | null | false => {
+    if (!text.trim()) return null
+    const cents = readMoney(text, currency)
+    return cents === null || cents <= 0 ? false : cents
+  }
+  /** Qué está mal del costo: 0 no vale (es «no lo sé») o no se entiende. */
+  const costProblem = (text: string, optional: boolean) =>
+    readMoney(text, currency) === 0
+      ? optional
+        ? "0 no vale como costo: si no lo sabes, déjalo vacío y entra al costo de ahora"
+        : "0 no vale como costo"
+      : optional
+        ? "Escribe el costo, como 68 o 68.50, o déjalo vacío"
+        : "Escribe el costo, como 68 o 68.50"
+  const costFieldOf = (v: SheetVariant) => (split ? `costOf.${v.id}` : "cost")
+  let body: Record<string, unknown> | null = null
+  if (kind === "entry") {
+    const lines = variants
+      .map((v) => ({ v, n: Number(quantities[v.id] ?? "") }))
+      .filter(({ v }) => (quantities[v.id] ?? "").trim())
+    for (const { v, n } of lines)
+      if (!Number.isInteger(n) || n < 1)
+        found[`quantities.${v.id}`] = "Escribe un número entero, 1 o más"
+    if (lines.length === 0) found.quantities = "Escribe cuántas llegaron de al menos una talla"
+    const priced = lines.map(({ v, n }) => {
+      const c = costs ? readCost(costFor(v)) : null
+      if (c === false) found[costFieldOf(v)] = costProblem(costFor(v), true)
+      return { variantId: v.id, quantity: n, unitCostCents: c === false ? null : c }
+    })
+    body = { kind, lines: priced, ...(reason.trim() ? { reason: reason.trim() } : {}) }
+  } else if (kind === "adjustment") {
+    const lines = variants
+      .filter((v) => counted[v.id] !== undefined && counted[v.id] !== String(v.stock))
+      .map((v) => {
+        const text = counted[v.id] ?? ""
+        const n = Number(text)
+        if (text.trim() === "" || !Number.isInteger(n) || n < 0)
+          found[`counted.${v.id}`] = "Escribe cuántas hay, 0 o más"
+        return { variantId: v.id, counted: n }
+      })
+    if (lines.length === 0) found.counted = "Cambia lo que hay de al menos una talla"
+    if (reason.trim().length < 3) found.reason = "Escribe el motivo, como «conteo de fin de mes»"
+    body = { kind, reason: reason.trim(), lines }
+  } else {
+    const lines = withStock.flatMap((v) => {
+      const c = readCost(costFor(v))
+      if (c === false) found[costFieldOf(v)] = costProblem(costFor(v), false)
+      if (c === null && !split) found.cost = "Escribe cuánto cuesta de verdad cada uno"
+      return typeof c === "number" ? [{ variantId: v.id, unitCostCents: c }] : []
+    })
+    if (split && lines.length === 0) found[costField] = "Escribe el costo de al menos una talla"
+    if (reason.trim().length < 3)
+      found.reason = "Escribe el motivo, como «la factura decía otro precio»"
+    body = { kind, reason: reason.trim(), lines }
+  }
+  if (!values.productId) found.productId = "Elige el producto"
+  return { body: Object.keys(found).length ? null : body, errors: found }
+}
+
+/** Una cantidad entera: solo dígitos. */
+const digits = (text: string) => text.replace(/\D/g, "")
+
 /**
  * El formulario rápido del kardex: una compra, un ajuste por conteo o una corrección de costo de
  * un producto. Por defecto el costo vale para todas las tallas; «Desglosar por talla» las separa.
- * Sin costo, una compra entra al promedio de ese momento; 0 no vale.
+ * Sin costo, una compra entra al promedio de ese momento; 0 no vale. Lo que falta se dice en su
+ * campo; el rechazo del servidor llega al suyo. Al elegir otro producto todo lo escrito parte de
+ * cero (cantidades, conteo, costos, desglose y nota): nada de un producto viaja al otro.
  */
 export function MovementDrawer({
   productId: fixed,
@@ -483,18 +547,43 @@ export function MovementDrawer({
   const queryClient = useQueryClient()
   const costs = store.permissions.includes("costs.view")
   const catalog = useCatalog(store.id)
-  const [productId, setProductId] = useState(fixed ?? "")
-  const [kind, setKind] = useState<MovementKind>(
-    !costs && firstKind === "cost_correction" ? "entry" : firstKind,
-  )
-  const [quantities, setQuantities] = useState<Record<string, string>>({})
-  const [counted, setCounted] = useState<Record<string, string>>({})
-  const [cost, setCost] = useState("")
-  const [split, setSplit] = useState(false)
-  const [costOf, setCostOf] = useState<Record<string, string>>({})
-  const [reason, setReason] = useState("")
-  const [errors, setErrors] = useState<Record<string, string>>({})
   const ids = useId()
+  // Lo que se pinta de la ficha lo lee el validador y el envío: siempre el de ahora.
+  const sheetRef = useRef<SheetVariant[]>([])
+  const context = () => ({ variants: sheetRef.current, costs, currency: store.currency })
+  const form = useAppForm({
+    defaultValues: {
+      kind: !costs && firstKind === "cost_correction" ? "entry" : firstKind,
+      productId: fixed ?? "",
+      ...EMPTY_VALUES,
+    } as MovementValues,
+    validators: {
+      onSubmit: ({ value }) => {
+        const { errors } = movementBody(value, context())
+        return Object.keys(errors).length ? { fields: errors } : undefined
+      },
+    },
+    onSubmit: async ({ value }) => {
+      const { body, errors } = movementBody(value, context())
+      if (!body) throw new Error(Object.values(errors)[0] ?? "Revisa los datos marcados.")
+      await api(`/api/stores/${store.id}/products/${value.productId}/movements`, {
+        method: "POST",
+        body,
+      })
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: PRODUCT_KEY(store.id, value.productId) }),
+        queryClient.invalidateQueries({ queryKey: MOVEMENTS_KEY(store.id) }),
+        queryClient.invalidateQueries({ queryKey: ["kardex", store.id] }),
+        queryClient.invalidateQueries({ queryKey: CATALOG_KEY(store.id) }),
+        queryClient.invalidateQueries({ queryKey: HOME_KEY(store.id) }),
+      ])
+      toast.success(WHAT[value.kind].done)
+      onClose()
+    },
+  })
+  const values = useStore(form.store, (state) => state.values)
+  const { kind, productId, split } = values
+  const surface = useFormSurface(form)
   const detail = useQuery({
     queryKey: PRODUCT_KEY(store.id, productId),
     queryFn: () => api<{ product: Sheet }>(`/api/stores/${store.id}/products/${productId}`),
@@ -502,105 +591,26 @@ export function MovementDrawer({
   })
   const sheet = detail.data?.product
   const variants = sheet?.variants ?? []
+  sheetRef.current = variants
   const withStock = variants.filter((v) => v.stock > 0)
   const unit = (n: number) => (n === 1 ? "unidad" : "unidades")
   const nameOf = (v: SheetVariant) => variantName(v) || "Única"
   const fmt = (cents: number) => money(cents, store.currency)
-  const move = useMutation({
-    mutationFn: (body: Record<string, unknown>) =>
-      api(`/api/stores/${store.id}/products/${productId}/movements`, { method: "POST", body }),
-  })
+  // Lo escrito (no el tipo ni el producto): lo único que se perdería al cerrar.
   const typed =
-    Object.values(quantities).some((v) => v.trim()) ||
-    Object.keys(counted).length > 0 ||
-    Boolean(cost.trim() || reason.trim()) ||
-    Object.values(costOf).some((v) => v.trim())
+    Object.values(values.quantities).some((v) => v.trim()) ||
+    Object.keys(values.counted).length > 0 ||
+    Boolean(values.cost.trim() || values.reason.trim()) ||
+    Object.values(values.costOf).some((v) => v.trim())
 
-  /** El costo escrito: nulo si está vacío; `false` si no se entiende o es 0. */
-  const readCost = (text: string): number | null | false => {
-    if (!text.trim()) return null
-    const cents = readMoney(text, store.currency)
-    return cents === null || cents <= 0 ? false : cents
-  }
-
-  /** Qué está mal del costo: 0 no vale (es «no lo sé») o no se entiende. */
-  const costProblem = (text: string, optional: boolean) =>
-    readMoney(text, store.currency) === 0
-      ? optional
-        ? "0 no vale como costo: si no lo sabes, déjalo vacío y entra al costo de ahora"
-        : "0 no vale como costo"
-      : optional
-        ? "Escribe el costo, como 68 o 68.50, o déjalo vacío"
-        : "Escribe el costo, como 68 o 68.50"
-
-  function bodyOf(): Record<string, unknown> | null {
-    const found: Record<string, string> = {}
-    let body: Record<string, unknown> | null = null
-    const costFor = (v: SheetVariant) => (split ? (costOf[v.id] ?? "") : cost)
-    if (kind === "entry") {
-      const lines = variants
-        .map((v) => ({ v, n: Number(quantities[v.id] ?? "") }))
-        .filter(({ v }) => (quantities[v.id] ?? "").trim())
-      for (const { v, n } of lines)
-        if (!Number.isInteger(n) || n < 1) found[`q:${v.id}`] = "Escribe un número entero, 1 o más"
-      if (lines.length === 0) found.quantities = "Escribe cuántas llegaron de al menos una talla"
-      const priced = lines.map(({ v, n }) => {
-        const c = costs ? readCost(costFor(v)) : null
-        if (c === false) found[split ? `c:${v.id}` : "cost"] = costProblem(costFor(v), true)
-        return { variantId: v.id, quantity: n, unitCostCents: c === false ? null : c }
-      })
-      body = { kind, lines: priced, ...(reason.trim() ? { reason: reason.trim() } : {}) }
-    } else if (kind === "adjustment") {
-      const lines = variants
-        .filter((v) => counted[v.id] !== undefined && counted[v.id] !== String(v.stock))
-        .map((v) => {
-          const n = Number(counted[v.id])
-          if (counted[v.id]!.trim() === "" || !Number.isInteger(n) || n < 0)
-            found[`n:${v.id}`] = "Escribe cuántas hay, 0 o más"
-          return { variantId: v.id, counted: n }
-        })
-      if (lines.length === 0) found.counted = "Cambia lo que hay de al menos una talla"
-      if (reason.trim().length < 3) found.reason = "Escribe el motivo, como «conteo de fin de mes»"
-      body = { kind, reason: reason.trim(), lines }
-    } else {
-      const lines = withStock.flatMap((v) => {
-        const c = readCost(costFor(v))
-        if (c === false) found[split ? `c:${v.id}` : "cost"] = costProblem(costFor(v), false)
-        if (c === null && !split) found.cost = "Escribe cuánto cuesta de verdad cada uno"
-        return typeof c === "number" ? [{ variantId: v.id, unitCostCents: c }] : []
-      })
-      if (split && lines.length === 0) found.cost = "Escribe el costo de al menos una talla"
-      if (reason.trim().length < 3)
-        found.reason = "Escribe el motivo, como «la factura decía otro precio»"
-      body = { kind, reason: reason.trim(), lines }
-    }
-    if (!productId) found.product = "Elige el producto"
-    setErrors(found)
-    return Object.keys(found).length ? null : body
-  }
-
-  async function submit(event: React.FormEvent) {
-    event.preventDefault()
-    const body = bodyOf()
-    if (!body) return
-    await move.mutateAsync(body).then(
-      async () => {
-        await Promise.all([
-          queryClient.invalidateQueries({ queryKey: PRODUCT_KEY(store.id, productId) }),
-          queryClient.invalidateQueries({ queryKey: MOVEMENTS_KEY(store.id) }),
-          queryClient.invalidateQueries({ queryKey: ["kardex", store.id] }),
-          queryClient.invalidateQueries({ queryKey: CATALOG_KEY(store.id) }),
-          queryClient.invalidateQueries({ queryKey: HOME_KEY(store.id) }),
-        ])
-        toast.success(WHAT[kind].done)
-        onClose()
-      },
-      () => undefined,
-    )
+  /** Lo que dijo el último envío y los avisos de campo, fuera: al cambiar de tipo o de producto se parte limpio. */
+  function clearAll() {
+    clearSubmitErrors(form)
+    for (const name of Object.keys(form.state.fieldMeta))
+      form.setFieldMeta(name as never, (meta) => ({ ...meta, errors: [], errorMap: {} }))
   }
 
   const products = catalog.data?.products ?? []
-  const productNames = Object.fromEntries(products.map((p) => [p.id, p.name]))
   const totalStock = variants.reduce((n, v) => n + v.stock, 0)
   const costText = (() => {
     const known = withStock.filter((v) => v.costCents !== null).map((v) => v.costCents!)
@@ -612,17 +622,16 @@ export function MovementDrawer({
     (k) => k !== "cost_correction" || costs,
   )
   const costLabel = kind === "cost_correction" ? "Costo correcto de cada uno" : "Costo de cada uno"
+  const costTitle = `${costLabel}${kind === "entry" ? " (opcional)" : ""}`
   const splitRows = kind === "cost_correction" ? withStock : variants
 
   return (
     <FormDrawer
       open
       onClose={onClose}
-      onSubmit={(event) => void submit(event)}
+      {...surface}
       isDirty={typed}
-      isSubmitting={move.isPending}
       isLoading={!!productId && detail.isPending}
-      error={move.error ? submitErrorMessage(move.error) : null}
       title="Nuevo movimiento"
       description={
         sheet
@@ -630,107 +639,115 @@ export function MovementDrawer({
           : "Elige el producto y lo que pasó."
       }
       submitLabel={WHAT[kind].submit}
+      // Regla de negocio, con su motivo a la vista: sin stock no hay costo que corregir.
       submitDisabled={kind === "cost_correction" && !!sheet && withStock.length === 0}
     >
       <FieldGroup>
-        <Field>
-          <FieldLabel id={`${ids}-que`}>Qué pasó</FieldLabel>
-          <RadioChips
-            aria-labelledby={`${ids}-que`}
-            value={kind}
-            options={kinds.map((k) => ({ value: k, label: WHAT[k].label }))}
-            onChange={(k) => {
-              setKind(k)
-              setErrors({})
-              move.reset()
-            }}
-          />
-          <FieldDescription>{WHAT[kind].says}</FieldDescription>
-        </Field>
+        <form.AppField name="kind">
+          {(field) => (
+            <Field>
+              <FieldLabel id={`${ids}-que`}>Qué pasó</FieldLabel>
+              <RadioChips
+                aria-labelledby={`${ids}-que`}
+                value={field.state.value}
+                options={kinds.map((k) => ({ value: k, label: WHAT[k].label }))}
+                onChange={(k) => {
+                  field.handleChange(k)
+                  clearAll()
+                }}
+              />
+              <FieldDescription>{WHAT[kind].says}</FieldDescription>
+            </Field>
+          )}
+        </form.AppField>
         {fixed ? null : (
-          <Field data-invalid={!!errors.product || undefined}>
-            <FieldLabel id={`${ids}-producto`}>Producto</FieldLabel>
-            <Select
-              items={productNames}
-              value={productId}
-              onValueChange={(v) => {
-                setProductId(String(v ?? ""))
-                setQuantities({})
-                setCounted({})
-                setCostOf({})
-                setErrors({})
-              }}
-            >
-              <SelectTrigger className="w-full" aria-labelledby={`${ids}-producto`}>
-                <SelectValue placeholder="Elige el producto" />
-              </SelectTrigger>
-              <SelectContent>
-                {products.map((p) => (
-                  <SelectItem key={p.id} value={p.id}>
-                    {p.name}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-            <FieldError>{errors.product}</FieldError>
-          </Field>
+          <form.AppField
+            name="productId"
+            listeners={{
+              onChange: () => {
+                form.setFieldValue("quantities", {})
+                form.setFieldValue("counted", {})
+                form.setFieldValue("cost", "")
+                form.setFieldValue("split", false)
+                form.setFieldValue("costOf", {})
+                form.setFieldValue("reason", "")
+                clearAll()
+              },
+            }}
+          >
+            {(field) => (
+              <field.SelectField
+                label="Producto"
+                placeholder="Elige el producto"
+                options={products.map((p) => ({ value: p.id, label: p.name }))}
+              />
+            )}
+          </form.AppField>
         )}
         {detail.isError ? (
           <ErrorState error={detail.error} onRetry={() => void detail.refetch()} />
         ) : null}
         {sheet && kind === "entry" ? (
-          <FieldSet data-invalid={!!errors.quantities || undefined}>
-            <FieldLegend variant="label">Cuántas llegaron</FieldLegend>
-            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-              {variants.map((v) => (
-                <Field key={v.id} data-invalid={!!errors[`q:${v.id}`] || undefined}>
-                  <FieldLabel htmlFor={`${ids}-q-${v.id}`}>{nameOf(v)}</FieldLabel>
-                  <Input
-                    id={`${ids}-q-${v.id}`}
-                    inputMode="numeric"
-                    className="tabular-nums"
-                    placeholder="0"
-                    value={quantities[v.id] ?? ""}
-                    aria-invalid={!!errors[`q:${v.id}`] || undefined}
-                    onChange={(e) =>
-                      setQuantities((q) => ({ ...q, [v.id]: e.target.value.replace(/\D/g, "") }))
-                    }
-                  />
-                  <FieldDescription>Hay {v.stock}</FieldDescription>
-                  <FieldError>{errors[`q:${v.id}`]}</FieldError>
-                </Field>
-              ))}
-            </div>
-            <FieldError>{errors.quantities}</FieldError>
-          </FieldSet>
+          <form.AppField name="quantities">
+            {(group) => (
+              <group.Group legend="Cuántas llegaron">
+                {() => (
+                  <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+                    {variants.map((v) => (
+                      <form.AppField key={v.id} name={`quantities.${v.id}`}>
+                        {(field) => (
+                          <field.Control label={nameOf(v)} description={`Hay ${v.stock}`}>
+                            {(control) => (
+                              <Input
+                                {...control.props}
+                                inputMode="numeric"
+                                className="tabular-nums"
+                                placeholder="0"
+                                value={field.state.value ?? ""}
+                                onChange={(e) => field.handleChange(digits(e.target.value))}
+                              />
+                            )}
+                          </field.Control>
+                        )}
+                      </form.AppField>
+                    ))}
+                  </div>
+                )}
+              </group.Group>
+            )}
+          </form.AppField>
         ) : null}
         {sheet && kind === "adjustment" ? (
-          <FieldSet data-invalid={!!errors.counted || undefined}>
-            <FieldLegend variant="label">Cuántas hay de verdad</FieldLegend>
-            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-              {variants.map((v) => (
-                <Field key={v.id} data-invalid={!!errors[`n:${v.id}`] || undefined}>
-                  <FieldLabel htmlFor={`${ids}-n-${v.id}`}>{nameOf(v)}</FieldLabel>
-                  <Input
-                    id={`${ids}-n-${v.id}`}
-                    inputMode="numeric"
-                    className="tabular-nums"
-                    value={counted[v.id] ?? String(v.stock)}
-                    aria-invalid={!!errors[`n:${v.id}`] || undefined}
-                    onChange={(e) =>
-                      setCounted((c) => ({ ...c, [v.id]: e.target.value.replace(/\D/g, "") }))
-                    }
-                  />
-                  <FieldDescription>gestorIA dice {v.stock}</FieldDescription>
-                  <FieldError>{errors[`n:${v.id}`]}</FieldError>
-                </Field>
-              ))}
-            </div>
-            <FieldDescription>
-              Lo que sobra o falta se mueve al costo de ahora. Aquí no se escribe costo.
-            </FieldDescription>
-            <FieldError>{errors.counted}</FieldError>
-          </FieldSet>
+          <form.AppField name="counted">
+            {(group) => (
+              <group.Group
+                legend="Cuántas hay de verdad"
+                description="Lo que sobra o falta se mueve al costo de ahora. Aquí no se escribe costo."
+              >
+                {() => (
+                  <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+                    {variants.map((v) => (
+                      <form.AppField key={v.id} name={`counted.${v.id}`}>
+                        {(field) => (
+                          <field.Control label={nameOf(v)} description={`gestorIA dice ${v.stock}`}>
+                            {(control) => (
+                              <Input
+                                {...control.props}
+                                inputMode="numeric"
+                                className="tabular-nums"
+                                value={field.state.value ?? String(v.stock)}
+                                onChange={(e) => field.handleChange(digits(e.target.value))}
+                              />
+                            )}
+                          </field.Control>
+                        )}
+                      </form.AppField>
+                    ))}
+                  </div>
+                )}
+              </group.Group>
+            )}
+          </form.AppField>
         ) : null}
         {sheet && kind === "cost_correction" && withStock.length === 0 ? (
           <p className="text-sm text-muted-foreground">
@@ -739,94 +756,104 @@ export function MovementDrawer({
         ) : null}
         {sheet && costs && kind !== "adjustment" && splitRows.length > 0 ? (
           split ? (
-            <FieldSet data-invalid={!!errors.cost || undefined}>
-              <FieldLegend variant="label">
-                {costLabel}
-                {kind === "entry" ? " (opcional)" : ""}
-              </FieldLegend>
-              <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-                {splitRows.map((v) => (
-                  <Field key={v.id} data-invalid={!!errors[`c:${v.id}`] || undefined}>
-                    <FieldLabel htmlFor={`${ids}-c-${v.id}`}>{nameOf(v)}</FieldLabel>
-                    <MoneyField
-                      id={`${ids}-c-${v.id}`}
-                      value={costOf[v.id] ?? ""}
-                      invalid={!!errors[`c:${v.id}`]}
-                      placeholder={v.costCents !== null ? String(v.costCents / 100) : undefined}
-                      onChange={(text) => setCostOf((c) => ({ ...c, [v.id]: text }))}
-                    />
-                    <FieldDescription>
-                      {v.costCents !== null ? `Ahora ${fmt(v.costCents)}` : "Sin costo"}
-                    </FieldDescription>
-                    <FieldError>{errors[`c:${v.id}`]}</FieldError>
-                  </Field>
-                ))}
-              </div>
-              <Button
-                type="button"
-                variant="link"
-                className="h-auto self-start p-0"
-                onClick={() => setSplit(false)}
-              >
-                Un solo costo para todas las tallas
-              </Button>
-              <FieldError>{errors.cost}</FieldError>
-            </FieldSet>
+            <form.AppField name="costOf">
+              {(group) => (
+                <group.Group legend={costTitle}>
+                  {() => (
+                    <>
+                      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+                        {splitRows.map((v) => (
+                          <form.AppField key={v.id} name={`costOf.${v.id}`}>
+                            {(field) => (
+                              <field.Control
+                                label={nameOf(v)}
+                                description={v.costCents !== null ? `Ahora ${fmt(v.costCents)}` : "Sin costo"}
+                              >
+                                {(control) => (
+                                  <MoneyInput
+                                    control={control}
+                                    currency={store.currency}
+                                    placeholder={v.costCents !== null ? String(v.costCents / 100) : undefined}
+                                    value={field.state.value ?? ""}
+                                    onChange={(text) => field.handleChange(moneyText(text))}
+                                  />
+                                )}
+                              </field.Control>
+                            )}
+                          </form.AppField>
+                        ))}
+                      </div>
+                      <Button
+                        type="button"
+                        variant="link"
+                        className="h-auto self-start p-0"
+                        onClick={() => form.setFieldValue("split", false)}
+                      >
+                        Un solo costo para todas las tallas
+                      </Button>
+                    </>
+                  )}
+                </group.Group>
+              )}
+            </form.AppField>
           ) : (
-            <Field data-invalid={!!errors.cost || undefined}>
-              <FieldLabel htmlFor={`${ids}-costo`}>
-                {costLabel}
-                {kind === "entry" ? " (opcional)" : ""}
-              </FieldLabel>
-              <MoneyField
-                id={`${ids}-costo`}
-                value={cost}
-                invalid={!!errors.cost}
-                onChange={setCost}
-              />
-              <FieldDescription>
-                {kind === "entry"
-                  ? "Para todas las tallas. Vacío: entra al costo de ahora."
-                  : `Para todas las tallas con stock. Ahora: ${costText}. Lo que ya vendiste no cambia.`}
-              </FieldDescription>
+            <div className="grid gap-1">
+              <form.AppField name="cost">
+                {(field) => (
+                  <field.Control
+                    label={costTitle}
+                    description={
+                      kind === "entry"
+                        ? "Para todas las tallas. Vacío: entra al costo de ahora."
+                        : `Para todas las tallas con stock. Ahora: ${costText}. Lo que ya vendiste no cambia.`
+                    }
+                  >
+                    {(control) => (
+                      <MoneyInput
+                        control={control}
+                        currency={store.currency}
+                        value={field.state.value ?? ""}
+                        onChange={(text) => field.handleChange(moneyText(text))}
+                      />
+                    )}
+                  </field.Control>
+                )}
+              </form.AppField>
               {splitRows.length > 1 ? (
                 <Button
                   type="button"
                   variant="link"
                   className="h-auto self-start p-0"
-                  onClick={() => setSplit(true)}
+                  onClick={() => form.setFieldValue("split", true)}
                 >
                   Desglosar por talla
                 </Button>
               ) : null}
-              <FieldError>{errors.cost}</FieldError>
-            </Field>
+            </div>
           )
         ) : null}
         {sheet && (kind !== "cost_correction" || withStock.length > 0) ? (
-          <Field data-invalid={!!errors.reason || undefined}>
-            <FieldLabel htmlFor={`${ids}-motivo`}>
-              {kind === "entry" ? "Nota (opcional)" : "Motivo"}
-            </FieldLabel>
-            <Textarea
-              id={`${ids}-motivo`}
-              rows={2}
-              maxLength={300}
-              value={reason}
-              aria-invalid={!!errors.reason || undefined}
-              placeholder={
-                kind === "entry"
-                  ? "Proveedor y número de la factura"
-                  : kind === "adjustment"
-                    ? "conteo de fin de mes, par dañado"
-                    : "la factura decía otro precio, faltaba el flete"
-              }
-              onChange={(e) => setReason(e.target.value)}
-            />
-            <FieldError>{errors.reason}</FieldError>
-          </Field>
+          <form.AppField name="reason">
+            {(field) => (
+              <field.TextareaField
+                label={kind === "entry" ? "Nota (opcional)" : "Motivo"}
+                rows={2}
+                maxLength={300}
+                placeholder={
+                  kind === "entry"
+                    ? "Proveedor y número de la factura"
+                    : kind === "adjustment"
+                      ? "conteo de fin de mes, par dañado"
+                      : "la factura decía otro precio, faltaba el flete"
+                }
+              />
+            )}
+          </form.AppField>
         ) : null}
       </FieldGroup>
     </FormDrawer>
   )
 }
+
+/** Un monto escrito: solo dígitos, punto y coma, como «68» o «68.50». */
+const moneyText = (text: string) => text.replace(/[^0-9.,]/g, "")

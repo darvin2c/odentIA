@@ -5,8 +5,10 @@ import {
   DialogDescription,
   DialogTitle,
 } from "@shared/ui/components/dialog"
+import { useAppForm, useFormSubmit, useFormSubmitError } from "@shared/ui-patterns"
+import { useStore } from "@tanstack/react-form"
 import { useMutation, useQuery } from "@tanstack/react-query"
-import { useState } from "react"
+import { type FormEvent, useRef, useState } from "react"
 import { api } from "../lib/api"
 import type { OrderDetail } from "../lib/orders"
 import { money } from "../lib/store"
@@ -30,6 +32,23 @@ type Document = {
   hasPdf: boolean
   canRecover: boolean
 }
+type ReasonChoice = "06" | "07" | "01"
+type ActionInput =
+  | { kind?: undefined; dni: string; name: string }
+  | {
+      kind: Correction
+      partial: boolean
+      reason: string
+      reasonCode: "06" | "01"
+      quantities: number[]
+    }
+/** Un envío que ya salió no se repite: el segundo toque no emite otro comprobante. */
+const once =
+  (form: { state: { isSubmitting: boolean } }, submit: (event?: FormEvent) => void) =>
+  (event: FormEvent) => {
+    if (!form.state.isSubmitting) return submit(event)
+    event.preventDefault()
+  }
 const labels = {
   receipt: "Boleta",
   invoice: "Factura",
@@ -50,14 +69,8 @@ const statuses = {
 export function TaxOrder({ order }: { order: OrderDetail }) {
   const { store } = useStoreContext()
   const [confirm, setConfirm] = useState(false)
-  const [reason, setReason] = useState("")
-  const [reasonCode, setReasonCode] = useState<"06" | "01">("06")
   const [saleForm, setSaleForm] = useState(false)
-  const [dni, setDni] = useState("")
-  const [name, setName] = useState("")
   const [resendId, setResendId] = useState(() => crypto.randomUUID())
-  const [partial, setPartial] = useState(false)
-  const [quantities, setQuantities] = useState<Record<number, number>>({})
   const base = `/api/stores/${store.id}/orders/${order.id}/tax-documents`
   const query = useQuery({
     queryKey: ["tax-documents", store.id, order.id],
@@ -70,41 +83,119 @@ export function TaxOrder({ order }: { order: OrderDetail }) {
       }>(base),
     refetchInterval: 15_000,
   })
+  // Lo que la lista responde ahora, para que los validadores lo lean sin quedarse con uno viejo.
+  const latestData = useRef(query.data)
+  latestData.current = query.data
   const action = useMutation({
-    mutationFn: (kind?: Correction) =>
-      api(kind ? `${base}/correction` : base, {
+    mutationFn: (input: ActionInput) => {
+      if (input.kind === undefined)
+        return api(base, {
+          method: "POST",
+          body: {
+            ...(!order.paid ? { allowUnpaid: true } : {}),
+            ...(input.dni ? { dni: input.dni, name: input.name } : {}),
+            ...(query.data?.documents.at(-1)?.state === "rejected" ? { retryRejected: true } : {}),
+          },
+        })
+      const partial = input.partial || query.data?.correction?.alreadyPartial
+      return api(`${base}/correction`, {
         method: "POST",
-        body: kind
-          ? {
-              kind,
-              reason:
-                partial || query.data?.correction?.alreadyPartial ? "Devolución parcial" : reason,
-              ...(kind === "credit_note" ? { reasonCode } : {}),
-              ...(partial || query.data?.correction?.alreadyPartial
-                ? {
-                    items: Object.entries(quantities)
-                      .filter(([, quantity]) => quantity > 0)
-                      .map(([index, quantity]) => ({ index: Number(index), quantity })),
-                  }
-                : {}),
-            }
-          : {
-              ...(!order.paid ? { allowUnpaid: true } : {}),
-              ...(dni ? { dni, name } : {}),
-              ...(query.data?.documents.at(-1)?.state === "rejected"
-                ? { retryRejected: true }
-                : {}),
-            },
-      }),
+        body: {
+          kind: input.kind,
+          reason: partial ? "Devolución parcial" : input.reason,
+          ...(input.kind === "credit_note" ? { reasonCode: input.reasonCode } : {}),
+          ...(partial
+            ? {
+                items: input.quantities.flatMap((quantity, index) =>
+                  quantity > 0 ? [{ index, quantity }] : [],
+                ),
+              }
+            : {}),
+        },
+      })
+    },
     onSuccess: async () => {
       setConfirm(false)
-      setReason("")
-      setPartial(false)
-      setQuantities({})
       setSaleForm(false)
       await query.refetch()
     },
   })
+  // «Emitir boleta o factura»: el DNI y el nombre quedan escritos aunque se cancele o salga bien.
+  const issueForm = useAppForm({
+    defaultValues: { dni: "", name: "" },
+    validators: {
+      onSubmit: ({ value }) => {
+        if (order.invoice) return undefined
+        const fields: Record<string, string> = {}
+        if (!value.dni) {
+          if (order.totalCents > 70_000) fields.dni = "Escribe el DNI de la clienta: son 8 dígitos."
+        } else if (!/^[0-9]{8}$/.test(value.dni)) fields.dni = "El DNI tiene 8 dígitos."
+        else if (!value.name.trim()) fields.name = "Escribe el nombre de la clienta."
+        return Object.keys(fields).length > 0 ? { fields } : undefined
+      },
+    },
+    onSubmit: async ({ value }) => {
+      await action.mutateAsync({ dni: value.dni, name: value.name })
+    },
+  })
+  const issueSubmit = useFormSubmit(issueForm)
+  const issueError = useFormSubmitError(issueForm)
+  const issuing = useStore(issueForm.store, (state) => state.isSubmitting)
+  // La nota de crédito o la baja: el motivo y lo marcado viven aquí, no en el diálogo, para que
+  // «Ahora no» no los pierda.
+  const correctionForm = useAppForm({
+    defaultValues: {
+      choice: "06" as ReasonChoice,
+      /** El último código que no es «parcial»: lo que viaja aunque se elija «parcial». */
+      reasonCode: "06" as "06" | "01",
+      reason: "",
+      quantities: [] as number[],
+    },
+    validators: {
+      onSubmit: ({ value }) => {
+        const view = latestData.current?.correction
+        const fields: Record<string, string> = {}
+        if (value.choice !== "07" && !view?.alreadyPartial) {
+          if (value.reason.trim().length < 3) fields.reason = "Escribe el motivo, de 3 a 100 letras."
+        } else {
+          let marked = false
+          for (const line of view?.lines ?? []) {
+            const quantity = value.quantities[line.index] ?? 0
+            if (!Number.isInteger(quantity) || quantity < 0 || quantity > line.quantity)
+              fields[`quantities[${line.index}]`] = `Escribe una cantidad de 0 a ${line.quantity}.`
+            else if (quantity > 0) marked = true
+          }
+          if (!marked && Object.keys(fields).length === 0)
+            fields.quantities = "Marca lo que devolvió."
+        }
+        return Object.keys(fields).length > 0 ? { fields } : undefined
+      },
+    },
+    onSubmit: async ({ value, formApi }) => {
+      const kind = latestData.current?.correction?.kind
+      if (!kind) return
+      await action.mutateAsync({
+        kind,
+        partial: value.choice === "07",
+        reason: value.reason,
+        reasonCode: value.reasonCode,
+        quantities: value.quantities,
+      })
+      formApi.reset()
+    },
+  })
+  const correctionSubmit = useFormSubmit(correctionForm)
+  const correctionError = useFormSubmitError(correctionForm)
+  const correcting = useStore(correctionForm.store, (state) => state.isSubmitting)
+  const choice = useStore(correctionForm.store, (state) => state.values.choice)
+  const quantities = useStore(correctionForm.store, (state) => state.values.quantities)
+  const dni = useStore(issueForm.store, (state) => state.values.dni)
+  /** «Ahora no» y cerrar: se guarda lo escrito y «parcial» vuelve a la opción de antes. */
+  function closeCorrection() {
+    if (correctionForm.getFieldValue("choice") === "07")
+      correctionForm.setFieldValue("choice", correctionForm.getFieldValue("reasonCode"))
+    setConfirm(false)
+  }
   const pdf = useMutation({
     mutationFn: async (id: string) => {
       const tab = window.open("", "_blank")
@@ -135,7 +226,7 @@ export function TaxOrder({ order }: { order: OrderDetail }) {
   )
     return null
   const correction = data.correction?.kind
-  const isPartial = partial || Boolean(data.correction?.alreadyPartial)
+  const isPartial = choice === "07" || Boolean(data.correction?.alreadyPartial)
   const latest = data.documents.at(-1)
   const canResend =
     store.link &&
@@ -168,7 +259,7 @@ export function TaxOrder({ order }: { order: OrderDetail }) {
     `${order.currency === "PEN" ? "S/" : order.currency} ${(cents / 100).toFixed(2)}`
   const selectedTotal =
     data.correction?.lines.reduce(
-      (sum, line) => sum + (quantities[line.index] ?? 0) * line.unitCents,
+      (sum, line) => sum + (Number(quantities[line.index]) || 0) * line.unitCents,
       0,
     ) ?? 0
   return (
@@ -231,11 +322,9 @@ export function TaxOrder({ order }: { order: OrderDetail }) {
       ) : null}
       {canIssue && saleForm ? (
         <form
+          noValidate
           className="grid gap-2"
-          onSubmit={(event) => {
-            event.preventDefault()
-            action.mutate(undefined)
-          }}
+          onSubmit={once(issueForm, issueSubmit)}
         >
           {!order.paid ? (
             <p role="status" className="text-sm">
@@ -244,34 +333,28 @@ export function TaxOrder({ order }: { order: OrderDetail }) {
           ) : null}
           {!order.invoice ? (
             <>
-              <label className="grid gap-1 text-sm">
-                DNI
-                <Input
-                  value={dni}
-                  inputMode="numeric"
-                  pattern="[0-9]{8}"
-                  maxLength={8}
-                  required={order.totalCents > 70_000}
-                  onChange={(event) => setDni(event.currentTarget.value)}
-                />
-              </label>
+              <issueForm.AppField name="dni">
+                {(field) => (
+                  <field.TextField label="DNI" inputMode="numeric" maxLength={8} />
+                )}
+              </issueForm.AppField>
               {dni ? (
-                <label className="grid gap-1 text-sm">
-                  Nombre de la clienta
-                  <Input
-                    value={name}
-                    required
-                    onChange={(event) => setName(event.currentTarget.value)}
-                  />
-                </label>
+                <issueForm.AppField name="name">
+                  {(field) => <field.TextField label="Nombre de la clienta" />}
+                </issueForm.AppField>
               ) : null}
             </>
+          ) : null}
+          {issueError ? (
+            <p role="alert" className="text-sm text-destructive">
+              {issueError}
+            </p>
           ) : null}
           <div className="flex flex-wrap gap-2">
             <Button type="button" variant="outline" onClick={() => setSaleForm(false)}>
               Cancelar
             </Button>
-            <Button type="submit" disabled={action.isPending}>
+            <Button type="submit" disabled={action.isPending || issuing}>
               {issueLabel}
             </Button>
           </div>
@@ -286,8 +369,8 @@ export function TaxOrder({ order }: { order: OrderDetail }) {
         <Dialog
           open={confirm}
           onOpenChange={(open) => {
-            if (!open) setPartial(false)
-            setConfirm(open)
+            if (open) setConfirm(true)
+            else closeCorrection()
           }}
         >
           <DialogContent
@@ -313,88 +396,121 @@ export function TaxOrder({ order }: { order: OrderDetail }) {
               )}
             </DialogDescription>
             <form
+              noValidate
               className="grid gap-3 px-5 pt-3"
-              onSubmit={(event) => {
-                event.preventDefault()
-                action.mutate(correction)
-              }}
+              onSubmit={once(correctionForm, correctionSubmit)}
             >
               {correction === "credit_note" && !isPartial ? (
-                <label className="grid gap-1 text-sm font-medium">
-                  Motivo
-                  <select
-                    className="h-10 rounded-lg border bg-background px-3 font-normal"
-                    value={partial ? "07" : reasonCode}
-                    onChange={(event) => {
-                      const value = event.currentTarget.value
-                      setPartial(value === "07")
-                      if (value === "06" || value === "01") setReasonCode(value)
-                    }}
-                  >
-                    <option value="06">Devolución total</option>
-                    <option value="07">Devolución parcial</option>
-                    <option value="01">Anulación de la operación</option>
-                  </select>
-                </label>
+                <correctionForm.AppField
+                  name="choice"
+                  listeners={{
+                    onChange: ({ value }) => {
+                      if (value === "06" || value === "01")
+                        correctionForm.setFieldValue("reasonCode", value)
+                    },
+                  }}
+                >
+                  {(field) => (
+                    <field.SelectField
+                      label="Motivo"
+                      options={[
+                        { value: "06", label: "Devolución total" },
+                        { value: "07", label: "Devolución parcial" },
+                        { value: "01", label: "Anulación de la operación" },
+                      ]}
+                    />
+                  )}
+                </correctionForm.AppField>
               ) : null}
-              {isPartial
-                ? data.correction?.lines.map((line) => (
-                    <label
-                      key={line.index}
-                      className={`flex min-h-11 items-center gap-2 rounded-lg border px-3 py-2 text-sm ${quantities[line.index] ? "border-primary bg-primary/5" : ""}`}
-                    >
-                      <input
-                        type="checkbox"
-                        className="size-4 shrink-0 appearance-none rounded-full border-2 border-muted-foreground checked:border-[5px] checked:border-primary focus-visible:outline-2 focus-visible:outline-ring"
-                        checked={Boolean(quantities[line.index])}
-                        onChange={(event) =>
-                          setQuantities({
-                            ...quantities,
-                            [line.index]: event.currentTarget.checked ? line.quantity : 0,
-                          })
-                        }
-                      />
-                      <span>
-                        {line.quantity} {line.label}{" "}
-                        <strong>{fiscalMoney(line.quantity * line.unitCents)}</strong>
-                      </span>
-                      {line.quantity > 1 && (
-                        <Input
-                          aria-label={`Cantidad de ${line.label}`}
-                          type="number"
-                          inputMode="numeric"
-                          min={0}
-                          max={line.quantity}
-                          className="w-20"
-                          value={quantities[line.index] ?? 0}
-                          onChange={(event) =>
-                            setQuantities({
-                              ...quantities,
-                              [line.index]: Number(event.currentTarget.value),
-                            })
-                          }
-                        />
-                      )}
-                    </label>
-                  ))
-                : null}
+              {isPartial ? (
+                <correctionForm.AppField name="quantities" mode="array">
+                  {(list) => (
+                    <list.Group legend={<span className="sr-only">Lo que devolvió</span>}>
+                      {() =>
+                        data.correction?.lines.map((line) => {
+                          const text = `${line.quantity} ${line.label} ${fiscalMoney(line.quantity * line.unitCents)}`
+                          return (
+                            <correctionForm.AppField
+                              key={line.index}
+                              name={`quantities[${line.index}]`}
+                            >
+                              {(field) => (
+                                <field.Control label={text} hideLabel>
+                                  {(control) => {
+                                    const marked = (Number(field.state.value) || 0) > 0
+                                    const toggle = (on: boolean) => {
+                                      field.handleChange(on ? line.quantity : 0)
+                                      field.handleBlur()
+                                    }
+                                    return (
+                                      <div
+                                        className={`flex min-h-11 items-center gap-2 rounded-lg border px-3 py-2 text-sm ${marked ? "border-primary bg-primary/5" : ""}`}
+                                      >
+                                        <input
+                                          type="checkbox"
+                                          id={control.id}
+                                          name={control.name}
+                                          aria-invalid={control.invalid || undefined}
+                                          aria-describedby={control.describedBy}
+                                          className="size-4 shrink-0 appearance-none rounded-full border-2 border-muted-foreground checked:border-[5px] checked:border-primary focus-visible:outline-2 focus-visible:outline-ring"
+                                          checked={marked}
+                                          onChange={(event) => toggle(event.currentTarget.checked)}
+                                        />
+                                        <span
+                                          aria-hidden="true"
+                                          className="cursor-pointer"
+                                          onClick={() => toggle(!marked)}
+                                        >
+                                          {line.quantity} {line.label}{" "}
+                                          <strong>
+                                            {fiscalMoney(line.quantity * line.unitCents)}
+                                          </strong>
+                                        </span>
+                                        {line.quantity > 1 && (
+                                          <Input
+                                            aria-label={`Cantidad de ${line.label}`}
+                                            aria-invalid={control.invalid || undefined}
+                                            aria-describedby={control.describedBy}
+                                            type="number"
+                                            inputMode="numeric"
+                                            min={0}
+                                            max={line.quantity}
+                                            className="w-20"
+                                            value={field.state.value ?? 0}
+                                            onBlur={control.onBlur}
+                                            onChange={(event) =>
+                                              field.handleChange(Number(event.currentTarget.value))
+                                            }
+                                          />
+                                        )}
+                                      </div>
+                                    )
+                                  }}
+                                </field.Control>
+                              )}
+                            </correctionForm.AppField>
+                          )
+                        })
+                      }
+                    </list.Group>
+                  )}
+                </correctionForm.AppField>
+              ) : null}
               {isPartial && (
                 <p className="text-xs text-muted-foreground">
                   La nota sale solo por lo marcado: {fiscalMoney(selectedTotal)}.
                 </p>
               )}
               {!isPartial && (
-                <label className="grid gap-1 text-sm font-medium">
-                  {correction === "credit_note" ? "Detalle (sale impreso)" : "Motivo"}
-                  <Input
-                    className="rounded-lg bg-background font-normal"
-                    value={reason}
-                    onChange={(event) => setReason(event.currentTarget.value)}
-                    minLength={3}
-                    maxLength={100}
-                    required
-                  />
-                </label>
+                <correctionForm.AppField name="reason">
+                  {(field) => (
+                    <field.TextField
+                      label={correction === "credit_note" ? "Detalle (sale impreso)" : "Motivo"}
+                      maxLength={100}
+                      inputClassName="rounded-lg bg-background font-normal"
+                    />
+                  )}
+                </correctionForm.AppField>
               )}
               {correction === "credit_note" && !isPartial && (
                 <p className="text-xs text-muted-foreground">
@@ -402,21 +518,18 @@ export function TaxOrder({ order }: { order: OrderDetail }) {
                   anota aparte, en Pagos.
                 </p>
               )}
-              {action.error && (
+              {correctionError ? (
                 <p role="alert" className="text-sm text-destructive">
-                  {action.error.message}
+                  {correctionError}
                 </p>
-              )}
+              ) : null}
               <div className="-mx-5 mt-1 flex flex-wrap justify-end gap-2 border-t px-5 py-3">
                 {!isPartial && (
                   <Button
                     type="button"
                     variant="outline"
                     className="rounded-lg border-border bg-background"
-                    onClick={() => {
-                      setPartial(false)
-                      setConfirm(false)
-                    }}
+                    onClick={closeCorrection}
                   >
                     Ahora no
                   </Button>
@@ -424,11 +537,7 @@ export function TaxOrder({ order }: { order: OrderDetail }) {
                 <Button
                   type="submit"
                   className="rounded-lg"
-                  disabled={
-                    action.isPending ||
-                    (!isPartial && reason.trim().length < 3) ||
-                    (isPartial && !Object.values(quantities).some((quantity) => quantity > 0))
-                  }
+                  disabled={action.isPending || correcting}
                 >
                   {isPartial ? `Emitir por ${fiscalMoney(selectedTotal)}` : correctionLabel}
                 </Button>
@@ -437,9 +546,9 @@ export function TaxOrder({ order }: { order: OrderDetail }) {
           </DialogContent>
         </Dialog>
       ) : null}
-      {action.error || pdf.error || resend.error || recover.error ? (
+      {pdf.error || resend.error || recover.error ? (
         <p role="alert" className="text-sm text-destructive">
-          {(action.error ?? pdf.error ?? resend.error ?? recover.error)?.message}
+          {(pdf.error ?? resend.error ?? recover.error)?.message}
         </p>
       ) : null}
     </Block>

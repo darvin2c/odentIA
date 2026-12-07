@@ -1,11 +1,18 @@
 import { Button, cn, Input, toast } from "@shared/ui"
 import { Switch } from "@shared/ui/components/switch"
-import { DatePickerButton, TimeSelect } from "@shared/ui-patterns"
-import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
+import {
+  DatePickerButton,
+  submitForm,
+  TimeSelect,
+  useAppForm,
+  useFormSubmitError,
+} from "@shared/ui-patterns"
+import { useStore } from "@tanstack/react-form"
+import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query"
 import { Plus, Search, X } from "lucide-react"
-import { useId, useMemo, useState } from "react"
+import { useId, useMemo, useRef, useState } from "react"
 import { useCatalog } from "./catalog"
-import { ApiError, api } from "./lib/api"
+import { api } from "./lib/api"
 import {
   marginText,
   type Promo,
@@ -110,8 +117,89 @@ const weekAfter = (isoDay: string) =>
   new Date(Date.parse(`${isoDay}T12:00:00Z`) + 6 * 86_400_000).toISOString().slice(0, 10)
 
 interface Chosen {
+  productId: string
   /** `todo` o `índice:valor` de un color o una talla. */
   scope: string
+}
+
+/** Todo lo que la persona escribe o elige; el formulario lo guarda y la vista previa lo lee. */
+interface Values {
+  name: string
+  selection: Selection
+  category: string
+  /** Los productos elegidos, en el orden en que se eligieron. */
+  chosen: Chosen[]
+  /** Los productos que están en otra promoción y pasan a esta al guardar. */
+  moved: string[]
+  kind: PromoKind
+  amount: string
+  min: string
+  start: string
+  end: string
+  flash: boolean
+  startTime: string
+  duration: Duration
+  untilTime: string
+  limit: string
+  pay: "15" | "30" | "60"
+}
+
+const scopeOf = (chosen: Chosen[], id: string) => chosen.find((c) => c.productId === id)?.scope
+
+/**
+ * La ventana de la promoción, en horas de la tienda: el cuerpo que se envía, la vista previa y lo
+ * que dice la pantalla salen de esta misma cuenta.
+ */
+function windowOf(
+  v: Pick<Values, "start" | "end" | "flash" | "startTime" | "duration" | "untilTime">,
+) {
+  const startsAt = `${v.start}T${v.flash ? v.startTime : "00:00"}:00`
+  const endsAt = v.flash
+    ? v.duration === "until"
+      ? `${v.end}T${v.untilTime}:00`
+      : plusHours(startsAt, Number(v.duration))
+    : `${followingDay(v.end)}T00:00:00`
+  return { startsAt, endsAt }
+}
+
+/** El monto en lo que se envía (centavos, o el porcentaje) y si vale. */
+function amountOf(v: Pick<Values, "kind" | "amount">, currency: string) {
+  const cents =
+    v.kind === "percent" ? Number(v.amount) : (readMoney(v.amount, currency) ?? Number.NaN)
+  const ok = Number.isInteger(cents) && cents > 0 && (v.kind !== "percent" || cents <= 90)
+  return { cents, ok }
+}
+
+/** Los productos que cubre la promoción, con su alcance (todo o solo un color o una talla). */
+function askedOf(v: Values, products: CatalogItem[]) {
+  const picked = new Set(v.chosen.map((c) => c.productId))
+  const all =
+    v.selection === "chosen"
+      ? products.filter((p) => picked.has(p.id))
+      : v.selection === "category"
+        ? products.filter((p) => v.category && p.category === v.category)
+        : products
+  return all.map((p) => {
+    const scope = v.selection === "chosen" ? (scopeOf(v.chosen, p.id) ?? "todo") : "todo"
+    const at = scope === "todo" ? -1 : scope.indexOf(":")
+    return {
+      productId: p.id,
+      optionIndex: at < 0 ? null : Number(scope.slice(0, at)),
+      optionValue: at < 0 ? null : scope.slice(at + 1),
+    }
+  })
+}
+
+/** Lo que de verdad entra: con una selección amplia, lo que ya está en otra promoción queda fuera. */
+function finalOf<T extends { productId: string }>(
+  v: Values,
+  asked: T[],
+  rows: Map<string, PromoPreviewRow>,
+) {
+  const moved = new Set(v.moved)
+  const blocked = (id: string) => Boolean(rows.get(id)?.conflict) && !moved.has(id)
+  const wide = v.selection !== "chosen"
+  return { blocked, final: asked.filter((a) => !(wide && blocked(a.productId))) }
 }
 
 export function PromotionForm({
@@ -127,91 +215,132 @@ export function PromotionForm({
 }) {
   const { store } = useStoreContext()
   const zone = store.timeZone
+  const currency = store.currency
   const catalog = useCatalog(store.id)
   const queryClient = useQueryClient()
-  const nameId = useId()
   const flashId = useId()
   const started = promo ? promo.state === "active" : false
   const now = wallClock(zone)
-  const startLocal = promo ? localOf(promo.startsAt, zone) : null
-  const endLocal = promo
-    ? localOf(new Date(Date.parse(promo.endsAt) - (promo.flash ? 0 : 1)).toISOString(), zone)
-    : null
 
-  const [name, setName] = useState(promo?.name ?? "")
-  const [selection, setSelection] = useState<Selection>("chosen")
-  const [category, setCategory] = useState("")
-  const [chosen, setChosen] = useState<Map<string, Chosen>>(
-    () =>
-      new Map(
-        promo
-          ? promo.items.map((i) => [
-              i.productId,
-              { scope: i.optionIndex === null ? "todo" : `${i.optionIndex}:${i.optionValue}` },
-            ])
-          : productId
-            ? [[productId, { scope: "todo" }]]
-            : [],
-      ),
-  )
-  const [moved, setMoved] = useState<Set<string>>(new Set())
-  const [kind, setKind] = useState<PromoKind>(promo?.kind ?? "percent")
-  const [amount, setAmount] = useState(
-    promo
-      ? promo.kind === "percent"
-        ? String(promo.value)
-        : moneyInput(promo.value, store.currency)
-      : "20",
-  )
-  const [min, setMin] = useState(promo?.kind === "quantity" ? String(promo.minQuantity) : "2")
-  const firstSlot = nextSlot(now)
-  const [start, setStart] = useState(startLocal?.day ?? now.day)
-  const [end, setEnd] = useState(endLocal?.day ?? weekAfter(now.day))
-  const [flash, setFlash] = useState(promo?.flash ?? false)
-  const [startTime, setStartTime] = useState(startLocal?.time ?? firstSlot.time)
-  const [duration, setDuration] = useState<Duration>(promo?.flash ? "until" : "3")
-  const [untilTime, setUntilTime] = useState(endLocal?.time ?? "21:00")
-  const [limit, setLimit] = useState(promo?.unitLimit ? String(promo.unitLimit) : "")
-  const [pay, setPay] = useState<"15" | "30" | "60">(
-    String(promo?.payMinutes ?? 30) as "15" | "30" | "60",
-  )
+  // Lo que se ve al abrir se fija una vez: la lista de promociones se refresca sola y no debe
+  // pisar lo que la persona ya escribió.
+  const [initial] = useState<Values>(() => {
+    const startLocal = promo ? localOf(promo.startsAt, zone) : null
+    const endLocal = promo
+      ? localOf(new Date(Date.parse(promo.endsAt) - (promo.flash ? 0 : 1)).toISOString(), zone)
+      : null
+    return {
+      name: promo?.name ?? "",
+      selection: "chosen",
+      category: "",
+      chosen: promo
+        ? promo.items.map((i) => ({
+            productId: i.productId,
+            scope: i.optionIndex === null ? "todo" : `${i.optionIndex}:${i.optionValue}`,
+          }))
+        : productId
+          ? [{ productId, scope: "todo" }]
+          : [],
+      moved: [],
+      kind: promo?.kind ?? "percent",
+      amount: promo
+        ? promo.kind === "percent"
+          ? String(promo.value)
+          : moneyInput(promo.value, currency)
+        : "20",
+      min: promo?.kind === "quantity" ? String(promo.minQuantity) : "2",
+      start: startLocal?.day ?? now.day,
+      end: endLocal?.day ?? weekAfter(now.day),
+      flash: promo?.flash ?? false,
+      startTime: startLocal?.time ?? nextSlot(now).time,
+      duration: promo?.flash ? "until" : "3",
+      untilTime: endLocal?.time ?? "21:00",
+      limit: promo?.unitLimit ? String(promo.unitLimit) : "",
+      pay: String(promo?.payMinutes ?? 30) as "15" | "30" | "60",
+    }
+  })
+  // «Guardar y publicar» y «Guardar» envían el mismo formulario; esto dice cuál se tocó.
+  const publishing = useRef(false)
+  // Lo que el servidor dijo de los productos (la vista previa), para validar con lo que se ve.
+  const seen = useRef<{ products: CatalogItem[]; rows: Map<string, PromoPreviewRow> }>({
+    products: [],
+    rows: new Map(),
+  })
   const [picking, setPicking] = useState(false)
   const [search, setSearch] = useState("")
-  const [error, setError] = useState<string | null>(null)
+
+  const form = useAppForm({
+    defaultValues: initial,
+    validators: {
+      onSubmit: ({ value }) => {
+        const { products: all, rows: known } = seen.current
+        const { final: kept, blocked: stuck } = finalOf(value, askedOf(value, all), known)
+        const fields: Partial<Record<keyof Values, string>> = {}
+        if (!value.name.trim()) fields.name = "Escribe el nombre."
+        if (!amountOf(value, currency).ok)
+          fields.amount = value.kind === "percent" ? "Elige entre 1 % y 90 %." : "Revisa el precio."
+        const general = !kept.length
+          ? "Elige al menos un producto."
+          : kept.some((i) => stuck(i.productId))
+            ? "Hay un producto que ya está en otra promoción: déjalo fuera o pásalo a esta."
+            : undefined
+        return general || Object.keys(fields).length ? { form: general, fields } : undefined
+      },
+    },
+    onSubmit: async ({ value }) => {
+      const publish = publishing.current
+      const { products: all, rows: known } = seen.current
+      const { final: kept } = finalOf(value, askedOf(value, all), known)
+      const { startsAt: opens, endsAt: closes } = windowOf(value)
+      const body = {
+        name: value.name,
+        kind: value.kind,
+        value: amountOf(value, currency).cents,
+        minQuantity: value.kind === "quantity" ? Number(value.min) : 1,
+        startsAt: promo && started ? undefined : opens,
+        endsAt: closes,
+        unitLimit: value.flash && value.limit ? Number(value.limit) : null,
+        payMinutes: value.flash ? Number(value.pay) : null,
+        items: kept,
+        moveProductIds: value.moved,
+      }
+      const saved = promo
+        ? await api<{ promotion: Promo }>(`/api/stores/${store.id}/promotions/${promo.id}`, {
+            method: "PATCH",
+            body,
+          })
+        : await api<{ promotion: Promo }>(`/api/stores/${store.id}/promotions`, {
+            method: "POST",
+            body: { ...body, flash: value.flash },
+          })
+      await queryClient.invalidateQueries({ queryKey: ["promociones", store.id] })
+      await queryClient.invalidateQueries({ queryKey: ["catalogo", store.id] })
+      toast.success(promo ? "Cambios guardados." : "Promoción guardada.")
+      onSaved(saved.promotion.id, publish)
+    },
+  })
+  const v = useStore(form.store, (state) => state.values)
+  const saving = useStore(form.store, (state) => state.isSubmitting)
+  const formError = useFormSubmitError(form)
+  const set = <K extends keyof Values>(key: K, value: Values[K]) =>
+    form.setFieldValue(key, value as never)
+  const send = (publish: boolean) => {
+    if (form.state.isSubmitting) return
+    publishing.current = publish
+    void submitForm(form)
+  }
+  const { selection, kind, amount, min, start, end, flash, startTime, duration, limit, pay } = v
+  const moved = useMemo(() => new Set(v.moved), [v.moved])
 
   const products = catalog.data?.products ?? []
   const byId = useMemo(() => new Map(products.map((p) => [p.id, p])), [products])
-  const amountCents =
-    kind === "percent" ? Number(amount) : (readMoney(amount, store.currency) ?? Number.NaN)
-  const amountOk =
-    Number.isInteger(amountCents) && amountCents > 0 && (kind !== "percent" || amountCents <= 90)
+  const { cents: amountCents, ok: amountOk } = amountOf(v, currency)
 
   // La ventana de la promoción, en horas de la tienda.
-  const startsAt = `${start}T${flash ? startTime : "00:00"}:00`
-  const endsAt = flash
-    ? duration === "until"
-      ? `${end}T${untilTime}:00`
-      : plusHours(startsAt, Number(duration))
-    : `${followingDay(end)}T00:00:00`
+  const { startsAt, endsAt } = windowOf(v)
   const endsDay = endsAt.slice(0, 10)
 
-  const asked = useMemo(() => {
-    const all =
-      selection === "chosen"
-        ? products.filter((p) => chosen.has(p.id))
-        : selection === "category"
-          ? products.filter((p) => category && p.category === category)
-          : products
-    return all.map((p) => {
-      const scope = selection === "chosen" ? (chosen.get(p.id)?.scope ?? "todo") : "todo"
-      const at = scope === "todo" ? -1 : scope.indexOf(":")
-      return {
-        productId: p.id,
-        optionIndex: at < 0 ? null : Number(scope.slice(0, at)),
-        optionValue: at < 0 ? null : scope.slice(at + 1),
-      }
-    })
-  }, [products, selection, chosen, category])
+  const asked = askedOf(v, products)
 
   const previewKey = JSON.stringify([
     kind,
@@ -245,54 +374,11 @@ export function PromotionForm({
       }),
   })
   const rows = new Map((preview.data?.products ?? []).map((r) => [r.productId, r]))
+  seen.current = { products, rows }
   // Con «Una categoría» o «Todo el catálogo», lo que ya está en otra promoción queda fuera.
   const wide = selection !== "chosen"
-  const blocked = (id: string) => Boolean(rows.get(id)?.conflict) && !moved.has(id)
+  const { blocked, final } = finalOf(v, asked, rows)
   const leftOut = wide ? asked.filter((a) => blocked(a.productId)) : []
-  const final = asked.filter((a) => !(wide && blocked(a.productId)))
-
-  const save = useMutation({
-    mutationFn: async (publish: boolean) => {
-      if (!name.trim()) throw new Error("Escribe el nombre.")
-      if (!final.length) throw new Error("Elige al menos un producto.")
-      if (!amountOk)
-        throw new Error(kind === "percent" ? "Elige entre 1 % y 90 %." : "Revisa el precio.")
-      if (final.some((i) => blocked(i.productId)))
-        throw new Error(
-          "Hay un producto que ya está en otra promoción: déjalo fuera o pásalo a esta.",
-        )
-      const body = {
-        name,
-        kind,
-        value: amountCents,
-        minQuantity: kind === "quantity" ? Number(min) : 1,
-        startsAt: promo && started ? undefined : startsAt,
-        endsAt,
-        unitLimit: flash && limit ? Number(limit) : null,
-        payMinutes: flash ? Number(pay) : null,
-        items: final,
-        moveProductIds: [...moved],
-      }
-      const saved = promo
-        ? await api<{ promotion: Promo }>(`/api/stores/${store.id}/promotions/${promo.id}`, {
-            method: "PATCH",
-            body,
-          })
-        : await api<{ promotion: Promo }>(`/api/stores/${store.id}/promotions`, {
-            method: "POST",
-            body: { ...body, flash },
-          })
-      return { id: saved.promotion.id, publish }
-    },
-    onSuccess: async ({ id, publish }) => {
-      await queryClient.invalidateQueries({ queryKey: ["promociones", store.id] })
-      await queryClient.invalidateQueries({ queryKey: ["catalogo", store.id] })
-      toast.success(promo ? "Cambios guardados." : "Promoción guardada.")
-      onSaved(id, publish)
-    },
-    onError: (e) =>
-      setError(e instanceof ApiError || e instanceof Error ? e.message : "No se pudo guardar."),
-  })
 
   /** El último día en que vale: el día de «Hasta»; en una relámpago, el día en que termina. */
   const lastDay = new Date(Date.parse(`${endsDay}T00:00:00Z`) - (flash ? 0 : 86_400_000))
@@ -301,32 +387,68 @@ export function PromotionForm({
   const first = byId.get(final[0]?.productId ?? "")
   const firstRow = first ? rows.get(first.id) : undefined
   const sofiSays = first
-    ? `Está en promoción ${name.trim() || "…"}: ${firstRow?.priceCents != null ? `${firstRow.varies ? "desde " : ""}${money(firstRow.priceCents, store.currency)}` : "…"} en vez de ${money(firstRow?.listCents ?? first.listPriceCents, store.currency)}, hasta ${untilWords(lastDay, false)}.`
+    ? `Está en promoción ${v.name.trim() || "…"}: ${firstRow?.priceCents != null ? `${firstRow.varies ? "desde " : ""}${money(firstRow.priceCents, currency)}` : "…"} en vez de ${money(firstRow?.listCents ?? first.listPriceCents, currency)}, hasta ${untilWords(lastDay, false)}.`
     : null
 
+  /** De un producto, todo o solo un color o una talla (el mismo alcance que ya existía). */
+  const scopePicker = (product: CatalogItem) => {
+    const index = v.chosen.findIndex((c) => c.productId === product.id)
+    const options = product.options.flatMap((o, i) =>
+      o.values.length > 1
+        ? o.values.map((value) => ({ value: `${i}:${value}`, label: `${o.name} ${value}` }))
+        : [],
+    )
+    if (!options.length || index < 0) return null
+    return (
+      <form.AppField name={`chosen[${index}].scope`}>
+        {(field) => (
+          <field.SelectField
+            label={`Qué variantes de ${product.name}`}
+            hideLabel
+            className="mt-1 w-fit"
+            triggerClassName="h-8 px-2 text-xs"
+            options={[
+              { value: "todo", label: "Todo el producto" },
+              ...options.map((o) => ({ value: o.value, label: `Solo ${o.label.toLowerCase()}` })),
+            ]}
+          />
+        )}
+      </form.AppField>
+    )
+  }
+
   const flashSwitch = (
-    <div className="flex min-h-11 items-center gap-3 text-sm">
-      <Switch
-        id={flashId}
-        checked={flash}
-        disabled={Boolean(promo)}
-        onCheckedChange={(on) => {
-          setFlash(on)
-          if (on) {
-            setEnd(start)
-            if (!promo) {
-              // Una relámpago nueva empieza en la próxima franja, no en una hora que ya pasó.
-              setStart(firstSlot.day)
-              setEnd(firstSlot.day)
-              setStartTime(firstSlot.time)
-            }
+    <form.AppField
+      name="flash"
+      listeners={{
+        onChange: ({ value: on, fieldApi }) => {
+          if (!on) return
+          const f = fieldApi.form
+          f.setFieldValue("end", f.getFieldValue("start"))
+          if (!promo) {
+            // Una relámpago nueva empieza en la próxima franja, no en una hora que ya pasó.
+            const slot = nextSlot(wallClock(zone))
+            f.setFieldValue("start", slot.day)
+            f.setFieldValue("end", slot.day)
+            f.setFieldValue("startTime", slot.time)
           }
-        }}
-      />
-      <label htmlFor={flashId}>
-        <strong>Relámpago</strong> · con hora, contador y unidades contadas
-      </label>
-    </div>
+        },
+      }}
+    >
+      {(field) => (
+        <div className="flex min-h-11 items-center gap-3 text-sm">
+          <Switch
+            id={flashId}
+            checked={field.state.value}
+            disabled={Boolean(promo)}
+            onCheckedChange={(on) => field.handleChange(on)}
+          />
+          <label htmlFor={flashId}>
+            <strong>Relámpago</strong> · con hora, contador y unidades contadas
+          </label>
+        </div>
+      )}
+    </form.AppField>
   )
 
   return (
@@ -339,12 +461,9 @@ export function PromotionForm({
             : undefined
         }
         primary={{
-          label: save.isPending ? "Guardando…" : promo ? "Guardar" : "Guardar y publicar",
+          label: saving ? "Guardando…" : promo ? "Guardar" : "Guardar y publicar",
           icon: <Plus />,
-          onClick: () => {
-            setError(null)
-            save.mutate(!promo)
-          },
+          onClick: () => send(!promo),
         }}
         secondary={
           promo
@@ -352,34 +471,31 @@ export function PromotionForm({
             : {
                 label: "Guardar",
                 icon: <Plus />,
-                onClick: () => {
-                  setError(null)
-                  save.mutate(false)
-                },
+                onClick: () => send(false),
               }
         }
       />
-      {error ? (
+      {formError ? (
         <p
           role="alert"
           className="rounded-lg border border-destructive/40 bg-destructive/5 p-3 text-sm text-destructive"
         >
-          {error}
+          {formError}
         </p>
       ) : null}
       <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_21rem]">
         <div className="flex min-w-0 flex-col gap-5">
           <Card title="Nombre">
-            <label htmlFor={nameId} className="sr-only">
-              Nombre
-            </label>
-            <Input
-              id={nameId}
-              value={name}
-              maxLength={60}
-              placeholder="Cyber zapatillas"
-              onChange={(e) => setName(e.target.value)}
-            />
+            <form.AppField name="name">
+              {(field) => (
+                <field.TextField
+                  label="Nombre"
+                  hideLabel
+                  maxLength={60}
+                  placeholder="Cyber zapatillas"
+                />
+              )}
+            </form.AppField>
             <p className="text-sm text-muted-foreground">Lo ve la clienta y lo dice Sofi.</p>
           </Card>
 
@@ -401,7 +517,7 @@ export function PromotionForm({
                   type="button"
                   aria-pressed={selection === value}
                   disabled={Boolean(promo) && value !== "chosen"}
-                  onClick={() => setSelection(value)}
+                  onClick={() => set("selection", value)}
                   className={cn(
                     "min-h-10 px-3 text-sm first:rounded-l-lg last:rounded-r-lg",
                     selection === value
@@ -418,21 +534,23 @@ export function PromotionForm({
             ) : null}
 
             {selection === "category" ? (
-              <select
-                aria-label="Categoría"
-                value={category}
-                onChange={(e) => setCategory(e.target.value)}
-                className="h-10 w-fit min-w-48 rounded-lg border bg-background px-3 text-sm"
-              >
-                <option value="">Elige una categoría</option>
-                {[...new Set(products.flatMap((p) => (p.category ? [p.category] : [])))].map(
-                  (c) => (
-                    <option key={c} value={c}>
-                      {c}
-                    </option>
-                  ),
+              <form.AppField name="category">
+                {(field) => (
+                  <field.SelectField
+                    label="Categoría"
+                    hideLabel
+                    placeholder="Elige una categoría"
+                    className="w-fit"
+                    triggerClassName="h-10 min-w-48"
+                    options={[
+                      { value: "", label: "Elige una categoría" },
+                      ...[
+                        ...new Set(products.flatMap((p) => (p.category ? [p.category] : []))),
+                      ].map((c) => ({ value: c, label: c })),
+                    ]}
+                  />
                 )}
-              </select>
+              </form.AppField>
             ) : null}
 
             {wide ? (
@@ -494,11 +612,10 @@ export function PromotionForm({
                               variant="outline"
                               size="sm"
                               onClick={() =>
-                                setChosen((m) => {
-                                  const next = new Map(m)
-                                  next.delete(p.id)
-                                  return next
-                                })
+                                set(
+                                  "chosen",
+                                  v.chosen.filter((c) => c.productId !== p.id),
+                                )
                               }
                             >
                               Dejarla fuera
@@ -506,7 +623,7 @@ export function PromotionForm({
                             <Button
                               variant="outline"
                               size="sm"
-                              onClick={() => setMoved((s) => new Set(s).add(p.id))}
+                              onClick={() => set("moved", [...new Set([...v.moved, p.id])])}
                             >
                               Pasarla a esta
                             </Button>
@@ -537,13 +654,7 @@ export function PromotionForm({
                                   Sale de «{row.conflict.name}» al guardar.
                                 </p>
                               ) : null}
-                              <ScopePicker
-                                product={p}
-                                scope={chosen.get(p.id)?.scope ?? "todo"}
-                                onChange={(scope) =>
-                                  setChosen((m) => new Map(m).set(p.id, { scope }))
-                                }
-                              />
+                              {scopePicker(p)}
                             </div>
                             <div className="flex items-center gap-2 text-sm tabular-nums">
                               {row?.priceCents != null ? (
@@ -562,16 +673,14 @@ export function PromotionForm({
                                 size="icon-sm"
                                 aria-label={`Quitar ${p.name}`}
                                 onClick={() => {
-                                  setChosen((m) => {
-                                    const next = new Map(m)
-                                    next.delete(p.id)
-                                    return next
-                                  })
-                                  setMoved((s) => {
-                                    const next = new Set(s)
-                                    next.delete(p.id)
-                                    return next
-                                  })
+                                  set(
+                                    "chosen",
+                                    v.chosen.filter((c) => c.productId !== p.id),
+                                  )
+                                  set(
+                                    "moved",
+                                    v.moved.filter((id) => id !== p.id),
+                                  )
                                 }}
                               >
                                 <X aria-hidden />
@@ -600,16 +709,16 @@ export function PromotionForm({
                 {picking ? (
                   <Picker
                     products={products}
-                    chosen={chosen}
+                    chosen={v.chosen}
                     search={search}
                     onSearch={setSearch}
                     onToggle={(p) =>
-                      setChosen((m) => {
-                        const next = new Map(m)
-                        if (next.has(p.id)) next.delete(p.id)
-                        else next.set(p.id, { scope: "todo" })
-                        return next
-                      })
+                      set(
+                        "chosen",
+                        v.chosen.some((c) => c.productId === p.id)
+                          ? v.chosen.filter((c) => c.productId !== p.id)
+                          : [...v.chosen, { productId: p.id, scope: "todo" }],
+                      )
                     }
                   />
                 ) : null}
@@ -625,8 +734,8 @@ export function PromotionForm({
                   type="button"
                   aria-pressed={kind === k.value}
                   onClick={() => {
-                    setKind(k.value)
-                    setAmount(k.value === "percent" ? "20" : "")
+                    set("kind", k.value)
+                    set("amount", k.value === "percent" ? "20" : "")
                   }}
                   className={cn(
                     "flex min-h-24 flex-col gap-1 rounded-xl border p-4 text-left",
@@ -642,31 +751,45 @@ export function PromotionForm({
             </div>
             <div className="flex flex-wrap gap-4">
               {kind === "quantity" ? (
-                <Field label="Desde cuántas unidades">
-                  <Input
-                    inputMode="numeric"
-                    value={min}
-                    className="w-28"
-                    onChange={(e) => setMin(e.target.value.replace(/\D/g, ""))}
-                  />
-                </Field>
-              ) : null}
-              <Field label={kind === "percent" ? "Cuánto menos" : "Precio por unidad"}>
-                <div className="flex items-center gap-2">
-                  {kind === "percent" ? null : (
-                    <span className="text-sm text-muted-foreground">{store.currency}</span>
+                <form.AppField name="min">
+                  {(field) => (
+                    <field.Control label="Desde cuántas unidades">
+                      {(control) => (
+                        <Input
+                          {...control.props}
+                          inputMode="numeric"
+                          value={field.state.value}
+                          className="w-28"
+                          onChange={(e) => field.handleChange(e.target.value.replace(/\D/g, ""))}
+                        />
+                      )}
+                    </field.Control>
                   )}
-                  <Input
-                    inputMode="decimal"
-                    value={amount}
-                    className="w-32"
-                    onChange={(e) => setAmount(e.target.value)}
-                  />
-                  {kind === "percent" ? (
-                    <span className="text-sm text-muted-foreground">%</span>
-                  ) : null}
-                </div>
-              </Field>
+                </form.AppField>
+              ) : null}
+              <form.AppField name="amount">
+                {(field) => (
+                  <field.Control label={kind === "percent" ? "Cuánto menos" : "Precio por unidad"}>
+                    {(control) => (
+                      <div className="flex items-center gap-2">
+                        {kind === "percent" ? null : (
+                          <span className="text-sm text-muted-foreground">{currency}</span>
+                        )}
+                        <Input
+                          {...control.props}
+                          inputMode="decimal"
+                          value={field.state.value}
+                          className="w-32"
+                          onChange={(e) => field.handleChange(e.target.value)}
+                        />
+                        {kind === "percent" ? (
+                          <span className="text-sm text-muted-foreground">%</span>
+                        ) : null}
+                      </div>
+                    )}
+                  </field.Control>
+                )}
+              </form.AppField>
             </div>
           </Card>
 
@@ -681,13 +804,13 @@ export function PromotionForm({
                       className="max-sm:min-h-11"
                       value={start}
                       disabled={started}
-                      onChange={setStart}
+                      onChange={(day) => set("start", day)}
                     />
                     <TimeSelect
                       aria-label="Hora en que empieza"
                       value={startTime}
                       disabled={started}
-                      onChange={setStartTime}
+                      onChange={(time) => set("startTime", time)}
                     />
                   </div>
                 </Field>
@@ -710,10 +833,10 @@ export function PromotionForm({
                           if (value === "until" && duration !== "until") {
                             // «Hasta…» parte de lo que ya proponía la duración (3 h por defecto).
                             const proposed = plusHours(startsAt, Number(duration))
-                            setEnd(proposed.slice(0, 10))
-                            setUntilTime(proposed.slice(11, 16))
+                            set("end", proposed.slice(0, 10))
+                            set("untilTime", proposed.slice(11, 16))
                           }
-                          setDuration(value)
+                          set("duration", value)
                         }}
                         className={cn(
                           "min-h-10 px-3 text-sm first:rounded-l-lg last:rounded-r-lg",
@@ -735,12 +858,12 @@ export function PromotionForm({
                         className="max-sm:min-h-11"
                         value={end}
                         min={start}
-                        onChange={setEnd}
+                        onChange={(day) => set("end", day)}
                       />
                       <TimeSelect
                         aria-label="Hora en que termina"
-                        value={untilTime}
-                        onChange={setUntilTime}
+                        value={v.untilTime}
+                        onChange={(time) => set("untilTime", time)}
                       />
                     </div>
                   </Field>
@@ -754,7 +877,7 @@ export function PromotionForm({
                     className="max-sm:min-h-11"
                     value={start}
                     disabled={started}
-                    onChange={setStart}
+                    onChange={(day) => set("start", day)}
                   />
                 </Field>
                 <Field label="Hasta">
@@ -763,7 +886,7 @@ export function PromotionForm({
                     className="max-sm:min-h-11"
                     value={end}
                     min={start}
-                    onChange={setEnd}
+                    onChange={(day) => set("end", day)}
                   />
                 </Field>
                 <p className="col-span-2 text-sm text-muted-foreground">
@@ -791,24 +914,31 @@ export function PromotionForm({
             {flash ? null : flashSwitch}
             {flash ? (
               <div className="flex flex-wrap gap-6">
-                <Field label="Solo estas unidades a este precio (opcional)">
-                  <div className="flex items-center gap-2">
-                    <Input
-                      inputMode="numeric"
-                      value={limit}
-                      className="w-28"
-                      placeholder="Sin tope"
-                      onChange={(e) => setLimit(e.target.value.replace(/\D/g, ""))}
-                    />
-                    <span className="text-sm text-muted-foreground">
-                      {unitWord(first?.industry ?? null, true)}
-                    </span>
-                  </div>
-                  <p className="max-w-64 text-sm text-muted-foreground">
-                    Al venderse todas, vuelve el precio de siempre aunque quede tiempo. Manda el
-                    stock si hay menos.
-                  </p>
-                </Field>
+                <form.AppField name="limit">
+                  {(field) => (
+                    <field.Control
+                      label="Solo estas unidades a este precio (opcional)"
+                      description="Al venderse todas, vuelve el precio de siempre aunque quede tiempo. Manda el stock si hay menos."
+                      className="max-w-64"
+                    >
+                      {(control) => (
+                        <div className="flex items-center gap-2">
+                          <Input
+                            {...control.props}
+                            inputMode="numeric"
+                            value={field.state.value}
+                            className="w-28"
+                            placeholder="Sin tope"
+                            onChange={(e) => field.handleChange(e.target.value.replace(/\D/g, ""))}
+                          />
+                          <span className="text-sm text-muted-foreground">
+                            {unitWord(first?.industry ?? null, true)}
+                          </span>
+                        </div>
+                      )}
+                    </field.Control>
+                  )}
+                </form.AppField>
                 <Field label="Tiempo para pagar después de pedir">
                   <div
                     role="group"
@@ -826,7 +956,7 @@ export function PromotionForm({
                         key={value}
                         type="button"
                         aria-pressed={pay === value}
-                        onClick={() => setPay(value)}
+                        onClick={() => set("pay", value)}
                         className={cn(
                           "min-h-10 px-3 text-sm first:rounded-l-lg last:rounded-r-lg",
                           pay === value
@@ -863,7 +993,7 @@ export function PromotionForm({
                       ? "⚡ Relámpago"
                       : kind === "percent"
                         ? `−${amount || 0} %`
-                        : name || "Promoción"}
+                        : v.name || "Promoción"}
                   </span>
                   <div className="p-3 text-sm">
                     <strong>{first.name}</strong>
@@ -952,39 +1082,6 @@ function Field({ label, children }: { label: string; children: React.ReactNode }
   )
 }
 
-/** De un producto, todo o solo un color o una talla (el mismo alcance que ya existía). */
-function ScopePicker({
-  product,
-  scope,
-  onChange,
-}: {
-  product: CatalogItem
-  scope: string
-  onChange: (scope: string) => void
-}) {
-  const options = product.options.flatMap((o, index) =>
-    o.values.length > 1
-      ? o.values.map((value) => ({ value: `${index}:${value}`, label: `${o.name} ${value}` }))
-      : [],
-  )
-  if (!options.length) return null
-  return (
-    <select
-      aria-label={`Qué variantes de ${product.name}`}
-      value={scope}
-      onChange={(e) => onChange(e.target.value)}
-      className="mt-1 h-8 rounded-md border bg-background px-2 text-xs"
-    >
-      <option value="todo">Todo el producto</option>
-      {options.map((o) => (
-        <option key={o.value} value={o.value}>
-          Solo {o.label.toLowerCase()}
-        </option>
-      ))}
-    </select>
-  )
-}
-
 function Picker({
   products,
   chosen,
@@ -993,7 +1090,7 @@ function Picker({
   onToggle,
 }: {
   products: CatalogItem[]
-  chosen: Map<string, Chosen>
+  chosen: Chosen[]
   search: string
   onSearch: (value: string) => void
   onToggle: (product: CatalogItem) => void
@@ -1020,7 +1117,11 @@ function Picker({
         {shown.map((p) => (
           <li key={p.id}>
             <label className="flex min-h-10 cursor-pointer items-center gap-3 rounded-md px-2 text-sm hover:bg-muted">
-              <input type="checkbox" checked={chosen.has(p.id)} onChange={() => onToggle(p)} />
+              <input
+                type="checkbox"
+                checked={chosen.some((c) => c.productId === p.id)}
+                onChange={() => onToggle(p)}
+              />
               {p.name}
             </label>
           </li>
