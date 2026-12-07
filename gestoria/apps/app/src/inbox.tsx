@@ -12,7 +12,7 @@ import { useStore } from "@tanstack/react-form"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { Link } from "@tanstack/react-router"
 import { MessageCircle } from "lucide-react"
-import { useEffect, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { z } from "zod"
 import { SofiWaits } from "./inbox-questions"
 import { api } from "./lib/api"
@@ -734,13 +734,20 @@ function LinkCustomer({
   chatId: string
   linked: () => void
 }) {
+  // Sin lista a la vista, lo que falta se dice en «Buscar clienta»; con la lista, en la ficha.
+  const listShown = useRef(false)
   const form = useAppForm({
     defaultValues: { query: "", customerId: "" },
     validators: {
-      onSubmit: z.object({
-        query: z.string(),
-        customerId: z.string().min(1, "Busca a la clienta y elige su ficha comprobada."),
-      }),
+      onSubmit: ({ value }) =>
+        value.customerId
+          ? undefined
+          : {
+              fields: {
+                [listShown.current ? "customerId" : "query"]:
+                  "Busca a la clienta y elige su ficha comprobada.",
+              },
+            },
     },
     onSubmit: async ({ value }) => {
       await link.mutateAsync(value.customerId)
@@ -760,6 +767,7 @@ function LinkCustomer({
       }),
     onSuccess: linked,
   })
+  listShown.current = Boolean(people.data)
   const submit = useFormSubmit(form, { fieldMap: () => "customerId" })
   const error = useFormSubmitError(form)
   return (
