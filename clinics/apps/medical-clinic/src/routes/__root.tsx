@@ -1,6 +1,6 @@
 import { BrandProvider, Toaster } from "@shared/ui"
 import { clinicColorStyles, loadClinicAppearance } from "@clinics/clinic-app/lib/clinic-color"
-import { watchNewVersion } from "@clinics/clinic-app/lib/new-version"
+import { watchNewVersion } from "@shared/ui-patterns/new-version"
 import { createQueryClient } from "@clinics/clinic-app/lib/query-client"
 import { QueryClientProvider } from "@tanstack/react-query"
 import { createRootRoute, HeadContent, Outlet, Scripts } from "@tanstack/react-router"

@@ -37,15 +37,26 @@ type WasmFactory = (options?: {
   print?: (text: string) => void
 }) => Promise<WasmModule>
 
+/** El lector de una compresión no bajó (red o una versión nueva): no es culpa del archivo. */
+export class CodecUnavailableError extends Error {}
+
 function loader(load: () => Promise<{ default: WasmFactory }>, wasmUrl: () => Promise<{ default: string }>) {
   let ready: Promise<WasmModule> | null = null
   return () => {
     ready ??= (async () => {
-      const factory = (await load()).default
+      const factory = (
+        await load().catch(() => {
+          throw new CodecUnavailableError()
+        })
+      ).default
       // OpenJPEG escribe su avance por la salida estándar; los errores siguen saliendo.
       const print = () => {}
       if (typeof window === "undefined") return factory({ print })
-      const url = (await wasmUrl()).default
+      const url = (
+        await wasmUrl().catch(() => {
+          throw new CodecUnavailableError()
+        })
+      ).default
       return factory({ print, locateFile: (file) => (file.endsWith(".wasm") ? url : file) })
     })().catch((error: unknown) => {
       // Un fallo de red no deja el códec roto para el resto de la sesión.

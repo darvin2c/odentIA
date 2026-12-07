@@ -8,6 +8,7 @@
   "exports": {
     ".": "./src/index.tsx",
     "./help": "./src/help/index.ts",
+    "./new-version": "./src/new-version.ts",
     "./src/brand": "./src/brand.tsx",
     "./src/*": "./src/*"
   },

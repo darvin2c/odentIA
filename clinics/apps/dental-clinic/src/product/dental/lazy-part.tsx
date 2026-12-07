@@ -1,4 +1,3 @@
-import { isChunkLoadError, markNewVersion } from "@clinics/clinic-app/lib/new-version"
 import { ErrorState, LoadingState } from "@shared/ui-patterns"
 import { type ComponentType, lazy, type ReactNode, Suspense } from "react"
 
@@ -6,7 +5,7 @@ function PartFailed() {
   return (
     <ErrorState
       title="No se pudo abrir esta parte"
-      message="Puede haber una versión nueva o se cortó la conexión. Recarga la página para abrirla: lo que ya guardaste no se pierde."
+      message="Recarga la página para abrirla: lo que ya guardaste no se pierde."
       retryLabel="Recargar"
       onRetry={() => window.location.reload()}
     />
@@ -25,10 +24,7 @@ export function lazyPart<P extends object>(
   fallback: ReactNode = <LoadingState />,
 ): (props: P) => React.JSX.Element {
   const Part = lazy(async () => ({
-    default: await load().catch((error: unknown) => {
-      if (isChunkLoadError(error)) markNewVersion()
-      return PartFailed as ComponentType<P>
-    }),
+    default: await load().catch(() => PartFailed as ComponentType<P>),
   })) as unknown as ComponentType<P>
   return function LazyPart(props: P) {
     return (
