@@ -58,6 +58,9 @@ jobs:
             fi
           done
           echo "No se encontró lo último desplegado: corre todo."
+      # Antes que todo: ninguna pantalla se publica antes que su servidor ni sin él.
+      - name: El orden de publicación
+        run: node --test scripts/ci-orden.test.mjs
       - name: Calcular qué corre
         id: calcular
         env:
@@ -466,7 +469,10 @@ jobs:
       ((needs.check.result == 'success' || needs.check.result == 'skipped') &&
       (needs.e2e.result == 'success' || needs.e2e.result == 'skipped') &&
       (needs.arquitectura.result == 'success' || needs.arquitectura.result == 'skipped'))) }}
-    needs: [alcance, ya-probado, check, e2e, arquitectura]
+    # Espera a los servidores (`deploy` y `deploy-gestoria`): una pantalla nunca sale antes que su
+    # servidor ni sin él. Si se publicara sola, la pantalla nueva le pediría al servidor viejo lo que
+    # no tiene y se rompería («Algo salió mal»). Lo vigila `scripts/ci-orden.test.mjs`.
+    needs: [alcance, ya-probado, check, e2e, arquitectura, deploy, deploy-gestoria]
     runs-on: ubuntu-latest
     # Con vistIA son hasta diez armados seguidos (tres webs, tres paneles, la administración y tres apps).
     timeout-minutes: 40
@@ -478,6 +484,10 @@ jobs:
       # Publicar solo en la punta de main y con la cuenta de Cloudflare puesta en el repositorio;
       # sin ella, hasta hacer el cambio de `docs/deployment.md`, se comprueba igual que en un PR.
       PUBLICAR: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.CLOUDFLARE_ACCOUNT_ID != '' }}
+      # El servidor de cada sistema quedó desplegado, o no tenía nada que desplegar (la misma regla
+      # que el job `desplegado`). Sin eso, sus pantallas no se publican y la corrida queda en rojo.
+      CLINICAS_LISTAS: ${{ needs.deploy.result == 'success' || (needs.deploy.result == 'skipped' && needs.alcance.outputs.vps != 'true') }}
+      GESTORIA_LISTA: ${{ needs.deploy-gestoria.result == 'success' || (needs.deploy-gestoria.result == 'skipped' && (needs.alcance.outputs.gestoria_vps != 'true' || vars.GESTORIA_OPENSHIP_PROJECT_ID == '')) }}
     steps:
       - uses: actions/checkout@v4
       - name: Comprobar que es la punta de main
@@ -513,7 +523,7 @@ jobs:
           VITE_SALES_WHATSAPP: ${{ vars.SALES_WHATSAPP }}
         run: pnpm build && pnpm exec wrangler deploy --dry-run
       - name: Publicar la web de odentIA
-        if: env.OMITIR != 'true' && env.PUBLICAR == 'true' && contains(fromJSON(needs.alcance.outputs.cloudflare), '@clinics/web')
+        if: env.OMITIR != 'true' && env.PUBLICAR == 'true' && contains(fromJSON(needs.alcance.outputs.cloudflare), '@clinics/web') && env.CLINICAS_LISTAS == 'true'
         working-directory: clinics/apps/web
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
@@ -529,7 +539,7 @@ jobs:
           CLOUDFLARE_ENV: latidia
         run: pnpm build && pnpm exec wrangler deploy --dry-run
       - name: Publicar la web de latidIA
-        if: env.OMITIR != 'true' && env.PUBLICAR == 'true' && contains(fromJSON(needs.alcance.outputs.cloudflare), '@clinics/web')
+        if: env.OMITIR != 'true' && env.PUBLICAR == 'true' && contains(fromJSON(needs.alcance.outputs.cloudflare), '@clinics/web') && env.CLINICAS_LISTAS == 'true'
         working-directory: clinics/apps/web
         env:
           CLOUDFLARE_ENV: latidia
@@ -546,7 +556,7 @@ jobs:
           CLOUDFLARE_ENV: vistia
         run: pnpm build && pnpm exec wrangler deploy --dry-run
       - name: Publicar la web de vistIA
-        if: env.OMITIR != 'true' && env.PUBLICAR == 'true' && contains(fromJSON(needs.alcance.outputs.cloudflare), '@clinics/web')
+        if: env.OMITIR != 'true' && env.PUBLICAR == 'true' && contains(fromJSON(needs.alcance.outputs.cloudflare), '@clinics/web') && env.CLINICAS_LISTAS == 'true'
         working-directory: clinics/apps/web
         env:
           CLOUDFLARE_ENV: vistia
@@ -566,7 +576,7 @@ jobs:
           VITE_GESTORIA_DOMAIN: gestoria24.com
         run: pnpm build && pnpm exec wrangler deploy --dry-run
       - name: Publicar la administración
-        if: env.OMITIR != 'true' && env.PUBLICAR == 'true' && contains(fromJSON(needs.alcance.outputs.cloudflare), '@admin/web')
+        if: env.OMITIR != 'true' && env.PUBLICAR == 'true' && contains(fromJSON(needs.alcance.outputs.cloudflare), '@admin/web') && env.CLINICAS_LISTAS == 'true'
         working-directory: admin/apps/web
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
@@ -584,7 +594,7 @@ jobs:
           VITE_GESTORIA_DOMAIN: gestoria24.com
         run: pnpm build && pnpm exec wrangler deploy --dry-run
       - name: Publicar el panel de odentIA
-        if: env.OMITIR != 'true' && env.PUBLICAR == 'true' && contains(fromJSON(needs.alcance.outputs.cloudflare), '@clinics/panel')
+        if: env.OMITIR != 'true' && env.PUBLICAR == 'true' && contains(fromJSON(needs.alcance.outputs.cloudflare), '@clinics/panel') && env.CLINICAS_LISTAS == 'true'
         working-directory: clinics/apps/panel
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
@@ -604,7 +614,7 @@ jobs:
           CLOUDFLARE_ENV: latidia
         run: pnpm build && pnpm exec wrangler deploy --dry-run
       - name: Publicar el panel de latidIA
-        if: env.OMITIR != 'true' && env.PUBLICAR == 'true' && contains(fromJSON(needs.alcance.outputs.cloudflare), '@clinics/panel')
+        if: env.OMITIR != 'true' && env.PUBLICAR == 'true' && contains(fromJSON(needs.alcance.outputs.cloudflare), '@clinics/panel') && env.CLINICAS_LISTAS == 'true'
         working-directory: clinics/apps/panel
         env:
           CLOUDFLARE_ENV: latidia
@@ -625,7 +635,7 @@ jobs:
           CLOUDFLARE_ENV: vistia
         run: pnpm build && pnpm exec wrangler deploy --dry-run
       - name: Publicar el panel de vistIA
-        if: env.OMITIR != 'true' && env.PUBLICAR == 'true' && contains(fromJSON(needs.alcance.outputs.cloudflare), '@clinics/panel')
+        if: env.OMITIR != 'true' && env.PUBLICAR == 'true' && contains(fromJSON(needs.alcance.outputs.cloudflare), '@clinics/panel') && env.CLINICAS_LISTAS == 'true'
         working-directory: clinics/apps/panel
         env:
           CLOUDFLARE_ENV: vistia
@@ -645,7 +655,7 @@ jobs:
           VITE_GESTORIA_DOMAIN: gestoria24.com
         run: pnpm build && pnpm exec wrangler deploy --dry-run
       - name: Publicar la app de las clínicas de odentIA
-        if: env.OMITIR != 'true' && env.PUBLICAR == 'true' && contains(fromJSON(needs.alcance.outputs.cloudflare), '@clinics/dental-clinic')
+        if: env.OMITIR != 'true' && env.PUBLICAR == 'true' && contains(fromJSON(needs.alcance.outputs.cloudflare), '@clinics/dental-clinic') && env.CLINICAS_LISTAS == 'true'
         working-directory: clinics/apps/dental-clinic
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
@@ -664,7 +674,7 @@ jobs:
           VITE_PRODUCT: medical
         run: pnpm build && pnpm exec wrangler deploy --dry-run
       - name: Publicar la app de las clínicas de latidIA
-        if: env.OMITIR != 'true' && env.PUBLICAR == 'true' && contains(fromJSON(needs.alcance.outputs.cloudflare), '@clinics/medical-clinic')
+        if: env.OMITIR != 'true' && env.PUBLICAR == 'true' && contains(fromJSON(needs.alcance.outputs.cloudflare), '@clinics/medical-clinic') && env.CLINICAS_LISTAS == 'true'
         working-directory: clinics/apps/medical-clinic
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
@@ -683,7 +693,7 @@ jobs:
           VITE_PRODUCT: optical
         run: pnpm build && pnpm exec wrangler deploy --dry-run
       - name: Publicar la app de las ópticas de vistIA
-        if: env.OMITIR != 'true' && env.PUBLICAR == 'true' && contains(fromJSON(needs.alcance.outputs.cloudflare), '@clinics/optical-clinic')
+        if: env.OMITIR != 'true' && env.PUBLICAR == 'true' && contains(fromJSON(needs.alcance.outputs.cloudflare), '@clinics/optical-clinic') && env.CLINICAS_LISTAS == 'true'
         working-directory: clinics/apps/optical-clinic
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
@@ -702,7 +712,7 @@ jobs:
           VITE_API_URL: ${{ vars.GESTORIA_API_URL || 'https://api.gestoria24.com' }}
         run: pnpm build && pnpm exec wrangler deploy --dry-run
       - name: Publicar la app de gestorIA
-        if: env.OMITIR != 'true' && env.PUBLICAR == 'true' && vars.GESTORIA_API_URL != '' && vars.GESTORIA_ACCOUNT_URL != '' && contains(fromJSON(needs.alcance.outputs.cloudflare), '@gestoria/app')
+        if: env.OMITIR != 'true' && env.PUBLICAR == 'true' && vars.GESTORIA_API_URL != '' && vars.GESTORIA_ACCOUNT_URL != '' && contains(fromJSON(needs.alcance.outputs.cloudflare), '@gestoria/app') && env.GESTORIA_LISTA == 'true'
         working-directory: gestoria/apps/app
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
@@ -720,7 +730,7 @@ jobs:
           VITE_API_URL: ${{ vars.GESTORIA_API_URL || 'https://api.gestoria24.com' }}
         run: pnpm build && pnpm exec wrangler deploy --dry-run
       - name: Publicar la web de gestorIA
-        if: env.OMITIR != 'true' && env.PUBLICAR == 'true' && contains(fromJSON(needs.alcance.outputs.cloudflare), '@gestoria/web')
+        if: env.OMITIR != 'true' && env.PUBLICAR == 'true' && contains(fromJSON(needs.alcance.outputs.cloudflare), '@gestoria/web') && env.GESTORIA_LISTA == 'true'
         working-directory: gestoria/apps/web
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
@@ -735,12 +745,20 @@ jobs:
         working-directory: gestoria/apps/storefront
         run: pnpm build && pnpm exec wrangler deploy --dry-run
       - name: Publicar la web de las tiendas de gestorIA
-        if: env.OMITIR != 'true' && env.PUBLICAR == 'true' && contains(fromJSON(needs.alcance.outputs.cloudflare), '@gestoria/storefront')
+        if: env.OMITIR != 'true' && env.PUBLICAR == 'true' && contains(fromJSON(needs.alcance.outputs.cloudflare), '@gestoria/storefront') && env.GESTORIA_LISTA == 'true'
         working-directory: gestoria/apps/storefront
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
         run: pnpm exec wrangler deploy
+      # Si un servidor no quedó desplegado, sus pantallas se quedaron como estaban (no se publicaron):
+      # producción sigue entera, con la versión anterior. La corrida queda en rojo para que se vea.
+      - name: Pantallas sin su servidor
+        if: env.OMITIR != 'true' && env.PUBLICAR == 'true' && (env.CLINICAS_LISTAS != 'true' || env.GESTORIA_LISTA != 'true')
+        run: |
+          [ "$CLINICAS_LISTAS" = "true" ] || echo "::error::El servidor de las clínicas no se desplegó: sus pantallas no se publicaron y siguen las anteriores."
+          [ "$GESTORIA_LISTA" = "true" ] || echo "::error::El servidor de gestorIA no se desplegó: sus pantallas no se publicaron y siguen las anteriores."
+          exit 1
 
   # En un PR con todo en verde, anota el árbol que se probó (la unión del PR con main
   # de ese momento) en su último commit: al unirlo, `ya-probado` lo compara con main.

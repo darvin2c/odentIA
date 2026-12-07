@@ -373,6 +373,12 @@ pasar las pruebas de main; en un PR solo comprueba que se arman. Leen los precio
 Cloudflare; los últimos precios leídos, un día, para cuando la API se reinicia. Solo
 responden en su dominio: `workers_dev` y `preview_urls` están apagados.
 
+Una pantalla nunca se publica antes que su servidor ni sin él: `deploy-web` espera a
+`deploy` (las clínicas) y a `deploy-gestoria`, y cada sistema publica sus pantallas solo si
+su servidor quedó desplegado o no tenía nada que desplegar. Si un servidor no se desplegó,
+sus pantallas siguen las anteriores y la corrida queda en rojo. Lo vigila
+`scripts/ci-orden.test.mjs`, que corre en `alcance` antes que todo.
+
 Configurar en GitHub, antes de unir:
 
 - Variable `CLOUDFLARE_ACCOUNT_ID`: el id de la cuenta de Cloudflare de las zonas.
