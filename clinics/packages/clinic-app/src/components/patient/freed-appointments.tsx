@@ -7,12 +7,11 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
   Button,
-  Checkbox,
   toast,
 } from "@shared/ui"
-import { submitErrorMessage } from "@shared/ui-patterns"
+import { submitErrorMessage, submitForm, useAppForm } from "@shared/ui-patterns"
 import { useQueryClient } from "@tanstack/react-query"
-import { type ComponentProps, useId, useState } from "react"
+import { type ComponentProps, useState } from "react"
 import { type AgendaAppointment, invalidateAppointmentQueries } from "../../lib/agenda"
 import { apiFetch } from "../../lib/api"
 import { PLAN_QUERY_KEYS } from "../../lib/budgets"
@@ -176,8 +175,11 @@ function ReleaseDialog({
   onCancel: () => void
   onConfirm: (notify: boolean) => void
 }): React.JSX.Element {
-  const id = useId()
-  const [notify, setNotify] = useState(false)
+  // «Avisarle» sin marcar es que no le llega nada: el valor de partida es siempre `false`.
+  const form = useAppForm({
+    defaultValues: { notify: false },
+    onSubmit: ({ value }) => onConfirm(value.notify),
+  })
   return (
     <AlertDialog
       open={open}
@@ -193,13 +195,17 @@ function ReleaseDialog({
             nada: avísale tú si hace falta.
           </AlertDialogDescription>
         </AlertDialogHeader>
-        <label htmlFor={id} className="flex min-h-11 items-center gap-2 text-sm">
-          <Checkbox id={id} checked={notify} onCheckedChange={(next) => setNotify(next === true)} />
-          Avisarle que se canceló (si la clínica tiene cómo escribirle)
-        </label>
+        <form.AppField name="notify">
+          {(field) => (
+            <field.CheckboxField
+              className="min-h-11"
+              label="Avisarle que se canceló (si la clínica tiene cómo escribirle)"
+            />
+          )}
+        </form.AppField>
         <AlertDialogFooter>
           <AlertDialogCancel disabled={busy}>Cancelar</AlertDialogCancel>
-          <Button type="button" disabled={busy} onClick={() => onConfirm(notify)}>
+          <Button type="button" disabled={busy} onClick={() => void submitForm(form)}>
             Liberarla
           </Button>
         </AlertDialogFooter>

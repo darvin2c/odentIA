@@ -28,13 +28,14 @@ import {
   Textarea,
   toast,
 } from "@shared/ui"
-import { EmptyState, FormDrawer, LoadingState, submitErrorMessage } from "@shared/ui-patterns"
+import { EmptyState, FormDrawer, LoadingState, submitErrorMessage, useAppForm, useFormSurface } from "@shared/ui-patterns"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { Link } from "@tanstack/react-router"
 import { Glasses } from "lucide-react"
 import { type FormEvent, useState } from "react"
 import { ChoiceButtons } from "@clinics/clinic-app/components/choice-buttons"
 import { EMPTY_LENSES, LensFields, type LensDrafts, lensDraftsOf, lensesBody, lensesDirty, numberOf } from "./lens-fields"
+import { serverFields } from "./server-fields"
 
 interface LensPrescription {
   id: string
@@ -252,7 +253,7 @@ function ExternalPrescriptionDrawer({ patientId, open, onClose }: { patientId: s
       close()
     },
     onError: (cause: unknown) => {
-      const fields = (cause as { fields?: Record<string, string> }).fields
+      const fields = serverFields(cause)
       if (fields) setErrors(fields.file ? { ...fields, photo: fields.file } : fields)
     },
   })
@@ -269,7 +270,7 @@ function ExternalPrescriptionDrawer({ patientId, open, onClose }: { patientId: s
       }}
       isSubmitting={save.isPending}
       isDirty={Boolean(issuedOn || prescriberName || photo || lensesDirty(lenses))}
-      error={save.error && !(save.error as { fields?: unknown }).fields ? submitErrorMessage(save.error) : null}
+      error={save.error && !serverFields(save.error) ? submitErrorMessage(save.error) : null}
       submitLabel="Guardar receta"
     >
       <div className="flex flex-col gap-4">
@@ -347,22 +348,28 @@ function ExternalPrescriptionDrawer({ patientId, open, onClose }: { patientId: s
 
 function VoidDrawer({ patientId, prescription, onClose }: { patientId: string; prescription: LensPrescription | null; onClose: () => void }) {
   const queryClient = useQueryClient()
-  const [reason, setReason] = useState("")
   const save = useMutation({
-    mutationFn: () =>
+    mutationFn: (reason: string) =>
       apiFetch(`/api/patients/${patientId}/lens-prescriptions/${prescription?.id}/void`, {
         method: "POST",
         body: JSON.stringify({ reason }),
       }),
-    onSuccess: async () => {
+  })
+  // El motivo solo se limpia al anular: cerrar sin anular conserva lo escrito.
+  const form = useAppForm({
+    defaultValues: { reason: "" },
+    onSubmit: async ({ value, formApi }) => {
+      await save.mutateAsync(value.reason)
       await queryClient.invalidateQueries({ queryKey: queryKey(patientId) })
       toast.success("Receta anulada")
-      setReason("")
+      formApi.reset()
       onClose()
     },
   })
+  const surface = useFormSurface(form)
   return (
     <FormDrawer
+      {...surface}
       open={prescription !== null}
       onClose={onClose}
       title="Anular la receta"
@@ -371,20 +378,12 @@ function VoidDrawer({ patientId, prescription, onClose }: { patientId: string; p
           ? "Queda en la historia como anulada, con el motivo. No se borra. Quien la firmó puede emitir otra desde el mismo examen, en «Anteriores»."
           : "Queda en la historia como anulada, con el motivo. No se borra."
       }
-      onSubmit={(event: FormEvent) => {
-        event.preventDefault()
-        save.mutate()
-      }}
-      isSubmitting={save.isPending}
-      isDirty={Boolean(reason)}
-      error={save.error ? submitErrorMessage(save.error) : null}
       submitLabel="Anular"
       dock={false}
     >
-      <Field>
-        <FieldLabel htmlFor="anular-motivo">Motivo</FieldLabel>
-        <Textarea id="anular-motivo" rows={3} value={reason} onChange={(event) => setReason(event.target.value)} />
-      </Field>
+      <form.AppField name="reason">
+        {(field) => <field.TextareaField id="anular-motivo" label="Motivo" rows={3} />}
+      </form.AppField>
     </FormDrawer>
   )
 }
@@ -416,7 +415,7 @@ function IssueAgainDrawer({ patientId, from, onClose }: { patientId: string; fro
       onClose()
     },
     onError: (cause: unknown) => {
-      const fields = (cause as { fields?: Record<string, string> }).fields
+      const fields = serverFields(cause)
       if (fields) setErrors(fields)
     },
   })
@@ -436,7 +435,7 @@ function IssueAgainDrawer({ patientId, from, onClose }: { patientId: string; fro
       }}
       isSubmitting={save.isPending}
       isDirty
-      error={save.error && !(save.error as { fields?: unknown }).fields ? submitErrorMessage(save.error) : null}
+      error={save.error && !serverFields(save.error) ? submitErrorMessage(save.error) : null}
       submitLabel="Emitir"
     >
       {from ? <LensFields idPrefix="otra" kind={from.kind} value={lenses} onChange={setLenses} errors={errors} /> : null}

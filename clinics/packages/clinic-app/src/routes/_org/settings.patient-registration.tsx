@@ -10,12 +10,10 @@ import {
   Badge,
   Button,
   buttonVariants,
-  Checkbox,
   cn,
   ScrollArea,
   toast,
 } from "@shared/ui"
-import { Switch } from "@shared/ui/components/switch"
 import {
   EmptyState,
   PageHeader,
@@ -68,10 +66,14 @@ const CARD = "elevated flex flex-col gap-5 rounded-xl border bg-card p-5 sm:p-6"
 type Draft = Pick<
   RegistrationConfig,
   "fields" | "enabled" | "privacyNotice" | "askReminders" | "askMessages"
->
+> & {
+  /** «Lo revisé» del aviso sugerido (ADR 0141): viaja al guardar y vuelve a vacío tras guardar. */
+  noticeReviewed: boolean
+}
 
-function draftOf(config: Draft): Draft {
+function draftOf(config: Omit<Draft, "noticeReviewed">): Draft {
   return {
+    noticeReviewed: false,
     fields: { ...config.fields },
     enabled: config.enabled,
     privacyNotice: config.privacyNotice,
@@ -146,8 +148,6 @@ function RegistrationSettings() {
   const [qrPending, setQrPending] = useState(false)
   const [qrError, setQrError] = useState<string | null>(null)
   const [copied, setCopied] = useState(false)
-  /** «Lo revisé», para el aviso sugerido (ADR 0141). */
-  const [reviewed, setReviewed] = useState(false)
   const receptionName = useReceptionName()
   // «Nueva» sigue en cada fila mientras no salga de la página, aunque pulse «Entendido» (B10).
   const [newSnapshot, setNewSnapshot] = useState<RegistrationFieldKey[] | null>(null)
@@ -167,14 +167,14 @@ function RegistrationSettings() {
       setPickerErrors({})
       setConflict(false)
       try {
-        const parsed = registrationConfigSchema.safeParse({ version: expectedVersion, ...value })
+        const { noticeReviewed, ...config } = value
+        const parsed = registrationConfigSchema.safeParse({ version: expectedVersion, ...config })
         if (!parsed.success) {
           throw new ApiError(400, {
             fields: Object.fromEntries(parsed.error.issues.map((issue) => [issue.path.join("."), issue.message])),
           })
         }
-        const result = await saveRegistrationConfig({ expectedVersion, ...value, ...(reviewed ? { noticeReviewed: true } : {}) })
-        setReviewed(false)
+        const result = await saveRegistrationConfig({ expectedVersion, ...config, ...(noticeReviewed ? { noticeReviewed: true } : {}) })
         setExpectedVersion(result.data.version)
         form.reset(draftOf(result.data))
         toast.success("Preguntas al paciente guardadas")
@@ -435,21 +435,17 @@ function RegistrationSettings() {
                 <span className="text-xs font-semibold text-muted-foreground">Fijo</span>
               </li>
               <li className="flex min-h-11 items-center gap-3 p-3">
-                <Checkbox
-                  id="registro-otros-mensajes"
-                  checked={askMessages}
-                  onCheckedChange={(value) => form.setFieldValue("askMessages", value === true)}
-                  disabled={!canWrite}
-                />
-                <label htmlFor="registro-otros-mensajes" className="flex-1">
-                  <span className="block text-sm font-medium">
-                    Novedades y promociones de la clínica
-                  </span>
-                  <span className="block text-sm text-muted-foreground">
-                    Es lo único que pide permiso. Lo de su atención (citas, controles, presupuestos)
-                    no se pregunta: es parte del servicio.
-                  </span>
-                </label>
+                <form.AppField name="askMessages">
+                  {(field) => (
+                    <field.CheckboxField
+                      id="registro-otros-mensajes"
+                      className="flex-1"
+                      label="Novedades y promociones de la clínica"
+                      description="Es lo único que pide permiso. Lo de su atención (citas, controles, presupuestos) no se pregunta: es parte del servicio."
+                      disabled={!canWrite}
+                    />
+                  )}
+                </form.AppField>
               </li>
             </ul>
           </section>
@@ -497,27 +493,24 @@ function RegistrationSettings() {
                   </>
                 ) : null}
                 {canWrite && privacyNotice.trim() ? (
-                  <label htmlFor="registro-aviso-revisado" className="flex min-h-11 items-center gap-2 sm:min-h-0">
-                    <Checkbox id="registro-aviso-revisado" checked={reviewed} onCheckedChange={(value) => setReviewed(value === true)} />
-                    Lo revisé: guardarlo como el aviso de la clínica
-                  </label>
+                  <form.AppField name="noticeReviewed">
+                    {(field) => <field.CheckboxField id="registro-aviso-revisado" label="Lo revisé: guardarlo como el aviso de la clínica" />}
+                  </form.AppField>
                 ) : null}
               </div>
             ) : null}
-            <div className="flex min-h-11 items-center justify-between gap-3 rounded-2xl border p-3">
-              <label htmlFor="registro-habilitado" className="flex min-w-0 flex-col">
-                <span className="text-sm font-medium">Que se registren solos</span>
-                <span className="text-sm text-muted-foreground">
-                  Con el enlace de la clínica o el código QR de recepción. {receptionName} manda este enlace a quien aún
-                  no es paciente para que se registre y reserve.
-                </span>
-              </label>
-              <Switch
-                id="registro-habilitado"
-                checked={enabled}
-                onCheckedChange={(value) => form.setFieldValue("enabled", value === true)}
-                disabled={!canWrite}
-              />
+            <div className="flex min-h-11 items-center gap-3 rounded-2xl border p-3">
+              <form.AppField name="enabled">
+                {(field) => (
+                  <field.CheckboxField
+                    id="registro-habilitado"
+                    className="flex-1"
+                    label="Que se registren solos"
+                    description={`Con el enlace de la clínica o el código QR de recepción. ${receptionName} manda este enlace a quien aún no es paciente para que se registre y reserve.`}
+                    disabled={!canWrite}
+                  />
+                )}
+              </form.AppField>
             </div>
           </section>
 

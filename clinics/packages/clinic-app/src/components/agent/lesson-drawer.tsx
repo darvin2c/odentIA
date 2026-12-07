@@ -1,18 +1,25 @@
 import {
   Badge,
   Button,
-  Checkbox,
   cn,
-  Field,
-  FieldContent,
-  FieldDescription,
   FieldLabel,
   RadioGroup,
   RadioGroupItem,
   ScrollArea,
   useIsMobile,
 } from "@shared/ui"
-import { AgentMark, ConfirmDialog, FormDrawer, SubmitButton, submitErrorMessage, useAppForm, useFormSurface } from "@shared/ui-patterns"
+import {
+  AgentMark,
+  clearSubmitErrors,
+  ConfirmDialog,
+  FormDrawer,
+  SubmitButton,
+  submitErrorMessage,
+  submitForm,
+  useAppForm,
+  useFormSubmitError,
+  useFormSurface,
+} from "@shared/ui-patterns"
 import { useStore } from "@tanstack/react-form"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { Check, Undo2 } from "lucide-react"
@@ -291,23 +298,29 @@ function useLesson(lessonId: string | null) {
  */
 export function WithdrawLessonDialog({ lessonId, onClose, onWithdrawn }: { lessonId: string | null; onClose: () => void; onWithdrawn?: () => void }) {
   const queryClient = useQueryClient()
-  const [withdrawCase, setWithdrawCase] = useState(true)
   const query = useLesson(lessonId)
   const lesson = query.data?.data.lesson ?? null
   const impact = query.data?.data.impact ?? null
+  // Su caso de prueba se retira salvo que se desmarque; al abrir otra lección, la casilla vuelve a marcada.
+  const withdrawForm = useAppForm({
+    defaultValues: { withdrawCase: true },
+    onSubmit: async ({ value }) => {
+      await withdraw.mutateAsync(hasCase && value.withdrawCase)
+    },
+  })
   // biome-ignore lint/correctness/useExhaustiveDependencies: la casilla vuelve a su valor al abrir otra lección.
   useEffect(() => {
-    setWithdrawCase(true)
+    withdrawForm.reset()
   }, [lessonId])
   // Lo que escribió la clínica no sale de una pregunta: sin caso propio, y sin nada que probar si no toca otros.
   const hasCase = Boolean(lesson?.question.trim())
   const canTest = hasCase || (impact?.touched.length ?? 0) > 0
   const withdraw = useMutation({
     retry: false,
-    mutationFn: () =>
+    mutationFn: (alsoCase: boolean) =>
       apiFetch(`/api/agent/learning/lessons/${lessonId}/withdraw`, {
         method: "POST",
-        body: JSON.stringify({ withdrawCase: hasCase && withdrawCase }),
+        body: JSON.stringify({ withdrawCase: alsoCase }),
       }),
     onSuccess: () => {
       for (const key of LESSON_QUERIES) void queryClient.invalidateQueries({ queryKey: [key] })
@@ -317,6 +330,7 @@ export function WithdrawLessonDialog({ lessonId, onClose, onWithdrawn }: { lesso
   })
   function close() {
     withdraw.reset()
+    withdrawForm.reset()
     onClose()
   }
   const approved =
@@ -331,7 +345,8 @@ export function WithdrawLessonDialog({ lessonId, onClose, onWithdrawn }: { lesso
     : approved
       ? `${approved} · ${usage.charAt(0).toLowerCase()}${usage.slice(1)}`
       : usage
-  const error = withdraw.isError ? submitErrorMessage(withdraw.error) : null
+  const error = useFormSubmitError(withdrawForm)
+  const withdrawing = useStore(withdrawForm.store, (state) => state.isSubmitting)
 
   return (
     <ConfirmDialog
@@ -340,10 +355,10 @@ export function WithdrawLessonDialog({ lessonId, onClose, onWithdrawn }: { lesso
       description={description}
       confirmLabel={lesson ? WITHDRAW_LABEL[lesson.kind] : "Retirar"}
       variant="default"
-      pending={withdraw.isPending}
+      pending={withdrawing}
       confirmDisabled={!lesson || lesson.status !== "activa"}
       error={error}
-      onConfirm={() => withdraw.mutate()}
+      onConfirm={() => void submitForm(withdrawForm)}
       onClose={close}
     >
       {lesson ? (
@@ -365,21 +380,16 @@ export function WithdrawLessonDialog({ lessonId, onClose, onWithdrawn }: { lesso
               />
             ) : null}
             {hasCase ? (
-              <Field orientation="horizontal" className="min-h-11">
-                <Checkbox
-                  id="leccion-retirar-caso"
-                  className="mt-0.5"
-                  checked={withdrawCase}
-                  aria-describedby="leccion-retirar-caso-ayuda"
-                  onCheckedChange={(value) => setWithdrawCase(value === true)}
-                />
-                <FieldContent>
-                  <FieldLabel htmlFor="leccion-retirar-caso" className="font-semibold">
-                    Retirar también su caso de prueba
-                  </FieldLabel>
-                  <FieldDescription id="leccion-retirar-caso-ayuda">Si lo dejas, seguirá esperando la respuesta de hoy.</FieldDescription>
-                </FieldContent>
-              </Field>
+              <withdrawForm.AppField name="withdrawCase">
+                {(field) => (
+                  <field.CheckboxField
+                    id="leccion-retirar-caso"
+                    className="min-h-11"
+                    label="Retirar también su caso de prueba"
+                    description="Si lo dejas, seguirá esperando la respuesta de hoy."
+                  />
+                )}
+              </withdrawForm.AppField>
             ) : null}
             <p className="flex items-start gap-2.5 rounded-xl bg-muted px-3.5 py-3">
               <Undo2 className="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden />
@@ -432,7 +442,6 @@ export function LessonDrawer({ lessonId, canWrite, onClose }: { lessonId: string
   const [conflict, setConflict] = useState<{ id: string; body: string } | null>(null)
   /** Con el tope de reglas lleno (ADR 0119): las activas, y cuál reemplaza la nueva. */
   const [full, setFull] = useState<RuleCheck["full"]>(null)
-  const [replacing, setReplacing] = useState("")
   const act = useMutation({
     retry: false,
     mutationFn: (input: { action: "approve" | "discard" | "restore"; replaceId?: string }) =>
@@ -447,6 +456,19 @@ export function LessonDrawer({ lessonId, canWrite, onClose }: { lessonId: string
       close()
     },
   })
+  // Cuál de las reglas activas reemplaza la nueva cuando el tope está lleno: se dice en su campo.
+  const replaceForm = useAppForm({
+    defaultValues: { replaceId: "" },
+    validators: {
+      onSubmit: ({ value }) => (value.replaceId ? undefined : { fields: { replaceId: "Elige una regla para reemplazarla." } }),
+    },
+    onSubmit: async ({ value }) => {
+      await act.mutateAsync({ action: "approve", replaceId: value.replaceId })
+    },
+  })
+  const replacing = useStore(replaceForm.store, (state) => state.values.replaceId)
+  const replaceError = useFormSubmitError(replaceForm)
+  const replaceSending = useStore(replaceForm.store, (state) => state.isSubmitting)
   // Antes de aprobar una regla se mira si contradice otra: se avisa antes, nunca después.
   const check = useMutation({
     retry: false,
@@ -455,7 +477,7 @@ export function LessonDrawer({ lessonId, canWrite, onClose }: { lessonId: string
       const { conflictWith, full: rules } = response.data
       // Con el tope lleno, la que contradice es la primera candidata a reemplazar.
       setFull(rules)
-      setReplacing(conflictWith?.id ?? "")
+      replaceForm.reset({ replaceId: conflictWith?.id ?? "" })
       if (conflictWith) setConflict(conflictWith)
       else if (!rules) act.mutate({ action: "approve" })
     },
@@ -727,35 +749,48 @@ export function LessonDrawer({ lessonId, canWrite, onClose }: { lessonId: string
         description="Le llegan todas en cada mensaje, así que no se suma otra: elige cuál reemplaza esta."
         confirmLabel="Reemplazar"
         variant="default"
-        pending={act.isPending}
-        error={act.isError ? submitErrorMessage(act.error) : null}
+        pending={replaceSending}
+        error={replaceError}
         onClose={() => {
           if (!act.isPending) {
             act.reset()
+            clearSubmitErrors(replaceForm)
             setFull(null)
           }
         }}
-        onConfirm={() => {
-          if (replacing) act.mutate({ action: "approve", replaceId: replacing })
-        }}
+        onConfirm={() => void submitForm(replaceForm)}
       >
         <ScrollArea className="max-h-72">
-          <RadioGroup aria-label="Regla que reemplaza" className="flex flex-col gap-1.5 pr-3" value={replacing} onValueChange={setReplacing}>
-            {(full?.rules ?? []).map((rule) => (
-              <FieldLabel
-                key={rule.id}
-                className={cn(
-                  "flex min-h-11 w-full cursor-pointer items-start gap-2.5 rounded-xl border px-3 py-2.5 text-sm font-normal",
-                  replacing === rule.id && "border-primary bg-primary-soft",
+          <replaceForm.AppField name="replaceId">
+            {(field) => (
+              <field.Group legend={<span className="sr-only">Regla que reemplaza</span>}>
+                {(control) => (
+                  <RadioGroup
+                    aria-label="Regla que reemplaza"
+                    aria-invalid={control.invalid || undefined}
+                    aria-describedby={control.describedBy}
+                    className="flex flex-col gap-1.5 pr-3"
+                    value={field.state.value}
+                    onValueChange={(next) => field.handleChange(next == null ? "" : String(next))}
+                  >
+                    {(full?.rules ?? []).map((rule) => (
+                      <FieldLabel
+                        key={rule.id}
+                        className={cn(
+                          "flex min-h-11 w-full cursor-pointer items-start gap-2.5 rounded-xl border px-3 py-2.5 text-sm font-normal",
+                          replacing === rule.id && "border-primary bg-primary-soft",
+                        )}
+                      >
+                        <RadioGroupItem value={rule.id} className="mt-0.5" />
+                        <span className="min-w-0 break-words">{rule.body}</span>
+                      </FieldLabel>
+                    ))}
+                  </RadioGroup>
                 )}
-              >
-                <RadioGroupItem value={rule.id} className="mt-0.5" />
-                <span className="min-w-0 break-words">{rule.body}</span>
-              </FieldLabel>
-            ))}
-          </RadioGroup>
+              </field.Group>
+            )}
+          </replaceForm.AppField>
         </ScrollArea>
-        {!replacing && act.isIdle ? <p className="text-sm text-muted-foreground">Elige una para reemplazarla.</p> : null}
       </ConfirmDialog>
       <ConfirmDialog
         open={conflict !== null}

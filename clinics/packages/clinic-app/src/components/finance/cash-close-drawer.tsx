@@ -187,6 +187,8 @@ function OtherMethodsList({
 type SplitField = "retained" | "delivered"
 
 interface CloseValues {
+  /** La caja que se cierra (su moneda): con dos monedas, cada una se cierra por separado. */
+  box: string
   counted: string
   retained: string
   delivered: string
@@ -195,7 +197,7 @@ interface CloseValues {
   notes: string
 }
 
-const CLOSE_DEFAULTS: CloseValues = { counted: "", retained: "", delivered: "", splitField: null, notes: "" }
+const closeDefaults = (box: string): CloseValues => ({ box, counted: "", retained: "", delivered: "", splitField: null, notes: "" })
 
 /** Contado, lo que queda y lo que se entrega según lo escrito (null: vacío o no se entiende). */
 function closeAmounts(
@@ -249,7 +251,48 @@ export function CashCloseDrawer({
   // Cada caja se cierra por separado; sin otra moneda hay una sola.
   const boxes = useCashBoxes(branchId, currency, open)
   const several = boxes.length > 1
-  const [box, setBox] = useState(currency)
+  // Qué caja se cierra es un dato del formulario: lo escrito de cada una se guarda con su moneda.
+  const form = useAppForm({
+    defaultValues: closeDefaults(currency),
+    validators: {
+      onSubmit: ({ value }) => {
+        const { countedCents, retainedCents, deliveredCents } = closeAmounts(value, unit, locale, opening)
+        const fields: Record<string, string> = {}
+        if (value.counted.trim() === "") {
+          fields.counted = `Escribe el efectivo que contaste (${zero} si la caja está vacía).`
+        } else if (countedCents === null) {
+          fields.counted = "Ese importe no se entiende. Revísalo."
+        } else if (retainedCents === null || deliveredCents === null) {
+          fields[value.splitField ?? "retained"] = "Revisa cuánto dejas en caja y cuánto entregas."
+        } else if (retainedCents < 0 || deliveredCents < 0) {
+          if (value.splitField === "delivered") fields.delivered = "Lo que entregas no puede superar lo que contaste."
+          else fields.retained = "Lo que dejas en caja no puede superar lo que contaste."
+        }
+        return Object.keys(fields).length > 0 ? { fields } : undefined
+      },
+    },
+    onSubmit: async ({ value }) => {
+      if (!state) return
+      const { countedCents, retainedCents, deliveredCents } = closeAmounts(value, unit, locale, opening)
+      if (countedCents === null || retainedCents === null || deliveredCents === null) return
+      const notes = value.notes.trim()
+      await closeMutation.mutateAsync({
+        branchId,
+        shiftId: state.shiftId,
+        ...(several ? { currency: state.currency } : {}),
+        countedCents,
+        retainedCents,
+        deliveredCents,
+        ...(notes ? { notes } : {}),
+      })
+    },
+  })
+  const surface = useFormSurface(form, {
+    fieldMap: { countedCents: "counted", retainedCents: "retained", deliveredCents: "delivered" },
+    formMessage: cashFormMessage,
+  })
+
+  const box = useStore(form.store, (s) => s.values.box)
   const current = boxes.find((item) => item.code === box) ?? boxes[0]
   const cash = current.query
   const [notesOpen, setNotesOpen] = useState(false)
@@ -291,59 +334,17 @@ export function CashCloseDrawer({
     },
   })
 
-  const form = useAppForm({
-    defaultValues: CLOSE_DEFAULTS,
-    validators: {
-      onSubmit: ({ value }) => {
-        const { countedCents, retainedCents, deliveredCents } = closeAmounts(value, unit, locale, opening)
-        const fields: Record<string, string> = {}
-        if (value.counted.trim() === "") {
-          fields.counted = `Escribe el efectivo que contaste (${zero} si la caja está vacía).`
-        } else if (countedCents === null) {
-          fields.counted = "Ese importe no se entiende. Revísalo."
-        } else if (retainedCents === null || deliveredCents === null) {
-          fields[value.splitField ?? "retained"] = "Revisa cuánto dejas en caja y cuánto entregas."
-        } else if (retainedCents < 0 || deliveredCents < 0) {
-          if (value.splitField === "delivered") fields.delivered = "Lo que entregas no puede superar lo que contaste."
-          else fields.retained = "Lo que dejas en caja no puede superar lo que contaste."
-        }
-        return Object.keys(fields).length > 0 ? { fields } : undefined
-      },
-    },
-    onSubmit: async ({ value }) => {
-      if (!state) return
-      const { countedCents, retainedCents, deliveredCents } = closeAmounts(value, unit, locale, opening)
-      if (countedCents === null || retainedCents === null || deliveredCents === null) return
-      const notes = value.notes.trim()
-      await closeMutation.mutateAsync({
-        branchId,
-        shiftId: state.shiftId,
-        ...(several ? { currency: state.currency } : {}),
-        countedCents,
-        retainedCents,
-        deliveredCents,
-        ...(notes ? { notes } : {}),
-      })
-    },
-  })
-  const surface = useFormSurface(form, {
-    fieldMap: { countedCents: "counted", retainedCents: "retained", deliveredCents: "delivered" },
-    formMessage: cashFormMessage,
-  })
-
   useEffect(() => {
     if (!open) return
-    form.reset(CLOSE_DEFAULTS)
+    form.reset(closeDefaults(currency))
     setNotesOpen(false)
-    setBox(currency)
     drafts.current = {}
   }, [open, branchId, currency, form])
 
   const pickBox = (next: string) => {
     if (next === box) return
     drafts.current[box] = form.state.values
-    setBox(next)
-    form.reset(drafts.current[next] ?? CLOSE_DEFAULTS)
+    form.reset(drafts.current[next] ?? closeDefaults(next))
   }
 
   const values = useStore(form.store, (s) => s.values)
@@ -405,30 +406,38 @@ export function CashCloseDrawer({
       ) : state ? (
         <div className="flex flex-col gap-5">
           {several ? (
-            <div role="group" aria-label="Caja que cierras" className="grid grid-cols-2 gap-2">
-              {boxes.map(({ code, state: there }) => {
-                const expectedThere = there?.cashOnHandCents ?? 0
-                return (
-                  <Button
-                    key={code}
-                    type="button"
-                    variant="outline"
-                    aria-pressed={code === box}
-                    disabled={surface.isSubmitting}
-                    className={cn(
-                      "h-auto min-h-14 flex-col items-start gap-0 whitespace-normal rounded-xl text-left",
-                      code === box && "border-primary bg-primary-soft",
-                    )}
-                    onClick={() => pickBox(code)}
-                  >
-                    <span className="font-semibold">{upperFirst(currencyWord(code, locale))}</span>
-                    <span className="text-xs font-normal text-muted-foreground tabular-nums">
-                      Debe haber {formatMoney(expectedThere, code, locale)}
-                    </span>
-                  </Button>
-                )
-              })}
-            </div>
+            <form.AppField name="box">
+              {(field) => (
+                <field.Group legend={<span className="sr-only">Caja que cierras</span>}>
+                  {() => (
+                    <div className="grid grid-cols-2 gap-2">
+                      {boxes.map(({ code, state: there }) => {
+                        const expectedThere = there?.cashOnHandCents ?? 0
+                        return (
+                          <Button
+                            key={code}
+                            type="button"
+                            variant="outline"
+                            aria-pressed={code === box}
+                            disabled={surface.isSubmitting}
+                            className={cn(
+                              "h-auto min-h-14 flex-col items-start gap-0 whitespace-normal rounded-xl text-left",
+                              code === box && "border-primary bg-primary-soft",
+                            )}
+                            onClick={() => pickBox(code)}
+                          >
+                            <span className="font-semibold">{upperFirst(currencyWord(code, locale))}</span>
+                            <span className="text-xs font-normal text-muted-foreground tabular-nums">
+                              Debe haber {formatMoney(expectedThere, code, locale)}
+                            </span>
+                          </Button>
+                        )
+                      })}
+                    </div>
+                  )}
+                </field.Group>
+              )}
+            </form.AppField>
           ) : null}
           <section className="flex flex-col gap-2">
             <h3 className="text-sm font-medium">Efectivo</h3>
@@ -592,13 +601,15 @@ const MOVE_PURPOSES: Record<MoveKind, ReadonlyArray<{ value: string; label: stri
 }
 
 interface MoveValues {
+  /** La caja del movimiento (su moneda); con una sola caja no se pregunta ni se manda. */
+  box: string
   kind: MoveKind
   amount: string
   purpose: string
   detail: string
 }
 
-const MOVE_DEFAULTS: MoveValues = { kind: "aporte", amount: "", purpose: MOVE_PURPOSES.aporte[0].value, detail: "" }
+const moveDefaults = (box: string): MoveValues => ({ box, kind: "aporte", amount: "", purpose: MOVE_PURPOSES.aporte[0].value, detail: "" })
 
 export function CashMoveDrawer({
   branchId,
@@ -625,17 +636,7 @@ export function CashMoveDrawer({
   // Con otra moneda, cada una tiene su caja; sin ella no se pregunta.
   const boxes = useCashBoxes(branchId, currency, open)
   const several = boxes.length > 1
-  const [box, setBox] = useState(currency)
-  const current = boxes.find((item) => item.code === box) ?? boxes[0]
-  const cash = current.query
   const resultId = useId()
-
-  // Una sede sin caja todavía parte de cero: el ingreso la crea.
-  const state = current.state
-  const unit = state?.currency ?? current.code
-  const money = (cents: number) => formatMoney(cents, unit, locale)
-  const onHand = state?.cashOnHandCents ?? 0
-  const centsOf = (text: string) => (text.trim() === "" ? null : parseAmount(text, unit, locale))
 
   // Una clave por cajón abierto (ADR 0018): reintentar tras un corte no ingresa el efectivo dos veces.
   const requestId = useRef<string>(crypto.randomUUID())
@@ -654,7 +655,7 @@ export function CashMoveDrawer({
   })
 
   const form = useAppForm({
-    defaultValues: MOVE_DEFAULTS,
+    defaultValues: moveDefaults(currency),
     validators: {
       onSubmit: ({ value }) => {
         const fields: Record<string, string> = {}
@@ -687,15 +688,24 @@ export function CashMoveDrawer({
     formMessage: cashFormMessage,
   })
 
+  const box = useStore(form.store, (s) => s.values.box)
+  const current = boxes.find((item) => item.code === box) ?? boxes[0]
+  const cash = current.query
+  // Una sede sin caja todavía parte de cero: el ingreso la crea.
+  const state = current.state
+  const unit = state?.currency ?? current.code
+  const money = (cents: number) => formatMoney(cents, unit, locale)
+  const onHand = state?.cashOnHandCents ?? 0
+  const centsOf = (text: string) => (text.trim() === "" ? null : parseAmount(text, unit, locale))
+
   useEffect(() => {
     if (!open) return
     requestId.current = crypto.randomUUID()
     form.reset(
       initialAmountCents && initialAmountCents > 0
-        ? { ...MOVE_DEFAULTS, kind: "aporte", purpose: "gasto", amount: formatMoneyInput(initialAmountCents, currency, locale) }
-        : MOVE_DEFAULTS,
+        ? { ...moveDefaults(currency), kind: "aporte", purpose: "gasto", amount: formatMoneyInput(initialAmountCents, currency, locale) }
+        : moveDefaults(currency),
     )
-    setBox(currency)
   }, [open, branchId, currency, form, initialAmountCents, locale])
 
   const values = useStore(form.store, (s) => s.values)
@@ -726,21 +736,27 @@ export function CashMoveDrawer({
       ) : (
         <div className="flex flex-col gap-5">
           {several ? (
-            <div className="flex flex-col gap-2">
-              <span id={`${resultId}-caja`} className="text-sm font-medium">
-                Caja
-              </span>
-              <ChoiceButtons
-                aria-labelledby={`${resultId}-caja`}
-                tone="primary"
-                value={box}
-                options={currencyChoices(
-                  boxes.map((item) => item.code),
-                  locale,
-                )}
-                onChange={(next) => setBox(next)}
-              />
-            </div>
+            <form.AppField name="box">
+              {(field) => (
+                <field.Group legend="Caja">
+                  {(control) => (
+                    <ChoiceButtons
+                      id={control.id}
+                      aria-describedby={control.describedBy}
+                      tone="primary"
+                      value={field.state.value}
+                      options={currencyChoices(
+                        boxes.map((item) => item.code),
+                        locale,
+                      )}
+                      invalid={control.invalid}
+                      onBlur={control.onBlur}
+                      onChange={(next) => field.handleChange(next)}
+                    />
+                  )}
+                </field.Group>
+              )}
+            </form.AppField>
           ) : null}
           <form.AppField name="kind">
             {(field) => (

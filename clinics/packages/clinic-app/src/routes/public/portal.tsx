@@ -4,15 +4,12 @@ import {
   Field,
   FieldError,
   FieldLabel,
-  FieldLegend,
-  FieldSet,
   Input,
   Select,
   SelectContent,
   SelectItem,
   SelectTrigger,
   SelectValue,
-  Textarea,
 } from "@shared/ui"
 import {
   EmptyState,
@@ -889,24 +886,27 @@ function VisitBlock({ sessionToken }: { sessionToken: string }) {
     queryKey: ["portal-visit", sessionToken],
     queryFn: () => fetchPortalVisit(sessionToken),
   })
-  const [reason, setReason] = useState("")
-  const [pain, setPain] = useState<"si" | "no" | null>(null)
-  const [painLevel, setPainLevel] = useState<string | null>(null)
-  const [more, setMore] = useState("")
   const [sentNow, setSentNow] = useState(false)
-  const send = useMutation({
-    mutationFn: () =>
-      sendPortalVisitApi(sessionToken, {
-        ...(reason.trim() ? { reason: reason.trim() } : {}),
-        ...(pain ? { pain } : {}),
-        ...(pain === "si" && painLevel !== null ? { painLevel: Number(painLevel) } : {}),
-        ...(more.trim() ? { more: more.trim() } : {}),
-      }),
-    onSuccess: (data) => {
+  // Todo es opcional: el envío no pide nada y solo manda lo que se respondió. Una vez por cita (lo dice el servidor).
+  const form = useAppForm({
+    defaultValues: { reason: "", pain: "" as "" | "si" | "no", painLevel: "", more: "" },
+    onSubmit: async ({ value }) => {
+      const reason = value.reason.trim()
+      const more = value.more.trim()
+      const data = await sendPortalVisitApi(sessionToken, {
+        ...(reason ? { reason } : {}),
+        ...(value.pain ? { pain: value.pain } : {}),
+        ...(value.pain === "si" && value.painLevel !== "" ? { painLevel: Number(value.painLevel) } : {}),
+        ...(more ? { more } : {}),
+      })
       queryClient.setQueryData(["portal-visit", sessionToken], data)
       setSentNow(true)
     },
   })
+  const submit = useFormSubmit(form, { formMessage: portalFormMessage })
+  const error = useFormSubmitError(form)
+  const sending = useStore(form.store, (state) => state.isSubmitting)
+  const pain = useStore(form.store, (state) => state.values.pain)
   if (query.isPending) return null
   if (query.isError) return <ErrorState message={portalErrorMessage(query.error)} onRetry={() => void query.refetch()} />
   const { visit, respondent } = query.data
@@ -926,8 +926,9 @@ function VisitBlock({ sessionToken }: { sessionToken: string }) {
       className="flex flex-col gap-4 rounded-2xl border bg-card p-4"
       noValidate
       onSubmit={(event) => {
-        event.preventDefault()
-        if (!send.isPending) send.mutate()
+        // Un envío a la vez: Enter repetido no manda la visita dos veces.
+        if (form.state.isSubmitting) event.preventDefault()
+        else submit(event)
       }}
     >
       <div>
@@ -949,59 +950,74 @@ function VisitBlock({ sessionToken }: { sessionToken: string }) {
         </p>
       ) : null}
       {questions.reason ? (
-        <Field>
-          <FieldLabel htmlFor="portal-visit-reason">
-            ¿A qué vienes? Cuéntalo con tus palabras: qué te molesta o qué te gustaría cambiar.
-          </FieldLabel>
-          <Textarea id="portal-visit-reason" rows={3} maxLength={2000} value={reason} onChange={(event) => setReason(event.target.value)} />
-        </Field>
+        <form.AppField name="reason">
+          {(field) => (
+            <field.TextareaField
+              id="portal-visit-reason"
+              label="¿A qué vienes? Cuéntalo con tus palabras: qué te molesta o qué te gustaría cambiar."
+              rows={3}
+              maxLength={2000}
+            />
+          )}
+        </form.AppField>
       ) : null}
       {questions.pain ? (
-        <FieldSet>
-          <FieldLegend id="portal-visit-pain" variant="label">
-            ¿Te duele ahora?
-          </FieldLegend>
-          <ChoiceButtons
-            aria-labelledby="portal-visit-pain"
-            value={pain}
-            options={[
-              { value: "no", label: "No" },
-              { value: "si", label: "Sí" },
-            ]}
-            onChange={(value) => {
-              setPain(value)
-              if (value !== "si") setPainLevel(null)
-            }}
-            columns={2}
-          />
-        </FieldSet>
+        <form.AppField name="pain">
+          {(field) => (
+            <field.Group legend="¿Te duele ahora?">
+              {(control) => (
+                <ChoiceButtons
+                  id={control.id}
+                  aria-describedby={control.describedBy}
+                  value={field.state.value || null}
+                  options={[
+                    { value: "no", label: "No" },
+                    { value: "si", label: "Sí" },
+                  ]}
+                  onChange={(value) => {
+                    field.handleChange(value)
+                    if (value !== "si") form.setFieldValue("painLevel", "")
+                  }}
+                  invalid={control.invalid}
+                  onBlur={control.onBlur}
+                  columns={2}
+                />
+              )}
+            </field.Group>
+          )}
+        </form.AppField>
       ) : null}
       {questions.pain && pain === "si" ? (
-        <FieldSet>
-          <FieldLegend id="portal-visit-level" variant="label">
-            ¿Cuánto? 0 es sin dolor, 10 el peor.
-          </FieldLegend>
-          <ChoiceButtons
-            aria-labelledby="portal-visit-level"
-            value={painLevel}
-            options={Array.from({ length: 11 }, (_, level) => ({ value: String(level), label: String(level) }))}
-            onChange={setPainLevel}
-            onClear={() => setPainLevel(null)}
-          />
-        </FieldSet>
+        <form.AppField name="painLevel">
+          {(field) => (
+            <field.Group legend="¿Cuánto? 0 es sin dolor, 10 el peor.">
+              {(control) => (
+                <ChoiceButtons
+                  id={control.id}
+                  aria-describedby={control.describedBy}
+                  value={field.state.value || null}
+                  options={Array.from({ length: 11 }, (_, level) => ({ value: String(level), label: String(level) }))}
+                  onChange={field.handleChange}
+                  onClear={() => field.handleChange("")}
+                  invalid={control.invalid}
+                  onBlur={control.onBlur}
+                />
+              )}
+            </field.Group>
+          )}
+        </form.AppField>
       ) : null}
       {questions.more ? (
-        <Field>
-          <FieldLabel htmlFor="portal-visit-more">¿Algo más que quieras contarnos?</FieldLabel>
-          <Input id="portal-visit-more" maxLength={2000} value={more} onChange={(event) => setMore(event.target.value)} />
-        </Field>
+        <form.AppField name="more">
+          {(field) => <field.TextField id="portal-visit-more" label="¿Algo más que quieras contarnos?" maxLength={2000} />}
+        </form.AppField>
       ) : null}
-      {send.isError ? (
+      {error ? (
         <p role="alert" className="text-sm text-destructive">
-          {portalErrorMessage(send.error)}
+          {error}
         </p>
       ) : null}
-      <SubmitButton type="submit" className="min-h-11 self-start" pending={send.isPending}>
+      <SubmitButton type="submit" className="min-h-11 self-start" pending={sending}>
         Enviar
       </SubmitButton>
     </form>

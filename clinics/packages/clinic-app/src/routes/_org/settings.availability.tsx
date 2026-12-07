@@ -24,9 +24,12 @@ import {
   SubmitButton,
   scheduleToneAt,
   submitErrorMessage,
+  submitForm,
+  useAppForm,
   zonedDateOf,
   SkeletonRegion,
 } from "@shared/ui-patterns"
+import { useStore } from "@tanstack/react-form"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router"
 import { Building2, Plus } from "lucide-react"
@@ -297,13 +300,25 @@ function AvailabilityPage() {
       await queryClient.invalidateQueries({ queryKey: ["agenda-resources"] })
       await queryClient.invalidateQueries({ queryKey: ["agenda-availability"] })
     },
-    onError: (error) => toast.error(submitErrorMessage(error)),
   })
-  // Mientras se guarda se muestra lo elegido; si falla, vuelve lo que hay en el servidor.
-  const regularMinutes =
-    durationMutation.isPending && durationMutation.variables !== undefined
-      ? durationMutation.variables
-      : (resources?.defaultDurationMin ?? 60)
+  // Se guarda al elegirla. Mientras se guarda se ve lo elegido; si falla, vuelve lo que hay en el
+  // servidor y el motivo se dice junto a la duración.
+  const savedMinutes = resources?.defaultDurationMin ?? 60
+  const durationForm = useAppForm({
+    defaultValues: { minutes: String(savedMinutes) },
+    onSubmit: async ({ value, formApi }) => {
+      try {
+        await durationMutation.mutateAsync(Number(value.minutes))
+      } catch (error) {
+        formApi.setFieldValue("minutes", String(savedMinutes))
+        throw error
+      }
+    },
+  })
+  React.useEffect(() => {
+    durationForm.setFieldValue("minutes", String(savedMinutes))
+  }, [durationForm, savedMinutes])
+  const regularMinutes = Number(useStore(durationForm.store, (state) => state.values.minutes))
 
   const removeMutation = useMutation({
     mutationFn: (block: ScheduleBlock) =>
@@ -616,26 +631,39 @@ function AvailabilityPage() {
                 </h3>
                 {durationMutation.isPending ? <DataRefreshMarker message="Guardando…" /> : null}
               </div>
-              <RadioGroup
-                aria-labelledby="duracion-regular"
-                className="flex flex-wrap gap-2"
-                disabled={!canConfigure || durationMutation.isPending}
-                value={String(regularMinutes)}
-                onValueChange={(next) => durationMutation.mutate(Number(next))}
-              >
-                {REGULAR_MINUTES.map((minutes) => (
-                  <FieldLabel
-                    key={minutes}
-                    className={cn(
-                      "flex h-10 w-auto cursor-pointer items-center gap-2 rounded-xl border px-3 text-sm font-normal",
-                      regularMinutes === minutes && "border-primary bg-primary-soft",
+              <durationForm.AppField name="minutes">
+                {(field) => (
+                  <field.Group legend={<span className="sr-only">Duración de una cita regular</span>}>
+                    {(control) => (
+                      <RadioGroup
+                        aria-labelledby="duracion-regular"
+                        aria-invalid={control.invalid || undefined}
+                        aria-describedby={control.describedBy}
+                        className="flex flex-wrap gap-2"
+                        disabled={!canConfigure || durationMutation.isPending}
+                        value={field.state.value}
+                        onValueChange={(next) => {
+                          field.handleChange(String(next))
+                          void submitForm(durationForm)
+                        }}
+                      >
+                        {REGULAR_MINUTES.map((minutes) => (
+                          <FieldLabel
+                            key={minutes}
+                            className={cn(
+                              "flex h-10 w-auto cursor-pointer items-center gap-2 rounded-xl border px-3 text-sm font-normal",
+                              regularMinutes === minutes && "border-primary bg-primary-soft",
+                            )}
+                          >
+                            <RadioGroupItem value={String(minutes)} />
+                            {formatSpan(minutes)}
+                          </FieldLabel>
+                        ))}
+                      </RadioGroup>
                     )}
-                  >
-                    <RadioGroupItem value={String(minutes)} />
-                    {formatSpan(minutes)}
-                  </FieldLabel>
-                ))}
-              </RadioGroup>
+                  </field.Group>
+                )}
+              </durationForm.AppField>
               <p className="text-sm text-muted-foreground">
                 Lo que dura una cita sin servicio. Con servicio manda su duración, y al reservar se
                 puede cambiar estirando el bloque. Se guarda al elegirla.

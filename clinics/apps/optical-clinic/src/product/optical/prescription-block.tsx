@@ -6,6 +6,7 @@ import { FormDrawer, submitErrorMessage } from "@shared/ui-patterns"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { type FormEvent, useState } from "react"
 import { EMPTY_LENSES, LensFields, type LensDrafts, lensDraftsOf, lensesBody } from "./lens-fields"
+import { serverFields } from "./server-fields"
 
 interface IssuedPrescription {
   id: string
@@ -17,7 +18,7 @@ interface IssuedPrescription {
 
 /** El mensaje de un rechazo: los de cada dato, todos, o el general. */
 function rejectionText(cause: unknown): string {
-  const fields = (cause as { fields?: Record<string, string> }).fields
+  const fields = serverFields(cause)
   const messages = fields ? [...new Set(Object.values(fields))] : []
   return messages.length ? messages.join(" ") : submitErrorMessage(cause)
 }
@@ -63,7 +64,7 @@ export function usePrescriptionBlocks(ctx: EncounterBlockContext): ProductEncoun
       setContact(EMPTY_LENSES)
     },
     onError: (cause: unknown, kind) => {
-      const fields = (cause as { fields?: Record<string, string> }).fields
+      const fields = serverFields(cause)
       // En el cajón, cada error junto a su dato; la de anteojos no tiene cajón: se dice entero.
       if (kind === "contacto" && fields) setErrors(fields)
       else toast.error(rejectionText(cause))
