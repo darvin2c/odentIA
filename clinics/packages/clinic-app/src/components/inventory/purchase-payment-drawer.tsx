@@ -10,13 +10,12 @@
  * cancela es siempre lo de la compra. Sin ella no aparece nada de esto.
  */
 import { currencyWord, expenseReceiptTypes, formatMoney, formatMoneyInput, NO_RECEIPT_TYPE } from "@clinics/clinical"
-import { Button, FieldLegend, FieldSet, toast } from "@shared/ui"
+import { Button, toast } from "@shared/ui"
 import { DatePickerButton, FormDrawer, useAppForm, useFormSurface } from "@shared/ui-patterns"
 import { useStore } from "@tanstack/react-form"
 import { Link } from "@tanstack/react-router"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
-import { useEffect, useId, useMemo, useRef, useState } from "react"
-import { z } from "zod"
+import { useEffect, useId, useRef, useState } from "react"
 import { readExpenseMoney } from "../../lib/expense-exchange"
 import { CASH_TYPE_CODE, fetchPaymentMethods } from "../../lib/finance-collect"
 import { currencyChoices } from "../../lib/product-words"
@@ -43,6 +42,8 @@ import { ExpenseMoneyFields } from "../finance/expense-money-fields"
 import { MoneyInput } from "./fields"
 
 interface PaymentValues {
+  /** Con qué moneda se paga: decide de qué caja se habla y lo que se cambia. */
+  payIn: string
   amount: string
   /** Lo que salió, si se paga en la otra moneda. */
   tender: string
@@ -101,11 +102,8 @@ export function PurchasePaymentDrawer({
   const uid = useId()
   // «Ingresar lo que falta»: el cajón del efectivo se apila encima, sin cerrar el pago.
   const [cashOpen, setCashOpen] = useState(false)
-  // Con qué se paga: decide de qué caja se habla. Sin otra moneda es siempre la de siempre.
-  const [payIn, setPayIn] = useState(order.currency)
   const balance = order.balance
   const branchId = balance?.branchId ?? ""
-  const cash = useCashState(branchId, open && branchId !== "", second ? payIn : undefined)
   const today = todayIn(timeZone)
   const due = balance?.dueCents ?? 0
   const ahead = balance && balance.receivedCents === 0
@@ -117,6 +115,56 @@ export function PurchasePaymentDrawer({
   const suggested = due > 0 ? due : rest
   const credit = Math.min(order.supplierCreditCents, rest)
   const money = (cents: number) => formatMoney(cents, order.currency, locale)
+  const initialValues = (): PaymentValues => ({
+    // Sin otra moneda en la clínica es siempre la de la compra.
+    payIn: order.currency,
+    amount: suggested > 0 ? formatMoneyInput(suggested, order.currency, locale) : "",
+    tender: "",
+    rate: todayRate,
+    useCredit: false,
+    method: "",
+    reference: "",
+    day: todayIn(timeZone),
+    receiptKind: "",
+    receiptNumber: "",
+  })
+  const form = useAppForm({
+    defaultValues: initialValues(),
+    validators: {
+      onSubmit: ({ value }) => {
+        const fields = check(value)
+        return Object.keys(fields).length > 0 ? { fields } : undefined
+      },
+    },
+    onSubmit: async ({ value }) => {
+      const result = await mutation.mutateAsync(value).catch((error: unknown) => {
+        if (CHANGED[errorCode(error) ?? ""]) {
+          stale.current = true
+          invalidateFinance(queryClient)
+        }
+        throw error
+      })
+      invalidateFinance(queryClient)
+      const left = result.data.balance.dueCents
+      const label = purchaseOrderLabel(order.orderNumber)
+      // En Finanzas queda como gasto de Materiales; aquí se dice cómo quedó la compra.
+      toast.success(
+        advance
+          ? `Adelanto registrado: ${label} lo descuenta cuando llegue${ahead ? "" : " lo que falta"}`
+          : left > 0
+            ? `Pago registrado: a ${label} le falta ${money(left)}`
+            : result.data.balance.paidCents > result.data.balance.orderedCents
+              ? `Pago registrado: lo que pasa de ${label} queda a favor con ${order.supplierName ?? "el proveedor"}`
+              : `Pago registrado: ${label} queda al día`,
+      )
+      onClose()
+    },
+  })
+  const surface = useFormSurface(form, { fieldMap: SERVER_FIELDS, formMessage: cashFormMessage })
+
+  // Con qué se paga decide de qué caja se habla.
+  const payIn = useStore(form.store, (state) => state.values.payIn)
+  const cash = useCashState(branchId, open && branchId !== "", second ? payIn : undefined)
   const state = cash.data?.data ?? null
   // Lo que ya se anotó como gasto suelto y puede ser este mismo pago: se avisa, no se frena (G4).
   const lookalikes = useQuery({
@@ -151,49 +199,36 @@ export function PurchasePaymentDrawer({
       business,
       cents: centsOf(value.amount),
       currency: order.currency,
-      payIn,
+      payIn: value.payIn,
       tenderText: value.tender,
       rateText: value.rate,
       locale,
     })
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: `centsOf`, `creditOf`, `moneyOf` y `money` se rehacen en cada render; se lista lo que leen (caja, día, crédito, sugerido, moneda, con qué se paga e idioma).
-  const schema = useMemo(
-    () =>
-      z.custom<PaymentValues>().superRefine((value, ctx) => {
-        const cents = centsOf(value.amount)
-        const paid = moneyOf(value)
-        if (paid.tenderError)
-          ctx.addIssue({ code: "custom", path: ["tender"], message: paid.tenderError })
-        if (paid.rateError)
-          ctx.addIssue({ code: "custom", path: ["rate"], message: paid.rateError })
-        if (cents === null)
-          ctx.addIssue({ code: "custom", path: ["amount"], message: "Escribe un importe válido." })
-        else if (cents + creditOf(value.useCredit) <= 0)
-          ctx.addIssue({
-            code: "custom",
-            path: ["amount"],
-            message: "Escribe un importe mayor que cero.",
-          })
-        else if (cents > 0 && !value.method)
-          ctx.addIssue({ code: "custom", path: ["method"], message: "Elige con qué se pagó." })
-        else if (
-          methodOf(value.method)?.typeCode === CASH_TYPE_CODE &&
-          state &&
-          paid.outCents !== null &&
-          paid.outCents > state.cashOnHandCents
-        )
-          ctx.addIssue({
-            code: "custom",
-            path: ["method"],
-            message: "No alcanza el efectivo de la caja: ingresa lo que falta o elige con qué se pagó.",
-          })
-        if (value.day > today) ctx.addIssue({ code: "custom", path: ["day"], message: "La fecha del pago no puede ser futura." })
-
-        if (value.receiptNumber.trim().length > 60) ctx.addIssue({ code: "custom", path: ["receiptNumber"], message: "Escribe como mucho 60 caracteres." })
-      }),
-    [state, today, credit, suggested, order.currency, locale, payIn, business, methods.data],
-  )
+  /** Lo que falta o no vale, por dato: el primer motivo de cada uno (lo dice su campo al enviar). */
+  const check = (value: PaymentValues): Record<string, string> => {
+    const fields: Record<string, string> = {}
+    const say = (name: string, message: string) => {
+      fields[name] ??= message
+    }
+    const cents = centsOf(value.amount)
+    const paid = moneyOf(value)
+    if (paid.tenderError) say("tender", paid.tenderError)
+    if (paid.rateError) say("rate", paid.rateError)
+    if (cents === null) say("amount", "Escribe un importe válido.")
+    else if (cents + creditOf(value.useCredit) <= 0) say("amount", "Escribe un importe mayor que cero.")
+    else if (cents > 0 && !value.method) say("method", "Elige con qué se pagó.")
+    else if (
+      methodOf(value.method)?.typeCode === CASH_TYPE_CODE &&
+      state &&
+      paid.outCents !== null &&
+      paid.outCents > state.cashOnHandCents
+    )
+      say("method", "No alcanza el efectivo de la caja: ingresa lo que falta o elige con qué se pagó.")
+    if (value.day > today) say("day", "La fecha del pago no puede ser futura.")
+    if (value.receiptNumber.trim().length > 60) say("receiptNumber", "Escribe como mucho 60 caracteres.")
+    return fields
+  }
 
   const mutation = useMutation({
     mutationFn: (value: PaymentValues) => {
@@ -215,46 +250,6 @@ export function PurchasePaymentDrawer({
     },
   })
 
-  const initialValues = (): PaymentValues => ({
-    amount: suggested > 0 ? formatMoneyInput(suggested, order.currency, locale) : "",
-    tender: "",
-    rate: todayRate,
-    useCredit: false,
-    method: "",
-    reference: "",
-    day: todayIn(timeZone),
-    receiptKind: "",
-    receiptNumber: "",
-  })
-  const form = useAppForm({
-    defaultValues: initialValues(),
-    validators: { onSubmit: schema },
-    onSubmit: async ({ value }) => {
-      const result = await mutation.mutateAsync(value).catch((error: unknown) => {
-        if (CHANGED[errorCode(error) ?? ""]) {
-          stale.current = true
-          invalidateFinance(queryClient)
-        }
-        throw error
-      })
-      invalidateFinance(queryClient)
-      const left = result.data.balance.dueCents
-      const label = purchaseOrderLabel(order.orderNumber)
-      // En Finanzas queda como gasto de Materiales; aquí se dice cómo quedó la compra.
-      toast.success(
-        advance
-          ? `Adelanto registrado: ${label} lo descuenta cuando llegue${ahead ? "" : " lo que falta"}`
-          : left > 0
-            ? `Pago registrado: a ${label} le falta ${money(left)}`
-            : result.data.balance.paidCents > result.data.balance.orderedCents
-              ? `Pago registrado: lo que pasa de ${label} queda a favor con ${order.supplierName ?? "el proveedor"}`
-              : `Pago registrado: ${label} queda al día`,
-      )
-      onClose()
-    },
-  })
-  const surface = useFormSurface(form, { fieldMap: SERVER_FIELDS, formMessage: cashFormMessage })
-
   // Se llena al abrir y solo entonces: si la compra se vuelve a consultar (otro `suggested`),
   // lo que ya se escribió se queda.
   const filled = useRef(false)
@@ -267,7 +262,6 @@ export function PurchasePaymentDrawer({
     if (filled.current) return
     filled.current = true
     seen.current = { due, paid }
-    setPayIn(order.currency)
     form.reset(initialValues())
   }, [open])
   // El cambio de hoy puede llegar después de abrir: llega puesto, sin pisar lo escrito.
@@ -343,18 +337,24 @@ export function PurchasePaymentDrawer({
           }}
         </form.AppField>
         {figures.asks ? (
-          <FieldSet className="gap-3">
-            <FieldLegend id={`${uid}-paga`} variant="label">
-              Pagas con
-            </FieldLegend>
-            <ChoiceButtons
-              aria-labelledby={`${uid}-paga`}
-              tone="primary"
-              value={payIn}
-              options={currencyChoices(currencies, locale)}
-              onChange={(next) => setPayIn(next)}
-            />
-          </FieldSet>
+          <form.AppField name="payIn">
+            {(field) => (
+              <field.Group legend="Pagas con">
+                {(control) => (
+                  <ChoiceButtons
+                    id={control.id}
+                    aria-describedby={control.describedBy}
+                    tone="primary"
+                    value={field.state.value}
+                    options={currencyChoices(currencies, locale)}
+                    invalid={control.invalid}
+                    onBlur={control.onBlur}
+                    onChange={(next) => field.handleChange(next)}
+                  />
+                )}
+              </field.Group>
+            )}
+          </form.AppField>
         ) : null}
         {second ? (
           <ExpenseMoneyFields

@@ -28,9 +28,7 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
-  Field,
   FieldError,
-  FieldLabel,
   Input,
   Textarea,
   toast,
@@ -652,8 +650,29 @@ export function EncounterEditor({
       }
       return next
     })
-  // Sede de la atención: se guarda al elegirla; si no, el error va en su campo.
-  const [branchError, setBranchError] = useState<string | null>(null)
+  // Sede de la atención: se guarda al elegirla; si no, el error va junto a su campo.
+  const branchForm = useAppForm({
+    defaultValues: { branchId: encounter.branchId ?? "" },
+    onSubmit: async ({ value }) => {
+      handlePendingChange(true)
+      try {
+        await flush()
+        await apiFetch(`/api/patients/${patientId}/encounters/${encounterId}`, {
+          method: "PATCH",
+          body: JSON.stringify({ branchId: value.branchId || null }),
+        })
+        await onChanged()
+      } finally {
+        handlePendingChange(false)
+      }
+    },
+  })
+  const branchError = useFormSubmitError(branchForm)
+  // Si la sede cambia por otro lado (otra pestaña, el servidor), el campo la sigue.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: solo cuando la atención trae otra sede.
+  useEffect(() => {
+    branchForm.setFieldValue("branchId", encounter.branchId ?? "")
+  }, [encounter.branchId])
   const registrationNumberRef = useRef<HTMLInputElement>(null)
   // Consentimientos que se firman en la unidad dental desde el cierre.
   const [signingDocs, setSigningDocs] = useState<ConsentDocument[] | null>(null)
@@ -2236,50 +2255,43 @@ export function EncounterEditor({
       )}
       {/* La sede solo se elige si hay más de una o la atención no tiene ninguna. */}
       {branches.length > 1 || !encounter.branchId || branchError || branchesQuery.isError ? (
-        <Field
-          data-invalid={branchError || branchesQuery.isError ? true : undefined}
-          className="sm:max-w-sm"
-        >
-          <FieldLabel htmlFor={`${uid}-branch`}>Sede de la atención</FieldLabel>
-          <ChoiceSelect
-            id={`${uid}-branch`}
-            disabled={locked || branchesQuery.isPending}
-            aria-invalid={branchError || branchesQuery.isError ? true : undefined}
-            aria-describedby={
-              branchError || branchesQuery.isError ? `${uid}-branch-error` : undefined
-            }
-            value={encounter.branchId ?? ""}
-            onChange={async (event) => {
-              const branchId = event.target.value || null
-              setBranchError(null)
-              handlePendingChange(true)
-              try {
-                await flush()
-                await apiFetch(`/api/patients/${patientId}/encounters/${encounterId}`, {
-                  method: "PATCH",
-                  body: JSON.stringify({ branchId }),
-                })
-                await onChanged()
-              } catch (err) {
-                setBranchError(submitErrorMessage(err))
-              } finally {
-                handlePendingChange(false)
-              }
-            }}
-          >
-            <option value="">Sin sede asignada</option>
-            {branches.map((branch) => (
-              <option key={branch.id} value={branch.id}>
-                {branch.name}
-              </option>
-            ))}
-          </ChoiceSelect>
+        <div className="flex flex-col gap-1.5 sm:max-w-sm">
+          <branchForm.AppField name="branchId">
+            {(field) => (
+              <field.Control label="Sede de la atención" id={`${uid}-branch`}>
+                {(control) => (
+                  <ChoiceSelect
+                    id={control.id}
+                    disabled={locked || branchesQuery.isPending}
+                    aria-invalid={control.invalid || branchError || branchesQuery.isError ? true : undefined}
+                    aria-describedby={
+                      [control.describedBy, branchError || branchesQuery.isError ? `${uid}-branch-error` : null]
+                        .filter(Boolean)
+                        .join(" ") || undefined
+                    }
+                    value={field.state.value}
+                    onChange={(event) => {
+                      field.handleChange(event.target.value)
+                      void submitForm(branchForm)
+                    }}
+                  >
+                    <option value="">Sin sede asignada</option>
+                    {branches.map((branch) => (
+                      <option key={branch.id} value={branch.id}>
+                        {branch.name}
+                      </option>
+                    ))}
+                  </ChoiceSelect>
+                )}
+              </field.Control>
+            )}
+          </branchForm.AppField>
           {branchError || branchesQuery.isError ? (
             <FieldError id={`${uid}-branch-error`}>
               {branchError ?? "No se pudieron cargar las sedes."}
             </FieldError>
           ) : null}
-        </Field>
+        </div>
       ) : null}
       {/* Las piezas de la atención no se eligen aquí: salen del odontograma y de lo registrado, y la
           pieza equivocada se corrige anulando su hallazgo (estándar E2: un dato, un lugar). */}

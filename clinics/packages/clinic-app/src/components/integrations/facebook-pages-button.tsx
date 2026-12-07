@@ -2,15 +2,15 @@ import {
   Alert,
   AlertDescription,
   Button,
-  Checkbox,
   cn,
   FieldLabel,
   RadioGroup,
   RadioGroupItem,
   Skeleton,
 } from "@shared/ui"
+import { submitForm, useAppForm, useFormSubmitError } from "@shared/ui-patterns"
+import { useStore } from "@tanstack/react-form"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
-import { useState } from "react"
 import { apiFetch } from "../../lib/api"
 
 /** Cómo se conecta este canal con un botón: Instagram con su propio inicio de sesión, o Facebook. */
@@ -94,8 +94,6 @@ interface PageChoice {
  */
 export function ChooseFacebookPage({ pick, onDone }: { pick: string; onDone: (text: string | null) => void }) {
   const queryClient = useQueryClient()
-  const [pageId, setPageId] = useState<string | null>(null)
-  const [withInstagram, setWithInstagram] = useState(true)
   const choices = useQuery({
     queryKey: ["meta-pages-pick", pick],
     queryFn: () => apiFetch<{ data: PageChoice[] }>(`/api/meta-pages/pick/${encodeURIComponent(pick)}`),
@@ -117,6 +115,20 @@ export function ChooseFacebookPage({ pick, onDone }: { pick: string; onDone: (te
       )
     },
   })
+  // La elección se consume al usarla: un fallo no se reintenta solo; se dice y se vuelve a conectar con Facebook.
+  const form = useAppForm({
+    defaultValues: { pageId: "", withInstagram: true },
+    validators: {
+      onSubmit: ({ value }) => (value.pageId ? undefined : { fields: { pageId: "Elige la página de la clínica." } }),
+    },
+    onSubmit: async ({ value }) => {
+      const page = choices.data?.data.find((item) => item.id === value.pageId)
+      await choose.mutateAsync({ pageId: value.pageId, withInstagram: Boolean(page?.instagram) && value.withInstagram })
+    },
+  })
+  const pageId = useStore(form.store, (state) => state.values.pageId)
+  const connecting = useStore(form.store, (state) => state.isSubmitting)
+  const connectError = useFormSubmitError(form)
   const selected = choices.data?.data.find((page) => page.id === pageId) ?? null
 
   return (
@@ -138,48 +150,61 @@ export function ChooseFacebookPage({ pick, onDone }: { pick: string; onDone: (te
         </Alert>
       ) : (
         <>
-          <RadioGroup
-            aria-label="Páginas que marcaste en Facebook"
-            className="flex flex-col gap-2"
-            value={pageId ?? ""}
-            onValueChange={(next) => setPageId(String(next))}
-          >
-            {choices.data.data.map((page) => (
-              <FieldLabel
-                key={page.id}
-                className={cn(
-                  "flex w-full cursor-pointer items-start gap-3 rounded-xl border p-3 font-normal",
-                  pageId === page.id && "border-primary bg-primary-soft",
+          <form.AppField name="pageId">
+            {(field) => (
+              <field.Group legend={<span className="sr-only">Páginas que marcaste en Facebook</span>}>
+                {(control) => (
+                  <RadioGroup
+                    aria-label="Páginas que marcaste en Facebook"
+                    aria-invalid={control.invalid || undefined}
+                    aria-describedby={control.describedBy}
+                    className="flex flex-col gap-2"
+                    value={field.state.value}
+                    onValueChange={(next) => field.handleChange(String(next))}
+                  >
+                    {choices.data.data.map((page) => (
+                      <FieldLabel
+                        key={page.id}
+                        className={cn(
+                          "flex w-full cursor-pointer items-start gap-3 rounded-xl border p-3 font-normal",
+                          pageId === page.id && "border-primary bg-primary-soft",
+                        )}
+                      >
+                        <RadioGroupItem value={page.id} className="mt-0.5" />
+                        <span className="flex min-w-0 flex-col gap-0.5">
+                          <span className="text-sm font-semibold">{page.name}</span>
+                          <span className="text-sm text-muted-foreground">
+                            {page.instagram ? `Instagram unido: ${page.instagram}` : "Sin Instagram unido"}
+                          </span>
+                        </span>
+                      </FieldLabel>
+                    ))}
+                  </RadioGroup>
                 )}
-              >
-                <RadioGroupItem value={page.id} className="mt-0.5" />
-                <span className="flex min-w-0 flex-col gap-0.5">
-                  <span className="text-sm font-semibold">{page.name}</span>
-                  <span className="text-sm text-muted-foreground">
-                    {page.instagram ? `Instagram unido: ${page.instagram}` : "Sin Instagram unido"}
-                  </span>
-                </span>
-              </FieldLabel>
-            ))}
-          </RadioGroup>
+              </field.Group>
+            )}
+          </form.AppField>
           {selected?.instagram ? (
-            <FieldLabel className="flex items-center gap-2 text-sm font-normal">
-              <Checkbox checked={withInstagram} onCheckedChange={(checked) => setWithInstagram(checked === true)} />
-              Conectar también su Instagram ({selected.instagram})
-            </FieldLabel>
+            <form.AppField name="withInstagram">
+              {(field) => <field.CheckboxField label={`Conectar también su Instagram (${selected.instagram})`} />}
+            </form.AppField>
           ) : null}
-          {choose.isError ? (
+          {connectError ? (
             <p role="alert" className="text-sm text-destructive">
-              No pudimos conectar esa página. Vuelve a conectar con Facebook.
+              {connectError}
             </p>
           ) : null}
           <div className="flex flex-wrap gap-2">
             <Button
               type="button"
-              disabled={!selected || choose.isPending}
-              onClick={() => selected && choose.mutate({ pageId: selected.id, withInstagram: Boolean(selected.instagram) && withInstagram })}
+              disabled={connecting}
+              onClick={() =>
+                void submitForm(form, {
+                  formMessage: () => "No pudimos conectar esa página. Vuelve a conectar con Facebook.",
+                })
+              }
             >
-              {choose.isPending ? "Conectando…" : "Conectar esta página"}
+              {connecting ? "Conectando…" : "Conectar esta página"}
             </Button>
             <Button type="button" variant="outline" onClick={() => onDone(null)}>
               Cancelar

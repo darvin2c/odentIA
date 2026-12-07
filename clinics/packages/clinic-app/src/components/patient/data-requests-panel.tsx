@@ -1,8 +1,6 @@
 import {
   Badge,
   Button,
-  FieldLegend,
-  FieldSet,
   RadioGroup,
   RadioGroupItem,
   toast,
@@ -565,20 +563,30 @@ function AttendDrawer({
   const refresh = () => queryClient.invalidateQueries({ queryKey: dataRequestsKey(patientId) })
   const pending = request.status === "pendiente"
   const verified = request.verifiedAt !== null
-  const [how, setHow] = useState<DataRequestVerification>(
-    request.requesterRelation === "representante_legal" ? "representante" : request.channel === "portal" ? "portal" : "documento",
-  )
   const [denying, setDenying] = useState(false)
   // Tras «Comprobé que es ella», el foco va al paso 2 (el botón desaparece y no queda en la nada).
   const nextStep = useRef<HTMLElement>(null)
   const [moveToNext, setMoveToNext] = useState(false)
   const verify = useMutation({
-    mutationFn: () => verifyDataRequestApi(patientId, request.id, how),
-    onSuccess: async () => {
+    mutationFn: (how: DataRequestVerification) => verifyDataRequestApi(patientId, request.id, how),
+  })
+  // Cómo se comprobó: nunca por el número desde el que escribió; el valor de partida sale de la relación y el canal.
+  const verifyForm = useAppForm({
+    defaultValues: {
+      how: (request.requesterRelation === "representante_legal"
+        ? "representante"
+        : request.channel === "portal"
+          ? "portal"
+          : "documento") as DataRequestVerification,
+    },
+    onSubmit: async ({ value }) => {
+      await verify.mutateAsync(value.how)
       await refresh()
       setMoveToNext(true)
     },
   })
+  const verifyError = useFormSubmitError(verifyForm)
+  const verifying = useStore(verifyForm.store, (state) => state.isSubmitting)
   useEffect(() => {
     if (!moveToNext || !verified) return
     nextStep.current?.focus()
@@ -691,31 +699,36 @@ function AttendDrawer({
                 </p>
               ) : (
                 <>
-                  <FieldSet>
-                    <FieldLegend className="sr-only">Cómo comprobaste que es ella</FieldLegend>
-                    <RadioGroup
-                      value={how}
-                      aria-invalid={verify.error ? true : undefined}
-                      aria-describedby={verify.error ? "data-request-verify-error" : undefined}
-                      onValueChange={(value) => setHow(value as DataRequestVerification)}
-                    >
-                      {VERIFY_ORDER.filter((item) =>
-                        request.requesterRelation === "representante_legal" ? item !== "documento" : item !== "representante",
-                      ).map((item) => (
-                        <label key={item} htmlFor={`data-request-how-${item}`} className="flex min-h-11 cursor-pointer items-center gap-3">
-                          <RadioGroupItem id={`data-request-how-${item}`} value={item} />
-                          {DATA_REQUEST_VERIFICATION_TEXT[item]}
-                        </label>
-                      ))}
-                    </RadioGroup>
-                  </FieldSet>
+                  <verifyForm.AppField name="how">
+                    {(field) => (
+                      <field.Group legend={<span className="sr-only">Cómo comprobaste que es ella</span>}>
+                        {(control) => (
+                          <RadioGroup
+                            value={field.state.value}
+                            aria-invalid={control.invalid || undefined}
+                            aria-describedby={control.describedBy}
+                            onValueChange={(value) => field.handleChange(value as DataRequestVerification)}
+                          >
+                            {VERIFY_ORDER.filter((item) =>
+                              request.requesterRelation === "representante_legal" ? item !== "documento" : item !== "representante",
+                            ).map((item) => (
+                              <label key={item} htmlFor={`data-request-how-${item}`} className="flex min-h-11 cursor-pointer items-center gap-3">
+                                <RadioGroupItem id={`data-request-how-${item}`} value={item} />
+                                {DATA_REQUEST_VERIFICATION_TEXT[item]}
+                              </label>
+                            ))}
+                          </RadioGroup>
+                        )}
+                      </field.Group>
+                    )}
+                  </verifyForm.AppField>
                   <p className="text-muted-foreground">Nunca porque escribió desde su número.</p>
-                  <Button type="button" size="sm" className="self-start" disabled={verify.isPending} onClick={() => verify.mutate()}>
+                  <Button type="button" size="sm" className="self-start" disabled={verifying} onClick={() => void submitForm(verifyForm)}>
                     Comprobé que es ella
                   </Button>
-                  {verify.error ? (
+                  {verifyError ? (
                     <p id="data-request-verify-error" role="alert" className="text-destructive">
-                      {submitErrorMessage(verify.error)}
+                      {verifyError}
                     </p>
                   ) : null}
                 </>
