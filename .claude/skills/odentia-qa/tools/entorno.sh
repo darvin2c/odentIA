@@ -346,16 +346,19 @@ up_gestoria() {
   $PR exec "$pg" psql -U postgres -d gestoria -qtAc \
     "select name || ': ' || id from product where store_id = '$tienda' order by name" > "$R/productos" 2>/dev/null
 
-  # Una web por persona, armada como en producción, y el proxy que fija la persona.
+  # Una web por persona, armada como en producción, y el proxy que fija la persona. Es TanStack Start
+  # en modo SPA (ADR 0258): `vite preview` sirve solo lo que se publica, como Cloudflare
+  # (`gestoria/apps/app/preview-as-files.ts`). La carpeta va por
+  # `GESTORIA_APP_CLIENT_DIR`, nunca por `--outDir` (`gestoria/apps/app/vite.config.ts`).
   echo "armando la web (dos veces: Rosa y Lucía)…"
   local w persona puertos_persona
   for persona in rosa:$GCROSA lucia:$GCLUCIA; do
     (cd "$REPO/gestoria/apps/app" && VITE_API_URL="http://127.0.0.1:$GAPI" VITE_ACCOUNT_URL="http://127.0.0.1:${persona#*:}" \
-      npx vite build --outDir "$(cygpath -m "$R/web-${persona%%:*}")" --emptyOutDir) > "$R/web-${persona%%:*}.log" 2>&1 \
+      GESTORIA_APP_CLIENT_DIR="$(cygpath -m "$R/web-${persona%%:*}")" npx vite build --emptyOutDir) > "$R/web-${persona%%:*}.log" 2>&1 \
       || falla "no se armó la web de ${persona%%:*} ($R/web-${persona%%:*}.log)"
   done
   for w in rosa:$GROSA lucia:$GLUCIA; do
-    (cd "$REPO/gestoria/apps/app" && exec npx vite preview --outDir "$(cygpath -m "$R/web-${w%%:*}")" --host 127.0.0.1 --port "${w#*:}" --strictPort) \
+    (cd "$REPO/gestoria/apps/app" && GESTORIA_APP_CLIENT_DIR="$(cygpath -m "$R/web-${w%%:*}")" exec npx vite preview --host 127.0.0.1 --port "${w#*:}" --strictPort) \
       > "$R/preview-${w%%:*}.log" 2>&1 &
   done
   # La tienda en línea (apps/storefront), como la ve la clienta: entra por <link>.localhost y
@@ -371,7 +374,8 @@ up_gestoria() {
   for t in $(seq 1 60); do
     pendiente=""
     for u in "$GAPI/health" "$GROSA/" "$GLUCIA/"; do
-      case $(curl -s -o /dev/null -w "%{http_code}" --max-time 5 "http://127.0.0.1:$u") in 2* | 3*) ;; *) pendiente="$pendiente $u" ;; esac
+      # Como un navegador: la web solo devuelve la app a lo que se abre como página (`preview-as-files.ts`).
+      case $(curl -s -o /dev/null -w "%{http_code}" --max-time 5 -H "Accept: text/html" "http://127.0.0.1:$u") in 2* | 3*) ;; *) pendiente="$pendiente $u" ;; esac
     done
     # La tienda responde solo por el nombre de la tienda: en 127.0.0.1 a secas da 404.
     case $(curl -s -o /dev/null -w "%{http_code}" --max-time 20 --resolve "$link.localhost:$GTIENDA:127.0.0.1" "http://$link.localhost:$GTIENDA/") in 2* | 3*) ;; *) pendiente="$pendiente tienda:$GTIENDA" ;; esac

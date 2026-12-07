@@ -143,7 +143,7 @@ const SECTIONS: Record<ConfigSectionId, ConfigSection> = {
 
 /**
  * Integraciones (chats, cobros y envíos) es su propia parte: llegó con el WhatsApp de la tienda
- * (B2), con su ruta en `main.tsx` y su pregunta en la Ayuda. Instagram y Messenger entran ahí.
+ * (B2), con su ruta en `src/routes/` y su pregunta en la Ayuda. Instagram y Messenger entran ahí.
  */
 export const INTEGRATIONS_READY = true
 

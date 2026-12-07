@@ -51,13 +51,19 @@ describe("lo que la guía de la Ayuda cita de esta app", () => {
   })
 
   it("cada pantalla a la que lleva existe; la Ayuda es el panel de la cabecera, sin página", () => {
-    const routes = Object.entries(web).find(([file]) => file.endsWith("/main.tsx"))?.[1] ?? ""
+    // Las direcciones de la tienda, como las arma Start desde `src/routes/` (`routeTree.gen.ts`).
+    const routes =
+      Object.entries(web).find(([file]) => file.endsWith("/routeTree.gen.ts"))?.[1] ?? ""
+    const inStore = (path: string) => `/s/$id${path === "/" ? "" : path}`
     const paths = [...section("HELP_SCREENS", /\r?\n\} as const/).matchAll(/path: "([^"]+)"/g)].map(
       ([, path]) => path as string,
     )
     expect(paths.length).toBeGreaterThan(3)
-    for (const path of paths) expect(routes.includes(`path: "${path}"`), path).toBe(true)
-    expect(routes.includes('path: "/ayuda"')).toBe(false)
+    for (const path of paths) {
+      const full = inStore(path)
+      expect(routes.includes(`'${full}'`) || routes.includes(`'${full}/'`), path).toBe(true)
+    }
+    expect(routes.includes(`'${inStore("/ayuda")}'`)).toBe(false)
     const shell = Object.entries(web).find(([file]) => file.endsWith("/stores.tsx"))?.[1] ?? ""
     expect(shell.includes("<StoreHelpButton")).toBe(true)
   })

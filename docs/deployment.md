@@ -280,7 +280,9 @@ mientras no se encienda. Para encenderlo, en este orden:
    `TRUSTED_ORIGINS` (de ahí sale `https://app.gestoria24.com`).
 5. **La app.** En GitHub, `GESTORIA_ACCOUNT_URL=https://account.gestoria24.com` y
    `GESTORIA_API_URL=https://api.gestoria24.com` (lo mismo en el entorno del servidor de gestorIA): desde ahí el CI publica el Worker
-   `gestoria-web`; su ruta `app.gestoria24.com/*` se pone en el panel de Cloudflare.
+   `gestoria-web`; su ruta `app.gestoria24.com/*` se pone en el panel de Cloudflare. Es TanStack
+   Start en modo SPA (ADR 0258): se publican solo los archivos de `dist/client`, sin código de
+   servidor.
 
 6. **La web.** El CI publica `gestoria/apps/web` en el Worker `gestoria-sitio` (solo archivos,
    sin rutas) cada vez que cambia. Una vez, en Cloudflare: borrar los registros A y CNAME `www`

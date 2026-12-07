@@ -84,13 +84,17 @@ describe("la guía", () => {
 
   it("lleva a pantallas que existen", () => {
     const routes = readFileSync(
-      fileURLToPath(new URL("../../app/src/main.tsx", import.meta.url)),
+      fileURLToPath(new URL("../../app/src/routeTree.gen.ts", import.meta.url)),
       "utf8",
     )
-    for (const screen of Object.values(HELP_SCREENS).map((one) => one.path))
-      expect(routes.includes(`path: "${screen}"`), screen).toBe(true)
+    // Las direcciones de la tienda, como las arma Start desde `app/src/routes/`.
+    const inStore = (path: string) => `/s/$id${path === "/" ? "" : path}`
+    for (const screen of Object.values(HELP_SCREENS).map((one) => one.path)) {
+      const full = inStore(screen)
+      expect(routes.includes(`'${full}'`) || routes.includes(`'${full}/'`), screen).toBe(true)
+    }
     // La Ayuda es el panel de la cabecera: ya no tiene página.
-    expect(routes.includes('path: "/ayuda"')).toBe(false)
+    expect(routes.includes(`'${inStore("/ayuda")}'`)).toBe(false)
   })
 
   it("viaja entera a Ariadna como el acuerdo la pide: un tema por pantalla, con sus preguntas", () => {

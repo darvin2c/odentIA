@@ -3,7 +3,7 @@
  * arma para Chrome 111, Safari 16.4 y Firefox 114 (el piso de Vite y Tailwind): lo que llegó
  * después (Chrome 117 y 119, Safari 17.4) se pone aquí, solo si falta. Sin esto se caen
  * Despachos, Contraentrega y el logo de «Tu marca» en un iPhone con iOS 16. Sirve también a lo
- * común (`shared/`) y a las bibliotecas. Se carga antes que todo (`main.tsx`).
+ * común (`shared/`) y a las bibliotecas. Se carga antes que todo (`client.tsx`).
  */
 
 const maps = Map as { groupBy?: unknown }
