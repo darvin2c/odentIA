@@ -160,6 +160,12 @@ export function reminderWords(reach: ReminderReach | null | undefined): string |
   return `${who} no recibirá el recordatorio automático: avísale tú un día antes.`
 }
 
+/** Lo marcado en «Para esta cita», de quién es la lista: al cambiar de persona se vuelve a empezar. */
+interface Marks {
+  patientId: string
+  ids: string[]
+}
+
 /** Lo que se escribe en «Nueva cita»; el «cuándo» va en `when` (ver `WhenFields`). */
 interface BookingValues {
   patientId: string
@@ -169,6 +175,10 @@ interface BookingValues {
   generalConsent: boolean | null
   serviceId: string
   reason: string
+  /** Tratamientos aceptados que la cita viene a hacer; null: aún no se marcó nada. */
+  planMarks: Marks | null
+  /** Controles que se reservan con la cita; null: lo que pidió «Qué sigue». */
+  controlMarks: Marks | null
   when: WhenValues
 }
 
@@ -251,6 +261,10 @@ export function BookingDrawer({
   const whatsappNote = React.useRef<string | null>(null)
   // El paso en curso: un rechazo del registro dice a quién no se pudo registrar.
   const phase = React.useRef<"registro" | "cita">("cita")
+  // Una cita no se crea dos veces: un envío a la vez (doble clic, Enter repetido) y, si ya se creó
+  // y lo que sigue falló, el reintento no vuelve a pedirla.
+  const sending = React.useRef(false)
+  const booked = React.useRef<(AgendaAppointment & { reminderReach?: ReminderReach | null }) | null>(null)
 
   const save = useMutation({
     mutationFn: (input: {
@@ -369,6 +383,8 @@ export function BookingDrawer({
       : z.boolean().nullable(),
     serviceId: z.string(),
     reason: z.string().max(500, "Escribe el motivo en 500 caracteres o menos."),
+    planMarks: z.object({ patientId: z.string(), ids: z.array(z.string()) }).nullable(),
+    controlMarks: z.object({ patientId: z.string(), ids: z.array(z.string()) }).nullable(),
     // El «cuándo» lo valida `WhenFields` con lo que ve en las horas.
     when: z.object({ startsAt: z.string(), professionalUserId: z.string() }),
   })
@@ -388,6 +404,8 @@ export function BookingDrawer({
         generalConsent: null,
         serviceId: seed.serviceId ?? "",
         reason: "",
+        planMarks: null,
+        controlMarks: null,
         when: EMPTY_WHEN,
       } as BookingValues
     })(),
@@ -396,6 +414,8 @@ export function BookingDrawer({
       const range = when.shown
       // El «cuándo» ya validó que hay un hueco elegido.
       if (!range) return
+      if (sending.current) return
+      sending.current = true
       try {
         let patientId = value.patientId
         if (registering) {
@@ -408,14 +428,18 @@ export function BookingDrawer({
           setRegistering(false)
         }
         phase.current = "cita"
-        const result = await save.mutateAsync({
-          patientId,
-          value,
-          range,
-          exception: when.exception,
-          planItemIds: chosenItemsFor(patientId),
-          followUpIds: chosenControlsFor(patientId),
-        })
+        const result =
+          booked.current !== null
+            ? { data: booked.current }
+            : await save.mutateAsync({
+                patientId,
+                value,
+                range,
+                exception: when.exception,
+                planItemIds: chosenItemsFor(patientId),
+                followUpIds: chosenControlsFor(patientId),
+              })
+        booked.current = result.data
         // Si «Recordar la cita» está prendida, el agente le avisa solo: recepción no escribe nada.
         // Si tampoco le llegará el aviso, el recordatorio va en ese mismo aviso fijo: una sola orden (QA del 11 nov).
         const reach = result.data.reminderReach
@@ -450,6 +474,8 @@ export function BookingDrawer({
         // Si alguien tomó el hueco, lo libre se vuelve a pedir.
         when.refetch()
         throw cause
+      } finally {
+        sending.current = false
       }
     },
   })
@@ -506,7 +532,10 @@ export function BookingDrawer({
     }
     return [...rows.values()]
   }, [toSchedule])
-  const [marked, setMarked] = React.useState<{ patientId: string; ids: string[] } | null>(null)
+  const marked = values.planMarks
+  // Lo que marca la persona cuenta como cambio; lo que se marca solo (`quiet`), no.
+  const setMarked = (next: Marks | null, quiet = false) =>
+    form.setFieldValue("planMarks", next, quiet ? { dontUpdateMeta: true } : undefined)
   const markedIds = marked?.patientId === values.patientId ? marked.ids : []
   const itemsOfService = (id: string, items = toSchedule) =>
     items.filter((row) => (row.serviceId ?? "") === id).map((row) => row.id)
@@ -545,7 +574,7 @@ export function BookingDrawer({
     const chosen = values.serviceId === autoService.current ? "" : values.serviceId
     const fromSeed = toSchedule.find((row) => seed.planItemIds?.includes(row.id))
     const first = chosen || (fromSeed ?? toSchedule[0])?.serviceId || ""
-    setMarked({ patientId: values.patientId, ids: itemsOfService(first) })
+    setMarked({ patientId: values.patientId, ids: itemsOfService(first) }, true)
     // Con un hueco o un profesional ya elegidos no se cambia el servicio: podría no atenderlo.
     if (!seed.startsAt && !seed.professionalUserId && !when.professionalFilter && first !== values.serviceId) {
       autoService.current = first || null
@@ -561,7 +590,8 @@ export function BookingDrawer({
       row.status === "pendiente" &&
       (seededControls.includes(row.id) || (!row.servedBy && (row.overdue || new Date(row.windowFrom).getTime() <= Date.now()))),
   )
-  const [markedControls, setMarkedControls] = React.useState<{ patientId: string; ids: string[] } | null>(null)
+  const markedControls = values.controlMarks
+  const setMarkedControls = (next: Marks | null) => form.setFieldValue("controlMarks", next)
   const controlIds =
     markedControls?.patientId === values.patientId
       ? markedControls.ids
@@ -730,7 +760,7 @@ export function BookingDrawer({
     if (autoService.current && values.serviceId === autoService.current)
       form.setFieldValue("serviceId", "", { dontUpdateMeta: true })
     autoService.current = null
-    setMarked(null)
+    setMarked(null, true)
     setRegistering(true)
   }
   const pickPatient = (patient: { id: string; name: string }) => {

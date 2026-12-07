@@ -304,6 +304,8 @@ function ScheduleForm({
     onSubmit: async () => {
       const target = when.shown
       if (!target) return
+      // Un envío a la vez: un doble clic o un Enter repetido no reserva dos citas.
+      if (schedule.isPending) return
       setUseError(null)
       // Sin unidad dental: la asigna la agenda, como en Nueva cita.
       await schedule.mutateAsync({
