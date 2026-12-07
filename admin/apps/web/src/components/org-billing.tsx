@@ -11,22 +11,16 @@ import {
   Collapsible,
   CollapsibleContent,
   CollapsibleTrigger,
-  Field,
-  FieldGroup,
-  FieldLabel,
-  Label,
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
   toast,
 } from "@shared/ui"
 import {
   ConfirmDialog,
+  clearSubmitErrors,
   DatePickerButton,
   ErrorState,
+  setSubmitErrors,
   submitErrorMessage,
+  submitForm,
   useAppForm,
   useFormSubmit,
   useFormSubmitError,
@@ -35,7 +29,7 @@ import {
 import { useStore } from "@tanstack/react-form"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { ChevronDown } from "lucide-react"
-import { useRef, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { z } from "zod"
 import { api } from "../lib/api"
 import { focusInsideLater } from "../lib/focus"
@@ -204,16 +198,6 @@ export function OrgBillingSection({ organizationId }: { organizationId: string }
     void queryClient.invalidateQueries({ queryKey: ["admin-organization", organizationId] })
     for (const key of ["client", "clients", "kairos", "overview"]) void queryClient.invalidateQueries({ queryKey: ["admin", key] })
   }
-  // El ciclo se guarda al elegir: es una acción suelta, con su error junto al control.
-  const saveCycle = useMutation({
-    mutationFn: (cycle: "mensual" | "quincenal") =>
-      api(`/api/admin/organizations/${organizationId}/billing/cycle`, { method: "POST", body: JSON.stringify({ cycle }) }),
-    onSuccess: () => {
-      toast.success("Guardado.")
-      refresh()
-    },
-  })
-
   if (terms.isPending)
     return (
       <SkeletonRegion message="Cargando el cobro…">
@@ -228,7 +212,6 @@ export function OrgBillingSection({ organizationId }: { organizationId: string }
   const money = (cents: number) => new Intl.NumberFormat("es-PE", { style: "currency", currency }).format(cents / 100)
   const pending = data.negotiations.filter((item) => item.status === "pendiente")
   const halfWords = `a los ${data.halfCycleDays} días y al cerrar el mes`
-  const cycleError = saveCycle.isError ? submitErrorMessage(saveCycle.error) : null
 
   return (
     <div className="flex flex-col gap-4">
@@ -272,32 +255,12 @@ export function OrgBillingSection({ organizationId }: { organizationId: string }
         <p className="text-sm text-muted-foreground">No hay un plan con precios por acción: configúralo en Facturación › Planes.</p>
       )}
 
-      <div className="flex flex-wrap items-center gap-2 text-sm">
-        <Label htmlFor="org-cycle">Lo que pasa del crédito se factura</Label>
-        <Select
-          value={data.billingCycle}
-          disabled={saveCycle.isPending}
-          onValueChange={(value) => saveCycle.mutate(value as "mensual" | "quincenal")}
-        >
-          <SelectTrigger
-            id="org-cycle"
-            className="w-64"
-            aria-invalid={cycleError ? true : undefined}
-            aria-describedby={cycleError ? "org-cycle-error" : undefined}
-          >
-            <SelectValue>{data.billingCycle === "quincenal" ? `A los ${data.halfCycleDays} días y al cerrar` : "Al cerrar el mes"}</SelectValue>
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="mensual">Al cerrar el mes</SelectItem>
-            <SelectItem value="quincenal">A los {data.halfCycleDays} días y al cerrar</SelectItem>
-          </SelectContent>
-        </Select>
-        {cycleError ? (
-          <p id="org-cycle-error" role="alert" className="basis-full text-sm text-destructive">
-            {cycleError}
-          </p>
-        ) : null}
-      </div>
+      <BillingCycle
+        organizationId={organizationId}
+        cycle={data.billingCycle}
+        halfCycleDays={data.halfCycleDays}
+        onSaved={refresh}
+      />
 
       {data.notices.length ? (
         <div className="text-sm">
@@ -313,6 +276,69 @@ export function OrgBillingSection({ organizationId }: { organizationId: string }
         </div>
       ) : null}
     </div>
+  )
+}
+
+type BillingCycleValue = "mensual" | "quincenal"
+
+/**
+ * Cada cuánto se factura lo que pasa del crédito. Se guarda una sola vez, al
+ * elegir (nunca al pintar). Si el servidor lo rechaza, el campo vuelve al valor
+ * guardado y el motivo se dice junto a él.
+ */
+function BillingCycle({
+  organizationId,
+  cycle,
+  halfCycleDays,
+  onSaved,
+}: {
+  organizationId: string
+  cycle: BillingCycleValue
+  halfCycleDays: number
+  onSaved: () => void
+}) {
+  const save = useMutation({
+    mutationFn: (next: BillingCycleValue) =>
+      api(`/api/admin/organizations/${organizationId}/billing/cycle`, { method: "POST", body: JSON.stringify({ cycle: next }) }),
+  })
+  // Lo último que el servidor aceptó: a esto vuelve el campo si rechaza.
+  const saved = useRef(cycle)
+  const form = useAppForm({ defaultValues: { cycle: cycle as string } })
+  // Si el dato se vuelve a leer (otra persona lo cambió), el campo lo sigue.
+  useEffect(() => {
+    saved.current = cycle
+    if (form.getFieldValue("cycle") !== cycle) form.setFieldValue("cycle", cycle)
+  }, [cycle, form])
+  async function choose(value: string) {
+    if (value === saved.current) return
+    try {
+      await save.mutateAsync(value as BillingCycleValue)
+      saved.current = value as BillingCycleValue
+      clearSubmitErrors(form)
+      toast.success("Guardado.")
+      onSaved()
+    } catch (error) {
+      // Primero vuelve al valor guardado y después dice el motivo: cambiar el valor borra el aviso.
+      form.setFieldValue("cycle", saved.current)
+      setSubmitErrors(form, { fields: { cycle: submitErrorMessage(error) } })
+    }
+  }
+  return (
+    <form.AppField name="cycle" listeners={{ onChange: ({ value }) => void choose(value) }}>
+      {(field) => (
+        <field.SelectField
+          id="org-cycle"
+          label="Lo que pasa del crédito se factura"
+          disabled={save.isPending}
+          triggerClassName="sm:w-64"
+          className="max-w-64"
+          options={[
+            { value: "mensual", label: "Al cerrar el mes" },
+            { value: "quincenal", label: `A los ${halfCycleDays} días y al cerrar` },
+          ]}
+        />
+      )}
+    </form.AppField>
   )
 }
 
@@ -510,8 +536,15 @@ function SpecialPlanSection({
   onChanged: () => void
 }) {
   const [confirming, setConfirming] = useState(false)
-  const [planId, setPlanId] = useState(move.plans[0]?.id ?? "")
   const box = useRef<HTMLElement>(null)
+  const form = useAppForm({
+    defaultValues: { planId: move.plans[0]?.id ?? "" },
+    onSubmit: async ({ value }) => {
+      const id = move.plans.find((item) => item.id === value.planId)?.id ?? move.plans[0]?.id
+      if (id) await enter.mutateAsync(id)
+    },
+  })
+  const planId = useStore(form.store, (state) => state.values.planId)
   const chosen = move.plans.find((item) => item.id === planId) ?? move.plans[0]
   // Cuando la sección se va (pasó, u otra persona ya la pasó), el foco queda en Precio y prueba.
   const keepFocus = () => {
@@ -531,6 +564,7 @@ function SpecialPlanSection({
       onChanged()
     },
   })
+  const planError = useFormSubmitError(form)
   if (!chosen) return null
   const money = (cents: number, currency: string) => new Intl.NumberFormat("es-PE", { style: "currency", currency }).format(cents / 100)
   const months = chosen.guaranteeMonths ?? 0
@@ -549,23 +583,17 @@ function SpecialPlanSection({
         Cambiar a un plan especial
       </h3>
       <p className="text-sm text-muted-foreground">Para una clínica en prueba que negoció un plan que no sale en la web.</p>
-      <FieldGroup>
-        <Field>
-          <FieldLabel htmlFor="org-special-plan-choice">Plan</FieldLabel>
-          <Select value={chosen.id} disabled={enter.isPending} onValueChange={(value) => setPlanId(String(value))}>
-            <SelectTrigger id="org-special-plan-choice" className="w-full sm:w-80">
-              <SelectValue>{planLabel(chosen)}</SelectValue>
-            </SelectTrigger>
-            <SelectContent>
-              {move.plans.map((item) => (
-                <SelectItem key={item.id} value={item.id}>
-                  {planLabel(item)}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </Field>
-      </FieldGroup>
+      <form.AppField name="planId">
+        {(field) => (
+          <field.SelectField
+            id="org-special-plan-choice"
+            label="Plan"
+            disabled={enter.isPending}
+            triggerClassName="sm:w-80"
+            options={move.plans.map((item) => ({ value: item.id, label: planLabel(item) }))}
+          />
+        )}
+      </form.AppField>
       <div>
         <Button size="sm" variant="outline" type="button" disabled={enter.isPending} onClick={() => setConfirming(true)}>
           Cambiar a {chosen.name}
@@ -580,10 +608,11 @@ function SpecialPlanSection({
         pending={enter.isPending}
         // Un rechazo no se reintenta desde la misma pregunta: al cerrarla se lee lo de hoy.
         confirmDisabled={enter.isError}
-        error={enter.isError ? submitErrorMessage(enter.error) : null}
-        onConfirm={() => enter.mutate(chosen.id)}
+        error={planError}
+        onConfirm={() => void submitForm(form)}
         onClose={() => {
           setConfirming(false)
+          clearSubmitErrors(form)
           if (enter.isError) {
             keepFocus()
             onChanged()

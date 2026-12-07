@@ -10,10 +10,21 @@ import {
   toast,
 } from "@shared/ui"
 import {
+  clockMinutes,
+  clockValue,
   ConfirmDialog,
   common,
+  DatePickerButton,
+  dayMinutesIn,
+  dueParts,
+  formatDateLong,
+  minutesToInstant,
+  regionTimeZone,
+  TimeSelect,
+  zonedDateOf,
   EmptyState,
   ErrorState,
+  type FieldControl,
   FormDrawer,
   PageHeader,
   PageShell,
@@ -93,7 +104,14 @@ const recoverySchema = z.object({
   kind: z.enum(["acceso", "propiedad"]),
   description: z.string().trim().min(10, "Describe la evidencia").max(2000, "Escribe como mucho 2000 caracteres"),
   verifiedBy: z.string().trim().min(1, "Quién la verificó").max(200, "Escribe como mucho 200 caracteres"),
-  verifiedAt: z.string().trim().min(1, "Cuándo se verificó").max(100, "Escribe como mucho 100 caracteres"),
+  // Hora universal (ISO 8601 con zona): lo que se eligió, sin depender de la zona de quien lo lea después.
+  verifiedAt: z
+    .string()
+    .trim()
+    .min(1, "Cuándo se verificó")
+    .max(100, "Escribe como mucho 100 caracteres")
+    .refine((value) => !Number.isNaN(Date.parse(value)), "Elige el día y la hora")
+    .refine((value) => Date.parse(value) <= Date.now(), "Elige un momento que ya pasó"),
   method: z
     .string()
     .trim()
@@ -136,6 +154,62 @@ const STATUS_OPTIONS = [
   { value: "sin_clinica", label: "Sin clínica" },
 ] as const
 
+
+/** Hasta la hora de ahora, en cuartos de hora: la hora de hoy no pasa de lo que ya fue. */
+function nowClock(timeZone: string): string {
+  const minutes = dayMinutesIn(new Date().toISOString(), timeZone)
+  return clockValue(Math.floor(minutes / 15) * 15)
+}
+
+/**
+ * «Cuándo se verificó»: un momento que ya pasó, elegido con el día (hasta hoy)
+ * y la hora, en la hora de quien lo mira. Guarda un instante ISO 8601 en hora
+ * universal. No pinta etiqueta ni error: son los del campo.
+ */
+function VerifiedAtControl({
+  control,
+  value,
+  onChange,
+}: {
+  control: FieldControl
+  value: string
+  onChange: (value: string) => void
+}) {
+  const timeZone = regionTimeZone()
+  const parts = dueParts(value, timeZone)
+  const today = zonedDateOf(new Date().toISOString(), timeZone)
+  const minutes = parts?.minutes ?? 12 * 60
+  const at = (date: string, chosen: number) => {
+    // Hoy no se puede elegir una hora que aún no llega.
+    const limit = date === today ? (clockMinutes(nowClock(timeZone)) ?? chosen) : chosen
+    return minutesToInstant(date, Math.min(chosen, limit), timeZone)
+  }
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      <DatePickerButton
+        id={control.id}
+        value={parts?.date ?? ""}
+        max={today}
+        aria-label={parts ? `Día: ${formatDateLong(parts.date)}` : "Elegir el día"}
+        aria-invalid={control.props["aria-invalid"]}
+        aria-describedby={control.describedBy}
+        onChange={(date) => onChange(at(date, minutes))}
+      >
+        {parts ? formatDateLong(parts.date) : "Elegir el día"}
+      </DatePickerButton>
+      {parts ? (
+        <TimeSelect
+          aria-label="Hora"
+          min="00:00"
+          max={parts.date === today ? nowClock(timeZone) : "23:45"}
+          value={clockValue(minutes)}
+          invalid={control.invalid}
+          onChange={(time) => onChange(at(parts.date, clockMinutes(time) ?? minutes))}
+        />
+      ) : null}
+    </div>
+  )
+}
 
 function UsersPage() {
   const queryClient = useQueryClient()
@@ -576,7 +650,9 @@ function UsersPage() {
           </recoveryForm.AppField>
           <recoveryForm.AppField name="verifiedAt">
             {(field) => (
-              <field.TextField id="rec-at" label="Cuándo se verificó" placeholder="2026-10-14 10:30" maxLength={100} />
+              <field.Control id="rec-at" label="Cuándo se verificó">
+                {(control) => <VerifiedAtControl control={control} value={field.state.value} onChange={field.handleChange} />}
+              </field.Control>
             )}
           </recoveryForm.AppField>
         </div>

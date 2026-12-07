@@ -1,12 +1,9 @@
 import {
   Badge,
   Button,
-  Checkbox,
   Collapsible,
   CollapsibleContent,
   CollapsibleTrigger,
-  Field,
-  FieldLabel,
   Input,
   toast,
 } from "@shared/ui"
@@ -695,7 +692,16 @@ function ScanStep(props: {
 
 /** Paso 3: los códigos de respaldo, recién activado; no se entra sin «Los guardé» (tablero 3). */
 function BackupCodesStep(props: { email: string; codes: string[]; onEnter: () => void }) {
-  const [saved, setSaved] = useState(false)
+  // La casilla es una compuerta, no un botón apagado: «Entrar» siempre se puede pulsar y, sin marcarla, lo dice ahí.
+  const form = useAppForm({
+    defaultValues: { saved: false },
+    validators: {
+      onSubmit: z.object({
+        saved: z.boolean().refine((value) => value, "Marca «Los guardé» para entrar"),
+      }),
+    },
+    onSubmit: () => props.onEnter(),
+  })
   const download = () => {
     const blob = new Blob([backupCodesText(props.email, props.codes)], {
       type: "text/plain;charset=utf-8",
@@ -787,24 +793,17 @@ function BackupCodesStep(props: { email: string; codes: string[]; onEnter: () =>
           </ol>
         </CollapsibleContent>
       </Collapsible>
-      <Field orientation="horizontal">
-        <Checkbox
-          id="codes-saved"
-          checked={saved}
-          onCheckedChange={(checked) => setSaved(checked === true)}
-        />
-        <FieldLabel htmlFor="codes-saved" className="font-semibold">
-          Los guardé en un lugar seguro
-        </FieldLabel>
-      </Field>
-      <Button type="button" size="lg" className="w-full" disabled={!saved} onClick={props.onEnter}>
+      <form.AppField name="saved">
+        {(field) => (
+          <field.CheckboxField
+            id="codes-saved"
+            label={<span className="font-semibold">Los guardé en un lugar seguro</span>}
+          />
+        )}
+      </form.AppField>
+      <Button type="button" size="lg" className="w-full" onClick={() => void submitForm(form)}>
         Entrar a la administración
       </Button>
-      {!saved ? (
-        <p className="text-center text-xs text-muted-foreground">
-          El botón se habilita al marcar «Los guardé».
-        </p>
-      ) : null}
     </div>
   )
 }

@@ -623,25 +623,23 @@ function Conversation({
                       autoFocus={layout === "drawer" && Boolean(draft)}
                       below={
                         chat.client ? (
-                          <form.Field name="fileIds">
+                          <form.AppField name="fileIds">
                             {(files) => (
-                              <ReplyFiles
-                                clientId={chat.client?.id ?? ""}
-                                isAdmin={isAdmin}
-                                rules={chat.rules}
-                                channelWords={channel}
-                                value={files.state.value}
-                                onChange={files.handleChange}
-                                error={
-                                  files.state.meta.errors
-                                    .map((issue) =>
-                                      typeof issue === "string" ? issue : issue?.message,
-                                    )
-                                    .find(Boolean) ?? null
-                                }
-                              />
+                              <files.Group legend="Adjuntos (opcional)">
+                                {(attached) => (
+                                  <ReplyFiles
+                                    clientId={chat.client?.id ?? ""}
+                                    isAdmin={isAdmin}
+                                    rules={chat.rules}
+                                    channelWords={channel}
+                                    value={files.state.value}
+                                    onChange={files.handleChange}
+                                    control={attached}
+                                  />
+                                )}
+                              </files.Group>
                             )}
-                          </form.Field>
+                          </form.AppField>
                         ) : (
                           <p className="text-xs text-muted-foreground">
                             Para mandar archivos, primero di de quién es: los archivos salen de sus

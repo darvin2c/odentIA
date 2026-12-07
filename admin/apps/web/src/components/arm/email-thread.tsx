@@ -425,21 +425,21 @@ function Conversation({
                     improve={{ emailId: thread.reply.emailId }}
                     below={
                       thread.client ? (
-                        <form.Field name="fileIds">
+                        <form.AppField name="fileIds">
                           {(files) => (
-                            <ReplyFiles
-                              clientId={thread.client?.id ?? ""}
-                              isAdmin={isAdmin}
-                              value={files.state.value}
-                              onChange={files.handleChange}
-                              error={
-                                files.state.meta.errors
-                                  .map((issue) => (typeof issue === "string" ? issue : issue?.message))
-                                  .find(Boolean) ?? null
-                              }
-                            />
+                            <files.Group legend="Adjuntos (opcional)">
+                              {(attached) => (
+                                <ReplyFiles
+                                  clientId={thread.client?.id ?? ""}
+                                  isAdmin={isAdmin}
+                                  value={files.state.value}
+                                  onChange={files.handleChange}
+                                  control={attached}
+                                />
+                              )}
+                            </files.Group>
                           )}
-                        </form.Field>
+                        </form.AppField>
                       ) : null
                     }
                   />

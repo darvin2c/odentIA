@@ -10,15 +10,7 @@
  * que Kairós propone para este cliente: solo prepara, nunca abre los archivos,
  * carga ni envía.
  */
-import {
-  Button,
-  Field,
-  FieldDescription,
-  FieldError,
-  FieldLabel,
-  Textarea,
-  toast,
-} from "@shared/ui"
+import { Button, toast } from "@shared/ui"
 import {
   AgentMark,
   AgentSurface,
@@ -27,11 +19,15 @@ import {
   LoadingState,
   SkeletonRegion,
   submitErrorMessage,
+  submitForm,
+  useAppForm,
+  useFormSubmitError,
 } from "@shared/ui-patterns"
+import { useStore } from "@tanstack/react-form"
 import { type UseQueryResult, useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { Link } from "@tanstack/react-router"
 import { CheckCircle2, Circle, MinusCircle } from "lucide-react"
-import { useState } from "react"
+import { useEffect, useState } from "react"
 import { z } from "zod"
 import { api } from "../../lib/api"
 import { invitationDueWords } from "../../lib/invitation-words"
@@ -123,13 +119,82 @@ function focusSection(id: string) {
   target.scrollIntoView?.({ block: "start" })
 }
 
+/** El motivo de «No aplica»: con algo escrito y sin pasar del tope (la regla de `canConfirmNotApplicable`). */
+const notApplicableSchema = z.object({
+  reason: z.string().superRefine((value, ctx) => {
+    if (canConfirmNotApplicable(value)) return
+    ctx.addIssue({
+      code: "custom",
+      message:
+        value.trim().length === 0
+          ? "Escribe por qué no aplica"
+          : `Escribe el motivo en ${NOT_APPLICABLE_MAX} caracteres como mucho`,
+    })
+  }),
+})
+
+/**
+ * «No aplica» de un paso: el motivo es un formulario. Arranca con el sugerido
+ * y se reinicia al abrir otro paso; si el servidor rechaza, lo dice junto al
+ * motivo o junto a los botones y el texto se conserva.
+ */
+function NotApplicableDialog({
+  step,
+  onMark,
+  onClose,
+}: {
+  step: Step | null
+  onMark: (input: { key: string; reason: string }) => Promise<unknown>
+  onClose: () => void
+}) {
+  const form = useAppForm({
+    defaultValues: { reason: step?.suggestedReason ?? "" },
+    validators: { onSubmit: notApplicableSchema },
+    onSubmit: async ({ value }) => {
+      if (!step) return
+      await onMark({ key: step.key, reason: value.reason.trim() })
+    },
+  })
+  const key = step?.key ?? null
+  // biome-ignore lint/correctness/useExhaustiveDependencies: solo al abrir otro paso
+  useEffect(() => {
+    form.reset({ reason: step?.suggestedReason ?? "" })
+  }, [key])
+  const error = useFormSubmitError(form)
+  const pending = useStore(form.store, (state) => state.isSubmitting)
+  return (
+    <ConfirmDialog
+      open={step !== null}
+      title={step ? `${step.label}: no aplica` : "No aplica"}
+      description="Deja de contar entre los pasos y como trabado. Si después pasa, el paso queda hecho solo."
+      confirmLabel="Marcar «No aplica»"
+      variant="default"
+      pending={pending}
+      error={error}
+      onConfirm={() => void submitForm(form)}
+      onClose={onClose}
+    >
+      <form.AppField name="reason">
+        {(field) => (
+          <field.TextareaField
+            id="alta-no-aplica"
+            label="Por qué no aplica"
+            description="Puedes cambiar el motivo sugerido. Lo verá el equipo en el alta."
+            maxLength={NOT_APPLICABLE_MAX}
+            rows={3}
+          />
+        )}
+      </form.AppField>
+    </ConfirmDialog>
+  )
+}
+
 export function ClientOnboardingTab({ clientId, organizationId, isAdmin }: ClientTabProps) {
   const queryClient = useQueryClient()
   const [upload, setUpload] = useState<ClientFileKind | null>(null)
   const [resending, setResending] = useState(false)
   // El paso que se está marcando «No aplica» y su motivo (empieza con el sugerido).
   const [marking, setMarking] = useState<Step | null>(null)
-  const [reason, setReason] = useState("")
   const onboarding = useQuery({
     queryKey: ["admin", "client", clientId, "onboarding"],
     queryFn: async () =>
@@ -210,8 +275,6 @@ export function ClientOnboardingTab({ clientId, organizationId, isAdmin }: Clien
   })
 
   function openNotApplicable(step: Step) {
-    markNa.reset()
-    setReason(step.suggestedReason ?? "")
     setMarking(step)
   }
 
@@ -314,43 +377,11 @@ export function ClientOnboardingTab({ clientId, organizationId, isAdmin }: Clien
           onClose={() => setUpload(null)}
         />
       ) : null}
-      <ConfirmDialog
-        open={marking !== null}
-        title={marking ? `${marking.label}: no aplica` : "No aplica"}
-        description="Deja de contar entre los pasos y como trabado. Si después pasa, el paso queda hecho solo."
-        confirmLabel="Marcar «No aplica»"
-        variant="default"
-        pending={markNa.isPending}
-        confirmDisabled={!canConfirmNotApplicable(reason)}
-        error={markNa.isError ? submitErrorMessage(markNa.error) : null}
-        onConfirm={() => {
-          if (marking && canConfirmNotApplicable(reason))
-            markNa.mutate({ key: marking.key, reason: reason.trim() })
-        }}
-        onClose={() => {
-          markNa.reset()
-          setMarking(null)
-        }}
-      >
-        <Field data-invalid={!canConfirmNotApplicable(reason)}>
-          <FieldLabel htmlFor="alta-no-aplica">Por qué no aplica</FieldLabel>
-          <Textarea
-            id="alta-no-aplica"
-            value={reason}
-            maxLength={NOT_APPLICABLE_MAX}
-            rows={3}
-            aria-invalid={!canConfirmNotApplicable(reason)}
-            onChange={(event) => setReason(event.target.value)}
-          />
-          {reason.trim().length === 0 ? (
-            <FieldError>Escribe por qué no aplica</FieldError>
-          ) : (
-            <FieldDescription>
-              Puedes cambiar el motivo sugerido. Lo verá el equipo en el alta.
-            </FieldDescription>
-          )}
-        </Field>
-      </ConfirmDialog>
+      <NotApplicableDialog
+        step={marking}
+        onMark={(input) => markNa.mutateAsync(input)}
+        onClose={() => setMarking(null)}
+      />
       <ConfirmDialog
         open={resending}
         title="Reenviar la invitación"
