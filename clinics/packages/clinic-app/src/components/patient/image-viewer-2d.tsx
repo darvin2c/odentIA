@@ -439,7 +439,7 @@ export function ImageViewer2D({
     return (
       <div
         role="alert"
-        className="m-auto flex max-w-md flex-col gap-2 rounded-xl border border-slate-700 p-5 text-sm"
+        className="m-auto flex w-[calc(100%-2rem)] max-w-md flex-col gap-2 rounded-xl border border-slate-700 p-5 text-sm"
       >
         <p className="font-semibold">No se puede mostrar esta radiografía</p>
         <p className="text-slate-300">{failureText(frames.failure)}</p>
