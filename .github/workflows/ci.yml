@@ -422,7 +422,9 @@ jobs:
       (needs.ya-probado.outputs.probado == 'true' ||
       (needs.check.result == 'success' && needs.docker-build-gestoria.result == 'success' && needs.arquitectura.result == 'success' &&
       (needs.e2e-gestoria.result == 'success' || needs.e2e-gestoria.result == 'skipped'))) }}
-    needs: [alcance, ya-probado, check, docker-build-gestoria, e2e-gestoria, arquitectura]
+    # Después del deploy de las clínicas, aunque falle o se salte: los dos construyen en el mismo
+    # Docker del VPS y, a la vez, uno borró la imagen que el otro estaba armando (6 dic).
+    needs: [alcance, ya-probado, check, docker-build-gestoria, e2e-gestoria, arquitectura, deploy]
     runs-on: ubuntu-latest
     timeout-minutes: 30
     concurrency:
