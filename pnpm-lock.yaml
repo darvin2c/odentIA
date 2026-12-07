@@ -46,15 +46,15 @@ importers:
 
   admin/apps/web:
     dependencies:
+      '@fontsource-variable/manrope':
+        specifier: 5.3.0
+        version: 5.3.0
       '@clinics/auth':
         specifier: workspace:*
         version: link:../../../clinics/packages/auth
       '@clinics/clinical':
         specifier: workspace:*
         version: link:../../../clinics/packages/clinical
-      '@fontsource-variable/manrope':
-        specifier: 5.3.0
-        version: 5.3.0
       '@shared/mail':
         specifier: workspace:*
         version: link:../../../shared/packages/mail
@@ -167,36 +167,36 @@ importers:
 
   clinics/apps/api:
     dependencies:
+      '@hono/node-server':
+        specifier: 2.1.1
+        version: 2.1.1(hono@4.13.7)
       '@clinics/agent':
         specifier: workspace:*
         version: link:../../packages/agent
       '@clinics/auth':
         specifier: workspace:*
         version: link:../../packages/auth
+      '@shared/channels':
+        specifier: workspace:*
+        version: link:../../../shared/packages/channels
       '@clinics/clinical':
         specifier: workspace:*
         version: link:../../packages/clinical
+      '@shared/contract':
+        specifier: workspace:*
+        version: link:../../../shared/packages/contract
       '@clinics/db':
         specifier: workspace:*
         version: link:../../packages/db
       '@clinics/dental':
         specifier: workspace:*
         version: link:../../packages/dental
-      '@clinics/services':
-        specifier: workspace:*
-        version: link:../../packages/services
-      '@hono/node-server':
-        specifier: 2.1.1
-        version: 2.1.1(hono@4.13.7)
-      '@shared/channels':
-        specifier: workspace:*
-        version: link:../../../shared/packages/channels
-      '@shared/contract':
-        specifier: workspace:*
-        version: link:../../../shared/packages/contract
       '@shared/mail':
         specifier: workspace:*
         version: link:../../../shared/packages/mail
+      '@clinics/services':
+        specifier: workspace:*
+        version: link:../../packages/services
       drizzle-orm:
         specifier: 0.45.2
         version: 0.45.2(@prisma/client@5.22.0)(@types/pg@8.23.1)(better-sqlite3@12.11.1)(kysely@0.29.5)(pg@8.23.0)(postgres@3.4.9)
@@ -234,18 +234,6 @@ importers:
 
   clinics/apps/dental-clinic:
     dependencies:
-      '@clinics/auth':
-        specifier: workspace:*
-        version: link:../../packages/auth
-      '@clinics/clinic-app':
-        specifier: workspace:*
-        version: link:../../packages/clinic-app
-      '@clinics/clinical':
-        specifier: workspace:*
-        version: link:../../packages/clinical
-      '@clinics/dental':
-        specifier: workspace:*
-        version: link:../../packages/dental
       '@cornerstonejs/codec-charls':
         specifier: 1.2.7
         version: 1.2.7
@@ -264,6 +252,18 @@ importers:
       '@fontsource-variable/manrope':
         specifier: 5.3.0
         version: 5.3.0
+      '@clinics/auth':
+        specifier: workspace:*
+        version: link:../../packages/auth
+      '@clinics/clinic-app':
+        specifier: workspace:*
+        version: link:../../packages/clinic-app
+      '@clinics/clinical':
+        specifier: workspace:*
+        version: link:../../packages/clinical
+      '@clinics/dental':
+        specifier: workspace:*
+        version: link:../../packages/dental
       '@shared/ui':
         specifier: workspace:*
         version: link:../../../shared/packages/ui
@@ -373,18 +373,6 @@ importers:
 
   clinics/apps/medical-clinic:
     dependencies:
-      '@clinics/auth':
-        specifier: workspace:*
-        version: link:../../packages/auth
-      '@clinics/clinic-app':
-        specifier: workspace:*
-        version: link:../../packages/clinic-app
-      '@clinics/clinical':
-        specifier: workspace:*
-        version: link:../../packages/clinical
-      '@clinics/medical':
-        specifier: workspace:*
-        version: link:../../packages/medical
       '@cornerstonejs/codec-charls':
         specifier: 1.2.7
         version: 1.2.7
@@ -403,6 +391,18 @@ importers:
       '@fontsource-variable/manrope':
         specifier: 5.3.0
         version: 5.3.0
+      '@clinics/auth':
+        specifier: workspace:*
+        version: link:../../packages/auth
+      '@clinics/clinic-app':
+        specifier: workspace:*
+        version: link:../../packages/clinic-app
+      '@clinics/clinical':
+        specifier: workspace:*
+        version: link:../../packages/clinical
+      '@clinics/medical':
+        specifier: workspace:*
+        version: link:../../packages/medical
       '@shared/ui':
         specifier: workspace:*
         version: link:../../../shared/packages/ui
@@ -503,18 +503,6 @@ importers:
 
   clinics/apps/optical-clinic:
     dependencies:
-      '@clinics/auth':
-        specifier: workspace:*
-        version: link:../../packages/auth
-      '@clinics/clinic-app':
-        specifier: workspace:*
-        version: link:../../packages/clinic-app
-      '@clinics/clinical':
-        specifier: workspace:*
-        version: link:../../packages/clinical
-      '@clinics/optical':
-        specifier: workspace:*
-        version: link:../../packages/optical
       '@cornerstonejs/codec-charls':
         specifier: 1.2.7
         version: 1.2.7
@@ -533,6 +521,18 @@ importers:
       '@fontsource-variable/manrope':
         specifier: 5.3.0
         version: 5.3.0
+      '@clinics/auth':
+        specifier: workspace:*
+        version: link:../../packages/auth
+      '@clinics/clinic-app':
+        specifier: workspace:*
+        version: link:../../packages/clinic-app
+      '@clinics/clinical':
+        specifier: workspace:*
+        version: link:../../packages/clinical
+      '@clinics/optical':
+        specifier: workspace:*
+        version: link:../../packages/optical
       '@shared/ui':
         specifier: workspace:*
         version: link:../../../shared/packages/ui
@@ -633,15 +633,15 @@ importers:
 
   clinics/apps/panel:
     dependencies:
-      '@clinics/clinical':
-        specifier: workspace:*
-        version: link:../../packages/clinical
       '@fontsource-variable/manrope':
         specifier: 5.3.0
         version: 5.3.0
       '@shared/brand-scene':
         specifier: workspace:*
         version: link:../../../shared/packages/brand-scene
+      '@clinics/clinical':
+        specifier: workspace:*
+        version: link:../../packages/clinical
       '@shared/ui':
         specifier: workspace:*
         version: link:../../../shared/packages/ui
@@ -727,21 +727,21 @@ importers:
       '@astrojs/sitemap':
         specifier: 3.7.4
         version: 3.7.4
-      '@clinics/auth':
-        specifier: workspace:*
-        version: link:../../packages/auth
-      '@clinics/dental':
-        specifier: workspace:*
-        version: link:../../packages/dental
       '@fontsource-variable/manrope':
         specifier: 5.3.0
         version: 5.3.0
       '@fontsource/ibm-plex-mono':
         specifier: 5.3.0
         version: 5.3.0
+      '@clinics/auth':
+        specifier: workspace:*
+        version: link:../../packages/auth
       '@shared/brand-scene':
         specifier: workspace:*
         version: link:../../../shared/packages/brand-scene
+      '@clinics/dental':
+        specifier: workspace:*
+        version: link:../../packages/dental
       '@tanstack/react-form':
         specifier: 1.33.5
         version: 1.33.5(@tanstack/react-start@1.168.60(esbuild@0.28.2)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)(rolldown@1.2.8)(rollup@4.63.1)(vite@8.3.0(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(tsx@4.23.13)(yaml@2.9.1)))(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
@@ -785,30 +785,30 @@ importers:
 
   clinics/apps/worker:
     dependencies:
+      '@langchain/core':
+        specifier: 1.2.11
+        version: 1.2.11(openai@7.15.0(@aws-sdk/credential-provider-node@3.972.83)(@smithy/signature-v4@5.7.3)(undici@8.10.2)(ws@8.22.0)(zod@4.6.2))(ws@8.22.0)
       '@clinics/agent':
         specifier: workspace:*
         version: link:../../packages/agent
       '@clinics/auth':
         specifier: workspace:*
         version: link:../../packages/auth
+      '@shared/channels':
+        specifier: workspace:*
+        version: link:../../../shared/packages/channels
       '@clinics/clinical':
         specifier: workspace:*
         version: link:../../packages/clinical
       '@clinics/db':
         specifier: workspace:*
         version: link:../../packages/db
-      '@clinics/services':
-        specifier: workspace:*
-        version: link:../../packages/services
-      '@langchain/core':
-        specifier: 1.2.11
-        version: 1.2.11(openai@7.15.0(@aws-sdk/credential-provider-node@3.972.83)(@smithy/signature-v4@5.7.3)(undici@8.10.2)(ws@8.22.0)(zod@4.6.2))(ws@8.22.0)
-      '@shared/channels':
-        specifier: workspace:*
-        version: link:../../../shared/packages/channels
       '@shared/mail':
         specifier: workspace:*
         version: link:../../../shared/packages/mail
+      '@clinics/services':
+        specifier: workspace:*
+        version: link:../../packages/services
       drizzle-orm:
         specifier: 0.45.2
         version: 0.45.2(@prisma/client@5.22.0)(@types/pg@8.23.1)(better-sqlite3@12.11.1)(kysely@0.29.5)(pg@8.23.0)(postgres@3.4.9)
@@ -897,12 +897,6 @@ importers:
 
   clinics/packages/agent:
     dependencies:
-      '@clinics/db':
-        specifier: workspace:*
-        version: link:../db
-      '@clinics/services':
-        specifier: workspace:*
-        version: link:../services
       '@langchain/core':
         specifier: 1.2.11
         version: 1.2.11(openai@7.15.0(@aws-sdk/credential-provider-node@3.972.83)(@smithy/signature-v4@5.7.3)(undici@8.10.2)(ws@8.22.0)(zod@4.6.2))(ws@8.22.0)
@@ -915,6 +909,12 @@ importers:
       '@shared/channels':
         specifier: workspace:*
         version: link:../../../shared/packages/channels
+      '@clinics/db':
+        specifier: workspace:*
+        version: link:../db
+      '@clinics/services':
+        specifier: workspace:*
+        version: link:../services
       drizzle-orm:
         specifier: 0.45.2
         version: 0.45.2(@prisma/client@5.22.0)(@types/pg@8.23.1)(better-sqlite3@12.11.1)(kysely@0.29.5)(pg@8.23.0)(postgres@3.4.9)
@@ -946,12 +946,12 @@ importers:
       '@clinics/clinical':
         specifier: workspace:*
         version: link:../clinical
-      '@clinics/db':
-        specifier: workspace:*
-        version: link:../db
       '@shared/contract':
         specifier: workspace:*
         version: link:../../../shared/packages/contract
+      '@clinics/db':
+        specifier: workspace:*
+        version: link:../db
       '@shared/mail':
         specifier: workspace:*
         version: link:../../../shared/packages/mail
@@ -977,12 +977,6 @@ importers:
 
   clinics/packages/clinic-app:
     dependencies:
-      '@clinics/auth':
-        specifier: workspace:*
-        version: link:../auth
-      '@clinics/clinical':
-        specifier: workspace:*
-        version: link:../clinical
       '@cornerstonejs/codec-charls':
         specifier: 1.2.7
         version: 1.2.7
@@ -1004,6 +998,12 @@ importers:
       '@niivue/niivue':
         specifier: 0.69.0
         version: 0.69.0
+      '@clinics/auth':
+        specifier: workspace:*
+        version: link:../auth
+      '@clinics/clinical':
+        specifier: workspace:*
+        version: link:../clinical
       '@shared/ui':
         specifier: workspace:*
         version: link:../../../shared/packages/ui
@@ -1108,6 +1108,9 @@ importers:
 
   clinics/packages/db:
     dependencies:
+      '@shared/channels':
+        specifier: workspace:*
+        version: link:../../../shared/packages/channels
       '@clinics/clinical':
         specifier: workspace:*
         version: link:../clinical
@@ -1120,9 +1123,6 @@ importers:
       '@clinics/optical':
         specifier: workspace:*
         version: link:../optical
-      '@shared/channels':
-        specifier: workspace:*
-        version: link:../../../shared/packages/channels
       drizzle-orm:
         specifier: 0.45.2
         version: 0.45.2(@prisma/client@5.22.0)(@types/pg@8.23.1)(better-sqlite3@12.11.1)(kysely@0.29.5)(pg@8.23.0)(postgres@3.4.9)
@@ -1202,15 +1202,24 @@ importers:
       '@clinics/auth':
         specifier: workspace:*
         version: link:../auth
+      '@shared/channels':
+        specifier: workspace:*
+        version: link:../../../shared/packages/channels
       '@clinics/clinical':
         specifier: workspace:*
         version: link:../clinical
+      '@shared/contract':
+        specifier: workspace:*
+        version: link:../../../shared/packages/contract
       '@clinics/db':
         specifier: workspace:*
         version: link:../db
       '@clinics/dental':
         specifier: workspace:*
         version: link:../dental
+      '@shared/mail':
+        specifier: workspace:*
+        version: link:../../../shared/packages/mail
       '@clinics/medical':
         specifier: workspace:*
         version: link:../medical
@@ -1220,15 +1229,6 @@ importers:
       '@pdf-lib/fontkit':
         specifier: 1.1.1
         version: 1.1.1
-      '@shared/channels':
-        specifier: workspace:*
-        version: link:../../../shared/packages/channels
-      '@shared/contract':
-        specifier: workspace:*
-        version: link:../../../shared/packages/contract
-      '@shared/mail':
-        specifier: workspace:*
-        version: link:../../../shared/packages/mail
       '@simplewebauthn/server':
         specifier: 14.0.3
         version: 14.0.3
@@ -1679,12 +1679,12 @@ importers:
       '@hono/node-server':
         specifier: 2.1.1
         version: 2.1.1(hono@4.13.7)
-      '@playwright/test':
-        specifier: 1.63.0
-        version: 1.63.0
       '@shared/contract':
         specifier: workspace:*
         version: link:../../shared/packages/contract
+      '@playwright/test':
+        specifier: 1.63.0
+        version: 1.63.0
       '@types/node':
         specifier: 22.20.2
         version: 22.20.2
@@ -1863,6 +1863,9 @@ importers:
       '@fontsource-variable/manrope':
         specifier: 5.3.0
         version: 5.3.0
+      '@shared/text-format':
+        specifier: workspace:*
+        version: link:../text-format
       '@radix-ui/react-use-controllable-state':
         specifier: 1.2.6
         version: 1.2.6(@types/react@19.3.0)(react@19.3.0)
@@ -1872,9 +1875,6 @@ importers:
       '@shadcn/react':
         specifier: 0.3.1
         version: 0.3.1(@types/react@19.3.0)(react@19.3.0)
-      '@shared/text-format':
-        specifier: workspace:*
-        version: link:../text-format
       '@tanstack/charts':
         specifier: 0.18.0
         version: 0.18.0(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
