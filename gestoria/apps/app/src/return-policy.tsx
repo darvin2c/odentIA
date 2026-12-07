@@ -20,6 +20,7 @@ import {
   FormFieldGroup,
   RadioChips,
   SkeletonRegion,
+  setSubmitErrors,
   useAppForm,
   useFormSurface,
 } from "@shared/ui-patterns"
@@ -731,7 +732,16 @@ function PartDrawer({
       ? `hoy, ${money(range.minCents, cur)}`
       : `hoy, entre ${money(range.minCents, cur)} y ${money(range.maxCents, cur)} según la zona`
     : null
-  const error = Object.values(preview.fields)[0] ?? null
+  // Lo que la vista previa dice que no vale se dice en su campo (o junto a los botones), sin apagar
+  // «Guardar»: si igual se pulsa, el servidor rechaza lo mismo y llega al mismo lugar.
+  const problems = JSON.stringify(preview.fields)
+  const saidProblems = useRef(false)
+  // biome-ignore lint/correctness/useExhaustiveDependencies: solo cuando cambia lo que dice la vista previa.
+  useEffect(() => {
+    if (problems === "{}" && !saidProblems.current) return
+    saidProblems.current = problems !== "{}"
+    setSubmitErrors(form, { fields: JSON.parse(problems) as Record<string, string> })
+  }, [problems])
   const it = lineKey ? LINE_IT[lineKey] : "la"
 
   return (
@@ -752,8 +762,6 @@ function PartDrawer({
       // «Cancelar» sin cambios cierra sin preguntar; apagada, la línea sigue en «No».
       isDirty={surface.isDirty}
       submitLabel={off ? "Guardar y encender" : "Guardar"}
-      submitDisabled={!!error}
-      error={surface.error ?? error}
     >
       <FieldGroup className="gap-6">
         <div

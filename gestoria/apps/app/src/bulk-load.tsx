@@ -19,6 +19,9 @@ import {
   EmptyState,
   ErrorState,
   SkeletonRegion,
+  useAppForm,
+  useFormSubmit,
+  useFormSubmitError,
 } from "@shared/ui-patterns"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { Link, useNavigate } from "@tanstack/react-router"
@@ -44,6 +47,7 @@ import {
   Upload,
 } from "lucide-react"
 import { createContext, useContext, useEffect, useMemo, useRef, useState } from "react"
+import { z } from "zod"
 import { JoinNote, LoadIaPanel, useLoadIa } from "./bulk-load-ai"
 import { CATALOG_KEY } from "./catalog"
 import { ApiError, api } from "./lib/api"
@@ -588,6 +592,12 @@ function LoadView({
       toast.error(error.message)
     },
   })
+  // «Poner a los N»: lo que el servidor rechaza se dice en la barra (no es un aviso suelto).
+  const applyToChosen = useMutation({
+    mutationFn: (body: { ids: string[]; set: Record<string, unknown> }) =>
+      api(`${base}/products`, { method: "PATCH", body }),
+    onSettled: () => refresh(),
+  })
   const create = useMutation({
     mutationFn: () =>
       api<{ created: number; errors: { itemId: string; message: string }[] }>(`${base}/create`, {
@@ -988,12 +998,10 @@ function LoadView({
         <BulkBar
           count={chosen.length}
           currency={store.currency}
-          busy={call.isPending}
-          onApply={(set) => {
-            call.mutate(
-              { path: "/products", method: "PATCH", body: { ids: chosen, set } },
-              { onSuccess: () => toast.success(`Listo: se aplicó a ${chosen.length}`) },
-            )
+          busy={call.isPending || applyToChosen.isPending}
+          onApply={async (set) => {
+            await applyToChosen.mutateAsync({ ids: chosen, set })
+            toast.success(`Listo: se aplicó a ${chosen.length}`)
           }}
           onJoin={
             chosen.length > 1
@@ -1399,6 +1407,32 @@ function PhotoStack({
   )
 }
 
+/** Cada campo de la barra: el error se lee sobre el fondo oscuro de la barra, no en rojo. */
+const BULK_FIELD = "w-auto gap-1 [&_[data-slot=field-error]]:text-background"
+
+/** El nombre de cada dato en el formulario de abajo, con el que el servidor lo señala. */
+const BULK_FIELDS: Record<string, string> = {
+  listPriceCents: "price",
+  "set.listPriceCents": "price",
+  sizes: "sizes",
+  "set.sizes": "sizes",
+  stock: "stock",
+  "set.stock": "stock",
+}
+
+/** Lo que se escribió, ya entendido: solo lo que no está vacío se cambia. */
+function bulkSetOf(
+  value: { price: string; sizes: string; stock: string },
+  currency: string,
+): Record<string, unknown> {
+  const set: Record<string, unknown> = {}
+  const cents = value.price.trim() ? readMoney(value.price, currency) : null
+  if (cents) set.listPriceCents = cents
+  if (value.sizes.trim()) set.sizes = readSizes(value.sizes)
+  if (/^\d{1,6}$/.test(value.stock.trim())) set.stock = Number(value.stock.trim())
+  return set
+}
+
 /** «Poner a los 20»: lo mismo a los elegidos. Solo lo que se escribe se cambia. */
 function BulkBar({
   count,
@@ -1411,28 +1445,33 @@ function BulkBar({
   count: number
   currency: string
   busy: boolean
-  onApply: (set: Record<string, unknown>) => void
+  /** Lo rechazado por el servidor se lanza: llega al campo señalado o junto al botón. */
+  onApply: (set: Record<string, unknown>) => Promise<void>
   onJoin?: () => void
   onClear: () => void
 }) {
-  const [price, setPrice] = useState("")
-  const [sizes, setSizes] = useState("")
-  const [stock, setStock] = useState("")
-  const apply = () => {
-    const set: Record<string, unknown> = {}
-    if (price.trim()) {
-      const cents = readMoney(price, currency)
-      if (!cents) return toast.error("Escribe el precio con números")
-      set.listPriceCents = cents
-    }
-    if (sizes.trim()) set.sizes = readSizes(sizes)
-    if (stock.trim()) {
-      if (!/^\d{1,6}$/.test(stock.trim())) return toast.error("El stock es un número entero")
-      set.stock = Number(stock.trim())
-    }
-    if (!Object.keys(set).length) return toast.info("Escribe el precio, las tallas o el stock")
-    onApply(set)
-  }
+  const form = useAppForm({
+    defaultValues: { price: "", sizes: "", stock: "" },
+    validators: {
+      onSubmit: z
+        .object({ price: z.string(), sizes: z.string(), stock: z.string() })
+        .superRefine((value, ctx) => {
+          const say = (path: string, message: string) =>
+            ctx.addIssue({ code: "custom", path: [path], message })
+          if (value.price.trim() && !readMoney(value.price, currency))
+            say("price", "Escribe el precio con números")
+          if (value.stock.trim() && !/^\d{1,6}$/.test(value.stock.trim()))
+            say("stock", "El stock es un número entero")
+          if (!value.price.trim() && !value.sizes.trim() && !value.stock.trim())
+            say("price", "Escribe el precio, las tallas o el stock")
+        }),
+    },
+    onSubmit: async ({ value }) => {
+      await onApply(bulkSetOf(value, currency))
+    },
+  })
+  const submit = useFormSubmit(form, { fieldMap: (key) => BULK_FIELDS[key] })
+  const error = useFormSubmitError(form)
   return (
     <div
       role="toolbar"
@@ -1442,32 +1481,46 @@ function BulkBar({
       <b className="px-1 text-sm">
         {count} {count === 1 ? "elegido" : "elegidos"}
       </b>
-      <Input
-        aria-label="Precio para los elegidos"
-        placeholder={`Precio ${currencySymbol(currency)}`}
-        inputMode="decimal"
-        value={price}
-        onChange={(e) => setPrice(e.target.value)}
-        className="h-8 w-28 bg-background text-foreground"
-      />
-      <Input
-        aria-label="Tallas para los elegidos"
-        placeholder="Tallas: 35 a 42"
-        value={sizes}
-        onChange={(e) => setSizes(e.target.value)}
-        className="h-8 w-36 bg-background text-foreground"
-      />
-      <Input
-        aria-label="Stock por talla para los elegidos"
-        placeholder="Stock c/u"
-        inputMode="numeric"
-        value={stock}
-        onChange={(e) => setStock(e.target.value)}
-        className="h-8 w-24 bg-background text-foreground"
-      />
-      <Button size="sm" variant="secondary" disabled={busy} onClick={apply}>
-        Poner a los {count}
-      </Button>
+      <form noValidate onSubmit={submit} className="contents">
+        <form.AppField name="price">
+          {(field) => (
+            <field.TextField
+              label="Precio para los elegidos"
+              hideLabel
+              placeholder={`Precio ${currencySymbol(currency)}`}
+              inputMode="decimal"
+              className={BULK_FIELD}
+              inputClassName="h-8 w-28 bg-background text-foreground"
+            />
+          )}
+        </form.AppField>
+        <form.AppField name="sizes">
+          {(field) => (
+            <field.TextField
+              label="Tallas para los elegidos"
+              hideLabel
+              placeholder="Tallas: 35 a 42"
+              className={BULK_FIELD}
+              inputClassName="h-8 w-36 bg-background text-foreground"
+            />
+          )}
+        </form.AppField>
+        <form.AppField name="stock">
+          {(field) => (
+            <field.TextField
+              label="Stock por talla para los elegidos"
+              hideLabel
+              placeholder="Stock c/u"
+              inputMode="numeric"
+              className={BULK_FIELD}
+              inputClassName="h-8 w-24 bg-background text-foreground"
+            />
+          )}
+        </form.AppField>
+        <Button type="submit" size="sm" variant="secondary" disabled={busy}>
+          Poner a los {count}
+        </Button>
+      </form>
       {onJoin ? (
         <Button
           size="sm"
@@ -1488,6 +1541,11 @@ function BulkBar({
       >
         Listo
       </Button>
+      {error ? (
+        <p role="alert" className="basis-full px-1 text-sm">
+          {error}
+        </p>
+      ) : null}
     </div>
   )
 }

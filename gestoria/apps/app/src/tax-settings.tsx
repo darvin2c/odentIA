@@ -1,9 +1,16 @@
 import { Badge, Button, Input } from "@shared/ui"
 import { Switch } from "@shared/ui/components/switch"
-import { ErrorState, LoadingState } from "@shared/ui-patterns"
+import {
+  ErrorState,
+  LoadingState,
+  useAppForm,
+  useFormSubmit,
+  useFormSubmitError,
+} from "@shared/ui-patterns"
 import { useMutation, useQuery } from "@tanstack/react-query"
 import { Link } from "@tanstack/react-router"
 import { type FormEvent, type ReactNode, useState } from "react"
+import { z } from "zod"
 import { IntegrationsCrumb } from "./integrations-crumb"
 import { api } from "./lib/api"
 import type { StoreProfile } from "./lib/store-details"
@@ -129,6 +136,52 @@ function TaxSettingsSection({ title, children }: { title: string; children: Reac
   )
 }
 
+const trialShape = z.object({
+  ubigeo: z
+    .string()
+    .trim()
+    .regex(/^[0-9]{6}$/, "Escribe los seis dígitos del distrito de tu domicilio fiscal."),
+})
+
+/** «Emitir boleta de prueba»: el ubigeo fiscal; lo que falta o no vale se dice en su campo. */
+function TrialForm({
+  code,
+  onCode,
+  pending,
+  onIssue,
+}: {
+  code: string
+  /** El ubigeo escrito queda en la página: también lo usa «Tus claves de SUNAT». */
+  onCode: (code: string) => void
+  pending: boolean
+  onIssue: (ubigeo: string) => Promise<void>
+}) {
+  const form = useAppForm({
+    defaultValues: { ubigeo: code },
+    validators: { onSubmit: trialShape },
+    onSubmit: async ({ value }) => {
+      await onIssue(value.ubigeo.trim())
+    },
+  })
+  const submit = useFormSubmit(form)
+  const error = useFormSubmitError(form)
+  return (
+    <form noValidate className="grid gap-2" onSubmit={submit}>
+      <form.AppField name="ubigeo" listeners={{ onChange: ({ value }) => onCode(value) }}>
+        {(field) => <field.TextField label="Ubigeo fiscal" inputMode="numeric" maxLength={6} />}
+      </form.AppField>
+      {error ? (
+        <p role="alert" className="text-sm text-danger">
+          {error}
+        </p>
+      ) : null}
+      <Button type="submit" variant="outline" disabled={pending}>
+        {pending ? "Emitiendo…" : "Emitir boleta de prueba"}
+      </Button>
+    </form>
+  )
+}
+
 export function TaxSettingsPage() {
   const { store } = useStoreContext()
   const base = `/api/stores/${store.id}`
@@ -171,10 +224,11 @@ export function TaxSettingsPage() {
     onSuccess: () => query.refetch(),
   })
   const trial = useMutation({
-    mutationFn: () =>
+    // `requestId` es la clave de idempotencia: cambia solo al salir bien, nunca al fallar.
+    mutationFn: (ubigeo: string) =>
       api<{ id: string; number: string; state: string }>(`${base}/settings/tax/trial`, {
         method: "POST",
-        body: { ubigeo: trialCode, requestId: trialId },
+        body: { ubigeo, requestId: trialId },
       }),
     onSuccess: () => {
       setTrialId(crypto.randomUUID())
@@ -209,7 +263,6 @@ export function TaxSettingsPage() {
     credentials.error ??
     settings.error ??
     documentChoice.error ??
-    trial.error ??
     trialPdf.error ??
     disconnect.error
   const canInvoice = Boolean(tax && !tax.invoiceBlock)
@@ -382,35 +435,21 @@ export function TaxSettingsPage() {
                 </div>
               ) : null}
               {trialOpen ? (
-                <form
-                  className="grid gap-2"
-                  onSubmit={(event) => {
-                    event.preventDefault()
-                    trial.mutate()
+                <TrialForm
+                  code={trialCode}
+                  onCode={setTrialCode}
+                  pending={trial.isPending}
+                  onIssue={async (ubigeo) => {
+                    await trial.mutateAsync(ubigeo)
                   }}
-                >
-                  <label className="grid gap-1 text-sm">
-                    Ubigeo fiscal
-                    <Input
-                      value={trialCode}
-                      onChange={(event) => setTrialCode(event.currentTarget.value)}
-                      inputMode="numeric"
-                      pattern="[0-9]{6}"
-                      maxLength={6}
-                      required
-                    />
-                  </label>
-                  <Button type="submit" variant="outline" disabled={trial.isPending}>
-                    {trial.isPending ? "Emitiendo…" : "Emitir boleta de prueba"}
-                  </Button>
-                </form>
+                />
               ) : state.available ? (
                 <Button
                   variant="outline"
                   className="justify-self-end rounded-lg"
                   type="button"
                   disabled={trial.isPending}
-                  onClick={() => (trialCode ? trial.mutate() : setTrialOpen(true))}
+                  onClick={() => (trialCode ? trial.mutate(trialCode) : setTrialOpen(true))}
                 >
                   {trial.isPending
                     ? "Emitiendo…"

@@ -20,6 +20,8 @@ import {
   RadioChips,
   submitErrorMessage,
   useAppForm,
+  useFormSubmit,
+  useFormSubmitError,
   useFormSurface,
 } from "@shared/ui-patterns"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
@@ -521,21 +523,11 @@ function TemplateDrawer({
                             Personalizar
                           </span>
                           {row.own ? (
-                            <div className="flex flex-col gap-1.5 text-sm">
-                              <span id={`nombre-${i}`}>Cambiar el nombre</span>
-                              <Input
-                                aria-labelledby={`nombre-${i}`}
-                                value={row.label}
-                                maxLength={60}
-                                onChange={(e) =>
-                                  set(
-                                    rows.map((r, j) =>
-                                      j === i ? { ...r, label: e.target.value } : r,
-                                    ),
-                                  )
-                                }
-                              />
-                            </div>
+                            <form.AppField name={`rows[${i}].label`}>
+                              {(field) => (
+                                <field.TextField label="Cambiar el nombre" maxLength={60} />
+                              )}
+                            </form.AppField>
                           ) : null}
                           <div className="flex flex-wrap items-center gap-2 text-sm">
                             Subir o bajar en la lista
@@ -880,16 +872,20 @@ function NewType({
 }) {
   const { store } = useProductSheetContext()
   const client = useQueryClient()
-  const [name, setName] = useState("")
-  const [error, setError] = useState<string | null>(null)
-  const inputId = useId()
   const create = useMutation({
     mutationFn: (value: string) =>
       api<{ id: ProductIndustry; label: string }>(`/api/stores/${store.id}/product-types`, {
         method: "POST",
         body: { name: value },
       }),
-    onSuccess: async (made) => {
+  })
+  const form = useAppForm({
+    defaultValues: { name: "" },
+    validators: {
+      onSubmit: z.object({ name: z.string().trim().min(1, "Escribe el nombre del tipo") }),
+    },
+    onSubmit: async ({ value }) => {
+      const made = await create.mutateAsync(value.name.trim())
       const before = client.getQueryData<{ industries: IndustryTemplate[] }>(
         TEMPLATES_KEY(store.id),
       )
@@ -897,40 +893,24 @@ function NewType({
       await client.invalidateQueries({ queryKey: TEMPLATES_KEY(store.id) })
       onCreated(made.id, !known || known.fields.length === 0)
     },
-    onError: (e) => setError(e.message),
   })
+  const submit = useFormSubmit(form, { fieldMap: () => "name" })
+  const error = useFormSubmitError(form)
   return (
-    <form
-      className="flex flex-col gap-1.5"
-      onSubmit={(event) => {
-        event.preventDefault()
-        event.stopPropagation()
-        const value = name.trim()
-        if (!value) {
-          setError("Escribe el nombre del tipo")
-          return
-        }
-        create.mutate(value)
-      }}
-    >
-      <label htmlFor={inputId} className="text-sm font-medium">
-        Nombre del tipo
-      </label>
+    <form noValidate className="flex flex-col gap-1.5" onSubmit={submit}>
+      <form.AppField name="name">
+        {(field) => (
+          <field.TextField
+            label="Nombre del tipo"
+            maxLength={40}
+            autoFocus
+            placeholder="Velas"
+            inputClassName="max-w-60 touch:h-11"
+            description="Queda en tu lista de tipos, con las preguntas que tú elijas."
+          />
+        )}
+      </form.AppField>
       <div className="flex flex-wrap items-center gap-2">
-        <Input
-          id={inputId}
-          value={name}
-          maxLength={40}
-          autoFocus
-          placeholder="Velas"
-          className="max-w-60 touch:h-11"
-          aria-invalid={error ? true : undefined}
-          aria-describedby={error ? `${inputId}-e` : `${inputId}-n`}
-          onChange={(e) => {
-            setName(e.target.value)
-            if (error) setError(null)
-          }}
-        />
         <Button type="submit" size="sm" className="touch:h-11" disabled={create.isPending}>
           Usar este tipo
         </Button>
@@ -939,14 +919,10 @@ function NewType({
         </Button>
       </div>
       {error ? (
-        <p id={`${inputId}-e`} role="alert" className="text-sm text-destructive">
+        <p role="alert" className="text-sm text-destructive">
           {error}
         </p>
-      ) : (
-        <p id={`${inputId}-n`} className="text-sm text-muted-foreground">
-          Queda en tu lista de tipos, con las preguntas que tú elijas.
-        </p>
-      )}
+      ) : null}
     </form>
   )
 }

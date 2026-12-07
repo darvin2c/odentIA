@@ -10,13 +10,18 @@ import {
   toast,
 } from "@shared/ui"
 import {
+  clearSubmitErrors,
   DataTable,
   DataTableSkeleton,
   EmptyState,
   ErrorState,
   FormDrawer,
+  setSubmitErrors,
   submitErrorMessage,
+  useAppForm,
+  useFormSurface,
 } from "@shared/ui-patterns"
+import { useStore } from "@tanstack/react-form"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { Link, useNavigate } from "@tanstack/react-router"
 import { type ColumnDef, getCoreRowModel, useReactTable } from "@tanstack/react-table"
@@ -472,8 +477,15 @@ function SheetUpload({ onClose }: { onClose: () => void }) {
   const queryClient = useQueryClient()
   const input = useRef<HTMLInputElement>(null)
   // La hoja tal como está: CSV o Excel (.xlsx); el servidor la lee (ADR 0236).
-  const [file, setFile] = useState<{ name: string; text: Blob } | null>(null)
-  const [problem, setProblem] = useState<string | null>(null)
+  const form = useAppForm({
+    defaultValues: { sheet: null as File | null },
+    onSubmit: async ({ value }) => {
+      // Sin nada que crear, «Elegir la hoja» solo abre el selector (abajo): no llega aquí.
+      if (value.sheet) await save.mutateAsync(value.sheet)
+    },
+  })
+  const surface = useFormSurface(form)
+  const file = useStore(form.store, (state) => state.values.sheet)
   const send = (text: Blob, confirm: boolean) =>
     api<SheetResult>(`/api/stores/${store.id}/catalog/sheet${confirm ? "?confirm=1" : ""}`, {
       method: "POST",
@@ -485,7 +497,7 @@ function SheetUpload({ onClose }: { onClose: () => void }) {
     onSuccess: async (result) => {
       if (!result.saved) {
         preview.reset()
-        if (file) preview.mutate(file.text)
+        if (file) preview.mutate(file)
         return
       }
       await Promise.all([
@@ -506,38 +518,41 @@ function SheetUpload({ onClose }: { onClose: () => void }) {
 
   async function choose(chosen: File | undefined) {
     if (!chosen) return
-    setProblem(null)
+    clearSubmitErrors(form)
     save.reset()
-    if (!/\.(csv|txt|xlsx)$/i.test(chosen.name)) {
-      setFile(null)
-      setProblem(
+    const refuse = (message: string) => {
+      form.setFieldValue("sheet", null)
+      setSubmitErrors(form, { fields: { sheet: message } })
+    }
+    if (!/\.(csv|txt|xlsx)$/i.test(chosen.name))
+      return refuse(
         "Sube tu hoja de Excel (.xlsx) o un CSV. En Google Sheets: Archivo › Descargar › Microsoft Excel o CSV.",
       )
-      return
-    }
-    if (chosen.size > 1_000_000) {
-      setFile(null)
-      setProblem("La hoja es muy grande: divídela en partes de hasta 2000 filas.")
-      return
-    }
-    setFile({ name: chosen.name, text: chosen })
+    if (chosen.size > 1_000_000)
+      return refuse("La hoja es muy grande: divídela en partes de hasta 2000 filas.")
+    form.setFieldValue("sheet", chosen)
     preview.mutate(chosen)
   }
 
   const result = preview.data
   const ready = result && result.errors.length === 0 && result.products.length > 0
   const variants = result?.products.reduce((n, p) => n + p.variants, 0) ?? 0
-  const failed = preview.error ?? save.error
+  const failed = preview.error
 
   return (
     <FormDrawer
+      {...surface}
       open
       title="Subir una hoja"
       description="Una fila por variante: el producto, sus opciones, el precio y el stock. Las fotos se agregan después en cada producto."
       onClose={onClose}
-      onSubmit={() => (ready && file ? save.mutate(file.text) : input.current?.click())}
-      isSubmitting={save.isPending}
-      error={failed ? submitErrorMessage(failed) : null}
+      // Sin hoja revisada, el botón abre el selector en el mismo toque (el navegador solo lo permite así).
+      onSubmit={(event) => {
+        if (ready && file) return surface.onSubmit(event)
+        event.preventDefault()
+        input.current?.click()
+      }}
+      error={surface.error ?? (failed ? submitErrorMessage(failed) : null)}
       submitLabel={
         ready
           ? `Crear ${result.products.length} ${result.products.length === 1 ? "producto" : "productos"}`
@@ -576,12 +591,23 @@ function SheetUpload({ onClose }: { onClose: () => void }) {
             e.target.value = ""
           }}
         />
-        {problem ? (
-          <p role="alert" className="text-sm text-danger">
-            {problem}
-          </p>
-        ) : null}
-        {file ? <p className="text-sm font-medium">{file.name}</p> : null}
+        <form.AppField name="sheet">
+          {(field) => (
+            <field.Control label="Tu hoja">
+              {(control) => (
+                <Button
+                  {...control.props}
+                  type="button"
+                  variant="outline"
+                  className="max-w-full justify-start truncate"
+                  onClick={() => input.current?.click()}
+                >
+                  {file ? file.name : "Elegir archivo…"}
+                </Button>
+              )}
+            </field.Control>
+          )}
+        </form.AppField>
         {preview.isPending ? (
           <p className="text-sm text-muted-foreground">Revisando la hoja…</p>
         ) : null}

@@ -1,8 +1,10 @@
 import { Badge, Button, cn, FieldGroup } from "@shared/ui"
 import {
+  clearSubmitErrors,
   clockMinutes,
   FormDrawer,
   RadioChips,
+  setSubmitErrors,
   TimeSelect,
   useAppForm,
   useFormSurface,
@@ -1011,7 +1013,6 @@ function SlotsDrawer({
   }))
   const [from, setFrom] = useState("")
   const [to, setTo] = useState("")
-  const [addError, setAddError] = useState<string | null>(null)
   const form = useAppForm({
     defaultValues: { rows: initial },
     onSubmit: async ({ value }) => {
@@ -1057,15 +1058,16 @@ function SlotsDrawer({
           const gone = initial.filter(
             (f) => f.zones.length && !rows.some((x) => keyOf(x) === keyOf(f)),
           )
+          // Lo que no se puede agregar se dice junto a «Agregar una franja»; se va al agregar bien.
+          const addError = (list.state.meta.errorMap as { onServer?: string }).onServer
+          const say = (message: string) => setSubmitErrors(form, { fields: { rows: message } })
           const add = () => {
             const a = clockMinutes(from)
             const b = clockMinutes(to)
-            if (a === null || b === null)
-              return setAddError("Elige desde qué hora y hasta qué hora")
-            if (a >= b) return setAddError("La franja termina después de empezar")
-            if (rows.some((r) => r.start === a && r.end === b))
-              return setAddError("Esa franja ya está")
-            if (rows.length >= 12) return setAddError("Hasta 12 franjas")
+            if (a === null || b === null) return say("Elige desde qué hora y hasta qué hora")
+            if (a >= b) return say("La franja termina después de empezar")
+            if (rows.some((r) => r.start === a && r.end === b)) return say("Esa franja ya está")
+            if (rows.length >= 12) return say("Hasta 12 franjas")
             list.handleChange(
               [...rows, { start: a, end: b, zones: [] }].sort(
                 (x, y) => x.start - y.start || x.end - y.end,
@@ -1073,7 +1075,7 @@ function SlotsDrawer({
             )
             setFrom("")
             setTo("")
-            setAddError(null)
+            clearSubmitErrors(form)
           }
           return (
             <FieldGroup className="gap-6">

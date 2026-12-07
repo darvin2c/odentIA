@@ -1,4 +1,4 @@
-import { Badge, Button, FieldGroup, Input, Label, toast } from "@shared/ui"
+import { Badge, Button, FieldGroup, Input, toast } from "@shared/ui"
 import { Switch } from "@shared/ui/components/switch"
 import {
   ErrorState,
@@ -11,16 +11,17 @@ import {
 import { useStore } from "@tanstack/react-form"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { Check, CircleDashed, ExternalLink, KeyRound } from "lucide-react"
-import { type FormEvent, type ReactNode, useRef, useState } from "react"
+import { type ReactNode, useRef, useState } from "react"
 import { z } from "zod"
+import { GatewaySwitchNotice } from "./gateway-switch"
 import { IntegrationsCrumb } from "./integrations-crumb"
 import { ApiError, api } from "./lib/api"
 import { GATEWAY_NAMES, GATEWAY_RELATED_KEYS, type GatewayProvider } from "./lib/integrations"
 import { when } from "./lib/orders"
 import { money } from "./lib/store"
 import { trialCents } from "./mercado-pago"
-import { GatewaySwitchNotice } from "./gateway-switch"
 import { StoreHeader, useStoreContext } from "./stores"
+import { TrialEmailForm } from "./trial-email"
 
 export const CULQI_KEY = (storeId: string) => ["culqi", storeId]
 const CULQI_PANEL = "https://culqipanel.culqi.com/login"
@@ -775,13 +776,7 @@ function TrialPanel({
     },
     { done: paid, text: "Queda pagado, sin que nadie confirme" },
   ]
-  const [email, setEmail] = useState("")
   const askEmail = flow.needEmail
-  const submitEmail = (event: FormEvent) => {
-    event.preventDefault()
-    if (askEmail && email.includes("@"))
-      void flow.charge(askEmail.trialId, askEmail.sourceId, email.trim())
-  }
   return (
     <div className="flex flex-col gap-3 rounded-lg border px-4 py-3">
       <div className="flex flex-wrap items-center gap-2">
@@ -810,29 +805,14 @@ function TrialPanel({
         ))}
       </ol>
       {askEmail && canEdit ? (
-        <form onSubmit={submitEmail} className="flex flex-col gap-2">
-          <Label htmlFor="culqi-trial-email">Correo para el pago de prueba</Label>
-          <div className="flex flex-wrap gap-2">
-            <Input
-              id="culqi-trial-email"
-              type="email"
-              autoComplete="email"
-              className="min-h-11 w-full max-w-72"
-              value={email}
-              onChange={(event) => setEmail(event.target.value)}
-            />
-            <Button
-              className="min-h-11"
-              type="submit"
-              disabled={!email.includes("@") || flow.paying}
-            >
-              Cobrar la prueba
-            </Button>
-          </div>
-          <p className="text-xs text-muted-foreground">
-            Culqi no mandó el correo de la tarjeta y lo necesita para cobrar.
-          </p>
-        </form>
+        <TrialEmailForm
+          id="culqi-trial-email"
+          help="Culqi no mandó el correo de la tarjeta y lo necesita para cobrar."
+          submitLabel="Cobrar la prueba"
+          pending={flow.paying}
+          // `charge` no lanza y se cierra el formulario al empezar (`needEmail`): el cobro no se repite.
+          onSubmit={(email) => flow.charge(askEmail.trialId, askEmail.sourceId, email)}
+        />
       ) : null}
       {flow.outcome && flow.outcome.kind !== "paid" ? (
         <p
