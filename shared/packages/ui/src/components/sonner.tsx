@@ -38,6 +38,10 @@ const Toaster = ({ ...props }: ToasterProps) => {
       toastOptions={{
         classNames: {
           toast: "cn-toast",
+          // Sonner pinta su botón de 24 px de alto: con el dedo (`touch:`) mide 44, como todo lo que
+          // se toca («Recargar» del aviso de versión nueva, «Deshacer»). Con el mouse queda igual.
+          actionButton: "touch:h-11! touch:px-4!",
+          cancelButton: "touch:h-11! touch:px-4!",
         },
       }}
       {...props}
