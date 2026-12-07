@@ -486,7 +486,7 @@ export function VolumeLoadError({
         ? (error.shape.message ?? "No se pudo abrir la tomografía.")
         : "No se pudo abrir la tomografía. Revisa la conexión y vuelve a intentarlo."
   return (
-    <div role="alert" className="m-auto flex max-w-md flex-col gap-3 rounded-xl border border-slate-700 p-5 text-sm">
+    <div role="alert" className="m-auto flex w-[calc(100%-2rem)] max-w-md flex-col gap-3 rounded-xl border border-slate-700 p-5 text-sm">
       <p className="font-semibold">
         {tooLarge ? "Esta computadora no puede armar la tomografía" : "No podemos mostrar esta tomografía"}
       </p>
