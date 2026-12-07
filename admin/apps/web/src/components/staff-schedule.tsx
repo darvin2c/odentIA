@@ -11,13 +11,12 @@
  * Kairós las deja en Hoy para decidir («Pasar a…» o «Pedir otra hora»): nada
  * se mueve solo.
  */
-import { Button, FieldError, FieldGroup, toast } from "@shared/ui"
+import { Button, FieldGroup, toast } from "@shared/ui"
 import { ToggleGroup, ToggleGroupItem } from "@shared/ui/components/toggle-group"
 import {
   common,
   ErrorState,
   FormDrawer,
-  fieldErrorMessages,
   LoadingState,
   PageNotice,
   submitErrorMessage,
@@ -512,10 +511,6 @@ function WeekFields({ form }: { form: any }) {
     form.store,
     (state: { values: { turns: TurnDraft[] } }) => state.values.turns,
   )
-  const submitted = useStore(
-    form.store,
-    (state: { submissionAttempts: number }) => state.submissionAttempts > 0,
-  )
   const indexed = turns.map((turn, index) => ({ turn, index }))
   return (
     <form.Field name="turns" mode="array">
@@ -548,8 +543,7 @@ function WeekFields({ form }: { form: any }) {
                       index={index}
                       turn={turn}
                       day={day}
-                      submitted={submitted}
-                      errorId={`${idBase}-${turn.key}-error`}
+                      controlId={`${idBase}-${turn.key}`}
                     />
                   ))}
                 </div>
@@ -590,71 +584,74 @@ function TurnRow({
   index,
   turn,
   day,
-  submitted,
-  errorId,
+  controlId,
 }: {
   // biome-ignore lint/suspicious/noExplicitAny: el formulario de `ScheduleForm`, con `turns`.
   form: any
   index: number
   turn: TurnDraft
   day: (typeof WEEK)[number]
-  submitted: boolean
-  errorId: string
+  controlId: string
 }) {
+  // El error de la franja sale una sola vez, debajo de toda la fila:
+  // el campo «hasta» envuelve la fila entera y su etiqueta es solo para el lector de pantalla.
   return (
-    <form.Field name={`turns[${index}].from`}>
-      {/* biome-ignore lint/suspicious/noExplicitAny: el campo «desde» de la franja. */}
-      {(fromField: any) => (
-        <form.Field name={`turns[${index}].to`}>
-          {/* biome-ignore lint/suspicious/noExplicitAny: el campo «hasta» de la franja. */}
-          {(toField: any) => {
-            const errors = fieldErrorMessages(toField.state.meta.errors)
-            const invalid = errors.length > 0 && (toField.state.meta.isBlurred || submitted)
-            return (
-              <div className="grid gap-1">
-                <div className="flex items-center gap-1.5">
-                  <TimeSelect
-                    aria-label={`${day.long}, desde`}
-                    className="h-10 w-[92px] px-2.5"
-                    value={turn.from}
-                    onChange={(next) => {
-                      fromField.handleChange(next)
-                      fromField.handleBlur()
-                    }}
-                  />
-                  <span className="text-sm text-muted-foreground">a</span>
-                  <TimeSelect
-                    aria-label={`${day.long}, hasta`}
-                    className="h-10 w-[92px] px-2.5"
-                    min={minutesToTime(Math.min(timeToMinutes(turn.from) + 15, 23 * 60 + 45))}
-                    invalid={invalid}
-                    aria-describedby={invalid ? errorId : undefined}
-                    value={turn.to}
-                    onChange={(next) => {
-                      toField.handleChange(next)
-                      toField.handleBlur()
-                    }}
-                  />
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="icon"
-                    className="size-8 text-muted-foreground"
-                    aria-label={`Quitar la franja de ${turn.from} a ${turn.to} del ${day.long}`}
-                    onClick={() => form.removeFieldValue("turns", index)}
-                  >
-                    <X aria-hidden />
-                  </Button>
-                </div>
-                {invalid ? (
-                  <FieldError id={errorId} errors={errors.map((message) => ({ message }))} />
-                ) : null}
-              </div>
-            )
-          }}
-        </form.Field>
+    <form.AppField name={`turns[${index}].to`}>
+      {/* biome-ignore lint/suspicious/noExplicitAny: el campo «hasta» de la franja. */}
+      {(toField: any) => (
+        <toField.Control id={controlId} label={`${day.long}, hasta`} hideLabel className="w-auto gap-1">
+          {/* biome-ignore lint/suspicious/noExplicitAny: el control del campo «hasta». */}
+          {(control: any) => (
+            <div className="flex items-center gap-1.5">
+              <form.AppField name={`turns[${index}].from`}>
+                {/* biome-ignore lint/suspicious/noExplicitAny: el campo «desde» de la franja. */}
+                {(fromField: any) => (
+                  <fromField.Control label={`${day.long}, desde`} hideLabel className="w-auto">
+                    {/* biome-ignore lint/suspicious/noExplicitAny: el control del campo «desde». */}
+                    {(from: any) => (
+                      <TimeSelect
+                        id={from.id}
+                        aria-label={`${day.long}, desde`}
+                        className="h-10 w-[92px] px-2.5"
+                        value={turn.from}
+                        onChange={(next) => {
+                          fromField.handleChange(next)
+                          fromField.handleBlur()
+                        }}
+                      />
+                    )}
+                  </fromField.Control>
+                )}
+              </form.AppField>
+              <span className="text-sm text-muted-foreground">a</span>
+              <TimeSelect
+                id={control.id}
+                aria-label={`${day.long}, hasta`}
+                className="h-10 w-[92px] px-2.5"
+                min={minutesToTime(Math.min(timeToMinutes(turn.from) + 15, 23 * 60 + 45))}
+                invalid={control.invalid}
+                aria-describedby={control.describedBy}
+                value={turn.to}
+                onChange={(next) => {
+                  toField.handleChange(next)
+                  toField.handleBlur()
+                }}
+              />
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                className="size-8 text-muted-foreground"
+                aria-label={`Quitar la franja de ${turn.from} a ${turn.to} del ${day.long}`}
+                onClick={() => form.removeFieldValue("turns", index)}
+              >
+                <X aria-hidden />
+              </Button>
+            </div>
+          )}
+        </toField.Control>
       )}
-    </form.Field>
+    </form.AppField>
   )
 }
 

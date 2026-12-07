@@ -554,42 +554,50 @@ function AnnotateForm({ clientId, onClose }: AnnotateDrawerProps) {
                             )}
                           </form.AppField>
                         </div>
-                        <form.Field name={`newContacts[${index}].roles`}>
+                        <form.AppField name={`newContacts[${index}].roles`}>
                           {(field) => (
-                            <fieldset className="flex flex-wrap items-center gap-x-4 gap-y-2">
-                              <legend className="sr-only">
-                                Papeles de {person.name || "la persona"}
-                              </legend>
-                              {CONTACT_ROLES.map((role) => {
-                                const id = `anotar-papel-${index}-${role}`
-                                const checked = field.state.value.includes(role)
-                                return (
-                                  <span key={role} className="flex items-center gap-2">
-                                    <Checkbox
-                                      id={id}
-                                      checked={checked}
-                                      onCheckedChange={(next) =>
-                                        field.handleChange(
-                                          next
-                                            ? [...field.state.value, role]
-                                            : field.state.value.filter((each) => each !== role),
-                                        )
-                                      }
-                                    />
-                                    <Label htmlFor={id} className="font-normal">
-                                      {ROLE_WORDS[role]}
-                                    </Label>
-                                  </span>
-                                )
-                              })}
-                              {field.state.value.length === 0 ? (
-                                <span className="text-xs text-muted-foreground">
-                                  Papeles por confirmar
+                            <field.Group
+                              legend={
+                                <span className="sr-only">
+                                  Papeles de {person.name || "la persona"}
                                 </span>
-                              ) : null}
-                            </fieldset>
+                              }
+                              className="gap-0"
+                            >
+                              {() => (
+                                <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+                                  {CONTACT_ROLES.map((role) => {
+                                    const id = `anotar-papel-${index}-${role}`
+                                    const checked = field.state.value.includes(role)
+                                    return (
+                                      <span key={role} className="flex items-center gap-2">
+                                        <Checkbox
+                                          id={id}
+                                          checked={checked}
+                                          onCheckedChange={(next) =>
+                                            field.handleChange(
+                                              next
+                                                ? [...field.state.value, role]
+                                                : field.state.value.filter((each) => each !== role),
+                                            )
+                                          }
+                                        />
+                                        <Label htmlFor={id} className="font-normal">
+                                          {ROLE_WORDS[role]}
+                                        </Label>
+                                      </span>
+                                    )
+                                  })}
+                                  {field.state.value.length === 0 ? (
+                                    <span className="text-xs text-muted-foreground">
+                                      Papeles por confirmar
+                                    </span>
+                                  ) : null}
+                                </div>
+                              )}
+                            </field.Group>
                           )}
-                        </form.Field>
+                        </form.AppField>
                         <div>
                           <Button
                             type="button"

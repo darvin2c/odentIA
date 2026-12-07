@@ -644,21 +644,21 @@ function ReplyForm({
           </form.AppField>
         ) : null}
         {canAttachFiles(email, Boolean(onSend)) && email.clientId ? (
-          <form.Field name="fileIds">
+          <form.AppField name="fileIds">
             {(field) => (
-              <ReplyFiles
-                clientId={email.clientId ?? ""}
-                isAdmin={isAdmin}
-                value={field.state.value}
-                onChange={field.handleChange}
-                error={
-                  field.state.meta.errors
-                    .map((issue) => (typeof issue === "string" ? issue : issue?.message))
-                    .find(Boolean) ?? null
-                }
-              />
+              <field.Group legend="Adjuntos (opcional)">
+                {(attached) => (
+                  <ReplyFiles
+                    clientId={email.clientId ?? ""}
+                    isAdmin={isAdmin}
+                    value={field.state.value}
+                    onChange={field.handleChange}
+                    control={attached}
+                  />
+                )}
+              </field.Group>
             )}
-          </form.Field>
+          </form.AppField>
         ) : null}
         <details className="rounded-lg border p-3 text-sm">
           <summary className="cursor-pointer font-medium">El correo que respondes</summary>

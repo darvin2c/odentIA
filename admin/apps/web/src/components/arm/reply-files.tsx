@@ -6,7 +6,7 @@
  * clínica para la carga. El servidor lo vuelve a revisar al enviar.
  */
 import { Button, toast } from "@shared/ui"
-import { submitErrorMessage } from "@shared/ui-patterns"
+import { type FieldControl, submitErrorMessage } from "@shared/ui-patterns"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { Paperclip, Upload, X } from "lucide-react"
 import { useId, useRef } from "react"
@@ -62,7 +62,7 @@ export function ReplyFiles({
   isAdmin,
   value,
   onChange,
-  error,
+  control,
   rules,
   channelWords = "el chat",
 }: {
@@ -70,7 +70,11 @@ export function ReplyFiles({
   isAdmin: boolean
   value: readonly string[]
   onChange: (ids: string[]) => void
-  error?: string | null
+  /**
+   * El control de `field.Group` que lo envuelve: el grupo pone el nombre («Adjuntos (opcional)») y el
+   * error del formulario. Aquí solo se dice lo que depende del canal, si el grupo no dice otra cosa.
+   */
+  control: FieldControl
   /** En un chat: lo que acepta su canal. Sin reglas, las del correo. */
   rules?: ChannelRules | null
   channelWords?: string
@@ -106,15 +110,15 @@ export function ReplyFiles({
     onError: (failure) => toast.error(submitErrorMessage(failure)),
   })
   const problem =
-    error ??
-    (chat && rules
+    control.invalid
+      ? null
+      : chat && rules
       ? chosen.length > maxFiles
         ? `Por ${channelWords} van como máximo ${maxFiles} archivos`
         : (chosen.map((file) => chatFileProblem(file, rules, channelWords)).find(Boolean) ?? null)
-      : replyFilesProblem(chosen))
+      : replyFilesProblem(chosen)
   return (
-    <fieldset className="flex flex-col gap-2">
-      <legend className="mb-1 text-sm font-medium">Adjuntos (opcional)</legend>
+    <div className="flex flex-col gap-2">
       {chosen.length > 0 ? (
         <ul className="flex flex-col gap-1.5">
           {chosen.map((file) => (
@@ -150,6 +154,7 @@ export function ReplyFiles({
           id={pickId}
           className="h-9 min-w-0 flex-1 rounded-md border bg-background px-2 text-sm disabled:opacity-50"
           value=""
+          aria-invalid={control.invalid || undefined}
           disabled={full || free.length === 0}
           onChange={(event) => {
             if (event.target.value) onChange([...value, event.target.value])
@@ -202,6 +207,6 @@ export function ReplyFiles({
           {problem}
         </p>
       ) : null}
-    </fieldset>
+    </div>
   )
 }
